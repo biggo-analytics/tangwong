@@ -1,14 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { readFile } from 'node:fs/promises';
-import { Engine } from '@paxalabs/poopeyasr/engine';
+import { load } from './model.mjs';
 import { server } from './server.mjs';
-
-async function load() {
-  const config = JSON.parse(await readFile('config.json', 'utf8'));
-  const file = await readFile('model.int8.safetensors');
-  return Engine.create(config, file.buffer.slice(file.byteOffset, file.byteOffset + file.length), 'cpu');
-}
 
 // The image build exercises the HTTP stack and the real offline model with synthetic tones only.
 async function smoke(http) {

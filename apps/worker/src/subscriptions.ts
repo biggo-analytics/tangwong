@@ -10,12 +10,15 @@ import {
   type SubscriptionView,
   TRIAL_DAYS,
 } from '@tangwong/protocol/plans';
+import { BANGKOK, periodEnd } from './bangkok';
 import { activeProjectZones } from './team-store';
+import { wasm } from './wasm';
+
+export { periodEnd };
 
 const FREE = quote({ plan: 'free', addons: [], cycle: 'month' })!;
 const LITE = quote({ plan: 'lite', addons: [], cycle: 'month' })!;
 const DAY = 86_400_000;
-const BANGKOK = 7 * 3600_000;
 const PCM_PER_SECOND = 32_000;
 
 interface Term {
@@ -54,15 +57,6 @@ export function enrollHouse(sql: SqlStorage, now = Date.now(), introductory = fa
     { revision: 0, history: [], introLeft: introductory ? INTRO_MONTHS : 0 },
     { at: now, kind: 'enroll', offer: FREE },
   );
-}
-
-/** Calendar periods in Bangkok, clamped at month end. Keep the original time of day. */
-export function periodEnd(from: number, cycle: Offer['cycle']) {
-  const d = new Date(from + BANGKOK);
-  const day = d.getUTCDate();
-  d.setUTCMonth(d.getUTCMonth() + (cycle === 'year' ? 13 : 2), 0);
-  d.setUTCDate(Math.min(d.getUTCDate(), day));
-  return d.getTime() - BANGKOK;
 }
 
 function active(s: Subscription, now: number) {
@@ -133,7 +127,7 @@ export class SpeechMeter {
     if (!limit) return;
     const key = month(now);
     const pending = this.reserved.get(key) ?? 0;
-    if (metered(sql, key) + pending + bytes > limit.minutes * 60 * PCM_PER_SECOND) return false;
+    if (wasm.speech_exceeds(metered(sql, key), pending, bytes, limit.minutes, PCM_PER_SECOND)) return false;
     this.reserved.set(key, pending + bytes);
     return (success: boolean, end: number) => {
       const left = (this.reserved.get(key) ?? 0) - bytes;
@@ -153,7 +147,7 @@ type Result =
   | { error: 'plan_conflict' | 'plan_pending' | 'plan_over_limit' | 'invalid_plan' | 'plan_unavailable' };
 type Command = SubscriptionRequest | PlanDecision;
 function fits(q: Quote, usage: SubscriptionView['usage']) {
-  return usage.members <= q.members && usage.rooms <= q.rooms && usage.bytes <= q.storageMB * 1_000_000;
+  return !!wasm.plan_fits(usage.members, usage.rooms, usage.bytes, q.members, q.rooms, q.storageMB);
 }
 
 /** Called synchronously inside one SpaceDO transaction, after the role and wire schema checks. */

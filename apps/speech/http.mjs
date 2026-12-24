@@ -1,7 +1,7 @@
 // Shared by the private Worker and the Node container. No speaker, house or cookie
 // needs to cross this boundary. 16 kHz mono PCM16LE, 100 ms to 10 seconds.
-const MIN = 3200;
-const MAX = 320000;
+export const MIN = 3200;
+export const MAX = 320000;
 const LIMIT = 8;
 export const TYPE = 'application/octet-stream';
 

@@ -1,6 +1,6 @@
 import { expect, type Locator, test } from '@playwright/test';
 import { LEGACY_ALL } from '@tangwong/protocol';
-import { closePeople, houseTool, settledView, twoInHouse } from './helpers';
+import { closePeople, houseTool, settledView, standUp, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -140,11 +140,7 @@ test('the TV stools and the whisper chairs are seats: sit by a double click; the
   const me = (await cv.getAttribute('data-me'))!.split(',').map(Number);
   expect(Math.abs(me[0]! - 500)).toBeLessThanOrEqual(2);
   await expect(a.locator('.loc b')).toHaveText('มุมทีวี');
-  // taken: a friend double clicking the same stool does not sit there too
-  await a.keyboard.down('ArrowLeft');
-  await a.waitForTimeout(250);
-  await a.keyboard.up('ArrowLeft');
-  await expect(cv).toHaveAttribute('data-sitting', '0');
+  await standUp(cv, 'ArrowLeft');
 
   // the whisper room: its left chair (faces the table) is sat on like any seat; the room is private and can be locked
   const chair = await pieceOf(cv, 'legacy-zaisu', 0);

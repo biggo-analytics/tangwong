@@ -19,6 +19,10 @@ This package has no DOM and no I/O, and depends only on `valibot`, so it works b
 | `src/sha256.ts`      | `sha256Hex`: synchronous SHA-256 that works on the server and in the browser                                                                                                                                                                     |
 | `src/testing.ts`     | `checkGameModule`, `CheckOptions`, `CheckReport` and `stableJson` (import from `@tangwong/game-sdk/testing`)                                                                                                                                     |
 
+## Worker bots
+
+`bot.step(state, ctx)` supplies the reference action. The optional `bot.due(state)` lets the host check whether an action is possible before running a search. For playable states it must agree with `step(state, ctx) !== null` for every seed. The [Worker adapter](../../apps/worker/src/games-rust.ts) supplies the Wasm implementation separately. `checkGameModule` exercises the shared module. [Worker tests](../../docs/games/testing.en.md) compare actions, random draws and scheduling.
+
 ## Tests
 
 ```bash

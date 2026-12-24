@@ -50,6 +50,10 @@
 
 หน้าจอ: [`apps/web/src/games/pokdeng`](../../apps/web/src/games/pokdeng)
 
+## ฝั่ง Worker
+
+[Rust](../../apps/worker/rust/src/games.rs) คำนวณจำนวนชิปของบอทก่อนเริ่มตา เกณฑ์ตัดไพ่ และการตัดสินใจจั่ว อยู่ หรือจับผู้เล่นสามใบ TypeScript เลือกกลุ่มที่จับได้ จัดลำดับการสุ่ม และคิดผลของตา `coachAdvice` ยังเป็นตัวช่วย TypeScript ดู[ตัวเชื่อม TypeScript](../../apps/worker/src/games-rust.ts) และ[ชุดเทียบผลใน workerd](../../apps/worker/test/games-rust.test.ts) ที่ GitHub Actions รันควบคู่กับเทสแพ็กเกจ
+
 ## เทส
 
 ```bash

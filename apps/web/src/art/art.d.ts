@@ -37,12 +37,21 @@ export interface Sfx {
   on: boolean;
   /** The audio context, made and resumed when asked; call it from a user gesture so the browser lets it run. */
   ctx(): { state: string; resume(): Promise<void> } | null;
-  /** Master gain, 0 to 2 (1 is the usual level), of the game and effect sounds. */
+  /** Level, 0 to 1 (50% by default; 100% is 15 times the old top level), of the game and effect sounds. */
   volume: number;
-  /** Master gain, 0 to 2, of the chat alert sounds (a new message, a mention). */
+  /** Level, 0 to 1, of the private chat alert (a message to me, a mention). */
   alertVolume: number;
-  /** Master gain, 0 to 2, of the ring: a call, a poke, the bell. */
+  /** Level, 0 to 1, of the house chat sound. */
+  houseVolume: number;
+  /** Level, 0 to 1, of the ring: a call, a poke, the bell. */
   ringVolume: number;
+  /** Level, 0 to 1, of a game invitation. */
+  inviteVolume: number;
+  /** The library sound a row plays (`alert`, `house`, `ring`, `invite`). */
+  pick(bus: string): string;
+  setPick(bus: string, id: string): void;
+  /** Play a library sound on a bus (`fx`, `alert`, `house`, `ring`, `invite`), at that bus's level. */
+  play(id: string, bus?: string): void;
   /** a card sliding across felt and landing */
   card(delay?: number): void;
   /** a card snapped over */
@@ -72,9 +81,10 @@ export interface Sfx {
   /** The chat sounds, a little louder than pop and chime: a message in the house or a room, and a private message or an @mention. */
   chatPop(): void;
   chatChime(): void;
-  /** A repeating two-tone ringtone (a poke), until stopRing(), or maxMs (default 12 s). Silent when effects are muted. */
-  ring(maxMs?: number): void;
-  stopRing(): void;
+  /** The chosen ring sound again every 1.8 s (a poke, a call), until stopRing(), or maxMs (default 12 s). `bus` is `invite` for a game invitation. */
+  ring(maxMs?: number, bus?: 'ring' | 'invite'): void;
+  /** Stop ringing; with `only`, only when that bus is the one ringing. */
+  stopRing(only?: 'ring' | 'invite'): void;
   readonly ringing: boolean;
 }
 
@@ -188,5 +198,7 @@ export const MEET_EXIT: [number, number];
 /** Clickable things on the map (the meeting whiteboard …). */
 export const SPOTS: { id: string; r: Rect }[];
 export const SFX: Sfx;
+/** The ids of the sound library (the names are in lib/sounds.ts). */
+export const SOUND_IDS: string[];
 export const Radio: { toggle(): boolean };
 export const BM: Record<string, { rows: string[]; pal: Record<string, string> }>;

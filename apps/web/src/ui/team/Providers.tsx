@@ -1,7 +1,7 @@
 import { dayKey } from '@tangwong/meeting';
 import type { ProviderAction, ProviderData } from '@tangwong/protocol/team';
 import { useState } from 'preact/hooks';
-import { ConfirmButton } from '../common';
+import { ConfirmButton, Icon } from '../common';
 import { Intake } from './Intake';
 import type { TeamProps } from './OpenTeam';
 import { Reviewers } from './PeopleNow';
@@ -252,7 +252,7 @@ function Trello(props: Panel & { board: Board; writable: boolean }) {
                         {c.checks.map((item) => (
                           <div class="th-stack" key={item.id}>
                             <span>
-                              {item.done ? '☑' : '☐'} {item.title}
+                              <Icon name={item.done ? 'checkbox' : 'box'} /> {item.title}
                             </span>
                             {writable && (
                               <ConfirmButton

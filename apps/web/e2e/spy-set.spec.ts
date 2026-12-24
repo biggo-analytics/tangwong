@@ -220,8 +220,8 @@ test('spy sofa set: place, sit by double click, start a round, tag, card, specta
   // the sofas show them seated: each seat is the one double clicked (the table's seat numbers)
   const t0 = tableOf(a);
   await expect(t0.locator('.spy-chip')).toHaveCount(3);
-  await expect(t0.getByRole('button', { name: 'เริ่มเกม' })).toBeEnabled();
-  await t0.getByRole('button', { name: 'เริ่มเกม' }).click();
+  await expect(t0.getByRole('button', { name: 'เริ่มเกม', exact: true })).toBeEnabled();
+  await t0.getByRole('button', { name: 'เริ่มเกม', exact: true }).click();
   for (const [p] of seats) await expect(tableOf(p).locator('[data-card-place]')).toBeVisible();
   // (they stay on their game screens: leaving a screen stands the avatar up, so the others see them seated only while it is open)
 

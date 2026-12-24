@@ -7,6 +7,8 @@ with WebRTC.
 The Worker in [`apps/worker`](../worker/README.md) serves the built files from `apps/web/dist` and answers `/api/*`.
 How the parts fit together is described in [`docs/design/architecture.en.md`](../../docs/design/architecture.en.md).
 
+The Worker bundles its own [Rust/Wasm module](../../docs/rust-wasm.en.md). The PWA uses the TypeScript protocol, game catalog and per-player views. It never downloads or caches the Worker module. A web-only Vite build needs no Rust toolchain.
+
 ## The art requirement
 
 Most of the pixel art (floors, walls, furniture, characters, doors and the meeting room) comes from licensed LimeZu
@@ -15,9 +17,7 @@ private repository `biggo-analytics/tangwong-art`.
 
 - Run `pnpm art` at the repository root to copy the images into the working tree. It needs read access to
   `tangwong-art` and uses the commit pinned in [`art.lock`](../../art.lock).
-- `vite build`, the dev server, the e2e tests and `pnpm --filter @tangwong/web test` all need the art.
-- Without access to `tangwong-art`, you cannot currently build or run the full web client. `pnpm lint` and
-  `pnpm typecheck` still work.
+- For development and browser tests without private art, run `pnpm art --placeholders`. Visual review and release builds require the licensed assets. GitHub Actions uses placeholders on fork pull requests.
 - Never commit an image. `.gitignore` ignores image files, and CI fails on any tracked image that is not listed in
   `.github/allowed-images.txt`.
 
@@ -86,8 +86,7 @@ Run these from the repository root with `pnpm --filter @tangwong/web <script>`, 
 | `typecheck`      | `tsc --noEmit -p .`                                | Type check                                                                                          |
 | `e2e`            | `playwright test`                                  | End-to-end tests                                                                                    |
 
-For day-to-day work, run `pnpm dev` at the repository root. It starts the web dev server and the Worker together. The
-Worker needs `apps/worker/.dev.vars` first; see [`apps/worker/README.md`](../worker/README.md#local-development).
+Run `pnpm dev` at the repository root to start Vite and the Worker together. Install [rustup](https://rustup.rs/) and prepare `apps/worker/.dev.vars` first. The Worker builds Wasm in `predev`. See the [Worker setup](../worker/README.md#local-development).
 
 ## Network behavior
 
@@ -96,6 +95,8 @@ current URL intact and offers a retry. Only an explicit guest response opens sig
 sockets wait up to 25 seconds for a welcome, back off with jitter after disconnects and pause while offline.
 No client action is replayed during reconnect. While visible and online, the house polls only the balance
 every 30 seconds. Opening the wallet loads the full history view.
+
+The [house socket](src/lib/house.ts) requests `bin=1&batch=1` and accepts individual movement updates as well as ordered batches. The [table socket](src/lib/table.ts) requests `bin=1`, waits for `welcome.bin` and sends JSON when the server omits it. Reconnecting resets this negotiation. See the [v1 protocol](../../packages/protocol/README.md).
 
 ## Tests
 
@@ -123,15 +124,15 @@ every 30 seconds. Opening the wallet loads the full history view.
   pnpm --filter @tangwong/web exec playwright install webkit
   ```
 
-- Run everything, or one project:
+- From the repository root, `pnpm e2e` builds the Worker Wasm module before launching Playwright. Direct invocation from `apps/web` skips that step, so first run `pnpm run wasm:build` at the root after Rust changes.
 
   ```bash
   pnpm e2e
   pnpm e2e --project=chrome
   ```
 
-- CI runs the suite in 8 shards. Before CI uploads the traces of failed tests, `scripts/strip-traces.mjs` removes the
-  images from them, because the repository is public and the art may not be redistributed.
+- [GitHub Actions](../../.github/workflows/ci.yml) runs eight shards after the Worker and Rust checks pass. Additional Chrome scenarios cover the SFU transition from nine peers to eight, a ten-person mesh and missing audio. Before CI uploads traces from failed tests, `scripts/strip-traces.mjs` removes
+  licensed images from the public artifacts.
 
 How to choose and write tests is described in [`docs/testing.en.md`](../../docs/testing.en.md).
 

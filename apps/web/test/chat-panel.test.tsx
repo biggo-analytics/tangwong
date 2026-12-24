@@ -54,6 +54,63 @@ it('opens the list on phones, hides restricted rooms on revocation and docks bot
   expect(document.documentElement.classList.contains('chat-docked')).toBe(false);
 });
 
+it('keeps the reading position through a resize while older chat messages arrive', () => {
+  vi.stubGlobal('innerWidth', 1280);
+  let resize!: () => void;
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly notify: (entries: { target: Element }[]) => void) {}
+      observe(target: Element) {
+        if (target.matches('.chat ol')) resize = () => this.notify([{ target }]);
+      }
+      disconnect() {}
+    },
+  );
+  const line = (id: number) => ({ id, scope: 'all' as const, at: id, uid: 'bob', name: 'บ็อบ', text: String(id) });
+  house.chat.value = [line(2), line(3)];
+  act(() => render(<ChatPanel house={house} members={[]} staff={false} onClose={vi.fn()} onSent={vi.fn()} />, host));
+  const list = host.querySelector('.chat ol')!;
+  let height = 1200;
+  let viewport = 200;
+  let top = height - viewport;
+  Object.defineProperties(list, {
+    clientHeight: { get: () => viewport },
+    scrollHeight: { get: () => height },
+    scrollTop: {
+      get: () => top,
+      set: (y: number) => {
+        top = Math.min(y, height - viewport);
+      },
+    },
+  });
+  resize();
+  const load = vi.spyOn(house, 'loadOlder').mockImplementation(() => {});
+  act(() => {
+    house.histMeta.value = { 'room:0': { older: true, newer: false, loading: false } };
+  });
+  // The scroll arrives on a changed layout before the resize is delivered.
+  viewport = 180;
+  list.scrollTop = 0;
+  act(() => {
+    list.dispatchEvent(new Event('scroll'));
+  });
+  expect(load).toHaveBeenCalledExactlyOnceWith('room:0');
+  act(() => {
+    height += 600;
+    house.chat.value = [line(1), ...house.chat.value];
+  });
+  expect(list.scrollTop).toBe(600);
+  resize();
+  expect(list.scrollTop).toBe(600);
+  // A reader who returns to the bottom should still follow the newest line.
+  list.scrollTop = height - viewport;
+  list.dispatchEvent(new Event('scroll'));
+  viewport = 140;
+  resize();
+  expect(list.scrollTop).toBe(height - viewport);
+});
+
 it('offers deletion only to the author or board staff and requires a second click', async () => {
   const mine = { id: 'f', name: 'plan.pdf', type: 'application/pdf', size: 5, by: alice.name, uid: alice.uid, at: 1 };
   const other = { ...mine, id: 'g', name: 'team.png', type: 'image/png', uid: 'bob' };

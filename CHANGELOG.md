@@ -25,6 +25,10 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Changed
 
+- Extend the Worker’s Rust calculations to standups, office bookings, layout edits, furniture, game rules and monitor totals. Share poll counts within a broadcast and keep selections private. Convert microphone samples in the isolated speech container with a separate Rust module.
+
+- Batch house audience checks, room geometry, board rules, standup ranking and anonymous vote counts in the existing [Rust module](docs/rust-wasm.en.md). Keep v1 clients, stored houses and games compatible. CI compares adapters and exercises 10 to 50 participants.
+
 - General is now the default for mic, camera and screen sharing reminders in browsers without a saved preference. It reminds after 15 minutes of inactivity and leaves the devices on. Continuing a screen share outside a meeting requires confirmation. Saved choices are preserved.
 - House dialogs now follow the day and night themes. Search members by name or role, filter by who is online, and open Manage beside a member to review actions and their consequences.
 - The admin monitor shows what each person did, by name, over 7, 30 or 90 days ([ADR 0028](docs/adr/0028-usage-by-person.md)): time in the house and in each kind of area, visits and the hours they start, phone or computer, time with the mic, camera or screen share on and in calls, how often each feature is used, game rounds and play time, and the audio, video and screen traffic browsers report by path (direct, TURN, SFU). A searchable, sortable list opens each person's breakdown. Houses keep these as daily totals for 90 days; erasing your data removes them. The system section can also show Cloudflare's own TURN and SFU traffic for the month when the Worker has an analytics token, and the trend chart gains mic, camera and screen-share time and traffic by path.
@@ -51,6 +55,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Fixed
 
+- Keep the same message in view when older chat history arrives during a resize, including on WebKit.
 - The report category and send button keep a touch target of at least 44 pixels after rotating a phone.
 - Layered character portraits show the face instead of cropping it at the eyes. Member lists stay usable on small screens when the keyboard opens, and keyboard users can move between dialog tabs with the arrow keys.
 - The production deploy check and the hourly production monitor no longer fail on Cloudflare's Bot Fight Mode, which answers GitHub's runners with a challenge (HTTP 403). They check the same Worker at its workers.dev address and only ask `tangwong.biggo-analytics.dev` to answer, so the automatic rollback works again. Files that a new build adds are asked again for up to a minute while the deploy reaches every location.
@@ -64,6 +69,18 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 - The `label` workflow runs again. It used `pull_request_target`, which GitHub blocks by default in public repositories since 2026-12-02, so every run ended in `startup_failure`. It now runs on `pull_request` and labels pull requests from branches in this repository; maintainers label pull requests from forks by hand.
 - The preview workflow retries GitHub's API when it posts the preview link, and warns instead of failing when the API does not answer. The preview itself is already deployed and tested by then.
 - Internal infrastructure details and a private prototype link were removed from `DEVLOG.md`.
+
+## 2026-12-24
+
+### Changed
+
+- Run movement and binary message handling, bot strategies for eight games, scheduling, speech limits, quota checks and ledger calculations in Rust WebAssembly in the existing TypeScript Worker ([PR #102](https://github.com/biggo-analytics/tangwong/pull/102), [backend guide](docs/rust-wasm.en.md)). Existing house data, table snapshots, Cloudflare bindings and protocol v1 remain compatible.
+- Build the pinned module from source in GitHub Actions. Check native Rust, Clippy and parity in workerd, compare two hot paths, exercise legacy and batched movement, and run browser checks for large calls, monitoring and new house layouts.
+
+### Fixed
+
+- Dummy bots wait until their first meld to lay off cards. Restored tables with no legal bot action stop polling and still honor a pending turn deadline.
+- Save a connected member’s visit before immediate navigation so the most recently visited house stays first.
 
 ## 2026-12-14
 

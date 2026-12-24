@@ -2,9 +2,9 @@
 
 > [ภาษาไทย](README.md) · English
 
-Last updated 2026-12-10 against the current code. This applies to every table game. The decision behind it is [ADR 0015](../adr/0015-game-modules.md); the table rules that the host owns are in [ADR 0014](../adr/0014-table-settings.md).
+Updated 2026-12-24. [ADR 0015](../adr/0015-game-modules.md) covers table modules, [ADR 0014](../adr/0014-table-settings.md) covers host rules and [ADR 0034](../adr/0034-rust-wasm.en.md) covers Rust in the Worker.
 
-TangWong splits each game into a module. To add a card game or a board game, you write only the two halves of your game and register them in four places. You do not change the server, the house system, table setup or the WebSocket.
+Each game has shared TypeScript rules and a Preact screen. The Worker adds a Rust/Wasm implementation for selected calculations. All tables use the same host, WebSocket and storage contract.
 
 | Document                                       | Read it when you                                                                                  |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -41,7 +41,7 @@ There are four registration points:
 
 1. `packages/games/package.json`: add the dependency `"@tangwong/game-<id>": "workspace:*"`
 2. `packages/games/src/index.ts`: add `export * from '@tangwong/game-<id>'`
-3. `packages/games/src/registry.ts`: add the module to `GAMES` (the rules half, used by both the server and the web app)
+3. In `packages/games/src/registry.ts`, add the full module to `GAMES` and its metadata to `GAME_CATALOG` in matching order. The web app uses the catalog.
 4. `apps/web/src/games/index.ts`: add the screen to `SCREENS` (the screen half)
 
 A game shows up in the house once both halves are in place (`INSTALLED` in `apps/web/src/games/index.ts`). The full steps are in [creating-a-game.en.md](creating-a-game.en.md).
@@ -59,19 +59,23 @@ flowchart LR
     R[routes<br/>/tables/:table/ws]
     T[TableDO<br/>one table host for every game]
     SP[SpaceDO<br/>table list, table names]
+    A[rustGame adapter]
+    W[Rust / Wasm<br/>bot decisions and move generation]
     B[BankDO<br/>chips, escrow, league]
   end
   M[Game module<br/>packages/game-id]
   S --> K
   H -- picks the screen from SCREENS --> S
-  S -- WebSocket JSON --> R --> T
-  T -- apply / view / bot --> M
+  S -- WebSocket v1 --> R --> T
+  T -- apply / view --> M
+  T --> A --> W
   T -- table report --> SP
   T -- buy-in / cash-out / round results --> B
   S -. uses types and helpers .-> M
 ```
 
-- **The game module** knows only the rules. It takes a state and an action, and returns a new state or a rejection. It returns the view each person may see, and it says what a bot will play.
+- **The shared module** checks actions, produces the next state and limits each view to what the viewer may see. Its TypeScript bot is the reference for tests.
+- **The Worker adapter** [`rustGame`](../../apps/worker/src/games-rust.ts) selects the server bot for all eight games. Wasm also generates legal moves for chess, Makruk and Thai checkers, applies checkers moves and chooses Dummy timeout discards. TypeScript supplies the random draws and checks the resulting actions. The browser never loads this module.
 - **The table host** (`TableDO` in `apps/worker/src/table-do.ts`) is one Durable Object per table. It does everything that has side effects, for every game:
   - It identifies the player from the session and checks messages against the game's schema.
   - It limits the message rate, sets alarms for timers and bots, and sends each person their own view.
@@ -81,9 +85,9 @@ flowchart LR
 
 ## How one message travels
 
-1. A player taps a cell in XO. The screen sends `{ v: 1, t: 'mark', cell: 4 }`.
-2. The Worker (`GET /api/houses/:id/tables/:table/ws` in `apps/worker/src/index.ts`) checks the session and house membership, then passes the WebSocket on to the TableDO named `<house>:xo-1`.
-3. The TableDO checks the size and the JSON with `parseMessage`, then the shape with `tableMessageSchema(xo.messages)`, which joins the shared messages and the game's own messages.
+1. The Worker checks the session and house membership on `GET /api/houses/:id/tables/:table/ws` and connects the player to the TableDO named `<house>:xo-1`.
+2. A player taps cell 4 in XO. The client sends `mark` as a binary table frame if `welcome.bin` is true. Otherwise it sends `{ v: 1, t: 'mark', cell: 4 }`.
+3. TableDO decodes a binary frame with [`decodeTable`](../../apps/worker/src/wire.ts) and calls `parseValue` with `v: 1`. Text goes through `parseMessage`. Both paths check `tableMessageSchema(xo.messages)` and share a rate limit.
 4. The TableDO calls `xo.apply(state, { t: 'mark', cell: 4, id: <uid from the session> }, { rng, now })`.
 5. If the action is valid, the TableDO stores the state, sends `xo.view(state, uid)` to each connection, reports the table to the house, and sets an alarm for a bot or for the timer.
 6. If the action is not valid, the TableDO sends `{ v: 1, t: 'error', code, message }` back to the sender only.

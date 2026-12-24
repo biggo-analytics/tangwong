@@ -8,6 +8,7 @@ import {
   type Update,
   type WorkItem,
 } from '@tangwong/meeting';
+import { type Highlight, selectHighlights } from './reports-rust';
 
 const date = (day: string) => `${thaiDay(day)} ${day.slice(0, 4)}`;
 const morning = (at: number) => bangkokClock(at) < '12:00';
@@ -99,7 +100,7 @@ function excerpt(text: string, focus: number) {
 /** Pick up to three distinct utterances for one speaker, then restore capture order for review. */
 function highlights(speech: MeetChat[]) {
   const seen = new Set<string>();
-  const choices: { at: number; text: string; topic?: RegExp }[] = [];
+  const choices: Highlight[] = [];
   for (const clip of speech) {
     const text = plain(clip.text);
     const key = text
@@ -110,20 +111,13 @@ function highlights(speech: MeetChat[]) {
     if (seen.has(key) || /^(?:ได้|ใช่|ลองไมค์|ทดสอบไมค์|hi|yes|yeah|thankyou)$/u.test(key)) continue;
     if (!/[\p{L}\p{N}]/u.test(key.replace(fillers, ''))) continue;
     seen.add(key);
-    const topic = topics.find((pattern) => pattern.test(text));
+    const topic = topics.findIndex((pattern) => pattern.test(text));
     choices.push({ at: clip.at, text, topic });
   }
-  // Prefer a mix of topics. Keep a speaker's most substantial line even without a keyword.
-  choices.sort((a, b) => Math.min(b.text.length, 80) - Math.min(a.text.length, 80));
-  const picks = topics.flatMap((topic) => choices.find((c) => c.topic === topic) ?? []);
-  for (const choice of choices) {
-    if (picks.length >= 3) break;
-    if ((!picks.length || choice.topic) && !picks.includes(choice)) picks.push(choice);
-  }
-  return picks
-    .slice(0, 3)
-    .sort((a, b) => a.at - b.at)
-    .map(({ at, text, topic }) => `จากเสียง ${bangkokClock(at)} น. · ${excerpt(text, topic ? text.search(topic) : 0)}`);
+  return selectHighlights(choices).map(
+    ({ at, text, topic }) =>
+      `จากเสียง ${bangkokClock(at)} น. · ${excerpt(text, topic < 0 ? 0 : text.search(topics[topic]!))}`,
+  );
 }
 
 /** Editable preview. The caller supplies work and speech from the configured meeting room only. */

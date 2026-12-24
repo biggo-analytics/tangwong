@@ -1,5 +1,6 @@
 import { dayKey } from '@tangwong/meeting';
 import type { ExecutiveRow, TeamOverview } from '@tangwong/protocol/team';
+import { thaiMidnight } from './bangkok';
 import { projectAllowance } from './team-entitlements';
 
 function visibleZones(sql: SqlStorage, now: number, feature: 'dashboard' | 'executive') {
@@ -21,7 +22,7 @@ export function projectOverview(
   const zones = visibleZones(sql, now, 'dashboard');
   if (zones === false) return [];
   const today = dayKey(now);
-  const from = Date.parse(`${dayKey(now - 6 * 86400000)}T00:00:00+07:00`);
+  const from = thaiMidnight(now) - 6 * 86_400_000;
   return sql
     .exec<TeamOverview>(
       `
@@ -73,7 +74,7 @@ export function executiveOverview(
   const zones = visibleZones(sql, now, 'executive');
   if (zones === false) return [];
   const today = dayKey(now);
-  const midnight = Date.parse(`${today}T00:00:00+07:00`);
+  const midnight = thaiMidnight(now);
   const start = (daysAgo: number) => midnight - daysAgo * 86_400_000;
   // A completed task counts once at its latest completion. Legacy reports without a tracked
   // start contribute to delivery counts, never an invented zero-duration cycle.

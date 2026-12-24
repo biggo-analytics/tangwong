@@ -3,6 +3,7 @@ import type { MyReport } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, errorText } from '../../lib/api';
 import { t } from '../../lib/i18n';
+import { dragHasFiles, imagesFrom, pasteKey, touchOnly } from '../../lib/paste-images';
 import {
   cachedReports,
   loadReportNews,
@@ -32,6 +33,8 @@ export function SupportDialog({ open, onClose }: { open: boolean; onClose: () =>
   const [error, setError] = useState('');
   const [shots, setShots] = useState<Shot[]>([]);
   const [tab, setTab] = useState<'new' | 'mine'>('new');
+  const [over, setOver] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
   const sending = useRef(false);
   const kept = useRef<Shot[]>([]);
   kept.current = shots;
@@ -41,7 +44,7 @@ export function SupportDialog({ open, onClose }: { open: boolean; onClose: () =>
     },
     [],
   );
-  const pick = async (files: FileList | null) => {
+  const pick = async (files: ArrayLike<File> | null) => {
     setError('');
     const room = REPORT_IMAGES - shots.length;
     const next: Shot[] = [];
@@ -55,6 +58,25 @@ export function SupportDialog({ open, onClose }: { open: boolean; onClose: () =>
     }
     setShots((all) => [...all, ...next].slice(0, REPORT_IMAGES));
   };
+  // Ctrl+V / ⌘+V while the new-report form is open attaches pictures from the clipboard. Text is left alone.
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  const formOpen = open && tab === 'new' && !receipt;
+  useEffect(() => {
+    if (!formOpen) return;
+    const onPaste = (e: ClipboardEvent) => {
+      if (busy || sending.current) return;
+      const room = REPORT_IMAGES - kept.current.length;
+      const files = imagesFrom(e.clipboardData, room);
+      if (files.length === 0) return;
+      e.preventDefault();
+      void pickRef.current(files);
+    };
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
+  }, [formOpen, busy]);
+  const full = shots.length >= REPORT_IMAGES;
+  const key = pasteKey();
   return (
     <Modal
       open={open}
@@ -156,30 +178,72 @@ export function SupportDialog({ open, onClose }: { open: boolean; onClose: () =>
             </label>
             <div class="field">
               <span>{t(`แนบรูป (ไม่เกิน ${REPORT_IMAGES} รูป)`, `Pictures (up to ${REPORT_IMAGES})`)}</span>
-              <ul class="support-shots">
-                {shots.map((s, i) => (
-                  <li key={s.url}>
-                    <img src={s.url} alt={t(`รูปที่ ${i + 1}`, `Picture ${i + 1}`)} />
-                    <button
-                      type="button"
-                      class="btn sm"
-                      disabled={busy}
-                      aria-label={t(`เอารูปที่ ${i + 1} ออก`, `Remove picture ${i + 1}`)}
-                      onClick={() => {
-                        URL.revokeObjectURL(s.url);
-                        setShots(shots.filter((x) => x !== s));
-                      }}
-                    >
-                      ✕
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {shots.length < REPORT_IMAGES && (
+              <fieldset
+                class={`support-drop${over ? ' on' : ''}`}
+                aria-label={t('พื้นที่แนบรูป', 'Picture drop area')}
+                data-testid="support-drop"
+                onDragOver={(e) => {
+                  if (busy || full || !dragHasFiles(e.dataTransfer)) return;
+                  e.preventDefault();
+                  setOver(true);
+                }}
+                onDragLeave={() => setOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setOver(false);
+                  if (busy) return;
+                  void pick(imagesFrom(e.dataTransfer, REPORT_IMAGES - shots.length));
+                }}
+              >
+                {shots.length > 0 && (
+                  <ul class="support-shots">
+                    {shots.map((s, i) => (
+                      <li key={s.url}>
+                        <img src={s.url} alt={t(`รูปที่ ${i + 1}`, `Picture ${i + 1}`)} />
+                        <button
+                          type="button"
+                          class="btn sm"
+                          disabled={busy}
+                          aria-label={t(`เอารูปที่ ${i + 1} ออก`, `Remove picture ${i + 1}`)}
+                          onClick={() => {
+                            URL.revokeObjectURL(s.url);
+                            setShots(shots.filter((x) => x !== s));
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p class="support-drop-hint">
+                  {full ? (
+                    t(`แนบครบ ${REPORT_IMAGES} รูปแล้ว`, `All ${REPORT_IMAGES} pictures attached`)
+                  ) : touchOnly() ? (
+                    t(
+                      'กดค้างในช่องรายละเอียดแล้วเลือก "วาง" เพื่อแนบรูปที่คัดลอกไว้ หรือกดปุ่มด้านล่าง',
+                      'Long-press the details box and choose Paste to attach a copied picture, or use the button below.',
+                    )
+                  ) : (
+                    <>
+                      {t('คัดลอกรูปแล้วกด', 'Copy a picture, then press')} <kbd>{key}</kbd>+<kbd>V</kbd>{' '}
+                      {t('ในหน้าต่างนี้ได้เลย', 'in this window')}
+                      <br />
+                      {t('หรือลากรูปมาวางตรงนี้', 'or drag it here')}
+                    </>
+                  )}
+                </p>
+                {!full && (
+                  <button type="button" class="btn" disabled={busy} onClick={() => fileInput.current?.click()}>
+                    {t('เลือกรูปจากเครื่อง', 'Choose pictures')}
+                  </button>
+                )}
                 <input
+                  ref={fileInput}
                   type="file"
                   accept="image/*"
                   multiple
+                  hidden
                   disabled={busy}
                   aria-label={t('เลือกรูปที่จะแนบ', 'Choose pictures to attach')}
                   onChange={(e) => {
@@ -187,7 +251,7 @@ export function SupportDialog({ open, onClose }: { open: boolean; onClose: () =>
                     e.currentTarget.value = '';
                   }}
                 />
-              )}
+              </fieldset>
             </div>
             <p class="fine">
               {t(

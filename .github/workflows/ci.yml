@@ -1,9 +1,9 @@
 # Checks every pull request, and ships main to production once the same checks pass on it.
 #
-#   pull request ─► check ─► e2e  + dependency-review   (all three are required to merge; see docs/MAINTAINING.md)
+#   pull request ─► check + kernels ─► e2e  + dependency-review   (see docs/MAINTAINING.md)
 #                                     dependency-review runs while the repository is public (see the job)
-#   merge queue  ─► check ─► e2e                        (the pull request on top of the latest main, before it merges)
-#   push to main ─► check ─► e2e ─► staging (optional) ─► deploy ─► smoke      (attest the build, Cloudflare, then scripts/smoke.mjs)
+#   merge queue  ─► check + kernels ─► e2e                        (the pull request on top of the latest main, before it merges)
+#   push to main ─► check + kernels ─► e2e ─► staging (optional) ─► deploy ─► smoke      (attest the build, Cloudflare, then scripts/smoke.mjs)
 #
 # Previews for pull requests live in preview.yml. Third-party actions are pinned to a commit; Dependabot bumps them.
 name: CI
@@ -26,6 +26,42 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  kernels:
+    name: Rust, Wasm and real-time parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Compile the locked Wasm
+        id: build
+        run: pnpm run wasm:build
+      - name: Check format, native tests and Clippy
+        run: pnpm run wasm:test
+      - name: Compare Rust and reference results inside workerd
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        working-directory: apps/worker
+        run: |
+          mkdir -p ../web/dist
+          pnpm exec vitest run test/*-rust.test.ts test/spatial.test.ts test/hos.test.ts test/binary.test.ts
+      - name: Measure TypeScript and release Wasm including adapter costs in Node
+        if: "!cancelled() && steps.build.outcome == 'success'"
+        working-directory: apps/worker
+        run: pnpm exec vitest run --config scripts/benchmark.config.ts
+      - name: Verify movement, delivery and latency against isolated houses
+        run: |
+          pnpm run load:test
+          # Measure the isolated harness and its child processes, including setup.
+          # Keep the scenarios sequential so they do not compete for CPU.
+          for peers in 10 20 30 50; do
+            /usr/bin/time -f "spread $peers peers user=%U s system=%S s peakRSS=%M KiB" \
+              node apps/worker/scripts/load.mjs --houses 1 --peers "$peers" --seconds 5 --hz 4 --spread
+          done
+          /usr/bin/time -f 'legacy 20 peers user=%U s system=%S s peakRSS=%M KiB' \
+            node apps/worker/scripts/load.mjs --houses 1 --peers 20 --seconds 5 --hz 4 --legacy
+
   check:
     name: check
     runs-on: ubuntu-latest
@@ -63,11 +99,14 @@ jobs:
       - run: pnpm audit --prod --audit-level=high
       - run: node scripts/architecture.mjs
       - run: pnpm lint
+      - run: pnpm run wasm:build
       - name: Test speech isolation and run the real Paxa model without network access
         run: |
+          node apps/speech/build-pcm.mjs --check
           node --test apps/speech/*.test.mjs
-          docker build -t tangwong-speech-ci apps/speech
+          docker build --target benchmark -t tangwong-speech-ci apps/speech
           docker run --rm --network none --memory 2g --cpus 1 tangwong-speech-ci node main.mjs --smoke
+          docker run --rm --network none --memory 2g --cpus 1 tangwong-speech-ci node benchmark.mjs
           pnpm --filter @tangwong/worker exec wrangler deploy --config ../speech/wrangler.jsonc --dry-run --containers-rollout none
       # Types are generated with the secrets named in .dev.vars, so the check uses the example file's names.
       - name: Worker types match wrangler.jsonc (run `pnpm --filter @tangwong/worker types` after changing it)
@@ -111,7 +150,7 @@ jobs:
   # The suite is split into 8 shards that run side by side, so each one stays well inside the time limit.
   e2e-shard:
     name: e2e shard ${{ matrix.shard }}/8
-    needs: check
+    needs: [check, kernels]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -131,6 +170,18 @@ jobs:
       - uses: ./.github/actions/setup
       # GitHub's Ubuntu runners ship Google Chrome (project "chrome"). WebKit, Safari's engine, is installed here.
       - run: pnpm --filter @tangwong/web exec playwright install --with-deps webkit
+      - name: Verify nine-way voice and the SFU to mesh transition
+        if: matrix.shard == 1
+        run: pnpm e2e:sfu
+      - name: Verify a ten-person voice mesh across movement and meetings
+        if: matrix.shard == 2
+        run: TW_LARGE_VOICE=1 E2E_PORT=8794 pnpm e2e e2e/voice-large.spec.ts --project=chrome
+      - name: Exercise local Access, operator controls and missing voice detection
+        if: matrix.shard == 3
+        run: TW_LOCAL_MONITOR=1 E2E_PORT=8796 pnpm e2e e2e/monitor.spec.ts e2e/voice-boundaries.spec.ts --project=chrome
+      - name: Exercise v2 office placement and the arrival point
+        if: matrix.shard == 4
+        run: E2E_MAP=v2 E2E_PORT=8798 pnpm e2e e2e/plan.spec.ts --grep 'office wing'
       - run: pnpm e2e --shard=${{ matrix.shard }}/8
       # This repository is public, so anyone can download its artifacts. A Playwright trace keeps every file the page
       # loaded, the LimeZu art included, and that art may not be redistributed (docs/ASSET_LICENSES.md). Drop the loaded
@@ -273,6 +324,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          node ../speech/build-pcm.mjs
           pnpm exec wrangler deploy --config ../speech/wrangler.jsonc --tag "$GITHUB_SHA"
           node probe-speech.mjs
       - name: Establish a healthy baseline for automatic rollback

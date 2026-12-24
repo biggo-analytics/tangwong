@@ -7,9 +7,9 @@
 - แจกคนละ 11 ใบเมื่อเล่นสองคน 9 ใบเมื่อเล่นสามคน และ 7 ใบเมื่อเล่นสี่คน (`DEAL_SIZE`) แล้วเปิดหัวหนึ่งใบ
 - แต้มของไพ่: 2–9 ได้ 5 แต้ม 10–K ได้ 10 แต้ม A ได้ 15 แต้ม และสเปโต (2♣ และ Q♠) ได้ 50 แต้ม A นับเป็นไพ่สูงเท่านั้น
 - ผู้ที่ทำแต้มรวมถึง `target` ก่อนชนะแมตช์
-- เมื่อหมดเวลา ระบบจั่วและทิ้งให้ผู้ที่ไม่อยู่
+- เมื่อหมดเวลาในขั้น `take` ระบบจั่วแล้วทิ้ง ในขั้น `play` ทิ้งอย่างเดียว และในขั้น `last` จบตาเพื่อนับแต้ม
 - ข้อความของเกม: `draw`, `pick`, `meld`, `layoff`, `discard`, `knock` และ `end` (`DUMMY_MESSAGES`)
-- บอทสามระดับ (`dummyBotStep`)
+- บอททั้งสามระดับใช้กฎเกิดเดียวกับผู้เล่น เมื่อเปิด `meldBeforeBorn` จะลงชุดจากมือเพื่อเกิดได้ การฝากตามปกติ (`layoff`) ต้องเกิดแล้วเสมอ การฝากในแผนน็อคใช้กติกา `knock` แยกต่างหาก
 - ไพ่ในมือของผู้อื่นและสำรับไม่อยู่ใน view (`viewDummy`)
 
 ## House rules
@@ -38,6 +38,10 @@ schema ของดัมมี่อยู่ใน `DummyRulesSchema` ขอ�
 วงดัมมี่ยังเก็บใน Durable Object binding `DUMMY` ซึ่งเป็นที่เดิมก่อนมีระบบโมดูล (`DummyDO` ใน `apps/worker/src/dummy-do.ts` และ `LEGACY_NAMESPACE` ใน `apps/worker/src/house-wipe.ts`) โค้ดของ host เป็นตัวเดียวกับเกมอื่น และเกมอื่นใช้ binding `TABLE`
 
 หน้าจอ: [`apps/web/src/games/dummy`](../../apps/web/src/games/dummy)
+
+## ฝั่ง Worker
+
+[Rust](../../apps/worker/rust/src/games/dummy.rs) หาแผนน็อค เลือกเก็บ ลงชุด ฝาก และเลือกไพ่ทิ้งให้บอทหรือเมื่อหมดเวลา ข้อมูลไพ่ที่ส่งเข้า Wasm มีเฉพาะมือผู้เล่นที่ถึงตา กองกลาง และชุดบนโต๊ะ `applyDummy` ตรวจ action อีกครั้งก่อนบันทึก ดู[ตัวเชื่อม TypeScript](../../apps/worker/src/games-rust.ts) และ[ชุดเทียบผลใน workerd](../../apps/worker/test/games-rust.test.ts) ที่ GitHub Actions รันควบคู่กับเทสแพ็กเกจ
 
 ## เทส
 

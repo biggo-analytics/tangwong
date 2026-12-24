@@ -13,10 +13,12 @@ import {
   checkLand,
   checkRoom,
   checkWall,
-  derive,
+  type connectedPlots,
+  doorwayProbe,
   type Layout,
   type LayoutReason,
   MAX_DOORS,
+  orphanDoors,
   plotsJoined,
   type Room,
   TILE,
@@ -532,12 +534,15 @@ export const prefabPieces = (p: Prefab, x: number, y: number): PlacedPiece[] =>
 const PENDING = 2_147_000_000;
 
 /** Is every tile of this door already an opening made by a corridor (not by a door opened by hand)? */
-function doorwayOpenBy(layout: Layout, d: TileRect): boolean {
-  const holes = derive(layout).holes;
+function doorwayOpenBy(layout: Layout, d: TileRect, probe: typeof doorwayProbe): boolean {
+  const at = probe(layout, d.x, d.y);
   for (let ty = d.y; ty < d.y + d.h; ty++)
-    for (let tx = d.x; tx < d.x + d.w; tx++) if ((holes.get(`${tx},${ty}`) ?? 0) <= 0) return false;
+    for (let tx = d.x; tx < d.x + d.w; tx++) if ((at(tx, ty) ?? 0) <= 0) return false;
   return true;
 }
+
+// The placement sequence, IDs, limits and refusal order are shared by preview and Worker.
+const placement = { checkRoom, checkWall, checkCorridor, doorwayProbe, orphanDoors };
 
 const same = (a: TileRect, b: TileRect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
@@ -551,24 +556,25 @@ function placeRoom(
   doors: readonly TileRect[],
   name: string,
   seq: { n: number },
+  rules: typeof placement,
   /** A plan may find its doorway already opened by a corridor left by an earlier placement. */
   openOk = false,
 ): { ok: true; next: Layout } | { ok: false; reason: LayoutReason } {
   const rect = prefabRect(p, x, y);
-  const c = checkRoom(layout, rect, decor);
+  const c = rules.checkRoom(layout, rect, decor);
   if (!c.ok) return c;
   const room: Room = { id: PENDING + ++seq.n, name, ...rect, floor: p.floor, wall: p.wall };
   let next: Layout = { ...layout, rooms: [...layout.rooms, room] };
   for (const w of prefabWalls(p, x, y)) {
-    const wc = checkWall(next, w, decor);
+    const wc = rules.checkWall(next, w, decor);
     if (!wc.ok) return wc;
     next = { ...next, walls: [...(next.walls ?? []), { id: PENDING + ++seq.n, ...w }] };
   }
   for (const d of doors) {
-    const r = toggleDoor(next, d.x, d.y);
+    const r = toggleDoor(next, d.x, d.y, rules.doorwayProbe);
     // a corridor left by an earlier placement may already have opened a doorway that covers this door: it is open, so
     // the door is satisfied (the worker still adds its own door row, which changes nothing)
-    if (!r.ok && openOk && r.reason === 'door_exists' && doorwayOpenBy(next, d)) continue;
+    if (!r.ok && openOk && r.reason === 'door_exists' && doorwayOpenBy(next, d, rules.doorwayProbe)) continue;
     if (!r.ok) return r;
     // a door left behind in the same place (rooms deleted earlier leave their doors): it fits, so it is reused
     if (r.action === 'remove' && same(r.rect, d)) continue;
@@ -585,16 +591,22 @@ function placeRoom(
  * (size, land, no overlap, no furniture of the house in it), its walls and doors are allowed, and the house has room
  * for the furniture. Nothing is half placed: one failure refuses the whole thing, with the reason.
  */
-export function checkPrefab(layout: Layout, decor: readonly Anchor[], op: PrefabOp, maxDecor: number): Check {
-  layout = withoutOrphanDoors(layout);
+export function checkPrefab(
+  layout: Layout,
+  decor: readonly Anchor[],
+  op: PrefabOp,
+  maxDecor: number,
+  rules = placement,
+): Check {
+  layout = withoutOrphanDoors(layout, rules.orphanDoors);
   const p = prefabById(op.prefab);
   if (!p) return { ok: false, reason: 'bad_prefab' };
   if (decor.length + p.pieces.length > maxDecor) {
     // the footprint is checked first so a blocked spot says why, then the furniture limit
-    const c = checkRoom(layout, prefabRect(p, op.x, op.y), decor);
+    const c = rules.checkRoom(layout, prefabRect(p, op.x, op.y), decor);
     return c.ok ? { ok: false, reason: 'decor_limit' } : c;
   }
-  const r = placeRoom(layout, decor, p, op.x, op.y, prefabDoors(p, op.x, op.y), p.name, { n: 0 });
+  const r = placeRoom(layout, decor, p, op.x, op.y, prefabDoors(p, op.x, op.y), p.name, { n: 0 }, rules);
   return r.ok ? { ok: true } : r;
 }
 
@@ -1008,11 +1020,11 @@ export const tilesNotCovered = uncovered;
  * plot that is already there adds nothing; one that is half there adds the rest. Land that overlaps is fine: only
  * rooms, corridors and furniture can be in the way.
  */
-export function planLand(layout: Layout, plan: Plan): TileRect[] {
+export function planLand(layout: Layout, plan: Plan, subtract = tilesNotCovered): TileRect[] {
   const covered: TileRect[] = [...layout.land];
   const out: TileRect[] = [];
   for (const r of plan.land) {
-    const add = uncovered(r, covered);
+    const add = subtract(r, covered);
     out.push(...add);
     covered.push(...add);
   }
@@ -1025,16 +1037,23 @@ export interface PlanOp {
 }
 
 /** Can the whole plan go here? Land, corridors and rooms with their walls and doors, all or nothing. */
-export function checkPlan(layout: Layout, decor: readonly Anchor[], op: PlanOp, maxDecor: number): Check {
+export function checkPlan(
+  layout: Layout,
+  decor: readonly Anchor[],
+  op: PlanOp,
+  maxDecor: number,
+  geometry?: { connected: typeof connectedPlots; subtract: typeof tilesNotCovered; rules?: typeof placement },
+): Check {
   const plan = planById(op.plan, mapOf(layout.map));
   if (!plan) return { ok: false, reason: 'bad_prefab' };
   const seq = { n: 0 };
-  layout = withoutOrphanDoors(layout);
+  const rules = geometry?.rules ?? placement;
+  layout = withoutOrphanDoors(layout, rules.orphanDoors);
   // a fused plan is placed on the house as it is once fused: only the under-house building is the first house's map
-  const joined = plan.fuse ? plotsJoined(layout) : null;
+  const joined = plan.fuse ? plotsJoined(layout, geometry?.connected) : null;
   if (plan.fuse) layout = { ...layout, fuse: true };
   let next = layout;
-  for (const r of planLand(layout, plan)) {
+  for (const r of planLand(layout, plan, geometry?.subtract)) {
     const c = checkLand(next, r);
     if (!c.ok) return c;
     next = { ...next, land: [...next.land, { id: PENDING + ++seq.n, ...r }] };
@@ -1042,11 +1061,11 @@ export function checkPlan(layout: Layout, decor: readonly Anchor[], op: PlanOp, 
   // the land someone bought is never taken away or cut off: a plot that touched the old map's lawn side (not the building) would hang in the
   // air, so the plan is refused instead
   if (joined) {
-    const after = plotsJoined(next);
+    const after = plotsJoined(next, geometry?.connected);
     if ([...joined].some((id) => !after.has(id))) return { ok: false, reason: 'land_cut' };
   }
   for (const r of plan.corridors) {
-    const c = checkCorridor(next, r, decor, true);
+    const c = rules.checkCorridor(next, r, decor, true);
     if (!c.ok) return c;
     next = { ...next, corridors: [...next.corridors, { id: PENDING + ++seq.n, floor: plan.floor ?? 0, ...r }] };
   }
@@ -1054,7 +1073,7 @@ export function checkPlan(layout: Layout, decor: readonly Anchor[], op: PlanOp, 
   for (const pr of plan.rooms) {
     const q = planRoom(pr);
     if (!q) return { ok: false, reason: 'bad_prefab' };
-    const r = placeRoom(next, decor, q.p, pr.x, pr.y, q.doors, q.name, seq, true);
+    const r = placeRoom(next, decor, q.p, pr.x, pr.y, q.doors, q.name, seq, rules, true);
     if (!r.ok) return r;
     next = r.next;
     pieces += q.pieces.length;

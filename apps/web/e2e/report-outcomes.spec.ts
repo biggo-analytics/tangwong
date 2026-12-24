@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { MonitorOverview, MyReport } from '@tangwong/protocol';
-import { onboard } from './helpers';
+import { onboardAtHome } from './helpers';
 
 const overview: MonitorOverview = {
   at: Date.now(),
@@ -118,7 +118,7 @@ test.describe('the reporter side', () => {
       return route.fulfill({ json: { reports } });
     });
     await page.goto('/');
-    await onboard(page, 'ผู้แจ้ง');
+    await onboardAtHome(page, 'ผู้แจ้ง');
     const open = page.getByRole('button', { name: /^แจ้งปัญหาหรือร้องเรียน/ });
     const dialog = page.getByRole('dialog', { name: 'แจ้งปัญหาหรือร้องเรียน' });
     const tabNew = dialog.getByRole('tab', { name: 'แจ้งเรื่องใหม่' });
@@ -140,6 +140,7 @@ test.describe('the reporter side', () => {
       { id: 'bbbbbbbbbbbbbbb9' },
     );
     await page.reload();
+    await expect(page.getByRole('heading', { name: 'ยังไม่มีบ้าน' })).toBeVisible();
     await expect(open.locator('.support-dot')).toHaveText('1');
     const loads = asked;
     await open.click();
@@ -164,7 +165,7 @@ test.describe('the reporter side', () => {
 
   test('a report sent from the form is listed as waiting, without its text', async ({ page }) => {
     await page.goto('/');
-    await onboard(page, 'ผู้แจ้งจริง');
+    await onboardAtHome(page, 'ผู้แจ้งจริง');
     await page.getByRole('button', { name: /^แจ้งปัญหาหรือร้องเรียน/ }).click();
     const dialog = page.getByRole('dialog', { name: 'แจ้งปัญหาหรือร้องเรียน' });
     await dialog.getByRole('textbox', { name: 'รายละเอียด' }).fill('ข้อความที่ไม่ควรกลับมาแสดง');

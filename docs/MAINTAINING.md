@@ -67,7 +67,7 @@ gh api --hostname github.com "repos/$repo/rulesets/${id:?}" --jq '{current_user_
 | ----------------------- | ---------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------- |
 | `CLOUDFLARE_API_TOKEN`  | Actions secret ของ repository            | deploy production และสร้าง/ลบ preview                                   | CI ยังรันทุก check แต่ข้ามขั้น deploy และ preview พร้อมคำเตือนใน run |
 | `CLOUDFLARE_ACCOUNT_ID` | Actions secret ของ repository            | ระบุบัญชี Cloudflare ให้ wrangler                                          | เช่นเดียวกับข้างบน                                              |
-| `ART_DEPLOY_KEY`        | Actions secret **และ** Dependabot secret | deploy key แบบอ่านอย่างเดียวของ `biggo-analytics/tangwong-art` สำหรับดึงภาพ | ทุก job ที่ build ไม่ผ่าน (ดู "Pipeline ของภาพ")                  |
+| `ART_DEPLOY_KEY`        | Actions secret **และ** Dependabot secret | deploy key แบบอ่านอย่างเดียวของ `biggo-analytics/tangwong-art` สำหรับดึงภาพ | งานที่ต้องใช้ภาพจริงจะไม่ผ่าน (ดู "Pipeline ของภาพ")                |
 
 ตอนท้าย `scripts/github-setup.sh` แสดงว่า secret แต่ละตัวตั้งไว้แล้วหรือยัง (แสดงเฉพาะชื่อ ไม่แสดงค่า)
 
@@ -99,6 +99,17 @@ rm art_deploy_key art_deploy_key.pub
 - ต้องตั้งเป็น Dependabot secret ด้วย เพราะ PR ของ Dependabot อ่านเฉพาะ Dependabot secret ไม่อ่าน Actions secret
 - เมื่อเปลี่ยนคีย์ ให้ลบ deploy key เก่าใน tangwong-art → Settings → Deploy keys
 
+#### Slack CI alerts
+
+[Slack CI alerts](../.github/workflows/ci-slack.yml) ทำงานแยกเมื่อ `CI`, `Production monitoring` หรือ `Apple` จบการทำงาน (`workflow_run`) ไม่เพิ่ม required check และไม่ขวางการ deploy
+
+1. สร้าง Slack Incoming Webhook ใหม่สำหรับช่อง **#tangwong-ci-cd** โดยเฉพาะ ใน repository บน GitHub เปิด **Settings → Secrets and variables → Actions → New repository secret** เก็บ URL ในชื่อ `TANGWONG_CI_SLACK_WEBHOOK` ห้ามใช้ token หรือ webhook ของสแตนด์อัปร่วมกัน ห้ามใส่ URL ในโค้ด คำสั่ง log หรือแชท หากรั่วไหลให้เพิกถอนแล้วเปลี่ยนค่า secret
+2. เมื่อ workflow อยู่บน `main` แล้ว เปิด **Actions → Slack CI alerts → Run workflow** เลือก `main` แล้วสั่งรัน ตรวจใน **#tangwong-ci-cd** ว่าได้รับข้อความที่ระบุว่าเป็นการทดสอบ คำสั่งนี้ส่งข้อความอย่างเดียว ส่วน **CI → Run workflow** บน `main` อาจ deploy ขึ้น production
+
+ระบบแจ้งผล deploy บน `main` รวมถึงเมื่อเกิดข้อผิดพลาด ย้อนรุ่น หรือข้ามการ deploy แจ้งเมื่อ CI ของ PR จาก repository เดียวกันหรือคิว merge ล้มเหลว เมื่อ Apple บน `main` ล้มเหลว และเมื่อการตรวจ production ล้มเหลวหรือกลับมาผ่าน ระบบงดแจ้งซ้ำเมื่องานตามเวลาล้มเหลวต่อเนื่อง รวมถึงงดแจ้ง PR ที่ผ่านและรอบตรวจ PR ที่ถูกยกเลิก
+
+หากไม่ได้รับข้อความ ให้ตรวจว่างานต้นทางเข้าเกณฑ์ข้างต้น แล้วเปิด **Actions → Slack CI alerts** หากไม่มี webhook จะมีคำเตือน ตรวจชื่อ repository secret และดูว่า webhook ยังใช้งานได้และผูกกับช่องที่ถูกต้อง จากนั้นส่งข้อความทดสอบอีกครั้ง
+
 ### 3. Secret ของ preview
 
 preview ไม่ได้รับ secret จาก production ต้องตั้ง `SESSION_SECRET` ของ preview แยก (ใช้ค่าใหม่ ห้ามใช้ค่าเดียวกับ production) **ก่อน** มี PR แรก เพราะค่าใน base config มีผลกับ preview ที่สร้างหลังจากตั้งค่าเท่านั้น
@@ -114,8 +125,14 @@ preview ไม่ต้องตั้ง TURN การเข้าสู่ร
 ### 4. ทดสอบทั้งเส้นทาง
 
 1. เปิด PR เล็ก ๆ จาก branch ใน repository นี้
-2. ต้องเห็น check `check`, `e2e`, `dependency-review`, `preview` และความเห็นที่มีลิงก์ preview
-3. merge แล้วตรวจว่า job `deploy` ใน Actions ผ่าน และ `https://tangwong.biggo-analytics.dev/api/health` รายงาน `version.tag` เป็น commit ที่ merge
+2. ต้องเห็น check `check`, `Rust, Wasm and real-time parity`, `e2e`, `dependency-review`, `preview` และความเห็นที่มีลิงก์ preview
+3. merge แล้วตรวจว่า job `deploy` ใน Actions ผ่าน และ `https://tangwong.biggo-analytics.dev/api/health` รายงาน `version.tag` เป็น commit ที่ merge และ `version.id` ตรงกับ Worker รุ่นที่ deploy
+
+### การตรวจ Rust และ Wasm
+
+งาน `kernels` ทำงานขนานกับ `check` ต้องผ่านทั้งคู่จึงจะเริ่มการทดสอบ 8 ส่วนของ `e2e` ที่บังคับไว้ งาน `kernels` ไม่ต้องใช้ภาพ โดยเทียบผลของโมดูลรุ่น release กับ TypeScript ใน workerd และตรวจการส่งตำแหน่งทั้งแบบรวมชุดและแบบเดิม ส่วนเวลาที่วัดใน Node ใช้ประกอบการวิเคราะห์
+
+หากรีวิวในเครื่อง ให้ติดตั้ง [rustup](https://rustup.rs/) โดย [`apps/worker/rust/rust-toolchain.toml`](../apps/worker/rust/rust-toolchain.toml) กำหนดรุ่นและ target รัน `pnpm run wasm:build` เพื่อสร้างโมดูลและไฟล์ประกาศชนิด แล้วใช้ `pnpm run wasm:test` เพื่อตรวจรูปแบบ ทดสอบแบบ native และรัน Clippy หากพฤติกรรมเปลี่ยน ให้ตรวจ[ผลเทียบใน workerd](testing.md) และ[วิธีเรียกใช้จาก Worker](adr/0034-rust-wasm.md) ไม่ต้องใส่ไฟล์ที่สร้างขึ้นใน PR
 
 ## Pipeline ของภาพ (art)
 
@@ -127,7 +144,7 @@ preview ไม่ต้องตั้ง TURN การเข้าสู่ร
 | `art.lock`                             | commit ของ tangwong-art ที่ commit นี้ใช้ build เปลี่ยนด้วย `pnpm art --update` ใน PR                                                                                                     |
 | `scripts/art.mjs` (`pnpm art`)         | คัดลอกเฉพาะไฟล์ภาพจาก `app/` ไปยังพาธเดียวกัน ไม่คัดลอกไฟล์อื่น ผู้ที่เขียน tangwong-art ได้จึงเปลี่ยนโค้ดที่ CI build ไม่ได้                                                                             |
 | `.github/actions/art`                  | ใน CI: อ่าน `art.lock` แล้ว checkout tangwong-art ที่ commit นั้นด้วย `ART_DEPLOY_KEY` (เฉพาะ `app/` ไม่เก็บ credential) จากนั้นรัน `node scripts/art.mjs` และ `node scripts/art.mjs --check` |
-| job ที่ใช้                                | `check`, `e2e shard 1/8` ถึง `8/8` และ `deploy` ใน `ci.yml` และ `preview` ใน `preview.yml`                                                                                         |
+| job ที่ใช้                                | `check`, `e2e shard 1/8` ถึง `8/8`, `staging` ถ้าเปิดไว้ และ `deploy` ใน `ci.yml` และ `preview` ใน `preview.yml`                                                                      |
 
 มาตรการที่ป้องกันไม่ให้ภาพหลุดออกสู่สาธารณะ
 
@@ -139,7 +156,7 @@ preview ไม่ต้องตั้ง TURN การเข้าสู่ร
 
 - PR จาก fork ไม่ได้รับ `ART_DEPLOY_KEY` job `check` และ `e2e` จึงใช้ภาพตัวแทน (ดู "PR จาก fork")
 - PR ของ Dependabot ต้องมี Dependabot secret `ART_DEPLOY_KEY` มิฉะนั้นจะไม่ผ่าน
-- สมาชิกทีมที่ต้องรันหน้าเว็บต้องได้รับสิทธิ์อ่าน tangwong-art
+- การตรวจภาพจริงต้องมีสิทธิ์อ่าน tangwong-art หากไม่มี ให้ใช้ `pnpm art --placeholders` เพื่อทดสอบการทำงาน
 
 ## รีวิว PR
 
@@ -170,7 +187,7 @@ CI ของ PR จาก fork ไม่ได้รับ secret job `check` �
 
 1. อ่าน diff โดยเฉพาะ `.github/`, `scripts/`, `package.json` และ config ของ build เพราะเมื่ออนุมัติแล้ว merge queue จะรันโค้ดของ PR พร้อม secret ของ repository นี้
 2. ดูการเปลี่ยนแปลงกับภาพจริง: `gh pr checkout <หมายเลข>` แล้ว `pnpm art` และ `pnpm dev`
-3. อนุมัติแล้วกด **Merge when ready** merge queue จะรัน `check` และ `e2e` อีกครั้งด้วยภาพจริง
+3. อนุมัติแล้วกด **Merge when ready** merge queue จะรัน `kernels` อีกครั้ง รวมถึง `check` และ `e2e` ด้วยภาพจริง
 
 หากต้องการ preview ให้ย้าย commit ไปยัง branch ใน repository นี้แทน
 
@@ -186,10 +203,10 @@ gh pr create --fill --head <ประเภท>/<เรื่อง>       # ร
 ## Merge
 
 ```
-อนุมัติ + CI ผ่าน ─► Merge when ready ─► merge queue: check + e2e บน main ล่าสุด ─► squash เข้า main ─► deploy
+อนุมัติ + CI ผ่าน ─► Merge when ready ─► merge queue: check + kernels → e2e บน main ล่าสุด ─► squash เข้า main ─► deploy
 ```
 
-- กด **Merge when ready** (หรือ `gh pr merge <หมายเลข> --squash`) PR จะเข้าคิว GitHub วาง PR บน `main` ล่าสุด (รวม PR ที่อยู่ก่อนหน้าในคิว) แล้วรัน `check` และ `e2e` อีกครั้ง เมื่อผ่านจึง merge กดได้ตั้งแต่ CI ของ PR ยังไม่จบ PR จะเข้าคิวเองเมื่อพร้อม
+- กด **Merge when ready** (หรือ `gh pr merge <หมายเลข> --squash`) PR จะเข้าคิว GitHub วาง PR บน `main` ล่าสุด (รวม PR ที่อยู่ก่อนหน้าในคิว) แล้วรัน `check`, `kernels` และ `e2e` อีกครั้ง เมื่อผ่านจึง merge กดได้ตั้งแต่ CI ของ PR ยังไม่จบ PR จะเข้าคิวเองเมื่อพร้อม
 - ชื่อ PR จะกลายเป็นชื่อ commit (squash) ให้แก้ชื่อเป็นภาษาอังกฤษรูปประโยคคำสั่ง **ก่อน** เข้าคิว
 - คิว merge ทีละ PR จึง deploy ทีละ PR · หาก check ในคิวไม่ผ่าน PR จะถูกนำออกจากคิวพร้อมเหตุผลใน timeline ของ PR เมื่อแก้แล้วให้นำเข้าคิวใหม่ · ดูคิวได้ที่ https://github.com/biggo-analytics/tangwong/queue/main
 - merge แล้วจะ deploy ต่อทันที เวลาตั้งแต่ merge จนขึ้น production ขึ้นกับความยาวของคิวและเวลาที่ e2e ใช้ จึงควร merge ในช่วงที่อยู่ติดตามผลได้จนกว่า job `deploy` จะผ่าน
@@ -215,28 +232,29 @@ gh pr merge "${PR:?}" --repo "${repo:?}" --squash --admin --match-head-commit "$
 ## Deploy
 
 ```
-push เข้า main ─► check ─► e2e ─► deploy (environment production) ─► smoke test
+push เข้า main ─► check + kernels ─► e2e ─► staging ถ้าเปิดไว้ ─► production ─► smoke และตรวจข่าวอัปเดต
 ```
 
-- job `deploy` build หน้าเว็บ ลงลายเซ็น build provenance ให้ไฟล์ใน `apps/web/dist` แล้วรัน `wrangler deploy --tag <commit> --message <ชื่อ commit>`
-- จากนั้น `scripts/smoke.mjs` รอจน `/api/health` รายงาน tag เป็น commit นั้น แล้วตรวจหน้าเว็บ assets ชุดเดียวกับที่ build, security header และ API ที่อ่านอย่างเดียว smoke test ไม่สร้างข้อมูลใน production โดยตรวจ Worker ที่ `https://tangwong.biggo-analytics-tech.workers.dev` เพราะ Bot Fight Mode ของโซนตอบเครื่องของ GitHub ด้วย challenge (HTTP 403) ส่วน `tangwong.biggo-analytics.dev` ต้องตอบได้ (`--edge`) จึงห้ามปิด `workers_dev` ใน `wrangler.jsonc`
+- `pnpm run build:release` สร้าง Wasm และหน้าเว็บใหม่ CI เตรียมข่าวอัปเดตและรับรองที่มาของไฟล์ใน `apps/web/dist` แล้ว deploy และตรวจ[บริการถอดเสียงส่วนตัว](adr/0030-meeting-speech.md) ก่อนรัน `wrangler deploy --tag <commit> --message <ชื่อ commit>` สำหรับแอป
+- `scripts/smoke.mjs` รอจน `/api/health` รายงาน tag ของ commit และ ID รุ่นตรงกับที่ Wrangler ส่งกลับ แล้วตรวจหน้าเว็บ assets ชุดเดียวกับที่ build, security header และ API ที่อ่านอย่างเดียว smoke test ไม่สร้างข้อมูลใน production โดยตรวจ Worker ที่ `https://tangwong.biggo-analytics-tech.workers.dev` เพราะ Bot Fight Mode ของโซนตอบเครื่องของ GitHub ด้วย challenge (HTTP 403) ส่วน `tangwong.biggo-analytics.dev` ต้องตอบได้ (`--edge`) จึงห้ามปิด `workers_dev` ใน `wrangler.jsonc`
+- เมื่อ smoke ผ่าน CI จะเทียบ[ข่าวอัปเดตที่เผยแพร่](updates.md) กับรุ่นนี้
 - deploy production ทำทีละครั้ง (concurrency group `deploy-production`) และ run บน `main` ไม่ถูกยกเลิกกลางทาง
 - ดูประวัติ: Actions → CI หรือหน้า Environments → production · ดูเวอร์ชันที่ทำงานอยู่: `https://tangwong.biggo-analytics.dev/api/health`
 - **deploy `main` ซ้ำ**: Actions → CI → Run workflow (เลือก `main`)
-- **ตรวจ production เอง** ได้ทุกเมื่อ: `pnpm smoke https://tangwong.biggo-analytics.dev` (เพิ่ม `--expect-tag <commit>` เพื่อตรวจเวอร์ชัน)
+- ใช้คำสั่ง smoke ด้านล่างเพื่อตรวจรุ่นที่ให้บริการอยู่
 - **หยุด deploy อัตโนมัติชั่วคราว**: Settings → Environments → production → เพิ่ม Required reviewers ทุก deploy จะรอให้มีผู้อนุมัติ (นำออกเมื่อเลิกใช้)
-- deploy จากเครื่องของตนเอง (`pnpm run deploy`) ยังทำได้ในกรณีฉุกเฉิน ต้องมีภาพจาก `pnpm art` และเวอร์ชันนั้นจะไม่มี tag ของ commit ทั้งนี้ production จะไม่ตรงกับ `main` จนกว่าจะ merge การแก้ไขตามไป (ดู [`DEPLOY.md`](DEPLOY.md))
+- กรณีฉุกเฉิน `pnpm run deploy` ต้องมี rustup และภาพจริง คำสั่งนี้ไม่มี tag ของ commit และไม่ได้ส่งหรือตรวจบริการถอดเสียง จึงไม่เปิดการถอดเสียงอัตโนมัติ ควรใช้ CI บน `main` ซ้ำเมื่อทำได้ ดู[คู่มือ deploy](DEPLOY.md)
 
 ## เมื่อ e2e หรือ smoke test ไม่ผ่าน
 
 ตรวจผลการคืนรุ่นใน CI ก่อนเสมอ การย้อนรุ่นอัตโนมัติจำกัดเฉพาะกรณีเว็บที่ผ่าน[เงื่อนไขตรวจสอบ](delivery.md) กรณีอื่น maintainer ตัดสินใจตามตารางนี้
 
-| เกิดที่                   | สถานะของ production            | สิ่งที่ต้องทำ                                                                                                                                      |
-| ---------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `e2e` ของ PR หรือในคิว   | ไม่เปลี่ยน                        | อ่าน log ของ shard ที่ไม่ผ่านและ trace (ด้านล่าง) แก้ใน PR หรือ run ซ้ำหากเป็นปัญหาของ runner                                                             |
-| `e2e` บน `main`        | ไม่เปลี่ยน (job `deploy` ไม่ทำงาน) | ตรวจว่า `main` เสียจริงหรือไม่ หากเสีย ให้ revert PR หรือแก้ไปข้างหน้าด้วย PR ใหม่ หากเป็นปัญหาของ runner ให้ run ซ้ำ                                          |
-| smoke test หลัง deploy  | **ตรวจรุ่นที่ให้บริการอยู่ก่อน**        | ดูว่า check ใดไม่ผ่านใน log และเปิด `/api/health` หากเว็บเสียจริง ให้ rollback ทันที แล้ว revert PR หากเป็นเพียงการรอเวอร์ชันใหม่กระจายไม่ทัน ให้รัน smoke test ซ้ำ |
-| smoke test ของ preview | ไม่กระทบ production             | หาก `/api/health` รายงาน `server_misconfigured` ให้ตั้ง `SESSION_SECRET` ของ preview (หัวข้อ "ตั้งค่าครั้งแรก") แล้วปิดและเปิด PR ใหม่ check นี้ไม่บังคับ        |
+| เกิดที่                   | สถานะของ production            | สิ่งที่ต้องทำ                                                                                                                                 |
+| ---------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `e2e` ของ PR หรือในคิว   | ไม่เปลี่ยน                        | อ่าน log ของ shard ที่ไม่ผ่านและ trace (ด้านล่าง) แก้ใน PR หรือ run ซ้ำหากเป็นปัญหาของ runner                                                        |
+| `e2e` บน `main`        | ไม่เปลี่ยน (job `deploy` ไม่ทำงาน) | ตรวจว่า `main` เสียจริงหรือไม่ หากเสีย ให้ revert PR หรือแก้ไปข้างหน้าด้วย PR ใหม่ หากเป็นปัญหาของ runner ให้ run ซ้ำ                                     |
+| smoke test หลัง deploy  | **ตรวจรุ่นที่ให้บริการอยู่ก่อน**        | ดูว่า check ใดไม่ผ่านใน log และเปิด `/api/health` หากยืนยันปัญหาได้ ให้ตรวจเงื่อนไขย้อนรุ่นด้านล่าง หากเป็นเพียงการรอเวอร์ชันใหม่กระจายไม่ทัน ให้รัน smoke test ซ้ำ |
+| smoke test ของ preview | ไม่กระทบ production             | หาก `/api/health` รายงาน `server_misconfigured` ให้ตั้ง `SESSION_SECRET` ของ preview (หัวข้อ "ตั้งค่าครั้งแรก") แล้วปิดและเปิด PR ใหม่ check นี้ไม่บังคับ   |
 
 **ตรวจ e2e ที่ไม่ผ่าน**
 
@@ -249,22 +267,18 @@ push เข้า main ─► check ─► e2e ─► deploy (environment produc
 
 **ตรวจ smoke test ของ production เอง**
 
+กำหนด `VERSION_ID` เป็น ID รุ่น Worker ที่ Wrangler รายงาน และ `GITHUB_SHA` เป็น SHA เต็มของ commit จากงาน CI รอบนั้น
+
 ```bash
-pnpm smoke https://tangwong.biggo-analytics.dev --expect-tag <commit>
+pnpm smoke https://tangwong.biggo-analytics-tech.workers.dev \
+  --edge https://tangwong.biggo-analytics.dev --expect-id "${VERSION_ID:?}" --expect-tag "${GITHUB_SHA:?}"
 ```
 
 ## Rollback
 
-1. กลับไปเวอร์ชันก่อนหน้าทันที ข้อมูลใน Durable Objects ไม่หาย
-
-   ```bash
-   cd apps/worker
-   npx wrangler versions list                                  # หา version ที่ดี (tag คือ commit)
-   npx wrangler rollback <version-id> --message "<เหตุผล>"     # หากไม่ระบุ id จะกลับไปเวอร์ชันก่อนหน้า
-   ```
-
-2. **revert PR บน GitHub** (ปุ่ม Revert ในหน้า PR แล้ว merge PR ที่ได้) เพื่อให้ `main` ตรงกับ production มิฉะนั้นการ merge ครั้งถัดไปจะนำโค้ดที่เสียกลับขึ้นไปอีก
-3. rollback ข้าม migration ของ Durable Object ไม่ได้ หาก PR ที่เสียมี migration ให้แก้ไปข้างหน้าแทน
+1. ตรวจสรุปผล CI, `/api/health` และประวัติ deployment บน Cloudflare หยุดหากมีการ deploy แทรกหรือแบ่ง traffic หากมี migration ของ Durable Object หรือ secret ไม่เข้ากัน ให้แก้ไปข้างหน้า
+2. หากแก้ Worker หรือ Wasm ให้ใช้[คำสั่งย้อนรุ่นใน ADR 0034](adr/0034-rust-wasm.md#ย้อนรุ่น-worker-ด้วยตนเอง) ระบุ **ID ของ Worker รุ่นก่อนหน้าที่ทำงานปกติ** แล้วตรวจทั้ง ID และ tag ด้วย smoke รุ่นนั้นมี Wasm ของตนเอง ข้อมูลปัจจุบันใน Durable Objects และบริการถอดเสียงแยกยังคงเดิม
+3. ใช้บัญชีทดสอบตรวจการกลับเข้าบ้าน เสียงประชุม และการเดินของบอต แล้ว revert หรือแก้ผ่าน PR ก่อนเผยแพร่อีกครั้ง
 
 ## Release
 

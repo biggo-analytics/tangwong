@@ -1,5 +1,7 @@
 import type { MonitorChange, MonitorIncident, MonitorOperations } from '@tangwong/protocol';
 import { type Counters, RETAIN, WINDOW } from './metrics';
+import { baselineLookup } from './reports-rust';
+import { wasm } from './wasm';
 
 const HOUR = 12 * WINDOW;
 
@@ -12,32 +14,22 @@ export function prepareActions(sql: SqlStorage) {
 }
 
 /** Distinct five-minute windows. A new window cannot be silenced by closing an older one. */
-function detect(at: number, c: Counters, previous: Map<number, Counters>): MonitorIncident | undefined {
+function detect(at: number, c: Counters, lookup: ReturnType<typeof baselineLookup>): MonitorIncident | undefined {
   const item: MonitorIncident = { at, state: 'open' };
-  if (c.http && c.http >= 20) {
-    if (c.http5xx && c.http5xx / c.http > 0.01) item.failures = { n: c.http5xx, total: c.http };
-    const mean = (c.httpMs ?? 0) / c.http;
-    if (mean >= 500) {
-      let n = 0,
-        ms = 0;
-      for (let t = at - HOUR; t < at; t += WINDOW) {
-        n += previous.get(t)?.http ?? 0;
-        ms += previous.get(t)?.httpMs ?? 0;
-      }
-      if (n >= 50 && mean > (2 * ms) / n) item.slow = { ms: Math.round(mean), baseline: Math.round(ms / n) };
-    }
-  }
-  if (c.voice && c.voice >= 10 && c.jitterHigh && c.jitterHigh / c.voice > 0.2)
-    item.jitter = { n: c.jitterHigh, total: c.voice };
-  if (c.leave && c.leave >= 10 && c.abnormal && c.abnormal / c.leave > 0.2)
-    item.disconnect = { n: c.abnormal, total: c.leave };
+  const { http = 0, http5xx = 0, httpMs = 0, voice = 0, jitterHigh = 0, leave = 0, abnormal = 0 } = c;
+  const flags = wasm.incident_flags(http, http5xx, httpMs, voice, jitterHigh, leave, abnormal);
+  if (flags & 1) item.failures = { n: http5xx, total: http };
+  const baseline = flags & 2 ? lookup(at, httpMs / http) : undefined;
+  if (baseline !== undefined) item.slow = { ms: Math.round(httpMs / http), baseline: Math.round(baseline) };
+  if (flags & 4) item.jitter = { n: jitterHigh, total: voice };
+  if (flags & 8) item.disconnect = { n: abnormal, total: leave };
   if (c.full) item.full = c.full;
   if (item.slow || item.failures || item.jitter || item.disconnect || item.full) return item;
 }
 
 /** Bound the history and include an extra hour for each window's baseline. Only the last 24 hours accept a change. */
 function incidents(sql: SqlStorage, now: number, hours = 24) {
-  const until = Math.floor(now / WINDOW) * WINDOW;
+  const until = wasm.window_start(now, WINDOW);
   const start = until - hours * HOUR;
   const bins = new Map<number, Counters>();
   for (const r of sql.exec<{ at: number; kind: keyof Counters; value: number }>(
@@ -50,6 +42,7 @@ function incidents(sql: SqlStorage, now: number, hours = 24) {
     c[r.kind] = r.value;
     bins.set(r.at, c);
   }
+  const baselines = baselineLookup(bins);
   const states = new Map<number, MonitorIncident['state']>();
   for (const row of sql.exec<{ target: number; data: string }>(
     'SELECT target,data FROM monitor_actions WHERE n IN (SELECT MAX(n) FROM monitor_actions WHERE target>=? GROUP BY target)',
@@ -62,7 +55,7 @@ function incidents(sql: SqlStorage, now: number, hours = 24) {
   // newest first: the counters were read in descending order
   for (const [at, c] of bins) {
     if (at < start) continue;
-    const item = detect(at, c, bins);
+    const item = detect(at, c, baselines);
     if (item) result.push({ ...item, state: states.get(at) ?? 'open' });
   }
   return result;

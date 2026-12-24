@@ -24,5 +24,5 @@
 
 ```sh
 pnpm --filter @tangwong/web exec vitest run test/preferences.test.ts test/store.test.ts test/signin.test.ts
-pnpm --filter @tangwong/web exec playwright test preferences.spec.ts home-responsive.spec.ts
+pnpm e2e e2e/preferences.spec.ts e2e/home-responsive.spec.ts
 ```

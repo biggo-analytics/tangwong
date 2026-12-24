@@ -48,6 +48,11 @@ please report it.
 
 The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and `apps/web/public/_headers`.
 
+**Worker WebAssembly** ([implementation guide](docs/rust-wasm.en.md))
+
+- The release build compiles locked Rust source and rejects module imports from the host. The Worker supplies validated inputs and keeps session cookies, secret keys, the database and network access on the TypeScript side. WebAssembly is part of the trusted Worker.
+- The binary decoder processes untrusted data. The adapter bounds input sizes and clears the shared region after table decoding. Schema and permission checks still apply. Speech limit checks receive lengths and timing information only.
+
 **Identity and sessions** (`apps/worker/src/auth.ts`)
 
 - The session cookie `tw_session` is signed with HMAC-SHA256 and set with `HttpOnly`, `SameSite=Lax`, `Path=/`, and
@@ -374,6 +379,11 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 ### โมเดลความปลอดภัย
 
 โค้ดหลักอยู่ใน `apps/worker/src/` (Worker และ Durable Objects) และ `apps/web/public/_headers`
+
+**WebAssembly ใน Worker** ([คู่มือการทำงาน](docs/rust-wasm.md))
+
+- ขั้นตอน build คอมไพล์ Rust ตาม lockfile และปฏิเสธโมดูลที่นำเข้าฟังก์ชันจากระบบภายนอก Worker เก็บคุกกี้ กุญแจลับ การเข้าถึงฐานข้อมูล และการเรียกเครือข่ายไว้ฝั่ง TypeScript โดยถือว่า WebAssembly เป็นส่วนหนึ่งของ Worker ที่ต้องตรวจสอบความถูกต้องด้วย
+- ตัวถอดรหัสไบนารีรับข้อมูลที่ยังไม่น่าเชื่อถือ ตัวเชื่อมจำกัดขนาดและล้างพื้นที่ร่วมหลังแปลงข้อความโต๊ะเกม ระบบยังตรวจ schema และสิทธิ์ การตรวจขีดจำกัดเสียงใช้เฉพาะขนาดและเวลา
 
 **ตัวตนและ session** (`apps/worker/src/auth.ts`)
 

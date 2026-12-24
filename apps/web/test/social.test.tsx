@@ -65,6 +65,16 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+it('records a confirmed visit even if the page closes before passive effects run', () => {
+  const { house, openTab } = setup();
+  const key = 'tw-visit-self-abcdefghij';
+  // Intentionally inspect the synchronous commit without act() flushing pending effects.
+  render(<SocialNotices house={house} openTab={openTab} />, root);
+  expect(localStorage.getItem(key)).toBe(String(now));
+  render(null, root);
+  expect(localStorage.getItem(key)).toBe(String(now));
+});
+
 it('keeps a stable device-specific last visit while navigating and clears it after forgetting', async () => {
   const { house, panel, openTab, notices, state } = setup();
   const key = 'tw-visit-self-abcdefghij';

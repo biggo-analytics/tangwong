@@ -29,7 +29,8 @@ test('a suggestion with pictures can be sent from inside the house', async ({ br
     files.push({ name: `shot${i}.png`, mimeType: 'image/png', buffer: Buffer.from(await png(c)) });
   await form.locator('input[type=file]').setInputFiles(files);
   await expect(form.locator('.support-shots li')).toHaveCount(3);
-  await expect(form.locator('input[type=file]')).toHaveCount(0);
+  await expect(form.getByRole('button', { name: 'เลือกรูปจากเครื่อง' })).toBeHidden();
+  await expect(form.getByTestId('support-drop')).toContainText('แนบครบ 3 รูปแล้ว');
 
   // the server takes only a JPEG (it checks the first bytes), so a 201 for each picture says it was shrunk to one
   const sent: { type: string | undefined; status: number }[] = [];

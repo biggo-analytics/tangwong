@@ -150,17 +150,36 @@ export const makrukSeatOfColor = (s: MakrukState, color: MakrukColor): 0 | 1 =>
 /** The colour a seat plays on this board. */
 export const makrukColorOfSeat = (s: MakrukState, seat: 0 | 1): MakrukColor => (seat === s.white ? 0 : 1);
 
-/**
- * May this colour start the board's honour count now? No เบี้ยคว่ำ on the board, both sides still have more than the
- * ขุน (a lone ขุน gets the pieces' honour count by itself), the colour is not ahead in material, and it is not
- * counting already.
- */
-export function makrukCanCount(s: MakrukState, color: MakrukColor): boolean {
-  const b = s.pos.board;
-  if (makrukHasPawns(b)) return false;
-  if (makrukPieceCount(b, 0) < 2 || makrukPieceCount(b, 1) < 2) return false;
+// Bit 0 is white, bit 1 black. Both can count when material is even.
+function countableSides(b: MakrukSq[]): number {
+  if (makrukHasPawns(b) || makrukPieceCount(b, 0) < 2 || makrukPieceCount(b, 1) < 2) return 0;
+  const diff = makrukMaterial(b, 0) - makrukMaterial(b, 1);
+  return diff < 0 ? 1 : diff > 0 ? 2 : 3;
+}
+
+function makrukViewFacts(pos: MakrukPosition, myTurn: boolean) {
+  return {
+    check: makrukInCheck(pos) ? makrukKingSquare(pos.board, pos.side) : -1,
+    countable: myTurn ? countableSides(pos.board) : 0,
+  };
+}
+
+function makrukFacts(pos: MakrukPosition) {
+  const b = pos.board;
+  const lone = makrukLoneKing(b);
+  return {
+    ...makrukViewFacts(pos, true),
+    insufficient: makrukBareKings(b),
+    lone,
+    pieces: lone === null ? 0 : makrukPieceCount(b, 0) + makrukPieceCount(b, 1),
+    limit: lone === null ? 0 : makrukPieceLimit(b, other(lone)),
+  };
+}
+
+/** Board honour requires a pawnless position, no lone king, and a side not ahead or already counting. */
+export function makrukCanCount(s: MakrukState, color: MakrukColor, sides = countableSides(s.pos.board)): boolean {
   if (s.count?.kind === 'piece' || (s.count?.kind === 'board' && s.count.by === color)) return false;
-  return makrukMaterial(b, color) <= makrukMaterial(b, color === 0 ? 1 : 0);
+  return (sides & (1 << color)) !== 0;
 }
 
 function endBoard(s: MakrukState, winner: 0 | 1 | null, reason: MakrukReason): MakrukState {
@@ -179,21 +198,33 @@ function endBoard(s: MakrukState, winner: 0 | 1 | null, reason: MakrukReason): M
   return ended.next ? { ...ended, rules: ended.next, next: null } : ended;
 }
 
-/** The count after `mover` moved into `pos`: the counter's move is counted, and a lone ขุน starts its own count. */
-function nextCount(count: MakrukCount | null, pos: MakrukPosition, mover: MakrukColor): MakrukCount | null {
+/** The count after `mover` moved: the counter's move is counted, and a lone ขุน starts its own count. */
+function nextCount(
+  count: MakrukCount | null,
+  facts: ReturnType<typeof makrukFacts>,
+  mover: MakrukColor,
+): MakrukCount | null {
   let c = count && count.by === mover ? { ...count, n: count.n + 1 } : count;
-  const lone = makrukLoneKing(pos.board);
+  const { lone, pieces, limit } = facts;
   if (lone !== null && !(c?.kind === 'piece' && c.by === lone)) {
-    const pieces = makrukPieceCount(pos.board, 0) + makrukPieceCount(pos.board, 1);
-    c = { kind: 'piece', by: lone, n: pieces, limit: makrukPieceLimit(pos.board, lone === 0 ? 1 : 0) };
+    c = { kind: 'piece', by: lone, n: pieces, limit };
   }
   return c;
 }
 
-function play(s: MakrukState, m: MakrukMove, now: number): MakrukState {
-  const legal = makrukMoves(s.pos);
-  const san = makrukSan(s.pos, m, legal);
-  const pos = makrukMake(s.pos, m);
+function play(
+  s: MakrukState,
+  m: MakrukMove,
+  now: number,
+  legal: MakrukMove[],
+  moves: typeof makrukMoves,
+  inspect: typeof makrukFacts,
+  make: typeof makrukMake,
+): MakrukState {
+  const pos = make(s.pos, m);
+  const replies = moves(pos);
+  const facts = inspect(pos);
+  const san = makrukSan(s.pos, m, legal, replies, facts.check >= 0);
   const mover = s.turn!;
   const moverColor = s.pos.side;
   const irreversible = !!m.cap || m.piece === 'P' || m.piece === 'p';
@@ -207,14 +238,14 @@ function play(s: MakrukState, m: MakrukMove, now: number): MakrukState {
     caps: m.cap ? [...s.caps, m.cap] : s.caps,
     offer: null, // a draw offer lapses when the other side moves
   };
-  if (makrukMoves(pos).length === 0) {
-    if (!makrukInCheck(pos)) return endBoard(moved, null, 'stalemate');
+  if (replies.length === 0) {
+    if (facts.check < 0) return endBoard(moved, null, 'stalemate');
     // the side that counts asked only for a draw: mating while the count runs is a draw too
     if (s.count?.kind === 'board' && s.count.by === moverColor) return endBoard(moved, null, 'countmate');
     return endBoard(moved, mover, 'mate');
   }
-  if (makrukBareKings(pos.board)) return endBoard(moved, null, 'material');
-  const count = nextCount(s.count, pos, moverColor);
+  if (facts.insufficient) return endBoard(moved, null, 'material');
+  const count = nextCount(s.count, facts, moverColor);
   const counted: MakrukState = { ...moved, count };
   // the chasing side has had its last move after the count reached the limit
   if (count && count.by !== moverColor && count.n >= count.limit) return endBoard(counted, null, 'counted');
@@ -230,7 +261,14 @@ function player(s: MakrukState, id: string): 0 | 1 | Result<MakrukState> {
   return me as 0 | 1;
 }
 
-export function applyMakruk(s: MakrukState, a: MakrukAction, ctx: GameCtx): Result<MakrukState> {
+export function applyMakruk(
+  s: MakrukState,
+  a: MakrukAction,
+  ctx: GameCtx,
+  moves = makrukMoves,
+  inspect = makrukFacts,
+  make = makrukMake,
+): Result<MakrukState> {
   switch (a.t) {
     case 'sit': {
       if (live(s)) return reject('in_round', 'รอจบกระดานนี้ก่อนค่อยนั่ง');
@@ -287,23 +325,26 @@ export function applyMakruk(s: MakrukState, a: MakrukAction, ctx: GameCtx): Resu
       if (!live(s) || s.turn === null || s.deadline === null || ctx.now < s.deadline)
         return reject('not_due', 'ยังไม่หมดเวลา');
       // the table moves for a player who ran out of time: the first legal move
-      const first = makrukMoves(s.pos)[0];
-      return first ? accept(play(s, first, ctx.now)) : reject('bad_move', 'เดินไม่ได้');
+      const legal = moves(s.pos);
+      const first = legal[0];
+      return first ? accept(play(s, first, ctx.now, legal, moves, inspect, make)) : reject('bad_move', 'เดินไม่ได้');
     }
     case 'move': {
       const me = player(s, a.id);
       if (typeof me !== 'number') return me;
       if (s.turn !== me) return reject('not_your_turn', 'ยังไม่ถึงตาคุณ');
-      const m = makrukMoves(s.pos).find((x) => x.from === a.from && x.to === a.to);
+      const legal = moves(s.pos);
+      const m = legal.find((x) => x.from === a.from && x.to === a.to);
       if (!m) return reject('bad_move', 'เดินแบบนี้ไม่ได้');
-      return accept(play(s, m, ctx.now));
+      return accept(play(s, m, ctx.now, legal, moves, inspect, make));
     }
     case 'count': {
       const me = player(s, a.id);
       if (typeof me !== 'number') return me;
       if (s.turn !== me) return reject('not_your_turn', 'นับได้ในตาของคุณ');
       const color = makrukColorOfSeat(s, me);
-      if (!makrukCanCount(s, color)) return reject('cannot_count', 'ยังนับไม่ได้ ต้องไม่มีเบี้ยคว่ำเหลือ และเป็นฝ่ายที่ไม่ได้เปรียบ');
+      if (!makrukCanCount(s, color, inspect(s.pos).countable))
+        return reject('cannot_count', 'ยังนับไม่ได้ ต้องไม่มีเบี้ยคว่ำเหลือ และเป็นฝ่ายที่ไม่ได้เปรียบ');
       // a new board's honour count starts from 1 (it replaces one the other side forgot to stop)
       return accept({ ...s, count: { kind: 'board', by: color, n: 0, limit: MAKRUK_BOARD_LIMIT } });
     }
@@ -387,11 +428,17 @@ export interface MakrukView {
 }
 
 /** Makruk has no secrets: everyone sees the board. The viewer also gets their own legal moves and count buttons. */
-export function viewMakruk(s: MakrukState, viewer: string | null): MakrukView {
+export function viewMakruk(
+  s: MakrukState,
+  viewer: string | null,
+  moves = makrukMoves,
+  inspect = makrukViewFacts,
+): MakrukView {
   const me = viewer === null ? -1 : makrukSeat(s, viewer);
   const you = me === 0 || me === 1 ? me : null;
   const myTurn = live(s) && you !== null && s.turn === you;
-  const legal: [number, number][] = myTurn ? makrukMoves(s.pos).map((m) => [m.from, m.to]) : [];
+  const legal: [number, number][] = myTurn ? moves(s.pos).map((m) => [m.from, m.to]) : [];
+  const facts = inspect(s.pos, myTurn);
   const myColor = you === null ? null : makrukColorOfSeat(s, you);
   return {
     phase: s.phase,
@@ -408,7 +455,7 @@ export function viewMakruk(s: MakrukState, viewer: string | null): MakrukView {
     winner: s.winner,
     reason: s.reason,
     last: s.last,
-    check: s.round > 0 && makrukInCheck(s.pos) ? makrukKingSquare(s.pos.board, s.pos.side) : -1,
+    check: s.round > 0 ? facts.check : -1,
     legal,
     moves: s.moves,
     caps: s.caps,
@@ -416,7 +463,7 @@ export function viewMakruk(s: MakrukState, viewer: string | null): MakrukView {
     count: s.count
       ? { kind: s.count.kind, seat: makrukSeatOfColor(s, s.count.by), n: s.count.n, limit: s.count.limit }
       : null,
-    canCount: myTurn && myColor !== null && makrukCanCount(s, myColor),
+    canCount: myTurn && myColor !== null && makrukCanCount(s, myColor, facts.countable),
     canStop: myTurn && s.count?.kind === 'board' && s.count.by === myColor,
     canOffer: live(s) && you !== null && s.offer === null && s.offered !== s.moves.length,
   };

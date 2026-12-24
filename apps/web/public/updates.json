@@ -1,15 +1,155 @@
 [
   {
+    "id": "sound-picker",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เสียงแจ้งเตือนดังขึ้นมาก และเลือกเสียงได้",
+      "เสียงเกม แชท เสียงเรียกสายและเสียงชวนเล่นเกมดังได้มากกว่าเดิมหลายเท่า ในหน้าปรับความดังเสียงมีแถบเลื่อนแยกให้แชทส่วนตัว แชทบ้าน เสียงเรียกสายและชวนเล่นเกม แต่ละอันเลือกเสียงจากรายการเดียวกันได้ ทุกคนเริ่มที่ 50%"
+    ],
+    "en": [
+      "Much louder alert sounds, and you pick them",
+      "Game, chat, ring and game-invite sounds can go many times louder than before. The volume mixer has a slider for private chat, house chat, the ring and game invites, and each picks a sound from one shared list. Everyone starts at 50%."
+    ]
+  },
+  {
     "id": "cooler-app",
     "day": null,
     "kind": "improved",
     "th": [
-      "เครื่องร้อนน้อยลงตอนพิมพ์แชทหรือเลื่อนแชท",
-      "เมื่อพิมพ์ข้อความ เลื่อนแชท หรือใช้แผงข้าง แผนที่ที่ไม่ได้ขยับไม่ต้องวาดใหม่เต็มความเร็วอีกต่อไป เครื่องจึงทำงานเบาลงและร้อนน้อยลง หน้าตาเหมือนเดิม"
+      "ลดการวาดแผนที่ซ้ำขณะใช้แชท",
+      "เมื่อพิมพ์ข้อความ เลื่อนแชท หรือใช้แผงข้าง แผนที่ที่ไม่ได้ขยับไม่ต้องวาดใหม่เต็มความเร็วอีกต่อไป จึงลดงานที่เครื่องต้องทำโดยที่หน้าตายังเหมือนเดิม"
     ],
     "en": [
-      "Your device runs cooler while you type or scroll in chat",
-      "When you type, scroll the chat or use a side panel, a map that is not moving no longer repaints at full speed. The device works less and warms up less. Nothing looks different."
+      "Fewer map redraws while you type or scroll in chat",
+      "When you type, scroll the chat or use a side panel, a map that is not moving no longer repaints at full speed. This reduces work on the device while keeping the same appearance."
+    ]
+  },
+  {
+    "id": "report-paste",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "วางรูปลงในฟอร์มแจ้งปัญหาได้เลย",
+      "คัดลอกภาพหน้าจอแล้วกด Ctrl+V หรือ ⌘+V ในหน้าต่างแจ้งปัญหา หรือลากรูปมาวางที่กรอบแนบรูปได้ ยังแนบไม่เกิน 3 รูปเหมือนเดิม และมีปุ่มเลือกรูปจากเครื่อง"
+    ],
+    "en": [
+      "Paste pictures straight into the report form",
+      "Copy a screenshot and press Ctrl+V or ⌘+V in the report window, or drag pictures onto the picture box. Still up to 3 pictures, and a button picks them from your device."
+    ]
+  },
+  {
+    "id": "game-invite",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ชวนเพื่อนมาเล่นเกมได้จากหัวโต๊ะ",
+      "กดชวนเพื่อนบนหัวโต๊ะของเกมไหนก็ได้ เลือกคนในบ้าน เพื่อนจะเห็นหน้าต่างชวนเล่นพร้อมเสียงเรียก กดไปเล่นแล้วนั่งที่ว่างให้เลย หรือกดไม่สะดวกก็ได้"
+    ],
+    "en": [
+      "Invite a friend to a game from the table header",
+      "Press Invite on any game table and pick someone in the house. They get a call-style window with a ring; Play seats them at a free chair, or they can say not now."
+    ]
+  },
+  {
+    "id": "meeting-and-house-calculations",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ปรับการประชุม การจองห้อง และการนับโหวต",
+      "ปรับวิธีจัดคิวผู้พูดและสรุปสแตนด์อัป ตรวจเวลาจองห้อง และนับคะแนนโหวตครั้งเดียวก่อนส่งผลให้ทุกคน พร้อมปรับการตรวจผังห้องและกติกาเกม"
+    ],
+    "en": [
+      "Meeting, booking and voting improvements",
+      "Updated speaker order, standup summaries, booking checks and room layout and game calculations. Poll totals are counted once per broadcast while each person sees their own choices."
+    ]
+  },
+  {
+    "id": "chat-older-scroll",
+    "day": null,
+    "kind": "fixed",
+    "th": ["อ่านแชทย้อนหลังได้ต่อเนื่อง", "เมื่อเลื่อนขึ้นเพื่ออ่านข้อความเก่า แชทจะรักษาตำแหน่งที่กำลังอ่านไว้แม้หน้าต่างเปลี่ยนขนาดระหว่างโหลด"],
+    "en": [
+      "Keep your place in chat history",
+      "When you scroll up to read older messages, the chat keeps your place even if the window changes size while the messages load."
+    ]
+  },
+  {
+    "id": "game-reset",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ปุ่มเริ่มใหม่ในทุกเกม",
+      "คนที่นั่งอยู่กดขอเริ่มใหม่ได้ ต้องให้ทุกคนที่นั่งอยู่ตกลงก่อน (บอทตกลงให้เอง) แล้วกระดานและคะแนนชนะกลับเป็น 0 ทุกคนยังนั่งที่เดิม เกมที่ใช้ชิปไม่เสียชิปที่ลงในตานั้น"
+    ],
+    "en": [
+      "A Start over button in every game",
+      "Anyone seated can ask to start over, and everyone seated has to agree first (bots agree by themselves). Then the board and win counts go back to 0 and everybody keeps their seat. Chip games lose no chips from the round cut short."
+    ]
+  },
+  {
+    "id": "rust-house-batches",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ปรับการทำงานเมื่ออยู่ในบ้านพร้อมกันหลายคน",
+      "ระบบตรวจผู้รับแชตใกล้ตัวและเส้นวาดบนจอแชร์เป็นกลุ่ม พร้อมปรับการตรวจผังห้องและกติกาเกม บ้านและเกมที่บันทึกไว้ยังใช้ต่อได้ตามเดิม"
+    ],
+    "en": [
+      "House updates for groups",
+      "The server checks nearby chat and shared-screen drawing recipients together. Room layout and game rule checks also use the updated engine. Existing houses and saved games still work."
+    ]
+  },
+  {
+    "id": "cooler-games",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เครื่องเย็นลงตอนเล่นเกม",
+      "ตอนเปิดโต๊ะเกมเต็มจอ ตัวเล่นเพลงไม่คอยคำนวณตำแหน่งตัวเองทุกเสี้ยววินาที และภาพฝนหรือลมที่ซ่อนอยู่หลังโต๊ะหยุดขยับ เครื่องจึงทำงานเบาลงและร้อนน้อยลง หน้าตาเหมือนเดิม"
+    ],
+    "en": [
+      "Your device runs cooler during games",
+      "While a game table fills the screen, the music player no longer re-checks its own position many times a second, and the rain or wind drawn behind the table stops moving. The device works less and warms up less. Nothing looks different."
+    ]
+  },
+  {
+    "id": "stroke-icons",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ไอคอนเส้นแทนอีโมจิในปุ่มและหัวข้อ",
+      "โหวต แชทอีโมจิล่าสุด แถบเวอร์ชันใหม่ แผงบทบาท ลีก งานของทีม และหน้าจบเกมสตัมป์ ใช้ไอคอนเส้นแบบเดียวกับปุ่มอื่นในแอป หน้าตาเท่ากันทุกเครื่อง"
+    ],
+    "en": [
+      "Stroke icons replace emoji on buttons and headings",
+      "Votes, recent emoji in chat, the new-version bar, the roles panel, the league, team tasks and the stumps end screen now use the same stroke icons as the rest of the app, so they look the same on every device."
+    ]
+  },
+  {
+    "id": "house-game-computations",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ปรับการประมวลผลในบ้านและเกม",
+      "เซิร์ฟเวอร์ใช้ Rust ช่วยคำนวณการเคลื่อนไหว การวาดบนจอแชร์ และการเดินของบอต โดยยังใช้บ้านและโต๊ะเดิมได้"
+    ],
+    "en": [
+      "Update house and game calculations",
+      "The server now uses Rust for movement, drawing on shared screens and bot decisions. Existing houses and game tables keep their data."
+    ]
+  },
+  {
+    "id": "return-to-house-and-bot-turns",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "กลับบ้านล่าสุดและเล่นต่อกับบอต",
+      "แม้ออกทันทีหลังเชื่อมต่อ บ้านที่เพิ่งเข้าจะอยู่บนสุดของรายการ บอตดัมมี่รอเกิดก่อนฝากไพ่ และโต๊ะที่เปิดกลับมาไม่เรียกบอตซ้ำเมื่อไม่มีตาให้เดิน"
+    ],
+    "en": [
+      "Return to your latest house and resume games with bots",
+      "Your last house stays first even if you leave right after connecting. Dummy bots wait for their first meld before laying off cards. Reopened tables stop asking a bot to play when it has no legal move."
     ]
   },
   {

@@ -1,4 +1,5 @@
 import { staleBuild, staleBusy, staleHidden } from '../lib/stale-build';
+import { Icon } from './common';
 
 /** A new build was found (or a lazy file went missing). It only tells; the person reloads when ready. */
 export function StaleBar() {
@@ -6,7 +7,9 @@ export function StaleBar() {
   const busy = staleBusy.value;
   return (
     <div class="stale-bar" role="status" data-stale-build>
-      <span>{busy ? '✨ มีเวอร์ชันใหม่ โหลดใหม่หลังวางสาย' : '✨ มีเวอร์ชันใหม่'}</span>
+      <span>
+        <Icon name="sparkle" /> {busy ? 'มีเวอร์ชันใหม่ โหลดใหม่หลังวางสาย' : 'มีเวอร์ชันใหม่'}
+      </span>
       <button type="button" class={`go${busy ? ' dim' : ''}`} onClick={() => location.reload()}>
         {busy ? 'โหลดเลย' : 'โหลดใหม่'}
       </button>

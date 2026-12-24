@@ -828,7 +828,14 @@ export function MeetingHud(props: {
           <span>
             {meet?.locked && 'ล็อกอยู่ · '}
             {inRoom.length + 1} คน · {mmss(Math.floor((Date.now() - t0) / 1000))}
-            {meet && meet.hands.length > 0 && ` · ✋ ${meet.hands.length}`}
+            {meet && meet.hands.length > 0 && (
+              <>
+                {' · '}
+                <span class="hud-hands" title="ยกมือ">
+                  <Icon name="hand" /> {meet.hands.length}
+                </span>
+              </>
+            )}
           </span>
         </div>
         <ModeSwitch mode="room" onMode={props.onMode} />

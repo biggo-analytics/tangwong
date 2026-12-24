@@ -31,7 +31,6 @@ import {
   meetApply,
   meetRestore,
   meetView,
-  nextDaily,
 } from '@tangwong/meeting';
 import {
   type ActItem,
@@ -51,16 +50,7 @@ import {
   type Corridor,
   canDelegateRole,
   canGrant,
-  checkCorridor,
   checkLand,
-  checkLandDel,
-  checkPlan,
-  checkPrefab,
-  checkRoom,
-  checkRoomEdit,
-  checkRoomMove,
-  checkWall,
-  checkWallDel,
   DECOR_UNDO_MS,
   DEFAULT_LOOK,
   DESK_MAX_ITEMS,
@@ -77,23 +67,13 @@ import {
   type DeskPiece,
   type DmMsg,
   type DmSummary,
-  decodeEmote,
-  decodeMove,
-  decodePen,
-  decodeThrow,
   deskPlace,
   deskSurface,
   deskTable,
   deskTableInFront,
   deskTopWidth,
-  doorsGoingWith,
   type Emote,
   emptyMusic,
-  encodeEmoteRelay,
-  encodeMoveBatch,
-  encodePenRelay,
-  encodeRelay,
-  encodeThrowRelay,
   eraseLife,
   eraseOffice,
   eraseSocial,
@@ -112,6 +92,8 @@ import {
   type HouseTheme,
   type HouseView,
   houseDay,
+  INVITE_GAP_MS,
+  INVITE_TTL_MS,
   initialLife,
   initialOffice,
   initialSocial,
@@ -180,7 +162,6 @@ import {
   OP_THROW,
   officeChairFace,
   onDeskTop,
-  orphanDoors,
   overlaps,
   PASS_MS,
   PERMS,
@@ -199,14 +180,13 @@ import {
   permsOf,
   planById,
   planFuse,
-  planLand,
   planRoom,
-  planWalls,
   prefabById,
   prefabDoors,
   prefabPieces,
   prefabRect,
   prefabWalls,
+  prepareSocialViews,
   type QuotedMsg,
   type Reactions,
   type ReplanReport,
@@ -250,8 +230,6 @@ import {
   type TileRect,
   tableSize,
   tickSocial,
-  tilesNotCovered,
-  toggleDoor,
   turnOffset,
   UNDO_MS,
   type UnreadMark,
@@ -266,6 +244,7 @@ import { activeFestival, type FestivalMode, type FestivalState } from '@tangwong
 import type { PlanDecision, SubscriptionRequest } from '@tangwong/protocol/plans';
 import * as v from 'valibot';
 import { sign } from './auth';
+import { nextDaily } from './bangkok';
 import {
   auditDeadline,
   dailyVisitors,
@@ -276,16 +255,37 @@ import {
   recordVisit,
 } from './house-audit';
 import { directory, tableStub, wipeHouseParts } from './house-wipe';
+import {
+  checkCorridor,
+  checkedWalls,
+  checkLandDel,
+  checkPlan,
+  checkPrefab,
+  checkRoom,
+  checkRoomEdit,
+  checkRoomMove,
+  deskTables,
+  doorsGoingWith,
+  looseDeskChair,
+  orphanDoors,
+  planLand,
+  tilesNotCovered,
+  toggleDoor,
+} from './layout-rust';
 import { lineBotEnabled, linePush, whenText } from './line';
+import { meetingMembers, workerMeeting } from './meeting-rust';
 import {
   type ClipHeader,
+  chargeSpeech,
   expireSpeech,
   SPEECH_TTL,
+  type SpeechBudget,
   speechAvailable,
   speechDeadline,
   transcribeClip,
 } from './meeting-speech';
 import { type Counters, HISTORY_DAYS, monitoring, thaiDay } from './metrics';
+import { workerBooking } from './office-rust';
 import {
   type BatchRow,
   batchDue,
@@ -303,6 +303,7 @@ import {
   sendPush,
   vapid,
 } from './push';
+import { remainingTracks, voteCounts } from './selection-rust';
 import { SfuRooms, type SfuState } from './sfu';
 import { acceptFrame, MemberLimiter, SIGNAL_PER_SECOND, type SocketCounters } from './space-rate';
 import {
@@ -316,6 +317,20 @@ import {
   seedGameSpots,
   seedHouseFurniture,
 } from './space-schema';
+import {
+  admitMove,
+  BATCH_FORWARD,
+  BATCH_REFRESH,
+  containsFoot,
+  containsRect,
+  containsTile,
+  intersection,
+  planAudience,
+  planRelays,
+  REFRESH,
+  relayFlags,
+  seesShare,
+} from './spatial';
 import { standupDraft } from './standup-report';
 import { postStandup, slackRoute } from './standup-slack';
 import {
@@ -353,7 +368,19 @@ import {
   thaiMidnight,
   USAGE_FLUSH_MS,
 } from './usage';
+import { wasm } from './wasm';
 import { wipeStorage } from './wipe';
+import {
+  decodeEmote,
+  decodeMove,
+  decodePen,
+  decodeThrow,
+  encodeEmoteRelay,
+  encodeMoveBatch,
+  encodePenRelay,
+  encodeRelay,
+  encodeThrowRelay,
+} from './wire';
 import { dailyItems, eraseWork, expireWork, releaseWork, runWork, workDeadline } from './work-store';
 import { DOWN, searchEnabled, searchVideos } from './youtube';
 
@@ -425,26 +452,11 @@ interface Group {
   /** The house was told about it (two or more members). */
   shown: boolean;
 }
-/** Interest radius for movement relay (world px). */
-export const INTEREST_RADIUS = 640;
-/** Near-chat radius (world px); voice uses the same radius on the client. */
-export const NEAR_RADIUS = 160;
+
+export { admitMove, canHear, INTEREST_RADIUS, NEAR_RADIUS, seesShare } from './spatial';
 /** People inside a private zone hear (and near-chat with) only each other: the whisper room and the meeting room. */
 export const PRIVATE_ZONES = new Set(['whisper', MEET_ZONE]);
 // built rooms (zone ids rm<id>) are private too: see isPrivateZone in the protocol
-/**
- * A scheduler pause or a network hop can deliver several valid moves at once. Keep the strict limit
- * in every rolling second, allow at most three in 200 ms, and retain it across hibernation.
- */
-export function admitMove(p: Pick<Peer, 'moveTimes' | 'lastMove'>, now: number) {
-  const times = p.moveTimes ?? (p.lastMove ? [p.lastMove] : []);
-  while (times.length && times[0]! <= now - 1000) times.shift();
-  if (times.length >= 10 || (times.length >= 3 && times[times.length - 3]! > now - 200)) return false;
-  times.push(now);
-  p.moveTimes = times;
-  p.lastMove = now;
-  return true;
-}
 const KEEP_NOTES = 60;
 const KEEP_STROKES = 800;
 const MAX_EVENTS = 30;
@@ -473,22 +485,6 @@ const OLD_IDLE_PHASES = ['waiting', 'settled', 'handover', 'matchover'];
 
 type Position = Pick<PeerInfo, 'x' | 'y'>;
 const movementOf = ({ sid, x, y, dir, moveBatch }: Peer) => ({ sid, x, y, dir, batch: moveBatch });
-function within(a: Position, b: Position, radius: number): boolean {
-  const dx = a.x - b.x;
-  const dy = a.y - b.y;
-  return dx * dx + dy * dy <= radius * radius;
-}
-/** Same rule as voice: private zones only hear themselves; elsewhere it is distance. */
-export function canHear(a: PeerInfo, b: PeerInfo): boolean {
-  if (isPrivateZone(a.zone) || isPrivateZone(b.zone)) return a.zone === b.zone;
-  return within(a, b, NEAR_RADIUS);
-}
-
-/** Who can see (and so draw on) a share: people who hear the sharer (near, meeting room) and everyone in the house call. */
-export function seesShare(viewer: PeerInfo, sharer: PeerInfo): boolean {
-  return viewer.sid === sharer.sid || canHear(viewer, sharer) || (viewer.call && sharer.call);
-}
-
 /** Interfaces have no index signature; SqlStorage rows need one. */
 type Plain<T> = { [K in keyof T]: T[K] };
 export type HouseAccess = { files?: boolean; permission?: Perm; appearance?: boolean };
@@ -1400,10 +1396,11 @@ export class SpaceDO extends DurableObject<Env> {
     const seatNo = new Map<number, number>();
     {
       const live = this.decor();
+      const tables = deskTables(live);
       for (const room of layout.rooms) {
         const ids = new Set(this.decorIn(room));
         const seats = live
-          .filter((d) => ids.has(d.id) && isOfficeChair(d.item) && deskTable(d, live))
+          .filter((d) => ids.has(d.id) && isOfficeChair(d.item) && tables.has(d))
           .sort((a, b) => a.y - b.y || a.x - b.x);
         for (const [i, d] of seats.entries()) seatNo.set(d.id, i);
         for (const id of ids) roomOfChair.set(id, room);
@@ -1436,9 +1433,7 @@ export class SpaceDO extends DurableObject<Env> {
       for (const id of this.decorIn(room, keepRects))
         sql.exec('UPDATE decor SET gone_with = ? WHERE id = ?', room.id, id);
       const out = new Set(doorsGoingWith(layout, room, going).map((d) => d.id));
-      for (const d of layout.doors ?? [])
-        if (d.x >= room.x && d.y >= room.y && d.x + d.w <= room.x + room.w && d.y + d.h <= room.y + room.h)
-          out.add(d.id);
+      for (const d of layout.doors ?? []) if (containsRect(room, d)) out.add(d.id);
       for (const id of out) sql.exec('UPDATE doors SET gone_with = ? WHERE id = ?', room.id, id);
       report.doors += out.size;
     }
@@ -1476,8 +1471,9 @@ export class SpaceDO extends DurableObject<Env> {
     }
     // the free desk spots: a chair of the new plan with a desk in front of it, in reading order
     const fresh = this.decorByIds(placed);
+    const freshTables = deskTables(fresh);
     const spots = fresh
-      .filter((d) => isOfficeChair(d.item) && deskTable(d, fresh))
+      .filter((d) => isOfficeChair(d.item) && freshTables.has(d))
       .sort((a, b) => a.y - b.y || a.x - b.x);
     report.spots = spots.length;
     const face = (d: { item: string; turn?: number; flip?: boolean }) => officeChairFace(d.item, d.turn, d.flip);
@@ -1488,18 +1484,13 @@ export class SpaceDO extends DurableObject<Env> {
     // room to room: an old room with claimed desks pairs with a new room of the same kind that has desk spots (the same name
     // first, else in reading order of the rooms), and its desks in reading order take that room's spots in reading order
     const kind = (r: { priv?: boolean | number; meet?: boolean | number }) => (r.priv ? 'p' : r.meet ? 'm' : 'o');
-    const inRect = (d: { x: number; y: number }, r: TileRect) => {
-      const tx = Math.floor(d.x / TILE);
-      const ty = Math.floor((d.y - 1) / TILE);
-      return tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h;
-    };
     const newRooms = sql
       .exec<{ id: number; name: string; x: number; y: number; w: number; h: number; priv: number; meet: number }>(
         'SELECT id, name, x, y, w, h, priv, meet FROM rooms WHERE id > ? AND deleted_at IS NULL ORDER BY id',
         before.rooms,
       )
       .toArray()
-      .map((r) => ({ ...r, spots: spots.filter((d) => inRect(d, r)) }))
+      .map((r) => ({ ...r, spots: spots.filter((d) => containsFoot(r, d.x, d.y)) }))
       .filter((r) => r.spots.length)
       .sort(reading);
     const taken = new Set<number>();
@@ -1702,8 +1693,7 @@ export class SpaceDO extends DurableObject<Env> {
     const planRooms = new Set(placed.map((p) => key(p.rect)));
     if (![...planRooms].every((k) => layout.rooms.some((q) => key(q) === k))) return { ok: false, reason: 'no_plan' };
     const others = layout.rooms.filter((q) => !planRooms.has(key(q)));
-    const inOther = (r: TileRect) =>
-      others.some((q) => r.x >= q.x && r.y >= q.y && r.x + r.w <= q.x + q.w && r.y + r.h <= q.y + q.h);
+    const inOther = (r: TileRect) => others.some((q) => containsRect(q, r));
     const marks = (a: number[]) => a.map(() => '?').join(',');
     const hide = (table: 'walls' | 'doors', rows: { id: number }[] & TileRect[], want: TileRect[]) => {
       const wanted = new Set(want.map(key));
@@ -1770,17 +1760,19 @@ export class SpaceDO extends DurableObject<Env> {
       w: 1,
       h: 1,
     });
-    const at = (q: TileRect, t: TileRect) => t.x >= q.x && t.y >= q.y && t.x < q.x + q.w && t.y < q.y + q.h;
     const keepLand = [...plan.land];
     const building = FUSED_RECT;
     const desksOutside: number[] = [];
     for (const d of decorRows)
-      if (protectedRow(d) && !keepLand.some((q) => at(q, tileOf(d))) && !at(building, tileOf(d))) {
+      if (protectedRow(d) && !keepLand.some((q) => containsFoot(q, d.x, d.y)) && !containsFoot(building, d.x, d.y)) {
         keepLand.push(tileOf(d));
         if (claimedIds.has(d.id)) desksOutside.push(d.id);
       }
     const hiddenDecor = decorRows
-      .filter((d) => !protectedRow(d) && !keepLand.some((q) => at(q, tileOf(d))) && !at(building, tileOf(d)))
+      .filter(
+        (d) =>
+          !protectedRow(d) && !keepLand.some((q) => containsFoot(q, d.x, d.y)) && !containsFoot(building, d.x, d.y),
+      )
       .map((d) => d.id);
     for (let i = 0; i < hiddenDecor.length; i += 50) {
       const part = hiddenDecor.slice(i, i + 50);
@@ -1794,13 +1786,6 @@ export class SpaceDO extends DurableObject<Env> {
     }
 
     // land: what lies inside the plan's plots stays (as pieces when a plot of the house crossed the edge)
-    const inter = (a: TileRect, b: TileRect): TileRect | null => {
-      const x = Math.max(a.x, b.x);
-      const y = Math.max(a.y, b.y);
-      const w = Math.min(a.x + a.w, b.x + b.w) - x;
-      const h = Math.min(a.y + a.h, b.y + b.h) - y;
-      return w > 0 && h > 0 ? { x, y, w, h } : null;
-    };
     const landRemoved: { id: number; x: number; y: number; w: number; h: number; by: string; at: number }[] = [];
     const landAdded: number[] = [];
     let landCut = 0;
@@ -1811,7 +1796,7 @@ export class SpaceDO extends DurableObject<Env> {
       .toArray()) {
       const pieces: TileRect[] = [];
       for (const k of keepLand) {
-        const i = inter(row, k);
+        const i = intersection(row, k);
         if (i) pieces.push(...tilesNotCovered(i, pieces));
       }
       if (pieces.length === 1 && key(pieces[0]!) === key(row)) continue;
@@ -2222,9 +2207,9 @@ export class SpaceDO extends DurableObject<Env> {
       this.setKv('activities:next', next === null ? null : String(next));
       this.scheduleAlarm();
     }
+    const social = key === 'social' ? prepareSocialViews(state as SocialState, now, voteCounts) : null;
     for (const { ws, p } of this.peers()) {
-      if (key === 'social')
-        this.send(ws, { v: 1, t: 'social.view', view: viewSocial(state as SocialState, p.uid, now) });
+      if (social) this.send(ws, { v: 1, t: 'social.view', view: social(p.uid) });
       else if (key === 'life') this.send(ws, { v: 1, t: 'life.view', view: viewLife(state as LifeState, p.uid, now) });
       else this.send(ws, { v: 1, t: 'office.view', view: viewOffice(state as OfficeState, p.uid, now, p.zone) });
     }
@@ -2323,7 +2308,7 @@ export class SpaceDO extends DurableObject<Env> {
       m.t === 'social'
         ? applySocial(this.activityState('social'), m.action, ctx)
         : m.t === 'office'
-          ? applyOffice(this.activityState('office'), m.action, ctx)
+          ? applyOffice(this.activityState('office'), m.action, ctx, workerBooking)
           : applyLife(this.activityState('life'), m.action, ctx);
     if (typeof next === 'string') return this.send(ws, { v: 1, t: 'activity.error', message: next });
     if (new TextEncoder().encode(JSON.stringify(next)).length > 512 * 1024)
@@ -2843,15 +2828,10 @@ export class SpaceDO extends DurableObject<Env> {
    * that stays: what stands on one belongs to the neighbour's wall too, so it stays with it.
    */
   private decorIn(r: TileRect, keep: readonly TileRect[] = []): number[] {
-    const at = (q: TileRect, tx: number, ty: number) => tx >= q.x && tx < q.x + q.w && ty >= q.y && ty < q.y + q.h;
     return this.sql
       .exec<{ id: number; x: number; y: number }>('SELECT id, x, y FROM decor WHERE gone_with IS NULL')
       .toArray()
-      .filter((d) => {
-        const tx = Math.floor(d.x / TILE);
-        const ty = Math.floor((d.y - 1) / TILE);
-        return at(r, tx, ty) && !keep.some((k) => at(k, tx, ty));
-      })
+      .filter((d) => containsFoot(r, d.x, d.y) && !keep.some((k) => containsFoot(k, d.x, d.y)))
       .map((d) => d.id);
   }
 
@@ -2863,6 +2843,8 @@ export class SpaceDO extends DurableObject<Env> {
   /** `from>to` session ids -> when the last poke was sent (in memory; a woken house starts clean). */
   private pokes = new Map<string, number>();
   private pokeAnswered = new Set<string>();
+  /** `from>to` session ids -> when the last game invitation was sent (in memory, like pokes). */
+  private invites = new Map<string, { at: number; table: string; open: boolean }>();
   private layoutRate = new Map<string, { at: number; n: number }>();
   private layoutAllowed(uid: string, now: number): boolean {
     const r = this.layoutRate.get(uid);
@@ -3009,12 +2991,8 @@ export class SpaceDO extends DurableObject<Env> {
       const chair = rows.find((r) => r.id === p.desk);
       return chair && { chair, owner: this.deskOwner(chair).uid };
     }
-    if (deskTopWidth(p.item) === undefined) return undefined;
-    for (const chair of rows) {
-      if (isDeskItem(chair.item) && onDeskTop(chair, rows).includes(p))
-        return { chair, owner: this.deskOwner(chair).uid };
-    }
-    return undefined;
+    const chair = looseDeskChair(p, rows);
+    return chair && { chair, owner: this.deskOwner(chair).uid };
   }
 
   /** Delete these pieces and tell everyone. */
@@ -3026,14 +3004,12 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** Inside a private room (the owner's own space): a chair there is not a desk anyone can claim. */
   private inPrivateRoom(x: number, y: number): boolean {
-    const tx = Math.floor(x / TILE);
-    const ty = Math.floor((y - 1) / TILE);
     return this.sql
       .exec<{ x: number; y: number; w: number; h: number }>(
         'SELECT x, y, w, h FROM rooms WHERE deleted_at IS NULL AND priv = 1',
       )
       .toArray()
-      .some((r) => tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h);
+      .some((r) => containsFoot(r, x, y));
   }
 
   private deskList(): Desk[] {
@@ -3071,12 +3047,11 @@ export class SpaceDO extends DurableObject<Env> {
       .toArray();
     if (privs.length) {
       const all = this.deskRows();
+      const tables = deskTables(all);
       for (const c of all) {
         if (!isDeskItem(c.item)) continue;
-        const tx = Math.floor(c.x / TILE);
-        const ty = Math.floor((c.y - 1) / TILE);
-        const room = privs.find((r) => tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h);
-        if (!room || !deskTableInFront(c, all)) continue;
+        const room = privs.find((r) => containsFoot(r, c.x, c.y));
+        if (!room || !tables.has(c)) continue;
         const was = list.get(c.id);
         list.set(c.id, {
           chair: c.id,
@@ -3307,18 +3282,14 @@ export class SpaceDO extends DurableObject<Env> {
   private deskAdd(ws: WebSocket, me: Peer, m: Extract<SpaceClientMsg, { t: 'decor.add' }>, now: number) {
     const fail = (code: string) => this.send(ws, { v: 1, t: 'error', code });
     const rows = this.deskRows();
-    const chair = this.deskChair(m.desk!, rows);
-    if (!chair) return fail('no_desk');
+    const chair = rows.find((r) => r.id === m.desk);
+    const table = chair && deskTable(chair, rows);
+    if (!chair || !table) return fail('no_desk');
     const member = this.memberRow(me.uid);
     if (!member || member.banned || this.deskOwner(chair).uid !== me.uid) return fail('not_allowed');
     const w = DESK_TOP.find(([id]) => id === m.item)?.[2];
-    const table = deskTable(
-      chair,
-      rows.filter((r) => r.id !== chair.id),
-    );
     if (w === undefined) return fail('bad_item');
-    if (!table) return fail('no_desk');
-    const mine = onDeskTop(chair, rows);
+    const mine = onDeskTop(chair, rows, table);
     if (mine.length >= DESK_MAX_ITEMS) return fail('desk_full');
     const others = mine.map((p) => ({ x: p.x, base: p.y, w: deskTopWidth(p.item) ?? 0 }));
     const verdict = deskPlace(deskSurface(table), { x: m.x, base: m.y, w }, others);
@@ -3351,13 +3322,10 @@ export class SpaceDO extends DurableObject<Env> {
     const fail = (code: string) => this.send(ws, { v: 1, t: 'error', code });
     if (owner !== me.uid) return fail('not_allowed');
     const piece = rows.find((r) => r.id === m.id);
-    const table = deskTable(
-      chair,
-      rows.filter((r) => r.id !== chair.id),
-    );
+    const table = deskTable(chair, rows);
     const w = piece && deskTopWidth(piece.item);
     if (!piece || w === undefined || !table) return fail('no_desk');
-    const others = onDeskTop(chair, rows)
+    const others = onDeskTop(chair, rows, table)
       .filter((p) => p.id !== m.id)
       .map((p) => ({ x: p.x, base: p.y, w: deskTopWidth(p.item) ?? 0 }));
     const verdict = deskPlace(deskSurface(table), { x: m.x, base: m.y, w }, others);
@@ -3380,7 +3348,7 @@ export class SpaceDO extends DurableObject<Env> {
       case 'wall.del':
         return roomHolding(layout, m);
       case 'door.toggle':
-        return layout.rooms.find((q) => m.x >= q.x && m.x < q.x + q.w && m.y >= q.y && m.y < q.y + q.h);
+        return layout.rooms.find((q) => containsTile(q, m));
       default:
         return undefined;
     }
@@ -3402,14 +3370,12 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** The owner of the owned room whose footprint holds this furniture foot (map px), if any. */
   private ownerAt(x: number, y: number): string | undefined {
-    const tx = Math.floor(x / TILE);
-    const ty = Math.floor((y - 1) / TILE);
     return this.sql
       .exec<{ owner: string; x: number; y: number; w: number; h: number }>(
         'SELECT owner, x, y, w, h FROM rooms WHERE deleted_at IS NULL AND owner IS NOT NULL',
       )
       .toArray()
-      .find((r) => tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h)?.owner;
+      .find((r) => containsFoot(r, x, y))?.owner;
   }
 
   /**
@@ -4010,17 +3976,14 @@ export class SpaceDO extends DurableObject<Env> {
             // the doors cut in its walls go too (they would be left hanging in the open otherwise), and so do the doors in
             // a wall it shares with a room that stays (that room's wall is left whole)
             const out = new Set(doorsGoingWith(layout, room, going).map((d) => d.id));
-            for (const d of layout.doors ?? [])
-              if (d.x >= room.x && d.y >= room.y && d.x + d.w <= room.x + room.w && d.y + d.h <= room.y + room.h)
-                out.add(d.id);
+            for (const d of layout.doors ?? []) if (containsRect(room, d)) out.add(d.id);
             for (const id of out) this.sql.exec('UPDATE doors SET gone_with = ? WHERE id = ?', room.id, id);
           }
           for (const r of plan.corridors)
             this.sql.exec('DELETE FROM corridors WHERE x = ? AND y = ? AND w = ? AND h = ?', r.x, r.y, r.w, r.h);
           // the land last, newest plot first, and only where nothing else stands (a plot inside the plan's own plots,
           // whole or one of the pieces added to fill a gap)
-          const inPlan = (q: TileRect) =>
-            plan.land.some((r) => q.x >= r.x && q.y >= r.y && q.x + q.w <= r.x + r.w && q.y + q.h <= r.y + r.h);
+          const inPlan = (q: TileRect) => plan.land.some((r) => containsRect(r, q));
           for (const id of [...this.layout().land]
             .filter(inPlan)
             .map((q) => q.id)
@@ -4101,8 +4064,7 @@ export class SpaceDO extends DurableObject<Env> {
           for (const s of wallsOfRoom(layout, old))
             this.sql.exec('UPDATE walls SET x = x + ?, y = y + ? WHERE id = ?', ox, oy, s.id);
           for (const d of layout.doors ?? []) {
-            if (d.x >= old.x && d.y >= old.y && d.x + d.w <= old.x + old.w && d.y + d.h <= old.y + old.h)
-              this.sql.exec('UPDATE doors SET x = x + ?, y = y + ? WHERE id = ?', ox, oy, d.id);
+            if (containsRect(old, d)) this.sql.exec('UPDATE doors SET x = x + ?, y = y + ? WHERE id = ?', ox, oy, d.id);
             // a doorway cut in the neighbour's wall across the line they shared cannot follow: it closes (the wall is left
             // whole). It is hidden, never dropped (gone_with is minus the room's id: nothing brings it back by accident)
             else if (lines.some((l) => overlaps(d, l)))
@@ -4217,10 +4179,9 @@ export class SpaceDO extends DurableObject<Env> {
       }
       case 'wall.add':
       case 'wall.del': {
-        const r = { x: m.x, y: m.y, w: m.w, h: m.h };
-        const c = m.t === 'wall.add' ? checkWall(layout, r, this.anchors()) : checkWallDel(layout, r);
+        const c = checkedWalls(layout, m, m.t === 'wall.add' ? this.anchors() : []);
         if (!c.ok) return this.layoutError(ws, c.reason);
-        const plan = planWalls(layout, m);
+        const { plan } = c;
         this.ctx.storage.transactionSync(() => {
           for (const id of plan.remove) this.sql.exec('DELETE FROM walls WHERE id = ?', id);
           for (const t of plan.insert)
@@ -5560,7 +5521,7 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private roomView(zone: string, state: MeetState, now: number) {
-    const view = meetView(state, now);
+    const view = meetView(state, now, workerMeeting);
     if (this.dailySlack?.room === zone) {
       view.slackDaily = true;
       view.slackReview = true;
@@ -5656,7 +5617,7 @@ export class SpaceDO extends DurableObject<Env> {
     publish = true,
   ): string | null {
     const s = this.meet(zone);
-    const r = meetApply(s, action, { now: Date.now(), rng: cryptoRng(), ...who });
+    const r = meetApply(s, action, { now: Date.now(), rng: cryptoRng(), ...who }, workerMeeting);
     if (!r.ok) return r.code;
     if (r.state !== s) {
       // Only a real transition out of a running standup, including the last next/skip.
@@ -5671,16 +5632,6 @@ export class SpaceDO extends DurableObject<Env> {
       if (action.t === 'config') this.scheduleAlarm();
     }
     return null;
-  }
-
-  /** People standing in a meeting room in the order they came in, once each (one may have two tabs open). */
-  private inMeeting(zone: string = MEET_ZONE): MeetPerson[] {
-    const seen = new Set<string>();
-    return this.peers()
-      .map(({ p }) => p)
-      .sort((x, y) => x.sid - y.sid)
-      .filter((p) => p.zone === zone && !seen.has(p.uid) && seen.add(p.uid))
-      .map((p) => ({ uid: p.uid, name: p.name }));
   }
 
   /** `uid` is no longer in the meeting room on any connection: lower their hand; the last one out opens the lock. */
@@ -5820,7 +5771,7 @@ export class SpaceDO extends DurableObject<Env> {
   /** Speech is never part of a house-wide view. Validate the live tab before inference and again before storing. */
   private readonly speechMeter = new SpeechMeter();
   private readonly speechBusy = new Set<string>();
-  private readonly speechBudget = new WeakMap<WebSocket, { since: number; clips: number; bytes: number }>();
+  private readonly speechBudget = new WeakMap<WebSocket, SpeechBudget>();
   async meetingSpeech(uid: string, header: ClipHeader, payload: ArrayBuffer | string): Promise<number> {
     if (!speechAvailable(this.env)) return 503;
     const { sid, room, clip, age } = header;
@@ -5832,14 +5783,16 @@ export class SpaceDO extends DurableObject<Env> {
     if (!tab || !this.isMeetZone(room)) return 403;
     const { p, ws } = tab;
     // Permit a final, already captured utterance to flush on mute.
-    if (!p.mic && (!p.speechMutedAt || now - p.speechMutedAt > 10000 || at > p.speechMutedAt + 500)) return 403;
-    const bucket = this.speechBudget.get(ws);
-    const budget = bucket && now - bucket.since < 60000 ? bucket : { since: now, clips: 0, bytes: 0 };
-    this.speechBudget.set(ws, budget);
-    budget.bytes += typeof payload === 'string' ? 0 : payload.byteLength;
-    if (++budget.clips > 120 || budget.bytes > 32000 * 80 || this.speechBusy.has(uid)) return 429;
+    if (!p.mic && !wasm.speech_after_mute(now, at, p.speechMutedAt ?? 0)) return 403;
+    let budget = this.speechBudget.get(ws);
+    if (!budget) {
+      budget = { since: now, clips: 0, bytes: 0 };
+      this.speechBudget.set(ws, budget);
+    }
+    const size = typeof payload === 'string' ? 0 : payload.byteLength;
+    if (!chargeSpeech(budget, now, size) || this.speechBusy.has(uid)) return 429;
     if (this.sql.exec('SELECT 1 FROM meeting_speech WHERE uid=? AND clip=?', uid, clip).toArray().length) return 200;
-    const finish = this.speechMeter.reserve(this.sql, now, typeof payload === 'string' ? 0 : payload.byteLength);
+    const finish = this.speechMeter.reserve(this.sql, now, size);
     if (finish === false) return 409;
     let success = false;
     this.speechBusy.add(uid);
@@ -5957,7 +5910,14 @@ export class SpaceDO extends DurableObject<Env> {
         this.sql.exec('DELETE FROM meet_strokes WHERE room = ?', zone);
         return this.toRoom({ v: 1, t: 'mt.wb.clear' }, undefined, zone);
       case 'mt.start':
-        action = { t: 'start', by, present: this.inMeeting(zone), shuffle: m.shuffle, secs: m.secs, first: m.first };
+        action = {
+          t: 'start',
+          by,
+          present: meetingMembers(this.peers(), zone),
+          shuffle: m.shuffle,
+          secs: m.secs,
+          first: m.first,
+        };
         break;
       case 'mt.next':
         action = { t: 'next', by };
@@ -6058,6 +6018,7 @@ export class SpaceDO extends DurableObject<Env> {
   private positions?: Map<WebSocket, ReturnType<typeof movementOf>>;
   private outbox = new Map<WebSocket, Uint8Array[]>();
   private flushing = false;
+  private readonly relayPlan = new Uint8Array(MAX_PEERS);
 
   /** A single bounded wait per burst, only while there is mail. No periodic wake-ups or persisted movement queue. */
   private async flushMoves() {
@@ -6085,13 +6046,18 @@ export class SpaceDO extends DurableObject<Env> {
     let frame: Uint8Array | undefined;
     this.positions ??= new Map(this.peers().map(({ ws, p }) => [ws, movementOf(p)]));
     this.positions.set(ws, movementOf(me));
-    const busy = this.positions.size >= 12;
+    const plan =
+      this.positions.size >= 12 ? planRelays(me, previous, this.positions.values(), this.relayPlan) : undefined;
+    let index = 0;
     for (const [other, p] of this.positions) {
-      if (other === ws || !within(me, p, INTEREST_RADIUS)) continue;
+      const row = index++;
+      if (other === ws) continue;
+      const flags = plan ? plan[row]! : relayFlags(me, previous, p, this.positions.size);
+      if (!flags) continue;
       frame ??= encodeRelay(me.sid, me);
-      this.sendMove(other, frame, busy && !!p.batch);
+      this.sendMove(other, frame, !!(flags & BATCH_FORWARD));
       // I missed their moves while we were apart. Refresh both ends on entry, even if they now stand still.
-      if (!within(previous, p, INTEREST_RADIUS)) this.sendMove(ws, encodeRelay(p.sid, p), busy && !!me.moveBatch);
+      if (flags & REFRESH) this.sendMove(ws, encodeRelay(p.sid, p), !!(flags & BATCH_REFRESH));
     }
     if (this.outbox.size && !this.flushing) this.ctx.waitUntil(this.flushMoves());
   }
@@ -6250,7 +6216,7 @@ export class SpaceDO extends DurableObject<Env> {
       memberRoles: this.memberRoles(),
       journal: this.journal(uid),
       life: viewLife(this.activityState('life'), uid, joinedAt),
-      social: viewSocial(this.activityState('social'), uid, joinedAt),
+      social: viewSocial(this.activityState('social'), uid, joinedAt, voteCounts),
       office: viewOffice(this.activityState('office'), uid, joinedAt, peer.zone),
       memberBadges: this.memberBadges(),
       layout,
@@ -7465,7 +7431,7 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private musicCtx(now: number): MusicCtx {
-    return { now, listening: this.musicWho().length > 0, rng: cryptoRng() };
+    return { now, listening: this.musicWho().length > 0, rng: cryptoRng(), remaining: remainingTracks };
   }
 
   private musicCommit(before: MusicState, after: MusicState, now: number, skip?: number) {
@@ -7700,6 +7666,8 @@ export class SpaceDO extends DurableObject<Env> {
       .map((r) => JSON.parse(r.data) as Stroke);
   }
 
+  private readonly audiencePlan = new Uint8Array(MAX_PEERS);
+
   /**
    * Relay a pen batch (from the JSON or the binary form: both are validated before they get here) to the audience of the
    * share. Strokes are not stored; viewers may draw only while the sharer allows it. Clients that said they understand
@@ -7720,8 +7688,10 @@ export class SpaceDO extends DurableObject<Env> {
     };
     let text: string | undefined;
     let bin: Uint8Array | undefined;
-    for (const { ws: other, p } of everyone) {
-      if (p.sid === me.sid || !seesShare(p, sharer)) continue;
+    const audience = planAudience(sharer, everyone, this.audiencePlan, me.sid);
+    for (let i = 0; i < everyone.length; i++) {
+      if (!audience[i]) continue;
+      const { ws: other, p } = everyone[i]!;
       if (p.bin) {
         bin ??= encodePenRelay(me.sid, frame);
         this.sendRaw(other, bin);
@@ -7854,8 +7824,9 @@ export class SpaceDO extends DurableObject<Env> {
         const out: SpaceServerMsg = { v: 1, t: 'chat', msg };
         if (scope === 'near') {
           const text = JSON.stringify(out);
-          for (const { ws: other, p } of this.peers())
-            if (p.sid === me.sid || canHear(p, me)) this.sendRaw(other, text);
+          const everyone = this.peers();
+          const audience = planAudience(me, everyone, this.audiencePlan);
+          for (let i = 0; i < everyone.length; i++) if (audience[i]) this.sendRaw(everyone[i]!.ws, text);
           return;
         }
         this.tellChannel(room, out);
@@ -8100,17 +8071,16 @@ export class SpaceDO extends DurableObject<Env> {
           let ok = count < MAX_DECOR && !skipHint.has(r.id) && (!boardSetGame(r.item) || reopened.has(r.id));
           if (ok && r.desk != null) {
             // a desk-top piece: its chair is still there, the owner is the one asking, and the spot is free
-            const chair = this.deskChair(r.desk, live);
-            const table =
-              chair &&
-              deskTable(
-                chair,
-                live.filter((q) => q.id !== chair.id),
-              );
+            const chair = live.find((q) => q.id === r.desk);
+            const table = chair && deskTable(chair, live);
             const w = deskTopWidth(r.item);
             ok = !!chair && !!table && w !== undefined && this.deskOwner(chair).uid === me.uid;
             if (ok) {
-              const others = onDeskTop(chair!, live).map((p) => ({ x: p.x, base: p.y, w: deskTopWidth(p.item) ?? 0 }));
+              const others = onDeskTop(chair!, live, table).map((p) => ({
+                x: p.x,
+                base: p.y,
+                w: deskTopWidth(p.item) ?? 0,
+              }));
               ok = deskPlace(deskSurface(table!), { x: r.x, base: r.y, w: w! }, others) === 'ok';
             }
           } else if (ok) {
@@ -8311,8 +8281,8 @@ export class SpaceDO extends DurableObject<Env> {
         if (!sharer?.share) return;
         if (me.sid !== sharer.sid && (sharer.penOpen === false || !seesShare(me, sharer))) return;
         const text = JSON.stringify({ v: 1, t: 'pen.clear', sid: me.sid, at: m.at });
-        for (const { ws: other, p } of everyone)
-          if (p.sid !== me.sid && seesShare(p, sharer)) this.sendRaw(other, text);
+        const audience = planAudience(sharer, everyone, this.audiencePlan, me.sid);
+        for (let i = 0; i < everyone.length; i++) if (audience[i]) this.sendRaw(everyone[i]!.ws, text);
         return;
       }
       case 'pen.cfg': {
@@ -8365,6 +8335,31 @@ export class SpaceDO extends DurableObject<Env> {
         const target = this.socketFor(m.to);
         if (!target || m.to === me.sid) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
         this.send(target, { v: 1, t: 'talk', from: me.sid, op: m.op });
+        return;
+      }
+      case 'game.invite': {
+        const target = this.socketFor(m.to);
+        if (!target || m.to === me.sid) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
+        const now = Date.now();
+        if (m.op === 'ask') {
+          if (!this.tableList().some((t) => t.table === m.table))
+            return this.send(ws, { v: 1, t: 'error', code: 'no_table' });
+          const key = `${me.sid}>${m.to}`;
+          const wait = (this.invites.get(key)?.at ?? 0) + INVITE_GAP_MS - now;
+          if (wait > 0)
+            return this.send(ws, { v: 1, t: 'error', code: 'invite_wait', reason: String(Math.ceil(wait / 1000)) });
+          if (this.invites.size > 500)
+            for (const [k, i] of this.invites) if (now - i.at > INVITE_TTL_MS) this.invites.delete(k);
+          this.invites.set(key, { at: now, table: m.table, open: true });
+        } else {
+          // an answer only goes to someone who asked me lately (once), and a withdrawal only to someone I asked
+          const key = m.op === 'end' ? `${me.sid}>${m.to}` : `${m.to}>${me.sid}`;
+          const i = this.invites.get(key);
+          if (!i?.open || i.table !== m.table || now - i.at > INVITE_TTL_MS) return;
+          // closing keeps the entry (and its time), so the gap between two asks still holds
+          this.invites.set(key, { ...i, open: false });
+        }
+        this.send(target, { v: 1, t: 'game.invite', from: me.sid, table: m.table, op: m.op });
         return;
       }
       case 'grp.invite':

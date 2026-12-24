@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { prefabById, prefabPieces } from '@tangwong/protocol';
-import { closePeople, settledView, twoInHouse } from './helpers';
+import { closePeople, settledView, standUp, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -96,10 +96,7 @@ test('every kind of seat: the sitter is layered with the chair the way the poses
     await expect(cv).toHaveAttribute('data-sitting', '1');
     await a.waitForTimeout(700);
     // walk off to stand up before the next one
-    await a.keyboard.down('ArrowDown');
-    await a.waitForTimeout(250);
-    await a.keyboard.up('ArrowDown');
-    await expect(cv).toHaveAttribute('data-sitting', '0');
+    await standUp(cv, 'ArrowDown');
   }
   expect(errors).toEqual([]);
 });
@@ -159,10 +156,7 @@ test('sofa-grey can be sat on: bare, on a rug and in a prefab room', async ({ br
     await a.mouse.dblclick(v.left + (wx + 15) * v.sc, v.top + (base - 12) * v.sc);
     await a.waitForTimeout(600);
     expect(await cv.getAttribute('data-sitting'), `sitting on the ${name} sofa`).toBe('1');
-    await a.keyboard.down('ArrowDown');
-    await a.waitForTimeout(250);
-    await a.keyboard.up('ArrowDown');
-    await expect(cv).toHaveAttribute('data-sitting', '0');
+    await standUp(cv, 'ArrowDown');
   }
   expect(errors).toEqual([]);
 });

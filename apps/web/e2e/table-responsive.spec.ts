@@ -1,5 +1,5 @@
 import { type BrowserContext, expect, test } from '@playwright/test';
-import { closePeople, gamesTab, onboard, person } from './helpers';
+import { closePeople, expectPokSeat, gamesTab, onboard, person } from './helpers';
 
 const portrait = { width: 320, height: 568 };
 const landscape = { width: 568, height: 320 };
@@ -51,7 +51,7 @@ test('the Dummy draw pile and hand remain usable in both phone orientations', as
   await table.getByRole('button', { name: 'นั่งที่นี่' }).first().tap();
   await table.getByRole('button', { name: 'เติมบอท' }).first().tap();
   await table.getByRole('button', { name: 'บอทเซียน' }).tap();
-  await table.getByRole('button', { name: 'เริ่มเกม' }).tap();
+  await table.getByRole('button', { name: 'เริ่มเกม', exact: true }).tap();
   const draw = table.getByRole('button', { name: 'จั่ว', exact: true });
   const cards = table.getByRole('group', { name: 'ไพ่ในมือ' }).getByRole('button');
   await expect(cards).toHaveCount(11);
@@ -82,7 +82,7 @@ test('every Pok Deng seat can be reached on a short phone', async ({ context }) 
     for (const seat of await seats.all()) await expect(seat).toBeInViewport({ ratio: 0.99 });
   }
   await seats.last().tap();
-  await expect(table.locator('.seat.me')).toBeVisible();
+  await expectPokSeat(table);
   await table.getByRole('button', { name: 'เติมบอท' }).first().tap();
   await page.setViewportSize(portrait);
   await table.getByRole('button', { name: 'เซียน' }).tap();

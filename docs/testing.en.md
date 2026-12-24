@@ -18,12 +18,68 @@ Run every command at the repository root.
 | Unit and integration tests | `pnpm test`        | The `test` script of every package, through turbo, including coverage and the PWA test | Yes (for `apps/web` only)¹ |
 | End-to-end                 | `pnpm e2e`         | Playwright in Chrome and WebKit against a real Worker                                  | Yes¹                       |
 | Smoke test                 | `pnpm smoke <url>` | Read-only checks of a deployed site                                                    | No                         |
-| Everything before a push   | `pnpm check`       | `pnpm lint && pnpm typecheck && pnpm test && pnpm e2e`                                 | Yes¹                       |
+| Project checks             | `pnpm check`       | Architecture, lint, types, tests, recovery drill and e2e                               | Yes¹                       |
 
 ¹ Placeholder images are enough: `pnpm art --placeholders` ([Which tests need the art](#which-tests-need-the-art)).
 
 Turbo may replay a cached result when no file changed. To run everything again, add `--force`, for example
 `pnpm test --force`.
+
+## Rust and WebAssembly tests
+
+Install [rustup](https://rustup.rs/). The [Worker toolchain file](../apps/worker/rust/rust-toolchain.toml) selects Rust,
+`rustfmt`, Clippy and the `wasm32-unknown-unknown` target. The first run may need to download these tools.
+
+- `pnpm run wasm:test` checks formatting, runs native Rust tests and runs Clippy separately from `pnpm test`.
+- `pnpm run wasm:build` generates the Wasm module and TypeScript declarations in `apps/worker/src/generated/` for `workerd`.
+- The Worker’s `dev`, `test` and `typecheck` scripts build Wasm automatically. So do `pnpm e2e`, `pnpm load`,
+  `pnpm run recovery:drill` and `pnpm run build:release` at the repository root.
+
+When calling Vitest directly, build first to pick up the latest Rust changes. This comparison against the TypeScript
+reference needs no art. See the [backend guide](rust-wasm.en.md) and [ADR 0034](adr/0034-rust-wasm.en.md).
+Worker coverage measures TypeScript. Native Rust results for the public Worker appear in `Rust, Wasm and real-time parity`. Private speech checks run in `check`.
+
+```bash
+pnpm run wasm:build
+pnpm run wasm:test
+(
+  cd apps/worker
+  mkdir -p ../web/dist
+  pnpm exec vitest run test/*-rust.test.ts test/spatial.test.ts test/hos.test.ts test/binary.test.ts
+  pnpm exec vitest run --config scripts/benchmark.config.ts
+)
+```
+
+The [`kernels` job](../.github/workflows/ci.yml) runs the two Vitest commands in separate steps after a successful Wasm build, even if native checks fail, unless the run is cancelled. The `workerd` tests compare behavior. For example, [audience tests](../apps/worker/test/audience-rust.test.ts) check recipient order, private conversations, near-chat echo, exclusion of the person drawing, and transitions into and out of SFU mode as room membership changes.
+
+### Reading the Node benchmarks
+
+[The Node configuration](../apps/worker/scripts/benchmark.config.ts) runs `scripts/benchmark.test.ts`, `scripts/*.benchmark.test.ts` and `scripts/*.benchmark.test.mjs` one file at a time. The timings include the Worker adapters and data copies for the release Wasm module. The cases cover the checkers bot, movement codecs, game rules and views, layout checks, report calculations, vote counts, music queue shuffling and ledger validation.
+
+[Meetings](../apps/worker/scripts/meeting.benchmark.test.ts) compare the same room sessions, updates, bookings and per-member ballot views. [Task order](../apps/worker/scripts/task-order.benchmark.test.mjs) and [dashboard counters](../apps/worker/scripts/analytics.benchmark.test.mjs) include in-memory SQLite queries on Node. The baseline runs the previous SQL. Results include changes to query and batching strategies. Use workerd for Durable Object compatibility and Node for timings.
+
+[Audience benchmarks](../apps/worker/scripts/audience.benchmark.test.ts) use synthetic groups of 10, 20, 30 and 50 people for near chat, pen strokes and SFU routing. Here the `TS` baseline is the TypeScript loop calling Wasm for each peer. The second path batches decisions. Both exclude socket I/O and media. The [separate load scenarios](load-test.en.md) send movement and whole-house chat over WebSockets.
+
+[The timing helper](../apps/worker/scripts/compare.ts) alternates execution order and checks the sum of the values returned by each pair of runs. It discards two warm-up pairs and reports the median time per operation across seven measured pairs. A `TS/Worker` ratio above 1 means the second path took less time for that input on that runner. CI has no speed threshold for these comparisons. Cloudflare CPU use and call quality require separate measurements.
+
+### Private speech container
+
+Run the [`check` job’s speech steps](../.github/workflows/ci.yml) from the repository root with Docker running. The image build downloads the pinned Paxa SDK and verifies the model weights. The two container runs use one CPU, 2 GiB of memory and no external network. Use synthetic data only.
+
+```bash
+node apps/speech/build-pcm.mjs --check
+node --test apps/speech/*.test.mjs
+docker build --target benchmark -t tangwong-speech-ci apps/speech
+docker run --rm --network none --memory 2g --cpus 1 tangwong-speech-ci node main.mjs --smoke
+docker run --rm --network none --memory 2g --cpus 1 tangwong-speech-ci node benchmark.mjs
+pnpm --filter @tangwong/worker exec wrangler deploy --config ../speech/wrangler.jsonc --dry-run --containers-rollout none
+```
+
+[The build script](../apps/speech/build-pcm.mjs) uses the pinned Rust toolchain to produce `apps/speech/dist/pcm.wasm` independently of the public Worker. It rejects host imports. With `--check` it also checks formatting, runs Clippy and executes native Rust tests. [Node tests](../apps/speech/pcm.test.mjs) compare all 65,536 PCM16 values with the original JavaScript decoder, check size limits and verify clip isolation.
+
+The smoke test exercises the HTTP server and the real offline model. [The benchmark](../apps/speech/benchmark.mjs) alternates the two decoders on synthetic 100 ms, 1 s and 10 s clips and discards two warm-up pairs per case. It reports median milliseconds per operation for seven conversion pairs including copies and buffer clearing, then three pairs of loopback HTTP requests including inference. Each request pair must return identical text. The default production image excludes the benchmark and reference decoder.
+
+Timings exclude model startup. There is no speed threshold. Synthetic inputs can yield empty text, so these comparisons establish output parity only for the fixtures. Thai recognition accuracy and live meeting latency need separate evaluation.
 
 ## Lint and type checks
 
@@ -56,7 +112,7 @@ Notes per package:
 - **Web:** the `test` script of `apps/web` runs three steps in order: `vitest run --coverage`, `vite build`, and
   `node --test scripts/pwa.test.mjs`.
 
-The root command also runs `node --test scripts/art.test.mjs` with disposable local Git repositories.
+The root command also runs `node --test scripts/*.test.mjs`. The art tests use disposable Git repositories.
 The Worker capacity test uses five members with ten tabs each in local workerd. It verifies a full house, the
 response to one more connection, and recovery after a peer leaves. This measures correctness at the configured
 limit. Use a staging environment and representative traffic for throughput and latency measurements.
@@ -64,11 +120,11 @@ limit. Use a staging environment and representative traffic for throughput and l
 ### Coverage thresholds
 
 The minimums are in each package's config file. If coverage falls below them, `test` fails. The values below are those
-of 2026-12-12; the config files are the source of truth.
+of 2026-12-24; the config files are the source of truth.
 
 | Package                        | File                                                                       | lines | functions | statements | branches |
 | ------------------------------ | -------------------------------------------------------------------------- | ----- | --------- | ---------- | -------- |
-| `packages/*` (all 11 packages) | `packages/<name>/vitest.config.ts`                                         | 90    | 90        | 90         | 85       |
+| `packages/*` (all 12 packages) | `packages/<name>/vitest.config.ts`                                         | 90    | 90        | 90         | 85       |
 | `apps/worker`                  | [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts)          | 96    | 95        | 92         | 85       |
 | `apps/web`                     | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) (the `test` block) | 45    | 38        | 45         | 34       |
 
@@ -190,7 +246,7 @@ pnpm load:test
 - The theme tests cover owner permissions, immediate updates for other members, reloads and phone layout.
 - The single-browser SFU test exchanges real WebRTC media with two loopback peers and replaces the signalling service.
   `pnpm e2e:sfu` exercises the full Worker and nine independent Chrome profiles with fake microphones. It reserves
-  `E2E_PORT` and the following port (8788 and 8789 by default). A test-only entry point redirects the provider
+  ports 8792 and 8793 (`pnpm e2e:sfu` sets `E2E_PORT=8792`). A test-only entry point redirects the provider
   requests to a local Chrome peer. The test checks eight incoming voices per browser, one outgoing microphone,
   camera and screen sharing changes, direct audio at eight users, and the return to SFU at nine. No Realtime account is needed.
   The fixture re-encodes video for each viewer, so its outgoing test copies are downscaled to limit local CPU use.
@@ -265,15 +321,16 @@ The main workflow is [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). 
 requests in the merge queue, for pushes to `main`, and by hand (Run workflow). The checks required before a merge are
 `check`, `e2e` and `dependency-review`.
 
-| Job                      | When                                                | Steps                                                                                                                                                                                                                   |
-| ------------------------ | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check`                  | Always                                              | No images are committed → fetch the art → `pnpm install --frozen-lockfile` → `pnpm lint` → `wrangler types --check` (with the key names from `.dev.vars.example`) → `pnpm typecheck` → `pnpm test` → bundle size budget |
-| `dependency-review`      | Pull requests only (while the repository is public) | Rejects new dependencies with a known vulnerability of moderate severity or higher, or a GPL or AGPL licence                                                                                                            |
-| `e2e shard 1/8` to `8/8` | After `check` passes                                | Fetch the art → install WebKit → `pnpm e2e --shard=<n>/8` → on failure: strip images from the traces, then upload them                                                                                                  |
-| `e2e`                    | After every shard has finished                      | Passes when every shard passed (this name is the required check)                                                                                                                                                        |
-| `deploy`                 | Pushes to `main` only                               | Build → attest provenance → `wrangler deploy` → smoke test against production ([`DEPLOY.en.md`](DEPLOY.en.md))                                                                                                          |
+| Job                      | When                                                           | Steps                                                                                                                                                                                |
+| ------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `kernels`                | Always                                                         | Build Wasm, run native checks and `workerd` parity tests, time Node benchmarks, then run `load:test` and the [five load scenarios](load-test.en.md)                                  |
+| `check`                  | Always                                                         | Check tracked files and code → `pnpm run wasm:build` → test speech → check Worker bindings and package types → `pnpm test` → verify bundles and budgets → rehearse recovery          |
+| `dependency-review`      | Pull requests only (while the repository is public)            | Rejects new dependencies with a known vulnerability of moderate severity or higher, or a GPL or AGPL licence                                                                         |
+| `e2e shard 1/8` to `8/8` | After `check` and `kernels` pass                               | Run the Chrome and WebKit suite in eight shards. Shards 1–4 also cover nine-way SFU to mesh, a ten-person mesh, local Access and missing audio, and v2 office arrivals respectively. |
+| `e2e`                    | After every shard has finished                                 | Passes when every shard passed (this name is the required check)                                                                                                                     |
+| `deploy`                 | Push or manual run on `main` after checks and optional staging | Build → attest provenance → `wrangler deploy` → smoke test against production ([`DEPLOY.en.md`](DEPLOY.en.md))                                                                       |
 
-The web tests build the PWA once and enforce gzip budgets for JS and CSS: 180 KiB for the initial page, 550 KiB for all player chunks combined, 48 KiB for the optional team workspace loaded on demand, and 32 KiB for the `/admin` monitor (the `Monitor-*` files, which players never load). The `check` job reuses this build for `wrangler deploy --dry-run --outdir dist`. The side door and furniture migration specs explicitly create v2 houses so the default browser suite covers them too. The base team workspace also counts toward the player budget. Only the four management chunks loaded on demand have an additional allowance of 18 KiB combined. Pricing, subscription and their shared catalogue have a separate 16 KiB combined limit. They must stay out of the initial HTML and the service worker precache.
+The [PWA test](../apps/web/scripts/pwa.test.mjs) enforces gzip budgets for JS and CSS of 180 KiB for the initial page, 600 KiB for all player chunks combined, 48 KiB for the optional team workspace loaded on demand, and 32 KiB for the `/admin` monitor (the `Monitor-*` files, which players never load). The `check` job reuses this build for `wrangler deploy --dry-run --outdir dist`. The side door and furniture migration specs explicitly create v2 houses so the default browser suite covers them too. The base team workspace also counts toward the player budget. Only the four management chunks loaded on demand have an additional allowance of 18 KiB combined. Owner tools have a 5 KiB limit and house festivals have 22 KiB. Pricing, subscription and their shared catalogue have a separate 16 KiB combined limit. They must stay out of the initial HTML and the service worker precache.
 
 [`.github/workflows/preview.yml`](../.github/workflows/preview.yml) creates a preview for each pull request from a
 branch of this repository, then runs the smoke test against it with `--dist apps/web/dist`.

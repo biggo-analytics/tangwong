@@ -1,5 +1,8 @@
 import { applyWork, forgetWork, MEET_ZONE, type WorkEvent, type WorkItem, type WorkPerson } from '@tangwong/meeting';
 import { roomZone, UNDO_MS, type WorkAction } from '@tangwong/protocol';
+import { periodEnd } from './bangkok';
+import { orderTasks } from './task-order';
+import { wasm } from './wasm';
 
 /** Independent, idempotent additions to the house schema. A NULL room is the original v1 room.
  * A permanently removed room, an expired task and an explicit deletion all cascade to the same data.
@@ -36,10 +39,7 @@ export function workDeadline(sql: SqlStorage): number | null {
            AND EXISTS (SELECT 1 FROM work_items i WHERE i.room=r.id)) AS deleted`,
     )
     .one();
-  const at = Math.min(
-    closed === null ? Infinity : closed + WORK_RETENTION_MS,
-    deleted === null ? Infinity : deleted + UNDO_MS + 1,
-  );
+  const at = wasm.retention_deadline(closed ?? Infinity, WORK_RETENTION_MS, deleted ?? Infinity, UNDO_MS);
   return Number.isFinite(at) ? at : null;
 }
 
@@ -81,14 +81,23 @@ export function dailyItems(sql: SqlStorage, zone: string, day: string): WorkItem
   const room = zone === MEET_ZONE ? null : Number(zone.slice(2));
   const start = Date.parse(`${day}T00:00:00+07:00`);
   if (!Number.isFinite(start) || (room !== null && (!Number.isSafeInteger(room) || roomZone(room) !== zone))) return [];
+  const range = `FROM work_items INDEXED BY work_closed
+       WHERE room IS ? AND (closed_at IS NULL OR (closed_at >= ? AND closed_at < ?))`;
+  const end = start + 86_400_000;
+  // A plain ORDER BY allows SQLite to use its sorter instead of maintaining
+  // a top-N index over full task bodies. Stop reading at the Wasm batch limit.
+  const rows = sql.exec<Body & { updated_at: number }>(`SELECT body,updated_at ${range} ORDER BY id`, room, start, end);
+  const ordered = orderTasks(rows);
+  if (ordered) return ordered;
+  rows.close();
+  // Preserve the full query and SQLite's own JSON collation on overflow
+  // or unsupported owner metadata. Never return a truncated meeting.
   return sql
     .exec<Body>(
-      `SELECT body FROM work_items INDEXED BY work_closed
-       WHERE room IS ? AND (closed_at IS NULL OR (closed_at >= ? AND closed_at < ?))
-       ORDER BY json_extract(body,'$.owner.name'), json_extract(body,'$.owner.uid'), updated_at DESC, id`,
+      `SELECT body ${range} ORDER BY json_extract(body,'$.owner.name'), json_extract(body,'$.owner.uid'), updated_at DESC, id`,
       room,
       start,
-      start + 86_400_000,
+      end,
     )
     .toArray()
     .map(itemOf);
@@ -198,13 +207,11 @@ export function runWork(sql: SqlStorage, action: WorkAction, ctx: WorkContext): 
   if (action.kind === 'find') {
     const words = [...new Set(action.q.trim().normalize().toLowerCase().split(/\s+/u))];
     if (!words[0] || words.length > 8) return { error: 'ค้นหาด้วยคำ 1 ถึง 8 คำ' };
-    // Bound *every* term to an event in the requested Bangkok month. Use the UTC calendar to
-    // advance a month before subtracting UTC+7, avoiding month-end overflow on the 29th–31st.
+    // Bound every term to an event in the same Bangkok calendar month.
     const bounds: number[] = [];
     if (action.month) {
-      const date = new Date(`${action.month}-01T00:00:00Z`);
-      const offset = 7 * 3_600_000;
-      bounds.push(date.getTime() - offset, date.setUTCMonth(date.getUTCMonth() + 1) - offset);
+      const start = Date.parse(`${action.month}-01T00:00:00+07:00`);
+      bounds.push(start, periodEnd(start, 'month'));
     }
     const within = bounds.length ? "AND json_extract(e.body,'$.at') >= ? AND json_extract(e.body,'$.at') < ?" : '';
     // The bounded per-item history can match terms across different updates. instr treats SQL wildcards literally.

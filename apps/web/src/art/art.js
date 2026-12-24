@@ -49,6 +49,7 @@ const STROKE={
  minus:'<path d="M5 12h14"/>',
  close:'<path d="M6 6l12 12M18 6L6 18"/>',
  search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+ restart:'<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4 4v4.5h4.5"/>',
  invite:'<circle cx="9" cy="8" r="4"/><path d="M3 20a6 6 0 0 1 12 0M19 8v6M16 11h6"/>',
  friends:'<circle cx="9" cy="8" r="4"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.2a4 4 0 0 1 0 7.6M21.5 20a6.5 6.5 0 0 0-3.5-5.8"/>',
  compass:'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
@@ -101,6 +102,16 @@ const SUIT_V=['<path d="M12 2.5C9 6 4 9.2 4 13.6a4 4 0 0 0 6.6 3L9.6 21.5h4.8l-1
 const SV=SUIT_V.map(p=>`<svg class="sv" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">${p}</svg>`);
 const SUIT_SVG=SUITBM.map((rows,i)=>svgRows(rows,{X:(i===1||i===2)?'#C8372D':'#1C2130'}));
 Object.assign(STROKE,{
+ grid:'<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+ poll:'<path d="M4 20h16"/><rect x="5.5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="6" width="3" height="11" rx="1"/><rect x="15.5" y="9" width="3" height="8" rx="1"/>',
+ like:'<path d="M7 10.5v10H4.5a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1zM7 10.5l4-7.5a2.3 2.3 0 0 1 2.6 2.8L13 9.5h5.5a2 2 0 0 1 2 2.4l-1.4 7a2 2 0 0 1-2 1.6H7"/>',
+ photo:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/>',
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ sparkle:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
+ prize:'<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5M12 14v3.5M8.5 20.5h7M9.5 20.5l.5-3h4l.5 3"/>',
+ crown:'<path d="M4 8l4 4 4-7 4 7 4-4-1.5 10h-13zM5.5 20.5h13"/>',
+ box:'<rect x="4" y="4" width="16" height="16" rx="3"/>',
+ checkbox:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
  head:'<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6.5" rx="1.5"/><rect x="16.5" y="14" width="4" height="6.5" rx="1.5"/>',
  meet:'<rect x="3.5" y="10" width="17" height="5" rx="1.5"/><circle cx="8" cy="5.8" r="2.2"/><circle cx="16" cy="5.8" r="2.2"/><path d="M6 15v5M18 15v5"/>',
  timer:'<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2.5M9.5 2.5h5M12 2.5V6"/>',
@@ -699,21 +710,58 @@ useMap('v1');
 /* ---------- sound ---------- */
 /* the ringtone of a poke: its four notes never overlap, so each peaks at this gain times the master gain (.55) and stays far from clipping */
 const RING_GAIN=.3;
-const SFX=(()=>{let ac=null,out=null,aout=null,rout=null,on=true,ringT,ringE,ringEl=null,fxVol=1,alertVol=1,ringVol=1;
-  function ctx(){if(!ac){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;ac=new AC();out=ac.createGain();out.gain.value=.55*fxVol;out.connect(ac.destination);aout=ac.createGain();aout.gain.value=.55*alertVol;aout.connect(ac.destination);rout=ac.createGain();rout.gain.value=.55*ringVol;rout.connect(ac.destination)}if(ac.state==='suspended')ac.resume();return ac}
-  /* The ring as a sound file (one burst, 1.8 s, made here): played by an audio element while the audio context is not running yet. */
-  function ringWav(){const sr=8000,len=Math.floor(sr*1.8),buf=new ArrayBuffer(44+len*2),v=new DataView(buf),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};w(0,'RIFF');v.setUint32(4,36+len*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,len*2,true);const notes=[[784,0,.16],[988,.2,.16],[784,.6,.16],[988,.8,.22]];for(let i=0;i<len;i++){const t=i/sr;let x=0;for(const[f,s,d]of notes)if(t>=s&&t<s+d)x+=Math.sin(2*Math.PI*f*(t-s))*Math.exp(-4*(t-s)/d)*.5;v.setInt16(44+i*2,Math.round(Math.max(-1,Math.min(1,x))*32767),true)}return new Blob([buf],{type:'audio/wav'})}
-  function ringFile(){try{if(!ringEl){ringEl=new Audio(URL.createObjectURL(ringWav()));ringEl.loop=true}ringEl.volume=Math.min(1,.5*ringVol);const p=ringEl.play();if(p&&p.catch)p.catch(()=>{})}catch{}}
+/* The five sound levels (0 to 1) share one master scale: 100% is 15 times the old top level (.55 master x gain 2), so every
+   sound can be made much louder, and a limiter before the speakers keeps the sum from clipping. The default of each is 50%. */
+const MASTER_TOP=.55*2*15;
+/* the buses: effects, private chat (alert), house chat, ring (call, poke, bell) and a game invitation */
+const BUS_NAMES=['fx','alert','house','ring','invite'];
+/* the sound library: the same id is the same sound in every row of the mixer (names live in lib/sounds.ts) */
+const NOTE_LIB={
+  ring_trill:()=>RING_NOTES('trill'),ring_strong:()=>RING_NOTES('strong'),ring_soft:()=>RING_NOTES('orig'),
+  chime_strong:()=>CHIME_NOTES('strong'),chime_high:()=>CHIME_NOTES('high'),chime_soft:()=>CHIME_NOTES('orig'),
+  pop:()=>[{f:700,d:.08,delay:0,gain:.2,slide:500,kind:'strong'}],
+  knock:()=>[]};
+const RING_NOTES=kind=>[[784,.16,0],[988,.16,.2],[784,.16,.6],[988,.22,.8]].map(([f,d,delay])=>({f,d,delay,gain:RING_GAIN,kind}));
+const CHIME_NOTES=kind=>[[659,.14,0],[880,.14,.13],[1175,.3,.26]].map(([f,d,delay])=>({f,d,delay,gain:.2,kind}));
+const SOUND_IDS=Object.keys(NOTE_LIB);
+/* how a kind changes the waveform of a sine note */
+const KIND={orig:t=>t,bright:t=>t==='sine'?'triangle':t,strong:t=>t==='sine'?'square':t,high:t=>t==='sine'?'square':t,trill:t=>t==='sine'?'square':t};
+const SFX=(()=>{let ac=null,lim=null,buses={},on=true,ringT,ringE,ringEl=null,ringElId='',ringBus='ring',lvl={fx:.5,alert:.5,house:.5,ring:.5,invite:.5},pickOf={alert:'chime_strong',house:'pop',ring:'ring_trill',invite:'ring_strong'};
+  function ctx(){if(!ac){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;ac=new AC();lim=ac.createDynamicsCompressor();lim.threshold.value=-6;lim.knee.value=6;lim.ratio.value=20;lim.attack.value=.002;lim.release.value=.15;lim.connect(ac.destination);for(const k of BUS_NAMES){const g=ac.createGain();g.gain.value=MASTER_TOP*lvl[k];g.connect(lim);buses[k]=g}}if(ac.state==='suspended')ac.resume();return ac}
+  const dest=bus=>buses[bus&&BUS_NAMES.includes(bus)?bus:'fx'];
+  /* only the effects switch silences a sound: the chat alerts, the ring and the invitation follow their own levels */
+  const muted=bus=>!on&&(!bus||bus==='fx');
+  const clamp01=v=>Math.max(0,Math.min(1,+v||0));
+  const setLvl=(k,v)=>{lvl[k]=clamp01(v);if(buses[k])buses[k].gain.value=MASTER_TOP*lvl[k];if(ringEl&&k===ringBus)ringEl.volume=lvl[k]};
+  /* A ring sound as a sound file (one burst, 1.8 s, made here from the same notes as the real one and normalized loud):
+     played by an audio element while the audio context is not running yet. */
+  function ringWav(id){const sr=16000,len=Math.floor(sr*1.8),mix=new Float32Array(len),notes=NOTE_LIB[id]?NOTE_LIB[id]():[];
+    for(const n of notes){const loudKind=n.kind==='high'||n.kind==='trill',F=loudKind?n.f*2:n.f,D=n.d*(n.kind==='trill'?2.2:loudKind?1.5:1),square=KIND[n.kind||'orig']('sine')==='square',s0=Math.floor(n.delay*sr),s1=Math.min(len,Math.floor((n.delay+D)*sr));
+      for(let i=s0;i<s1;i++){const t=(i-s0)/sr,ph=2*Math.PI*(F*(n.kind==='trill'&&Math.floor(t/.045)%2?1.26:1)*t+(n.slide?n.slide*t*t/(2*n.d):0)),w=Math.sin(ph),x=square?(w>=0?1:-1)*.5:w,env=loudKind?(t<D*.7?1:Math.exp(-9*(t-D*.7)/D)):Math.exp(-4*t/n.d);mix[i]+=x*env*n.gain}}
+    if(id==='knock')for(let i=0;i<Math.floor(sr*.035);i++)mix[i]+=(Math.random()*2-1)*(1-i/(sr*.035))*.55;
+    let peak=0;for(let i=0;i<len;i++)peak=Math.max(peak,Math.abs(mix[i]));const norm=peak>0?.9/peak:0;
+    const buf=new ArrayBuffer(44+len*2),v=new DataView(buf),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};w(0,'RIFF');v.setUint32(4,36+len*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,len*2,true);
+    for(let i=0;i<len;i++)v.setInt16(44+i*2,Math.round(Math.max(-1,Math.min(1,mix[i]*norm))*32767),true);return new Blob([buf],{type:'audio/wav'})}
+  function ringFile(){try{const id=pickOf[ringBus];if(!ringEl||ringElId!==id){if(ringEl)ringEl.pause();ringEl=new Audio(URL.createObjectURL(ringWav(id)));ringEl.loop=true;ringElId=id}ringEl.volume=lvl[ringBus];const p=ringEl.play();if(p&&p.catch)p.catch(()=>{})}catch{}}
   function ringFileStop(){try{if(ringEl){ringEl.pause();ringEl.currentTime=0}}catch{}}
-  function tone(f,d,{type='square',gain=.12,slide=0,delay=0,bus}={}){if(!on&&bus!=='alert'&&bus!=='ring')return;const a=ctx();if(!a)return;const t=a.currentTime+delay,o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.linearRampToValueAtTime(Math.max(30,f+slide),t+d);g.gain.setValueAtTime(gain,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(bus==='alert'?aout:bus==='ring'?rout:out);o.start(t);o.stop(t+d+.02)}
-  function noise(d,{hp=800,lp=9000,gain=.3,delay=0}={}){if(!on)return;const a=ctx();if(!a)return;const t=a.currentTime+delay,len=Math.max(1,Math.floor(a.sampleRate*d)),b=a.createBuffer(1,len,a.sampleRate),ch=b.getChannelData(0);for(let i=0;i<len;i++)ch[i]=(Math.random()*2-1)*(1-i/len);const s=a.createBufferSource();s.buffer=b;const h=a.createBiquadFilter();h.type='highpass';h.frequency.value=hp;const l=a.createBiquadFilter();l.type='lowpass';l.frequency.value=lp;const g=a.createGain();g.gain.value=gain;s.connect(h).connect(l).connect(g).connect(out);s.start(t)}
-  function bp(d,{f=2000,q=1,gain=.3,delay=0,att=.004}={}){if(!on)return;const a=ctx();if(!a)return;const t=a.currentTime+delay,len=Math.max(1,Math.floor(a.sampleRate*(d+att))),b=a.createBuffer(1,len,a.sampleRate),ch=b.getChannelData(0);for(let i=0;i<len;i++)ch[i]=Math.random()*2-1;const s=a.createBufferSource();s.buffer=b;const fl=a.createBiquadFilter();fl.type='bandpass';fl.frequency.value=f;fl.Q.value=q;const g=a.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(gain,t+att);g.gain.exponentialRampToValueAtTime(.0001,t+att+d);s.connect(fl).connect(g).connect(out);s.start(t);s.stop(t+att+d+.02)}
+  /* a bright, held note an octave up in the band the ear hears best; trill = a phone-style warble */
+  function loud(bus,kind,f,d,gain,delay){const a=ac,t0=a.currentTime+delay,D=d*(kind==='trill'?2.2:1.5),F=f*2,g=a.createGain(),lp=a.createBiquadFilter();lp.type='lowpass';lp.frequency.value=F*3;g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(gain*.5,t0+.005);g.gain.setValueAtTime(gain*.5,t0+D*.7);g.gain.exponentialRampToValueAtTime(.0001,t0+D);const o=a.createOscillator();o.type='square';o.frequency.setValueAtTime(F,t0);if(kind==='trill')for(let x=0,i=0;x<D;x+=.045,i++)o.frequency.setValueAtTime(i%2?F*1.26:F,t0+x);o.connect(lp).connect(g).connect(dest(bus));o.start(t0);o.stop(t0+D+.03)}
+  function tone(f,d,{type='square',gain=.12,slide=0,delay=0,bus,kind='orig'}={}){if(muted(bus))return;const a=ctx();if(!a)return;if((kind==='high'||kind==='trill')&&type==='sine'&&!slide)return loud(bus,kind,f,d,gain,delay);const t=a.currentTime+delay,o=a.createOscillator(),g=a.createGain(),ty=KIND[kind](type);o.type=ty;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.linearRampToValueAtTime(Math.max(30,f+slide),t+d);const sq=ty==='square'&&type==='sine',gg=sq?gain*.45:ty==='triangle'&&type==='sine'?gain*.9:gain;g.gain.setValueAtTime(gg,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);let n=o.connect(g);if(sq){const lp=a.createBiquadFilter();lp.type='lowpass';lp.frequency.value=f*4;n=n.connect(lp)}n.connect(dest(bus));o.start(t);o.stop(t+d+.02)}
+  function noise(d,{hp=800,lp=9000,gain=.3,delay=0,bus}={}){if(muted(bus))return;const a=ctx();if(!a)return;const t=a.currentTime+delay,len=Math.max(1,Math.floor(a.sampleRate*d)),b=a.createBuffer(1,len,a.sampleRate),ch=b.getChannelData(0);for(let i=0;i<len;i++)ch[i]=(Math.random()*2-1)*(1-i/len);const s=a.createBufferSource();s.buffer=b;const h=a.createBiquadFilter();h.type='highpass';h.frequency.value=hp;const l=a.createBiquadFilter();l.type='lowpass';l.frequency.value=lp;const g=a.createGain();g.gain.value=gain;s.connect(h).connect(l).connect(g).connect(dest(bus));s.start(t)}
+  function bp(d,{f=2000,q=1,gain=.3,delay=0,att=.004}={}){if(muted())return;const a=ctx();if(!a)return;const t=a.currentTime+delay,len=Math.max(1,Math.floor(a.sampleRate*(d+att))),b=a.createBuffer(1,len,a.sampleRate),ch=b.getChannelData(0);for(let i=0;i<len;i++)ch[i]=Math.random()*2-1;const s=a.createBufferSource();s.buffer=b;const fl=a.createBiquadFilter();fl.type='bandpass';fl.frequency.value=f;fl.Q.value=q;const g=a.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(gain,t+att);g.gain.exponentialRampToValueAtTime(.0001,t+att+d);s.connect(fl).connect(g).connect(dest());s.start(t);s.stop(t+att+d+.02)}
+  /* one sound of the library on a bus; `knock` is noise plus a thump, the rest are notes */
+  function play(id,bus){const mk=NOTE_LIB[id];if(!mk)return;if(id==='knock'){noise(.035,{hp:300,lp:1800,gain:.55,bus});tone(190,.05,{type:'sine',gain:.16,bus});return}for(const n of mk())tone(n.f,n.d,{type:'sine',gain:n.gain,slide:n.slide||0,delay:n.delay,bus,kind:n.kind})}
   return{ctx,tone,
     /* the effects switch (on) silences the game and effect sounds only: the chat alerts and the ring follow their own levels */
-    /* the master gain (0 to 2, 1 is the old level) of the game and effect sounds, of the chat alerts, and of the ring (call, poke, bell) */
-    get volume(){return fxVol},set volume(v){fxVol=Math.max(0,Math.min(2,+v||0));if(out)out.gain.value=.55*fxVol},
-    get alertVolume(){return alertVol},set alertVolume(v){alertVol=Math.max(0,Math.min(2,+v||0));if(aout)aout.gain.value=.55*alertVol},
-    get ringVolume(){return ringVol},set ringVolume(v){ringVol=Math.max(0,Math.min(2,+v||0));if(rout)rout.gain.value=.55*ringVol;if(ringEl)ringEl.volume=Math.min(1,.5*ringVol)},
+    /* the levels (0 to 1, 50% by default) of the game and effect sounds, the chat alerts, the house chat, the ring (call, poke, bell) and the game invitation */
+    get volume(){return lvl.fx},set volume(v){setLvl('fx',v)},
+    get alertVolume(){return lvl.alert},set alertVolume(v){setLvl('alert',v)},
+    get houseVolume(){return lvl.house},set houseVolume(v){setLvl('house',v)},
+    get ringVolume(){return lvl.ring},set ringVolume(v){setLvl('ring',v)},
+    get inviteVolume(){return lvl.invite},set inviteVolume(v){setLvl('invite',v)},
+    /* the sound each row plays (an id of the library) */
+    pick(bus){return pickOf[bus]},setPick(bus,id){if(bus in pickOf&&NOTE_LIB[id]){pickOf[bus]=id;if(ringT!==undefined&&bus===ringBus&&ringEl)ringFile()}},
+    play,
     get on(){return on},set on(v){on=v},
     // table sounds, made from band-passed noise so they sound like paper and clay rather than a game console
     card(delay=0){bp(.15,{f:2600,q:.6,gain:.32,att:.035,delay});bp(.025,{f:1500,q:1.2,gain:.35,delay:delay+.13})},
@@ -726,7 +774,7 @@ const SFX=(()=>{let ac=null,out=null,aout=null,rout=null,on=true,ringT,ringE,rin
     tap(delay=0){noise(.04,{hp:150,lp:900,gain:.8,delay});tone(120,.07,{type:'sine',slide:-30,gain:.18,delay})},
     win(){[523,659,784,1047].forEach((f,i)=>tone(f,.14,{delay:i*.08,gain:.1}))},lose(){tone(330,.18,{slide:-120,gain:.08});tone(247,.25,{slide:-80,gain:.08,delay:.16})},
     whoosh(){noise(.22,{hp:400,lp:2500,gain:.16})},splat(){noise(.16,{hp:80,lp:900,gain:.5});tone(200,.14,{type:'sine',slide:-140,gain:.18})},
-    bonk(){noise(.07,{hp:200,lp:1600,gain:.6});tone(160,.1,{slide:-70,gain:.14})},pop(){tone(700,.08,{type:'sine',slide:500,gain:.12})},ting(){tone(1320,.12,{type:'sine',gain:.05});tone(1760,.08,{type:'sine',gain:.025,delay:.02})},knock(){noise(.035,{hp:300,lp:1800,gain:.55});tone(190,.05,{type:'sine',gain:.16})},ring(maxMs=12000){SFX.stopRing();const g=RING_GAIN,burst=()=>{/* a context that is not running (no touch yet, or the tab was in the background) would hold the notes back and play them all at once later: ring from a file meanwhile, and try again at the next burst */const a=ctx();if(!a||a.state!=='running'){ringFile();return}ringFileStop();tone(784,.16,{type:'sine',gain:g,bus:'ring'});tone(988,.16,{type:'sine',gain:g,bus:'ring',delay:.2});tone(784,.16,{type:'sine',gain:g,bus:'ring',delay:.6});tone(988,.22,{type:'sine',gain:g,bus:'ring',delay:.8})};burst();document.body.dataset.ringing='1';ringT=setInterval(burst,1800);ringE=setTimeout(()=>SFX.stopRing(),maxMs)},stopRing(){clearInterval(ringT);clearTimeout(ringE);ringT=ringE=undefined;ringFileStop();delete document.body.dataset.ringing},get ringing(){return ringT!==undefined},chatPop(){tone(700,.08,{type:'sine',slide:500,gain:.2,bus:'alert'})},chatChime(){tone(659,.14,{type:'sine',gain:.2,bus:'alert'});tone(880,.14,{type:'sine',gain:.2,bus:'alert',delay:.13});tone(1175,.3,{type:'sine',gain:.2,bus:'alert',delay:.26})},chime(){tone(659,.14,{type:'sine',gain:.13,bus:'alert'});tone(880,.14,{type:'sine',gain:.13,bus:'alert',delay:.13});tone(1175,.3,{type:'sine',gain:.1,bus:'alert',delay:.26})}}})();
+    bonk(){noise(.07,{hp:200,lp:1600,gain:.6});tone(160,.1,{slide:-70,gain:.14})},pop(){tone(700,.08,{type:'sine',slide:500,gain:.12})},ting(){tone(1320,.12,{type:'sine',gain:.05,kind:'strong'});tone(1760,.08,{type:'sine',gain:.025,delay:.02,kind:'strong'})},knock(){noise(.035,{hp:300,lp:1800,gain:.55});tone(190,.05,{type:'sine',gain:.16})},ring(maxMs=12000,bus='ring'){SFX.stopRing();ringBus=bus==='invite'?'invite':'ring';const burst=()=>{/* a context that is not running (no touch yet, or the tab was in the background) would hold the notes back and play them all at once later: ring from a file meanwhile, and try again at the next burst */const a=ctx();if(!a||a.state!=='running'){ringFile();return}ringFileStop();play(pickOf[ringBus],ringBus)};burst();document.body.dataset.ringing='1';ringT=setInterval(burst,1800);ringE=setTimeout(()=>SFX.stopRing(),maxMs)},stopRing(only){if(only&&only!==ringBus)return;clearInterval(ringT);clearTimeout(ringE);ringT=ringE=undefined;ringFileStop();delete document.body.dataset.ringing},get ringing(){return ringT!==undefined},chatPop(){play(pickOf.house,'house')},chatChime(){play(pickOf.alert,'alert')},chime(){tone(659,.14,{type:'sine',gain:.13,bus:'alert'});tone(880,.14,{type:'sine',gain:.13,bus:'alert',delay:.13});tone(1175,.3,{type:'sine',gain:.1,bus:'alert',delay:.26})}}})();
 const Radio=(()=>{const N={A4:440,C5:523.25,D5:587.33,E5:659.25,G5:783.99,A5:880,C3:130.81,D3:146.83,E3:164.81,G2:98,G3:196,A2:110};
   const mel=['E5','G5','A5','G5','E5','D5','C5','D5','E5',0,'G5','E5','D5','C5','A4',0,'C5','D5','E5','G5','A5','G5','E5','D5','E5','G5','E5','D5','C5',0,'C5',0];
   const bass=['C3','G3','A2','E3','C3','G3','G2','D3'];let timer=null,i=0;
@@ -741,4 +789,4 @@ function setPerson(pid,name,c){const prev=PEOPLE[pid];const p={name,skin:c.skin,
   const same=prev&&prev.skin===p.skin&&prev.hair===p.hair&&prev.hairStyle===p.hairStyle&&prev.shirt===p.shirt&&prev.pattern===p.pattern;
   PEOPLE[pid]=p;if(!same){for(const k of [...spriteCache.keys()])if(k.startsWith(pid+'|'))spriteCache.delete(k);delete porCache[pid]}return p}
 export {INK,STROKE,BM,svgRows,icon,SV,SUIT_SVG,mk,rectFn,grass,disc,outline,sprite2,mulberry32,PEOPLE,sprite,spriteAnim,setPersonLz,lzReady,lzKey,lzFull,lzTrim,onLz,porSrc,portrait,DOG,setPerson,shade,hashStr,
-  TV,TVX,tvKey,tvPic,WW,WH,FX0,FY0,FX1,FY1,MAP,useMap,STATIC,PROPS,SOLIDS,ZONES,GAME_AREAS,UNDER,YARD,LABELS,BULBS,LIGHTS,PROMPTS,SFX,Radio,MEET_SEATS,MEET_EXIT,SPOTS};
+  TV,TVX,tvKey,tvPic,WW,WH,FX0,FY0,FX1,FY1,MAP,useMap,STATIC,PROPS,SOLIDS,ZONES,GAME_AREAS,UNDER,YARD,LABELS,BULBS,LIGHTS,PROMPTS,SFX,SOUND_IDS,Radio,MEET_SEATS,MEET_EXIT,SPOTS};

@@ -20,7 +20,7 @@ type Line = ChatMsg | DmMsg;
  * grows and deliver that scroll event late, after the next resize, so a scroll event seen on a different layout is
  * not taken as the reader moving.
  */
-export function followLatestOnResize(list: HTMLElement | null) {
+export function followLatestOnResize(list: HTMLElement | null, remember?: { current: (() => void) | null }) {
   if (!list) return;
   const read = () => ({ top: list.scrollTop, sh: list.scrollHeight, ch: list.clientHeight });
   // a few pixels of slack for rounding; a list that fits has nothing to scroll, so it is at its end
@@ -29,6 +29,12 @@ export function followLatestOnResize(list: HTMLElement | null) {
     return Math.min(r.top, max) >= max - 8;
   };
   let seen = read();
+  // Paging explicitly captures and restores the reader's position. A resize can
+  // arrive before either scroll event or change the layout the event sees.
+  if (remember)
+    remember.current = () => {
+      seen = read();
+    };
   // the list itself resizing always counts; a line counts only when a line it already had changed height
   // (the first report of a line just added, for example older pages above, is not growth)
   const heights = new Map<Element, number>();
@@ -64,6 +70,7 @@ export function followLatestOnResize(list: HTMLElement | null) {
   };
   list.addEventListener('scroll', onScroll);
   return () => {
+    if (remember) remember.current = null;
     observer.disconnect();
     added.disconnect();
     heights.clear();

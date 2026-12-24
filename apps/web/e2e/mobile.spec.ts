@@ -1,5 +1,5 @@
 import { type Browser, type BrowserContext, devices, expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, DEFAULT_MAP, gamesTab, onboard, person, pickRoomItem } from './helpers';
+import { closePeople, DEFAULT_MAP, gamesTab, onboard, person, pickRoomItem, playPokRound } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -122,18 +122,7 @@ test('card tables fit a phone: Pok Deng hands never overlap, Dummy hand stays on
   await expect(p.getByRole('navigation', { name: 'เมนูบ้าน (มือถือ)' })).toBeVisible();
   await gamesTab(p);
   await p.locator('article.wong', { hasText: 'ป๊อกเด้ง' }).getByRole('button', { name: 'เข้าวง' }).click();
-  await p.getByRole('button', { name: /นั่งลงเล่น/ }).click();
-  await expect(p.locator('.seat.me')).toBeVisible();
-  await p.getByRole('button', { name: 'เติมบอท' }).first().click();
-  await p.getByRole('button', { name: 'เซียน' }).click();
-  await p.getByRole('button', { name: 'เริ่มแจกไพ่' }).click();
-  const next = p.getByRole('button', { name: 'แจกตาต่อไป' });
-  for (let i = 0; i < 60 && !(await next.isVisible()); i++) {
-    const stand = p.getByRole('button', { name: 'ไม่จั่ว' });
-    if (await stand.isVisible()) await stand.click();
-    await p.waitForTimeout(400);
-  }
-  await expect(next).toBeVisible();
+  await playPokRound(p);
   const mine = await box(p.locator('.seat.me .hand'));
   for (const other of await p.locator('.seat:not(.me) .hand').all()) {
     if (!(await other.locator('.card').count())) continue;
@@ -149,7 +138,7 @@ test('card tables fit a phone: Pok Deng hands never overlap, Dummy hand stays on
   await t.getByRole('button', { name: 'นั่งที่นี่' }).first().click();
   await t.getByRole('button', { name: 'เติมบอท' }).first().click();
   await t.getByRole('button', { name: 'บอทเซียน' }).click();
-  await t.getByRole('button', { name: 'เริ่มเกม' }).click();
+  await t.getByRole('button', { name: 'เริ่มเกม', exact: true }).click();
   const cards = t.getByRole('group', { name: 'ไพ่ในมือ' }).getByRole('button');
   await expect(cards).toHaveCount(11);
   for (const c of await cards.all()) await expect(c).toBeInViewport();

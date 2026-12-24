@@ -2,12 +2,16 @@
 
 > [ภาษาไทย](mobile-qa.md) · English
 
-Run the [Playwright checks](testing.en.md) locally, then record the device checks separately. Each row below is a
+Review the [Playwright checks](testing.en.md) for the build under test and record device checks separately. Each row below is a
 test to run. An empty row has no result.
 
-## Local checks
+## Automated checks
 
-From the repository root with browsers and art installed, run the following command on its own.
+[CI](../.github/workflows/ci.yml) builds the Worker’s Rust module before browser tests. The `kernels` job checks computation and WebSocket delivery. Separate Chrome tests cover a local nine-person SFU call returning to an eight-person mesh, a ten-person mesh across rooms and detection of missing voice links. Record physical-device audio and relay results separately.
+
+### Reproduce the mobile checks
+
+Install rustup, the browsers and art. Run this command by itself from the repository root. It builds the server Wasm automatically.
 
 ```bash
 pnpm e2e e2e/mobile.spec.ts e2e/mobile-network.spec.ts
@@ -36,6 +40,10 @@ Local runs cannot establish mobile radio quality, NAT traversal, TURN use, OS su
 3. For cross-network rows, use independent internet connections. Disable Wi-Fi on the cellular side and check
    the network indicator. Two devices on the same hotspot count as one network. For relay checks use a preview
    configured with [TURN](configuration.en.md) and a test network known to require relay.
+
+### Meeting transcription
+
+Standard local runs and PR previews leave automatic transcription off. On an authorized test deployment with a version tag and the private `SPEECH` binding, inform participants that opening a meeting mic starts transcription. Use synthetic phrases and check [cloud and on-device modes](design/office-brief.en.md) separately. Mute, leave and rejoin. Allow a final captured segment to arrive, check that new muted speech stays out, and verify a person outside the room cannot see the transcript. Keep audio and transcript text out of the QA log.
 
 ## Device matrix
 

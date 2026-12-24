@@ -22,7 +22,7 @@ The full guide is [`CONTRIBUTING.en.md`](../CONTRIBUTING.en.md), and the guide f
 
 ## 1. Set up (once)
 
-You need Node.js 22 or later, pnpm (`corepack enable`) and Google Chrome for e2e. No Cloudflare account is needed.
+You need Node.js 22 or later, pnpm (`corepack enable`), [rustup](https://rustup.rs/) and Google Chrome for e2e. No Cloudflare account is needed.
 
 ```bash
 git clone https://github.com/biggo-analytics/tangwong.git   # without write access: fork first, then clone your fork
@@ -32,13 +32,14 @@ cp apps/worker/.dev.vars.example apps/worker/.dev.vars          # set a random S
 pnpm dev                                                     # http://localhost:5173 (hot reload)
 ```
 
-- Most of the pixel art may not be redistributed, so it is not in this repository. Without read access to
-  tangwong-art you cannot run the web client yet, but you can run lint, typecheck and the tests of the game packages
-  and the Worker (see "Pixel art" in [`CONTRIBUTING.en.md`](../CONTRIBUTING.en.md)).
+- Without access to the private art, use `pnpm art --placeholders` for development and tests.
+  [Release builds](DEPLOY.en.md) require the real images.
+- `pnpm dev` compiles the Worker’s Wasm module using [the pinned Rust toolchain](../apps/worker/rust/rust-toolchain.toml).
+  Run `pnpm run wasm:build` again after changing Rust while the server is running.
 - To try two users on one machine, run `pnpm start`, then open `http://127.0.0.1:8787` and `http://localhost:8787`
   side by side.
 - **To avoid installing anything locally**: on the repository page choose Code → Codespaces → Create codespace (fork
-  first if you have no write access). The Codespace runs `pnpm install` and creates `.dev.vars` for you, so `pnpm dev`
+  first if you have no write access). The Codespace installs dependencies, builds Wasm and creates `.dev.vars` for you, so `pnpm dev`
   works straight away. Codespaces use the free quota of the GitHub account that creates them; stop it when you are
   done.
 
@@ -61,24 +62,26 @@ Team members create branches in this repository (and get a live preview). Other 
 
 ## 4. Code and tests
 
-| If you change                | The code goes in                                                                                                                            | The tests go in                                     |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| A new game                   | `packages/game-<id>`, registered in `packages/games`, with its screen in `apps/web/src/games/<id>` (see [`docs/games`](games/README.en.md)) | the package (`checkGameModule`), the Worker and e2e |
-| A house feature or a message | schema in `packages/protocol`, logic in `apps/worker/src/space-do.ts`, UI in `apps/web/src/ui`                                              | `packages/protocol/test`, `apps/worker/test`, e2e   |
-| The meeting room             | `packages/meeting` (pure), SpaceDO and `apps/web/src/ui/Meeting.tsx`                                                                        | `packages/meeting/test`, the Worker and e2e         |
-| An HTTP endpoint             | `apps/worker/src/index.ts`                                                                                                                  | `apps/worker/test`                                  |
-| Only the UI                  | `apps/web/src/ui` and `apps/web/src/styles`                                                                                                 | `apps/web/test` and e2e                             |
+| If you change                | The code goes in                                                                                                                            | The tests go in                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| A new game                   | `packages/game-<id>`, registered in `packages/games`, with its screen in `apps/web/src/games/<id>` (see [`docs/games`](games/README.en.md)) | the package (`checkGameModule`), the Worker and e2e   |
+| A house feature or a message | schema in `packages/protocol`, logic in `apps/worker/src/space-do.ts`, UI in `apps/web/src/ui`                                              | `packages/protocol/test`, `apps/worker/test`, e2e     |
+| The meeting room             | `packages/meeting` (pure), SpaceDO and `apps/web/src/ui/Meeting.tsx`                                                                        | `packages/meeting/test`, the Worker and e2e           |
+| An HTTP endpoint             | `apps/worker/src/index.ts`                                                                                                                  | `apps/worker/test`                                    |
+| Worker computations          | `apps/worker/rust/src` and adapters in `apps/worker/src` ([ADR 0034](adr/0034-rust-wasm.en.md))                                             | Rust unit tests and comparisons in `apps/worker/test` |
+| Only the UI                  | `apps/web/src/ui` and `apps/web/src/styles`                                                                                                 | `apps/web/test` and e2e                               |
 
 Ground rules: TypeScript in strict mode, no `any` · every message has a Valibot schema and is size- and rate-limited ·
 Durable Objects use alarms, never `setInterval` · never trust an id inside a message · no real money and no gambling
 games · never commit image files.
 
-Every `feat/` branch must include a plain-language Thai and English [public update](updates.en.md) with the feature. CI checks the new entry against the base and assigns its date during production preparation.
+Every `feat/` or `fix/` branch must include a plain-language Thai and English [public update](updates.en.md) describing the change. CI checks the new entry against the base and assigns its date during production preparation.
 
 ## 5. Check locally
 
 ```bash
 pnpm format                                 # format with Biome
+pnpm run wasm:test                          # when changing Rust, check formatting, native tests and Clippy
 pnpm lint && pnpm typecheck && pnpm test    # every time (tests measure coverage and must meet the thresholds)
 pnpm e2e --project=chrome                   # when you change the UI, WebRTC or messages (run it on its own)
 ```
@@ -102,13 +105,14 @@ gh pr create                                       # or open it on the GitHub we
 
 ## 7. CI, preview and review
 
-| Check               | What it checks                                                                                                                   | Required |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| `check`             | no image files, fetching the images, lint, worker types, typecheck, unit and integration tests with coverage, bundle size budget | yes      |
-| `e2e`               | two users with WebRTC in Chrome and WebKit, in 8 shards                                                                          | yes      |
-| `dependency-review` | added dependencies have no vulnerability of moderate severity or higher, and no GPL or AGPL licence                              | yes      |
-| `preview`           | deploys the branch with its own empty data and posts the link on the PR                                                          | no       |
-| CodeQL              | security scan of the code                                                                                                        | no       |
+| Check               | What it checks                                                                                                                       | Required  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------- |
+| `check`             | Secrets, art, public updates, dependencies, lint, Worker types, typecheck, Wasm, speech, tests, coverage, bundles and recovery drill | yes       |
+| `kernels`           | Rust, Wasm and real-time parity in workerd, Node timings and movement load tests                                                     | via `e2e` |
+| `e2e`               | Eight Chrome and WebKit shards, including dedicated voice and meeting scenarios                                                      | yes       |
+| `dependency-review` | added dependencies have no vulnerability of moderate severity or higher, and no GPL or AGPL licence                                  | yes       |
+| `preview`           | deploys the branch with its own empty data and posts the link on the PR                                                              | no        |
+| CodeQL              | security scan of the code                                                                                                            | no        |
 
 - PRs from forks receive no CI secrets, so `check` and `e2e` build and test with placeholder art and there is no
   preview. Reviewers check how the change looks with the real art locally.
@@ -120,7 +124,7 @@ gh pr create                                       # or open it on the GitHub we
 
 ## 8. Merge
 
-A maintainer presses **Merge when ready**. The PR joins the merge queue, which runs `check` and `e2e` again on the
+A maintainer presses **Merge when ready**. The PR joins the merge queue, which runs `check`, `kernels` and `e2e` again on the
 latest `main` and squash-merges one PR at a time once they pass. If the PR drops out of the queue because it conflicts
 with another PR, fix it and add it to the queue again. The PR branch is deleted automatically.
 
@@ -134,19 +138,20 @@ that way. On a pull request from a fork, a maintainer adds the label.
 ## 9. Deploy (automatic)
 
 ```
-merge queue ─► merge ─► CI on main (check ─► e2e) ─► wrangler deploy --tag <commit> ─► smoke test ─► live
+main ─► check + kernels ─► e2e ─► staging (if enabled) ─► deploy ─► smoke and update checks
 ```
 
-- The smoke test waits until `https://tangwong.biggo-analytics.dev/api/health` reports your commit in `version.tag`,
-  then checks the page, its assets and the security headers.
+- CI rebuilds the Worker’s Wasm and web assets, deploys and probes the private speech service, then deploys the app.
+  Smoke checks the Worker version ID and commit tag at `/api/health` on workers.dev, the web assets and security headers.
+  It checks that the public domain responds separately. CI also verifies the live [update history](updates.en.md).
 - The time from merge to production depends on the length of the queue and on how long e2e takes. Follow it under
   **Actions → CI** or **Environments → production** on GitHub.
 - Open tabs and installed apps check `/build.json` every minute and on resume. A changed build starts a 15-second
   warning. After confirming the same build again, the app reloads automatically, including during calls. Save drafts
   first. Offline or suspended devices check again when they reconnect or wake up. Tabs predating the watcher can
   refresh when the browser activates the new service worker or on their next normal load.
-- **If something breaks**, a maintainer rolls back (`npx wrangler rollback`) and reverts the PR on GitHub so that
-  `main` matches production again. The fix then goes through a new PR.
+- **If something breaks**, check the live version and the CI summary first. Only verified web regressions qualify
+  for automatic rollback. Follow the [manual rollback procedure](MAINTAINING.en.md#rollback) for Worker changes.
 
 ---
 

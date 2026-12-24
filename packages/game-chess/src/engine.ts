@@ -353,17 +353,21 @@ export function chessInsufficient(board: readonly ChessSq[]): boolean {
  * The key a position is counted by for threefold repetition: pieces, side to move, castling rights and the en passant
  * square only when a pawn can really take there.
  */
-export function chessKey(p: ChessPosition): string {
+export function chessKey(p: ChessPosition, legal?: readonly ChessMove[]): string {
   let ep = '-';
-  if (p.ep >= 0 && chessMoves(p).some((m) => m.kind === 'ep')) ep = String(p.ep);
+  if (p.ep >= 0 && (legal ?? chessMoves(p)).some((m) => m.kind === 'ep')) ep = String(p.ep);
   return `${p.board.map((v) => v || '.').join('')} ${p.side} ${p.castle} ${ep}`;
 }
 
 /** Short algebraic notation of a legal move in position `p` (Nf3, exd5, O-O, e8=Q+, Qh5#). */
-export function chessSan(p: ChessPosition, m: ChessMove, legal: readonly ChessMove[] = chessMoves(p)): string {
-  const next = chessMake(p, m);
-  const check = chessInCheck(next);
-  const mate = check && chessMoves(next).length === 0;
+export function chessSan(
+  p: ChessPosition,
+  m: ChessMove,
+  legal: readonly ChessMove[] = chessMoves(p),
+  replies?: readonly ChessMove[],
+  check = chessInCheck(chessMake(p, m)),
+): string {
+  const mate = check && (replies ?? chessMoves(chessMake(p, m))).length === 0;
   const suffix = mate ? '#' : check ? '+' : '';
   if (m.kind === 'castleK') return `O-O${suffix}`;
   if (m.kind === 'castleQ') return `O-O-O${suffix}`;

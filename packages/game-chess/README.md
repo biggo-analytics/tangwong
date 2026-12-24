@@ -32,6 +32,10 @@
 
 หน้าจอ: [`apps/web/src/games/chess`](../../apps/web/src/games/chess) ภาพตัวหมากเป็นไฟล์ PNG ใน `apps/web/src/art/chess/` ซึ่งใช้โดยได้รับอนุญาตจากผู้วาด ไม่อยู่ภายใต้ MIT License และไม่อยู่ใน repository นี้ (ดึงเข้ามาด้วย `pnpm art`) เครดิตและเงื่อนไขอยู่ใน [`docs/ASSET_LICENSES.md`](../../docs/ASSET_LICENSES.md) และ [`NOTICE.md`](../../NOTICE.md)
 
+## ฝั่ง Worker
+
+[Rust](../../apps/worker/rust/src/games/board.rs) หาตาเดินที่ถูกกติกาและประเมินตาของบอท โดยรักษาลำดับตาเดินเพื่อให้การหมดเวลาเลือกตาแรกได้เหมือนเดิม `applyChess` และ `viewChess` ใช้ตัวหาตาเดินเดียวกัน TypeScript ยังบันทึกสัญกรณ์และตรวจผลกระดาน ดู[ตัวเชื่อม TypeScript](../../apps/worker/src/games-rust.ts) และ[ชุดเทียบผลใน workerd](../../apps/worker/test/games-rust.test.ts) ที่ GitHub Actions รันควบคู่กับเทสแพ็กเกจ
+
 ## เทส
 
 ```bash

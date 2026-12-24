@@ -76,7 +76,7 @@ image files.
 | ----------------------- | ---------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | `CLOUDFLARE_API_TOKEN`  | repository Actions secret                | deploying production, creating and deleting previews                        | CI still runs every check but skips deploy and preview, with a warning in the run |
 | `CLOUDFLARE_ACCOUNT_ID` | repository Actions secret                | telling wrangler which Cloudflare account to use                            | as above                                                                          |
-| `ART_DEPLOY_KEY`        | Actions secret **and** Dependabot secret | read-only deploy key of `biggo-analytics/tangwong-art`, to fetch the images | every job that builds fails (see "Art pipeline")                                  |
+| `ART_DEPLOY_KEY`        | Actions secret **and** Dependabot secret | read-only deploy key of `biggo-analytics/tangwong-art`, to fetch the images | jobs requiring real images fail (see "Art pipeline")                              |
 
 At the end, `scripts/github-setup.sh` reports whether each secret is set (names only, never values).
 
@@ -111,6 +111,17 @@ rm art_deploy_key art_deploy_key.pub
 - It must also be a Dependabot secret, because Dependabot PRs read Dependabot secrets, not Actions secrets.
 - When you rotate the key, delete the old deploy key under tangwong-art → Settings → Deploy keys.
 
+#### Slack CI alerts
+
+[Slack CI alerts](../.github/workflows/ci-slack.yml) runs separately when `CI`, `Production monitoring` or `Apple` completes (`workflow_run`). It adds no required check and cannot block deployment.
+
+1. Create a dedicated Slack Incoming Webhook for **#tangwong-ci-cd**. In the GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret**. Save its URL as `TANGWONG_CI_SLACK_WEBHOOK`. Keep it separate from standup credentials. Never paste the URL into code, commands, logs or chat. If exposed, revoke it and replace the secret.
+2. Once the workflow is on `main`, open **Actions → Slack CI alerts → Run workflow**, select `main` and run it. Confirm the marked test message in **#tangwong-ci-cd**. This sends a message only. **CI → Run workflow** on `main` can deploy production.
+
+Automatic alerts cover deployment outcomes on `main` (including failures, rollbacks and skipped deployments), failed CI for same-repository PRs and the merge queue, failed Apple runs on `main`, and production monitoring failures and recoveries. Repeated scheduled failures, successful PRs and cancelled PR runs stay quiet.
+
+If a message is missing, check the source run against this policy, then inspect **Actions → Slack CI alerts**. A missing webhook produces a warning. Check the repository secret name and confirm the webhook is active and bound to the expected channel. Repeat the manual test after correcting it.
+
 ### 3. Preview secret
 
 Previews receive no secrets from production. Set a separate preview `SESSION_SECRET` (a new value, never the
@@ -128,9 +139,15 @@ configured are hidden or switched off: for example, sign-in buttons do not appea
 ### 4. Test the whole path
 
 1. Open a small PR from a branch of this repository.
-2. You should see the checks `check`, `e2e`, `dependency-review` and `preview`, and a comment with the preview link.
+2. You should see the checks `check`, `Rust, Wasm and real-time parity`, `e2e`, `dependency-review` and `preview`, and a comment with the preview link.
 3. Merge it, then confirm that the `deploy` job in Actions passed and that
-   `https://tangwong.biggo-analytics.dev/api/health` reports the merged commit as `version.tag`.
+   `https://tangwong.biggo-analytics.dev/api/health` reports the merged commit as `version.tag` and the deployed Worker version as `version.id`.
+
+### Rust and Wasm checks
+
+The `kernels` job runs in parallel with `check`. Both must pass for the eight shards behind the required `e2e` check to run. The kernel tests use no artwork. They compare the release module with TypeScript in workerd and exercise both batched and legacy movement. Node timings are diagnostic.
+
+For a local review, install [rustup](https://rustup.rs/). [`apps/worker/rust/rust-toolchain.toml`](../apps/worker/rust/rust-toolchain.toml) pins the compiler and target. Run `pnpm run wasm:build` for the module and declarations, then `pnpm run wasm:test` for formatting, native tests and Clippy. For behavior changes, review the [workerd comparisons](testing.en.md) and [Worker interface](adr/0034-rust-wasm.en.md). Keep generated files out of the PR.
 
 ## Art pipeline
 
@@ -143,7 +160,7 @@ image files. Full details are in [`art.en.md`](art.en.md) and [`ASSET_LICENSES.m
 | `art.lock`                               | The tangwong-art commit that this commit builds with. Change it with `pnpm art --update` in a PR.                                                                                               |
 | `scripts/art.mjs` (`pnpm art`)           | Copies only image files from `app/` to the same paths. Nothing else is copied, so people who can write to tangwong-art cannot change the code that CI builds.                                   |
 | `.github/actions/art`                    | In CI: reads `art.lock`, checks out tangwong-art at that commit with `ART_DEPLOY_KEY` (only `app/`, credentials not kept), then runs `node scripts/art.mjs` and `node scripts/art.mjs --check`. |
-| Jobs that use it                         | `check`, `e2e shard 1/8` to `8/8` and `deploy` in `ci.yml`, and `preview` in `preview.yml`.                                                                                                     |
+| Jobs that use it                         | `check`, `e2e shard 1/8` to `8/8`, optional `staging` and `deploy` in `ci.yml`, and `preview` in `preview.yml`.                                                                                 |
 
 Safeguards that keep the images from becoming public:
 
@@ -159,7 +176,7 @@ Consequences:
 - PRs from forks never receive `ART_DEPLOY_KEY`, so their `check` and `e2e` jobs use placeholder art (see "PRs from
   forks").
 - Dependabot PRs need the Dependabot secret `ART_DEPLOY_KEY`, or they fail.
-- Team members who need to run the web client must be given read access to tangwong-art.
+- Reviewing the actual art requires read access to tangwong-art. Use `pnpm art --placeholders` for functional checks without it.
 
 ## Reviewing a PR
 
@@ -201,7 +218,7 @@ CI for a PR from a fork receives no secrets, so `check` and `e2e` build and test
 1. Read the diff, `.github/`, `scripts/`, `package.json` and the build config above all: once you approve, the merge
    queue runs the PR's code with this repository's secrets.
 2. Look at the change with the real art: `gh pr checkout <number>`, then `pnpm art` and `pnpm dev`.
-3. Approve and press **Merge when ready**. The merge queue runs `check` and `e2e` again with the real art.
+3. Approve and press **Merge when ready**. The queue reruns `kernels`, plus `check` and `e2e` with real art.
 
 If you want a preview, move the commits to a branch of this repository instead:
 
@@ -218,11 +235,11 @@ gh pr create --fill --head <type>/<topic>     # write "Closes #<original PR numb
 ## Merging
 
 ```
-approved + CI passes ─► Merge when ready ─► merge queue: check + e2e on the latest main ─► squash into main ─► deploy
+approved + CI passes ─► Merge when ready ─► merge queue: check + kernels → e2e on the latest main ─► squash into main ─► deploy
 ```
 
 - Press **Merge when ready** (or `gh pr merge <number> --squash`). The PR joins the queue. GitHub places it on the
-  latest `main` (including the PRs ahead of it in the queue), runs `check` and `e2e` again, and merges it once they
+  latest `main` (including the PRs ahead of it in the queue), runs `check`, `kernels` and `e2e` again, and merges it once they
   pass. You can press it before the PR's own CI has finished; the PR joins the queue when it is ready.
 - The PR title becomes the commit title (squash). Make it English, imperative mood, **before** it joins the queue.
 - The queue merges one PR at a time, so each PR is deployed on its own · if a check fails in the queue, the PR is
@@ -255,38 +272,36 @@ gh pr merge "${PR:?}" --repo "${repo:?}" --squash --admin --match-head-commit "$
 ## Deploying
 
 ```
-push to main ─► check ─► e2e ─► deploy (environment production) ─► smoke test
+push to main ─► check + kernels ─► e2e ─► optional staging ─► production ─► smoke and update checks
 ```
 
-- The `deploy` job builds the web client, signs the build provenance of the files in `apps/web/dist`, then runs
-  `wrangler deploy --tag <commit> --message <commit title>`.
-- Then `scripts/smoke.mjs` waits until `/api/health` reports that commit as the tag, and checks the page, that the
-  assets are the same build, the security headers and read-only API routes. The smoke test creates no data in
+- `pnpm run build:release` rebuilds Wasm and the web client. CI prepares the public update history and attests `apps/web/dist`.
+  It deploys and probes [private speech](adr/0030-meeting-speech.md) before running `wrangler deploy --tag <commit> --message <commit title>` for the app.
+- `scripts/smoke.mjs` waits until `/api/health` reports both the commit tag and the version ID from Wrangler.
+  It checks the page, matching assets, security headers and read-only API routes. The smoke test creates no data in
   production. It checks the Worker at `https://tangwong.biggo-analytics-tech.workers.dev`, because Bot Fight Mode on the zone challenges
   GitHub's runners (HTTP 403), and `tangwong.biggo-analytics.dev` only has to answer (`--edge`). Keep `workers_dev`
   on in `wrangler.jsonc`.
+- After smoke passes, CI verifies the [published updates](updates.en.md) against this release.
 - Only one production deploy runs at a time (concurrency group `deploy-production`), and runs on `main` are never
   cancelled half way.
 - History: Actions → CI, or Environments → production · the version that is live: `https://tangwong.biggo-analytics.dev/api/health`.
 - **Deploy `main` again**: Actions → CI → Run workflow (choose `main`).
-- **Check production yourself** at any time: `pnpm smoke https://tangwong.biggo-analytics.dev` (add
-  `--expect-tag <commit>` to check the version).
+- Use the production smoke command below to verify the live version.
 - **Pause automatic deploys**: Settings → Environments → production → add Required reviewers. Every deploy then waits
   for someone to approve it (remove them when you are done).
-- Deploying from your own machine (`pnpm run deploy`) is still possible in an emergency. It needs the images from
-  `pnpm art`, and that version has no commit tag. Production then differs from `main` until the fix is merged (see
-  [`DEPLOY.en.md`](DEPLOY.en.md)).
+- Emergency `pnpm run deploy` requires rustup and real art. It omits the commit tag, speech deployment and probe, so automatic transcription stays off. Prefer rerunning CI on `main`. See [deployment](DEPLOY.en.md).
 
 ## When e2e or the smoke test fails
 
 Check the current version and the CI summary first. Automatic rollback is limited to [verified client regressions](delivery.md). A maintainer handles the other cases below.
 
-| Where it failed               | State of production                       | What to do                                                                                                                                                                                          |
-| ----------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `e2e` on a PR or in the queue | unchanged                                 | Read the log and traces of the failed shard (below). Fix it in the PR, or re-run if the runner was at fault.                                                                                        |
-| `e2e` on `main`               | unchanged (the `deploy` job does not run) | Check whether `main` is really broken. If it is, revert the PR or fix forward with a new PR. If the runner was at fault, re-run.                                                                    |
-| Smoke test after a deploy     | **check the current live version**        | Find the failed check in the log and open `/api/health`. If the site is really broken, roll back at once, then revert the PR. If the new version only had not spread yet, run the smoke test again. |
-| Smoke test of a preview       | production is not affected                | If `/api/health` reports `server_misconfigured`, set the preview `SESSION_SECRET` (see "First-time setup"), then close and reopen the PR. This check is not required.                               |
+| Where it failed               | State of production                       | What to do                                                                                                                                                                                     |
+| ----------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `e2e` on a PR or in the queue | unchanged                                 | Read the log and traces of the failed shard (below). Fix it in the PR, or re-run if the runner was at fault.                                                                                   |
+| `e2e` on `main`               | unchanged (the `deploy` job does not run) | Check whether `main` is really broken. If it is, revert the PR or fix forward with a new PR. If the runner was at fault, re-run.                                                               |
+| Smoke test after a deploy     | **check the current live version**        | Find the failed check in the log and open `/api/health`. For a confirmed regression, check rollback compatibility below. If the new version only had not spread yet, run the smoke test again. |
+| Smoke test of a preview       | production is not affected                | If `/api/health` reports `server_misconfigured`, set the preview `SESSION_SECRET` (see "First-time setup"), then close and reopen the PR. This check is not required.                          |
 
 **Investigating a failed e2e run**
 
@@ -303,23 +318,18 @@ Check the current version and the CI summary first. Automatic rollback is limite
 
 **Running the production smoke test yourself**
 
+Set `VERSION_ID` to Wrangler’s reported Worker version ID and `GITHUB_SHA` to the full commit SHA from that CI run.
+
 ```bash
-pnpm smoke https://tangwong.biggo-analytics.dev --expect-tag <commit>
+pnpm smoke https://tangwong.biggo-analytics-tech.workers.dev \
+  --edge https://tangwong.biggo-analytics.dev --expect-id "${VERSION_ID:?}" --expect-tag "${GITHUB_SHA:?}"
 ```
 
 ## Rollback
 
-1. Go back to the previous version at once. Data in the Durable Objects is not lost.
-
-   ```bash
-   cd apps/worker
-   npx wrangler versions list                                  # find a good version (its tag is the commit)
-   npx wrangler rollback <version-id> --message "<reason>"     # without an id it goes back to the previous version
-   ```
-
-2. **Revert the PR on GitHub** (the Revert button on the PR, then merge the PR it creates) so that `main` matches
-   production. Otherwise the next merge puts the broken code back.
-3. A rollback cannot cross a Durable Object migration. If the broken PR contains a migration, fix forward instead.
+1. Check the CI summary, `/api/health` and Cloudflare deployment history. Stop if another deployment intervened or traffic is split. Fix forward across a Durable Object migration or incompatible secrets.
+2. For Worker or Wasm changes follow [ADR 0034’s manual rollback commands](adr/0034-rust-wasm.en.md#manual-worker-rollback). Restore the previous healthy **Worker version ID** and verify both ID and tag with smoke. That version contains its own Wasm. Current Durable Object data and the separate speech service stay in place.
+3. With test accounts, check house reconnection, meeting audio and a bot turn. Revert or fix through a PR before the next release.
 
 ## Releases
 

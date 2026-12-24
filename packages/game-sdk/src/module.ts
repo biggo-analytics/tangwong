@@ -137,6 +137,8 @@ export interface GameModule<S, A extends { t: string }, V, R extends RulesShape>
   /** Chips a player brings to a seat (chips games only). */
   buyIn?(rules: R): number;
   bot?: {
+    /** Optional cheap scheduling check. Must equal step(state, ctx) !== null for every ctx. */
+    due?(state: S): boolean;
     /** The next bot action, if a bot is due to act. The host waits a moment, then applies it. */
     step(state: S, ctx: GameCtx): A | CoreAction<R> | null;
     /** Bot actions to apply right before a round starts (Pok Deng: bots place bets). */

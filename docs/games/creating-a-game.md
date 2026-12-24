@@ -7,7 +7,7 @@
 ## 0. ก่อนเริ่มเขียน
 
 - **เปิด issue ก่อน** เกมใหม่เป็นงานใหญ่ ให้เปิด issue ด้วยแบบฟอร์ม "เสนอเกมใหม่" (`.github/ISSUE_TEMPLATE/game.yml`) เพื่อคุยเรื่องกติกาและขอบเขตก่อน ([`CONTRIBUTING.md`](../../CONTRIBUTING.md)) โครงการไม่รับเกมการพนัน เช่น ไฮโล ถั่ว น้ำเต้าปูปลา บาคาร่า และสล็อต และไม่ใช้คำศัพท์บ่อนในหน้าจอ
-- **ตั้ง `id` และ `prefix`** ทั้งสองค่าเปลี่ยนไม่ได้หลังขึ้น production `id` ยาว 2–16 ตัว (ตัวอักษรอังกฤษตัวเล็กหรือตัวเลข ขึ้นต้นด้วยตัวอักษร) `prefix` เป็นตัวอักษรอังกฤษตัวเล็ก 2–5 ตัว และต้องไม่ซ้ำกับ prefix ที่ใช้แล้ว ได้แก่ `pok`, `dum`, `xo`, `hos`, `chs`, `mkr` และ `spy`
+- **ตั้ง `id` และ `prefix`** ทั้งสองค่าเปลี่ยนไม่ได้หลังขึ้น production `id` ยาว 2–16 ตัว (ตัวอักษรอังกฤษตัวเล็กหรือตัวเลข ขึ้นต้นด้วยตัวอักษร) `prefix` เป็นตัวอักษรอังกฤษตัวเล็ก 2–5 ตัว และต้องไม่ซ้ำกับ prefix ที่ใช้แล้ว ได้แก่ `pok`, `dum`, `xo`, `hos`, `chs`, `mkr`, `spy` และ `stp`
 - **เลือกชิปหรือแต้ม** เกมที่การลงเดิมพันเป็นส่วนหนึ่งของกติกา เช่น ป๊อกเด้ง ใช้ชิปของบ้าน ซึ่งไม่มีมูลค่าเป็นเงิน เกมฝีมือและเกมกระดานใช้แต้ม
 - **ข้อมูลลับ** ถ้ามีไพ่คว่ำหรือสำรับ ให้กำหนดว่าใครเห็นอะไรเมื่อใด (ดู `viewPok` ใน `packages/game-pokdeng/src/game.ts` และ `viewDummy` ใน `packages/game-dummy/src/game.ts`)
 - **การสุ่ม** ถ้าสับไพ่ ให้ใช้ `shuffle(freshDeck(), ctx.rng)` และพิจารณาใช้ commit–reveal (`commitDeck`, `verifyDeal`) เพื่อให้ผู้เล่นตรวจความยุติธรรมได้
@@ -172,7 +172,7 @@ export * from '@tangwong/game-gomoku';
 // packages/games/src/registry.ts
 import { gomoku, gomokuInfo } from '@tangwong/game-gomoku';
 
-export const GAMES: readonly AnyGameModule[] = [pokdeng, dummy, xo, hos, chess, makruk, spy, gomoku];
+export const GAMES: readonly AnyGameModule[] = [pokdeng, dummy, xo, hos, chess, makruk, spy, stumps, gomoku];
 export const GAME_CATALOG: readonly GameInfo[] = [
   pokdengInfo,
   dummyInfo,
@@ -181,6 +181,7 @@ export const GAME_CATALOG: readonly GameInfo[] = [
   chessInfo,
   makrukInfo,
   spyInfo,
+  stumpsInfo,
   gomokuInfo,
 ];
 ```
@@ -191,7 +192,15 @@ export const GAME_CATALOG: readonly GameInfo[] = [
 
 เทสของทะเบียน (`packages/games/test/registry.test.ts`) ตรวจรายการ id และ prefix ของทุกเกม ให้เพิ่ม `['gomoku', 'gmk']` ในรายการนั้นด้วย
 
-เพียงเท่านี้เซิร์ฟเวอร์ก็รับวง `gmk-1` ถึง `gmk-4` และ API `POST /api/houses/:id/tables` รับ `game: 'gomoku'` แล้ว ไม่ต้องเพิ่ม Durable Object, binding หรือ migration เพราะ `TableDO` เลือกเกมจาก prefix ของ id วง และวงของเกมใหม่ใช้ binding `TABLE` (ดู `tableStub` ใน `apps/worker/src/house-wipe.ts`)
+เมื่อลงทะเบียนแล้ว `POST /api/houses/:id/tables` จะรับวง `gmk-1` ถึง `gmk-4` ทุกวงใช้ binding `TABLE` เดิมและเลือกโมดูลจาก prefix จึงไม่ต้องทำ migration ของ Durable Object เมื่อเพิ่มเกมนี้
+
+### เชื่อมบอทฝั่ง Worker
+
+ทะเบียนเกมเก็บโค้ด TypeScript ที่ใช้เป็นตัวอ้างอิง [`rustGame`](../../apps/worker/src/games-rust.ts) จะคืนโมดูลเดิมเมื่อไม่รู้จักเกม [การทดสอบ Worker](../../apps/worker/test/games-rust.test.ts) ตรวจว่าบอททุกเกมที่ติดตั้งมีโค้ดฝั่งเซิร์ฟเวอร์แยกจากตัวอ้างอิง ปัจจุบันทุกเกมมีบอท ถ้าเกมใหม่เล่นได้เฉพาะคน ให้ปรับเทสใน Worker ให้ตรวจว่าทั้งสองโมดูลไม่มีบอท สำหรับบอทโกโมกุให้ทำตามตัวอย่างโอเอ็กซ์
+
+1. เพิ่มการค้นหาที่จำกัดปริมาณงานไว้ใน [`apps/worker/rust/src/games.rs`](../../apps/worker/rust/src/games.rs) หรือโมดูลย่อย พร้อมเทส Rust แบบ native ครอบคลุมกรณีคะแนนเท่ากัน ขอบกระดาน ข้อมูลผิดรูป และขีดจำกัดงาน ส่งเฉพาะข้อมูลที่บอทมีสิทธิ์รู้
+2. เพิ่มกรณี `gomoku` ใน `rustGame` แล้วคืนสำเนาโมดูลที่เปลี่ยนเฉพาะบอท เก็บ `ctx.rng` ไว้ฝั่ง TypeScript โดยรักษาจำนวนครั้ง ขอบเขต และลำดับการสุ่ม ถ้าหาตาเดินใช้เวลามาก ให้เพิ่ม `due` ที่ตรวจได้เร็ว ถ้าต้องใช้การคำนวณเดียวกันหาตาเดินที่ถูกกติกา ให้ส่งฟังก์ชันเข้าไปทั้ง `apply` และ `view` เหมือนหมากรุกสากล
+3. เทียบตัวเชื่อมฝั่งเซิร์ฟเวอร์กับตัวอ้างอิงด้วย seed เดียวกัน รวมถึงสถานะที่โหลดกลับมา แล้วส่งทุก action ผ่าน `apply` ดู[การเชื่อมต่อ Wasm](../rust-wasm.md) และ[คู่มือทดสอบ](testing.md) โดย CI สร้างไบนารีและไฟล์ประกาศชนิดจากซอร์ส
 
 ## 8. ส่วนหน้าจอ (`apps/web/src/games/gomoku/`)
 
@@ -214,6 +223,7 @@ export const SCREENS: readonly ClientGame[] = [
   chessScreen,
   makrukScreen,
   spyScreen,
+  stumpsScreen,
   gomokuScreen,
 ];
 ```
@@ -230,9 +240,9 @@ export const SCREENS: readonly ClientGame[] = [
 
 `spot` ที่ไม่ใช่ null ต้องมี `act` ที่ตรงกับพื้นที่เกมใน `GAME_AREAS` ของ `apps/web/src/art/art.js` ปัจจุบันมีเพียง `sit-pok`, `sit-dummy` และ `checkers` ซึ่งเป็นของเกมเดิม
 
-## 10. เช็กลิสต์ก่อนเปิด pull request
+## 10. เช็กลิสต์สำหรับ pull request
 
-- [ ] `pnpm lint` และ `pnpm typecheck` ผ่าน
+- [ ] งาน `check` และ `Rust, Wasm and real-time parity` ใน GitHub Actions ผ่าน รวมถึงบอทใหม่และการทดสอบเทียบตัวอ้างอิง
 - [ ] `pnpm --filter @tangwong/game-gomoku test` และ `pnpm --filter @tangwong/games test` ผ่าน รวมถึงเกณฑ์ coverage
 - [ ] `checkGameModule` ผ่าน พร้อม `secrets` ถ้าเกมมีข้อมูลลับ และ `otherRules`
 - [ ] มี worker test ที่เล่นจบหนึ่งตาผ่าน WebSocket (คัดลอก `apps/worker/test/xo.test.ts`) และ `pnpm --filter @tangwong/worker test` ผ่าน

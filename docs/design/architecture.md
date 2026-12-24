@@ -2,7 +2,7 @@
 
 # สถาปัตยกรรมของตั้งวง
 
-> อัปเดต 2026-12-10 · ตรวจกับโค้ดใน `apps/worker/src`, `apps/worker/wrangler.jsonc`, `apps/web/src` และ `packages/`
+> อัปเดต 2026-12-24 · ตรวจกับโค้ดใน `apps/worker/src`, `apps/worker/rust`, `apps/worker/wrangler.jsonc`, `apps/web/src` และ `packages/`
 > ตัวเลขที่อาจเปลี่ยนได้ เช่น ขนาด เวลา และเพดาน ให้ถือค่าในไฟล์ต้นทางที่อ้างถึงเป็นหลัก
 
 เอกสารนี้อธิบายว่าตั้งวงประกอบด้วยส่วนใดบ้าง แต่ละส่วนสื่อสารกันอย่างไร และข้อมูลเก็บไว้ที่ใด
@@ -12,6 +12,7 @@
 ## สารบัญ
 
 - [ภาพรวม](#ภาพรวม)
+- [Rust ใน Worker](#rust-ใน-worker)
 - [Durable Objects](#durable-objects)
 - [Worker และ HTTP API](#worker-และ-http-api)
 - [WebSocket ของบ้านและของโต๊ะ](#websocket-ของบ้านและของโต๊ะ)
@@ -22,10 +23,10 @@
 
 ## ภาพรวม
 
-ตั้งวงเป็นเว็บแอปแบบ PWA (Progressive Web App คือเว็บที่ติดตั้งเป็นแอปได้) ที่ทำงานบน Cloudflare ทั้งหมด ระบบแบ่งเป็น 3 ส่วน
+ตั้งวงเป็นเว็บแอปแบบ PWA (Progressive Web App คือเว็บที่ติดตั้งเป็นแอปได้) ที่ทำงานบน Cloudflare ทั้งหมด แอปหลักแบ่งเป็น 3 ส่วน และมีบริการถอดเสียงส่วนตัวแยกต่างหาก
 
 1. **Web client** (`apps/web`) เขียนด้วย Preact และวาดโลกพิกเซลบน Canvas 2D รายละเอียดอยู่ใน [`apps/web/README.md`](../../apps/web/README.md)
-2. **Worker** (`apps/worker`) เป็น Cloudflare Worker ที่ใช้ Hono รับ HTTP API ทุกเส้นใต้ `/api/*` และเป็นเจ้าของ Durable Object ทั้ง 7 class รายละเอียดอยู่ใน [`apps/worker/README.md`](../../apps/worker/README.md)
+2. **Worker** (`apps/worker`) เขียนด้วย TypeScript ใช้ Hono รับคำขอใต้ `/api/*` ดูแล Durable Object 7 คลาส และเรียกโมดูล Rust/Wasm ที่มากับ Worker รายละเอียดอยู่ใน [`apps/worker/README.md`](../../apps/worker/README.md)
 3. **แพ็กเกจที่ใช้ร่วมกัน** (`packages/*`) ได้แก่ protocol กติกาเกม และห้องประชุม ทั้งสองฝั่งใช้โค้ดชุดเดียวกัน
 
 ไฟล์หน้าเว็บ (HTML, JS, CSS, รูป) เสิร์ฟจาก Workers Static Assets โดยตรง
@@ -41,7 +42,9 @@ flowchart LR
   end
   subgraph CF["Cloudflare"]
     AS["Static Assets<br/>apps/web/dist + _headers"]
-    W["Worker (Hono)<br/>/api/*"]
+    W["Worker (TypeScript + Hono)<br/>/api/*"]
+    RS["Rust / Wasm<br/>คำนวณใน Worker"]
+    ASR["tangwong-speech Container<br/>Rust/Wasm PCM → Paxa"]
     LIM["Rate limit binding<br/>LIMITER"]
     subgraph DOS["Durable Objects (SQLite)"]
       SP["SpaceDO<br/>1 ตัวต่อบ้าน"]
@@ -64,6 +67,9 @@ flowchart LR
   UI -->|"HTTPS JSON + คุกกี้ tw_session"| W
   UI -->|"WebSocket บ้าน และ WebSocket โต๊ะ"| W
   W --> LIM
+  W -.->|"เรียกภายใน"| RS
+  DOS -.->|"เรียกภายใน"| RS
+  SP -->|"SPEECH · PCM"| ASR
   W -->|"RPC + ส่งต่อ WebSocket"| SP
   W -->|"ส่งต่อ WebSocket + RPC"| TB
   W -->|"RPC"| BK
@@ -90,6 +96,19 @@ flowchart LR
   RTC -.->|"STUN / TURN"| TURN
 ```
 
+## Rust ใน Worker
+
+[TypeScript](../../apps/worker/src/index.ts) รับคำขอ ตรวจตัวตนและสิทธิ์ ดูแล WebSocket ข้อมูลใน Durable Object และ alarm รวมถึงเรียกบริการภายนอก ส่วนที่ต้องคำนวณจะเรียก [Rust](../../apps/worker/rust/src/lib.rs) ผ่าน [WebAssembly](../../apps/worker/src/wasm.ts) แบบ synchronous ใน isolate เดียวกัน โมดูลนี้มากับ Worker ไม่มีการเรียกฟังก์ชันของโฮสต์ ไม่มี endpoint หรือพื้นที่เก็บข้อมูลแยก
+
+- **บ้าน** Rust คำนวณขีดจำกัดการเดิน ขอบเขตพื้นที่ กลุ่มผู้รับ และแปลงเฟรมไบนารี ส่วน TypeScript จำแนกโซน เลือกรูปแบบที่เว็บแต่ละรุ่นรองรับ และจัดคิวส่งเฟรม
+- **โต๊ะเกม** [โค้ดเชื่อมเกม](../../apps/worker/src/games-rust.ts) ใช้ Rust เลือกตาของบอตทั้งแปดเกม คำนวณตาที่เดินได้ในหมากฮอส หมากรุกไทยและหมากรุกสากล และเลือกการเล่นเมื่อหมดเวลาในดัมมี่ ส่วน TypeScript ใช้ reducer และแหล่งสุ่มเดิม เก็บสถานะ และเลือกข้อมูลที่ผู้เล่นแต่ละคนเห็น
+- **ห้องประชุมและทีม** Rust คำนวณเส้นทางและขีดจำกัดแทร็ก SFU เวลารับคลิปและโควตาถอดเสียง รอบปฏิทินตามเวลาไทย เวลาว่างร่วมกัน ระยะเวลาของงาน และเงื่อนไขกฎอัตโนมัติ ส่วน TypeScript ตรวจสิทธิ์เข้าห้อง ดูแล session และส่งการแจ้งเตือน
+- **ข้อมูลและการติดตามระบบ** Rust คำนวณโควตา ยอดรวมชิป ช่วงเวลาสรุปสถิติและเกณฑ์เตือน ส่วน TypeScript ดูแลธุรกรรม ป้องกันรายการซ้ำ และอ่านเขียนฐานข้อมูล
+
+โค้ดเชื่อมคัดลอกผลจากบัฟเฟอร์ชั่วคราว 64 KiB ก่อนเรียกครั้งถัดไปหรือ `await` บัฟเฟอร์นี้ใช้ภายใน Worker เท่านั้น [โปรโตคอล v1](../../packages/protocol/README.md) และรูปแบบข้อมูลเดิมยังใช้ได้ ดู [ADR 0034](../adr/0034-rust-wasm.md) และ [วิธีตรวจสอบใน CI](../testing.md)
+
+[การติดตามระบบ](../../apps/worker/src/metrics.ts) รวมตัวนับที่ไม่ระบุตัวบุคคลเป็นช่วงละ 5 นาที [ระบบตรวจเหตุ](../../apps/worker/src/monitor-operations.ts) ใช้ช่วงที่จบแล้วตรวจข้อผิดพลาดและเวลาตอบสนอง HTTP ความผันผวนของเวลาเดินทางแพ็กเก็ตเสียง (jitter) และการหลุดผิดปกติ โดยเทียบเวลาตอบสนอง HTTP กับชั่วโมงก่อนหน้า ดูวิธีอ่านสถิติสายเสียงที่รับไม่ได้ใน[คู่มือดูแลระบบ](../operations.md)
+
 ## Durable Objects
 
 Durable Object (DO) คือ object บน Cloudflare ที่มีสถานะของตัวเองและมี instance เดียวต่อชื่อ ตั้งวงใช้ DO แบบเก็บข้อมูลใน SQLite ทุก class
@@ -110,7 +129,7 @@ Worker ส่ง `locationHint: 'apac'` (ขอให้สร้าง DO ใ�
 migration ย้อนกลับไม่ได้ ดังนั้น DO ใหม่ต้องมี ADR และต้องแจ้งใน pull request
 
 โต๊ะเกมใช้ `tableStub()` ใน `apps/worker/src/house-wipe.ts` เพื่อเลือก namespace: เกมดัมมี่ใช้ `DUMMY` เกมอื่นทั้งหมดใช้ `TABLE`
-id ของโต๊ะคือ `<prefix>-<n>` ตาม registry ใน `packages/games/src/registry.ts` เช่น `pok-1`, `dum-1`, `xo-2`, `hos-1`, `chs-1`, `mkr-1`, `spy-1`
+id ของโต๊ะคือ `<prefix>-<n>` ตาม registry ใน `packages/games/src/registry.ts` เช่น `pok-1`, `dum-1`, `xo-2`, `hos-1`, `chs-1`, `mkr-1`, `spy-1`, `stp-1`
 
 ## Worker และ HTTP API
 
@@ -118,9 +137,9 @@ id ของโต๊ะคือ `<prefix>-<n>` ตาม registry ใน `pack
 
 1. ปฏิเสธ secret ที่ไม่ผ่านเกณฑ์และค่าทดสอบบนโฮสต์สาธารณะด้วย `500 server_misconfigured`
 2. บังคับให้ WebSocket มี origin ตรงกับรายการที่อนุญาต ตรวจ origin ของคำขอเขียน และปฏิเสธคำขอเขียนข้ามไซต์ที่ไม่มี origin
-3. คำขอเขียนใช้ JSON ส่วนการอัปโหลดไฟล์ใช้ข้อมูลไบนารี
+3. คำขอเขียนทั่วไปใช้ JSON ส่วนไฟล์ รูปประกอบรายงาน และเสียง PCM ใช้ไบนารี คำขอจาก Slack shortcut ใช้ข้อมูลฟอร์ม
 4. ตรวจลายเซ็นคุกกี้ `tw_session` และปฏิเสธการอัปโหลดที่ไม่มี session ก่อนอ่านข้อมูล
-5. จำกัด JSON ที่ 8 KB, webhook ของ LINE 64 KB และไฟล์ตาม `MAX_FILE_BYTES` (10 MB)
+5. จำกัด JSON ทั่วไปที่ 8 KiB, webhook ของ LINE และทีม 64 KiB, เสียง PCM และคำขอตรวจสแตนด์อัป 320,000 ไบต์, รูปประกอบรายงาน 600,000 ไบต์ และไฟล์ 10 MiB
 6. ตั้ง `nosniff` และนโยบาย referrer ค่าปกติเป็น `no-store` สำหรับไฟล์ให้ตรวจสิทธิ์ก่อนใช้แคชส่วนตัว
 
 คำขอเขียนส่วนใหญ่และ WebSocket upgrade ใช้ `LIMITER` (30 ครั้งต่อ 60 วินาทีต่อผู้ใช้หรือ IP และต่อกลุ่ม endpoint)
@@ -133,6 +152,7 @@ DO ตรวจสิทธิ์ที่ละเอียดกว่าอ�
 | ตัวเอง      | `/api/me`, `/api/me/links`, `/api/me/delete`, `/api/logout`                                                                                                                                                                                        | สร้างหรือแก้โปรไฟล์ guest, ดูและยกเลิกการผูกบัญชี, ลบบัญชี                                                                   |
 | เข้าสู่ระบบ   | `/api/auth/providers`, `/api/auth/:provider/start`, `/api/auth/:provider/callback`                                                                                                                                                                 | LINE, Google, Microsoft แบบ OIDC · Facebook, Discord, GitHub แบบ OAuth 2.0 · แต่ละรายเปิดเมื่อตั้ง client id และ secret |
 | บ้าน        | `/api/houses`, `/api/houses/:id` และ `/theme`, `/join`, `/invite`, `/leave`, `/forget-me`, `/members/:uid/kick`, `/members/:uid/roles`, `/members/:uid/role`, `/roles`, `/roles/:rid`, `/roles/:rid/delete`, `/transfer`, `/delete`, `/ice`, `/ws` | `/roles` และเส้นทางย่อยเป็นของเจ้าของบ้านเท่านั้น, `/ice` ให้ ICE server ของ WebRTC, `/ws` คือ WebSocket ของบ้าน             |
+| ประชุม      | `POST /api/houses/:id/meeting-speech`                                                                                                                                                                                                              | เสียง PCM หรือข้อความที่ถอดแล้วจากแท็บประชุมของผู้พูด                                                                        |
 | เพลง       | `/api/houses/:id/music/lookup`, `/music/search`                                                                                                                                                                                                    | ถาม YouTube ผ่าน Worker ส่วนคิวเพลงอยู่ใน `SpaceDO`                                                                    |
 | โต๊ะ        | `/api/houses/:id/tables`, `/tables/:table`, `/tables/:table/delete`, `/tables/:table/ws`, `/tables/:table/rounds`                                                                                                                                  | ตั้งค่าโต๊ะต้องมีสิทธิ์ `tables`, `/ws` คือ WebSocket ของโต๊ะ                                                                |
 | ชิป         | `/api/houses/:id/bank`, `/bank/salary`, `/bank/transfer`, `/league`, `/audit`                                                                                                                                                                      | `/audit` เฉพาะเจ้าของบ้าน                                                                                           |
@@ -154,7 +174,7 @@ Worker ลบ header `x-tw-*` ที่มาจากเบราว์เซ�
 
 - ข้อความ JSON ทุกชนิดมี `v: 1` และ `t` ตรวจด้วย `SpaceClientSchema` ใน `packages/protocol` ขนาดไม่เกิน 16 KiB ยกเว้นการเจรจา SFU ของผู้ร่วมคอลที่ได้รับอนุญาตซึ่งส่งได้ถึง 256 KiB
 - การเดินส่งเป็น binary frame 6 byte (`encodeMove`) และ `SpaceDO` ส่งต่อเป็น frame 8 byte (`encodeRelay`) เฉพาะคนที่อยู่ในรัศมี 640 px เมื่อมีการเชื่อมต่อตั้งแต่ 12 รายจะรวมการเดินในช่วง 24 มิลลิวินาทีสูงสุด 49 รายการต่อเฟรมสำหรับ client ที่ระบุ `batch=1`
-- `SpaceDO` จำกัดข้อความ 20 ครั้งต่อวินาทีต่อ socket (signalling ของ WebRTC 80 ครั้งต่อวินาที) และการเดินไม่ถี่กว่า 10 ครั้งต่อวินาที
+- [ขีดจำกัดต่อ socket](../../apps/worker/src/space-rate.ts) สำหรับข้อความทั่วไปคือ 20 ครั้งต่อวินาที ปากกากับ `rtc` ใช้ตัวนับร่วมกันอีกชุด ตรวจเพดาน 80 ครั้งสำหรับปากกาและ 240 ครั้งสำหรับ `rtc` ต่อวินาที ส่วนการเดินส่งได้สูงสุด 10 ครั้งในช่วง 1 วินาทีย้อนหลังและ 3 ครั้งในช่วง 200 มิลลิวินาทีย้อนหลัง
 - client ส่งข้อความ `ping` ทุก `PING_MS` และ DO ตอบ `pong` โดยอัตโนมัติโดยไม่ต้องตื่น (`setWebSocketAutoResponse`)
 - client ใส่ `?tab=<id>` เพื่อให้ socket ใหม่ของแท็บเดิมแทนที่ socket เก่าที่ค้าง บ้านหนึ่งรับได้สูงสุด 50 socket
 
@@ -187,7 +207,7 @@ client อยู่ใน `apps/web/src` และแบ่งตามหน้
 - นอกโซนส่วนตัว คนสองคนได้ยินกันเมื่ออยู่ในวงเสียง (voice circle) ของกัน ในโซนส่วนตัว (ห้องกระซิบ ห้องประชุม และห้องที่สร้าง) ได้ยินเฉพาะคนในโซนเดียวกัน กฎนี้อยู่ใน `apps/web/src/world/hearing.ts`
 - คอลทั้งบ้านและกลุ่มคุย (talk group สูงสุด 8 คน) เชื่อมคนที่อยู่ห่างกันได้
 - client ไม่รับ offer จากคนที่ไม่ได้ยิน จึงไม่มีใครดักฟังจากอีกฝั่งของบ้านได้
-- แชทแบบ "ใกล้" ใช้กฎฝั่ง server (`canHear` ใน `space-do.ts`): ระยะไม่เกิน 160 px หรืออยู่ในโซนส่วนตัวเดียวกัน
+- แชทแบบ "ใกล้" ใช้กฎฝั่ง server (`canHear` ใน [`spatial.ts`](../../apps/worker/src/spatial.ts)): ระยะไม่เกิน 160 px หรืออยู่ในโซนส่วนตัวเดียวกัน
 
 ## แพ็กเกจที่ใช้ร่วมกัน
 
@@ -195,7 +215,7 @@ client อยู่ใน `apps/web/src` และแบ่งตามหน้
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@tangwong/protocol` | schema ของข้อความทุกชนิด (Valibot), binary movement, กติกาที่ server และ client ต้องตรงกัน เช่น ผังห้อง ห้องสำเร็จรูป โต๊ะทำงาน คิวเพลง ยืมชิป ดู [`packages/protocol/README.md`](../../packages/protocol/README.md) |
 | `@tangwong/game-sdk` | สัญญาของโมดูลเกม ข้อความกลางของโต๊ะ ไพ่ RNG SHA-256 commit–reveal และชุดตรวจสัญญา                                                                                                                        |
-| `@tangwong/game-*`   | เกมละแพ็กเกจ: `pokdeng`, `dummy`, `xo`, `hos`, `chess`, `makruk`, `spy` ดู [`docs/games`](../games/README.md)                                                                                       |
+| `@tangwong/game-*`   | เกมละแพ็กเกจ: `pokdeng`, `dummy`, `xo`, `hos`, `chess`, `makruk`, `spy`, `stumps` ดู [`docs/games`](../games/README.md)                                                                             |
 | `@tangwong/games`    | registry ของเกมที่ติดตั้ง และวาดทายคำ (draw & guess)                                                                                                                                                   |
 | `@tangwong/meeting`  | ห้องประชุม: Daily standup, อัปเดต, วาระ, งาน, ยกมือ, ล็อกห้อง (pure function)                                                                                                                           |
 
@@ -255,8 +275,12 @@ sequenceDiagram
 ### ห้องประชุม ([ADR 0016](../adr/0016-meeting-room.md))
 
 ห้องประชุมเป็นโซนส่วนตัวในบ้าน ไม่มี DO ของตัวเอง โซนอาจเป็นห้องประชุมเดิม (`meet` ในบ้านที่ใช้ map `v1`) หรือห้องที่สร้างและตั้งเป็นห้องประชุม (`rm<id>`)
-เสียง กล้อง และจอส่งตรงระหว่างเครื่อง ส่วนที่ต้องเก็บ (สแตนด์อัป อัปเดต วาระ งาน มือที่ยก ล็อก) เป็น pure reducer ใน `@tangwong/meeting` ที่ `SpaceDO` เก็บและกระจาย
+เสียง กล้อง และจอส่งผ่าน mesh เป็นค่าเริ่มต้น หรือผ่าน SFU ที่ตั้งค่าไว้เมื่อประชุมแบบได้ยินทั้งห้องตั้งแต่ 9 คนขึ้นไป ส่วนที่ต้องเก็บ (สแตนด์อัป อัปเดต วาระ งาน มือที่ยก ล็อก) เป็น pure reducer ใน `@tangwong/meeting` ที่ `SpaceDO` เก็บและกระจาย
 แชทและไวท์บอร์ดของห้องประชุมส่งถึงเฉพาะคนในห้อง
+
+[การถอดเสียง](office-brief.md) ทำงานแยกจาก WebRTC โดย Worker แจ้งว่าใช้งานได้เมื่อมีทั้ง binding `SPEECH` และแท็กของรุ่นที่ deploy แล้วเท่านั้น บนเว็บที่เปิดบริการ การเปิดไมค์ในห้องประชุมจะเริ่มถอดเสียง โหมดคลาวด์ส่งคลิป PCM สั้น ๆ ไปยัง[บริการ Paxa ส่วนตัว](../../apps/speech/worker.mjs) ส่วนโหมดในเครื่องส่งข้อความที่ถอดแล้ว [ฟังก์ชัน Rust ใน Worker หลัก](../../apps/worker/rust/src/speech.rs) รับเฉพาะค่าตัวเลขเพื่อตรวจขนาด เวลา และโควตา `SpaceDO` ตรวจแท็บ ผู้พูด และห้องก่อนประมวลผลและก่อนบันทึก แล้วส่งข้อความเฉพาะในห้องนั้น ผู้ร่วมประชุมอ่านบทถอดเสียงย้อนหลังได้สูงสุด 90 วัน
+
+เมื่อถอดเสียงบนคลาวด์ คอนเทนเนอร์ส่วนตัวจะโหลด[ตัวแปลง Rust/Wasm แยกต่างหาก](../../apps/speech/pcm.rs) ที่ไม่นำเข้าฟังก์ชันจากโฮสต์ เพื่อแปลงคลิป PCM16LE โมโน 16 kHz ยาวตั้งแต่ 100 มิลลิวินาทีถึง 10 วินาทีเป็น Float32 [โค้ดเชื่อมต่อใน Node](../../apps/speech/pcm.mjs) คัดลอกผลไปยังอาร์เรย์ใหม่สำหรับ Paxa แล้วล้างส่วนที่ใช้ในบัฟเฟอร์รับเข้าและส่งออกก่อนเริ่มถอดเสียง คอนเทนเนอร์ทำงานโดยปิดการเข้าถึงอินเทอร์เน็ต
 
 ```mermaid
 sequenceDiagram
@@ -437,7 +461,7 @@ Worker ลบข้อมูลใน `SpaceDO` ไฟล์ใน `FileDO` แ�
 - **เกมเป็นโมดูล pure** ใน `packages/game-<id>`: reducer รับ `(state, action, {rng, now})` แล้วคืน state ใหม่หรือ reject โฮสต์ตัวเดียว (`TableDO`) รันได้ทุกเกม ดู [ADR 0015](../adr/0015-game-modules.md)
 - **client เห็นเฉพาะ view ของตัวเอง**: `view(state, playerId)` ของเกมคือสิ่งเดียวที่ส่งออกจากโต๊ะ มี test ยืนยันว่าไพ่ของคนอื่น ลำดับสำรับ และ salt ไม่หลุด
 - **DO ทำงานตาม event เท่านั้น**: ใช้ WebSocket Hibernation และ alarm ไม่ใช้ `setInterval` หรือ tick loop DO จึงพักเมื่อไม่มีงาน `SpaceDO` ใช้ alarm ตัวเดียวสำหรับวาดทายคำ เตือนนัด Web Push โต๊ะทำงาน บันทึกตำแหน่งเพลง และตรวจ socket ที่ค้าง
-- **ตรวจทุกข้อความ**: ทุกข้อความผ่าน Valibot schema จำกัดขนาด และจำกัดความถี่ ทั้งที่ Worker และที่ DO
+- **ตรวจข้อความขาเข้า** ฝั่งเซิร์ฟเวอร์จำกัดขนาดและความถี่ ใช้ Valibot ตรวจ JSON และข้อความของโต๊ะที่ถอดรหัสแล้ว ส่วน[ตัวอ่านไบนารี](../../apps/worker/src/wire.ts) ตรวจรูปแบบเฟรมของบ้าน
 - **ตัวตนมาจาก Worker เท่านั้น**: DO ใช้ uid จาก header ที่ Worker ตั้ง ไม่ใช้ id ที่อยู่ในข้อความ
 - **ชิปทุกการเคลื่อนไหวเป็น ledger แบบ double-entry** ที่มี idempotency key และไม่มีมูลค่าเป็นเงิน ดู [ADR 0004](../adr/0004-chip-escrow.md)
 - **client แยก logic ออกจาก UI**: `lib/` และ `world/` ทดสอบได้ด้วย unit test (WebSocket ปลอม) ส่วน `ui/` ทดสอบด้วย Playwright

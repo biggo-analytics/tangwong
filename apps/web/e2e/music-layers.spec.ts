@@ -79,7 +79,8 @@ test('the side drawer is over the floating music picture', async ({ browser }) =
   const errors: string[] = [];
   const { a, host } = await floating(browser, errors, 'บ้านเพลงลิ้นชัก');
   const at = await middle(host);
-  expect(await topAt(a, at)).toContain('mu-host');
+  // WebKit can paint the player before the closing drawer stops intercepting clicks.
+  await expect.poll(() => topAt(a, at)).toContain('mu-host');
   await a.getByRole('button', { name: /เมนูบ้าน/ }).click();
   await expect(a.locator('aside.side')).toHaveClass(/open/);
   await expect.poll(() => topAt(a, at)).toContain('side');

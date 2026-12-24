@@ -330,6 +330,7 @@ export function ChatPanel({
   // to the bottom when a conversation opens or a newer message arrives; not when older pages are added above
   const lastShown = useRef<{ key: string | null; id: number }>({ key: null, id: 0 });
   const anchor = useRef<{ h: number; top: number } | null>(null);
+  const rememberScroll = useRef<(() => void) | null>(null);
   const meta = key ? house.histMeta.value[key] : undefined;
   useLayoutEffect(() => {
     const el = list.current;
@@ -337,18 +338,20 @@ export function ChatPanel({
     const tail = lines.at(-1)?.id ?? 0;
     if (anchor.current && lastShown.current.key === key && lastShown.current.id === tail) {
       el.scrollTop = el.scrollHeight - anchor.current.h + anchor.current.top;
+      rememberScroll.current?.();
     } else if (lastShown.current.key !== key || (lastShown.current.id !== tail && !meta?.newer)) {
       el.scrollTo({ top: el.scrollHeight });
     }
     anchor.current = null;
     lastShown.current = { key, id: tail };
   }, [lines.length, lines[0]?.id, lines.at(-1)?.id, key, tab, convSearch]);
-  useEffect(() => followLatestOnResize(list.current), [key, tab, convSearch, editing]);
+  useEffect(() => followLatestOnResize(list.current, rememberScroll), [key, tab, convSearch, editing]);
   const more = () => {
     const el = list.current;
     if (!el || !key) return;
     if (el.scrollTop < 120 && meta?.older && !meta.loading) {
       anchor.current = { h: el.scrollHeight, top: el.scrollTop };
+      rememberScroll.current?.();
       house.loadOlder(key);
     } else if (el.scrollHeight - el.scrollTop - el.clientHeight < 120 && meta?.newer && !meta.loading) {
       house.loadNewer(key);

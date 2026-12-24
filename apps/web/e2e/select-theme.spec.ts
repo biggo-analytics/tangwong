@@ -1,5 +1,5 @@
 import { expect, type Locator, test } from '@playwright/test';
-import { onboard } from './helpers';
+import { onboard, onboardAtHome } from './helpers';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -17,7 +17,7 @@ async function usesPicker(control: Locator) {
 
 test('keyboard choices stay in the open menu and Escape closes only that layer', async ({ page }) => {
   await page.goto('/');
-  await onboard(page, 'ผู้ทดสอบ');
+  await onboardAtHome(page, 'ผู้ทดสอบ');
   await page.getByRole('button', { name: 'แจ้งปัญหาหรือร้องเรียน' }).click();
   const dialog = page.getByRole('dialog');
   const category = dialog.getByRole('combobox', { name: 'หมวดหมู่' });

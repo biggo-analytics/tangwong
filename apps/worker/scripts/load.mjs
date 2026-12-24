@@ -136,13 +136,15 @@ export async function run({ houses, peers, seconds, hz = 4, spread = false, lega
       seenChat: new Uint8Array(seconds),
       seenMove: new Uint8Array(seconds * hz * peers),
       sent: [],
+      posts: 0,
+      journalDays: 0,
     };
     room.clients.push(client);
     return client;
   });
   let errors = 0;
   let closing = false;
-  const receivedFrames = { chat: 0, movement: 0, movementBatches: 0 };
+  const receivedFrames = { chat: 0, journal: 0, movement: 0, movementBatches: 0 };
   const expected = { chat: seconds * users, move: seconds * hz * users * (peers - 1) };
 
   // Match each recipient, sender and sequence exactly once. A duplicate cannot hide a missed delivery.
@@ -151,6 +153,24 @@ export async function run({ houses, peers, seconds, hz = 4, spread = false, lega
     if (typeof data === 'string') {
       const msg = JSON.parse(data);
       if (msg.t === 'join') return;
+      // The first post each Bangkok day updates only that writer's private journal.
+      // Count it separately, including a possible midnight rollover during the run.
+      if (msg.t === 'journal') {
+        const active = msg.journal?.active;
+        if (
+          client.posts <= client.journalDays ||
+          active?.days !== client.journalDays + 1 ||
+          !Number.isInteger(active.last) ||
+          active.last <= (client.lastDay ?? -Infinity)
+        ) {
+          errors++;
+          return;
+        }
+        client.lastDay = active.last;
+        client.journalDays++;
+        receivedFrames.journal++;
+        return;
+      }
       if (msg.t !== 'chat') {
         errors++;
         return;
@@ -304,6 +324,7 @@ export async function run({ houses, peers, seconds, hz = 4, spread = false, lega
           const sender = room.clients[id % peers];
           const text = `load-${room.id}-${id}`;
           room.posts.set(text, { id, uid: sender.uid, at: now() });
+          sender.posts++;
           sender.ws.send(JSON.stringify({ v: 1, t: 'chat', scope: 'all', text }));
         }
       }
@@ -315,6 +336,7 @@ export async function run({ houses, peers, seconds, hz = 4, spread = false, lega
       await sleep(25, undefined, { signal });
     // Count late receipts, but not the idle timeout spent waiting for an already dropped frame.
     const duration = (Math.max(end, lastSent, chat.last, move.last) - start) / 1000;
+    for (const client of clients) if (client.posts && !client.journalDays) errors++;
     const report = {
       houses,
       peers,

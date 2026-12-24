@@ -9,6 +9,7 @@ const rules = [
   ['GitHub token', /\b(?:gh[pousr]_[a-zA-Z0-9]{36,}|github_pat_[a-zA-Z0-9_]{40,})\b/],
   ['AWS access key', /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/],
   ['Google API key', /\bAIza[\w-]{35}\b/],
+  ['Slack webhook', /https:\/\/hooks\.slack\.com\/services\/[\w-]+\/[\w-]+\/[\w-]+/i],
   ['Slack token', /\bxox[baprs]-[a-zA-Z0-9-]{24,}\b/],
   ['registry token', /(?:_authToken\s*=\s*[\w-]{20,}|\bnpm_[A-Za-z0-9]{36,})/],
   [

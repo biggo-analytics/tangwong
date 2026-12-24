@@ -181,7 +181,7 @@ export function LeagueModal(props: {
             <ol class="night-list">
               {tonight.map((r, i) => (
                 <li key={r.uid}>
-                  <span class="rank">{i === 0 ? '👑' : i + 1}</span>
+                  <span class="rank">{i === 0 ? <Icon name="crown" /> : i + 1}</span>
                   <Portrait pid={ensurePerson(r.uid, r.name, r.look ?? self.look)} />
                   <b>{r.uid === self.uid ? 'คุณ' : r.name}</b>
                   <span>

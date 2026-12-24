@@ -141,3 +141,8 @@
     animation: none;
   }
 }
+
+/* a game table (.tview) covers the whole page with an opaque view: the weather behind it is not seen, so it does not animate */
+html[data-tview] .life-scene .ls-air {
+  animation-play-state: paused;
+}

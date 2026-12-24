@@ -15,16 +15,33 @@ async function expectNotFull(p: Page, box: Locator) {
   expect(await p.evaluate(() => document.fullscreenElement === null)).toBe(true);
 }
 
+// A connected peer may still have an empty video element. Observe each
+// page in the foreground so WebKit can present a captured or received frame.
+async function expectCameraFrame(video: Locator) {
+  await expect(video).toBeVisible();
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => (v.readyState >= v.HAVE_CURRENT_DATA ? v.videoWidth : 0)), {
+      timeout: 25_000,
+    })
+    .toBeGreaterThan(0);
+}
+
 test('a friend with the camera on gets a floating camera box that goes full screen and back', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านกล้องใหญ่');
+  // Socket admission precedes the proximity update that lets both peers subscribe to video.
+  await Promise.all([a, b].map((p) => expect(p.locator('#wc')).toHaveAttribute('data-hearing', /^\d+$/)));
   const box = b.getByRole('region', { name: 'กล้องของ ต้น' });
   await expect(box).toHaveCount(0);
 
   // A turns the camera on: B gets the box with A's picture (muted, so it can autoplay; the voice is elsewhere)
   const camera = a.getByRole('button', { name: 'กล้อง', exact: true });
+  await a.bringToFront();
   await camera.click();
   await expect(camera).toHaveAttribute('aria-pressed', 'true');
+  const own = a.getByRole('region', { name: 'กล้องของคุณ' });
+  await expectCameraFrame(own.locator('video').first());
+  await b.bringToFront();
   // The presence update can show the camera box before WebRTC finishes negotiating on a slow runner.
   await Promise.all(
     [a, b].map((p) =>
@@ -39,11 +56,8 @@ test('a friend with the camera on gets a floating camera box that goes full scre
   await expect(box).toBeVisible({ timeout: 25_000 });
   const video = box.locator('video').first();
   await expect(video).toHaveJSProperty('muted', true);
-  await expect
-    .poll(async () => video.evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 25_000 })
-    .toBeGreaterThan(0);
+  await expectCameraFrame(video);
   // B sees A despite having no camera on. Hiding the self-preview does not stop capture.
-  const own = a.getByRole('region', { name: 'กล้องของคุณ' });
   await expect(own).toContainText('เปิดอยู่');
   await expect(own).not.toContainText('มีแต่คุณเห็น');
   await own.getByRole('button', { name: 'ซ่อนกล่องกล้อง' }).click();

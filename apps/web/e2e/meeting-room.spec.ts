@@ -122,7 +122,7 @@ test('a meeting room placed from the ready-made room works like the built-in one
 
   // a raised hand and the stand-up are the room's own
   await hudB.getByRole('button', { name: 'ยกมือ' }).click();
-  await expect(hudA).toContainText('✋ 1');
+  await expect(hudA.locator('.hud-hands')).toHaveText('1');
   await hudA.getByRole('tab', { name: 'สแตนด์อัป' }).click();
   await hudB.getByRole('tab', { name: 'สแตนด์อัป' }).click();
   await hudA.getByLabel('สุ่มลำดับ').uncheck();

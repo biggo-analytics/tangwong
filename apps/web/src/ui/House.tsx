@@ -1,4 +1,5 @@
 import { batch, computed, effect, signal, untracked, useComputed, useSignal } from '@preact/signals';
+import { gameInfoOfTable } from '@tangwong/games';
 import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meeting';
 import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
 import {
@@ -22,6 +23,7 @@ import { ApiError, api, errorText } from '../lib/api';
 import { armAudioUnlock } from '../lib/audio-unlock';
 import { parseMsgParam } from '../lib/chat-links';
 import { type ChatSoundKind, chatSound } from '../lib/chat-sound';
+import { covered } from '../lib/covered';
 import { freshMembers } from '../lib/fresh-members';
 import { HouseSession, takeOverNext } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
@@ -52,6 +54,7 @@ import type { DecorHooks } from './Decorate';
 import { DecorUndoBar, MoveBar } from './DecorBars';
 import { DeskInbox, DeskNote } from './DeskNote';
 import { DeskCard, DeskEditPanel, DeskToolbar } from './Desks';
+import { GameInviteLayer } from './GameInvite';
 import { GamesModal } from './Games';
 import { BreakModal, HelpModal } from './HouseHelp';
 import { HouseTitle, ManageMenu } from './HouseTools';
@@ -981,7 +984,7 @@ function HouseShell({ view }: { view: HouseView }) {
   useEffect(
     () =>
       effect(() => {
-        if (!poke.value && !incoming.value && !grpInvite.value) A.SFX.stopRing();
+        if (!poke.value && !incoming.value && !grpInvite.value) A.SFX.stopRing('ring');
       }),
     [],
   );
@@ -1366,6 +1369,18 @@ function HouseShell({ view }: { view: HouseView }) {
     table.value = t.table;
   };
   sitSetRef.current = sitSet;
+  /** Go to the table a friend invited me to: take a free seat, or only watch when it is full. */
+  const enterInvited = (id: string) => {
+    const t = house.tables.value.find((x) => x.table === id);
+    if (!t) return toast('ไม่พบโต๊ะนี้แล้ว');
+    sideOpen.value = false;
+    setCard.value = null;
+    tableSat.current = false;
+    // a chips table asks for a buy-in: the person sits down with its own button, never as a side effect of accepting
+    const chips = gameInfoOfTable(id)?.economy === 'chips';
+    tableOpts.value = t.players.length >= t.seats ? { spectate: true } : chips ? {} : { autoSit: 0 };
+    table.value = id;
+  };
   /** Open the set's game screen to watch only. */
   const watchSet = (id: number) => {
     const piece = house.decor.value.find((d) => d.id === id);
@@ -1620,10 +1635,20 @@ function HouseShell({ view }: { view: HouseView }) {
   const callBig = callOpen.value;
   const quiet = inMeeting || focus.value || callBig || inCall.value || status.value === 'meeting';
   useEffect(() => {
-    world?.setCovered(
-      (tableOpen || callBig || meetingOpen) && !!document.querySelector('.tview, .screen-loading, .world > .call'),
-    );
+    const over =
+      (tableOpen || callBig || meetingOpen) && !!document.querySelector('.tview, .screen-loading, .world > .call');
+    world?.setCovered(over);
+    covered.value = over;
+    // the table's opaque cover hides the weather layer behind it: its animation rests (see life-scene.css)
+    document.documentElement.toggleAttribute('data-tview', tableOpen && over);
   }, [world, tableOpen, callBig, meetingOpen]);
+  useEffect(
+    () => () => {
+      covered.value = false;
+      document.documentElement.removeAttribute('data-tview');
+    },
+    [],
+  );
   /** What the pop-out mini window shows: my mic, who is here, the house name. */
   const pipProps = () => ({
     privacy,
@@ -2848,6 +2873,11 @@ function HouseShell({ view }: { view: HouseView }) {
             </div>
           </div>
         )}
+        <GameInviteLayer
+          house={house}
+          talkBusy={incoming.value > 0 || poke.value > 0 || !!grpInvite.value}
+          onGo={enterInvited}
+        />
         {!simple && myGrp && (
           <div class="livebar grpbar" data-grp={myGrp.id}>
             <div class="lpill">
