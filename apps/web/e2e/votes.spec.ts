@@ -49,9 +49,7 @@ test('a vote switched on for the map shows as a card to everybody, who vote from
 }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านโหวตบนแผนที่');
-  await a.getByRole('button', { name: 'กิจกรรมในบ้าน', exact: true }).first().click();
-  const modal = a.getByRole('dialog', { name: 'กิจกรรมในบ้าน' });
-  await modal.getByRole('button', { name: 'โหวต', exact: true }).click();
+  const modal = await openActivity(a, 'โหวต');
   const pane = modal.locator('.social-pane');
   await pane.getByRole('button', { name: '＋ สร้างใหม่' }).click();
   await pane.getByRole('button', { name: 'ตัวเลือก' }).click();
@@ -67,8 +65,8 @@ test('a vote switched on for the map shows as a card to everybody, who vote from
   const card = b.locator('[data-pmap="card"]');
   await expect(card).toContainText('ไปทะเลไหม');
   await expect(card).toContainText('คุณยังไม่โหวต');
-  await card.getByRole('button', { name: /^ไป\d/ }).click();
-  await expect(card.getByRole('button', { name: /^✓ ไป\d/ })).toHaveAttribute('aria-pressed', 'true');
+  await card.getByRole('button', { name: /^ไป\s*0$/ }).click();
+  await expect(card.getByRole('button', { name: /^✓\s*ไป\s*1$/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(card).not.toContainText('คุณยังไม่โหวต');
   await expect(a.locator('[data-pmap="card"]')).toContainText('1 คนโหวต');
 
@@ -81,9 +79,7 @@ test('a vote switched on for the map shows as a card to everybody, who vote from
   await expect(b.locator('[data-pmap="mini"]')).toBeVisible();
 
   // switching it off takes the card off everybody's map
-  await a.getByRole('button', { name: 'กิจกรรมในบ้าน', exact: true }).first().click();
-  const again = a.getByRole('dialog', { name: 'กิจกรรมในบ้าน' });
-  await again.getByRole('button', { name: 'โหวต', exact: true }).click();
+  const again = await openActivity(a, 'โหวต');
   await again.getByRole('button', { name: /ไปทะเลไหม/ }).click();
   await again.getByRole('switch', { name: 'แสดงบนแผนที่' }).uncheck();
   await expect(b.locator('[data-pmap]')).toHaveCount(0);
