@@ -16,34 +16,30 @@ const MID = { x: Math.round(wing.x + wing.w / 2), y: Math.round(wing.y + wing.h 
 // where a room of her own goes to be in the way of the office: v1 east of the house, v2 on the office's own spot
 const OFFICE = rooms[0]!.rect;
 
-/** Client coordinates of the middle of a map tile; waits until the camera has stopped gliding. */
-async function tilePt(cv: Locator, tx: number, ty: number) {
-  const view = await settledView(cv);
-  const [left, top, sc] = view.split(',').map(Number) as [number, number, number];
-  return { x: left + (tx + 0.5) * 16 * sc, y: top + (ty + 0.5) * 16 * sc, sc, left, top };
-}
-
-/** Pan with the arrow keys until a tile is in the middle of the part of the canvas the side panel leaves free. */
+/** Pan the hand tool by the distance to the target, in CSS pixels. A wide viewport can reach the
+ * camera bounds before the target is exactly centred, so verify visibility instead of panning forever. */
 async function centerOn(page: Page, cv: Locator, tx: number, ty: number) {
   const box = (await cv.boundingBox())!;
-  const goal = { x: box.x + (box.width - 330) / 2, y: box.y + box.height / 2 };
-  for (let i = 0; i < 80; i++) {
-    const p = await tilePt(cv, tx, ty);
-    const key =
-      p.x < goal.x - 25
-        ? 'ArrowLeft'
-        : p.x > goal.x + 25
-          ? 'ArrowRight'
-          : p.y < goal.y - 25
-            ? 'ArrowUp'
-            : p.y > goal.y + 25
-              ? 'ArrowDown'
-              : null;
-    if (!key) return;
-    await page.keyboard.down(key);
-    await page.waitForTimeout(70);
-    await page.keyboard.up(key);
+  const width = box.width - 330; // keep clear of the builder panel
+  const x = box.x + width / 2;
+  const y = box.y + box.height / 2;
+  const offset = async () => {
+    const [left, top, scale] = (await settledView(cv)).split(',').map(Number) as [number, number, number];
+    return { dx: x - (left + (tx + 0.5) * 16 * scale), dy: y - (top + (ty + 0.5) * 16 * scale) };
+  };
+  let pos = await offset();
+  for (let step = 0; step < 6 && Math.hypot(pos.dx, pos.dy) > 25; step++) {
+    const ratio = Math.max(1, Math.abs(pos.dx) / (width * 0.4), Math.abs(pos.dy) / (box.height * 0.4));
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + pos.dx / ratio, y + pos.dy / ratio, { steps: 3 });
+    await page.mouse.up();
+    const next = await offset();
+    if (next.dx === pos.dx && next.dy === pos.dy) break;
+    pos = next;
   }
+  expect(Math.abs(pos.dx)).toBeLessThan(width / 2);
+  expect(Math.abs(pos.dy)).toBeLessThan(box.height / 2);
 }
 
 async function addLand(page: Page, x: number, y: number, w: number, h: number) {
