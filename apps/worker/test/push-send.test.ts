@@ -159,8 +159,8 @@ describe('Web Push: what gets pushed', () => {
     const calls = fakePushService();
     const subA = await subscriberKeys();
     const subB = await subscriberKeys();
-    await subscribe(house.id, a.cookie, subA);
     // room messages are pushed too (see push-room-chat.test.ts); this test is about mentions and thread replies only
+    await subscribe(house.id, a.cookie, { ...subA.json, muted: PUSH_MUTE.rooms });
     await subscribe(house.id, b.cookie, { ...subB.json, muted: PUSH_MUTE.rooms });
     // B writes a message (and so follows replies to it), then leaves
     const wb = await owner(house.id, b.cookie);
