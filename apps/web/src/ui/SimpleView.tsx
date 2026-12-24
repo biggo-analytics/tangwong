@@ -3,19 +3,24 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { CAN_SHARE_SCREEN, type LocalMedia } from '../lib/media';
+import { groupByRoom, ROOM_FACES, ROOM_NAMES } from '../lib/room-people';
 import type { Mesh } from '../lib/rtc';
-import { navigate } from '../lib/store';
+import { me } from '../lib/store';
 import { STATUS_TEXT } from '../world/engine';
 import { whoHearsMe } from '../world/hearing';
 import { ensurePerson } from '../world/people';
 import { Icon, Portrait, Video } from './common';
 import { useFullscreen } from './fullscreen';
+import { LeaveConfirm } from './LeaveConfirm';
 import '../styles/simple.css';
 
 type Room = { id: string; name: string; locked: boolean; meeting: boolean; voice: string };
 
 interface SimpleProps {
   title: string;
+  /** The 2D / simple / 3D picker, kept next to the title like the chip at the top left of the map. */
+  picker: ComponentChildren;
+  /** Buttons on the right of the header. */
   switcher: ComponentChildren;
   house: HouseSession;
   media: LocalMedia;
@@ -64,11 +69,13 @@ function Person({ peer, room, mesh }: { peer: PeerInfo; room?: string; mesh: Mes
 function Directory(p: SimpleProps) {
   const [people, setPeople] = useState(false);
   const roster = p.house.roster.value;
-  const occupied = new Map<string, number>();
-  for (const peer of roster) {
-    const id = p.roomOf(peer.zone);
-    occupied.set(id, (occupied.get(id) ?? 0) + 1);
-  }
+  const self = me.value;
+  const inRoom = groupByRoom(
+    roster,
+    p.roomOf,
+    p.here,
+    self ? { uid: self.uid, name: self.name, look: self.look } : null,
+  );
   const busy = !!(p.pair || p.asking || p.inGroup || p.inCall) || p.house.status.value !== 'open';
   const roomsTitle = (
     <>
@@ -97,7 +104,8 @@ function Directory(p: SimpleProps) {
           <h2>{roomsTitle}</h2>
           {p.rooms.map((room) => {
             const here = p.here === room.id;
-            const count = (occupied.get(room.id) ?? 0) + Number(here);
+            const who = inRoom.get(room.id) ?? [];
+            const count = who.length;
             const icon = roomIcon(room);
             return (
               <button
@@ -119,6 +127,29 @@ function Directory(p: SimpleProps) {
                     {count ? `${count} คน` : 'ว่าง'}
                     {room.voice && ` · ${room.voice}`}
                   </small>
+                  {count > 0 && (
+                    <span class="simple-who">
+                      <span class="simple-faces" aria-hidden="true">
+                        {who.slice(0, ROOM_FACES).map((o) => (
+                          <Portrait
+                            key={o.sid ?? o.uid}
+                            pid={ensurePerson(o.uid, o.name, o.look)}
+                            class={
+                              o.sid !== undefined && o.mic && p.mesh.speaking.value.has(o.sid) ? 'simple-speaking' : ''
+                            }
+                          />
+                        ))}
+                        {count > ROOM_FACES && <i>+{count - ROOM_FACES}</i>}
+                      </span>
+                      <span class="simple-names">
+                        {who
+                          .slice(0, ROOM_NAMES)
+                          .map((o) => o.name)
+                          .join(', ')}
+                        {count > ROOM_NAMES && ' …'}
+                      </span>
+                    </span>
+                  )}
                 </span>
                 {here ? <strong>อยู่ที่นี่</strong> : <Icon name="down" />}
               </button>
@@ -262,6 +293,7 @@ function conversation(p: SimpleProps) {
 
 export function SimpleView(p: SimpleProps) {
   const { media, house, pair, asking, inGroup, inCall } = p;
+  const [leaving, setLeaving] = useState(false);
   const { title, leave, icon, end } = conversation(p);
   // The world's next voice pass may still be pending when a person accepts a direct call.
   const audience = pair
@@ -274,11 +306,18 @@ export function SimpleView(p: SimpleProps) {
   return (
     <div class="simple-view">
       <header class="simple-head">
-        <button type="button" aria-label="กลับหน้าแรก" onClick={() => navigate('/')}>
-          <Icon name="back" />
+        <button
+          type="button"
+          aria-label="ออกจากบ้าน"
+          title="ออกจากบ้าน"
+          aria-haspopup="dialog"
+          onClick={() => setLeaving(true)}
+        >
+          <Icon name="door" />
         </button>
         <h1>{p.title}</h1>
-        {p.switcher}
+        {p.picker}
+        <span class="simple-head-end">{p.switcher}</span>
       </header>
       <div class="simple-body">
         <Cameras audience={audience} media={media} mesh={p.mesh} />
@@ -317,6 +356,7 @@ export function SimpleView(p: SimpleProps) {
         </div>
         <Controls media={media} waiting={!!asking || house.status.value !== 'open'} />
       </footer>
+      {leaving && <LeaveConfirm onClose={() => setLeaving(false)} />}
     </div>
   );
 }

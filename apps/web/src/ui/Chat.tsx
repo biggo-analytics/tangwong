@@ -18,7 +18,7 @@ import { FilesLinks, SearchPane, SearchResults, useSearch } from './ChatFind';
 import { ActivityPane, ThreadsPane } from './ChatOverview';
 import { followLatestOnResize, Md, ThreadPanel, ThreadSum } from './ChatThread';
 import { Icon, Modal, Portrait } from './common';
-import { DayLine, useDayTick } from './DayLine';
+import { DayLine, useCurrentDay, useDayTick } from './DayLine';
 import { DeskWork, deskBody } from './DeskNote';
 import { FileCard, FilesPane } from './Files';
 import { DmNotifyMenu, RoomNotifyMenu } from './RoomNotify';
@@ -319,6 +319,7 @@ export function ChatPanel({
   }, [key]);
 
   useDayTick();
+  useCurrentDay(list);
   const lines: Line[] =
     sel?.k === 'dm'
       ? (house.dmChat.value[sel.uid] ?? [])

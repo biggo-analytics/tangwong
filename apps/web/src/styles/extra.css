@@ -3351,7 +3351,8 @@ fieldset.ringset legend {
   font-size: 16px;
 }
 .callcard .lpill .btn.primary {
-  background: var(--leaf, #2db563);
+  background: var(--leaf-deep, #1a7f43);
+  color: #fff;
 }
 /* Group talk: the member bar sits above the dock; the picker is a checklist. */
 .livebar.grpbar {

@@ -32,12 +32,20 @@
   background: var(--card-2);
 }
 .simple-head h1 {
-  flex: 1;
+  flex: 0 1 auto;
+  min-width: 0;
   font: 600 clamp(18px, 4vw, 22px) var(--f-display);
 }
 .simple-head .view-picker {
+  flex: none;
   min-height: 44px;
   font-size: 15px;
+}
+.simple-head-end {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  margin-inline-start: auto;
 }
 .simple-body {
   display: flex;
@@ -442,4 +450,49 @@
     width: 20px;
     height: 20px;
   }
+}
+
+/* Who is in each room: overlapping portraits (the speaker ringed in green), then the first few names. */
+.simple-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 3px;
+}
+.simple-faces {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.simple-faces .por {
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--card);
+  box-sizing: content-box;
+}
+.simple-faces .por + .por {
+  margin-left: -8px;
+}
+.simple-room[aria-current] .simple-faces .por {
+  border-color: var(--accent-soft);
+}
+.simple-faces .simple-speaking {
+  outline-offset: 0;
+  outline-width: 2px;
+}
+.simple-faces i {
+  margin-left: 4px;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.simple-names {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  color: var(--ink-2);
 }

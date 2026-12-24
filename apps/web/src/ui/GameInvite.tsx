@@ -24,7 +24,7 @@ const stopInvite = () => A.SFX.stopRing('invite');
 const tableLabel = (table: string, summary?: TableSummary) => summary?.name ?? gameInfoOfTable(table)?.name ?? table;
 
 /** A centred dialog over a dimmed backdrop; `Escape` calls `onClose` when given. */
-function Dlg(p: { label: string; onClose?: () => void; children: ComponentChildren }) {
+export function Dlg(p: { label: string; onClose?: () => void; children: ComponentChildren }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = box.current;

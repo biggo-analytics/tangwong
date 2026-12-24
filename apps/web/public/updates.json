@@ -13,6 +13,32 @@
     ]
   },
   {
+    "id": "simple-view-polish",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "แบบง่าย: เห็นว่าใครอยู่ห้องไหน และปุ่มออกจากบ้านถามก่อน",
+      "รายการห้องแสดงรูปและชื่อคนที่อยู่ในแต่ละห้อง ปุ่มมุมมองย้ายมาอยู่ข้างชื่อบ้าน และปุ่มออกจากบ้านเป็นไอคอนประตูที่ถามยืนยันก่อน (ปุ่มบ้านในแผนที่ 2D ก็เหมือนกัน)"
+    ],
+    "en": [
+      "Simple view: see who is in each room, and leaving asks first",
+      "The room list shows the people in each room, the view picker sits beside the house name, and the leave button is a door icon that asks you to confirm (the home button on the 2D map does too)."
+    ]
+  },
+  {
+    "id": "chat-day-pill-listen-button",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ป้ายวันที่ในแชทเหลือป้ายเดียว และปุ่มฟังด้วยอ่านง่ายขึ้น",
+      "เลื่อนแชทย้อนหลังแล้วป้ายวันที่ไม่ซ้อนกันที่ด้านบนอีก เหลือแค่ป้ายของวันที่กำลังอ่าน ปุ่ม ฟังด้วย ใช้ตัวหนังสือสีขาวบนสีเขียวเข้มที่อ่านชัดทั้งโหมดกลางวันและกลางคืน"
+    ],
+    "en": [
+      "One date pill in chat, and a clearer Listen along button",
+      "Scrolling back through chat no longer piles date pills at the top; only the day you are reading stays. The Listen along button uses white text on a deeper green that reads well in day and night themes."
+    ]
+  },
+  {
     "id": "mixer-polish",
     "day": null,
     "kind": "fixed",

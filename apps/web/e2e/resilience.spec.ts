@@ -72,6 +72,7 @@ test('repeated visits release the house socket, map and chat without retaining l
     await page.getByRole('button', { name: /^แชท/ }).click();
     await page.getByRole('button', { name: 'ปิดแชท' }).click();
     await page.getByRole('button', { name: 'กลับหน้าแรก' }).click();
+    await page.getByRole('dialog', { name: 'ออกจากบ้านนี้?' }).getByRole('button', { name: 'ออกจากบ้าน' }).click();
     await expect(home).toBeVisible();
     await expect(page.locator('#wc, .chat')).toHaveCount(0);
     await expect.poll(() => sockets.live).toBe(0);

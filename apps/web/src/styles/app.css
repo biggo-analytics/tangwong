@@ -32,6 +32,8 @@
   --turmeric: #f2b92e;
   --chili: #e5484d;
   --leaf: #2db563;
+  /* a green that carries white text (5.0:1), for filled buttons */
+  --leaf-deep: #1a7f43;
   --leaf-soft: #e2f6ea;
   --sky: #dcebfa;
   --mint: #ddf3e4;
@@ -81,6 +83,7 @@
   --hud-focus-bg: rgba(240, 138, 36, 0.22);
   --hud-focus-ink: #ffb36b;
   --leaf: #4cd483;
+  --leaf-deep: #1a7f43;
   --leaf-soft: #173726;
   --chili: #ff6b6f;
   --sky: #1d2a3e;
