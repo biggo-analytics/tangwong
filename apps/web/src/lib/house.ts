@@ -1185,6 +1185,11 @@ export class HouseSession {
             ms: Math.min(60000, Math.max(0, Math.round(performance.now() - this.attemptAt))),
             reconnect: this.joined,
           });
+        // near messages are not stored, so a reconnect cannot tell who left or erased their data meanwhile: start clean
+        if (this.joined) {
+          this.nearChat.value = [];
+          this.nearTo.value = [];
+        }
         this.joined = true;
         this.binPen = m.bin === true;
         dndUntil.value = m.dnd ?? 0;

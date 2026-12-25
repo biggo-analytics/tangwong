@@ -432,6 +432,26 @@ describe('HouseSession', () => {
     expect(h.nearChat.value).toEqual([]);
   });
 
+  it('starts the near chat clean after a reconnect, since a purge could have been missed meanwhile', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive(welcome);
+    ws.receive({
+      v: 1,
+      t: 'chat',
+      msg: { id: -1, uid: 'x', name: 'x', text: 'x', scope: 'near', at: 1, to: ['me'] },
+    });
+    expect(h.nearChat.value).toHaveLength(1);
+    ws.close(1006);
+    vi.advanceTimersByTime(2000);
+    const ws2 = FakeWebSocket.instances[1]!;
+    ws2.open();
+    ws2.receive(welcome);
+    expect(h.nearChat.value).toEqual([]);
+  });
+
   it('tracks draw & guess and removes deleted files from chat', () => {
     const h = new HouseSession('abcdefghij', 'me');
     h.connect();
