@@ -7039,6 +7039,16 @@ body.pen-page .dock {
   /* the panel is a flex column: only the list gives up height, or the chips get squashed */
   flex: none;
 }
+.rm-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 8px;
+}
+.rm-row .bp-item {
+  flex: 1;
+  min-width: 0;
+}
 .bp-filt {
   display: flex;
   gap: 6px;
@@ -8269,4 +8279,42 @@ body.pen-page .dock {
 .nstest {
   align-self: flex-start;
   min-height: 44px;
+}
+
+.mpick .mhead {
+  padding: 4px 10px 2px;
+  font: 600 11px var(--f-display);
+  color: var(--ink-2);
+  letter-spacing: 0.04em;
+}
+.rl-mentionable {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  padding: 4px 0;
+}
+
+.openroom .ctx small {
+  display: block;
+  opacity: 0.7;
+}
+.openroom .btn + .btn {
+  margin-left: 6px;
+}
+.roomkind label {
+  display: block;
+}
+.cav.gstack {
+  display: inline-flex;
+  width: auto;
+}
+.cav.gstack > * + * {
+  margin-left: -10px;
+}
+.gbar {
+  display: grid;
+  gap: 6px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line, rgba(0, 0, 0, 0.1));
 }

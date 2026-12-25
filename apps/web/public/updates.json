@@ -1,5 +1,83 @@
 [
   {
+    "id": "group-dms",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แชทกลุ่มส่วนตัว 3-8 คน",
+      "กด \"ข้อความใหม่\" แล้วเลือก \"สร้างกลุ่ม\" เพื่อชวนเพื่อนหลายคนคุยกันเอง ตั้งชื่อหรือไม่ตั้งก็ได้ เพิ่มคนได้ถึง 8 คน และใครอยากออกก็ออกได้ เจ้าของบ้านและผู้ดูแลอ่านกลุ่มนี้ไม่ได้"
+    ],
+    "en": [
+      "Private group chats for 3 to 8 people",
+      "Press \"new message\" and choose \"create group\" to chat with several friends. A name is optional, anyone in the group can add people up to 8 and leave when they like. The owner and staff cannot read a group they are not in."
+    ]
+  },
+  {
+    "id": "open-channels",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ห้องแชทเปิด ใครก็สร้างและเข้าร่วมได้",
+      "สมาชิกทุกคนสร้างห้องแชทเปิดได้ พร้อมคำอธิบายสั้น ๆ แล้วดูรายชื่อห้องทั้งหมดเพื่อกดเข้าร่วมหรือออกเองได้ ส่วนห้องส่วนตัวต้องมีสิทธิ์ \"สร้างห้องแชทส่วนตัว\" ที่เจ้าของบ้านให้ได้ในหน้าบทบาท"
+    ],
+    "en": [
+      "Open chat rooms anyone can make and join",
+      "Every member can make an open room with a short description, browse all rooms and join or leave on their own. Private rooms now need the \"create private chat rooms\" permission, which the owner can give in the roles page."
+    ]
+  },
+  {
+    "id": "chat-remind",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เตือนฉันทีหลังจากข้อความ",
+      "กดเมนูที่ข้อความแล้วเลือก \"เตือนฉันทีหลัง\" ถึงเวลาจะขึ้นกระดิ่ง (และแจ้งเตือนบนมือถือถ้าเปิดไว้) กดแล้วกลับไปที่ข้อความนั้น ดูและยกเลิกได้ที่ \"เตือนไว้\" ในกระดิ่ง"
+    ],
+    "en": [
+      "Remind me about a message",
+      "Choose \"Remind me later\" in a message's menu. When it is due it appears in the bell (and on your phone if notifications are on) and takes you back to the message. See and cancel them under the bell."
+    ]
+  },
+  {
+    "id": "chat-schedule",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ตั้งเวลาส่งข้อความในแชท",
+      "กด ▾ ข้างปุ่มส่งแล้วเลือก พรุ่งนี้ 09:00 จันทร์ 09:00 หรือเลือกวันเวลาเอง ล่วงหน้าได้ 30 วัน ข้อความที่รอส่งจะขึ้นแถบสีเหลือง กดแก้หรือยกเลิกได้ก่อนถึงเวลา"
+    ],
+    "en": [
+      "Schedule chat messages to send later",
+      "Press ▾ beside Send and pick tomorrow 09:00, Monday 09:00 or your own date and time, up to 30 days ahead. Waiting messages show in a yellow bar where you can edit or cancel them."
+    ]
+  },
+  {
+    "id": "group-mentions",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "กล่าวถึงเป็นกลุ่มได้ ทั้งคนออนไลน์และบทบาท",
+      "พิมพ์ @ แล้วเลือกจากหมวด กลุ่ม: ทุกคน ออนไลน์ (คนที่เปิดบ้านอยู่ตอนนี้) หรือบทบาทที่เจ้าของเปิดให้กล่าวถึงได้ เจ้าของเปิดได้ที่ตั้งค่าบ้าน บทบาท คนที่อยู่ในกลุ่มและมีสิทธิ์อ่านห้องนั้นจะได้รับแจ้งเหมือนถูกกล่าวถึง เปลี่ยนชื่อบทบาทแล้วข้อความเก่าแสดงชื่อใหม่ทันที"
+    ],
+    "en": [
+      "Mention a whole group: the online or a role",
+      "Type @ and pick from Groups: everyone, online (who has the house open now) or a role the owner made mentionable in the house settings. Members of the group who can read that room get the same alert as a direct mention. A renamed role shows its new name on old messages."
+    ]
+  },
+  {
+    "id": "chat-edit",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แก้ไขข้อความของตัวเองในแชท",
+      "กดเมนูข้อความแล้วเลือก \"แก้ไข\" หรือกด ↑ ในช่องข้อความที่ว่าง ใช้ได้ทั้งห้องแชท แชทส่วนตัว และเธรด ทุกคนจะเห็นข้อความใหม่พร้อมป้าย (แก้ไขแล้ว) การค้นหาและลิงก์อัปเดตตาม"
+    ],
+    "en": [
+      "Edit your own chat messages",
+      "Open the message menu and pick Edit, or press ↑ in an empty box. Works in rooms, private chats and threads. Everyone sees the new text marked (edited), and search and links follow."
+    ]
+  },
+  {
     "id": "do-not-disturb",
     "day": null,
     "kind": "new",

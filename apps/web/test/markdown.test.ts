@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   type Block,
   type Inline,
+  mentionLabel,
   mentionsIn,
+  mentionsMe,
   parseInline,
   parseMarkdown,
   plain,
   safeUrl,
   setMentionNames,
+  setMentionRoles,
 } from '../src/lib/markdown';
 
 const types = (l: Inline[]) => l.map((x) => x.t);
@@ -123,5 +126,30 @@ describe('plain text for previews', () => {
   it('strips markers, names mentions and joins lines', () => {
     setMentionNames((u) => (u === 'u1' ? 'แพรว' : 'สมาชิก'));
     expect(plain('**หนา** `โค้ด` [ลิงก์](https://a.b) <@u1>\n> คำพูด\n```\nx\n```')).toBe('หนา โค้ด ลิงก์ @แพรว คำพูด x');
+  });
+});
+
+describe('group mentions', () => {
+  it('shows live role names and recognises the groups I belong to', () => {
+    let name = 'ทีมครัว';
+    setMentionNames((u) => (u === 'u1' ? 'แพรว' : 'สมาชิก'));
+    setMentionRoles(
+      (id) => (id === 'abc' ? name : undefined),
+      () => ['abc'],
+    );
+    expect(mentionLabel('all', () => '')).toBe('ทุกคน');
+    expect(mentionLabel('here', () => '')).toBe('ออนไลน์');
+    expect(mentionLabel('r_abc', () => '')).toBe('ทีมครัว');
+    expect(mentionLabel('r_zzz', () => '')).toBe('บทบาท');
+    expect(mentionLabel('u1', (u) => u)).toBe('u1');
+    name = 'ทีมใหม่';
+    expect(plain('<@here> <@r_abc> <@u1>')).toBe('@ออนไลน์ @ทีมใหม่ @แพรว');
+    expect(mentionsMe('r_abc', 'me')).toBe(true);
+    expect(mentionsMe('r_other', 'me')).toBe(false);
+    expect(mentionsMe('here', 'me')).toBe(true);
+    expect(mentionsMe('all', 'me')).toBe(true);
+    expect(mentionsMe('me', 'me')).toBe(true);
+    expect(mentionsMe('u2', 'me')).toBe(false);
+    expect(mentionsIn('<@here> <@r_abc>')).toEqual(['here', 'r_abc']);
   });
 });

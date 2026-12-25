@@ -149,6 +149,8 @@ const schemaBefore = {
   moveFused: 32,
   boardCards: 36,
   commentPics: 38,
+  openChannels: 42,
+  groupChats: 44,
 } as const;
 
 /** The fixture restores the earlier tables first. Rewind the marker so the real migrations run on them. */

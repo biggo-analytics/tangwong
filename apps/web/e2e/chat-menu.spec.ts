@@ -31,6 +31,7 @@ test('react, pin, save, forward, mark unread and delete with two people', async 
     'ทำเครื่องหมายว่ายังไม่ได้อ่าน',
     'บันทึกไว้',
     'ปักหมุดไว้ในห้อง',
+    'เตือนฉันทีหลัง',
     'คัดลอกลิงก์',
     'คัดลอกข้อความ',
   ])

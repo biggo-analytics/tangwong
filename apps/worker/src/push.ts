@@ -301,7 +301,10 @@ export const batchText = (line: string, total: number) => (total > 1 ? `${line}\
 /** A short, single-line preview of a chat message. `names` turns `<@uid>` mentions into @name. */
 export function previewOf(text: string, names: (uid: string) => string | undefined): string {
   const flat = text
-    .replace(/<@([A-Za-z0-9_]{1,64})>/g, (_m, uid: string) => `@${uid === 'all' ? 'ทุกคน' : (names(uid) ?? 'สมาชิก')}`)
+    .replace(
+      /<@([A-Za-z0-9_]{1,64})>/g,
+      (_m, uid: string) => `@${uid === 'all' ? 'ทุกคน' : uid === 'here' ? 'ออนไลน์' : (names(uid) ?? 'สมาชิก')}`,
+    )
     .replace(/\s+/g, ' ')
     .trim();
   const chars = [...flat];

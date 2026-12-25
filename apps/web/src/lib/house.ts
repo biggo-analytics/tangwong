@@ -49,6 +49,7 @@ import {
   OP_MOVE_BATCH,
   OP_PEN_RELAY,
   OP_THROW_RELAY,
+  type OpenRoom,
   PERMS,
   type PeerInfo,
   type Perm,
@@ -56,12 +57,14 @@ import {
   type Pin,
   permsOf,
   type Reactions,
+  type Reminder,
   type Role,
   type RoleDef,
   type RoomNotify,
   type RtcSignal,
   roomHears,
   type SavedItem,
+  type SchedItem,
   type SfuMessage,
   type SpaceClientInput,
   type SpaceServerMsg,
@@ -81,7 +84,7 @@ import { trackEvent, trackMessage } from './analytics';
 import { dndUntil } from './dnd';
 import { LiveSocket, readMessage } from './live-socket';
 import { loanText } from './loans';
-import { plain } from './markdown';
+import { mentionLabel, mentionsIn, mentionsMe, plain } from './markdown';
 import {
   addDmMessage,
   addRoomMessage,
@@ -263,6 +266,8 @@ export class HouseSession {
   readonly chat = signal<ChatMsg[]>([]);
   /** Chat rooms this person can see, and the messages of each room once it was opened. */
   readonly channels = signal<Channel[]>([]);
+  /** Every open room of the house, as last asked for (the list of all rooms). */
+  readonly openRooms = signal<OpenRoom[] | null>(null);
   /** Furniture placed in the house. */
   readonly decor = signal<Decor[]>([]);
   /** Land, rooms and corridors built on top of the first house. */
@@ -384,6 +389,8 @@ export class HouseSession {
   /** How loud each chat room is for me (only rooms I set), kept by the server. */
   readonly roomNotify = signal<RoomNotify[]>([]);
   readonly saved = signal<SavedItem[]>([]);
+  /** My messages waiting to be posted. */
+  readonly sched = signal<SchedItem[]>([]);
   readonly marks = signal<UnreadMark[]>([]);
   /** Open a conversation, and scroll to a message in it when `id` is given. */
   readonly jump = signal<{ ch?: number; dm?: string; id?: number } | null>(null);
@@ -418,6 +425,9 @@ export class HouseSession {
   readonly tables = signal<TableSummary[]>([]);
   readonly notices = signal<Notice[]>([]);
   // Until the server lists my visible rooms, never expose cached room names or links.
+  /** What this person asked to be reminded of (read when the bell's list opens). */
+  readonly reminds = signal<Reminder[]>([]);
+
   readonly visibleNotices = computed(() => {
     const allowed = new Set(this.channels.value.map((c) => c.id));
     return this.notices.value.filter((n) => n.target?.k !== 'conv' || !n.target.ch || allowed.has(n.target.ch));
@@ -737,12 +747,14 @@ export class HouseSession {
   private roomHeard(room: number, msg: { uid: string; text: string }) {
     if (msg.uid === this.uid) return;
     if (this.chatOpen && this.viewing === `room:${room}` && this.tabFocused()) return;
-    const tagged = msg.text.includes(`<@${this.uid}>`) || msg.text.includes('<@all>');
-    const mode = this.roomMode(room);
+    const tagged = mentionsIn(msg.text).some((t) => mentionsMe(t, this.uid));
+    // a group chat is heard like private messages: every message, unless its people muted it
+    const mode = this.roomMode(room) ?? (this.channels.peek().find((c) => c.id === room)?.group ? 'all' : undefined);
     if (!roomHears(mode, tagged ? 'tag' : 'plain')) return;
     // a tag already reaches the bell as a mention; a plain message only when the room (or the default) says so
     if (!tagged && (mode === 'all' || (mode === undefined && this.roomNotices.peek()))) {
-      const name = room ? (this.channels.peek().find((c) => c.id === room)?.name ?? `ห้อง ${room}`) : 'ห้องรวม';
+      const chan = this.channels.peek().find((c) => c.id === room);
+      const name = room ? (chan?.group ? 'กลุ่ม' : (chan?.name ?? `ห้อง ${room}`)) : 'ห้องรวม';
       this.setNotices(addRoomMessage(this.notices.peek(), { ch: room, name }, Date.now(), () => ++this.noticeId));
     }
     this.onRoomChat?.({ ch: room, mention: tagged });
@@ -895,7 +907,7 @@ export class HouseSession {
   }
 
   /** Change (or with null, remove) one message wherever it is kept: the house chat, a room or a private conversation. */
-  private patchMsg<T extends { id: number; rx?: Reactions }>(
+  private patchMsg<T extends { id: number; rx?: Reactions; text?: string; edited?: number }>(
     ch: number | undefined,
     dm: string | undefined,
     id: number,
@@ -942,7 +954,27 @@ export class HouseSession {
   }
 
   /** Something new in the activity feed: the bell, and a toast unless that conversation is on screen. */
+  /** A person asked for this one, so no room or chat mute hides it. */
+  private remindNotice(it: ActItem): string | undefined {
+    if (this.notices.peek().some((n) => n.remind === it.id)) return;
+    const name = it.gone ? '' : it.msg.name || 'มีคน';
+    const text = it.gone ? 'เตือน: ข้อความถูกลบแล้ว' : `เตือน: ข้อความจาก ${name}`;
+    this.notify(text, 'info', {
+      remind: it.id,
+      uid: it.actor || undefined,
+      ...(it.gone
+        ? {}
+        : { target: { k: 'conv', ...(it.with !== undefined ? { dm: it.with } : { ch: it.ch ?? 0 }), id: it.msg.id } }),
+    });
+    return text;
+  }
+
   private actAlert(it: ActItem) {
+    if (it.type === 'remind') {
+      const text = this.remindNotice(it);
+      if (text) toast(text, 3500);
+      return;
+    }
     const key = it.with !== undefined ? `dm:${it.with}` : `room:${it.ch ?? 0}`;
     if (it.with === undefined ? !roomHears(this.roomMode(it.ch ?? 0), 'tag') : this.dmMode(it.with) === 'mute') return;
     const online = [...this.ents.values()].find((e) => e.uid === it.actor)?.name;
@@ -950,9 +982,11 @@ export class HouseSession {
     const who = name || 'มีคน';
     const text =
       it.type === 'mention'
-        ? it.msg.text.includes('<@all>') && !it.msg.text.includes(`<@${this.uid}>`)
-          ? `${who} กล่าวถึงทุกคน`
-          : `${who} กล่าวถึงคุณ`
+        ? mentionsIn(it.msg.text).includes(this.uid)
+          ? `${who} กล่าวถึงคุณ`
+          : mentionsIn(it.msg.text).includes('all')
+            ? `${who} กล่าวถึงทุกคน`
+            : `${who} กล่าวถึงกลุ่มของคุณ`
         : it.type === 'reply'
           ? `${who} ตอบในเธรดที่คุณติดตาม`
           : `${who} ${it.emoji ?? ''} ข้อความของคุณ`;
@@ -965,7 +999,7 @@ export class HouseSession {
     const named = it.msg.text.replace(
       /<@([A-Za-z0-9_]{1,64})>/g,
       (_m, uid: string) =>
-        `@${uid === 'all' ? 'ทุกคน' : uid === this.uid ? 'คุณ' : ([...this.ents.values()].find((e) => e.uid === uid)?.name ?? 'สมาชิก')}`,
+        `@${mentionLabel(uid, (u) => (u === this.uid ? 'คุณ' : ([...this.ents.values()].find((e) => e.uid === u)?.name ?? 'สมาชิก')))}`,
     );
     if (it.type !== 'rx' && !(this.chatOpen && this.viewing === key))
       toast(`${text}: ${plain(named).slice(0, 60)}`, 3500);
@@ -995,7 +1029,11 @@ export class HouseSession {
   }
 
   /** Add to the bell (kept on this device); returns the notice's id so it can be changed later. */
-  notify(text: string, kind: Notice['kind'] = 'info', extra: NoticeAbout & Pick<Notice, 'target'> = {}): number {
+  notify(
+    text: string,
+    kind: Notice['kind'] = 'info',
+    extra: NoticeAbout & Pick<Notice, 'target' | 'remind'> = {},
+  ): number {
     const id = ++this.noticeId;
     this.setNotices([{ id, text, at: Date.now(), kind, ...extra }, ...this.notices.value]);
     return id;
@@ -1177,9 +1215,14 @@ export class HouseSession {
           this.dmChat.value = {};
           this.pins.value = { 'room:0': m.pins ?? [] };
           this.saved.value = m.saved ?? [];
+          this.sched.value = m.sched ?? [];
           this.threadStore.value = {};
           this.followed.value = m.threads ?? [];
           this.act.value = m.act ?? { items: [], unread: 0 };
+          this.reminds.value = [];
+          // reminders that came due while this device was away
+          for (const it of [...this.act.value.items].reverse())
+            if (it.type === 'remind' && !it.read) this.remindNotice(it);
           this.roomNotify.value = m.notify ?? [];
           this.marks.value = m.marks ?? [];
           this.notes.value = m.notes;
@@ -1228,6 +1271,9 @@ export class HouseSession {
         this.channels.value = [...this.channels.value.filter((c) => c.id !== m.channel.id), m.channel].sort(
           (a, b) => a.id - b.id,
         );
+        return;
+      case 'ch.all':
+        this.openRooms.value = m.rooms;
         return;
       case 'ch.gone': {
         this.drafts.forgetRoom(m.id);
@@ -1384,6 +1430,8 @@ export class HouseSession {
           const { rx: _old, ...rest } = x;
           return Object.keys(m.rx).length ? { ...rest, rx: m.rx } : rest;
         });
+      case 'msg.edited':
+        return this.patchMsg(m.ch, m.dm, m.id, (x) => ({ ...x, text: m.text, edited: m.edited }));
       case 'msg.gone':
         if (m.dm && this.dms.value.some((d) => d.deskId === m.id))
           this.dms.value = this.dms.value.map((d) => (d.deskId === m.id ? { ...d, deskId: undefined } : d));
@@ -1412,8 +1460,14 @@ export class HouseSession {
       case 'pins':
         this.pins.value = { ...this.pins.value, [m.dm !== undefined ? `dm:${m.dm}` : `room:${m.ch ?? 0}`]: m.pins };
         return;
+      case 'reminds':
+        this.reminds.value = m.items;
+        return;
       case 'saved':
         this.saved.value = m.items;
+        return;
+      case 'sched':
+        this.sched.value = m.items;
         return;
       case 'marks':
         this.marks.value = m.marks;
@@ -1792,6 +1846,8 @@ export class HouseSession {
       }
       case 'error':
         this.lastError.value = m.code;
+        if (m.code === 'too_many_reminds') toast('ตั้งเตือนได้สูงสุด 50 รายการ ยกเลิกรายการเก่าในกระดิ่งก่อน', 3500);
+        if (m.code === 'bad_remind_time') toast('ตั้งเตือนได้เฉพาะเวลาข้างหน้า ไม่เกิน 30 วัน', 3500);
         if (m.code === 'poke_wait' || m.code === 'no_target') this.onPokeError?.(m.code, m.reason);
         if (m.code === 'invite_wait' || m.code === 'no_target' || m.code === 'no_table')
           this.onInviteError?.(m.code, m.reason);

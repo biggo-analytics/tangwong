@@ -301,6 +301,19 @@ export type Stroke = v.InferOutput<typeof StrokeSchema>;
 
 export const CHANNEL_NAME_MAX = 30;
 export const MAX_CHANNELS = 20;
+/** A line about what an open room is for. */
+export const CHANNEL_ABOUT_MAX = 120;
+/** Open rooms one member who may not manage chat can have made at the same time. */
+export const MAX_OPEN_PER_MEMBER = 3;
+/** A private group chat: 3 to 8 people counting the one who made it. */
+export const MIN_GROUP_MEMBERS = 3;
+export const MAX_GROUP_MEMBERS = 8;
+/** Group chats one house keeps at the same time. */
+export const MAX_GROUPS = 100;
+/** Group chats one member may have made at the same time. */
+export const MAX_GROUPS_PER_MEMBER = 20;
+/** What a group without a name of its own is called on the wire (the screen shows the people instead). */
+export const GROUP_DEFAULT_NAME = 'กลุ่มส่วนตัว';
 /** Most furniture pieces a house may hold. */
 export const MAX_DECOR = 300;
 /** How long a deleted piece can be brought back by `decor.undo` (it is forgotten for good after that). */
@@ -398,6 +411,9 @@ const MsgTarget = {
   dm: v.optional(DmUid),
   id: intIn(1, Number.MAX_SAFE_INTEGER),
 };
+/** A message written now to be posted later: at most this far ahead, and at most this many waiting per person. */
+export const SCHED_MAX_AHEAD_MS = 30 * 86_400_000;
+export const SCHED_MAX_PENDING = 20;
 /** Messages per page of history. */
 export const HIST_PAGE = 60;
 export type LinkType = 'gdoc' | 'gsheet' | 'gform' | 'gslide' | 'gdrive' | 'figma' | 'youtube' | 'link';
@@ -459,6 +475,9 @@ export const MAX_REACTIONS = 20;
 /** Most pinned messages per conversation, and most saved messages per person. */
 export const MAX_PINS = 20;
 export const MAX_SAVED = 100;
+/** "เตือนฉันทีหลัง": how far ahead, and how many one person can have waiting. */
+export const REMIND_MAX_AHEAD_MS = 30 * 86_400_000;
+export const REMIND_MAX_PENDING = 50;
 
 /** Client → SpaceDO (JSON). Movement uses the binary format in move.ts. */
 export const SpaceClientSchema = v.variant('t', [
@@ -479,14 +498,30 @@ export const SpaceClientSchema = v.variant('t', [
     also: v.optional(v.boolean()),
   }),
   /** Chat rooms: staff create, edit and delete them and pick who may see each one. */
-  v.object({ v: V, t: v.literal('ch.add'), name: shortText(CHANNEL_NAME_MAX), members: ChannelMembersSchema }),
+  v.object({
+    v: V,
+    t: v.literal('ch.add'),
+    name: shortText(CHANNEL_NAME_MAX),
+    members: ChannelMembersSchema,
+    /** An open room: any member may make one, and anyone may join it. A private room needs `channels.private`. */
+    open: v.optional(v.boolean()),
+    about: v.optional(shortText(CHANNEL_ABOUT_MAX)),
+    /** A private group chat of 3 to 8 people (`members` are the others; the maker is added). */
+    group: v.optional(v.boolean()),
+  }),
   v.object({
     v: V,
     t: v.literal('ch.edit'),
     id: intIn(1, Number.MAX_SAFE_INTEGER),
     name: shortText(CHANNEL_NAME_MAX),
     members: ChannelMembersSchema,
+    about: v.optional(v.union([shortText(CHANNEL_ABOUT_MAX), v.literal('')])),
   }),
+  /** The list of all open rooms, with how many joined and whether I did. */
+  v.object({ v: V, t: v.literal('ch.browse') }),
+  /** Join or leave an open room. */
+  v.object({ v: V, t: v.literal('ch.join'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  v.object({ v: V, t: v.literal('ch.leave'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   v.object({ v: V, t: v.literal('ch.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   /** The history of a room, sent when someone opens it. */
   v.object({ v: V, t: v.literal('ch.sync'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
@@ -505,8 +540,32 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('msg.rx'), ...MsgTarget, emoji: EmojiSchema, on: v.boolean() }),
   v.object({ v: V, t: v.literal('msg.pin'), ...MsgTarget, on: v.boolean() }),
   v.object({ v: V, t: v.literal('msg.save'), ...MsgTarget, on: v.boolean() }),
+  /** Write a message now and have it posted as me at `at` (ms, at most 30 days ahead). `ch`/`dm` name where. */
+  v.object({
+    v: V,
+    t: v.literal('sched.add'),
+    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+    dm: v.optional(DmUid),
+    text: msgBody,
+    at: intIn(0, Number.MAX_SAFE_INTEGER),
+  }),
+  /** Change the text and/or the time of one of my waiting messages. */
+  v.object({
+    v: V,
+    t: v.literal('sched.edit'),
+    id: intIn(1, Number.MAX_SAFE_INTEGER),
+    text: v.optional(msgBody),
+    at: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+  }),
+  /** Throw one of my waiting messages away. */
+  v.object({ v: V, t: v.literal('sched.cancel'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   v.object({ v: V, t: v.literal('msg.unread'), ...MsgTarget }),
   v.object({ v: V, t: v.literal('msg.del'), ...MsgTarget }),
+  /** Change the text of my own message (same checks as posting). Everyone who can read it sees the new text and "edited". */
+  v.object({ v: V, t: v.literal('msg.edit'), ...MsgTarget, text: msgBody }),
+  v.object({ v: V, t: v.literal('msg.remind'), ...MsgTarget, at: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  v.object({ v: V, t: v.literal('remind.cancel'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  v.object({ v: V, t: v.literal('remind.list') }),
   /**
    * Older or newer messages of one conversation (`ch`/`dm` as above). `before`/`after` = a message id to page from,
    * `around` = a page that contains that message (for a link or a search hit); none of them = the latest page.
@@ -1198,6 +1257,8 @@ export interface ChatMsg {
   also?: boolean;
   /** Replies to this message (left out when there are none). */
   th?: ThreadSummary;
+  /** When its writer last changed the text (left out when never). */
+  edited?: number;
 }
 export interface ThreadSummary {
   n: number;
@@ -1223,7 +1284,7 @@ export interface ThreadItem extends ConvRef {
   /** Replies from others since this person last looked. */
   unread: number;
 }
-export type ActType = 'mention' | 'reply' | 'rx';
+export type ActType = 'mention' | 'reply' | 'rx' | 'remind';
 /** One line of the activity feed: someone mentioned you, replied in a thread you follow, or reacted to your message. */
 export interface ActItem extends ConvRef {
   id: number;
@@ -1234,6 +1295,14 @@ export interface ActItem extends ConvRef {
   emoji?: string;
   at: number;
   read: boolean;
+  /** A reminder whose message was deleted before it was due (`msg` is then empty). */
+  gone?: true;
+}
+/** One message this person asked to be reminded of. `msg` is left out once it is deleted or closed to them. */
+export interface Reminder extends ConvRef {
+  id: number;
+  at: number;
+  msg?: QuotedMsg;
 }
 export interface SearchHit extends ConvRef {
   msg: QuotedMsg;
@@ -1258,6 +1327,14 @@ export interface Pin {
   at: number;
 }
 /** A message this person saved: `ch` for house/room messages (0 = whole house), `with` for a private conversation. */
+/** One of my messages that waits to be posted (`ch` 0 is the whole-house chat; `dm` is the other person). */
+export interface SchedItem {
+  id: number;
+  ch?: number;
+  dm?: string;
+  text: string;
+  at: number;
+}
 export interface SavedItem {
   msg: QuotedMsg;
   ch?: number;
@@ -1284,6 +1361,7 @@ export interface DmMsg {
   parent?: number;
   also?: boolean;
   th?: ThreadSummary;
+  edited?: number;
 }
 /** One private conversation as its owner sees it: the other person, the last message and how many are unread. */
 export interface DmSummary {
@@ -1294,12 +1372,27 @@ export interface DmSummary {
   deskId?: number;
 }
 /** A chat room only the members listed (and the house staff) can see. */
+/** One open room in the list of all rooms. */
+export interface OpenRoom {
+  id: number;
+  name: string;
+  about?: string;
+  count: number;
+  joined: boolean;
+}
 export interface Channel {
   id: number;
   name: string;
+  /** For an open room: the people who joined. Only they get its messages. */
   members: string[];
   by: string;
   at: number;
+  /** Any member may find this room in the list of all rooms and join or leave it. Absent means private. */
+  open?: true;
+  /** What the room is for (up to 120 characters). */
+  about?: string;
+  /** A private group chat: only its people read it, and no role (not even seeall) sees it. */
+  group?: true;
 }
 /** A piece of furniture placed in the house; y is the base line, like the map's props. */
 export interface Decor {
@@ -1496,6 +1589,8 @@ export type SpaceServerMsg =
       /** How loud each chat room is for this person (only rooms they set; older servers leave it out). */
       notify?: RoomNotify[];
       saved?: SavedItem[];
+      /** My messages that wait to be posted (older servers leave it out). */
+      sched?: SchedItem[];
       marks?: UnreadMark[];
       /** Sharers who turned off drawing on their share for others (older servers leave it out). */
       penClosed?: number[];
@@ -1585,6 +1680,7 @@ export type SpaceServerMsg =
   | { v: 1; t: 'ch'; channel: Channel }
   /** A room was deleted, or this person may no longer see it. */
   | { v: 1; t: 'ch.gone'; id: number }
+  | { v: 1; t: 'ch.all'; rooms: OpenRoom[] }
   | { v: 1; t: 'ch.chats'; id: number; msgs: ChatMsg[] }
   /** A private message, sent to its two people only. */
   | { v: 1; t: 'dm'; msg: DmMsg }
@@ -1633,10 +1729,15 @@ export type SpaceServerMsg =
   | { v: 1; t: 'chat.notify'; items: RoomNotify[] }
   /** Reactions of one message changed (whole set again). `dm` is the other person, from the receiver's side. */
   | { v: 1; t: 'msg.rx'; ch?: number; dm?: string; id: number; rx: Reactions }
+  /** A message's writer changed its text (`edited` = when). `dm` is the other person, from the receiver's side. */
+  | { v: 1; t: 'msg.edited'; ch?: number; dm?: string; id: number; text: string; edited: number }
+  /** My waiting messages (the whole list; only to my own screens). */
+  | { v: 1; t: 'sched'; items: SchedItem[] }
   /** The pinned messages of one conversation (sent when it is opened and whenever a pin changes). */
   | { v: 1; t: 'pins'; ch?: number; dm?: string; pins: Pin[] }
   /** This person's saved messages and unread markers (only to their own screens). */
   | { v: 1; t: 'saved'; items: SavedItem[] }
+  | { v: 1; t: 'reminds'; items: Reminder[] }
   | { v: 1; t: 'marks'; marks: UnreadMark[] }
   /** A message was deleted. */
   | { v: 1; t: 'msg.gone'; ch?: number; dm?: string; id: number }
