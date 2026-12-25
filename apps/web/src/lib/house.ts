@@ -105,6 +105,7 @@ import {
 import { ChatDrafts } from './pending';
 import { sendQuality } from './quality';
 import { toast } from './store';
+import { TaskInbox } from './task-inbox';
 import { randomKey, storeGet, storeSet } from './util';
 import { voiceLog } from './voicecheck';
 
@@ -266,6 +267,8 @@ export class HouseSession {
   readonly role = signal<Role>('member');
   readonly sid = signal(0);
   readonly roster = signal<PeerInfo[]>([]);
+  /** The task boards (ADR 0038): every `tk.*` message and `tk_*` error goes to this store. */
+  readonly tasks = new TaskInbox((m) => this.send(m as unknown as OutMsg));
   readonly chat = signal<ChatMsg[]>([]);
   /** Messages to the people nearby: kept only in this tab (the server stores none), newest last. */
   readonly nearChat = signal<ChatMsg[]>([]);
@@ -443,7 +446,7 @@ export class HouseSession {
     const allowed = new Set(this.channels.value.map((c) => c.id));
     return this.notices.value.filter((n) => n.target?.k !== 'conv' || !n.target.ch || allowed.has(n.target.ch));
   });
-  readonly unseen = computed(() => unreadCount(this.visibleNotices.value));
+  readonly unseen = computed(() => unreadCount(this.visibleNotices.value) + this.tasks.notices.value.unread);
   /** Rooms left on their default put their messages in the bell too (a choice in the bell's settings). */
   readonly roomNotices = signal(readRoomNotices());
   readonly strokeRev = signal(0);
@@ -1161,6 +1164,7 @@ export class HouseSession {
   }
 
   private handle(m: SpaceServerMsg) {
+    if (this.tasks.handle(m)) return;
     switch (m.t) {
       case 'office.view':
         this.office.value = m.view;
@@ -1196,6 +1200,8 @@ export class HouseSession {
           this.nearChat.value = [];
           this.nearTo.value = [];
         }
+        if (this.joined) this.tasks.reset();
+        this.tasks.loadNotices();
         this.joined = true;
         this.binPen = m.bin === true;
         dndUntil.value = m.dnd ?? 0;

@@ -1,5 +1,18 @@
 [
   {
+    "id": "task-boards",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "บอร์ดงานของบ้าน",
+      "บอร์ดแบบ Trello มีคอลัมน์ การ์ด เช็กลิสต์ ป้าย ความคิดเห็น ตาราง และคลัง แนบไฟล์และรูปได้ ค้นข้ามบอร์ด ย้ายการ์ดข้ามบอร์ด แชร์ลิงก์การ์ด กระดิ่งแจ้งเมื่อถูกมอบหมาย"
+    ],
+    "en": [
+      "Task boards for the house",
+      "Trello-style boards with lists, cards, checklists, labels, comments, a table and an archive. Attach files and pictures, search across boards, move cards between boards, share a card link. The bell tells you about assignments."
+    ]
+  },
+  {
     "id": "share-mic",
     "day": null,
     "kind": "improved",
