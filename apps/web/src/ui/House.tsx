@@ -51,7 +51,7 @@ import { Mesh } from '../lib/rtc';
 import { readSideFold, saveSideFold } from '../lib/side-fold';
 import { staleBusy } from '../lib/stale-build';
 import { chatRoom, forgetHouse, knownHouses, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
-import { replayTour } from '../lib/tour';
+import { replayTour, tourOpen, tourSeen } from '../lib/tour';
 import { fmt, storeGet, storeSet } from '../lib/util';
 import { mountVoiceCheck, voiceLog } from '../lib/voicecheck';
 import { NewDot, SupportDialog } from '../modules/support';
@@ -59,7 +59,6 @@ import { clearDecorUndo, decorResultToast } from '../world/decor-tools';
 import { type Activity, EMOJI, HAMMOCK, ITEMS, type MeetMarks, STATUS_HEX, STATUS_TEXT, World } from '../world/engine';
 import { FLOOR_NAMES, isLevel } from '../world/levels';
 import { ensurePerson, pidOf } from '../world/people';
-import { AwayCard } from './AwayCard';
 import { BellPanel } from './BellPanel';
 import { BoardModal } from './Board';
 import { BoardSetCard } from './BoardSetCard';
@@ -103,11 +102,13 @@ import { lastVisit, SocialNotices } from './SocialNotices';
 import { SpotPicker } from './SpotPicker';
 import { TablePicker, TableRulesModal, TablesModal } from './Tables';
 import { Joystick } from './Touch';
-import { Tour } from './Tour';
 import { chooseDisplay, houseDisplay, ViewPicker } from './ViewPicker';
 import { FxBadge, VoicePop } from './Voice';
 import { VolumeMixer } from './VolumeMixer';
 
+// shown once per person (the tour) or once per visit (the away card): fetched, with their CSS, only when about to show
+const Tour = lazyOf(() => import('./Tour').then((m) => m.Tour), null);
+const AwayCard = lazyOf(() => import('./AwayCard').then((m) => m.AwayCard), null);
 const Subscription = lazyOf(() => import('./Subscription').then((m) => m.Subscription));
 const FestivalPanel = lazyOf(() => import('./FestivalPanel').then((m) => m.FestivalPanel));
 const Activities = lazyOf(() => import('./Activities').then((m) => m.Activities));
@@ -2742,7 +2743,7 @@ function HouseShell({ view }: { view: HouseView }) {
                 กลับมาที่ฉัน
               </button>
             )}
-            {display === 'map' && (
+            {display === 'map' && (!tourSeen() || tourOpen.value) && (
               <Tour
                 world={world}
                 blocked={

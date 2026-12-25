@@ -66,6 +66,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   let plans = 0;
   let festivals = 0;
   let ownerTools = 0;
+  let onceOnly = 0;
   for (const name of fs.readdirSync(path.join(dist, 'assets'))) {
     if (!/\.(js|css)$/.test(name)) continue;
     const bytes = gzipSync(read(`assets/${name}`)).length;
@@ -88,6 +89,14 @@ test('the first page, player client, owner tools, house festivals, optional team
       festivals += bytes;
       continue;
     }
+    // The welcome tour (once per person, ever) and the away card (once per visit, only when something happened) load
+    // with their own CSS at the moment they are about to show, so most visits never fetch them and the service
+    // worker never precaches them. They have their own budget below instead of eating into the main one.
+    if (/^(?:Tour|AwayCard)-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      onceOnly += bytes;
+      continue;
+    }
     // Public pricing and owner billing are independent screens. Opening a house must never fetch them.
     if (/^(?:Pricing|Subscription|plan-copy)-[\w-]+\.(?:js|css)$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
@@ -108,6 +117,7 @@ test('the first page, player client, owner tools, house festivals, optional team
     if (html.includes(`/assets/${name}`)) entry += bytes;
   }
   assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
+  assert.ok(onceOnly <= 12 * 1024, `tour + away card JS + CSS gzip: ${onceOnly} bytes`);
   assert.ok(total <= 600 * 1024, `player JS + CSS gzip: ${total} bytes`);
   assert.ok(workspace > 0 && workspace <= 48 * 1024, `team workspace JS + CSS gzip: ${workspace} bytes`);
   assert.ok(optional > 0 && optional <= 18 * 1024, `on-demand management tools gzip: ${optional} bytes`);

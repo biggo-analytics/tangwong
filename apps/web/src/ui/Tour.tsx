@@ -1,3 +1,4 @@
+import '../styles/tour.css';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { markTourSeen, type TourStep, tourOpen, tourSeen, tourSteps } from '../lib/tour';
 import type { World } from '../world/engine';

@@ -1,3 +1,4 @@
+import '../styles/away-card.css';
 import type { AwayRow, AwayTarget } from '../lib/away';
 import { Icon, Modal } from './common';
 
