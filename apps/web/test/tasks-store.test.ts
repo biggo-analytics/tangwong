@@ -1,5 +1,6 @@
 import type { TkBoardSummary, TkCard } from '@tangwong/protocol';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { TaskInbox } from '../src/lib/task-inbox';
 import { TaskStore } from '../src/lib/tasks';
 import { FakeWebSocket } from './fake-ws';
 
@@ -239,5 +240,56 @@ describe('TaskStore', () => {
     ws.receive({ v: 1, t: 'tk.board.created', board: 10, ref: r2 });
     expect(sent()).toEqual([]);
     expect(store.created.value).toBeNull();
+  });
+});
+
+describe('task inbox', () => {
+  it('keeps notices and a pending link across the first open, reconnect and reopen', () => {
+    const inbox = new TaskInbox((m) => ws.send(JSON.stringify({ v: 1, ...m })));
+    ws.onmessage = (e) => inbox.handle(JSON.parse(e.data as string));
+    inbox.reset();
+    inbox.loadNotices();
+    ws.receive({ v: 1, t: 'tk.notices', items: [], unread: 2, off: ['due'] });
+    ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1)] });
+    inbox.goTo(1, 100);
+    expect(inbox.store).toBeUndefined();
+    expect(inbox.notices.value.unread).toBe(2);
+    const active = inbox.openStore(TaskStore);
+    expect(active.goto.value).toEqual({ board: 1, card: 100 });
+    expect(active.boards.value).toEqual([sum(1)]);
+    expect(active.notices.value.off).toEqual(['due']);
+    ws.receive(board());
+    ws.receive({ v: 1, t: 'tk.notices', items: [], unread: 0, off: [] });
+    expect(inbox.notices.value.unread).toBe(0);
+    inbox.reset();
+    expect(inbox.openStore(TaskStore)).toBe(active);
+    expect(sent()).toEqual([
+      { v: 1, t: 'tk.notices' },
+      { v: 1, t: 'tk.boards' },
+      { v: 1, t: 'tk.open', board: 1 },
+    ]);
+  });
+
+  it('forgets revoked boards before first open and keeps another session isolated', () => {
+    const inbox = new TaskInbox((m) => ws.send(JSON.stringify({ v: 1, ...m })));
+    ws.onmessage = (e) => inbox.handle(JSON.parse(e.data as string));
+    ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1), sum(2)] });
+    ws.receive({ v: 1, t: 'tk.gone', kind: 'board', id: 1 });
+    inbox.reset();
+    inbox.markRead();
+    inbox.setNotify('due', false);
+    expect(sent()).toEqual([
+      { v: 1, t: 'tk.boards' },
+      { v: 1, t: 'tk.notice.read' },
+      { v: 1, t: 'tk.notify', kind: 'due', on: false },
+    ]);
+    expect(inbox.handle({ t: 'error', code: 'other' })).toBe(false);
+    expect(inbox.handle({ t: 'error', code: 'tk_not_found' })).toBe(true);
+    const active = inbox.openStore(TaskStore);
+    expect(active.boards.value).toEqual([sum(2)]);
+    expect(active.error.value).toBe('tk_not_found');
+    const other = new TaskInbox(() => undefined).openStore(TaskStore);
+    expect(other.boards.value).toBeNull();
+    expect(other.error.value).toBeNull();
   });
 });

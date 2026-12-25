@@ -21,6 +21,7 @@ import type {
   TkNotice,
   TkNoticeKind,
 } from '@tangwong/protocol';
+import type { TaskInbox } from './task-inbox';
 
 export type TkMyItem = Extract<TaskServerMsg, { t: 'tk.myitems' }>['items'][number];
 type SearchKeys = {
@@ -94,7 +95,17 @@ export class TaskStore {
   readonly myItems = signal<TkMyItem[] | null>(null);
   /** Checklist items waiting for the card's checklist to exist (one checklist per card in the screen for now). */
   private pendingItems = new Map<number, string[]>();
-  constructor(private readonly out: TkSend) {}
+  private readonly out: TkSend;
+
+  constructor(out: TkSend, inbox?: TaskInbox) {
+    this.out = out;
+    if (inbox) {
+      this.boards = inbox.boards;
+      this.notices = inbox.notices;
+      this.goto = inbox.goto;
+      this.error = inbox.error;
+    }
+  }
 
   /** Send any `tk.*` message (the UI builds the rest of them: labels, fields, checks, members, archive). */
   send(msg: { t: string; [k: string]: unknown }) {

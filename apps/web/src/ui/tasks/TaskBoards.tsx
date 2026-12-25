@@ -1,6 +1,7 @@
 import { effect, signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import type { HouseSession } from '../../lib/house';
+import { TaskStore } from '../../lib/tasks';
 import { Icon, Modal } from '../common';
 import '../../styles/tasks.css';
 import { CardDetail, FieldInput, fieldText } from './CardDetail';
@@ -1676,7 +1677,7 @@ export function TaskBoards({
   house: HouseSession;
   members: { uid: string; name: string }[];
 }) {
-  bind(house.tasks, house.uid, members);
+  bind(house.tasks.openStore(TaskStore), house.uid, members);
   return (
     <Modal open={open} onClose={onClose} icon="check" title="งาน" sub="บอร์ดงานของทีม">
       <Body />

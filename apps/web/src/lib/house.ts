@@ -103,7 +103,7 @@ import {
 import { ChatDrafts } from './pending';
 import { sendQuality } from './quality';
 import { toast } from './store';
-import { TaskStore } from './tasks';
+import { TaskInbox } from './task-inbox';
 import { randomKey, storeGet, storeSet } from './util';
 import { voiceLog } from './voicecheck';
 
@@ -266,7 +266,7 @@ export class HouseSession {
   readonly sid = signal(0);
   readonly roster = signal<PeerInfo[]>([]);
   /** The task boards (ADR 0038): every `tk.*` message and `tk_*` error goes to this store. */
-  readonly tasks = new TaskStore((m) => this.send(m as unknown as OutMsg));
+  readonly tasks = new TaskInbox((m) => this.send(m as unknown as OutMsg));
   readonly chat = signal<ChatMsg[]>([]);
   /** Messages to the people nearby: kept only in this tab (the server stores none), newest last. */
   readonly nearChat = signal<ChatMsg[]>([]);

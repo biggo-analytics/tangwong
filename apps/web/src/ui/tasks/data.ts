@@ -56,7 +56,7 @@ export const whoColor = (uid: string) => {
   return PALETTE[h % PALETTE.length] ?? '#5b6472';
 };
 
-/** Attachments (ADR 0039) live in the house's file store; the bytes are at `/api/houses/:id/task-files/:fid`. */
+/** Attachments (ADR 0041) live in the house's file store; the bytes are at `/api/houses/:id/task-files/:fid`. */
 export const houseId = () => location.pathname.split('/')[2] ?? '';
 export const fileUrl = (id: string | undefined) => (id ? api.taskFileUrl(houseId(), id) : '');
 export const coverUrl = (c: { type: string; val: string }) => (c.type === 'img' ? fileUrl(c.val) : '');
