@@ -1,6 +1,7 @@
 import { SocialActionSchema, type SocialView } from './social';
 
 export * from './social';
+export * from './tasks';
 export * from './votes';
 
 import { LifeActionSchema, type LifeView } from './life';
@@ -39,8 +40,8 @@ import { MUSIC_ADD_MANY_MAX, MUSIC_CHANNEL_MAX, MUSIC_TITLE_MAX, type MusicView,
 import { PEN_MAX, PEN_MAX_COORDS } from './pen';
 import { PREFAB_ID } from './prefab';
 import type { RoleDef } from './roles';
-
 import { type SfuMessage, SfuRequest } from './sfu';
+import { TaskClientSchemas, type TaskServerMsg } from './tasks';
 
 export * from './item-sizes';
 export * from './journal';
@@ -466,6 +467,7 @@ export const SpaceClientSchema = v.variant('t', [
   v.strictObject({ v: V, t: v.literal('life'), action: LifeActionSchema }),
   v.strictObject({ v: V, t: v.literal('office'), action: OfficeActionSchema }),
   SfuRequest,
+  ...TaskClientSchemas,
   /** `ch` picks a chat room (0 or left out = the whole-house chat, as older clients send). */
   v.object({
     v: V,
@@ -1447,6 +1449,7 @@ export interface HouseInfo {
 }
 
 export type SpaceServerMsg =
+  | TaskServerMsg
   | { v: 1; t: 'work'; req: number; items?: WorkItem[]; events?: WorkEvent[]; error?: string }
   | { v: 1; t: 'team.changed'; zone: string; revision?: number }
   | { v: 1; t: 'work.changed'; id?: string }
