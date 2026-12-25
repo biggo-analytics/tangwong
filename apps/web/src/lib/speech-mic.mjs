@@ -1,6 +1,6 @@
 // Same-origin AudioWorklet. The pinned Paxa filter remains available at every device rate.
 import { resampler } from 'poopeyasr-resampler';
-import { micResampler } from './capture-audio';
+import { micResampler, useRustFilter } from './capture-audio';
 
 registerProcessor(
   'standup-mic',
@@ -20,7 +20,7 @@ registerProcessor(
       let filter;
       try {
         const module = options?.processorOptions?.module;
-        if (module) filter = micResampler(module, sampleRate, emit);
+        if (module && useRustFilter(sampleRate)) filter = micResampler(module, sampleRate, emit);
       } catch {
         // Some engines can compile on the page but cannot instantiate inside the worklet.
       }

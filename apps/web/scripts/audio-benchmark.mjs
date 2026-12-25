@@ -16,7 +16,7 @@ const fixtures = {
 };
 
 async function measure({ adapter, reference, binary }) {
-  const { micResampler, captureAudio, referenceAudio } = await import(adapter);
+  const { micResampler, captureAudio, referenceAudio, useRustFilter } = await import(adapter);
   const { resampler } = await import(reference);
   const module = await WebAssembly.compile(Uint8Array.from(atob(binary), (c) => c.charCodeAt(0)));
   const kernel = captureAudio(module);
@@ -73,7 +73,9 @@ async function measure({ adapter, reference, binary }) {
   // Keep the closures in the renderer so module compilation and fixture transfers stay outside the sample.
   function capture(rateIndex, implementation) {
     let total = 0;
-    for (let i = 0; i < 8; i++) total += cases[rateIndex][implementation]().length;
+    // Time the deployed filter choice here. The individual probes above measure both Rust candidates.
+    const filter = useRustFilter(rateIndex === 0 ? 44100 : 48000) ? implementation : 0;
+    for (let i = 0; i < 8; i++) total += cases[rateIndex][filter]().length;
     return total + cases[2][implementation]().length + cases[3][implementation]().length;
   }
   return { results, capture };
@@ -99,8 +101,8 @@ async function threadTimes(client, suite) {
       }
       if (!output[0] || output[0] !== output[1]) throw Error('Different capture lengths');
     }
-    const [js, wasm] = times.map((values) => values.sort((a, b) => a - b)[2]);
-    table.push({ hz, jsCpuMs: +js.toFixed(2), wasmCpuMs: +wasm.toFixed(2), ratio: +(js / wasm).toFixed(2) });
+    const [js, selected] = times.map((values) => values.sort((a, b) => a - b)[2]);
+    table.push({ hz, jsCpuMs: +js.toFixed(2), selectedCpuMs: +selected.toFixed(2), ratio: +(js / selected).toFixed(2) });
   }
   console.log('Renderer thread CPU ms per synthetic 8 s clip, median of 5 pairs. Excludes actual worklet scheduling.');
   console.table(table);

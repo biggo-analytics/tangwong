@@ -75,7 +75,7 @@ The [browser loader](../apps/web/src/lib/browser-wasm.ts) requests separate worl
 
 ## Phase 8 — Microphone processing
 
-[AudioWorklet](../apps/web/src/lib/speech-mic.mjs) converts 44.1 or 48 kHz microphone input to 16 kHz. Other sample rates use the pinned reference filter. A slow download cannot delay capture. The [page](../apps/web/src/lib/meeting-capture.ts) checks mute and cancellation, keeps 200 ms before speech and 600 ms of trailing silence, and caps clips at 8 seconds. Only cloud transcription needs signed little-endian PCM16. Live WebRTC audio bypasses this conversion.
+[AudioWorklet](../apps/web/src/lib/speech-mic.mjs) uses Rust to convert 48 kHz input to 16 kHz. Other sample rates, including 44.1 kHz, use the pinned reference filter. The page can still use Rust for segmentation and PCM16 at any input rate. A slow download cannot delay capture. The [page](../apps/web/src/lib/meeting-capture.ts) checks mute and cancellation, keeps 200 ms before speech and 600 ms of trailing silence, and caps clips at 8 seconds. Only cloud transcription needs signed little-endian PCM16. Live WebRTC audio bypasses this conversion.
 
 ```sh
 pnpm run wasm:build
@@ -94,6 +94,8 @@ For [physical device testing](mobile-qa.en.md), use one already authorized Andro
 In three Node runs, the median ratios of reference time to optimized time were 7.88× for desk links across 300 pieces and 2.04× for occupancy checks on 200 restores. With 50 peers the ratios were 3.27× for Q&A, 1.46× for signups and 9.98× for preparing office messages. Reusing results contributes to the savings. A deletion of 200 ordinary pieces now uses three batched updates instead of 200 individual updates.
 
 In throttled Chrome, processing a synthetic eight-second clip took 221.29 ms of renderer thread CPU time with the reference functions and 94.75 ms with Wasm at 48 kHz. At 44.1 kHz the times were 203.28 and 179.86 ms. Each number is the median of five paired trials after warmup. This measures the filter, segmentation and PCM16 conversion. It excludes real audio thread scheduling, WebRTC and inference. Physical phone energy use remains unmeasured.
+
+The [first CI comparison](https://github.com/biggo-analytics/tangwong/actions/runs/51797592686/job/160133098954) found different results on the hosted runner. At 48 kHz CPU time fell from 303.59 to 94.95 ms, while at 44.1 kHz it rose from 279 to 326.13 ms. Keep the 44.1 kHz Rust filter experimental. The benchmark still compares both candidates individually, then measures the selected combination for an eight-second clip.
 
 ## Build and maintain
 

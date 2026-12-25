@@ -57,7 +57,7 @@ function render(rate, provideModule, input) {
   node.port.onmessage({ data: 'finish' });
   assert.equal(node.process([]), false);
   assert.equal(packets.pop(), null);
-  assert.equal(calls, provideModule && rate !== 32000 ? Math.ceil(input.length / 128) : 0);
+  assert.equal(calls, provideModule && rate === 48000 ? Math.ceil(input.length / 128) : 0);
   return packets;
 }
 
