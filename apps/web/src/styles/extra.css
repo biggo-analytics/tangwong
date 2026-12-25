@@ -654,24 +654,6 @@
   padding: 9px 10px;
   border-radius: 10px;
 }
-.vpop h4 {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.meter {
-  display: block;
-  height: 8px;
-  border-radius: 4px;
-  background: var(--card-2);
-  overflow: hidden;
-}
-.meter i {
-  display: block;
-  height: 100%;
-  background: var(--leaf);
-  transition: width 0.1s;
-}
 .pip.big {
   width: min(900px, calc(100% - 28px));
   height: auto;
@@ -1571,12 +1553,6 @@ video.mirror {
   .t-side {
     display: none;
   }
-}
-.vpop .vrow {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
 }
 fieldset.scope,
 fieldset.rsvp {
@@ -3122,8 +3098,7 @@ form.danger .btn {
   color: var(--hud-ink);
 }
 /* Use relative anchors so panels stay reachable when the map resizes with a panel open. */
-.world > .pop,
-.world > .vpop {
+.world > .pop {
   --panel-width: 300px;
   --edge: min(50%, var(--panel-width) / 2 + 8px);
   left: clamp(var(--edge), var(--anchor, 50%), 100% - var(--edge));
@@ -3131,10 +3106,6 @@ form.danger .btn {
   max-height: calc(100% - var(--panel-bottom) - 8px);
   overflow: auto;
   overscroll-behavior: contain;
-}
-.world > .vpop > * {
-  min-width: 0;
-  flex-shrink: 0;
 }
 .world > .pop.emopop {
   --panel-width: 400px;
@@ -3194,78 +3165,6 @@ form.danger .btn {
   color: var(--ink-3);
 }
 
-/* Voice settings: the size of my voice circle, as four choices. */
-.ringset {
-  display: grid;
-  gap: 6px;
-}
-.ringopts {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-}
-.ringopts button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  height: 68px;
-  padding: 8px 4px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--card);
-  font-size: 12.5px;
-  color: var(--ink-2);
-}
-.ringopts button i {
-  border-radius: 50%;
-  border: 1.5px solid currentColor;
-  background: var(--card-2);
-}
-.ringopts button.on,
-.fxopts button.on,
-.fxtest .btn.on {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--ink);
-  font-weight: 700;
-}
-.ringopts button.on i {
-  background: var(--accent);
-}
-.ringset small {
-  font-size: 12px;
-  color: var(--ink-2);
-}
-/* Voice changer: six choices in a 3 x 2 grid, the listen-back button, and the tag next to a name. */
-.fxopts {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-}
-.fxopts button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 7px 4px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--card);
-  font-size: 12.5px;
-  color: var(--ink-2);
-}
-.fxopts button span {
-  font-size: 20px;
-  line-height: 1.2;
-}
-.fxtest {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
 .fxbadge {
   display: inline-block;
   margin-left: 6px;
@@ -3276,17 +3175,6 @@ form.danger .btn {
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
-}
-
-fieldset.ringset {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-fieldset.ringset legend {
-  padding: 0;
-  margin-bottom: 6px;
 }
 
 /* One-to-one talk: the button in a person's menu, and the bar on top while asking or talking. */
@@ -7041,24 +6929,6 @@ body.pen-page .dock {
   }
 }
 
-/* opened from the dark dock it is dark like the dock's other popovers; from the side panel it stays light */
-:root[data-mode="night"] .vpop.at-dock {
-  color-scheme: dark;
-  --accent: #b8bbff;
-  --accent-ink: #11132a;
-  --accent-soft: #383c64;
-  --danger-ink: #ff9ca6;
-  --success-ink: #7ae2a3;
-  --card: var(--dark);
-  --card-2: rgba(255, 255, 255, 0.08);
-  --ink: var(--on-dark);
-  --ink-2: rgba(242, 243, 250, 0.72);
-  --ink-3: rgba(242, 243, 250, 0.5);
-  --line: rgba(255, 255, 255, 0.12);
-  background: var(--dark);
-  color: var(--on-dark);
-  box-shadow: 0 12px 30px rgba(10, 12, 30, 0.32);
-}
 /* the side panel's tabs live in the rail: the picked one is outlined; the green count is tables with someone sitting */
 .rail-btn.on {
   color: var(--ink);
