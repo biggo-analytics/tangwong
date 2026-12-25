@@ -44,6 +44,8 @@ it('lists notices by day with an unread dot, counts them and goes to the target 
   house.notify('Daily standup เริ่มแล้ว', 'event');
   expect(house.unseen.value).toBe(2);
   show();
+  // shown is read: the count clears at once, the dots stay until the bell is closed
+  expect(house.unseen.value).toBe(0);
   expect(host.querySelector('h4')?.textContent).toBe('วันนี้');
   expect(items()).toHaveLength(2);
   expect(host.querySelectorAll('.bp-dot')).toHaveLength(2);
@@ -54,9 +56,8 @@ it('lists notices by day with an unread dot, counts them and goes to the target 
   act(() => (dm as HTMLElement).click());
   expect(onGo).toHaveBeenCalledWith({ k: 'conv', dm: 'u9' });
   expect(onClose).toHaveBeenCalled();
-  expect(house.unseen.value).toBe(1);
   // the read state survives a reload
-  expect(loadNotices('home', 'me').filter((n) => n.read)).toHaveLength(1);
+  expect(loadNotices('home', 'me').filter((n) => n.read)).toHaveLength(2);
   expect(new HouseSession('home', 'me').notices.value).toHaveLength(2);
 });
 
@@ -75,6 +76,17 @@ it('filters by kind and reads everything at once', () => {
   expect(items()).toHaveLength(3);
   click('อ่านทั้งหมด');
   expect(house.unseen.value).toBe(0);
+  expect(host.querySelectorAll('.bp-dot')).toHaveLength(0);
+});
+
+it('marks what arrives while open as read, and drops the dots on the next opening', () => {
+  house.notify('a', 'dm');
+  show();
+  act(() => void house.notify('b', 'event'));
+  expect(house.unseen.value).toBe(0);
+  expect(host.querySelectorAll('.bp-dot')).toHaveLength(2);
+  act(() => render(null, host));
+  show();
   expect(host.querySelectorAll('.bp-dot')).toHaveLength(0);
 });
 
