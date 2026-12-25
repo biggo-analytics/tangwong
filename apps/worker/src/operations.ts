@@ -9,7 +9,7 @@ import { rememberHouses } from './my-houses';
 import { closeReport, reportImage } from './report-admin';
 
 const report = v.strictObject({
-  category: v.picklist(['bug', 'abuse', 'privacy', 'idea', 'feature']),
+  category: v.picklist(['bug', 'abuse', 'privacy', 'idea']),
   message: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(600)),
 });
 const flag = v.strictObject({ name: v.picklist(FEATURES), enabled: v.boolean() });

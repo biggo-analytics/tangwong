@@ -25,8 +25,6 @@ import {
   encodeMove,
   encodePen,
   encodeThrow,
-  type GhMeet,
-  type GhState,
   HIST_PAGE,
   type HouseBadge,
   type HouseEvent,
@@ -105,7 +103,6 @@ import {
 import { ChatDrafts } from './pending';
 import { sendQuality } from './quality';
 import { toast } from './store';
-import { TaskInbox } from './task-inbox';
 import { randomKey, storeGet, storeSet } from './util';
 import { voiceLog } from './voicecheck';
 
@@ -267,8 +264,6 @@ export class HouseSession {
   readonly role = signal<Role>('member');
   readonly sid = signal(0);
   readonly roster = signal<PeerInfo[]>([]);
-  /** The task boards (ADR 0038): every `tk.*` message and `tk_*` error goes to this store. */
-  readonly tasks = new TaskInbox((m) => this.send(m as unknown as OutMsg));
   readonly chat = signal<ChatMsg[]>([]);
   /** Messages to the people nearby: kept only in this tab (the server stores none), newest last. */
   readonly nearChat = signal<ChatMsg[]>([]);
@@ -446,7 +441,7 @@ export class HouseSession {
     const allowed = new Set(this.channels.value.map((c) => c.id));
     return this.notices.value.filter((n) => n.target?.k !== 'conv' || !n.target.ch || allowed.has(n.target.ch));
   });
-  readonly unseen = computed(() => unreadCount(this.visibleNotices.value) + this.tasks.notices.value.unread);
+  readonly unseen = computed(() => unreadCount(this.visibleNotices.value));
   /** Rooms left on their default put their messages in the bell too (a choice in the bell's settings). */
   readonly roomNotices = signal(readRoomNotices());
   readonly strokeRev = signal(0);
@@ -481,10 +476,6 @@ export class HouseSession {
   readonly feeds = signal<
     Record<string, { on: boolean; cfg: FeedConfig; level: FeedLevel; admin: boolean; member: boolean }>
   >({});
-  /** What the house knows about its GitHub link (and, for a room asked about, that room's feeds): ADR 0040. */
-  readonly gh = signal<GhState | null>(null);
-  /** The chat rooms each meeting room shows GitHub cards from (ADR 0040). */
-  readonly ghMeet = signal<Record<string, GhMeet>>({});
   readonly speechEnabled = signal(false);
   readonly speechMode = signal<'cloud' | 'local'>(
     storeGet<string>('tw-speech-mode', 'cloud') === 'local' ? 'local' : 'cloud',
@@ -1164,7 +1155,6 @@ export class HouseSession {
   }
 
   private handle(m: SpaceServerMsg) {
-    if (this.tasks.handle(m)) return;
     switch (m.t) {
       case 'office.view':
         this.office.value = m.view;
@@ -1200,8 +1190,6 @@ export class HouseSession {
           this.nearChat.value = [];
           this.nearTo.value = [];
         }
-        if (this.joined) this.tasks.reset();
-        this.tasks.loadNotices();
         this.joined = true;
         this.binPen = m.bin === true;
         dndUntil.value = m.dnd ?? 0;
@@ -1305,20 +1293,6 @@ export class HouseSession {
       case 'ch.all':
         this.openRooms.value = m.rooms;
         return;
-      case 'gh.state':
-        this.gh.value = m.state;
-        return;
-      case 'gh.meet':
-        this.ghMeet.value = { ...this.ghMeet.value, [m.meet.room]: m.meet };
-        return;
-      case 'gh.card': {
-        // a GitHub card of a chat room is replaced in place where it already is
-        const room = m.msg.ch ?? 0;
-        const have = this.roomChat.value[room];
-        if (have?.some((c) => c.id === m.msg.id))
-          this.roomChat.value = { ...this.roomChat.value, [room]: have.map((c) => (c.id === m.msg.id ? m.msg : c)) };
-        return;
-      }
       case 'ch.gone': {
         this.drafts.forgetRoom(m.id);
         const { [`room:${m.id}`]: _meta, ...meta } = this.histMeta.value;
@@ -1462,10 +1436,8 @@ export class HouseSession {
               ...this.roomChat.value,
               [room]: [...(this.roomChat.value[room] ?? []), m.msg].slice(-MAX_LOADED),
             };
-          if (!m.msg.gh) {
-            this.countUnread(room, m.msg.uid);
-            this.roomHeard(room, m.msg);
-          }
+          this.countUnread(room, m.msg.uid);
+          this.roomHeard(room, m.msg);
           return;
         }
         if (!this.histMeta.value['room:0']?.newer) this.chat.value = [...this.chat.value, m.msg].slice(-MAX_LOADED);

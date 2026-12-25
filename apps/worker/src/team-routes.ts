@@ -93,23 +93,6 @@ async function connect(c: Context<App>) {
   });
 }
 
-/** The owner starts the house's GitHub link: the same sign-in as a room's, answered by a pick in the house settings. */
-async function githubHomeStart(c: Context<App>) {
-  const { id, s } = await member(c);
-  await limit(c, 'team-write');
-  const grant = c.get('grant');
-  if (!grant || (await grantRevoked(c.env, s.uid, grant))) throw fail(403, 'expired');
-  if (!connectable(c.env).includes('github')) throw fail(404, 'ระบบนี้ยังไม่เปิดให้เชื่อมเอง');
-  if (!(await space(c, id).ghHomeMay(s.uid))) throw fail(403, 'not_allowed');
-  const state = await makeState(c, 'github', id, 'home', s.uid);
-  if (c.env.E2E_FAKE_TEAM) return c.json({ url: `${githubCallbackPath}?code=fake&state=${state}` });
-  const { client_id, slug } = await githubApp(c.env);
-  return c.json({
-    url: `https://github.com/login/oauth/authorize?${new URLSearchParams({ client_id, state, redirect_uri: githubCallbackUrl(c) })}`,
-    install: `https://github.com/apps/${slug}/installations/new`,
-  });
-}
-
 const back = 'ปิดแท็บนี้แล้วกลับไปที่พื้นที่ทีม';
 async function githubCallback(c: Context<App>) {
   await limit(c, 'auth-callback');
@@ -120,10 +103,7 @@ async function githubCallback(c: Context<App>) {
     return c.text(`ยังไม่ได้เชื่อม GitHub ${back} แล้วกด "เชื่อม GitHub" อีกครั้ง`, c.req.query('installation_id') ? 200 : 403);
   if (!code || code.length > 2048) return c.text(`ยกเลิกการเชื่อม GitHub แล้ว ${back}`, 400);
   const house = c.env.SPACE.get(c.env.SPACE.idFromName(state.h));
-  // the house's own link (ADR 0040): only its owner, and the pick is made in the house settings
-  const home = state.z === 'home';
-  if (!(home ? await house.ghHomeMay(state.u) : await house.teamMayConnect(state.u, state.z, 'github')))
-    return c.text(`ไม่มีสิทธิ์เชื่อมห้องนี้ ${back}`, 403);
+  if (!(await house.teamMayConnect(state.u, state.z, 'github'))) return c.text(`ไม่มีสิทธิ์เชื่อมห้องนี้ ${back}`, 403);
   let choices: Awaited<ReturnType<typeof githubRepositories>>;
   try {
     choices = await githubRepositories(c.env, code, githubCallbackUrl(c));
@@ -131,10 +111,6 @@ async function githubCallback(c: Context<App>) {
     return c.text(`ติดต่อ GitHub ไม่สำเร็จ ${back} แล้วลองใหม่`, 503);
   }
   if (!choices.length) return c.text(`ไม่พบ repository ที่คุณมีสิทธิ์ push และติดตั้งแอปไว้ ติดตั้งแอปให้ repository ก่อน แล้ว${back}`);
-  if (home) {
-    if (!(await house.ghHomeStage(state.u, choices))) return c.text(`ไม่มีสิทธิ์เชื่อมบ้านนี้ ${back}`, 403);
-    return c.text('ยืนยันกับ GitHub แล้ว ปิดแท็บนี้แล้วกลับไปที่ตั้งค่าบ้านเพื่อเลือก repository');
-  }
   if (!(await house.teamStageGithub(state.u, state.z, choices))) return c.text(`ไม่มีสิทธิ์เชื่อมห้องนี้ ${back}`, 403);
   return c.text(`ยืนยันกับ GitHub แล้ว ${back} แล้วกด "เลือก repository"`);
 }
@@ -210,7 +186,6 @@ export function teamRoutes(app: Hono<App>) {
   app.get('/api/team/availability/shared', (c) => c.text('แชร์เวลาว่างแล้ว ปิดแท็บนี้และกลับไปที่พื้นที่ทีมได้เลย'));
   app.get('/api/team/availability/cancelled', (c) => c.text('ยังไม่ได้แชร์เวลาว่าง โปรดกลับไปที่พื้นที่ทีม โหลดข้อมูลใหม่และลองอีกครั้ง'));
   app.post('/api/houses/:id/team/:zone/connect', connect);
-  app.post('/api/houses/:id/github/start', githubHomeStart);
   app.get(githubCallbackPath, githubCallback);
   app.post('/api/team/connect/trello', trelloReturn);
   app.post('/api/team/hooks/github-app', appHook);

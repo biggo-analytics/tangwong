@@ -1,13 +1,15 @@
-name: Combined browser transfer check
+name: Voice handoff verification
 on:
   push:
     branches: [chore/measure-browser-kernels]
 permissions:
   contents: read
 jobs:
-  check:
+  voice:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
+    env:
+      TW_E2E_PREBUILT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -15,16 +17,11 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm art --placeholders
       - run: pnpm run wasm:build
-      - name: Measure player and on-demand transfer and enforce all budgets together
-        working-directory: apps/web
-        run: |
-          sed -i '/assert.ok(entry > 0/i\  console.log("All transfer sizes",JSON.stringify({entry,total,monitor,workspace,optional,plans,festivals,ownerTools,githubTools,onceOnly,taskBoards}));' scripts/pwa.test.mjs
-          pnpm run build:verified
-      - name: Check browser types
-        if: ${{ !cancelled() }}
-        working-directory: apps/web
-        run: pnpm exec tsc --noEmit -p .
-      - name: Check the combined browser integration
-        if: ${{ !cancelled() }}
-        working-directory: apps/web
-        run: pnpm exec vitest run test/github-feed-ui.test.tsx test/task-boards-data.test.ts test/tasks-store.test.ts test/hud-room.test.ts test/auto-door.test.ts test/meeting-capture.test.ts
+      - run: pnpm --filter @tangwong/web run build
+      - name: Verify five clean handoffs without Playwright retries
+        env:
+          TW_LOCAL_SFU: "1"
+          E2E_PORT: "8792"
+        run: >-
+          pnpm --filter @tangwong/web e2e e2e/sfu-local.spec.ts --project=chrome
+          --repeat-each=5 --workers=1 --retries=0

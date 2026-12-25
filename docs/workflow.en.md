@@ -114,6 +114,7 @@ gh pr create                                       # or open it on the GitHub we
 | `preview`           | deploys the branch with its own empty data and posts the link on the PR                                                              | no        |
 | CodeQL              | security scan of the code                                                                                                            | no        |
 
+- [Rust portability](../.github/workflows/rust-platforms.yml) runs native tests and builds the three Wasm modules on Windows, Linux ARM64 and macOS when Rust or its build script changes. It also runs every Sunday at 04:17 Bangkok time and on manual dispatch. Linux x64 stays in the required CI suite.
 - PRs from forks receive no CI secrets, so `check` and `e2e` build and test with placeholder art and there is no
   preview. Reviewers check how the change looks with the real art locally.
 - For a browser test failure, download the artifact `playwright-traces-<shard number>` and open it with

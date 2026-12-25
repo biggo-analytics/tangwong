@@ -36,6 +36,19 @@ const sounds = (p: Page, baseline: Counters[] = []) =>
     };
   }, baseline);
 
+// A hung diagnostics call must not consume the remaining test time and hide the original assertion.
+async function bounded<T>(phase: string, task: Promise<T>, ms: number) {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`sfu-local stuck at ${phase}`)), ms);
+  });
+  try {
+    return await Promise.race([task, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // The trace would store nine simultaneous screenshots and raw session descriptions from the service.
 test.use({ trace: 'off' });
 
@@ -52,6 +65,7 @@ if (process.env.TW_LOCAL_SFU === '1')
     const signals: string[][] = [];
     // The test timeout aborts the body without running `catch`, so a hang left no counters and no step. This deadline
     // fires first, names the step that never finished, and lets the diagnostics and the cleanup below run.
+    let failed = false;
     let step = 'start';
     let stop: NodeJS.Timeout | undefined;
     const deadline = new Promise<never>((_, reject) => {
@@ -190,6 +204,8 @@ if (process.env.TW_LOCAL_SFU === '1')
             .toEqual(
               pages.map(() => ({ receiving: 7, audible: 7, playing: 7, forwarded: 0, direct: 7, pcs: 7, mics: 7 })),
             );
+          step = 'release all SFU links before rejoining';
+          await expect.poll(service.remaining, { timeout: 6500 }).toBe(0);
           // Cross the threshold again with working direct links. A cold start alone cannot exercise this handoff.
           step = 'crossing the threshold again';
           const returning = await join('ลม', invitation);
@@ -203,16 +219,24 @@ if (process.env.TW_LOCAL_SFU === '1')
         deadline,
       ]);
     } catch (err) {
+      failed = true;
       console.log('sfu-local step', step);
-      console.log('Local SFU counters', await service.stats(), service.errors);
       for (const seq of signals) console.log('SFU commands', seq.join(' '));
+      const counters = await bounded('diagnostics', service.stats(), 2000).catch(() => 'unavailable');
+      console.log('Local SFU counters', counters, service.errors);
       throw err;
     } finally {
       clearTimeout(stop);
-      await closePeople();
-      await expect
-        .poll(async () => (await service.stats()).tracks, { timeout: 6500 })
-        .toBe(0)
-        .finally(() => service.close());
+      try {
+        try {
+          await bounded('closing participants', closePeople(), 10000);
+          await expect.poll(service.remaining, { timeout: 6500, message: 'release every SFU link' }).toBe(0);
+        } finally {
+          await bounded('closing provider', service.close(), 5000);
+        }
+      } catch (cleanupError) {
+        if (!failed) throw cleanupError;
+        console.log('SFU cleanup also failed after', step);
+      }
     }
   });

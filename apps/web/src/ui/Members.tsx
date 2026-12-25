@@ -10,7 +10,6 @@ import {
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
 import type { HouseSession } from '../lib/house';
-import { lazyOf } from '../lib/lazy';
 import { lazyScreen } from '../lib/lazy-screen';
 import { owedLine } from '../lib/loans';
 import { forgetHouse, me, navigate, toast } from '../lib/store';
@@ -20,8 +19,6 @@ import { useHouseDay, WornBadge } from './Journal';
 import type { RolesDraft } from './RolesPanel';
 import { ThemePicker } from './ThemePicker';
 import '../styles/members.css';
-
-const GithubHouse = lazyOf(() => import('./GithubRooms').then((m) => m.GithubHouse));
 
 export function InviteModal({
   open,
@@ -509,7 +506,6 @@ export function MembersModal(props: {
           <AiReadSwitch on={!!info?.aiRead} houseId={props.houseId} online={connected} />
           {owner && (
             <>
-              <GithubHouse house={house} houseId={props.houseId} />
               <p class="fine">
                 โอนบ้านได้ที่แท็บสมาชิก เลือก “จัดการ” (••• บนมือถือ) แล้วกด “ให้เป็นเจ้าของ” คุณจะเป็นผู้ช่วยดูแลและออกจากบ้านได้
               </p>

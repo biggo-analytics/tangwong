@@ -8,7 +8,7 @@ test('a suggestion with pictures can be sent from inside the house', async ({ br
   const { a } = await twoInHouse(browser, errors, 'บ้านขอปรับปรุง');
   await a.getByRole('button', { name: 'อื่น ๆ', exact: true }).click();
   await a.getByRole('button', { name: /^แจ้งปัญหาหรือขอปรับปรุง/ }).click();
-  const form = a.getByRole('dialog', { name: 'แจ้งปัญหาหรือเสนอไอเดีย' });
+  const form = a.getByRole('dialog', { name: 'แจ้งปัญหาหรือร้องเรียน' });
   await form.getByLabel('หมวดหมู่').selectOption('idea');
   await form.getByLabel('รายละเอียด').fill('อยากได้ปุ่มปรับเสียงเพิ่ม');
 

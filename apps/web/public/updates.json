@@ -26,16 +26,6 @@
     ]
   },
   {
-    "id": "map-hud-room",
-    "day": null,
-    "kind": "fixed",
-    "th": ["เลื่อนแผนที่ให้พ้นปุ่มบนจอได้", "ซูมเข้าแล้วแถวบนของบ้านไม่ติดอยู่ใต้ปุ่มด้านบนอีก เลื่อนเลยขอบแผนที่ได้เท่าที่ปุ่มและแถบล่างบังอยู่"],
-    "en": [
-      "The map can be moved out from under the buttons",
-      "Zoomed in, the top rows of the house are no longer stuck under the top buttons: the map now moves past its edge by as much as the buttons and the bottom bar cover"
-    ]
-  },
-  {
     "id": "task-boards-server",
     "day": null,
     "kind": "improved",
@@ -75,19 +65,6 @@
     ]
   },
   {
-    "id": "sfu-test-watchdog",
-    "day": null,
-    "kind": "fixed",
-    "th": [
-      "การทดสอบห้องประชุมหลายคนบอกจุดที่ค้าง",
-      "ปรับการทดสอบห้องประชุมหลายคนให้หยุดเองและบอกว่าค้างที่ขั้นไหน หากช้าเกินกำหนด จะได้หาสาเหตุได้เร็วขึ้น ไม่กระทบการใช้งานจริง"
-    ],
-    "en": [
-      "The many-person meeting test says where it stalls",
-      "The test for meetings with many people now stops by itself and names the step it was on when it runs too long, so a slow run is easier to trace. Nothing changes in the app."
-    ]
-  },
-  {
     "id": "meeting-feed-members-only",
     "day": null,
     "kind": "fixed",
@@ -98,19 +75,6 @@
     "en": [
       "GitHub cards in a meeting room show only to that room's team",
       "The room's GitHub feed details appear only to people the room is open to. Others in the house do not see them."
-    ]
-  },
-  {
-    "id": "report-feature-request",
-    "day": null,
-    "kind": "improved",
-    "th": [
-      "แจ้งปัญหาหรือเสนอไอเดียได้ในที่เดียว",
-      "เพิ่มหัวข้อ ขอฟีเจอร์ใหม่ ในหน้าแจ้งปัญหา และเรื่องที่ส่งแล้วจะแสดงหัวข้อนี้ทั้งในรายการของคุณและฝั่งผู้ดูแล"
-    ],
-    "en": [
-      "Report an issue or suggest an idea in one place",
-      "The report form has a new Request a feature category, shown on your sent reports and to the team."
     ]
   },
   {
@@ -127,19 +91,6 @@
     ]
   },
   {
-    "id": "vote-add-option",
-    "day": null,
-    "kind": "new",
-    "th": [
-      "โหวตแบบให้คนอื่นเพิ่มตัวเลือกได้",
-      "ตอนสร้างโหวตแบบตัวเลือก เปิดสวิตช์ ให้คนอื่นเพิ่มตัวเลือกได้ แล้วใส่ตัวเลือกแค่ข้อเดียวก็ได้ ทุกคนในบ้านเพิ่มตัวเลือกได้ทั้งในหน้าโหวตและบนการ์ดโหวตบนแผนที่ รวมไม่เกิน 20 ข้อ ใต้ตัวเลือกบอกว่าใครเพิ่ม ถ้าโหวตแบบโชว์ชื่อ คนเพิ่มลบของตัวเองได้ถ้ายังไม่มีใครโหวต คนสร้างลบได้เสมอ"
-    ],
-    "en": [
-      "Votes that let others add options",
-      "Turn on letting others add options when you make a choice vote, and one option is enough. Anyone in the house can add one, up to 20, from the vote page or the map card. Names show under added options if the vote shows names. Adders can drop theirs until it gets votes; the maker always can."
-    ]
-  },
-  {
     "id": "ai-read-only",
     "day": null,
     "kind": "new",
@@ -153,19 +104,6 @@
     ]
   },
   {
-    "id": "github-chat-rooms",
-    "day": null,
-    "kind": "new",
-    "th": [
-      "GitHub เข้าห้องแชทได้หลายห้อง หลาย repo",
-      "เจ้าของบ้านเชื่อม GitHub ครั้งเดียวที่ตั้งค่าบ้าน ห้องแชทเลือก repo ได้หลายตัว แต่ละตัวมีสวิตช์และ branch ของตัวเอง การ์ดหนึ่งใบต่อ PR หรือการรัน ห้องส่วนตัวเห็นเฉพาะคนในห้อง ห้องประชุมเลือกแสดงการ์ดจากหลายห้องแชทและกรองได้"
-    ],
-    "en": [
-      "GitHub in several chat rooms, from several repos",
-      "The owner links GitHub once in House settings. A chat room can take several repos, each with its own switches and branches. One card per PR or run; private rooms show cards only to their people. A meeting room can show cards from several chat rooms and filter them."
-    ]
-  },
-  {
     "id": "team-connect-buttons",
     "day": null,
     "kind": "new",
@@ -176,19 +114,6 @@
     "en": [
       "Connect GitHub and Trello from the team space",
       "A room admin connects in Room settings and picks a repository or board. It only reads, and can be disconnected at any time. The buttons appear once the operator has set this up."
-    ]
-  },
-  {
-    "id": "task-board-attachments",
-    "day": null,
-    "kind": "improved",
-    "th": [
-      "เตรียมพื้นที่เก็บไฟล์แนบในบอร์ดงาน",
-      "เซิร์ฟเวอร์รองรับไฟล์แนบในการ์ดและความคิดเห็นแล้ว ผู้ที่เห็นบอร์ดจึงจะเปิดไฟล์ได้ แต่ละบ้านมีพื้นที่สำหรับไฟล์แนบ 2 GB"
-    ],
-    "en": [
-      "Storage for task board attachments is ready",
-      "The server can now store files attached to cards and comments. Only people who can see the board can open its attachments. Each house has 2 GB of attachment space."
     ]
   },
   {
@@ -215,19 +140,6 @@
     "en": [
       "Private group chats for 3 to 8 people",
       "Press \"new message\" and choose \"create group\" to chat with several friends. A name is optional, anyone in the group can add people up to 8 and leave when they like. The owner and staff cannot read a group they are not in."
-    ]
-  },
-  {
-    "id": "task-boards",
-    "day": null,
-    "kind": "new",
-    "th": [
-      "บอร์ดงานของบ้าน",
-      "บอร์ดแบบ Trello มีคอลัมน์ การ์ด เช็กลิสต์ ป้าย ความคิดเห็น ตาราง และคลัง แนบไฟล์และรูปได้ ค้นข้ามบอร์ด ย้ายการ์ดข้ามบอร์ด แชร์ลิงก์การ์ด กระดิ่งแจ้งเมื่อถูกมอบหมาย"
-    ],
-    "en": [
-      "Task boards for the house",
-      "Trello-style boards with lists, cards, checklists, labels, comments, a table and an archive. Attach files and pictures, search across boards, move cards between boards, share a card link. The bell tells you about assignments."
     ]
   },
   {

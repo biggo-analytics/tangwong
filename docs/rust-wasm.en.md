@@ -97,6 +97,14 @@ In throttled Chrome, processing a synthetic eight-second clip took 221.29 ms of 
 
 The [first CI comparison](https://github.com/biggo-analytics/tangwong/actions/runs/51797592686/job/160133098954) found different results on the hosted runner. At 48 kHz CPU time fell from 303.59 to 94.95 ms, while at 44.1 kHz it rose from 279 to 326.13 ms. Keep the 44.1 kHz Rust filter experimental. The benchmark still compares both candidates individually, then measures the selected combination for an eight-second clip.
 
+### Browser comparison on 26 December 2026
+
+The [hosted comparison](https://github.com/biggo-analytics/tangwong/actions/runs/51821631677/job/160209689301) checked identical results before timing. With 300 pieces in Node, checking 300 restore positions took 3.512 ms with repeated scans, 0.157 ms with a cached row index and 0.045 ms with a packed Wasm batch. Building the snapshot raised the latter two to 0.173 and 0.111 ms. The same TypeScript index handles walking, copying and restore previews. Rebuilding it follows the existing decor list and plant growth schedule. The Worker still decides whether a restore succeeds.
+
+In Chrome with 4× CPU throttling, checking 40 doors and 50 people took 34.6 µs per update initially, 15.6 µs with fewer repeated lock checks and 13.1 µs with Wasm. TypeScript won in the smaller scenes. The browser keeps one loop and checks the rights of each person separately.
+
+For an eight-second synthetic clip, writing frames directly to the cloud PCM16 upload reduced median time with the Rust encoder from 2.705 to 1.890 ms and avoided a 500 KiB float buffer. The local model still receives full-precision samples. These timings exclude the network, recognition and real-device energy use.
+
 ## Build and maintain
 
 Use Node 22+, the repository’s pnpm and [rustup](https://rustup.rs/). The [toolchain file](../apps/worker/rust/rust-toolchain.toml) selects Rust 1.99.0 and `wasm32-unknown-unknown`. The first setup may download the toolchain. The [build](../apps/worker/scripts/build-wasm.mjs) uses Cargo with the lockfile and offline dependency resolution.

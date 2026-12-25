@@ -10,7 +10,7 @@ test('pictures are pasted or dropped into the report form, up to three, and text
   const { a } = await twoInHouse(browser, errors, 'บ้านวางรูป');
   await a.getByRole('button', { name: 'อื่น ๆ', exact: true }).click();
   await a.getByRole('button', { name: /^แจ้งปัญหาหรือขอปรับปรุง/ }).click();
-  const form = a.getByRole('dialog', { name: 'แจ้งปัญหาหรือเสนอไอเดีย' });
+  const form = a.getByRole('dialog', { name: 'แจ้งปัญหาหรือร้องเรียน' });
   const area = form.getByTestId('support-drop');
   const thumbs = form.locator('.support-shots li');
   await expect(area).toContainText('V');

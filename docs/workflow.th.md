@@ -97,6 +97,7 @@ gh pr create                                       # หรือเปิดจ
 | `preview`           | deploy branch นี้โดยแยกข้อมูล (เริ่มว่าง) แล้วแสดงลิงก์ใน PR                                                                                | ไม่        |
 | CodeQL              | สแกนความปลอดภัยของโค้ด                                                                                                              | ไม่        |
 
+- [Rust portability](../.github/workflows/rust-platforms.yml) ทดสอบ Rust และสร้าง Wasm ทั้งสามโมดูลบน Windows, Linux ARM64 และ macOS เมื่อแก้ Rust หรือสคริปต์ build รวมถึงทุกวันอาทิตย์ 04:17 น. ตามเวลาไทย และเมื่อสั่งจากหน้า Actions ส่วน Linux x64 ยังคงอยู่ในชุด CI หลัก
 - PR จาก fork ไม่ได้รับ secret ของ CI จึง build และ test ด้วยภาพตัวแทน (`check` และ `e2e`) และไม่มี preview ผู้รีวิวจะตรวจหน้าตากับภาพจริงในเครื่อง
 - เมื่อการทดสอบเบราว์เซอร์ไม่ผ่าน ให้ดาวน์โหลด artifact `playwright-traces-<หมายเลข shard>` แล้วเปิดด้วย `pnpm --filter @tangwong/web exec playwright show-trace <ไฟล์ zip>`
 - code owner เป็นผู้รีวิว ให้ตอบทุกความเห็น push การแก้ไขเป็น commit ใหม่ แล้วขอรีวิวอีกครั้ง (push ใหม่ยกเลิกการอนุมัติเดิม) ความเห็นที่ขึ้นต้นด้วย `nit:` ไม่บังคับแก้
