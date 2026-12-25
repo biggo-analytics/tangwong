@@ -35,6 +35,7 @@ import {
 import { parseMsgParam } from '../lib/chat-links';
 import { type ChatSoundKind, chatSound } from '../lib/chat-sound';
 import { covered } from '../lib/covered';
+import { dndNote, dndOn } from '../lib/dnd';
 import { freshMembers } from '../lib/fresh-members';
 import { HouseSession, takeOverNext } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
@@ -68,6 +69,7 @@ import type { DecorHooks } from './Decorate';
 import { DecorUndoBar, MoveBar } from './DecorBars';
 import { DeskInbox, DeskNote } from './DeskNote';
 import { DeskCard, DeskEditPanel, DeskToolbar } from './Desks';
+import { DndBar, DndMenu } from './Dnd';
 import { FxBadge } from './FxBadge';
 import { GameInviteLayer } from './GameInvite';
 import { GamesModal } from './Games';
@@ -310,6 +312,8 @@ const HOUSE_ERRORS: Record<string, string> = {
   desk_overlap: 'ทับของอื่น',
   bad_item: 'ของชิ้นนี้วางบนโต๊ะไม่ได้',
   rate_limited: 'ส่งถี่เกินไป รอสักครู่',
+  sched_time: 'ตั้งเวลาได้ตั้งแต่อีกสักครู่ไปจนถึง 30 วันข้างหน้า',
+  sched_full: 'ตั้งเวลาส่งไว้ครบ 20 ข้อความแล้ว ยกเลิกอันเก่าก่อน',
   group_full: 'กลุ่มคุยเต็มแล้ว (สูงสุด 8 คน รวมคนที่ชวนไว้)',
   not_invited: 'ไม่ได้รับเชิญเข้ากลุ่มนี้ หรือกลุ่มจบไปแล้ว',
   not_allowed: 'คุณไม่มีสิทธิ์ทำรายการนี้',
@@ -1126,9 +1130,10 @@ function HouseShell({ view }: { view: HouseView }) {
     house.onPokeReply = (from, ack) => {
       pokedTo.current.delete(from);
       const text = ack ? `${nameOf(from)} รับทราบแล้ว` : `${nameOf(from)} ตอบว่า เดี๋ยวก่อน`;
-      toast(text, 3500);
+      if (!dndOn()) toast(text, 3500);
       house.notify(text, 'info', { who: nameOf(from), uid: house.ents.get(from)?.uid });
     };
+    house.onDndRefused = (until) => toast(until ? `${dndNote(until)} ข้อความยังฝากไว้ในแชทได้` : 'เขาห้ามรบกวนอยู่');
     house.onPokeError = (code, reason) => {
       if (code === 'poke_wait') toast(`เรียกได้อีกครั้งใน ${Number(reason) || 30} วินาที`);
       else if (Date.now() - pokeLast.current < 3000) toast('เรียกไม่ได้ เขาไม่ได้อยู่ในบ้านตอนนี้');
@@ -1139,6 +1144,7 @@ function HouseShell({ view }: { view: HouseView }) {
       house.onPoke = undefined;
       house.onPokeReply = undefined;
       house.onPokeError = undefined;
+      house.onDndRefused = undefined;
     };
   }, [house]);
   const endTalk = () => {
@@ -1194,7 +1200,7 @@ function HouseShell({ view }: { view: HouseView }) {
       })
       .catch(() => undefined);
     house.onLoan = (n) => {
-      toast(loanText(n), 4000);
+      if (!dndOn()) toast(loanText(n), 4000);
       void loadLoans(view.id).catch(() => undefined);
       if (n.ev === 'accept' || n.ev === 'repay') void refreshChips();
     };
@@ -1208,12 +1214,14 @@ function HouseShell({ view }: { view: HouseView }) {
     const hear = (kind: ChatSoundKind) => {
       const r = chatSound(kind, { focus: status.peek() === 'focus', now: Date.now(), lastPop: lastChatPop.current });
       lastChatPop.current = r.lastPop;
+      if (dndOn()) return;
       if (r.play === 'pop') A.SFX.chatPop();
       else if (r.play === 'chime') A.SFX.chatChime();
     };
     house.onDm = (name, text) => {
       hear('dm');
-      toast(`${name}: ${text.slice(0, 60)}`, 3500);
+      // do not disturb: it waits in the bell
+      if (!dndOn()) toast(`${name}: ${text.slice(0, 60)}`, 3500);
     };
     house.onRoomChat = ({ mention }) => hear(mention ? 'mention' : 'room');
     return () => {
@@ -1348,8 +1356,8 @@ function HouseShell({ view }: { view: HouseView }) {
       timer = setTimeout(
         () => {
           house.notify('ถึงเวลา Daily standup แล้ว เข้าห้องประชุมได้เลย', 'event');
-          toast('ถึงเวลา Daily standup แล้ว · กด "เข้าห้อง" ที่การ์ดห้องประชุม', 5000);
-          A.SFX.knock();
+          if (!dndOn()) toast('ถึงเวลา Daily standup แล้ว · กด "เข้าห้อง" ที่การ์ดห้องประชุม', 5000);
+          if (!dndOn()) A.SFX.knock();
           arm();
         },
         Math.max(0, at - Date.now()),
@@ -1579,7 +1587,7 @@ function HouseShell({ view }: { view: HouseView }) {
   // room ownership: the knock sound, being sent back from a locked room, and the house's refusals
   useEffect(() => {
     house.onRoomKnock = () => {
-      A.SFX.knock();
+      if (!dndOn()) A.SFX.knock();
       document.body.dataset.lastSfx = 'knock';
       document.body.dataset.sfxCount = String(Number(document.body.dataset.sfxCount ?? 0) + 1);
     };
@@ -1676,11 +1684,11 @@ function HouseShell({ view }: { view: HouseView }) {
         return;
       case 'whisper':
         locked.value = !locked.value;
-        A.SFX.knock();
+        if (!dndOn()) A.SFX.knock();
         toast(locked.value ? 'ล็อกห้องกระซิบแล้ว คนข้างนอกเข้าไม่ได้และไม่ได้ยินเสียง' : 'ปลดล็อกห้องกระซิบแล้ว');
         return;
       case 'knock':
-        A.SFX.knock();
+        if (!dndOn()) A.SFX.knock();
         if (whisperLocker) {
           house.send({ t: 'knock', to: whisperLocker.sid });
           toast('เคาะประตูแล้ว รอคนข้างในเปิด');
@@ -1740,7 +1748,7 @@ function HouseShell({ view }: { view: HouseView }) {
   /** Lock a meeting room (from inside) or open it (from inside, or staff from anywhere). */
   const lockMeeting = (on: boolean, room: string = house.meetAt.peek()) => {
     house.send({ t: 'mt.lock', on, room });
-    A.SFX.knock();
+    if (!dndOn()) A.SFX.knock();
     toast(on ? 'ล็อกห้องประชุมแล้ว คนข้างนอกต้องเคาะก่อนเข้า' : 'ปลดล็อกห้องประชุมแล้ว');
   };
 
@@ -2821,17 +2829,28 @@ function HouseShell({ view }: { view: HouseView }) {
         {elsewhere && (
           <Modal
             open
-            icon="phone"
-            title={conn === 'busy' ? 'บัญชีนี้ใช้อยู่ที่อีกเครื่อง' : 'ใช้งานอยู่ที่เครื่องอื่น'}
+            title={
+              house.otherTab
+                ? conn === 'busy'
+                  ? 'เปิดอยู่ในแท็บอื่น'
+                  : 'ย้ายไปใช้อีกแท็บแล้ว'
+                : conn === 'busy'
+                  ? 'บัญชีนี้ใช้อยู่ที่อีกเครื่อง'
+                  : 'ใช้งานอยู่ที่เครื่องอื่น'
+            }
             sub={
-              conn === 'busy'
-                ? 'ใช้เครื่องนี้แทนไหม เครื่องเดิมจะหลุดออกจากบ้าน'
-                : 'บัญชีนี้เข้าบ้านจากเครื่องอื่นแล้ว เครื่องนี้ปล่อยไมค์ กล้อง และแชร์จอให้แล้ว'
+              house.otherTab
+                ? conn === 'busy'
+                  ? 'ใช้แท็บนี้แทนไหม แท็บเดิมจะหลุดออกจากบ้าน'
+                  : 'แท็บนี้ปล่อยไมค์ กล้อง และแชร์จอให้แล้ว'
+                : conn === 'busy'
+                  ? 'ใช้เครื่องนี้แทนไหม เครื่องเดิมจะหลุดออกจากบ้าน'
+                  : 'บัญชีนี้เข้าบ้านจากเครื่องอื่นแล้ว เครื่องนี้ปล่อยไมค์ กล้อง และแชร์จอให้แล้ว'
             }
             size="sm"
             onClose={() => navigate('/')}
           >
-            <div class="row" style="gap:8px;justify-content:flex-end">
+            <div class="modal-foot">
               <button type="button" class="btn" onClick={() => navigate('/')}>
                 {conn === 'busy' ? 'ไม่ใช้' : 'กลับหน้าแรก'}
               </button>
@@ -2844,7 +2863,7 @@ function HouseShell({ view }: { view: HouseView }) {
                   location.reload();
                 }}
               >
-                ใช้เครื่องนี้แทน
+                {!house.otherTab ? 'ใช้เครื่องนี้แทน' : conn === 'busy' ? 'ใช้แท็บนี้แทน' : 'ใช้ที่นี่'}
               </button>
             </div>
           </Modal>
@@ -3163,6 +3182,7 @@ function HouseShell({ view }: { view: HouseView }) {
             ))}
           </div>
         )}
+        <DndBar house={house} />
         {pop.value === 'status' && (
           <div class="pop px list statuspop" style={popStyle}>
             <h3>ตั้งสถานะ</h3>
@@ -3181,6 +3201,7 @@ function HouseShell({ view }: { view: HouseView }) {
                 {status.value === s && <Icon name="check" />}
               </button>
             ))}
+            <DndMenu house={house} onDone={() => (pop.value = null)} />
             {status.value === 'meeting' && (
               <label class="meetfocus">
                 <input type="checkbox" checked={focus.value} onChange={() => setFocus(!focus.value)} />
@@ -3887,9 +3908,16 @@ function PersonMenu(props: {
         </button>
       </header>
       {e.uid !== h.uid && <PersonVolume uid={e.uid} name={e.name} />}
+      {e.uid !== h.uid && dndNote(e.dnd) && (
+        <p class="pp-dnd" role="status">
+          <Icon name="moon" />
+          {dndNote(e.dnd)}
+        </p>
+      )}
       <button
         type="button"
         class={`btn sm pp-talk ${props.talking ? 'stop' : 'primary'}`}
+        disabled={!props.talking && !!dndNote(e.dnd)}
         onClick={() => {
           props.onTalk(e.sid);
           props.onClose();
@@ -3901,6 +3929,7 @@ function PersonMenu(props: {
       <button
         type="button"
         class="btn sm pp-talk"
+        disabled={!!dndNote(e.dnd)}
         onClick={() => {
           props.onGroup(e.sid);
           props.onClose();
@@ -3913,6 +3942,7 @@ function PersonMenu(props: {
         type="button"
         class="btn sm pp-talk pp-poke"
         title="ส่งเสียงเรียกให้เขารู้ว่าคุณมองหาเขาอยู่"
+        disabled={!!dndNote(e.dnd)}
         onClick={() => {
           props.onPoke(e.sid);
           props.onClose();

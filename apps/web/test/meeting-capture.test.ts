@@ -1,14 +1,23 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Recognizer } from '@paxalabs/poopeyasr';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { loadAudioModule } from '../src/lib/browser-wasm';
 import type { MicInput } from '../src/lib/media';
 import { startCapture } from '../src/lib/meeting-capture';
 import { borrowModel } from '../src/lib/speech-session';
 
 vi.mock('../src/lib/speech-session', () => ({ borrowModel: vi.fn() }));
+vi.mock('../src/lib/browser-wasm', () => ({ loadAudioModule: vi.fn() }));
+const module = new WebAssembly.Module(readFileSync(join(__dirname, '../src/lib/generated/audio.wasm')));
+const load = vi.mocked(loadAudioModule);
 const borrow = vi.mocked(borrowModel);
 const tick = () => vi.advanceTimersByTimeAsync(0);
 
-beforeEach(() => vi.useFakeTimers());
+beforeEach(() => {
+  vi.useFakeTimers();
+  load.mockResolvedValue(module);
+});
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -23,7 +32,8 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function tap(mode: 'cloud' | 'local' = 'cloud') {
+function tap(mode: 'cloud' | 'local' = 'cloud', rejectModule = false) {
+  const options: AudioWorkletNodeOptions[] = [];
   const track = Object.assign(new EventTarget(), { readyState: 'live', enabled: true, muted: false, stop: vi.fn() });
   const source = { connect: vi.fn(), disconnect: vi.fn() };
   const context = {
@@ -40,7 +50,9 @@ function tap(mode: 'cloud' | 'local' = 'cloud') {
       connect = vi.fn();
       disconnect = vi.fn();
       onprocessorerror = vi.fn();
-      constructor() {
+      constructor(_ctx: unknown, _name: string, opts: AudioWorkletNodeOptions) {
+        options.push(opts);
+        if (rejectModule && opts.processorOptions) throw new Error('clone failed');
         node = this;
       }
     },
@@ -62,6 +74,7 @@ function tap(mode: 'cloud' | 'local' = 'cloud') {
   const audio = (index = 0) => new DataView(submit.mock.calls[index]![0] as ArrayBuffer);
   return {
     ...capture,
+    options,
     get node() {
       return node;
     },
@@ -303,3 +316,35 @@ it.each(['queue', 'timeout', 'processor', 'interruption', 'oversized', 'upload',
     expect(vi.getTimerCount()).toBe(0);
   },
 );
+
+it.each(['offline', 'timeout', 'clone'])('captures through the fallback on %s', async (kind) => {
+  if (kind === 'offline') load.mockRejectedValueOnce(new Error('offline'));
+  if (kind === 'timeout') load.mockReturnValueOnce(deferred<WebAssembly.Module>().promise);
+  const r = tap('cloud', kind === 'clone');
+  await tick();
+  expect(r.source.connect).toHaveBeenCalledOnce();
+  expect(r.options).toHaveLength(kind === 'clone' ? 2 : 1);
+  expect(r.options.at(-1)?.processorOptions).toBeUndefined();
+  r.track.muted = true;
+  r.frames(4, 1);
+  r.track.muted = false;
+  r.frames(1, -0.5);
+  r.frames(6);
+  r.stop();
+  r.send(null);
+  await tick();
+  expect(r.submit).toHaveBeenCalledOnce();
+  expect(r.audio().getInt16(0, true)).toBe(0);
+  expect(r.audio().getInt16(6400, true)).toBe(-16384);
+  expect(r.error).not.toHaveBeenCalled();
+});
+
+it('passes only compiled code to the processor and discards a cancelled partial turn', async () => {
+  const r = tap();
+  await tick();
+  expect(r.options[0]?.processorOptions?.module).toBe(module);
+  r.frames(1, 0.25);
+  r.discard();
+  expect(r.port.postMessage).toHaveBeenCalledExactlyOnceWith('discard');
+  expect(r.submit).not.toHaveBeenCalled();
+});

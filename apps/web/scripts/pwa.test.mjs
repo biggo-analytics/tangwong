@@ -48,11 +48,16 @@ test('Spy props use a versioned, size-limited sheet outside the startup shell', 
 });
 
 test('the full privacy table is available offline as versioned, size-limited data', () => {
-  const rows = fs.readdirSync(path.join(dist, 'assets')).find((name) => /^privacy-rows-[\w-]+\.json$/.test(name));
+  const rows = fs.readdirSync(path.join(dist, 'assets')).find((name) => /^privacy-rows-[\w-]+\.txt$/.test(name));
   assert.ok(rows && read('sw.js').includes(`/assets/${rows}`));
   const table = read(`assets/${rows}`);
-  assert.deepEqual(JSON.parse(table), JSON.parse(read('../src/ui/privacy-rows.json')));
-  assert.ok(gzipSync(table).length <= 11 * 1024);
+  assert.deepEqual(
+    JSON.parse(new TextDecoder('windows-874', { fatal: true }).decode(table)),
+    JSON.parse(read('../src/ui/privacy-rows.json')),
+  );
+  // 12 KiB: the user approved raising this from 10 KiB on 2026-12-25 so the table can describe task boards, near chat
+  // and attachments in full. The table is precached, so the cost is about 2 KB more on each service worker install.
+  assert.ok(gzipSync(table).length <= 12 * 1024);
 });
 
 test('the first page, player client, owner tools, house festivals, optional team workspace, plans and admin monitor stay within their compressed transfer budgets', () => {
@@ -334,4 +339,30 @@ test('the full reaction catalog ships as a versioned, size-limited asset on dema
   const scripts = assets.filter((name) => name.endsWith('.js')).map((name) => read(`assets/${name}`));
   assert.ok(scripts.some((script) => script.includes(url)));
   assert.ok(!scripts.some((script) => script.includes('pray thanks please wai')));
+});
+
+test('browser Rust assets stay lazy, bounded and separate from the Worker and from each other', () => {
+  const shell = read('index.html').toString() + read('sw.js').toString();
+  const assets = fs.readdirSync(path.join(dist, 'assets'));
+  for (const [name, allowed, limit] of [
+    ['world', /^(buffer_ptr$|layout_|world_)/, 48],
+    ['audio', /^audio_/, 40],
+  ]) {
+    const files = assets.filter((f) => f.startsWith(`${name}-`) && f.endsWith('.wasm'));
+    assert.equal(files.length, 1);
+    const file = files[0];
+    assert.ok(!shell.includes(file));
+    const binary = read(`assets/${file}`);
+    assert.ok(binary.length <= limit * 1024, `${name} Wasm: ${binary.length} bytes`);
+    assert.deepEqual(binary, read(`../src/lib/generated/${name}.wasm`));
+    const mod = new WebAssembly.Module(binary);
+    assert.equal(WebAssembly.Module.imports(mod).length, 0);
+    const methods = WebAssembly.Module.exports(mod)
+      .filter((x) => x.kind === 'function')
+      .map((x) => x.name);
+    assert.ok(methods.includes(name === 'world' ? 'world_grid' : 'audio_resample'));
+    for (const method of methods) assert.match(method, allowed);
+  }
+  const worklet = assets.find((f) => /^speech-mic-[\w-]+\.js$/.test(f));
+  assert.ok(worklet && read(`assets/${worklet}`).length < 4096, 'keep Preact out of the audio thread');
 });

@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { DEFAULT_LOOK, type Look } from '@tangwong/protocol';
 import { type Grant, randomId, SESSION_TTL_S } from './auth';
+import * as mcp from './mcp-store';
 import { HISTORY_DAYS, thaiDay } from './metrics';
 
 /**
@@ -28,6 +29,7 @@ export class AccountDO extends DurableObject<Env> {
       CREATE INDEX IF NOT EXISTS line_codes_exp ON line_codes(exp);
       CREATE TABLE IF NOT EXISTS apple_login(id TEXT PRIMARY KEY, sealed TEXT NOT NULL, expires INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS apple_login_exp ON apple_login(expires);`);
+    this.sql.exec(mcp.MCP_SCHEMA);
     // the name the provider shows for a sign-in, so people can tell their linked accounts apart
     const cols = this.sql.exec<{ name: string }>('PRAGMA table_info(identities)').toArray();
     if (!cols.some((c) => c.name === 'label')) this.sql.exec('ALTER TABLE identities ADD COLUMN label TEXT');
@@ -154,7 +156,46 @@ export class AccountDO extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       this.sql.exec('DELETE FROM identities WHERE uid = ?', uid);
       this.sql.exec('DELETE FROM profiles WHERE uid = ?', uid);
+      mcp.mcpForget(this.sql, uid);
     });
+  }
+
+  // ---------- read-only MCP connections (ADR 0036) ----------
+  async mcpRegister(name: string, redirects: string[]) {
+    return mcp.mcpRegister(this.sql, name, redirects, Date.now());
+  }
+  async mcpClient(id: string) {
+    return mcp.mcpClient(this.sql, id);
+  }
+  async mcpCode(a: Parameters<typeof mcp.mcpCode>[1]) {
+    return mcp.mcpCode(this.sql, a, Date.now());
+  }
+  async mcpExchange(a: Parameters<typeof mcp.mcpExchange>[1]) {
+    return mcp.mcpExchange(this.sql, a, Date.now());
+  }
+  async mcpRefresh(a: Parameters<typeof mcp.mcpRefresh>[1]) {
+    return mcp.mcpRefresh(this.sql, a, Date.now());
+  }
+  async mcpAuth(access: string, use?: { house: string; tool: string }) {
+    return mcp.mcpAuth(this.sql, access, Date.now(), use);
+  }
+  async mcpApps(uid: string) {
+    return mcp.mcpApps(this.sql, uid);
+  }
+  async mcpDisconnect(uid: string, id: string) {
+    const mine = mcp.mcpApps(this.sql, uid).some((a) => a.id === id);
+    if (mine) mcp.mcpRevoke(this.sql, id);
+    return mine;
+  }
+  /** Signing out everywhere also cuts every AI connection of the person. */
+  async mcpRevokeAll(uid: string) {
+    mcp.mcpRevokeUser(this.sql, uid, Date.now());
+  }
+  async mcpLeave(uid: string | null, house: string, erase = false) {
+    this.ctx.storage.transactionSync(() => mcp.mcpLeave(this.sql, uid, house, erase));
+  }
+  async mcpAudit(by: { uid: string } | { house: string }, limit: number) {
+    return mcp.mcpAudit(this.sql, by, limit);
   }
 
   /** Keep the profile of a linked account current. Ignored for accounts that never linked a sign-in. */

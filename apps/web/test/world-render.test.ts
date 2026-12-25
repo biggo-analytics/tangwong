@@ -1,5 +1,6 @@
 import { DEFAULT_LOOK } from '@tangwong/protocol';
 import { expect, it, onTestFinished, vi } from 'vitest';
+import * as loader from '../src/lib/browser-wasm';
 import { HouseSession } from '../src/lib/house';
 import { LocalMedia } from '../src/lib/media';
 import { Mesh } from '../src/lib/rtc';
@@ -9,6 +10,7 @@ import { World } from '../src/world/engine';
 /** Exercise the real simulation and frame loop without a server or a wall clock. */
 function phone() {
   vi.useFakeTimers();
+  vi.spyOn(loader, 'worldWasm').mockReturnValue(undefined);
   vi.stubGlobal('matchMedia', () => ({ matches: true }));
   vi.stubGlobal('devicePixelRatio', 3);
   const previous = mode.value;

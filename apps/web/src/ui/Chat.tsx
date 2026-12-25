@@ -1,10 +1,25 @@
-import type { Channel, ChatMsg, DmMsg, Member, Pin, Reactions, SavedItem, ThreadSummary } from '@tangwong/protocol';
+import {
+  type Channel,
+  type ChatMsg,
+  type DmMsg,
+  GROUP_DEFAULT_NAME,
+  MAX_GROUP_MEMBERS,
+  MAX_MSG_CHARS,
+  MENTION_HERE,
+  type Member,
+  MIN_GROUP_MEMBERS,
+  type Pin,
+  type Reactions,
+  roleMention,
+  type SavedItem,
+  type ThreadSummary,
+} from '@tangwong/protocol';
 import { type ComponentChildren, Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { forwardText, msgLink, parseMsgParam } from '../lib/chat-links';
 import type { HouseSession } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
-import { plain, setMentionNames } from '../lib/markdown';
+import { plain, setMentionNames, setMentionRoles } from '../lib/markdown';
 import { chatRoom, me, toast } from '../lib/store';
 import '../styles/votes.css';
 import { dayKey } from '../lib/day-label';
@@ -12,15 +27,20 @@ import { clock, storeGet, storeSet } from '../lib/util';
 import { imagesOf } from '../lib/viewer';
 import { STATUS_HEX, STATUS_TEXT } from '../world/engine';
 import { ensurePerson } from '../world/people';
+import '../styles/near-chat.css';
 import { EmojiPicker, Ico, type MenuItem, MessageMenu, PinBar, quote, ReactionBar } from './ChatActions';
 import { Composer, type ComposerApi } from './ChatComposer';
+import { SchedBar } from './SchedBar';
+import '../styles/chat-sched.css';
 import { FilesLinks, SearchPane, SearchResults, useSearch } from './ChatFind';
 import { ActivityPane, ThreadsPane } from './ChatOverview';
+import '../styles/chat-edit.css';
 import { followLatestOnResize, Md, ThreadPanel, ThreadSum } from './ChatThread';
 import { Icon, Modal, Portrait } from './common';
 import { DayLine, useCurrentDay, useDayTick } from './DayLine';
 import { DeskWork, deskBody } from './DeskNote';
 import { FileCard, FilesPane } from './Files';
+import { RemindDialog, remindWhen } from './Remind';
 import { DmNotifyMenu, RoomNotifyMenu } from './RoomNotify';
 
 const VoteCard = lazyOf(() => import('./Votes').then((m) => m.VoteCard));
@@ -32,13 +52,18 @@ function RoomEditor(props: {
   self: string;
   /** Does this member see every room anyway (the seeall permission)? */
   seesAll: (uid: string) => boolean;
-  onSave: (name: string, members: string[]) => void;
+  /** May this person make a private room? Without it, a new room is always an open one. */
+  canPrivate: boolean;
+  onSave: (name: string, members: string[], open: boolean, about: string) => void;
   onDelete: () => void;
   onCancel: () => void;
 }) {
   const [name, setName] = useState(props.room?.name ?? '');
   const [picked, setPicked] = useState(new Set(props.room?.members ?? [props.self]));
   const [sure, setSure] = useState(false);
+  const [about, setAbout] = useState(props.room?.about ?? '');
+  // an existing room keeps its kind; a new one is private for whoever may make private rooms (as before) and open for everyone else
+  const [open, setOpen] = useState(props.room ? !!props.room.open : !props.canPrivate);
   const toggle = (uid: string) => {
     const next = new Set(picked);
     if (next.has(uid)) next.delete(uid);
@@ -51,7 +76,7 @@ function RoomEditor(props: {
       aria-label={props.room ? `ตั้งค่าห้อง ${props.room.name}` : 'สร้างห้องแชต'}
       onSubmit={(e) => {
         e.preventDefault();
-        if (name.trim()) props.onSave(name.trim(), [...picked]);
+        if (name.trim()) props.onSave(name.trim(), [...picked], open, about.trim());
       }}
     >
       <label>
@@ -63,21 +88,47 @@ function RoomEditor(props: {
           onInput={(e) => setName((e.target as HTMLInputElement).value)}
         />
       </label>
-      <fieldset>
-        <legend>ใครเห็นห้องนี้ได้บ้าง</legend>
-        <ul>
-          {props.members.map((m) => (
-            <li key={m.uid}>
-              <label>
-                <input type="checkbox" checked={picked.has(m.uid)} onChange={() => toggle(m.uid)} />
-                {m.uid === props.self ? `${m.name} (คุณ)` : m.name}
-                {props.seesAll(m.uid) && <small>ผู้ดูแล เห็นทุกห้อง</small>}
-              </label>
-            </li>
-          ))}
-        </ul>
-      </fieldset>
-      <p class="hint">เจ้าของบ้านและผู้ดูแลเห็นทุกห้องเสมอ คนที่ไม่ได้เลือกจะไม่เห็นแม้แต่ชื่อห้อง</p>
+      <label>
+        ห้องนี้ไว้ทำอะไร (ไม่บังคับ)
+        <input
+          value={about}
+          maxLength={120}
+          placeholder="เช่น คุยเรื่องงานออกแบบ"
+          onInput={(e) => setAbout((e.target as HTMLInputElement).value)}
+        />
+      </label>
+      {!props.room && props.canPrivate && (
+        <fieldset class="roomkind">
+          <legend>แบบของห้อง</legend>
+          <label>
+            <input type="radio" name="roomkind" checked={open} onChange={() => setOpen(true)} />
+            ห้องเปิด ใครในบ้านก็เห็นและเข้าร่วมเองได้
+          </label>
+          <label>
+            <input type="radio" name="roomkind" checked={!open} onChange={() => setOpen(false)} />
+            ห้องส่วนตัว เห็นเฉพาะคนที่เลือก
+          </label>
+        </fieldset>
+      )}
+      {open ? (
+        <p class="hint">ห้องเปิด: ใครในบ้านก็เห็นรายชื่อห้องและกดเข้าร่วมหรือออกเองได้ ข้อความส่งถึงคนที่เข้าร่วมแล้ว</p>
+      ) : (
+        <fieldset>
+          <legend>ใครเห็นห้องนี้ได้บ้าง</legend>
+          <ul>
+            {props.members.map((m) => (
+              <li key={m.uid}>
+                <label>
+                  <input type="checkbox" checked={picked.has(m.uid)} onChange={() => toggle(m.uid)} />
+                  {m.uid === props.self ? `${m.name} (คุณ)` : m.name}
+                  {props.seesAll(m.uid) && <small>ผู้ดูแล เห็นทุกห้อง</small>}
+                </label>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
+      )}
+      {!open && <p class="hint">เจ้าของบ้านและผู้ดูแลเห็นทุกห้องเสมอ คนที่ไม่ได้เลือกจะไม่เห็นแม้แต่ชื่อห้อง</p>}
       <div class="roomedit-acts">
         {props.room &&
           (sure ? (
@@ -101,10 +152,83 @@ function RoomEditor(props: {
   );
 }
 
+/** A group chat's settings: rename it, add people (up to 8), or leave. Nobody removes another person. */
+function GroupEditor(props: {
+  room: Channel;
+  members: Member[];
+  self: string;
+  onSave: (name: string, added: string[]) => void;
+  onLeave: () => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState(props.room.name);
+  const [added, setAdded] = useState<string[]>([]);
+  const [sure, setSure] = useState(false);
+  const inGroup = new Set(props.room.members);
+  const room = MAX_GROUP_MEMBERS - props.room.members.length;
+  return (
+    <form
+      class="roomedit"
+      aria-label="ตั้งค่ากลุ่ม"
+      onSubmit={(e) => {
+        e.preventDefault();
+        props.onSave(name.trim() || GROUP_DEFAULT_NAME, added);
+      }}
+    >
+      <label>
+        ชื่อกลุ่ม
+        <input value={name} maxLength={30} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+      </label>
+      <fieldset>
+        <legend>
+          คนในกลุ่ม {props.room.members.length} คน (เพิ่มได้อีก {room} คน)
+        </legend>
+        <ul>
+          {props.members.map((m) => (
+            <li key={m.uid}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={inGroup.has(m.uid) || added.includes(m.uid)}
+                  disabled={inGroup.has(m.uid) || (!added.includes(m.uid) && added.length >= room)}
+                  onChange={() =>
+                    setAdded(added.includes(m.uid) ? added.filter((u) => u !== m.uid) : [...added, m.uid])
+                  }
+                />
+                {m.uid === props.self ? `${m.name} (คุณ)` : m.name}
+              </label>
+            </li>
+          ))}
+        </ul>
+      </fieldset>
+      <p class="hint">คนที่เพิ่มใหม่จะอ่านข้อความเก่าของกลุ่มได้ด้วย เจ้าของบ้านและผู้ดูแลอ่านกลุ่มนี้ไม่ได้</p>
+      <div class="roomedit-acts">
+        {sure ? (
+          <button type="button" class="btn sm stop" onClick={props.onLeave}>
+            ยืนยันออกจากกลุ่ม
+          </button>
+        ) : (
+          <button type="button" class="btn sm" onClick={() => setSure(true)}>
+            ออกจากกลุ่ม
+          </button>
+        )}
+        <span />
+        <button type="button" class="btn sm" onClick={props.onCancel}>
+          ยกเลิก
+        </button>
+        <button type="submit" class="btn sm primary">
+          บันทึก
+        </button>
+      </div>
+    </form>
+  );
+}
+
 type Sel =
   | { k: 'room'; id: number }
   | { k: 'dm'; uid: string }
   | { k: 'pick' }
+  | { k: 'browse' }
   | { k: 'files' }
   | { k: 'saved' }
   | { k: 'threads' }
@@ -131,6 +255,7 @@ type Line = Pick<DmMsg, 'id' | 'uid' | 'text' | 'at'> & {
   parent?: number;
   also?: boolean;
   th?: ThreadSummary;
+  edited?: number;
 };
 const OFFLINE_HEX = '#C7C3D6';
 /** A phone, or a chat panel too narrow for two columns, shows one pane at a time. */
@@ -229,6 +354,48 @@ function ForwardDialog(props: {
   );
 }
 
+/** "ส่งถึง: [face] ตุ่น … (2 คน)", live as people walk in and out of range; red when nobody is near. */
+function NearTo({
+  people,
+  pid,
+}: {
+  people: { uid: string; name: string; sid: number }[];
+  pid: (uid: string, name: string) => string;
+}) {
+  if (!people.length)
+    return (
+      <p class="near-to none" role="status">
+        ไม่มีใครอยู่ใกล้คุณ ข้อความจะไม่ถึงใคร
+      </p>
+    );
+  return (
+    <p class="near-to" role="status">
+      <span>ส่งถึง:</span>
+      {people.map((p) => (
+        <span class="nwho" key={p.sid}>
+          <Portrait pid={pid(p.uid, p.name)} />
+          {p.name}
+        </span>
+      ))}
+      <span>({people.length} คน)</span>
+    </p>
+  );
+}
+
+/** "ถึง N คน" on a message to the people nearby; a tap shows who got it. */
+function NearReach({ to, self, nameOf }: { uid: string; to: string[]; self: string; nameOf: (uid: string) => string }) {
+  const [open, setOpen] = useState(false);
+  const names = to.map((u) => (u === self ? 'คุณ' : nameOf(u)));
+  return (
+    <>
+      <button type="button" class="near-reach" aria-expanded={open} onClick={() => setOpen(!open)}>
+        ถึง {to.length} คน
+      </button>
+      {open && <div class="near-reached">{names.length ? `ส่งถึง: ${names.join(', ')}` : 'ไม่มีใครได้รับ'}</div>}
+    </>
+  );
+}
+
 export function ChatPanel({
   house,
   members: everyone,
@@ -257,12 +424,18 @@ export function ChatPanel({
   const [sel, setSel] = useState<Sel>(() => (isNarrow(window.innerWidth - 28) ? null : { k: 'room', id: 0 }));
   const [scope, setScope] = useState<'all' | 'near'>('all');
   const [editing, setEditing] = useState<'new' | number | null>(null);
+  // "new message" can pick several people for a group chat
+  const [grpPick, setGrpPick] = useState<string[] | null>(null);
+  const [grpName, setGrpName] = useState('');
   const [find, setFind] = useState('');
   const [over, setOver] = useState(false);
   // files chosen, pasted or dropped wait here (per conversation) until Send
   const [menu, setMenu] = useState<{ m: Line; x: number; y: number; inThread: boolean } | null>(null);
   const [picking, setPicking] = useState<{ m: Line; x: number; y: number } | null>(null);
   const [forwardOf, setForwardOf] = useState<Line | null>(null);
+  /** The message of mine being edited in place, and what is typed so far. */
+  const [editMsg, setEditMsg] = useState<{ id: number; text: string } | null>(null);
+  const [remindOf, setRemindOf] = useState<Line | null>(null);
   const [flash, setFlash] = useState(0);
   const [tab, setTab] = useState<'msgs' | 'files'>('msgs');
   const [convSearch, setConvSearch] = useState(false);
@@ -281,12 +454,15 @@ export function ChatPanel({
   };
   const list = useRef<HTMLOListElement>(null);
   const findBox = useRef<HTMLInputElement>(null);
-  const rooms = house.channels.value;
+  const allRooms = house.channels.value;
+  // group chats sit with the private messages, not in the list of rooms
+  const rooms = allRooms.filter((c) => !c.group);
+  const groups = allRooms.filter((c) => c.group);
   const roomId = sel?.k === 'room' ? sel.id : -1;
   useEffect(() => {
     chatRoom.value = Math.max(0, roomId);
   }, [roomId]);
-  const current = rooms.find((c) => c.id === roomId);
+  const current = allRooms.find((c) => c.id === roomId);
   const peerUid = sel?.k === 'dm' ? sel.uid : '';
   const self = me.value!;
   const byUid = new Map(everyone.map((m) => [m.uid, m]));
@@ -360,6 +536,10 @@ export function ChatPanel({
   useEffect(() => {
     for (const c of rooms) if (!house.roomChat.value[c.id]) house.send({ t: 'ch.sync', id: c.id });
   }, [rooms.length, house.status.value]);
+  // Fetch a group's history when opened, even if a live message arrived before the first sync.
+  useEffect(() => {
+    if (current?.group && key && !house.histMeta.value[key]) house.send({ t: 'ch.sync', id: current.id });
+  }, [current?.group, key, house.status.value]);
   useEffect(() => {
     if (peerUid && !house.dmChat.value[peerUid]) house.send({ t: 'dm.sync', with: peerUid });
   }, [peerUid, !!house.dmChat.value[peerUid]]);
@@ -393,8 +573,18 @@ export function ChatPanel({
       : sel?.k === 'room'
         ? sel.id
           ? (house.roomChat.value[sel.id] ?? [])
-          : house.chat.value
+          : scope === 'near'
+            ? house.nearChat.value
+            : house.chat.value.filter((m) => m.scope !== 'near')
         : [];
+  const nearView = sel?.k === 'room' && !sel.id && scope === 'near';
+  const reach = house.nearTo.value;
+  useEffect(() => {
+    house.nearAim.value = nearView;
+    return () => {
+      house.nearAim.value = false;
+    };
+  }, [nearView]);
   // to the bottom when a conversation opens or a newer message arrives; not when older pages are added above
   const lastShown = useRef<{ key: string | null; id: number }>({ key: null, id: 0 });
   const anchor = useRef<{ h: number; top: number } | null>(null);
@@ -436,9 +626,26 @@ export function ChatPanel({
   useEffect(() => {
     setTab('msgs');
     setConvSearch(false);
+    setEditMsg(null);
+    setRemindOf(null);
     setThread((t) => (t && t.key === key ? t : null));
   }, [key]);
   setMentionNames((uid) => nameOf(uid));
+  /** The "กลุ่ม" choices after @: who is online, and the roles the owner let everyone mention. */
+  const groupChoices = [
+    { uid: MENTION_HERE, name: 'ออนไลน์', sub: 'คนที่ออนไลน์ตอนนี้' },
+    ...house.roleDefs.value
+      .filter((r) => r.mentionable)
+      .map((r) => ({
+        uid: roleMention(r.id),
+        name: r.name,
+        sub: `${Object.values(house.memberRoles.value).filter((held) => held.includes(r.id)).length} คน`,
+      })),
+  ];
+  setMentionRoles(
+    (id) => house.roleDefs.value.find((r) => r.id === id)?.name,
+    () => house.memberRoles.value[self.uid] ?? [],
+  );
 
   // ---- message actions
   const isDmView = sel?.k === 'dm';
@@ -492,6 +699,7 @@ export function ChatPanel({
         icon: 'unread',
         run: () => house.send({ t: 'msg.unread', ...t, id: m.id }),
       });
+      items.push({ id: 'remind', label: 'เตือนฉันทีหลัง', icon: 'bell', run: () => setRemindOf(m) });
       const saved = savedIds.has(m.id);
       items.push({
         id: 'save',
@@ -519,6 +727,8 @@ export function ChatPanel({
       else if (canUnpin(pin)) items.push({ id: 'pin', label: 'เลิกปักหมุด', icon: 'pin', run: () => unpin(pin) });
       items.push({ id: 'link', label: 'คัดลอกลิงก์', icon: 'link', run: () => void copy(linkTo(m.id), 'คัดลอกลิงก์แล้ว') });
     }
+    if (real && m.uid === self.uid && !m.file && !m.vote && !m.text.startsWith('📌 ฝากที่โต๊ะ'))
+      items.push({ id: 'edit', label: 'แก้ไข', icon: 'edit', run: () => setEditMsg({ id: m.id, text: m.text }) });
     items.push({ id: 'copy', label: 'คัดลอกข้อความ', icon: 'copy', run: () => void copy(m.text, 'คัดลอกข้อความแล้ว') });
     if (real && (m.uid === self.uid || (staff && !isDmView)))
       items.push({
@@ -623,11 +833,12 @@ export function ChatPanel({
     } else if (sel?.k === 'room') {
       house.send({ t: 'chat', text: t, scope: sel.id ? 'all' : scope, ch: sel.id });
       // a private message must never show above anyone's head, so only chat does this
-      onSent(plain(t));
+      if (!current?.group) onSent(plain(t));
     }
   };
   /** Who may be mentioned in this room: the people who can see it (a mention of anyone else tells them nothing). */
-  const mentionable = (p: Member) => !current || current.members.includes(p.uid) || house.permsOf(p.uid).has('seeall');
+  const mentionable = (p: Member) =>
+    !current || current.members.includes(p.uid) || (!current.group && house.permsOf(p.uid).has('seeall'));
   const openThread = (m: Line) => {
     if (!key) return;
     const parent = m.parent ?? m.id;
@@ -698,12 +909,19 @@ export function ChatPanel({
       {plus}
     </div>
   );
+  /** What a group is called: its own name, or the other people when it has none. */
+  const groupName = (c: Channel) => {
+    if (c.name !== GROUP_DEFAULT_NAME) return c.name;
+    const others = c.members.filter((u) => u !== self.uid).map(nameOf);
+    if (!others.length) return GROUP_DEFAULT_NAME;
+    return others.length > 3 ? `${others.slice(0, 3).join(', ')} +${others.length - 3}` : others.join(', ');
+  };
+  const groupOrRoomLabel = (id: number) => {
+    const c = allRooms.find((r) => r.id === id);
+    return c?.group ? `กลุ่ม · ${groupName(c)}` : `# ${c?.name ?? 'ห้อง'}`;
+  };
   const convLabel = (h: { ch?: number; with?: string }) =>
-    h.with !== undefined
-      ? `ส่วนตัว · ${nameOf(h.with)}`
-      : h.ch
-        ? `# ${rooms.find((c) => c.id === h.ch)?.name ?? 'ห้อง'}`
-        : '# ห้องรวม';
+    h.with !== undefined ? `ส่วนตัว · ${nameOf(h.with)}` : h.ch ? groupOrRoomLabel(h.ch) : '# ห้องรวม';
   const pickHit = (h: { ch?: number; with?: string; msg: { id: number } }) => {
     gsearch.setQ('');
     setConvSearch(false);
@@ -816,7 +1034,19 @@ export function ChatPanel({
             {sec(
               'rooms',
               'ห้องแชท',
-              staff && (
+              <>
+                <button
+                  type="button"
+                  class="icon-btn"
+                  aria-label="ดูห้องแชททั้งหมด"
+                  title="ดูห้องแชททั้งหมด"
+                  onClick={() => {
+                    house.send({ t: 'ch.browse' });
+                    open({ k: 'browse' });
+                  }}
+                >
+                  <Ico n="search" />
+                </button>
                 <button
                   type="button"
                   class="icon-btn"
@@ -828,7 +1058,7 @@ export function ChatPanel({
                 >
                   <Icon name="plus" />
                 </button>
-              ),
+              </>,
             )}
             {!fold.rooms && (
               <>
@@ -863,7 +1093,31 @@ export function ChatPanel({
                 <Icon name="plus" />
               </button>,
             )}
-            {!fold.dms && dms.length === 0 && <p class="cnone">ยังไม่ได้คุยส่วนตัวกับใคร กด ＋ เพื่อเริ่ม</p>}
+            {!fold.dms &&
+              groups.map((g) =>
+                item({
+                  id: `grp:${g.id}`,
+                  active: roomId === g.id,
+                  onPick: () => open({ k: 'room', id: g.id }),
+                  icon: (
+                    <span class="cav gstack">
+                      {g.members
+                        .filter((u) => u !== self.uid)
+                        .slice(0, 3)
+                        .map((u) => (
+                          <Portrait key={u} pid={pidOf(u, nameOf(u))} />
+                        ))}
+                    </span>
+                  ),
+                  title: groupName(g),
+                  sub: preview(house.roomChat.value[g.id]?.at(-1), self.uid) || `กลุ่ม ${g.members.length} คน`,
+                  unread: house.roomUnread.value[g.id] ?? 0,
+                  mark: markOf(`room:${g.id}`)?.n,
+                }),
+              )}
+            {!fold.dms && dms.length === 0 && groups.length === 0 && (
+              <p class="cnone">ยังไม่ได้คุยส่วนตัวกับใคร กด ＋ เพื่อเริ่ม</p>
+            )}
             {!fold.dms &&
               dms.map((d) => {
                 const name = nameOf(d.peer);
@@ -889,6 +1143,37 @@ export function ChatPanel({
       </div>
     </div>
   );
+
+  const focusOnce = (el: HTMLTextAreaElement | null) => {
+    if (el && !el.dataset.f) {
+      el.dataset.f = '1';
+      el.focus();
+    }
+  };
+  /** Send the edited text; an empty or unchanged text only closes the box. */
+  const saveEdit = (m: Line) => {
+    const text = editMsg?.text.trim() ?? '';
+    setEditMsg(null);
+    if (!text || text === m.text) return;
+    house.send({ t: 'msg.edit', ...target(), id: m.id, text });
+  };
+  /** ↑ in an empty message box: edit my latest message of this conversation. */
+  const editLast = () => {
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const m = lines[i]!;
+      if (
+        m.uid === self.uid &&
+        m.scope !== 'near' &&
+        !m.file &&
+        !m.vote &&
+        !m.parent &&
+        !m.text.startsWith('📌 ฝากที่โต๊ะ')
+      ) {
+        setEditMsg({ id: m.id, text: m.text });
+        return;
+      }
+    }
+  };
 
   const renderLine = (m: Line, inThread = false, peers: Line[] = lines) => {
     const name = m.name ?? nameOf(m.uid);
@@ -931,10 +1216,10 @@ export function ChatPanel({
         <Portrait pid={pidOf(m.uid, name)} />
         <div>
           <b>{m.uid === self.uid ? 'คุณ' : name}</b>
-          <time>
-            {clock(m.at)}
-            {m.scope === 'near' ? ' · คนใกล้ ๆ' : ''}
-          </time>
+          <time>{clock(m.at)}</time>
+          {m.scope === 'near' && 'to' in m && Array.isArray(m.to) && (
+            <NearReach uid={m.uid} to={m.to} self={self.uid} nameOf={nameOf} />
+          )}
           {pinnedIds.has(m.id) && (
             <span class="pinned" title="ปักหมุดไว้">
               <Ico n="pin" />
@@ -948,8 +1233,45 @@ export function ChatPanel({
               file={m.file}
               gallery={imagesOf(house.id, peers, (p) => (p.uid === self.uid ? 'คุณ' : (p.name ?? nameOf(p.uid))))}
             />
+          ) : editMsg?.id === m.id ? (
+            <form
+              class="editbox"
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveEdit(m);
+              }}
+            >
+              <textarea
+                aria-label="แก้ข้อความ"
+                maxLength={MAX_MSG_CHARS}
+                value={editMsg.text}
+                ref={focusOnce}
+                onInput={(e) => setEditMsg({ id: m.id, text: (e.target as HTMLTextAreaElement).value })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setEditMsg(null);
+                  } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+                    e.preventDefault();
+                    saveEdit(m);
+                  }
+                }}
+              />
+              <div class="r">
+                <button type="button" class="btn sm" onClick={() => setEditMsg(null)}>
+                  ยกเลิก
+                </button>
+                <button type="submit" class="btn sm primary">
+                  บันทึก
+                </button>
+              </div>
+            </form>
           ) : (
-            <Md text={isDmView ? deskBody(m.text) : m.text} names={nameOf} self={self.uid} onLink={followLink} />
+            <>
+              <Md text={isDmView ? deskBody(m.text) : m.text} names={nameOf} self={self.uid} onLink={followLink} />
+              {m.edited ? <small class="edited"> (แก้ไขแล้ว)</small> : null}
+            </>
           )}
           {isDmView && m.text.startsWith('📌 ฝากที่โต๊ะ') && <DeskWork house={house} text={m.text} />}
           {real && (
@@ -1015,8 +1337,32 @@ export function ChatPanel({
   );
   let conv: ComponentChildren;
   if (editing !== null) {
-    const room = editing === 'new' ? null : (rooms.find((c) => c.id === editing) ?? null);
-    conv = (
+    const room = editing === 'new' ? null : (allRooms.find((c) => c.id === editing) ?? null);
+    conv = room?.group ? (
+      <div class="chat-conv">
+        <header>
+          {backBtn}
+          <h3>ตั้งค่ากลุ่ม</h3>
+          {closeBtn}
+        </header>
+        <GroupEditor
+          key={String(editing)}
+          room={room}
+          members={everyone}
+          self={self.uid}
+          onCancel={() => setEditing(null)}
+          onSave={(name, added) => {
+            house.send({ t: 'ch.edit', id: room.id, name, members: added });
+            setEditing(null);
+          }}
+          onLeave={() => {
+            house.send({ t: 'ch.leave', id: room.id });
+            setEditing(null);
+            setSel(narrow ? null : { k: 'room', id: 0 });
+          }}
+        />
+      </div>
+    ) : (
       <div class="chat-conv">
         <header>
           {backBtn}
@@ -1029,10 +1375,18 @@ export function ChatPanel({
           members={everyone}
           self={self.uid}
           seesAll={(uid) => house.permsOf(uid).has('seeall')}
+          canPrivate={house.can('channels.private')}
           onCancel={() => setEditing(null)}
-          onSave={(name, picked) => {
-            if (editing === 'new') house.send({ t: 'ch.add', name, members: picked });
-            else house.send({ t: 'ch.edit', id: editing, name, members: picked });
+          onSave={(name, picked, isOpen, about) => {
+            if (editing === 'new')
+              house.send({
+                t: 'ch.add',
+                name,
+                members: isOpen ? [] : picked,
+                ...(isOpen ? { open: true } : {}),
+                ...(about ? { about } : {}),
+              });
+            else house.send({ t: 'ch.edit', id: editing, name, members: picked, about });
             setEditing(null);
           }}
           onDelete={() => {
@@ -1055,7 +1409,10 @@ export function ChatPanel({
       <div class="chat-conv">
         <header>
           {backBtn}
-          <h3>ข้อความส่วนตัวใหม่</h3>
+          <h3>{grpPick ? 'กลุ่มส่วนตัวใหม่' : 'ข้อความส่วนตัวใหม่'}</h3>
+          <button type="button" class="btn sm" aria-pressed={!!grpPick} onClick={() => setGrpPick(grpPick ? null : [])}>
+            {grpPick ? 'คุยทีละคน' : 'สร้างกลุ่ม'}
+          </button>
           {closeBtn}
         </header>
         <div class="cpick">
@@ -1074,17 +1431,99 @@ export function ChatPanel({
               return item({
                 id: m.uid,
                 active: false,
-                onPick: () => open({ k: 'dm', uid: m.uid }),
+                onPick: () =>
+                  grpPick
+                    ? setGrpPick(
+                        grpPick.includes(m.uid)
+                          ? grpPick.filter((u) => u !== m.uid)
+                          : grpPick.length < MAX_GROUP_MEMBERS - 1
+                            ? [...grpPick, m.uid]
+                            : grpPick,
+                      )
+                    : open({ k: 'dm', uid: m.uid }),
                 icon: (
                   <span class="cav">
                     <Portrait pid={pidOf(m.uid, m.name)} />
                     <i class="sdot" style={{ background: st ? STATUS_HEX[st] : OFFLINE_HEX }} />
                   </span>
                 ),
-                title: m.name,
+                title: grpPick?.includes(m.uid) ? `✓ ${m.name}` : m.name,
                 sub: st ? STATUS_TEXT[st] : 'ไม่ได้อยู่ในบ้านตอนนี้',
                 unread: 0,
               });
+            })}
+          </div>
+          {grpPick && (
+            <form
+              class="gbar"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (grpPick.length + 1 < MIN_GROUP_MEMBERS) return;
+                house.send({ t: 'ch.add', name: grpName.trim() || GROUP_DEFAULT_NAME, members: grpPick, group: true });
+                setGrpPick(null);
+                setGrpName('');
+                back();
+              }}
+            >
+              <input
+                aria-label="ชื่อกลุ่ม (ไม่บังคับ)"
+                placeholder="ชื่อกลุ่ม (ไม่บังคับ)"
+                maxLength={30}
+                value={grpName}
+                onInput={(e) => setGrpName((e.target as HTMLInputElement).value)}
+              />
+              <span class="hint">
+                เลือกแล้ว {grpPick.length} คน (ต้องมีอย่างน้อย {MIN_GROUP_MEMBERS - 1} สูงสุด {MAX_GROUP_MEMBERS - 1})
+                เจ้าของบ้านและผู้ดูแลอ่านกลุ่มนี้ไม่ได้
+              </span>
+              <button type="submit" class="btn sm primary" disabled={grpPick.length + 1 < MIN_GROUP_MEMBERS}>
+                สร้างกลุ่ม
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    );
+  } else if (sel?.k === 'browse') {
+    const list = house.openRooms.value;
+    const mine = new Set(house.channels.value.filter((c) => c.members.includes(self.uid)).map((c) => c.id));
+    conv = (
+      <div class="chat-conv">
+        <header>
+          {backBtn}
+          <h3>ห้องแชททั้งหมด</h3>
+          {closeBtn}
+        </header>
+        <div class="cpick">
+          <div class="chat-scroll">
+            {list === null && <p class="cnone">กำลังโหลด…</p>}
+            {list?.length === 0 && <p class="cnone">ยังไม่มีห้องเปิด กด + เพื่อสร้างห้องแรก</p>}
+            {list?.map((r) => {
+              const joined = mine.has(r.id);
+              return (
+                <div class="citem openroom" key={r.id}>
+                  <span class="chash">#</span>
+                  <span class="ctx">
+                    <b>{r.name}</b>
+                    <small>{[r.about, `${r.count} คน`].filter(Boolean).join(' · ')}</small>
+                  </span>
+                  {joined && (
+                    <button type="button" class="btn sm" onClick={() => open({ k: 'room', id: r.id })}>
+                      เปิด
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    class={joined ? 'btn sm' : 'btn sm primary'}
+                    onClick={() => {
+                      house.send({ t: joined ? 'ch.leave' : 'ch.join', id: r.id });
+                      house.send({ t: 'ch.browse' });
+                    }}
+                  >
+                    {joined ? 'ออก' : 'เข้าร่วม'}
+                  </button>
+                </div>
+              );
             })}
           </div>
         </div>
@@ -1135,11 +1574,7 @@ export function ChatPanel({
     );
   } else if (sel?.k === 'saved') {
     const where = (i: SavedItem) =>
-      i.with !== undefined
-        ? `ส่วนตัว · ${nameOf(i.with)}`
-        : i.ch
-          ? `# ${rooms.find((c) => c.id === i.ch)?.name ?? 'ห้อง'}`
-          : '# ห้องรวม';
+      i.with !== undefined ? `ส่วนตัว · ${nameOf(i.with)}` : i.ch ? groupOrRoomLabel(i.ch) : '# ห้องรวม';
     conv = (
       <div class="chat-conv">
         <header>
@@ -1231,7 +1666,8 @@ export function ChatPanel({
     const isDm = sel.k === 'dm';
     const st = isDm ? rosterOf(sel.uid)?.status : undefined;
     const peerName = isDm ? nameOf(sel.uid) : '';
-    const roomName = sel.k === 'room' ? (sel.id ? (current?.name ?? '') : 'ห้องรวม') : '';
+    const roomName =
+      sel.k === 'room' ? (sel.id ? (current?.group ? groupName(current) : (current?.name ?? '')) : 'ห้องรวม') : '';
     conv = (
       <div class={`chat-conv${thread && thread.key === key ? ' hasthread' : ''}`}>
         <div class="chat-options">
@@ -1255,7 +1691,13 @@ export function ChatPanel({
                 <span class="chash">#</span>
                 <span>
                   <h3>{roomName}</h3>
-                  <small>{current ? `${current.members.length} คน · เฉพาะที่เลือก` : 'ทุกคนในบ้าน'}</small>
+                  <small>
+                    {current
+                      ? current.group
+                        ? `กลุ่มส่วนตัว ${current.members.length} คน · เฉพาะคนในกลุ่ม`
+                        : `${current.members.length} คน · เฉพาะที่เลือก`
+                      : 'ทุกคนในบ้าน'}
+                  </small>
                 </span>
               </span>
             )}
@@ -1270,11 +1712,14 @@ export function ChatPanel({
             </button>
             {sel.k === 'room' && <RoomNotifyMenu house={house} ch={sel.id} />}
             {sel.k === 'dm' && <DmNotifyMenu house={house} peer={sel.uid} />}
-            {staff && current && (
-              <button type="button" class="icon-btn" aria-label="ตั้งค่าห้องนี้" onClick={() => setEditing(current.id)}>
-                <Icon name="gear" />
-              </button>
-            )}
+            {current &&
+              (current.group ||
+                staff ||
+                (current.by === self.uid && (current.open || house.can('channels.private')))) && (
+                <button type="button" class="icon-btn" aria-label="ตั้งค่าห้องนี้" onClick={() => setEditing(current.id)}>
+                  <Icon name="gear" />
+                </button>
+              )}
             <FontSizePicker
               index={fs}
               onPick={(i) => {
@@ -1328,9 +1773,12 @@ export function ChatPanel({
                     ทั้งบ้าน
                   </button>
                   <button type="button" aria-pressed={scope === 'near'} onClick={() => setScope('near')}>
-                    คนใกล้ ๆ
+                    คนใกล้ ๆ · {reach.length}
                   </button>
                 </fieldset>
+              )}
+              {nearView && (
+                <p class="near-note">ข้อความคนใกล้ ๆ ไม่ถูกเก็บ รีโหลดหน้าแล้วจะหาย และคนที่เดินมาทีหลังจะไม่เห็นข้อความก่อนหน้า</p>
               )}
               <PinBar
                 pins={pinsHere}
@@ -1364,7 +1812,7 @@ export function ChatPanel({
         )}
         {!convSearch && tab === 'msgs' && (
           <>
-            <ol ref={list} aria-live="polite" onScroll={more}>
+            <ol ref={list} aria-live="polite" onScroll={more} class={nearView ? 'near' : undefined}>
               {meta?.loading && !meta.newer && (
                 <li class="sys loading" aria-busy="true">
                   กำลังโหลด…
@@ -1376,7 +1824,9 @@ export function ChatPanel({
                     ? `ยังไม่มีข้อความ ข้อความส่วนตัวนี้เห็นกันแค่คุณกับ ${peerName}`
                     : current
                       ? `ห้องนี้ยังไม่มีข้อความ เห็นได้เฉพาะ ${current.members.length} คนที่เลือกไว้และผู้ดูแลบ้าน`
-                      : 'ยังไม่มีข้อความ ทักทายเพื่อนในบ้านได้เลย'}
+                      : nearView
+                        ? 'ยังไม่มีข้อความคนใกล้ ๆ'
+                        : 'ยังไม่มีข้อความ ทักทายเพื่อนในบ้านได้เลย'}
                 </li>
               )}
               {lines.map((m, idx) => {
@@ -1402,10 +1852,15 @@ export function ChatPanel({
                 </li>
               )}
             </ol>
+            {nearView ? (
+              <NearTo people={reach} pid={pidOf} />
+            ) : (
+              <SchedBar house={house} {...(isDm ? { dm: sel.uid } : { ch: sel.id })} />
+            )}
             <Composer
-              key={key}
+              key={nearView ? 'room:0:near' : key}
               house={house}
-              draftKey={key ?? ''}
+              draftKey={nearView ? 'room:0:near' : (key ?? '')}
               label="ข้อความ"
               placeholder={
                 isDm
@@ -1413,13 +1868,23 @@ export function ChatPanel({
                   : sel.id
                     ? `ข้อความถึง # ${roomName}`
                     : scope === 'near'
-                      ? 'ข้อความถึง คนใกล้ ๆ'
+                      ? reach.length
+                        ? 'ข้อความถึง คนใกล้ ๆ'
+                        : 'ไม่มีใครอยู่ใกล้'
                       : 'ข้อความถึง # ห้องรวม'
               }
-              people={everyone.filter((p) => p.uid !== self.uid && (isDm ? p.uid === sel.uid : mentionable(p)))}
-              all={!isDm}
-              attach
+              people={everyone.filter(
+                (p) =>
+                  p.uid !== self.uid &&
+                  (nearView ? reach.some((r) => r.uid === p.uid) : isDm ? p.uid === sel.uid : mentionable(p)),
+              )}
+              all={!isDm && !nearView}
+              groups={isDm || nearView ? undefined : groupChoices}
+              attach={!nearView}
+              blocked={nearView && reach.length === 0}
               where={isDm ? { dm: sel.uid } : sel.k === 'room' && sel.id ? { ch: sel.id } : undefined}
+              onEditLast={nearView ? undefined : editLast}
+              schedule={!nearView}
               autoFocus
               apiRef={composerApi}
               onSend={sendText}
@@ -1432,6 +1897,7 @@ export function ChatPanel({
             storeKey={`${thread.key}:${thread.parent}`}
             label={convLabel(sel.k === 'dm' ? { with: sel.uid } : { ch: sel.k === 'room' ? sel.id : 0 })}
             people={everyone.filter((p) => p.uid !== self.uid && (isDm ? p.uid === sel.uid : mentionable(p)))}
+            groups={isDm ? undefined : groupChoices}
             attach
             where={{
               ...(isDm ? { dm: sel.uid } : sel.k === 'room' && sel.id ? { ch: sel.id } : {}),
@@ -1577,6 +2043,16 @@ export function ChatPanel({
           />
         )}
       </section>
+      {remindOf && (
+        <RemindDialog
+          onClose={() => setRemindOf(null)}
+          onPick={(at) => {
+            house.send({ t: 'msg.remind', ...target(), id: remindOf.id, at });
+            setRemindOf(null);
+            toast(`จะเตือน ${remindWhen(at)}`);
+          }}
+        />
+      )}
       {forwardOf && (
         <ForwardDialog
           line={forwardOf}

@@ -27,7 +27,18 @@ export const TEAM_SCHEMA = `
     zone TEXT NOT NULL REFERENCES team_projects(zone) ON DELETE CASCADE, provider TEXT NOT NULL,
     event TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(zone,provider,event)
   ) WITHOUT ROWID;
-  CREATE INDEX IF NOT EXISTS team_receipt_at ON team_receipts(at);`;
+  CREATE INDEX IF NOT EXISTS team_receipt_at ON team_receipts(at);
+  CREATE TABLE IF NOT EXISTS team_connections(
+    zone TEXT NOT NULL REFERENCES team_projects(zone) ON DELETE CASCADE, provider TEXT NOT NULL, uid TEXT NOT NULL,
+    target TEXT NOT NULL, label TEXT NOT NULL, installation TEXT, token TEXT, at INTEGER NOT NULL,
+    lost INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(zone,provider)
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS team_pending(
+    zone TEXT NOT NULL REFERENCES team_projects(zone) ON DELETE CASCADE, provider TEXT NOT NULL, uid TEXT NOT NULL,
+    body TEXT NOT NULL, expiry INTEGER NOT NULL, PRIMARY KEY(zone,provider,uid)
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS team_pending_expiry ON team_pending(expiry);`;
 
 /** Count only live meeting rooms with tools switched on. Keep a stable order across expiry and renewal. */
 export function activeProjectZones(sql: SqlStorage): string[] {
@@ -60,18 +71,55 @@ export function saveProject(sql: SqlStorage, zone: string, project: Project): bo
   return true;
 }
 
-export function forgetProjects(sql: SqlStorage, uid: string, erase: boolean): string[] {
+/** Why a connection ended without anyone pressing disconnect. */
+export type DropReason = 'left' | 'role';
+/** `lost` in team_connections: 1 the provider withdrew access, 2 dropped with the person who made it. */
+export const DROPPED = 2;
+
+/**
+ * A connection is the person's own credential or was verified through them, so it goes when they do. What stays is an
+ * empty row that only drives the notice: no person, repository or token. Returns the audit kinds to record.
+ */
+export function dropConnections(sql: SqlStorage, zone: string, uid: string, reason: DropReason): Reader[] {
+  const providers = connectionsBy(sql, zone, uid);
+  for (const provider of providers) {
+    sql.exec(
+      "UPDATE team_connections SET uid='',target='',label=?,installation=NULL,token=NULL,at=?,lost=? WHERE zone=? AND provider=?",
+      reason,
+      Date.now(),
+      DROPPED,
+      zone,
+      provider,
+    );
+    sql.exec('DELETE FROM team_sources WHERE zone=? AND provider=?', zone, provider);
+  }
+  sql.exec('DELETE FROM team_pending WHERE zone=? AND uid=?', zone, uid);
+  return providers;
+}
+export const connectionsBy = (sql: SqlStorage, zone: string, uid: string): Reader[] =>
+  sql
+    .exec<{ provider: Reader }>('SELECT provider FROM team_connections WHERE zone=? AND uid=?', zone, uid)
+    .toArray()
+    .map((r) => r.provider);
+export const dropKind = (provider: Reader) => (provider === 'github' ? 'dropGithub' : 'dropTrello');
+
+export function forgetProjects(sql: SqlStorage, uid: string, erase: boolean, reason: DropReason = 'left'): string[] {
   sql.exec('DELETE FROM team_slots WHERE uid=?', uid);
   const affected: string[] = [];
   for (const { zone } of sql.exec<{ zone: string }>('SELECT zone FROM team_projects').toArray()) {
     const project = readProject(sql, zone);
     const next = removeProjectMember(project, uid, erase);
+    const dropped = dropConnections(sql, zone, uid, reason);
+    // An erased person is not named in the history either.
+    const entries = dropped.map((p) => ({ at: Date.now(), uid: erase ? '' : uid, kind: dropKind(p) }));
+    if (entries.length) next.audit = [...entries, ...next.audit].slice(0, 100);
     if (JSON.stringify(next) !== JSON.stringify(project)) {
       next.revision++;
       if (!saveProject(sql, zone, next)) throw new Error('project erasure could not be saved');
       affected.push(zone);
     }
   }
+  sql.exec('DELETE FROM team_pending WHERE uid=?', uid);
   // An external username can also be in another member's card. Drop cached projections on erasure.
   if (erase) {
     for (const { zone } of sql.exec<{ zone: string }>('SELECT DISTINCT zone FROM team_sources'))
@@ -160,7 +208,7 @@ export function teamWake(sql: SqlStorage) {
   return sql
     .exec<{ at: number | null }>(`SELECT MIN(at) AS at FROM (
     SELECT MIN(next) AS at FROM team_sources UNION ALL SELECT MIN(expiry) FROM team_sources
-    UNION ALL SELECT MIN(expiry) FROM team_slots UNION ALL SELECT MIN(at)+86400000 FROM team_inbox UNION ALL SELECT MIN(at)+86400000 FROM team_receipts)`)
+    UNION ALL SELECT MIN(expiry) FROM (SELECT MIN(expiry) AS expiry FROM team_slots UNION ALL SELECT MIN(expiry) FROM team_pending) UNION ALL SELECT MIN(at)+86400000 FROM team_inbox UNION ALL SELECT MIN(at)+86400000 FROM team_receipts)`)
     .one().at;
 }
 
@@ -178,6 +226,7 @@ export function pendingSources(sql: SqlStorage, now: number, expired?: (zone: st
         .toArray()
     : [];
   sql.exec('DELETE FROM team_slots WHERE expiry<=?', now);
+  sql.exec('DELETE FROM team_pending WHERE expiry<=?', now);
   sql.exec('DELETE FROM team_inbox WHERE at<=?', now - 86_400_000);
   sql.exec('DELETE FROM team_receipts WHERE at<=?', now - 86_400_000);
   sql.exec('UPDATE team_sources SET body=NULL,expiry=NULL,stale=1 WHERE expiry<=?', now);

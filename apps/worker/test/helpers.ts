@@ -149,7 +149,10 @@ const schemaBefore = {
   moveFused: 32,
   boardCards: 36,
   commentPics: 38,
-  taskBoards: 39,
+  nearNotStored: 39,
+  openChannels: 43,
+  groupChats: 45,
+  taskBoards: 47,
 } as const;
 
 /** The fixture restores the earlier tables first. Rewind the marker so the real migrations run on them. */
@@ -167,6 +170,7 @@ export function dropThreadsSchema(sql: SqlStorage) {
 
 /** Take back the meeting rooms migration: rooms.meet and the room column of the board and chat rows. */
 export function dropMeetRoomsSchema(sql: SqlStorage) {
+  sql.exec('DROP INDEX IF EXISTS meet_chat_ref');
   sql.exec('DROP INDEX IF EXISTS meet_chat_room');
   sql.exec('DROP INDEX IF EXISTS meet_strokes_room');
   sql.exec('ALTER TABLE meet_chat DROP COLUMN room');

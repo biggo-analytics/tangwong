@@ -5,6 +5,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { activeTable } from '../games/kit/active';
+import { dndNote, dndOn } from '../lib/dnd';
 import { invitePicker, resetReq } from '../lib/game-invite';
 import type { HouseSession } from '../lib/house';
 import { t } from '../lib/i18n';
@@ -18,7 +19,9 @@ import { Icon, Portrait } from './common';
  * The sound of a game invitation: the sound chosen in the mixer's "ชวนเล่นเกม" row, on that row's level, ringing again
  * every 1.8 s while the window is open. `stopInvite` ends it (accepting, declining, cancelling or running out of time).
  */
-const ringInvite = () => A.SFX.ring(INVITE_TTL_MS, 'invite');
+const ringInvite = () => {
+  if (!dndOn()) A.SFX.ring(INVITE_TTL_MS, 'invite');
+};
 const stopInvite = () => A.SFX.stopRing('invite');
 
 const CHIP: Record<InviteState, () => string> = {
@@ -380,7 +383,8 @@ export function GameInviteLayer(p: { house: HouseSession; talkBusy: boolean; onG
               const there = seated.has(x.uid);
               const on = selected.includes(x.sid);
               const recent = deadlines.has(x.sid);
-              const blocked = there || recent || (!on && free <= 0);
+              const quiet = dndNote(x.dnd);
+              const blocked = there || recent || !!quiet || (!on && free <= 0);
               const busy =
                 x.pair || x.call
                   ? t('กำลังคุยอยู่', 'In a conversation')
@@ -403,9 +407,11 @@ export function GameInviteLayer(p: { house: HouseSession; talkBusy: boolean; onG
                       <small>
                         {there
                           ? t('อยู่ที่โต๊ะนี้แล้ว', 'Already at this table')
-                          : recent
-                            ? t('เพิ่งชวนไป รอสักครู่', 'Just invited, wait a moment')
-                            : busy}
+                          : quiet
+                            ? quiet
+                            : recent
+                              ? t('เพิ่งชวนไป รอสักครู่', 'Just invited, wait a moment')
+                              : busy}
                       </small>
                     </span>
                   </label>

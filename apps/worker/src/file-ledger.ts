@@ -1,7 +1,7 @@
 import { SITE_FILE_STOP, SITE_FILE_WARN } from '@tangwong/protocol';
 
 /*
- * The site-wide count of stored file bytes (ADR 0039), in DirectoryDO. Each house reports its own total; uploads on
+ * The site-wide count of stored file bytes (ADR 0041), in DirectoryDO. Each house reports its own total; uploads on
  * their way hold room so two cannot take the last of it. 4 GB keeps the account inside the 5 GB of Durable Object
  * storage that costs nothing.
  */

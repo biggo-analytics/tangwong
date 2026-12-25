@@ -61,6 +61,7 @@ import {
 } from './http';
 import { iceServers } from './ice';
 import { allowLineLink, lineBotEnabled, lineLink, lineReply, verifyLineSignature } from './line';
+import { mcpRoutes } from './mcp';
 import { meetingSpeech } from './meeting-speech';
 import { monitor } from './monitor';
 import { clearHouses, myHouseRoutes, openMembership, rememberHouses } from './my-houses';
@@ -97,6 +98,7 @@ export const isTable = (table: string) => isTableId(table);
 const app = new Hono<App>();
 installHttp(app);
 teamRoutes(app);
+mcpRoutes(app);
 
 const secureCookie = (c: Context<App>) => new URL(c.req.url).protocol === 'https:';
 // ---------- routes ----------
@@ -109,13 +111,13 @@ app.get('/api/health', (c) => {
   return c.json({ ok: true, app: c.env.APP_NAME, version: { id: v?.id ?? '', tag: v?.tag ?? '' } });
 });
 
-/** What the privacy page needs: the service name and how to reach whoever runs this deployment. */
 /**
- * For the hourly production monitor: 0, or 1 and 2 once stored files pass 2.8 and 3.6 GB (ADR 0039). A level only, so
+ * For the hourly production monitor: 0, or 1 and 2 once stored files pass 2.8 and 3.6 GB (ADR 0041). A level only, so
  * nothing about any house is public; a failed monitor run is what tells the operator.
  */
 app.get('/api/health/files', async (c) => c.json({ level: (await directory(c.env).fileSpace()).level }));
 
+/** What the privacy page needs: the service name and how to reach whoever runs this deployment. */
 app.get('/api/about', (c) =>
   c.json({
     app: c.env.APP_NAME,
@@ -297,6 +299,7 @@ app.post('/api/logout/all', async (c) => {
   const { uid } = me(c);
   await limit(c, 'me');
   await revokeSessions(c.env, uid);
+  await accounts(c).mcpRevokeAll(uid);
   return signedOut(c);
 });
 
@@ -428,7 +431,9 @@ app.post('/api/houses/:id/leave', async (c) => {
   const { s, id, role } = await member(c);
   await limit(c, 'house');
   if (role === 'owner') throw fail(409, 'owner_cannot_leave');
-  await space(c, id).remove(s.uid, s.uid, false);
+  const r = await space(c, id).remove(s.uid, s.uid, false);
+  if (!r.ok) throw fail(409, r.code);
+  await accounts(c).mcpLeave(s.uid, id);
   return c.json({ ok: true });
 });
 
@@ -449,6 +454,7 @@ app.post('/api/houses/:id/members/:uid/kick', async (c) => {
   if (!UID_RE.test(target)) throw fail(404, 'no_member');
   const r = await space(c, id).remove(s.uid, target, true);
   if (!r.ok) throw fail(403, r.code);
+  await accounts(c).mcpLeave(target, id);
   return c.json({ ok: true });
 });
 

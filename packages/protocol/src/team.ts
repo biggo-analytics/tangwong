@@ -8,6 +8,7 @@ export * from './team-automation';
 export * from './team-executive';
 // Optional team tools have a separate entry point so the game client never loads their schemas.
 export * from './team-extras';
+export * from './team-feed';
 export * from './team-provider';
 export * from './team-resources';
 
@@ -133,6 +134,9 @@ export interface TeamView {
   providers: TeamProvider[];
   writable: TeamProvider[];
   destinations?: Partial<Record<TeamProvider, string>>;
+  /** Administrators only. Providers this service lets a room admin connect, and what is connected now. */
+  connectable?: TeamConnector[];
+  connections?: Partial<Record<TeamConnector, TeamConnection>>;
   data: ProviderData;
   stale: TeamProvider[];
   tasks: TeamTask[];
@@ -140,6 +144,27 @@ export interface TeamView {
   audit: { at: number; uid: string; kind: string }[];
   receipt?: string;
 }
+
+export type TeamConnector = 'github' | 'trello';
+/** `operator` comes from the deployment's secret and cannot be changed in the app. */
+export type TeamConnection =
+  | { source: 'operator' }
+  | { source: 'room'; label: string; uid: string; at: number; lost?: true }
+  /** Ended with the person who made it: they left the house, or are no longer this room's administrator. */
+  | { source: 'dropped'; reason: 'left' | 'role'; at: number };
+
+const connector = v.picklist(['github', 'trello']);
+export const TeamConnectSchema = v.variant('op', [
+  v.strictObject({ op: v.literal('start'), provider: connector }),
+  v.strictObject({ op: v.literal('choices'), provider: connector }),
+  v.strictObject({
+    op: v.literal('pick'),
+    provider: connector,
+    choice: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
+  }),
+  v.strictObject({ op: v.literal('disconnect'), provider: connector }),
+]);
+export type TeamConnect = v.InferOutput<typeof TeamConnectSchema>;
 
 const id = v.pipe(v.string(), v.uuid());
 const uid = v.pipe(v.string(), v.regex(/^u[A-Za-z0-9]{20}$/));

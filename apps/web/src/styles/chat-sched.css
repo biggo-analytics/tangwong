@@ -1,0 +1,123 @@
+/* Send later: the ▾ beside Send, its menu, and the yellow bars of messages that wait. */
+.composer .sendgrp {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  flex: none;
+}
+.composer .sendgrp .sendmore {
+  margin-left: 1px;
+  padding-inline: 7px;
+  border-radius: 0 var(--r-sm, 8px) var(--r-sm, 8px) 0;
+}
+.composer .sendgrp:has(.sendmore) > button[type="submit"] {
+  border-radius: var(--r-sm, 8px) 0 0 var(--r-sm, 8px);
+}
+.composer .schedpop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 210px;
+  padding: 6px;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+.composer .schedpop button {
+  text-align: left;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.composer .schedpop button:hover:not(:disabled),
+.composer .schedpop button:focus-visible {
+  background: var(--card-2);
+}
+.composer .schedpop button:disabled {
+  color: var(--ink-3);
+  cursor: default;
+}
+.composer .schedpop .schedat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.composer .schedpop .schedat input,
+.chat .schedbar input {
+  font: inherit;
+  padding: 5px 8px;
+  color: var(--ink);
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.composer .schedpop .schedgo {
+  font-weight: 700;
+  color: var(--ink);
+}
+.chat .schedbars {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 10px 0;
+}
+.chat .schedbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  color: var(--warn-ink, #5b4300);
+  background: var(--warn-bg, #fff3c4);
+  border: 1px solid var(--warn-line, #e6c85a);
+  border-radius: 10px;
+}
+:root[data-mode="night"] .chat .schedbar {
+  --warn-ink: #ffe9a3;
+  --warn-bg: #3d3210;
+  --warn-line: #7a6420;
+}
+.chat .schedbar .txt {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat .schedbar .acts {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+.chat .schedbar .acts button {
+  padding: 3px 9px;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.chat .schedbar.editing {
+  flex-wrap: wrap;
+}
+.chat .schedbar.editing textarea {
+  flex: 1 1 100%;
+  min-height: 52px;
+  background: var(--card);
+  border: 1px solid var(--warn-line, #e6c85a);
+}

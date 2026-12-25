@@ -555,3 +555,71 @@ it('lets a room admin review all 28 flags and stage a bulk shutdown without publ
   await click('บันทึกการตั้งค่า');
   expect(last().action).toEqual({ kind: 'configure', name: state.name, enabled: [] });
 });
+
+it('lists recent commits with their files on request, and edits or archives a Trello card only after confirmation', async () => {
+  const sha = 'a'.repeat(40);
+  state.enabled.push('trello', 'github');
+  state.providers = state.writable = ['trello', 'github'];
+  state.destinations = { trello: 'บอร์ดทดสอบ', github: 'ตัวอย่าง' };
+  state.people = [{ ...me, trello: 'one', github: 'one' }];
+  state.data = {
+    trello: {
+      name: 'บอร์ดทดสอบ',
+      url: 'https://example.test/board',
+      limited: false,
+      lists: [
+        { id: 'a', name: 'เริ่ม' },
+        { id: 'b', name: 'จบ' },
+      ],
+      cards: [{ id: 'c', title: 'ทบทวนรายการ', list: 'a', url: 'https://example.test/card', members: [], checks: [] }],
+    },
+    github: {
+      repo: 'test/work',
+      branch: 'main',
+      issues: [],
+      pulls: [],
+      deployments: [],
+      limited: false,
+      commits: [{ sha, title: 'Add commit tab', author: 'demo', at: new Date().toISOString(), pr: 7 }],
+    },
+  };
+  await draw();
+  await click('GitHub และการรีวิว');
+  await click('Commit');
+  expect(host.textContent).toContain('Commit ล่าสุดของ main');
+  expect(host.textContent).toContain('aaaaaaa · Add commit tab');
+  expect(host.textContent).toContain('PR #7');
+  await click('ดูไฟล์ที่แก้');
+  expect(last()).toMatchObject({ action: { kind: 'provider', action: { op: 'githubCommit', sha } } });
+  state.data.github!.commitFiles = {
+    sha,
+    additions: 5,
+    deletions: 1,
+    total: 2,
+    files: [
+      { name: 'a.ts', add: 4, del: 1 },
+      { name: 'b.ts', add: 1, del: 0 },
+    ],
+  };
+  await click('โหลดใหม่');
+  await click('GitHub และการรีวิว');
+  await click('Commit');
+  expect(host.textContent).toContain('2 ไฟล์ · +5 −1');
+  expect(host.textContent).toContain('a.ts · +4 −1');
+  expect(host.textContent).toContain('เปิดใน GitHub');
+
+  await click('บอร์ด Trello');
+  expect(named('บันทึกการแก้ไข')!.disabled).toBe(true);
+  change('article input[maxlength="140"]', 'ชื่อใหม่');
+  await click('บันทึกการแก้ไข');
+  expect(http.mock.calls.filter(([, o]) => o.method === 'POST')).toHaveLength(1);
+  await click('ยืนยันแก้ใน Trello');
+  expect(last()).toMatchObject({
+    destination: 'บอร์ดทดสอบ',
+    action: { action: { op: 'trelloEdit', card: 'c', title: 'ชื่อใหม่' } },
+  });
+  await click('เก็บการ์ดถาวร');
+  expect(host.textContent).toContain('กู้คืนได้ใน Trello');
+  await click('ยืนยัน เก็บการ์ด (กู้คืนได้ใน Trello)');
+  expect(last()).toMatchObject({ action: { action: { op: 'trelloArchive', card: 'c' } } });
+});

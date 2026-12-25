@@ -1,6 +1,6 @@
-# ADR 0039: Task board attachments, in FileDO or R2, without extra cost
+# ADR 0041: Task board attachments, in FileDO or R2, without extra cost
 
-- Status: accepted, 2026-12-25: option B (`FileDO`) ([ภาษาไทย](0039-task-attachments.md))
+- Status: accepted, 2026-12-25: option B (`FileDO`) ([ภาษาไทย](0041-task-attachments.md))
 - Related: [ADR 0009](0009-files-in-durable-objects.md) (shared files stay in `FileDO`)
 
 ## Limits (approved)

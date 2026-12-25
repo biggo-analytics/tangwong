@@ -117,8 +117,25 @@ test('automatic cloud capture preserves mute and feeds the meeting tools from Ch
   await expect(page.locator('.meet-capture')).toContainText('ปิดไมค์อยู่');
   await expect(mic).toHaveAttribute('aria-pressed', 'false');
   expect(clips).toHaveLength(0);
+  const audio = /\/assets\/audio-[\w-]+\.wasm$/;
+  expect(await page.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name))).not.toContainEqual(
+    expect.stringMatching(audio),
+  );
+  // Observe the real constructor after cloning succeeds. The first turn may start on the
+  // reference filter. A second turn with a warm cache must actually receive the Wasm module.
+  await page.evaluate(() => {
+    window.AudioWorkletNode = class extends AudioWorkletNode {
+      constructor(context: BaseAudioContext, name: string, options?: AudioWorkletNodeOptions) {
+        super(context, name, options);
+        if (name === 'standup-mic' && options?.processorOptions?.module instanceof WebAssembly.Module)
+          performance.mark('speech-with-wasm');
+      }
+    };
+  });
+  const loaded = page.waitForResponse(audio);
   await mic.click();
   await expect(page.locator('.meet-capture')).toHaveAttribute('data-live', 'true');
+  expect((await loaded).ok()).toBe(true);
   await expect.poll(() => clips.length, { timeout: 30000 }).toBeGreaterThan(0);
   await mic.click();
   await expect(page.locator('.meet-capture')).toContainText('ปิดไมค์อยู่');
@@ -126,6 +143,14 @@ test('automatic cloud capture preserves mute and feeds the meeting tools from Ch
   expect(clips[0]).toMatchObject({ sid, room: 'meet', type: 'application/octet-stream' });
   expect(clips[0]!.size).toBeGreaterThanOrEqual(3200);
   expect(clips[0]!.size).toBeLessThanOrEqual(320000);
+  const starts = () => page.evaluate(() => performance.getEntriesByName('speech-with-wasm').length);
+  const previous = await starts();
+  const submitted = clips.length;
+  await mic.click();
+  await expect.poll(starts).toBeGreaterThan(previous);
+  await expect.poll(() => clips.length, { timeout: 30000 }).toBeGreaterThan(submitted);
+  await mic.click();
+  await expect(page.locator('.meet-capture')).toContainText('ปิดไมค์อยู่');
   await room.getByRole('button', { name: /เครื่องมือประชุม/ }).click();
   await room.getByText(/บทถอดเสียงตามเวลา/).click();
   await expect(room.locator('.mt-transcript')).toContainText('ตกลงส่งงานพรุ่งนี้');

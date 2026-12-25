@@ -49,7 +49,7 @@
 
 ข้อความใหม่ทั้งหมดเป็นค่า `t` ใหม่ที่มี `v: 1` ไม่เปลี่ยน `PROTOCOL_VERSION` ไคลเอนต์เก่าไม่สนใจ ทุกข้อความขาเข้าผ่าน schema Valibot ขีดจำกัดขนาด และ rate limit เดิม
 
-- ไคลเอนต์ไปเซิร์ฟเวอร์: `tk.boards` (รายการของฉัน), `tk.open {board}` / `tk.close {board}`, `tk.card.open {id}` และหนึ่งข้อความต่อหนึ่งการเปลี่ยน: `tk.board.add|edit|del|copy|join|leave|member`, `tk.list.add|edit|move|archive|restore|del`, `tk.card.add|edit|move|copy|archive|restore|del`, `tk.label.add|edit|del`, `tk.check.add|edit|del`, `tk.item.add|edit|move|del`, `tk.com.add|edit|del|react`, `tk.field.add|edit|del`, `tk.val.set`, `tk.watch`, `tk.archive {board}` (ของในคลัง), `tk.search {q}`
+- ไคลเอนต์ไปเซิร์ฟเวอร์: `tk.boards` (รายการของฉัน), `tk.open {board}` / `tk.close {board}`, `tk.card.open {id}` และหนึ่งข้อความต่อหนึ่งการเปลี่ยน: `tk.board.add|edit|del|copy|join|leave|member`, `tk.list.add|edit|move|archive|restore|del`, `tk.card.add|edit|move|copy|archive|restore|del`, `tk.label.add|edit|del`, `tk.check.add|edit|del`, `tk.item.add|edit|move|del`, `tk.com.add|edit|del|react`, `tk.field.add|edit|del`, `tk.val.set`, `tk.watch`, `tk.archive {board}` (ของในคลัง), `tk.search {q?, f?, sort?, dir?, limit?}` (ข้อความและ/หรือตัวกรองทุกบอร์ดที่เห็น: who, label, board, list, ช่วงวันครบกำหนด, has, is และ `not`), `tk.list.copy`, `tk.list.sort`, `tk.items.mine`; `tk.card.add` รับ `who`/`due`/`dueTime` ได้, `tk.board.add`/`copy` รับ `ref` ที่ส่งกลับใน `tk.board.created`, `tk.card.move` ย้ายไปลิสต์ของอีกบอร์ดที่เป็นสมาชิกได้ (ป้ายและค่าฟิลด์ถูกตัดทิ้ง เฉพาะผู้สร้างการ์ดหรือแอดมินบอร์ดทำได้) คำตอบ: `tk.found`, `tk.myitems` และ `tk.card` มี `next` (รายการเช็กลิสต์ถัดไปที่ยังไม่เสร็จ)
 - เซิร์ฟเวอร์ไปไคลเอนต์: `tk.boards {boards}` (สรุป: ชื่อ สี จำนวน บทบาทของฉัน), `tk.board {board, members, lists, cards, labels, fields}` (ภาพเต็มหลัง `tk.open`) จากนั้นเป็นการเปลี่ยนทีละส่วน `tk.list`, `tk.card` (สรุปการ์ด: ข้อมูลหน้าการ์ด จำนวนเช็กลิสต์ จำนวนความคิดเห็น), `tk.gone {kind, id}` และ `tk.detail {card, checks, items, comments, log, values}` สำหรับไคลเอนต์ที่เปิดการ์ดนั้น พร้อมการเปลี่ยนของมันเอง `tk.d` ข้อผิดพลาดเป็นข้อความ `error` ที่มี code `tk_*`
 - **ส่งเฉพาะคนที่เห็นบอร์ดได้** Durable Object จำต่อซ็อกเก็ตว่าเปิดบอร์ดไหนและการ์ดไหนอยู่ การเปลี่ยนส่งไปซ็อกเก็ตของสมาชิกบอร์ด (หรือบอร์ดเป็น `house` และเขาเปิดอยู่) เมื่อเอาสมาชิกออก ส่ง `tk.gone` ของบอร์ดไปหาคนนั้นและเลิกติดตามซ็อกเก็ต
 - ไคลเอนต์ที่ต่อใหม่ส่ง `tk.open` อีกครั้งแล้วได้ภาพเต็มใหม่ ไม่มี replay log
@@ -77,7 +77,7 @@
 ### ไฟล์แนบ
 
 การ์ดและความคิดเห็นมีรายการ `att` ที่ไม่บังคับ และการ์ดมี `cover` ที่ชี้ไปที่ id หนึ่งได้ การอัปโหลด สิทธิ์ ขีดจำกัด
-และการลบอยู่ใน [ADR 0039](0039-task-attachments.md) ทุกเส้นทางลบเรียก `releaseAttachments(ids)`
+และการลบอยู่ใน [ADR 0041](0041-task-attachments.md) ทุกเส้นทางลบเรียก `releaseAttachments(ids)`
 
 ### การแจ้งเตือน
 

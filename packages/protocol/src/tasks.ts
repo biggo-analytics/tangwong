@@ -42,14 +42,14 @@ const uid = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
 const colour = v.pipe(v.string(), v.maxLength(120), v.regex(/^[#a-zA-Z0-9(),.%\s-]*$/));
 const day = v.pipe(v.string(), v.regex(/^(?:\d{4}-\d\d-\d\d)?$/));
 const clock = v.pipe(v.string(), v.regex(/^(?:(?:[01]\d|2[0-3]):[0-5]\d)?$/));
-/** An attachment id, made by the upload endpoint (`POST /api/houses/:id/task-files`, ADR 0039). */
+/** An attachment id, made by the upload endpoint (`POST /api/houses/:id/task-files`, ADR 0041). */
 export const TK_ATT_ID = /^[a-z0-9_-]{8,64}$/;
 /** Images and documents up to {@link MAX_FILE_BYTES}; MP4 and WebM video up to this. */
 export const TK_VIDEO_BYTES = 25 * 1024 * 1024;
 export const TK_VIDEO_TYPES: readonly string[] = ['video/mp4', 'video/webm'];
 /** Attachments of one house (chat files have their own quota). */
 export const TK_HOUSE_QUOTA = 2_000_000_000;
-/** Chat files and attachments of every house together: uploads stop here, the operator is warned before (ADR 0039). */
+/** Chat files and attachments of every house together: uploads stop here, the operator is warned before (ADR 0041). */
 export const SITE_FILE_STOP = 4_000_000_000;
 export const SITE_FILE_WARN: readonly [number, number] = [2_800_000_000, 3_600_000_000];
 
@@ -79,17 +79,50 @@ const emoji = v.pipe(
 );
 const value = v.nullable(v.union([v.pipe(v.string(), v.maxLength(TK_VALUE_MAX)), v.number(), v.boolean()]));
 const vis = v.picklist(['members', 'house']);
+export const TK_SEARCH_MAX = 100;
+const searchKeys = {
+  who: v.optional(v.pipe(v.array(uid), v.maxLength(20))),
+  label: v.optional(v.pipe(v.array(id), v.maxLength(20))),
+  board: v.optional(v.pipe(v.array(id), v.maxLength(20))),
+  list: v.optional(v.pipe(v.array(id), v.maxLength(20))),
+  has: v.optional(
+    v.pipe(v.array(v.picklist(['due', 'desc', 'att', 'check', 'who', 'label', 'comment', 'cover'])), v.maxLength(8)),
+  ),
+  is: v.optional(v.pipe(v.array(v.picklist(['done', 'open', 'overdue', 'archived', 'tpl'])), v.maxLength(5))),
+};
+const searchFilter = v.object({
+  ...searchKeys,
+  /** Due date range, inclusive, "YYYY-MM-DD". */
+  from: v.optional(day),
+  to: v.optional(day),
+  not: v.optional(v.object(searchKeys)),
+});
 
-/** Client to SpaceDO. */
-export const TaskClientSchemas = [
+/**
+ * Client to SpaceDO. One nested variant, not an array to spread: a spread is kept by the bundler even when
+ * `SpaceClientSchema` is unused, which would put every task schema into the player bundle.
+ */
+export const TaskClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('tk.boards') }),
   v.object({ v: V, t: v.literal('tk.open'), board: id }),
   v.object({ v: V, t: v.literal('tk.close'), board: id }),
   v.object({ v: V, t: v.literal('tk.card.open'), id }),
   v.object({ v: V, t: v.literal('tk.card.close') }),
   v.object({ v: V, t: v.literal('tk.archive'), board: id }),
-  v.object({ v: V, t: v.literal('tk.search'), q: text(100) }),
+  // Search: text and/or filters. Everything is "any of" inside one list and "all" across lists; `not` turns a filter round.
+  v.object({
+    v: V,
+    t: v.literal('tk.search'),
+    q: v.optional(text(100)),
+    f: v.optional(searchFilter),
+    /** 'active' (latest change first, the default), 'due' (cards with no date last), 'title' or 'created'. */
+    sort: v.optional(v.picklist(['active', 'due', 'title', 'created'])),
+    dir: v.optional(v.picklist([1, -1])),
+    limit: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(TK_SEARCH_MAX))),
+  }),
   v.object({ v: V, t: v.literal('tk.notices') }),
+  /** The checklist items given to me that are not done, across every board I am on. Answered by `tk.myitems`. */
+  v.object({ v: V, t: v.literal('tk.items.mine') }),
   v.object({
     v: V,
     t: v.literal('tk.notify'),
@@ -105,6 +138,8 @@ export const TaskClientSchemas = [
     color: v.optional(colour),
     vis: v.optional(vis),
     members: v.optional(v.pipe(v.array(uid), v.maxLength(200))),
+    /** Echoed back in `tk.board.created` so the screen can tell which board is the new one. */
+    ref: v.optional(text(40)),
   }),
   v.object({
     v: V,
@@ -122,6 +157,7 @@ export const TaskClientSchemas = [
     from: id,
     name: text(TK_NAME_MAX),
     cards: v.optional(v.boolean()),
+    ref: v.optional(text(40)),
   }),
   v.object({ v: V, t: v.literal('tk.board.join'), board: id }),
   v.object({ v: V, t: v.literal('tk.board.leave'), board: id }),
@@ -137,6 +173,16 @@ export const TaskClientSchemas = [
   v.object({ v: V, t: v.literal('tk.list.add'), board: id, name: text(TK_NAME_MAX), after }),
   v.object({ v: V, t: v.literal('tk.list.edit'), id, name: text(TK_NAME_MAX) }),
   v.object({ v: V, t: v.literal('tk.list.move'), id, after }),
+  /** A copy of a list with its live cards (not the archived ones), placed after `after` (default: right after the original). */
+  v.object({ v: V, t: v.literal('tk.list.copy'), id, name: v.optional(text(TK_NAME_MAX)), after }),
+  /** Put the live cards of a list in order, once: by title or due date (cards with no date last), `dir` -1 reverses. */
+  v.object({
+    v: V,
+    t: v.literal('tk.list.sort'),
+    id,
+    by: v.picklist(['title', 'due']),
+    dir: v.optional(v.picklist([1, -1])),
+  }),
   v.object({ v: V, t: v.literal('tk.list.archive'), id }),
   v.object({ v: V, t: v.literal('tk.list.restore'), id }),
   v.object({ v: V, t: v.literal('tk.list.del'), id }),
@@ -149,6 +195,10 @@ export const TaskClientSchemas = [
     after,
     /** A template card to copy (title above is used when it is left out of the copy). */
     from: v.optional(id),
+    /** Set with the card in one step (so splitting a checklist item into a card is atomic). People must be on the board. */
+    who: v.optional(v.pipe(v.array(uid), v.maxLength(50))),
+    due: v.optional(day),
+    dueTime: v.optional(clock),
   }),
   v.object({
     v: V,
@@ -248,7 +298,7 @@ export const TaskClientSchemas = [
   v.object({ v: V, t: v.literal('tk.field.del'), id }),
   v.object({ v: V, t: v.literal('tk.val.set'), card: id, field: id, value }),
   v.object({ v: V, t: v.literal('tk.watch'), card: id, on: v.boolean() }),
-] as const;
+]);
 
 export type TkFieldValue = string | number | boolean;
 export type TkRole = 'admin' | 'member';
@@ -312,6 +362,8 @@ export interface TkCard {
   /** Checklist items done and in all. */
   ck: [number, number];
   com: number;
+  /** The first checklist item not done yet (its text and due date, '' when none), left out when there is none. */
+  next?: { t: string; due: string };
   att: string[];
   cover: { type: 'img' | 'color'; val: string; size: 'half' | 'full' } | null;
   tpl: boolean;
@@ -374,6 +426,8 @@ export interface TkNotice {
 /** SpaceDO to client. */
 export type TaskServerMsg =
   | { v: 1; t: 'tk.boards'; boards: TkBoardSummary[] }
+  /** To the person who made a board (`tk.board.add` or `tk.board.copy`) alone: its id, with their `ref` when they sent one. */
+  | { v: 1; t: 'tk.board.created'; board: number; ref?: string }
   | {
       v: 1;
       t: 'tk.board';
@@ -412,9 +466,16 @@ export type TaskServerMsg =
     }
   | { v: 1; t: 'tk.archived'; board: number; lists: TkList[]; cards: TkCard[] }
   | { v: 1; t: 'tk.found'; q: string; hits: TkCard[] }
+  | {
+      v: 1;
+      t: 'tk.myitems';
+      items: { board: number; card: number; check: number; item: number; text: string; due: string; done: boolean }[];
+    }
   | { v: 1; t: 'tk.notices'; items: TkNotice[]; unread: number; fresh?: TkNotice[]; off: TkNoticeKind[] };
 
 /** The error codes the task handlers send (`{ t: 'error', code }`). */
+export const TK_MYITEMS_MAX = 200;
+
 export const TK_ERRORS = [
   'tk_not_found',
   'tk_not_allowed',

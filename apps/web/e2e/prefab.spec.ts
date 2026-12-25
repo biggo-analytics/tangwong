@@ -94,6 +94,19 @@ test('prefab rooms: pick, see the ghost go green or red with a reason, confirm, 
   await expect(cv).toHaveAttribute('data-land', '1');
   await expect(cvB).toHaveAttribute('data-land', '1');
 
+  // A stale tab can receive the SPA fallback for a missing asset. Room previews must keep working.
+  // Intercept before the page's service worker can serve a cached copy.
+  await a.evaluate(() => {
+    const fetchAsset = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (/\/assets\/world-[\w-]+\.wasm$/.test(url)) {
+        performance.mark('missing-world');
+        return new Response('<!doctype html>', { headers: { 'Content-Type': 'text/html' } });
+      }
+      return fetchAsset(input, init);
+    };
+  });
   await houseTool(a, 'สร้างห้อง');
   const panel = a.locator('aside.build');
   await panel.getByRole('button', { name: 'ห้องพร้อมใช้', exact: true }).click();
@@ -146,6 +159,7 @@ test('prefab rooms: pick, see the ghost go green or red with a reason, confirm, 
   // the same spot again is now taken: red, overlap
   await a.mouse.move(spot.x + 2, spot.y + 2);
   await expect(cv).toHaveAttribute('data-ghost', /^prefab:.*:overlap:0$/);
+  expect(await a.evaluate(() => performance.getEntriesByName('missing-world').length)).toBe(1);
   expect(errors).toEqual([]);
 });
 
