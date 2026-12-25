@@ -74,3 +74,33 @@
 3. เปลี่ยนการ์ดตัวอย่างหรือ Issue ที่ต้นทาง ทดสอบการดึงรอบถัดไปผ่าน Webhook ที่รองรับหรือกดดึงเอง ระบบแสดงได้สูงสุด 50 รายการ 100 การ์ด สมาชิก 10 คนและข้อในเช็กลิสต์ 20 ข้อต่อการ์ด งาน GitHub ที่เปิดอยู่ 25 รายการ PR ที่อัปเดตล่าสุด 25 รายการ ผู้รับรีวิวหรือผู้รับมอบหมาย 10 บัญชีต่อรายการ และการติดตั้ง 10 รายการ หาก JSON ที่บริการส่งกลับใหญ่กว่า 128 KiB การดึงจะไม่สำเร็จ ข้อมูลที่เก็บเพื่อแสดงมีเพดาน 100 KiB ต่อบริการ
 4. เมื่อได้รับอนุญาต ให้ผู้ดูแลทีมทดสอบเขียนในปลายทางทดสอบ ตรวจปลายทางและตัวอย่างก่อนยืนยันทุกครั้ง ร่าง Slack และ LINE จำกัด 2,500 ตัวอักษร หากยืนยันผลไม่ได้ ให้ตรวจที่ปลายทางก่อนส่งซ้ำ การลบข้อมูลในตั้งวงไม่ลบข้อความ การ์ด หรือ Issue ที่ส่งออกแล้ว
 5. เมื่อต้องเปลี่ยนปลายทางหรือย้อนกลับ ให้ปิดเครื่องมือที่ได้รับผลกระทบในห้องก่อน เพิกถอนข้อมูลเข้าถึงที่เลิกใช้และลบ Webhook ที่ไม่ใช้ คืนค่าหรือเปลี่ยน secret ทั้งชุด โหลดหน้าใหม่ ตรวจปลายทางแล้วจึงเปิดใช้งานอีกครั้ง เมื่อต้องการเลิกเชื่อม ให้ลบส่วนของบริการนั้นออกจากการตั้งค่า
+
+## ให้ผู้ดูแลห้องเชื่อมเอง
+
+ผู้ดูแลห้องเปิดเครื่องมือ GitHub หรือบอร์ด Trello ใน **ตั้งค่าห้อง** บันทึก แล้วกด **เชื่อม GitHub** หรือ **เชื่อม Trello** การเชื่อมแบบนี้อ่านอย่างเดียว ค่าใน `TEAM_INTEGRATIONS` มีผลก่อนและแก้จากในแอปไม่ได้ เหตุผลอยู่ใน [ADR 0037](adr/0037-team-connections.md)
+
+### secret ใหม่
+
+ทุกตัวไม่บังคับ ตั้งด้วย `pnpm --filter @tangwong/worker exec wrangler secret put <ชื่อ>`
+
+| ชื่อ                           | ค่า                                                            |
+| ---------------------------- | ------------------------------------------------------------- |
+| `TEAM_GITHUB_APP_ID`         | App ID ของ GitHub App                                         |
+| `TEAM_GITHUB_PRIVATE_KEY`    | กุญแจส่วนตัวของแอป เป็น PKCS#8 DER แบบ Base64 บรรทัดเดียว           |
+| `TEAM_GITHUB_CLIENT_SECRET`  | Client secret ของแอป                                          |
+| `TEAM_GITHUB_WEBHOOK_SECRET` | Webhook secret ของแอป อย่างน้อย 16 ตัวอักษร                       |
+| `TEAM_TRELLO_KEY`            | Trello API key                                                |
+| `TEAM_TOKEN_KEY`             | สุ่ม 32 ไบต์แบบ Base64 (`openssl rand -base64 32`) ใช้เข้ารหัสโทเคน |
+
+ปุ่ม GitHub แสดงเมื่อมีสามตัวแรก ปุ่ม Trello แสดงเมื่อมีสองตัวสุดท้าย
+
+### สร้าง GitHub App
+
+1. สร้าง GitHub App ที่ให้บัญชีใดก็ติดตั้งได้ สิทธิ์อ่าน Contents, Issues, Pull requests, Checks, Commit statuses และ Deployments
+2. ตั้ง **Callback URL** และ **Setup URL** เป็น `https://<โดเมน>/api/team/connect/github/callback`
+3. ตั้ง **Webhook URL** เป็น `https://<โดเมน>/api/team/hooks/github-app` ใส่ webhook secret และเลือกเหตุการณ์ Issues, Pull request, Pull request review, Check run, Check suite, Status, Deployment, Deployment status และ Push
+4. สร้าง client secret และ private key แล้วแปลงกุญแจด้วย `openssl pkcs8 -topk8 -nocrypt -in app.pem -outform DER | base64 | tr -d '\n'`
+
+### Trello
+
+สร้าง Power-Up ที่ <https://trello.com/power-ups/admin> คัดลอก API key และเพิ่มที่อยู่ของเว็บใน **Allowed origins**

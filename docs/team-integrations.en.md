@@ -76,3 +76,33 @@ The Worker rejects payloads over 64 KiB. A verified event only schedules a new r
 3. Change one sample card or issue at the source. Verify the next refresh with a supported webhook or a manual read. A partial view can show up to 50 lists, 100 cards, 10 members and 20 checklist items per card, 25 open issues, 25 recently updated PRs, 10 user reviewers or assignees per item and 10 deployments. A provider JSON response over 128 KiB fails the read. A saved view is capped at 100 KiB per provider.
 4. Only when approved, test a write as a team admin in an isolated destination. Check the destination and preview before confirming. Slack and LINE drafts are limited to 2,500 characters. Check the original service after any uncertain response before resending. Removing data in TangWong does not recall external messages, cards or issues.
 5. To change destinations or roll back, first disable the affected room features, revoke obsolete credentials and remove unused webhooks. Restore or replace the full secret, reload the page and verify the new targets before re-enabling. Omit a provider to disconnect it.
+
+## Room admins connect by themselves
+
+A room admin turns on the GitHub or Trello board tool in **Room settings**, saves, then presses **Connect GitHub** or **Connect Trello**. These connections are read-only. `TEAM_INTEGRATIONS` wins and cannot be changed from the app. See [ADR 0037](adr/0037-team-connections.en.md).
+
+### New secrets
+
+All are optional. Set each with `pnpm --filter @tangwong/worker exec wrangler secret put <NAME>`.
+
+| Name                         | Value                                                                   |
+| ---------------------------- | ----------------------------------------------------------------------- |
+| `TEAM_GITHUB_APP_ID`         | The GitHub App ID                                                       |
+| `TEAM_GITHUB_PRIVATE_KEY`    | The app private key as one line of Base64 PKCS#8 DER                    |
+| `TEAM_GITHUB_CLIENT_SECRET`  | The app client secret                                                   |
+| `TEAM_GITHUB_WEBHOOK_SECRET` | The app webhook secret, at least 16 characters                          |
+| `TEAM_TRELLO_KEY`            | The Trello API key                                                      |
+| `TEAM_TOKEN_KEY`             | 32 random bytes in Base64 (`openssl rand -base64 32`) to encrypt tokens |
+
+The GitHub button needs the first three. The Trello button needs the last two.
+
+### Create the GitHub App
+
+1. Create a GitHub App that any account can install, with read access to Contents, Issues, Pull requests, Checks, Commit statuses and Deployments.
+2. Set both the **Callback URL** and the **Setup URL** to `https://<domain>/api/team/connect/github/callback`.
+3. Set the **Webhook URL** to `https://<domain>/api/team/hooks/github-app`, add the webhook secret and subscribe to Issues, Pull request, Pull request review, Check run, Check suite, Status, Deployment, Deployment status and Push.
+4. Generate a client secret and a private key, then convert the key with `openssl pkcs8 -topk8 -nocrypt -in app.pem -outform DER | base64 | tr -d '\n'`.
+
+### Trello
+
+Create a Power-Up at <https://trello.com/power-ups/admin>, copy its API key and add the site's address to **Allowed origins**.

@@ -3,7 +3,7 @@ import { providerOf, type TeamRequest, type TeamView, validAutomationRoute } fro
 import { applySource } from './team-automation';
 import { teamSlots } from './team-availability';
 import { roomTools } from './team-entitlements';
-import { digestId, runProvider, teamCapabilities } from './team-integrations';
+import { digestId, runProvider, type TeamSecrets, teamCapabilities } from './team-integrations';
 import {
   CONFLICT,
   DENIED,
@@ -14,10 +14,20 @@ import {
   projectAccess,
   projectView,
 } from './team-project';
-import { readProject, remember, reserveSource, resolveSource, saveProject, sources } from './team-store';
+import {
+  connectionsBy,
+  dropConnections,
+  dropKind,
+  readProject,
+  remember,
+  reserveSource,
+  resolveSource,
+  saveProject,
+  sources,
+} from './team-store';
 
 export type TeamReply = { view: TeamView } | { error: string; status: 400 | 403 | 404 | 409 | 503 };
-type Scope = { house: string; owner: string; route: string; secret?: string };
+type Scope = { house: string; owner: string; route: string; secret?: TeamSecrets };
 export interface TeamHost {
   sql: SqlStorage;
   transaction: <T>(run: () => T) => T;
@@ -26,6 +36,15 @@ export interface TeamHost {
   changed: (zone: string, people: string[], revision?: number) => void;
   capacityChanged?: (zone: string) => void;
   schedule: () => void;
+  /** False when the room's own connection lost its access just now (team-connect.ts). */
+  granted?: (zone: string) => Promise<boolean>;
+  /** Cached routes and the webhook index must follow a removed connection. */
+  connectionsChanged?: () => void;
+}
+
+/** For team-connect.ts: the caller's rights in a room, re-read after every await. */
+export function teamAccess(host: TeamHost, zone: string, uid: string) {
+  return load(host, zone, uid);
 }
 
 function load(host: TeamHost, zone: string, uid: string, target?: string) {
@@ -101,7 +120,7 @@ const invalid = (error: string) => ({ status: 400, error }) as const;
 const conflict = { status: 409, error: CONFLICT } as const;
 const peopleOf = (p: Project, owner: string) => [owner, ...p.access.map((r) => r.uid)];
 
-function record(sql: SqlStorage, zone: string, p: Project, kind: string, ctx: ProjectContext) {
+export function record(sql: SqlStorage, zone: string, p: Project, kind: string, ctx: ProjectContext) {
   return saveProject(sql, zone, {
     ...p,
     revision: p.revision + 1,
@@ -118,7 +137,11 @@ export async function teamRequest(
 ): Promise<TeamReply> {
   const a = request?.action;
   // Two identical publishes within the same minute need explicit review even on different devices.
-  const key = a?.kind === 'provider' ? await digestId(JSON.stringify(a.action)) : '';
+  // Every GitHub read shares one cooldown key, so a member cannot dodge it by asking for different commits.
+  const key =
+    a?.kind === 'provider'
+      ? await digestId(JSON.stringify(a.action.op === 'githubCommit' ? { op: 'githubSync' } : a.action))
+      : '';
   const entry = load(host, zone, uid, a?.kind === 'access' ? a.uid : undefined);
   if (!entry) return forbidden;
   if (!request || !a) return { view: entry.view() };
@@ -144,22 +167,32 @@ export async function teamRequest(
     } else next = localChange(p, a, ctx);
     if (typeof next === 'string')
       return next === DENIED || next === DISABLED ? { status: 403, error: next } : invalid(next);
+    // Losing the team or the administrator role ends the connections that person made.
+    const losing = a.kind === 'access' && a.role !== 'admin' && a.uid !== ctx.owner ? a.uid : undefined;
+    const ended = losing ? connectionsBy(sql, zone, losing) : [];
+    if (ended.length) {
+      const entries = ended.map((provider) => ({ at: ctx.now, uid: losing!, kind: dropKind(provider) }));
+      next = { ...next, audit: [...entries, ...next.audit].slice(0, 99) };
+    }
+    const changed: Project = next;
     const saved = host.transaction(() => {
-      if (!record(sql, zone, next, a.kind, ctx)) return false;
+      if (!record(sql, zone, changed, a.kind, ctx)) return false;
+      if (losing) dropConnections(sql, zone, losing, 'role');
       if (a.kind === 'inbox') sql.exec('DELETE FROM team_inbox WHERE zone=? AND id=?', zone, a.id);
       if (a.kind === 'withdrawSlots' || (a.kind === 'access' && a.role === 'remove'))
         sql.exec('DELETE FROM team_slots WHERE zone=? AND uid=?', zone, a.kind === 'access' ? a.uid : uid);
       if (a.kind === 'configure') {
-        if (!next.enabled.includes('availability')) sql.exec('DELETE FROM team_slots WHERE zone=?', zone);
-        if (!next.enabled.includes('slack') || !next.enabled.includes('work'))
+        if (!changed.enabled.includes('availability')) sql.exec('DELETE FROM team_slots WHERE zone=?', zone);
+        if (!changed.enabled.includes('slack') || !changed.enabled.includes('work'))
           sql.exec('DELETE FROM team_inbox WHERE zone=?', zone);
         for (const provider of ['trello', 'github'] as const)
-          if (!next.enabled.includes(provider))
+          if (!changed.enabled.includes(provider))
             sql.exec('DELETE FROM team_sources WHERE zone=? AND provider=?', zone, provider);
       }
       return true;
     });
     if (!saved) return invalid('พื้นที่โครงการเต็มแล้ว โปรดนำข้อมูลที่ไม่ใช้แล้วออก');
+    if (ended.length) host.connectionsChanged?.();
     host.changed(zone, [...new Set([...ctx.members, ...peopleOf(next, ctx.owner)])], p.revision + 1);
     if (plan && a.kind === 'configure' && !p.enabled.length !== !next.enabled.length) host.capacityChanged?.(zone);
     const after = load(host, zone, uid);
@@ -168,7 +201,7 @@ export async function teamRequest(
 
   const action = a.action;
   const provider = providerOf(action);
-  const read = action.op === 'githubSync' || action.op === 'trelloSync';
+  const read = action.op === 'githubSync' || action.op === 'githubCommit' || action.op === 'trelloSync';
   if (!ctx.enabled.includes(provider) || !providers.includes(provider)) return { status: 403, error: DISABLED };
   if (!read && (!ctx.admin || !writable.includes(provider))) return forbidden;
   const { secret, house, route } = scope;
@@ -219,7 +252,10 @@ export async function teamRequest(
       latest.p.revision === p.revision + 1
     );
   };
-  const out = await runProvider(secret, house, zone, action, canPublish);
+  const out =
+    provider === 'github' && read && host.granted && !(await host.granted(zone))
+      ? 'การเชื่อม GitHub หลุดแล้ว ให้ผู้ดูแลเชื่อมใหม่'
+      : await runProvider(secret, house, zone, action, canPublish);
   const current = load(host, zone, uid);
   if (!current?.ctx.enabled.includes(provider) || current.scope.route !== route || (!read && !current.ctx.admin))
     return forbidden;
@@ -267,6 +303,7 @@ export async function refreshSource(
   const project = readProject(host.sql, zone);
   if (!roomTools(host.sql, zone, project).enabled.includes(provider)) return;
   try {
+    if (provider === 'github' && host.granted && !(await host.granted(zone))) return;
     const result = await runProvider(scope.secret, scope.house, zone, {
       op: provider === 'github' ? 'githubSync' : 'trelloSync',
     });
