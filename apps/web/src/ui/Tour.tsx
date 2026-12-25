@@ -114,9 +114,11 @@ export function Tour({ world, blocked }: { world: World | null; blocked: boolean
     return () => removeEventListener('resize', on);
   }, [shown]);
 
+  // the card draws once its boxes are measured, so the first step has no button yet when `shown` turns true
+  const drawn = boxes !== null;
   useEffect(() => {
-    if (shown) next.current?.focus();
-  }, [shown, step]);
+    if (shown && drawn) next.current?.focus({ focusVisible: true } as FocusOptions);
+  }, [shown, step, drawn]);
 
   const close = () => {
     tourOpen.value = false;
