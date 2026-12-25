@@ -77,7 +77,8 @@ const clickDesk = async (page: Page, i: number) => {
   const cv = page.locator('#wc');
   const p = await chairPt(cv, i);
   const v = await viewOf(cv);
-  await page.mouse.click(p.x + 14 * v.sc, p.y - 20 * v.sc);
+  // (low enough on the table to stay clear of the bar over the top of the map)
+  await page.mouse.click(p.x + 14 * v.sc, p.y - 16 * v.sc);
 };
 const clickChair = async (page: Page, i: number) => {
   const cv = page.locator('#wc');

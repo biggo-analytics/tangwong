@@ -1,5 +1,15 @@
 [
   {
+    "id": "map-hud-room",
+    "day": null,
+    "kind": "fixed",
+    "th": ["เลื่อนแผนที่ให้พ้นปุ่มบนจอได้", "ซูมเข้าแล้วแถวบนของบ้านไม่ติดอยู่ใต้ปุ่มด้านบนอีก เลื่อนเลยขอบแผนที่ได้เท่าที่ปุ่มและแถบล่างบังอยู่"],
+    "en": [
+      "The map can be moved out from under the buttons",
+      "Zoomed in, the top rows of the house are no longer stuck under the top buttons: the map now moves past its edge by as much as the buttons and the bottom bar cover"
+    ]
+  },
+  {
     "id": "near-chat-forget",
     "day": null,
     "kind": "fixed",
