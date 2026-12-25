@@ -23,9 +23,9 @@ required, its default, what it does, and which file reads it. The deployment ste
 
 ## Rust and WebAssembly build
 
-Install [rustup](https://rustup.rs/). [`apps/worker/rust/rust-toolchain.toml`](../apps/worker/rust/rust-toolchain.toml) selects Rust, rustfmt, Clippy and `wasm32-unknown-unknown`. The [build script](../apps/worker/scripts/build-wasm.mjs) runs Cargo in that directory and generates `kernels.wasm` and `kernels.d.ts` in `apps/worker/src/generated/`. Keep those outputs out of Git.
+Install [rustup](https://rustup.rs/). [`apps/worker/rust/rust-toolchain.toml`](../apps/worker/rust/rust-toolchain.toml) selects Rust, rustfmt, Clippy and `wasm32-unknown-unknown`. The [build script](../apps/worker/scripts/build-wasm.mjs) runs Cargo in that directory and generates `kernels.wasm` and `kernels.d.ts` in `apps/worker/src/generated/`. The browser targets emit `world.wasm`, `audio.wasm` and their declarations in `apps/web/src/lib/generated/`. Keep those outputs out of Git.
 
-Run `pnpm run wasm:build` from the root before invoking Worker Vitest or Wrangler directly. Worker dev, test and typecheck scripts and the root e2e, load, recovery drill and release build commands do this automatically. Wrangler bundles Wasm with the Worker. It requires no new secret, binding or migration. See [ADR 0034](adr/0034-rust-wasm.en.md).
+Run `pnpm run wasm:build` from the root before invoking Worker Vitest or Wrangler directly or using Vite or web Vitest directly. Web and Worker dev, test and typecheck scripts and the root e2e, load, recovery drill and release build commands do this automatically. Wrangler bundles Wasm with the Worker. It requires no new secret, binding or migration. See [ADR 0034](adr/0034-rust-wasm.en.md).
 
 ## Worker: variables (`vars`)
 

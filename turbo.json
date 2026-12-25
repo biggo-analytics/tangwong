@@ -1,5 +1,12 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": [
+    "apps/worker/rust/src/**/*.rs",
+    "apps/worker/rust/Cargo.toml",
+    "apps/worker/rust/Cargo.lock",
+    "apps/worker/rust/rust-toolchain.toml",
+    "apps/worker/scripts/build-wasm.mjs"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

@@ -4,7 +4,9 @@ use crate::with_buffer;
 
 mod checks;
 mod doors;
+#[cfg(feature = "worker")]
 mod groups;
+#[cfg(feature = "worker")]
 mod reclaim;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -282,6 +284,7 @@ pub extern "C" fn layout_walls(add: u32, walls: u32, doors: u32, rooms: u32, min
 
 // The host resolves catalog sizes and chair orientation once per piece.
 // Each 21-byte row: bottom-left x,y (f64), w,h,face (u8), source index (u16).
+#[cfg(feature = "worker")]
 #[derive(Clone, Copy)]
 struct Piece {
     x: f64,
@@ -292,6 +295,7 @@ struct Piece {
     source: u16,
 }
 
+#[cfg(feature = "worker")]
 impl Piece {
     fn read(row: &[u8; 21]) -> Self {
         Self {
@@ -327,6 +331,7 @@ impl Piece {
 }
 
 // Chairs first, then tables. Return the first matching table's one-based row for each chair.
+#[cfg(feature = "worker")]
 #[no_mangle]
 pub extern "C" fn layout_desks(chairs: u32, tables: u32, reach: f64) -> u32 {
     with_buffer(|buf| {
@@ -437,6 +442,7 @@ mod tests {
         assert_eq!(layout_walls(0, u32::MAX, 1, 1, 2), -1);
     }
 
+    #[cfg(feature = "worker")]
     #[test]
     fn checks_chair_direction_and_inclusive_reach_before_selecting_the_first_table() {
         let seat = Piece {

@@ -340,3 +340,29 @@ test('the full reaction catalog ships as a versioned, size-limited asset on dema
   assert.ok(scripts.some((script) => script.includes(url)));
   assert.ok(!scripts.some((script) => script.includes('pray thanks please wai')));
 });
+
+test('browser Rust assets stay lazy, bounded and separate from the Worker and from each other', () => {
+  const shell = read('index.html').toString() + read('sw.js').toString();
+  const assets = fs.readdirSync(path.join(dist, 'assets'));
+  for (const [name, allowed, limit] of [
+    ['world', /^(buffer_ptr$|layout_|world_)/, 48],
+    ['audio', /^audio_/, 40],
+  ]) {
+    const files = assets.filter((f) => f.startsWith(`${name}-`) && f.endsWith('.wasm'));
+    assert.equal(files.length, 1);
+    const file = files[0];
+    assert.ok(!shell.includes(file));
+    const binary = read(`assets/${file}`);
+    assert.ok(binary.length <= limit * 1024, `${name} Wasm: ${binary.length} bytes`);
+    assert.deepEqual(binary, read(`../src/lib/generated/${name}.wasm`));
+    const mod = new WebAssembly.Module(binary);
+    assert.equal(WebAssembly.Module.imports(mod).length, 0);
+    const methods = WebAssembly.Module.exports(mod)
+      .filter((x) => x.kind === 'function')
+      .map((x) => x.name);
+    assert.ok(methods.includes(name === 'world' ? 'world_grid' : 'audio_resample'));
+    for (const method of methods) assert.match(method, allowed);
+  }
+  const worklet = assets.find((f) => /^speech-mic-[\w-]+\.js$/.test(f));
+  assert.ok(worklet && read(`assets/${worklet}`).length < 4096, 'keep Preact out of the audio thread');
+});

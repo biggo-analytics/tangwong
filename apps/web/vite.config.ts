@@ -199,7 +199,7 @@ function speechNotices(): Plugin {
           source:
             fs.readFileSync(path.join(speechDist, '..', file), 'utf8') +
             (file === 'NOTICE'
-              ? '\nTangWong modified the CPU loader to fetch the unmodified WebAssembly kernels as a separate asset.\n'
+              ? '\nTangWong modified the CPU loader to fetch the unmodified WebAssembly kernels as a separate asset.\nTangWong adapted the microphone resampler to Rust for 44.1 and 48 kHz input, with fixed buffers and a specialized 48 kHz filter.\n'
               : ''),
         });
       }
@@ -218,7 +218,6 @@ export default defineConfig({
   // Distinct local names leave existing Fragment imports and h variables untouched.
   oxc: {
     jsx: { runtime: 'classic', pragma: 'twH', pragmaFrag: 'twFragment' },
-    jsxInject: 'import { h as twH, Fragment as twFragment } from "preact"',
   },
   build: {
     target: 'es2022',
@@ -232,6 +231,15 @@ export default defineConfig({
             // Keep the shell and each lazy screen's existing dependencies together before grouping games.
             { name: 'main', tags: ['$initial'] },
             { name: 'House', test: /\/src\/ui\/House\.tsx$/ },
+            // A single lazy request per related set of tools. Keep the common UI and protocol
+            // dependencies in their existing chunks so opening the house never pulls these in.
+            { name: 'Furnish', test: /\/src\/ui\/(Decorate|BuildRooms)\.tsx$/, includeDependenciesRecursively: false },
+            {
+              name: 'Activities',
+              test: /\/src\/ui\/(SocialActivities|LifeActivities|Votes|Activities)\.tsx$/,
+              includeDependenciesRecursively: false,
+            },
+            { name: 'Table-Cards', test: /\/src\/games\/(pokdeng|dummy)\//, includeDependenciesRecursively: false },
             { name: 'TeamHub', test: /\/src\/ui\/team\/TeamHub\.tsx$/ },
             // The four boards at the checkers spot compress better together. Leave shared helpers
             // outside this lazy chunk so other games can use them without fetching these boards.
@@ -250,6 +258,14 @@ export default defineConfig({
     proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } },
   },
   plugins: [
+    // Keep UI imports out of the real-time AudioWorklet that also consumes plain TypeScript.
+    {
+      name: 'tangwong-jsx',
+      enforce: 'pre',
+      transform(code, id) {
+        if (/\.[jt]sx$/.test(id)) return `import { h as twH, Fragment as twFragment } from "preact";\n${code}`;
+      },
+    },
     privacyRows(),
     speechNotices(),
     compactCatalogs(),
