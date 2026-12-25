@@ -77,6 +77,28 @@ function noPilotFilesInBuild(): Plugin {
   };
 }
 
+/** Keep the entire Thai notice offline. Windows-874 uses one byte per Thai letter, and JSON escapes
+ * preserve every other non-ASCII character, including future additions. Dev keeps the UTF-8 source. */
+function privacyRows(): Plugin {
+  return {
+    name: 'tangwong-privacy-rows',
+    apply: 'build',
+    enforce: 'pre',
+    load(id) {
+      if (!id.endsWith('/privacy-rows.json?url')) return;
+      const file = id.split('?')[0]!;
+      this.addWatchFile(file);
+      const compact = JSON.stringify(JSON.parse(fs.readFileSync(file, 'utf8'))).replace(/[^\x20-\x7e]/g, (c) =>
+        /[ก-ฺ฿-๛]/.test(c)
+          ? String.fromCharCode(c.charCodeAt(0) - 0x0e00 + 0xa0)
+          : `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+      );
+      const ref = this.emitFile({ type: 'asset', name: 'privacy-rows.txt', source: Buffer.from(compact, 'latin1') });
+      return `export default import.meta.ROLLUP_FILE_URL_${ref}`;
+    },
+  };
+}
+
 /** PWA: pixel icons, a versioned service worker that precaches the built shell. */
 function pwa(): Plugin {
   let swPath: string;
@@ -105,7 +127,7 @@ function pwa(): Plugin {
         // The public notice must still be readable offline, without parsing the table on every visit.
         ...fs
           .readdirSync(path.join(outDir, 'assets'))
-          .filter((name) => /^privacy-rows-[\w-]+\.json$/.test(name))
+          .filter((name) => /^privacy-rows-[\w-]+\.txt$/.test(name))
           .map((name) => `/assets/${name}`),
       ];
       // One release ID for the page, its uncached update check and the service worker.
@@ -227,7 +249,16 @@ export default defineConfig({
     port: 5173,
     proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } },
   },
-  plugins: [speechNotices(), compactCatalogs(), noPilotFilesInBuild(), pwa(), spyAtlas(), devIcons(), devPilotFiles()],
+  plugins: [
+    privacyRows(),
+    speechNotices(),
+    compactCatalogs(),
+    noPilotFilesInBuild(),
+    pwa(),
+    spyAtlas(),
+    devIcons(),
+    devPilotFiles(),
+  ],
   test: {
     environment: 'happy-dom',
     include: ['test/**/*.test.{ts,tsx}'],

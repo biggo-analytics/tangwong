@@ -192,6 +192,29 @@ it('filters camera feeds by proximity, follows map picks and exits the fullscree
   expect(named('ขยาย')).toBeTruthy();
 });
 
+it('fits the camera box to the web area and back without touching the other sizes', async () => {
+  house.roster.value = [participant(1, 'ฉัน'), participant(2, 'ต้น')];
+  for (const sid of [1, 2]) mesh.remote.value.set(sid, { connected: true, cam: stream(), screen: null });
+  await act(() => render(h(CamStage, { house, mesh, near: [1, 2], media }), root));
+  const box = () => root.querySelector('section')!;
+  await click(button('พอดีเว็บ'));
+  expect(box().classList.contains('fit')).toBe(true);
+  expect(button('พอดีเว็บ').getAttribute('aria-pressed')).toBe('true');
+  await click(button('พอดีเว็บ'));
+  expect(box().classList.contains('fit')).toBe(false);
+  await click(named('ขยาย'));
+  expect(box().classList.contains('big')).toBe(true);
+  await click(button('พอดีเว็บ'));
+  expect(box().classList.contains('fit')).toBe(true);
+  expect(box().classList.contains('big')).toBe(false);
+  await click(named('ย่อ'));
+  expect(box().classList.contains('fit')).toBe(false);
+  expect(box().classList.contains('big')).toBe(false);
+  await click(button('พอดีเว็บ'));
+  await click(named('เต็มจอ'));
+  expect(box().classList.contains('fs')).toBe(true);
+});
+
 it('distinguishes hiding the preview from turning off our camera', async () => {
   const own = stream();
   getUserMedia.mockResolvedValueOnce(own);

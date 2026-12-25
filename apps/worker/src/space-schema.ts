@@ -471,6 +471,54 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
     sql.exec(`DELETE FROM activity WHERE kind = 'c' AND mid IN ${gone}`);
     sql.exec("DELETE FROM chat WHERE scope = 'near'");
   },
+  // a message its writer changed: when (shown as "edited"); the search index follows the new text
+  `CREATE TABLE IF NOT EXISTS msg_edit(kind TEXT NOT NULL, id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(kind, id)) WITHOUT ROWID;
+   CREATE TRIGGER IF NOT EXISTS chat_fts_au AFTER UPDATE OF text ON chat BEGIN INSERT INTO chat_fts(chat_fts, rowid, text) VALUES ('delete', old.id, old.text); INSERT INTO chat_fts(rowid, text) VALUES (new.id, new.text); END;
+   CREATE TRIGGER IF NOT EXISTS dm_fts_au AFTER UPDATE OF text ON dm BEGIN INSERT INTO dm_fts(dm_fts, rowid, text) VALUES ('delete', old.id, old.text); INSERT INTO dm_fts(rowid, text) VALUES (new.id, new.text); END;`,
+  // messages written now and posted later (one row per waiting message; the house alarm posts them)
+  `CREATE TABLE IF NOT EXISTS chat_sched(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, ch INTEGER NOT NULL, peer TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, at INTEGER NOT NULL);
+   CREATE INDEX IF NOT EXISTS chat_sched_uid ON chat_sched(uid);
+   CREATE INDEX IF NOT EXISTS chat_sched_at ON chat_sched(at);`,
+  // "เตือนฉันทีหลัง": one row per person and message ('c' = chat.id, 'd' = dm.id), gone once it fires
+  `CREATE TABLE IF NOT EXISTS chat_remind(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, kind TEXT NOT NULL, mid INTEGER NOT NULL, at INTEGER NOT NULL, UNIQUE(uid, kind, mid));
+   CREATE INDEX IF NOT EXISTS chat_remind_at ON chat_remind(at);`,
+  // open chat rooms (anyone may join) and a line about each room
+  (sql) => {
+    const have = new Set(
+      sql
+        .exec<{ name: string }>("SELECT name FROM pragma_table_info('channels')")
+        .toArray()
+        .map((c) => c.name),
+    );
+    if (!have.has('open')) sql.exec('ALTER TABLE channels ADD COLUMN open INTEGER NOT NULL DEFAULT 0');
+    if (!have.has('about')) sql.exec("ALTER TABLE channels ADD COLUMN about TEXT NOT NULL DEFAULT ''");
+  },
+  // roles that could manage chat (and so made private rooms until now) keep making them
+  (sql) => {
+    const row = sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'roles'").toArray()[0];
+    if (!row) return;
+    const roles = JSON.parse(row.v) as { perms: string[] }[];
+    for (const r of roles)
+      if (r.perms.includes('chat') && !r.perms.includes('channels.private')) r.perms.push('channels.private');
+    sql.exec("UPDATE kv SET v = ? WHERE k = 'roles'", JSON.stringify(roles));
+  },
+  // private group chats live in the channels table, marked by grp
+  (sql) => {
+    const have = sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('channels')").toArray();
+    if (!have.some((c) => c.name === 'grp')) sql.exec('ALTER TABLE channels ADD COLUMN grp INTEGER NOT NULL DEFAULT 0');
+  },
+  // GitHub cards in a room's chat: a card (JSON) and the ref (PR or run) that later events replace it by
+  (sql) => {
+    const have = new Set(
+      sql
+        .exec<{ name: string }>("SELECT name FROM pragma_table_info('meet_chat')")
+        .toArray()
+        .map((c) => c.name),
+    );
+    if (!have.has('card')) sql.exec('ALTER TABLE meet_chat ADD COLUMN card TEXT');
+    if (!have.has('ref')) sql.exec('ALTER TABLE meet_chat ADD COLUMN ref TEXT');
+    sql.exec('CREATE INDEX IF NOT EXISTS meet_chat_ref ON meet_chat(room, ref)');
+  },
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
@@ -498,6 +546,7 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NUL
         name TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, clip TEXT NOT NULL, UNIQUE(uid,clip));
       CREATE INDEX IF NOT EXISTS speech_room ON meeting_speech(room,id);
       CREATE INDEX IF NOT EXISTS speech_at ON meeting_speech(at);
+      CREATE TABLE IF NOT EXISTS gh_feed_pref(uid TEXT NOT NULL, zone TEXT NOT NULL, level TEXT NOT NULL, PRIMARY KEY(uid, zone)) WITHOUT ROWID;
       ${TEAM_SCHEMA}
       ${WORK_SCHEMA}`;
 

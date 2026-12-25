@@ -377,3 +377,9 @@
     min-height: 44px;
   }
 }
+.team-hub fieldset.th-tabs {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}

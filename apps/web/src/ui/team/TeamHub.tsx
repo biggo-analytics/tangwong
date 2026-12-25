@@ -14,6 +14,7 @@ import { lazyOf } from '../../lib/lazy';
 import { useVisibleTick } from '../../lib/visible-tick';
 import { Icon } from '../common';
 import { Availability } from './Availability';
+import { ConnectionNotices } from './Connections';
 import { Extras } from './Extras';
 import { MeetingIntake } from './Intake';
 import type { TeamProps } from './OpenTeam';
@@ -410,6 +411,7 @@ function RoomTeam(props: Props) {
           </select>
           <div class="th-scroll" key={JSON.stringify([screen, view.admin, view.enabled, view.destinations])}>
             <fieldset class="th-section th-stack" disabled={busy} aria-busy={busy}>
+              <ConnectionNotices view={view} />
               {!EXTRA_FEATURES.some((extra) => extra === screen) && <h2>{screenName(screen)}</h2>}
               <ScreenBody
                 {...props}

@@ -696,6 +696,42 @@
   top: auto;
   max-height: calc(100% - 100px);
 }
+.pip.fit,
+.pip.camstage.fit {
+  left: 14px;
+  right: 14px;
+  top: 14px;
+  bottom: 86px;
+  width: auto;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  z-index: 7;
+}
+.pip.fit .shv,
+.pip.fit .cammain {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+}
+.pip.fit .shv video,
+.pip.fit .cammain video {
+  flex: 1;
+  min-height: 0;
+  aspect-ratio: auto;
+  object-fit: contain;
+}
+.pip.fit .camgrid {
+  flex: 1;
+}
+@media (max-width: 640px) {
+  .pip.fit,
+  .pip.camstage.fit {
+    bottom: 72px;
+  }
+}
 .pip .pipsize {
   padding: 2px 10px;
   background: rgba(255, 255, 255, 0.14);
@@ -7003,6 +7039,16 @@ body.pen-page .dock {
   /* the panel is a flex column: only the list gives up height, or the chips get squashed */
   flex: none;
 }
+.rm-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 8px;
+}
+.rm-row .bp-item {
+  flex: 1;
+  min-width: 0;
+}
 .bp-filt {
   display: flex;
   gap: 6px;
@@ -8240,4 +8286,42 @@ body.pen-page .dock {
 .nstest {
   align-self: flex-start;
   min-height: 44px;
+}
+
+.mpick .mhead {
+  padding: 4px 10px 2px;
+  font: 600 11px var(--f-display);
+  color: var(--ink-2);
+  letter-spacing: 0.04em;
+}
+.rl-mentionable {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  padding: 4px 0;
+}
+
+.openroom .ctx small {
+  display: block;
+  opacity: 0.7;
+}
+.openroom .btn + .btn {
+  margin-left: 6px;
+}
+.roomkind label {
+  display: block;
+}
+.cav.gstack {
+  display: inline-flex;
+  width: auto;
+}
+.cav.gstack > * + * {
+  margin-left: -10px;
+}
+.gbar {
+  display: grid;
+  gap: 6px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line, rgba(0, 0, 0, 0.1));
 }

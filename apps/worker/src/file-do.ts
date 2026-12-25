@@ -197,10 +197,9 @@ export class FileDO extends DurableObject<Env> {
   /** The newest files of the rooms `rooms` sees, and how much of the house quota is used. */
   async list(limit = 100, rooms: SeenRooms = []): Promise<{ files: SharedFile[]; used: number }> {
     // Only staff can omit the filter. An ordinary member with no rooms still sees channel zero.
-    const channels = rooms === null ? [] : [0, ...rooms];
+    const channels = rooms === null ? [] : [JSON.stringify([0, ...rooms])];
     // Files of private chats never appear in the library, whoever asks.
-    const where =
-      rooms === null ? 'WHERE da IS NULL' : `WHERE da IS NULL AND ch IN (${channels.map(() => '?').join(',')})`;
+    const where = rooms === null ? 'WHERE da IS NULL' : 'WHERE da IS NULL AND ch IN (SELECT value FROM json_each(?))';
     const files = this.sql
       .exec<Plain<SharedFile>>(
         `SELECT id, uid, by, name, type, size, at FROM files ${where} ORDER BY at DESC, id LIMIT ?`,
@@ -232,6 +231,19 @@ export class FileDO extends DurableObject<Env> {
       for (const id of ids) {
         this.sql.exec('DELETE FROM chunks WHERE id IN (SELECT id FROM files WHERE id = ? AND da IS NOT NULL)', id);
         this.sql.exec('DELETE FROM files WHERE id = ? AND da IS NOT NULL', id);
+      }
+    });
+  }
+
+  /** Delete every file posted in these rooms (the group chats that were deleted), with its bytes. */
+  async purgeRooms(rooms: number[]): Promise<void> {
+    this.ctx.storage.transactionSync(() => {
+      for (const ch of rooms) {
+        this.sql.exec(
+          'DELETE FROM chunks WHERE id IN (SELECT id FROM files WHERE ch = ? AND ch > 0 AND da IS NULL)',
+          ch,
+        );
+        this.sql.exec('DELETE FROM files WHERE ch = ? AND ch > 0 AND da IS NULL', ch);
       }
     });
   }

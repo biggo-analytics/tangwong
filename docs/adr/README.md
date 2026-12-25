@@ -106,5 +106,7 @@ ADR เป็นบันทึกทางประวัติศาสตร�
 | [0033](0033-voice-continuity.md)                            | รักษาเสียงของผู้พูดในห้องใหญ่และวัดสายที่รับไม่ได้                                          | เสนอ                                                          | 2026-12-22 |
 | [0034](0034-rust-wasm.md)                                   | ใช้ Rust และ WebAssembly ใน Worker ([English](0034-rust-wasm.en.md))            | ยอมรับ                                                         | 2026-12-24 |
 | [0035](0035-private-pcm.md)                                 | แปลง PCM ในคอนเทนเนอร์ถอดเสียงส่วนตัว ([English](0035-private-pcm.en.md))          | เสนอ                                                          | 2026-12-24 |
+| [0036](0036-mcp-read-only.md)                               | เซิร์ฟเวอร์ MCP แบบอ่านอย่างเดียวสำหรับผู้ช่วย AI ([English](0036-mcp-read-only.en.md))  | เสนอ                                                          | 2026-12-25 |
+| [0037](0037-team-connections.md)                            | ให้ผู้ดูแลห้องเชื่อม GitHub และ Trello เอง ([English](0037-team-connections.en.md))   | เสนอ                                                          | 2026-12-25 |
 
 การออกแบบที่ยังไม่ได้เป็น ADR อยู่ใน [`docs/design/`](../design/architecture.md) และ [`docs/ROOM_BUILDER_PLAN.md`](../ROOM_BUILDER_PLAN.md) ส่วนสถานะงานที่วางแผนไว้อยู่ใน [`docs/plan/ROADMAP.md`](../plan/ROADMAP.md)

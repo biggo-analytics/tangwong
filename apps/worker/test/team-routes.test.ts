@@ -163,7 +163,7 @@ it('accepts only Trello HEAD and routes a signed, size-limited board event witho
   expect((await send(hook, 'POST', data)).status).toBe(403);
   expect((await send(hook, 'POST', 'x'.repeat(65537))).status).toBe(413);
   expect((await send(hook, 'POST', data, { 'x-trello-webhook': signature, Cookie: '' })).status).toBe(204);
-  expect(stub.teamEvent).toHaveBeenCalledExactlyOnceWith(zone, 'trello', id);
+  expect(stub.teamEvent).toHaveBeenCalledExactlyOnceWith(zone, 'trello', id, undefined);
   expect(revoked).not.toHaveBeenCalled();
 });
 

@@ -44,6 +44,7 @@
 - **คู่มือ backend และการตรวจผล Rust** [ไทย](rust-wasm.md) · [English](rust-wasm.en.md)
 - **Rust และ WebAssembly ใน Worker** [ไทย](adr/0034-rust-wasm.md) · [English](adr/0034-rust-wasm.en.md)
 - **การแปลง PCM ในคอนเทนเนอร์ถอดเสียงส่วนตัว** [ไทย](adr/0035-private-pcm.md) · [English](adr/0035-private-pcm.en.md)
+- **เซิร์ฟเวอร์ MCP แบบอ่านอย่างเดียวสำหรับผู้ช่วย AI** [ไทย](adr/0036-mcp-read-only.md) · [English](adr/0036-mcp-read-only.en.md)
 - **Tech stack**: [ไทย](design/tech-stack.md) · [English](design/tech-stack.en.md) เครื่องมือและไลบรารีที่ใช้ พร้อมเหตุผล
 - **Web client (`apps/web`)**: [`apps/web/README.md`](../apps/web/README.md) (อังกฤษ) โครงสร้างของแอปฝั่ง browser
 - **Worker (`apps/worker`)**: [`apps/worker/README.md`](../apps/worker/README.md) (อังกฤษ) API และ Durable Objects ฝั่ง server

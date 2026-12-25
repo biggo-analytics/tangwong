@@ -1,3 +1,5 @@
+import { MENTION_HERE, roleOfMention } from '@tangwong/protocol';
+
 /**
  * A small, safe Markdown (Slack-like) for chat: **bold**, *italic* / _italic_, ~~strike~~, `code`, ``` code blocks ```,
  * > quotes, - bullets, 1. numbers, [text](https://link), bare links and <@uid> mentions.
@@ -123,10 +125,33 @@ export function setMentionNames(fn: (uid: string) => string) {
   names = fn;
 }
 
+/** Role names for `<@r_ID>` mentions (set by the chat panel, so a renamed role shows its new name at once). */
+let roleName: (id: string) => string | undefined = () => undefined;
+let heldRoles: () => readonly string[] = () => [];
+export function setMentionRoles(name: (id: string) => string | undefined, held: () => readonly string[]) {
+  roleName = name;
+  heldRoles = held;
+}
+
+/** What a mention token shows: "ทุกคน", "ออนไลน์", the role's current name, or the person's name. */
+export function mentionLabel(uid: string, person: (uid: string) => string): string {
+  if (uid === 'all') return 'ทุกคน';
+  if (uid === MENTION_HERE) return 'ออนไลน์';
+  const role = roleOfMention(uid);
+  return role === undefined ? person(uid) : (roleName(role) ?? 'บทบาท');
+}
+
+/** Does this mention token address me: me, everyone, the online, or a role I hold? */
+export function mentionsMe(uid: string, self: string): boolean {
+  if (uid === self || uid === 'all' || uid === MENTION_HERE) return true;
+  const role = roleOfMention(uid);
+  return role !== undefined && heldRoles().includes(role);
+}
+
 /** The text of a message without the markup: one line, for lists, previews and notifications. */
 export function plain(src: string): string {
   return src
-    .replace(/<@([A-Za-z0-9_]{1,64})>/g, (_m, uid: string) => `@${uid === 'all' ? 'ทุกคน' : names(uid)}`)
+    .replace(/<@([A-Za-z0-9_]{1,64})>/g, (_m, uid: string) => `@${mentionLabel(uid, names)}`)
     .replace(/```[^\n]*\n?/g, '')
     .replace(/\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/g, '$1')
     .replace(/^\s*>\s?/gm, '')

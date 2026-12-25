@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import * as v from 'valibot';
 import { ApiError, api, errorText } from '../lib/api';
 import { t } from '../lib/i18n';
+import { lazyScreen } from '../lib/lazy-screen';
 import { syncLegacyHouses } from '../lib/my-houses';
 import { finishSignOut } from '../lib/sign-out';
 import { cacheHouses, type KnownHouse, knownHouses, me, mode, navigate, rememberHouse, toast } from '../lib/store';
@@ -17,6 +18,12 @@ import { PublicLinks } from './PublicLinks';
 import { AccountCard } from './SignIn';
 import '../styles/landing.css';
 
+const ConnectedApps = lazyScreen(
+  'แอปที่เชื่อมต่อ',
+  async () => (await import('./AiAccess')).ConnectedApps,
+  undefined,
+  'panel',
+);
 /** Landing page after sign-in: your houses, create a house, open an invite link. */
 export function Home() {
   const [settings, setSettings] = useState(false);
@@ -105,6 +112,19 @@ export function Home() {
 
 /** Reload when coming back to Home. Only the first page is retained on this device. */
 function MyHouses({ uid }: { uid: string }) {
+  const [apps, setApps] = useState<Awaited<ReturnType<typeof api.mcpApps>>>([]);
+  useEffect(() => {
+    let active = true;
+    void api.mcpApps().then(
+      (items) => {
+        if (active) setApps(items);
+      },
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, [uid]);
   const [more, setMore] = useState<KnownHouse[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [state, setState] = useState<'initial' | 'loading' | 'retry' | 'ready'>('initial');
@@ -239,6 +259,9 @@ function MyHouses({ uid }: { uid: string }) {
         <>
           <HouseActions compact={hasHouses} />
           <AccountCard compact={hasHouses} />
+          {apps.length > 0 && (
+            <ConnectedApps apps={apps} onCut={(id) => setApps((prev) => prev.filter((app) => app.id !== id))} />
+          )}
         </>
       )}
     </>

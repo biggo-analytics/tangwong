@@ -3,7 +3,7 @@ import { type ComponentChildren, Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { dayKey } from '../lib/day-label';
 import type { HouseSession } from '../lib/house';
-import { type Block, type Inline, parseMarkdown } from '../lib/markdown';
+import { type Block, type Inline, mentionLabel, mentionsMe, parseMarkdown } from '../lib/markdown';
 import { clock, day } from '../lib/util';
 import { Ico } from './ChatActions';
 import { Composer } from './ChatComposer';
@@ -107,8 +107,8 @@ export function Md(props: {
           );
         case 'mention':
           return (
-            <span key={key} class={`mention${n.uid === props.self || n.uid === 'all' ? ' me' : ''}`}>
-              @{n.uid === 'all' ? 'ทุกคน' : props.names(n.uid)}
+            <span key={key} class={`mention${mentionsMe(n.uid, props.self) ? ' me' : ''}`}>
+              @{mentionLabel(n.uid, props.names)}
             </span>
           );
         case 'a':
@@ -185,6 +185,7 @@ export function ThreadPanel(props: {
   storeKey: string;
   label: string;
   people: Member[];
+  groups?: { uid: string; name: string; sub: string }[];
   attach: boolean;
   where: { ch?: number; dm?: string; parent: number };
   following: boolean;
@@ -269,6 +270,7 @@ export function ThreadPanel(props: {
         placeholder="ตอบในเธรด…"
         people={props.people}
         all={props.attach}
+        groups={props.groups}
         attach={props.attach}
         where={props.where}
         autoFocus

@@ -4,6 +4,20 @@ interface Env {
   PLAN_ENROLLMENT?: string;
   /** Optional provider credentials. Never exposed to house clients. */
   TEAM_INTEGRATIONS?: string;
+  /**
+   * Optional, so room admins can connect GitHub themselves (ADR 0037): one GitHub App for the whole service.
+   * All three, or the button is hidden. The private key is base64 of PKCS #8 DER.
+   */
+  TEAM_GITHUB_APP_ID?: string;
+  TEAM_GITHUB_PRIVATE_KEY?: string;
+  TEAM_GITHUB_CLIENT_SECRET?: string;
+  /** Optional: the App's one webhook secret (at least 16 characters). Unset = self-connected rooms fetch by hand. */
+  TEAM_GITHUB_WEBHOOK_SECRET?: string;
+  /** Optional, both for self-connected Trello: the Trello API key and 32 random bytes (base64) that seal tokens. */
+  TEAM_TRELLO_KEY?: string;
+  TEAM_TOKEN_KEY?: string;
+  /** Only the e2e server sets this: team connections talk to a fixed fake, no network. */
+  E2E_FAKE_TEAM?: string;
   /** Optional JSON secret scoped to one house, one room and the daily Slack channel. */
   SLACK_STANDUP?: string;
   /**

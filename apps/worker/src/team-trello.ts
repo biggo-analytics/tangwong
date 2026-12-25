@@ -20,6 +20,7 @@ const label = v.pipe(
 );
 const check = v.object({ id, state: v.picklist(['complete', 'incomplete']) });
 const card = v.object({ id, shortLink, idList: id, idBoard: id });
+const edited = v.object({ ...card.entries, closed: v.boolean() });
 const snapshot = v.object({
   id,
   shortLink,
@@ -121,6 +122,28 @@ export async function runTrello(config: Config, action: Action, canPublish: () =
     );
     if (updated.id !== action.item || updated.state !== state) throw new Error('unexpected checklist receipt');
     return {};
+  }
+  if (action.op === 'trelloEdit' || action.op === 'trelloArchive') {
+    const body =
+      action.op === 'trelloArchive'
+        ? { closed: true }
+        : {
+            ...(action.title !== undefined ? { name: action.title } : {}),
+            ...(action.desc !== undefined ? { desc: action.desc } : {}),
+            ...(action.list ? { idList: action.list } : {}),
+            ...(action.due === null ? { due: null } : action.due ? { due: `${action.due}T17:00:00+07:00` } : {}),
+          };
+    if (!Object.keys(body).length) return 'ไม่มีอะไรให้แก้';
+    const receipt = v.parse(edited, await request(config, `cards/${action.card}`, 'PUT', body));
+    if (
+      receipt.id !== action.card ||
+      receipt.idBoard !== config.board ||
+      (action.op === 'trelloArchive' && receipt.closed !== true) ||
+      (action.op === 'trelloEdit' && receipt.closed) ||
+      (action.op === 'trelloEdit' && action.list && receipt.idList !== action.list)
+    )
+      throw new Error('unexpected card receipt');
+    return { url: cardUrl(receipt.shortLink) };
   }
   const data =
     action.op === 'trelloCreate'

@@ -148,6 +148,10 @@ function PrivacyRows() {
     fetch(rowsUrl, { signal: controller.signal })
       .then((r) => {
         if (!r.ok) throw new Error();
+        if (rowsUrl.endsWith('.txt'))
+          return r
+            .arrayBuffer()
+            .then((data) => JSON.parse(new TextDecoder('windows-874', { fatal: true }).decode(data)));
         return r.json();
       })
       .then((data: unknown) => {

@@ -31,7 +31,8 @@ it('opens the list on phones, hides restricted rooms on revocation and docks bot
   house.roomChat.value = { 7: [{ id: 5, ch: 7, scope: 'all', at: 1, uid: 'bob', name: 'บ็อบ', text: 'private text' }] };
   act(() => render(<ChatPanel house={house} members={[]} staff={false} onClose={vi.fn()} onSent={vi.fn()} />, host));
   expect(host.querySelector('.chat-conv')).toBeNull();
-  expect(host.querySelector('[aria-label="สร้างห้องแชต"]')).toBeNull();
+  // anyone may make an open room; the settings gear stays for staff and the room's maker
+  expect(host.querySelector('[aria-label="สร้างห้องแชต"]')).not.toBeNull();
   const room = [...host.querySelectorAll<HTMLButtonElement>('.citem')].find((b) => b.textContent?.includes('ทีม'))!;
   act(() => room.click());
   expect(house.viewing).toBe('room:7');
@@ -132,4 +133,24 @@ it('offers deletion only to the author or board staff and requires a second clic
   expect(del).not.toHaveBeenCalled();
   await act(async () => buttons()[1]!.click());
   expect(del).toHaveBeenCalledExactlyOnceWith('home', 'g');
+});
+
+it('keeps nearby messages out of whole-house scheduling and syncs groups on open after a live message', () => {
+  vi.stubGlobal('innerWidth', 1280);
+  house.channels.value = [{ id: 7, name: 'ทริป', members: [alice.uid], by: 'bob', at: 2, group: true }];
+  house.roomChat.value = { 7: [{ id: 5, ch: 7, scope: 'all', at: 1, uid: 'bob', name: 'บ็อบ', text: 'ข้อความล่าสุด' }] };
+  const send = vi.spyOn(house, 'send');
+  act(() => render(<ChatPanel house={house} members={[]} staff={false} onClose={vi.fn()} onSent={vi.fn()} />, host));
+  Object.defineProperty(host.querySelector('.chat')!, 'clientWidth', { value: 640 });
+  act(() => {
+    window.dispatchEvent(new Event('resize'));
+  });
+  const schedule = () => host.querySelector('[aria-label="ตั้งเวลาโพสต์"]');
+  expect(schedule()).not.toBeNull();
+  act(() => host.querySelectorAll<HTMLButtonElement>('.scope button')[1]!.click());
+  expect(schedule()).toBeNull();
+  const group = [...host.querySelectorAll<HTMLButtonElement>('.citem')].find((b) => b.textContent?.includes('ทริป'))!;
+  act(() => group.click());
+  expect(send).toHaveBeenCalledWith({ t: 'ch.sync', id: 7 });
+  expect(schedule()).not.toBeNull();
 });

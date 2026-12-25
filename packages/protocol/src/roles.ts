@@ -5,8 +5,19 @@
  */
 import * as v from 'valibot';
 
-/** The nine things a role can allow. Anything not listed here (roles, transfer, delete, LINE link...) is the owner's alone. */
-export const PERMS = ['decor', 'build', 'tables', 'desk', 'chat', 'board', 'seeall', 'kick', 'assign'] as const;
+/** The things a role can allow. Anything not listed here (roles, transfer, delete, LINE link...) is the owner's alone. */
+export const PERMS = [
+  'decor',
+  'build',
+  'tables',
+  'desk',
+  'chat',
+  'channels.private',
+  'board',
+  'seeall',
+  'kick',
+  'assign',
+] as const;
 export type Perm = (typeof PERMS)[number];
 
 export type PermTier = 'g' | 'y' | 'r';
@@ -34,7 +45,8 @@ export const PERM_TIERS: { tier: PermTier; name: string; sub: string; perms: Per
     sub: 'แตะของของคนอื่น',
     perms: [
       { id: 'desk', name: 'ดูแลโต๊ะทำงาน', desc: 'ยึดหรือคืนโต๊ะของคนอื่น' },
-      { id: 'chat', name: 'ดูแลแชท', desc: 'สร้าง แก้ ลบห้องแชท ลบข้อความ เลิกปักหมุดของคนอื่น' },
+      { id: 'chat', name: 'ดูแลแชท', desc: 'แก้ ลบห้องแชท ลบข้อความ เลิกปักหมุดของคนอื่น' },
+      { id: 'channels.private', name: 'สร้างห้องแชทส่วนตัว', desc: 'สร้างห้องแชทที่เห็นเฉพาะคนที่เลือก (ห้องเปิด ใครก็สร้างได้)' },
       { id: 'board', name: 'ดูแลบอร์ด โน้ต ไฟล์', desc: 'ลบของที่คนอื่นโพสต์' },
     ],
   },
@@ -88,7 +100,16 @@ export interface RoleDef {
   /** '#rrggbb', lower case. */
   color: string;
   perms: Perm[];
+  /** Anyone may write @this-role (`<@r_ID>`) and tell its members. Set by the owner; absent means off. */
+  mentionable?: true | undefined;
 }
+
+/** Group mentions: `<@here>` (members who are connected) and `<@r_ID>` (a mentionable role). */
+export const MENTION_HERE = 'here';
+const ROLE_MENTION = /^r_([a-z0-9]{1,16})$/;
+export const roleMention = (id: string) => `r_${id}`;
+/** The role id inside a mention token, or undefined when the token is not a role mention. */
+export const roleOfMention = (token: string): string | undefined => ROLE_MENTION.exec(token)?.[1];
 
 /**
  * The roles a new house starts with, and the ones existing houses get when moved to roles. The helper role holds
@@ -117,6 +138,12 @@ export const RoleInputSchema = v.object({
     v.array(v.picklist(PERMS), 'bad_perms'),
     v.maxLength(PERMS.length, 'bad_perms'),
     v.transform((l) => PERMS.filter((p) => l.includes(p))),
+  ),
+  mentionable: v.optional(
+    v.pipe(
+      v.boolean(),
+      v.transform((on) => (on ? (true as const) : undefined)),
+    ),
   ),
 });
 export type RoleInput = v.InferOutput<typeof RoleInputSchema>;
