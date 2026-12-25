@@ -9,6 +9,7 @@ import { fakeTeamProvider } from './team-connect-fake';
 import { AccessLost, appJwt, installationToken } from './team-github';
 import { configured, type TeamRoute } from './team-integrations';
 import { record, type TeamHost, teamAccess } from './team-service';
+import { DROPPED, type DropReason } from './team-store';
 import { providerJson } from './upstream';
 
 const PENDING_MS = 10 * 60_000;
@@ -100,13 +101,16 @@ export function describeConnections(env: Env, sql: SqlStorage, house: string, vi
     'SELECT provider,label,uid,at,lost FROM team_connections WHERE zone=?',
     view.zone,
   ))
-    connections[row.provider] = {
-      source: 'room',
-      label: row.label,
-      uid: row.uid,
-      at: row.at,
-      ...(row.lost ? { lost: true } : {}),
-    };
+    if (row.lost === DROPPED)
+      connections[row.provider] = { source: 'dropped', reason: row.label as DropReason, at: row.at };
+    else
+      connections[row.provider] = {
+        source: 'room',
+        label: row.label,
+        uid: row.uid,
+        at: row.at,
+        ...(row.lost ? { lost: true } : {}),
+      };
   for (const provider of ['github', 'trello'] as const)
     if (operator.some((r) => r[provider])) connections[provider] = { source: 'operator' };
   return { ...view, connectable: connectable(env), connections };

@@ -2,7 +2,7 @@ import type { TeamView } from '@tangwong/protocol/team';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { Connections } from '../src/ui/team/Connections';
+import { ConnectionNotices, Connections } from '../src/ui/team/Connections';
 
 const host = document.createElement('div');
 const uid = 'u11111111111111111111';
@@ -55,6 +55,18 @@ it('shows an operator connection as fixed and a lost one as needing a new sign-i
   expect(host.textContent).toContain('เชื่อมโดย ผู้ดูแลหนึ่ง');
   expect(button('เชื่อม Trello')).toBeUndefined();
   expect(button('เชื่อม GitHub')).toBeDefined();
+});
+
+it('announces a connection that ended with its person, and lets an admin dismiss or redo it', async () => {
+  const connections = { trello: { source: 'dropped', reason: 'left', at: 1 } } as const;
+  act(() => render(<ConnectionNotices view={view({ connections })} />, host));
+  expect(host.querySelector('[role=alert]')!.textContent).toContain('การเชื่อมต่อถูกยกเลิกเพราะผู้เชื่อมออกจากบ้าน กรุณาเชื่อมใหม่');
+  act(() => render(null, host));
+  paint({ connections });
+  expect(button('เชื่อม Trello')).toBeDefined();
+  fetch.mockResolvedValueOnce(reply({ ok: true }));
+  await click('รับทราบ');
+  expect(JSON.parse(String(fetch.mock.lastCall![1]!.body))).toEqual({ provider: 'trello', op: 'disconnect' });
 });
 
 it('asks to enable the tool first', () => {

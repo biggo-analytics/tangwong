@@ -65,6 +65,8 @@ const auditLabels: Record<string, string> = {
   connectTrello: 'เชื่อม Trello',
   disconnectGithub: 'ตัดการเชื่อม GitHub',
   disconnectTrello: 'ตัดการเชื่อม Trello',
+  dropGithub: 'การเชื่อม GitHub ถูกยกเลิกตามผู้เชื่อม',
+  dropTrello: 'การเชื่อม Trello ถูกยกเลิกตามผู้เชื่อม',
 };
 
 function Features({ view, send }: Panel) {

@@ -57,10 +57,21 @@ function Connection({ view, house, provider }: { view: TeamView; house: string; 
       <div class="th-bar">
         <h3>{name}</h3>
         <span class="th-badge" data-state={current?.source === 'room' && current.lost ? 'blocked' : undefined}>
-          {!current ? 'ยังไม่ได้เชื่อม' : current.source === 'room' && current.lost ? 'การเชื่อมหลุด' : 'เชื่อมแล้ว'}
+          {!current || current.source === 'dropped'
+            ? 'ยังไม่ได้เชื่อม'
+            : current.source === 'room' && current.lost
+              ? 'การเชื่อมหลุด'
+              : 'เชื่อมแล้ว'}
         </span>
       </div>
       {current?.source === 'operator' && <p>ตั้งค่าโดยผู้ดูแลระบบ</p>}
+      {current?.source === 'dropped' && (
+        <div class="th-row">
+          <button type="button" class="th-btn" disabled={busy} onClick={() => void done({ op: 'disconnect' })}>
+            รับทราบ
+          </button>
+        </div>
+      )}
       {current?.source === 'room' && (
         <>
           <p>
@@ -143,6 +154,28 @@ function Connection({ view, house, provider }: { view: TeamView; house: string; 
       )}
       {error && <p role="alert">{error}</p>}
     </section>
+  );
+}
+
+const why = {
+  left: 'ผู้เชื่อมออกจากบ้าน',
+  role: 'ผู้เชื่อมไม่ได้เป็นผู้ดูแลห้องแล้ว',
+} as const;
+/** Shown across the team space, not only in settings, until someone reconnects or dismisses it. */
+export function ConnectionNotices({ view }: { view: TeamView }) {
+  return (
+    <>
+      {(['github', 'trello'] as const).map((p) => {
+        const current = view.connections?.[p];
+        return (
+          current?.source === 'dropped' && (
+            <p class="th-card" role="alert" key={p}>
+              {names[p]}: การเชื่อมต่อถูกยกเลิกเพราะ{why[current.reason]} กรุณาเชื่อมใหม่
+            </p>
+          )
+        );
+      })}
+    </>
   );
 }
 

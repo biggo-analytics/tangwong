@@ -222,7 +222,64 @@ it('keeps a Trello token sealed and deletes it on disconnect and on forget-me', 
     forgetProjects(sql, member, true);
     expect(rows(sql, 'team_connections')).toHaveLength(1);
     forgetProjects(sql, admin, true);
+    expect(rows(sql, 'team_connections')).toMatchObject([{ uid: '', target: '', token: null, installation: null }]);
+    expect(await teamConfiguration(config, sql, house)).toEqual([]);
+  });
+});
+
+it.each([
+  ['a demotion', 'member', 'role'],
+  ['removal from the team', 'remove', 'role'],
+  ['leaving or being removed from the house', null, 'left'],
+] as const)('drops the connections a person made on %s', async (_, role, reason) => {
+  const config = await settings();
+  providers();
+  await withRoom(async ({ host, sql, changed }) => {
+    const connectionsChanged = vi.fn<() => void>();
+    host.connectionsChanged = connectionsChanged;
+    await stageTrello(config, host, zone, admin, trelloToken);
+    await teamConnect(config, host, zone, admin, { op: 'pick', provider: 'trello', choice: board }, changed);
+    // Someone else's change leaves it alone.
+    forgetProjects(sql, member, false);
+    expect(await teamConfiguration(config, sql, house)).toHaveLength(1);
+    if (role) {
+      const revision = readProject(sql, zone).revision;
+      await teamRequest(host, zone, owner, { revision, action: { kind: 'access', uid: admin, role } });
+      expect(connectionsChanged).toHaveBeenCalledOnce();
+    } else forgetProjects(sql, admin, false);
+
+    expect(await teamConfiguration(config, sql, house)).toEqual([]);
+    expect(rows(sql, 'team_connections')).toMatchObject([{ uid: '', target: '', token: null }]);
+    expect(rows(sql, 'team_pending')).toEqual([]);
+    expect(readProject(sql, zone).audit).toContainEqual(expect.objectContaining({ uid: admin, kind: 'dropTrello' }));
+    const reply = await teamRequest(host, zone, owner);
+    if (!('view' in reply)) throw new Error('no view');
+    expect(describeConnections(config, sql, house, reply.view).connections!.trello).toMatchObject({
+      source: 'dropped',
+      reason,
+    });
+    // An admin can dismiss the notice, or connect again over it.
+    await teamConnect(config, host, zone, owner, { op: 'disconnect', provider: 'trello' }, changed);
     expect(rows(sql, 'team_connections')).toEqual([]);
+  });
+});
+
+it('drops the connection when the house removes the person', async () => {
+  const stub = env.SPACE.get(env.SPACE.idFromName(crypto.randomUUID()));
+  await runInDurableObject(stub, async (instance, state) => {
+    const sql = state.storage.sql;
+    migrateHouse(state.storage);
+    sql.exec("INSERT INTO members(uid,name,role,look,joined) VALUES (?,'o','owner','{}',1)", owner);
+    sql.exec("INSERT INTO members(uid,name,role,look,joined) VALUES (?,'a','member','{}',1)", admin);
+    saveProject(sql, zone, { ...readProject(sql, zone), access: [{ uid: admin, admin: true }] });
+    sql.exec(
+      "INSERT INTO team_connections(zone,provider,uid,target,label,token,at) VALUES (?,'trello',?,?,'b','sealed',1)",
+      zone,
+      admin,
+      board,
+    );
+    expect(await instance.remove(owner, admin, true)).toEqual({ ok: true });
+    expect(rows(sql, 'team_connections')).toMatchObject([{ uid: '', token: null, label: 'left', lost: 2 }]);
   });
 });
 

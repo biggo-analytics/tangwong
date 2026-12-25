@@ -20,6 +20,8 @@ Room admins connect from **Room settings**. These connections are read-only. Rou
 
 Both record who connected and add a room audit entry. They are removed on disconnect, when that person asks to be forgotten, and when the room or house is deleted.
 
+A connection belongs to the person who made it. When they leave the house, are removed or banned, or stop being the room's administrator, the token and connection are deleted, an audit entry is written and admins see a notice in the team space asking them to connect again.
+
 ## Consequences
 
 The new secrets are optional and the buttons stay hidden without them. See [setup](../team-integrations.en.md). Self-connected Trello has no webhook, so people fetch by hand. Rotating `TEAM_TOKEN_KEY` means connecting Trello again. Disconnecting does not revoke access at the provider; the person can do that in their GitHub or Trello account. The connecting person's rights are checked when they connect. Later reads only check that the installation still reaches the repository.

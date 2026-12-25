@@ -1246,7 +1246,7 @@ export class SpaceDO extends DurableObject<Env> {
       return holders;
     });
     // Ownership grants implicit team access. Never retain it through a stale room role.
-    this.revokeTeamAccess(by, false);
+    this.revokeTeamAccess(by, false, 'role');
     for (const { zone } of this.sql.exec<{ zone: string }>('SELECT zone FROM team_projects'))
       this.teamChanged(zone, [by, target]);
     this.broadcast({ v: 1, t: 'mroles', uid: by, roles: helper });
@@ -5449,10 +5449,11 @@ export class SpaceDO extends DurableObject<Env> {
       if (allowed.has(p.uid)) this.send(ws, { v: 1, t: 'team.changed', zone, revision });
   }
 
-  private revokeTeamAccess(uid: string, erase: boolean) {
-    const zones = this.ctx.storage.transactionSync(() => forgetProjects(this.sql, uid, erase));
-    // Erasure removes connections this person made.
-    if (erase) this.connectionsChanged();
+  private revokeTeamAccess(uid: string, erase: boolean, reason: 'left' | 'role' = 'left') {
+    const connected = !!this.sql.exec('SELECT 1 FROM team_connections WHERE uid=?', uid).toArray().length;
+    const zones = this.ctx.storage.transactionSync(() => forgetProjects(this.sql, uid, erase, reason));
+    // Connections this person made went with them.
+    if (connected) this.connectionsChanged();
     const owner = this.house()?.owner;
     if (owner)
       for (const zone of zones)
@@ -5484,6 +5485,7 @@ export class SpaceDO extends DurableObject<Env> {
         return false;
       },
       changed: (zone, people, revision) => this.teamChanged(zone, people, revision),
+      connectionsChanged: () => this.connectionsChanged(),
       capacityChanged: (zone: string) => this.planChanged(zone),
       schedule: () => {
         this.teamDeadline = undefined;

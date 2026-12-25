@@ -148,7 +148,9 @@ export type TeamConnector = 'github' | 'trello';
 /** `operator` comes from the deployment's secret and cannot be changed in the app. */
 export type TeamConnection =
   | { source: 'operator' }
-  | { source: 'room'; label: string; uid: string; at: number; lost?: true };
+  | { source: 'room'; label: string; uid: string; at: number; lost?: true }
+  /** Ended with the person who made it: they left the house, or are no longer this room's administrator. */
+  | { source: 'dropped'; reason: 'left' | 'role'; at: number };
 
 const connector = v.picklist(['github', 'trello']);
 export const TeamConnectSchema = v.variant('op', [

@@ -71,12 +71,48 @@ export function saveProject(sql: SqlStorage, zone: string, project: Project): bo
   return true;
 }
 
-export function forgetProjects(sql: SqlStorage, uid: string, erase: boolean): string[] {
+/** Why a connection ended without anyone pressing disconnect. */
+export type DropReason = 'left' | 'role';
+/** `lost` in team_connections: 1 the provider withdrew access, 2 dropped with the person who made it. */
+export const DROPPED = 2;
+
+/**
+ * A connection is the person's own credential or was verified through them, so it goes when they do. What stays is an
+ * empty row that only drives the notice: no person, repository or token. Returns the audit kinds to record.
+ */
+export function dropConnections(sql: SqlStorage, zone: string, uid: string, reason: DropReason): Reader[] {
+  const providers = connectionsBy(sql, zone, uid);
+  for (const provider of providers) {
+    sql.exec(
+      "UPDATE team_connections SET uid='',target='',label=?,installation=NULL,token=NULL,at=?,lost=? WHERE zone=? AND provider=?",
+      reason,
+      Date.now(),
+      DROPPED,
+      zone,
+      provider,
+    );
+    sql.exec('DELETE FROM team_sources WHERE zone=? AND provider=?', zone, provider);
+  }
+  sql.exec('DELETE FROM team_pending WHERE zone=? AND uid=?', zone, uid);
+  return providers;
+}
+export const connectionsBy = (sql: SqlStorage, zone: string, uid: string): Reader[] =>
+  sql
+    .exec<{ provider: Reader }>('SELECT provider FROM team_connections WHERE zone=? AND uid=?', zone, uid)
+    .toArray()
+    .map((r) => r.provider);
+export const dropKind = (provider: Reader) => (provider === 'github' ? 'dropGithub' : 'dropTrello');
+
+export function forgetProjects(sql: SqlStorage, uid: string, erase: boolean, reason: DropReason = 'left'): string[] {
   sql.exec('DELETE FROM team_slots WHERE uid=?', uid);
   const affected: string[] = [];
   for (const { zone } of sql.exec<{ zone: string }>('SELECT zone FROM team_projects').toArray()) {
     const project = readProject(sql, zone);
     const next = removeProjectMember(project, uid, erase);
+    const dropped = dropConnections(sql, zone, uid, reason);
+    // An erased person is not named in the history either.
+    const entries = dropped.map((p) => ({ at: Date.now(), uid: erase ? '' : uid, kind: dropKind(p) }));
+    if (entries.length) next.audit = [...entries, ...next.audit].slice(0, 100);
     if (JSON.stringify(next) !== JSON.stringify(project)) {
       next.revision++;
       if (!saveProject(sql, zone, next)) throw new Error('project erasure could not be saved');
@@ -86,10 +122,6 @@ export function forgetProjects(sql: SqlStorage, uid: string, erase: boolean): st
   sql.exec('DELETE FROM team_pending WHERE uid=?', uid);
   // An external username can also be in another member's card. Drop cached projections on erasure.
   if (erase) {
-    // The token or installation they authorized goes with them.
-    for (const { zone } of sql.exec<{ zone: string }>('SELECT zone FROM team_connections WHERE uid=?', uid))
-      if (!affected.includes(zone)) affected.push(zone);
-    sql.exec('DELETE FROM team_connections WHERE uid=?', uid);
     for (const { zone } of sql.exec<{ zone: string }>('SELECT DISTINCT zone FROM team_sources'))
       if (!affected.includes(zone)) affected.push(zone);
     sql.exec('DELETE FROM team_sources');
