@@ -109,7 +109,7 @@ import { drawPosed } from './pose-draw';
 import { type PoseNow, PoseTracker } from './pose-track';
 import { planRoomArt, prefabArt } from './prefab-art';
 import { seatDepth, seatPose, showsLegs } from './seat';
-import { footBlocked } from './table-top';
+import { indexFeet } from './table-top';
 import { fitTag } from './tag-fit';
 import { overTops, type TopPiece } from './top-order';
 
@@ -424,6 +424,7 @@ interface DecorIndex {
   /** Every piece with a known item, in the list's order. */
   pieces: Piece[];
   byId: Map<number, Piece>;
+  blocked?: ReturnType<typeof indexFeet>;
   /** The pieces with a stepwise animation, the charcoal stoves (steam), the pieces that play a table and the game pieces among them. */
   anim: Piece[];
   stoves: Piece[];
@@ -2463,11 +2464,7 @@ export class World {
     const blocked = (s: A.Rect) => l < s[0] + s[2] && l + w > s[0] && t < s[1] + s[3] && t + h > s[1];
     if (A.SOLIDS.some(blocked) || this.geo.solids.some(blocked)) return true;
     for (const d of this.doors) if (doorSolids(d).some(blocked)) return true;
-    const carried = this.carry?.piece.id;
-    for (const q of this.index().pieces) {
-      if (q.p.id === carried) continue;
-      for (const f of q.solids) if (blocked(f)) return true;
-    }
+    if (this.decorBlocks(this.carry?.piece.id, [l, t, w, h], false)) return true;
     if (this.barrier(l, t, w, h)) return true;
     const meetDoor = A.MAP.meetDoor;
     if (meetDoor && blocked(meetDoor) && !this.mayEnterMeet('meet')) return true;
@@ -4515,26 +4512,15 @@ export class World {
     return (
       !A.SOLIDS.some((s) => overlap(foot, s)) &&
       !this.geo.solids.some((s) => overlap(foot, s)) &&
-      !this.decorBlocks(skip, foot, d)
+      !this.decorBlocks(skip, foot, !!d.top)
     );
   }
 
-  /** Does the foot of a piece at this spot run into another piece's feet? (A small table-top piece may stand on a table.) */
-  private decorBlocks(skip: number | undefined, foot: A.Rect, d: DecorItem): boolean {
-    return footBlocked(
-      foot,
-      !!d.top,
-      this.index().pieces.map((q) => ({
-        id: q.p.id,
-        item: q.p.item,
-        x: q.p.x,
-        y: q.p.y,
-        w: q.w,
-        h: q.h,
-        solids: q.solids,
-      })),
-      skip,
-    );
+  /** Walking and furnishing share the same feet until the list changes or a tree grows. */
+  private decorBlocks(skip: number | undefined, foot: A.Rect, top: boolean): boolean {
+    const ix = this.index();
+    ix.blocked ??= indexFeet(ix.pieces);
+    return ix.blocked(foot, top, skip);
   }
 
   /** Does the picture lie on the floor of one built room? (Pictures on a wall may reach up into its wall face.) */

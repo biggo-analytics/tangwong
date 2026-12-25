@@ -182,6 +182,19 @@
     ]
   },
   {
+    "id": "placement-and-speech-buffers",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เดินและจัดของในบ้านที่มีของเยอะได้ลื่นขึ้น",
+      "ตรวจสิ่งกีดขวางใกล้ตัวเมื่อเดิน ทำสำเนา หรือกู้คืนของหลายชิ้น และลดหน่วยความจำชั่วคราวขณะส่งเสียงไปถอดความในการประชุม"
+    ],
+    "en": [
+      "Smoother movement and placement in furnished houses",
+      "Walking, copying and restoring furniture now check nearby obstacles. Cloud meeting transcription uses less temporary memory while preparing speech clips."
+    ]
+  },
+  {
     "id": "chat-edit",
     "day": null,
     "kind": "new",

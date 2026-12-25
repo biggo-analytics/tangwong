@@ -24,7 +24,7 @@ export function startCapture(
   let watchdog = setTimeout(fail, 10_000);
   let deadline: ReturnType<typeof setTimeout> | undefined;
   let lease: Awaited<ReturnType<typeof borrowModel>> | undefined;
-  const queue: { samples: Float32Array; startedAt: number }[] = [];
+  const queue: { samples: Float32Array | ArrayBuffer; size: number; startedAt: number }[] = [];
   let queued = 0;
   const frames: Float32Array[] = [];
   let onset: number | undefined;
@@ -41,18 +41,18 @@ export function startCapture(
   async function drain() {
     try {
       while (queue.length) {
-        const { samples, startedAt } = queue[0]!;
+        const { samples, size, startedAt } = queue[0]!;
         deadline = setTimeout(fail, 60_000);
         let payload: ArrayBuffer | string;
-        if (mode === 'local') {
+        if (samples instanceof Float32Array) {
           lease ??= await borrowModel(() => {});
           if (signal.aborted) return release();
           payload = (await lease.model.transcribe(samples, { signal })).text.trim();
-        } else payload = audio.pcm16(samples);
+        } else payload = samples;
         if (!signal.aborted && payload) await submit(payload, signal, startedAt);
         clearTimeout(deadline);
         queue.shift();
-        queued -= samples.length;
+        queued -= size;
       }
       if (closed) release();
     } catch {
@@ -68,13 +68,23 @@ export function startCapture(
       );
       // Tolerate a cold model start, but never retain an entire meeting if a consumer stalls.
       if (queued + size > RATE * 32) return fail();
-      const samples = new Float32Array(size);
-      let offset = 0;
-      for (const frame of frames) {
-        samples.set(frame, offset);
-        offset += frame.length;
+      // Queue only final PCM bytes for cloud uploads. The local model needs contiguous floats.
+      let samples: Float32Array | ArrayBuffer;
+      if (mode === 'cloud') {
+        try {
+          samples = audio.pcm16(frames, size);
+        } catch {
+          return fail();
+        }
+      } else {
+        samples = new Float32Array(size);
+        let offset = 0;
+        for (const frame of frames) {
+          samples.set(frame, offset);
+          offset += frame.length;
+        }
       }
-      queue.push({ samples, startedAt: onset });
+      queue.push({ samples, size, startedAt: onset });
       queued += size;
       if (queue.length === 1) void drain();
     }

@@ -69,10 +69,28 @@ it('rounds every PCM half-step exactly as JS, including negative ties, tails and
   const samples = new Float32Array(128000);
   samples.set([NaN, Infinity, -Infinity, -1, 1, 1.2, -1.2]);
   for (let i = 0; i < 65536; i++) samples[i + 7] = (i - 32768 + 0.5) / 32768;
-  const out = kernel.pcm16(samples);
-  const second = kernel.pcm16(new Float32Array(1600));
-  expect(Buffer.compare(Buffer.from(out), Buffer.from(referenceAudio.pcm16(samples)))).toBe(0);
+  const frames = Array.from({ length: 80 }, (_, i) => samples.subarray(i * 1600, (i + 1) * 1600));
+  const out = kernel.pcm16(frames, samples.length);
+  const second = kernel.pcm16([new Float32Array(1600)], 1600);
+  const expected = referenceAudio.pcm16(frames, samples.length);
+  expect(Buffer.compare(Buffer.from(out), Buffer.from(expected))).toBe(0);
   expect(new Uint8Array(second).every((v) => !v)).toBe(true);
+});
+
+it('writes just the short final packet and leaves any padding silent even after a full packet', () => {
+  const full = new Float32Array(1600).fill(0.5);
+  const tail = Float32Array.of(-0.5, 1, -1);
+  for (const audio of [referenceAudio, captureAudio(module)]) {
+    const clip = new DataView(audio.pcm16([full, tail], 1603));
+    const padded = new DataView(audio.pcm16([tail], 1600));
+    expect(clip.byteLength).toBe(3206);
+    expect(clip.getInt16(3198, true)).toBe(16384);
+    expect(clip.getInt16(3200, true)).toBe(-16384);
+    expect(clip.getInt16(3202, true)).toBe(32767);
+    expect(clip.getInt16(3204, true)).toBe(-32768);
+    expect(padded.getInt16(0, true)).toBe(-16384);
+    expect(new Uint8Array(padded.buffer, 6).every((byte) => !byte)).toBe(true);
+  }
 });
 
 it('flushes a partial worklet packet once, suppresses discarded audio and falls back for unsupported taps', async () => {
