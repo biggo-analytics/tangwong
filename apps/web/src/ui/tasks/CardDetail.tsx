@@ -1059,6 +1059,9 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes the preview card
     <div class="tk-over" onClick={(e) => e.target === e.currentTarget && close()}>
       <div class="tk-card" role="dialog" aria-label={k.title}>
+        <button type="button" class="icon-btn tk-x" aria-label="ปิดการ์ด" onClick={close}>
+          <Icon name="close" />
+        </button>
         <div class="tk-card-l">
           {k.cover &&
             (k.cover.type === 'img' ? (
@@ -1107,9 +1110,6 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
               }}
             >
               เก็บเข้าคลัง
-            </button>
-            <button type="button" class="icon-btn" aria-label="ปิดการ์ด" onClick={close}>
-              <Icon name="close" />
             </button>
           </div>
           <div class="tk-title">

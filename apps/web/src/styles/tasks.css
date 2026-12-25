@@ -1084,3 +1084,60 @@
 .tk-meta {
   flex-wrap: wrap;
 }
+/* polish: the close button stays in the top-right corner of the card sheet */
+.tk-card {
+  position: relative;
+}
+.tk-x {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  background: var(--card);
+  border-radius: 999px;
+}
+.tk-top {
+  padding-right: 44px;
+}
+/* table: columns wide enough for their values; the wrapper scrolls sideways */
+.tk-table {
+  min-width: 1040px;
+}
+.tk-table select.tk-in.sm {
+  min-width: 104px;
+  padding-right: 22px;
+}
+.tk-table input.tk-in.sm {
+  min-width: 132px;
+}
+.tk-table td > .tk-in:not(.sm) {
+  min-width: 110px;
+}
+@media (max-width: 720px) {
+  .tk-ck {
+    align-items: center;
+  }
+  .tk-ck-t {
+    flex: 1 1 calc(100% - 34px);
+  }
+  .tk-ck > .tk-in,
+  .tk-ck > .tk-lnk {
+    margin-left: 28px;
+  }
+  .tk-ck > .tk-in + .tk-in,
+  .tk-ck > .tk-in + .tk-lnk {
+    margin-left: 0;
+  }
+  .tk-ck .tk-in.sm {
+    min-width: 0;
+    flex: 1 1 100px;
+  }
+  .tk-top {
+    padding-right: 50px;
+  }
+  .tk-x {
+    position: fixed;
+    top: max(10px, var(--safe-top));
+    right: 10px;
+  }
+}
