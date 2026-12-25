@@ -5,13 +5,13 @@ import { bytes, wasm } from './wasm';
 import { wipeStorage } from './wipe';
 
 /** SQLite values in Durable Objects are limited to 2 MB, so files are stored in 1 MB chunks. */
-const CHUNK = 1_000_000;
+export const CHUNK = 1_000_000;
 const BASE62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
 const IMAGE_KINDS = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'];
 
 /** Pass only the bounded signature prefix, never the rest of the file. */
-function checkedType(type: string, data: ArrayBuffer): string {
+export function checkedType(type: string, data: ArrayBuffer): string {
   if (!INLINE_IMAGE_TYPES.includes(type)) return type;
   const head = new Uint8Array(data, 0, Math.min(64, data.byteLength));
   const buf = bytes();
@@ -42,6 +42,13 @@ const INDEXES_AND_USAGE = `CREATE INDEX IF NOT EXISTS files_recent ON files(at D
       CREATE TRIGGER IF NOT EXISTS file_removed AFTER DELETE ON files BEGIN
         UPDATE file_usage SET used = used - OLD.size;
       END;`;
+
+/**
+ * Task board attachments (ADR 0041) keep their own tables: they are not in the file library, have their own house
+ * quota, and SpaceDO decides who may see them.
+ */
+const TASK_TABLES = `CREATE TABLE IF NOT EXISTS task_files(id TEXT PRIMARY KEY, size INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS task_chunks(id TEXT NOT NULL, n INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY(id, n));`;
 
 /** The two people of a private chat (sorted uids): a file kept for them is invisible to everyone else, staff included. */
 export type DmPair = readonly [string, string];
@@ -74,6 +81,7 @@ export class FileDO extends DurableObject<Env> {
     if (!cols.some((c) => c.name === 'da')) this.sql.exec('ALTER TABLE files ADD COLUMN da TEXT');
     if (!cols.some((c) => c.name === 'db')) this.sql.exec('ALTER TABLE files ADD COLUMN db TEXT');
     this.sql.exec(INDEXES_AND_USAGE);
+    this.sql.exec(TASK_TABLES);
   }
 
   async monitorUsage() {
@@ -87,6 +95,38 @@ export class FileDO extends DurableObject<Env> {
 
   private used() {
     return this.sql.exec<{ used: number }>('SELECT used FROM file_usage').one().used;
+  }
+
+  /** Everything stored here, chat files and task attachments: what the site-wide limit counts. */
+  async totalBytes(): Promise<number> {
+    const task = this.sql.exec<{ n: number }>('SELECT COALESCE(SUM(size), 0) AS n FROM task_files').one().n;
+    return this.used() + task;
+  }
+
+  /** Store an attachment in 1 MB rows. Its size, type and quota were checked before this call. */
+  async taskPut(id: string, data: ArrayBuffer): Promise<void> {
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('INSERT INTO task_files(id, size) VALUES (?, ?)', id, data.byteLength);
+      for (let n = 0, off = 0; off < data.byteLength; n++, off += CHUNK)
+        this.sql.exec('INSERT INTO task_chunks(id, n, data) VALUES (?, ?, ?)', id, n, data.slice(off, off + CHUNK));
+    });
+  }
+
+  /** One 1 MB piece, so a download or a video seek never holds the whole file. */
+  async taskChunk(id: string, n: number): Promise<ArrayBuffer | null> {
+    const row = this.sql
+      .exec<{ data: ArrayBuffer }>('SELECT data FROM task_chunks WHERE id = ? AND n = ?', id, n)
+      .toArray()[0];
+    return row?.data ?? null;
+  }
+
+  async taskRemove(ids: string[]): Promise<void> {
+    this.ctx.storage.transactionSync(() => {
+      for (const id of ids) {
+        this.sql.exec('DELETE FROM task_chunks WHERE id = ?', id);
+        this.sql.exec('DELETE FROM task_files WHERE id = ?', id);
+      }
+    });
   }
 
   /** The house was deleted: remove every file. */

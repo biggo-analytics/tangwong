@@ -85,7 +85,7 @@ export function SupportDialog({ open, onClose }: { open: boolean; onClose: () =>
         setError('');
         onClose();
       }}
-      title={t('แจ้งปัญหาหรือร้องเรียน', 'Report an issue')}
+      title={t('แจ้งปัญหาหรือเสนอไอเดีย', 'Report an issue or suggest an idea')}
       size="sm"
       icon="help"
     >
@@ -160,6 +160,7 @@ export function SupportDialog({ open, onClose }: { open: boolean; onClose: () =>
                 disabled={busy}
               >
                 <option value="bug">{t('การใช้งาน', 'Technical issue')}</option>
+                <option value="feature">{t('ขอฟีเจอร์ใหม่', 'Request a feature')}</option>
                 <option value="idea">{t('ขอปรับปรุง', 'Suggest an improvement')}</option>
                 <option value="abuse">{t('พฤติกรรมไม่เหมาะสม', 'Abuse')}</option>
                 <option value="privacy">{t('ความเป็นส่วนตัว', 'Privacy')}</option>
@@ -272,6 +273,7 @@ export function SupportDialog({ open, onClose }: { open: boolean; onClose: () =>
 
 const CATEGORY = {
   bug: ['การใช้งาน', 'Technical issue'],
+  feature: ['ขอฟีเจอร์ใหม่', 'Feature request'],
   idea: ['ขอปรับปรุง', 'Improvement'],
   abuse: ['พฤติกรรมไม่เหมาะสม', 'Abuse'],
   privacy: ['ความเป็นส่วนตัว', 'Privacy'],
@@ -371,7 +373,7 @@ export function Support() {
   return (
     <div class="centered">
       <button type="button" class="btn" onClick={() => setOpen(true)}>
-        {t('แจ้งปัญหาหรือร้องเรียน', 'Report an issue')}
+        {t('แจ้งปัญหาหรือเสนอไอเดีย', 'Report an issue or suggest an idea')}
         <NewDot />
       </button>
       <SupportDialog open={open} onClose={() => setOpen(false)} />

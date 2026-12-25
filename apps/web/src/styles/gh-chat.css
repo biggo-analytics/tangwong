@@ -1,0 +1,246 @@
+/* GitHub in the chat rooms (ADR 0040) */
+.ghfeeds {
+  margin: 12px 0;
+}
+.ghfeeds h6 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--ink-2);
+  letter-spacing: 0.04em;
+}
+.ghacc {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-bottom: 8px;
+  background: var(--card);
+}
+.ghah {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.ghic {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--card-2);
+}
+.ghnm {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ghnm small {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.ghchev {
+  display: inline-flex;
+  transition: transform 0.15s;
+}
+.ghacc.open .ghchev {
+  transform: rotate(180deg);
+}
+.ghab {
+  padding: 0 12px 12px;
+}
+.ghbranch {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.ghpattern {
+  width: 100%;
+  margin-top: 6px;
+}
+.ghdel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 10px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--chili);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ghpick {
+  position: relative;
+  display: inline-block;
+}
+.ghdd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card-2);
+  color: var(--ink);
+  cursor: pointer;
+}
+.ghpop {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 200px;
+  max-height: 260px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+}
+.ghpop button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.ghpop button.on,
+.ghpop button:hover {
+  background: var(--card-2);
+}
+.ghpop small {
+  display: block;
+  color: var(--ink-2);
+}
+.ghlevel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+.ghrepo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ghbadge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--card-2);
+  color: var(--leaf);
+}
+.ghbadge.bad {
+  color: var(--chili);
+}
+.ghoffer,
+.ghadd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.ghoffer {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.ghoffer p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+/* the room settings form stacks its labels; a switch row stays a row */
+.chat .roomedit .ghfeeds label.nsrow {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  font-weight: 400;
+  font-size: inherit;
+  color: var(--ink);
+}
+.ghfeeds .nsrow .bp-t {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+.ghfeeds .nscard {
+  overflow: visible;
+}
+.ghbranch .ghpop,
+.ghlevel .ghpop,
+.ghmeet .ghpop,
+.ghfilter .ghpop {
+  left: auto;
+  right: 0;
+}
+
+/* the same switch as the notification settings, at its own fixed size */
+.ghfeeds .nsrow.ghsw {
+  justify-content: space-between;
+}
+.ghfeeds input.tg {
+  width: 36px;
+  min-width: 36px;
+  max-width: 36px;
+  height: 20px;
+  min-height: 20px;
+  padding: 0;
+  flex: none;
+}
+
+.ghfilter,
+.ghmeet {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.ghpop.up {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.gfeed {
+  margin: 4px 8px;
+  font-size: 13px;
+}
+.gfeed .gfeed-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.gfeed fieldset {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
