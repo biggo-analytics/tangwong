@@ -6,6 +6,7 @@ import {
   canDelegateRole,
   canGrant,
   DEFAULT_ROLES,
+  MENTION_HERE,
   newRoleId,
   PERM_TIERS,
   PERMS,
@@ -15,6 +16,8 @@ import {
   ROLE_ID,
   ROLE_NAME_MAX,
   RoleInputSchema,
+  roleMention,
+  roleOfMention,
   SpaceClientSchema,
 } from '../src/index';
 
@@ -118,5 +121,20 @@ describe('co-owner appointments', () => {
     for (const perm of ['kick', 'assign', 'seeall', 'chat', 'board'] as const)
       expect(canDelegateRole(new Set([...rights, perm]), { perms: [perm] }, true)).toBe(false);
     expect(canDelegateRole(rights, { perms: ['kick'] }, false)).toBe(true);
+  });
+});
+
+describe('group mention tokens', () => {
+  it('builds and reads role mentions and accepts the mentionable flag', () => {
+    expect(MENTION_HERE).toBe('here');
+    expect(roleMention('abc123')).toBe('r_abc123');
+    expect(roleOfMention('r_abc123')).toBe('abc123');
+    for (const t of ['all', 'here', 'uAbcdefghijklmnopqrst', 'r_', 'r_ABC', 'r_a-b', 'r_12345678901234567'])
+      expect(roleOfMention(t)).toBeUndefined();
+    const base = { name: 'ทีม', color: '#4A4FE0', perms: [] };
+    expect(v.parse(RoleInputSchema, { ...base, mentionable: true }).mentionable).toBe(true);
+    expect(v.parse(RoleInputSchema, { ...base, mentionable: false }).mentionable).toBeUndefined();
+    expect(v.parse(RoleInputSchema, base).mentionable).toBeUndefined();
+    expect(v.safeParse(RoleInputSchema, { ...base, mentionable: 'yes' }).success).toBe(false);
   });
 });

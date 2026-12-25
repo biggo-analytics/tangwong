@@ -36,8 +36,16 @@ function liveDraft(draft: RolesDraft, defs: RoleDef[]): RolesDraft {
 }
 
 const same = (a: RoleInput, b: RoleInput) =>
-  a.name === b.name && a.color.toLowerCase() === b.color.toLowerCase() && a.perms.join() === b.perms.join();
-const inputOf = (r: RoleDef): RoleInput => ({ name: r.name, color: r.color, perms: [...r.perms] });
+  a.name === b.name &&
+  a.color.toLowerCase() === b.color.toLowerCase() &&
+  a.perms.join() === b.perms.join() &&
+  !!a.mentionable === !!b.mentionable;
+const inputOf = (r: RoleDef): RoleInput => ({
+  name: r.name,
+  color: r.color,
+  perms: [...r.perms],
+  ...(r.mentionable ? { mentionable: true as const } : {}),
+});
 const ordered = (perms: Perm[]) => PERMS.filter((p) => perms.includes(p));
 const freshInput = (defs: RoleDef[]): RoleInput => ({
   name: '',
@@ -350,6 +358,14 @@ function RoleForm(props: {
           />
         </label>
       </fieldset>
+      <label class="rl-mentionable">
+        <input
+          type="checkbox"
+          checked={!!cur.mentionable}
+          onChange={(e) => onChange({ ...cur, mentionable: e.currentTarget.checked ? true : undefined })}
+        />{' '}
+        ให้ทุกคน @กล่าวถึงบทบาทนี้ได้
+      </label>
       <div class="rl-sum">
         <span>
           เปิด <b>{cur.perms.length}</b> จาก {PERMS.length}

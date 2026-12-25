@@ -8136,3 +8136,16 @@ body.pen-page .dock {
   background: var(--card);
   color: var(--ink);
 }
+.mpick .mhead {
+  padding: 4px 10px 2px;
+  font: 600 11px var(--f-display);
+  color: var(--ink-2);
+  letter-spacing: 0.04em;
+}
+.rl-mentionable {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  padding: 4px 0;
+}

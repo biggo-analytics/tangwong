@@ -1,5 +1,18 @@
 [
   {
+    "id": "group-mentions",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "กล่าวถึงเป็นกลุ่มได้ ทั้งคนออนไลน์และบทบาท",
+      "พิมพ์ @ แล้วเลือกจากหมวด กลุ่ม: ทุกคน ออนไลน์ (คนที่เปิดบ้านอยู่ตอนนี้) หรือบทบาทที่เจ้าของเปิดให้กล่าวถึงได้ เจ้าของเปิดได้ที่ตั้งค่าบ้าน บทบาท คนที่อยู่ในกลุ่มและมีสิทธิ์อ่านห้องนั้นจะได้รับแจ้งเหมือนถูกกล่าวถึง เปลี่ยนชื่อบทบาทแล้วข้อความเก่าแสดงชื่อใหม่ทันที"
+    ],
+    "en": [
+      "Mention a whole group: the online or a role",
+      "Type @ and pick from Groups: everyone, online (who has the house open now) or a role the owner made mentionable in the house settings. Members of the group who can read that room get the same alert as a direct mention. A renamed role shows its new name on old messages."
+    ]
+  },
+  {
     "id": "game-invite-many",
     "day": null,
     "kind": "improved",

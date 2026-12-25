@@ -88,7 +88,16 @@ export interface RoleDef {
   /** '#rrggbb', lower case. */
   color: string;
   perms: Perm[];
+  /** Anyone may write @this-role (`<@r_ID>`) and tell its members. Set by the owner; absent means off. */
+  mentionable?: true | undefined;
 }
+
+/** Group mentions: `<@here>` (members who are connected) and `<@r_ID>` (a mentionable role). */
+export const MENTION_HERE = 'here';
+const ROLE_MENTION = /^r_([a-z0-9]{1,16})$/;
+export const roleMention = (id: string) => `r_${id}`;
+/** The role id inside a mention token, or undefined when the token is not a role mention. */
+export const roleOfMention = (token: string): string | undefined => ROLE_MENTION.exec(token)?.[1];
 
 /**
  * The roles a new house starts with, and the ones existing houses get when moved to roles. The helper role holds
@@ -117,6 +126,12 @@ export const RoleInputSchema = v.object({
     v.array(v.picklist(PERMS), 'bad_perms'),
     v.maxLength(PERMS.length, 'bad_perms'),
     v.transform((l) => PERMS.filter((p) => l.includes(p))),
+  ),
+  mentionable: v.optional(
+    v.pipe(
+      v.boolean(),
+      v.transform((on) => (on ? (true as const) : undefined)),
+    ),
   ),
 });
 export type RoleInput = v.InferOutput<typeof RoleInputSchema>;
