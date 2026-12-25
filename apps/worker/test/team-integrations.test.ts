@@ -571,3 +571,135 @@ it('distinguishes partial metadata from missing cards and open issue pagination'
     });
   }
 });
+
+it('lists the default branch commits without e-mail addresses and loads the files of one listed commit', async () => {
+  const { config } = await app();
+  const withHistory = {
+    ...repository,
+    defaultBranchRef: {
+      name: 'main',
+      target: {
+        history: page([
+          {
+            oid: sha,
+            messageHeadline: 'Add commit tab\n\nlong body',
+            committedDate: at,
+            author: { name: 'Some Person', user: { login: 'demo' }, email: 'x@example.invalid' },
+            associatedPullRequests: { nodes: [{ number: 7 }] },
+          },
+          { oid: 'b'.repeat(40), messageHeadline: 'No login', committedDate: at, author: { name: 'Plain' } },
+        ]),
+      },
+    },
+  };
+  const sync = () =>
+    mock()
+      .mockResolvedValueOnce(Response.json(grant))
+      .mockResolvedValueOnce(Response.json({ data: { repository: withHistory } }));
+  sync();
+  const listed = await run({ op: 'githubSync' }, config);
+  expect(listed).toMatchObject({
+    data: {
+      github: {
+        branch: 'main',
+        commits: [
+          { sha, title: 'Add commit tab long body', author: 'demo', at, pr: 7 },
+          { sha: 'b'.repeat(40), title: 'No login', author: 'Plain' },
+        ],
+      },
+    },
+  });
+  expect(JSON.stringify(listed)).not.toContain('example.invalid');
+  vi.restoreAllMocks();
+  const fetch = mock()
+    .mockResolvedValueOnce(Response.json(grant))
+    .mockResolvedValueOnce(Response.json({ data: { repository: withHistory } }))
+    .mockResolvedValueOnce(
+      Response.json({
+        sha,
+        stats: { additions: 12, deletions: 3 },
+        files: [{ filename: 'a/b.ts', additions: 12, deletions: 3, patch: 'omitted' }],
+      }),
+    );
+  const detail = await run({ op: 'githubCommit', sha }, config);
+  expect(detail).toMatchObject({
+    data: {
+      github: {
+        commitFiles: { sha, additions: 12, deletions: 3, total: 1, files: [{ name: 'a/b.ts', add: 12, del: 3 }] },
+      },
+    },
+  });
+  expect(JSON.stringify(detail)).not.toContain('omitted');
+  expect(String(fetch.mock.calls[2]![0])).toBe(`https://api.github.com/repos/${repo}/commits/${sha}`);
+  expect(fetch.mock.calls[2]![1]?.method).toBeUndefined();
+  // a sha that the list does not show is never requested
+  vi.restoreAllMocks();
+  const other = mock()
+    .mockResolvedValueOnce(Response.json(grant))
+    .mockResolvedValueOnce(Response.json({ data: { repository: withHistory } }));
+  const unlisted = await run({ op: 'githubCommit', sha: 'c'.repeat(40) }, config);
+  expect(unlisted).toMatchObject({ data: { github: { branch: 'main' } } });
+  expect(JSON.stringify(unlisted)).not.toContain('commitFiles');
+  expect(other).toHaveBeenCalledTimes(2);
+  // an e-mail address in the git author name is never kept
+  vi.restoreAllMocks();
+  mock()
+    .mockResolvedValueOnce(Response.json(grant))
+    .mockResolvedValueOnce(
+      Response.json({
+        data: {
+          repository: {
+            ...withHistory,
+            defaultBranchRef: {
+              name: 'main',
+              target: {
+                history: page([{ oid: sha, messageHeadline: 't', committedDate: at, author: { name: 'a@b.invalid' } }]),
+              },
+            },
+          },
+        },
+      }),
+    );
+  const mail = await run({ op: 'githubSync' }, config);
+  expect(JSON.stringify(mail)).not.toContain('b.invalid');
+});
+
+it('edits and archives a Trello card on the bound board only, and never deletes', async () => {
+  const fetch = mock();
+  const prepare = (response: object) =>
+    fetch.mockResolvedValueOnce(Response.json(snapshot)).mockResolvedValueOnce(Response.json(response));
+  prepare({ ...receipt, closed: false });
+  expect(await run({ op: 'trelloEdit', card, title: 'ชื่อใหม่', desc: 'รายละเอียด', list, due: '2026-02-03' })).toEqual({
+    url: 'https://trello.com/c/AbCd1234',
+  });
+  expect(fetch.mock.calls[1]![0]).toBe(`https://api.trello.com/1/cards/${card}`);
+  expect(fetch.mock.calls[1]![1]?.method).toBe('PUT');
+  expect(body(fetch.mock.calls[1]![1])).toEqual({
+    name: 'ชื่อใหม่',
+    desc: 'รายละเอียด',
+    idList: list,
+    due: '2026-02-03T17:00:00+07:00',
+  });
+  prepare({ ...receipt, closed: false });
+  await run({ op: 'trelloEdit', card, due: null });
+  expect(body(fetch.mock.calls[3]![1])).toEqual({ due: null });
+  prepare({ ...receipt, closed: true });
+  expect(await run({ op: 'trelloArchive', card })).toEqual({ url: 'https://trello.com/c/AbCd1234' });
+  expect(body(fetch.mock.calls[5]![1])).toEqual({ closed: true });
+  // an archive that Trello does not confirm is reported as uncertain
+  prepare({ ...receipt, closed: false });
+  expect(await run({ op: 'trelloArchive', card })).toContain('ตรวจปลายทาง');
+  // another board's card, a list outside the board, and an empty edit never reach a write
+  fetch.mockClear();
+  fetch.mockImplementation(async () => Response.json(snapshot));
+  expect(await run({ op: 'trelloArchive', card: other })).toContain('ไม่พบการ์ด');
+  expect(await run({ op: 'trelloEdit', card, list: other })).toContain('ไม่พบรายการ');
+  expect(await run({ op: 'trelloEdit', card })).toContain('ไม่มีอะไรให้แก้');
+  expect(fetch.mock.calls.every(([, init]) => init?.method === 'GET')).toBe(true);
+  // read-only routes and missing publish rights are refused before any request
+  fetch.mockClear();
+  const readOnly = JSON.stringify([{ house, zone, trello: { ...trello, write: undefined } }]);
+  expect(await run({ op: 'trelloArchive', card }, readOnly)).toContain('อ่านเท่านั้น');
+  expect(await runProvider(secret, house, zone, { op: 'trelloArchive', card }, () => false)).toContain('ไม่มีสิทธิ์');
+  expect(fetch).not.toHaveBeenCalled();
+});
