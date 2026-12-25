@@ -3,16 +3,7 @@ import {
   anchorIn,
   boxOnLand,
   type Check,
-  checkCorridor,
   checkLand,
-  checkLandDel,
-  checkPlan,
-  checkPrefab,
-  checkRoom,
-  checkRoomEdit,
-  checkRoomMove,
-  checkWall,
-  checkWallDel,
   DESK_MAX_ITEMS,
   type Derived,
   type Dir,
@@ -61,7 +52,6 @@ import {
   type ThrowItem,
   TILE,
   type TileRect,
-  toggleDoor,
   wallAt,
 } from '@tangwong/protocol';
 import * as A from '../art/art.js';
@@ -100,13 +90,15 @@ import { mode } from '../lib/store';
 import { clamp, storeGet, storeSet } from '../lib/util';
 import { type Actor, type DoorState, doorKey, doorRooms, doorSolids, liveDoors, nudgeX, stepDoors } from './auto-door';
 import { type Box, type BoxPiece, boxOf, pickInBox } from './boxselect';
+import { builderRules } from './builder-rules';
 import { resizeCanvas } from './canvas-size';
 import { deleteDecor } from './decor-tools';
 import { deskNoteMarks } from './desk-notes';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
 import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import { FrameBudget } from './frame-budget';
-import { capWanted, hearsByPlace, nearestVoice, throwIsMine, voiceGain } from './hearing';
+import { nearestGrid, nearestRadial } from './free-spot';
+import { capWanted, hearsByPlace, throwIsMine, voiceCircles, voiceGain } from './hearing';
 import { aimedAwayFromMap } from './input-target';
 import { litAreas, loadRooms, outlineOf, type PlotArt, paintOpening, paintPlots } from './layout';
 import { canWalk, drawLevel, isLevel, type Level, levelAction, levelBounds, levelZone } from './levels';
@@ -1376,13 +1368,13 @@ export class World {
     const [x0, y0, w, h] = r;
     const cx = x0 + w / 2;
     const cy = y0 + h / 2;
-    let best: { x: number; y: number; d: number } | null = null;
-    for (let y = y0 + 4; y <= y0 + h - 2; y += 2)
-      for (let x = x0 + 6; x <= x0 + w - 6; x += 2) {
-        if (this.hits(x, y) || this.zoneAt(x, y).id !== id) continue;
-        const d = Math.hypot(x - cx, y - cy);
-        if (!best || d < best.d) best = { x, y, d };
-      }
+    const best = nearestGrid(
+      { x: cx, y: cy },
+      [6 - w / 2, 4 - h / 2, w / 2 - 6, h / 2 - 2],
+      2,
+      () => this.searchFloor(),
+      (x, y) => !this.hits(x, y) && this.zoneAt(x, y).id === id,
+    );
     if (!best) return false;
     Object.assign(this.self, { x: best.x, y: best.y, dir: 'down', sit: false, moving: false });
     this.target = null;
@@ -1398,18 +1390,18 @@ export class World {
   /** Jump to the free spot nearest (x, y): a double click on the floor. False when there is none close by. */
   private warpTo(x: number, y: number): boolean {
     const lockedByOther = [...this.c.house.ents.values()].some((e) => e.zone === 'whisper' && e.lock);
-    let best: { x: number; y: number; d: number } | null = null;
-    for (let dy = -16; dy <= 16; dy += 2)
-      for (let dx = -16; dx <= 16; dx += 2) {
-        const px = x + dx;
-        const py = y + dy;
-        if (this.hits(px, py)) continue;
-        if (lockedByOther && this.zone.value.id !== 'whisper' && this.zoneAt(px, py).id === 'whisper') continue;
+    const best = nearestGrid(
+      { x, y },
+      [-16, -16, 16, 16],
+      2,
+      () => this.searchFloor(),
+      (px, py) => {
+        if (this.hits(px, py)) return false;
         const there = this.zoneAt(px, py).id;
-        if (this.isMeetZone(there) && !this.mayEnterMeet(there)) continue;
-        const d = Math.hypot(dx, dy);
-        if (!best || d < best.d) best = { x: px, y: py, d };
-      }
+        if (lockedByOther && this.zone.value.id !== 'whisper' && there === 'whisper') return false;
+        return !this.isMeetZone(there) || this.mayEnterMeet(there);
+      },
+    );
     if (!best) return false;
     Object.assign(this.self, { x: best.x, y: best.y, sit: false, moving: false });
     this.target = null;
@@ -1518,15 +1510,7 @@ export class World {
     const step = door ? { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] }[door.side] : [0, 0];
     const ax = door ? (door.x + door.w / 2) * TILE + step[0]! * 24 : this.self.x;
     const ay = door ? (door.y + door.h / 2) * TILE + step[1]! * 24 : this.self.y;
-    let best: { x: number; y: number; d: number } | null = null;
-    for (let dy = -64; dy <= 64; dy += 4)
-      for (let dx = -64; dx <= 64; dx += 4) {
-        const px = ax + dx;
-        const py = ay + dy;
-        if (this.zoneAt(px, py).id === zone || this.hits(px, py)) continue;
-        const d = Math.hypot(dx, dy);
-        if (!best || d < best.d) best = { x: px, y: py, d };
-      }
+    const best = this.outsideZone(ax, ay, zone);
     if (best) Object.assign(this.self, { x: best.x, y: best.y, sit: false, moving: false });
     this.target = null;
   }
@@ -2450,6 +2434,25 @@ export class World {
     this.resizing.value = null;
   }
 
+  /** One collision snapshot per search. Locks and zone rules stay in the final live hits() check. */
+  private searchFloor() {
+    const solids = [...A.SOLIDS, ...this.geo.solids];
+    for (const d of this.doors) solids.push(...doorSolids(d));
+    const carried = this.carry?.piece.id;
+    for (const q of this.index().pieces) if (q.p.id !== carried) solids.push(...q.solids);
+    return { layout: this.layout, solids };
+  }
+
+  private outsideZone(x: number, y: number, zone: string) {
+    return nearestGrid(
+      { x, y },
+      [-64, -64, 64, 64],
+      4,
+      () => this.searchFloor(),
+      (px, py) => this.zoneAt(px, py).id !== zone && !this.hits(px, py),
+    );
+  }
+
   private hits(x: number, y: number): boolean {
     const l = x - 5;
     const t = y - 4;
@@ -2760,15 +2763,7 @@ export class World {
   pushOut(room: number) {
     const z = this.geoZones.get(roomZone(room));
     if (!z) return;
-    let best: { x: number; y: number; d: number } | null = null;
-    for (let dy = -64; dy <= 64; dy += 4)
-      for (let dx = -64; dx <= 64; dx += 4) {
-        const px = this.self.x + dx;
-        const py = this.self.y + dy;
-        if (this.zoneAt(px, py).id === z.id || this.hits(px, py)) continue;
-        const d = Math.hypot(dx, dy);
-        if (!best || d < best.d) best = { x: px, y: py, d };
-      }
+    const best = this.outsideZone(this.self.x, this.self.y, z.id);
     if (best) Object.assign(this.self, { x: best.x, y: best.y, sit: false, moving: false });
     this.target = null;
     this.zone.value = this.zoneAt(this.self.x, this.self.y);
@@ -2956,16 +2951,17 @@ export class World {
       return !boxOnLand(this.geo, l, t, 10, 4) || this.geo.solids.some(blocked);
     };
     if (!stuck(me.x, me.y)) return;
-    for (let r = 2; r <= 320; r += 2)
-      for (let k = 0; k < 24; k++) {
-        const x = me.x + Math.cos((k / 24) * Math.PI * 2) * r;
-        const y = me.y + Math.sin((k / 24) * Math.PI * 2) * r;
-        if (stuck(x, y) || this.hits(x, y)) continue;
-        Object.assign(me, { x, y, sit: false, moving: false });
-        this.target = null;
-        this.lastSig = '';
-        return;
-      }
+    const spot = nearestRadial(
+      me,
+      () => this.searchFloor(),
+      (x, y) => !this.hits(x, y),
+    );
+    if (spot) {
+      Object.assign(me, spot, { sit: false, moving: false });
+      this.target = null;
+      this.lastSig = '';
+      return;
+    }
     // nowhere near is free (left on the lawn that a fused plan took away): back at the house's arrival point
     Object.assign(me, hasWing(this.layout) ? spawnOf(this.layout) : A.MAP.spawn, { sit: false, moving: false });
     this.target = null;
@@ -2975,6 +2971,7 @@ export class World {
   setBuildMode(on: boolean) {
     this.endLook();
     this.buildMode = on;
+    if (on) builderRules(); // Start the optional download before the first pointer gesture.
     this.buildGesture = null;
     this.setGhost(null);
     this.delPick.value = null;
@@ -3070,22 +3067,23 @@ export class World {
   }
 
   private makeGhost(tool: BuildGhost['tool'], rect: TileRect, pinned: boolean, room?: number): BuildGhost {
+    const rules = builderRules();
     if ((tool === 'edit' || tool === 'move') && room !== undefined) {
       const c =
         tool === 'edit'
-          ? checkRoomEdit(this.layout, room, rect, this.anchors())
-          : checkRoomMove(this.layout, room, rect.x, rect.y, this.anchors());
+          ? rules.checkRoomEdit(this.layout, room, rect, this.anchors())
+          : rules.checkRoomMove(this.layout, room, rect.x, rect.y, this.anchors());
       return { tool, rect, room, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
     }
     if (tool === 'door') {
-      const r = toggleDoor(this.layout, rect.x, rect.y);
+      const r = rules.toggleDoor(this.layout, rect.x, rect.y);
       return r.ok
         ? { tool, rect: r.rect, ok: true, action: r.action, pinned }
         : { tool, rect: { x: rect.x, y: rect.y, w: 1, h: 1 }, ok: false, reason: r.reason, pinned };
     }
     if (tool === 'wall') {
       const erase = this.wallErase.value;
-      let c: Check = erase ? checkWallDel(this.layout, rect) : checkWall(this.layout, rect, this.anchors());
+      let c: Check = erase ? rules.checkWallDel(this.layout, rect) : rules.checkWall(this.layout, rect, this.anchors());
       // furniture bigger than its foot point: nothing solid may stand where the wall goes
       const px: A.Rect = [rect.x * TILE, rect.y * TILE, rect.w * TILE, rect.h * TILE];
       if (c.ok && !erase && this.decorFeet().some((f) => overlap(f, px))) c = { ok: false, reason: 'has_decor' };
@@ -3094,7 +3092,7 @@ export class World {
     if (tool === 'plan') {
       const plan = planById(this.planPick.value ?? '', mapOf(A.MAP.ver));
       if (!plan) return { tool, rect, ok: false, reason: 'bad_prefab', pinned };
-      let c: Check = checkPlan(this.layout, this.anchors(), { t: 'room.plan', plan: plan.id }, MAX_DECOR);
+      let c: Check = rules.checkPlan(this.layout, this.anchors(), { t: 'room.plan', plan: plan.id }, MAX_DECOR);
       // furniture of the house standing in any room or corridor of the plan (its feet, not only its anchor)
       if (c.ok) {
         const spots = [...plan.corridors, ...plan.rooms.map((r) => planRoom(r)!.rect)];
@@ -3108,7 +3106,7 @@ export class World {
       const id = this.prefabPick.value;
       const p = id ? prefabById(id) : undefined;
       if (!p) return { tool, rect, ok: false, reason: 'bad_prefab', pinned };
-      let c: Check = checkPrefab(
+      let c: Check = rules.checkPrefab(
         this.layout,
         this.anchors(),
         { t: 'room.prefab', prefab: p.id, x: rect.x, y: rect.y },
@@ -3123,8 +3121,8 @@ export class World {
       tool === 'land'
         ? checkLand(this.layout, rect)
         : tool === 'room'
-          ? checkRoom(this.layout, rect, this.anchors())
-          : checkCorridor(this.layout, rect, this.anchors());
+          ? rules.checkRoom(this.layout, rect, this.anchors())
+          : rules.checkCorridor(this.layout, rect, this.anchors());
     return { tool, rect, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
   }
 
@@ -3424,7 +3422,7 @@ export class World {
       this.delPick.value = null;
       return;
     }
-    const ok = checkLandDel(this.layout, plot.id, this.anchors());
+    const ok = builderRules().checkLandDel(this.layout, plot.id, this.anchors());
     this.delPick.value = {
       kind: 'land',
       id: plot.id,
@@ -5269,23 +5267,21 @@ export class World {
     };
     const myGroup = groupOf(mySid);
     const myPair = this.c.pair();
-    const iAmDuo = this.radius === DUO_RING;
     // Compute "สองคน" from session IDs and the last network positions. Rendered positions lag behind
     // and stop interpolating altogether when the tab is hidden. Never choose across a room wall.
-    const self = { sid: mySid, x: Math.round(me.x), y: Math.round(me.y) };
+    const self = { sid: mySid, x: Math.round(me.x), y: Math.round(me.y), ring: this.radius };
     const candidates = [self];
     for (const e of this.c.house.ents.values()) {
       if (e.pair || groupOf(e.sid) || !this.visiblePeer(e.zone)) continue;
       if (e.zone !== myZone && (isPrivateZone(e.zone) || isPrivateZone(myZone))) continue;
-      candidates.push({ sid: e.sid, x: e.tx, y: e.ty });
+      candidates.push({ sid: e.sid, x: e.tx, y: e.ty, ring: e.ring ?? 112 });
     }
-    const myNearest = iAmDuo ? nearestVoice(self, candidates) : null;
+    const inCircle = voiceCircles(candidates, DUO_RING);
     const voices = new Set<number>();
     const myTable = this.playing.get(this.c.house.uid)?.table;
     // in a built room set to "near", the room's walls and my circle both count
     const myNear = roomVoice(this.layout.rooms.find((r) => roomZone(r.id) === myZone)) === 'near';
     for (const e of this.c.house.ents.values()) {
-      const d = Math.hypot(e.tx - self.x, e.ty - self.y);
       if (myGroup || groupOf(e.sid)) {
         const same = !!myGroup?.includes(e.sid);
         if (same) {
@@ -5299,11 +5295,6 @@ export class World {
         this.c.mesh.setVolume(e.sid, same ? 1 : 0);
         continue;
       }
-      // two people share the smaller of their two voice circles
-      const ring = Math.min(this.radius, e.ring ?? 112);
-      const duoOk =
-        (!iAmDuo || myNearest === e.sid) &&
-        ((e.ring ?? 112) !== DUO_RING || nearestVoice({ sid: e.sid, x: e.tx, y: e.ty }, candidates) === mySid);
       // one-to-one talk: both name each other, they hear each other anywhere in the house and nobody else
       const paired = myPair !== 0 && myPair === e.sid && e.pair === this.c.house.sid.value;
       const busy = (myPair !== 0 && !paired) || ((e.pair ?? 0) !== 0 && !paired);
@@ -5313,7 +5304,13 @@ export class World {
       const hear =
         paired ||
         mate ||
-        (!busy && hearsByPlace({ myZone, theirZone: e.zone, inCircle: d <= ring && duoOk, nearRoom: myNear }));
+        (!busy &&
+          hearsByPlace({
+            myZone,
+            theirZone: e.zone,
+            inCircle: inCircle(e.sid, e.tx, e.ty, e.ring ?? 112),
+            nearRoom: myNear,
+          }));
       const call = !busy && inCall && e.call;
       if (hear) near.push(e.sid);
       if (hear || call) {

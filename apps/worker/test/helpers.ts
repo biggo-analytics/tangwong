@@ -152,6 +152,7 @@ const schemaBefore = {
   nearNotStored: 39,
   openChannels: 43,
   groupChats: 45,
+  taskBoards: 47,
 } as const;
 
 /** The fixture restores the earlier tables first. Rewind the marker so the real migrations run on them. */

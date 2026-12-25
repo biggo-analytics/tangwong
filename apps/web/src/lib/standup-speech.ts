@@ -1,6 +1,6 @@
 import type { Recognizer } from '@paxalabs/poopeyasr';
 import type { MicInput } from './media';
-import worklet from './speech-mic.mjs?worker&url';
+import { closeMic, prepareMic, speechNode } from './speech-input';
 
 /** The SDK checks the published weights and caches them in Cache Storage. No request until opt-in. */
 export async function prepareSpeech(progress: (mb: number) => void) {
@@ -46,8 +46,7 @@ export function listenForTurn(
     clearTimeout(timer);
     track.removeEventListener('ended', stop);
     detach();
-    node?.disconnect();
-    node?.port.close();
+    closeMic(node, failed || discard);
     if (failed || discard) stream?.close();
     if (!discard) onEnd(failed);
   }
@@ -72,6 +71,7 @@ export function listenForTurn(
     try {
       // Each packet contains 100 ms. Bound the queue on a device that cannot keep up.
       if (++pending > 50) return close(true);
+      if (data && (!track.enabled || track.muted)) data.fill(0);
       const result = await (data ? stream.feed(data) : stream.finish());
       pending--;
       if (!closed) onText(result.text);
@@ -82,15 +82,11 @@ export function listenForTurn(
   }
 
   async function start() {
-    await Promise.all([context.resume(), context.audioWorklet.addModule(worklet)]);
+    const module = await prepareMic(context);
     if (closed) return;
     if (track.readyState !== 'live') return close(true);
     stream = model.stream();
-    node = new AudioWorkletNode(context, 'standup-mic', {
-      numberOfOutputs: 1,
-      channelCount: 1,
-      channelCountMode: 'explicit',
-    });
+    node = speechNode(context, module);
     node.port.onmessage = receive;
     node.onprocessorerror = () => close(true);
     // WebKit may stop pulling a worklet with no output. Its output stays zero-filled so the

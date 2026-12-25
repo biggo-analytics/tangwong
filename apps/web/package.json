@@ -5,12 +5,12 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "build:verified": "vite build && node --test scripts/pwa.test.mjs",
+    "dev": "node ../worker/scripts/build-wasm.mjs --web && vite",
+    "build": "node ../worker/scripts/build-wasm.mjs --web && vite build",
+    "build:verified": "vite build && node --test scripts/pwa.test.mjs scripts/audio-worklet.test.mjs",
     "preview": "vite preview",
-    "test": "vitest run --coverage && pnpm run build:verified",
-    "typecheck": "tsc --noEmit -p .",
+    "test": "node ../worker/scripts/build-wasm.mjs --web && vitest run --coverage && pnpm run build:verified",
+    "typecheck": "node ../worker/scripts/build-wasm.mjs --web && tsc --noEmit -p .",
     "e2e": "playwright test"
   },
   "dependencies": {

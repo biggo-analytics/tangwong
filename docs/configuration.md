@@ -19,9 +19,9 @@
 
 ## การสร้าง Rust และ WebAssembly
 
-ติดตั้ง [rustup](https://rustup.rs/) ไฟล์ [`apps/worker/rust/rust-toolchain.toml`](../apps/worker/rust/rust-toolchain.toml) กำหนดรุ่น Rust, rustfmt, Clippy และ target `wasm32-unknown-unknown` [สคริปต์ build](../apps/worker/scripts/build-wasm.mjs) รัน Cargo ในโฟลเดอร์นั้นและสร้าง `kernels.wasm` กับ `kernels.d.ts` ใน `apps/worker/src/generated/` ไม่ต้องเก็บไฟล์ที่สร้างขึ้นใน Git
+ติดตั้ง [rustup](https://rustup.rs/) ไฟล์ [`apps/worker/rust/rust-toolchain.toml`](../apps/worker/rust/rust-toolchain.toml) กำหนดรุ่น Rust, rustfmt, Clippy และ target `wasm32-unknown-unknown` [สคริปต์ build](../apps/worker/scripts/build-wasm.mjs) รัน Cargo ในโฟลเดอร์นั้นและสร้าง `kernels.wasm` กับ `kernels.d.ts` ใน `apps/worker/src/generated/` ส่วนเว็บสร้าง `world.wasm` และ `audio.wasm` พร้อมไฟล์ประกาศชนิดใน `apps/web/src/lib/generated/` ไม่ต้องเก็บไฟล์ที่สร้างขึ้นใน Git
 
-ก่อนเรียก Vitest หรือ Wrangler ของ Worker โดยตรง ให้รัน `pnpm run wasm:build` ที่รากโครงการ คำสั่ง dev, test และ typecheck ของ Worker รวมถึง e2e, load, การซ้อมกู้ข้อมูล และการ build เพื่อเผยแพร่จากรากโครงการจะสร้างให้เอง Wrangler รวม Wasm ไว้กับ Worker โดยไม่ต้องเพิ่ม secret, binding หรือ migration ดู [ADR 0034](adr/0034-rust-wasm.md)
+ก่อนเรียก Vitest, Vite หรือ Wrangler โดยตรง ให้รัน `pnpm run wasm:build` ที่รากโครงการ คำสั่ง dev, test และ typecheck ของ Worker และเว็บ รวมถึง e2e, load, การซ้อมกู้ข้อมูล และการ build เพื่อเผยแพร่จากรากโครงการจะสร้างให้เอง Wrangler รวม Wasm ไว้กับ Worker โดยไม่ต้องเพิ่ม secret, binding หรือ migration ดู [ADR 0034](adr/0034-rust-wasm.md)
 
 ## Worker: ตัวแปร (`vars`)
 

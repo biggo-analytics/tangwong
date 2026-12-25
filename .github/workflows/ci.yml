@@ -182,6 +182,9 @@ jobs:
         run: |
           pnpm run wasm:build
           pnpm --filter @tangwong/web run build
+      - name: Compare browser microphone processing with the reference filter
+        if: matrix.shard == 4
+        run: node apps/web/scripts/audio-benchmark.mjs --mobile
       - name: Verify nine-way voice and the SFU to mesh transition
         if: matrix.shard == 1
         run: TW_LOCAL_SFU=1 E2E_PORT=8792 pnpm --filter @tangwong/web e2e e2e/sfu-local.spec.ts --project=chrome
