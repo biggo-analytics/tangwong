@@ -738,11 +738,13 @@ export class HouseSession {
     if (msg.uid === this.uid) return;
     if (this.chatOpen && this.viewing === `room:${room}` && this.tabFocused()) return;
     const tagged = msg.text.includes(`<@${this.uid}>`) || msg.text.includes('<@all>');
-    const mode = this.roomMode(room);
+    // a group chat is heard like private messages: every message, unless its people muted it
+    const mode = this.roomMode(room) ?? (this.channels.peek().find((c) => c.id === room)?.group ? 'all' : undefined);
     if (!roomHears(mode, tagged ? 'tag' : 'plain')) return;
     // a tag already reaches the bell as a mention; a plain message only when the room (or the default) says so
     if (!tagged && (mode === 'all' || (mode === undefined && this.roomNotices.peek()))) {
-      const name = room ? (this.channels.peek().find((c) => c.id === room)?.name ?? `ห้อง ${room}`) : 'ห้องรวม';
+      const chan = this.channels.peek().find((c) => c.id === room);
+      const name = room ? (chan?.group ? 'กลุ่ม' : (chan?.name ?? `ห้อง ${room}`)) : 'ห้องรวม';
       this.setNotices(addRoomMessage(this.notices.peek(), { ch: room, name }, Date.now(), () => ++this.noticeId));
     }
     this.onRoomChat?.({ ch: room, mention: tagged });

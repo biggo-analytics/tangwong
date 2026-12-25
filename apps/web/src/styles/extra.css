@@ -8146,3 +8146,16 @@ body.pen-page .dock {
 .roomkind label {
   display: block;
 }
+.cav.gstack {
+  display: inline-flex;
+  width: auto;
+}
+.cav.gstack > * + * {
+  margin-left: -10px;
+}
+.gbar {
+  display: grid;
+  gap: 6px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line, rgba(0, 0, 0, 0.1));
+}

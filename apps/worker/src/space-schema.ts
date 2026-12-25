@@ -466,6 +466,11 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
     if (!have.has('open')) sql.exec('ALTER TABLE channels ADD COLUMN open INTEGER NOT NULL DEFAULT 0');
     if (!have.has('about')) sql.exec("ALTER TABLE channels ADD COLUMN about TEXT NOT NULL DEFAULT ''");
   },
+  // private group chats live in the channels table, marked by grp
+  (sql) => {
+    const have = sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('channels')").toArray();
+    if (!have.some((c) => c.name === 'grp')) sql.exec('ALTER TABLE channels ADD COLUMN grp INTEGER NOT NULL DEFAULT 0');
+  },
   // roles that could manage chat (and so made private rooms until now) keep making them
   (sql) => {
     const row = sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'roles'").toArray()[0];
