@@ -102,7 +102,12 @@ async function threadTimes(client, suite) {
       if (!output[0] || output[0] !== output[1]) throw Error('Different capture lengths');
     }
     const [js, selected] = times.map((values) => values.sort((a, b) => a - b)[2]);
-    table.push({ hz, jsCpuMs: +js.toFixed(2), selectedCpuMs: +selected.toFixed(2), ratio: +(js / selected).toFixed(2) });
+    table.push({
+      hz,
+      jsCpuMs: +js.toFixed(2),
+      selectedCpuMs: +selected.toFixed(2),
+      ratio: +(js / selected).toFixed(2),
+    });
   }
   console.log('Renderer thread CPU ms per synthetic 8 s clip, median of 5 pairs. Excludes actual worklet scheduling.');
   console.table(table);
