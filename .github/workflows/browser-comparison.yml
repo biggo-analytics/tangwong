@@ -1,0 +1,21 @@
+name: Browser kernel comparison
+on:
+  push:
+    branches: [chore/measure-browser-kernels]
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm run wasm:build
+      - name: Compare door updates with permissions and shared walls
+        working-directory: apps/worker/rust
+        run: |
+          rustc --crate-type cdylib --edition 2021 --target wasm32-unknown-unknown -O ../../web/scripts/door-comparison.rs -o /tmp/door.wasm
+          node ../../web/scripts/door-comparison.mjs
