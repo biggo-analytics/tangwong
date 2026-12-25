@@ -350,6 +350,7 @@ import {
   subscription,
   subscriptionDeadline,
 } from './subscriptions';
+import { TaskBoards, type TaskMsg } from './tasks';
 import { teamStamps } from './team-integrations';
 import { executiveOverview, projectOverview } from './team-overview';
 import {
@@ -395,6 +396,9 @@ import { dailyItems, eraseWork, expireWork, releaseWork, runWork, workDeadline }
 import { DOWN, searchEnabled, searchVideos } from './youtube';
 
 interface Peer extends PeerInfo, SocketCounters {
+  /** Task boards this socket has open, and the card whose detail it shows (ADR 0038). */
+  tkb?: number[];
+  tkc?: number;
   /** The device this socket came from (a random id kept in the browser's localStorage); an old client has none. */
   dev?: string;
   speechMutedAt?: number;
@@ -617,6 +621,7 @@ type ActivityKey = keyof ActivityStates;
 type MeetMsg = Extract<SpaceClientMsg, { t: `mt.${string}` }>;
 const isMeetMsg = (m: SpaceClientMsg): m is MeetMsg => m.t.startsWith('mt.');
 type MusicMsg = Extract<SpaceClientMsg, { t: `music.${string}` }>;
+const isTaskMsg = (m: SpaceClientMsg): m is TaskMsg => m.t.startsWith('tk.');
 const isMusicMsg = (m: SpaceClientMsg): m is MusicMsg => m.t.startsWith('music.');
 type LayoutMsg = Extract<
   SpaceClientMsg,
@@ -790,6 +795,41 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   // ---------- membership (RPC from the Worker) ----------
+  private taskBoards?: TaskBoards;
+
+  /** The task boards (ADR 0038): created on first use, talks to this house only through this small host. */
+  private tasks(): TaskBoards {
+    if (this.taskBoards) return this.taskBoards;
+    this.taskBoards = new TaskBoards({
+      sql: this.sql,
+      tx: (fn) => this.ctx.storage.transactionSync(fn),
+      now: () => Date.now(),
+      isMember: (uid) => {
+        const row = this.memberRow(uid);
+        return !!row && !row.banned;
+      },
+      isHouseAdmin: (uid) => {
+        const row = this.memberRow(uid);
+        return !!row && !row.banned && (row.role === 'owner' || this.isCoOwner(row));
+      },
+      peers: () => this.peers().map(({ ws, p }) => ({ ws, uid: p.uid, tkb: p.tkb ?? [], tkc: p.tkc })),
+      setOpen: (ws, open) => {
+        const p = ws.deserializeAttachment() as Peer;
+        p.tkb = open.tkb;
+        if (open.tkc === undefined) delete p.tkc;
+        else p.tkc = open.tkc;
+        ws.serializeAttachment(p);
+      },
+      send: (ws, msg) => this.send(ws, msg),
+      push: (uids, actor, key, body) => this.queuePush(uids, actor, this.pushPayload(key, body), PUSH_TTL_CHAT_S),
+      wake: () => {
+        this.tasks().refreshWake();
+        this.scheduleAlarm();
+      },
+    });
+    return this.taskBoards;
+  }
+
   private house(): HouseInfo | null {
     const row = this.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'house'").toArray()[0];
     return row ? (JSON.parse(row.v) as HouseInfo) : null;
@@ -1076,6 +1116,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.revokeTeamAccess(target, false);
     this.clearJournal(target);
     this.eraseActivities(target);
+    this.tasks().eraseUser(target);
     if (this.ctx.storage.transactionSync(() => releaseWork(this.sql, target)))
       this.broadcast({ v: 1, t: 'work.changed' });
     // someone who left (or was removed) is no longer notified by this house
@@ -4846,6 +4887,8 @@ export class SpaceDO extends DurableObject<Env> {
     if (this.kv('dmpurge')) times.push(now + 30_000);
     const work = this.nextWorkWake();
     if (work !== null) times.push(work);
+    const taskDue = this.kv('tk:wake');
+    if (taskDue) times.push(Math.max(now + 1, Number(taskDue)));
     const dg = dgDeadline(this.dg());
     if (dg !== null) times.push(dg);
     const pushing = this.pushWanted();
@@ -5276,6 +5319,7 @@ export class SpaceDO extends DurableObject<Env> {
         this.ctx.waitUntil(this.teamHost().then((host) => Promise.all(pending.map((row) => refreshSource(host, row)))));
     }
     this.expireWorkDue(now);
+    this.tasks().scanDue();
     await this.drainPurge();
     const wake = this.kv('activities:next');
     if (wake && Number(wake) <= now) this.saveActivity('social', tickSocial(this.activityState('social'), now), now);
@@ -7997,6 +8041,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (m.t === 'sfu') return this.sfu.handle(ws, m);
     if (m.t === 'net') return this.netReport(ws, me, m, now);
     if (m.t === 'work') return this.workMessage(ws, me, m, now);
+    if (isTaskMsg(m)) return this.tasks().handle(ws, me.uid, m);
     this.feature(me.uid, FEATURES[m.t] ?? (isLayoutMsg(m) ? 'build' : undefined), now);
     if (isMeetMsg(m)) return this.meetMessage(ws, me, m);
     if (isLayoutMsg(m)) return this.layoutMessage(ws, me, m, now);
