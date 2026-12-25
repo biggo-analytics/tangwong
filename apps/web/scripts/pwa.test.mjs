@@ -55,7 +55,9 @@ test('the full privacy table is available offline as versioned, size-limited dat
     JSON.parse(new TextDecoder('windows-874', { fatal: true }).decode(table)),
     JSON.parse(read('../src/ui/privacy-rows.json')),
   );
-  assert.ok(gzipSync(table).length <= 10 * 1024);
+  // 12 KiB: the user approved raising this from 10 KiB on 2026-12-25 so the table can describe task boards, near chat
+  // and attachments in full. The table is precached, so the cost is about 2 KB more on each service worker install.
+  assert.ok(gzipSync(table).length <= 12 * 1024);
 });
 
 test('the first page, player client, owner tools, house festivals, optional team workspace, plans and admin monitor stay within their compressed transfer budgets', () => {

@@ -1,0 +1,97 @@
+import * as v from 'valibot';
+import { describe, expect, it } from 'vitest';
+import { SpaceClientSchema, TK_COMMENT_MAX, TK_MAX_FIELDS, TK_MAX_OPTIONS, TK_TITLE_MAX } from '../src';
+
+const ok = (m: Record<string, unknown>) => v.safeParse(SpaceClientSchema, { v: 1, ...m }).success;
+
+describe('task board messages (ADR 0038)', () => {
+  it('accepts well-formed messages of every family', () => {
+    const good: Record<string, unknown>[] = [
+      { t: 'tk.boards' },
+      { t: 'tk.open', board: 1 },
+      { t: 'tk.card.open', id: 3 },
+      { t: 'tk.board.add', name: 'งาน', vis: 'house', members: ['u1'] },
+      { t: 'tk.board.member', board: 1, uid: 'u2', role: 'none' },
+      { t: 'tk.list.add', board: 1, name: 'รอทำ', after: null },
+      { t: 'tk.card.add', list: 1, title: 'การ์ด', after: 4, from: 9 },
+      {
+        t: 'tk.card.edit',
+        id: 1,
+        due: '2030-05-01',
+        dueTime: '09:30',
+        who: ['u1'],
+        lbs: [2],
+        cover: null,
+        att: ['abcdefgh12'],
+      },
+      { t: 'tk.card.move', id: 1, list: 2, after: null },
+      { t: 'tk.item.edit', id: 1, who: null, due: null, done: true },
+      { t: 'tk.com.add', card: 1, text: 'ความเห็น <@u2>' },
+      { t: 'tk.field.add', board: 1, name: 'ระดับ', type: 'drop', opts: ['ต่ำ', 'สูง'] },
+      { t: 'tk.val.set', card: 1, field: 2, value: 5 },
+      { t: 'tk.val.set', card: 1, field: 2, value: null },
+      { t: 'tk.notify', kind: 'due', on: false },
+      { t: 'tk.search', q: 'บั๊ก' },
+      { t: 'tk.search' },
+      {
+        t: 'tk.search',
+        f: { who: ['u1'], has: ['due'], is: ['overdue'], from: '2030-01-01', not: { label: [2] } },
+        sort: 'due',
+        dir: -1,
+        limit: 20,
+      },
+      { t: 'tk.card.add', list: 1, title: 'x', who: ['u1'], due: '2030-01-02', dueTime: '10:00' },
+      { t: 'tk.items.mine' },
+      { t: 'tk.list.copy', id: 1 },
+      { t: 'tk.list.copy', id: 1, name: 'x', after: null },
+      { t: 'tk.list.sort', id: 1, by: 'due', dir: -1 },
+      { t: 'tk.board.add', name: 'x', ref: 'abc' },
+      { t: 'tk.board.copy', from: 1, name: 'x', ref: 'abc' },
+      { t: 'tk.com.react', id: 1, emoji: '👍' },
+    ];
+    for (const m of good) expect(ok(m), JSON.stringify(m)).toBe(true);
+  });
+
+  it('refuses what would break a limit or a shape', () => {
+    const bad: Record<string, unknown>[] = [
+      { t: 'tk.open', board: 0 },
+      { t: 'tk.open', board: 1.5 },
+      { t: 'tk.board.add', name: '' },
+      { t: 'tk.board.add', name: 'x', vis: 'public' },
+      { t: 'tk.board.member', board: 1, uid: 'u', role: 'owner' },
+      { t: 'tk.card.add', list: 1, title: 'x'.repeat(TK_TITLE_MAX + 1) },
+      { t: 'tk.card.edit', id: 1, due: '1/2/2030' },
+      { t: 'tk.card.edit', id: 1, dueTime: '25:00' },
+      { t: 'tk.card.edit', id: 1, att: ['has space'] },
+      { t: 'tk.card.edit', id: 1, att: Array.from({ length: 21 }, (_, i) => `attach-id-${i}`) },
+      { t: 'tk.com.add', card: 1, text: 'ก'.repeat(TK_COMMENT_MAX + 1) },
+      { t: 'tk.com.add', card: 1, text: '   ' },
+      { t: 'tk.field.add', board: 1, name: 'x', type: 'color' },
+      {
+        t: 'tk.field.add',
+        board: 1,
+        name: 'x',
+        type: 'drop',
+        opts: Array.from({ length: TK_MAX_OPTIONS + 1 }, (_, i) => `o${i}`),
+      },
+      { t: 'tk.val.set', card: 1, field: 1, value: { a: 1 } },
+      { t: 'tk.notify', kind: 'other', on: true },
+      { t: 'tk.search', q: '' },
+      { t: 'tk.search', f: { has: ['nothing'] } },
+      { t: 'tk.search', limit: 101 },
+      { t: 'tk.search', sort: 'random' },
+      { t: 'tk.card.add', list: 1, title: 'x', due: 'soon' },
+      { t: 'tk.list.sort', id: 1, by: 'color' },
+      { t: 'tk.list.sort', id: 1, by: 'title', dir: 0 },
+      { t: 'tk.board.add', name: 'x', ref: 'r'.repeat(41) },
+      { t: 'tk.com.react', id: 1, emoji: '__proto__' },
+      { t: 'tk.com.react', id: 1, emoji: 'toString' },
+    ];
+    for (const m of bad) expect(ok(m), JSON.stringify(m)).toBe(false);
+    expect(TK_MAX_FIELDS).toBe(50);
+  });
+
+  it('keeps old message types working beside the new ones', () => {
+    expect(ok({ t: 'ch.add', name: 'ห้อง', members: [] })).toBe(true);
+  });
+});
