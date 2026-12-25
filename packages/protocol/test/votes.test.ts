@@ -308,7 +308,9 @@ it('refuses added options that repeat one (ignoring case and spaces), that come 
   const plain = run(initialSocial(), choice());
   expect(refused(plain, { kind: 'choice.add', id: votes(plain)[0]!.id, name: 'ใหม่' }, 'two')).toBe(true);
   // 20 at most
-  for (let i = 0; i < 18; i++) s = run(s, { kind: 'choice.add', id, name: `ข้อ ${i}` }, 'two');
+  // (five each from two members, the rest from the maker, who has no personal limit)
+  for (let i = 0; i < 18; i++)
+    s = run(s, { kind: 'choice.add', id, name: `ข้อ ${i}` }, i < 5 ? 'two' : i < 10 ? 'three' : 'one');
   expect(opts(s)).toHaveLength(20);
   expect(refused(s, { kind: 'choice.add', id, name: 'เกิน' }, 'two')).toBe(true);
   // closed
@@ -381,4 +383,33 @@ it('takes the new messages through the schema', () => {
   expect(ok({ kind: 'choice.add', id: 1, name: 'x', link: 'http://example.com' })).toBe(false);
   expect(ok({ kind: 'choice.drop', id: 1, opt: 12 })).toBe(true);
   expect(ok({ kind: 'choice.drop', id: 1 })).toBe(false);
+});
+
+it('never gives a dropped option id again, even the highest one', () => {
+  let s = run(initialSocial(), open());
+  const id = votes(s)[0]!.id;
+  s = run(s, { kind: 'choice.add', id, name: 'สี่' }, 'two');
+  s = run(s, { kind: 'choice.drop', id, opt: 4 }, 'one');
+  s = run(s, { kind: 'choice.add', id, name: 'ห้า' }, 'two');
+  expect(opts(s).map((o) => o.id)).toEqual([1, 2, 3, 5]);
+  // a vote saved before the counter existed starts from its highest id
+  const saved = JSON.parse(JSON.stringify(run(initialSocial(), open()))) as SocialState;
+  delete (saved.votes![0] as { next?: number }).next;
+  const added = run(saved, { kind: 'choice.add', id: saved.votes![0]!.id, name: 'สี่' }, 'two');
+  expect(opts(added).map((o) => o.id)).toEqual([1, 2, 3, 4]);
+});
+
+it('limits what one member adds, but not the maker, and sees through look-alike names', () => {
+  let s = run(initialSocial(), open());
+  const id = votes(s)[0]!.id;
+  for (let i = 0; i < 5; i++) s = run(s, { kind: 'choice.add', id, name: `ข้อ ${i}` }, 'two');
+  expect(refused(s, { kind: 'choice.add', id, name: 'อีกข้อ' }, 'two')).toBe(true);
+  expect(refused(s, { kind: 'choice.add', id, name: 'อีกข้อ' }, 'three')).toBe(false);
+  expect(refused(s, { kind: 'choice.add', id, name: 'อีกข้อ' }, 'one')).toBe(false);
+  // full-width letters, zero-width characters and case do not make a second option
+  const t = run(initialSocial(), open({ options: [{ name: 'Pizza' }] }));
+  const tid = votes(t)[0]!.id;
+  expect(refused(t, { kind: 'choice.add', id: tid, name: 'Ｐｉｚｚａ' }, 'two')).toBe(true);
+  expect(refused(t, { kind: 'choice.add', id: tid, name: 'Pi\u200Bzza' }, 'two')).toBe(true);
+  expect(refused(t, { kind: 'choice.add', id: tid, name: '\u200B' }, 'two')).toBe(true);
 });

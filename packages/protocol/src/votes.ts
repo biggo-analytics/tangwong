@@ -20,6 +20,8 @@ export const VOTE_OPTION_MIN = 2;
 export const VOTE_OPTION_MAX = 10;
 /** The most options of a vote that lets others add some (the ordinary maximum stays VOTE_OPTION_MAX at creation). */
 export const VOTE_OPTION_OPEN_MAX = 20;
+/** The most options one member (other than the maker) adds to one vote. */
+export const VOTE_OPTION_PERSON_MAX = 5;
 export const VOTE_OPTION_NAME_MAX = 60;
 export const VOTE_LINK_MAX = 300;
 export const VOTE_NOTE_MAX = 60;
@@ -115,7 +117,15 @@ type Entry = { uid: string; name: string; note: string; at: number };
 type Question = { id: number; uid: string; text: string; at: number; likes: string[] };
 type Base = Made & { title: string; closeAt: number; closedAt?: number };
 export type Vote =
-  | (Base & { type: 'choice'; options: Option[]; multi: boolean; named: boolean; open?: boolean; ballots: Ballot[] })
+  | (Base & {
+      type: 'choice';
+      options: Option[];
+      multi: boolean;
+      named: boolean;
+      open?: boolean;
+      next?: number;
+      ballots: Ballot[];
+    })
   | (Base & { type: 'signup'; max?: number; entries: Entry[] })
   | (Base & { type: 'ask'; questions: Question[]; next: number });
 
@@ -153,7 +163,13 @@ const full = 'รายการเต็มแล้ว ลองใหม่�
 const unavailable = 'รายการนี้ปิดไปแล้ว หรือคุณไม่มีสิทธิ์จัดการ';
 const isClosed = (x: Base) => x.closedAt !== undefined;
 /** Two option names are the same when they differ only in case or in runs of spaces. */
-export const voteOptionKey = (name: string) => name.trim().replace(/\s+/gu, ' ').toLowerCase();
+export const voteOptionKey = (name: string) =>
+  name
+    .normalize('NFKC')
+    .replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, '')
+    .trim()
+    .replace(/\s+/gu, ' ')
+    .toLowerCase();
 
 /** Close what ran out of time (at its own closing time) and drop what has been closed for too long. */
 export function tickVotes(list: Vote[], now: number): Vote[] {
@@ -302,7 +318,7 @@ export function applyVote(list: Vote[], a: VoteAction, who: Who, serial: number)
         options,
         multi: a.multi,
         named: a.named,
-        ...(a.open ? { open: true } : {}),
+        ...(a.open ? { open: true, next: options.length + 1 } : {}),
         ballots: [],
       },
       ...list,
@@ -336,10 +352,13 @@ export function applyVote(list: Vote[], a: VoteAction, who: Who, serial: number)
       if (x.type !== 'choice' || !x.open) return unavailable;
       if (x.options.length >= VOTE_OPTION_OPEN_MAX) return 'มีตัวเลือกครบ 20 ข้อแล้ว';
       if (x.options.some((o) => voteOptionKey(o.name) === voteOptionKey(a.name))) return 'มีตัวเลือกนี้อยู่แล้ว';
-      // ids only grow: an id that was dropped is never given again, since a pick names an option by its id
-      const next = Math.max(0, ...x.options.map((o) => o.id)) + 1;
-      const option: Option = { id: next, name: a.name, ...(a.link ? { link: a.link } : {}), by: uid, byName: name };
-      return put({ ...x, options: [...x.options, option] });
+      if (!voteOptionKey(a.name)) return unavailable;
+      if (x.uid !== uid && x.options.filter((o) => o.by === uid).length >= VOTE_OPTION_PERSON_MAX)
+        return 'คุณเพิ่มตัวเลือกครบ 5 ข้อแล้ว';
+      // ids only grow, even past a dropped top one: a pick names an option by its id, so one is never given twice
+      const id = Math.max(x.next ?? 0, ...x.options.map((o) => o.id + 1));
+      const option: Option = { id, name: a.name, ...(a.link ? { link: a.link } : {}), by: uid, byName: name };
+      return put({ ...x, next: id + 1, options: [...x.options, option] });
     }
     case 'choice.drop': {
       if (x.type !== 'choice' || !x.open) return unavailable;
