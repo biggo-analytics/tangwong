@@ -1184,3 +1184,36 @@
 .tk-lnk.danger {
   color: var(--chili);
 }
+
+/* property area: muted "+ เพิ่ม" for an empty property, chips for values, field chips under it */
+.tk-add {
+  border: 0;
+  background: none;
+  padding: 4px 2px;
+  font: inherit;
+  font-size: 0.9em;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.tk-add:hover {
+  color: var(--accent-ink);
+  text-decoration: underline;
+}
+.tk-lbtn {
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+button.tk-tag {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.tk-fchips {
+  margin-top: 8px;
+}
+.tk-field.focus > span {
+  color: var(--accent-ink);
+  font-weight: 700;
+}
