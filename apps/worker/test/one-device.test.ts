@@ -22,33 +22,41 @@ describe('one device per account', () => {
     const sidPhone = (await phone.next('welcome')).sid;
     await watcher.next('join', (m) => m.peer.sid === sidPhone);
 
-    // a second tab of the same device is no other device
+    // a second tab of the same device is asked first: the first tab keeps working
     const tab2 = await connect<M>(path('tab=phone-tab-002&dev=phone-dev-0001'), a.cookie);
-    await tab2.next('welcome');
+    const tabRefused = closed(tab2.ws);
+    expect(await tab2.next('busy')).toMatchObject({ by: 'tab' });
+    expect(await tabRefused).toBe(CLOSE_BUSY);
+    expect(phone.msgs.some((m) => m.t === 'displaced')).toBe(false);
+
+    // and takes over when it says so
+    const goneTab1 = closed(phone.ws);
+    const tab2b = await connect<M>(path('tab=phone-tab-002&dev=phone-dev-0001&take=1'), a.cookie);
+    const sidTab2 = (await tab2b.next('welcome')).sid;
+    expect(await phone.next('displaced')).toMatchObject({ by: 'tab' });
+    expect(await goneTab1).toBe(CLOSE_DISPLACED);
+    await watcher.next('leave', (m) => m.sid === sidPhone);
+    await watcher.next('join', (m) => m.peer.sid === sidTab2);
+    watcher.msgs.length = 0;
 
     // another device without the ask: told it is busy, never joins, nobody sees it
     const laptop = await connect<M>(path('tab=laptop-tab-01&dev=laptop-dev-001'), a.cookie);
     const refused = closed(laptop.ws);
-    await laptop.next('busy');
+    expect(await laptop.next('busy')).not.toHaveProperty('by');
     expect(await refused).toBe(CLOSE_BUSY);
     expect(laptop.msgs.some((m) => m.t === 'welcome')).toBe(false);
-    expect(watcher.msgs.filter((m) => m.t === 'join' && m.peer.sid !== sidPhone && m.peer.name === 'แพรว').length).toBe(
-      1,
-    );
-    expect(watcher.msgs.some((m) => m.t === 'leave')).toBe(false);
+    expect(watcher.msgs.some((m) => m.t === 'join' || m.t === 'leave')).toBe(false);
 
-    // the same device reconnecting (a refresh, a new sid) is not asked
-    const phone2 = await connect<M>(path('tab=phone-tab-001&dev=phone-dev-0001'), a.cookie);
+    // the same tab reconnecting (a refresh, a new sid) is not asked
+    const phone2 = await connect<M>(path('tab=phone-tab-002&dev=phone-dev-0001'), a.cookie);
     await phone2.next('welcome');
 
-    // taking over: every socket of the old device is let go, the new one joins
+    // taking over: the old device is let go without the tab wording, the new one joins
     const gonePhone = closed(phone2.ws);
-    const goneTab2 = closed(tab2.ws);
     const laptop2 = await connect<M>(path('tab=laptop-tab-01&dev=laptop-dev-001&take=1'), a.cookie);
     const w = await laptop2.next('welcome');
-    await phone2.next('displaced');
+    expect(await phone2.next('displaced')).not.toHaveProperty('by');
     expect(await gonePhone).toBe(CLOSE_DISPLACED);
-    expect(await goneTab2).toBe(CLOSE_DISPLACED);
     expect(w.peers.map((p) => p.name)).not.toContain('แพรว');
     await waitFor(() => watcher.msgs.filter((m) => m.t === 'leave').length >= 2 || undefined);
 

@@ -398,6 +398,23 @@ describe('HouseSession', () => {
     expect(h.layout.value.rooms).toEqual([]);
   });
 
+  it('keeps messages to the people nearby apart from the house chat, in this tab only', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive(welcome);
+    ws.receive({
+      v: 1,
+      t: 'chat',
+      msg: { id: -5, uid: 'x', name: 'x', text: 'ใกล้ๆ', scope: 'near', at: 1, to: ['me', 'y'] },
+    });
+    expect(h.nearChat.value.map((m) => m.text)).toEqual(['ใกล้ๆ']);
+    expect(h.nearChat.value[0]?.to).toEqual(['me', 'y']);
+    expect(h.chat.value).toHaveLength(0);
+    expect(h.unread.value).toBe(0);
+  });
+
   it('tracks draw & guess and removes deleted files from chat', () => {
     const h = new HouseSession('abcdefghij', 'me');
     h.connect();
@@ -546,6 +563,24 @@ describe('HouseSession one device per account', () => {
     FakeWebSocket.instances[0]!.open();
     FakeWebSocket.instances[0]!.close(4010);
     expect(h.status.value).toBe('displaced');
+  });
+});
+
+describe('HouseSession taken over', () => {
+  it('knows whether the other side is a tab of this device or another device', () => {
+    for (const [t, by] of [
+      ['busy', 'tab'],
+      ['displaced', 'tab'],
+      ['displaced', undefined],
+    ] as const) {
+      FakeWebSocket.instances.length = 0;
+      const h = new HouseSession('abcdefghij', 'me');
+      h.connect();
+      FakeWebSocket.instances[0]!.open();
+      FakeWebSocket.instances[0]!.receive({ v: 1, t, ...(by ? { by } : {}) });
+      expect(h.status.value).toBe(t);
+      expect(h.otherTab).toBe(by === 'tab');
+    }
   });
 });
 

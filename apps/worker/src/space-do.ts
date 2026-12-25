@@ -626,7 +626,7 @@ const toDecor = (r: DecorRow): Decor => ({
   by: r.by,
   at: r.at,
 });
-type ChatRow = Omit<ChatMsg, 'file' | 'ch' | 'rx' | 'parent' | 'also' | 'th'> & {
+type ChatRow = Omit<ChatMsg, 'file' | 'ch' | 'rx' | 'parent' | 'also' | 'th' | 'to'> & {
   file: string | null;
   ch?: number;
   parent?: number | null;
@@ -2647,6 +2647,7 @@ export class SpaceDO extends DurableObject<Env> {
   // ---------- house journal ----------
   // The common case after the first public message costs no extra SQL. After hibernation the journal is authoritative.
   private readonly chatDay = new WeakMap<WebSocket, number>();
+  private nearSeq = 0;
 
   // Separate keys let us list only the badges people chose to show, without reading other members' journals.
   private journal(uid: string): HouseJournal {
@@ -6770,26 +6771,28 @@ export class SpaceDO extends DurableObject<Env> {
     const tab = TAB_ID_RE.test(tabHeader) ? tabHeader : undefined;
     if (tab)
       for (const ws of this.sockets(uid)) if ((ws.deserializeAttachment() as Peer).tab === tab) this.drop(ws, 1000);
-    // One account, one device: another device of the same person already inside either keeps its place (this one is
-    // told and leaves) or, when this one asked to take over, is let go first. Tabs of one device never count, and a
-    // client without a device id is never counted or refused (an old page left open keeps working).
+    // One account, one device, one tab: the same person already inside on another device or another tab either keeps
+    // their place (this one is told and leaves) or, when this one asked to take over, is let go first. `by: 'tab'` says
+    // it is this same device. A client without a device id is never counted, refused or let go (an old page left open
+    // keeps working).
     const devHeader = req.headers.get('x-tw-dev') ?? '';
     const dev = DEVICE_ID_RE.test(devHeader) ? devHeader : undefined;
     if (dev) {
-      const elsewhere = this.sockets(uid).filter((ws) => {
+      const elsewhere = this.sockets(uid).flatMap((ws) => {
         const d = (ws.deserializeAttachment() as Peer).dev;
-        return d !== undefined && d !== dev;
+        return d === undefined ? [] : [{ ws, sameDevice: d === dev }];
       });
       if (elsewhere.length && req.headers.get('x-tw-take') !== '1') {
         const refused = new WebSocketPair();
         const [theirs, ours] = [refused[0], refused[1]];
         ours.accept();
-        ours.send(JSON.stringify({ v: 1, t: 'busy' }));
+        const by = elsewhere.every((e) => e.sameDevice) ? { by: 'tab' as const } : {};
+        ours.send(JSON.stringify({ v: 1, t: 'busy', ...by }));
         ours.close(CLOSE_BUSY, 'busy');
         return new Response(null, { status: 101, webSocket: theirs });
       }
-      for (const ws of elsewhere) {
-        this.send(ws, { v: 1, t: 'displaced' });
+      for (const { ws, sameDevice } of elsewhere) {
+        this.send(ws, { v: 1, t: 'displaced', ...(sameDevice ? { by: 'tab' as const } : {}) });
         this.drop(ws, CLOSE_DISPLACED, 'displaced');
       }
     }
@@ -7809,7 +7812,7 @@ export class SpaceDO extends DurableObject<Env> {
       if (!who || who.banned || !this.schedTargetOk(r.uid, r.ch, r.peer)) continue;
       const me = { uid: r.uid, name: who.name };
       if (r.peer) this.postDm(me, { to: r.peer, text: r.text }, now);
-      else this.postChat(me, { text: r.text, ch: r.ch, scope: 'all' }, now);
+      else this.postChat(me, { text: r.text, ch: r.ch }, now);
     }
     for (const uid of touched) this.tellSched(uid);
   }
@@ -7817,20 +7820,19 @@ export class SpaceDO extends DurableObject<Env> {
   /** Post a message to the whole-house chat or a room as `me`. Returns an error code, or nothing when it was posted. */
   private postChat(
     me: { uid: string; name: string },
-    m: { text: string; ch?: number; scope: 'all' | 'near'; parent?: number; also?: boolean },
+    m: { text: string; ch?: number; parent?: number; also?: boolean },
     now: number,
     ws?: WebSocket,
   ): string | undefined {
     const room = m.ch ? this.channel(m.ch) : undefined;
     if (m.ch && (!room || !this.canSee(room, me.uid))) return 'not_allowed';
-    // a room message goes to the room only; "near" is for the whole-house chat
     const ch = room?.id ?? 0;
     // a reply must answer a message of this very room that is not itself a reply
     if (m.parent) {
       const par = this.loadMsg('c', m.parent);
       if (!par || par.ch !== ch || par.parent || par.scope !== 'all') return 'no_message';
     }
-    const scope = room || m.parent ? 'all' : m.scope;
+    const scope = 'all';
     const row = this.sql
       .exec<{ id: number }>(
         'INSERT INTO chat(uid, name, text, scope, at, ch, parent, also) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
@@ -7844,8 +7846,8 @@ export class SpaceDO extends DurableObject<Env> {
         m.parent && m.also ? 1 : 0,
       )
       .one();
-    if (scope === 'all') this.saveLinks('c', row.id, ch, '', '', m.text, now);
-    if (ws && scope === 'all' && !room && this.chatDay.get(ws) !== houseDay(now)) {
+    this.saveLinks('c', row.id, ch, '', '', m.text, now);
+    if (ws && !room && this.chatDay.get(ws) !== houseDay(now)) {
       this.markDay(me.uid, 'active', now);
       this.count({ post: 1 });
       this.chatDay.set(ws, houseDay(now));
@@ -7854,13 +7856,6 @@ export class SpaceDO extends DurableObject<Env> {
     if (room) msg.ch = room.id;
     if (m.parent) Object.assign(msg, { parent: m.parent, ...(m.also ? { also: true } : {}) });
     const out: SpaceServerMsg = { v: 1, t: 'chat', msg };
-    if (scope === 'near' && ws) {
-      const text = JSON.stringify(out);
-      const everyone = this.peers();
-      const audience = planAudience(me as Peer, everyone, this.audiencePlan);
-      for (let i = 0; i < everyone.length; i++) if (audience[i]) this.sendRaw(everyone[i]!.ws, text);
-      return;
-    }
     this.tellChannel(room, out);
     this.afterPost('c', { id: row.id, uid: me.uid, ch, a: '', b: '', parent: m.parent, text: m.text, at: now }, room);
   }
@@ -7901,6 +7896,20 @@ export class SpaceDO extends DurableObject<Env> {
     const out: SpaceServerMsg = { v: 1, t: 'dm', msg };
     const text = JSON.stringify(out);
     for (const uid of [me.uid, m.to]) for (const other of this.sockets(uid)) this.sendRaw(other, text);
+  }
+
+  /** Pass a message to the people who hear its writer right now (and echo it to them), without storing anything. */
+  private nearChat(me: Peer, text: string, now: number) {
+    const everyone = this.peers();
+    const audience = planAudience(me, everyone, this.audiencePlan);
+    const to = new Set<string>();
+    for (let i = 0; i < everyone.length; i++)
+      if (audience[i] && everyone[i]!.p.uid !== me.uid) to.add(everyone[i]!.p.uid);
+    // not stored, so no row id: a negative one from the clock, unlike any stored (positive) id
+    const id = -(now * 1000 + (this.nearSeq++ % 1000));
+    const msg: ChatMsg = { id, uid: me.uid, name: me.name, text, scope: 'near', at: now, to: [...to] };
+    const out = JSON.stringify({ v: 1, t: 'chat', msg } satisfies SpaceServerMsg);
+    for (let i = 0; i < everyone.length; i++) if (audience[i]) this.sendRaw(everyone[i]!.ws, out);
   }
 
   /** The message a client named, if it exists and `uid` may see it; chat messages must be in the shared history. */
@@ -8991,6 +9000,8 @@ export class SpaceDO extends DurableObject<Env> {
       case 'journal.thank':
         return this.journalMessage(ws, me.uid, m, now);
       case 'chat': {
+        // Only live whole-house chat supports proximity. Rooms and replies always go to their own conversation.
+        if (!m.ch && !m.parent && m.scope === 'near') return this.nearChat(me, m.text, now);
         const err = this.postChat(me, m, now, ws);
         if (err) this.send(ws, { v: 1, t: 'error', code: err });
         return;

@@ -7224,6 +7224,13 @@ body.pen-page .dock {
 .modal .tabs button[aria-selected="true"] span {
   color: inherit;
 }
+.modal-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 14px 14px;
+}
 .modal-wrap.sheet .modal {
   display: flex;
   flex-direction: column;

@@ -53,3 +53,30 @@ test('saying no keeps the second device out of the house', async ({ browser }) =
   await expect(second).not.toHaveURL(/\/h\//);
   await expect(a.getByText('เชื่อมต่อแล้ว')).toBeVisible();
 });
+
+test('a second tab of the same device asks first, then the old tab can take it back', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านแท็บเดียว');
+  const second = await a.context().newPage();
+  second.on('pageerror', (e) => errors.push(e.message));
+  await second.goto(a.url());
+  const ask = second.getByRole('dialog', { name: /เปิดอยู่ในแท็บอื่น/ });
+  await expect(ask).toBeVisible({ timeout: 30000 });
+  await expect(ask.getByRole('button', { name: 'ไม่ใช้' })).toBeVisible();
+  // the first tab is untouched while the question is open
+  await expect(a.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  await expect(a.getByRole('dialog')).toHaveCount(0);
+
+  await ask.getByRole('button', { name: 'ใช้แท็บนี้แทน' }).click();
+  await expect(second.getByText('เชื่อมต่อแล้ว')).toBeVisible({ timeout: 30000 });
+  const gone = a.getByRole('dialog', { name: /ย้ายไปใช้อีกแท็บแล้ว/ });
+  await expect(gone).toBeVisible({ timeout: 30000 });
+  // the other person counts them once
+  await expect(b.getByText('ออนไลน์ 2 คน')).toBeVisible();
+
+  await gone.getByRole('button', { name: 'ใช้ที่นี่' }).click();
+  await expect(a.getByText('เชื่อมต่อแล้ว')).toBeVisible({ timeout: 30000 });
+  await expect(second.getByRole('dialog', { name: /ย้ายไปใช้อีกแท็บแล้ว/ })).toBeVisible({ timeout: 30000 });
+  await expect(a.getByRole('dialog')).toHaveCount(0);
+  expect(errors.filter((e) => !/WebSocket|4009|4010/.test(e))).toEqual([]);
+});

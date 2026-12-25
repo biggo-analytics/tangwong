@@ -156,16 +156,16 @@
     ]
   },
   {
-    "id": "voice-settings-look",
+    "id": "near-chat",
     "day": null,
     "kind": "improved",
     "th": [
-      "หน้าตั้งค่าเสียงและกล้องใหม่ แบ่งเป็นกลุ่ม",
-      "แบ่งเป็นอุปกรณ์ เสียงรอบตัว เสียงของฉัน วงเสียง และประหยัด ไมค์กับกล้องแสดงชื่ออุปกรณ์ที่ใช้อยู่ ตัดเสียงรบกวนเป็นปุ่มสามช่อง เปลี่ยนเสียงใช้ไอคอนเส้นแทนอีโมจิ ตัวเลือกเหมือนเดิม"
+      "แชทคนใกล้ ๆ แยกเป็นของตัวเอง และไม่เก็บข้อความ",
+      "เลือกคนใกล้ ๆ แล้วเห็นเฉพาะข้อความของคนใกล้ ๆ ปุ่มบอกจำนวนคนในระยะ เหนือช่องพิมพ์บอกว่าส่งถึงใคร ไม่มีใครอยู่ใกล้ก็ส่งไม่ได้ ทุกข้อความบอกว่าถึงกี่คนและกดดูชื่อได้ บนแผนที่มีวงเส้นประบอกระยะ ไม่เก็บข้อความบนเซิร์ฟเวอร์ รีโหลดแล้วหาย"
     ],
     "en": [
-      "A new, grouped voice and camera settings panel",
-      "Sorted into devices, around you, my voice, voice circle and saving. Mic and camera show the device in use, noise cancelling is a three-part control, and voice effects use line icons instead of emoji. Every choice works as before."
+      "Nearby chat is its own view, and nothing is stored",
+      "Pick nearby to see only nearby messages. The button counts people in range, a line above the box says who gets your message, and sending is off when nobody is near. Each message shows how many it reached and a tap shows names. The map shows the range as a dashed circle. Nothing is stored."
     ]
   },
   {
@@ -179,6 +179,32 @@
     "en": [
       "Fix the focus ring on the welcome tour buttons",
       "The Next button now has focus from the first step, and the focus ring of the card's buttons shows fully on every side in day and night mode, easier to see."
+    ]
+  },
+  {
+    "id": "voice-settings-look",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "หน้าตั้งค่าเสียงและกล้องใหม่ แบ่งเป็นกลุ่ม",
+      "แบ่งเป็นอุปกรณ์ เสียงรอบตัว เสียงของฉัน วงเสียง และประหยัด ไมค์กับกล้องแสดงชื่ออุปกรณ์ที่ใช้อยู่ ตัดเสียงรบกวนเป็นปุ่มสามช่อง เปลี่ยนเสียงใช้ไอคอนเส้นแทนอีโมจิ ตัวเลือกเหมือนเดิม"
+    ],
+    "en": [
+      "A new, grouped voice and camera settings panel",
+      "Sorted into devices, around you, my voice, voice circle and saving. Mic and camera show the device in use, noise cancelling is a three-part control, and voice effects use line icons instead of emoji. Every choice works as before."
+    ]
+  },
+  {
+    "id": "one-tab",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "เปิดสองแท็บแล้วไม่มีตัวละครซ้ำ",
+      "หนึ่งบัญชีอยู่ในบ้านได้ทีละแท็บ เปิดแท็บที่สองจะถามก่อนว่า \"ใช้แท็บนี้แทน\" ไหม ถ้าย้าย แท็บเดิมจะกด \"ใช้ที่นี่\" เพื่อย้ายกลับได้"
+    ],
+    "en": [
+      "Two tabs no longer show two of you",
+      "One account is in a house in one tab at a time. A second tab asks before moving there, and the old one can take it back."
     ]
   },
   {

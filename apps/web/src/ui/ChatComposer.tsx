@@ -82,6 +82,8 @@ export function Composer(props: {
   onEditLast?: () => void;
   /** A ▾ next to Send offers to post the message later (not for threads). */
   schedule?: boolean;
+  /** Sending is switched off (nobody would get it). */
+  blocked?: boolean;
   extra?: ComponentChildren;
   apiRef?: { current: ComposerApi | null };
   onSend: (text: string) => void;
@@ -272,8 +274,10 @@ export function Composer(props: {
 
   const submit = async () => {
     const t = text.trim();
-    if ((!t && !files.length) || sending) return;
-    if (files.length) {
+    // where files cannot be attached (the nearby view), staged ones are never sent
+    const staged = props.attach ? files : [];
+    if ((!t && !staged.length) || sending || props.blocked) return;
+    if (staged.length) {
       // the files go up first (each is announced), then the words
       setSending(true);
       const current = () => drafts.get(props.draftKey)?.files === files;
@@ -303,7 +307,7 @@ export function Composer(props: {
   /** Keep the text for `at` instead of sending it now. */
   const postLater = (at: number | null) => {
     const t = text.trim();
-    if (!t || at === null) return;
+    if (!props.schedule || props.blocked || !t || at === null) return;
     if (files.length) return toast('ตั้งเวลาส่งได้เฉพาะข้อความ ไม่รวมไฟล์ที่แนบไว้');
     const w = props.where;
     props.house.send({ t: 'sched.add', ...(w?.dm ? { dm: w.dm } : { ch: w?.ch ?? 0 }), text: tokens(t), at });
@@ -450,7 +454,7 @@ export function Composer(props: {
           }}
         />
         <span class="sendgrp" ref={laterBox}>
-          <button type="submit" class="btn sm primary" aria-label="ส่ง" disabled={sending}>
+          <button type="submit" class="btn sm primary" aria-label="ส่ง" disabled={sending || props.blocked}>
             <Icon name="send" />
           </button>
           {props.schedule && (

@@ -176,7 +176,7 @@ The Worker always deletes any `x-tw-*` header that came from the browser first, 
 - Movement is a 6-byte binary frame (`encodeMove`), which `SpaceDO` relays as an 8-byte frame (`encodeRelay`) only to people within 640 px. With 12 or more connections it groups up to 49 relays per frame over a 24 ms window for clients that request `batch=1`.
 - [Socket limits](../../apps/worker/src/space-rate.ts) allow 20 ordinary messages per second. Pen and `rtc` share a separate counter, checked against 80 for pen and 240 for `rtc`. Movement permits up to 10 moves per rolling second and three per rolling 200 ms.
 - The client sends the text `ping` every `PING_MS`, and the DO answers `pong` automatically without waking up (`setWebSocketAutoResponse`).
-- The client adds `?tab=<id>` so that a new socket from the same tab replaces its stale one. A house accepts at most 50 sockets.
+- The client adds `?tab=<id>` so that a new socket from the same tab replaces its stale one. `?dev=<id>` names the device: an account is in a house from one device and one tab at a time (a second device or tab is asked before it takes over). A house accepts at most 50 sockets.
 
 **Table WebSocket** (`/api/houses/:id/tables/:table/ws` to `TableDO` or `DummyDO`)
 
