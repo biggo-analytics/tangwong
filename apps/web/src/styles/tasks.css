@@ -1048,7 +1048,7 @@
   }
   .tk-over {
     padding: 0;
-    place-items: stretch;
+    display: block;
   }
   .tk-card {
     grid-template-columns: minmax(0, 1fr);
@@ -1131,6 +1131,10 @@
   .tk-ck .tk-in.sm {
     min-width: 0;
     flex: 1 1 100px;
+  }
+  .tk-ck input[type="date"].tk-in {
+    flex: 1 1 150px;
+    min-width: 150px;
   }
   .tk-top {
     padding-right: 50px;
