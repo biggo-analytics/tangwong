@@ -1,0 +1,396 @@
+/*
+ * Task boards (ADR 0038): a Trello-style board with lists, cards, checklists, comments and custom fields, kept in the
+ * house. Every message here is new and additive; old clients ignore a `t` they do not know. Server messages are types
+ * only, client messages have Valibot schemas.
+ */
+import * as v from 'valibot';
+
+/** Limits (per house unless noted). The Worker enforces them; the UI reads them to disable buttons early. */
+export const TK_MAX_BOARDS = 30;
+export const TK_MAX_BOARDS_PER_PERSON = 10;
+export const TK_MAX_CARDS_ACTIVE = 2000;
+export const TK_MAX_CARDS_HOUSE = 20_000;
+export const TK_MAX_LISTS = 50;
+export const TK_MAX_LABELS = 50;
+export const TK_MAX_FIELDS = 50;
+export const TK_MAX_OPTIONS = 50;
+export const TK_MAX_CHECKS = 20;
+export const TK_MAX_ITEMS = 100;
+export const TK_MAX_COMMENTS = 500;
+export const TK_COMMENT_MAX = 4000;
+export const TK_DESC_MAX = 4000;
+export const TK_TITLE_MAX = 200;
+export const TK_NAME_MAX = 100;
+export const TK_VALUE_MAX = 500;
+export const TK_ATT_MAX = 20;
+/** Comments sent with a card's detail (the newest); `comTotal` says how many there are. */
+export const TK_DETAIL_COMMENTS = 100;
+/** How many boards one socket may keep open at once. */
+export const TK_MAX_OPEN = 5;
+
+export const TK_FIELD_TYPES = ['text', 'number', 'date', 'check', 'drop'] as const;
+export type TkFieldType = (typeof TK_FIELD_TYPES)[number];
+
+const V = v.literal(1);
+const id = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(Number.MAX_SAFE_INTEGER));
+/** A neighbour to place after: an id, or null for "first". Left out means "last". */
+const after = v.optional(v.nullable(id));
+const text = (max: number) => v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max), v.regex(/^[^\p{Cc}]*$/u));
+const body = (max: number) => v.pipe(v.string(), v.maxLength(max), v.regex(/^(?:[^\p{Cc}]|[\n\r\t])*$/u));
+const uid = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
+const colour = v.pipe(v.string(), v.maxLength(120), v.regex(/^[#a-zA-Z0-9(),.%\s-]*$/));
+const day = v.pipe(v.string(), v.regex(/^(?:\d{4}-\d\d-\d\d)?$/));
+const clock = v.pipe(v.string(), v.regex(/^(?:(?:[01]\d|2[0-3]):[0-5]\d)?$/));
+/** An attachment id: opaque to this server until the storage ADR defines how one is made. */
+export const TK_ATT_ID = /^[a-z0-9_-]{8,64}$/;
+const att = v.pipe(v.array(v.pipe(v.string(), v.regex(TK_ATT_ID))), v.maxLength(TK_ATT_MAX));
+const cover = v.nullable(
+  v.object({
+    type: v.picklist(['img', 'color']),
+    val: v.pipe(v.string(), v.maxLength(200)),
+    size: v.picklist(['half', 'full']),
+  }),
+);
+const emoji = v.pipe(v.string(), v.minLength(1), v.maxLength(16));
+const value = v.nullable(v.union([v.pipe(v.string(), v.maxLength(TK_VALUE_MAX)), v.number(), v.boolean()]));
+const vis = v.picklist(['members', 'house']);
+
+/** Client to SpaceDO. */
+export const TaskClientSchemas = [
+  v.object({ v: V, t: v.literal('tk.boards') }),
+  v.object({ v: V, t: v.literal('tk.open'), board: id }),
+  v.object({ v: V, t: v.literal('tk.close'), board: id }),
+  v.object({ v: V, t: v.literal('tk.card.open'), id }),
+  v.object({ v: V, t: v.literal('tk.card.close') }),
+  v.object({ v: V, t: v.literal('tk.archive'), board: id }),
+  v.object({ v: V, t: v.literal('tk.search'), q: text(100) }),
+  v.object({ v: V, t: v.literal('tk.notices') }),
+  v.object({
+    v: V,
+    t: v.literal('tk.notify'),
+    kind: v.picklist(['assign', 'mention', 'due', 'update']),
+    on: v.boolean(),
+  }),
+  v.object({ v: V, t: v.literal('tk.notice.read'), ids: v.optional(v.pipe(v.array(id), v.maxLength(100))) }),
+  // boards
+  v.object({
+    v: V,
+    t: v.literal('tk.board.add'),
+    name: text(TK_NAME_MAX),
+    color: v.optional(colour),
+    vis: v.optional(vis),
+    members: v.optional(v.pipe(v.array(uid), v.maxLength(200))),
+  }),
+  v.object({
+    v: V,
+    t: v.literal('tk.board.edit'),
+    board: id,
+    name: v.optional(text(TK_NAME_MAX)),
+    color: v.optional(colour),
+    vis: v.optional(vis),
+    tpl: v.optional(v.boolean()),
+  }),
+  v.object({ v: V, t: v.literal('tk.board.del'), board: id }),
+  v.object({
+    v: V,
+    t: v.literal('tk.board.copy'),
+    from: id,
+    name: text(TK_NAME_MAX),
+    cards: v.optional(v.boolean()),
+  }),
+  v.object({ v: V, t: v.literal('tk.board.join'), board: id }),
+  v.object({ v: V, t: v.literal('tk.board.leave'), board: id }),
+  v.object({
+    v: V,
+    t: v.literal('tk.board.member'),
+    board: id,
+    uid,
+    role: v.picklist(['admin', 'member', 'none']),
+  }),
+  v.object({ v: V, t: v.literal('tk.board.watch'), board: id, on: v.boolean() }),
+  // lists
+  v.object({ v: V, t: v.literal('tk.list.add'), board: id, name: text(TK_NAME_MAX), after }),
+  v.object({ v: V, t: v.literal('tk.list.edit'), id, name: text(TK_NAME_MAX) }),
+  v.object({ v: V, t: v.literal('tk.list.move'), id, after }),
+  v.object({ v: V, t: v.literal('tk.list.archive'), id }),
+  v.object({ v: V, t: v.literal('tk.list.restore'), id }),
+  v.object({ v: V, t: v.literal('tk.list.del'), id }),
+  // cards
+  v.object({
+    v: V,
+    t: v.literal('tk.card.add'),
+    list: id,
+    title: text(TK_TITLE_MAX),
+    after,
+    /** A template card to copy (title above is used when it is left out of the copy). */
+    from: v.optional(id),
+  }),
+  v.object({
+    v: V,
+    t: v.literal('tk.card.edit'),
+    id,
+    title: v.optional(text(TK_TITLE_MAX)),
+    desc: v.optional(body(TK_DESC_MAX)),
+    start: v.optional(day),
+    due: v.optional(day),
+    dueTime: v.optional(clock),
+    rem: v.optional(v.pipe(v.string(), v.maxLength(20))),
+    rep: v.optional(v.pipe(v.string(), v.maxLength(20))),
+    done: v.optional(v.boolean()),
+    cover: v.optional(cover),
+    att: v.optional(att),
+    tpl: v.optional(v.boolean()),
+    who: v.optional(v.pipe(v.array(uid), v.maxLength(50))),
+    lbs: v.optional(v.pipe(v.array(id), v.maxLength(TK_MAX_LABELS))),
+  }),
+  v.object({ v: V, t: v.literal('tk.card.move'), id, list: id, after }),
+  v.object({
+    v: V,
+    t: v.literal('tk.card.copy'),
+    id,
+    list: v.optional(id),
+    title: v.optional(text(TK_TITLE_MAX)),
+  }),
+  v.object({ v: V, t: v.literal('tk.card.archive'), id }),
+  v.object({ v: V, t: v.literal('tk.card.restore'), id }),
+  v.object({ v: V, t: v.literal('tk.card.del'), id }),
+  // labels
+  v.object({
+    v: V,
+    t: v.literal('tk.label.add'),
+    board: id,
+    name: v.pipe(v.string(), v.trim(), v.maxLength(TK_NAME_MAX)),
+    color: colour,
+  }),
+  v.object({
+    v: V,
+    t: v.literal('tk.label.edit'),
+    id,
+    name: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(TK_NAME_MAX))),
+    color: v.optional(colour),
+  }),
+  v.object({ v: V, t: v.literal('tk.label.del'), id }),
+  // checklists
+  v.object({ v: V, t: v.literal('tk.check.add'), card: id, title: text(TK_NAME_MAX) }),
+  v.object({ v: V, t: v.literal('tk.check.edit'), id, title: text(TK_NAME_MAX) }),
+  v.object({ v: V, t: v.literal('tk.check.del'), id }),
+  v.object({ v: V, t: v.literal('tk.item.add'), check: id, text: text(TK_TITLE_MAX), after }),
+  v.object({
+    v: V,
+    t: v.literal('tk.item.edit'),
+    id,
+    text: v.optional(text(TK_TITLE_MAX)),
+    done: v.optional(v.boolean()),
+    who: v.optional(v.nullable(uid)),
+    due: v.optional(v.nullable(day)),
+  }),
+  v.object({ v: V, t: v.literal('tk.item.move'), id, check: v.optional(id), after }),
+  v.object({ v: V, t: v.literal('tk.item.del'), id }),
+  // comments
+  v.object({
+    v: V,
+    t: v.literal('tk.com.add'),
+    card: id,
+    text: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(TK_COMMENT_MAX)),
+    att: v.optional(att),
+  }),
+  v.object({
+    v: V,
+    t: v.literal('tk.com.edit'),
+    id,
+    text: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(TK_COMMENT_MAX)),
+  }),
+  v.object({ v: V, t: v.literal('tk.com.del'), id }),
+  v.object({ v: V, t: v.literal('tk.com.react'), id, emoji }),
+  // custom fields
+  v.object({
+    v: V,
+    t: v.literal('tk.field.add'),
+    board: id,
+    name: text(TK_NAME_MAX),
+    type: v.picklist(TK_FIELD_TYPES),
+    opts: v.optional(v.pipe(v.array(text(TK_NAME_MAX)), v.maxLength(TK_MAX_OPTIONS))),
+    front: v.optional(v.boolean()),
+  }),
+  v.object({
+    v: V,
+    t: v.literal('tk.field.edit'),
+    id,
+    name: v.optional(text(TK_NAME_MAX)),
+    opts: v.optional(v.pipe(v.array(text(TK_NAME_MAX)), v.maxLength(TK_MAX_OPTIONS))),
+    front: v.optional(v.boolean()),
+  }),
+  v.object({ v: V, t: v.literal('tk.field.del'), id }),
+  v.object({ v: V, t: v.literal('tk.val.set'), card: id, field: id, value }),
+  v.object({ v: V, t: v.literal('tk.watch'), card: id, on: v.boolean() }),
+] as const;
+
+export type TkFieldValue = string | number | boolean;
+export type TkRole = 'admin' | 'member';
+
+/** A board as listed: enough to draw the picker. */
+export interface TkBoardSummary {
+  id: number;
+  name: string;
+  color: string;
+  vis: 'members' | 'house';
+  tpl: boolean;
+  /** My role, or null when I can see it (house board) but have not joined. */
+  role: TkRole | null;
+  members: number;
+  cards: number;
+  watch: boolean;
+}
+export type TkMember = {
+  uid: string;
+  role: TkRole;
+};
+export interface TkList {
+  id: number;
+  board: number;
+  name: string;
+  pos: string;
+  /** Set (time) while archived. */
+  arch?: number;
+}
+export type TkLabel = {
+  id: number;
+  board: number;
+  name: string;
+  color: string;
+};
+export interface TkField {
+  id: number;
+  board: number;
+  name: string;
+  type: TkFieldType;
+  opts: string[];
+  front: boolean;
+  pos: string;
+}
+/** A card as drawn on a board (its face): everything but the long parts. */
+export interface TkCard {
+  id: number;
+  board: number;
+  list: number;
+  title: string;
+  pos: string;
+  who: string[];
+  lbs: number[];
+  start: string;
+  due: string;
+  dueTime?: string;
+  rem?: string;
+  rep?: string;
+  done: boolean;
+  hasDesc: boolean;
+  /** Checklist items done and in all. */
+  ck: [number, number];
+  com: number;
+  att: string[];
+  cover: { type: 'img' | 'color'; val: string; size: 'half' | 'full' } | null;
+  tpl: boolean;
+  /** Set (time) while archived. */
+  arch?: number;
+  by?: string;
+  created: number;
+  active: number;
+  vals: Record<string, TkFieldValue>;
+}
+export interface TkItem {
+  id: number;
+  check: number;
+  text: string;
+  done: boolean;
+  who?: string;
+  due?: string;
+  pos: string;
+}
+export type TkChecklist = {
+  id: number;
+  card: number;
+  title: string;
+  pos: string;
+};
+export interface TkComment {
+  id: number;
+  card: number;
+  /** Empty when the author has gone. */
+  uid: string;
+  text: string;
+  att: string[];
+  at: number;
+  edited?: boolean;
+  rx: Record<string, string[]>;
+}
+/** One line of history: the actor and what happened, as ids and values, never names. */
+export interface TkLogEntry {
+  id: number;
+  board: number;
+  card?: number;
+  uid: string;
+  kind: string;
+  data: Record<string, unknown>;
+  at: number;
+}
+export type TkNoticeKind = 'assign' | 'mention' | 'due' | 'update';
+export interface TkNotice {
+  id: number;
+  kind: TkNoticeKind;
+  board: number;
+  card: number;
+  /** For `assign`: 'item' when it was a checklist item. */
+  item?: number;
+  actor: string;
+  at: number;
+  read: boolean;
+}
+
+/** SpaceDO to client. */
+export type TaskServerMsg =
+  | { v: 1; t: 'tk.boards'; boards: TkBoardSummary[] }
+  | {
+      v: 1;
+      t: 'tk.board';
+      board: TkBoardSummary;
+      members: TkMember[];
+      lists: TkList[];
+      cards: TkCard[];
+      labels: TkLabel[];
+      fields: TkField[];
+      /** Card ids I watch on this board. */
+      watching: number[];
+      /** Templates on this board (cards with `tpl`), kept apart from the lists. */
+      templates: TkCard[];
+    }
+  | { v: 1; t: 'tk.members'; board: number; members: TkMember[] }
+  | { v: 1; t: 'tk.list'; list: TkList }
+  | { v: 1; t: 'tk.card'; card: TkCard }
+  | { v: 1; t: 'tk.label'; label: TkLabel }
+  | { v: 1; t: 'tk.field'; field: TkField }
+  | { v: 1; t: 'tk.gone'; kind: 'board' | 'list' | 'card' | 'label' | 'field'; id: number; board?: number }
+  | {
+      v: 1;
+      t: 'tk.detail';
+      card: number;
+      desc: string;
+      checks: TkChecklist[];
+      items: TkItem[];
+      comments: TkComment[];
+      comTotal: number;
+      log: TkLogEntry[];
+      watching: boolean;
+    }
+  | { v: 1; t: 'tk.archived'; board: number; lists: TkList[]; cards: TkCard[] }
+  | { v: 1; t: 'tk.found'; q: string; hits: TkCard[] }
+  | { v: 1; t: 'tk.notices'; items: TkNotice[]; unread: number; fresh?: TkNotice[]; off: TkNoticeKind[] };
+
+/** The error codes the task handlers send (`{ t: 'error', code }`). */
+export const TK_ERRORS = [
+  'tk_not_found',
+  'tk_not_allowed',
+  'tk_limit',
+  'tk_bad_target',
+  'tk_not_member',
+  'tk_bad_field',
+] as const;

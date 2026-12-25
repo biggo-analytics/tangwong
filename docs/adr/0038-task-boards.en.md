@@ -105,10 +105,10 @@ inbound message has a Valibot schema, a size limit and the existing rate limit.
 | custom fields per board        | 50          | options per dropdown field          | 50     |
 | checklists per card            | 20          | items per checklist                 | 100    |
 | members per board              | house size  | comments per card                   | 500    |
-| comment length                 | 4,000 chars | description length                  | 20,000 |
+| comment length                 | 4,000 chars | description length                  | 4,000  |
 | title length (board/list/card) | 100/100/200 | field value text                    | 500    |
 
-A refused limit returns `tk_limit` with which limit it was.
+A refused limit returns `tk_limit`. Comment and description are 4,000 characters because a house frame is at most 16 KiB (Thai is 3 bytes a character), so a longer text could not be sent at all.
 
 ### Privacy
 
