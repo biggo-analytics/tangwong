@@ -2,7 +2,7 @@ import * as v from 'valibot';
 import { FEED_LEVELS, type FeedCard, FeedConfigSchema } from './team-feed';
 
 /**
- * GitHub in the house's chat rooms (ADR 0038). The owner connects the GitHub App once for the house and picks the
+ * GitHub in the house's chat rooms (ADR 0040). The owner connects the GitHub App once for the house and picks the
  * repositories; the people who manage a chat room then pick, per room, which of those repositories it hears from and
  * what each one reports. Cards come into the room as chat messages (one per PR or run, updated in place).
  */

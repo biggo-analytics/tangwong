@@ -520,7 +520,7 @@ export const SpaceClientSchema = v.variant('t', [
     members: ChannelMembersSchema,
     about: v.optional(v.union([shortText(CHANNEL_ABOUT_MAX), v.literal('')])),
   }),
-  /** GitHub in the chat rooms (ADR 0038). */
+  /** GitHub in the chat rooms (ADR 0040). */
   v.object({ v: V, t: v.literal('gh'), action: GhActionSchema }),
   /** The list of all open rooms, with how many joined and whether I did. */
   v.object({ v: V, t: v.literal('ch.browse') }),
@@ -1259,7 +1259,7 @@ export interface ChatMsg {
   file?: SharedFile;
   /** Set when the message is the card of a vote (id of the item in the social view). */
   vote?: number;
-  /** Set when the message is a GitHub card (ADR 0038): the repository and the card, updated in place. */
+  /** Set when the message is a GitHub card (ADR 0040): the repository and the card, updated in place. */
   gh?: GhChatCard;
   /** Reactions: emoji to the uids who gave it (left out when there are none). */
   rx?: Reactions;

@@ -247,7 +247,7 @@ it('gives an older house the new tables when its object wakes', async () => {
   const a = await signup('เจ้าของ5');
   const { id } = await newHouse(a.cookie);
   const left = await runInDurableObject(stub(id), (_i, s) => {
-    // a house made before ADR 0038 has none of the three tables; waking runs the schema again
+    // a house made before ADR 0040 has none of the three tables; waking runs the schema again
     for (const t of ['gh_house_repos', 'gh_chat_feeds', 'gh_chat_cards']) s.storage.sql.exec(`DROP TABLE ${t}`);
     migrateHouse(s.storage);
     return s.storage.sql

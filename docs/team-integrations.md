@@ -105,7 +105,7 @@
 
 สร้าง Power-Up ที่ <https://trello.com/power-ups/admin> คัดลอก API key และเพิ่มที่อยู่ของเว็บใน **Allowed origins**
 
-## GitHub ในห้องแชท ([ADR 0038](adr/0038-github-chat-rooms.md))
+## GitHub ในห้องแชท ([ADR 0040](adr/0040-github-chat-rooms.md))
 
 ใช้ GitHub App ความลับ และที่อยู่ webhook ชุดเดียวกับข้างบน ไม่ต้องตั้งค่าอะไรเพิ่ม เจ้าของบ้านเปิด **ตั้งค่าบ้าน → GitHub** กด
 **เพิ่ม repo** ลงชื่อเข้าใช้ที่ GitHub แล้วกลับมาที่บ้านเพื่อเลือก repo ที่จะเก็บไว้ (รายการโหลดเองเมื่อกลับมาที่แท็บ หรือกด

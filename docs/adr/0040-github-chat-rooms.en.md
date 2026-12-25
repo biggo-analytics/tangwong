@@ -1,6 +1,6 @@
-# ADR 0038: GitHub cards in several chat rooms, from several repositories
+# ADR 0040: GitHub cards in several chat rooms, from several repositories
 
-[ภาษาไทย](0038-github-chat-rooms.md)
+[ภาษาไทย](0040-github-chat-rooms.md)
 
 Proposed · 2026-12-25
 

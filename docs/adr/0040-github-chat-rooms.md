@@ -1,6 +1,6 @@
-# ADR 0038: การ์ด GitHub ในห้องแชทหลายห้อง จากหลาย repo
+# ADR 0040: การ์ด GitHub ในห้องแชทหลายห้อง จากหลาย repo
 
-[English](0038-github-chat-rooms.en.md)
+[English](0040-github-chat-rooms.en.md)
 
 เสนอ · 2026-12-25
 

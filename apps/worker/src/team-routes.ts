@@ -120,7 +120,7 @@ async function githubCallback(c: Context<App>) {
     return c.text(`ยังไม่ได้เชื่อม GitHub ${back} แล้วกด "เชื่อม GitHub" อีกครั้ง`, c.req.query('installation_id') ? 200 : 403);
   if (!code || code.length > 2048) return c.text(`ยกเลิกการเชื่อม GitHub แล้ว ${back}`, 400);
   const house = c.env.SPACE.get(c.env.SPACE.idFromName(state.h));
-  // the house's own link (ADR 0038): only its owner, and the pick is made in the house settings
+  // the house's own link (ADR 0040): only its owner, and the pick is made in the house settings
   const home = state.z === 'home';
   if (!(home ? await house.ghHomeMay(state.u) : await house.teamMayConnect(state.u, state.z, 'github')))
     return c.text(`ไม่มีสิทธิ์เชื่อมห้องนี้ ${back}`, 403);

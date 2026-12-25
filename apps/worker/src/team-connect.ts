@@ -291,7 +291,7 @@ export const githubBindings = (sql: SqlStorage) =>
     )
     .toArray();
 
-/** Does this installation still grant the repository? (The house's own link, ADR 0038.) */
+/** Does this installation still grant the repository? (The house's own link, ADR 0040.) */
 export async function grantsRepo(env: Env, repo: string, installation: string): Promise<boolean> {
   try {
     await installationToken(

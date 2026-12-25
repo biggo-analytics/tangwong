@@ -10,7 +10,7 @@ import '../styles/gh-chat.css';
 import { Icon, useOutsideClose } from './common';
 import { SettingGroup } from './Push';
 
-// GitHub in the chat rooms (ADR 0038): the owner's list of repositories in the house settings, and, per chat room,
+// GitHub in the chat rooms (ADR 0040): the owner's list of repositories in the house settings, and, per chat room,
 // which of them the room hears from and what each one reports.
 
 const short = (repo: string) => repo.split('/')[1] ?? repo;

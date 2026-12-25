@@ -478,9 +478,9 @@ export class HouseSession {
   readonly feeds = signal<
     Record<string, { on: boolean; cfg: FeedConfig; level: FeedLevel; admin: boolean; member: boolean }>
   >({});
-  /** What the house knows about its GitHub link (and, for a room asked about, that room's feeds): ADR 0038. */
+  /** What the house knows about its GitHub link (and, for a room asked about, that room's feeds): ADR 0040. */
   readonly gh = signal<GhState | null>(null);
-  /** The chat rooms each meeting room shows GitHub cards from (ADR 0038). */
+  /** The chat rooms each meeting room shows GitHub cards from (ADR 0040). */
   readonly ghMeet = signal<Record<string, GhMeet>>({});
   readonly speechEnabled = signal(false);
   readonly speechMode = signal<'cloud' | 'local'>(

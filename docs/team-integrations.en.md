@@ -107,7 +107,7 @@ The GitHub button needs the first three. The Trello button needs the last two.
 
 Create a Power-Up at <https://trello.com/power-ups/admin>, copy its API key and add the site's address to **Allowed origins**.
 
-## GitHub in chat rooms ([ADR 0038](adr/0038-github-chat-rooms.en.md))
+## GitHub in chat rooms ([ADR 0040](adr/0040-github-chat-rooms.en.md))
 
 This uses the same GitHub App, secrets and webhook URL as above; nothing new is configured. The house owner opens
 **House settings → GitHub**, presses **Add repo**, signs in at GitHub and, back in the house, picks the repositories to

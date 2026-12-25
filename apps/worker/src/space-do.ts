@@ -5895,7 +5895,7 @@ export class SpaceDO extends DurableObject<Env> {
     for (const zone of zones) {
       if (invalidateTeam(host, zone, 'github', event) && feed) this.githubFeed(zone, feed);
     }
-    // the chat rooms that listen to this repository (ADR 0038); a redelivery of the same event is not shown again
+    // the chat rooms that listen to this repository (ADR 0040); a redelivery of the same event is not shown again
     if (feed && rooms.length && this.ghFresh(event))
       for (const r of rooms) this.githubChatCard(r.ch, repo, r.cfg, feed);
   }
@@ -6018,7 +6018,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.feedNotify(zone, hit, card);
   }
 
-  // ---------- GitHub in the chat rooms (ADR 0038) ----------
+  // ---------- GitHub in the chat rooms (ADR 0040) ----------
   // The owner links the GitHub App once for the house and keeps a list of repositories (gh_house_repos). A chat room's
   // managers choose from that list which repositories the room hears from, each with its own FeedConfig (gh_chat_feeds).
   // A verified delivery becomes one chat message per PR or run (gh_chat_cards), updated in place.
