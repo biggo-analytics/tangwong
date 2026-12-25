@@ -800,6 +800,33 @@ describe('HouseSession threads and activity', () => {
     ws.receive({ v: 1, t: 'msg.gone', ch: 0, id: 1 });
     expect(h.threadStore.value['room:0:1']).toBeUndefined();
   });
+  it('keeps a GitHub card of a chat room as one line, replaces it in place, and never counts it unread', () => {
+    const { h, ws } = open();
+    ws.receive({ v: 1, t: 'ch', channel: { id: 4, name: 'dev', members: ['me'], by: 'me', at: 1, open: true } });
+    const card = (state: 'run' | 'bad') => ({
+      id: 9,
+      uid: 'sys:github',
+      name: 'GitHub',
+      text: 'CI',
+      scope: 'all' as const,
+      at: 5,
+      ch: 4,
+      gh: { repo: 'acme/web', card: { kind: 'ci' as const, state, ref: 'ci:1', title: 'CI', links: [] } },
+    });
+    ws.receive({ v: 1, t: 'chat', msg: card('run') });
+    ws.receive({ v: 1, t: 'gh.card', msg: card('bad') });
+    expect(h.roomChat.value[4]?.map((m) => [m.id, m.gh?.card.state])).toEqual([[9, 'bad']]);
+    expect(h.roomUnread.value[4] ?? 0).toBe(0);
+    // a card for a message this screen never loaded is not invented
+    ws.receive({ v: 1, t: 'gh.card', msg: { ...card('bad'), id: 10 } });
+    expect(h.roomChat.value[4]).toHaveLength(1);
+    ws.receive({
+      v: 1,
+      t: 'gh.state',
+      state: { repos: [{ repo: 'acme/web', rooms: 1 }], canConnect: true },
+    });
+    expect(h.gh.value?.repos[0]?.repo).toBe('acme/web');
+  });
   it('holds the followed threads and the feed, and counts them as unread', () => {
     const { h, ws } = open();
     ws.receive({

@@ -25,6 +25,7 @@ import {
   encodeMove,
   encodePen,
   encodeThrow,
+  type GhState,
   HIST_PAGE,
   type HouseBadge,
   type HouseEvent,
@@ -476,6 +477,8 @@ export class HouseSession {
   readonly feeds = signal<
     Record<string, { on: boolean; cfg: FeedConfig; level: FeedLevel; admin: boolean; member: boolean }>
   >({});
+  /** What the house knows about its GitHub link (and, for a room asked about, that room's feeds): ADR 0038. */
+  readonly gh = signal<GhState | null>(null);
   readonly speechEnabled = signal(false);
   readonly speechMode = signal<'cloud' | 'local'>(
     storeGet<string>('tw-speech-mode', 'cloud') === 'local' ? 'local' : 'cloud',
@@ -1288,6 +1291,17 @@ export class HouseSession {
       case 'ch.all':
         this.openRooms.value = m.rooms;
         return;
+      case 'gh.state':
+        this.gh.value = m.state;
+        return;
+      case 'gh.card': {
+        // a GitHub card of a chat room is replaced in place where it already is
+        const room = m.msg.ch ?? 0;
+        const have = this.roomChat.value[room];
+        if (have?.some((c) => c.id === m.msg.id))
+          this.roomChat.value = { ...this.roomChat.value, [room]: have.map((c) => (c.id === m.msg.id ? m.msg : c)) };
+        return;
+      }
       case 'ch.gone': {
         this.drafts.forgetRoom(m.id);
         const { [`room:${m.id}`]: _meta, ...meta } = this.histMeta.value;
@@ -1431,8 +1445,10 @@ export class HouseSession {
               ...this.roomChat.value,
               [room]: [...(this.roomChat.value[room] ?? []), m.msg].slice(-MAX_LOADED),
             };
-          this.countUnread(room, m.msg.uid);
-          this.roomHeard(room, m.msg);
+          if (!m.msg.gh) {
+            this.countUnread(room, m.msg.uid);
+            this.roomHeard(room, m.msg);
+          }
           return;
         }
         if (!this.histMeta.value['room:0']?.newer) this.chat.value = [...this.chat.value, m.msg].slice(-MAX_LOADED);

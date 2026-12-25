@@ -1,0 +1,26 @@
+/* a GitHub card in a chat room list, and the room it came from in a meeting room */
+.chat-scroll li.gcard {
+  list-style: none;
+  margin: 8px 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--ink-2);
+  border-radius: 10px;
+  background: var(--card-2);
+  color: var(--ink);
+}
+.chat-scroll li.gcard.ok {
+  border-left-color: var(--leaf);
+}
+.chat-scroll li.gcard.bad {
+  border-left-color: var(--chili);
+}
+.chat-scroll li.gcard.run {
+  border-left-color: var(--accent);
+}
+.gcard .gsrc {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+}

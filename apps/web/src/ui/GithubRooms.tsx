@@ -1,0 +1,337 @@
+import type { Channel, GhRoomFeed } from '@tangwong/protocol';
+import { FEED_LEVELS, type FeedConfig, type FeedLevel } from '@tangwong/protocol/team';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { api, errorText } from '../lib/api';
+import type { HouseSession } from '../lib/house';
+import { toast } from '../lib/store';
+import '../styles/gh-chat.css';
+import { Icon, useOutsideClose } from './common';
+import { SettingGroup, SettingRow } from './Push';
+
+// GitHub in the chat rooms (ADR 0038): the owner's list of repositories in the house settings, and, per chat room,
+// which of them the room hears from and what each one reports.
+
+const short = (repo: string) => repo.split('/')[1] ?? repo;
+const LEVEL_TEXT: Record<FeedLevel, string> = { off: 'ปิด', fail: 'เฉพาะที่ล้ม', all: 'ทุกอย่าง' };
+const BRANCH_TEXT: Record<FeedConfig['branches'], [string, string]> = {
+  'main-prs': ['main + PR', 'main และทุก PR'],
+  main: ['เฉพาะ main', ''],
+  custom: ['กำหนดเอง', 'เช่น release/*'],
+};
+const SWITCHES: ['pr' | 'review' | 'ciFail' | 'ciPass' | 'deploy' | 'push', string, string, string][] = [
+  ['pr', 'PR เปิด / merge', '', 'link'],
+  ['review', 'รีวิว', 'อนุมัติ หรือขอให้แก้', 'check'],
+  ['ciFail', 'CI ล้ม', '', 'flag'],
+  ['ciPass', 'CI ผ่าน', '', 'checkbox'],
+  ['deploy', 'deploy', 'สำเร็จ หรือล้ม', 'release'],
+  ['push', 'push ตรงเข้า branch', '', 'send'],
+];
+const summary = (cfg: FeedConfig) =>
+  [
+    ...SWITCHES.filter(([k]) => cfg[k]).map(([, text]) => text),
+    cfg.branches === 'custom' && cfg.pattern ? cfg.pattern : BRANCH_TEXT[cfg.branches][0],
+  ].join(' · ');
+
+/** A dropdown that opens a popover list under its button (not a native select). */
+function Pick(props: {
+  label: string;
+  value: string;
+  items: { id: string; text: string; hint?: string; on: boolean }[];
+  onPick: (id: string) => void;
+  /** Keep the list open after a pick (several can be ticked). */
+  multi?: boolean;
+  icon?: string;
+  empty?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useOutsideClose(open, () => setOpen(false), box);
+  return (
+    <div class="ghpick" ref={box}>
+      <button
+        type="button"
+        class="ghdd"
+        aria-label={props.label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {props.icon && <Icon name={props.icon} />}
+        <b>{props.value}</b>
+        <Icon name="down" />
+      </button>
+      {open && (
+        <div class="ghpop" role="listbox" aria-label={props.label} aria-multiselectable={props.multi || undefined}>
+          {!props.items.length && <p class="muted">{props.empty ?? 'ไม่มีรายการ'}</p>}
+          {props.items.map((i) => (
+            <button
+              type="button"
+              role="option"
+              aria-selected={i.on}
+              class={i.on ? 'on' : ''}
+              key={i.id}
+              onClick={() => {
+                props.onPick(i.id);
+                if (!props.multi) setOpen(false);
+              }}
+            >
+              <span>
+                {i.text}
+                {i.hint && <small>{i.hint}</small>}
+              </span>
+              {i.on && <Icon name="check" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Feed(props: { house: HouseSession; ch: number; feed: GhRoomFeed; manage: boolean }) {
+  const { house, ch, feed, manage } = props;
+  const [open, setOpen] = useState(false);
+  const set = (next: Partial<FeedConfig>) =>
+    house.send({ t: 'gh', action: { op: 'cfg', ch, repo: feed.repo, cfg: { ...feed.cfg, ...next } } });
+  return (
+    <div class={`ghacc${open ? ' open' : ''}`}>
+      <button type="button" class="ghah" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span class="ghic">
+          <Icon name="link" />
+        </span>
+        <span class="ghnm">
+          <b>{short(feed.repo)}</b>
+          <small>{summary(feed.cfg)}</small>
+        </span>
+        <span class="ghchev">
+          <Icon name="down" />
+        </span>
+      </button>
+      {open && (
+        <div class="ghab">
+          <div class="nscard">
+            {SWITCHES.map(([k, label, hint, icon]) => (
+              <SettingRow
+                key={k}
+                icon={icon}
+                label={label}
+                hint={hint}
+                checked={feed.cfg[k]}
+                disabled={!manage}
+                onChange={(on) => set({ [k]: on })}
+              />
+            ))}
+            <div class="nsrow ghbranch">
+              <span class="bp-t">
+                <b>branch</b>
+              </span>
+              {manage ? (
+                <Pick
+                  label="branch ที่แสดง"
+                  value={BRANCH_TEXT[feed.cfg.branches][0]}
+                  items={(Object.keys(BRANCH_TEXT) as FeedConfig['branches'][]).map((k) => ({
+                    id: k,
+                    text: BRANCH_TEXT[k][0],
+                    hint: BRANCH_TEXT[k][1],
+                    on: feed.cfg.branches === k,
+                  }))}
+                  onPick={(k) => set({ branches: k as FeedConfig['branches'] })}
+                />
+              ) : (
+                <span>{BRANCH_TEXT[feed.cfg.branches][0]}</span>
+              )}
+            </div>
+            {manage && feed.cfg.branches === 'custom' && (
+              <input
+                class="ghpattern"
+                aria-label="ชื่อ branch (คั่นด้วยจุลภาค)"
+                placeholder="release/*, hotfix"
+                maxLength={100}
+                pattern="[A-Za-z0-9._/*,\-]*"
+                value={feed.cfg.pattern}
+                onChange={(e) => set({ pattern: e.currentTarget.value.replace(/\s/g, '') })}
+              />
+            )}
+            {manage && (
+              <button
+                type="button"
+                class="ghdel"
+                onClick={() => house.send({ t: 'gh', action: { op: 'del', ch, repo: feed.repo } })}
+              >
+                <Icon name="trash" />
+                ลบ {short(feed.repo)} ออกจากห้องนี้
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** In a chat room's settings: the repositories this room hears from, each with its own switches. */
+export function GithubRoomFeeds({ house, room }: { house: HouseSession; room: Channel }) {
+  useEffect(() => {
+    house.send({ t: 'gh', action: { op: 'state', ch: room.id } });
+  }, [room.id]);
+  const gh = house.gh.value;
+  const rm = gh?.room?.ch === room.id ? gh.room : undefined;
+  if (!gh || !rm || (!rm.feeds.length && !rm.manage)) return null;
+  const left = gh.repos.filter((r) => !r.lost && !rm.feeds.some((f) => f.repo === r.repo));
+  return (
+    <section class="ghfeeds" aria-label="ข้อความจาก GitHub">
+      <h6>ห้องนี้รับจาก GitHub</h6>
+      {rm.feeds.map((f) => (
+        <Feed key={f.repo} house={house} ch={room.id} feed={f} manage={rm.manage} />
+      ))}
+      {rm.manage && (
+        <Pick
+          label={rm.feeds.length ? 'รับจาก repo อื่น' : 'เพิ่ม repo'}
+          value={rm.feeds.length ? 'รับจาก repo อื่น' : 'เพิ่ม repo'}
+          icon="plus"
+          items={left.map((r) => ({ id: r.repo, text: r.repo, on: false }))}
+          empty={gh.repos.length ? 'ทุก repo ของบ้านอยู่ในห้องนี้แล้ว' : 'เจ้าของบ้านเชื่อม GitHub ได้ที่ ตั้งค่าบ้าน'}
+          onPick={(repo) => house.send({ t: 'gh', action: { op: 'add', ch: room.id, repo } })}
+        />
+      )}
+      {!!rm.feeds.length && (
+        <div class="ghlevel">
+          <span>แจ้งเตือนฉัน</span>
+          <Pick
+            label="แจ้งเตือนฉันเรื่อง GitHub ของห้องนี้"
+            value={LEVEL_TEXT[rm.level]}
+            items={FEED_LEVELS.map((l) => ({ id: l, text: LEVEL_TEXT[l], on: rm.level === l }))}
+            onPick={(l) => house.send({ t: 'gh', action: { op: 'level', ch: room.id, level: l as FeedLevel } })}
+          />
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** In the house settings (owner): the repositories the house may use, and adding more from GitHub. */
+export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: string }) {
+  const [busy, setBusy] = useState(false);
+  const [asked, setAsked] = useState(false);
+  const [install, setInstall] = useState('');
+  const [link, setLink] = useState('');
+  const [ticked, setTicked] = useState<string[]>([]);
+  const [sure, setSure] = useState('');
+  useEffect(() => {
+    house.send({ t: 'gh', action: { op: 'state' } });
+  }, [houseId]);
+  const gh = house.gh.value;
+  if (!gh || (!gh.canConnect && !gh.repos.length)) return null;
+  const start = async () => {
+    setBusy(true);
+    try {
+      const r = await api.githubStart(houseId);
+      setInstall(r.install ?? '');
+      setLink(r.url);
+      setAsked(true);
+    } catch (e) {
+      toast(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const offered = gh.offered ?? [];
+  const row = (children: ComponentChildren, key: string) => (
+    <div class="nsrow ghrepo" key={key}>
+      {children}
+    </div>
+  );
+  return (
+    <SettingGroup title="GitHub">
+      {gh.repos.map((r) =>
+        row(
+          <>
+            <span class="ghic">
+              <Icon name="link" />
+            </span>
+            <span class="bp-t">
+              <b>{r.repo}</b>
+              <small>{r.rooms ? `ใช้ใน ${r.rooms} ห้อง` : 'ยังไม่มีห้องใช้'}</small>
+            </span>
+            <span class={`ghbadge${r.lost ? ' bad' : ''}`}>{r.lost ? 'ขาดการเชื่อม' : 'เชื่อมแล้ว'}</span>
+            {sure === r.repo ? (
+              <button
+                type="button"
+                class="btn sm stop"
+                onClick={() => {
+                  house.send({ t: 'gh', action: { op: 'forget', repo: r.repo } });
+                  setSure('');
+                }}
+              >
+                ยืนยันเอาออก
+              </button>
+            ) : (
+              gh.canConnect && (
+                <button
+                  type="button"
+                  class="icon-btn"
+                  aria-label={`เอา ${r.repo} ออกจากบ้าน`}
+                  title="เอาออกจากบ้าน"
+                  onClick={() => setSure(r.repo)}
+                >
+                  <Icon name="trash" />
+                </button>
+              )
+            )}
+          </>,
+          r.repo,
+        ),
+      )}
+      {gh.canConnect && !!offered.length && (
+        <div class="ghoffer">
+          <p>repo ที่ GitHub ให้เพิ่มได้ ติ๊กที่ต้องการ</p>
+          {offered.map((repo) => (
+            <label key={repo}>
+              <input
+                type="checkbox"
+                checked={ticked.includes(repo)}
+                onChange={() => setTicked(ticked.includes(repo) ? ticked.filter((x) => x !== repo) : [...ticked, repo])}
+              />
+              {repo}
+            </label>
+          ))}
+          <button
+            type="button"
+            class="btn sm primary"
+            disabled={!ticked.length}
+            onClick={() => {
+              house.send({ t: 'gh', action: { op: 'pick', repos: ticked } });
+              setTicked([]);
+            }}
+          >
+            เพิ่มที่เลือก
+          </button>
+        </div>
+      )}
+      {gh.canConnect && (
+        <div class="ghadd">
+          <button type="button" class="btn sm" disabled={busy} onClick={() => void start()}>
+            <Icon name="plus" />
+            เพิ่ม repo
+          </button>
+          {asked && (
+            <>
+              <a class="btn sm" href={link} target="_blank" rel="noopener noreferrer">
+                เปิด GitHub เพื่ออนุญาต
+              </a>
+              <button type="button" class="btn sm" onClick={() => house.send({ t: 'gh', action: { op: 'state' } })}>
+                อนุญาตที่ GitHub แล้ว ดู repo ที่เพิ่มได้
+              </button>
+              {install && (
+                <a href={install} target="_blank" rel="noopener noreferrer">
+                  ติดตั้งแอปให้ repo
+                </a>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </SettingGroup>
+  );
+}

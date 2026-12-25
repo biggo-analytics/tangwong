@@ -39,7 +39,7 @@ export interface GhRoomFeed {
 /** What the house shows about its GitHub link. */
 export interface GhState {
   /** The repositories the house connected; `lost` once GitHub no longer grants one. */
-  repos: { repo: string; lost?: true }[];
+  repos: { repo: string; lost?: true; rooms?: number }[];
   /** The owner may connect (the operator turned the GitHub App on) */
   canConnect: boolean;
   /** Owner only: repositories the last GitHub sign-in offered that the house does not hold yet. */

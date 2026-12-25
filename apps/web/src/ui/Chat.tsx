@@ -21,6 +21,7 @@ import type { HouseSession } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
 import { plain, setMentionNames, setMentionRoles } from '../lib/markdown';
 import { chatRoom, me, toast } from '../lib/store';
+import { FeedCardRow } from './FeedCard';
 import '../styles/votes.css';
 import { dayKey } from '../lib/day-label';
 import { clock, storeGet, storeSet } from '../lib/util';
@@ -44,9 +45,11 @@ import { RemindDialog, remindWhen } from './Remind';
 import { DmNotifyMenu, RoomNotifyMenu } from './RoomNotify';
 
 const VoteCard = lazyOf(() => import('./Votes').then((m) => m.VoteCard));
+const GithubRoomFeeds = lazyOf(() => import('./GithubRooms').then((m) => m.GithubRoomFeeds));
 
 /** Make or change a chat room: its name and who may see it (staff always can). */
 function RoomEditor(props: {
+  house: HouseSession;
   room: Channel | null;
   members: Member[];
   self: string;
@@ -129,6 +132,7 @@ function RoomEditor(props: {
         </fieldset>
       )}
       {!open && <p class="hint">เจ้าของบ้านและผู้ดูแลเห็นทุกห้องเสมอ คนที่ไม่ได้เลือกจะไม่เห็นแม้แต่ชื่อห้อง</p>}
+      {props.room && <GithubRoomFeeds house={props.house} room={props.room} />}
       <div class="roomedit-acts">
         {props.room &&
           (sure ? (
@@ -1176,6 +1180,9 @@ export function ChatPanel({
   };
 
   const renderLine = (m: Line, inThread = false, peers: Line[] = lines) => {
+    // a card from GitHub is never a person: no avatar, no menu
+    const gh = (m as ChatMsg).gh;
+    if (gh) return <FeedCardRow key={m.id} m={m} card={gh.card} repo={gh.repo} />;
     const name = m.name ?? nameOf(m.uid);
     const real = m.scope !== 'near';
     return (
@@ -1371,6 +1378,7 @@ export function ChatPanel({
         </header>
         <RoomEditor
           key={String(editing)}
+          house={house}
           room={room}
           members={everyone}
           self={self.uid}

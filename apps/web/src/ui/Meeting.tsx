@@ -2,7 +2,6 @@ import '../styles/meeting.css';
 import {
   currentTurn,
   daysText,
-  type MeetCard as GithubCard,
   ITEM_TEXT_MAX,
   type Item,
   type ListName,
@@ -40,6 +39,7 @@ import { type Pen, PenTools, useSketch } from './Board';
 import { CallRoute, CallVoice, Video } from './Call';
 import { ConfirmButton, Icon, Portrait, useOutsideClose } from './common';
 import { DailyWork } from './DailyWork';
+import { FeedCardRow } from './FeedCard';
 import { BoardDiagram, copyText, MeetingTools, Transcript, transcriptText } from './MeetingTools';
 import { liveStage, Seminar } from './Seminar';
 import { ShareView } from './ShareLazy';
@@ -713,39 +713,6 @@ function MeetPanel(props: {
         )}
       </div>
     </aside>
-  );
-}
-
-const CARD_STATE: Record<GithubCard['state'], string> = { run: 'กำลังทำงาน', ok: 'สำเร็จ', bad: 'ล้ม', info: '' };
-
-/** A message from GitHub: one card per PR or run, replaced in place when the status changes. Never a person. */
-export function FeedCardRow({ m, card }: { m: MeetChat; card: GithubCard }) {
-  return (
-    <li class={`gcard ${card.state}`}>
-      <header>
-        <b>GitHub</b>
-        <time>{clock(m.at)}</time>
-      </header>
-      <div class="gcard-body">
-        <b>{card.title}</b>
-        {CARD_STATE[card.state] && <span class="gpill">{CARD_STATE[card.state]}</span>}
-        {card.detail && <p>{card.detail}</p>}
-        {!!card.lines?.length && (
-          <ul>
-            {card.lines.map((l) => (
-              <li key={l}>{l}</li>
-            ))}
-          </ul>
-        )}
-        <div class="gacts">
-          {card.links.map((l) => (
-            <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer">
-              {l.label}
-            </a>
-          ))}
-        </div>
-      </div>
-    </li>
   );
 }
 

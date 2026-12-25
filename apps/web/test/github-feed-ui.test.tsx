@@ -3,7 +3,8 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { HouseSession } from '../src/lib/house';
-import { FeedCardRow, FeedSettings } from '../src/ui/Meeting';
+import { FeedCardRow } from '../src/ui/FeedCard';
+import { FeedSettings } from '../src/ui/Meeting';
 
 const host = document.createElement('div');
 document.body.append(host);

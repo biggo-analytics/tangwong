@@ -6172,16 +6172,24 @@ export class SpaceDO extends DurableObject<Env> {
     // everyone else sees only what the room they can read already shows
     const full = house?.owner === uid || (seen && this.ghStaff(uid, room!));
     const rows = full
-      ? this.sql.exec<{ repo: string; lost: number }>('SELECT repo, lost FROM gh_house_repos ORDER BY repo').toArray()
+      ? this.sql
+          .exec<{ repo: string; lost: number; rooms: number }>(
+            'SELECT h.repo, h.lost, (SELECT COUNT(*) FROM gh_chat_feeds f WHERE f.repo = h.repo) AS rooms FROM gh_house_repos h ORDER BY h.repo',
+          )
+          .toArray()
       : seen
         ? this.sql
-            .exec<{ repo: string; lost: number }>(
-              'SELECT h.repo, h.lost FROM gh_house_repos h JOIN gh_chat_feeds f ON f.repo = h.repo WHERE f.ch = ? ORDER BY h.repo',
+            .exec<{ repo: string; lost: number; rooms: number }>(
+              'SELECT h.repo, h.lost, 0 AS rooms FROM gh_house_repos h JOIN gh_chat_feeds f ON f.repo = h.repo WHERE f.ch = ? ORDER BY h.repo',
               room!.id,
             )
             .toArray()
         : [];
-    const repos = rows.map((r) => ({ repo: r.repo, ...(r.lost ? { lost: true as const } : {}) }));
+    const repos = rows.map((r) => ({
+      repo: r.repo,
+      ...(r.lost ? { lost: true as const } : {}),
+      ...(full ? { rooms: r.rooms } : {}),
+    }));
     const state: GhState = {
       repos,
       canConnect: !!house && house.owner === uid && connectable(this.env).includes('github'),
