@@ -413,6 +413,47 @@ it('takes a person out of every board, assignment and watch list, and deletes th
   expect(await sql(house.id, 'SELECT 1 FROM tk_boards WHERE by = ?', gone)).toEqual([]);
 });
 
+it('keeps what a person wrote, with their name, when they leave or are removed; forgetting erases it', async () => {
+  const { people, cs, house } = await crew();
+  const [a, b, c] = cs as [Client, Client, Client];
+  const { id, l1 } = await board(a, 'ออกจากบ้าน', { members: [people[1]!.uid, people[2]!.uid] });
+  b.send({ t: 'tk.open', board: id });
+  await b.next('tk.board');
+  const k = await card(b, l1, 'การ์ดของแพรว');
+  b.send({ t: 'tk.card.edit', id: k.id, who: [people[1]!.uid, people[2]!.uid] });
+  b.send({ t: 'tk.com.add', card: k.id, text: 'ก่อนออก' });
+  b.send({ t: 'tk.watch', card: k.id, on: true });
+  b.send({ t: 'tk.notify', kind: 'due', on: false });
+  await b.next('tk.notices', (m) => m.off.includes('due'));
+  c.send({ t: 'tk.open', board: id });
+  await c.next('tk.board');
+  c.send({ t: 'tk.card.open', id: k.id });
+  const before = await c.next('tk.detail', (m) => m.comments.length === 1);
+  c.send({ t: 'tk.com.react', id: before.comments[0]!.id, emoji: '👍' });
+  await c.next('tk.detail', (m) => Object.keys(m.comments[0]!.rx).length === 1);
+
+  // แพรว leaves: membership, assignment, watch, notices and switches go; the comment, card and history stay
+  expect((await api(`/api/houses/${house.id}/leave`, { body: {}, cookie: people[1]!.cookie })).status).toBe(200);
+  const detail = await c.next('tk.detail', (m) => m.former?.[people[1]!.uid] !== undefined);
+  expect(detail.former).toEqual({ [people[1]!.uid]: 'แพรว' });
+  expect(detail.comments.map((x) => [x.uid, x.text])).toEqual([[people[1]!.uid, 'ก่อนออก']]);
+  const gone = people[1]!.uid;
+  for (const t of ['tk_members', 'tk_card_members', 'tk_watch', 'tk_notice'])
+    expect(await sql(house.id, `SELECT 1 FROM ${t} WHERE uid = ?`, gone)).toEqual([]);
+  expect(await sql(house.id, 'SELECT 1 FROM kv WHERE k = ?', `tkn:${gone}`)).toEqual([]);
+  expect(await sql(house.id, 'SELECT 1 FROM tk_cards WHERE by = ?', gone)).toHaveLength(1);
+  expect(await sql(house.id, 'SELECT 1 FROM tk_log WHERE uid = ?', gone)).not.toEqual([]);
+  expect(await sql(house.id, 'SELECT 1 FROM tk_reacts WHERE comment = ?', before.comments[0]!.id)).toHaveLength(1);
+
+  // the operator's erasure (PDPA) of the person who already left takes all of it, and the name with it
+  await runInDurableObject(stub(house.id), (o: SpaceDO) => o.adminForget(gone));
+  for (const t of ['tk_comments', 'tk_former'])
+    expect(await sql(house.id, `SELECT 1 FROM ${t} WHERE uid = ?`, gone)).toEqual([]);
+  expect(await sql(house.id, 'SELECT 1 FROM tk_cards WHERE by = ?', gone)).toEqual([]);
+  expect(await sql(house.id, 'SELECT 1 FROM tk_log WHERE uid = ? OR instr(data, ?) > 0', gone, gone)).toEqual([]);
+  expect(await sql(house.id, 'SELECT 1 FROM tk_reacts WHERE comment = ?', before.comments[0]!.id)).toEqual([]);
+});
+
 it('does the same when someone is removed by an admin of the house', async () => {
   const { people, cs, house } = await crew();
   const [a, b] = cs as [Client, Client];
@@ -426,8 +467,12 @@ it('does the same when someone is removed by an admin of the house', async () =>
     (await api(`/api/houses/${house.id}/members/${people[1]!.uid}/kick`, { body: {}, cookie: people[0]!.cookie }))
       .status,
   ).toBe(200);
-  await waitFor(async () => ((await sql(house.id, 'SELECT 1 FROM tk_comments')).length === 0 ? true : undefined));
-  expect(await sql(house.id, 'SELECT 1 FROM tk_members WHERE uid = ?', people[1]!.uid)).toEqual([]);
+  await waitFor(async () =>
+    (await sql(house.id, 'SELECT 1 FROM tk_members WHERE uid = ?', people[1]!.uid)).length === 0 ? true : undefined,
+  );
+  // the comment stays, and the name is kept beside it
+  expect(await sql(house.id, 'SELECT 1 FROM tk_comments')).toHaveLength(1);
+  expect(await sql(house.id, 'SELECT name FROM tk_former WHERE uid = ?', people[1]!.uid)).toEqual([{ name: 'แพรว' }]);
 });
 
 it('lets the house owner delete a house board but not look into a members-only one, and promotes an admin when the last leaves', async () => {
@@ -479,6 +524,7 @@ it('creates the task tables on a house that was stored before them, twice withou
       'watch',
       'notice',
       'sent',
+      'former',
     ])
       s.storage.sql.exec(`DROP TABLE tk_${t}`);
     setSchemaBefore(s.storage.sql, 'taskBoards');
@@ -489,5 +535,5 @@ it('creates the task tables on a house that was stored before them, twice withou
     house.id,
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'tk_%'",
   );
-  expect(tables).toHaveLength(17);
+  expect(tables).toHaveLength(20);
 });

@@ -80,6 +80,7 @@ import {
 import { forgetReports, operations } from './operations';
 import { vapid } from './push';
 import { subscriptionRoutes } from './subscription-routes';
+import { taskFileRoutes } from './task-file-routes';
 import { teamRoutes } from './team-routes';
 import { DOWN, lookupVideo, playlistVideos, searchEnabled, searchVideos } from './youtube';
 
@@ -109,6 +110,12 @@ app.get('/api/health', (c) => {
 });
 
 /** What the privacy page needs: the service name and how to reach whoever runs this deployment. */
+/**
+ * For the hourly production monitor: 0, or 1 and 2 once stored files pass 2.8 and 3.6 GB (ADR 0039). A level only, so
+ * nothing about any house is public; a failed monitor run is what tells the operator.
+ */
+app.get('/api/health/files', async (c) => c.json({ level: (await directory(c.env).fileSpace()).level }));
+
 app.get('/api/about', (c) =>
   c.json({
     app: c.env.APP_NAME,
@@ -774,6 +781,7 @@ app.get('/api/houses/:id/tables/:table/rounds', async (c) => {
 
 app.route('/api/houses/:id', bankRoutes);
 app.route('/api/houses/:id/files', fileRoutes);
+app.route('/api/houses/:id/task-files', taskFileRoutes);
 
 // ---------- LINE group reminders ----------
 app.get('/api/houses/:id/line', async (c) => {

@@ -230,6 +230,7 @@ import {
   type ThrowItem,
   TILE,
   type TileRect,
+  TK_HOUSE_QUOTA,
   tableSize,
   tickSocial,
   turnOffset,
@@ -257,7 +258,7 @@ import {
   recordChange,
   recordVisit,
 } from './house-audit';
-import { directory, tableStub, wipeHouseParts } from './house-wipe';
+import { directory, syncFileUsage, tableStub, wipeHouseParts } from './house-wipe';
 import {
   checkCorridor,
   checkedWalls,
@@ -826,8 +827,68 @@ export class SpaceDO extends DurableObject<Env> {
         this.tasks().refreshWake();
         this.scheduleAlarm();
       },
+      // after the handler's transaction: remove the bytes now, and leave the alarm to retry a failure
+      filesGone: () => this.ctx.waitUntil(Promise.resolve().then(() => this.drainTaskFiles())),
     });
     return this.taskBoards;
+  }
+
+  // ---------- task attachments (ADR 0039), RPC from the Worker ----------
+  async taskFileReserve(uid: string, file: Parameters<TaskBoards['reserveFile']>[1]) {
+    const r = this.tasks().reserveFile(uid, file);
+    if (!r.ok) return r;
+    this.scheduleAlarm();
+    // tell the owner and co-owners once each time the house's attachments pass nine tenths of their space
+    const line = TK_HOUSE_QUOTA * 0.9;
+    if (r.before < line && r.used >= line) {
+      const admins = this.sql
+        .exec<MemberRow>('SELECT * FROM members WHERE banned = 0')
+        .toArray()
+        .filter((m) => m.role === 'owner' || this.isCoOwner(m))
+        .map((m) => m.uid);
+      this.queuePush(admins, uid, this.pushPayload('tk:quota', 'พื้นที่ไฟล์แนบของบ้านใกล้เต็ม (90%)'), PUSH_TTL_CHAT_S);
+    }
+    return r;
+  }
+
+  async taskFileCancel(id: string): Promise<void> {
+    this.tasks().cancelFile(id);
+  }
+
+  async taskFileFor(uid: string, id: string) {
+    return this.tasks().fileFor(uid, id);
+  }
+
+  async taskFileUsage(): Promise<number> {
+    return this.tasks().filesUsed();
+  }
+
+  /** Remove from FileDO what has left the boards. A failure keeps the ids for the next alarm. */
+  async drainTaskFiles(): Promise<void> {
+    const house = this.house()?.id;
+    if (!house) return;
+    const next = () =>
+      this.sql
+        .exec<{ id: string }>('SELECT id FROM tk_filegone LIMIT 100')
+        .toArray()
+        .map((r) => r.id);
+    let ids = next();
+    if (!ids.length) return;
+    try {
+      for (; ids.length; ids = next()) {
+        await this.env.FILES.get(this.env.FILES.idFromName(house)).taskRemove(ids);
+        for (const id of ids) this.sql.exec('DELETE FROM tk_filegone WHERE id = ?', id);
+      }
+      await syncFileUsage(this.env, house);
+    } catch (e) {
+      console.error('task files', e);
+    }
+    this.scheduleAlarm();
+  }
+
+  /** Whether an upload's row is still there once its bytes arrived (its board may have gone meanwhile). */
+  async taskFileKept(id: string): Promise<boolean> {
+    return this.sql.exec('SELECT 1 FROM tk_files WHERE id = ?', id).toArray().length > 0;
   }
 
   private house(): HouseInfo | null {
@@ -1116,7 +1177,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.revokeTeamAccess(target, false);
     this.clearJournal(target);
     this.eraseActivities(target);
-    this.tasks().eraseUser(target);
+    this.tasks().leave(target, victim.name);
     if (this.ctx.storage.transactionSync(() => releaseWork(this.sql, target)))
       this.broadcast({ v: 1, t: 'work.changed' });
     // someone who left (or was removed) is no longer notified by this house
@@ -1150,6 +1211,7 @@ export class SpaceDO extends DurableObject<Env> {
   /** Chat, notes, events and replies to other events written by `uid`. */
   private eraseContent(uid: string) {
     this.memberLimiter.forget(uid);
+    this.tasks().erase(uid);
     this.revokeTeamAccess(uid, true);
     this.dropDeskNotes('uid = ?', uid);
     this.ctx.storage.transactionSync(() => {
@@ -2284,7 +2346,10 @@ export class SpaceDO extends DurableObject<Env> {
     );
     if (!free.length) return;
     const removed = await this.env.FILES.get(this.env.FILES.idFromName(house.id)).removeOwned(free);
-    if (removed.length) await this.filesRemoved(removed);
+    if (removed.length) {
+      await syncFileUsage(this.env, house.id);
+      await this.filesRemoved(removed);
+    }
   }
 
   private saveActivity<K extends ActivityKey>(key: K, state: ActivityStates[K], now: number) {
@@ -4614,6 +4679,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (!hid || ids.length === 0) return;
     try {
       await this.env.FILES.get(this.env.FILES.idFromName(hid)).purgeDm(ids);
+      await syncFileUsage(this.env, hid);
       const rest = this.pendingPurge().filter((id) => !ids.includes(id));
       this.setKv('dmpurge', rest.length ? JSON.stringify(rest) : null);
     } catch (e) {
@@ -4887,6 +4953,11 @@ export class SpaceDO extends DurableObject<Env> {
     if (this.kv('dmpurge')) times.push(now + 30_000);
     const work = this.nextWorkWake();
     if (work !== null) times.push(work);
+    if (this.sql.exec('SELECT 1 FROM tk_filegone LIMIT 1').toArray().length) times.push(now + 30_000);
+    const pending = this.sql
+      .exec<{ at: number | null }>('SELECT MIN(at) AS at FROM tk_files WHERE card IS NULL')
+      .one().at;
+    if (pending !== null) times.push(Math.max(now + 1000, pending + 86_400_000));
     const taskDue = this.kv('tk:wake');
     if (taskDue) times.push(Math.max(now + 1, Number(taskDue)));
     const dg = dgDeadline(this.dg());
@@ -5320,6 +5391,8 @@ export class SpaceDO extends DurableObject<Env> {
     }
     this.expireWorkDue(now);
     this.tasks().scanDue();
+    this.tasks().sweepFiles();
+    await this.drainTaskFiles();
     await this.drainPurge();
     const wake = this.kv('activities:next');
     if (wake && Number(wake) <= now) this.saveActivity('social', tickSocial(this.activityState('social'), now), now);

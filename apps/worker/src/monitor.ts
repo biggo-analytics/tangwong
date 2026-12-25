@@ -137,6 +137,10 @@ export function monitor(app: Hono<App>) {
     await viewer(c, 'monitor-history');
     return c.json(await cloudUsage(c.env));
   });
+  app.get('/api/monitor/files', async (c) => {
+    await viewer(c);
+    return c.json(await directory(c.env).fileSpace());
+  });
   app.get('/api/monitor/houses/:id', async (c) => {
     await viewer(c);
     const id = c.req.param('id');

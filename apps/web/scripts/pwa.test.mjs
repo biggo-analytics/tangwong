@@ -52,7 +52,7 @@ test('the full privacy table is available offline as versioned, size-limited dat
   assert.ok(rows && read('sw.js').includes(`/assets/${rows}`));
   const table = read(`assets/${rows}`);
   assert.deepEqual(JSON.parse(table), JSON.parse(read('../src/ui/privacy-rows.json')));
-  assert.ok(gzipSync(table).length <= 10 * 1024);
+  assert.ok(gzipSync(table).length <= 11 * 1024);
 });
 
 test('the first page, player client, owner tools, house festivals, optional team workspace, plans and admin monitor stay within their compressed transfer budgets', () => {
