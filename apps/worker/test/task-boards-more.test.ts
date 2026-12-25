@@ -515,3 +515,63 @@ it('makes a card with its people and due date in one step, or not at all', async
   expect((await ca.next('error')).code).toBe('tk_bad_target');
   expect(await rows(house.id, "SELECT 1 FROM tk_cards WHERE title = 'ไม่ครบ'")).toEqual([]);
 });
+
+it('searches with filters over every board the person can see, not only the open ones', async () => {
+  const { a, b, ca, cb, house } = await pair();
+  // two boards: one shared, one only the owner is on; cards made straight in the store (the socket budget is small)
+  const made = await runInDurableObject(stub(house.id), (_o, s) => {
+    const sql = s.storage.sql;
+    const one = (q: string, ...p: (string | number)[]) => sql.exec<{ id: number }>(q, ...p).one().id;
+    const board = (name: string, vis: string, uids: string[]) => {
+      const id = one('INSERT INTO tk_boards(name, vis, by, at) VALUES (?, ?, ?, 1) RETURNING id', name, vis, a.uid);
+      for (const u of uids) sql.exec("INSERT INTO tk_members(board, uid, role, at) VALUES (?, ?, 'member', 1)", id, u);
+      return { id, list: one('INSERT INTO tk_lists(board, name, pos) VALUES (?, ?, ?) RETURNING id', id, 'ล', 'V') };
+    };
+    const shared = board('ร่วม', 'members', [a.uid, b.uid]);
+    const secret = board('ลับ', 'members', [a.uid]);
+    const card = (bd: { id: number; list: number }, title: string, due: string, extra: string, active: number) =>
+      one(
+        `INSERT INTO tk_cards(board, list, title, due, pos, created, active${extra ? ', done' : ''}) VALUES (?, ?, ?, ?, 'V', ?, ?${extra ? ', 1' : ''}) RETURNING id`,
+        bd.id,
+        bd.list,
+        title,
+        due,
+        active,
+        active,
+      );
+    const label = one(
+      'INSERT INTO tk_labels(board, name, color) VALUES (?, ?, ?) RETURNING id',
+      shared.id,
+      'ด่วน',
+      '#f00',
+    );
+    const c1 = card(shared, 'ซื้อของ', '2031-01-10', '', 5);
+    const c2 = card(shared, 'จ่ายบิล', '2031-03-10', '', 4);
+    const c3 = card(shared, 'ปิดงาน', '', 'done', 3);
+    const c4 = card(secret, 'ซื้อลับ', '2031-02-01', '', 6);
+    sql.exec('INSERT INTO tk_card_labels(card, label) VALUES (?, ?)', c1, label);
+    sql.exec('INSERT INTO tk_card_members(card, uid) VALUES (?, ?)', c2, b.uid);
+    sql.exec('UPDATE tk_cards SET arch = 9 WHERE id = ?', c3);
+    return { shared, secret, label, c1, c2, c3, c4 };
+  });
+  const find = async (c: typeof ca, o: Record<string, unknown>) => {
+    c.send({ t: 'tk.search', ...o });
+    return (await c.next('tk.found')).hits.map((h) => h.title);
+  };
+  // text finds only what I can see: the owner sees both "ซื้อ", the other only the shared one
+  expect(await find(ca, { q: 'ซื้อ' })).toEqual(['ซื้อลับ', 'ซื้อของ']);
+  expect(await find(cb, { q: 'ซื้อ' })).toEqual(['ซื้อของ']);
+  // filters alone: who, label, board, due range, has, is; archived are left out unless asked for
+  expect(await find(cb, { f: { who: [b.uid] } })).toEqual(['จ่ายบิล']);
+  expect(await find(cb, { f: { label: [made.label] } })).toEqual(['ซื้อของ']);
+  expect(await find(ca, { f: { board: [made.secret.id] } })).toEqual(['ซื้อลับ']);
+  expect(await find(ca, { f: { from: '2031-02-01', to: '2031-03-31' }, sort: 'due' })).toEqual(['ซื้อลับ', 'จ่ายบิล']);
+  expect(await find(ca, { f: { has: ['due'] }, sort: 'due', dir: -1 })).toEqual(['จ่ายบิล', 'ซื้อลับ', 'ซื้อของ']);
+  expect(await find(ca, { f: { is: ['archived'] } })).toEqual(['ปิดงาน']);
+  expect(await find(ca, { f: { is: ['overdue'] } })).toEqual([]);
+  // negation and sort by title, with a limit
+  expect(await find(ca, { f: { not: { board: [made.secret.id], has: ['label'] } }, sort: 'title' })).toEqual(['จ่ายบิล']);
+  expect(await find(ca, { f: { not: { who: [b.uid] } }, sort: 'title', dir: 1, limit: 2 })).toHaveLength(2);
+  // someone else's board is never reached by naming it
+  expect(await find(cb, { f: { board: [made.secret.id] } })).toEqual([]);
+});
