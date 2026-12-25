@@ -112,6 +112,9 @@ const VoicePop = lazyOf(() => import('./Voice').then((m) => m.VoicePop), null);
 const Tour = lazyOf(() => import('./Tour').then((m) => m.Tour), null);
 const AwayCard = lazyOf(() => import('./AwayCard').then((m) => m.AwayCard), null);
 const Subscription = lazyOf(() => import('./Subscription').then((m) => m.Subscription));
+
+import { parseTaskParam } from './tasks/link';
+
 const TaskBoards = lazyOf(() => import('./tasks/TaskBoards').then((m) => m.TaskBoards));
 const FestivalPanel = lazyOf(() => import('./FestivalPanel').then((m) => m.FestivalPanel));
 const Activities = lazyOf(() => import('./Activities').then((m) => m.Activities));
@@ -616,6 +619,15 @@ function HouseShell({ view }: { view: HouseView }) {
       history.replaceState(null, '', u);
       house.openNote.value = noteId;
       modal.value = 'board';
+    }
+    // a link to a card (?task=board.card) opens the task boards on it
+    const task = parseTaskParam(params.get('task'));
+    if (task) {
+      const u = new URL(location.href);
+      u.searchParams.delete('task');
+      history.replaceState(null, '', u);
+      house.tasks.goTo(task.board, task.card);
+      modal.value = 'tasks';
     }
     const ref = parseMsgParam(params.get('m'), self.uid);
     if (!ref) return;

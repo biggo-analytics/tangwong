@@ -65,3 +65,15 @@ describe('task search operators', () => {
     expect(r.map((x) => x.c.id)).toEqual(['b', 'a']);
   });
 });
+
+describe('card links', () => {
+  it('builds and reads ?task=board.card', async () => {
+    const { cardLink, parseTaskParam } = await import('../src/ui/tasks/link');
+    expect(cardLink('12', '345', { origin: 'https://x.dev', pathname: '/h/abcdefghij' })).toBe(
+      'https://x.dev/h/abcdefghij?task=12.345',
+    );
+    expect(parseTaskParam('12.345')).toEqual({ board: 12, card: 345 });
+    expect(parseTaskParam('12')).toBeNull();
+    expect(parseTaskParam('a.b')).toBeNull();
+  });
+});

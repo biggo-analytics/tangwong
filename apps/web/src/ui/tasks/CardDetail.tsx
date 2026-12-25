@@ -26,6 +26,7 @@ import {
   toWire,
   useRev,
 } from './data';
+import { cardLink } from './link';
 import { Av, Inline, Lb, PickList, Sheet, say, ui } from './parts';
 
 const n = (id: string) => Number(id);
@@ -946,6 +947,18 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
               onClick={() => tk().send({ t: 'tk.watch', card: n(k.id), on: !k.watch })}
             >
               {k.watch ? 'กำลังติดตาม' : 'ติดตาม'}
+            </button>
+            <button
+              type="button"
+              class="tk-chip"
+              onClick={() => {
+                const url = cardLink(b.id, k.id);
+                const done = () => say('คัดลอกลิงก์การ์ดแล้ว คนในบ้านที่เปิดลิงก์จะเข้าบ้านแล้วเห็นการ์ดนี้');
+                if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, () => say(url));
+                else say(url);
+              }}
+            >
+              แชร์ลิงก์
             </button>
             {edit && (
               <button
