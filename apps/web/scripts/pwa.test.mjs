@@ -48,10 +48,13 @@ test('Spy props use a versioned, size-limited sheet outside the startup shell', 
 });
 
 test('the full privacy table is available offline as versioned, size-limited data', () => {
-  const rows = fs.readdirSync(path.join(dist, 'assets')).find((name) => /^privacy-rows-[\w-]+\.json$/.test(name));
+  const rows = fs.readdirSync(path.join(dist, 'assets')).find((name) => /^privacy-rows-[\w-]+\.txt$/.test(name));
   assert.ok(rows && read('sw.js').includes(`/assets/${rows}`));
   const table = read(`assets/${rows}`);
-  assert.deepEqual(JSON.parse(table), JSON.parse(read('../src/ui/privacy-rows.json')));
+  assert.deepEqual(
+    JSON.parse(new TextDecoder('windows-874', { fatal: true }).decode(table)),
+    JSON.parse(read('../src/ui/privacy-rows.json')),
+  );
   assert.ok(gzipSync(table).length <= 10 * 1024);
 });
 
