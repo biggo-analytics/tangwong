@@ -39,6 +39,8 @@ export const TASK_SCHEMA = `
     uid TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}', at INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS tk_log_card ON tk_log(card, id);
   CREATE INDEX IF NOT EXISTS tk_log_board ON tk_log(board, id);
+  -- the name a person had when they left, kept only while what they wrote stays (ADR 0038)
+  CREATE TABLE IF NOT EXISTS tk_former(uid TEXT PRIMARY KEY, name TEXT NOT NULL) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS tk_fields(id INTEGER PRIMARY KEY AUTOINCREMENT, board INTEGER NOT NULL, name TEXT NOT NULL,
     type TEXT NOT NULL, opts TEXT NOT NULL DEFAULT '[]', front INTEGER NOT NULL DEFAULT 0, pos TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS tk_fields_board ON tk_fields(board, pos);
