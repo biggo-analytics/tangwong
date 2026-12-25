@@ -833,6 +833,37 @@ function ColMenu({ b, c }: { b: Board; c: Board['cols'][number] }) {
         >
           {c.collapsed ? 'ขยายคอลัมน์' : 'ย่อคอลัมน์'}
         </button>
+        {(
+          [
+            ['ก → ฮ', 'title', 1],
+            ['ฮ → ก', 'title', -1],
+            ['วันครบ ใกล้ก่อน', 'due', 1],
+            ['วันครบ ไกลก่อน', 'due', -1],
+          ] as const
+        ).map(([label, by, dir]) => (
+          <button
+            key={label}
+            type="button"
+            disabled={list.length < 2}
+            onClick={() => {
+              tk().sortList(n(c.id), by, dir);
+              say(`เรียงการ์ดในคอลัมน์ “${c.name}” ตาม${by === 'title' ? 'ชื่อ' : 'วันครบ'}แล้ว`);
+              close();
+            }}
+          >
+            เรียงตาม{by === 'title' ? 'ชื่อ' : ''} {label}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => {
+            tk().copyList(n(c.id));
+            say(`คัดลอกคอลัมน์ “${c.name}” แล้ว`);
+            close();
+          }}
+        >
+          คัดลอกคอลัมน์ (พร้อมการ์ด)
+        </button>
         <button type="button" onClick={() => setConfirm(true)}>
           เก็บการ์ดทั้งหมดเข้าคลัง
         </button>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../common';
 import {
   type Board,
+  boards,
   type Card,
   COLORS,
   type Comment,
@@ -12,6 +13,7 @@ import {
   dueState,
   type Field,
   type FieldValue,
+  findBoard,
   fmt,
   fromWire,
   itemDue,
@@ -315,21 +317,35 @@ function CoverPick({ k }: { k: Card }) {
   );
 }
 
-function MovePick({ b, k }: { b: Board; k: Card }) {
+function MovePick({ b: from, k }: { b: Board; k: Card }) {
+  // another board only for the card's maker or this board's admin (the server says tk_not_allowed otherwise)
+  const far = canAdmin(from) || k.createdBy === ME;
+  const [bid, setBid] = useState(from.id);
+  const b = findBoard(bid) ?? from;
   const [cid, setCid] = useState(k.col);
-  const here = b.cards.filter((x) => x.col === k.col);
+  const same = b.id === from.id;
+  const cols = b.cols;
+  const cur = same ? k.col : cols.some((c) => c.id === cid) ? cid : (cols[0]?.id ?? '');
+  const here = from.cards.filter((x) => x.col === k.col);
   const [pos, setPos] = useState(String(here.findIndex((x) => x.id === k.id) + 1));
-  const rest = b.cards.filter((x) => x.col === cid && x.id !== k.id);
+  const rest = b.cards.filter((x) => x.col === cur && x.id !== k.id);
+  useEffect(() => {
+    if (!b.loaded) tk().openBoard(n(b.id));
+  }, [b.id, b.loaded]);
   const go = (where: 'top' | 'bottom' | 'pos') => {
-    const p = where === 'top' ? 0 : where === 'bottom' ? rest.length : Number(pos) - 1;
+    if (!cur) return;
+    const p =
+      where === 'top' ? 0 : where === 'bottom' ? rest.length : Math.min(Math.max(Number(pos) - 1, 0), rest.length);
     const before = rest[p - 1];
     tk().send({
       t: 'tk.card.move',
       id: n(k.id),
-      list: n(cid),
+      list: n(cur),
       ...(where === 'bottom' ? {} : { after: before ? n(before.id) : null }),
     });
     ui.pick.value = null;
+    if (!same) ui.open.value = null;
+    if (!same) say(`ย้ายการ์ดไปบอร์ด “${b.name}” แล้ว ป้ายและค่าฟิลด์ของบอร์ดนี้ไม่ไปด้วย`);
   };
   return (
     <Sheet
@@ -341,7 +357,7 @@ function MovePick({ b, k }: { b: Board; k: Card }) {
             type="button"
             class="btn sm"
             onClick={() => {
-              tk().send({ t: 'tk.card.copy', id: n(k.id), list: n(cid), title: `${k.title} (สำเนา)`.slice(0, 200) });
+              tk().send({ t: 'tk.card.copy', id: n(k.id), list: n(cur), title: `${k.title} (สำเนา)`.slice(0, 200) });
               ui.pick.value = null;
               say('คัดลอกการ์ดแล้ว');
             }}
@@ -354,11 +370,34 @@ function MovePick({ b, k }: { b: Board; k: Card }) {
         </>
       }
     >
+      {far && (
+        <label class="tk-field">
+          บอร์ด
+          <select
+            class="tk-in"
+            value={bid}
+            aria-label="บอร์ดปลายทาง"
+            onChange={(e) => {
+              setBid(e.currentTarget.value);
+              setCid('');
+              setPos('999');
+            }}
+          >
+            {boards.value
+              .filter((x) => x.role !== null || x.id === from.id)
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
       <div class="tk-two">
         <label class="tk-field">
           คอลัมน์
-          <select class="tk-in" value={cid} onChange={(e) => setCid(e.currentTarget.value)}>
-            {b.cols.map((c) => (
+          <select class="tk-in" value={cur} onChange={(e) => setCid(e.currentTarget.value)}>
+            {cols.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -367,7 +406,11 @@ function MovePick({ b, k }: { b: Board; k: Card }) {
         </label>
         <label class="tk-field">
           ลำดับ
-          <select class="tk-in" value={pos} onChange={(e) => setPos(e.currentTarget.value)}>
+          <select
+            class="tk-in"
+            value={same ? pos : String(rest.length + 1)}
+            onChange={(e) => setPos(e.currentTarget.value)}
+          >
             {Array.from({ length: rest.length + 1 }, (_, i) => (
               <option key={`p${i}`} value={String(i + 1)}>
                 {i + 1}
