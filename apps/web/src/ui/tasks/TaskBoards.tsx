@@ -23,6 +23,7 @@ import {
   fmt,
   fmtTs,
   folded,
+  type Hit,
   hits,
   isAdmin,
   isMember,
@@ -42,6 +43,7 @@ import {
   withDetail,
 } from './data';
 import { Av, Avs, Check, Drop, Inline, Lb, PickList, Sheet, say, ui } from './parts';
+import { hasQuery, OPERATOR_HELP, parseQuery, passes, serverText, sorter, wordsMatch } from './query';
 
 const n = (id: string) => Number(id);
 let dragCard: string | null = null;
@@ -471,9 +473,34 @@ function Results() {
   useRev();
   const n = searchCount();
   const f = ui.sf.value;
-  const list = hits().filter(
-    (h) => (!ui.sboard.value || h.bb.id === ui.sboard.value) && visible(h.c, forBoard(f, h.bb, !ui.sboard.value)),
-  );
+  const p = parseQuery(ui.gq.value);
+  const wantArch = p.ops.some((o) => o.key === 'is' && !o.neg && /^(archived|คลัง)$/i.test(o.val));
+  useEffect(() => {
+    if (!wantArch) return;
+    for (const bb of boards.value) if (bb.loaded && !bb.archive) tk().loadArchive(Number(bb.id));
+  }, [wantArch]);
+  const cx = { me: ME, nameOf };
+  const seen = new Set<string>();
+  const cand: Hit[] = [];
+  const add = (h: Hit) => {
+    if (seen.has(h.c.id)) return;
+    seen.add(h.c.id);
+    cand.push(h);
+  };
+  if (p.words.length) for (const h of hits()) add(h);
+  for (const bb of boards.value) {
+    if (!bb.loaded) continue;
+    for (const c of wantArch ? (bb.archive?.cards ?? []) : bb.cards) if (wordsMatch(p, c, bb)) add({ bb, c });
+  }
+  const order = sorter(p);
+  const list = cand
+    .filter(
+      (h) =>
+        (!ui.sboard.value || h.bb.id === ui.sboard.value) &&
+        passes(p, h.c, h.bb, cx) &&
+        visible(h.c, forBoard(f, h.bb, !ui.sboard.value)),
+    )
+    .sort(order ?? (() => 0));
   return (
     <div class="tk-gres">
       <div class="tk-row tk-between">
@@ -518,6 +545,12 @@ function Results() {
         </span>
       </div>
       {ui.sfOpen.value && <SearchFilter />}
+      {!hasQuery(p) || p.ops.length === 0 ? null : (
+        <p class="tk-hint">
+          ตัวดำเนินการ: {p.ops.map((o) => `${o.neg ? '-' : ''}${o.key}:${o.val}`).join(' ')}
+          {p.sort ? ` sort:${p.sort.dir < 0 ? '-' : ''}${p.sort.key}` : ''} · ค้นในบอร์ดที่เปิดไว้และผลจากเซิร์ฟเวอร์
+        </p>
+      )}
       {!list.length && <p class="tk-empty">ไม่พบการ์ด ลองคำอื่น หรือเอาบางเงื่อนไขออก</p>}
       {list.map(({ bb, c }) => (
         <button
@@ -1384,7 +1417,7 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined;
 /** The text goes to the server a moment after the last key; the filters then narrow what comes back. */
 function askServer(q: string) {
   clearTimeout(searchTimer);
-  const t = q.trim().slice(0, 100);
+  const t = serverText(parseQuery(q));
   if (t) searchTimer = setTimeout(() => tk().search(t), 250);
 }
 function SearchBox() {
@@ -1392,7 +1425,8 @@ function SearchBox() {
     <label class="tk-search">
       <Icon name="search" />
       <input
-        placeholder="ค้นทุกการ์ดทุกบอร์ด"
+        placeholder="ค้นทุกการ์ดทุกบอร์ด  เช่น @แพรว due:week -is:done"
+        title={OPERATOR_HELP.map(([a, b]) => `${a}  ${b}`).join('\n')}
         aria-label="ค้นทุกการ์ดทุกบอร์ด"
         value={ui.gq.value}
         onInput={(e) => {

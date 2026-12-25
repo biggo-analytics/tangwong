@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import type { Board, Card } from '../src/ui/tasks/data';
+import { parseQuery, passes, sorter, wordsMatch } from '../src/ui/tasks/query';
+
+const card = (o: Partial<Card>): Card =>
+  ({
+    id: '1',
+    col: '10',
+    title: 'ทาสี',
+    who: [],
+    lbs: [],
+    due: '',
+    done: false,
+    hasDesc: false,
+    ckN: [0, 0],
+    comN: 0,
+    att: [],
+    cover: null,
+    createdAt: 1,
+    activeAt: 1,
+    ...o,
+  }) as Card;
+const board = {
+  name: 'โปรเจกต์ A',
+  labels: [{ id: '5', name: 'หน้าจอ', color: '' }],
+  cols: [{ id: '10', name: 'รอทำ' }],
+} as Board;
+const cx = { me: 'u1', nameOf: (u: string) => (u === 'u1' ? 'ต้น' : 'แพรว'), now: Date.parse('2027-01-05T10:00:00') };
+
+describe('task search operators', () => {
+  it('splits words, operators, quotes, negation and sort', () => {
+    const p = parseQuery('สี @แพรว #หน้าจอ -is:done board:"โปรเจกต์ A" sort:-due');
+    expect(p.words).toEqual(['สี']);
+    expect(p.ops).toEqual([
+      { key: 'who', val: 'แพรว', neg: false },
+      { key: 'label', val: 'หน้าจอ', neg: false },
+      { key: 'is', val: 'done', neg: true },
+      { key: 'board', val: 'โปรเจกต์ A', neg: false },
+    ]);
+    expect(p.sort).toEqual({ key: 'due', dir: -1 });
+  });
+  it('keeps unknown a:b as a word', () => {
+    expect(parseQuery('http://x').words).toEqual(['http://x']);
+  });
+  it('matches people, labels, list, due and has/is', () => {
+    const k = card({ who: ['u2'], lbs: ['5'], due: '2027-01-05', hasDesc: true });
+    const ok = (q: string) => passes(parseQuery(q), k, board, cx);
+    expect(ok('@แพรว')).toBe(true);
+    expect(ok('@ฉัน')).toBe(false);
+    expect(ok('-@ฉัน')).toBe(true);
+    expect(ok('#หน้า label:หน้าจอ')).toBe(true);
+    expect(ok('list:รอ board:โปรเจกต์')).toBe(true);
+    expect(ok('due:today')).toBe(true);
+    expect(ok('due:late')).toBe(false);
+    expect(ok('due:<2027-02-01')).toBe(true);
+    expect(ok('has:desc -has:cover')).toBe(true);
+    expect(ok('is:open -is:done')).toBe(true);
+    expect(ok('is:done')).toBe(false);
+  });
+  it('words must be in title or label; sort orders with empty due last', () => {
+    expect(wordsMatch(parseQuery('หน้าจอ'), card({ lbs: ['5'] }), board)).toBe(true);
+    expect(wordsMatch(parseQuery('ซ่อม'), card({}), board)).toBe(false);
+    const s = sorter(parseQuery('sort:due')) as NonNullable<ReturnType<typeof sorter>>;
+    const r = [{ c: card({ id: 'a' }) }, { c: card({ id: 'b', due: '2027-01-01' }) }].sort(s);
+    expect(r.map((x) => x.c.id)).toEqual(['b', 'a']);
+  });
+});
