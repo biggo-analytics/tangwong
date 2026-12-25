@@ -8339,3 +8339,52 @@ button.aw-row:hover {
     box-shadow: none;
   }
 }
+
+/* a picture in a comment: the thumbnail in the thread, and the one waiting in the composer */
+.bs-pic {
+  display: block;
+  margin-top: 4px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--card-2);
+}
+.bs-pic img {
+  display: block;
+  width: 120px;
+  max-width: 100%;
+  max-height: 90px;
+  object-fit: cover;
+}
+.bs-in {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bs-thumb {
+  position: relative;
+  align-self: flex-start;
+}
+.bs-thumb img {
+  display: block;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.bs-thumb button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 11px;
+  line-height: 1;
+}

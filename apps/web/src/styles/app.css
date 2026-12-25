@@ -5420,3 +5420,16 @@ a.btn {
     top: 106px;
   }
 }
+/* a note that is pictures alone: the picture fills the card */
+.bc.photo .bc-pics.n1 button {
+  aspect-ratio: auto;
+  max-height: 420px;
+}
+.bc.photo .bc-pics.n2 button,
+.bc.photo .bc-pics.n3 button {
+  aspect-ratio: 1;
+}
+.bc.photo .bc-pics.n3 button:first-child {
+  grid-column: 1 / -1;
+  aspect-ratio: 16 / 9;
+}

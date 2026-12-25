@@ -293,8 +293,8 @@ describe('board note text', () => {
     expect(note(` ${'ก\r\n'.repeat(249)}ก `).ok).toBe(true);
   });
 
-  it('rejects empty text and any control character except the line break', () => {
-    expect(note('   \n  ').ok).toBe(false);
+  it('reads blank text as empty (the server wants a picture then) and rejects control characters except the line break', () => {
+    expect(stored('   \n  ')).toBe('');
     for (const c of ['\t', '\u0000', '\u0007', '\u001b', '\u007f', '\u0085']) expect(note(`a${c}b`).ok).toBe(false);
   });
 });
@@ -328,6 +328,20 @@ describe('board note pictures and pins', () => {
     expect(ok({ t: 'note.add', text: 'a', color: 1, pics: [] })).toBe(true);
     expect(ok({ t: 'note.add', text: 'a', color: 1, pics: [id(1), id(2), id(3)] })).toBe(true);
     expect(ok({ t: 'note.add', text: 'a', color: 1, pics: [id(1), id(2), id(3), id(4)] })).toBe(false);
+  });
+
+  it('lets a note or a comment leave the text out when it carries a picture', () => {
+    expect(ok({ t: 'note.add', color: 1, pics: [id(1)] })).toBe(true);
+    expect(ok({ t: 'note.add', text: '', color: 1, pics: [id(1)] })).toBe(true);
+    expect(ok({ t: 'note.comment.add', id: 3, pic: id(2) })).toBe(true);
+    expect(ok({ t: 'note.comment.add', id: 3, text: '', pic: id(2), replyTo: 4 })).toBe(true);
+    expect(ok({ t: 'note.comment.add', id: 3, text: 'a' })).toBe(true);
+  });
+
+  it('takes one comment picture, and only a file id', () => {
+    expect(ok({ t: 'note.comment.add', id: 3, text: 'a', pic: '../x' })).toBe(false);
+    expect(ok({ t: 'note.comment.add', id: 3, text: 'a', pic: [id(1)] })).toBe(false);
+    expect(ok({ t: 'note.comment.add', id: 3, text: 'a', pic: 'f123' })).toBe(false);
   });
 
   it('rejects anything that is not a file id', () => {
@@ -365,7 +379,9 @@ describe('board note hearts and comments', () => {
     expect(r.ok && r.msg.t === 'note.comment.add' ? r.msg.text : null).toBe('หนึ่ง\nสอง');
     expect(add('ก'.repeat(300)).ok).toBe(true);
     expect(add('ก'.repeat(301)).ok).toBe(false);
-    expect(add('   ').ok).toBe(false);
+    // blank is empty: allowed by the schema, and the server then wants a picture
+    const blank = add('   ');
+    expect(blank.ok && blank.msg.t === 'note.comment.add' ? blank.msg.text : null).toBe('');
     expect(add('a\u0007b').ok).toBe(false);
     expect(add('ตอบ', { replyTo: 4 }).ok).toBe(true);
     expect(add('ตอบ', { replyTo: 0 }).ok).toBe(false);

@@ -598,7 +598,11 @@ function Catchup({ house, openTab, members }: Props) {
     ...house.chat.value
       .filter((c) => c.uid !== house.uid && c.scope === 'all')
       .map((c) => ({ at: c.at, title: c.name, body: c.text })),
-    ...house.notes.value.map((n) => ({ at: n.at, title: 'โน้ตบนบอร์ด', body: n.text })),
+    ...house.notes.value.map((n) => ({
+      at: n.at,
+      title: 'โน้ตบนบอร์ด',
+      body: n.text || (n.pics?.length ? 'แปะรูป' : ''),
+    })),
   ]
     .filter((entry) => entry.at > since)
     .sort((a, b) => b.at - a.at)
