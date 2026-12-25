@@ -86,6 +86,8 @@ export const TaskClientSchemas = [
     color: v.optional(colour),
     vis: v.optional(vis),
     members: v.optional(v.pipe(v.array(uid), v.maxLength(200))),
+    /** Echoed back in `tk.board.created` so the screen can tell which board is the new one. */
+    ref: v.optional(text(40)),
   }),
   v.object({
     v: V,
@@ -103,6 +105,7 @@ export const TaskClientSchemas = [
     from: id,
     name: text(TK_NAME_MAX),
     cards: v.optional(v.boolean()),
+    ref: v.optional(text(40)),
   }),
   v.object({ v: V, t: v.literal('tk.board.join'), board: id }),
   v.object({ v: V, t: v.literal('tk.board.leave'), board: id }),
@@ -355,6 +358,8 @@ export interface TkNotice {
 /** SpaceDO to client. */
 export type TaskServerMsg =
   | { v: 1; t: 'tk.boards'; boards: TkBoardSummary[] }
+  /** To the person who made a board (`tk.board.add` or `tk.board.copy`) alone: its id, with their `ref` when they sent one. */
+  | { v: 1; t: 'tk.board.created'; board: number; ref?: string }
   | {
       v: 1;
       t: 'tk.board';

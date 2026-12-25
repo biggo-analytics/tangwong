@@ -277,3 +277,18 @@ it('copies a card to another board without the labels and field values of the fi
   expect(copy.lbs).toEqual([]);
   expect(await rows(house.id, 'SELECT 1 FROM tk_card_labels WHERE card = ?', copy.id)).toEqual([]);
 });
+
+it('tells the person who made a board which one it is, with their reference, and nobody else', async () => {
+  const { ca, cb } = await pair();
+  ca.send({ t: 'tk.board.add', name: 'ใหม่', ref: 'r1' });
+  const made = await ca.next('tk.board.created');
+  expect(made.ref).toBe('r1');
+  const list = await ca.next('tk.boards', (m) => m.boards.some((b) => b.id === made.board));
+  expect(list.boards.find((b) => b.id === made.board)?.name).toBe('ใหม่');
+  ca.send({ t: 'tk.board.copy', from: made.board, name: 'สำเนา' });
+  const copy = await ca.next('tk.board.created');
+  expect(copy.ref).toBeUndefined();
+  expect(copy.board).not.toBe(made.board);
+  await new Promise((r) => setTimeout(r, 100));
+  expect(cb.msgs.filter((m) => m.t === 'tk.board.created')).toEqual([]);
+});

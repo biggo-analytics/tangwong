@@ -641,6 +641,11 @@ export class TaskBoards {
     }
   }
 
+  /** Tell the person who made a board which one it is (the list goes to everyone, this to them alone). */
+  private created(ws: WebSocket, board: number, ref: string | undefined) {
+    this.h.send(ws, { v: 1, t: 'tk.board.created', board, ...(ref === undefined ? {} : { ref }) });
+  }
+
   private err(ws: WebSocket, code: string) {
     this.h.send(ws, { v: 1, t: 'error', code });
   }
@@ -1057,7 +1062,7 @@ export class TaskBoards {
           return id;
         });
         this.refreshLists(id);
-        return;
+        return this.created(ws, id, m.ref);
       }
       case 'tk.board.edit': {
         const b = this.need(ws, uid, m.board, true);
@@ -1111,7 +1116,7 @@ export class TaskBoards {
           return this.err(ws, 'tk_limit');
         const id = this.h.tx(() => this.copyBoard(from, uid, m.name, !!m.cards));
         this.refreshLists(id);
-        return;
+        return this.created(ws, id, m.ref);
       }
       case 'tk.board.join': {
         const b = this.board(m.board);

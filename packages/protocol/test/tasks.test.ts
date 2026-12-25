@@ -32,6 +32,8 @@ describe('task board messages (ADR 0038)', () => {
       { t: 'tk.val.set', card: 1, field: 2, value: null },
       { t: 'tk.notify', kind: 'due', on: false },
       { t: 'tk.search', q: 'บั๊ก' },
+      { t: 'tk.board.add', name: 'x', ref: 'abc' },
+      { t: 'tk.board.copy', from: 1, name: 'x', ref: 'abc' },
       { t: 'tk.com.react', id: 1, emoji: '👍' },
     ];
     for (const m of good) expect(ok(m), JSON.stringify(m)).toBe(true);
@@ -62,6 +64,7 @@ describe('task board messages (ADR 0038)', () => {
       { t: 'tk.val.set', card: 1, field: 1, value: { a: 1 } },
       { t: 'tk.notify', kind: 'other', on: true },
       { t: 'tk.search', q: '' },
+      { t: 'tk.board.add', name: 'x', ref: 'r'.repeat(41) },
       { t: 'tk.com.react', id: 1, emoji: '__proto__' },
       { t: 'tk.com.react', id: 1, emoji: 'toString' },
     ];
