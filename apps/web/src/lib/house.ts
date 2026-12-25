@@ -77,6 +77,7 @@ import {
   viewSocial,
   voteClosedText,
 } from '@tangwong/protocol';
+import type { FeedConfig, FeedLevel } from '@tangwong/protocol/team';
 import { trackEvent, trackMessage } from './analytics';
 import { LiveSocket, readMessage } from './live-socket';
 import { loanText } from './loans';
@@ -452,6 +453,8 @@ export class HouseSession {
   onMeetStroke?: (s: Stroke | null) => void;
   /** The meeting chat (people in the room only), messages not read yet, and whether it is on screen. */
   readonly meetChat = signal<MeetChat[]>([]);
+  /** The GitHub feed of each meeting room I asked about: what it shows, and what reaches me. */
+  readonly feeds = signal<Record<string, { on: boolean; cfg: FeedConfig; level: FeedLevel; admin: boolean }>>({});
   readonly speechEnabled = signal(false);
   readonly speechMode = signal<'cloud' | 'local'>(
     storeGet<string>('tw-speech-mode', 'cloud') === 'local' ? 'local' : 'cloud',
@@ -1665,6 +1668,24 @@ export class HouseSession {
         // an older page goes in front of what is shown; the newest page replaces it
         this.meetChat.value = m.older ? [...m.msgs, ...this.meetChat.value] : m.msgs;
         this.meetChatMore.value = !!m.more;
+        return;
+      case 'mt.chat.card': {
+        if (!this.forMyMeeting(m.zone)) return;
+        // a card with this id is replaced in place; a new one joins the end (no unread count: it is not a person)
+        const have = this.meetChat.value.some((c) => c.id === m.msg.id);
+        this.meetChat.value = have
+          ? this.meetChat.value.map((c) => (c.id === m.msg.id ? m.msg : c))
+          : [...this.meetChat.value, m.msg];
+        return;
+      }
+      case 'mt.feed':
+        this.feeds.value = {
+          ...this.feeds.value,
+          [m.zone ?? MEET_ZONE]: { on: m.on, cfg: m.cfg, level: m.level, admin: m.admin },
+        };
+        return;
+      case 'feed.notice':
+        this.notify(m.title, 'info', {});
         return;
       case 'mt.chat': {
         if (!this.forMyMeeting(m.zone)) return;

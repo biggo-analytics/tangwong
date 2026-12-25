@@ -156,6 +156,10 @@ it('filters by switch and by the three branch modes, and defaults to PR open/mer
   expect(branchWanted(custom, { branch: 'release/1/2', defaultBranch: 'main' })).toBe(false);
   expect(branchWanted(custom, { branch: 'hotfix', defaultBranch: 'main' })).toBe(true);
   expect(branchWanted(custom, { branch: 'main', defaultBranch: 'main' })).toBe(false);
+  // many wildcards are matched in linear time, not by backtracking
+  const greedy = { ...DEFAULT_FEED, branches: 'custom' as const, pattern: '*a*a*a*a*a*a*a*a*b' };
+  expect(branchWanted(greedy, { branch: 'a'.repeat(200), defaultBranch: 'main' })).toBe(false);
+  expect(branchWanted(greedy, { branch: `${'a'.repeat(20)}b`, defaultBranch: 'main' })).toBe(true);
 });
 
 it('merges later events of one ref in place, keeps failing check names together, and gates people by level', () => {

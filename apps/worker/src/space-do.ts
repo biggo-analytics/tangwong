@@ -5024,7 +5024,7 @@ export class SpaceDO extends DurableObject<Env> {
           gh[1],
         )
         .one().n;
-      if (!ok) return 0;
+      if (!ok || !this.feedMember(sub.uid, gh[1]!)) return 0;
     }
     if (sub.muted & PUSH_MUTE.preview) payload = { ...payload, private: true, title: 'ตั้งวง', body: 'มีการแจ้งเตือนใหม่' };
     const status = await sendPush(keys, sub, payload, { ttl, subject: origin });
@@ -5519,8 +5519,9 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   async teamEvent(zone: string, provider: 'trello' | 'github', event: string, feed?: FeedHit) {
-    invalidateTeam(await this.teamHost(), zone, provider, event);
-    if (feed && provider === 'github') this.githubFeed(zone, feed);
+    // a redelivery of the same signed body is not shown again
+    const fresh = invalidateTeam(await this.teamHost(), zone, provider, event);
+    if (fresh && feed && provider === 'github') this.githubFeed(zone, feed);
   }
 
   private feedConfig(zone: string): FeedConfig {
@@ -5634,7 +5635,8 @@ export class SpaceDO extends DurableObject<Env> {
       .toArray()
       .filter((r) => feedForLevel(r.level as FeedLevel, card))
       .map((r) => r.uid);
-    const uids = this.feedMembers(asked);
+    // only people the room's project is still open to
+    const uids = this.feedMembers(asked).filter((u) => this.feedMember(u, zone));
     if (!uids.length) return;
     const payload = this.pushPayload(
       `gh:${zone}:${card.ref}`,
@@ -6043,9 +6045,16 @@ export class SpaceDO extends DurableObject<Env> {
     }
   }
 
-  private feedAdmin(uid: string): boolean {
+  /** The room's project admins (and the house owner) set what the room shows. */
+  private feedAdmin(uid: string, zone: string): boolean {
     const house = this.house();
-    return !!house && (house.owner === uid || this.permsOfUid(uid).has('build'));
+    return !!house && (house.owner === uid || !!readProject(this.sql, zone).access.find((a) => a.uid === uid)?.admin);
+  }
+
+  /** Whoever the room's project is open to: the house owner and the people given access. */
+  private feedMember(uid: string, zone: string): boolean {
+    const house = this.house();
+    return !!house && (house.owner === uid || readProject(this.sql, zone).access.some((a) => a.uid === uid));
   }
 
   private sendFeed(ws: WebSocket, uid: string, zone: string) {
@@ -6062,7 +6071,7 @@ export class SpaceDO extends DurableObject<Env> {
           on,
           cfg: this.feedConfig(zone),
           level: (level as FeedLevel) ?? 'off',
-          admin: this.feedAdmin(uid),
+          admin: this.feedAdmin(uid, zone),
         },
         zone,
       ),
@@ -6118,12 +6127,12 @@ export class SpaceDO extends DurableObject<Env> {
       case 'mt.feed.get':
         return this.sendFeed(ws, me.uid, zone);
       case 'mt.feed.set': {
-        if (!this.feedAdmin(me.uid) || !this.feedOn(zone)) return fail('not_allowed');
+        if (!this.feedAdmin(me.uid, zone) || !this.feedOn(zone)) return fail('not_allowed');
         this.setKv(`feed:${zone}`, JSON.stringify(m.cfg));
         return this.sendFeed(ws, me.uid, zone);
       }
       case 'mt.feed.level': {
-        if (!this.feedOn(zone)) return fail('no_feed');
+        if (!this.feedOn(zone) || !this.feedMember(me.uid, zone)) return fail('no_feed');
         if (m.level === 'off') this.sql.exec('DELETE FROM gh_feed_pref WHERE uid = ? AND zone = ?', me.uid, zone);
         else
           this.sql.exec(

@@ -313,7 +313,33 @@ function parse(event: string, payload: unknown): FeedHit | null {
   }
 }
 
-const globToRegExp = (g: string) => new RegExp(`^${g.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*')}$`);
+/** One path part against a glob where `*` matches any run of characters: linear time, no regular expressions. */
+function partMatches(glob: string, text: string): boolean {
+  let g = 0;
+  let t = 0;
+  let star = -1;
+  let mark = 0;
+  while (t < text.length) {
+    if (g < glob.length && glob[g] === '*') {
+      star = g++;
+      mark = t;
+    } else if (g < glob.length && glob[g] === text[t]) {
+      g++;
+      t++;
+    } else if (star >= 0) {
+      g = star + 1;
+      t = ++mark;
+    } else return false;
+  }
+  while (glob[g] === '*') g++;
+  return g === glob.length;
+}
+/** `*` stays within one path part (release/* matches release/1.2, not release/1/2). */
+const globMatches = (glob: string, branch: string) => {
+  const gp = glob.split('/');
+  const bp = branch.split('/');
+  return gp.length === bp.length && gp.every((part, i) => partMatches(part, bp[i]!));
+};
 /** Does the room want events of this branch? */
 export function branchWanted(cfg: FeedConfig, hit: Pick<FeedHit, 'branch' | 'defaultBranch' | 'pr'>): boolean {
   if (cfg.branches === 'main') return hit.branch === hit.defaultBranch;
@@ -322,7 +348,8 @@ export function branchWanted(cfg: FeedConfig, hit: Pick<FeedHit, 'branch' | 'def
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
-    .some((g) => globToRegExp(g).test(hit.branch));
+    .slice(0, 10)
+    .some((g) => hit.branch.length <= 255 && globMatches(g, hit.branch));
 }
 
 /** Which switch a card belongs to, and so whether the room shows it as it stands. */
