@@ -484,6 +484,12 @@ function HouseShell({ view }: { view: HouseView }) {
       modal.value = 'sched';
       return;
     }
+    if (t.k === 'task') {
+      house.tasks.openBoard(t.board);
+      house.tasks.openCard(t.card);
+      modal.value = 'tasks';
+      return;
+    }
     if (t.k === 'note') {
       house.openNote.value = t.id;
       modal.value = 'board';
@@ -3456,6 +3462,7 @@ function HouseShell({ view }: { view: HouseView }) {
             house={house}
             onClose={() => (pop.value = null)}
             onGo={goNotice}
+            nameOf={(uid) => members.value.find((m) => m.uid === uid)?.name}
             away={
               awayCard.value?.house === house.id
                 ? { count: awayCard.value.rows.length, since: awaySince(awayCard.value.since, Date.now()) }

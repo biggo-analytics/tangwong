@@ -424,7 +424,7 @@ export class HouseSession {
     const allowed = new Set(this.channels.value.map((c) => c.id));
     return this.notices.value.filter((n) => n.target?.k !== 'conv' || !n.target.ch || allowed.has(n.target.ch));
   });
-  readonly unseen = computed(() => unreadCount(this.visibleNotices.value));
+  readonly unseen = computed(() => unreadCount(this.visibleNotices.value) + this.tasks.notices.value.unread);
   /** Rooms left on their default put their messages in the bell too (a choice in the bell's settings). */
   readonly roomNotices = signal(readRoomNotices());
   readonly strokeRev = signal(0);
@@ -1136,6 +1136,7 @@ export class HouseSession {
             reconnect: this.joined,
           });
         if (this.joined) this.tasks.reset();
+        this.tasks.loadNotices();
         this.joined = true;
         this.binPen = m.bin === true;
         const prevSid = this.sid.peek();

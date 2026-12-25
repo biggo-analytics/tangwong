@@ -141,6 +141,20 @@ describe('TaskStore', () => {
     expect(store.handle({ t: 'tk.future' })).toBe(true); // unknown tk.* is ignored, not an error
   });
 
+  it('asks for notices, switches a kind and marks them read', () => {
+    ws.sent = [];
+    store.loadNotices();
+    store.setNotify('due', false);
+    store.markRead([3]);
+    store.markRead();
+    expect(sent().map(({ v: _v, ...m }) => m)).toEqual([
+      { t: 'tk.notices' },
+      { t: 'tk.notify', kind: 'due', on: false },
+      { t: 'tk.notice.read', ids: [3] },
+      { t: 'tk.notice.read' },
+    ]);
+  });
+
   it('reset asks again for what was on screen', () => {
     ws.receive(board());
     ws.receive({

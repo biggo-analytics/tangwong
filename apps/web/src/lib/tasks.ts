@@ -311,6 +311,14 @@ export class TaskStore {
   react(id: number, emoji: string) {
     this.send({ t: 'tk.com.react', id, emoji });
   }
+  /** Ask for my notices (the answer fills `notices`). */
+  loadNotices() {
+    this.send({ t: 'tk.notices' });
+  }
+  /** Switch one kind of notice (and its push) on or off for me; the server answers with the new `off` list. */
+  setNotify(kind: TkNoticeKind, on: boolean) {
+    this.send({ t: 'tk.notify', kind, on });
+  }
   markRead(ids?: number[]) {
     this.send({ t: 'tk.notice.read', ...(ids ? { ids } : {}) });
   }

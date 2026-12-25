@@ -20,7 +20,9 @@ export type NoticeKind =
 export type NoticeTarget =
   | { k: 'conv'; ch?: number; dm?: string; id?: number }
   | { k: 'events' }
-  | { k: 'note'; id: number };
+  | { k: 'note'; id: number }
+  /** A task notice (kept by the server, never saved on this device). */
+  | { k: 'task'; board: number; card: number };
 
 export interface Notice {
   id: number;
@@ -70,6 +72,7 @@ const validTarget = (t: unknown): t is NoticeTarget => {
   const o = t as Record<string, unknown>;
   if (o.k === 'events') return true;
   if (o.k === 'note') return Number.isInteger(o.id);
+  if (o.k === 'task') return Number.isInteger(o.board) && Number.isInteger(o.card);
   return (
     o.k === 'conv' &&
     (o.ch === undefined || Number.isInteger(o.ch)) &&
@@ -120,12 +123,13 @@ export const withoutPerson = (list: readonly Notice[], gone: string): Notice[] =
 
 export const unreadCount = (list: readonly Notice[]) => list.filter((n) => !n.read).length;
 
-export type NoticeFilter = 'all' | 'msg' | 'at' | 'call';
+export type NoticeFilter = 'all' | 'msg' | 'at' | 'call' | 'task';
 
 /** Which filter chips a notice shows under (every notice shows under "all"). */
 export function noticeInFilter(n: Notice, f: NoticeFilter): boolean {
   if (f === 'all') return true;
   if (f === 'msg') return n.kind === 'dm' || n.kind === 'room';
+  if (f === 'task') return false; // task notices come from the server, so they are not in this list
   if (f === 'at') return n.kind === 'mention' || n.kind === 'reply';
   return n.kind === 'knock' || n.kind === 'missed' || n.kind === 'invite';
 }
