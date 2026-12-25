@@ -42,8 +42,8 @@ import { PEN_MAX, PEN_MAX_COORDS } from './pen';
 import { PREFAB_ID } from './prefab';
 import type { RoleDef } from './roles';
 import { type SfuMessage, SfuRequest } from './sfu';
-import { FEED_LEVELS, type FeedConfig, FeedConfigSchema, type FeedLevel } from './team-feed';
 import { TaskClientSchemas, type TaskServerMsg } from './tasks';
+import { FEED_LEVELS, type FeedConfig, FeedConfigSchema, type FeedLevel } from './team-feed';
 
 export * from './item-sizes';
 export * from './journal';

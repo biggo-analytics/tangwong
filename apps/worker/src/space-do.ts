@@ -383,6 +383,7 @@ import {
   subscription,
   subscriptionDeadline,
 } from './subscriptions';
+import { TaskBoards, type TaskMsg } from './tasks';
 import {
   type ConnectReply,
   describeConnections,
@@ -397,7 +398,6 @@ import {
   teamConnect,
 } from './team-connect';
 import { roomTools } from './team-entitlements';
-import { TaskBoards, type TaskMsg } from './tasks';
 import { type TeamRoute, teamStamps } from './team-integrations';
 import { executiveOverview, projectOverview } from './team-overview';
 import {
