@@ -1,5 +1,18 @@
 [
   {
+    "id": "chat-edit",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แก้ไขข้อความของตัวเองในแชท",
+      "กดเมนูข้อความแล้วเลือก \"แก้ไข\" หรือกด ↑ ในช่องข้อความที่ว่าง ใช้ได้ทั้งห้องแชท แชทส่วนตัว และเธรด ทุกคนจะเห็นข้อความใหม่พร้อมป้าย (แก้ไขแล้ว) การค้นหาและลิงก์อัปเดตตาม"
+    ],
+    "en": [
+      "Edit your own chat messages",
+      "Open the message menu and pick Edit, or press ↑ in an empty box. Works in rooms, private chats and threads. Everyone sees the new text marked (edited), and search and links follow."
+    ]
+  },
+  {
     "id": "notify-settings-look",
     "day": null,
     "kind": "improved",
@@ -29,7 +42,10 @@
     "id": "share-above-dock",
     "day": null,
     "kind": "fixed",
-    "th": ["จอที่แชร์ไม่บังปุ่มไมค์แล้ว", "ขยายจอที่เพื่อนแชร์ในหน้าต่างเตี้ย ภาพจะย่อให้พอดีอยู่เหนือแถบปุ่มด้านล่าง"],
+    "th": [
+      "จอที่แชร์ไม่บังปุ่มไมค์แล้ว",
+      "ขยายจอที่เพื่อนแชร์ในหน้าต่างเตี้ย ภาพจะย่อให้พอดีอยู่เหนือแถบปุ่มด้านล่าง"
+    ],
     "en": [
       "A shared screen no longer covers the mic button",
       "Enlarging a shared screen in a short window now fits the picture above the bottom bar."
@@ -416,7 +432,10 @@
     "id": "viewer-first-key",
     "day": null,
     "kind": "fixed",
-    "th": ["กดลูกศรเปลี่ยนรูปได้ทันที", "เมื่อเปิดรูปจากแชท ปุ่มลูกศรและ Esc ทำงานตั้งแต่หน้าต่างดูรูปเปิดขึ้น จึงไม่ต้องกดซ้ำ"],
+    "th": [
+      "กดลูกศรเปลี่ยนรูปได้ทันที",
+      "เมื่อเปิดรูปจากแชท ปุ่มลูกศรและ Esc ทำงานตั้งแต่หน้าต่างดูรูปเปิดขึ้น จึงไม่ต้องกดซ้ำ"
+    ],
     "en": [
       "Navigate chat pictures immediately",
       "The picture viewer now responds to the arrow keys and Escape as soon as it opens."
@@ -478,7 +497,10 @@
     "id": "chat-older-scroll",
     "day": null,
     "kind": "fixed",
-    "th": ["อ่านแชทย้อนหลังได้ต่อเนื่อง", "เมื่อเลื่อนขึ้นเพื่ออ่านข้อความเก่า แชทจะรักษาตำแหน่งที่กำลังอ่านไว้แม้หน้าต่างเปลี่ยนขนาดระหว่างโหลด"],
+    "th": [
+      "อ่านแชทย้อนหลังได้ต่อเนื่อง",
+      "เมื่อเลื่อนขึ้นเพื่ออ่านข้อความเก่า แชทจะรักษาตำแหน่งที่กำลังอ่านไว้แม้หน้าต่างเปลี่ยนขนาดระหว่างโหลด"
+    ],
     "en": [
       "Keep your place in chat history",
       "When you scroll up to read older messages, the chat keeps your place even if the window changes size while the messages load."
@@ -696,7 +718,10 @@
     "id": "pip-with-music",
     "day": null,
     "kind": "fixed",
-    "th": ["หน้าต่างลอยขึ้นได้แม้เปิดเพลงอยู่", "เปิดไมค์หรือกล้องไว้แล้วสลับไปแท็บอื่น หน้าต่างลอยจะขึ้นมาให้เหมือนเดิม แม้กำลังฟังเพลงในบ้านอยู่"],
+    "th": [
+      "หน้าต่างลอยขึ้นได้แม้เปิดเพลงอยู่",
+      "เปิดไมค์หรือกล้องไว้แล้วสลับไปแท็บอื่น หน้าต่างลอยจะขึ้นมาให้เหมือนเดิม แม้กำลังฟังเพลงในบ้านอยู่"
+    ],
     "en": [
       "The mini window opens while music plays",
       "With your mic or camera on, switching to another tab opens the mini window again, even while the house music is playing."
@@ -758,7 +783,10 @@
     "id": "spy-accuse-again",
     "day": null,
     "kind": "fixed",
-    "th": ["สายลับ: กล่าวหาคนเดิมซ้ำได้", "ในเกมสายลับ คนที่เคยถูกกล่าวหาแล้วไม่ผ่านเสียงข้างมาก ถูกกล่าวหาอีกครั้งในรอบเดียวกันได้"],
+    "th": [
+      "สายลับ: กล่าวหาคนเดิมซ้ำได้",
+      "ในเกมสายลับ คนที่เคยถูกกล่าวหาแล้วไม่ผ่านเสียงข้างมาก ถูกกล่าวหาอีกครั้งในรอบเดียวกันได้"
+    ],
     "en": [
       "Spy: accuse the same person again",
       "In Spy, a player whose accusation did not get a majority can be accused again in the same round."
@@ -781,7 +809,10 @@
     "id": "fix-walk-under-tables",
     "day": null,
     "kind": "fixed",
-    "th": ["โต๊ะกันทางเดินทั้งตัวแล้ว", "ตัวละครเดินทะลุหรือลอดใต้โต๊ะและโต๊ะทำงานไม่ได้อีก ต้องเดินอ้อมเหมือนเฟอร์นิเจอร์ชิ้นอื่น"],
+    "th": [
+      "โต๊ะกันทางเดินทั้งตัวแล้ว",
+      "ตัวละครเดินทะลุหรือลอดใต้โต๊ะและโต๊ะทำงานไม่ได้อีก ต้องเดินอ้อมเหมือนเฟอร์นิเจอร์ชิ้นอื่น"
+    ],
     "en": [
       "Tables now block the whole table top",
       "You can no longer walk through or under a table or desk: go around it like any other furniture."
@@ -791,7 +822,10 @@
     "id": "fix-night-rooms-light",
     "day": null,
     "kind": "fixed",
-    "th": ["กลางคืนทุกห้องสว่างเท่ากับใต้ถุน", "ห้องที่สร้างเองและทางเดินไม่มืดกว่าชั้นใต้ถุนตอนกลางคืนอีกแล้ว มีแค่ลานนอกบ้านที่ยังมืด"],
+    "th": [
+      "กลางคืนทุกห้องสว่างเท่ากับใต้ถุน",
+      "ห้องที่สร้างเองและทางเดินไม่มืดกว่าชั้นใต้ถุนตอนกลางคืนอีกแล้ว มีแค่ลานนอกบ้านที่ยังมืด"
+    ],
     "en": [
       "Every room is as bright as the space under the house at night",
       "Rooms you build and their corridors are no longer darker than the space under the house after dark. Only the yard outside stays dark."
@@ -814,7 +848,10 @@
     "id": "pip-mic-white",
     "day": null,
     "kind": "fixed",
-    "th": ["ปุ่มไมค์ในหน้าต่างลอยอ่านง่ายขึ้น", "เมื่อเปิดไมค์ ไอคอน คำว่า “ปิดไมค์” และเวลาบนปุ่มสีเขียวในหน้าต่างลอยเป็นสีขาว"],
+    "th": [
+      "ปุ่มไมค์ในหน้าต่างลอยอ่านง่ายขึ้น",
+      "เมื่อเปิดไมค์ ไอคอน คำว่า “ปิดไมค์” และเวลาบนปุ่มสีเขียวในหน้าต่างลอยเป็นสีขาว"
+    ],
     "en": [
       "The mic button in the pop-out window is easier to read",
       "While the mic is on, the icon, the word “ปิดไมค์” and the time on the green button in the pop-out window are white."
@@ -1253,7 +1290,10 @@
     "id": "meeting-mute-after-calls",
     "day": "2026-12-18",
     "kind": "fixed",
-    "th": ["วางสายแล้วไมค์กลับสู่สถานะเดิม", "ถ้าปิดไมค์ในห้องประชุมไว้ก่อนรับสาย เมื่อวางสายแล้วไมค์ในห้องจะยังปิดอยู่"],
+    "th": [
+      "วางสายแล้วไมค์กลับสู่สถานะเดิม",
+      "ถ้าปิดไมค์ในห้องประชุมไว้ก่อนรับสาย เมื่อวางสายแล้วไมค์ในห้องจะยังปิดอยู่"
+    ],
     "en": [
       "Your meeting stays muted after a call",
       "If you mute your microphone in a meeting before taking a call, it stays muted when you hang up."
@@ -1289,7 +1329,10 @@
     "id": "house-tour",
     "day": "2026-12-18",
     "kind": "new",
-    "th": ["พาชมบ้านก่อนเข้าเล่น", "หน้าแรกพาไปรู้จักบ้านพิกเซลและกิจกรรมที่ทำกับเพื่อนได้ ลองดูตัวอย่างการเปลี่ยนคำพูดเป็นงานก่อนเข้าห้องประชุม"],
+    "th": [
+      "พาชมบ้านก่อนเข้าเล่น",
+      "หน้าแรกพาไปรู้จักบ้านพิกเซลและกิจกรรมที่ทำกับเพื่อนได้ ลองดูตัวอย่างการเปลี่ยนคำพูดเป็นงานก่อนเข้าห้องประชุม"
+    ],
     "en": [
       "Take a look around before joining",
       "The home page introduces the pixel house and things you can do together. See how a spoken update becomes an editable task before you join a meeting."
@@ -1351,7 +1394,10 @@
     "id": "desk-notes",
     "day": "2026-12-18",
     "kind": "new",
-    "th": ["ฝากโน้ตไว้บนโต๊ะของเพื่อน", "เลือกโต๊ะที่มีเจ้าของแล้วเขียนโน้ตให้ทุกคนในบ้านเห็น หรือจดเตือนตัวเองแบบส่วนตัวที่มีแค่คุณอ่านได้"],
+    "th": [
+      "ฝากโน้ตไว้บนโต๊ะของเพื่อน",
+      "เลือกโต๊ะที่มีเจ้าของแล้วเขียนโน้ตให้ทุกคนในบ้านเห็น หรือจดเตือนตัวเองแบบส่วนตัวที่มีแค่คุณอ่านได้"
+    ],
     "en": [
       "Leave a note on a friend’s desk",
       "Choose a claimed desk and leave a note everyone in the house can read, or write a private reminder only you can see."
@@ -1374,7 +1420,10 @@
     "id": "house-floors",
     "day": "2026-12-17",
     "kind": "new",
-    "th": ["ขึ้นลิฟต์ไปสำรวจมุมใหม่ในบ้าน", "แวะขึ้นชั้นสอง ไปนั่งเล่นบนดาดฟ้า หรือเดินดูสวนหลังบ้าน เลือกมุมที่ชอบแล้วชวนเพื่อนมาเจอกัน"],
+    "th": [
+      "ขึ้นลิฟต์ไปสำรวจมุมใหม่ในบ้าน",
+      "แวะขึ้นชั้นสอง ไปนั่งเล่นบนดาดฟ้า หรือเดินดูสวนหลังบ้าน เลือกมุมที่ชอบแล้วชวนเพื่อนมาเจอกัน"
+    ],
     "en": [
       "Explore new corners of the house",
       "Take the lift upstairs, visit the rooftop or head to the back garden. Pick a favourite spot and invite friends to meet you there."
@@ -1384,7 +1433,10 @@
     "id": "desk-nameplates",
     "day": "2026-12-17",
     "kind": "improved",
-    "th": ["รู้ว่าโต๊ะไหนเป็นของใคร", "โต๊ะที่มีเจ้าของแล้วมีป้ายชื่อไม้ติดที่ขอบโต๊ะ มองหาที่นั่งของเพื่อนได้จากแผนที่"],
+    "th": [
+      "รู้ว่าโต๊ะไหนเป็นของใคร",
+      "โต๊ะที่มีเจ้าของแล้วมีป้ายชื่อไม้ติดที่ขอบโต๊ะ มองหาที่นั่งของเพื่อนได้จากแผนที่"
+    ],
     "en": [
       "Find your friends’ desks by name",
       "A wooden nameplate on the edge of each claimed desk helps you find where your friends sit on the map."
@@ -1394,7 +1446,10 @@
     "id": "office-view",
     "day": "2026-12-17",
     "kind": "new",
-    "th": ["ลองเดินชมออฟฟิศแบบสามมิติ", "สลับมุมมองเป็นออฟฟิศสามมิติแล้วคลิกพื้นเพื่อเดินไปหาเพื่อน หรือใช้ปุ่ม W A S D เพื่อควบคุมทิศทาง"],
+    "th": [
+      "ลองเดินชมออฟฟิศแบบสามมิติ",
+      "สลับมุมมองเป็นออฟฟิศสามมิติแล้วคลิกพื้นเพื่อเดินไปหาเพื่อน หรือใช้ปุ่ม W A S D เพื่อควบคุมทิศทาง"
+    ],
     "en": [
       "Walk through the office in 3D",
       "Switch to the 3D office view and click the floor to walk over to a friend. You can also move with the W, A, S and D keys."
@@ -1404,7 +1459,10 @@
     "id": "spy-last-guess",
     "day": "2026-12-17",
     "kind": "improved",
-    "th": ["สายลับยังมีโอกาสพลิกเกม", "ถ้าเพื่อนโหวตจับสายลับได้ สายลับยังมีโอกาสทายสถานที่ก่อนเฉลย ทายถูกก็ชนะได้แม้ถูกจับแล้ว"],
+    "th": [
+      "สายลับยังมีโอกาสพลิกเกม",
+      "ถ้าเพื่อนโหวตจับสายลับได้ สายลับยังมีโอกาสทายสถานที่ก่อนเฉลย ทายถูกก็ชนะได้แม้ถูกจับแล้ว"
+    ],
     "en": [
       "One last guess for the spy",
       "If the group catches the spy in a vote, the spy gets a chance to guess the location before it’s revealed. A correct guess still wins the round."
@@ -1427,7 +1485,10 @@
     "id": "playing-status",
     "day": "2026-12-17",
     "kind": "fixed",
-    "th": ["ปิดโต๊ะแล้วป้ายกำลังเล่นหายทันที", "เมื่อปิดหน้าต่างเกม ป้ายกำลังเล่นจะหายไปแม้ตัวละครยังนั่งอยู่ที่โต๊ะ เพื่อนจึงเห็นสถานะล่าสุดของคุณ"],
+    "th": [
+      "ปิดโต๊ะแล้วป้ายกำลังเล่นหายทันที",
+      "เมื่อปิดหน้าต่างเกม ป้ายกำลังเล่นจะหายไปแม้ตัวละครยังนั่งอยู่ที่โต๊ะ เพื่อนจึงเห็นสถานะล่าสุดของคุณ"
+    ],
     "en": [
       "Your playing status clears when you close a game",
       "Close the game window and the playing label disappears, even if your avatar is still seated at the table."

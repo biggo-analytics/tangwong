@@ -463,6 +463,10 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
       .some((c) => c.name === 'pic');
     if (!has) sql.exec("ALTER TABLE note_comments ADD COLUMN pic TEXT NOT NULL DEFAULT ''");
   },
+  // a message its writer changed: when (shown as "edited"); the search index follows the new text
+  `CREATE TABLE IF NOT EXISTS msg_edit(kind TEXT NOT NULL, id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(kind, id)) WITHOUT ROWID;
+   CREATE TRIGGER IF NOT EXISTS chat_fts_au AFTER UPDATE OF text ON chat BEGIN INSERT INTO chat_fts(chat_fts, rowid, text) VALUES ('delete', old.id, old.text); INSERT INTO chat_fts(rowid, text) VALUES (new.id, new.text); END;
+   CREATE TRIGGER IF NOT EXISTS dm_fts_au AFTER UPDATE OF text ON dm BEGIN INSERT INTO dm_fts(dm_fts, rowid, text) VALUES ('delete', old.id, old.text); INSERT INTO dm_fts(rowid, text) VALUES (new.id, new.text); END;`,
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);

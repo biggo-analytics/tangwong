@@ -506,6 +506,8 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('msg.save'), ...MsgTarget, on: v.boolean() }),
   v.object({ v: V, t: v.literal('msg.unread'), ...MsgTarget }),
   v.object({ v: V, t: v.literal('msg.del'), ...MsgTarget }),
+  /** Change the text of my own message (same checks as posting). Everyone who can read it sees the new text and "edited". */
+  v.object({ v: V, t: v.literal('msg.edit'), ...MsgTarget, text: msgBody }),
   /**
    * Older or newer messages of one conversation (`ch`/`dm` as above). `before`/`after` = a message id to page from,
    * `around` = a page that contains that message (for a link or a search hit); none of them = the latest page.
@@ -1189,6 +1191,8 @@ export interface ChatMsg {
   also?: boolean;
   /** Replies to this message (left out when there are none). */
   th?: ThreadSummary;
+  /** When its writer last changed the text (left out when never). */
+  edited?: number;
 }
 export interface ThreadSummary {
   n: number;
@@ -1275,6 +1279,7 @@ export interface DmMsg {
   parent?: number;
   also?: boolean;
   th?: ThreadSummary;
+  edited?: number;
 }
 /** One private conversation as its owner sees it: the other person, the last message and how many are unread. */
 export interface DmSummary {
@@ -1621,6 +1626,8 @@ export type SpaceServerMsg =
   | { v: 1; t: 'chat.notify'; items: RoomNotify[] }
   /** Reactions of one message changed (whole set again). `dm` is the other person, from the receiver's side. */
   | { v: 1; t: 'msg.rx'; ch?: number; dm?: string; id: number; rx: Reactions }
+  /** A message's writer changed its text (`edited` = when). `dm` is the other person, from the receiver's side. */
+  | { v: 1; t: 'msg.edited'; ch?: number; dm?: string; id: number; text: string; edited: number }
   /** The pinned messages of one conversation (sent when it is opened and whenever a pin changes). */
   | { v: 1; t: 'pins'; ch?: number; dm?: string; pins: Pin[] }
   /** This person's saved messages and unread markers (only to their own screens). */

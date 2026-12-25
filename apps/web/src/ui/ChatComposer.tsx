@@ -75,6 +75,8 @@ export function Composer(props: {
   /** Where attached files are announced: a room, or a private chat (`dm`: the other person), and/or a thread. */
   where?: { ch?: number; dm?: string; parent?: number };
   autoFocus?: boolean;
+  /** ↑ in an empty box: edit my last message. */
+  onEditLast?: () => void;
   extra?: ComponentChildren;
   apiRef?: { current: ComposerApi | null };
   onSend: (text: string) => void;
@@ -190,6 +192,19 @@ export function Composer(props: {
         e.stopPropagation();
         return setMention(null);
       }
+    }
+    if (
+      e.key === 'ArrowUp' &&
+      !text &&
+      files.length === 0 &&
+      !e.shiftKey &&
+      !e.altKey &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      props.onEditLast
+    ) {
+      e.preventDefault();
+      return props.onEditLast();
     }
     const mod = e.metaKey || e.ctrlKey;
     if (mod) {
