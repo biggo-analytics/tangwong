@@ -12,6 +12,7 @@ import { clock, storeGet, storeSet } from '../lib/util';
 import { imagesOf } from '../lib/viewer';
 import { STATUS_HEX, STATUS_TEXT } from '../world/engine';
 import { ensurePerson } from '../world/people';
+import '../styles/near-chat.css';
 import { EmojiPicker, Ico, type MenuItem, MessageMenu, PinBar, quote, ReactionBar } from './ChatActions';
 import { Composer, type ComposerApi } from './ChatComposer';
 import { FilesLinks, SearchPane, SearchResults, useSearch } from './ChatFind';
@@ -229,6 +230,48 @@ function ForwardDialog(props: {
   );
 }
 
+/** "ส่งถึง: [face] ตุ่น … (2 คน)", live as people walk in and out of range; red when nobody is near. */
+function NearTo({
+  people,
+  pid,
+}: {
+  people: { uid: string; name: string; sid: number }[];
+  pid: (uid: string, name: string) => string;
+}) {
+  if (!people.length)
+    return (
+      <p class="near-to none" role="status">
+        ไม่มีใครอยู่ใกล้คุณ ข้อความจะไม่ถึงใคร
+      </p>
+    );
+  return (
+    <p class="near-to" role="status">
+      <span>ส่งถึง:</span>
+      {people.map((p) => (
+        <span class="nwho" key={p.sid}>
+          <Portrait pid={pid(p.uid, p.name)} />
+          {p.name}
+        </span>
+      ))}
+      <span>({people.length} คน)</span>
+    </p>
+  );
+}
+
+/** "ถึง N คน" on a message to the people nearby; a tap shows who got it. */
+function NearReach({ to, self, nameOf }: { uid: string; to: string[]; self: string; nameOf: (uid: string) => string }) {
+  const [open, setOpen] = useState(false);
+  const names = to.map((u) => (u === self ? 'คุณ' : nameOf(u)));
+  return (
+    <>
+      <button type="button" class="near-reach" aria-expanded={open} onClick={() => setOpen(!open)}>
+        ถึง {to.length} คน
+      </button>
+      {open && <div class="near-reached">{names.length ? `ส่งถึง: ${names.join(', ')}` : 'ไม่มีใครได้รับ'}</div>}
+    </>
+  );
+}
+
 export function ChatPanel({
   house,
   members: everyone,
@@ -393,8 +436,18 @@ export function ChatPanel({
       : sel?.k === 'room'
         ? sel.id
           ? (house.roomChat.value[sel.id] ?? [])
-          : house.chat.value
+          : scope === 'near'
+            ? house.nearChat.value
+            : house.chat.value.filter((m) => m.scope !== 'near')
         : [];
+  const nearView = sel?.k === 'room' && !sel.id && scope === 'near';
+  const reach = house.nearTo.value;
+  useEffect(() => {
+    house.nearAim.value = nearView;
+    return () => {
+      house.nearAim.value = false;
+    };
+  }, [nearView]);
   // to the bottom when a conversation opens or a newer message arrives; not when older pages are added above
   const lastShown = useRef<{ key: string | null; id: number }>({ key: null, id: 0 });
   const anchor = useRef<{ h: number; top: number } | null>(null);
@@ -931,10 +984,10 @@ export function ChatPanel({
         <Portrait pid={pidOf(m.uid, name)} />
         <div>
           <b>{m.uid === self.uid ? 'คุณ' : name}</b>
-          <time>
-            {clock(m.at)}
-            {m.scope === 'near' ? ' · คนใกล้ ๆ' : ''}
-          </time>
+          <time>{clock(m.at)}</time>
+          {m.scope === 'near' && 'to' in m && Array.isArray(m.to) && (
+            <NearReach uid={m.uid} to={m.to} self={self.uid} nameOf={nameOf} />
+          )}
           {pinnedIds.has(m.id) && (
             <span class="pinned" title="ปักหมุดไว้">
               <Ico n="pin" />
@@ -1328,9 +1381,12 @@ export function ChatPanel({
                     ทั้งบ้าน
                   </button>
                   <button type="button" aria-pressed={scope === 'near'} onClick={() => setScope('near')}>
-                    คนใกล้ ๆ
+                    คนใกล้ ๆ · {reach.length}
                   </button>
                 </fieldset>
+              )}
+              {nearView && (
+                <p class="near-note">ข้อความคนใกล้ ๆ ไม่ถูกเก็บ รีโหลดหน้าแล้วจะหาย และคนที่เดินมาทีหลังจะไม่เห็นข้อความก่อนหน้า</p>
               )}
               <PinBar
                 pins={pinsHere}
@@ -1364,7 +1420,7 @@ export function ChatPanel({
         )}
         {!convSearch && tab === 'msgs' && (
           <>
-            <ol ref={list} aria-live="polite" onScroll={more}>
+            <ol ref={list} aria-live="polite" onScroll={more} class={nearView ? 'near' : undefined}>
               {meta?.loading && !meta.newer && (
                 <li class="sys loading" aria-busy="true">
                   กำลังโหลด…
@@ -1376,7 +1432,9 @@ export function ChatPanel({
                     ? `ยังไม่มีข้อความ ข้อความส่วนตัวนี้เห็นกันแค่คุณกับ ${peerName}`
                     : current
                       ? `ห้องนี้ยังไม่มีข้อความ เห็นได้เฉพาะ ${current.members.length} คนที่เลือกไว้และผู้ดูแลบ้าน`
-                      : 'ยังไม่มีข้อความ ทักทายเพื่อนในบ้านได้เลย'}
+                      : nearView
+                        ? 'ยังไม่มีข้อความคนใกล้ ๆ'
+                        : 'ยังไม่มีข้อความ ทักทายเพื่อนในบ้านได้เลย'}
                 </li>
               )}
               {lines.map((m, idx) => {
@@ -1402,6 +1460,7 @@ export function ChatPanel({
                 </li>
               )}
             </ol>
+            {nearView && <NearTo people={reach} pid={pidOf} />}
             <Composer
               key={key}
               house={house}
@@ -1413,12 +1472,15 @@ export function ChatPanel({
                   : sel.id
                     ? `ข้อความถึง # ${roomName}`
                     : scope === 'near'
-                      ? 'ข้อความถึง คนใกล้ ๆ'
+                      ? reach.length
+                        ? 'ข้อความถึง คนใกล้ ๆ'
+                        : 'ไม่มีใครอยู่ใกล้'
                       : 'ข้อความถึง # ห้องรวม'
               }
               people={everyone.filter((p) => p.uid !== self.uid && (isDm ? p.uid === sel.uid : mentionable(p)))}
               all={!isDm}
-              attach
+              attach={!nearView}
+              blocked={nearView && reach.length === 0}
               where={isDm ? { dm: sel.uid } : sel.k === 'room' && sel.id ? { ch: sel.id } : undefined}
               autoFocus
               apiRef={composerApi}

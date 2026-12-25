@@ -579,7 +579,7 @@ const toDecor = (r: DecorRow): Decor => ({
   by: r.by,
   at: r.at,
 });
-type ChatRow = Omit<ChatMsg, 'file' | 'ch' | 'rx' | 'parent' | 'also' | 'th'> & {
+type ChatRow = Omit<ChatMsg, 'file' | 'ch' | 'rx' | 'parent' | 'also' | 'th' | 'to'> & {
   file: string | null;
   ch?: number;
   parent?: number | null;
@@ -2441,6 +2441,7 @@ export class SpaceDO extends DurableObject<Env> {
   // ---------- house journal ----------
   // The common case after the first public message costs no extra SQL. After hibernation the journal is authoritative.
   private readonly chatDay = new WeakMap<WebSocket, number>();
+  private nearSeq = 0;
 
   // Separate keys let us list only the badges people chose to show, without reading other members' journals.
   private journal(uid: string): HouseJournal {
@@ -7020,6 +7021,20 @@ export class SpaceDO extends DurableObject<Env> {
     }
   }
 
+  /** Pass a message to the people who hear its writer right now (and echo it to them), without storing anything. */
+  private nearChat(me: Peer, text: string, now: number) {
+    const everyone = this.peers();
+    const audience = planAudience(me, everyone, this.audiencePlan);
+    const to = new Set<string>();
+    for (let i = 0; i < everyone.length; i++)
+      if (audience[i] && everyone[i]!.p.uid !== me.uid) to.add(everyone[i]!.p.uid);
+    // not stored, so no row id: a negative one from the clock, unlike any stored (positive) id
+    const id = -(now * 1000 + (this.nearSeq++ % 1000));
+    const msg: ChatMsg = { id, uid: me.uid, name: me.name, text, scope: 'near', at: now, to: [...to] };
+    const out = JSON.stringify({ v: 1, t: 'chat', msg } satisfies SpaceServerMsg);
+    for (let i = 0; i < everyone.length; i++) if (audience[i]) this.sendRaw(everyone[i]!.ws, out);
+  }
+
   /** The message a client named, if it exists and `uid` may see it; chat messages must be in the shared history. */
   private findMsg(uid: string, t: { ch?: number; dm?: string; id: number }) {
     if (t.dm !== undefined) {
@@ -8031,6 +8046,9 @@ export class SpaceDO extends DurableObject<Env> {
             return this.send(ws, { v: 1, t: 'error', code: 'no_message' });
         }
         const scope = room || m.parent ? 'all' : m.scope;
+        // A message to the people nearby is passed on and forgotten: it is not stored, has no history and no
+        // message actions. Its id is negative so it can never be the id of a stored message.
+        if (scope === 'near') return this.nearChat(me, m.text, now);
         const row = this.sql
           .exec<{ id: number }>(
             'INSERT INTO chat(uid, name, text, scope, at, ch, parent, also) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
@@ -8054,13 +8072,6 @@ export class SpaceDO extends DurableObject<Env> {
         if (room) msg.ch = room.id;
         if (m.parent) Object.assign(msg, { parent: m.parent, ...(m.also ? { also: true } : {}) });
         const out: SpaceServerMsg = { v: 1, t: 'chat', msg };
-        if (scope === 'near') {
-          const text = JSON.stringify(out);
-          const everyone = this.peers();
-          const audience = planAudience(me, everyone, this.audiencePlan);
-          for (let i = 0; i < everyone.length; i++) if (audience[i]) this.sendRaw(everyone[i]!.ws, text);
-          return;
-        }
         this.tellChannel(room, out);
         this.afterPost(
           'c',

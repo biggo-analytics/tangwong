@@ -74,6 +74,7 @@ export type {
 } from './monitor';
 export * from './move';
 export * from './music';
+export * from './near';
 export * from './pen';
 export * from './prefab';
 export * from './push';
@@ -1189,6 +1190,11 @@ export interface ChatMsg {
   also?: boolean;
   /** Replies to this message (left out when there are none). */
   th?: ThreadSummary;
+  /**
+   * Only on a message to the people nearby (`scope: 'near'`), which is never stored: the uids it reached when it was
+   * sent, not counting the writer. Its `id` is negative and belongs to this session only.
+   */
+  to?: string[];
 }
 export interface ThreadSummary {
   n: number;

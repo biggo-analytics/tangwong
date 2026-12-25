@@ -260,6 +260,12 @@ export class HouseSession {
   readonly sid = signal(0);
   readonly roster = signal<PeerInfo[]>([]);
   readonly chat = signal<ChatMsg[]>([]);
+  /** Messages to the people nearby: kept only in this tab (the server stores none), newest last. */
+  readonly nearChat = signal<ChatMsg[]>([]);
+  /** The people a message to the people nearby would reach right now (the map engine keeps it up to date). */
+  readonly nearTo = signal<{ uid: string; name: string; sid: number }[]>([]);
+  /** The chat is aimed at the people nearby: the map shows how far that reaches. */
+  readonly nearAim = signal(false);
   /** Chat rooms this person can see, and the messages of each room once it was opened. */
   readonly channels = signal<Channel[]>([]);
   /** Furniture placed in the house. */
@@ -1349,6 +1355,12 @@ export class HouseSession {
         this.asks.delete(m.req);
         return;
       case 'chat': {
+        if (m.msg.scope === 'near') {
+          this.nearChat.value = [...this.nearChat.value, m.msg].slice(-MAX_LOADED);
+          const e = [...this.ents.values()].find((x) => x.uid === m.msg.uid);
+          if (e) e.say = { text: plain(m.msg.text).slice(0, 60), until: performance.now() + 5000 };
+          return;
+        }
         if (m.msg.parent) {
           this.addReply(m.msg.ch ? `room:${m.msg.ch}` : 'room:0', m.msg);
           if (!m.msg.also) return;
