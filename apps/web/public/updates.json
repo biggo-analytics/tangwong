@@ -75,6 +75,19 @@
     ]
   },
   {
+    "id": "sfu-test-watchdog",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "การทดสอบห้องประชุมหลายคนบอกจุดที่ค้าง",
+      "ปรับการทดสอบห้องประชุมหลายคนให้หยุดเองและบอกว่าค้างที่ขั้นไหน หากช้าเกินกำหนด จะได้หาสาเหตุได้เร็วขึ้น ไม่กระทบการใช้งานจริง"
+    ],
+    "en": [
+      "The many-person meeting test says where it stalls",
+      "The test for meetings with many people now stops by itself and names the step it was on when it runs too long, so a slow run is easier to trace. Nothing changes in the app."
+    ]
+  },
+  {
     "id": "meeting-feed-members-only",
     "day": null,
     "kind": "fixed",
