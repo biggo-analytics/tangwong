@@ -68,6 +68,7 @@ import type { DecorHooks } from './Decorate';
 import { DecorUndoBar, MoveBar } from './DecorBars';
 import { DeskInbox, DeskNote } from './DeskNote';
 import { DeskCard, DeskEditPanel, DeskToolbar } from './Desks';
+import { FxBadge } from './FxBadge';
 import { GameInviteLayer } from './GameInvite';
 import { GamesModal } from './Games';
 import { BreakModal, HelpModal } from './HouseHelp';
@@ -103,10 +104,11 @@ import { SpotPicker } from './SpotPicker';
 import { TablePicker, TableRulesModal, TablesModal } from './Tables';
 import { Joystick } from './Touch';
 import { chooseDisplay, houseDisplay, ViewPicker } from './ViewPicker';
-import { FxBadge, VoicePop } from './Voice';
 import { VolumeMixer } from './VolumeMixer';
 
 // shown once per person (the tour) or once per visit (the away card): fetched, with their CSS, only when about to show
+// the voice settings panel and its look load when it is first opened
+const VoicePop = lazyOf(() => import('./Voice').then((m) => m.VoicePop), null);
 const Tour = lazyOf(() => import('./Tour').then((m) => m.Tour), null);
 const AwayCard = lazyOf(() => import('./AwayCard').then((m) => m.AwayCard), null);
 const Subscription = lazyOf(() => import('./Subscription').then((m) => m.Subscription));
