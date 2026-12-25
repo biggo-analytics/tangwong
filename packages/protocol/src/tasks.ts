@@ -79,8 +79,11 @@ const searchFilter = v.object({
   not: v.optional(v.object(searchKeys)),
 });
 
-/** Client to SpaceDO. */
-export const TaskClientSchemas = [
+/**
+ * Client to SpaceDO. One nested variant, not an array to spread: a spread is kept by the bundler even when
+ * `SpaceClientSchema` is unused, which would put every task schema into the player bundle.
+ */
+export const TaskClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('tk.boards') }),
   v.object({ v: V, t: v.literal('tk.open'), board: id }),
   v.object({ v: V, t: v.literal('tk.close'), board: id }),
@@ -276,7 +279,7 @@ export const TaskClientSchemas = [
   v.object({ v: V, t: v.literal('tk.field.del'), id }),
   v.object({ v: V, t: v.literal('tk.val.set'), card: id, field: id, value }),
   v.object({ v: V, t: v.literal('tk.watch'), card: id, on: v.boolean() }),
-] as const;
+]);
 
 export type TkFieldValue = string | number | boolean;
 export type TkRole = 'admin' | 'member';

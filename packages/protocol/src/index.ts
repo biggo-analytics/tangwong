@@ -42,7 +42,7 @@ import { PEN_MAX, PEN_MAX_COORDS } from './pen';
 import { PREFAB_ID } from './prefab';
 import type { RoleDef } from './roles';
 import { type SfuMessage, SfuRequest } from './sfu';
-import { TaskClientSchemas, type TaskServerMsg } from './tasks';
+import { TaskClientSchema, type TaskServerMsg } from './tasks';
 import { FEED_LEVELS, type FeedConfig, FeedConfigSchema, type FeedLevel } from './team-feed';
 
 export * from './item-sizes';
@@ -489,7 +489,7 @@ export const SpaceClientSchema = v.variant('t', [
   v.strictObject({ v: V, t: v.literal('life'), action: LifeActionSchema }),
   v.strictObject({ v: V, t: v.literal('office'), action: OfficeActionSchema }),
   SfuRequest,
-  ...TaskClientSchemas,
+  TaskClientSchema,
   /** `ch` picks a chat room (0 or left out = the whole-house chat, as older clients send). */
   v.object({
     v: V,
