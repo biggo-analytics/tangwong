@@ -257,6 +257,11 @@ describe('threads, activity and long Markdown messages', () => {
     expect(ok({ t: 'chat', text: 'บรรทัดหนึ่ง\nบรรทัดสอง\n```\ncode\n```', scope: 'all' })).toBe(true);
     expect(ok({ t: 'chat', text: 'ก'.repeat(4000), scope: 'all' })).toBe(true);
     expect(ok({ t: 'chat', text: 'ก'.repeat(4001), scope: 'all' })).toBe(false);
+    expect(ok({ t: 'ch.add', name: 'คุย', members: [], open: true, about: 'ก'.repeat(120) })).toBe(true);
+    expect(ok({ t: 'ch.add', name: 'คุย', members: [], open: true, about: 'ก'.repeat(121) })).toBe(false);
+    expect(ok({ t: 'ch.browse' })).toBe(true);
+    expect(ok({ t: 'ch.join', id: 3 })).toBe(true);
+    expect(ok({ t: 'ch.leave', id: 0 })).toBe(false);
     expect(ok({ t: 'chat', text: 'ตอบ', scope: 'all', parent: 5, also: true })).toBe(true);
     expect(ok({ t: 'chat', text: 'ตอบ', scope: 'all', parent: 0 })).toBe(false);
     expect(ok({ t: 'dm', to: 'u1', text: 'ตอบ\nต่อ', parent: 9 })).toBe(true);

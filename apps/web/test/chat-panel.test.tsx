@@ -31,7 +31,8 @@ it('opens the list on phones, hides restricted rooms on revocation and docks bot
   house.roomChat.value = { 7: [{ id: 5, ch: 7, scope: 'all', at: 1, uid: 'bob', name: 'บ็อบ', text: 'private text' }] };
   act(() => render(<ChatPanel house={house} members={[]} staff={false} onClose={vi.fn()} onSent={vi.fn()} />, host));
   expect(host.querySelector('.chat-conv')).toBeNull();
-  expect(host.querySelector('[aria-label="สร้างห้องแชต"]')).toBeNull();
+  // anyone may make an open room; the settings gear stays for staff and the room's maker
+  expect(host.querySelector('[aria-label="สร้างห้องแชต"]')).not.toBeNull();
   const room = [...host.querySelectorAll<HTMLButtonElement>('.citem')].find((b) => b.textContent?.includes('ทีม'))!;
   act(() => room.click());
   expect(house.viewing).toBe('room:7');

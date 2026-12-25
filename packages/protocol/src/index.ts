@@ -300,6 +300,10 @@ export type Stroke = v.InferOutput<typeof StrokeSchema>;
 
 export const CHANNEL_NAME_MAX = 30;
 export const MAX_CHANNELS = 20;
+/** A line about what an open room is for. */
+export const CHANNEL_ABOUT_MAX = 120;
+/** Open rooms one member who may not manage chat can have made at the same time. */
+export const MAX_OPEN_PER_MEMBER = 3;
 /** Most furniture pieces a house may hold. */
 export const MAX_DECOR = 300;
 /** How long a deleted piece can be brought back by `decor.undo` (it is forgotten for good after that). */
@@ -484,14 +488,28 @@ export const SpaceClientSchema = v.variant('t', [
     also: v.optional(v.boolean()),
   }),
   /** Chat rooms: staff create, edit and delete them and pick who may see each one. */
-  v.object({ v: V, t: v.literal('ch.add'), name: shortText(CHANNEL_NAME_MAX), members: ChannelMembersSchema }),
+  v.object({
+    v: V,
+    t: v.literal('ch.add'),
+    name: shortText(CHANNEL_NAME_MAX),
+    members: ChannelMembersSchema,
+    /** An open room: any member may make one, and anyone may join it. A private room needs `channels.private`. */
+    open: v.optional(v.boolean()),
+    about: v.optional(shortText(CHANNEL_ABOUT_MAX)),
+  }),
   v.object({
     v: V,
     t: v.literal('ch.edit'),
     id: intIn(1, Number.MAX_SAFE_INTEGER),
     name: shortText(CHANNEL_NAME_MAX),
     members: ChannelMembersSchema,
+    about: v.optional(v.union([shortText(CHANNEL_ABOUT_MAX), v.literal('')])),
   }),
+  /** The list of all open rooms, with how many joined and whether I did. */
+  v.object({ v: V, t: v.literal('ch.browse') }),
+  /** Join or leave an open room. */
+  v.object({ v: V, t: v.literal('ch.join'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  v.object({ v: V, t: v.literal('ch.leave'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   v.object({ v: V, t: v.literal('ch.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   /** The history of a room, sent when someone opens it. */
   v.object({ v: V, t: v.literal('ch.sync'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
@@ -1334,12 +1352,25 @@ export interface DmSummary {
   deskId?: number;
 }
 /** A chat room only the members listed (and the house staff) can see. */
+/** One open room in the list of all rooms. */
+export interface OpenRoom {
+  id: number;
+  name: string;
+  about?: string;
+  count: number;
+  joined: boolean;
+}
 export interface Channel {
   id: number;
   name: string;
+  /** For an open room: the people who joined. Only they get its messages. */
   members: string[];
   by: string;
   at: number;
+  /** Any member may find this room in the list of all rooms and join or leave it. Absent means private. */
+  open?: true;
+  /** What the room is for (up to 120 characters). */
+  about?: string;
 }
 /** A piece of furniture placed in the house; y is the base line, like the map's props. */
 export interface Decor {
@@ -1624,6 +1655,7 @@ export type SpaceServerMsg =
   | { v: 1; t: 'ch'; channel: Channel }
   /** A room was deleted, or this person may no longer see it. */
   | { v: 1; t: 'ch.gone'; id: number }
+  | { v: 1; t: 'ch.all'; rooms: OpenRoom[] }
   | { v: 1; t: 'ch.chats'; id: number; msgs: ChatMsg[] }
   /** A private message, sent to its two people only. */
   | { v: 1; t: 'dm'; msg: DmMsg }

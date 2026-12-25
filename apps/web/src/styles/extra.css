@@ -8388,3 +8388,14 @@ body.pen-page .dock {
   font-size: 13px;
   padding: 4px 0;
 }
+
+.openroom .ctx small {
+  display: block;
+  opacity: 0.7;
+}
+.openroom .btn + .btn {
+  margin-left: 6px;
+}
+.roomkind label {
+  display: block;
+}

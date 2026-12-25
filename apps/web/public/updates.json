@@ -1,5 +1,18 @@
 [
   {
+    "id": "open-channels",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ห้องแชทเปิด ใครก็สร้างและเข้าร่วมได้",
+      "สมาชิกทุกคนสร้างห้องแชทเปิดได้ พร้อมคำอธิบายสั้น ๆ แล้วดูรายชื่อห้องทั้งหมดเพื่อกดเข้าร่วมหรือออกเองได้ ส่วนห้องส่วนตัวต้องมีสิทธิ์ \"สร้างห้องแชทส่วนตัว\" ที่เจ้าของบ้านให้ได้ในหน้าบทบาท"
+    ],
+    "en": [
+      "Open chat rooms anyone can make and join",
+      "Every member can make an open room with a short description, browse all rooms and join or leave on their own. Private rooms now need the \"create private chat rooms\" permission, which the owner can give in the roles page."
+    ]
+  },
+  {
     "id": "chat-remind",
     "day": null,
     "kind": "new",
