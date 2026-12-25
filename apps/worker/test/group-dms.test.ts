@@ -119,14 +119,15 @@ it('an older house gets the grp column once and its rooms stay ordinary rooms', 
   const x = await crew();
   await runInDurableObject(env.SPACE.get(env.SPACE.idFromName(x.house.id)), (_o, state) => {
     const sql = state.storage.sql;
+    const schema = () => sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v;
+    const latest = schema();
     sql.exec('ALTER TABLE channels DROP COLUMN grp');
     sql.exec("INSERT INTO channels(name, members, by, at) VALUES ('เก่า', '[]', 'old', 1)");
     setSchemaBefore(sql, 'groupChats');
     migrateHouse(state.storage);
     migrateHouse(state.storage);
     expect(sql.exec<{ grp: number }>("SELECT grp FROM channels WHERE name = 'เก่า'").one().grp).toBe(0);
-    // the last step is this one: a house at the open-channels schema (40) ends at the newest, and reads its channels
-    expect(sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v).toBe('41');
+    expect(schema()).toBe(latest);
   });
   const w = await (await connect<M>(x.path, x.a.cookie)).next('welcome');
   expect(w.channels?.find((c) => c.name === 'เก่า')).toBeDefined();

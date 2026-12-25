@@ -1271,6 +1271,8 @@ export class HouseSession {
         return;
       case 'ch.gone': {
         this.drafts.forgetRoom(m.id);
+        const { [`room:${m.id}`]: _meta, ...meta } = this.histMeta.value;
+        this.histMeta.value = meta;
         this.channels.value = this.channels.value.filter((c) => c.id !== m.id);
         this.pruneRoomNotices();
         const { [m.id]: _gone, ...rest } = this.roomChat.value;

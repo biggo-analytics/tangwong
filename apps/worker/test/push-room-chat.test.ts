@@ -197,3 +197,15 @@ it('does the same for a mention and for a thread reply', async () => {
   expect(w.pushes('b')).toBe(before.b);
   expect(await w.rows('SELECT key FROM push_batch WHERE uid = ? AND pending = 1', who.b!.uid)).toEqual([]);
 });
+
+it('sends one private group push per recipient using the direct-message preference', async () => {
+  const w = await world(['b', 'c', 'd']);
+  const { who, wa, house, subs } = w;
+  await subscribe(house.id, who.c!.cookie, subs.c!, PUSH_MUTE.direct);
+  wa.send({ t: 'ch.add', name: 'ทริป', members: [who.b!.uid, who.c!.uid], group: true });
+  const ch = (await wa.next('ch')).channel.id;
+  wa.send({ t: 'chat', text: 'ไปไหนดี', scope: 'all', ch });
+  const first = await waitFor(() => forSub(w.calls, subs.b!)[0]);
+  expect(await readPush(first, subs.b!)).toMatchObject({ tag: `${house.id}:g:${ch}`, url: `/h/${house.id}?ch=${ch}` });
+  expect(await w.rows('SELECT uid, key FROM push_batch')).toEqual([{ uid: who.b!.uid, key: `g:${ch}` }]);
+});

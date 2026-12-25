@@ -493,6 +493,10 @@ export function ChatPanel({
   useEffect(() => {
     for (const c of rooms) if (!house.roomChat.value[c.id]) house.send({ t: 'ch.sync', id: c.id });
   }, [rooms.length, house.status.value]);
+  // Fetch a group's history when opened, even if a live message arrived before the first sync.
+  useEffect(() => {
+    if (current?.group && key && !house.histMeta.value[key]) house.send({ t: 'ch.sync', id: current.id });
+  }, [current?.group, key, house.status.value]);
   useEffect(() => {
     if (peerUid && !house.dmChat.value[peerUid]) house.send({ t: 'dm.sync', with: peerUid });
   }, [peerUid, !!house.dmChat.value[peerUid]]);
@@ -569,6 +573,8 @@ export function ChatPanel({
   useEffect(() => {
     setTab('msgs');
     setConvSearch(false);
+    setEditMsg(null);
+    setRemindOf(null);
     setThread((t) => (t && t.key === key ? t : null));
   }, [key]);
   setMentionNames((uid) => nameOf(uid));
@@ -774,11 +780,12 @@ export function ChatPanel({
     } else if (sel?.k === 'room') {
       house.send({ t: 'chat', text: t, scope: sel.id ? 'all' : scope, ch: sel.id });
       // a private message must never show above anyone's head, so only chat does this
-      onSent(plain(t));
+      if (!current?.group) onSent(plain(t));
     }
   };
   /** Who may be mentioned in this room: the people who can see it (a mention of anyone else tells them nothing). */
-  const mentionable = (p: Member) => !current || current.members.includes(p.uid) || house.permsOf(p.uid).has('seeall');
+  const mentionable = (p: Member) =>
+    !current || current.members.includes(p.uid) || (!current.group && house.permsOf(p.uid).has('seeall'));
   const openThread = (m: Line) => {
     if (!key) return;
     const parent = m.parent ?? m.id;
@@ -853,6 +860,7 @@ export function ChatPanel({
   const groupName = (c: Channel) => {
     if (c.name !== GROUP_DEFAULT_NAME) return c.name;
     const others = c.members.filter((u) => u !== self.uid).map(nameOf);
+    if (!others.length) return GROUP_DEFAULT_NAME;
     return others.length > 3 ? `${others.slice(0, 3).join(', ')} +${others.length - 3}` : others.join(', ');
   };
   const groupOrRoomLabel = (id: number) => {
@@ -1807,7 +1815,7 @@ export function ChatPanel({
               attach
               where={isDm ? { dm: sel.uid } : sel.k === 'room' && sel.id ? { ch: sel.id } : undefined}
               onEditLast={editLast}
-              schedule
+              schedule={isDm || !!sel.id || scope === 'all'}
               autoFocus
               apiRef={composerApi}
               onSend={sendText}
