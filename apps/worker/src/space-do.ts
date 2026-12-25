@@ -3159,6 +3159,8 @@ export class SpaceDO extends DurableObject<Env> {
   private setDnd(uid: string, until: number, now: number) {
     const end = dndClamp(until, now);
     this.setKv(`dnd:${uid}`, end ? String(end) : null);
+    // Do not send a backlog after the user has asked for silence.
+    if (end) this.sql.exec('DELETE FROM push_out WHERE uid = ?', uid);
     for (const ws of this.sockets(uid)) {
       const p = ws.deserializeAttachment() as Peer;
       if (end) p.dnd = end;

@@ -207,6 +207,10 @@ it('fits the camera box to the web area and back without touching the other size
   await click(button('พอดีเว็บ'));
   expect(box().classList.contains('fit')).toBe(true);
   expect(box().classList.contains('big')).toBe(false);
+  await click(named('ย่อ'));
+  expect(box().classList.contains('fit')).toBe(false);
+  expect(box().classList.contains('big')).toBe(false);
+  await click(button('พอดีเว็บ'));
   await click(named('เต็มจอ'));
   expect(box().classList.contains('fs')).toBe(true);
 });

@@ -300,7 +300,15 @@ export function ScreenStage({
             >
               พอดีเว็บ
             </button>
-            <button type="button" class="icon-btn" aria-label={big0 ? 'ย่อ' : 'ขยาย'} onClick={() => setBig(!big0)}>
+            <button
+              type="button"
+              class="icon-btn"
+              aria-label={fit || big0 ? 'ย่อ' : 'ขยาย'}
+              onClick={() => {
+                setFit(false);
+                setBig(!fit && !big0);
+              }}
+            >
               <Icon name={big0 ? 'minimize' : 'plus'} />
             </button>
           </>
@@ -407,7 +415,15 @@ export function CamStage({
             >
               พอดีเว็บ
             </button>
-            <button type="button" class="icon-btn" aria-label={big ? 'ย่อ' : 'ขยาย'} onClick={() => setBig(!big)}>
+            <button
+              type="button"
+              class="icon-btn"
+              aria-label={fit || big ? 'ย่อ' : 'ขยาย'}
+              onClick={() => {
+                setFit(false);
+                setBig(!fit && !big);
+              }}
+            >
               <Icon name={big ? 'minimize' : 'plus'} />
             </button>
             <button
