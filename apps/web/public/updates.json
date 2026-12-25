@@ -1,5 +1,18 @@
 [
   {
+    "id": "task-boards-server",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ฐานของบอร์ดงานในบ้านพร้อมแล้ว",
+      "ฝั่งเซิร์ฟเวอร์ของบอร์ดงานแบบการ์ด เช็กลิสต์ ความคิดเห็น และแจ้งเตือน พร้อมใช้งานแล้ว หน้าจอสำหรับใช้งานจะตามมา"
+    ],
+    "en": [
+      "The groundwork for house task boards is ready",
+      "The server side of task boards with cards, checklists, comments and notifications is in place. The screens to use them follow."
+    ]
+  },
+  {
     "id": "world-and-speech",
     "day": null,
     "kind": "improved",

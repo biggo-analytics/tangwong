@@ -7,7 +7,7 @@ with WebRTC.
 The Worker in [`apps/worker`](../worker/README.md) serves the built files from `apps/web/dist` and answers `/api/*`.
 How the parts fit together is described in [`docs/design/architecture.en.md`](../../docs/design/architecture.en.md).
 
-The Worker bundles its own [Rust/Wasm module](../../docs/rust-wasm.en.md). The PWA uses the TypeScript protocol, game catalog and per-player views. It never downloads or caches the Worker module. The web build also needs rustup to compile two [on-demand modules](../../docs/adr/0038-browser-wasm.en.md) for the world and speech capture. Keep their generated files out of Git.
+The Worker bundles its own [Rust/Wasm module](../../docs/rust-wasm.en.md). The PWA uses the TypeScript protocol, game catalog and per-player views. It never downloads or caches the Worker module. The web build also needs rustup to compile two [on-demand modules](../../docs/adr/0039-browser-wasm.en.md) for the world and speech capture. Keep their generated files out of Git.
 
 ## The art requirement
 

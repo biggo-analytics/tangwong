@@ -275,7 +275,7 @@ and compares project changes. It reuses room layouts, game results and attendanc
 Phase 5 covers track matching, end-of-round updates, locked rooms, media time, plot reclamation,
 scheduling polls and pages of chat attachments. The Worker still checks the live speaker before saving a transcript.
 [ADR 0035](docs/adr/0035-private-pcm.en.md) describes the separate PCM converter in the private speech container.
-Phases 6–8 add two on-demand [browser modules](docs/adr/0038-browser-wasm.en.md) for room previews,
+Phases 6–8 add two on-demand [browser modules](docs/adr/0039-browser-wasm.en.md) for room previews,
 collision searches, voice pairing and speech capture. The Worker batches furniture edits and activity views.
 See the [Rust guide](docs/rust-wasm.en.md) and [ADR 0034](docs/adr/0034-rust-wasm.en.md).
 

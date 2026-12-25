@@ -1,6 +1,6 @@
-# ADR 0038 — Load world geometry and microphone filters on demand
+# ADR 0039 — Load world geometry and microphone filters on demand
 
-[ภาษาไทย](0038-browser-wasm.md)
+[ภาษาไทย](0039-browser-wasm.md)
 
 Proposed · 2026-12-25
 

@@ -62,7 +62,7 @@ Use [CI comparisons](testing.en.md) to distinguish algorithm changes, fewer quer
 
 ## Phase 6 — Browser world and room builder
 
-The [browser loader](../apps/web/src/lib/browser-wasm.ts) requests separate world and audio assets on first use, as described in [ADR 0038](adr/0038-browser-wasm.en.md). Keep generated binaries and declarations under `apps/web/src/lib/generated` out of Git. Rebuild with `pnpm run wasm:build` after changing Rust.
+The [browser loader](../apps/web/src/lib/browser-wasm.ts) requests separate world and audio assets on first use, as described in [ADR 0039](adr/0039-browser-wasm.en.md). Keep generated binaries and declarations under `apps/web/src/lib/generated` out of Git. Rebuild with `pnpm run wasm:build` after changing Rust.
 
 - [Room previews](../apps/web/src/world/builder-rules.ts) use the [same geometry adapter](../packages/protocol/src/layout-wasm.ts) as the Worker. Entering build mode starts the download. The shared TypeScript rules remain available while loading or offline.
 - [Free positions](../apps/web/src/world/free-spot.ts) use a floor snapshot for grids of at least 64 points or after the first 24 rescue probes. The page verifies access, collisions and the intended zone. It searches again when a candidate fails. Ordinary footsteps stay local.
