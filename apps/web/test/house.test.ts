@@ -415,6 +415,23 @@ describe('HouseSession', () => {
     expect(h.unread.value).toBe(0);
   });
 
+  it('forgets a member who erased their data from the near chat, and clears it when removed', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive(welcome);
+    const near = (id: number, uid: string, to: string[]) =>
+      ws.receive({ v: 1, t: 'chat', msg: { id, uid, name: uid, text: uid, scope: 'near', at: 1, to } });
+    near(-1, 'x', ['me', 'y']);
+    near(-2, 'y', ['me', 'x']);
+    ws.receive({ v: 1, t: 'purge', uid: 'x' });
+    expect(h.nearChat.value.map((m) => m.uid)).toEqual(['y']);
+    expect(h.nearChat.value[0]?.to).toEqual(['me']);
+    ws.receive({ v: 1, t: 'kicked' });
+    expect(h.nearChat.value).toEqual([]);
+  });
+
   it('tracks draw & guess and removes deleted files from chat', () => {
     const h = new HouseSession('abcdefghij', 'me');
     h.connect();
