@@ -39,6 +39,19 @@
     ]
   },
   {
+    "id": "meeting-day-theme",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ห้องประชุมสว่างตามธีมกลางวัน",
+      "จอประชุม แผงข้าง แผงบนแผนที่ และไวท์บอร์ด ใช้สีตามธีมกลางวันกลางคืนของบ้าน รวมถึงกล่องตอนปิดกล้องและแถบอุปกรณ์ด้านบน และกรอบบอกตาพูดไม่โดนตัดขอบแล้ว"
+    ],
+    "en": [
+      "The meeting room follows the day theme",
+      "The meeting screen, its side panel, the panel over the map and the whiteboard now take the house's day or night colours. So do tiles with the camera off and the device bar at the top, and the ring around whoever is speaking is no longer cut off."
+    ]
+  },
+  {
     "id": "world-and-speech",
     "day": null,
     "kind": "improved",
