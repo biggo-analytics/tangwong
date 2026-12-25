@@ -159,11 +159,14 @@
 :root:not([data-mode="night"]) .meet .meet-empty {
   background: var(--card);
 }
-/* on the dark tiles and the shared screen */
-:root:not([data-mode="night"]) .meet .vt {
+:root:not([data-mode="night"]) .meet .vt:not(.camvid) {
+  background: var(--m-well);
+}
+/* on a live picture and the shared screen */
+:root:not([data-mode="night"]) .meet .vt.camvid {
   color: #ecedf6;
 }
-:root:not([data-mode="night"]) .meet .vt:focus-visible {
+:root:not([data-mode="night"]) .meet .vt.camvid:focus-visible {
   outline-color: #ecedf6;
 }
 :root:not([data-mode="night"]) .meet .stage .btn {

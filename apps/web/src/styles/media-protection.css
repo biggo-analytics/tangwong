@@ -24,8 +24,16 @@
   font-size: 13px;
   white-space: nowrap;
 }
+:root:not([data-mode="night"]) .guard-bar {
+  color: var(--ink);
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+:root:not([data-mode="night"]) .guard-bar .guard-device .ico {
+  color: var(--danger-ink);
+}
 .guard-bar button:focus-visible {
-  outline-color: var(--on-dark);
+  outline-color: currentColor;
   outline-offset: -2px;
 }
 .guard-device,
