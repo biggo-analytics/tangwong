@@ -67,6 +67,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   let festivals = 0;
   let ownerTools = 0;
   let onceOnly = 0;
+  let taskBoards = 0;
   for (const name of fs.readdirSync(path.join(dist, 'assets'))) {
     if (!/\.(js|css)$/.test(name)) continue;
     const bytes = gzipSync(read(`assets/${name}`)).length;
@@ -97,6 +98,12 @@ test('the first page, player client, owner tools, house festivals, optional team
       onceOnly += bytes;
       continue;
     }
+    // The task boards (ADR 0038) open from the rail button as a lazy chunk and are never in the shell or precached.
+    if (/^TaskBoards-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      taskBoards += bytes;
+      continue;
+    }
     // Public pricing and owner billing are independent screens. Opening a house must never fetch them.
     if (/^(?:Pricing|Subscription|plan-copy)-[\w-]+\.(?:js|css)$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
@@ -117,6 +124,7 @@ test('the first page, player client, owner tools, house festivals, optional team
     if (html.includes(`/assets/${name}`)) entry += bytes;
   }
   assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
+  assert.ok(taskBoards <= 40 * 1024, `task boards JS + CSS gzip: ${taskBoards} bytes`);
   assert.ok(onceOnly <= 12 * 1024, `tour + away card JS + CSS gzip: ${onceOnly} bytes`);
   // 620 KiB: the new notification settings hints plus the six features merged in #148 outgrew the old 600 KiB
   assert.ok(total <= 620 * 1024, `player JS + CSS gzip: ${total} bytes`);
