@@ -10,8 +10,8 @@ import {
   noticeInFilter,
   writeRoomNotices,
 } from '../lib/notices';
-import { Icon, Toggle } from './common';
-import { PushSwitch } from './Push';
+import { Icon } from './common';
+import { PushSwitch, SettingGroup, SettingRow } from './Push';
 
 const FILTERS: [NoticeFilter, string][] = [
   ['all', 'ทั้งหมด'],
@@ -75,17 +75,19 @@ export function BellPanel(props: {
           <b>ตั้งค่าแจ้งเตือน</b>
         </div>
         <div class="bp-set">
-          <PushSwitch house={house.id} open />
-          <h5>ในรายการนี้</h5>
-          <Toggle
-            label="ข้อความในห้อง"
-            checked={house.roomNotices.value}
-            onChange={(on) => {
-              writeRoomNotices(on);
-              house.roomNotices.value = on;
-            }}
-          />
-          <p class="fine">ห้องแชทที่ตั้งเป็น "ตามค่าเริ่มต้น" จะแสดงข้อความใหม่ไว้ที่นี่ ห้องละหนึ่งบรรทัด ตั้งเฉพาะห้องได้ที่กระดิ่งหัวแชท</p>
+          <PushSwitch house={house.id} />
+          <SettingGroup title="ในกระดิ่ง">
+            <SettingRow
+              icon="bell"
+              label="รวมข้อความในห้องไว้ในกระดิ่ง"
+              hint="ห้องละหนึ่งบรรทัด ห้องที่ตั้งเป็น &quot;ตามค่าเริ่มต้น&quot; จะแสดงไว้ที่นี่"
+              checked={house.roomNotices.value}
+              onChange={(on) => {
+                writeRoomNotices(on);
+                house.roomNotices.value = on;
+              }}
+            />
+          </SettingGroup>
         </div>
       </div>
     );

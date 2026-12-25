@@ -108,7 +108,7 @@ scripts/               art.mjs, smoke.mjs, vapid.mjs, strip-traces.mjs, github-s
 
 ตัวเลขเหล่านี้อาจเปลี่ยน ให้ถือค่าในไฟล์ที่อ้างถึงเป็นหลัก
 
-- **ขนาดเว็บ** [ชุดทดสอบ PWA](../../apps/web/scripts/pwa.test.mjs) จำกัด JS และ CSS หลัง gzip ที่ 180 KiB สำหรับหน้าแรกและ 600 KiB สำหรับส่วนผู้เล่น ตรวจแยกพื้นที่ทีม 48 KiB เครื่องมือจัดการ 18 KiB เครื่องมือเจ้าของบ้าน 5 KiB เทศกาล 22 KiB แพ็กเกจสมาชิก 16 KiB และหน้าติดตามระบบ 32 KiB ส่วน Wasm ฝั่งเซิร์ฟเวอร์อยู่ในชุดไฟล์ Worker
+- **ขนาดเว็บ** [ชุดทดสอบ PWA](../../apps/web/scripts/pwa.test.mjs) จำกัด JS และ CSS หลัง gzip ที่ 180 KiB สำหรับหน้าแรกและ 620 KiB สำหรับส่วนผู้เล่น ตรวจแยกพื้นที่ทีม 48 KiB เครื่องมือจัดการ 18 KiB เครื่องมือเจ้าของบ้าน 5 KiB เทศกาล 22 KiB แพ็กเกจสมาชิก 16 KiB และหน้าติดตามระบบ 32 KiB ส่วน Wasm ฝั่งเซิร์ฟเวอร์อยู่ในชุดไฟล์ Worker
 - **Coverage ขั้นต่ำ**: กำหนดใน `vitest.config.ts` ของแต่ละแพ็กเกจ (`apps/web/vite.config.ts` สำหรับ web client)
   - แพ็กเกจเกม, `packages/games`, `packages/meeting` และ `packages/protocol`: lines 90, functions 90, statements 90, branches 85
   - `apps/worker`: lines 96, functions 95, statements 92, branches 85

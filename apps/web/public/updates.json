@@ -1,5 +1,18 @@
 [
   {
+    "id": "notify-settings-look",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "หน้าตั้งค่าแจ้งเตือนดูง่ายขึ้น",
+      "สวิตช์ใหญ่ด้านบนเปิดปิดแจ้งเตือนบนเครื่องนี้ ตัวเลือกแบ่งเป็นกลุ่ม คนคุยกับฉัน ห้องแชทและบอร์ด นัดและกิจกรรม ความเป็นส่วนตัว แต่ละแถวมีไอคอนและคำอธิบายสั้น ๆ กดง่ายบนมือถือ"
+    ],
+    "en": [
+      "Clearer notification settings",
+      "A big switch at the top turns notifications on this device on or off. The choices are grouped into people talking to me, chat rooms and board, meetups and activities, and privacy, each row with an icon and a short hint, easy to tap on a phone."
+    ]
+  },
+  {
     "id": "share-above-dock",
     "day": null,
     "kind": "fixed",

@@ -4078,14 +4078,6 @@ kbd {
   align-items: flex-start;
   gap: 6px;
 }
-.pushsw .sw {
-  align-self: stretch;
-}
-.pushsw .fine {
-  margin: 0;
-  font-size: 11.5px;
-  line-height: 1.45;
-}
 .tg {
   appearance: none;
   -webkit-appearance: none;

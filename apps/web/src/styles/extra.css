@@ -7253,17 +7253,6 @@ body.pen-page .dock {
   gap: 8px;
   overflow-y: auto;
 }
-.bp-set h5 {
-  margin: 10px 0 0;
-  font: 700 12.5px var(--f-body);
-  color: var(--ink-2);
-}
-.bp-set .fine {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--ink-2);
-}
 
 /* ---------- dialog controls & sheets ---------- */
 .modal .fine {
@@ -8296,4 +8285,77 @@ body.pen-page .dock {
   color: var(--card);
   font-size: 11px;
   line-height: 1;
+}
+
+/* notification settings: a hero switch, then grouped cards of rows (icon tile and text reuse the bell list's) */
+.bp-set {
+  gap: 10px;
+}
+.nshero,
+.nscard {
+  background: var(--card-2);
+  border-radius: 14px;
+}
+.nshero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 14px;
+  box-sizing: border-box;
+  background: var(--leaf-soft);
+}
+.nshero.warn {
+  align-items: flex-start;
+}
+.pushsw {
+  gap: 10px;
+}
+.nsgrp {
+  width: 100%;
+}
+.nsgrp h6 {
+  margin: 4px 4px 6px;
+  font: 700 12px var(--f-body);
+  color: var(--ink-2);
+}
+.nscard {
+  overflow: hidden;
+}
+.nsrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  padding: 8px 14px;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+.nsrow + .nsrow {
+  border-top: 1px solid var(--line);
+}
+.nsrow .bp-ic.t-plain,
+.nshero .bp-ic {
+  background: var(--card);
+}
+.nsrow .bp-t small,
+.nshero .bp-t small {
+  white-space: normal;
+}
+.tg.big {
+  width: 48px;
+  height: 28px;
+  border-radius: 14px;
+}
+.tg.big::after {
+  width: 22px;
+  height: 22px;
+}
+.tg.big:checked::after {
+  transform: translateX(20px);
+}
+.nstest {
+  align-self: flex-start;
+  min-height: 44px;
 }

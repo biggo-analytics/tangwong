@@ -5,7 +5,10 @@ import { HouseSession } from '../src/lib/house';
 import { loadNotices } from '../src/lib/notices';
 import { BellPanel } from '../src/ui/BellPanel';
 
-vi.mock('../src/ui/Push', () => ({ PushSwitch: () => <div data-push /> }));
+vi.mock('../src/ui/Push', async (orig) => ({
+  ...(await orig<typeof import('../src/ui/Push')>()),
+  PushSwitch: () => <div data-push />,
+}));
 
 const host = document.createElement('div');
 let house: HouseSession;

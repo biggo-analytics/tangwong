@@ -109,7 +109,7 @@ scripts/               art.mjs, smoke.mjs, vapid.mjs, strip-traces.mjs, github-s
 
 These numbers can change. The files named below are the source of truth.
 
-- **Web app size**. The [PWA tests](../../apps/web/scripts/pwa.test.mjs) cap gzip JS and CSS at 180 KiB for the entry page and 600 KiB for player code. They also check the team workspace (48 KiB), management tools (18 KiB), owner tools (5 KiB), festivals (22 KiB), subscriptions (16 KiB) and monitor (32 KiB). The server Wasm ships in the Worker bundle.
+- **Web app size**. The [PWA tests](../../apps/web/scripts/pwa.test.mjs) cap gzip JS and CSS at 180 KiB for the entry page and 620 KiB for player code. They also check the team workspace (48 KiB), management tools (18 KiB), owner tools (5 KiB), festivals (22 KiB), subscriptions (16 KiB) and monitor (32 KiB). The server Wasm ships in the Worker bundle.
 - **Minimum coverage**: set in each package's `vitest.config.ts` (`apps/web/vite.config.ts` for the web client).
   - Game packages, `packages/games`, `packages/meeting` and `packages/protocol`: lines 90, functions 90, statements 90, branches 85.
   - `apps/worker`: lines 96, functions 95, statements 92, branches 85.

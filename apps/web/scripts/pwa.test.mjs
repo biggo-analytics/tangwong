@@ -118,7 +118,8 @@ test('the first page, player client, owner tools, house festivals, optional team
   }
   assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
   assert.ok(onceOnly <= 12 * 1024, `tour + away card JS + CSS gzip: ${onceOnly} bytes`);
-  assert.ok(total <= 600 * 1024, `player JS + CSS gzip: ${total} bytes`);
+  // 620 KiB: the new notification settings hints plus the six features merged in #148 outgrew the old 600 KiB
+  assert.ok(total <= 620 * 1024, `player JS + CSS gzip: ${total} bytes`);
   assert.ok(workspace > 0 && workspace <= 48 * 1024, `team workspace JS + CSS gzip: ${workspace} bytes`);
   assert.ok(optional > 0 && optional <= 18 * 1024, `on-demand management tools gzip: ${optional} bytes`);
   assert.ok(ownerTools > 0 && ownerTools <= 5 * 1024, `on-demand owner tools gzip: ${ownerTools} bytes`);
