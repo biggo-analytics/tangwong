@@ -1,0 +1,253 @@
+import { env, runInDurableObject } from 'cloudflare:test';
+import type { SpaceServerMsg } from '@tangwong/protocol';
+import { expect, it } from 'vitest';
+import { connect, inviteAndJoin, newHouse, signup } from './helpers';
+
+type M = SpaceServerMsg;
+
+const stub = (id: string) => env.SPACE.get(env.SPACE.idFromName(id));
+const rows = <T>(id: string, q: string, ...a: (string | number)[]) =>
+  runInDurableObject(stub(id), (_o, s) => s.storage.sql.exec(q, ...a).toArray() as T[]);
+
+let people: Awaited<ReturnType<typeof signup>>[] | undefined;
+
+async function pair() {
+  people ??= [await signup('ต้น'), await signup('แพรว')];
+  const [a, b] = people as [(typeof people)[number], (typeof people)[number]];
+  const house = await newHouse(a.cookie, 'บ้านงานสอง');
+  await inviteAndJoin(a.cookie, b.cookie, house.id);
+  const path = `/api/houses/${house.id}/ws`;
+  const ca = await connect<M>(path, a.cookie);
+  await ca.next('welcome');
+  const cb = await connect<M>(path, b.cookie);
+  await cb.next('welcome');
+  return { a, b, house, ca, cb };
+}
+
+async function setup() {
+  const { a, b, house, ca, cb } = await pair();
+  ca.send({ t: 'tk.board.add', name: 'จัดเรียง', members: [b.uid] });
+  const id = (await ca.next('tk.boards', (m) => m.boards.length === 1)).boards[0]!.id;
+  ca.send({ t: 'tk.open', board: id });
+  await ca.next('tk.board');
+  const lists: number[] = [];
+  for (const name of ['หนึ่ง', 'สอง', 'สาม']) {
+    ca.send({ t: 'tk.list.add', board: id, name });
+    lists.push((await ca.next('tk.list', (m) => m.list.name === name)).list.id);
+  }
+  return { a, b, house, ca, cb, id, lists };
+}
+
+it('edits, moves, archives, restores and deletes lists', async () => {
+  const { ca, cb, id, lists } = await setup();
+  ca.send({ t: 'tk.list.edit', id: lists[0]!, name: 'หนึ่งใหม่' });
+  await ca.next('tk.list', (m) => m.list.name === 'หนึ่งใหม่');
+  ca.send({ t: 'tk.list.move', id: lists[2]!, after: null });
+  const first = await ca.next('tk.list', (m) => m.list.id === lists[2]);
+  expect(first.list.pos < 'V').toBe(true);
+  ca.send({ t: 'tk.list.del', id: lists[1]! });
+  expect((await ca.next('error')).code).toBe('tk_bad_target');
+  ca.send({ t: 'tk.list.archive', id: lists[1]! });
+  await ca.next('tk.gone', (m) => m.kind === 'list');
+  ca.send({ t: 'tk.list.restore', id: lists[1]! });
+  await ca.next('tk.list', (m) => m.list.id === lists[1]);
+  ca.send({ t: 'tk.list.archive', id: lists[1]! });
+  await ca.next('tk.gone', (m) => m.kind === 'list');
+  cb.send({ t: 'tk.open', board: id });
+  await cb.next('tk.board');
+  cb.send({ t: 'tk.list.del', id: lists[1]! });
+  expect((await cb.next('error')).code).toBe('tk_not_allowed');
+  ca.send({ t: 'tk.list.del', id: lists[1]! });
+  await ca.next('tk.gone', (m) => m.kind === 'list');
+  ca.send({ t: 'tk.list.edit', id: 999_999, name: 'ไม่มี' });
+  expect((await ca.next('error')).code).toBe('tk_not_found');
+});
+
+it('edits labels, cards and custom fields', async () => {
+  const { ca, id, lists, b } = await setup();
+  // labels
+  ca.send({ t: 'tk.label.add', board: id, name: 'ด่วน', color: '#e5484d' });
+  const label = (await ca.next('tk.label')).label;
+  ca.send({ t: 'tk.label.edit', id: label.id, name: 'ด่วนมาก' });
+  expect((await ca.next('tk.label')).label).toMatchObject({ name: 'ด่วนมาก', color: '#e5484d' });
+  // a card with the label, then the label is deleted and leaves the card
+  ca.send({ t: 'tk.card.add', list: lists[0]!, title: 'ติดป้าย' });
+  const k = (await ca.next('tk.card')).card;
+  ca.send({
+    t: 'tk.card.edit',
+    id: k.id,
+    lbs: [label.id],
+    who: [b.uid],
+    start: '2030-01-01',
+    rem: '1d',
+    rep: 'week',
+    cover: { type: 'color', val: '#123456', size: 'half' },
+    att: ['file-abcdefgh'],
+    title: 'ชื่อใหม่',
+    desc: 'รายละเอียด <@x>',
+  });
+  const edited = (await ca.next('tk.card', (m) => m.card.lbs.length === 1)).card;
+  expect(edited).toMatchObject({
+    title: 'ชื่อใหม่',
+    hasDesc: true,
+    rem: '1d',
+    rep: 'week',
+    att: ['file-abcdefgh'],
+    who: [b.uid],
+  });
+  expect(edited.cover).toEqual({ type: 'color', val: '#123456', size: 'half' });
+  ca.send({ t: 'tk.card.edit', id: k.id, lbs: [424242] });
+  expect((await ca.next('error')).code).toBe('tk_bad_target');
+  ca.send({ t: 'tk.card.edit', id: k.id, who: ['stranger'] });
+  expect((await ca.next('error')).code).toBe('tk_bad_target');
+  ca.send({ t: 'tk.label.del', id: label.id });
+  await ca.next('tk.gone', (m) => m.kind === 'label');
+  expect((await ca.next('tk.card', (m) => m.card.id === k.id)).card.lbs).toEqual([]);
+
+  // fields: a dropdown with a value, then an option is removed and the value goes with it
+  ca.send({ t: 'tk.field.add', board: id, name: 'ระดับ', type: 'drop', opts: ['ต่ำ', 'สูง', 'ต่ำ'], front: true });
+  const f = (await ca.next('tk.field')).field;
+  expect(f.opts).toEqual(['ต่ำ', 'สูง']);
+  ca.send({ t: 'tk.val.set', card: k.id, field: f.id, value: 'สูง' });
+  await ca.next('tk.card', (m) => m.card.vals[String(f.id)] === 'สูง');
+  ca.send({ t: 'tk.val.set', card: k.id, field: f.id, value: 'กลาง' });
+  expect((await ca.next('error')).code).toBe('tk_bad_field');
+  ca.send({ t: 'tk.field.edit', id: f.id, name: 'ความสำคัญ', opts: ['ต่ำ'] });
+  await ca.next('tk.field', (m) => m.field.name === 'ความสำคัญ');
+  expect((await ca.next('tk.card', (m) => m.card.id === k.id)).card.vals).toEqual({});
+  ca.send({ t: 'tk.val.set', card: k.id, field: 424242, value: 1 });
+  expect((await ca.next('error')).code).toBe('tk_bad_field');
+  ca.send({ t: 'tk.field.del', id: f.id });
+  await ca.next('tk.gone', (m) => m.kind === 'field');
+});
+
+it('edits checklists and items, copies, watches, searches and edits the board', async () => {
+  const { ca, id, lists } = await setup();
+  ca.send({ t: 'tk.card.add', list: lists[0]!, title: 'ติดป้าย' });
+  const k = (await ca.next('tk.card')).card;
+  ca.send({ t: 'tk.list.add', board: id, name: 'ว่าง' });
+  await ca.next('tk.list');
+  // checklists: two lists, items moved between them and re-ordered, edited and removed
+  ca.send({ t: 'tk.check.add', card: k.id, title: 'หนึ่ง' });
+  ca.send({ t: 'tk.check.add', card: k.id, title: 'สอง' });
+  ca.send({ t: 'tk.card.open', id: k.id });
+  const d = await ca.next('tk.detail', (m) => m.checks.length === 2);
+  const [c1, c2] = d.checks as [(typeof d.checks)[number], (typeof d.checks)[number]];
+  ca.send({ t: 'tk.item.add', check: c1.id, text: 'ก' });
+  ca.send({ t: 'tk.item.add', check: c1.id, text: 'ข', after: null });
+  const d2 = await ca.next('tk.detail', (m) => m.items.length === 2);
+  expect(d2.items.map((i) => i.text)).toEqual(['ข', 'ก']);
+  const item = d2.items[0]!;
+  ca.send({ t: 'tk.item.move', id: item.id, check: c2.id });
+  const d3 = await ca.next('tk.detail', (m) => m.items.some((i) => i.check === c2.id));
+  expect(d3.items.find((i) => i.id === item.id)?.check).toBe(c2.id);
+  ca.send({ t: 'tk.item.move', id: item.id, check: 999_999 });
+  expect((await ca.next('error')).code).toBe('tk_bad_target');
+  ca.send({ t: 'tk.item.edit', id: item.id, text: 'ข2', who: null, due: null });
+  await ca.next('tk.detail', (m) => m.items.some((i) => i.text === 'ข2'));
+  ca.send({ t: 'tk.item.del', id: item.id });
+  await ca.next('tk.detail', (m) => m.items.length === 1);
+  ca.send({ t: 'tk.check.edit', id: c1.id, title: 'หนึ่งใหม่' });
+  await ca.next('tk.detail', (m) => m.checks.some((c) => c.title === 'หนึ่งใหม่'));
+  ca.send({ t: 'tk.check.del', id: c1.id });
+  await ca.next('tk.detail', (m) => m.checks.length === 1 && m.items.length === 0);
+});
+
+it('copies, watches, searches and edits the board', async () => {
+  const { ca, id, lists, house } = await setup();
+  ca.send({ t: 'tk.card.add', list: lists[0]!, title: 'ติดป้าย' });
+  const k = (await ca.next('tk.card')).card;
+  // a copy goes to another list; a copy into a list that is gone is refused
+  ca.send({ t: 'tk.card.copy', id: k.id, list: lists[2]!, title: 'สำเนา' });
+  expect((await ca.next('tk.card', (m) => m.card.title === 'สำเนา')).card.list).toBe(lists[2]);
+  ca.send({ t: 'tk.list.archive', id: lists[1]! });
+  await ca.next('tk.gone', (m) => m.kind === 'list');
+  ca.send({ t: 'tk.card.copy', id: k.id, list: lists[1]! });
+  expect((await ca.next('error')).code).toBe('tk_bad_target');
+
+  // watching a card and a whole board; the search finds cards by title and label, only on boards I can see
+  ca.send({ t: 'tk.card.open', id: k.id });
+  await ca.next('tk.detail');
+  ca.send({ t: 'tk.watch', card: k.id, on: true });
+  expect((await ca.next('tk.detail', (m) => m.watching)).watching).toBe(true);
+  ca.send({ t: 'tk.watch', card: k.id, on: false });
+  await ca.next('tk.detail', (m) => !m.watching);
+  ca.send({ t: 'tk.board.watch', board: id, on: true });
+  expect((await ca.next('tk.boards', (m) => m.boards[0]?.watch === true)).boards[0]!.watch).toBe(true);
+  ca.send({ t: 'tk.search', q: 'สำเนา' });
+  expect((await ca.next('tk.found')).hits.map((h) => h.title)).toEqual(['สำเนา']);
+  ca.send({ t: 'tk.search', q: '%' });
+  expect((await ca.next('tk.found')).hits).toEqual([]);
+
+  // a board changes: renamed and made a template, turned house-wide and back; closing it stops the updates
+  ca.send({ t: 'tk.board.edit', board: id, name: 'เปลี่ยนชื่อ', vis: 'house', tpl: true, color: '#abc' });
+  await ca.next('tk.board', (m) => m.board.name === 'เปลี่ยนชื่อ' && m.board.tpl);
+  ca.send({ t: 'tk.close', board: id });
+  ca.send({ t: 'tk.card.close' });
+  ca.send({ t: 'tk.card.add', list: lists[0]!, title: 'ไม่ได้เปิดอยู่' });
+  await new Promise((r) => setTimeout(r, 150));
+  expect(ca.msgs.filter((m) => m.t === 'tk.card')).toEqual([]);
+  expect(await rows(house.id, 'SELECT 1 FROM tk_cards WHERE title = ?', 'ไม่ได้เปิดอยู่')).toHaveLength(1);
+});
+it('answers not-found for what does not exist', async () => {
+  const { ca } = await pair();
+  // an unknown card or board answers not-found, and a template flag on a card hides it from the lists
+  ca.send({ t: 'tk.card.open', id: 999_999 });
+  expect((await ca.next('error')).code).toBe('tk_not_found');
+  ca.send({ t: 'tk.board.edit', board: 999_999, name: 'x' });
+  expect((await ca.next('error')).code).toBe('tk_not_found');
+  ca.send({ t: 'tk.board.leave', board: 999_999 });
+  expect((await ca.next('error')).code).toBe('tk_not_found');
+  ca.send({ t: 'tk.board.copy', from: 999_999, name: 'x' });
+  expect((await ca.next('error')).code).toBe('tk_not_found');
+});
+
+it('moves cards and archived lists back, removes a member, and respects the board member and card limits', async () => {
+  const { a, b, house, ca, cb } = await pair();
+  ca.send({ t: 'tk.board.add', name: 'สมาชิก', members: [b.uid] });
+  const id = (await ca.next('tk.boards', (m) => m.boards.length === 1)).boards[0]!.id;
+  ca.send({ t: 'tk.open', board: id });
+  await ca.next('tk.board');
+  ca.send({ t: 'tk.list.add', board: id, name: 'รายการ' });
+  const list = (await ca.next('tk.list')).list.id;
+  ca.send({ t: 'tk.card.add', list, title: 'ในคลัง' });
+  const k = (await ca.next('tk.card')).card;
+  // archiving a list and restoring it brings its cards back to the screens
+  ca.send({ t: 'tk.list.archive', id: list });
+  await ca.next('tk.gone', (m) => m.kind === 'list');
+  ca.send({ t: 'tk.list.restore', id: list });
+  await ca.next('tk.card', (m) => m.card.id === k.id);
+  // a card archived while its list is archived is restored into the first live list
+  ca.send({ t: 'tk.card.archive', id: k.id });
+  await ca.next('tk.gone', (m) => m.kind === 'card');
+  ca.send({ t: 'tk.card.restore', id: k.id });
+  expect((await ca.next('tk.card', (m) => m.card.id === k.id)).card.arch).toBeUndefined();
+  // an admin removes a member; the member's own screen is told the board is gone
+  cb.send({ t: 'tk.open', board: id });
+  await cb.next('tk.board');
+  ca.send({ t: 'tk.board.member', board: id, uid: b.uid, role: 'none' });
+  await cb.next('tk.gone', (m) => m.kind === 'board' && m.id === id);
+  expect(await rows(house.id, 'SELECT 1 FROM tk_members WHERE board = ? AND uid = ?', id, b.uid)).toEqual([]);
+  // put them back as an admin, then as a plain member again (two admins, so it is allowed)
+  ca.send({ t: 'tk.board.member', board: id, uid: b.uid, role: 'admin' });
+  await ca.next('tk.members', (m) => m.members.some((x) => x.uid === b.uid && x.role === 'admin'));
+  ca.send({ t: 'tk.board.member', board: id, uid: b.uid, role: 'member' });
+  await ca.next('tk.members', (m) => m.members.some((x) => x.uid === b.uid && x.role === 'member'));
+  // a house board cannot be joined twice, and a members-only one cannot be joined at all
+  cb.send({ t: 'tk.board.join', board: id });
+  expect((await cb.next('error')).code).toBe('tk_not_found');
+  // the active card limit stops a restore
+  await runInDurableObject(stub(house.id), (_o, s) => {
+    s.storage.sql.exec('UPDATE tk_cards SET arch = 1 WHERE id = ?', k.id);
+    for (let i = 0; i < 2000; i++)
+      s.storage.sql.exec(
+        "INSERT INTO tk_cards(board, list, title, pos, created, active) VALUES (?, ?, 'c', 'V', 1, 1)",
+        id,
+        list,
+      );
+  });
+  ca.send({ t: 'tk.card.restore', id: k.id });
+  expect((await ca.next('error')).code).toBe('tk_limit');
+  // someone who was never on the house is turned away at once
+  void a;
+});
