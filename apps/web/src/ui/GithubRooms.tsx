@@ -7,7 +7,7 @@ import type { HouseSession } from '../lib/house';
 import { toast } from '../lib/store';
 import '../styles/gh-chat.css';
 import { Icon, useOutsideClose } from './common';
-import { SettingGroup, SettingRow } from './Push';
+import { SettingGroup } from './Push';
 
 // GitHub in the chat rooms (ADR 0038): the owner's list of repositories in the house settings, and, per chat room,
 // which of them the room hears from and what each one reports.
@@ -19,13 +19,13 @@ const BRANCH_TEXT: Record<FeedConfig['branches'], [string, string]> = {
   main: ['เฉพาะ main', ''],
   custom: ['กำหนดเอง', 'เช่น release/*'],
 };
-const SWITCHES: ['pr' | 'review' | 'ciFail' | 'ciPass' | 'deploy' | 'push', string, string, string][] = [
-  ['pr', 'PR เปิด / merge', '', 'link'],
-  ['review', 'รีวิว', 'อนุมัติ หรือขอให้แก้', 'check'],
-  ['ciFail', 'CI ล้ม', '', 'flag'],
-  ['ciPass', 'CI ผ่าน', '', 'checkbox'],
-  ['deploy', 'deploy', 'สำเร็จ หรือล้ม', 'release'],
-  ['push', 'push ตรงเข้า branch', '', 'send'],
+const SWITCHES: ['pr' | 'review' | 'ciFail' | 'ciPass' | 'deploy' | 'push', string, string][] = [
+  ['pr', 'PR เปิด / merge', ''],
+  ['review', 'รีวิว', 'อนุมัติ หรือขอให้แก้'],
+  ['ciFail', 'CI ล้ม', ''],
+  ['ciPass', 'CI ผ่าน', ''],
+  ['deploy', 'deploy', 'สำเร็จ หรือล้ม'],
+  ['push', 'push ตรงเข้า branch', ''],
 ];
 const summary = (cfg: FeedConfig) =>
   [
@@ -111,16 +111,21 @@ function Feed(props: { house: HouseSession; ch: number; feed: GhRoomFeed; manage
       {open && (
         <div class="ghab">
           <div class="nscard">
-            {SWITCHES.map(([k, label, hint, icon]) => (
-              <SettingRow
-                key={k}
-                icon={icon}
-                label={label}
-                hint={hint}
-                checked={feed.cfg[k]}
-                disabled={!manage}
-                onChange={(on) => set({ [k]: on })}
-              />
+            {SWITCHES.map(([k, label, hint]) => (
+              <label class="nsrow ghsw" key={k}>
+                <span class="bp-t">
+                  <b>{label}</b>
+                  {hint && <small>{hint}</small>}
+                </span>
+                <input
+                  type="checkbox"
+                  class="tg"
+                  aria-label={label}
+                  disabled={!manage}
+                  checked={feed.cfg[k]}
+                  onChange={(e) => set({ [k]: e.currentTarget.checked })}
+                />
+              </label>
             ))}
             <div class="nsrow ghbranch">
               <span class="bp-t">
@@ -215,7 +220,6 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
   const [busy, setBusy] = useState(false);
   const [asked, setAsked] = useState(false);
   const [install, setInstall] = useState('');
-  const [link, setLink] = useState('');
   const [ticked, setTicked] = useState<string[]>([]);
   const [sure, setSure] = useState('');
   useEffect(() => {
@@ -223,14 +227,25 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
   }, [houseId]);
   const gh = house.gh.value;
   if (!gh || (!gh.canConnect && !gh.repos.length)) return null;
+  const reload = () => house.send({ t: 'gh', action: { op: 'state' } });
+  // after GitHub: coming back to this tab loads what it offered, without another press
+  useEffect(() => {
+    if (!asked) return;
+    window.addEventListener('focus', reload);
+    return () => window.removeEventListener('focus', reload);
+  }, [asked]);
   const start = async () => {
     setBusy(true);
+    // the tab opens in the press itself (a tab opened later is blocked), then goes to GitHub
+    const tab = window.open('about:blank', '_blank');
+    if (tab) tab.opener = null;
     try {
       const r = await api.githubStart(houseId);
       setInstall(r.install ?? '');
-      setLink(r.url);
       setAsked(true);
+      if (tab) tab.location.href = r.url;
     } catch (e) {
+      tab?.close();
       toast(errorText(e));
     } finally {
       setBusy(false);
@@ -317,11 +332,8 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
           </button>
           {asked && (
             <>
-              <a class="btn sm" href={link} target="_blank" rel="noopener noreferrer">
-                เปิด GitHub เพื่ออนุญาต
-              </a>
-              <button type="button" class="btn sm" onClick={() => house.send({ t: 'gh', action: { op: 'state' } })}>
-                อนุญาตที่ GitHub แล้ว ดู repo ที่เพิ่มได้
+              <button type="button" class="btn sm" onClick={reload}>
+                โหลดรายการใหม่
               </button>
               {install && (
                 <a href={install} target="_blank" rel="noopener noreferrer">

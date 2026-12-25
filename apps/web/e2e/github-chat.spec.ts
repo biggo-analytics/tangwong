@@ -13,13 +13,12 @@ test('the owner links GitHub once and a chat room takes the repository with its 
   await a.getByRole('button', { name: 'สมาชิก' }).click();
   await a.getByRole('tab', { name: 'ตั้งค่าบ้าน' }).click();
   const group = a.locator('section.nsgrp').filter({ has: a.getByRole('heading', { name: 'GitHub' }) });
-  await group.getByRole('button', { name: 'เพิ่ม repo' }).click();
   const tab = a.context().waitForEvent('page');
-  await group.getByRole('link', { name: 'เปิด GitHub เพื่ออนุญาต' }).click();
+  await group.getByRole('button', { name: 'เพิ่ม repo' }).click();
   const provider = await tab;
   await expect(provider.locator('body')).toContainText('ยืนยันกับ GitHub แล้ว');
   await provider.close();
-  await group.getByRole('button', { name: 'อนุญาตที่ GitHub แล้ว ดู repo ที่เพิ่มได้' }).click();
+  await group.getByRole('button', { name: 'โหลดรายการใหม่' }).click();
   await group.getByRole('checkbox', { name: REPO }).check();
   await group.getByRole('button', { name: 'เพิ่มที่เลือก' }).click();
   await expect(group).toContainText(REPO);
