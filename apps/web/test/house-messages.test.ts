@@ -317,6 +317,15 @@ describe('HouseSession: chat rooms', () => {
     ws.receive({ v: 1, t: 'saved', items: [{ msg: quoted, ch: 4, at: 3 }] });
     expect(h.saved.value).toHaveLength(1);
   });
+
+  it('keeps my waiting messages as the server lists them', () => {
+    const { h, ws } = open();
+    expect(h.sched.value).toEqual([]);
+    ws.receive({ v: 1, t: 'sched', items: [{ id: 2, ch: 0, text: 'เช้า', at: 9 }] });
+    expect(h.sched.value).toEqual([{ id: 2, ch: 0, text: 'เช้า', at: 9 }]);
+    ws.receive({ v: 1, t: 'sched', items: [] });
+    expect(h.sched.value).toEqual([]);
+  });
 });
 
 describe('HouseSession: sound for a chat message', () => {

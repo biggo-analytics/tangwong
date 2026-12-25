@@ -455,6 +455,10 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
     sql.exec('CREATE INDEX IF NOT EXISTS note_comments_note ON note_comments(note)');
     sql.exec('CREATE INDEX IF NOT EXISTS note_hearts_uid ON note_hearts(uid)');
   },
+  // messages written now and posted later (one row per waiting message; the house alarm posts them)
+  `CREATE TABLE IF NOT EXISTS chat_sched(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, ch INTEGER NOT NULL, peer TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, at INTEGER NOT NULL);
+   CREATE INDEX IF NOT EXISTS chat_sched_uid ON chat_sched(uid);
+   CREATE INDEX IF NOT EXISTS chat_sched_at ON chat_sched(at);`,
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);

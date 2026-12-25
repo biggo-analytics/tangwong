@@ -62,6 +62,7 @@ import {
   type RtcSignal,
   roomHears,
   type SavedItem,
+  type SchedItem,
   type SfuMessage,
   type SpaceClientInput,
   type SpaceServerMsg,
@@ -383,6 +384,8 @@ export class HouseSession {
   /** How loud each chat room is for me (only rooms I set), kept by the server. */
   readonly roomNotify = signal<RoomNotify[]>([]);
   readonly saved = signal<SavedItem[]>([]);
+  /** My messages waiting to be posted. */
+  readonly sched = signal<SchedItem[]>([]);
   readonly marks = signal<UnreadMark[]>([]);
   /** Open a conversation, and scroll to a message in it when `id` is given. */
   readonly jump = signal<{ ch?: number; dm?: string; id?: number } | null>(null);
@@ -1173,6 +1176,7 @@ export class HouseSession {
           this.dmChat.value = {};
           this.pins.value = { 'room:0': m.pins ?? [] };
           this.saved.value = m.saved ?? [];
+          this.sched.value = m.sched ?? [];
           this.threadStore.value = {};
           this.followed.value = m.threads ?? [];
           this.act.value = m.act ?? { items: [], unread: 0 };
@@ -1408,6 +1412,9 @@ export class HouseSession {
         return;
       case 'saved':
         this.saved.value = m.items;
+        return;
+      case 'sched':
+        this.sched.value = m.items;
         return;
       case 'marks':
         this.marks.value = m.marks;

@@ -386,6 +386,9 @@ const MsgTarget = {
   dm: v.optional(DmUid),
   id: intIn(1, Number.MAX_SAFE_INTEGER),
 };
+/** A message written now to be posted later: at most this far ahead, and at most this many waiting per person. */
+export const SCHED_MAX_AHEAD_MS = 30 * 86_400_000;
+export const SCHED_MAX_PENDING = 20;
 /** Messages per page of history. */
 export const HIST_PAGE = 60;
 export type LinkType = 'gdoc' | 'gsheet' | 'gform' | 'gslide' | 'gdrive' | 'figma' | 'youtube' | 'link';
@@ -493,6 +496,25 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('msg.rx'), ...MsgTarget, emoji: EmojiSchema, on: v.boolean() }),
   v.object({ v: V, t: v.literal('msg.pin'), ...MsgTarget, on: v.boolean() }),
   v.object({ v: V, t: v.literal('msg.save'), ...MsgTarget, on: v.boolean() }),
+  /** Write a message now and have it posted as me at `at` (ms, at most 30 days ahead). `ch`/`dm` name where. */
+  v.object({
+    v: V,
+    t: v.literal('sched.add'),
+    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+    dm: v.optional(DmUid),
+    text: msgBody,
+    at: intIn(0, Number.MAX_SAFE_INTEGER),
+  }),
+  /** Change the text and/or the time of one of my waiting messages. */
+  v.object({
+    v: V,
+    t: v.literal('sched.edit'),
+    id: intIn(1, Number.MAX_SAFE_INTEGER),
+    text: v.optional(msgBody),
+    at: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+  }),
+  /** Throw one of my waiting messages away. */
+  v.object({ v: V, t: v.literal('sched.cancel'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   v.object({ v: V, t: v.literal('msg.unread'), ...MsgTarget }),
   v.object({ v: V, t: v.literal('msg.del'), ...MsgTarget }),
   /**
@@ -1234,6 +1256,14 @@ export interface Pin {
   at: number;
 }
 /** A message this person saved: `ch` for house/room messages (0 = whole house), `with` for a private conversation. */
+/** One of my messages that waits to be posted (`ch` 0 is the whole-house chat; `dm` is the other person). */
+export interface SchedItem {
+  id: number;
+  ch?: number;
+  dm?: string;
+  text: string;
+  at: number;
+}
 export interface SavedItem {
   msg: QuotedMsg;
   ch?: number;
@@ -1468,6 +1498,8 @@ export type SpaceServerMsg =
       /** How loud each chat room is for this person (only rooms they set; older servers leave it out). */
       notify?: RoomNotify[];
       saved?: SavedItem[];
+      /** My messages that wait to be posted (older servers leave it out). */
+      sched?: SchedItem[];
       marks?: UnreadMark[];
       /** Sharers who turned off drawing on their share for others (older servers leave it out). */
       penClosed?: number[];
@@ -1604,6 +1636,8 @@ export type SpaceServerMsg =
   | { v: 1; t: 'chat.notify'; items: RoomNotify[] }
   /** Reactions of one message changed (whole set again). `dm` is the other person, from the receiver's side. */
   | { v: 1; t: 'msg.rx'; ch?: number; dm?: string; id: number; rx: Reactions }
+  /** My waiting messages (the whole list; only to my own screens). */
+  | { v: 1; t: 'sched'; items: SchedItem[] }
   /** The pinned messages of one conversation (sent when it is opened and whenever a pin changes). */
   | { v: 1; t: 'pins'; ch?: number; dm?: string; pins: Pin[] }
   /** This person's saved messages and unread markers (only to their own screens). */

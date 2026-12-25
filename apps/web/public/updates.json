@@ -1,5 +1,18 @@
 [
   {
+    "id": "chat-schedule",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ตั้งเวลาส่งข้อความในแชท",
+      "กด ▾ ข้างปุ่มส่งแล้วเลือก พรุ่งนี้ 09:00 จันทร์ 09:00 หรือเลือกวันเวลาเอง ล่วงหน้าได้ 30 วัน ข้อความที่รอส่งจะขึ้นแถบสีเหลือง กดแก้หรือยกเลิกได้ก่อนถึงเวลา"
+    ],
+    "en": [
+      "Schedule chat messages to send later",
+      "Press ▾ beside Send and pick tomorrow 09:00, Monday 09:00 or your own date and time, up to 30 days ahead. Waiting messages show in a yellow bar where you can edit or cancel them."
+    ]
+  },
+  {
     "id": "game-invite-many",
     "day": null,
     "kind": "improved",

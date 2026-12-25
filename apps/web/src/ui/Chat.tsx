@@ -14,6 +14,8 @@ import { STATUS_HEX, STATUS_TEXT } from '../world/engine';
 import { ensurePerson } from '../world/people';
 import { EmojiPicker, Ico, type MenuItem, MessageMenu, PinBar, quote, ReactionBar } from './ChatActions';
 import { Composer, type ComposerApi } from './ChatComposer';
+import { SchedBar } from './SchedBar';
+import '../styles/chat-sched.css';
 import { FilesLinks, SearchPane, SearchResults, useSearch } from './ChatFind';
 import { ActivityPane, ThreadsPane } from './ChatOverview';
 import { followLatestOnResize, Md, ThreadPanel, ThreadSum } from './ChatThread';
@@ -1316,6 +1318,7 @@ export function ChatPanel({
                 </li>
               )}
             </ol>
+            <SchedBar house={house} {...(isDm ? { dm: sel.uid } : { ch: sel.k === 'room' ? sel.id : 0 })} />
             <Composer
               key={key}
               house={house}
@@ -1334,6 +1337,7 @@ export function ChatPanel({
               all={!isDm}
               attach
               where={isDm ? { dm: sel.uid } : sel.k === 'room' && sel.id ? { ch: sel.id } : undefined}
+              schedule
               autoFocus
               apiRef={composerApi}
               onSend={sendText}

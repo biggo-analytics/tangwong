@@ -206,6 +206,17 @@ describe('chat message actions', () => {
     expect(ok({ t: 'msg.del', id: 0 })).toBe(false);
     expect(ok({ t: 'msg.read' })).toBe(true);
   });
+
+  it('schedules, edits and cancels a message to post later', () => {
+    const ok = (o: object) => parseMessage(SpaceClientSchema, JSON.stringify({ v: 1, ...o })).ok;
+    expect(ok({ t: 'sched.add', text: 'เช้า', at: 1_800_000_000_000 })).toBe(true);
+    expect(ok({ t: 'sched.add', dm: 'u1', text: 'เช้า', at: 1 })).toBe(true);
+    expect(ok({ t: 'sched.add', text: '  ', at: 1 })).toBe(false);
+    expect(ok({ t: 'sched.add', text: 'x' })).toBe(false);
+    expect(ok({ t: 'sched.edit', id: 3, at: 5 })).toBe(true);
+    expect(ok({ t: 'sched.edit', id: 0 })).toBe(false);
+    expect(ok({ t: 'sched.cancel', id: 3 })).toBe(true);
+  });
 });
 
 describe('history, files and search messages', () => {
