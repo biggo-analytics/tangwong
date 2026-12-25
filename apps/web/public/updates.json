@@ -1,5 +1,18 @@
 [
   {
+    "id": "chat-edit",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แก้ไขข้อความของตัวเองในแชท",
+      "กดเมนูข้อความแล้วเลือก \"แก้ไข\" หรือกด ↑ ในช่องข้อความที่ว่าง ใช้ได้ทั้งห้องแชท แชทส่วนตัว และเธรด ทุกคนจะเห็นข้อความใหม่พร้อมป้าย (แก้ไขแล้ว) การค้นหาและลิงก์อัปเดตตาม"
+    ],
+    "en": [
+      "Edit your own chat messages",
+      "Open the message menu and pick Edit, or press ↑ in an empty box. Works in rooms, private chats and threads. Everyone sees the new text marked (edited), and search and links follow."
+    ]
+  },
+  {
     "id": "game-invite-many",
     "day": null,
     "kind": "improved",

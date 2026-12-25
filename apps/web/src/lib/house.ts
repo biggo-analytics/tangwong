@@ -892,7 +892,7 @@ export class HouseSession {
   }
 
   /** Change (or with null, remove) one message wherever it is kept: the house chat, a room or a private conversation. */
-  private patchMsg<T extends { id: number; rx?: Reactions }>(
+  private patchMsg<T extends { id: number; rx?: Reactions; text?: string; edited?: number }>(
     ch: number | undefined,
     dm: string | undefined,
     id: number,
@@ -1378,6 +1378,8 @@ export class HouseSession {
           const { rx: _old, ...rest } = x;
           return Object.keys(m.rx).length ? { ...rest, rx: m.rx } : rest;
         });
+      case 'msg.edited':
+        return this.patchMsg(m.ch, m.dm, m.id, (x) => ({ ...x, text: m.text, edited: m.edited }));
       case 'msg.gone':
         if (m.dm && this.dms.value.some((d) => d.deskId === m.id))
           this.dms.value = this.dms.value.map((d) => (d.deskId === m.id ? { ...d, deskId: undefined } : d));

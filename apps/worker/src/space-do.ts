@@ -6786,17 +6786,20 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   /** Whatever follows a new message: mentions, thread follows, the replies in people's feeds and the thread summary. */
-  private afterPost(
+  /**
+   * Who a text tags: people named with `<@uid>` (at most 10) and, for `<@all>` in a room, everyone who can read it
+   * (told like a mention but not made a follower). The writer and people who cannot read the message are left out.
+   */
+  private mentionsIn(
     kind: 'c' | 'd',
-    p: { id: number; uid: string; ch: number; a: string; b: string; parent?: number; text: string; at: number },
-    room?: Channel,
-  ) {
+    p: { uid: string; ch: number; a: string; b: string },
+    text: string,
+  ): { mentioned: Set<string>; everyone: Set<string> } {
     const mentioned = new Set<string>();
-    /** "@ทุกคน" (`<@all>`): everyone who can read this room, told like a mention but not made a follower. */
     const everyone = new Set<string>();
     let expanded = false;
-    if (p.text.includes('<@'))
-      for (const m of p.text.matchAll(MENTION)) {
+    if (text.includes('<@'))
+      for (const m of text.matchAll(MENTION)) {
         const uid = m[1]!;
         if (uid === 'all') {
           if (kind === 'c' && !expanded) {
@@ -6813,6 +6816,15 @@ export class SpaceDO extends DurableObject<Env> {
         if (uid !== p.uid && row && !row.banned && this.mayView(uid, p)) mentioned.add(uid);
         if (mentioned.size >= 10) break;
       }
+    return { mentioned, everyone };
+  }
+
+  private afterPost(
+    kind: 'c' | 'd',
+    p: { id: number; uid: string; ch: number; a: string; b: string; parent?: number; text: string; at: number },
+    room?: Channel,
+  ) {
+    const { mentioned, everyone } = this.mentionsIn(kind, p, p.text);
     const fresh = new Map<string, number[]>();
     /** Who gets told, and why: what a push to someone away says (private messages are pushed by the dm case). */
     const told = new Map<string, ActItem['type']>();
@@ -6898,7 +6910,12 @@ export class SpaceDO extends DurableObject<Env> {
   /** Add the reactions of one message (read once for the whole list it is in). */
   private rxCache = new WeakMap<object, Map<number, Reactions>>();
   private thCache = new WeakMap<object, Map<number, ThreadSummary>>();
-  private withRx<T extends { id: number; rx?: Reactions; th?: ThreadSummary }>(kind: 'c' | 'd', m: T, all: T[]): T {
+  private editCache = new WeakMap<object, Map<number, number>>();
+  private withRx<T extends { id: number; rx?: Reactions; th?: ThreadSummary; edited?: number }>(
+    kind: 'c' | 'd',
+    m: T,
+    all: T[],
+  ): T {
     let by = this.rxCache.get(all);
     if (!by) {
       by = new Map();
@@ -6931,9 +6948,30 @@ export class SpaceDO extends DurableObject<Env> {
       );
       this.thCache.set(all, th);
     }
+    let ed = this.editCache.get(all);
+    if (!ed) {
+      ed = new Map();
+      if (all.length)
+        for (const r of inParts(
+          all.map((x) => x.id),
+          (part, q) =>
+            this.sql
+              .exec<{ id: number; at: number }>(
+                `SELECT id, at FROM msg_edit WHERE kind = ? AND id IN (${q})`,
+                kind,
+                ...part,
+              )
+              .toArray(),
+        ))
+          ed.set(r.id, r.at);
+      this.editCache.set(all, ed);
+    }
     const rx = by.get(m.id);
     const sum = th.get(m.id);
-    return rx || sum ? { ...m, ...(rx ? { rx } : {}), ...(sum ? { th: sum } : {}) } : m;
+    const edited = ed.get(m.id);
+    return rx || sum || edited
+      ? { ...m, ...(rx ? { rx } : {}), ...(sum ? { th: sum } : {}), ...(edited ? { edited } : {}) }
+      : m;
   }
 
   private rxOf(kind: 'c' | 'd', id: number): Reactions {
@@ -6954,9 +6992,59 @@ export class SpaceDO extends DurableObject<Env> {
     for (let i = 0; i < ids.length; i += 50) {
       const part = ids.slice(i, i + 50);
       const q = part.map(() => '?').join(',');
-      for (const t of ['reactions', 'pins', 'saved', 'links'])
+      for (const t of ['reactions', 'pins', 'saved', 'links', 'msg_edit'])
         this.sql.exec(`DELETE FROM ${t} WHERE kind = ? AND id IN (${q})`, kind, ...part);
     }
+  }
+
+  /** The writer changes the text: the index and links follow, new tags are told once, removed tags are withdrawn. */
+  private editMessage(
+    me: Peer,
+    f: { kind: 'c' | 'd'; ch: number; a: string; b: string; msg: QuotedMsg; room?: Channel },
+    text: string,
+    now: number,
+  ) {
+    const tbl = f.kind === 'c' ? 'chat' : 'dm';
+    const where = { uid: me.uid, ch: f.kind === 'c' ? f.ch : -1, a: f.a, b: f.b };
+    const before = this.mentionsIn(f.kind, where, f.msg.text);
+    const after = this.mentionsIn(f.kind, where, text);
+    const had = new Set([...before.mentioned, ...before.everyone]);
+    const has = new Set([...after.mentioned, ...after.everyone]);
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec(`UPDATE ${tbl} SET text = ? WHERE id = ?`, text, f.msg.id);
+      this.sql.exec('INSERT OR REPLACE INTO msg_edit(kind, id, at) VALUES (?, ?, ?)', f.kind, f.msg.id, now);
+      this.sql.exec('DELETE FROM links WHERE kind = ? AND id = ?', f.kind, f.msg.id);
+      this.saveLinks(f.kind, f.msg.id, where.ch, f.a, f.b, text, f.msg.at);
+    });
+    // a tag that was added tells that person once; a tag that was taken away withdraws the unread notice
+    const name = this.memberRow(me.uid)?.name ?? '';
+    for (const uid of has) {
+      if (had.has(uid)) continue;
+      const id = this.addActivity(uid, 'mention', f.kind, f.msg.id, me.uid, '', now);
+      this.pushActivity(uid, [id]);
+      if (f.kind === 'c') {
+        const key = f.msg.parent ? `t:${f.msg.parent}` : `m:${f.ch}:${me.uid}`;
+        const said = after.mentioned.has(uid) ? 'กล่าวถึงคุณ' : 'กล่าวถึงทุกคน';
+        if (this.roomLoudness(f.ch, now).get(uid) !== 'mute')
+          this.pushChat(uid, key, me.uid, `${name} ${said}: ${this.pushPreview(text)}`);
+      }
+    }
+    for (const uid of had) {
+      if (has.has(uid)) continue;
+      const gone = this.sql.exec(
+        "DELETE FROM activity WHERE uid = ? AND type = 'mention' AND kind = ? AND mid = ? AND read = 0",
+        uid,
+        f.kind,
+        f.msg.id,
+      );
+      if (gone.rowsWritten) this.pushActivity(uid);
+    }
+    this.flushPush();
+    this.tellConv(f, (peer) =>
+      f.kind === 'd'
+        ? { v: 1, t: 'msg.edited', dm: peer, id: f.msg.id, text, edited: now }
+        : { v: 1, t: 'msg.edited', ch: f.ch, id: f.msg.id, text, edited: now },
+    );
   }
 
   /** The message a client named, if it exists and `uid` may see it; chat messages must be in the shared history. */
@@ -7294,6 +7382,22 @@ export class SpaceDO extends DurableObject<Env> {
         const conv = f.kind === 'd' ? `d:${f.a === me.uid ? f.b : f.a}` : `c:${f.ch}`;
         this.sql.exec('INSERT OR REPLACE INTO marks(uid, conv, id) VALUES (?, ?, ?)', me.uid, conv, f.msg.id);
         return this.tellUser(me.uid, () => ({ v: 1, t: 'marks', marks: this.marksOf(me.uid) }));
+      }
+      case 'msg.edit': {
+        if (m.t !== 'msg.edit') return;
+        // only the writer, and never a file announcement, a vote card or a desk note
+        if (f.msg.uid !== me.uid) return fail('not_allowed');
+        const isFile =
+          f.kind === 'c'
+            ? this.sql
+                .exec('SELECT 1 FROM chat WHERE id = ? AND (file IS NOT NULL OR fid IS NOT NULL)', f.msg.id)
+                .toArray().length > 0 ||
+              this.sql.exec('SELECT 1 FROM vote_cards WHERE chat = ?', f.msg.id).toArray().length > 0
+            : this.sql.exec('SELECT 1 FROM dm WHERE id = ? AND fid IS NOT NULL', f.msg.id).toArray().length > 0 ||
+              f.msg.text.startsWith('📌 ฝากที่โต๊ะ');
+        if (isFile) return fail('not_allowed');
+        if (m.text === f.msg.text) return;
+        return this.editMessage(me, f, m.text, now);
       }
       case 'msg.del': {
         // your own message; staff may remove anyone's in the house chat and rooms, never in a private chat
@@ -8341,6 +8445,7 @@ export class SpaceDO extends DurableObject<Env> {
       case 'msg.save':
       case 'msg.unread':
       case 'msg.del':
+      case 'msg.edit':
       case 'msg.read': {
         return this.messageAction(ws, me, m, this.can(me.uid, 'chat'), now);
       }

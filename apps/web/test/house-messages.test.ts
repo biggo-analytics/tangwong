@@ -243,6 +243,17 @@ describe('HouseSession: chat rooms', () => {
     expect(h.histMeta.value['room:4']?.loading).toBe(true);
   });
 
+  it('shows the new text and time of an edited message in a room and in a private chat', () => {
+    const { h, ws } = open();
+    ws.receive({ v: 1, t: 'ch.chats', id: 4, msgs: [msg(1, 'ux'), msg(2, 'ux')] });
+    ws.receive({ v: 1, t: 'msg.edited', ch: 4, id: 2, text: 'ข้อความใหม่', edited: 1234 });
+    expect(h.roomChat.value[4]![1]).toMatchObject({ id: 2, text: 'ข้อความใหม่', edited: 1234 });
+    expect(h.roomChat.value[4]![0]).not.toHaveProperty('edited');
+    // a message that is not loaded is left alone
+    ws.receive({ v: 1, t: 'msg.edited', ch: 9, id: 2, text: 'x', edited: 1 });
+    expect(h.roomChat.value[9]).toBeUndefined();
+  });
+
   it('reacts to and removes messages in a room', () => {
     const { h, ws } = open();
     ws.receive({ v: 1, t: 'ch.chats', id: 4, msgs: [msg(1, 'ux'), msg(2, 'ux')] });

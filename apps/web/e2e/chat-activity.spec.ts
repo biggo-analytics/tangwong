@@ -256,3 +256,39 @@ test('the date pill keeps readable text against its background in the day and th
   }
   expect(errors).toEqual([]);
 });
+
+test('edit my own message: from the menu and with the up arrow; the other person sees it marked as edited', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านแก้ข้อความ');
+  await openChat(a);
+  await openChat(b);
+  const boxA = a.locator('.chat').getByLabel('ข้อความ', { exact: true });
+  await boxA.fill('ประชุมสามโมง');
+  await boxA.press('Enter');
+  await expect(msg(b, 'ประชุมสามโมง')).toBeVisible();
+  // only the writer has the edit item
+  await msg(b, 'ประชุมสามโมง').click({ button: 'right' });
+  await expect(b.getByRole('dialog', { name: 'เมนูข้อความ' }).getByRole('button', { name: 'แก้ไข' })).toHaveCount(0);
+  await b.keyboard.press('Escape');
+
+  // A: the menu, then save
+  await msg(a, 'ประชุมสามโมง').click({ button: 'right' });
+  await a.getByRole('dialog', { name: 'เมนูข้อความ' }).getByRole('button', { name: 'แก้ไข' }).click();
+  const edit = a.getByLabel('แก้ข้อความ');
+  await expect(edit).toHaveValue('ประชุมสามโมง');
+  await edit.fill('ประชุมสี่โมง');
+  await a.locator('.editbox').getByRole('button', { name: 'บันทึก' }).click();
+  await expect(msg(b, 'ประชุมสี่โมง')).toContainText('(แก้ไขแล้ว)');
+  await expect(msg(a, 'ประชุมสี่โมง')).toContainText('(แก้ไขแล้ว)');
+  await expect(msg(b, 'ประชุมสามโมง')).toHaveCount(0);
+
+  // the up arrow in an empty box opens the last message; Escape closes without a change
+  await boxA.focus();
+  await boxA.press('ArrowUp');
+  await expect(a.getByLabel('แก้ข้อความ')).toHaveValue('ประชุมสี่โมง');
+  await a.getByLabel('แก้ข้อความ').press('Escape');
+  await expect(a.getByLabel('แก้ข้อความ')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

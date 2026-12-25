@@ -1,4 +1,14 @@
-import type { Channel, ChatMsg, DmMsg, Member, Pin, Reactions, SavedItem, ThreadSummary } from '@tangwong/protocol';
+import {
+  type Channel,
+  type ChatMsg,
+  type DmMsg,
+  MAX_MSG_CHARS,
+  type Member,
+  type Pin,
+  type Reactions,
+  type SavedItem,
+  type ThreadSummary,
+} from '@tangwong/protocol';
 import { type ComponentChildren, Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { forwardText, msgLink, parseMsgParam } from '../lib/chat-links';
@@ -16,6 +26,8 @@ import { EmojiPicker, Ico, type MenuItem, MessageMenu, PinBar, quote, ReactionBa
 import { Composer, type ComposerApi } from './ChatComposer';
 import { FilesLinks, SearchPane, SearchResults, useSearch } from './ChatFind';
 import { ActivityPane, ThreadsPane } from './ChatOverview';
+import '../styles/chat-edit.css';
+import '../styles/chat-edit.css';
 import { followLatestOnResize, Md, ThreadPanel, ThreadSum } from './ChatThread';
 import { Icon, Modal, Portrait } from './common';
 import { DayLine, useCurrentDay, useDayTick } from './DayLine';
@@ -126,6 +138,7 @@ type Line = Pick<DmMsg, 'id' | 'uid' | 'text' | 'at'> & {
   parent?: number;
   also?: boolean;
   th?: ThreadSummary;
+  edited?: number;
 };
 const OFFLINE_HEX = '#C7C3D6';
 /** A phone, or a chat panel too narrow for two columns, shows one pane at a time. */
@@ -213,6 +226,8 @@ export function ChatPanel({
   const [menu, setMenu] = useState<{ m: Line; x: number; y: number; inThread: boolean } | null>(null);
   const [picking, setPicking] = useState<{ m: Line; x: number; y: number } | null>(null);
   const [forwardOf, setForwardOf] = useState<Line | null>(null);
+  /** The message of mine being edited in place, and what is typed so far. */
+  const [editMsg, setEditMsg] = useState<{ id: number; text: string } | null>(null);
   const [flash, setFlash] = useState(0);
   const [tab, setTab] = useState<'msgs' | 'files'>('msgs');
   const [convSearch, setConvSearch] = useState(false);
@@ -452,6 +467,8 @@ export function ChatPanel({
       else if (canUnpin(pin)) items.push({ id: 'pin', label: 'เลิกปักหมุด', icon: 'pin', run: () => unpin(pin) });
       items.push({ id: 'link', label: 'คัดลอกลิงก์', icon: 'link', run: () => void copy(linkTo(m.id), 'คัดลอกลิงก์แล้ว') });
     }
+    if (real && m.uid === self.uid && !m.file && !m.vote && !m.text.startsWith('📌 ฝากที่โต๊ะ'))
+      items.push({ id: 'edit', label: 'แก้ไข', icon: 'edit', run: () => setEditMsg({ id: m.id, text: m.text }) });
     items.push({ id: 'copy', label: 'คัดลอกข้อความ', icon: 'copy', run: () => void copy(m.text, 'คัดลอกข้อความแล้ว') });
     if (real && (m.uid === self.uid || (staff && !isDmView)))
       items.push({
@@ -823,6 +840,37 @@ export function ChatPanel({
     </div>
   );
 
+  const focusOnce = (el: HTMLTextAreaElement | null) => {
+    if (el && !el.dataset.f) {
+      el.dataset.f = '1';
+      el.focus();
+    }
+  };
+  /** Send the edited text; an empty or unchanged text only closes the box. */
+  const saveEdit = (m: Line) => {
+    const text = editMsg?.text.trim() ?? '';
+    setEditMsg(null);
+    if (!text || text === m.text) return;
+    house.send({ t: 'msg.edit', ...target(), id: m.id, text });
+  };
+  /** ↑ in an empty message box: edit my latest message of this conversation. */
+  const editLast = () => {
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const m = lines[i]!;
+      if (
+        m.uid === self.uid &&
+        m.scope !== 'near' &&
+        !m.file &&
+        !m.vote &&
+        !m.parent &&
+        !m.text.startsWith('📌 ฝากที่โต๊ะ')
+      ) {
+        setEditMsg({ id: m.id, text: m.text });
+        return;
+      }
+    }
+  };
+
   const renderLine = (m: Line, inThread = false, peers: Line[] = lines) => {
     const name = m.name ?? nameOf(m.uid);
     const real = m.scope !== 'near';
@@ -881,8 +929,45 @@ export function ChatPanel({
               file={m.file}
               gallery={imagesOf(house.id, peers, (p) => (p.uid === self.uid ? 'คุณ' : (p.name ?? nameOf(p.uid))))}
             />
+          ) : editMsg?.id === m.id ? (
+            <form
+              class="editbox"
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveEdit(m);
+              }}
+            >
+              <textarea
+                aria-label="แก้ข้อความ"
+                maxLength={MAX_MSG_CHARS}
+                value={editMsg.text}
+                ref={focusOnce}
+                onInput={(e) => setEditMsg({ id: m.id, text: (e.target as HTMLTextAreaElement).value })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setEditMsg(null);
+                  } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+                    e.preventDefault();
+                    saveEdit(m);
+                  }
+                }}
+              />
+              <div class="r">
+                <button type="button" class="btn sm" onClick={() => setEditMsg(null)}>
+                  ยกเลิก
+                </button>
+                <button type="submit" class="btn sm primary">
+                  บันทึก
+                </button>
+              </div>
+            </form>
           ) : (
-            <Md text={isDmView ? deskBody(m.text) : m.text} names={nameOf} self={self.uid} onLink={followLink} />
+            <>
+              <Md text={isDmView ? deskBody(m.text) : m.text} names={nameOf} self={self.uid} onLink={followLink} />
+              {m.edited ? <small class="edited"> (แก้ไขแล้ว)</small> : null}
+            </>
           )}
           {isDmView && m.text.startsWith('📌 ฝากที่โต๊ะ') && <DeskWork house={house} text={m.text} />}
           {real && (
@@ -1334,6 +1419,7 @@ export function ChatPanel({
               all={!isDm}
               attach
               where={isDm ? { dm: sel.uid } : sel.k === 'room' && sel.id ? { ch: sel.id } : undefined}
+              onEditLast={editLast}
               autoFocus
               apiRef={composerApi}
               onSend={sendText}
