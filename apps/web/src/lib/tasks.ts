@@ -1,0 +1,268 @@
+/*
+ * Client store for the task boards (ADR 0038): holds what the server sent as signals and turns UI actions into
+ * `tk.*` messages. It knows nothing about the socket: `HouseSession` hands every `tk.*` server message to `handle()`
+ * and gives the store a `send`. Updates are applied from the server's replies only (no optimistic state), so the
+ * screen always shows what the server accepted.
+ */
+import { signal } from '@preact/signals';
+import type {
+  TaskServerMsg,
+  TkBoardSummary,
+  TkCard,
+  TkChecklist,
+  TkComment,
+  TkField,
+  TkItem,
+  TkLabel,
+  TkList,
+  TkLogEntry,
+  TkMember,
+  TkNotice,
+  TkNoticeKind,
+} from './tasks-types';
+
+export type TkSend = (msg: { t: string; [k: string]: unknown }) => void;
+
+export interface TkBoardState {
+  summary: TkBoardSummary;
+  members: TkMember[];
+  lists: TkList[];
+  cards: TkCard[];
+  templates: TkCard[];
+  labels: TkLabel[];
+  fields: TkField[];
+  watching: number[];
+  archived?: { lists: TkList[]; cards: TkCard[] };
+}
+export interface TkDetail {
+  card: number;
+  desc: string;
+  checks: TkChecklist[];
+  items: TkItem[];
+  comments: TkComment[];
+  comTotal: number;
+  log: TkLogEntry[];
+  watching: boolean;
+}
+
+/** Order by the fractional `pos` (plain string compare, as the server makes them). */
+export const byPos = <T extends { pos: string }>(xs: T[]) =>
+  [...xs].sort((a, b) => (a.pos < b.pos ? -1 : a.pos > b.pos ? 1 : 0));
+
+const put = <T extends { id: number }>(xs: T[], x: T): T[] => {
+  const i = xs.findIndex((y) => y.id === x.id);
+  return i < 0 ? [...xs, x] : xs.map((y, j) => (j === i ? x : y));
+};
+
+export class TaskStore {
+  readonly boards = signal<TkBoardSummary[] | null>(null);
+  /** Boards I have open, by id. */
+  readonly open = signal<Record<number, TkBoardState>>({});
+  readonly detail = signal<TkDetail | null>(null);
+  readonly found = signal<{ q: string; hits: TkCard[] } | null>(null);
+  readonly notices = signal<{ items: TkNotice[]; unread: number; off: TkNoticeKind[] }>({
+    items: [],
+    unread: 0,
+    off: [],
+  });
+  /** The newest `tk_*` error code, for a toast. */
+  readonly error = signal<string | null>(null);
+
+  constructor(private readonly out: TkSend) {}
+
+  private send(msg: { t: string; [k: string]: unknown }) {
+    this.out(msg);
+  }
+
+  /** Drop everything (the socket reconnected: ask again for what is on screen). */
+  reset() {
+    const ids = Object.keys(this.open.value).map(Number);
+    const card = this.detail.value?.card;
+    this.open.value = {};
+    this.detail.value = null;
+    this.send({ t: 'tk.boards' });
+    for (const b of ids) this.send({ t: 'tk.open', board: b });
+    if (card) this.send({ t: 'tk.card.open', id: card });
+  }
+
+  private patch(board: number, f: (s: TkBoardState) => TkBoardState) {
+    const s = this.open.value[board];
+    if (s) this.open.value = { ...this.open.value, [board]: f(s) };
+  }
+  private boardOf(msg: { board: number }) {
+    return msg.board;
+  }
+
+  /** A server message. Returns true when it was a task message. */
+  handle(m: { t: string }): boolean {
+    if (m.t === 'error') {
+      const code = (m as unknown as { code?: string }).code;
+      if (code?.startsWith('tk_')) {
+        this.error.value = code;
+        return true;
+      }
+      return false;
+    }
+    if (!m.t.startsWith('tk.')) return false;
+    const msg = m as TaskServerMsg;
+    switch (msg.t) {
+      case 'tk.boards':
+        this.boards.value = msg.boards;
+        break;
+      case 'tk.board':
+        this.open.value = {
+          ...this.open.value,
+          [msg.board.id]: {
+            summary: msg.board,
+            members: msg.members,
+            lists: msg.lists,
+            cards: msg.cards,
+            templates: msg.templates,
+            labels: msg.labels,
+            fields: msg.fields,
+            watching: msg.watching,
+          },
+        };
+        break;
+      case 'tk.members':
+        this.patch(this.boardOf(msg), (s) => ({ ...s, members: msg.members }));
+        break;
+      case 'tk.list':
+        this.patch(msg.list.board, (s) => ({ ...s, lists: put(s.lists, msg.list) }));
+        break;
+      case 'tk.card': {
+        const c = msg.card;
+        this.patch(c.board, (s) =>
+          c.tpl
+            ? { ...s, templates: put(s.templates, c), cards: s.cards.filter((x) => x.id !== c.id) }
+            : { ...s, cards: put(s.cards, c), templates: s.templates.filter((x) => x.id !== c.id) },
+        );
+        break;
+      }
+      case 'tk.label':
+        this.patch(msg.label.board, (s) => ({ ...s, labels: put(s.labels, msg.label) }));
+        break;
+      case 'tk.field':
+        this.patch(msg.field.board, (s) => ({ ...s, fields: put(s.fields, msg.field) }));
+        break;
+      case 'tk.gone':
+        this.gone(msg.kind, msg.id, msg.board);
+        break;
+      case 'tk.detail':
+        this.detail.value = {
+          card: msg.card,
+          desc: msg.desc,
+          checks: msg.checks,
+          items: msg.items,
+          comments: msg.comments,
+          comTotal: msg.comTotal,
+          log: msg.log,
+          watching: msg.watching,
+        };
+        break;
+      case 'tk.archived':
+        this.patch(msg.board, (s) => ({ ...s, archived: { lists: msg.lists, cards: msg.cards } }));
+        break;
+      case 'tk.found':
+        this.found.value = { q: msg.q, hits: msg.hits };
+        break;
+      case 'tk.notices':
+        this.notices.value = { items: msg.items, unread: msg.unread, off: msg.off };
+        break;
+    }
+    return true;
+  }
+
+  private gone(kind: string, id: number, board?: number) {
+    if (kind === 'board') {
+      const { [id]: _, ...rest } = this.open.value;
+      this.open.value = rest;
+      if (this.boards.value) this.boards.value = this.boards.value.filter((b) => b.id !== id);
+      return;
+    }
+    const drop = (s: TkBoardState): TkBoardState => ({
+      ...s,
+      lists: kind === 'list' ? s.lists.filter((x) => x.id !== id) : s.lists,
+      cards: kind === 'card' ? s.cards.filter((x) => x.id !== id) : s.cards,
+      templates: kind === 'card' ? s.templates.filter((x) => x.id !== id) : s.templates,
+      labels: kind === 'label' ? s.labels.filter((x) => x.id !== id) : s.labels,
+      fields: kind === 'field' ? s.fields.filter((x) => x.id !== id) : s.fields,
+      archived: s.archived && {
+        lists: kind === 'list' ? s.archived.lists.filter((x) => x.id !== id) : s.archived.lists,
+        cards: kind === 'card' ? s.archived.cards.filter((x) => x.id !== id) : s.archived.cards,
+      },
+    });
+    if (board !== undefined) this.patch(board, drop);
+    else for (const b of Object.keys(this.open.value)) this.patch(Number(b), drop);
+    if (kind === 'card' && this.detail.value?.card === id) this.detail.value = null;
+  }
+
+  // ---- reads ----
+  lists(board: number) {
+    const s = this.open.value[board];
+    return s ? byPos(s.lists.filter((l) => !l.arch)) : [];
+  }
+  cards(board: number, list: number) {
+    const s = this.open.value[board];
+    return s ? byPos(s.cards.filter((c) => c.list === list && !c.arch)) : [];
+  }
+
+  // ---- actions (each one is one message; the reply updates the signals) ----
+  loadBoards() {
+    this.send({ t: 'tk.boards' });
+  }
+  openBoard(board: number) {
+    this.send({ t: 'tk.open', board });
+  }
+  closeBoard(board: number) {
+    const { [board]: _, ...rest } = this.open.value;
+    this.open.value = rest;
+    this.send({ t: 'tk.close', board });
+  }
+  loadArchive(board: number) {
+    this.send({ t: 'tk.archive', board });
+  }
+  openCard(id: number) {
+    this.send({ t: 'tk.card.open', id });
+  }
+  closeCard() {
+    this.detail.value = null;
+    this.send({ t: 'tk.card.close' });
+  }
+  search(q: string) {
+    this.send({ t: 'tk.search', q });
+  }
+  addBoard(name: string, extra: { color?: string; vis?: 'members' | 'house'; members?: string[] } = {}) {
+    this.send({ t: 'tk.board.add', name, ...extra });
+  }
+  copyBoard(from: number, name: string, cards?: boolean) {
+    this.send({ t: 'tk.board.copy', from, name, ...(cards === undefined ? {} : { cards }) });
+  }
+  addList(board: number, name: string, after?: number | null) {
+    this.send({ t: 'tk.list.add', board, name, ...(after === undefined ? {} : { after }) });
+  }
+  moveList(id: number, after: number | null) {
+    this.send({ t: 'tk.list.move', id, after });
+  }
+  addCard(list: number, title: string, after?: number | null, from?: number) {
+    this.send({ t: 'tk.card.add', list, title, ...(after === undefined ? {} : { after }), ...(from ? { from } : {}) });
+  }
+  editCard(id: number, fields: Record<string, unknown>) {
+    this.send({ t: 'tk.card.edit', id, ...fields });
+  }
+  moveCard(id: number, list: number, after: number | null) {
+    this.send({ t: 'tk.card.move', id, list, after });
+  }
+  setValue(card: number, field: number, value: string | number | boolean | null) {
+    this.send({ t: 'tk.val.set', card, field, value });
+  }
+  addComment(card: number, text: string, att?: string[]) {
+    this.send({ t: 'tk.com.add', card, text, ...(att?.length ? { att } : {}) });
+  }
+  react(id: number, emoji: string) {
+    this.send({ t: 'tk.com.react', id, emoji });
+  }
+  markRead(ids?: number[]) {
+    this.send({ t: 'tk.notice.read', ...(ids ? { ids } : {}) });
+  }
+}
