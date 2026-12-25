@@ -76,6 +76,7 @@ export function Tour({ world, blocked }: { world: World | null; blocked: boolean
   const [, relayout] = useState(0);
   const open = tourOpen.value;
   const next = useRef<HTMLButtonElement>(null);
+  const skip = useRef<HTMLButtonElement>(null);
 
   // the first visit: wait a moment for the map and the toolbar to be there, and start only if nothing else is on the screen
   useEffect(() => {
@@ -128,6 +129,12 @@ export function Tour({ world, blocked }: { world: World | null; blocked: boolean
     if (!shown) return;
     const key = (e: KeyboardEvent) => {
       if (e.code === 'Escape') close();
+      // The overlay blocks the house. Cycle its two buttons even when WebKit skips buttons on Tab.
+      if (e.key === 'Tab' && !e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey && next.current) {
+        e.preventDefault();
+        const target = document.activeElement === next.current && skip.current ? skip.current : next.current;
+        target.focus({ focusVisible: true } as FocusOptions);
+      }
     };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
@@ -143,7 +150,7 @@ export function Tour({ world, blocked }: { world: World | null; blocked: boolean
   if (top + 170 > innerHeight) top = Math.max(8, main.y - 170);
   const left = Math.max(12, Math.min(innerWidth - tw - 12, main.x));
   return (
-    <div class="tour" role="dialog" aria-label="ทัวร์แนะนำบ้าน">
+    <div class="tour" role="dialog" aria-modal="true" aria-label="ทัวร์แนะนำบ้าน">
       <div class="tour-dim" style={{ clipPath: hole([main, ...extra]) }} />
       <div
         class="tour-spot"
@@ -166,7 +173,7 @@ export function Tour({ world, blocked }: { world: World | null; blocked: boolean
             ))}
           </span>
           {!last && (
-            <button type="button" class="btn sm" onClick={close}>
+            <button type="button" class="btn sm" ref={skip} onClick={close}>
               ข้าม
             </button>
           )}

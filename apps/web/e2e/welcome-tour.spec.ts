@@ -53,9 +53,18 @@ test('a first visit shows the five-step tour once, and the menu replays it', asy
   await expect(tour.getByRole('button', { name: 'ข้าม' })).toBeFocused();
   await ringInside(tour.getByRole('button', { name: 'ข้าม' }));
   await page.keyboard.press('Tab');
+  await expect(nextBtn).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(tour.getByRole('button', { name: 'ข้าม' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(nextBtn).toBeFocused();
   for (let i = 0; i < 4; i++) await tour.getByRole('button', { name: 'ต่อไป' }).click();
   await expect(tour.getByRole('heading', { name: 'กิจกรรมในบ้าน' })).toBeVisible();
-  await tour.getByRole('button', { name: 'เริ่มเลย' }).click();
+  const start = tour.getByRole('button', { name: 'เริ่มเลย' });
+  await expect(start).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(start).toBeFocused();
+  await start.click();
   await expect(tour).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('tw-tour-seen'))).toBe('true');
 
