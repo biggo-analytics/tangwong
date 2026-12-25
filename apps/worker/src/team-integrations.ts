@@ -1,7 +1,10 @@
 import {
+  FEED_EVENTS,
+  type FeedHit,
   type ProviderAction,
   ProviderActionSchema,
   type ProviderData,
+  parseGithubEvent,
   providerOf,
   type TeamProvider,
 } from '@tangwong/protocol/team';
@@ -238,6 +241,7 @@ export async function verifySlackShortcut(
 }
 
 const githubEvents = new Set([
+  ...FEED_EVENTS,
   'issues',
   'pull_request',
   'pull_request_review',
@@ -256,7 +260,7 @@ const trelloBody = v.object({
   model: v.object({ id: v.string() }),
   action: v.object({ id: v.pipe(v.string(), v.regex(/^[a-f0-9]{24}$/)) }),
 });
-type Hook = { house: string; zone: string; provider: 'trello' | 'github'; id: string };
+type Hook = { house: string; zone: string; provider: 'trello' | 'github'; id: string; feed?: FeedHit };
 
 /** Shared by the per-room hook and the GitHub App's one webhook (team-routes.ts). */
 export async function verifyGithubDelivery(secret: string, headers: Headers, body: string) {
@@ -268,19 +272,22 @@ export async function verifyGithubDelivery(secret: string, headers: Headers, bod
       'verify',
     ]);
     if (!(await crypto.subtle.verify('HMAC', key, hexSignature(sig.slice(7)), utf8.encode(body)))) return null;
-    const payload = v.parse(githubBody, JSON.parse(body));
+    const json: unknown = JSON.parse(body);
+    const payload = v.parse(githubBody, json);
+    const feed = parseGithubEvent(headers.get('x-github-event') ?? '', json);
     // Delivery headers are not signed. Deduplicate by the authenticated body instead.
     return {
       installation: String(payload.installation.id),
       repo: payload.repository.full_name.toLowerCase(),
       id: await digestId(body),
+      ...(feed ? { feed } : {}),
     };
   } catch {
     return null;
   }
 }
 
-/** An authenticated hook can only invalidate a snapshot. The next fetch resolves data using the route above. */
+/** A verified hook invalidates a snapshot and can carry a bounded, non-actionable GitHub card. */
 export async function verifyTeamHook(
   secret: string | undefined,
   url: string,
@@ -297,15 +304,14 @@ export async function verifyTeamHook(
     const zone = match[3]!;
     const config = routeFor(secret, house, zone)?.[provider];
     if (!config?.webhookSecret) return null;
-    const trello = provider === 'trello';
-    const key = await crypto.subtle.importKey(
-      'raw',
-      utf8.encode(config.webhookSecret),
-      { name: 'HMAC', hash: trello ? 'SHA-1' : 'SHA-256' },
-      false,
-      ['verify'],
-    );
     if ('board' in config) {
+      const key = await crypto.subtle.importKey(
+        'raw',
+        utf8.encode(config.webhookSecret),
+        { name: 'HMAC', hash: 'SHA-1' },
+        false,
+        ['verify'],
+      );
       const sig = headers.get('x-trello-webhook');
       if (!sig || !/^[a-zA-Z0-9+/]{27}=$/.test(sig)) return null;
       const raw = Uint8Array.from(atob(sig), (c) => c.charCodeAt(0));
@@ -315,7 +321,7 @@ export async function verifyTeamHook(
     }
     const event = await verifyGithubDelivery(config.webhookSecret, headers, body);
     if (!event || event.repo !== config.repo.toLowerCase() || event.installation !== config.installation) return null;
-    return { house, zone, provider, id: event.id };
+    return { house, zone, provider, id: event.id, ...(event.feed ? { feed: event.feed } : {}) };
   } catch {
     return null;
   }

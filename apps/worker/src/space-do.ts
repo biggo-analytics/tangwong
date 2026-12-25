@@ -23,6 +23,7 @@ import {
   MEET_CHAT_PAGE,
   MEET_ZONE,
   type MeetAction,
+  type MeetCard,
   type MeetChat,
   type MeetLock,
   type MeetPerson,
@@ -262,6 +263,19 @@ import {
 } from '@tangwong/protocol';
 import { activeFestival, type FestivalMode, type FestivalState } from '@tangwong/protocol/festival';
 import type { PlanDecision, SubscriptionRequest } from '@tangwong/protocol/plans';
+import {
+  branchWanted,
+  DEFAULT_FEED,
+  type FeedCard,
+  type FeedConfig,
+  FeedConfigSchema,
+  type FeedHit,
+  type FeedLevel,
+  feedFailure,
+  feedForLevel,
+  feedWanted,
+  mergeCard,
+} from '@tangwong/protocol/team';
 import * as v from 'valibot';
 import { attachmentPage } from './attachment-page';
 import { sign } from './auth';
@@ -373,6 +387,7 @@ import {
   type ConnectReply,
   describeConnections,
   githubBindings,
+  githubFeedAvailable,
   hookZones,
   mayConnect,
   stageGithub,
@@ -381,6 +396,7 @@ import {
   teamConfiguration,
   teamConnect,
 } from './team-connect';
+import { roomTools } from './team-entitlements';
 import { type TeamRoute, teamStamps } from './team-integrations';
 import { executiveOverview, projectOverview } from './team-overview';
 import {
@@ -738,6 +754,9 @@ const PUSH_BATCH_KEEP_MS = 86_400_000;
 /** How long a push service keeps trying to deliver: a message is old news after half a day. */
 const PUSH_TTL_CHAT_S = 12 * 3600;
 const PUSH_TTL_DAILY_S = 15 * 60;
+/** GitHub cards: new ones per room per minute, and how many a room keeps. Updates to a card are not counted. */
+const FEED_CARDS_PER_MINUTE = 12;
+const FEED_CARDS_KEPT = 200;
 const PUSH_TTL_TEST_S = 120;
 
 /**
@@ -3122,6 +3141,8 @@ export class SpaceDO extends DurableObject<Env> {
       // what a meeting room kept goes with it
       const zone = roomZone(id);
       this.sql.exec('DELETE FROM meet_chat WHERE room = ?', zone);
+      this.sql.exec('DELETE FROM gh_feed_pref WHERE zone = ?', zone);
+      this.setKv(`feed:${zone}`, null);
       this.sql.exec('DELETE FROM meeting_speech WHERE room = ?', zone);
       this.sql.exec('DELETE FROM meet_strokes WHERE room = ?', zone);
       this.setKv(this.meetKey('meet', zone), null);
@@ -5285,6 +5306,18 @@ export class SpaceDO extends DurableObject<Env> {
     }
     // Recheck jobs queued before a preference change. A muted push must never reach a browser.
     if (sub.muted & pushBit(payload)) return 0;
+    // a GitHub card is pushed only while this person still asks for it and is still a member of the house
+    const gh = /:gh:([^:]+):/.exec(payload.tag);
+    if (gh) {
+      const ok = this.sql
+        .exec<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM gh_feed_pref p JOIN members m ON m.uid = p.uid WHERE p.uid = ? AND p.zone = ? AND p.level != 'off' AND m.banned = 0",
+          sub.uid,
+          gh[1],
+        )
+        .one().n;
+      if (!ok || !this.feedMember(sub.uid, gh[1]!)) return 0;
+    }
     if (sub.muted & PUSH_MUTE.preview) payload = { ...payload, private: true, title: 'ตั้งวง', body: 'มีการแจ้งเตือนใหม่' };
     const status = await sendPush(keys, sub, payload, { ttl, subject: origin });
     if (pushGone(status)) this.sql.exec('DELETE FROM push_subs WHERE id = ?', sub.id);
@@ -5479,6 +5512,7 @@ export class SpaceDO extends DurableObject<Env> {
   /** Everything push about one person: their browsers, their counted messages, and previews of what they wrote. */
   private forgetPush(uid: string, theirWords: boolean) {
     this.sql.exec('DELETE FROM push_subs WHERE uid = ?', uid);
+    this.sql.exec('DELETE FROM gh_feed_pref WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM push_batch WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM push_out WHERE uid = ?', uid);
     // their reminders and messages waiting to post
@@ -5837,13 +5871,15 @@ export class SpaceDO extends DurableObject<Env> {
     if (house) this.ctx.waitUntil(directory(this.env).teamBindings(house, githubBindings(this.sql)));
   }
 
-  async teamGithubHook(installation: string, repo: string, event: string) {
+  async teamGithubHook(installation: string, repo: string, event: string, feed?: FeedHit) {
+    const host = await this.teamHost();
     const house = this.house()?.id ?? '';
     const zones = hookZones(this.env, this.sql, house, installation, repo);
     // A stale index entry (a deleted room) removes itself here.
     if (!zones.length) return this.connectionsChanged();
-    const host = await this.teamHost();
-    for (const zone of zones) invalidateTeam(host, zone, 'github', event);
+    for (const zone of zones) {
+      if (invalidateTeam(host, zone, 'github', event) && feed) this.githubFeed(zone, feed);
+    }
   }
 
   async teamMayConnect(uid: string, zone: string, provider: TeamConnector) {
@@ -5877,8 +5913,134 @@ export class SpaceDO extends DurableObject<Env> {
     return stageShortcut(await this.teamHost(), zone, id, url);
   }
 
-  async teamEvent(zone: string, provider: 'trello' | 'github', event: string) {
-    invalidateTeam(await this.teamHost(), zone, provider, event);
+  async teamEvent(zone: string, provider: 'trello' | 'github', event: string, feed?: FeedHit) {
+    // a redelivery of the same signed body is not shown again
+    const fresh = invalidateTeam(await this.teamHost(), zone, provider, event);
+    if (fresh && feed && provider === 'github') this.githubFeed(zone, feed);
+  }
+
+  private feedConfig(zone: string): FeedConfig {
+    try {
+      const raw = this.kv(`feed:${zone}`);
+      const r = raw ? v.safeParse(FeedConfigSchema, JSON.parse(raw)) : null;
+      if (r?.success) return r.output;
+    } catch {}
+    return DEFAULT_FEED;
+  }
+
+  /** Is GitHub connected to this room, and switched on in its tools? */
+  private feedOn(zone: string): boolean {
+    const house = this.house();
+    if (!house || !this.isMeetZone(zone)) return false;
+    if (!githubFeedAvailable(this.env, this.sql, house.id, zone)) return false;
+    return roomTools(this.sql, zone, readProject(this.sql, zone)).enabled.includes('github');
+  }
+
+  /**
+   * One verified GitHub delivery becomes one card in the room's chat. A later event of the same PR or run replaces the card
+   * in place (so the chat does not flood), new cards are capped per minute, and the people who asked hear about it.
+   */
+  private githubFeed(zone: string, hit: FeedHit) {
+    if (!this.feedOn(zone)) return;
+    const cfg = this.feedConfig(zone);
+    const { ref } = hit.card;
+    const old = this.sql
+      .exec<{ id: number; card: string | null }>('SELECT id, card FROM meet_chat WHERE room = ? AND ref = ?', zone, ref)
+      .toArray()[0];
+    if (!branchWanted(cfg, hit) || (!old && !feedWanted(cfg, hit))) return;
+    const now = Date.now();
+    const card = mergeCard(old?.card ? (JSON.parse(old.card) as FeedCard) : undefined, hit.card);
+    const text = [card.title, card.detail, ...(card.lines ?? [])].filter(Boolean).join(' · ').slice(0, 600);
+    let id: number;
+    if (old) {
+      this.sql.exec(
+        'UPDATE meet_chat SET text = ?, card = ?, at = ? WHERE id = ?',
+        text,
+        JSON.stringify(card),
+        now,
+        old.id,
+      );
+      id = old.id;
+    } else {
+      const recent = this.sql
+        .exec<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM meet_chat WHERE room = ? AND uid = 'sys:github' AND at > ?",
+          zone,
+          now - 60_000,
+        )
+        .one().n;
+      if (recent >= FEED_CARDS_PER_MINUTE) return;
+      id = this.sql
+        .exec<{ id: number }>(
+          "INSERT INTO meet_chat(uid, name, text, at, room, card, ref) VALUES ('sys:github', 'GitHub', ?, ?, ?, ?, ?) RETURNING id",
+          text,
+          now,
+          zone,
+          JSON.stringify(card),
+          ref,
+        )
+        .one().id;
+      // the room keeps the newest cards only
+      this.sql.exec(
+        `DELETE FROM meet_chat WHERE room = ? AND uid = 'sys:github' AND id NOT IN
+         (SELECT id FROM meet_chat WHERE room = ? AND uid = 'sys:github' ORDER BY id DESC LIMIT ?)`,
+        zone,
+        zone,
+        FEED_CARDS_KEPT,
+      );
+    }
+    // only the sockets of people the room's project is open to, checked now: being in the room is not enough
+    const live = JSON.stringify(
+      this.zoned(
+        { v: 1, t: 'mt.chat.card', msg: { id, uid: 'sys:github', name: 'GitHub', text, at: now, card } },
+        zone,
+      ),
+    );
+    for (const { ws, p } of this.peers()) if (p.zone === zone && this.feedMember(p.uid, zone)) this.sendRaw(ws, live);
+    this.feedNotify(zone, hit, card);
+  }
+
+  private feedMembers(uids: string[]): string[] {
+    const live = new Set(
+      this.sql
+        .exec<{ uid: string }>('SELECT uid FROM members WHERE banned = 0')
+        .toArray()
+        .map((r) => r.uid),
+    );
+    return uids.filter((u) => live.has(u));
+  }
+
+  /** A failure rings the bell of the person GitHub names, if they linked it; people who asked get a push per PR or run. */
+  private feedNotify(zone: string, hit: FeedHit, card: FeedCard) {
+    if (feedFailure(card) && hit.actor) {
+      const login = hit.actor.toLowerCase();
+      const who = readProject(this.sql, zone).identities.find((i) => i.github.toLowerCase() === login)?.uid;
+      if (who && this.feedMembers([who]).length && this.feedMember(who, zone))
+        this.tellUser(who, () => ({
+          v: 1,
+          t: 'feed.notice',
+          zone,
+          ref: card.ref,
+          title: card.title,
+          ...(card.links[0] ? { url: card.links[0].url } : {}),
+        }));
+    }
+    const asked = this.sql
+      .exec<{ uid: string; level: string }>(
+        "SELECT uid, level FROM gh_feed_pref WHERE zone = ? AND level != 'off'",
+        zone,
+      )
+      .toArray()
+      .filter((r) => feedForLevel(r.level as FeedLevel, card))
+      .map((r) => r.uid);
+    // only people the room's project is still open to
+    const uids = this.feedMembers(asked).filter((u) => this.feedMember(u, zone));
+    if (!uids.length) return;
+    const payload = this.pushPayload(
+      `gh:${zone}:${card.ref}`,
+      [card.title, card.detail].filter(Boolean).join(' · ').slice(0, 140),
+    );
+    this.queuePush(uids, 'sys:github', payload, PUSH_TTL_CHAT_S);
   }
 
   // ---------- meeting room ----------
@@ -5936,16 +6098,25 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   /** One page of a meeting room's chat, oldest first: the newest messages, or those just before message `before`. */
-  private meetChat(zone: string, before?: number): { msgs: MeetChat[]; more: boolean } {
+  private meetChat(zone: string, viewer: string, before?: number): { msgs: MeetChat[]; more: boolean } {
+    // GitHub cards show only to people the room's project is open to, checked now; the others see nothing of them
+    const cards = this.feedMember(viewer, zone) ? 1 : 0;
     const rows = this.sql
-      .exec<Plain<MeetChat>>(
-        'SELECT id, uid, name, text, at FROM meet_chat WHERE room = ? AND id < ? ORDER BY id DESC LIMIT ?',
+      .exec<Plain<Omit<MeetChat, 'card'>> & { card: string | null }>(
+        "SELECT id, uid, name, text, at, card FROM meet_chat WHERE room = ? AND id < ? AND (? = 1 OR uid != 'sys:github') ORDER BY id DESC LIMIT ?",
         zone,
         before ?? Number.MAX_SAFE_INTEGER,
+        cards,
         MEET_CHAT_PAGE + 1,
       )
       .toArray();
-    return { msgs: rows.slice(0, MEET_CHAT_PAGE).reverse(), more: rows.length > MEET_CHAT_PAGE };
+    return {
+      msgs: rows
+        .slice(0, MEET_CHAT_PAGE)
+        .reverse()
+        .map(({ card, ...m }) => (card ? { ...m, card: JSON.parse(String(card)) as MeetCard } : m)),
+      more: rows.length > MEET_CHAT_PAGE,
+    };
   }
 
   /** What a person may do in a meeting room beyond being in it: run it from anywhere (build), delete what others wrote (board). */
@@ -5986,7 +6157,7 @@ export class SpaceDO extends DurableObject<Env> {
 
     // Capture time, not recognition time. A late clip can arrive after the meeting closes.
     const rows = this.sql
-      .exec<Plain<MeetChat>>(
+      .exec<Plain<Omit<MeetChat, 'card'>>>(
         `SELECT id,uid,name,text,at FROM meeting_speech
          WHERE room=? AND at>=? AND at<? AND at>? ORDER BY at,id LIMIT 3001`,
         room,
@@ -6255,7 +6426,7 @@ export class SpaceDO extends DurableObject<Env> {
       if (speaker()?.ws !== ws || !this.isMeetZone(room)) return 403;
       // Only recognized text and its attribution persist. The clip is the retry UUID, never audio.
       const msg = this.sql
-        .exec<Plain<MeetChat>>(
+        .exec<Plain<Omit<MeetChat, 'card'>>>(
           'INSERT INTO meeting_speech(room,uid,name,text,at,clip) VALUES(?,?,?,?,?,?) RETURNING id,uid,name,text,at',
           room,
           uid,
@@ -6273,6 +6444,40 @@ export class SpaceDO extends DurableObject<Env> {
       this.speechBusy.delete(uid);
       finish?.(success, Date.now());
     }
+  }
+
+  /** The room's project admins (and the house owner) set what the room shows. */
+  private feedAdmin(uid: string, zone: string): boolean {
+    const house = this.house();
+    return !!house && (house.owner === uid || !!readProject(this.sql, zone).access.find((a) => a.uid === uid)?.admin);
+  }
+
+  /** Whoever the room's project is open to: the house owner and the people given access. */
+  private feedMember(uid: string, zone: string): boolean {
+    const house = this.house();
+    return !!house && (house.owner === uid || readProject(this.sql, zone).access.some((a) => a.uid === uid));
+  }
+
+  private sendFeed(ws: WebSocket, uid: string, zone: string) {
+    const on = this.feedOn(zone);
+    const level = this.sql
+      .exec<{ level: string }>('SELECT level FROM gh_feed_pref WHERE uid = ? AND zone = ?', uid, zone)
+      .toArray()[0]?.level;
+    this.send(
+      ws,
+      this.zoned(
+        {
+          v: 1,
+          t: 'mt.feed',
+          on,
+          cfg: this.feedConfig(zone),
+          level: (level as FeedLevel) ?? 'off',
+          admin: this.feedAdmin(uid, zone),
+          member: this.feedMember(uid, zone),
+        },
+        zone,
+      ),
+    );
   }
 
   private meetMessage(ws: WebSocket, me: Peer, m: MeetMsg) {
@@ -6300,7 +6505,7 @@ export class SpaceDO extends DurableObject<Env> {
       case 'mt.transcript.sync': {
         if (!inRoom) return fail('not_in_room');
         const rows = this.sql
-          .exec<Plain<MeetChat>>(
+          .exec<Plain<Omit<MeetChat, 'card'>>>(
             'SELECT id, uid, name, text, at FROM meeting_speech WHERE room=? AND id<? AND at>? ORDER BY id DESC LIMIT 101',
             zone,
             m.before ?? Number.MAX_SAFE_INTEGER,
@@ -6321,6 +6526,25 @@ export class SpaceDO extends DurableObject<Env> {
           ),
         );
       }
+      case 'mt.feed.get':
+        return this.sendFeed(ws, me.uid, zone);
+      case 'mt.feed.set': {
+        if (!this.feedAdmin(me.uid, zone) || !this.feedOn(zone)) return fail('not_allowed');
+        this.setKv(`feed:${zone}`, JSON.stringify(m.cfg));
+        return this.sendFeed(ws, me.uid, zone);
+      }
+      case 'mt.feed.level': {
+        if (!this.feedOn(zone) || !this.feedMember(me.uid, zone)) return fail('no_feed');
+        if (m.level === 'off') this.sql.exec('DELETE FROM gh_feed_pref WHERE uid = ? AND zone = ?', me.uid, zone);
+        else
+          this.sql.exec(
+            'INSERT OR REPLACE INTO gh_feed_pref(uid, zone, level) VALUES (?, ?, ?)',
+            me.uid,
+            zone,
+            m.level,
+          );
+        return this.sendFeed(ws, me.uid, zone);
+      }
       case 'mt.chat.sync':
         if (!inRoom) return fail('not_in_room');
         return this.send(
@@ -6329,7 +6553,7 @@ export class SpaceDO extends DurableObject<Env> {
             {
               v: 1,
               t: 'mt.chats',
-              ...this.meetChat(zone, m.before),
+              ...this.meetChat(zone, me.uid, m.before),
               ...(m.before !== undefined ? { older: true } : {}),
             },
             zone,
@@ -6338,7 +6562,7 @@ export class SpaceDO extends DurableObject<Env> {
       case 'mt.chat': {
         if (!inRoom) return fail('not_in_room');
         const msg = this.sql
-          .exec<Plain<MeetChat>>(
+          .exec<Plain<Omit<MeetChat, 'card'>>>(
             'INSERT INTO meet_chat(uid, name, text, at, room) VALUES (?, ?, ?, ?, ?) RETURNING id, uid, name, text, at',
             me.uid,
             me.name,

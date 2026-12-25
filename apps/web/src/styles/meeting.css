@@ -1345,3 +1345,83 @@
   color: var(--accent-ink);
   font-size: 12px;
 }
+
+/* GitHub cards in the meeting chat: one card per PR or run, never a person */
+.mchat-list li.gcard {
+  list-style: none;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--ink-2);
+  border-radius: 10px;
+  background: var(--card-2);
+}
+.mchat-list li.gcard.ok {
+  border-left-color: var(--leaf);
+}
+.mchat-list li.gcard.bad {
+  border-left-color: var(--chili);
+}
+.mchat-list li.gcard.run {
+  border-left-color: var(--accent);
+}
+.gcard header {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.gcard .gcard-body p,
+.gcard .gcard-body ul {
+  margin: 4px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.gcard .gcard-body ul {
+  padding-left: 18px;
+}
+.gcard .gpill {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--card);
+}
+.gcard .gacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
+  font-size: 13px;
+}
+.gfeed {
+  margin: 4px 8px;
+  font-size: 13px;
+}
+.gfeed .gfeed-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.gfeed fieldset {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.mchat-list li.gcard,
+.mchat-list li.gcard .gcard-body p,
+.mchat-list li.gcard .gcard-body li,
+.mchat-list li.gcard header b {
+  color: var(--ink);
+}
+.mchat-list li.gcard header time,
+.mchat-list li.gcard .gcard-body p {
+  color: var(--ink-2);
+}
+.mchat-list li.gcard .gacts a {
+  color: var(--accent);
+}

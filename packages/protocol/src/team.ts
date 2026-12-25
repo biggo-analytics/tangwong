@@ -8,6 +8,7 @@ export * from './team-automation';
 export * from './team-executive';
 // Optional team tools have a separate entry point so the game client never loads their schemas.
 export * from './team-extras';
+export * from './team-feed';
 export * from './team-provider';
 export * from './team-resources';
 

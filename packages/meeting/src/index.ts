@@ -92,6 +92,17 @@ export interface MeetChat extends MeetPerson {
   id: number;
   text: string;
   at: number;
+  /** A GitHub card (uid `sys:github`): the text is its plain summary, the card is what the chat draws. */
+  card?: MeetCard;
+}
+export interface MeetCard {
+  kind: 'pr' | 'review' | 'ci' | 'deploy' | 'push';
+  state: 'run' | 'ok' | 'bad' | 'info';
+  ref: string;
+  title: string;
+  detail?: string;
+  lines?: string[];
+  links: { label: string; url: string }[];
 }
 
 export interface Hand extends MeetPerson {
