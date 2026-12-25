@@ -1655,7 +1655,8 @@ export class TaskBoards {
             m.list,
           )
           .toArray()[0];
-        if (!list || list.arch || list.board !== b.id) return this.err(ws, 'tk_bad_target');
+        if (!list || list.arch) return this.err(ws, 'tk_bad_target');
+        if (list.board !== b.id) return this.moveAcross(ws, uid, b, c, list, m.after);
         const pos = this.place('tk_cards', 'list', list.id, m.after, c.id);
         this.h.tx(() => {
           this.sql.exec(
@@ -1744,6 +1745,59 @@ export class TaskBoards {
         this.h.wake();
         return;
       }
+    }
+  }
+
+  /**
+   * `tk.card.move` into a list of another board the person is on. Labels and field values belong to a board, so they
+   * are dropped (as in a copy to another board); people who are not on the new board come off the card (assignees,
+   * checklist items, watchers). The old board is told the card is gone; the new one gets it. The person who moved it
+   * always gets the card (and its detail when open) even when they do not have the new board open.
+   */
+  private moveAcross(
+    ws: WebSocket,
+    uid: string,
+    from: BoardRow,
+    c: CardRow,
+    list: { id: number; board: number },
+    after: number | null | undefined,
+  ) {
+    const to = this.need(ws, uid, list.board);
+    if (!to || !this.cardRoom(ws, to.id)) return;
+    const pos = this.place('tk_cards', 'list', list.id, after, c.id);
+    // the old board's audience, before the card changes hands
+    this.tell(from.id, { v: 1, t: 'tk.gone', kind: 'card', id: c.id, board: from.id });
+    const watchers = this.sql.exec<{ uid: string }>('SELECT uid FROM tk_watch WHERE card = ?', c.id).toArray();
+    this.h.tx(() => {
+      this.sql.exec(
+        'UPDATE tk_cards SET board = ?, list = ?, pos = ?, active = ? WHERE id = ?',
+        to.id,
+        list.id,
+        pos,
+        this.h.now(),
+        c.id,
+      );
+      this.sql.exec('DELETE FROM tk_card_labels WHERE card = ?', c.id);
+      this.sql.exec('DELETE FROM tk_values WHERE card = ?', c.id);
+      const onTo = 'SELECT uid FROM tk_members WHERE board = ?';
+      this.sql.exec(`DELETE FROM tk_card_members WHERE card = ? AND uid NOT IN (${onTo})`, c.id, to.id);
+      this.sql.exec(`UPDATE tk_items SET who = '' WHERE card = ? AND who != '' AND who NOT IN (${onTo})`, c.id, to.id);
+      for (const w of watchers)
+        if (!this.sees(to, w.uid)) this.sql.exec('DELETE FROM tk_watch WHERE card = ? AND uid = ?', c.id, w.uid);
+      this.sql.exec('UPDATE tk_log SET board = ? WHERE card = ?', to.id, c.id);
+      this.log(to.id, c.id, uid, 'card.move', { from: c.list, to: list.id, board: from.id });
+      this.tellWatchers(c, uid);
+    });
+    this.flushNotices();
+    this.sendCard(c.id, pos.length > POS_REBALANCE ? list.id : 0);
+    this.refreshLists(from.id);
+    // the mover sees the result wherever they are looking
+    const me = this.h.peers().find((p) => p.ws === ws);
+    if (me && !me.tkb.includes(to.id)) {
+      const card = this.face(c.id);
+      if (card) this.h.send(ws, { v: 1, t: 'tk.card', card });
+      const row = this.cardRow(c.id);
+      if (row && me.tkc === c.id) this.h.send(ws, this.detail(row, uid));
     }
   }
 
