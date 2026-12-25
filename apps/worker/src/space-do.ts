@@ -5403,7 +5403,7 @@ export class SpaceDO extends DurableObject<Env> {
           gh[1],
         )
         .one().n;
-      if (!ok || !this.feedMember(sub.uid, gh[1]!)) return 0;
+      if (!ok || !this.canReadGithubFeed(sub.uid, gh[1]!)) return 0;
     }
     if (sub.muted & PUSH_MUTE.preview) payload = { ...payload, private: true, title: 'ตั้งวง', body: 'มีการแจ้งเตือนใหม่' };
     const status = await sendPush(keys, sub, payload, { ttl, subject: origin });
@@ -6202,6 +6202,14 @@ export class SpaceDO extends DurableObject<Env> {
       for (const { ws, p } of this.peers()) if (p.zone === zone && this.canSee(room, p.uid)) this.sendRaw(ws, live);
     }
     this.ghNotify(room, repo, card);
+  }
+
+  /** Recheck access when a queued push leaves. Chat rooms and meeting projects have different membership rules. */
+  private canReadGithubFeed(uid: string, zone: string): boolean {
+    const chat = /^c(\d+)$/.exec(zone);
+    if (!chat) return this.feedMember(uid, zone);
+    const room = this.channel(Number(chat[1]));
+    return !!room && this.canSee(room, uid);
   }
 
   /** Whoever asked (per room, the same three levels as a meeting room) and can read the room hears about a card. */

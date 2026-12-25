@@ -32,6 +32,18 @@ it('puts one repository per chat room, keeps private rooms private, and updates 
   cb.send({ t: 'ch.join', id: dev });
   await cb.next('ch');
 
+  // A queued notification checks the chat room again, independently of access to the meeting project.
+  const access = await runInDurableObject(stub(id), (i) => {
+    const house = i as unknown as { canReadGithubFeed(uid: string, zone: string): boolean };
+    return {
+      joined: house.canReadGithubFeed(b.uid, `c${dev}`),
+      privateRoom: house.canReadGithubFeed(b.uid, `c${ops}`),
+      memberInMeeting: house.canReadGithubFeed(b.uid, 'meet'),
+      ownerInMeeting: house.canReadGithubFeed(a.uid, 'meet'),
+    };
+  });
+  expect(access).toEqual({ joined: true, privateRoom: false, memberInMeeting: false, ownerInMeeting: true });
+
   // the house holds two repositories (the owner's GitHub link, seeded here)
   await runInDurableObject(stub(id), (_i, s) => {
     for (const repo of ['acme/web', 'acme/api'])
