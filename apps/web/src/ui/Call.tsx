@@ -199,6 +199,37 @@ export function CallOverlay(props: {
 }
 
 /**
+ * The mic switch inside a full-screen or big share picture, so we can talk about the screen without leaving it.
+ * It is the same switch as the call bar's (media.mic / setMic): white while on, red while off, with a hint when off.
+ */
+function ShareMic({ media }: { media: LocalMedia }) {
+  const on = media.mic.value;
+  const push = on && media.pushToTalk.value;
+  return (
+    <button
+      type="button"
+      class={`btn xs pipsize sharemic ${on ? '' : 'off'}`}
+      aria-pressed={on}
+      title={push ? 'กดค้าง Space เพื่อพูด คลิกเพื่อปิดไมค์' : on ? 'ปิดไมค์' : 'เปิดไมค์'}
+      onClick={() => void media.setMic(!on)}
+    >
+      <Icon name={on ? 'mic' : 'micOff'} />
+      {on ? (push ? 'กดค้าง Space' : 'ไมค์') : 'ปิดไมค์อยู่'}
+    </button>
+  );
+}
+
+/** A small reminder at the picture's bottom-left while the mic is off. */
+function MicHint({ media }: { media: LocalMedia }) {
+  if (media.mic.value) return null;
+  return (
+    <div class="mic-hint" role="status">
+      ไมค์ปิดอยู่ คนอื่นไม่ได้ยินคุณ
+    </div>
+  );
+}
+
+/**
  * Screens shared by people you can hear show up as a floating picture you can enlarge. When we share from the dock
  * (and no full-screen call or meeting already shows our share) we get a floating preview of our own screen too, so
  * we see everyone's ink and can use the pen and the "let others draw" switch. The pen, colours and clear sit in a strip
@@ -279,6 +310,7 @@ export function ScreenStage({
             {wide ? 'เล็กลง' : 'ใหญ่'}
           </button>
         )}
+        {(fs.full || big) && <ShareMic media={media} />}
         {fs.full ? (
           <button type="button" class="btn xs pipsize" onClick={fs.exit}>
             ออกจากเต็มจอ
@@ -323,6 +355,7 @@ export function ScreenStage({
         strip
         onDrawing={setDrawing}
       />
+      {(fs.full || big) && <MicHint media={media} />}
     </section>
   );
 }
@@ -397,6 +430,7 @@ export function CamStage({
         <i class="rd live" />
         <span>{title}</span>
         {solo && <small class="solo-note">เปิดอยู่</small>}
+        {(fs.full || big) && <ShareMic media={media} />}
         {fs.full ? (
           <button type="button" class="btn xs pipsize" onClick={fs.exit}>
             ออกจากเต็มจอ
@@ -496,6 +530,7 @@ export function CamStage({
           )}
         </>
       )}
+      {(fs.full || big) && <MicHint media={media} />}
     </section>
   );
 }
