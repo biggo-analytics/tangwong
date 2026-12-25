@@ -212,7 +212,10 @@ export class TaskBoards {
       this.sql.exec("UPDATE tk_items SET who = '' WHERE who = ?", uid);
       this.sql.exec('DELETE FROM tk_watch WHERE uid = ?', uid);
       this.sql.exec('DELETE FROM tk_notice WHERE uid = ? OR actor = ?', uid, uid);
-      this.sql.exec("UPDATE tk_log SET uid = '' WHERE uid = ?", uid);
+      // the history keeps no trace of the person: their own entries go, and so do those that name them as the target
+      this.sql.exec('DELETE FROM tk_log WHERE uid = ? OR instr(data, ?) > 0', uid, JSON.stringify(uid));
+      this.sql.exec('DELETE FROM tk_sent WHERE substr(key, 1, ?) = ?', uid.length + 1, `${uid}:`);
+      this.sql.exec('DELETE FROM kv WHERE k = ?', `tkn:${uid}`);
       this.sql.exec("UPDATE tk_cards SET by = '' WHERE by = ?", uid);
       this.sql.exec("UPDATE tk_boards SET by = '' WHERE by = ?", uid);
     });
@@ -485,7 +488,7 @@ export class TaskBoards {
       )
       .toArray()
       .reverse();
-    const rx = new Map<number, Record<string, string[]>>();
+    const rx = new Map<number, Map<string, string[]>>();
     if (rows.length) {
       const q = rows.map(() => '?').join(',');
       for (const r of this.sql
@@ -494,10 +497,12 @@ export class TaskBoards {
           ...rows.map((c) => c.id),
         )
         .toArray()) {
-        const m = rx.get(r.comment) ?? rx.set(r.comment, {}).get(r.comment)!;
-        const list = m[r.emoji] ?? [];
+        // a plain object would treat an emoji named like an inherited key (`__proto__`) as that key
+        const m = rx.get(r.comment) ?? new Map<string, string[]>();
+        rx.set(r.comment, m);
+        const list = m.get(r.emoji) ?? [];
         list.push(r.uid);
-        m[r.emoji] = list;
+        m.set(r.emoji, list);
       }
     }
     const comments = rows.map<TkComment>((r) => ({
@@ -508,7 +513,7 @@ export class TaskBoards {
       att: parse<string[]>(r.att, []),
       at: r.at,
       ...(r.edited ? { edited: true } : {}),
-      rx: rx.get(r.id) ?? {},
+      rx: Object.fromEntries(rx.get(r.id) ?? []),
     }));
     const log = this.sql
       .exec<{ id: number; board: number; card: number; uid: string; kind: string; data: string; at: number }>(
@@ -1620,6 +1625,10 @@ export class TaskBoards {
             pos,
             uid,
             title: m.title ?? `${c.title}`,
+            // labels and fields belong to a board: a copy on another board starts without them
+            ...(target.board === b.id
+              ? {}
+              : { labelMap: new Map<number, number>(), fieldMap: new Map<number, number>() }),
           });
           this.log(target.board, id, uid, 'card.add', { from: c.id });
           return id;
@@ -1787,7 +1796,11 @@ export class TaskBoards {
           return this.sendLabel(l.id);
         }
         const cards = this.sql
-          .exec<{ card: number }>('SELECT card FROM tk_card_labels WHERE label = ?', l.id)
+          .exec<{ card: number }>(
+            'SELECT cl.card FROM tk_card_labels cl JOIN tk_cards c ON c.id = cl.card WHERE cl.label = ? AND c.board = ?',
+            l.id,
+            b.id,
+          )
           .toArray()
           .map((r) => r.card);
         this.h.tx(() => {

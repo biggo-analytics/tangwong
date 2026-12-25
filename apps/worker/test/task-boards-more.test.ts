@@ -251,3 +251,29 @@ it('moves cards and archived lists back, removes a member, and respects the boar
   // someone who was never on the house is turned away at once
   void a;
 });
+
+it('copies a card to another board without the labels and field values of the first one', async () => {
+  const { ca, house } = await pair();
+  const boards: { id: number; list: number }[] = [];
+  for (const name of ['ต้นทาง', 'ปลายทาง']) {
+    ca.send({ t: 'tk.board.add', name });
+    const id = (await ca.next('tk.boards', (m) => m.boards.some((b) => b.name === name))).boards.find(
+      (b) => b.name === name,
+    )!.id;
+    ca.send({ t: 'tk.open', board: id });
+    await ca.next('tk.board');
+    ca.send({ t: 'tk.list.add', board: id, name: 'รายการ' });
+    boards.push({ id, list: (await ca.next('tk.list')).list.id });
+  }
+  const [from, to] = boards as [(typeof boards)[number], (typeof boards)[number]];
+  ca.send({ t: 'tk.label.add', board: from.id, name: 'ป้าย', color: '#e5484d' });
+  const label = (await ca.next('tk.label')).label;
+  ca.send({ t: 'tk.card.add', list: from.list, title: 'ต้นฉบับ' });
+  const k = (await ca.next('tk.card')).card;
+  ca.send({ t: 'tk.card.edit', id: k.id, lbs: [label.id] });
+  await ca.next('tk.card', (m) => m.card.lbs.length === 1);
+  ca.send({ t: 'tk.card.copy', id: k.id, list: to.list, title: 'สำเนาข้ามบอร์ด' });
+  const copy = (await ca.next('tk.card', (m) => m.card.title === 'สำเนาข้ามบอร์ด')).card;
+  expect(copy.lbs).toEqual([]);
+  expect(await rows(house.id, 'SELECT 1 FROM tk_card_labels WHERE card = ?', copy.id)).toEqual([]);
+});
