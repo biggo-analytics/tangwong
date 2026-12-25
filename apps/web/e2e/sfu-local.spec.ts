@@ -65,7 +65,7 @@ if (process.env.TW_LOCAL_SFU === '1')
     const signals: string[][] = [];
     // The test timeout aborts the body without running `catch`, so a hang left no counters and no step. This deadline
     // fires first, names the step that never finished, and lets the diagnostics and the cleanup below run.
-    let failed = false;
+    let failure: { cause: unknown } | undefined;
     let step = 'start';
     let stop: NodeJS.Timeout | undefined;
     const deadline = new Promise<never>((_, reject) => {
@@ -219,12 +219,11 @@ if (process.env.TW_LOCAL_SFU === '1')
         deadline,
       ]);
     } catch (err) {
-      failed = true;
+      failure = { cause: err };
       console.log('sfu-local step', step);
       for (const seq of signals) console.log('SFU commands', seq.join(' '));
       const counters = await bounded('diagnostics', service.stats(), 2000).catch(() => 'unavailable');
       console.log('Local SFU counters', counters, service.errors);
-      throw err;
     } finally {
       clearTimeout(stop);
       try {
@@ -235,8 +234,9 @@ if (process.env.TW_LOCAL_SFU === '1')
           await bounded('closing provider', service.close(), 5000);
         }
       } catch (cleanupError) {
-        if (!failed) throw cleanupError;
-        console.log('SFU cleanup also failed after', step);
+        if (failure) console.log('SFU cleanup also failed after', step);
+        failure ??= { cause: cleanupError };
       }
     }
+    if (failure) throw failure.cause;
   });
