@@ -1,4 +1,4 @@
-import { MAX_FILE_BYTES } from '@tangwong/protocol';
+import { MAX_FILE_BYTES, TK_VIDEO_BYTES } from '@tangwong/protocol';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { getCookie } from 'hono/cookie';
@@ -18,6 +18,7 @@ export const TEAM_SHORTCUT = '/api/team/slack/shortcut';
 const teamHook = (path: string) => path.startsWith('/api/team/hooks/') || path === TEAM_SHORTCUT;
 export const LINE_HOOK = '/api/line/webhook';
 const UPLOAD_PATH = /^\/api\/houses\/[a-z0-9]{10}\/files$/;
+const TASK_UPLOAD_PATH = /^\/api\/houses\/[a-z0-9]{10}\/task-files$/;
 const SPEECH_PATH = /^\/api\/houses\/[a-z0-9]{10}\/meeting-speech$/;
 const REVIEW_PATH = /^\/api\/houses\/[a-z0-9]{10}\/standup-review$/;
 const meetingBody = bodyLimit({ maxSize: 320000, onError: (c) => c.json({ error: 'body_too_large' }, 413) });
@@ -25,11 +26,14 @@ const meetingBody = bodyLimit({ maxSize: 320000, onError: (c) => c.json({ error:
 const REPORT_IMAGE_PATH = /^\/api\/reports\/[a-z0-9]{16}\/images$/;
 const imageBody = bodyLimit({ maxSize: 600_000, onError: (c) => c.json({ error: 'image_too_large' }, 413) });
 const FAKE_PUSH_PATH = /^\/api\/e2e\/push\/[A-Za-z0-9_-]{1,64}$/;
-export const isUpload = (c: Context<App>) => c.req.method === 'POST' && UPLOAD_PATH.test(c.req.path);
+const isTaskUpload = (c: Context<App>) => c.req.method === 'POST' && TASK_UPLOAD_PATH.test(c.req.path);
+export const isUpload = (c: Context<App>) =>
+  isTaskUpload(c) || (c.req.method === 'POST' && UPLOAD_PATH.test(c.req.path));
 export const isFakePush = (c: Context<App>) => c.env.E2E_FAKE_PUSH === '1' && FAKE_PUSH_PATH.test(c.req.path);
 
 const smallBody = bodyLimit({ maxSize: 8 * 1024, onError: (c) => c.json({ error: 'body_too_large' }, 413) });
 const fileBody = bodyLimit({ maxSize: MAX_FILE_BYTES, onError: (c) => c.json({ error: 'file_too_large' }, 413) });
+const taskFileBody = bodyLimit({ maxSize: TK_VIDEO_BYTES, onError: (c) => c.json({ error: 'file_too_large' }, 413) });
 const hookBody = bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: 'body_too_large' }, 413) });
 
 const testHosts = new Set(['localhost', '127.0.0.1', '[::1]', 'tangwong.test']);
@@ -186,7 +190,9 @@ export function installHttp(app: Hono<App>) {
         : image
           ? imageBody
           : upload
-            ? fileBody
+            ? isTaskUpload(c)
+              ? taskFileBody
+              : fileBody
             : c.req.path === LINE_HOOK || teamHook(c.req.path)
               ? hookBody
               : smallBody;

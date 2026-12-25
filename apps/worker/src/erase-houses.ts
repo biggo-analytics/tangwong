@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import * as v from 'valibot';
 import { accounts, bank, files, space } from './access';
-import { forgetAtTables } from './house-wipe';
+import { forgetAtTables, syncFileUsage } from './house-wipe';
 import { type App, body, fail, limit, me } from './http';
 import { forgetHouses, indexedHouses, rememberHouses } from './my-houses';
 
@@ -13,7 +13,10 @@ export async function eraseHouseData(c: Context<App>, id: string, uid: string) {
     accounts(c).mcpLeave(uid, id, true),
     bank(c, id).forget(uid),
     forgetAtTables(c.env, id, uid),
+    // the house already dropped this person's task attachments: finish removing their bytes before answering
+    space(c, id).drainTaskFiles(),
   ]);
+  await syncFileUsage(c.env, id);
   await forgetHouses(c.env, uid, [id]);
   // A concurrent rejoin might already have re-indexed this id while files were being removed.
   if (await space(c, id).houseSummary(uid)) await rememberHouses(c.env, uid, [id]);

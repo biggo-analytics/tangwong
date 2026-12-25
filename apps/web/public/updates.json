@@ -179,6 +179,19 @@
     ]
   },
   {
+    "id": "task-board-attachments",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เตรียมพื้นที่เก็บไฟล์แนบในบอร์ดงาน",
+      "เซิร์ฟเวอร์รองรับไฟล์แนบในการ์ดและความคิดเห็นแล้ว ผู้ที่เห็นบอร์ดจึงจะเปิดไฟล์ได้ แต่ละบ้านมีพื้นที่สำหรับไฟล์แนบ 2 GB"
+    ],
+    "en": [
+      "Storage for task board attachments is ready",
+      "The server can now store files attached to cards and comments. Only people who can see the board can open its attachments. Each house has 2 GB of attachment space."
+    ]
+  },
+  {
     "id": "team-commits-trello-edit",
     "day": null,
     "kind": "new",

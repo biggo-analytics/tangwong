@@ -42,8 +42,27 @@ const uid = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
 const colour = v.pipe(v.string(), v.maxLength(120), v.regex(/^[#a-zA-Z0-9(),.%\s-]*$/));
 const day = v.pipe(v.string(), v.regex(/^(?:\d{4}-\d\d-\d\d)?$/));
 const clock = v.pipe(v.string(), v.regex(/^(?:(?:[01]\d|2[0-3]):[0-5]\d)?$/));
-/** An attachment id: opaque to this server until the storage ADR defines how one is made. */
+/** An attachment id, made by the upload endpoint (`POST /api/houses/:id/task-files`, ADR 0041). */
 export const TK_ATT_ID = /^[a-z0-9_-]{8,64}$/;
+/** Images and documents up to {@link MAX_FILE_BYTES}; MP4 and WebM video up to this. */
+export const TK_VIDEO_BYTES = 25 * 1024 * 1024;
+export const TK_VIDEO_TYPES: readonly string[] = ['video/mp4', 'video/webm'];
+/** Attachments of one house (chat files have their own quota). */
+export const TK_HOUSE_QUOTA = 2_000_000_000;
+/** Chat files and attachments of every house together: uploads stop here, the operator is warned before (ADR 0041). */
+export const SITE_FILE_STOP = 4_000_000_000;
+export const SITE_FILE_WARN: readonly [number, number] = [2_800_000_000, 3_600_000_000];
+
+/** An uploaded attachment: its bytes are at `/api/houses/:id/task-files/:id`. */
+export interface TkFile {
+  id: string;
+  uid: string;
+  name: string;
+  type: string;
+  size: number;
+  at: number;
+}
+
 const att = v.pipe(v.array(v.pipe(v.string(), v.regex(TK_ATT_ID))), v.maxLength(TK_ATT_MAX));
 const cover = v.nullable(
   v.object({
@@ -441,6 +460,8 @@ export type TaskServerMsg =
       log: TkLogEntry[];
       /** Names of people who have left, for the ids above that are no longer members. */
       former?: Record<string, string>;
+      /** The files the card and its comments name. */
+      files?: TkFile[];
       watching: boolean;
     }
   | { v: 1; t: 'tk.archived'; board: number; lists: TkList[]; cards: TkCard[] }

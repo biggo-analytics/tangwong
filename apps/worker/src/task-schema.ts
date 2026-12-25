@@ -54,3 +54,11 @@ export const TASK_SCHEMA = `
     at INTEGER NOT NULL, read INTEGER NOT NULL DEFAULT 0);
   CREATE INDEX IF NOT EXISTS tk_notice_uid ON tk_notice(uid, id);
   CREATE TABLE IF NOT EXISTS tk_sent(key TEXT PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID;`;
+
+/** Attachments (ADR 0041). `card` is NULL until a card or comment names the upload; `tk_filegone` is the delete outbox. */
+export const TASK_FILE_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS tk_files(id TEXT PRIMARY KEY, board INTEGER NOT NULL, card INTEGER, uid TEXT NOT NULL,
+    name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, at INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS tk_files_card ON tk_files(card);
+  CREATE INDEX IF NOT EXISTS tk_files_uid ON tk_files(uid);
+  CREATE TABLE IF NOT EXISTS tk_filegone(id TEXT PRIMARY KEY) WITHOUT ROWID;`;

@@ -2,6 +2,15 @@ import { DurableObject } from 'cloudflare:workers';
 import type { MonitorChange } from '@tangwong/protocol';
 import { INTRO_HOUSES } from '@tangwong/protocol/plans';
 import {
+  fileRecountAt,
+  fileRecountCursor,
+  fileSpace,
+  prepareFileLedger,
+  reserveFile,
+  setFileRecount,
+  setFileUsage,
+} from './file-ledger';
+import {
   addCounters,
   analytics,
   type Counters,
@@ -58,6 +67,7 @@ export class DirectoryDO extends DurableObject<Env> {
     this.sql = ctx.storage.sql;
     prepareMetrics(this.sql);
     prepareActions(this.sql);
+    prepareFileLedger(this.sql);
     this.sql.exec(
       'CREATE TABLE IF NOT EXISTS houses(id TEXT PRIMARY KEY, name TEXT NOT NULL, created INTEGER NOT NULL, active INTEGER NOT NULL)',
     );
@@ -142,6 +152,45 @@ export class DirectoryDO extends DurableObject<Env> {
     );
   }
 
+  // ---------- stored files of the whole site (ADR 0041) ----------
+  /** Hold room for an upload, or say no: every house's files and the uploads on their way stay within the stop. */
+  async reserveFileSpace(hold: string, house: string, size: number): Promise<boolean> {
+    const now = Date.now();
+    // the first upload ever starts the count of what houses already hold
+    if (fileRecountAt(this.sql) === null) {
+      setFileRecount(this.sql, '', now);
+      await this.scheduleCleanup(now);
+    }
+    return reserveFile(this.sql, hold, house, size, now);
+  }
+
+  async setFileUsage(house: string, bytes: number, hold?: string): Promise<void> {
+    setFileUsage(this.sql, house, bytes, hold);
+  }
+
+  async fileSpace() {
+    return fileSpace(this.sql, Date.now());
+  }
+
+  /** Walk every house a few at a time and take its real total, then again tomorrow. */
+  private async recountFiles(now: number) {
+    const at = fileRecountAt(this.sql);
+    if (at === null || at > now) return;
+    const ids = this.sql
+      .exec<{ id: string }>('SELECT id FROM houses WHERE id > ? ORDER BY id LIMIT 20', fileRecountCursor(this.sql))
+      .toArray()
+      .map((r) => r.id);
+    for (const id of ids) {
+      try {
+        setFileUsage(this.sql, id, await this.env.FILES.get(this.env.FILES.idFromName(id)).totalBytes());
+      } catch (e) {
+        console.error('file recount', e);
+      }
+    }
+    if (ids.length === 20) setFileRecount(this.sql, ids.at(-1)!, now);
+    else setFileRecount(this.sql, '', now + DAY);
+  }
+
   private async scheduleCleanup(at: number) {
     const alarm = await this.ctx.storage.getAlarm();
     if (alarm === null || alarm > at) await this.ctx.storage.setAlarm(at);
@@ -208,6 +257,7 @@ export class DirectoryDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM report_images WHERE report_id NOT IN (SELECT id FROM reports)');
     this.sql.exec('DELETE FROM report_outcomes WHERE created <= ?', now - RETENTION);
     this.sql.exec('DELETE FROM report_erasure WHERE expires <= ?', now);
+    await this.recountFiles(now);
     // (a picture is never older than its report, so the report's time covers it too: SQLite takes five terms here)
     const next = this.sql
       .exec<{ at: number | null }>(
@@ -218,7 +268,9 @@ export class DirectoryDO extends DurableObject<Env> {
         RETAIN,
       )
       .one().at;
-    if (next !== null) await this.ctx.storage.setAlarm(next);
+    const recount = fileRecountAt(this.sql);
+    const at = Math.min(next ?? Number.POSITIVE_INFINITY, recount ?? Number.POSITIVE_INFINITY);
+    if (Number.isFinite(at)) await this.ctx.storage.setAlarm(at);
   }
 
   async monitorChange(change: MonitorChange) {
