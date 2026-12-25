@@ -240,6 +240,10 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
 - Chat-room messages are pushed the same way (one notification per room and person per 3 minutes, never to the sender or
   to a person who muted that room). Whether a browser wants them is one more bit in its notification choices; no new
   data is stored, and the text of a message is kept only while it waits for that window to end.
+- A comment on a note, or a reply to a comment, is pushed to the writer of the note or of that comment when they are away
+  (one notification per note and person per 3 minutes, counted into "new comments N"). It has its own bit in the notification
+  choices. The access is checked again when a counted notification is sent: it is dropped when the note is gone or the
+  person was removed.
 
 **House music (YouTube)**
 
@@ -271,7 +275,7 @@ According to the code:
 - **House content**: house, room and thread chat; private messages between two members; reactions, pins, saved
   messages and read markers; each person's own per-room and per-private-chat notification setting (every message, only when tagged, or
   muted, with an optional end time of at most 36 hours; read only by the server when it decides whom to push, never
-  shown to anyone else, erased with the member's data, and a private-chat setting is also removed when the other person is erased); links found in messages; notes (latest 60, plus up to 6 pinned ones; each may carry up to 3 pictures, stored as ordinary house files uploaded with `quiet=1`, checked to be the writer's own house-wide images before the note is posted, deleted with the note unless still referenced by a chat message, vote or another note, and erased with the member's data; hearts and comments under a note, up to 300 characters and 200 per note, with the commenter's name and time, deleted with the note and erased with the member's data, where a comment that still has replies stays as "deleted" without the name or text); whiteboard strokes (latest 800); meeting room
+  shown to anyone else, erased with the member's data, and a private-chat setting is also removed when the other person is erased); links found in messages; notes (latest 60, plus up to 6 pinned ones; each may carry up to 3 pictures, stored as ordinary house files uploaded with `quiet=1`, checked to be the writer's own house-wide images before the note is posted, deleted with the note unless still referenced by a chat message, vote or another note, and erased with the member's data; hearts and comments under a note, up to 300 characters and 200 per note (a note or a comment may be a picture alone; a comment carries at most one picture, stored like a note picture as an ordinary house file uploaded with `quiet=1`, checked to be the writer's own house-wide image before the comment is posted, deleted with the comment or its note unless still referenced elsewhere, and erased with the member's data), with the commenter's name and time, deleted with the note and erased with the member's data, where a comment that still has replies stays as "deleted" without the name or text); whiteboard strokes (latest 800); meeting room
   data (stand-up updates, summaries, agenda, tasks, meeting chat, 90-day transcripts and the meeting whiteboard); events and replies
   (deleted 7 days after the event); the music queue with who added each song; notes stuck on desks (up to 200 characters each, with the writer's name and time; public ones are shown to the house, private ones only to their writer and never sent to anyone else; deleted with the desk, when the desk is released, or by the writer); the house layout and decor. Chat and
   private messages are not deleted by age: they stay until the author erases their data, the room is deleted, or the
@@ -507,6 +511,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - เนื้อหาเข้ารหัสตาม RFC 8291 (aes128gcm) ให้เปิดได้เฉพาะเบราว์เซอร์นั้น และลงลายเซ็นคำขอด้วย VAPID (RFC 8292, ES256) ผ่าน WebCrypto โดยไม่ใช้ library เพิ่ม มี test ตรวจการเข้ารหัสเทียบกับตัวอย่างใน RFC 8291 บริการแจ้งเตือนเห็นเพียง endpoint เวลา และขนาด
 - ส่งเฉพาะสมาชิกที่ไม่ได้เชื่อมต่อกับบ้านอยู่ในขณะนั้น เมื่อบริการแจ้งเตือนตอบ 404 หรือ 410 ระบบลบ subscription ทันที เมื่อเปลี่ยนกุญแจ subscription ที่สมัครด้วยกุญแจเดิมจะถูกลบเมื่อบ้านพยายามส่งครั้งถัดไป
 - ข้อความในห้องแชทส่งแบบเดียวกัน (หนึ่งแจ้งเตือนต่อห้องต่อคนทุก 3 นาที ไม่ส่งถึงผู้ส่งหรือคนที่ปิดเสียงห้องนั้น) ว่าเบราว์เซอร์ไหนรับหรือไม่เป็นอีกหนึ่งบิตในตัวเลือกการแจ้งเตือน ไม่มีข้อมูลใหม่ถูกเก็บ และข้อความถูกเก็บเฉพาะระหว่างรอจบช่วง 3 นาที
+- ความคิดเห็นในโน้ตหรือการตอบกลับความคิดเห็น ส่งถึงเจ้าของโน้ตหรือเจ้าของความคิดเห็นตอนไม่ได้อยู่ในบ้าน (หนึ่งแจ้งเตือนต่อโน้ตต่อคนทุก 3 นาที รวมเป็น "มีความคิดเห็นใหม่ N") มีบิตของตัวเองในตัวเลือกการแจ้งเตือน และตรวจสิทธิ์อีกครั้งตอนส่งที่รวมไว้ ทิ้งถ้าโน้ตหายหรือถูกนำออกจากบ้าน
 
 **เพลงในบ้าน (YouTube)**
 

@@ -21,6 +21,17 @@ import type { TableVoice } from '../games/kit';
 import { TableContext } from '../games/kit/Watchers';
 import { ApiError, api, errorText } from '../lib/api';
 import { armAudioUnlock } from '../lib/audio-unlock';
+import {
+  type AwayTarget,
+  awayCard,
+  awayDue,
+  awayOpen,
+  awayRows,
+  awaySince,
+  readSnap,
+  whenText,
+  writeSnap,
+} from '../lib/away';
 import { parseMsgParam } from '../lib/chat-links';
 import { type ChatSoundKind, chatSound } from '../lib/chat-sound';
 import { covered } from '../lib/covered';
@@ -39,7 +50,8 @@ import { loadReportNews } from '../lib/report-news';
 import { Mesh } from '../lib/rtc';
 import { readSideFold, saveSideFold } from '../lib/side-fold';
 import { staleBusy } from '../lib/stale-build';
-import { chatRoom, forgetHouse, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
+import { chatRoom, forgetHouse, knownHouses, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
+import { replayTour, tourOpen, tourSeen } from '../lib/tour';
 import { fmt, storeGet, storeSet } from '../lib/util';
 import { mountVoiceCheck, voiceLog } from '../lib/voicecheck';
 import { NewDot, SupportDialog } from '../modules/support';
@@ -86,7 +98,7 @@ import {
   SharedRoomCard,
 } from './Rooms';
 import { NextEvent, ScheduleModal } from './Schedule';
-import { SocialNotices } from './SocialNotices';
+import { lastVisit, SocialNotices } from './SocialNotices';
 import { SpotPicker } from './SpotPicker';
 import { TablePicker, TableRulesModal, TablesModal } from './Tables';
 import { Joystick } from './Touch';
@@ -94,6 +106,9 @@ import { chooseDisplay, houseDisplay, ViewPicker } from './ViewPicker';
 import { FxBadge, VoicePop } from './Voice';
 import { VolumeMixer } from './VolumeMixer';
 
+// shown once per person (the tour) or once per visit (the away card): fetched, with their CSS, only when about to show
+const Tour = lazyOf(() => import('./Tour').then((m) => m.Tour), null);
+const AwayCard = lazyOf(() => import('./AwayCard').then((m) => m.AwayCard), null);
 const Subscription = lazyOf(() => import('./Subscription').then((m) => m.Subscription));
 const FestivalPanel = lazyOf(() => import('./FestivalPanel').then((m) => m.FestivalPanel));
 const Activities = lazyOf(() => import('./Activities').then((m) => m.Activities));
@@ -298,6 +313,8 @@ const HOUSE_ERRORS: Record<string, string> = {
   not_allowed: 'คุณไม่มีสิทธิ์ทำรายการนี้',
   bad_pics: 'แนบได้เฉพาะรูปที่คุณอัปโหลดให้คนทั้งบ้านเห็น ลองเลือกรูปใหม่',
   no_note: 'โน้ตนี้ถูกลบแล้ว',
+  empty_note: 'โน้ตต้องมีข้อความหรือรูปอย่างน้อยหนึ่งอย่าง',
+  empty_comment: 'ความคิดเห็นต้องมีข้อความหรือรูปอย่างน้อยหนึ่งอย่าง',
   note_pins_full: 'ปักหมุดครบแล้ว ถอนหมุดเดิมก่อนปักเพิ่ม',
   bad_time: 'เวลานัดต้องอยู่ภายใน 60 วันข้างหน้า',
   too_many_events: 'นัดเต็มแล้ว ลบนัดเก่าก่อน',
@@ -453,6 +470,28 @@ function HouseShell({ view }: { view: HouseView }) {
     activityTab.value = tab;
     if (tab === 'gifts' || tab === 'catchup') void refreshMembers();
   };
+  /** A tap on a bell line or a row of "ระหว่างที่คุณไม่อยู่": go to the thing it is about. */
+  const goNotice = (t: AwayTarget) => {
+    if (t.k === 'tab') {
+      openActivity(t.tab);
+      return;
+    }
+    if (t.k === 'events') {
+      modal.value = 'sched';
+      return;
+    }
+    if (t.k === 'note') {
+      house.openNote.value = t.id;
+      modal.value = 'board';
+      return;
+    }
+    house.jump.value = {
+      ...(t.dm !== undefined ? { dm: t.dm } : { ch: t.ch ?? 0 }),
+      ...(t.id !== undefined ? { id: t.id } : {}),
+    };
+    chatOpen.value = true;
+    house.chatOpen = true;
+  };
   useEffect(() => {
     const url = new URL(location.href);
     // This link only opens the member list. All appointments still require explicit owner confirmation.
@@ -497,6 +536,53 @@ function HouseShell({ view }: { view: HouseView }) {
   const members = useSignal<Member[]>(view.members);
   const chips = useSignal<number | null>(null);
   const chatOpen = useSignal(false);
+  // "ระหว่างที่คุณไม่อยู่": once per visit, after the welcome data is in, when I was away for over 3 hours and something happened
+  const awayDone = useRef(false);
+  const awayReady = house.status.value === 'open';
+  useEffect(() => {
+    if (!awayReady || awayDone.current) return;
+    const t = setTimeout(() => {
+      awayDone.current = true;
+      const now = house.serverNow();
+      const since = lastVisit(house);
+      const rows = awayRows({
+        uid: house.uid,
+        now,
+        since,
+        act: house.act.peek().items,
+        notes: house.notes.peek(),
+        votes: house.social.peek().votes ?? [],
+        events: house.events.peek(),
+        snap: readSnap(house.uid, house.id),
+        when: (at) => whenText(at, now),
+      });
+      const due = awayDue(since, now) && rows.length > 0;
+      awayCard.value = due ? { house: house.id, since, rows } : null;
+      awayOpen.value = due;
+    }, 800);
+    return () => clearTimeout(t);
+  }, [awayReady, house]);
+  // what this device keeps for the next visit: comment counts of my notes and which notes are pinned
+  useEffect(() => {
+    const save = () => {
+      if (
+        house.status.peek() === 'open' &&
+        me.peek()?.uid === house.uid &&
+        knownHouses.peek().some((h) => h.id === house.id)
+      )
+        writeSnap(house.uid, house.id, house.notes.peek());
+    };
+    const hidden = () => document.visibilityState === 'hidden' && save();
+    addEventListener('pagehide', save);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      removeEventListener('pagehide', save);
+      document.removeEventListener('visibilitychange', hidden);
+      save();
+      awayOpen.value = false;
+      awayCard.value = null;
+    };
+  }, [house]);
   const deskRecipient = useSignal<{ uid: string; name: string } | null>(null);
   // notifications while away (Web Push): this browser hands the house its subscription again
   usePushRefresh(view.id);
@@ -512,6 +598,15 @@ function HouseShell({ view }: { view: HouseView }) {
       chatRoom.value = room;
       chatOpen.value = true;
       house.chatOpen = true;
+    }
+    // a push about a comment on a note (?note=) opens the board at that note
+    const noteId = /^\d{1,12}$/.test(params.get('note') ?? '') ? Number(params.get('note')) : null;
+    if (noteId !== null) {
+      const u = new URL(location.href);
+      u.searchParams.delete('note');
+      history.replaceState(null, '', u);
+      house.openNote.value = noteId;
+      modal.value = 'board';
     }
     const ref = parseMsgParam(params.get('m'), self.uid);
     if (!ref) return;
@@ -2501,6 +2596,15 @@ function HouseShell({ view }: { view: HouseView }) {
           openTab={openActivity}
         />
         <SocialNotices house={house} openTab={openActivity} enterTable={enterTable} />
+        {awayOpen.value && awayCard.value?.house === house.id && (
+          <AwayCard
+            rows={awayCard.value.rows}
+            ago={awaySince(awayCard.value.since, Date.now())}
+            sheet={typeof matchMedia === 'function' && matchMedia('(max-width: 900px)').matches}
+            onGo={goNotice}
+            onClose={() => (awayOpen.value = false)}
+          />
+        )}
         {!simple && (
           <PollMapCard
             house={house}
@@ -2633,6 +2737,29 @@ function HouseShell({ view }: { view: HouseView }) {
               <Icon name="menu" />
             </button>
             <Joystick world={world} />
+            {display === 'map' && world?.looking.value && !decorOpen && !buildOpen && world.deskEdit.value == null && (
+              <button type="button" class="lookback px" onClick={() => world.endLook()}>
+                <Icon name="pin" />
+                กลับมาที่ฉัน
+              </button>
+            )}
+            {display === 'map' && (!tourSeen() || tourOpen.value) && (
+              <Tour
+                world={world}
+                blocked={
+                  !!modal.value ||
+                  !!pop.value ||
+                  profileOpen.value ||
+                  sideOpen.value ||
+                  tableOpen ||
+                  decorOpen ||
+                  buildOpen ||
+                  world?.deskEdit.value != null ||
+                  callOpen.value ||
+                  !!document.querySelector('.modal-wrap:not([hidden])')
+                }
+              />
+            )}
             <div class="loc px">
               {!decorOpen && !buildOpen && world?.deskEdit.value == null && <ViewPicker />}
               <Icon name="pin" />
@@ -3210,6 +3337,15 @@ function HouseShell({ view }: { view: HouseView }) {
                 }}
               />
             )}
+            <MoreRow
+              icon="bulb"
+              title="ดูทัวร์แนะนำอีกครั้ง"
+              hint="รู้จักปุ่มต่าง ๆ ใน 5 ขั้น"
+              onClick={() => {
+                pop.value = null;
+                replayTour();
+              }}
+            />
             <div class="mm-sep" />
             <div class="mm-foot">
               <button
@@ -3310,23 +3446,13 @@ function HouseShell({ view }: { view: HouseView }) {
           <BellPanel
             house={house}
             onClose={() => (pop.value = null)}
-            onGo={(t) => {
-              if (t.k === 'events') {
-                modal.value = 'sched';
-                return;
-              }
-              if (t.k === 'note') {
-                house.openNote.value = t.id;
-                modal.value = 'board';
-                return;
-              }
-              house.jump.value = {
-                ...(t.dm !== undefined ? { dm: t.dm } : { ch: t.ch ?? 0 }),
-                ...(t.id !== undefined ? { id: t.id } : {}),
-              };
-              chatOpen.value = true;
-              house.chatOpen = true;
-            }}
+            onGo={goNotice}
+            away={
+              awayCard.value?.house === house.id
+                ? { count: awayCard.value.rows.length, since: awaySince(awayCard.value.since, Date.now()) }
+                : null
+            }
+            onAway={() => (awayOpen.value = true)}
           />
         )}
         {person.value && (

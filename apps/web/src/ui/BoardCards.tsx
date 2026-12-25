@@ -114,7 +114,10 @@ function Card({
   }));
   const pid = ensurePerson(note.uid, note.name, look ?? DEFAULT_LOOK);
   return (
-    <article class={`bc${note.pinned ? ' pinned' : ''}`} style={{ '--c': NOTE_COLORS[note.color] ?? NOTE_COLORS[0] }}>
+    <article
+      class={`bc${note.pinned ? ' pinned' : ''}${!note.text && pics.length ? ' photo' : ''}`}
+      style={{ '--c': NOTE_COLORS[note.color] ?? NOTE_COLORS[0] }}
+    >
       {note.pinned && (
         <span class="bc-pin">
           <Icon name="pushpin" /> ปักหมุด
@@ -148,7 +151,7 @@ function Card({
           </span>
         )}
       </header>
-      <NoteBody text={note.text} />
+      {note.text && <NoteBody text={note.text} />}
       {pics.length > 0 && (
         <div class={`bc-pics n${pics.length}`}>
           {pics.map((id) => (
@@ -238,7 +241,8 @@ export function Notes({ house, members = [] }: { house: HouseSession; members?: 
   const add = async (e: Event) => {
     e.preventDefault();
     const t = noteText(text);
-    if (!t) return toast('เขียนอะไรสักหน่อยก่อนแปะ');
+    // words, pictures or both: only nothing at all is refused
+    if (!t && !pics.length) return toast('เขียนอะไรหรือแนบรูปสักหน่อยก่อนแปะ');
     if (t.length > BOARD_NOTE_MAX)
       return toast(
         `โน้ตยาวไป ${t.length} ตัวอักษร แปะได้ไม่เกิน ${BOARD_NOTE_MAX} ตัว ตัดออกอีก ${t.length - BOARD_NOTE_MAX} ตัว`,
@@ -333,7 +337,9 @@ export function Notes({ house, members = [] }: { house: HouseSession; members?: 
             value={text}
             rows={3}
             aria-invalid={over}
-            placeholder="เขียนโน้ตแปะบอร์ด เช่น พรุ่งนี้ใครว่างตั้งวงบ้าง (ขึ้นบรรทัดใหม่ได้)"
+            placeholder={
+              pics.length ? 'เขียนโน้ตแปะบอร์ด (ไม่ใส่ก็ได้ถ้ามีรูป)' : 'เขียนโน้ตแปะบอร์ด เช่น พรุ่งนี้ใครว่างตั้งวงบ้าง (ขึ้นบรรทัดใหม่ได้)'
+            }
             onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
             onPaste={(e) => {
               if (take(e.clipboardData)) e.preventDefault();

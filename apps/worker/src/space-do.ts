@@ -492,6 +492,7 @@ type CommentRow = {
   at: number;
   reply: number;
   gone: number;
+  pic: string;
 };
 function toComment(r: CommentRow): NoteComment {
   return {
@@ -503,6 +504,7 @@ function toComment(r: CommentRow): NoteComment {
     at: r.at,
     ...(r.reply ? { replyTo: r.reply } : {}),
     ...(r.gone ? { gone: true } : {}),
+    ...(r.pic && !r.gone ? { pic: r.pic } : {}),
   };
 }
 const KEEP_STROKES = 800;
@@ -2236,7 +2238,8 @@ export class SpaceDO extends DurableObject<Env> {
       (f) =>
         !votes.has(f.id) &&
         !this.sql.exec('SELECT 1 FROM chat WHERE fid = ? LIMIT 1', f.id).toArray().length &&
-        !this.sql.exec('SELECT 1 FROM notes WHERE instr(pics, ?) > 0 LIMIT 1', `"${f.id}"`).toArray().length,
+        !this.sql.exec('SELECT 1 FROM notes WHERE instr(pics, ?) > 0 LIMIT 1', `"${f.id}"`).toArray().length &&
+        !this.sql.exec('SELECT 1 FROM note_comments WHERE pic = ? LIMIT 1', f.id).toArray().length,
     );
     if (!free.length) return;
     const removed = await this.env.FILES.get(this.env.FILES.idFromName(house.id)).removeOwned(free);
@@ -4890,13 +4893,15 @@ export class SpaceDO extends DurableObject<Env> {
   private pushPayload(key: string, body: string): PushPayload {
     const house = this.house();
     const room = /^r:(\d{1,9})$/.exec(key);
+    const note = /^n:(\d{1,12})$/.exec(key);
     return {
       v: 1,
       title: house?.name ?? 'ตั้งวง',
       body,
       tag: `${house?.id ?? ''}:${key}`,
       // a room message opens the app on that room's chat (?ch=), anything else on the house
-      url: house ? `/h/${house.id}${room ? `?ch=${room[1]}` : ''}` : '/',
+      // a comment on a note opens the board at that note (?note=)
+      url: house ? `/h/${house.id}${room ? `?ch=${room[1]}` : note ? `?note=${note[1]}` : ''}` : '/',
     };
   }
 
@@ -5087,7 +5092,8 @@ export class SpaceDO extends DurableObject<Env> {
       r.send ? '' : line,
       r.send ? '' : actor,
     );
-    if (r.send) this.queuePush([uid], actor, this.pushPayload(key, batchText(line, r.row.total)), PUSH_TTL_CHAT_S);
+    if (r.send)
+      this.queuePush([uid], actor, this.pushPayload(key, this.batchBody(key, line, r.row.total)), PUSH_TTL_CHAT_S);
     else this.scheduleAlarm();
   }
 
@@ -5099,6 +5105,9 @@ export class SpaceDO extends DurableObject<Env> {
     if (this.memberRow(uid)?.banned !== 0) return false;
     // a private chat has no room to check; any other kind of key that is not known is not sent
     if (key.startsWith('d:')) return true;
+    // comments on a note: the note must still exist (the whole board is open to every member)
+    const noteKey = /^n:(\d{1,12})$/.exec(key);
+    if (noteKey) return this.sql.exec('SELECT 1 FROM notes WHERE id = ?', Number(noteKey[1])).toArray().length > 0;
     let ch: number;
     const room = /^(?:r|m):(\d{1,9})(?::|$)/.exec(key);
     const thread = /^t:(\d{1,12})$/.exec(key);
@@ -5111,6 +5120,15 @@ export class SpaceDO extends DurableObject<Env> {
     } else return false;
     if (!this.mayView(uid, { ch, a: '', b: '' })) return false;
     return this.roomLoudness(ch, now).get(uid) !== 'mute';
+  }
+
+  /** The text of a counted notification: notes say how many comments are new, chats how many messages. */
+  private batchBody(key: string, line: string, total: number): string {
+    const id = /^n:(\d{1,12})$/.exec(key)?.[1];
+    if (id === undefined || total < 2) return batchText(line, total);
+    const note = this.sql.exec<{ text: string }>('SELECT text FROM notes WHERE id = ?', Number(id)).toArray()[0];
+    const title = note ? previewOf(note.text, () => undefined).slice(0, 30) : '';
+    return `${title ? `"${title}" ` : 'โน้ต '}มีความคิดเห็นใหม่ ${total}`;
   }
 
   /** Batch windows that ended with messages counted: one notification each (it replaces the earlier one, same tag). */
@@ -5133,7 +5151,12 @@ export class SpaceDO extends DurableObject<Env> {
         b.uid,
         b.key,
       );
-      this.queuePush([b.uid], b.actor, this.pushPayload(b.key, batchText(b.line, b.total)), PUSH_TTL_CHAT_S);
+      this.queuePush(
+        [b.uid],
+        b.actor,
+        this.pushPayload(b.key, this.batchBody(b.key, b.line, b.total)),
+        PUSH_TTL_CHAT_S,
+      );
     }
     this.sql.exec('DELETE FROM push_batch WHERE pending = 0 AND last < ?', now - PUSH_BATCH_KEEP_MS);
   }
@@ -7419,14 +7442,21 @@ export class SpaceDO extends DurableObject<Env> {
   /** Hearts and comments of notes that no longer exist go too. */
   private tidyNoteSocial() {
     this.sql.exec('DELETE FROM note_hearts WHERE note NOT IN (SELECT id FROM notes)');
+    // pictures of the comments that go with a note are dropped unless something else still uses them
+    const pics = this.sql
+      .exec<{ id: string; uid: string }>(
+        "SELECT pic AS id, uid FROM note_comments WHERE note NOT IN (SELECT id FROM notes) AND pic <> '' AND uid <> ''",
+      )
+      .toArray();
     this.sql.exec('DELETE FROM note_comments WHERE note NOT IN (SELECT id FROM notes)');
+    if (pics.length) this.ctx.waitUntil(this.dropUnusedPictures(pics, this.votePics(this.activityState('social'))));
   }
 
   /** A person forgets themselves: hearts go; comments with replies under them stay as "deleted", the rest go. */
   private eraseNoteSocial(uid: string) {
     this.sql.exec('DELETE FROM note_hearts WHERE uid = ?', uid);
     this.sql.exec(
-      "UPDATE note_comments SET gone = 1, uid = '', name = '', text = '' WHERE uid = ? AND id IN (SELECT reply FROM note_comments WHERE reply <> 0)",
+      "UPDATE note_comments SET gone = 1, uid = '', name = '', text = '', pic = '' WHERE uid = ? AND id IN (SELECT reply FROM note_comments WHERE reply <> 0)",
       uid,
     );
     this.sql.exec('DELETE FROM note_comments WHERE uid = ?', uid);
@@ -7437,7 +7467,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   private commentOf(id: number): CommentRow | undefined {
     return this.sql
-      .exec<CommentRow>('SELECT id, note, uid, name, text, at, reply, gone FROM note_comments WHERE id = ?', id)
+      .exec<CommentRow>('SELECT id, note, uid, name, text, at, reply, gone, pic FROM note_comments WHERE id = ?', id)
       .toArray()[0];
   }
 
@@ -7452,7 +7482,7 @@ export class SpaceDO extends DurableObject<Env> {
   private noteComments(ws: WebSocket, id: number) {
     const items = this.sql
       .exec<CommentRow>(
-        'SELECT id, note, uid, name, text, at, reply, gone FROM note_comments WHERE note = ? ORDER BY id LIMIT ?',
+        'SELECT id, note, uid, name, text, at, reply, gone, pic FROM note_comments WHERE note = ? ORDER BY id LIMIT ?',
         id,
         NOTE_COMMENTS_MAX,
       )
@@ -7486,13 +7516,14 @@ export class SpaceDO extends DurableObject<Env> {
     this.commentSends.set(me.uid, [...sent, now]);
     const row = this.sql
       .exec<CommentRow>(
-        'INSERT INTO note_comments(note, uid, name, text, at, reply) VALUES (?, ?, ?, ?, ?, ?) RETURNING id, note, uid, name, text, at, reply, gone',
+        'INSERT INTO note_comments(note, uid, name, text, at, reply, pic) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id, note, uid, name, text, at, reply, gone, pic',
         m.id,
         me.uid,
         me.name,
-        m.text,
+        m.text ?? '',
         now,
         reply,
+        m.pic ?? '',
       )
       .one();
     this.markDay(me.uid, 'notes', now);
@@ -7509,6 +7540,19 @@ export class SpaceDO extends DurableObject<Env> {
     };
     if (parent && !parent.gone) tell(parent.uid, 'reply');
     tell(note.uid, 'comment');
+    // away: a phone notification, one per note (counted when more come); the reply goes first, then the note's writer
+    const said = previewOf(m.text ?? '', () => undefined) || 'แนบรูป';
+    const pushed = new Set<string>([me.uid]);
+    const ping = (uid: string | undefined, line: string) => {
+      if (!uid || pushed.has(uid)) return;
+      pushed.add(uid);
+      const member = this.memberRow(uid);
+      if (!member || member.banned) return;
+      this.pushChat(uid, `n:${m.id}`, me.uid, `${me.name} ${line}: ${said}`);
+    };
+    if (parent && !parent.gone) ping(parent.uid, 'ตอบกลับความคิดเห็นของคุณ');
+    ping(note.uid, 'แสดงความคิดเห็นในโน้ตของคุณ');
+    this.flushPush();
   }
 
   private delNoteComment(ws: WebSocket, me: Peer, id: number) {
@@ -7519,7 +7563,7 @@ export class SpaceDO extends DurableObject<Env> {
       return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
     const replies = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM note_comments WHERE reply = ?', id).one().n;
     if (replies > 0) {
-      this.sql.exec("UPDATE note_comments SET gone = 1, uid = '', name = '', text = '' WHERE id = ?", id);
+      this.sql.exec("UPDATE note_comments SET gone = 1, uid = '', name = '', text = '', pic = '' WHERE id = ?", id);
       this.broadcast({ v: 1, t: 'note.comment.del', note: c.note, id, gone: true });
     } else {
       this.sql.exec('DELETE FROM note_comments WHERE id = ?', id);
@@ -7536,6 +7580,10 @@ export class SpaceDO extends DurableObject<Env> {
         }
       }
     }
+    if (c.pic)
+      this.ctx.waitUntil(
+        this.dropUnusedPictures([{ id: c.pic, uid: c.uid }], this.votePics(this.activityState('social'))),
+      );
     const n = this.sql.exec<NoteRow>(`SELECT ${NOTE_COLUMNS} FROM notes WHERE id = ?`, c.note).toArray()[0];
     if (n) this.broadcast({ v: 1, t: 'note', note: this.noteOut(n) });
   }
@@ -7557,7 +7605,7 @@ export class SpaceDO extends DurableObject<Env> {
           `INSERT INTO notes(uid, name, text, color, at, pics) VALUES (?, ?, ?, ?, ?, ?) RETURNING ${NOTE_COLUMNS}`,
           me.uid,
           me.name,
-          m.text,
+          m.text ?? '',
           m.color,
           now,
           pics.length ? JSON.stringify(pics) : '',
@@ -8566,6 +8614,8 @@ export class SpaceDO extends DurableObject<Env> {
       }
       case 'note.add': {
         const pics = [...new Set(m.pics ?? [])];
+        // a note is words, pictures or both, but not nothing
+        if (!m.text && !pics.length) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
         const house = pics.length ? this.house() : null;
         if (!pics.length) return this.addNote(me, m, now);
         if (!house) return this.send(ws, { v: 1, t: 'error', code: 'bad_pics' });
@@ -8605,8 +8655,23 @@ export class SpaceDO extends DurableObject<Env> {
         return this.noteHeart(ws, me, m);
       case 'note.comments':
         return this.noteComments(ws, m.id);
-      case 'note.comment.add':
-        return this.addNoteComment(ws, me, m, now);
+      case 'note.comment.add': {
+        if (!m.text && !m.pic) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
+        const house = m.pic ? this.house() : null;
+        if (!m.pic) return this.addNoteComment(ws, me, m, now);
+        if (!house) return this.send(ws, { v: 1, t: 'error', code: 'bad_pics' });
+        // the picture must be this person's own picture file of this house, checked before the comment is posted
+        return void this.env.FILES.get(this.env.FILES.idFromName(house.id))
+          .allPicturesOf([m.pic], me.uid)
+          .catch(() => false)
+          .then((ok) => {
+            if (this.gone.has(ws)) return;
+            const row = this.memberRow(me.uid);
+            if (!row || row.banned) return;
+            if (!ok) return this.send(ws, { v: 1, t: 'error', code: 'bad_pics' });
+            this.addNoteComment(ws, me, m, Date.now());
+          });
+      }
       case 'note.comment.del':
         return this.delNoteComment(ws, me, m.id);
       case 'event.add': {

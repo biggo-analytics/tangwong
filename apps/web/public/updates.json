@@ -1,5 +1,83 @@
 [
   {
+    "id": "push-board-comments",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แจ้งเตือนมือถือเมื่อมีความคิดเห็นในโน้ต",
+      "มีคนแสดงความคิดเห็นในโน้ตของคุณ หรือตอบกลับความคิดเห็นของคุณตอนไม่ได้เปิดบ้าน จะเด้งเตือนที่เครื่อง กดแล้วเปิดบอร์ดที่โน้ตนั้น หลายความคิดเห็นในโน้ตเดียวรวมเป็นอันเดียว ปิดได้ที่กระดิ่ง เลือกการแจ้งเตือน"
+    ],
+    "en": [
+      "Phone notifications for note comments",
+      "When someone comments on your note or replies to your comment while you are away from the house, your phone gets a notification. Tapping it opens the board at that note, and several comments on one note collapse into one. Turn it off in the bell, under notification choices."
+    ]
+  },
+  {
+    "id": "photo-notes",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "แปะโน้ตเป็นรูปล้วนได้ และแนบรูปในความคิดเห็นได้",
+      "โน้ตบนบอร์ดไม่ต้องพิมพ์ก็ได้ถ้าแนบรูปแล้ว รูปจะแสดงใหญ่เต็มการ์ด ความคิดเห็นแนบรูปได้ 1 รูป วางหรือลากรูปมาวางได้ รูปถูกลบพร้อมความคิดเห็นหรือโน้ต"
+    ],
+    "en": [
+      "Pin a note that is only pictures, and add a picture to a comment",
+      "A board note no longer needs words once a picture is attached, and the pictures fill the card. A comment can carry one picture: paste, drag or pick it. Pictures are deleted with the comment or the note."
+    ]
+  },
+  {
+    "id": "chat-full-page",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ขยายแชทเต็มหน้า และเลือกขนาดตัวอักษรได้",
+      "ที่หัวแชทมีปุ่ม \"ขยายเต็มหน้า\" ซ้ายเป็นรายชื่อแชท กลางเป็นข้อความกว้าง ๆ ขวาเปิดเธรดได้ กด Esc หรือปุ่มย่อเพื่อกลับ เสียงคุยยังต่ออยู่ เลือกขนาดตัวอักษรได้ 4 ขนาด จำไว้ในเครื่อง ใช้ได้ทั้งแชทปกติและบนมือถือ"
+    ],
+    "en": [
+      "Chat opens full page, with a message size you choose",
+      "The chat header has an expand button. The chat list is on the left, wide messages in the middle and a thread on the right. Esc or the minimise button goes back, and voice keeps running. Pick one of four message sizes, kept on this device, in the normal chat and on a phone too."
+    ]
+  },
+  {
+    "id": "away-summary",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "สรุป ระหว่างที่คุณไม่อยู่ เมื่อกลับเข้าบ้าน",
+      "กลับเข้าบ้านหลังหายไปเกิน 3 ชั่วโมง จะมีการ์ดสรุปเรื่องที่เกิดขึ้น เรื่องของคุณมาก่อน ตามด้วยโหวตที่ยังไม่ได้โหวต นัดใน 2 วัน และโน้ตใหม่ กดบรรทัดไหนก็ไปที่นั่น เปิดซ้ำได้จากกระดิ่ง เวลาเข้าล่าสุดเก็บในเครื่องนี้เท่านั้น"
+    ],
+    "en": [
+      "A summary of what you missed when you come back",
+      "After more than 3 hours away, a card sums up what happened: things about you first, then votes you have not answered, events in the next 2 days and new notes. Tap a row to go there. Open it again from the bell. Your last visit stays on this device."
+    ]
+  },
+  {
+    "id": "welcome-tour",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ทัวร์แนะนำสำหรับคนเข้าบ้านครั้งแรก",
+      "เข้าบ้านครั้งแรกจะมีไฟส่อง 5 ขั้น บอกว่าตัวคุณคือใคร ห้องและการลากแผนที่ ไมค์และกล้อง แชทและกระดิ่ง และปุ่มกิจกรรม กดข้ามได้ตลอด ดูอีกครั้งได้จากเมนู อื่น ๆ"
+    ],
+    "en": [
+      "A short tour for your first visit to a house",
+      "The first time you enter a house, five spotlights show you your character, the rooms and dragging the map, the mic and camera, chat and the bell, and the activities star. Skip any time, and replay it from the More menu."
+    ]
+  },
+  {
+    "id": "map-look-around",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ลากแผนที่เพื่อมองห้องอื่นได้แล้ว",
+      "ลากพื้นด้วยนิ้วเดียวหรือเมาส์เพื่อเลื่อนมุมมองไปดูห้องอื่น หรือใช้สองนิ้วเลื่อนขณะซูม แตะสั้น ๆ ยังเดินเหมือนเดิม กดปุ่ม กลับมาที่ฉัน หรือเริ่มเดินเพื่อให้กล้องกลับมาตามตัวคุณ"
+    ],
+    "en": [
+      "Drag the map to look at other rooms",
+      "Drag the floor with one finger or the mouse to move the view to another room, or pan with two fingers while zooming. A short tap still walks as before. Press กลับมาที่ฉัน (back to me) or start walking and the camera follows you again."
+    ]
+  },
+  {
     "id": "push-room-chat",
     "day": null,
     "kind": "new",

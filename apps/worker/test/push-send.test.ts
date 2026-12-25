@@ -332,7 +332,7 @@ describe('Web Push: per-browser settings', () => {
   it('rejects invalid bits and removes old choices and queued messages after account changes', async () => {
     const { a, b, house } = await houseOfTwo();
     const sub = await subscriberKeys();
-    for (const muted of [-1, 128, 2.5, '3'])
+    for (const muted of [-1, 256, 2.5, '3'])
       expect((await subscribe(house.id, b.cookie, { ...sub.json, muted })).status).toBe(400);
     await subscribe(house.id, b.cookie, { ...sub.json, muted: PUSH_MUTE.direct });
     await rows(
