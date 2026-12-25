@@ -304,6 +304,15 @@ export const MAX_CHANNELS = 20;
 export const CHANNEL_ABOUT_MAX = 120;
 /** Open rooms one member who may not manage chat can have made at the same time. */
 export const MAX_OPEN_PER_MEMBER = 3;
+/** A private group chat: 3 to 8 people counting the one who made it. */
+export const MIN_GROUP_MEMBERS = 3;
+export const MAX_GROUP_MEMBERS = 8;
+/** Group chats one house keeps at the same time. */
+export const MAX_GROUPS = 100;
+/** Group chats one member may have made at the same time. */
+export const MAX_GROUPS_PER_MEMBER = 20;
+/** What a group without a name of its own is called on the wire (the screen shows the people instead). */
+export const GROUP_DEFAULT_NAME = 'กลุ่มส่วนตัว';
 /** Most furniture pieces a house may hold. */
 export const MAX_DECOR = 300;
 /** How long a deleted piece can be brought back by `decor.undo` (it is forgotten for good after that). */
@@ -496,6 +505,8 @@ export const SpaceClientSchema = v.variant('t', [
     /** An open room: any member may make one, and anyone may join it. A private room needs `channels.private`. */
     open: v.optional(v.boolean()),
     about: v.optional(shortText(CHANNEL_ABOUT_MAX)),
+    /** A private group chat of 3 to 8 people (`members` are the others; the maker is added). */
+    group: v.optional(v.boolean()),
   }),
   v.object({
     v: V,
@@ -1371,6 +1382,8 @@ export interface Channel {
   open?: true;
   /** What the room is for (up to 120 characters). */
   about?: string;
+  /** A private group chat: only its people read it, and no role (not even seeall) sees it. */
+  group?: true;
 }
 /** A piece of furniture placed in the house; y is the base line, like the map's props. */
 export interface Decor {

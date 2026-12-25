@@ -494,6 +494,11 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
       if (r.perms.includes('chat') && !r.perms.includes('channels.private')) r.perms.push('channels.private');
     sql.exec("UPDATE kv SET v = ? WHERE k = 'roles'", JSON.stringify(roles));
   },
+  // private group chats live in the channels table, marked by grp
+  (sql) => {
+    const have = sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('channels')").toArray();
+    if (!have.some((c) => c.name === 'grp')) sql.exec('ALTER TABLE channels ADD COLUMN grp INTEGER NOT NULL DEFAULT 0');
+  },
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);

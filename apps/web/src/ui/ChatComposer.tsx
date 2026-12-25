@@ -1,5 +1,5 @@
-import { type ComponentChildren, Fragment } from 'preact';
 import { MAX_MSG_CHARS, type Member, SCHED_MAX_AHEAD_MS } from '@tangwong/protocol';
+import { type ComponentChildren, Fragment } from 'preact';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { MAX_DRAFT_BYTES, stageFiles } from '../lib/pending';

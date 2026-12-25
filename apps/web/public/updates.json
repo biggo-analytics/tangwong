@@ -1,5 +1,18 @@
 [
   {
+    "id": "group-dms",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แชทกลุ่มส่วนตัว 3-8 คน",
+      "กด \"ข้อความใหม่\" แล้วเลือก \"สร้างกลุ่ม\" เพื่อชวนเพื่อนหลายคนคุยกันเอง ตั้งชื่อหรือไม่ตั้งก็ได้ เพิ่มคนได้ถึง 8 คน และใครอยากออกก็ออกได้ เจ้าของบ้านและผู้ดูแลอ่านกลุ่มนี้ไม่ได้"
+    ],
+    "en": [
+      "Private group chats for 3 to 8 people",
+      "Press \"new message\" and choose \"create group\" to chat with several friends. A name is optional, anyone in the group can add people up to 8 and leave when they like. The owner and staff cannot read a group they are not in."
+    ]
+  },
+  {
     "id": "open-channels",
     "day": null,
     "kind": "new",
