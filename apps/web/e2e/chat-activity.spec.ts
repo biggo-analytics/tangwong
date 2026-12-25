@@ -104,7 +104,7 @@ test('mention arrows keep the selected person visible until Enter or Escape', as
   const list = a.getByRole('listbox', { name: 'เลือกคนที่จะกล่าวถึง' });
   await box.fill('@');
   const names = list.getByRole('option');
-  await expect(names).toHaveCount(3);
+  await expect(names).toHaveCount(4);
   // Limit the visible area to one row as on a phone with its keyboard open.
   await list.evaluate((el) => {
     el.style.maxHeight = '62px';
