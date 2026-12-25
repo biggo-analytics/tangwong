@@ -1,5 +1,18 @@
 [
   {
+    "id": "tour-focus-ring",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "แก้กรอบโฟกัสของปุ่มในทัวร์แนะนำบ้าน",
+      "ปุ่ม \"ต่อไป\" ได้โฟกัสตั้งแต่ขั้นแรก และกรอบโฟกัสของปุ่มในการ์ดแสดงครบทุกด้านทั้งโหมดกลางวันและกลางคืน อ่านชัดขึ้น"
+    ],
+    "en": [
+      "Fix the focus ring on the welcome tour buttons",
+      "The Next button now has focus from the first step, and the focus ring of the card's buttons shows fully on every side in day and night mode, easier to see."
+    ]
+  },
+  {
     "id": "notify-settings-look",
     "day": null,
     "kind": "improved",
