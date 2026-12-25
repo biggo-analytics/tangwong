@@ -224,6 +224,8 @@ import {
   type TableReport,
   type TableSummary,
   type TalkGroup,
+  type TeamConnect,
+  type TeamConnector,
   type TeamRequest,
   type ThreadItem,
   type ThreadSummary,
@@ -350,7 +352,19 @@ import {
   subscription,
   subscriptionDeadline,
 } from './subscriptions';
-import { teamStamps } from './team-integrations';
+import {
+  type ConnectReply,
+  describeConnections,
+  githubBindings,
+  hookZones,
+  mayConnect,
+  stageGithub,
+  stageTrello,
+  stillGranted,
+  teamConfiguration,
+  teamConnect,
+} from './team-connect';
+import { type TeamRoute, teamStamps } from './team-integrations';
 import { executiveOverview, projectOverview } from './team-overview';
 import {
   invalidateTeam,
@@ -1234,7 +1248,7 @@ export class SpaceDO extends DurableObject<Env> {
       return holders;
     });
     // Ownership grants implicit team access. Never retain it through a stale room role.
-    this.revokeTeamAccess(by, false);
+    this.revokeTeamAccess(by, false, 'role');
     for (const { zone } of this.sql.exec<{ zone: string }>('SELECT zone FROM team_projects'))
       this.teamChanged(zone, [by, target]);
     this.broadcast({ v: 1, t: 'mroles', uid: by, roles: helper });
@@ -5431,7 +5445,7 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   // ---------- project rooms (authenticated Worker RPC only) ----------
-  private roomStamps?: Promise<ReadonlyMap<string, string>>;
+  private roomRoutes?: Promise<{ routes: TeamRoute[]; stamps: ReadonlyMap<string, string> }>;
   /** Null is reserved for the authenticated operator endpoints. Never trust a uid in a body. */
   async managePlan(uid: string | null, bytes: number, command?: SubscriptionRequest | PlanDecision) {
     const house = this.house();
@@ -5482,8 +5496,11 @@ export class SpaceDO extends DurableObject<Env> {
       if (allowed.has(p.uid)) this.send(ws, { v: 1, t: 'team.changed', zone, revision });
   }
 
-  private revokeTeamAccess(uid: string, erase: boolean) {
-    const zones = this.ctx.storage.transactionSync(() => forgetProjects(this.sql, uid, erase));
+  private revokeTeamAccess(uid: string, erase: boolean, reason: 'left' | 'role' = 'left') {
+    const connected = !!this.sql.exec('SELECT 1 FROM team_connections WHERE uid=?', uid).toArray().length;
+    const zones = this.ctx.storage.transactionSync(() => forgetProjects(this.sql, uid, erase, reason));
+    // Connections this person made went with them.
+    if (connected) this.connectionsChanged();
     const owner = this.house()?.owner;
     if (owner)
       for (const zone of zones)
@@ -5491,9 +5508,12 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private async teamHost(): Promise<TeamHost> {
-    const secret = this.env.TEAM_INTEGRATIONS;
-    this.roomStamps ??= teamStamps(secret, this.house()?.id ?? '');
-    const stamps = await this.roomStamps;
+    const house = this.house()?.id ?? '';
+    this.roomRoutes ??= teamConfiguration(this.env, this.sql, house).then(async (routes) => ({
+      routes,
+      stamps: await teamStamps(routes, house),
+    }));
+    const { routes: secret, stamps } = await this.roomRoutes;
     return {
       sql: this.sql,
       transaction: (run) => this.ctx.storage.transactionSync(run),
@@ -5503,7 +5523,16 @@ export class SpaceDO extends DurableObject<Env> {
         return { house: house.id, owner: house.owner, secret, route: stamps.get(zone) ?? 'off' };
       },
       todos: (zone) => this.meet(zone).todo,
+      granted: async (zone) => {
+        if (await stillGranted(this.env, this.sql, house, zone)) return true;
+        this.connectionsChanged();
+        const project = readProject(this.sql, zone);
+        const owner = this.house()?.owner;
+        if (owner) this.teamChanged(zone, [owner, ...project.access.map((a) => a.uid)]);
+        return false;
+      },
       changed: (zone, people, revision) => this.teamChanged(zone, people, revision),
+      connectionsChanged: () => this.connectionsChanged(),
       capacityChanged: (zone: string) => this.planChanged(zone),
       schedule: () => {
         this.teamDeadline = undefined;
@@ -5513,7 +5542,45 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   async team(uid: string, zone: string, request?: TeamRequest): Promise<TeamReply> {
-    return teamRequest(await this.teamHost(), zone, uid, request);
+    const reply = await teamRequest(await this.teamHost(), zone, uid, request);
+    if (!('view' in reply)) return reply;
+    return { view: describeConnections(this.env, this.sql, this.house()?.id ?? '', reply.view) };
+  }
+
+  /** Room admins connecting their own GitHub or Trello (ADR 0037). */
+  async teamConnect(uid: string, zone: string, input: Exclude<TeamConnect, { op: 'start' }>): Promise<ConnectReply> {
+    return teamConnect(this.env, await this.teamHost(), zone, uid, input, (members) => {
+      this.connectionsChanged();
+      this.teamChanged(zone, members);
+    });
+  }
+
+  /** Forget cached routes and keep the webhook index in step with the rows. */
+  private connectionsChanged() {
+    this.roomRoutes = undefined;
+    const house = this.house()?.id;
+    if (house) this.ctx.waitUntil(directory(this.env).teamBindings(house, githubBindings(this.sql)));
+  }
+
+  async teamGithubHook(installation: string, repo: string, event: string) {
+    const house = this.house()?.id ?? '';
+    const zones = hookZones(this.env, this.sql, house, installation, repo);
+    // A stale index entry (a deleted room) removes itself here.
+    if (!zones.length) return this.connectionsChanged();
+    const host = await this.teamHost();
+    for (const zone of zones) invalidateTeam(host, zone, 'github', event);
+  }
+
+  async teamMayConnect(uid: string, zone: string, provider: TeamConnector) {
+    return !!mayConnect(await this.teamHost(), zone, uid, provider);
+  }
+
+  async teamStageGithub(uid: string, zone: string, choices: Parameters<typeof stageGithub>[3]) {
+    return stageGithub(await this.teamHost(), zone, uid, choices);
+  }
+
+  async teamStageTrello(uid: string, zone: string, token: string) {
+    return stageTrello(this.env, await this.teamHost(), zone, uid, token);
   }
 
   async availability(uid: string, zone: string, revision: number, slots?: number[]) {

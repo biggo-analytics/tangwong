@@ -9,8 +9,8 @@ type Action = Extract<ProviderAction, { op: `github${string}` }>;
 type Repo = NonNullable<ProviderData['github']>;
 const utf8 = new TextEncoder();
 const segment = (data: object) => b64url(utf8.encode(JSON.stringify(data)));
-const api = (path: string, token: string, body: object) =>
-  providerJson(`https://api.github.com/${path}`, {
+const api = (path: string, token: string, body: object, send = providerJson) =>
+  send(`https://api.github.com/${path}`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -32,12 +32,15 @@ const get = (path: string, token: string) =>
     },
   });
 
+/** GitHub no longer grants this repository to this installation: not a passing outage. */
+export class AccessLost extends Error {}
+
 const grant = v.object({
   token: v.pipe(v.string(), v.minLength(1)),
   repositories: v.pipe(v.array(v.object({ full_name: v.string() })), v.length(1)),
 });
 /** Mint for one repository and operation only. Never cache a token or use sign-in credentials. */
-async function installationToken({ clientId, privateKey, installation, repo }: Config, create: boolean) {
+export async function appJwt(issuer: string, privateKey: string) {
   const key = await crypto.subtle.importKey(
     'pkcs8',
     Uint8Array.from(atob(privateKey), (c) => c.charCodeAt(0)),
@@ -46,22 +49,37 @@ async function installationToken({ clientId, privateKey, installation, repo }: C
     ['sign'],
   );
   const now = Math.floor(Date.now() / 1000);
-  const input = `${segment({ alg: 'RS256', typ: 'JWT' })}.${segment({ iat: now - 60, exp: now + 480, iss: clientId })}`;
+  const input = `${segment({ alg: 'RS256', typ: 'JWT' })}.${segment({ iat: now - 60, exp: now + 480, iss: issuer })}`;
   const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, utf8.encode(input));
-  const jwt = `${input}.${b64url(new Uint8Array(signature))}`;
-  const token = await api(`app/installations/${installation}/access_tokens`, jwt, {
-    repositories: [repo.split('/')[1]],
-    permissions: create
-      ? { issues: 'write' }
-      : {
-          contents: 'read',
-          issues: 'read',
-          pull_requests: 'read',
-          checks: 'read',
-          statuses: 'read',
-          deployments: 'read',
-        },
-  });
+  return `${input}.${b64url(new Uint8Array(signature))}`;
+}
+
+/** Throws unless the installation grants exactly this repository. */
+export async function installationToken(
+  { clientId, privateKey, installation, repo }: Config,
+  create: boolean,
+  send = providerJson,
+) {
+  const jwt = await appJwt(clientId, privateKey);
+  const token = await api(
+    `app/installations/${installation}/access_tokens`,
+    jwt,
+    {
+      repositories: [repo.split('/')[1]],
+      permissions: create
+        ? { issues: 'write' }
+        : {
+            contents: 'read',
+            issues: 'read',
+            pull_requests: 'read',
+            checks: 'read',
+            statuses: 'read',
+            deployments: 'read',
+          },
+    },
+    send,
+  );
+  if (token.status === 404 || token.status === 422) throw new AccessLost();
   const receipt = v.parse(grant, token.data);
   if (receipt.repositories[0]!.full_name.toLowerCase() !== repo.toLowerCase()) throw new Error('unexpected repository');
   return receipt.token;

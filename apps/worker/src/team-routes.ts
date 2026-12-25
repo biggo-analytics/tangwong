@@ -1,18 +1,155 @@
-import { TeamRequestSchema } from '@tangwong/protocol/team';
+import { type TeamConnector, TeamConnectSchema, TeamRequestSchema } from '@tangwong/protocol/team';
 import type { Context, Hono } from 'hono';
 import * as v from 'valibot';
 import { member, space } from './access';
+import { b64url, fromB64url, sign, verify } from './auth';
 import { availabilityStart } from './calendar';
+import { directory } from './house-wipe';
 import { type App, fail, grantRevoked, limit, TEAM_SHORTCUT } from './http';
-import { verifySlackShortcut, verifyTeamHook } from './team-integrations';
+import { connectable, githubApp, githubRepositories } from './team-connect';
+import { verifyGithubDelivery, verifySlackShortcut, verifyTeamHook } from './team-integrations';
 
 const path = '/api/houses/:id/team/:zone';
 const hook = '/api/team/hooks/:provider/:house/:zone';
 
-async function serve(c: Context<App>) {
-  const zone = c.req.param('zone') ?? '';
+const zoneOf = (zone = '') => {
   if (!/^(meet|rm[1-9]\d{0,15})$/.test(zone) || (zone !== 'meet' && !Number.isSafeInteger(Number(zone.slice(2)))))
     throw fail(404, 'no_room');
+  return zone;
+};
+
+// ---------- connecting GitHub and Trello (ADR 0037) ----------
+// The state names the house and room, is bound to one person's session, and lasts ten minutes.
+const State = v.object({
+  p: v.picklist(['github', 'trello']),
+  h: v.string(),
+  z: v.string(),
+  u: v.string(),
+  s: v.string(),
+  e: v.number(),
+});
+const purpose = (body: string) => `team-connect:${body}`;
+async function makeState(c: Context<App>, p: TeamConnector, h: string, z: string, u: string) {
+  const grant = c.get('grant');
+  if (!grant) throw fail(403, 'expired');
+  const body = b64url(new TextEncoder().encode(JSON.stringify({ p, h, z, u, s: grant.sid, e: Date.now() + 600_000 })));
+  return `${body}.${await sign(c.env.SESSION_SECRET, purpose(body))}`;
+}
+async function readState(c: Context<App>, p: TeamConnector, value: string | undefined) {
+  const [body, mac] = (value ?? '').split('.');
+  if (!body || !mac || !(await verify(c.env.SESSION_SECRET, purpose(body), mac))) return;
+  const state = v.safeParse(State, JSON.parse(new TextDecoder().decode(fromB64url(body))));
+  const s = c.get('session');
+  const grant = c.get('grant');
+  if (!state.success || !s || !grant) return;
+  const { output } = state;
+  if (output.p !== p || output.u !== s.uid || output.s !== grant.sid || output.e < Date.now()) return;
+  if (await grantRevoked(c.env, s.uid, grant)) return;
+  return output;
+}
+
+const githubCallbackPath = '/api/team/connect/github/callback';
+const githubCallbackUrl = (c: Context<App>) => new URL(githubCallbackPath, c.req.url).href;
+
+async function connect(c: Context<App>) {
+  const zone = zoneOf(c.req.param('zone'));
+  const { id, s } = await member(c);
+  await limit(c, 'team-write');
+  const grant = c.get('grant');
+  if (!grant || (await grantRevoked(c.env, s.uid, grant))) throw fail(403, 'expired');
+  const input = v.safeParse(TeamConnectSchema, await c.req.json().catch(() => null));
+  if (!input.success) throw fail(400, 'ข้อมูลไม่ครบหรือรูปแบบไม่ถูกต้อง');
+  const action = input.output;
+  if (action.op !== 'start') {
+    const result = await space(c, id).teamConnect(s.uid, zone, action);
+    if ('error' in result) throw fail(result.status, result.error);
+    return c.json(result);
+  }
+  const { provider } = action;
+  if (!connectable(c.env).includes(provider)) throw fail(404, 'ระบบนี้ยังไม่เปิดให้เชื่อมเอง');
+  if (!(await space(c, id).teamMayConnect(s.uid, zone, provider))) throw fail(403, 'not_allowed');
+  const state = await makeState(c, provider, id, zone, s.uid);
+  if (provider === 'trello') {
+    const back = new URL('/trello-connect.html', c.req.url);
+    back.searchParams.set('state', state);
+    const url = c.env.E2E_FAKE_TEAM
+      ? `${back.href}#token=${'f'.repeat(64)}`
+      : `https://trello.com/1/authorize?${new URLSearchParams({
+          key: c.env.TEAM_TRELLO_KEY!,
+          name: 'TangWong',
+          scope: 'read',
+          expiration: 'never',
+          response_type: 'token',
+          callback_method: 'fragment',
+          return_url: back.href,
+        })}`;
+    return c.json({ url });
+  }
+  if (c.env.E2E_FAKE_TEAM) return c.json({ url: `${githubCallbackPath}?code=fake&state=${state}` });
+  const { client_id, slug } = await githubApp(c.env);
+  return c.json({
+    url: `https://github.com/login/oauth/authorize?${new URLSearchParams({ client_id, state, redirect_uri: githubCallbackUrl(c) })}`,
+    install: `https://github.com/apps/${slug}/installations/new`,
+  });
+}
+
+const back = 'ปิดแท็บนี้แล้วกลับไปที่พื้นที่ทีม';
+async function githubCallback(c: Context<App>) {
+  await limit(c, 'auth-callback');
+  const code = c.req.query('code');
+  const state = await readState(c, 'github', c.req.query('state'));
+  // After installing the app GitHub comes back here without our state. Its installation_id is never read.
+  if (!state)
+    return c.text(`ยังไม่ได้เชื่อม GitHub ${back} แล้วกด "เชื่อม GitHub" อีกครั้ง`, c.req.query('installation_id') ? 200 : 403);
+  if (!code || code.length > 2048) return c.text(`ยกเลิกการเชื่อม GitHub แล้ว ${back}`, 400);
+  const house = c.env.SPACE.get(c.env.SPACE.idFromName(state.h));
+  if (!(await house.teamMayConnect(state.u, state.z, 'github'))) return c.text(`ไม่มีสิทธิ์เชื่อมห้องนี้ ${back}`, 403);
+  let choices: Awaited<ReturnType<typeof githubRepositories>>;
+  try {
+    choices = await githubRepositories(c.env, code, githubCallbackUrl(c));
+  } catch {
+    return c.text(`ติดต่อ GitHub ไม่สำเร็จ ${back} แล้วลองใหม่`, 503);
+  }
+  if (!choices.length) return c.text(`ไม่พบ repository ที่คุณมีสิทธิ์ push และติดตั้งแอปไว้ ติดตั้งแอปให้ repository ก่อน แล้ว${back}`);
+  if (!(await house.teamStageGithub(state.u, state.z, choices))) return c.text(`ไม่มีสิทธิ์เชื่อมห้องนี้ ${back}`, 403);
+  return c.text(`ยืนยันกับ GitHub แล้ว ${back} แล้วกด "เลือก repository"`);
+}
+
+const TrelloReturn = v.strictObject({
+  state: v.pipe(v.string(), v.maxLength(1024)),
+  token: v.pipe(v.string(), v.regex(/^[A-Za-z0-9]{32,256}$/)),
+});
+async function trelloReturn(c: Context<App>) {
+  await limit(c, 'auth-callback');
+  const input = v.safeParse(TrelloReturn, await c.req.json().catch(() => null));
+  const state = input.success ? await readState(c, 'trello', input.output.state) : undefined;
+  if (!input.success || !state) throw fail(403, 'expired');
+  const house = c.env.SPACE.get(c.env.SPACE.idFromName(state.h));
+  const result = await house.teamStageTrello(state.u, state.z, input.output.token);
+  if ('error' in result) throw fail(result.status, result.error);
+  return c.json(result);
+}
+
+/** One webhook for the whole GitHub App: every room bound to this installation and repository re-reads. */
+async function appHook(c: Context<App>) {
+  await limit(c, 'team-hook');
+  const secret = c.env.TEAM_GITHUB_WEBHOOK_SECRET;
+  if (!secret || secret.length < 16) throw fail(404, 'not_found');
+  const body = await c.req.text();
+  // GitHub pings and sends installation events too: acknowledge nothing we cannot verify, ignore the rest.
+  const event = await verifyGithubDelivery(secret, c.req.raw.headers, body);
+  if (!event) throw fail(403, 'not_allowed');
+  const houses = await directory(c.env).teamBoundHouses(event.installation, event.repo);
+  await Promise.all(
+    houses.map((h) =>
+      c.env.SPACE.get(c.env.SPACE.idFromName(h)).teamGithubHook(event.installation, event.repo, event.id),
+    ),
+  );
+  return c.body(null, 204);
+}
+
+async function serve(c: Context<App>) {
+  const zone = zoneOf(c.req.param('zone'));
   const { id, s } = await member(c);
   const write = c.req.method === 'POST';
   await limit(c, write ? 'team-write' : 'team-read');
@@ -48,6 +185,10 @@ export function teamRoutes(app: Hono<App>) {
   app.post('/api/houses/:id/team/:zone/availability', availabilityStart);
   app.get('/api/team/availability/shared', (c) => c.text('แชร์เวลาว่างแล้ว ปิดแท็บนี้และกลับไปที่พื้นที่ทีมได้เลย'));
   app.get('/api/team/availability/cancelled', (c) => c.text('ยังไม่ได้แชร์เวลาว่าง โปรดกลับไปที่พื้นที่ทีม โหลดข้อมูลใหม่และลองอีกครั้ง'));
+  app.post('/api/houses/:id/team/:zone/connect', connect);
+  app.get(githubCallbackPath, githubCallback);
+  app.post('/api/team/connect/trello', trelloReturn);
+  app.post('/api/team/hooks/github-app', appHook);
   app.get(path, serve);
   app.post(path, serve);
   // Hono maps HEAD to GET. Trello checks callback reachability without a signed payload.

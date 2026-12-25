@@ -53,7 +53,10 @@ const routeSchema = v.strictObject({
 });
 export type TeamRoute = v.InferOutput<typeof routeSchema>;
 const routes = v.pipe(v.array(routeSchema), v.maxLength(32));
-function configured(secret: string | undefined): TeamRoute[] {
+/** The operator secret, or routes already merged with a room's own connections (team-connect.ts). */
+export type TeamSecrets = string | TeamRoute[] | undefined;
+export function configured(secret: TeamSecrets): TeamRoute[] {
+  if (Array.isArray(secret)) return secret;
   if (!secret || secret.length > 65536) return [];
   try {
     const result = v.safeParse(routes, JSON.parse(secret));
@@ -65,7 +68,7 @@ function configured(secret: string | undefined): TeamRoute[] {
 }
 
 // Only a changed room must refresh its snapshots. No tokens enter SQLite or the client.
-export async function teamStamps(secret: string | undefined, house: string) {
+export async function teamStamps(secret: TeamSecrets, house: string) {
   const routes = configured(secret).filter((route) => route.house === house);
   const unique = routes.filter((route) => routes.filter((r) => r.zone === route.zone).length === 1);
   return new Map(
@@ -77,7 +80,7 @@ export async function teamStamps(secret: string | undefined, house: string) {
   );
 }
 
-function routeFor(secret: string | undefined, house: string, zone: string) {
+function routeFor(secret: TeamSecrets, house: string, zone: string) {
   const matches = configured(secret).filter((r) => r.house === house && r.zone === zone);
   if (matches.length === 1) return matches[0];
 }
@@ -88,7 +91,7 @@ function writable(route: TeamRoute, p: TeamProvider) {
 }
 
 /** Select one operator route once. Never serialize credentials or the route. */
-export function teamCapabilities(secret: string | undefined, house: string, zone: string) {
+export function teamCapabilities(secret: TeamSecrets, house: string, zone: string) {
   const route = routeFor(secret, house, zone);
   const destinations: Partial<Record<TeamProvider, string>> = {
     ...(route?.trello && { trello: route.trello.board }),
@@ -140,7 +143,7 @@ async function sendLine({ to, token }: NonNullable<TeamRoute['line']>, text: str
 const uncertain = 'ยังยืนยันผลไม่ได้ โปรดตรวจปลายทางก่อนส่งซ้ำ';
 /** Check publication rights synchronously before the first request and again after any preflight I/O. */
 export async function runProvider(
-  secret: string | undefined,
+  secret: TeamSecrets,
   house: string,
   zone: string,
   input: ProviderAction,
@@ -255,6 +258,28 @@ const trelloBody = v.object({
 });
 type Hook = { house: string; zone: string; provider: 'trello' | 'github'; id: string };
 
+/** Shared by the per-room hook and the GitHub App's one webhook (team-routes.ts). */
+export async function verifyGithubDelivery(secret: string, headers: Headers, body: string) {
+  const sig = headers.get('x-hub-signature-256');
+  if (oversized(body) || !sig || !/^sha256=[a-f0-9]{64}$/.test(sig)) return null;
+  if (!githubEvents.has(headers.get('x-github-event') ?? '')) return null;
+  try {
+    const key = await crypto.subtle.importKey('raw', utf8.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, [
+      'verify',
+    ]);
+    if (!(await crypto.subtle.verify('HMAC', key, hexSignature(sig.slice(7)), utf8.encode(body)))) return null;
+    const payload = v.parse(githubBody, JSON.parse(body));
+    // Delivery headers are not signed. Deduplicate by the authenticated body instead.
+    return {
+      installation: String(payload.installation.id),
+      repo: payload.repository.full_name.toLowerCase(),
+      id: await digestId(body),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** An authenticated hook can only invalidate a snapshot. The next fetch resolves data using the route above. */
 export async function verifyTeamHook(
   secret: string | undefined,
@@ -288,19 +313,9 @@ export async function verifyTeamHook(
       const payload = v.parse(trelloBody, JSON.parse(body));
       return payload.model.id === config.board ? { house, zone, provider, id: payload.action.id } : null;
     }
-    const sig = headers.get('x-hub-signature-256');
-    if (!sig || !/^sha256=[a-f0-9]{64}$/.test(sig) || !githubEvents.has(headers.get('x-github-event') ?? ''))
-      return null;
-    const raw = hexSignature(sig.slice(7));
-    if (!(await crypto.subtle.verify('HMAC', key, raw, utf8.encode(body)))) return null;
-    const payload = v.parse(githubBody, JSON.parse(body));
-    if (
-      payload.repository.full_name.toLowerCase() !== config.repo.toLowerCase() ||
-      String(payload.installation.id) !== config.installation
-    )
-      return null;
-    // Delivery headers are not signed. Deduplicate by the authenticated body instead.
-    return { house, zone, provider, id: await digestId(body) };
+    const event = await verifyGithubDelivery(config.webhookSecret, headers, body);
+    if (!event || event.repo !== config.repo.toLowerCase() || event.installation !== config.installation) return null;
+    return { house, zone, provider, id: event.id };
   } catch {
     return null;
   }

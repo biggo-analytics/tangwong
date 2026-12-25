@@ -177,6 +177,11 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
   receipts and Google free slots expire after 24 hours. FreeBusy uses one consent flow with no persisted tokens.
   Imported tasks and manually copied links persist separately. A confirmed write may finish after access changes.
   Remote copies and other people's free text cannot be recalled. Check the destination before retrying a timeout.
+- **Self-service connections** ([ADR 0037](docs/adr/0037-team-connections.en.md)). Only a room admin can connect.
+  A GitHub redirect's installation ID is never trusted: the person signs in and may pick only repositories they can
+  push to. The user token is discarded. Trello tokens are stored with AES-GCM under `TEAM_TOKEN_KEY`, bound to one
+  house and room, and never sent to clients. Connections are read-only, record who made them, and are removed on
+  disconnect, on that person's erasure, when they leave the house or lose the room's admin role, and with the room or house. Disconnecting does not revoke access at the provider.
 - **Optional Slack export.** An operator secret limits Daily reports to one house, meeting room and channel. Closing a round queues it for review without posting. Only the starter connected to that room can request the draft and confirm the send. The server checks the session, room, starter, pending state and draft revision before sending. The draft can contain names, selected transcript excerpts, saved updates, blockers and work details including handovers. People outside the house may see the confirmed text and round header. The Worker does not attach audio, full transcripts, chat, private messages or personal drafts. It sends plain-text blocks to a fixed Slack endpoint with no redirects or link previews. The round stores review and delivery status. The app does not persist or log the draft or edited text. Erasure here does not recall Slack copies. See [setup and limits](docs/design/office-brief.en.md).
 
 **Shared files**
@@ -478,6 +483,9 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
   สมาชิกโครงการทุกคนเห็นรายการนำเข้าแม้ไม่มีบัญชีต้นทาง ตรวจลายเซ็น Webhook ก่อนนัดดึงข้อมูลหรือพักลิงก์ Slack
   สำเนาชั่วคราว ลิงก์รอตรวจ รหัสกันซ้ำและเวลาว่างหมดอายุใน 24 ชั่วโมง อ่าน Google FreeBusy ต่อครั้ง ไม่เก็บโทเคน
   งานและลิงก์ที่สร้างแยกยังคงอยู่ การส่งที่ยืนยันแล้วอาจสำเร็จหลังถอนสิทธิ์ ตรวจปลายทางก่อนส่งซ้ำ การลบในระบบไม่ลบสำเนาภายนอกหรือข้อความที่คนอื่นคัดลอก
+- **การเชื่อมเอง** ([ADR 0037](docs/adr/0037-team-connections.md)) เชื่อมได้เฉพาะผู้ดูแลห้อง ไม่เชื่อเลข installation จาก URL ผู้เชื่อมต้องยืนยันตัวกับ GitHub
+  และเลือกได้เฉพาะคลังที่มีสิทธิ์ push โทเคนของผู้ใช้ทิ้งทันที โทเคน Trello เข้ารหัส AES-GCM ด้วย `TEAM_TOKEN_KEY` ผูกกับบ้านและห้อง ไม่ส่งให้เบราว์เซอร์
+  การเชื่อมอ่านอย่างเดียว บันทึกผู้เชื่อม และลบเมื่อตัดการเชื่อม เมื่อผู้เชื่อมขอลบข้อมูล ออกจากบ้าน หรือไม่ได้เป็นผู้ดูแลห้องแล้ว และเมื่อลบห้องหรือบ้าน การตัดการเชื่อมไม่ได้เพิกถอนสิทธิ์ที่ต้นทาง
 - **การส่งสรุปไป Slack** ผู้ดูแลระบบตั้งค่า secret สำหรับบ้าน ห้องประชุมและช่องเดียว เมื่อจบ Daily ระบบรอตรวจโดยยังไม่ส่ง เฉพาะผู้เริ่มรอบที่เชื่อมต่ออยู่ในห้องนั้นจึงจะเปิดร่างและยืนยันส่งได้ เซิร์ฟเวอร์ตรวจการเชื่อมต่อ ห้อง ผู้เริ่มรอบ สถานะรอตรวจและรุ่นของร่างก่อนส่ง ร่างอาจมีชื่อ ข้อความที่คัดจากบทถอดเสียง อัปเดตที่บันทึก ปัญหาและรายละเอียดงานรวมถึงบันทึกส่งต่อ ผู้รับนอกบ้านอาจเห็นหัวข้อรอบและข้อความที่ยืนยัน Worker ไม่แนบเสียง บทถอดเสียงทั้งฉบับ แชท ข้อความส่วนตัวหรือร่างส่วนบุคคล ส่งเป็นข้อความธรรมดาไปยังปลายทาง Slack ที่กำหนดในโค้ด ปิดการเปลี่ยนเส้นทางและการแสดงตัวอย่างลิงก์ ระบบเก็บสถานะรอตรวจและผลการส่งในสรุปเดิม ไม่เก็บร่างหรือข้อความที่แก้ไว้ในฐานข้อมูลหรือบันทึกระบบ การลบข้อมูลที่นี่ไม่ลบสำเนาบน Slack ดู[การตั้งค่าและข้อจำกัด](docs/design/office-brief.md)
 
 **ไฟล์ที่แชร์**

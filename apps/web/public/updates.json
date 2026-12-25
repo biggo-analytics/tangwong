@@ -1,5 +1,18 @@
 [
   {
+    "id": "team-connect-buttons",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เชื่อม GitHub และ Trello ได้จากพื้นที่ทีม",
+      "ผู้ดูแลห้องกดเชื่อมในตั้งค่าห้อง แล้วเลือก repository หรือบอร์ดได้เอง อ่านอย่างเดียว และตัดการเชื่อมได้ทุกเมื่อ ปุ่มแสดงเมื่อผู้ดูแลระบบเปิดใช้"
+    ],
+    "en": [
+      "Connect GitHub and Trello from the team space",
+      "A room admin connects in Room settings and picks a repository or board. It only reads, and can be disconnected at any time. The buttons appear once the operator has set this up."
+    ]
+  },
+  {
     "id": "team-commits-trello-edit",
     "day": null,
     "kind": "new",

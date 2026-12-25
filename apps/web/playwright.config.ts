@@ -24,6 +24,10 @@ const workerEntry = localSfu
     ? 'test/e2e-monitor.ts --var MONITOR_ACCESS_TEAM:tangwong-local-test --var MONITOR_ACCESS_AUD:local-monitor'
     : '';
 const SHARED = { viewport: { width: 1360, height: 820 }, locale: 'th-TH' } as const;
+/** A GitHub App key made for this run only. The fake providers (E2E_FAKE_TEAM) never check what it signs. */
+const GITHUB_APP_KEY = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  .privateKey.export({ type: 'pkcs8', format: 'der' })
+  .toString('base64');
 /**
  * Web Push in e2e (ADR 0019): a P-256 key made for this run only (never written down), and E2E_FAKE_PUSH so houses may
  * send to the fake push service at /api/e2e/push/:box on the test server itself. Base64url, so the shell takes it as is.
@@ -83,7 +87,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `${prebuilt ? '' : 'pnpm build && '}pnpm --filter @tangwong/worker exec wrangler dev ${workerEntry} --infer-origin-from-routes=false --port ${PORT} --ip 127.0.0.1 --persist-to ../../.wrangler/${storage} --var SESSION_SECRET:e2e-only-secret-not-for-production-0123456789 --var E2E_FAKE_YOUTUBE:1 --var E2E_FAKE_PUSH:1 --var E2E_OLD_MAP:1 --var VAPID_PRIVATE_KEY:${VAPID}`,
+    command: `${prebuilt ? '' : 'pnpm build && '}pnpm --filter @tangwong/worker exec wrangler dev ${workerEntry} --infer-origin-from-routes=false --port ${PORT} --ip 127.0.0.1 --persist-to ../../.wrangler/${storage} --var SESSION_SECRET:e2e-only-secret-not-for-production-0123456789 --var E2E_FAKE_YOUTUBE:1 --var E2E_FAKE_PUSH:1 --var E2E_OLD_MAP:1 --var E2E_FAKE_TEAM:1 --var TEAM_GITHUB_APP_ID:1 --var TEAM_GITHUB_PRIVATE_KEY:${GITHUB_APP_KEY} --var TEAM_GITHUB_CLIENT_SECRET:fake --var TEAM_TRELLO_KEY:fake --var TEAM_TOKEN_KEY:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY= --var VAPID_PRIVATE_KEY:${VAPID}`,
     url: `http://127.0.0.1:${PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 120_000,
