@@ -56,6 +56,13 @@ it('puts one repository per chat room, keeps private rooms private, and updates 
   expect((await cb.next('gh.state')).state.repos).toEqual([]);
   gh(ca, { op: 'add', ch: ops, repo: 'acme/api' });
   await ca.next('gh.state', (m) => m.state.room?.ch === ops);
+  // a plain member who makes an open room does not get the house's repositories (they can be private)
+  cb.send({ t: 'ch.add', name: 'mine', members: [], open: true });
+  const mine = (await cb.next('ch', (m) => m.channel.name === 'mine')).channel.id;
+  gh(cb, { op: 'add', ch: mine, repo: 'acme/api' });
+  expect((await cb.next('error')).code).toBe('not_allowed');
+  gh(cb, { op: 'state', ch: mine });
+  expect((await cb.next('gh.state')).state.repos).toEqual([]);
   // a repository the house does not hold is refused
   gh(ca, { op: 'add', ch: dev, repo: 'other/repo' });
   expect((await ca.next('error')).code).toBe('bad_repos');
@@ -108,4 +115,30 @@ it('does not take picks that GitHub never offered, and only the owner may pick',
   expect(await stub(id).ghHomeStage(b.uid, [{ id: 'acme/web', installation: '7' }])).toBe(false);
   gh(ca, { op: 'pick', repos: ['evil/repo'] });
   expect((await ca.next('error')).code).toBe('bad_repos');
+});
+
+it('offers the staged repositories until the house holds them, and drops them with the person who linked', async () => {
+  const a = await signup('เจ้าของ3');
+  const { id } = await newHouse(a.cookie);
+  const ca = await open(id, a.cookie);
+  await ca.next('welcome');
+  expect(await stub(id).ghHomeStage(a.uid, [{ id: 'Acme/Web', installation: '7' }])).toBe(true);
+  gh(ca, { op: 'state' });
+  expect((await ca.next('gh.state')).state.offered).toEqual(['acme/web']);
+  await runInDurableObject(stub(id), (_i, s) => {
+    s.storage.sql.exec(
+      'INSERT INTO gh_house_repos(repo, installation, uid, at) VALUES (?, ?, ?, ?)',
+      'acme/web',
+      '7',
+      a.uid,
+      Date.now(),
+    );
+  });
+  gh(ca, { op: 'state' });
+  expect((await ca.next('gh.state')).state.offered).toBeUndefined();
+  const gone = await runInDurableObject(stub(id), (i, st) => {
+    const dropped = (i as unknown as { ghForgetBy(u: string): boolean }).ghForgetBy(a.uid);
+    return { dropped, left: st.storage.sql.exec('SELECT 1 FROM gh_house_repos').toArray().length };
+  });
+  expect(gone).toEqual({ dropped: true, left: 0 });
 });

@@ -5525,8 +5525,6 @@ export class SpaceDO extends DurableObject<Env> {
   private forgetPush(uid: string, theirWords: boolean) {
     this.sql.exec('DELETE FROM push_subs WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM gh_feed_pref WHERE uid = ?', uid);
-    this.sql.exec("UPDATE gh_house_repos SET uid = '' WHERE uid = ?", uid);
-    this.setKv(`gh:stage:${uid}`, null);
     this.sql.exec('DELETE FROM push_batch WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM push_out WHERE uid = ?', uid);
     // their reminders and messages waiting to post
@@ -5822,8 +5820,9 @@ export class SpaceDO extends DurableObject<Env> {
   private revokeTeamAccess(uid: string, erase: boolean, reason: 'left' | 'role' = 'left') {
     const connected = !!this.sql.exec('SELECT 1 FROM team_connections WHERE uid=?', uid).toArray().length;
     const zones = this.ctx.storage.transactionSync(() => forgetProjects(this.sql, uid, erase, reason));
-    // Connections this person made went with them.
-    if (connected) this.connectionsChanged();
+    // Connections this person made went with them, the house's GitHub link included (a new owner links again).
+    const linked = this.ghForgetBy(uid);
+    if (connected || linked) this.connectionsChanged();
     const owner = this.house()?.owner;
     if (owner)
       for (const zone of zones)
@@ -5890,7 +5889,7 @@ export class SpaceDO extends DurableObject<Env> {
     const house = this.house()?.id ?? '';
     const zones = hookZones(this.env, this.sql, house, installation, repo);
     // A stale index entry (a deleted room) removes itself here.
-    const rooms = this.ghRoomsOf(repo);
+    const rooms = this.ghRoomsOf(installation, repo);
     if (!zones.length && !rooms.length) return this.connectionsChanged();
     for (const zone of zones) {
       if (invalidateTeam(host, zone, 'github', event) && feed) this.githubFeed(zone, feed);
@@ -6032,9 +6031,14 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   /** The chat rooms that listen to this repository and what each wants, if the house still holds the repository. */
-  private ghRoomsOf(repo: string): { ch: number; cfg: FeedConfig }[] {
+  private ghRoomsOf(installation: string, repo: string): { ch: number; cfg: FeedConfig }[] {
     const key = repo.toLowerCase();
-    if (!this.sql.exec('SELECT 1 FROM gh_house_repos WHERE repo = ? AND lost = 0', key).toArray().length) return [];
+    if (
+      !this.sql
+        .exec('SELECT 1 FROM gh_house_repos WHERE repo = ? AND installation = ? AND lost = 0', key, installation)
+        .toArray().length
+    )
+      return [];
     return this.sql
       .exec<{ ch: number; cfg: string }>('SELECT ch, cfg FROM gh_chat_feeds WHERE repo = ?', key)
       .toArray()
@@ -6134,13 +6138,39 @@ export class SpaceDO extends DurableObject<Env> {
     );
   }
 
+  /** Drop the repositories a person linked, with the feeds and cards that hang on them. True when any went. */
+  private ghForgetBy(uid: string): boolean {
+    this.setKv(`gh:stage:${uid}`, null);
+    const repos = this.sql
+      .exec<{ repo: string }>('SELECT repo FROM gh_house_repos WHERE uid = ?', uid)
+      .toArray()
+      .map((r) => r.repo);
+    this.ctx.storage.transactionSync(() => {
+      for (const repo of repos) {
+        this.sql.exec('DELETE FROM gh_house_repos WHERE repo = ?', repo);
+        this.sql.exec('DELETE FROM gh_chat_feeds WHERE repo = ?', repo);
+        this.sql.exec('DELETE FROM chat WHERE id IN (SELECT chat FROM gh_chat_cards WHERE repo = ?)', repo);
+        this.sql.exec('DELETE FROM gh_chat_cards WHERE repo = ?', repo);
+      }
+    });
+    return repos.length > 0;
+  }
+
+  /**
+   * May this person choose which of the house's repositories a room hears from? Not just whoever made an open room:
+   * a repository can be private, so it takes the chat permission (the owner always has it) as well as the room's say.
+   */
+  private ghStaff(uid: string, room: Channel): boolean {
+    return this.can(uid, 'chat') && this.mayManageChannel(uid, room);
+  }
+
   private ghState(uid: string, ch?: number): GhState {
     const house = this.house();
     const room = ch ? this.channel(ch) : undefined;
     const seen = !!room && this.canSee(room, uid);
     // repository names can be private: the whole list goes to the owner and to the people who manage this room,
     // everyone else sees only what the room they can read already shows
-    const full = house?.owner === uid || (seen && this.mayManageChannel(uid, room!));
+    const full = house?.owner === uid || (seen && this.ghStaff(uid, room!));
     const rows = full
       ? this.sql.exec<{ repo: string; lost: number }>('SELECT repo, lost FROM gh_house_repos ORDER BY repo').toArray()
       : seen
@@ -6156,6 +6186,15 @@ export class SpaceDO extends DurableObject<Env> {
       repos,
       canConnect: !!house && house.owner === uid && connectable(this.env).includes('github'),
     };
+    if (house?.owner === uid) {
+      const staged = this.kv(`gh:stage:${uid}`);
+      const parsed = staged ? (JSON.parse(staged) as { at: number; choices: [string, string][] }) : null;
+      if (parsed && parsed.at + 10 * 60_000 > Date.now()) {
+        const held = new Set(repos.map((r) => r.repo));
+        const offered = parsed.choices.map(([id]) => id.toLowerCase()).filter((id) => !held.has(id));
+        if (offered.length) state.offered = offered;
+      }
+    }
     if (room && seen) {
       const feeds: GhRoomFeed[] = this.sql
         .exec<{ repo: string; cfg: string }>('SELECT repo, cfg FROM gh_chat_feeds WHERE ch = ? ORDER BY repo', room.id)
@@ -6168,7 +6207,7 @@ export class SpaceDO extends DurableObject<Env> {
         ch: room.id,
         feeds,
         level: (level as FeedLevel | undefined) ?? 'off',
-        manage: this.mayManageChannel(uid, room),
+        manage: this.ghStaff(uid, room),
       };
     }
     return state;
@@ -6211,6 +6250,10 @@ export class SpaceDO extends DurableObject<Env> {
         // GitHub is asked again that each installation grants its repository, then the rows are written
         void Promise.all(picks.map((p) => grantsRepo(this.env, p.repo, p.installation))).then((ok) => {
           if (!ok.every(Boolean)) return deny('github_failed');
+          // GitHub answered after a wait: the person must still own the house, the pick still be staged and fit
+          const again = this.kv(`gh:stage:${me.uid}`);
+          const held = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM gh_house_repos').one().n;
+          if (this.house()?.owner !== me.uid || !again || held + picks.length > GH_HOUSE_MAX) return deny('expired');
           this.ctx.storage.transactionSync(() => {
             for (const p of picks)
               this.sql.exec(
@@ -6255,7 +6298,8 @@ export class SpaceDO extends DurableObject<Env> {
       default: {
         const room = this.channel(a.ch);
         if (!room || !this.canSee(room, me.uid)) return deny('no_channel');
-        if (!this.mayManageChannel(me.uid, room)) return deny('not_allowed');
+        if (!(a.op === 'del' ? this.mayManageChannel(me.uid, room) : this.ghStaff(me.uid, room)))
+          return deny('not_allowed');
         const key = a.repo.toLowerCase();
         if (a.op === 'del') this.sql.exec('DELETE FROM gh_chat_feeds WHERE ch = ? AND repo = ?', a.ch, key);
         else {

@@ -42,6 +42,8 @@ export interface GhState {
   repos: { repo: string; lost?: true }[];
   /** The owner may connect (the operator turned the GitHub App on) */
   canConnect: boolean;
+  /** Owner only: repositories the last GitHub sign-in offered that the house does not hold yet. */
+  offered?: string[];
   /** For the room asked about: what it listens to, my level, and whether I may change it. */
   room?: { ch: number; feeds: GhRoomFeed[]; level: (typeof FEED_LEVELS)[number]; manage: boolean };
 }
