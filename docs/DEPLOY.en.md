@@ -52,7 +52,7 @@ Every setting (secrets, bindings and variables) is described in [`configuration.
    pnpm exec wrangler deploy --config ../speech/wrangler.jsonc --tag "$(git rev-parse HEAD)"
    ```
 
-   [The PCM build](../apps/speech/build-pcm.mjs) generates `apps/speech/dist/pcm.wasm` for Docker. Run it before each private speech build or deployment. The app’s `pnpm run wasm:build` and `pnpm run build:release` build only the public Worker’s Wasm. Keep the speech service private, with no public routes or preview URLs.
+   [The PCM build](../apps/speech/build-pcm.mjs) generates `apps/speech/dist/pcm.wasm` for Docker. Run it before each private speech build or deployment. The app’s `pnpm run wasm:build` and `pnpm run build:release` build the public Worker and browser modules separately from the private converter. Keep the speech service private, with no public routes or preview URLs.
 
 4. Build and deploy (run this at the repository root).
 

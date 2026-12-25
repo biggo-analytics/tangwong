@@ -829,7 +829,8 @@ function MeetChatPanel({ house, pid }: { house: HouseSession; pid: PidOf }) {
   }, [lastId]);
   const more = house.meetChatMore.value;
   const older = () => {
-    const first = msgs[0]?.id;
+    // Source-room cards have negative IDs and filters may hide the oldest meeting row.
+    const first = all.find((m) => m.id > 0)?.id;
     if (first !== undefined) house.send({ t: 'mt.chat.sync', before: first });
   };
   const send = (e: Event) => {

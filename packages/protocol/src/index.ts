@@ -2,6 +2,7 @@ import { GhActionSchema, type GhChatCard, type GhMeet, type GhState } from './gh
 import { SocialActionSchema, type SocialView } from './social';
 
 export * from './social';
+export * from './tasks';
 export * from './votes';
 
 import { LifeActionSchema, type LifeView } from './life';
@@ -42,6 +43,7 @@ import { PEN_MAX, PEN_MAX_COORDS } from './pen';
 import { PREFAB_ID } from './prefab';
 import type { RoleDef } from './roles';
 import { type SfuMessage, SfuRequest } from './sfu';
+import { TaskClientSchema, type TaskServerMsg } from './tasks';
 import { FEED_LEVELS, type FeedConfig, FeedConfigSchema, type FeedLevel } from './team-feed';
 
 export * from './gh-chat';
@@ -489,6 +491,7 @@ export const SpaceClientSchema = v.variant('t', [
   v.strictObject({ v: V, t: v.literal('life'), action: LifeActionSchema }),
   v.strictObject({ v: V, t: v.literal('office'), action: OfficeActionSchema }),
   SfuRequest,
+  TaskClientSchema,
   /** `ch` picks a chat room (0 or left out = the whole-house chat, as older clients send). */
   v.object({
     v: V,
@@ -1567,6 +1570,7 @@ export interface HouseInfo {
 }
 
 export type SpaceServerMsg =
+  | TaskServerMsg
   | { v: 1; t: 'work'; req: number; items?: WorkItem[]; events?: WorkEvent[]; error?: string }
   | { v: 1; t: 'team.changed'; zone: string; revision?: number }
   | { v: 1; t: 'work.changed'; id?: string }

@@ -165,10 +165,35 @@ export function voteClosedText(x: VoteView): string {
 
 export type AnonymousTally = (choice: Extract<Vote, { type: 'choice' }>) => Uint8Array | undefined;
 
+/** Numeric plan for a single broadcast. Neither original rows nor recipient numbers go on the wire. */
+export type VoteIndex = (vote: Exclude<Vote, { type: 'choice' }>) =>
+  | {
+      order: number[];
+      /** Per-question own/liked flags, or one byte for a one-based signup position (zero if absent). */
+      flags(uid: string): Uint8Array | undefined;
+    }
+  | undefined;
+
 /** Reuse choice totals only within one synchronous broadcast. Build private flags per recipient. */
-export function prepareVotes(list: Vote[], tally?: AnonymousTally) {
+export function prepareVotes(list: Vote[], tally?: AnonymousTally, index?: VoteIndex) {
   const projections = list.map((x) => {
-    if (x.type !== 'choice') return (uid: string) => viewVotes([x], uid, tally)[0]!;
+    if (x.type !== 'choice') {
+      const plan = index?.(x);
+      if (plan && x.type === 'signup') {
+        // Copy only the viewer's own entries. Other rows contain only public labels and notes.
+        const common = x.entries.map(({ name, note }) => ({ name, note, mine: false }));
+        return (uid: string): VoteView => {
+          const flags = plan.flags(uid);
+          if (!flags) return voteFor(x, uid);
+          const position = flags[0]! - 1;
+          const joined = position >= 0;
+          const entries = common.slice();
+          if (joined) entries[position] = { ...entries[position]!, mine: true };
+          return { ...voteBase(x, uid), type: 'signup', ...(x.max ? { max: x.max } : {}), joined, entries };
+        };
+      }
+      return (uid: string) => voteFor(x, uid, tally, plan);
+    }
     const summary = viewVotes([x], x.uid, tally)[0]!;
     if (summary.type !== 'choice') throw new Error('Invalid choice projection');
     const byMember = new Map(x.ballots.map((b) => [b.uid, b.picks]));
@@ -186,61 +211,72 @@ export function prepareVotes(list: Vote[], tally?: AnonymousTally) {
 
 /** What one viewer may see. No uid of anyone else; the author of a question is not in any view. */
 export function viewVotes(list: Vote[], uid: string, tally?: AnonymousTally): VoteView[] {
-  return list.map((x): VoteView => {
-    const base: ViewBase = {
-      id: x.id,
-      title: x.title,
-      by: x.name,
-      at: x.at,
-      closeAt: x.closeAt,
-      own: x.uid === uid,
-      ...(x.closedAt === undefined ? {} : { closedAt: x.closedAt }),
-    };
-    if (x.type === 'choice') {
-      const counts = x.named ? undefined : tally?.(x);
-      const mine = counts && x.ballots.find((b) => b.uid === uid)?.picks;
-      const options = x.options.map((o, i) => {
-        if (counts) return { ...o, count: counts[i]!, voted: mine?.includes(o.id) ?? false };
-        const who = x.ballots.filter((b) => b.picks.includes(o.id));
-        return {
-          ...o,
-          count: who.length,
-          voted: who.some((b) => b.uid === uid),
-          ...(x.named ? { who: who.map((b) => b.name) } : {}),
-        };
-      });
+  return list.map((x) => voteFor(x, uid, tally));
+}
+
+function voteBase(x: Vote, uid: string): ViewBase {
+  return {
+    id: x.id,
+    title: x.title,
+    by: x.name,
+    at: x.at,
+    closeAt: x.closeAt,
+    own: x.uid === uid,
+    ...(x.closedAt === undefined ? {} : { closedAt: x.closedAt }),
+  };
+}
+
+function voteFor(x: Vote, uid: string, tally?: AnonymousTally, plan?: ReturnType<VoteIndex>): VoteView {
+  const base = voteBase(x, uid);
+  if (x.type === 'choice') {
+    const counts = x.named ? undefined : tally?.(x);
+    const mine = counts && x.ballots.find((b) => b.uid === uid)?.picks;
+    const options = x.options.map((o, i) => {
+      if (counts) return { ...o, count: counts[i]!, voted: mine?.includes(o.id) ?? false };
+      const who = x.ballots.filter((b) => b.picks.includes(o.id));
       return {
-        ...base,
-        type: 'choice',
-        multi: x.multi,
-        named: x.named,
-        voters: x.ballots.length,
-        options,
-        ...(x.closedAt === undefined ? {} : { winners: voteWinners(options) }),
+        ...o,
+        count: who.length,
+        voted: who.some((b) => b.uid === uid),
+        ...(x.named ? { who: who.map((b) => b.name) } : {}),
       };
-    }
-    if (x.type === 'signup')
-      return {
-        ...base,
-        type: 'signup',
-        ...(x.max ? { max: x.max } : {}),
-        joined: x.entries.some((e) => e.uid === uid),
-        entries: x.entries.map((e) => ({ name: e.name, note: e.note, mine: e.uid === uid })),
-      };
+    });
     return {
       ...base,
-      type: 'ask',
-      questions: x.questions
-        .map((q) => ({
-          id: q.id,
-          text: q.text,
-          likes: q.likes.length,
-          liked: q.likes.includes(uid),
-          mine: q.uid === uid,
-        }))
-        .sort((a, b) => b.likes - a.likes || a.id - b.id),
+      type: 'choice',
+      multi: x.multi,
+      named: x.named,
+      voters: x.ballots.length,
+      options,
+      ...(x.closedAt === undefined ? {} : { winners: voteWinners(options) }),
     };
-  });
+  }
+  if (x.type === 'signup')
+    return {
+      ...base,
+      type: 'signup',
+      ...(x.max ? { max: x.max } : {}),
+      joined: x.entries.some((e) => e.uid === uid),
+      entries: x.entries.map((e) => ({ name: e.name, note: e.note, mine: e.uid === uid })),
+    };
+  const flags = plan?.flags(uid);
+  const question = (i: number) => {
+    const q = x.questions[i]!;
+    return {
+      id: q.id,
+      text: q.text,
+      likes: q.likes.length,
+      liked: flags ? !!(flags[i]! & 2) : q.likes.includes(uid),
+      mine: flags ? !!(flags[i]! & 1) : q.uid === uid,
+    };
+  };
+  return {
+    ...base,
+    type: 'ask',
+    questions: plan
+      ? plan.order.map(question)
+      : x.questions.map((_, i) => question(i)).sort((a, b) => b.likes - a.likes || a.id - b.id),
+  };
 }
 
 type Who = { uid: string; name: string; now: number; staff: boolean };
