@@ -10,6 +10,8 @@ mod analytics;
 mod audience;
 #[cfg(feature = "audio")]
 mod audio;
+#[cfg(feature = "world")]
+mod floor_preview;
 #[cfg(feature = "worker")]
 mod furniture;
 #[cfg(feature = "worker")]

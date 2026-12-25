@@ -23,13 +23,12 @@ async function measure({ adapter, reference, binary }) {
   const results = [];
   const cases = [];
   const median = (a) => a.sort((x, y) => x - y)[3];
-  const run = (name, referenceFn, wasmFn, repeats) => {
-    cases.push([referenceFn, wasmFn]);
+  const pair = (name, first, second, repeats) => {
     const times = [[], []];
     for (let round = 0; round < 9; round++) {
       const output = [];
       for (const i of round % 2 ? [1, 0] : [0, 1]) {
-        const fn = i ? wasmFn : referenceFn;
+        const fn = i ? second : first;
         const start = performance.now();
         for (let n = 0; n < repeats; n++) output[i] = fn();
         if (round >= 2) times[i].push((performance.now() - start) / repeats);
@@ -39,8 +38,11 @@ async function measure({ adapter, reference, binary }) {
         throw Error(`Different outputs for ${name}`);
       }
     }
-    const js = median(times[0]);
-    const wasm = median(times[1]);
+    return times.map(median);
+  };
+  const run = (name, referenceFn, wasmFn, repeats) => {
+    cases.push([referenceFn, wasmFn]);
+    const [js, wasm] = pair(name, referenceFn, wasmFn, repeats);
     results.push({ name, jsMs: +js.toFixed(4), wasmMs: +wasm.toFixed(4), ratio: +(js / wasm).toFixed(2) });
   };
   const samples = (n) => Float32Array.from({ length: n }, (_, i) => Math.sin(i * 0.1) * 0.4 + Math.sin(i * 2.4) * 0.05);
@@ -64,11 +66,59 @@ async function measure({ adapter, reference, binary }) {
     run(`1 s of ${rate} Hz input, steady state`, filter(false), filter(true), 2);
   }
   const clip = samples(128000);
-  const frames = Array.from({ length: 80 }, (_, i) => clip.subarray(i * 1600, (i + 1) * 1600));
+  const frames = Array.from({ length: 80 }, (_, i) => clip.slice(i * 1600, (i + 1) * 1600));
   const segment = (audio) => () => frames.map((frame, i) => audio.segment(frame, i !== 0, 0, i + 1));
-  const encode = (audio) => () => new Uint8Array(audio.pcm16(clip));
+  const encode = (audio) => () => new Uint8Array(audio.pcm16(frames, clip.length));
   run('80 segmentation decisions', segment(referenceAudio), segment(kernel), 30);
   run('8 s cloud PCM16', encode(referenceAudio), encode(kernel), 10);
+
+  // Previous cloud flush, including the Float32 join, block copies and scratch wipe.
+  // Use a separate Wasm instance so both paths start with independent scratch space.
+  const { exports: api } = new WebAssembly.Instance(module);
+  const input = new Float32Array(api.memory.buffer, api.audio_input(), 4096);
+  const pcm = new Uint8Array(api.memory.buffer, api.audio_pcm(), 8192);
+  const joined = (wasm) => () => {
+    const samples = new Float32Array(clip.length);
+    let offset = 0;
+    for (const frame of frames) {
+      samples.set(frame, offset);
+      offset += frame.length;
+    }
+    if (!wasm) {
+      const bytes = new DataView(new ArrayBuffer(samples.length * 2));
+      for (let i = 0; i < samples.length; i++) {
+        bytes.setInt16(i * 2, Math.max(-32768, Math.min(32767, Math.round(samples[i] * 32768))), true);
+      }
+      return new Uint8Array(bytes.buffer);
+    }
+    const result = new Uint8Array(samples.length * 2);
+    try {
+      for (let i = 0; i < samples.length; i += 4096) {
+        const block = samples.subarray(i, i + 4096);
+        input.set(block);
+        const bytes = api.audio_encode(block.length);
+        result.set(pcm.subarray(0, bytes), i * 2);
+      }
+      return result;
+    } finally {
+      input.fill(0);
+      pcm.fill(0);
+    }
+  };
+  const cloud = [];
+  for (const [name, audio] of [
+    ['TS', referenceAudio],
+    ['Rust', kernel],
+  ]) {
+    const [before, after] = pair(name, joined(audio === kernel), encode(audio), 20);
+    cloud.push({
+      name,
+      joinedMs: +before.toFixed(4),
+      directMs: +after.toFixed(4),
+      ratio: +(before / after).toFixed(3),
+      avoidedBytes: clip.byteLength,
+    });
+  }
   // Match eight seconds of input, 80 speech decisions and one PCM16 conversion per run.
   // Keep the closures in the renderer so module compilation and fixture transfers stay outside the sample.
   function capture(rateIndex, implementation) {
@@ -78,7 +128,7 @@ async function measure({ adapter, reference, binary }) {
     for (let i = 0; i < 8; i++) total += cases[rateIndex][filter]().length;
     return total + cases[2][implementation]().length + cases[3][implementation]().length;
   }
-  return { results, capture };
+  return { results, cloud, capture };
 }
 
 async function threadTimes(client, suite) {
@@ -113,8 +163,14 @@ async function threadTimes(client, suite) {
   console.table(table);
 }
 
+function report({ results, cloud }) {
+  console.table(results);
+  console.log('8 s cloud PCM16, joined / direct. Byte parity, median of 7 after 2 warmups, ratio > 1 is faster.');
+  console.table(cloud);
+}
+
 console.log('Node, median of 7 paired runs after 2 warmups, JS / Wasm');
-console.table((await measure(fixtures)).results);
+report(await measure(fixtures));
 if (process.argv.includes('--mobile')) {
   const { chromium, devices } = await import('@playwright/test');
   const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome' });
@@ -124,7 +180,7 @@ if (process.argv.includes('--mobile')) {
     await client.send('Emulation.setCPUThrottlingRate', { rate: 4 });
     console.log('Chromium Pixel 7 emulation, CPU throttled 4x, same inputs and checks');
     const suite = await page.evaluateHandle(measure, fixtures);
-    console.table(await suite.evaluate((s) => s.results));
+    report(await suite.evaluate(({ results, cloud }) => ({ results, cloud })));
     await threadTimes(client, suite);
   } finally {
     await browser.close();

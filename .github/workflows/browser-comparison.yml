@@ -19,3 +19,29 @@ jobs:
         run: |
           rustc --crate-type cdylib --edition 2021 --target wasm32-unknown-unknown -O ../../web/scripts/door-comparison.rs -o /tmp/door.wasm
           node ../../web/scripts/door-comparison.mjs
+      - name: Measure cloud PCM and microphone processing in Chrome
+        if: ${{ !cancelled() }}
+        run: node apps/web/scripts/audio-benchmark.mjs --mobile
+      - name: Prepare placeholder art for the web test environment
+        if: ${{ !cancelled() }}
+        run: pnpm art --placeholders
+      - name: Test the world and microphone paths and compare batches
+        if: ${{ !cancelled() }}
+        env:
+          FLOOR_BENCH: "1"
+        run: >-
+          pnpm --filter @tangwong/web exec vitest run
+          test/floor-preview.test.ts test/floor-index.test.ts test/table-top.test.ts
+          test/capture-audio.test.ts test/meeting-capture.test.ts test/auto-door.test.ts
+          --reporter=verbose
+      - name: Check the updated browser types
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @tangwong/web exec tsc --noEmit -p .
+      - name: Check changed files without generating output in the repository
+        if: ${{ !cancelled() }}
+        run: >-
+          pnpm exec biome check --error-on-warnings
+          apps/web/src/world/{auto-door,engine,table-top}.ts
+          apps/web/src/lib/{capture-audio,meeting-capture}.ts
+          apps/web/scripts/audio-benchmark.mjs
+          apps/web/test/{auto-door,floor-index,capture-audio,meeting-capture}.test.ts
