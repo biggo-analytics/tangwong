@@ -1,5 +1,18 @@
 [
   {
+    "id": "push-board-comments",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แจ้งเตือนมือถือเมื่อมีความคิดเห็นในโน้ต",
+      "มีคนแสดงความคิดเห็นในโน้ตของคุณ หรือตอบกลับความคิดเห็นของคุณตอนไม่ได้เปิดบ้าน จะเด้งเตือนที่เครื่อง กดแล้วเปิดบอร์ดที่โน้ตนั้น หลายความคิดเห็นในโน้ตเดียวรวมเป็นอันเดียว ปิดได้ที่กระดิ่ง เลือกการแจ้งเตือน"
+    ],
+    "en": [
+      "Phone notifications for note comments",
+      "When someone comments on your note or replies to your comment while you are away from the house, your phone gets a notification. Tapping it opens the board at that note, and several comments on one note collapse into one. Turn it off in the bell, under notification choices."
+    ]
+  },
+  {
     "id": "photo-notes",
     "day": null,
     "kind": "improved",

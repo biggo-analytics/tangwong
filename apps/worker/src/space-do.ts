@@ -4893,13 +4893,15 @@ export class SpaceDO extends DurableObject<Env> {
   private pushPayload(key: string, body: string): PushPayload {
     const house = this.house();
     const room = /^r:(\d{1,9})$/.exec(key);
+    const note = /^n:(\d{1,12})$/.exec(key);
     return {
       v: 1,
       title: house?.name ?? 'ตั้งวง',
       body,
       tag: `${house?.id ?? ''}:${key}`,
       // a room message opens the app on that room's chat (?ch=), anything else on the house
-      url: house ? `/h/${house.id}${room ? `?ch=${room[1]}` : ''}` : '/',
+      // a comment on a note opens the board at that note (?note=)
+      url: house ? `/h/${house.id}${room ? `?ch=${room[1]}` : note ? `?note=${note[1]}` : ''}` : '/',
     };
   }
 
@@ -5090,7 +5092,8 @@ export class SpaceDO extends DurableObject<Env> {
       r.send ? '' : line,
       r.send ? '' : actor,
     );
-    if (r.send) this.queuePush([uid], actor, this.pushPayload(key, batchText(line, r.row.total)), PUSH_TTL_CHAT_S);
+    if (r.send)
+      this.queuePush([uid], actor, this.pushPayload(key, this.batchBody(key, line, r.row.total)), PUSH_TTL_CHAT_S);
     else this.scheduleAlarm();
   }
 
@@ -5102,6 +5105,9 @@ export class SpaceDO extends DurableObject<Env> {
     if (this.memberRow(uid)?.banned !== 0) return false;
     // a private chat has no room to check; any other kind of key that is not known is not sent
     if (key.startsWith('d:')) return true;
+    // comments on a note: the note must still exist (the whole board is open to every member)
+    const noteKey = /^n:(\d{1,12})$/.exec(key);
+    if (noteKey) return this.sql.exec('SELECT 1 FROM notes WHERE id = ?', Number(noteKey[1])).toArray().length > 0;
     let ch: number;
     const room = /^(?:r|m):(\d{1,9})(?::|$)/.exec(key);
     const thread = /^t:(\d{1,12})$/.exec(key);
@@ -5114,6 +5120,15 @@ export class SpaceDO extends DurableObject<Env> {
     } else return false;
     if (!this.mayView(uid, { ch, a: '', b: '' })) return false;
     return this.roomLoudness(ch, now).get(uid) !== 'mute';
+  }
+
+  /** The text of a counted notification: notes say how many comments are new, chats how many messages. */
+  private batchBody(key: string, line: string, total: number): string {
+    const id = /^n:(\d{1,12})$/.exec(key)?.[1];
+    if (id === undefined || total < 2) return batchText(line, total);
+    const note = this.sql.exec<{ text: string }>('SELECT text FROM notes WHERE id = ?', Number(id)).toArray()[0];
+    const title = note ? previewOf(note.text, () => undefined).slice(0, 30) : '';
+    return `${title ? `"${title}" ` : 'โน้ต '}มีความคิดเห็นใหม่ ${total}`;
   }
 
   /** Batch windows that ended with messages counted: one notification each (it replaces the earlier one, same tag). */
@@ -5136,7 +5151,12 @@ export class SpaceDO extends DurableObject<Env> {
         b.uid,
         b.key,
       );
-      this.queuePush([b.uid], b.actor, this.pushPayload(b.key, batchText(b.line, b.total)), PUSH_TTL_CHAT_S);
+      this.queuePush(
+        [b.uid],
+        b.actor,
+        this.pushPayload(b.key, this.batchBody(b.key, b.line, b.total)),
+        PUSH_TTL_CHAT_S,
+      );
     }
     this.sql.exec('DELETE FROM push_batch WHERE pending = 0 AND last < ?', now - PUSH_BATCH_KEEP_MS);
   }
@@ -7520,6 +7540,19 @@ export class SpaceDO extends DurableObject<Env> {
     };
     if (parent && !parent.gone) tell(parent.uid, 'reply');
     tell(note.uid, 'comment');
+    // away: a phone notification, one per note (counted when more come); the reply goes first, then the note's writer
+    const said = previewOf(m.text, () => undefined) || 'แนบรูป';
+    const pushed = new Set<string>([me.uid]);
+    const ping = (uid: string | undefined, line: string) => {
+      if (!uid || pushed.has(uid)) return;
+      pushed.add(uid);
+      const member = this.memberRow(uid);
+      if (!member || member.banned) return;
+      this.pushChat(uid, `n:${m.id}`, me.uid, `${me.name} ${line}: ${said}`);
+    };
+    if (parent && !parent.gone) ping(parent.uid, 'ตอบกลับความคิดเห็นของคุณ');
+    ping(note.uid, 'แสดงความคิดเห็นในโน้ตของคุณ');
+    this.flushPush();
   }
 
   private delNoteComment(ws: WebSocket, me: Peer, id: number) {

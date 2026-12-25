@@ -20,6 +20,7 @@ const choices = [
   [PUSH_MUTE.direct, 'ข้อความส่วนตัว'],
   [PUSH_MUTE.activity, 'ตอบกลับและกล่าวถึง'],
   [PUSH_MUTE.rooms, 'แจ้งเตือนข้อความในห้องบนมือถือ'],
+  [PUSH_MUTE.notes, 'ความคิดเห็นในโน้ตบนบอร์ด'],
   [PUSH_MUTE.events, 'นัดวง'],
   [PUSH_MUTE.daily, 'Daily standup'],
   [PUSH_MUTE.loans, 'ยืมชิป'],
