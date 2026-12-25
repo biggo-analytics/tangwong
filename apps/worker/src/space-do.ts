@@ -1116,7 +1116,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.revokeTeamAccess(target, false);
     this.clearJournal(target);
     this.eraseActivities(target);
-    this.tasks().eraseUser(target);
+    this.tasks().leave(target, victim.name);
     if (this.ctx.storage.transactionSync(() => releaseWork(this.sql, target)))
       this.broadcast({ v: 1, t: 'work.changed' });
     // someone who left (or was removed) is no longer notified by this house
@@ -1150,6 +1150,7 @@ export class SpaceDO extends DurableObject<Env> {
   /** Chat, notes, events and replies to other events written by `uid`. */
   private eraseContent(uid: string) {
     this.memberLimiter.forget(uid);
+    this.tasks().erase(uid);
     this.revokeTeamAccess(uid, true);
     this.dropDeskNotes('uid = ?', uid);
     this.ctx.storage.transactionSync(() => {

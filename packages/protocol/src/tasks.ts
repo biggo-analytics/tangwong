@@ -385,6 +385,8 @@ export type TaskServerMsg =
       comments: TkComment[];
       comTotal: number;
       log: TkLogEntry[];
+      /** Names of people who have left, for the ids above that are no longer members. */
+      former?: Record<string, string>;
       watching: boolean;
     }
   | { v: 1; t: 'tk.archived'; board: number; lists: TkList[]; cards: TkCard[] }

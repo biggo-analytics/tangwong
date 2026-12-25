@@ -61,7 +61,7 @@ of anything else except removing a whole board.
 - **House roles.** No new permission in v1. Any house member may create boards (limits below). The house owner and
   co-owners can see and delete `house` boards (so a stray board can be cleaned up) but have no special view into
   `members` boards. A board with no members left is deleted. Leaving, being kicked or forgetting removes a person from
-  every board and from assignee and watch lists. Open question for review: add an eleventh permission `tasks`
+  every board and from assignee and watch lists (what they wrote stays unless they forget themselves, see Privacy). Open question for review: add an eleventh permission `tasks`
   (create boards) if owners want to restrict who may start one; the model above does not need it.
 - Every handler checks membership in the Durable Object (the Worker already authenticated the person). Ids in a
   message never grant access: a card id is resolved to its board and checked there.
@@ -113,12 +113,19 @@ A refused limit returns `tk_limit`. Comment and description are 4,000 characters
 ### Privacy
 
 Stored and new: who made a board, card, comment and log entry (uid), who is a member, an assignee or a watcher, comment
-and description text, due dates, and the activity log. The log stores ids and values, **never display names**, so it
-cannot keep a name after someone renames or leaves. When a person leaves, is removed or uses forget-me: they are removed
-from all boards, assignee and watch lists; their **comments and reactions are deleted** (as chat messages are); their
-log entries keep only an empty actor. Cards they created stay with the board (work belongs to the board) but lose the
-creator. The implementation updates `Privacy.tsx`/`privacy-rows.json`, the forget-me flow (`eraseContent`) with a test,
-and `SECURITY.md`. Task data is never in push payloads beyond a short title.
+and description text, due dates, the activity log, and (`tk_former`) the display name a person had when they left. The
+log stores ids and values, never display names. The two exits differ, as in chat:
+
+- **Leaving or being removed** (`TaskBoards.leave`): the person is removed from all boards, assignee and watch lists, and
+  their notices and notice switches go. What they wrote **stays**, as chat keeps a former member's messages: comments,
+  reactions, log entries and the cards they made. Their name at the time is kept in `tk_former`, only while something
+  they wrote is left, and the detail message carries it as `former` so the screen can still show it.
+- **Forgetting** (PDPA erasure, `eraseContent` then `TaskBoards.erase`, also the operator's erasure of someone already
+  removed): comments and reactions are deleted, log entries that name them are deleted, the cards and boards they made
+  lose the creator, notices that name them go, and so does their `tk_former` row.
+
+The implementation updates `Privacy.tsx`/`privacy-rows.json`, the forget-me flow with tests, and `SECURITY.md`. Task data
+is never in push payloads beyond a short title.
 
 ### Attachments (hook only)
 

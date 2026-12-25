@@ -39,7 +39,7 @@ import { BANGKOK } from './bangkok';
  *
  * Two decisions are isolated on purpose, so the user can change them with a small follow-up:
  *  - `mayCreateBoard`: who may start a board (today: every house member).
- *  - `eraseUser`: what happens to a person's content when they leave, are removed or forget themselves.
+ *  - `leave` and `erase`: leaving or removal keeps what a person wrote (with their name); forgetting erases it.
  */
 
 export type TaskMsg = Extract<SpaceClientMsg, { t: `tk.${string}` }>;
@@ -180,19 +180,20 @@ export class TaskBoards {
   }
 
   /**
-   * What goes when a person leaves, is removed or forgets themselves: they leave every board and every assignee and
-   * watch list, and their comments, reactions and notices are deleted. The one erase path (ADR 0038 "Privacy").
+   * A person leaves or is removed (ADR 0038 "Privacy"): they leave every board and every assignee and watch list and
+   * lose their notices and switches. What they wrote stays, as chat keeps a former member's messages: comments,
+   * reactions, the history and the cards they made, with their name kept in `tk_former` so it can still be shown.
+   * `name` is the name they had; forgetting is `erase`, which runs first and leaves nothing to show it beside.
    */
-  eraseUser(uid: string) {
+  leave(uid: string, name: string) {
     const boards = this.sql
       .exec<{ board: number }>('SELECT board FROM tk_members WHERE uid = ?', uid)
       .toArray()
       .map((r) => r.board);
     const cards = this.sql
       .exec<{ card: number }>(
-        `SELECT card FROM tk_card_members WHERE uid = ? UNION SELECT card FROM tk_comments WHERE uid = ?
-         UNION SELECT card FROM tk_items WHERE who = ? UNION SELECT card FROM tk_watch WHERE uid = ?`,
-        uid,
+        `SELECT card FROM tk_card_members WHERE uid = ? UNION SELECT card FROM tk_items WHERE who = ?
+         UNION SELECT card FROM tk_watch WHERE uid = ?`,
         uid,
         uid,
         uid,
@@ -202,22 +203,21 @@ export class TaskBoards {
     const touched = new Set<number>(boards);
     this.h.tx(() => {
       for (const board of boards) this.dropMember(board, uid);
-      this.sql.exec(
-        'DELETE FROM tk_reacts WHERE uid = ? OR comment IN (SELECT id FROM tk_comments WHERE uid = ?)',
-        uid,
-        uid,
-      );
-      this.sql.exec('DELETE FROM tk_comments WHERE uid = ?', uid);
       this.sql.exec('DELETE FROM tk_card_members WHERE uid = ?', uid);
       this.sql.exec("UPDATE tk_items SET who = '' WHERE who = ?", uid);
       this.sql.exec('DELETE FROM tk_watch WHERE uid = ?', uid);
-      this.sql.exec('DELETE FROM tk_notice WHERE uid = ? OR actor = ?', uid, uid);
-      // the history keeps no trace of the person: their own entries go, and so do those that name them as the target
-      this.sql.exec('DELETE FROM tk_log WHERE uid = ? OR instr(data, ?) > 0', uid, JSON.stringify(uid));
+      this.sql.exec('DELETE FROM tk_notice WHERE uid = ?', uid);
       this.sql.exec('DELETE FROM tk_sent WHERE substr(key, 1, ?) = ?', uid.length + 1, `${uid}:`);
       this.sql.exec('DELETE FROM kv WHERE k = ?', `tkn:${uid}`);
-      this.sql.exec("UPDATE tk_cards SET by = '' WHERE by = ?", uid);
-      this.sql.exec("UPDATE tk_boards SET by = '' WHERE by = ?", uid);
+      // keep the name only while something they wrote is left to show it beside
+      const wrote =
+        this.sql.exec('SELECT 1 FROM tk_comments WHERE uid = ? LIMIT 1', uid).toArray().length +
+        this.sql.exec('SELECT 1 FROM tk_reacts WHERE uid = ? LIMIT 1', uid).toArray().length +
+        this.sql
+          .exec('SELECT 1 FROM tk_log WHERE uid = ? OR instr(data, ?) > 0 LIMIT 1', uid, JSON.stringify(uid))
+          .toArray().length +
+        this.sql.exec('SELECT 1 FROM tk_cards WHERE by = ? LIMIT 1', uid).toArray().length;
+      if (wrote) this.sql.exec('INSERT OR REPLACE INTO tk_former(uid, name) VALUES (?, ?)', uid, name);
     });
     for (const c of cards) {
       const row = this.sql.exec<{ board: number }>('SELECT board FROM tk_cards WHERE id = ?', c).toArray()[0];
@@ -241,6 +241,50 @@ export class TaskBoards {
     }
     this.refreshLists();
     this.h.wake();
+  }
+
+  /**
+   * A person forgets themselves (PDPA erasure, the same flow that erases their chat): their comments, reactions and
+   * history go, the cards and boards they made lose their name, and so do the notices that name them. Boards and
+   * assignments are `leave`'s. Safe to run for someone who has already gone (the operator's erasure of a removed
+   * member).
+   */
+  erase(uid: string) {
+    const cards = this.sql
+      .exec<{ card: number }>(
+        'SELECT card FROM tk_comments WHERE uid = ? UNION SELECT card FROM tk_log WHERE uid = ? AND card IS NOT NULL',
+        uid,
+        uid,
+      )
+      .toArray()
+      .map((r) => r.card);
+    this.h.tx(() => {
+      this.sql.exec(
+        'DELETE FROM tk_reacts WHERE uid = ? OR comment IN (SELECT id FROM tk_comments WHERE uid = ?)',
+        uid,
+        uid,
+      );
+      this.sql.exec('DELETE FROM tk_comments WHERE uid = ?', uid);
+      // the history keeps no trace of the person: their own entries go, and so do those that name them as the target
+      this.sql.exec('DELETE FROM tk_log WHERE uid = ? OR instr(data, ?) > 0', uid, JSON.stringify(uid));
+      this.sql.exec('DELETE FROM tk_notice WHERE uid = ? OR actor = ?', uid, uid);
+      this.sql.exec("UPDATE tk_cards SET by = '' WHERE by = ?", uid);
+      this.sql.exec("UPDATE tk_boards SET by = '' WHERE by = ?", uid);
+      this.sql.exec('DELETE FROM tk_former WHERE uid = ?', uid);
+    });
+    const touched = new Set<number>();
+    for (const c of cards) {
+      const row = this.sql.exec<{ board: number }>('SELECT board FROM tk_cards WHERE id = ?', c).toArray()[0];
+      if (row) touched.add(row.board);
+    }
+    for (const board of touched) {
+      const ids = cards.filter(
+        (id) => this.sql.exec('SELECT 1 FROM tk_cards WHERE id = ? AND board = ?', id, board).toArray().length,
+      );
+      for (const card of this.faces(ids)) this.tell(board, { v: 1, t: 'tk.card', card });
+      for (const id of ids) this.tellDetail(id);
+    }
+    this.refreshLists();
   }
 
   /** Placeholder for the attachment storage (a separate ADR): nothing to free yet, but every delete path calls it. */
@@ -533,8 +577,26 @@ export class TaskBoards {
       comments,
       comTotal: total,
       log,
+      ...this.former([...comments.flatMap((c) => [c.uid, ...Object.values(c.rx).flat()]), ...log.map((l) => l.uid)]),
       watching: this.sql.exec('SELECT 1 FROM tk_watch WHERE card = ? AND uid = ?', card.id, uid).toArray().length > 0,
     };
+  }
+
+  /** The names of people who have left, for the ones among these ids (`former` is left out when there are none). */
+  private former(uids: string[]): { former?: Record<string, string> } {
+    const ids = [...new Set(uids.filter(Boolean))];
+    const out: Record<string, string> = {};
+    for (let i = 0; i < ids.length; i += VAR_CHUNK) {
+      const part = ids.slice(i, i + VAR_CHUNK);
+      for (const r of this.sql
+        .exec<{ uid: string; name: string }>(
+          `SELECT uid, name FROM tk_former WHERE uid IN (${part.map(() => '?').join(',')})`,
+          ...part,
+        )
+        .toArray())
+        out[r.uid] = r.name;
+    }
+    return Object.keys(out).length ? { former: out } : {};
   }
 
   // ── telling people ──────────────────────────────────────────────────────────────────────────────────────────
