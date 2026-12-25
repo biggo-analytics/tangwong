@@ -27,7 +27,18 @@ export const TEAM_SCHEMA = `
     zone TEXT NOT NULL REFERENCES team_projects(zone) ON DELETE CASCADE, provider TEXT NOT NULL,
     event TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(zone,provider,event)
   ) WITHOUT ROWID;
-  CREATE INDEX IF NOT EXISTS team_receipt_at ON team_receipts(at);`;
+  CREATE INDEX IF NOT EXISTS team_receipt_at ON team_receipts(at);
+  CREATE TABLE IF NOT EXISTS team_connections(
+    zone TEXT NOT NULL REFERENCES team_projects(zone) ON DELETE CASCADE, provider TEXT NOT NULL, uid TEXT NOT NULL,
+    target TEXT NOT NULL, label TEXT NOT NULL, installation TEXT, token TEXT, at INTEGER NOT NULL,
+    lost INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(zone,provider)
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS team_pending(
+    zone TEXT NOT NULL REFERENCES team_projects(zone) ON DELETE CASCADE, provider TEXT NOT NULL, uid TEXT NOT NULL,
+    body TEXT NOT NULL, expiry INTEGER NOT NULL, PRIMARY KEY(zone,provider,uid)
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS team_pending_expiry ON team_pending(expiry);`;
 
 /** Count only live meeting rooms with tools switched on. Keep a stable order across expiry and renewal. */
 export function activeProjectZones(sql: SqlStorage): string[] {
@@ -72,8 +83,13 @@ export function forgetProjects(sql: SqlStorage, uid: string, erase: boolean): st
       affected.push(zone);
     }
   }
+  sql.exec('DELETE FROM team_pending WHERE uid=?', uid);
   // An external username can also be in another member's card. Drop cached projections on erasure.
   if (erase) {
+    // The token or installation they authorized goes with them.
+    for (const { zone } of sql.exec<{ zone: string }>('SELECT zone FROM team_connections WHERE uid=?', uid))
+      if (!affected.includes(zone)) affected.push(zone);
+    sql.exec('DELETE FROM team_connections WHERE uid=?', uid);
     for (const { zone } of sql.exec<{ zone: string }>('SELECT DISTINCT zone FROM team_sources'))
       if (!affected.includes(zone)) affected.push(zone);
     sql.exec('DELETE FROM team_sources');
@@ -160,7 +176,7 @@ export function teamWake(sql: SqlStorage) {
   return sql
     .exec<{ at: number | null }>(`SELECT MIN(at) AS at FROM (
     SELECT MIN(next) AS at FROM team_sources UNION ALL SELECT MIN(expiry) FROM team_sources
-    UNION ALL SELECT MIN(expiry) FROM team_slots UNION ALL SELECT MIN(at)+86400000 FROM team_inbox UNION ALL SELECT MIN(at)+86400000 FROM team_receipts)`)
+    UNION ALL SELECT MIN(expiry) FROM (SELECT MIN(expiry) AS expiry FROM team_slots UNION ALL SELECT MIN(expiry) FROM team_pending) UNION ALL SELECT MIN(at)+86400000 FROM team_inbox UNION ALL SELECT MIN(at)+86400000 FROM team_receipts)`)
     .one().at;
 }
 
@@ -178,6 +194,7 @@ export function pendingSources(sql: SqlStorage, now: number, expired?: (zone: st
         .toArray()
     : [];
   sql.exec('DELETE FROM team_slots WHERE expiry<=?', now);
+  sql.exec('DELETE FROM team_pending WHERE expiry<=?', now);
   sql.exec('DELETE FROM team_inbox WHERE at<=?', now - 86_400_000);
   sql.exec('DELETE FROM team_receipts WHERE at<=?', now - 86_400_000);
   sql.exec('UPDATE team_sources SET body=NULL,expiry=NULL,stale=1 WHERE expiry<=?', now);

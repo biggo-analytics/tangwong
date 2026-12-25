@@ -3,7 +3,7 @@ import { providerOf, type TeamRequest, type TeamView, validAutomationRoute } fro
 import { applySource } from './team-automation';
 import { teamSlots } from './team-availability';
 import { roomTools } from './team-entitlements';
-import { digestId, runProvider, teamCapabilities } from './team-integrations';
+import { digestId, runProvider, type TeamSecrets, teamCapabilities } from './team-integrations';
 import {
   CONFLICT,
   DENIED,
@@ -17,7 +17,7 @@ import {
 import { readProject, remember, reserveSource, resolveSource, saveProject, sources } from './team-store';
 
 export type TeamReply = { view: TeamView } | { error: string; status: 400 | 403 | 404 | 409 | 503 };
-type Scope = { house: string; owner: string; route: string; secret?: string };
+type Scope = { house: string; owner: string; route: string; secret?: TeamSecrets };
 export interface TeamHost {
   sql: SqlStorage;
   transaction: <T>(run: () => T) => T;
@@ -26,6 +26,13 @@ export interface TeamHost {
   changed: (zone: string, people: string[], revision?: number) => void;
   capacityChanged?: (zone: string) => void;
   schedule: () => void;
+  /** False when the room's own connection lost its access just now (team-connect.ts). */
+  granted?: (zone: string) => Promise<boolean>;
+}
+
+/** For team-connect.ts: the caller's rights in a room, re-read after every await. */
+export function teamAccess(host: TeamHost, zone: string, uid: string) {
+  return load(host, zone, uid);
 }
 
 function load(host: TeamHost, zone: string, uid: string, target?: string) {
@@ -101,7 +108,7 @@ const invalid = (error: string) => ({ status: 400, error }) as const;
 const conflict = { status: 409, error: CONFLICT } as const;
 const peopleOf = (p: Project, owner: string) => [owner, ...p.access.map((r) => r.uid)];
 
-function record(sql: SqlStorage, zone: string, p: Project, kind: string, ctx: ProjectContext) {
+export function record(sql: SqlStorage, zone: string, p: Project, kind: string, ctx: ProjectContext) {
   return saveProject(sql, zone, {
     ...p,
     revision: p.revision + 1,
@@ -219,7 +226,10 @@ export async function teamRequest(
       latest.p.revision === p.revision + 1
     );
   };
-  const out = await runProvider(secret, house, zone, action, canPublish);
+  const out =
+    action.op === 'githubSync' && host.granted && !(await host.granted(zone))
+      ? 'การเชื่อม GitHub หลุดแล้ว ให้ผู้ดูแลเชื่อมใหม่'
+      : await runProvider(secret, house, zone, action, canPublish);
   const current = load(host, zone, uid);
   if (!current?.ctx.enabled.includes(provider) || current.scope.route !== route || (!read && !current.ctx.admin))
     return forbidden;
@@ -267,6 +277,7 @@ export async function refreshSource(
   const project = readProject(host.sql, zone);
   if (!roomTools(host.sql, zone, project).enabled.includes(provider)) return;
   try {
+    if (provider === 'github' && host.granted && !(await host.granted(zone))) return;
     const result = await runProvider(scope.secret, scope.house, zone, {
       op: provider === 'github' ? 'githubSync' : 'trelloSync',
     });

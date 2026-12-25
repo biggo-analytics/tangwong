@@ -27,5 +27,6 @@ export async function wipeHouseParts(env: Env, id: string): Promise<void> {
     ...ALL_TABLES.map((t) => tableStub(env, id, t).wipe()),
     env.BANK.get(env.BANK.idFromName(id)).wipe(),
     env.FILES.get(env.FILES.idFromName(id)).wipe(),
+    directory(env).teamBindings(id, []),
   ]);
 }

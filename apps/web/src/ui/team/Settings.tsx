@@ -9,6 +9,7 @@ import {
 } from '@tangwong/protocol/team';
 import { useState } from 'preact/hooks';
 import { ConfirmButton } from '../common';
+import { Connections } from './Connections';
 import { type Panel, person, when } from './shared';
 
 export const channels = ['trello', 'github', 'slack', 'line'] as const;
@@ -60,6 +61,10 @@ const auditLabels: Record<string, string> = {
   trelloCreate: 'สร้างการ์ด',
   slackSend: 'ส่งสรุปไป Slack',
   lineAlert: 'แจ้งเหตุผ่าน LINE',
+  connectGithub: 'เชื่อม GitHub',
+  connectTrello: 'เชื่อม Trello',
+  disconnectGithub: 'ตัดการเชื่อม GitHub',
+  disconnectTrello: 'ตัดการเชื่อม Trello',
 };
 
 function Features({ view, send }: Panel) {
@@ -290,11 +295,12 @@ function Access({ view, send, uid, members }: Panel & { members: Member[] }) {
   );
 }
 
-export function Settings(props: Panel & { members: Member[] }) {
+export function Settings(props: Panel & { members: Member[]; house?: { id: string } }) {
   const { view } = props;
   return (
     <div class="th-stack">
       <Features key={JSON.stringify([view.name, view.enabled, view.plan])} {...props} />
+      {props.house && <Connections view={view} house={props.house.id} />}
       <Access {...props} />
       {!!view.audit.length && (
         <details class="th-card">
