@@ -1,0 +1,106 @@
+import { env, runInDurableObject } from 'cloudflare:test';
+import type { FeedHit, SpaceServerMsg } from '@tangwong/protocol';
+import { expect, it } from 'vitest';
+import { type Client, connect, inviteAndJoin, newHouse, signup } from './helpers';
+
+const open = (id: string, cookie: string) => connect<SpaceServerMsg>(`/api/houses/${id}/ws`, cookie);
+const stub = (id: string) => env.SPACE.get(env.SPACE.idFromName(id));
+const hit = (repo: string, n: number, title = `PR #${n}`): FeedHit => ({
+  card: { kind: 'pr', state: 'ok', ref: `pr:${repo}#${n}`, title, links: [] },
+  branch: 'main',
+  defaultBranch: 'main',
+  pr: n,
+});
+const gh = (c: Client<SpaceServerMsg>, action: Record<string, unknown>) => c.send({ t: 'gh', action } as never);
+
+it('puts one repository per chat room, keeps private rooms private, and updates a card in place', async () => {
+  const a = await signup('เจ้าของ');
+  const b = await signup('สมาชิก');
+  const { id } = await newHouse(a.cookie);
+  await inviteAndJoin(a.cookie, b.cookie, id);
+  const ca = await open(id, a.cookie);
+  await ca.next('welcome');
+  const cb = await open(id, b.cookie);
+  await cb.next('welcome');
+
+  // two rooms: dev is open (b joins), ops is private to the owner
+  ca.send({ t: 'ch.add', name: 'dev', members: [], open: true });
+  const dev = (await ca.next('ch')).channel.id;
+  ca.send({ t: 'ch.add', name: 'ops', members: [] });
+  const ops = (await ca.next('ch', (m) => m.channel.name === 'ops')).channel.id;
+  cb.send({ t: 'ch.join', id: dev });
+  await cb.next('ch');
+
+  // the house holds two repositories (the owner's GitHub link, seeded here)
+  await runInDurableObject(stub(id), (_i, s) => {
+    for (const repo of ['acme/web', 'acme/api'])
+      s.storage.sql.exec(
+        'INSERT INTO gh_house_repos(repo, installation, uid, at) VALUES (?, ?, ?, ?)',
+        repo,
+        '7',
+        a.uid,
+        Date.now(),
+      );
+  });
+
+  // a member who does not manage the room cannot add; the owner can
+  gh(cb, { op: 'add', ch: dev, repo: 'acme/web' });
+  expect((await cb.next('error')).code).toBe('not_allowed');
+  gh(ca, { op: 'add', ch: dev, repo: 'acme/web' });
+  const state = await ca.next('gh.state');
+  expect(state.state.room?.feeds.map((f) => f.repo)).toEqual(['acme/web']);
+  gh(ca, { op: 'add', ch: ops, repo: 'acme/api' });
+  await ca.next('gh.state', (m) => m.state.room?.ch === ops);
+  // a repository the house does not hold is refused
+  gh(ca, { op: 'add', ch: dev, repo: 'other/repo' });
+  expect((await ca.next('error')).code).toBe('bad_repos');
+
+  // a delivery for acme/web lands in dev only, and a delivery for acme/api in ops only
+  await stub(id).teamGithubHook('7', 'acme/web', 'e1', hit('acme/web', 1));
+  const inDev = await cb.next('chat', (m) => m.msg.gh !== undefined);
+  expect(inDev.msg).toMatchObject({ uid: 'sys:github', name: 'GitHub', ch: dev, gh: { repo: 'acme/web' } });
+  await stub(id).teamGithubHook('7', 'acme/api', 'e2', hit('acme/api', 5));
+  const inOps = await ca.next('chat', (m) => m.msg.ch === ops && m.msg.gh !== undefined);
+  expect(inOps.msg.gh?.repo).toBe('acme/api');
+  // b cannot see the private room's card in any history
+  cb.send({ t: 'hist', ch: ops });
+  expect((await cb.next('error')).code).toBe('not_allowed');
+
+  // the same PR again replaces its card (same id), and a redelivered event shows nothing new
+  await stub(id).teamGithubHook('7', 'acme/web', 'e3', hit('acme/web', 1, 'PR #1 merged'));
+  const updated = await cb.next('gh.card');
+  expect(updated.msg.id).toBe(inDev.msg.id);
+  expect(updated.msg.gh?.card.title).toContain('merged');
+  await stub(id).teamGithubHook('7', 'acme/web', 'e3', hit('acme/web', 2));
+  cb.send({ t: 'hist', ch: dev });
+  const cards = (await cb.next('hist')).msgs.filter((m) => 'gh' in m);
+  expect(cards).toHaveLength(1);
+
+  // forgetting a repository takes its feeds and cards away
+  gh(ca, { op: 'forget', repo: 'acme/web' });
+  await ca.next('gh.state');
+  const left = await runInDurableObject(stub(id), (_i, s) => ({
+    feeds: s.storage.sql.exec('SELECT * FROM gh_chat_feeds').toArray().length,
+    cards: s.storage.sql.exec('SELECT * FROM gh_chat_cards').toArray().length,
+  }));
+  expect(left).toEqual({ feeds: 1, cards: 1 });
+});
+
+it('does not take picks that GitHub never offered, and only the owner may pick', async () => {
+  const a = await signup('เจ้าของ2');
+  const b = await signup('สมาชิก2');
+  const { id } = await newHouse(a.cookie);
+  await inviteAndJoin(a.cookie, b.cookie, id);
+  const ca = await open(id, a.cookie);
+  await ca.next('welcome');
+  const cb = await open(id, b.cookie);
+  await cb.next('welcome');
+  gh(cb, { op: 'pick', repos: ['acme/web'] });
+  expect((await cb.next('error')).code).toBe('not_allowed');
+  gh(ca, { op: 'pick', repos: ['acme/web'] });
+  expect((await ca.next('error')).code).toBe('expired');
+  expect(await stub(id).ghHomeStage(a.uid, [{ id: 'acme/web', installation: '7' }])).toBe(true);
+  expect(await stub(id).ghHomeStage(b.uid, [{ id: 'acme/web', installation: '7' }])).toBe(false);
+  gh(ca, { op: 'pick', repos: ['evil/repo'] });
+  expect((await ca.next('error')).code).toBe('bad_repos');
+});

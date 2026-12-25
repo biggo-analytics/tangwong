@@ -84,6 +84,12 @@ import {
   type FileItem,
   FUSED_RECT,
   GAME_LABELS,
+  GH_CARDS_KEPT,
+  GH_HOUSE_MAX,
+  GH_ROOM_MAX,
+  type GhAction,
+  type GhRoomFeed,
+  type GhState,
   HELPER_ROLE_ID,
   HIST_PAGE,
   HOUSE_RECT,
@@ -385,9 +391,11 @@ import {
 } from './subscriptions';
 import {
   type ConnectReply,
+  connectable,
   describeConnections,
   githubBindings,
   githubFeedAvailable,
+  grantsRepo,
   hookZones,
   mayConnect,
   stageGithub,
@@ -626,7 +634,7 @@ const toDecor = (r: DecorRow): Decor => ({
   by: r.by,
   at: r.at,
 });
-type ChatRow = Omit<ChatMsg, 'file' | 'ch' | 'rx' | 'parent' | 'also' | 'th' | 'to'> & {
+type ChatRow = Omit<ChatMsg, 'file' | 'ch' | 'rx' | 'parent' | 'also' | 'th' | 'to' | 'gh'> & {
   file: string | null;
   ch?: number;
   parent?: number | null;
@@ -4557,6 +4565,9 @@ export class SpaceDO extends DurableObject<Env> {
       );
       this.sql.exec('DELETE FROM marks WHERE conv = ?', `c:${id}`);
       this.sql.exec('DELETE FROM chat WHERE ch = ?', id);
+      this.sql.exec('DELETE FROM gh_chat_feeds WHERE ch = ?', id);
+      this.sql.exec('DELETE FROM gh_chat_cards WHERE ch = ?', id);
+      this.sql.exec('DELETE FROM gh_feed_pref WHERE zone = ?', `c${id}`);
       this.sql.exec('DELETE FROM channels WHERE id = ?', id);
     });
     if (isGroup) this.ctx.waitUntil(this.drainPurge());
@@ -5514,6 +5525,8 @@ export class SpaceDO extends DurableObject<Env> {
   private forgetPush(uid: string, theirWords: boolean) {
     this.sql.exec('DELETE FROM push_subs WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM gh_feed_pref WHERE uid = ?', uid);
+    this.sql.exec("UPDATE gh_house_repos SET uid = '' WHERE uid = ?", uid);
+    this.setKv(`gh:stage:${uid}`, null);
     this.sql.exec('DELETE FROM push_batch WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM push_out WHERE uid = ?', uid);
     // their reminders and messages waiting to post
@@ -5877,10 +5890,14 @@ export class SpaceDO extends DurableObject<Env> {
     const house = this.house()?.id ?? '';
     const zones = hookZones(this.env, this.sql, house, installation, repo);
     // A stale index entry (a deleted room) removes itself here.
-    if (!zones.length) return this.connectionsChanged();
+    const rooms = this.ghRoomsOf(repo);
+    if (!zones.length && !rooms.length) return this.connectionsChanged();
     for (const zone of zones) {
       if (invalidateTeam(host, zone, 'github', event) && feed) this.githubFeed(zone, feed);
     }
+    // the chat rooms that listen to this repository (ADR 0038); a redelivery of the same event is not shown again
+    if (feed && rooms.length && this.ghFresh(event))
+      for (const r of rooms) this.githubChatCard(r.ch, repo, r.cfg, feed);
   }
 
   async teamMayConnect(uid: string, zone: string, provider: TeamConnector) {
@@ -5999,6 +6016,265 @@ export class SpaceDO extends DurableObject<Env> {
     );
     for (const { ws, p } of this.peers()) if (p.zone === zone && this.feedMember(p.uid, zone)) this.sendRaw(ws, live);
     this.feedNotify(zone, hit, card);
+  }
+
+  // ---------- GitHub in the chat rooms (ADR 0038) ----------
+  // The owner links the GitHub App once for the house and keeps a list of repositories (gh_house_repos). A chat room's
+  // managers choose from that list which repositories the room hears from, each with its own FeedConfig (gh_chat_feeds).
+  // A verified delivery becomes one chat message per PR or run (gh_chat_cards), updated in place.
+
+  private ghCfg(raw: string): FeedConfig {
+    try {
+      const r = v.safeParse(FeedConfigSchema, JSON.parse(raw));
+      if (r.success) return r.output;
+    } catch {}
+    return DEFAULT_FEED;
+  }
+
+  /** The chat rooms that listen to this repository and what each wants, if the house still holds the repository. */
+  private ghRoomsOf(repo: string): { ch: number; cfg: FeedConfig }[] {
+    const key = repo.toLowerCase();
+    if (!this.sql.exec('SELECT 1 FROM gh_house_repos WHERE repo = ? AND lost = 0', key).toArray().length) return [];
+    return this.sql
+      .exec<{ ch: number; cfg: string }>('SELECT ch, cfg FROM gh_chat_feeds WHERE repo = ?', key)
+      .toArray()
+      .filter((r) => this.channel(r.ch))
+      .map((r) => ({ ch: r.ch, cfg: this.ghCfg(r.cfg) }));
+  }
+
+  /** The last deliveries seen, so GitHub retrying one never shows its card twice. */
+  private ghFresh(event: string): boolean {
+    const seen = (this.kv('gh:seen') ?? '').split(',').filter(Boolean);
+    if (seen.includes(event)) return false;
+    this.setKv('gh:seen', [...seen, event].slice(-50).join(','));
+    return true;
+  }
+
+  private githubChatCard(ch: number, repo: string, cfg: FeedConfig, hit: FeedHit) {
+    const room = this.channel(ch);
+    if (!room) return;
+    const key = repo.toLowerCase();
+    const { ref } = hit.card;
+    const old = this.sql
+      .exec<{ chat: number; card: string }>(
+        'SELECT chat, card FROM gh_chat_cards WHERE ch = ? AND repo = ? AND ref = ?',
+        ch,
+        key,
+        ref,
+      )
+      .toArray()[0];
+    if (!branchWanted(cfg, hit) || (!old && !feedWanted(cfg, hit))) return;
+    const now = Date.now();
+    const card = mergeCard(old ? (JSON.parse(old.card) as FeedCard) : undefined, hit.card);
+    const text = [card.title, card.detail, ...(card.lines ?? [])].filter(Boolean).join(' · ').slice(0, 600);
+    let id: number;
+    if (old) {
+      this.sql.exec('UPDATE chat SET text = ?, at = ? WHERE id = ?', text, now, old.chat);
+      this.sql.exec('UPDATE gh_chat_cards SET card = ? WHERE chat = ?', JSON.stringify(card), old.chat);
+      id = old.chat;
+    } else {
+      const recent = this.sql
+        .exec<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM chat WHERE ch = ? AND uid = 'sys:github' AND at > ?",
+          ch,
+          now - 60_000,
+        )
+        .one().n;
+      if (recent >= FEED_CARDS_PER_MINUTE) return;
+      id = this.sql
+        .exec<{ id: number }>(
+          "INSERT INTO chat(uid, name, text, scope, at, ch) VALUES ('sys:github', 'GitHub', ?, 'all', ?, ?) RETURNING id",
+          text,
+          now,
+          ch,
+        )
+        .one().id;
+      this.sql.exec(
+        'INSERT INTO gh_chat_cards(chat, ch, repo, ref, card) VALUES (?, ?, ?, ?, ?)',
+        id,
+        ch,
+        key,
+        ref,
+        JSON.stringify(card),
+      );
+      // the room keeps the newest cards only
+      this.sql.exec(
+        "DELETE FROM chat WHERE ch = ? AND uid = 'sys:github' AND id NOT IN (SELECT id FROM chat WHERE ch = ? AND uid = 'sys:github' ORDER BY id DESC LIMIT ?)",
+        ch,
+        ch,
+        GH_CARDS_KEPT,
+      );
+      this.sql.exec('DELETE FROM gh_chat_cards WHERE chat NOT IN (SELECT id FROM chat)');
+    }
+    const msg: ChatMsg = { id, uid: 'sys:github', name: 'GitHub', text, scope: 'all', at: now, ch, gh: { repo, card } };
+    this.tellChannel(room, { v: 1, t: old ? 'gh.card' : 'chat', msg } as SpaceServerMsg);
+    this.ghNotify(room, repo, card);
+  }
+
+  /** Whoever asked (per room, the same three levels as a meeting room) and can read the room hears about a card. */
+  private ghNotify(room: Channel, repo: string, card: FeedCard) {
+    const asked = this.sql
+      .exec<{ uid: string; level: string }>(
+        "SELECT uid, level FROM gh_feed_pref WHERE zone = ? AND level != 'off'",
+        `c${room.id}`,
+      )
+      .toArray()
+      .filter((r) => feedForLevel(r.level as FeedLevel, card))
+      .map((r) => r.uid);
+    const uids = this.feedMembers(asked).filter((u) => this.canSee(room, u));
+    if (!uids.length) return;
+    this.queuePush(
+      uids,
+      'sys:github',
+      this.pushPayload(
+        `gh:c${room.id}:${card.ref}`,
+        `${repo} · ${[card.title, card.detail].filter(Boolean).join(' · ')}`.slice(0, 140),
+      ),
+      PUSH_TTL_CHAT_S,
+    );
+  }
+
+  private ghState(uid: string, ch?: number): GhState {
+    const house = this.house();
+    const repos = this.sql
+      .exec<{ repo: string; lost: number }>('SELECT repo, lost FROM gh_house_repos ORDER BY repo')
+      .toArray()
+      .map((r) => ({ repo: r.repo, ...(r.lost ? { lost: true as const } : {}) }));
+    const state: GhState = {
+      repos,
+      canConnect: !!house && house.owner === uid && connectable(this.env).includes('github'),
+    };
+    const room = ch ? this.channel(ch) : undefined;
+    if (room && this.canSee(room, uid)) {
+      const feeds: GhRoomFeed[] = this.sql
+        .exec<{ repo: string; cfg: string }>('SELECT repo, cfg FROM gh_chat_feeds WHERE ch = ? ORDER BY repo', room.id)
+        .toArray()
+        .map((r) => ({ repo: r.repo, cfg: this.ghCfg(r.cfg) }));
+      const level = this.sql
+        .exec<{ level: string }>('SELECT level FROM gh_feed_pref WHERE uid = ? AND zone = ?', uid, `c${room.id}`)
+        .toArray()[0]?.level;
+      state.room = {
+        ch: room.id,
+        feeds,
+        level: (level as FeedLevel | undefined) ?? 'off',
+        manage: this.mayManageChannel(uid, room),
+      };
+    }
+    return state;
+  }
+
+  /** The repositories the owner just got offered by GitHub, kept ten minutes for the pick. */
+  async ghHomeMay(uid: string) {
+    return this.house()?.owner === uid;
+  }
+
+  async ghHomeStage(uid: string, choices: { id: string; installation?: string }[]) {
+    if (this.house()?.owner !== uid) return false;
+    this.setKv(
+      `gh:stage:${uid}`,
+      JSON.stringify({ at: Date.now(), choices: choices.map((c) => [c.id, c.installation ?? '']) }),
+    );
+    return true;
+  }
+
+  private ghAct(ws: WebSocket, me: Peer, a: GhAction) {
+    const deny = (code: string) => this.send(ws, { v: 1, t: 'error', code });
+    const house = this.house();
+    if (!house) return deny('no_house');
+    const reply = (ch?: number) => this.send(ws, { v: 1, t: 'gh.state', state: this.ghState(me.uid, ch) });
+    const owner = house.owner === me.uid;
+    switch (a.op) {
+      case 'state':
+        return reply(a.ch);
+      case 'pick': {
+        if (!owner) return deny('not_allowed');
+        const staged = this.kv(`gh:stage:${me.uid}`);
+        const parsed = staged ? (JSON.parse(staged) as { at: number; choices: [string, string][] }) : null;
+        if (!parsed || parsed.at + 10 * 60_000 < Date.now()) return deny('expired');
+        const have = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM gh_house_repos').one().n;
+        const picks = [...new Set(a.repos.map((r) => r.toLowerCase()))].flatMap((r) => {
+          const c = parsed.choices.find(([id]) => id.toLowerCase() === r);
+          return c ? [{ repo: r, installation: c[1] }] : [];
+        });
+        if (!picks.length || have + picks.length > GH_HOUSE_MAX) return deny('bad_repos');
+        // GitHub is asked again that each installation grants its repository, then the rows are written
+        void Promise.all(picks.map((p) => grantsRepo(this.env, p.repo, p.installation))).then((ok) => {
+          if (!ok.every(Boolean)) return deny('github_failed');
+          this.ctx.storage.transactionSync(() => {
+            for (const p of picks)
+              this.sql.exec(
+                'INSERT OR REPLACE INTO gh_house_repos(repo, installation, uid, at, lost) VALUES (?, ?, ?, ?, 0)',
+                p.repo,
+                p.installation,
+                me.uid,
+                Date.now(),
+              );
+            this.setKv(`gh:stage:${me.uid}`, null);
+          });
+          this.connectionsChanged();
+          reply();
+        });
+        return;
+      }
+      case 'forget': {
+        if (!owner) return deny('not_allowed');
+        const key = a.repo.toLowerCase();
+        this.ctx.storage.transactionSync(() => {
+          this.sql.exec('DELETE FROM gh_house_repos WHERE repo = ?', key);
+          this.sql.exec('DELETE FROM gh_chat_feeds WHERE repo = ?', key);
+          this.sql.exec('DELETE FROM chat WHERE id IN (SELECT chat FROM gh_chat_cards WHERE repo = ?)', key);
+          this.sql.exec('DELETE FROM gh_chat_cards WHERE repo = ?', key);
+        });
+        this.connectionsChanged();
+        return reply();
+      }
+      case 'level': {
+        const room = this.channel(a.ch);
+        if (!room || !this.canSee(room, me.uid)) return deny('no_channel');
+        if (a.level === 'off') this.sql.exec('DELETE FROM gh_feed_pref WHERE uid = ? AND zone = ?', me.uid, `c${a.ch}`);
+        else
+          this.sql.exec(
+            'INSERT OR REPLACE INTO gh_feed_pref(uid, zone, level) VALUES (?, ?, ?)',
+            me.uid,
+            `c${a.ch}`,
+            a.level,
+          );
+        return reply(a.ch);
+      }
+      default: {
+        const room = this.channel(a.ch);
+        if (!room || !this.canSee(room, me.uid)) return deny('no_channel');
+        if (!this.mayManageChannel(me.uid, room)) return deny('not_allowed');
+        const key = a.repo.toLowerCase();
+        if (a.op === 'del') this.sql.exec('DELETE FROM gh_chat_feeds WHERE ch = ? AND repo = ?', a.ch, key);
+        else {
+          const known =
+            this.sql.exec('SELECT 1 FROM gh_house_repos WHERE repo = ? AND lost = 0', key).toArray().length > 0;
+          if (!known) return deny('bad_repos');
+          const count = this.sql
+            .exec<{ n: number }>('SELECT COUNT(*) AS n FROM gh_chat_feeds WHERE ch = ?', a.ch)
+            .one().n;
+          const had =
+            this.sql.exec('SELECT 1 FROM gh_chat_feeds WHERE ch = ? AND repo = ?', a.ch, key).toArray().length > 0;
+          if (!had && count >= GH_ROOM_MAX) return deny('bad_repos');
+          if (a.op === 'add' && !had)
+            this.sql.exec(
+              'INSERT INTO gh_chat_feeds(ch, repo, cfg) VALUES (?, ?, ?)',
+              a.ch,
+              key,
+              JSON.stringify(DEFAULT_FEED),
+            );
+          if (a.op === 'cfg')
+            this.sql.exec(
+              'INSERT OR REPLACE INTO gh_chat_feeds(ch, repo, cfg) VALUES (?, ?, ?)',
+              a.ch,
+              key,
+              JSON.stringify(a.cfg),
+            );
+        }
+        return reply(a.ch);
+      }
+    }
   }
 
   private feedMembers(uids: string[]): string[] {
@@ -7026,9 +7302,16 @@ export class SpaceDO extends DurableObject<Env> {
   private chatMsgOf(r: ChatRow): ChatMsg {
     const { file, parent, also, ...m } = r;
     const card = this.sql.exec<{ vote: number }>('SELECT vote FROM vote_cards WHERE chat = ?', r.id).toArray()[0];
+    const gh =
+      r.uid === 'sys:github'
+        ? this.sql
+            .exec<{ repo: string; card: string }>('SELECT repo, card FROM gh_chat_cards WHERE chat = ?', r.id)
+            .toArray()[0]
+        : undefined;
     return {
       ...m,
       ...(card ? { vote: card.vote } : {}),
+      ...(gh ? { gh: { repo: gh.repo, card: JSON.parse(gh.card) as FeedCard } } : {}),
       ...(file ? { file: JSON.parse(file) as SharedFile } : {}),
       ...(parent ? { parent, ...(also ? { also: true } : {}) } : {}),
     };
@@ -9072,6 +9355,8 @@ export class SpaceDO extends DurableObject<Env> {
         this.tellChannel(channel, { v: 1, t: 'ch', channel });
         return;
       }
+      case 'gh':
+        return this.ghAct(ws, me, m.action);
       case 'ch.edit': {
         const grp = this.channel(m.id);
         if (grp?.group) {
