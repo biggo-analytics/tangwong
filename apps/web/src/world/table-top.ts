@@ -36,3 +36,32 @@ export function footBlocked(foot: Box, top: boolean, pieces: readonly FootPiece[
   }
   return false;
 }
+
+type Piece = Pick<FootPiece, 'w' | 'h' | 'solids'> & { p: Pick<FootPiece, 'id' | 'item' | 'x' | 'y'> };
+const band = (y: number) => Math.floor(y / 32);
+
+/** Narrow the scan to two-tile rows. A piece can have several feet far from its base line.
+ * Include both edges in the index and let footBlocked decide exact contact, skip and table tops. */
+export function indexFeet(pieces: readonly Piece[]) {
+  const rows = new Map<number, FootPiece[]>();
+  for (const { p, w, h, solids } of pieces) {
+    if (!solids.length) continue;
+    const piece = { id: p.id, item: p.item, x: p.x, y: p.y, w, h, solids };
+    for (const f of solids) {
+      const end = band(f[1] + f[3]);
+      for (let i = band(f[1]); i <= end; i++) {
+        const row = rows.get(i);
+        if (!row) rows.set(i, [piece]);
+        else if (row.at(-1) !== piece) row.push(piece);
+      }
+    }
+  }
+  return (foot: Box, top: boolean, skip?: number) => {
+    const end = band(foot[1] + foot[3]);
+    for (let i = band(foot[1]); i <= end; i++) {
+      const row = rows.get(i);
+      if (row && footBlocked(foot, top, row, skip)) return true;
+    }
+    return false;
+  };
+}

@@ -80,15 +80,27 @@ export interface DoorRules {
  * use it; if it is locked while open it waits until the doorway is clear, then closes.
  */
 export function stepDoors(doors: DoorState[], actors: readonly Actor[], dt: number, rules: DoorRules) {
+  const rate = dt / FRAME_MS;
   for (const d of doors) {
-    // a door in a shared wall is shut and solid if either room is locked against the person (and opens for them only if every locked room lets them)
-    const rooms = doorRooms(d);
-    const locked = rooms.some((r) => rules.locked(r));
-    const nearOk = actors.some((a) => near(d, a.x, a.y) && rooms.every((r) => !rules.locked(r) || rules.may(r, a)));
+    // Check locks once per tick, including both sides of a shared wall. A single actor
+    // must hold all required passes. People without a pass can still block closing.
+    const locked = rules.locked(d.room);
+    const sharedLock = d.also?.some((room) => rules.locked(room));
+    const left = d.px - TRIGGER;
+    const right = d.px + widthOf(d) + TRIGGER;
+    const top = d.top - TRIGGER - 16;
+    const bottom = d.top + DOOR_H + TRIGGER + 16;
+    let nearOk = false;
+    for (const a of actors) {
+      if (!(a.x >= left && a.x <= right && a.y >= top && a.y <= bottom)) continue;
+      if (locked && !rules.may(d.room, a)) continue;
+      if (sharedLock && d.also?.some((room) => rules.locked(room) && !rules.may(room, a))) continue;
+      nearOk = true;
+      break;
+    }
     d.empty = nearOk ? 0 : d.empty + dt;
-    let want = nearOk || (!locked && d.empty < CLOSE_DELAY) ? OPEN_LAST : 0;
-    if (d.f > 0 && want < d.f && actors.some((a) => inDoorway(d, a.x, a.y))) want = d.f;
-    const rate = dt / FRAME_MS;
+    let want = nearOk || (!locked && !sharedLock && d.empty < CLOSE_DELAY) ? OPEN_LAST : 0;
+    if (d.f > 0 && !want && actors.some((a) => inDoorway(d, a.x, a.y))) want = d.f;
     d.f = d.f < want ? Math.min(want, d.f + rate) : Math.max(want, d.f - rate);
   }
 }

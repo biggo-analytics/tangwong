@@ -3,7 +3,8 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { HouseSession } from '../src/lib/house';
-import { FeedCardRow, FeedSettings } from '../src/ui/Meeting';
+import { FeedCardRow } from '../src/ui/FeedCard';
+import { FeedSettings } from '../src/ui/Meeting';
 
 const host = document.createElement('div');
 document.body.append(host);
@@ -36,7 +37,7 @@ it('draws a GitHub card with its failing checks and only github links, never as 
   expect(a.getAttribute('rel')).toContain('noopener');
 });
 
-it('shows the feed settings only where GitHub is connected, and lets admins (not others) change what the room shows', () => {
+it('loads feed settings only for members with an active feed and limits configuration to admins', async () => {
   const send = vi.fn();
   const fake = (admin: boolean, on = true, member = true) =>
     ({
@@ -49,6 +50,7 @@ it('shows the feed settings only where GitHub is connected, and lets admins (not
   act(() => render(<FeedSettings house={fake(false, true, false)} />, host));
   expect(host.querySelector('details')).toBeNull();
   act(() => render(<FeedSettings house={fake(false)} />, host));
+  await vi.waitFor(() => expect(host.querySelector('details')).not.toBeNull());
   expect(send).toHaveBeenCalledWith({ t: 'mt.feed.get' });
   expect(host.querySelector('fieldset')).toBeNull();
   const level = host.querySelector<HTMLSelectElement>('select[aria-label="ข้อความจาก GitHub"]')!;
@@ -63,4 +65,6 @@ it('shows the feed settings only where GitHub is connected, and lets admins (not
     .querySelector('input')!;
   act(() => box.click());
   expect(send).toHaveBeenLastCalledWith({ t: 'mt.feed.set', cfg: { ...DEFAULT_FEED, ciPass: true } });
+  act(() => render(<FeedSettings house={fake(false, true, false)} />, host));
+  expect(host.querySelector('details')).toBeNull();
 });

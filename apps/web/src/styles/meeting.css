@@ -50,7 +50,8 @@
 }
 
 /* ---------- the meeting screen (online) and the panel over the map (in the room) ---------- */
-/* The stage stays dark in both modes. Pickers, shared tools and focus rings use the same palette. */
+/* The meeting follows the house theme. These are the night values; the day values are below. Video tiles and the shared
+   screen keep a dark ground in both, as the surface the picture sits on. */
 .meet {
   color-scheme: dark;
   --bg: #14162a;
@@ -68,6 +69,108 @@
   --m-panel-2: var(--card-2);
   --m-line: rgba(255, 255, 255, 0.09);
   --m-ink-2: var(--ink-2);
+  --m-wash: 255 255 255;
+  --m-text: #e6e7f4;
+  --m-text-hi: #f2f3fa;
+  --m-daily: #d7d9ea;
+  --m-strong: #fff;
+  --m-hi: #b9bbff;
+  --m-gold: #f2b92e;
+  --m-warn: #ffb37a;
+  --m-bad: #ff8a8d;
+  --m-lock: #ff9a9d;
+  --m-fold: #c3c6dd;
+  --m-strip: rgba(0, 0, 0, 0.18);
+  --m-hud: rgba(20, 22, 42, 0.95);
+  --m-pop: rgba(20, 22, 42, 0.96);
+  --m-well: #0f1122;
+}
+/* By day: the meeting screen, the panel over the map and its whiteboard take the house's light palette. */
+:root:not([data-mode="night"]) .meet {
+  color-scheme: light;
+  --bg: #f3f2ee;
+  --card: #fff;
+  --card-2: #f5f4f0;
+  --ink: #252a47;
+  --ink-2: #646a85;
+  --accent: #4a4fe0;
+  --accent-ink: #fff;
+  --accent-soft: #ececfd;
+  --line: #e7e5df;
+  --success-ink: #116637;
+  --danger-ink: #ac293c;
+  --shadow: 0 1px 2px rgba(25, 28, 52, 0.06), 0 10px 30px rgba(25, 28, 52, 0.1);
+  --m-panel-2: var(--card-2);
+  --m-line: rgba(37, 42, 71, 0.14);
+  --m-ink-2: var(--ink-2);
+  --m-wash: 37 42 71;
+  --m-text: var(--ink);
+  --m-text-hi: var(--ink);
+  --m-daily: var(--ink);
+  --m-strong: var(--ink);
+  --m-hi: var(--accent);
+  --m-gold: #835500;
+  --m-warn: #9a4600;
+  --m-bad: var(--danger-ink);
+  --m-lock: var(--danger-ink);
+  --m-fold: var(--ink-2);
+  --m-strip: rgba(37, 42, 71, 0.06);
+  --m-hud: rgba(255, 255, 255, 0.97);
+  --m-pop: rgba(255, 255, 255, 0.98);
+  --m-well: #e7e5df;
+  color: var(--ink);
+}
+/* what app.css paints for calls on a dark ground */
+:root:not([data-mode="night"]) .call.meet {
+  background: var(--bg);
+}
+:root:not([data-mode="night"]) .meet :is(.call-head .ttl span, .norec) {
+  color: var(--ink-2);
+}
+:root:not([data-mode="night"]) .meet .norec {
+  background: rgb(var(--m-wash) / 6%);
+}
+:root:not([data-mode="night"]) .meet .cnote {
+  color: var(--success-ink);
+}
+:root:not([data-mode="night"]) .meet .call-head .icon-btn:not(.locked) {
+  color: var(--ink);
+  background: rgb(var(--m-wash) / 7%);
+}
+:root:not([data-mode="night"]) .meet .cb:not(.leave) {
+  background: rgb(var(--m-wash) / 7%);
+  color: var(--ink);
+}
+:root:not([data-mode="night"]) .meet .cb.off {
+  background: rgba(229, 72, 77, 0.14);
+  color: var(--danger-ink);
+}
+:root:not([data-mode="night"]) .meet .cb.on {
+  background: rgba(45, 181, 99, 0.18);
+  color: var(--success-ink);
+}
+:root:not([data-mode="night"]) .meet .cb.on.hand {
+  background: rgba(242, 185, 46, 0.25);
+  color: var(--m-gold);
+}
+:root:not([data-mode="night"]) .meet .call-voice {
+  color: var(--m-warn);
+}
+:root:not([data-mode="night"]) .meet .meet-empty {
+  background: var(--card);
+}
+:root:not([data-mode="night"]) .meet .vt:not(.camvid) {
+  background: var(--m-well);
+}
+/* on a live picture and the shared screen */
+:root:not([data-mode="night"]) .meet .vt.camvid {
+  color: #ecedf6;
+}
+:root:not([data-mode="night"]) .meet .vt.camvid:focus-visible {
+  outline-color: #ecedf6;
+}
+:root:not([data-mode="night"]) .meet .stage .btn {
+  background: var(--card);
 }
 .call.meet {
   /* Size against the space left by the house rail, safe areas and keyboard. */
@@ -113,7 +216,7 @@
   margin: 0;
   border: 0;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--m-wash) / 8%);
 }
 .meet-mode button {
   display: inline-flex;
@@ -143,7 +246,7 @@
   height: 36px;
   border-radius: 10px;
   background: rgba(143, 147, 255, 0.18);
-  color: #b9bbff;
+  color: var(--m-hi);
 }
 .meet-body {
   flex: 1;
@@ -186,7 +289,7 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--m-ink-2);
-  background: rgba(255, 255, 255, 0.05);
+  background: rgb(var(--m-wash) / 5%);
 }
 .meet-stagebar > button .pxi {
   width: 15px;
@@ -202,19 +305,19 @@
   margin-left: auto;
 }
 .meet .btn {
-  background: rgba(255, 255, 255, 0.08);
-  color: #e6e7f4;
+  background: rgb(var(--m-wash) / 8%);
+  color: var(--m-text);
   border-color: transparent;
 }
 .meet .btn:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgb(var(--m-wash) / 15%);
 }
 .meet .btn.primary {
   background: var(--accent);
   color: var(--accent-ink);
 }
 .meet .btn.primary:hover {
-  background: #b9bbff;
+  background: var(--m-hi);
 }
 .meet .btn.ghost {
   background: transparent;
@@ -244,6 +347,11 @@
 }
 .meet .vgrid {
   grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  /* the grid clips what it scrolls: room for the rings around a tile (3px speaking, 6px speaking on turn) */
+  padding: 6px;
+}
+.meet .call-body.spot .vgrid {
+  padding-bottom: 6px;
 }
 .meet .call-body:not(.spot) .vgrid {
   display: flex;
@@ -363,7 +471,7 @@
   gap: 8px;
 }
 .meet-board .wbtools {
-  color: #e6e7f4;
+  color: var(--m-text);
   margin-bottom: 0;
 }
 @media (max-width: 900px), (max-height: 520px), (pointer: coarse) {
@@ -390,7 +498,7 @@
   /* Bound both axes so the intrinsic 1280×720 canvas never pushes outside a short stage. */
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
-  background: #0f1122;
+  background: var(--m-well);
   border-radius: 14px;
   overflow: hidden;
 }
@@ -420,7 +528,7 @@
   padding: 8px;
   flex: none;
   overflow-x: auto;
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--m-strip);
 }
 .meet-tabs.tabs button {
   flex: 1;
@@ -462,12 +570,12 @@
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #d7d9ea;
+  color: var(--m-daily);
 }
 .su-daily .pxi {
   width: 16px;
   height: 16px;
-  color: #b9bbff;
+  color: var(--m-hi);
   flex: none;
 }
 .su-daily span {
@@ -527,7 +635,7 @@
   flex-direction: row;
   align-items: center;
   gap: 6px;
-  color: #e6e7f4;
+  color: var(--m-text);
 }
 .su-start .btn.primary {
   justify-content: center;
@@ -581,7 +689,7 @@
 }
 .su-form b {
   font: 500 14.5px var(--f-display);
-  color: #fff;
+  color: var(--m-strong);
 }
 .su-now {
   border: 1px solid rgba(242, 185, 46, 0.5);
@@ -614,7 +722,7 @@
 }
 .su-who b {
   font: 500 18px var(--f-display);
-  color: #fff;
+  color: var(--m-strong);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -622,10 +730,10 @@
 .su-clock {
   font: 600 26px var(--f-display);
   font-variant-numeric: tabular-nums;
-  color: #f2b92e;
+  color: var(--m-gold);
 }
 .su-now.over .su-clock {
-  color: #ff8a8d;
+  color: var(--m-bad);
 }
 .su-clock small {
   font-size: 13px;
@@ -634,7 +742,7 @@
 .su-bar {
   height: 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgb(var(--m-wash) / 10%);
   overflow: hidden;
 }
 /* (the bar is full width and scaled from its left end: growing it is the compositor's work, not a layout a frame) */
@@ -651,7 +759,7 @@
 .su-away {
   font-style: normal;
   font-size: 11px;
-  color: #ffb37a;
+  color: var(--m-warn);
   margin-left: 6px;
 }
 .su-upd {
@@ -660,7 +768,7 @@
   gap: 3px 10px;
   margin: 0;
   font-size: 13px;
-  color: #e6e7f4;
+  color: var(--m-text);
 }
 .su-upd dt {
   font-size: 11.5px;
@@ -674,7 +782,7 @@
   overflow-wrap: anywhere;
 }
 .su-upd .blk {
-  color: #ffb37a;
+  color: var(--m-warn);
 }
 .su-queue {
   list-style: none;
@@ -691,7 +799,7 @@
   padding: 6px 8px;
   border-radius: 9px;
   font-size: 13.5px;
-  color: #e6e7f4;
+  color: var(--m-text);
 }
 .su-queue li.now {
   background: rgba(242, 185, 46, 0.16);
@@ -709,7 +817,7 @@
   border-radius: 50%;
   font-size: 11.5px;
   font-weight: 700;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--m-wash) / 8%);
 }
 .q-n .pxi {
   width: 13px;
@@ -760,7 +868,7 @@
 }
 .su-card header b {
   flex: 1;
-  color: #fff;
+  color: var(--m-strong);
   font-size: 13.5px;
 }
 .su-card time {
@@ -770,7 +878,7 @@
 .su-sum header b {
   flex: 1;
   font-size: 13px;
-  color: #fff;
+  color: var(--m-strong);
 }
 .su-sum.compact {
   padding: 8px 10px;
@@ -781,7 +889,7 @@
   margin: 0;
   padding: 0;
   font-size: 13px;
-  color: #e6e7f4;
+  color: var(--m-text);
 }
 .su-turns li {
   display: flex;
@@ -795,10 +903,10 @@
 }
 .su-blockers li {
   padding: 4px 0;
-  color: #ffb37a;
+  color: var(--m-warn);
 }
 .su-blockers b {
-  color: #fff;
+  color: var(--m-strong);
   margin-right: 4px;
 }
 
@@ -837,7 +945,7 @@
   gap: 8px;
   font-size: 14px;
   font-weight: 500;
-  color: #f2f3fa;
+  color: var(--m-text-hi);
 }
 .ml-items input[type="checkbox"] {
   margin-top: 3px;
@@ -859,8 +967,8 @@
   color: var(--m-ink-2);
 }
 .ml-items .icon-btn:hover {
-  color: #ff8a8d;
-  background: rgba(255, 255, 255, 0.06);
+  color: var(--m-bad);
+  background: rgb(var(--m-wash) / 6%);
 }
 .ml > .btn.xs,
 .su > .btn.xs {
@@ -871,7 +979,7 @@
 .cb-sep {
   width: 1px;
   height: 34px;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgb(var(--m-wash) / 12%);
   margin: 0 2px;
 }
 .cb.on.hand {
@@ -1028,7 +1136,7 @@
   display: flex;
   flex-direction: column;
   border-radius: 16px;
-  background: rgba(20, 22, 42, 0.95);
+  background: var(--m-hud);
   color: var(--ink);
   box-shadow: var(--shadow);
   overflow: hidden;
@@ -1067,13 +1175,13 @@
   padding: 4px 8px;
 }
 .hud-fold {
-  color: #c3c6dd;
-  background: rgba(255, 255, 255, 0.07);
+  color: var(--m-fold);
+  background: rgb(var(--m-wash) / 7%);
 }
 /* the lock on the door (online header and the panel in the room): red while locked */
 .call-head .meet-lock.locked,
 .hud-bar .meet-lock.locked {
-  color: #ff9a9d;
+  color: var(--m-lock);
   background: rgba(229, 72, 77, 0.26);
 }
 .hud-turn {
@@ -1113,7 +1221,7 @@
 }
 .hud-bar .btn.on {
   background: rgba(242, 185, 46, 0.25);
-  color: #f2b92e;
+  color: var(--m-gold);
 }
 .hud-bar .btn.stop {
   margin-left: auto;
@@ -1136,7 +1244,7 @@
   gap: 8px;
   padding: 10px 12px 12px;
   border-radius: 16px;
-  background: rgba(20, 22, 42, 0.96);
+  background: var(--m-pop);
   color: var(--ink);
   box-shadow: var(--shadow);
 }
@@ -1152,8 +1260,8 @@
   flex: 1;
 }
 .meet-wbpop > header .icon-btn {
-  color: #c3c6dd;
-  background: rgba(255, 255, 255, 0.07);
+  color: var(--m-fold);
+  background: rgb(var(--m-wash) / 7%);
 }
 
 /* ---------- meeting chat (แชทกลางของห้อง) ---------- */
@@ -1203,7 +1311,7 @@
   border-radius: 6px;
 }
 .mchat-list header b {
-  color: #fff;
+  color: var(--m-strong);
 }
 .mchat-list header time {
   color: var(--m-ink-2);
@@ -1217,13 +1325,14 @@
   padding: 6px 10px;
   border-radius: 12px;
   background: var(--m-panel-2);
-  color: #f2f3fa;
+  color: var(--m-text-hi);
   font-size: 13.5px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .mchat-list li.mine p {
   background: #4a4fe0;
+  color: #f2f3fa;
 }
 .mchat-form {
   display: flex;
@@ -1314,7 +1423,7 @@
   border-radius: 10px;
   border: 1px solid var(--m-line);
   background: transparent;
-  color: #e6e7f4;
+  color: var(--m-text);
   text-align: left;
   touch-action: manipulation;
 }
@@ -1344,84 +1453,4 @@
   background: var(--accent);
   color: var(--accent-ink);
   font-size: 12px;
-}
-
-/* GitHub cards in the meeting chat: one card per PR or run, never a person */
-.mchat-list li.gcard {
-  list-style: none;
-  margin: 8px 0;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-left: 4px solid var(--ink-2);
-  border-radius: 10px;
-  background: var(--card-2);
-}
-.mchat-list li.gcard.ok {
-  border-left-color: var(--leaf);
-}
-.mchat-list li.gcard.bad {
-  border-left-color: var(--chili);
-}
-.mchat-list li.gcard.run {
-  border-left-color: var(--accent);
-}
-.gcard header {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  font-size: 12px;
-  color: var(--ink-2);
-}
-.gcard .gcard-body p,
-.gcard .gcard-body ul {
-  margin: 4px 0;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.gcard .gcard-body ul {
-  padding-left: 18px;
-}
-.gcard .gpill {
-  margin-left: 8px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-size: 12px;
-  background: var(--card);
-}
-.gcard .gacts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 4px;
-  font-size: 13px;
-}
-.gfeed {
-  margin: 4px 8px;
-  font-size: 13px;
-}
-.gfeed .gfeed-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 0;
-}
-.gfeed fieldset {
-  margin: 6px 0 0;
-  padding: 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-.mchat-list li.gcard,
-.mchat-list li.gcard .gcard-body p,
-.mchat-list li.gcard .gcard-body li,
-.mchat-list li.gcard header b {
-  color: var(--ink);
-}
-.mchat-list li.gcard header time,
-.mchat-list li.gcard .gcard-body p {
-  color: var(--ink-2);
-}
-.mchat-list li.gcard .gacts a {
-  color: var(--accent);
 }
