@@ -11,6 +11,7 @@ import {
   type PeerInfo,
   type SpaceServerMsg,
 } from '@tangwong/protocol';
+import { DEFAULT_FEED } from '@tangwong/protocol/team';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deviceId, HouseSession, takeOverNext } from '../src/lib/house';
 import { GameConnection } from '../src/lib/table';
@@ -239,6 +240,34 @@ describe('HouseSession', () => {
     h.onEmote = (_sid, e) => emotes.push(e);
     ws.receive({ v: 1, t: 'emote', sid: 2, e: 'clap' });
     expect(emotes).toEqual(['clap']);
+  });
+
+  it('shows a GitHub card in the meeting chat, replaces it in place without an unread count, and keeps the room feed settings', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive(welcome);
+    const card = (state: 'run' | 'bad', lines?: string[]) => ({
+      id: 5,
+      uid: 'sys:github',
+      name: 'GitHub',
+      text: 'CI',
+      at: 5,
+      card: { kind: 'ci' as const, state, ref: 'ci:1', title: 'CI', links: [], ...(lines ? { lines } : {}) },
+    });
+    ws.receive({ v: 1, t: 'mt.chat.card', msg: card('run') });
+    ws.receive({ v: 1, t: 'mt.chat', msg: { id: 6, uid: 'ux', name: 'ux', text: 'ดูแล้ว', at: 6 } });
+    ws.receive({ v: 1, t: 'mt.chat.card', msg: card('bad', ['a.spec']) });
+    expect(h.meetChat.value.map((c) => [c.id, c.card?.state ?? 'text'])).toEqual([
+      [5, 'bad'],
+      [6, 'text'],
+    ]);
+    expect(h.meetUnread.value).toBe(1);
+    ws.receive({ v: 1, t: 'mt.feed', on: true, cfg: DEFAULT_FEED, level: 'fail', admin: false });
+    expect(h.feeds.value.meet).toMatchObject({ on: true, level: 'fail', admin: false });
+    ws.receive({ v: 1, t: 'feed.notice', zone: 'meet', ref: 'ci:1', title: 'CI ล้ม · PR #3' });
+    expect(h.notices.value[0]?.text).toBe('CI ล้ม · PR #3');
   });
 
   it('keeps each built meeting room apart: its state, board, chat, knocks and pass are its own', () => {

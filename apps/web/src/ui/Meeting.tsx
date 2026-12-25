@@ -719,7 +719,7 @@ function MeetPanel(props: {
 const CARD_STATE: Record<GithubCard['state'], string> = { run: 'กำลังทำงาน', ok: 'สำเร็จ', bad: 'ล้ม', info: '' };
 
 /** A message from GitHub: one card per PR or run, replaced in place when the status changes. Never a person. */
-function FeedCardRow({ m, card }: { m: MeetChat; card: GithubCard }) {
+export function FeedCardRow({ m, card }: { m: MeetChat; card: GithubCard }) {
   return (
     <li class={`gcard ${card.state}`}>
       <header>
@@ -760,7 +760,7 @@ const FEED_SWITCHES: [keyof FeedConfig & ('pr' | 'review' | 'ciFail' | 'ciPass' 
 const FEED_LEVEL_TEXT: Record<FeedLevel, string> = { off: 'ปิด', fail: 'เฉพาะที่ล้ม', all: 'ทุกอย่าง' };
 
 /** In a room with GitHub connected: what reaches me, and (for the room's admins) what the room shows. */
-function FeedSettings({ house }: { house: HouseSession }) {
+export function FeedSettings({ house }: { house: HouseSession }) {
   const room = house.meetAt.value;
   const at = room === MEET_ZONE ? {} : { room };
   useEffect(() => {
