@@ -1,5 +1,18 @@
 [
   {
+    "id": "near-chat-forget",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ลบข้อความคนใกล้ ๆ ของคนที่ลบข้อมูลตัวเองออกจากหน้าจอทันที",
+      "เมื่อใครสักคนลบข้อมูลของตัวเองและออกจากบ้าน ข้อความคนใกล้ ๆ ของเขาและชื่อในรายการผู้ได้รับจะหายจากหน้าจอของทุกคนทันที และข้อความคนใกล้ ๆ จะถูกล้างเมื่อถูกเชิญออกหรือบ้านถูกลบ"
+    ],
+    "en": [
+      "Nearby chat now forgets people who erase their data right away",
+      "When someone erases their data and leaves, their nearby messages and their name in the list of who a message reached disappear from everyone's screen at once. Nearby chat is also cleared when you are removed or the house is deleted."
+    ]
+  },
+  {
     "id": "task-boards-server",
     "day": null,
     "kind": "improved",
