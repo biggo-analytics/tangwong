@@ -23,6 +23,7 @@ import { Icon, Modal, Portrait } from './common';
 import { DayLine, useCurrentDay, useDayTick } from './DayLine';
 import { DeskWork, deskBody } from './DeskNote';
 import { FileCard, FilesPane } from './Files';
+import { RemindDialog, remindWhen } from './Remind';
 import { DmNotifyMenu, RoomNotifyMenu } from './RoomNotify';
 
 const VoteCard = lazyOf(() => import('./Votes').then((m) => m.VoteCard));
@@ -215,6 +216,7 @@ export function ChatPanel({
   const [menu, setMenu] = useState<{ m: Line; x: number; y: number; inThread: boolean } | null>(null);
   const [picking, setPicking] = useState<{ m: Line; x: number; y: number } | null>(null);
   const [forwardOf, setForwardOf] = useState<Line | null>(null);
+  const [remindOf, setRemindOf] = useState<Line | null>(null);
   const [flash, setFlash] = useState(0);
   const [tab, setTab] = useState<'msgs' | 'files'>('msgs');
   const [convSearch, setConvSearch] = useState(false);
@@ -427,6 +429,7 @@ export function ChatPanel({
         icon: 'unread',
         run: () => house.send({ t: 'msg.unread', ...t, id: m.id }),
       });
+      items.push({ id: 'remind', label: 'เตือนฉันทีหลัง', icon: 'bell', run: () => setRemindOf(m) });
       const saved = savedIds.has(m.id);
       items.push({
         id: 'save',
@@ -1495,6 +1498,16 @@ export function ChatPanel({
           />
         )}
       </section>
+      {remindOf && (
+        <RemindDialog
+          onClose={() => setRemindOf(null)}
+          onPick={(at) => {
+            house.send({ t: 'msg.remind', ...target(), id: remindOf.id, at });
+            setRemindOf(null);
+            toast(`จะเตือน ${remindWhen(at)}`);
+          }}
+        />
+      )}
       {forwardOf && (
         <ForwardDialog
           line={forwardOf}

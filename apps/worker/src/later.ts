@@ -4,7 +4,10 @@
  * due time among all of them. `scheduleAlarm` asks it; each feature runs its own "fire what is due" step in `alarm()`.
  * To add one: append `{ table, col }` to LATER_TABLES (names are constants, never user input).
  */
-export const LATER_TABLES: readonly { table: string; col: string }[] = [{ table: 'chat_sched', col: 'at' }];
+export const LATER_TABLES: readonly { table: string; col: string }[] = [
+  { table: 'chat_sched', col: 'at' },
+  { table: 'chat_remind', col: 'at' },
+];
 
 /** The earliest due time (ms) across all LATER_TABLES, or null when nothing waits. */
 export function nextLaterDue(sql: SqlStorage): number | null {

@@ -63,7 +63,13 @@ export function ActivityPane(props: {
   }, [feed.unread]);
   const items = feed.items.filter((i) => filter === 'all' || i.type === filter);
   const what = (i: ActItem) =>
-    i.type === 'mention' ? 'กล่าวถึงคุณ' : i.type === 'reply' ? 'ตอบในเธรดที่คุณติดตาม' : `ตอบ ${i.emoji ?? ''} ที่ข้อความของคุณ`;
+    i.type === 'remind'
+      ? 'เตือนที่คุณตั้งไว้'
+      : i.type === 'mention'
+        ? 'กล่าวถึงคุณ'
+        : i.type === 'reply'
+          ? 'ตอบในเธรดที่คุณติดตาม'
+          : `ตอบ ${i.emoji ?? ''} ที่ข้อความของคุณ`;
   return (
     <>
       <div class="fchips">
@@ -83,13 +89,16 @@ export function ActivityPane(props: {
             type="button"
             key={i.id}
             class={`orow${fresh.current.has(i.id) ? ' isnew' : ''}`}
+            disabled={i.gone}
             onClick={() => props.onPick(i)}
           >
             <small>
               <Ico n={i.type === 'rx' ? 'smile' : i.type === 'reply' ? 'thread' : 'bell'} />
-              <b>{props.nameOf(i.actor)}</b> {what(i)} · {props.label(i)}
+              {i.type !== 'remind' && <b>{props.nameOf(i.actor)}</b>} {what(i)} · {props.label(i)}
             </small>
-            <span class="otxt">{i.msg.file ? `แนบไฟล์ ${i.msg.text}` : plain(i.msg.text)}</span>
+            <span class="otxt">
+              {i.gone ? 'ข้อความถูกลบแล้ว' : i.msg.file ? `แนบไฟล์ ${i.msg.text}` : plain(i.msg.text)}
+            </span>
             <small>
               {day(i.at)} {clock(i.at)}
             </small>

@@ -459,6 +459,9 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   `CREATE TABLE IF NOT EXISTS chat_sched(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, ch INTEGER NOT NULL, peer TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, at INTEGER NOT NULL);
    CREATE INDEX IF NOT EXISTS chat_sched_uid ON chat_sched(uid);
    CREATE INDEX IF NOT EXISTS chat_sched_at ON chat_sched(at);`,
+  // "เตือนฉันทีหลัง": one row per person and message ('c' = chat.id, 'd' = dm.id), gone once it fires
+  `CREATE TABLE IF NOT EXISTS chat_remind(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, kind TEXT NOT NULL, mid INTEGER NOT NULL, at INTEGER NOT NULL, UNIQUE(uid, kind, mid));
+   CREATE INDEX IF NOT EXISTS chat_remind_at ON chat_remind(at);`,
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
