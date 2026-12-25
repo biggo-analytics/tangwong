@@ -1,5 +1,18 @@
 [
   {
+    "id": "meeting-day-theme",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "แผงห้องประชุมสว่างตามธีมกลางวัน",
+      "แผงข้างในห้องประชุม แผงบนแผนที่ และไวท์บอร์ดของแผง ใช้สีตามธีมกลางวันกลางคืนของบ้าน ส่วนพื้นวิดีโอยังมืดเหมือนเดิม"
+    ],
+    "en": [
+      "The meeting room panels follow the day theme",
+      "The side panel of the meeting room, the panel over the map and its whiteboard now take the house's day or night colours. The video stage stays dark."
+    ]
+  },
+  {
     "id": "github-chat-feed",
     "day": null,
     "kind": "new",

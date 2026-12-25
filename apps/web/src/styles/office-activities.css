@@ -129,13 +129,13 @@
   border: 1px solid var(--line);
 }
 .meet .seminar-panel {
-  color: var(--on-dark);
+  color: var(--ink);
 }
 .meet .seminar-form input,
 .meet .seminar-panel article {
   background: var(--m-panel-2);
   border: 1px solid var(--m-line);
-  color: var(--on-dark);
+  color: var(--ink);
 }
 .seminar-panel small {
   opacity: 0.8;
