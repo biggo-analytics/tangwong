@@ -1,0 +1,48 @@
+name: Rust portability
+
+# The full Linux x64 CI already checks Clippy, workerd, browser parity and coverage.
+on:
+  pull_request:
+    paths:
+      - "apps/worker/rust/**"
+      - "apps/worker/scripts/build-wasm.mjs"
+      - ".github/workflows/rust-platforms.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/worker/rust/**"
+      - "apps/worker/scripts/build-wasm.mjs"
+      - ".github/workflows/rust-platforms.yml"
+  schedule:
+    - cron: "17 21 * * 6" # Sunday, 04:17 in Bangkok
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-platforms-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  portability:
+    name: Native Rust and Wasm on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04-arm, macos-15]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Test all features with the pinned toolchain
+        working-directory: apps/worker/rust
+        run: cargo test --locked --offline --all-features
+      - name: Compile and instantiate the Worker, world and audio modules
+        run: node apps/worker/scripts/build-wasm.mjs
