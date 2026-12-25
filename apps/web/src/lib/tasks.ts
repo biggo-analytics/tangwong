@@ -70,7 +70,8 @@ export class TaskStore {
   /** The newest `tk_*` error code, for a toast. */
   readonly error = signal<string | null>(null);
 
-  private wantNew: { lists: string[] } | null = null;
+  /** A board I asked for: the list that follows is not mine unless it has this name and I am its admin. */
+  private wantNew: { name: string; lists: string[] } | null = null;
   /** Checklist items waiting for the card's checklist to exist (one checklist per card in the screen for now). */
   private pendingItems = new Map<number, string[]>();
 
@@ -85,6 +86,8 @@ export class TaskStore {
   reset() {
     const ids = Object.keys(this.open.value).map(Number);
     const card = this.detail.value?.card;
+    this.wantNew = null;
+    this.pendingItems.clear();
     this.open.value = {};
     this.detail.value = null;
     this.send({ t: 'tk.boards' });
@@ -105,6 +108,7 @@ export class TaskStore {
     if (m.t === 'error') {
       const code = (m as unknown as { code?: string }).code;
       if (code?.startsWith('tk_')) {
+        this.wantNew = null; // what I asked for was refused
         this.error.value = code;
         return true;
       }
@@ -116,7 +120,8 @@ export class TaskStore {
       case 'tk.boards': {
         const before = new Set((this.boards.value ?? []).map((b) => b.id));
         this.boards.value = msg.boards;
-        const fresh = this.wantNew && msg.boards.find((b) => !before.has(b.id));
+        const want = this.wantNew;
+        const fresh = want && msg.boards.find((b) => !before.has(b.id) && b.name === want.name && b.role === 'admin');
         if (fresh && this.wantNew) {
           const { lists } = this.wantNew;
           this.wantNew = null;
@@ -271,11 +276,11 @@ export class TaskStore {
     extra: { color?: string; vis?: 'members' | 'house'; members?: string[] } = {},
     lists: string[] = [],
   ) {
-    this.wantNew = { lists };
+    this.wantNew = { name, lists };
     this.send({ t: 'tk.board.add', name, ...extra });
   }
   copyBoard(from: number, name: string, cards?: boolean) {
-    this.wantNew = { lists: [] };
+    this.wantNew = { name, lists: [] };
     this.send({ t: 'tk.board.copy', from, name, ...(cards === undefined ? {} : { cards }) });
   }
   addList(board: number, name: string, after?: number | null) {

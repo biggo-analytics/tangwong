@@ -178,4 +178,38 @@ describe('TaskStore', () => {
     ]);
     expect(store.open.value).toEqual({});
   });
+
+  it("opens only the board I asked for: same name, me as admin, not someone else's", () => {
+    ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1)] });
+    store.addBoard('Mine', {}, ['A', 'B']);
+    ws.sent = [];
+    // someone else's new board arrives first: ignored
+    ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1), { ...sum(2), name: 'Theirs' }] });
+    expect(sent()).toEqual([]);
+    expect(store.created.value).toBeNull();
+    // a same-named board where I am only a member: ignored too
+    ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1), sum(2), { ...sum(3), name: 'Mine', role: 'member' }] });
+    expect(sent()).toEqual([]);
+    ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1), sum(2), sum(3), { ...sum(4), name: 'Mine' }] });
+    expect(sent()).toEqual([
+      { v: 1, t: 'tk.open', board: 4 },
+      { v: 1, t: 'tk.list.add', board: 4, name: 'A' },
+      { v: 1, t: 'tk.list.add', board: 4, name: 'B' },
+    ]);
+    expect(store.created.value).toBe(4);
+  });
+
+  it('forgets the board it was waiting for after an error or a reconnect', () => {
+    ws.receive({ v: 1, t: 'tk.boards', boards: [] });
+    store.addBoard('Mine', {}, ['A']);
+    ws.receive({ v: 1, t: 'error', code: 'tk_limit' });
+    ws.sent = [];
+    ws.receive({ v: 1, t: 'tk.boards', boards: [{ ...sum(9), name: 'Mine' }] });
+    expect(sent()).toEqual([]);
+    store.addBoard('Again', {});
+    store.reset();
+    ws.sent = [];
+    ws.receive({ v: 1, t: 'tk.boards', boards: [{ ...sum(10), name: 'Again' }] });
+    expect(sent()).toEqual([]);
+  });
 });
