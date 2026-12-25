@@ -292,3 +292,39 @@ it('tells the person who made a board which one it is, with their reference, and
   await new Promise((r) => setTimeout(r, 100));
   expect(cb.msgs.filter((m) => m.t === 'tk.board.created')).toEqual([]);
 });
+
+it('moves a card to a list of another board: labels, values and people who are not there come off', async () => {
+  const { a, b, ca, cb, house } = await pair();
+  const made: { id: number; list: number }[] = [];
+  for (const [name, members] of [
+    ['ต้นทางย้าย', [b.uid]],
+    ['ปลายทางย้าย', []],
+  ] as const) {
+    ca.send({ t: 'tk.board.add', name, members, ref: name });
+    const id = (await ca.next('tk.board.created', (m) => m.ref === name)).board;
+    ca.send({ t: 'tk.open', board: id });
+    await ca.next('tk.board');
+    ca.send({ t: 'tk.list.add', board: id, name: 'รายการ' });
+    made.push({ id, list: (await ca.next('tk.list')).list.id });
+  }
+  const [from, to] = made as [(typeof made)[number], (typeof made)[number]];
+  cb.send({ t: 'tk.open', board: from.id });
+  await cb.next('tk.board');
+  ca.send({ t: 'tk.label.add', board: from.id, name: 'ป้าย', color: '#e5484d' });
+  const label = (await ca.next('tk.label')).label;
+  ca.send({ t: 'tk.card.add', list: from.list, title: 'ย้ายข้าม' });
+  const k = (await ca.next('tk.card')).card;
+  ca.send({ t: 'tk.card.edit', id: k.id, lbs: [label.id], who: [a.uid, b.uid] });
+  await ca.next('tk.card', (m) => m.card.who.length === 2);
+  // a member of the first board only cannot move it into the second
+  cb.send({ t: 'tk.card.move', id: k.id, list: to.list, after: null });
+  expect((await cb.next('error')).code).toBe('tk_not_found');
+  // the owner moves it; the old board is told it is gone, the mover gets the card on the new one even unopened
+  ca.send({ t: 'tk.close', board: to.id });
+  ca.send({ t: 'tk.card.move', id: k.id, list: to.list, after: null });
+  const moved = (await ca.next('tk.card', (m) => m.card.id === k.id && m.card.board === to.id)).card;
+  expect(moved).toMatchObject({ list: to.list, lbs: [], who: [a.uid] });
+  await cb.next('tk.gone', (m) => m.kind === 'card' && m.id === k.id && m.board === from.id);
+  expect(await rows(house.id, 'SELECT 1 FROM tk_card_labels WHERE card = ?', k.id)).toEqual([]);
+  expect(await rows(house.id, 'SELECT board FROM tk_log WHERE card = ? AND board != ?', k.id, to.id)).toEqual([]);
+});
