@@ -3,6 +3,7 @@
  * negated with a leading `-`. Pure: it reads cards and boards already on the client; the free words are what the
  * server is asked for, the operators only narrow (and order) what is found.
  */
+import type { TkSearchFilter } from '../../lib/tasks';
 import type { Board, Card } from './data';
 
 export type Op = { key: string; val: string; neg: boolean };
@@ -147,3 +148,129 @@ export const OPERATOR_HELP = [
   ['sort:due|title|created|active (ใส่ - ข้างหน้าเพื่อกลับด้าน)', 'เรียงผล'],
   ['-คำ  -@ชื่อ  -is:done', 'ใส่ - เพื่อไม่เอา'],
 ] as const;
+
+type Keys = NonNullable<TkSearchFilter['not']>;
+type Plan = {
+  q: string;
+  f: TkSearchFilter | undefined;
+  sort: 'active' | 'due' | 'title' | 'created' | undefined;
+  dir: 1 | -1 | undefined;
+  /** The operators the server cannot take: still checked here over what it returns. */
+  rest: Op[];
+};
+const addDays = (d: string, n: number) => iso(new Date(Date.parse(`${d}T12:00:00`) + n * DAY));
+const HAS = new Set(['due', 'desc', 'att', 'check', 'who', 'label', 'comment', 'cover']);
+const HAS_ALIAS: Record<string, string> = {
+  รายละเอียด: 'desc',
+  วันครบ: 'due',
+  คน: 'who',
+  ป้าย: 'label',
+  เช็กลิสต์: 'check',
+  ความเห็น: 'comment',
+  ปก: 'cover',
+  แนบ: 'att',
+};
+const IS_ALIAS: Record<string, string> = {
+  done: 'done',
+  เสร็จ: 'done',
+  open: 'open',
+  ค้าง: 'open',
+  archived: 'archived',
+  คลัง: 'archived',
+  template: 'tpl',
+  เทมเพลต: 'tpl',
+  overdue: 'overdue',
+  late: 'overdue',
+};
+
+/**
+ * What the server can do for a query: the words become `q`, and each operator that has a server twin goes into the
+ * filter (`-op` into `not`). A key given twice, or a name that matches nothing the client knows, stays in `rest`.
+ */
+export function toServer(
+  p: Query,
+  world: { boards: Board[]; people: { uid: string; name: string }[]; me: string; now?: number },
+): Plan {
+  const f: TkSearchFilter = {};
+  const not: Keys = {};
+  const rest: Op[] = [];
+  const now = world.now ?? Date.now();
+  const used = new Set<string>();
+  const push = <K extends 'who' | 'label' | 'board' | 'list' | 'has' | 'is'>(
+    neg: boolean,
+    key: K,
+    vals: NonNullable<Keys[K]>,
+  ) => {
+    const t = (neg ? not : f) as Record<string, unknown[]>;
+    t[key] = [...(t[key] ?? []), ...vals];
+  };
+  const ids = (pick: (b: Board) => { id: string; name: string }[], v: string) =>
+    world.boards.flatMap((b) =>
+      pick(b)
+        .filter((x) => has(x.name, v))
+        .map((x) => Number(x.id)),
+    );
+  for (const op of p.ops) {
+    const v = op.val;
+    const w = v.toLowerCase();
+    const once = (k: string) => {
+      if (op.neg) return true;
+      if (used.has(k)) return false;
+      used.add(k);
+      return true;
+    };
+    let done = true;
+    if (op.key === 'who' && !ME_WORDS.has(w) && w !== 'none' && !(!op.neg && used.has('who'))) {
+      const u = world.people.filter((x) => has(x.name, v)).map((x) => x.uid);
+      if (u.length && once('who')) push(op.neg, 'who', u);
+      else done = false;
+    } else if (op.key === 'who' && ME_WORDS.has(w) && once('who')) push(op.neg, 'who', [world.me]);
+    else if (op.key === 'label') {
+      const i = ids((b) => b.labels, v);
+      if (i.length && once('label')) push(op.neg, 'label', i);
+      else done = false;
+    } else if (op.key === 'board') {
+      const i = world.boards.filter((b) => has(b.name, v)).map((b) => Number(b.id));
+      if (i.length && once('board')) push(op.neg, 'board', i);
+      else done = false;
+    } else if (op.key === 'list') {
+      const i = ids((b) => b.cols, v);
+      if (i.length && once('list')) push(op.neg, 'list', i);
+      else done = false;
+    } else if (op.key === 'has' && (HAS.has(w) || HAS_ALIAS[v]) && once(`has${HAS_ALIAS[v] ?? w}`)) {
+      push(op.neg, 'has', [(HAS_ALIAS[v] ?? w) as 'due']);
+    } else if (op.key === 'is' && IS_ALIAS[w] && once('is')) push(op.neg, 'is', [IS_ALIAS[w] as 'done']);
+    else if (op.key === 'due') {
+      const today = iso(new Date(now));
+      const cmp = /^(<=|>=|<|>)(\d{4}-\d{2}-\d{2})$/.exec(v);
+      if ((w === 'none' || w === 'ไม่มี') && once('hasdue')) push(!op.neg, 'has', ['due']);
+      else if ((w === 'late' || w === 'เลย') && once('is')) push(op.neg, 'is', ['overdue']);
+      else if (!op.neg && !used.has('range')) {
+        used.add('range');
+        if (w === 'today' || w === 'วันนี้') (f.from = today), (f.to = today);
+        else if (w === 'tomorrow' || w === 'พรุ่งนี้') (f.from = addDays(today, 1)), (f.to = addDays(today, 1));
+        else if (w === 'week' || w === 'สัปดาห์') (f.from = today), (f.to = addDays(today, 7));
+        else if (w === 'month' || w === 'เดือน') (f.from = today), (f.to = addDays(today, 31));
+        else if (cmp) {
+          const d = cmp[2] as string;
+          if (cmp[1] === '<') f.to = addDays(d, -1);
+          else if (cmp[1] === '<=') f.to = d;
+          else if (cmp[1] === '>') f.from = addDays(d, 1);
+          else f.from = d;
+        } else if (/^\d{4}-\d{2}-\d{2}$/.test(v)) (f.from = v), (f.to = v);
+        else done = false;
+      } else done = false;
+    } else done = false;
+    if (!done) rest.push(op);
+  }
+  if (Object.keys(not).length) f.not = not;
+  const sort =
+    p.sort && ['due', 'title', 'created', 'active'].includes(p.sort.key) ? (p.sort.key as Plan['sort']) : undefined;
+  return {
+    q: serverText(p),
+    f: Object.keys(f).length ? f : undefined,
+    sort,
+    dir: p.sort && p.sort.dir < 0 ? -1 : undefined,
+    rest,
+  };
+}

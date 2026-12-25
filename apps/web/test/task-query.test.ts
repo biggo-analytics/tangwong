@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Board, Card } from '../src/ui/tasks/data';
-import { parseQuery, passes, sorter, wordsMatch } from '../src/ui/tasks/query';
+import { parseQuery, passes, sorter, toServer, wordsMatch } from '../src/ui/tasks/query';
 
 const card = (o: Partial<Card>): Card =>
   ({
@@ -75,5 +75,39 @@ describe('card links', () => {
     expect(parseTaskParam('12.345')).toEqual({ board: 12, card: 345 });
     expect(parseTaskParam('12')).toBeNull();
     expect(parseTaskParam('a.b')).toBeNull();
+  });
+});
+
+describe('task search plan for the server', () => {
+  const world = {
+    boards: [board],
+    people: [{ uid: 'u2', name: 'แพรว' }],
+    me: 'u1',
+    now: Date.parse('2027-01-05T10:00:00'),
+  };
+  it('maps what the server understands and keeps the rest', () => {
+    const plan = toServer(
+      parseQuery('สี @แพรว #หน้าจอ list:รอ -is:done has:desc due:week sort:-due -@ฉัน @ไม่มีใคร due:late'),
+      world,
+    );
+    expect(plan.q).toBe('สี');
+    expect(plan.f).toEqual({
+      who: ['u2'],
+      label: [5],
+      list: [10],
+      has: ['desc'],
+      from: '2027-01-05',
+      to: '2027-01-12',
+      is: ['overdue'],
+      not: { is: ['done'], who: ['u1'] },
+    });
+    expect(plan.sort).toBe('due');
+    expect(plan.dir).toBe(-1);
+    expect(plan.rest.map((o) => o.val)).toEqual(['ไม่มีใคร']);
+  });
+  it('keeps a name that matches nothing, and a second positive key, on the client', () => {
+    const plan = toServer(parseQuery('#ไม่มี @แพรว @แพรว is:mine'), world);
+    expect(plan.rest.map((o) => `${o.key}:${o.val}`)).toEqual(['label:ไม่มี', 'who:แพรว', 'is:mine']);
+    expect(plan.f).toEqual({ who: ['u2'] });
   });
 });

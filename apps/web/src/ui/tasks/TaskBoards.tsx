@@ -23,7 +23,6 @@ import {
   fmt,
   fmtTs,
   folded,
-  type Hit,
   hits,
   isAdmin,
   isMember,
@@ -36,6 +35,7 @@ import {
   nameOf,
   people,
   placeCard,
+  roster,
   tk,
   useRev,
   views,
@@ -43,7 +43,7 @@ import {
   withDetail,
 } from './data';
 import { Av, Avs, Check, Drop, Inline, Lb, PickList, Sheet, say, ui } from './parts';
-import { hasQuery, OPERATOR_HELP, parseQuery, passes, serverText, sorter, wordsMatch } from './query';
+import { hasQuery, OPERATOR_HELP, parseQuery, passes, sorter, toServer } from './query';
 
 const n = (id: string) => Number(id);
 let dragCard: string | null = null;
@@ -474,30 +474,16 @@ function Results() {
   const n = searchCount();
   const f = ui.sf.value;
   const p = parseQuery(ui.gq.value);
-  const wantArch = p.ops.some((o) => o.key === 'is' && !o.neg && /^(archived|คลัง)$/i.test(o.val));
-  useEffect(() => {
-    if (!wantArch) return;
-    for (const bb of boards.value) if (bb.loaded && !bb.archive) tk().loadArchive(Number(bb.id));
-  }, [wantArch]);
+  const plan = toServer(p, world());
   const cx = { me: ME, nameOf };
-  const seen = new Set<string>();
-  const cand: Hit[] = [];
-  const add = (h: Hit) => {
-    if (seen.has(h.c.id)) return;
-    seen.add(h.c.id);
-    cand.push(h);
-  };
-  if (p.words.length) for (const h of hits()) add(h);
-  for (const bb of boards.value) {
-    if (!bb.loaded) continue;
-    for (const c of wantArch ? (bb.archive?.cards ?? []) : bb.cards) if (wordsMatch(p, c, bb)) add({ bb, c });
-  }
   const order = sorter(p);
-  const list = cand
+  // the server did what it could (across every board I can see); what is left is checked here
+  const left = { ...p, ops: plan.rest };
+  const list = hits()
     .filter(
       (h) =>
         (!ui.sboard.value || h.bb.id === ui.sboard.value) &&
-        passes(p, h.c, h.bb, cx) &&
+        passes(left, h.c, h.bb, cx) &&
         visible(h.c, forBoard(f, h.bb, !ui.sboard.value)),
     )
     .sort(order ?? (() => 0));
@@ -548,7 +534,7 @@ function Results() {
       {!hasQuery(p) || p.ops.length === 0 ? null : (
         <p class="tk-hint">
           ตัวดำเนินการ: {p.ops.map((o) => `${o.neg ? '-' : ''}${o.key}:${o.val}`).join(' ')}
-          {p.sort ? ` sort:${p.sort.dir < 0 ? '-' : ''}${p.sort.key}` : ''} · ค้นในบอร์ดที่เปิดไว้และผลจากเซิร์ฟเวอร์
+          {p.sort ? ` sort:${p.sort.dir < 0 ? '-' : ''}${p.sort.key}` : ''} · ค้นข้ามทุกบอร์ดที่คุณเห็น
         </p>
       )}
       {!list.length && <p class="tk-empty">ไม่พบการ์ด ลองคำอื่น หรือเอาบางเงื่อนไขออก</p>}
@@ -1414,11 +1400,14 @@ function BoardView({ b }: { b: Board }) {
 }
 
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
-/** The text goes to the server a moment after the last key; the filters then narrow what comes back. */
+const world = () => ({ boards: boards.value, people: roster.value, me: ME });
+/** The words and the operators go to the server a moment after the last key; the filters then narrow what comes back. */
 function askServer(q: string) {
   clearTimeout(searchTimer);
-  const t = serverText(parseQuery(q));
-  if (t) searchTimer = setTimeout(() => tk().search(t), 250);
+  const p = parseQuery(q);
+  if (!hasQuery(p)) return;
+  const plan = toServer(p, world());
+  searchTimer = setTimeout(() => tk().search(plan.q, plan.f, plan.sort, plan.dir), 250);
 }
 function SearchBox() {
   return (
