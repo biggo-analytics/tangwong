@@ -1,5 +1,8 @@
+import { TK_ATT_MAX, TK_VIDEO_TYPES, type TkFile } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { errorText } from '../../lib/api';
+import { addTaskFile } from '../../lib/task-files';
 import { Icon } from '../common';
 import {
   type Board,
@@ -13,9 +16,13 @@ import {
   dueState,
   type Field,
   type FieldValue,
+  fileInfo,
+  fileUrl,
   findBoard,
   fmt,
   fromWire,
+  houseId,
+  isImage,
   itemDue,
   type LogEntry,
   labelOf,
@@ -26,6 +33,7 @@ import {
   since,
   tk,
   toWire,
+  uploaded,
   useRev,
 } from './data';
 import { cardLink } from './link';
@@ -288,9 +296,54 @@ function DatesPick({ k }: { k: Card }) {
 }
 
 /** A cover is a picture from the card's attachments; attachments are not open yet, so only size and removal work. */
-function CoverPick({ k }: { k: Card }) {
+const FILE_ACCEPT = `image/*,${TK_VIDEO_TYPES.join(',')},application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip`;
+const sizeText = (n: number) =>
+  n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+
+/** A hidden file input and the button that opens it: shrinks a picture, uploads, and hands back the stored file. */
+function useUpload(board: string, onDone: (f: TkFile) => void, accept = FILE_ACCEPT) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const input = (
+    <input
+      ref={ref}
+      type="file"
+      hidden
+      accept={accept}
+      data-testid="tk-upload"
+      onChange={async (e) => {
+        const file = e.currentTarget.files?.[0];
+        e.currentTarget.value = '';
+        if (!file) return;
+        setBusy(true);
+        try {
+          const f = await addTaskFile(houseId(), n(board), file);
+          uploaded.value = { ...uploaded.value, [f.id]: f };
+          onDone(f);
+        } catch (err) {
+          say(errorText(err));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    />
+  );
+  return { input, busy, pick: () => ref.current?.click() };
+}
+
+function CoverPick({ b, k }: { b: Board; k: Card }) {
   const size = k.cover?.size ?? 'half';
   const set = (cover: Card['cover']) => tk().editCard(n(k.id), { cover });
+  const imgs = k.att.filter((id) => isImage(fileInfo(id)));
+  const up = useUpload(
+    b.id,
+    (f) => {
+      if (k.att.length < TK_ATT_MAX)
+        tk().editCard(n(k.id), { att: [...k.att, f.id], cover: { type: 'img', val: f.id, size } });
+      else say('แนบได้ไม่เกิน 20 ไฟล์ต่อการ์ด');
+    },
+    'image/*',
+  );
   return (
     <Sheet title="ปกการ์ด" onClose={() => (ui.pick.value = null)}>
       {k.cover && (
@@ -312,7 +365,26 @@ function CoverPick({ k }: { k: Card }) {
           </button>
         </>
       )}
-      <p class="tk-hint">เลือกรูปปกจากไฟล์แนบได้เมื่อแนบรูปได้ (เร็ว ๆ นี้)</p>
+      {imgs.length > 0 && (
+        <div class="tk-thumbs" role="group" aria-label="เลือกรูปปกจากไฟล์แนบ">
+          {imgs.map((id) => (
+            <button
+              key={id}
+              type="button"
+              class={`tk-thumb${k.cover?.val === id ? ' on' : ''}`}
+              aria-label={`ใช้ ${fileInfo(id)?.name ?? 'รูป'} เป็นปก`}
+              onClick={() => set({ type: 'img', val: id, size })}
+            >
+              <img src={fileUrl(id)} alt="" />
+            </button>
+          ))}
+        </div>
+      )}
+      <button type="button" class="btn sm tk-file" disabled={up.busy} onClick={up.pick}>
+        <Icon name="image" /> {up.busy ? 'กำลังอัปโหลด…' : 'อัปโหลดรูปปกใหม่'}
+      </button>
+      {up.input}
+      <p class="tk-hint">รูปจะถูกย่อให้พอดีก่อนอัปโหลด และเก็บเป็นไฟล์แนบของการ์ดด้วย</p>
     </Sheet>
   );
 }
@@ -325,7 +397,7 @@ function MovePick({ b: from, k }: { b: Board; k: Card }) {
   const [cid, setCid] = useState(k.col);
   const same = b.id === from.id;
   const cols = b.cols;
-  const cur = same ? k.col : cols.some((c) => c.id === cid) ? cid : (cols[0]?.id ?? '');
+  const cur = cols.some((c) => c.id === cid) ? cid : same ? k.col : (cols[0]?.id ?? '');
   const here = from.cards.filter((x) => x.col === k.col);
   const [pos, setPos] = useState(String(here.findIndex((x) => x.id === k.id) + 1));
   const rest = b.cards.filter((x) => x.col === cur && x.id !== k.id);
@@ -433,15 +505,83 @@ function MovePick({ b: from, k }: { b: Board; k: Card }) {
   );
 }
 
-/** Files, pictures and links wait for the storage decision (ADR 0039): the layout stays, disabled. */
-function AttachPick() {
+function AttachPick({ b, k }: { b: Board; k: Card }) {
+  const full = k.att.length >= TK_ATT_MAX;
+  const up = useUpload(b.id, (f) => {
+    tk().editCard(n(k.id), { att: [...k.att, f.id] });
+    say(`แนบ ${f.name} แล้ว`);
+  });
   return (
     <Sheet title="แนบ" onClose={() => (ui.pick.value = null)}>
-      <button type="button" class="btn sm tk-file" disabled>
-        <Icon name="clip" /> เลือกไฟล์ (รูป วิดีโอ เอกสาร) · เร็ว ๆ นี้
+      <button type="button" class="btn sm tk-file" disabled={up.busy || full} onClick={up.pick}>
+        <Icon name="clip" /> {up.busy ? 'กำลังอัปโหลด…' : 'เลือกไฟล์ (รูป วิดีโอ เอกสาร)'}
       </button>
-      <p class="tk-hint">การแนบไฟล์และรูปจะเปิดให้ใช้เร็ว ๆ นี้</p>
+      {up.input}
+      <p class="tk-hint">
+        {full
+          ? `แนบครบ ${TK_ATT_MAX} ไฟล์แล้ว ลบอันเก่าก่อน`
+          : 'รูปและเอกสารไม่เกิน 10 MB วิดีโอ MP4/WebM ไม่เกิน 25 MB รูปถูกย่อให้พอดีก่อนอัปโหลด'}
+      </p>
     </Sheet>
+  );
+}
+
+/** The files named by the card: a picture opens big, other files download; the cover and delete are for editors. */
+function Attachments({ b, k }: { b: Board; k: Card }) {
+  const edit = canEdit(b);
+  if (!k.att.length) return null;
+  return (
+    <div class="tk-atts">
+      <h6>ไฟล์แนบ {k.att.length}</h6>
+      {k.att.map((id) => {
+        const f = fileInfo(id);
+        const img = isImage(f);
+        const name = f?.name ?? 'ไฟล์แนบ';
+        return (
+          <div key={id} class="tk-att">
+            {img ? (
+              <a href={fileUrl(id)} target="_blank" rel="noopener noreferrer" aria-label={`เปิดรูป ${name}`}>
+                <img class="tk-attimg" src={fileUrl(id)} alt={name} loading="lazy" />
+              </a>
+            ) : (
+              <Icon name="clip" />
+            )}
+            <span class="tk-t2">
+              <a href={`${fileUrl(id)}?dl=1`} download={name}>
+                {name}
+              </a>
+              {f && <small>{sizeText(f.size)}</small>}
+            </span>
+            {edit && img && (
+              <button
+                type="button"
+                class="tk-lnk"
+                onClick={() =>
+                  tk().editCard(n(k.id), { cover: { type: 'img', val: id, size: k.cover?.size ?? 'half' } })
+                }
+              >
+                ใช้เป็นปก
+              </button>
+            )}
+            {edit && (
+              <button
+                type="button"
+                class="tk-lnk"
+                aria-label={`เอา ${name} ออก`}
+                onClick={() =>
+                  tk().editCard(n(k.id), {
+                    att: k.att.filter((x) => x !== id),
+                    ...(k.cover?.val === id ? { cover: null } : {}),
+                  })
+                }
+              >
+                เอาออก
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -567,6 +707,8 @@ function Checklist({ b, k }: { b: Board; k: Card }) {
 
 function Comments({ b, k }: { b: Board; k: Card }) {
   const [text, setText] = useState('');
+  const [pic, setPic] = useState<TkFile | null>(null);
+  const up = useUpload(b.id, setPic, 'image/*');
   const [edit, setEdit] = useState<{ c: Comment; t: string } | null>(null);
   const can = canEdit(b);
   const coms = [...k.com].sort((a, z) => z.at - a.at);
@@ -585,17 +727,27 @@ function Comments({ b, k }: { b: Board; k: Card }) {
           />
           <div class="tk-row tk-between">
             <span class="tk-row">
-              <button type="button" class="btn sm" disabled title="เร็ว ๆ นี้">
-                <Icon name="image" /> รูป · เร็ว ๆ นี้
+              <button type="button" class="btn sm" disabled={up.busy} onClick={up.pick}>
+                <Icon name="image" /> {up.busy ? 'กำลังอัปโหลด…' : 'รูป'}
               </button>
+              {up.input}
+              {pic && (
+                <span class="tk-chip">
+                  {pic.name}{' '}
+                  <button type="button" class="tk-lnk" aria-label="เอารูปออกจากความคิดเห็น" onClick={() => setPic(null)}>
+                    ✕
+                  </button>
+                </span>
+              )}
             </span>
             <button
               type="button"
               class="btn sm primary"
               disabled={!text.trim()}
               onClick={() => {
-                tk().addComment(n(k.id), toWire(text.trim()).slice(0, 4000));
+                tk().addComment(n(k.id), toWire(text.trim()).slice(0, 4000), pic ? [pic.id] : undefined);
                 setText('');
+                setPic(null);
               }}
             >
               ส่ง
@@ -656,6 +808,16 @@ function Comments({ b, k }: { b: Board; k: Card }) {
               </div>
             ) : (
               c.t && <p>{md(c.t)}</p>
+            )}
+            {c.att && (
+              <a href={fileUrl(c.att)} target="_blank" rel="noopener noreferrer">
+                <img
+                  class="tk-attimg"
+                  src={fileUrl(c.att)}
+                  alt={fileInfo(c.att)?.name ?? 'รูปในความคิดเห็น'}
+                  loading="lazy"
+                />
+              </a>
             )}
             <div class="tk-row">
               {[...new Set(c.rx.map((r) => r.emoji))].map((e) => (
@@ -1071,9 +1233,10 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
               ))}
             </div>
           )}
-          {pk === 'cover' && <CoverPick k={k} />}
+          {pk === 'cover' && <CoverPick b={b} k={k} />}
           {pk === 'move' && <MovePick b={b} k={k} />}
-          {pk === 'attach' && <AttachPick />}
+          {pk === 'attach' && <AttachPick b={b} k={k} />}
+          <Attachments b={b} k={k} />
           <h6>รายละเอียด</h6>
           <textarea
             class="tk-in"

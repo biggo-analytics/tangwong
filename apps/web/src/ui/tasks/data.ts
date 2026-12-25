@@ -4,8 +4,9 @@
  * house roster); every change goes out as a `tk.*` message and comes back through the store, never edited in place.
  */
 import { computed, effect, signal } from '@preact/signals';
-import type { TkBoardSummary, TkCard, TkComment, TkField, TkLogEntry } from '@tangwong/protocol';
+import type { TkBoardSummary, TkCard, TkComment, TkField, TkFile, TkLogEntry } from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
+import { api } from '../../lib/api';
 import type { TaskStore, TkBoardState, TkDetail } from '../../lib/tasks';
 import { byPos } from '../../lib/tasks';
 
@@ -55,11 +56,16 @@ export const whoColor = (uid: string) => {
   return PALETTE[h % PALETTE.length] ?? '#5b6472';
 };
 
-/** Attachments wait for their own ADR (0039): no file store yet, so a file id has no address. */
-export type FileMeta = { id: string; kind: 'img' | 'video' | 'file'; name: string; size?: number; url?: string };
-export const files = new Map<string, FileMeta>();
-export const fileUrl = (id: string | undefined) => (id ? (files.get(id)?.url ?? '') : '');
+/** Attachments (ADR 0039) live in the house's file store; the bytes are at `/api/houses/:id/task-files/:fid`. */
+export const houseId = () => location.pathname.split('/')[2] ?? '';
+export const fileUrl = (id: string | undefined) => (id ? api.taskFileUrl(houseId(), id) : '');
 export const coverUrl = (c: { type: string; val: string }) => (c.type === 'img' ? fileUrl(c.val) : '');
+/** Files I just uploaded and have not named in a card or comment yet (the open card's detail knows the others). */
+export const uploaded = signal<Record<string, TkFile>>({});
+/** What is known about a file: from my uploads or from the files the open card names. */
+export const fileInfo = (id: string): TkFile | undefined =>
+  uploaded.value[id] ?? current.value?.detail.value?.files.find((f) => f.id === id);
+export const isImage = (f: { type: string } | undefined) => !!f?.type.startsWith('image/');
 export type Cover = { type: 'img' | 'color'; val: string; size: 'half' | 'full' };
 export type Item = { id: string; t: string; d: boolean; who?: string; due?: string; pos: string };
 export type Reaction = { uid: string; emoji: string };
@@ -490,9 +496,6 @@ export const BOARD_SETS: Record<string, string[]> = {
   s1: ['ไอเดีย', 'กำลังทำ', 'เสร็จแล้ว'],
   s2: [],
 };
-
-/** Attachments wait for the storage decision (ADR 0039): the upload screens stay, disabled. */
-export const ATTACH_SOON = 'เร็ว ๆ นี้';
 
 /** A mention is `<@uid>` on the wire and `@name` on the screen. */
 export const toWire = (text: string) =>

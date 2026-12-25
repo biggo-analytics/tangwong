@@ -52,7 +52,7 @@ test('two people share a board: add, assign, move, and a members-only board stay
   // moving it to another list shows there too
   await a.keyboard.press('Escape');
   await a.getByRole('button', { name: 'ย้าย / ลำดับ' }).click();
-  await a.locator('.tk-sheet select').first().selectOption({ label: 'กำลังทำ' });
+  await a.locator('.tk-sheet label.tk-field', { hasText: 'คอลัมน์' }).locator('select').selectOption({ label: 'กำลังทำ' });
   await a.getByRole('button', { name: 'ย้าย', exact: true }).click();
   await expect(b.getByRole('region', { name: 'กำลังทำ' }).getByText('ทาสีกล่อง')).toBeVisible();
   await expect(b.getByRole('region', { name: 'รอทำ' }).getByText('ทาสีกล่อง')).toHaveCount(0);
@@ -64,5 +64,48 @@ test('two people share a board: add, assign, move, and a members-only board stay
   await b.getByRole('button', { name: '‹ บอร์ดทั้งหมด' }).click();
   await expect(b.locator('.tk-bcard', { hasText: 'บอร์ดทดสอบ' })).toBeVisible();
   await expect(b.locator('.tk-bcard', { hasText: 'บอร์ดลับ' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+// a tiny generated picture (not game art): a 2x2 red PNG
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR4nGP8z8Dwn4EIwDiqEAB4EAIAm0VyIwAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test('a card takes a file, a picture cover and a picture in a comment', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a } = await twoInHouse(browser, errors, 'บ้านไฟล์');
+  await openTasks(a);
+  await newBoard(a, 'บอร์ดไฟล์');
+  const todo = a.getByRole('region', { name: 'รอทำ' });
+  await todo.getByRole('button', { name: '+ เพิ่มการ์ด' }).click();
+  await todo.getByLabel('ชื่อการ์ด').fill('ใบสั่งงาน');
+  await todo.getByLabel('ชื่อการ์ด').press('Enter');
+  await todo.getByRole('button', { name: 'ใบสั่งงาน' }).click();
+  const card = a.locator('.tk-card');
+
+  // a text file as an attachment
+  await card.getByRole('button', { name: 'แนบ', exact: true }).click();
+  await a
+    .getByTestId('tk-upload')
+    .first()
+    .setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
+  await expect(card.locator('.tk-att', { hasText: 'note.txt' })).toBeVisible();
+
+  // a picture as the cover: it is kept as an attachment too and drawn on the card face
+  await card.getByRole('button', { name: 'ปก', exact: true }).click();
+  await a.getByTestId('tk-upload').first().setInputFiles({ name: 'red.png', mimeType: 'image/png', buffer: PNG });
+  await expect(card.locator('.tk-att', { hasText: 'red.png' })).toBeVisible();
+  await a.getByRole('button', { name: 'ปิดการ์ด' }).click();
+  await expect(todo.locator('img.tk-cov')).toBeVisible();
+  await todo.getByRole('button', { name: 'ใบสั่งงาน' }).click();
+
+  // a picture in a comment
+  await a.getByTestId('tk-upload').last().setInputFiles({ name: 'c.png', mimeType: 'image/png', buffer: PNG });
+  await a.getByLabel('ความคิดเห็นใหม่').fill('ดูรูปนี้');
+  await expect(card.getByText('c.png')).toBeVisible();
+  await card.getByRole('button', { name: 'ส่ง', exact: true }).click();
+  await expect(card.locator('.tk-act img.tk-attimg')).toBeVisible();
   expect(errors).toEqual([]);
 });

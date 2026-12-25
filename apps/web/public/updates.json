@@ -5,11 +5,11 @@
     "kind": "new",
     "th": [
       "บอร์ดงานของบ้าน",
-      "ปุ่ม \"งาน\" เปิดบอร์ดแบบ Trello มีคอลัมน์ การ์ด เช็กลิสต์ ป้าย ความคิดเห็น ตาราง และคลัง ลากการ์ดย้ายได้ กระดิ่งแจ้งเมื่อถูกมอบหมายหรือใกล้ครบกำหนด การแนบไฟล์เร็ว ๆ นี้"
+      "บอร์ดแบบ Trello มีคอลัมน์ การ์ด เช็กลิสต์ ป้าย ความคิดเห็น ตาราง และคลัง แนบไฟล์และรูปได้ ค้นข้ามบอร์ด ย้ายการ์ดข้ามบอร์ด แชร์ลิงก์การ์ด กระดิ่งแจ้งเมื่อถูกมอบหมาย"
     ],
     "en": [
       "Task boards for the house",
-      "The Tasks button opens a Trello-style board with lists, cards, checklists, labels, comments, a table view and an archive. Drag cards, and the bell tells you about assignments and due dates. Attachments are coming soon."
+      "Trello-style boards with lists, cards, checklists, labels, comments, a table and an archive. Attach files and pictures, search across boards, move cards between boards, share a card link. The bell tells you about assignments."
     ]
   },
   {
