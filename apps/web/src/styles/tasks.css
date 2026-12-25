@@ -1491,3 +1491,13 @@ button.tk-pval:hover {
   padding: 0;
   cursor: pointer;
 }
+
+/* one focus ring: the pill's own (the modal's input ring would draw a second box inside it) */
+#root .tk .tk-search input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.tk-search:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

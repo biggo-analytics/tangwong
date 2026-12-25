@@ -1454,7 +1454,7 @@ function SearchBox() {
     <label class="tk-search">
       <Icon name="search" />
       <input
-        placeholder="ค้นการ์ด เช่น @ฉัน is:open"
+        placeholder="ค้นการ์ด เช่น @ฉัน"
         title={OPERATOR_HELP.map(([a, b]) => `${a}  ${b}`).join('\n')}
         aria-label="ค้นทุกการ์ดทุกบอร์ด"
         value={ui.gq.value}
