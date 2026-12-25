@@ -1185,6 +1185,11 @@ export class HouseSession {
             ms: Math.min(60000, Math.max(0, Math.round(performance.now() - this.attemptAt))),
             reconnect: this.joined,
           });
+        // near messages are not stored, so a reconnect cannot tell who left or erased their data meanwhile: start clean
+        if (this.joined) {
+          this.nearChat.value = [];
+          this.nearTo.value = [];
+        }
         this.joined = true;
         this.binPen = m.bin === true;
         dndUntil.value = m.dnd ?? 0;
@@ -1814,6 +1819,8 @@ export class HouseSession {
       case 'kicked':
       case 'deleted':
         this.drafts.clear();
+        this.nearChat.value = [];
+        this.nearTo.value = [];
         this.setNotices([]);
         this.link.close();
         this.status.value = m.t;
@@ -1824,6 +1831,11 @@ export class HouseSession {
         const { [gone]: _badge, ...badges } = this.memberBadges.value;
         this.memberBadges.value = badges;
         this.chat.value = this.chat.value.filter((c) => c.uid !== gone);
+        // near messages live only here: drop theirs, and their id from every list of who a message reached
+        this.nearChat.value = this.nearChat.value
+          .filter((c) => c.uid !== gone)
+          .map((c) => (c.to?.includes(gone) ? { ...c, to: c.to.filter((u) => u !== gone) } : c));
+        this.nearTo.value = this.nearTo.value.filter((n) => n.uid !== gone);
         this.roomChat.value = Object.fromEntries(
           Object.entries(this.roomChat.value).map(([k, v]) => [k, v.filter((c) => c.uid !== gone)]),
         );

@@ -6,6 +6,7 @@ import {
   eraseSocial,
   initialSocial,
   nextSocialAlarm,
+  prepareSocialViews,
   type SocialAction,
   type SocialState,
   SpaceClientSchema,
@@ -265,4 +266,43 @@ it('reads state saved before the map card existed, and the schema takes only the
   expect(ok({ kind: 'vote.map', id: 3 })).toBe(false);
   expect(ok({ kind: 'vote.map', id: 0, on: true })).toBe(false);
   expect(ok({ kind: 'vote.map', id: 3, on: true, extra: 1 })).toBe(false);
+});
+
+it('keeps personalized vote flags and ordering identical for indexed and unindexed members', () => {
+  const base = { name: 'host', uid: 'one', at: now, closeAt: now + DAY, title: 'test' };
+  const state = initialSocial();
+  state.votes = [
+    { ...base, id: 1, type: 'signup', max: 3, entries: [{ name: 'member', uid: 'two', note: '', at: now }] },
+    {
+      ...base,
+      id: 2,
+      type: 'ask',
+      next: 3,
+      questions: [
+        { id: 1, uid: 'two', text: 'first', at: now, likes: [] },
+        { id: 2, uid: 'one', text: 'second', at: now, likes: ['two'] },
+      ],
+    },
+    {
+      ...base,
+      id: 3,
+      type: 'choice',
+      multi: false,
+      named: false,
+      options: [
+        { id: 1, name: 'a' },
+        { id: 2, name: 'b' },
+      ],
+      ballots: [],
+    },
+  ];
+  const views = prepareSocialViews(state, now, undefined, undefined, (vote) => ({
+    order: vote.type === 'ask' ? [1, 0] : [],
+    flags(uid) {
+      if (uid === 'three') return;
+      if (vote.type === 'signup') return Uint8Array.of(uid === 'two' ? 1 : 0);
+      return uid === 'two' ? Uint8Array.of(1, 2) : Uint8Array.of(0, 1);
+    },
+  }));
+  for (const uid of ['one', 'two', 'three', 'one']) expect(views(uid)).toEqual(viewSocial(state, uid, now));
 });

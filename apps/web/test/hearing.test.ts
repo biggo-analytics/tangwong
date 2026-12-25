@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { capWanted, hearsByPlace, nearestVoice, throwIsMine, voiceGain, whoHearsMe } from '../src/world/hearing';
+
+// Exercise the offline reference here. Compiled-module parity lives in world-wasm.test.ts.
+vi.mock('../src/lib/browser-wasm', () => ({ worldWasm: () => undefined }));
 
 const rule = (myZone: string, theirZone: string, inCircle: boolean, nearRoom: boolean) =>
   hearsByPlace({ myZone, theirZone, inCircle, nearRoom });

@@ -46,7 +46,7 @@
    pnpm exec wrangler deploy --config ../speech/wrangler.jsonc --tag "$(git rev-parse HEAD)"
    ```
 
-   [สคริปต์สร้างโมดูล PCM](../apps/speech/build-pcm.mjs) สร้าง `apps/speech/dist/pcm.wasm` สำหรับ Docker ให้รันก่อนสร้างอิมเมจหรือ deploy บริการถอดเสียงทุกครั้ง ส่วน `pnpm run wasm:build` และ `pnpm run build:release` สร้าง Wasm เฉพาะของ Worker หลัก ให้คงบริการถอดเสียงไว้เป็นบริการส่วนตัว ปิดเส้นทางสาธารณะและ URL สำหรับ preview
+   [สคริปต์สร้างโมดูล PCM](../apps/speech/build-pcm.mjs) สร้าง `apps/speech/dist/pcm.wasm` สำหรับ Docker ให้รันก่อนสร้างอิมเมจหรือ deploy บริการถอดเสียงทุกครั้ง ส่วน `pnpm run wasm:build` และ `pnpm run build:release` สร้าง Wasm ของ Worker หลักและเว็บแยกจากตัวแปลงของบริการส่วนตัว ให้คงบริการถอดเสียงไว้เป็นบริการส่วนตัว ปิดเส้นทางสาธารณะและ URL สำหรับ preview
 
 4. build และ deploy (รันที่โฟลเดอร์รากของ repository)
 

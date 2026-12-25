@@ -1,4 +1,4 @@
-# TypeScript and Rust in the Cloudflare Worker
+# TypeScript and Rust in the browser and the Cloudflare Worker
 
 [ภาษาไทย](rust-wasm.md) · [Decision](adr/0034-rust-wasm.en.md) · [Worker routes](../apps/worker/README.md) · [Tests](testing.en.md)
 
@@ -59,6 +59,43 @@ Use [CI comparisons](testing.en.md) to distinguish algorithm changes, fewer quer
 - **Locks and media.** [Presence](../apps/worker/rust/src/presence.rs) checks locked rooms against one pre-join snapshot. Empty rooms open in their original order. With more than five locks the Worker uses a set of occupied zones from the same snapshot. Media totals use whole intervals while per-day rows round each half at Thai midnight. Long restored sessions use the existing day splitter. SQLite, passes and notifications stay in the Worker.
 - **Land.** [Reclamation](../apps/worker/rust/src/layout/reclaim.rs) uses the post-demolition layout, checks obstacles and tests reachability after each candidate removal, newest first. The host applies IDs in order within the transaction and uses shared rules for unsupported inputs. A single plot stays in TypeScript.
 - **Scheduling and chat.** [Projections](../apps/worker/src/projections-rust.ts) index availability for a single broadcast. Offline votes still count and each recipient sees only their own choices. The host restricts the SQL sources before paging. Single-source pages use SQL offsets. Multi-source pages use stable order by time, ID and source, with a lookahead row. From offset 128, [SQLite](../apps/worker/src/attachment-page.ts) merges numeric keys with `UNION ALL` before loading payloads. If the combined statement exceeds the binding budget, Rust merges bounded cursor batches. Sparse polls with fewer than 64 votes stay in TypeScript. Only displayed rows become messages.
+
+## Phase 6 — Browser world and room builder
+
+The [browser loader](../apps/web/src/lib/browser-wasm.ts) requests separate world and audio assets on first use, as described in [ADR 0039](adr/0039-browser-wasm.en.md). Keep generated binaries and declarations under `apps/web/src/lib/generated` out of Git. Rebuild with `pnpm run wasm:build` after changing Rust.
+
+- [Room previews](../apps/web/src/world/builder-rules.ts) use the [same geometry adapter](../packages/protocol/src/layout-wasm.ts) as the Worker. Entering build mode starts the download. The shared TypeScript rules remain available while loading or offline.
+- [Free positions](../apps/web/src/world/free-spot.ts) use a floor snapshot for grids of at least 64 points or after the first 24 rescue probes. The page verifies access, collisions and the intended zone. It searches again when a candidate fails. Ordinary footsteps stay local.
+- [Voice](../apps/web/src/world/hearing.ts) batches repeated partner searches from 12 nearby two-person circles. Audible microphones keep priority. Only extra connections compete for the remaining slots. The page still applies private room, meeting and call rules.
+
+## Phase 7 — Furniture and office activities
+
+- [Furniture](../apps/worker/src/furniture-rust.ts) matches chairs, tables and objects for up to 300 live pieces. Bulk deletion reads one snapshot per synchronous pass and refreshes after closing a game table. Undo reads live furniture after reopening tables, restores floor items before desk items and updates occupancy in order. SQLite writes and permissions remain in SpaceDO.
+- [Activities](../apps/worker/src/activity-rust.ts) rank questions and compute personal flags once per broadcast. Offline likes count. Use temporary numbers and preserve the reference path for small or unsupported inputs. Existing booking checks still allow adjacent times. For two or more connections and at least 16 entries, Rust filters expired bookings, help requests and stages. Only recipients in a stage's zone see its questions. Discard serialized frames after each broadcast.
+
+## Phase 8 — Microphone processing
+
+[AudioWorklet](../apps/web/src/lib/speech-mic.mjs) uses Rust to convert 48 kHz input to 16 kHz. Other sample rates, including 44.1 kHz, use the pinned reference filter. The page can still use Rust for segmentation and PCM16 at any input rate. A slow download cannot delay capture. The [page](../apps/web/src/lib/meeting-capture.ts) checks mute and cancellation, keeps 200 ms before speech and 600 ms of trailing silence, and caps clips at 8 seconds. Only cloud transcription needs signed little-endian PCM16. Live WebRTC audio bypasses this conversion.
+
+```sh
+pnpm run wasm:build
+pnpm --filter @tangwong/worker exec vitest run --config scripts/benchmark.config.ts scripts/activity.benchmark.test.ts
+node apps/web/scripts/audio-benchmark.mjs --mobile
+TW_LARGE_VOICE=1 pnpm e2e e2e/voice-large.spec.ts --project=chrome
+pnpm e2e:sfu
+```
+
+The activity comparisons include adapter and serialization costs where applicable, excluding SQLite and network latency. The audio benchmark compares identical synthetic samples in Node and Chrome with a Pixel 7 profile and 4× CPU throttling. The browser call tests use simulated microphones and a local SFU fixture.
+
+For [physical device testing](mobile-qa.en.md), use one already authorized Android device on battery with wireless adb. During a steady call with transcription active, run `node scripts/mobile-audio-metrics.mjs 120`. Repeat on the reference and candidate builds with matched speakers, duration, screen brightness and network. Compare multiple alternating runs. The script samples every five seconds. CPU busy percentage, charge (µAh) and energy (µWh) cover the whole device, including screen and background activity. Treat `null` as unavailable. Emulation cannot establish battery savings.
+
+### Local measurements on 25 December 2026
+
+In three Node runs, the median ratios of reference time to optimized time were 7.88× for desk links across 300 pieces and 2.04× for occupancy checks on 200 restores. With 50 peers the ratios were 3.27× for Q&A, 1.46× for signups and 9.98× for preparing office messages. Reusing results contributes to the savings. A deletion of 200 ordinary pieces now uses three batched updates instead of 200 individual updates.
+
+In throttled Chrome, processing a synthetic eight-second clip took 221.29 ms of renderer thread CPU time with the reference functions and 94.75 ms with Wasm at 48 kHz. At 44.1 kHz the times were 203.28 and 179.86 ms. Each number is the median of five paired trials after warmup. This measures the filter, segmentation and PCM16 conversion. It excludes real audio thread scheduling, WebRTC and inference. Physical phone energy use remains unmeasured.
+
+The [first CI comparison](https://github.com/biggo-analytics/tangwong/actions/runs/51797592686/job/160133098954) found different results on the hosted runner. At 48 kHz CPU time fell from 303.59 to 94.95 ms, while at 44.1 kHz it rose from 279 to 326.13 ms. Keep the 44.1 kHz Rust filter experimental. The benchmark still compares both candidates individually, then measures the selected combination for an eight-second clip.
 
 ## Build and maintain
 

@@ -277,9 +277,11 @@ import {
   mergeCard,
 } from '@tangwong/protocol/team';
 import * as v from 'valibot';
+import { officeFrames, voteIndex } from './activity-rust';
 import { attachmentPage } from './attachment-page';
 import { sign } from './auth';
 import { nextDaily } from './bangkok';
+import { furnitureLinks, restoreSpots } from './furniture-rust';
 import {
   auditDeadline,
   dailyVisitors,
@@ -383,6 +385,7 @@ import {
   subscription,
   subscriptionDeadline,
 } from './subscriptions';
+import { TaskBoards, type TaskMsg } from './tasks';
 import {
   type ConnectReply,
   describeConnections,
@@ -442,6 +445,9 @@ import { dailyItems, eraseWork, expireWork, releaseWork, runWork, workDeadline }
 import { DOWN, searchEnabled, searchVideos } from './youtube';
 
 interface Peer extends PeerInfo, SocketCounters {
+  /** Task boards this socket has open, and the card whose detail it shows (ADR 0038). */
+  tkb?: number[];
+  tkc?: number;
   /** The device this socket came from (a random id kept in the browser's localStorage); an old client has none. */
   dev?: string;
   speechMutedAt?: number;
@@ -678,6 +684,7 @@ type ActivityKey = keyof ActivityStates;
 type MeetMsg = Extract<SpaceClientMsg, { t: `mt.${string}` }>;
 const isMeetMsg = (m: SpaceClientMsg): m is MeetMsg => m.t.startsWith('mt.');
 type MusicMsg = Extract<SpaceClientMsg, { t: `music.${string}` }>;
+const isTaskMsg = (m: SpaceClientMsg): m is TaskMsg => m.t.startsWith('tk.');
 const isMusicMsg = (m: SpaceClientMsg): m is MusicMsg => m.t.startsWith('music.');
 type LayoutMsg = Extract<
   SpaceClientMsg,
@@ -854,6 +861,41 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   // ---------- membership (RPC from the Worker) ----------
+  private taskBoards?: TaskBoards;
+
+  /** The task boards (ADR 0038): created on first use, talks to this house only through this small host. */
+  private tasks(): TaskBoards {
+    if (this.taskBoards) return this.taskBoards;
+    this.taskBoards = new TaskBoards({
+      sql: this.sql,
+      tx: (fn) => this.ctx.storage.transactionSync(fn),
+      now: () => Date.now(),
+      isMember: (uid) => {
+        const row = this.memberRow(uid);
+        return !!row && !row.banned;
+      },
+      isHouseAdmin: (uid) => {
+        const row = this.memberRow(uid);
+        return !!row && !row.banned && (row.role === 'owner' || this.isCoOwner(row));
+      },
+      peers: () => this.peers().map(({ ws, p }) => ({ ws, uid: p.uid, tkb: p.tkb ?? [], tkc: p.tkc })),
+      setOpen: (ws, open) => {
+        const p = ws.deserializeAttachment() as Peer;
+        p.tkb = open.tkb;
+        if (open.tkc === undefined) delete p.tkc;
+        else p.tkc = open.tkc;
+        ws.serializeAttachment(p);
+      },
+      send: (ws, msg) => this.send(ws, msg),
+      push: (uids, actor, key, body) => this.queuePush(uids, actor, this.pushPayload(key, body), PUSH_TTL_CHAT_S),
+      wake: () => {
+        this.tasks().refreshWake();
+        this.scheduleAlarm();
+      },
+    });
+    return this.taskBoards;
+  }
+
   private house(): HouseInfo | null {
     const row = this.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'house'").toArray()[0];
     return row ? (JSON.parse(row.v) as HouseInfo) : null;
@@ -1278,6 +1320,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.revokeTeamAccess(target, false);
     this.clearJournal(target);
     this.eraseActivities(target);
+    this.tasks().leave(target, victim.name);
     if (this.ctx.storage.transactionSync(() => releaseWork(this.sql, target)))
       this.broadcast({ v: 1, t: 'work.changed' });
     // someone who left (or was removed) is no longer notified by this house
@@ -1313,6 +1356,7 @@ export class SpaceDO extends DurableObject<Env> {
   /** Chat, notes, events and replies to other events written by `uid`. */
   private eraseContent(uid: string) {
     this.memberLimiter.forget(uid);
+    this.tasks().erase(uid);
     this.revokeTeamAccess(uid, true);
     this.dropDeskNotes('uid = ?', uid);
     this.ctx.storage.transactionSync(() => {
@@ -2467,11 +2511,14 @@ export class SpaceDO extends DurableObject<Env> {
     }
     const peers = this.peers();
     const social =
-      key === 'social' ? prepareSocialViews(state as SocialState, now, voteCounts, pollIndex(peers)) : null;
+      key === 'social'
+        ? prepareSocialViews(state as SocialState, now, voteCounts, pollIndex(peers), voteIndex(peers))
+        : null;
+    const office = key === 'office' ? officeFrames(state as OfficeState, now, peers.length) : null;
     for (const { ws, p } of peers) {
       if (social) this.send(ws, { v: 1, t: 'social.view', view: social(p.uid) });
       else if (key === 'life') this.send(ws, { v: 1, t: 'life.view', view: viewLife(state as LifeState, p.uid, now) });
-      else this.send(ws, { v: 1, t: 'office.view', view: viewOffice(state as OfficeState, p.uid, now, p.zone) });
+      else if (office) this.sendRaw(ws, office(p.zone));
     }
   }
 
@@ -3159,39 +3206,32 @@ export class SpaceDO extends DurableObject<Env> {
   private softDeleteDecor(ids: number[], uid: string, now: number): number {
     const batch = Number(this.kv('decor_batch') ?? 0) + 1;
     this.setKv('decor_batch', String(batch));
-    for (const id of ids)
+    inParts(ids, (part, q) => {
       this.sql.exec(
-        'UPDATE decor SET gone_with = 0, gone_at = ?, gone_by = ?, gone_batch = ? WHERE id = ? AND gone_with IS NULL',
+        `UPDATE decor SET gone_with = 0, gone_at = ?, gone_by = ?, gone_batch = ? WHERE id IN (${q}) AND gone_with IS NULL`,
         now,
         uid,
         batch,
-        id,
+        ...part,
       );
+      return [];
+    });
     return batch;
   }
 
-  /** May this person delete this piece, and what goes with it (a desk's things, or what lies on a table)? */
-  private deletable(uid: string, id: number, rows: (DeskPiece & { id: number })[]): number[] | undefined {
-    const at = this.decorById(id);
-    if (!at) return undefined;
-    const dk = this.deskOfPiece(id, rows);
-    // the things on an owned desk are the owner's alone: not even staff remove them (the table going takes them along)
-    if (dk?.owner && dk.owner !== uid) return undefined;
-    const gate = dk?.owner ? 'ok' : this.decorGate(uid, at);
-    if (gate !== 'ok') return undefined;
-    const piece = rows.find((r) => r.id === id);
-    const goes = piece
-      ? isDeskItem(piece.item)
-        ? rows.filter((r) => r.desk === piece.id).map((r) => r.id)
-        : tableSize(piece.item)
-          ? ridersOf(
-              piece,
-              rows,
-              rows.some((c) => isDeskItem(c.item) && deskTable(c, rows)?.id === piece.id),
-            ).map((r) => r.id)
-          : []
-      : [];
-    return [id, ...goes];
+  /** A synchronous deletion pass. Drop this entire snapshot after closing a game table. */
+  private deletionSnapshot(uid: string) {
+    const { byId, chairs, contents } = furnitureLinks(this.decor());
+    const { gate, deskOwner } = this.decorCheck(uid);
+    return (id: number) => {
+      const piece = byId.get(id);
+      if (!piece) return;
+      const chair = chairs.get(id);
+      const owner = chair && deskOwner(chair);
+      if (owner ? owner !== uid : gate(piece) !== 'ok') return;
+      const ids = [id, ...(contents.get(id) ?? [])];
+      return { ids, hasTable: ids.some((i) => !!byId.get(i)?.table) };
+    };
   }
 
   private layoutError(ws: WebSocket, reason: LayoutReason) {
@@ -3270,12 +3310,15 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** Inside a private room (the owner's own space): a chair there is not a desk anyone can claim. */
   private inPrivateRoom(x: number, y: number): boolean {
+    return this.privateRooms().some((r) => containsFoot(r, x, y));
+  }
+
+  private privateRooms() {
     return this.sql
       .exec<{ x: number; y: number; w: number; h: number }>(
         'SELECT x, y, w, h FROM rooms WHERE deleted_at IS NULL AND priv = 1',
       )
-      .toArray()
-      .some((r) => containsFoot(r, x, y));
+      .toArray();
   }
 
   private deskList(): Desk[] {
@@ -3669,26 +3712,53 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** The owner of the owned room whose footprint holds this furniture foot (map px), if any. */
   private ownerAt(x: number, y: number): string | undefined {
+    return this.ownedRooms().find((r) => containsFoot(r, x, y))?.owner;
+  }
+
+  private ownedRooms() {
     return this.sql
       .exec<{ owner: string; x: number; y: number; w: number; h: number }>(
         'SELECT owner, x, y, w, h FROM rooms WHERE deleted_at IS NULL AND owner IS NOT NULL',
       )
-      .toArray()
-      .find((r) => containsFoot(r, x, y))?.owner;
+      .toArray();
   }
 
-  /**
-   * May this person change furniture at these spots (map px)? Inside an owned room only its owner and people with the build permission may;
-   * the owner may even without the general right to decorate, everywhere else the usual right applies.
-   */
-  private decorGate(uid: string, ...spots: { x: number; y: number }[]): 'ok' | 'not_allowed' | 'room_owned' {
+  /** Read permissions and room ownership once per synchronous pass only. */
+  private decorCheck(uid: string) {
     const can = this.canDecorate(uid);
-    // an owned room is run by its owner and by people who may build and adjust rooms
     const staff = this.overridesRooms(uid);
-    for (const s of spots) {
-      const owner = this.ownerAt(s.x, s.y);
+    type Spot = { x: number; y: number };
+    const rooms = this.ownedRooms();
+    const ownerAt = (spot: Spot) => rooms.find((r) => containsFoot(r, spot.x, spot.y))?.owner;
+    // Ordinary floor edits need neither private room flags nor desk claims. Resolve both lazily,
+    // under the same room-over-claim rule as deskOwner(), at most once per batch.
+    let privateRooms: (Spot & { w: number; h: number })[] | undefined;
+    let claims: Map<number, string> | undefined;
+    const deskOwner = (chair: Spot & { id: number }) => {
+      privateRooms ??= this.privateRooms();
+      if (privateRooms.some((r) => containsFoot(r, chair.x, chair.y))) return ownerAt(chair);
+      claims ??= new Map(
+        this.sql
+          .exec<{ chair: number; owner: string }>('SELECT chair, owner FROM desks')
+          .toArray()
+          .map((r) => [r.chair, r.owner]),
+      );
+      return claims.get(chair.id);
+    };
+    const gate = (spot: Spot): 'ok' | 'room_owned' | 'not_allowed' => {
+      const owner = ownerAt(spot);
       if (owner && owner !== uid && !staff) return 'room_owned';
       if (owner !== uid && !can) return 'not_allowed';
+      return 'ok';
+    };
+    return { gate, deskOwner };
+  }
+
+  private decorGate(uid: string, ...spots: { x: number; y: number }[]): 'ok' | 'not_allowed' | 'room_owned' {
+    const { gate: check } = this.decorCheck(uid);
+    for (const spot of spots) {
+      const gate = check(spot);
+      if (gate !== 'ok') return gate;
     }
     return 'ok';
   }
@@ -5149,6 +5219,8 @@ export class SpaceDO extends DurableObject<Env> {
     if (later !== null) times.push(Math.max(now + 1, later));
     const work = this.nextWorkWake();
     if (work !== null) times.push(work);
+    const taskDue = this.kv('tk:wake');
+    if (taskDue) times.push(Math.max(now + 1, Number(taskDue)));
     const dg = dgDeadline(this.dg());
     if (dg !== null) times.push(dg);
     const pushing = this.pushWanted();
@@ -5598,6 +5670,7 @@ export class SpaceDO extends DurableObject<Env> {
         this.ctx.waitUntil(this.teamHost().then((host) => Promise.all(pending.map((row) => refreshSource(host, row)))));
     }
     this.expireWorkDue(now);
+    this.tasks().scanDue();
     await this.drainPurge();
     const wake = this.kv('activities:next');
     if (wake && Number(wake) <= now) this.saveActivity('social', tickSocial(this.activityState('social'), now), now);
@@ -6460,6 +6533,15 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private sendFeed(ws: WebSocket, uid: string, zone: string) {
+    // Someone the room's project is not open to learns nothing about the feed: not whether it is on, its settings or level.
+    if (!this.feedMember(uid, zone))
+      return this.send(
+        ws,
+        this.zoned(
+          { v: 1, t: 'mt.feed', on: false, cfg: DEFAULT_FEED, level: 'off', admin: false, member: false },
+          zone,
+        ),
+      );
     const on = this.feedOn(zone);
     const level = this.sql
       .exec<{ level: string }>('SELECT level FROM gh_feed_pref WHERE uid = ? AND zone = ?', uid, zone)
@@ -8980,6 +9062,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (m.t === 'sfu') return this.sfu.handle(ws, m);
     if (m.t === 'net') return this.netReport(ws, me, m, now);
     if (m.t === 'work') return this.workMessage(ws, me, m, now);
+    if (isTaskMsg(m)) return this.tasks().handle(ws, me.uid, m);
     this.feature(me.uid, FEATURES[m.t] ?? (isLayoutMsg(m) ? 'build' : undefined), now);
     if (isMeetMsg(m)) return this.meetMessage(ws, me, m);
     if (isLayoutMsg(m)) return this.layoutMessage(ws, me, m, now);
@@ -9268,7 +9351,17 @@ export class SpaceDO extends DurableObject<Env> {
         }
         const gate = dk?.owner ? 'ok' : this.decorGate(me.uid, at);
         if (gate !== 'ok') return this.send(ws, { v: 1, t: 'error', code: gate });
-        const ids = this.deletable(me.uid, m.id, rows)!;
+        const piece = rows.find((r) => r.id === m.id)!;
+        const goes = isDeskItem(piece.item)
+          ? rows.filter((r) => r.desk === m.id)
+          : tableSize(piece.item)
+            ? ridersOf(
+                piece,
+                rows,
+                rows.some((c) => isDeskItem(c.item) && deskTable(c, rows)?.id === piece.id),
+              )
+            : [];
+        const ids = [m.id, ...goes.map((r) => r.id)];
         // a board-game set closes its table with it, and stays while a game is running there
         if (!(await this.closeSetsOf(ids))) return this.send(ws, { v: 1, t: 'error', code: 'set_playing' });
         this.forgetOldRooms(now);
@@ -9278,17 +9371,26 @@ export class SpaceDO extends DurableObject<Env> {
         return;
       }
       case 'decor.delMany': {
-        const rows = this.deskRows();
+        let resolve: ReturnType<SpaceDO['deletionSnapshot']> | undefined;
         const ids = new Set<number>();
         const skipped: number[] = [];
         let playing = false;
         for (const id of new Set(m.ids)) {
-          const goes = this.deletable(me.uid, id, rows);
-          if (goes && (await this.closeSetsOf(goes))) for (const g of goes) ids.add(g);
-          else {
+          resolve ??= this.deletionSnapshot(me.uid);
+          const plan = resolve(id);
+          if (!plan) {
             skipped.push(id);
-            playing ||= !!goes;
+            continue;
           }
+          if (plan.hasTable) {
+            resolve = undefined;
+            if (!(await this.closeSetsOf(plan.ids))) {
+              playing = true;
+              skipped.push(id);
+              continue;
+            }
+          }
+          for (const g of plan.ids) ids.add(g);
         }
         if (playing) this.send(ws, { v: 1, t: 'error', code: 'set_playing' });
         this.forgetOldRooms(now);
@@ -9318,7 +9420,6 @@ export class SpaceDO extends DurableObject<Env> {
           )
           .toArray();
         const skipHint = new Set(m.skip ?? []);
-        let count = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM decor WHERE gone_with IS NULL').one().n;
         const back: number[] = [];
         const skipped: number[] = [];
         // a board-game set had its table closed when it was deleted: open one again (the same id if it is still free)
@@ -9331,16 +9432,23 @@ export class SpaceDO extends DurableObject<Env> {
               if (t) reopened.set(r.id, t);
             }
           });
+        // Read after re-opening sets. Each accepted row immediately occupies its spot.
+        const live = this.deskRows();
+        const { gate, deskOwner } = this.decorCheck(me.uid);
+        const eligible = (r: DecorRow) => !skipHint.has(r.id) && (!boardSetGame(r.item) || reopened.has(r.id));
+        const ordinary = restoreSpots(
+          live,
+          rows.filter((r) => r.desk == null && eligible(r) && gate(r) === 'ok'),
+        );
         const unused: string[] = [];
         for (const r of rows) {
-          const live = this.deskRows();
-          let ok = count < MAX_DECOR && !skipHint.has(r.id) && (!boardSetGame(r.item) || reopened.has(r.id));
+          let ok = r.desk == null ? ordinary.has(r.id) : live.length < MAX_DECOR && eligible(r);
           if (ok && r.desk != null) {
             // a desk-top piece: its chair is still there, the owner is the one asking, and the spot is free
             const chair = live.find((q) => q.id === r.desk);
             const table = chair && deskTable(chair, live);
             const w = deskTopWidth(r.item);
-            ok = !!chair && !!table && w !== undefined && this.deskOwner(chair).uid === me.uid;
+            ok = !!chair && !!table && w !== undefined && deskOwner(chair) === me.uid;
             if (ok) {
               const others = onDeskTop(chair!, live, table).map((p) => ({
                 x: p.x,
@@ -9349,38 +9457,35 @@ export class SpaceDO extends DurableObject<Env> {
               }));
               ok = deskPlace(deskSurface(table!), { x: r.x, base: r.y, w: w! }, others) === 'ok';
             }
-          } else if (ok) {
-            // the room may have an owner now, the right to decorate may be gone, or another piece took the very spot
-            ok =
-              this.decorGate(me.uid, r) === 'ok' &&
-              !this.sql
-                .exec<{ n: number }>(
-                  'SELECT COUNT(*) AS n FROM decor WHERE gone_with IS NULL AND x = ? AND y = ? AND desk IS NULL AND item = ?',
-                  r.x,
-                  r.y,
-                  r.item,
-                )
-                .one().n;
           }
           if (!ok) {
             skipped.push(r.id);
             if (reopened.has(r.id)) unused.push(reopened.get(r.id)!);
             continue;
           }
-          this.sql.exec(
-            'UPDATE decor SET gone_with = NULL, gone_at = NULL, gone_by = NULL, gone_batch = NULL, tbl = COALESCE(?, tbl) WHERE id = ?',
-            reopened.get(r.id) ?? null,
-            r.id,
-          );
-          count++;
+          const replacement = reopened.get(r.id);
+          if (replacement !== undefined) this.sql.exec('UPDATE decor SET tbl = ? WHERE id = ?', replacement, r.id);
+          // deskTable chooses the first match by id, even for a newly restored table.
+          const index = live.findIndex((p) => p.id > r.id);
+          live.splice(index < 0 ? live.length : index, 0, toDecor(r));
           back.push(r.id);
         }
+        inParts(back, (part, q) => {
+          this.sql.exec(
+            `UPDATE decor SET gone_with = NULL, gone_at = NULL, gone_by = NULL, gone_batch = NULL WHERE id IN (${q})`,
+            ...part,
+          );
+          return [];
+        });
         if (unused.length)
           await this.ctx.blockConcurrencyWhile(async () => {
             for (const t of unused) await this.closeSetTable(t);
           });
         // what did not fit stays out for good: a second undo must not bring back the same leftovers one by one
-        for (const id of skipped) this.sql.exec('DELETE FROM decor WHERE id = ?', id);
+        inParts(skipped, (part, q) => {
+          this.sql.exec(`DELETE FROM decor WHERE id IN (${q})`, ...part);
+          return [];
+        });
         if (back.length) this.broadcast({ v: 1, t: 'decor.batch', decor: this.decorByIds(back), gone: [] });
         this.send(ws, { v: 1, t: 'decor.result', op: 'undo', done: back, skipped });
         return;
