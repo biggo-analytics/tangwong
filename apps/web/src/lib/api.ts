@@ -21,6 +21,7 @@ import type {
   StandupPreview,
   StandupReviewRequest,
   TableSummary,
+  TkFile,
 } from '@tangwong/protocol';
 import { LOAN_MAX_OPEN, LOAN_MAX_PAIR, ProfileSchema } from '@tangwong/protocol';
 import type { FestivalMode } from '@tangwong/protocol/festival';
@@ -74,6 +75,11 @@ const MESSAGES: Record<string, string> = {
   file_too_large: 'ไฟล์ใหญ่เกิน 10 MB',
   quota_full: 'พื้นที่ไฟล์ของบ้านเต็มแล้ว ลบไฟล์เก่าในแผงไฟล์ก่อนนะ',
   empty_file: 'ไฟล์ว่าง ส่งไม่ได้',
+  video_too_large: 'วิดีโอใหญ่เกิน 25 MB',
+  site_full: 'พื้นที่ไฟล์ของระบบเต็มแล้ว ตอนนี้ส่งไฟล์ใหม่ไม่ได้ แต่ไฟล์เดิมยังเปิดได้',
+  tk_quota_full: 'พื้นที่ไฟล์แนบของบ้านเต็มแล้ว ลบไฟล์แนบในการ์ดเก่าก่อน',
+  tk_not_member: 'ต้องเป็นสมาชิกบอร์ดก่อนจึงแนบไฟล์ได้',
+  tk_not_found: 'ไม่พบบอร์ดนี้ อาจถูกลบไปแล้ว',
   temporarily_unavailable: 'ระบบกำลังทำงานหนัก รอสักครู่แล้วลองใหม่',
   server_misconfigured: 'ระบบยังไม่พร้อมใช้งาน กรุณาแจ้งผู้ดูแล',
   bad_destination: 'ไม่พบปลายทางของไฟล์ กรุณาเลือกห้องหรือเธรดอีกครั้ง',
@@ -132,6 +138,8 @@ export function errorText(e: unknown): string {
 const REQUEST_TIMEOUT_MS = 20_000;
 // A 10 MB file can take almost three minutes to send over a 512 kbps uplink.
 const UPLOAD_TIMEOUT_MS = 180_000;
+// a 25 MB video takes about seven minutes on such an uplink
+const VIDEO_TIMEOUT_MS = 480_000;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -203,7 +211,24 @@ async function uploadFile(
   return data.file;
 }
 
+/** One attachment of a task board: the raw bytes, named and typed in the query. */
+async function uploadTaskFile(id: string, board: number, body: Blob, name: string): Promise<TkFile> {
+  const q = new URLSearchParams({ board: String(board), name, type: body.type || 'application/octet-stream' });
+  const { data, status } = await request<{ file: TkFile }>(
+    `${h(id)}/task-files?${q}`,
+    { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body },
+    VIDEO_TIMEOUT_MS,
+  );
+  if (!isObject(data.file) || typeof data.file.id !== 'string') throw new ApiError(status, 'invalid_response');
+  return data.file;
+}
+
 export const api = {
+  uploadTaskFile,
+  taskFileUsage: (id: string) =>
+    req<{ used: number; quota: number; warn: boolean }>('GET', `${h(id)}/task-files/usage`),
+  taskFileUrl: (id: string, fid: string, download = false) =>
+    `${h(id)}/task-files/${encodeURIComponent(fid)}${download ? '?dl=1' : ''}`,
   previewStandup: (id: string, round: Extract<StandupReviewRequest, { action: 'preview' }>) =>
     req<StandupPreview>('POST', `${h(id)}/standup-review`, round),
   sendStandup: (id: string, review: Extract<StandupReviewRequest, { action: 'send' }>) =>
@@ -340,6 +365,8 @@ export const api = {
     req<{ role: RoleDef }>('POST', `${h(id)}/roles/${rid}`, role).then((r) => r.role),
   deleteRole: (id: string, rid: string) => req('POST', `${h(id)}/roles/${rid}/delete`),
   /** Give a role to a member or take it off (owner, or a holder of the assign permission). */
+  /** The owner starts the house's GitHub link (ADR 0040): where to sign in, and where to install the app. */
+  githubStart: (id: string) => req<{ url: string; install?: string }>('POST', `${h(id)}/github/start`),
   setMemberRole: (id: string, uid: string, role: string, on: boolean) =>
     req('POST', `${h(id)}/members/${uid}/roles`, { role, on }),
   ice: (id: string) => req<{ iceServers: RTCIceServer[] }>('GET', `${h(id)}/ice`).then((r) => r.iceServers),

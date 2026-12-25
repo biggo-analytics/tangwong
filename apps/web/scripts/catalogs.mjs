@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 // Repeated labels, identifiers and atlas coordinates compress better next to values of the same kind.
 // Only homogeneous top-level tables are packed. A null cell denotes an absent optional property.
@@ -15,26 +16,70 @@ function pack(rows) {
   );
 }
 
-// In uniform palettes only the style and colour vary. Rebuild the two derived strings instead
-// of transferring hundreds of copies. Fall back to the full columns if any row differs.
-function palette({ g, c }, prefix, label) {
+// Character styles are contiguous groups of colour swatches on the same 20-column atlas.
+// Emit the RGB bytes once, plus the group lengths and an accessory name per style.
+function palette(prefix, label, encoded, counts, names) {
+  const bytes = atob(encoded);
+  const rows = [];
   const pad = (n) => String(n).padStart(2, '0');
-  return { id: `${prefix}_${pad(g)}_${pad(c)}`, label: `${label} ${g} · สี ${c}` };
+  for (const [k, count] of (counts ?? [bytes.length / 3]).entries()) {
+    const g = k + 1;
+    const pair = names?.[k];
+    const id = counts ? `${prefix}_${pad(g)}${pair ? `_${pair[0]}` : ''}` : prefix;
+    const title = pair ? pair[1] : `${label} ${g}`;
+    for (let c = 1; c <= count; c++) {
+      const i = rows.length;
+      const offset = i * 3;
+      rows.push({
+        id: `${id}_${pad(c)}`,
+        ...(counts ? { g, c } : {}),
+        ...(pair ? { name: pair[1] } : {}),
+        label: counts ? `${title} · สี ${c}` : `${label} ${c}`,
+        rgb: [bytes.charCodeAt(offset), bytes.charCodeAt(offset + 1), bytes.charCodeAt(offset + 2)],
+        x: (i % 20) * 16,
+        y: Math.floor(i / 20) * 24,
+      });
+    }
+  }
+  return rows;
 }
 
-function unpack(columns, names) {
+const palettes = {
+  body: ['Body', 'สีผิว'],
+  eyes: ['Eyes', 'ตา'],
+  hair: ['Hairstyle', 'ทรง'],
+  outfit: ['Outfit', 'ชุด'],
+  acc: ['Accessory', ''],
+};
+
+// Build time only. A new property, an out-of-order id or a different atlas uses the original columns.
+function packedPalette(key, rows) {
+  if (!Object.hasOwn(palettes, key) || !Array.isArray(rows) || !rows.length) return;
+  if (!rows.every((r) => Array.isArray(r?.rgb) && typeof r.id === 'string')) return;
+  const bytes = Buffer.from(rows.flatMap((r) => r.rgb)).toString('base64');
+  const args = [...palettes[key], bytes];
+  if (rows[0].g !== undefined) {
+    const groups = Object.values(Object.groupBy(rows, (row) => row.g));
+    args.push(groups.map((group) => group.length));
+    if (key === 'acc') args.push(groups.map(([r]) => [r.id.slice('Accessory_01_'.length, -3), r.name]));
+  }
+  if (isDeepStrictEqual(palette(...args), rows)) return `palette(...${JSON.stringify(args)})`;
+}
+
+function unpack(columns) {
   let rows;
   for (const [key, column] of Object.entries(columns)) {
     const values = typeof column === 'string' ? column.split('|') : column;
     rows ??= Array.from({ length: values.length }, () => ({}));
     for (let i = 0; i < rows.length; i++) if (values[i] !== null) rows[i][key] = values[i];
   }
-  if (names) for (const row of rows) Object.assign(row, palette(row, ...names));
   return rows;
 }
 
 export function catalogModule(catalog, emitItems) {
   const fields = Object.entries(catalog).map(([key, value]) => {
+    const compact = packedPalette(key, value);
+    if (compact) return `${JSON.stringify(key)}:${compact}`;
     const table =
       Array.isArray(value) &&
       value.length >= 40 &&
@@ -51,20 +96,6 @@ export function catalogModule(catalog, emitItems) {
     if (table && key === 'items' && emitItems) {
       const url = emitItems(JSON.stringify(pack(value)));
       return `items:[],async loadItems(){this.items=unpack(await (await fetch(${url})).json())}`;
-    }
-    const names = key === 'outfit' ? ['Outfit', 'ชุด'] : key === 'hair' ? ['Hairstyle', 'ทรง'] : null;
-    if (
-      table &&
-      names &&
-      value.every((row) => {
-        const { id, label } = palette(row, ...names);
-        return row.id === id && row.label === label;
-      })
-    ) {
-      const columns = pack(value);
-      delete columns.id;
-      delete columns.label;
-      return `${JSON.stringify(key)}:unpack(${JSON.stringify(columns)},${JSON.stringify(names)})`;
     }
     const data = table ? `unpack(${JSON.stringify(pack(value))})` : JSON.stringify(value);
     return `${JSON.stringify(key)}:${data}`;

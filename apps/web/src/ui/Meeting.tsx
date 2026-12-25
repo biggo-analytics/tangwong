@@ -2,7 +2,6 @@ import '../styles/meeting.css';
 import {
   currentTurn,
   daysText,
-  type MeetCard as GithubCard,
   ITEM_TEXT_MAX,
   type Item,
   type ListName,
@@ -22,12 +21,12 @@ import {
   type Update,
 } from '@tangwong/meeting';
 import { DEFAULT_LOOK, EMOTES, type Emote, type Member, type PeerInfo } from '@tangwong/protocol';
-import { FEED_LEVELS, type FeedConfig, type FeedLevel } from '@tangwong/protocol/team';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { useCoversMusic } from '../lib/cover';
 import type { HouseSession } from '../lib/house';
+import { lazyOf } from '../lib/lazy';
 import { CAN_SHARE_SCREEN, type LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { moveInOrder, orderInRoom, toggleInOrder } from '../lib/standup-order';
@@ -716,122 +715,37 @@ function MeetPanel(props: {
   );
 }
 
-const CARD_STATE: Record<GithubCard['state'], string> = { run: 'กำลังทำงาน', ok: 'สำเร็จ', bad: 'ล้ม', info: '' };
+const FeedCardRow = lazyOf(() => import('./GithubRooms').then((m) => m.FeedCardRow), null);
+const FeedControls = lazyOf(() => import('./GithubRooms').then((m) => m.FeedControls), null);
 
-/** A message from GitHub: one card per PR or run, replaced in place when the status changes. Never a person. */
-export function FeedCardRow({ m, card }: { m: MeetChat; card: GithubCard }) {
-  return (
-    <li class={`gcard ${card.state}`}>
-      <header>
-        <b>GitHub</b>
-        <time>{clock(m.at)}</time>
-      </header>
-      <div class="gcard-body">
-        <b>{card.title}</b>
-        {CARD_STATE[card.state] && <span class="gpill">{CARD_STATE[card.state]}</span>}
-        {card.detail && <p>{card.detail}</p>}
-        {!!card.lines?.length && (
-          <ul>
-            {card.lines.map((l) => (
-              <li key={l}>{l}</li>
-            ))}
-          </ul>
-        )}
-        <div class="gacts">
-          {card.links.map((l) => (
-            <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer">
-              {l.label}
-            </a>
-          ))}
-        </div>
-      </div>
-    </li>
-  );
-}
-
-const FEED_SWITCHES: [keyof FeedConfig & ('pr' | 'review' | 'ciFail' | 'ciPass' | 'deploy' | 'push'), string][] = [
-  ['pr', 'PR เปิด / merge'],
-  ['review', 'รีวิว (อนุมัติ / ขอแก้)'],
-  ['ciFail', 'CI ล้ม'],
-  ['ciPass', 'CI ผ่าน'],
-  ['deploy', 'deploy สำเร็จ / ล้ม'],
-  ['push', 'push ตรงเข้า branch'],
-];
-const FEED_LEVEL_TEXT: Record<FeedLevel, string> = { off: 'ปิด', fail: 'เฉพาะที่ล้ม', all: 'ทุกอย่าง' };
-
-/** In a room with GitHub connected: what reaches me, and (for the room's admins) what the room shows. */
+/** Ask on room changes even when the feed is off. Only fetch the controls for an authorized viewer. */
 export function FeedSettings({ house }: { house: HouseSession }) {
   const room = house.meetAt.value;
-  const at = room === MEET_ZONE ? {} : { room };
   useEffect(() => {
-    house.send({ t: 'mt.feed.get', ...at });
+    house.send({ t: 'mt.feed.get', ...(room === MEET_ZONE ? {} : { room }) });
   }, [room]);
   const f = house.feeds.value[room];
-  // the drawer is only for people the room's project is open to; the others never learn that a feed exists
-  if (!f?.on || !f.member) return null;
-  const setCfg = (next: Partial<FeedConfig>) => house.send({ t: 'mt.feed.set', cfg: { ...f.cfg, ...next }, ...at });
-  return (
-    <details class="gfeed">
-      <summary>ข้อความจาก GitHub</summary>
-      <label class="gfeed-row">
-        แจ้งเตือนฉัน
-        <select
-          aria-label="ข้อความจาก GitHub"
-          value={f.level}
-          onChange={(e) => house.send({ t: 'mt.feed.level', level: e.currentTarget.value as FeedLevel, ...at })}
-        >
-          {FEED_LEVELS.map((l) => (
-            <option key={l} value={l}>
-              {FEED_LEVEL_TEXT[l]}
-            </option>
-          ))}
-        </select>
-      </label>
-      {f.admin ? (
-        <fieldset class="gfeed-admin">
-          <legend>ห้องนี้แสดง (ผู้ดูแลตั้งได้)</legend>
-          {FEED_SWITCHES.map(([k, text]) => (
-            <label class="gfeed-row" key={k}>
-              {text}
-              <input type="checkbox" checked={f.cfg[k]} onChange={(e) => setCfg({ [k]: e.currentTarget.checked })} />
-            </label>
-          ))}
-          <label class="gfeed-row">
-            branch
-            <select
-              aria-label="branch ที่แสดง"
-              value={f.cfg.branches}
-              onChange={(e) => setCfg({ branches: e.currentTarget.value as FeedConfig['branches'] })}
-            >
-              <option value="main">เฉพาะ branch หลัก</option>
-              <option value="main-prs">branch หลัก + ทุก PR</option>
-              <option value="custom">กำหนดเอง</option>
-            </select>
-          </label>
-          {f.cfg.branches === 'custom' && (
-            <input
-              aria-label="ชื่อ branch (คั่นด้วยจุลภาค)"
-              placeholder="release/*, hotfix"
-              maxLength={100}
-              pattern="[A-Za-z0-9._/*,\- ]*"
-              value={f.cfg.pattern}
-              onChange={(e) => setCfg({ pattern: e.currentTarget.value.replace(/\s/g, '') })}
-            />
-          )}
-        </fieldset>
-      ) : (
-        <small>ผู้ดูแลห้องเป็นผู้เลือกว่าห้องนี้แสดงเรื่องไหน</small>
-      )}
-    </details>
-  );
+  return f?.on && f.member ? <FeedControls house={house} /> : null;
 }
+
+const GhFilter = lazyOf(() => import('./GithubRooms').then((m) => m.GhFilter));
+const GithubMeet = lazyOf(() => import('./GithubRooms').then((m) => m.GithubMeet));
 
 /** แชทกลางของห้องประชุม: everyone in the room, kept for people who come in later. */
 function MeetChatPanel({ house, pid }: { house: HouseSession; pid: PidOf }) {
   const self = me.value!;
   const [text, setText] = useState('');
   const list = useRef<HTMLOListElement>(null);
-  const msgs = house.meetChat.value;
+  const all = house.meetChat.value;
+  const room = house.meetAt.value;
+  const member = house.feeds.value[room]?.member;
+  const gm = house.ghMeet.value[room];
+  // GitHub cards: all, those of one chat room, or none (a card of the room's own repository has no chat room)
+  const [only, setOnly] = useState<'all' | 'hide' | number>('all');
+  useEffect(() => {
+    if (member) house.send({ t: 'gh', action: { op: 'mget', ...(room === MEET_ZONE ? {} : { room }) } });
+  }, [room, member]);
+  const msgs = only === 'all' ? all : all.filter((m) => !m.card || (only !== 'hide' && m.src?.ch === only));
   useEffect(() => {
     house.meetChatOpen = true;
     house.meetUnread.value = 0;
@@ -846,7 +760,8 @@ function MeetChatPanel({ house, pid }: { house: HouseSession; pid: PidOf }) {
   }, [lastId]);
   const more = house.meetChatMore.value;
   const older = () => {
-    const first = msgs[0]?.id;
+    // Source-room cards have negative IDs and filters may hide the oldest meeting row.
+    const first = all.find((m) => m.id > 0)?.id;
     if (first !== undefined) house.send({ t: 'mt.chat.sync', before: first });
   };
   const send = (e: Event) => {
@@ -858,6 +773,7 @@ function MeetChatPanel({ house, pid }: { house: HouseSession; pid: PidOf }) {
   };
   return (
     <div class="mchat">
+      {all.some((m) => m.src) && <GhFilter messages={all} value={only} onChange={setOnly} />}
       <ol ref={list} class="mchat-list" aria-label="ข้อความในห้องประชุม" aria-live="polite">
         {more && (
           <li class="more">
@@ -868,7 +784,7 @@ function MeetChatPanel({ house, pid }: { house: HouseSession; pid: PidOf }) {
         )}
         {msgs.length === 0 && <li class="muted">ยังไม่มีข้อความ คนที่เข้าห้องทีหลังจะเห็นข้อความที่นี่ด้วย</li>}
         {msgs.map((m, i) => {
-          if (m.card) return <FeedCardRow key={m.id} m={m} card={m.card} />;
+          if (m.card) return <FeedCardRow key={m.id} m={m} card={m.card} origin={m.src && `# ${m.src.name}`} />;
           const mine = m.uid === self.uid;
           const same = msgs[i - 1]?.uid === m.uid && m.at - msgs[i - 1]!.at < 120_000;
           return (
@@ -886,6 +802,7 @@ function MeetChatPanel({ house, pid }: { house: HouseSession; pid: PidOf }) {
         })}
       </ol>
       <FeedSettings house={house} />
+      {member && gm?.admin && !!gm.rooms.length && <GithubMeet house={house} meet={gm} />}
       <form class="mchat-form" onSubmit={send}>
         <input
           aria-label="ข้อความถึงทุกคนในห้อง"
