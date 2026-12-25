@@ -38,7 +38,16 @@ export function bind(store: TaskStore, uid: string, people: { uid: string; name:
   roster.value = people;
 }
 export const tk = (): TaskStore => S as TaskStore;
-export const nameOf = (uid: string) => roster.value.find((p) => p.uid === uid)?.name ?? 'อดีตสมาชิก';
+/** Names of people who left the house but whose words stay in the open card (`tk.detail.former`). */
+const former = computed(() => current.value?.detail.value?.former ?? null);
+export function nameOf(uid: string): string {
+  const n = roster.value.find((p) => p.uid === uid)?.name;
+  if (n) return n;
+  const f = former.value;
+  if (!f) return 'อดีตสมาชิก';
+  // in the open card: a name here means they left; no name means their data was erased
+  return (uid && f[uid]) || 'ลบข้อมูลแล้ว';
+}
 export const people = () => roster.value.map((p) => p.uid);
 export const whoColor = (uid: string) => {
   let h = 0;

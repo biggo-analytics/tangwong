@@ -179,3 +179,25 @@ describe('task view-model', () => {
     expect(fromWire('<@gone>')).toBe('@อดีตสมาชิก');
   });
 });
+
+describe('names of people who left', () => {
+  it("uses the open card's former names, then says the data is erased", async () => {
+    const { nameOf } = await import('../src/ui/tasks/data');
+    expect(nameOf('gone')).toBe('อดีตสมาชิก');
+    store.handle({
+      t: 'tk.detail',
+      card: 100,
+      desc: '',
+      checks: [],
+      items: [],
+      comments: [],
+      comTotal: 0,
+      log: [],
+      watching: false,
+      former: { gone: 'Old' },
+    } as never);
+    expect(nameOf('gone')).toBe('Old');
+    expect(nameOf('erased')).toBe('ลบข้อมูลแล้ว');
+    expect(nameOf('me')).toBe('Kit');
+  });
+});
