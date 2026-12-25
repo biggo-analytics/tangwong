@@ -18,7 +18,7 @@ async function usesPicker(control: Locator) {
 test('keyboard choices stay in the open menu and Escape closes only that layer', async ({ page }) => {
   await page.goto('/');
   await onboardAtHome(page, 'ผู้ทดสอบ');
-  await page.getByRole('button', { name: 'แจ้งปัญหาหรือร้องเรียน' }).click();
+  await page.getByRole('button', { name: 'แจ้งปัญหาหรือเสนอไอเดีย' }).click();
   const dialog = page.getByRole('dialog');
   const category = dialog.getByRole('combobox', { name: 'หมวดหมู่' });
   await expect(category).toHaveValue('bug');
