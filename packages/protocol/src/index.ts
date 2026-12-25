@@ -298,6 +298,8 @@ export const MIN_GROUP_MEMBERS = 3;
 export const MAX_GROUP_MEMBERS = 8;
 /** Group chats one house keeps at the same time. */
 export const MAX_GROUPS = 100;
+/** Group chats one member may have made at the same time. */
+export const MAX_GROUPS_PER_MEMBER = 20;
 /** What a group without a name of its own is called on the wire (the screen shows the people instead). */
 export const GROUP_DEFAULT_NAME = 'กลุ่มส่วนตัว';
 /** Most furniture pieces a house may hold. */

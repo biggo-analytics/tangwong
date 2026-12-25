@@ -236,6 +236,19 @@ export class FileDO extends DurableObject<Env> {
     });
   }
 
+  /** Delete every file posted in these rooms (the group chats that were deleted), with its bytes. */
+  async purgeRooms(rooms: number[]): Promise<void> {
+    this.ctx.storage.transactionSync(() => {
+      for (const ch of rooms) {
+        this.sql.exec(
+          'DELETE FROM chunks WHERE id IN (SELECT id FROM files WHERE ch = ? AND ch > 0 AND da IS NULL)',
+          ch,
+        );
+        this.sql.exec('DELETE FROM files WHERE ch = ? AND ch > 0 AND da IS NULL', ch);
+      }
+    });
+  }
+
   /** Notes and votes are visible house-wide. Never attach a private or room-scoped picture. */
   async allPicturesOf(ids: string[], uid: string): Promise<boolean> {
     return ids.every((id) => {

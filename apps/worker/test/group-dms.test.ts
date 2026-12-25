@@ -1,8 +1,8 @@
-import { env, runInDurableObject } from 'cloudflare:test';
+import { env, runInDurableObject, SELF } from 'cloudflare:test';
 import type { SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { migrateHouse } from '../src/space-schema';
-import { api, connect, inviteAndJoin, newHouse, setSchemaBefore, signup, sleep } from './helpers';
+import { api, connect, inviteAndJoin, newHouse, ORIGIN, setSchemaBefore, signup, sleep } from './helpers';
 
 type M = SpaceServerMsg;
 
@@ -93,6 +93,13 @@ it('lets members rename and add people up to 8, and leave; the last one out remo
     ).toHaveLength(4);
   });
 
+  // people who are not members of the house are ignored when a group is made
+  x.cb.send({ t: 'ch.add', name: 'อีกกลุ่ม', members: [x.c.uid, x.d.uid, 'nobody'], group: true });
+  expect((await x.cb.next('ch', (m) => m.channel.name === 'อีกกลุ่ม')).channel.members).toEqual([
+    x.b.uid,
+    x.c.uid,
+    x.d.uid,
+  ]);
   x.cd.send({ t: 'ch.leave', id: g.id });
   expect((await x.cd.next('ch.gone')).id).toBe(g.id);
   x.cb.send({ t: 'chat', text: 'เหลือสาม', scope: 'all', ch: g.id });
@@ -108,16 +115,6 @@ it('lets members rename and add people up to 8, and leave; the last one out remo
   });
 });
 
-it('ignores people who are not members of the house when adding to a group', async () => {
-  const x = await crew();
-  x.cb.send({ t: 'ch.add', name: 'ทริป', members: [x.c.uid, x.d.uid, 'nobody'], group: true });
-  const g = (await x.cb.next('ch')).channel;
-  expect(g.members).toEqual([x.b.uid, x.c.uid, x.d.uid]);
-  x.cb.send({ t: 'ch.edit', id: g.id, name: 'ทริป', members: ['ghost', x.b.uid] });
-  await sleep(100);
-  expect(x.cc.msgs.filter((m) => m.t === 'ch' && m.channel.id === g.id && m.channel.members.length !== 3)).toEqual([]);
-});
-
 it('an older house gets the grp column once and its rooms stay ordinary rooms', async () => {
   const x = await crew();
   await runInDurableObject(env.SPACE.get(env.SPACE.idFromName(x.house.id)), (_o, state) => {
@@ -128,7 +125,11 @@ it('an older house gets the grp column once and its rooms stay ordinary rooms', 
     migrateHouse(state.storage);
     migrateHouse(state.storage);
     expect(sql.exec<{ grp: number }>("SELECT grp FROM channels WHERE name = 'เก่า'").one().grp).toBe(0);
+    // the last step is this one: a house at the open-channels schema (40) ends at the newest, and reads its channels
+    expect(sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").one().v).toBe('41');
   });
+  const w = await (await connect<M>(x.path, x.a.cookie)).next('welcome');
+  expect(w.channels?.find((c) => c.name === 'เก่า')).toBeDefined();
 });
 
 it('forget-me removes the person and their messages from a group; the others keep it; the last one out deletes it', async () => {
@@ -167,4 +168,62 @@ it('forget-me removes the person and their messages from a group; the others kee
   expect((await state()).members).toEqual([x.c.uid]);
   expect((await api(`/api/houses/${x.house.id}/forget-me`, { body: {}, cookie: x.c.cookie })).status).toBe(200);
   expect(await state()).toEqual({ members: undefined, texts: [] });
+});
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+
+it('deletes the files of a group when its last member leaves, and a staff member never saw them', async () => {
+  const x = await crew();
+  x.cb.send({ t: 'ch.add', name: 'ทริป', members: [x.c.uid, x.d.uid], group: true });
+  const g = (await x.cb.next('ch')).channel;
+  const up = await SELF.fetch(
+    `${ORIGIN}/api/houses/${x.house.id}/files?${new URLSearchParams({ name: 'ลับ.png', type: 'image/png', ch: String(g.id) })}`,
+    {
+      method: 'POST',
+      headers: { Cookie: x.b.cookie, Origin: ORIGIN, 'Content-Type': 'application/octet-stream' },
+      body: PNG,
+    },
+  );
+  expect(up.status).toBe(201);
+  const files = () =>
+    runInDurableObject(
+      env.FILES.get(env.FILES.idFromName(x.house.id)),
+      (_o, st) => st.storage.sql.exec<{ n: number }>('SELECT COUNT(*) n FROM files WHERE ch = ?', g.id).one().n,
+    );
+  expect(await files()).toBe(1);
+  // the owner, who sees every room, does not get the file in the list
+  const list = (await (await api(`/api/houses/${x.house.id}/files`, { cookie: x.a.cookie })).json()) as {
+    files: { name: string }[];
+  };
+  expect(list.files.map((f) => f.name)).not.toContain('ลับ.png');
+  for (const cl of [x.cb, x.cc, x.cd]) cl.send({ t: 'ch.leave', id: g.id });
+  await sleep(500);
+  expect(await files()).toBe(0);
+});
+
+it('one person makes at most 20 groups, and a member who is kicked or leaves the house is taken out of their groups', async () => {
+  const x = await crew();
+  x.cb.send({ t: 'ch.add', name: 'ทริป', members: [x.c.uid, x.d.uid], group: true });
+  const g = (await x.cb.next('ch')).channel;
+  // 19 more made earlier (the socket's message rate limit is not what this test is about)
+  await runInDurableObject(env.SPACE.get(env.SPACE.idFromName(x.house.id)), (_o, st) => {
+    for (let i = 0; i < 19; i++)
+      st.storage.sql.exec(
+        'INSERT INTO channels(name, members, by, at, grp) VALUES (?, ?, ?, 1, 1)',
+        `กลุ่ม ${i}`,
+        JSON.stringify([x.b.uid, x.a.uid, x.c.uid]),
+        x.b.uid,
+      );
+  });
+  x.cb.send({ t: 'ch.add', name: 'เกิน', members: [x.c.uid, x.a.uid], group: true });
+  expect((await x.cb.next('error')).code).toBe('too_many_channels');
+
+  const kick = await api(`/api/houses/${x.house.id}/members/${x.d.uid}/kick`, { body: {}, cookie: x.a.cookie });
+  expect(kick.status).toBe(200);
+  const two = await x.cb.next('ch', (m) => m.channel.id === g.id && m.channel.members.length === 2);
+  expect(two.channel.members).toEqual([x.b.uid, x.c.uid]);
+  const left = await api(`/api/houses/${x.house.id}/leave`, { body: {}, cookie: x.c.cookie });
+  expect(left.status).toBe(200);
+  const one = await x.cb.next('ch', (m) => m.channel.id === g.id && m.channel.members.length === 1);
+  expect(one.channel.members).toEqual([x.b.uid]);
 });

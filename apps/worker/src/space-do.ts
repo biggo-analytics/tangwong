@@ -120,6 +120,7 @@ import {
   MAX_GROUP,
   MAX_GROUP_MEMBERS,
   MAX_GROUPS,
+  MAX_GROUPS_PER_MEMBER,
   MAX_MOVE_BATCH,
   MAX_OPEN_PER_MEMBER,
   MAX_PINS,
@@ -1101,6 +1102,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.forgetPush(target, false);
     this.releaseRoomsOf(target);
     this.releaseDesksOf(target);
+    this.leaveGroups(target);
     for (const ws of this.sockets(target)) {
       this.send(ws, { v: 1, t: 'kicked' });
       this.drop(ws, 4003, ban ? 'kicked' : 'left');
@@ -1172,6 +1174,7 @@ export class SpaceDO extends DurableObject<Env> {
       // private messages: both directions, since the other person's half only makes sense beside theirs
       this.sql.exec('DELETE FROM dm WHERE a = ? OR b = ?', uid, uid);
       this.sql.exec('DELETE FROM dm_read WHERE uid = ? OR peer = ?', uid, uid);
+      this.leaveGroups(uid);
       for (const c of this.channels())
         if (c.members.includes(uid)) {
           const rest = c.members.filter((u) => u !== uid);
@@ -4324,7 +4327,10 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** Remove a room (or group) with its messages and everything that hangs on them. */
   private dropChannel(id: number) {
+    const isGroup = this.channel(id)?.group;
     this.ctx.storage.transactionSync(() => {
+      // the files of a group go with it (queued, so a failed delete is retried by the alarm)
+      if (isGroup) this.setKv('grppurge', JSON.stringify([...this.pendingGroupPurge(), id]));
       this.dropMeta(
         'c',
         this.sql
@@ -4336,6 +4342,20 @@ export class SpaceDO extends DurableObject<Env> {
       this.sql.exec('DELETE FROM chat WHERE ch = ?', id);
       this.sql.exec('DELETE FROM channels WHERE id = ?', id);
     });
+    if (isGroup) this.ctx.waitUntil(this.drainPurge());
+  }
+
+  /** Take a person out of every group chat they are in: leaving, removal, a ban or erasure. A group nobody is left in goes. */
+  private leaveGroups(uid: string) {
+    for (const c of this.channels()) {
+      if (!c.group || !c.members.includes(uid)) continue;
+      const members = c.members.filter((u) => u !== uid);
+      this.sql.exec('UPDATE channels SET members = ? WHERE id = ?', JSON.stringify(members), c.id);
+      this.sql.exec('DELETE FROM marks WHERE uid = ? AND conv = ?', uid, `c:${c.id}`);
+      const channel: Channel = { ...c, members };
+      this.tellChannel(channel, { v: 1, t: 'ch', channel }, c);
+      if (!members.length) this.dropChannel(c.id);
+    }
   }
 
   /** Keep only uids of current members, once each. */
@@ -4617,15 +4637,32 @@ export class SpaceDO extends DurableObject<Env> {
   private async drainPurge(): Promise<void> {
     const hid = this.house()?.id;
     const ids = this.pendingPurge();
-    if (!hid || ids.length === 0) return;
-    try {
-      await this.env.FILES.get(this.env.FILES.idFromName(hid)).purgeDm(ids);
-      const rest = this.pendingPurge().filter((id) => !ids.includes(id));
-      this.setKv('dmpurge', rest.length ? JSON.stringify(rest) : null);
-    } catch (e) {
-      console.error('purgeDm', e);
-    }
+    const groups = this.pendingGroupPurge();
+    if (!hid || (ids.length === 0 && groups.length === 0)) return;
+    const files = this.env.FILES.get(this.env.FILES.idFromName(hid));
+    if (ids.length)
+      try {
+        await files.purgeDm(ids);
+        const rest = this.pendingPurge().filter((id) => !ids.includes(id));
+        this.setKv('dmpurge', rest.length ? JSON.stringify(rest) : null);
+      } catch (e) {
+        console.error('purgeDm', e);
+      }
+    if (groups.length)
+      try {
+        await files.purgeRooms(groups);
+        const rest = this.pendingGroupPurge().filter((id) => !groups.includes(id));
+        this.setKv('grppurge', rest.length ? JSON.stringify(rest) : null);
+      } catch (e) {
+        console.error('purgeRooms', e);
+      }
     this.scheduleAlarm();
+  }
+
+  /** Ids of group chats that were deleted and whose files are not yet deleted from FileDO. */
+  private pendingGroupPurge(): number[] {
+    const raw = this.kv('grppurge');
+    return raw ? (JSON.parse(raw) as number[]) : [];
   }
 
   private dmTarget(uid: string, peer: string, parent?: number) {
@@ -4890,7 +4927,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (teamAt !== null) times.push(Math.max(now + 1, teamAt));
     const expiry = auditDeadline(this.sql);
     if (expiry !== null) times.push(expiry);
-    if (this.kv('dmpurge')) times.push(now + 30_000);
+    if (this.kv('dmpurge') || this.kv('grppurge')) times.push(now + 30_000);
     const work = this.nextWorkWake();
     if (work !== null) times.push(work);
     const dg = dgDeadline(this.dg());
@@ -8048,6 +8085,11 @@ export class SpaceDO extends DurableObject<Env> {
           if (members.length < MIN_GROUP_MEMBERS || members.length > MAX_GROUP_MEMBERS)
             return this.send(ws, { v: 1, t: 'error', code: 'bad_group' });
           if (this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM channels WHERE grp = 1').one().n >= MAX_GROUPS)
+            return this.send(ws, { v: 1, t: 'error', code: 'too_many_channels' });
+          if (
+            this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM channels WHERE grp = 1 AND by = ?', me.uid).one()
+              .n >= MAX_GROUPS_PER_MEMBER
+          )
             return this.send(ws, { v: 1, t: 'error', code: 'too_many_channels' });
           const row = this.sql
             .exec<{ id: number }>(
