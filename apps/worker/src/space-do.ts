@@ -1264,7 +1264,6 @@ export class SpaceDO extends DurableObject<Env> {
     // someone who left (or was removed) is no longer notified by this house
     this.forgetPush(target, false);
     this.setKv(`dnd:${target}`, null);
-    this.sql.exec('DELETE FROM chat_remind WHERE uid = ?', target);
     this.releaseRoomsOf(target);
     this.releaseDesksOf(target);
     this.leaveGroups(target);
@@ -5174,7 +5173,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   private pushPayload(key: string, body: string): PushPayload {
     const house = this.house();
-    const room = /^r:(\d{1,9})$/.exec(key);
+    const room = /^(?:r|g):(\d{1,9})$/.exec(key);
     const note = /^n:(\d{1,12})$/.exec(key);
     return {
       v: 1,
@@ -5394,7 +5393,7 @@ export class SpaceDO extends DurableObject<Env> {
     const noteKey = /^n:(\d{1,12})$/.exec(key);
     if (noteKey) return this.sql.exec('SELECT 1 FROM notes WHERE id = ?', Number(noteKey[1])).toArray().length > 0;
     let ch: number;
-    const room = /^(?:r|m):(\d{1,9})(?::|$)/.exec(key);
+    const room = /^(?:r|m|g):(\d{1,9})(?::|$)/.exec(key);
     const thread = /^t:(\d{1,12})$/.exec(key);
     if (room) ch = Number(room[1]);
     else if (thread) {
@@ -5482,7 +5481,8 @@ export class SpaceDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM push_subs WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM push_batch WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM push_out WHERE uid = ?', uid);
-    // messages they had waiting to post
+    // their reminders and messages waiting to post
+    this.sql.exec('DELETE FROM chat_remind WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM chat_sched WHERE uid = ?', uid);
     if (theirWords) {
       this.sql.exec('DELETE FROM push_batch WHERE actor = ?', uid);
@@ -6940,7 +6940,8 @@ export class SpaceDO extends DurableObject<Env> {
     const sc = this.scopeFor(uid, m);
     if (!sc) return null;
     const LIMIT = 50;
-    const rooms = sc.rooms.length ? `c.ch IN (${sc.rooms.map(() => '?').join(',')})` : '0';
+    // With private groups a member can see over 100 rooms, beyond SQLite's bind limit.
+    const rooms = 'c.ch IN (SELECT value FROM json_each(?))';
     const dw = this.dmWhere(sc, uid, 'd.');
     const fts = [...m.q].length >= 3;
     const phrase = `"${m.q.replace(/"/g, '""')}"`;
@@ -6960,7 +6961,7 @@ export class SpaceDO extends DurableObject<Env> {
       const sql = fts
         ? `SELECT c.id, c.uid, c.name, c.text, c.at, c.file, c.ch, c.parent FROM chat_fts JOIN chat c ON c.id = chat_fts.rowid WHERE chat_fts MATCH ? AND c.scope = 'all' AND ${rooms} ORDER BY c.id DESC LIMIT ${LIMIT + 1}`
         : `SELECT c.id, c.uid, c.name, c.text, c.at, c.file, c.ch, c.parent FROM chat c WHERE c.text LIKE ? ESCAPE '\\' AND c.scope = 'all' AND ${rooms} ORDER BY c.id DESC LIMIT ${LIMIT + 1}`;
-      for (const r of this.sql.exec<Row>(sql, fts ? phrase : like, ...sc.rooms).toArray())
+      for (const r of this.sql.exec<Row>(sql, fts ? phrase : like, JSON.stringify(sc.rooms)).toArray())
         hits.push({ ch: r.ch, msg: this.quoted(r), _at: r.at, _id: r.id });
     }
     if (dw) {
@@ -7313,7 +7314,7 @@ export class SpaceDO extends DurableObject<Env> {
         for (const uid of room.members) {
           const mode = loud.get(uid);
           if (uid === p.uid || told.has(uid) || mode === 'mute' || mode === 'mentions') continue;
-          if (this.memberRow(uid)?.banned === 0) this.pushChat(uid, `m:${p.ch}:${p.uid}`, p.uid, `${name}: ${text}`);
+          if (this.memberRow(uid)?.banned === 0) this.pushChat(uid, `g:${p.ch}`, p.uid, `${name}: ${text}`);
         }
       // people who chose "every message" for this room hear the rest of it too (when they are away)
       for (const [uid, mode] of loud)
@@ -7328,7 +7329,7 @@ export class SpaceDO extends DurableObject<Env> {
           this.pushChat(uid, `m:${p.ch}:${p.uid}`, p.uid, `${name}: ${text}`);
       // a room with no setting of its own is pushed to the people who asked for room messages (the "rooms" kind of push,
       // on unless they turned it off): one notification per room and person per PUSH_GAP_MS, the rest counted
-      if (!p.parent && this.pushWanted()) {
+      if (!room?.group && !p.parent && this.pushWanted()) {
         const room = p.ch === 0 ? 'ทั้งบ้าน' : (this.channels().find((c) => c.id === p.ch)?.name ?? 'แชท');
         const line = `ห้อง ${room} · ${name}: ${text}`;
         for (const r of this.sql.exec<{ uid: string }>('SELECT DISTINCT uid FROM push_subs WHERE uid != ?', p.uid)) {

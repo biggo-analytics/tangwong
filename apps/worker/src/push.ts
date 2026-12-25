@@ -17,6 +17,7 @@ const enc = new TextEncoder();
 export function pushCategory(key: string): number {
   switch (key.split(':', 1)[0]) {
     case 'd':
+    case 'g':
       return PUSH_MUTE.direct;
     case 'm':
     case 't':

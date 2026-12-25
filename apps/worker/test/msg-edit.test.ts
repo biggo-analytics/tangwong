@@ -115,3 +115,15 @@ it('search and the links tab follow the new text; a file announcement cannot be 
   expect((await find('ไม่รีบ')).map((h) => h.msg.text)).toEqual(['อ่านที่ https://example.com/new ไม่รีบ']);
   expect((await find('ไม่รีบ'))[0]?.msg.id).toBe(m.id);
 });
+
+it('an edited online mention notifies each reader once and withdrawing it clears the unread notice', async () => {
+  const x = await crew();
+  const m = await posted(x.ca, 'ประชุม');
+  x.ca.send({ t: 'msg.edit', id: m.id, text: `ประชุม <@here> <@${x.b.uid}>` });
+  for (const client of [x.cb, x.cc]) {
+    const act = await client.next('act', (r) => r.fresh?.[0]?.type === 'mention');
+    expect(act.fresh).toHaveLength(1);
+  }
+  x.ca.send({ t: 'msg.edit', id: m.id, text: 'ยกเลิกประชุม' });
+  for (const client of [x.cb, x.cc]) expect((await client.next('act')).unread).toBe(0);
+});
