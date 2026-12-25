@@ -34,29 +34,6 @@ async function panTo(page: Page, cv: Locator, tx: number, ty: number) {
   }
 }
 
-/** Pan until a map tile is in the middle of the part of the canvas the side panel leaves free. */
-async function centerOn(page: Page, cv: Locator, tx: number, ty: number) {
-  const box = (await cv.boundingBox())!;
-  const goal = { x: box.x + (box.width - 330) / 2, y: box.y + box.height / 2 };
-  for (let i = 0; i < 60; i++) {
-    const p = await tilePt(cv, tx, ty);
-    const key =
-      p.x < goal.x - 25
-        ? 'ArrowLeft'
-        : p.x > goal.x + 25
-          ? 'ArrowRight'
-          : p.y < goal.y - 25
-            ? 'ArrowUp'
-            : p.y > goal.y + 25
-              ? 'ArrowDown'
-              : null;
-    if (!key) return;
-    await page.keyboard.down(key);
-    await page.waitForTimeout(60);
-    await page.keyboard.up(key);
-  }
-}
-
 /** Land made over a second connection of the owner (drawing land by hand is covered by rooms.spec). */
 async function addLand(page: Page, x: number, y: number, w: number, h: number) {
   await page.evaluate(
@@ -208,29 +185,34 @@ test('prefab rooms: all seven templates place, look right, and the furniture is 
   await expect(cv).toHaveAttribute('data-ghost', '');
   await a.mouse.move(500, 400);
   for (let i = 0; i < 12; i++) {
-    const sc = Number((await cv.getAttribute('data-view'))!.split(',')[2]);
+    const sc = Number((await settledView(cv)).split(',')[2]);
     if (sc >= 1.9) break;
     await a.mouse.wheel(0, -60);
-    await a.waitForTimeout(200);
   }
 
   // furniture is ordinary: in decorate mode the first piece of the first room drags to a new spot, a friend sees it
   await panel.getByRole('button', { name: 'เสร็จ' }).click();
   await houseTool(a, 'แต่งบ้าน');
+  await expect(cv).toHaveAttribute('data-decor-mode', '1');
   const first = prefabById('office-8')!.pieces[0]!;
-  await centerOn(a, cv, 61 + 9, 2 + 7);
-  const before = (await cv.getAttribute('data-decor-first'))!;
-  expect(before).toBe(`${61 * 16 + first.dx},${2 * 16 + first.dy}`);
-  const c = await tilePt(cv, 0, 0);
-  const sx = c.left + (61 * 16 + first.dx + 3) * c.sc;
-  const sy = c.top + (2 * 16 + first.dy - 8) * c.sc;
-  await a.mouse.move(sx, sy);
+  const x = 61 * 16 + first.dx;
+  const y = 2 * 16 + first.dy;
+  await expect(cv).toHaveAttribute('data-decor-first', `${x},${y}`);
+  // At high zoom the first desk can be off screen even with the room centred. Aim at the exposed strip of
+  // desk between the monitor and the chair, then wait for the canvas to receive the pointer at that spot.
+  const tx = (x + Math.floor(first.w / 2)) / 16 - 0.5;
+  const ty = (y - 8) / 16 - 0.5;
+  await panTo(a, cv, tx, ty);
+  const grab = await tilePt(cv, tx, ty);
+  const box = (await cv.boundingBox())!;
+  await cv.hover({ position: { x: grab.x - box.x, y: grab.y - box.y } });
   await a.mouse.down();
-  await a.mouse.move(sx, sy - 24 * c.sc, { steps: 6 });
+  await a.mouse.move(grab.x, grab.y - 24 * grab.sc, { steps: 6 });
+  await expect(cv).toHaveAttribute('data-decor-ghost', 'ok');
   await a.mouse.up();
-  // (a desk with a monitor on it moves up, where its foot is free; the monitor stays where it was as its own piece)
-  await expect(cv).toHaveAttribute('data-decor-first', `${61 * 16 + first.dx},${2 * 16 + first.dy - 24}`);
-  await expect(cvB).toHaveAttribute('data-decor-first', `${61 * 16 + first.dx},${2 * 16 + first.dy - 24}`);
+  // The desk moves up, leaving its monitor as an independent piece.
+  await expect(cv).toHaveAttribute('data-decor-first', `${x},${y - 24}`);
+  await expect(cvB).toHaveAttribute('data-decor-first', `${x},${y - 24}`);
   await expect(cv).toHaveAttribute('data-decor', String(pieces));
   expect(errors).toEqual([]);
 });
