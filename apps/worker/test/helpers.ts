@@ -149,7 +149,6 @@ const schemaBefore = {
   moveFused: 32,
   boardCards: 36,
   openChannels: 38,
-  openChannels: 38,
   groupChats: 40,
 } as const;
 
