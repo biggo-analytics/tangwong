@@ -650,6 +650,8 @@ kbd {
   display: block;
   touch-action: none;
   cursor: pointer;
+  /* nothing scrolls it: this is how the engine reads the safe area (world/hud-room.ts) */
+  scroll-padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
 }
 .loc {
   position: absolute;
