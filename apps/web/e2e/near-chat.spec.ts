@@ -43,6 +43,8 @@ test('chat to the people nearby: own list, who it reaches, empty state, nothing 
   await expect(chatB.locator('ol').getByText('กระซิบข้างๆ')).toBeVisible();
 
   // B walks out of range: A sees nobody near and cannot send
+  // the composer holds the focus after the switch; arrow keys must reach the map
+  await b.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   const [bx] = await me(cvB);
   await walk(b, cvB, 'ArrowRight', (x) => x >= bx + 260, 25_000);
   await expect(nearBtn).toHaveText(/คนใกล้ ๆ · 0/);

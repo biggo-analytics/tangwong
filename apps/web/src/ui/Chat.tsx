@@ -1462,9 +1462,9 @@ export function ChatPanel({
             </ol>
             {nearView && <NearTo people={reach} pid={pidOf} />}
             <Composer
-              key={key}
+              key={nearView ? 'room:0:near' : key}
               house={house}
-              draftKey={key ?? ''}
+              draftKey={nearView ? 'room:0:near' : (key ?? '')}
               label="ข้อความ"
               placeholder={
                 isDm

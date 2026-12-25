@@ -246,8 +246,10 @@ export function Composer(props: {
 
   const submit = async () => {
     const t = text.trim();
-    if ((!t && !files.length) || sending || props.blocked) return;
-    if (files.length) {
+    // where files cannot be attached (the nearby view), staged ones are never sent
+    const staged = props.attach ? files : [];
+    if ((!t && !staged.length) || sending || props.blocked) return;
+    if (staged.length) {
       // the files go up first (each is announced), then the words
       setSending(true);
       const current = () => drafts.get(props.draftKey)?.files === files;
