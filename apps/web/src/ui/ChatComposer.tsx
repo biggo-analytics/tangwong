@@ -275,7 +275,7 @@ export function Composer(props: {
   const cands = candidates();
   const active = mention ? Math.min(mention.idx, cands.length - 1) : -1;
   useLayoutEffect(() => {
-    mentionList.current?.children[active]?.scrollIntoView({ block: 'nearest' });
+    document.getElementById(`${mentionId}-${active}`)?.scrollIntoView({ block: 'nearest' });
   }, [active, mention?.q]);
   return (
     <div class="composer">
