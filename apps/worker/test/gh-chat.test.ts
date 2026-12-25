@@ -1,6 +1,7 @@
 import { env, runInDurableObject } from 'cloudflare:test';
 import type { FeedHit, SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
+import { migrateHouse } from '../src/space-schema';
 import { type Client, connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
 
 const open = (id: string, cookie: string) => connect<SpaceServerMsg>(`/api/houses/${id}/ws`, cookie);
@@ -240,4 +241,19 @@ it('shows the cards of several chat rooms in a meeting room, to those who may re
   };
   expect((await page(ca)).sort()).toEqual(['dev', 'ops']);
   expect(await page(cb)).toEqual(['dev']);
+});
+
+it('gives an older house the new tables when its object wakes', async () => {
+  const a = await signup('เจ้าของ5');
+  const { id } = await newHouse(a.cookie);
+  const left = await runInDurableObject(stub(id), (_i, s) => {
+    // a house made before ADR 0038 has none of the three tables; waking runs the schema again
+    for (const t of ['gh_house_repos', 'gh_chat_feeds', 'gh_chat_cards']) s.storage.sql.exec(`DROP TABLE ${t}`);
+    migrateHouse(s.storage);
+    return s.storage.sql
+      .exec<{ name: string }>("SELECT name FROM sqlite_master WHERE name LIKE 'gh\\_%' ESCAPE '\\' ORDER BY name")
+      .toArray()
+      .map((r) => r.name);
+  });
+  expect(left).toEqual(expect.arrayContaining(['gh_chat_cards', 'gh_chat_feeds', 'gh_house_repos']));
 });
