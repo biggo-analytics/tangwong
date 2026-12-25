@@ -81,16 +81,30 @@ describe('TaskStore', () => {
     ]);
   });
 
-  it('gives a split-off card its person and date when the new card arrives', () => {
-    ws.receive(board());
-    store.me = 'u1';
-    store.addCardWith(10, 'Split', 100, { who: ['u2'], due: '2027-01-08' });
-    ws.receive({ v: 1, t: 'tk.card', card: card(103, 10, 'a3', { title: 'Split', by: 'u9' }) }); // someone else's card with the same title: untouched
-    ws.receive({ v: 1, t: 'tk.card', card: card(104, 10, 'a4', { title: 'Split', by: 'u1' }) });
-    ws.receive({ v: 1, t: 'tk.card', card: card(104, 10, 'a4', { title: 'Split', by: 'u1', who: ['u2'] }) }); // the echo: no second edit
-    expect(sent().filter((m) => m.t === 'tk.card.edit')).toEqual([
-      { v: 1, t: 'tk.card.edit', id: 104, who: ['u2'], due: '2027-01-08' },
+  it('sends the person and date with the new card in one message', () => {
+    store.addCard(10, 'Split', 100, undefined, { who: ['u2'], due: '2027-01-08' });
+    expect(sent()).toEqual([
+      { v: 1, t: 'tk.card.add', list: 10, title: 'Split', after: 100, who: ['u2'], due: '2027-01-08' },
     ]);
+  });
+
+  it('sends list copy and sort, a filtered search and asks for my items', () => {
+    store.copyList(10, 'Copy');
+    store.sortList(10, 'due', -1);
+    store.search('', { who: ['u1'], not: { is: ['done'] } }, 'due');
+    store.loadMyItems();
+    expect(sent()).toEqual([
+      { v: 1, t: 'tk.list.copy', id: 10, name: 'Copy' },
+      { v: 1, t: 'tk.list.sort', id: 10, by: 'due', dir: -1 },
+      { v: 1, t: 'tk.search', f: { who: ['u1'], not: { is: ['done'] } }, sort: 'due' },
+      { v: 1, t: 'tk.items.mine' },
+    ]);
+    ws.receive({
+      v: 1,
+      t: 'tk.myitems',
+      items: [{ board: 1, card: 100, check: 5, item: 6, text: 'x', due: '', done: false }],
+    });
+    expect(store.myItems.value?.length).toBe(1);
   });
 
   it('keeps boards, a board snapshot and orders lists and cards by pos', () => {
@@ -191,18 +205,19 @@ describe('TaskStore', () => {
     expect(store.open.value).toEqual({});
   });
 
-  it("opens only the board I asked for: same name, me as admin, not someone else's", () => {
+  it('opens only the board I asked for, matched by my ref, never one someone else made', () => {
     ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1)] });
     store.addBoard('Mine', {}, ['A', 'B']);
+    const ref = sent().at(-1).ref;
+    expect(ref).toMatch(/^r/);
     ws.sent = [];
-    // someone else's new board arrives first: ignored
-    ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1), { ...sum(2), name: 'Theirs' }] });
+    // someone else's new board: only the broadcast list arrives, and a created message carrying another ref is ignored
+    ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1), { ...sum(2), name: 'Mine' }] });
+    ws.receive({ v: 1, t: 'tk.board.created', board: 2, ref: 'other' });
+    ws.receive({ v: 1, t: 'tk.board.created', board: 2 });
     expect(sent()).toEqual([]);
     expect(store.created.value).toBeNull();
-    // a same-named board where I am only a member: ignored too
-    ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1), sum(2), { ...sum(3), name: 'Mine', role: 'member' }] });
-    expect(sent()).toEqual([]);
-    ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1), sum(2), sum(3), { ...sum(4), name: 'Mine' }] });
+    ws.receive({ v: 1, t: 'tk.board.created', board: 4, ref });
     expect(sent()).toEqual([
       { v: 1, t: 'tk.open', board: 4 },
       { v: 1, t: 'tk.list.add', board: 4, name: 'A' },
@@ -212,16 +227,17 @@ describe('TaskStore', () => {
   });
 
   it('forgets the board it was waiting for after an error or a reconnect', () => {
-    ws.receive({ v: 1, t: 'tk.boards', boards: [] });
     store.addBoard('Mine', {}, ['A']);
+    const r1 = sent().at(-1).ref;
     ws.receive({ v: 1, t: 'error', code: 'tk_limit' });
     ws.sent = [];
-    ws.receive({ v: 1, t: 'tk.boards', boards: [{ ...sum(9), name: 'Mine' }] });
-    expect(sent()).toEqual([]);
+    ws.receive({ v: 1, t: 'tk.board.created', board: 9, ref: r1 });
     store.addBoard('Again', {});
+    const r2 = sent().at(-1).ref;
     store.reset();
     ws.sent = [];
-    ws.receive({ v: 1, t: 'tk.boards', boards: [{ ...sum(10), name: 'Again' }] });
+    ws.receive({ v: 1, t: 'tk.board.created', board: 10, ref: r2 });
     expect(sent()).toEqual([]);
+    expect(store.created.value).toBeNull();
   });
 });

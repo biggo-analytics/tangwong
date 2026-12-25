@@ -35,7 +35,6 @@ export function bind(store: TaskStore, uid: string, people: { uid: string; name:
   S = store;
   if (current.peek() !== store) current.value = store;
   ME = uid;
-  store.me = uid;
   roster.value = people;
 }
 export const tk = (): TaskStore => S as TaskStore;

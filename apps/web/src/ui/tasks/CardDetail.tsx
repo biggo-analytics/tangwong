@@ -463,7 +463,7 @@ function Checklist({ b, k }: { b: Board; k: Card }) {
                   type="button"
                   class="btn sm primary"
                   onClick={() => {
-                    tk().addCardWith(n(k.col), it.t.slice(0, 200), n(k.id), {
+                    tk().addCard(n(k.col), it.t.slice(0, 200), n(k.id), undefined, {
                       ...(it.who ? { who: [it.who] } : {}),
                       ...(it.due ? { due: it.due } : {}),
                     });

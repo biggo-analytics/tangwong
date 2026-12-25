@@ -12,6 +12,7 @@ import type {
   TkChecklist,
   TkComment,
   TkField,
+  TkFile,
   TkItem,
   TkLabel,
   TkList,
@@ -20,6 +21,18 @@ import type {
   TkNotice,
   TkNoticeKind,
 } from '@tangwong/protocol';
+
+export type TkMyItem = Extract<TaskServerMsg, { t: 'tk.myitems' }>['items'][number];
+type SearchKeys = {
+  who?: string[];
+  label?: number[];
+  board?: number[];
+  list?: number[];
+  has?: ('due' | 'desc' | 'att' | 'check' | 'who' | 'label' | 'comment' | 'cover')[];
+  is?: ('done' | 'open' | 'overdue' | 'archived' | 'tpl')[];
+};
+/** The filter of `tk.search`: any-of inside one key, all-of across keys, `not` turns it round. */
+export type TkSearchFilter = SearchKeys & { from?: string; to?: string; not?: SearchKeys };
 
 export type TkSend = (msg: { t: string; [k: string]: unknown }) => void;
 
@@ -43,6 +56,9 @@ export interface TkDetail {
   comTotal: number;
   log: TkLogEntry[];
   watching: boolean;
+  /** Names of people who left the house but whose comments and history stay. */
+  former: Record<string, string>;
+  files: TkFile[];
 }
 
 /** Order by the fractional `pos` (plain string compare, as the server makes them). */
@@ -72,15 +88,12 @@ export class TaskStore {
   /** The newest `tk_*` error code, for a toast. */
   readonly error = signal<string | null>(null);
 
-  /** A board I asked for: the list that follows is not mine unless it has this name and I am its admin. */
-  private wantNew: { name: string; lists: string[] } | null = null;
+  /** Boards I asked for, by the `ref` the server echoes in `tk.board.created`, with the lists to make in each. */
+  private wantNew = new Map<string, string[]>();
+  /** The checklist items given to me, across boards (`tk.items.mine`). */
+  readonly myItems = signal<TkMyItem[] | null>(null);
   /** Checklist items waiting for the card's checklist to exist (one checklist per card in the screen for now). */
   private pendingItems = new Map<number, string[]>();
-  /** Cards just asked for whose person and date follow once the new card arrives (a checklist item split off). */
-  private pendingCards: { list: number; title: string; edit: Record<string, unknown>; at: number }[] = [];
-  /** My uid (set by the screen): a pending edit only ever lands on a card I created. */
-  me = '';
-
   constructor(private readonly out: TkSend) {}
 
   /** Send any `tk.*` message (the UI builds the rest of them: labels, fields, checks, members, archive). */
@@ -96,9 +109,8 @@ export class TaskStore {
   reset() {
     const ids = Object.keys(this.open.value).map(Number);
     const card = this.detail.value?.card;
-    this.wantNew = null;
+    this.wantNew.clear();
     this.pendingItems.clear();
-    this.pendingCards = [];
     this.open.value = {};
     this.detail.value = null;
     this.send({ t: 'tk.boards' });
@@ -119,8 +131,7 @@ export class TaskStore {
     if (m.t === 'error') {
       const code = (m as unknown as { code?: string }).code;
       if (code?.startsWith('tk_')) {
-        this.wantNew = null; // what I asked for was refused
-        this.pendingCards = [];
+        this.wantNew.clear(); // what I asked for was refused
         this.error.value = code;
         return true;
       }
@@ -129,20 +140,22 @@ export class TaskStore {
     if (!m.t.startsWith('tk.')) return false;
     const msg = m as TaskServerMsg;
     switch (msg.t) {
-      case 'tk.boards': {
-        const before = new Set((this.boards.value ?? []).map((b) => b.id));
+      case 'tk.boards':
         this.boards.value = msg.boards;
-        const want = this.wantNew;
-        const fresh = want && msg.boards.find((b) => !before.has(b.id) && b.name === want.name && b.role === 'admin');
-        if (fresh && this.wantNew) {
-          const { lists } = this.wantNew;
-          this.wantNew = null;
-          this.openBoard(fresh.id);
-          for (const name of lists) this.addList(fresh.id, name);
-          this.created.value = fresh.id;
-        }
+        break;
+      case 'tk.board.created': {
+        // only a board I asked for (my own `ref`) is opened: a broadcast of someone else's board never is
+        const lists = msg.ref ? this.wantNew.get(msg.ref) : undefined;
+        if (!lists) break;
+        this.wantNew.delete(msg.ref as string);
+        this.openBoard(msg.board);
+        for (const name of lists) this.addList(msg.board, name);
+        this.created.value = msg.board;
         break;
       }
+      case 'tk.myitems':
+        this.myItems.value = msg.items;
+        break;
       case 'tk.board':
         this.open.value = {
           ...this.open.value,
@@ -172,21 +185,6 @@ export class TaskStore {
         break;
       case 'tk.card': {
         const c = msg.card;
-        const st = this.open.value[c.board];
-        const known =
-          st?.cards.some((x) => x.id === c.id) ||
-          st?.templates.some((x) => x.id === c.id) ||
-          st?.archived?.cards.some((x) => x.id === c.id);
-        const now = Date.now();
-        this.pendingCards = this.pendingCards.filter((p) => now - p.at < 10_000);
-        const at =
-          known || c.arch || c.tpl || !this.me || c.by !== this.me
-            ? -1
-            : this.pendingCards.findIndex((p) => p.list === c.list && p.title === c.title);
-        if (at >= 0) {
-          const [p] = this.pendingCards.splice(at, 1);
-          if (p) this.editCard(c.id, p.edit);
-        }
         this.patch(c.board, (s) => ({
           ...(c.tpl
             ? { ...s, templates: put(s.templates, c), cards: s.cards.filter((x) => x.id !== c.id) }
@@ -222,6 +220,8 @@ export class TaskStore {
           comTotal: msg.comTotal,
           log: msg.log,
           watching: msg.watching,
+          former: msg.former ?? {},
+          files: msg.files ?? [],
         };
         break;
       }
@@ -294,21 +294,43 @@ export class TaskStore {
     this.detail.value = null;
     this.send({ t: 'tk.card.close' });
   }
-  search(q: string) {
-    this.send({ t: 'tk.search', q });
+  /** Text and/or filters; the server looks across every board I can see. */
+  search(q: string, f?: TkSearchFilter, sort?: 'active' | 'due' | 'title' | 'created', dir?: 1 | -1) {
+    this.send({
+      t: 'tk.search',
+      ...(q ? { q } : {}),
+      ...(f ? { f } : {}),
+      ...(sort ? { sort } : {}),
+      ...(dir ? { dir } : {}),
+    });
   }
-  /** `lists` are made, in order, once the board exists. */
+  loadMyItems() {
+    this.send({ t: 'tk.items.mine' });
+  }
+  copyList(id: number, name?: string) {
+    this.send({ t: 'tk.list.copy', id, ...(name ? { name } : {}) });
+  }
+  sortList(id: number, by: 'title' | 'due', dir?: 1 | -1) {
+    this.send({ t: 'tk.list.sort', id, by, ...(dir ? { dir } : {}) });
+  }
+  /** `lists` are made, in order, once the server says the board exists (`tk.board.created` with my `ref`). */
   addBoard(
     name: string,
     extra: { color?: string; vis?: 'members' | 'house'; members?: string[] } = {},
     lists: string[] = [],
   ) {
-    this.wantNew = { name, lists };
-    this.send({ t: 'tk.board.add', name, ...extra });
+    const ref = this.ref();
+    this.wantNew.set(ref, lists);
+    this.send({ t: 'tk.board.add', name, ref, ...extra });
   }
   copyBoard(from: number, name: string, cards?: boolean) {
-    this.wantNew = { name, lists: [] };
-    this.send({ t: 'tk.board.copy', from, name, ...(cards === undefined ? {} : { cards }) });
+    const ref = this.ref();
+    this.wantNew.set(ref, []);
+    this.send({ t: 'tk.board.copy', from, name, ref, ...(cards === undefined ? {} : { cards }) });
+  }
+  private refN = 0;
+  private ref() {
+    return `r${Date.now().toString(36)}${(this.refN++).toString(36)}`;
   }
   addList(board: number, name: string, after?: number | null) {
     this.send({ t: 'tk.list.add', board, name, ...(after === undefined ? {} : { after }) });
@@ -316,13 +338,21 @@ export class TaskStore {
   moveList(id: number, after: number | null) {
     this.send({ t: 'tk.list.move', id, after });
   }
-  addCard(list: number, title: string, after?: number | null, from?: number) {
-    this.send({ t: 'tk.card.add', list, title, ...(after === undefined ? {} : { after }), ...(from ? { from } : {}) });
-  }
-  /** A new card that gets its people and dates as soon as it exists (the server does not take them on `tk.card.add`). */
-  addCardWith(list: number, title: string, after: number | null | undefined, edit: Record<string, unknown>) {
-    if (Object.keys(edit).length) this.pendingCards.push({ list, title, edit, at: Date.now() });
-    this.addCard(list, title, after);
+  addCard(
+    list: number,
+    title: string,
+    after?: number | null,
+    from?: number,
+    extra: { who?: string[]; due?: string; dueTime?: string } = {},
+  ) {
+    this.send({
+      t: 'tk.card.add',
+      list,
+      title,
+      ...(after === undefined ? {} : { after }),
+      ...(from ? { from } : {}),
+      ...extra,
+    });
   }
   editCard(id: number, fields: Record<string, unknown>) {
     this.send({ t: 'tk.card.edit', id, ...fields });
