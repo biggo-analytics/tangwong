@@ -417,17 +417,16 @@ it('keeps a leaver name only while something they wrote is left', async () => {
 
 it('lists my open checklist items across boards and shows the next one on the card', async () => {
   const { a, b, ca, cb, house } = await pair();
-  const lists: Record<string, { id: number; list: number }> = {};
+  const lists: { id: number; list: number }[] = [];
   for (const name of ['งานของฉันหนึ่ง', 'งานของฉันสอง']) {
     ca.send({ t: 'tk.board.add', name, members: [b.uid], ref: name });
     const id = (await ca.next('tk.board.created', (m) => m.ref === name)).board;
     ca.send({ t: 'tk.open', board: id });
     await ca.next('tk.board');
     ca.send({ t: 'tk.list.add', board: id, name: 'ล' });
-    lists[name] = { id, list: (await ca.next('tk.list')).list.id };
+    lists.push({ id, list: (await ca.next('tk.list')).list.id });
   }
-  const one = lists['งานของฉันหนึ่ง']!;
-  const two = lists['งานของฉันสอง']!;
+  const [one, two] = lists as [(typeof lists)[number], (typeof lists)[number]];
   const make = async (list: number, title: string) => {
     ca.send({ t: 'tk.card.add', list, title });
     const k = (await ca.next('tk.card', (m) => m.card.title === title)).card;
