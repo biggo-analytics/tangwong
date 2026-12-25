@@ -244,6 +244,10 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
   (one notification per note and person per 3 minutes, counted into "new comments N"). It has its own bit in the notification
   choices. The access is checked again when a counted notification is sent: it is dropped when the note is gone or the
   person was removed.
+- Do not disturb: a person can set an end time (at most 48 hours, or until they turn it off). The house keeps that one
+  number per person (`dnd:<uid>` in `kv`), shows it to the house as part of presence, refuses rings, talk and game
+  invitations to that person and sends them no push until it ends. It is compared with the house's clock when needed,
+  so there is no timer, and it is deleted when the person leaves, is removed or erases their data.
 
 **House music (YouTube)**
 
@@ -512,6 +516,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - ส่งเฉพาะสมาชิกที่ไม่ได้เชื่อมต่อกับบ้านอยู่ในขณะนั้น เมื่อบริการแจ้งเตือนตอบ 404 หรือ 410 ระบบลบ subscription ทันที เมื่อเปลี่ยนกุญแจ subscription ที่สมัครด้วยกุญแจเดิมจะถูกลบเมื่อบ้านพยายามส่งครั้งถัดไป
 - ข้อความในห้องแชทส่งแบบเดียวกัน (หนึ่งแจ้งเตือนต่อห้องต่อคนทุก 3 นาที ไม่ส่งถึงผู้ส่งหรือคนที่ปิดเสียงห้องนั้น) ว่าเบราว์เซอร์ไหนรับหรือไม่เป็นอีกหนึ่งบิตในตัวเลือกการแจ้งเตือน ไม่มีข้อมูลใหม่ถูกเก็บ และข้อความถูกเก็บเฉพาะระหว่างรอจบช่วง 3 นาที
 - ความคิดเห็นในโน้ตหรือการตอบกลับความคิดเห็น ส่งถึงเจ้าของโน้ตหรือเจ้าของความคิดเห็นตอนไม่ได้อยู่ในบ้าน (หนึ่งแจ้งเตือนต่อโน้ตต่อคนทุก 3 นาที รวมเป็น "มีความคิดเห็นใหม่ N") มีบิตของตัวเองในตัวเลือกการแจ้งเตือน และตรวจสิทธิ์อีกครั้งตอนส่งที่รวมไว้ ทิ้งถ้าโน้ตหายหรือถูกนำออกจากบ้าน
+- ห้ามรบกวน: แต่ละคนตั้งเวลาสิ้นสุดได้ (ไม่เกิน 48 ชั่วโมง หรือจนกว่าจะปิดเอง) บ้านเก็บตัวเลขเดียวต่อคน (`dnd:<uid>` ใน `kv`) แสดงให้คนในบ้านเห็นเป็นส่วนของสถานะ ปฏิเสธการเรียก ชวนคุย และชวนเล่นเกมถึงคนนั้น และไม่ส่ง push ให้จนกว่าจะหมดเวลา ใช้เทียบกับนาฬิกาของบ้านตอนตัดสินใจ จึงไม่ต้องมี timer และลบเมื่อออกจากบ้าน ถูกนำออก หรือลบข้อมูลของฉัน
 
 **เพลงในบ้าน (YouTube)**
 

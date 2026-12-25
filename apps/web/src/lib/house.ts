@@ -78,6 +78,7 @@ import {
   voteClosedText,
 } from '@tangwong/protocol';
 import { trackEvent, trackMessage } from './analytics';
+import { dndUntil } from './dnd';
 import { LiveSocket, readMessage } from './live-socket';
 import { loanText } from './loans';
 import { plain } from './markdown';
@@ -541,6 +542,8 @@ export class HouseSession {
   onGameInvite?: (from: number, table: string, op: 'ask' | 'yes' | 'no' | 'end') => void;
   /** My game invitation was refused: `invite_wait` (seconds left in `reason`), `no_target` or `no_table`. */
   onInviteError?: (code: string, reason?: string) => void;
+  /** My ring, call or invitation was refused: that person asked not to be disturbed until this time. */
+  onDndRefused?: (until: number) => void;
   onLeave?: (sid: number) => void;
   /** Called when a reconnected socket receives a new session id (stale P2P links from the old sid must be dropped). */
   onReset?: () => void;
@@ -1133,6 +1136,7 @@ export class HouseSession {
           });
         this.joined = true;
         this.binPen = m.bin === true;
+        dndUntil.value = m.dnd ?? 0;
         const prevSid = this.sid.peek();
         batch(() => {
           this.ents.clear();
@@ -1212,6 +1216,8 @@ export class HouseSession {
         return;
       case 'state': {
         const e = this.ents.get(m.sid);
+        // my own do-not-disturb, changed here or on another tab or device (I am not in `ents`)
+        if (m.dnd !== undefined && (m.sid === this.sid.peek() || e?.uid === this.uid)) dndUntil.value = m.dnd;
         if (!e) return;
         const { v: _v, t: _t, sid: _s, ...st } = m;
         Object.assign(e, st);
@@ -1789,6 +1795,7 @@ export class HouseSession {
         if (m.code === 'poke_wait' || m.code === 'no_target') this.onPokeError?.(m.code, m.reason);
         if (m.code === 'invite_wait' || m.code === 'no_target' || m.code === 'no_table')
           this.onInviteError?.(m.code, m.reason);
+        if (m.code === 'dnd') this.onDndRefused?.(Number(m.reason) || 0);
         if (m.code === 'layout_invalid') this.onLayoutError?.(m.reason ?? '');
         if (m.code === 'mt_knock_wait' || m.code === 'mt_not_locked') this.meetKnocked.value = null;
         if (OWN_ERRORS.has(m.code)) this.onOwnError?.(m.code, m.reason);

@@ -11,6 +11,7 @@ import { OfficeActionSchema, type OfficeView } from './office';
 
 export * from './activity';
 export * from './chat-notify';
+export * from './dnd';
 export * from './office';
 
 import { type BotStyle, BotStyleSchema, type RulesShape, type ThrowItem, ThrowItemSchema } from '@tangwong/game-sdk';
@@ -837,6 +838,12 @@ export const SpaceClientSchema = v.variant('t', [
   }),
   /** "เรียก": ask someone, with a chime that rings even in focus mode, to come and talk. One per sender and target per POKE_GAP_MS. */
   v.object({ v: V, t: v.literal('poke'), to: sid }),
+  /** Do not disturb until this time (ms since the epoch; 0 turns it off, DND_FOREVER until I turn it off). */
+  v.object({
+    v: V,
+    t: v.literal('dnd'),
+    until: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(4_102_444_800_000)),
+  }),
   /** The quiet answer to a poke: `ack` means "got it" (รับทราบ); without it "เดี๋ยวก่อน" (not now, older screens). Only passed on if that person poked me lately. */
   v.object({ v: V, t: v.literal('poke.reply'), to: sid, ack: v.optional(v.boolean()) }),
   /** One-to-one talk: ask someone, answer yes or no, or hang up. The house only passes it on. */
@@ -1159,6 +1166,8 @@ export interface PeerInfo {
   carry: string;
   /** The voice effect they speak with ('' or missing for none); the badge next to their name. */
   fx?: '' | VoiceFx;
+  /** When do-not-disturb ends (ms since the epoch); missing or in the past means off. Old clients ignore it. */
+  dnd?: number;
 }
 export interface SharedFile {
   id: string;
@@ -1469,6 +1478,8 @@ export type SpaceServerMsg =
       net?: true;
       /** This server understands the binary pen frames (pen.ts); older servers leave it out. */
       bin?: true;
+      /** When this person's do-not-disturb ends (left out when it is off). */
+      dnd?: number;
       sid: number;
       house: HouseInfo;
       role: Role;
@@ -1542,6 +1553,7 @@ export type SpaceServerMsg =
       | 'pose'
       | 'carry'
       | 'fx'
+      | 'dnd'
     >)
   | { v: 1; t: 'throw'; from: number; to: number; item: ThrowItem }
   | { v: 1; t: 'emote'; sid: number; e: Emote }
