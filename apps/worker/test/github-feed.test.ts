@@ -20,7 +20,10 @@ it('keeps one GitHub card per PR or run in the room chat, updates it in place, c
     const space = o as unknown as {
       feedOn: (zone: string) => boolean;
       githubFeed: (zone: string, h: FeedHit) => void;
-      meetChat: (zone: string) => { msgs: { id: number; uid: string; card?: { state: string; lines?: string[] } }[] };
+      meetChat: (
+        zone: string,
+        viewer: string,
+      ) => { msgs: { id: number; uid: string; card?: { state: string; lines?: string[] } }[] };
     };
     // the connection to GitHub is operator configuration; here the room is simply treated as connected
     space.feedOn = () => true;
@@ -31,7 +34,7 @@ it('keeps one GitHub card per PR or run in the room chat, updates it in place, c
     space.githubFeed('meet', hit({ ref: `ci:${sha}`, lines: ['a.spec'] }));
     space.githubFeed('meet', hit({ ref: `ci:${sha}`, lines: ['b.spec'] }));
     expect(rows()).toHaveLength(1);
-    const msgs = space.meetChat('meet').msgs;
+    const msgs = space.meetChat('meet', a.uid).msgs;
     expect(msgs).toHaveLength(1);
     expect(msgs[0]).toMatchObject({ uid: 'sys:github', card: { state: 'bad', lines: ['a.spec', 'b.spec'] } });
     // a failure on another branch is filtered out by the default mode (main + PRs)

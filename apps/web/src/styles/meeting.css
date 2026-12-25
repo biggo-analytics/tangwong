@@ -1412,3 +1412,16 @@
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+.mchat-list li.gcard,
+.mchat-list li.gcard .gcard-body p,
+.mchat-list li.gcard .gcard-body li,
+.mchat-list li.gcard header b {
+  color: var(--ink);
+}
+.mchat-list li.gcard header time,
+.mchat-list li.gcard .gcard-body p {
+  color: var(--ink-2);
+}
+.mchat-list li.gcard .gacts a {
+  color: var(--accent);
+}

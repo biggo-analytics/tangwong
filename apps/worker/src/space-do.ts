@@ -5594,11 +5594,14 @@ export class SpaceDO extends DurableObject<Env> {
         FEED_CARDS_KEPT,
       );
     }
-    this.toRoom(
-      { v: 1, t: 'mt.chat.card', msg: { id, uid: 'sys:github', name: 'GitHub', text, at: now, card } },
-      undefined,
-      zone,
+    // only the sockets of people the room's project is open to, checked now: being in the room is not enough
+    const live = JSON.stringify(
+      this.zoned(
+        { v: 1, t: 'mt.chat.card', msg: { id, uid: 'sys:github', name: 'GitHub', text, at: now, card } },
+        zone,
+      ),
     );
+    for (const { ws, p } of this.peers()) if (p.zone === zone && this.feedMember(p.uid, zone)) this.sendRaw(ws, live);
     this.feedNotify(zone, hit, card);
   }
 
@@ -5617,7 +5620,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (feedFailure(card) && hit.actor) {
       const login = hit.actor.toLowerCase();
       const who = readProject(this.sql, zone).identities.find((i) => i.github.toLowerCase() === login)?.uid;
-      if (who && this.feedMembers([who]).length)
+      if (who && this.feedMembers([who]).length && this.feedMember(who, zone))
         this.tellUser(who, () => ({
           v: 1,
           t: 'feed.notice',
@@ -5700,12 +5703,15 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   /** One page of a meeting room's chat, oldest first: the newest messages, or those just before message `before`. */
-  private meetChat(zone: string, before?: number): { msgs: MeetChat[]; more: boolean } {
+  private meetChat(zone: string, viewer: string, before?: number): { msgs: MeetChat[]; more: boolean } {
+    // GitHub cards show only to people the room's project is open to, checked now; the others see nothing of them
+    const cards = this.feedMember(viewer, zone) ? 1 : 0;
     const rows = this.sql
       .exec<Plain<Omit<MeetChat, 'card'>> & { card: string | null }>(
-        'SELECT id, uid, name, text, at, card FROM meet_chat WHERE room = ? AND id < ? ORDER BY id DESC LIMIT ?',
+        "SELECT id, uid, name, text, at, card FROM meet_chat WHERE room = ? AND id < ? AND (? = 1 OR uid != 'sys:github') ORDER BY id DESC LIMIT ?",
         zone,
         before ?? Number.MAX_SAFE_INTEGER,
+        cards,
         MEET_CHAT_PAGE + 1,
       )
       .toArray();
@@ -6151,7 +6157,7 @@ export class SpaceDO extends DurableObject<Env> {
             {
               v: 1,
               t: 'mt.chats',
-              ...this.meetChat(zone, m.before),
+              ...this.meetChat(zone, me.uid, m.before),
               ...(m.before !== undefined ? { older: true } : {}),
             },
             zone,
