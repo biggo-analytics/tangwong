@@ -4,13 +4,13 @@ import type { VoiceFx as FxId } from '@tangwong/protocol';
 export type VoiceFx = '' | FxId;
 
 /** The choices in the voice settings, in the order they are shown (3 x 2). */
-export const VOICE_FX_OPTIONS: { id: VoiceFx; name: string; icon: string }[] = [
-  { id: '', name: 'ปกติ', icon: '🙂' },
-  { id: 'robot', name: 'หุ่นยนต์', icon: '🤖' },
-  { id: 'high', name: 'เสียงเล็ก', icon: '🐿️' },
-  { id: 'low', name: 'เสียงใหญ่', icon: '🐻' },
-  { id: 'radio', name: 'วิทยุ', icon: '📻' },
-  { id: 'echo', name: 'ก้อง', icon: '⛰️' },
+export const VOICE_FX_OPTIONS: { id: VoiceFx; name: string; icon: string; line: string }[] = [
+  { id: '', name: 'ปกติ', icon: '🙂', line: 'fxNormal' },
+  { id: 'robot', name: 'หุ่นยนต์', icon: '🤖', line: 'fxRobot' },
+  { id: 'high', name: 'เสียงเล็ก', icon: '🐿️', line: 'fxUp' },
+  { id: 'low', name: 'เสียงใหญ่', icon: '🐻', line: 'fxDown' },
+  { id: 'radio', name: 'วิทยุ', icon: '📻', line: 'fxRadio' },
+  { id: 'echo', name: 'ก้อง', icon: '⛰️', line: 'fxEcho' },
 ];
 
 export function fxName(fx: VoiceFx): string {

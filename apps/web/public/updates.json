@@ -1,5 +1,18 @@
 [
   {
+    "id": "voice-settings-look",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "หน้าตั้งค่าเสียงและกล้องใหม่ แบ่งเป็นกลุ่ม",
+      "แบ่งเป็นอุปกรณ์ เสียงรอบตัว เสียงของฉัน วงเสียง และประหยัด ไมค์กับกล้องแสดงชื่ออุปกรณ์ที่ใช้อยู่ ตัดเสียงรบกวนเป็นปุ่มสามช่อง เปลี่ยนเสียงใช้ไอคอนเส้นแทนอีโมจิ ตัวเลือกเหมือนเดิม"
+    ],
+    "en": [
+      "A new, grouped voice and camera settings panel",
+      "Sorted into devices, around you, my voice, voice circle and saving. Mic and camera show the device in use, noise cancelling is a three-part control, and voice effects use line icons instead of emoji. Every choice works as before."
+    ]
+  },
+  {
     "id": "tour-focus-ring",
     "day": null,
     "kind": "fixed",
