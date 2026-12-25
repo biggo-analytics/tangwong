@@ -98,6 +98,7 @@ import {
 import { ChatDrafts } from './pending';
 import { sendQuality } from './quality';
 import { toast } from './store';
+import { TaskStore } from './tasks';
 import { randomKey, storeGet, storeSet } from './util';
 import { voiceLog } from './voicecheck';
 
@@ -259,6 +260,8 @@ export class HouseSession {
   readonly role = signal<Role>('member');
   readonly sid = signal(0);
   readonly roster = signal<PeerInfo[]>([]);
+  /** The task boards (ADR 0038): every `tk.*` message and `tk_*` error goes to this store. */
+  readonly tasks = new TaskStore((m) => this.send(m as unknown as OutMsg));
   readonly chat = signal<ChatMsg[]>([]);
   /** Chat rooms this person can see, and the messages of each room once it was opened. */
   readonly channels = signal<Channel[]>([]);
@@ -1101,6 +1104,7 @@ export class HouseSession {
   }
 
   private handle(m: SpaceServerMsg) {
+    if (this.tasks.handle(m)) return;
     switch (m.t) {
       case 'office.view':
         this.office.value = m.view;
@@ -1131,6 +1135,7 @@ export class HouseSession {
             ms: Math.min(60000, Math.max(0, Math.round(performance.now() - this.attemptAt))),
             reconnect: this.joined,
           });
+        if (this.joined) this.tasks.reset();
         this.joined = true;
         this.binPen = m.bin === true;
         const prevSid = this.sid.peek();

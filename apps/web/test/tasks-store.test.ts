@@ -1,6 +1,6 @@
+import type { TkBoardSummary, TkCard } from '@tangwong/protocol';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { TaskStore } from '../src/lib/tasks';
-import type { TkBoardSummary, TkCard } from '../src/lib/tasks-types';
 import { FakeWebSocket } from './fake-ws';
 
 const sum = (id: number): TkBoardSummary => ({

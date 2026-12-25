@@ -19,7 +19,7 @@ import type {
   TkMember,
   TkNotice,
   TkNoticeKind,
-} from './tasks-types';
+} from '@tangwong/protocol';
 
 export type TkSend = (msg: { t: string; [k: string]: unknown }) => void;
 
