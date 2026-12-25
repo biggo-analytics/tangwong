@@ -130,8 +130,8 @@ test('turning on notifications: a test push, then a private message only while a
 
   // B turns it on from the bell
   const pop = await openPushSettings(b);
-  await expect(pop.getByText('คนที่ตอบหรือกล่าวถึงคุณ และเรื่องยืมชิป', { exact: false })).toBeVisible();
-  await pop.getByLabel('แจ้งเตือนตอนไม่ได้เปิดบ้าน').check();
+  await expect(pop.getByText('เด้งขึ้นแม้ไม่ได้เปิดบ้าน · บ้านนี้เท่านั้น')).toBeVisible();
+  await pop.getByLabel('แจ้งเตือนบนเครื่องนี้').check();
   await expect(b.getByText('เปิดแจ้งเตือนในเครื่องนี้แล้ว')).toBeVisible();
   // the browser subscribed with the server's key
   const sub = await b.evaluate(() => JSON.parse(localStorage.getItem('e2e-sub') ?? 'null'));
@@ -183,8 +183,8 @@ test('turning on notifications: a test push, then a private message only while a
   await b.goto(`/h/${house}`);
   await expect(b.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   await openPushSettings(b);
-  await expect(pop.getByLabel('แจ้งเตือนตอนไม่ได้เปิดบ้าน')).toBeChecked();
-  await pop.getByLabel('แจ้งเตือนตอนไม่ได้เปิดบ้าน').uncheck();
+  await expect(pop.getByLabel('แจ้งเตือนบนเครื่องนี้')).toBeChecked();
+  await pop.getByLabel('แจ้งเตือนบนเครื่องนี้').uncheck();
   await expect(b.getByText('ปิดแจ้งเตือนในเครื่องนี้แล้ว')).toBeVisible();
   await expect(pop.getByRole('button', { name: 'ส่งทดสอบ' })).toHaveCount(0);
   await b.goto('/');
@@ -217,7 +217,7 @@ test('says in Thai why a browser cannot be notified', async ({ browser }) => {
     'บ้านไอแพด',
   );
   await expect(ipad.getByText(/ต้องเพิ่มตั้งวงลงหน้าจอโฮมก่อน/)).toBeVisible();
-  await expect(ipad.getByLabel('แจ้งเตือนตอนไม่ได้เปิดบ้าน')).toHaveCount(0);
+  await expect(ipad.getByLabel('แจ้งเตือนบนเครื่องนี้')).toHaveCount(0);
   // a browser without a push service (Firefox in a private window)
   const none = await open('delete window.PushManager;', 'บ้านส่วนตัว');
   await expect(none.getByText(/เบราว์เซอร์นี้รับแจ้งเตือนไม่ได้/)).toBeVisible();

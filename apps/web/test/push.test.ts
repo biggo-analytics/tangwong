@@ -362,7 +362,7 @@ it('offers individual choices only after opt-in and rolls the checkbox back if s
     expect(inputs()[2]!.checked).toBe(true);
     expect(pushMuted(house)).toBe(1);
     // room messages: on for someone who turned push on, and the switch keeps the "rooms" bit (and the hide-text bit)
-    expect(root.textContent).toContain('แจ้งเตือนข้อความในห้องบนมือถือ');
+    expect(root.textContent).toContain('ข้อความในห้องแชท');
     expect(inputs()[3]!.checked).toBe(true);
     act(() => inputs()[3]!.click());
     await vi.waitFor(() => expect(pushMuted(house)).toBe(1 | PUSH_MUTE.rooms));

@@ -8297,3 +8297,119 @@ body.pen-page .dock {
   font-size: 11px;
   line-height: 1;
 }
+
+/* notification settings: a hero switch, then grouped cards of rows (icon, bold label, one-line hint) */
+.bp-set {
+  gap: 10px;
+}
+.nshero,
+.nscard {
+  background: var(--card-2);
+  border-radius: 14px;
+}
+.nshero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 14px;
+  box-sizing: border-box;
+  background: var(--leaf-soft);
+}
+.nshero.warn {
+  align-items: flex-start;
+}
+.pushsw {
+  gap: 10px;
+}
+.nsgrp {
+  width: 100%;
+}
+.nsgrp h6 {
+  margin: 4px 4px 6px;
+  font: 700 12px var(--f-body);
+  color: var(--ink-2);
+}
+.nscard {
+  overflow: hidden;
+}
+.nsrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  padding: 8px 14px;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+.nsrow + .nsrow {
+  border-top: 1px solid var(--line);
+}
+.nsic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--ink);
+}
+.nsic .pxi {
+  width: 18px;
+  height: 18px;
+}
+.nsic.t-accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.nsic.t-leaf {
+  background: var(--leaf-soft);
+  color: var(--leaf);
+}
+.nshero .nsic.t-leaf {
+  background: var(--card);
+}
+.nsic.t-sun {
+  background: var(--hud-focus-bg);
+  color: var(--hud-focus-ink);
+}
+.nsic.t-plain {
+  background: var(--card);
+  color: var(--ink-2);
+}
+.nst {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.nst b {
+  font-size: 14px;
+}
+.nst small {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+.tg.big {
+  width: 48px;
+  height: 28px;
+  border-radius: 14px;
+}
+.tg.big::after {
+  width: 22px;
+  height: 22px;
+}
+.tg.big:checked::after {
+  transform: translateX(20px);
+}
+.nstest {
+  align-self: flex-start;
+  min-height: 44px;
+}
+
+.nsic.t-lav {
+  background: var(--lav);
+}
