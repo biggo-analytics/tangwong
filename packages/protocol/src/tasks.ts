@@ -121,6 +121,16 @@ export const TaskClientSchemas = [
   v.object({ v: V, t: v.literal('tk.list.add'), board: id, name: text(TK_NAME_MAX), after }),
   v.object({ v: V, t: v.literal('tk.list.edit'), id, name: text(TK_NAME_MAX) }),
   v.object({ v: V, t: v.literal('tk.list.move'), id, after }),
+  /** A copy of a list with its live cards (not the archived ones), placed after `after` (default: right after the original). */
+  v.object({ v: V, t: v.literal('tk.list.copy'), id, name: v.optional(text(TK_NAME_MAX)), after }),
+  /** Put the live cards of a list in order, once: by title or due date (cards with no date last), `dir` -1 reverses. */
+  v.object({
+    v: V,
+    t: v.literal('tk.list.sort'),
+    id,
+    by: v.picklist(['title', 'due']),
+    dir: v.optional(v.picklist([1, -1])),
+  }),
   v.object({ v: V, t: v.literal('tk.list.archive'), id }),
   v.object({ v: V, t: v.literal('tk.list.restore'), id }),
   v.object({ v: V, t: v.literal('tk.list.del'), id }),

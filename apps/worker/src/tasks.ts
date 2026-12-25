@@ -15,6 +15,7 @@ import {
   TK_MAX_LISTS,
   TK_MAX_OPEN,
   TK_MAX_OPTIONS,
+  TK_NAME_MAX,
   type TkBoardSummary,
   type TkCard,
   type TkChecklist,
@@ -239,8 +240,28 @@ export class TaskBoards {
       for (const card of this.faces(ids)) this.tell(board, { v: 1, t: 'tk.card', card });
       for (const id of ids) this.tellDetail(id);
     }
+    // boards that went with their last member may have held the last of what this person wrote
+    this.pruneFormer();
     this.refreshLists();
     this.h.wake();
+  }
+
+  /** Drop the kept names of people who are members again or have nothing left that they wrote. */
+  private pruneFormer() {
+    for (const r of this.sql.exec<{ uid: string }>('SELECT uid FROM tk_former').toArray()) {
+      const left =
+        !this.h.isMember(r.uid) &&
+        this.sql
+          .exec(
+            `SELECT 1 FROM tk_comments WHERE uid = ?1 UNION ALL SELECT 1 FROM tk_reacts WHERE uid = ?1
+             UNION ALL SELECT 1 FROM tk_cards WHERE by = ?1
+             UNION ALL SELECT 1 FROM tk_log WHERE uid = ?1 OR instr(data, ?2) > 0 LIMIT 1`,
+            r.uid,
+            JSON.stringify(r.uid),
+          )
+          .toArray().length > 0;
+      if (!left) this.sql.exec('DELETE FROM tk_former WHERE uid = ?', r.uid);
+    }
   }
 
   /**
@@ -824,6 +845,7 @@ export class TaskBoards {
   /** Tell people about what is due within a day or late, once per card or item and due value. */
   scanDue() {
     const now = this.h.now();
+    this.pruneFormer();
     const { cards, items } = this.dueRows();
     this.h.tx(() => {
       for (const c of cards) {
@@ -1473,6 +1495,68 @@ export class TaskBoards {
         this.h.tx(() => this.sql.exec('UPDATE tk_lists SET pos = ? WHERE id = ?', pos, row.id));
         return this.sendList(row.id, b.id, pos.length > POS_REBALANCE);
       }
+      case 'tk.list.copy': {
+        if (this.count('SELECT COUNT(*) AS n FROM tk_lists WHERE board = ?', b.id) >= TK_MAX_LISTS)
+          return this.err(ws, 'tk_limit');
+        const src = this.sql
+          .exec<CardRow>('SELECT * FROM tk_cards WHERE list = ? AND arch IS NULL ORDER BY pos', row.id)
+          .toArray();
+        const live = this.count(
+          'SELECT COUNT(*) AS n FROM tk_cards WHERE board = ? AND arch IS NULL AND tpl = 0',
+          b.id,
+        );
+        const mine = src.filter((c) => !c.tpl).length;
+        if (
+          live + mine > TK_MAX_CARDS_ACTIVE ||
+          this.count('SELECT COUNT(*) AS n FROM tk_cards') + src.length > TK_MAX_CARDS_HOUSE
+        )
+          return this.err(ws, 'tk_limit');
+        const pos = this.place('tk_lists', 'board', b.id, m.after === undefined ? row.id : m.after);
+        const name = m.name ?? `${row.name} (สำเนา)`.slice(0, TK_NAME_MAX);
+        const made = this.h.tx(() => {
+          const id = this.sql
+            .exec<{ id: number }>(
+              'INSERT INTO tk_lists(board, name, pos) VALUES (?, ?, ?) RETURNING id',
+              b.id,
+              name,
+              pos,
+            )
+            .one().id;
+          const ids = src.map((c) =>
+            this.copyCardInto(c, { board: b.id, list: id, pos: c.pos, uid, title: c.title, keepTpl: true }),
+          );
+          this.log(b.id, null, uid, 'list.add', { list: id, from: row.id });
+          return { id, ids };
+        });
+        this.sendList(made.id, b.id, pos.length > POS_REBALANCE);
+        for (const card of this.faces(made.ids)) this.tell(b.id, { v: 1, t: 'tk.card', card });
+        return;
+      }
+      case 'tk.list.sort': {
+        const cards = this.sql
+          .exec<CardRow>('SELECT * FROM tk_cards WHERE list = ? AND arch IS NULL ORDER BY pos, id', row.id)
+          .toArray();
+        const dir = m.dir ?? 1;
+        // a card with no date goes last whichever way the dates run
+        const key = (c: CardRow) => (m.by === 'title' ? c.title : dueAt(c.due, c.due_time));
+        const order = cards
+          .map((c, i) => ({ c, i }))
+          .sort((x, y) => {
+            const a = key(x.c);
+            const z = key(y.c);
+            if (a === null || z === null) return a === z ? x.i - y.i : a === null ? 1 : -1;
+            return a === z ? x.i - y.i : (a < z ? -1 : 1) * dir;
+          })
+          .map((x) => x.c);
+        const keys = spread(order.length);
+        this.h.tx(() => {
+          for (const [i, c] of order.entries())
+            this.sql.exec('UPDATE tk_cards SET pos = ? WHERE id = ?', keys[i]!, c.id);
+          this.log(b.id, null, uid, 'list.sort', { list: row.id, by: m.by, dir });
+        });
+        for (const card of this.faces(order.map((c) => c.id))) this.tell(b.id, { v: 1, t: 'tk.card', card });
+        return;
+      }
       case 'tk.list.archive':
         if (row.arch) return;
         this.h.tx(() => {
@@ -1763,7 +1847,10 @@ export class TaskBoards {
     after: number | null | undefined,
   ) {
     const to = this.need(ws, uid, list.board);
-    if (!to || !this.cardRoom(ws, to.id)) return;
+    if (!to) return;
+    // taking a card off a board is like deleting it from there: its maker or a board admin only
+    if (this.role(from.id, uid) !== 'admin' && c.by !== uid) return this.err(ws, 'tk_not_allowed');
+    if (!this.cardRoom(ws, to.id)) return;
     const pos = this.place('tk_cards', 'list', list.id, after, c.id);
     // the old board's audience, before the card changes hands
     this.tell(from.id, { v: 1, t: 'tk.gone', kind: 'card', id: c.id, board: from.id });
@@ -1786,6 +1873,8 @@ export class TaskBoards {
         if (!this.sees(to, w.uid)) this.sql.exec('DELETE FROM tk_watch WHERE card = ? AND uid = ?', c.id, w.uid);
       this.sql.exec('UPDATE tk_log SET board = ? WHERE card = ?', to.id, c.id);
       this.log(to.id, c.id, uid, 'card.move', { from: c.list, to: list.id, board: from.id });
+      // the old board keeps a record that a card left
+      this.log(from.id, null, uid, 'card.out', { card: c.id, to: to.id });
       this.tellWatchers(c, uid);
     });
     this.flushNotices();

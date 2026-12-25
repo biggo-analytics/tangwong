@@ -1,7 +1,7 @@
 import { env, runInDurableObject } from 'cloudflare:test';
 import type { SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { connect, inviteAndJoin, newHouse, signup } from './helpers';
+import { api, connect, inviteAndJoin, newHouse, signup, waitFor } from './helpers';
 
 type M = SpaceServerMsg;
 
@@ -319,6 +319,13 @@ it('moves a card to a list of another board: labels, values and people who are n
   // a member of the first board only cannot move it into the second
   cb.send({ t: 'tk.card.move', id: k.id, list: to.list, after: null });
   expect((await cb.next('error')).code).toBe('tk_not_found');
+  // a plain member of both boards may not take someone else's card off a board
+  ca.send({ t: 'tk.board.member', board: to.id, uid: b.uid, role: 'member' });
+  await ca.next('tk.members', (m) => m.board === to.id && m.members.some((x) => x.uid === b.uid));
+  cb.send({ t: 'tk.card.move', id: k.id, list: to.list, after: null });
+  expect((await cb.next('error')).code).toBe('tk_not_allowed');
+  ca.send({ t: 'tk.board.member', board: to.id, uid: b.uid, role: 'none' });
+  await ca.next('tk.members', (m) => m.board === to.id && !m.members.some((x) => x.uid === b.uid));
   // the owner moves it; the old board is told it is gone, the mover gets the card on the new one even unopened
   ca.send({ t: 'tk.close', board: to.id });
   ca.send({ t: 'tk.card.move', id: k.id, list: to.list, after: null });
@@ -327,4 +334,85 @@ it('moves a card to a list of another board: labels, values and people who are n
   await cb.next('tk.gone', (m) => m.kind === 'card' && m.id === k.id && m.board === from.id);
   expect(await rows(house.id, 'SELECT 1 FROM tk_card_labels WHERE card = ?', k.id)).toEqual([]);
   expect(await rows(house.id, 'SELECT board FROM tk_log WHERE card = ? AND board != ?', k.id, to.id)).toEqual([]);
+  expect(await rows(house.id, "SELECT 1 FROM tk_log WHERE board = ? AND kind = 'card.out'", from.id)).toHaveLength(1);
+});
+
+it('copies a list with its live cards, and sorts the cards of a list in one go', async () => {
+  const { ca, house } = await pair();
+  ca.send({ t: 'tk.board.add', name: 'จัดเรียงลิสต์', ref: 'x' });
+  const id = (await ca.next('tk.board.created')).board;
+  ca.send({ t: 'tk.open', board: id });
+  await ca.next('tk.board');
+  ca.send({ t: 'tk.list.add', board: id, name: 'ต้น' });
+  const list = (await ca.next('tk.list')).list.id;
+  const titles: Record<string, string> = { ค: '2031-03-01', ก: '2031-01-01', ข: '' };
+  for (const [t, due] of Object.entries(titles)) {
+    ca.send({ t: 'tk.card.add', list, title: t });
+    const k = (await ca.next('tk.card', (m) => m.card.title === t)).card;
+    if (due) {
+      ca.send({ t: 'tk.card.edit', id: k.id, due });
+      await ca.next('tk.card', (m) => m.card.id === k.id && m.card.due === due);
+    }
+  }
+  const order = async (l: number) =>
+    (
+      await rows<{ title: string }>(
+        house.id,
+        'SELECT title FROM tk_cards WHERE list = ? AND arch IS NULL ORDER BY pos',
+        l,
+      )
+    ).map((r) => r.title);
+  expect(await order(list)).toEqual(['ค', 'ก', 'ข']);
+  ca.send({ t: 'tk.list.sort', id: list, by: 'title' });
+  await ca.next('tk.card');
+  expect(await order(list)).toEqual(['ก', 'ข', 'ค']);
+  ca.send({ t: 'tk.list.sort', id: list, by: 'title', dir: -1 });
+  await ca.next('tk.card');
+  expect(await order(list)).toEqual(['ค', 'ข', 'ก']);
+  // by date, soonest first; the card with no date is last both ways
+  ca.send({ t: 'tk.list.sort', id: list, by: 'due' });
+  await ca.next('tk.card');
+  expect(await order(list)).toEqual(['ก', 'ค', 'ข']);
+  ca.send({ t: 'tk.list.sort', id: list, by: 'due', dir: -1 });
+  await ca.next('tk.card');
+  expect(await order(list)).toEqual(['ค', 'ก', 'ข']);
+
+  // copy: a new list after the original, with copies of its live cards (none of the archived ones)
+  ca.send({
+    t: 'tk.card.archive',
+    id: (await rows<{ id: number }>(house.id, "SELECT id FROM tk_cards WHERE title = 'ข'"))[0]!.id,
+  });
+  await ca.next('tk.gone', (m) => m.kind === 'card');
+  ca.send({ t: 'tk.list.copy', id: list, name: 'สำเนาลิสต์' });
+  const copy = (await ca.next('tk.list', (m) => m.list.name === 'สำเนาลิสต์')).list;
+  expect(
+    copy.pos > (await rows<{ pos: string }>(house.id, 'SELECT pos FROM tk_lists WHERE id = ?', list))[0]!.pos,
+  ).toBe(true);
+  await ca.next('tk.card', (m) => m.card.list === copy.id);
+  expect(await order(copy.id)).toEqual(['ค', 'ก']);
+  expect(await order(list)).toEqual(['ค', 'ก']);
+  ca.send({ t: 'tk.list.copy', id: list });
+  expect((await ca.next('tk.list', (m) => m.list.name === 'ต้น (สำเนา)')).list.id).not.toBe(copy.id);
+});
+
+it('keeps a leaver name only while something they wrote is left', async () => {
+  const { b, ca, cb, house } = await pair();
+  ca.send({ t: 'tk.board.add', name: 'เดี่ยว', members: [b.uid] });
+  const id = (await ca.next('tk.boards', (m) => m.boards.length === 1)).boards[0]!.id;
+  cb.send({ t: 'tk.open', board: id });
+  await cb.next('tk.board');
+  cb.send({ t: 'tk.list.add', board: id, name: 'ล' });
+  await cb.next('tk.list');
+  ca.send({
+    t: 'tk.board.member',
+    board: id,
+    uid: (await rows<{ uid: string }>(house.id, "SELECT uid FROM tk_members WHERE role = 'admin'"))[0]!.uid,
+    role: 'admin',
+  });
+  // the owner leaves the board; แพรว is then the only member, and when she leaves the house the board and her name go
+  ca.send({ t: 'tk.board.leave', board: id });
+  await ca.next('tk.boards', (m) => m.boards.length === 0);
+  expect((await api(`/api/houses/${house.id}/leave`, { body: {}, cookie: b.cookie })).status).toBe(200);
+  await waitFor(async () => ((await rows(house.id, 'SELECT 1 FROM tk_boards')).length === 0 ? true : undefined));
+  expect(await rows(house.id, 'SELECT 1 FROM tk_former')).toEqual([]);
 });
