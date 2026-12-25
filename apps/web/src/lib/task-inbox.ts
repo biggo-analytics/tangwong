@@ -21,7 +21,8 @@ export class TaskInbox {
 
   /** Keep the bell, a pending deep link and the board screen on the same signals. */
   openStore(Store: typeof TaskStore): TaskStore {
-    return (this.store ??= new Store(this.out, this));
+    this.store ??= new Store(this.out, this);
+    return this.store;
   }
 
   reset() {
