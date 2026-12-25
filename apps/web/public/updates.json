@@ -1,5 +1,15 @@
 [
   {
+    "id": "share-above-dock",
+    "day": null,
+    "kind": "fixed",
+    "th": ["จอที่แชร์ไม่บังปุ่มไมค์แล้ว", "ขยายจอที่เพื่อนแชร์ในหน้าต่างเตี้ย ภาพจะย่อให้พอดีอยู่เหนือแถบปุ่มด้านล่าง"],
+    "en": [
+      "A shared screen no longer covers the mic button",
+      "Enlarging a shared screen in a short window now fits the picture above the bottom bar."
+    ]
+  },
+  {
     "id": "push-board-comments",
     "day": null,
     "kind": "new",
