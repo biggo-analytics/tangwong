@@ -467,6 +467,10 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   `CREATE TABLE IF NOT EXISTS msg_edit(kind TEXT NOT NULL, id INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(kind, id)) WITHOUT ROWID;
    CREATE TRIGGER IF NOT EXISTS chat_fts_au AFTER UPDATE OF text ON chat BEGIN INSERT INTO chat_fts(chat_fts, rowid, text) VALUES ('delete', old.id, old.text); INSERT INTO chat_fts(rowid, text) VALUES (new.id, new.text); END;
    CREATE TRIGGER IF NOT EXISTS dm_fts_au AFTER UPDATE OF text ON dm BEGIN INSERT INTO dm_fts(dm_fts, rowid, text) VALUES ('delete', old.id, old.text); INSERT INTO dm_fts(rowid, text) VALUES (new.id, new.text); END;`,
+  // messages written now and posted later (one row per waiting message; the house alarm posts them)
+  `CREATE TABLE IF NOT EXISTS chat_sched(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, ch INTEGER NOT NULL, peer TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, at INTEGER NOT NULL);
+   CREATE INDEX IF NOT EXISTS chat_sched_uid ON chat_sched(uid);
+   CREATE INDEX IF NOT EXISTS chat_sched_at ON chat_sched(at);`,
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);

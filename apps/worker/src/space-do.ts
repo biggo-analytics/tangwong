@@ -208,6 +208,9 @@ import {
   roomHolding,
   roomZone,
   type SavedItem,
+  SCHED_MAX_AHEAD_MS,
+  SCHED_MAX_PENDING,
+  type SchedItem,
   type SearchHit,
   SFU_FRAME,
   type SharedFile,
@@ -260,6 +263,7 @@ import {
   recordVisit,
 } from './house-audit';
 import { directory, tableStub, wipeHouseParts } from './house-wipe';
+import { nextLaterDue } from './later';
 import {
   checkCorridor,
   checkedWalls,
@@ -4846,6 +4850,8 @@ export class SpaceDO extends DurableObject<Env> {
     const expiry = auditDeadline(this.sql);
     if (expiry !== null) times.push(expiry);
     if (this.kv('dmpurge')) times.push(now + 30_000);
+    const later = nextLaterDue(this.sql);
+    if (later !== null) times.push(Math.max(now + 1, later));
     const work = this.nextWorkWake();
     if (work !== null) times.push(work);
     const dg = dgDeadline(this.dg());
@@ -5199,6 +5205,8 @@ export class SpaceDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM push_subs WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM push_batch WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM push_out WHERE uid = ?', uid);
+    // messages they had waiting to post
+    this.sql.exec('DELETE FROM chat_sched WHERE uid = ?', uid);
     if (theirWords) {
       this.sql.exec('DELETE FROM push_batch WHERE actor = ?', uid);
       this.sql.exec('DELETE FROM push_out WHERE actor = ?', uid);
@@ -5286,6 +5294,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.purgeDesks(now);
     const prev = this.dg();
     this.dgCommit(prev, dgTick(prev, now, cryptoRng()));
+    this.fireScheduled(now);
     this.sendReminders(now);
     this.flushBatches(now);
     this.pushDaily(now);
@@ -6321,6 +6330,7 @@ export class SpaceDO extends DurableObject<Env> {
       act: this.activityOf(uid),
       ...(this.kv(`cn:${uid}`) ? { notify: this.notifyOf(uid) } : {}),
       saved: this.savedOf(uid),
+      sched: this.schedOf(uid),
       marks: this.marksOf(uid),
       decor: this.decor(),
       roleDefs: this.roleDefs(),
@@ -7135,6 +7145,185 @@ export class SpaceDO extends DurableObject<Env> {
         ? { v: 1, t: 'msg.edited', dm: peer, id: f.msg.id, text, edited: now }
         : { v: 1, t: 'msg.edited', ch: f.ch, id: f.msg.id, text, edited: now },
     );
+  }
+
+  // ---------- messages written now, posted later ----------
+  private schedOf(uid: string): SchedItem[] {
+    return this.sql
+      .exec<{ id: number; ch: number; peer: string; text: string; at: number }>(
+        'SELECT id, ch, peer, text, at FROM chat_sched WHERE uid = ? ORDER BY at, id',
+        uid,
+      )
+      .toArray()
+      .map((r) => ({ id: r.id, ...(r.peer ? { dm: r.peer } : { ch: r.ch }), text: r.text, at: r.at }));
+  }
+
+  private tellSched(uid: string) {
+    this.tellUser(uid, () => ({ v: 1, t: 'sched', items: this.schedOf(uid) }));
+  }
+
+  /** Can `uid` post here now? The room must exist and be theirs to see; the other person must still be in the house. */
+  private schedTargetOk(uid: string, ch: number, peer: string): boolean {
+    if (peer) {
+      const to = this.memberRow(peer);
+      return peer !== uid && !!to && !to.banned;
+    }
+    if (!ch) return true;
+    const room = this.channel(ch);
+    return !!room && this.canSee(room, uid);
+  }
+
+  private schedAction(
+    ws: WebSocket,
+    me: Peer,
+    m: Extract<SpaceClientMsg, { t: 'sched.add' | 'sched.edit' | 'sched.cancel' }>,
+    now: number,
+  ) {
+    const fail = (code: string) => this.send(ws, { v: 1, t: 'error', code });
+    const badTime = (at: number) => at < now + 1000 || at > now + SCHED_MAX_AHEAD_MS;
+    if (m.t === 'sched.add') {
+      const peer = m.dm ?? '';
+      const ch = peer ? -1 : (m.ch ?? 0);
+      if (!this.schedTargetOk(me.uid, ch, peer)) return fail(peer ? 'no_member' : 'not_allowed');
+      if (badTime(m.at)) return fail('sched_time');
+      if (
+        this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM chat_sched WHERE uid = ?', me.uid).one().n >=
+        SCHED_MAX_PENDING
+      )
+        return fail('sched_full');
+      this.sql.exec(
+        'INSERT INTO chat_sched(uid, ch, peer, text, at) VALUES (?, ?, ?, ?, ?)',
+        me.uid,
+        ch,
+        peer,
+        m.text,
+        m.at,
+      );
+      this.tellSched(me.uid);
+      return this.scheduleAlarm();
+    }
+    const row = this.sql
+      .exec<{ id: number }>('SELECT id FROM chat_sched WHERE id = ? AND uid = ?', m.id, me.uid)
+      .toArray()[0];
+    if (!row) return fail('no_message');
+    if (m.t === 'sched.cancel') this.sql.exec('DELETE FROM chat_sched WHERE id = ?', m.id);
+    else {
+      if (m.at !== undefined && badTime(m.at)) return fail('sched_time');
+      if (m.text !== undefined) this.sql.exec('UPDATE chat_sched SET text = ? WHERE id = ?', m.text, m.id);
+      if (m.at !== undefined) this.sql.exec('UPDATE chat_sched SET at = ? WHERE id = ?', m.at, m.id);
+    }
+    this.tellSched(me.uid);
+    this.scheduleAlarm();
+  }
+
+  /** The alarm: post what is due as its writer, if they and the place are still there; otherwise let it go. */
+  private fireScheduled(now: number) {
+    const due = this.sql
+      .exec<{ id: number; uid: string; ch: number; peer: string; text: string }>(
+        'SELECT id, uid, ch, peer, text FROM chat_sched WHERE at <= ? ORDER BY at, id LIMIT 50',
+        now,
+      )
+      .toArray();
+    const touched = new Set<string>();
+    for (const r of due) {
+      this.sql.exec('DELETE FROM chat_sched WHERE id = ?', r.id);
+      touched.add(r.uid);
+      const who = this.memberRow(r.uid);
+      if (!who || who.banned || !this.schedTargetOk(r.uid, r.ch, r.peer)) continue;
+      const me = { uid: r.uid, name: who.name };
+      if (r.peer) this.postDm(me, { to: r.peer, text: r.text }, now);
+      else this.postChat(me, { text: r.text, ch: r.ch, scope: 'all' }, now);
+    }
+    for (const uid of touched) this.tellSched(uid);
+  }
+
+  /** Post a message to the whole-house chat or a room as `me`. Returns an error code, or nothing when it was posted. */
+  private postChat(
+    me: { uid: string; name: string },
+    m: { text: string; ch?: number; scope: 'all' | 'near'; parent?: number; also?: boolean },
+    now: number,
+    ws?: WebSocket,
+  ): string | undefined {
+    const room = m.ch ? this.channel(m.ch) : undefined;
+    if (m.ch && (!room || !this.canSee(room, me.uid))) return 'not_allowed';
+    // a room message goes to the room only; "near" is for the whole-house chat
+    const ch = room?.id ?? 0;
+    // a reply must answer a message of this very room that is not itself a reply
+    if (m.parent) {
+      const par = this.loadMsg('c', m.parent);
+      if (!par || par.ch !== ch || par.parent || par.scope !== 'all') return 'no_message';
+    }
+    const scope = room || m.parent ? 'all' : m.scope;
+    const row = this.sql
+      .exec<{ id: number }>(
+        'INSERT INTO chat(uid, name, text, scope, at, ch, parent, also) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
+        me.uid,
+        me.name,
+        m.text,
+        scope,
+        now,
+        ch,
+        m.parent ?? null,
+        m.parent && m.also ? 1 : 0,
+      )
+      .one();
+    if (scope === 'all') this.saveLinks('c', row.id, ch, '', '', m.text, now);
+    if (ws && scope === 'all' && !room && this.chatDay.get(ws) !== houseDay(now)) {
+      this.markDay(me.uid, 'active', now);
+      this.count({ post: 1 });
+      this.chatDay.set(ws, houseDay(now));
+    }
+    const msg: ChatMsg = { id: row.id, uid: me.uid, name: me.name, text: m.text, scope, at: now };
+    if (room) msg.ch = room.id;
+    if (m.parent) Object.assign(msg, { parent: m.parent, ...(m.also ? { also: true } : {}) });
+    const out: SpaceServerMsg = { v: 1, t: 'chat', msg };
+    if (scope === 'near' && ws) {
+      const text = JSON.stringify(out);
+      const everyone = this.peers();
+      const audience = planAudience(me as Peer, everyone, this.audiencePlan);
+      for (let i = 0; i < everyone.length; i++) if (audience[i]) this.sendRaw(everyone[i]!.ws, text);
+      return;
+    }
+    this.tellChannel(room, out);
+    this.afterPost('c', { id: row.id, uid: me.uid, ch, a: '', b: '', parent: m.parent, text: m.text, at: now }, room);
+  }
+
+  /** Post a private message from `me` to `m.to`. Returns an error code, or nothing when it was posted. */
+  private postDm(
+    me: { uid: string; name: string },
+    m: { to: string; text: string; parent?: number; also?: boolean },
+    now: number,
+  ): string | undefined {
+    const to = this.memberRow(m.to);
+    if (m.to === me.uid || !to || to.banned) return 'no_member';
+    const [a, b] = pairOf(me.uid, m.to);
+    if (m.parent) {
+      const par = this.loadMsg('d', m.parent);
+      if (!par || par.a !== a || par.b !== b || par.parent) return 'no_message';
+    }
+    const row = this.sql
+      .exec<{ id: number }>(
+        'INSERT INTO dm(a, b, uid, text, at, parent, also) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',
+        a,
+        b,
+        me.uid,
+        m.text,
+        now,
+        m.parent ?? null,
+        m.parent && m.also ? 1 : 0,
+      )
+      .one();
+    this.saveLinks('d', row.id, -1, a, b, m.text, now);
+    const msg: DmMsg = { id: row.id, uid: me.uid, to: m.to, text: m.text, at: now };
+    if (m.parent) Object.assign(msg, { parent: m.parent, ...(m.also ? { also: true } : {}) });
+    this.afterPost('d', { id: row.id, uid: me.uid, ch: -1, a, b, parent: m.parent, text: m.text, at: now });
+    if (!this.dmMuted(m.to, me.uid, now))
+      this.pushChat(m.to, `d:${me.uid}`, me.uid, `${me.name} ส่งข้อความส่วนตัว: ${this.pushPreview(m.text)}`);
+    this.flushPush();
+    // only the two people, on every device they have open
+    const out: SpaceServerMsg = { v: 1, t: 'dm', msg };
+    const text = JSON.stringify(out);
+    for (const uid of [me.uid, m.to]) for (const other of this.sockets(uid)) this.sendRaw(other, text);
   }
 
   /** The message a client named, if it exists and `uid` may see it; chat messages must be in the shared history. */
@@ -8152,54 +8341,8 @@ export class SpaceDO extends DurableObject<Env> {
       case 'journal.thank':
         return this.journalMessage(ws, me.uid, m, now);
       case 'chat': {
-        const room = m.ch ? this.channel(m.ch) : undefined;
-        if (m.ch && (!room || !this.canSee(room, me.uid)))
-          return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
-        // a room message goes to the room only; "near" is for the whole-house chat
-        const ch = room?.id ?? 0;
-        // a reply must answer a message of this very room that is not itself a reply
-        if (m.parent) {
-          const par = this.loadMsg('c', m.parent);
-          if (!par || par.ch !== ch || par.parent || par.scope !== 'all')
-            return this.send(ws, { v: 1, t: 'error', code: 'no_message' });
-        }
-        const scope = room || m.parent ? 'all' : m.scope;
-        const row = this.sql
-          .exec<{ id: number }>(
-            'INSERT INTO chat(uid, name, text, scope, at, ch, parent, also) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
-            me.uid,
-            me.name,
-            m.text,
-            scope,
-            now,
-            ch,
-            m.parent ?? null,
-            m.parent && m.also ? 1 : 0,
-          )
-          .one();
-        if (scope === 'all') this.saveLinks('c', row.id, ch, '', '', m.text, now);
-        if (scope === 'all' && !room && this.chatDay.get(ws) !== houseDay(now)) {
-          this.markDay(me.uid, 'active', now);
-          this.count({ post: 1 });
-          this.chatDay.set(ws, houseDay(now));
-        }
-        const msg: ChatMsg = { id: row.id, uid: me.uid, name: me.name, text: m.text, scope, at: now };
-        if (room) msg.ch = room.id;
-        if (m.parent) Object.assign(msg, { parent: m.parent, ...(m.also ? { also: true } : {}) });
-        const out: SpaceServerMsg = { v: 1, t: 'chat', msg };
-        if (scope === 'near') {
-          const text = JSON.stringify(out);
-          const everyone = this.peers();
-          const audience = planAudience(me, everyone, this.audiencePlan);
-          for (let i = 0; i < everyone.length; i++) if (audience[i]) this.sendRaw(everyone[i]!.ws, text);
-          return;
-        }
-        this.tellChannel(room, out);
-        this.afterPost(
-          'c',
-          { id: row.id, uid: me.uid, ch, a: '', b: '', parent: m.parent, text: m.text, at: now },
-          room,
-        );
+        const err = this.postChat(me, m, now, ws);
+        if (err) this.send(ws, { v: 1, t: 'error', code: err });
         return;
       }
       case 'ch.add': {
@@ -8485,37 +8628,8 @@ export class SpaceDO extends DurableObject<Env> {
         return;
       }
       case 'dm': {
-        const to = this.memberRow(m.to);
-        if (m.to === me.uid || !to || to.banned) return this.send(ws, { v: 1, t: 'error', code: 'no_member' });
-        const [a, b] = pairOf(me.uid, m.to);
-        if (m.parent) {
-          const par = this.loadMsg('d', m.parent);
-          if (!par || par.a !== a || par.b !== b || par.parent)
-            return this.send(ws, { v: 1, t: 'error', code: 'no_message' });
-        }
-        const row = this.sql
-          .exec<{ id: number }>(
-            'INSERT INTO dm(a, b, uid, text, at, parent, also) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',
-            a,
-            b,
-            me.uid,
-            m.text,
-            now,
-            m.parent ?? null,
-            m.parent && m.also ? 1 : 0,
-          )
-          .one();
-        this.saveLinks('d', row.id, -1, a, b, m.text, now);
-        const msg: DmMsg = { id: row.id, uid: me.uid, to: m.to, text: m.text, at: now };
-        if (m.parent) Object.assign(msg, { parent: m.parent, ...(m.also ? { also: true } : {}) });
-        this.afterPost('d', { id: row.id, uid: me.uid, ch: -1, a, b, parent: m.parent, text: m.text, at: now });
-        if (!this.dmMuted(m.to, me.uid, now))
-          this.pushChat(m.to, `d:${me.uid}`, me.uid, `${me.name} ส่งข้อความส่วนตัว: ${this.pushPreview(m.text)}`);
-        this.flushPush();
-        // only the two people, on every device they have open
-        const out: SpaceServerMsg = { v: 1, t: 'dm', msg };
-        const text = JSON.stringify(out);
-        for (const uid of [me.uid, m.to]) for (const other of this.sockets(uid)) this.sendRaw(other, text);
+        const err = this.postDm(me, m, now);
+        if (err) this.send(ws, { v: 1, t: 'error', code: err });
         return;
       }
       case 'dm.sync':
@@ -8564,6 +8678,10 @@ export class SpaceDO extends DurableObject<Env> {
       case 'msg.read': {
         return this.messageAction(ws, me, m, this.can(me.uid, 'chat'), now);
       }
+      case 'sched.add':
+      case 'sched.edit':
+      case 'sched.cancel':
+        return this.schedAction(ws, me, m, now);
       case 'say':
         return this.broadcast({ v: 1, t: 'say', sid: me.sid, text: m.text });
       case 'state': {

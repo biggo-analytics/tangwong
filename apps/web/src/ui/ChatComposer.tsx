@@ -1,8 +1,9 @@
-import { MAX_MSG_CHARS, type Member } from '@tangwong/protocol';
 import { type ComponentChildren, Fragment } from 'preact';
+import { MAX_MSG_CHARS, type Member, SCHED_MAX_AHEAD_MS } from '@tangwong/protocol';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { MAX_DRAFT_BYTES, stageFiles } from '../lib/pending';
+import { fromLocalInput, schedPresets, schedWhen, toLocalInput } from '../lib/sched';
 import { toast } from '../lib/store';
 import { Ico } from './ChatActions';
 import { Icon } from './common';
@@ -79,6 +80,8 @@ export function Composer(props: {
   autoFocus?: boolean;
   /** ↑ in an empty box: edit my last message. */
   onEditLast?: () => void;
+  /** A ▾ next to Send offers to post the message later (not for threads). */
+  schedule?: boolean;
   extra?: ComponentChildren;
   apiRef?: { current: ComposerApi | null };
   onSend: (text: string) => void;
@@ -287,6 +290,30 @@ export function Composer(props: {
     setMention(null);
   };
 
+  const [later, setLater] = useState<{ custom: string } | null>(null);
+  const laterBox = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!later) return;
+    const off = (e: Event) => {
+      if (!laterBox.current?.contains(e.target as Node)) setLater(null);
+    };
+    document.addEventListener('pointerdown', off);
+    return () => document.removeEventListener('pointerdown', off);
+  }, [later]);
+  /** Keep the text for `at` instead of sending it now. */
+  const postLater = (at: number | null) => {
+    const t = text.trim();
+    if (!t || at === null) return;
+    if (files.length) return toast('ตั้งเวลาส่งได้เฉพาะข้อความ ไม่รวมไฟล์ที่แนบไว้');
+    const w = props.where;
+    props.house.send({ t: 'sched.add', ...(w?.dm ? { dm: w.dm } : { ch: w?.ch ?? 0 }), text: tokens(t), at });
+    toast(`ตั้งเวลาส่งไว้แล้ว ${schedWhen(at)}`);
+    set('');
+    picked.current.clear();
+    setMention(null);
+    setLater(null);
+  };
+
   const cands = candidates();
   const active = mention ? Math.min(mention.idx, cands.length - 1) : -1;
   useLayoutEffect(() => {
@@ -422,9 +449,72 @@ export function Composer(props: {
             }
           }}
         />
-        <button type="submit" class="btn sm primary" aria-label="ส่ง" disabled={sending}>
-          <Icon name="send" />
-        </button>
+        <span class="sendgrp" ref={laterBox}>
+          <button type="submit" class="btn sm primary" aria-label="ส่ง" disabled={sending}>
+            <Icon name="send" />
+          </button>
+          {props.schedule && (
+            <>
+              <button
+                type="button"
+                class="btn sm primary sendmore"
+                aria-label="ตั้งเวลาโพสต์"
+                aria-haspopup="true"
+                aria-expanded={later !== null}
+                disabled={sending || !text.trim()}
+                onClick={() => setLater(later ? null : { custom: '' })}
+              >
+                ▾
+              </button>
+              {later && (
+                <div
+                  class="schedpop"
+                  role="dialog"
+                  aria-label="ตั้งเวลาโพสต์"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.stopPropagation();
+                      setLater(null);
+                    }
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLater(null);
+                      void submit();
+                    }}
+                  >
+                    ส่งตอนนี้
+                  </button>
+                  {schedPresets(new Date()).map((p) => (
+                    <button type="button" key={p.id} onClick={() => postLater(p.at)}>
+                      {p.label}
+                    </button>
+                  ))}
+                  <label class="schedat">
+                    <span>เลือกวันเวลา</span>
+                    <input
+                      type="datetime-local"
+                      value={later.custom}
+                      min={toLocalInput(Date.now() + 60_000)}
+                      max={toLocalInput(Date.now() + SCHED_MAX_AHEAD_MS)}
+                      onInput={(e) => setLater({ custom: (e.target as HTMLInputElement).value })}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    class="schedgo"
+                    disabled={fromLocalInput(later.custom) === null}
+                    onClick={() => postLater(fromLocalInput(later.custom))}
+                  >
+                    ตั้งเวลา
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </span>
       </form>
     </div>
   );
