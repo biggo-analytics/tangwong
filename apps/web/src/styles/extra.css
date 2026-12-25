@@ -7128,6 +7128,11 @@ body.pen-page .dock {
   color: var(--ink-2);
   cursor: default;
 }
+.bp-h,
+.bp-filt {
+  /* the panel is a flex column: only the list gives up height, or the chips get squashed */
+  flex: none;
+}
 .bp-filt {
   display: flex;
   gap: 6px;

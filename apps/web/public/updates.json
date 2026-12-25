@@ -13,6 +13,19 @@
     ]
   },
   {
+    "id": "bell-filters-read",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ปุ่มกรองในกระดิ่งไม่โดนบีบ และเปิดดูแล้วนับว่าอ่าน",
+      "ปุ่มกรองแสดงคำครบแม้รายการยาว และเมื่อเปิดกระดิ่ง ตัวเลขแจ้งเตือนจะหายไป จุดบอกรายการใหม่ยังอยู่จนกว่าจะปิดกระดิ่ง"
+    ],
+    "en": [
+      "Bell filters are no longer squashed, and opening the bell marks them read",
+      "The filter buttons stay readable with a long list. Opening the bell clears the count; the dots on new lines stay until you close it."
+    ]
+  },
+  {
     "id": "share-above-dock",
     "day": null,
     "kind": "fixed",

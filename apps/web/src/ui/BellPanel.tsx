@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import {
   type Notice,
@@ -57,6 +57,13 @@ export function BellPanel(props: {
   const [filter, setFilter] = useState<NoticeFilter>('all');
   const all = house.visibleNotices.value;
   const unread = house.unseen.value;
+  // what was new at this opening keeps its dot until the bell is closed, though it counts as read once shown
+  const fresh = useRef(new Set<number>());
+  for (const n of all) if (!n.read) fresh.current.add(n.id);
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    if (unread && !settings) house.readNotices('all');
+  }, [unread, settings]);
   const now = Date.now();
   const list = all.filter((n) => noticeInFilter(n, filter));
   const open = (n: Notice) => {
@@ -96,7 +103,16 @@ export function BellPanel(props: {
     <div class="bellpop px bp">
       <div class="bp-h">
         <b>แจ้งเตือน</b>
-        <button type="button" class="bp-read" disabled={!unread} onClick={() => house.readNotices('all')}>
+        <button
+          type="button"
+          class="bp-read"
+          disabled={!all.some((n) => fresh.current.has(n.id))}
+          onClick={() => {
+            house.readNotices('all');
+            fresh.current.clear();
+            redraw((x) => x + 1);
+          }}
+        >
           อ่านทั้งหมด
         </button>
         <button type="button" class="icon-btn" aria-label="ตั้งค่าแจ้งเตือน" onClick={() => setSettings(true)}>
@@ -137,10 +153,11 @@ export function BellPanel(props: {
           day = d;
           const [icon, tone] = LOOK[n.kind];
           const [title, sub] = noticeLines(n);
+          const isNew = fresh.current.has(n.id);
           return (
             <li key={n.id} class={head ? 'bp-first' : undefined}>
               {head && <h4>{d}</h4>}
-              <button type="button" class={`bp-item${n.read ? '' : ' new'}`} onClick={() => open(n)}>
+              <button type="button" class={`bp-item${isNew ? ' new' : ''}`} onClick={() => open(n)}>
                 <span class={`bp-ic t-${tone}`}>
                   <Icon name={icon} />
                 </span>
@@ -149,7 +166,7 @@ export function BellPanel(props: {
                   {sub && <small>{sub}</small>}
                 </span>
                 <time>{noticeAgo(n.at, now)}</time>
-                {!n.read && <i class="bp-dot" role="img" aria-label="ยังไม่อ่าน" />}
+                {isNew && <i class="bp-dot" role="img" aria-label="ยังไม่อ่าน" />}
               </button>
             </li>
           );
