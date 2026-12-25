@@ -897,7 +897,7 @@ function PropList({ b, k }: { b: Board; k: Card }) {
           + ฟิลด์
         </button>
       )}
-      {more && canAdmin(b) && (
+      {(more || empty.length === 0) && canAdmin(b) && (
         <button type="button" class="tk-add" onClick={() => (ui.dialog.value = { kind: 'fields' })}>
           แก้ฟิลด์
         </button>

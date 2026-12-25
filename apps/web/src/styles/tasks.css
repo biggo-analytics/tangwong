@@ -1390,3 +1390,14 @@ button.tk-pval:hover {
     width: 100%;
   }
 }
+
+/* the house's own #root select style is bolder and taller than the task screens want */
+#root .tk select.tk-in {
+  min-height: 0;
+  font-weight: 400;
+  box-shadow: none;
+  padding: 7px 10px;
+}
+#root .tk select.tk-in.sm {
+  padding: 3px 6px;
+}
