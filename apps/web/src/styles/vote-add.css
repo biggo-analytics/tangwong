@@ -1,0 +1,66 @@
+/* Options others can add to a choice vote: the input, "added by", the new chip and the drop button */
+.vadd {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+}
+.vadd-row {
+  display: flex;
+  gap: 8px;
+}
+.vadd-row input {
+  flex: 1;
+  min-width: 0;
+  border-style: dashed;
+}
+.vadd-by {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.vadd-new {
+  font-style: normal;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-size: 11px;
+  background: #22a06b26;
+  color: #1a7f52;
+}
+.vadd-x {
+  align-self: center;
+  flex: none;
+  min-width: 32px;
+  min-height: 32px;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.vadd-x:hover,
+.vadd-x:focus-visible {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.vote-opt .vote-row2 {
+  display: flex;
+  gap: 4px;
+  align-items: stretch;
+}
+.vote-opt .vote-row2 .vote-pick {
+  flex: 1;
+  min-width: 0;
+}
+.pmap-row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+.pmap-row .pmap-opt {
+  flex: 1;
+  min-width: 0;
+}

@@ -3438,7 +3438,7 @@ function HouseShell({ view }: { view: HouseView }) {
               >
                 <Icon name="flag" />
                 <span>
-                  แจ้งปัญหา <NewDot />
+                  แจ้ง/เสนอ <NewDot />
                 </span>
               </button>
             </div>

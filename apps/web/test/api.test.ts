@@ -32,6 +32,21 @@ afterEach(() => {
 });
 
 describe('api requests', () => {
+  it('sends raw board attachments and reads their separate usage', async () => {
+    const file = { id: 'tabc', name: 'a b.png', type: 'image/png', size: 1, uid: 'u', at: 1 };
+    const body = new Blob(['x'], { type: file.type });
+    const usage = { used: 1, quota: 2_000_000_000, warn: false };
+    f.answer(json({ file }, 201), json(usage), json({ file: {} }));
+    expect(await api.uploadTaskFile('h', 3, body, file.name)).toEqual(file);
+    expect(f.calls[0]?.url).toBe('/api/houses/h/task-files?board=3&name=a+b.png&type=image%2Fpng');
+    expect(f.calls[0]?.body).toBe(body);
+    expect(await api.taskFileUsage('h')).toEqual(usage);
+    expect(f.calls[1]?.url).toBe('/api/houses/h/task-files/usage');
+    expect(api.taskFileUrl('h', file.id)).toBe('/api/houses/h/task-files/tabc');
+    expect(api.taskFileUrl('h', file.id, true)).toBe('/api/houses/h/task-files/tabc?dl=1');
+    await expect(api.uploadTaskFile('h', 3, body, file.name)).rejects.toMatchObject({ code: 'invalid_response' });
+  });
+
   it('sends GETs without a body and other methods as JSON, with the session cookie', async () => {
     f.answer(json({ me: null }), json({ me: { id: 'u1' } }), json({ house: { id: 'h' } }));
     expect(await api.me()).toBeNull();

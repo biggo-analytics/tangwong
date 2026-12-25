@@ -36,6 +36,7 @@ import '../styles/monitor.css';
 
 const categories: Record<string, string> = {
   bug: 'ปัญหาการใช้งาน',
+  feature: 'ขอฟีเจอร์ใหม่',
   abuse: 'พฤติกรรมไม่เหมาะสม',
   privacy: 'ความเป็นส่วนตัว',
   idea: 'ขอปรับปรุง',

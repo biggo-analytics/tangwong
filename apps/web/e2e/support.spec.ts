@@ -7,11 +7,11 @@ test('reporting survives rotation and a failed send on a small phone', async ({ 
   await page.setViewportSize(portrait);
   await page.goto('/');
   await onboardAtHome(page, 'ผู้ใช้มือถือ');
-  const open = page.getByRole('button', { name: 'แจ้งปัญหาหรือร้องเรียน' });
+  const open = page.getByRole('button', { name: 'แจ้งปัญหาหรือเสนอไอเดีย' });
   // The browser's transient tap tint can cover the new dialog in the first screenshot.
   await open.evaluate((button) => button.style.setProperty('-webkit-tap-highlight-color', 'transparent'));
   await open.tap();
-  const dialog = page.getByRole('dialog', { name: 'แจ้งปัญหาหรือร้องเรียน' });
+  const dialog = page.getByRole('dialog', { name: 'แจ้งปัญหาหรือเสนอไอเดีย' });
   await expect(dialog).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => true));
   await dialog.locator('.m-scene').evaluate((img: HTMLImageElement) => img.decode());
@@ -100,6 +100,13 @@ test('reporting survives rotation and a failed send on a small phone', async ({ 
     );
   };
   await expect.poll(comparePortrait, { message: 'the report form must look the same after rotating back' }).toBeNull();
+  await expect(dialog.getByRole('combobox').locator('option')).toHaveText([
+    'การใช้งาน',
+    'ขอฟีเจอร์ใหม่',
+    'ขอปรับปรุง',
+    'พฤติกรรมไม่เหมาะสม',
+    'ความเป็นส่วนตัว',
+  ]);
   await dialog.getByRole('combobox').selectOption('privacy');
   await details.fill(' ขอสอบถามการเก็บข้อมูล ');
   await page.route('**/api/reports', (r) => r.fulfill({ status: 503, json: { error: 'feature_paused' } }), {
