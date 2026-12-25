@@ -49,6 +49,11 @@ it('puts one repository per chat room, keeps private rooms private, and updates 
   gh(ca, { op: 'add', ch: dev, repo: 'acme/web' });
   const state = await ca.next('gh.state');
   expect(state.state.room?.feeds.map((f) => f.repo)).toEqual(['acme/web']);
+  // a member who manages nothing hears only of the repositories of a room they can read
+  gh(cb, { op: 'state', ch: dev });
+  expect((await cb.next('gh.state')).state.repos.map((r) => r.repo)).toEqual(['acme/web']);
+  gh(cb, { op: 'state' });
+  expect((await cb.next('gh.state')).state.repos).toEqual([]);
   gh(ca, { op: 'add', ch: ops, repo: 'acme/api' });
   await ca.next('gh.state', (m) => m.state.room?.ch === ops);
   // a repository the house does not hold is refused

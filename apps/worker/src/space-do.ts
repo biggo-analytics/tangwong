@@ -6136,16 +6136,27 @@ export class SpaceDO extends DurableObject<Env> {
 
   private ghState(uid: string, ch?: number): GhState {
     const house = this.house();
-    const repos = this.sql
-      .exec<{ repo: string; lost: number }>('SELECT repo, lost FROM gh_house_repos ORDER BY repo')
-      .toArray()
-      .map((r) => ({ repo: r.repo, ...(r.lost ? { lost: true as const } : {}) }));
+    const room = ch ? this.channel(ch) : undefined;
+    const seen = !!room && this.canSee(room, uid);
+    // repository names can be private: the whole list goes to the owner and to the people who manage this room,
+    // everyone else sees only what the room they can read already shows
+    const full = house?.owner === uid || (seen && this.mayManageChannel(uid, room!));
+    const rows = full
+      ? this.sql.exec<{ repo: string; lost: number }>('SELECT repo, lost FROM gh_house_repos ORDER BY repo').toArray()
+      : seen
+        ? this.sql
+            .exec<{ repo: string; lost: number }>(
+              'SELECT h.repo, h.lost FROM gh_house_repos h JOIN gh_chat_feeds f ON f.repo = h.repo WHERE f.ch = ? ORDER BY h.repo',
+              room!.id,
+            )
+            .toArray()
+        : [];
+    const repos = rows.map((r) => ({ repo: r.repo, ...(r.lost ? { lost: true as const } : {}) }));
     const state: GhState = {
       repos,
       canConnect: !!house && house.owner === uid && connectable(this.env).includes('github'),
     };
-    const room = ch ? this.channel(ch) : undefined;
-    if (room && this.canSee(room, uid)) {
+    if (room && seen) {
       const feeds: GhRoomFeed[] = this.sql
         .exec<{ repo: string; cfg: string }>('SELECT repo, cfg FROM gh_chat_feeds WHERE ch = ? ORDER BY repo', room.id)
         .toArray()
