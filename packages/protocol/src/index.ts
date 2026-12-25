@@ -1546,6 +1546,8 @@ export interface HouseInfo {
   theme?: HouseTheme;
   /** Independent of the permanent house finish. Absence keeps celebrations disabled. */
   festival?: FestivalState;
+  /** The owner allows AI assistants to read this house through a read-only connection. Absent means off. */
+  aiRead?: true;
 }
 
 export type SpaceServerMsg =

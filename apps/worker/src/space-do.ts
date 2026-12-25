@@ -1062,6 +1062,139 @@ export class SpaceDO extends DurableObject<Env> {
     };
   }
 
+  /** The owner or a co-owner allows or stops read-only AI connections to this house (ADR 0036). */
+  async setAiRead(by: string, on: boolean): Promise<{ ok: boolean }> {
+    const house = this.house();
+    if (!house || !this.canChangeAppearance(house, this.memberRow(by))) return { ok: false };
+    if (!!house.aiRead !== on) {
+      const { aiRead: _off, ...rest } = house;
+      const next: HouseInfo = on ? { ...rest, aiRead: true } : rest;
+      this.setKv('house', JSON.stringify(next));
+      this.broadcast({ v: 1, t: 'house', house: next });
+    }
+    return { ok: true };
+  }
+
+  /** Is this person still an active member of a house that allows AI reading? Checked again at every call. */
+  async mcpHouse(uid: string) {
+    const r = this.activeMember(uid);
+    if (!r.ok) return null;
+    return r.house.aiRead ? { name: r.house.name, role: r.row.role } : null;
+  }
+
+  /**
+   * One read-only tool for an AI assistant, run with the person's own rights. Everything a member wrote is
+   * wrapped as `{ user_text }` so that the assistant can tell data from instructions. No ids of accounts leave.
+   */
+  async mcpRun(
+    uid: string,
+    tool: string,
+    args: { room?: number; since?: number; limit?: number },
+  ): Promise<{ ok: true; data: unknown } | { ok: false; code: string }> {
+    const r = this.activeMember(uid);
+    if (!r.ok) return { ok: false, code: r.code };
+    if (!r.house.aiRead) return { ok: false, code: 'ai_off' };
+    const text = (s: string) => ({ user_text: s.slice(0, 2000) });
+    const limit = Math.min(Math.max(Math.trunc(args.limit ?? 50), 1), 100);
+    const now = Date.now();
+    switch (tool) {
+      case 'house_overview': {
+        const online = [...new Map(this.peers().map(({ p }) => [p.uid, p.name])).values()];
+        return {
+          ok: true,
+          data: {
+            name: text(r.house.name),
+            rooms: [
+              { id: 0, name: 'ทั้งบ้าน' },
+              ...this.visibleChannels(uid)
+                .filter((c) => !('group' in c && c.group))
+                .map((c) => ({ id: c.id, name: text(c.name) })),
+            ],
+            online: online.map(text),
+          },
+        };
+      }
+      case 'read_chat': {
+        const room = args.room ?? 0;
+        // Private group conversations use channel storage but have the same privacy boundary as DMs.
+        if (room) {
+          const channel = this.channel(room);
+          if (!channel || ('group' in channel && channel.group) || !this.canSee(channel, uid))
+            return { ok: false, code: 'no_room' };
+        }
+        const rows = this.sql
+          .exec<ChatRow>(
+            `SELECT id, uid, name, text, scope, at, file, ch, parent, also FROM chat WHERE ch = ? AND scope = 'all' AND ${MAIN} AND at > ? ORDER BY id DESC LIMIT ?`,
+            room,
+            args.since ?? 0,
+            limit,
+          )
+          .toArray()
+          .reverse();
+        return {
+          ok: true,
+          data: { room, messages: rows.map((m) => ({ at: m.at, from: text(m.name), text: text(m.text) })) },
+        };
+      }
+      case 'read_board': {
+        const notes = this.sql
+          .exec<NoteRow>(`SELECT ${NOTE_COLUMNS} FROM notes ORDER BY pinned DESC, id DESC LIMIT ?`, Math.min(limit, 50))
+          .toArray();
+        return {
+          ok: true,
+          data: {
+            notes: notes.map((n) => ({
+              at: n.at,
+              from: text(n.name),
+              pinned: !!n.pinned,
+              text: text(n.text),
+              comments: this.sql
+                .exec<CommentRow>(
+                  'SELECT id, note, uid, name, text, at, reply, gone FROM note_comments WHERE note = ? AND gone = 0 ORDER BY id LIMIT ?',
+                  n.id,
+                  50,
+                )
+                .toArray()
+                .map((c) => ({ at: c.at, from: text(c.name), text: text(c.text) })),
+            })),
+          },
+        };
+      }
+      case 'list_events':
+        return {
+          ok: true,
+          data: {
+            events: this.events()
+              .filter((e) => e.at >= now)
+              .slice(0, limit)
+              .map((e) => ({
+                at: e.at,
+                game: e.game,
+                by: text(e.name),
+                note: text(e.note),
+                going: Object.values(e.rsvp).filter((x) => x === 'yes').length,
+              })),
+          },
+        };
+      case 'list_team_tasks':
+        return {
+          ok: true,
+          data: {
+            projects: projectOverview(this.sql, uid, r.house.owner, this.mapVer() === 'v1', now).map((p) => ({
+              name: text(String(p.name ?? '')),
+              open: p.open,
+              blocked: p.blocked,
+              mine: p.mine,
+              late: p.late,
+              completed_last_7_days: p.completed,
+            })),
+          },
+        };
+      default:
+        return { ok: false, code: 'no_tool' };
+    }
+  }
+
   /** A home screen lookup must not update last activity or enumerate the other members. */
   async houseSummary(uid: string) {
     const member = this.sql

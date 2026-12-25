@@ -1,5 +1,18 @@
 [
   {
+    "id": "ai-read-only",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ให้ผู้ช่วย AI อ่านบ้านของคุณ (อ่านอย่างเดียว)",
+      "เจ้าของบ้านเปิด อนุญาตให้ AI อ่าน ในตั้งค่าบ้าน แล้วสมาชิกเชื่อมผู้ช่วย AI ของตัวเองให้อ่านแชท บอร์ด นัด และงานของทีมได้ เขียนหรือส่งข้อความไม่ได้ เลือกบ้านที่ให้อ่านเอง และตัดการเชื่อมต่อได้ทุกเมื่อที่หน้าแรก ปิดไว้ก่อนเสมอ"
+    ],
+    "en": [
+      "Let an AI assistant read your house, read-only",
+      "An owner turns on Allow AI to read in the house settings, and then members can connect their own AI assistant to read chat, the board, events and team tasks. It cannot write or send anything. You pick the houses and can disconnect any time on the home page. It is off by default."
+    ]
+  },
+  {
     "id": "team-connect-buttons",
     "day": null,
     "kind": "new",

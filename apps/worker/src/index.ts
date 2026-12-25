@@ -61,6 +61,7 @@ import {
 } from './http';
 import { iceServers } from './ice';
 import { allowLineLink, lineBotEnabled, lineLink, lineReply, verifyLineSignature } from './line';
+import { mcpRoutes } from './mcp';
 import { meetingSpeech } from './meeting-speech';
 import { monitor } from './monitor';
 import { clearHouses, myHouseRoutes, openMembership, rememberHouses } from './my-houses';
@@ -96,6 +97,7 @@ export const isTable = (table: string) => isTableId(table);
 const app = new Hono<App>();
 installHttp(app);
 teamRoutes(app);
+mcpRoutes(app);
 
 const secureCookie = (c: Context<App>) => new URL(c.req.url).protocol === 'https:';
 // ---------- routes ----------
@@ -290,6 +292,7 @@ app.post('/api/logout/all', async (c) => {
   const { uid } = me(c);
   await limit(c, 'me');
   await revokeSessions(c.env, uid);
+  await accounts(c).mcpRevokeAll(uid);
   return signedOut(c);
 });
 
@@ -421,7 +424,9 @@ app.post('/api/houses/:id/leave', async (c) => {
   const { s, id, role } = await member(c);
   await limit(c, 'house');
   if (role === 'owner') throw fail(409, 'owner_cannot_leave');
-  await space(c, id).remove(s.uid, s.uid, false);
+  const r = await space(c, id).remove(s.uid, s.uid, false);
+  if (!r.ok) throw fail(409, r.code);
+  await accounts(c).mcpLeave(s.uid, id);
   return c.json({ ok: true });
 });
 
@@ -442,6 +447,7 @@ app.post('/api/houses/:id/members/:uid/kick', async (c) => {
   if (!UID_RE.test(target)) throw fail(404, 'no_member');
   const r = await space(c, id).remove(s.uid, target, true);
   if (!r.ok) throw fail(403, r.code);
+  await accounts(c).mcpLeave(target, id);
   return c.json({ ok: true });
 });
 
