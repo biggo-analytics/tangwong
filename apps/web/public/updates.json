@@ -1,15 +1,15 @@
 [
   {
-    "id": "sfu-test-watchdog",
+    "id": "share-mic",
     "day": null,
-    "kind": "fixed",
+    "kind": "improved",
     "th": [
-      "การทดสอบห้องประชุมหลายคนบอกจุดที่ค้าง",
-      "ปรับการทดสอบห้องประชุมหลายคนให้หยุดเองและบอกว่าค้างที่ขั้นไหน หากช้าเกินกำหนด จะได้หาสาเหตุได้เร็วขึ้น ไม่กระทบการใช้งานจริง"
+      "เปิดปิดไมค์ได้ในหน้าแชร์จอแบบเต็มจอ",
+      "ตอนดูจอที่เพื่อนแชร์แบบเต็มจอหรือขยายใหญ่ มีปุ่มไมค์อยู่ข้าง ออกจากเต็มจอ ไม่ต้องออกมากดปุ่มไมค์ด้านล่าง ปุ่มขาวคือเปิดอยู่ ปุ่มแดงคือปิดอยู่ และมีข้อความเตือนมุมซ้ายล่างว่าคนอื่นไม่ได้ยินคุณ ถ้าตั้งไว้แบบกดค้างพูด ปุ่มจะบอกว่ากดค้าง Space"
     ],
     "en": [
-      "The many-person meeting test says where it stalls",
-      "The test for meetings with many people now stops by itself and names the step it was on when it runs too long, so a slow run is easier to trace. Nothing changes in the app."
+      "Switch your mic on and off in a full-screen shared screen",
+      "While you watch a friend's shared screen full screen or enlarged, a mic button sits next to Exit full screen, so you no longer leave to reach the bottom mic button. White means on, red means off, and a note at the bottom left says others cannot hear you. With push to talk it reads Hold Space."
     ]
   },
   {
@@ -49,6 +49,19 @@
     "en": [
       "Room previews, furniture and meeting transcription",
       "Updated live room checks and bulk furniture restore. The browser loads the audio processor when transcription starts and can capture speech while it downloads."
+    ]
+  },
+  {
+    "id": "sfu-test-watchdog",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "การทดสอบห้องประชุมหลายคนบอกจุดที่ค้าง",
+      "ปรับการทดสอบห้องประชุมหลายคนให้หยุดเองและบอกว่าค้างที่ขั้นไหน หากช้าเกินกำหนด จะได้หาสาเหตุได้เร็วขึ้น ไม่กระทบการใช้งานจริง"
+    ],
+    "en": [
+      "The many-person meeting test says where it stalls",
+      "The test for meetings with many people now stops by itself and names the step it was on when it runs too long, so a slow run is easier to trace. Nothing changes in the app."
     ]
   },
   {
