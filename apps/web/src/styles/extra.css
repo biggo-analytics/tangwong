@@ -753,6 +753,39 @@
   min-height: 0;
   object-fit: contain;
 }
+/* The mic switch in a big or full-screen picture: white while on, red while off (the call bar's switch, same state) */
+.pip .sharemic {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px;
+  background: #fff;
+  color: #252a47;
+}
+.pip .sharemic:hover {
+  background: #eceef8;
+}
+.pip .sharemic.off,
+.pip .sharemic.off:hover {
+  background: #e5484d;
+  color: #fff;
+}
+.pip .sharemic svg {
+  width: 16px;
+  height: 16px;
+}
+.pip .mic-hint {
+  position: absolute;
+  left: 14px;
+  bottom: 54px;
+  z-index: 5;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 12.5px;
+  pointer-events: none;
+}
 /* Full screen (the browser's, or a fixed overlay where there is none): a thin header and the picture filling the rest */
 .pip.fs {
   position: fixed;

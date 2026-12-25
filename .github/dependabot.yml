@@ -31,3 +31,11 @@ updates:
       runtime:
         dependency-type: production
         update-types: [minor, patch]
+
+  # The kernel crate has its own lockfile. Keep Cargo updates separate from pnpm.
+  - package-ecosystem: cargo
+    directory: /apps/worker/rust
+    schedule:
+      interval: monthly
+      timezone: Asia/Bangkok
+    open-pull-requests-limit: 3

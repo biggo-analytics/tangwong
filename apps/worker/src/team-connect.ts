@@ -286,9 +286,24 @@ export async function stillGranted(env: Env, sql: SqlStorage, house: string, zon
 export const githubBindings = (sql: SqlStorage) =>
   sql
     .exec<{ installation: string; repo: string }>(
-      "SELECT DISTINCT installation,target AS repo FROM team_connections WHERE provider='github' AND lost=0",
+      `SELECT DISTINCT installation,target AS repo FROM team_connections WHERE provider='github' AND lost=0
+       UNION SELECT installation,repo FROM gh_house_repos WHERE lost=0`,
     )
     .toArray();
+
+/** Does this installation still grant the repository? (The house's own link, ADR 0040.) */
+export async function grantsRepo(env: Env, repo: string, installation: string): Promise<boolean> {
+  try {
+    await installationToken(
+      { repo, installation, clientId: env.TEAM_GITHUB_APP_ID!, privateKey: env.TEAM_GITHUB_PRIVATE_KEY! },
+      false,
+      sender(env),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function githubFeedAvailable(env: Env, sql: SqlStorage, house: string, zone: string) {
   const routes = configured(env.TEAM_INTEGRATIONS).filter((r) => r.house === house && r.zone === zone);

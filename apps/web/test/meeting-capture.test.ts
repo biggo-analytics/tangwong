@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Recognizer } from '@paxalabs/poopeyasr';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { loadAudioModule } from '../src/lib/browser-wasm';
+import { referenceAudio } from '../src/lib/capture-audio';
 import type { MicInput } from '../src/lib/media';
 import { startCapture } from '../src/lib/meeting-capture';
 import { borrowModel } from '../src/lib/speech-session';
@@ -210,6 +211,41 @@ it('splits long turns at eight seconds and drains a slow first request before la
   expect(r.audio(2).byteLength).toBe(70 * 3200);
   expect(r.submit.mock.calls[1]![2] - r.submit.mock.calls[0]![2]).toBe(8000);
   expect(r.error).not.toHaveBeenCalled();
+});
+
+it('keeps the original unquantized samples and short tail for local recognition', async () => {
+  const r = tap('local');
+  await tick();
+  const first = new Float32Array(1600).fill(0.123456);
+  const tail = Float32Array.of(-0.123456, 0.234567, 0.345678);
+  r.send(first);
+  r.stop();
+  r.send(tail);
+  r.send(null);
+  await tick();
+  const samples = r.transcribe.mock.calls[0]![0];
+  expect(samples).toBeInstanceOf(Float32Array);
+  expect(samples).toEqual(Float32Array.of(...first, ...tail));
+  expect(r.submit).toHaveBeenCalledExactlyOnceWith('คุยกัน', expect.any(AbortSignal), expect.any(Number));
+});
+
+it('closes without uploading when a cloud encoder fails during flush', async () => {
+  load.mockRejectedValueOnce(new Error('offline'));
+  const r = tap();
+  await tick();
+  const encode = vi.spyOn(referenceAudio, 'pcm16').mockImplementationOnce(() => {
+    throw new Error('encoder failed');
+  });
+  try {
+    r.frames(80, 1);
+  } finally {
+    encode.mockRestore();
+  }
+  expect(r.submit).not.toHaveBeenCalled();
+  expect(r.error).toHaveBeenCalledOnce();
+  expect(r.done).toHaveBeenCalledOnce();
+  expect(r.port.close).toHaveBeenCalledOnce();
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 it('reuses a local model, submits only nonempty text and releases after the final upload', async () => {

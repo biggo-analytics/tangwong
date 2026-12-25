@@ -1,5 +1,18 @@
 [
   {
+    "id": "share-mic",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เปิดปิดไมค์ได้ในหน้าแชร์จอแบบเต็มจอ",
+      "ตอนดูจอที่เพื่อนแชร์แบบเต็มจอหรือขยายใหญ่ มีปุ่มไมค์อยู่ข้าง ออกจากเต็มจอ ไม่ต้องออกมากดปุ่มไมค์ด้านล่าง ปุ่มขาวคือเปิดอยู่ ปุ่มแดงคือปิดอยู่ และมีข้อความเตือนมุมซ้ายล่างว่าคนอื่นไม่ได้ยินคุณ ถ้าตั้งไว้แบบกดค้างพูด ปุ่มจะบอกว่ากดค้าง Space"
+    ],
+    "en": [
+      "Switch your mic on and off in a full-screen shared screen",
+      "While you watch a friend's shared screen full screen or enlarged, a mic button sits next to Exit full screen, so you no longer leave to reach the bottom mic button. White means on, red means off, and a note at the bottom left says others cannot hear you. With push to talk it reads Hold Space."
+    ]
+  },
+  {
     "id": "near-chat-forget",
     "day": null,
     "kind": "fixed",
@@ -23,6 +36,19 @@
     "en": [
       "The groundwork for house task boards is ready",
       "The server side of task boards with cards, checklists, comments and notifications is in place. The screens to use them follow."
+    ]
+  },
+  {
+    "id": "meeting-day-theme",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ห้องประชุมสว่างตามธีมกลางวัน",
+      "จอประชุม แผงข้าง แผงบนแผนที่ และไวท์บอร์ด ใช้สีตามธีมกลางวันกลางคืนของบ้าน รวมถึงกล่องตอนปิดกล้องและแถบอุปกรณ์ด้านบน และกรอบบอกตาพูดไม่โดนตัดขอบแล้ว"
+    ],
+    "en": [
+      "The meeting room follows the day theme",
+      "The meeting screen, its side panel, the panel over the map and the whiteboard now take the house's day or night colours. So do tiles with the camera off and the device bar at the top, and the ring around whoever is speaking is no longer cut off."
     ]
   },
   {
@@ -75,6 +101,19 @@
     "en": [
       "Let an AI assistant read your house, read-only",
       "An owner turns on Allow AI to read in the house settings, and then members can connect their own AI assistant to read chat, the board, events and team tasks. It cannot write or send anything. You pick the houses and can disconnect any time on the home page. It is off by default."
+    ]
+  },
+  {
+    "id": "github-chat-rooms",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "GitHub เข้าห้องแชทได้หลายห้อง หลาย repo",
+      "เจ้าของบ้านเชื่อม GitHub ครั้งเดียวที่ตั้งค่าบ้าน ห้องแชทเลือก repo ได้หลายตัว แต่ละตัวมีสวิตช์และ branch ของตัวเอง การ์ดหนึ่งใบต่อ PR หรือการรัน ห้องส่วนตัวเห็นเฉพาะคนในห้อง ห้องประชุมเลือกแสดงการ์ดจากหลายห้องแชทและกรองได้"
+    ],
+    "en": [
+      "GitHub in several chat rooms, from several repos",
+      "The owner links GitHub once in House settings. A chat room can take several repos, each with its own switches and branches. One card per PR or run; private rooms show cards only to their people. A meeting room can show cards from several chat rooms and filter them."
     ]
   },
   {
@@ -179,6 +218,19 @@
     "en": [
       "Mention a whole group: the online or a role",
       "Type @ and pick from Groups: everyone, online (who has the house open now) or a role the owner made mentionable in the house settings. Members of the group who can read that room get the same alert as a direct mention. A renamed role shows its new name on old messages."
+    ]
+  },
+  {
+    "id": "placement-and-speech-buffers",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เดินและจัดของในบ้านที่มีของเยอะได้ลื่นขึ้น",
+      "ตรวจสิ่งกีดขวางใกล้ตัวเมื่อเดิน ทำสำเนา หรือกู้คืนของหลายชิ้น และลดหน่วยความจำชั่วคราวขณะส่งเสียงไปถอดความในการประชุม"
+    ],
+    "en": [
+      "Smoother movement and placement in furnished houses",
+      "Walking, copying and restoring furniture now check nearby obstacles. Cloud meeting transcription uses less temporary memory while preparing speech clips."
     ]
   },
   {

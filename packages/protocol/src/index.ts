@@ -1,3 +1,4 @@
+import { GhActionSchema, type GhChatCard, type GhMeet, type GhState } from './gh-chat';
 import { SocialActionSchema, type SocialView } from './social';
 
 export * from './social';
@@ -45,6 +46,7 @@ import { type SfuMessage, SfuRequest } from './sfu';
 import { TaskClientSchema, type TaskServerMsg } from './tasks';
 import { FEED_LEVELS, type FeedConfig, FeedConfigSchema, type FeedLevel } from './team-feed';
 
+export * from './gh-chat';
 export * from './item-sizes';
 export * from './journal';
 export * from './layout';
@@ -521,6 +523,8 @@ export const SpaceClientSchema = v.variant('t', [
     members: ChannelMembersSchema,
     about: v.optional(v.union([shortText(CHANNEL_ABOUT_MAX), v.literal('')])),
   }),
+  /** GitHub in the chat rooms (ADR 0040). */
+  v.object({ v: V, t: v.literal('gh'), action: GhActionSchema }),
   /** The list of all open rooms, with how many joined and whether I did. */
   v.object({ v: V, t: v.literal('ch.browse') }),
   /** Join or leave an open room. */
@@ -1258,6 +1262,8 @@ export interface ChatMsg {
   file?: SharedFile;
   /** Set when the message is the card of a vote (id of the item in the social view). */
   vote?: number;
+  /** Set when the message is a GitHub card (ADR 0040): the repository and the card, updated in place. */
+  gh?: GhChatCard;
   /** Reactions: emoji to the uids who gave it (left out when there are none). */
   rx?: Reactions;
   /** This message is a reply in the thread of message `parent` (shown in the room too when `also`). */
@@ -1845,6 +1851,9 @@ export type SpaceServerMsg =
       admin: boolean;
       member?: boolean;
     }
+  | { v: 1; t: 'gh.state'; state: GhState }
+  | { v: 1; t: 'gh.card'; msg: ChatMsg }
+  | { v: 1; t: 'gh.meet'; meet: GhMeet }
   | { v: 1; t: 'feed.notice'; zone: string; ref: string; title: string; url?: string }
   /** A page of the meeting chat, oldest first. `more`: older ones exist; `older`: this page goes before what you have. */
   | { v: 1; t: 'mt.transcript'; msgs: MeetChat[]; more?: boolean; older?: boolean; zone?: string }
