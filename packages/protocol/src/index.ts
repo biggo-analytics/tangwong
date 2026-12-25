@@ -1735,9 +1735,10 @@ export type SpaceServerMsg =
   | { v: 1; t: 'purge'; uid: string }
   | { v: 1; t: 'kicked' }
   /** This device was refused: the account is inside from another device (the socket closes with CLOSE_BUSY). */
-  | { v: 1; t: 'busy' }
+  /** `by: 'tab'` when it is only another tab of the same device (also on `displaced`). */
+  | { v: 1; t: 'busy'; by?: 'tab' }
   /** The account moved to another device: this one is let go (the socket closes with CLOSE_DISPLACED). */
-  | { v: 1; t: 'displaced' }
+  | { v: 1; t: 'displaced'; by?: 'tab' }
   | { v: 1; t: 'deleted' }
   | { v: 1; t: 'error'; code: string; reason?: string };
 

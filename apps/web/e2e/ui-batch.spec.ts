@@ -49,7 +49,9 @@ test('the red "วางสาย" button in the private-talk pill has white tex
   expect(errors).toEqual([]);
 });
 
-test('two tabs that start with the same tab id (duplicate tab) both stay in the house', async ({ browser }) => {
+test('two tabs that start with the same tab id (duplicate tab): the copy is asked, the first stays', async ({
+  browser,
+}) => {
   const errors: string[] = [];
   const { a } = await twoInHouse(browser, errors, 'บ้านสองแท็บ');
   const ctx = a.context();
@@ -60,11 +62,11 @@ test('two tabs that start with the same tab id (duplicate tab) both stay in the 
   expect(id).toBeTruthy();
   await second.addInitScript((v) => sessionStorage.setItem('tw-tab', v as string), id);
   await second.goto(url);
-  await expect(second.getByText('เชื่อมต่อแล้ว')).toBeVisible();
-  // the copy took a tab id of its own, and neither tab is thrown out by the other
+  // the copy took a tab id of its own, so it is asked like any second tab and the first one is left alone
+  await expect(second.getByRole('dialog', { name: /เปิดอยู่ในแท็บอื่น/ })).toBeVisible();
   expect(await second.evaluate(() => sessionStorage.getItem('tw-tab'))).not.toBe(id);
   await a.waitForTimeout(3500);
   await expect(a.getByText('เชื่อมต่อแล้ว')).toBeVisible();
-  await expect(second.getByText('เชื่อมต่อแล้ว')).toBeVisible();
-  expect(errors).toEqual([]);
+  await expect(a.getByRole('dialog')).toHaveCount(0);
+  expect(errors.filter((e) => !/WebSocket|4009/.test(e))).toEqual([]);
 });
