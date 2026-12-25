@@ -452,7 +452,7 @@ function MovePick({ b: from, k }: { b: Board; k: Card }) {
             onChange={(e) => {
               setBid(e.currentTarget.value);
               setCid('');
-              setPos('999');
+              setPos(e.currentTarget.value === from.id ? String(here.findIndex((x) => x.id === k.id) + 1) : '999');
             }}
           >
             {boards.value

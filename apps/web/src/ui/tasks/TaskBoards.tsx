@@ -561,7 +561,8 @@ function Results() {
           <span class="tk-t2">
             <b>{c.title}</b>
             <small>
-              {bb.name} · {colName(bb, c.col)}
+              {bb.name}
+              {colName(bb, c.col) ? ` · ${colName(bb, c.col)}` : ''}
               {c.due ? ` · ครบ ${fmt(c.due)}` : ''}
             </small>
           </span>
@@ -1453,7 +1454,7 @@ function SearchBox() {
     <label class="tk-search">
       <Icon name="search" />
       <input
-        placeholder="ค้นทุกการ์ดทุกบอร์ด  เช่น @แพรว due:week -is:done"
+        placeholder="ค้นการ์ด เช่น @ฉัน is:open"
         title={OPERATOR_HELP.map(([a, b]) => `${a}  ${b}`).join('\n')}
         aria-label="ค้นทุกการ์ดทุกบอร์ด"
         value={ui.gq.value}
