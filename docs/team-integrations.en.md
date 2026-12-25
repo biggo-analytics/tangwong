@@ -106,3 +106,14 @@ The GitHub button needs the first three. The Trello button needs the last two.
 ### Trello
 
 Create a Power-Up at <https://trello.com/power-ups/admin>, copy its API key and add the site's address to **Allowed origins**.
+
+## GitHub in chat rooms ([ADR 0038](adr/0038-github-chat-rooms.en.md))
+
+This uses the same GitHub App, secrets and webhook URL as above; nothing new is configured. The house owner opens
+**House settings → GitHub**, presses **Add repo**, signs in at GitHub and, back in the house, picks the repositories to
+keep (the list loads by itself when the tab is focused again, or with **Reload the list**). A repository must already be
+installed for the app. A chat room's settings then list the house's repositories under **GitHub in this room**, each with
+its own switches and branch choice; people with the house `chat` permission who manage the room can add or change them.
+Cards appear in the chat room, one per PR or run. A meeting room can show the cards of several chat rooms (**Show cards
+from**) and filters them in its chat. The webhook is the `/api/team/hooks/github-app` endpoint that rooms already use. If the app loses access to a repository, its row shows as disconnected until the owner removes
+it or restores access.

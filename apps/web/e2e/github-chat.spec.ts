@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, pickRoomItem, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -61,10 +61,27 @@ test('the owner links GitHub once and a chat room takes the repository with its 
   // 5. taking the repository out of the room
   await feeds.getByRole('button', { name: 'ลบ sample-repo ออกจากห้องนี้' }).click();
   await expect(row).toHaveCount(0);
+  // the repository goes back in, so the meeting room has a chat room with a feed to take cards from
+  await feeds.getByRole('button', { name: 'เพิ่ม repo' }).click();
+  await feeds.getByRole('option', { name: REPO }).click();
+  // 3b. the meeting room shows cards from chosen chat rooms (several can be ticked), and filters them in its chat
+  await a
+    .getByRole('button', { name: 'ปิดแชท' })
+    .click()
+    .catch(() => undefined);
+  await pickRoomItem(a.locator('.meetcard'), 'ประชุมออนไลน์');
+  const meeting = a.getByRole('region', { name: 'ห้องประชุม', exact: true });
+  await meeting.getByRole('tab', { name: /แชท/ }).click();
+  const source = meeting.getByRole('button', { name: 'แสดงการ์ดจากห้องแชท' });
+  await expect(source).toContainText('ไม่แสดง');
+  await source.click();
+  await meeting.getByRole('option', { name: '# dev' }).click();
+  await expect(source).toContainText('1 ห้อง');
+
   expect(errors).toEqual([]);
 });
 
 async function openChat(p: Page) {
-  await p.getByRole('button', { name: /^แชท/ }).click();
+  await p.getByRole('button', { name: /^แชท(?!ห้องประชุม)/ }).click();
   await expect(p.locator('.chat').getByLabel('ข้อความ')).toBeVisible();
 }

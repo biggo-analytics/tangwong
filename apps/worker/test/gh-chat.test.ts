@@ -1,7 +1,7 @@
 import { env, runInDurableObject } from 'cloudflare:test';
 import type { FeedHit, SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { type Client, connect, inviteAndJoin, newHouse, signup } from './helpers';
+import { type Client, connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
 
 const open = (id: string, cookie: string) => connect<SpaceServerMsg>(`/api/houses/${id}/ws`, cookie);
 const stub = (id: string) => env.SPACE.get(env.SPACE.idFromName(id));
@@ -141,4 +141,103 @@ it('offers the staged repositories until the house holds them, and drops them wi
     return { dropped, left: st.storage.sql.exec('SELECT 1 FROM gh_house_repos').toArray().length };
   });
   expect(gone).toEqual({ dropped: true, left: 0 });
+});
+
+it('shows the cards of several chat rooms in a meeting room, to those who may read each chat room', async () => {
+  const a = await signup('เจ้าของ4');
+  const b = await signup('แขก4');
+  const { id } = await newHouse(a.cookie);
+  await inviteAndJoin(a.cookie, b.cookie, id);
+  const ca = await open(id, a.cookie);
+  const sidA = (await ca.next('welcome')).sid;
+  const cb = await open(id, b.cookie);
+  const sidB = (await cb.next('welcome')).sid;
+  const here = {
+    t: 'state',
+    zone: 'meet',
+    status: 'free',
+    mic: false,
+    cam: false,
+    share: false,
+    sit: true,
+    lock: false,
+    call: false,
+  };
+  ca.send(here);
+  await ca.next('state', (m) => m.sid === sidA && m.zone === 'meet');
+  cb.send(here);
+  await ca.next('state', (m) => m.sid === sidB && m.zone === 'meet');
+
+  ca.send({ t: 'ch.add', name: 'dev', members: [], open: true });
+  const dev = (await ca.next('ch')).channel.id;
+  ca.send({ t: 'ch.add', name: 'ops', members: [] });
+  const ops = (await ca.next('ch', (m) => m.channel.name === 'ops')).channel.id;
+  cb.send({ t: 'ch.join', id: dev });
+  await cb.next('ch');
+  await runInDurableObject(stub(id), (_i, s) => {
+    for (const repo of ['acme/web', 'acme/api'])
+      s.storage.sql.exec(
+        'INSERT INTO gh_house_repos(repo, installation, uid, at) VALUES (?, ?, ?, ?)',
+        repo,
+        '7',
+        a.uid,
+        Date.now(),
+      );
+    s.storage.sql.exec(
+      'INSERT INTO gh_chat_feeds(ch, repo, cfg) VALUES (?, ?, ?)',
+      dev,
+      'acme/web',
+      JSON.stringify({
+        pr: true,
+        review: false,
+        ciFail: true,
+        ciPass: false,
+        deploy: true,
+        push: false,
+        branches: 'main-prs',
+        pattern: '',
+      }),
+    );
+    s.storage.sql.exec(
+      'INSERT INTO gh_chat_feeds(ch, repo, cfg) VALUES (?, ?, ?)',
+      ops,
+      'acme/api',
+      JSON.stringify({
+        pr: true,
+        review: false,
+        ciFail: true,
+        ciPass: false,
+        deploy: true,
+        push: false,
+        branches: 'main-prs',
+        pattern: '',
+      }),
+    );
+  });
+
+  // only a person who runs the meeting room chooses; the options are the chat rooms with feeds that they may read
+  gh(cb, { op: 'mset', chs: [dev, ops] });
+  expect((await cb.next('error')).code).toBe('not_allowed');
+  gh(ca, { op: 'mset', chs: [dev, ops, 999] });
+  const set = (await ca.next('gh.meet')).meet;
+  expect(set.chs.sort()).toEqual([dev, ops].sort());
+  expect(set.rooms.map((r) => r.name).sort()).toEqual(['dev', 'ops']);
+
+  // a delivery for each repository: the owner sees both in the meeting chat, the guest only the open room's
+  await stub(id).teamGithubHook('7', 'acme/web', 'm1', hit('acme/web', 1));
+  await stub(id).teamGithubHook('7', 'acme/api', 'm2', hit('acme/api', 2));
+  const live = await ca.next('mt.chat.card', (m) => m.msg.src?.name === 'dev');
+  expect(live.msg.id).toBeLessThan(0);
+  await ca.next('mt.chat.card', (m) => m.msg.src?.name === 'ops');
+  await cb.next('mt.chat.card', (m) => m.msg.src?.name === 'dev');
+  await sleep(60);
+  expect(cb.msgs.some((m) => m.t === 'mt.chat.card' && m.msg.src?.name === 'ops')).toBe(false);
+
+  // the history carries them too, with the same rule
+  const page = async (c: typeof ca) => {
+    c.send({ t: 'mt.chat.sync' });
+    return (await c.next('mt.chats')).msgs.filter((m) => m.src).map((m) => m.src?.name);
+  };
+  expect((await page(ca)).sort()).toEqual(['dev', 'ops']);
+  expect(await page(cb)).toEqual(['dev']);
 });

@@ -1,5 +1,18 @@
 [
   {
+    "id": "github-chat-rooms",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "GitHub เข้าห้องแชทได้หลายห้อง หลาย repo",
+      "เจ้าของบ้านเชื่อม GitHub ครั้งเดียวที่ตั้งค่าบ้าน ห้องแชทเลือก repo ได้หลายตัว แต่ละตัวมีสวิตช์และ branch ของตัวเอง การ์ดหนึ่งใบต่อ PR หรือการรัน ห้องส่วนตัวเห็นเฉพาะคนในห้อง ห้องประชุมเลือกแสดงการ์ดจากหลายห้องแชทและกรองได้"
+    ],
+    "en": [
+      "GitHub in several chat rooms, from several repos",
+      "The owner links GitHub once in House settings. A chat room can take several repos, each with its own switches and branches. One card per PR or run; private rooms show cards only to their people. A meeting room can show cards from several chat rooms and filter them."
+    ]
+  },
+  {
     "id": "github-chat-feed",
     "day": null,
     "kind": "new",

@@ -27,6 +27,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { useCoversMusic } from '../lib/cover';
 import type { HouseSession } from '../lib/house';
+import { lazyOf } from '../lib/lazy';
 import { CAN_SHARE_SCREEN, type LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { moveInOrder, orderInRoom, toggleInOrder } from '../lib/standup-order';
@@ -793,12 +794,27 @@ export function FeedSettings({ house }: { house: HouseSession }) {
   );
 }
 
+const GhFilter = lazyOf(() => import('./GithubRooms').then((m) => m.GhFilter));
+const GithubMeet = lazyOf(() => import('./GithubRooms').then((m) => m.GithubMeet));
+
 /** แชทกลางของห้องประชุม: everyone in the room, kept for people who come in later. */
 function MeetChatPanel({ house, pid }: { house: HouseSession; pid: PidOf }) {
   const self = me.value!;
   const [text, setText] = useState('');
   const list = useRef<HTMLOListElement>(null);
-  const msgs = house.meetChat.value;
+  const all = house.meetChat.value;
+  const room = house.meetAt.value;
+  const member = house.feeds.value[room]?.member;
+  const gm = house.ghMeet.value[room];
+  // GitHub cards: all, those of one chat room, or none (a card of the room's own repository has no chat room)
+  const [only, setOnly] = useState<'all' | 'hide' | number>('all');
+  useEffect(() => {
+    if (member) house.send({ t: 'gh', action: { op: 'mget', ...(room === MEET_ZONE ? {} : { room }) } });
+  }, [room, member]);
+  const origins = [...new Map(all.flatMap((m) => (m.src ? [[m.src.ch, m.src.name] as const] : []))).entries()].map(
+    ([ch, name]) => ({ ch, name }),
+  );
+  const msgs = all.filter((m) => !m.card || only === 'all' || (only !== 'hide' && m.src?.ch === only));
   useEffect(() => {
     house.meetChatOpen = true;
     house.meetUnread.value = 0;
@@ -825,6 +841,7 @@ function MeetChatPanel({ house, pid }: { house: HouseSession; pid: PidOf }) {
   };
   return (
     <div class="mchat">
+      {all.some((m) => m.card) && !!origins.length && <GhFilter origins={origins} value={only} onChange={setOnly} />}
       <ol ref={list} class="mchat-list" aria-label="ข้อความในห้องประชุม" aria-live="polite">
         {more && (
           <li class="more">
@@ -835,7 +852,7 @@ function MeetChatPanel({ house, pid }: { house: HouseSession; pid: PidOf }) {
         )}
         {msgs.length === 0 && <li class="muted">ยังไม่มีข้อความ คนที่เข้าห้องทีหลังจะเห็นข้อความที่นี่ด้วย</li>}
         {msgs.map((m, i) => {
-          if (m.card) return <FeedCardRow key={m.id} m={m} card={m.card} />;
+          if (m.card) return <FeedCardRow key={m.id} m={m} card={m.card} origin={m.src && `# ${m.src.name}`} />;
           const mine = m.uid === self.uid;
           const same = msgs[i - 1]?.uid === m.uid && m.at - msgs[i - 1]!.at < 120_000;
           return (
@@ -853,6 +870,7 @@ function MeetChatPanel({ house, pid }: { house: HouseSession; pid: PidOf }) {
         })}
       </ol>
       <FeedSettings house={house} />
+      {gm?.admin && !!gm.rooms.length && <GithubMeet house={house} meet={gm} />}
       <form class="mchat-form" onSubmit={send}>
         <input
           aria-label="ข้อความถึงทุกคนในห้อง"

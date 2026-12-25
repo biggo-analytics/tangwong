@@ -182,6 +182,14 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
   push to. The user token is discarded. Trello tokens are stored with AES-GCM under `TEAM_TOKEN_KEY`, bound to one
   house and room, and never sent to clients. Connections are read-only, record who made them, and are removed on
   disconnect, on that person's erasure, when they leave the house or lose the room's admin role, and with the room or house. Disconnecting does not revoke access at the provider.
+- **GitHub in chat rooms** ([ADR 0038](docs/adr/0038-github-chat-rooms.en.md)). Only the house owner links repositories
+  (the same sign-in; GitHub is asked again before they are stored, and the owner is checked again after the wait). Choosing
+  a repository for a chat room needs the house `chat` permission and the right to manage that room, because a repository
+  can be private and an open room is readable by every member; the whole repository list goes only to the owner and a
+  room's managers. A delivery must match the installation and the repository the house holds. Cards are chat messages
+  from `sys:github`, shown only to people who can read the chat room (also in a meeting room that shows them); at most 12
+  new cards a minute and 60 kept per room. The repositories a person linked are removed, with their feeds and cards,
+  when they leave, are removed, are erased (forget-me) or hand the house over. Nothing here keeps a token.
 - **Optional Slack export.** An operator secret limits Daily reports to one house, meeting room and channel. Closing a round queues it for review without posting. Only the starter connected to that room can request the draft and confirm the send. The server checks the session, room, starter, pending state and draft revision before sending. The draft can contain names, selected transcript excerpts, saved updates, blockers and work details including handovers. People outside the house may see the confirmed text and round header. The Worker does not attach audio, full transcripts, chat, private messages or personal drafts. It sends plain-text blocks to a fixed Slack endpoint with no redirects or link previews. The round stores review and delivery status. The app does not persist or log the draft or edited text. Erasure here does not recall Slack copies. See [setup and limits](docs/design/office-brief.en.md).
 
 **Shared files**
@@ -503,6 +511,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - **การเชื่อมเอง** ([ADR 0037](docs/adr/0037-team-connections.md)) เชื่อมได้เฉพาะผู้ดูแลห้อง ไม่เชื่อเลข installation จาก URL ผู้เชื่อมต้องยืนยันตัวกับ GitHub
   และเลือกได้เฉพาะคลังที่มีสิทธิ์ push โทเคนของผู้ใช้ทิ้งทันที โทเคน Trello เข้ารหัส AES-GCM ด้วย `TEAM_TOKEN_KEY` ผูกกับบ้านและห้อง ไม่ส่งให้เบราว์เซอร์
   การเชื่อมอ่านอย่างเดียว บันทึกผู้เชื่อม และลบเมื่อตัดการเชื่อม เมื่อผู้เชื่อมขอลบข้อมูล ออกจากบ้าน หรือไม่ได้เป็นผู้ดูแลห้องแล้ว และเมื่อลบห้องหรือบ้าน การตัดการเชื่อมไม่ได้เพิกถอนสิทธิ์ที่ต้นทาง
+- **GitHub ในห้องแชท** ([ADR 0038](docs/adr/0038-github-chat-rooms.md)) เฉพาะเจ้าของบ้านเชื่อม repo ได้ (ลงชื่อแบบเดียวกัน ถาม GitHub ซ้ำก่อนเก็บ และตรวจว่ายังเป็นเจ้าของหลังรอ) การเลือก repo ให้ห้องแชทต้องมีสิทธิ์ `chat` ของบ้านและจัดการห้องนั้นได้ เพราะ repo อาจเป็น private ส่วนห้องเปิดทุกคนอ่านได้ รายการ repo ทั้งหมดส่งให้เจ้าของและผู้จัดการห้องเท่านั้น เหตุการณ์ต้องตรงกับการติดตั้งและ repo ที่บ้านเก็บไว้ การ์ดเห็นเฉพาะคนที่อ่านห้องแชทนั้นได้ รับใบใหม่ไม่เกิน 12 ใบต่อนาที เก็บ 60 ใบต่อห้อง repo ที่คนหนึ่งเชื่อมไว้ถูกลบพร้อมฟีดและการ์ดเมื่อคนนั้นออก ถูกเอาออก ขอลบข้อมูล หรือโอนบ้าน ไม่เก็บโทเคน
 - **การส่งสรุปไป Slack** ผู้ดูแลระบบตั้งค่า secret สำหรับบ้าน ห้องประชุมและช่องเดียว เมื่อจบ Daily ระบบรอตรวจโดยยังไม่ส่ง เฉพาะผู้เริ่มรอบที่เชื่อมต่ออยู่ในห้องนั้นจึงจะเปิดร่างและยืนยันส่งได้ เซิร์ฟเวอร์ตรวจการเชื่อมต่อ ห้อง ผู้เริ่มรอบ สถานะรอตรวจและรุ่นของร่างก่อนส่ง ร่างอาจมีชื่อ ข้อความที่คัดจากบทถอดเสียง อัปเดตที่บันทึก ปัญหาและรายละเอียดงานรวมถึงบันทึกส่งต่อ ผู้รับนอกบ้านอาจเห็นหัวข้อรอบและข้อความที่ยืนยัน Worker ไม่แนบเสียง บทถอดเสียงทั้งฉบับ แชท ข้อความส่วนตัวหรือร่างส่วนบุคคล ส่งเป็นข้อความธรรมดาไปยังปลายทาง Slack ที่กำหนดในโค้ด ปิดการเปลี่ยนเส้นทางและการแสดงตัวอย่างลิงก์ ระบบเก็บสถานะรอตรวจและผลการส่งในสรุปเดิม ไม่เก็บร่างหรือข้อความที่แก้ไว้ในฐานข้อมูลหรือบันทึกระบบ การลบข้อมูลที่นี่ไม่ลบสำเนาบน Slack ดู[การตั้งค่าและข้อจำกัด](docs/design/office-brief.md)
 
 **ไฟล์ที่แชร์**

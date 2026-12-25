@@ -25,6 +25,7 @@ import {
   encodeMove,
   encodePen,
   encodeThrow,
+  type GhMeet,
   type GhState,
   HIST_PAGE,
   type HouseBadge,
@@ -479,6 +480,8 @@ export class HouseSession {
   >({});
   /** What the house knows about its GitHub link (and, for a room asked about, that room's feeds): ADR 0038. */
   readonly gh = signal<GhState | null>(null);
+  /** The chat rooms each meeting room shows GitHub cards from (ADR 0038). */
+  readonly ghMeet = signal<Record<string, GhMeet>>({});
   readonly speechEnabled = signal(false);
   readonly speechMode = signal<'cloud' | 'local'>(
     storeGet<string>('tw-speech-mode', 'cloud') === 'local' ? 'local' : 'cloud',
@@ -1293,6 +1296,9 @@ export class HouseSession {
         return;
       case 'gh.state':
         this.gh.value = m.state;
+        return;
+      case 'gh.meet':
+        this.ghMeet.value = { ...this.ghMeet.value, [m.meet.room]: m.meet };
         return;
       case 'gh.card': {
         // a GitHub card of a chat room is replaced in place where it already is

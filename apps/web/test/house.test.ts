@@ -826,6 +826,12 @@ describe('HouseSession threads and activity', () => {
       state: { repos: [{ repo: 'acme/web', rooms: 1 }], canConnect: true },
     });
     expect(h.gh.value?.repos[0]?.repo).toBe('acme/web');
+    ws.receive({
+      v: 1,
+      t: 'gh.meet',
+      meet: { room: 'meet', chs: [4], rooms: [{ ch: 4, name: 'dev' }], admin: true },
+    });
+    expect(h.ghMeet.value.meet?.chs).toEqual([4]);
   });
   it('holds the followed threads and the feed, and counts them as unread', () => {
     const { h, ws } = open();

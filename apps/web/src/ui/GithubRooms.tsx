@@ -1,4 +1,5 @@
-import type { Channel, GhRoomFeed } from '@tangwong/protocol';
+import { MEET_ZONE } from '@tangwong/meeting';
+import type { Channel, GhMeet, GhRoomFeed } from '@tangwong/protocol';
 import { FEED_LEVELS, type FeedConfig, type FeedLevel } from '@tangwong/protocol/team';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -43,6 +44,8 @@ function Pick(props: {
   multi?: boolean;
   icon?: string;
   empty?: string;
+  /** Open the list above the button (a button at the bottom of a panel). */
+  up?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -62,7 +65,12 @@ function Pick(props: {
         <Icon name="down" />
       </button>
       {open && (
-        <div class="ghpop" role="listbox" aria-label={props.label} aria-multiselectable={props.multi || undefined}>
+        <div
+          class={props.up ? 'ghpop up' : 'ghpop'}
+          role="listbox"
+          aria-label={props.label}
+          aria-multiselectable={props.multi || undefined}
+        >
           {!props.items.length && <p class="muted">{props.empty ?? 'ไม่มีรายการ'}</p>}
           {props.items.map((i) => (
             <button
@@ -345,5 +353,57 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
         </div>
       )}
     </SettingGroup>
+  );
+}
+
+/** In the meeting room's chat: which chat room's GitHub cards to show (all, one room, or none). */
+export function GhFilter(props: {
+  origins: { ch: number; name: string }[];
+  value: 'all' | 'hide' | number;
+  onChange: (v: 'all' | 'hide' | number) => void;
+}) {
+  const { origins, value, onChange } = props;
+  const text =
+    value === 'all'
+      ? 'ทั้งหมด'
+      : value === 'hide'
+        ? 'ซ่อนการ์ด GitHub'
+        : `# ${origins.find((o) => o.ch === value)?.name ?? ''}`;
+  return (
+    <div class="ghfilter">
+      <span>GitHub</span>
+      <Pick
+        label="กรองการ์ด GitHub"
+        value={text}
+        items={[
+          { id: 'all', text: 'ทั้งหมด', on: value === 'all' },
+          ...origins.map((o) => ({ id: String(o.ch), text: `# ${o.name}`, on: value === o.ch })),
+          { id: 'hide', text: 'ซ่อนการ์ด GitHub', on: value === 'hide' },
+        ]}
+        onPick={(id) => onChange(id === 'all' || id === 'hide' ? id : Number(id))}
+      />
+    </div>
+  );
+}
+
+/** In a meeting room's settings (the people who run it): which chat rooms' GitHub cards it shows. */
+export function GithubMeet({ house, meet }: { house: HouseSession; meet: GhMeet }) {
+  const set = (chs: number[]) =>
+    house.send({ t: 'gh', action: { op: 'mset', ...(meet.room === MEET_ZONE ? {} : { room: meet.room }), chs } });
+  return (
+    <div class="ghmeet">
+      <span>แสดงการ์ดจาก</span>
+      <Pick
+        label="แสดงการ์ดจากห้องแชท"
+        value={meet.chs.length ? `${meet.chs.length} ห้อง` : 'ไม่แสดง'}
+        multi
+        up
+        items={meet.rooms.map((r) => ({ id: String(r.ch), text: `# ${r.name}`, on: meet.chs.includes(r.ch) }))}
+        onPick={(id) => {
+          const ch = Number(id);
+          set(meet.chs.includes(ch) ? meet.chs.filter((c) => c !== ch) : [...meet.chs, ch]);
+        }}
+      />
+    </div>
   );
 }

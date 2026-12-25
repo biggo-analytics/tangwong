@@ -94,6 +94,8 @@ export interface MeetChat extends MeetPerson {
   at: number;
   /** A GitHub card (uid `sys:github`): the text is its plain summary, the card is what the chat draws. */
   card?: MeetCard;
+  /** A card that came from a chat room (ADR 0038): which one, so the meeting chat can name and filter it. */
+  src?: { ch: number; name: string };
 }
 export interface MeetCard {
   kind: 'pr' | 'review' | 'ci' | 'deploy' | 'push';

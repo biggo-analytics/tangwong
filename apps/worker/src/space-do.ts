@@ -88,6 +88,7 @@ import {
   GH_HOUSE_MAX,
   GH_ROOM_MAX,
   type GhAction,
+  type GhMeet,
   type GhRoomFeed,
   type GhState,
   HELPER_ROLE_ID,
@@ -6112,6 +6113,14 @@ export class SpaceDO extends DurableObject<Env> {
     }
     const msg: ChatMsg = { id, uid: 'sys:github', name: 'GitHub', text, scope: 'all', at: now, ch, gh: { repo, card } };
     this.tellChannel(room, { v: 1, t: old ? 'gh.card' : 'chat', msg } as SpaceServerMsg);
+    // the meeting rooms that show this chat room's cards, to the people in them who may read the chat room
+    for (const zone of this.meetZones()) {
+      if (!this.ghSrc(zone).includes(ch)) continue;
+      const live = JSON.stringify(
+        this.zoned({ v: 1, t: 'mt.chat.card', msg: this.ghMeetCard(room, id, text, now, card) }, zone),
+      );
+      for (const { ws, p } of this.peers()) if (p.zone === zone && this.canSee(room, p.uid)) this.sendRaw(ws, live);
+    }
     this.ghNotify(room, repo, card);
   }
 
@@ -6162,6 +6171,50 @@ export class SpaceDO extends DurableObject<Env> {
    */
   private ghStaff(uid: string, room: Channel): boolean {
     return this.can(uid, 'chat') && this.mayManageChannel(uid, room);
+  }
+
+  /** The chat rooms a meeting room shows cards from (ids; kept even when a room is later gone). */
+  private ghSrc(zone: string): number[] {
+    try {
+      const l = JSON.parse(this.kv(`ghsrc:${zone}`) ?? '[]') as unknown;
+      return Array.isArray(l) ? l.filter((n): n is number => Number.isSafeInteger(n)) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private ghMeet(uid: string, zone: string): GhMeet {
+    const rooms = this.sql
+      .exec<{ ch: number }>('SELECT DISTINCT ch FROM gh_chat_feeds')
+      .toArray()
+      .flatMap((r) => {
+        const c = this.channel(r.ch);
+        return c && this.canSee(c, uid) ? [{ ch: c.id, name: c.name }] : [];
+      });
+    const chs = this.ghSrc(zone).filter((c) => rooms.some((r) => r.ch === c));
+    return { room: zone, chs, rooms, admin: this.feedAdmin(uid, zone) };
+  }
+
+  /** The cards of the chat rooms a meeting room shows, only from rooms this person may read. */
+  private ghMeetCards(zone: string, viewer: string): MeetChat[] {
+    const out: MeetChat[] = [];
+    for (const ch of this.ghSrc(zone)) {
+      const room = this.channel(ch);
+      if (!room || !this.canSee(room, viewer)) continue;
+      for (const r of this.sql
+        .exec<{ id: number; text: string; at: number; card: string }>(
+          'SELECT c.id, c.text, c.at, g.card FROM gh_chat_cards g JOIN chat c ON c.id = g.chat WHERE g.ch = ? ORDER BY c.id DESC LIMIT 20',
+          ch,
+        )
+        .toArray())
+        out.push(this.ghMeetCard(room, r.id, r.text, r.at, JSON.parse(r.card) as MeetCard));
+    }
+    return out;
+  }
+
+  /** A card of a chat room as the meeting chat holds it: a negative id, so it never meets a meeting message's. */
+  private ghMeetCard(room: Channel, chat: number, text: string, at: number, card: MeetCard): MeetChat {
+    return { id: -chat, uid: 'sys:github', name: 'GitHub', text, at, card, src: { ch: room.id, name: room.name } };
   }
 
   private ghState(uid: string, ch?: number): GhState {
@@ -6289,6 +6342,21 @@ export class SpaceDO extends DurableObject<Env> {
         });
         this.connectionsChanged();
         return reply();
+      }
+      case 'mget':
+      case 'mset': {
+        const zone = a.room ?? MEET_ZONE;
+        if (!this.isMeetZone(zone) || !this.feedMember(me.uid, zone)) return deny('not_allowed');
+        if (a.op === 'mset') {
+          if (!this.feedAdmin(me.uid, zone)) return deny('not_allowed');
+          // only chat rooms I may read, so a room cannot be pointed at one I could not see
+          const chs = [...new Set(a.chs)].filter((c) => {
+            const r = this.channel(c);
+            return !!r && this.canSee(r, me.uid);
+          });
+          this.setKv(`ghsrc:${zone}`, chs.length ? JSON.stringify(chs) : null);
+        }
+        return this.send(ws, { v: 1, t: 'gh.meet', meet: this.ghMeet(me.uid, zone) });
       }
       case 'level': {
         const room = this.channel(a.ch);
@@ -6442,7 +6510,7 @@ export class SpaceDO extends DurableObject<Env> {
     // GitHub cards show only to people the room's project is open to, checked now; the others see nothing of them
     const cards = this.feedMember(viewer, zone) ? 1 : 0;
     const rows = this.sql
-      .exec<Plain<Omit<MeetChat, 'card'>> & { card: string | null }>(
+      .exec<Plain<Omit<MeetChat, 'card' | 'src'>> & { card: string | null }>(
         "SELECT id, uid, name, text, at, card FROM meet_chat WHERE room = ? AND id < ? AND (? = 1 OR uid != 'sys:github') ORDER BY id DESC LIMIT ?",
         zone,
         before ?? Number.MAX_SAFE_INTEGER,
@@ -6450,13 +6518,13 @@ export class SpaceDO extends DurableObject<Env> {
         MEET_CHAT_PAGE + 1,
       )
       .toArray();
-    return {
-      msgs: rows
-        .slice(0, MEET_CHAT_PAGE)
-        .reverse()
-        .map(({ card, ...m }) => (card ? { ...m, card: JSON.parse(String(card)) as MeetCard } : m)),
-      more: rows.length > MEET_CHAT_PAGE,
-    };
+    const msgs = rows
+      .slice(0, MEET_CHAT_PAGE)
+      .reverse()
+      .map(({ card, ...m }) => (card ? { ...m, card: JSON.parse(String(card)) as MeetCard } : m));
+    // the newest page also holds the cards of the chat rooms this room shows (older pages never do)
+    if (before === undefined) msgs.push(...this.ghMeetCards(zone, viewer));
+    return { msgs: before === undefined ? msgs.sort((x, y) => x.at - y.at) : msgs, more: rows.length > MEET_CHAT_PAGE };
   }
 
   /** What a person may do in a meeting room beyond being in it: run it from anywhere (build), delete what others wrote (board). */
@@ -6497,7 +6565,7 @@ export class SpaceDO extends DurableObject<Env> {
 
     // Capture time, not recognition time. A late clip can arrive after the meeting closes.
     const rows = this.sql
-      .exec<Plain<Omit<MeetChat, 'card'>>>(
+      .exec<Plain<Omit<MeetChat, 'card' | 'src'>>>(
         `SELECT id,uid,name,text,at FROM meeting_speech
          WHERE room=? AND at>=? AND at<? AND at>? ORDER BY at,id LIMIT 3001`,
         room,
@@ -6766,7 +6834,7 @@ export class SpaceDO extends DurableObject<Env> {
       if (speaker()?.ws !== ws || !this.isMeetZone(room)) return 403;
       // Only recognized text and its attribution persist. The clip is the retry UUID, never audio.
       const msg = this.sql
-        .exec<Plain<Omit<MeetChat, 'card'>>>(
+        .exec<Plain<Omit<MeetChat, 'card' | 'src'>>>(
           'INSERT INTO meeting_speech(room,uid,name,text,at,clip) VALUES(?,?,?,?,?,?) RETURNING id,uid,name,text,at',
           room,
           uid,
@@ -6845,7 +6913,7 @@ export class SpaceDO extends DurableObject<Env> {
       case 'mt.transcript.sync': {
         if (!inRoom) return fail('not_in_room');
         const rows = this.sql
-          .exec<Plain<Omit<MeetChat, 'card'>>>(
+          .exec<Plain<Omit<MeetChat, 'card' | 'src'>>>(
             'SELECT id, uid, name, text, at FROM meeting_speech WHERE room=? AND id<? AND at>? ORDER BY id DESC LIMIT 101',
             zone,
             m.before ?? Number.MAX_SAFE_INTEGER,
@@ -6902,7 +6970,7 @@ export class SpaceDO extends DurableObject<Env> {
       case 'mt.chat': {
         if (!inRoom) return fail('not_in_room');
         const msg = this.sql
-          .exec<Plain<Omit<MeetChat, 'card'>>>(
+          .exec<Plain<Omit<MeetChat, 'card' | 'src'>>>(
             'INSERT INTO meet_chat(uid, name, text, at, room) VALUES (?, ?, ?, ?, ?) RETURNING id, uid, name, text, at',
             me.uid,
             me.name,

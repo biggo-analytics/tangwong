@@ -1,4 +1,4 @@
-import { GhActionSchema, type GhChatCard, type GhState } from './gh-chat';
+import { GhActionSchema, type GhChatCard, type GhMeet, type GhState } from './gh-chat';
 import { SocialActionSchema, type SocialView } from './social';
 
 export * from './social';
@@ -1849,6 +1849,7 @@ export type SpaceServerMsg =
     }
   | { v: 1; t: 'gh.state'; state: GhState }
   | { v: 1; t: 'gh.card'; msg: ChatMsg }
+  | { v: 1; t: 'gh.meet'; meet: GhMeet }
   | { v: 1; t: 'feed.notice'; zone: string; ref: string; title: string; url?: string }
   /** A page of the meeting chat, oldest first. `more`: older ones exist; `older`: this page goes before what you have. */
   | { v: 1; t: 'mt.transcript'; msgs: MeetChat[]; more?: boolean; older?: boolean; zone?: string }
