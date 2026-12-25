@@ -77,7 +77,9 @@ export class TaskStore {
   /** Checklist items waiting for the card's checklist to exist (one checklist per card in the screen for now). */
   private pendingItems = new Map<number, string[]>();
   /** Cards just asked for whose person and date follow once the new card arrives (a checklist item split off). */
-  private pendingCards: { list: number; title: string; edit: Record<string, unknown> }[] = [];
+  private pendingCards: { list: number; title: string; edit: Record<string, unknown>; at: number }[] = [];
+  /** My uid (set by the screen): a pending edit only ever lands on a card I created. */
+  me = '';
 
   constructor(private readonly out: TkSend) {}
 
@@ -118,6 +120,7 @@ export class TaskStore {
       const code = (m as unknown as { code?: string }).code;
       if (code?.startsWith('tk_')) {
         this.wantNew = null; // what I asked for was refused
+        this.pendingCards = [];
         this.error.value = code;
         return true;
       }
@@ -169,8 +172,17 @@ export class TaskStore {
         break;
       case 'tk.card': {
         const c = msg.card;
-        const fresh = !this.open.value[c.board]?.cards.some((x) => x.id === c.id);
-        const at = fresh ? this.pendingCards.findIndex((p) => p.list === c.list && p.title === c.title) : -1;
+        const st = this.open.value[c.board];
+        const known =
+          st?.cards.some((x) => x.id === c.id) ||
+          st?.templates.some((x) => x.id === c.id) ||
+          st?.archived?.cards.some((x) => x.id === c.id);
+        const now = Date.now();
+        this.pendingCards = this.pendingCards.filter((p) => now - p.at < 10_000);
+        const at =
+          known || c.arch || c.tpl || !this.me || c.by !== this.me
+            ? -1
+            : this.pendingCards.findIndex((p) => p.list === c.list && p.title === c.title);
         if (at >= 0) {
           const [p] = this.pendingCards.splice(at, 1);
           if (p) this.editCard(c.id, p.edit);
@@ -309,7 +321,7 @@ export class TaskStore {
   }
   /** A new card that gets its people and dates as soon as it exists (the server does not take them on `tk.card.add`). */
   addCardWith(list: number, title: string, after: number | null | undefined, edit: Record<string, unknown>) {
-    if (Object.keys(edit).length) this.pendingCards.push({ list, title, edit });
+    if (Object.keys(edit).length) this.pendingCards.push({ list, title, edit, at: Date.now() });
     this.addCard(list, title, after);
   }
   editCard(id: number, fields: Record<string, unknown>) {
