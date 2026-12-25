@@ -109,3 +109,62 @@ test('a card takes a file, a picture cover and a picture in a comment', async ({
   await expect(card.locator('.tk-act img.tk-attimg')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('lists sort and copy, my checklist items, a card moves to another board, and operators search every board', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a } = await twoInHouse(browser, errors, 'บ้านจัดการ');
+  await openTasks(a);
+  await newBoard(a, 'บอร์ดหนึ่ง');
+  const todo = a.getByRole('region', { name: 'รอทำ', exact: true });
+  for (const t of ['ข้าว', 'กุ้ง']) {
+    await todo.getByRole('button', { name: '+ เพิ่มการ์ด' }).click();
+    await todo.getByLabel('ชื่อการ์ด').fill(t);
+    await todo.getByLabel('ชื่อการ์ด').press('Enter');
+    await expect(todo.getByText(t, { exact: true })).toBeVisible();
+  }
+
+  // sort the list by title: กุ้ง comes before ข้าว
+  await a.getByRole('button', { name: 'เมนูคอลัมน์ รอทำ' }).click();
+  await a.getByRole('button', { name: /เรียงตามชื่อ ก → ฮ/ }).click();
+  await expect(todo.locator('.tk-open').first()).toHaveText('กุ้ง');
+
+  // copy the list with its cards
+  await a.getByRole('button', { name: 'เมนูคอลัมน์ รอทำ' }).click();
+  await a.getByRole('button', { name: /คัดลอกคอลัมน์/ }).click();
+  await expect(a.locator('section.tk-col')).toHaveCount(5);
+
+  // a checklist item given to me shows as the next item on the card, and in my items
+  await todo.getByRole('button', { name: 'กุ้ง' }).click();
+  const card = a.locator('.tk-card');
+  await card.getByLabel('รายการเช็กลิสต์ใหม่').fill('ปอกเปลือก');
+  await card.getByRole('button', { name: '+ เพิ่มรายการ' }).click();
+  await card.getByLabel('คนรับผิดชอบ ปอกเปลือก').selectOption({ index: 1 });
+  await expect(card.getByLabel('คนรับผิดชอบ ปอกเปลือก')).not.toHaveValue('');
+  await a.getByRole('button', { name: 'ปิดการ์ด' }).click();
+  await expect(todo.getByText('ถัดไป: ปอกเปลือก')).toBeVisible();
+
+  // a second board, then move the card there from the card detail
+  await a.getByRole('button', { name: '‹ บอร์ดทั้งหมด' }).click();
+  await a.getByRole('button', { name: 'รายการเช็กลิสต์ของฉัน' }).click();
+  await expect(a.locator('.tk-my').getByText('ปอกเปลือก')).toBeVisible();
+  await newBoard(a, 'บอร์ดสอง');
+  await expect(a.locator('section.tk-col')).toHaveCount(4);
+  await a.getByRole('button', { name: '‹ บอร์ดทั้งหมด' }).click();
+  await a.locator('.tk-bcard', { hasText: 'บอร์ดหนึ่ง' }).click();
+  await todo.getByRole('button', { name: 'กุ้ง' }).first().click();
+  await a.getByRole('button', { name: 'ย้าย / ลำดับ' }).click();
+  await a.getByLabel('บอร์ดปลายทาง').selectOption({ label: 'บอร์ดสอง' });
+  await a.locator('.tk-sheet label.tk-field', { hasText: 'คอลัมน์' }).locator('select').selectOption({ label: 'กำลังทำ' });
+  await a.getByRole('button', { name: 'ย้าย', exact: true }).click();
+  await expect(a.locator('.tk-card')).toHaveCount(0);
+
+  // search with operators across boards (the server does it): the moved card is in the second board's list
+  await a.getByRole('button', { name: '‹ บอร์ดทั้งหมด' }).click();
+  await a.getByLabel('ค้นทุกการ์ดทุกบอร์ด').fill('board:สอง list:กำลัง');
+  await expect(a.locator('.tk-gres .tk-gitem', { hasText: 'กุ้ง' })).toBeVisible();
+  await a.getByLabel('ค้นทุกการ์ดทุกบอร์ด').fill('board:หนึ่ง is:done');
+  await expect(a.locator('.tk-gres')).toContainText('ไม่พบการ์ด');
+  expect(errors).toEqual([]);
+});
