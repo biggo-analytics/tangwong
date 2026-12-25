@@ -1474,6 +1474,19 @@ function Body() {
       }),
     [t],
   );
+  // a clicked bell notice asks for a board and a card
+  useEffect(
+    () =>
+      effect(() => {
+        const g = t.goto.value;
+        if (!g) return;
+        t.goto.value = null;
+        ui.board.value = String(g.board);
+        ui.open.value = String(g.card);
+        ui.gq.value = '';
+      }),
+    [t],
+  );
   useEffect(
     () =>
       effect(() => {

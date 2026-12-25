@@ -67,6 +67,8 @@ export class TaskStore {
   });
   /** A board I just made or copied (the server lists it; this opens it and tells the screen once). */
   readonly created = signal<number | null>(null);
+  /** Where the screen should go next (a bell notice was clicked): the board and the card. */
+  readonly goto = signal<{ board: number; card: number } | null>(null);
   /** The newest `tk_*` error code, for a toast. */
   readonly error = signal<string | null>(null);
 
@@ -80,6 +82,10 @@ export class TaskStore {
   /** Send any `tk.*` message (the UI builds the rest of them: labels, fields, checks, members, archive). */
   send(msg: { t: string; [k: string]: unknown }) {
     this.out(msg);
+  }
+
+  goTo(board: number, card: number) {
+    this.goto.value = { board, card };
   }
 
   /** Drop everything (the socket reconnected: ask again for what is on screen). */

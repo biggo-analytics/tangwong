@@ -485,8 +485,7 @@ function HouseShell({ view }: { view: HouseView }) {
       return;
     }
     if (t.k === 'task') {
-      house.tasks.openBoard(t.board);
-      house.tasks.openCard(t.card);
+      house.tasks.goTo(t.board, t.card);
       modal.value = 'tasks';
       return;
     }
