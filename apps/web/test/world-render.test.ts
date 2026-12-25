@@ -168,3 +168,62 @@ it('uses a separate walkable floor for each stop and returns to the map on view 
   world.setDisplay('office');
   expect(world.zone.value.id).not.toBe('backyard');
 });
+
+function press(canvas: HTMLCanvasElement, type: string, x: number, y: number, id = 1) {
+  canvas.dispatchEvent(
+    new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, button: 0 }),
+  );
+}
+
+it('a short tap on the floor still walks and does not free the camera', () => {
+  const { world, canvas, frame } = phone();
+  expect(world.looking.value).toBe(false);
+  // a tap: it walks on release and does not free the camera
+  press(canvas, 'pointerdown', 180, 400);
+  press(canvas, 'pointermove', 183, 402);
+  expect(world.looking.value).toBe(false);
+  press(canvas, 'pointerup', 183, 402);
+  frame();
+  expect(world.looking.value).toBe(false);
+  expect(world.self.moving).toBe(true);
+});
+
+it('keeps the player where they are while the camera looks around', () => {
+  const { world, canvas, frame } = phone();
+  const spot = { x: world.self.x, y: world.self.y };
+  // a drag: the camera is free, the player stays
+  press(canvas, 'pointerdown', 180, 400);
+  press(canvas, 'pointermove', 150, 360);
+  expect(world.looking.value).toBe(true);
+  press(canvas, 'pointerup', 150, 360);
+  frame();
+  expect(world.looking.value).toBe(true);
+  expect({ x: world.self.x, y: world.self.y }).toEqual(spot);
+  // the pill (and the recenter button) follow me again
+  world.endLook();
+  expect(world.looking.value).toBe(false);
+});
+
+it('follows me again when I start walking with the keys or the joystick', () => {
+  const { world, canvas, frame } = phone();
+  const look = () => {
+    press(canvas, 'pointerdown', 180, 400);
+    press(canvas, 'pointermove', 140, 400);
+    press(canvas, 'pointerup', 140, 400);
+    expect(world.looking.value).toBe(true);
+  };
+  look();
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' }));
+  frame();
+  window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight' }));
+  expect(world.looking.value).toBe(false);
+  look();
+  world.setStick(1, 0);
+  frame();
+  world.setStick(0, 0);
+  expect(world.looking.value).toBe(false);
+  // decorating takes over the camera too
+  look();
+  world.setDecorMode(true);
+  expect(world.looking.value).toBe(false);
+});
