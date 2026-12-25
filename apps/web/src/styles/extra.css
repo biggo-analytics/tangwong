@@ -681,6 +681,23 @@
   bottom: auto;
   z-index: 7;
 }
+/* a short window: the enlarged share stops above the dock (mic, sound) and the picture shrinks inside it */
+.pip.big:not(.camstage, .fs, .drawing) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 66px - 86px);
+}
+.pip.big:not(.camstage, .fs, .drawing) .shv {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pip.big:not(.camstage, .fs, .drawing) .shv video {
+  flex: 1;
+  min-height: 0;
+  object-fit: contain;
+}
 .pip.big.drawing {
   width: calc(100% - 28px);
   top: 14px;
