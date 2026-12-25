@@ -4,9 +4,9 @@ const BLOCK = 4096;
 const FRAME = 1600;
 
 // Only the compiled code may be shared. The worklet and each capture own separate, fixed memory.
-function open(module: WebAssembly.Module) {
+function open(module: WebAssembly.Module, capacity = BLOCK) {
   const api = new WebAssembly.Instance(module).exports as unknown as AudioKernels;
-  const input = new Float32Array(api.memory.buffer, api.audio_input(), BLOCK);
+  const input = new Float32Array(api.memory.buffer, api.audio_input(), capacity);
   return { api, input };
 }
 
@@ -46,10 +46,15 @@ export const referenceAudio = {
     else quiet++;
     return quiet >= 6 || frames >= 80 ? FLUSH : quiet;
   },
-  pcm16(samples: Float32Array) {
-    const bytes = new DataView(new ArrayBuffer(samples.length * 2));
-    for (let i = 0; i < samples.length; i++) {
-      bytes.setInt16(i * 2, Math.max(-32768, Math.min(32767, Math.round(samples[i]! * 32768))), true);
+  // Write packets straight into the upload. Allocation also zero-pads a lone short tail.
+  pcm16(frames: readonly Float32Array[], size: number) {
+    const bytes = new DataView(new ArrayBuffer(size * 2));
+    let offset = 0;
+    for (const frame of frames) {
+      for (let i = 0; i < frame.length; i++) {
+        bytes.setInt16(offset, Math.max(-32768, Math.min(32767, Math.round(frame[i]! * 32768))), true);
+        offset += 2;
+      }
     }
     return bytes.buffer;
   },
@@ -57,8 +62,8 @@ export const referenceAudio = {
 
 /** Keep the host queue independent from Wasm memory, including while awaiting a previous upload. */
 export function captureAudio(module: WebAssembly.Module): typeof referenceAudio {
-  const { api, input } = open(module);
-  const pcm = new Uint8Array(api.memory.buffer, api.audio_pcm(), BLOCK * 2);
+  const { api, input } = open(module, FRAME);
+  const pcm = new Uint8Array(api.memory.buffer, api.audio_pcm(), FRAME * 2);
   return {
     segment(samples, active, quiet, frames) {
       input.set(samples);
@@ -68,14 +73,15 @@ export function captureAudio(module: WebAssembly.Module): typeof referenceAudio 
         input.fill(0, 0, samples.length);
       }
     },
-    pcm16(samples) {
-      const result = new Uint8Array(samples.length * 2);
+    pcm16(frames, size) {
+      const result = new Uint8Array(size * 2);
+      let offset = 0;
       try {
-        for (let i = 0; i < samples.length; i += BLOCK) {
-          const block = samples.subarray(i, i + BLOCK);
-          input.set(block);
-          const bytes = api.audio_encode(block.length);
-          result.set(pcm.subarray(0, bytes), i * 2);
+        for (const frame of frames) {
+          input.set(frame);
+          const bytes = api.audio_encode(frame.length);
+          result.set(bytes === pcm.length ? pcm : pcm.subarray(0, bytes), offset);
+          offset += bytes;
         }
         return result.buffer;
       } finally {
