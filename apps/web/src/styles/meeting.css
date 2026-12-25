@@ -50,8 +50,8 @@
 }
 
 /* ---------- the meeting screen (online) and the panel over the map (in the room) ---------- */
-/* The stage (video, shared screen, its header and bar) stays dark in both modes. Pickers, shared tools and focus rings
-   use the same palette. The panels beside or over it follow the house theme: see the day values below. */
+/* The meeting follows the house theme. These are the night values; the day values are below. Video tiles and the shared
+   screen keep a dark ground in both, as the surface the picture sits on. */
 .meet {
   color-scheme: dark;
   --bg: #14162a;
@@ -85,8 +85,8 @@
   --m-pop: rgba(20, 22, 42, 0.96);
   --m-well: #0f1122;
 }
-/* By day the side panel, the panel over the map and its whiteboard take the house's light palette. */
-:root:not([data-mode="night"]) :is(.meet-side, .meet-hud, .meet-wbpop) {
+/* By day: the meeting screen, the panel over the map and its whiteboard take the house's light palette. */
+:root:not([data-mode="night"]) .meet {
   color-scheme: light;
   --bg: #f3f2ee;
   --card: #fff;
@@ -119,6 +119,55 @@
   --m-pop: rgba(255, 255, 255, 0.98);
   --m-well: #e7e5df;
   color: var(--ink);
+}
+/* what app.css paints for calls on a dark ground */
+:root:not([data-mode="night"]) .call.meet {
+  background: var(--bg);
+}
+:root:not([data-mode="night"]) .meet :is(.call-head .ttl span, .norec) {
+  color: var(--ink-2);
+}
+:root:not([data-mode="night"]) .meet .norec {
+  background: rgb(var(--m-wash) / 6%);
+}
+:root:not([data-mode="night"]) .meet .cnote {
+  color: var(--success-ink);
+}
+:root:not([data-mode="night"]) .meet .call-head .icon-btn:not(.locked) {
+  color: var(--ink);
+  background: rgb(var(--m-wash) / 7%);
+}
+:root:not([data-mode="night"]) .meet .cb:not(.leave) {
+  background: rgb(var(--m-wash) / 7%);
+  color: var(--ink);
+}
+:root:not([data-mode="night"]) .meet .cb.off {
+  background: rgba(229, 72, 77, 0.14);
+  color: var(--danger-ink);
+}
+:root:not([data-mode="night"]) .meet .cb.on {
+  background: rgba(45, 181, 99, 0.18);
+  color: var(--success-ink);
+}
+:root:not([data-mode="night"]) .meet .cb.on.hand {
+  background: rgba(242, 185, 46, 0.25);
+  color: var(--m-gold);
+}
+:root:not([data-mode="night"]) .meet .call-voice {
+  color: var(--m-warn);
+}
+:root:not([data-mode="night"]) .meet .meet-empty {
+  background: var(--card);
+}
+/* on the dark tiles and the shared screen */
+:root:not([data-mode="night"]) .meet .vt {
+  color: #ecedf6;
+}
+:root:not([data-mode="night"]) .meet .vt:focus-visible {
+  outline-color: #ecedf6;
+}
+:root:not([data-mode="night"]) .meet .stage .btn {
+  background: var(--card);
 }
 .call.meet {
   /* Size against the space left by the house rail, safe areas and keyboard. */
@@ -237,7 +286,7 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--m-ink-2);
-  background: rgba(255, 255, 255, 0.05);
+  background: rgb(var(--m-wash) / 5%);
 }
 .meet-stagebar > button .pxi {
   width: 15px;
@@ -295,6 +344,11 @@
 }
 .meet .vgrid {
   grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  /* the grid clips what it scrolls: room for the rings around a tile (3px speaking, 6px speaking on turn) */
+  padding: 6px;
+}
+.meet .call-body.spot .vgrid {
+  padding-bottom: 6px;
 }
 .meet .call-body:not(.spot) .vgrid {
   display: flex;
@@ -922,7 +976,7 @@
 .cb-sep {
   width: 1px;
   height: 34px;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgb(var(--m-wash) / 12%);
   margin: 0 2px;
 }
 .cb.on.hand {
