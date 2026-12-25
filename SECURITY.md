@@ -237,6 +237,9 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
 - Notifications go only to members who are not connected to the house at that moment. A subscription is deleted at
   once when the push service answers 404 or 410. After a key change, subscriptions made with the old key are deleted
   when the house next tries to send to them.
+- Chat-room messages are pushed the same way (one notification per room and person per 3 minutes, never to the sender or
+  to a person who muted that room). Whether a browser wants them is one more bit in its notification choices; no new
+  data is stored, and the text of a message is kept only while it waits for that window to end.
 
 **House music (YouTube)**
 
@@ -503,6 +506,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - สมัครได้เฉพาะสมาชิกบ้าน โดยผ่านการตรวจ `Origin` และการจำกัดอัตราเช่นเดียวกับคำขอเขียนอื่น subscription ตรวจด้วย Valibot และ endpoint ต้องเป็นที่อยู่ `https` ของบริการแจ้งเตือนที่รู้จัก (Google FCM, Mozilla, Apple, Microsoft) ไม่มี port และไม่มีชื่อผู้ใช้หรือรหัสผ่าน บ้านจึงถูกใช้ส่งคำขอไปยังที่อยู่อื่นไม่ได้ (ป้องกัน SSRF) ระบบไม่ตาม redirect แต่ละคนลงทะเบียนได้ไม่เกิน 4 เบราว์เซอร์ต่อบ้าน และแต่ละบ้านไม่เกิน 200 รายการ
 - เนื้อหาเข้ารหัสตาม RFC 8291 (aes128gcm) ให้เปิดได้เฉพาะเบราว์เซอร์นั้น และลงลายเซ็นคำขอด้วย VAPID (RFC 8292, ES256) ผ่าน WebCrypto โดยไม่ใช้ library เพิ่ม มี test ตรวจการเข้ารหัสเทียบกับตัวอย่างใน RFC 8291 บริการแจ้งเตือนเห็นเพียง endpoint เวลา และขนาด
 - ส่งเฉพาะสมาชิกที่ไม่ได้เชื่อมต่อกับบ้านอยู่ในขณะนั้น เมื่อบริการแจ้งเตือนตอบ 404 หรือ 410 ระบบลบ subscription ทันที เมื่อเปลี่ยนกุญแจ subscription ที่สมัครด้วยกุญแจเดิมจะถูกลบเมื่อบ้านพยายามส่งครั้งถัดไป
+- ข้อความในห้องแชทส่งแบบเดียวกัน (หนึ่งแจ้งเตือนต่อห้องต่อคนทุก 3 นาที ไม่ส่งถึงผู้ส่งหรือคนที่ปิดเสียงห้องนั้น) ว่าเบราว์เซอร์ไหนรับหรือไม่เป็นอีกหนึ่งบิตในตัวเลือกการแจ้งเตือน ไม่มีข้อมูลใหม่ถูกเก็บ และข้อความถูกเก็บเฉพาะระหว่างรอจบช่วง 3 นาที
 
 **เพลงในบ้าน (YouTube)**
 

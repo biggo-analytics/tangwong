@@ -214,8 +214,13 @@ test('each day of messages starts with a date line; it says today, then yesterda
   await expect(lineA).toHaveCount(1);
 
   // A's clock moves past midnight without a reload: today's line becomes "yesterday"
+  // (exactly to a minute past the next local midnight: a fixed 25 hours skips two days when the test runs after 23:00)
+  const untilMidnight = await a.evaluate(() => {
+    const n = new Date();
+    return new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 1).getTime() - n.getTime();
+  });
   await a.clock.install({ time: new Date() });
-  await a.clock.fastForward('25:00:00');
+  await a.clock.fastForward(untilMidnight);
   // the tab wakes up (the timer set before the fake clock was a real one)
   await a.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(lineA).toHaveAccessibleName('เมื่อวาน');

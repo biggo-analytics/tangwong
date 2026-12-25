@@ -19,10 +19,11 @@ import { Toggle } from './common';
 const choices = [
   [PUSH_MUTE.direct, 'ข้อความส่วนตัว'],
   [PUSH_MUTE.activity, 'ตอบกลับและกล่าวถึง'],
+  [PUSH_MUTE.rooms, 'แจ้งเตือนข้อความในห้องบนมือถือ'],
   [PUSH_MUTE.events, 'นัดวง'],
   [PUSH_MUTE.daily, 'Daily standup'],
   [PUSH_MUTE.loans, 'ยืมชิป'],
-  [PUSH_MUTE.preview, 'แสดงชื่อบ้านและข้อความ'],
+  [PUSH_MUTE.preview, 'แสดงข้อความในแจ้งเตือน (ปิดเพื่อซ่อนข้อความ)'],
 ] as const;
 
 const say = (e: unknown) => toast(e instanceof PushError ? e.message : errorText(e), 4000);
@@ -79,7 +80,10 @@ export function PushSwitch({ house, open }: { house: string; open?: boolean }) {
       {support === 'ok' ? (
         <>
           <Toggle label="แจ้งเตือนตอนไม่ได้เปิดบ้าน" checked={asked} disabled={busy} onChange={toggle} />
-          <p class="fine">นัดวง Daily standup ข้อความส่วนตัว คนที่ตอบหรือกล่าวถึงคุณ และเรื่องยืมชิป เฉพาะบ้านนี้ ในเครื่องนี้</p>
+          <p class="fine">
+            นัดวง Daily standup ข้อความส่วนตัว ข้อความในห้อง คนที่ตอบหรือกล่าวถึงคุณ และเรื่องยืมชิป เฉพาะบ้านนี้ ในเครื่องนี้
+            ห้องที่ปิดเสียงไว้จะไม่แจ้งเตือน
+          </p>
           {asked && (
             <details style={{ width: '100%' }} open={open}>
               <summary>เลือกการแจ้งเตือน</summary>
@@ -115,7 +119,7 @@ export function PushSwitch({ house, open }: { house: string; open?: boolean }) {
         <p class="fine">
           แจ้งเตือนตอนไม่ได้เปิดบ้าน:{' '}
           {support === 'ios'
-            ? 'บน iPhone/iPad ต้องเพิ่มตั้งวงลงหน้าจอโฮมก่อน (ปุ่มแชร์ → เพิ่มไปยังหน้าจอโฮม) แล้วเปิดจากไอคอนนั้น ใช้ได้ตั้งแต่ iOS 16.4'
+            ? 'บน iPhone/iPad ต้องเพิ่มตั้งวงลงหน้าจอโฮมก่อน (ปุ่มแชร์ → เพิ่มไปยังหน้าจอโฮม) แล้วเปิดจากไอคอนนั้น แจ้งเตือนข้อความจึงจะมาตอนปิดแอปได้ ใช้ได้ตั้งแต่ iOS 16.4 ส่วน Android (Chrome) ได้รับแจ้งเตือนแม้ปิดแท็บ'
             : support === 'blocked'
               ? 'เบราว์เซอร์บล็อกการแจ้งเตือนของเว็บนี้อยู่ เปิดได้ที่การตั้งค่าเว็บไซต์ (ไอคอนข้างช่องที่อยู่เว็บ)'
               : 'เบราว์เซอร์นี้รับแจ้งเตือนไม่ได้ (เช่น หน้าต่างส่วนตัวของ Firefox) ลองเปิดตั้งวงในเบราว์เซอร์ปกติ'}

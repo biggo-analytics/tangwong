@@ -1,5 +1,18 @@
 [
   {
+    "id": "push-room-chat",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แจ้งเตือนข้อความในห้องแชทบนมือถือ",
+      "ตอนไม่ได้เปิดบ้าน ข้อความใหม่ในห้องแชทจะเด้งเตือนที่เครื่องของคุณ ห้องละไม่เกินหนึ่งครั้งทุก 3 นาที ห้องที่ปิดเสียงไว้ไม่เตือน ปิดได้ที่กระดิ่ง และเลือกซ่อนข้อความได้ Android ได้รับแม้ปิดแท็บ ส่วน iPhone ต้องเพิ่มตั้งวงลงหน้าจอโฮมก่อน"
+    ],
+    "en": [
+      "Room chat notifications on your phone",
+      "While you are away from the house, new messages in a chat room pop up on your device, at most once per room every 3 minutes. Muted rooms stay quiet, you can turn it off in the bell, and you can hide the text. Android gets them with the tab closed; on iPhone, add TangWong to the home screen first."
+    ]
+  },
+  {
     "id": "game-invite-many",
     "day": null,
     "kind": "improved",

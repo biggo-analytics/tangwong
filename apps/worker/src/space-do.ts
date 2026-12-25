@@ -4889,12 +4889,14 @@ export class SpaceDO extends DurableObject<Env> {
 
   private pushPayload(key: string, body: string): PushPayload {
     const house = this.house();
+    const room = /^r:(\d{1,9})$/.exec(key);
     return {
       v: 1,
       title: house?.name ?? 'ตั้งวง',
       body,
       tag: `${house?.id ?? ''}:${key}`,
-      url: house ? `/h/${house.id}` : '/',
+      // a room message opens the app on that room's chat (?ch=), anything else on the house
+      url: house ? `/h/${house.id}${room ? `?ch=${room[1]}` : ''}` : '/',
     };
   }
 
@@ -5089,6 +5091,28 @@ export class SpaceDO extends DurableObject<Env> {
     else this.scheduleAlarm();
   }
 
+  /**
+   * Counted room messages wait a few minutes before they are sent, so check again at send time: a person who was
+   * banned, removed from the room, or has muted it since must not get the text. (A thread is checked against the room of its first message.)
+   */
+  private roomStillHears(uid: string, key: string, now: number): boolean {
+    if (this.memberRow(uid)?.banned !== 0) return false;
+    // a private chat has no room to check; any other kind of key that is not known is not sent
+    if (key.startsWith('d:')) return true;
+    let ch: number;
+    const room = /^(?:r|m):(\d{1,9})(?::|$)/.exec(key);
+    const thread = /^t:(\d{1,12})$/.exec(key);
+    if (room) ch = Number(room[1]);
+    else if (thread) {
+      // a thread belongs to the room of its first message (gone with it when that is deleted)
+      const root = this.loadMsg('c', Number(thread[1]));
+      if (!root) return false;
+      ch = root.ch;
+    } else return false;
+    if (!this.mayView(uid, { ch, a: '', b: '' })) return false;
+    return this.roomLoudness(ch, now).get(uid) !== 'mute';
+  }
+
   /** Batch windows that ended with messages counted: one notification each (it replaces the earlier one, same tag). */
   private flushBatches(now: number) {
     const due = this.sql
@@ -5099,7 +5123,7 @@ export class SpaceDO extends DurableObject<Env> {
       .toArray();
     for (const b of due) {
       if (!batchDue(b, now)) continue;
-      if (this.online(b.uid)) {
+      if (this.online(b.uid) || !this.roomStillHears(b.uid, b.key, now)) {
         this.sql.exec('DELETE FROM push_batch WHERE uid = ? AND key = ?', b.uid, b.key);
         continue;
       }
@@ -6877,6 +6901,18 @@ export class SpaceDO extends DurableObject<Env> {
           this.memberRow(uid)?.banned === 0
         )
           this.pushChat(uid, `m:${p.ch}:${p.uid}`, p.uid, `${name}: ${text}`);
+      // a room with no setting of its own is pushed to the people who asked for room messages (the "rooms" kind of push,
+      // on unless they turned it off): one notification per room and person per PUSH_GAP_MS, the rest counted
+      if (!p.parent && this.pushWanted()) {
+        const room = p.ch === 0 ? 'ทั้งบ้าน' : (this.channels().find((c) => c.id === p.ch)?.name ?? 'แชท');
+        const line = `ห้อง ${room} · ${name}: ${text}`;
+        for (const r of this.sql.exec<{ uid: string }>('SELECT DISTINCT uid FROM push_subs WHERE uid != ?', p.uid)) {
+          const uid = r.uid;
+          if (told.has(uid) || loud.has(uid) || this.online(uid)) continue;
+          if (this.memberRow(uid)?.banned !== 0 || !this.mayView(uid, p)) continue;
+          this.pushChat(uid, `r:${p.ch}`, p.uid, line);
+        }
+      }
       for (const [uid, type] of told) {
         if (loud.get(uid) === 'mute') continue;
         this.pushChat(

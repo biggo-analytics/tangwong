@@ -21,6 +21,8 @@ export function pushCategory(key: string): number {
     case 'm':
     case 't':
       return PUSH_MUTE.activity;
+    case 'r':
+      return PUSH_MUTE.rooms;
     case 'ev':
       return PUSH_MUTE.events;
     case 'daily':
