@@ -1018,7 +1018,10 @@ export class SpaceDO extends DurableObject<Env> {
       const all = this.channels();
       // staff reach every room's files, except those of group chats they are not in
       rooms =
-        perms?.has('seeall') && !all.some((c) => c.group && !c.members.includes(uid))
+        perms?.has('seeall') &&
+        // a deleted group whose files are not yet purged still counts as hidden
+        !this.pendingGroupPurge().length &&
+        !all.some((c) => c.group && !c.members.includes(uid))
           ? null
           : all.filter((c) => c.members.includes(uid) || (perms?.has('seeall') && !c.group)).map((c) => c.id);
     }

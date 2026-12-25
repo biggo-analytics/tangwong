@@ -199,6 +199,19 @@ it('deletes the files of a group when its last member leaves, and a staff member
   for (const cl of [x.cb, x.cc, x.cd]) cl.send({ t: 'ch.leave', id: g.id });
   await sleep(500);
   expect(await files()).toBe(0);
+
+  // while a deleted group still waits for its purge, staff do not get "every room" (null) from access()
+  const house = env.SPACE.get(env.SPACE.idFromName(x.house.id));
+  type Access = { access(u: string, f: object): Promise<{ rooms: number[] | null }> };
+  const rooms = () =>
+    runInDurableObject(house, async (o) => (await (o as unknown as Access).access(x.a.uid, { files: true })).rooms);
+  expect(await rooms()).toBeNull();
+  await runInDurableObject(house, (_o, st) => {
+    st.storage.sql.exec(
+      "INSERT INTO kv(k, v) VALUES ('grppurge', '[999]') ON CONFLICT(k) DO UPDATE SET v = excluded.v",
+    );
+  });
+  expect(await rooms()).toEqual([]);
 });
 
 it('one person makes at most 20 groups, and a member who is kicked or leaves the house is taken out of their groups', async () => {
