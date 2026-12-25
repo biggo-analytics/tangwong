@@ -406,7 +406,9 @@ it('takes a person out of every board, assignment and watch list, and deletes th
   const gone = people[1]!.uid;
   for (const t of ['tk_members', 'tk_card_members', 'tk_watch', 'tk_comments', 'tk_reacts', 'tk_notice'])
     expect(await sql(house.id, `SELECT 1 FROM ${t} WHERE uid = ?`, gone)).toEqual([]);
-  expect(await sql(house.id, 'SELECT 1 FROM tk_log WHERE uid = ?', gone)).toEqual([]);
+  expect(await sql(house.id, 'SELECT 1 FROM tk_log WHERE uid = ? OR instr(data, ?) > 0', gone, gone)).toEqual([]);
+  expect(await sql(house.id, 'SELECT 1 FROM kv WHERE k = ?', `tkn:${gone}`)).toEqual([]);
+  expect(await sql(house.id, 'SELECT 1 FROM tk_sent WHERE key LIKE ?', `${gone}:%`)).toEqual([]);
   expect(await sql(house.id, "SELECT 1 FROM tk_boards WHERE name = 'ของแพรวคนเดียว'")).toEqual([]);
   expect(await sql(house.id, 'SELECT 1 FROM tk_boards WHERE by = ?', gone)).toEqual([]);
 });

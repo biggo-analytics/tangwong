@@ -4,6 +4,7 @@
  * only, client messages have Valibot schemas.
  */
 import * as v from 'valibot';
+import { isEmoji } from './index';
 
 /** Limits (per house unless noted). The Worker enforces them; the UI reads them to disable buttons early. */
 export const TK_MAX_BOARDS = 30;
@@ -51,7 +52,12 @@ const cover = v.nullable(
     size: v.picklist(['half', 'full']),
   }),
 );
-const emoji = v.pipe(v.string(), v.minLength(1), v.maxLength(16));
+const emoji = v.pipe(
+  v.string(),
+  v.minLength(1),
+  v.maxLength(16),
+  v.check((s) => isEmoji(s), 'not an emoji'),
+);
 const value = v.nullable(v.union([v.pipe(v.string(), v.maxLength(TK_VALUE_MAX)), v.number(), v.boolean()]));
 const vis = v.picklist(['members', 'house']);
 
