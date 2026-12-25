@@ -21,6 +21,17 @@ import type { TableVoice } from '../games/kit';
 import { TableContext } from '../games/kit/Watchers';
 import { ApiError, api, errorText } from '../lib/api';
 import { armAudioUnlock } from '../lib/audio-unlock';
+import {
+  type AwayTarget,
+  awayCard,
+  awayDue,
+  awayOpen,
+  awayRows,
+  awaySince,
+  readSnap,
+  whenText,
+  writeSnap,
+} from '../lib/away';
 import { parseMsgParam } from '../lib/chat-links';
 import { type ChatSoundKind, chatSound } from '../lib/chat-sound';
 import { covered } from '../lib/covered';
@@ -39,7 +50,7 @@ import { loadReportNews } from '../lib/report-news';
 import { Mesh } from '../lib/rtc';
 import { readSideFold, saveSideFold } from '../lib/side-fold';
 import { staleBusy } from '../lib/stale-build';
-import { chatRoom, forgetHouse, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
+import { chatRoom, forgetHouse, knownHouses, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
 import { replayTour } from '../lib/tour';
 import { fmt, storeGet, storeSet } from '../lib/util';
 import { mountVoiceCheck, voiceLog } from '../lib/voicecheck';
@@ -48,6 +59,7 @@ import { clearDecorUndo, decorResultToast } from '../world/decor-tools';
 import { type Activity, EMOJI, HAMMOCK, ITEMS, type MeetMarks, STATUS_HEX, STATUS_TEXT, World } from '../world/engine';
 import { FLOOR_NAMES, isLevel } from '../world/levels';
 import { ensurePerson, pidOf } from '../world/people';
+import { AwayCard } from './AwayCard';
 import { BellPanel } from './BellPanel';
 import { BoardModal } from './Board';
 import { BoardSetCard } from './BoardSetCard';
@@ -87,7 +99,7 @@ import {
   SharedRoomCard,
 } from './Rooms';
 import { NextEvent, ScheduleModal } from './Schedule';
-import { SocialNotices } from './SocialNotices';
+import { lastVisit, SocialNotices } from './SocialNotices';
 import { SpotPicker } from './SpotPicker';
 import { TablePicker, TableRulesModal, TablesModal } from './Tables';
 import { Joystick } from './Touch';
@@ -455,6 +467,28 @@ function HouseShell({ view }: { view: HouseView }) {
     activityTab.value = tab;
     if (tab === 'gifts' || tab === 'catchup') void refreshMembers();
   };
+  /** A tap on a bell line or a row of "ระหว่างที่คุณไม่อยู่": go to the thing it is about. */
+  const goNotice = (t: AwayTarget) => {
+    if (t.k === 'tab') {
+      openActivity(t.tab);
+      return;
+    }
+    if (t.k === 'events') {
+      modal.value = 'sched';
+      return;
+    }
+    if (t.k === 'note') {
+      house.openNote.value = t.id;
+      modal.value = 'board';
+      return;
+    }
+    house.jump.value = {
+      ...(t.dm !== undefined ? { dm: t.dm } : { ch: t.ch ?? 0 }),
+      ...(t.id !== undefined ? { id: t.id } : {}),
+    };
+    chatOpen.value = true;
+    house.chatOpen = true;
+  };
   useEffect(() => {
     const url = new URL(location.href);
     // This link only opens the member list. All appointments still require explicit owner confirmation.
@@ -499,6 +533,53 @@ function HouseShell({ view }: { view: HouseView }) {
   const members = useSignal<Member[]>(view.members);
   const chips = useSignal<number | null>(null);
   const chatOpen = useSignal(false);
+  // "ระหว่างที่คุณไม่อยู่": once per visit, after the welcome data is in, when I was away for over 3 hours and something happened
+  const awayDone = useRef(false);
+  const awayReady = house.status.value === 'open';
+  useEffect(() => {
+    if (!awayReady || awayDone.current) return;
+    const t = setTimeout(() => {
+      awayDone.current = true;
+      const now = house.serverNow();
+      const since = lastVisit(house);
+      const rows = awayRows({
+        uid: house.uid,
+        now,
+        since,
+        act: house.act.peek().items,
+        notes: house.notes.peek(),
+        votes: house.social.peek().votes ?? [],
+        events: house.events.peek(),
+        snap: readSnap(house.uid, house.id),
+        when: (at) => whenText(at, now),
+      });
+      const due = awayDue(since, now) && rows.length > 0;
+      awayCard.value = due ? { house: house.id, since, rows } : null;
+      awayOpen.value = due;
+    }, 800);
+    return () => clearTimeout(t);
+  }, [awayReady, house]);
+  // what this device keeps for the next visit: comment counts of my notes and which notes are pinned
+  useEffect(() => {
+    const save = () => {
+      if (
+        house.status.peek() === 'open' &&
+        me.peek()?.uid === house.uid &&
+        knownHouses.peek().some((h) => h.id === house.id)
+      )
+        writeSnap(house.uid, house.id, house.notes.peek());
+    };
+    const hidden = () => document.visibilityState === 'hidden' && save();
+    addEventListener('pagehide', save);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      removeEventListener('pagehide', save);
+      document.removeEventListener('visibilitychange', hidden);
+      save();
+      awayOpen.value = false;
+      awayCard.value = null;
+    };
+  }, [house]);
   const deskRecipient = useSignal<{ uid: string; name: string } | null>(null);
   // notifications while away (Web Push): this browser hands the house its subscription again
   usePushRefresh(view.id);
@@ -2503,6 +2584,15 @@ function HouseShell({ view }: { view: HouseView }) {
           openTab={openActivity}
         />
         <SocialNotices house={house} openTab={openActivity} enterTable={enterTable} />
+        {awayOpen.value && awayCard.value?.house === house.id && (
+          <AwayCard
+            rows={awayCard.value.rows}
+            ago={awaySince(awayCard.value.since, Date.now())}
+            sheet={typeof matchMedia === 'function' && matchMedia('(max-width: 900px)').matches}
+            onGo={goNotice}
+            onClose={() => (awayOpen.value = false)}
+          />
+        )}
         {!simple && (
           <PollMapCard
             house={house}
@@ -3344,23 +3434,13 @@ function HouseShell({ view }: { view: HouseView }) {
           <BellPanel
             house={house}
             onClose={() => (pop.value = null)}
-            onGo={(t) => {
-              if (t.k === 'events') {
-                modal.value = 'sched';
-                return;
-              }
-              if (t.k === 'note') {
-                house.openNote.value = t.id;
-                modal.value = 'board';
-                return;
-              }
-              house.jump.value = {
-                ...(t.dm !== undefined ? { dm: t.dm } : { ch: t.ch ?? 0 }),
-                ...(t.id !== undefined ? { id: t.id } : {}),
-              };
-              chatOpen.value = true;
-              house.chatOpen = true;
-            }}
+            onGo={goNotice}
+            away={
+              awayCard.value?.house === house.id
+                ? { count: awayCard.value.rows.length, since: awaySince(awayCard.value.since, Date.now()) }
+                : null
+            }
+            onAway={() => (awayOpen.value = true)}
           />
         )}
         {person.value && (

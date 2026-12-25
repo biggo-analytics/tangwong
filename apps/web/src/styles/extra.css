@@ -8225,3 +8225,47 @@ body.pen-page .dock {
 .tour-steps i.on {
   background: var(--accent);
 }
+
+/* "ระหว่างที่คุณไม่อยู่": rows like the bell's, inside the usual dialog (a bottom sheet on a phone). */
+.aw {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px 14px;
+}
+.aw-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+button.aw-row {
+  cursor: pointer;
+}
+button.aw-row:hover {
+  background: var(--card-2);
+}
+.aw-row > .pxi:last-child {
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  color: var(--ink-2);
+}
+.aw-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 13px;
+}

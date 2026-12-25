@@ -1,5 +1,18 @@
 [
   {
+    "id": "away-summary",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "สรุป ระหว่างที่คุณไม่อยู่ เมื่อกลับเข้าบ้าน",
+      "กลับเข้าบ้านหลังหายไปเกิน 3 ชั่วโมง จะมีการ์ดสรุปเรื่องที่เกิดขึ้น เรื่องของคุณมาก่อน ตามด้วยโหวตที่ยังไม่ได้โหวต นัดใน 2 วัน และโน้ตใหม่ กดบรรทัดไหนก็ไปที่นั่น เปิดซ้ำได้จากกระดิ่ง เวลาเข้าล่าสุดเก็บในเครื่องนี้เท่านั้น"
+    ],
+    "en": [
+      "A summary of what you missed when you come back",
+      "After more than 3 hours away, a card sums up what happened: things about you first, then votes you have not answered, events in the next 2 days and new notes. Tap a row to go there. Open it again from the bell. Your last visit stays on this device."
+    ]
+  },
+  {
     "id": "welcome-tour",
     "day": null,
     "kind": "new",
