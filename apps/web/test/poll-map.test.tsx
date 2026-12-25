@@ -16,7 +16,7 @@ import {
 } from '../src/lib/poll-map';
 import { me } from '../src/lib/store';
 import { PollMapCard } from '../src/ui/PollMapCard';
-import { VotesPane } from '../src/ui/Votes';
+import { VotesPane, voteSummary } from '../src/ui/Votes';
 
 const now = 1_800_000_000_000;
 const root = document.createElement('div');
@@ -214,4 +214,23 @@ it('hides the map switch from somebody who neither made the vote nor may manage'
   act(() => render(<VotesPane house={house} timePoll={() => null} />, root));
   act(() => (root.querySelector('.vote-head') as HTMLButtonElement).click());
   expect(root.querySelector('input[role="switch"]')).toBeNull();
+});
+
+it('says in the summary that anybody may add an option, and the map card offers the input only for an open vote', () => {
+  const view = (open: boolean) => ({
+    id: 1,
+    type: 'choice' as const,
+    title: 'ไปไหนดี',
+    by: 'x',
+    at: now,
+    closeAt: now + 3_600_000,
+    own: false,
+    multi: false,
+    named: true,
+    voters: 0,
+    options: [{ id: 1, name: 'ทะเล', count: 0, voted: false }],
+    ...(open ? { open: true } : {}),
+  });
+  expect(voteSummary(view(true), now)).toContain('ใครก็เพิ่มตัวเลือกได้');
+  expect(voteSummary(view(false), now)).not.toContain('ใครก็เพิ่มตัวเลือกได้');
 });
