@@ -226,3 +226,21 @@
   top: auto;
   bottom: calc(100% + 4px);
 }
+
+.gfeed {
+  margin: 4px 8px;
+  font-size: 13px;
+}
+.gfeed .gfeed-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.gfeed fieldset {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}

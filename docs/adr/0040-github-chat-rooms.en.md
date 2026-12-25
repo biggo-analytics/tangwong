@@ -45,6 +45,7 @@ and cards.
 ## Consequences
 
 Three tables are created with `CREATE TABLE IF NOT EXISTS` in the house schema, so existing houses get them when the
-object wakes; no migration entry is added and nothing is renamed. The settings screens are a lazy chunk that only owners
-and room managers open, with its own size budget. A chat room with several busy repositories can hit the per-minute
-cap; the cap drops new cards rather than editing old ones.
+object wakes; no migration entry is added and nothing is renamed. The GitHub controls, filters and cards share one lazy
+chunk with its own size budget. Opening a meeting chat checks project access before requesting the feed controls.
+A card can also load this chunk when the viewer can read its source chat room. Only the owner can manage house
+repositories. A busy chat room can reach the per-minute cap, which drops new cards and allows edits to existing ones.

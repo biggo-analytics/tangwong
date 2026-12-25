@@ -507,9 +507,9 @@ export function MembersModal(props: {
         <div class="rl-settings">
           <ThemePicker current={theme} houseId={props.houseId} online={connected} />
           <AiReadSwitch on={!!info?.aiRead} houseId={props.houseId} online={connected} />
-          <GithubHouse house={house} houseId={props.houseId} />
           {owner && (
             <>
+              <GithubHouse house={house} houseId={props.houseId} />
               <p class="fine">
                 โอนบ้านได้ที่แท็บสมาชิก เลือก “จัดการ” (••• บนมือถือ) แล้วกด “ให้เป็นเจ้าของ” คุณจะเป็นผู้ช่วยดูแลและออกจากบ้านได้
               </p>

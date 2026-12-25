@@ -21,7 +21,6 @@ import type { HouseSession } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
 import { plain, setMentionNames, setMentionRoles } from '../lib/markdown';
 import { chatRoom, me, toast } from '../lib/store';
-import { FeedCardRow } from './FeedCard';
 import '../styles/votes.css';
 import { dayKey } from '../lib/day-label';
 import { clock, storeGet, storeSet } from '../lib/util';
@@ -45,6 +44,7 @@ import { RemindDialog, remindWhen } from './Remind';
 import { DmNotifyMenu, RoomNotifyMenu } from './RoomNotify';
 
 const VoteCard = lazyOf(() => import('./Votes').then((m) => m.VoteCard));
+const FeedCardRow = lazyOf(() => import('./GithubRooms').then((m) => m.FeedCardRow), null);
 const GithubRoomFeeds = lazyOf(() => import('./GithubRooms').then((m) => m.GithubRoomFeeds));
 
 /** Make or change a chat room: its name and who may see it (staff always can). */

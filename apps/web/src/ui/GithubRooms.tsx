@@ -1,4 +1,4 @@
-import { MEET_ZONE } from '@tangwong/meeting';
+import { MEET_ZONE, type MeetChat } from '@tangwong/meeting';
 import type { Channel, GhMeet, GhRoomFeed } from '@tangwong/protocol';
 import { FEED_LEVELS, type FeedConfig, type FeedLevel } from '@tangwong/protocol/team';
 import type { ComponentChildren } from 'preact';
@@ -9,6 +9,8 @@ import { toast } from '../lib/store';
 import '../styles/gh-chat.css';
 import { Icon, useOutsideClose } from './common';
 import { SettingGroup } from './Push';
+
+export { FeedCardRow } from './FeedCard';
 
 // GitHub in the chat rooms (ADR 0040): the owner's list of repositories in the house settings, and, per chat room,
 // which of them the room hears from and what each one reports.
@@ -234,7 +236,6 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
     house.send({ t: 'gh', action: { op: 'state' } });
   }, [houseId]);
   const gh = house.gh.value;
-  if (!gh || (!gh.canConnect && !gh.repos.length)) return null;
   const reload = () => house.send({ t: 'gh', action: { op: 'state' } });
   // after GitHub: coming back to this tab loads what it offered, without another press
   useEffect(() => {
@@ -242,6 +243,7 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
     window.addEventListener('focus', reload);
     return () => window.removeEventListener('focus', reload);
   }, [asked]);
+  if (!gh || gh.room || (!gh.canConnect && !gh.repos.length)) return null;
   const start = async () => {
     setBusy(true);
     // the tab opens in the press itself (a tab opened later is blocked), then goes to GitHub
@@ -356,13 +358,89 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
   );
 }
 
+const FEED_SWITCHES: [keyof FeedConfig & ('pr' | 'review' | 'ciFail' | 'ciPass' | 'deploy' | 'push'), string][] = [
+  ['pr', 'PR เปิด / merge'],
+  ['review', 'รีวิว (อนุมัติ / ขอแก้)'],
+  ['ciFail', 'CI ล้ม'],
+  ['ciPass', 'CI ผ่าน'],
+  ['deploy', 'deploy สำเร็จ / ล้ม'],
+  ['push', 'push ตรงเข้า branch'],
+];
+
+/** In a room with GitHub connected: what reaches me, and (for the room's admins) what the room shows. */
+export function FeedControls({ house }: { house: HouseSession }) {
+  const room = house.meetAt.value;
+  const at = room === MEET_ZONE ? {} : { room };
+  const f = house.feeds.value[room];
+  // the drawer is only for people the room's project is open to; the others never learn that a feed exists
+  if (!f?.on || !f.member) return null;
+  const setCfg = (next: Partial<FeedConfig>) => house.send({ t: 'mt.feed.set', cfg: { ...f.cfg, ...next }, ...at });
+  return (
+    <details class="gfeed">
+      <summary>ข้อความจาก GitHub</summary>
+      <label class="gfeed-row">
+        แจ้งเตือนฉัน
+        <select
+          aria-label="ข้อความจาก GitHub"
+          value={f.level}
+          onChange={(e) => house.send({ t: 'mt.feed.level', level: e.currentTarget.value as FeedLevel, ...at })}
+        >
+          {FEED_LEVELS.map((l) => (
+            <option key={l} value={l}>
+              {LEVEL_TEXT[l]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {f.admin ? (
+        <fieldset class="gfeed-admin">
+          <legend>ห้องนี้แสดง (ผู้ดูแลตั้งได้)</legend>
+          {FEED_SWITCHES.map(([k, text]) => (
+            <label class="gfeed-row" key={k}>
+              {text}
+              <input type="checkbox" checked={f.cfg[k]} onChange={(e) => setCfg({ [k]: e.currentTarget.checked })} />
+            </label>
+          ))}
+          <label class="gfeed-row">
+            branch
+            <select
+              aria-label="branch ที่แสดง"
+              value={f.cfg.branches}
+              onChange={(e) => setCfg({ branches: e.currentTarget.value as FeedConfig['branches'] })}
+            >
+              <option value="main">เฉพาะ branch หลัก</option>
+              <option value="main-prs">branch หลัก + ทุก PR</option>
+              <option value="custom">กำหนดเอง</option>
+            </select>
+          </label>
+          {f.cfg.branches === 'custom' && (
+            <input
+              aria-label="ชื่อ branch (คั่นด้วยจุลภาค)"
+              placeholder="release/*, hotfix"
+              maxLength={100}
+              pattern="[A-Za-z0-9._/*,\- ]*"
+              value={f.cfg.pattern}
+              onChange={(e) => setCfg({ pattern: e.currentTarget.value.replace(/\s/g, '') })}
+            />
+          )}
+        </fieldset>
+      ) : (
+        <small>ผู้ดูแลห้องเป็นผู้เลือกว่าห้องนี้แสดงเรื่องไหน</small>
+      )}
+    </details>
+  );
+}
+
 /** In the meeting room's chat: which chat room's GitHub cards to show (all, one room, or none). */
 export function GhFilter(props: {
-  origins: { ch: number; name: string }[];
+  messages: readonly MeetChat[];
   value: 'all' | 'hide' | number;
   onChange: (v: 'all' | 'hide' | number) => void;
 }) {
-  const { origins, value, onChange } = props;
+  const { messages: all, value, onChange } = props;
+  const origins = [...new Map(all.flatMap((m) => (m.src ? [[m.src.ch, m.src.name] as const] : []))).entries()].map(
+    ([ch, name]) => ({ ch, name }),
+  );
   const text =
     value === 'all'
       ? 'ทั้งหมด'
