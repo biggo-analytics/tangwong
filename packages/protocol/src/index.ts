@@ -39,8 +39,8 @@ import { MUSIC_ADD_MANY_MAX, MUSIC_CHANNEL_MAX, MUSIC_TITLE_MAX, type MusicView,
 import { PEN_MAX, PEN_MAX_COORDS } from './pen';
 import { PREFAB_ID } from './prefab';
 import type { RoleDef } from './roles';
-
 import { type SfuMessage, SfuRequest } from './sfu';
+import { FEED_LEVELS, type FeedConfig, FeedConfigSchema, type FeedLevel } from './team-feed';
 
 export * from './item-sizes';
 export * from './journal';
@@ -1025,6 +1025,10 @@ export const SpaceClientSchema = v.variant('t', [
   /** The meeting chat: people in the room only; the history comes on request when they walk in. */
   v.object({ v: V, ...MT, t: v.literal('mt.chat'), text: shortText(CHAT_TEXT_MAX) }),
   /** Ask for the meeting chat: the newest page, or (with `before`) the page of older messages before that message id. */
+  /** GitHub cards in a room's chat (admin sets what the room shows; everyone sets what reaches them). */
+  v.object({ v: V, ...MT, t: v.literal('mt.feed.get') }),
+  v.object({ v: V, ...MT, t: v.literal('mt.feed.set'), cfg: FeedConfigSchema }),
+  v.object({ v: V, ...MT, t: v.literal('mt.feed.level'), level: v.picklist(FEED_LEVELS) }),
   v.object({ v: V, ...MT, t: v.literal('mt.chat.sync'), before: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
   v.object({ v: V, ...MT, t: v.literal('mt.transcript.sync'), before: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
   /** Lock the meeting room (someone inside) or open it (someone inside, or staff from anywhere). */
@@ -1703,6 +1707,20 @@ export type SpaceServerMsg =
   | { v: 1; t: 'mt.wb.clear'; zone?: string }
   | { v: 1; t: 'mt.strokes'; strokes: Stroke[]; zone?: string }
   | { v: 1; t: 'mt.chat'; msg: MeetChat; zone?: string }
+  /** A GitHub card: added, or replacing the card with the same id (and ref) in place. */
+  | { v: 1; t: 'mt.chat.card'; msg: MeetChat; zone?: string }
+  /** The GitHub feed of a room: what the room shows (cfg, for everyone to read), and this person's level. */
+  | {
+      v: 1;
+      t: 'mt.feed';
+      zone?: string;
+      on: boolean;
+      cfg: FeedConfig;
+      level: FeedLevel;
+      admin: boolean;
+      member?: boolean;
+    }
+  | { v: 1; t: 'feed.notice'; zone: string; ref: string; title: string; url?: string }
   /** A page of the meeting chat, oldest first. `more`: older ones exist; `older`: this page goes before what you have. */
   | { v: 1; t: 'mt.transcript'; msgs: MeetChat[]; more?: boolean; older?: boolean; zone?: string }
   | { v: 1; t: 'mt.speech'; msg: MeetChat; zone?: string }

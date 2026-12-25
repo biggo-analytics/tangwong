@@ -281,9 +281,10 @@ function scheduleRead(sql: SqlStorage, zone: string, provider: Reader, route: st
   remember(sql, zone, provider, `refresh:${token}`, now);
 }
 /** Only authenticated deliveries reach this function. A burst shares one scheduled refresh. */
-export function invalidateTeam(host: TeamHost, zone: string, provider: Reader, id: string) {
+/** True when this delivery was new (a redelivery of the same body is not). */
+export function invalidateTeam(host: TeamHost, zone: string, provider: Reader, id: string): boolean {
   const scope = host.scope(zone);
-  if (!scope || !roomTools(host.sql, zone, readProject(host.sql, zone)).enabled.includes(provider)) return;
+  if (!scope || !roomTools(host.sql, zone, readProject(host.sql, zone)).enabled.includes(provider)) return false;
   const now = Date.now();
   const inserted = host.transaction(() => {
     if (!remember(host.sql, zone, provider, `hook:${id}`, now)) return false;
@@ -291,6 +292,7 @@ export function invalidateTeam(host: TeamHost, zone: string, provider: Reader, i
     return true;
   });
   if (inserted) host.schedule();
+  return inserted;
 }
 
 export async function refreshSource(

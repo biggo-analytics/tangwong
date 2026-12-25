@@ -1,6 +1,6 @@
 /**
  * Room admins connect GitHub or Trello themselves (ADR 0037). The operator secret TEAM_INTEGRATIONS still works and
- * wins for the same house, room and provider. Connections made here are read-only and have no webhooks.
+ * wins for the same house, room and provider. Connections made here are read-only. GitHub supports a shared App webhook.
  */
 import type { TeamConnect, TeamConnector, TeamView } from '@tangwong/protocol/team';
 import * as v from 'valibot';
@@ -289,6 +289,15 @@ export const githubBindings = (sql: SqlStorage) =>
       "SELECT DISTINCT installation,target AS repo FROM team_connections WHERE provider='github' AND lost=0",
     )
     .toArray();
+
+export function githubFeedAvailable(env: Env, sql: SqlStorage, house: string, zone: string) {
+  const routes = configured(env.TEAM_INTEGRATIONS).filter((r) => r.house === house && r.zone === zone);
+  if (routes.length > 1) return false;
+  if (routes[0]?.github) return !!routes[0].github.webhookSecret;
+  if (!connectable(env).includes('github') || (env.TEAM_GITHUB_WEBHOOK_SECRET?.length ?? 0) < 16) return false;
+  return !!sql.exec("SELECT 1 FROM team_connections WHERE provider='github' AND zone=? AND lost=0", zone).toArray()
+    .length;
+}
 
 /** The rooms an app-level delivery is for. A room on the operator's secret never also listens here. */
 export function hookZones(env: Env, sql: SqlStorage, house: string, installation: string, repo: string): string[] {

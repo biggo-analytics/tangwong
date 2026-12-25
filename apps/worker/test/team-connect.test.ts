@@ -347,7 +347,12 @@ it('binds the provider return to the signed-in admin and verifies the app webhoo
   expect((await give(back.searchParams.get('state')!)).status).toBe(200);
   expect(stub.teamStageTrello).toHaveBeenCalledWith(admin, 'rm2', trelloToken);
 
-  const body = JSON.stringify({ repository: { full_name: repo }, installation: { id: 7 } });
+  const body = JSON.stringify({
+    repository: { full_name: repo },
+    installation: { id: 7 },
+    ref: 'refs/heads/main',
+    after: 'a'.repeat(40),
+  });
   const key = await crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(hookSecret),
@@ -367,5 +372,10 @@ it('binds the provider return to the signed-in admin and verifies the app webhoo
   expect(bound).not.toHaveBeenCalled();
   expect((await deliver(signature)).status).toBe(204);
   expect(bound).toHaveBeenCalledWith('7', repo.toLowerCase());
-  expect(stub.teamGithubHook).toHaveBeenCalledWith('7', repo.toLowerCase(), expect.any(String));
+  expect(stub.teamGithubHook).toHaveBeenCalledWith(
+    '7',
+    repo.toLowerCase(),
+    expect.any(String),
+    expect.objectContaining({ card: expect.objectContaining({ kind: 'push' }), branch: 'main' }),
+  );
 });

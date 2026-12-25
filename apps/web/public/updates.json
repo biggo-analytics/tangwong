@@ -1,5 +1,18 @@
 [
   {
+    "id": "github-chat-feed",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "GitHub แจ้งในแชทห้องประชุมโดยตรง",
+      "ห้องที่เชื่อม GitHub จะมีการ์ดในแชทห้องเมื่อ PR เปิดหรือ merge, CI ล้ม, deploy สำเร็จหรือล้ม การ์ดเดียวต่อ PR หรือการรัน อัปเดตเองและบอกว่าเช็กไหนล้ม ผู้ดูแลเลือกเรื่องและ branch ได้ ทุกคนเลือกรับแจ้งเตือนรายห้องได้ ปิด เฉพาะที่ล้ม หรือทุกอย่าง"
+    ],
+    "en": [
+      "GitHub posts straight into the meeting room chat",
+      "A room with GitHub connected gets cards for PR opened or merged, CI failures and deploys. One card per PR or run updates itself and names the failing checks. Admins pick what and which branches; each person can choose off, failures only or everything for that room."
+    ]
+  },
+  {
     "id": "team-connect-buttons",
     "day": null,
     "kind": "new",

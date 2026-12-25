@@ -166,6 +166,7 @@ export function dropThreadsSchema(sql: SqlStorage) {
 
 /** Take back the meeting rooms migration: rooms.meet and the room column of the board and chat rows. */
 export function dropMeetRoomsSchema(sql: SqlStorage) {
+  sql.exec('DROP INDEX IF EXISTS meet_chat_ref');
   sql.exec('DROP INDEX IF EXISTS meet_chat_room');
   sql.exec('DROP INDEX IF EXISTS meet_strokes_room');
   sql.exec('ALTER TABLE meet_chat DROP COLUMN room');
