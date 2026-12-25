@@ -2,7 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import type { SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { migrateHouse } from '../src/space-schema';
-import { connect, inviteAndJoin, newHouse, setSchemaBefore, signup, sleep } from './helpers';
+import { api, connect, inviteAndJoin, newHouse, setSchemaBefore, signup, sleep } from './helpers';
 
 type M = SpaceServerMsg;
 
@@ -129,4 +129,42 @@ it('an older house gets the grp column once and its rooms stay ordinary rooms', 
     migrateHouse(state.storage);
     expect(sql.exec<{ grp: number }>("SELECT grp FROM channels WHERE name = 'เก่า'").one().grp).toBe(0);
   });
+});
+
+it('forget-me removes the person and their messages from a group; the others keep it; the last one out deletes it', async () => {
+  const x = await crew();
+  x.cb.send({ t: 'ch.add', name: 'ทริป', members: [x.c.uid, x.d.uid], group: true });
+  const g = (await x.cb.next('ch')).channel;
+  x.cb.send({ t: 'chat', text: 'ของแพรว', scope: 'all', ch: g.id });
+  x.cc.send({ t: 'chat', text: 'ของบอย', scope: 'all', ch: g.id });
+  await x.cd.next('chat', (m) => m.msg.text === 'ของบอย');
+
+  expect((await api(`/api/houses/${x.house.id}/forget-me`, { body: {}, cookie: x.b.cookie })).status).toBe(200);
+  const state = () =>
+    runInDurableObject(env.SPACE.get(env.SPACE.idFromName(x.house.id)), (_o, st) => {
+      const sql = st.storage.sql;
+      return {
+        members: sql
+          .exec<{ members: string }>('SELECT members FROM channels WHERE id = ?', g.id)
+          .toArray()
+          .map((r) => JSON.parse(r.members) as string[])[0],
+        texts: sql
+          .exec<{ text: string }>('SELECT text FROM chat WHERE ch = ?', g.id)
+          .toArray()
+          .map((r) => r.text),
+      };
+    });
+  // their message is gone, the others' stays, and the group lives on with the two left
+  expect(await state()).toEqual({ members: [x.c.uid, x.d.uid], texts: ['ของบอย'] });
+  const later = await connect<M>(x.path, x.c.cookie);
+  const w = await later.next('welcome');
+  expect(w.channels?.find((c) => c.id === g.id)?.members).toEqual([x.c.uid, x.d.uid]);
+  expect(JSON.stringify(w)).not.toContain('ของแพรว');
+
+  // one more leaves: a group of one stays for the last person; when they erase themselves it is deleted with its messages
+  x.cd.send({ t: 'ch.leave', id: g.id });
+  await sleep(200);
+  expect((await state()).members).toEqual([x.c.uid]);
+  expect((await api(`/api/houses/${x.house.id}/forget-me`, { body: {}, cookie: x.c.cookie })).status).toBe(200);
+  expect(await state()).toEqual({ members: undefined, texts: [] });
 });
