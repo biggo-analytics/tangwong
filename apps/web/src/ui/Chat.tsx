@@ -3,9 +3,11 @@ import {
   type ChatMsg,
   type DmMsg,
   MAX_MSG_CHARS,
+  MENTION_HERE,
   type Member,
   type Pin,
   type Reactions,
+  roleMention,
   type SavedItem,
   type ThreadSummary,
 } from '@tangwong/protocol';
@@ -14,7 +16,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { forwardText, msgLink, parseMsgParam } from '../lib/chat-links';
 import type { HouseSession } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
-import { plain, setMentionNames } from '../lib/markdown';
+import { plain, setMentionNames, setMentionRoles } from '../lib/markdown';
 import { chatRoom, me, toast } from '../lib/store';
 import '../styles/votes.css';
 import { dayKey } from '../lib/day-label';
@@ -454,6 +456,21 @@ export function ChatPanel({
     setThread((t) => (t && t.key === key ? t : null));
   }, [key]);
   setMentionNames((uid) => nameOf(uid));
+  /** The "กลุ่ม" choices after @: who is online, and the roles the owner let everyone mention. */
+  const groupChoices = [
+    { uid: MENTION_HERE, name: 'ออนไลน์', sub: 'คนที่ออนไลน์ตอนนี้' },
+    ...house.roleDefs.value
+      .filter((r) => r.mentionable)
+      .map((r) => ({
+        uid: roleMention(r.id),
+        name: r.name,
+        sub: `${Object.values(house.memberRoles.value).filter((held) => held.includes(r.id)).length} คน`,
+      })),
+  ];
+  setMentionRoles(
+    (id) => house.roleDefs.value.find((r) => r.id === id)?.name,
+    () => house.memberRoles.value[self.uid] ?? [],
+  );
 
   // ---- message actions
   const isDmView = sel?.k === 'dm';
@@ -1503,6 +1520,7 @@ export function ChatPanel({
               }
               people={everyone.filter((p) => p.uid !== self.uid && (isDm ? p.uid === sel.uid : mentionable(p)))}
               all={!isDm}
+              groups={isDm ? undefined : groupChoices}
               attach
               where={isDm ? { dm: sel.uid } : sel.k === 'room' && sel.id ? { ch: sel.id } : undefined}
               onEditLast={editLast}
@@ -1518,6 +1536,7 @@ export function ChatPanel({
             storeKey={`${thread.key}:${thread.parent}`}
             label={convLabel(sel.k === 'dm' ? { with: sel.uid } : { ch: sel.k === 'room' ? sel.id : 0 })}
             people={everyone.filter((p) => p.uid !== self.uid && (isDm ? p.uid === sel.uid : mentionable(p)))}
+            groups={isDm ? undefined : groupChoices}
             attach
             where={{
               ...(isDm ? { dm: sel.uid } : sel.k === 'room' && sel.id ? { ch: sel.id } : {}),

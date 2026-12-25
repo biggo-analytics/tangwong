@@ -127,6 +127,7 @@ import {
   MAX_TABLE_WATCHERS,
   type ManualDoor,
   type MapVersion,
+  MENTION_HERE,
   type Member,
   type MusicCtx,
   type MusicState,
@@ -203,6 +204,7 @@ import {
   type Rsvp,
   recordJournal,
   ridersOf,
+  roleOfMention,
   roomHolding,
   roomZone,
   type SavedItem,
@@ -6832,7 +6834,6 @@ export class SpaceDO extends DurableObject<Env> {
     this.tellUser(uid, () => ({ v: 1, t: 'threads', items: this.threadsOf(uid) }));
   }
 
-  /** Whatever follows a new message: mentions, thread follows, the replies in people's feeds and the thread summary. */
   /**
    * Who a text tags: people named with `<@uid>` (at most 10) and, for `<@all>` in a room, everyone who can read it
    * (told like a mention but not made a follower). The writer and people who cannot read the message are left out.
@@ -6841,10 +6842,14 @@ export class SpaceDO extends DurableObject<Env> {
     kind: 'c' | 'd',
     p: { uid: string; ch: number; a: string; b: string },
     text: string,
-  ): { mentioned: Set<string>; everyone: Set<string> } {
+  ): { mentioned: Set<string>; everyone: Set<string>; grouped: Set<string> } {
     const mentioned = new Set<string>();
     const everyone = new Set<string>();
+    /** "@ออนไลน์" (`<@here>`) and "@บทบาท" (`<@r_ID>`): told like a mention, not made followers. */
+    const grouped = new Set<string>();
+    const groupRoles = new Set<string>();
     let expanded = false;
+    let hereDone = false;
     if (text.includes('<@'))
       for (const m of text.matchAll(MENTION)) {
         const uid = m[1]!;
@@ -6859,19 +6864,41 @@ export class SpaceDO extends DurableObject<Env> {
           }
           continue;
         }
+        if (kind === 'c' && uid === MENTION_HERE && !hereDone) {
+          hereDone = true;
+          const online = new Set(this.peers().map(({ p: peer }) => peer.uid));
+          for (const u of online)
+            if (u !== p.uid && this.memberRow(u)?.banned === 0 && this.mayView(u, p)) grouped.add(u);
+          continue;
+        }
+        const roleId = roleOfMention(uid);
+        if (roleId !== undefined) {
+          if (kind === 'c' && groupRoles.size < 5 && !groupRoles.has(roleId)) {
+            groupRoles.add(roleId);
+            if (this.roleDefs().some((r) => r.id === roleId && r.mentionable))
+              for (const r of this.sql.exec<{ uid: string; roles: string }>(
+                'SELECT uid, roles FROM members WHERE banned = 0 AND uid != ?',
+                p.uid,
+              ))
+                if ((JSON.parse(r.roles || '[]') as string[]).includes(roleId) && this.mayView(r.uid, p))
+                  grouped.add(r.uid);
+          }
+          continue;
+        }
         const row = this.memberRow(uid);
         if (uid !== p.uid && row && !row.banned && this.mayView(uid, p)) mentioned.add(uid);
         if (mentioned.size >= 10) break;
       }
-    return { mentioned, everyone };
+    return { mentioned, everyone, grouped };
   }
 
+  /** Whatever follows a new message: mentions, thread follows, the replies in people's feeds and the thread summary. */
   private afterPost(
     kind: 'c' | 'd',
     p: { id: number; uid: string; ch: number; a: string; b: string; parent?: number; text: string; at: number },
     room?: Channel,
   ) {
-    const { mentioned, everyone } = this.mentionsIn(kind, p, p.text);
+    const { mentioned, everyone, grouped } = this.mentionsIn(kind, p, p.text);
     const fresh = new Map<string, number[]>();
     /** Who gets told, and why: what a push to someone away says (private messages are pushed by the dm case). */
     const told = new Map<string, ActItem['type']>();
@@ -6882,8 +6909,9 @@ export class SpaceDO extends DurableObject<Env> {
     };
     for (const uid of mentioned) add(uid, 'mention');
     for (const uid of everyone) if (!mentioned.has(uid)) add(uid, 'mention');
+    for (const uid of grouped) if (!mentioned.has(uid) && !everyone.has(uid)) add(uid, 'mention');
     const touched = new Set<string>(mentioned);
-    const flagged = new Set<string>([...mentioned, ...everyone]);
+    const flagged = new Set<string>([...mentioned, ...everyone, ...grouped]);
     if (p.parent) {
       const root = this.loadMsg(kind, p.parent);
       // answering or being mentioned follows (also again after an unfollow); the author of the parent follows unless they opted out
@@ -6954,7 +6982,7 @@ export class SpaceDO extends DurableObject<Env> {
           uid,
           key,
           p.uid,
-          `${name} ${type === 'mention' ? (mentioned.has(uid) ? 'กล่าวถึงคุณ' : 'กล่าวถึงทุกคน') : 'ตอบในเธรดที่คุณติดตาม'}: ${text}`,
+          `${name} ${type === 'mention' ? (mentioned.has(uid) ? 'กล่าวถึงคุณ' : everyone.has(uid) ? 'กล่าวถึงทุกคน' : 'กล่าวถึงกลุ่มของคุณ') : 'ตอบในเธรดที่คุณติดตาม'}: ${text}`,
         );
       }
       this.flushPush();
@@ -6962,7 +6990,10 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private pushPreview(text: string): string {
-    return previewOf(text, (uid) => this.memberRow(uid)?.name);
+    return previewOf(text, (uid) => {
+      const role = roleOfMention(uid);
+      return role === undefined ? this.memberRow(uid)?.name : this.roleDefs().find((r) => r.id === role)?.name;
+    });
   }
 
   // ---------- message actions: reactions, pins, saved, unread markers, delete ----------
@@ -7067,8 +7098,8 @@ export class SpaceDO extends DurableObject<Env> {
     const where = { uid: me.uid, ch: f.kind === 'c' ? f.ch : -1, a: f.a, b: f.b };
     const before = this.mentionsIn(f.kind, where, f.msg.text);
     const after = this.mentionsIn(f.kind, where, text);
-    const had = new Set([...before.mentioned, ...before.everyone]);
-    const has = new Set([...after.mentioned, ...after.everyone]);
+    const had = new Set([...before.mentioned, ...before.everyone, ...before.grouped]);
+    const has = new Set([...after.mentioned, ...after.everyone, ...after.grouped]);
     this.ctx.storage.transactionSync(() => {
       this.sql.exec(`UPDATE ${tbl} SET text = ? WHERE id = ?`, text, f.msg.id);
       this.sql.exec('INSERT OR REPLACE INTO msg_edit(kind, id, at) VALUES (?, ?, ?)', f.kind, f.msg.id, now);
@@ -7083,7 +7114,7 @@ export class SpaceDO extends DurableObject<Env> {
       this.pushActivity(uid, [id]);
       if (f.kind === 'c') {
         const key = f.msg.parent ? `t:${f.msg.parent}` : `m:${f.ch}:${me.uid}`;
-        const said = after.mentioned.has(uid) ? 'กล่าวถึงคุณ' : 'กล่าวถึงทุกคน';
+        const said = after.mentioned.has(uid) ? 'กล่าวถึงคุณ' : after.everyone.has(uid) ? 'กล่าวถึงทุกคน' : 'กล่าวถึงกลุ่มของคุณ';
         if (this.roomLoudness(f.ch, now).get(uid) !== 'mute')
           this.pushChat(uid, key, me.uid, `${name} ${said}: ${this.pushPreview(text)}`);
       }

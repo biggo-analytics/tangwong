@@ -80,7 +80,7 @@ import {
 import { trackEvent, trackMessage } from './analytics';
 import { LiveSocket, readMessage } from './live-socket';
 import { loanText } from './loans';
-import { plain } from './markdown';
+import { mentionLabel, mentionsIn, mentionsMe, plain } from './markdown';
 import {
   addDmMessage,
   addRoomMessage,
@@ -734,7 +734,7 @@ export class HouseSession {
   private roomHeard(room: number, msg: { uid: string; text: string }) {
     if (msg.uid === this.uid) return;
     if (this.chatOpen && this.viewing === `room:${room}` && this.tabFocused()) return;
-    const tagged = msg.text.includes(`<@${this.uid}>`) || msg.text.includes('<@all>');
+    const tagged = mentionsIn(msg.text).some((t) => mentionsMe(t, this.uid));
     const mode = this.roomMode(room);
     if (!roomHears(mode, tagged ? 'tag' : 'plain')) return;
     // a tag already reaches the bell as a mention; a plain message only when the room (or the default) says so
@@ -947,9 +947,11 @@ export class HouseSession {
     const who = name || 'มีคน';
     const text =
       it.type === 'mention'
-        ? it.msg.text.includes('<@all>') && !it.msg.text.includes(`<@${this.uid}>`)
-          ? `${who} กล่าวถึงทุกคน`
-          : `${who} กล่าวถึงคุณ`
+        ? mentionsIn(it.msg.text).includes(this.uid)
+          ? `${who} กล่าวถึงคุณ`
+          : mentionsIn(it.msg.text).includes('all')
+            ? `${who} กล่าวถึงทุกคน`
+            : `${who} กล่าวถึงกลุ่มของคุณ`
         : it.type === 'reply'
           ? `${who} ตอบในเธรดที่คุณติดตาม`
           : `${who} ${it.emoji ?? ''} ข้อความของคุณ`;
@@ -962,7 +964,7 @@ export class HouseSession {
     const named = it.msg.text.replace(
       /<@([A-Za-z0-9_]{1,64})>/g,
       (_m, uid: string) =>
-        `@${uid === 'all' ? 'ทุกคน' : uid === this.uid ? 'คุณ' : ([...this.ents.values()].find((e) => e.uid === uid)?.name ?? 'สมาชิก')}`,
+        `@${mentionLabel(uid, (u) => (u === this.uid ? 'คุณ' : ([...this.ents.values()].find((e) => e.uid === u)?.name ?? 'สมาชิก')))}`,
     );
     if (it.type !== 'rx' && !(this.chatOpen && this.viewing === key))
       toast(`${text}: ${plain(named).slice(0, 60)}`, 3500);

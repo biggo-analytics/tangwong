@@ -1,5 +1,5 @@
 import { MAX_MSG_CHARS, type Member } from '@tangwong/protocol';
-import type { ComponentChildren } from 'preact';
+import { type ComponentChildren, Fragment } from 'preact';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { MAX_DRAFT_BYTES, stageFiles } from '../lib/pending';
@@ -70,6 +70,8 @@ export function Composer(props: {
   people: Member[];
   /** "@ทุกคน" is offered first (rooms, not private chats). */
   all?: boolean;
+  /** The "กลุ่ม" choices after "@ทุกคน": the online members and the roles anyone may mention. */
+  groups?: { uid: string; name: string; sub: string }[];
   /** Files can be attached. */
   attach: boolean;
   /** Where attached files are announced: a room, or a private chat (`dm`: the other person), and/or a thread. */
@@ -229,8 +231,16 @@ export function Composer(props: {
     const q = mention.q.toLowerCase();
     const list = props.people.filter((p) => p.name.toLowerCase().includes(q));
     const everyone = props.all && ('ทุกคน'.includes(q) || 'all'.startsWith(q) || 'everyone'.startsWith(q));
-    return (everyone ? [EVERYONE, ...list.slice(0, 5)] : list.slice(0, 6)) as Member[];
+    const groups = (props.groups ?? []).filter(
+      (g) => g.name.toLowerCase().includes(q) || 'group'.startsWith(q) || 'กลุ่ม'.startsWith(q),
+    );
+    return [
+      ...(everyone ? [EVERYONE] : []),
+      ...groups.slice(0, 4),
+      ...list.slice(0, everyone || groups.length ? 5 : 6),
+    ] as Member[];
   };
+  const isGroup = (p: Member) => !!props.groups?.some((g) => g.uid === p.uid);
   const pick = (p: Member) => {
     const el = ta.current;
     if (!el || !mention) return;
@@ -280,7 +290,7 @@ export function Composer(props: {
   const cands = candidates();
   const active = mention ? Math.min(mention.idx, cands.length - 1) : -1;
   useLayoutEffect(() => {
-    mentionList.current?.children[active]?.scrollIntoView({ block: 'nearest' });
+    document.getElementById(`${mentionId}-${active}`)?.scrollIntoView({ block: 'nearest' });
   }, [active, mention?.q]);
   return (
     <div class="composer">
@@ -299,19 +309,36 @@ export function Composer(props: {
         {mention && cands.length > 0 && (
           <div ref={mentionList} id={mentionId} class="mpick" role="listbox" aria-label="เลือกคนที่จะกล่าวถึง">
             {cands.map((p, i) => (
-              <button
-                type="button"
-                key={p.uid}
-                role="option"
-                id={`${mentionId}-${i}`}
-                aria-selected={i === active}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(p)}
-              >
-                <span class="mav">{p.name.slice(0, 1)}</span>
-                {p.name}
-                {p === EVERYONE ? <small>ทุกคนในห้องนี้</small> : props.house.isStaff(p.uid) && <small>ผู้ดูแล</small>}
-              </button>
+              <Fragment key={p.uid}>
+                {i === 0 && (p === EVERYONE || isGroup(p)) && (
+                  <div class="mhead" role="presentation">
+                    กลุ่ม
+                  </div>
+                )}
+                {i > 0 && !isGroup(p) && p !== EVERYONE && (isGroup(cands[i - 1]!) || cands[i - 1] === EVERYONE) && (
+                  <div class="mhead" role="presentation">
+                    คน
+                  </div>
+                )}
+                <button
+                  type="button"
+                  role="option"
+                  id={`${mentionId}-${i}`}
+                  aria-selected={i === active}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pick(p)}
+                >
+                  <span class="mav">{p.name.slice(0, 1)}</span>
+                  {p.name}
+                  {p === EVERYONE ? (
+                    <small>ทุกคนในห้องนี้</small>
+                  ) : isGroup(p) ? (
+                    <small>{(props.groups ?? []).find((g) => g.uid === p.uid)?.sub}</small>
+                  ) : (
+                    props.house.isStaff(p.uid) && <small>ผู้ดูแล</small>
+                  )}
+                </button>
+              </Fragment>
             ))}
           </div>
         )}
