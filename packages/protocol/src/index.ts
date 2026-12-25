@@ -482,632 +482,643 @@ export const MAX_SAVED = 100;
 export const REMIND_MAX_AHEAD_MS = 30 * 86_400_000;
 export const REMIND_MAX_PENDING = 50;
 
-/** Client → SpaceDO (JSON). Movement uses the binary format in move.ts. */
-export const SpaceClientSchema = v.variant('t', [
-  v.object({ v: V, t: v.literal('work'), req: intIn(0, 1_000_000_000), action: WorkActionSchema }),
-  v.strictObject({ v: V, t: v.literal('social'), action: SocialActionSchema }),
-  v.strictObject({ v: V, t: v.literal('life'), action: LifeActionSchema }),
-  v.strictObject({ v: V, t: v.literal('office'), action: OfficeActionSchema }),
-  SfuRequest,
-  TaskClientSchema,
-  /** `ch` picks a chat room (0 or left out = the whole-house chat, as older clients send). */
-  v.object({
-    v: V,
-    t: v.literal('chat'),
-    text: msgBody,
-    scope: v.picklist(['all', 'near']),
-    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER), 0),
-    /** A reply in the thread of this message; `also` shows the reply in the room too. */
-    parent: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
-    also: v.optional(v.boolean()),
-  }),
-  /** Chat rooms: staff create, edit and delete them and pick who may see each one. */
-  v.object({
-    v: V,
-    t: v.literal('ch.add'),
-    name: shortText(CHANNEL_NAME_MAX),
-    members: ChannelMembersSchema,
-    /** An open room: any member may make one, and anyone may join it. A private room needs `channels.private`. */
-    open: v.optional(v.boolean()),
-    about: v.optional(shortText(CHANNEL_ABOUT_MAX)),
-    /** A private group chat of 3 to 8 people (`members` are the others; the maker is added). */
-    group: v.optional(v.boolean()),
-  }),
-  v.object({
-    v: V,
-    t: v.literal('ch.edit'),
-    id: intIn(1, Number.MAX_SAFE_INTEGER),
-    name: shortText(CHANNEL_NAME_MAX),
-    members: ChannelMembersSchema,
-    about: v.optional(v.union([shortText(CHANNEL_ABOUT_MAX), v.literal('')])),
-  }),
-  /** The list of all open rooms, with how many joined and whether I did. */
-  v.object({ v: V, t: v.literal('ch.browse') }),
-  /** Join or leave an open room. */
-  v.object({ v: V, t: v.literal('ch.join'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  v.object({ v: V, t: v.literal('ch.leave'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  v.object({ v: V, t: v.literal('ch.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  /** The history of a room, sent when someone opens it. */
-  v.object({ v: V, t: v.literal('ch.sync'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  /** Private messages between two members: send, ask for the history with one person, mark it read. */
-  v.object({
-    v: V,
-    t: v.literal('dm'),
-    to: DmUid,
-    text: msgBody,
-    parent: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
-    also: v.optional(v.boolean()),
-  }),
-  v.object({ v: V, t: v.literal('dm.sync'), with: DmUid }),
-  v.object({ v: V, t: v.literal('dm.read'), with: DmUid }),
-  /** Message actions. A message is named by `ch` (0 or left out = the whole house, else a room) or `dm` (the other person), and its id. */
-  v.object({ v: V, t: v.literal('msg.rx'), ...MsgTarget, emoji: EmojiSchema, on: v.boolean() }),
-  v.object({ v: V, t: v.literal('msg.pin'), ...MsgTarget, on: v.boolean() }),
-  v.object({ v: V, t: v.literal('msg.save'), ...MsgTarget, on: v.boolean() }),
-  /** Write a message now and have it posted as me at `at` (ms, at most 30 days ahead). `ch`/`dm` name where. */
-  v.object({
-    v: V,
-    t: v.literal('sched.add'),
-    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
-    dm: v.optional(DmUid),
-    text: msgBody,
-    at: intIn(0, Number.MAX_SAFE_INTEGER),
-  }),
-  /** Change the text and/or the time of one of my waiting messages. */
-  v.object({
-    v: V,
-    t: v.literal('sched.edit'),
-    id: intIn(1, Number.MAX_SAFE_INTEGER),
-    text: v.optional(msgBody),
-    at: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
-  }),
-  /** Throw one of my waiting messages away. */
-  v.object({ v: V, t: v.literal('sched.cancel'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  v.object({ v: V, t: v.literal('msg.unread'), ...MsgTarget }),
-  v.object({ v: V, t: v.literal('msg.del'), ...MsgTarget }),
-  /** Change the text of my own message (same checks as posting). Everyone who can read it sees the new text and "edited". */
-  v.object({ v: V, t: v.literal('msg.edit'), ...MsgTarget, text: msgBody }),
-  v.object({ v: V, t: v.literal('msg.remind'), ...MsgTarget, at: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  v.object({ v: V, t: v.literal('remind.cancel'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  v.object({ v: V, t: v.literal('remind.list') }),
-  /**
-   * Older or newer messages of one conversation (`ch`/`dm` as above). `before`/`after` = a message id to page from,
-   * `around` = a page that contains that message (for a link or a search hit); none of them = the latest page.
-   */
-  v.object({
-    v: V,
-    t: v.literal('hist'),
-    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
-    dm: v.optional(DmUid),
-    before: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
-    after: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
-    around: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
-  }),
-  /** Files, pictures and links of one conversation (`ch`/`dm`) or of everything this person can see (neither). `req` comes back in the answer. */
-  v.object({
-    v: V,
-    t: v.literal('items'),
-    req: intIn(0, 1_000_000_000),
-    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
-    dm: v.optional(DmUid),
-    kind: v.picklist(['all', 'file', 'media', 'link']),
-    q: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(80))),
-    sort: v.picklist(['new', 'old']),
-    offset: v.optional(intIn(0, 100_000), 0),
-  }),
-  /** Search the whole history this person can see, or one conversation. */
-  v.object({
-    v: V,
-    t: v.literal('search'),
-    req: intIn(0, 1_000_000_000),
-    q: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)),
-    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
-    dm: v.optional(DmUid),
-  }),
-  /** Open a thread: its parent message and all replies. `ch`/`dm` name the conversation as for other message actions. */
-  v.object({
-    v: V,
-    t: v.literal('thr'),
-    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
-    dm: v.optional(DmUid),
-    parent: intIn(1, Number.MAX_SAFE_INTEGER),
-  }),
-  /** Follow or stop following a thread (followers get its new replies in the activity feed). */
-  v.object({
-    v: V,
-    t: v.literal('thr.follow'),
-    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
-    dm: v.optional(DmUid),
-    parent: intIn(1, Number.MAX_SAFE_INTEGER),
-    on: v.boolean(),
-  }),
-  /** The thread is on screen: its replies count as read. */
-  v.object({
-    v: V,
-    t: v.literal('thr.read'),
-    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
-    dm: v.optional(DmUid),
-    parent: intIn(1, Number.MAX_SAFE_INTEGER),
-  }),
-  /** Mark the whole activity feed read. */
-  v.object({ v: V, t: v.literal('act.read') }),
-  /** How loud a chat room is for this person (`default` takes the setting away). Kept by the server, per person and room. */
-  v.object({
-    v: V,
-    t: v.literal('chat.notify'),
-    /** A chat room, or `dm` (the other person) for a private chat: exactly one of the two. */
-    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
-    dm: v.optional(DmUid),
-    mode: v.picklist(['all', 'mentions', 'mute', 'default']),
-    until: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
-  }),
-  /** Clear this person's "unread from here" marker of a conversation (it was opened). */
-  v.object({
-    v: V,
-    t: v.literal('msg.read'),
-    ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
-    dm: v.optional(DmUid),
-  }),
-  /** Decorate mode: people with the decor permission place, move and remove furniture. (x, y) = bottom-left of the picture in map pixels. */
-  v.object({
-    v: V,
-    t: v.literal('decor.add'),
-    item: DecorItemId,
-    x: decorPos,
-    y: decorPos,
-    turn: decorTurn,
-    flip: v.optional(v.boolean()),
-    w: decorW,
-    h: decorH,
-    /** A small piece for the top of the desk whose office chair is placed furniture `desk`: only that desk's owner may. */
-    desk: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
-    /** Which side of its neighbours it is drawn on: in front of them or behind them (left out = by its base line). */
-    layer: v.optional(DecorLayer),
-  }),
-  v.object({
-    v: V,
-    t: v.literal('decor.move'),
-    id: intIn(1, Number.MAX_SAFE_INTEGER),
-    x: decorPos,
-    y: decorPos,
-    turn: decorTurn,
-    flip: v.optional(v.boolean()),
-    /** Resizing a table from its top-left corner moves its base line too, so size and place travel together. */
-    w: decorW,
-    h: decorH,
-  }),
-  /** Turn, mirror (decorators) or switch on (any member: lamps) a placed piece. */
-  v.object({
-    v: V,
-    t: v.literal('decor.set'),
-    id: intIn(1, Number.MAX_SAFE_INTEGER),
-    turn: decorTurn,
-    flip: v.optional(v.boolean()),
-    on: v.optional(v.boolean()),
-    /** Draw in front of or behind its neighbours; `auto` goes back to the base-line order (decorators only). */
-    layer: v.optional(v.picklist(['front', 'back', 'auto'])),
-    /** Resize a stretchable table (decorators only). */
-    w: decorW,
-    h: decorH,
-  }),
-  v.object({ v: V, t: v.literal('decor.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  /** Delete several pieces at once (a box selection); the ones this person may not delete are skipped. */
-  v.object({
-    v: V,
-    t: v.literal('decor.delMany'),
-    ids: v.pipe(v.array(intIn(1, Number.MAX_SAFE_INTEGER)), v.minLength(1), v.maxLength(DECOR_DEL_MANY_MAX)),
-  }),
-  /**
-   * Bring back the last piece or batch this person deleted (within DECOR_UNDO_MS). `skip` = pieces the screen already
-   * knows have no free spot any more (it checks overlaps, the house does not know the catalog).
-   */
-  v.object({
-    v: V,
-    t: v.literal('decor.undo'),
-    skip: v.optional(v.pipe(v.array(intIn(1, Number.MAX_SAFE_INTEGER)), v.maxLength(DECOR_DEL_MANY_MAX))),
-  }),
-  /** Room builder (decorators): all sizes and positions in tiles; the house checks them with layout.ts. */
-  v.object({ v: V, t: v.literal('land.add'), x: tilePos, y: tilePos, w: intIn(1, 64), h: intIn(1, 64) }),
-  v.object({
-    v: V,
-    t: v.literal('room.add'),
-    x: tilePos,
-    y: tilePos,
-    w: intIn(1, 64),
-    h: intIn(1, 64),
-    floor: v.optional(intIn(0, STYLE_MAX)),
-    wall: v.optional(intIn(0, STYLE_MAX)),
-    name: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(ROOM_NAME_MAX), v.regex(/^[^\p{Cc}]*$/u))),
-  }),
-  /** Resize and restyle a room: its new footprint in tiles (walls included), and optionally its name and styles. */
-  v.object({
-    v: V,
-    t: v.literal('room.edit'),
-    id: intIn(1, Number.MAX_SAFE_INTEGER),
-    x: tilePos,
-    y: tilePos,
-    w: intIn(1, 64),
-    h: intIn(1, 64),
-    floor: v.optional(intIn(0, STYLE_MAX)),
-    wall: v.optional(intIn(0, STYLE_MAX)),
-    name: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(ROOM_NAME_MAX), v.regex(/^[^\p{Cc}]*$/u))),
-  }),
-  /** A ready-made room (see prefab.ts): its floor, walls, doors and furniture are placed in one step, or not at all. */
-  v.object({
-    v: V,
-    t: v.literal('room.prefab'),
-    prefab: v.pipe(v.string(), v.regex(PREFAB_ID)),
-    x: tilePos,
-    y: tilePos,
-  }),
-  /** A whole plan (see prefab.ts PLANS): its land, corridors, rooms, doors and furniture, placed in one step or not at all. */
-  v.object({ v: V, t: v.literal('room.plan'), plan: v.pipe(v.string(), v.regex(PREFAB_ID)) }),
-  /** Take a plan back: its rooms (kept for the usual undo window), corridors and land, where nothing else was built. */
-  v.object({ v: V, t: v.literal('room.unplan'), plan: v.pipe(v.string(), v.regex(PREFAB_ID)) }),
-  /** Move a whole room (and the furniture in it) so its top-left tile is here. */
-  v.object({ v: V, t: v.literal('room.move'), id: intIn(1, Number.MAX_SAFE_INTEGER), x: tilePos, y: tilePos }),
-  v.object({ v: V, t: v.literal('land.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  v.object({ v: V, t: v.literal('room.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  v.object({ v: V, t: v.literal('room.undo'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  /**
-   * Who owns a private room. claim: take a vacant one myself; give: staff hands it to `to` (a uid); release: owner
-   * or staff lets it go (decor stays); lock/unlock/plate: the owner only; transfer: the owner offers it to `to`,
-   * who answers accept or decline. `swap` agrees to give up the room I (or `to`) already have.
-   */
-  v.object({
-    v: V,
-    t: v.literal('room.own'),
-    id: intIn(1, Number.MAX_SAFE_INTEGER),
-    op: v.picklist(['claim', 'give', 'release', 'lock', 'unlock', 'plate', 'transfer', 'accept', 'decline']),
-    to: v.optional(v.pipe(v.string(), v.maxLength(64))),
-    text: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(PLATE_MAX), v.regex(/^[^\p{Cc}]*$/u))),
-    swap: v.optional(v.boolean()),
-  }),
-  /** Voice setting of a built room: the room's owner (of a private room) or staff. */
-  v.object({
-    v: V,
-    t: v.literal('room.voice'),
-    id: intIn(1, Number.MAX_SAFE_INTEGER),
-    voice: v.picklist(['room', 'near']),
-    autoMute: v.boolean(),
-  }),
-  /** Sit at the desk whose office chair is placed furniture `id` ("นั่งทำงาน"), or stand up from it. */
-  v.object({ v: V, t: v.literal('desk.sit'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  v.object({ v: V, t: v.literal('desk.stand') }),
-  /** Who has a desk as their own (โต๊ะประจำ): same operations as room.own. */
-  v.object({
-    v: V,
-    t: v.literal('desk.own'),
-    id: intIn(1, Number.MAX_SAFE_INTEGER),
-    op: v.picklist(['claim', 'release', 'give', 'transfer', 'accept', 'decline']),
-    to: v.optional(v.pipe(v.string(), v.maxLength(64))),
-    swap: v.optional(v.boolean()),
-    /** release / transfer by the owner: also delete the small things on the desk top (otherwise they stay). */
-    wipe: v.optional(v.boolean()),
-  }),
-  /**
-   * Stick a note on the desk whose office chair is placed furniture `chair` (it must have an owner). `priv`: only the
-   * writer sees it (it is never sent to anyone else); otherwise everybody does.
-   */
-  v.object({
-    v: V,
-    t: v.literal('desknote.add'),
-    chair: intIn(1, Number.MAX_SAFE_INTEGER),
-    text: multilineText(DESK_NOTE_MAX),
-    priv: v.optional(v.boolean()),
-  }),
-  /** Take a note down: its writer, or (a public one) the owner of the desk. */
-  v.object({ v: V, t: v.literal('desknote.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  /**
-   * Show a public note's text on the map (`on`) or take it off again. One note per desk is pinned: pinning one unpins the
-   * desk's other. Its writer or the desk's owner may; a private note never.
-   */
-  v.object({ v: V, t: v.literal('desknote.pin'), id: intIn(1, Number.MAX_SAFE_INTEGER), on: v.boolean() }),
-  /** Knock on a locked private room. */
-  v.object({ v: V, t: v.literal('room.knock'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  /** The owner answers a knock from session `sid`: let them in (5 minutes) or "ไว้ก่อน". */
-  v.object({ v: V, t: v.literal('room.answer'), id: intIn(1, Number.MAX_SAFE_INTEGER), sid, allow: v.boolean() }),
-  v.object({
-    v: V,
-    t: v.literal('corridor.add'),
-    x: tilePos,
-    y: tilePos,
-    w: intIn(1, 64),
-    h: intIn(1, 64),
-    floor: v.optional(intIn(0, STYLE_MAX)),
-  }),
-  v.object({ v: V, t: v.literal('corridor.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  /** The ประตู tool: open a 2-tile door in the wall at this tile, or close the hand-made door there. */
-  v.object({ v: V, t: v.literal('door.toggle'), x: tilePos, y: tilePos }),
-  /** Interior walls: a straight run of tiles on one room's floor (w or h is 1), or the tiles to erase along a line. */
-  v.object({ v: V, t: v.literal('wall.add'), x: tilePos, y: tilePos, w: intIn(1, 64), h: intIn(1, 64) }),
-  v.object({ v: V, t: v.literal('wall.del'), x: tilePos, y: tilePos, w: intIn(1, 64), h: intIn(1, 64) }),
-  v.object({ v: V, t: v.literal('say'), text: shortText(60) }),
-  v.object({
-    v: V,
-    t: v.literal('state'),
-    zone: v.pipe(v.string(), v.regex(/^[a-z0-9-]{0,20}$/)),
-    status: v.picklist(STATUSES),
-    mic: v.boolean(),
-    cam: v.boolean(),
-    share: v.boolean(),
-    sit: v.boolean(),
-    lock: v.boolean(),
-    call: v.boolean(),
-    /** "What I'm up to", shown above the name; older clients don't send it. */
-    label: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(24), v.regex(/^[^\p{Cc}]*$/u)), ''),
-    /** How far my voice circle reaches (world px); two people hear each other within the smaller of their two. */
-    ring: v.optional(intIn(24, 240), 112),
-    /** Who I talk with one-to-one (sid; 0 for nobody). Voice is private only when both name each other. */
-    pair: v.optional(intIn(0, 65_535), 0),
-    /** The pose I hold until I walk ('' for none); older clients don't send it. */
-    pose: v.optional(v.picklist(['', ...POSES]), ''),
-    /** The catalog id of the piece I carry over my head while decorating ('' for none). */
-    carry: v.optional(v.pipe(v.string(), v.regex(/^[a-z0-9-]{0,40}$/)), ''),
-    /** The voice effect I speak with ('' for none); older clients don't send it. */
-    fx: v.optional(v.picklist(['', ...VOICE_FX]), ''),
+// House clients use the inferred types. Keep construction in one pure call so they can omit the
+// server's validation table, including the nested schema spreads and their arguments.
+function makeSpaceClientSchema() {
+  return v.variant('t', [
+    v.object({ v: V, t: v.literal('work'), req: intIn(0, 1_000_000_000), action: WorkActionSchema }),
+    v.strictObject({ v: V, t: v.literal('social'), action: SocialActionSchema }),
+    v.strictObject({ v: V, t: v.literal('life'), action: LifeActionSchema }),
+    v.strictObject({ v: V, t: v.literal('office'), action: OfficeActionSchema }),
+    SfuRequest,
+    TaskClientSchema,
+    /** `ch` picks a chat room (0 or left out = the whole-house chat, as older clients send). */
+    v.object({
+      v: V,
+      t: v.literal('chat'),
+      text: msgBody,
+      scope: v.picklist(['all', 'near']),
+      ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER), 0),
+      /** A reply in the thread of this message; `also` shows the reply in the room too. */
+      parent: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+      also: v.optional(v.boolean()),
+    }),
+    /** Chat rooms: staff create, edit and delete them and pick who may see each one. */
+    v.object({
+      v: V,
+      t: v.literal('ch.add'),
+      name: shortText(CHANNEL_NAME_MAX),
+      members: ChannelMembersSchema,
+      /** An open room: any member may make one, and anyone may join it. A private room needs `channels.private`. */
+      open: v.optional(v.boolean()),
+      about: v.optional(shortText(CHANNEL_ABOUT_MAX)),
+      /** A private group chat of 3 to 8 people (`members` are the others; the maker is added). */
+      group: v.optional(v.boolean()),
+    }),
+    v.object({
+      v: V,
+      t: v.literal('ch.edit'),
+      id: intIn(1, Number.MAX_SAFE_INTEGER),
+      name: shortText(CHANNEL_NAME_MAX),
+      members: ChannelMembersSchema,
+      about: v.optional(v.union([shortText(CHANNEL_ABOUT_MAX), v.literal('')])),
+    }),
+    /** The list of all open rooms, with how many joined and whether I did. */
+    v.object({ v: V, t: v.literal('ch.browse') }),
+    /** Join or leave an open room. */
+    v.object({ v: V, t: v.literal('ch.join'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    v.object({ v: V, t: v.literal('ch.leave'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    v.object({ v: V, t: v.literal('ch.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    /** The history of a room, sent when someone opens it. */
+    v.object({ v: V, t: v.literal('ch.sync'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    /** Private messages between two members: send, ask for the history with one person, mark it read. */
+    v.object({
+      v: V,
+      t: v.literal('dm'),
+      to: DmUid,
+      text: msgBody,
+      parent: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+      also: v.optional(v.boolean()),
+    }),
+    v.object({ v: V, t: v.literal('dm.sync'), with: DmUid }),
+    v.object({ v: V, t: v.literal('dm.read'), with: DmUid }),
+    /** Message actions. A message is named by `ch` (0 or left out = the whole house, else a room) or `dm` (the other person), and its id. */
+    v.object({ v: V, t: v.literal('msg.rx'), ...MsgTarget, emoji: EmojiSchema, on: v.boolean() }),
+    v.object({ v: V, t: v.literal('msg.pin'), ...MsgTarget, on: v.boolean() }),
+    v.object({ v: V, t: v.literal('msg.save'), ...MsgTarget, on: v.boolean() }),
+    /** Write a message now and have it posted as me at `at` (ms, at most 30 days ahead). `ch`/`dm` name where. */
+    v.object({
+      v: V,
+      t: v.literal('sched.add'),
+      ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+      dm: v.optional(DmUid),
+      text: msgBody,
+      at: intIn(0, Number.MAX_SAFE_INTEGER),
+    }),
+    /** Change the text and/or the time of one of my waiting messages. */
+    v.object({
+      v: V,
+      t: v.literal('sched.edit'),
+      id: intIn(1, Number.MAX_SAFE_INTEGER),
+      text: v.optional(msgBody),
+      at: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+    }),
+    /** Throw one of my waiting messages away. */
+    v.object({ v: V, t: v.literal('sched.cancel'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    v.object({ v: V, t: v.literal('msg.unread'), ...MsgTarget }),
+    v.object({ v: V, t: v.literal('msg.del'), ...MsgTarget }),
+    /** Change the text of my own message (same checks as posting). Everyone who can read it sees the new text and "edited". */
+    v.object({ v: V, t: v.literal('msg.edit'), ...MsgTarget, text: msgBody }),
+    v.object({ v: V, t: v.literal('msg.remind'), ...MsgTarget, at: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    v.object({ v: V, t: v.literal('remind.cancel'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    v.object({ v: V, t: v.literal('remind.list') }),
     /**
-     * I set "work" myself when I sit at a desk and may pick any status while seated, so the house must not turn my
-     * status into "work" for me. Older clients don't send it: for them the house still does.
+     * Older or newer messages of one conversation (`ch`/`dm` as above). `before`/`after` = a message id to page from,
+     * `around` = a page that contains that message (for a link or a search hit); none of them = the latest page.
      */
-    ownStatus: v.optional(v.boolean(), false),
-  }),
-  v.object({ v: V, t: v.literal('throw'), item: ThrowItemSchema, to: sid }),
-  v.object({ v: V, t: v.literal('emote'), e: v.picklist(EMOTES) }),
-  /** Screen-share pen: points of one stroke over the share of `at` (x,y pairs, 0..PEN_MAX of the video's content rect). */
-  v.object({
-    v: V,
-    t: v.literal('pen'),
-    at: sid,
-    id: intIn(0, 65_535),
-    c: v.pipe(
-      v.array(intIn(0, PEN_MAX)),
-      v.minLength(2),
-      v.maxLength(PEN_MAX_COORDS),
-      v.check((a) => a.length % 2 === 0, 'x,y pairs'),
-    ),
-    /** Pen mode (ink stays ~5 s after the pen lifts); left out = laser pointer (the trail fades as you draw). */
-    keep: v.optional(v.boolean()),
-    /** The pen was lifted: the stroke starts to fade. */
-    end: v.optional(v.boolean()),
-    /** The colour the drawer picked (index into the pen palette); left out = their own colour. */
-    col: v.optional(intIn(0, 7)),
-  }),
-  /** Remove my drawings over the share of `at`. */
-  v.object({ v: V, t: v.literal('pen.clear'), at: sid }),
-  /** The sharer lets other people draw on their share (default) or not. */
-  v.object({
-    v: V,
-    t: v.literal('pen.cfg'),
-    /** Let others draw (left out = unchanged). */
-    open: v.optional(v.boolean()),
+    v.object({
+      v: V,
+      t: v.literal('hist'),
+      ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+      dm: v.optional(DmUid),
+      before: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+      after: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+      around: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+    }),
+    /** Files, pictures and links of one conversation (`ch`/`dm`) or of everything this person can see (neither). `req` comes back in the answer. */
+    v.object({
+      v: V,
+      t: v.literal('items'),
+      req: intIn(0, 1_000_000_000),
+      ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+      dm: v.optional(DmUid),
+      kind: v.picklist(['all', 'file', 'media', 'link']),
+      q: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(80))),
+      sort: v.picklist(['new', 'old']),
+      offset: v.optional(intIn(0, 100_000), 0),
+    }),
+    /** Search the whole history this person can see, or one conversation. */
+    v.object({
+      v: V,
+      t: v.literal('search'),
+      req: intIn(0, 1_000_000_000),
+      q: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80)),
+      ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+      dm: v.optional(DmUid),
+    }),
+    /** Open a thread: its parent message and all replies. `ch`/`dm` name the conversation as for other message actions. */
+    v.object({
+      v: V,
+      t: v.literal('thr'),
+      ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+      dm: v.optional(DmUid),
+      parent: intIn(1, Number.MAX_SAFE_INTEGER),
+    }),
+    /** Follow or stop following a thread (followers get its new replies in the activity feed). */
+    v.object({
+      v: V,
+      t: v.literal('thr.follow'),
+      ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+      dm: v.optional(DmUid),
+      parent: intIn(1, Number.MAX_SAFE_INTEGER),
+      on: v.boolean(),
+    }),
+    /** The thread is on screen: its replies count as read. */
+    v.object({
+      v: V,
+      t: v.literal('thr.read'),
+      ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+      dm: v.optional(DmUid),
+      parent: intIn(1, Number.MAX_SAFE_INTEGER),
+    }),
+    /** Mark the whole activity feed read. */
+    v.object({ v: V, t: v.literal('act.read') }),
+    /** How loud a chat room is for this person (`default` takes the setting away). Kept by the server, per person and room. */
+    v.object({
+      v: V,
+      t: v.literal('chat.notify'),
+      /** A chat room, or `dm` (the other person) for a private chat: exactly one of the two. */
+      ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+      dm: v.optional(DmUid),
+      mode: v.picklist(['all', 'mentions', 'mute', 'default']),
+      until: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+    }),
+    /** Clear this person's "unread from here" marker of a conversation (it was opened). */
+    v.object({
+      v: V,
+      t: v.literal('msg.read'),
+      ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
+      dm: v.optional(DmUid),
+    }),
+    /** Decorate mode: people with the decor permission place, move and remove furniture. (x, y) = bottom-left of the picture in map pixels. */
+    v.object({
+      v: V,
+      t: v.literal('decor.add'),
+      item: DecorItemId,
+      x: decorPos,
+      y: decorPos,
+      turn: decorTurn,
+      flip: v.optional(v.boolean()),
+      w: decorW,
+      h: decorH,
+      /** A small piece for the top of the desk whose office chair is placed furniture `desk`: only that desk's owner may. */
+      desk: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+      /** Which side of its neighbours it is drawn on: in front of them or behind them (left out = by its base line). */
+      layer: v.optional(DecorLayer),
+    }),
+    v.object({
+      v: V,
+      t: v.literal('decor.move'),
+      id: intIn(1, Number.MAX_SAFE_INTEGER),
+      x: decorPos,
+      y: decorPos,
+      turn: decorTurn,
+      flip: v.optional(v.boolean()),
+      /** Resizing a table from its top-left corner moves its base line too, so size and place travel together. */
+      w: decorW,
+      h: decorH,
+    }),
+    /** Turn, mirror (decorators) or switch on (any member: lamps) a placed piece. */
+    v.object({
+      v: V,
+      t: v.literal('decor.set'),
+      id: intIn(1, Number.MAX_SAFE_INTEGER),
+      turn: decorTurn,
+      flip: v.optional(v.boolean()),
+      on: v.optional(v.boolean()),
+      /** Draw in front of or behind its neighbours; `auto` goes back to the base-line order (decorators only). */
+      layer: v.optional(v.picklist(['front', 'back', 'auto'])),
+      /** Resize a stretchable table (decorators only). */
+      w: decorW,
+      h: decorH,
+    }),
+    v.object({ v: V, t: v.literal('decor.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    /** Delete several pieces at once (a box selection); the ones this person may not delete are skipped. */
+    v.object({
+      v: V,
+      t: v.literal('decor.delMany'),
+      ids: v.pipe(v.array(intIn(1, Number.MAX_SAFE_INTEGER)), v.minLength(1), v.maxLength(DECOR_DEL_MANY_MAX)),
+    }),
     /**
-     * The sharer shares this very tab and the pen's ink covers the whole page, so it is already in the video:
-     * viewers do not draw other people's strokes again on their copy (left out = false).
+     * Bring back the last piece or batch this person deleted (within DECOR_UNDO_MS). `skip` = pieces the screen already
+     * knows have no free spot any more (it checks overlaps, the house does not know the catalog).
      */
-    full: v.optional(v.boolean()),
-  }),
-  v.object({ v: V, t: v.literal('knock'), to: sid }),
-  /**
-   * Media bytes this tab sent and received since its last report, by path (direct, through TURN, through the SFU) and by
-   * kind, each as [up, down]. Only to a server that said `net` in welcome; the house keeps at most one a minute per tab.
-   */
-  v.object({
-    v: V,
-    t: v.literal('net'),
-    p2p: v.optional(NetKinds),
-    turn: v.optional(NetKinds),
-    sfu: v.optional(NetKinds),
-  }),
-  /** "เรียก": ask someone, with a chime that rings even in focus mode, to come and talk. One per sender and target per POKE_GAP_MS. */
-  v.object({ v: V, t: v.literal('poke'), to: sid }),
-  /** Do not disturb until this time (ms since the epoch; 0 turns it off, DND_FOREVER until I turn it off). */
-  v.object({
-    v: V,
-    t: v.literal('dnd'),
-    until: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(4_102_444_800_000)),
-  }),
-  /** The quiet answer to a poke: `ack` means "got it" (รับทราบ); without it "เดี๋ยวก่อน" (not now, older screens). Only passed on if that person poked me lately. */
-  v.object({ v: V, t: v.literal('poke.reply'), to: sid, ack: v.optional(v.boolean()) }),
-  /** One-to-one talk: ask someone, answer yes or no, or hang up. The house only passes it on. */
-  v.object({ v: V, t: v.literal('talk'), to: sid, op: v.picklist(['ask', 'yes', 'no', 'end']) }),
-  /**
-   * Invite someone to a game table: ask, they answer yes or no, or the inviter withdraws (end). The house checks the
-   * table exists (on ask) and passes it on with `from`. One ask per sender and target per INVITE_GAP_MS.
-   */
-  v.object({
-    v: V,
-    t: v.literal('game.invite'),
-    to: sid,
-    table: v.pipe(v.string(), v.regex(/^[a-z]{2,8}-\d{1,4}$/)),
-    op: v.picklist(['ask', 'yes', 'no', 'end']),
-  }),
-  /**
-   * Group talk (คุยกลุ่ม): invite people (by uid) into my talk group, or start one. Members hear only each other.
-   * The group lives in the house's memory; at most MAX_GROUP people count, pending invites included.
-   */
-  v.object({
-    v: V,
-    t: v.literal('grp.invite'),
-    uids: v.pipe(v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(64))), v.minLength(1), v.maxLength(7)),
-  }),
-  v.object({ v: V, t: v.literal('grp.accept'), id: intIn(1, 65_535) }),
-  v.object({ v: V, t: v.literal('grp.decline'), id: intIn(1, 65_535) }),
-  v.object({ v: V, t: v.literal('grp.leave') }),
-  v.object({ v: V, t: v.literal('rtc'), to: sid, data: RtcSignalSchema }),
-  v.strictObject({ v: V, t: v.literal('journal.pin'), badge: v.nullable(v.picklist(HOUSE_BADGES)) }),
-  v.strictObject({ v: V, t: v.literal('journal.thank'), to: DmUid }),
-  v.object({
-    v: V,
-    t: v.literal('note.add'),
-    /** Left out or empty when the note is pictures alone. Old clients always send text. */
-    text: optionalMultilineText(BOARD_NOTE_MAX),
-    color: intIn(0, 4),
-    /** Own picture files of this house (see `FILE_ID`), at most {@link NOTE_PICS}. Old clients leave it out. */
-    pics: v.optional(v.pipe(v.array(v.pipe(v.string(), v.regex(FILE_ID))), v.maxLength(NOTE_PICS))),
-  }),
-  v.object({ v: V, t: v.literal('note.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  /** Pin a note to the top of the board, or take it down: its writer or house staff with the board permission. */
-  v.object({ v: V, t: v.literal('note.pin'), id: intIn(1, Number.MAX_SAFE_INTEGER), on: v.boolean() }),
-  /** A heart on a note, or taking it back. One per person. */
-  v.object({ v: V, t: v.literal('note.heart'), id: intIn(1, Number.MAX_SAFE_INTEGER), on: v.boolean() }),
-  /** Ask for the comments of one note (answered with `note.thread`). */
-  v.object({ v: V, t: v.literal('note.comments'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  /** Comment on a note, or reply to a comment (one level: a reply to a reply lands under the same comment). */
-  v.object({
-    v: V,
-    t: v.literal('note.comment.add'),
-    id: intIn(1, Number.MAX_SAFE_INTEGER),
-    /** Left out or empty when the comment is one picture alone. */
-    text: optionalMultilineText(NOTE_COMMENT_MAX),
-    /** One own picture file of this house (see `FILE_ID`). Old clients leave it out. */
-    pic: v.optional(v.pipe(v.string(), v.regex(FILE_ID))),
-    replyTo: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
-  }),
-  /** Delete a comment: its writer, the writer of the note or house staff with the board permission. */
-  v.object({ v: V, t: v.literal('note.comment.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  v.object({
-    v: V,
-    t: v.literal('event.add'),
-    game: v.picklist(GAMES),
-    at: intIn(0, 8_640_000_000_000),
-    note: v.pipe(v.string(), v.trim(), v.maxLength(120), v.regex(/^[^\p{Cc}]*$/u)),
-  }),
-  v.object({ v: V, t: v.literal('event.rsvp'), id: intIn(1, Number.MAX_SAFE_INTEGER), rsvp: v.picklist(RSVPS) }),
-  v.object({ v: V, t: v.literal('event.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  v.object({ v: V, t: v.literal('wb.stroke'), stroke: StrokeSchema }),
-  v.object({ v: V, t: v.literal('wb.clear') }),
-  // เพลงในบ้าน (shared YouTube queue). Anyone in the house may use all of it; see ./music.ts.
-  v.object({
-    v: V,
-    t: v.literal('music.add'),
-    vid: v.pipe(v.string(), v.regex(VIDEO_ID)),
-    title: shortText(MUSIC_TITLE_MAX),
-    channel: v.pipe(v.string(), v.trim(), v.maxLength(MUSIC_CHANNEL_MAX), v.regex(/^[^\p{Cc}]*$/u)),
-    dur: v.optional(intIn(1, 172_800)),
-  }),
-  // many songs at once (a playlist), as many as the queue has room for; at most MUSIC_ADD_MANY_MAX a message
-  v.object({
-    v: V,
-    t: v.literal('music.addMany'),
-    songs: v.pipe(
-      v.array(
-        v.object({
-          vid: v.pipe(v.string(), v.regex(VIDEO_ID)),
-          title: shortText(MUSIC_TITLE_MAX),
-          channel: v.pipe(v.string(), v.trim(), v.maxLength(MUSIC_CHANNEL_MAX), v.regex(/^[^\p{Cc}]*$/u)),
-          dur: v.optional(intIn(1, 172_800)),
-        }),
+    v.object({
+      v: V,
+      t: v.literal('decor.undo'),
+      skip: v.optional(v.pipe(v.array(intIn(1, Number.MAX_SAFE_INTEGER)), v.maxLength(DECOR_DEL_MANY_MAX))),
+    }),
+    /** Room builder (decorators): all sizes and positions in tiles; the house checks them with layout.ts. */
+    v.object({ v: V, t: v.literal('land.add'), x: tilePos, y: tilePos, w: intIn(1, 64), h: intIn(1, 64) }),
+    v.object({
+      v: V,
+      t: v.literal('room.add'),
+      x: tilePos,
+      y: tilePos,
+      w: intIn(1, 64),
+      h: intIn(1, 64),
+      floor: v.optional(intIn(0, STYLE_MAX)),
+      wall: v.optional(intIn(0, STYLE_MAX)),
+      name: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(ROOM_NAME_MAX), v.regex(/^[^\p{Cc}]*$/u))),
+    }),
+    /** Resize and restyle a room: its new footprint in tiles (walls included), and optionally its name and styles. */
+    v.object({
+      v: V,
+      t: v.literal('room.edit'),
+      id: intIn(1, Number.MAX_SAFE_INTEGER),
+      x: tilePos,
+      y: tilePos,
+      w: intIn(1, 64),
+      h: intIn(1, 64),
+      floor: v.optional(intIn(0, STYLE_MAX)),
+      wall: v.optional(intIn(0, STYLE_MAX)),
+      name: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(ROOM_NAME_MAX), v.regex(/^[^\p{Cc}]*$/u))),
+    }),
+    /** A ready-made room (see prefab.ts): its floor, walls, doors and furniture are placed in one step, or not at all. */
+    v.object({
+      v: V,
+      t: v.literal('room.prefab'),
+      prefab: v.pipe(v.string(), v.regex(PREFAB_ID)),
+      x: tilePos,
+      y: tilePos,
+    }),
+    /** A whole plan (see prefab.ts PLANS): its land, corridors, rooms, doors and furniture, placed in one step or not at all. */
+    v.object({ v: V, t: v.literal('room.plan'), plan: v.pipe(v.string(), v.regex(PREFAB_ID)) }),
+    /** Take a plan back: its rooms (kept for the usual undo window), corridors and land, where nothing else was built. */
+    v.object({ v: V, t: v.literal('room.unplan'), plan: v.pipe(v.string(), v.regex(PREFAB_ID)) }),
+    /** Move a whole room (and the furniture in it) so its top-left tile is here. */
+    v.object({ v: V, t: v.literal('room.move'), id: intIn(1, Number.MAX_SAFE_INTEGER), x: tilePos, y: tilePos }),
+    v.object({ v: V, t: v.literal('land.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    v.object({ v: V, t: v.literal('room.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    v.object({ v: V, t: v.literal('room.undo'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    /**
+     * Who owns a private room. claim: take a vacant one myself; give: staff hands it to `to` (a uid); release: owner
+     * or staff lets it go (decor stays); lock/unlock/plate: the owner only; transfer: the owner offers it to `to`,
+     * who answers accept or decline. `swap` agrees to give up the room I (or `to`) already have.
+     */
+    v.object({
+      v: V,
+      t: v.literal('room.own'),
+      id: intIn(1, Number.MAX_SAFE_INTEGER),
+      op: v.picklist(['claim', 'give', 'release', 'lock', 'unlock', 'plate', 'transfer', 'accept', 'decline']),
+      to: v.optional(v.pipe(v.string(), v.maxLength(64))),
+      text: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(PLATE_MAX), v.regex(/^[^\p{Cc}]*$/u))),
+      swap: v.optional(v.boolean()),
+    }),
+    /** Voice setting of a built room: the room's owner (of a private room) or staff. */
+    v.object({
+      v: V,
+      t: v.literal('room.voice'),
+      id: intIn(1, Number.MAX_SAFE_INTEGER),
+      voice: v.picklist(['room', 'near']),
+      autoMute: v.boolean(),
+    }),
+    /** Sit at the desk whose office chair is placed furniture `id` ("นั่งทำงาน"), or stand up from it. */
+    v.object({ v: V, t: v.literal('desk.sit'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    v.object({ v: V, t: v.literal('desk.stand') }),
+    /** Who has a desk as their own (โต๊ะประจำ): same operations as room.own. */
+    v.object({
+      v: V,
+      t: v.literal('desk.own'),
+      id: intIn(1, Number.MAX_SAFE_INTEGER),
+      op: v.picklist(['claim', 'release', 'give', 'transfer', 'accept', 'decline']),
+      to: v.optional(v.pipe(v.string(), v.maxLength(64))),
+      swap: v.optional(v.boolean()),
+      /** release / transfer by the owner: also delete the small things on the desk top (otherwise they stay). */
+      wipe: v.optional(v.boolean()),
+    }),
+    /**
+     * Stick a note on the desk whose office chair is placed furniture `chair` (it must have an owner). `priv`: only the
+     * writer sees it (it is never sent to anyone else); otherwise everybody does.
+     */
+    v.object({
+      v: V,
+      t: v.literal('desknote.add'),
+      chair: intIn(1, Number.MAX_SAFE_INTEGER),
+      text: multilineText(DESK_NOTE_MAX),
+      priv: v.optional(v.boolean()),
+    }),
+    /** Take a note down: its writer, or (a public one) the owner of the desk. */
+    v.object({ v: V, t: v.literal('desknote.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    /**
+     * Show a public note's text on the map (`on`) or take it off again. One note per desk is pinned: pinning one unpins the
+     * desk's other. Its writer or the desk's owner may; a private note never.
+     */
+    v.object({ v: V, t: v.literal('desknote.pin'), id: intIn(1, Number.MAX_SAFE_INTEGER), on: v.boolean() }),
+    /** Knock on a locked private room. */
+    v.object({ v: V, t: v.literal('room.knock'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    /** The owner answers a knock from session `sid`: let them in (5 minutes) or "ไว้ก่อน". */
+    v.object({ v: V, t: v.literal('room.answer'), id: intIn(1, Number.MAX_SAFE_INTEGER), sid, allow: v.boolean() }),
+    v.object({
+      v: V,
+      t: v.literal('corridor.add'),
+      x: tilePos,
+      y: tilePos,
+      w: intIn(1, 64),
+      h: intIn(1, 64),
+      floor: v.optional(intIn(0, STYLE_MAX)),
+    }),
+    v.object({ v: V, t: v.literal('corridor.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    /** The ประตู tool: open a 2-tile door in the wall at this tile, or close the hand-made door there. */
+    v.object({ v: V, t: v.literal('door.toggle'), x: tilePos, y: tilePos }),
+    /** Interior walls: a straight run of tiles on one room's floor (w or h is 1), or the tiles to erase along a line. */
+    v.object({ v: V, t: v.literal('wall.add'), x: tilePos, y: tilePos, w: intIn(1, 64), h: intIn(1, 64) }),
+    v.object({ v: V, t: v.literal('wall.del'), x: tilePos, y: tilePos, w: intIn(1, 64), h: intIn(1, 64) }),
+    v.object({ v: V, t: v.literal('say'), text: shortText(60) }),
+    v.object({
+      v: V,
+      t: v.literal('state'),
+      zone: v.pipe(v.string(), v.regex(/^[a-z0-9-]{0,20}$/)),
+      status: v.picklist(STATUSES),
+      mic: v.boolean(),
+      cam: v.boolean(),
+      share: v.boolean(),
+      sit: v.boolean(),
+      lock: v.boolean(),
+      call: v.boolean(),
+      /** "What I'm up to", shown above the name; older clients don't send it. */
+      label: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(24), v.regex(/^[^\p{Cc}]*$/u)), ''),
+      /** How far my voice circle reaches (world px); two people hear each other within the smaller of their two. */
+      ring: v.optional(intIn(24, 240), 112),
+      /** Who I talk with one-to-one (sid; 0 for nobody). Voice is private only when both name each other. */
+      pair: v.optional(intIn(0, 65_535), 0),
+      /** The pose I hold until I walk ('' for none); older clients don't send it. */
+      pose: v.optional(v.picklist(['', ...POSES]), ''),
+      /** The catalog id of the piece I carry over my head while decorating ('' for none). */
+      carry: v.optional(v.pipe(v.string(), v.regex(/^[a-z0-9-]{0,40}$/)), ''),
+      /** The voice effect I speak with ('' for none); older clients don't send it. */
+      fx: v.optional(v.picklist(['', ...VOICE_FX]), ''),
+      /**
+       * I set "work" myself when I sit at a desk and may pick any status while seated, so the house must not turn my
+       * status into "work" for me. Older clients don't send it: for them the house still does.
+       */
+      ownStatus: v.optional(v.boolean(), false),
+    }),
+    v.object({ v: V, t: v.literal('throw'), item: ThrowItemSchema, to: sid }),
+    v.object({ v: V, t: v.literal('emote'), e: v.picklist(EMOTES) }),
+    /** Screen-share pen: points of one stroke over the share of `at` (x,y pairs, 0..PEN_MAX of the video's content rect). */
+    v.object({
+      v: V,
+      t: v.literal('pen'),
+      at: sid,
+      id: intIn(0, 65_535),
+      c: v.pipe(
+        v.array(intIn(0, PEN_MAX)),
+        v.minLength(2),
+        v.maxLength(PEN_MAX_COORDS),
+        v.check((a) => a.length % 2 === 0, 'x,y pairs'),
       ),
-      v.minLength(1),
-      v.maxLength(MUSIC_ADD_MANY_MAX),
-    ),
-  }),
-  // add similar songs by itself when the queue runs out
-  v.object({ v: V, t: v.literal('music.auto'), on: v.boolean() }),
-  v.object({ v: V, t: v.literal('music.rm'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  v.object({
-    v: V,
-    t: v.literal('music.move'),
-    id: intIn(1, Number.MAX_SAFE_INTEGER),
-    // the id of the song whose place it takes (not a position: the current song may change meanwhile)
-    onto: intIn(1, Number.MAX_SAFE_INTEGER),
-  }),
-  v.object({ v: V, t: v.literal('music.play'), on: v.boolean() }),
-  // next, previous and seek name the song the person saw playing (`id`): if it changed meanwhile they do nothing,
-  // so two people pressing next together skip one song, not two
-  v.object({ v: V, t: v.literal('music.next'), id: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
-  v.object({ v: V, t: v.literal('music.prev'), id: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
-  // Jump to a point in the current song (ms), for the whole house.
-  v.object({
-    v: V,
-    t: v.literal('music.seek'),
-    ms: intIn(0, 172_800_000),
-    id: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
-  }),
-  v.object({ v: V, t: v.literal('music.shuffle'), on: v.boolean() }),
-  v.object({ v: V, t: v.literal('music.repeat'), on: v.boolean() }),
-  // A listener's player reached the end of a song, could not play it, or learned its length (seconds).
-  v.object({ v: V, t: v.literal('music.ended'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  v.object({ v: V, t: v.literal('music.bad'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  v.object({ v: V, t: v.literal('music.dur'), id: intIn(1, Number.MAX_SAFE_INTEGER), dur: intIn(1, 172_800) }),
-  // This socket starts or stops listening (the sound is the person's own choice).
-  v.object({ v: V, t: v.literal('music.listen'), on: v.boolean() }),
-  // Draw & guess (วาดทายคำ). The server owns the secret word, the timer and the scores.
-  v.object({ v: V, t: v.literal('dg.join') }),
-  v.object({ v: V, t: v.literal('dg.leave') }),
-  /** This tab has the draw & guess board open (true) or closed (false), so others see who is watching. */
-  v.object({ v: V, t: v.literal('dg.look'), on: v.boolean() }),
-  v.object({ v: V, t: v.literal('dg.start'), laps: intIn(1, 3) }),
-  v.object({ v: V, t: v.literal('dg.stroke'), stroke: StrokeSchema }),
-  v.object({ v: V, t: v.literal('dg.clear') }),
-  v.object({ v: V, t: v.literal('dg.guess'), text: shortText(40) }),
-  v.object({ v: V, t: v.literal('dg.skip') }),
-  v.object({ v: V, t: v.literal('dg.stop') }),
-  // Meeting room (ห้องประชุม). The house checks who stands in the room; see @tangwong/meeting. Every message may name
-  // the meeting room it is for with `room` ("meet" or a built room's zone, rm<id>); left out it is the built-in meeting room.
-  v.object({
-    v: V,
-    ...MT,
-    t: v.literal('mt.start'),
-    shuffle: v.boolean(),
-    secs: v.picklist(TURN_CHOICES),
-    /** The people the starter picked to speak first, in order (uids); left out = the usual order. Older clients don't send it. */
-    first: v.optional(v.pipe(v.array(DmUid), v.maxLength(64))),
-  }),
-  v.object({ v: V, ...MT, t: v.literal('mt.next') }),
-  v.object({ v: V, ...MT, t: v.literal('mt.skip') }),
-  v.object({ v: V, ...MT, t: v.literal('mt.join') }),
-  v.object({ v: V, ...MT, t: v.literal('mt.end') }),
-  v.object({
-    v: V,
-    ...MT,
-    t: v.literal('mt.update'),
-    yesterday: longText(UPDATE_TEXT_MAX),
-    today: longText(UPDATE_TEXT_MAX),
-    blockers: longText(UPDATE_TEXT_MAX),
-  }),
-  v.object({
-    v: V,
-    ...MT,
-    t: v.literal('mt.add'),
-    assignee: v.optional(DmUid),
-    list: v.picklist(['agenda', 'todo']),
-    text: shortText(ITEM_TEXT_MAX),
-    who: v.pipe(v.string(), v.trim(), v.maxLength(WHO_MAX), v.regex(/^[^\p{Cc}]*$/u)),
-  }),
-  v.object({ v: V, ...MT, t: v.literal('mt.done'), id: intIn(1, Number.MAX_SAFE_INTEGER), done: v.boolean() }),
-  v.object({ v: V, ...MT, t: v.literal('mt.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
-  v.object({ v: V, ...MT, t: v.literal('mt.hand'), up: v.boolean() }),
-  v.object({ v: V, ...MT, t: v.literal('mt.hands.clear') }),
-  v.object({
-    v: V,
-    ...MT,
-    t: v.literal('mt.config'),
-    daily: v.pipe(v.string(), v.regex(/^(|([01]\d|2[0-3]):[0-5]\d)$/)),
-    days: v.pipe(v.array(intIn(0, 6)), v.maxLength(7)),
-    turnSecs: v.picklist(TURN_CHOICES),
-  }),
-  v.object({ v: V, ...MT, t: v.literal('mt.stroke'), stroke: StrokeSchema }),
-  v.object({ v: V, ...MT, t: v.literal('mt.wb.clear') }),
-  /** Ask for the meeting whiteboard (sent when someone opens it). */
-  v.object({ v: V, ...MT, t: v.literal('mt.wb.sync') }),
-  /** The meeting chat: people in the room only; the history comes on request when they walk in. */
-  v.object({ v: V, ...MT, t: v.literal('mt.chat'), text: shortText(CHAT_TEXT_MAX) }),
-  /** Ask for the meeting chat: the newest page, or (with `before`) the page of older messages before that message id. */
-  /** GitHub cards in a room's chat (admin sets what the room shows; everyone sets what reaches them). */
-  v.object({ v: V, ...MT, t: v.literal('mt.feed.get') }),
-  v.object({ v: V, ...MT, t: v.literal('mt.feed.set'), cfg: FeedConfigSchema }),
-  v.object({ v: V, ...MT, t: v.literal('mt.feed.level'), level: v.picklist(FEED_LEVELS) }),
-  v.object({ v: V, ...MT, t: v.literal('mt.chat.sync'), before: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
-  v.object({ v: V, ...MT, t: v.literal('mt.transcript.sync'), before: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
-  /** Lock the meeting room (someone inside) or open it (someone inside, or staff from anywhere). */
-  v.object({ v: V, ...MT, t: v.literal('mt.lock'), on: v.boolean() }),
-  /** Knock on the locked meeting room: everyone inside hears it. */
-  v.object({ v: V, ...MT, t: v.literal('mt.knock') }),
-  /** Someone inside answers a knock from session `sid`: let them in (they have PASS_MS to walk in) or "ไว้ก่อน". */
-  v.object({ v: V, ...MT, t: v.literal('mt.answer'), sid, allow: v.boolean() }),
-]);
+      /** Pen mode (ink stays ~5 s after the pen lifts); left out = laser pointer (the trail fades as you draw). */
+      keep: v.optional(v.boolean()),
+      /** The pen was lifted: the stroke starts to fade. */
+      end: v.optional(v.boolean()),
+      /** The colour the drawer picked (index into the pen palette); left out = their own colour. */
+      col: v.optional(intIn(0, 7)),
+    }),
+    /** Remove my drawings over the share of `at`. */
+    v.object({ v: V, t: v.literal('pen.clear'), at: sid }),
+    /** The sharer lets other people draw on their share (default) or not. */
+    v.object({
+      v: V,
+      t: v.literal('pen.cfg'),
+      /** Let others draw (left out = unchanged). */
+      open: v.optional(v.boolean()),
+      /**
+       * The sharer shares this very tab and the pen's ink covers the whole page, so it is already in the video:
+       * viewers do not draw other people's strokes again on their copy (left out = false).
+       */
+      full: v.optional(v.boolean()),
+    }),
+    v.object({ v: V, t: v.literal('knock'), to: sid }),
+    /**
+     * Media bytes this tab sent and received since its last report, by path (direct, through TURN, through the SFU) and by
+     * kind, each as [up, down]. Only to a server that said `net` in welcome; the house keeps at most one a minute per tab.
+     */
+    v.object({
+      v: V,
+      t: v.literal('net'),
+      p2p: v.optional(NetKinds),
+      turn: v.optional(NetKinds),
+      sfu: v.optional(NetKinds),
+    }),
+    /** "เรียก": ask someone, with a chime that rings even in focus mode, to come and talk. One per sender and target per POKE_GAP_MS. */
+    v.object({ v: V, t: v.literal('poke'), to: sid }),
+    /** Do not disturb until this time (ms since the epoch; 0 turns it off, DND_FOREVER until I turn it off). */
+    v.object({
+      v: V,
+      t: v.literal('dnd'),
+      until: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(4_102_444_800_000)),
+    }),
+    /** The quiet answer to a poke: `ack` means "got it" (รับทราบ); without it "เดี๋ยวก่อน" (not now, older screens). Only passed on if that person poked me lately. */
+    v.object({ v: V, t: v.literal('poke.reply'), to: sid, ack: v.optional(v.boolean()) }),
+    /** One-to-one talk: ask someone, answer yes or no, or hang up. The house only passes it on. */
+    v.object({ v: V, t: v.literal('talk'), to: sid, op: v.picklist(['ask', 'yes', 'no', 'end']) }),
+    /**
+     * Invite someone to a game table: ask, they answer yes or no, or the inviter withdraws (end). The house checks the
+     * table exists (on ask) and passes it on with `from`. One ask per sender and target per INVITE_GAP_MS.
+     */
+    v.object({
+      v: V,
+      t: v.literal('game.invite'),
+      to: sid,
+      table: v.pipe(v.string(), v.regex(/^[a-z]{2,8}-\d{1,4}$/)),
+      op: v.picklist(['ask', 'yes', 'no', 'end']),
+    }),
+    /**
+     * Group talk (คุยกลุ่ม): invite people (by uid) into my talk group, or start one. Members hear only each other.
+     * The group lives in the house's memory; at most MAX_GROUP people count, pending invites included.
+     */
+    v.object({
+      v: V,
+      t: v.literal('grp.invite'),
+      uids: v.pipe(v.array(v.pipe(v.string(), v.minLength(1), v.maxLength(64))), v.minLength(1), v.maxLength(7)),
+    }),
+    v.object({ v: V, t: v.literal('grp.accept'), id: intIn(1, 65_535) }),
+    v.object({ v: V, t: v.literal('grp.decline'), id: intIn(1, 65_535) }),
+    v.object({ v: V, t: v.literal('grp.leave') }),
+    v.object({ v: V, t: v.literal('rtc'), to: sid, data: RtcSignalSchema }),
+    v.strictObject({ v: V, t: v.literal('journal.pin'), badge: v.nullable(v.picklist(HOUSE_BADGES)) }),
+    v.strictObject({ v: V, t: v.literal('journal.thank'), to: DmUid }),
+    v.object({
+      v: V,
+      t: v.literal('note.add'),
+      /** Left out or empty when the note is pictures alone. Old clients always send text. */
+      text: optionalMultilineText(BOARD_NOTE_MAX),
+      color: intIn(0, 4),
+      /** Own picture files of this house (see `FILE_ID`), at most {@link NOTE_PICS}. Old clients leave it out. */
+      pics: v.optional(v.pipe(v.array(v.pipe(v.string(), v.regex(FILE_ID))), v.maxLength(NOTE_PICS))),
+    }),
+    v.object({ v: V, t: v.literal('note.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    /** Pin a note to the top of the board, or take it down: its writer or house staff with the board permission. */
+    v.object({ v: V, t: v.literal('note.pin'), id: intIn(1, Number.MAX_SAFE_INTEGER), on: v.boolean() }),
+    /** A heart on a note, or taking it back. One per person. */
+    v.object({ v: V, t: v.literal('note.heart'), id: intIn(1, Number.MAX_SAFE_INTEGER), on: v.boolean() }),
+    /** Ask for the comments of one note (answered with `note.thread`). */
+    v.object({ v: V, t: v.literal('note.comments'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    /** Comment on a note, or reply to a comment (one level: a reply to a reply lands under the same comment). */
+    v.object({
+      v: V,
+      t: v.literal('note.comment.add'),
+      id: intIn(1, Number.MAX_SAFE_INTEGER),
+      /** Left out or empty when the comment is one picture alone. */
+      text: optionalMultilineText(NOTE_COMMENT_MAX),
+      /** One own picture file of this house (see `FILE_ID`). Old clients leave it out. */
+      pic: v.optional(v.pipe(v.string(), v.regex(FILE_ID))),
+      replyTo: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+    }),
+    /** Delete a comment: its writer, the writer of the note or house staff with the board permission. */
+    v.object({ v: V, t: v.literal('note.comment.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    v.object({
+      v: V,
+      t: v.literal('event.add'),
+      game: v.picklist(GAMES),
+      at: intIn(0, 8_640_000_000_000),
+      note: v.pipe(v.string(), v.trim(), v.maxLength(120), v.regex(/^[^\p{Cc}]*$/u)),
+    }),
+    v.object({ v: V, t: v.literal('event.rsvp'), id: intIn(1, Number.MAX_SAFE_INTEGER), rsvp: v.picklist(RSVPS) }),
+    v.object({ v: V, t: v.literal('event.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    v.object({ v: V, t: v.literal('wb.stroke'), stroke: StrokeSchema }),
+    v.object({ v: V, t: v.literal('wb.clear') }),
+    // เพลงในบ้าน (shared YouTube queue). Anyone in the house may use all of it; see ./music.ts.
+    v.object({
+      v: V,
+      t: v.literal('music.add'),
+      vid: v.pipe(v.string(), v.regex(VIDEO_ID)),
+      title: shortText(MUSIC_TITLE_MAX),
+      channel: v.pipe(v.string(), v.trim(), v.maxLength(MUSIC_CHANNEL_MAX), v.regex(/^[^\p{Cc}]*$/u)),
+      dur: v.optional(intIn(1, 172_800)),
+    }),
+    // many songs at once (a playlist), as many as the queue has room for; at most MUSIC_ADD_MANY_MAX a message
+    v.object({
+      v: V,
+      t: v.literal('music.addMany'),
+      songs: v.pipe(
+        v.array(
+          v.object({
+            vid: v.pipe(v.string(), v.regex(VIDEO_ID)),
+            title: shortText(MUSIC_TITLE_MAX),
+            channel: v.pipe(v.string(), v.trim(), v.maxLength(MUSIC_CHANNEL_MAX), v.regex(/^[^\p{Cc}]*$/u)),
+            dur: v.optional(intIn(1, 172_800)),
+          }),
+        ),
+        v.minLength(1),
+        v.maxLength(MUSIC_ADD_MANY_MAX),
+      ),
+    }),
+    // add similar songs by itself when the queue runs out
+    v.object({ v: V, t: v.literal('music.auto'), on: v.boolean() }),
+    v.object({ v: V, t: v.literal('music.rm'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    v.object({
+      v: V,
+      t: v.literal('music.move'),
+      id: intIn(1, Number.MAX_SAFE_INTEGER),
+      // the id of the song whose place it takes (not a position: the current song may change meanwhile)
+      onto: intIn(1, Number.MAX_SAFE_INTEGER),
+    }),
+    v.object({ v: V, t: v.literal('music.play'), on: v.boolean() }),
+    // next, previous and seek name the song the person saw playing (`id`): if it changed meanwhile they do nothing,
+    // so two people pressing next together skip one song, not two
+    v.object({ v: V, t: v.literal('music.next'), id: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
+    v.object({ v: V, t: v.literal('music.prev'), id: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
+    // Jump to a point in the current song (ms), for the whole house.
+    v.object({
+      v: V,
+      t: v.literal('music.seek'),
+      ms: intIn(0, 172_800_000),
+      id: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+    }),
+    v.object({ v: V, t: v.literal('music.shuffle'), on: v.boolean() }),
+    v.object({ v: V, t: v.literal('music.repeat'), on: v.boolean() }),
+    // A listener's player reached the end of a song, could not play it, or learned its length (seconds).
+    v.object({ v: V, t: v.literal('music.ended'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    v.object({ v: V, t: v.literal('music.bad'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    v.object({ v: V, t: v.literal('music.dur'), id: intIn(1, Number.MAX_SAFE_INTEGER), dur: intIn(1, 172_800) }),
+    // This socket starts or stops listening (the sound is the person's own choice).
+    v.object({ v: V, t: v.literal('music.listen'), on: v.boolean() }),
+    // Draw & guess (วาดทายคำ). The server owns the secret word, the timer and the scores.
+    v.object({ v: V, t: v.literal('dg.join') }),
+    v.object({ v: V, t: v.literal('dg.leave') }),
+    /** This tab has the draw & guess board open (true) or closed (false), so others see who is watching. */
+    v.object({ v: V, t: v.literal('dg.look'), on: v.boolean() }),
+    v.object({ v: V, t: v.literal('dg.start'), laps: intIn(1, 3) }),
+    v.object({ v: V, t: v.literal('dg.stroke'), stroke: StrokeSchema }),
+    v.object({ v: V, t: v.literal('dg.clear') }),
+    v.object({ v: V, t: v.literal('dg.guess'), text: shortText(40) }),
+    v.object({ v: V, t: v.literal('dg.skip') }),
+    v.object({ v: V, t: v.literal('dg.stop') }),
+    // Meeting room (ห้องประชุม). The house checks who stands in the room; see @tangwong/meeting. Every message may name
+    // the meeting room it is for with `room` ("meet" or a built room's zone, rm<id>); left out it is the built-in meeting room.
+    v.object({
+      v: V,
+      ...MT,
+      t: v.literal('mt.start'),
+      shuffle: v.boolean(),
+      secs: v.picklist(TURN_CHOICES),
+      /** The people the starter picked to speak first, in order (uids); left out = the usual order. Older clients don't send it. */
+      first: v.optional(v.pipe(v.array(DmUid), v.maxLength(64))),
+    }),
+    v.object({ v: V, ...MT, t: v.literal('mt.next') }),
+    v.object({ v: V, ...MT, t: v.literal('mt.skip') }),
+    v.object({ v: V, ...MT, t: v.literal('mt.join') }),
+    v.object({ v: V, ...MT, t: v.literal('mt.end') }),
+    v.object({
+      v: V,
+      ...MT,
+      t: v.literal('mt.update'),
+      yesterday: longText(UPDATE_TEXT_MAX),
+      today: longText(UPDATE_TEXT_MAX),
+      blockers: longText(UPDATE_TEXT_MAX),
+    }),
+    v.object({
+      v: V,
+      ...MT,
+      t: v.literal('mt.add'),
+      assignee: v.optional(DmUid),
+      list: v.picklist(['agenda', 'todo']),
+      text: shortText(ITEM_TEXT_MAX),
+      who: v.pipe(v.string(), v.trim(), v.maxLength(WHO_MAX), v.regex(/^[^\p{Cc}]*$/u)),
+    }),
+    v.object({ v: V, ...MT, t: v.literal('mt.done'), id: intIn(1, Number.MAX_SAFE_INTEGER), done: v.boolean() }),
+    v.object({ v: V, ...MT, t: v.literal('mt.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+    v.object({ v: V, ...MT, t: v.literal('mt.hand'), up: v.boolean() }),
+    v.object({ v: V, ...MT, t: v.literal('mt.hands.clear') }),
+    v.object({
+      v: V,
+      ...MT,
+      t: v.literal('mt.config'),
+      daily: v.pipe(v.string(), v.regex(/^(|([01]\d|2[0-3]):[0-5]\d)$/)),
+      days: v.pipe(v.array(intIn(0, 6)), v.maxLength(7)),
+      turnSecs: v.picklist(TURN_CHOICES),
+    }),
+    v.object({ v: V, ...MT, t: v.literal('mt.stroke'), stroke: StrokeSchema }),
+    v.object({ v: V, ...MT, t: v.literal('mt.wb.clear') }),
+    /** Ask for the meeting whiteboard (sent when someone opens it). */
+    v.object({ v: V, ...MT, t: v.literal('mt.wb.sync') }),
+    /** The meeting chat: people in the room only; the history comes on request when they walk in. */
+    v.object({ v: V, ...MT, t: v.literal('mt.chat'), text: shortText(CHAT_TEXT_MAX) }),
+    /** Ask for the meeting chat: the newest page, or (with `before`) the page of older messages before that message id. */
+    /** GitHub cards in a room's chat (admin sets what the room shows; everyone sets what reaches them). */
+    v.object({ v: V, ...MT, t: v.literal('mt.feed.get') }),
+    v.object({ v: V, ...MT, t: v.literal('mt.feed.set'), cfg: FeedConfigSchema }),
+    v.object({ v: V, ...MT, t: v.literal('mt.feed.level'), level: v.picklist(FEED_LEVELS) }),
+    v.object({ v: V, ...MT, t: v.literal('mt.chat.sync'), before: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
+    v.object({
+      v: V,
+      ...MT,
+      t: v.literal('mt.transcript.sync'),
+      before: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+    }),
+    /** Lock the meeting room (someone inside) or open it (someone inside, or staff from anywhere). */
+    v.object({ v: V, ...MT, t: v.literal('mt.lock'), on: v.boolean() }),
+    /** Knock on the locked meeting room: everyone inside hears it. */
+    v.object({ v: V, ...MT, t: v.literal('mt.knock') }),
+    /** Someone inside answers a knock from session `sid`: let them in (they have PASS_MS to walk in) or "ไว้ก่อน". */
+    v.object({ v: V, ...MT, t: v.literal('mt.answer'), sid, allow: v.boolean() }),
+  ]);
+}
+
+/** Client → SpaceDO (JSON). Movement uses the binary format in move.ts. */
+export const SpaceClientSchema = /* @__PURE__ */ makeSpaceClientSchema();
 export type SpaceClientMsg = v.InferOutput<typeof SpaceClientSchema>;
 /** What a client may send: fields with defaults (like a chat's room) can be left out. */
 export type SpaceClientInput = v.InferInput<typeof SpaceClientSchema>;
