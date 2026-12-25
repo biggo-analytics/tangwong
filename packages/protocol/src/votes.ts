@@ -18,6 +18,10 @@ const FILE_ID = /^f[A-Za-z0-9]{15}$/;
 export const VOTE_TITLE_MAX = 80;
 export const VOTE_OPTION_MIN = 2;
 export const VOTE_OPTION_MAX = 10;
+/** The most options of a vote that lets others add some (the ordinary maximum stays VOTE_OPTION_MAX at creation). */
+export const VOTE_OPTION_OPEN_MAX = 20;
+/** The most options one member (other than the maker) adds to one vote. */
+export const VOTE_OPTION_PERSON_MAX = 5;
 export const VOTE_OPTION_NAME_MAX = 60;
 export const VOTE_LINK_MAX = 300;
 export const VOTE_NOTE_MAX = 60;
@@ -66,11 +70,13 @@ export const VoteActionSchemas = [
           pic: v.optional(v.pipe(v.string(), v.regex(FILE_ID))),
         }),
       ),
-      v.minLength(VOTE_OPTION_MIN),
+      // one option is enough only when others may add more (`open`): applyVote checks that
+      v.minLength(1),
       v.maxLength(VOTE_OPTION_MAX),
     ),
     multi: v.boolean(),
     named: v.boolean(),
+    open: v.optional(v.boolean()),
   }),
   v.strictObject({
     kind: v.literal('signup.new'),
@@ -80,7 +86,16 @@ export const VoteActionSchemas = [
     max: v.optional(count(1, VOTE_PEOPLE_MAX)),
   }),
   v.strictObject({ kind: v.literal('ask.new'), ...title, ...closeAt, ...share }),
-  v.strictObject({ kind: v.literal('choice.pick'), id, opt: count(1, VOTE_OPTION_MAX), on: v.boolean() }),
+  v.strictObject({ kind: v.literal('choice.pick'), id, opt: count(1, Number.MAX_SAFE_INTEGER), on: v.boolean() }),
+  /** Add an option to a vote that was made `open`. Same name and link limits as the options made with the vote. */
+  v.strictObject({
+    kind: v.literal('choice.add'),
+    id,
+    name: text(1, VOTE_OPTION_NAME_MAX),
+    link: v.optional(VoteLinkSchema),
+  }),
+  /** Take an option away (its ballots go with it): its adder while nobody voted for it, the maker of the vote or staff always. */
+  v.strictObject({ kind: v.literal('choice.drop'), id, opt: count(1, Number.MAX_SAFE_INTEGER) }),
   v.strictObject({ kind: v.literal('signup.join'), id, note: text(0, VOTE_NOTE_MAX) }),
   v.strictObject({ kind: v.literal('signup.leave'), id }),
   v.strictObject({ kind: v.literal('ask.post'), id, text: text(1, VOTE_QUESTION_MAX) }),
@@ -94,28 +109,41 @@ export const VoteActionSchemas = [
 export type VoteAction = v.InferOutput<(typeof VoteActionSchemas)[number]>;
 
 type Made = { id: number; uid: string; name: string; at: number };
-type Option = { id: number; name: string; link?: string; pic?: string };
+/** `by` (uid) and `byName` are set on an option someone added later; they never leave the house as they are. */
+type Option = { id: number; name: string; link?: string; pic?: string; by?: string; byName?: string };
 type Ballot = { uid: string; name: string; picks: number[] };
 type Entry = { uid: string; name: string; note: string; at: number };
 /** `uid` is kept for rate limits and so the author can delete the question. It never leaves the house. */
 type Question = { id: number; uid: string; text: string; at: number; likes: string[] };
 type Base = Made & { title: string; closeAt: number; closedAt?: number };
 export type Vote =
-  | (Base & { type: 'choice'; options: Option[]; multi: boolean; named: boolean; ballots: Ballot[] })
+  | (Base & {
+      type: 'choice';
+      options: Option[];
+      multi: boolean;
+      named: boolean;
+      open?: boolean;
+      next?: number;
+      ballots: Ballot[];
+    })
   | (Base & { type: 'signup'; max?: number; entries: Entry[] })
   | (Base & { type: 'ask'; questions: Question[]; next: number });
 
 export type VoteType = Vote['type'];
 type ViewBase = { id: number; title: string; by: string; at: number; closeAt: number; closedAt?: number; own: boolean };
+/** An option as a viewer sees it: `by` is who added it (shown only when the vote shows names), `mine` is true for the viewer's own. */
+export type VoteOptionView = { id: number; name: string; link?: string; pic?: string; by?: string; mine?: boolean };
 export type VoteView = ViewBase &
   (
     | {
         type: 'choice';
         multi: boolean;
         named: boolean;
+        /** Others may add options (and the adder or the maker may drop them). */
+        open?: boolean;
         /** People who voted (not picks). */
         voters: number;
-        options: (Option & { count: number; voted: boolean; who?: string[] })[];
+        options: (VoteOptionView & { count: number; voted: boolean; who?: string[] })[];
         /** Ids of the winning options, once it is closed (several on a tie, none if nobody voted). */
         winners?: number[];
       }
@@ -134,6 +162,14 @@ export type VoteView = ViewBase &
 const full = 'รายการเต็มแล้ว ลองใหม่ภายหลังหรือลบรายการเก่าก่อน';
 const unavailable = 'รายการนี้ปิดไปแล้ว หรือคุณไม่มีสิทธิ์จัดการ';
 const isClosed = (x: Base) => x.closedAt !== undefined;
+/** Two option names are the same when they differ only in case or in runs of spaces. */
+export const voteOptionKey = (name: string) =>
+  name
+    .normalize('NFKC')
+    .replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, '')
+    .trim()
+    .replace(/\s+/gu, ' ')
+    .toLowerCase();
 
 /** Close what ran out of time (at its own closing time) and drop what has been closed for too long. */
 export function tickVotes(list: Vote[], now: number): Vote[] {
@@ -202,7 +238,12 @@ export function prepareVotes(list: Vote[], tally?: AnonymousTally, index?: VoteI
       return {
         ...summary,
         own: x.uid === uid,
-        options: summary.options.map((option) => ({ ...option, voted: mine?.includes(option.id) ?? false })),
+        options: summary.options.map(({ mine: _theirs, ...option }, i) => ({
+          ...option,
+          voted: mine?.includes(option.id) ?? false,
+          // `mine` in the summary is the maker's: say it again for this viewer
+          ...(x.options[i]!.by === uid ? { mine: true } : {}),
+        })),
       };
     };
   });
@@ -231,11 +272,16 @@ function voteFor(x: Vote, uid: string, tally?: AnonymousTally, plan?: ReturnType
   if (x.type === 'choice') {
     const counts = x.named ? undefined : tally?.(x);
     const mine = counts && x.ballots.find((b) => b.uid === uid)?.picks;
-    const options = x.options.map((o, i) => {
-      if (counts) return { ...o, count: counts[i]!, voted: mine?.includes(o.id) ?? false };
+    const options = x.options.map(({ by, byName, ...o }, i) => {
+      const shown = {
+        ...o,
+        ...(by === uid ? { mine: true } : {}),
+        ...(x.named && byName ? { by: byName } : {}),
+      };
+      if (counts) return { ...shown, count: counts[i]!, voted: mine?.includes(o.id) ?? false };
       const who = x.ballots.filter((b) => b.picks.includes(o.id));
       return {
-        ...o,
+        ...shown,
         count: who.length,
         voted: who.some((b) => b.uid === uid),
         ...(x.named ? { who: who.map((b) => b.name) } : {}),
@@ -246,6 +292,7 @@ function voteFor(x: Vote, uid: string, tally?: AnonymousTally, plan?: ReturnType
       type: 'choice',
       multi: x.multi,
       named: x.named,
+      ...(x.open ? { open: true } : {}),
       voters: x.ballots.length,
       options,
       ...(x.closedAt === undefined ? {} : { winners: voteWinners(options) }),
@@ -297,9 +344,21 @@ export function applyVote(list: Vote[], a: VoteAction, who: Who, serial: number)
     if (a.kind === 'signup.new')
       return [{ ...base, type: 'signup', ...(a.max ? { max: a.max } : {}), entries: [] }, ...list];
     if (a.kind === 'ask.new') return [{ ...base, type: 'ask', questions: [], next: 1 }, ...list];
+    if (a.options.length < (a.open ? 1 : VOTE_OPTION_MIN)) return 'ใส่ตัวเลือกอย่างน้อย 2 ข้อ';
     const options = a.options.map((o, i) => ({ id: i + 1, ...o }));
-    if (new Set(options.map((o) => o.name.toLowerCase())).size !== options.length) return 'ตัวเลือกต้องไม่ซ้ำกัน';
-    return [{ ...base, type: 'choice', options, multi: a.multi, named: a.named, ballots: [] }, ...list];
+    if (new Set(options.map((o) => voteOptionKey(o.name))).size !== options.length) return 'ตัวเลือกต้องไม่ซ้ำกัน';
+    return [
+      {
+        ...base,
+        type: 'choice',
+        options,
+        multi: a.multi,
+        named: a.named,
+        ...(a.open ? { open: true, next: options.length + 1 } : {}),
+        ballots: [],
+      },
+      ...list,
+    ];
   }
   const x = list.find((item) => item.id === a.id);
   if (!x) return unavailable;
@@ -324,6 +383,30 @@ export function applyVote(list: Vote[], a: VoteAction, who: Who, serial: number)
       if (!mine && a.on && x.ballots.length >= VOTE_PEOPLE_MAX) return full;
       const others = x.ballots.filter((b) => b.uid !== uid);
       return put({ ...x, ballots: picks.length ? [...others, { uid, name, picks }] : others });
+    }
+    case 'choice.add': {
+      if (x.type !== 'choice' || !x.open) return unavailable;
+      if (x.options.length >= VOTE_OPTION_OPEN_MAX) return 'มีตัวเลือกครบ 20 ข้อแล้ว';
+      if (x.options.some((o) => voteOptionKey(o.name) === voteOptionKey(a.name))) return 'มีตัวเลือกนี้อยู่แล้ว';
+      if (!voteOptionKey(a.name)) return unavailable;
+      if (x.uid !== uid && x.options.filter((o) => o.by === uid).length >= VOTE_OPTION_PERSON_MAX)
+        return 'คุณเพิ่มตัวเลือกครบ 5 ข้อแล้ว';
+      // ids only grow, even past a dropped top one: a pick names an option by its id, so one is never given twice
+      const id = Math.max(x.next ?? 0, ...x.options.map((o) => o.id + 1));
+      const option: Option = { id, name: a.name, ...(a.link ? { link: a.link } : {}), by: uid, byName: name };
+      return put({ ...x, next: id + 1, options: [...x.options, option] });
+    }
+    case 'choice.drop': {
+      if (x.type !== 'choice' || !x.open) return unavailable;
+      const o = x.options.find((e) => e.id === a.opt);
+      if (!o) return unavailable;
+      const manage = x.uid === uid || staff;
+      if (!manage) {
+        if (o.by !== uid) return unavailable;
+        if (x.ballots.some((b) => b.picks.includes(o.id))) return 'มีคนโหวตตัวเลือกนี้แล้ว ลบไม่ได้';
+      }
+      if (x.options.length <= 1) return 'ต้องเหลืออย่างน้อย 1 ตัวเลือก';
+      return put(withoutOption(x, [o.id]));
     }
     case 'signup.join': {
       if (x.type !== 'signup') return unavailable;
@@ -356,18 +439,35 @@ export function applyVote(list: Vote[], a: VoteAction, who: Who, serial: number)
   }
 }
 
+/** The vote without these options and without the ballots on them (a ballot left with no pick goes too). */
+function withoutOption(x: Extract<Vote, { type: 'choice' }>, ids: number[]): Extract<Vote, { type: 'choice' }> {
+  const ballots = x.ballots
+    .map((b) => ({ ...b, picks: b.picks.filter((p) => !ids.includes(p)) }))
+    .filter((b) => b.picks.length);
+  return { ...x, options: x.options.filter((o) => !ids.includes(o.id)), ballots };
+}
+
 /** Forget a person: their items, votes, sign-ups, questions and likes. */
 export function eraseVotes(list: Vote[], uid: string): Vote[] {
-  return list
-    .filter((x) => x.uid !== uid)
-    .map((x) => {
-      if (x.type === 'choice') return { ...x, ballots: x.ballots.filter((b) => b.uid !== uid) };
-      if (x.type === 'signup') return { ...x, entries: x.entries.filter((e) => e.uid !== uid) };
-      return {
-        ...x,
-        questions: x.questions
-          .filter((q) => q.uid !== uid)
-          .map((q) => ({ ...q, likes: q.likes.filter((u) => u !== uid) })),
-      };
-    });
+  return (
+    list
+      .filter((x) => x.uid !== uid)
+      // a vote left with no option after the options this person added went away has nothing to vote on
+      .filter((x) => x.type !== 'choice' || x.options.some((o) => o.by !== uid))
+      .map((x) => {
+        if (x.type === 'choice') {
+          // options they added go too, with the picks on them
+          const added = x.options.filter((o) => o.by === uid).map((o) => o.id);
+          const clean = added.length ? withoutOption(x, added) : x;
+          return { ...clean, ballots: clean.ballots.filter((b) => b.uid !== uid) };
+        }
+        if (x.type === 'signup') return { ...x, entries: x.entries.filter((e) => e.uid !== uid) };
+        return {
+          ...x,
+          questions: x.questions
+            .filter((q) => q.uid !== uid)
+            .map((q) => ({ ...q, likes: q.likes.filter((u) => u !== uid) })),
+        };
+      })
+  );
 }

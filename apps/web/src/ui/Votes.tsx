@@ -17,6 +17,7 @@ import { chatRoom, toast } from '../lib/store';
 import { useVisibleTick } from '../lib/visible-tick';
 import '../styles/votes.css';
 import { ConfirmButton, Icon } from './common';
+import { AddedBy, AddOption, canDrop, DropOption, useFreshOptions } from './VoteAdd';
 
 const DAY = 86_400_000;
 const localTime = (at: number) => new Date(at + 7 * 3_600_000).toISOString().slice(0, 16);
@@ -51,7 +52,7 @@ const isOpen = (x: VoteView, now: number) => x.closedAt === undefined && x.close
 /** Summary line of an item, for the list and the top of a card. */
 export function voteSummary(x: VoteView, now: number) {
   const state = isOpen(x, now) ? left(x.closeAt, now) : 'ปิดแล้ว';
-  if (x.type === 'choice') return `${KIND.choice} · ${state} · ${x.voters} คนโหวต`;
+  if (x.type === 'choice') return `${KIND.choice} · ${state} · ${x.voters} คนโหวต${x.open ? ' · ใครก็เพิ่มตัวเลือกได้' : ''}`;
   if (x.type === 'signup') return `${KIND.signup} · ${state} · ${x.entries.length}${x.max ? `/${x.max}` : ''} คน`;
   return `${KIND.ask} · ${state} · ${x.questions.length} คำถาม`;
 }
@@ -59,6 +60,8 @@ export function voteSummary(x: VoteView, now: number) {
 function Choice({ house, x, open }: { house: HouseSession; x: Extract<VoteView, { type: 'choice' }>; open: boolean }) {
   const [who, setWho] = useState(false);
   const top = Math.max(1, ...x.options.map((o) => o.count));
+  const fresh = useFreshOptions(x);
+  const manage = x.own || house.can('board');
   return (
     <div class="vote-body">
       {x.options.map((o) => {
@@ -71,27 +74,31 @@ function Choice({ house, x, open }: { house: HouseSession; x: Extract<VoteView, 
                 <img src={api.fileUrl(house.id, o.pic)} alt="" loading="lazy" />
               </a>
             )}
-            <button
-              type="button"
-              class="vote-pick"
-              aria-pressed={o.voted}
-              disabled={!open}
-              onClick={() => send(house, { kind: 'choice.pick', id: x.id, opt: o.id, on: !o.voted })}
-            >
-              <span class="vote-name">
-                {o.voted ? '✓ ' : ''}
-                {win && (
-                  <>
-                    <Icon name="prize" />{' '}
-                  </>
-                )}
-                {o.name}
-              </span>
-              <b>{o.count}</b>
-              <span class="vote-bar" aria-hidden="true">
-                <i style={{ width: `${(o.count / top) * 100}%` }} />
-              </span>
-            </button>
+            <div class="vote-row2">
+              <button
+                type="button"
+                class="vote-pick"
+                aria-pressed={o.voted}
+                disabled={!open}
+                onClick={() => send(house, { kind: 'choice.pick', id: x.id, opt: o.id, on: !o.voted })}
+              >
+                <span class="vote-name">
+                  {o.voted ? '✓ ' : ''}
+                  {win && (
+                    <>
+                      <Icon name="prize" />{' '}
+                    </>
+                  )}
+                  {o.name}
+                  <AddedBy o={o} fresh={fresh.has(o.id)} />
+                </span>
+                <b>{o.count}</b>
+                <span class="vote-bar" aria-hidden="true">
+                  <i style={{ width: `${(o.count / top) * 100}%` }} />
+                </span>
+              </button>
+              {canDrop(x, o, manage, open) && <DropOption house={house} x={x} o={o} />}
+            </div>
             {link && (
               <a class="vote-link" href={link.href} target="_blank" rel="noopener noreferrer nofollow">
                 {link.host} ↗
@@ -101,6 +108,7 @@ function Choice({ house, x, open }: { house: HouseSession; x: Extract<VoteView, 
           </div>
         );
       })}
+      {open && x.open && <AddOption house={house} x={x} />}
       <small>
         {x.multi ? 'เลือกได้หลายข้อ' : 'เลือก 1 ข้อ'} · {x.voters} คนโหวตแล้ว
         {open ? ' · เปลี่ยนใจได้จนปิด' : ''}
@@ -332,6 +340,7 @@ function Create({ house, type, done }: { house: HouseSession; type: 'choice' | '
   const [custom, setCustom] = useState(() => localTime(house.serverNow() + 2 * DAY));
   const [multi, setMulti] = useState(false);
   const [named, setNamed] = useState(true);
+  const [addable, setAddable] = useState(false);
   const [share, setShare] = useState(true);
   const [max, setMax] = useState('');
   const [busy, setBusy] = useState(false);
@@ -361,7 +370,7 @@ function Create({ house, type, done }: { house: HouseSession; type: 'choice' | '
         const pic = o.pic ? (await api.upload(house.id, o.pic, { quiet: true })).id : undefined;
         out.push({ name: o.name, ...(o.link.trim() ? { link: o.link.trim() } : {}), ...(pic ? { pic } : {}) });
       }
-      send(house, { kind: 'choice.new', ...base, options: out, multi, named });
+      send(house, { kind: 'choice.new', ...base, options: out, multi, named, ...(addable ? { open: true } : {}) });
       done();
     } catch (err) {
       toast(errorText(err));
@@ -412,7 +421,7 @@ function Create({ house, type, done }: { house: HouseSession; type: 'choice' | '
                   }}
                 />
               </label>
-              {options.length > VOTE_OPTION_MIN && (
+              {options.length > (addable ? 1 : VOTE_OPTION_MIN) && (
                 <button
                   type="button"
                   class="btn sm"
@@ -469,6 +478,11 @@ function Create({ house, type, done }: { house: HouseSession; type: 'choice' | '
             <input type="checkbox" checked={named} onChange={(e) => setNamed(e.currentTarget.checked)} />
             โชว์ชื่อคนโหวต
           </label>
+          <label class="vote-check">
+            <input type="checkbox" checked={addable} onChange={(e) => setAddable(e.currentTarget.checked)} />
+            ให้คนอื่นเพิ่มตัวเลือกได้
+          </label>
+          {addable && <small>เปิดไว้แล้ว ใส่ตัวเลือกแค่ 1 ข้อก็ได้ (ปกติต้องอย่างน้อย 2) และรวมทั้งหมดได้ไม่เกิน 20 ข้อ</small>}
         </>
       )}
       <label class="vote-check">

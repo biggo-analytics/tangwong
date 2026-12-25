@@ -127,6 +127,19 @@
     ]
   },
   {
+    "id": "vote-add-option",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "โหวตแบบให้คนอื่นเพิ่มตัวเลือกได้",
+      "ตอนสร้างโหวตแบบตัวเลือก เปิดสวิตช์ ให้คนอื่นเพิ่มตัวเลือกได้ แล้วใส่ตัวเลือกแค่ข้อเดียวก็ได้ ทุกคนในบ้านเพิ่มตัวเลือกได้ทั้งในหน้าโหวตและบนการ์ดโหวตบนแผนที่ รวมไม่เกิน 20 ข้อ ใต้ตัวเลือกบอกว่าใครเพิ่ม ถ้าโหวตแบบโชว์ชื่อ คนเพิ่มลบของตัวเองได้ถ้ายังไม่มีใครโหวต คนสร้างลบได้เสมอ"
+    ],
+    "en": [
+      "Votes that let others add options",
+      "Turn on letting others add options when you make a choice vote, and one option is enough. Anyone in the house can add one, up to 20, from the vote page or the map card. Names show under added options if the vote shows names. Adders can drop theirs until it gets votes; the maker always can."
+    ]
+  },
+  {
     "id": "ai-read-only",
     "day": null,
     "kind": "new",
