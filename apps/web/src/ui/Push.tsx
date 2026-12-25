@@ -18,6 +18,8 @@ import { toast } from '../lib/store';
 import { Icon } from './common';
 
 type Tone = 'accent' | 'lav' | 'leaf' | 'sun' | 'plain';
+/** The bell list's tile colours. */
+const TONE = { accent: 'sky', lav: 'lav', leaf: 'mint', sun: 'peach', plain: 'plain' } as const;
 type Choice = readonly [bit: number, icon: string, tone: Tone, label: string, hint: string];
 /** The choices in groups: same bits as ever, only the look changed. */
 const groups: readonly (readonly [title: string, rows: readonly Choice[]])[] = [
@@ -58,10 +60,10 @@ export function SettingRow(props: {
 }) {
   return (
     <label class="nsrow">
-      <span class={`nsic t-${props.tone ?? 'plain'}`}>
+      <span class={`bp-ic t-${TONE[props.tone ?? 'plain']}`}>
         <Icon name={props.icon} />
       </span>
-      <span class="nst">
+      <span class="bp-t">
         <b>{props.label}</b>
         <small>{props.hint}</small>
       </span>
@@ -141,10 +143,10 @@ export function PushSwitch({ house }: { house: string }) {
       {support === 'ok' ? (
         <>
           <div class="nshero">
-            <span class="nsic t-leaf">
+            <span class="bp-ic t-mint">
               <Icon name="bell" />
             </span>
-            <span class="nst">
+            <span class="bp-t">
               <b>แจ้งเตือนบนเครื่องนี้</b>
               <small>เด้งขึ้นแม้ไม่ได้เปิดบ้าน · บ้านนี้เท่านั้น</small>
             </span>
@@ -193,10 +195,10 @@ export function PushSwitch({ house }: { house: string }) {
         </>
       ) : (
         <div class="nshero warn">
-          <span class="nsic t-leaf">
+          <span class="bp-ic t-mint">
             <Icon name="bell" />
           </span>
-          <span class="nst">
+          <span class="bp-t">
             <b>แจ้งเตือนบนเครื่องนี้</b>
             <small>
               {support === 'ios'

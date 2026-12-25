@@ -7253,17 +7253,6 @@ body.pen-page .dock {
   gap: 8px;
   overflow-y: auto;
 }
-.bp-set h5 {
-  margin: 10px 0 0;
-  font: 700 12.5px var(--f-body);
-  color: var(--ink-2);
-}
-.bp-set .fine {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--ink-2);
-}
 
 /* ---------- dialog controls & sheets ---------- */
 .modal .fine {
@@ -8298,7 +8287,7 @@ body.pen-page .dock {
   line-height: 1;
 }
 
-/* notification settings: a hero switch, then grouped cards of rows (icon, bold label, one-line hint) */
+/* notification settings: a hero switch, then grouped cards of rows (icon tile and text reuse the bell list's) */
 .bp-set {
   gap: 10px;
 }
@@ -8346,52 +8335,13 @@ body.pen-page .dock {
 .nsrow + .nsrow {
   border-top: 1px solid var(--line);
 }
-.nsic {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  color: var(--ink);
-}
-.nsic .pxi {
-  width: 18px;
-  height: 18px;
-}
-.nsic.t-accent {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.nsic.t-leaf {
-  background: var(--leaf-soft);
-  color: var(--leaf);
-}
-.nshero .nsic.t-leaf {
+.nsrow .bp-ic.t-plain,
+.nshero .bp-ic {
   background: var(--card);
 }
-.nsic.t-sun {
-  background: var(--hud-focus-bg);
-  color: var(--hud-focus-ink);
-}
-.nsic.t-plain {
-  background: var(--card);
-  color: var(--ink-2);
-}
-.nst {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.nst b {
-  font-size: 14px;
-}
-.nst small {
-  font-size: 12px;
-  line-height: 1.35;
-  color: var(--ink-2);
+.nsrow .bp-t small,
+.nshero .bp-t small {
+  white-space: normal;
 }
 .tg.big {
   width: 48px;
@@ -8408,8 +8358,4 @@ body.pen-page .dock {
 .nstest {
   align-self: flex-start;
   min-height: 44px;
-}
-
-.nsic.t-lav {
-  background: var(--lav);
 }
