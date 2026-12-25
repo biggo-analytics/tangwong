@@ -29,8 +29,35 @@
   background: var(--card);
   border-bottom: 1px solid var(--line);
 }
+:root:not([data-mode="night"]) .guard-bar :is(.guard-options, .guard-count) {
+  color: var(--ink-2);
+}
+:root:not([data-mode="night"]) .guard-bar .guard-device {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 999px;
+}
+:root:not([data-mode="night"]) .guard-bar .guard-device:hover {
+  background: color-mix(in srgb, var(--accent) 18%, var(--card));
+}
+/* the dot says the device is open */
+:root:not([data-mode="night"]) .guard-bar .guard-device::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--chili);
+}
 :root:not([data-mode="night"]) .guard-bar .guard-device .ico {
-  color: var(--danger-ink);
+  color: inherit;
+}
+/* a little under --chili, so that the white text stays readable */
+:root:not([data-mode="night"]) .guard-bar .guard-stop {
+  background: color-mix(in srgb, var(--chili) 92%, #000);
+  border-radius: 999px;
+}
+:root:not([data-mode="night"]) .guard-bar .guard-stop:hover {
+  background: color-mix(in srgb, var(--chili) 80%, #000);
 }
 .guard-bar button:focus-visible {
   outline-color: currentColor;
