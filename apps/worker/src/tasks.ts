@@ -1688,6 +1688,7 @@ export class TaskBoards {
       const b = this.need(ws, uid, list.board);
       if (!b) return;
       if (!this.cardRoom(ws, b.id)) return;
+      if (m.who && !m.who.every((u) => this.role(b.id, u) !== null)) return this.err(ws, 'tk_bad_target');
       const tpl = m.from === undefined ? undefined : this.cardRow(m.from);
       if (m.from !== undefined && (!tpl || tpl.board !== b.id || !tpl.tpl)) return this.err(ws, 'tk_bad_target');
       const pos = this.place('tk_cards', 'list', list.id, m.after);
@@ -1707,9 +1708,19 @@ export class TaskBoards {
                 now,
               )
               .one().id;
+        if (m.due !== undefined)
+          this.sql.exec('UPDATE tk_cards SET due = ?, due_time = ? WHERE id = ?', m.due, m.dueTime ?? '', id);
+        const row = this.cardRow(id);
+        if (m.who?.length && row) {
+          for (const u of new Set(m.who))
+            this.sql.exec('INSERT OR IGNORE INTO tk_card_members(card, uid) VALUES (?, ?)', id, u);
+          for (const u of new Set(m.who)) this.notice(u, 'assign', row, uid);
+          this.log(b.id, id, uid, 'card.who', { who: m.who });
+        }
         this.log(b.id, id, uid, 'card.add', { list: list.id });
         return id;
       });
+      this.flushNotices();
       return this.sendCard(id, pos.length > POS_REBALANCE ? list.id : 0);
     }
     if (m.t === 'tk.watch') {

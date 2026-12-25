@@ -495,3 +495,23 @@ it('lists my open checklist items across boards and shows the next one on the ca
   ca.send({ t: 'tk.items.mine' });
   expect((await ca.next('tk.myitems')).items.map((i) => i.text)).toEqual(['ของต้น']);
 });
+
+it('makes a card with its people and due date in one step, or not at all', async () => {
+  const { a, b, ca, cb, house } = await pair();
+  ca.send({ t: 'tk.board.add', name: 'ทีเดียว', members: [b.uid], ref: 'r' });
+  const id = (await ca.next('tk.board.created')).board;
+  ca.send({ t: 'tk.open', board: id });
+  await ca.next('tk.board');
+  ca.send({ t: 'tk.list.add', board: id, name: 'ล' });
+  const list = (await ca.next('tk.list')).list.id;
+  ca.send({ t: 'tk.card.add', list, title: 'ครบ', who: [b.uid, a.uid], due: '2031-06-01', dueTime: '09:30' });
+  const k = (await ca.next('tk.card', (m) => m.card.title === 'ครบ')).card;
+  expect(k.who.sort()).toEqual([a.uid, b.uid].sort());
+  expect(k).toMatchObject({ due: '2031-06-01', dueTime: '09:30' });
+  const note = await cb.next('tk.notices', (m) => (m.fresh?.length ?? 0) > 0);
+  expect(note.fresh![0]).toMatchObject({ kind: 'assign', card: k.id });
+  // someone who is not on the board refuses the whole card
+  ca.send({ t: 'tk.card.add', list, title: 'ไม่ครบ', who: ['stranger'] });
+  expect((await ca.next('error')).code).toBe('tk_bad_target');
+  expect(await rows(house.id, "SELECT 1 FROM tk_cards WHERE title = 'ไม่ครบ'")).toEqual([]);
+});

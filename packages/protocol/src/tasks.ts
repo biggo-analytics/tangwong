@@ -145,6 +145,10 @@ export const TaskClientSchemas = [
     after,
     /** A template card to copy (title above is used when it is left out of the copy). */
     from: v.optional(id),
+    /** Set with the card in one step (so splitting a checklist item into a card is atomic). People must be on the board. */
+    who: v.optional(v.pipe(v.array(uid), v.maxLength(50))),
+    due: v.optional(day),
+    dueTime: v.optional(clock),
   }),
   v.object({
     v: V,
