@@ -2,9 +2,10 @@ import { useEffect, useState } from 'preact/hooks';
 import type { LocalMedia } from '../lib/media';
 import type { NoiseLevel } from '../lib/noise-level';
 import { storeSet } from '../lib/util';
-import { fxIcon, fxName, VOICE_FX_OPTIONS, type VoiceFx } from '../lib/voicefx';
+import { VOICE_FX_OPTIONS } from '../lib/voicefx';
 import { VOICE_RINGS, type World } from '../world/engine';
-import { Toggle } from './common';
+import '../styles/voice-settings.css';
+import { Icon } from './common';
 
 const NOISE_OPTIONS: [NoiseLevel, string][] = [
   ['off', 'ปิด'],
@@ -12,12 +13,33 @@ const NOISE_OPTIONS: [NoiseLevel, string][] = [
   ['strong', 'แรง'],
 ];
 
-/** The small tag next to a name while that person speaks with a voice effect. */
-export function FxBadge({ fx }: { fx: VoiceFx }) {
+/** A settings row with a round icon, a name, a one-line hint and the switch on the right. */
+function SwitchRow(props: {
+  id: string;
+  icon: string;
+  label: string;
+  hint: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
   return (
-    <span class="fxbadge" title="กำลังใช้เสียงเปลี่ยน">
-      {fxIcon(fx)} {fxName(fx)}
-    </span>
+    <label class="vrw">
+      <span class="vic">
+        <Icon name={props.icon} />
+      </span>
+      <span class="t">
+        <b id={props.id}>{props.label}</b>
+        <small id={`${props.id}-h`}>{props.hint}</small>
+      </span>
+      <input
+        type="checkbox"
+        class="tg"
+        aria-labelledby={props.id}
+        aria-describedby={`${props.id}-h`}
+        checked={props.checked}
+        onChange={(e) => props.onChange((e.target as HTMLInputElement).checked)}
+      />
+    </label>
   );
 }
 
@@ -41,9 +63,15 @@ export function VoicePop({
   }, [media.mic.value, media.cam.value]);
   const mics = devices.filter((d) => d.kind === 'audioinput');
   const cams = devices.filter((d) => d.kind === 'videoinput');
+  // the name shown under a device row: the picked device, or the default while none is picked
+  const picked = (list: MediaDeviceInfo[], id: string, fallback: string) => {
+    const at = list.findIndex((d) => d.deviceId === id);
+    return at < 0 ? 'ค่าเริ่มต้นของเครื่อง' : list[at]?.label || `${fallback} ${at + 1}`;
+  };
+  const noise = media.noiseLevel.value;
   return (
     <div
-      class={`vpop px ${anchor ? 'at-dock' : 'at-side'}`}
+      class={`vpop px vs ${anchor ? 'at-dock' : 'at-side'}`}
       style={{ '--anchor': anchor ?? '0%' }}
       role="dialog"
       aria-label="ตั้งค่าเสียงและกล้อง"
@@ -54,78 +82,115 @@ export function VoicePop({
           ปิด
         </button>
       </h4>
-      <label>
-        ไมโครโฟน
-        <select
-          value={media.micDevice.value}
-          onChange={(e) => void media.chooseMic((e.target as HTMLSelectElement).value)}
-        >
-          <option value="">ค่าเริ่มต้นของเครื่อง</option>
-          {mics.map((d, i) => (
-            <option key={d.deviceId} value={d.deviceId}>
-              {d.label || `ไมค์ ${i + 1}`}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        กล้อง
-        <select
-          value={media.camDevice.value}
-          onChange={(e) => void media.chooseCam((e.target as HTMLSelectElement).value)}
-        >
-          <option value="">ค่าเริ่มต้นของเครื่อง</option>
-          {cams.map((d, i) => (
-            <option key={d.deviceId} value={d.deviceId}>
-              {d.label || `กล้อง ${i + 1}`}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div class="vrow">
-        ระดับเสียงเข้า
-        <span class="meter" aria-hidden="true">
-          <i style={{ width: `${Math.round(media.level.value * 100)}%` }} />
-        </span>
-        <small>{media.mic.value ? 'ลองพูดดู แถบควรขยับ' : 'เปิดไมค์ก่อนถึงจะเห็นระดับเสียง'}</small>
+      <h6>อุปกรณ์</h6>
+      <div class="vgrp">
+        <label class="vrw vsel">
+          <span class="vic">
+            <Icon name="mic" />
+          </span>
+          <span class="t">
+            <b>ไมโครโฟน</b>
+            <small>{picked(mics, media.micDevice.value, 'ไมค์')}</small>
+            <small class="vlv">ระดับเสียงเข้า</small>
+            <span class="meter" aria-hidden="true">
+              <i style={{ width: `${Math.round(media.level.value * 100)}%` }} />
+            </span>
+            <small>{media.mic.value ? 'ลองพูดดู แถบควรขยับ' : 'เปิดไมค์ก่อนถึงจะเห็นระดับเสียง'}</small>
+          </span>
+          <span class="vv" aria-hidden="true">
+            เปลี่ยน ›
+          </span>
+          <select
+            aria-label="ไมโครโฟน"
+            value={media.micDevice.value}
+            onChange={(e) => void media.chooseMic((e.target as HTMLSelectElement).value)}
+          >
+            <option value="">ค่าเริ่มต้นของเครื่อง</option>
+            {mics.map((d, i) => (
+              <option key={d.deviceId} value={d.deviceId}>
+                {d.label || `ไมค์ ${i + 1}`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label class="vrw vsel">
+          <span class="vic">
+            <Icon name="cam" />
+          </span>
+          <span class="t">
+            <b>กล้อง</b>
+            <small>{picked(cams, media.camDevice.value, 'กล้อง')}</small>
+          </span>
+          <span class="vv" aria-hidden="true">
+            เปลี่ยน ›
+          </span>
+          <select
+            aria-label="กล้อง"
+            value={media.camDevice.value}
+            onChange={(e) => void media.chooseCam((e.target as HTMLSelectElement).value)}
+          >
+            <option value="">ค่าเริ่มต้นของเครื่อง</option>
+            {cams.map((d, i) => (
+              <option key={d.deviceId} value={d.deviceId}>
+                {d.label || `กล้อง ${i + 1}`}
+              </option>
+            ))}
+          </select>
+        </label>
+        {openPrivacy && (
+          <button type="button" class="vrw vbtn" onClick={openPrivacy}>
+            <span class="vic warn">
+              <Icon name="bell" />
+            </span>
+            <span class="t">
+              <b>ป้องกันลืมปิดไมค์และกล้อง</b>
+              <small>เตือนเมื่อเปิดค้างไว้นาน</small>
+            </span>
+            <span class="vv" aria-hidden="true">
+              ตั้งค่า ›
+            </span>
+          </button>
+        )}
       </div>
-      {openPrivacy && (
-        <button type="button" class="btn sm" onClick={openPrivacy}>
-          ป้องกันลืมปิดไมค์และกล้อง
-        </button>
-      )}
-      <fieldset class="ringset fxset nsset">
-        <legend class="rowlbl">ตัดเสียงรบกวน</legend>
-        <div class="fxopts">
-          {NOISE_OPTIONS.map(([id, name]) => (
-            <button
-              type="button"
-              key={id}
-              aria-label={id === 'off' ? 'ปิดการตัดเสียงรบกวน' : undefined}
-              class={media.noiseLevel.value === id ? 'on' : ''}
-              aria-pressed={media.noiseLevel.value === id}
-              onClick={() => void media.setNoiseLevel(id)}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-        <small>
-          {media.noiseLevel.value === 'strong'
-            ? 'แรง ช่วยลดเสียงรบกวนรอบตัว เช่น เสียงพัดลม แอร์ คีย์บอร์ด และเสียงรถ โดยประมวลผลบนเครื่องของคุณ ใช้ซีพียูเพิ่มขึ้น'
-            : media.noiseLevel.value === 'normal'
-              ? 'ปกติ ใช้ตัวตัดเสียงของเบราว์เซอร์ ถ้ายังได้ยินเสียงรบกวนลองเลือก แรง'
-              : 'ปิด ส่งเสียงไมค์ตามจริง'}
-        </small>
-      </fieldset>
-      <Toggle label="กด Space ค้างเพื่อพูด" checked={media.pushToTalk.value} onChange={(v) => media.setPushToTalk(v)} />
-      {world && (
-        <Toggle label="ประหยัดแบตเตอรี่แผนที่" checked={world.powerSave.value} onChange={(v) => world.setPowerSave(v)} />
-      )}
-      <Toggle label="ประหยัดเน็ตกล้องและแชร์จอ" checked={media.saveData.value} onChange={(v) => media.setSaveData(v)} />
-      <fieldset class="ringset fxset">
-        <legend class="rowlbl">เปลี่ยนเสียง</legend>
-        <div class="fxopts">
+      <h6>เสียงรอบตัว</h6>
+      <div class="vgrp">
+        <fieldset class="vseg nsset">
+          <legend>ตัดเสียงรบกวน</legend>
+          <div class="vsegs">
+            {NOISE_OPTIONS.map(([id, name]) => (
+              <button
+                type="button"
+                key={id}
+                aria-label={id === 'off' ? 'ปิดการตัดเสียงรบกวน' : undefined}
+                class={noise === id ? 'on' : ''}
+                aria-pressed={noise === id}
+                onClick={() => void media.setNoiseLevel(id)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          <small>
+            {noise === 'strong'
+              ? 'แรง ช่วยลดเสียงรบกวนรอบตัว เช่น เสียงพัดลม แอร์ คีย์บอร์ด และเสียงรถ โดยประมวลผลบนเครื่องของคุณ ใช้ซีพียูเพิ่มขึ้น'
+              : noise === 'normal'
+                ? 'ปกติ ใช้ตัวตัดเสียงของเบราว์เซอร์ ถ้ายังได้ยินเสียงรบกวนลองเลือก แรง'
+                : 'ปิด ส่งเสียงไมค์ตามจริง'}
+          </small>
+        </fieldset>
+        <SwitchRow
+          id="vp-ptt"
+          icon="mic"
+          label="กด Space ค้างเพื่อพูด"
+          hint="ปล่อยแล้วไมค์ปิดเอง"
+          checked={media.pushToTalk.value}
+          onChange={(v) => media.setPushToTalk(v)}
+        />
+      </div>
+      <h6>เสียงของฉัน</h6>
+      <fieldset class="vgrp vfx fxset">
+        <legend>เปลี่ยนเสียง</legend>
+        <div class="vfxs">
           {VOICE_FX_OPTIONS.map((o) => (
             <button
               type="button"
@@ -134,13 +199,13 @@ export function VoicePop({
               aria-pressed={media.fx.value === o.id}
               onClick={() => media.setFx(o.id)}
             >
-              <span aria-hidden="true">{o.icon}</span>
+              <Icon name={o.line} />
               {o.name}
             </button>
           ))}
         </div>
         <small>เพื่อนจะได้ยินเสียงแบบที่เลือก</small>
-        <div class="fxtest">
+        <div class="vtest">
           <button
             type="button"
             class={`btn sm${media.monitor.value ? ' on' : ''}`}
@@ -152,31 +217,54 @@ export function VoicePop({
           <small>ใส่หูฟังก่อนจะได้ไม่หอน</small>
         </div>
       </fieldset>
-      <fieldset class="ringset">
-        <legend class="rowlbl">วงเสียงของคุณ</legend>
-        <div class="ringopts">
-          {VOICE_RINGS.map((r) => (
-            <button
-              type="button"
-              key={r.px}
-              class={radius === r.px ? 'on' : ''}
-              aria-pressed={radius === r.px}
-              onClick={() => {
-                setRadius(r.px);
-                storeSet('tw-ring', r.px);
-                if (world) {
-                  world.radius = r.px;
-                  world.pushState();
-                }
-              }}
-            >
-              <i style={{ width: `${r.dot * 2}px`, height: `${r.dot * 2}px` }} />
-              {r.name}
-            </button>
-          ))}
+      <fieldset class="vring">
+        <legend>วงเสียงของคุณ</legend>
+        <div class="vgrp">
+          <div class="vrings">
+            {VOICE_RINGS.map((r) => (
+              <button
+                type="button"
+                key={r.px}
+                class={radius === r.px ? 'on' : ''}
+                aria-pressed={radius === r.px}
+                onClick={() => {
+                  setRadius(r.px);
+                  storeSet('tw-ring', r.px);
+                  if (world) {
+                    world.radius = r.px;
+                    world.pushState();
+                  }
+                }}
+              >
+                <i style={{ width: `${r.dot * 2}px`, height: `${r.dot * 2}px` }} />
+                {r.name}
+              </button>
+            ))}
+          </div>
+          <small>ใช้กับพื้นที่โล่ง ถ้าอีกคนตั้งวงเล็กกว่า จะใช้วงของเขา</small>
         </div>
-        <small>ใช้กับพื้นที่โล่ง ถ้าอีกคนตั้งวงเล็กกว่า จะใช้วงของเขา</small>
       </fieldset>
+      <h6>ประหยัด</h6>
+      <div class="vgrp">
+        {world && (
+          <SwitchRow
+            id="vp-power"
+            icon="leaf"
+            label="ประหยัดแบตเตอรี่แผนที่"
+            hint="แผนที่ขยับช้าลงเมื่อไม่ได้ใช้"
+            checked={world.powerSave.value}
+            onChange={(v) => world.setPowerSave(v)}
+          />
+        )}
+        <SwitchRow
+          id="vp-data"
+          icon="cam"
+          label="ประหยัดเน็ตกล้องและแชร์จอ"
+          hint="กล้องและแชร์จอใช้ภาพเล็กลง"
+          checked={media.saveData.value}
+          onChange={(v) => media.setSaveData(v)}
+        />
+      </div>
     </div>
   );
 }

@@ -8,14 +8,17 @@ import { LocalMedia } from '../src/lib/media';
 import { Mesh } from '../src/lib/rtc';
 import { me, toasts } from '../src/lib/store';
 import { CallOverlay, CamStage, camPick, ScreenStage } from '../src/ui/Call';
-import { FxBadge, VoicePop } from '../src/ui/Voice';
+import { FxBadge } from '../src/ui/FxBadge';
+import { VoicePop } from '../src/ui/Voice';
 import type { World } from '../src/world/engine';
 
 const root = document.createElement('div');
 const named = (name: string) => root.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
 const button = (text: string) => [...root.querySelectorAll('button')].find((b) => b.textContent?.includes(text))!;
 const toggle = (text: string) =>
-  [...root.querySelectorAll('label')].find((l) => l.textContent === text)?.querySelector('input');
+  [...root.querySelectorAll('label')]
+    .find((l) => (l.querySelector('b')?.textContent ?? l.textContent) === text)
+    ?.querySelector('input');
 const click = (el: HTMLElement) =>
   act(async () => {
     el.click();
