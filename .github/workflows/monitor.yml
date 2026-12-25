@@ -33,6 +33,16 @@ jobs:
             sleep 30
             node scripts/smoke.mjs "$WORKER_URL" --edge "$URL" --wait 10
           fi
+      - name: Warn when stored files near the free allowance (ADR 0039)
+        if: success() || failure()
+        env:
+          WORKER_URL: https://tangwong.biggo-analytics-tech.workers.dev
+        run: |
+          level=$(curl -fsS --max-time 20 "$WORKER_URL/api/health/files" | node -pe 'JSON.parse(require("fs").readFileSync(0)).level')
+          if [ "$level" != "0" ]; then
+            echo "::error title=File space warning (level $level)::Stored files passed $([ "$level" = 2 ] && echo 3.6 || echo 2.8) GB of the 4 GB stop. See GET /api/monitor/files."
+            exit 1
+          fi
       - name: Flag a persistent outage in the workflow and notify subscribers
         if: failure()
         run: echo "::error title=Production smoke failed::Inspect the checks above and follow docs/delivery.md."

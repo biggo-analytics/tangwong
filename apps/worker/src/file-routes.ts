@@ -1,8 +1,10 @@
-import { FILE_ID, FileNameSchema, FileTypeSchema, INLINE_IMAGE_TYPES } from '@tangwong/protocol';
+import { FILE_ID, FileNameSchema, FileTypeSchema, HOUSE_FILE_QUOTA, INLINE_IMAGE_TYPES } from '@tangwong/protocol';
 import { type Context, Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import * as v from 'valibot';
 import { files, member, space } from './access';
+import { randomId } from './auth';
+import { directory, syncFileUsage } from './house-wipe';
 import { type App, fail, isUpload, limit } from './http';
 
 export const fileRoutes = new Hono<App>();
@@ -42,6 +44,13 @@ fileRoutes.post('/', async (c) => {
   } else if ((ch || parent) && !(await house.canShareFile(s.uid, where))) throw fail(403, 'not_allowed');
   const data = await c.req.arrayBuffer();
   const store = files(c, id);
+  // chat files and task attachments of every house share one stop (ADR 0039)
+  const hold = `c${randomId(20, '0123456789abcdefghijklmnopqrstuvwxyz')}`;
+  if (!(await directory(c.env).reserveFileSpace(hold, id, data.byteLength))) {
+    // a house that is full itself says so: deleting its own files is what helps there
+    const { used } = await store.list(0);
+    throw fail(409, used + data.byteLength > (quota ?? HOUSE_FILE_QUOTA) ? 'quota_full' : 'site_full');
+  }
   const r = await store.put(
     {
       uid: s.uid,
@@ -54,6 +63,7 @@ fileRoutes.post('/', async (c) => {
     },
     { quota },
   );
+  await syncFileUsage(c.env, id, hold);
   if ('error' in r) {
     if (r.error === 'quota_full') throw fail(409, 'quota_full');
     throw r.error === 'too_large' ? new HTTPException(413, { message: 'file_too_large' }) : fail(400, 'empty_file');
@@ -66,6 +76,7 @@ fileRoutes.post('/', async (c) => {
   if (!shared) {
     // the room went away (or let the sender go) while the file was on its way: it is not kept anywhere else
     await store.remove(r.file.id, s.uid, true, null);
+    await syncFileUsage(c.env, id);
     throw fail(403, 'not_allowed');
   }
   return c.json({ file: r.file }, 201);
@@ -119,6 +130,7 @@ fileRoutes.post('/:fid/delete', async (c) => {
   const fid = fileId(c);
   const r = await files(c, id).remove(fid, s.uid, staff, rooms);
   if (!r.ok) throw fail(r.code === 'no_file' ? 404 : 403, r.code);
+  await syncFileUsage(c.env, id);
   await space(c, id).filesRemoved([fid]);
   return c.json({ ok: true });
 });

@@ -3,6 +3,7 @@ import {
   type SpaceServerMsg,
   TK_ATT_MAX,
   TK_DETAIL_COMMENTS,
+  TK_HOUSE_QUOTA,
   TK_MAX_BOARDS,
   TK_MAX_BOARDS_PER_PERSON,
   TK_MAX_CARDS_ACTIVE,
@@ -21,6 +22,7 @@ import {
   type TkComment,
   type TkField,
   type TkFieldValue,
+  type TkFile,
   type TkItem,
   type TkLabel,
   type TkList,
@@ -45,6 +47,7 @@ import { BANGKOK } from './bangkok';
 export type TaskMsg = Extract<SpaceClientMsg, { t: `tk.${string}` }>;
 type Msg = TaskMsg;
 type Sql = SqlStorage;
+type Row<T> = { [K in keyof T]: T[K] };
 
 // ── fractional index (base 62, sorts as plain text, so SQLite's BINARY order is the order) ──────────────────────────
 
@@ -109,9 +112,13 @@ export interface TaskHost {
   push(uids: string[], actor: string, key: string, body: string): void;
   /** Something to do at a time (a due-soon check); the host folds it into the house alarm. */
   wake(): void;
+  /** Files left the boards (they are in `tk_filegone`): the host removes their bytes. */
+  filesGone(): void;
 }
 
 const DAY_MS = 86_400_000;
+/** An upload nothing names is dropped after this. */
+const FILE_PENDING_MS = DAY_MS;
 const DUE_AHEAD_MS = DAY_MS;
 const LOG_PER_CARD = 100;
 const LOG_PER_BOARD = 1000;
@@ -207,6 +214,8 @@ export class TaskBoards {
       this.sql.exec("UPDATE tk_items SET who = '' WHERE who = ?", uid);
       this.sql.exec('DELETE FROM tk_watch WHERE uid = ?', uid);
       this.sql.exec('DELETE FROM tk_notice WHERE uid = ?', uid);
+      // an upload nothing names yet is nobody's but theirs
+      this.releaseAttachments(this.fileIds('uid = ? AND card IS NULL', uid));
       this.sql.exec('DELETE FROM tk_sent WHERE substr(key, 1, ?) = ?', uid.length + 1, `${uid}:`);
       this.sql.exec('DELETE FROM kv WHERE k = ?', `tkn:${uid}`);
       // keep the name only while something they wrote is left to show it beside
@@ -216,7 +225,8 @@ export class TaskBoards {
         this.sql
           .exec('SELECT 1 FROM tk_log WHERE uid = ? OR instr(data, ?) > 0 LIMIT 1', uid, JSON.stringify(uid))
           .toArray().length +
-        this.sql.exec('SELECT 1 FROM tk_cards WHERE by = ? LIMIT 1', uid).toArray().length;
+        this.sql.exec('SELECT 1 FROM tk_cards WHERE by = ? LIMIT 1', uid).toArray().length +
+        this.sql.exec('SELECT 1 FROM tk_files WHERE uid = ? LIMIT 1', uid).toArray().length;
       if (wrote) this.sql.exec('INSERT OR REPLACE INTO tk_former(uid, name) VALUES (?, ?)', uid, name);
     });
     for (const c of cards) {
@@ -250,6 +260,7 @@ export class TaskBoards {
    * member).
    */
   erase(uid: string) {
+    this.eraseFiles(uid);
     const cards = this.sql
       .exec<{ card: number }>(
         'SELECT card FROM tk_comments WHERE uid = ? UNION SELECT card FROM tk_log WHERE uid = ? AND card IS NOT NULL',
@@ -287,8 +298,113 @@ export class TaskBoards {
     this.refreshLists();
   }
 
-  /** Placeholder for the attachment storage (a separate ADR): nothing to free yet, but every delete path calls it. */
-  private releaseAttachments(_ids: string[]) {}
+  // ── attachments (ADR 0039): rows here say who may see a file, FileDO holds its bytes ─────────────────────────
+
+  /** Every delete path ends here: forget the rows now, and leave the bytes for the host to remove. */
+  private releaseAttachments(ids: string[]) {
+    let gone = false;
+    for (const id of ids)
+      for (const r of this.sql.exec<{ id: string }>('DELETE FROM tk_files WHERE id = ? RETURNING id', id).toArray()) {
+        this.sql.exec('INSERT OR IGNORE INTO tk_filegone(id) VALUES (?)', r.id);
+        gone = true;
+      }
+    if (gone) this.h.filesGone();
+  }
+
+  private fileIds(where: string, ...p: (string | number)[]): string[] {
+    return this.sql
+      .exec<{ id: string }>(`SELECT id FROM tk_files WHERE ${where}`, ...p)
+      .toArray()
+      .map((r) => r.id);
+  }
+
+  /** May this upload be named by card `card`: it is there, on this board, and either new and theirs or already its. */
+  private mayAttach(id: string, uid: string, board: number, card: number | null): boolean {
+    const f = this.sql
+      .exec<{ board: number; card: number | null; uid: string }>(
+        'SELECT board, card, uid FROM tk_files WHERE id = ?',
+        id,
+      )
+      .toArray()[0];
+    if (!f || f.board !== board) return false;
+    return f.card === null ? f.uid === uid : f.card === card;
+  }
+
+  /**
+   * Hold a place for an upload: the person must be a member of the board and the house within its attachment quota.
+   * The row is written first, so two uploads at once cannot both take the last space.
+   */
+  reserveFile(uid: string, f: Omit<TkFile, 'uid' | 'at'> & { board: number }) {
+    const b = this.board(f.board);
+    if (!b || !this.sees(b, uid)) return { ok: false, code: 'tk_not_found' } as const;
+    if (!this.role(b.id, uid)) return { ok: false, code: 'tk_not_member' } as const;
+    const used = this.filesUsed();
+    if (used + f.size > TK_HOUSE_QUOTA) return { ok: false, code: 'tk_quota_full' } as const;
+    this.sql.exec(
+      'INSERT INTO tk_files(id, board, uid, name, type, size, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      f.id,
+      f.board,
+      uid,
+      f.name,
+      f.type,
+      f.size,
+      this.h.now(),
+    );
+    return { ok: true, used: used + f.size, before: used } as const;
+  }
+
+  /** The upload did not happen: drop the row (and whatever bytes may have arrived). */
+  cancelFile(id: string) {
+    this.h.tx(() => this.releaseAttachments([id]));
+  }
+
+  filesUsed(): number {
+    return this.sql.exec<{ n: number }>('SELECT COALESCE(SUM(size), 0) AS n FROM tk_files').one().n;
+  }
+
+  /** The file, if this person may see it now: an unused upload is its uploader's alone, a used one the board's. */
+  fileFor(uid: string, id: string): TkFile | null {
+    const f = this.sql
+      .exec<Row<TkFile> & { card: number | null }>(
+        'SELECT id, uid, name, type, size, at, card FROM tk_files WHERE id = ?',
+        id,
+      )
+      .toArray()[0];
+    if (!f || !this.h.isMember(uid)) return null;
+    const { card, ...file } = f;
+    if (card === null) return file.uid === uid ? file : null;
+    const c = this.cardRow(card);
+    const b = c && this.board(c.board);
+    return b && this.sees(b, uid) ? file : null;
+  }
+
+  /** Forget-me: every file this person uploaded leaves the cards and comments that name it. */
+  eraseFiles(uid: string) {
+    const ids = this.fileIds('uid = ?', uid);
+    const gone = new Set(ids);
+    const strip = (table: 'tk_cards' | 'tk_comments', row: { id: number; att: string }) => {
+      const att = parse<string[]>(row.att, []);
+      const kept = att.filter((a) => !gone.has(a));
+      if (kept.length !== att.length)
+        this.sql.exec(`UPDATE ${table} SET att = ? WHERE id = ?`, JSON.stringify(kept), row.id);
+    };
+    this.h.tx(() => {
+      for (const table of ['tk_cards', 'tk_comments'] as const)
+        for (const row of this.sql
+          .exec<{ id: number; att: string }>(`SELECT id, att FROM ${table} WHERE att != '[]'`)
+          .toArray())
+          strip(table, row);
+      this.releaseAttachments(ids);
+    });
+  }
+
+  /** Drop uploads that nothing named within a day; returns when the next one is due. */
+  sweepFiles(): number | null {
+    const now = this.h.now();
+    this.h.tx(() => this.releaseAttachments(this.fileIds('card IS NULL AND at <= ?', now - FILE_PENDING_MS)));
+    const at = this.sql.exec<{ at: number | null }>('SELECT MIN(at) AS at FROM tk_files WHERE card IS NULL').one().at;
+    return at === null ? null : at + FILE_PENDING_MS;
+  }
 
   // ── reading ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -577,6 +693,9 @@ export class TaskBoards {
       comments,
       comTotal: total,
       log,
+      files: this.sql
+        .exec<Row<TkFile>>('SELECT id, uid, name, type, size, at FROM tk_files WHERE card = ? ORDER BY at, id', card.id)
+        .toArray(),
       ...this.former([...comments.flatMap((c) => [c.uid, ...Object.values(c.rx).flat()]), ...log.map((l) => l.uid)]),
       watching: this.sql.exec('SELECT 1 FROM tk_watch WHERE card = ? AND uid = ?', card.id, uid).toArray().length > 0,
     };
@@ -1246,6 +1365,7 @@ export class TaskBoards {
         .toArray()
         .map((r) => r.id);
       for (const id of cards) this.deleteCardRows(id);
+      this.releaseAttachments(this.fileIds('board = ?', board));
       for (const t of ['tk_lists', 'tk_labels', 'tk_fields', 'tk_log', 'tk_members'])
         this.sql.exec(`DELETE FROM ${t} WHERE board = ?`, board);
       this.sql.exec('DELETE FROM tk_notice WHERE board = ?', board);
@@ -1766,6 +1886,9 @@ export class TaskBoards {
       !m.lbs.every((l) => this.sql.exec('SELECT 1 FROM tk_labels WHERE id = ? AND board = ?', l, b.id).toArray().length)
     )
       return this.err(ws, 'tk_bad_target');
+    const had = parse<string[]>(c.att, []);
+    const added = m.att?.filter((a) => !had.includes(a)) ?? [];
+    if (!added.every((a) => this.mayAttach(a, uid, b.id, null))) return this.err(ws, 'tk_bad_target');
     const before = this.sql
       .exec<{ uid: string }>('SELECT uid FROM tk_card_members WHERE card = ?', c.id)
       .toArray()
@@ -1798,9 +1921,10 @@ export class TaskBoards {
       }
       if (m.cover !== undefined) set('cover', m.cover ? JSON.stringify(m.cover) : '');
       if (m.att !== undefined) {
-        const gone = parse<string[]>(c.att, []).filter((a) => !m.att!.includes(a));
-        set('att', JSON.stringify(m.att.slice(0, TK_ATT_MAX)));
-        this.releaseAttachments(gone);
+        const next = [...new Set(m.att)].slice(0, TK_ATT_MAX);
+        set('att', JSON.stringify(next));
+        for (const a of added) this.sql.exec('UPDATE tk_files SET card = ? WHERE id = ?', c.id, a);
+        this.releaseAttachments(had.filter((a) => !next.includes(a)));
       }
       if (m.tpl !== undefined) set('tpl', m.tpl ? 1 : 0);
       if (m.who) {
@@ -2080,6 +2204,7 @@ export class TaskBoards {
         if (this.count('SELECT COUNT(*) AS n FROM tk_comments WHERE card = ?', r.c.id) >= TK_MAX_COMMENTS)
           return this.err(ws, 'tk_limit');
         const attach = (m.att ?? []).slice(0, 1);
+        if (!attach.every((a) => this.mayAttach(a, uid, r.b.id, null))) return this.err(ws, 'tk_bad_target');
         this.h.tx(() => {
           this.sql.exec(
             'INSERT INTO tk_comments(card, uid, text, att, at) VALUES (?, ?, ?, ?, ?)',
@@ -2089,6 +2214,7 @@ export class TaskBoards {
             JSON.stringify(attach),
             this.h.now(),
           );
+          for (const a of attach) this.sql.exec('UPDATE tk_files SET card = ? WHERE id = ?', r.c.id, a);
           this.touch(r.c.id);
           this.log(r.b.id, r.c.id, uid, 'comment.add');
           const told = new Set<string>();

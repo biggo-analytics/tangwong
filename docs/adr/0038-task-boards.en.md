@@ -127,14 +127,12 @@ log stores ids and values, never display names. The two exits differ, as in chat
 The implementation updates `Privacy.tsx`/`privacy-rows.json`, the forget-me flow with tests, and `SECURITY.md`. Task data
 is never in push payloads beyond a short title.
 
-### Attachments (hook only)
+### Attachments
 
 Cards and comments carry an optional `att` list of opaque attachment ids (`^[a-z0-9_-]{8,64}$`) and cards a `cover`
 that may name one. The Worker stores and returns the strings and checks only their shape and count (20 per card, 1 per
-comment). **Nothing is uploaded or served by this ADR.** Helper 4 designs the R2 storage (10 MB images and documents,
-100 MB video, 2 GB per house, a global hard stop near 9.5 GB of 10 GB, owner alerts at 70 % and 90 %) in a separate ADR
-that will define how an id is created, checked against the board's membership, counted and deleted. The delete paths
-above (card, board, comment, forget-me) already call one `releaseAttachments(ids)` stub so that storage can hook in.
+comment). Upload, access, limits and deletion are in [ADR 0039](0039-task-attachments.en.md); every delete path above
+calls `releaseAttachments(ids)`.
 
 ### Notifications
 

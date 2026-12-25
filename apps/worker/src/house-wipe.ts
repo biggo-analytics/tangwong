@@ -16,6 +16,16 @@ export function tableStub(env: Env, house: string, table: string) {
 
 export const directory = (env: Env) => env.DIRECTORY.get(env.DIRECTORY.idFromName('directory'));
 
+/** Tell the site-wide counter what a house holds now. A missed call is put right by the daily recount. */
+export async function syncFileUsage(env: Env, house: string, hold?: string): Promise<void> {
+  try {
+    const bytes = await env.FILES.get(env.FILES.idFromName(house)).totalBytes();
+    await directory(env).setFileUsage(house, bytes, hold);
+  } catch (e) {
+    console.error('file usage', e);
+  }
+}
+
 /** Erase one person's table chat at every table the house can run (PDPA erasure: forget-me and the operator's). */
 export async function forgetAtTables(env: Env, id: string, uid: string): Promise<void> {
   await Promise.all(ALL_TABLES.map((t) => tableStub(env, id, t).forget(uid)));
@@ -28,4 +38,5 @@ export async function wipeHouseParts(env: Env, id: string): Promise<void> {
     env.BANK.get(env.BANK.idFromName(id)).wipe(),
     env.FILES.get(env.FILES.idFromName(id)).wipe(),
   ]);
+  await syncFileUsage(env, id);
 }

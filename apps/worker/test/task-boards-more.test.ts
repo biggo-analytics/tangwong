@@ -82,7 +82,6 @@ it('edits labels, cards and custom fields', async () => {
     rem: '1d',
     rep: 'week',
     cover: { type: 'color', val: '#123456', size: 'half' },
-    att: ['file-abcdefgh'],
     title: 'ชื่อใหม่',
     desc: 'รายละเอียด <@x>',
   });
@@ -92,7 +91,6 @@ it('edits labels, cards and custom fields', async () => {
     hasDesc: true,
     rem: '1d',
     rep: 'week',
-    att: ['file-abcdefgh'],
     who: [b.uid],
   });
   expect(edited.cover).toEqual({ type: 'color', val: '#123456', size: 'half' });
