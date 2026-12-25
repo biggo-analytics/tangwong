@@ -26,6 +26,33 @@ test('a first visit shows the five-step tour once, and the menu replays it', asy
   await expect(tour).toBeVisible();
   await expect(tour.locator('.tour-steps i')).toHaveCount(5);
   await expect(tour.getByRole('heading', { name: 'ยินดีต้อนรับสู่บ้าน' })).toBeVisible();
+  // the "next" button has the focus from the first step, and the rings of both buttons stay inside the card
+  const nextBtn = tour.getByRole('button', { name: 'ต่อไป' });
+  await expect(nextBtn).toBeFocused();
+  const ringInside = async (btn: typeof nextBtn) => {
+    const r = await btn.evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      const t = el.closest('.tour-tip')!.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      const out = parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset);
+      return {
+        shown: cs.outlineStyle !== 'none',
+        gap: Math.min(
+          b.left - out - t.left,
+          t.right - (b.right + out),
+          b.top - out - t.top,
+          t.bottom - (b.bottom + out),
+        ),
+      };
+    });
+    expect(r.shown).toBe(true);
+    expect(r.gap).toBeGreaterThanOrEqual(4);
+  };
+  await ringInside(nextBtn);
+  await page.keyboard.press('Shift+Tab');
+  await expect(tour.getByRole('button', { name: 'ข้าม' })).toBeFocused();
+  await ringInside(tour.getByRole('button', { name: 'ข้าม' }));
+  await page.keyboard.press('Tab');
   for (let i = 0; i < 4; i++) await tour.getByRole('button', { name: 'ต่อไป' }).click();
   await expect(tour.getByRole('heading', { name: 'กิจกรรมในบ้าน' })).toBeVisible();
   await tour.getByRole('button', { name: 'เริ่มเลย' }).click();

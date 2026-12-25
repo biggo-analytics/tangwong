@@ -46,6 +46,15 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  /* room for the focus ring of the buttons on every side, inside the card */
+  padding: 4px;
+  margin: -4px;
+}
+/* The default ring is the accent colour, the same as the primary button right beside it: use the text colour here so
+   the ring reads as a ring on both buttons and in both themes. */
+.tour-tip .btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .tour-steps {
   display: flex;
