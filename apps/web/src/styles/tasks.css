@@ -1280,3 +1280,113 @@ button.tk-pval:hover {
 .tk-adds {
   margin-top: 16px;
 }
+
+/* ONE vertical property list: label | value, a row is one big button, hover highlights it */
+.tk-props {
+  display: grid;
+  gap: 0;
+  margin-top: 10px;
+}
+.tk-prow {
+  position: relative;
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+}
+.tk-prow:hover {
+  background: var(--card-2);
+}
+.tk-prow > .tk-pname {
+  grid-column: 1;
+}
+.tk-prow > .tk-pval,
+.tk-prow > .tk-in,
+.tk-prow > select {
+  grid-column: 2 / 4;
+}
+.tk-prow > .tk-pval {
+  grid-column: 2;
+}
+.tk-prow > .tk-pedit {
+  grid-column: 3;
+}
+.tk-rowbtn {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: none;
+  border-radius: inherit;
+  cursor: pointer;
+}
+.tk-pval {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tk-pval a {
+  pointer-events: auto;
+}
+.tk-pedit {
+  position: relative;
+  z-index: 1;
+}
+.tk-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.tk-muted {
+  color: var(--ink-3);
+}
+.tk-prow.editing .tk-in {
+  position: relative;
+  z-index: 1;
+}
+.tk-props > .tk-sheet {
+  margin: 4px 0 8px;
+}
+@media (max-width: 720px) {
+  .tk-prow {
+    grid-template-columns: 100px minmax(0, 1fr) auto;
+  }
+}
+
+/* dropdown popover anchored under a property row; it floats over the content below */
+.tk-pwrap {
+  position: relative;
+}
+.tk-pop {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% - 2px);
+  left: 128px;
+  width: min(360px, calc(100% - 136px));
+  max-height: 60vh;
+  overflow: auto;
+  border-radius: var(--r);
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+.tk-pop .tk-sheet {
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+}
+@media (max-width: 720px) {
+  .tk-pop {
+    left: 0;
+    width: 100%;
+  }
+}

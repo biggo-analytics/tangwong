@@ -1,4 +1,5 @@
-import { useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../common';
 import {
   archived,
@@ -1126,64 +1127,195 @@ function FieldEdit({ f, k, done }: { f: Field; k: Card; done: () => void }) {
   );
 }
 
-/** Custom fields as a compact list: name | value, a click turns the row into its input. "+ ฟิลด์" lists the empty ones. */
-function FieldList({ b, k }: { b: Board; k: Card }) {
+/** A dropdown field: one choice from its options, a tick on the current one; picking the current one clears it. */
+function DropPick({ f, k }: { f: Field; k: Card }) {
+  const cur = String(k.fields[f.id] ?? '');
+  return (
+    <Sheet title={f.name} onClose={() => (ui.pick.value = null)}>
+      <PickList
+        items={f.opts}
+        label={(o) => o}
+        on={(o) => o === cur}
+        placeholder="ค้นหาตัวเลือก"
+        onPick={(o) => {
+          if (o === cur) delete k.fields[f.id];
+          else k.fields[f.id] = o;
+          log(k, 'field', { id: f.id });
+          ui.pick.value = null;
+          touch();
+        }}
+      />
+    </Sheet>
+  );
+}
+
+/**
+ * The card's properties as ONE vertical list (label | value): people, labels and date always, then each custom field
+ * with a value, then "+ ฟิลด์" for the empty ones. A click anywhere on a row opens its picker or editor right under it.
+ */
+function PropList({ b, k }: { b: Board; k: Card }) {
   const [more, setMore] = useState(false);
-  if (!b.fields.length) return null;
+  const pk = ui.pick.value;
   const editing = ui.field.value;
+  const ds = dueState(k);
   const stop = () => {
     ui.field.value = null;
     touch();
   };
-  const row = (f: Field) => {
+  /** A row whose whole area is a button (a stretched overlay); `value` only shows, clicks fall through to the overlay. */
+  const prow = (
+    key: string,
+    name: string,
+    value: ComponentChildren,
+    onOpen: () => void,
+    extra?: ComponentChildren,
+    pop?: ComponentChildren,
+  ) => (
+    <div key={key} class="tk-pwrap">
+      <div class="tk-prow">
+        <button type="button" class="tk-rowbtn" aria-label={name} onClick={onOpen} />
+        <span class="tk-pname">{name}</span>
+        <span class="tk-pval">{value}</span>
+        {extra}
+      </div>
+      {pop && (
+        <div class="tk-pop" role="dialog" aria-label={name}>
+          {pop}
+        </div>
+      )}
+    </div>
+  );
+  // a dropdown floats over the content: an outside press or Esc closes it
+  useEffect(() => {
+    if (!pk || !/^(who|lbs|dates|field:)/.test(pk)) return;
+    const down = (e: Event) => {
+      const t = e.target as Element;
+      if (!t.closest('.tk-pop') && !t.closest('.tk-rowbtn')) ui.pick.value = null;
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      ui.pick.value = null;
+    };
+    document.addEventListener('pointerdown', down);
+    document.addEventListener('keydown', key, true);
+    return () => {
+      document.removeEventListener('pointerdown', down);
+      document.removeEventListener('keydown', key, true);
+    };
+  }, [pk]);
+  const none = <span class="tk-muted">ยังไม่มี</span>;
+  const toggle = (id: string) => () => {
+    ui.field.value = null;
+    ui.pick.value = pk === id ? null : id;
+  };
+  const fieldRow = (f: Field) => {
     const t = valueText(f, k);
     const open = () => {
+      ui.pick.value = null;
       ui.field.value = f.id;
       touch();
     };
-    return (
-      <div key={f.id} class="tk-prow">
-        <span class="tk-pname">{f.name}</span>
-        {editing === f.id ? (
+    if (f.type === 'drop')
+      return prow(
+        f.id,
+        f.name,
+        t || <span class="tk-muted">—</span>,
+        () => {
+          ui.field.value = null;
+          ui.pick.value = pk === `field:${f.id}` ? null : `field:${f.id}`;
+        },
+        undefined,
+        pk === `field:${f.id}` && <DropPick f={f} k={k} />,
+      );
+    if (editing === f.id)
+      return (
+        <div key={f.id} class="tk-prow editing">
+          <span class="tk-pname">{f.name}</span>
           <FieldEdit f={f} k={k} done={stop} />
-        ) : f.type === 'check' ? (
-          <button
-            type="button"
-            class="tk-pval"
-            aria-pressed={t === '✓'}
-            onClick={() => {
-              if (k.fields[f.id] === true) delete k.fields[f.id];
-              else k.fields[f.id] = true;
-              log(k, 'field', { id: f.id });
-              touch();
-            }}
-          >
-            {t || '—'}
-          </button>
-        ) : t && isUrl(t) ? (
-          <span class="tk-pval tk-purl">
-            <a href={t} target="_blank" rel="noopener noreferrer" title={t}>
-              {t}
-            </a>
-            <button type="button" class="tk-lnk" aria-label={`แก้ ${f.name}`} onClick={open}>
-              <Icon name="pencil" />
-            </button>
-          </span>
-        ) : (
-          <button type="button" class={`tk-pval${t ? '' : ' empty'}`} title={t} onClick={open}>
-            {t || '—'}
-          </button>
-        )}
-      </div>
-    );
+        </div>
+      );
+    if (f.type === 'check')
+      return prow(f.id, f.name, t || <span class="tk-muted">—</span>, () => {
+        if (k.fields[f.id] === true) delete k.fields[f.id];
+        else k.fields[f.id] = true;
+        log(k, 'field', { id: f.id });
+        touch();
+      });
+    if (t && isUrl(t))
+      return prow(
+        f.id,
+        f.name,
+        <a href={t} target="_blank" rel="noopener noreferrer" title={t}>
+          {t}
+        </a>,
+        open,
+        <button type="button" class="tk-lnk tk-pedit" aria-label={`แก้ ${f.name}`} onClick={open}>
+          <Icon name="pencil" />
+        </button>,
+      );
+    return prow(f.id, f.name, t || <span class="tk-muted">—</span>, open);
   };
   const filled = b.fields.filter((f) => valueText(f, k));
   const empty = b.fields.filter((f) => !valueText(f, k));
   return (
     <div class="tk-props">
-      {filled.map(row)}
-      {(more || (editing && empty.some((f) => f.id === editing))) && empty.map(row)}
-      {empty.length > 0 && (
+      {prow(
+        'who',
+        'คนรับผิดชอบ',
+        k.who.length ? (
+          <span class="tk-wrap">
+            {k.who.map((w) => (
+              <span key={w} class="tk-tag">
+                <Av name={w} size="sm" />
+                {w}
+              </span>
+            ))}
+          </span>
+        ) : (
+          none
+        ),
+        toggle('who'),
+        undefined,
+        pk === 'who' && <WhoPick b={b} k={k} />,
+      )}
+      {prow(
+        'lbs',
+        'ป้าย',
+        k.lbs.length ? (
+          <span class="tk-wrap">
+            {k.lbs.map((id) => {
+              const l = labelOf(b, id);
+              return l && <Lb key={id} name={l.name} color={l.color} />;
+            })}
+          </span>
+        ) : (
+          none
+        ),
+        toggle('lbs'),
+        undefined,
+        pk === 'lbs' && <LabelPick b={b} k={k} />,
+      )}
+      {prow(
+        'dates',
+        'วันที่',
+        k.start || k.due ? (
+          <span class={`tk-chip due ${ds}`}>
+            <Icon name="calendar" />
+            {k.start ? `${fmt(k.start)} – ` : ''}
+            {k.due ? `${fmt(k.due)}${k.dueTime ? ` ${k.dueTime}` : ''}` : ''}
+            {ds === 'late' ? ' · เลยกำหนด' : ds === 'soon' ? ' · ใกล้ครบ' : ds === 'done' ? ' · เสร็จแล้ว' : ''}
+          </span>
+        ) : (
+          none
+        ),
+        toggle('dates'),
+        undefined,
+        pk === 'dates' && <DatesPick k={k} />,
+      )}
+      {filled.map(fieldRow)}
+      {(more || empty.some((f) => f.id === editing || `field:${f.id}` === pk)) && empty.map(fieldRow)}
+      {b.fields.length > 0 && empty.length > 0 && (
         <button type="button" class="tk-add" aria-expanded={more} onClick={() => setMore(!more)}>
           + ฟิลด์
         </button>
@@ -1214,7 +1346,6 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
   };
   const col = b.cols.find((c) => c.id === k.col);
   const pos = b.cards.filter((x) => x.col === k.col).indexOf(k) + 1;
-  const ds = dueState(k);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the backdrop closes it; Escape is handled by the dialog
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes the preview card
@@ -1305,90 +1436,7 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
             </button>{' '}
             · ลำดับที่ {pos}
           </p>
-          <div class="tk-trio">
-            <div class="tk-tcol">
-              <h6>คนรับผิดชอบ</h6>
-              <div class="tk-row">
-                {k.who.map((w) => (
-                  <button
-                    key={w}
-                    type="button"
-                    class="tk-tag"
-                    aria-label={`คนรับผิดชอบ ${w}`}
-                    onClick={() => (ui.pick.value = 'who')}
-                  >
-                    <Av name={w} size="sm" />
-                    {w}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  class={k.who.length ? 'tk-chip' : 'tk-add'}
-                  aria-label="เพิ่มคน"
-                  onClick={() => (ui.pick.value = pk === 'who' ? null : 'who')}
-                >
-                  {k.who.length ? '+' : '+ เพิ่ม'}
-                </button>
-              </div>
-            </div>
-            <div class="tk-tcol">
-              <h6>ป้าย</h6>
-              <div class="tk-row">
-                {k.lbs.map((id) => {
-                  const l = labelOf(b, id);
-                  return (
-                    l && (
-                      <button
-                        key={id}
-                        type="button"
-                        class="tk-lbtn"
-                        aria-label={`ป้าย ${l.name}`}
-                        onClick={() => (ui.pick.value = 'lbs')}
-                      >
-                        <Lb name={l.name} color={l.color} />
-                      </button>
-                    )
-                  );
-                })}
-                <button
-                  type="button"
-                  class={k.lbs.length ? 'tk-chip' : 'tk-add'}
-                  aria-label="เพิ่มป้าย"
-                  onClick={() => (ui.pick.value = pk === 'lbs' ? null : 'lbs')}
-                >
-                  {k.lbs.length ? '+' : '+ เพิ่ม'}
-                </button>
-              </div>
-            </div>
-            <div class="tk-tcol">
-              <h6>วันที่</h6>
-              <div class="tk-row">
-                {k.start || k.due ? (
-                  <button
-                    type="button"
-                    class={`tk-chip due ${ds}`}
-                    aria-label="วันที่ของการ์ด"
-                    onClick={() => (ui.pick.value = pk === 'dates' ? null : 'dates')}
-                  >
-                    <Icon name="calendar" />
-                    {k.start ? `${fmt(k.start)} – ` : ''}
-                    {k.due ? `${fmt(k.due)}${k.dueTime ? ` ${k.dueTime}` : ''}` : ''}
-                    {ds === 'late' ? ' · เลยกำหนด' : ds === 'soon' ? ' · ใกล้ครบ' : ds === 'done' ? ' · เสร็จแล้ว' : ''}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    class="tk-add"
-                    aria-label="เพิ่มวันที่"
-                    onClick={() => (ui.pick.value = pk === 'dates' ? null : 'dates')}
-                  >
-                    + เพิ่ม
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-          <FieldList b={b} k={k} />
+          <PropList b={b} k={k} />
           <div class="tk-row tk-adds">
             {PICKS.map(([id, t]) => (
               <button
@@ -1402,9 +1450,6 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
               </button>
             ))}
           </div>
-          {pk === 'who' && <WhoPick b={b} k={k} />}
-          {pk === 'lbs' && <LabelPick b={b} k={k} />}
-          {pk === 'dates' && <DatesPick k={k} />}
           {pk === 'cover' && <CoverPick k={k} />}
           {pk === 'move' && <MovePick b={b} k={k} />}
           {pk === 'attach' && <AttachPick k={k} />}
