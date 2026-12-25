@@ -1,16 +1,18 @@
-import { signal } from '@preact/signals';
-import { useState } from 'preact/hooks';
+import { effect, signal } from '@preact/signals';
+import { useEffect, useState } from 'preact/hooks';
+import type { HouseSession } from '../../lib/house';
 import { Icon, Modal } from '../common';
 import '../../styles/tasks.css';
 import { CardDetail, FieldInput, fieldText } from './CardDetail';
 import {
-  archived,
-  archivedCols,
+  BOARD_SETS,
   type Board,
-  blank,
+  bind,
   boards,
   type Card,
-  clone,
+  canAdmin,
+  canDelete,
+  canEdit,
   colName,
   coverUrl,
   dueState,
@@ -20,29 +22,28 @@ import {
   findBoard,
   fmt,
   fmtTs,
+  folded,
+  hits,
   isAdmin,
   isMember,
   isMine,
   type Label,
   labelOf,
-  log,
   ME,
   memberIds,
   NO_FILTER,
-  newBoard,
-  nextItem,
-  OPS,
-  PEOPLE,
+  nameOf,
+  people,
   placeCard,
-  search,
-  storage,
-  touch,
-  uid,
+  tk,
   useRev,
+  views,
   visible,
+  withDetail,
 } from './data';
-import { Av, Avs, Check, Drop, Inline, Lb, PickList, Sheet, StorageBar, say, ui } from './parts';
+import { Av, Avs, Check, Drop, Inline, Lb, PickList, Sheet, say, ui } from './parts';
 
+const n = (id: string) => Number(id);
 let dragCard: string | null = null;
 let dragCol: string | null = null;
 const over = signal<{ col: string; id: string | null; after: boolean } | null>(null);
@@ -51,8 +52,8 @@ const over = signal<{ col: string; id: string | null; after: boolean } | null>(n
 function CardFront({ b, k }: { b: Board; k: Card }) {
   useRev(); // a component that reads signals skips a redraw when its props are the same objects
   const ds = dueState(k);
-  const done = k.ck.filter((x) => x.d).length;
-  const next = nextItem(k);
+  const [done, total] = k.ckN;
+  const edit = canEdit(b);
   const front = b.fields.filter((f) => f.front && fieldText(f, k));
   const drop = over.value;
   const line = drop?.id === k.id;
@@ -63,7 +64,7 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
         <button
           type="button"
           class={`tk-kc full${k.done ? ' isdone' : ''}`}
-          draggable
+          draggable={edit}
           style={{ background: k.cover.type === 'img' ? `center/cover url("${coverUrl(k.cover)}")` : k.cover.val }}
           onClick={() => (ui.open.value = k.id)}
           onDragStart={() => (dragCard = k.id)}
@@ -79,7 +80,7 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
       {/* biome-ignore lint/a11y/noStaticElementInteractions: a draggable card; its title is the button */}
       <div
         class={`tk-kc${k.done ? ' isdone' : ''}`}
-        draggable
+        draggable={edit}
         data-card={k.id}
         onDragStart={(e) => {
           dragCard = k.id;
@@ -97,7 +98,7 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
           over.value = { col: k.col, id: k.id, after: e.clientY > r.top + r.height / 2 };
         }}
         onDrop={(e) => {
-          if (!dragCard) return;
+          if (!dragCard || !edit) return;
           e.preventDefault();
           e.stopPropagation();
           placeCard(b, dragCard, k.col, k.id, !!over.value?.after);
@@ -124,11 +125,8 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
             type="button"
             class={`tk-cbx${k.done ? ' on' : ''}`}
             aria-label={k.done ? 'ทำเครื่องหมายว่ายังไม่เสร็จ' : 'ทำเครื่องหมายว่าเสร็จ'}
-            onClick={() => {
-              k.done = !k.done;
-              log(k, 'done', { done: k.done });
-              touch();
-            }}
+            disabled={!edit}
+            onClick={() => tk().editCard(n(k.id), { done: !k.done })}
           >
             {k.done && <Icon name="check" />}
           </button>
@@ -145,12 +143,6 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
             ))}
           </span>
         )}
-        {next && (
-          <span class={`tk-next due ${dueState({ due: next.due ?? '', done: false })}`}>
-            <Icon name="check" /> {next.t} · {next.who ? `${next.who} · ` : ''}
-            {next.due ? fmt(next.due) : ''}
-          </span>
-        )}
         <span class="tk-meta">
           {k.due && (
             <span class={`tk-m due ${ds}`}>
@@ -158,17 +150,17 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
               {fmt(k.due)}
             </span>
           )}
-          {k.desc && <Icon name="note" />}
-          {k.ck.length > 0 && (
-            <span class={`tk-m${done === k.ck.length ? ' ok' : ''}`}>
+          {k.hasDesc && <Icon name="note" />}
+          {total > 0 && (
+            <span class={`tk-m${done === total ? ' ok' : ''}`}>
               <Icon name="check" />
-              {done}/{k.ck.length}
+              {done}/{total}
             </span>
           )}
-          {k.com.length > 0 && (
+          {k.comN > 0 && (
             <span class="tk-m">
               <Icon name="chat" />
-              {k.com.length}
+              {k.comN}
             </span>
           )}
           {k.att.length > 0 && (
@@ -197,24 +189,14 @@ function TemplateMenu({ b, col, close }: { b: Board; col: string; close: () => v
               type="button"
               class="tk-pitem tk-pmain"
               onClick={() => {
-                const c = clone(t);
-                c.id = uid('k');
-                c.col = col;
-                c.createdAt = Date.now();
-                c.activeAt = Date.now();
-                c.createdBy = ME;
-                c.tpl = false;
-                c.pos = '';
-                c.log = [{ by: ME, kind: 'fromtpl', data: { title: t.title }, at: Date.now() }];
-                b.cards.push(c);
+                tk().addCard(n(col), t.title, undefined, n(t.id));
                 close();
-                touch();
               }}
             >
               <span class="tk-t2">
                 {t.title}
                 <small>
-                  {t.ck.length ? `เช็กลิสต์ ${t.ck.length} ข้อ · ` : ''}
+                  {t.ckN[1] ? `เช็กลิสต์ ${t.ckN[1]} ข้อ · ` : ''}
                   {t.lbs.length ? `ป้าย ${t.lbs.length}` : 'ไม่มีป้าย'}
                 </small>
               </span>
@@ -232,6 +214,7 @@ function Column({ b, c, f }: { b: Board; c: Board['cols'][number]; f: Filter }) 
   useRev();
   const [adding, setAdding] = useState<string | null>(null);
   const [tpl, setTpl] = useState(false);
+  const edit = canEdit(b);
   const list = b.cards.filter((k) => k.col === c.id);
   const shown = list.filter((k) => visible(k, f) && (!f.who.includes(ME) || f.who.length > 1 || isMine(k)));
   const drop = over.value;
@@ -245,12 +228,18 @@ function Column({ b, c, f }: { b: Board; c: Board['cols'][number]; f: Filter }) 
       }}
       onDrop={(e) => {
         e.preventDefault();
+        if (!edit) return;
         if (dragCol) {
           const from = b.cols.findIndex((x) => x.id === dragCol);
-          const m = b.cols.splice(from, 1)[0];
-          if (m) b.cols.splice(b.cols.indexOf(c) + (from < b.cols.indexOf(c) ? 1 : 0), 0, m);
+          const to = b.cols.indexOf(c);
+          if (from >= 0 && from !== to) {
+            // the list goes after the neighbour that ends up before it
+            const rest = b.cols.filter((x) => x.id !== dragCol);
+            const at = rest.indexOf(c) + (from < to ? 0 : -1);
+            const after = at < 0 ? null : (rest[at] as Board['cols'][number]).id;
+            tk().send({ t: 'tk.list.move', id: n(dragCol), after: after === null ? null : n(after) });
+          }
           dragCol = null;
-          touch();
         } else if (dragCard) {
           placeCard(b, dragCard, c.id, null, true);
           dragCard = null;
@@ -258,23 +247,21 @@ function Column({ b, c, f }: { b: Board; c: Board['cols'][number]; f: Filter }) 
         }
       }}
     >
-      <h4 draggable onDragStart={() => (dragCol = c.id)} title="ลากหัวคอลัมน์เพื่อย้ายคอลัมน์">
+      <h4 draggable={edit} onDragStart={() => (dragCol = c.id)} title="ลากหัวคอลัมน์เพื่อย้ายคอลัมน์">
         <span class="tk-grip" aria-hidden="true">
           ⋮⋮
         </span>
         <Inline
           id={`col:${c.id}`}
           value={c.name}
-          onSave={(v) => {
-            c.name = v;
-            touch();
-          }}
+          onSave={(v) => tk().send({ t: 'tk.list.edit', id: n(c.id), name: v })}
         />
         <small>{list.length}</small>
         <span class="tk-sp" />
         <button
           type="button"
           class="icon-btn"
+          disabled={!edit}
           aria-label={`เมนูคอลัมน์ ${c.name}`}
           onClick={() => (ui.dialog.value = { kind: 'col', col: c.id })}
         >
@@ -292,9 +279,8 @@ function Column({ b, c, f }: { b: Board; c: Board['cols'][number]; f: Filter }) 
               class="tk-addform"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (adding.trim()) b.cards.push(blank(c.id, adding.trim()));
+                if (adding.trim()) tk().addCard(n(c.id), adding.trim());
                 setAdding(null);
-                touch();
               }}
             >
               <input
@@ -311,14 +297,16 @@ function Column({ b, c, f }: { b: Board; c: Board['cols'][number]; f: Filter }) 
               </button>
             </form>
           ) : (
-            <div class="tk-addrow">
-              <button type="button" class="tk-add" onClick={() => setAdding('')}>
-                + เพิ่มการ์ด
-              </button>
-              <button type="button" class="tk-add" aria-expanded={tpl} onClick={() => setTpl(!tpl)}>
-                สร้างจากเทมเพลต
-              </button>
-            </div>
+            edit && (
+              <div class="tk-addrow">
+                <button type="button" class="tk-add" onClick={() => setAdding('')}>
+                  + เพิ่มการ์ด
+                </button>
+                <button type="button" class="tk-add" aria-expanded={tpl} onClick={() => setTpl(!tpl)}>
+                  สร้างจากเทมเพลต
+                </button>
+              </div>
+            )
           )}
           {tpl && <TemplateMenu b={b} col={c.id} close={() => setTpl(false)} />}
         </>
@@ -347,7 +335,7 @@ function FilterPanel({
         <legend>คำค้น และคน</legend>
         <input
           class="tk-in"
-          placeholder="คำในชื่อหรือรายละเอียด ใส่หลายคำได้"
+          placeholder="คำในชื่อการ์ด ใส่หลายคำได้"
           aria-label="คำค้นในบอร์ด"
           value={f.q}
           onInput={(e) => set({ q: e.currentTarget.value })}
@@ -358,7 +346,7 @@ function FilterPanel({
             key={m}
             label={
               <>
-                <Av name={m} size="sm" /> {m}
+                <Av name={m} size="sm" /> {nameOf(m)}
               </>
             }
             on={f.who.includes(m)}
@@ -451,7 +439,7 @@ const searchCount = () => filterCount(ui.sf.value) + (ui.sboard.value ? 1 : 0);
 
 function SearchFilter() {
   const one = findBoard(ui.sboard.value);
-  const members = one ? memberIds(one) : [...new Set(boards.value.flatMap(memberIds))];
+  const members = one ? memberIds(one) : people();
   const labels = one ? one.labels : globalLabels();
   return (
     <div class="tk-sfilter">
@@ -480,16 +468,17 @@ function SearchFilter() {
 }
 
 function Results() {
+  useRev();
   const n = searchCount();
   const f = ui.sf.value;
-  const hits = search(ui.gq.value.trim()).filter(
+  const list = hits().filter(
     (h) => (!ui.sboard.value || h.bb.id === ui.sboard.value) && visible(h.c, forBoard(f, h.bb, !ui.sboard.value)),
   );
   return (
     <div class="tk-gres">
       <div class="tk-row tk-between">
         <b>
-          ผลค้นหา {hits.length} การ์ด{' '}
+          ผลค้นหา {list.length} การ์ด{' '}
           {ui.sboard.value ? `ในบอร์ด ${findBoard(ui.sboard.value)?.name ?? ''}` : 'จากทุกบอร์ดที่คุณอยู่'}
           {n > 0 && ` · ใช้ตัวกรอง ${n}`}
         </b>
@@ -529,21 +518,8 @@ function Results() {
         </span>
       </div>
       {ui.sfOpen.value && <SearchFilter />}
-      <div class="tk-row">
-        {OPS.map(([o, t]) => (
-          <button
-            key={o}
-            type="button"
-            class="tk-chip sm"
-            title={t}
-            onClick={() => (ui.gq.value = `${ui.gq.value} ${o}`.trim())}
-          >
-            {o} <small>{t}</small>
-          </button>
-        ))}
-      </div>
-      {!hits.length && <p class="tk-empty">ไม่พบการ์ด ลองคำอื่น หรือเอาบางเงื่อนไขออก</p>}
-      {hits.map(({ bb, c, arch }) => (
+      {!list.length && <p class="tk-empty">ไม่พบการ์ด ลองคำอื่น หรือเอาบางเงื่อนไขออก</p>}
+      {list.map(({ bb, c }) => (
         <button
           key={c.id}
           type="button"
@@ -551,8 +527,7 @@ function Results() {
           onClick={() => {
             ui.board.value = bb.id;
             ui.gq.value = '';
-            if (arch) ui.dialog.value = { kind: 'archive' };
-            else ui.open.value = c.id;
+            ui.open.value = c.id;
           }}
         >
           <span class={`tk-cbx${c.done ? ' on' : ''}`}>{c.done && <Icon name="check" />}</span>
@@ -560,7 +535,6 @@ function Results() {
             <b>{c.title}</b>
             <small>
               {bb.name} · {colName(bb, c.col)}
-              {arch ? ' · ในคลัง' : ''}
               {c.due ? ` · ครบ ${fmt(c.due)}` : ''}
             </small>
           </span>
@@ -577,33 +551,10 @@ function Results() {
   );
 }
 
-function MyItems({ b }: { b: Board }) {
-  const items = b.cards.flatMap((k) => k.ck.map((it) => ({ k, it })).filter(({ it }) => !it.d && it.who === ME));
-  if (!items.length) return null;
-  return (
-    <div class="tk-mine">
-      <b>รายการเช็กลิสต์ที่มอบให้คุณ {items.length}</b>
-      {items
-        .sort((a, c) => (a.it.due ?? '9999').localeCompare(c.it.due ?? '9999'))
-        .map(({ k, it }) => (
-          <button key={`${k.id}${it.t}`} type="button" class="tk-gitem" onClick={() => (ui.open.value = k.id)}>
-            <span class="tk-cbx" />
-            <span class="tk-t2">
-              <b>{it.t}</b>
-              <small>
-                {k.title} · {colName(b, k.col)}
-              </small>
-            </span>
-            {it.due && <span class={`tk-m due ${dueState({ due: it.due, done: false })}`}>{fmt(it.due)}</span>}
-          </button>
-        ))}
-    </div>
-  );
-}
-
 type SortKey = 'title' | 'col' | 'due' | 'created';
 /** The table view: a row per card, every cell edited in place; sort by a header, the same filter applies. */
 function TableView({ b, f }: { b: Board; f: Filter }) {
+  const edit = canEdit(b);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'col', dir: 1 });
   const rows = b.cards
     .filter((k) => visible(k, f) && (!f.who.includes(ME) || f.who.length > 1 || isMine(k)))
@@ -657,25 +608,14 @@ function TableView({ b, f }: { b: Board; f: Filter }) {
                   type="button"
                   class={`tk-cbx${k.done ? ' on' : ''}`}
                   aria-label="ทำเครื่องหมายว่าเสร็จ"
-                  onClick={() => {
-                    k.done = !k.done;
-                    log(k, 'done', { done: k.done });
-                    touch();
-                  }}
+                  disabled={!edit}
+                  onClick={() => tk().editCard(n(k.id), { done: !k.done })}
                 >
                   {k.done && <Icon name="check" />}
                 </button>
               </td>
               <td class="tk-tname">
-                <Inline
-                  id={`row:${k.id}`}
-                  value={k.title}
-                  onSave={(v) => {
-                    log(k, 'rename', { title: v });
-                    k.title = v;
-                    touch();
-                  }}
-                />
+                <Inline id={`row:${k.id}`} value={k.title} onSave={(v) => tk().editCard(n(k.id), { title: v })} />
                 <button type="button" class="tk-lnk" onClick={() => (ui.open.value = k.id)}>
                   เปิด
                 </button>
@@ -685,6 +625,7 @@ function TableView({ b, f }: { b: Board; f: Filter }) {
                   class="tk-in sm"
                   aria-label="คอลัมน์"
                   value={k.col}
+                  disabled={!edit}
                   onChange={(e) => {
                     placeCard(b, k.id, e.currentTarget.value, null, true);
                   }}
@@ -703,15 +644,11 @@ function TableView({ b, f }: { b: Board; f: Filter }) {
                       key={m}
                       label={
                         <>
-                          <Av name={m} size="sm" /> {m}
+                          <Av name={m} size="sm" /> {nameOf(m)}
                         </>
                       }
                       on={k.who.includes(m)}
-                      set={(v) => {
-                        k.who = v ? [...k.who, m] : k.who.filter((w) => w !== m);
-                        log(k, 'assign', { uid: m });
-                        touch();
-                      }}
+                      set={(v) => tk().editCard(n(k.id), { who: v ? [...k.who, m] : k.who.filter((w) => w !== m) })}
                     />
                   ))}
                 </Drop>
@@ -737,10 +674,11 @@ function TableView({ b, f }: { b: Board; f: Filter }) {
                       key={l.id}
                       label={<Lb name={l.name} color={l.color} />}
                       on={k.lbs.includes(l.id)}
-                      set={(v) => {
-                        k.lbs = v ? [...k.lbs, l.id] : k.lbs.filter((x) => x !== l.id);
-                        touch();
-                      }}
+                      set={(v) =>
+                        tk().editCard(n(k.id), {
+                          lbs: (v ? [...k.lbs, l.id] : k.lbs.filter((x) => x !== l.id)).map(Number),
+                        })
+                      }
                     />
                   ))}
                 </Drop>
@@ -751,11 +689,8 @@ function TableView({ b, f }: { b: Board; f: Filter }) {
                   type="date"
                   aria-label="วันครบกำหนด"
                   value={k.due}
-                  onChange={(e) => {
-                    k.due = e.currentTarget.value;
-                    log(k, 'due', { due: k.due });
-                    touch();
-                  }}
+                  disabled={!edit}
+                  onChange={(e) => tk().editCard(n(k.id), { due: e.currentTarget.value })}
                 />
               </td>
               {b.fields.map((fl) => (
@@ -774,6 +709,9 @@ function TableView({ b, f }: { b: Board; f: Filter }) {
 
 function FieldEditor({ b }: { b: Board }) {
   const close = () => (ui.dialog.value = null);
+  const admin = canAdmin(b);
+  const edit = (f: Field, p: Record<string, unknown>) => tk().send({ t: 'tk.field.edit', id: n(f.id), ...p });
+  const TYPES = { text: 'ข้อความ', number: 'ตัวเลข', date: 'วันที่', check: 'ช่องติ๊ก', drop: 'ตัวเลือก' } as const;
   return (
     <Sheet
       title={`ฟิลด์ของบอร์ด ${b.name}`}
@@ -789,73 +727,62 @@ function FieldEditor({ b }: { b: Board }) {
           <input
             class="tk-in"
             aria-label="ชื่อฟิลด์"
-            value={f.name}
-            onInput={(e) => {
-              f.name = e.currentTarget.value;
-              touch();
-            }}
+            defaultValue={f.name}
+            disabled={!admin}
+            onChange={(e) => e.currentTarget.value.trim() && edit(f, { name: e.currentTarget.value.trim() })}
           />
-          <select
-            class="tk-in sm"
-            aria-label="ชนิดฟิลด์"
-            value={f.type}
-            onChange={(e) => {
-              f.type = e.currentTarget.value as Field['type'];
-              touch();
-            }}
-          >
-            <option value="text">ข้อความ</option>
-            <option value="number">ตัวเลข</option>
-            <option value="date">วันที่</option>
-            <option value="check">ช่องติ๊ก</option>
-            <option value="drop">ตัวเลือก</option>
-          </select>
+          <span class="tk-faint">{TYPES[f.type]}</span>
           {f.type === 'drop' && (
             <input
               class="tk-in"
               aria-label="ตัวเลือก คั่นด้วยจุลภาค"
               placeholder="ตัวเลือก คั่นด้วย ,"
-              value={f.opts.join(', ')}
-              onChange={(e) => {
-                f.opts = e.currentTarget.value
-                  .split(',')
-                  .map((x) => x.trim())
-                  .filter(Boolean);
-                touch();
-              }}
+              defaultValue={f.opts.join(', ')}
+              disabled={!admin}
+              onChange={(e) =>
+                edit(f, {
+                  opts: e.currentTarget.value
+                    .split(',')
+                    .map((x) => x.trim())
+                    .filter(Boolean),
+                })
+              }
             />
           )}
-          <Check
-            label="โชว์หน้าการ์ด"
-            on={f.front}
-            set={(v) => {
-              f.front = v;
-              touch();
-            }}
-          />
-          <button
-            type="button"
-            class="tk-lnk"
-            onClick={() => {
-              b.fields = b.fields.filter((x) => x !== f);
-              touch();
-            }}
-          >
-            ลบ
-          </button>
+          <Check label="โชว์หน้าการ์ด" on={f.front} set={(v) => admin && edit(f, { front: v })} />
+          {admin && (
+            <button type="button" class="tk-lnk" onClick={() => tk().send({ t: 'tk.field.del', id: n(f.id) })}>
+              ลบ
+            </button>
+          )}
         </div>
       ))}
-      <button
-        type="button"
-        class="btn sm"
-        onClick={() => {
-          b.fields.push({ id: uid('f'), name: 'ฟิลด์ใหม่', type: 'text', opts: [], front: false, pos: '' });
-          touch();
-        }}
-      >
-        + เพิ่มฟิลด์
-      </button>
-      <p class="tk-hint">ฟิลด์เป็นของทั้งบอร์ด ทุกการ์ดกรอกได้ที่หลังการ์ดและในมุมมองตาราง ติ๊ก "โชว์หน้าการ์ด" เพื่อให้เห็นในคอลัมน์</p>
+      {admin ? (
+        <div class="tk-row">
+          <select class="tk-in sm" id="tk-newtype" aria-label="ชนิดฟิลด์ใหม่">
+            {Object.entries(TYPES).map(([k, t]) => (
+              <option key={k} value={k}>
+                {t}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            class="btn sm"
+            onClick={() => {
+              const type = (document.getElementById('tk-newtype') as HTMLSelectElement | null)?.value ?? 'text';
+              tk().send({ t: 'tk.field.add', board: n(b.id), name: 'ฟิลด์ใหม่', type });
+            }}
+          >
+            + เพิ่มฟิลด์
+          </button>
+        </div>
+      ) : (
+        <p class="tk-hint">เฉพาะผู้ดูแลบอร์ดเพิ่มหรือแก้ฟิลด์ได้</p>
+      )}
+      <p class="tk-hint">
+        ฟิลด์เป็นของทั้งบอร์ด ทุกการ์ดกรอกได้ที่หลังการ์ดและในมุมมองตาราง ติ๊ก "โชว์หน้าการ์ด" เพื่อให้เห็นในคอลัมน์ ชนิดของฟิลด์เปลี่ยนไม่ได้หลังสร้าง
+      </p>
     </Sheet>
   );
 }
@@ -864,13 +791,6 @@ function ColMenu({ b, c }: { b: Board; c: Board['cols'][number] }) {
   const close = () => (ui.dialog.value = null);
   const list = b.cards.filter((k) => k.col === c.id);
   const [confirm, setConfirm] = useState(false);
-  const sortBy = (fn: (a: Card, z: Card) => number, t: string) => {
-    const rest = b.cards.filter((k) => k.col !== c.id);
-    b.cards = [...rest, ...list.sort(fn)];
-    say(`เรียงตาม${t}แล้ว`);
-    close();
-    touch();
-  };
   return (
     <Sheet title={`คอลัมน์ ${c.name}`} onClose={close}>
       <div class="tk-mlist">
@@ -883,39 +803,16 @@ function ColMenu({ b, c }: { b: Board; c: Board['cols'][number] }) {
         >
           เปลี่ยนชื่อ
         </button>
-        <button type="button" onClick={() => sortBy((a, z) => a.title.localeCompare(z.title, 'th'), 'ชื่อ')}>
-          เรียงตามชื่อ ก–ฮ
-        </button>
-        <button
-          type="button"
-          onClick={() => sortBy((a, z) => (a.due || '9999').localeCompare(z.due || '9999'), 'วันครบกำหนด')}
-        >
-          เรียงตามวันครบกำหนด
-        </button>
-        <button type="button" onClick={() => sortBy((a, z) => z.createdAt - a.createdAt, 'วันที่สร้าง')}>
-          เรียงตามวันที่สร้าง (ใหม่สุดก่อน)
-        </button>
         <button
           type="button"
           onClick={() => {
-            c.collapsed = !c.collapsed;
+            const f = new Set(folded.value);
+            if (!f.delete(c.id)) f.add(c.id);
+            folded.value = f;
             close();
-            touch();
           }}
         >
           {c.collapsed ? 'ขยายคอลัมน์' : 'ย่อคอลัมน์'}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            const id = uid('c');
-            b.cols.splice(b.cols.indexOf(c) + 1, 0, { id, name: `${c.name} (สำเนา)`, pos: '' });
-            for (const k of list) b.cards.push({ ...clone(k), id: uid('k'), col: id });
-            close();
-            touch();
-          }}
-        >
-          คัดลอกคอลัมน์
         </button>
         <button type="button" onClick={() => setConfirm(true)}>
           เก็บการ์ดทั้งหมดเข้าคลัง
@@ -923,29 +820,12 @@ function ColMenu({ b, c }: { b: Board; c: Board['cols'][number] }) {
         <button
           type="button"
           onClick={() => {
-            const at = Date.now();
-            c.archivedAt = at;
-            for (const k of list) k.archivedAt = at;
-            archivedCols.push({ b: b.id, col: c, cards: list });
-            b.cols = b.cols.filter((x) => x !== c);
-            b.cards = b.cards.filter((k) => k.col !== c.id);
+            tk().send({ t: 'tk.list.archive', id: n(c.id) });
             say(`เก็บคอลัมน์ “${c.name}” เข้าคลังแล้ว นำกลับได้ในคลัง`);
             close();
-            touch();
           }}
         >
           เก็บทั้งคอลัมน์เข้าคลัง
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            if (list.length) return say('ย้ายหรือเก็บการ์ดออกก่อนจึงลบคอลัมน์ได้');
-            b.cols = b.cols.filter((x) => x !== c);
-            close();
-            touch();
-          }}
-        >
-          ลบคอลัมน์
         </button>
       </div>
       {confirm && (
@@ -955,13 +835,8 @@ function ColMenu({ b, c }: { b: Board; c: Board['cols'][number] }) {
             type="button"
             class="btn sm primary"
             onClick={() => {
-              for (const k of list) {
-                k.archivedAt = Date.now();
-                archived.push({ b: b.id, k });
-              }
-              b.cards = b.cards.filter((k) => k.col !== c.id);
+              for (const k of list) tk().send({ t: 'tk.card.archive', id: n(k.id) });
               close();
-              touch();
             }}
           >
             เก็บ
@@ -979,12 +854,8 @@ function ColMenu({ b, c }: { b: Board; c: Board['cols'][number] }) {
           onChange={(e) => {
             const to = e.currentTarget.value;
             if (!to) return;
-            for (const k of list) {
-              k.col = to;
-              log(k, 'movedcol');
-            }
+            for (const k of list) tk().send({ t: 'tk.card.move', id: n(k.id), list: n(to) });
             close();
-            touch();
           }}
         >
           <option value="">เลือกคอลัมน์…</option>
@@ -1006,45 +877,34 @@ function ArchiveBox({ b }: { b: Board }) {
   const close = () => (ui.dialog.value = null);
   const [tab, setTab] = useState<'cards' | 'lists'>('cards');
   const [q, setQ] = useState('');
-  const [ask, setAsk] = useState<object | null>(null);
-  const cards = search(`${q} is:archived`).filter((h) => h.bb.id === b.id);
-  const lists = archivedCols.filter((a) => a.b === b.id && a.col.name.toLowerCase().includes(q.toLowerCase().trim()));
-  const nCards = archived.filter((a) => a.b === b.id).length;
-  const nLists = archivedCols.filter((a) => a.b === b.id).length;
-  const when = (k: Card) => k.archivedAt ?? 0;
+  const [ask, setAsk] = useState<string | null>(null);
+  useEffect(() => {
+    tk().loadArchive(n(b.id));
+  }, [b.id]);
+  const edit = canEdit(b);
+  const word = q.trim().toLowerCase();
+  const cards = (b.archive?.cards ?? []).filter((c) => c.title.toLowerCase().includes(word));
+  const lists = (b.archive?.cols ?? []).filter((c) => c.name.toLowerCase().includes(word));
+  const again = () => tk().loadArchive(n(b.id));
   const restoreCard = (k: Card) => {
-    const a = archived.find((x) => x.k === k);
-    if (!a) return;
-    archived.splice(archived.indexOf(a), 1);
-    delete k.archivedAt;
-    // its list may be archived or gone: then it returns to the first list
-    if (!b.cols.some((c) => c.id === k.col)) k.col = b.cols[0]?.id ?? k.col;
-    b.cards.push(k);
-    log(k, 'restored');
+    tk().send({ t: 'tk.card.restore', id: n(k.id) });
     say(`นำการ์ด “${k.title}” กลับแล้ว`);
-    touch();
+    again();
   };
   const deleteCard = (k: Card) => {
-    const a = archived.find((x) => x.k === k);
-    if (a) archived.splice(archived.indexOf(a), 1);
+    tk().send({ t: 'tk.card.del', id: n(k.id) });
     setAsk(null);
     say('ลบการ์ดถาวรแล้ว');
-    touch();
   };
-  const restoreList = (a: (typeof archivedCols)[number]) => {
-    archivedCols.splice(archivedCols.indexOf(a), 1);
-    delete a.col.archivedAt;
-    for (const k of a.cards) delete k.archivedAt;
-    b.cols.push(a.col);
-    b.cards.push(...a.cards);
-    say(`นำคอลัมน์ “${a.col.name}” กลับพร้อมการ์ด ${a.cards.length} ใบแล้ว`);
-    touch();
+  const restoreList = (c: Board['cols'][number]) => {
+    tk().send({ t: 'tk.list.restore', id: n(c.id) });
+    say(`นำคอลัมน์ “${c.name}” กลับพร้อมการ์ดแล้ว`);
+    again();
   };
-  const deleteList = (a: (typeof archivedCols)[number]) => {
-    archivedCols.splice(archivedCols.indexOf(a), 1);
+  const deleteList = (c: Board['cols'][number]) => {
+    tk().send({ t: 'tk.list.del', id: n(c.id) });
     setAsk(null);
     say('ลบคอลัมน์ถาวรแล้ว');
-    touch();
   };
   return (
     <Sheet
@@ -1059,16 +919,16 @@ function ArchiveBox({ b }: { b: Board }) {
       <div class="tk-row tk-between">
         <fieldset class="tk-seg" aria-label="ประเภทในคลัง">
           <button type="button" aria-pressed={tab === 'cards'} onClick={() => setTab('cards')}>
-            การ์ด {nCards}
+            การ์ด {b.archive ? b.archive.cards.length : ''}
           </button>
           <button type="button" aria-pressed={tab === 'lists'} onClick={() => setTab('lists')}>
-            คอลัมน์ {nLists}
+            คอลัมน์ {b.archive ? b.archive.cols.length : ''}
           </button>
         </fieldset>
         <label class="tk-search">
           <Icon name="search" />
           <input
-            placeholder={tab === 'cards' ? 'ค้นในคลัง เช่น @ตุ่น label:API' : 'ค้นชื่อคอลัมน์ในคลัง'}
+            placeholder={tab === 'cards' ? 'ค้นชื่อการ์ดในคลัง' : 'ค้นชื่อคอลัมน์ในคลัง'}
             aria-label="ค้นในคลัง"
             value={q}
             onInput={(e) => setQ(e.currentTarget.value)}
@@ -1078,15 +938,15 @@ function ArchiveBox({ b }: { b: Board }) {
       {tab === 'cards' &&
         (cards.length ? (
           <div class="tk-plist">
-            {cards.map(({ c }) => (
+            {cards.map((c) => (
               <div key={c.id} class="tk-pitem tk-arch">
                 <span class="tk-t2">
                   <b>{c.title}</b>
                   <small>
-                    {b.name} · {colName(b, c.col) || 'คอลัมน์ที่ถูกเก็บ'} · เก็บเมื่อ {fmtTs(when(c))}
+                    {b.name} · {colName(b, c.col) || 'คอลัมน์ที่ถูกเก็บ'} · เก็บเมื่อ {fmtTs(c.archivedAt ?? 0)}
                   </small>
                 </span>
-                {ask === c ? (
+                {ask === `k${c.id}` ? (
                   <span class="tk-confirm" role="alert">
                     ลบ “{c.title}” ถาวร? กู้คืนไม่ได้
                     <button type="button" class="btn sm danger" onClick={() => deleteCard(c)}>
@@ -1098,12 +958,16 @@ function ArchiveBox({ b }: { b: Board }) {
                   </span>
                 ) : (
                   <>
-                    <button type="button" class="tk-lnk" onClick={() => restoreCard(c)}>
-                      นำกลับ
-                    </button>
-                    <button type="button" class="tk-lnk danger" onClick={() => setAsk(c)}>
-                      ลบถาวร
-                    </button>
+                    {edit && (
+                      <button type="button" class="tk-lnk" onClick={() => restoreCard(c)}>
+                        นำกลับ
+                      </button>
+                    )}
+                    {canDelete(b, c) && (
+                      <button type="button" class="tk-lnk danger" onClick={() => setAsk(`k${c.id}`)}>
+                        ลบถาวร
+                      </button>
+                    )}
                   </>
                 )}
               </div>
@@ -1115,18 +979,18 @@ function ArchiveBox({ b }: { b: Board }) {
       {tab === 'lists' &&
         (lists.length ? (
           <div class="tk-plist">
-            {lists.map((a) => (
-              <div key={a.col.id} class="tk-pitem tk-arch">
+            {lists.map((c) => (
+              <div key={c.id} class="tk-pitem tk-arch">
                 <span class="tk-t2">
-                  <b>{a.col.name}</b>
+                  <b>{c.name}</b>
                   <small>
-                    {b.name} · การ์ดในคอลัมน์ {a.cards.length} ใบ · เก็บเมื่อ {fmtTs(a.col.archivedAt ?? 0)}
+                    {b.name} · เก็บเมื่อ {fmtTs(c.archivedAt ?? 0)}
                   </small>
                 </span>
-                {ask === a ? (
+                {ask === `c${c.id}` ? (
                   <span class="tk-confirm" role="alert">
-                    ลบคอลัมน์ “{a.col.name}” กับการ์ด {a.cards.length} ใบถาวร?
-                    <button type="button" class="btn sm danger" onClick={() => deleteList(a)}>
+                    ลบคอลัมน์ “{c.name}” กับการ์ดในนั้นถาวร?
+                    <button type="button" class="btn sm danger" onClick={() => deleteList(c)}>
                       ลบถาวร
                     </button>
                     <button type="button" class="btn sm" onClick={() => setAsk(null)}>
@@ -1135,12 +999,16 @@ function ArchiveBox({ b }: { b: Board }) {
                   </span>
                 ) : (
                   <>
-                    <button type="button" class="tk-lnk" onClick={() => restoreList(a)}>
-                      นำกลับ
-                    </button>
-                    <button type="button" class="tk-lnk danger" onClick={() => setAsk(a)}>
-                      ลบถาวร
-                    </button>
+                    {edit && (
+                      <button type="button" class="tk-lnk" onClick={() => restoreList(c)}>
+                        นำกลับ
+                      </button>
+                    )}
+                    {canAdmin(b) && (
+                      <button type="button" class="tk-lnk danger" onClick={() => setAsk(`c${c.id}`)}>
+                        ลบถาวร
+                      </button>
+                    )}
                   </>
                 )}
               </div>
@@ -1149,13 +1017,18 @@ function ArchiveBox({ b }: { b: Board }) {
         ) : (
           <p class="tk-empty">{q ? 'ไม่พบคอลัมน์ในคลังที่ตรงกับคำค้น' : 'ยังไม่มีคอลัมน์ในคลัง'}</p>
         ))}
-      <p class="tk-hint">ของในคลังไม่หาย ค้นได้ทั้งในนี้และในช่องค้นหารวมด้วย is:archived นำกลับได้ทุกเมื่อ ลบถาวรได้เฉพาะจากที่นี่</p>
+      <p class="tk-hint">
+        ของในคลังไม่หาย นำกลับได้ทุกเมื่อ ลบถาวรได้จากที่นี่เท่านั้น (การ์ด: ผู้ดูแลบอร์ดหรือคนสร้างการ์ด · คอลัมน์: ผู้ดูแลบอร์ด)
+      </p>
     </Sheet>
   );
 }
 
 function MembersBox({ b }: { b: Board }) {
   const close = () => (ui.dialog.value = null);
+  const admin = canAdmin(b);
+  const set = (uid: string, role: 'admin' | 'member' | 'none') =>
+    tk().send({ t: 'tk.board.member', board: n(b.id), uid, role });
   return (
     <Sheet
       title={`คนในบอร์ด ${b.name}`}
@@ -1167,27 +1040,40 @@ function MembersBox({ b }: { b: Board }) {
       }
     >
       <PickList
-        items={[...PEOPLE]}
-        label={(m) => m}
+        items={people()}
+        label={(m) => nameOf(m)}
         on={(m) => isMember(b, m)}
         lead={(m) => <Av name={m} />}
-        tail={(m) => <small>{isAdmin(b, m) ? 'ผู้ดูแลบอร์ด' : isMember(b, m) ? 'สมาชิก' : ''}</small>}
+        tail={(m) =>
+          isMember(b, m) ? (
+            admin && m !== ME ? (
+              <button type="button" class="tk-lnk" onClick={() => set(m, isAdmin(b, m) ? 'member' : 'admin')}>
+                {isAdmin(b, m) ? 'ผู้ดูแลบอร์ด · ทำเป็นสมาชิก' : 'สมาชิก · ทำเป็นผู้ดูแล'}
+              </button>
+            ) : (
+              <small>{isAdmin(b, m) ? 'ผู้ดูแลบอร์ด' : 'สมาชิก'}</small>
+            )
+          ) : null
+        }
         placeholder="ค้นหาคนในบ้าน"
         onPick={(m) => {
-          if (m === ME) return;
-          b.members = isMember(b, m)
-            ? b.members.filter((x) => x.uid !== m)
-            : [...b.members, { uid: m, role: 'member' }];
-          touch();
+          if (!admin || m === ME) return;
+          set(m, isMember(b, m) ? 'none' : 'member');
         }}
       />
-      <p class="tk-hint">สมาชิก: เพิ่ม แก้ ย้ายการ์ด · ผู้ดูแลบอร์ด: แก้คอลัมน์ ป้าย เชิญคน ลบบอร์ด คนที่ไม่อยู่ในบอร์ดจะไม่เห็นบอร์ดนี้</p>
+      <p class="tk-hint">
+        {admin ? '' : 'เฉพาะผู้ดูแลบอร์ดเชิญหรือเอาคนออกได้ · '}
+        สมาชิก: เพิ่ม แก้ ย้ายการ์ด · ผู้ดูแลบอร์ด: แก้ชื่อบอร์ด ฟิลด์ เชิญคน ลบบอร์ด คนที่ไม่อยู่ในบอร์ดจะไม่เห็นบอร์ดนี้ (ยกเว้นบอร์ดที่เปิดให้ทั้งบ้านเห็น)
+      </p>
     </Sheet>
   );
 }
 
 function BoardSettings({ b }: { b: Board }) {
   const close = () => (ui.dialog.value = null);
+  const admin = canAdmin(b);
+  const [ask, setAsk] = useState(false);
+  const edit = (p: Record<string, unknown>) => tk().send({ t: 'tk.board.edit', board: n(b.id), ...p });
   return (
     <Sheet
       title={`ตั้งค่าบอร์ด ${b.name}`}
@@ -1208,83 +1094,100 @@ function BoardSettings({ b }: { b: Board }) {
         <button
           type="button"
           class="btn sm"
-          onClick={() => {
-            b.templates.length ? undefined : undefined;
-            say(`มีเทมเพลตการ์ด ${b.templates.length} ใบ เปิดการ์ดแล้วกด "ทำเป็นเทมเพลต" เพื่อเพิ่ม`);
-          }}
+          onClick={() => say(`มีเทมเพลตการ์ด ${b.templates.length} ใบ เปิดการ์ดแล้วกด "ทำเป็นเทมเพลต" เพื่อเพิ่ม`)}
         >
           เทมเพลตการ์ด ({b.templates.length})
         </button>
       </div>
-      <h6>ที่เก็บไฟล์ของบ้าน</h6>
-      <StorageBar admin />
+      {canEdit(b) && (
+        <div class="tk-row">
+          <Check
+            label="ติดตามบอร์ดนี้ (แจ้งเมื่อมีการ์ดใหม่)"
+            on={b.watch}
+            set={(v) => tk().send({ t: 'tk.board.watch', board: n(b.id), on: v })}
+          />
+        </div>
+      )}
+      {admin && (
+        <>
+          <label class="tk-field">
+            ใครเห็นบอร์ด
+            <select class="tk-in" value={b.vis} onChange={(e) => edit({ vis: e.currentTarget.value })}>
+              <option value="members">เฉพาะคนในบอร์ด</option>
+              <option value="house">ทุกคนในบ้านเห็น แก้ได้เฉพาะคนในบอร์ด</option>
+            </select>
+          </label>
+          <Check label="ใช้บอร์ดนี้เป็นเทมเพลตของบอร์ด" on={b.tpl} set={(v) => edit({ tpl: v })} />
+        </>
+      )}
       <div class="tk-row">
-        <small>ลองดูตอนเต็ม:</small>
         <button
           type="button"
-          class="tk-chip sm"
+          class="btn sm"
           onClick={() => {
-            storage.value = { ...storage.value, usedMB: 1900 };
+            tk().copyBoard(n(b.id), `${b.name} (สำเนา)`, false);
+            close();
+            ui.board.value = null;
           }}
         >
-          บ้านใกล้เต็ม 93%
+          ทำสำเนาโครงบอร์ด
         </button>
-        <button
-          type="button"
-          class="tk-chip sm"
-          onClick={() => {
-            storage.value = { ...storage.value, usedMB: 2040 };
-          }}
-        >
-          บ้านเต็ม
-        </button>
-        <button
-          type="button"
-          class="tk-chip sm"
-          onClick={() => {
-            storage.value = { ...storage.value, globalMB: 7300 };
-          }}
-        >
-          ระบบ 70%
-        </button>
-        <button
-          type="button"
-          class="tk-chip sm"
-          onClick={() => {
-            storage.value = { ...storage.value, globalMB: 9300 };
-          }}
-        >
-          ระบบ 90%
-        </button>
-        <button
-          type="button"
-          class="tk-chip sm"
-          onClick={() => {
-            storage.value = { ...storage.value, globalMB: 9800 };
-          }}
-        >
-          ระบบหยุดรับ
-        </button>
-        <button
-          type="button"
-          class="tk-chip sm"
-          onClick={() => {
-            storage.value = { usedMB: 410, globalMB: 3174 };
-          }}
-        >
-          คืนค่า
-        </button>
+        {isMember(b, ME) && !admin && (
+          <button
+            type="button"
+            class="btn sm"
+            onClick={() => {
+              tk().send({ t: 'tk.board.leave', board: n(b.id) });
+              close();
+              ui.board.value = null;
+            }}
+          >
+            ออกจากบอร์ด
+          </button>
+        )}
+        {admin && !ask && (
+          <button type="button" class="btn sm danger" onClick={() => setAsk(true)}>
+            ลบบอร์ด
+          </button>
+        )}
       </div>
+      {ask && (
+        <div class="tk-confirm" role="alert">
+          ลบบอร์ด “{b.name}” พร้อมทุกการ์ดถาวร? กู้คืนไม่ได้
+          <button
+            type="button"
+            class="btn sm danger"
+            onClick={() => {
+              tk().send({ t: 'tk.board.del', board: n(b.id) });
+              close();
+              ui.board.value = null;
+            }}
+          >
+            ลบถาวร
+          </button>
+          <button type="button" class="btn sm" onClick={() => setAsk(false)}>
+            ยกเลิก
+          </button>
+        </div>
+      )}
     </Sheet>
   );
 }
 
+const GRADIENTS = [
+  'linear-gradient(135deg,#e9a23b,#e0745a)',
+  'linear-gradient(135deg,#3a8fd8,#9a62d6)',
+  'linear-gradient(135deg,#2c9d6a,#14a3a3)',
+  'linear-gradient(135deg,#d6458f,#9a62d6)',
+  'linear-gradient(135deg,#5b6472,#3a8fd8)',
+];
 function NewBoard() {
   const [name, setName] = useState('');
   const [tpl, setTpl] = useState('s0');
   const [vis, setVis] = useState<Board['vis']>('members');
-  const [members, setMembers] = useState<string[]>([ME]);
+  const [members, setMembers] = useState<string[]>([]);
   const close = () => (ui.dialog.value = null);
+  const from = tpl.startsWith('s') ? null : tpl;
   return (
     <Sheet
       title="สร้างบอร์ดใหม่"
@@ -1299,8 +1202,13 @@ function NewBoard() {
             class="btn sm primary"
             disabled={!name.trim()}
             onClick={() => {
-              const nb = newBoard(name.trim(), members, tpl, vis);
-              ui.board.value = nb.id;
+              if (from) tk().copyBoard(n(from), name.trim(), false);
+              else
+                tk().addBoard(
+                  name.trim(),
+                  { color: GRADIENTS[boards.value.length % GRADIENTS.length], vis, members },
+                  BOARD_SETS[tpl] ?? [],
+                );
               close();
             }}
           >
@@ -1324,29 +1232,36 @@ function NewBoard() {
           <option value="s0">รอทำ · กำลังทำ · รอตรวจ · เสร็จแล้ว</option>
           <option value="s1">ไอเดีย · กำลังทำ · เสร็จแล้ว</option>
           <option value="s2">ว่างเปล่า</option>
-          {boards.value.map((x) => (
-            <option key={x.id} value={x.id}>
-              เทมเพลต: โครงของบอร์ด {x.name} (คอลัมน์ ป้าย ฟิลด์ การ์ดเทมเพลต)
-            </option>
-          ))}
+          {boards.value
+            .filter((x) => x.role !== null)
+            .map((x) => (
+              <option key={x.id} value={x.id}>
+                เทมเพลต: โครงของบอร์ด {x.name} (คอลัมน์ ป้าย ฟิลด์ การ์ดเทมเพลต)
+              </option>
+            ))}
         </select>
       </label>
-      <h6>คนในบอร์ด ({members.length})</h6>
-      <PickList
-        items={[...PEOPLE]}
-        label={(m) => m}
-        on={(m) => members.includes(m)}
-        lead={(m) => <Av name={m} />}
-        placeholder="ค้นหาคนในบ้าน"
-        onPick={(m) => m !== ME && setMembers(members.includes(m) ? members.filter((x) => x !== m) : [...members, m])}
-      />
-      <label class="tk-field">
-        ใครเห็นบอร์ด
-        <select class="tk-in" value={vis} onChange={(e) => setVis(e.currentTarget.value as Board['vis'])}>
-          <option value="members">เฉพาะคนในบอร์ด</option>
-          <option value="house">ทุกคนในบ้านเห็น แก้ได้เฉพาะคนในบอร์ด</option>
-        </select>
-      </label>
+      {!from && (
+        <>
+          <h6>คนในบอร์ด ({members.length + 1})</h6>
+          <PickList
+            items={people().filter((m) => m !== ME)}
+            label={(m) => nameOf(m)}
+            on={(m) => members.includes(m)}
+            lead={(m) => <Av name={m} />}
+            placeholder="ค้นหาคนในบ้าน"
+            onPick={(m) => setMembers(members.includes(m) ? members.filter((x) => x !== m) : [...members, m])}
+          />
+          <label class="tk-field">
+            ใครเห็นบอร์ด
+            <select class="tk-in" value={vis} onChange={(e) => setVis(e.currentTarget.value as Board['vis'])}>
+              <option value="members">เฉพาะคนในบอร์ด</option>
+              <option value="house">ทุกคนในบ้านเห็น แก้ได้เฉพาะคนในบอร์ด</option>
+            </select>
+          </label>
+        </>
+      )}
+      {from && <p class="tk-hint">คัดลอกคอลัมน์ ป้าย ฟิลด์ และการ์ดเทมเพลต เชิญคนเข้าบอร์ดได้หลังสร้าง</p>}
     </Sheet>
   );
 }
@@ -1354,34 +1269,37 @@ function NewBoard() {
 function BoardView({ b }: { b: Board }) {
   useRev(); // a component that reads signals skips a redraw when its props are the same objects
   const f = ui.f.value;
-  const n = filterCount(f);
+  const n2 = filterCount(f);
   const mine = f.who.length === 1 && f.who[0] === ME;
-  const arch = archived.filter((a) => a.b === b.id).length + archivedCols.filter((a) => a.b === b.id).length;
   const d = ui.dialog.value;
-  const setView = (view: Board['view']) => {
-    b.view = view;
-    touch();
-  };
+  const admin = canAdmin(b);
+  const setView = (view: Board['view']) => (views.value = { ...views.value, [b.id]: view });
   return (
     <>
       <div class="tk-bar">
         <button type="button" class="tk-chip" onClick={() => (ui.board.value = null)}>
           ‹ บอร์ดทั้งหมด
         </button>
-        <Inline
-          id="board"
-          tag="b"
-          class="tk-ttl"
-          value={b.name}
-          onSave={(v) => {
-            b.name = v;
-            touch();
-          }}
-        />
+        {admin ? (
+          <Inline
+            id="board"
+            tag="b"
+            class="tk-ttl"
+            value={b.name}
+            onSave={(v) => tk().send({ t: 'tk.board.edit', board: n(b.id), name: v })}
+          />
+        ) : (
+          <b class="tk-ttl">{b.name}</b>
+        )}
         <Avs names={memberIds(b)} />
         <button type="button" class="tk-chip" onClick={() => (ui.dialog.value = { kind: 'members' })}>
-          <Icon name="userplus" /> เชิญคน
+          <Icon name="userplus" /> {admin ? 'เชิญคน' : 'คนในบอร์ด'}
         </button>
+        {b.role === null && (
+          <button type="button" class="tk-chip hot" onClick={() => tk().send({ t: 'tk.board.join', board: n(b.id) })}>
+            เข้าร่วมบอร์ด
+          </button>
+        )}
         <fieldset class="tk-seg" aria-label="มุมมอง">
           <button type="button" aria-pressed={b.view === 'board'} onClick={() => setView('board')}>
             <Icon name="grid" /> บอร์ด
@@ -1393,7 +1311,7 @@ function BoardView({ b }: { b: Board }) {
         <span class="tk-sp" />
         <SearchBox />
         <button type="button" class="tk-chip" onClick={() => (ui.dialog.value = { kind: 'archive' })}>
-          คลัง{arch ? ` · ${arch}` : ''}
+          คลัง
         </button>
         <button
           type="button"
@@ -1405,13 +1323,13 @@ function BoardView({ b }: { b: Board }) {
         </button>
         <button
           type="button"
-          class={`tk-chip${n ? ' hot' : ''}`}
+          class={`tk-chip${n2 ? ' hot' : ''}`}
           aria-pressed={ui.filterOpen.value}
           onClick={() => (ui.filterOpen.value = !ui.filterOpen.value)}
         >
-          <Icon name="list" /> ตัวกรอง{n ? ` · ${n}` : ''}
+          <Icon name="list" /> ตัวกรอง{n2 ? ` · ${n2}` : ''}
         </button>
-        {n > 0 && (
+        {n2 > 0 && (
           <button type="button" class="tk-chip" onClick={() => (ui.f.value = { ...NO_FILTER, mode: f.mode })}>
             ล้างตัวกรอง
           </button>
@@ -1425,6 +1343,7 @@ function BoardView({ b }: { b: Board }) {
           <Icon name="cog" />
         </button>
       </div>
+      {b.role === null && <p class="tk-hint">บอร์ดนี้เปิดให้ทุกคนในบ้านดู แก้ไขได้เฉพาะคนในบอร์ด กด "เข้าร่วมบอร์ด" เพื่อร่วมแก้</p>}
       {d?.kind === 'new' && <NewBoard />}
       {d?.kind === 'members' && <MembersBox b={b} />}
       {d?.kind === 'archive' && <ArchiveBox b={b} />}
@@ -1436,29 +1355,88 @@ function BoardView({ b }: { b: Board }) {
       {ui.filterOpen.value && (
         <FilterPanel f={ui.f.value} onChange={(v) => (ui.f.value = v)} members={memberIds(b)} labels={b.labels} />
       )}
-      {n > 0 && (
+      {n2 > 0 && (
         <p class="tk-hint">
           แสดง {b.cards.filter((k) => visible(k, f)).length} จาก {b.cards.length} การ์ด · ตัวกรองยังอยู่จนกว่าจะกดล้าง
         </p>
       )}
-      {mine && <MyItems b={b} />}
-      {b.view === 'table' ? (
+      {!b.loaded ? (
+        <p class="tk-empty">กำลังโหลดบอร์ด…</p>
+      ) : b.view === 'table' ? (
         <TableView b={b} f={f} />
       ) : (
         <div class="tk-cols">
           {b.cols.map((c) => (
             <Column key={c.id} b={b} c={c} f={f} />
           ))}
-          <button
-            type="button"
-            class="tk-newcol"
-            onClick={() => {
-              b.cols.push({ id: uid('c'), name: 'คอลัมน์ใหม่', pos: '' });
-              ui.editing.value = `col:${b.cols.at(-1)?.id}`;
-              touch();
-            }}
-          >
-            + เพิ่มคอลัมน์
+          {canEdit(b) && (
+            <button type="button" class="tk-newcol" onClick={() => tk().addList(n(b.id), 'คอลัมน์ใหม่')}>
+              + เพิ่มคอลัมน์
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+/** The text goes to the server a moment after the last key; the filters then narrow what comes back. */
+function askServer(q: string) {
+  clearTimeout(searchTimer);
+  const t = q.trim().slice(0, 100);
+  if (t) searchTimer = setTimeout(() => tk().search(t), 250);
+}
+function SearchBox() {
+  return (
+    <label class="tk-search">
+      <Icon name="search" />
+      <input
+        placeholder="ค้นทุกการ์ดทุกบอร์ด"
+        aria-label="ค้นทุกการ์ดทุกบอร์ด"
+        value={ui.gq.value}
+        onInput={(e) => {
+          ui.gq.value = e.currentTarget.value;
+          askServer(e.currentTarget.value);
+        }}
+      />
+    </label>
+  );
+}
+
+function BoardList() {
+  useRev();
+  const d = ui.dialog.value;
+  const list = tk().boards.value;
+  return (
+    <>
+      <div class="tk-bar">
+        <b class="tk-ttl">บอร์ดงาน</b>
+        <small>บอร์ดที่คุณอยู่ และบอร์ดที่เปิดให้ทั้งบ้านดู</small>
+        <span class="tk-sp" />
+        <SearchBox />
+      </div>
+      {d?.kind === 'new' && <NewBoard />}
+      {list === null ? (
+        <p class="tk-empty">กำลังโหลด…</p>
+      ) : (
+        <div class="tk-blist">
+          {boards.value.map((b) => (
+            <button
+              key={b.id}
+              type="button"
+              class="tk-bcard"
+              style={{ background: b.color }}
+              onClick={() => (ui.board.value = b.id)}
+            >
+              <span>{b.name}</span>
+              <small>
+                {b.count} การ์ด · {b.nMembers} คน{b.role === null ? ' · ดูอย่างเดียว' : ''}
+              </small>
+            </button>
+          ))}
+          <button type="button" class="tk-bcard new" onClick={() => (ui.dialog.value = { kind: 'new' })}>
+            + สร้างบอร์ดใหม่
           </button>
         </div>
       )}
@@ -1466,58 +1444,49 @@ function BoardView({ b }: { b: Board }) {
   );
 }
 
-function SearchBox() {
-  return (
-    <label class="tk-search">
-      <Icon name="search" />
-      <input
-        placeholder="ค้นทุกการ์ดทุกบอร์ด เช่น @มด due:week"
-        aria-label="ค้นทุกการ์ดทุกบอร์ด"
-        value={ui.gq.value}
-        onInput={(e) => (ui.gq.value = e.currentTarget.value)}
-      />
-    </label>
-  );
-}
-
-function BoardList() {
-  const d = ui.dialog.value;
-  return (
-    <>
-      <div class="tk-bar">
-        <b class="tk-ttl">บอร์ดงาน</b>
-        <small>เห็นเฉพาะบอร์ดที่คุณเป็นสมาชิก</small>
-        <span class="tk-sp" />
-        <SearchBox />
-      </div>
-      {d?.kind === 'new' && <NewBoard />}
-      <div class="tk-blist">
-        {boards.value.map((b) => (
-          <button
-            key={b.id}
-            type="button"
-            class="tk-bcard"
-            style={{ background: b.color }}
-            onClick={() => (ui.board.value = b.id)}
-          >
-            <span>{b.name}</span>
-            <small>
-              {b.cards.length} การ์ด · {b.members.length} คน
-            </small>
-          </button>
-        ))}
-        <button type="button" class="tk-bcard new" onClick={() => (ui.dialog.value = { kind: 'new' })}>
-          + สร้างบอร์ดใหม่
-        </button>
-      </div>
-    </>
-  );
-}
-
 function Body() {
   useRev();
-  const b = findBoard(ui.board.value);
-  const k = b?.cards.find((x) => x.id === ui.open.value);
+  const t = tk();
+  const bid = ui.board.value;
+  const cid = ui.open.value;
+  useEffect(() => {
+    t.loadBoards();
+  }, [t]);
+  // open the board on screen (and close the one before), and the open card
+  useEffect(() => {
+    if (!bid) return;
+    t.openBoard(n(bid));
+    return () => t.closeBoard(n(bid));
+  }, [t, bid]);
+  useEffect(() => {
+    if (!cid) return;
+    t.openCard(n(cid));
+    return () => t.closeCard();
+  }, [t, cid]);
+  // a board I just made or copied
+  useEffect(
+    () =>
+      effect(() => {
+        const id = t.created.value;
+        if (id === null) return;
+        t.created.value = null;
+        ui.board.value = String(id);
+      }),
+    [t],
+  );
+  useEffect(
+    () =>
+      effect(() => {
+        const code = t.error.value;
+        if (!code) return;
+        t.error.value = null;
+        say(ERRORS[code] ?? 'ทำรายการนี้ไม่ได้');
+      }),
+    [t],
+  );
+  const b = findBoard(bid);
+  const k0 = b?.cards.find((x) => x.id === cid) ?? b?.templates.find((x) => x.id === cid);
+  const k = k0 && withDetail(k0, t.detail.value);
   return (
     <div class="tk">
       {ui.gq.value ? (
@@ -1547,10 +1516,30 @@ function Body() {
   );
 }
 
-/** The task boards PREVIEW: a full-width panel like the board panel, all on fake in-memory data. */
-export function TaskBoards({ open, onClose }: { open: boolean; onClose: () => void }) {
+const ERRORS: Record<string, string> = {
+  tk_not_found: 'ไม่พบสิ่งนี้แล้ว อาจถูกลบไปก่อนหน้า',
+  tk_not_allowed: 'คุณไม่มีสิทธิ์ทำรายการนี้',
+  tk_limit: 'ถึงจำนวนสูงสุดที่ตั้งไว้แล้ว',
+  tk_bad_target: 'ปลายทางไม่ถูกต้อง',
+  tk_not_member: 'ต้องเป็นสมาชิกของบอร์ดก่อน',
+  tk_bad_field: 'ค่าของฟิลด์ไม่ถูกต้อง',
+};
+
+/** The task boards: a full-width panel like the board panel, on the house's own data. */
+export function TaskBoards({
+  open,
+  onClose,
+  house,
+  members,
+}: {
+  open: boolean;
+  onClose: () => void;
+  house: HouseSession;
+  members: { uid: string; name: string }[];
+}) {
+  bind(house.tasks, house.uid, members);
   return (
-    <Modal open={open} onClose={onClose} icon="check" title="งาน" sub="บอร์ดงานของทีม ตัวอย่างหน้าตา ข้อมูลในหน้านี้เป็นข้อมูลจำลอง">
+    <Modal open={open} onClose={onClose} icon="check" title="งาน" sub="บอร์ดงานของทีม">
       <Body />
     </Modal>
   );

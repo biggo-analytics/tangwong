@@ -2,7 +2,7 @@ import { signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../common';
-import { type Board, type Filter, LIMITS, NO_FILTER, ownerAlert, storage, whoColor } from './data';
+import { type Board, type Filter, NO_FILTER, nameOf, whoColor } from './data';
 
 /** What the preview screens share: where I am, what is open and the filter (kept like the real one will be). */
 export const ui = {
@@ -15,7 +15,9 @@ export const ui = {
   sf: signal<Filter>({ ...NO_FILTER }),
   sboard: signal(''),
   sfOpen: signal(false),
-  dialog: signal<{ kind: 'new' | 'members' | 'archive' | 'col' | 'fields' | 'tpl'; col?: string } | null>(null),
+  dialog: signal<{ kind: 'new' | 'members' | 'archive' | 'col' | 'fields' | 'tpl' | 'labels'; col?: string } | null>(
+    null,
+  ),
   editing: signal<string | null>(null),
   toast: signal(''),
   /** The inline picker open inside the card detail. */
@@ -27,10 +29,12 @@ export const say = (t: string) => {
   ui.toast.value = t;
 };
 
+/** A person's round avatar, from the uid (the name comes from the house roster). */
 export function Av({ name, size }: { name: string; size?: 'sm' }) {
+  const n = nameOf(name);
   return (
-    <span class={`tk-av${size ? ` ${size}` : ''}`} style={{ background: whoColor(name) }} title={name}>
-      {name.slice(0, 1)}
+    <span class={`tk-av${size ? ` ${size}` : ''}`} style={{ background: whoColor(name) }} title={n}>
+      {n.slice(0, 1)}
     </span>
   );
 }
@@ -188,36 +192,3 @@ export const Check = (p: {
 );
 
 export const boardOf = (id: string, list: Board[]) => list.find((b) => b.id === id);
-
-/** The house file storage: a bar, "ใช้ไป 0.4 / 2 GB", and a notice for the admin from 90% on. */
-export function StorageBar({ admin }: { admin?: boolean }) {
-  const { usedMB } = storage.value;
-  const g = ownerAlert();
-  const pct = Math.min(100, Math.round((usedMB / LIMITS.houseMB) * 100));
-  const gb = (mb: number) => (mb / 1024).toFixed(mb >= 10240 ? 0 : 1);
-  return (
-    <div class="tk-store">
-      <div class="tk-row tk-between">
-        <span>
-          ใช้ไป {gb(usedMB)} / {gb(LIMITS.houseMB)} GB
-        </span>
-        <small>{pct}%</small>
-      </div>
-      <div class={`tk-pbar${pct >= 90 ? ' warn' : ''}`} role="img" aria-label={`ใช้ที่เก็บไฟล์ของบ้านไป ${pct}%`}>
-        <i style={{ width: `${pct}%` }} />
-      </div>
-      {pct >= 90 && admin && <p class="tk-warn">ที่เก็บไฟล์ของบ้านใกล้เต็ม ลบไฟล์เก่าที่ไม่ใช้แล้วเพื่อให้ทุกคนแนบไฟล์ต่อได้</p>}
-      {admin && g.level > 0 && (
-        <div class={g.level === 90 ? 'tk-error' : 'tk-warn'} role="status">
-          <Icon name="bell" /> แจ้งเจ้าของระบบ ({g.level}%): {g.text}
-          <small> · ส่งเป็นรายการในกระดิ่ง (อีเมลเตือนเพิ่มได้ตอนทำจริง)</small>
-        </div>
-      )}
-      {storage.value.globalMB >= LIMITS.stopMB && <p class="tk-error">ระบบหยุดรับไฟล์ใหม่แล้ว (ถึง 9.5 GB) ไฟล์เดิมยังเปิดได้</p>}
-      <p class="tk-hint">
-        รูปและเอกสารไฟล์ละไม่เกิน {LIMITS.fileMB} MB (รูปถูกย่อในเบราว์เซอร์ก่อนอัปโหลด) · วิดีโอไม่เกิน {LIMITS.videoMB} MB · บ้านละ{' '}
-        {gb(LIMITS.houseMB)} GB
-      </p>
-    </div>
-  );
-}

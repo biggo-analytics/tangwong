@@ -2,103 +2,87 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../common';
 import {
-  archived,
-  attachError,
   type Board,
-  blank,
-  boards,
   type Card,
   COLORS,
   type Comment,
-  clone,
-  colName,
+  canAdmin,
+  canEdit,
   coverUrl,
   dueState,
   type Field,
   type FieldValue,
-  type FileMeta,
-  files,
-  findBoard,
   fmt,
-  IMG2,
-  isAdmin,
-  isMember,
+  fromWire,
   itemDue,
-  type Link,
   type LogEntry,
   labelOf,
-  log,
   logText,
   ME,
   memberIds,
-  newFileId,
+  nameOf,
   since,
-  touch,
-  uid,
+  tk,
+  toWire,
   useRev,
 } from './data';
-import { Av, Inline, Lb, PickList, Sheet, StorageBar, say, ui } from './parts';
+import { Av, Inline, Lb, PickList, Sheet, say, ui } from './parts';
+
+const n = (id: string) => Number(id);
 
 const md = (t: string) =>
-  t.split(/(@\S+)/g).map((p, i) =>
-    p.startsWith('@') ? (
-      <span key={`${i}${p}`} class="tk-mention">
-        {p}
-      </span>
-    ) : (
-      p
-    ),
-  );
+  fromWire(t)
+    .split(/(@\S+)/g)
+    .map((p, i) =>
+      p.startsWith('@') ? (
+        <span key={`${i}${p}`} class="tk-mention">
+          {p}
+        </span>
+      ) : (
+        p
+      ),
+    );
 
-/** A field value as the card back and the table edit it: text, number, date, tick box or a choice. */
-export function FieldInput({ f, k, onChange }: { f: Field; k: Card; onChange?: () => void }) {
+/** A field value as the table edits it: text, number, date, tick box or a choice (an empty value clears it). */
+export function FieldInput({ f, k, disabled }: { f: Field; k: Card; disabled?: boolean }) {
   const v = k.fields[f.id];
-  const set = (x: FieldValue) => {
-    k.fields[f.id] = x;
-    log(k, 'field', { id: f.id });
-    touch();
-    onChange?.();
-  };
+  const set = (x: FieldValue | null) => tk().setValue(n(k.id), n(f.id), x);
   if (f.type === 'check')
     return (
-      <input type="checkbox" aria-label={f.name} checked={v === true} onChange={(e) => set(e.currentTarget.checked)} />
+      <input
+        type="checkbox"
+        aria-label={f.name}
+        checked={v === true}
+        disabled={disabled}
+        onChange={(e) => set(e.currentTarget.checked ? true : null)}
+      />
     );
   if (f.type === 'drop')
     return (
-      <select class="tk-in" aria-label={f.name} value={String(v ?? '')} onChange={(e) => set(e.currentTarget.value)}>
+      <select
+        class="tk-in"
+        aria-label={f.name}
+        value={String(v ?? '')}
+        disabled={disabled}
+        onChange={(e) => set(e.currentTarget.value || null)}
+      >
         <option value="">—</option>
         {f.opts.map((o) => (
           <option key={o}>{o}</option>
         ))}
       </select>
     );
-  if (f.type === 'number')
-    return (
-      <input
-        class="tk-in"
-        aria-label={f.name}
-        type="number"
-        value={String(v ?? '')}
-        onChange={(e) => set(Number(e.currentTarget.value))}
-      />
-    );
-  if (f.type === 'date')
-    return (
-      <input
-        class="tk-in"
-        aria-label={f.name}
-        type="date"
-        value={String(v ?? '')}
-        onChange={(e) => set(e.currentTarget.value)}
-      />
-    );
   return (
     <input
       class="tk-in"
       aria-label={f.name}
-      type="text"
+      type={(f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text') as 'date'}
       value={String(v ?? '')}
-      onChange={(e) => set(e.currentTarget.value)}
+      disabled={disabled}
+      onChange={(e) => {
+        const raw = e.currentTarget.value.trim();
+        set(raw === '' ? null : f.type === 'number' ? Number(raw) : raw);
+      }}
     />
   );
 }
@@ -113,34 +97,20 @@ export function fieldText(f: Field, k: Card): string {
 }
 
 function WhoPick({ b, k }: { b: Board; k: Card }) {
+  const set = (who: string[]) => tk().editCard(n(k.id), { who });
   return (
     <Sheet title="คนรับผิดชอบ" onClose={() => (ui.pick.value = null)}>
       <PickList
         items={memberIds(b)}
-        label={(m) => m}
+        label={(m) => nameOf(m)}
         on={(m) => k.who.includes(m)}
         lead={(m) => <Av name={m} />}
         placeholder="ค้นหาสมาชิกบอร์ด"
-        onPick={(m) => {
-          if (k.who.includes(m)) k.who = k.who.filter((w) => w !== m);
-          else {
-            k.who.push(m);
-            log(k, 'assign', { uid: m });
-          }
-          touch();
-        }}
+        onPick={(m) => set(k.who.includes(m) ? k.who.filter((w) => w !== m) : [...k.who, m])}
       />
       <p class="tk-hint">เลือกได้หลายคน คนที่ไม่อยู่ในบอร์ดต้องเชิญเข้าบอร์ดก่อน</p>
       {!k.who.includes(ME) && (
-        <button
-          type="button"
-          class="btn sm"
-          onClick={() => {
-            k.who.push(ME);
-            log(k, 'assign', { uid: ME });
-            touch();
-          }}
-        >
+        <button type="button" class="btn sm" onClick={() => set([...k.who, ME])}>
           รับงานนี้เอง
         </button>
       )}
@@ -171,9 +141,7 @@ function LabelPick({ b, k }: { b: Board; k: Card }) {
                 type="button"
                 class="btn sm"
                 onClick={() => {
-                  b.labels = b.labels.filter((x) => x !== cur);
-                  for (const c of b.cards) c.lbs = c.lbs.filter((x) => x !== cur.id);
-                  touch();
+                  tk().send({ t: 'tk.label.del', id: n(cur.id) });
                   setEdit(null);
                 }}
               >
@@ -187,15 +155,8 @@ function LabelPick({ b, k }: { b: Board; k: Card }) {
               type="button"
               class="btn sm primary"
               onClick={() => {
-                if (cur) {
-                  cur.name = name;
-                  cur.color = color;
-                } else {
-                  const id = uid('l');
-                  b.labels.push({ id, name, color });
-                  k.lbs.push(id);
-                }
-                touch();
+                if (cur) tk().send({ t: 'tk.label.edit', id: n(cur.id), name: name.trim(), color });
+                else tk().send({ t: 'tk.label.add', board: n(b.id), name: name.trim(), color });
                 setEdit(null);
               }}
             >
@@ -240,10 +201,11 @@ function LabelPick({ b, k }: { b: Board; k: Card }) {
           </button>
         )}
         placeholder="ค้นหาป้าย"
-        onPick={(l) => {
-          k.lbs = k.lbs.includes(l.id) ? k.lbs.filter((i) => i !== l.id) : [...k.lbs, l.id];
-          touch();
-        }}
+        onPick={(l) =>
+          tk().editCard(n(k.id), {
+            lbs: (k.lbs.includes(l.id) ? k.lbs.filter((i) => i !== l.id) : [...k.lbs, l.id]).map(Number),
+          })
+        }
       />
       <button type="button" class="btn sm" onClick={() => open('new')}>
         + สร้างป้ายใหม่
@@ -268,9 +230,7 @@ function DatesPick({ k }: { k: Card }) {
             type="button"
             class="btn sm"
             onClick={() => {
-              k.start = '';
-              k.due = '';
-              touch();
+              tk().editCard(n(k.id), { start: '', due: '' });
               ui.pick.value = null;
             }}
           >
@@ -280,13 +240,7 @@ function DatesPick({ k }: { k: Card }) {
             type="button"
             class="btn sm primary"
             onClick={() => {
-              k.start = s;
-              k.due = d;
-              k.dueTime = tm;
-              k.rem = rem;
-              k.rep = rep;
-              log(k, 'due', { due: d });
-              touch();
+              tk().editCard(n(k.id), { start: s, due: d, dueTime: tm, rem, rep });
               ui.pick.value = null;
             }}
           >
@@ -330,93 +284,51 @@ function DatesPick({ k }: { k: Card }) {
   );
 }
 
+/** A cover is a picture from the card's attachments; attachments are not open yet, so only size and removal work. */
 function CoverPick({ k }: { k: Card }) {
   const size = k.cover?.size ?? 'half';
-  const set = (cover: Card['cover']) => {
-    k.cover = cover;
-    touch();
-  };
+  const set = (cover: Card['cover']) => tk().editCard(n(k.id), { cover });
   return (
-    <Sheet
-      title="ปกการ์ด"
-      onClose={() => (ui.pick.value = null)}
-      foot={
-        k.cover && (
+    <Sheet title="ปกการ์ด" onClose={() => (ui.pick.value = null)}>
+      {k.cover && (
+        <>
+          <fieldset class="tk-seg" aria-label="ขนาดปก">
+            {(['half', 'full'] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={size === v}
+                onClick={() => k.cover && set({ ...k.cover, size: v })}
+              >
+                {v === 'half' ? 'ครึ่งการ์ด' : 'เต็มการ์ด'}
+              </button>
+            ))}
+          </fieldset>
           <button type="button" class="btn sm" onClick={() => set(null)}>
             เอาปกออก
           </button>
-        )
-      }
-    >
-      <fieldset class="tk-seg" aria-label="ขนาดปก">
-        {(['half', 'full'] as const).map((v) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={size === v}
-            onClick={() => k.cover && set({ ...k.cover, size: v })}
-          >
-            {v === 'half' ? 'ครึ่งการ์ด' : 'เต็มการ์ด'}
-          </button>
-        ))}
-      </fieldset>
-      <div class="tk-swatches">
-        {COLORS.map((c) => (
-          <button
-            key={c}
-            type="button"
-            class={`tk-sw${k.cover?.val === c ? ' on' : ''}`}
-            style={{ background: c }}
-            aria-label={`ปกสี ${c}`}
-            onClick={() => set({ type: 'color', val: c, size })}
-          />
-        ))}
-      </div>
-      <div class="tk-swatches">
-        {k.att
-          .map((id) => files.get(id))
-          .filter((f): f is FileMeta => !!f && f.kind === 'img' && !!f.url)
-          .map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              class={`tk-thumb${k.cover?.val === f.id ? ' on' : ''}`}
-              style={{ backgroundImage: `url("${f.url}")` }}
-              aria-label={`ปกจาก ${f.name}`}
-              onClick={() => set({ type: 'img', val: f.id, size })}
-            />
-          ))}
-      </div>
+        </>
+      )}
+      <p class="tk-hint">เลือกรูปปกจากไฟล์แนบได้เมื่อแนบรูปได้ (เร็ว ๆ นี้)</p>
     </Sheet>
   );
 }
 
 function MovePick({ b, k }: { b: Board; k: Card }) {
-  const [bid, setBid] = useState(b.id);
   const [cid, setCid] = useState(k.col);
-  const bb = findBoard(bid) ?? b;
-  const col = bb.cols.some((c) => c.id === cid) ? cid : (bb.cols[0]?.id ?? '');
-  const n = bb.cards.filter((x) => x.col === col && x !== k).length;
-  const [pos, setPos] = useState(String(b.cards.filter((x) => x.col === k.col).indexOf(k) + 1));
+  const here = b.cards.filter((x) => x.col === k.col);
+  const [pos, setPos] = useState(String(here.findIndex((x) => x.id === k.id) + 1));
+  const rest = b.cards.filter((x) => x.col === cid && x.id !== k.id);
   const go = (where: 'top' | 'bottom' | 'pos') => {
-    const from = k.col;
-    b.cards.splice(b.cards.indexOf(k), 1);
-    k.col = col;
-    k.pos = '';
-    const same = bb.cards.filter((x) => x.col === col);
-    const p = where === 'top' ? 0 : where === 'bottom' ? same.length : Number(pos) - 1;
-    const at = same[p];
-    if (at) bb.cards.splice(bb.cards.indexOf(at), 0, k);
-    else bb.cards.push(k);
-    if (bb !== b) {
-      k.who = k.who.filter((w) => isMember(bb, w));
-      k.lbs = [];
-      ui.board.value = bb.id;
-      say(`ย้ายไปบอร์ด ${bb.name} แล้ว คนที่ไม่อยู่ในบอร์ดนั้นถูกเอาออกจากการ์ด`);
-    }
-    log(k, 'moved', { from, to: col, n: p + 1 });
+    const p = where === 'top' ? 0 : where === 'bottom' ? rest.length : Number(pos) - 1;
+    const before = rest[p - 1];
+    tk().send({
+      t: 'tk.card.move',
+      id: n(k.id),
+      list: n(cid),
+      ...(where === 'bottom' ? {} : { after: before ? n(before.id) : null }),
+    });
     ui.pick.value = null;
-    touch();
   };
   return (
     <Sheet
@@ -428,14 +340,9 @@ function MovePick({ b, k }: { b: Board; k: Card }) {
             type="button"
             class="btn sm"
             onClick={() => {
-              const c = clone(k);
-              c.id = uid('k');
-              c.title += ' (สำเนา)';
-              c.log = [{ by: ME, kind: 'copied', data: { title: k.title }, at: Date.now() }];
-              b.cards.splice(b.cards.indexOf(k) + 1, 0, c);
+              tk().send({ t: 'tk.card.copy', id: n(k.id), list: n(cid), title: `${k.title} (สำเนา)`.slice(0, 200) });
               ui.pick.value = null;
               say('คัดลอกการ์ดแล้ว');
-              touch();
             }}
           >
             คัดลอกแทน
@@ -448,19 +355,9 @@ function MovePick({ b, k }: { b: Board; k: Card }) {
     >
       <div class="tk-two">
         <label class="tk-field">
-          บอร์ด
-          <select class="tk-in" value={bid} onChange={(e) => setBid(e.currentTarget.value)}>
-            {boards.value.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label class="tk-field">
           คอลัมน์
-          <select class="tk-in" value={col} onChange={(e) => setCid(e.currentTarget.value)}>
-            {bb.cols.map((c) => (
+          <select class="tk-in" value={cid} onChange={(e) => setCid(e.currentTarget.value)}>
+            {b.cols.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -470,10 +367,10 @@ function MovePick({ b, k }: { b: Board; k: Card }) {
         <label class="tk-field">
           ลำดับ
           <select class="tk-in" value={pos} onChange={(e) => setPos(e.currentTarget.value)}>
-            {Array.from({ length: n + 1 }, (_, i) => (
+            {Array.from({ length: rest.length + 1 }, (_, i) => (
               <option key={`p${i}`} value={String(i + 1)}>
                 {i + 1}
-                {i === 0 ? ' (บนสุด)' : i === n ? ' (ล่างสุด)' : ''}
+                {i === 0 ? ' (บนสุด)' : i === rest.length ? ' (ล่างสุด)' : ''}
               </option>
             ))}
           </select>
@@ -492,163 +389,14 @@ function MovePick({ b, k }: { b: Board; k: Card }) {
   );
 }
 
-function AttachPick({ k }: { k: Card }) {
-  const [link, setLink] = useState('');
-  const [txt, setTxt] = useState('');
-  const [error, setError] = useState('');
-  const add = (a: Link) => {
-    k.links.push(a);
-    log(k, 'attachlink');
-    ui.pick.value = null;
-    touch();
-  };
-  const others = boards.value.flatMap((bb) => bb.cards.filter((c) => c !== k).map((c) => ({ bb, c })));
-  const hits = others.filter(({ c }) => !link || /^https?:/.test(link) || c.title.includes(link)).slice(0, 6);
+/** Files, pictures and links wait for the storage decision (ADR 0039): the layout stays, disabled. */
+function AttachPick() {
   return (
-    <Sheet
-      title="แนบ"
-      onClose={() => (ui.pick.value = null)}
-      foot={
-        <button
-          type="button"
-          class="btn sm primary"
-          onClick={() => {
-            if (!/^https:\/\//.test(link.trim())) return say('ลิงก์ต้องขึ้นต้นด้วย https://');
-            add({
-              kind: 'link',
-              url: link.trim(),
-              name:
-                txt.trim() ||
-                link
-                  .trim()
-                  .replace(/^https:\/\//, '')
-                  .split('/')[0] ||
-                link,
-            });
-          }}
-        >
-          แนบลิงก์
-        </button>
-      }
-    >
-      <label class="btn sm tk-file">
-        <Icon name="clip" /> เลือกไฟล์ (รูป วิดีโอ เอกสาร)
-        <input
-          type="file"
-          multiple
-          hidden
-          onChange={(e) => {
-            const picked = Array.from(e.currentTarget.files ?? []);
-            let n = 0;
-            for (const f of picked) {
-              const err = attachError(f);
-              if (err) {
-                setError(err);
-                continue;
-              }
-              const kind = f.type.startsWith('image/') ? 'img' : f.type.startsWith('video/') ? 'video' : 'file';
-              // the file becomes an opaque id on the card; its bytes belong to the later files ADR
-              const id = newFileId();
-              files.set(id, { id, kind, name: f.name, url: URL.createObjectURL(f), size: f.size });
-              k.att.push(id);
-              if (kind === 'img' && !k.cover) k.cover = { type: 'img', val: id, size: 'half' };
-              n++;
-            }
-            if (n) {
-              log(k, 'attach');
-              ui.pick.value = null;
-              touch();
-            }
-          }}
-        />
-      </label>
-      {error && (
-        <p class="tk-error" role="alert">
-          {error}
-        </p>
-      )}
-      <StorageBar />
-      <p class="tk-hint">วิดีโอเล่นในการ์ดได้เลย (ตัวอย่างนี้ยังไม่ได้อัปโหลดจริง)</p>
-      <input
-        class="tk-in"
-        placeholder="วางลิงก์ หรือพิมพ์ค้นการ์ด"
-        aria-label="ลิงก์หรือค้นการ์ด"
-        value={link}
-        onInput={(e) => setLink(e.currentTarget.value)}
-      />
-      <input
-        class="tk-in"
-        placeholder="ชื่อที่จะแสดง (ไม่ใส่ก็ได้)"
-        aria-label="ชื่อที่จะแสดง"
-        value={txt}
-        onInput={(e) => setTxt(e.currentTarget.value)}
-      />
-      <div class="tk-plist">
-        {hits.map(({ bb, c }) => (
-          <button
-            key={c.id}
-            type="button"
-            class="tk-pitem tk-pmain"
-            onClick={() => add({ kind: 'card', name: '', boardId: bb.id, cardId: c.id })}
-          >
-            <span class="tk-t2">
-              {c.title}
-              <small>
-                {bb.name} · {colName(bb, c.col)}
-              </small>
-            </span>
-          </button>
-        ))}
-      </div>
-    </Sheet>
-  );
-}
-
-function SharePick({ b, k }: { b: Board; k: Card }) {
-  return (
-    <Sheet
-      title="แชร์การ์ด"
-      onClose={() => (ui.pick.value = null)}
-      foot={
-        <button
-          type="button"
-          class="btn sm primary"
-          onClick={() => {
-            ui.pick.value = null;
-            say('ส่งเข้าแชทแล้ว');
-          }}
-        >
-          ส่ง
-        </button>
-      }
-    >
-      <button
-        type="button"
-        class="btn sm"
-        onClick={() => {
-          navigator.clipboard?.writeText(`/h/บ้านเรา/งาน/${b.id}/${k.id}`).catch(() => undefined);
-          ui.pick.value = null;
-          say('คัดลอกลิงก์แล้ว เปิดลิงก์จะเข้าบ้านแล้วเปิดการ์ดนี้ทันที');
-        }}
-      >
-        <Icon name="link" /> คัดลอกลิงก์การ์ด
+    <Sheet title="แนบ" onClose={() => (ui.pick.value = null)}>
+      <button type="button" class="btn sm tk-file" disabled>
+        <Icon name="clip" /> เลือกไฟล์ (รูป วิดีโอ เอกสาร) · เร็ว ๆ นี้
       </button>
-      <label class="tk-field">
-        หรือส่งเข้าแชท
-        <select class="tk-in">
-          <option># ทั่วไป</option>
-          <option># settlement</option>
-          <option>แชทส่วนตัว: ตุ่น</option>
-        </select>
-      </label>
-      <div class="tk-chatcard">
-        <b>{k.title}</b>
-        <small>
-          {b.name} · {colName(b, k.col)}
-          {k.due ? ` · ครบ ${fmt(k.due)}` : ''}
-        </small>
-      </div>
-      <p class="tk-hint">คนที่ไม่อยู่ในบอร์ดจะเห็นแค่ "การ์ดในบอร์ดที่คุณไม่ได้อยู่"</p>
+      <p class="tk-hint">การแนบไฟล์และรูปจะเปิดให้ใช้เร็ว ๆ นี้</p>
     </Sheet>
   );
 }
@@ -656,7 +404,10 @@ function SharePick({ b, k }: { b: Board; k: Card }) {
 function Checklist({ b, k }: { b: Board; k: Card }) {
   const [text, setText] = useState('');
   const [split, setSplit] = useState<number | null>(null);
+  const [hide, setHide] = useState(false);
+  const edit = canEdit(b);
   const done = k.ck.filter((x) => x.d).length;
+  const item = (id: string, p: Record<string, unknown>) => tk().send({ t: 'tk.item.edit', id: n(id), ...p });
   return (
     <div>
       {k.ck.length > 0 && (
@@ -665,33 +416,30 @@ function Checklist({ b, k }: { b: Board; k: Card }) {
         </div>
       )}
       {k.ck.map((it, i) => {
-        if (k.hideDone && it.d) return null;
+        if (hide && it.d) return null;
         const ds = itemDue(it);
         return (
-          <div key={`${i}${it.t}`} class={`tk-ck${it.d ? ' done' : ''}`}>
+          <div key={it.id} class={`tk-ck${it.d ? ' done' : ''}`}>
             <input
               type="checkbox"
               aria-label={it.t}
               checked={it.d}
-              onChange={(e) => {
-                it.d = e.currentTarget.checked;
-                k.activeAt = Date.now();
-                touch();
-              }}
+              disabled={!edit}
+              onChange={(e) => item(it.id, { done: e.currentTarget.checked })}
             />
             <span class="tk-ck-t">{it.t}</span>
             <select
               class="tk-in sm"
               aria-label={`คนรับผิดชอบ ${it.t}`}
               value={it.who ?? ''}
-              onChange={(e) => {
-                it.who = e.currentTarget.value || undefined;
-                touch();
-              }}
+              disabled={!edit}
+              onChange={(e) => item(it.id, { who: e.currentTarget.value || null })}
             >
               <option value="">ไม่มีคน</option>
               {memberIds(b).map((m) => (
-                <option key={m}>{m}</option>
+                <option key={m} value={m}>
+                  {nameOf(m)}
+                </option>
               ))}
             </select>
             <input
@@ -699,14 +447,14 @@ function Checklist({ b, k }: { b: Board; k: Card }) {
               type="date"
               aria-label={`วันครบ ${it.t}`}
               value={it.due ?? ''}
-              onChange={(e) => {
-                it.due = e.currentTarget.value || undefined;
-                touch();
-              }}
+              disabled={!edit}
+              onChange={(e) => item(it.id, { due: e.currentTarget.value || null })}
             />
-            <button type="button" class="tk-lnk" onClick={() => setSplit(split === i ? null : i)}>
-              แยกเป็นการ์ด
-            </button>
+            {edit && (
+              <button type="button" class="tk-lnk" onClick={() => setSplit(split === i ? null : i)}>
+                แยกเป็นการ์ด
+              </button>
+            )}
             {split === i && (
               <div class="tk-confirm" role="alert">
                 แยก "{it.t}" ออกเป็นการ์ดใหม่? รายการนี้จะหายจากเช็กลิสต์ และมีการ์ดใหม่ขึ้นใต้การ์ดนี้
@@ -714,18 +462,9 @@ function Checklist({ b, k }: { b: Board; k: Card }) {
                   type="button"
                   class="btn sm primary"
                   onClick={() => {
-                    k.ck.splice(i, 1);
-                    b.cards.splice(
-                      b.cards.indexOf(k) + 1,
-                      0,
-                      blank(k.col, it.t, {
-                        who: it.who ? [it.who] : [],
-                        due: it.due ?? '',
-                        log: [{ by: ME, kind: 'fromcheck', data: { title: k.title }, at: Date.now() }],
-                      }),
-                    );
+                    tk().send({ t: 'tk.card.add', list: n(k.col), title: it.t.slice(0, 200), after: n(k.id) });
+                    tk().send({ t: 'tk.item.del', id: n(it.id) });
                     setSplit(null);
-                    touch();
                   }}
                 >
                   แยก
@@ -738,141 +477,42 @@ function Checklist({ b, k }: { b: Board; k: Card }) {
           </div>
         );
       })}
-      <textarea
-        class="tk-in"
-        rows={2}
-        placeholder="รายการใหม่ วางหลายบรรทัดได้ ได้รายการละบรรทัด"
-        aria-label="รายการเช็กลิสต์ใหม่"
-        value={text}
-        onInput={(e) => setText(e.currentTarget.value)}
-      />
+      {edit && (
+        <textarea
+          class="tk-in"
+          rows={2}
+          placeholder="รายการใหม่ วางหลายบรรทัดได้ ได้รายการละบรรทัด"
+          aria-label="รายการเช็กลิสต์ใหม่"
+          value={text}
+          onInput={(e) => setText(e.currentTarget.value)}
+        />
+      )}
       <div class="tk-row">
-        <button
-          type="button"
-          class="btn sm"
-          disabled={!text.trim()}
-          onClick={() => {
-            for (const t of text.split('\n').filter((x) => x.trim()))
-              k.ck.push({ id: uid('i'), t: t.trim(), d: false, pos: '' });
-            setText('');
-            touch();
-          }}
-        >
-          + เพิ่มรายการ
-        </button>
-        {k.ck.some((x) => x.d) && (
+        {edit && (
           <button
             type="button"
             class="btn sm"
+            disabled={!text.trim()}
             onClick={() => {
-              k.hideDone = !k.hideDone;
-              touch();
+              tk().addItems(
+                n(k.id),
+                text
+                  .split('\n')
+                  .map((x) => x.trim().slice(0, 200))
+                  .filter(Boolean),
+                k.check ? n(k.check) : undefined,
+              );
+              setText('');
             }}
           >
-            {k.hideDone ? 'แสดงที่ทำแล้ว' : 'ซ่อนที่ทำแล้ว'}
+            + เพิ่มรายการ
           </button>
         )}
-      </div>
-    </div>
-  );
-}
-
-type Att = FileMeta | Link;
-function AttRow({ k, a }: { k: Card; a: Att }) {
-  const remove = () => {
-    if ('id' in a) k.att = k.att.filter((id) => id !== a.id);
-    else k.links.splice(k.links.indexOf(a), 1);
-  };
-  const fid = 'id' in a ? a.id : '';
-  if (a.kind === 'card') {
-    const bb = findBoard(a.boardId ?? '');
-    const c = bb?.cards.find((x) => x.id === a.cardId);
-    if (!bb || !c)
-      return (
-        <div class="tk-att">
-          <b>การ์ดในบอร์ดที่คุณไม่ได้อยู่</b>
-        </div>
-      );
-    return (
-      <div class="tk-att">
-        <button
-          type="button"
-          class="tk-minicard"
-          onClick={() => {
-            ui.board.value = bb.id;
-            ui.open.value = c.id;
-            ui.pick.value = null;
-          }}
-        >
-          <small>
-            {bb.name} · {colName(bb, c.col)}
-          </small>
-          <b>{c.title}</b>
-        </button>
-        <button
-          type="button"
-          class="tk-lnk"
-          onClick={() => {
-            remove();
-            touch();
-          }}
-        >
-          ลบ
-        </button>
-      </div>
-    );
-  }
-  const isCover = !!fid && k.cover?.val === fid;
-  return (
-    <div class="tk-att">
-      {a.kind === 'img' ? (
-        <img src={a.url} alt="" />
-      ) : (
-        <span class="tk-filei">{a.kind === 'video' ? '▶' : a.kind === 'link' ? <Icon name="link" /> : 'ไฟล์'}</span>
-      )}
-      <div class="tk-att-b">
-        <Inline
-          id={`att:${fid || a.name}`}
-          value={a.name}
-          onSave={(v) => {
-            log(k, 'filerename', { name: v });
-            a.name = v;
-            touch();
-          }}
-          tag="b"
-        />
-        {a.kind === 'link' ? (
-          <a href={a.url} target="_blank" rel="noopener noreferrer">
-            {a.url}
-          </a>
-        ) : (
-          <small>{a.kind === 'img' ? 'รูป' : a.kind === 'video' ? 'วิดีโอ' : a.kind === 'file' ? 'ไฟล์' : ''}</small>
-        )}
-        <span class="tk-row">
-          {a.kind === 'img' && (
-            <button
-              type="button"
-              class="tk-lnk"
-              onClick={() => {
-                k.cover = isCover ? null : { type: 'img', val: fid, size: 'half' };
-                touch();
-              }}
-            >
-              {isCover ? 'เอาออกจากปก' : 'ตั้งเป็นปก'}
-            </button>
-          )}
-          <button
-            type="button"
-            class="tk-lnk"
-            onClick={() => {
-              remove();
-              if (isCover) k.cover = null;
-              touch();
-            }}
-          >
-            ลบ
+        {k.ck.some((x) => x.d) && (
+          <button type="button" class="btn sm" onClick={() => setHide(!hide)}>
+            {hide ? 'แสดงที่ทำแล้ว' : 'ซ่อนที่ทำแล้ว'}
           </button>
-        </span>
+        )}
       </div>
     </div>
   );
@@ -880,76 +520,44 @@ function AttRow({ k, a }: { k: Card; a: Att }) {
 
 function Comments({ b, k }: { b: Board; k: Card }) {
   const [text, setText] = useState('');
-  const [img, setImg] = useState('');
   const [edit, setEdit] = useState<{ c: Comment; t: string } | null>(null);
+  const can = canEdit(b);
+  const coms = [...k.com].sort((a, z) => z.at - a.at);
+  const logs = [...k.log].sort((a, z) => z.at - a.at);
   return (
     <div>
-      <div class="tk-composer">
-        <textarea
-          class="tk-in"
-          rows={2}
-          placeholder="เขียนความคิดเห็น พิมพ์ @ เพื่อเรียกคน วางรูปได้"
-          aria-label="ความคิดเห็นใหม่"
-          value={text}
-          onInput={(e) => setText(e.currentTarget.value)}
-          onPaste={(e) => {
-            const it = Array.from(e.clipboardData?.items ?? []).find((x) => x.type.startsWith('image/'));
-            const f = it?.getAsFile();
-            if (f) {
-              e.preventDefault();
-              setImg(URL.createObjectURL(f));
-            }
-          }}
-        />
-        {img && (
-          <div class="tk-cprev">
-            <img src={img} alt="" />
-            <button type="button" class="icon-btn" aria-label="เอารูปออก" onClick={() => setImg('')}>
-              <Icon name="close" />
+      {can && (
+        <div class="tk-composer">
+          <textarea
+            class="tk-in"
+            rows={2}
+            placeholder="เขียนความคิดเห็น พิมพ์ @ชื่อ เพื่อเรียกคน"
+            aria-label="ความคิดเห็นใหม่"
+            value={text}
+            onInput={(e) => setText(e.currentTarget.value)}
+          />
+          <div class="tk-row tk-between">
+            <span class="tk-row">
+              <button type="button" class="btn sm" disabled title="เร็ว ๆ นี้">
+                <Icon name="image" /> รูป · เร็ว ๆ นี้
+              </button>
+            </span>
+            <button
+              type="button"
+              class="btn sm primary"
+              disabled={!text.trim()}
+              onClick={() => {
+                tk().addComment(n(k.id), toWire(text.trim()).slice(0, 4000));
+                setText('');
+              }}
+            >
+              ส่ง
             </button>
           </div>
-        )}
-        <div class="tk-row tk-between">
-          <span class="tk-row">
-            <label class="btn sm">
-              <Icon name="image" /> รูป
-              <input
-                type="file"
-                accept="image/*"
-                hidden
-                onChange={(e) => {
-                  const f = e.currentTarget.files?.[0];
-                  if (f) setImg(URL.createObjectURL(f));
-                }}
-              />
-            </label>
-            <button type="button" class="btn sm" onClick={() => setImg(IMG2)}>
-              ใส่รูปตัวอย่าง
-            </button>
-          </span>
-          <button
-            type="button"
-            class="btn sm primary"
-            disabled={!text && !img}
-            onClick={() => {
-              let att: string | undefined;
-              if (img) {
-                att = newFileId();
-                files.set(att, { id: att, kind: 'img', name: 'image', url: img });
-              }
-              k.com.unshift({ id: uid('m'), by: ME, t: text, ...(att ? { att } : {}), at: Date.now(), rx: [] });
-              k.activeAt = Date.now();
-              setText('');
-              setImg('');
-              touch();
-            }}
-          >
-            ส่ง
-          </button>
         </div>
-      </div>
+      )}
       {(
-        [...k.com.map((c) => ({ c, g: undefined })), ...k.log.map((g) => ({ g, c: undefined }))] as {
+        [...coms.map((c) => ({ c, g: undefined })), ...logs.map((g) => ({ g, c: undefined }))] as {
           c?: Comment;
           g?: LogEntry;
         }[]
@@ -957,23 +565,23 @@ function Comments({ b, k }: { b: Board; k: Card }) {
         if (x.g)
           return (
             <div key={`g${i}`} class="tk-act">
-              <b>{x.g.by} </b>
+              <b>{nameOf(x.g.by)} </b>
               {logText(b, x.g)}
               <small>{since(x.g.at)}</small>
             </div>
           );
         const c = x.c as Comment;
         return (
-          <div key={`c${i}`} class="tk-act">
+          <div key={`c${c.id}`} class="tk-act">
             <div class="tk-row">
               <Av name={c.by} size="sm" />
-              <b>{c.by}</b>
+              <b>{nameOf(c.by)}</b>
               <small>
                 {since(c.at)}
                 {c.editedAt ? ' · แก้ไขแล้ว' : ''}
               </small>
             </div>
-            {edit?.c === c ? (
+            {edit?.c.id === c.id ? (
               <div>
                 <textarea
                   class="tk-in"
@@ -986,11 +594,10 @@ function Comments({ b, k }: { b: Board; k: Card }) {
                   <button
                     type="button"
                     class="btn sm primary"
+                    disabled={!edit.t.trim()}
                     onClick={() => {
-                      c.t = edit.t;
-                      c.editedAt = Date.now();
+                      tk().send({ t: 'tk.com.edit', id: n(c.id), text: toWire(edit.t.trim()).slice(0, 4000) });
                       setEdit(null);
-                      touch();
                     }}
                   >
                     บันทึก
@@ -1003,56 +610,35 @@ function Comments({ b, k }: { b: Board; k: Card }) {
             ) : (
               c.t && <p>{md(c.t)}</p>
             )}
-            {c.att && <img class="tk-cimg" src={files.get(c.att)?.url} alt="" />}
             <div class="tk-row">
-              {[...new Set(c.rx.map((r) => r.emoji))].map((e) => {
-                const n = c.rx.filter((r) => r.emoji === e).length;
-                return (
-                  <button
-                    key={e}
-                    type="button"
-                    class="tk-chip"
-                    onClick={() => {
-                      const mine = c.rx.some((r) => r.uid === ME && r.emoji === e);
-                      c.rx = mine
-                        ? c.rx.filter((r) => !(r.uid === ME && r.emoji === e))
-                        : [...c.rx, { uid: ME, emoji: e }];
-                      touch();
-                    }}
-                  >
-                    {e} {n}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                class="tk-chip"
-                title="ใส่อีโมจิ"
-                onClick={() => {
-                  const used = new Set(c.rx.map((r) => r.emoji));
-                  const e = ['👍', '🎉', '👀', '❤️'].find((x) => !used.has(x)) ?? '👍';
-                  if (!c.rx.some((r) => r.uid === ME && r.emoji === e)) c.rx = [...c.rx, { uid: ME, emoji: e }];
-                  touch();
-                }}
-              >
-                ☺ +
-              </button>
+              {[...new Set(c.rx.map((r) => r.emoji))].map((e) => (
+                <button key={e} type="button" class="tk-chip" disabled={!can} onClick={() => tk().react(n(c.id), e)}>
+                  {e} {c.rx.filter((r) => r.emoji === e).length}
+                </button>
+              ))}
+              {can && (
+                <button
+                  type="button"
+                  class="tk-chip"
+                  title="ใส่อีโมจิ"
+                  onClick={() => {
+                    const used = new Set(c.rx.filter((r) => r.uid === ME).map((r) => r.emoji));
+                    const e = ['👍', '🎉', '👀', '❤️'].find((y) => !used.has(y)) ?? '👍';
+                    tk().react(n(c.id), e);
+                  }}
+                >
+                  ☺ +
+                </button>
+              )}
               {c.by === ME && (
-                <>
-                  <button type="button" class="tk-lnk" onClick={() => setEdit({ c, t: c.t })}>
-                    แก้
-                  </button>
-                  <button
-                    type="button"
-                    class="tk-lnk"
-                    onClick={() => {
-                      k.com = k.com.filter((y) => y !== c);
-                      touch();
-                    }}
-                  >
-                    ลบ
-                  </button>
-                </>
+                <button type="button" class="tk-lnk" onClick={() => setEdit({ c, t: fromWire(c.t) })}>
+                  แก้
+                </button>
+              )}
+              {(c.by === ME || canAdmin(b)) && (
+                <button type="button" class="tk-lnk" onClick={() => tk().send({ t: 'tk.com.del', id: n(c.id) })}>
+                  ลบ
+                </button>
               )}
             </div>
           </div>
@@ -1080,10 +666,8 @@ function FieldEdit({ f, k, done }: { f: Field; k: Card; done: () => void }) {
     if (over.current) return;
     over.current = true;
     const v = raw.trim();
-    if (v === '') delete k.fields[f.id];
-    else k.fields[f.id] = f.type === 'number' ? Number(v) : v;
-    log(k, 'field', { id: f.id });
-    touch();
+    if (String(k.fields[f.id] ?? '') !== v)
+      tk().setValue(Number(k.id), Number(f.id), v === '' ? null : f.type === 'number' ? Number(v) : v);
     done();
   };
   const keys = (e: { key: string; stopPropagation(): void }) => {
@@ -1138,11 +722,8 @@ function DropPick({ f, k }: { f: Field; k: Card }) {
         on={(o) => o === cur}
         placeholder="ค้นหาตัวเลือก"
         onPick={(o) => {
-          if (o === cur) delete k.fields[f.id];
-          else k.fields[f.id] = o;
-          log(k, 'field', { id: f.id });
+          tk().setValue(Number(k.id), Number(f.id), o === cur ? null : o);
           ui.pick.value = null;
-          touch();
         }}
       />
     </Sheet>
@@ -1155,12 +736,12 @@ function DropPick({ f, k }: { f: Field; k: Card }) {
  */
 function PropList({ b, k }: { b: Board; k: Card }) {
   const [more, setMore] = useState(false);
+  const edit = canEdit(b);
   const pk = ui.pick.value;
   const editing = ui.field.value;
   const ds = dueState(k);
   const stop = () => {
     ui.field.value = null;
-    touch();
   };
   /** A row whose whole area is a button (a stretched overlay); `value` only shows, clicks fall through to the overlay. */
   const prow = (
@@ -1173,7 +754,7 @@ function PropList({ b, k }: { b: Board; k: Card }) {
   ) => (
     <div key={key} class="tk-pwrap">
       <div class="tk-prow">
-        <button type="button" class="tk-rowbtn" aria-label={name} onClick={onOpen} />
+        <button type="button" class="tk-rowbtn" aria-label={name} disabled={!edit} onClick={onOpen} />
         <span class="tk-pname">{name}</span>
         <span class="tk-pval">{value}</span>
         {extra}
@@ -1214,7 +795,6 @@ function PropList({ b, k }: { b: Board; k: Card }) {
     const open = () => {
       ui.pick.value = null;
       ui.field.value = f.id;
-      touch();
     };
     if (f.type === 'drop')
       return prow(
@@ -1236,12 +816,9 @@ function PropList({ b, k }: { b: Board; k: Card }) {
         </div>
       );
     if (f.type === 'check')
-      return prow(f.id, f.name, t || <span class="tk-muted">—</span>, () => {
-        if (k.fields[f.id] === true) delete k.fields[f.id];
-        else k.fields[f.id] = true;
-        log(k, 'field', { id: f.id });
-        touch();
-      });
+      return prow(f.id, f.name, t || <span class="tk-muted">—</span>, () =>
+        tk().setValue(Number(k.id), Number(f.id), k.fields[f.id] === true ? null : true),
+      );
     if (t && isUrl(t))
       return prow(
         f.id,
@@ -1268,7 +845,7 @@ function PropList({ b, k }: { b: Board; k: Card }) {
             {k.who.map((w) => (
               <span key={w} class="tk-tag">
                 <Av name={w} size="sm" />
-                {w}
+                {nameOf(w)}
               </span>
             ))}
           </span>
@@ -1320,7 +897,7 @@ function PropList({ b, k }: { b: Board; k: Card }) {
           + ฟิลด์
         </button>
       )}
-      {more && isAdmin(b, ME) && (
+      {more && canAdmin(b) && (
         <button type="button" class="tk-add" onClick={() => (ui.dialog.value = { kind: 'fields' })}>
           แก้ฟิลด์
         </button>
@@ -1339,141 +916,117 @@ const PICKS: [string, string][] = [
 export function CardDetail({ b, k }: { b: Board; k: Card }) {
   useRev();
   const pk = ui.pick.value;
+  const edit = canEdit(b);
   const close = () => {
     ui.open.value = null;
     ui.pick.value = null;
     ui.field.value = null;
   };
   const col = b.cols.find((c) => c.id === k.col);
-  const pos = b.cards.filter((x) => x.col === k.col).indexOf(k) + 1;
+  const pos = b.cards.filter((x) => x.col === k.col).findIndex((x) => x.id === k.id) + 1;
+  const cover = k.cover && coverUrl(k.cover);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the backdrop closes it; Escape is handled by the dialog
-    // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes the preview card
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes the card
     <div class="tk-over" onClick={(e) => e.target === e.currentTarget && close()}>
       <div class="tk-card" role="dialog" aria-label={k.title}>
         <button type="button" class="icon-btn tk-x" aria-label="ปิดการ์ด" onClick={close}>
           <Icon name="close" />
         </button>
         <div class="tk-card-l">
-          {k.cover &&
-            (k.cover.type === 'img' ? (
-              <div class="tk-mcov" style={{ backgroundImage: `url("${coverUrl(k.cover)}")` }} />
-            ) : (
-              <div class="tk-mcov color" style={{ background: k.cover.val }} />
-            ))}
+          {cover && <div class="tk-mcov" style={{ backgroundImage: `url("${cover}")` }} />}
           <div class="tk-top">
             <button
               type="button"
               class="tk-chip"
               aria-pressed={!!k.watch}
-              onClick={() => {
-                k.watch = !k.watch;
-                touch();
-              }}
+              onClick={() => tk().send({ t: 'tk.watch', card: n(k.id), on: !k.watch })}
             >
               {k.watch ? 'กำลังติดตาม' : 'ติดตาม'}
             </button>
-            <button type="button" class="tk-chip" onClick={() => (ui.pick.value = pk === 'share' ? null : 'share')}>
-              แชร์
-            </button>
-            <button
-              type="button"
-              class="tk-chip"
-              onClick={() => {
-                const t = clone(k);
-                t.id = uid('t');
-                t.done = false;
-                t.who = [];
-                t.due = '';
-                b.templates.push(t);
-                say('ทำเป็นเทมเพลตแล้ว เลือกใช้ได้ที่ "สร้างจากเทมเพลต" ท้ายคอลัมน์');
-              }}
-            >
-              ทำเป็นเทมเพลต
-            </button>
-            <button
-              type="button"
-              class="tk-chip"
-              onClick={() => {
-                b.cards.splice(b.cards.indexOf(k), 1);
-                k.archivedAt = Date.now();
-                archived.push({ b: b.id, k });
-                close();
-                touch();
-              }}
-            >
-              เก็บเข้าคลัง
-            </button>
+            {edit && (
+              <button
+                type="button"
+                class="tk-chip"
+                onClick={() => {
+                  tk().editCard(n(k.id), { tpl: !k.tpl });
+                  say(k.tpl ? 'เอาออกจากเทมเพลตแล้ว' : 'ทำเป็นเทมเพลตแล้ว เลือกใช้ได้ที่ "สร้างจากเทมเพลต" ท้ายคอลัมน์');
+                }}
+              >
+                {k.tpl ? 'เลิกเป็นเทมเพลต' : 'ทำเป็นเทมเพลต'}
+              </button>
+            )}
+            {edit && !k.tpl && (
+              <button
+                type="button"
+                class="tk-chip"
+                onClick={() => {
+                  tk().send({ t: 'tk.card.archive', id: n(k.id) });
+                  close();
+                }}
+              >
+                เก็บเข้าคลัง
+              </button>
+            )}
           </div>
           <div class="tk-title">
             <button
               type="button"
               class={`tk-cbx big${k.done ? ' on' : ''}`}
               aria-label={k.done ? 'ทำเครื่องหมายว่ายังไม่เสร็จ' : 'ทำเครื่องหมายว่าเสร็จ'}
-              onClick={() => {
-                k.done = !k.done;
-                log(k, 'done', { done: k.done });
-                touch();
-              }}
+              disabled={!edit}
+              onClick={() => tk().editCard(n(k.id), { done: !k.done })}
             >
               {k.done && <Icon name="check" />}
             </button>
-            <Inline
-              id="card"
-              tag="h3"
-              value={k.title}
-              onSave={(v) => {
-                log(k, 'rename', { title: v });
-                k.title = v;
-                touch();
-              }}
-            />
+            {edit ? (
+              <Inline id="card" tag="h3" value={k.title} onSave={(v) => tk().editCard(n(k.id), { title: v })} />
+            ) : (
+              <h3>{k.title}</h3>
+            )}
           </div>
           <p class="tk-where">
             อยู่ในคอลัมน์{' '}
-            <button type="button" class="tk-lnk" onClick={() => (ui.pick.value = 'move')}>
-              {col?.name}
-            </button>{' '}
-            · ลำดับที่ {pos}
+            {edit ? (
+              <button type="button" class="tk-lnk" onClick={() => (ui.pick.value = 'move')}>
+                {col?.name}
+              </button>
+            ) : (
+              col?.name
+            )}{' '}
+            {k.tpl ? '· เทมเพลตการ์ด' : `· ลำดับที่ ${pos}`}
           </p>
           <PropList b={b} k={k} />
-          <div class="tk-row tk-adds">
-            {PICKS.map(([id, t]) => (
-              <button
-                key={id}
-                type="button"
-                class="tk-chip"
-                aria-pressed={pk === id}
-                onClick={() => (ui.pick.value = pk === id ? null : id)}
-              >
-                {id === 'attach' && <Icon name="clip" />} {t}
-              </button>
-            ))}
-          </div>
+          {edit && (
+            <div class="tk-row tk-adds">
+              {PICKS.map(([id, t]) => (
+                <button
+                  key={id}
+                  type="button"
+                  class="tk-chip"
+                  aria-pressed={pk === id}
+                  onClick={() => (ui.pick.value = pk === id ? null : id)}
+                >
+                  {id === 'attach' && <Icon name="clip" />} {t}
+                </button>
+              ))}
+            </div>
+          )}
           {pk === 'cover' && <CoverPick k={k} />}
           {pk === 'move' && <MovePick b={b} k={k} />}
-          {pk === 'attach' && <AttachPick k={k} />}
-          {pk === 'share' && <SharePick b={b} k={k} />}
+          {pk === 'attach' && <AttachPick />}
           <h6>รายละเอียด</h6>
           <textarea
             class="tk-in"
             rows={3}
             placeholder="รายละเอียด ใส่ลิงก์ หรือ @ชื่อ ได้"
             aria-label="รายละเอียด"
-            value={k.desc}
-            onChange={(e) => {
-              k.desc = e.currentTarget.value;
-              touch();
-            }}
+            value={fromWire(k.desc)}
+            disabled={!edit}
+            onChange={(e) => tk().editCard(n(k.id), { desc: toWire(e.currentTarget.value).slice(0, 4000) })}
           />
           <h6>เช็กลิสต์ {k.ck.length ? `${k.ck.filter((x) => x.d).length}/${k.ck.length}` : ''}</h6>
           <Checklist b={b} k={k} />
-          <h6>ไฟล์แนบ {k.att.length + k.links.length || ''}</h6>
-          <div class="tk-atts">
-            {[...k.att.map((id) => files.get(id)).filter((f): f is FileMeta => !!f), ...k.links].map((a) => (
-              <AttRow key={'id' in a ? a.id : `${a.kind}${a.name}${a.url ?? ''}${a.cardId ?? ''}`} k={k} a={a} />
-            ))}
-          </div>
         </div>
         <div class="tk-card-r">
           <h6>ความคิดเห็นและประวัติ</h6>

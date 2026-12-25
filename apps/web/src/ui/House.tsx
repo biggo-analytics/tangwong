@@ -3739,7 +3739,9 @@ function HouseShell({ view }: { view: HouseView }) {
           onClose={() => (modal.value = null)}
         />
       </TableContext.Provider>
-      {modal.value === 'tasks' && <TaskBoards open onClose={() => (modal.value = null)} />}
+      {modal.value === 'tasks' && (
+        <TaskBoards open onClose={() => (modal.value = null)} house={house} members={members.value} />
+      )}
       <InviteModal
         open={modal.value === 'invite'}
         houseId={view.id}
