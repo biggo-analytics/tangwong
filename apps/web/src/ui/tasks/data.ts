@@ -25,12 +25,15 @@ const PALETTE = ['#4a4fe0', '#e0745a', '#2c9d6a', '#9a62d6', '#4a8be0', '#d23c42
 
 // ---- the connection to the house ----
 let S: TaskStore | null = null;
+/** The store in use, as a signal so what is derived from it follows a change of store. */
+const current = signal<TaskStore | null>(null);
 /** My uid. */
 export let ME = '';
 /** The people of the house (uid and name), for names and pickers. */
 export const roster = signal<{ uid: string; name: string }[]>([]);
 export function bind(store: TaskStore, uid: string, people: { uid: string; name: string }[]) {
   S = store;
+  if (current.peek() !== store) current.value = store;
   ME = uid;
   roster.value = people;
 }
@@ -236,8 +239,10 @@ function mapBoard(sum: TkBoardSummary, st: TkBoardState | undefined): Board {
   };
 }
 export const boards = computed<Board[]>(() => {
-  const open = tk().open.value;
-  return (tk().boards.value ?? []).map((s) => mapBoard(open[s.id]?.summary ?? s, open[s.id]));
+  const t = current.value;
+  if (!t) return [];
+  const open = t.open.value;
+  return (t.boards.value ?? []).map((s) => mapBoard(open[s.id]?.summary ?? s, open[s.id]));
 });
 /** Redraw a screen when the store changes (a component that reads signals skips a redraw on equal props). */
 export function useRev(): number {

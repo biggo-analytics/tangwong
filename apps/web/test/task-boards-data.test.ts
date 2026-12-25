@@ -1,0 +1,173 @@
+import type { TkCard } from '@tangwong/protocol';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { TaskStore } from '../src/lib/tasks';
+import {
+  afterOf,
+  bind,
+  boards,
+  canAdmin,
+  canDelete,
+  canEdit,
+  fromWire,
+  hits,
+  NO_FILTER,
+  placeCard,
+  toWire,
+  visible,
+  withDetail,
+} from '../src/ui/tasks/data';
+
+const face = (id: number, list: number, pos: string, over: Partial<TkCard> = {}): TkCard => ({
+  id,
+  board: 1,
+  list,
+  title: `C${id}`,
+  pos,
+  who: [],
+  lbs: [],
+  start: '',
+  due: '',
+  done: false,
+  hasDesc: false,
+  ck: [1, 3],
+  com: 2,
+  att: [],
+  cover: { type: 'color', val: '#fff', size: 'half' },
+  tpl: false,
+  created: 1,
+  active: 1,
+  vals: { '7': 'x' },
+  ...over,
+});
+
+let sent: Record<string, unknown>[];
+let store: TaskStore;
+const open = (role: 'admin' | 'member' | null = 'member') => {
+  store.handle({
+    t: 'tk.boards',
+    boards: [{ id: 1, name: 'B', color: '', vis: 'members', tpl: false, role, members: 2, cards: 3, watch: false }],
+  } as never);
+  store.handle({
+    t: 'tk.board',
+    board: { id: 1, name: 'B', color: '', vis: 'members', tpl: false, role, members: 2, cards: 3, watch: false },
+    members: [{ uid: 'me', role: 'admin' }],
+    lists: [{ id: 10, board: 1, name: 'Todo', pos: 'a0' }],
+    cards: [face(100, 10, 'a1', { by: 'me' }), face(101, 10, 'a0'), face(102, 10, 'a2')],
+    labels: [{ id: 5, board: 1, name: 'API', color: '#000' }],
+    fields: [{ id: 7, board: 1, name: 'Hours', type: 'number', opts: [], front: false, pos: 'a' }],
+    watching: [100],
+    templates: [],
+  } as never);
+};
+
+beforeEach(() => {
+  sent = [];
+  store = new TaskStore((m) => sent.push(m));
+  bind(store, 'me', [
+    { uid: 'me', name: 'Kit' },
+    { uid: 'u2', name: 'Tun' },
+  ]);
+});
+
+describe('task view-model', () => {
+  it('maps the store to boards with string ids, ordered cards and the screen-only parts', () => {
+    open();
+    const b = boards.value[0];
+    expect(b?.loaded).toBe(true);
+    expect(b?.cards.map((c) => c.id)).toEqual(['101', '100', '102']);
+    expect(b?.cards[0]?.col).toBe('10');
+    expect(b?.cards[0]?.ckN).toEqual([1, 3]);
+    expect(b?.cards[0]?.cover).toBeNull(); // a colour cover has no home on the server
+    expect(b?.cards[0]?.fields).toEqual({ '7': 'x' });
+    expect(b?.cards.find((c) => c.id === '100')?.watch).toBe(true);
+    expect(b?.fields[0]?.id).toBe('7');
+  });
+
+  it('a board seen only in the list is a summary until it is opened', () => {
+    store.handle({
+      t: 'tk.boards',
+      boards: [
+        { id: 2, name: 'H', color: '', vis: 'house', tpl: false, role: null, members: 4, cards: 9, watch: false },
+      ],
+    } as never);
+    const b = boards.value[0];
+    expect(b?.loaded).toBe(false);
+    expect(b?.cols).toEqual([]);
+    expect(b?.nMembers).toBe(4);
+    expect(b && canEdit(b)).toBe(false);
+  });
+
+  it('roles: members edit, admins manage, delete-forever for admins and the card creator', () => {
+    open('member');
+    let b = boards.value[0];
+    expect(b && canEdit(b)).toBe(true);
+    expect(b && canAdmin(b)).toBe(false);
+    const mine = b?.cards.find((c) => c.id === '100');
+    const theirs = b?.cards.find((c) => c.id === '101');
+    expect(b && mine && canDelete(b, mine)).toBe(true);
+    expect(b && theirs && canDelete(b, theirs)).toBe(false);
+    open('admin');
+    b = boards.value[0];
+    expect(b && canAdmin(b)).toBe(true);
+    expect(b && theirs && canDelete(b, theirs)).toBe(true);
+  });
+
+  it('puts the detail on the open card: one checklist, comments and history', () => {
+    open();
+    store.handle({
+      t: 'tk.detail',
+      card: 100,
+      desc: 'hello',
+      checks: [
+        { id: 3, card: 100, title: 'c', pos: 'a' },
+        { id: 4, card: 100, title: 'd', pos: 'b' },
+      ],
+      items: [
+        { id: 30, check: 3, text: 'one', done: true, pos: 'a' },
+        { id: 40, check: 4, text: 'other list', done: false, pos: 'a' },
+      ],
+      comments: [{ id: 9, card: 100, uid: 'u2', text: 'hi <@me>', att: [], at: 5, rx: { '👍': ['me'] } }],
+      comTotal: 1,
+      log: [{ id: 1, board: 1, card: 100, uid: 'me', kind: 'card.rename', data: {}, at: 4 }],
+      watching: false,
+    } as never);
+    const k = withDetail(boards.value[0]?.cards.find((c) => c.id === '100') as never, store.detail.value);
+    expect(k.desc).toBe('hello');
+    expect(k.check).toBe('3');
+    expect(k.ck.map((i) => i.t)).toEqual(['one']);
+    expect(k.com[0]?.rx).toEqual([{ uid: 'me', emoji: '👍' }]);
+    expect(k.watch).toBe(false);
+    // another card gets no detail
+    const other = boards.value[0]?.cards.find((c) => c.id === '101') as never;
+    expect(withDetail(other, store.detail.value)).toBe(other);
+  });
+
+  it('moves and orders: a card lands after its neighbour, a column end after the last card', () => {
+    open();
+    const b = boards.value[0];
+    const col = b?.cards ?? [];
+    expect(afterOf(col, '100', '102', false)).toBe('101');
+    expect(afterOf(col, '102', '101', false)).toBeNull();
+    expect(afterOf(col, '101', null, true)).toBe('102');
+    expect(afterOf([], 'x', null, true)).toBeNull();
+    b && placeCard(b, '101', '10', '102', true);
+    expect(sent.at(-1)).toEqual({ t: 'tk.card.move', id: 101, list: 10, after: 102 });
+    b && placeCard(b, '102', '10', '101', false);
+    expect(sent.at(-1)).toEqual({ t: 'tk.card.move', id: 102, list: 10, after: null });
+  });
+
+  it('search hits come from the server and the filter narrows them', () => {
+    open();
+    store.handle({ t: 'tk.found', q: 'C', hits: [face(100, 10, 'a1', { who: ['u2'] }), face(101, 10, 'a0')] } as never);
+    const h = hits();
+    expect(h.map((x) => x.c.id)).toEqual(['100', '101']);
+    const f = { ...NO_FILTER, who: ['u2'] };
+    expect(h.filter((x) => visible(x.c, f)).map((x) => x.c.id)).toEqual(['100']);
+  });
+
+  it('mentions are <@uid> on the wire and @name on screen', () => {
+    expect(toWire('hi @Tun and @Kit')).toBe('hi <@u2> and <@me>');
+    expect(fromWire('hi <@u2>')).toBe('hi @Tun');
+    expect(fromWire('<@gone>')).toBe('@อดีตสมาชิก');
+  });
+});

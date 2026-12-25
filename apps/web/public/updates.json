@@ -1,5 +1,18 @@
 [
   {
+    "id": "task-boards",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "บอร์ดงานของบ้าน",
+      "ปุ่ม \"งาน\" เปิดบอร์ดแบบ Trello มีคอลัมน์ การ์ด เช็กลิสต์ ป้าย ความคิดเห็น ตาราง และคลัง ลากการ์ดย้ายได้ กระดิ่งแจ้งเมื่อถูกมอบหมายหรือใกล้ครบกำหนด การแนบไฟล์เร็ว ๆ นี้"
+    ],
+    "en": [
+      "Task boards for the house",
+      "The Tasks button opens a Trello-style board with lists, cards, checklists, labels, comments, a table view and an archive. Drag cards, and the bell tells you about assignments and due dates. Attachments are coming soon."
+    ]
+  },
+  {
     "id": "tour-focus-ring",
     "day": null,
     "kind": "fixed",
