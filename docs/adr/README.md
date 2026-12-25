@@ -109,5 +109,6 @@ ADR เป็นบันทึกทางประวัติศาสตร�
 | [0036](0036-mcp-read-only.md)                               | เซิร์ฟเวอร์ MCP แบบอ่านอย่างเดียวสำหรับผู้ช่วย AI ([English](0036-mcp-read-only.en.md))  | เสนอ                                                          | 2026-12-25 |
 | [0037](0037-team-connections.md)                            | ให้ผู้ดูแลห้องเชื่อม GitHub และ Trello เอง ([English](0037-team-connections.en.md))   | เสนอ                                                          | 2026-12-25 |
 | [0038](0038-task-boards.md)                                 | บอร์ดงาน (แบบ Trello) ในบ้าน ([English](0038-task-boards.en.md))                 | เสนอ                                                          | 2026-12-25 |
+| [0039](0039-browser-wasm.md)                                | โหลดโมดูลผังบ้านและตัวกรองเสียงเมื่อเริ่มใช้งาน ([English](0039-browser-wasm.en.md))     | เสนอ                                                          | 2026-12-25 |
 
 การออกแบบที่ยังไม่ได้เป็น ADR อยู่ใน [`docs/design/`](../design/architecture.md) และ [`docs/ROOM_BUILDER_PLAN.md`](../ROOM_BUILDER_PLAN.md) ส่วนสถานะงานที่วางแผนไว้อยู่ใน [`docs/plan/ROADMAP.md`](../plan/ROADMAP.md)

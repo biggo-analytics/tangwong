@@ -1,17 +1,10 @@
+import { captureAudio, FLUSH, PRE_ROLL, referenceAudio } from './capture-audio';
 import type { MicInput } from './media';
-import worklet from './speech-mic.mjs?worker&url';
+import { closeMic, prepareMic, speechNode } from './speech-input';
 import { borrowModel } from './speech-session';
 
 const RATE = 16_000;
 const FRAME = RATE / 10; // The worklet posts 100 ms at a time and a last, possibly shorter packet.
-
-function pcm16(samples: Float32Array) {
-  const bytes = new DataView(new ArrayBuffer(samples.length * 2));
-  samples.forEach((v, i) => {
-    bytes.setInt16(i * 2, Math.max(-32768, Math.min(32767, Math.round(v * 32768))), true);
-  });
-  return bytes.buffer;
-}
 
 /** Tap only the call's gated mic. Keep the call and its AudioContext alive on every exit path. */
 export function startCapture(
@@ -21,6 +14,7 @@ export function startCapture(
   onError: () => void,
   onDone?: () => void,
 ) {
+  let audio = referenceAudio;
   const controller = new AbortController();
   const { signal } = controller;
   let node: AudioWorkletNode | undefined;
@@ -54,7 +48,7 @@ export function startCapture(
           lease ??= await borrowModel(() => {});
           if (signal.aborted) return release();
           payload = (await lease.model.transcribe(samples, { signal })).text.trim();
-        } else payload = pcm16(samples);
+        } else payload = audio.pcm16(samples);
         if (!signal.aborted && payload) await submit(payload, signal, startedAt);
         clearTimeout(deadline);
         queue.shift();
@@ -99,19 +93,16 @@ export function startCapture(
     if (!track.enabled || track.muted) data.fill(0);
     // Guard the packet contract so even a broken worklet cannot produce an oversized upload.
     if (data.length > FRAME) return fail();
-    let energy = 0;
-    for (const v of data) energy += v * v;
     frames.push(data);
-    // Start at -42 dBFS, then allow softer syllables. Keep 200 ms before onset and 600 ms
-    // of quiet at the end, with a hard cut after 8 seconds of continuous conversation.
-    if (energy > data.length * (onset === undefined ? 0.008 : 0.004) ** 2) {
-      onset ??= Date.now() - Math.round((data.length * 1000) / RATE);
-      quiet = 0;
-    } else if (onset === undefined) {
+    // Keep 200 ms before onset, 600 ms after speech and at most 8 seconds per clip.
+    const decision = audio.segment(data, onset !== undefined, quiet, frames.length);
+    if (decision === PRE_ROLL) {
       if (frames.length > 2) frames.shift();
       return;
-    } else quiet++;
-    if (quiet >= 6 || frames.length >= 80) flush();
+    }
+    if (decision === FLUSH) return flush();
+    onset ??= Date.now() - Math.round((data.length * 1000) / RATE);
+    quiet = decision;
   }
 
   function detach() {
@@ -130,8 +121,7 @@ export function startCapture(
     clearTimeout(watchdog);
     track.removeEventListener('ended', stop);
     detach();
-    node?.disconnect();
-    node?.port.close();
+    closeMic(node, signal.aborted);
   }
 
   function finish() {
@@ -176,14 +166,17 @@ export function startCapture(
   }
 
   async function start() {
-    await Promise.all([context.resume(), context.audioWorklet.addModule(worklet)]);
+    const module = await prepareMic(context);
     if (closed) return;
     if (track.readyState !== 'live') return fail();
-    node = new AudioWorkletNode(context, 'standup-mic', {
-      numberOfOutputs: 1,
-      channelCount: 1,
-      channelCountMode: 'explicit',
-    });
+    if (module) {
+      try {
+        audio = captureAudio(module);
+      } catch {
+        // Keep the reference implementation if the page cannot instantiate the kernel.
+      }
+    }
+    node = speechNode(context, module);
     node.port.onmessage = receive;
     node.onprocessorerror = inputFailed;
     source.connect(node);
