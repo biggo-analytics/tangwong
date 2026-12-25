@@ -15,6 +15,8 @@ export const ui = {
   sf: signal<Filter>({ ...NO_FILTER }),
   sboard: signal(''),
   sfOpen: signal(false),
+  /** The panel of checklist items given to me, on the list of boards. */
+  myItems: signal(false),
   dialog: signal<{ kind: 'new' | 'members' | 'archive' | 'col' | 'fields' | 'tpl' | 'labels'; col?: string } | null>(
     null,
   ),

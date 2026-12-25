@@ -91,6 +91,8 @@ export type Card = {
   /** Checklist items done and in all, and the number of comments (the card face; the lists come with the detail). */
   ckN: [number, number];
   comN: number;
+  /** The first checklist item not done yet (the card face shows it). */
+  next?: { t: string; due: string };
   /** Only the card that is open has these. */
   desc: string;
   ck: Item[];
@@ -177,6 +179,7 @@ function mapCard(c: TkCard, st: TkBoardState | undefined): Card {
     hasDesc: c.hasDesc,
     ckN: c.ck,
     comN: c.com,
+    ...(c.next ? { next: c.next } : {}),
     desc: '',
     ck: [],
     com: [],

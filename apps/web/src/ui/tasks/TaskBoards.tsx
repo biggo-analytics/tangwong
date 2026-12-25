@@ -145,6 +145,14 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
             ))}
           </span>
         )}
+        {k.next && (
+          <span
+            class={`tk-next${k.next.due && dueState({ due: k.next.due, done: false }) ? ` ${dueState({ due: k.next.due, done: false })}` : ''}`}
+          >
+            ถัดไป: {k.next.t}
+            {k.next.due ? ` · ${fmt(k.next.due)}` : ''}
+          </span>
+        )}
         <span class="tk-meta">
           {k.due && (
             <span class={`tk-m due ${ds}`}>
@@ -1458,6 +1466,58 @@ function SearchBox() {
   );
 }
 
+/** The checklist items given to me, from every board; ticking one is the same message as in the card. */
+function MyItems() {
+  useRev();
+  const t = tk();
+  const items = t.myItems.value;
+  useEffect(() => {
+    t.loadMyItems();
+  }, [t]);
+  return (
+    <div class="tk-my">
+      <div class="tk-row tk-between">
+        <b>รายการเช็กลิสต์ที่มอบให้ฉัน</b>
+        <button type="button" class="tk-chip" onClick={() => (ui.myItems.value = false)}>
+          ปิด
+        </button>
+      </div>
+      {items === null && <p class="tk-empty">กำลังโหลด…</p>}
+      {items?.length === 0 && <p class="tk-empty">ไม่มีรายการค้างที่มอบให้คุณ</p>}
+      {items?.map((i) => {
+        const bb = findBoard(String(i.board));
+        const ds = i.due ? dueState({ due: i.due, done: false }) : '';
+        return (
+          <div key={i.item} class="tk-gitem">
+            <input
+              type="checkbox"
+              aria-label={`ทำ ${i.text} เสร็จแล้ว`}
+              onChange={() => {
+                t.send({ t: 'tk.item.edit', id: i.item, done: true });
+                t.loadMyItems();
+              }}
+            />
+            <button
+              type="button"
+              class="tk-t2 tk-lnk"
+              onClick={() => {
+                ui.myItems.value = false;
+                t.goTo(i.board, i.card);
+              }}
+            >
+              <b>{i.text}</b>
+              <small class={ds}>
+                {bb?.name ?? `บอร์ด ${i.board}`}
+                {i.due ? ` · ครบ ${fmt(i.due)}` : ''}
+              </small>
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function BoardList() {
   useRev();
   const d = ui.dialog.value;
@@ -1471,6 +1531,17 @@ function BoardList() {
         <SearchBox />
       </div>
       {d?.kind === 'new' && <NewBoard />}
+      <div class="tk-row">
+        <button
+          type="button"
+          class="tk-chip"
+          aria-pressed={ui.myItems.value}
+          onClick={() => (ui.myItems.value = !ui.myItems.value)}
+        >
+          รายการเช็กลิสต์ของฉัน
+        </button>
+      </div>
+      {ui.myItems.value && <MyItems />}
       {list === null ? (
         <p class="tk-empty">กำลังโหลด…</p>
       ) : (

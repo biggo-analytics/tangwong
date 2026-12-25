@@ -83,6 +83,14 @@ describe('task view-model', () => {
     expect(b?.fields[0]?.id).toBe('7');
   });
 
+  it('carries the next checklist item to the card face', () => {
+    open();
+    store.handle({ t: 'tk.card', card: face(102, 10, 'a2', { next: { t: 'Paint', due: '2027-01-08' } }) } as never);
+    const b = boards.value[0];
+    expect(b?.cards.find((c) => c.id === '102')?.next).toEqual({ t: 'Paint', due: '2027-01-08' });
+    expect(b?.cards.find((c) => c.id === '101')?.next).toBeUndefined();
+  });
+
   it('a board seen only in the list is a summary until it is opened', () => {
     store.handle({
       t: 'tk.boards',
