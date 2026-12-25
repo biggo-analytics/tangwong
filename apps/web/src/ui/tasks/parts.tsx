@@ -11,6 +11,10 @@ export const ui = {
   gq: signal(''),
   filterOpen: signal(false),
   f: signal<Filter>({ ...NO_FILTER }),
+  /** The filter of the global search, and the board it is limited to ('' = every board). */
+  sf: signal<Filter>({ ...NO_FILTER }),
+  sboard: signal(''),
+  sfOpen: signal(false),
   dialog: signal<{ kind: 'new' | 'members' | 'archive' | 'col' | 'fields' | 'tpl'; col?: string } | null>(null),
   editing: signal<string | null>(null),
   toast: signal(''),

@@ -1104,7 +1104,7 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
               class="tk-chip"
               onClick={() => {
                 b.cards.splice(b.cards.indexOf(k), 1);
-                archived.push({ b: b.id, k });
+                archived.push({ b: b.id, k, at: Date.now() });
                 close();
                 touch();
               }}
@@ -1163,38 +1163,56 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
           {pk === 'move' && <MovePick b={b} k={k} />}
           {pk === 'attach' && <AttachPick k={k} />}
           {pk === 'share' && <SharePick b={b} k={k} />}
-          <h6>คนรับผิดชอบ</h6>
-          <div class="tk-row">
-            {k.who.map((w) => (
-              <span key={w} class="tk-tag">
-                <Av name={w} size="sm" />
-                {w}
-              </span>
-            ))}
-            <button type="button" class="tk-chip" aria-label="เพิ่มคน" onClick={() => (ui.pick.value = 'who')}>
-              +
-            </button>
-          </div>
-          <h6>ป้าย</h6>
-          <div class="tk-row">
-            {k.lbs.map((id) => {
-              const l = labelOf(b, id);
-              return l && <Lb key={id} name={l.name} color={l.color} />;
-            })}
-            <button type="button" class="tk-chip" aria-label="เพิ่มป้าย" onClick={() => (ui.pick.value = 'lbs')}>
-              +
-            </button>
-          </div>
-          {(k.start || k.due) && (
-            <>
+          <div class="tk-trio">
+            <div class="tk-tcol">
+              <h6>คนรับผิดชอบ</h6>
+              <div class="tk-row">
+                {k.who.map((w) => (
+                  <span key={w} class="tk-tag">
+                    <Av name={w} size="sm" />
+                    {w}
+                  </span>
+                ))}
+                <button type="button" class="tk-chip" aria-label="เพิ่มคน" onClick={() => (ui.pick.value = 'who')}>
+                  +
+                </button>
+              </div>
+            </div>
+            <div class="tk-tcol">
+              <h6>ป้าย</h6>
+              <div class="tk-row">
+                {k.lbs.map((id) => {
+                  const l = labelOf(b, id);
+                  return l && <Lb key={id} name={l.name} color={l.color} />;
+                })}
+                <button type="button" class="tk-chip" aria-label="เพิ่มป้าย" onClick={() => (ui.pick.value = 'lbs')}>
+                  +
+                </button>
+              </div>
+            </div>
+            <div class="tk-tcol">
               <h6>วันที่</h6>
-              <button type="button" class={`tk-chip due ${ds}`} onClick={() => (ui.pick.value = 'dates')}>
-                {k.start ? `${fmt(k.start)} – ` : ''}
-                {k.due ? fmt(k.due) : ''}
-                {ds === 'late' ? ' · เลยกำหนด' : ds === 'soon' ? ' · ใกล้ครบ' : ds === 'done' ? ' · เสร็จแล้ว' : ''}
-              </button>
-            </>
-          )}
+              <div class="tk-row">
+                {k.start || k.due ? (
+                  <button
+                    type="button"
+                    class={`tk-chip due ${ds}`}
+                    aria-label="วันที่ของการ์ด"
+                    onClick={() => (ui.pick.value = 'dates')}
+                  >
+                    <Icon name="calendar" />
+                    {k.start ? `${fmt(k.start)} – ` : ''}
+                    {k.due ? `${fmt(k.due)}${k.dueTime ? ` ${k.dueTime}` : ''}` : ''}
+                    {ds === 'late' ? ' · เลยกำหนด' : ds === 'soon' ? ' · ใกล้ครบ' : ds === 'done' ? ' · เสร็จแล้ว' : ''}
+                  </button>
+                ) : (
+                  <button type="button" class="tk-chip" aria-label="เพิ่มวันที่" onClick={() => (ui.pick.value = 'dates')}>
+                    +
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
           {b.fields.length > 0 && (
             <>
               <h6>

@@ -202,6 +202,7 @@ function seed(): Board[] {
         who: ['คุณ'],
         lbs: ['ui'],
         due: day(14),
+        dueTime: '18:00',
         desc: 'รอ API เสร็จแล้วปรับตาม',
         ck: [
           { t: 'ดึงสีจาก API', d: true, who: 'ตุ่น' },
@@ -328,7 +329,25 @@ export function useRev(): number {
 export const touch = () => {
   rev.value++;
 };
-export const archived: { b: string; k: Card }[] = [];
+export type ArchivedCard = { b: string; k: Card; at: number };
+export type ArchivedList = { b: string; col: Col; cards: Card[]; at: number };
+export const archived: ArchivedCard[] = [];
+export const archivedCols: ArchivedList[] = [];
+{
+  // a little archive to look at: two cards and one whole list, archived on different days
+  const gone = (days: number) => Date.now() - days * 86_400_000;
+  archived.push(
+    { b: 'b1', k: blank('c1', 'ทดลองกราฟแบบเก่า', { desc: 'เลิกใช้แล้ว' }), at: gone(3) },
+    { b: 'b1', k: blank('c3', 'ตรวจสอบรายงานไตรมาสก่อน', { who: ['ตุ่น'] }), at: gone(12) },
+    { b: 'b2', k: blank('c1', 'ซื้อพวงมาลัยปีใหม่'), at: gone(20) },
+  );
+  archivedCols.push({
+    b: 'b1',
+    col: { id: 'c9', name: 'ไอเดียที่พักไว้' },
+    cards: [blank('c9', 'ลองทำ dashboard สำรอง'), blank('c9', 'ย้ายไป API รุ่นใหม่')],
+    at: gone(8),
+  });
+}
 
 export const findBoard = (id: string | null) => boards.value.find((b) => b.id === id);
 export const labelOf = (b: Board, id: string) => b.labels.find((l) => l.id === id);
@@ -342,6 +361,10 @@ export function log(k: Card, text: string) {
 const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 export const fmt = (iso: string) => {
   const d = new Date(`${iso}T12:00:00`);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+};
+export const fmtTs = (ms: number) => {
+  const d = new Date(ms);
   return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 };
 const dueAt = (iso: string) => Date.parse(`${iso}T18:00:00`) - Date.now();

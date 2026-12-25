@@ -5,6 +5,7 @@ import '../../styles/tasks.css';
 import { CardDetail, FieldInput, fieldText } from './CardDetail';
 import {
   archived,
+  archivedCols,
   type Board,
   blank,
   boards,
@@ -17,7 +18,9 @@ import {
   filterCount,
   findBoard,
   fmt,
+  fmtTs,
   isMine,
+  type Label,
   labelOf,
   log,
   ME,
@@ -317,9 +320,19 @@ function Column({ b, c, f }: { b: Board; c: Board['cols'][number]; f: Filter }) 
   );
 }
 
-function FilterPanel({ b }: { b: Board }) {
-  const f = ui.f.value;
-  const set = (p: Partial<Filter>) => (ui.f.value = { ...f, ...p });
+/** The 6-category filter, for one board or (with the union of everyone and every label) for the global search. */
+function FilterPanel({
+  f,
+  onChange,
+  members,
+  labels,
+}: {
+  f: Filter;
+  onChange: (f: Filter) => void;
+  members: string[];
+  labels: Label[];
+}) {
+  const set = (p: Partial<Filter>) => onChange({ ...f, ...p });
   const tog = (arr: string[], v: string, on: boolean) => (on ? [...arr, v] : arr.filter((x) => x !== v));
   return (
     <div class="tk-fpanel">
@@ -333,7 +346,7 @@ function FilterPanel({ b }: { b: Board }) {
           onInput={(e) => set({ q: e.currentTarget.value })}
         />
         <Check label="ไม่มีคนรับผิดชอบ" on={f.noWho} set={(v) => set({ noWho: v })} />
-        {b.members.map((m) => (
+        {members.map((m) => (
           <Check
             key={m}
             label={
@@ -349,7 +362,7 @@ function FilterPanel({ b }: { b: Board }) {
       <fieldset class="tk-fsec">
         <legend>ป้าย</legend>
         <Check label="ไม่มีป้าย" on={f.noLb} set={(v) => set({ noLb: v })} />
-        {b.labels.map((l) => (
+        {labels.map((l) => (
           <Check
             key={l.id}
             label={<Lb name={l.name || 'ไม่มีชื่อ'} color={l.color} />}
@@ -413,16 +426,102 @@ function FilterPanel({ b }: { b: Board }) {
   );
 }
 
+/** Global search labels are the union over boards, told apart by name and colour. */
+const lbKey = (l: Label) => `${l.name}|${l.color}`;
+function globalLabels(): Label[] {
+  const seen = new Map<string, Label>();
+  for (const bb of boards.value)
+    for (const l of bb.labels) if (!seen.has(lbKey(l))) seen.set(lbKey(l), { ...l, id: lbKey(l) });
+  return [...seen.values()];
+}
+/** The search filter as one board sees it: ticked label keys become that board's label ids. */
+function forBoard(f: Filter, bb: Board, key: boolean): Filter {
+  if (!key || !f.lbs.length) return f;
+  const ids = bb.labels.filter((l) => f.lbs.includes(lbKey(l))).map((l) => l.id);
+  return { ...f, lbs: ids.length ? ids : ['-none-'] };
+}
+const searchCount = () => filterCount(ui.sf.value) + (ui.sboard.value ? 1 : 0);
+
+function SearchFilter() {
+  const one = findBoard(ui.sboard.value);
+  const members = one ? one.members : [...new Set(boards.value.flatMap((x) => x.members))];
+  const labels = one ? one.labels : globalLabels();
+  return (
+    <div class="tk-sfilter">
+      <label class="tk-field tk-sboard">
+        <span>ค้นในบอร์ด</span>
+        <select
+          class="tk-in"
+          aria-label="เลือกบอร์ดที่ค้น"
+          value={ui.sboard.value}
+          onChange={(e) => {
+            ui.sboard.value = e.currentTarget.value;
+            ui.sf.value = { ...ui.sf.value, who: [], lbs: [], noWho: false, noLb: false };
+          }}
+        >
+          <option value="">ทุกบอร์ดที่คุณอยู่</option>
+          {boards.value.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <FilterPanel f={ui.sf.value} onChange={(v) => (ui.sf.value = v)} members={members} labels={labels} />
+    </div>
+  );
+}
+
 function Results() {
-  const hits = search(ui.gq.value.trim());
+  const n = searchCount();
+  const f = ui.sf.value;
+  const hits = search(ui.gq.value.trim()).filter(
+    (h) => (!ui.sboard.value || h.bb.id === ui.sboard.value) && visible(h.c, forBoard(f, h.bb, !ui.sboard.value)),
+  );
   return (
     <div class="tk-gres">
       <div class="tk-row tk-between">
-        <b>ผลค้นหา {hits.length} การ์ด จากทุกบอร์ดที่คุณอยู่</b>
-        <button type="button" class="tk-chip" onClick={() => (ui.gq.value = '')}>
-          ปิดผลค้นหา
-        </button>
+        <b>
+          ผลค้นหา {hits.length} การ์ด{' '}
+          {ui.sboard.value ? `ในบอร์ด ${findBoard(ui.sboard.value)?.name ?? ''}` : 'จากทุกบอร์ดที่คุณอยู่'}
+          {n > 0 && ` · ใช้ตัวกรอง ${n}`}
+        </b>
+        <span class="tk-row">
+          <button
+            type="button"
+            class={`tk-chip${n ? ' hot' : ''}`}
+            aria-expanded={ui.sfOpen.value}
+            onClick={() => (ui.sfOpen.value = !ui.sfOpen.value)}
+          >
+            <Icon name="list" /> ตัวกรอง{n ? ` · ${n}` : ''}
+          </button>
+          {n > 0 && (
+            <button
+              type="button"
+              class="tk-chip"
+              onClick={() => {
+                ui.sf.value = { ...NO_FILTER };
+                ui.sboard.value = '';
+              }}
+            >
+              ล้างตัวกรอง
+            </button>
+          )}
+          <button
+            type="button"
+            class="tk-chip"
+            onClick={() => {
+              ui.gq.value = '';
+              ui.sfOpen.value = false;
+              ui.sf.value = { ...NO_FILTER };
+              ui.sboard.value = '';
+            }}
+          >
+            ปิดผลค้นหา
+          </button>
+        </span>
       </div>
+      {ui.sfOpen.value && <SearchFilter />}
       <div class="tk-row">
         {OPS.map(([o, t]) => (
           <button
@@ -817,6 +916,19 @@ function ColMenu({ b, c }: { b: Board; c: Board['cols'][number] }) {
         <button
           type="button"
           onClick={() => {
+            archivedCols.push({ b: b.id, col: c, cards: list, at: Date.now() });
+            b.cols = b.cols.filter((x) => x !== c);
+            b.cards = b.cards.filter((k) => k.col !== c.id);
+            say(`เก็บคอลัมน์ “${c.name}” เข้าคลังแล้ว นำกลับได้ในคลัง`);
+            close();
+            touch();
+          }}
+        >
+          เก็บทั้งคอลัมน์เข้าคลัง
+        </button>
+        <button
+          type="button"
+          onClick={() => {
             if (list.length) return say('ย้ายหรือเก็บการ์ดออกก่อนจึงลบคอลัมน์ได้');
             b.cols = b.cols.filter((x) => x !== c);
             close();
@@ -833,7 +945,7 @@ function ColMenu({ b, c }: { b: Board; c: Board['cols'][number] }) {
             type="button"
             class="btn sm primary"
             onClick={() => {
-              for (const k of list) archived.push({ b: b.id, k });
+              for (const k of list) archived.push({ b: b.id, k, at: Date.now() });
               b.cards = b.cards.filter((k) => k.col !== c.id);
               close();
               touch();
@@ -878,8 +990,46 @@ function ColMenu({ b, c }: { b: Board; c: Board['cols'][number] }) {
 }
 
 function ArchiveBox({ b }: { b: Board }) {
-  const list = archived.filter((a) => a.b === b.id);
   const close = () => (ui.dialog.value = null);
+  const [tab, setTab] = useState<'cards' | 'lists'>('cards');
+  const [q, setQ] = useState('');
+  const [ask, setAsk] = useState<object | null>(null);
+  const cards = search(`${q} is:archived`).filter((h) => h.bb.id === b.id);
+  const lists = archivedCols.filter((a) => a.b === b.id && a.col.name.toLowerCase().includes(q.toLowerCase().trim()));
+  const nCards = archived.filter((a) => a.b === b.id).length;
+  const nLists = archivedCols.filter((a) => a.b === b.id).length;
+  const when = (k: Card) => archived.find((a) => a.k === k)?.at ?? 0;
+  const restoreCard = (k: Card) => {
+    const a = archived.find((x) => x.k === k);
+    if (!a) return;
+    archived.splice(archived.indexOf(a), 1);
+    // its list may be archived or gone: then it returns to the first list
+    if (!b.cols.some((c) => c.id === k.col)) k.col = b.cols[0]?.id ?? k.col;
+    b.cards.push(k);
+    log(k, 'นำกลับจากคลัง');
+    say(`นำการ์ด “${k.title}” กลับแล้ว`);
+    touch();
+  };
+  const deleteCard = (k: Card) => {
+    const a = archived.find((x) => x.k === k);
+    if (a) archived.splice(archived.indexOf(a), 1);
+    setAsk(null);
+    say('ลบการ์ดถาวรแล้ว');
+    touch();
+  };
+  const restoreList = (a: (typeof archivedCols)[number]) => {
+    archivedCols.splice(archivedCols.indexOf(a), 1);
+    b.cols.push(a.col);
+    b.cards.push(...a.cards);
+    say(`นำคอลัมน์ “${a.col.name}” กลับพร้อมการ์ด ${a.cards.length} ใบแล้ว`);
+    touch();
+  };
+  const deleteList = (a: (typeof archivedCols)[number]) => {
+    archivedCols.splice(archivedCols.indexOf(a), 1);
+    setAsk(null);
+    say('ลบคอลัมน์ถาวรแล้ว');
+    touch();
+  };
   return (
     <Sheet
       title={`คลังของบอร์ด ${b.name}`}
@@ -890,40 +1040,100 @@ function ArchiveBox({ b }: { b: Board }) {
         </button>
       }
     >
-      {list.length ? (
-        <div class="tk-plist">
-          {list.map((a) => (
-            <div key={a.k.id} class="tk-pitem">
-              <span class="tk-t2">{a.k.title}</span>
-              <button
-                type="button"
-                class="tk-lnk"
-                onClick={() => {
-                  b.cards.push(a.k);
-                  archived.splice(archived.indexOf(a), 1);
-                  log(a.k, 'นำกลับจากคลัง');
-                  touch();
-                }}
-              >
-                นำกลับ
-              </button>
-              <button
-                type="button"
-                class="tk-lnk"
-                onClick={() => {
-                  archived.splice(archived.indexOf(a), 1);
-                  touch();
-                }}
-              >
-                ลบถาวร
-              </button>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <p class="tk-empty">ยังไม่มีการ์ดในคลัง</p>
-      )}
-      <p class="tk-hint">การ์ดในคลังไม่หาย ค้นได้ด้วย is:archived ลบถาวรได้จากที่นี่เท่านั้น</p>
+      <div class="tk-row tk-between">
+        <fieldset class="tk-seg" aria-label="ประเภทในคลัง">
+          <button type="button" aria-pressed={tab === 'cards'} onClick={() => setTab('cards')}>
+            การ์ด {nCards}
+          </button>
+          <button type="button" aria-pressed={tab === 'lists'} onClick={() => setTab('lists')}>
+            คอลัมน์ {nLists}
+          </button>
+        </fieldset>
+        <label class="tk-search">
+          <Icon name="search" />
+          <input
+            placeholder={tab === 'cards' ? 'ค้นในคลัง เช่น @ตุ่น label:API' : 'ค้นชื่อคอลัมน์ในคลัง'}
+            aria-label="ค้นในคลัง"
+            value={q}
+            onInput={(e) => setQ(e.currentTarget.value)}
+          />
+        </label>
+      </div>
+      {tab === 'cards' &&
+        (cards.length ? (
+          <div class="tk-plist">
+            {cards.map(({ c }) => (
+              <div key={c.id} class="tk-pitem tk-arch">
+                <span class="tk-t2">
+                  <b>{c.title}</b>
+                  <small>
+                    {b.name} · {colName(b, c.col) || 'คอลัมน์ที่ถูกเก็บ'} · เก็บเมื่อ {fmtTs(when(c))}
+                  </small>
+                </span>
+                {ask === c ? (
+                  <span class="tk-confirm" role="alert">
+                    ลบ “{c.title}” ถาวร? กู้คืนไม่ได้
+                    <button type="button" class="btn sm primary" onClick={() => deleteCard(c)}>
+                      ลบถาวร
+                    </button>
+                    <button type="button" class="btn sm" onClick={() => setAsk(null)}>
+                      ยกเลิก
+                    </button>
+                  </span>
+                ) : (
+                  <>
+                    <button type="button" class="tk-lnk" onClick={() => restoreCard(c)}>
+                      นำกลับ
+                    </button>
+                    <button type="button" class="tk-lnk danger" onClick={() => setAsk(c)}>
+                      ลบถาวร
+                    </button>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p class="tk-empty">{q ? 'ไม่พบการ์ดในคลังที่ตรงกับคำค้น' : 'ยังไม่มีการ์ดในคลัง'}</p>
+        ))}
+      {tab === 'lists' &&
+        (lists.length ? (
+          <div class="tk-plist">
+            {lists.map((a) => (
+              <div key={a.col.id} class="tk-pitem tk-arch">
+                <span class="tk-t2">
+                  <b>{a.col.name}</b>
+                  <small>
+                    {b.name} · การ์ดในคอลัมน์ {a.cards.length} ใบ · เก็บเมื่อ {fmtTs(a.at)}
+                  </small>
+                </span>
+                {ask === a ? (
+                  <span class="tk-confirm" role="alert">
+                    ลบคอลัมน์ “{a.col.name}” กับการ์ด {a.cards.length} ใบถาวร?
+                    <button type="button" class="btn sm primary" onClick={() => deleteList(a)}>
+                      ลบถาวร
+                    </button>
+                    <button type="button" class="btn sm" onClick={() => setAsk(null)}>
+                      ยกเลิก
+                    </button>
+                  </span>
+                ) : (
+                  <>
+                    <button type="button" class="tk-lnk" onClick={() => restoreList(a)}>
+                      นำกลับ
+                    </button>
+                    <button type="button" class="tk-lnk danger" onClick={() => setAsk(a)}>
+                      ลบถาวร
+                    </button>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p class="tk-empty">{q ? 'ไม่พบคอลัมน์ในคลังที่ตรงกับคำค้น' : 'ยังไม่มีคอลัมน์ในคลัง'}</p>
+        ))}
+      <p class="tk-hint">ของในคลังไม่หาย ค้นได้ทั้งในนี้และในช่องค้นหารวมด้วย is:archived นำกลับได้ทุกเมื่อ ลบถาวรได้เฉพาะจากที่นี่</p>
     </Sheet>
   );
 }
@@ -1128,7 +1338,7 @@ function BoardView({ b }: { b: Board }) {
   const f = ui.f.value;
   const n = filterCount(f);
   const mine = f.who.length === 1 && f.who[0] === ME;
-  const arch = archived.filter((a) => a.b === b.id).length;
+  const arch = archived.filter((a) => a.b === b.id).length + archivedCols.filter((a) => a.b === b.id).length;
   const d = ui.dialog.value;
   const setView = (view: Board['view']) => {
     b.view = view;
@@ -1205,7 +1415,9 @@ function BoardView({ b }: { b: Board }) {
       {d?.kind === 'col' && b.cols.find((c) => c.id === d.col) && (
         <ColMenu b={b} c={b.cols.find((c) => c.id === d.col) as Board['cols'][number]} />
       )}
-      {ui.filterOpen.value && <FilterPanel b={b} />}
+      {ui.filterOpen.value && (
+        <FilterPanel f={ui.f.value} onChange={(v) => (ui.f.value = v)} members={b.members} labels={b.labels} />
+      )}
       {n > 0 && (
         <p class="tk-hint">
           แสดง {b.cards.filter((k) => visible(k, f)).length} จาก {b.cards.length} การ์ด · ตัวกรองยังอยู่จนกว่าจะกดล้าง

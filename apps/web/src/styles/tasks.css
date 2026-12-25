@@ -1145,3 +1145,42 @@
     right: 10px;
   }
 }
+
+/* card detail: people, labels and date side by side like Trello, wrapping on narrow widths */
+.tk-trio {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  align-items: flex-start;
+}
+.tk-tcol {
+  min-width: 0;
+}
+.tk-tcol .tk-chip.due {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+/* search filter */
+.tk-sfilter {
+  display: grid;
+  gap: 10px;
+}
+.tk-sboard {
+  max-width: 320px;
+}
+
+/* archive items */
+.tk-arch {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.tk-arch .tk-t2 {
+  flex: 1 1 220px;
+}
+.tk-arch .tk-confirm {
+  flex: 1 1 100%;
+}
+.tk-lnk.danger {
+  color: var(--chili);
+}

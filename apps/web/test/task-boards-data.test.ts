@@ -37,7 +37,8 @@ it('searches every board with operators and negation', () => {
   expect(search('@มด due:overdue').map((h) => h.c.id)).toEqual(['k2']);
   expect(search('has:attachments').map((h) => h.c.id)).toEqual(['k1']);
   expect(search('-has:members board:Settlement').every((h) => h.c.who.length === 0)).toBe(true);
-  expect(search('is:archived')).toEqual([]);
+  expect(search('is:archived').every((h) => h.arch)).toBe(true);
+  expect(search('is:archived board:Settlement').map((h) => h.c.title)).toContain('ทดลองกราฟแบบเก่า');
 });
 
 it('drops a card before another, logs it, and shows the soonest open checklist item on the front', () => {
