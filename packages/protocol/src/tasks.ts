@@ -71,6 +71,8 @@ export const TaskClientSchemas = [
   v.object({ v: V, t: v.literal('tk.archive'), board: id }),
   v.object({ v: V, t: v.literal('tk.search'), q: text(100) }),
   v.object({ v: V, t: v.literal('tk.notices') }),
+  /** The checklist items given to me that are not done, across every board I am on. Answered by `tk.myitems`. */
+  v.object({ v: V, t: v.literal('tk.items.mine') }),
   v.object({
     v: V,
     t: v.literal('tk.notify'),
@@ -306,6 +308,8 @@ export interface TkCard {
   /** Checklist items done and in all. */
   ck: [number, number];
   com: number;
+  /** The first checklist item not done yet (its text and due date, '' when none), left out when there is none. */
+  next?: { t: string; due: string };
   att: string[];
   cover: { type: 'img' | 'color'; val: string; size: 'half' | 'full' } | null;
   tpl: boolean;
@@ -406,9 +410,16 @@ export type TaskServerMsg =
     }
   | { v: 1; t: 'tk.archived'; board: number; lists: TkList[]; cards: TkCard[] }
   | { v: 1; t: 'tk.found'; q: string; hits: TkCard[] }
+  | {
+      v: 1;
+      t: 'tk.myitems';
+      items: { board: number; card: number; check: number; item: number; text: string; due: string; done: boolean }[];
+    }
   | { v: 1; t: 'tk.notices'; items: TkNotice[]; unread: number; fresh?: TkNotice[]; off: TkNoticeKind[] };
 
 /** The error codes the task handlers send (`{ t: 'error', code }`). */
+export const TK_MYITEMS_MAX = 200;
+
 export const TK_ERRORS = [
   'tk_not_found',
   'tk_not_allowed',

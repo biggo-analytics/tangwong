@@ -416,3 +416,82 @@ it('keeps a leaver name only while something they wrote is left', async () => {
   await waitFor(async () => ((await rows(house.id, 'SELECT 1 FROM tk_boards')).length === 0 ? true : undefined));
   expect(await rows(house.id, 'SELECT 1 FROM tk_former')).toEqual([]);
 });
+
+it('lists my open checklist items across boards and shows the next one on the card', async () => {
+  const { a, b, ca, cb, house } = await pair();
+  const lists: Record<string, { id: number; list: number }> = {};
+  for (const name of ['งานของฉันหนึ่ง', 'งานของฉันสอง']) {
+    ca.send({ t: 'tk.board.add', name, members: [b.uid], ref: name });
+    const id = (await ca.next('tk.board.created', (m) => m.ref === name)).board;
+    ca.send({ t: 'tk.open', board: id });
+    await ca.next('tk.board');
+    ca.send({ t: 'tk.list.add', board: id, name: 'ล' });
+    lists[name] = { id, list: (await ca.next('tk.list')).list.id };
+  }
+  const one = lists['งานของฉันหนึ่ง']!;
+  const two = lists['งานของฉันสอง']!;
+  const make = async (list: number, title: string) => {
+    ca.send({ t: 'tk.card.add', list, title });
+    const k = (await ca.next('tk.card', (m) => m.card.title === title)).card;
+    ca.send({ t: 'tk.card.open', id: k.id });
+    await ca.next('tk.detail', (m) => m.card === k.id);
+    ca.send({ t: 'tk.check.add', card: k.id, title: 'รายการ' });
+    const chk = (await ca.next('tk.detail', (m) => m.card === k.id && m.checks.length === 1)).checks[0]!;
+    return { k, chk };
+  };
+  const x = await make(one.list, 'การ์ดหนึ่ง');
+  for (const [text, who, due] of [
+    ['เสร็จแล้ว', b.uid, ''],
+    ['ของแพรวช้า', b.uid, '2031-05-01'],
+    ['ของต้น', a.uid, ''],
+    ['ของแพรวเร็ว', b.uid, '2031-02-01'],
+  ] as const) {
+    ca.send({ t: 'tk.item.add', check: x.chk.id, text });
+    const item = (
+      await ca.next('tk.detail', (m) => m.card === x.k.id && m.items.some((i) => i.text === text))
+    ).items.find((i) => i.text === text)!;
+    ca.send({ t: 'tk.item.edit', id: item.id, who, due, done: text === 'เสร็จแล้ว' });
+    await ca.next('tk.detail', (m) => m.items.some((i) => i.id === item.id && i.who === who));
+  }
+  // the next item of the card is the first one not done, in checklist order
+  ca.send({ t: 'tk.card.edit', id: x.k.id, title: 'การ์ดหนึ่งแก้' });
+  const face = (await ca.next('tk.card', (m) => m.card.id === x.k.id && m.card.ck[1] === 4)).card;
+  expect(face.next).toEqual({ t: 'ของแพรวช้า', due: '2031-05-01' });
+  // a card on the second board, made straight in the store (the socket's message budget is for the checks above)
+  const yid = await runInDurableObject(stub(house.id), (_o, s) => {
+    const sql = s.storage.sql;
+    const card = sql
+      .exec<{ id: number }>(
+        "INSERT INTO tk_cards(board, list, title, pos, created, active) VALUES (?, ?, 'การ์ดสอง', 'V', 1, 1) RETURNING id",
+        two.id,
+        two.list,
+      )
+      .one().id;
+    const chk = sql
+      .exec<{ id: number }>("INSERT INTO tk_checks(card, title, pos) VALUES (?, 'รายการ', 'V') RETURNING id", card)
+      .one().id;
+    sql.exec(
+      "INSERT INTO tk_items(chk, card, text, who, pos) VALUES (?, ?, 'บอร์ดสองของแพรว', ?, 'V')",
+      chk,
+      card,
+      b.uid,
+    );
+    return card;
+  });
+  cb.send({ t: 'tk.items.mine' });
+  const mine = await cb.next('tk.myitems');
+  expect(mine.items.map((i) => [i.text, i.due, i.board === one.id ? 1 : 2])).toEqual([
+    ['ของแพรวเร็ว', '2031-02-01', 1],
+    ['ของแพรวช้า', '2031-05-01', 1],
+    ['บอร์ดสองของแพรว', '', 2],
+  ]);
+  expect(mine.items.every((i) => i.done === false)).toBe(true);
+  // an archived card's items are not mine to do
+  ca.send({ t: 'tk.card.archive', id: yid });
+  await ca.next('tk.gone', (m) => m.kind === 'card');
+  cb.send({ t: 'tk.items.mine' });
+  expect((await cb.next('tk.myitems')).items).toHaveLength(2);
+  // nothing for someone with no items
+  ca.send({ t: 'tk.items.mine' });
+  expect((await ca.next('tk.myitems')).items.map((i) => i.text)).toEqual(['ของต้น']);
+});

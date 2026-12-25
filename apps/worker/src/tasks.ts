@@ -15,6 +15,7 @@ import {
   TK_MAX_LISTS,
   TK_MAX_OPEN,
   TK_MAX_OPTIONS,
+  TK_MYITEMS_MAX,
   TK_NAME_MAX,
   type TkBoardSummary,
   type TkCard,
@@ -401,6 +402,15 @@ export class TaskBoards {
         )
         .toArray())
         ck.set(r.card, [r.d, r.n]);
+      const next = new Map<number, { t: string; due: string }>();
+      for (const r of this.sql
+        .exec<{ card: number; text: string; due: string }>(
+          `SELECT i.card, i.text, i.due FROM tk_items i JOIN tk_checks k ON k.id = i.chk
+           WHERE i.card IN (${q}) AND i.done = 0 ORDER BY i.card, k.pos, i.pos`,
+          ...part,
+        )
+        .toArray())
+        if (!next.has(r.card)) next.set(r.card, { t: r.text, due: r.due });
       const com = new Map<number, number>();
       for (const r of this.sql
         .exec<{ card: number; n: number }>(
@@ -437,6 +447,7 @@ export class TaskBoards {
           hasDesc: r.descr !== '',
           ck: ck.get(r.id) ?? [0, 0],
           com: com.get(r.id) ?? 0,
+          ...(next.has(r.id) ? { next: next.get(r.id)! } : {}),
           att: parse<string[]>(r.att, []),
           cover: r.cover ? parse(r.cover, null) : null,
           tpl: !!r.tpl,
@@ -665,6 +676,21 @@ export class TaskBoards {
   /** Tell the person who made a board which one it is (the list goes to everyone, this to them alone). */
   private created(ws: WebSocket, board: number, ref: string | undefined) {
     this.h.send(ws, { v: 1, t: 'tk.board.created', board, ...(ref === undefined ? {} : { ref }) });
+  }
+
+  /** My open checklist items on the boards I am a member of (not archived cards, not templates), soonest due first. */
+  private myItems(ws: WebSocket, uid: string) {
+    const items = this.sql
+      .exec<{ board: number; card: number; check: number; item: number; text: string; due: string }>(
+        `SELECT c.board AS board, i.card AS card, i.chk AS "check", i.id AS item, i.text AS text, i.due AS due
+         FROM tk_items i JOIN tk_cards c ON c.id = i.card JOIN tk_members m ON m.board = c.board AND m.uid = ?1
+         WHERE i.who = ?1 AND i.done = 0 AND c.arch IS NULL AND c.tpl = 0
+         ORDER BY i.due = '', i.due, i.id LIMIT ?2`,
+        uid,
+        TK_MYITEMS_MAX,
+      )
+      .toArray();
+    this.h.send(ws, { v: 1, t: 'tk.myitems', items: items.map((r) => ({ ...r, done: false })) });
   }
 
   private err(ws: WebSocket, code: string) {
@@ -1004,6 +1030,8 @@ export class TaskBoards {
         return this.archived(ws, uid, m.board);
       case 'tk.search':
         return this.search(ws, uid, m.q);
+      case 'tk.items.mine':
+        return this.myItems(ws, uid);
       default:
         break;
     }

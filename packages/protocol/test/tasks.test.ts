@@ -32,6 +32,7 @@ describe('task board messages (ADR 0038)', () => {
       { t: 'tk.val.set', card: 1, field: 2, value: null },
       { t: 'tk.notify', kind: 'due', on: false },
       { t: 'tk.search', q: 'บั๊ก' },
+      { t: 'tk.items.mine' },
       { t: 'tk.list.copy', id: 1 },
       { t: 'tk.list.copy', id: 1, name: 'x', after: null },
       { t: 'tk.list.sort', id: 1, by: 'due', dir: -1 },
