@@ -1,5 +1,18 @@
 [
   {
+    "id": "welcome-tour",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ทัวร์แนะนำสำหรับคนเข้าบ้านครั้งแรก",
+      "เข้าบ้านครั้งแรกจะมีไฟส่อง 5 ขั้น บอกว่าตัวคุณคือใคร ห้องและการลากแผนที่ ไมค์และกล้อง แชทและกระดิ่ง และปุ่มกิจกรรม กดข้ามได้ตลอด ดูอีกครั้งได้จากเมนู อื่น ๆ"
+    ],
+    "en": [
+      "A short tour for your first visit to a house",
+      "The first time you enter a house, five spotlights show you your character, the rooms and dragging the map, the mic and camera, chat and the bell, and the activities star. Skip any time, and replay it from the More menu."
+    ]
+  },
+  {
     "id": "map-look-around",
     "day": null,
     "kind": "improved",

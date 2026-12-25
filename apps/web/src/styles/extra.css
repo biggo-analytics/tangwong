@@ -8161,3 +8161,67 @@ body.pen-page .dock {
   width: 16px;
   height: 16px;
 }
+
+/* The welcome tour: a spotlight on one control at a time, with a card beside it. Follows the day/night theme. */
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+}
+.tour-dim {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 22, 40, 0.6);
+  pointer-events: none;
+}
+.tour-spot {
+  position: fixed;
+  border-radius: 14px;
+  outline: 3px solid #fff;
+  transition: 0.25s;
+  pointer-events: none;
+}
+.tour-ring {
+  position: fixed;
+  border-radius: 14px;
+  outline: 3px solid #fff;
+  pointer-events: none;
+}
+.tour-tip {
+  position: fixed;
+  width: calc(100% - 24px);
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  transition: 0.25s;
+}
+.tour-tip h5 {
+  margin: 0 0 4px;
+  font: 600 15px var(--f-display);
+}
+.tour-tip p {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.tour-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tour-steps {
+  display: flex;
+  gap: 4px;
+  margin-right: auto;
+}
+.tour-steps i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.tour-steps i.on {
+  background: var(--accent);
+}
