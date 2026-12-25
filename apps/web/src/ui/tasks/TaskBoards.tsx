@@ -12,6 +12,7 @@ import {
   type Card,
   clone,
   colName,
+  coverUrl,
   dueState,
   type Field,
   type Filter,
@@ -19,11 +20,14 @@ import {
   findBoard,
   fmt,
   fmtTs,
+  isAdmin,
+  isMember,
   isMine,
   type Label,
   labelOf,
   log,
   ME,
+  memberIds,
   NO_FILTER,
   newBoard,
   nextItem,
@@ -60,7 +64,7 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
           type="button"
           class={`tk-kc full${k.done ? ' isdone' : ''}`}
           draggable
-          style={{ background: k.cover.type === 'img' ? `center/cover url("${k.cover.val}")` : k.cover.val }}
+          style={{ background: k.cover.type === 'img' ? `center/cover url("${coverUrl(k.cover)}")` : k.cover.val }}
           onClick={() => (ui.open.value = k.id)}
           onDragStart={() => (dragCard = k.id)}
         >
@@ -103,7 +107,7 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
       >
         {k.cover &&
           (k.cover.type === 'img' ? (
-            <img class="tk-cov" src={k.cover.val} alt="" />
+            <img class="tk-cov" src={coverUrl(k.cover)} alt="" />
           ) : (
             <span class="tk-covc" style={{ background: k.cover.val }} />
           ))}
@@ -122,7 +126,7 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
             aria-label={k.done ? 'ทำเครื่องหมายว่ายังไม่เสร็จ' : 'ทำเครื่องหมายว่าเสร็จ'}
             onClick={() => {
               k.done = !k.done;
-              log(k, k.done ? 'ทำเครื่องหมายว่าเสร็จ' : 'เปิดงานใหม่');
+              log(k, 'done', { done: k.done });
               touch();
             }}
           >
@@ -196,9 +200,12 @@ function TemplateMenu({ b, col, close }: { b: Board; col: string; close: () => v
                 const c = clone(t);
                 c.id = uid('k');
                 c.col = col;
-                c.created = Date.now();
-                c.active = Date.now();
-                c.log = [[ME, `สร้างจากเทมเพลต "${t.title}"`, 'เมื่อกี้']];
+                c.createdAt = Date.now();
+                c.activeAt = Date.now();
+                c.createdBy = ME;
+                c.tpl = false;
+                c.pos = '';
+                c.log = [{ by: ME, kind: 'fromtpl', data: { title: t.title }, at: Date.now() }];
                 b.cards.push(c);
                 close();
                 touch();
@@ -444,7 +451,7 @@ const searchCount = () => filterCount(ui.sf.value) + (ui.sboard.value ? 1 : 0);
 
 function SearchFilter() {
   const one = findBoard(ui.sboard.value);
-  const members = one ? one.members : [...new Set(boards.value.flatMap((x) => x.members))];
+  const members = one ? memberIds(one) : [...new Set(boards.value.flatMap(memberIds))];
   const labels = one ? one.labels : globalLabels();
   return (
     <div class="tk-sfilter">
@@ -608,7 +615,7 @@ function TableView({ b, f }: { b: Board; f: Filter }) {
             ? String(b.cols.findIndex((c) => c.id === x.col)).padStart(3, '0')
             : sort.key === 'due'
               ? x.due || '9999'
-              : String(x.created);
+              : String(x.createdAt);
       const c =
         sort.key === 'title'
           ? y.title
@@ -616,7 +623,7 @@ function TableView({ b, f }: { b: Board; f: Filter }) {
             ? String(b.cols.findIndex((c2) => c2.id === y.col)).padStart(3, '0')
             : sort.key === 'due'
               ? y.due || '9999'
-              : String(y.created);
+              : String(y.createdAt);
       return a.localeCompare(c, 'th') * sort.dir;
     });
   const th = (key: SortKey, label: string) => (
@@ -652,7 +659,7 @@ function TableView({ b, f }: { b: Board; f: Filter }) {
                   aria-label="ทำเครื่องหมายว่าเสร็จ"
                   onClick={() => {
                     k.done = !k.done;
-                    log(k, k.done ? 'ทำเครื่องหมายว่าเสร็จ' : 'เปิดงานใหม่');
+                    log(k, 'done', { done: k.done });
                     touch();
                   }}
                 >
@@ -664,7 +671,7 @@ function TableView({ b, f }: { b: Board; f: Filter }) {
                   id={`row:${k.id}`}
                   value={k.title}
                   onSave={(v) => {
-                    log(k, `เปลี่ยนชื่อเป็น "${v}"`);
+                    log(k, 'rename', { title: v });
                     k.title = v;
                     touch();
                   }}
@@ -691,7 +698,7 @@ function TableView({ b, f }: { b: Board; f: Filter }) {
               </td>
               <td>
                 <Drop title="เลือกคน" label={k.who.length ? <Avs names={k.who} /> : <span class="tk-faint">+ คน</span>}>
-                  {b.members.map((m) => (
+                  {memberIds(b).map((m) => (
                     <Check
                       key={m}
                       label={
@@ -702,7 +709,7 @@ function TableView({ b, f }: { b: Board; f: Filter }) {
                       on={k.who.includes(m)}
                       set={(v) => {
                         k.who = v ? [...k.who, m] : k.who.filter((w) => w !== m);
-                        log(k, `มอบหมายให้ ${m}`);
+                        log(k, 'assign', { uid: m });
                         touch();
                       }}
                     />
@@ -746,7 +753,7 @@ function TableView({ b, f }: { b: Board; f: Filter }) {
                   value={k.due}
                   onChange={(e) => {
                     k.due = e.currentTarget.value;
-                    log(k, `ตั้งวันครบกำหนด ${k.due ? fmt(k.due) : '-'}`);
+                    log(k, 'due', { due: k.due });
                     touch();
                   }}
                 />
@@ -842,7 +849,7 @@ function FieldEditor({ b }: { b: Board }) {
         type="button"
         class="btn sm"
         onClick={() => {
-          b.fields.push({ id: uid('f'), name: 'ฟิลด์ใหม่', type: 'text', opts: [], front: false });
+          b.fields.push({ id: uid('f'), name: 'ฟิลด์ใหม่', type: 'text', opts: [], front: false, pos: '' });
           touch();
         }}
       >
@@ -885,7 +892,7 @@ function ColMenu({ b, c }: { b: Board; c: Board['cols'][number] }) {
         >
           เรียงตามวันครบกำหนด
         </button>
-        <button type="button" onClick={() => sortBy((a, z) => z.created - a.created, 'วันที่สร้าง')}>
+        <button type="button" onClick={() => sortBy((a, z) => z.createdAt - a.createdAt, 'วันที่สร้าง')}>
           เรียงตามวันที่สร้าง (ใหม่สุดก่อน)
         </button>
         <button
@@ -902,7 +909,7 @@ function ColMenu({ b, c }: { b: Board; c: Board['cols'][number] }) {
           type="button"
           onClick={() => {
             const id = uid('c');
-            b.cols.splice(b.cols.indexOf(c) + 1, 0, { id, name: `${c.name} (สำเนา)` });
+            b.cols.splice(b.cols.indexOf(c) + 1, 0, { id, name: `${c.name} (สำเนา)`, pos: '' });
             for (const k of list) b.cards.push({ ...clone(k), id: uid('k'), col: id });
             close();
             touch();
@@ -916,7 +923,10 @@ function ColMenu({ b, c }: { b: Board; c: Board['cols'][number] }) {
         <button
           type="button"
           onClick={() => {
-            archivedCols.push({ b: b.id, col: c, cards: list, at: Date.now() });
+            const at = Date.now();
+            c.archivedAt = at;
+            for (const k of list) k.archivedAt = at;
+            archivedCols.push({ b: b.id, col: c, cards: list });
             b.cols = b.cols.filter((x) => x !== c);
             b.cards = b.cards.filter((k) => k.col !== c.id);
             say(`เก็บคอลัมน์ “${c.name}” เข้าคลังแล้ว นำกลับได้ในคลัง`);
@@ -945,7 +955,10 @@ function ColMenu({ b, c }: { b: Board; c: Board['cols'][number] }) {
             type="button"
             class="btn sm primary"
             onClick={() => {
-              for (const k of list) archived.push({ b: b.id, k, at: Date.now() });
+              for (const k of list) {
+                k.archivedAt = Date.now();
+                archived.push({ b: b.id, k });
+              }
               b.cards = b.cards.filter((k) => k.col !== c.id);
               close();
               touch();
@@ -968,7 +981,7 @@ function ColMenu({ b, c }: { b: Board; c: Board['cols'][number] }) {
             if (!to) return;
             for (const k of list) {
               k.col = to;
-              log(k, 'ย้ายทั้งคอลัมน์');
+              log(k, 'movedcol');
             }
             close();
             touch();
@@ -998,15 +1011,16 @@ function ArchiveBox({ b }: { b: Board }) {
   const lists = archivedCols.filter((a) => a.b === b.id && a.col.name.toLowerCase().includes(q.toLowerCase().trim()));
   const nCards = archived.filter((a) => a.b === b.id).length;
   const nLists = archivedCols.filter((a) => a.b === b.id).length;
-  const when = (k: Card) => archived.find((a) => a.k === k)?.at ?? 0;
+  const when = (k: Card) => k.archivedAt ?? 0;
   const restoreCard = (k: Card) => {
     const a = archived.find((x) => x.k === k);
     if (!a) return;
     archived.splice(archived.indexOf(a), 1);
+    delete k.archivedAt;
     // its list may be archived or gone: then it returns to the first list
     if (!b.cols.some((c) => c.id === k.col)) k.col = b.cols[0]?.id ?? k.col;
     b.cards.push(k);
-    log(k, 'นำกลับจากคลัง');
+    log(k, 'restored');
     say(`นำการ์ด “${k.title}” กลับแล้ว`);
     touch();
   };
@@ -1019,6 +1033,8 @@ function ArchiveBox({ b }: { b: Board }) {
   };
   const restoreList = (a: (typeof archivedCols)[number]) => {
     archivedCols.splice(archivedCols.indexOf(a), 1);
+    delete a.col.archivedAt;
+    for (const k of a.cards) delete k.archivedAt;
     b.cols.push(a.col);
     b.cards.push(...a.cards);
     say(`นำคอลัมน์ “${a.col.name}” กลับพร้อมการ์ด ${a.cards.length} ใบแล้ว`);
@@ -1073,7 +1089,7 @@ function ArchiveBox({ b }: { b: Board }) {
                 {ask === c ? (
                   <span class="tk-confirm" role="alert">
                     ลบ “{c.title}” ถาวร? กู้คืนไม่ได้
-                    <button type="button" class="btn sm primary" onClick={() => deleteCard(c)}>
+                    <button type="button" class="btn sm danger" onClick={() => deleteCard(c)}>
                       ลบถาวร
                     </button>
                     <button type="button" class="btn sm" onClick={() => setAsk(null)}>
@@ -1104,13 +1120,13 @@ function ArchiveBox({ b }: { b: Board }) {
                 <span class="tk-t2">
                   <b>{a.col.name}</b>
                   <small>
-                    {b.name} · การ์ดในคอลัมน์ {a.cards.length} ใบ · เก็บเมื่อ {fmtTs(a.at)}
+                    {b.name} · การ์ดในคอลัมน์ {a.cards.length} ใบ · เก็บเมื่อ {fmtTs(a.col.archivedAt ?? 0)}
                   </small>
                 </span>
                 {ask === a ? (
                   <span class="tk-confirm" role="alert">
                     ลบคอลัมน์ “{a.col.name}” กับการ์ด {a.cards.length} ใบถาวร?
-                    <button type="button" class="btn sm primary" onClick={() => deleteList(a)}>
+                    <button type="button" class="btn sm danger" onClick={() => deleteList(a)}>
                       ลบถาวร
                     </button>
                     <button type="button" class="btn sm" onClick={() => setAsk(null)}>
@@ -1153,13 +1169,15 @@ function MembersBox({ b }: { b: Board }) {
       <PickList
         items={[...PEOPLE]}
         label={(m) => m}
-        on={(m) => b.members.includes(m)}
+        on={(m) => isMember(b, m)}
         lead={(m) => <Av name={m} />}
-        tail={(m) => <small>{m === ME ? 'ผู้ดูแลบอร์ด' : b.members.includes(m) ? 'สมาชิก' : ''}</small>}
+        tail={(m) => <small>{isAdmin(b, m) ? 'ผู้ดูแลบอร์ด' : isMember(b, m) ? 'สมาชิก' : ''}</small>}
         placeholder="ค้นหาคนในบ้าน"
         onPick={(m) => {
           if (m === ME) return;
-          b.members = b.members.includes(m) ? b.members.filter((x) => x !== m) : [...b.members, m];
+          b.members = isMember(b, m)
+            ? b.members.filter((x) => x.uid !== m)
+            : [...b.members, { uid: m, role: 'member' }];
           touch();
         }}
       />
@@ -1360,7 +1378,7 @@ function BoardView({ b }: { b: Board }) {
             touch();
           }}
         />
-        <Avs names={b.members} />
+        <Avs names={memberIds(b)} />
         <button type="button" class="tk-chip" onClick={() => (ui.dialog.value = { kind: 'members' })}>
           <Icon name="userplus" /> เชิญคน
         </button>
@@ -1416,7 +1434,7 @@ function BoardView({ b }: { b: Board }) {
         <ColMenu b={b} c={b.cols.find((c) => c.id === d.col) as Board['cols'][number]} />
       )}
       {ui.filterOpen.value && (
-        <FilterPanel f={ui.f.value} onChange={(v) => (ui.f.value = v)} members={b.members} labels={b.labels} />
+        <FilterPanel f={ui.f.value} onChange={(v) => (ui.f.value = v)} members={memberIds(b)} labels={b.labels} />
       )}
       {n > 0 && (
         <p class="tk-hint">
@@ -1435,7 +1453,7 @@ function BoardView({ b }: { b: Board }) {
             type="button"
             class="tk-newcol"
             onClick={() => {
-              b.cols.push({ id: uid('c'), name: 'คอลัมน์ใหม่' });
+              b.cols.push({ id: uid('c'), name: 'คอลัมน์ใหม่', pos: '' });
               ui.editing.value = `col:${b.cols.at(-1)?.id}`;
               touch();
             }}

@@ -10,6 +10,7 @@ import {
   nextItem,
   ownerAlert,
   placeCard,
+  posBetween,
   search,
   storage,
   visible,
@@ -45,7 +46,7 @@ it('drops a card before another, logs it, and shows the soonest open checklist i
   const b = b1();
   placeCard(b, 'k3', 'c2', 'k2', false);
   expect(b.cards.filter((k) => k.col === 'c2').map((k) => k.id)).toEqual(['k3', 'k2']);
-  expect(b.cards.find((k) => k.id === 'k3')?.log[0]?.[1]).toContain('เปลี่ยนลำดับ');
+  expect(b.cards.find((k) => k.id === 'k3')?.log[0]?.kind).toBe('reorder');
   expect(nextItem(b.cards.find((k) => k.id === 'k1')!)?.t).toBe('ใส่สีในกล่อง');
 });
 
@@ -70,4 +71,14 @@ it('refuses files over the limits, a full house and a system near its free tier,
   expect(ownerAlert().level).toBe(70);
   storage.value = { usedMB: 410, globalMB: 9300 };
   expect(ownerAlert().level).toBe(90);
+});
+
+it('keeps fractional positions in step with the order of the lists (ADR 0038)', () => {
+  expect(posBetween('a', 'b') > 'a' && posBetween('a', 'b') < 'b').toBe(true);
+  expect(posBetween('a', 'a1') > 'a' && posBetween('a', 'a1') < 'a1').toBe(true);
+  const b = b1();
+  placeCard(b, 'k3', 'c2', 'k2', false);
+  const col = b.cards.filter((k) => k.col === 'c2');
+  expect(col.map((k) => k.pos)).toEqual([...col.map((k) => k.pos)].sort());
+  expect(new Set(col.map((k) => k.pos)).size).toBe(col.length);
 });

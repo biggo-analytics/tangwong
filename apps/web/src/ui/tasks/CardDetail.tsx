@@ -1,7 +1,6 @@
 import { useState } from 'preact/hooks';
 import { Icon } from '../common';
 import {
-  type Att,
   archived,
   attachError,
   type Board,
@@ -12,16 +11,26 @@ import {
   type Comment,
   clone,
   colName,
+  coverUrl,
   dueState,
   type Field,
   type FieldValue,
+  type FileMeta,
+  files,
   findBoard,
   fmt,
   IMG2,
+  isMember,
   itemDue,
+  type Link,
+  type LogEntry,
   labelOf,
   log,
+  logText,
   ME,
+  memberIds,
+  newFileId,
+  since,
   touch,
   uid,
   useRev,
@@ -44,7 +53,7 @@ export function FieldInput({ f, k, onChange }: { f: Field; k: Card; onChange?: (
   const v = k.fields[f.id];
   const set = (x: FieldValue) => {
     k.fields[f.id] = x;
-    log(k, `ตั้ง ${f.name}`);
+    log(k, 'field', { id: f.id });
     touch();
     onChange?.();
   };
@@ -105,7 +114,7 @@ function WhoPick({ b, k }: { b: Board; k: Card }) {
   return (
     <Sheet title="คนรับผิดชอบ" onClose={() => (ui.pick.value = null)}>
       <PickList
-        items={b.members}
+        items={memberIds(b)}
         label={(m) => m}
         on={(m) => k.who.includes(m)}
         lead={(m) => <Av name={m} />}
@@ -114,7 +123,7 @@ function WhoPick({ b, k }: { b: Board; k: Card }) {
           if (k.who.includes(m)) k.who = k.who.filter((w) => w !== m);
           else {
             k.who.push(m);
-            log(k, `มอบหมายให้ ${m}`);
+            log(k, 'assign', { uid: m });
           }
           touch();
         }}
@@ -126,7 +135,7 @@ function WhoPick({ b, k }: { b: Board; k: Card }) {
           class="btn sm"
           onClick={() => {
             k.who.push(ME);
-            log(k, 'รับงานนี้');
+            log(k, 'assign', { uid: ME });
             touch();
           }}
         >
@@ -274,7 +283,7 @@ function DatesPick({ k }: { k: Card }) {
               k.dueTime = tm;
               k.rem = rem;
               k.rep = rep;
-              log(k, `ตั้งวันครบกำหนด ${d ? fmt(d) : '-'}`);
+              log(k, 'due', { due: d });
               touch();
               ui.pick.value = null;
             }}
@@ -363,15 +372,16 @@ function CoverPick({ k }: { k: Card }) {
       </div>
       <div class="tk-swatches">
         {k.att
-          .filter((a) => a.kind === 'img' && a.url)
-          .map((a) => (
+          .map((id) => files.get(id))
+          .filter((f): f is FileMeta => !!f && f.kind === 'img' && !!f.url)
+          .map((f) => (
             <button
-              key={a.url}
+              key={f.id}
               type="button"
-              class={`tk-thumb${k.cover?.val === a.url ? ' on' : ''}`}
-              style={{ backgroundImage: `url("${a.url}")` }}
-              aria-label={`ปกจาก ${a.name}`}
-              onClick={() => set({ type: 'img', val: a.url ?? '', size })}
+              class={`tk-thumb${k.cover?.val === f.id ? ' on' : ''}`}
+              style={{ backgroundImage: `url("${f.url}")` }}
+              aria-label={`ปกจาก ${f.name}`}
+              onClick={() => set({ type: 'img', val: f.id, size })}
             />
           ))}
       </div>
@@ -387,21 +397,22 @@ function MovePick({ b, k }: { b: Board; k: Card }) {
   const n = bb.cards.filter((x) => x.col === col && x !== k).length;
   const [pos, setPos] = useState(String(b.cards.filter((x) => x.col === k.col).indexOf(k) + 1));
   const go = (where: 'top' | 'bottom' | 'pos') => {
-    const from = colName(b, k.col);
+    const from = k.col;
     b.cards.splice(b.cards.indexOf(k), 1);
     k.col = col;
+    k.pos = '';
     const same = bb.cards.filter((x) => x.col === col);
     const p = where === 'top' ? 0 : where === 'bottom' ? same.length : Number(pos) - 1;
     const at = same[p];
     if (at) bb.cards.splice(bb.cards.indexOf(at), 0, k);
     else bb.cards.push(k);
     if (bb !== b) {
-      k.who = k.who.filter((w) => bb.members.includes(w));
+      k.who = k.who.filter((w) => isMember(bb, w));
       k.lbs = [];
       ui.board.value = bb.id;
       say(`ย้ายไปบอร์ด ${bb.name} แล้ว คนที่ไม่อยู่ในบอร์ดนั้นถูกเอาออกจากการ์ด`);
     }
-    log(k, `ย้ายจาก ${from} ไป ${colName(bb, col)} ลำดับที่ ${p + 1}`);
+    log(k, 'moved', { from, to: col, n: p + 1 });
     ui.pick.value = null;
     touch();
   };
@@ -418,7 +429,7 @@ function MovePick({ b, k }: { b: Board; k: Card }) {
               const c = clone(k);
               c.id = uid('k');
               c.title += ' (สำเนา)';
-              c.log = [[ME, `คัดลอกจาก "${k.title}"`, 'เมื่อกี้']];
+              c.log = [{ by: ME, kind: 'copied', data: { title: k.title }, at: Date.now() }];
               b.cards.splice(b.cards.indexOf(k) + 1, 0, c);
               ui.pick.value = null;
               say('คัดลอกการ์ดแล้ว');
@@ -483,10 +494,9 @@ function AttachPick({ k }: { k: Card }) {
   const [link, setLink] = useState('');
   const [txt, setTxt] = useState('');
   const [error, setError] = useState('');
-  const add = (a: Att, msg: string) => {
-    k.att.push(a);
-    if (a.kind === 'img' && a.url && !k.cover) k.cover = { type: 'img', val: a.url, size: 'half' };
-    log(k, msg);
+  const add = (a: Link) => {
+    k.links.push(a);
+    log(k, 'attachlink');
     ui.pick.value = null;
     touch();
   };
@@ -502,20 +512,17 @@ function AttachPick({ k }: { k: Card }) {
           class="btn sm primary"
           onClick={() => {
             if (!/^https:\/\//.test(link.trim())) return say('ลิงก์ต้องขึ้นต้นด้วย https://');
-            add(
-              {
-                kind: 'link',
-                url: link.trim(),
-                name:
-                  txt.trim() ||
-                  link
-                    .trim()
-                    .replace(/^https:\/\//, '')
-                    .split('/')[0] ||
-                  link,
-              },
-              'แนบลิงก์',
-            );
+            add({
+              kind: 'link',
+              url: link.trim(),
+              name:
+                txt.trim() ||
+                link
+                  .trim()
+                  .replace(/^https:\/\//, '')
+                  .split('/')[0] ||
+                link,
+            });
           }}
         >
           แนบลิงก์
@@ -529,21 +536,24 @@ function AttachPick({ k }: { k: Card }) {
           multiple
           hidden
           onChange={(e) => {
-            const files = Array.from(e.currentTarget.files ?? []);
+            const picked = Array.from(e.currentTarget.files ?? []);
             let n = 0;
-            for (const f of files) {
+            for (const f of picked) {
               const err = attachError(f);
               if (err) {
                 setError(err);
                 continue;
               }
               const kind = f.type.startsWith('image/') ? 'img' : f.type.startsWith('video/') ? 'video' : 'file';
-              k.att.push({ kind, name: f.name, url: URL.createObjectURL(f), size: f.size });
-              if (kind === 'img' && !k.cover) k.cover = { type: 'img', val: k.att.at(-1)?.url ?? '', size: 'half' };
+              // the file becomes an opaque id on the card; its bytes belong to the later files ADR
+              const id = newFileId();
+              files.set(id, { id, kind, name: f.name, url: URL.createObjectURL(f), size: f.size });
+              k.att.push(id);
+              if (kind === 'img' && !k.cover) k.cover = { type: 'img', val: id, size: 'half' };
               n++;
             }
             if (n) {
-              log(k, 'แนบไฟล์');
+              log(k, 'attach');
               ui.pick.value = null;
               touch();
             }
@@ -577,7 +587,7 @@ function AttachPick({ k }: { k: Card }) {
             key={c.id}
             type="button"
             class="tk-pitem tk-pmain"
-            onClick={() => add({ kind: 'card', name: '', boardId: bb.id, cardId: c.id }, `แนบการ์ด "${c.title}"`)}
+            onClick={() => add({ kind: 'card', name: '', boardId: bb.id, cardId: c.id })}
           >
             <span class="tk-t2">
               {c.title}
@@ -663,7 +673,7 @@ function Checklist({ b, k }: { b: Board; k: Card }) {
               checked={it.d}
               onChange={(e) => {
                 it.d = e.currentTarget.checked;
-                k.active = Date.now();
+                k.activeAt = Date.now();
                 touch();
               }}
             />
@@ -678,7 +688,7 @@ function Checklist({ b, k }: { b: Board; k: Card }) {
               }}
             >
               <option value="">ไม่มีคน</option>
-              {b.members.map((m) => (
+              {memberIds(b).map((m) => (
                 <option key={m}>{m}</option>
               ))}
             </select>
@@ -709,7 +719,7 @@ function Checklist({ b, k }: { b: Board; k: Card }) {
                       blank(k.col, it.t, {
                         who: it.who ? [it.who] : [],
                         due: it.due ?? '',
-                        log: [[ME, `สร้างจากเช็กลิสต์ของ "${k.title}"`, 'เมื่อกี้']],
+                        log: [{ by: ME, kind: 'fromcheck', data: { title: k.title }, at: Date.now() }],
                       }),
                     );
                     setSplit(null);
@@ -740,7 +750,8 @@ function Checklist({ b, k }: { b: Board; k: Card }) {
           class="btn sm"
           disabled={!text.trim()}
           onClick={() => {
-            for (const t of text.split('\n').filter((x) => x.trim())) k.ck.push({ t: t.trim(), d: false });
+            for (const t of text.split('\n').filter((x) => x.trim()))
+              k.ck.push({ id: uid('i'), t: t.trim(), d: false, pos: '' });
             setText('');
             touch();
           }}
@@ -764,7 +775,13 @@ function Checklist({ b, k }: { b: Board; k: Card }) {
   );
 }
 
-function AttRow({ k, a, i }: { k: Card; a: Att; i: number }) {
+type Att = FileMeta | Link;
+function AttRow({ k, a }: { k: Card; a: Att }) {
+  const remove = () => {
+    if ('id' in a) k.att = k.att.filter((id) => id !== a.id);
+    else k.links.splice(k.links.indexOf(a), 1);
+  };
+  const fid = 'id' in a ? a.id : '';
   if (a.kind === 'card') {
     const bb = findBoard(a.boardId ?? '');
     const c = bb?.cards.find((x) => x.id === a.cardId);
@@ -794,7 +811,7 @@ function AttRow({ k, a, i }: { k: Card; a: Att; i: number }) {
           type="button"
           class="tk-lnk"
           onClick={() => {
-            k.att.splice(i, 1);
+            remove();
             touch();
           }}
         >
@@ -803,7 +820,7 @@ function AttRow({ k, a, i }: { k: Card; a: Att; i: number }) {
       </div>
     );
   }
-  const isCover = k.cover?.val === a.url;
+  const isCover = !!fid && k.cover?.val === fid;
   return (
     <div class="tk-att">
       {a.kind === 'img' ? (
@@ -813,10 +830,10 @@ function AttRow({ k, a, i }: { k: Card; a: Att; i: number }) {
       )}
       <div class="tk-att-b">
         <Inline
-          id={`att:${i}`}
+          id={`att:${fid || a.name}`}
           value={a.name}
           onSave={(v) => {
-            log(k, `เปลี่ยนชื่อไฟล์เป็น ${v}`);
+            log(k, 'filerename', { name: v });
             a.name = v;
             touch();
           }}
@@ -827,7 +844,7 @@ function AttRow({ k, a, i }: { k: Card; a: Att; i: number }) {
             {a.url}
           </a>
         ) : (
-          <small>{{ img: 'รูป', video: 'วิดีโอ', file: 'ไฟล์', link: '', card: '' }[a.kind]}</small>
+          <small>{a.kind === 'img' ? 'รูป' : a.kind === 'video' ? 'วิดีโอ' : a.kind === 'file' ? 'ไฟล์' : ''}</small>
         )}
         <span class="tk-row">
           {a.kind === 'img' && (
@@ -835,7 +852,7 @@ function AttRow({ k, a, i }: { k: Card; a: Att; i: number }) {
               type="button"
               class="tk-lnk"
               onClick={() => {
-                k.cover = isCover ? null : { type: 'img', val: a.url ?? '', size: 'half' };
+                k.cover = isCover ? null : { type: 'img', val: fid, size: 'half' };
                 touch();
               }}
             >
@@ -846,7 +863,7 @@ function AttRow({ k, a, i }: { k: Card; a: Att; i: number }) {
             type="button"
             class="tk-lnk"
             onClick={() => {
-              k.att.splice(i, 1);
+              remove();
               if (isCover) k.cover = null;
               touch();
             }}
@@ -859,7 +876,7 @@ function AttRow({ k, a, i }: { k: Card; a: Att; i: number }) {
   );
 }
 
-function Comments({ k }: { k: Card }) {
+function Comments({ b, k }: { b: Board; k: Card }) {
   const [text, setText] = useState('');
   const [img, setImg] = useState('');
   const [edit, setEdit] = useState<{ c: Comment; t: string } | null>(null);
@@ -913,8 +930,13 @@ function Comments({ k }: { k: Card }) {
             class="btn sm primary"
             disabled={!text && !img}
             onClick={() => {
-              k.com.unshift({ w: ME, t: text, img: img || undefined, ts: 'เมื่อกี้', rx: {} });
-              k.active = Date.now();
+              let att: string | undefined;
+              if (img) {
+                att = newFileId();
+                files.set(att, { id: att, kind: 'img', name: 'image', url: img });
+              }
+              k.com.unshift({ id: uid('m'), by: ME, t: text, ...(att ? { att } : {}), at: Date.now(), rx: [] });
+              k.activeAt = Date.now();
               setText('');
               setImg('');
               touch();
@@ -927,26 +949,26 @@ function Comments({ k }: { k: Card }) {
       {(
         [...k.com.map((c) => ({ c, g: undefined })), ...k.log.map((g) => ({ g, c: undefined }))] as {
           c?: Comment;
-          g?: [string, string, string];
+          g?: LogEntry;
         }[]
       ).map((x, i) => {
         if (x.g)
           return (
             <div key={`g${i}`} class="tk-act">
-              <b>{x.g[0]} </b>
-              {x.g[1]}
-              <small>{x.g[2]}</small>
+              <b>{x.g.by} </b>
+              {logText(b, x.g)}
+              <small>{since(x.g.at)}</small>
             </div>
           );
         const c = x.c as Comment;
         return (
           <div key={`c${i}`} class="tk-act">
             <div class="tk-row">
-              <Av name={c.w} size="sm" />
-              <b>{c.w}</b>
+              <Av name={c.by} size="sm" />
+              <b>{c.by}</b>
               <small>
-                {c.ts}
-                {c.edited ? ' · แก้ไขแล้ว' : ''}
+                {since(c.at)}
+                {c.editedAt ? ' · แก้ไขแล้ว' : ''}
               </small>
             </div>
             {edit?.c === c ? (
@@ -964,7 +986,7 @@ function Comments({ k }: { k: Card }) {
                     class="btn sm primary"
                     onClick={() => {
                       c.t = edit.t;
-                      c.edited = true;
+                      c.editedAt = Date.now();
                       setEdit(null);
                       touch();
                     }}
@@ -979,37 +1001,41 @@ function Comments({ k }: { k: Card }) {
             ) : (
               c.t && <p>{md(c.t)}</p>
             )}
-            {c.img && <img class="tk-cimg" src={c.img} alt="" />}
+            {c.att && <img class="tk-cimg" src={files.get(c.att)?.url} alt="" />}
             <div class="tk-row">
-              {Object.entries(c.rx).map(
-                ([e, n]) =>
-                  n > 0 && (
-                    <button
-                      key={e}
-                      type="button"
-                      class="tk-chip"
-                      onClick={() => {
-                        c.rx[e] = n - 1;
-                        touch();
-                      }}
-                    >
-                      {e} {n}
-                    </button>
-                  ),
-              )}
+              {[...new Set(c.rx.map((r) => r.emoji))].map((e) => {
+                const n = c.rx.filter((r) => r.emoji === e).length;
+                return (
+                  <button
+                    key={e}
+                    type="button"
+                    class="tk-chip"
+                    onClick={() => {
+                      const mine = c.rx.some((r) => r.uid === ME && r.emoji === e);
+                      c.rx = mine
+                        ? c.rx.filter((r) => !(r.uid === ME && r.emoji === e))
+                        : [...c.rx, { uid: ME, emoji: e }];
+                      touch();
+                    }}
+                  >
+                    {e} {n}
+                  </button>
+                );
+              })}
               <button
                 type="button"
                 class="tk-chip"
                 title="ใส่อีโมจิ"
                 onClick={() => {
-                  const e = ['👍', '🎉', '👀', '❤️'][Object.keys(c.rx).length % 4] ?? '👍';
-                  c.rx[e] = (c.rx[e] ?? 0) + 1;
+                  const used = new Set(c.rx.map((r) => r.emoji));
+                  const e = ['👍', '🎉', '👀', '❤️'].find((x) => !used.has(x)) ?? '👍';
+                  if (!c.rx.some((r) => r.uid === ME && r.emoji === e)) c.rx = [...c.rx, { uid: ME, emoji: e }];
                   touch();
                 }}
               >
                 ☺ +
               </button>
-              {c.w === ME && (
+              {c.by === ME && (
                 <>
                   <button type="button" class="tk-lnk" onClick={() => setEdit({ c, t: c.t })}>
                     แก้
@@ -1065,7 +1091,7 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
         <div class="tk-card-l">
           {k.cover &&
             (k.cover.type === 'img' ? (
-              <div class="tk-mcov" style={{ backgroundImage: `url("${k.cover.val}")` }} />
+              <div class="tk-mcov" style={{ backgroundImage: `url("${coverUrl(k.cover)}")` }} />
             ) : (
               <div class="tk-mcov color" style={{ background: k.cover.val }} />
             ))}
@@ -1104,7 +1130,8 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
               class="tk-chip"
               onClick={() => {
                 b.cards.splice(b.cards.indexOf(k), 1);
-                archived.push({ b: b.id, k, at: Date.now() });
+                k.archivedAt = Date.now();
+                archived.push({ b: b.id, k });
                 close();
                 touch();
               }}
@@ -1119,7 +1146,7 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
               aria-label={k.done ? 'ทำเครื่องหมายว่ายังไม่เสร็จ' : 'ทำเครื่องหมายว่าเสร็จ'}
               onClick={() => {
                 k.done = !k.done;
-                log(k, k.done ? 'ทำเครื่องหมายว่าเสร็จ' : 'เปิดงานใหม่');
+                log(k, 'done', { done: k.done });
                 touch();
               }}
             >
@@ -1130,7 +1157,7 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
               tag="h3"
               value={k.title}
               onSave={(v) => {
-                log(k, `เปลี่ยนชื่อเป็น "${v}"`);
+                log(k, 'rename', { title: v });
                 k.title = v;
                 touch();
               }}
@@ -1245,16 +1272,16 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
           />
           <h6>เช็กลิสต์ {k.ck.length ? `${k.ck.filter((x) => x.d).length}/${k.ck.length}` : ''}</h6>
           <Checklist b={b} k={k} />
-          <h6>ไฟล์แนบ {k.att.length || ''}</h6>
+          <h6>ไฟล์แนบ {k.att.length + k.links.length || ''}</h6>
           <div class="tk-atts">
-            {k.att.map((a, i) => (
-              <AttRow key={`${i}${a.name}${a.url ?? ''}`} k={k} a={a} i={i} />
+            {[...k.att.map((id) => files.get(id)).filter((f): f is FileMeta => !!f), ...k.links].map((a) => (
+              <AttRow key={'id' in a ? a.id : `${a.kind}${a.name}${a.url ?? ''}${a.cardId ?? ''}`} k={k} a={a} />
             ))}
           </div>
         </div>
         <div class="tk-card-r">
           <h6>ความคิดเห็นและประวัติ</h6>
-          <Comments k={k} />
+          <Comments b={b} k={k} />
         </div>
       </div>
     </div>
