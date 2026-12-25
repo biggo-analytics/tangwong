@@ -56,6 +56,7 @@ import {
   type Pin,
   permsOf,
   type Reactions,
+  type Reminder,
   type Role,
   type RoleDef,
   type RoomNotify,
@@ -420,6 +421,9 @@ export class HouseSession {
   readonly tables = signal<TableSummary[]>([]);
   readonly notices = signal<Notice[]>([]);
   // Until the server lists my visible rooms, never expose cached room names or links.
+  /** What this person asked to be reminded of (read when the bell's list opens). */
+  readonly reminds = signal<Reminder[]>([]);
+
   readonly visibleNotices = computed(() => {
     const allowed = new Set(this.channels.value.map((c) => c.id));
     return this.notices.value.filter((n) => n.target?.k !== 'conv' || !n.target.ch || allowed.has(n.target.ch));
@@ -942,7 +946,27 @@ export class HouseSession {
   }
 
   /** Something new in the activity feed: the bell, and a toast unless that conversation is on screen. */
+  /** A person asked for this one, so no room or chat mute hides it. */
+  private remindNotice(it: ActItem): string | undefined {
+    if (this.notices.peek().some((n) => n.remind === it.id)) return;
+    const name = it.gone ? '' : it.msg.name || 'มีคน';
+    const text = it.gone ? 'เตือน: ข้อความถูกลบแล้ว' : `เตือน: ข้อความจาก ${name}`;
+    this.notify(text, 'info', {
+      remind: it.id,
+      uid: it.actor || undefined,
+      ...(it.gone
+        ? {}
+        : { target: { k: 'conv', ...(it.with !== undefined ? { dm: it.with } : { ch: it.ch ?? 0 }), id: it.msg.id } }),
+    });
+    return text;
+  }
+
   private actAlert(it: ActItem) {
+    if (it.type === 'remind') {
+      const text = this.remindNotice(it);
+      if (text) toast(text, 3500);
+      return;
+    }
     const key = it.with !== undefined ? `dm:${it.with}` : `room:${it.ch ?? 0}`;
     if (it.with === undefined ? !roomHears(this.roomMode(it.ch ?? 0), 'tag') : this.dmMode(it.with) === 'mute') return;
     const online = [...this.ents.values()].find((e) => e.uid === it.actor)?.name;
@@ -997,7 +1021,11 @@ export class HouseSession {
   }
 
   /** Add to the bell (kept on this device); returns the notice's id so it can be changed later. */
-  notify(text: string, kind: Notice['kind'] = 'info', extra: NoticeAbout & Pick<Notice, 'target'> = {}): number {
+  notify(
+    text: string,
+    kind: Notice['kind'] = 'info',
+    extra: NoticeAbout & Pick<Notice, 'target' | 'remind'> = {},
+  ): number {
     const id = ++this.noticeId;
     this.setNotices([{ id, text, at: Date.now(), kind, ...extra }, ...this.notices.value]);
     return id;
@@ -1182,6 +1210,10 @@ export class HouseSession {
           this.threadStore.value = {};
           this.followed.value = m.threads ?? [];
           this.act.value = m.act ?? { items: [], unread: 0 };
+          this.reminds.value = [];
+          // reminders that came due while this device was away
+          for (const it of [...this.act.value.items].reverse())
+            if (it.type === 'remind' && !it.read) this.remindNotice(it);
           this.roomNotify.value = m.notify ?? [];
           this.marks.value = m.marks ?? [];
           this.notes.value = m.notes;
@@ -1413,6 +1445,9 @@ export class HouseSession {
         return;
       case 'pins':
         this.pins.value = { ...this.pins.value, [m.dm !== undefined ? `dm:${m.dm}` : `room:${m.ch ?? 0}`]: m.pins };
+        return;
+      case 'reminds':
+        this.reminds.value = m.items;
         return;
       case 'saved':
         this.saved.value = m.items;
@@ -1797,6 +1832,8 @@ export class HouseSession {
       }
       case 'error':
         this.lastError.value = m.code;
+        if (m.code === 'too_many_reminds') toast('ตั้งเตือนได้สูงสุด 50 รายการ ยกเลิกรายการเก่าในกระดิ่งก่อน', 3500);
+        if (m.code === 'bad_remind_time') toast('ตั้งเตือนได้เฉพาะเวลาข้างหน้า ไม่เกิน 30 วัน', 3500);
         if (m.code === 'poke_wait' || m.code === 'no_target') this.onPokeError?.(m.code, m.reason);
         if (m.code === 'invite_wait' || m.code === 'no_target' || m.code === 'no_table')
           this.onInviteError?.(m.code, m.reason);

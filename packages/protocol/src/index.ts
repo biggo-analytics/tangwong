@@ -461,6 +461,9 @@ export const MAX_REACTIONS = 20;
 /** Most pinned messages per conversation, and most saved messages per person. */
 export const MAX_PINS = 20;
 export const MAX_SAVED = 100;
+/** "เตือนฉันทีหลัง": how far ahead, and how many one person can have waiting. */
+export const REMIND_MAX_AHEAD_MS = 30 * 86_400_000;
+export const REMIND_MAX_PENDING = 50;
 
 /** Client → SpaceDO (JSON). Movement uses the binary format in move.ts. */
 export const SpaceClientSchema = v.variant('t', [
@@ -530,6 +533,9 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('msg.del'), ...MsgTarget }),
   /** Change the text of my own message (same checks as posting). Everyone who can read it sees the new text and "edited". */
   v.object({ v: V, t: v.literal('msg.edit'), ...MsgTarget, text: msgBody }),
+  v.object({ v: V, t: v.literal('msg.remind'), ...MsgTarget, at: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  v.object({ v: V, t: v.literal('remind.cancel'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  v.object({ v: V, t: v.literal('remind.list') }),
   /**
    * Older or newer messages of one conversation (`ch`/`dm` as above). `before`/`after` = a message id to page from,
    * `around` = a page that contains that message (for a link or a search hit); none of them = the latest page.
@@ -1240,7 +1246,7 @@ export interface ThreadItem extends ConvRef {
   /** Replies from others since this person last looked. */
   unread: number;
 }
-export type ActType = 'mention' | 'reply' | 'rx';
+export type ActType = 'mention' | 'reply' | 'rx' | 'remind';
 /** One line of the activity feed: someone mentioned you, replied in a thread you follow, or reacted to your message. */
 export interface ActItem extends ConvRef {
   id: number;
@@ -1251,6 +1257,14 @@ export interface ActItem extends ConvRef {
   emoji?: string;
   at: number;
   read: boolean;
+  /** A reminder whose message was deleted before it was due (`msg` is then empty). */
+  gone?: true;
+}
+/** One message this person asked to be reminded of. `msg` is left out once it is deleted or closed to them. */
+export interface Reminder extends ConvRef {
+  id: number;
+  at: number;
+  msg?: QuotedMsg;
 }
 export interface SearchHit extends ConvRef {
   msg: QuotedMsg;
@@ -1666,6 +1680,7 @@ export type SpaceServerMsg =
   | { v: 1; t: 'pins'; ch?: number; dm?: string; pins: Pin[] }
   /** This person's saved messages and unread markers (only to their own screens). */
   | { v: 1; t: 'saved'; items: SavedItem[] }
+  | { v: 1; t: 'reminds'; items: Reminder[] }
   | { v: 1; t: 'marks'; marks: UnreadMark[] }
   /** A message was deleted. */
   | { v: 1; t: 'msg.gone'; ch?: number; dm?: string; id: number }

@@ -1,5 +1,18 @@
 [
   {
+    "id": "chat-remind",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เตือนฉันทีหลังจากข้อความ",
+      "กดเมนูที่ข้อความแล้วเลือก \"เตือนฉันทีหลัง\" ถึงเวลาจะขึ้นกระดิ่ง (และแจ้งเตือนบนมือถือถ้าเปิดไว้) กดแล้วกลับไปที่ข้อความนั้น ดูและยกเลิกได้ที่ \"เตือนไว้\" ในกระดิ่ง"
+    ],
+    "en": [
+      "Remind me about a message",
+      "Choose \"Remind me later\" in a message's menu. When it is due it appears in the bell (and on your phone if notifications are on) and takes you back to the message. See and cancel them under the bell."
+    ]
+  },
+  {
     "id": "chat-schedule",
     "day": null,
     "kind": "new",

@@ -192,7 +192,10 @@ import {
   prefabWalls,
   prepareSocialViews,
   type QuotedMsg,
+  REMIND_MAX_AHEAD_MS,
+  REMIND_MAX_PENDING,
   type Reactions,
+  type Reminder,
   type ReplanReport,
   type ReplanRestoreResult,
   type ReplanResult,
@@ -1086,6 +1089,7 @@ export class SpaceDO extends DurableObject<Env> {
       this.broadcast({ v: 1, t: 'work.changed' });
     // someone who left (or was removed) is no longer notified by this house
     this.forgetPush(target, false);
+    this.sql.exec('DELETE FROM chat_remind WHERE uid = ?', target);
     this.releaseRoomsOf(target);
     this.releaseDesksOf(target);
     for (const ws of this.sockets(target)) {
@@ -5295,6 +5299,7 @@ export class SpaceDO extends DurableObject<Env> {
     const prev = this.dg();
     this.dgCommit(prev, dgTick(prev, now, cryptoRng()));
     this.fireScheduled(now);
+    this.fireReminders(now);
     this.sendReminders(now);
     this.flushBatches(now);
     this.pushDaily(now);
@@ -6772,6 +6777,16 @@ export class SpaceDO extends DurableObject<Env> {
     },
   ): ActItem | null {
     const w = this.loadMsg(r.kind, r.mid);
+    if (!w && r.type === 'remind')
+      return {
+        id: r.id,
+        type: r.type,
+        msg: { id: 0, uid: '', name: '', text: '', at: 0 },
+        actor: '',
+        at: r.at,
+        read: !!r.read,
+        gone: true,
+      };
     if (w?.scope !== 'all' || !this.mayView(uid, w)) return null;
     return {
       id: r.id,
@@ -7442,6 +7457,59 @@ export class SpaceDO extends DurableObject<Env> {
     return items.sort((x, y) => y.at - x.at).slice(0, MAX_SAVED);
   }
 
+  // ---------- "เตือนฉันทีหลัง" ----------
+  private remindersOf(uid: string): Reminder[] {
+    return this.sql
+      .exec<{ id: number; kind: 'c' | 'd'; mid: number; at: number }>(
+        'SELECT id, kind, mid, at FROM chat_remind WHERE uid = ? ORDER BY at, id',
+        uid,
+      )
+      .toArray()
+      .map((r) => {
+        const w = this.loadMsg(r.kind, r.mid);
+        if (w?.scope !== 'all' || !this.mayView(uid, w)) return { id: r.id, at: r.at };
+        return {
+          id: r.id,
+          at: r.at,
+          msg: w.msg,
+          ...(r.kind === 'c' ? { ch: w.ch } : { with: w.a === uid ? w.b : w.a }),
+        };
+      });
+  }
+
+  private pushReminders(uid: string) {
+    this.tellUser(uid, () => ({ v: 1, t: 'reminds', items: this.remindersOf(uid) }));
+  }
+
+  /** Due reminders become a line in the person's activity and, while they are away, a push. Access is read now. */
+  private fireReminders(now: number) {
+    const due = this.sql
+      .exec<{ id: number; uid: string; kind: 'c' | 'd'; mid: number }>(
+        'SELECT id, uid, kind, mid FROM chat_remind WHERE at <= ? ORDER BY at LIMIT 50',
+        now,
+      )
+      .toArray();
+    for (const r of due) {
+      this.sql.exec('DELETE FROM chat_remind WHERE id = ?', r.id);
+      const member = this.memberRow(r.uid);
+      if (!member || member.banned) continue;
+      const w = this.loadMsg(r.kind, r.mid);
+      // a room or private chat they can no longer read says nothing at all
+      if (w && (w.scope !== 'all' || !this.mayView(r.uid, w))) {
+        this.pushReminders(r.uid);
+        continue;
+      }
+      const actor = w?.msg.uid ?? '';
+      const id = this.addActivity(r.uid, 'remind', r.kind, r.mid, actor, '', now);
+      this.pushActivity(r.uid, [id]);
+      this.pushReminders(r.uid);
+      const line = w
+        ? `เตือน: ข้อความจาก ${this.memberRow(actor)?.name ?? w.msg.name}: ${this.pushPreview(w.msg.text)}`
+        : 'เตือน: ข้อความถูกลบแล้ว';
+      this.queuePush([r.uid], actor, this.pushPayload(`m:remind:${r.mid}`, line), PUSH_TTL_CHAT_S);
+    }
+  }
+
   private marksOf(uid: string): UnreadMark[] {
     const out: UnreadMark[] = [];
     for (const r of this.sql
@@ -7656,6 +7724,26 @@ export class SpaceDO extends DurableObject<Env> {
           this.sql.exec('DELETE FROM saved WHERE uid = ? AND kind = ? AND id = ?', me.uid, f.kind, f.msg.id);
         }
         return this.tellUser(me.uid, () => ({ v: 1, t: 'saved', items: this.savedOf(me.uid) }));
+      }
+      case 'msg.remind': {
+        if (m.at <= now || m.at > now + REMIND_MAX_AHEAD_MS) return fail('bad_remind_time');
+        // asking again about the same message moves its time, so it does not count twice
+        const others = this.sql
+          .exec<{ n: number }>(
+            'SELECT COUNT(*) AS n FROM chat_remind WHERE uid = ? AND NOT (kind = ? AND mid = ?)',
+            me.uid,
+            ...key,
+          )
+          .one().n;
+        if (others >= REMIND_MAX_PENDING) return fail('too_many_reminds');
+        this.sql.exec(
+          'INSERT INTO chat_remind(uid, kind, mid, at) VALUES (?, ?, ?, ?) ON CONFLICT(uid, kind, mid) DO UPDATE SET at = excluded.at',
+          me.uid,
+          ...key,
+          m.at,
+        );
+        this.scheduleAlarm();
+        return this.pushReminders(me.uid);
       }
       case 'msg.unread': {
         const conv = f.kind === 'd' ? `d:${f.a === me.uid ? f.b : f.a}` : `c:${f.ch}`;
@@ -8675,13 +8763,20 @@ export class SpaceDO extends DurableObject<Env> {
       case 'msg.unread':
       case 'msg.del':
       case 'msg.edit':
-      case 'msg.read': {
+      case 'msg.read':
+      case 'msg.remind': {
         return this.messageAction(ws, me, m, this.can(me.uid, 'chat'), now);
       }
       case 'sched.add':
       case 'sched.edit':
       case 'sched.cancel':
         return this.schedAction(ws, me, m, now);
+      case 'remind.list':
+        return this.send(ws, { v: 1, t: 'reminds', items: this.remindersOf(me.uid) });
+      case 'remind.cancel':
+        this.sql.exec('DELETE FROM chat_remind WHERE id = ? AND uid = ?', m.id, me.uid);
+        this.scheduleAlarm();
+        return this.pushReminders(me.uid);
       case 'say':
         return this.broadcast({ v: 1, t: 'say', sid: me.sid, text: m.text });
       case 'state': {

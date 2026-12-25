@@ -7133,6 +7133,16 @@ body.pen-page .dock {
   /* the panel is a flex column: only the list gives up height, or the chips get squashed */
   flex: none;
 }
+.rm-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 8px;
+}
+.rm-row .bp-item {
+  flex: 1;
+  min-width: 0;
+}
 .bp-filt {
   display: flex;
   gap: 6px;
