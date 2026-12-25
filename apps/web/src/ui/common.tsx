@@ -73,7 +73,8 @@ export function trapTab(el: HTMLElement, e: KeyboardEvent) {
 export function Modal(props: {
   open: boolean;
   onClose: () => void;
-  icon: string;
+  /** The tile before the title. Left out, the header is the title over the picture. */
+  icon?: string;
   title: string;
   sub?: string;
   size?: 'sm' | 'md' | '';
@@ -147,9 +148,11 @@ export function Modal(props: {
             height={220}
             alt=""
           />
-          <span class="m-ico">
-            <Icon name={props.icon} />
-          </span>
+          {props.icon && (
+            <span class="m-ico">
+              <Icon name={props.icon} />
+            </span>
+          )}
           <div>
             <h2>{props.title}</h2>
             {props.sub && <p>{props.sub}</p>}

@@ -26,6 +26,19 @@
     ]
   },
   {
+    "id": "one-tab",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "เปิดสองแท็บแล้วไม่มีตัวละครซ้ำ",
+      "หนึ่งบัญชีอยู่ในบ้านได้ทีละแท็บ เปิดแท็บที่สองจะถามก่อนว่า \"ใช้แท็บนี้แทน\" ไหม ถ้าย้าย แท็บเดิมจะกด \"ใช้ที่นี่\" เพื่อย้ายกลับได้"
+    ],
+    "en": [
+      "Two tabs no longer show two of you",
+      "One account is in a house in one tab at a time. A second tab asks before moving there, and the old one can take it back."
+    ]
+  },
+  {
     "id": "notify-settings-look",
     "day": null,
     "kind": "improved",

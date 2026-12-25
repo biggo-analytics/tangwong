@@ -520,6 +520,24 @@ describe('HouseSession one device per account', () => {
   });
 });
 
+describe('HouseSession taken over', () => {
+  it('knows whether the other side is a tab of this device or another device', () => {
+    for (const [t, by] of [
+      ['busy', 'tab'],
+      ['displaced', 'tab'],
+      ['displaced', undefined],
+    ] as const) {
+      FakeWebSocket.instances.length = 0;
+      const h = new HouseSession('abcdefghij', 'me');
+      h.connect();
+      FakeWebSocket.instances[0]!.open();
+      FakeWebSocket.instances[0]!.receive({ v: 1, t, ...(by ? { by } : {}) });
+      expect(h.status.value).toBe(t);
+      expect(h.otherTab).toBe(by === 'tab');
+    }
+  });
+});
+
 describe('HouseSession keep-alive and tab id', () => {
   const tabOf = (ws: FakeWebSocket) => new URL(ws.url, 'http://x').searchParams.get('tab');
 

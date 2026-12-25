@@ -6204,26 +6204,28 @@ export class SpaceDO extends DurableObject<Env> {
     const tab = TAB_ID_RE.test(tabHeader) ? tabHeader : undefined;
     if (tab)
       for (const ws of this.sockets(uid)) if ((ws.deserializeAttachment() as Peer).tab === tab) this.drop(ws, 1000);
-    // One account, one device: another device of the same person already inside either keeps its place (this one is
-    // told and leaves) or, when this one asked to take over, is let go first. Tabs of one device never count, and a
-    // client without a device id is never counted or refused (an old page left open keeps working).
+    // One account, one device, one tab: the same person already inside on another device or another tab either keeps
+    // their place (this one is told and leaves) or, when this one asked to take over, is let go first. `by: 'tab'` says
+    // it is this same device. A client without a device id is never counted, refused or let go (an old page left open
+    // keeps working).
     const devHeader = req.headers.get('x-tw-dev') ?? '';
     const dev = DEVICE_ID_RE.test(devHeader) ? devHeader : undefined;
     if (dev) {
-      const elsewhere = this.sockets(uid).filter((ws) => {
+      const elsewhere = this.sockets(uid).flatMap((ws) => {
         const d = (ws.deserializeAttachment() as Peer).dev;
-        return d !== undefined && d !== dev;
+        return d === undefined ? [] : [{ ws, sameDevice: d === dev }];
       });
       if (elsewhere.length && req.headers.get('x-tw-take') !== '1') {
         const refused = new WebSocketPair();
         const [theirs, ours] = [refused[0], refused[1]];
         ours.accept();
-        ours.send(JSON.stringify({ v: 1, t: 'busy' }));
+        const by = elsewhere.every((e) => e.sameDevice) ? { by: 'tab' as const } : {};
+        ours.send(JSON.stringify({ v: 1, t: 'busy', ...by }));
         ours.close(CLOSE_BUSY, 'busy');
         return new Response(null, { status: 101, webSocket: theirs });
       }
-      for (const ws of elsewhere) {
-        this.send(ws, { v: 1, t: 'displaced' });
+      for (const { ws, sameDevice } of elsewhere) {
+        this.send(ws, { v: 1, t: 'displaced', ...(sameDevice ? { by: 'tab' as const } : {}) });
         this.drop(ws, CLOSE_DISPLACED, 'displaced');
       }
     }

@@ -2821,17 +2821,28 @@ function HouseShell({ view }: { view: HouseView }) {
         {elsewhere && (
           <Modal
             open
-            icon="phone"
-            title={conn === 'busy' ? 'บัญชีนี้ใช้อยู่ที่อีกเครื่อง' : 'ใช้งานอยู่ที่เครื่องอื่น'}
+            title={
+              house.otherTab
+                ? conn === 'busy'
+                  ? 'เปิดอยู่ในแท็บอื่น'
+                  : 'ย้ายไปใช้อีกแท็บแล้ว'
+                : conn === 'busy'
+                  ? 'บัญชีนี้ใช้อยู่ที่อีกเครื่อง'
+                  : 'ใช้งานอยู่ที่เครื่องอื่น'
+            }
             sub={
-              conn === 'busy'
-                ? 'ใช้เครื่องนี้แทนไหม เครื่องเดิมจะหลุดออกจากบ้าน'
-                : 'บัญชีนี้เข้าบ้านจากเครื่องอื่นแล้ว เครื่องนี้ปล่อยไมค์ กล้อง และแชร์จอให้แล้ว'
+              house.otherTab
+                ? conn === 'busy'
+                  ? 'ใช้แท็บนี้แทนไหม แท็บเดิมจะหลุดออกจากบ้าน'
+                  : 'แท็บนี้ปล่อยไมค์ กล้อง และแชร์จอให้แล้ว'
+                : conn === 'busy'
+                  ? 'ใช้เครื่องนี้แทนไหม เครื่องเดิมจะหลุดออกจากบ้าน'
+                  : 'บัญชีนี้เข้าบ้านจากเครื่องอื่นแล้ว เครื่องนี้ปล่อยไมค์ กล้อง และแชร์จอให้แล้ว'
             }
             size="sm"
             onClose={() => navigate('/')}
           >
-            <div class="row" style="gap:8px;justify-content:flex-end">
+            <div class="modal-foot">
               <button type="button" class="btn" onClick={() => navigate('/')}>
                 {conn === 'busy' ? 'ไม่ใช้' : 'กลับหน้าแรก'}
               </button>
@@ -2844,7 +2855,7 @@ function HouseShell({ view }: { view: HouseView }) {
                   location.reload();
                 }}
               >
-                ใช้เครื่องนี้แทน
+                {!house.otherTab ? 'ใช้เครื่องนี้แทน' : conn === 'busy' ? 'ใช้แท็บนี้แทน' : 'ใช้ที่นี่'}
               </button>
             </div>
           </Modal>

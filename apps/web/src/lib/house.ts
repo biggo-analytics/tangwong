@@ -415,6 +415,8 @@ export class HouseSession {
   onMusicSkip?: () => void;
   readonly events = signal<HouseEvent[]>([]);
   readonly tables = signal<TableSummary[]>([]);
+  /** Set with status 'busy' or 'displaced': the other side is a tab of this same device. */
+  otherTab = false;
   readonly notices = signal<Notice[]>([]);
   // Until the server lists my visible rooms, never expose cached room names or links.
   readonly visibleNotices = computed(() => {
@@ -1707,6 +1709,7 @@ export class HouseSession {
         return;
       case 'busy':
       case 'displaced':
+        this.otherTab = m.by === 'tab';
         // the close code that follows says the same; setting it here too means the screen does not wait for it
         this.link.close();
         this.status.value = m.t;
