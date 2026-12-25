@@ -571,3 +571,23 @@ it('distinguishes partial metadata from missing cards and open issue pagination'
     });
   }
 });
+
+it('hands the room feed a small card from a verified GitHub delivery, and never from an unverified one', async () => {
+  const url = hook('github');
+  const text = JSON.stringify({
+    repository: { full_name: repo, default_branch: 'main' },
+    installation: { id: 123 },
+    action: 'opened',
+    pull_request: { number: 9, title: 'งานใหม่', user: { login: 'demo' }, base: { ref: 'main' }, body: 'omitted' },
+  });
+  const value = await verifyTeamHook(secret, url, await hookHeaders('github', text), text);
+  expect(value?.feed).toMatchObject({
+    branch: 'main',
+    pr: 9,
+    card: { kind: 'pr', ref: 'pr:9', links: [{ url: `https://github.com/${repo}/pull/9` }] },
+  });
+  expect(JSON.stringify(value)).not.toContain('omitted');
+  const forged = new Headers(await hookHeaders('github', text));
+  forged.set('x-hub-signature-256', `sha256=${'0'.repeat(64)}`);
+  expect(await verifyTeamHook(secret, url, forged, text)).toBeNull();
+});

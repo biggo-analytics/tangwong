@@ -56,7 +56,7 @@ export function teamRoutes(app: Hono<App>) {
     await limit(c, 'team-hook');
     const event = await verifyTeamHook(c.env.TEAM_INTEGRATIONS, c.req.url, c.req.raw.headers, await c.req.text());
     if (!event) throw fail(403, 'not_allowed');
-    await space(c, event.house).teamEvent(event.zone, event.provider, event.id);
+    await space(c, event.house).teamEvent(event.zone, event.provider, event.id, event.feed);
     return c.body(null, 204);
   });
 }

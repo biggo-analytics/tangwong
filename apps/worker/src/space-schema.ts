@@ -455,6 +455,18 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
     sql.exec('CREATE INDEX IF NOT EXISTS note_comments_note ON note_comments(note)');
     sql.exec('CREATE INDEX IF NOT EXISTS note_hearts_uid ON note_hearts(uid)');
   },
+  // GitHub cards in a room's chat: a card (JSON) and the ref (PR or run) that later events replace it by
+  (sql) => {
+    const have = new Set(
+      sql
+        .exec<{ name: string }>("SELECT name FROM pragma_table_info('meet_chat')")
+        .toArray()
+        .map((c) => c.name),
+    );
+    if (!have.has('card')) sql.exec('ALTER TABLE meet_chat ADD COLUMN card TEXT');
+    if (!have.has('ref')) sql.exec('ALTER TABLE meet_chat ADD COLUMN ref TEXT');
+    sql.exec('CREATE INDEX IF NOT EXISTS meet_chat_ref ON meet_chat(room, ref)');
+  },
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
@@ -482,6 +494,7 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NUL
         name TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, clip TEXT NOT NULL, UNIQUE(uid,clip));
       CREATE INDEX IF NOT EXISTS speech_room ON meeting_speech(room,id);
       CREATE INDEX IF NOT EXISTS speech_at ON meeting_speech(at);
+      CREATE TABLE IF NOT EXISTS gh_feed_pref(uid TEXT NOT NULL, zone TEXT NOT NULL, level TEXT NOT NULL, PRIMARY KEY(uid, zone)) WITHOUT ROWID;
       ${TEAM_SCHEMA}
       ${WORK_SCHEMA}`;
 

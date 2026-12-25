@@ -1,7 +1,10 @@
 import {
+  FEED_EVENTS,
+  type FeedHit,
   type ProviderAction,
   ProviderActionSchema,
   type ProviderData,
+  parseGithubEvent,
   providerOf,
   type TeamProvider,
 } from '@tangwong/protocol/team';
@@ -234,6 +237,7 @@ export async function verifySlackShortcut(
 }
 
 const githubEvents = new Set([
+  ...FEED_EVENTS,
   'issues',
   'pull_request',
   'pull_request_review',
@@ -252,7 +256,7 @@ const trelloBody = v.object({
   model: v.object({ id: v.string() }),
   action: v.object({ id: v.pipe(v.string(), v.regex(/^[a-f0-9]{24}$/)) }),
 });
-type Hook = { house: string; zone: string; provider: 'trello' | 'github'; id: string };
+type Hook = { house: string; zone: string; provider: 'trello' | 'github'; id: string; feed?: FeedHit };
 
 /** An authenticated hook can only invalidate a snapshot. The next fetch resolves data using the route above. */
 export async function verifyTeamHook(
@@ -292,14 +296,16 @@ export async function verifyTeamHook(
       return null;
     const raw = hexSignature(sig.slice(7));
     if (!(await crypto.subtle.verify('HMAC', key, raw, utf8.encode(body)))) return null;
-    const payload = v.parse(githubBody, JSON.parse(body));
+    const json: unknown = JSON.parse(body);
+    const payload = v.parse(githubBody, json);
     if (
       payload.repository.full_name.toLowerCase() !== config.repo.toLowerCase() ||
       String(payload.installation.id) !== config.installation
     )
       return null;
     // Delivery headers are not signed. Deduplicate by the authenticated body instead.
-    return { house, zone, provider, id: await digestId(body) };
+    const feed = parseGithubEvent(headers.get('x-github-event') ?? '', json);
+    return { house, zone, provider, id: await digestId(body), ...(feed ? { feed } : {}) };
   } catch {
     return null;
   }
