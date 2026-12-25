@@ -1,6 +1,6 @@
 import type { Context } from 'hono';
 import * as v from 'valibot';
-import { bank, files, space } from './access';
+import { accounts, bank, files, space } from './access';
 import { forgetAtTables } from './house-wipe';
 import { type App, body, fail, limit, me } from './http';
 import { forgetHouses, indexedHouses, rememberHouses } from './my-houses';
@@ -10,6 +10,7 @@ export async function eraseHouseData(c: Context<App>, id: string, uid: string) {
   const removed = await files(c, id).removeBy(uid);
   await Promise.all([
     space(c, id).filesRemoved(removed.ids, removed.private),
+    accounts(c).mcpLeave(uid, id, true),
     bank(c, id).forget(uid),
     forgetAtTables(c.env, id, uid),
   ]);
@@ -24,6 +25,7 @@ export async function eraseMembership(c: Context<App>, id: string, uid: string) 
   const result = await space(c, id).adminForget(uid);
   if (result.ok) return { files: await eraseHouseData(c, id, uid) };
   if (result.code !== 'no_house') throw fail(409, result.code);
+  await accounts(c).mcpLeave(uid, id, true);
   await forgetHouses(c.env, uid, [id]);
   return { files: 0, houseMissing: true };
 }

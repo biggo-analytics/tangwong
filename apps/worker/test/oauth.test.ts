@@ -162,6 +162,21 @@ describe('sign in with Google or LINE', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('returns to the consent screen after sign-in with the original state and challenge', async () => {
+    const next = `/connect?client_id=mc_test&redirect_uri=https%3A%2F%2Fexample.org%2Fcallback&state=${'s'.repeat(500)}&code_challenge=${'x'.repeat(43)}`;
+    const s = await start('google', '', next);
+    provide({
+      iss: 'accounts.google.com',
+      aud: 'google-test-client',
+      sub: 'mcp-user',
+      exp: Date.now() / 1000 + 600,
+      nonce: s.nonce,
+    });
+    const r = await callback('google', s.flow, { code: 'ok', state: s.state });
+    expect(r.headers.get('Location')).toBe(`${next}&login=new`);
+    expect(safeNext(`/connect?state=${'x'.repeat(2300)}`)).toBe('/');
+  });
+
   it('only redirects back to same-site paths', async () => {
     expect(safeNext('/\t/other.example')).toBe('/');
     expect(safeNext('/h/abc\\name')).toBe('/');

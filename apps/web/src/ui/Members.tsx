@@ -102,6 +102,12 @@ export function InviteModal({
 }
 
 const OWNER_COLOR = '#e5a93b';
+const AiReadSwitch = lazyScreen(
+  'การเข้าถึงของ AI',
+  async () => (await import('./AiAccess')).AiReadSwitch,
+  undefined,
+  'panel',
+);
 const RolesTab = lazyScreen('บทบาท', () => import('./RolesPanel').then((m) => m.RolesTab), undefined, 'panel');
 const CoOwner = lazyScreen('สิทธิ์เจ้าของร่วม', () => import('./CoOwner').then((m) => m.CoOwner), undefined, 'panel');
 const SecurityLog = lazyScreen('ประวัติความปลอดภัย', () => import('./SecurityLog').then((m) => m.SecurityLog));
@@ -497,6 +503,7 @@ export function MembersModal(props: {
       {shown === 'settings' && (
         <div class="rl-settings">
           <ThemePicker current={theme} houseId={props.houseId} online={connected} />
+          <AiReadSwitch on={!!info?.aiRead} houseId={props.houseId} online={connected} />
           {owner && (
             <>
               <p class="fine">

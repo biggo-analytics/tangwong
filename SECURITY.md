@@ -330,6 +330,16 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
   and signs them out.
 - Operators can erase data for people who can no longer reach a house, for example after removal (PDPA section 33).
   Details are in ADR 0012.
+- Read-only AI connections (`POST /mcp`, ADR 0036) are off for every house until the owner or a co-owner turns on "allow AI
+  to read". Sign-in is OAuth 2.1 with PKCE (S256 only) and dynamic client registration (https or loopback redirect URIs
+  only); a code is single use and lives 60 seconds, an access token one hour, a refresh token 30 days and rotates on every
+  use (showing an old one again revokes the grant). Only SHA-256 hashes of tokens and codes are stored (`AccountDO`). A grant
+  names the houses the person picked and every tool call checks again, inside the house, that the person is still a member,
+  the house still allows it and the room is visible to them. There are no write tools, and no direct messages, files or
+  e-mail addresses in results. Text written by members is returned as `user_text` under a notice that it is data, not
+  instructions. Each grant has 60 calls per minute and 2,000 per day. The audit log keeps time, person, app, house and tool
+  name, never content, for 90 days. A person disconnects an app on the home page. Erasing an account deletes its grants,
+  tokens and audit rows, and leaving a house stops reading it at once.
 
 ### CI/CD pipeline
 
@@ -568,6 +578,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - สมาชิกเลือก "ออกและลบข้อมูลของฉัน" ได้เอง (`POST /api/houses/:id/forget-me`) ซึ่งลบแชท ข้อความส่วนตัว (ทั้งสองฝ่าย) พร้อมไฟล์และรูปในข้อความส่วนตัวนั้น reaction รายการที่บันทึกไว้ โน้ต นัดและการตอบนัด แชทห้องประชุม บทถอดเสียงของสมาชิกคนนั้น โน้ตแปะโต๊ะ ไฟล์ สมุดประจำบ้าน เข็มกลัดที่ติดไว้ สถิติในลีก ข้อมูลที่โต๊ะเกม โหวตที่สร้าง คะแนนโหวต การลงชื่อ และคำถามแบบไม่บอกชื่อของคนนั้น push subscription และการแจ้งเตือนที่รอส่ง ของแต่งบ้านและเพลงที่บุคคลนั้นเพิ่มยังคงอยู่ แต่ไม่ระบุชื่อแล้ว เจ้าของบ้านต้องโอนบ้านหรือลบบ้านก่อน
 - ผู้ใช้ลบบัญชีของตนได้เอง (`POST /api/me/delete`) ซึ่งลบการเข้าสู่ระบบที่ผูกไว้ทั้งหมดและโปรไฟล์ที่บันทึก แล้วออกจากระบบ
 - ผู้ดูแลระบบลบข้อมูลให้ผู้ที่เข้าบ้านไม่ได้แล้วได้ เช่น ผู้ที่ถูกเชิญออก (PDPA มาตรา 33) รายละเอียดอยู่ใน ADR 0012
+- การเชื่อมต่อผู้ช่วย AI แบบอ่านอย่างเดียว (`POST /mcp`, ADR 0036) ปิดอยู่ทุกบ้านจนกว่าเจ้าของหรือเจ้าของร่วมเปิด "อนุญาตให้ AI อ่าน" การเข้าสู่ระบบใช้ OAuth 2.1 กับ PKCE (S256 เท่านั้น) และการลงทะเบียนไคลเอนต์แบบไดนามิก (redirect URI เป็น https หรือ loopback เท่านั้น) โค้ดใช้ได้ครั้งเดียวอายุ 60 วินาที access token 1 ชั่วโมง refresh token 30 วันและหมุนทุกครั้งที่ใช้ (นำตัวเก่ามาใช้ซ้ำจะเพิกถอนสิทธิ์) เก็บเฉพาะแฮช SHA-256 ของโทเคนและโค้ด (`AccountDO`) สิทธิ์ระบุบ้านที่คนนั้นเลือก และทุกการเรียกเครื่องมือตรวจซ้ำในบ้านว่ายังเป็นสมาชิก บ้านยังอนุญาต และเห็นห้องนั้นได้ ไม่มีเครื่องมือเขียน และผลลัพธ์ไม่มีข้อความส่วนตัว ไฟล์ หรืออีเมล ข้อความที่สมาชิกเขียนส่งกลับเป็น `user_text` ใต้ข้อความเตือนว่าเป็นข้อมูล ไม่ใช่คำสั่ง แต่ละสิทธิ์เรียกได้ 60 ครั้งต่อนาทีและ 2,000 ครั้งต่อวัน บันทึกการใช้เก็บเวลา คน แอป บ้าน และชื่อเครื่องมือ ไม่เก็บเนื้อหา 90 วัน คนตัดการเชื่อมต่อแอปได้ที่หน้าแรก การลบบัญชีลบสิทธิ์ โทเคน และบันทึกการใช้ และการออกจากบ้านทำให้อ่านบ้านนั้นไม่ได้ทันที
 
 ### Pipeline (CI/CD)
 
