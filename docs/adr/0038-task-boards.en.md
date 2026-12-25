@@ -84,7 +84,11 @@ inbound message has a Valibot schema, a size limit and the existing rate limit.
   per change: `tk.board.add|edit|del|copy|join|leave|member`, `tk.list.add|edit|move|archive|restore|del`,
   `tk.card.add|edit|move|copy|archive|restore|del`, `tk.label.add|edit|del`, `tk.check.add|edit|del`,
   `tk.item.add|edit|move|del`, `tk.com.add|edit|del|react`, `tk.field.add|edit|del`, `tk.val.set`, `tk.watch`,
-  `tk.archive {board}` (archived items), `tk.search {q}`.
+  `tk.archive {board}` (archived items), `tk.search {q?, f?, sort?, dir?, limit?}` (text and/or filters over every board I can
+  see: who, label, board, list, due range, has, is, and `not`), `tk.list.copy`, `tk.list.sort`, `tk.items.mine`. `tk.card.add` takes
+  optional `who`/`due`/`dueTime`, `tk.board.add`/`copy` an optional `ref` echoed in `tk.board.created`, and `tk.card.move` may
+  target a list of another board the person is on (labels and field values are dropped; only the card's maker or a board admin
+  may do it). Answers: `tk.found`, `tk.myitems`; `tk.card` carries `next` (first open checklist item).
 - Server to client: `tk.boards {boards}` (summaries: name, colour, counts, my role), `tk.board {board, members, lists,
   cards, labels, fields}` (full snapshot after `tk.open`), then deltas `tk.list`, `tk.card` (a card summary: face data,
   checklist counts, comment count), `tk.gone {kind, id}`, and `tk.detail {card, checks, items, comments, log, values}` for
