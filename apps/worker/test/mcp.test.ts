@@ -200,6 +200,28 @@ describe('read-only MCP server', () => {
     cb.ws.close();
   });
 
+  it('keeps private group names and conversation history out of MCP even for a group member', async () => {
+    const { a, b, house } = await setup();
+    const c = await signup('สมาชิกคนที่สาม');
+    await inviteAndJoin(a.cookie, c.cookie, house.id);
+    await enable(a.cookie, house.id);
+    const cb = await connect<SpaceServerMsg>(`/api/houses/${house.id}/ws`, b.cookie);
+    await cb.next('welcome');
+    cb.send({ t: 'ch.add', name: 'แชทส่วนตัว', members: [a.uid, c.uid], group: true });
+    const group = (await cb.next('ch')).channel;
+    expect(group.group).toBe(true);
+    cb.send({ t: 'chat', text: 'ในกลุ่มเท่านั้น', scope: 'all', ch: group.id });
+    expect((await cb.next('chat')).msg.text).toBe('ในกลุ่มเท่านั้น');
+    const { tokens } = await connectApp(b.cookie, [house.id]);
+    const overview = await text(await tool(tokens.access_token, 'house_overview', { house: house.id }));
+    expect(overview.rooms.some((room) => room.id === group.id)).toBe(false);
+    const hidden = await tool(tokens.access_token, 'read_chat', { house: house.id, room: group.id });
+    const response = await json<{ result: { isError: boolean } }>(Promise.resolve(hidden));
+    expect(response.result.isError).toBe(true);
+    expect(JSON.stringify(response)).not.toContain('ในกลุ่มเท่านั้น');
+    cb.ws.close();
+  });
+
   it('checks access again at every call', async () => {
     const { a, b, house } = await setup();
     await enable(a.cookie, house.id);
