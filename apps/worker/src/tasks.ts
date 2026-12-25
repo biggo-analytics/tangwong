@@ -320,7 +320,7 @@ export class TaskBoards {
     this.refreshLists();
   }
 
-  // ── attachments (ADR 0039): rows here say who may see a file, FileDO holds its bytes ─────────────────────────
+  // ── attachments (ADR 0041): rows here say who may see a file, FileDO holds its bytes ─────────────────────────
 
   /** Every delete path ends here: forget the rows now, and leave the bytes for the host to remove. */
   private releaseAttachments(ids: string[]) {

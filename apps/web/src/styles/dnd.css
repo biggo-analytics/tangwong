@@ -1,0 +1,98 @@
+/* Do not disturb: the bar at the top, the choices in the status menu, the note on a person's card. */
+.dndbar {
+  position: absolute;
+  z-index: 30;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  background: #3a3f6e;
+  color: #fff;
+  border-radius: 99px;
+  padding: 6px 8px 6px 12px;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+.dndbar .ico {
+  color: #ffd76a;
+}
+.dndbar button {
+  border: 0;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  border-radius: 99px;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.dndbar button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.dnd-menu {
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+  padding-top: 4px;
+}
+.dnd-dur {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 10px 2px 30px;
+}
+.pop.list.statuspop .dnd-menu > button {
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+}
+.pop.list.statuspop .dnd-menu > button.cur {
+  color: var(--accent);
+  font-weight: 600;
+}
+.pop.list.statuspop .dnd-menu > button .ico:last-child:not(:first-child) {
+  margin-left: auto;
+}
+.pop.list .dnd-menu .dnd-chip {
+  flex-direction: row;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+}
+.pop.list .dnd-menu .dnd-chip:hover,
+.pop.list .dnd-menu .dnd-chip:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.dnd-hint {
+  margin: 4px 10px 4px 30px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.pp-dnd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+@media (max-width: 640px) {
+  .dndbar {
+    top: 52px;
+  }
+}

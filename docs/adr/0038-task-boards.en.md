@@ -135,7 +135,7 @@ is never in push payloads beyond a short title.
 
 Cards and comments carry an optional `att` list of opaque attachment ids (`^[a-z0-9_-]{8,64}$`) and cards a `cover`
 that may name one. The Worker stores and returns the strings and checks only their shape and count (20 per card, 1 per
-comment). Upload, access, limits and deletion are in [ADR 0039](0039-task-attachments.en.md); every delete path above
+comment). Upload, access, limits and deletion are in [ADR 0041](0041-task-attachments.en.md); every delete path above
 calls `releaseAttachments(ids)`.
 
 ### Notifications

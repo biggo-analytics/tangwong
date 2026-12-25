@@ -13,6 +13,7 @@ import {
 import { TASK_KINDS, TASK_LOOK, taskNoticeLines, taskNoticeTarget } from '../lib/task-notices';
 import { Icon } from './common';
 import { PushSwitch, SettingGroup, SettingRow } from './Push';
+import { RemindList } from './Remind';
 
 const FILTERS: [NoticeFilter, string][] = [
   ['all', 'ทั้งหมด'],
@@ -61,6 +62,7 @@ export function BellPanel(props: {
 }) {
   const { house, onGo, onClose, away, onAway, nameOf } = props;
   const [settings, setSettings] = useState(false);
+  const [reminders, setReminders] = useState(false);
   const [filter, setFilter] = useState<NoticeFilter>('all');
   const all = house.visibleNotices.value;
   const unread = house.unseen.value;
@@ -140,6 +142,24 @@ export function BellPanel(props: {
         </div>
       </div>
     );
+  if (reminders)
+    return (
+      <div class="bellpop px bp">
+        <div class="bp-h">
+          <button type="button" class="icon-btn" aria-label="กลับไปรายการแจ้งเตือน" onClick={() => setReminders(false)}>
+            <Icon name="back" />
+          </button>
+          <b>เตือนไว้</b>
+        </div>
+        <RemindList
+          house={house}
+          onGo={(r) => {
+            onClose();
+            onGo({ k: 'conv', ...(r.with !== undefined ? { dm: r.with } : { ch: r.ch ?? 0 }), id: r.msg!.id });
+          }}
+        />
+      </div>
+    );
   let day = '';
   return (
     <div class="bellpop px bp">
@@ -157,6 +177,16 @@ export function BellPanel(props: {
           }}
         >
           อ่านทั้งหมด
+        </button>
+        <button
+          type="button"
+          class="bp-read"
+          onClick={() => {
+            house.send({ t: 'remind.list' });
+            setReminders(true);
+          }}
+        >
+          เตือนไว้
         </button>
         <button type="button" class="icon-btn" aria-label="ตั้งค่าแจ้งเตือน" onClick={() => setSettings(true)}>
           <Icon name="cog" />

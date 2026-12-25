@@ -33,7 +33,7 @@ jobs:
             sleep 30
             node scripts/smoke.mjs "$WORKER_URL" --edge "$URL" --wait 10
           fi
-      - name: Warn when stored files near the free allowance (ADR 0039)
+      - name: Warn when stored files near the free allowance (ADR 0041)
         if: success() || failure()
         env:
           WORKER_URL: https://tangwong.biggo-analytics-tech.workers.dev

@@ -219,6 +219,8 @@ export function ScreenStage({
   coveredByOverlay: boolean;
 }) {
   const [big0, setBig] = useState(false);
+  // "พอดีเว็บ": the picture fills the stage and leaves the dock free; the browser's full screen stays separate
+  const [fit, setFit] = useState(false);
   // the pen on the small picture opens it big (the picture to draw on should not be a thumbnail)
   const [drawing, setDrawing] = useState(false);
   // the big picture for drawing opens at about two thirds of the stage so the map stays in view; ใหญ่ widens it
@@ -229,11 +231,14 @@ export function ScreenStage({
   const sharer = house.roster.value.find((p) => p.share && near.includes(p.sid) && remote.get(p.sid)?.screen);
   const own = !sharer && media.share.value && !coveredByOverlay && media.screenStream.value;
   useEffect(() => {
-    if (!sharer && !own) setBig(false);
+    if (!sharer && !own) {
+      setBig(false);
+      setFit(false);
+    }
   }, [!sharer && !own]);
   // the section's own height, while it sits in its small corner spot, decides where the camera box goes above it
   const shown = !!sharer || !!own;
-  const lifted = shown && !big && !fs.full;
+  const lifted = shown && !big && !fit && !fs.full;
   useEffect(() => {
     const el = fs.ref.current;
     if (!lifted || !el) {
@@ -259,7 +264,7 @@ export function ScreenStage({
   return (
     <section
       ref={fs.ref}
-      class={`pip ${fs.full ? `fs${fs.fallback ? ' fs-fb' : ''}` : `${big ? 'big' : ''}${drawing ? ` drawing ${wide ? 'wide' : 'mid'}` : ''}`}`}
+      class={`pip ${fs.full ? `fs${fs.fallback ? ' fs-fb' : ''}` : fit ? `fit${drawing ? ' drawing' : ''}` : `${big ? 'big' : ''}${drawing ? ` drawing ${wide ? 'wide' : 'mid'}` : ''}`}`}
       aria-label={title}
       onDblClick={(e) => {
         // double-click on the picture itself; with the pen on the target is the ink canvas, so drawing never toggles it
@@ -269,7 +274,7 @@ export function ScreenStage({
       <header>
         <i class="rd" />
         <span>{title}</span>
-        {drawing && !fs.full && (
+        {drawing && !fit && !fs.full && (
           <button type="button" class="btn xs pipsize" aria-pressed={wide} onClick={() => setWide(!wide)}>
             {wide ? 'เล็กลง' : 'ใหญ่'}
           </button>
@@ -286,7 +291,24 @@ export function ScreenStage({
                 <Icon name="maximize" />
               </button>
             )}
-            <button type="button" class="icon-btn" aria-label={big0 ? 'ย่อ' : 'ขยาย'} onClick={() => setBig(!big0)}>
+            <button
+              type="button"
+              class="btn xs pipsize"
+              aria-pressed={fit}
+              title="เต็มพื้นที่เว็บ เว้นแถบปุ่มล่างไว้"
+              onClick={() => setFit(!fit)}
+            >
+              พอดีเว็บ
+            </button>
+            <button
+              type="button"
+              class="icon-btn"
+              aria-label={fit || big0 ? 'ย่อ' : 'ขยาย'}
+              onClick={() => {
+                setFit(false);
+                setBig(!fit && !big0);
+              }}
+            >
               <Icon name={big0 ? 'minimize' : 'plus'} />
             </button>
           </>
@@ -322,6 +344,7 @@ export function CamStage({
   media: LocalMedia;
 }) {
   const [big, setBig] = useState(false);
+  const [fit, setFit] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [sel, setSel] = useState<number | null>(null);
   const fs = useFullscreen();
@@ -338,6 +361,7 @@ export function CamStage({
     known.current = sids;
     if (!sids.length) {
       setBig(false);
+      setFit(false);
       fs.exit();
     }
   }, [key]);
@@ -365,7 +389,7 @@ export function CamStage({
   return (
     <section
       ref={fs.ref}
-      class={`pip camstage ${fs.full ? `fs${fs.fallback ? ' fs-fb' : ''}` : big ? 'big' : ''}${solo ? ' solo' : ''}`}
+      class={`pip camstage ${fs.full ? `fs${fs.fallback ? ' fs-fb' : ''}` : fit ? 'fit' : big ? 'big' : ''}${solo ? ' solo' : ''}`}
       style={{ '--lift': `${lift}px` }}
       aria-label={title}
     >
@@ -382,7 +406,24 @@ export function CamStage({
             <button type="button" class="icon-btn" aria-label="เต็มจอ" title="เต็มจอ" onClick={fs.toggle}>
               <Icon name="maximize" />
             </button>
-            <button type="button" class="icon-btn" aria-label={big ? 'ย่อ' : 'ขยาย'} onClick={() => setBig(!big)}>
+            <button
+              type="button"
+              class="btn xs pipsize"
+              aria-pressed={fit}
+              title="เต็มพื้นที่เว็บ เว้นแถบปุ่มล่างไว้"
+              onClick={() => setFit(!fit)}
+            >
+              พอดีเว็บ
+            </button>
+            <button
+              type="button"
+              class="icon-btn"
+              aria-label={fit || big ? 'ย่อ' : 'ขยาย'}
+              onClick={() => {
+                setFit(false);
+                setBig(!fit && !big);
+              }}
+            >
               <Icon name={big ? 'minimize' : 'plus'} />
             </button>
             <button

@@ -1,8 +1,9 @@
-import { MAX_MSG_CHARS, type Member } from '@tangwong/protocol';
-import type { ComponentChildren } from 'preact';
+import { MAX_MSG_CHARS, type Member, SCHED_MAX_AHEAD_MS } from '@tangwong/protocol';
+import { type ComponentChildren, Fragment } from 'preact';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { MAX_DRAFT_BYTES, stageFiles } from '../lib/pending';
+import { fromLocalInput, schedPresets, schedWhen, toLocalInput } from '../lib/sched';
 import { toast } from '../lib/store';
 import { Ico } from './ChatActions';
 import { Icon } from './common';
@@ -70,11 +71,19 @@ export function Composer(props: {
   people: Member[];
   /** "@ทุกคน" is offered first (rooms, not private chats). */
   all?: boolean;
+  /** The "กลุ่ม" choices after "@ทุกคน": the online members and the roles anyone may mention. */
+  groups?: { uid: string; name: string; sub: string }[];
   /** Files can be attached. */
   attach: boolean;
   /** Where attached files are announced: a room, or a private chat (`dm`: the other person), and/or a thread. */
   where?: { ch?: number; dm?: string; parent?: number };
   autoFocus?: boolean;
+  /** ↑ in an empty box: edit my last message. */
+  onEditLast?: () => void;
+  /** A ▾ next to Send offers to post the message later (not for threads). */
+  schedule?: boolean;
+  /** Sending is switched off (nobody would get it). */
+  blocked?: boolean;
   extra?: ComponentChildren;
   apiRef?: { current: ComposerApi | null };
   onSend: (text: string) => void;
@@ -191,6 +200,19 @@ export function Composer(props: {
         return setMention(null);
       }
     }
+    if (
+      e.key === 'ArrowUp' &&
+      !text &&
+      files.length === 0 &&
+      !e.shiftKey &&
+      !e.altKey &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      props.onEditLast
+    ) {
+      e.preventDefault();
+      return props.onEditLast();
+    }
     const mod = e.metaKey || e.ctrlKey;
     if (mod) {
       const k = e.key.toLowerCase();
@@ -214,8 +236,16 @@ export function Composer(props: {
     const q = mention.q.toLowerCase();
     const list = props.people.filter((p) => p.name.toLowerCase().includes(q));
     const everyone = props.all && ('ทุกคน'.includes(q) || 'all'.startsWith(q) || 'everyone'.startsWith(q));
-    return (everyone ? [EVERYONE, ...list.slice(0, 5)] : list.slice(0, 6)) as Member[];
+    const groups = (props.groups ?? []).filter(
+      (g) => g.name.toLowerCase().includes(q) || 'group'.startsWith(q) || 'กลุ่ม'.startsWith(q),
+    );
+    return [
+      ...(everyone ? [EVERYONE] : []),
+      ...groups.slice(0, 4),
+      ...list.slice(0, everyone || groups.length ? 5 : 6),
+    ] as Member[];
   };
+  const isGroup = (p: Member) => !!props.groups?.some((g) => g.uid === p.uid);
   const pick = (p: Member) => {
     const el = ta.current;
     if (!el || !mention) return;
@@ -244,8 +274,10 @@ export function Composer(props: {
 
   const submit = async () => {
     const t = text.trim();
-    if ((!t && !files.length) || sending) return;
-    if (files.length) {
+    // where files cannot be attached (the nearby view), staged ones are never sent
+    const staged = props.attach ? files : [];
+    if ((!t && !staged.length) || sending || props.blocked) return;
+    if (staged.length) {
       // the files go up first (each is announced), then the words
       setSending(true);
       const current = () => drafts.get(props.draftKey)?.files === files;
@@ -262,10 +294,34 @@ export function Composer(props: {
     setMention(null);
   };
 
+  const [later, setLater] = useState<{ custom: string } | null>(null);
+  const laterBox = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!later) return;
+    const off = (e: Event) => {
+      if (!laterBox.current?.contains(e.target as Node)) setLater(null);
+    };
+    document.addEventListener('pointerdown', off);
+    return () => document.removeEventListener('pointerdown', off);
+  }, [later]);
+  /** Keep the text for `at` instead of sending it now. */
+  const postLater = (at: number | null) => {
+    const t = text.trim();
+    if (!props.schedule || props.blocked || !t || at === null) return;
+    if (files.length) return toast('ตั้งเวลาส่งได้เฉพาะข้อความ ไม่รวมไฟล์ที่แนบไว้');
+    const w = props.where;
+    props.house.send({ t: 'sched.add', ...(w?.dm ? { dm: w.dm } : { ch: w?.ch ?? 0 }), text: tokens(t), at });
+    toast(`ตั้งเวลาส่งไว้แล้ว ${schedWhen(at)}`);
+    set('');
+    picked.current.clear();
+    setMention(null);
+    setLater(null);
+  };
+
   const cands = candidates();
   const active = mention ? Math.min(mention.idx, cands.length - 1) : -1;
   useLayoutEffect(() => {
-    mentionList.current?.children[active]?.scrollIntoView({ block: 'nearest' });
+    document.getElementById(`${mentionId}-${active}`)?.scrollIntoView({ block: 'nearest' });
   }, [active, mention?.q]);
   return (
     <div class="composer">
@@ -284,19 +340,36 @@ export function Composer(props: {
         {mention && cands.length > 0 && (
           <div ref={mentionList} id={mentionId} class="mpick" role="listbox" aria-label="เลือกคนที่จะกล่าวถึง">
             {cands.map((p, i) => (
-              <button
-                type="button"
-                key={p.uid}
-                role="option"
-                id={`${mentionId}-${i}`}
-                aria-selected={i === active}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(p)}
-              >
-                <span class="mav">{p.name.slice(0, 1)}</span>
-                {p.name}
-                {p === EVERYONE ? <small>ทุกคนในห้องนี้</small> : props.house.isStaff(p.uid) && <small>ผู้ดูแล</small>}
-              </button>
+              <Fragment key={p.uid}>
+                {i === 0 && (p === EVERYONE || isGroup(p)) && (
+                  <div class="mhead" role="presentation">
+                    กลุ่ม
+                  </div>
+                )}
+                {i > 0 && !isGroup(p) && p !== EVERYONE && (isGroup(cands[i - 1]!) || cands[i - 1] === EVERYONE) && (
+                  <div class="mhead" role="presentation">
+                    คน
+                  </div>
+                )}
+                <button
+                  type="button"
+                  role="option"
+                  id={`${mentionId}-${i}`}
+                  aria-selected={i === active}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pick(p)}
+                >
+                  <span class="mav">{p.name.slice(0, 1)}</span>
+                  {p.name}
+                  {p === EVERYONE ? (
+                    <small>ทุกคนในห้องนี้</small>
+                  ) : isGroup(p) ? (
+                    <small>{(props.groups ?? []).find((g) => g.uid === p.uid)?.sub}</small>
+                  ) : (
+                    props.house.isStaff(p.uid) && <small>ผู้ดูแล</small>
+                  )}
+                </button>
+              </Fragment>
             ))}
           </div>
         )}
@@ -380,9 +453,72 @@ export function Composer(props: {
             }
           }}
         />
-        <button type="submit" class="btn sm primary" aria-label="ส่ง" disabled={sending}>
-          <Icon name="send" />
-        </button>
+        <span class="sendgrp" ref={laterBox}>
+          <button type="submit" class="btn sm primary" aria-label="ส่ง" disabled={sending || props.blocked}>
+            <Icon name="send" />
+          </button>
+          {props.schedule && (
+            <>
+              <button
+                type="button"
+                class="btn sm primary sendmore"
+                aria-label="ตั้งเวลาโพสต์"
+                aria-haspopup="true"
+                aria-expanded={later !== null}
+                disabled={sending || !text.trim()}
+                onClick={() => setLater(later ? null : { custom: '' })}
+              >
+                ▾
+              </button>
+              {later && (
+                <div
+                  class="schedpop"
+                  role="dialog"
+                  aria-label="ตั้งเวลาโพสต์"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.stopPropagation();
+                      setLater(null);
+                    }
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLater(null);
+                      void submit();
+                    }}
+                  >
+                    ส่งตอนนี้
+                  </button>
+                  {schedPresets(new Date()).map((p) => (
+                    <button type="button" key={p.id} onClick={() => postLater(p.at)}>
+                      {p.label}
+                    </button>
+                  ))}
+                  <label class="schedat">
+                    <span>เลือกวันเวลา</span>
+                    <input
+                      type="datetime-local"
+                      value={later.custom}
+                      min={toLocalInput(Date.now() + 60_000)}
+                      max={toLocalInput(Date.now() + SCHED_MAX_AHEAD_MS)}
+                      onInput={(e) => setLater({ custom: (e.target as HTMLInputElement).value })}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    class="schedgo"
+                    disabled={fromLocalInput(later.custom) === null}
+                    onClick={() => postLater(fromLocalInput(later.custom))}
+                  >
+                    ตั้งเวลา
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </span>
       </form>
     </div>
   );

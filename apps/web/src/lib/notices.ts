@@ -36,6 +36,8 @@ export interface Notice {
   /** Only for this visit: names a person we cannot tie to an id, so it is never saved. */
   temp?: boolean;
   target?: NoticeTarget;
+  /** The activity line of a reminder, so it is added to this list once. */
+  remind?: number;
   /** How many messages a coalesced room notice stands for. */
   count?: number;
   read?: boolean;

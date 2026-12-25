@@ -35,8 +35,10 @@ export async function forgetAtTables(env: Env, id: string, uid: string): Promise
 export async function wipeHouseParts(env: Env, id: string): Promise<void> {
   await Promise.all([
     ...ALL_TABLES.map((t) => tableStub(env, id, t).wipe()),
+    env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts')).mcpLeave(null, id, true),
     env.BANK.get(env.BANK.idFromName(id)).wipe(),
     env.FILES.get(env.FILES.idFromName(id)).wipe(),
+    directory(env).teamBindings(id, []),
   ]);
   await syncFileUsage(env, id);
 }

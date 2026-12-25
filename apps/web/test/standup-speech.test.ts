@@ -4,9 +4,14 @@ import type { MicInput } from '../src/lib/media';
 import { listenForTurn, prepareSpeech } from '../src/lib/standup-speech';
 
 const load = vi.hoisted(() => vi.fn());
+const audio = vi.hoisted(() => vi.fn());
+vi.mock('../src/lib/browser-wasm', () => ({ loadAudioModule: audio }));
 vi.mock('@paxalabs/poopeyasr', () => ({ load }));
 
-beforeEach(() => vi.useFakeTimers());
+beforeEach(() => {
+  vi.useFakeTimers();
+  audio.mockResolvedValue(undefined);
+});
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -14,7 +19,8 @@ afterEach(() => {
 
 const transcript = (text: string): Transcript => ({ text, words: [], syllables: [] });
 function mic() {
-  const track = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn() });
+  const track = Object.assign(new EventTarget(), { readyState: 'live', enabled: true, muted: false, stop: vi.fn() });
+  const options: AudioWorkletNodeOptions[] = [];
   const port = { close: vi.fn(), postMessage: vi.fn(), onmessage: vi.fn() };
   const input = { connect: vi.fn(), disconnect: vi.fn() };
   const context = {
@@ -30,7 +36,8 @@ function mic() {
       connect = vi.fn();
       disconnect = vi.fn();
       onprocessorerror = vi.fn();
-      constructor() {
+      constructor(_ctx: unknown, _name: string, opts: AudioWorkletNodeOptions) {
+        options.push(opts);
         node = this;
       }
     },
@@ -46,6 +53,7 @@ function mic() {
   const session = listenForTurn(model, { track, context, source: input } as unknown as MicInput, text, end);
   return {
     session,
+    options,
     track,
     port,
     input,
@@ -140,4 +148,19 @@ it('bounds stalled input and cleans up processor and model failures', async () =
   await Promise.all(Array.from({ length: 51 }, () => slow.port.onmessage({ data: new Float32Array(1600) })));
   expect(slow.end).toHaveBeenCalledExactlyOnceWith(true);
   expect(slow.text).not.toHaveBeenCalled();
+});
+
+it('shares the compiled microphone filter for dictation and drops muted input before recognition', async () => {
+  const module = new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
+  audio.mockResolvedValueOnce(module);
+  const r = mic();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(r.options[0]?.processorOptions?.module).toBe(module);
+  r.track.muted = true;
+  const packet = new Float32Array(1600).fill(1);
+  await r.port.onmessage({ data: packet });
+  expect(r.stream.feed).toHaveBeenCalledWith(new Float32Array(1600));
+  r.session.discard();
+  expect(r.port.postMessage).toHaveBeenCalledWith('discard');
+  expect(r.track.stop).not.toHaveBeenCalled();
 });

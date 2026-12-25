@@ -3,7 +3,7 @@ import { ApiError, api } from './api';
 import { fitSize } from './shrink-image';
 
 /*
- * Attaching a file to a card or comment (ADR 0039): `addTaskFile` shrinks a picture, checks the size and uploads it.
+ * Attaching a file to a card or comment (ADR 0041): `addTaskFile` shrinks a picture, checks the size and uploads it.
  * Name the returned id in `tk.card.edit` or `tk.com.add` within a day, or the server drops the upload.
  */
 

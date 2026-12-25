@@ -281,6 +281,29 @@ export const api = {
       links: { id: string; provider: SignInProvider; label: string | null; email: string | null; at: number }[];
     }>('GET', '/api/me/links').then((r) => r.links),
   unlink: (id: string) => req<{ ok: true; left: number }>('POST', `/api/me/links/${id}/delete`, {}),
+  /** Read-only AI connections (ADR 0036). */
+  mcpConsent: (q: string) =>
+    req<{ client: { name: string; host: string }; houses: { id: string; name: string }[]; deny: string }>(
+      'GET',
+      `/api/mcp/consent?${q}`,
+    ),
+  mcpAuthorize: (b: {
+    client_id: string;
+    redirect_uri: string;
+    state?: string;
+    code_challenge: string;
+    houses: string[];
+  }) => req<{ redirect: string }>('POST', '/api/mcp/authorize', b),
+  mcpApps: () =>
+    req<{
+      apps: { id: string; name: string; at: number; last: number; houses: { id: string; name: string }[] }[];
+    }>('GET', '/api/me/mcp-apps').then((r) => r.apps),
+  mcpDisconnect: (id: string) => req<{ ok: true }>('POST', `/api/me/mcp-apps/${id}/delete`, {}),
+  setAiRead: (id: string, on: boolean) => req<{ ok: true }>('PATCH', `${h(id)}/ai-read`, { on }),
+  aiAudit: (id: string) =>
+    req<{ rows: { at: number; who: string; app: string; tool: string }[] }>('GET', `${h(id)}/ai-audit`).then(
+      (r) => r.rows,
+    ),
   about: () => req<{ app: string; contact: string | null }>('GET', '/api/about'),
   myHouses: async (cursor?: string, signal?: AbortSignal) => {
     const path = `/api/me/houses${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`;

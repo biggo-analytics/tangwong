@@ -275,7 +275,9 @@ and compares project changes. It reuses room layouts, game results and attendanc
 Phase 5 covers track matching, end-of-round updates, locked rooms, media time, plot reclamation,
 scheduling polls and pages of chat attachments. The Worker still checks the live speaker before saving a transcript.
 [ADR 0035](docs/adr/0035-private-pcm.en.md) describes the separate PCM converter in the private speech container.
-See the [backend guide](docs/rust-wasm.en.md) and [ADR 0034](docs/adr/0034-rust-wasm.en.md).
+Phases 6–8 add two on-demand [browser modules](docs/adr/0039-browser-wasm.en.md) for room previews,
+collision searches, voice pairing and speech capture. The Worker batches furniture edits and activity views.
+See the [Rust guide](docs/rust-wasm.en.md) and [ADR 0034](docs/adr/0034-rust-wasm.en.md).
 
 ```mermaid
 flowchart LR
@@ -343,7 +345,7 @@ apps/
     test/                 Unit tests (happy-dom)
     *-pilot.html          Design pilot pages, served by the dev server only
   worker/                 Cloudflare Worker
-    rust/src/             Rust computations compiled to WebAssembly for the Worker
+    rust/src/             Rust computations compiled to WebAssembly for the Worker and browser
     src/wasm.ts           Loads the module and exposes its shared scratch buffer
     src/index.ts          Hono routes and security middleware
     src/auth.ts           Session cookies, invite tokens, HMAC helpers
@@ -394,7 +396,7 @@ art.lock                  The tangwong-art commit this commit builds with
 
 - **Node.js 22** or newer.
 - **pnpm 10.** Run `corepack enable` to use the version pinned in `package.json` (`packageManager`).
-- **[rustup](https://rustup.rs/)** for the Worker. The [toolchain file](apps/worker/rust/rust-toolchain.toml) pins Rust
+- **[rustup](https://rustup.rs/)** for the Worker and browser. The [toolchain file](apps/worker/rust/rust-toolchain.toml) pins Rust
   and selects `wasm32-unknown-unknown`. `pnpm dev`, `pnpm start`, `pnpm e2e` and `pnpm run build:release` build Wasm automatically.
 - **Read access to the private repository `biggo-analytics/tangwong-art`**, with git credentials that can fetch it
   (for example `gh auth login`). Only team members have this. Without it, see
@@ -475,7 +477,7 @@ Run these from the repository root. They match `package.json`.
 | `pnpm dev`             | Vite dev server and `wrangler dev` together (Turborepo)                                                                                                        |
 | `pnpm start`           | Build the web client and serve it from the local Worker on port 8787                                                                                           |
 | `pnpm build`           | Build every package that has a build step (the web client)                                                                                                     |
-| `pnpm run wasm:build`  | Compile the Worker’s Rust code to Wasm and generate its TypeScript declarations                                                                                |
+| `pnpm run wasm:build`  | Compile the Worker and browser Wasm modules and generate their TypeScript declarations                                                                         |
 | `pnpm run wasm:test`   | Check formatting with rustfmt, run native Rust tests and run Clippy                                                                                            |
 | `pnpm test`            | Unit and integration tests with coverage in every package (the web package also builds and runs the PWA test)                                                  |
 | `pnpm e2e`             | Playwright end-to-end tests in Chrome and WebKit. Starts its own Worker on port 8788, or `E2E_PORT`                                                            |
@@ -747,7 +749,7 @@ The full index, sorted by audience, is in [`docs/README.md`](docs/README.md).
 | Governance and maintainers                  | [`GOVERNANCE.md`](GOVERNANCE.md) (both languages)                                                                            |                                                                                                                          |
 | Code of conduct                             |                                                                                                                              | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)                                                                               |
 | Architecture and sequence diagrams          | [English](docs/design/architecture.en.md)                                                                                    | [ไทย](docs/design/architecture.md)                                                                                       |
-| Rust in the Worker                          | [English](docs/rust-wasm.en.md)                                                                                              | [ไทย](docs/rust-wasm.md)                                                                                                 |
+| Rust in the Worker and browser              | [English](docs/rust-wasm.en.md)                                                                                              | [ไทย](docs/rust-wasm.md)                                                                                                 |
 | Tech stack and code map                     | [English](docs/design/tech-stack.en.md)                                                                                      | [ไทย](docs/design/tech-stack.md)                                                                                         |
 | Architecture decision records               | [`docs/adr/README.md`](docs/adr/README.md)                                                                                   |                                                                                                                          |
 | Room builder design                         |                                                                                                                              | [`docs/ROOM_BUILDER_PLAN.md`](docs/ROOM_BUILDER_PLAN.md)                                                                 |

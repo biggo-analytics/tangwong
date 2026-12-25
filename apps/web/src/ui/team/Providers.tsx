@@ -173,6 +173,75 @@ function Publish({ send, view, service }: Panel & { service: Service }) {
   );
 }
 
+function CardEdit({ card, board, send }: Pick<Panel, 'send'> & { card: Board['cards'][number]; board: Board }) {
+  const [title, setTitle] = useState(card.title);
+  const [desc, setDesc] = useState('');
+  const [list, setList] = useState(card.list);
+  const [due, setDue] = useState(card.due ? dayKey(Date.parse(card.due)) : '');
+  const had = card.due ? dayKey(Date.parse(card.due)) : '';
+  const change: ProviderAction = {
+    op: 'trelloEdit',
+    card: card.id,
+    ...(title.trim() !== card.title ? { title: title.trim() } : {}),
+    ...(desc.trim() ? { desc: desc.trim() } : {}),
+    ...(list !== card.list ? { list } : {}),
+    ...(due !== had ? { due: due || null } : {}),
+  };
+  const changed = Object.keys(change).length > 2;
+  return (
+    <details>
+      <summary>แก้ไขการ์ด</summary>
+      <div class="th-stack">
+        <label class="th-field">
+          ชื่อการ์ด
+          <input maxLength={140} value={title} onInput={(e) => setTitle(e.currentTarget.value)} />
+        </label>
+        <label class="th-field">
+          ตั้งคำอธิบายใหม่ (เว้นว่างถ้าไม่แก้ ไม่แสดงคำอธิบายเดิม)
+          <textarea rows={3} maxLength={2000} value={desc} onInput={(e) => setDesc(e.currentTarget.value)} />
+        </label>
+        <div class="th-row">
+          <label class="th-field">
+            รายการ
+            <select value={list} onChange={(e) => setList(e.currentTarget.value)}>
+              {board.lists.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label class="th-field">
+            กำหนดส่ง 17.00 น. เวลาไทย
+            <input type="date" max="9999-12-31" value={due} onInput={(e) => setDue(e.currentTarget.value)} />
+          </label>
+        </div>
+        <div class="th-row">
+          <ConfirmButton
+            key={JSON.stringify(change)}
+            class="th-btn th-primary"
+            label="บันทึกการแก้ไข"
+            confirm="ยืนยันแก้ใน Trello"
+            disabled={!changed || !title.trim()}
+            onConfirm={() => {
+              void send({ kind: 'provider', action: change });
+            }}
+          />
+          <ConfirmButton
+            class="th-btn"
+            label="เก็บการ์ดถาวร"
+            confirm="ยืนยัน เก็บการ์ด (กู้คืนได้ใน Trello)"
+            onConfirm={() => {
+              void send({ kind: 'provider', action: { op: 'trelloArchive', card: card.id } });
+            }}
+          />
+        </div>
+        <small>เก็บถาวรไม่ใช่การลบ การ์ดจะหายจากบอร์ด กู้คืนได้ในเมนู “รายการที่เก็บถาวร” ของ Trello</small>
+      </div>
+    </details>
+  );
+}
+
 function Trello(props: Panel & { board: Board; writable: boolean }) {
   const { board, send, writable } = props;
   const me = user(props)?.trello;
@@ -287,6 +356,9 @@ function Trello(props: Panel & { board: Board; writable: boolean }) {
                       </select>
                     </label>
                   )}
+                  {writable && (
+                    <CardEdit key={`${c.id}:${c.title}:${c.list}:${c.due}`} card={c} board={board} send={send} />
+                  )}
                   <Intake
                     {...props}
                     from={{
@@ -306,10 +378,84 @@ function Trello(props: Panel & { board: Board; writable: boolean }) {
   );
 }
 
+function Commits({
+  repo,
+  send,
+  view,
+  query,
+  matches,
+}: Panel & { repo: Repo; query: string; matches: (n: number, s: string) => boolean }) {
+  const [open, setOpen] = useState('');
+  const base = `https://github.com/${repo.repo}`;
+  const rows = (repo.commits ?? []).filter(
+    (c) => !query.trim() || matches(c.pr ?? 0, `${c.title} ${c.author} ${c.sha}`),
+  );
+  if (!repo.commits) return <p class="th-muted">ยังไม่มีรายการ commit กด “ดึงข้อมูลจาก GitHub” อีกครั้ง</p>;
+  return (
+    <section class="th-stack">
+      <h3>
+        Commit ล่าสุดของ {repo.branch ?? 'branch หลัก'} · {rows.length}
+      </h3>
+      {rows.map((c) => {
+        const files = repo.commitFiles?.sha === c.sha ? repo.commitFiles : undefined;
+        return (
+          <article class="th-card" key={c.sha}>
+            <h4>
+              <External url={`${base}/commit/${c.sha}`}>
+                {c.sha.slice(0, 7)} · {c.title}
+              </External>
+            </h4>
+            <small>
+              {c.author || 'ไม่ทราบผู้เขียน'} · {when(Date.parse(c.at))}
+              {c.pr ? (
+                <>
+                  {' '}
+                  · จาก <External url={`${base}/pull/${c.pr}`}>PR #{c.pr}</External>
+                </>
+              ) : null}
+            </small>
+            <div class="th-row">
+              <button
+                type="button"
+                class="th-btn"
+                aria-expanded={open === c.sha}
+                onClick={() => {
+                  setOpen(open === c.sha ? '' : c.sha);
+                  if (open !== c.sha && !files)
+                    void send({ kind: 'provider', action: { op: 'githubCommit', sha: c.sha } });
+                }}
+              >
+                {open === c.sha ? 'ซ่อนไฟล์ที่แก้' : 'ดูไฟล์ที่แก้'}
+              </button>
+            </div>
+            {open === c.sha && files && (
+              <div class="th-stack">
+                <small>
+                  {files.total} ไฟล์ · +{files.additions} −{files.deletions}
+                </small>
+                {files.files.map((f) => (
+                  <small key={f.name}>
+                    {f.name} · +{f.add} −{f.del}
+                  </small>
+                ))}
+                {files.total > files.files.length && <small>… อีก {files.total - files.files.length} ไฟล์</small>}
+                <External url={`${base}/commit/${c.sha}`}>เปิดใน GitHub</External>
+              </div>
+            )}
+            {open === c.sha && !files && <small>กำลังโหลดไฟล์ที่แก้ หรือเปิดดูใน GitHub</small>}
+          </article>
+        );
+      })}
+      {view.data.github?.limited && <small>แสดงเพียงบางรายการ</small>}
+    </section>
+  );
+}
+
 function GitHub(props: Panel & TeamProps & { repo: Repo }) {
   const { repo } = props;
   const login = user(props)?.github;
   const [filter, set] = useState('all');
+  const [tab, setTab] = useState<'all' | 'issue' | 'pr' | 'commit'>('all');
   const [query, search] = useState('');
   const matches = (n: number, s: string) => `#${n} ${s}`.toLowerCase().includes(query.trim().toLowerCase());
   const pulls = repo.pulls.filter(
@@ -349,8 +495,23 @@ function GitHub(props: Panel & TeamProps & { repo: Repo }) {
           </select>
         </div>
       </div>
-      <h3>Pull Request · {pulls.length}</h3>
-      <div class="th-grid">
+      <fieldset class="th-row th-tabs" aria-label="มุมมอง GitHub">
+        {(
+          [
+            ['all', 'ทั้งหมด'],
+            ['issue', `Issue ${repo.issues.length}`],
+            ['pr', `PR ${repo.pulls.length}`],
+            ['commit', 'Commit'],
+          ] as const
+        ).map(([k, name]) => (
+          <button type="button" class="th-btn" key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>
+            {name}
+          </button>
+        ))}
+      </fieldset>
+      {tab === 'commit' && <Commits {...props} repo={repo} query={query} matches={matches} />}
+      {tab !== 'commit' && tab !== 'issue' && <h3>Pull Request · {pulls.length}</h3>}
+      <div class="th-grid" hidden={tab === 'commit' || tab === 'issue'}>
         {pulls.map((p) => (
           <article class="th-card" key={p.number}>
             <h4>
@@ -384,7 +545,7 @@ function GitHub(props: Panel & TeamProps & { repo: Repo }) {
           </article>
         ))}
       </div>
-      {filter !== 'review' && filter !== 'failed' && (
+      {tab !== 'commit' && tab !== 'pr' && filter !== 'review' && filter !== 'failed' && (
         <>
           <h3>Issue ที่เปิด · {issues.length}</h3>
           <div class="th-grid">
@@ -402,7 +563,7 @@ function GitHub(props: Panel & TeamProps & { repo: Repo }) {
           </div>
         </>
       )}
-      {!!repo.deployments.length && (
+      {tab !== 'commit' && !!repo.deployments.length && (
         <>
           <h3>การติดตั้งล่าสุด</h3>
           {repo.deployments.map((d, i) => (

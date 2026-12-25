@@ -47,7 +47,9 @@ test('room builder: land on the left and top, a room, a corridor with a door, fu
   // only people who may decorate see the button
   await expect(b.getByRole('button', { name: 'สร้างห้อง' })).toHaveCount(0);
   await expect(cv).toHaveAttribute('data-land', '0');
+  const world = a.waitForResponse(/\/assets\/world-[\w-]+\.wasm$/);
   await houseTool(a, 'สร้างห้อง');
+  expect((await world).ok()).toBe(true);
   const panel = a.locator('aside.build');
   await expect(panel).toBeVisible();
   await expect(cv).toHaveAttribute('data-build', '1');

@@ -491,3 +491,32 @@ it('stops multi-device erasure if the Worker did not acknowledge the correct sta
   await expect(api.eraseNextHouse('a')).rejects.toMatchObject({ code: 'invalid_response' });
   await expect(api.deleteAccount('a')).rejects.toMatchObject({ code: 'invalid_response' });
 });
+
+describe('read-only AI connections', () => {
+  it('calls the consent, authorize, apps, switch and audit endpoints', async () => {
+    f.answer(
+      json({ client: { name: 'A', host: 'h' }, houses: [], deny: 'x' }),
+      json({ redirect: 'http://127.0.0.1/cb?code=c' }),
+      json({ apps: [{ id: 'mg_1', name: 'A', at: 1, last: 0, houses: [] }] }),
+      json({ ok: true }),
+      json({ ok: true }),
+      json({ rows: [{ at: 1, who: 'ก', app: 'A', tool: 'read_chat' }] }),
+    );
+    expect((await api.mcpConsent('client_id=mc_1')).client.name).toBe('A');
+    const b = { client_id: 'mc_1', redirect_uri: 'http://127.0.0.1/cb', code_challenge: 'c', houses: ['abcdefghij'] };
+    expect((await api.mcpAuthorize(b)).redirect).toContain('code=c');
+    expect(await api.mcpApps()).toHaveLength(1);
+    await api.mcpDisconnect('mg_1');
+    await api.setAiRead('abcdefghij', true);
+    expect(await api.aiAudit('abcdefghij')).toHaveLength(1);
+    expect(f.calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      'GET /api/mcp/consent?client_id=mc_1',
+      'POST /api/mcp/authorize',
+      'GET /api/me/mcp-apps',
+      'POST /api/me/mcp-apps/mg_1/delete',
+      'PATCH /api/houses/abcdefghij/ai-read',
+      'GET /api/houses/abcdefghij/ai-audit',
+    ]);
+    expect(f.calls[4]?.body).toEqual({ on: true });
+  });
+});

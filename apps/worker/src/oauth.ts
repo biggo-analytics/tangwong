@@ -175,7 +175,9 @@ export const providers = (env: Env): Record<Provider, boolean> =>
 
 /** Only same-site relative paths, never `//host` or `/\host`. */
 export function safeNext(next: string | undefined): string {
-  if (!next?.startsWith('/') || next.startsWith('//') || /[\\\p{Cc}]/u.test(next) || next.length > 200) return '/';
+  if (!next?.startsWith('/') || next.startsWith('//') || /[\\\p{Cc}]/u.test(next)) return '/';
+  // The consent page carries a URL-encoded redirect, PKCE challenge and provider state through sign-in.
+  if (next.length > (next.startsWith('/connect?') ? 2200 : 200)) return '/';
   return next;
 }
 
@@ -247,7 +249,7 @@ export async function begin(
 }
 
 export async function readFlow(secret: string, token: string | undefined, now = Date.now()): Promise<Flow | null> {
-  if (!token || token.length > 1024) return null;
+  if (!token || token.length > 3900) return null;
   const [body, sig, extra] = token.split('.');
   if (!body || !sig || extra !== undefined || !(await verify(secret, `oauth|${body}`, sig))) return null;
   try {

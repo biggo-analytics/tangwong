@@ -67,6 +67,7 @@ export class DirectoryDO extends DurableObject<Env> {
     this.sql = ctx.storage.sql;
     prepareMetrics(this.sql);
     prepareActions(this.sql);
+    prepareFileLedger(this.sql);
     this.sql.exec(
       'CREATE TABLE IF NOT EXISTS houses(id TEXT PRIMARY KEY, name TEXT NOT NULL, created INTEGER NOT NULL, active INTEGER NOT NULL)',
     );
@@ -76,7 +77,11 @@ export class DirectoryDO extends DurableObject<Env> {
       'CREATE TABLE IF NOT EXISTS music_quota(day TEXT NOT NULL, k TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(day, k))',
     );
     this.sql.exec('CREATE TABLE IF NOT EXISTS disabled(name TEXT PRIMARY KEY)');
-    prepareFileLedger(this.sql);
+    // Which houses a GitHub App webhook belongs to (ADR 0037). Only an index: each house checks its own rows.
+    this.sql.exec(
+      'CREATE TABLE IF NOT EXISTS team_github(installation TEXT NOT NULL, repo TEXT NOT NULL, house TEXT NOT NULL, PRIMARY KEY(installation,repo,house)) WITHOUT ROWID',
+    );
+    this.sql.exec('CREATE INDEX IF NOT EXISTS team_github_house ON team_github(house)');
     this.sql.exec(
       'CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY, sender TEXT NOT NULL, category TEXT NOT NULL, message TEXT NOT NULL, created INTEGER NOT NULL)',
     );
@@ -111,6 +116,31 @@ export class DirectoryDO extends DurableObject<Env> {
     );
   }
 
+  /** Replace a house's GitHub bindings with what it holds now. */
+  async teamBindings(house: string, rows: { installation: string; repo: string }[]) {
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('DELETE FROM team_github WHERE house=?', house);
+      for (const r of rows)
+        this.sql.exec(
+          'INSERT OR IGNORE INTO team_github(installation,repo,house) VALUES (?,?,?)',
+          r.installation,
+          r.repo.toLowerCase(),
+          house,
+        );
+    });
+  }
+
+  async teamBoundHouses(installation: string, repo: string): Promise<string[]> {
+    return this.sql
+      .exec<{ house: string }>(
+        'SELECT house FROM team_github WHERE installation=? AND repo=? LIMIT 32',
+        installation,
+        repo.toLowerCase(),
+      )
+      .toArray()
+      .map((r) => r.house);
+  }
+
   async enabled(feature: Feature): Promise<boolean> {
     return !this.sql.exec('SELECT 1 FROM disabled WHERE name = ?', feature).toArray().length;
   }
@@ -122,7 +152,7 @@ export class DirectoryDO extends DurableObject<Env> {
     );
   }
 
-  // ---------- stored files of the whole site (ADR 0039) ----------
+  // ---------- stored files of the whole site (ADR 0041) ----------
   /** Hold room for an upload, or say no: every house's files and the uploads on their way stay within the stop. */
   async reserveFileSpace(hold: string, house: string, size: number): Promise<boolean> {
     const now = Date.now();

@@ -17,7 +17,7 @@ import { CHUNK, checkedType } from './file-do';
 import { directory, syncFileUsage } from './house-wipe';
 import { type App, fail, isUpload } from './http';
 
-/* Task board attachments (ADR 0039). Bytes are in FileDO, who may see them is asked of the house on every request. */
+/* Task board attachments (ADR 0041). Bytes are in FileDO, who may see them is asked of the house on every request. */
 
 export const taskFileRoutes = new Hono<App>();
 

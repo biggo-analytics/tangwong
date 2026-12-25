@@ -156,7 +156,7 @@ describe('roles', () => {
     );
 
     // chat: make rooms and delete others' messages
-    const chat = await make('แชท', ['chat']);
+    const chat = await make('แชท', ['chat', 'channels.private']);
     await give(a.cookie, b.uid, chat.id);
     cb.send({ t: 'ch.add', name: 'ห้องของบี', members: [b.uid] });
     const room = (await cb.next('ch')).channel;

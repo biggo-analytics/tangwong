@@ -24,7 +24,7 @@ test('the owner makes a role, gives it to a friend who can then decorate live, a
   await dialogA.getByRole('button', { name: '+ บทบาทใหม่' }).click();
   await dialogA.getByLabel('ชื่อบทบาท').fill('เจ้ามือ');
   await dialogA.getByRole('checkbox', { name: 'แต่งบ้าน' }).check();
-  await expect(dialogA.getByText('เปิด 1 จาก 9')).toBeVisible();
+  await expect(dialogA.getByText('เปิด 1 จาก 10')).toBeVisible();
   await dialogA.getByRole('button', { name: 'บันทึก', exact: true }).click();
   await expect(dialogA.getByRole('button', { name: 'เจ้ามือ', exact: true })).toBeVisible();
 

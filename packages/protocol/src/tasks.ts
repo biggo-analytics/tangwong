@@ -42,14 +42,14 @@ const uid = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
 const colour = v.pipe(v.string(), v.maxLength(120), v.regex(/^[#a-zA-Z0-9(),.%\s-]*$/));
 const day = v.pipe(v.string(), v.regex(/^(?:\d{4}-\d\d-\d\d)?$/));
 const clock = v.pipe(v.string(), v.regex(/^(?:(?:[01]\d|2[0-3]):[0-5]\d)?$/));
-/** An attachment id, made by the upload endpoint (`POST /api/houses/:id/task-files`, ADR 0039). */
+/** An attachment id, made by the upload endpoint (`POST /api/houses/:id/task-files`, ADR 0041). */
 export const TK_ATT_ID = /^[a-z0-9_-]{8,64}$/;
 /** Images and documents up to {@link MAX_FILE_BYTES}; MP4 and WebM video up to this. */
 export const TK_VIDEO_BYTES = 25 * 1024 * 1024;
 export const TK_VIDEO_TYPES: readonly string[] = ['video/mp4', 'video/webm'];
 /** Attachments of one house (chat files have their own quota). */
 export const TK_HOUSE_QUOTA = 2_000_000_000;
-/** Chat files and attachments of every house together: uploads stop here, the operator is warned before (ADR 0039). */
+/** Chat files and attachments of every house together: uploads stop here, the operator is warned before (ADR 0041). */
 export const SITE_FILE_STOP = 4_000_000_000;
 export const SITE_FILE_WARN: readonly [number, number] = [2_800_000_000, 3_600_000_000];
 
@@ -98,8 +98,11 @@ const searchFilter = v.object({
   not: v.optional(v.object(searchKeys)),
 });
 
-/** Client to SpaceDO. */
-export const TaskClientSchemas = [
+/**
+ * Client to SpaceDO. One nested variant, not an array to spread: a spread is kept by the bundler even when
+ * `SpaceClientSchema` is unused, which would put every task schema into the player bundle.
+ */
+export const TaskClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('tk.boards') }),
   v.object({ v: V, t: v.literal('tk.open'), board: id }),
   v.object({ v: V, t: v.literal('tk.close'), board: id }),
@@ -295,7 +298,7 @@ export const TaskClientSchemas = [
   v.object({ v: V, t: v.literal('tk.field.del'), id }),
   v.object({ v: V, t: v.literal('tk.val.set'), card: id, field: id, value }),
   v.object({ v: V, t: v.literal('tk.watch'), card: id, on: v.boolean() }),
-] as const;
+]);
 
 export type TkFieldValue = string | number | boolean;
 export type TkRole = 'admin' | 'member';

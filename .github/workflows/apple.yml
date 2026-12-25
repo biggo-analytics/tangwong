@@ -7,6 +7,8 @@ on:
       - "apps/apple/**"
       - "scripts/check-apple.py"
       - ".github/workflows/apple.yml"
+      # Native clients host the browser runtime. Exercise both shells when its Wasm loader changes.
+      - "apps/web/src/lib/browser-wasm.ts"
   push:
     branches: [main]
     paths:

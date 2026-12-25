@@ -44,7 +44,7 @@ fileRoutes.post('/', async (c) => {
   } else if ((ch || parent) && !(await house.canShareFile(s.uid, where))) throw fail(403, 'not_allowed');
   const data = await c.req.arrayBuffer();
   const store = files(c, id);
-  // chat files and task attachments of every house share one stop (ADR 0039)
+  // chat files and task attachments of every house share one stop (ADR 0041)
   const hold = `c${randomId(20, '0123456789abcdefghijklmnopqrstuvwxyz')}`;
   if (!(await directory(c.env).reserveFileSpace(hold, id, data.byteLength))) {
     // a house that is full itself says so: deleting its own files is what helps there
