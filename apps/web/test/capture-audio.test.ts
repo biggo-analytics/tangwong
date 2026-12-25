@@ -1,0 +1,123 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+// @ts-expect-error The pinned package exposes this untyped function through the same alias as the worklet.
+import { resampler } from 'poopeyasr-resampler';
+import { afterEach, expect, it, vi } from 'vitest';
+import { captureAudio, micResampler, referenceAudio } from '../src/lib/capture-audio';
+
+const module = new WebAssembly.Module(readFileSync(join(__dirname, '../src/lib/generated/audio.wasm')));
+afterEach(() => vi.unstubAllGlobals());
+
+function signal(length: number) {
+  return Float32Array.from({ length }, (_, i) => Math.sin(i * 0.09) + Math.sin(i * 2.4) * 0.1);
+}
+
+it.each([44100, 48000])('outputs the exact pinned filter samples across arbitrary quanta at %i Hz', (rate) => {
+  const data = signal(rate * 2 + 33);
+  const expected: number[] = [];
+  const actual: number[] = [];
+  const js = resampler(rate, (v: number) => expected.push(Math.fround(v)));
+  const wasm = micResampler(module, rate, (v: number) => actual.push(v))!;
+  const sizes = [0, 128, 17, 1, 4096, 9999, 256];
+  for (let i = 0, step = 0; i < data.length; step++) {
+    const part = data.subarray(i, i + sizes[step % sizes.length]!);
+    js(part);
+    wasm.push(part);
+    expect(actual.length).toEqual(expected.length);
+    i += part.length;
+  }
+  wasm.clear();
+  expect(actual.length).toBeGreaterThan(31000);
+  expect(actual.every((x, i) => Object.is(x, expected[i]))).toBe(true);
+});
+
+it('isolates simultaneous taps and sends other sample rates to the reference resampler', () => {
+  expect(micResampler(module, 32000, vi.fn())).toBeUndefined();
+  const a: number[] = [];
+  const b: number[] = [];
+  const first = micResampler(module, 48000, (v: number) => a.push(v))!;
+  const second = micResampler(module, 48000, (v: number) => b.push(v))!;
+  first.push(signal(128));
+  second.push(new Float32Array(128));
+  first.clear();
+  second.push(new Float32Array(128));
+  expect(a.some((v) => !!v)).toBe(true);
+  expect(b.length).toBeGreaterThan(a.length);
+  expect(b.every((v) => v === 0)).toBe(true);
+});
+
+it('matches both energy thresholds, silence, speech resuming, and the eight second cut', () => {
+  const kernel = captureAudio(module);
+  for (const amplitude of [0, 0.00399999, 0.004, 0.00400001, 0.00799999, 0.008, 0.00800001, 0.9]) {
+    for (const n of [0, 1, 97, 1600]) {
+      const samples = new Float32Array(n).fill(amplitude);
+      for (const active of [false, true]) {
+        for (const quiet of [0, 4, 5]) {
+          for (const frames of active ? [2, 79, 80] : [1, 3]) {
+            expect(kernel.segment(samples, active, quiet, frames)).toBe(
+              referenceAudio.segment(samples, active, quiet, frames),
+            );
+          }
+        }
+      }
+    }
+  }
+});
+
+it('rounds every PCM half-step exactly as JS, including negative ties, tails and saturation', () => {
+  const kernel = captureAudio(module);
+  const samples = new Float32Array(128000);
+  samples.set([NaN, Infinity, -Infinity, -1, 1, 1.2, -1.2]);
+  for (let i = 0; i < 65536; i++) samples[i + 7] = (i - 32768 + 0.5) / 32768;
+  const out = kernel.pcm16(samples);
+  const second = kernel.pcm16(new Float32Array(1600));
+  expect(Buffer.compare(Buffer.from(out), Buffer.from(referenceAudio.pcm16(samples)))).toBe(0);
+  expect(new Uint8Array(second).every((v) => !v)).toBe(true);
+});
+
+it('flushes a partial worklet packet once, suppresses discarded audio and falls back for unsupported taps', async () => {
+  const messages: (Float32Array | null)[] = [];
+  type Processor = {
+    port: { onmessage(event: { data: string }): void };
+    process(input: Float32Array[][]): boolean;
+  };
+  let ProcessorClass!: new (options: { processorOptions: { module?: WebAssembly.Module } }) => Processor;
+  vi.stubGlobal('registerProcessor', (_name: string, processor: typeof ProcessorClass) => {
+    ProcessorClass = processor;
+  });
+  vi.stubGlobal(
+    'AudioWorkletProcessor',
+    class {
+      port = { postMessage: (message: Float32Array | null) => messages.push(message) };
+    },
+  );
+  // @ts-expect-error Worklet entry point has no TS exports.
+  await import('../src/lib/speech-mic.mjs');
+  for (const [rate, compiled] of [
+    [44100, module],
+    [48000, module],
+    [32000, module],
+    [48000, undefined],
+  ] as const) {
+    vi.stubGlobal('sampleRate', rate);
+    for (const finish of [false, true]) {
+      messages.length = 0;
+      const processor = new ProcessorClass({ processorOptions: { module: compiled } });
+      const samples = signal(Math.floor(rate * 0.15));
+      const expected: number[] = [];
+      resampler(rate, (v: number) => expected.push(Math.fround(v)))(samples);
+      for (let i = 0; i < samples.length; i += 128) {
+        expect(processor.process([[samples.subarray(i, i + 128)]])).toBe(true);
+      }
+      processor.port.onmessage({ data: finish ? 'finish' : 'discard' });
+      processor.port.onmessage({ data: 'finish' });
+      expect(processor.process([[samples]])).toBe(false);
+      expect(messages).toHaveLength(finish ? 3 : 1);
+      expect(messages[0]).toEqual(Float32Array.from(expected.slice(0, 1600)));
+      if (finish) {
+        expect(messages[1]).toEqual(Float32Array.from(expected.slice(1600)));
+        expect(messages[2]).toBeNull();
+      }
+    }
+  }
+});

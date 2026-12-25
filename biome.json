@@ -16,7 +16,8 @@
       "!**/playwright-report",
       "!**/test-results",
       "!apps/worker/rust/target",
-      "!apps/worker/src/generated"
+      "!apps/worker/src/generated",
+      "!apps/web/src/lib/generated"
     ]
   },
   "formatter": {

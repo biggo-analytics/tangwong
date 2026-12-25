@@ -1,15 +1,54 @@
 [
   {
-    "id": "vote-add-option",
+    "id": "near-chat-forget",
     "day": null,
-    "kind": "new",
+    "kind": "fixed",
     "th": [
-      "โหวตแบบให้คนอื่นเพิ่มตัวเลือกได้",
-      "ตอนสร้างโหวตแบบตัวเลือก เปิดสวิตช์ ให้คนอื่นเพิ่มตัวเลือกได้ แล้วใส่ตัวเลือกแค่ข้อเดียวก็ได้ ทุกคนในบ้านเพิ่มตัวเลือกได้ทั้งในหน้าโหวตและบนการ์ดโหวตบนแผนที่ รวมไม่เกิน 20 ข้อ ใต้ตัวเลือกบอกว่าใครเพิ่ม ถ้าโหวตแบบโชว์ชื่อ คนเพิ่มลบของตัวเองได้ถ้ายังไม่มีใครโหวต คนสร้างลบได้เสมอ"
+      "ลบข้อความคนใกล้ ๆ ของคนที่ลบข้อมูลตัวเองออกจากหน้าจอทันที",
+      "เมื่อใครสักคนลบข้อมูลของตัวเองและออกจากบ้าน ข้อความคนใกล้ ๆ ของเขาและชื่อในรายการผู้ได้รับจะหายจากหน้าจอของทุกคนทันที และข้อความคนใกล้ ๆ จะถูกล้างเมื่อถูกเชิญออกหรือบ้านถูกลบ"
     ],
     "en": [
-      "Votes that let others add options",
-      "Turn on letting others add options when you make a choice vote, and one option is enough. Anyone in the house can add one, up to 20, from the vote page or the map card. Names show under added options if the vote shows names. Adders can drop theirs until it gets votes; the maker always can."
+      "Nearby chat now forgets people who erase their data right away",
+      "When someone erases their data and leaves, their nearby messages and their name in the list of who a message reached disappear from everyone's screen at once. Nearby chat is also cleared when you are removed or the house is deleted."
+    ]
+  },
+  {
+    "id": "task-boards-server",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ฐานของบอร์ดงานในบ้านพร้อมแล้ว",
+      "ฝั่งเซิร์ฟเวอร์ของบอร์ดงานแบบการ์ด เช็กลิสต์ ความคิดเห็น และแจ้งเตือน พร้อมใช้งานแล้ว หน้าจอสำหรับใช้งานจะตามมา"
+    ],
+    "en": [
+      "The groundwork for house task boards is ready",
+      "The server side of task boards with cards, checklists, comments and notifications is in place. The screens to use them follow."
+    ]
+  },
+  {
+    "id": "world-and-speech",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "สร้างห้อง จัดของ และถอดเสียงประชุม",
+      "ปรับการตรวจผังระหว่างลากห้องและการคืนของหลายชิ้นพร้อมกัน เว็บโหลดตัวช่วยประมวลผลเสียงเมื่อเริ่มถอดเสียง และยังเริ่มรับเสียงได้ทันทีแม้โหลดช้า"
+    ],
+    "en": [
+      "Room previews, furniture and meeting transcription",
+      "Updated live room checks and bulk furniture restore. The browser loads the audio processor when transcription starts and can capture speech while it downloads."
+    ]
+  },
+  {
+    "id": "meeting-feed-members-only",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "การ์ด GitHub ในห้องประชุมแสดงเฉพาะสมาชิกทีมของห้อง",
+      "ข้อมูลฟีด GitHub ของห้องประชุมแสดงเฉพาะคนที่ห้องนั้นเปิดให้ คนอื่นในบ้านจะไม่เห็น"
+    ],
+    "en": [
+      "GitHub cards in a meeting room show only to that room's team",
+      "The room's GitHub feed details appear only to people the room is open to. Others in the house do not see them."
     ]
   },
   {
@@ -23,6 +62,19 @@
     "en": [
       "GitHub posts straight into the meeting room chat",
       "A room with GitHub connected gets cards for PR opened or merged, CI failures and deploys. One card per PR or run updates itself and names the failing checks. Admins pick what and which branches; each person can choose off, failures only or everything for that room."
+    ]
+  },
+  {
+    "id": "vote-add-option",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "โหวตแบบให้คนอื่นเพิ่มตัวเลือกได้",
+      "ตอนสร้างโหวตแบบตัวเลือก เปิดสวิตช์ ให้คนอื่นเพิ่มตัวเลือกได้ แล้วใส่ตัวเลือกแค่ข้อเดียวก็ได้ ทุกคนในบ้านเพิ่มตัวเลือกได้ทั้งในหน้าโหวตและบนการ์ดโหวตบนแผนที่ รวมไม่เกิน 20 ข้อ ใต้ตัวเลือกบอกว่าใครเพิ่ม ถ้าโหวตแบบโชว์ชื่อ คนเพิ่มลบของตัวเองได้ถ้ายังไม่มีใครโหวต คนสร้างลบได้เสมอ"
+    ],
+    "en": [
+      "Votes that let others add options",
+      "Turn on letting others add options when you make a choice vote, and one option is enough. Anyone in the house can add one, up to 20, from the vote page or the map card. Names show under added options if the vote shows names. Adders can drop theirs until it gets votes; the maker always can."
     ]
   },
   {

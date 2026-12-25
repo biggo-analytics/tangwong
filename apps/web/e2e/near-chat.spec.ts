@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, me, twoInHouse, walk } from './helpers';
+import { closePeople, lineUp, me, twoInHouse, upThroughEntrance } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -42,11 +42,13 @@ test('chat to the people nearby: own list, who it reaches, empty state, nothing 
   await chatB.getByRole('button', { name: /^คนใกล้ ๆ/ }).click();
   await expect(chatB.locator('ol').getByText('กระซิบข้างๆ')).toBeVisible();
 
-  // B walks out of range: A sees nobody near and cannot send
-  // the composer holds the focus after the switch; arrow keys must reach the map
-  await b.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  const [bx] = await me(cvB);
-  await walk(b, cvB, 'ArrowRight', (x) => x >= bx + 260, 25_000);
+  // Close the composer's focus target before moving B. Wait for a measured separation
+  // beyond A's 160px circle, even when WebKit draws only a few frames.
+  await chatB.getByRole('button', { name: 'ปิดแชท', exact: true }).click();
+  await expect(chatB).toBeHidden();
+  const [ax] = await me(cvA);
+  await upThroughEntrance(b, cvB);
+  await lineUp(b, cvB, ax + 200, ax + 300);
   await expect(nearBtn).toHaveText(/คนใกล้ ๆ · 0/);
   await expect(chatA.locator('.near-to.none')).toHaveText('ไม่มีใครอยู่ใกล้คุณ ข้อความจะไม่ถึงใคร');
   await expect(chatA.getByRole('button', { name: 'ส่ง' })).toBeDisabled();

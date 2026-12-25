@@ -11,6 +11,7 @@ import {
   tickVotes,
   type Vote,
   VoteActionSchemas,
+  type VoteIndex,
   type VoteView,
   viewVotes,
 } from './votes';
@@ -158,9 +159,15 @@ export function viewSocial(state: SocialState, uid: string, now: number, tally?:
 export type PollIndex = (polls: SocialState['polls']) => ((uid: string) => Uint8Array | undefined) | undefined;
 
 /** Compute expiry and poll totals once. Each projection still filters private gifts and capsules. */
-export function prepareSocialViews(state: SocialState, now: number, tally?: AnonymousTally, index?: PollIndex) {
+export function prepareSocialViews(
+  state: SocialState,
+  now: number,
+  tally?: AnonymousTally,
+  index?: PollIndex,
+  voteIndex?: VoteIndex,
+) {
   const s = tickSocial(state, now);
-  const votes = prepareVotes(s.votes ?? [], tally);
+  const votes = prepareVotes(s.votes ?? [], tally, voteIndex);
   const masks = index?.(s.polls);
   return (uid: string) => socialFor(s, uid, now, votes(uid), masks?.(uid));
 }
