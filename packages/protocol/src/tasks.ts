@@ -60,6 +60,24 @@ const emoji = v.pipe(
 );
 const value = v.nullable(v.union([v.pipe(v.string(), v.maxLength(TK_VALUE_MAX)), v.number(), v.boolean()]));
 const vis = v.picklist(['members', 'house']);
+export const TK_SEARCH_MAX = 100;
+const searchKeys = {
+  who: v.optional(v.pipe(v.array(uid), v.maxLength(20))),
+  label: v.optional(v.pipe(v.array(id), v.maxLength(20))),
+  board: v.optional(v.pipe(v.array(id), v.maxLength(20))),
+  list: v.optional(v.pipe(v.array(id), v.maxLength(20))),
+  has: v.optional(
+    v.pipe(v.array(v.picklist(['due', 'desc', 'att', 'check', 'who', 'label', 'comment', 'cover'])), v.maxLength(8)),
+  ),
+  is: v.optional(v.pipe(v.array(v.picklist(['done', 'open', 'overdue', 'archived', 'tpl'])), v.maxLength(5))),
+};
+const searchFilter = v.object({
+  ...searchKeys,
+  /** Due date range, inclusive, "YYYY-MM-DD". */
+  from: v.optional(day),
+  to: v.optional(day),
+  not: v.optional(v.object(searchKeys)),
+});
 
 /** Client to SpaceDO. */
 export const TaskClientSchemas = [
@@ -69,7 +87,17 @@ export const TaskClientSchemas = [
   v.object({ v: V, t: v.literal('tk.card.open'), id }),
   v.object({ v: V, t: v.literal('tk.card.close') }),
   v.object({ v: V, t: v.literal('tk.archive'), board: id }),
-  v.object({ v: V, t: v.literal('tk.search'), q: text(100) }),
+  // Search: text and/or filters. Everything is "any of" inside one list and "all" across lists; `not` turns a filter round.
+  v.object({
+    v: V,
+    t: v.literal('tk.search'),
+    q: v.optional(text(100)),
+    f: v.optional(searchFilter),
+    /** 'active' (latest change first, the default), 'due' (cards with no date last), 'title' or 'created'. */
+    sort: v.optional(v.picklist(['active', 'due', 'title', 'created'])),
+    dir: v.optional(v.picklist([1, -1])),
+    limit: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(TK_SEARCH_MAX))),
+  }),
   v.object({ v: V, t: v.literal('tk.notices') }),
   /** The checklist items given to me that are not done, across every board I am on. Answered by `tk.myitems`. */
   v.object({ v: V, t: v.literal('tk.items.mine') }),

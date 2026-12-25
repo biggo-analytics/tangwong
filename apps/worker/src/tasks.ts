@@ -1029,7 +1029,7 @@ export class TaskBoards {
       case 'tk.archive':
         return this.archived(ws, uid, m.board);
       case 'tk.search':
-        return this.search(ws, uid, m.q);
+        return this.search(ws, uid, m);
       case 'tk.items.mine':
         return this.myItems(ws, uid);
       default:
@@ -2360,28 +2360,106 @@ export class TaskBoards {
     this.h.send(ws, { v: 1, t: 'tk.archived', board, lists, cards: this.faces(ids) });
   }
 
-  private search(ws: WebSocket, uid: string, q: string) {
-    const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    const rows = this.sql
-      .exec<{ id: number; board: number }>(
-        `SELECT DISTINCT c.id, c.board FROM tk_cards c LEFT JOIN tk_card_labels cl ON cl.card = c.id LEFT JOIN tk_labels l ON l.id = cl.label
-         WHERE c.tpl = 0 AND (c.title LIKE ?1 ESCAPE '\\' OR c.descr LIKE ?1 ESCAPE '\\' OR l.name LIKE ?1 ESCAPE '\\')
-         ORDER BY c.active DESC LIMIT 200`,
-        like,
-      )
-      .toArray();
-    const allowed = new Map<number, boolean>();
-    const ids: number[] = [];
-    for (const r of rows) {
-      let ok = allowed.get(r.board);
-      if (ok === undefined) {
-        const b = this.board(r.board);
-        ok = !!b && this.sees(b, uid);
-        allowed.set(r.board, ok);
-      }
-      if (ok) ids.push(r.id);
-      if (ids.length >= 50) break;
+  /**
+   * Search over every board the person can see (not only the open ones): optional text, filters and an order. Inside
+   * one list a card matches any value, across lists all of them; `not` negates a list. Archived cards and templates
+   * are left out unless `is` asks for them.
+   */
+  private search(ws: WebSocket, uid: string, m: Extract<Msg, { t: 'tk.search' }>) {
+    const args: (string | number)[] = [];
+    const where: string[] = [];
+    const marks = (xs: readonly unknown[]) => xs.map(() => '?').join(',');
+    const today = new Date(this.h.now() + BANGKOK).toISOString().slice(0, 10);
+    // the boards I can see, decided in one query: members, or a house board
+    if (!this.h.isMember(uid)) return this.h.send(ws, { v: 1, t: 'tk.found', q: m.q ?? '', hits: [] });
+    where.push(
+      "c.board IN (SELECT id FROM tk_boards WHERE vis = 'house' OR id IN (SELECT board FROM tk_members WHERE uid = ?))",
+    );
+    args.push(uid);
+    if (m.q) {
+      const like = `%${m.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+      where.push(
+        `(c.title LIKE ? ESCAPE '\\' OR c.descr LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM tk_card_labels cl JOIN tk_labels l ON l.id = cl.label WHERE cl.card = c.id AND l.name LIKE ? ESCAPE '\\'))`,
+      );
+      args.push(like, like, like);
     }
-    this.h.send(ws, { v: 1, t: 'tk.found', q, hits: this.faces(ids) });
+    type Keys = NonNullable<Extract<Msg, { t: 'tk.search' }>['f']>['not'];
+    const keyed = (k: NonNullable<Keys>, not: boolean) => {
+      const wrap = (pred: string) => where.push(not ? `NOT (${pred})` : pred);
+      if (k.who?.length) {
+        wrap(`EXISTS (SELECT 1 FROM tk_card_members x WHERE x.card = c.id AND x.uid IN (${marks(k.who)}))`);
+        args.push(...k.who);
+      }
+      if (k.label?.length) {
+        wrap(`EXISTS (SELECT 1 FROM tk_card_labels x WHERE x.card = c.id AND x.label IN (${marks(k.label)}))`);
+        args.push(...k.label);
+      }
+      if (k.board?.length) {
+        wrap(`c.board IN (${marks(k.board)})`);
+        args.push(...k.board);
+      }
+      if (k.list?.length) {
+        wrap(`c.list IN (${marks(k.list)})`);
+        args.push(...k.list);
+      }
+      // each `has` and `is` value is its own condition: a card must have all of them (or, negated, none of them)
+      for (const h of k.has ?? [])
+        wrap(
+          {
+            due: "c.due != ''",
+            desc: "c.descr != ''",
+            att: "c.att NOT IN ('', '[]')",
+            check: 'EXISTS (SELECT 1 FROM tk_items x WHERE x.card = c.id)',
+            who: 'EXISTS (SELECT 1 FROM tk_card_members x WHERE x.card = c.id)',
+            label: 'EXISTS (SELECT 1 FROM tk_card_labels x WHERE x.card = c.id)',
+            comment: 'EXISTS (SELECT 1 FROM tk_comments x WHERE x.card = c.id)',
+            cover: "c.cover NOT IN ('', 'null')",
+          }[h],
+        );
+      for (const i of k.is ?? []) {
+        if (i === 'overdue') {
+          wrap("c.due != '' AND c.done = 0 AND c.due < ?");
+          args.push(today);
+        } else
+          wrap(
+            { done: 'c.done = 1', open: 'c.done = 0', archived: 'c.arch IS NOT NULL', tpl: 'c.tpl = 1', overdue: '' }[
+              i
+            ],
+          );
+      }
+    };
+    const f = m.f ?? {};
+    keyed(f, false);
+    if (f.not) keyed(f.not, true);
+    if (f.from) {
+      where.push("c.due != '' AND c.due >= ?");
+      args.push(f.from);
+    }
+    if (f.to) {
+      where.push("c.due != '' AND c.due <= ?");
+      args.push(f.to);
+    }
+    const wanted = new Set(f.is ?? []);
+    if (!wanted.has('archived') && !f.not?.is?.includes('archived')) where.push('c.arch IS NULL');
+    if (!wanted.has('tpl') && !f.not?.is?.includes('tpl')) where.push('c.tpl = 0');
+    const dir =
+      (m.dir ?? (m.sort === undefined || m.sort === 'active' || m.sort === 'created' ? -1 : 1)) === 1 ? 'ASC' : 'DESC';
+    const order = {
+      active: `c.active ${dir}`,
+      created: `c.created ${dir}`,
+      title: `c.title ${dir}`,
+      due: `(c.due = '') ASC, c.due ${dir}`,
+    }[m.sort ?? 'active'];
+    const ids = this.sql
+      .exec<{ id: number }>(
+        `SELECT c.id FROM tk_cards c WHERE ${where.join(' AND ')} ORDER BY ${order}, c.id DESC LIMIT ?`,
+        ...args,
+        m.limit ?? 50,
+      )
+      .toArray()
+      .map((r) => r.id);
+    const rank = new Map(ids.map((id, i) => [id, i]));
+    const hits = this.faces(ids).sort((x, y) => rank.get(x.id)! - rank.get(y.id)!);
+    this.h.send(ws, { v: 1, t: 'tk.found', q: m.q ?? '', hits });
   }
 }
