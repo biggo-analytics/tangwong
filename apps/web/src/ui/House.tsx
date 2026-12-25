@@ -2821,7 +2821,6 @@ function HouseShell({ view }: { view: HouseView }) {
         {elsewhere && (
           <Modal
             open
-            icon="phone"
             title={
               house.otherTab
                 ? conn === 'busy'
@@ -2834,7 +2833,7 @@ function HouseShell({ view }: { view: HouseView }) {
             sub={
               house.otherTab
                 ? conn === 'busy'
-                  ? 'ใช้ที่แท็บนี้แทนไหม แท็บเดิมจะหลุดออกจากบ้าน'
+                  ? 'ใช้แท็บนี้แทนไหม แท็บเดิมจะหลุดออกจากบ้าน'
                   : 'แท็บนี้ปล่อยไมค์ กล้อง และแชร์จอให้แล้ว'
                 : conn === 'busy'
                   ? 'ใช้เครื่องนี้แทนไหม เครื่องเดิมจะหลุดออกจากบ้าน'
@@ -2843,17 +2842,9 @@ function HouseShell({ view }: { view: HouseView }) {
             size="sm"
             onClose={() => navigate('/')}
           >
-            <div class="row" style="gap:8px;justify-content:flex-end">
-              <button
-                type="button"
-                class="btn"
-                onClick={() => {
-                  // a browser only closes a tab that a script opened: otherwise go home, out of the house
-                  if (house.otherTab && conn === 'busy') window.close();
-                  navigate('/');
-                }}
-              >
-                {conn !== 'busy' ? 'กลับหน้าแรก' : house.otherTab ? 'ปิดแท็บนี้' : 'ไม่ใช้'}
+            <div class="modal-foot">
+              <button type="button" class="btn" onClick={() => navigate('/')}>
+                {conn === 'busy' ? 'ไม่ใช้' : 'กลับหน้าแรก'}
               </button>
               <button
                 type="button"
@@ -2864,7 +2855,7 @@ function HouseShell({ view }: { view: HouseView }) {
                   location.reload();
                 }}
               >
-                {!house.otherTab ? 'ใช้เครื่องนี้แทน' : conn === 'busy' ? 'ใช้ที่แท็บนี้แทน' : 'ใช้ที่นี่'}
+                {!house.otherTab ? 'ใช้เครื่องนี้แทน' : conn === 'busy' ? 'ใช้แท็บนี้แทน' : 'ใช้ที่นี่'}
               </button>
             </div>
           </Modal>

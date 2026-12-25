@@ -62,12 +62,12 @@ test('a second tab of the same device asks first, then the old tab can take it b
   await second.goto(a.url());
   const ask = second.getByRole('dialog', { name: /เปิดอยู่ในแท็บอื่น/ });
   await expect(ask).toBeVisible({ timeout: 30000 });
-  await expect(ask.getByRole('button', { name: 'ปิดแท็บนี้' })).toBeVisible();
+  await expect(ask.getByRole('button', { name: 'ไม่ใช้' })).toBeVisible();
   // the first tab is untouched while the question is open
   await expect(a.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   await expect(a.getByRole('dialog')).toHaveCount(0);
 
-  await ask.getByRole('button', { name: 'ใช้ที่แท็บนี้แทน' }).click();
+  await ask.getByRole('button', { name: 'ใช้แท็บนี้แทน' }).click();
   await expect(second.getByText('เชื่อมต่อแล้ว')).toBeVisible({ timeout: 30000 });
   const gone = a.getByRole('dialog', { name: /ย้ายไปใช้อีกแท็บแล้ว/ });
   await expect(gone).toBeVisible({ timeout: 30000 });
