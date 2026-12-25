@@ -41,6 +41,8 @@ import {
   MAX_DECOR,
   mapOf,
   meetRoomZones,
+  NEAR_CHAT_RADIUS,
+  nearChatReaches,
   onDeskTop,
   type Pose,
   planBounds,
@@ -5340,6 +5342,13 @@ export class World {
     this.c.mesh.update(starts, allowed);
     this.c.mesh.setTalkers(talkers);
     this.capped.value = this.c.mesh.expectVoices(voices);
+    const reach: { uid: string; name: string; sid: number }[] = [];
+    const here = { x: Math.round(me.x), y: Math.round(me.y), zone: myZone };
+    for (const e of this.c.house.ents.values())
+      if (e.sid !== mySid && nearChatReaches(here, { x: e.tx, y: e.ty, zone: e.zone }))
+        reach.push({ uid: e.uid, name: e.name, sid: e.sid });
+    const was = this.c.house.nearTo.value;
+    if (was.length !== reach.length || was.some((p, i) => p.sid !== reach[i]!.sid)) this.c.house.nearTo.value = reach;
     const prev = this.nearby.value;
     if (prev.length !== near.length || prev.some((s, i) => s !== near[i])) this.nearby.value = near;
     // test hook: the sids I hear (and am connected to) right now
@@ -5691,6 +5700,20 @@ export class World {
         `${Math.round((me.x * S - ox) / k)},${Math.round((vy * S - oy) / k)},${Math.round((this.radius * S) / k)}`,
       );
     } else this.hook('voiceRing', '');
+    // while the chat is aimed at the people nearby: a faint dashed circle for how far the message reaches
+    if (this.c.house.nearAim.value) {
+      g.save();
+      g.strokeStyle = 'rgba(122,85,208,.85)';
+      g.fillStyle = 'rgba(122,85,208,.08)';
+      g.lineWidth = (2 * this.dpr) / S;
+      g.setLineDash([(5 * this.dpr) / S, (4 * this.dpr) / S]);
+      g.beginPath();
+      g.arc(me.x, me.y - 3, NEAR_CHAT_RADIUS, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.restore();
+      this.hook('nearRing', `${Math.round(NEAR_CHAT_RADIUS)}`);
+    } else this.hook('nearRing', '');
     // a lit lamp glows (the night pass adds its light on top)
     if (!this.level && this.lamps.length) {
       g.globalCompositeOperation = 'lighter';

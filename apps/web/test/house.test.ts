@@ -369,6 +369,23 @@ describe('HouseSession', () => {
     expect(h.layout.value.rooms).toEqual([]);
   });
 
+  it('keeps messages to the people nearby apart from the house chat, in this tab only', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive(welcome);
+    ws.receive({
+      v: 1,
+      t: 'chat',
+      msg: { id: -5, uid: 'x', name: 'x', text: 'ใกล้ๆ', scope: 'near', at: 1, to: ['me', 'y'] },
+    });
+    expect(h.nearChat.value.map((m) => m.text)).toEqual(['ใกล้ๆ']);
+    expect(h.nearChat.value[0]?.to).toEqual(['me', 'y']);
+    expect(h.chat.value).toHaveLength(0);
+    expect(h.unread.value).toBe(0);
+  });
+
   it('tracks draw & guess and removes deleted files from chat', () => {
     const h = new HouseSession('abcdefghij', 'me');
     h.connect();

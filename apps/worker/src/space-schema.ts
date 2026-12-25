@@ -463,6 +463,14 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
       .some((c) => c.name === 'pic');
     if (!has) sql.exec("ALTER TABLE note_comments ADD COLUMN pic TEXT NOT NULL DEFAULT ''");
   },
+  // messages to the people nearby are no longer stored: remove the ones kept so far, with whatever hung on them
+  (sql) => {
+    const gone = "(SELECT id FROM chat WHERE scope = 'near')";
+    for (const t of ['reactions', 'pins', 'saved', 'links'])
+      sql.exec(`DELETE FROM ${t} WHERE kind = 'c' AND id IN ${gone}`);
+    sql.exec(`DELETE FROM activity WHERE kind = 'c' AND mid IN ${gone}`);
+    sql.exec("DELETE FROM chat WHERE scope = 'near'");
+  },
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);

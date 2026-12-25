@@ -75,6 +75,8 @@ export function Composer(props: {
   /** Where attached files are announced: a room, or a private chat (`dm`: the other person), and/or a thread. */
   where?: { ch?: number; dm?: string; parent?: number };
   autoFocus?: boolean;
+  /** Sending is switched off (nobody would get it). */
+  blocked?: boolean;
   extra?: ComponentChildren;
   apiRef?: { current: ComposerApi | null };
   onSend: (text: string) => void;
@@ -244,8 +246,10 @@ export function Composer(props: {
 
   const submit = async () => {
     const t = text.trim();
-    if ((!t && !files.length) || sending) return;
-    if (files.length) {
+    // where files cannot be attached (the nearby view), staged ones are never sent
+    const staged = props.attach ? files : [];
+    if ((!t && !staged.length) || sending || props.blocked) return;
+    if (staged.length) {
       // the files go up first (each is announced), then the words
       setSending(true);
       const current = () => drafts.get(props.draftKey)?.files === files;
@@ -380,7 +384,7 @@ export function Composer(props: {
             }
           }}
         />
-        <button type="submit" class="btn sm primary" aria-label="ส่ง" disabled={sending}>
+        <button type="submit" class="btn sm primary" aria-label="ส่ง" disabled={sending || props.blocked}>
           <Icon name="send" />
         </button>
       </form>

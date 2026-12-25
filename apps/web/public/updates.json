@@ -1,5 +1,18 @@
 [
   {
+    "id": "near-chat",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "แชทคนใกล้ ๆ แยกเป็นของตัวเอง และไม่เก็บข้อความ",
+      "เลือกคนใกล้ ๆ แล้วเห็นเฉพาะข้อความของคนใกล้ ๆ ปุ่มบอกจำนวนคนในระยะ เหนือช่องพิมพ์บอกว่าส่งถึงใคร ไม่มีใครอยู่ใกล้ก็ส่งไม่ได้ ทุกข้อความบอกว่าถึงกี่คนและกดดูชื่อได้ บนแผนที่มีวงเส้นประบอกระยะ ไม่เก็บข้อความบนเซิร์ฟเวอร์ รีโหลดแล้วหาย"
+    ],
+    "en": [
+      "Nearby chat is its own view, and nothing is stored",
+      "Pick nearby to see only nearby messages. The button counts people in range, a line above the box says who gets your message, and sending is off when nobody is near. Each message shows how many it reached and a tap shows names. The map shows the range as a dashed circle. Nothing is stored."
+    ]
+  },
+  {
     "id": "tour-focus-ring",
     "day": null,
     "kind": "fixed",
