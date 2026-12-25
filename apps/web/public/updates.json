@@ -13,6 +13,19 @@
     ]
   },
   {
+    "id": "meeting-feed-members-only",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "การ์ด GitHub ในห้องประชุมแสดงเฉพาะสมาชิกทีมของห้อง",
+      "ข้อมูลฟีด GitHub ของห้องประชุมแสดงเฉพาะคนที่ห้องนั้นเปิดให้ คนอื่นในบ้านจะไม่เห็น"
+    ],
+    "en": [
+      "GitHub cards in a meeting room show only to that room's team",
+      "The room's GitHub feed details appear only to people the room is open to. Others in the house do not see them."
+    ]
+  },
+  {
     "id": "github-chat-feed",
     "day": null,
     "kind": "new",

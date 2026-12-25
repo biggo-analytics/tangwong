@@ -6488,6 +6488,15 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private sendFeed(ws: WebSocket, uid: string, zone: string) {
+    // Someone the room's project is not open to learns nothing about the feed: not whether it is on, its settings or level.
+    if (!this.feedMember(uid, zone))
+      return this.send(
+        ws,
+        this.zoned(
+          { v: 1, t: 'mt.feed', on: false, cfg: DEFAULT_FEED, level: 'off', admin: false, member: false },
+          zone,
+        ),
+      );
     const on = this.feedOn(zone);
     const level = this.sql
       .exec<{ level: string }>('SELECT level FROM gh_feed_pref WHERE uid = ? AND zone = ?', uid, zone)
