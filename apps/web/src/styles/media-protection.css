@@ -35,14 +35,19 @@
 :root:not([data-mode="night"]) .guard-bar .guard-device {
   color: var(--accent);
   background: var(--accent-soft);
-  border-radius: 999px;
 }
 :root:not([data-mode="night"]) .guard-bar .guard-device:hover {
   background: color-mix(in srgb, var(--accent) 18%, var(--card));
 }
-/* the dot says the device is open */
+/* the dot says the device is open; out of the flow, so the chip is the same size by day and night */
+:root:not([data-mode="night"]) .guard-bar .guard-device {
+  position: relative;
+}
 :root:not([data-mode="night"]) .guard-bar .guard-device::before {
   content: "";
+  position: absolute;
+  top: 4px;
+  left: 3px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -54,7 +59,6 @@
 /* a little under --chili, so that the white text stays readable */
 :root:not([data-mode="night"]) .guard-bar .guard-stop {
   background: color-mix(in srgb, var(--chili) 92%, #000);
-  border-radius: 999px;
 }
 :root:not([data-mode="night"]) .guard-bar .guard-stop:hover {
   background: color-mix(in srgb, var(--chili) 80%, #000);
