@@ -247,18 +247,24 @@ export function toServer(
       else if ((w === 'late' || w === 'เลย') && once('is')) push(op.neg, 'is', ['overdue']);
       else if (!op.neg && !used.has('range')) {
         used.add('range');
-        if (w === 'today' || w === 'วันนี้') (f.from = today), (f.to = today);
-        else if (w === 'tomorrow' || w === 'พรุ่งนี้') (f.from = addDays(today, 1)), (f.to = addDays(today, 1));
-        else if (w === 'week' || w === 'สัปดาห์') (f.from = today), (f.to = addDays(today, 7));
-        else if (w === 'month' || w === 'เดือน') (f.from = today), (f.to = addDays(today, 31));
+        const span = (from: string, to: string) => {
+          f.from = from;
+          f.to = to;
+        };
+        if (w === 'today' || w === 'วันนี้') span(today, today);
+        else if (w === 'tomorrow' || w === 'พรุ่งนี้') span(addDays(today, 1), addDays(today, 1));
+        else if (w === 'week' || w === 'สัปดาห์') span(today, addDays(today, 7));
+        else if (w === 'month' || w === 'เดือน') span(today, addDays(today, 31));
         else if (cmp) {
           const d = cmp[2] as string;
           if (cmp[1] === '<') f.to = addDays(d, -1);
           else if (cmp[1] === '<=') f.to = d;
           else if (cmp[1] === '>') f.from = addDays(d, 1);
           else f.from = d;
-        } else if (/^\d{4}-\d{2}-\d{2}$/.test(v)) (f.from = v), (f.to = v);
-        else done = false;
+        } else if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+          f.from = v;
+          f.to = v;
+        } else done = false;
       } else done = false;
     } else done = false;
     if (!done) rest.push(op);

@@ -366,7 +366,7 @@ function CoverPick({ b, k }: { b: Board; k: Card }) {
         </>
       )}
       {imgs.length > 0 && (
-        <div class="tk-thumbs" role="group" aria-label="เลือกรูปปกจากไฟล์แนบ">
+        <fieldset class="tk-thumbs" aria-label="เลือกรูปปกจากไฟล์แนบ">
           {imgs.map((id) => (
             <button
               key={id}
@@ -378,7 +378,7 @@ function CoverPick({ b, k }: { b: Board; k: Card }) {
               <img src={fileUrl(id)} alt="" />
             </button>
           ))}
-        </div>
+        </fieldset>
       )}
       <button type="button" class="btn sm tk-file" disabled={up.busy} onClick={up.pick}>
         <Icon name="image" /> {up.busy ? 'กำลังอัปโหลด…' : 'อัปโหลดรูปปกใหม่'}
