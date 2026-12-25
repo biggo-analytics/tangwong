@@ -88,6 +88,19 @@
     ]
   },
   {
+    "id": "report-feature-request",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "แจ้งปัญหาหรือเสนอไอเดียได้ในที่เดียว",
+      "เพิ่มหัวข้อ ขอฟีเจอร์ใหม่ ในหน้าแจ้งปัญหา และเรื่องที่ส่งแล้วจะแสดงหัวข้อนี้ทั้งในรายการของคุณและฝั่งผู้ดูแล"
+    ],
+    "en": [
+      "Report an issue or suggest an idea in one place",
+      "The report form has a new Request a feature category, shown on your sent reports and to the team."
+    ]
+  },
+  {
     "id": "github-chat-feed",
     "day": null,
     "kind": "new",

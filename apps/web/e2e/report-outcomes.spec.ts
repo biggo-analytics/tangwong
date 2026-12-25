@@ -119,8 +119,8 @@ test.describe('the reporter side', () => {
     });
     await page.goto('/');
     await onboardAtHome(page, 'ผู้แจ้ง');
-    const open = page.getByRole('button', { name: /^แจ้งปัญหาหรือร้องเรียน/ });
-    const dialog = page.getByRole('dialog', { name: 'แจ้งปัญหาหรือร้องเรียน' });
+    const open = page.getByRole('button', { name: /^แจ้งปัญหาหรือเสนอไอเดีย/ });
+    const dialog = page.getByRole('dialog', { name: 'แจ้งปัญหาหรือเสนอไอเดีย' });
     const tabNew = dialog.getByRole('tab', { name: 'แจ้งเรื่องใหม่' });
     const tabMine = dialog.getByRole('tab', { name: /^เรื่องที่ฉันแจ้ง/ });
 
@@ -166,8 +166,8 @@ test.describe('the reporter side', () => {
   test('a report sent from the form is listed as waiting, without its text', async ({ page }) => {
     await page.goto('/');
     await onboardAtHome(page, 'ผู้แจ้งจริง');
-    await page.getByRole('button', { name: /^แจ้งปัญหาหรือร้องเรียน/ }).click();
-    const dialog = page.getByRole('dialog', { name: 'แจ้งปัญหาหรือร้องเรียน' });
+    await page.getByRole('button', { name: /^แจ้งปัญหาหรือเสนอไอเดีย/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'แจ้งปัญหาหรือเสนอไอเดีย' });
     await dialog.getByRole('textbox', { name: 'รายละเอียด' }).fill('ข้อความที่ไม่ควรกลับมาแสดง');
     await dialog.getByRole('button', { name: 'ส่งรายงาน' }).click();
     await expect(dialog.getByRole('status')).toContainText('รับเรื่องแล้ว');
