@@ -454,7 +454,9 @@ export class HouseSession {
   /** The meeting chat (people in the room only), messages not read yet, and whether it is on screen. */
   readonly meetChat = signal<MeetChat[]>([]);
   /** The GitHub feed of each meeting room I asked about: what it shows, and what reaches me. */
-  readonly feeds = signal<Record<string, { on: boolean; cfg: FeedConfig; level: FeedLevel; admin: boolean }>>({});
+  readonly feeds = signal<
+    Record<string, { on: boolean; cfg: FeedConfig; level: FeedLevel; admin: boolean; member: boolean }>
+  >({});
   readonly speechEnabled = signal(false);
   readonly speechMode = signal<'cloud' | 'local'>(
     storeGet<string>('tw-speech-mode', 'cloud') === 'local' ? 'local' : 'cloud',
@@ -1681,7 +1683,7 @@ export class HouseSession {
       case 'mt.feed':
         this.feeds.value = {
           ...this.feeds.value,
-          [m.zone ?? MEET_ZONE]: { on: m.on, cfg: m.cfg, level: m.level, admin: m.admin },
+          [m.zone ?? MEET_ZONE]: { on: m.on, cfg: m.cfg, level: m.level, admin: m.admin, member: m.member !== false },
         };
         return;
       case 'feed.notice':

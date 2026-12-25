@@ -1693,7 +1693,16 @@ export type SpaceServerMsg =
   /** A GitHub card: added, or replacing the card with the same id (and ref) in place. */
   | { v: 1; t: 'mt.chat.card'; msg: MeetChat; zone?: string }
   /** The GitHub feed of a room: what the room shows (cfg, for everyone to read), and this person's level. */
-  | { v: 1; t: 'mt.feed'; zone?: string; on: boolean; cfg: FeedConfig; level: FeedLevel; admin: boolean }
+  | {
+      v: 1;
+      t: 'mt.feed';
+      zone?: string;
+      on: boolean;
+      cfg: FeedConfig;
+      level: FeedLevel;
+      admin: boolean;
+      member?: boolean;
+    }
   | { v: 1; t: 'feed.notice'; zone: string; ref: string; title: string; url?: string }
   /** A page of the meeting chat, oldest first. `more`: older ones exist; `older`: this page goes before what you have. */
   | { v: 1; t: 'mt.transcript'; msgs: MeetChat[]; more?: boolean; older?: boolean; zone?: string }

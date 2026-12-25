@@ -767,7 +767,8 @@ export function FeedSettings({ house }: { house: HouseSession }) {
     house.send({ t: 'mt.feed.get', ...at });
   }, [room]);
   const f = house.feeds.value[room];
-  if (!f?.on) return null;
+  // the drawer is only for people the room's project is open to; the others never learn that a feed exists
+  if (!f?.on || !f.member) return null;
   const setCfg = (next: Partial<FeedConfig>) => house.send({ t: 'mt.feed.set', cfg: { ...f.cfg, ...next }, ...at });
   return (
     <details class="gfeed">

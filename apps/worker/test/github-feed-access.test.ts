@@ -58,6 +58,12 @@ it('shows GitHub cards only to people with project access: live, in the history,
   await sleep(60);
   expect(b.msgs.some((m) => m.t === 'mt.chat.card')).toBe(false);
 
+  // the guest is also told they are not a member, so the drawer stays hidden
+  b.send({ t: 'mt.feed.get' });
+  expect((await b.next('mt.feed')).member).toBe(false);
+  a.send({ t: 'mt.feed.get' });
+  expect((await a.next('mt.feed')).member).toBe(true);
+
   // history: the guest's page has no card (and no placeholder), the owner's has it
   const page = async (c: typeof a) => {
     c.send({ t: 'mt.chat.sync' });

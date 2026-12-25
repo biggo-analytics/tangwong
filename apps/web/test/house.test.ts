@@ -265,7 +265,7 @@ describe('HouseSession', () => {
     ]);
     expect(h.meetUnread.value).toBe(1);
     ws.receive({ v: 1, t: 'mt.feed', on: true, cfg: DEFAULT_FEED, level: 'fail', admin: false });
-    expect(h.feeds.value.meet).toMatchObject({ on: true, level: 'fail', admin: false });
+    expect(h.feeds.value.meet).toMatchObject({ on: true, level: 'fail', admin: false, member: true });
     ws.receive({ v: 1, t: 'feed.notice', zone: 'meet', ref: 'ci:1', title: 'CI ล้ม · PR #3' });
     expect(h.notices.value[0]?.text).toBe('CI ล้ม · PR #3');
   });

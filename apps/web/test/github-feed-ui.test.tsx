@@ -38,13 +38,15 @@ it('draws a GitHub card with its failing checks and only github links, never as 
 
 it('shows the feed settings only where GitHub is connected, and lets admins (not others) change what the room shows', () => {
   const send = vi.fn();
-  const fake = (admin: boolean, on = true) =>
+  const fake = (admin: boolean, on = true, member = true) =>
     ({
       meetAt: { value: 'meet' },
       send,
-      feeds: { value: { meet: { on, cfg: DEFAULT_FEED, level: 'off', admin } } },
+      feeds: { value: { meet: { on, cfg: DEFAULT_FEED, level: 'off', admin, member } } },
     }) as unknown as HouseSession;
   act(() => render(<FeedSettings house={fake(true, false)} />, host));
+  expect(host.querySelector('details')).toBeNull();
+  act(() => render(<FeedSettings house={fake(false, true, false)} />, host));
   expect(host.querySelector('details')).toBeNull();
   act(() => render(<FeedSettings house={fake(false)} />, host));
   expect(send).toHaveBeenCalledWith({ t: 'mt.feed.get' });

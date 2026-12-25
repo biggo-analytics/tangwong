@@ -6078,6 +6078,7 @@ export class SpaceDO extends DurableObject<Env> {
           cfg: this.feedConfig(zone),
           level: (level as FeedLevel) ?? 'off',
           admin: this.feedAdmin(uid, zone),
+          member: this.feedMember(uid, zone),
         },
         zone,
       ),
