@@ -455,6 +455,26 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
     sql.exec('CREATE INDEX IF NOT EXISTS note_comments_note ON note_comments(note)');
     sql.exec('CREATE INDEX IF NOT EXISTS note_hearts_uid ON note_hearts(uid)');
   },
+  // open chat rooms (anyone may join) and a line about each room
+  (sql) => {
+    const have = new Set(
+      sql
+        .exec<{ name: string }>("SELECT name FROM pragma_table_info('channels')")
+        .toArray()
+        .map((c) => c.name),
+    );
+    if (!have.has('open')) sql.exec('ALTER TABLE channels ADD COLUMN open INTEGER NOT NULL DEFAULT 0');
+    if (!have.has('about')) sql.exec("ALTER TABLE channels ADD COLUMN about TEXT NOT NULL DEFAULT ''");
+  },
+  // roles that could manage chat (and so made private rooms until now) keep making them
+  (sql) => {
+    const row = sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'roles'").toArray()[0];
+    if (!row) return;
+    const roles = JSON.parse(row.v) as { perms: string[] }[];
+    for (const r of roles)
+      if (r.perms.includes('chat') && !r.perms.includes('channels.private')) r.perms.push('channels.private');
+    sql.exec("UPDATE kv SET v = ? WHERE k = 'roles'", JSON.stringify(roles));
+  },
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);

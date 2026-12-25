@@ -119,6 +119,7 @@ import {
   MAX_DECOR,
   MAX_GROUP,
   MAX_MOVE_BATCH,
+  MAX_OPEN_PER_MEMBER,
   MAX_PINS,
   MAX_REACTIONS,
   MAX_ROLES,
@@ -163,6 +164,7 @@ import {
   OP_EMOTE,
   OP_PEN,
   OP_THROW,
+  type OpenRoom,
   officeChairFace,
   onDeskTop,
   overlaps,
@@ -608,8 +610,16 @@ const MAIN = '(parent IS NULL OR also = 1)';
 const MENTION = /<@([A-Za-z0-9_]{1,64})>/g;
 /** The pair key of a private conversation: the smaller uid first. */
 const pairOf = (x: string, y: string): [string, string] => (x < y ? [x, y] : [y, x]);
-type ChannelRow = Omit<Channel, 'members'> & { members: string };
-const toChannel = (c: ChannelRow): Channel => ({ ...c, members: JSON.parse(c.members) as string[] });
+type ChannelRow = Omit<Channel, 'members' | 'open' | 'about'> & { members: string; open: number; about: string };
+const toChannel = (c: ChannelRow): Channel => {
+  const { open, about, ...rest } = c;
+  return {
+    ...rest,
+    members: JSON.parse(c.members) as string[],
+    ...(open ? { open: true as const } : {}),
+    ...(about ? { about } : {}),
+  };
+};
 type ActivityStates = { office: OfficeState; life: LifeState; social: SocialState };
 type ActivityKey = keyof ActivityStates;
 type MeetMsg = Extract<SpaceClientMsg, { t: `mt.${string}` }>;
@@ -2814,7 +2824,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   private channels(): Channel[] {
     return this.sql
-      .exec<ChannelRow>('SELECT id, name, members, by, at FROM channels ORDER BY id')
+      .exec<ChannelRow>('SELECT id, name, members, by, at, open, about FROM channels ORDER BY id')
       .toArray()
       .map(toChannel);
   }
@@ -4273,7 +4283,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   private channel(id: number): Channel | undefined {
     const row = this.sql
-      .exec<ChannelRow>('SELECT id, name, members, by, at FROM channels WHERE id = ?', id)
+      .exec<ChannelRow>('SELECT id, name, members, by, at, open, about FROM channels WHERE id = ?', id)
       .toArray()[0];
     return row ? toChannel(row) : undefined;
   }
@@ -4283,9 +4293,19 @@ export class SpaceDO extends DurableObject<Env> {
     return !rooms.length || this.can(uid, 'seeall') ? rooms : rooms.filter((c) => c.members.includes(uid));
   }
 
-  /** Staff see every room; everyone else only the rooms that list them. */
+  /** Staff see every room; everyone else only the rooms that list them (an open room lists those who joined). */
   private canSee(c: Channel, uid: string): boolean {
     return c.members.includes(uid) || this.can(uid, 'seeall');
+  }
+
+  /** May this person read a room's history? Anyone may look into an open room before joining it; posting needs joining. */
+  private canRead(c: Channel, uid: string): boolean {
+    return !!c.open || this.canSee(c, uid);
+  }
+
+  /** Edit or delete a room: chat managers, and whoever made it (an open room, or a private one they may make). */
+  private mayManageChannel(uid: string, c: Channel): boolean {
+    return this.can(uid, 'chat') || (c.by === uid && (!!c.open || this.can(uid, 'channels.private')));
   }
 
   /** Keep only uids of current members, once each. */
@@ -6383,7 +6403,7 @@ export class SpaceDO extends DurableObject<Env> {
     }
     if (t.ch !== undefined) {
       const room = t.ch ? this.channel(t.ch) : undefined;
-      if (t.ch && (!room || !this.canSee(room, uid))) return null;
+      if (t.ch && (!room || !this.canRead(room, uid))) return null;
       return { rooms: [t.ch], dm: null };
     }
     return {
@@ -7984,38 +8004,98 @@ export class SpaceDO extends DurableObject<Env> {
         return;
       }
       case 'ch.add': {
-        if (!this.can(me.uid, 'chat')) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
+        const open = !!m.open;
+        // an open room is for any member; a private one needs the permission to make them
+        if (!open && !this.can(me.uid, 'channels.private'))
+          return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
         if (this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM channels').one().n >= MAX_CHANNELS)
           return this.send(ws, { v: 1, t: 'error', code: 'too_many_channels' });
-        const members = this.realMembers(m.members);
+        if (
+          open &&
+          !this.can(me.uid, 'chat') &&
+          this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM channels WHERE open = 1 AND by = ?', me.uid).one()
+            .n >= MAX_OPEN_PER_MEMBER
+        )
+          return this.send(ws, { v: 1, t: 'error', code: 'too_many_open_channels' });
+        // people join an open room themselves
+        const members = open ? [me.uid] : this.realMembers(m.members);
+        const about = m.about ?? '';
         const row = this.sql
           .exec<{ id: number }>(
-            'INSERT INTO channels(name, members, by, at) VALUES (?, ?, ?, ?) RETURNING id',
+            'INSERT INTO channels(name, members, by, at, open, about) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
             m.name,
             JSON.stringify(members),
             me.uid,
             now,
+            open ? 1 : 0,
+            about,
           )
           .one();
-        const channel: Channel = { id: row.id, name: m.name, members, by: me.uid, at: now };
+        const channel: Channel = {
+          id: row.id,
+          name: m.name,
+          members,
+          by: me.uid,
+          at: now,
+          ...(open ? { open: true as const } : {}),
+          ...(about ? { about } : {}),
+        };
         this.tellChannel(channel, { v: 1, t: 'ch', channel });
         return;
       }
       case 'ch.edit': {
-        if (!this.can(me.uid, 'chat')) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
         const before = this.channel(m.id);
-        // a room you cannot see does not exist for you: no editing it, and no adding yourself to it
-        if (!before || !this.canSee(before, me.uid)) return this.send(ws, { v: 1, t: 'error', code: 'no_channel' });
-        const members = this.realMembers(m.members);
-        this.sql.exec('UPDATE channels SET name = ?, members = ? WHERE id = ?', m.name, JSON.stringify(members), m.id);
-        const channel: Channel = { ...before, name: m.name, members };
+        if (!before || !this.mayManageChannel(me.uid, before))
+          return this.send(ws, { v: 1, t: 'error', code: before ? 'not_allowed' : 'no_channel' });
+        // a private room you cannot see does not exist for you: no editing it, and no adding yourself to it
+        if (!before.open && !this.canSee(before, me.uid))
+          return this.send(ws, { v: 1, t: 'error', code: 'no_channel' });
+        // the people of an open room are the ones who joined
+        const members = before.open ? before.members : this.realMembers(m.members);
+        const about = m.about ?? before.about ?? '';
+        this.sql.exec(
+          'UPDATE channels SET name = ?, members = ?, about = ? WHERE id = ?',
+          m.name,
+          JSON.stringify(members),
+          about,
+          m.id,
+        );
+        const { about: _old, ...rest } = before;
+        const channel: Channel = { ...rest, name: m.name, members, ...(about ? { about } : {}) };
+        this.tellChannel(channel, { v: 1, t: 'ch', channel }, before);
+        return;
+      }
+      case 'ch.browse': {
+        const rooms: OpenRoom[] = this.channels()
+          .filter((c) => c.open)
+          .map((c) => ({
+            id: c.id,
+            name: c.name,
+            ...(c.about ? { about: c.about } : {}),
+            count: c.members.length,
+            joined: c.members.includes(me.uid),
+          }));
+        return this.send(ws, { v: 1, t: 'ch.all', rooms });
+      }
+      case 'ch.join':
+      case 'ch.leave': {
+        const before = this.channel(m.id);
+        if (!before?.open) return this.send(ws, { v: 1, t: 'error', code: 'no_channel' });
+        const joining = m.t === 'ch.join';
+        if (before.members.includes(me.uid) === joining) return; // nothing to change
+        const members = joining ? [...before.members, me.uid] : before.members.filter((u) => u !== me.uid);
+        this.sql.exec('UPDATE channels SET members = ? WHERE id = ?', JSON.stringify(members), m.id);
+        // leaving drops what was unread here; the room is gone from the leaver's list like any room they cannot see
+        if (!joining) this.sql.exec('DELETE FROM marks WHERE uid = ? AND conv = ?', me.uid, `c:${m.id}`);
+        const channel: Channel = { ...before, members };
         this.tellChannel(channel, { v: 1, t: 'ch', channel }, before);
         return;
       }
       case 'ch.del': {
-        if (!this.can(me.uid, 'chat')) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
         const gone = this.channel(m.id);
-        if (!gone || !this.canSee(gone, me.uid)) return this.send(ws, { v: 1, t: 'error', code: 'no_channel' });
+        if (!gone || !this.mayManageChannel(me.uid, gone))
+          return this.send(ws, { v: 1, t: 'error', code: gone ? 'not_allowed' : 'no_channel' });
+        if (!gone.open && !this.canSee(gone, me.uid)) return this.send(ws, { v: 1, t: 'error', code: 'no_channel' });
         this.ctx.storage.transactionSync(() => {
           this.dropMeta(
             'c',
@@ -8313,7 +8393,7 @@ export class SpaceDO extends DurableObject<Env> {
       }
       case 'ch.sync': {
         const room = this.channel(m.id);
-        if (!room || !this.canSee(room, me.uid)) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
+        if (!room || !this.canRead(room, me.uid)) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
         this.send(ws, { v: 1, t: 'ch.chats', id: m.id, msgs: this.channelChat(m.id) });
         return this.send(ws, { v: 1, t: 'pins', ch: m.id, pins: this.pinsOf('c', m.id) });
       }

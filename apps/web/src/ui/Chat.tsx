@@ -32,13 +32,18 @@ function RoomEditor(props: {
   self: string;
   /** Does this member see every room anyway (the seeall permission)? */
   seesAll: (uid: string) => boolean;
-  onSave: (name: string, members: string[]) => void;
+  /** May this person make a private room? Without it, a new room is always an open one. */
+  canPrivate: boolean;
+  onSave: (name: string, members: string[], open: boolean, about: string) => void;
   onDelete: () => void;
   onCancel: () => void;
 }) {
   const [name, setName] = useState(props.room?.name ?? '');
   const [picked, setPicked] = useState(new Set(props.room?.members ?? [props.self]));
   const [sure, setSure] = useState(false);
+  const [about, setAbout] = useState(props.room?.about ?? '');
+  // an existing room keeps its kind; a new one is private for whoever may make private rooms (as before) and open for everyone else
+  const [open, setOpen] = useState(props.room ? !!props.room.open : !props.canPrivate);
   const toggle = (uid: string) => {
     const next = new Set(picked);
     if (next.has(uid)) next.delete(uid);
@@ -51,7 +56,7 @@ function RoomEditor(props: {
       aria-label={props.room ? `ตั้งค่าห้อง ${props.room.name}` : 'สร้างห้องแชต'}
       onSubmit={(e) => {
         e.preventDefault();
-        if (name.trim()) props.onSave(name.trim(), [...picked]);
+        if (name.trim()) props.onSave(name.trim(), [...picked], open, about.trim());
       }}
     >
       <label>
@@ -63,21 +68,47 @@ function RoomEditor(props: {
           onInput={(e) => setName((e.target as HTMLInputElement).value)}
         />
       </label>
-      <fieldset>
-        <legend>ใครเห็นห้องนี้ได้บ้าง</legend>
-        <ul>
-          {props.members.map((m) => (
-            <li key={m.uid}>
-              <label>
-                <input type="checkbox" checked={picked.has(m.uid)} onChange={() => toggle(m.uid)} />
-                {m.uid === props.self ? `${m.name} (คุณ)` : m.name}
-                {props.seesAll(m.uid) && <small>ผู้ดูแล เห็นทุกห้อง</small>}
-              </label>
-            </li>
-          ))}
-        </ul>
-      </fieldset>
-      <p class="hint">เจ้าของบ้านและผู้ดูแลเห็นทุกห้องเสมอ คนที่ไม่ได้เลือกจะไม่เห็นแม้แต่ชื่อห้อง</p>
+      <label>
+        ห้องนี้ไว้ทำอะไร (ไม่บังคับ)
+        <input
+          value={about}
+          maxLength={120}
+          placeholder="เช่น คุยเรื่องงานออกแบบ"
+          onInput={(e) => setAbout((e.target as HTMLInputElement).value)}
+        />
+      </label>
+      {!props.room && props.canPrivate && (
+        <fieldset class="roomkind">
+          <legend>แบบของห้อง</legend>
+          <label>
+            <input type="radio" name="roomkind" checked={open} onChange={() => setOpen(true)} />
+            ห้องเปิด ใครในบ้านก็เห็นและเข้าร่วมเองได้
+          </label>
+          <label>
+            <input type="radio" name="roomkind" checked={!open} onChange={() => setOpen(false)} />
+            ห้องส่วนตัว เห็นเฉพาะคนที่เลือก
+          </label>
+        </fieldset>
+      )}
+      {open ? (
+        <p class="hint">ห้องเปิด: ใครในบ้านก็เห็นรายชื่อห้องและกดเข้าร่วมหรือออกเองได้ ข้อความส่งถึงคนที่เข้าร่วมแล้ว</p>
+      ) : (
+        <fieldset>
+          <legend>ใครเห็นห้องนี้ได้บ้าง</legend>
+          <ul>
+            {props.members.map((m) => (
+              <li key={m.uid}>
+                <label>
+                  <input type="checkbox" checked={picked.has(m.uid)} onChange={() => toggle(m.uid)} />
+                  {m.uid === props.self ? `${m.name} (คุณ)` : m.name}
+                  {props.seesAll(m.uid) && <small>ผู้ดูแล เห็นทุกห้อง</small>}
+                </label>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
+      )}
+      {!open && <p class="hint">เจ้าของบ้านและผู้ดูแลเห็นทุกห้องเสมอ คนที่ไม่ได้เลือกจะไม่เห็นแม้แต่ชื่อห้อง</p>}
       <div class="roomedit-acts">
         {props.room &&
           (sure ? (
@@ -105,6 +136,7 @@ type Sel =
   | { k: 'room'; id: number }
   | { k: 'dm'; uid: string }
   | { k: 'pick' }
+  | { k: 'browse' }
   | { k: 'files' }
   | { k: 'saved' }
   | { k: 'threads' }
@@ -749,7 +781,19 @@ export function ChatPanel({
             {sec(
               'rooms',
               'ห้องแชท',
-              staff && (
+              <>
+                <button
+                  type="button"
+                  class="icon-btn"
+                  aria-label="ดูห้องแชททั้งหมด"
+                  title="ดูห้องแชททั้งหมด"
+                  onClick={() => {
+                    house.send({ t: 'ch.browse' });
+                    open({ k: 'browse' });
+                  }}
+                >
+                  <Ico n="search" />
+                </button>
                 <button
                   type="button"
                   class="icon-btn"
@@ -761,7 +805,7 @@ export function ChatPanel({
                 >
                   <Icon name="plus" />
                 </button>
-              ),
+              </>,
             )}
             {!fold.rooms && (
               <>
@@ -962,10 +1006,18 @@ export function ChatPanel({
           members={everyone}
           self={self.uid}
           seesAll={(uid) => house.permsOf(uid).has('seeall')}
+          canPrivate={house.can('channels.private')}
           onCancel={() => setEditing(null)}
-          onSave={(name, picked) => {
-            if (editing === 'new') house.send({ t: 'ch.add', name, members: picked });
-            else house.send({ t: 'ch.edit', id: editing, name, members: picked });
+          onSave={(name, picked, isOpen, about) => {
+            if (editing === 'new')
+              house.send({
+                t: 'ch.add',
+                name,
+                members: isOpen ? [] : picked,
+                ...(isOpen ? { open: true } : {}),
+                ...(about ? { about } : {}),
+              });
+            else house.send({ t: 'ch.edit', id: editing, name, members: picked, about });
             setEditing(null);
           }}
           onDelete={() => {
@@ -1018,6 +1070,51 @@ export function ChatPanel({
                 sub: st ? STATUS_TEXT[st] : 'ไม่ได้อยู่ในบ้านตอนนี้',
                 unread: 0,
               });
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  } else if (sel?.k === 'browse') {
+    const list = house.openRooms.value;
+    const mine = new Set(house.channels.value.filter((c) => c.members.includes(self.uid)).map((c) => c.id));
+    conv = (
+      <div class="chat-conv">
+        <header>
+          {backBtn}
+          <h3>ห้องแชททั้งหมด</h3>
+          {closeBtn}
+        </header>
+        <div class="cpick">
+          <div class="chat-scroll">
+            {list === null && <p class="cnone">กำลังโหลด…</p>}
+            {list?.length === 0 && <p class="cnone">ยังไม่มีห้องเปิด กด + เพื่อสร้างห้องแรก</p>}
+            {list?.map((r) => {
+              const joined = mine.has(r.id);
+              return (
+                <div class="citem openroom" key={r.id}>
+                  <span class="chash">#</span>
+                  <span class="ctx">
+                    <b>{r.name}</b>
+                    <small>{[r.about, `${r.count} คน`].filter(Boolean).join(' · ')}</small>
+                  </span>
+                  {joined && (
+                    <button type="button" class="btn sm" onClick={() => open({ k: 'room', id: r.id })}>
+                      เปิด
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    class={joined ? 'btn sm' : 'btn sm primary'}
+                    onClick={() => {
+                      house.send({ t: joined ? 'ch.leave' : 'ch.join', id: r.id });
+                      house.send({ t: 'ch.browse' });
+                    }}
+                  >
+                    {joined ? 'ออก' : 'เข้าร่วม'}
+                  </button>
+                </div>
+              );
             })}
           </div>
         </div>
@@ -1203,7 +1300,7 @@ export function ChatPanel({
             </button>
             {sel.k === 'room' && <RoomNotifyMenu house={house} ch={sel.id} />}
             {sel.k === 'dm' && <DmNotifyMenu house={house} peer={sel.uid} />}
-            {staff && current && (
+            {current && (staff || (current.by === self.uid && (current.open || house.can('channels.private')))) && (
               <button type="button" class="icon-btn" aria-label="ตั้งค่าห้องนี้" onClick={() => setEditing(current.id)}>
                 <Icon name="gear" />
               </button>

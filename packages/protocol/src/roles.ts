@@ -5,8 +5,19 @@
  */
 import * as v from 'valibot';
 
-/** The nine things a role can allow. Anything not listed here (roles, transfer, delete, LINE link...) is the owner's alone. */
-export const PERMS = ['decor', 'build', 'tables', 'desk', 'chat', 'board', 'seeall', 'kick', 'assign'] as const;
+/** The things a role can allow. Anything not listed here (roles, transfer, delete, LINE link...) is the owner's alone. */
+export const PERMS = [
+  'decor',
+  'build',
+  'tables',
+  'desk',
+  'chat',
+  'channels.private',
+  'board',
+  'seeall',
+  'kick',
+  'assign',
+] as const;
 export type Perm = (typeof PERMS)[number];
 
 export type PermTier = 'g' | 'y' | 'r';
@@ -34,7 +45,8 @@ export const PERM_TIERS: { tier: PermTier; name: string; sub: string; perms: Per
     sub: 'แตะของของคนอื่น',
     perms: [
       { id: 'desk', name: 'ดูแลโต๊ะทำงาน', desc: 'ยึดหรือคืนโต๊ะของคนอื่น' },
-      { id: 'chat', name: 'ดูแลแชท', desc: 'สร้าง แก้ ลบห้องแชท ลบข้อความ เลิกปักหมุดของคนอื่น' },
+      { id: 'chat', name: 'ดูแลแชท', desc: 'แก้ ลบห้องแชท ลบข้อความ เลิกปักหมุดของคนอื่น' },
+      { id: 'channels.private', name: 'สร้างห้องแชทส่วนตัว', desc: 'สร้างห้องแชทที่เห็นเฉพาะคนที่เลือก (ห้องเปิด ใครก็สร้างได้)' },
       { id: 'board', name: 'ดูแลบอร์ด โน้ต ไฟล์', desc: 'ลบของที่คนอื่นโพสต์' },
     ],
   },

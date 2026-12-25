@@ -21,9 +21,9 @@ import {
 const input = (o: object) => v.safeParse(RoleInputSchema, { name: 'ช่าง', color: '#4a4fe0', perms: [], ...o });
 
 describe('role definitions', () => {
-  it('the tiers list each of the nine permissions exactly once', () => {
+  it('the tiers list each of the ten permissions exactly once', () => {
     expect(PERM_TIERS.flatMap((t) => t.perms.map((p) => p.id))).toEqual([...PERMS]);
-    expect(PERMS).toHaveLength(9);
+    expect(PERMS).toHaveLength(10);
   });
 
   it('the colour presets are valid colours, and so are the default roles', () => {

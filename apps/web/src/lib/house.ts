@@ -49,6 +49,7 @@ import {
   OP_MOVE_BATCH,
   OP_PEN_RELAY,
   OP_THROW_RELAY,
+  type OpenRoom,
   PERMS,
   type PeerInfo,
   type Perm,
@@ -262,6 +263,8 @@ export class HouseSession {
   readonly chat = signal<ChatMsg[]>([]);
   /** Chat rooms this person can see, and the messages of each room once it was opened. */
   readonly channels = signal<Channel[]>([]);
+  /** Every open room of the house, as last asked for (the list of all rooms). */
+  readonly openRooms = signal<OpenRoom[] | null>(null);
   /** Furniture placed in the house. */
   readonly decor = signal<Decor[]>([]);
   /** Land, rooms and corridors built on top of the first house. */
@@ -1222,6 +1225,9 @@ export class HouseSession {
         this.channels.value = [...this.channels.value.filter((c) => c.id !== m.channel.id), m.channel].sort(
           (a, b) => a.id - b.id,
         );
+        return;
+      case 'ch.all':
+        this.openRooms.value = m.rooms;
         return;
       case 'ch.gone': {
         this.drafts.forgetRoom(m.id);
