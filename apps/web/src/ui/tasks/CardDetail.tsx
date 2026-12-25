@@ -457,12 +457,15 @@ function Checklist({ b, k }: { b: Board; k: Card }) {
             )}
             {split === i && (
               <div class="tk-confirm" role="alert">
-                แยก "{it.t}" ออกเป็นการ์ดใหม่? รายการนี้จะหายจากเช็กลิสต์ และมีการ์ดใหม่ขึ้นใต้การ์ดนี้
+                แยก "{it.t}" ออกเป็นการ์ดใหม่? คนรับผิดชอบและวันครบจะไปกับการ์ดใหม่ รายการนี้จะหายจากเช็กลิสต์
                 <button
                   type="button"
                   class="btn sm primary"
                   onClick={() => {
-                    tk().send({ t: 'tk.card.add', list: n(k.col), title: it.t.slice(0, 200), after: n(k.id) });
+                    tk().addCardWith(n(k.col), it.t.slice(0, 200), n(k.id), {
+                      ...(it.who ? { who: [it.who] } : {}),
+                      ...(it.due ? { due: it.due } : {}),
+                    });
                     tk().send({ t: 'tk.item.del', id: n(it.id) });
                     setSplit(null);
                   }}

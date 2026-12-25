@@ -81,6 +81,16 @@ describe('TaskStore', () => {
     ]);
   });
 
+  it('gives a split-off card its person and date when the new card arrives', () => {
+    ws.receive(board());
+    store.addCardWith(10, 'Split', 100, { who: ['u2'], due: '2027-01-08' });
+    ws.receive({ v: 1, t: 'tk.card', card: card(103, 10, 'a3', { title: 'Split' }) });
+    ws.receive({ v: 1, t: 'tk.card', card: card(103, 10, 'a3', { title: 'Split', who: ['u2'] }) }); // the echo: no second edit
+    expect(sent().filter((m) => m.t === 'tk.card.edit')).toEqual([
+      { v: 1, t: 'tk.card.edit', id: 103, who: ['u2'], due: '2027-01-08' },
+    ]);
+  });
+
   it('keeps boards, a board snapshot and orders lists and cards by pos', () => {
     ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1), sum(2)] });
     ws.receive(board());

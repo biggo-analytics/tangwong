@@ -76,6 +76,8 @@ export class TaskStore {
   private wantNew: { name: string; lists: string[] } | null = null;
   /** Checklist items waiting for the card's checklist to exist (one checklist per card in the screen for now). */
   private pendingItems = new Map<number, string[]>();
+  /** Cards just asked for whose person and date follow once the new card arrives (a checklist item split off). */
+  private pendingCards: { list: number; title: string; edit: Record<string, unknown> }[] = [];
 
   constructor(private readonly out: TkSend) {}
 
@@ -94,6 +96,7 @@ export class TaskStore {
     const card = this.detail.value?.card;
     this.wantNew = null;
     this.pendingItems.clear();
+    this.pendingCards = [];
     this.open.value = {};
     this.detail.value = null;
     this.send({ t: 'tk.boards' });
@@ -166,6 +169,12 @@ export class TaskStore {
         break;
       case 'tk.card': {
         const c = msg.card;
+        const fresh = !this.open.value[c.board]?.cards.some((x) => x.id === c.id);
+        const at = fresh ? this.pendingCards.findIndex((p) => p.list === c.list && p.title === c.title) : -1;
+        if (at >= 0) {
+          const [p] = this.pendingCards.splice(at, 1);
+          if (p) this.editCard(c.id, p.edit);
+        }
         this.patch(c.board, (s) => ({
           ...(c.tpl
             ? { ...s, templates: put(s.templates, c), cards: s.cards.filter((x) => x.id !== c.id) }
@@ -297,6 +306,11 @@ export class TaskStore {
   }
   addCard(list: number, title: string, after?: number | null, from?: number) {
     this.send({ t: 'tk.card.add', list, title, ...(after === undefined ? {} : { after }), ...(from ? { from } : {}) });
+  }
+  /** A new card that gets its people and dates as soon as it exists (the server does not take them on `tk.card.add`). */
+  addCardWith(list: number, title: string, after: number | null | undefined, edit: Record<string, unknown>) {
+    if (Object.keys(edit).length) this.pendingCards.push({ list, title, edit });
+    this.addCard(list, title, after);
   }
   editCard(id: number, fields: Record<string, unknown>) {
     this.send({ t: 'tk.card.edit', id, ...fields });
