@@ -1,26 +1,37 @@
-// This file runs in an AudioWorklet. Use the package's anti-aliasing filter at the device's native
-// sample rate, but load the processor from our origin so the page never needs blob: in script-src.
+// Same-origin AudioWorklet. The pinned Paxa filter remains available at every device rate.
 import { resampler } from 'poopeyasr-resampler';
+import { micResampler } from './capture-audio';
 
 registerProcessor(
   'standup-mic',
   class extends AudioWorkletProcessor {
-    constructor() {
+    constructor(options) {
       super();
       let chunk = new Float32Array(1600);
       let count = 0;
-      this.push = resampler(sampleRate, (value) => {
+      const emit = (value) => {
         chunk[count++] = value;
         if (count === chunk.length) {
           this.port.postMessage(chunk, [chunk.buffer]);
           chunk = new Float32Array(1600);
           count = 0;
         }
-      });
-      this.port.onmessage = () => {
+      };
+      let filter;
+      try {
+        const module = options?.processorOptions?.module;
+        if (module) filter = micResampler(module, sampleRate, emit);
+      } catch {
+        // Some engines can compile on the page but cannot instantiate inside the worklet.
+      }
+      this.push = filter?.push ?? resampler(sampleRate, emit);
+      this.port.onmessage = ({ data }) => {
+        if (this.done) return;
         this.done = true;
-        if (count) this.port.postMessage(chunk.slice(0, count));
-        this.port.postMessage(null);
+        filter?.clear();
+        if (data === 'finish' && count) this.port.postMessage(chunk.slice(0, count));
+        chunk.fill(0);
+        if (data === 'finish') this.port.postMessage(null);
       };
     }
 

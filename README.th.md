@@ -259,7 +259,8 @@ Rust จัดกลุ่มคนในสาย SFU ส่งต่อเส�
 ระยะที่ 5 เพิ่มการจับคู่แทร็กสายกลุ่ม สรุปเมื่อจบรอบ ตรวจห้องล็อก รวมเวลาใช้สื่อ คืนพื้นที่หลังรื้อผัง
 โหวตเวลานัด และแบ่งหน้าไฟล์แชท โดย Worker ยังตรวจผู้พูดอีกครั้งก่อนบันทึกข้อความ
 ตัวแปลงเสียง PCM ใช้ Rust อีกโมดูลในคอนเทนเนอร์ถอดเสียงส่วนตัวตาม [ADR 0035](docs/adr/0035-private-pcm.md)
-ดู [คู่มือ backend](docs/rust-wasm.md) และ [ADR 0034](docs/adr/0034-rust-wasm.md)
+ระยะที่ 6–8 เพิ่ม[โมดูลบนเว็บ](docs/adr/0038-browser-wasm.md) สองไฟล์ที่โหลดเมื่อต้องตรวจผังบ้าน หาจุดว่าง เลือกคู่สนทนา หรือรับเสียงเพื่อถอดข้อความ และให้ Worker คำนวณการแก้ไขเฟอร์นิเจอร์และข้อมูลกิจกรรมเป็นกลุ่ม
+ดู [คู่มือ Rust](docs/rust-wasm.md) และ [ADR 0034](docs/adr/0034-rust-wasm.md)
 
 ```mermaid
 flowchart LR
@@ -326,7 +327,7 @@ apps/
     test/                 Unit tests (happy-dom)
     *-pilot.html          Design pilot pages, served by the dev server only
   worker/                 Cloudflare Worker
-    rust/src/             Rust computations compiled to WebAssembly for the Worker
+    rust/src/             Rust computations compiled to WebAssembly for the Worker and browser
     src/wasm.ts           Loads the module and exposes its shared scratch buffer
     src/index.ts          Hono routes and security middleware
     src/auth.ts           Session cookies, invite tokens, HMAC helpers
@@ -379,7 +380,7 @@ art.lock                  The tangwong-art commit this commit builds with
 
 - **Node.js 22** ขึ้นไป
 - **pnpm 10** สั่ง `corepack enable` เพื่อใช้เวอร์ชันที่ระบุไว้ใน `package.json` (`packageManager`)
-- **[rustup](https://rustup.rs/)** สำหรับ Worker โดย [ไฟล์กำหนดรุ่น](apps/worker/rust/rust-toolchain.toml) ระบุรุ่น Rust และ target `wasm32-unknown-unknown`
+- **[rustup](https://rustup.rs/)** สำหรับ Worker และเว็บ โดย [ไฟล์กำหนดรุ่น](apps/worker/rust/rust-toolchain.toml) ระบุรุ่น Rust และ target `wasm32-unknown-unknown`
   คำสั่ง `pnpm dev`, `pnpm start`, `pnpm e2e` และ `pnpm run build:release` สร้าง Wasm ให้อัตโนมัติ
 - **สิทธิ์อ่าน repository ส่วนตัว `biggo-analytics/tangwong-art`** และ credential ของ git ที่ดึง repository นั้นได้
   (เช่น `gh auth login`) เฉพาะสมาชิกในทีมเท่านั้นที่มีสิทธิ์นี้ ผู้ที่ไม่มีสิทธิ์ดูหัวข้อ
@@ -457,7 +458,7 @@ pull request จาก fork ไม่ได้รับ secret เช่นก�
 | `pnpm dev`             | รัน Vite dev server และ `wrangler dev` พร้อมกัน (Turborepo)                                                                                      |
 | `pnpm start`           | build web client แล้วให้ Worker ในเครื่องเสิร์ฟที่พอร์ต 8787                                                                                           |
 | `pnpm build`           | build ทุกแพ็กเกจที่มีขั้น build (คือ web client)                                                                                                      |
-| `pnpm run wasm:build`  | คอมไพล์ Rust เป็น Wasm และสร้างไฟล์ประกาศชนิดข้อมูล TypeScript สำหรับ Worker                                                                          |
+| `pnpm run wasm:build`  | คอมไพล์ Rust เป็น Wasm และสร้างไฟล์ประกาศชนิดข้อมูล TypeScript สำหรับ Worker และเว็บ                                                                   |
 | `pnpm run wasm:test`   | ตรวจรูปแบบด้วย rustfmt รันเทสต์ Rust แบบ native และตรวจด้วย Clippy                                                                                 |
 | `pnpm test`            | unit test และ integration test พร้อมวัด coverage ในทุกแพ็กเกจ (แพ็กเกจ web จะ build และรัน PWA test ด้วย)                                            |
 | `pnpm e2e`             | end-to-end test ด้วย Playwright บน Chrome และ WebKit โดยเปิด Worker ของตัวเองที่พอร์ต 8788 หรือตาม `E2E_PORT`                                        |
@@ -727,7 +728,7 @@ client ได้รับเฉพาะไพ่ในมือของตน�
 | การกำกับดูแลโปรเจกต์และ maintainer             | [`GOVERNANCE.md`](GOVERNANCE.md) (สองภาษา)                                                                          |                                                                                                                              |
 | แนวปฏิบัติของชุมชน                              | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)                                                                          |                                                                                                                              |
 | สถาปัตยกรรมและแผนภาพลำดับการทำงาน             | [ไทย](docs/design/architecture.md)                                                                                  | [English](docs/design/architecture.en.md)                                                                                    |
-| Rust ใน Worker                              | [ไทย](docs/rust-wasm.md)                                                                                            | [English](docs/rust-wasm.en.md)                                                                                              |
+| Rust ใน Worker และเว็บ                       | [ไทย](docs/rust-wasm.md)                                                                                            | [English](docs/rust-wasm.en.md)                                                                                              |
 | เทคโนโลยีที่ใช้และแผนที่โค้ด                       | [ไทย](docs/design/tech-stack.md)                                                                                    | [English](docs/design/tech-stack.en.md)                                                                                      |
 | บันทึกการตัดสินใจด้านสถาปัตยกรรม (ADR)            |                                                                                                                     | [`docs/adr/README.md`](docs/adr/README.md)                                                                                   |
 | การออกแบบระบบสร้างห้อง                        | [`docs/ROOM_BUILDER_PLAN.md`](docs/ROOM_BUILDER_PLAN.md)                                                            |                                                                                                                              |

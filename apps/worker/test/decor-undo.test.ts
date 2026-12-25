@@ -259,3 +259,32 @@ it('desk pieces: only the desk owner deletes them (staff cannot, even in a batch
   const late = await ton.c.next('decor.result', (m) => m.op === 'undo');
   expect(late.done).toEqual([]);
 });
+
+it('deletes 200 ordinary pieces from a full house and restores them once in id order', async () => {
+  const { house, owner } = await setup();
+  const ids = await runInDurableObject(stub(house), (_o: SpaceDO, state) => {
+    const db = state.storage.sql;
+    db.exec('DELETE FROM decor');
+    const ids = [];
+    for (let i = 0; i < MAX_DECOR; i++) {
+      ids.push(
+        db
+          .exec<{ id: number }>("INSERT INTO decor(item,x,y,by,at) VALUES ('lamp', ?, 900, 'x', 0) RETURNING id", i)
+          .one().id,
+      );
+    }
+    return ids.slice(0, 200);
+  });
+  owner.c.send({ t: 'decor.delMany', ids: [...ids].reverse() });
+  const deleted = await owner.c.next('decor.result', (m) => m.op === 'delMany');
+  expect(deleted.done).toEqual([...ids].reverse());
+  expect(deleted.skipped).toEqual([]);
+  expect(await alive(house)).toHaveLength(100);
+  await sql(house, "INSERT INTO decor(item,x,y,by,at) VALUES ('lamp', 5, 900, 'x', 0)");
+  owner.c.send({ t: 'decor.undo', skip: [ids[6]!] });
+  const restored = await owner.c.next('decor.result', (m) => m.op === 'undo');
+  expect(restored.done).toEqual(ids.filter((_, i) => i !== 5 && i !== 6));
+  expect(restored.skipped).toEqual(ids.slice(5, 7));
+  expect(await alive(house)).toHaveLength(299);
+  expect(await hidden(house)).toEqual([]);
+});

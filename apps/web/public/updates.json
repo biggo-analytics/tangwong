@@ -1,5 +1,18 @@
 [
   {
+    "id": "world-and-speech",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "สร้างห้อง จัดของ และถอดเสียงประชุม",
+      "ปรับการตรวจผังระหว่างลากห้องและการคืนของหลายชิ้นพร้อมกัน เว็บโหลดตัวช่วยประมวลผลเสียงเมื่อเริ่มถอดเสียง และยังเริ่มรับเสียงได้ทันทีแม้โหลดช้า"
+    ],
+    "en": [
+      "Room previews, furniture and meeting transcription",
+      "Updated live room checks and bulk furniture restore. The browser loads the audio processor when transcription starts and can capture speech while it downloads."
+    ]
+  },
+  {
     "id": "github-chat-feed",
     "day": null,
     "kind": "new",
