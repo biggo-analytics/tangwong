@@ -16,6 +16,7 @@ import {
   type UnderPlan,
   type UnderRow,
 } from '@tangwong/protocol';
+import { TASK_SCHEMA } from './task-schema';
 import { TEAM_SCHEMA } from './team-store';
 import { USAGE_SCHEMA } from './usage';
 import { WORK_SCHEMA } from './work-store';
@@ -519,6 +520,8 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
     if (!have.has('ref')) sql.exec('ALTER TABLE meet_chat ADD COLUMN ref TEXT');
     sql.exec('CREATE INDEX IF NOT EXISTS meet_chat_ref ON meet_chat(room, ref)');
   },
+  // task boards (ADR 0038): boards, lists, cards, checklists, comments, fields, history and notices
+  TASK_SCHEMA,
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
