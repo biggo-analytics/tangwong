@@ -33,8 +33,8 @@ test('keyboard choices stay in the open menu and Escape closes only that layer',
     await category.press('Space');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
-  } else await category.selectOption('idea');
-  await expect(category).toHaveValue('idea');
+  } else await category.selectOption('feature');
+  await expect(category).toHaveValue('feature');
   if (await usesPicker(category)) {
     await category.click();
     await category.locator('option[value="bug"]').click();
