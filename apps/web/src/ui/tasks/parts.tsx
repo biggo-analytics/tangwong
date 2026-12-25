@@ -20,7 +20,7 @@ export const ui = {
   toast: signal(''),
   /** The inline picker open inside the card detail. */
   pick: signal<string | null>(null),
-  /** The custom field the fields panel should focus when it opens. */
+  /** The custom field row being edited inline. */
   field: signal<string | null>(null),
 };
 export const say = (t: string) => {

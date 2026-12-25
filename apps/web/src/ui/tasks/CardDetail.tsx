@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { Icon } from '../common';
 import {
   archived,
@@ -50,8 +50,7 @@ const md = (t: string) =>
   );
 
 /** A field value as the card back and the table edit it: text, number, date, tick box or a choice. */
-export function FieldInput({ f, k, onChange, focus }: { f: Field; k: Card; onChange?: () => void; focus?: boolean }) {
-  const auto = focus ? (el: HTMLElement | null) => el?.focus() : undefined;
+export function FieldInput({ f, k, onChange }: { f: Field; k: Card; onChange?: () => void }) {
   const v = k.fields[f.id];
   const set = (x: FieldValue) => {
     k.fields[f.id] = x;
@@ -61,23 +60,11 @@ export function FieldInput({ f, k, onChange, focus }: { f: Field; k: Card; onCha
   };
   if (f.type === 'check')
     return (
-      <input
-        ref={auto}
-        type="checkbox"
-        aria-label={f.name}
-        checked={v === true}
-        onChange={(e) => set(e.currentTarget.checked)}
-      />
+      <input type="checkbox" aria-label={f.name} checked={v === true} onChange={(e) => set(e.currentTarget.checked)} />
     );
   if (f.type === 'drop')
     return (
-      <select
-        ref={auto}
-        class="tk-in"
-        aria-label={f.name}
-        value={String(v ?? '')}
-        onChange={(e) => set(e.currentTarget.value)}
-      >
+      <select class="tk-in" aria-label={f.name} value={String(v ?? '')} onChange={(e) => set(e.currentTarget.value)}>
         <option value="">—</option>
         {f.opts.map((o) => (
           <option key={o}>{o}</option>
@@ -87,7 +74,6 @@ export function FieldInput({ f, k, onChange, focus }: { f: Field; k: Card; onCha
   if (f.type === 'number')
     return (
       <input
-        ref={auto}
         class="tk-in"
         aria-label={f.name}
         type="number"
@@ -98,7 +84,6 @@ export function FieldInput({ f, k, onChange, focus }: { f: Field; k: Card; onCha
   if (f.type === 'date')
     return (
       <input
-        ref={auto}
         class="tk-in"
         aria-label={f.name}
         type="date"
@@ -1076,33 +1061,139 @@ function Comments({ b, k }: { b: Board; k: Card }) {
   );
 }
 
-/** Every board field with its input; empty fields live only here. A chip on the card opens it focused on that field. */
-function FieldsPick({ b, k }: { b: Board; k: Card }) {
-  const focus = ui.field.value;
-  return (
-    <Sheet
-      title="ฟิลด์ของบอร์ด"
-      onClose={() => {
-        ui.pick.value = null;
-        ui.field.value = null;
-      }}
-      foot={
-        isAdmin(b, ME) && (
-          <button type="button" class="tk-lnk" onClick={() => (ui.dialog.value = { kind: 'fields' })}>
-            แก้ฟิลด์
-          </button>
-        )
-      }
-    >
-      <div class="tk-fields">
-        {b.fields.map((f) => (
-          <div key={f.id} class={`tk-field${focus === f.id ? ' focus' : ''}`}>
-            <span>{f.name}</span>
-            <FieldInput f={f} k={k} focus={focus === f.id} />
-          </div>
+/** One field's value as text for the property list. */
+function valueText(f: Field, k: Card): string {
+  const v = k.fields[f.id];
+  if (v === undefined || v === '' || v === false) return '';
+  if (f.type === 'check') return '✓';
+  if (f.type === 'date') return fmt(String(v));
+  return String(v);
+}
+const isUrl = (t: string) => /^https?:\/\//.test(t);
+
+/** An input for one field that saves on blur or Enter and cancels on Esc (a select or a date saves when chosen). */
+function FieldEdit({ f, k, done }: { f: Field; k: Card; done: () => void }) {
+  const [draft, setDraft] = useState(String(k.fields[f.id] ?? ''));
+  const over = useRef(false); // Enter, blur and Esc all end the edit once
+  const save = (raw: string) => {
+    if (over.current) return;
+    over.current = true;
+    const v = raw.trim();
+    if (v === '') delete k.fields[f.id];
+    else k.fields[f.id] = f.type === 'number' ? Number(v) : v;
+    log(k, 'field', { id: f.id });
+    touch();
+    done();
+  };
+  const keys = (e: { key: string; stopPropagation(): void }) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      over.current = true;
+      done();
+    } else if (e.key === 'Enter' && f.type !== 'drop') save(draft);
+  };
+  const focus = (el: { focus(): void } | null) => {
+    el?.focus();
+  };
+  if (f.type === 'drop')
+    return (
+      <select
+        ref={focus}
+        class="tk-in"
+        aria-label={f.name}
+        value={draft}
+        onChange={(e) => save(e.currentTarget.value)}
+        onBlur={() => save(draft)}
+        onKeyDown={keys}
+      >
+        <option value="">—</option>
+        {f.opts.map((o) => (
+          <option key={o}>{o}</option>
         ))}
+      </select>
+    );
+  return (
+    <input
+      ref={focus}
+      class="tk-in"
+      aria-label={f.name}
+      type={(f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text') as 'text'}
+      value={draft}
+      onInput={(e) => setDraft(e.currentTarget.value)}
+      onBlur={() => save(draft)}
+      onKeyDown={keys}
+    />
+  );
+}
+
+/** Custom fields as a compact list: name | value, a click turns the row into its input. "+ ฟิลด์" lists the empty ones. */
+function FieldList({ b, k }: { b: Board; k: Card }) {
+  const [more, setMore] = useState(false);
+  if (!b.fields.length) return null;
+  const editing = ui.field.value;
+  const stop = () => {
+    ui.field.value = null;
+    touch();
+  };
+  const row = (f: Field) => {
+    const t = valueText(f, k);
+    const open = () => {
+      ui.field.value = f.id;
+      touch();
+    };
+    return (
+      <div key={f.id} class="tk-prow">
+        <span class="tk-pname">{f.name}</span>
+        {editing === f.id ? (
+          <FieldEdit f={f} k={k} done={stop} />
+        ) : f.type === 'check' ? (
+          <button
+            type="button"
+            class="tk-pval"
+            aria-pressed={t === '✓'}
+            onClick={() => {
+              if (k.fields[f.id] === true) delete k.fields[f.id];
+              else k.fields[f.id] = true;
+              log(k, 'field', { id: f.id });
+              touch();
+            }}
+          >
+            {t || '—'}
+          </button>
+        ) : t && isUrl(t) ? (
+          <span class="tk-pval tk-purl">
+            <a href={t} target="_blank" rel="noopener noreferrer" title={t}>
+              {t}
+            </a>
+            <button type="button" class="tk-lnk" aria-label={`แก้ ${f.name}`} onClick={open}>
+              <Icon name="pencil" />
+            </button>
+          </span>
+        ) : (
+          <button type="button" class={`tk-pval${t ? '' : ' empty'}`} title={t} onClick={open}>
+            {t || '—'}
+          </button>
+        )}
       </div>
-    </Sheet>
+    );
+  };
+  const filled = b.fields.filter((f) => valueText(f, k));
+  const empty = b.fields.filter((f) => !valueText(f, k));
+  return (
+    <div class="tk-props">
+      {filled.map(row)}
+      {(more || (editing && empty.some((f) => f.id === editing))) && empty.map(row)}
+      {empty.length > 0 && (
+        <button type="button" class="tk-add" aria-expanded={more} onClick={() => setMore(!more)}>
+          + ฟิลด์
+        </button>
+      )}
+      {more && isAdmin(b, ME) && (
+        <button type="button" class="tk-add" onClick={() => (ui.dialog.value = { kind: 'fields' })}>
+          แก้ฟิลด์
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -1119,6 +1210,7 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
   const close = () => {
     ui.open.value = null;
     ui.pick.value = null;
+    ui.field.value = null;
   };
   const col = b.cols.find((c) => c.id === k.col);
   const pos = b.cards.filter((x) => x.col === k.col).indexOf(k) + 1;
@@ -1296,38 +1388,7 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
               </div>
             </div>
           </div>
-          {b.fields.length > 0 && (
-            <div class="tk-row tk-fchips">
-              {b.fields.map((f) => {
-                const t = fieldText(f, k);
-                return (
-                  t && (
-                    <button
-                      key={f.id}
-                      type="button"
-                      class="tk-chip"
-                      onClick={() => {
-                        ui.field.value = f.id;
-                        ui.pick.value = 'fields';
-                      }}
-                    >
-                      {t}
-                    </button>
-                  )
-                );
-              })}
-              <button
-                type="button"
-                class="tk-add"
-                onClick={() => {
-                  ui.field.value = null;
-                  ui.pick.value = pk === 'fields' ? null : 'fields';
-                }}
-              >
-                + ฟิลด์
-              </button>
-            </div>
-          )}
+          <FieldList b={b} k={k} />
           <div class="tk-row tk-adds">
             {PICKS.map(([id, t]) => (
               <button
@@ -1344,7 +1405,6 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
           {pk === 'who' && <WhoPick b={b} k={k} />}
           {pk === 'lbs' && <LabelPick b={b} k={k} />}
           {pk === 'dates' && <DatesPick k={k} />}
-          {pk === 'fields' && <FieldsPick b={b} k={k} />}
           {pk === 'cover' && <CoverPick k={k} />}
           {pk === 'move' && <MovePick b={b} k={k} />}
           {pk === 'attach' && <AttachPick k={k} />}

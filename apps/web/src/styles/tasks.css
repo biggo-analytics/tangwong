@@ -1217,3 +1217,66 @@ button.tk-tag {
   color: var(--accent-ink);
   font-weight: 700;
 }
+
+/* custom fields: a compact name | value list, a click edits the row */
+.tk-props {
+  display: grid;
+  gap: 2px;
+  margin-top: 8px;
+}
+.tk-prow {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  min-height: 32px;
+}
+.tk-pname {
+  color: var(--ink-3);
+  font-size: 0.9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tk-pval {
+  min-width: 0;
+  border: 0;
+  background: none;
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+button.tk-pval:hover {
+  background: var(--card-2);
+}
+.tk-pval.empty {
+  color: var(--ink-3);
+}
+.tk-purl {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  cursor: default;
+}
+.tk-purl a {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tk-prow .tk-in {
+  width: 100%;
+  min-width: 0;
+}
+.tk-props > .tk-add {
+  justify-self: start;
+}
+.tk-adds {
+  margin-top: 16px;
+}
