@@ -7541,7 +7541,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (parent && !parent.gone) tell(parent.uid, 'reply');
     tell(note.uid, 'comment');
     // away: a phone notification, one per note (counted when more come); the reply goes first, then the note's writer
-    const said = previewOf(m.text, () => undefined) || 'แนบรูป';
+    const said = previewOf(m.text ?? '', () => undefined) || 'แนบรูป';
     const pushed = new Set<string>([me.uid]);
     const ping = (uid: string | undefined, line: string) => {
       if (!uid || pushed.has(uid)) return;
