@@ -2,7 +2,7 @@ import { thaiDay } from '@tangwong/meeting';
 import { useMemo, useState } from 'preact/hooks';
 import type { HouseSession } from '../../lib/house';
 import { analyse } from './insights';
-import { indexSources, sources } from './knowledge';
+import { prepareSources, rankSources, sources } from './knowledge';
 import { External, type Panel, person, when } from './shared';
 
 type Props = Panel & { house: HouseSession };
@@ -126,7 +126,11 @@ function Search({ view, house }: Props) {
   const docs = useMemo(() => sources(view, meeting ?? undefined), [view, meeting]);
   const kinds = [...new Set(docs.map((d) => d.kind))];
   const selected = kinds.some((k) => k === kind) ? kind : '';
-  const find = useMemo(() => indexSources(docs.filter((d) => !selected || d.kind === selected)), [docs, selected]);
+  const prepared = useMemo(() => prepareSources(docs), [docs]);
+  const find = useMemo(
+    () => rankSources(selected ? prepared.filter(({ doc }) => doc.kind === selected) : prepared),
+    [prepared, selected],
+  );
   const hits = useMemo(() => find(value), [find, value]);
   return (
     <>

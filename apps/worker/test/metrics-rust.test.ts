@@ -21,7 +21,14 @@ it('matches SQLite group totals in a real DO with sparse voice, game and HTTP co
     addCounters(db, { join: 7 }, now - 168 * 3600000);
     addCounters(db, { full: 100 }, now);
     for (const hours of [1, 24, 168]) {
-      const result = analytics(db, hours, now);
+      const query = vi.spyOn(db, 'exec');
+      let result: ReturnType<typeof analytics>;
+      try {
+        result = analytics(db, hours, now);
+        expect(query.mock.calls.filter(([sql]) => sql.includes('FROM monitor_bins'))).toHaveLength(1);
+      } finally {
+        query.mockRestore();
+      }
       expect(result.counts).toEqual(readCounters(db, result.from, result.until));
       expect(result.counts.full).toBeUndefined();
       expect(result.versions[0]!.requests).toBe(result.counts.http);

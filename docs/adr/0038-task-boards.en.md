@@ -89,6 +89,7 @@ inbound message has a Valibot schema, a size limit and the existing rate limit.
   optional `who`/`due`/`dueTime`, `tk.board.add`/`copy` an optional `ref` echoed in `tk.board.created`, and `tk.card.move` may
   target a list of another board the person is on (labels and field values are dropped; only the card's maker or a board admin
   may do it). Answers: `tk.found`, `tk.myitems`; `tk.card` carries `next` (first open checklist item).
+- A new board can include up to four starting column names in `initialLists`. The Worker commits them with the board and confirms `listsCreated` in `tk.board.created`. Both fields are optional. A client that receives no confirmation can still add the columns separately.
 - Server to client: `tk.boards {boards}` (summaries: name, colour, counts, my role), `tk.board {board, members, lists,
   cards, labels, fields}` (full snapshot after `tk.open`), then deltas `tk.list`, `tk.card` (a card summary: face data,
   checklist counts, comment count), `tk.gone {kind, id}`, and `tk.detail {card, checks, items, comments, log, values}` for

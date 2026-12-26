@@ -13,6 +13,8 @@ function useWorld() {
   const wasm = {
     ...runtime.wasm,
     world_grid: vi.fn(runtime.wasm.world_grid),
+    world_grid_options: vi.fn(runtime.wasm.world_grid_options),
+    world_radial_options: vi.fn(runtime.wasm.world_radial_options),
     world_radial: vi.fn(runtime.wasm.world_radial),
     world_proximity: vi.fn(runtime.wasm.world_proximity),
     world_links: vi.fn(runtime.wasm.world_links),
@@ -163,4 +165,48 @@ it('reserves all microphones, even above the cap, and initiates the remaining li
     }
   }
   expect(wasm.world_links).toHaveBeenCalled();
+});
+
+it('uses a bounded alternative batch after a live rejection, even when the predicate reuses scratch memory', () => {
+  const { wasm } = useWorld();
+  const { snapshot, free } = scene(EMPTY_LAYOUT, []);
+  const center = { x: 150, y: 150 };
+  const predicate = vi.fn((x: number, y: number) => {
+    loader.worldWasm()!.bytes().fill(0);
+    return free(x, y) && x > center.x;
+  });
+  expect(nearestGrid(center, [-64, -64, 64, 64], 4, snapshot, predicate)).toEqual({ x: 154, y: 150 });
+  expect(wasm.world_grid_options).toHaveBeenCalledOnce();
+  expect(predicate).toHaveBeenCalledTimes(4);
+  const lock = vi.fn((x: number, y: number) => {
+    loader.worldWasm()!.bytes().fill(0);
+    return free(x, y) && y > 150 && x > 153;
+  });
+  const angle = Math.PI / 12;
+  expect(nearestRadial(center, snapshot, lock)).toEqual({ x: 150 + 4 * Math.cos(angle), y: 150 + 4 * Math.sin(angle) });
+  expect(lock).toHaveBeenCalledTimes(26);
+  expect(wasm.world_radial_options).toHaveBeenCalledOnce();
+});
+
+it('matches the reference beyond a clipped batch, for fractional offsets and with every destination refused', () => {
+  const { get, wasm } = useWorld();
+  const { snapshot, free } = scene(EMPTY_LAYOUT, [
+    [120, 120, 15, 34],
+    [151, 131, 6, 19],
+  ]);
+  const center = { x: 150.25, y: 150.5 };
+  const search = (threshold: number) => {
+    const accept = (x: number, y: number) => x > threshold && free(x, y);
+    return [
+      nearestGrid(center, [-64, -64, 64, 64], 4, snapshot, accept),
+      nearestGrid(center, [-20.25, -21, 20, 21], 2, snapshot, accept),
+      nearestRadial(center, snapshot, accept),
+    ];
+  };
+  const cases = [151, 156, 171, 206, 1000];
+  const actual = cases.map(search);
+  expect(wasm.world_radial_options).toHaveBeenCalled();
+  expect(wasm.world_grid_options).toHaveBeenCalled();
+  get.mockReturnValue(undefined);
+  expect(cases.map(search)).toEqual(actual);
 });

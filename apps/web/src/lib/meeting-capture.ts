@@ -186,8 +186,7 @@ export function startCapture(
         // Keep the reference implementation if the page cannot instantiate the kernel.
       }
     }
-    node = speechNode(context, module);
-    node.port.onmessage = receive;
+    node = speechNode(context, module, receive);
     node.onprocessorerror = inputFailed;
     source.connect(node);
     connected = true;

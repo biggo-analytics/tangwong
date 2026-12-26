@@ -481,12 +481,53 @@ export class TaskBoards {
     };
   }
 
+  /** One synchronous snapshot. A removed or banned member gets an empty list even with a stale board role. */
+  private boardLists(uids: string[]) {
+    type Membership = { uid: string; board: number | null; role: TkRole | null; watch: number | null };
+    const roles = new Map<string, Map<number, Membership>>();
+    for (let i = 0; i < uids.length; i += VAR_CHUNK) {
+      const ids = uids.slice(i, i + VAR_CHUNK);
+      // The same live house membership check as the task host's isMember. Keep non-joined house viewers in the result.
+      for (const row of this.sql.exec<Membership>(
+        `SELECT m.uid, t.board, t.role, t.watch FROM members m LEFT JOIN tk_members t ON t.uid = m.uid
+         WHERE m.banned = 0 AND m.uid IN (${ids.map(() => '?').join(',')})`,
+        ...ids,
+      )) {
+        let mine = roles.get(row.uid);
+        if (!mine) {
+          mine = new Map();
+          roles.set(row.uid, mine);
+        }
+        if (row.board !== null) mine.set(row.board, row);
+      }
+    }
+
+    // Count each board only once. Never include a member id, another viewer's watch flag or a board creator in a view.
+    type Common = Omit<BoardRow, 'by'> & { members: number; cards: number };
+    const lists = new Map<string, TkBoardSummary[]>();
+    if (!roles.size) return lists;
+    const boards = this.sql
+      .exec<Common>(
+        `SELECT id, name, color, vis, tpl,
+              (SELECT COUNT(*) FROM tk_members WHERE board = b.id) AS members,
+              (SELECT COUNT(*) FROM tk_cards WHERE board = b.id AND arch IS NULL AND tpl = 0) AS cards
+       FROM tk_boards b ORDER BY id`,
+      )
+      .toArray();
+    for (const [uid, mine] of roles) {
+      const visible: TkBoardSummary[] = [];
+      for (const board of boards) {
+        const detail = mine.get(board.id);
+        if (board.vis === 'house' || detail?.role)
+          visible.push({ ...board, tpl: !!board.tpl, role: detail?.role ?? null, watch: !!detail?.watch });
+      }
+      lists.set(uid, visible);
+    }
+    return lists;
+  }
+
   private listsFor(uid: string): TkBoardSummary[] {
-    return this.sql
-      .exec<BoardRow>('SELECT id, name, color, vis, tpl, by FROM tk_boards ORDER BY id')
-      .toArray()
-      .filter((b) => this.sees(b, uid))
-      .map((b) => this.summary(b, uid));
+    return this.boardLists([uid]).get(uid) ?? [];
   }
 
   private listRow(r: { id: number; board: number; name: string; pos: string; arch: number | null }): TkList {
@@ -780,21 +821,22 @@ export class TaskBoards {
     }
   }
 
-  /** The list of boards, for everyone who could see one that changed (or all, when none is named). */
-  private refreshLists(_board?: number) {
-    const sent = new Set<string>();
+  /** Every tab gets its member's own list, including an empty list if access was revoked. */
+  private refreshLists() {
     const peers = this.h.peers();
-    for (const p of peers) {
-      if (sent.has(p.uid)) continue;
-      sent.add(p.uid);
-      const msg: SpaceServerMsg = { v: 1, t: 'tk.boards', boards: this.listsFor(p.uid) };
-      for (const q of peers) if (q.uid === p.uid) this.h.send(q.ws, msg);
-    }
+    const lists = this.boardLists([...new Set(peers.map((p) => p.uid))]);
+    for (const p of peers) this.h.send(p.ws, { v: 1, t: 'tk.boards', boards: lists.get(p.uid) ?? [] });
   }
 
   /** Tell the person who made a board which one it is (the list goes to everyone, this to them alone). */
-  private created(ws: WebSocket, board: number, ref: string | undefined) {
-    this.h.send(ws, { v: 1, t: 'tk.board.created', board, ...(ref === undefined ? {} : { ref }) });
+  private created(ws: WebSocket, board: number, ref: string | undefined, listsCreated = false) {
+    this.h.send(ws, {
+      v: 1,
+      t: 'tk.board.created',
+      board,
+      ...(listsCreated ? { listsCreated: true } : {}),
+      ...(ref === undefined ? {} : { ref }),
+    });
   }
 
   /** My open checklist items on the boards I am a member of (not archived cards, not templates), soonest due first. */
@@ -859,7 +901,14 @@ export class TaskBoards {
   }
 
   /** One notice to one person: not for their own doing, only if they may see the board and have not switched it off. */
-  private notice(uid: string, kind: TkNoticeKind, card: CardRow, actor: string, item = 0, key?: string) {
+  private notice(
+    uid: string,
+    kind: TkNoticeKind,
+    card: Pick<CardRow, 'board' | 'id' | 'title'>,
+    actor: string,
+    item = 0,
+    key?: string,
+  ) {
     if (uid === actor || !uid) return;
     const b = this.board(card.board);
     if (!b || !this.sees(b, uid) || this.prefs(uid).has(kind)) return;
@@ -950,7 +999,7 @@ export class TaskBoards {
   }
 
   /** People who watch a card (or its whole board). */
-  private watchers(card: CardRow): string[] {
+  private watchers(card: Pick<CardRow, 'board' | 'id'>): string[] {
     return this.sql
       .exec<{ uid: string }>(
         `SELECT uid FROM tk_watch WHERE card = ? UNION SELECT uid FROM tk_members WHERE board = ? AND watch = 1`,
@@ -974,69 +1023,60 @@ export class TaskBoards {
 
   // ── due dates ────────────────────────────────────────────────────────────────────────────────────────────────
 
-  private dueRows() {
-    const cards = this.sql
-      .exec<CardRow>("SELECT * FROM tk_cards WHERE due != '' AND done = 0 AND arch IS NULL AND tpl = 0")
-      .toArray();
-    const items = this.sql
-      .exec<{ id: number; card: number; who: string; due: string; text: string }>(
-        `SELECT i.id, i.card, i.who, i.due, i.text FROM tk_items i JOIN tk_cards c ON c.id = i.card
-         WHERE i.due != '' AND i.done = 0 AND i.who != '' AND c.arch IS NULL AND c.tpl = 0 AND c.done = 0`,
-      )
-      .toArray();
-    return { cards, items };
-  }
-
   /** Tell people about what is due within a day or late, once per card or item and due value. */
   scanDue() {
-    const now = this.h.now();
     this.pruneFormer();
-    const { cards, items } = this.dueRows();
     this.h.tx(() => {
-      for (const c of cards) {
-        const at = dueAt(c.due, c.due_time);
-        if (at === null || at - DUE_AHEAD_MS > now) continue;
-        const to = new Set([
-          ...this.sql
-            .exec<{ uid: string }>('SELECT uid FROM tk_card_members WHERE card = ?', c.id)
-            .toArray()
-            .map((r) => r.uid),
-          ...this.watchers(c),
-        ]);
-        for (const uid of to) this.notice(uid, 'due', c, '', 0, `due:c:${c.id}:${c.due}${c.due_time}`);
-      }
-      for (const i of items) {
-        const at = dueAt(i.due);
-        const card = this.cardRow(i.card);
-        if (at === null || !card || at - DUE_AHEAD_MS > now) continue;
-        this.notice(i.who, 'due', card, '', i.id, `due:i:${i.id}:${i.due}`);
-      }
-      this.sql.exec('DELETE FROM tk_sent WHERE at < ?', now - SENT_KEEP_MS);
+      this.checkDeadlines(true);
+      this.sql.exec('DELETE FROM tk_sent WHERE at < ?', this.h.now() - SENT_KEEP_MS);
     });
     this.flushNotices();
-    this.refreshWake();
   }
 
-  /** Work out when the next due check is needed and keep it where the house alarm reads it (cheap to read often). */
+  /** Ordinary edits reschedule the alarm without sending any notices. */
   refreshWake() {
-    const next = this.nextDue();
-    if (next === null) this.sql.exec("DELETE FROM kv WHERE k = 'tk:wake'");
-    else this.sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('tk:wake', ?)", String(next));
+    this.checkDeadlines(false);
   }
 
-  /** When the next due check is needed (the earliest card or item that enters its last day), or null. */
-  private nextDue(): number | null {
+  /** Stream each deadline once. A due scan also computes the next wake from the very same rows. */
+  private checkDeadlines(notify: boolean) {
     const now = this.h.now();
     let next: number | null = null;
-    const { cards, items } = this.dueRows();
-    const consider = (at: number | null) => {
-      if (at === null) return;
+    const due = (day: string, time?: string) => {
+      const at = dueAt(day, time);
+      if (at === null) return false;
       const wake = at - DUE_AHEAD_MS;
-      if (wake > now && (next === null || wake < next)) next = wake;
+      if (wake <= now) {
+        // A new or edited task can already be inside the reminder window.
+        // Request one immediate alarm on edit only. A scan consumes it without rearming.
+        if (!notify) next = now;
+        return notify;
+      }
+      if (next === null || wake < next) next = wake;
+      return false;
     };
-    for (const c of cards) consider(dueAt(c.due, c.due_time));
-    for (const i of items) consider(dueAt(i.due));
-    return next;
+    type DueCard = Pick<CardRow, 'id' | 'board' | 'title' | 'due' | 'due_time'>;
+    for (const c of this.sql.exec<DueCard>(
+      "SELECT id, board, title, due, due_time FROM tk_cards WHERE due != '' AND done = 0 AND arch IS NULL AND tpl = 0",
+    )) {
+      if (!due(c.due, c.due_time)) continue;
+      const to = new Set([
+        ...this.sql
+          .exec<{ uid: string }>('SELECT uid FROM tk_card_members WHERE card = ?', c.id)
+          .toArray()
+          .map((r) => r.uid),
+        ...this.watchers(c),
+      ]);
+      for (const uid of to) this.notice(uid, 'due', c, '', 0, `due:c:${c.id}:${c.due}${c.due_time}`);
+    }
+    for (const i of this.sql.exec<{ id: number; board: number; title: string; item: number; who: string; due: string }>(
+      `SELECT c.id, c.board, c.title, i.id AS item, i.who, i.due FROM tk_items i JOIN tk_cards c ON c.id = i.card
+       WHERE i.due != '' AND i.done = 0 AND i.who != '' AND c.arch IS NULL AND c.tpl = 0 AND c.done = 0`,
+    )) {
+      if (due(i.due)) this.notice(i.who, 'due', i, '', i.item, `due:i:${i.item}:${i.due}`);
+    }
+    if (next === null) this.sql.exec("DELETE FROM kv WHERE k = 'tk:wake'");
+    else this.sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('tk:wake', ?)", String(next));
   }
 
   // ── limits ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1228,10 +1268,25 @@ export class TaskBoards {
               this.h.now(),
             );
           this.log(id, null, uid, 'board.add');
+          // One transaction and one acknowledgement. Old clients still add their own lists.
+          if (m.initialLists) {
+            const keys = spread(m.initialLists.length);
+            for (const [i, name] of m.initialLists.entries()) {
+              const list = this.sql
+                .exec<{ id: number }>(
+                  'INSERT INTO tk_lists(board, name, pos) VALUES (?, ?, ?) RETURNING id',
+                  id,
+                  name,
+                  keys[i]!,
+                )
+                .one().id;
+              this.log(id, null, uid, 'list.add', { list });
+            }
+          }
           return id;
         });
-        this.refreshLists(id);
-        return this.created(ws, id, m.ref);
+        this.refreshLists();
+        return this.created(ws, id, m.ref, m.initialLists !== undefined);
       }
       case 'tk.board.edit': {
         const b = this.need(ws, uid, m.board, true);
@@ -1249,7 +1304,7 @@ export class TaskBoards {
         // a board that turned private drops the screens of people who are no longer allowed to see it
         const after = this.board(b.id)!;
         for (const p of this.h.peers()) if (p.tkb.includes(b.id) && !this.sees(after, p.uid)) this.dropOpen(p, b.id);
-        this.refreshLists(b.id);
+        this.refreshLists();
         const snap = (u: string) => this.snapshot(after, u);
         for (const p of this.h.peers())
           if (p.tkb.includes(b.id) && this.sees(after, p.uid)) this.h.send(p.ws, snap(p.uid));
@@ -1284,7 +1339,7 @@ export class TaskBoards {
         if (this.count('SELECT COUNT(*) AS n FROM tk_cards') + wanted > TK_MAX_CARDS_HOUSE)
           return this.err(ws, 'tk_limit');
         const id = this.h.tx(() => this.copyBoard(from, uid, m.name, !!m.cards));
-        this.refreshLists(id);
+        this.refreshLists();
         return this.created(ws, id, m.ref);
       }
       case 'tk.board.join': {
@@ -1301,7 +1356,7 @@ export class TaskBoards {
           this.log(b.id, null, uid, 'member.join');
         });
         this.tell(b.id, { v: 1, t: 'tk.members', board: b.id, members: this.members(b.id) });
-        this.refreshLists(b.id);
+        this.refreshLists();
         return;
       }
       case 'tk.board.leave': {
@@ -1340,14 +1395,17 @@ export class TaskBoards {
           this.log(b.id, null, uid, had ? 'member.role' : 'member.add', { uid: m.uid, role: m.role });
         });
         this.tell(b.id, { v: 1, t: 'tk.members', board: b.id, members: this.members(b.id) });
-        this.refreshLists(b.id);
+        this.refreshLists();
         return;
       }
       case 'tk.board.watch': {
         const b = this.need(ws, uid, m.board);
         if (!b) return;
         this.sql.exec('UPDATE tk_members SET watch = ? WHERE board = ? AND uid = ?', m.on ? 1 : 0, b.id, uid);
-        return this.h.send(ws, { v: 1, t: 'tk.boards', boards: this.listsFor(uid) });
+        // Watching is personal, but it applies to all of this member's tabs.
+        const msg: SpaceServerMsg = { v: 1, t: 'tk.boards', boards: this.listsFor(uid) };
+        for (const p of this.h.peers()) if (p.uid === uid) this.h.send(p.ws, msg);
+        return;
       }
     }
   }
@@ -1677,6 +1735,7 @@ export class TaskBoards {
           return { id, ids };
         });
         this.sendList(made.id, b.id, pos.length > POS_REBALANCE);
+        if (mine) this.refreshLists();
         for (const card of this.faces(made.ids)) this.tell(b.id, { v: 1, t: 'tk.card', card });
         return;
       }
@@ -1740,6 +1799,7 @@ export class TaskBoards {
           this.log(b.id, null, uid, 'list.del');
         });
         this.tell(b.id, { v: 1, t: 'tk.gone', kind: 'list', id: row.id, board: b.id });
+        this.refreshLists();
         return;
       }
     }
@@ -1756,7 +1816,7 @@ export class TaskBoards {
         )
         .toArray())
         this.tell(board, { v: 1, t: 'tk.list', list: this.listRow(l) });
-      return this.refreshLists(board);
+      return;
     }
     const r = this.sql
       .exec<{ id: number; board: number; name: string; pos: string; arch: number | null }>(
@@ -1765,7 +1825,6 @@ export class TaskBoards {
       )
       .toArray()[0];
     if (r) this.tell(board, { v: 1, t: 'tk.list', list: this.listRow(r) });
-    this.refreshLists(board);
   }
 
   // cards
@@ -1785,7 +1844,6 @@ export class TaskBoards {
       if (card) this.tell(c.board, { v: 1, t: 'tk.card', card });
     }
     this.tellDetail(id);
-    this.refreshLists(c.board);
   }
 
   /** @internal */
@@ -1841,7 +1899,10 @@ export class TaskBoards {
         return id;
       });
       this.flushNotices();
-      return this.sendCard(id, pos.length > POS_REBALANCE ? list.id : 0);
+      this.sendCard(id, pos.length > POS_REBALANCE ? list.id : 0);
+      this.refreshLists();
+      if (m.due) this.h.wake();
+      return;
     }
     if (m.t === 'tk.watch') {
       const r = this.needCard(ws, uid, m.card);
@@ -1944,7 +2005,8 @@ export class TaskBoards {
           this.log(target.board, id, uid, 'card.add', { from: c.id });
           return id;
         });
-        return this.sendCard(id);
+        this.sendCard(id);
+        return this.refreshLists();
       }
       case 'tk.card.archive':
         if (c.arch) return;
@@ -1953,7 +2015,7 @@ export class TaskBoards {
           this.log(b.id, c.id, uid, 'card.archive');
         });
         this.tell(b.id, { v: 1, t: 'tk.gone', kind: 'card', id: c.id, board: b.id });
-        this.refreshLists(b.id);
+        if (!c.tpl) this.refreshLists();
         this.h.wake();
         return;
       case 'tk.card.restore': {
@@ -1976,7 +2038,9 @@ export class TaskBoards {
           this.log(b.id, c.id, uid, 'card.restore');
         });
         this.h.wake();
-        return this.sendCard(c.id);
+        this.sendCard(c.id);
+        if (!c.tpl) this.refreshLists();
+        return;
       }
       case 'tk.card.del': {
         // permanent: from the archive, by an admin or the person who made the card
@@ -1984,7 +2048,7 @@ export class TaskBoards {
         if (this.role(b.id, uid) !== 'admin' && c.by !== uid) return this.err(ws, 'tk_not_allowed');
         this.h.tx(() => this.deleteCardRows(c.id));
         this.tell(b.id, { v: 1, t: 'tk.gone', kind: 'card', id: c.id, board: b.id });
-        this.refreshLists(b.id);
+        this.refreshLists();
         this.h.wake();
         return;
       }
@@ -2038,7 +2102,7 @@ export class TaskBoards {
     });
     this.flushNotices();
     this.sendCard(c.id, pos.length > POS_REBALANCE ? list.id : 0);
-    this.refreshLists(from.id);
+    if (!c.tpl && c.arch === null) this.refreshLists();
     // the mover sees the result wherever they are looking
     const me = this.h.peers().find((p) => p.ws === ws);
     if (me && !me.tkb.includes(to.id)) {
@@ -2128,7 +2192,15 @@ export class TaskBoards {
     });
     this.flushNotices();
     this.sendCard(c.id);
-    this.h.wake();
+    if (m.tpl !== undefined && m.tpl !== !!c.tpl && c.arch === null) this.refreshLists();
+    if (
+      m.due !== undefined ||
+      m.dueTime !== undefined ||
+      m.done !== undefined ||
+      m.tpl !== undefined ||
+      (c.due && m.who)
+    )
+      this.h.wake();
   }
 
   // labels and custom fields (definitions)

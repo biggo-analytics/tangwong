@@ -1,5 +1,5 @@
 // Each target gets its own Cargo output directory. Concurrent web and Worker builds must never read
-// one another's artifact from target/release. The browser receives neither server rules nor game logic.
+// one another's artifact from target/release. The browser receives only the requested client computations.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 
@@ -58,4 +58,5 @@ if (!process.argv.includes('--web')) build('worker', 'kernels', 'Kernels');
 if (!process.argv.includes('--worker')) {
   build('world', 'world', 'WorldKernels');
   build('audio', 'audio', 'AudioKernels');
+  build('hint', 'hint', 'HintKernels');
 }

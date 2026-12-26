@@ -20,20 +20,21 @@ function forecast(tasks: TeamTask[]) {
   function predict(task: TeamTask) {
     if (!task.due || samples.length < 6) return;
     const x = features(task);
-    const nearest = samples
-      .map((s) => {
-        let common = 0;
-        for (const word of x.title) if (s.title.has(word)) common++;
-        const distance =
-          Math.abs(s.lead - x.lead) +
-          (s.source === x.source ? 0 : 0.4) +
-          1 -
-          common / Math.max(1, s.title.size + x.title.size - common);
-        return { distance, late: s.late };
-      })
-      .filter((s) => s.distance <= 1.5)
-      .sort((a, b) => a.distance - b.distance)
-      .slice(0, 9);
+    // Keep the original input order on ties. No full array of distances or full sort.
+    const nearest: { distance: number; late: boolean }[] = [];
+    for (const s of samples) {
+      const base = Math.abs(s.lead - x.lead) + (s.source === x.source ? 0 : 0.4);
+      if (base > 1.5) continue;
+      let common = 0;
+      for (const word of x.title) if (s.title.has(word)) common++;
+      const distance = base + 1 - common / Math.max(1, s.title.size + x.title.size - common);
+      if (!(distance <= 1.5)) continue;
+      let at = nearest.length;
+      while (at && distance < nearest[at - 1]!.distance) at--;
+      if (at === 9) continue;
+      nearest.splice(at, 0, { distance, late: s.late });
+      if (nearest.length > 9) nearest.pop();
+    }
     if (nearest.length < 3) return;
     const late = nearest.filter((n) => n.late).length;
     return { late, total: nearest.length, high: late * 2 >= nearest.length };
@@ -57,6 +58,7 @@ export function analyse(view: TeamView, today: string, now: number) {
       ?.filter((p) => ['เปิด', 'ร่าง'].includes(p.state) && ['ไม่ผ่าน', 'เกิดข้อผิดพลาด'].includes(p.checks))
       .map((p) => p.url),
   );
+  const members = new Set(view.people.map((p) => p.uid));
   const active = tasks
     .filter((t) => t.status !== 'done')
     .map((task) => {
@@ -69,7 +71,7 @@ export function analyse(view: TeamView, today: string, now: number) {
           ? Math.floor(Math.max(0, now - task.blockedSince) / 3600000)
           : undefined;
       const ci = teamReferences(task).some((r) => r.url && failed.has(r.url));
-      const absent = !view.people.some((p) => p.uid === task.owner);
+      const absent = !members.has(task.owner);
       const estimate = late ? undefined : model.predict(task);
       const reasons: string[] = [];
       if (late) reasons.push(`เกินกำหนด ${-days} วัน`);

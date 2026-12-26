@@ -15,7 +15,6 @@ pub extern "C" fn office_plan(n: usize, start: f64, end: f64) -> i32 {
     }
     with_buffer(|b| {
         let mut times = [0_f64; 61];
-        let mut order = [0_u8; 61];
         let mut mine = 0;
         for (i, row) in b.as_chunks::<17>().0[..n].iter().enumerate() {
             let from = number(row);
@@ -35,6 +34,8 @@ pub extern "C" fn office_plan(n: usize, start: f64, end: f64) -> i32 {
             return -2;
         }
         times[n] = start;
+        // All inputs have been consumed. Build the permutation in place.
+        let order = &mut b[..=n];
         // Existing lists are normally sorted. Insertion also handles old
         // snapshots with out-of-order bookings and equal start times.
         for (i, &t) in times[..=n].iter().enumerate() {
@@ -45,7 +46,6 @@ pub extern "C" fn office_plan(n: usize, start: f64, end: f64) -> i32 {
             }
             order[j] = i as u8;
         }
-        b[..=n].copy_from_slice(&order[..=n]);
         (n + 1) as i32
     })
 }

@@ -77,9 +77,12 @@ export function groupMetrics(rows: Iterable<Bucket>, fallback: () => Counters) {
   let size = 0;
   let overflow = false;
   for (const { bucket: at, kind, total } of rows) {
-    const counts = groups.get(at) ?? {};
+    let counts = groups.get(at);
+    if (!counts) {
+      counts = {};
+      groups.set(at, counts);
+    }
     counts[kind] = total;
-    groups.set(at, counts);
     if (overflow) continue;
     const slot = slots.get(kind) ?? slots.size;
     if (slot >= 256 || size + 10 > view.byteLength) {

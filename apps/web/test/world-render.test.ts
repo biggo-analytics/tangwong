@@ -51,7 +51,7 @@ function phone() {
   world.start();
   const frame = () => vi.advanceTimersToNextFrame();
   frame();
-  return { world, canvas, size, frame, paint };
+  return { world, house, canvas, size, frame, paint };
 }
 
 it('restores the saved preference on a narrow phone before the first paint', () => {
@@ -228,4 +228,21 @@ it('follows me again when I start walking with the keys or the joystick', () => 
   look();
   world.setDecorMode(true);
   expect(world.looking.value).toBe(false);
+});
+
+it('uses the same first matching talk group for the name tag as for voice, then clears the mark on departure', () => {
+  const { house, canvas, frame } = phone();
+  house.sid.value = 7;
+  house.groups.value = new Map([
+    [2, [7, 8]],
+    [3, [7, 9]],
+  ]);
+  frame();
+  expect(canvas.dataset.grpMarks).toBe('7:2');
+  house.groups.value = new Map([[3, [7, 9]]]);
+  frame();
+  expect(canvas.dataset.grpMarks).toBe('7:3');
+  house.groups.value = new Map();
+  frame();
+  expect(canvas.dataset.grpMarks).toBe('');
 });

@@ -159,8 +159,11 @@ export class TaskStore {
         const lists = msg.ref ? this.wantNew.get(msg.ref) : undefined;
         if (!lists) break;
         this.wantNew.delete(msg.ref as string);
-        this.openBoard(msg.board);
-        for (const name of lists) this.addList(msg.board, name);
+        // The screen opens the board. Only a previous Worker needs individual list messages.
+        if (!msg.listsCreated && lists.length) {
+          this.openBoard(msg.board);
+          for (const name of lists) this.addList(msg.board, name);
+        }
         this.created.value = msg.board;
         break;
       }
@@ -324,7 +327,7 @@ export class TaskStore {
   sortList(id: number, by: 'title' | 'due', dir?: 1 | -1) {
     this.send({ t: 'tk.list.sort', id, by, ...(dir ? { dir } : {}) });
   }
-  /** `lists` are made, in order, once the server says the board exists (`tk.board.created` with my `ref`). */
+  /** Request the board and its starting columns together. Retain the names for older Workers. */
   addBoard(
     name: string,
     extra: { color?: string; vis?: 'members' | 'house'; members?: string[] } = {},
@@ -332,7 +335,7 @@ export class TaskStore {
   ) {
     const ref = this.ref();
     this.wantNew.set(ref, lists);
-    this.send({ t: 'tk.board.add', name, ref, ...extra });
+    this.send({ t: 'tk.board.add', name, ref, ...extra, ...(lists.length ? { initialLists: lists } : {}) });
   }
   copyBoard(from: number, name: string, cards?: boolean) {
     const ref = this.ref();

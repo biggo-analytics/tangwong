@@ -25,6 +25,31 @@ registerProcessor(
         // Some engines can compile on the page but cannot instantiate inside the worklet.
       }
       this.push = filter?.push ?? resampler(sampleRate, emit);
+      // Opt-in local diagnostics. Some worklet globals have no high-resolution
+      // clock. Never approximate CPU cost from audio stream time in that case.
+      if (options?.processorOptions?.diagnose) {
+        const timed = typeof globalThis.performance?.now === 'function';
+        this.port.postMessage({ filterName: filter ? 'rust' : 'js', rate: sampleRate, timed });
+        if (timed) {
+          const times = new Float32Array(512);
+          let used = 0;
+          let overBudget = 0;
+          const push = this.push;
+          this.push = (input) => {
+            const start = performance.now();
+            push(input);
+            const elapsed = performance.now() - start;
+            times[used++] = elapsed;
+            if (elapsed * sampleRate > input.length * 1000) overBudget++;
+            if (used === times.length) {
+              // Copy timings only. Percentiles are calculated off the audio thread.
+              this.port.postMessage({ times, overBudget });
+              used = 0;
+              overBudget = 0;
+            }
+          };
+        }
+      }
       this.port.onmessage = ({ data }) => {
         if (this.done) return;
         this.done = true;

@@ -14,6 +14,10 @@ mod audio;
 mod furniture;
 #[cfg(feature = "worker")]
 mod games;
+// The standalone browser target shares the bounded search without exporting any Worker decisions.
+#[cfg(all(feature = "hint", not(feature = "worker")))]
+#[path = "games/dummy.rs"]
+mod hint;
 #[cfg(feature = "worker")]
 mod hos;
 #[cfg(any(feature = "worker", feature = "world"))]
@@ -47,21 +51,21 @@ mod wire;
 #[cfg(feature = "world")]
 mod world;
 
-#[cfg(any(feature = "worker", feature = "world"))]
+#[cfg(any(feature = "worker", feature = "world", feature = "hint"))]
 use std::cell::RefCell;
 
 // One stable allocation per isolate. The host must copy results before returning to the
 // event loop. Kernels consume only the bytes written for this invocation.
-#[cfg(any(feature = "worker", feature = "world"))]
+#[cfg(any(feature = "worker", feature = "world", feature = "hint"))]
 thread_local! {
     static BUFFER: RefCell<[u8; 65536]> = const { RefCell::new([0; 65536]) };
 }
-#[cfg(any(feature = "worker", feature = "world"))]
+#[cfg(any(feature = "worker", feature = "world", feature = "hint"))]
 fn with_buffer<T>(f: impl FnOnce(&mut [u8; 65536]) -> T) -> T {
     BUFFER.with_borrow_mut(|buf| f(buf))
 }
 
-#[cfg(any(feature = "worker", feature = "world"))]
+#[cfg(any(feature = "worker", feature = "world", feature = "hint"))]
 #[no_mangle]
 pub extern "C" fn buffer_ptr() -> usize {
     with_buffer(|buf| buf.as_mut_ptr() as usize)

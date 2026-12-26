@@ -115,6 +115,30 @@ fn captures(board: &Board, piece: u8, m: Move, moves: &mut Vec<Move>) {
     }
 }
 
+// At a search leaf only the existence of a move matters. An open adjacent
+// square guarantees either a quiet move or a compulsory capture elsewhere.
+// If all adjacent squares are occupied, even a king must jump its neighbour.
+fn can_move(board: &Board, seat: u8) -> bool {
+    for (from, &piece) in board.iter().enumerate() {
+        if piece == 0 || side(piece) != seat {
+            continue;
+        }
+        for &dir in directions(piece) {
+            let Some(next) = shift(from as u8, dir) else {
+                continue;
+            };
+            let target = board[next as usize];
+            if target == 0
+                || (side(target) != seat
+                    && shift(next, dir).is_some_and(|to| board[to as usize] == 0))
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn legal(board: &Board, seat: u8, moves: &mut Vec<Move>) {
     moves.clear();
     let mut work = *board;
@@ -204,17 +228,26 @@ impl Search {
         }
         self.left -= 1;
         let maximizing = seat == self.me;
+        if depth == 0 {
+            return if can_move(board, seat) {
+                evaluate(board, self.me)
+            } else if maximizing {
+                -WIN
+            } else {
+                WIN
+            };
+        }
         let moves = &mut self.levels[depth];
         legal(board, seat, moves);
         if moves.is_empty() {
             let win = WIN + depth as i32;
             return if maximizing { -win } else { win };
         }
-        if depth == 0 {
-            return evaluate(board, self.me);
+        // Only captures can differ in priority. Keep stable order for ties
+        // when the budget runs out part way through a branch.
+        if moves[0].taken != 0 {
+            moves.sort_by_key(|m| Reverse(m.taken));
         }
-        // Stable order matters when the budget runs out part way through a branch.
-        moves.sort_by_key(|m| Reverse(m.taken));
         let mut best = if maximizing { i32::MIN } else { i32::MAX };
         for i in 0..moves.len() {
             let next = play(board, self.levels[depth][i]);
@@ -498,6 +531,48 @@ mod tests {
         search.left = 2;
         assert_eq!(search.search(&[0; 64], 0, 3, i32::MIN, i32::MAX), -WIN - 3);
         assert_eq!(search.search(&[0; 64], 1, 5, i32::MIN, i32::MAX), WIN + 5);
+    }
+
+    #[test]
+    fn leaf_mobility_matches_full_generation_without_allocating_paths() {
+        let mut search = Search::default();
+        let mut moves = Vec::new();
+        let mut check = |b: &Board| {
+            for seat in [0, 1] {
+                legal(b, seat, &mut moves);
+                assert_eq!(can_move(b, seat), !moves.is_empty(), "{b:?} seat {seat}");
+                let expected = if moves.is_empty() {
+                    if seat == search.me {
+                        -WIN
+                    } else {
+                        WIN
+                    }
+                } else {
+                    evaluate(b, search.me)
+                };
+                search.left = 1;
+                assert_eq!(search.search(b, seat, 0, i32::MIN, i32::MAX), expected);
+                assert_eq!(search.left, 0);
+                assert_eq!(search.levels[0].capacity(), 0);
+                assert_eq!(
+                    search.search(b, seat, 0, i32::MIN, i32::MAX),
+                    evaluate(b, search.me)
+                );
+            }
+        };
+        check(&[0; 64]);
+        check(&board(&[(56, 1), (49, 2)]));
+        check(&board(&[(56, 3), (49, 2), (42, 4)]));
+        check(&board(&[(56, 3), (35, 2), (46, 2)]));
+        let mut seed = 1_u32;
+        for _ in 0..2048 {
+            let mut b = [0; 64];
+            for i in 0..16 {
+                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                b[(seed >> 26) as usize] = 1 + (i & 1) + ((seed >> 16) as u8 & 2);
+            }
+            check(&b);
+        }
     }
 
     #[test]

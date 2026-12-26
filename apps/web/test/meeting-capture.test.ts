@@ -384,3 +384,31 @@ it('passes only compiled code to the processor and discards a cancelled partial 
   expect(r.port.postMessage).toHaveBeenCalledExactlyOnceWith('discard');
   expect(r.submit).not.toHaveBeenCalled();
 });
+
+it('keeps opt-in filter diagnostics out of the recognizer and logs only aggregate timing', async () => {
+  localStorage.setItem('tw-voicecheck', '1');
+  const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+  const r = tap();
+  try {
+    await tick();
+    expect(r.options[0]?.processorOptions?.diagnose).toBe(true);
+    r.port.onmessage({ data: { filterName: 'rust', rate: 44100, timed: true } });
+    const times = Float32Array.from({ length: 100 }, (_, i) => 100 - i);
+    r.port.onmessage({ data: { times, overBudget: 98 } });
+    r.frames(1, 0.25);
+    r.frames(6);
+    r.stop();
+    r.send(null);
+    await tick();
+    expect(r.error).not.toHaveBeenCalled();
+    expect(r.audio().byteLength).toBe(7 * 3200);
+    expect(log).toHaveBeenCalledWith('[voice]', expect.stringContaining('speech-filter 44100 rust timed'));
+    expect(log).toHaveBeenCalledWith(
+      '[voice]',
+      expect.stringContaining('p95ms 95.000 p99ms 99.000 over-budget 98 of 100'),
+    );
+  } finally {
+    log.mockRestore();
+    localStorage.removeItem('tw-voicecheck');
+  }
+});

@@ -667,6 +667,40 @@ describe('Mesh: what each link carries', () => {
   const audios = () => [...document.querySelectorAll('.rtc-audio')].at(-1)!.querySelectorAll('audio');
   const ice = { candidate: 'candidate:1 1 udp 1 1.2.3.4 5 typ host' };
 
+  it('logs first playback once and local coverage without sending diagnostics', async () => {
+    localStorage.setItem('tw-voicecheck', '1');
+    const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const send = vi.fn();
+    vi.stubGlobal('fetch', send);
+    const { mesh } = setup(1);
+    try {
+      const voices = new Set([2]);
+      mesh.update(voices, voices);
+      mesh.expectVoices(voices);
+      const audio = audios()[0]!;
+      audio.srcObject = new MediaStream([]);
+      audio.muted = true;
+      audio.dispatchEvent(new Event('playing'));
+      await vi.advanceTimersByTimeAsync(200);
+      audio.muted = false;
+      audio.dispatchEvent(new Event('playing'));
+      audio.dispatchEvent(new Event('playing'));
+      expect(log.mock.calls.filter(([, line]) => String(line).includes('first-playback-ms'))).toEqual([
+        ['[voice]', expect.stringContaining('first-playback-ms mesh 200')],
+      ]);
+      await vi.advanceTimersByTimeAsync(4800);
+      expect(log).toHaveBeenCalledWith(
+        '[voice]',
+        expect.stringContaining('voice-coverage expected 1 missing 1 missingMs 5000'),
+      );
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      mesh.closeAll();
+      localStorage.removeItem('tw-voicecheck');
+      log.mockRestore();
+    }
+  });
+
   it('samples expected voices even without a link, excluding new, muted and departed peers', async () => {
     const { mesh, house } = setup(1);
     const send = vi.fn(async () => new Response());

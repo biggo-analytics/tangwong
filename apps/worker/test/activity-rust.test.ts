@@ -1,5 +1,5 @@
 import { initialOffice, initialSocial, prepareSocialViews, viewOffice, viewSocial } from '@tangwong/protocol';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { activities, activityVotes } from '../scripts/activity-fixtures';
 import { recipients } from '../scripts/projection-fixtures';
 import { officeFrames, voteIndex } from '../src/activity-rust';
@@ -12,7 +12,8 @@ it('uses one order, keeps authors private and retains offline likes and duplicat
   const state = initialSocial();
   const [ask, signup] = activityVotes();
   state.votes = [ask, signup];
-  const project = prepareSocialViews(state, 2, undefined, undefined, index);
+  const buildIndex = vi.fn(index);
+  const project = prepareSocialViews(state, 2, undefined, undefined, buildIndex);
   expect(
     bytes()
       .slice(0, 60 * 50)
@@ -27,6 +28,7 @@ it('uses one order, keeps authors private and retains offline likes and duplicat
     expect(result).toEqual(viewSocial(state, uid, 2));
     expect(JSON.stringify(result.votes)).not.toContain('"uid"');
   }
+  expect(buildIndex).toHaveBeenCalledTimes(2);
 });
 
 it('uses the reference outside the bounded lists or for unsupported legacy IDs', () => {
@@ -62,4 +64,16 @@ it('shares office frames only where the exact set of visible questions is the sa
       }
   }
   expect(wasm.activity_active(165, 1)).toBe(-1);
+});
+
+it('serializes once per active stage and once for everyone else across 50 peers', () => {
+  const frame = officeFrames(activities(), 101, 50);
+  const stringify = vi.spyOn(JSON, 'stringify');
+  try {
+    // Only rm2 and rm3 still have active stages. Other zones share the public frame.
+    for (let i = 0; i < 50; i++) frame(`rm${i % 6}`);
+    expect(stringify).toHaveBeenCalledTimes(3);
+  } finally {
+    stringify.mockRestore();
+  }
 });

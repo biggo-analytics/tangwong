@@ -2,8 +2,8 @@ import audioUrl from './generated/audio.wasm?url';
 import type { WorldKernels } from './generated/world';
 import worldUrl from './generated/world.wasm?url';
 
-// Vite emits content-addressed URLs. Neither module participates in page startup or SW precaching.
-async function compile(url: string) {
+// Vite emits content-addressed URLs. No module participates in page startup or SW precaching.
+export async function compileBrowserWasm(url: string) {
   const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error('Cannot load browser computation module');
   return WebAssembly.compile(await response.arrayBuffer());
@@ -12,7 +12,7 @@ async function compile(url: string) {
 let audio: Promise<WebAssembly.Module> | undefined;
 /** Share compiled code only. Each capture and processor creates its own private memory. */
 export function loadAudioModule() {
-  audio ??= compile(audioUrl).catch((err) => {
+  audio ??= compileBrowserWasm(audioUrl).catch((err) => {
     audio = undefined;
     throw err;
   });
@@ -28,9 +28,11 @@ export function instantiateWorld(module: WebAssembly.Module) {
     'layout_walls',
     'layout_doors',
     'world_grid',
+    'world_grid_options',
     'world_links',
     'world_proximity',
     'world_radial',
+    'world_radial_options',
   ] as const satisfies readonly (keyof WorldKernels)[];
   if (required.some((key) => typeof wasm[key] !== 'function')) throw new Error('Incomplete world module');
   const base = wasm.buffer_ptr();
@@ -56,7 +58,7 @@ let started = false;
 export function worldWasm() {
   if (!started) {
     started = true;
-    void compile(worldUrl)
+    void compileBrowserWasm(worldUrl)
       .then((module) => {
         world = instantiateWorld(module);
       })

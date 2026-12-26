@@ -8,7 +8,7 @@ import { sampleVoice, sendVoiceCoverage } from './quality';
 import { SfuClient, type SfuMedia } from './sfu';
 import { meshKinds, trafficSince } from './traffic';
 import { voiceStats } from './voice-stats';
-import { voiceLog } from './voicecheck';
+import { voiceCheckOn, voiceLog } from './voicecheck';
 
 const DEFAULT_ICE: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 /** Transceiver order is fixed by the offerer: 0 = mic, 1 = camera, 2 = screen. */
@@ -30,6 +30,7 @@ const STALL_MS = 10000;
 
 interface ExpectedVoice {
   since: number;
+  playbackLogged?: boolean;
   lastHealthy?: number;
   missingSince?: number;
   progress?: { track: MediaStreamTrack; bytes: number; at: number };
@@ -109,6 +110,7 @@ export class Mesh {
   readonly speaking = signal<ReadonlySet<number>>(new Set());
   private levelTimer: ReturnType<typeof setInterval> | null = null;
   private expected = new Map<number, ExpectedVoice>();
+  private readonly diagnostics = voiceCheckOn();
   private coverageAt = 0;
   private checkingCoverage = false;
   private sampleAt = 0;
@@ -270,6 +272,8 @@ export class Mesh {
           }
         }),
       );
+      if (this.diagnostics && !document.hidden && expected)
+        voiceLog('voice-coverage', 'expected', expected, 'missing', missing, 'missingMs', missingMs);
       if (this.house.quality && !document.hidden && expected && now >= this.coverageAt) {
         this.coverageAt = now + 60000;
         sendVoiceCoverage(expected, missing, missingMs);
@@ -709,6 +713,17 @@ export class Mesh {
   private audioFor(sid: number) {
     const audio = new Audio();
     audio.autoplay = true;
+    // Browser playback is observable. Physical audibility and speech onset are not.
+    if (this.diagnostics) {
+      audio.addEventListener('playing', () => {
+        const entry = this.expected.get(sid);
+        const link = this.forwarded.get(sid) ?? this.links.get(sid);
+        if (!entry || entry.playbackLogged || link?.audio !== audio || document.hidden) return;
+        if (!audio.srcObject || audio.muted || (!audio.volume && !link.boost)) return;
+        entry.playbackLogged = true;
+        voiceLog('first-playback-ms', link.sfu ? 'sfu' : 'mesh', Math.max(0, Date.now() - entry.since));
+      });
+    }
     // nobody pauses a voice on purpose: a pause is the system taking the speakers (a call, another app), so start again
     audio.addEventListener('pause', () => {
       voiceLog('pause', sid, !!audio.srcObject);

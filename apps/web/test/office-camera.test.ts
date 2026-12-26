@@ -51,3 +51,30 @@ describe('Office camera', () => {
     expect(cam.frame(0, 0, 100, 100).project(0, 0, 3000)).toBeNull();
   });
 });
+
+it('culls distant silhouettes without dropping a visible foot, head, ring or shoulder at the viewport edges', () => {
+  const cam = new OfficeCamera();
+  for (const yaw of [0, 0.75, -2])
+    for (const pitch of [0.4, 1.4])
+      for (const distance of [105, 490, 1250]) {
+        Object.assign(cam, { yaw, pitch, distance });
+        const frame = cam.frame(0, 0, 390, 840);
+        expect(frame.avatarVisible(0, 0)).toBe(true);
+        expect(frame.avatarVisible(5000 * Math.cos(yaw), -5000 * Math.sin(yaw))).toBe(false);
+        for (let x = -500; x < 500; x += 27)
+          for (let y = -500; y < 500; y += 31) {
+            if (frame.avatarVisible(x, y)) continue;
+            for (const [dx, dy, z] of [
+              [0, 0, 31],
+              [0, 0, 0],
+              [11, 0, 0],
+              [-11, 0, 0],
+              [0, 11, 0],
+              [0, -11, 0],
+            ] as const) {
+              const p = frame.project(x + dx, y + dy, z);
+              if (p && p.x >= 0 && p.y >= 0 && p.x <= 390 && p.y <= 840) throw Error('visible silhouette culled');
+            }
+          }
+      }
+});

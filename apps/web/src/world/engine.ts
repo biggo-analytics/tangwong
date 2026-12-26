@@ -104,6 +104,7 @@ import { aimedAwayFromMap } from './input-target';
 import { litAreas, loadRooms, outlineOf, type PlotArt, paintOpening, paintPlots } from './layout';
 import { canWalk, drawLevel, isLevel, type Level, levelAction, levelBounds, levelZone } from './levels';
 import { dogAt, drawHouseDog, openAppliance } from './life-scene';
+import { LightBrushes } from './lights';
 import { ensurePerson, pidOf } from './people';
 import { pickPiece } from './pick';
 import { drawPosed } from './pose-draw';
@@ -701,6 +702,8 @@ export class World {
   private videos = new Map<string, HTMLVideoElement>();
   private videoHost: HTMLElement;
   private ncv = A.mk(1, 1);
+  private lightBrushes = new LightBrushes();
+  private playerLight: A.Light = { x: 0, y: 0, r: 34, c: '255,255,255' };
   /** The draw-list entries of the map's own props (see render). */
   private propItems: DrawItem[] = [];
   private decor: PlacedDecor[] = [];
@@ -5252,20 +5255,16 @@ export class World {
     // talk partners (pair / group): audible even in focus mode
     const talkers = new Set<number>();
     // group talk: people in a group hear exactly each other (any distance) and nobody else; outsiders hear none of them
-    const grps = this.c.house.groups.value;
+    const groups = this.c.house.groupBySid.value;
     const mySid = this.c.house.sid.value;
-    const groupOf = (sid: number) => {
-      for (const members of grps.values()) if (members.includes(sid)) return members;
-      return null;
-    };
-    const myGroup = groupOf(mySid);
+    const myGroup = groups.get(mySid)?.members;
     const myPair = this.c.pair();
     // Compute "สองคน" from session IDs and the last network positions. Rendered positions lag behind
     // and stop interpolating altogether when the tab is hidden. Never choose across a room wall.
     const self = { sid: mySid, x: Math.round(me.x), y: Math.round(me.y), ring: this.radius };
     const candidates = [self];
     for (const e of this.c.house.ents.values()) {
-      if (e.pair || groupOf(e.sid) || !this.visiblePeer(e.zone)) continue;
+      if (e.pair || groups.has(e.sid) || !this.visiblePeer(e.zone)) continue;
       if (e.zone !== myZone && (isPrivateZone(e.zone) || isPrivateZone(myZone))) continue;
       candidates.push({ sid: e.sid, x: e.tx, y: e.ty, ring: e.ring ?? 112 });
     }
@@ -5275,7 +5274,7 @@ export class World {
     // in a built room set to "near", the room's walls and my circle both count
     const myNear = roomVoice(this.layout.rooms.find((r) => roomZone(r.id) === myZone)) === 'near';
     for (const e of this.c.house.ents.values()) {
-      if (myGroup || groupOf(e.sid)) {
+      if (myGroup || groups.has(e.sid)) {
         const same = !!myGroup?.includes(e.sid);
         if (same) {
           near.push(e.sid);
@@ -5725,10 +5724,8 @@ export class World {
     if (!this.level && this.lamps.length) {
       g.globalCompositeOperation = 'lighter';
       for (const L of this.lamps) {
-        const gr = g.createRadialGradient(L.x, L.y, 0, L.x, L.y, L.r * 0.7);
-        gr.addColorStop(0, `rgba(${L.c},.3)`);
-        gr.addColorStop(1, `rgba(${L.c},0)`);
-        g.fillStyle = gr;
+        if (L.x + L.r < vx0 || L.x - L.r > vx1 || L.y + L.r < vy0 || L.y - L.r > vy1) continue;
+        g.fillStyle = this.lightBrushes.gradient(g, L, 'lamp', L.x, L.y, L.r * 0.7);
         g.fillRect(L.x - L.r, L.y - L.r, L.r * 2, L.r * 2);
       }
       g.globalCompositeOperation = 'source-over';
@@ -6007,10 +6004,8 @@ export class World {
       /** Talk group id (0 for none), shown as a speech bubble in the group's colour on the name tag. */
       grp: number;
     }[] = [];
-    const grpOf = (sid: number) => {
-      for (const [id, members] of house.groups.value) if (members.includes(sid)) return id;
-      return 0;
-    };
+    const groups = house.groupBySid.value;
+    const grpOf = (sid: number) => groups.get(sid)?.id ?? 0;
     people.push({
       key: 'me',
       uid: this.c.me.uid,
@@ -6300,23 +6295,16 @@ export class World {
     // the rooms are lit evenly from wall to wall (ceiling lights), so only the yard outside is dark
     ng.fillStyle = 'rgba(0,0,0,.6)';
     for (const [x, y, w, h] of this.litRooms()) ng.fillRect(x * S - ox, y * S - oy, w * S, h * S);
-    const lights: A.Light[] = [
-      ...A.LIGHTS,
-      ...this.fires,
-      ...this.lamps,
-      { x: this.self.x, y: this.self.y - 8, r: 34, c: '255,255,255' },
-    ];
+    this.playerLight.x = this.self.x;
+    this.playerLight.y = this.self.y - 8;
+    const lights = [...A.LIGHTS, ...this.fires, ...this.lamps, this.playerLight];
     for (const L of lights) {
       const fl = L.f ? 0.94 + 0.06 * Math.sin(now / 90 + L.x) : 1;
       const sx = L.x * S - ox;
       const sy = L.y * S - oy;
       const r = L.r * S * fl;
       if (sx < -r || sy < -r || sx > n.width + r || sy > n.height + r) continue;
-      const gr = ng.createRadialGradient(sx, sy, 0, sx, sy, r);
-      gr.addColorStop(0, 'rgba(0,0,0,1)');
-      gr.addColorStop(0.5, 'rgba(0,0,0,.8)');
-      gr.addColorStop(1, 'rgba(0,0,0,0)');
-      ng.fillStyle = gr;
+      ng.fillStyle = this.lightBrushes.gradient(ng, L, 'mask', sx, sy, r);
       ng.fillRect(sx - r, sy - r, r * 2, r * 2);
     }
     g.drawImage(n, 0, 0);
@@ -6327,10 +6315,7 @@ export class World {
       const sy = L.y * S - oy;
       const r = L.r * S * 0.7;
       if (sx < -r || sy < -r || sx > n.width + r || sy > n.height + r) continue;
-      const gr = g.createRadialGradient(sx, sy, 0, sx, sy, r);
-      gr.addColorStop(0, `rgba(${L.c},.2)`);
-      gr.addColorStop(1, `rgba(${L.c},0)`);
-      g.fillStyle = gr;
+      g.fillStyle = this.lightBrushes.gradient(g, L, 'glow', sx, sy, r);
       g.fillRect(sx - r, sy - r, r * 2, r * 2);
     }
     g.globalCompositeOperation = 'source-over';

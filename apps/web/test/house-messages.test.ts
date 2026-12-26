@@ -756,9 +756,15 @@ describe('HouseSession: pens, whiteboard and talk', () => {
     expect(h.myGroup()).toBeNull();
     ws.receive({ v: 1, t: 'grp', id: 2, members: [1, 2] });
     expect(h.myGroup()).toEqual({ id: 2, members: [1, 2] });
+    const snapshot = h.groupBySid.value;
+    expect(snapshot.get(2)?.id).toBe(1);
+    expect(snapshot.get(1)).toBe(h.myGroup());
+    expect(h.groupBySid.value).toBe(snapshot);
     ws.receive({ v: 1, t: 'grp.end', id: 2 });
     expect(h.myGroup()).toBeNull();
     expect([...h.groups.value.keys()]).toEqual([1]);
+    expect(h.groupBySid.value.has(1)).toBe(false);
+    expect(h.groupBySid.value).not.toBe(snapshot);
   });
 });
 

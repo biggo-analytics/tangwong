@@ -18,7 +18,8 @@ type Piece = DeskPiece & { id: number };
 /** Classify an id-ordered snapshot once. A loose monitor can ride on two
  * overlapping tables, but it belongs to the first matching chair only. */
 export function furnitureLinks<T extends Piece>(rows: readonly T[]) {
-  const byId = new Map(rows.map((r) => [r.id, r]));
+  const byId = new Map<number, T>();
+  for (const p of rows) byId.set(p.id, p);
   const tables: T[] = [];
   const things: T[] = [];
   const chairs = new Map<number, T>();
@@ -95,8 +96,14 @@ export function furnitureLinks<T extends Piece>(rows: readonly T[]) {
     if (isDeskItem(tables[j]!.item)) continue;
     const start = 2 * things.length + j * stride;
     const items: number[] = [];
-    for (let i = 0; i < things.length; i++)
-      if (out.getUint8(start + (i >> 3)) & (1 << (i % 8))) items.push(things[i]!.id);
+    // Most surfaces have very few riders. Consume only the set bits in
+    // ascending order, preserving the original snapshot order within a byte.
+    for (let byte = 0; byte < stride; byte++) {
+      for (let bits = out.getUint8(start + byte); bits; bits &= bits - 1) {
+        const bit = 31 - Math.clz32(bits & -bits);
+        items.push(things[byte * 8 + bit]!.id);
+      }
+    }
     contents.set(tables[j]!.id, items);
   }
   return result;

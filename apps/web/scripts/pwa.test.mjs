@@ -364,6 +364,7 @@ test('browser Rust assets stay lazy, bounded and separate from the Worker and fr
   for (const [name, allowed, limit] of [
     ['world', /^(buffer_ptr$|layout_|world_)/, 48],
     ['audio', /^audio_/, 40],
+    ['hint', /^(buffer_ptr|dummy_hint)$/, 48],
   ]) {
     const files = assets.filter((f) => f.startsWith(`${name}-`) && f.endsWith('.wasm'));
     assert.equal(files.length, 1);
@@ -377,7 +378,7 @@ test('browser Rust assets stay lazy, bounded and separate from the Worker and fr
     const methods = WebAssembly.Module.exports(mod)
       .filter((x) => x.kind === 'function')
       .map((x) => x.name);
-    assert.ok(methods.includes(name === 'world' ? 'world_grid' : 'audio_resample'));
+    assert.ok(methods.includes({ world: 'world_grid', audio: 'audio_resample', hint: 'dummy_hint' }[name]));
     for (const method of methods) assert.match(method, allowed);
   }
   const worklet = assets.find((f) => /^speech-mic-[\w-]+\.js$/.test(f));
