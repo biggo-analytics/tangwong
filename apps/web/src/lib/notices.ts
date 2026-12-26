@@ -5,16 +5,7 @@
 import { storeGet, storeSet } from './util';
 
 export type NoticeKind =
-  | 'join'
-  | 'knock'
-  | 'event'
-  | 'info'
-  | 'dm'
-  | 'mention'
-  | 'reply'
-  | 'missed'
-  | 'invite'
-  | 'room';
+  'join' | 'knock' | 'event' | 'info' | 'dm' | 'mention' | 'reply' | 'missed' | 'invite' | 'room';
 
 /** Where a click on the notice goes. */
 export type NoticeTarget =

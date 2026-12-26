@@ -1,6 +1,6 @@
 import { type GameCtx, type Result, seededRng } from '@tangwong/game-sdk';
 import { checkGameModule } from '@tangwong/game-sdk/testing';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   applyStumps,
@@ -592,8 +592,8 @@ describe('ตอไม้กลางป่า as a module', () => {
 });
 
 describe('invariants', () => {
-  it('never creates or loses a fruit: stumps + baskets + burrows + bag stay 60, and every view agrees', () => {
-    fc.assert(
+  it('never creates or loses a fruit: stumps + baskets + burrows + bag stay 60, and every view agrees', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 3, max: 6 }), fc.integer({ min: 1, max: 5000 }), (n, seed) => {
         let s = started(n, 0);
         const rng = seededRng(seed);

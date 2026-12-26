@@ -1,5 +1,5 @@
 import { seededRng } from '@tangwong/game-sdk';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   currentTurn,
@@ -107,8 +107,8 @@ describe('standup', () => {
     expect(start({ first: ['ub', 'ghost', 'ub'] })).toEqual(['ub', 'ua', 'uc']);
   });
 
-  it('keeps the picked order when the rest are shuffled, and everyone appears once', () => {
-    fc.assert(
+  it('keeps the picked order when the rest are shuffled, and everyone appears once', async () => {
+    await fc.assert(
       fc.property(fc.integer(), (seed) => {
         const s = run(
           meetInitial(),
@@ -122,8 +122,8 @@ describe('standup', () => {
     );
   });
 
-  it('shuffles with the injected rng and keeps everyone exactly once', () => {
-    fc.assert(
+  it('shuffles with the injected rng and keeps everyone exactly once', async () => {
+    await fc.assert(
       fc.property(fc.integer(), fc.uniqueArray(fc.integer({ min: 1, max: 99 }), { maxLength: 8 }), (seed, ids) => {
         const present = ids.map((i) => ({ uid: `u${i}`, name: `n${i}` }));
         const s = run(

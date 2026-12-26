@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
 import { sha256Hex } from '../src/sha256';
 
@@ -17,7 +17,7 @@ it('matches published test vectors', () => {
 
 it('matches WebCrypto for arbitrary strings, including Thai text and multi-block input', async () => {
   await fc.assert(
-    fc.asyncProperty(fc.string({ unit: 'binary', maxLength: 300 }), async (s) => {
+    fc.property(fc.string({ unit: 'binary', maxLength: 300 }), async (s) => {
       expect(sha256Hex(s)).toBe(await webSha(s));
     }),
     { numRuns: 250 },

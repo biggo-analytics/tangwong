@@ -1016,10 +1016,7 @@ function autoStage(sim: AutoSim) {
   return { wrap, st, draw, card };
 }
 type ScriptStep =
-  | { go: [number, number]; max: number }
-  | { wait: number }
-  | { lock: boolean }
-  | { tp: [number, number] };
+  { go: [number, number]; max: number } | { wait: number } | { lock: boolean } | { tp: [number, number] };
 const LOOP_SCRIPT: ScriptStep[] = [
   { lock: false },
   { tp: [80, 132] },

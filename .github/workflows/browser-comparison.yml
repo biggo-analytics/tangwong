@@ -1,4 +1,4 @@
-name: Verify updated development dependencies
+name: Verify audio lab and combined dependencies
 on:
   push:
     branches: [chore/measure-browser-kernels]
@@ -7,25 +7,38 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    env:
-      WRANGLER_SEND_METRICS: "false"
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Generate types with the example binding names and format source
+      - run: node --test scripts/mobile-audio-*.test.mjs
+      - run: pnpm run wasm:build
+      - name: Verify both sample rates in Chrome without using a device
+        run: node apps/web/scripts/audio-device.mjs --verify
+      - name: Pin the lab workflow to the verified source
+        run: |
+          sed "s/__TANGWONG_SHA__/$GITHUB_SHA/g" scripts/android-battery-lab.yml.in > android-battery-lab.yml
+          grep -Fq "ref: $GITHUB_SHA" android-battery-lab.yml
+          ruby -ryaml -e 'YAML.load_file("android-battery-lab.yml").fetch("jobs").fetch("measure")'
+      - name: Compare formatting and lint all sources
+        if: ${{ !cancelled() }}
+        run: |
+          pnpm exec biome format --write .
+          git diff --stat
+          git diff -U3 -- apps/web/scripts scripts/mobile-audio-*.mjs | node -e 'const body=require("node:fs").readFileSync(0, "utf8");for(const s of body.split("\n"))console.log("labdiff "+JSON.stringify(s))'
+          pnpm lint
+      - name: Check Worker types and updated property tests
+        if: ${{ !cancelled() }}
         run: |
           cp apps/worker/.dev.vars.example apps/worker/.dev.vars
           trap 'rm -f apps/worker/.dev.vars' EXIT
-          pnpm --filter @tangwong/worker types
-          pnpm exec biome format --write .
-      - name: Compare tracked generated output
+          pnpm --filter @tangwong/worker exec wrangler types --check
+          pnpm typecheck
+      - name: Exercise the full test suite with all dependency updates
+        if: ${{ !cancelled() }}
         run: |
-          git diff --stat
-          git diff --no-color --no-ext-diff -U3 -- apps/worker/worker-configuration.d.ts apps/web/src apps/worker/src | node -e 'const body=require("node:fs").readFileSync(0, "utf8"); for (const s of body.split("\n")) console.log("twdiff "+JSON.stringify(s))'
-          git diff --name-only -- apps/web/src apps/worker/src apps/worker/worker-configuration.d.ts | while read -r f; do echo "twblob $(git hash-object "$f") $f"; done
-      - run: pnpm lint
-      - run: pnpm run wasm:build
-      - run: pnpm typecheck
+          pnpm art --placeholders
+          mkdir -p apps/web/dist
+          pnpm test
