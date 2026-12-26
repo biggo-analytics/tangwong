@@ -1,0 +1,92 @@
+name: Verify Windows and Android release sources
+on:
+  push:
+    branches: [chore/verify-app-sources]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: b7137ce62b25a1a94b5e9fa6a9642dcbc0868bcf
+          persist-credentials: false
+      - name: Confirm the app source tree
+        shell: bash
+        run: test "$(git rev-parse HEAD:apps/windows)" = fd09401b11b59c3530b6eb1f2329593fa99d1ba1
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: csharp
+          build-mode: manual
+      - name: Build the Windows release
+        working-directory: apps/windows
+        run: dotnet build TangWong.csproj --configuration Release
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          upload: never
+          upload-database: false
+          output: ${{ runner.temp }}/reports
+      - name: Check the local report without emitting source lines
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, os, pathlib
+          reports = list((pathlib.Path(os.environ['RUNNER_TEMP']) / 'reports').glob('*.sarif'))
+          runs = [run for path in reports for run in json.loads(path.read_text())['runs']]
+          assert runs and all(run['tool']['driver']['name'] == 'CodeQL' for run in runs)
+          findings = [result for run in runs for result in run.get('results', [])]
+          print('CodeQL reports', len(runs), 'results', len(findings))
+          if findings:
+              print(sorted({result.get('ruleId', 'unknown') for result in findings}))
+              raise SystemExit(1)
+          PY
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 16a626c647d9e2e4c34976cadcd2b24c5642bfea
+          persist-credentials: false
+      - name: Confirm the app source tree
+        shell: bash
+        run: test "$(git rev-parse HEAD:apps/android)" = b19d91d8399869cf2e7269293a8eb8ba7d60cfe2
+      - name: Set up the Android SDK and a checksum-verified Gradle
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          curl --fail --silent --show-error --location --retry 3 https://services.gradle.org/distributions/gradle-8.13-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-36' 'build-tools;35.0.0'
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: java-kotlin
+          build-mode: manual
+      - name: Compile the Android release
+        working-directory: apps/android
+        run: gradle --no-daemon --console=plain -Pkotlin.compiler.execution.strategy=in-process :app:assembleRelease
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          upload: never
+          upload-database: false
+          output: ${{ runner.temp }}/reports
+      - name: Check the local report without emitting source lines
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          reports = list((pathlib.Path(os.environ['RUNNER_TEMP']) / 'reports').glob('*.sarif'))
+          runs = [run for path in reports for run in json.loads(path.read_text())['runs']]
+          assert runs and all(run['tool']['driver']['name'] == 'CodeQL' for run in runs)
+          findings = [result for run in runs for result in run.get('results', [])]
+          print('CodeQL reports', len(runs), 'results', len(findings))
+          if findings:
+              print(sorted({result.get('ruleId', 'unknown') for result in findings}))
+              raise SystemExit(1)
+          PY
