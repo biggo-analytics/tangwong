@@ -55,6 +55,51 @@ export const Lb = ({ name, color }: { name: string; color: string }) => (
 );
 
 /** Text that turns into an input on a click: Enter or leaving saves, Esc cancels. */
+/**
+ * Text that is saved when the person leaves the box, presses Enter in a one-line one, or the box goes away. Not with
+ * `onChange`: preact/compat turns it into one event per key, and every save redraws the board.
+ */
+export function SavedText(props: {
+  value: string;
+  onSave: (v: string) => void;
+  label: string;
+  multi?: boolean;
+  type?: 'text' | 'number' | 'date';
+  placeholder?: string;
+  disabled?: boolean;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const sent = useRef<string | null>(null);
+  const box = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const save = useRef(() => {});
+  save.current = () => {
+    if (draft === null || draft === props.value || draft === sent.current) return;
+    sent.current = draft;
+    props.onSave(draft);
+  };
+  useEffect(() => () => save.current(), []);
+  // what the server says replaces the text, unless the person is in the box
+  useEffect(() => {
+    sent.current = null;
+    if (document.activeElement !== box.current) setDraft(null);
+  }, [props.value]);
+  const shared = {
+    ref: box,
+    class: 'tk-in',
+    'aria-label': props.label,
+    placeholder: props.placeholder,
+    disabled: props.disabled,
+    value: draft ?? props.value,
+    onInput: (e: { currentTarget: { value: string } }) => setDraft(e.currentTarget.value),
+    onBlur: () => save.current(),
+  };
+  return props.multi ? (
+    <textarea rows={3} {...shared} />
+  ) : (
+    <input type={(props.type ?? 'text') as 'text'} onKeyDown={(e) => e.key === 'Enter' && save.current()} {...shared} />
+  );
+}
+
 export function Inline(props: {
   id: string;
   value: string;

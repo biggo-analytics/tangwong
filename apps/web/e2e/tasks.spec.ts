@@ -168,3 +168,26 @@ test('lists sort and copy, my checklist items, a card moves to another board, an
   await expect(a.locator('.tk-gres')).toContainText('ไม่พบการ์ด');
   expect(errors).toEqual([]);
 });
+
+test('typing in a card keeps the focus and the text, and saves when the box is left', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a } = await twoInHouse(browser, errors, 'บ้านพิมพ์');
+  await openTasks(a);
+  await newBoard(a, 'บอร์ดพิมพ์');
+  const todo = a.getByRole('region', { name: 'รอทำ' });
+  await todo.getByRole('button', { name: '+ เพิ่มการ์ด' }).click();
+  await todo.getByLabel('ชื่อการ์ด').fill('ทาสีกล่อง');
+  await todo.getByLabel('ชื่อการ์ด').press('Enter');
+  // an add-card box left open behind the card must not take the focus back when the board redraws
+  await a.getByRole('region', { name: 'กำลังทำ' }).getByRole('button', { name: '+ เพิ่มการ์ด' }).click();
+  await todo.getByRole('button', { name: 'ทาสีกล่อง' }).click();
+  const desc = a.getByRole('textbox', { name: 'รายละเอียด', exact: true });
+  await desc.click();
+  await desc.pressSequentially('ซื้อสี 2 กระป๋อง', { delay: 80 });
+  await expect(desc).toBeFocused();
+  await expect(desc).toHaveValue('ซื้อสี 2 กระป๋อง');
+  await a.getByRole('button', { name: 'ปิดการ์ด' }).click();
+  await todo.getByRole('button', { name: 'ทาสีกล่อง' }).click();
+  await expect(desc).toHaveValue('ซื้อสี 2 กระป๋อง');
+  expect(errors).toEqual([]);
+});

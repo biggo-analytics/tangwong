@@ -1478,7 +1478,8 @@ export class TaskBoards {
         .toArray()
         .map((r) => r.id);
       for (const id of cards) this.deleteCardRows(id);
-      this.releaseAttachments(this.fileIds('board = ?', board));
+      // files on cards went with their cards; what is left here are uploads nothing named
+      this.releaseAttachments(this.fileIds('board = ? AND card IS NULL', board));
       for (const t of ['tk_lists', 'tk_labels', 'tk_fields', 'tk_log', 'tk_members'])
         this.sql.exec(`DELETE FROM ${t} WHERE board = ?`, board);
       this.sql.exec('DELETE FROM tk_notice WHERE board = ?', board);
@@ -2095,6 +2096,7 @@ export class TaskBoards {
       for (const w of watchers)
         if (!this.sees(to, w.uid)) this.sql.exec('DELETE FROM tk_watch WHERE card = ? AND uid = ?', c.id, w.uid);
       this.sql.exec('UPDATE tk_log SET board = ? WHERE card = ?', to.id, c.id);
+      this.sql.exec('UPDATE tk_files SET board = ? WHERE card = ?', to.id, c.id);
       this.log(to.id, c.id, uid, 'card.move', { from: c.list, to: list.id, board: from.id });
       // the old board keeps a record that a card left
       this.log(from.id, null, uid, 'card.out', { card: c.id, to: to.id });
