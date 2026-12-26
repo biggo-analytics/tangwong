@@ -8,6 +8,7 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     let webView: WKWebView
     // A provisional failure can leave webView.url pointing at the previous document.
     private var pendingPage: URL?
+    private var lastRecovery: TimeInterval?
     #if os(macOS)
     let reminders = DeviceReminders()
     #endif
@@ -75,6 +76,14 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         guard !loading, !signingIn, !offline, webView.url.map(site.isPage) == true else { return }
         // One-way hint only. The web client verifies the build and protects calls and drafts.
         webView.evaluateJavaScript("window.dispatchEvent(new Event('tw:active'))", completionHandler: nil)
+    }
+
+    func recoverHouse() {
+        guard !loading, !signingIn, !offline, webView.url.map(site.isHouse) == true else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if let lastRecovery, now - lastRecovery < 0.5 { return }
+        lastRecovery = now
+        becameActive()
     }
 
     var shouldConfirmLeaving: Bool {

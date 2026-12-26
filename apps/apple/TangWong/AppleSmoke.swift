@@ -80,6 +80,9 @@ enum AppleSmoke {
             window.addEventListener('tw:active', () => { window.twTestActive = true }, {once:true});
             true
             """) as? Bool
+        browser.recoverHouse()
+        let dormant = try? await view.evaluateJavaScript("window.twTestActive !== true") as? Bool
+        check(dormant == true, "no device recovery outside a house")
         browser.becameActive()
         let resumed = try? await view.evaluateJavaScript("window.twTestActive === true") as? Bool
         check(armed == true && resumed == true, "activation event")
