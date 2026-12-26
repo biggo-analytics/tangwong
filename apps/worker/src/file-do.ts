@@ -120,6 +120,21 @@ export class FileDO extends DurableObject<Env> {
     return row?.data ?? null;
   }
 
+  /** Copy one attachment's bytes under a new id (inside this object, so nothing travels). False when the source is gone. */
+  async taskCopy(src: string, dst: string): Promise<boolean> {
+    return this.ctx.storage.transactionSync(() => {
+      const row = this.sql.exec<{ size: number }>('SELECT size FROM task_files WHERE id = ?', src).toArray()[0];
+      if (!row) return false;
+      this.sql.exec('INSERT OR REPLACE INTO task_files(id, size) VALUES (?, ?)', dst, row.size);
+      this.sql.exec(
+        'INSERT OR REPLACE INTO task_chunks(id, n, data) SELECT ?, n, data FROM task_chunks WHERE id = ?',
+        dst,
+        src,
+      );
+      return true;
+    });
+  }
+
   async taskRemove(ids: string[]): Promise<void> {
     this.ctx.storage.transactionSync(() => {
       for (const id of ids) {

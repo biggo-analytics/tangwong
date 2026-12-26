@@ -62,3 +62,7 @@ export const TASK_FILE_SCHEMA = `
   CREATE INDEX IF NOT EXISTS tk_files_card ON tk_files(card);
   CREATE INDEX IF NOT EXISTS tk_files_uid ON tk_files(uid);
   CREATE TABLE IF NOT EXISTS tk_filegone(id TEXT PRIMARY KEY) WITHOUT ROWID;`;
+
+/** Copies of a card's files that still have to be made in FileDO (the new row exists first, so quota is held at once). */
+export const TASK_FILECOPY_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS tk_filecopy(id TEXT PRIMARY KEY, src TEXT NOT NULL) WITHOUT ROWID;`;

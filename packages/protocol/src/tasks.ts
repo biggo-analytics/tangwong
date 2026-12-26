@@ -63,6 +63,15 @@ export interface TkFile {
   at: number;
 }
 
+/** An attachment's name: what the upload route accepts (the same rules as the chat files' names). */
+const fileName = v.pipe(
+  v.string(),
+  v.trim(),
+  v.minLength(1),
+  v.maxLength(120),
+  v.regex(/^[^\p{Cc}/\\]*$/u),
+  v.check((n) => !/^\.{1,2}$|\p{Bidi_Control}/u.test(n)),
+);
 const att = v.pipe(v.array(v.pipe(v.string(), v.regex(TK_ATT_ID))), v.maxLength(TK_ATT_MAX));
 const cover = v.nullable(
   v.object({
@@ -227,7 +236,24 @@ export const TaskClientSchema = v.variant('t', [
     id,
     list: v.optional(id),
     title: v.optional(text(TK_TITLE_MAX)),
+    /**
+     * What comes along. Left out = as before (description, checklists, labels, fields and cover, no files or people).
+     * Given, only the parts set to true come: a picture cover needs `files`, a colour cover only `cover`.
+     */
+    with: v.optional(
+      v.object({
+        desc: v.optional(v.boolean()),
+        checks: v.optional(v.boolean()),
+        labels: v.optional(v.boolean()),
+        who: v.optional(v.boolean()),
+        dates: v.optional(v.boolean()),
+        files: v.optional(v.boolean()),
+        cover: v.optional(v.boolean()),
+      }),
+    ),
   }),
+  /** Rename an attachment (its extension stays). */
+  v.object({ v: V, t: v.literal('tk.file.rename'), id: v.pipe(v.string(), v.regex(TK_ATT_ID)), name: fileName }),
   v.object({ v: V, t: v.literal('tk.card.archive'), id }),
   v.object({ v: V, t: v.literal('tk.card.restore'), id }),
   v.object({ v: V, t: v.literal('tk.card.del'), id }),
@@ -447,6 +473,7 @@ export type TaskServerMsg =
   | { v: 1; t: 'tk.members'; board: number; members: TkMember[] }
   | { v: 1; t: 'tk.list'; list: TkList }
   | { v: 1; t: 'tk.card'; card: TkCard }
+  | { v: 1; t: 'tk.file'; card: number; file: TkFile }
   | { v: 1; t: 'tk.label'; label: TkLabel }
   | { v: 1; t: 'tk.field'; field: TkField }
   | { v: 1; t: 'tk.gone'; kind: 'board' | 'list' | 'card' | 'label' | 'field'; id: number; board?: number }
