@@ -394,7 +394,7 @@ art.lock                  The tangwong-art commit this commit builds with
 
 ### Prerequisites
 
-- **Node.js 22** or newer.
+- **Node.js 22.12.0** or newer.
 - **pnpm 10.** Run `corepack enable` to use the version pinned in `package.json` (`packageManager`).
 - **[rustup](https://rustup.rs/)** for the Worker and browser. The [toolchain file](apps/worker/rust/rust-toolchain.toml) pins Rust
   and selects `wasm32-unknown-unknown`. `pnpm dev`, `pnpm start`, `pnpm e2e` and `pnpm run build:release` build Wasm automatically.
