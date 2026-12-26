@@ -139,7 +139,8 @@ async function run() {
       checkDevice();
       port = adb('forward', 'tcp:0', 'localabstract:chrome_devtools_remote');
       if (!/^\d+$/.test(port)) throw Error('Cannot forward Chrome');
-      browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 15000 });
+      // Focus emulation would hide tab switches from the visibility guard during a battery trial.
+      browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 15000, noDefaults: true });
       page = await browser.contexts()[0].newPage();
     } else {
       browser = await chromium.launch({ channel: 'chrome' });
