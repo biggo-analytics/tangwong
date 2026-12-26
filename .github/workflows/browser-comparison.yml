@@ -1,31 +1,31 @@
-name: Prefab placement without retries
+name: Verify updated development dependencies
 on:
   push:
     branches: [chore/measure-browser-kernels]
 permissions:
   contents: read
 jobs:
-  drag:
+  verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [chrome, webkit]
     env:
-      TW_E2E_PREBUILT: "1"
+      WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: pnpm art --placeholders
-      - if: matrix.browser == 'webkit'
-        run: pnpm --filter @tangwong/web exec playwright install --with-deps webkit
+      - name: Generate types with the example binding names and format source
+        run: |
+          cp apps/worker/.dev.vars.example apps/worker/.dev.vars
+          trap 'rm -f apps/worker/.dev.vars' EXIT
+          pnpm --filter @tangwong/worker types
+          pnpm exec biome format --write .
+      - name: Compare tracked generated output
+        run: |
+          git diff --stat
+          git diff --no-color --no-ext-diff -U3 -- apps/worker/worker-configuration.d.ts apps/web/src apps/worker/src | node -e 'const body=require("node:fs").readFileSync(0, "utf8"); for (const s of body.split("\n")) console.log("twdiff "+JSON.stringify(s))'
+          git diff --name-only -- apps/web/src apps/worker/src apps/worker/worker-configuration.d.ts | while read -r f; do echo "twblob $(git hash-object "$f") $f"; done
+      - run: pnpm lint
       - run: pnpm run wasm:build
-      - run: pnpm --filter @tangwong/web run build
-      - name: Verify placement and synced furniture in four new houses
-        run: >-
-          pnpm --filter @tangwong/web e2e e2e/prefab.spec.ts
-          --grep 'all seven templates' --project=${{ matrix.browser }}
-          --workers=1 --repeat-each=4 --retries=0
+      - run: pnpm typecheck
