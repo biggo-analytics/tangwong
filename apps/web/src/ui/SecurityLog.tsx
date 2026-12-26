@@ -73,7 +73,7 @@ export const SecurityLog = memo(function SecurityLog({
   const titles = new Map(roles.map((r) => [r.id, r.name]));
   return (
     <>
-      <p class="fine">ล่าสุดไม่เกิน 100 รายการใน 30 วัน ใช้ชื่อในปัจจุบัน หากไม่พบจะแสดงรหัสแทน เวลาไทย</p>
+      <p class="fine">แสดง 100 รายการล่าสุดใน 30 วันตามเวลาไทย ใช้ชื่อปัจจุบันหรือรหัสหากไม่พบชื่อ</p>
       {typeof result === 'string' ? (
         <p role="alert">{result}</p>
       ) : !result.length ? (

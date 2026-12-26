@@ -56,7 +56,7 @@ final class AttachmentTransfer: NSObject, WKDownloadDelegate {
 
     private func failed() {
         try? FileManager.default.removeItem(at: file)
-        browser?.message = "ดาวน์โหลดไฟล์ไม่สำเร็จ กรุณาตรวจสอบสิทธิ์แล้วลองอีกครั้ง"
+        browser?.message = "ดาวน์โหลดไม่ได้ ตรวจสอบสิทธิ์แล้วลองอีกครั้ง"
         browser?.transfer = nil
     }
 }

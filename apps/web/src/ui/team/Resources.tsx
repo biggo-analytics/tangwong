@@ -156,7 +156,7 @@ function Workload({ page, week, current }: { page: Page; week: string; current: 
           ขาดข้อมูล<b>{missing.length} คน</b>
         </span>
       </div>
-      <small>นับงานเปิดตามสัปดาห์ที่วางแผน งานค้างจะยกมาสัปดาห์นี้ ทุกคนในห้องเห็นเวลาที่จัดสรรและประมาณการ</small>
+      <small>นับงานที่ยังไม่ปิดตามสัปดาห์ในแผน ยกงานค้างมาสัปดาห์นี้ สมาชิกทีมเห็นเวลาที่จัดสรรและประมาณการ</small>
       <div class="th-row">
         {Object.entries({ all: 'ทุกคน', over: 'เกินเวลาที่มี', missing: 'ขาดข้อมูล', mine: 'ของฉัน' }).map(([key, label]) => (
           <button
@@ -235,9 +235,7 @@ function Workload({ page, week, current }: { page: Page; week: string; current: 
                 )}
                 {view.admin && target && (
                   <div class="th-card th-tint">
-                    <span>
-                      แนะนำ {names.get(target)} · มีเวลาพอตามแผน ตรวจความเหมาะสมก่อนย้ายงาน การย้ายจะล้างคำขอความช่วยเหลือเดิม
-                    </span>
+                    <span>แนะนำ {names.get(target)} · มีเวลาพอตามแผน ตรวจให้แน่ใจก่อนย้ายงาน เพราะคำขอช่วยเดิมจะถูกลบ</span>
                     <ConfirmButton
                       key={target}
                       class="th-btn"
@@ -348,7 +346,7 @@ function Costs({ state, view, save, names }: Page) {
               onSave={(satang) => void save({ kind: 'rate', uid: target.uid, satang })}
             />
           )}
-          <small>ใช้อัตรา ณ วันอนุมัติ การเปลี่ยนอัตรามีผลต่อรายการที่อนุมัติภายหลังเท่านั้น</small>
+          <small>ใช้อัตรา ณ วันอนุมัติ อัตราใหม่มีผลเฉพาะรายการที่อนุมัติภายหลัง</small>
         </div>
       </details>
     </section>
@@ -362,7 +360,7 @@ function LogTime({ page, week }: { page: Page; week: string }) {
   const [day, date] = useState(week === resourceWeek(today) ? today : week);
   const existing = state.entries.find((e) => e.uid === uid && e.task === task && e.day === day);
   const locked = existing?.status === 'approved';
-  if (!mine.length) return <p class="th-muted">บันทึกเวลาได้เมื่องานอยู่ในความรับผิดชอบของคุณหรือคุณรับช่วยงานแล้ว</p>;
+  if (!mine.length) return <p class="th-muted">บันทึกเวลาได้เฉพาะงานที่คุณรับผิดชอบหรือรับช่วยแล้ว</p>;
   return (
     <form
       class="th-card"
@@ -428,7 +426,7 @@ function LogTime({ page, week }: { page: Page; week: string }) {
           placeholder="หลีกเลี่ยงข้อมูลส่วนบุคคลและข้อมูลลับ"
         />
       </label>
-      <small>เฉพาะคุณและผู้ดูแลเห็นรายการนี้ หนึ่งรายการต่อวันต่องาน ผู้ดูแลคนอื่นเป็นผู้อนุมัติ</small>
+      <small>เฉพาะคุณและผู้ดูแลที่เห็น บันทึกได้วันละ 1 รายการต่องาน ให้ผู้ดูแลคนอื่นอนุมัติ</small>
       <button class="th-btn th-primary" disabled={locked || !task} type="submit">
         {locked ? 'อนุมัติแล้ว แก้ไขไม่ได้' : existing ? 'ส่งยอดใหม่แทนรายการเดิม' : 'ส่งเวลาให้ตรวจ'}
       </button>
@@ -498,7 +496,7 @@ function Entry({ page, entry, title }: { page: Page; entry: TimeEntry; title?: s
         <details>
           <summary>จัดการประวัติ</summary>
           <div class="th-stack">
-            <small>ลบถาวรและหักยอดที่เคยอนุมัติออกจากต้นทุนรวม</small>
+            <small>ลบถาวรและหักยอดที่อนุมัติแล้วออกจากต้นทุนรวม</small>
             <ConfirmButton
               class="th-btn th-danger"
               label="ลบประวัติ"
@@ -592,7 +590,7 @@ export function Resources(props: Panel & { feature: 'workload' | 'timesheet' }) 
   const { view, feature, today, send } = props;
   const [selected, select] = useState('');
   if (!view.enabled.includes('work') || !view.enabled.includes(feature))
-    return <p class="th-muted">กรุณาเปิดงานของฉันและฟีเจอร์นี้ในการตั้งค่าห้อง</p>;
+    return <p class="th-muted">กรุณาเปิดงานของฉันและเครื่องมือนี้ในตั้งค่าห้อง</p>;
   const planning = feature === 'workload';
   const current = resourceWeek(today);
   const week = !selected || (planning ? selected < current : selected > current) ? current : selected;

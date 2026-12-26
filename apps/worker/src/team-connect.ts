@@ -119,9 +119,9 @@ export function describeConnections(env: Env, sql: SqlStorage, house: string, vi
 // ---------- the admin's steps ----------
 export type ConnectReply =
   { ok: true; choices?: { id: string; label: string }[] } | { error: string; status: 400 | 403 | 404 | 409 | 503 };
-const forbidden = { error: 'เฉพาะผู้ดูแลห้องที่เปิดเครื่องมือนี้แล้วเท่านั้น', status: 403 } as const;
-const expired = { error: 'รายการหมดอายุ กดเชื่อมใหม่อีกครั้ง', status: 409 } as const;
-const failed = { error: 'ติดต่อผู้ให้บริการไม่สำเร็จ ลองใหม่อีกครั้ง', status: 503 } as const;
+const forbidden = { error: 'ต้องเป็นผู้ดูแลห้องและเปิดเครื่องมือนี้ก่อน', status: 403 } as const;
+const expired = { error: 'รายการหมดอายุ กดเชื่อมใหม่', status: 409 } as const;
+const failed = { error: 'ติดต่อผู้ให้บริการไม่ได้ ลองอีกครั้ง', status: 503 } as const;
 
 /** A team administrator of a room where the tool is on. */
 export function mayConnect(host: TeamHost, zone: string, uid: string, provider: TeamConnector) {

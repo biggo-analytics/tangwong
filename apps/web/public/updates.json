@@ -1,5 +1,18 @@
 [
   {
+    "id": "clearer-thai-prompts",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "อ่านคำแนะนำและข้อความเตือนได้ง่ายขึ้น",
+      "บอกให้ชัดว่าใครได้ยินเสียงหรืออ่านแชทได้ อธิบายผลก่อนโอนบ้านหรือลบข้อมูล และแนะนำวิธีลองใหม่เมื่อส่งข้อความหรือเชื่อมต่อไม่ได้"
+    ],
+    "en": [
+      "Clearer Thai prompts and alerts",
+      "See who can hear you or read a chat, what happens when you transfer a house or erase your data, and how to retry a failed message or connection."
+    ]
+  },
+  {
     "id": "meeting-audio-room-performance",
     "day": null,
     "kind": "improved",

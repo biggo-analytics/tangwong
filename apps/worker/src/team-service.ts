@@ -154,7 +154,7 @@ export async function teamRequest(
       // A suspended switch may be retained or removed, never added. No await before the write.
       const added = a.enabled.filter((f) => !p.enabled.includes(f));
       if (plan.full && added.length)
-        return { status: 403, error: 'ใช้ห้องโครงการครบแล้ว โปรดปิดเครื่องมือในห้องอื่นหรือเปลี่ยนแพ็กเกจ' };
+        return { status: 403, error: 'ใช้ห้องโครงการครบแล้ว ปิดเครื่องมือทั้งหมดในห้องอื่นหรือเปลี่ยนแพ็กเกจ' };
       if (added.some((f) => !plan.features.includes(f))) return { status: 403, error: 'แพ็กเกจของบ้านยังไม่รวมเครื่องมือนี้' };
     }
     if (a.kind === 'automation' && (!ctx.admin || !validAutomationRoute(a.action, entry.destinations)))
@@ -191,7 +191,7 @@ export async function teamRequest(
       }
       return true;
     });
-    if (!saved) return invalid('พื้นที่โครงการเต็มแล้ว โปรดนำข้อมูลที่ไม่ใช้แล้วออก');
+    if (!saved) return invalid('พื้นที่โครงการเต็ม ลบข้อมูลที่ไม่ใช้ก่อน');
     if (ended.length) host.connectionsChanged?.();
     host.changed(zone, [...new Set([...ctx.members, ...peopleOf(next, ctx.owner)])], p.revision + 1);
     if (plan && a.kind === 'configure' && !p.enabled.length !== !next.enabled.length) host.capacityChanged?.(zone);
@@ -224,13 +224,12 @@ export async function teamRequest(
       )
       .toArray().length
   )
-    return { status: 409, error: 'กำลังตรวจการเปลี่ยนแปลงจากต้นทาง โปรดรอสักครู่' };
+    return { status: 409, error: 'กำลังตรวจข้อมูลจากต้นทาง รอสักครู่' };
   const since = ctx.now - (read ? 5000 : 60_000);
   const recent = sql
     .exec('SELECT 1 FROM team_receipts WHERE zone=? AND provider=? AND event=? AND at>?', zone, provider, key, since)
     .toArray();
-  if (recent.length)
-    return { status: 409, error: read ? 'เพิ่งโหลดข้อมูล โปรดรอสักครู่' : 'เพิ่งส่งรายการนี้ โปรดตรวจปลายทางก่อนส่งซ้ำ' };
+  if (recent.length) return { status: 409, error: read ? 'เพิ่งโหลดข้อมูล โปรดรอสักครู่' : 'เพิ่งส่งรายการนี้ ตรวจปลายทางก่อนส่งซ้ำ' };
   let token = '';
   const saved = host.transaction(() => {
     if (!record(sql, zone, p, action.op, ctx)) return false;

@@ -204,7 +204,7 @@ function withMapVote(s: SocialState): SocialState {
 }
 
 const unavailable = 'รายการนี้หมดเวลาแล้ว หรือคุณไม่มีสิทธิ์จัดการ';
-const full = 'รายการเต็มแล้ว ลองใหม่ภายหลังหรือลบรายการเก่าก่อน';
+const full = 'รายการเต็ม ลบรายการเก่าหรือลองใหม่ภายหลัง';
 export function applySocial(state: SocialState, a: SocialAction, ctx: ActivityContext): SocialState | string {
   const { uid, name, now } = ctx;
   const s = tickSocial(state, now);
@@ -217,8 +217,7 @@ export function applySocial(state: SocialState, a: SocialAction, ctx: ActivityCo
       const table = ctx.tables.find((t) => t.table === a.table);
       if (!table || table.live || a.target > table.seats || seatsNeeded({ uid, target: a.target }, table) === 0)
         return 'เลือกวงที่ยังมีที่ว่างและยังไม่เริ่มเกม';
-      if (s.invites.some((i) => i.table === a.table || i.uid === uid))
-        return 'มีคำชวนอยู่แล้ว รอให้หมดเวลาหรือยกเลิกคำชวนเดิมก่อน';
+      if (s.invites.some((i) => i.table === a.table || i.uid === uid)) return 'มีคำชวนอยู่แล้ว ยกเลิกหรือรอให้หมดเวลาก่อน';
       const invite = { ...by, table: a.table, target: a.target, until: now + 5 * 60_000 };
       return { ...s, serial, invites: [invite, ...s.invites] };
     }
@@ -267,7 +266,7 @@ export function applySocial(state: SocialState, a: SocialAction, ctx: ActivityCo
           poll.slots.some((t) => t.time > now && t.voters.length > slot.voters.length)
         )
           return 'ผู้สร้างเลือกเวลาที่มีคนว่างมากที่สุดได้';
-        if (!ctx.schedule?.(slot.time, poll.title)) return 'ยังลงนัดไม่ได้ ลองตรวจจำนวนรายการในปฏิทิน';
+        if (!ctx.schedule?.(slot.time, poll.title)) return 'เพิ่มนัดไม่ได้ ตรวจจำนวนรายการในปฏิทิน';
         return { ...s, polls: s.polls.filter((p) => p !== poll) };
       }
       if (slot.voters.includes(uid) === a.yes) return s;

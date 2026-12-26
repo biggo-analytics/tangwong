@@ -56,7 +56,7 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
             } catch is CancellationError {
                 return
             } catch {
-                message = "เข้าสู่ระบบไม่สำเร็จ กรุณาลองอีกครั้ง"
+                message = "เข้าสู่ระบบไม่สำเร็จ ลองอีกครั้ง"
             }
         }
     }

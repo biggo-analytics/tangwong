@@ -65,7 +65,7 @@ export function VoiceDraft({ media, privateMic, turn, onInsert, insertLabel }: P
       setPhase('ready');
     } catch {
       if (!mounted.current) return;
-      setNote('โหลดตัวถอดเสียงไม่ได้ ลองอีกครั้งหรือพิมพ์อัปเดตเอง');
+      setNote('โหลดตัวถอดเสียงไม่ได้ ลองใหม่หรือพิมพ์เอง');
       setPhase('off');
     }
   }
@@ -86,8 +86,8 @@ export function VoiceDraft({ media, privateMic, turn, onInsert, insertLabel }: P
     const finish = (failed: boolean) => {
       session.current = null;
       setPhase('ready');
-      if (failed) setNote('ถอดเสียงสะดุด ตรวจร่างที่ได้แล้วลองอีกครั้ง');
-      else if (!heard) setNote('ไม่ได้ยินคำพูด ลองพูดใกล้ไมค์อีกครั้ง');
+      if (failed) setNote('ถอดเสียงสะดุด ตรวจร่างแล้วลองใหม่');
+      else if (!heard) setNote('ไม่ได้ยินเสียงพูด ลองพูดใกล้ไมค์');
     };
     try {
       session.current = dictate(
@@ -115,9 +115,11 @@ export function VoiceDraft({ media, privateMic, turn, onInsert, insertLabel }: P
     const text = (from === to ? draft : draft.slice(from, to)).trim();
     if (!text) return;
     if (!onInsert(text, field))
-      return setNote(standup ? 'ข้อความรวมเกิน 300 ตัวอักษร เลือกบางส่วนในร่างหรือย่อก่อนเพิ่ม' : 'ข้อความยาวเกินไป โปรดเลือกบางส่วน');
+      return setNote(
+        standup ? 'ข้อความรวมเกิน 300 ตัวอักษร ย่อร่างหรือเลือกเฉพาะส่วนที่จะเพิ่ม' : 'ข้อความยาวเกินไป เลือกเฉพาะส่วนที่จะเพิ่ม',
+      );
     setDraft(from === to ? '' : (draft.slice(0, from) + draft.slice(to)).trim());
-    setNote('เพิ่มในแบบฟอร์มแล้ว ตรวจทานก่อนส่ง');
+    setNote('เพิ่มในแบบฟอร์มแล้ว ตรวจร่างก่อนส่ง');
   }
 
   return (
@@ -129,10 +131,10 @@ export function VoiceDraft({ media, privateMic, turn, onInsert, insertLabel }: P
             เตรียมถอดเสียง
           </button>
         ) : phase === 'loading' ? (
-          <span role="status">กำลังเตรียมตัวถอดเสียง {progress > 0 && `· ${progress} MB`}</span>
+          <span role="status">กำลังเตรียมถอดเสียง {progress > 0 && `· ${progress} MB`}</span>
         ) : busy ? (
           <button type="button" class="btn sm primary" disabled={phase === 'ending'} onClick={stop}>
-            {phase === 'live' ? 'หยุดถอดเสียง' : 'กำลังจบร่าง…'}
+            {phase === 'live' ? 'หยุดถอดเสียง' : 'กำลังถอดเสียงช่วงท้าย…'}
           </button>
         ) : (
           <button type="button" class="btn sm" disabled={turn === null || !mic} onClick={start}>
@@ -146,20 +148,20 @@ export function VoiceDraft({ media, privateMic, turn, onInsert, insertLabel }: P
             : phase === 'off'
               ? 'โหลดครั้งแรก 57 MB'
               : turn === null
-                ? 'เริ่มได้เมื่อถึงตาคุณ'
+                ? 'เริ่มได้เมื่อถึงคิวคุณ'
                 : !mic
                   ? media?.mic.value
-                    ? 'อ่านเสียงจากไมค์ไม่ได้'
+                    ? 'รับเสียงจากไมค์ไม่ได้'
                     : 'เปิดไมค์ประชุมก่อน'
                   : media?.pushToTalk.value
                     ? 'กดค้างเพื่อพูดตามปกติ'
-                    : 'พร้อมเมื่อคุณกดเริ่ม'}
+                    : 'พร้อมถอดเสียง'}
         </small>
       </div>
       {(busy || draft) && (
         <>
           <label>
-            ร่างส่วนตัว · {busy ? 'เฉพาะคุณที่เห็น' : 'เลือกส่วนที่ต้องการก่อนเพิ่ม · ร่างหายเมื่อปิดแผง'}
+            ร่างส่วนตัว · {busy ? 'เฉพาะคุณที่เห็น' : 'เลือกข้อความที่จะเพิ่ม · ปิดแผงแล้วร่างจะหาย'}
             <textarea
               ref={editor}
               rows={4}
@@ -202,7 +204,7 @@ export function VoiceDraft({ media, privateMic, turn, onInsert, insertLabel }: P
       )}
       {note && <span role="status">{note}</span>}
       <small>
-        ถอดในเครื่อง ไม่ส่งเสียงให้ Paxa Labs
+        ถอดเสียงในเครื่อง ไม่ส่งเสียงให้ Paxa Labs
         {standup ? ' · บันทึกแล้วทั้งบ้านเห็นข้อความ' : privateMic ? ' · ไมค์ส่วนตัว' : ' · ผู้ร่วมประชุมยังได้ยินตามปกติ'}
         <br />
         <a href="https://paxalabs.com/models/paxa-poopeyasr" target="_blank" rel="noopener noreferrer">

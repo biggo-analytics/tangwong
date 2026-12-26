@@ -50,7 +50,7 @@ export interface Project {
 
 export const DENIED = 'ไม่มีสิทธิ์เข้าถึงรายการนี้';
 export const DISABLED = 'ผู้ดูแลห้องยังไม่ได้เปิดฟีเจอร์นี้';
-export const CONFLICT = 'ข้อมูลเปลี่ยนแล้ว โปรดตรวจข้อมูลล่าสุดก่อนบันทึก';
+export const CONFLICT = 'ข้อมูลเปลี่ยนแล้ว ตรวจข้อมูลล่าสุดก่อนบันทึก';
 export function initialProject(): Project {
   return {
     revision: 0,
@@ -176,7 +176,7 @@ export function removeProjectMember(p: Project, uid: string, erase: boolean): Pr
   return next;
 }
 
-const missing = 'ไม่พบงานต้นทางในห้องนี้ โปรดโหลดข้อมูลอีกครั้ง';
+const missing = 'ไม่พบงานต้นทางในห้องนี้ โหลดข้อมูลใหม่';
 function linkSource(
   p: Project,
   ctx: ProjectContext,
@@ -196,7 +196,7 @@ function linkSource(
     const todo = ctx.todos().find((t) => t.id === Number(type));
     if (!todo || todo.done) return missing;
     original = todo.uid;
-    if (todo.assignee && todo.assignee !== owner) return 'กรุณาให้ผู้ที่ได้รับมอบหมายรับงานนี้';
+    if (todo.assignee && todo.assignee !== owner) return 'งานนี้ต้องให้ผู้ที่ได้รับมอบหมายกดรับ';
   } else {
     if (key === 'trello') url = ctx.data.trello?.cards.find((c) => c.id === type)?.url;
     else {
@@ -293,7 +293,7 @@ export function localChange(p: Project, a: LocalAction, ctx: ProjectContext): Pr
     case 'extra': {
       const extras = applyExtra(p.extras, a.action, ctx);
       if (typeof extras === 'string') return extras;
-      if (bytes(extras) > 800 * 1024) return 'ข้อมูลเต็ม โปรดลบรายการที่ไม่ใช้ก่อน';
+      if (bytes(extras) > 800 * 1024) return 'พื้นที่เต็ม ลบรายการที่ไม่ใช้ก่อน';
       if (a.action.kind !== 'remove') return { ...p, extras };
       const source = `support:${a.action.id}`;
       return {
@@ -321,7 +321,7 @@ export function localChange(p: Project, a: LocalAction, ctx: ProjectContext): Pr
   if (!enabled.includes('work')) return DISABLED;
   if (a.kind === 'create') {
     if (!members.includes(a.owner) || (!admin && uid !== a.owner)) return DENIED;
-    if (p.tasks.length >= 300) return 'โครงการมีงานครบ 300 รายการแล้ว โปรดลบงานที่ไม่ใช้';
+    if (p.tasks.length >= 300) return 'โครงการมีงานครบ 300 รายการแล้ว ลบงานที่ไม่ใช้ก่อน';
     const linked = a.source
       ? linkSource(p, ctx, a.source, a.owner)
       : { ...(a.url ? { url: a.url } : {}), original: undefined };
@@ -385,7 +385,7 @@ export function localChange(p: Project, a: LocalAction, ctx: ProjectContext): Pr
       if (a.status === 'done') {
         if (!a.result) return 'กรุณาระบุผลงานก่อนปิด';
         clearHelp();
-      } else if (!a.remaining || (a.status === 'blocked' && !a.blocker)) return 'กรุณาระบุงานที่เหลือและปัญหาหากมี';
+      } else if (!a.remaining || (a.status === 'blocked' && !a.blocker)) return 'ระบุงานที่เหลือและปัญหา (ถ้ามี)';
       // Status intervals come from the server. A repeated blocked report must not reset the clock.
       reportClocks(item, a.status, now);
       if (

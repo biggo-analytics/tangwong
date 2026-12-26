@@ -143,7 +143,7 @@ async function sendLine({ to, token }: NonNullable<TeamRoute['line']>, text: str
   return status === 200;
 }
 
-const uncertain = 'ยังยืนยันผลไม่ได้ โปรดตรวจปลายทางก่อนส่งซ้ำ';
+const uncertain = 'ยังยืนยันผลไม่ได้ ตรวจปลายทางก่อนส่งซ้ำ';
 /** Check publication rights synchronously before the first request and again after any preflight I/O. */
 export async function runProvider(
   secret: TeamSecrets,

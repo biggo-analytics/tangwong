@@ -78,7 +78,7 @@ export function DisplayOptions({ hideLanguage = false }: { hideLanguage?: boolea
         <div class="install-guide">
           <p>
             {t(
-              'หากใช้บัญชีในเครื่อง ให้ผูกบัญชีก่อนติดตั้ง แล้วลงชื่อเข้าใช้ด้วยบัญชีเดิมในแอป',
+              'ถ้าใช้บัญชีในเครื่อง ให้ผูกบัญชีก่อนติดตั้ง แล้วใช้บัญชีเดิมเข้าแอป',
               'Using a guest profile? Link a sign-in before installing, then sign in with that account in the app.',
             )}
           </p>
@@ -92,7 +92,7 @@ export function DisplayOptions({ hideLanguage = false }: { hideLanguage?: boolea
           </p>
           <p class="fine">
             {t(
-              'บน iOS 16.4 ขึ้นไป เปิดแอปจากไอคอนแล้วเปิดแจ้งเตือนที่รูประฆังในบ้านได้ หากมีตัวเลือกนี้',
+              'iOS 16.4 ขึ้นไป เปิดแอปจากหน้าจอโฮม แล้วกดรูประฆังในบ้านเพื่อเปิดแจ้งเตือนถ้ามี',
               'On iOS 16.4 or later, launch from the Home Screen and enable notifications from the house bell if available.',
             )}
           </p>
@@ -106,7 +106,7 @@ export function DisplayOptions({ hideLanguage = false }: { hideLanguage?: boolea
           <h3>{t('เบราว์เซอร์อื่น', 'Other browsers')}</h3>
           <p>
             {t(
-              'เปิดเมนูเบราว์เซอร์ แล้วเลือก “ติดตั้งแอป” หรือ “เพิ่มลงในหน้าจอหลัก” หากมีตัวเลือกนี้',
+              'ในเมนูเบราว์เซอร์ เลือก “ติดตั้งแอป” หรือ “เพิ่มลงในหน้าจอหลัก” ถ้ามี',
               'Open the browser menu and choose Install app or Add to Home screen if available.',
             )}
           </p>

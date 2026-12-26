@@ -53,7 +53,7 @@ export function Transcript({ house, sum, onPick }: Pick<Props, 'house' | 'onPick
       </summary>
       {open && (
         <>
-          {!lines.length && <p>ยังไม่พบบทถอดเสียงในช่วงเวลานี้จากส่วนที่โหลด</p>}
+          {!lines.length && <p>ยังไม่พบบทถอดเสียงในช่วงเวลานี้จากข้อมูลที่โหลดแล้ว</p>}
           <div class="su-acts">
             {house.moreTranscript.value && (
               <button type="button" class="btn sm" onClick={() => house.loadTranscript()}>
@@ -146,8 +146,8 @@ function CatchUp({ house, onPick }: Pick<Props, 'house' | 'onPick'>) {
             </select>
           </label>
           <small>
-            {house.speechMode.value === 'local' ? 'เครื่องนี้ถอดเสียงแล้วส่งข้อความ' : 'ส่งเสียงไมค์ไปถอดบนคลาวด์'}{' '}
-            คนในห้องนี้อ่านย้อนหลังได้ 90 วัน ไม่เก็บไฟล์เสียง ตรวจคำที่ถอดก่อนแชร์ต่อ
+            {house.speechMode.value === 'local' ? 'เครื่องนี้ถอดเสียงแล้วส่งข้อความ' : 'ส่งเสียงจากไมค์ไปถอดบนคลาวด์'}{' '}
+            คนในห้องอ่านย้อนหลังได้ 90 วัน ไม่เก็บไฟล์เสียง ตรวจข้อความก่อนแชร์
           </small>
         </>
       )}
@@ -159,7 +159,7 @@ function CatchUp({ house, onPick }: Pick<Props, 'house' | 'onPick'>) {
           <option value="30">30 นาที</option>
         </select>
       </label>
-      <small>จัดกลุ่มจากคำสำคัญใน 40 ข้อความล่าสุดที่โหลดแล้ว</small>
+      <small>จัดกลุ่มตามคำสำคัญจาก 40 ข้อความล่าสุดที่โหลดไว้</small>
       {!groups.length && <p>ยังไม่มีข้อความในช่วงนี้</p>}
       {groups.map(([label, messages]) => (
         <details open={label !== 'บทสนทนา'}>
@@ -171,7 +171,7 @@ function CatchUp({ house, onPick }: Pick<Props, 'house' | 'onPick'>) {
       ))}
       {open.length > 0 && (
         <details open>
-          <summary>วาระและงานที่ยังเปิดอยู่ · {open.length}</summary>
+          <summary>วาระและงานที่ยังไม่เสร็จ · {open.length}</summary>
           {open.map((item) => (
             <p key={item.id}>
               {item.who && `${item.who} · `}
@@ -251,9 +251,7 @@ function RoomTools({ house, media, onPick }: Props) {
           ) : (
             <>
               <small>
-                {guide
-                  ? 'ระหว่างแชร์จอ ปักเวลาแล้วเพิ่มคำอธิบายทีละขั้น ไม่บันทึกภาพ'
-                  : 'พูดว่า “ขอสิทธิ์ จากนั้นทดสอบ แล้วค่อยเปิดใช้” เพื่อร่างแผนผัง'}
+                {guide ? 'ปักเวลาขณะแชร์จอ แล้วอธิบายทีละขั้น ระบบไม่บันทึกภาพ' : 'ลองพูดว่า “ขอสิทธิ์ จากนั้นทดสอบ แล้วค่อยเปิดใช้”'}
               </small>
               {guide && media.share.value && (
                 <button
@@ -302,10 +300,10 @@ function RoomTools({ house, media, onPick }: Props) {
                 )
               ) : (
                 <span role="status">
-                  แชทรองรับ {MAX_STEPS} ขั้นตอนและ {CHAT_TEXT_MAX} ตัวอักษร รวมป้ายและตัวคั่น ลองย่อหรือคัดลอกแทน
+                  แชทส่งได้ไม่เกิน {MAX_STEPS} ขั้นตอนและ {CHAT_TEXT_MAX} ตัวอักษร รวมป้ายและตัวคั่น ย่อข้อความหรือคัดลอกแทน
                 </span>
               )}
-              <small>ตรวจข้อมูลก่อนส่ง ผู้เข้าห้องภายหลังจะเห็นในแชทด้วย{guide ? '' : ' แผนผังจะแสดงบนไวท์บอร์ด'}</small>
+              <small>ตรวจข้อความก่อนส่ง คนที่เข้าทีหลังอ่านย้อนหลังได้{guide ? '' : ' แผนผังจะแสดงบนไวท์บอร์ด'}</small>
               <button
                 type="button"
                 class="btn sm primary"

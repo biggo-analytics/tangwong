@@ -2638,7 +2638,7 @@ export class SpaceDO extends DurableObject<Env> {
       .then((ok) =>
         ok
           ? this.afterPictureCheck(ws, m)
-          : this.send(ws, { v: 1, t: 'activity.error', message: 'รูปของตัวเลือกใช้ไม่ได้ ลองอัปโหลดใหม่' }),
+          : this.send(ws, { v: 1, t: 'activity.error', message: 'ใช้รูปนี้ไม่ได้ ลองอัปโหลดใหม่' }),
       );
   }
 
@@ -2683,7 +2683,7 @@ export class SpaceDO extends DurableObject<Env> {
       m.action.share &&
       !this.fileTarget(me.uid, { ch: m.action.ch })
     )
-      return this.send(ws, { v: 1, t: 'activity.error', message: 'แชร์การ์ดเข้าห้องแชทนี้ไม่ได้ ลองปิดตัวเลือกแชร์การ์ด' });
+      return this.send(ws, { v: 1, t: 'activity.error', message: 'แชร์การ์ดในห้องนี้ไม่ได้ ลองปิดการแชร์การ์ด' });
     const next =
       m.t === 'social'
         ? applySocial(this.activityState('social'), m.action, ctx)
@@ -2692,7 +2692,7 @@ export class SpaceDO extends DurableObject<Env> {
           : applyLife(this.activityState('life'), m.action, ctx);
     if (typeof next === 'string') return this.send(ws, { v: 1, t: 'activity.error', message: next });
     if (new TextEncoder().encode(JSON.stringify(next)).length > 512 * 1024)
-      return this.send(ws, { v: 1, t: 'activity.error', message: 'พื้นที่กิจกรรมเต็มแล้ว กรุณาลบรายการเก่าก่อน' });
+      return this.send(ws, { v: 1, t: 'activity.error', message: 'พื้นที่กิจกรรมเต็ม ลบรายการเก่าก่อน' });
     this.saveActivity(area, next, now);
     if (
       m.t === 'social' &&
@@ -5443,7 +5443,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (!sub) return { ok: false, code: 'no_push' };
     const status = await this.deliver(
       sub,
-      this.pushPayload('test', 'ทดสอบแจ้งเตือน: เห็นข้อความนี้แปลว่าเครื่องนี้จะได้รับแจ้งเตือนจากบ้านนี้'),
+      this.pushPayload('test', 'ทดสอบแจ้งเตือนสำเร็จ เครื่องนี้รับแจ้งเตือนจากบ้านนี้ได้'),
       PUSH_TTL_TEST_S,
     );
     return status >= 200 && status < 300 ? { ok: true, status } : { ok: false, code: 'push_failed', status };

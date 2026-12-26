@@ -518,7 +518,7 @@ export function ShareView(props: {
         aria-label="ปากกา"
         aria-pressed={pen}
         disabled={!allowed || !ready}
-        title={allowed ? 'วาดบนจอที่แชร์ (Esc เพื่อเลิกวาด)' : 'ผู้แชร์ปิดการวาดของคนอื่นอยู่'}
+        title={allowed ? 'วาดบนจอที่แชร์ กด Esc เพื่อหยุดวาด' : 'ผู้แชร์ไม่อนุญาตให้วาด'}
         onClick={() => setPen(!pen)}
       >
         <Icon name="pen" />
@@ -530,7 +530,7 @@ export function ShareView(props: {
             type="button"
             class="btn xs"
             aria-pressed={mode === 'laser'}
-            title="เส้นหายตามปลายปากกา"
+            title="เส้นจางตามปลายปากกา"
             onClick={() => setMode('laser')}
           >
             เลเซอร์
@@ -539,7 +539,7 @@ export function ShareView(props: {
             type="button"
             class="btn xs"
             aria-pressed={mode === 'pen'}
-            title="เส้นค้างราว 5 วินาทีแล้วค่อยจาง"
+            title="เส้นจางหายภายใน 5 วินาทีหลังยกปากกา"
             onClick={() => setMode('pen')}
           >
             เส้นค้าง
@@ -567,7 +567,7 @@ export function ShareView(props: {
           type="button"
           class="btn xs"
           aria-pressed={fpOn}
-          title="แชร์แท็บนี้อยู่: วาดได้ทั้งหน้า (ถ้าแชร์แท็บอื่น ให้ปิด)"
+          title="เปิดเมื่อแชร์แท็บนี้เท่านั้น ถ้าแชร์แท็บอื่นให้ปิด"
           onClick={() => setFpOn(!fpOn)}
         >
           วาดทั้งหน้า
@@ -591,7 +591,7 @@ export function ShareView(props: {
   );
   const hint = pen && (
     <div class={`shv-hint${eff.full ? ' fp' : ''}`} role="status">
-      ลากเมาส์ที่ไหนก็ได้เพื่อวาด · Esc เพื่อเลิก
+      ลากเพื่อวาดได้ทั่วหน้า · กด Esc เพื่อหยุดวาด
     </div>
   );
   // The fixed app root forms a stacking context. Keep the page ink and tools inside it so the dock can stay above them.

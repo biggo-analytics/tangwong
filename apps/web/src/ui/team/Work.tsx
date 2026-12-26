@@ -248,7 +248,7 @@ function Cards(props: Panel & { items: TeamTask[]; board?: boolean }) {
   const active = move && items.find((t) => t.id === move.task.id && t.updated === move.task.updated);
   return (
     <>
-      <small>ลากการ์ดไปยังสถานะใหม่แล้วบันทึกผล หรือกดรายงานผลบนการ์ด</small>
+      <small>ลากการ์ดไปสถานะใหม่แล้วบันทึกผล หรือกด “รายงานผล” บนการ์ด</small>
       {active && move && (
         <Report
           key={`${active.id}:${move.status}`}
@@ -293,7 +293,7 @@ function Morning(props: Panel) {
   return (
     <div class="th-stack">
       <Intake {...props} />
-      <p>งานใหม่อยู่ในแผนวันนี้แล้ว เลือกงานค้างที่จะทำต่อโดยคงกำหนดส่งเดิม</p>
+      <p>งานใหม่อยู่ในแผนวันนี้แล้ว เลือกงานค้างมาทำต่อได้โดยไม่เปลี่ยนกำหนดส่ง</p>
       {list.map((t) => (
         <label key={t.id} class="th-card">
           <span class="th-row">
@@ -355,8 +355,8 @@ export function Work(props: Panel & { mode: 'morning' | 'evening' | 'help' | 'wo
   return (
     <div class="th-stack">
       {mode === 'work' && <Intake {...props} />}
-      {mode === 'help' && <p>เจ้าของงานขอคนช่วยได้จากการ์ดงาน ผู้รับช่วยไม่ได้เป็นเจ้าของงานแทน</p>}
-      {mode === 'evening' && <p>ทบทวนงานที่เปิดอยู่และงานที่ปิดวันนี้ ตรวจผลและสิ่งที่ต้องทำต่อก่อนส่งสรุป</p>}
+      {mode === 'help' && <p>เจ้าของงานขอคนช่วยได้จากการ์ดงาน และยังเป็นผู้รับผิดชอบ</p>}
+      {mode === 'evening' && <p>ตรวจงานที่ยังเปิดและงานที่ปิดวันนี้ พร้อมผลและขั้นตอนถัดไปก่อนส่งสรุป</p>}
       <div class="th-bar">
         <div class="th-row">
           <button type="button" class="th-btn" aria-pressed={mine} onClick={() => setMine(true)}>

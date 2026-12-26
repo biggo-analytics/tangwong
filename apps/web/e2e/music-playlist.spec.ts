@@ -37,7 +37,7 @@ test('a pasted playlist link adds the whole playlist, a video inside one adds on
   // a playlist YouTube will not show: a plain note, nothing added
   await box(a).fill('https://www.youtube.com/playlist?list=PLprivate00123');
   await panel(a).getByRole('button', { name: '+ เพิ่มเข้าคิว' }).click();
-  await expect(panel(a).locator('.mu-note')).toContainText('อ่านเพลย์ลิสต์นี้ไม่ได้');
+  await expect(panel(a).locator('.mu-note')).toContainText('อ่านเพลย์ลิสต์ไม่ได้');
   await expect(panel(a).locator('.mu-qh')).toContainText('ต่อไป · 12 เพลง');
 
   // a long playlist: the queue takes 100, all in one go over several messages

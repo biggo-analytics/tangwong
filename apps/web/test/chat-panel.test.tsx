@@ -32,7 +32,7 @@ it('opens the list on phones, hides restricted rooms on revocation and docks bot
   act(() => render(<ChatPanel house={house} members={[]} staff={false} onClose={vi.fn()} onSent={vi.fn()} />, host));
   expect(host.querySelector('.chat-conv')).toBeNull();
   // anyone may make an open room; the settings gear stays for staff and the room's maker
-  expect(host.querySelector('[aria-label="สร้างห้องแชต"]')).not.toBeNull();
+  expect(host.querySelector('[aria-label="สร้างห้องแชท"]')).not.toBeNull();
   const room = [...host.querySelectorAll<HTMLButtonElement>('.citem')].find((b) => b.textContent?.includes('ทีม'))!;
   act(() => room.click());
   expect(house.viewing).toBe('room:7');

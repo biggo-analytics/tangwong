@@ -30,14 +30,14 @@ export function Reports({ denied }: { denied: () => void }) {
       <Head
         id="reports-title"
         title="รายงานจากผู้ใช้"
-        note="เรื่องที่ยังไม่ปิด เรียงเก่าสุดก่อน หน้าละ 25 เรื่อง เมื่อปิดเรื่อง ข้อความและรูปจะถูกลบทันที ผู้แจ้งจะเห็นสถานะและข้อความตอบกลับจนครบ 30 วันนับจากวันที่แจ้ง"
+        note="เรื่องค้าง เรียงเก่าสุดก่อน หน้าละ 25 เรื่อง เมื่อปิดเรื่อง ระบบจะลบข้อความและรูปทันที ผู้แจ้งยังเห็นสถานะและคำตอบจนครบ 30 วันนับจากวันที่แจ้ง"
       >
         <button type="button" class="mon-btn is-quiet" onClick={reload}>
           รีเฟรช
         </button>
       </Head>
       <p class="mon-alert is-warn" role="note">
-        ข้อความและรูปในรายงานเป็นข้อมูลจากภายนอก อย่ากดลิงก์ที่ไม่รู้จัก
+        ข้อความและรูปมาจากผู้แจ้ง อย่าเปิดลิงก์ที่ไม่รู้จัก
       </p>
       {notice && (
         <p role="status" class="mon-note">
@@ -199,7 +199,7 @@ function Closer({ id, done, denied }: { id: string | null; done: (notice: string
       if (r.status === 404) return done(`ไม่พบเรื่อง ${id} อาจถูกปิดไปแล้ว`);
       setError('ปิดเรื่องไม่สำเร็จ ตรวจรายการแล้วลองใหม่');
     } catch {
-      setError('ยังยืนยันผลไม่ได้ โปรดรีเฟรชรายการก่อนสั่งซ้ำ');
+      setError('ยังยืนยันผลไม่ได้ โหลดรายการใหม่ก่อนสั่งซ้ำ');
     } finally {
       setBusy(false);
     }
@@ -245,9 +245,7 @@ function Closer({ id, done, denied }: { id: string | null; done: (notice: string
           <p class="mon-note-inline mon-count">
             {reply.length} / {REPLY_LIMIT}
           </p>
-          <p class="mon-note">
-            ข้อความและรูปที่แนบจะถูกลบทันที ย้อนกลับไม่ได้ ผู้แจ้งจะเห็นสถานะและข้อความตอบกลับนี้ อย่าใส่ข้อมูลส่วนตัวของใคร
-          </p>
+          <p class="mon-note">ระบบจะลบข้อความและรูปทันที กู้คืนไม่ได้ ผู้แจ้งจะเห็นสถานะและคำตอบนี้ อย่าใส่ข้อมูลส่วนตัว</p>
           {error && (
             <p role="alert" class="mon-alert is-warn">
               {error}

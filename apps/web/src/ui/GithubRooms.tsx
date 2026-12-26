@@ -16,7 +16,7 @@ export { FeedCardRow } from './FeedCard';
 // which of them the room hears from and what each one reports.
 
 const short = (repo: string) => repo.split('/')[1] ?? repo;
-const LEVEL_TEXT: Record<FeedLevel, string> = { off: 'ปิด', fail: 'เฉพาะที่ล้ม', all: 'ทุกอย่าง' };
+const LEVEL_TEXT: Record<FeedLevel, string> = { off: 'ปิด', fail: 'เฉพาะที่ไม่ผ่าน', all: 'ทุกอย่าง' };
 const BRANCH_TEXT: Record<FeedConfig['branches'], [string, string]> = {
   'main-prs': ['main + PR', 'main และทุก PR'],
   main: ['เฉพาะ main', ''],
@@ -27,7 +27,7 @@ const SWITCHES: ['pr' | 'review' | 'ciFail' | 'ciPass' | 'deploy' | 'push', stri
   ['review', 'รีวิว', 'อนุมัติ หรือขอให้แก้'],
   ['ciFail', 'CI ล้ม', ''],
   ['ciPass', 'CI ผ่าน', ''],
-  ['deploy', 'deploy', 'สำเร็จ หรือล้ม'],
+  ['deploy', 'deploy', 'สำเร็จหรือไม่สำเร็จ'],
   ['push', 'push ตรงเข้า branch', ''],
 ];
 const summary = (cfg: FeedConfig) =>
@@ -206,7 +206,7 @@ export function GithubRoomFeeds({ house, room }: { house: HouseSession; room: Ch
           value={rm.feeds.length ? 'รับจาก repo อื่น' : 'เพิ่ม repo'}
           icon="plus"
           items={left.map((r) => ({ id: r.repo, text: r.repo, on: false }))}
-          empty={gh.repos.length ? 'ทุก repo ของบ้านอยู่ในห้องนี้แล้ว' : 'เจ้าของบ้านเชื่อม GitHub ได้ที่ ตั้งค่าบ้าน'}
+          empty={gh.repos.length ? 'เพิ่มคลังโค้ดของบ้านครบแล้ว' : 'เจ้าของบ้านเชื่อม GitHub ได้ในการตั้งค่าบ้าน'}
           onPick={(repo) => house.send({ t: 'gh', action: { op: 'add', ch: room.id, repo } })}
         />
       )}
@@ -310,7 +310,7 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
       )}
       {gh.canConnect && !!offered.length && (
         <div class="ghoffer">
-          <p>repo ที่ GitHub ให้เพิ่มได้ ติ๊กที่ต้องการ</p>
+          <p>repo เลือกคลังโค้ดที่ต้องการเพิ่มจาก GitHub</p>
           {offered.map((repo) => (
             <label key={repo}>
               <input
@@ -425,7 +425,7 @@ export function FeedControls({ house }: { house: HouseSession }) {
           )}
         </fieldset>
       ) : (
-        <small>ผู้ดูแลห้องเป็นผู้เลือกว่าห้องนี้แสดงเรื่องไหน</small>
+        <small>ผู้ดูแลห้องเลือกได้ว่าจะแสดงเหตุการณ์ใด</small>
       )}
     </details>
   );

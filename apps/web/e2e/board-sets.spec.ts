@@ -216,7 +216,7 @@ test('chess set: the owner places it, A sits in the left chair and plays the bot
   await expect(bar).toBeVisible();
   await expect(bar.getByRole('button')).toHaveText(['ไว้หน้า', 'ไว้หลัง', 'ย้าย', 'ทำสำเนา', 'ลบ']);
   await bar.getByRole('button', { name: 'ลบ', exact: true }).click();
-  await expect(a.getByText('มีคนกำลังเล่นอยู่ที่โต๊ะนี้ ลบไม่ได้')).toBeVisible();
+  await expect(a.getByText('รอให้จบเกมก่อนลบโต๊ะนี้')).toBeVisible();
   await expect(cv).toHaveAttribute('data-decor', '1');
   await expect(a.locator('[data-decor-undo]')).toHaveCount(0);
   await a.getByRole('button', { name: 'เสร็จ' }).click();

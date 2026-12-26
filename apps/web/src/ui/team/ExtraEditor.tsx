@@ -72,7 +72,7 @@ export function SiteSettings({ site, submit }: { site?: OfficeSite; submit: Prop
   return (
     <details class="th-card">
       <summary>ตั้งค่าจุดอ้างอิงออฟฟิศ</summary>
-      <p class="th-muted">สมาชิกที่เปิดเช็กอินจะเห็นพิกัดออฟฟิศ ใช้พิกัดสถานที่ทำงานที่เผยแพร่ได้เท่านั้น</p>
+      <p class="th-muted">สมาชิกที่เปิดเช็กอินจะเห็นพิกัดนี้ ใช้เฉพาะพิกัดออฟฟิศที่เผยแพร่ได้</p>
       <form
         class="th-stack"
         autoComplete="off"
@@ -150,7 +150,7 @@ function LocalCheck({ site }: { site: OfficeSite }) {
   return (
     <details class="th-card">
       <summary>ตรวจระยะจากออฟฟิศในเครื่องนี้ (เลือกได้)</summary>
-      <p class="th-muted">กดตรวจเพื่อขอตำแหน่งครั้งเดียว ตั้งวงไม่ส่งผลตรวจหรือพิกัดของคุณไปยังเซิร์ฟเวอร์ และคุณยังเช็กอินได้หากไม่ให้สิทธิ์</p>
+      <p class="th-muted">ขอตำแหน่งครั้งเดียว ไม่ส่งพิกัดหรือผลตรวจไปยังเซิร์ฟเวอร์ ไม่อนุญาตก็เช็กอินได้</p>
       <p>
         จุดอ้างอิง {site.latE4 / 10000}, {site.lonE4 / 10000} · รัศมี {site.radius} เมตร
       </p>
@@ -162,7 +162,7 @@ function LocalCheck({ site }: { site: OfficeSite }) {
           const failed = () => {
             if (mounted.current) {
               setPending(false);
-              setStatus('อ่านตำแหน่งไม่ได้ โปรดตรวจสิทธิ์ของเบราว์เซอร์');
+              setStatus('อ่านตำแหน่งไม่ได้ ตรวจสิทธิ์ตำแหน่งในเบราว์เซอร์');
             }
           };
           setPending(true);
@@ -226,7 +226,7 @@ export function ExtraEditor({ feature: f, entry, submit, close, view, draft: pre
           if (busy || stale) return;
           const input = safeParse(ExtraDraftSchema, draftOf(f, new FormData(e.currentTarget)));
           if (!input.success) {
-            setError('ตรวจช่องที่จำเป็น ช่วงเวลา รหัส และลิงก์ HTTPS ที่ไม่มีชื่อผู้ใช้หรือรหัสผ่าน');
+            setError('ตรวจช่องที่ต้องกรอก เวลา และรหัส ใช้ลิงก์ HTTPS ที่ไม่มีชื่อผู้ใช้หรือรหัสผ่าน');
             return;
           }
           setBusy(true);
@@ -250,7 +250,7 @@ export function ExtraEditor({ feature: f, entry, submit, close, view, draft: pre
               : 'สมาชิกโครงการเห็นเมื่อบันทึก'}{' '}
           · ห้ามใส่ข้อมูลลับหรือข้อมูลส่วนบุคคล
         </p>
-        {prefill && <p class="th-muted">ตรวจแก้ร่างจากงานก่อนบันทึก ข้อความที่บันทึกจะแยกจากงานต้นทาง</p>}
+        {prefill && <p class="th-muted">ตรวจร่างก่อนบันทึก ข้อความจะแยกจากงานต้นทาง</p>}
         {!personalExtra(f) && (
           <label class="th-field">
             {titleLabels[f] ?? 'หัวข้อ'}
@@ -395,7 +395,7 @@ export function ExtraEditor({ feature: f, entry, submit, close, view, draft: pre
                 </button>
               </>
             ) : (
-              <small>ไม่ซ้อนกับนัดในปฏิทินโครงการ ตรวจเวลาว่างส่วนบุคคลแยกต่างหาก</small>
+              <small>ไม่ซ้อนกับนัดในโครงการ ตรวจเวลาว่างของแต่ละคนแยกอีกครั้ง</small>
             )}
           </div>
         )}
@@ -459,7 +459,7 @@ export function ExtraEditor({ feature: f, entry, submit, close, view, draft: pre
           </label>
         )}
         {stale ? (
-          <p role="alert">มีการแก้ไขรายการนี้จากอีกหน้าจอ กดยกเลิกแล้วเปิดข้อมูลล่าสุดก่อนบันทึก</p>
+          <p role="alert">รายการนี้เปลี่ยนจากอีกหน้าจอ กดยกเลิกแล้วเปิดใหม่ก่อนบันทึก</p>
         ) : (
           error && <p role="alert">{error}</p>
         )}

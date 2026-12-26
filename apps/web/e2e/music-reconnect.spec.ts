@@ -57,7 +57,7 @@ test('changing my character does not stop or reload my own music', async ({ brow
   await a.getByRole('button', { name: /^สถานะ:/ }).click();
   await a.getByRole('button', { name: /แต่งตัวละคร · เปลี่ยนชื่อ/ }).click();
   await a.getByRole('button', { name: 'บันทึก' }).click();
-  await expect(a.getByText('เปลี่ยนตัวละครแล้ว')).toBeVisible();
+  await expect(a.getByText('ทุกคนในบ้านเห็นตัวละครใหม่แล้ว')).toBeVisible();
   await a.waitForTimeout(3000);
 
   expect((await ytLog(a)).slice(before)).toEqual([]);

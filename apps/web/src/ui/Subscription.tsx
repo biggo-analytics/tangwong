@@ -256,7 +256,7 @@ function Overview({ view, busy, send, refresh, edit }: Actions & { refresh: () =
         <h3>{t('สิทธิ์เดิม · Full Option', 'Full Option · Existing house')}</h3>
         <p>
           {t(
-            'ทุกห้องเลือกใช้เครื่องมือได้ครบตามสิทธิ์และการตั้งค่าเดิม ไม่ต้องซื้อแพ็กเกจหรือต่ออายุ',
+            'ทุกห้องเลือกใช้เครื่องมือได้ครบตามสิทธิ์และการตั้งค่าเดิม ไม่ต้องซื้อหรือต่ออายุ',
             'All tools remain available in every room. Existing permissions and settings stay in place. No purchase or renewal needed.',
           )}
         </p>
@@ -287,7 +287,7 @@ function Overview({ view, busy, send, refresh, edit }: Actions & { refresh: () =
         {until && !next && (
           <p>
             {t(
-              'ถ้าไม่ได้ต่ออายุจะกลับไปใช้ Free ไม่มีการตัดเงินอัตโนมัติ',
+              'หากไม่ต่ออายุจะกลับไปใช้ Free ไม่มีการตัดเงินอัตโนมัติ',
               'Without renewal this house returns to Free. No automatic charges.',
             )}
           </p>

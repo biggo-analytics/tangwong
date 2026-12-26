@@ -8,18 +8,14 @@
   const say = (text) => {
     status.textContent = text;
   };
-  if (!state || !token) return say('ยกเลิกการเชื่อม Trello แล้ว ปิดแท็บนี้และกลับไปที่พื้นที่ทีม');
+  if (!state || !token) return say('ยกเลิกการเชื่อม Trello แล้ว ปิดแท็บนี้เพื่อกลับไปพื้นที่ทีม');
   fetch('/api/team/connect/trello', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ state, token }),
   })
     .then((res) =>
-      say(
-        res.ok
-          ? 'ยืนยันกับ Trello แล้ว ปิดแท็บนี้ กลับไปที่พื้นที่ทีมแล้วกด "เลือกบอร์ด"'
-          : 'เชื่อม Trello ไม่สำเร็จ ปิดแท็บนี้แล้วกดเชื่อมใหม่จากพื้นที่ทีม',
-      ),
+      say(res.ok ? 'ยืนยันกับ Trello แล้ว ปิดแท็บนี้แล้วกด “เลือกบอร์ด” ในพื้นที่ทีม' : 'เชื่อม Trello ไม่สำเร็จ ปิดแท็บนี้แล้วลองใหม่ในพื้นที่ทีม'),
     )
-    .catch(() => say('เชื่อม Trello ไม่สำเร็จ ตรวจการเชื่อมต่อแล้วกดเชื่อมใหม่'));
+    .catch(() => say('เชื่อม Trello ไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วลองอีกครั้ง'));
 })();

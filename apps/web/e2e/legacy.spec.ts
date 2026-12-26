@@ -150,7 +150,7 @@ test('the TV stools and the whisper chairs are seats: sit by a double click; the
   await expect(cv).toHaveAttribute('data-sitting', '1');
   await expect(cv).toHaveAttribute('data-zone', 'whisper');
   await expect(a.locator('.loc b')).toHaveText('ห้องกระซิบ');
-  await expect(a.locator('.locnear')).toContainText('คนข้างนอกไม่ได้ยิน');
+  await expect(a.locator('.locnear')).toContainText('คอลและโต๊ะเกมคุยข้ามห้องได้');
   await a.getByRole('button', { name: 'ล็อกห้อง' }).click();
   await expect(a.locator('.locnear')).toContainText('ล็อกแล้ว');
   // the other chair of the pair is a seat too, turned the other way

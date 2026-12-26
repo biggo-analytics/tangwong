@@ -78,7 +78,7 @@ for (const asTab of [false, true]) {
     expect((await box(pipB)).width).toBeLessThan(320);
     await pipB.getByRole('button', { name: 'ปากกา' }).click();
     await expect(pipB).toHaveClass(/drawing/);
-    await expect(b.getByText('ลากเมาส์ที่ไหนก็ได้เพื่อวาด')).toBeVisible();
+    await expect(b.getByText('ลากเพื่อวาดได้ทั่วหน้า · กด Esc เพื่อหยุดวาด')).toBeVisible();
     // it opens at about two thirds of the stage: part of the map stays visible
     const worldW = (await box(b.locator('.world'))).width;
     await expect.poll(async () => (await box(pipB)).width).toBeGreaterThan(worldW * 0.5);
@@ -102,7 +102,7 @@ for (const asTab of [false, true]) {
 
     // sharer: pen on. This page is the shared tab only when the browser says so (the fake share may be a screen)
     await pipA.getByRole('button', { name: 'ปากกา' }).click();
-    await expect(a.getByText('ลากเมาส์ที่ไหนก็ได้เพื่อวาด')).toBeVisible();
+    await expect(a.getByText('ลากเพื่อวาดได้ทั่วหน้า · กด Esc เพื่อหยุดวาด')).toBeVisible();
     const whole = surface.s === 'browser';
     if (whole) {
       const inkA = a.locator('.shv-ink.fp');

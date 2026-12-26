@@ -159,8 +159,8 @@ export type VoteView = ViewBase &
       }
   );
 
-const full = 'รายการเต็มแล้ว ลองใหม่ภายหลังหรือลบรายการเก่าก่อน';
-const unavailable = 'รายการนี้ปิดไปแล้ว หรือคุณไม่มีสิทธิ์จัดการ';
+const full = 'รายการเต็ม ลบรายการเก่าหรือลองใหม่ภายหลัง';
+const unavailable = 'รายการนี้ปิดแล้วหรือคุณไม่มีสิทธิ์จัดการ';
 const isClosed = (x: Base) => x.closedAt !== undefined;
 /** Two option names are the same when they differ only in case or in runs of spaces. */
 export const voteOptionKey = (name: string) =>

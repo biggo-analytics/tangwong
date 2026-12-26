@@ -65,7 +65,7 @@ export function DeskNote({
     if (!pending) return;
     const timer = setTimeout(() => {
       setPending(undefined);
-      toast('ยังยืนยันการส่งไม่ได้ ตรวจแชทส่วนตัวก่อนส่งซ้ำ');
+      toast('ยังไม่ยืนยันว่าส่งสำเร็จ ดูแชทส่วนตัวก่อนส่งซ้ำ');
     }, 10000);
     return () => clearTimeout(timer);
   }, [pending]);
@@ -107,7 +107,7 @@ export function DeskNote({
           <textarea
             rows={4}
             maxLength={300}
-            placeholder="ฝากคำถามหรือสิ่งที่อยากให้ช่วย ไม่เกิน 300 ตัวอักษร"
+            placeholder="ฝากคำถามหรือขอให้ช่วย (ไม่เกิน 300 ตัวอักษร)"
             disabled={!!pending}
             value={text}
             onInput={(e) => setText(e.currentTarget.value)}

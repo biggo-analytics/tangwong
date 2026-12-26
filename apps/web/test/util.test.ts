@@ -33,7 +33,7 @@ describe('api client', () => {
     );
     const err = await api.upload('abcdefghij', new File(['x'], 'a.txt')).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
-    expect(errorText(err)).toBe('พื้นที่ไฟล์ของบ้านเต็มแล้ว ลบไฟล์เก่าในแผงไฟล์ก่อนนะ');
+    expect(errorText(err)).toBe('พื้นที่ไฟล์ของบ้านเต็ม ลบไฟล์เก่าในแผงไฟล์ก่อน');
   });
 
   it('maps server errors to readable Thai and sends JSON with credentials', async () => {

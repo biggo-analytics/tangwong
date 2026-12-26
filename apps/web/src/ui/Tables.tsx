@@ -122,7 +122,7 @@ export function TableEditor(props: {
           ...(nameChanged ? { name: name.trim() } : {}),
           ...(rulesChanged ? { rules } : {}),
         });
-        toast(r.pending ? 'บันทึกแล้ว วงนี้กำลังเล่นอยู่ กติกาใหม่จะเริ่มตาหน้า' : 'บันทึกกติกาวงแล้ว');
+        toast(r.pending ? 'บันทึกแล้ว เริ่มใช้กติกาใหม่ตาหน้า' : 'บันทึกกติกาวงแล้ว');
       }
       props.onDone();
     } catch (e2) {
@@ -149,12 +149,12 @@ export function TableEditor(props: {
       </div>
       {!botsAllowed(rules) && (
         <p class="rnote">
-          <Icon name="shield" /> เล่นกับคนเท่านั้น ไม่มีใครเติมบอทได้ · บอทที่นั่งอยู่แล้วเล่นต่อ จนกว่าคนในวงให้ลุก
+          <Icon name="shield" /> เล่นกับคนเท่านั้น ไม่มีใครเติมบอทได้ · บอทเดิมเล่นต่อจนกว่าคนในวงให้ลุก
         </p>
       )}
       {t?.live && (
         <p class="rnote">
-          <Icon name="cards" /> วงนี้กำลังเล่นอยู่ บันทึกได้เลย กติกาใหม่จะเริ่มใช้ตาหน้า
+          <Icon name="cards" /> กำลังเล่นอยู่ บันทึกตอนนี้จะเริ่มใช้ตาหน้า
         </p>
       )}
       <footer class="rfoot">
@@ -207,7 +207,7 @@ export function RulesSheet({ t }: { t: TableSummary }) {
           </div>
         ))}
       </dl>
-      <p class="fine">เจ้าของบ้านหรือผู้ที่ได้สิทธิ์จัดวงเกมเป็นคนตั้งกติกาวง · ชิปไม่มีมูลค่าเป็นเงิน</p>
+      <p class="fine">เจ้าของบ้านหรือผู้มีสิทธิ์จัดวงเกมตั้งกติกาได้ · ชิปไม่มีมูลค่าเป็นเงิน</p>
     </div>
   );
 }
@@ -275,7 +275,7 @@ export function TablesModal(props: { open: boolean; onClose: () => void; houseId
       onClose={props.onClose}
       icon="gear"
       title={editing ? (current ? `แก้${current.name}` : `เปิดวง${editGame?.module.name ?? ''}ใหม่`) : 'จัดวงในบ้าน'}
-      sub={editing ? 'เลือกแล้วกดบันทึก ทุกคนในบ้านเห็นทันที' : 'เพิ่มวง ตั้งชื่อ และกำหนดเดิมพันของแต่ละวง'}
+      sub={editing ? 'เลือกแล้วกดบันทึก ทุกคนในบ้านเห็นทันที' : 'เพิ่มวง ตั้งชื่อ และกำหนดกติกาแต่ละวง'}
       size="sm"
     >
       {editing && editGame ? (
@@ -355,8 +355,7 @@ export function TablesModal(props: { open: boolean; onClose: () => void; houseId
             );
           })}
           <p class="fine">
-            <Icon name="shield" /> แก้กติการะหว่างเล่น จะเริ่มใช้ตาหน้า · ปิดวงได้ตอนไม่มีใครเล่นอยู่ ชิปของคนที่นั่งอยู่คืนเข้ากระเป๋าทั้งหมด ·
-            ชิปไม่มีมูลค่าเป็นเงิน
+            <Icon name="shield" /> แก้กติการะหว่างเล่นมีผลตาหน้า · ปิดวงได้เมื่อไม่มีใครเล่น ระบบคืนชิปทั้งหมดให้คนที่นั่งอยู่ · ชิปไม่มีมูลค่าเป็นเงิน
           </p>
         </div>
       )}

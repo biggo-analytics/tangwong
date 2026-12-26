@@ -148,7 +148,7 @@ it('keeps the draft after an echo timeout and never resends automatically', () =
     });
     expect(sentNotes()).toHaveLength(1);
     expect(box().value).toBe('รอยืนยัน');
-    expect(toasts.value.some((t) => t.text.includes('ยืนยันการแปะโน้ต'))).toBe(true);
+    expect(toasts.value.some((t) => t.text === 'ยังไม่ทราบว่าแปะสำเร็จไหม ดูรายการก่อนแปะซ้ำ')).toBe(true);
     submit();
     expect(sentNotes()).toHaveLength(2);
   } finally {

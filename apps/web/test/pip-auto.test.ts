@@ -106,7 +106,7 @@ it('can open manually when idle, with no automatic activation or dismissal', asy
   await act(async () => {
     await togglePip(props());
   });
-  expect(pip.document.body.textContent).toContain('คุยอยู่ด้วย 1 คน');
+  expect(pip.document.body.textContent).toContain('คุยกับอีก 1 คน');
   expect(pip.document.body.textContent).toContain('เปิดไมค์');
   expect(pip.setInterval).not.toHaveBeenCalled();
   expect(mediaKinds.map((kind) => media[kind].value)).toEqual([false, false, false]);

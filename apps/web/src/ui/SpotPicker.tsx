@@ -16,7 +16,7 @@ export function SpotPicker(props: {
       onClose={props.onClose}
       icon="cards"
       title="เล่นเกมอะไรดี"
-      sub="ที่ลานนี้เล่นได้หลายอย่าง เลือกเกมที่จะนั่งเล่น"
+      sub="เลือกเกมที่อยากเล่นในลานนี้"
       size="sm"
     >
       <div class="tpick spotpick">

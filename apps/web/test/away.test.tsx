@@ -99,7 +99,7 @@ it('puts what is about me first: mentions, replies, comments on my notes, then v
   expect(rows.filter((r) => r.mine).map((r) => r.key)).toEqual(['mention', 'reply', 'comments']);
   expect(rows[0]).toMatchObject({ title: 'มีคน @ ถึงคุณ 2 ครั้ง', sub: 'ตุ่น มด', target: { k: 'conv', ch: 0, id: 9 } });
   expect(rows[2]).toMatchObject({ title: 'ความคิดเห็นในโน้ตของคุณ 3', target: { k: 'note', id: 5 } });
-  expect(rows[3]).toMatchObject({ title: 'โหวตที่ยังไม่ได้โหวต 1 อัน', target: { k: 'tab', tab: 'poll' } });
+  expect(rows[3]).toMatchObject({ title: 'รอคุณโหวต 1 รายการ', target: { k: 'tab', tab: 'poll' } });
   expect(rows[3]?.sub).toContain('ปิด t');
   expect(rows[4]).toMatchObject({ title: 'นัดวง t86400000', sub: '"ป๊อกเด้ง" · ไป 2 คน', target: { k: 'events' } });
   expect(rows[5]).toMatchObject({ title: 'โน้ตใหม่บนบอร์ด 2', sub: 'มีรูป 1 · ปักหมุดใหม่ 1' });

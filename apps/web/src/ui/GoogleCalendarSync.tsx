@@ -40,13 +40,13 @@ export function GoogleCalendarSync({
       location.assign(url);
     } catch {
       setBusy(false);
-      toast('เชื่อมต่อไม่ได้ ลองเปิดแบบฟอร์ม Google Calendar แทน');
+      toast('เชื่อมต่อไม่ได้ ลองเพิ่มนัดผ่านแบบฟอร์ม Google Calendar');
     }
   };
   return (
     <details>
       <summary>เพิ่มลง Google Calendar</summary>
-      <p>บันทึกนัดนี้ครั้งเดียวลงปฏิทินของคุณ หากยกเลิกการจอง ให้ลบนัดในปฏิทินด้วย</p>
+      <p>เพิ่มนัดครั้งเดียว หากยกเลิกการจอง ต้องลบนัดในปฏิทินเอง</p>
       <button type="button" class="btn sm" disabled={busy} onClick={add}>
         {busy ? 'กำลังเชื่อมต่อ…' : 'เชื่อม Google และบันทึกนัด'}
       </button>{' '}

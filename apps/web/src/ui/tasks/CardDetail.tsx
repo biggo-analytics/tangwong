@@ -119,7 +119,7 @@ function WhoPick({ b, k }: { b: Board; k: Card }) {
         placeholder="ค้นหาสมาชิกบอร์ด"
         onPick={(m) => set(k.who.includes(m) ? k.who.filter((w) => w !== m) : [...k.who, m])}
       />
-      <p class="tk-hint">เลือกได้หลายคน คนที่ไม่อยู่ในบอร์ดต้องเชิญเข้าบอร์ดก่อน</p>
+      <p class="tk-hint">เลือกได้หลายคน ถ้ายังไม่อยู่ในบอร์ด ให้เชิญก่อน</p>
       {!k.who.includes(ME) && (
         <button type="button" class="btn sm" onClick={() => set([...k.who, ME])}>
           รับงานนี้เอง
@@ -290,7 +290,7 @@ function DatesPick({ k }: { k: Card }) {
           ))}
         </select>
       </label>
-      <p class="tk-hint">สีบนการ์ด: เทา = อีกนาน · เหลือง = ภายใน 24 ชม. · แดง = เลยกำหนด · เขียว = เสร็จแล้ว</p>
+      <p class="tk-hint">สีเทายังไม่ใกล้กำหนด · เหลืองเหลือไม่เกิน 24 ชม. · แดงเลยกำหนด · เขียวเสร็จแล้ว</p>
     </Sheet>
   );
 }
@@ -384,7 +384,7 @@ function CoverPick({ b, k }: { b: Board; k: Card }) {
         <Icon name="image" /> {up.busy ? 'กำลังอัปโหลด…' : 'อัปโหลดรูปปกใหม่'}
       </button>
       {up.input}
-      <p class="tk-hint">รูปจะถูกย่อให้พอดีก่อนอัปโหลด และเก็บเป็นไฟล์แนบของการ์ดด้วย</p>
+      <p class="tk-hint">ระบบจะย่อรูปก่อนอัปโหลดและแนบรูปไว้ในการ์ดด้วย</p>
     </Sheet>
   );
 }
@@ -500,7 +500,7 @@ function MovePick({ b: from, k }: { b: Board; k: Card }) {
           ↓ ย้ายไปล่างสุด
         </button>
       </div>
-      <p class="tk-hint">หรือลากการ์ดขึ้นลงในคอลัมน์ได้เลย เส้นสีม่วงบอกตำแหน่งที่จะวาง</p>
+      <p class="tk-hint">ลากการ์ดขึ้นลงในคอลัมน์ได้ เส้นสีม่วงบอกตำแหน่งวาง</p>
     </Sheet>
   );
 }
@@ -641,7 +641,7 @@ function Checklist({ b, k }: { b: Board; k: Card }) {
             )}
             {split === i && (
               <div class="tk-confirm" role="alert">
-                แยก "{it.t}" ออกเป็นการ์ดใหม่? คนรับผิดชอบและวันครบจะไปกับการ์ดใหม่ รายการนี้จะหายจากเช็กลิสต์
+                แยก “{it.t}” เป็นการ์ดใหม่ไหม? ผู้รับผิดชอบและกำหนดส่งจะย้ายไปด้วย รายการนี้จะหายจากเช็กลิสต์
                 <button
                   type="button"
                   class="btn sm primary"
@@ -668,7 +668,7 @@ function Checklist({ b, k }: { b: Board; k: Card }) {
         <textarea
           class="tk-in"
           rows={2}
-          placeholder="รายการใหม่ วางหลายบรรทัดได้ ได้รายการละบรรทัด"
+          placeholder="วางได้หลายบรรทัด บรรทัดละ 1 รายการ"
           aria-label="รายการเช็กลิสต์ใหม่"
           value={text}
           onInput={(e) => setText(e.currentTarget.value)}
@@ -720,7 +720,7 @@ function Comments({ b, k }: { b: Board; k: Card }) {
           <textarea
             class="tk-in"
             rows={2}
-            placeholder="เขียนความคิดเห็น พิมพ์ @ชื่อ เพื่อเรียกคน"
+            placeholder="แสดงความคิดเห็น พิมพ์ @ชื่อ เพื่อกล่าวถึง"
             aria-label="ความคิดเห็นใหม่"
             value={text}
             onInput={(e) => setText(e.currentTarget.value)}
@@ -1158,7 +1158,7 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
               class="tk-chip"
               onClick={() => {
                 const url = cardLink(b.id, k.id);
-                const done = () => say('คัดลอกลิงก์การ์ดแล้ว คนในบ้านที่เปิดลิงก์จะเข้าบ้านแล้วเห็นการ์ดนี้');
+                const done = () => say('คัดลอกลิงก์แล้ว สมาชิกบ้านที่มีสิทธิ์ดูบอร์ดจะเปิดการ์ดนี้ได้');
                 if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, () => say(url));
                 else say(url);
               }}

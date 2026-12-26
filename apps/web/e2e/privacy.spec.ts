@@ -15,6 +15,10 @@ test('the privacy notice is one tap from sign-up and works without an account', 
   // no contact configured on this server: the notice points to the project page instead
   await expect(p.getByRole('link', { name: 'บน GitHub' })).toBeVisible();
   await expect(p.getByRole('row').filter({ hasText: 'สมุดประจำบ้าน' })).toContainText('สมุดไม่เก็บเนื้อหากิจกรรม');
+  const transcript = p.getByRole('row').filter({ hasText: 'บทถอดเสียงประชุม ชื่อผู้พูดและเวลา' });
+  await expect(transcript).toContainText('เก็บ 90 วัน ไม่เก็บไฟล์เสียง');
+  await expect(transcript).toContainText('ยกเว้นคอลสองคน คอลกลุ่ม และคอลทั้งบ้าน');
+  await expect(p.locator('.policy')).toContainText('ทุกคนในบ้านอ่านประวัติห้องเปิดได้ก่อนเข้าร่วม');
   // not signed in: nothing to erase
   await expect(p.getByRole('heading', { name: 'ลบข้อมูลของฉันทั้งหมด' })).toHaveCount(0);
   await p.getByRole('button', { name: 'กลับหน้าแรก' }).click();

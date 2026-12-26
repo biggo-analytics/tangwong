@@ -64,10 +64,10 @@ type Query = { path: string[]; id: string; revision: number };
 type Status = 'disabled' | 'denied' | 'busy' | 'error' | 'expired';
 const messages: Record<Status, string> = {
   disabled: 'ยังไม่ได้เปิดใช้งานหน้าติดตามระบบ',
-  denied: 'ต้องใช้บัญชีผู้ดูแลที่ได้รับสิทธิ์ผ่าน Cloudflare Access',
-  busy: 'มีคำขอมากเกินไป กรุณาลองใหม่ในอีกหนึ่งนาที',
-  error: 'อ่านข้อมูลไม่ได้ โปรดตรวจสอบการเชื่อมต่อแล้วลองใหม่',
-  expired: 'หมดเวลาการแสดงข้อมูล กรุณาตรวจสอบสิทธิ์อีกครั้ง',
+  denied: 'ใช้บัญชีผู้ดูแลที่ได้รับสิทธิ์ผ่าน Cloudflare Access',
+  busy: 'มีคำขอมากเกินไป ลองใหม่ใน 1 นาที',
+  error: 'อ่านข้อมูลไม่ได้ ตรวจการเชื่อมต่อแล้วลองใหม่',
+  expired: 'หมดเวลาแสดงข้อมูล ตรวจสิทธิ์อีกครั้ง',
 };
 // Only the operator's own choice to refresh every minute is remembered on this device. No monitor data is stored.
 const AUTO = 'tw-monitor-auto';
@@ -139,7 +139,7 @@ function Overview({ snapshot, now, pick }: { snapshot: Snapshot; now: number; pi
         </span>
         {live && (
           <small>
-            อ่านสดจาก {live.sampled} จาก {live.known} บ้านที่แจ้งว่ามีคนอยู่ (สูงสุด 40 หลังต่อครั้ง) · นับตามการเชื่อมต่อ
+            อ่านข้อมูลสดได้ {live.sampled} จาก {live.known} บ้านที่แจ้งว่ามีคนอยู่ (สูงสุดครั้งละ 40 หลัง) · นับตามการเชื่อมต่อ
           </small>
         )}
       </div>
@@ -170,7 +170,7 @@ function Kept({ history, data, now }: { history: MonitorHistory; data: MonitorOv
         total={data.total}
         now={now}
         unit="หลัง"
-        note="นับบ้านที่ยังอยู่ในทะเบียนตามวันที่สร้าง (เวลาไทย) บ้านที่ถูกลบไม่อยู่ในกราฟ"
+        note="นับบ้านในทะเบียนตามวันที่สร้าง (เวลาไทย) ไม่รวมบ้านที่ลบแล้ว"
       />
       {history.accounts ? (
         <Growth
@@ -204,7 +204,7 @@ function Kept({ history, data, now }: { history: MonitorHistory; data: MonitorOv
         when={(at) => date.format(at)}
         tick={(at) => date.format(at)}
         legend={reports.keys.map((k) => categories[k] ?? k)}
-        note="เรื่องที่ปิดแล้วถูกลบทันที จึงเห็นเฉพาะเรื่องที่ยังค้าง และเก็บไม่เกิน 30 วัน"
+        note="แสดงเรื่องค้างไม่เกิน 30 วัน ปิดเรื่องแล้วระบบจะลบเนื้อหาทันที"
       />
     </div>
   );
@@ -262,7 +262,7 @@ function System({
             level={music}
             text={`${num(data.musicUnits)} / ${num(data.musicLimit)} หน่วย`}
           />
-          <p class="mon-note">เริ่มนับใหม่ทุกวัน 07:00 น. เวลาไทย ระบบเก็บเฉพาะยอดของวันนี้ จึงไม่มีประวัติย้อนหลัง</p>
+          <p class="mon-note">เริ่มนับใหม่ทุกวันเวลา 07:00 น. ตามเวลาไทย เก็บเฉพาะยอดวันนี้</p>
         </div>
         <div class="mon-card">
           <div class="mon-group-head">
@@ -273,7 +273,7 @@ function System({
             const r = data.queue.find((q) => q.category === k);
             return row(label, r ? `${num(r.count)} · เก่าสุด ${ago(r.oldest, now)}` : '0', k);
           })}
-          <p class="mon-note">หน้านี้เห็นเฉพาะจำนวน อ่านเนื้อหาเรื่องได้ผ่านเครื่องมือผู้ดูแลเท่านั้น</p>
+          <p class="mon-note">แสดงเฉพาะจำนวน อ่านเนื้อหาได้ในเครื่องมือผู้ดูแล</p>
         </div>
       </div>
       <Cloud data={cloud} />
@@ -571,8 +571,8 @@ export function Monitor() {
             <People data={people} days={days} range={setDays} now={now} seen={lookAtPeople} />
             {data.operator && <Reports denied={denied} />}
             <footer class="mon-foot">
-              ส่วนผู้ใช้และพฤติกรรมแสดงชื่อสมาชิกพร้อมการใช้งานของแต่ละคน ส่วนรายงานจากผู้ใช้ (เฉพาะผู้ดูแลระบบ) แสดงข้อความและรูปที่ผู้ใช้ส่งเอง
-              ส่วนอื่นเป็นตัวเลขรวม ไม่มีข้อความแชทหรือพิกัดในบ้าน ข้อมูลจะถูกซ่อนเมื่อไม่ได้อัปเดตเกิน 5 นาที
+              ส่วนผู้ใช้และพฤติกรรมแสดงชื่อและการใช้งานรายคน เฉพาะผู้ดูแลระบบที่เห็นข้อความและรูปในรายงานจากผู้ใช้ ส่วนอื่นแสดงยอดรวม
+              ไม่มีแชทหรือพิกัดในบ้าน หากไม่อัปเดตเกิน 5 นาที ระบบจะซ่อนข้อมูล
             </footer>
           </>
         )}

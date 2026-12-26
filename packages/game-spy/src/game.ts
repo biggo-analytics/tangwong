@@ -310,7 +310,7 @@ export function applySpy(s: SpyState, a: SpyAction, ctx: GameCtx): Result<SpySta
     case 'start': {
       if (isLive(s)) return reject('in_round', 'กำลังเล่นอยู่');
       if (spySeat(s, a.id) < 0) return reject('not_seated', 'ต้องนั่งก่อน');
-      if (seated(s).length < MIN_PLAYERS) return reject('need_players', `ต้องมีอย่างน้อย ${MIN_PLAYERS} คน เติมบอทได้`);
+      if (seated(s).length < MIN_PLAYERS) return reject('need_players', `ต้องมีอย่างน้อย ${MIN_PLAYERS}  คนจึงจะเริ่มได้`);
       return accept(deal(s, ctx));
     }
     case 'rules': {
@@ -371,7 +371,7 @@ export function applySpy(s: SpyState, a: SpyAction, ctx: GameCtx): Result<SpySta
       if (me < 0) return reject('not_seated', 'ต้องนั่งก่อน');
       const vote = s.vote;
       if (s.phase !== 'vote' || vote?.kind !== 'accuse') return reject('no_vote', 'ตอนนี้ไม่มีการลงคะแนนกล่าวหา');
-      if (me === vote.target) return reject('accused', 'คนที่ถูกกล่าวหาไม่ได้ลงคะแนน');
+      if (me === vote.target) return reject('accused', 'คุณถูกกล่าวหา จึงลงคะแนนไม่ได้');
       if (vote.ballots[me] !== null && vote.ballots[me] !== undefined) return reject('voted', 'คุณลงคะแนนไปแล้ว');
       const ballots = [...vote.ballots];
       ballots[me] = a.yes ? 1 : 0;

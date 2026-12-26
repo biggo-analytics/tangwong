@@ -232,7 +232,7 @@ export function ThreadPanel(props: {
           class="icon-btn"
           aria-pressed={props.following}
           aria-label={props.following ? 'เลิกรับแจ้งเตือนเธรดนี้' : 'รับแจ้งเตือนเมื่อมีคำตอบใหม่'}
-          title={props.following ? 'กำลังรับแจ้งเตือนเมื่อมีคำตอบใหม่ (กดเพื่อเลิก)' : 'รับแจ้งเตือนเมื่อมีคำตอบใหม่'}
+          title={props.following ? 'เปิดแจ้งเตือนคำตอบใหม่อยู่ กดเพื่อปิด' : 'รับแจ้งเตือนเมื่อมีคำตอบใหม่'}
           onClick={() => props.onFollow(!props.following)}
         >
           <Ico n={props.following ? 'bell' : 'bellOff'} />
@@ -243,7 +243,7 @@ export function ThreadPanel(props: {
       </header>
       <ul class="tlist" ref={list} aria-live="polite">
         {!data && <li class="sys">กำลังโหลด…</li>}
-        {data && !data.root && <li class="sys">ข้อความต้นเรื่องถูกลบไปแล้ว</li>}
+        {data && !data.root && <li class="sys">ข้อความต้นเรื่องถูกลบแล้ว</li>}
         {data?.root && (
           <Fragment key="root">
             <DayLine at={data.root.at} />

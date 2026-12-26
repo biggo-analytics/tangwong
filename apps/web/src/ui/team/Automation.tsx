@@ -17,7 +17,7 @@ import { External, type Panel, person, when } from './shared';
 const status = {
   draft: 'ร่างในห้อง',
   limited: 'เก็บเป็นร่างเพราะเพิ่งส่ง Slack',
-  uncertain: 'ยังยืนยันผลไม่ได้ ตรวจใน Slack ก่อน',
+  uncertain: 'ยังไม่ทราบผล ตรวจใน Slack ก่อนส่งซ้ำ',
   sent: 'Slack รับข้อความแล้ว',
 };
 
@@ -29,7 +29,7 @@ function RuleForm({ view, send, open }: Panel) {
   const [choice, choose] = useState<AutomationEvent>();
   const [list, filter] = useState('');
   const event = choice && events.includes(choice) ? choice : events[0];
-  if (!event) return <p>เปิด Trello หรือ GitHub ในตั้งค่าห้อง แล้วให้ผู้ดูแลระบบเชื่อมบอร์ดหรือคลังโค้ดและตั้งค่าเว็บฮุกให้ห้องนี้</p>;
+  if (!event) return <p>เปิด Trello หรือ GitHub ในการตั้งค่าห้อง แล้วขอให้ผู้ดูแลระบบเชื่อมบอร์ดหรือคลังโค้ดและตั้งค่าเว็บฮุก</p>;
   const service = automationSource(event);
   const source = view.destinations![service]!;
   const data = view.data[service];
@@ -82,7 +82,7 @@ function RuleForm({ view, send, open }: Panel) {
       <small>ต้นทาง · {source}</small>
       {lostList && (
         <div class="th-row">
-          <small class="th-danger">ไม่พบคอลัมน์ที่เลือก โปรดเลือกคอลัมน์ใหม่</small>
+          <small class="th-danger">ไม่พบคอลัมน์นี้ เลือกคอลัมน์ใหม่</small>
           <button type="button" class="th-btn" onClick={() => filter('')}>
             ใช้ทุกคอลัมน์
           </button>
@@ -90,7 +90,7 @@ function RuleForm({ view, send, open }: Panel) {
       )}
       {(!data || view.stale.includes(service)) && (
         <div class="th-row">
-          <small>ดึงข้อมูลตั้งต้นไว้ก่อน ครั้งแรกจะไม่แจ้งเตือน</small>
+          <small>ดึงข้อมูลครั้งแรกเพื่อใช้เปรียบเทียบ ยังไม่ส่งแจ้งเตือน</small>
           <button class="th-btn" type="button" onClick={() => open(service)}>
             ไปดึงข้อมูลต้นทาง
           </button>
@@ -98,7 +98,7 @@ function RuleForm({ view, send, open }: Panel) {
       )}
       {additionsLimited(event, view.data) && (
         <small class="th-danger">
-          รายชื่อ{event === 'cardAdded' ? 'การ์ด' : ' Issue ที่เปิดอยู่'}ไม่ครบ ระบบจะตรวจหารายการเพิ่มเมื่อได้รายการครบสองรอบติดกัน
+          รายชื่อ{event === 'cardAdded' ? 'การ์ด' : ' Issue ที่เปิดอยู่'}ไม่ครบ จะตรวจรายการใหม่เมื่อได้ข้อมูลครบสองรอบติดกัน
         </small>
       )}
       <div>
@@ -134,8 +134,8 @@ function Rule({ view, rule, send }: Panel & { rule: AutomationRule }) {
         {source} · สร้างโดย {person(view, rule.by)}
         {slack && ` · อนุมัติโดย ${person(view, slack.by)} สำหรับ ${slack.channel}`}
       </small>
-      {!matches && <p class="th-danger">ต้นทางเปลี่ยนไปแล้ว ให้เพิ่มกฎสำหรับต้นทางปัจจุบัน</p>}
-      {slack && !active && <p class="th-danger">การเชื่อมต่อไม่ตรงกับกฎเดิม ปิดการส่งอัตโนมัติเพื่อยกเลิกสิทธิ์เดิมก่อนอนุมัติใหม่</p>}
+      {!matches && <p class="th-danger">ต้นทางเปลี่ยนแล้ว เพิ่มกฎสำหรับต้นทางใหม่</p>}
+      {slack && !active && <p class="th-danger">การเชื่อมต่อไม่ตรงกับกฎเดิม ปิดการส่งอัตโนมัติเพื่อถอนสิทธิ์เดิมก่อนอนุมัติใหม่</p>}
       {!slack && matches && channel && (
         <details key={channel}>
           <summary>ตั้งค่าการส่งเข้า Slack</summary>
@@ -143,8 +143,8 @@ function Rule({ view, rule, send }: Panel & { rule: AutomationRule }) {
             <small>ตัวอย่างข้อความ</small>
             <p>{preview}</p>
             <p class="th-danger">
-              เมื่อยืนยัน ระบบจะส่งเหตุการณ์ครั้งถัดไปของกฎนี้เข้า Slack ช่อง {channel} โดยไม่ถามอีก ทุกคนในช่องจะเห็นประเภทเหตุการณ์ จำนวน
-              และรหัสอ้างอิง แม้ไม่ได้อยู่ในห้องนี้
+              เมื่อยืนยัน ทุกครั้งที่ตรงกับกฎนี้ ระบบจะส่งประเภทเหตุการณ์ จำนวน และรหัสอ้างอิงไปยัง Slack ช่อง {channel} โดยไม่ถามอีก
+              ทุกคนในช่องเห็นข้อมูลนี้ แม้ไม่ได้อยู่ในห้องนี้
             </p>
             <div>
               <ConfirmButton
@@ -237,17 +237,14 @@ export function Automation(props: Panel) {
   if (!view.admin || !state || !view.enabled.includes('automation')) return null;
   return (
     <section class="th-stack">
-      <p>
-        ระบบตรวจความเปลี่ยนแปลงเมื่อได้รับเว็บฮุกหรือหลังแก้ไขที่ต้นทางผ่านห้องนี้ กฎใหม่จะเก็บร่างให้ผู้ดูแลตรวจ
-        การดึงข้อมูลเองจะใช้ข้อมูลล่าสุดเป็นจุดเริ่มต้นสำหรับรอบถัดไป
-      </p>
+      <p>ระบบตรวจเมื่อได้รับเว็บฮุกหรือเมื่อแก้ไขต้นทางผ่านห้องนี้ กฎใหม่จะเก็บร่างให้ผู้ดูแลตรวจ ถ้าดึงข้อมูลเอง ระบบจะใช้ข้อมูลนั้นเทียบในรอบถัดไป</p>
       <RuleForm {...props} />
       <div class="th-bar">
         <h3>กฎในห้อง · {state.rules.length}/12</h3>
-        <small>ส่ง Slack รวมได้ไม่เกินหนึ่งข้อความต่อนาที ส่วนเกินเก็บเป็นร่าง</small>
+        <small>ส่งไป Slack ได้รวม 1 ข้อความต่อนาที ส่วนเกินเก็บเป็นร่าง</small>
       </div>
       {!view.destinations?.slack || !view.enabled.includes('slack') ? (
-        <small>หากต้องการส่งอัตโนมัติ ให้เชื่อมและเปิดใช้ Slack ของห้องก่อน</small>
+        <small>เชื่อมและเปิดใช้ Slack ของห้องก่อนตั้งให้ส่งอัตโนมัติ</small>
       ) : null}
       {state.rules.map((rule) => (
         <Rule {...props} key={rule.id} rule={rule} />

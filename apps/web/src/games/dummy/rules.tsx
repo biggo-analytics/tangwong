@@ -54,7 +54,7 @@ export function DummyForm({ r, set }: RulesFormProps<DummyRules>) {
         />
         <Seg
           legend="ค่าปรับ"
-          hint="ทิ้งให้คนอื่นเก็บน็อค ฯลฯ"
+          hint="เช่น ทิ้งไพ่ให้คนอื่นเก็บน็อค"
           value={r.penalty}
           options={[0, 25, 50, 100]}
           label={points}

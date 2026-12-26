@@ -93,7 +93,7 @@ function Addons({ cycle }: { cycle: Cycle }) {
       <h2>{t('เพิ่มเฉพาะสิ่งที่ทีมใช้', 'Choose your add-ons')}</h2>
       <p>
         {t(
-          'Lite เลือกได้ทุกอย่าง Team เพิ่ม Insights ได้ ประเภทละหนึ่งชุดต่อบ้าน',
+          'Lite เพิ่มส่วนเสริมได้ทุกแบบ Team เพิ่มได้เฉพาะ Insights บ้านละ 1 ชุดต่อแบบ',
           'Lite supports all add-ons. Team can add Insights. One of each per house.',
         )}
       </p>
@@ -412,7 +412,7 @@ export function Pricing() {
               ) : (
                 <p>
                   {t(
-                    'กรอกจำนวนเต็มให้ครบ สมาชิกและห้องอย่างน้อย 1 ส่วนเวลาถอดเสียงเริ่มที่ 0 นาที',
+                    'กรอกจำนวนเต็มทุกช่อง สมาชิกและห้องอย่างน้อย 1 เวลาถอดเสียงเริ่มที่ 0 นาที',
                     'Whole numbers only. Minimum 1 member, 1 room and 0 minutes.',
                   )}
                 </p>
@@ -431,7 +431,7 @@ export function Pricing() {
             </li>
             <li>
               {t(
-                'นับเวลาถอดเสียงสำเร็จของแต่ละไมค์ สองไมค์ ไมค์ละ 5 นาที รวม 10 นาที',
+                'นับเวลาที่ถอดเสียงสำเร็จแยกตามไมค์ เช่น 2 ไมค์ ไมค์ละ 5 นาที รวม 10 นาที',
                 'Only successful transcripts count. Two mics at 5 minutes each use 10 minutes.',
               )}
             </li>
@@ -444,7 +444,7 @@ export function Pricing() {
           </ul>
         </details>
         <footer>
-          {t('ราคาทดลองก่อนภาษี หน้านี้ไม่มีการสมัครหรือเก็บเงิน', 'Pilot prices before tax. No sign-up or charge here.')}
+          {t('ราคาช่วงทดลองยังไม่รวมภาษี หน้านี้ไม่สมัครหรือเรียกเก็บเงิน', 'Pilot prices before tax. No sign-up or charge here.')}
         </footer>
       </div>
     </main>

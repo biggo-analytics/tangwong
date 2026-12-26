@@ -253,7 +253,7 @@ function Body({ data, now }: { data: MonitorPeople; now: number }) {
             </select>
           </label>
         }
-        note="รายวันตามเวลาไทย · แท่งลายเส้นคือวันที่ยังไม่ได้เริ่มเก็บ"
+        note="รายวันตามเวลาไทย · แท่งลายเส้นคือวันก่อนเริ่มเก็บข้อมูล"
       />
       <div class="mon-groups">
         <div class="mon-card">
@@ -297,7 +297,7 @@ function Body({ data, now }: { data: MonitorPeople; now: number }) {
             <h4>Traffic เสียง วิดีโอ และจอ (ส่ง / รับ)</h4>
           </div>
           <Traffic values={all} />
-          <p class="mon-note">จากสถิติ WebRTC ของเบราว์เซอร์ทุกนาที เป็นค่าประมาณ ไม่ใช่ยอดเรียกเก็บ</p>
+          <p class="mon-note">ค่าประมาณจากสถิติ WebRTC ของเบราว์เซอร์ทุกนาที ยอดเรียกเก็บจริงอาจต่างออกไป</p>
         </div>
       </div>
       <List people={data.people} />

@@ -209,7 +209,7 @@ function Ask({ house, x, open }: { house: HouseSession; x: Extract<VoteView, { t
         >
           <input
             maxLength={VOTE_QUESTION_MAX}
-            placeholder="พิมพ์คำถาม (ไม่โชว์ชื่อ)…"
+            placeholder="พิมพ์คำถาม (ไม่แสดงชื่อ)…"
             aria-label="คำถาม"
             value={text}
             onInput={(e) => setText(e.currentTarget.value)}
@@ -219,7 +219,7 @@ function Ask({ house, x, open }: { house: HouseSession; x: Extract<VoteView, { t
           </button>
         </form>
       )}
-      <small>ไม่โชว์ชื่อคนถามให้ใครเห็น รวมถึงคนสร้าง (เซิร์ฟเวอร์เก็บไว้เพื่อกันสแปมเท่านั้น)</small>
+      <small>แม้แต่ผู้สร้างโหวตก็ไม่เห็นชื่อคุณ ระบบเก็บรหัสผู้ถามเพื่อกันสแปมและให้คุณลบคำถามได้</small>
     </div>
   );
 }
@@ -232,7 +232,7 @@ function OnMap({ house, id }: { house: HouseSession; id: number }) {
     <div class="vote-onmap">
       <span>
         แสดงบนแผนที่
-        <small>ทุกคนในบ้านเห็นการ์ดนี้ที่มุมแผนที่ และโหวตได้ทันที</small>
+        <small>ทุกคนในบ้านโหวตได้จากการ์ดที่มุมแผนที่</small>
       </span>
       <label class="vote-sw">
         <input
@@ -482,14 +482,14 @@ function Create({ house, type, done }: { house: HouseSession; type: 'choice' | '
             <input type="checkbox" checked={addable} onChange={(e) => setAddable(e.currentTarget.checked)} />
             ให้คนอื่นเพิ่มตัวเลือกได้
           </label>
-          {addable && <small>เปิดไว้แล้ว ใส่ตัวเลือกแค่ 1 ข้อก็ได้ (ปกติต้องอย่างน้อย 2) และรวมทั้งหมดได้ไม่เกิน 20 ข้อ</small>}
+          {addable && <small>เริ่มได้ที่ 1 ตัวเลือกแทน 2 ตัวเลือก รวมแล้วไม่เกิน 20 ข้อ</small>}
         </>
       )}
       <label class="vote-check">
         <input type="checkbox" checked={share} onChange={(e) => setShare(e.currentTarget.checked)} />
         แชร์การ์ดเข้าแชทห้องนี้ด้วย
       </label>
-      <small>ทุกคนในบ้านเห็นรายการโหวตนี้ในหน้ากิจกรรม แม้จะแชร์การ์ดเข้าห้องแชทที่จำกัดสมาชิก</small>
+      <small>ทุกคนในบ้านเห็นโหวตนี้ในหน้ากิจกรรม แม้แชร์ในแชทที่จำกัดสมาชิก</small>
       <div class="social-line">
         <button type="submit" class="btn primary" disabled={busy}>
           {busy ? 'กำลังสร้าง…' : 'สร้างโหวต'}

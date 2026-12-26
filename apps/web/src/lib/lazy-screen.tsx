@@ -18,7 +18,7 @@ export function lazyScreen<P extends object>(
         return {
           default: (props: P) => (
             <div class={container}>
-              <p role="alert">โหลด{name}ไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่อ</p>
+              <p role="alert">โหลด{name}ไม่สำเร็จ ตรวจสอบการเชื่อมต่อ</p>
               {cancel && (
                 <button type="button" class="btn" onClick={() => cancel(props)}>
                   กลับบ้าน

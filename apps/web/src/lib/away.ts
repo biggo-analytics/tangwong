@@ -122,7 +122,7 @@ export function awayRows(i: AwayInput): AwayRow[] {
       icon: 'poll',
       tone: 'sky',
       mine: false,
-      title: `โหวตที่ยังไม่ได้โหวต ${open.length} อัน`,
+      title: `รอคุณโหวต ${open.length} รายการ`,
       sub: `"${short(soonest.title)}" · ปิด ${i.when(soonest.closeAt)}`,
       target: { k: 'tab', tab: 'poll' },
     });

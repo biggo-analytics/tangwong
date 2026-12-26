@@ -263,7 +263,7 @@ export function runWork(sql: SqlStorage, action: WorkAction, ctx: WorkContext): 
     sql.exec<{ count: number }>('SELECT COUNT(*) AS count FROM work_items WHERE closed_at IS NULL').one().count >=
       ACTIVE_LIMIT
   )
-    return { error: 'มีงานที่ยังไม่ปิดครบ 100 งานแล้ว กรุณาปิดหรือลบงานก่อน' };
+    return { error: 'มีงานค้างครบ 100 งานแล้ว ปิดหรือลบงานก่อน' };
   save(sql, { kind: action.kind, by: ctx.by, at: ctx.now, item: result.item });
   return {};
 }

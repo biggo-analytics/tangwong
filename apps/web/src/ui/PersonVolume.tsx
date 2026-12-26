@@ -44,7 +44,7 @@ export function PersonVolumeTag({ uid }: { uid: string }) {
   personRev.value;
   const pct = personPercent(uid);
   return pct === 50 ? null : (
-    <span class="pvol-tag" title="ความดังเสียงที่คุณตั้งไว้ให้คนนี้">
+    <span class="pvol-tag" title="ระดับเสียงของคนนี้ที่คุณตั้งไว้">
       {pct}%
     </span>
   );

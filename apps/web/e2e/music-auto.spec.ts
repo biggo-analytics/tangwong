@@ -4,7 +4,7 @@ import { closePeople, twoInHouse } from './helpers';
 test.afterEach(closePeople);
 
 const panel = (p: Page) => p.locator('#mu-panel');
-const sw = (p: Page) => panel(p).getByRole('checkbox', { name: 'คิวหมดแล้วเพิ่มเพลงที่คล้ายกันต่อเอง' });
+const sw = (p: Page) => panel(p).getByRole('checkbox', { name: 'เล่นเพลงคล้ายกันต่อเมื่อหมดคิว' });
 
 // What the house does when the queue runs out is tested in the worker (music-auto.test.ts); here the switch itself.
 test('the switch for similar songs is shared by the house, and stays on for a person who comes back', async ({

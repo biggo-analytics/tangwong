@@ -86,9 +86,7 @@ function Album({ progress, show }: { progress: Record<string, number>; show: boo
   return (
     <section class="fp-album">
       <h3>ของที่ระลึกของบ้าน</h3>
-      <p>
-        {memories.length ? `เก็บไว้ด้วยกัน ${memories.length} ชิ้น` : 'เมื่อช่วยกันเติมครบ 3 อย่างในห้องวันนี้ ของที่ระลึกชิ้นแรกจะมาอยู่ที่นี่'}
-      </p>
+      <p>{memories.length ? `เก็บไว้ด้วยกัน ${memories.length} ชิ้น` : 'ช่วยกันเติมห้องวันนี้ครบ 3 อย่างเพื่อรับของที่ระลึกชิ้นแรก'}</p>
       {memories.length > 0 && <ul>{memories}</ul>}
     </section>
   );
@@ -283,7 +281,7 @@ export function FestivalPanel({ house, close, quiet }: { house: HouseSession; cl
             <>
               {canManage && (
                 <section class="fp-owner" aria-label="ตั้งค่าสำหรับทั้งบ้าน">
-                  <small>เลือกธีมเองเพื่อเปิดทันทีจนกว่าจะเปลี่ยน หรือให้บ้านเปลี่ยนตามปฏิทินเวลาไทย</small>
+                  <small>เลือกธีมเองเพื่อใช้ทันทีจนกว่าจะเปลี่ยน หรือให้เปลี่ยนตามปฏิทินเวลาไทย</small>
                   <button
                     type="button"
                     class="btn primary"
@@ -317,7 +315,7 @@ export function FestivalPanel({ house, close, quiet }: { house: HouseSession; cl
                   {scheduled ? `วันนี้ ${festivals[scheduled.id].name} (${phases[scheduled.phase]})` : 'วันนี้ไม่มีงานตามปฏิทิน'}
                 </small>
               </div>
-              <small>แตะเพื่อดูตัวอย่าง · ช่วงจัดงานเป็นวันที่ตั้งวงเลือกไว้ วันเกิดบ้านนับจากวันที่สร้าง</small>
+              <small>แตะดูตัวอย่าง · ตั้งวงกำหนดวันงาน ส่วนวันเกิดบ้านนับจากวันที่สร้าง</small>
               <div class="fp-grid">
                 {days.map(({ id: key, when }) => {
                   const item = festivals[key];

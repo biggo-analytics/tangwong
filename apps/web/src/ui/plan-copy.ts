@@ -48,7 +48,7 @@ export function addonDescription(id: Addon) {
       );
     case 'insights':
       return t(
-        'AI ค้นความรู้ ภาระงาน ภาพรวม เวลาและงบ ตั้งกฎแจ้งเตือนด้วย Connect',
+        'ใช้ AI ค้นความรู้ ดูภาระงาน รายงาน เวลาและงบ ต้องมี Connect เพื่อตั้งกฎแจ้งเตือน',
         'AI, search, workload, reports, time and cost. Alerts need Connect.',
       );
   }

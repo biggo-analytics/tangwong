@@ -157,7 +157,7 @@ export function applyOffice(
     }
     case 'join': {
       if (!timer || timer.id !== action.id) return expired;
-      if (timer.uid === uid && !action.on) return 'ผู้เริ่มให้กดจบรอบแทน';
+      if (timer.uid === uid && !action.on) return 'ถ้าคุณเริ่มรอบนี้ ให้กดจบรอบ';
       const participants = timer.participants.filter((p) => p.uid !== uid);
       if (action.on) {
         if (participants.length >= 100) return 'รอบนี้มีคนครบแล้ว';
@@ -184,7 +184,7 @@ export function applyOffice(
       if (start < now || start > now + 180 * 24 * 60 * MINUTE) return 'เลือกเวลาในอนาคตไม่เกิน 180 วัน';
       if (end - start < 15 * MINUTE || end - start > 240 * MINUTE) return 'จองห้องได้ตั้งแต่ 15 นาทีถึง 4 ชั่วโมง';
       const planned = plan(bookings, { ...by, id: seq, zone: room, title, start, end, attendees: [uid] });
-      if (planned === 'overlap') return 'ห้องนี้มีคนจองแล้ว กรุณาเลือกเวลาอื่น';
+      if (planned === 'overlap') return 'มีคนจองห้องนี้แล้ว เลือกเวลาอื่น';
       if (planned === 'limit') return 'ตารางจองเต็มแล้ว';
       return { ...s, seq, bookings: planned };
     }
@@ -212,8 +212,8 @@ export function applyOffice(
       if (!meetingZones.includes(zone)) return 'เข้าห้องประชุมก่อนเปิดเวที';
       if (stage) return 'ห้องนี้เปิดเวทีอยู่แล้ว';
       const reserved = !staff && bookings.find((b) => b.uid === uid && b.zone === zone && b.start <= now);
-      if (!staff && !reserved) return 'เฉพาะผู้จองห้องในเวลานี้หรือผู้มีสิทธิ์สร้างห้องเท่านั้น';
-      if (stages.length >= 4 || stages.some((st) => st.uid === uid)) return 'มีเวทีเปิดอยู่ กรุณาปิดเวทีเดิมก่อน';
+      if (!staff && !reserved) return 'เปิดเวทีได้เฉพาะผู้จองช่วงนี้หรือผู้มีสิทธิ์สร้างห้อง';
+      if (stages.length >= 4 || stages.some((st) => st.uid === uid)) return 'ปิดเวทีเดิมก่อนเปิดเวทีใหม่';
       const next = {
         id: seq,
         ...by,

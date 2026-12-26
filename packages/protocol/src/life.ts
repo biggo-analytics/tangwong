@@ -92,7 +92,7 @@ export function applyLife(state: LifeState, a: LifeAction, ctx: ActivityContext)
         plots[a.plot] = { crop: a.crop, drops: 0, ready: now };
       } else {
         if (!p) return 'ปลูกผักก่อนนะ';
-        if (plotStep(p, now) !== a.kind) return 'ต้นไม้ยังไม่พร้อม ลองดูเวลาในสวนอีกครั้ง';
+        if (plotStep(p, now) !== a.kind) return 'ยังเก็บไม่ได้ ดูเวลาเก็บในสวน';
         if (a.kind === 'water') plots[a.plot] = { ...p, drops: p.drops + 1, ready: now + GROW_MS };
         else {
           if (produce[p.crop] >= MAX_PRODUCE) return 'ตู้เย็นเต็มแล้ว แวะไปหยิบผักกินก่อนนะ';
@@ -106,10 +106,10 @@ export function applyLife(state: LifeState, a: LifeAction, ctx: ActivityContext)
       if (!produce[a.crop]) return 'ผักหมดแล้ว ไปเก็บที่สวนกัน';
       return { ...state, produce: { ...produce, [a.crop]: produce[a.crop] - 1 } };
     case 'weather':
-      if (!staff && !owner) return 'เฉพาะคนที่มีสิทธิ์แต่งบ้านเท่านั้นที่เปลี่ยนอากาศได้';
+      if (!staff && !owner) return 'ต้องมีสิทธิ์แต่งบ้านจึงจะเปลี่ยนอากาศได้';
       return { ...state, weather: a.weather };
     case 'festival':
-      if (!staff && !owner) return 'เฉพาะคนที่มีสิทธิ์แต่งบ้านเท่านั้นที่เลือกเทศกาลได้';
+      if (!staff && !owner) return 'ต้องมีสิทธิ์แต่งบ้านจึงจะเลือกเทศกาลได้';
       return a.festival === state.festival ? state : { ...state, festival: a.festival, party: { count: 0, at: 0 } };
     case 'celebrate':
       if (state.festival !== a.festival) return 'บ้านเปลี่ยนเทศกาลแล้ว';
@@ -124,7 +124,7 @@ export function applyLife(state: LifeState, a: LifeAction, ctx: ActivityContext)
       else delete closets[uid];
       // Leave space for the shared state even in a very large house. Deletion is always possible.
       if (a.look && new TextEncoder().encode(JSON.stringify(closets)).length > 480 * 1024)
-        return 'พื้นที่เก็บชุดของบ้านเต็มแล้ว ลบชุดที่ไม่ได้ใช้ก่อนนะ';
+        return 'ที่เก็บชุดของบ้านเต็มแล้ว ลบชุดที่ไม่ใช้ก่อน';
       return { ...state, closets };
     }
   }

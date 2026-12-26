@@ -41,7 +41,7 @@ function Form({ view, uid, send, from, close }: IntakeProps & { from?: Origin; c
         void save();
       }}
     >
-      {from && <small>ติดตามในห้องนี้เท่านั้น การบันทึกและปิดงานจะไม่เปลี่ยนสถานะที่ต้นทาง</small>}
+      {from && <small>ติดตามเฉพาะในห้องนี้ บันทึกหรือปิดงานแล้วสถานะที่ต้นทางจะไม่เปลี่ยน</small>}
       {from && !!candidates.length && (
         <label class="th-field">
           วิธีติดตาม
@@ -135,7 +135,7 @@ export function MeetingIntake(props: Panel & { house: HouseSession }) {
   const items = house.viewOf(view.zone)?.todo.filter((i) => !i.done) ?? [];
   return (
     <div class="th-stack">
-      <p class="th-muted">เลือกงานที่ตกลงในห้องประชุม สมาชิกทั้งบ้านยังเห็นรายการต้นทาง ชื่อที่ไม่ได้ผูกกับบัญชีต้องเลือกผู้รับผิดชอบอีกครั้ง</p>
+      <p class="th-muted">เลือกงานจากห้องประชุม ทั้งบ้านยังเห็นงานต้นทาง ถ้าชื่อไม่ผูกกับบัญชี ให้เลือกผู้รับผิดชอบอีกครั้ง</p>
       {items.length ? (
         items.map((item) => (
           <div class="th-card" key={item.id}>

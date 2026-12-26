@@ -1768,7 +1768,7 @@ export class World {
         (A.SOLIDS.some((s) => overlap(foot, s)) ||
           this.geo.solids.some((s) => overlap(foot, s)) ||
           this.decorFeet(c.piece.id).some((q) => overlap(foot, q)));
-      reason = hitsFoot ? 'วางตรงนี้ไม่ได้: ติดของอื่น' : 'วางตรงนี้ไม่ได้: นอกพื้นที่';
+      reason = hitsFoot ? 'วางไม่ได้ มีของขวางอยู่' : 'วางไม่ได้ อยู่นอกพื้นที่';
     }
     return { x, y, ok, reason, c, d: c.d };
   }

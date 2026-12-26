@@ -94,7 +94,7 @@ test('react, pin, save, forward, mark unread and delete with two people', async 
   await expect(msg(b, 'ประชุมพรุ่งนี้')).toHaveClass(/flash/);
 
   // forward to another room (A makes it and lets B in)
-  await chatA.getByRole('button', { name: 'สร้างห้องแชต' }).click();
+  await chatA.getByRole('button', { name: 'สร้างห้องแชท' }).click();
   await chatA.getByLabel('ชื่อห้อง').fill('ทีมส่งต่อ');
   await chatA.getByRole('checkbox', { name: /แพรว/ }).check();
   await chatA.getByRole('button', { name: 'สร้างห้อง', exact: true }).click();

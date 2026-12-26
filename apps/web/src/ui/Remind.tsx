@@ -75,7 +75,7 @@ export function RemindList({ house, onGo }: { house: HouseSession; onGo: (r: Rem
           </button>
         </li>
       ))}
-      {!items.length && <li class="bp-empty">ยังไม่ได้ตั้งเตือน กดเมนูที่ข้อความแล้วเลือก "เตือนฉันทีหลัง"</li>}
+      {!items.length && <li class="bp-empty">ยังไม่ได้ตั้งเตือน กด ⋯ ที่ข้อความแล้วเลือก “เตือนฉันทีหลัง”</li>}
     </ul>
   );
 }

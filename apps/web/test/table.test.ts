@@ -48,7 +48,7 @@ describe('GameConnection', () => {
     ws.receive({ v: 1, t: 'error', code: 'bots_off', message: 'x' });
     expect(said).toEqual([[2, 'ป๊อก!']]);
     expect(thrown).toEqual([[4, 1, 'flower']]);
-    expect(errors).toEqual(['ข้อความจากโต๊ะ', 'วงนี้ตั้งให้เล่นกับคนเท่านั้น เติมบอทไม่ได้']);
+    expect(errors).toEqual(['ข้อความจากโต๊ะ', 'วงนี้ให้คนเล่นเท่านั้น เพิ่มบอทไม่ได้']);
   });
 
   it('keeps the table chat: the history on connect, then each new line once, the last hundred', () => {

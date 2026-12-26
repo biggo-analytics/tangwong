@@ -76,7 +76,7 @@ function RoomEditor(props: {
   return (
     <form
       class="roomedit"
-      aria-label={props.room ? `ตั้งค่าห้อง ${props.room.name}` : 'สร้างห้องแชต'}
+      aria-label={props.room ? `ตั้งค่าห้อง ${props.room.name}` : 'สร้างห้องแชท'}
       onSubmit={(e) => {
         e.preventDefault();
         if (name.trim()) props.onSave(name.trim(), [...picked], open, about.trim());
@@ -102,19 +102,19 @@ function RoomEditor(props: {
       </label>
       {!props.room && props.canPrivate && (
         <fieldset class="roomkind">
-          <legend>แบบของห้อง</legend>
+          <legend>ประเภทห้อง</legend>
           <label>
             <input type="radio" name="roomkind" checked={open} onChange={() => setOpen(true)} />
-            ห้องเปิด ใครในบ้านก็เห็นและเข้าร่วมเองได้
+            ห้องเปิด ทุกคนในบ้านเข้าร่วมได้
           </label>
           <label>
             <input type="radio" name="roomkind" checked={!open} onChange={() => setOpen(false)} />
-            ห้องส่วนตัว เห็นเฉพาะคนที่เลือก
+            ห้องส่วนตัว เลือกสมาชิกเอง
           </label>
         </fieldset>
       )}
       {open ? (
-        <p class="hint">ห้องเปิด: ใครในบ้านก็เห็นรายชื่อห้องและกดเข้าร่วมหรือออกเองได้ ข้อความส่งถึงคนที่เข้าร่วมแล้ว</p>
+        <p class="hint">ทุกคนในบ้านอ่านย้อนหลังได้ก่อนเข้าร่วม ต้องเข้าร่วมก่อนส่งข้อความ</p>
       ) : (
         <fieldset>
           <legend>ใครเห็นห้องนี้ได้บ้าง</legend>
@@ -124,14 +124,14 @@ function RoomEditor(props: {
                 <label>
                   <input type="checkbox" checked={picked.has(m.uid)} onChange={() => toggle(m.uid)} />
                   {m.uid === props.self ? `${m.name} (คุณ)` : m.name}
-                  {props.seesAll(m.uid) && <small>ผู้ดูแล เห็นทุกห้อง</small>}
+                  {props.seesAll(m.uid) && <small>เห็นทุกห้อง</small>}
                 </label>
               </li>
             ))}
           </ul>
         </fieldset>
       )}
-      {!open && <p class="hint">เจ้าของบ้านและผู้ดูแลเห็นทุกห้องเสมอ คนที่ไม่ได้เลือกจะไม่เห็นแม้แต่ชื่อห้อง</p>}
+      {!open && <p class="hint">เจ้าของบ้านและคนที่มีสิทธิ์อ่านทุกห้องจะเห็นห้องนี้เสมอ คนอื่นที่ไม่ได้เลือกจะไม่เห็นชื่อห้อง</p>}
       {props.room && <GithubRoomFeeds house={props.house} room={props.room} />}
       <div class="roomedit-acts">
         {props.room &&
@@ -205,7 +205,7 @@ function GroupEditor(props: {
           ))}
         </ul>
       </fieldset>
-      <p class="hint">คนที่เพิ่มใหม่จะอ่านข้อความเก่าของกลุ่มได้ด้วย เจ้าของบ้านและผู้ดูแลอ่านกลุ่มนี้ไม่ได้</p>
+      <p class="hint">สมาชิกใหม่อ่านย้อนหลังได้ เจ้าของบ้านและผู้ดูแลอ่านได้เฉพาะเมื่ออยู่ในกลุ่ม</p>
       <div class="roomedit-acts">
         {sure ? (
           <button type="button" class="btn sm stop" onClick={props.onLeave}>
@@ -323,7 +323,7 @@ function ForwardDialog(props: {
     <Modal open onClose={props.onClose} title="ส่งต่อข้อความ" icon="send" size="sm">
       <div class="fwd">
         <blockquote>{props.line.file ? `แนบไฟล์ ${props.line.text}` : props.line.text}</blockquote>
-        {props.fromDm && <p class="hint">นี่คือข้อความส่วนตัว คนที่ได้รับข้อความส่งต่อจะอ่านข้อความนี้ได้</p>}
+        {props.fromDm && <p class="hint">ข้อความนี้เป็นข้อความส่วนตัว ถ้าส่งต่อ ผู้รับจะอ่านได้</p>}
         <input
           data-initial-focus
           aria-label="ค้นหาห้องหรือชื่อ"
@@ -681,7 +681,7 @@ export function ChatPanel({
       await navigator.clipboard.writeText(text);
       toast(done);
     } catch {
-      toast('คัดลอกไม่ได้ ลองเลือกข้อความแล้วคัดลอกเอง');
+      toast('คัดลอกไม่ได้ ลองเลือกข้อความแล้วกดคัดลอก');
     }
   };
   const menuItems = (m: Line, inThread: boolean): MenuItem[] => {
@@ -773,7 +773,7 @@ export function ChatPanel({
       house.jump.value = null;
     };
     if (jump.dm === undefined && jump.ch && !rooms.some((c) => c.id === jump.ch))
-      return done('ไม่พบห้องนี้ หรือคุณไม่ได้อยู่ในห้อง');
+      return done('ไม่พบห้องนี้หรือคุณไม่ได้เป็นสมาชิก');
     if (key !== jumpKey || editing !== null) {
       setEditing(null);
       setSel(jump.dm !== undefined ? { k: 'dm', uid: jump.dm } : { k: 'room', id: jump.ch ?? 0 });
@@ -1054,7 +1054,7 @@ export function ChatPanel({
                 <button
                   type="button"
                   class="icon-btn"
-                  aria-label="สร้างห้องแชต"
+                  aria-label="สร้างห้องแชท"
                   onClick={() => {
                     setEditing('new');
                     if (narrow) setSel(null);
@@ -1119,9 +1119,7 @@ export function ChatPanel({
                   mark: markOf(`room:${g.id}`)?.n,
                 }),
               )}
-            {!fold.dms && dms.length === 0 && groups.length === 0 && (
-              <p class="cnone">ยังไม่ได้คุยส่วนตัวกับใคร กด ＋ เพื่อเริ่ม</p>
-            )}
+            {!fold.dms && dms.length === 0 && groups.length === 0 && <p class="cnone">ยังไม่มีแชทส่วนตัว กด ＋ เพื่อเริ่ม</p>}
             {!fold.dms &&
               dms.map((d) => {
                 const name = nameOf(d.peer);
@@ -1481,8 +1479,8 @@ export function ChatPanel({
                 onInput={(e) => setGrpName((e.target as HTMLInputElement).value)}
               />
               <span class="hint">
-                เลือกแล้ว {grpPick.length} คน (ต้องมีอย่างน้อย {MIN_GROUP_MEMBERS - 1} สูงสุด {MAX_GROUP_MEMBERS - 1})
-                เจ้าของบ้านและผู้ดูแลอ่านกลุ่มนี้ไม่ได้
+                เลือกแล้ว {grpPick.length} คน · เลือกได้ {MIN_GROUP_MEMBERS - 1}–{MAX_GROUP_MEMBERS - 1} คน ·
+                เจ้าของบ้านและผู้ดูแลอ่านได้เฉพาะเมื่ออยู่ในกลุ่ม
               </span>
               <button type="submit" class="btn sm primary" disabled={grpPick.length + 1 < MIN_GROUP_MEMBERS}>
                 สร้างกลุ่ม
@@ -1593,13 +1591,13 @@ export function ChatPanel({
             </span>
             <span>
               <h3>บันทึกไว้</h3>
-              <small>เห็นแค่คุณคนเดียว</small>
+              <small>เฉพาะคุณที่เห็น</small>
             </span>
           </span>
           {closeBtn}
         </header>
         <div class="chat-scroll csaved">
-          {house.saved.value.length === 0 && <p class="cnone">ยังไม่มีข้อความที่บันทึกไว้ กด ⋯ ที่ข้อความแล้วเลือก “บันทึกไว้”</p>}
+          {house.saved.value.length === 0 && <p class="cnone">ยังไม่ได้บันทึกข้อความ กด ⋯ ที่ข้อความแล้วเลือก “บันทึกไว้”</p>}
           {house.saved.value.map((i) => (
             <div class="srow" key={`${i.with ?? i.ch}:${i.msg.id}`}>
               <button
@@ -1702,8 +1700,8 @@ export function ChatPanel({
                   <small>
                     {current
                       ? current.group
-                        ? `กลุ่มส่วนตัว ${current.members.length} คน · เฉพาะคนในกลุ่ม`
-                        : `${current.members.length} คน · เฉพาะที่เลือก`
+                        ? `กลุ่มส่วนตัว · สมาชิก ${current.members.length} คน`
+                        : `${current.open ? 'ห้องเปิด' : 'ห้องส่วนตัว'} · สมาชิก ${current.members.length} คน`
                       : 'ทุกคนในบ้าน'}
                   </small>
                 </span>
@@ -1785,9 +1783,7 @@ export function ChatPanel({
                   </button>
                 </fieldset>
               )}
-              {nearView && (
-                <p class="near-note">ข้อความคนใกล้ ๆ ไม่ถูกเก็บ รีโหลดหน้าแล้วจะหาย และคนที่เดินมาทีหลังจะไม่เห็นข้อความก่อนหน้า</p>
-              )}
+              {nearView && <p class="near-note">ข้อความคนใกล้ ๆ ไม่ถูกเก็บ โหลดหน้าใหม่แล้วจะหาย คนที่มาทีหลังอ่านย้อนหลังไม่ได้</p>}
               <PinBar
                 pins={pinsHere}
                 nameOf={(u) => (u === self.uid ? 'คุณ' : nameOf(u))}
@@ -1829,9 +1825,13 @@ export function ChatPanel({
               {lines.length === 0 && (
                 <li class="sys">
                   {isDm
-                    ? `ยังไม่มีข้อความ ข้อความส่วนตัวนี้เห็นกันแค่คุณกับ ${peerName}`
+                    ? `ยังไม่มีข้อความ แชทนี้เห็นแค่คุณกับ ${peerName}`
                     : current
-                      ? `ห้องนี้ยังไม่มีข้อความ เห็นได้เฉพาะ ${current.members.length} คนที่เลือกไว้และผู้ดูแลบ้าน`
+                      ? current.group
+                        ? 'ยังไม่มีข้อความ เฉพาะสมาชิกกลุ่มที่อ่านได้'
+                        : current.open
+                          ? 'ยังไม่มีข้อความ ทุกคนในบ้านอ่านแชทนี้ได้'
+                          : 'ยังไม่มีข้อความ สมาชิกห้องและคนที่มีสิทธิ์อ่านทุกห้องจะเห็นแชทนี้'
                       : nearView
                         ? 'ยังไม่มีข้อความคนใกล้ ๆ'
                         : 'ยังไม่มีข้อความ ทักทายเพื่อนในบ้านได้เลย'}
@@ -1877,7 +1877,7 @@ export function ChatPanel({
                     ? `ข้อความถึง # ${roomName}`
                     : scope === 'near'
                       ? reach.length
-                        ? 'ข้อความถึง คนใกล้ ๆ'
+                        ? 'ข้อความถึงคนใกล้ ๆ'
                         : 'ไม่มีใครอยู่ใกล้'
                       : 'ข้อความถึง # ห้องรวม'
               }

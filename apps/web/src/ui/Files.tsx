@@ -144,13 +144,13 @@ export function FilesPane({ house }: { house: HouseSession }) {
       <label class={`dropbox${busy ? ' busy' : ''}`}>
         <Icon name="clip" />
         <b>{busy ? 'กำลังส่ง…' : 'เลือกไฟล์เพื่อแชร์ให้ทั้งบ้าน'}</b>
-        <span class="muted">ไม่เกิน {bytes(MAX_FILE_BYTES)} ต่อไฟล์ · ลากไฟล์มาวางในแชทก็ได้</span>
+        <span class="muted">ไฟล์ละไม่เกิน {bytes(MAX_FILE_BYTES)} · ลากไฟล์มาวางในแชทได้</span>
         <input type="file" multiple class="sr-only" onChange={pick} disabled={busy} />
       </label>
       {data && (
         <p class="muted fquota">
           ใช้ไป {data.quota ? `${(data.used / 1_000_000).toFixed(1)} MB` : bytes(data.used)} จาก{' '}
-          {data.quota ? `${data.quota / 1_000_000} MB` : HOUSE_FILE_QUOTA_LABEL} · ถ้าเต็ม จะส่งไฟล์ใหม่ไม่ได้จนกว่าจะลบไฟล์เก่า
+          {data.quota ? `${data.quota / 1_000_000} MB` : HOUSE_FILE_QUOTA_LABEL} · ถ้าพื้นที่เต็ม ให้ลบไฟล์เก่าก่อนส่งไฟล์ใหม่
         </p>
       )}
       <ul class="flist">

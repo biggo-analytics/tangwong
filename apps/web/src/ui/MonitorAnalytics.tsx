@@ -127,7 +127,7 @@ function Trends({ data, health, metric, pick }: TrendProps) {
               <Bar label={x.label} value={n} max={Math.max(1, ...activity.map((a) => a[1]))} text={num(n)} />
             </button>
           ))}
-          <p class="mon-note">กดรายการเพื่อดูกราฟ · ส่งแชทนับครั้งแรกต่อการเชื่อมต่อในแต่ละวัน</p>
+          <p class="mon-note">กดรายการเพื่อดูกราฟ · นับแชทครั้งแรกต่อการเชื่อมต่อในแต่ละวัน</p>
         </div>
         <div class="mon-card">
           <h3>รอบที่เริ่มตามเกมโต๊ะ</h3>
@@ -203,7 +203,7 @@ function Trends({ data, health, metric, pick }: TrendProps) {
                 when={slotName}
                 tick={tick}
                 legend={names}
-                note="ดูช่วงที่รุ่นใหม่เริ่มรับคำขอและรุ่นเก่าหมดไป"
+                note="ดูช่วงที่รุ่นใหม่เริ่มรับคำขอและรุ่นเก่าหยุดรับ"
               />
             )}
           </>
@@ -325,7 +325,7 @@ export function HouseDetail(props: Reading & { id: string; space: number; member
             />
           );
         })}
-        <p class="mon-note">นับสมาชิกปัจจุบันที่ไม่ถูกระงับ แบ่งวันตาม UTC ระบบเก็บผู้เข้าเฉพาะวันนี้ จึงไม่มีประวัติรายวัน</p>
+        <p class="mon-note">นับสมาชิกปัจจุบันที่ไม่ถูกระงับ แบ่งวันตาม UTC เก็บเฉพาะยอดผู้เข้าวันนี้</p>
       </div>
       <div>
         <h4>ไฟล์ที่แชร์ · {num(files.fileCount)} ไฟล์</h4>
@@ -362,7 +362,7 @@ export function HouseDetail(props: Reading & { id: string; space: number; member
             ห้องประชุมที่ใช้อยู่ {data.meetingSizes.length} ห้อง · จำนวนการเชื่อมต่อแต่ละห้อง {data.meetingSizes.join(' / ')}
           </p>
         )}
-        <p class="mon-note">สีเด่นขึ้นตามจำนวนการเชื่อมต่อเทียบกับพื้นที่ที่มีคนมากที่สุดในบ้าน รวมทุกห้องประเภทเดียวกัน</p>
+        <p class="mon-note">สีเข้มขึ้นเมื่อมีการเชื่อมต่อมากขึ้น เทียบกับพื้นที่ที่มีคนมากที่สุดในบ้าน รวมทุกห้องประเภทเดียวกัน</p>
       </div>
       {data.joins && (
         <div class="mon-detail-wide">
@@ -373,7 +373,7 @@ export function HouseDetail(props: Reading & { id: string; space: number; member
             total={props.members}
             now={props.now}
             unit="คน"
-            note="นับสมาชิกปัจจุบันที่ไม่ถูกระงับตามวันที่เข้าร่วม (เวลาไทย) สมาชิกที่ออกหรือถูกลบไม่อยู่ในกราฟ"
+            note="นับสมาชิกปัจจุบันที่ไม่ถูกระงับตามวันที่เข้าร่วม (เวลาไทย) ไม่รวมผู้ที่ออกหรือถูกลบ"
           />
         </div>
       )}

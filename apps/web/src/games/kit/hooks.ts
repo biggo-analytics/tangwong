@@ -23,7 +23,7 @@ export function useTableConnection<V, Out extends { t: string }>(
     activeTable.value = { table: props.table, send: (m) => conn.send(m as unknown as Out) };
     conn.onClosed = () => {
       const chips = gameInfoOfTable(props.table)?.economy === 'chips';
-      toast(chips ? 'วงนี้ถูกปิดแล้ว ชิปที่นั่งอยู่คืนเข้ากระเป๋าแล้ว' : 'วงนี้ถูกปิดแล้ว');
+      toast(chips ? 'ปิดวงแล้ว คืนชิปบนโต๊ะเข้ากระเป๋าแล้ว' : 'วงนี้ถูกปิดแล้ว');
       props.onChips();
       props.onClose();
     };

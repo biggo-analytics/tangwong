@@ -292,7 +292,7 @@ export class TableDO extends DurableObject<Env> {
     if (typeof message === 'string') parsed = parseMessage(this.schema, message);
     else {
       const body = decodeTable(message);
-      if (!body) return this.fail(ws, 'bad_frame', 'ต้องส่งเป็นข้อความ JSON หรือเฟรมของโต๊ะ');
+      if (!body) return this.fail(ws, 'bad_frame', 'รูปแบบข้อความไม่ถูกต้อง ใช้ JSON หรือเฟรมของโต๊ะ');
       parsed = parseValue(this.schema, { ...body, v: 1 });
     }
     if (!parsed.ok) return this.fail(ws, 'bad_message', parsed.error);
@@ -325,7 +325,7 @@ export class TableDO extends DurableObject<Env> {
         if (me < 0) return this.fail(ws, 'not_seated', 'ต้องนั่งที่วงก่อน');
         const st = this.status();
         if (!st.live || st.deadline !== null)
-          return this.fail(ws, 'cannot_claim', 'ขอชนะได้เฉพาะตอนกำลังเล่นในวงที่ไม่จำกัดเวลา');
+          return this.fail(ws, 'cannot_claim', 'ขอชนะได้ระหว่างเล่นในวงที่ไม่จำกัดเวลาเท่านั้น');
         const away = this.syncAway();
         const now = Date.now();
         const gone = seats.find(
@@ -341,8 +341,8 @@ export class TableDO extends DurableObject<Env> {
         return this.resetVote(conn, (m.op as 'ask' | 'yes' | 'no' | 'end' | undefined) ?? 'ask');
       }
       case 'addBot': {
-        if (!this.tableRules().bots) return this.fail(ws, 'bots_off', 'วงนี้เล่นกับคนเท่านั้น เติมบอทไม่ได้');
-        if (me < 0) return this.fail(ws, 'not_seated', 'ต้องนั่งที่วงก่อนถึงจะเติมบอทได้');
+        if (!this.tableRules().bots) return this.fail(ws, 'bots_off', 'วงนี้เล่นกับคนเท่านั้น เพิ่มบอทไม่ได้');
+        if (me < 0) return this.fail(ws, 'not_seated', 'นั่งที่วงก่อนเพิ่มบอท');
         const at = this.seatFor(seats, seat);
         if (at === null) return this.fail(ws, 'seat_taken', 'มีคนนั่งที่นี่แล้ว');
         const style = m.style as BotStyle;

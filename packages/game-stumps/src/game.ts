@@ -505,7 +505,7 @@ export function applyStumps(
       if (isLive(s)) return reject('in_round', 'กำลังเล่นอยู่');
       if (stumpsSeat(s, a.id) < 0) return reject('not_seated', 'ต้องนั่งก่อน');
       if (seated(s).length < STUMPS_MIN_PLAYERS)
-        return reject('need_players', `ต้องมีอย่างน้อย ${STUMPS_MIN_PLAYERS} คน เติมบอทได้`);
+        return reject('need_players', `ต้องมีอย่างน้อย ${STUMPS_MIN_PLAYERS}  คนจึงจะเริ่มได้`);
       return accept(deal(s, ctx));
     }
     case 'rules': {

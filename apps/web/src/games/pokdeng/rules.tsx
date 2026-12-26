@@ -9,7 +9,7 @@ export const POK_DEFAULTS: HouseRules = DEFAULT_RULES;
 export const STAKES = [
   { id: 'small', label: 'เล็ก', hint: 'เล่นขำ ๆ', buyIn: 500, minBet: 5, maxBet: 100 },
   { id: 'mid', label: 'กลาง', hint: 'มาตรฐาน', buyIn: 1000, minBet: 10, maxBet: 500 },
-  { id: 'big', label: 'ใหญ่', hint: 'เดิมพันสูง', buyIn: 5000, minBet: 50, maxBet: 2000 },
+  { id: 'big', label: 'ใหญ่', hint: 'ใช้ชิปมาก', buyIn: 5000, minBet: 50, maxBet: 2000 },
 ] as const;
 export type StakeId = (typeof STAKES)[number]['id'] | 'custom';
 
@@ -142,7 +142,7 @@ export function PokForm({ r, set }: RulesFormProps<HouseRules>) {
         ) : (
           r.buyIn > START_CHIPS && (
             <p class="rwarn">
-              สมาชิกใหม่มี {fmt(START_CHIPS)} ชิป และรับเงินเดือนได้วันละ {DAILY_CHIPS} ชิป คนที่มีไม่ถึง {fmt(r.buyIn)} จะยังนั่งวงนี้ไม่ได้
+              วงนี้ต้องมีอย่างน้อย {fmt(r.buyIn)} ชิป สมาชิกใหม่เริ่มที่ {fmt(START_CHIPS)} ชิป รับเงินเดือนได้วันละ {DAILY_CHIPS} ชิป
             </p>
           )
         )}

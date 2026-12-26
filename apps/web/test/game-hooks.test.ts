@@ -61,7 +61,7 @@ describe('useTableConnection', () => {
   it('when the house closes a chips table: says the chips went back, refreshes the wallet and leaves', async () => {
     const { ws, props } = await screen();
     ws.receive({ v: 1, t: 'closed' });
-    expect(texts()).toEqual(['วงนี้ถูกปิดแล้ว ชิปที่นั่งอยู่คืนเข้ากระเป๋าแล้ว']);
+    expect(texts()).toEqual(['ปิดวงแล้ว คืนชิปบนโต๊ะเข้ากระเป๋าแล้ว']);
     expect(props.onChips).toHaveBeenCalledOnce();
     expect(props.onClose).toHaveBeenCalledOnce();
   });

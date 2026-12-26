@@ -31,7 +31,7 @@ function Identity({ view, send, uid }: Panel) {
           void send({ kind: 'identity', github, trello });
         }}
       >
-        <small>กรอกชื่อผู้ใช้โดยไม่ใส่ @ สมาชิกทีมเห็นชื่อนี้ ใช้กรองรายการเท่านั้น การกรอกชื่อไม่ให้สิทธิ์เพิ่ม ลบชื่อแล้วบันทึกเพื่อเลิกกรอง</small>
+        <small>ใส่ชื่อผู้ใช้โดยไม่ต้องมี @ ทั้งทีมจะเห็นชื่อนี้ ใช้กรองงานเท่านั้น ไม่เพิ่มสิทธิ์ ลบชื่อแล้วบันทึกเพื่อเลิกกรอง</small>
         <div class="th-row">
           {view.enabled.includes('github') && (
             <label class="th-field">
@@ -78,7 +78,7 @@ export function ConnectedWork(props: Panel) {
       <h3>งานของฉันจากเครื่องมือที่เชื่อม</h3>
       <Identity key={`${me?.github}:${me?.trello}`} {...props} />
       {(view.data.trello?.limited || view.data.github?.limited || !!view.stale.length) && (
-        <small>รายการอาจไม่ครบหรือยังไม่เป็นปัจจุบัน ตรวจที่ต้นทางก่อนสรุป</small>
+        <small>ข้อมูลอาจไม่ครบหรือเก่า ตรวจที่ต้นทางก่อนสรุป</small>
       )}
       {trello.map((c) => (
         <div class="th-card" key={c.id}>
@@ -102,7 +102,7 @@ export function ConnectedWork(props: Panel) {
           </small>
         </div>
       ))}
-      {trello.length + issues.length + pulls.length === 0 && <small>ยังไม่มีงานที่ตรงกับชื่อบัญชี ลองดึงข้อมูลในหน้าเครื่องมือ</small>}
+      {trello.length + issues.length + pulls.length === 0 && <small>ไม่พบงานที่ตรงกับชื่อบัญชี ลองดึงข้อมูลในหน้าเครื่องมือ</small>}
     </section>
   );
 }
@@ -197,7 +197,7 @@ function CardEdit({ card, board, send }: Pick<Panel, 'send'> & { card: Board['ca
           <input maxLength={140} value={title} onInput={(e) => setTitle(e.currentTarget.value)} />
         </label>
         <label class="th-field">
-          ตั้งคำอธิบายใหม่ (เว้นว่างถ้าไม่แก้ ไม่แสดงคำอธิบายเดิม)
+          คำอธิบายใหม่ (เว้นว่างเพื่อคงข้อความเดิม ซึ่งไม่แสดงที่นี่)
           <textarea rows={3} maxLength={2000} value={desc} onInput={(e) => setDesc(e.currentTarget.value)} />
         </label>
         <div class="th-row">
@@ -236,7 +236,7 @@ function CardEdit({ card, board, send }: Pick<Panel, 'send'> & { card: Board['ca
             }}
           />
         </div>
-        <small>เก็บถาวรไม่ใช่การลบ การ์ดจะหายจากบอร์ด กู้คืนได้ในเมนู “รายการที่เก็บถาวร” ของ Trello</small>
+        <small>เก็บถาวรแล้วการ์ดจะหายจากบอร์ด กู้คืนได้ที่ “รายการที่เก็บถาวร” ใน Trello</small>
       </div>
     </details>
   );
@@ -272,7 +272,7 @@ function Trello(props: Panel & { board: Board; writable: boolean }) {
           )}
         </div>
       </div>
-      {writable && <small>ลากการ์ดหรือเลือกคอลัมน์ปลายทาง แล้วกดยืนยันเพื่ออัปเดตใน Trello</small>}
+      {writable && <small>ลากการ์ดหรือเลือกคอลัมน์ แล้วกดยืนยันเพื่ออัปเดตใน Trello</small>}
       {writable && chosen && to && chosen.list !== to.id && (
         <div class="th-card th-tint">
           <p>
@@ -607,7 +607,7 @@ export function Provider(props: Panel & TeamProps & { service: Service }) {
           </button>
         )}
       </div>
-      {!configured && <p>ผู้ดูแลระบบต้องกำหนดปลายทางสำหรับห้องนี้ก่อน ห้ามวางโทเคนหรือรหัสผ่านในแชท</p>}
+      {!configured && <p>ให้ผู้ดูแลระบบตั้งปลายทางของห้องก่อน ห้ามส่งโทเคนหรือรหัสผ่านในแชท</p>}
       {configured && (
         <>
           <Identity {...props} key={`${me?.github}:${me?.trello}`} />

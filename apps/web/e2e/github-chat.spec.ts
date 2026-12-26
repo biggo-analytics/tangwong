@@ -29,7 +29,7 @@ test('the owner links GitHub once and a chat room takes the repository with its 
   // 2. a chat room hears from it
   await openChat(a);
   const chat = a.locator('.chat');
-  await chat.getByRole('button', { name: 'สร้างห้องแชต' }).click();
+  await chat.getByRole('button', { name: 'สร้างห้องแชท' }).click();
   await chat.getByLabel('ชื่อห้อง').fill('dev');
   await chat.getByRole('button', { name: 'สร้างห้อง', exact: true }).click();
   await chat.getByRole('button', { name: /dev/ }).first().click();
@@ -51,8 +51,8 @@ test('the owner links GitHub once and a chat room takes the repository with its 
 
   // 3. my own bell for the room, and the owner's list now says where it is used
   await feeds.getByRole('button', { name: 'แจ้งเตือนฉันเรื่อง GitHub ของห้องนี้' }).click();
-  await feeds.getByRole('option', { name: 'เฉพาะที่ล้ม' }).click();
-  await expect(feeds.getByRole('button', { name: 'แจ้งเตือนฉันเรื่อง GitHub ของห้องนี้' })).toContainText('เฉพาะที่ล้ม');
+  await feeds.getByRole('option', { name: 'เฉพาะที่ไม่ผ่าน' }).click();
+  await expect(feeds.getByRole('button', { name: 'แจ้งเตือนฉันเรื่อง GitHub ของห้องนี้' })).toContainText('เฉพาะที่ไม่ผ่าน');
 
   // 4. a person who manages nothing never sees the repository list
   await openChat(b);

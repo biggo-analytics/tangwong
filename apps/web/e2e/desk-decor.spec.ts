@@ -177,7 +177,7 @@ test('a desk of my own: claim it, dress its top, a friend sees it and cannot cha
   // A releases the desk and asks for the things to go: a card with the toggle, then everything is gone for both
   await clickChair(a, 1);
   await card.getByRole('button', { name: 'ปล่อยโต๊ะประจำ' }).click();
-  await expect(card).toContainText('ของที่วางบนโต๊ะจะอยู่ต่อ');
+  await expect(card).toContainText('ของบนโต๊ะยังอยู่ คนจองคนต่อไปแต่งต่อได้');
   await a.waitForTimeout(300);
   const wipeBtn = card.getByRole('button', { name: 'ลบของบนโต๊ะ' });
   await expect(wipeBtn).toHaveAttribute('aria-pressed', 'false');

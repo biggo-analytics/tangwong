@@ -88,10 +88,10 @@ export function Operations({ data, history, now, refresh, denied, busy }: Props)
       });
       if ([0, 401, 403].includes(r.status)) return denied();
       if (r.status === 204) report(`บันทึกแล้ว · ${describe(change)}`);
-      else if (r.status === 409) report('ข้อมูลเปลี่ยนไปแล้ว ระบบไม่ได้ทำรายการ โปรดตรวจสถานะล่าสุด');
+      else if (r.status === 409) report('ข้อมูลเปลี่ยนไปแล้ว ระบบไม่ได้ทำรายการ ตรวจสถานะล่าสุด');
       else throw new Error();
     } catch {
-      report('ยังยืนยันผลไม่ได้ โปรดตรวจสถานะและประวัติก่อนสั่งซ้ำ');
+      report('ยังยืนยันผลไม่ได้ ตรวจสถานะและประวัติก่อนสั่งซ้ำ');
     } finally {
       clearTimeout(timer);
       send(false);
@@ -109,7 +109,7 @@ export function Operations({ data, history, now, refresh, denied, busy }: Props)
       <Head
         id="incidents-title"
         title="เหตุผิดปกติและการควบคุม"
-        note="ระบบเปิดเหตุจากช่วง 5 นาทีที่จบแล้ว ดูย้อนหลังได้ 7 วันตามอายุตัวนับ รับทราบหรือปิดเหตุได้เฉพาะ 24 ชั่วโมงล่าสุด ถ้าพบปัญหาซ้ำในช่วงใหม่จะเปิดเหตุใหม่"
+        note="ระบบตรวจทุกช่วง 5 นาทีที่จบแล้ว หากพบปัญหาซ้ำในช่วงใหม่จะเปิดเหตุใหม่ ดูย้อนหลังได้ 7 วัน รับทราบหรือปิดเหตุได้เฉพาะ 24 ชั่วโมงล่าสุด"
       >
         <fieldset class="mon-seg">
           <legend class="mon-sr">ช่วงของเหตุ</legend>
@@ -258,8 +258,8 @@ export function Operations({ data, history, now, refresh, denied, busy }: Props)
             ))}
             <p class="mon-note">
               {data.operator
-                ? 'มีผลกับคำขอใหม่และคงอยู่หลังเปลี่ยนรุ่น ตรวจสอบโฮสต์ในกล่องยืนยันก่อนกดตกลง'
-                : 'การรับทราบเหตุและการเปลี่ยนสวิตช์ต้องใช้สิทธิ์ผู้ดูแลที่กำหนดแยก'}
+                ? 'มีผลกับคำขอใหม่และคงอยู่หลังอัปเดตรุ่น ตรวจชื่อโฮสต์ก่อนยืนยัน'
+                : 'ต้องมีสิทธิ์ผู้ดูแลแยกเพื่อรับทราบเหตุหรือเปลี่ยนสวิตช์'}
             </p>
           </div>
           <div class="mon-card">
