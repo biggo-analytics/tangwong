@@ -86,8 +86,7 @@ export function listenForTurn(
     if (closed) return;
     if (track.readyState !== 'live') return close(true);
     stream = model.stream();
-    node = speechNode(context, module);
-    node.port.onmessage = receive;
+    node = speechNode(context, module, receive);
     node.onprocessorerror = () => close(true);
     // WebKit may stop pulling a worklet with no output. Its output stays zero-filled so the
     // local microphone can never play back through the speaker.

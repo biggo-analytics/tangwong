@@ -59,6 +59,19 @@ export class OfficeCamera {
       height,
       matrix,
       eye: [cx + s * d * cos, cy + c * d * cos, d * sin] as const,
+      // Every part, including the speaker ring and shadow, lies inside a sphere
+      // of radius 24 about the torso. Test it against the four side planes before
+      // building any triangles. A point test on the head would clip the feet.
+      avatarVisible(px: number, py: number) {
+        const dx = px - cx;
+        const dy = py - cy;
+        const toward = s * dx + c * dy;
+        const depth = d - toward * cos - 16 * sin;
+        return (
+          Math.abs((dx * c - dy * s) * fx) <= depth + 24 * Math.sqrt(1 + fx * fx) &&
+          Math.abs((toward * sin - 16 * cos) * focal) <= depth + 24 * Math.sqrt(1 + focal * focal)
+        );
+      },
       project(px: number, py: number, z: number) {
         const dx = px - cx;
         const dy = py - cy;

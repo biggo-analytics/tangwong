@@ -298,6 +298,38 @@ describe('the fused building: what a fused plan takes away of the old map v2 mov
     const edge = row('plant-office', 440, 200);
     expect(planFuse([edge])).toEqual({ moves: [], hide: [], kept: [] });
   });
+  it('keeps off-grid anchors, tie order and edge contact across consecutive moves', () => {
+    const fixed = row('plant-office', 201, 304);
+    const first = row('plant-office', 201, 320);
+    const second = row('plant-office', 201, 336);
+    const plan = planFuse([fixed, first, second], [], (_x, y) => y === 304);
+    expect(plan.moves).toEqual([
+      { id: first.id, x: 185, y: 304, why: 'off' },
+      { id: second.id, x: 217, y: 304, why: 'off' },
+    ]);
+    expect([first.y, second.y]).toEqual([320, 336]);
+  });
+
+  it('blocks a whole table body beyond its anchor but allows touching its far edge', () => {
+    const fixed = row('table-wood', 170, 304);
+    const plant = row('plant-office', 200, 328);
+    expect(planFuse([fixed, plant], [], (_x, y) => y === 304).moves).toEqual([
+      { id: plant.id, x: 216, y: 304, why: 'off' },
+    ]);
+  });
+
+  it('checks the desk rider against the allowed area before accepting a group translation', () => {
+    const chair = row('office-chair', 520, 250);
+    const table = row('desk-plain', 520, 271);
+    const top = row('keyboard', 526, 266, 'someone', { desk: chair.id });
+    const rows = [chair, table, top];
+    const first = planFuse(rows).moves.find((m) => m.id === top.id)!;
+    const plan = planFuse(rows, [], (x, y) => x !== first.x || y !== first.y);
+    expect(plan.moves).toHaveLength(3);
+    expect(plan.moves.find((m) => m.id === top.id)).not.toEqual(first);
+    expect(new Set(plan.moves.map((m, i) => [m.x - rows[i]!.x, m.y - rows[i]!.y].join(','))).size).toBe(1);
+  });
+
   it('a desk moves as one unit', () => {
     const chair = row('office-chair', 520, 250, 'ann');
     const table = row('desk-plain', 520, 271, 'ann');

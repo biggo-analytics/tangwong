@@ -153,6 +153,7 @@ fn knock(hand: &[u8], table: &mut Table, budget: &mut i32) -> Option<Plan> {
 
 // A discard either completes a set or belongs to a three-card window of
 // a run. Longer runs contain one of those windows too. Aces are high only.
+#[cfg(feature = "worker")]
 fn completes_meld(c: u8, pile: &[u8]) -> bool {
     pile.iter().filter(|&&k| k / 4 == c / 4).nth(1).is_some()
         || (pile.contains(&(c - 4)) && (pile.contains(&(c - 8)) || pile.contains(&(c + 4))))
@@ -161,6 +162,7 @@ fn completes_meld(c: u8, pile: &[u8]) -> bool {
 
 // A single discard cannot bridge a gap. Only the missing suit of a set
 // or a neighbour at the end of a run qualifies.
+#[cfg(feature = "worker")]
 fn immediate_layoff(c: u8, meld: &[u8]) -> bool {
     if meld.len() < 3 {
         return false;
@@ -172,6 +174,7 @@ fn immediate_layoff(c: u8, meld: &[u8]) -> bool {
         && (meld.iter().min() == Some(&(c + 4)) || meld.iter().max() == Some(&(c - 4)))
 }
 
+#[cfg(feature = "worker")]
 fn discard(hand: &[u8], pile: &[u8], table: &Table) -> u8 {
     let mut best = hand[0];
     let mut maximum = i32::MIN;
@@ -228,6 +231,7 @@ fn pack(plan: Plan, pick: Option<(usize, &[u8])>) -> Cards {
     out
 }
 
+#[cfg(feature = "worker")]
 fn play(
     hand: &[u8],
     pile: &[u8],
@@ -274,15 +278,28 @@ fn play(
     vec![4, discard(hand, pile, table)]
 }
 
+#[cfg(feature = "worker")]
 fn pickup(hand: &[u8], pile: &[u8], table: &mut Table, style: u32, last: bool, head: i32) -> Cards {
-    let mut budget = 30_000;
-    let mut best = vec![if last { 5 } else { 6 }];
-    let mut maximum = 0;
     let depth = match style {
         0 => 1,
         1 => 3,
         _ => 6,
     };
+    pickup_search(hand, pile, table, style, last, head, depth)
+}
+
+fn pickup_search(
+    hand: &[u8],
+    pile: &[u8],
+    table: &mut Table,
+    style: u32,
+    last: bool,
+    head: i32,
+    depth: usize,
+) -> Cards {
+    let mut budget = 30_000;
+    let mut best = vec![if last { 5 } else { 6 }];
+    let mut maximum = 0;
     for (extra, at) in (0..pile.len()).rev().take(depth).enumerate() {
         let mut pool = hand.to_vec();
         pool.extend_from_slice(&pile[at + 1..]);
@@ -305,9 +322,15 @@ fn pickup(hand: &[u8], pile: &[u8], table: &mut Table, style: u32, last: bool, h
                     return pack(p, Some((at, &take)));
                 }
             }
+            if last {
+                if budget < 0 {
+                    return best;
+                }
+                continue;
+            }
             let gain = sum(&m) + if at == 0 { head } else { 0 }
                 - extra as i32 * if style == 2 { 6 } else { 9 };
-            if !last && gain > maximum {
+            if gain > maximum {
                 maximum = gain;
                 best = vec![7, at as u8];
                 list(&mut best, &take);
@@ -317,6 +340,66 @@ fn pickup(hand: &[u8], pile: &[u8], table: &mut Table, style: u32, last: bool, h
     best
 }
 
+// Input consists only of the current hand, public pile, then public melds.
+// Each list is length-prefixed. A no-knock result is distinct from invalid input.
+#[cfg(feature = "hint")]
+fn hint(input: &[u8], play_step: bool) -> Option<Cards> {
+    let mut seen = 0u64;
+    let mut rest = input;
+    let mut read = || {
+        let (&len, tail) = rest.split_first()?;
+        let (cards, next) = tail.split_at_checked(len as usize)?;
+        rest = next;
+        for &card in cards {
+            if !(8..60).contains(&card) || seen & (1u64 << card) != 0 {
+                return None;
+            }
+            seen |= 1u64 << card;
+        }
+        Some(cards)
+    };
+    let hand = read()?;
+    let pile = read()?;
+    let mut table = Vec::new();
+    loop {
+        let m = read()?;
+        if m.is_empty() {
+            break;
+        }
+        if !(3..=13).contains(&m.len()) {
+            return None;
+        }
+        table.push(m.to_vec());
+    }
+    if !rest.is_empty() {
+        return None;
+    }
+    if play_step {
+        Some(knock(hand, &mut table, &mut 30_000).map_or_else(|| vec![0], |plan| pack(plan, None)))
+    } else {
+        // Client hints try eight discards (independent of bot style), always seeking a knock.
+        let plan = pickup_search(hand, pile, &mut table, 0, true, 0, 8);
+        Some(if plan[0] == 1 { plan } else { vec![0] })
+    }
+}
+
+#[cfg(feature = "hint")]
+#[no_mangle]
+pub extern "C" fn dummy_hint(size: usize, play_step: u32) -> usize {
+    with_buffer(|buf| {
+        let result = (size <= 72 && play_step <= 1)
+            .then(|| hint(&buf[..size], play_step == 1))
+            .flatten();
+        buf[..72].fill(0);
+        let Some(out) = result else {
+            return 0;
+        };
+        buf[..out.len()].copy_from_slice(&out);
+        out.len()
+    })
+}
+
+#[cfg(feature = "worker")]
 #[no_mangle]
 pub extern "C" fn game_dummy(
     step: u32,
@@ -412,6 +495,7 @@ pub extern "C" fn game_dummy(
 }
 
 // Ordered by ordinal then suit. An ace is high, so there is no wraparound.
+#[cfg(feature = "worker")]
 fn valid_group(cards: &[u8]) -> bool {
     (3..=13).contains(&cards.len())
         && ((cards.len() <= 4
@@ -423,6 +507,7 @@ fn valid_group(cards: &[u8]) -> bool {
 // Input is hand, cards above the pickup, requested cards, fixed cards.
 // Keep missing cards and bad melds distinct. The host chooses the original
 // action-specific error, including the keep-one rule for a normal layoff.
+#[cfg(feature = "worker")]
 #[no_mangle]
 pub extern "C" fn game_dummy_place(hand: u32, above: u32, add: u32, fixed: u32) -> u32 {
     if hand > 52 || above > 52 || hand + above > 52 || add > 13 || fixed > 13 {
@@ -475,6 +560,7 @@ pub extern "C" fn game_dummy_place(hand: u32, above: u32, add: u32, fixed: u32) 
 // contains a target (255 for a new meld) and the cards the player contributes.
 // A rejected sequence has no effects. The reducer then uses its single-step
 // path to report exactly the original action-specific error.
+#[cfg(feature = "worker")]
 fn knock_rows(
     input: &[u8],
     output: &mut [u8],
@@ -553,6 +639,7 @@ fn knock_rows(
     (cursor.is_empty() && left == 1 && hand[0] == last).then_some(out)
 }
 
+#[cfg(feature = "worker")]
 #[no_mangle]
 pub extern "C" fn game_dummy_knock(bytes: u32, existing: u32, steps: u32, last: u32) -> u32 {
     // At most 30 rows of 2 lengths + 51 remaining cards + 13 sorted cards.
@@ -581,6 +668,7 @@ pub extern "C" fn game_dummy_knock(bytes: u32, existing: u32, steps: u32, last: 
 // Four 9-byte rows (status flags, penalty count as f64), followed by pairs
 // of seat tag (bit 2 means unplayed) and encoded card. Retain per-card
 // attribution, including points for laying off on another player's group.
+#[cfg(feature = "worker")]
 #[no_mangle]
 pub extern "C" fn game_dummy_score(
     n: u32,
@@ -652,7 +740,7 @@ pub extern "C" fn game_dummy_score(
     })
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "worker"))]
 mod tests {
     use super::*;
     #[test]
@@ -768,4 +856,32 @@ mod tests {
         assert_eq!(pickup(&[12, 16, 28], &[], &mut vec![], 0, true, 0), [5]);
         assert_eq!(discard(&[11, 48, 56], &[], &vec![]), 56);
     }
+}
+
+#[cfg(all(test, feature = "hint"))]
+#[test]
+fn hint_is_bounded_and_clears_the_input() {
+    let play = [4, 12, 16, 20, 28, 0, 0];
+    assert_eq!(
+        hint(&play, true),
+        Some(vec![1, 28, 255, 1, 3, 12, 16, 20, 0])
+    );
+    assert_eq!(
+        hint(&[3, 12, 16, 28, 1, 20, 0], false),
+        Some(vec![1, 28, 0, 2, 12, 16, 0, 0])
+    );
+    for frame in [
+        &play[..6],
+        &[1, 8, 1, 8, 0],
+        &[1, 60, 0, 0],
+        &[1, 9, 0, 1, 8, 0],
+        &[1, 9, 0, 0, 1],
+    ] {
+        assert!(hint(frame, true).is_none());
+    }
+    with_buffer(|b| b[..play.len()].copy_from_slice(&play));
+    assert_eq!(dummy_hint(play.len(), 0), 1);
+    with_buffer(|b| assert_eq!(&b[..play.len()], &[0; 7]));
+    assert_eq!(dummy_hint(73, 0), 0);
+    assert_eq!(dummy_hint(0, 2), 0);
 }

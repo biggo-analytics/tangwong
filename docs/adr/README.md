@@ -112,5 +112,6 @@ ADR เป็นบันทึกทางประวัติศาสตร�
 | [0039](0039-browser-wasm.md)                                | โหลดโมดูลผังบ้านและตัวกรองเสียงเมื่อเริ่มใช้งาน ([English](0039-browser-wasm.en.md))         | เสนอ                                                          | 2026-12-25 |
 | [0040](0040-github-chat-rooms.md)                           | การ์ด GitHub ในห้องแชทหลายห้อง จากหลาย repo ([English](0040-github-chat-rooms.en.md)) | เสนอ                                                          | 2026-12-25 |
 | [0041](0041-task-attachments.md)                            | ไฟล์แนบของบอร์ดงานใน FileDO ([English](0041-task-attachments.en.md))                 | ยอมรับ                                                         | 2026-12-25 |
+| [0042](0042-dummy-hints.md)                                 | ตัวช่วยหาจังหวะน็อคดัมมี่ ([English](0042-dummy-hints.en.md))                             | เสนอ                                                          | 2026-12-26 |
 
 การออกแบบที่ยังไม่ได้เป็น ADR อยู่ใน [`docs/design/`](../design/architecture.md) และ [`docs/ROOM_BUILDER_PLAN.md`](../ROOM_BUILDER_PLAN.md) ส่วนสถานะงานที่วางแผนไว้อยู่ใน [`docs/plan/ROADMAP.md`](../plan/ROADMAP.md)

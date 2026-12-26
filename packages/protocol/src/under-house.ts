@@ -204,6 +204,20 @@ export function planFuse(
 /** Is this anchor in the old map v2 (and so a fused plan's business)? Land above it (y 0 and less) is not. */
 export const inFuseOld = (x: number, y: number): boolean => y > 0 && inBox(FUSE_OLD, x, y);
 
+// Possible translations are multiples of SEARCH_STEP from the original anchor, even for off-grid pieces.
+// Mark the offsets that collide rather than scanning every piece again at each probe.
+const RADIUS = SEARCH_MAX / SEARCH_STEP;
+const WIDTH = 2 * RADIUS + 1;
+function blockOffsets(grid: Uint8Array, left: number, top: number, right: number, bottom: number) {
+  // Open intervals: touching edges and exactly TAKEN_X / TAKEN_Y apart are allowed.
+  const x0 = Math.max(0, RADIUS + Math.floor(left / SEARCH_STEP) + 1);
+  const x1 = Math.min(WIDTH, RADIUS + Math.ceil(right / SEARCH_STEP));
+  if (x0 >= x1) return;
+  const y0 = Math.max(0, RADIUS + Math.floor(top / SEARCH_STEP) + 1);
+  const y1 = Math.min(WIDTH, RADIUS + Math.ceil(bottom / SEARCH_STEP));
+  for (let y = y0; y < y1; y++) grid.fill(1, y * WIDTH + x0, y * WIDTH + x1);
+}
+
 function planMoves(
   live: readonly UnderRow[],
   hidden: readonly UnderRow[],
@@ -236,18 +250,7 @@ function planMoves(
   }
 
   // 2. pieces people placed or moved that no longer fit: the nearest free valid spot, desks and what lies on them as one
-  const bodies = (q: DeskPiece, x = q.x, y = q.y) => itemSolids(q.item, x, y, q.turn ?? 0, q.w, q.h);
-  // a spot is free when no other piece is anchored right there, and (for a piece that stands) no other standing piece's feet are in the way
-  const free = (members: Set<number>, p: UnderRow, x: number, y: number) => {
-    if (!allowed(x, y)) return false;
-    const mine = bodies(p, x, y);
-    return !rows.some(
-      (q) =>
-        !members.has(q.id) &&
-        ((Math.abs(q.x - x) < TAKEN_X && Math.abs(q.y - y) < TAKEN_Y) ||
-          (mine.length > 0 && bodies(q).some((qb) => mine.some((mb) => cross(mb, qb))))),
-    );
-  };
+  const bodies = (q: UnderRow) => itemSolids(q.item, q.x, q.y, q.turn ?? 0, q.w, q.h);
   const unitOf = (r: UnderRow): Set<number> => {
     const ids = new Set<number>([r.id]);
     const addDesk = (chair: UnderRow) => {
@@ -273,29 +276,46 @@ function planMoves(
   const hide: number[] = [];
   const kept: number[] = [];
   const done = new Set<number>();
-  for (const lead of rows.filter(bad)) {
+  const displaced = rows.filter(bad);
+  if (!displaced.length) return { moves: [...moves.values()], hide, kept };
+  const solids = new Map(rows.map((q) => [q, bodies(q)]));
+  const blocked = new Uint8Array(WIDTH * WIDTH);
+  for (const lead of displaced) {
     if (done.has(lead.id)) continue;
     const members = unitOf(lead);
     for (const id of members) done.add(id);
     const parts = rows.filter((q) => members.has(q.id));
+    // The whole unit moves by one offset. Exclude its own pieces, but include all earlier moves in this snapshot.
+    blocked.fill(0);
+    for (const q of rows) {
+      if (members.has(q.id)) continue;
+      for (const p of parts) {
+        const dx = q.x - p.x;
+        const dy = q.y - p.y;
+        blockOffsets(blocked, dx - TAKEN_X, dy - TAKEN_Y, dx + TAKEN_X, dy + TAKEN_Y);
+        for (const a of solids.get(p)!)
+          for (const b of solids.get(q)!) blockOffsets(blocked, b.x0 - a.x1, b.y0 - a.y1, b.x1 - a.x0, b.y1 - a.y0);
+      }
+    }
     const fits = (dx: number, dy: number) =>
       parts.every((q) => {
         const x = q.x + dx;
         const y = q.y + dy;
         // (a piece never changes between standing on the floor and hanging on the wall)
-        return hangs(q.y) === hangs(y) && underFits({ ...q, x, y }, rules) && free(members, q, x, y);
+        return hangs(q.y) === hangs(y) && underFits({ ...q, x, y }, rules) && allowed(x, y);
       });
     const wall = hangs(lead.y);
     let best: [number, number] | null = null;
-    // rings of growing radius round the old place
+    // Visit the perimeter only, keeping the original x-then-y order to break ties.
     for (let r = SEARCH_STEP; r <= SEARCH_MAX && !best; r += SEARCH_STEP) {
       let bestD = Infinity;
       for (let dx = -r; dx <= r; dx += SEARCH_STEP)
-        for (let dy = -r; dy <= r; dy += SEARCH_STEP) {
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        for (let dy = -r; dy <= r; dy += Math.abs(dx) === r ? SEARCH_STEP : 2 * r) {
+          if (blocked[(RADIUS + dy / SEARCH_STEP) * WIDTH + RADIUS + dx / SEARCH_STEP]) continue;
+          if (!wall && (lead.y + dy > rules.floor.y1 || hangs(lead.y + dy))) continue;
           // a hung picture slides along the wall (same height; a fused building's wall has a top edge, so it may also move up or down); everything else may go anywhere on the floor
           if (wall && dy !== 0 && rules.wallTop === null) continue;
-          const d = Math.hypot(dx, dy);
+          const d = dx * dx + dy * dy;
           if (d < bestD && fits(dx, dy)) {
             bestD = d;
             best = [dx, dy];
@@ -303,7 +323,10 @@ function planMoves(
         }
     }
     if (best) {
-      for (const q of parts) put(q, q.x + best[0], q.y + best[1], 'off');
+      for (const q of parts) {
+        put(q, q.x + best[0], q.y + best[1], 'off');
+        solids.set(q, bodies(q));
+      }
     } else {
       // nowhere to go: hidden like a deleted piece, unless it is bound to a game table
       for (const q of parts) (q.tbl ? kept : hide).push(q.id);

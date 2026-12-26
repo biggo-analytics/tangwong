@@ -155,6 +155,40 @@ it('uses two connections for 50 people, serializes one batch and leaves old clie
   expect(PC.all).toHaveLength(2);
 });
 
+it('rechecks the latest membership and revisions when an answer arrives after a roster change', async () => {
+  const { sfu, sink, join } = setup();
+  vi.stubGlobal(
+    'RTCPeerConnection',
+    class extends PC {
+      override async setRemoteDescription(d: { type: string; sdp: string }) {
+        await super.setRemoteDescription(d);
+        if (d.type === 'offer' && this.txs.length === 4) {
+          join({
+            ...room,
+            members: [
+              { sid: 3, rev: 14, kinds: ['mic'] },
+              { sid: 4, rev: 13, kinds: ['mic'], trackRevs: { mic: 15 } },
+              { sid: 5, rev: 13, kinds: ['mic'] },
+            ],
+          });
+        }
+      }
+    },
+  );
+  sfu.audience('meet');
+  join({ ...room, members: [2, 3, 4, 5].map((sid) => ({ sid, rev: 13, kinds: ['mic'] })) });
+  await vi.advanceTimersByTimeAsync(150);
+  expect(sink.mock.calls.map(([sid]) => sid)).toEqual([5]);
+  await vi.advanceTimersByTimeAsync(150);
+  expect(sink.mock.calls.map(([sid, peer]) => [sid, peer.mic.source.rev])).toEqual([
+    [5, 13],
+    [3, 14],
+    [4, 15],
+    [5, 13],
+  ]);
+  sfu.stop();
+});
+
 it('allows receive-only entry, then publishes newly enabled media and releases everything on disconnect', async () => {
   const { sfu, join, media, sent } = setup();
   media.mic.value = false;

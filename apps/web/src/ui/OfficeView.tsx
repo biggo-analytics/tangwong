@@ -8,7 +8,7 @@ import type { Mesh } from '../lib/rtc';
 import { me, mode, toast } from '../lib/store';
 import type { World } from '../world/engine';
 import { isLevel } from '../world/levels';
-import { drawAvatar } from '../world/office-avatar';
+import { avatarBatch, drawAvatar } from '../world/office-avatar';
 import { OfficeCamera, type OfficeFrame, type PickBox, pickOffice } from '../world/office-camera';
 import { Geometry, officeGL } from '../world/office-gl';
 import { buildOffice, drawOfficeDoors } from '../world/office-model';
@@ -48,6 +48,7 @@ export function OfficeView(props: OfficeProps) {
     }
     const labels = labelHost.current!;
     const actors = new Geometry();
+    const cachedAvatar = avatarBatch();
     let picks: PickBox[] = [];
     let lastX = world.self.x,
       lastY = world.self.y;
@@ -193,7 +194,11 @@ export function OfficeView(props: OfficeProps) {
         if (!pos) return;
         const hit = frame!.project(figure.x, figure.y, 14);
         if (sid && hit) hits.push({ ...hit, sid });
-        drawAvatar(actors, figure, user.look, user.uid, !sid, talking);
+        if (frame!.avatarVisible(figure.x, figure.y)) {
+          // Spread-out silhouettes are ephemeral camera-space copies.
+          const paint = offset ? drawAvatar : cachedAvatar;
+          paint(actors, figure, user.look, user.uid, !sid, talking);
+        }
         const line = actor.say && actor.say.until > now ? actor.say.text : user.name;
         show(
           sid ? String(sid) : 'self',

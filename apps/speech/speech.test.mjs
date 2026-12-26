@@ -146,3 +146,56 @@ test('one cold start, readiness retry, no forwarding of identity headers and no 
   assert.equal((await health()).status, 200);
   assert.equal(starts, 2);
 });
+
+test('the optional benchmark clock separates queue, decode and inference without exposing content', async () => {
+  let now = 0;
+  const started = Promise.withResolvers();
+  const queued = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const observations = [];
+  let reads = 0;
+  const timing = {
+    now() {
+      // The first clip is in inference after three reads. The next read queues the second clip.
+      if (++reads === 4) queued.resolve();
+      return now;
+    },
+    record(...durations) {
+      observations.push(durations);
+    },
+  };
+  let jobs = 0;
+  const handle = recognizer(
+    {
+      async transcribe() {
+        if (++jobs === 1) {
+          started.resolve();
+          await release.promise;
+        }
+        now += jobs === 1 ? 7 : 11;
+        return { text: 'ทดสอบ', words: [] };
+      },
+    },
+    () => {
+      now += 3;
+      return new Float32Array(1600);
+    },
+    timing,
+  );
+  assert.equal((await handle(new Request('https://speech/health'))).status, 200);
+  assert.equal((await handle(request(new Uint8Array(100)))).status, 400);
+  assert.equal(reads, 0);
+  const first = handle(request());
+  await started.promise;
+  const second = handle(request());
+  await queued.promise;
+  release.resolve();
+  for (const response of await Promise.all([first, second])) {
+    assert.deepEqual(await response.json(), { text: 'ทดสอบ' });
+    assert.equal(response.headers.has('server-timing'), false);
+  }
+  assert.deepEqual(observations, [
+    [0, 3, 7],
+    [7, 3, 11],
+  ]);
+});

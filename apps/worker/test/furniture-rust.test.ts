@@ -26,6 +26,21 @@ it('matches a desk snapshot including overlapping, loose and assigned riders in 
   expect(wasm.furniture_links(301, 1)).toBe(-1);
 });
 
+it('preserves rider order across full bytes, empty bytes and a partially filled final byte', () => {
+  const [chair, table, plant] = furniture(1);
+  for (const n of [8, 9, 16, 17, 31, 298]) {
+    const riders = Array.from({ length: n }, (_, i) => ({
+      ...plant!,
+      id: plant!.id + i,
+      x: plant!.x + (i < 8 || i === n - 1 || i === 16 ? 0 : 999),
+    }));
+    const rows = [chair!, table!, ...riders];
+    const expected = ridersOf(table!, rows, true).map((p) => p.id);
+    expect(expected.length).toBeGreaterThanOrEqual(8);
+    expect(furnitureLinks(rows).contents.get(table!.id)).toEqual(expected);
+  }
+});
+
 it('reserves successful restores only, with exact catalog and foot matches across the cap', () => {
   const rows = furniture(75);
   for (const n of [0, 7, 8, 200, 300, 301]) {

@@ -583,11 +583,19 @@ export class HouseSession {
   readonly groups = signal<ReadonlyMap<number, number[]>>(new Map());
   /** Someone invited me to a talk group. */
   onGroupInvite?: (m: { id: number; from: number; members: number[] }) => void;
+  /** Group messages replace the map. Preserve first-match order even across overlapping updates. */
+  readonly groupBySid = computed(() => {
+    const groups = new Map<number, { id: number; members: number[] }>();
+    for (const [id, members] of this.groups.value) {
+      const group = { id, members };
+      for (const sid of members) if (!groups.has(sid)) groups.set(sid, group);
+    }
+    return groups;
+  });
+
   /** The group I am in (its id and members), or null. */
   myGroup(): { id: number; members: number[] } | null {
-    const me = this.sid.value;
-    for (const [id, members] of this.groups.value) if (members.includes(me)) return { id, members };
-    return null;
+    return this.groupBySid.value.get(this.sid.value) ?? null;
   }
 
   quality = false;

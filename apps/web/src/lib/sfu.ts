@@ -4,6 +4,7 @@ import {
   SFU_CAMERAS,
   SFU_SCREENS,
   type SfuKind,
+  type SfuMember,
   type SfuMessage,
   type SfuReply,
   type SfuRequest,
@@ -83,6 +84,8 @@ async function connected(pc: RTCPeerConnection) {
 export class SfuClient {
   readonly status = signal<'off' | 'joining' | 'active' | 'fallback'>('off');
   private room: SfuRoom | null = null;
+  // Index only the latest accepted room. A room announcement can arrive during any SDP exchange.
+  private readonly members = new Map<number, SfuMember>();
   private offered: SfuRoom | null = null;
   private tx?: RTCPeerConnection;
   private rx?: RTCPeerConnection;
@@ -168,21 +171,23 @@ export class SfuClient {
     this.offered = room;
     if (!room || room.scope !== this.scope) return;
     this.room = room;
+    this.members.clear();
+    for (const member of room.members) this.members.set(member.sid, member);
     for (const sid of this.waitingForMic.keys()) {
-      const member = room.members.find((p) => p.sid === sid);
+      const member = this.members.get(sid);
       if (!member?.kinds.includes('mic')) this.cancelMicWait(sid);
     }
     if (room.joining) {
       const joining = new Set(room.joining);
-      const present = new Set([...joining, ...room.members.map((p) => p.sid)]);
-      for (const sid of this.deferMesh.keys()) if (!present.has(sid)) this.deferMesh.delete(sid);
+      for (const sid of this.deferMesh.keys())
+        if (!joining.has(sid) && !this.members.has(sid)) this.deferMesh.delete(sid);
       for (const sid of joining) {
         if (!this.deferMesh.has(sid)) this.deferMesh.set(sid, Date.now() + 3000);
       }
     }
     if (this.status.peek() === 'off') this.status.value = 'joining';
     // Remove departed publishers immediately, even if another SDP exchange is in progress.
-    for (const sid of this.routed) if (!room.members.some((p) => p.sid === sid)) this.remove(sid);
+    for (const sid of this.routed) if (!this.members.has(sid)) this.remove(sid);
     this.refresh();
   }
 
@@ -246,6 +251,7 @@ export class SfuClient {
   stop() {
     this.offered = null;
     this.room = null;
+    this.members.clear();
     this.clear();
     this.failures = 0;
     this.status.value = 'off';
@@ -457,7 +463,7 @@ export class SfuClient {
     const peers = new Map<number, SfuMedia>();
     for (const t of this.incoming.values()) {
       const { sid, kind, rev } = t.source;
-      const member = this.room.members.find((p) => p.sid === sid);
+      const member = this.members.get(sid);
       if (!member?.kinds.includes(kind) || (member.trackRevs?.[kind] ?? member.rev) !== rev) continue;
       const remote = peers.get(sid) ?? { pc: this.rx! };
       remote[kind] = t;
@@ -465,7 +471,7 @@ export class SfuClient {
     }
     for (const p of snapshot.members) {
       if (p.sid === this.house.sid.peek()) continue;
-      if (!this.room.members.some((t) => t.sid === p.sid && t.rev === p.rev)) continue;
+      if (this.members.get(p.sid)?.rev !== p.rev) continue;
       const remote = peers.get(p.sid);
       if (p.kinds.includes('mic') && (!remote?.mic || !this.micReady(p.sid, remote.mic))) continue;
       this.deferMesh.delete(p.sid);

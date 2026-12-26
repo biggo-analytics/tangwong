@@ -2,7 +2,8 @@ import { DEFAULT_LOOK } from '@tangwong/protocol';
 import { describe, expect, it } from 'vitest';
 import { lzTraits } from '../src/art/lz-traits';
 import { seededLz } from '../src/lib/look-lz';
-import { drawAvatar } from '../src/world/office-avatar';
+import { avatarBatch, drawAvatar } from '../src/world/office-avatar';
+import { Geometry } from '../src/world/office-gl';
 import type { OfficeDraw } from '../src/world/office-model';
 
 /** Every colour the figure is built from. */
@@ -38,4 +39,43 @@ describe('the 3D office figure follows the layered character', () => {
   it('shows hair for every shape but bald', () => {
     expect(lzTraits(seededLz('x')).style).not.toBe('bald');
   });
+});
+
+it('reuses idle meshes and keeps the full uploaded avatar buffer identical after changes', () => {
+  const cached = avatarBatch();
+  const actor = { x: 24, y: 80, dir: 'down' as const, walk: 0, moving: false, sit: false };
+  const actual = new Geometry(),
+    expected = new Geometry();
+  function bytes(geometry: Geometry) {
+    const parts: Uint8Array[] = [];
+    const gl = {
+      bindBuffer() {},
+      bufferData() {},
+      bufferSubData(_target: number, _offset: number, data: Float32Array) {
+        parts.push(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+      },
+    } as unknown as WebGLRenderingContext;
+    geometry.upload(gl, {}, gl.DYNAMIC_DRAW);
+    return parts.map((part) => Buffer.from(part).toString('base64'));
+  }
+  function check(talking = false, look = DEFAULT_LOOK) {
+    expected.reset();
+    actual.reset();
+    for (let i = 0; i < 2; i++) {
+      drawAvatar(expected, actor, look, 'test', true, talking);
+      cached(actual, actor, look, 'test', true, talking);
+    }
+    expect(bytes(actual)).toEqual(bytes(expected));
+  }
+  check();
+  check(true);
+  Object.assign(actor, { x: 37.2, y: 100, sit: true, dir: 'up' });
+  check(true);
+  check(true, { ...DEFAULT_LOOK, lz: seededLz('alternative') });
+  Object.assign(actor, { sit: false, moving: true, walk: 3 });
+  check();
+  actor.walk = 4;
+  check();
+  actor.moving = false;
+  check();
 });

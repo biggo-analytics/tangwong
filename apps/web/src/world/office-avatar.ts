@@ -1,6 +1,7 @@
 import type { Dir, Look } from '@tangwong/protocol';
-import { lzTraits, warmLzTraits } from '../art/lz-traits';
+import { lzTraits, traitsVersion, warmLzTraits } from '../art/lz-traits';
 import { lzOf } from '../lib/look-lz';
+import { Geometry } from './office-gl';
 import type { OfficeDraw } from './office-model';
 
 const yaw = { down: 0, left: Math.PI / 2, up: Math.PI, right: -Math.PI / 2 };
@@ -89,4 +90,52 @@ export function drawAvatar(
       draw.cylinder(x + i * 3 * c, y + i * 3 * s, head + 9, 1.7, i === 0 ? 2.5 : 2, hair, 0, 4);
     }
   }
+}
+
+type Figure = Parameters<typeof drawAvatar>[1];
+
+// A speaker change or a moving camera repaints the whole batch. Keep geometry
+// only as long as its stationary actor lives; walking poses are never cached.
+export function avatarBatch() {
+  const cache = new WeakMap<
+    Figure,
+    {
+      geometry: Geometry;
+      x: number;
+      y: number;
+      dir: Dir;
+      sit: boolean;
+      look: Look;
+      uid: string;
+      mine: boolean;
+      speaking: boolean;
+      version: number;
+    }
+  >();
+  return (draw: Geometry, actor: Figure, look: Look, uid: string, mine: boolean, speaking: boolean) => {
+    if (actor.moving) return drawAvatar(draw, actor, look, uid, mine, speaking);
+    const { x, y, dir, sit } = actor;
+    const version = traitsVersion();
+    const hit = cache.get(actor);
+    if (
+      hit &&
+      hit.x === x &&
+      hit.y === y &&
+      hit.dir === dir &&
+      hit.sit === sit &&
+      hit.look === look &&
+      hit.uid === uid &&
+      hit.mine === mine &&
+      hit.speaking === speaking &&
+      hit.version === version
+    ) {
+      draw.appendAvatar(hit.geometry);
+      return;
+    }
+    const geometry = hit?.geometry ?? new Geometry();
+    geometry.reset();
+    drawAvatar(geometry, actor, look, uid, mine, speaking);
+    cache.set(actor, { geometry, x, y, dir, sit, look, uid, mine, speaking, version });
+    draw.appendAvatar(geometry);
+  };
 }

@@ -62,10 +62,10 @@ Use [CI comparisons](testing.en.md) to distinguish algorithm changes, fewer quer
 
 ## Phase 6 — Browser world and room builder
 
-The [browser loader](../apps/web/src/lib/browser-wasm.ts) requests separate world and audio assets on first use, as described in [ADR 0039](adr/0039-browser-wasm.en.md). Keep generated binaries and declarations under `apps/web/src/lib/generated` out of Git. Rebuild with `pnpm run wasm:build` after changing Rust.
+The [browser loader](../apps/web/src/lib/browser-wasm.ts) requests independent world, audio and Dummy hint assets on first use, as described in [ADR 0039](adr/0039-browser-wasm.en.md). Keep generated binaries and declarations under `apps/web/src/lib/generated` out of Git. Rebuild with `pnpm run wasm:build` after changing Rust.
 
 - [Room previews](../apps/web/src/world/builder-rules.ts) use the [same geometry adapter](../packages/protocol/src/layout-wasm.ts) as the Worker. Entering build mode starts the download. The shared TypeScript rules remain available while loading or offline.
-- [Free positions](../apps/web/src/world/free-spot.ts) use a floor snapshot for grids of at least 64 points or after the first 24 rescue probes. The page verifies access, collisions and the intended zone. It searches again when a candidate fails. Ordinary footsteps stay local.
+- [Free positions](../apps/web/src/world/free-spot.ts) use a floor snapshot for grids of at least 64 points or after the first 24 rescue probes. The page verifies access, collisions and the intended zone. If the live checks reject the first result, Rust supplies up to 32 more candidates. The page rechecks each point, preserves the original tie order and falls back to a full search. Ordinary footsteps stay local.
 - [Voice](../apps/web/src/world/hearing.ts) batches repeated partner searches from 12 nearby two-person circles. Audible microphones keep priority. Only extra connections compete for the remaining slots. The page still applies private room, meeting and call rules.
 
 ## Phase 7 — Furniture and office activities
@@ -75,7 +75,15 @@ The [browser loader](../apps/web/src/lib/browser-wasm.ts) requests separate worl
 
 ## Phase 8 — Microphone processing
 
-[AudioWorklet](../apps/web/src/lib/speech-mic.mjs) uses Rust to convert 48 kHz input to 16 kHz. Other sample rates, including 44.1 kHz, use the pinned reference filter. The page can still use Rust for segmentation and PCM16 at any input rate. A slow download cannot delay capture. The [page](../apps/web/src/lib/meeting-capture.ts) checks mute and cancellation, keeps 200 ms before speech and 600 ms of trailing silence, and caps clips at 8 seconds. Only cloud transcription needs signed little-endian PCM16. Live WebRTC audio bypasses this conversion.
+[AudioWorklet](../apps/web/src/lib/speech-mic.mjs) uses Rust to convert 44.1 or 48 kHz input to 16 kHz. The 44.1 kHz path reuses the fractional interpolation weight on each side of the filter. Other rates and sessions that start before Wasm is ready keep the pinned reference filter throughout capture. The page can still use Rust for segmentation and PCM16 at any input rate. A slow download cannot delay capture. The [page](../apps/web/src/lib/meeting-capture.ts) checks mute and cancellation, keeps 200 ms before speech and 600 ms of trailing silence, and caps clips at 8 seconds. Only cloud transcription needs signed little-endian PCM16. Live WebRTC audio bypasses this conversion.
+
+Enable local diagnostics with `?voicecheck=1`, then disable them with `?voicecheck=0`. The worklet reports the rate and selected filter. When a monotonic clock is available, each 512-block window reports p95, p99 and the count over the input duration. First playback measures a browser playback event. It cannot establish when sound reaches the listener. Voice coverage tracks expected and missing peers and the duration of gaps. The private [speech benchmark](../apps/speech/benchmark.mjs) reports separate aggregate timings for waiting after validation, PCM decoding and inference, including bursts of four concurrent clients. It records no audio or transcript in the report.
+
+### Other client computations
+
+- The [Dummy hint](../apps/web/src/games/dummy/hint.ts) loads only for a seated player. The solver sees the player's hand and the public pile and melds, checks up to eight pickup positions and keeps the 30,000-node limit. A missing module or rejected frame uses the reference solver. The Worker validates every action independently.
+- [House changes](../packages/protocol/src/under-house.ts) update a local collision index after each move. The 2D world reuses light gradients at matching coordinates. The 3D office skips offscreen avatars and reuses stationary geometry.
+- Team search reuses tokens only within the current permitted source snapshot. Ranking and expansion still use just the filtered documents. Task boards share counts across a broadcast while selecting roles, subscriptions and visibility for each recipient.
 
 ```sh
 pnpm run wasm:build
@@ -118,7 +126,7 @@ In three Node runs, the median ratios of reference time to optimized time were 7
 
 In throttled Chrome, processing a synthetic eight-second clip took 221.29 ms of renderer thread CPU time with the reference functions and 94.75 ms with Wasm at 48 kHz. At 44.1 kHz the times were 203.28 and 179.86 ms. Each number is the median of five paired trials after warmup. This measures the filter, segmentation and PCM16 conversion. It excludes real audio thread scheduling, WebRTC and inference. Physical phone energy use remains unmeasured.
 
-The [first CI comparison](https://github.com/biggo-analytics/tangwong/actions/runs/51797592686/job/160133098954) found different results on the hosted runner. At 48 kHz CPU time fell from 303.59 to 94.95 ms, while at 44.1 kHz it rose from 279 to 326.13 ms. Keep the 44.1 kHz Rust filter experimental. The benchmark still compares both candidates individually, then measures the selected combination for an eight-second clip.
+The [first CI comparison](https://github.com/biggo-analytics/tangwong/actions/runs/51797592686/job/160133098954) found different results on the hosted runner. At 48 kHz CPU time fell from 303.59 to 94.95 ms, while at 44.1 kHz it rose from 279 to 326.13 ms. Those results apply to the earlier experimental filter. The benchmark still compares both candidates individually, then measures the selected combination for an eight-second clip.
 
 ### Browser comparison on 26 December 2026
 

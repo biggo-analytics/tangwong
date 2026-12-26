@@ -18,12 +18,13 @@ const { resampler } = await import(new URL('microphone.js', pathToFileURL(entry)
 
 // Run the emitted worklet with transferable buffers. Count calls to the actual compiled
 // filter so that silently falling back to the reference cannot satisfy the parity check.
-function render(rate, provideModule, input) {
+function render(rate, provideModule, input, diagnose = false, performance) {
   let Processor;
   let calls = 0;
   const packets = [];
   runInNewContext(source, {
     sampleRate: rate,
+    performance,
     registerProcessor(name, type) {
       assert.equal(name, 'standup-mic');
       Processor = type;
@@ -50,14 +51,14 @@ function render(rate, provideModule, input) {
       },
     },
   });
-  const node = new Processor(provideModule ? { processorOptions: { module } } : {});
+  const node = new Processor({ processorOptions: { module: provideModule ? module : undefined, diagnose } });
   for (let i = 0; i < input.length; i += 128) {
     assert.equal(node.process([[input.subarray(i, i + 128)]]), true);
   }
   node.port.onmessage({ data: 'finish' });
   assert.equal(node.process([]), false);
   assert.equal(packets.pop(), null);
-  assert.equal(calls, provideModule && rate === 48000 ? Math.ceil(input.length / 128) : 0);
+  assert.equal(calls, provideModule && (rate === 44100 || rate === 48000) ? Math.ceil(input.length / 128) : 0);
   return packets;
 }
 
@@ -75,3 +76,20 @@ for (const rate of [44100, 48000, 32000]) {
     assert.deepEqual(render(rate, false, input), chunks);
   });
 }
+
+test('worklet timing is opt-in and keeps diagnostics separate from speech packets', () => {
+  const input = new Float32Array(512 * 128);
+  let ticks = 0;
+  const clock = { now: () => ticks++ * 3 };
+  const packets = render(44100, true, input, false, clock);
+  assert.equal(ticks, 0);
+  const measured = render(44100, true, input, true, clock);
+  assert.deepEqual(measured.shift(), { filterName: 'rust', rate: 44100, timed: true });
+  const { times, overBudget } = measured.splice(-2, 1)[0];
+  assert.equal(overBudget, 512);
+  assert.deepEqual(times, new Float32Array(512).fill(3));
+  assert.deepEqual(measured, packets);
+  const untimed = render(44100, false, input, true);
+  assert.deepEqual(untimed.shift(), { filterName: 'js', rate: 44100, timed: false });
+  assert.deepEqual(untimed, packets);
+});

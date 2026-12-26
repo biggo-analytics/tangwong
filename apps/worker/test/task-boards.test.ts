@@ -1,6 +1,6 @@
 import { env, runInDurableObject } from 'cloudflare:test';
-import type { SpaceServerMsg } from '@tangwong/protocol';
-import { expect, it } from 'vitest';
+import type { SpaceServerMsg, TkBoardSummary } from '@tangwong/protocol';
+import { expect, it, vi } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
 import { migrateHouse } from '../src/space-schema';
 import { between, spread } from '../src/tasks';
@@ -232,6 +232,145 @@ it('works with checklists, items with a person and a due date, comments, reactio
     expect.arrayContaining(['card.add', 'check.add', 'item.done', 'comment.add', 'comment.del']),
   );
   expect(JSON.stringify(last.log)).not.toMatch(/ต้น|แพรว/);
+});
+
+it('reads 30 boards for 50 house members in two queries, including members without a board role', async () => {
+  const { house } = await crew(1);
+  await runInDurableObject(stub(house.id), (o: SpaceDO, state) => {
+    const db = state.storage.sql;
+    const users = Array.from({ length: 50 }, (_, i) => `p${i}`);
+    for (const uid of users)
+      db.exec("INSERT INTO members(uid,name,look,role,joined) VALUES (?, 'fixture', '{}', 'member', 1)", uid);
+    for (let id = 1; id <= 30; id++) {
+      const uid = users[id]!;
+      db.exec(
+        "INSERT INTO tk_boards(id,name,vis,by,at) VALUES (?, 'board', ?, ?, 1)",
+        id,
+        id % 2 ? 'members' : 'house',
+        uid,
+      );
+      db.exec("INSERT INTO tk_members(board, uid, role, watch) VALUES (?, ?, 'admin', 1)", id, uid);
+    }
+    type Lists = { boardLists(ids: string[]): Map<string, TkBoardSummary[]> };
+    const tasks = (o as unknown as { tasks(): Lists }).tasks();
+    const exec = vi.spyOn(db, 'exec');
+    try {
+      const lists = tasks.boardLists(users);
+      expect(exec.mock.calls).toHaveLength(2);
+      expect(lists.size).toBe(50);
+      expect(lists.get('p0')).toHaveLength(15);
+      expect(lists.get('p1')).toHaveLength(16);
+      expect(lists.get('p1')![0]).toMatchObject({ id: 1, role: 'admin', watch: true });
+      expect(lists.get('p1')![1]).toMatchObject({ id: 2, role: null, watch: false });
+    } finally {
+      exec.mockRestore();
+    }
+  });
+});
+
+it('publishes board counts on changes only and keeps roles and watch flags private across tabs', async () => {
+  const { people, cs, house, path } = await crew();
+  const [a, b, c] = cs as [Client, Client, Client];
+  const uid = people[1]!.uid;
+  const shared = await board(a, 'ร่วมกัน', { vis: 'house' });
+  const privateBoard = await board(a, 'เฉพาะสมาชิก', { members: [uid] });
+  const otherTab = await connect<M>(path, people[1]!.cookie);
+  await otherTab.next('welcome');
+  await b.next('tk.boards', (m) => m.boards[1]?.id === privateBoard.id);
+  b.send({ t: 'tk.board.watch', board: privateBoard.id, on: true });
+  const watched = await b.next('tk.boards', (m) => m.boards.some((x) => x.watch));
+  expect(await otherTab.next('tk.boards')).toEqual(watched);
+  otherTab.send({ t: 'tk.board.watch', board: privateBoard.id, on: false });
+  const unwatched = await otherTab.next('tk.boards');
+  expect(unwatched.boards[1]?.watch).toBe(false);
+  expect(await b.next('tk.boards', (m) => m.boards[1]?.watch === false && m.boards.length === 2)).toEqual(unwatched);
+  b.send({ t: 'tk.board.watch', board: privateBoard.id, on: true });
+  await b.next('tk.boards', (m) => m.boards.some((x) => x.watch));
+  expect(await otherTab.next('tk.boards')).toEqual(watched);
+  const k = await card(a, privateBoard.l1, 'ย้ายได้');
+  const updated = (client: Client) => client.next('tk.boards', (m) => m.boards[1]?.cards === 1);
+  const owner = await updated(a);
+  expect(owner.boards[1]).toMatchObject({ role: 'admin', members: 2, watch: false });
+  const member = await updated(b);
+  expect(member.boards[1]).toMatchObject({ role: 'member', members: 2, watch: true });
+  expect(await updated(otherTab)).toEqual(member);
+  b.msgs.length = 0; // discard board creation messages from before the watch change
+  expect(member.boards[0]).toMatchObject({ id: shared.id, role: null, members: 1, watch: false });
+
+  // A following reply is a barrier for earlier messages on the same connection.
+  a.send({ t: 'tk.card.move', id: k.id, list: privateBoard.l2 });
+  await a.next('tk.card', (m) => m.card.list === privateBoard.l2);
+  a.send({ t: 'tk.card.edit', id: k.id, title: 'เปลี่ยนชื่อ' });
+  await a.next('tk.card', (m) => m.card.title === 'เปลี่ยนชื่อ');
+  a.send({ t: 'tk.notices' });
+  await a.next('tk.notices');
+  expect(a.msgs.filter((m) => m.t === 'tk.boards')).toEqual([]);
+
+  // Simulate stale open sockets after a ban. Neither the old role nor a house-visible board may survive.
+  await sql(house.id, 'UPDATE members SET banned = 1 WHERE uid = ?', uid);
+  a.send({ t: 'tk.card.edit', id: k.id, tpl: true });
+  await a.next('tk.boards', (m) => m.boards[1]?.cards === 0);
+  expect((await b.next('tk.boards')).boards).toEqual([]);
+  expect((await otherTab.next('tk.boards')).boards).toEqual([]);
+  c.send({ t: 'tk.notices' });
+  await c.next('tk.notices');
+  for (const msg of c.msgs) if (msg.t === 'tk.boards') expect(msg.boards.map((x) => x.id)).toEqual([shared.id]);
+});
+
+it('requests an immediate wake for a newly overdue card and never re-arms it on a scan', async () => {
+  const { people, cs, house } = await crew(2);
+  const [a, b] = cs as [Client, Client];
+  const uid = people[1]!.uid;
+  const { l1 } = await board(a, 'ครบกำหนด', { members: [uid] });
+  const k = await card(a, l1, 'ติดตาม', { due: '2020-01-01', who: [uid] });
+  await runInDurableObject(stub(house.id), (o: SpaceDO, s) => {
+    const db = s.storage.sql;
+    const tasks = (o as unknown as { tasks(): { refreshWake(): void; scanDue(): void } }).tasks();
+    // Exercise the edit path synchronously in case the actual alarm already ran.
+    tasks.refreshWake();
+    expect(Number(db.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'tk:wake'").one().v)).toBeLessThanOrEqual(
+      Date.now(),
+    );
+    tasks.scanDue();
+    tasks.scanDue();
+    expect(db.exec("SELECT v FROM kv WHERE k = 'tk:wake'").toArray()).toEqual([]);
+  });
+  const msg = await b.next('tk.notices', (m) => m.fresh?.some((n) => n.kind === 'due') === true);
+  expect(msg.fresh).toEqual([expect.objectContaining({ card: k.id, kind: 'due' })]);
+  expect(await sql(house.id, "SELECT id FROM tk_notice WHERE kind = 'due'")).toHaveLength(1);
+});
+
+it('scans card and checklist deadlines once, keeps the earliest future wake and deduplicates late notices', async () => {
+  const { people, cs, house } = await crew(2);
+  const [a, b] = cs as [Client, Client];
+  const uid = people[1]!.uid;
+  const { l1 } = await board(a, 'วันครบกำหนด', { members: [uid] });
+  const k = await card(a, l1, 'ติดตาม', { due: '2090-02-06', dueTime: '10:30', who: [uid] });
+  const wake = () => sql<{ v: string }>(house.id, "SELECT v FROM kv WHERE k = 'tk:wake'");
+  expect(await wake()).toEqual([{ v: String(Date.parse('2090-02-05T10:30:00+07:00')) }]);
+  await runInDurableObject(stub(house.id), (o: SpaceDO, s) => {
+    const db = s.storage.sql;
+    const check = db
+      .exec<{ id: number }>("INSERT INTO tk_checks(card,title,pos) VALUES (?, 'x', 'V') RETURNING id", k.id)
+      .one();
+    for (const [i, day] of ['2020-03-01', '2090-02-04', '2090-02-02'].entries())
+      db.exec(
+        "INSERT INTO tk_items(chk,card,text,who,due,pos,done) VALUES (?,?,'x',?,?,?,?)",
+        check.id,
+        k.id,
+        uid,
+        day,
+        String(i + 1),
+        +(i === 2),
+      );
+    const tasks = (o as unknown as { tasks(): { scanDue(): void } }).tasks();
+    tasks.scanDue();
+    tasks.scanDue();
+  });
+  expect(await wake()).toEqual([{ v: String(Date.parse('2090-02-03T23:59:00+07:00')) }]);
+  const notice = await b.next('tk.notices', (m) => m.fresh?.some((n) => n.kind === 'due') === true);
+  expect(notice.fresh).toEqual([expect.objectContaining({ card: k.id, kind: 'due', item: expect.any(Number) })]);
+  expect(await sql(house.id, "SELECT id FROM tk_notice WHERE kind = 'due'")).toHaveLength(1);
 });
 
 it('notifies on assignment, mention and due date, once, never for your own doing, and honours the switch', async () => {

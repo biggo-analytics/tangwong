@@ -31,6 +31,39 @@ it.each([44100, 48000])('outputs the exact pinned filter samples across arbitrar
   expect(actual.every((x, i) => Object.is(x, expected[i]))).toBe(true);
 });
 
+it('matches every 44.1 kHz sample across 120 seconds of uneven input without resetting the clock', {
+  timeout: 30000,
+}, () => {
+  // Compare one packet at a time, including blocks larger than the fixed-size worklet buffer.
+  const expected = new Float32Array(4096);
+  const actual = new Float32Array(4096);
+  let want = 0;
+  let got = 0;
+  const js = resampler(44100, (v: number) => {
+    expected[want++] = v;
+  });
+  const rust = micResampler(module, 44100, (v) => {
+    actual[got++] = v;
+  })!;
+  const sizes = [1, 128, 127, 9097, 43, 4096, 179];
+  const input = signal(9097);
+  let total = 0;
+  for (let remaining = 44100 * 120, i = 0; remaining > 0; i++) {
+    const packet = input.subarray(0, Math.min(remaining, sizes[i % sizes.length]!));
+    got = want = 0;
+    js(packet);
+    rust.push(packet);
+    if (want !== got || got > actual.length) throw Error('Different sample count');
+    for (let j = 0; j < got; j++) {
+      if (!Object.is(expected[j], actual[j])) throw Error(`Different sample at ${total + j}`);
+    }
+    total += got;
+    remaining -= packet.length;
+  }
+  rust.clear();
+  expect(total).toBe(1919967);
+});
+
 it('isolates simultaneous taps and sends other sample rates to the reference resampler', () => {
   expect(micResampler(module, 32000, vi.fn())).toBeUndefined();
   const a: number[] = [];

@@ -100,6 +100,31 @@ impl Filter {
                 for (&sample, &weight) in window.iter().zip(&self.integer[start..]) {
                     sum += f64::from(sample) * f64::from(weight);
                 }
+            } else if t >= 2.0 * half {
+                // Once the entire window is between t/2 and 2t, the subtractions
+                // from t are exact. Taps on each side share an interpolation
+                // fraction because RES is a power of two. Do not round t to a
+                // phase table or reorder the sums: keep the JS Float32 samples.
+                let left_len = (t as u64 - first + 1) as usize;
+                let (left, right) = window.split_at(left_len);
+                let d = (t - first as f64) * RES as f64;
+                let j = d as usize;
+                let frac = d - j as f64;
+                for (k, &sample) in left.iter().enumerate() {
+                    let index = j - k * RES;
+                    let a = f64::from(self.kernel[index]);
+                    let b = f64::from(self.kernel[index + 1]);
+                    sum += f64::from(sample) * (a + frac * (b - a));
+                }
+                let d = ((first + left_len as u64) as f64 - t) * RES as f64;
+                let j = d as usize;
+                let frac = d - j as f64;
+                for (k, &sample) in right.iter().enumerate() {
+                    let index = j + k * RES;
+                    let a = f64::from(self.kernel[index]);
+                    let b = f64::from(self.kernel[index + 1]);
+                    sum += f64::from(sample) * (a + frac * (b - a));
+                }
             } else {
                 for (k, &sample) in window.iter().enumerate() {
                     let d = (t - (first + k as u64) as f64).abs() * RES as f64;
@@ -235,6 +260,38 @@ mod tests {
             OUTPUT.with_borrow(|b| assert!(b.iter().all(|&x| x == 0.0)));
             INPUT.with_borrow(|b| assert!(b.iter().all(|&x| x == 0.0)));
             assert_eq!(audio_resample(128), -1);
+        }
+    }
+
+    #[test]
+    fn fractional_filter_matches_per_tap_at_late_stream_offsets() {
+        // Exercise the original sample clock on both sides of exponent
+        // changes and past 2^32 input samples without hours of playback.
+        let mut filter = Filter::EMPTY;
+        assert!(filter.init(44100));
+        let mut out = [0.0; FRAME];
+        let input: Vec<_> = (0..BLOCK).map(|i| (i as f32 * 0.23).sin()).collect();
+        for boundary in [1 << 10, 1 << 16, 1 << 24, 1_u64 << 32] {
+            filter.made = (boundary as f64 / filter.step) as u64 - 120;
+            let made = filter.made;
+            let half = filter.half as f64;
+            let base = (made as f64 * filter.step - half).ceil() as u64;
+            filter.base = base;
+            filter.len = 0;
+            let n = filter.push(&input, &mut out);
+            assert!(n > 1400);
+            for (i, actual) in out[..n].iter().enumerate() {
+                let t = (made + i as u64) as f64 * filter.step;
+                let mut sum = 0.0;
+                for k in (t - half).ceil() as u64..=(t + half) as u64 {
+                    let d = (t - k as f64).abs() * RES as f64;
+                    let j = d as usize;
+                    let a = f64::from(filter.kernel[j]);
+                    let b = f64::from(filter.kernel[j + 1]);
+                    sum += f64::from(input[(k - base) as usize]) * (a + (d - j as f64) * (b - a));
+                }
+                assert_eq!(actual.to_bits(), (sum as f32).to_bits());
+            }
         }
     }
 

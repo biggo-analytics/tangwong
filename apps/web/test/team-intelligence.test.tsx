@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { HouseSession } from '../src/lib/house';
 import { Intelligence } from '../src/ui/team/Intelligence';
 import { analyse } from '../src/ui/team/insights';
-import { indexSources, sources } from '../src/ui/team/knowledge';
+import { indexSources, prepareSources, rankSources, sources } from '../src/ui/team/knowledge';
 
 const today = '2026-01-10';
 const now = Date.parse(`${today}T12:00:00+07:00`);
@@ -191,4 +191,45 @@ it('renders scoped evidence as text, drops results with permission changes and k
   expect(host.textContent).toBe('');
   expect(fetch).not.toHaveBeenCalled();
   house.close();
+});
+
+it('defers snippets until visible, and recomputes ranking within the selected sources', () => {
+  let reads = 0;
+  const docs = Array.from({ length: 25 }, (_, i) => ({
+    kind: i % 2 ? ('งาน' as const) : ('ประชุม' as const),
+    title: `Issue ${i}`,
+    get body() {
+      reads++;
+      return `รายละเอียด\nIssue ${i}`;
+    },
+  }));
+  const prepared = prepareSources(docs);
+  const hits = rankSources(prepared)('issue');
+  expect(hits).toHaveLength(25);
+  expect(reads).toBe(25);
+  expect(hits.slice(0, 12).map((h) => h.extract)).toHaveLength(12);
+  expect(hits[0]?.extract).toBe('Issue 0');
+  const subset = rankSources(prepared.filter(({ doc }) => doc.kind === 'งาน'))('issue');
+  expect(subset).toHaveLength(12);
+  expect(reads).toBe(37);
+  expect(subset.map((h) => h.doc.title)).toEqual(
+    indexSources(docs.filter((d) => d.kind === 'งาน'))('issue').map((h) => h.doc.title),
+  );
+});
+
+it('retains the earliest nine equally close jobs and replaces more distant jobs first', () => {
+  const jobs = Array.from({ length: 15 }, (_, i) =>
+    task({
+      id: String(i),
+      status: 'done',
+      title: i < 3 ? 'demo extra' : 'demo',
+      completedAt: i < 8 ? now + 4 * day : now,
+    }),
+  );
+  const open = task({ title: 'demo' });
+  expect(analyse(view({ tasks: [...jobs, open] }), today, now).active[0]?.estimate).toEqual({
+    late: 5,
+    total: 9,
+    high: true,
+  });
 });

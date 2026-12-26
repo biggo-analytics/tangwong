@@ -10,6 +10,7 @@ default = ["worker"]
 worker = []
 world = []
 audio = []
+hint = []
 
 [lib]
 crate-type = ["cdylib", "rlib"]

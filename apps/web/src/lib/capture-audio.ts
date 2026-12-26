@@ -10,13 +10,12 @@ function open(module: WebAssembly.Module, capacity = BLOCK) {
   return { api, input };
 }
 
-// Only the 48 kHz integer-phase filter consistently reduced CPU time on both test hosts.
-// Retain the 44.1 kHz candidate for sample parity and benchmarks.
-export const useRustFilter = (rate: number) => rate === 48000;
+// The fixed-size filter supports both integer and fractional input phases.
+export const useRustFilter = (rate: number) => rate === 44100 || rate === 48000;
 
 /** The processor only transfers complete 100 ms chunks and an optional short tail. */
 export function micResampler(module: WebAssembly.Module, rate: number, emit: (value: number) => void) {
-  if (rate !== 44100 && rate !== 48000) return;
+  if (!useRustFilter(rate)) return;
   const { api, input } = open(module);
   if (!api.audio_init(rate)) return;
   const output = new Float32Array(api.memory.buffer, api.audio_output(), FRAME);

@@ -22,12 +22,22 @@ export class Geometry implements OfficeDraw {
     this.contacts.length = 0;
   }
 
+  private grow(required: number) {
+    const next = new Float32Array(Math.max(this.data.length * 2, required));
+    next.set(this.data);
+    this.data = next;
+  }
+
+  /** Copy a stationary avatar into this frame's dynamic batch without changing draw order. */
+  appendAvatar(other: Geometry) {
+    if (this.n + other.n > this.data.length) this.grow(this.n + other.n);
+    this.data.set(other.data.subarray(0, other.n), this.n);
+    this.n += other.n;
+    for (const v of other.contacts) this.contacts.push(v);
+  }
+
   private vertex(p: Point, rgb: number, k: number) {
-    if (this.n + 6 > this.data.length) {
-      const next = new Float32Array(this.data.length * 2);
-      next.set(this.data);
-      this.data = next;
-    }
+    if (this.n + 6 > this.data.length) this.grow(this.n + 6);
     this.data[this.n++] = p[0];
     this.data[this.n++] = p[1];
     this.data[this.n++] = p[2];

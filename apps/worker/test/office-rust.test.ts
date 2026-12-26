@@ -30,6 +30,17 @@ it('matches office insertion, touching boundaries, mixed rooms and conflict prio
   expect(wasm.office_plan(61, 1, 2)).toBe(-3);
 });
 
+it('inserts after existing equal starts in a full-size result even when the old rows are unsorted', () => {
+  const slots = Array.from({ length: 59 }, (_, i) => {
+    const { start, end } = booking(i % 3);
+    return { ...booking(i, 'rm1'), start, end };
+  });
+  const request = { ...booking(1, 'meet'), id: 60, uid: house.uid };
+  const result = workerBooking(slots, request);
+  expect(result).toEqual(planBooking(slots, request));
+  expect(Array.isArray(result) && result[40]).toBe(request);
+});
+
 it('keeps expired and removed rooms out of new reservations and preserves validation messages', () => {
   const state = { ...initialOffice(), bookings: [booking(-1), booking(1, 'rm9'), booking(2)] };
   for (const zone of ['meet', 'rm9', 'rm1'])

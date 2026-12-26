@@ -4,7 +4,6 @@ import {
   type DLog,
   type DummyMessage,
   type DummyView,
-  findKnock,
   isSpeto,
   parseCode,
   pickOptions,
@@ -36,6 +35,7 @@ import {
   useTableConnection,
 } from '../kit';
 import { Deck } from '../pokdeng/Deck';
+import { knockHint, prepareHint } from './hint';
 import { dummyLines } from './rules';
 import '../../styles/dummy.css';
 
@@ -290,8 +290,11 @@ export function DummyTable(props: GameTableProps) {
     });
   });
 
+  useEffect(() => {
+    if (you !== null) void prepareHint();
+  }, [you]);
   const sim = useMemo(() => (view && you !== null ? stateFromView(view) : null), [view, you]);
-  const knock = useMemo(() => (sim && myTurn && you !== null ? findKnock(sim, you) : null), [sim, myTurn, you]);
+  const knock = useMemo(() => (sim && myTurn && you !== null ? knockHint(sim, you) : null), [sim, myTurn, you]);
   const name = (seat: number) => (seat < 0 ? 'หัว' : seat === you ? 'คุณ' : (view?.seats[seat]?.name ?? `ที่ ${seat + 1}`));
 
   if (!view)

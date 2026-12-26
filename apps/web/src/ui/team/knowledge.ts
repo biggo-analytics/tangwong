@@ -75,30 +75,42 @@ export function tokens(text: string) {
   return terms;
 }
 
-/** BM25 with pseudo-relevance feedback. Learn related words only from repeated co-occurrences in this view. */
-export function indexSources(docs: Source[]) {
-  const df = new Map<string, number>();
-  let sum = 0;
-  const index = docs.map((doc) => {
+/** Build only from the current permitted snapshot. Changing the kind reuses tokenization,
+ * but computes frequencies and related terms exclusively within that kind. */
+export function prepareSources(docs: Source[]) {
+  return docs.map((doc) => {
     const text = normalize(`${doc.title}\n${doc.body}`);
     const words = tokens(text);
-    sum += words.length;
     const tf = new Map<string, number>();
     for (const w of words) tf.set(w, (tf.get(w) ?? 0) + 1);
-    for (const w of tf.keys()) df.set(w, (df.get(w) ?? 0) + 1);
-    return { doc, text, tf, length: words.length };
+    return { doc, text, tf, length: words.length, title: normalize(doc.title) };
   });
+}
+
+/** BM25 with pseudo-relevance feedback. Learn related words only from repeated co-occurrences in this view. */
+export function indexSources(docs: Source[]) {
+  return rankSources(prepareSources(docs));
+}
+
+export function rankSources(index: ReturnType<typeof prepareSources>) {
+  const df = new Map<string, number>();
+  let sum = 0;
+  for (const { length, tf } of index) {
+    sum += length;
+    for (const w of tf.keys()) df.set(w, (df.get(w) ?? 0) + 1);
+  }
   const average = sum / index.length || 1;
   const idf = (term: string) => Math.log((index.length + 1) / ((df.get(term) ?? 0) + 0.5));
   return (value: string) => {
     const q = normalize(value).slice(0, 120);
     if (!q) return [];
     const query = new Set(tokens(q));
-    const ranked = index.map(({ doc, text, tf, length }) => {
-      let score = text.includes(q) ? (normalize(doc.title).includes(q) ? 8 : 4) : 0;
-      for (const w of query) {
+    const weights = [...query].map((w) => ({ w, weight: idf(w) }));
+    const ranked = index.map(({ doc, text, tf, length, title }) => {
+      let score = text.includes(q) ? (title.includes(q) ? 8 : 4) : 0;
+      for (const { w, weight } of weights) {
         const freq = tf.get(w) ?? 0;
-        if (freq) score += (idf(w) * freq * 2.2) / (freq + 1.2 * (0.25 + (0.75 * length) / average));
+        if (freq) score += (weight * freq * 2.2) / (freq + 1.2 * (0.25 + (0.75 * length) / average));
       }
       return { doc, tf, score, related: '' };
     });
@@ -121,17 +133,26 @@ export function indexSources(docs: Source[]) {
         if (words.length) similar.push({ ...row, related: words.join(' · '), score: words.length });
       }
     return [...direct, ...similar.sort(order)].map(({ doc, related }) => {
-      const lines = doc.body.split('\n');
-      const line =
-        lines.find((l) => normalize(l).includes(q)) ??
-        lines.find((l) => [...query].some((w) => normalize(l).includes(w))) ??
-        lines[0] ??
-        '';
-      const start = Math.max(0, normalize(line).indexOf(q) - 45);
+      // Only snippets actually displayed on this page should split and normalize their bodies.
+      let snippet: string | undefined;
       return {
         doc,
         related,
-        extract: (start ? '…' : '') + line.slice(start, start + 150) + (line.length > start + 150 ? '…' : ''),
+        get extract() {
+          if (snippet !== undefined) return snippet;
+          const lines = doc.body.split('\n');
+          const line =
+            lines.find((l) => normalize(l).includes(q)) ??
+            lines.find((l) => {
+              const text = normalize(l);
+              return weights.some(({ w }) => text.includes(w));
+            }) ??
+            lines[0] ??
+            '';
+          const start = Math.max(0, normalize(line).indexOf(q) - 45);
+          snippet = (start ? '…' : '') + line.slice(start, start + 150) + (line.length > start + 150 ? '…' : '');
+          return snippet;
+        },
       };
     });
   };
