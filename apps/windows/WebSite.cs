@@ -2,7 +2,7 @@ using System;
 using System.Text.RegularExpressions;
 
 namespace TangWong {
-    internal static class Site {
+    internal static class WebSite {
         internal const string Production = "https://tangwong.biggo-analytics.dev";
         internal const string Probe = "https://tangwong.biggo-analytics-tech.workers.dev";
         internal const string Callback = "dev.biggo-analytics.tangwong://auth";

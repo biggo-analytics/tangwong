@@ -30,14 +30,14 @@ namespace TangWong {
         }
 
         async Task<string> Session() {
-            var list = await cookies.GetCookiesAsync(Site.Home);
+            var list = await cookies.GetCookiesAsync(WebSite.Home);
             return list.SingleOrDefault(c => c.Name == "tw_session" && c.IsSecure && c.IsHttpOnly && c.Path == "/")?.Value;
         }
 
         async Task<(string path, string header)> Post(string route, object body, string field) {
             var json = new JavaScriptSerializer();
-            using (var req = new HttpRequestMessage(HttpMethod.Post, Site.Origin + "/api/apple/" + route)) {
-                req.Headers.Add("Origin", Site.Origin);
+            using (var req = new HttpRequestMessage(HttpMethod.Post, WebSite.Origin + "/api/apple/" + route)) {
+                req.Headers.Add("Origin", WebSite.Origin);
                 if (previous != null) req.Headers.Add("Cookie", "tw_session=" + previous);
                 req.Content = new StringContent(json.Serialize(body), Encoding.UTF8, "application/json");
                 using (var res = await client.SendAsync(req)) {
@@ -56,22 +56,22 @@ namespace TangWong {
             var reply = await Post("start", new { provider, next, challenge }, "path");
             if (!Regex.IsMatch(reply.path, @"\A/api/apple/authorize\?ticket=[A-Za-z0-9_-]{43}\z"))
                 throw new InvalidOperationException();
-            return Site.Origin + reply.path;
+            return WebSite.Origin + reply.path;
         }
 
         internal async Task<string> Finish(string code) {
             if (timer.Elapsed.TotalMinutes >= 10 || previous != await Session()) throw new InvalidOperationException();
             var reply = await Post("finish", new { code, verifier }, "next");
-            if (previous != await Session() || !Site.Destination(reply.path)) throw new InvalidOperationException();
+            if (previous != await Session() || !WebSite.Destination(reply.path)) throw new InvalidOperationException();
             var m = Regex.Match(reply.header ?? "",
                 @"\Atw_session=([A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}); Path=/; Max-Age=([0-9]{1,9}); HttpOnly; SameSite=Lax; Secure\z");
             if (!m.Success) throw new InvalidOperationException();
-            var cookie = cookies.CreateCookie("tw_session", m.Groups[1].Value, new Uri(Site.Origin).Host, "/");
+            var cookie = cookies.CreateCookie("tw_session", m.Groups[1].Value, new Uri(WebSite.Origin).Host, "/");
             cookie.IsSecure = cookie.IsHttpOnly = true;
             cookie.SameSite = CoreWebView2CookieSameSiteKind.Lax;
             cookie.Expires = DateTime.UtcNow.AddSeconds(int.Parse(m.Groups[2].Value));
             cookies.AddOrUpdateCookie(cookie);
-            return Site.Origin + reply.path;
+            return WebSite.Origin + reply.path;
         }
     }
 }

@@ -14,7 +14,7 @@ namespace TangWong {
         [STAThread] static int Main(string[] args) {
             Application.EnableVisualStyles();
             if (args.Length == 1 && args[0] == "--check-webview") {
-                Site.Origin = Site.Probe;
+                WebSite.Origin = WebSite.Probe;
                 using (var test = new Window(true)) {
                     Application.Run(test);
                     return test.Passed ? 0 : 1;
@@ -41,7 +41,7 @@ namespace TangWong {
         CoreWebView2 web;
         SignIn login;
         bool exchanging, loading, sleeping;
-        string pending = Site.Home;
+        string pending = WebSite.Home;
         internal bool Passed { get; private set; }
 
         internal Window(bool test) {
@@ -62,26 +62,26 @@ namespace TangWong {
             Activated += (_, __) => ActivatePage();
             Resize += async (_, __) => await ManageIdle();
             FormClosing += (_, e) => {
-                if (!probe && e.CloseReason == CloseReason.UserClosing && !Leave()) e.Cancel = true;
+                if (!probe && e.CloseReason == CloseReason.UserClosing && !ConfirmLeave()) e.Cancel = true;
             };
         }
 
         string Current => browser.Source?.AbsoluteUri;
-        bool Leave() => !Site.House(Current) || MessageBox.Show(this, "การสนทนาและการแชร์จอจะหยุดลง ออกจากบ้านนี้ไหม",
+        bool ConfirmLeave() => !WebSite.House(Current) || MessageBox.Show(this, "การสนทนาและการแชร์จอจะหยุดลง ออกจากบ้านนี้ไหม",
             "ตั้งวง", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
         void Go(string url) {
-            if (web == null || !Site.Page(url) || exchanging || !Leave()) return;
+            if (web == null || !WebSite.Page(url) || exchanging || !ConfirmLeave()) return;
             login = null;
             web.Navigate(url);
         }
-        void Home() => Go(Site.Home);
+        void Home() => Go(WebSite.Home);
         void Reload() {
             if (web == null) { Application.Restart(); return; }
-            Go(Site.Page(Current) && !loading && hint.Text.Length == 0 ? Current : pending);
+            Go(WebSite.Page(Current) && !loading && hint.Text.Length == 0 ? Current : pending);
         }
         void Link() {
             var url = Interaction.InputBox("วางลิงก์ชวน ข้อความ หรืองานจากตั้งวง ตรวจสอบผู้ส่งก่อนเปิด", "เปิดลิงก์บ้าน").Trim();
-            if (Site.Link(url)) Go(url);
+            if (WebSite.Link(url)) Go(url);
             else if (url.Length != 0) hint.Text = "ตรวจสอบลิงก์อีกครั้ง";
         }
         protected override bool ProcessCmdKey(ref Message msg, Keys key) {
@@ -116,12 +116,12 @@ namespace TangWong {
                 web.NewWindowRequested += (_, e) => {
                     e.Handled = true;
                     if (!probe && e.IsUserInitiated) {
-                        if (Site.Page(e.Uri)) BeginInvoke((Action)(() => Go(e.Uri)));
-                        else if (Site.External(e.Uri)) External(e.Uri);
+                        if (WebSite.Page(e.Uri)) BeginInvoke((Action)(() => Go(e.Uri)));
+                        else if (WebSite.External(e.Uri)) External(e.Uri);
                     }
                 };
                 web.PermissionRequested += (_, e) => {
-                    if (probe || !Site.House(Current) || !Site.Owned(e.Uri) ||
+                    if (probe || !WebSite.House(Current) || !WebSite.Owned(e.Uri) ||
                         (e.PermissionKind != CoreWebView2PermissionKind.Microphone &&
                          e.PermissionKind != CoreWebView2PermissionKind.Camera &&
                          e.PermissionKind != CoreWebView2PermissionKind.ClipboardRead))
@@ -129,14 +129,14 @@ namespace TangWong {
                     // Leave allowed kinds to the runtime's own permission prompt.
                 };
                 web.DownloadStarting += (_, e) => {
-                    e.Cancel = probe || !Site.House(Current) || !(Site.Attachment(e.DownloadOperation.Uri) ||
-                        e.DownloadOperation.Uri.StartsWith("blob:" + Site.Home, StringComparison.Ordinal));
+                    e.Cancel = probe || !WebSite.House(Current) || !(WebSite.Attachment(e.DownloadOperation.Uri) ||
+                        e.DownloadOperation.Uri.StartsWith("blob:" + WebSite.Home, StringComparison.Ordinal));
                 };
                 web.ProcessFailed += (_, e) => {
                     hint.Text = "เว็บหยุดทำงาน กดโหลดใหม่เพื่อลองอีกครั้ง";
                     if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) web = null;
                 };
-                web.Navigate(Site.Home);
+                web.Navigate(WebSite.Home);
                 if (probe) await Smoke();
             } catch (Exception ex) {
                 if (probe) { Console.Error.WriteLine(ex.GetType().Name); Close(); return; }
@@ -149,14 +149,14 @@ namespace TangWong {
             catch { hint.Text = "เปิดเบราว์เซอร์ไม่ได้"; }
         }
         void Navigate(object sender, CoreWebView2NavigationStartingEventArgs e) {
-            if (Site.Page(e.Uri) || (Site.House(Current) && Site.Attachment(e.Uri))) {
-                if (Site.Page(e.Uri)) { pending = e.Uri; loading = true; hint.Text = "กำลังเปิด…"; }
+            if (WebSite.Page(e.Uri) || (WebSite.House(Current) && WebSite.Attachment(e.Uri))) {
+                if (WebSite.Page(e.Uri)) { pending = e.Uri; loading = true; hint.Text = "กำลังเปิด…"; }
                 return;
             }
             e.Cancel = true;
             if (probe || !e.IsUserInitiated || e.IsRedirected) return;
-            if (Site.Login(e.Uri, out var provider, out var next)) BeginLogin(provider, next);
-            else if (Site.External(e.Uri)) External(e.Uri);
+            if (WebSite.Login(e.Uri, out var provider, out var next)) BeginLogin(provider, next);
+            else if (WebSite.External(e.Uri)) External(e.Uri);
         }
         async void BeginLogin(string provider, string next) {
             if (exchanging) return;
@@ -168,7 +168,7 @@ namespace TangWong {
             } catch { if (login == flow) { login = null; hint.Text = "เริ่มเข้าสู่ระบบไม่ได้"; } }
         }
         internal async void Callback(string raw) {
-            var code = Site.Code(raw);
+            var code = WebSite.Code(raw);
             if (login == null || exchanging || code == null || web == null) return;
             var flow = login;
             exchanging = true;
@@ -183,13 +183,13 @@ namespace TangWong {
             if (web == null || WindowState == FormWindowState.Minimized) return;
             try {
                 if (sleeping) { web.Resume(); sleeping = false; }
-                if (Site.Page(Current) && !loading) await web.ExecuteScriptAsync("window.dispatchEvent(new Event('tw:active'))");
+                if (WebSite.Page(Current) && !loading) await web.ExecuteScriptAsync("window.dispatchEvent(new Event('tw:active'))");
             } catch { hint.Text = "กดโหลดใหม่เพื่อลองอีกครั้ง"; }
         }
         async Task ManageIdle() {
             if (web == null) return;
             if (WindowState != FormWindowState.Minimized) { browser.Visible = true; ActivatePage(); return; }
-            if (Current != Site.Home || login != null || exchanging || loading || web.IsDocumentPlayingAudio) return;
+            if (Current != WebSite.Home || login != null || exchanging || loading || web.IsDocumentPlayingAudio) return;
             try {
                 browser.Visible = false;
                 sleeping = await web.TrySuspendAsync();
@@ -204,16 +204,16 @@ namespace TangWong {
             throw new TimeoutException();
         }
         async Task Smoke() {
-            var house = Site.Home + "h/abcde12345";
-            if (!web.IsMuted || Site.Page("https://other.invalid/") || Site.Link(house + "?login=1") ||
-                !Site.Link(house + "?task=1.12") || Site.Page(Site.Home + "api/me") ||
-                Site.Code(Site.Callback + "?code=invalid") != null || Site.Destination("//other.invalid"))
+            var house = WebSite.Home + "h/abcde12345";
+            if (!web.IsMuted || WebSite.Page("https://other.invalid/") || WebSite.Link(house + "?login=1") ||
+                !WebSite.Link(house + "?task=1.12") || WebSite.Page(WebSite.Home + "api/me") ||
+                WebSite.Code(WebSite.Callback + "?code=invalid") != null || WebSite.Destination("//other.invalid"))
                 throw new InvalidOperationException();
             await Check("!!document.querySelector('.welcome-join') && navigator.userAgent.includes('TangWongWindows/1')");
             await web.ExecuteScriptAsync("window.addEventListener('tw:active',()=>window.testActive=true)");
             ActivatePage();
             await Check("window.testActive === true");
-            web.Navigate(Site.Home + "privacy");
+            web.Navigate(WebSite.Home + "privacy");
             await Check("!!document.querySelector('main.privacy h1')");
             web.GoBack();
             await Check("!!document.querySelector('.welcome-join')");
