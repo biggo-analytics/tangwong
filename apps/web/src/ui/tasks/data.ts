@@ -4,7 +4,15 @@
  * house roster); every change goes out as a `tk.*` message and comes back through the store, never edited in place.
  */
 import { computed, effect, signal } from '@preact/signals';
-import type { TkBoardSummary, TkCard, TkComment, TkField, TkFile, TkLogEntry } from '@tangwong/protocol';
+import {
+  TK_ATT_ID,
+  type TkBoardSummary,
+  type TkCard,
+  type TkComment,
+  type TkField,
+  type TkFile,
+  type TkLogEntry,
+} from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../../lib/api';
 import type { TaskStore, TkBoardState, TkDetail } from '../../lib/tasks';
@@ -59,12 +67,17 @@ export const whoColor = (uid: string) => {
 /** Attachments (ADR 0041) live in the house's file store; the bytes are at `/api/houses/:id/task-files/:fid`. */
 export const houseId = () => location.pathname.split('/')[2] ?? '';
 export const fileUrl = (id: string | undefined) => (id ? api.taskFileUrl(houseId(), id) : '');
+/** Only a picture of the card's files or a plain hex colour is drawn; whatever else is stored is left out. */
+const safeCover = (c: TkCard['cover']): Cover | null =>
+  c && ((c.type === 'img' && TK_ATT_ID.test(c.val)) || (c.type === 'color' && /^#[0-9a-fA-F]{3,8}$/.test(c.val)))
+    ? c
+    : null;
 export const coverUrl = (c: { type: string; val: string }) => (c.type === 'img' ? fileUrl(c.val) : '');
 /** Files I just uploaded and have not named in a card or comment yet (the open card's detail knows the others). */
 export const uploaded = signal<Record<string, TkFile>>({});
 /** What is known about a file: from my uploads or from the files the open card names. */
 export const fileInfo = (id: string): TkFile | undefined =>
-  uploaded.value[id] ?? current.value?.detail.value?.files.find((f) => f.id === id);
+  current.value?.detail.value?.files.find((f) => f.id === id) ?? uploaded.value[id];
 export const isImage = (f: { type: string } | undefined) => !!f?.type.startsWith('image/');
 export type Cover = { type: 'img' | 'color'; val: string; size: 'half' | 'full' };
 export type Item = { id: string; t: string; d: boolean; who?: string; due?: string; pos: string };
@@ -200,7 +213,7 @@ function mapCard(c: TkCard, st: TkBoardState | undefined): Card {
     com: [],
     log: [],
     att: c.att,
-    cover: c.cover ?? null,
+    cover: safeCover(c.cover),
     createdBy: c.by ?? '',
     createdAt: c.created,
     activeAt: c.active,

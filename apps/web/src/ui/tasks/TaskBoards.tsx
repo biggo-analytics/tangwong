@@ -71,7 +71,11 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
           type="button"
           class={`tk-kc full${k.done ? ' isdone' : ''}`}
           draggable={edit}
-          style={{ background: k.cover.type === 'img' ? `center/cover url("${coverUrl(k.cover)}")` : k.cover.val }}
+          style={
+            k.cover.type === 'img'
+              ? { background: `center/cover url("${coverUrl(k.cover)}")` }
+              : { backgroundColor: k.cover.val }
+          }
           onClick={() => (ui.open.value = k.id)}
           onDragStart={() => (dragCard = k.id)}
         >
@@ -116,7 +120,7 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
           (k.cover.type === 'img' ? (
             <img class="tk-cov" src={coverUrl(k.cover)} alt="" />
           ) : (
-            <span class="tk-covc" style={{ background: k.cover.val }} />
+            <span class="tk-covc" style={{ backgroundColor: k.cover.val }} />
           ))}
         {k.lbs.length > 0 && (
           <span class="tk-lbs">

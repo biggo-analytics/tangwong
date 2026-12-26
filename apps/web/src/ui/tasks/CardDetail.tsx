@@ -508,7 +508,11 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
             {cover && (
               <div
                 class={`tk-mcov${cover.type === 'color' ? ' color' : ''}`}
-                style={{ background: cover.type === 'img' ? `center/cover url("${coverUrl(cover)}")` : cover.val }}
+                style={
+                  cover.type === 'img'
+                    ? { background: `center/cover url("${coverUrl(cover)}")` }
+                    : { backgroundColor: cover.val }
+                }
               />
             )}
             <FieldRow b={b} k={k} />

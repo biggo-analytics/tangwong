@@ -73,12 +73,13 @@ const fileName = v.pipe(
   v.check((n) => !/^\.{1,2}$|\p{Bidi_Control}/u.test(n)),
 );
 const att = v.pipe(v.array(v.pipe(v.string(), v.regex(TK_ATT_ID))), v.maxLength(TK_ATT_MAX));
+const size = v.picklist(['half', 'full']);
+/** A cover is a picture (the id of one of the card's files) or a plain hex colour: never free CSS. */
 const cover = v.nullable(
-  v.object({
-    type: v.picklist(['img', 'color']),
-    val: v.pipe(v.string(), v.maxLength(200)),
-    size: v.picklist(['half', 'full']),
-  }),
+  v.variant('type', [
+    v.object({ type: v.literal('img'), val: v.pipe(v.string(), v.regex(TK_ATT_ID)), size }),
+    v.object({ type: v.literal('color'), val: v.pipe(v.string(), v.regex(/^#[0-9a-fA-F]{3,8}$/)), size }),
+  ]),
 );
 const emoji = v.pipe(
   v.string(),
