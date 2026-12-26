@@ -87,7 +87,6 @@ def compile_app():
     else:
         # Only the ad-hoc build includes the read-only, silent smoke command.
         options = ["-D", "MAC_INTERNAL"]
-        sources.append(Path("scripts/macos/MacSmoke.swift"))
     parts = []
     for arch in ("arm64", "x86_64"):
         parts.append(work / arch)

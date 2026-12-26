@@ -115,12 +115,12 @@ private struct MainView: View {
                       contentType: .data, defaultFilename: browser.attachment?.name) { result in
             if case .failure = result { browser.message = "บันทึกไฟล์ไม่สำเร็จ" }
         }
-        #if os(macOS)
-        #if MAC_INTERNAL
+        #if MAC_INTERNAL || (DEBUG && os(iOS) && targetEnvironment(simulator))
         .task {
-            if MacSmoke.enabled { await MacSmoke.run(browser) }
+            if AppleSmoke.enabled { await AppleSmoke.run(browser) }
         }
         #endif
+        #if os(macOS)
         .onChange(of: phase, initial: true) { _, next in
             browser.reminders.setAway(next != .active)
             if next == .active { browser.becameActive() }

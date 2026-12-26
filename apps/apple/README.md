@@ -86,7 +86,9 @@ xcodebuild -project TangWong.xcodeproj -scheme TangWong -configuration Release \
   -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 ```
 
-GitHub Actions ใน `apple.yml` ตรวจ Release สำหรับ iPhone Simulator และอุปกรณ์ iOS แบบไม่ลงนาม แล้วเปิดหน้าตรวจ WebKit ใน Simulator แบบออฟไลน์ด้วย `scripts/ios/simulator-smoke.sh` ส่วนนี้ตรวจว่าเอนจินเริ่มทำงานได้โดยไม่ใช้อุปกรณ์จริง
+GitHub Actions ใน `apple.yml` ใช้ macOS 26 ตรวจ Release สำหรับ iPhone Simulator และสร้างไฟล์ `.xcarchive` แบบไม่ลงนามสำหรับ iPhone ด้วย Xcode และ iOS SDK ตั้งแต่รุ่น 26 ตาม[ข้อกำหนดการส่งแอป](https://developer.apple.com/support/upcoming-requirements/) ระบบตรวจเลขรุ่น โฮสต์ ชนิดอุปกรณ์ ไอคอน สถาปัตยกรรม arm64 และตรวจว่าไม่มีโหมดทดสอบในแอปที่จะส่งออก ไฟล์นี้ใช้ตรวจการสร้างบน CI เท่านั้น การส่ง TestFlight ต้องมีใบรับรองและโปรไฟล์ขององค์กร
+
+ชุดทดสอบ Mac และ iPhone Simulator เปิดหน้าเว็บสาธารณะของ Worker ผ่านเซสชันชั่วคราว ปิดการเล่นเสียงและปฏิเสธการขอใช้กล้องกับไมค์ ทดสอบการเปิดลิงก์ การกลับเข้าแอป การโหลดหน้าเว็บ การลองใหม่เมื่อการเชื่อมต่อสะดุด และการกู้คืนหลังจำลองการหยุดทำงานของ WebKit ฝั่ง Simulator ทดสอบหน้าออฟไลน์แยกอีกครั้ง ไม่มีการสร้างบัญชีหรือเข้าห้องจริง การตรวจเสียงพูด หูฟัง Bluetooth และการสลับเครือข่ายระหว่างประชุมยังต้องใช้อุปกรณ์จริง
 
 หากต้องการตรวจว่า WebKit เปิด API ใดให้หน้าที่เป็นไฟล์ในเครื่อง เลือก Edit Scheme → Run → Arguments แล้วเพิ่ม `--probe-webkit` ใน Debug โหมดนี้เปิดหน้าแยกที่ไม่มีคุกกี้ ไม่ติดต่อเซิร์ฟเวอร์และไม่เปิดอุปกรณ์ ตรวจได้เฉพาะว่ามี API ให้เรียกหรือไม่ เอา argument ออกเพื่อกลับไปใช้เว็บจริง
 
