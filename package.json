@@ -34,9 +34,9 @@
     "wasm:test": "cd apps/worker/rust && cargo fmt --all --check && cargo test --locked --offline --all-features && cargo clippy --locked --offline --all-features --all-targets -- -D warnings"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
-    "turbo": "2.11.14",
-    "typescript": "7.0.2",
-    "ws": "8.23.1"
+    "@biomejs/biome": "2.6.12",
+    "turbo": "2.11.17",
+    "typescript": "7.1.2",
+    "ws": "8.23.4"
   }
 }
