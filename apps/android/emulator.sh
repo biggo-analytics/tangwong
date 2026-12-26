@@ -10,8 +10,18 @@ fi
 test -c /dev/kvm
 if [[ ! -w /dev/kvm ]]; then sudo chown "$(id -u)" /dev/kvm; fi
 export ANDROID_SERIAL=emulator-5554
+export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name tangwong \
+  --path "$ANDROID_AVD_HOME/tangwong.avd" \
   --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+test -s "$ANDROID_AVD_HOME/tangwong.avd/config.ini"
+# Some command-line tools place the AVD index under XDG_CONFIG_HOME, unlike the emulator.
+if [[ ! -s "$ANDROID_AVD_HOME/tangwong.ini" ]]; then
+  printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/tangwong.avd" > "$ANDROID_AVD_HOME/tangwong.ini"
+fi
+emulator -list-avds | grep -Fx tangwong
 adb start-server
 emulator -avd tangwong -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot \
   -camera-back none -camera-front none -gpu swiftshader_indirect -cores 2 -memory 3072 \
@@ -28,5 +38,5 @@ adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb install -t app/build/outputs/apk/debug/app-debug.apk
 adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb shell am instrument -w -r dev.biggoanalytics.tangwong.testing.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/result"
+adb shell am instrument -w -e emulatorChecks true dev.biggoanalytics.tangwong.testing.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/result"
 grep -Eq 'OK \([1-9][0-9]* tests?\)' "$RUNNER_TEMP/result"

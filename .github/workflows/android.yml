@@ -2,17 +2,17 @@ name: Android
 on:
   pull_request:
     paths:
-      - 'apps/android/**'
-      - '.github/workflows/android.yml'
-      - 'apps/web/src/lib/standalone.ts'
-      - 'apps/web/src/lib/stale-build.ts'
-      - 'apps/web/src/ui/StaleBar.tsx'
-      - 'apps/worker/src/apple-auth.ts'
+      - "apps/android/**"
+      - ".github/workflows/android.yml"
+      - "apps/web/src/lib/standalone.ts"
+      - "apps/web/src/lib/stale-build.ts"
+      - "apps/web/src/ui/StaleBar.tsx"
+      - "apps/worker/src/apple-auth.ts"
   push:
     branches: [main]
     paths:
-      - 'apps/android/**'
-      - '.github/workflows/android.yml'
+      - "apps/android/**"
+      - ".github/workflows/android.yml"
   workflow_dispatch:
 permissions:
   contents: read

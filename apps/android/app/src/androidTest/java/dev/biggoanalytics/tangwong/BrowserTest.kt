@@ -3,6 +3,9 @@ package dev.biggoanalytics.tangwong
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.os.PowerManager
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.PermissionRequest
@@ -10,6 +13,7 @@ import android.webkit.WebView
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -92,6 +96,64 @@ class BrowserTest {
             until("Privacy route") { script(app, "!!document.querySelector('main.privacy h1')") }
             app.onActivity { find(it.window.decorView)?.goBack() }
             until("Back to home") { script(app, "!!document.querySelector('.welcome-join')") }
+            if (BuildConfig.HOST.startsWith("pr-") && InstrumentationRegistry.getArguments().getString("emulatorChecks") == "true") {
+                check(Build.HARDWARE in setOf("ranchu", "goldfish"))
+                captureAndSleep(app)
+            }
+        }
+    }
+
+    // Only a disposable hosted emulator with both cameras and audio disabled. No getUserMedia.
+    private fun captureAndSleep(app: ActivityScenario<MainActivity>) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val automation = instrumentation.uiAutomation
+        val ctx = instrumentation.targetContext
+        val power = requireNotNull(ctx.getSystemService(PowerManager::class.java))
+        fun command(cmd: String) {
+            ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(cmd)).use { it.readBytes() }
+        }
+        automation.grantRuntimePermission(ctx.packageName, Manifest.permission.RECORD_AUDIO)
+        automation.grantRuntimePermission(ctx.packageName, Manifest.permission.CAMERA)
+        val origin = "https://" + BuildConfig.HOST
+        // Change only the current document's route. Never create or enter a server-side house.
+        assertTrue(script(app, "history.replaceState(null,'','/h/abcde12345'); true"))
+        until("Foreground house") {
+            var ready = false
+            app.onActivity { ready = it.hasWindowFocus() && find(it.window.decorView)?.url == "$origin/h/abcde12345" }
+            ready
+        }
+        app.onActivity { activity ->
+            val web = requireNotNull(find(activity.window.decorView))
+            fun decision(frame: String, resource: String): Boolean {
+                var answer: Boolean? = null
+                requireNotNull(web.webChromeClient).onPermissionRequest(object : PermissionRequest() {
+                    override fun getOrigin() = Uri.parse(frame)
+                    override fun getResources() = arrayOf(resource)
+                    override fun grant(resources: Array<out String>?) { answer = resources?.singleOrNull() == resource }
+                    override fun deny() { answer = false }
+                })
+                return requireNotNull(answer)
+            }
+            for (resource in listOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE, PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
+                assertTrue(decision(origin, resource))
+                assertFalse(decision("https://other.invalid", resource))
+            }
+            assertFalse(decision(origin, PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID))
+        }
+        assertTrue(script(app, """
+            window.addEventListener('tw:active', () => { window.woke = true });
+            history.replaceState(null,'','/');
+            true
+        """.trimIndent()))
+        try {
+            command("input keyevent KEYCODE_SLEEP")
+            until("Emulator screen switched off") { !power.isInteractive && app.state != Lifecycle.State.RESUMED }
+        } finally {
+            command("input keyevent KEYCODE_WAKEUP")
+            command("wm dismiss-keyguard")
+        }
+        until("Return to the same document after wake") {
+            power.isInteractive && app.state == Lifecycle.State.RESUMED && script(app, "window.woke===true")
         }
     }
 }
