@@ -416,3 +416,27 @@ it('restricts LINE group actions to staff and asks for confirmation before unlin
   await click('เลิกผูกเลย?');
   expect(unlink).toHaveBeenCalledExactlyOnceWith(house);
 });
+
+it('offers the versioned Mac installer only when a release is configured, outside the Apple shell', async () => {
+  const download = () => host.querySelector<HTMLAnchorElement>('.mac-download');
+  const { MacDownload } = await import('../src/ui/MacDownload');
+  try {
+    for (const version of ['', '../untrusted', '0.2.0/preview']) {
+      vi.stubEnv('VITE_MAC_VERSION', version);
+      await mount(<MacDownload key={version} />);
+      expect(download()).toBeNull();
+    }
+    vi.stubEnv('VITE_MAC_VERSION', '0.2.0');
+    await mount(<MacDownload />);
+    expect(download()?.href).toBe(
+      'https://github.com/biggo-analytics/tangwong/releases/download/mac-v0.2.0/TangWong.dmg',
+    );
+    vi.stubGlobal('navigator', { userAgent: 'Macintosh TangWongApple/1' });
+    expect((await import('../src/lib/standalone')).isAppleApp()).toBe(true);
+    await mount(<MacDownload key="mac" />);
+    expect(download()).toBeNull();
+  } finally {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  }
+});

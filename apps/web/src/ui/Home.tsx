@@ -12,6 +12,7 @@ import { Support } from '../modules/support';
 import { ensurePerson } from '../world/people';
 import { Icon, Modal, Portrait } from './common';
 import { DisplayOptions } from './DisplayOptions';
+import { MacDownload } from './MacDownload';
 import { PrivacyLink } from './Privacy';
 import { ProfileForm } from './Profile';
 import { PublicLinks } from './PublicLinks';
@@ -87,6 +88,7 @@ export function Home() {
         )}
       </div>
       <nav class="lobby-links">
+        <MacDownload />
         <PublicLinks />
         <Support />
       </nav>

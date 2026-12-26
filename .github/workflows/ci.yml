@@ -327,6 +327,16 @@ jobs:
         with:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
       - uses: ./.github/actions/setup
+      - name: Offer a Mac download only when the latest release contains all distribution assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(gh release view --json tagName,assets --jq '
+            select([.assets[].name] | contains(["TangWong.dmg","TangWong.dmg.sha256","mac-appcast.xml"])) |
+            .tagName' 2>/dev/null || true)
+          if [[ "$version" =~ ^mac-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "VITE_MAC_VERSION=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+          fi
       - run: pnpm run build:release
       - name: Date new public updates and preserve earlier release dates
         if: env.HAS_CLOUDFLARE_TOKEN == 'true'

@@ -29,7 +29,13 @@ struct Site {
     }
 
     func isPage(_ url: URL) -> Bool {
-        owns(url) && route(url).matches(#"/(?:privacy/?|h/[a-z0-9]{10}/?)?"#)
+        owns(url) && route(url).matches(#"/(?:(?:privacy|pricing|updates)/?|h/[a-z0-9]{10}/?)?"#)
+    }
+
+    func permitsCapture(mainFrame: Bool, scheme: String, host: String, port: Int, page: URL?) -> Bool {
+        guard mainFrame, scheme == "https", host == self.host, port == 0 || port == 443,
+              let page, owns(page) else { return false }
+        return route(page).matches(#"/h/[a-z0-9]{10}/?"#)
     }
 
     func isAttachment(_ url: URL) -> Bool {

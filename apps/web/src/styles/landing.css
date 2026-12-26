@@ -976,3 +976,16 @@
     font-size: 14px;
   }
 }
+
+.mac-download {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  text-align: center;
+}
+.mac-download small {
+  font: 500 13px var(--f-display);
+}
+.welcome-join .mac-download {
+  margin-top: 14px;
+}

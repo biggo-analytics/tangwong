@@ -1,15 +1,29 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
+#if MAC_UPDATER
+import Sparkle
+#endif
 
 @main
 struct TangWongApp: App {
+    #if MAC_UPDATER
+    private let updates = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    #endif
+
     var body: some Scene {
         #if os(macOS)
         Window("ตั้งวง", id: "tangwong") {
             content.frame(minWidth: 520, minHeight: 400)
         }
         .defaultSize(width: 1216, height: 780)
+        #if MAC_UPDATER
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("ตรวจหารายการอัปเดต…") { updates.checkForUpdates(nil) }
+            }
+        }
+        #endif
         #else
         WindowGroup { content }
         #endif
@@ -88,7 +102,12 @@ private struct MainView: View {
             if case .failure = result { browser.message = "บันทึกไฟล์ไม่สำเร็จ" }
         }
         #if os(macOS)
+        .onChange(of: phase, initial: true) { _, next in
+            browser.reminders.setAway(next != .active)
+        }
+        .onDisappear { browser.reminders.setAway(false) }
         .toolbar {
+            ReminderButton(reminders: browser.reminders)
             Button(action: browser.reload) {
                 Label("โหลดใหม่", systemImage: "arrow.clockwise")
             }

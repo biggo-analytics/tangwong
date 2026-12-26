@@ -6,6 +6,9 @@ import WebKit
 final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let site: Site
     let webView: WKWebView
+    #if os(macOS)
+    let reminders = DeviceReminders()
+    #endif
     @Published var loading = true
     @Published var offline = false
     @Published var signingIn = false
@@ -23,11 +26,18 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         config.applicationNameForUserAgent = "TangWongApple/1"
         #if os(iOS)
         config.allowsInlineMediaPlayback = true
+        #elseif os(macOS)
+        // Keep incoming meeting sound and signalling alive when the window is minimized.
+        config.preferences.inactiveSchedulingPolicy = .none
+        config.mediaTypesRequiringUserActionForPlayback = [.video]
         #endif
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
         webView.navigationDelegate = self
         webView.uiDelegate = self
+        #if os(macOS)
+        reminders.observe(webView)
+        #endif
         webView.allowsBackForwardNavigationGestures = true
         reload()
     }
@@ -89,10 +99,12 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         return .cancel
     }
 
-    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
-        let trusted = frame.isMainFrame && origin.protocol == "https" && origin.host == site.host &&
-            (origin.port == 0 || origin.port == 443) && webView.url.map(site.isPage) == true
+    func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
+                 initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
+        let trusted = webView === self.webView && site.permitsCapture(
+            mainFrame: frame.isMainFrame, scheme: origin.protocol, host: origin.host, port: origin.port,
+            page: webView.url
+        )
         return trusted ? .prompt : .deny
     }
 

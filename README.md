@@ -1,6 +1,6 @@
 # TangWong (ตั้งวง)
 
-English · [ภาษาไทย](README.th.md) · [Mac and iPhone setup and Xcode prototype (Thai)](apps/apple/README.md)
+English · [ภาษาไทย](README.th.md) · [Mac installer and iPhone setup (Thai)](apps/apple/README.md)
 
 [![CI](https://github.com/biggo-analytics/tangwong/actions/workflows/ci.yml/badge.svg)](https://github.com/biggo-analytics/tangwong/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/biggo-analytics/tangwong/badge)](https://scorecard.dev/viewer/?uri=github.com/biggo-analytics/tangwong)
@@ -573,13 +573,14 @@ The full testing guide is in [`docs/testing.en.md`](docs/testing.en.md). Writing
 The project's instance deploys automatically: every merge to `main` runs the full CI and, when it passes, deploys to
 production and runs the smoke test.
 
-| Workflow                                           | When                                                                                 | What it does                                                                                                                                                                               |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`apple.yml`](.github/workflows/apple.yml)         | Changes to the Apple project, its check or workflow on PRs and main, or a manual run | Check the shared Xcode scheme, run macOS tests and build for iPhone Simulator                                                                                                              |
-| [`ci.yml`](.github/workflows/ci.yml)               | Pull requests, merge queue, pushes to `main` or manual runs                          | 16 shards run alongside `check` and `kernels`. `e2e` verifies all applicable results. On `main`, CI attests build provenance, deploys and runs the smoke test.                             |
-| [`preview.yml`](.github/workflows/preview.yml)     | Pull requests from branches of this repository                                       | Uploads a preview named `pr-<n>` with `wrangler preview`, runs the smoke test, links it in a PR comment, and deletes it when the PR closes. Each preview has its own empty Durable Objects |
-| [`label.yml`](.github/workflows/label.yml)         | Pull requests                                                                        | Labels pull requests for the release notes                                                                                                                                                 |
-| [`scorecard.yml`](.github/workflows/scorecard.yml) | Pushes to `main` and weekly                                                          | OpenSSF Scorecard                                                                                                                                                                          |
+| Workflow                                               | When                                                                  | What it does                                                                                                                                                                               |
+| ------------------------------------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`apple.yml`](.github/workflows/apple.yml)             | Apple sources, packaging scripts or workflow changes, or a manual run | Check macOS and iPhone Simulator builds, test the updater and package the internal Universal DMG on main                                                                                   |
+| [`mac-release.yml`](.github/workflows/mac-release.yml) | Manual run on main in the mac-distribution environment                | Sign, notarize and verify the DMG and update feed, optionally publish to GitHub Releases                                                                                                   |
+| [`ci.yml`](.github/workflows/ci.yml)                   | Pull requests, merge queue, pushes to `main` or manual runs           | 16 shards run alongside `check` and `kernels`. `e2e` verifies all applicable results. On `main`, CI attests build provenance, deploys and runs the smoke test.                             |
+| [`preview.yml`](.github/workflows/preview.yml)         | Pull requests from branches of this repository                        | Uploads a preview named `pr-<n>` with `wrangler preview`, runs the smoke test, links it in a PR comment, and deletes it when the PR closes. Each preview has its own empty Durable Objects |
+| [`label.yml`](.github/workflows/label.yml)             | Pull requests                                                         | Labels pull requests for the release notes                                                                                                                                                 |
+| [`scorecard.yml`](.github/workflows/scorecard.yml)     | Pushes to `main` and weekly                                           | OpenSSF Scorecard                                                                                                                                                                          |
 
 To deploy your own copy (you need the art, see [Building without the art](#building-without-the-art)):
 

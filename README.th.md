@@ -1,6 +1,6 @@
 # TangWong (ตั้งวง)
 
-[English](README.md) · ภาษาไทย · [ติดตั้งบน Mac และ iPhone หรือเปิดต้นแบบใน Xcode](apps/apple/README.md)
+[English](README.md) · ภาษาไทย · [ไฟล์ติดตั้งสำหรับ Mac และการใช้งานบน iPhone](apps/apple/README.md)
 
 [![CI](https://github.com/biggo-analytics/tangwong/actions/workflows/ci.yml/badge.svg)](https://github.com/biggo-analytics/tangwong/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/biggo-analytics/tangwong/badge)](https://scorecard.dev/viewer/?uri=github.com/biggo-analytics/tangwong)
@@ -552,13 +552,14 @@ Playwright ทดสอบการใช้งานผ่านหน้าจ
 เว็บของโปรเจกต์ deploy โดยอัตโนมัติ ทุกครั้งที่ merge เข้า `main` ระบบจะรัน CI ครบชุด และเมื่อผ่านจะ deploy ขึ้น production
 แล้วรัน smoke test
 
-| Workflow                                           | เมื่อใด                                                                  | หน้าที่                                                                                                                                          |
-| -------------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`apple.yml`](.github/workflows/apple.yml)         | เมื่อโครงการ Apple สคริปต์ตรวจหรือ workflow เปลี่ยนใน PR หรือ main และเมื่อสั่งเอง | ตรวจโครงการ Xcode รันเทส macOS และ build สำหรับ iPhone Simulator                                                                                |
-| [`ci.yml`](.github/workflows/ci.yml)               | pull request, merge queue, push เข้า `main` หรือสั่งเอง                    | รัน 16 shard พร้อม `check` และ `kernels` แล้วให้ `e2e` ตรวจผลทุกงานที่ต้องผ่าน บน `main` จะรับรองที่มาของ build จากนั้น deploy และรัน smoke test             |
-| [`preview.yml`](.github/workflows/preview.yml)     | pull request จาก branch ใน repository นี้                                | อัปโหลด preview ชื่อ `pr-<n>` ด้วย `wrangler preview` รัน smoke test ใส่ลิงก์ในความเห็นของ PR และลบเมื่อปิด PR แต่ละ preview มี Durable Objects ว่างของตัวเอง |
-| [`label.yml`](.github/workflows/label.yml)         | pull request                                                           | ติดป้ายให้ pull request สำหรับ release notes                                                                                                      |
-| [`scorecard.yml`](.github/workflows/scorecard.yml) | การ push เข้า `main` และทุกสัปดาห์                                         | OpenSSF Scorecard                                                                                                                             |
+| Workflow                                               | เมื่อใด                                                     | หน้าที่                                                                                                                                          |
+| ------------------------------------------------------ | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`apple.yml`](.github/workflows/apple.yml)             | เมื่อโค้ด Apple สคริปต์สร้าง DMG หรือ workflow เปลี่ยน หรือเมื่อสั่งเอง | ตรวจ macOS และ iPhone Simulator ทดสอบระบบอัปเดต และสร้าง DMG ภายในบน main                                                                       |
+| [`mac-release.yml`](.github/workflows/mac-release.yml) | เมื่อสั่งเองบน main ผ่าน environment mac-distribution          | ลงนาม ตรวจรับรอง DMG และรายการอัปเดต เลือกเผยแพร่ผ่าน GitHub Releases ได้                                                                           |
+| [`ci.yml`](.github/workflows/ci.yml)                   | pull request, merge queue, push เข้า `main` หรือสั่งเอง       | รัน 16 shard พร้อม `check` และ `kernels` แล้วให้ `e2e` ตรวจผลทุกงานที่ต้องผ่าน บน `main` จะรับรองที่มาของ build จากนั้น deploy และรัน smoke test             |
+| [`preview.yml`](.github/workflows/preview.yml)         | pull request จาก branch ใน repository นี้                   | อัปโหลด preview ชื่อ `pr-<n>` ด้วย `wrangler preview` รัน smoke test ใส่ลิงก์ในความเห็นของ PR และลบเมื่อปิด PR แต่ละ preview มี Durable Objects ว่างของตัวเอง |
+| [`label.yml`](.github/workflows/label.yml)             | pull request                                              | ติดป้ายให้ pull request สำหรับ release notes                                                                                                      |
+| [`scorecard.yml`](.github/workflows/scorecard.yml)     | การ push เข้า `main` และทุกสัปดาห์                            | OpenSSF Scorecard                                                                                                                             |
 
 การ deploy ฉบับของตนเอง (ต้องมีภาพ ดู [การ build โดยไม่มีภาพ](#การ-build-โดยไม่มีภาพ))
 
