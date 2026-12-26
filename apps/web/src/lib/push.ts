@@ -1,6 +1,6 @@
 import { PUSH_MASK_MAX, type PushInfo } from '@tangwong/protocol';
 import { api } from './api';
-import { isAppleApp, isStandalone } from './standalone';
+import { isNativeApp, isStandalone } from './standalone';
 import { storeGet, storeSet } from './util';
 
 /*
@@ -19,7 +19,7 @@ const isIos = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 export function pushSupport(): PushSupport {
-  if (isAppleApp()) return 'none';
+  if (isNativeApp()) return 'none';
   // iOS and iPadOS 16.4+ give Web Push only to a site added to the home screen and opened from there
   if (isIos() && !isStandalone()) return 'ios';
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'none';
@@ -41,7 +41,7 @@ function setAsked(house: string, on: boolean) {
 const infos = new Map<string, Promise<PushInfo>>();
 export function pushInfo(house: string): Promise<PushInfo> {
   // The Apple client cannot use Web Push. Omit the browser switch and its network lookup.
-  if (isAppleApp()) return Promise.resolve({ on: false, key: null });
+  if (isNativeApp()) return Promise.resolve({ on: false, key: null });
   let got = infos.get(house);
   if (!got) {
     got = api.pushInfo(house).catch(() => {

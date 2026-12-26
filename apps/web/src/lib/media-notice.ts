@@ -1,10 +1,10 @@
-import { isAppleApp } from './standalone';
+import { isNativeApp } from './standalone';
 
 type Permission = NotificationPermission | 'unsupported';
 
 /** Local reminders never create a push subscription or contact a house. */
 export function mediaNotificationPermission(): Permission {
-  if (isAppleApp() || typeof Notification === 'undefined' || !Notification.requestPermission) return 'unsupported';
+  if (isNativeApp() || typeof Notification === 'undefined' || !Notification.requestPermission) return 'unsupported';
   return Notification.permission;
 }
 

@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { isAppleApp } from './standalone';
+import { isNativeApp } from './standalone';
 
 /** A part of the app that loads on demand could not be fetched: a newer build replaced it under this open tab. */
 export const staleBuild = signal(false);
@@ -25,7 +25,7 @@ export function watchPreloadErrors(): () => void {
 }
 
 // A stale CDN response or an offline shell must never send the app into a reload loop.
-function refreshAppleHome(next: number) {
+function refreshNativeHome(next: number) {
   if (
     location.pathname !== '/' ||
     location.search ||
@@ -50,9 +50,9 @@ function refreshAppleHome(next: number) {
   location.reload();
 }
 
-/** Only an authoritative release marker can refresh an untouched Apple home screen. */
+/** Only an authoritative release marker can refresh an untouched native home screen. */
 export function watchReleases(build: number) {
-  const apple = isAppleApp();
+  const native = isNativeApp();
   let editing = false;
   const protect = () => {
     if (location.pathname === '/') editing = true;
@@ -66,7 +66,7 @@ export function watchReleases(build: number) {
   let released = false;
   const worker = navigator.serviceWorker;
   const check = async () => {
-    if (checking || stopped || navigator.onLine === false || (apple && document.hidden)) return;
+    if (checking || stopped || navigator.onLine === false || (native && document.hidden)) return;
     checking = true;
     try {
       const response = await fetch('/build.json', {
@@ -83,18 +83,18 @@ export function watchReleases(build: number) {
         return;
       }
       if (next === seen && released) {
-        if (apple && !editing) refreshAppleHome(next);
+        if (native && !editing) refreshNativeHome(next);
         return;
       }
       seen = next;
-      if (apple || !released) staleHidden.value = false;
+      if (native || !released) staleHidden.value = false;
       released = true;
       markStale();
       void worker
         ?.getRegistration()
         .then((r) => r?.update())
         .catch(() => undefined);
-      if (apple && !editing) refreshAppleHome(next);
+      if (native && !editing) refreshNativeHome(next);
     } catch {
       // Offline, timed out, or a non-JSON edge response. Keep the working page and try again.
     } finally {
@@ -110,7 +110,7 @@ export function watchReleases(build: number) {
     if (event.data === 'tw:watching') event.ports[0]?.postMessage(true);
   };
   const events = ['online', 'pageshow', 'visibilitychange', 'vite:preloadError'];
-  if (apple) {
+  if (native) {
     events.push('tw:active', 'focus');
     document.addEventListener('input', protect, true);
     document.addEventListener('change', protect, true);
@@ -119,7 +119,7 @@ export function watchReleases(build: number) {
   for (const event of events) addEventListener(event, refresh);
   worker?.addEventListener('controllerchange', refresh);
   worker?.addEventListener('message', reply);
-  const poll = setInterval(refresh, apple ? 10_000 : 60_000);
+  const poll = setInterval(refresh, native ? 10_000 : 60_000);
   refresh();
   return () => {
     stopped = true;

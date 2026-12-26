@@ -1,10 +1,10 @@
 import { t } from '../lib/i18n';
-import { isAppleApp } from '../lib/standalone';
+import { isNativeApp } from '../lib/standalone';
 
 /** Only a verified public release can turn on the download. Never accept an arbitrary URL from build settings. */
 export function MacDownload() {
   const version = import.meta.env.VITE_MAC_VERSION;
-  if (!version || !/^\d+\.\d+\.\d+$/.test(version) || isAppleApp()) return null;
+  if (!version || !/^\d+\.\d+\.\d+$/.test(version) || isNativeApp()) return null;
   return (
     <a
       class="welcome-button mac-download"
