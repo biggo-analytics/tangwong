@@ -178,3 +178,24 @@ the alert address. PR 2 depends on the board storage of the main task board ADR.
 [spend]: https://developers.cloudflare.com/billing/manage/spend-management/
 [budget]: https://developers.cloudflare.com/billing/manage/budget-alerts/
 [email]: https://developers.cloudflare.com/email-service/platform/pricing/
+
+## Addendum: copying a card with its files
+
+Copying a card can now take its files along. The copy window lets the person choose what comes with the card:
+description, checklists, labels, people, dates, files and cover.
+
+- **Rows first, bytes later.** The copy creates new `tk_files` rows at once and writes one `tk_filecopy(id, src)` row for
+  each in an outbox. `SpaceDO` drains the outbox one copy at a time, and `FileDO.taskCopy` copies the chunks inside the
+  Durable Object, so the bytes never pass through the Worker. Only files named in the source card's own attachment list
+  are copied, capped at the attachment limit. Picture ids in the description are rewritten to the new files, and a
+  picture cover is copied only together with the files.
+- **Quota.** The new rows count against the house quota at once, so the copy is refused with `tk_limit` when the files
+  would not fit. Before the bytes move, the site-wide ledger in `DirectoryDO` reserves the space as for an upload, and
+  the usage is synced afterwards.
+- **A missing source drops the file.** If the source bytes are gone or the site has no room, the new row is released
+  and the file is removed from the copy's attachment list and cover. The card itself stays; the copy never waits on a
+  file that cannot arrive.
+- **Rename.** `tk.file.rename` changes the name of an attachment. The uploader or a board admin may do it, the
+  extension is kept, and the change is logged as `file.rename`.
+- **Migration.** `tk_filecopy` is a new table added at the end of `MIGRATIONS`. The messages are additive, so older
+  clients keep working.
