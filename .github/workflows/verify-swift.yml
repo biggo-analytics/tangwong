@@ -1,0 +1,46 @@
+name: Verify Swift release sources
+on:
+  push:
+    branches: [chore/check-apple-swift]
+permissions:
+  contents: read
+jobs:
+  swift:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Confirm the Apple source tree from the PR
+        run: test "$(git rev-parse HEAD:apps/apple)" = b510d36ce805d2095631a58e24ce47be9bb36b97
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: swift
+          build-mode: manual
+      - name: Build both Release targets without signing
+        working-directory: apps/apple
+        run: |
+          xcodebuild -version
+          for platform in 'generic/platform=iOS' 'platform=macOS'; do
+            xcodebuild -quiet -project TangWong.xcodeproj -scheme TangWong -configuration Release \
+              -destination "$platform" CODE_SIGNING_ALLOWED=NO build
+          done
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          upload: never
+          upload-database: false
+          output: ${{ runner.temp }}/reports
+      - name: Check the local report without emitting source lines
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          reports = list((pathlib.Path(os.environ['RUNNER_TEMP']) / 'reports').glob('*.sarif'))
+          runs = [run for path in reports for run in json.loads(path.read_text())['runs']]
+          assert runs and all(run['tool']['driver']['name'] == 'CodeQL' for run in runs)
+          findings = [result for run in runs for result in run.get('results', [])]
+          print('CodeQL Swift reports', len(runs), 'results', len(findings))
+          if findings:
+              print(sorted({result.get('ruleId', 'unknown') for result in findings}))
+              raise SystemExit(1)
+          PY
