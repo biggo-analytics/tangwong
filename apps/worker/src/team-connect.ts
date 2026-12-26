@@ -118,8 +118,7 @@ export function describeConnections(env: Env, sql: SqlStorage, house: string, vi
 
 // ---------- the admin's steps ----------
 export type ConnectReply =
-  | { ok: true; choices?: { id: string; label: string }[] }
-  | { error: string; status: 400 | 403 | 404 | 409 | 503 };
+  { ok: true; choices?: { id: string; label: string }[] } | { error: string; status: 400 | 403 | 404 | 409 | 503 };
 const forbidden = { error: 'เฉพาะผู้ดูแลห้องที่เปิดเครื่องมือนี้แล้วเท่านั้น', status: 403 } as const;
 const expired = { error: 'รายการหมดอายุ กดเชื่อมใหม่อีกครั้ง', status: 409 } as const;
 const failed = { error: 'ติดต่อผู้ให้บริการไม่สำเร็จ ลองใหม่อีกครั้ง', status: 503 } as const;
