@@ -42,3 +42,21 @@ test('the native client never offers a second copy of itself', async ({ browser 
     await context.close();
   }
 });
+
+test('the app link reaches all installation options in both themes on narrow and wide screens', async ({ page }) => {
+  await page.goto('/');
+  const section = page.locator('#downloads');
+  await expect(section.locator('article')).toHaveCount(4);
+  for (const theme of ['day', 'night']) {
+    await page.getByLabel('ธีม', { exact: true }).selectOption(theme);
+    for (const width of [320, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.locator('a.app-jump').click();
+      await expect(section.getByRole('heading', { level: 2 })).toBeInViewport();
+      for (const name of ['Android', 'Windows', 'Mac', 'iPhone']) {
+        await expect(section.getByRole('heading', { name, exact: true })).toBeVisible();
+      }
+      expect(await section.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+  }
+});

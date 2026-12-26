@@ -58,7 +58,7 @@ test('the bar reloads the page when pressed', async ({ browser }) => {
   errors.length = 0;
 });
 
-for (const platform of ['Apple', 'Android']) {
+for (const platform of ['Apple', 'Android', 'Windows']) {
   test.describe(`${platform} web updates`, () => {
     test.use({ serviceWorkers: 'block', userAgent: `Mozilla/5.0 AppleWebKit/605.1.15 TangWong${platform}/1` });
 

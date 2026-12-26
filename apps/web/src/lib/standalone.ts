@@ -2,7 +2,7 @@
 export const isAppleApp = () => /\bTangWongApple\/\d/i.test(navigator.userAgent);
 
 /** Native client hints control presentation and refresh policy only. */
-export const isNativeApp = () => isAppleApp() || /\bTangWongAndroid\/\d/i.test(navigator.userAgent);
+export const isNativeApp = () => isAppleApp() || /\bTangWong(?:Android|Windows)\/\d/i.test(navigator.userAgent);
 
 export const isStandalone = () =>
   (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches) ||

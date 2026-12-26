@@ -48,6 +48,10 @@ jobs:
         with:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
       - uses: ./.github/actions/setup
+      - name: Resolve public Android and Windows installers and verify their checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/app-releases.sh
       - run: pnpm run build:release
       - name: Separate upcoming updates from published days
         if: env.HAS_CLOUDFLARE_TOKEN == 'true'

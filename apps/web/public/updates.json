@@ -1,5 +1,18 @@
 [
   {
+    "id": "all-app-downloads",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เลือกวิธีติดตั้งตั้งวงจากหน้าแรก",
+      "กดดาวน์โหลดแอปเพื่อดูวิธีติดตั้งบน Android, Windows, Mac และ iPhone เมื่ออยู่ในแอปจะตรวจรุ่นเว็บเมื่อกลับมาใช้งานและเลื่อนการโหลดใหม่ระหว่างประชุม"
+    ],
+    "en": [
+      "Find the installer for your device",
+      "Choose Get the app on the home page for Android, Windows, Mac and iPhone installation options. Apps check for web updates on resume and defer reloading during meetings."
+    ]
+  },
+  {
     "id": "android-house-links-and-updates",
     "day": null,
     "kind": "new",

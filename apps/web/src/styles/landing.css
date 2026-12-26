@@ -989,3 +989,78 @@
 .welcome-join .mac-download {
   margin-top: 14px;
 }
+
+.app-jump {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--purple);
+  font-weight: 700;
+  text-underline-offset: 4px;
+}
+.welcome-hero .app-jump {
+  margin-top: 10px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: var(--paper);
+}
+.app-downloads {
+  padding-block: 36px;
+  text-align: center;
+}
+.app-downloads > p {
+  margin: 10px 0 22px;
+}
+.device-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 238px), 1fr));
+  gap: 16px;
+  text-align: left;
+}
+.device-list article {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: var(--card);
+  border: 2px solid var(--edge);
+  border-radius: 15px;
+  box-shadow: 0 4px var(--edge);
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+.device-list article:nth-child(odd) {
+  background: var(--field);
+}
+.app-downloads .device-list header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  border: 0;
+}
+.device-list h3 {
+  font: 700 23px var(--f-display);
+}
+.device-list header span {
+  color: var(--purple);
+  font-size: 13px;
+  font-weight: 700;
+}
+.device-file {
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
+  text-align: center;
+}
+.device-file .welcome-button {
+  padding: 8px;
+}
+.device-file .mac-download small {
+  display: none;
+}
+.device-file a:last-child {
+  color: var(--purple);
+  font-size: 14px;
+  padding: 5px;
+}

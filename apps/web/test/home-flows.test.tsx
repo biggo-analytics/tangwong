@@ -441,3 +441,33 @@ it('offers the versioned Mac installer only when a release is configured, outsid
     vi.restoreAllMocks();
   }
 });
+
+it('limits native downloads to versioned releases and hides them inside each native app', async () => {
+  const { AppDownloads } = await import('../src/ui/AppDownloads');
+  try {
+    vi.stubEnv('VITE_WINDOWS_VERSION', '../bad');
+    vi.stubEnv('VITE_ANDROID_VERSION', '0.1.0/untrusted');
+    await mount(<AppDownloads key="no-build" />);
+    expect(host.querySelectorAll('#downloads article')).toHaveLength(4);
+    expect(host.querySelector('#downloads a')).toBeNull();
+    vi.stubEnv('VITE_WINDOWS_VERSION', '0.1.0');
+    vi.stubEnv('VITE_ANDROID_VERSION', '0.2.0');
+    await mount(<AppDownloads key="public" />);
+    const files = Array.from(host.querySelectorAll<HTMLAnchorElement>('#downloads a'), (a) => a.href);
+    const base = 'https://github.com/biggo-analytics/tangwong/releases/download/';
+    expect(files).toEqual([
+      `${base}android-v0.2.0/TangWong.apk`,
+      `${base}android-v0.2.0/TangWong.apk.sha256`,
+      `${base}windows-v0.1.0/TangWong-Setup.exe`,
+      `${base}windows-v0.1.0/TangWong-Setup.exe.sha256`,
+    ]);
+    for (const name of ['Apple', 'Android', 'Windows']) {
+      vi.stubGlobal('navigator', { userAgent: `TangWong${name}/1` });
+      await mount(<AppDownloads key={name} />);
+      expect(host.querySelector('#downloads')).toBeNull();
+    }
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});
