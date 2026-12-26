@@ -23,6 +23,8 @@ import type {
 } from '@tangwong/protocol';
 import type { TaskInbox } from './task-inbox';
 
+/** What a card copy takes along (`tk.card.copy` with). */
+export type TkCopyWith = Partial<Record<'desc' | 'checks' | 'labels' | 'who' | 'dates' | 'files' | 'cover', boolean>>;
 export type TkMyItem = Extract<TaskServerMsg, { t: 'tk.myitems' }>['items'][number];
 type SearchKeys = {
   who?: string[];
@@ -239,6 +241,13 @@ export class TaskStore {
         };
         break;
       }
+      case 'tk.file': {
+        // a file was renamed: the open card's list shows it under its new name
+        const d = this.detail.value;
+        if (d && d.card === msg.card)
+          this.detail.value = { ...d, files: d.files.map((f) => (f.id === msg.file.id ? msg.file : f)) };
+        break;
+      }
       case 'tk.archived':
         this.patch(msg.board, (s) => ({ ...s, archived: { lists: msg.lists, cards: msg.cards } }));
         break;
@@ -320,6 +329,19 @@ export class TaskStore {
   }
   loadMyItems() {
     this.send({ t: 'tk.items.mine' });
+  }
+  /** Copy a card with the chosen parts (to another list when `list` is given); the copy arrives as `tk.card`. */
+  copyCard(id: number, o: { list?: number; title?: string; with: TkCopyWith }) {
+    this.send({
+      t: 'tk.card.copy',
+      id,
+      ...(o.list ? { list: o.list } : {}),
+      ...(o.title ? { title: o.title } : {}),
+      with: o.with,
+    });
+  }
+  renameFile(id: string, name: string) {
+    this.send({ t: 'tk.file.rename', id, name });
   }
   copyList(id: number, name?: string) {
     this.send({ t: 'tk.list.copy', id, ...(name ? { name } : {}) });
