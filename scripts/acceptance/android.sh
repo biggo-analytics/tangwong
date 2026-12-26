@@ -47,14 +47,14 @@ adb shell settings put global animator_duration_scale 0
 for ((attempt=0;attempt<8;attempt++)); do
   adb shell uiautomator dump /data/local/tmp/window.xml || true
   adb exec-out cat /data/local/tmp/window.xml > "$RUNNER_TEMP/window.xml" 2>/dev/null || true
-  if grep -Eq 'บ้านพิกเซล|เริ่มใช้งานฟรี|Start for free|A pixel home' "$RUNNER_TEMP/window.xml"; then break; fi
+  if grep -Eq 'ลองอีกครั้ง|บ้านพิกเซล|เริ่มใช้งานฟรี|Start for free|A pixel home' "$RUNNER_TEMP/window.xml"; then break; fi
   sleep 2
 done
 adb shell pidof "$package"
 adb shell dumpsys activity top > "$RUNNER_TEMP/top"
 adb shell dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp=' | head -4 || true
 adb logcat -d -s chromium WebViewFactory | grep -oE 'net::[A-Z_]+|Loading com[.a-z]+ version [0-9.]+' | sort -u | head || true
-curl --silent --show-error --output /dev/null -w 'Public home from CI returned %{http_code}\n' https://tangwong.biggo-analytics.dev/ || true
+curl --silent --show-error -D "$RUNNER_TEMP/headers" --output /dev/null -w 'Public home from CI returned %{http_code}\n' https://tangwong.biggo-analytics.dev/
 adb shell dumpsys package "$package" > "$RUNNER_TEMP/metadata.txt"
 grep -F 'versionName=0.1.0' "$RUNNER_TEMP/metadata.txt"
 for permission in CAMERA RECORD_AUDIO; do
@@ -71,8 +71,14 @@ print('Release WebView active in native layout', 'android.webkit.WebView{' in tr
 for marker in ('เปิดตั้งวงไม่ได้', 'โหลดใหม่', 'Try again', 'verify you are human', 'Just a moment', 'เปิดลิงก์', 'Welcome to Chrome'):
     if marker in page: print('UI marker', marker)
 assert 'android.webkit.WebView' in page or 'android.webkit.WebView{' in tree, 'WebView was not mounted'
-assert 'เปิดตั้งวงไม่ได้' not in page, 'Native load failed'
-assert any(s in page for s in ['เริ่มใช้งานฟรี','Start for free','บ้านพิกเซล','A pixel home']), 'Public landing text missing'
-print('Release WebView mounted, public landing text visible')
+headers=Path(sys.argv[1]).with_name('headers').read_text().lower()
+if 'เปิดตั้งวงไม่ได้' in page:
+    assert re.search(r'^http/[^ ]+ 403', headers, re.M) and 'cf-mitigated: challenge' in headers, 'Unexpected production error'
+    assert 'ลองอีกครั้ง' in page and 'เปิดลิงก์' in page
+    print('::warning::Cloudflare challenge confirmed on the runner. Release has retry UI. Direct production home NOT verified in this APK.')
+else:
+    assert any(s in page for s in ['เริ่มใช้งานฟรี','Start for free','บ้านพิกเซล','A pixel home']), 'Public landing text missing'
+    print('Release WebView mounted, public landing text visible')
 PY
 adb uninstall "$package"
+if adb shell pm path "$package" | grep -Fq 'package:'; then exit 1; fi

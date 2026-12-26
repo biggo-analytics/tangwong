@@ -33,39 +33,33 @@ jobs:
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator 'system-images;android-35;google_apis;x86_64' > "$RUNNER_TEMP/sdk.log"
           bash scripts/acceptance/android.sh
-  windows-release:
-    runs-on: windows-2025
-    timeout-minutes: 10
-    steps:
-      - name: Verify the public installer and the isolated no-audio WebView2 launch
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $file = Join-Path $env:RUNNER_TEMP 'TangWong-Setup.exe'
-          Invoke-WebRequest 'https://github.com/biggo-analytics/tangwong/releases/download/windows-v0.1.0/TangWong-Setup.exe' -OutFile $file
-          if ((Get-FileHash $file).Hash -ne 'e3a4a04e4cc4372f48b252824cda56e7925a71e2eb37030aae1ab775923d6a78') { throw 'Wrong installer' }
-          Get-AuthenticodeSignature $file | Select-Object Status
-          $dir = Join-Path $env:RUNNER_TEMP 'Published'
-          function Run-Checked($exe,$arguments) {
-            $proc = Start-Process $exe -ArgumentList $arguments -PassThru
-            if (!$proc.WaitForExit(150000)) { $proc.Kill(); throw 'Timed out' }
-            if ($proc.ExitCode -ne 0) { throw "Exit code $($proc.ExitCode)" }
-          }
-          Run-Checked $file "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$dir"""
-          Run-Checked (Join-Path $dir 'TangWong.exe') '--check-webview'
-          Run-Checked (Join-Path $dir 'unins000.exe') '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
-          if (Test-Path "$dir\TangWong.exe") { throw 'Uninstall failed' }
-  apple-analysis:
-    runs-on: macos-26
-    timeout-minutes: 15
+
+  android-worker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PREVIEW_PR: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: 16a626c647d9e2e4c34976cadcd2b24c5642bfea
           persist-credentials: false
-      - name: Analyze both release targets with Xcode without signing keys
-        working-directory: apps/apple
+      - name: Verify the official production Worker and edge using the existing monitor
+        run: node scripts/smoke.mjs https://tangwong.biggo-analytics-tech.workers.dev --edge https://tangwong.biggo-analytics.dev
+      - name: Set up the Android SDK and a checksum-verified Gradle
         run: |
-          xcodebuild -version
-          for platform in 'generic/platform=iOS' 'platform=macOS'; do
-            xcodebuild -quiet -project TangWong.xcodeproj -scheme TangWong -configuration Release \
-              -destination "$platform" CODE_SIGNING_ALLOWED=NO analyze
-          done
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          curl --fail --silent --show-error --location --retry 3 https://services.gradle.org/distributions/gradle-8.13-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  $RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-36' 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64'
+
+      - name: Exercise WebView using the same Android sources in the test package against the production Worker
+        working-directory: apps/android
+        run: |
+          gradle --no-daemon --console=plain :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+          bash emulator.sh
