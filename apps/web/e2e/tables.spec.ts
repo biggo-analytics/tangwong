@@ -70,7 +70,7 @@ test('the owner opens a second table with its own stakes, changes it while a fri
   await manager.locator('.tlist li', { hasText: 'วงเซียน' }).getByRole('button', { name: 'ปิดวง' }).click();
   await manager.getByRole('button', { name: 'ยืนยัน (คืนชิป)' }).click();
   await expect(manager.locator('.tlist li')).toHaveCount(3);
-  await expect(b.getByText('วงนี้ถูกปิดแล้ว ชิปที่นั่งอยู่คืนเข้ากระเป๋าแล้ว')).toBeVisible();
+  await expect(b.getByText('ปิดวงแล้ว คืนชิปบนโต๊ะเข้ากระเป๋าแล้ว')).toBeVisible();
   await expect(table).toHaveCount(0);
   await expect(b.locator('.chip-pill')).toContainText('1,000');
   await gamesTab(b);

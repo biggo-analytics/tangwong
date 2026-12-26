@@ -149,6 +149,6 @@ if (process.env.TW_LOCAL_MONITOR === '1')
     const payload = result.request().postDataJSON();
     expect(payload).toEqual({ kind: 'coverage', expected: 1, missing: 1, missingMs: expect.any(Number) });
     expect(payload.missingMs).toBeGreaterThanOrEqual(5000);
-    await expect(b.getByText('ยังเชื่อมต่อเสียงกับอีก 1 คนไม่สำเร็จ')).toBeVisible({ timeout: 15000 });
+    await expect(b.getByText('เชื่อมต่อเสียงกับอีก 1 คนไม่ได้')).toBeVisible({ timeout: 15000 });
     expect(errors).toEqual([]);
   });

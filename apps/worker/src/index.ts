@@ -831,12 +831,12 @@ app.post(LINE_HOOK, async (c) => {
     const { group, replyToken, code } = link;
     const house = await accounts(c).useLineCode(code);
     if (!house) {
-      c.executionCtx.waitUntil(lineReply(c.env, replyToken, 'รหัสนี้ใช้ไม่ได้หรือหมดอายุแล้ว ขอรหัสใหม่จากหน้าบ้านในตั้งวง'));
+      c.executionCtx.waitUntil(lineReply(c.env, replyToken, 'รหัสไม่ถูกต้องหรือหมดอายุ ขอรหัสใหม่ในตั้งวง'));
       continue;
     }
     const name = await space(c, house).setLineGroup(group);
     c.executionCtx.waitUntil(
-      lineReply(c.env, replyToken, `ผูกกลุ่มนี้กับบ้าน "${name}" แล้ว จะแจ้งเมื่อมีนัดวงใหม่ และเตือนก่อนเริ่ม 30 นาที`),
+      lineReply(c.env, replyToken, `ผูกกลุ่มกับบ้าน “${name}” แล้ว บอทจะแจ้งนัดใหม่และเตือนก่อนเริ่ม 30 นาที`),
     );
   }
   return c.json({ ok: true });

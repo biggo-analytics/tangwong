@@ -30,7 +30,7 @@ test('a morning plan keeps its evening report and helper across carry-over, relo
   await morning.getByRole('button', { name: /เพิ่มแผนเช้า/ }).click();
   await morning.getByLabel('งานที่รับผิดชอบ').fill(title);
   await morning.getByLabel('กำหนดส่ง').fill(due);
-  await morning.getByLabel('เวลาส่ง (ไทย)').fill('16:30');
+  await morning.getByLabel('เวลาส่ง (เวลาไทย)').fill('16:30');
   await morning.getByLabel('อุปสรรคตอนเริ่ม').fill('รอเครื่องทดสอบ');
   await expect(teammate).not.toContainText(title);
   await morning.getByRole('button', { name: 'ยืนยันแผนเช้า' }).click();
@@ -84,7 +84,7 @@ test('a morning plan keeps its evening report and helper across carry-over, relo
   // Finishing after a carry closes the same item and its request. The deadline never moved.
   await saved.getByRole('button', { name: 'อัปเดตรอบเย็น' }).click();
   await expect(saved.getByLabel('กำหนดส่ง')).toHaveValue(due);
-  await expect(saved.getByLabel('เวลาส่ง (ไทย)')).toHaveValue('16:30');
+  await expect(saved.getByLabel('เวลาส่ง (เวลาไทย)')).toHaveValue('16:30');
   await saved.getByLabel('สถานะงาน').selectOption('done');
   await saved.getByLabel('ทำไปแล้ว').fill('ผ่านทั้งสองระบบแล้ว');
   await saved.getByRole('button', { name: 'บันทึกผล' }).click();
