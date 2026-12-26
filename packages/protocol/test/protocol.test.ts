@@ -1,5 +1,5 @@
 import { pokdeng, tableMessageSchema } from '@tangwong/games';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import {
@@ -147,8 +147,8 @@ describe('profiles', () => {
 });
 
 describe('binary movement', () => {
-  it('round-trips moves and relays', () => {
-    fc.assert(
+  it('round-trips moves and relays', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 4095 }),
         fc.integer({ min: 0, max: 4095 }),

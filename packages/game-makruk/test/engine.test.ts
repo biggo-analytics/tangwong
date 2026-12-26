@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   MAKRUK_START_FEN,
@@ -232,8 +232,8 @@ describe('notation', () => {
 });
 
 describe('random games (property)', () => {
-  it('every reachable position keeps one ขุน a side, never leaves the mover in check, and round-trips through FEN', () => {
-    fc.assert(
+  it('every reachable position keeps one ขุน a side, never leaves the mover in check, and round-trips through FEN', async () => {
+    await fc.assert(
       fc.property(fc.array(fc.nat(), { minLength: 1, maxLength: 120 }), (picks) => {
         let p = makrukStart();
         for (const pick of picks) {

@@ -99,6 +99,7 @@ import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import { FrameBudget } from './frame-budget';
 import { nearestGrid, nearestRadial } from './free-spot';
 import { capWanted, hearsByPlace, throwIsMine, voiceCircles, voiceGain } from './hearing';
+import { cameraAt, centredOn, hudInsets, NO_INSETS } from './hud-room';
 import { aimedAwayFromMap } from './input-target';
 import { litAreas, loadRooms, outlineOf, type PlotArt, paintOpening, paintPlots } from './layout';
 import { canWalk, drawLevel, isLevel, type Level, levelAction, levelBounds, levelZone } from './levels';
@@ -109,7 +110,7 @@ import { drawPosed } from './pose-draw';
 import { type PoseNow, PoseTracker } from './pose-track';
 import { planRoomArt, prefabArt } from './prefab-art';
 import { seatDepth, seatPose, showsLegs } from './seat';
-import { footBlocked } from './table-top';
+import { indexFeet } from './table-top';
 import { fitTag } from './tag-fit';
 import { overTops, type TopPiece } from './top-order';
 
@@ -162,6 +163,8 @@ const IDLE_AFTER_MS = 2500;
 const COVERED_GAP_MS = 1000;
 /** Map px kept around the view when pieces and people off screen are skipped (name tags, bubbles and tall pieces reach beyond their feet). */
 const CULL_MARGIN = 64;
+/** How often the HUD over the map is measured again, so that it wrapping or a button appearing is followed. */
+const HUD_READ_MS = 250;
 /** A scene with nothing in view that moves still repaints this often when idle, and this long after a change. */
 const IDLE_MAX_GAP_MS = 400;
 const IDLE_SETTLE_MS = 3000;
@@ -424,6 +427,7 @@ interface DecorIndex {
   /** Every piece with a known item, in the list's order. */
   pieces: Piece[];
   byId: Map<number, Piece>;
+  blocked?: ReturnType<typeof indexFeet>;
   /** The pieces with a stepwise animation, the charcoal stoves (steam), the pieces that play a table and the game pieces among them. */
   anim: Piece[];
   stoves: Piece[];
@@ -852,6 +856,9 @@ export class World {
   private panHeld = 0;
   private panCx = 0;
   private panCy = 0;
+  /** What the HUD covers of the canvas, and when that was last read (reading it every frame would cost layout). */
+  private hud = NO_INSETS;
+  private hudAt = -HUD_READ_MS;
   /** The selected placed piece, and where the floating toolbar goes (client px: top centre of the piece). */
   readonly selected = signal<number | null>(null);
   /** The layer a piece is placed on from the catalog: in front of or behind its neighbours (null = by its base line). */
@@ -1873,6 +1880,7 @@ export class World {
     const dpr = Math.min(this.frames.pixelRatioCap, window.devicePixelRatio || 1);
     if (!resizeCanvas(this.cv, size, dpr) && this.g && dpr === this.dpr) return false;
     // Allocating a new surface during rotation is not a sample of steady frame performance.
+    this.hudAt = -HUD_READ_MS;
     this.paintedLast = false;
     this.dpr = dpr;
     if (!this.g) {
@@ -2463,11 +2471,7 @@ export class World {
     const blocked = (s: A.Rect) => l < s[0] + s[2] && l + w > s[0] && t < s[1] + s[3] && t + h > s[1];
     if (A.SOLIDS.some(blocked) || this.geo.solids.some(blocked)) return true;
     for (const d of this.doors) if (doorSolids(d).some(blocked)) return true;
-    const carried = this.carry?.piece.id;
-    for (const q of this.index().pieces) {
-      if (q.p.id === carried) continue;
-      for (const f of q.solids) if (blocked(f)) return true;
-    }
+    if (this.decorBlocks(this.carry?.piece.id, [l, t, w, h], false)) return true;
     if (this.barrier(l, t, w, h)) return true;
     const meetDoor = A.MAP.meetDoor;
     if (meetDoor && blocked(meetDoor) && !this.mayEnterMeet('meet')) return true;
@@ -4515,26 +4519,15 @@ export class World {
     return (
       !A.SOLIDS.some((s) => overlap(foot, s)) &&
       !this.geo.solids.some((s) => overlap(foot, s)) &&
-      !this.decorBlocks(skip, foot, d)
+      !this.decorBlocks(skip, foot, !!d.top)
     );
   }
 
-  /** Does the foot of a piece at this spot run into another piece's feet? (A small table-top piece may stand on a table.) */
-  private decorBlocks(skip: number | undefined, foot: A.Rect, d: DecorItem): boolean {
-    return footBlocked(
-      foot,
-      !!d.top,
-      this.index().pieces.map((q) => ({
-        id: q.p.id,
-        item: q.p.item,
-        x: q.p.x,
-        y: q.p.y,
-        w: q.w,
-        h: q.h,
-        solids: q.solids,
-      })),
-      skip,
-    );
+  /** Walking and furnishing share the same feet until the list changes or a tree grows. */
+  private decorBlocks(skip: number | undefined, foot: A.Rect, top: boolean): boolean {
+    const ix = this.index();
+    ix.blocked ??= indexFeet(ix.pieces);
+    return ix.blocked(foot, top, skip);
   }
 
   /** Does the picture lie on the floor of one built room? (Pictures on a wall may reach up into its wall face.) */
@@ -5436,15 +5429,29 @@ export class World {
       bd.x1 = Math.max(bd.x1, (pg.x + pg.w) * TILE + m / 2);
       bd.y1 = Math.max(bd.y1, (pg.y + pg.h) * TILE + m / 2);
     }
-    const bw = bd.x1 - bd.x0;
-    const bh = bd.y1 - bd.y0;
-    if (free) {
-      this.panCx = clamp(this.panCx, bd.x0 + Math.min(vw / 2, bw / 2), bd.x0 + Math.max(bw - vw / 2, bw / 2));
-      this.panCy = clamp(this.panCy, bd.y0 + Math.min(vh / 2, bh / 2), bd.y0 + Math.max(bh - vh / 2, bh / 2));
+    if (now - this.hudAt >= HUD_READ_MS) {
+      this.hud = hudInsets(this.cv);
+      this.hudAt = now;
     }
-    const tx = vw >= bw ? bd.x0 + (bw - vw) / 2 : free ? this.panCx - vw / 2 : clamp(me.x - vw / 2, bd.x0, bd.x1 - vw);
-    const ty =
-      vh >= bh ? bd.y0 + (bh - vh) / 2 : free ? this.panCy - vh / 2 : clamp(me.y - 12 - vh / 2, bd.y0, bd.y1 - vh);
+    // the HUD's strips in map px: the camera may go that far past the map, and follows us in what is left
+    const k = dpr / S;
+    const top = this.hud.top * k;
+    const bottom = this.hud.bottom * k;
+    const left = this.hud.left * k;
+    const right = this.hud.right * k;
+    const tx = cameraAt(bd.x0, bd.x1, vw, left, right, free ? this.panCx - vw / 2 : centredOn(me.x, vw, left, right));
+    const ty = cameraAt(
+      bd.y0,
+      bd.y1,
+      vh,
+      top,
+      bottom,
+      free ? this.panCy - vh / 2 : centredOn(me.y - 12, vh, top, bottom),
+    );
+    if (free) {
+      this.panCx = tx + vw / 2;
+      this.panCy = ty + vh / 2;
+    }
     if (this.first || zooming || free) {
       // while zooming, keep the view centred on us so the map grows and shrinks around the character
       this.camX = tx;
@@ -5452,9 +5459,9 @@ export class World {
       this.first = false;
     } else {
       // (with the steps of the frames left out under a full-screen view, so the camera is where it would have been)
-      const k = 1 - 0.84 ** (1 + Math.min(this.coverSkips, 200));
-      this.camX += (tx - this.camX) * k;
-      this.camY += (ty - this.camY) * k;
+      const glide = 1 - 0.84 ** (1 + Math.min(this.coverSkips, 200));
+      this.camX += (tx - this.camX) * glide;
+      this.camY += (ty - this.camY) * glide;
     }
     this.coverSkips = 0;
     // test hook: the camera has arrived. The glide moves a fixed share per frame, so on a slow painter it can stand still for

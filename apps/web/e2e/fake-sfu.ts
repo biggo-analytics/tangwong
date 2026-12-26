@@ -6,6 +6,7 @@ type Publish = { location: 'local'; trackName: string; mid: string };
 type Pull = { location: 'remote'; sessionId: string; trackName: string };
 type Call =
   | { op: 'stats' }
+  | { op: 'remaining' }
   | { op: 'inventory' }
   | { op: 'new' }
   | {
@@ -62,6 +63,12 @@ function provider() {
         }
       }
       return { audio, video, audioAllocations };
+    }
+    if (call.op === 'remaining') {
+      // Even a stopped track counts until its link is removed. Never wait for a closing PC to report RTP stats.
+      let tracks = 0;
+      for (const { links } of sessions.values()) tracks += links.size;
+      return { tracks };
     }
     if (call.op === 'stats') {
       const result = { sessions: sessions.size, tracks: 0, receiving: 0, audible: 0, sending: 0 };
@@ -221,6 +228,12 @@ export async function fakeSfu(browser: Browser, port: number, token: string) {
       close,
       errors,
       stats: () => handle.evaluate((run) => run({ op: 'stats' })),
+      remaining: () =>
+        handle.evaluate(async (run) => {
+          const result = await run({ op: 'remaining' });
+          if (!('tracks' in result)) throw new Error('Unexpected local SFU link count');
+          return result.tracks;
+        }),
       inventory: () =>
         handle.evaluate(async (run) => {
           const result = await run({ op: 'inventory' });

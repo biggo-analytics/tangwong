@@ -222,6 +222,21 @@ describe('a side door in a wall two rooms share obeys the lock of both', () => {
     expect(open[0]!.f).toBe(7);
   });
 
+  it('never combines two passes held by different actors and rechecks both locks on the next tick', () => {
+    const d = shared();
+    const a = { x: 96, y: 32, uid: 'a' };
+    const b = { x: 144, y: 128, uid: 'b' };
+    const both = locks([1, 2], { 1: 'a', 2: 'b' });
+    stepDoors(d, [a, b], 500, both);
+    expect(d[0]!.f).toBe(0);
+    stepDoors(d, [a, b], 500, locks([2], { 2: 'b' }));
+    expect(d[0]!.f).toBe(7);
+    stepDoors(d, [{ x: 112, y: 46, uid: 'guest' }], 500, both);
+    expect(d[0]!.f).toBe(7);
+    stepDoors(d, [{ x: 112, y: 45.99, uid: 'guest' }], FRAME_MS / 2, both);
+    expect(d[0]!.f).toBe(6.5);
+  });
+
   it('is shut for a guest even while open, once either room is locked and the doorway is clear', () => {
     const d = shared();
     run(d, [hall], 1000);

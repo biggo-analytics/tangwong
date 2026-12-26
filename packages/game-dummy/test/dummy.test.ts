@@ -1,5 +1,5 @@
 import { parseCode, seededRng, verifyDeal } from '@tangwong/game-sdk';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   applyDummy,
@@ -432,8 +432,8 @@ describe('dummy bots and invariants', () => {
     expect(ok(applyDummy(next, layoff!, ctx())).melds[0]!.cards).toEqual(['4H', '5H', '6H', '7H']);
   });
 
-  it('bot-only matches always finish, conserve the 52 cards and keep scores consistent', () => {
-    fc.assert(
+  it('bot-only matches always finish, conserve the 52 cards and keep scores consistent', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 2, max: 4 }), fc.integer({ min: 1, max: 1_000_000 }), (n, seed) => {
         const rng = seededRng(seed);
         let s = table(n, true);

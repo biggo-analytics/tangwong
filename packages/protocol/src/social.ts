@@ -233,6 +233,8 @@ export function applySocial(state: SocialState, a: SocialAction, ctx: ActivityCo
     case 'signup.new':
     case 'ask.new':
     case 'choice.pick':
+    case 'choice.add':
+    case 'choice.drop':
     case 'signup.join':
     case 'signup.leave':
     case 'ask.post':

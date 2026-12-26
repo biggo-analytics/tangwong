@@ -251,3 +251,68 @@ it('puts one choice vote on every member’s map: its maker or staff switch it, 
     (await ca.next('social.view', (m) => m.view.mapVote === undefined && m.view.votes?.length === 1)).view.mapVote,
   ).toBeUndefined();
 });
+
+it('lets a member add an option to an open vote, shows it live, and keeps old votes working', async () => {
+  const a = await signup('คนสร้าง');
+  const b = await signup('คนเพิ่ม');
+  const { id } = await newHouse(a.cookie);
+  await inviteAndJoin(a.cookie, b.cookie, id);
+  const ca = await open(id, a.cookie);
+  await ca.next('welcome');
+  const cb = await open(id, b.cookie);
+  await cb.next('welcome');
+  type ChoiceOpts = { open?: boolean; options: { id: number; name: string; by?: string; mine?: boolean }[] };
+  const choice = (m: SpaceServerMsg & { t: 'social.view' }) => m.view.votes?.[0] as unknown as ChoiceOpts | undefined;
+
+  // one option is enough for a vote that others may add to
+  send(ca, {
+    kind: 'choice.new',
+    title: 'ไปไหนดี',
+    closeAt: Date.now() + DAY,
+    share: false,
+    ch: 0,
+    options: [{ name: 'ทะเล' }],
+    multi: false,
+    named: true,
+    open: true,
+  });
+  const created = (await cb.next('social.view', (m) => !!m.view.votes?.length)).view.votes![0]!;
+  send(cb, { kind: 'choice.add', id: created.id, name: ' ภูเขา ' });
+  // a repeat (any case, any spacing) is refused with a message
+  send(cb, { kind: 'choice.add', id: created.id, name: 'ภูเขา' });
+  expect((await cb.next('activity.error')).message).toContain('มีตัวเลือกนี้');
+  const seenByA = await ca.next('social.view', (m) => (choice(m)?.options.length ?? 0) === 2);
+  expect(choice(seenByA)).toMatchObject({ open: true });
+  expect(choice(seenByA)!.options[1]).toMatchObject({ id: 2, name: 'ภูเขา', by: 'คนเพิ่ม' });
+  expect(JSON.stringify(seenByA)).not.toContain(b.uid);
+  const seenByB = await cb.next('social.view', (m) => (choice(m)?.options.length ?? 0) === 2);
+  expect(choice(seenByB)!.options[1]!.mine).toBe(true);
+
+  // A votes for it; its adder can no longer drop it, the maker can, and the ballot goes with it
+  send(ca, { kind: 'choice.pick', id: created.id, opt: 2, on: true });
+  await cb.next('social.view', (m) => (m.view.votes?.[0] as { voters?: number } | undefined)?.voters === 1);
+  send(cb, { kind: 'choice.drop', id: created.id, opt: 2 });
+  expect((await cb.next('activity.error')).message).toBeTruthy();
+  send(ca, { kind: 'choice.drop', id: created.id, opt: 2 });
+  const dropped = await cb.next('social.view', (m) => (choice(m)?.options.length ?? 9) === 1);
+  expect((dropped.view.votes![0] as { voters: number }).voters).toBe(0);
+
+  // a vote stored before `open` existed still reads and takes no additions
+  const stored = await runInDurableObject(stub(id), (_i, s) => read(s.storage.sql));
+  expect(stored.votes?.[0]).toMatchObject({ open: true });
+  send(ca, {
+    kind: 'choice.new',
+    title: 'เก่า',
+    closeAt: Date.now() + DAY,
+    share: false,
+    ch: 0,
+    options: [{ name: 'หนึ่ง' }, { name: 'สอง' }],
+    multi: false,
+    named: true,
+  });
+  const plain = await cb.next('social.view', (m) => (m.view.votes?.length ?? 0) === 2);
+  const oldVote = plain.view.votes!.find((x) => x.title === 'เก่า')!;
+  expect(oldVote).not.toHaveProperty('open');
+  send(cb, { kind: 'choice.add', id: oldVote.id, name: 'สาม' });
+  expect((await cb.next('activity.error')).message).toBeTruthy();
+});

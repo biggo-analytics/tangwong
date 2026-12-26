@@ -35,6 +35,12 @@ describe('private operator controls', () => {
       expect((await api(path, { cookie, body })).status).toBe(400);
     }
   });
+  it('takes every listed category, including a feature request, and still refuses others', async () => {
+    const { cookie } = await signup('คนเสนอ');
+    for (const category of ['bug', 'abuse', 'privacy', 'idea', 'feature'])
+      expect((await api(path, { cookie, body: { ...report, category } })).status).toBe(201);
+    expect((await api(path, { cookie, body: { ...report, category: 'features' } })).status).toBe(400);
+  });
   it('pauses and resumes creation and reporting, keeping existing houses available', async () => {
     const { cookie, uid } = await signup('เจ้าของ');
     for (const name of ['newHouses', 'reports', 'musicSearch']) expect((await set(name, false)).status).toBe(200);

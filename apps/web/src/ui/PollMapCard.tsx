@@ -3,6 +3,7 @@ import { type ChoiceView, isMinimised, mapPoll, pollFold, pollSide, RESULT_MS, s
 import { toast } from '../lib/store';
 import { useVisibleTick } from '../lib/visible-tick';
 import { Icon } from './common';
+import { AddedBy, AddOption, canDrop, DropOption, useFreshOptions } from './VoteAdd';
 import '../styles/poll-map.css';
 
 const DAY = 86_400_000;
@@ -33,6 +34,8 @@ function Card({ house, x, now }: { house: HouseSession; x: ChoiceView; now: numb
   const open = x.closedAt === undefined && x.closeAt > now;
   const mine = x.options.some((o) => o.voted);
   const min = isMinimised(x.id, phone());
+  const fresh = useFreshOptions(x);
+  const manage = x.own || house.can('board');
   const unvoted = open && !mine;
   const pick = (id: number, voted: boolean) => {
     if (house.status.peek() !== 'open') return toast('รอเชื่อมต่อบ้านอีกครั้ง');
@@ -79,27 +82,31 @@ function Card({ house, x, now }: { house: HouseSession; x: ChoiceView; now: numb
         )}
       </small>
       {x.options.map((o) => (
-        <button
-          type="button"
-          class="pmap-opt"
-          key={o.id}
-          aria-pressed={o.voted}
-          disabled={!open}
-          onClick={() => pick(o.id, o.voted)}
-        >
-          <i style={{ width: `${(o.count / (open ? top : total)) * 100}%` }} aria-hidden="true" />
-          <span>
-            {o.voted ? '✓ ' : ''}
-            {!open && winners.includes(o.id) && (
-              <>
-                <Icon name="prize" />{' '}
-              </>
-            )}
-            {o.name}
-          </span>
-          <span class="n">{o.count}</span>
-        </button>
+        <div class="pmap-row" key={o.id}>
+          <button
+            type="button"
+            class="pmap-opt"
+            aria-pressed={o.voted}
+            disabled={!open}
+            onClick={() => pick(o.id, o.voted)}
+          >
+            <i style={{ width: `${(o.count / (open ? top : total)) * 100}%` }} aria-hidden="true" />
+            <span>
+              {o.voted ? '✓ ' : ''}
+              {!open && winners.includes(o.id) && (
+                <>
+                  <Icon name="prize" />{' '}
+                </>
+              )}
+              {o.name}
+              <AddedBy o={o} fresh={fresh.has(o.id)} />
+            </span>
+            <span class="n">{o.count}</span>
+          </button>
+          {canDrop(x, o, manage, open) && <DropOption house={house} x={x} o={o} />}
+        </div>
       ))}
+      {open && x.open && <AddOption house={house} x={x} />}
     </section>
   );
 }

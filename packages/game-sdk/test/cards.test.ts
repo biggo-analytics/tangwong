@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   code,
@@ -26,8 +26,8 @@ describe('cards', () => {
     expect(() => parseCode('ZZ')).toThrow(RangeError);
   });
 
-  it('shuffle is always a permutation of the input', () => {
-    fc.assert(
+  it('shuffle is always a permutation of the input', async () => {
+    await fc.assert(
       fc.property(fc.integer(), (seed) => {
         const deck = freshDeck();
         const out = shuffle(deck, seededRng(seed));
@@ -37,8 +37,8 @@ describe('cards', () => {
     );
   });
 
-  it('cut moves the top n cards to the bottom; 0 is a knock', () => {
-    fc.assert(
+  it('cut moves the top n cards to the bottom; 0 is a knock', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: 51 }), (n) => {
         const deck = freshDeck().map(code);
         const cut = cutDeck(deck, n);

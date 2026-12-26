@@ -16,7 +16,7 @@ import {
   type UnderPlan,
   type UnderRow,
 } from '@tangwong/protocol';
-import { TASK_SCHEMA } from './task-schema';
+import { TASK_FILE_SCHEMA, TASK_SCHEMA } from './task-schema';
 import { TEAM_SCHEMA } from './team-store';
 import { USAGE_SCHEMA } from './usage';
 import { WORK_SCHEMA } from './work-store';
@@ -522,6 +522,8 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   },
   // task boards (ADR 0038): boards, lists, cards, checklists, comments, fields, history and notices
   TASK_SCHEMA,
+  // task attachments (ADR 0041): who may see which file, and what still has to leave FileDO
+  TASK_FILE_SCHEMA,
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
@@ -550,6 +552,9 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NUL
       CREATE INDEX IF NOT EXISTS speech_room ON meeting_speech(room,id);
       CREATE INDEX IF NOT EXISTS speech_at ON meeting_speech(at);
       CREATE TABLE IF NOT EXISTS gh_feed_pref(uid TEXT NOT NULL, zone TEXT NOT NULL, level TEXT NOT NULL, PRIMARY KEY(uid, zone)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS gh_house_repos(repo TEXT PRIMARY KEY, installation TEXT NOT NULL, uid TEXT NOT NULL, at INTEGER NOT NULL, lost INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS gh_chat_feeds(ch INTEGER NOT NULL, repo TEXT NOT NULL, cfg TEXT NOT NULL, PRIMARY KEY(ch, repo)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS gh_chat_cards(chat INTEGER PRIMARY KEY, ch INTEGER NOT NULL, repo TEXT NOT NULL, ref TEXT NOT NULL, card TEXT NOT NULL, UNIQUE(ch, repo, ref));
       ${TEAM_SCHEMA}
       ${WORK_SCHEMA}`;
 

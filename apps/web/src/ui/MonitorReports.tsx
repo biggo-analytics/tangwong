@@ -4,6 +4,7 @@ import { Head, Pending, stamp, useReading } from './MonitorKit';
 
 const categories: Record<string, string> = {
   bug: 'การใช้งาน',
+  feature: 'ขอฟีเจอร์ใหม่',
   abuse: 'พฤติกรรมไม่เหมาะสม',
   privacy: 'ความเป็นส่วนตัว',
   idea: 'ขอปรับปรุง',
