@@ -9,6 +9,8 @@ import {
   dueState,
   type Field,
   fmt,
+  type Item,
+  itemDue,
   labelOf,
   memberIds,
   nameOf,
@@ -240,6 +242,97 @@ function DateMenu({ k, close }: { k: Card; close: () => void }) {
 }
 
 /** One custom field's editor: a choice list, or a box with OK and clear. */
+/** The person on one checklist item: the same list as the card's people, but one at a time. */
+export function ItemWho({ b, it, edit }: { b: Board; it: Item; edit: boolean }) {
+  const set = (who: string | null) => tk().send({ t: 'tk.item.edit', id: n(it.id), who });
+  return (
+    <Menu
+      title={`คนรับผิดชอบ ${it.t}`}
+      class="tk-ib sm"
+      role="listbox"
+      disabled={!edit}
+      label={
+        it.who ? (
+          <Av name={it.who} size="sm" />
+        ) : (
+          <span class="tk-noav">
+            <Icon name="friends" />
+          </span>
+        )
+      }
+    >
+      {(close) => (
+        <div class="tk-pscroll">
+          <MenuItem
+            role="option"
+            checked={!it.who}
+            onPick={() => {
+              set(null);
+              close();
+            }}
+          >
+            ไม่มีคน
+          </MenuItem>
+          {memberIds(b).map((m) => (
+            <MenuItem
+              key={m}
+              role="option"
+              checked={it.who === m}
+              icon={<Av name={m} size="sm" />}
+              onPick={() => {
+                set(m);
+                close();
+              }}
+            >
+              {nameOf(m)}
+            </MenuItem>
+          ))}
+        </div>
+      )}
+    </Menu>
+  );
+}
+
+/** The due day of one checklist item, as a small chip that opens a date box. */
+export function ItemDate({ it, edit }: { it: Item; edit: boolean }) {
+  const [d, setD] = useState(it.due ?? '');
+  const ds = itemDue(it);
+  const save = (due: string | null, close: () => void) => {
+    tk().send({ t: 'tk.item.edit', id: n(it.id), due });
+    close();
+  };
+  return (
+    <Menu
+      title={`วันครบ ${it.t}`}
+      class={`tk-dchip ${ds}`}
+      role="dialog"
+      disabled={!edit}
+      label={it.due ? fmt(it.due) : <Icon name="calendar" />}
+    >
+      {(close) => (
+        <div class="tk-pform">
+          <input
+            class="tk-in"
+            type="date"
+            aria-label={`วันครบ ${it.t}`}
+            value={d}
+            onInput={(e) => setD(e.currentTarget.value)}
+          />
+          <div class="tk-pfoot">
+            <button type="button" class="btn sm ghost" onClick={() => save(null, close)}>
+              ไม่มีวันที่
+            </button>
+            <span class="tk-sp" />
+            <button type="button" class="btn sm primary" onClick={() => save(d || null, close)}>
+              ตกลง
+            </button>
+          </div>
+        </div>
+      )}
+    </Menu>
+  );
+}
+
 function FieldMenu({ f, k, close }: { f: Field; k: Card; close: () => void }) {
   const cur = String(k.fields[f.id] ?? '');
   const [draft, setDraft] = useState(cur);

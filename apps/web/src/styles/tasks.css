@@ -2313,3 +2313,88 @@ button.tk-pval:hover {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* checklist rows (v2) */
+.tk-cklist {
+  display: flex;
+  flex-direction: column;
+}
+.tk-cklist .tk-ck {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.tk-cklist .tk-ck:first-child {
+  border-top: 0;
+}
+.tk-cb {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.tk-ck-t {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tk-dchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: none;
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.tk-dchip.late {
+  color: var(--chili);
+  border-color: var(--chili);
+}
+.tk-dchip.soon {
+  color: var(--honey, var(--ink));
+}
+.tk-dchip .pxi {
+  width: 14px;
+  height: 14px;
+}
+.tk-ck .tk-ib.sm {
+  width: 28px;
+  height: 28px;
+}
+.tk-ck .tk-split {
+  opacity: 0;
+}
+.tk-ck:hover .tk-split,
+.tk-ck:focus-within .tk-split {
+  opacity: 1;
+}
+@media (hover: none), (max-width: 720px) {
+  .tk-ck .tk-split {
+    opacity: 1;
+  }
+}
+.tk-addrow {
+  margin-top: 6px;
+}
+.tk-card-l h6 .tk-pbar.inl {
+  flex: 1;
+  margin: 0 0 0 6px;
+  max-width: 220px;
+}
+.tk-cklist .tk-ck-t {
+  flex: 1 1 80px;
+}
+.tk-cklist .tk-ck {
+  flex-wrap: nowrap;
+}
+.tk-cklist .tk-confirm {
+  flex: 1 1 100%;
+}
+.tk-cklist .tk-ck:has(.tk-confirm) {
+  flex-wrap: wrap;
+}

@@ -152,9 +152,10 @@ test('lists sort and copy, my checklist items, a card moves to another board, an
   await todo.getByRole('button', { name: 'กุ้ง' }).click();
   const card = a.locator('.tk-card');
   await card.getByLabel('รายการเช็กลิสต์ใหม่').fill('ปอกเปลือก');
-  await card.getByRole('button', { name: '+ เพิ่มรายการ' }).click();
-  await card.getByLabel('คนรับผิดชอบ ปอกเปลือก').selectOption({ index: 1 });
-  await expect(card.getByLabel('คนรับผิดชอบ ปอกเปลือก')).not.toHaveValue('');
+  await card.getByLabel('รายการเช็กลิสต์ใหม่').press('Enter');
+  await card.getByRole('button', { name: 'คนรับผิดชอบ ปอกเปลือก' }).click();
+  await a.locator('.tk-pmenu').getByRole('option').nth(1).click();
+  await expect(card.getByRole('button', { name: 'คนรับผิดชอบ ปอกเปลือก' }).locator('.tk-av')).toBeVisible();
   await a.getByRole('button', { name: 'ปิดการ์ด' }).click();
   await expect(todo.getByText('ถัดไป: ปอกเปลือก')).toBeVisible();
 

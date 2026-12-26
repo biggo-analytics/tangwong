@@ -16,17 +16,15 @@ import {
   fmt,
   fromWire,
   groupLog,
-  itemDue,
   logText,
   ME,
-  memberIds,
   nameOf,
   since,
   tk,
   toWire,
   useRev,
 } from './data';
-import { FieldRow } from './Fields';
+import { FieldRow, ItemDate, ItemWho } from './Fields';
 import { cardLink } from './link';
 import { Av, Inline, Menu, MenuItem, SavedText, say, ui } from './parts';
 import { RichBox, RichDesc, RichView } from './Rich';
@@ -91,53 +89,42 @@ function Checklist({ b, k }: { b: Board; k: Card }) {
   const [split, setSplit] = useState<number | null>(null);
   const [hide, setHide] = useState(false);
   const edit = canEdit(b);
-  const done = k.ck.filter((x) => x.d).length;
   const item = (id: string, p: Record<string, unknown>) => tk().send({ t: 'tk.item.edit', id: n(id), ...p });
+  const add = (raw: string) => {
+    const lines = raw
+      .split('\n')
+      .map((x) => x.trim().slice(0, 200))
+      .filter(Boolean);
+    if (!lines.length) return;
+    tk().addItems(n(k.id), lines, k.check ? n(k.check) : undefined);
+    setText('');
+  };
   return (
-    <div>
-      {k.ck.length > 0 && (
-        <div class="tk-pbar" role="img" aria-label={`ทำแล้ว ${done} จาก ${k.ck.length}`}>
-          <i style={{ width: `${Math.round((done / k.ck.length) * 100)}%` }} />
-        </div>
-      )}
+    <div class="tk-cklist">
       {k.ck.map((it, i) => {
         if (hide && it.d) return null;
-        const ds = itemDue(it);
         return (
           <div key={it.id} class={`tk-ck${it.d ? ' done' : ''}`}>
             <input
               type="checkbox"
+              class="tk-cb"
               aria-label={it.t}
               checked={it.d}
               disabled={!edit}
               onChange={(e) => item(it.id, { done: e.currentTarget.checked })}
             />
             <span class="tk-ck-t">{it.t}</span>
-            <select
-              class="tk-in sm"
-              aria-label={`คนรับผิดชอบ ${it.t}`}
-              value={it.who ?? ''}
-              disabled={!edit}
-              onChange={(e) => item(it.id, { who: e.currentTarget.value || null })}
-            >
-              <option value="">ไม่มีคน</option>
-              {memberIds(b).map((m) => (
-                <option key={m} value={m}>
-                  {nameOf(m)}
-                </option>
-              ))}
-            </select>
-            <input
-              class={`tk-in sm due ${ds}`}
-              type="date"
-              aria-label={`วันครบ ${it.t}`}
-              value={it.due ?? ''}
-              disabled={!edit}
-              onChange={(e) => item(it.id, { due: e.currentTarget.value || null })}
-            />
+            <ItemWho b={b} it={it} edit={edit} />
+            <ItemDate it={it} edit={edit} />
             {edit && (
-              <button type="button" class="tk-lnk" onClick={() => setSplit(split === i ? null : i)}>
-                แยกเป็นการ์ด
+              <button
+                type="button"
+                class="tk-ib sm tk-split"
+                title="แยกเป็นการ์ด"
+                aria-label={`แยกเป็นการ์ด ${it.t}`}
+                onClick={() => setSplit(split === i ? null : i)}
+              >
+                <Icon name="cards" />
               </button>
             )}
             {split === i && (
@@ -166,42 +153,35 @@ function Checklist({ b, k }: { b: Board; k: Card }) {
         );
       })}
       {edit && (
-        <textarea
-          class="tk-in"
-          rows={2}
-          placeholder="วางได้หลายบรรทัด บรรทัดละ 1 รายการ"
+        <input
+          class="tk-in tk-addrow"
+          type="text"
+          placeholder="+ เพิ่มรายการ"
           aria-label="รายการเช็กลิสต์ใหม่"
           value={text}
           onInput={(e) => setText(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.isComposing) {
+              e.preventDefault();
+              add(text);
+            }
+          }}
+          onPaste={(e) => {
+            // several lines pasted at once become one item each
+            const t = e.clipboardData?.getData('text') ?? '';
+            if (!t.includes('\n')) return;
+            e.preventDefault();
+            add(t);
+          }}
         />
       )}
-      <div class="tk-row">
-        {edit && (
-          <button
-            type="button"
-            class="btn sm"
-            disabled={!text.trim()}
-            onClick={() => {
-              tk().addItems(
-                n(k.id),
-                text
-                  .split('\n')
-                  .map((x) => x.trim().slice(0, 200))
-                  .filter(Boolean),
-                k.check ? n(k.check) : undefined,
-              );
-              setText('');
-            }}
-          >
-            + เพิ่มรายการ
-          </button>
-        )}
-        {k.ck.some((x) => x.d) && (
+      {k.ck.some((x) => x.d) && (
+        <div class="tk-row">
           <button type="button" class="btn sm" onClick={() => setHide(!hide)}>
             {hide ? 'แสดงที่ทำแล้ว' : 'ซ่อนที่ทำแล้ว'}
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -238,7 +218,7 @@ function Comments({ b, k }: { b: Board; k: Card }) {
             </span>
             <button
               type="button"
-              class="btn sm primary"
+              class="btn primary"
               disabled={!text.trim()}
               onClick={() => {
                 tk().addComment(n(k.id), toWire(text.trim()).slice(0, 4000), pic ? [pic.id] : undefined);
@@ -551,6 +531,15 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
             <section>
               <h6>
                 <Icon name="checkbox" /> เช็กลิสต์ {k.ck.length ? `${k.ck.filter((x) => x.d).length}/${k.ck.length}` : ''}
+                {k.ck.length > 0 && (
+                  <span
+                    class="tk-pbar inl"
+                    role="img"
+                    aria-label={`ทำแล้ว ${k.ck.filter((x) => x.d).length} จาก ${k.ck.length}`}
+                  >
+                    <i style={{ width: `${Math.round((k.ck.filter((x) => x.d).length / k.ck.length) * 100)}%` }} />
+                  </span>
+                )}
               </h6>
               <Checklist b={b} k={k} />
             </section>
