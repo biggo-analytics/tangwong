@@ -7,7 +7,7 @@ permissions:
 jobs:
   swift:
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -18,14 +18,25 @@ jobs:
         with:
           languages: swift
           build-mode: manual
-      - name: Build both Release targets without signing
+      - name: Compile release Swift directly for iPhone and Mac including the production updater
         working-directory: apps/apple
         run: |
           xcodebuild -version
-          for platform in 'generic/platform=iOS' 'platform=macOS'; do
-            xcodebuild -quiet -project TangWong.xcodeproj -scheme TangWong -configuration Release \
-              -destination "$platform" CODE_SIGNING_ALLOWED=NO build
-          done
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 2 \
+            https://github.com/sparkle-project/Sparkle/releases/download/2.11.1/Sparkle-2.11.1.tar.xz -o "$RUNNER_TEMP/sparkle.tar.xz"
+          echo "d1ab0b72bb04127d1bc3c530a65521a69399149c772d18937e4b5a18a73ade98  $RUNNER_TEMP/sparkle.tar.xz" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/sparkle"
+          tar -xf "$RUNNER_TEMP/sparkle.tar.xz" -C "$RUNNER_TEMP/sparkle"
+          echo 'Compiling iPhone'
+          xcrun --sdk iphoneos swiftc -parse-as-library -swift-version 5 -O -whole-module-optimization \
+            -module-name TangWong -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            -target arm64-apple-ios16.4 TangWong/*.swift -o "$RUNNER_TEMP/phone"
+          echo 'Compiling Mac with MAC_UPDATER'
+          xcrun --sdk macosx swiftc -parse-as-library -swift-version 5 -O -whole-module-optimization \
+            -module-name TangWong -sdk "$(xcrun --sdk macosx --show-sdk-path)" \
+            -target arm64-apple-macosx14.0 -D MAC_UPDATER -F "$RUNNER_TEMP/sparkle" -framework Sparkle \
+            -Xlinker -rpath -Xlinker '@executable_path/../Frameworks' TangWong/*.swift -o "$RUNNER_TEMP/mac"
+          file "$RUNNER_TEMP/phone" "$RUNNER_TEMP/mac"
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
         with:
           upload: never
