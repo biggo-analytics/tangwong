@@ -1,0 +1,55 @@
+# Install the rendered workflow only in a private device lab repository.
+name: Measure Android audio battery use
+on:
+  workflow_dispatch:
+    inputs:
+      rate:
+        description: Input sample rate in Hz
+        type: choice
+        options: ["48000", "44100"]
+        default: "48000"
+      seconds:
+        description: Seconds per trial
+        type: choice
+        options: ["120", "240", "480"]
+        default: "240"
+      pairs:
+        description: Paired trials in alternating order
+        type: choice
+        options: ["2", "4"]
+        default: "2"
+permissions:
+  contents: read
+concurrency:
+  group: tangwong-android-phone
+  cancel-in-progress: false
+jobs:
+  measure:
+    if: github.event.repository.private && github.ref_name == github.event.repository.default_branch
+    environment: android-lab
+    runs-on:
+      group: tangwong-android-lab
+      labels: android-battery
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: biggo-analytics/tangwong
+          ref: __TANGWONG_SHA__
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm run wasm:build
+      - name: Measure whole-device counters on the dedicated phone
+        env:
+          HZ: ${{ inputs.rate }}
+          SECONDS_PER_TRIAL: ${{ inputs.seconds }}
+          PAIRS: ${{ inputs.pairs }}
+        run: |
+          node apps/web/scripts/audio-device.mjs --device "$HZ" "$SECONDS_PER_TRIAL" "$PAIRS" > "$RUNNER_TEMP/battery.json"
+          {
+            echo '### Synthetic audio on a physical Android device'
+            echo 'TangWong commit `__TANGWONG_SHA__`'
+            echo '```json'
+            cat "$RUNNER_TEMP/battery.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
