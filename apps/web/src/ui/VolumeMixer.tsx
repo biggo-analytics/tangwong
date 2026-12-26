@@ -103,7 +103,7 @@ export function VolumeMixer({ music, onClose }: { music: MusicPlayer; onClose: (
       onClose={onClose}
       icon="speaker"
       title="ปรับความดังเสียง"
-      sub="บันทึกเฉพาะเบราว์เซอร์นี้ ไม่มีผลกับคนอื่นในบ้าน"
+      sub="ปรับเสียงในเบราว์เซอร์นี้เท่านั้น คนอื่นไม่ได้รับผล"
       size="sm"
     >
       <div class="vmix">

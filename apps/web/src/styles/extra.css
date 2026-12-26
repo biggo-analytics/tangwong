@@ -2465,7 +2465,8 @@ form.danger .btn {
 .policy h2 {
   margin-top: 10px;
 }
-.policy ul {
+.policy ul,
+.erase-all ul {
   margin: 0;
   padding-left: 22px;
   display: flex;
@@ -2493,6 +2494,9 @@ form.danger .btn {
   vertical-align: top;
   padding: 9px 10px;
   border-bottom: 1px solid var(--line);
+}
+.policy-table td {
+  white-space: pre-line;
 }
 .policy-table th {
   color: var(--ink-2);

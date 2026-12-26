@@ -81,7 +81,7 @@ function Connection({ view, house, provider }: { view: TeamView; house: string; 
               เชื่อมโดย {person(view, current.uid)} · {when(current.at)} · อ่านอย่างเดียว
             </small>
           </p>
-          {current.lost && <p role="alert">ผู้ให้บริการไม่อนุญาตให้อ่าน {thing} นี้แล้ว เชื่อมใหม่อีกครั้ง</p>}
+          {current.lost && <p role="alert">สิทธิ์อ่าน{thing}นี้ถูกยกเลิกแล้ว เชื่อมต่อใหม่</p>}
           <div class="th-row">
             <ConfirmButton
               class="th-btn th-danger"
@@ -95,7 +95,7 @@ function Connection({ view, house, provider }: { view: TeamView; house: string; 
       {current?.source !== 'operator' && !connected && view.connectable?.includes(provider) && (
         <>
           {!view.enabled.includes(provider) ? (
-            <small>เปิดเครื่องมือ {name} ด้านบนและกดบันทึกก่อน</small>
+            <small>เปิดเครื่องมือ {name} ด้านบนแล้วกดบันทึกก่อน</small>
           ) : !links ? (
             <div class="th-row">
               <button
@@ -109,7 +109,7 @@ function Connection({ view, house, provider }: { view: TeamView; house: string; 
             </div>
           ) : (
             <>
-              <small>ทุกคนในทีมห้องนี้จะเห็นข้อมูลที่นำเข้า แม้ไม่มีสิทธิ์ที่ {name}</small>
+              <small>ทั้งทีมจะเห็นข้อมูลที่นำเข้า แม้ไม่มีสิทธิ์ใน {name}</small>
               <div class="th-row">
                 <a class="th-btn" href={links.url} target="_blank" rel="noreferrer">
                   เปิด {name} เพื่ออนุญาต ↗

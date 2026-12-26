@@ -41,7 +41,7 @@ test('an owner allows AI reading, a member connects an assistant and later disco
   await b.goto(`/oauth/authorize?${query}`);
   await expect(b.getByRole('heading', { name: 'เชื่อมต่อผู้ช่วย AI' })).toBeVisible();
   await expect(b.getByText('ผู้ช่วยทดสอบ')).toBeVisible();
-  await expect(b.getByText('เขียน ส่งข้อความ แก้ไข')).toBeVisible();
+  await expect(b.getByText('ส่งข้อความหรือแก้ไขข้อมูลไม่ได้ อ่านแชทส่วนตัว กลุ่มส่วนตัว และไฟล์ไม่ได้')).toBeVisible();
   await expect(b.getByLabel('บ้านผู้ช่วย')).not.toBeChecked();
   await expect(b.getByRole('button', { name: 'อนุญาต' })).toBeDisabled();
   await b.getByLabel('บ้านผู้ช่วย').check();
@@ -81,7 +81,7 @@ test('an owner allows AI reading, a member connects an assistant and later disco
   expect((await mcp('list_houses')).status()).toBe(401);
 
   // The owner sees who used what, never what was read.
-  await a.getByRole('button', { name: 'ดูว่าใครใช้อะไร' }).click();
+  await a.getByRole('button', { name: 'ดูว่าใครใช้ผู้ช่วยตัวไหน' }).click();
   await expect(a.getByText('อ่านบอร์ด')).toBeVisible();
   await expect(a.getByText('ผู้ช่วยทดสอบ', { exact: false })).toBeVisible();
 });

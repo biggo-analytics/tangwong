@@ -20,7 +20,7 @@ export function ProjectLinks({ view, send, enter, house }: Panel & TeamProps) {
           </button>
         )}
       </div>
-      <p class="th-muted">เก็บลิงก์เอกสาร งานออกแบบ และบอร์ดโครงการไว้ด้วยกัน สมาชิกยังต้องมีสิทธิ์ที่ต้นทาง</p>
+      <p class="th-muted">รวมลิงก์เอกสาร งานออกแบบ และบอร์ดโครงการ สมาชิกต้องมีสิทธิ์ที่ต้นทาง</p>
       {view.admin && (
         <form
           class="th-card th-tint"
@@ -50,7 +50,7 @@ export function ProjectLinks({ view, send, enter, house }: Panel & TeamProps) {
               />
             </label>
           </div>
-          <small>สมาชิกทุกคนในทีมจะเห็นลิงก์ หลีกเลี่ยงการแนบลิงก์ที่มีรหัสผ่านหรือรหัสเข้าถึง</small>
+          <small>ทั้งทีมเห็นลิงก์นี้ อย่าใส่ลิงก์ที่มีรหัสผ่านหรือรหัสเข้าถึง</small>
           <div>
             <button class="th-btn th-primary" type="submit" disabled={!title.trim() || !url.trim()}>
               เพิ่มลิงก์
@@ -148,10 +148,10 @@ export function Share(props: Panel & { mode: Mode }) {
           onInput={(e) => edit(e.currentTarget.value)}
         />
       </label>
-      {changed && <p class="th-danger">ข้อมูลทีมเปลี่ยนหลังแก้ร่าง ตรวจทานอีกครั้งหรือสร้างร่างใหม่</p>}
+      {changed && <p class="th-danger">ข้อมูลทีมเปลี่ยนแล้ว ตรวจร่างอีกครั้งหรือสร้างร่างใหม่</p>}
       {publish && (
         <p class="th-muted">
-          ปลายทาง · {label} {destination} · {text.length}/2,500 ตัวอักษร ผู้รับอาจอยู่นอกทีม การลบข้อมูลในตั้งวงไม่ลบข้อความที่ส่งแล้ว
+          ปลายทาง · {label} {destination} · {text.length}/2,500 ตัวอักษร ผู้รับอาจอยู่นอกทีม ลบข้อมูลในตั้งวงแล้วข้อความที่ส่งยังอยู่
         </p>
       )}
       {view.enabled.includes(service) && !available && <small>ยังไม่ได้เชื่อม {label} กับห้องนี้</small>}

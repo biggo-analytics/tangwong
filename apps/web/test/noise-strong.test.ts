@@ -101,7 +101,7 @@ it('goes back to ปกติ with a toast when the model cannot load, and the m
   expect(await m.setMic(true)).not.toBe(false);
   expect(m.noiseLevel.value).toBe('normal');
   expect(localStorage.getItem('tw-ns-level')).toBe('"normal"');
-  expect(toasts.value.at(-1)?.text).toContain('ตัดเสียงแรงไม่ได้');
+  expect(toasts.value.at(-1)?.text).toContain('ใช้โหมด “แรง” ไม่ได้ จึงตัดเสียงรบกวนแบบปกติ');
   expect(m.micTrack).toBe(m.rawTrack);
   expect(m.rawTrack?.applyConstraints).toHaveBeenCalledWith(expect.objectContaining({ noiseSuppression: true }));
   expect(Ctx.made.find((c) => c.sampleRate === 48000)?.closed).toBe(true);

@@ -16,10 +16,10 @@ export const TASK_LOOK: Record<TkNoticeKind, [icon: string, tone: string]> = {
 
 /** What each kind is called in the settings, with a line saying when it comes. */
 export const TASK_KINDS: readonly [kind: TkNoticeKind, label: string, hint: string][] = [
-  ['assign', 'มอบหมายงานให้ฉัน', 'มีคนใส่คุณในการ์ดหรือรายการเช็กลิสต์'],
-  ['mention', 'กล่าวถึงฉันในงาน', 'มีคน @ ถึงคุณในความคิดเห็นของการ์ด'],
+  ['assign', 'มอบหมายงานให้ฉัน', 'มีคนมอบหมายการ์ดหรือรายการเช็กลิสต์ให้คุณ'],
+  ['mention', 'กล่าวถึงฉันในงาน', 'มีคนพิมพ์ @ชื่อคุณในความคิดเห็นของการ์ด'],
   ['due', 'งานใกล้ครบกำหนด', 'การ์ดหรือรายการของคุณจะครบกำหนดภายใน 24 ชั่วโมง'],
-  ['update', 'การ์ดที่ติดตามมีความเคลื่อนไหว', 'มีคนแก้ ย้าย หรือคอมเมนต์ในการ์ดที่คุณติดตาม'],
+  ['update', 'การ์ดที่ติดตามมีความเคลื่อนไหว', 'มีคนแก้ไข ย้าย หรือแสดงความคิดเห็นในการ์ดที่คุณติดตาม'],
 ];
 
 const WHAT: Record<TkNoticeKind, string> = {

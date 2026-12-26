@@ -208,7 +208,7 @@ export function RolesTab(props: {
               </tbody>
             </table>
           )}
-          <p class="fine">เจ้าของบ้านทำได้ทุกอย่างเสมอ เลยไม่อยู่ในตาราง · กดชื่อบทบาทด้านบนเพื่อแก้ชื่อ สี หรือลบ</p>
+          <p class="fine">กดชื่อบทบาทเพื่อเปลี่ยนชื่อ สี หรือลบ เจ้าของบ้านมีทุกสิทธิ์จึงไม่อยู่ในตาราง</p>
         </div>
         <div class="rl-foot">
           <button type="button" class="btn sm" disabled={full} onClick={() => set({ view: 'list', sel: 'new' })}>
@@ -239,7 +239,7 @@ export function RolesTab(props: {
       <div class="rl-body">
         {!cur ? (
           <div class="rl-lock">
-            <Icon name="lock" /> เจ้าของบ้านทำได้ทุกอย่างเสมอ รวมถึงสร้างบทบาท โอนบ้าน ลบบ้าน แก้ไม่ได้
+            <Icon name="lock" /> เจ้าของบ้านมีทุกสิทธิ์ รวมถึงสร้างบทบาท โอนและลบบ้าน เปลี่ยนสิทธิ์นี้ไม่ได้
           </div>
         ) : (
           <RoleForm cur={cur} tip={tip} setTip={setTip} onChange={(input) => edit(isNew ? 'new' : role!.id, input)} />

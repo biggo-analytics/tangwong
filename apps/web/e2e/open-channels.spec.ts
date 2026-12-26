@@ -9,8 +9,9 @@ test('a member makes an open room, the other finds it in the list and joins and 
   // B is an ordinary member: no private rooms, but an open room is theirs to make
   await b.getByRole('button', { name: /^แชท/ }).click();
   const chatB = b.locator('.chat');
-  await chatB.getByRole('button', { name: 'สร้างห้องแชต' }).click();
+  await chatB.getByRole('button', { name: 'สร้างห้องแชท' }).click();
   await expect(chatB.getByText('ห้องส่วนตัว')).toHaveCount(0);
+  await expect(chatB.getByText('ทุกคนในบ้านอ่านย้อนหลังได้ก่อนเข้าร่วม ต้องเข้าร่วมก่อนส่งข้อความ')).toBeVisible();
   await chatB.getByLabel('ชื่อห้อง').fill('คุยเล่น');
   await chatB.getByLabel(/ห้องนี้ไว้ทำอะไร/).fill('ห้องสำหรับคุยเล่น');
   await chatB.getByRole('button', { name: 'สร้างห้อง', exact: true }).click();

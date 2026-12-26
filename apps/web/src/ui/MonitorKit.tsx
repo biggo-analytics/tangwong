@@ -72,7 +72,7 @@ export function useReading<T>(path: string, { revision, denied }: Reading, fresh
 export function Pending({ failed }: { failed: boolean }) {
   return (
     <p role="status" class={failed ? 'mon-alert is-warn' : 'mon-loading'}>
-      {failed ? 'อ่านข้อมูลส่วนนี้ไม่ได้ ลองอัปเดตข้อมูลอีกครั้ง' : 'กำลังอ่านข้อมูล…'}
+      {failed ? 'อ่านข้อมูลส่วนนี้ไม่ได้ ลองอัปเดตอีกครั้ง' : 'กำลังอ่านข้อมูล…'}
     </p>
   );
 }

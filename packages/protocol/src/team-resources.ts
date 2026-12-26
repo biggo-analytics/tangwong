@@ -130,7 +130,7 @@ export function applyResources(
   const today = dayKey(now);
   if (planning) {
     const current = resourceWeek(today);
-    if (action.week < current || action.week > resourceDay(current, 84)) return 'เลือกสัปดาห์นี้หรือวางแผนล่วงหน้าได้ 12 สัปดาห์';
+    if (action.week < current || action.week > resourceDay(current, 84)) return 'เลือกสัปดาห์นี้หรือล่วงหน้าได้ 12 สัปดาห์';
     if (action.kind === 'capacity') {
       if ((!admin && action.uid !== uid) || !members.includes(action.uid)) return denied;
       const capacities = state.capacities.filter(
@@ -164,7 +164,7 @@ export function applyResources(
   if (action.kind === 'review') {
     if (!admin || author === uid || entry?.status !== 'pending') return denied;
     const rate = state.rates.find((r) => r.uid === author);
-    if (action.approve && (!task || !rate)) return 'โปรดตรวจสอบงานและตั้งค่าอัตราต้นทุนก่อนอนุมัติ';
+    if (action.approve && (!task || !rate)) return 'ตรวจงานและตั้งอัตราต้นทุนก่อนอนุมัติ';
     entries[index] = {
       ...entry,
       updated: now,
@@ -174,8 +174,8 @@ export function applyResources(
     };
   } else {
     if (!task || !canLogTime(task, uid, enabled) || entry?.status === 'approved') return denied;
-    if (action.day > today) return 'ไม่สามารถบันทึกเวลาล่วงหน้าได้';
-    if (!entry && entries.length >= MAX_TIME_ENTRIES) return 'รายการเต็ม โปรดให้ผู้ดูแลลบประวัติที่ไม่ใช้แล้ว';
+    if (action.day > today) return 'บันทึกเวลาล่วงหน้าไม่ได้';
+    if (!entry && entries.length >= MAX_TIME_ENTRIES) return 'รายการเต็ม ขอให้ผู้ดูแลลบประวัติที่ไม่ใช้แล้ว';
     const used = entries.reduce(
       (sum, e, i) =>
         i !== index && e.uid === uid && e.day === action.day && e.status !== 'rejected' ? sum + e.minutes : sum,

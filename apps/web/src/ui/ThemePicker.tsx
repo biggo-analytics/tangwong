@@ -51,7 +51,7 @@ export function ThemePicker({ current, houseId, online }: { current: HouseTheme;
   return (
     <fieldset class="theme-picker" disabled={busy}>
       <legend>ธีมบ้าน</legend>
-      <p>เปลี่ยนพื้นและผนังใต้ถุน สนามหญ้า และสีเมนูให้ทุกคนในบ้าน ห้องที่สร้างไว้และโหมดกลางวันกลางคืนของแต่ละคนจะคงเดิม</p>
+      <p>เปลี่ยนพื้นและผนังใต้ถุน สนามหญ้า และสีเมนูทั้งบ้าน ห้องที่สร้างไว้และโหมดกลางวันกลางคืนของแต่ละคนยังเหมือนเดิม</p>
       <div class="theme-grid">
         {HOUSE_THEMES.map((id) => (
           <label class={draft === id ? 'chosen' : ''} key={id}>

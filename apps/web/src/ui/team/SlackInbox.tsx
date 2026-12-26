@@ -48,7 +48,7 @@ export function SlackInbox(props: Panel) {
   return (
     <section class="th-stack">
       <h3>ข้อความที่รอคัดกรอง · {view.inbox.length}</h3>
-      <small>เปิดข้อความด้วยบัญชี Slack ที่มีสิทธิ์ อ่านแล้วตั้งชื่องานเอง ระบบเก็บเฉพาะลิงก์ที่รอตรวจไม่เกิน 24 ชั่วโมง</small>
+      <small>ใช้บัญชี Slack ที่มีสิทธิ์เปิดข้อความ แล้วตั้งชื่องานเอง เก็บเฉพาะลิงก์รอตรวจไม่เกิน 24 ชั่วโมง</small>
       {view.inbox.map((item) => (
         <Review key={item.id} item={item} {...props} />
       ))}

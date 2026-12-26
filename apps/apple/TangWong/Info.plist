@@ -32,11 +32,11 @@
     <key>TangWongHost</key>
     <string>$(TANGWONG_HOST)</string>
     <key>NSCameraUsageDescription</key>
-    <string>ใช้กล้องเมื่อคุณเปิดวิดีโอเพื่อคุยกับสมาชิกในบ้าน</string>
+    <string>ใช้กล้องเมื่อคุณเปิดวิดีโอคุยกับคนในบ้าน</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>ใช้ไมโครโฟนเมื่อคุณเปิดเสียงเพื่อคุยกับสมาชิกในบ้าน</string>
+    <string>ใช้ไมโครโฟนเมื่อคุณเปิดไมค์คุยกับคนในบ้าน</string>
     <key>NSPhotoLibraryUsageDescription</key>
-    <string>เลือกรูปเพื่อส่งให้สมาชิกในห้องสนทนา</string>
+    <string>เลือกรูปเพื่อส่งในแชท</string>
     <key>UIApplicationSceneManifest</key>
     <dict>
         <key>UIApplicationSupportsMultipleScenes</key>

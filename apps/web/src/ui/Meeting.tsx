@@ -183,7 +183,7 @@ export function MeetCard({
       {locked && (
         <p class="mc-lock" data-meet-locked="1" data-meet-zone={zone}>
           <Icon name="lock" />
-          ล็อกอยู่ · {here ? 'คนข้างนอกต้องเคาะก่อนเข้า' : shut ? 'เคาะประตูให้คนในห้องเปิดให้' : 'คุณเข้าได้แล้ว'}
+          ล็อกอยู่ · {here ? 'คนข้างนอกต้องเคาะก่อนเข้า' : shut ? 'เคาะประตูเพื่อขอเข้า' : 'คุณเข้าได้แล้ว'}
         </p>
       )}
       {st && (
@@ -233,8 +233,8 @@ export function MeetCard({
             </>
           ) : (
             <>
-              {item('นั่งในห้อง', () => onEnter('room'), undefined, 'นั่งทำงานด้วยกัน เห็นห้องบนแผนที่')}
-              {item('ประชุมออนไลน์', () => onEnter('online'), undefined, 'จอประชุมเต็มจอ')}
+              {item('นั่งในห้อง', () => onEnter('room'), undefined, 'นั่งทำงานด้วยกันบนแผนที่')}
+              {item('ประชุมออนไลน์', () => onEnter('online'), undefined, 'เปิดหน้าประชุมเต็มจอ')}
             </>
           )}
         </div>
@@ -402,7 +402,9 @@ export function MeetingRoom(props: {
           </span>
         </div>
         <span class="norec">
-          {house.speechEnabled.value ? 'ถอดเสียงอัตโนมัติเมื่อเปิดไมค์ · คนในห้องอ่านได้' : 'คุยเสียงเฉพาะคนในห้อง'}
+          {house.speechEnabled.value
+            ? 'เปิดไมค์แล้วถอดเสียงอัตโนมัติ ยกเว้นระหว่างคอล · คนในห้องอ่านได้'
+            : 'ห้องนี้ไม่มีการถอดเสียงอัตโนมัติ'}
         </span>
         <div class="tools">
           <LockButton locked={!!meet?.locked} onLock={props.onLock} />
@@ -495,7 +497,7 @@ export function MeetingRoom(props: {
                 {inRoom.map((p) => tile(p))}
               </div>
               {inRoom.length === 0 && !spot && (
-                <p class="meet-empty">ยังไม่มีใครในห้อง ชวนเพื่อนกด "เข้าห้อง" ที่การ์ดห้องประชุม หรือเดินเข้ามาทางประตู</p>
+                <p class="meet-empty">ยังไม่มีใครในห้อง ชวนเพื่อนเข้าจากเมนูห้องประชุมหรือเดินเข้าทางประตู</p>
               )}
             </div>
           )}
@@ -524,7 +526,7 @@ export function MeetingRoom(props: {
           onClick={() => void media.setMic(!media.mic.value)}
         >
           <Icon name={media.transmitting.value ? 'mic' : 'micOff'} />
-          <small>{media.mic.value && media.pushToTalk.value ? 'กดค้าง Space' : 'ไมค์'}</small>
+          <small>{media.mic.value && media.pushToTalk.value ? 'กด Space ค้าง' : 'ไมค์'}</small>
         </button>
         <button
           type="button"
@@ -782,7 +784,7 @@ function MeetChatPanel({ house, pid }: { house: HouseSession; pid: PidOf }) {
             </button>
           </li>
         )}
-        {msgs.length === 0 && <li class="muted">ยังไม่มีข้อความ คนที่เข้าห้องทีหลังจะเห็นข้อความที่นี่ด้วย</li>}
+        {msgs.length === 0 && <li class="muted">ยังไม่มีข้อความ คนที่เข้าห้องทีหลังอ่านย้อนหลังได้</li>}
         {msgs.map((m, i) => {
           if (m.card) return <FeedCardRow key={m.id} m={m} card={m.card} origin={m.src && `# ${m.src.name}`} />;
           const mine = m.uid === self.uid;
@@ -947,7 +949,7 @@ export function MeetBoardPanel({ house, onClose }: { house: HouseSession; onClos
     <section class="meet meet-wbpop px" aria-label="ไวท์บอร์ดห้องประชุม">
       <header>
         <b>ไวท์บอร์ดห้องประชุม</b>
-        <span class="muted">เห็นเฉพาะคนในห้อง · เก็บไว้ให้ประชุมครั้งหน้า</span>
+        <span class="muted">เฉพาะคนในห้องเห็น · เก็บไว้ใช้ครั้งหน้า</span>
         <button type="button" class="icon-btn" aria-label="ปิดไวท์บอร์ด" onClick={onClose}>
           <Icon name="close" />
         </button>
@@ -1036,8 +1038,8 @@ function OrderPicker(props: {
     <div class="su-order">
       <p class="muted">
         {numbered
-          ? 'ลากชื่อที่มีเลขเพื่อเรียงใหม่ แตะอีกครั้งเพื่อเอาออก คนที่ไม่มีเลขพูดต่อจากนี้ตามลำดับปกติ'
-          : 'แตะชื่อตามลำดับที่อยากให้พูด ถ้าไม่แตะเลยจะใช้ลำดับปกติ'}
+          ? 'ลากชื่อที่มีเลขเพื่อสลับคิว แตะเพื่อเอาเลขออก คนที่ไม่มีเลขจะพูดต่อในลำดับปกติ'
+          : 'แตะชื่อเพื่อจัดคิวพูด ถ้าไม่เลือกจะใช้ลำดับปกติ'}
       </p>
       <ul>
         {people.map((p) => {
@@ -1146,7 +1148,7 @@ function StandupPanel(props: {
         {last && reviewFirst && card(last)}
         <div class="su-daily">
           <Icon name="calendar" />
-          <span>{dailyLine(meet) ?? 'ยังไม่ได้ตั้งเวลา Daily ประจำ'}</span>
+          <span>{dailyLine(meet) ?? 'ยังไม่ได้ตั้งเวลา Daily'}</span>
           {staff && (
             <button type="button" class="btn xs" aria-expanded={setup} onClick={() => setSetup(!setup)}>
               ตั้งเวลา
@@ -1201,7 +1203,7 @@ function StandupPanel(props: {
             <Icon name="timer" />
             เริ่ม Daily standup ({inRoom.length + 1} คน)
           </button>
-          <p class="muted">ทุกคนในห้องได้พูดคนละรอบ: ทำอะไรไป · จะทำอะไรต่อ · ติดอะไรไหม คนที่มาไม่ทันเขียนอัปเดตไว้ล่วงหน้าได้</p>
+          <p class="muted">ผลัดกันเล่าคนละรอบว่าทำอะไรแล้ว จะทำอะไรต่อ และติดอะไรบ้าง ถ้ามาไม่ทัน เขียนอัปเดตล่วงหน้าได้</p>
         </div>
         {editor}
         <UpdateList meet={meet} pid={pid} />
@@ -1233,7 +1235,7 @@ function StandupPanel(props: {
             <Portrait pid={pid(turn.uid, turn.name)} />
             <div>
               <small>
-                ตาพูด คนที่ {st.at + 1}/{st.order.length}
+                คิวพูดที่ {st.at + 1}/{st.order.length}
               </small>
               <b>{turn.uid === self.uid ? `${turn.name} (คุณ)` : turn.name}</b>
               {!here.has(turn.uid) && <em class="su-away">ไม่ได้อยู่ในห้อง</em>}
@@ -1246,11 +1248,7 @@ function StandupPanel(props: {
           <div class="su-bar">
             <i style={{ transform: `scaleX(${pct / 100})` }} />
           </div>
-          {words ? (
-            <UpdateBody u={words} />
-          ) : (
-            !meet.slackReview && <p class="muted">ยังไม่ได้เขียนอัปเดตไว้ ให้เล่าสด ๆ ได้เลย</p>
-          )}
+          {words ? <UpdateBody u={words} /> : !meet.slackReview && <p class="muted">ยังไม่มีอัปเดต เล่าได้เลย</p>}
           {meet.slackReview && <small>หลังจบรอบ {st.by.name} จะตรวจสรุปก่อนส่งไป Slack</small>}
           <div class="su-acts">
             <button type="button" class="btn primary" onClick={() => house.send({ t: 'mt.next' })}>
@@ -1362,11 +1360,11 @@ function DailySettings({ house, meet, onDone }: { house: HouseSession; meet: Mee
               onDone();
             }}
           >
-            ไม่ต้องมี Daily
+            ยกเลิกเวลา Daily
           </button>
         )}
       </div>
-      <p class="muted">ถึงเวลาแล้วทุกคนที่เปิดบ้านอยู่จะได้แจ้งเตือน (เวลาประเทศไทย)</p>
+      <p class="muted">เมื่อถึงเวลาไทยที่ตั้งไว้ ทุกคนที่เปิดบ้านอยู่จะได้รับแจ้งเตือน</p>
     </form>
   );
 }
@@ -1403,13 +1401,13 @@ function UpdateForm({
       setPending(null);
       if (pending.y === y && pending.t === t && pending.b === b) {
         setOpen(false);
-        toast('บันทึกอัปเดตแล้ว ทุกคนในบ้านเห็น');
-      } else toast('บันทึกฉบับก่อนหน้าแล้ว กดบันทึกอีกครั้งเพื่อใช้ข้อความล่าสุด');
+        toast('บันทึกอัปเดตแล้ว ทุกคนในบ้านอ่านได้');
+      } else toast('บันทึกฉบับก่อนหน้าแล้ว กดบันทึกอีกครั้งเพื่อใช้ฉบับล่าสุด');
       return;
     }
     const unconfirmed = () => {
       setPending(null);
-      toast('ยังยืนยันการบันทึกไม่ได้ ตรวจร่างแล้วลองอีกครั้ง');
+      toast('ยังยืนยันการบันทึกไม่ได้ ตรวจร่างแล้วลองใหม่');
     };
     if (!connected) return unconfirmed();
     const timer = setTimeout(unconfirmed, 8000);
@@ -1432,11 +1430,9 @@ function UpdateForm({
   return (
     <>
       {meet.slackReview ? (
-        <small>
-          ผู้เริ่ม Daily สามารถตรวจ แก้ไข และส่งสรุปจากบทถอดเสียง อัปเดต และงานของห้องไปยัง Slack ได้ คนในช่องอาจอยู่นอกบ้าน
-        </small>
+        <small>ผู้เริ่ม Daily ตรวจแก้สรุปจากบทถอดเสียง อัปเดต และงานก่อนส่งไป Slack ได้ คนในช่องอาจไม่ได้อยู่ในบ้าน</small>
       ) : (
-        meet.slackDaily && <small>เมื่อจบ Daily ระบบจะส่งอัปเดตและงานของห้องนี้ไปยัง Slack ของทีม รวมถึงปัญหาและข้อมูลส่งต่องาน</small>
+        meet.slackDaily && <small>เมื่อจบ Daily ระบบจะส่งอัปเดต งาน ปัญหา และข้อมูลส่งต่องานของห้องนี้ไปยัง Slack ของทีม</small>
       )}
       <div class="su-acts">
         <button class="btn sm" type="button" aria-expanded={tracking} onClick={() => setTracking(!tracking)}>
@@ -1461,7 +1457,7 @@ function UpdateForm({
           onSubmit={(e) => {
             e.preventDefault();
             if (pending !== null) return;
-            if (!connected) return toast('ยังไม่ได้บันทึก รอเชื่อมต่อแล้วลองอีกครั้ง');
+            if (!connected) return toast('ยังไม่ได้บันทึก รอเชื่อมต่อแล้วลองใหม่');
             if (!y.trim() && !t.trim() && !b.trim()) return toast('เขียนอย่างน้อยหนึ่งช่อง');
             setPending({ at: today?.at ?? 0, y, t, b });
             house.send({ t: 'mt.update', yesterday: y, today: t, blockers: b });
@@ -1491,7 +1487,7 @@ function UpdateForm({
             <textarea
               rows={2}
               maxLength={UPDATE_TEXT_MAX}
-              placeholder="ไม่มีก็เว้นว่าง"
+              placeholder="ถ้าไม่มี เว้นว่างได้"
               value={b}
               onInput={(e) => setB((e.target as HTMLTextAreaElement).value)}
             />
@@ -1599,7 +1595,7 @@ function SummaryCard({
             ? 'ส่งสรุปไป Slack แล้ว'
             : sum.slack === 'sending'
               ? 'กำลังส่งสรุปไป Slack'
-              : 'ยืนยันการส่งไม่ได้ ตรวจใน Slack ก่อนส่งเอง'}
+              : 'ยืนยันการส่งไม่ได้ เช็กใน Slack ก่อนส่งเอง'}
         </small>
       )}
       {house.speechEnabled.value && <Transcript house={house} sum={sum} />}
@@ -1665,7 +1661,7 @@ function MeetingDraft(props: {
         if (!ok) return;
         if (!list) {
           if (source?.append(Number(target), value)) source.close();
-          else toast(`ข้อความรวมเกิน ${UPDATE_TEXT_MAX} ตัวอักษร ลองย่อร่างก่อน`);
+          else toast(`ข้อความรวมเกิน ${UPDATE_TEXT_MAX} ตัวอักษร ย่อร่างก่อนเพิ่ม`);
           return;
         }
         const assignee = list === 'todo' && matches.length === 1 ? matches[0]?.uid : undefined;
@@ -1698,9 +1694,7 @@ function MeetingDraft(props: {
             </select>
           </label>
           {value.length > max && <small role="alert">ย่อข้อความให้เหลือไม่เกิน {max} ตัวอักษร</small>}
-          <small>
-            {list ? 'ทุกคนในบ้านเห็นรายการที่เพิ่ม ตรวจทานก่อนบันทึก' : 'ตรวจทานในแบบฟอร์มอีกครั้งก่อนบันทึกอัปเดตให้คนในบ้านเห็น'}
-          </small>
+          <small>{list ? 'ตรวจทานก่อนบันทึก ทุกคนในบ้านจะเห็นรายการนี้' : 'ตรวจร่างก่อนบันทึก ทุกคนในบ้านจะเห็นอัปเดตนี้'}</small>
         </>
       ) : (
         <input
@@ -1726,7 +1720,7 @@ function MeetingDraft(props: {
               <option key={n} value={n} />
             ))}
           </datalist>
-          {matches.length > 1 && <small>ชื่อซ้ำกัน งานนี้จะบันทึกเฉพาะชื่อ</small>}
+          {matches.length > 1 && <small>มีคนชื่อซ้ำ งานนี้จะระบุแค่ชื่อ</small>}
         </>
       )}
       <button type="submit" class="btn primary sm" disabled={!ok}>

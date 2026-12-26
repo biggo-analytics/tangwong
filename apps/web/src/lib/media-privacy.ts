@@ -124,10 +124,10 @@ export class MediaPrivacy {
 
   away() {
     if (this.level.peek() === 'general') {
-      if (this.active().length) this.show('away', 'คุณกำลังพัก ต้องการปิดอุปกรณ์ที่เปิดอยู่ไหม');
+      if (this.active().length) this.show('away', 'คุณกำลังพัก ปิดอุปกรณ์ทั้งหมดไหม');
       return;
     }
-    this.stop('หยุดส่งเสียง ภาพ และการแชร์จอเมื่อพักแล้ว');
+    this.stop('ปิดไมค์ กล้อง และหยุดแชร์จอระหว่างพักแล้ว');
   }
 
   stop(message: string) {
@@ -138,7 +138,7 @@ export class MediaPrivacy {
 
   roomChanged() {
     if (this.level.peek() !== 'general' && this.active().length)
-      this.show('room', 'เปลี่ยนพื้นที่แล้ว คนในบริเวณนี้อาจได้ยินหรือเห็นคุณ', 0, true);
+      this.show('room', 'เปลี่ยนพื้นที่แล้ว คนใกล้คุณอาจได้ยินหรือเห็นคุณ', 0, true);
   }
 
   private activity = () => {
@@ -159,7 +159,7 @@ export class MediaPrivacy {
     this.closeNotice?.();
     this.closeNotice = undefined;
     if (this.reminder.peek()?.reason === 'background') this.clear();
-    if (elapsed >= 30_000 && !this.reminder.peek()) this.show('return', 'กลับมาแล้ว ตรวจสอบอุปกรณ์ที่ยังเปิดอยู่', 0, true);
+    if (elapsed >= 30_000 && !this.reminder.peek()) this.show('return', 'กลับมาแล้ว ลองดูว่าอุปกรณ์ไหนยังเปิดอยู่', 0, true);
   };
 
   private visibility = () => (document.hidden ? this.background() : this.returned());
@@ -248,21 +248,21 @@ export class MediaPrivacy {
     )
       this.clear();
     else if (alert?.deadline && now >= alert.deadline) {
-      this.stop('ปิดอุปกรณ์ทั้งหมดแล้ว เพราะไม่ได้ตอบกลับ');
+      this.stop('ปิดอุปกรณ์ทั้งหมดแล้ว เพราะไม่ได้รับคำตอบ');
       return;
     }
 
     if (audience && last && audience.some((sid) => !last.includes(sid)))
-      this.show('joined', `มีคนเข้ามาเพิ่ม ตอนนี้มี ${audience.length} คนที่อาจได้ยินหรือเห็นคุณ`, 0, true);
+      this.show('joined', `มีคนเข้ามาเพิ่ม ตอนนี้ ${audience.length} คนอาจได้ยินหรือเห็นคุณ`, 0, true);
     if (alone && last?.length && meeting && level.countdown)
-      this.show('last', 'คนอื่นออกจากห้องประชุมหมดแล้ว ตรวจสอบอุปกรณ์ของคุณ', 0, true);
+      this.show('last', 'ไม่มีคนอื่นในระยะเสียงแล้ว เช็กไมค์ กล้อง และการแชร์จอ', 0, true);
 
     if (now < this.snoozeUntil) return;
     const due = this.snoozeUntil > 0;
     this.snoozeUntil = 0;
     const current = this.reminder.peek();
     if (level.countdown && alone && now - this.aloneSince >= MIN) {
-      if (current?.reason !== 'alone') this.show('alone', 'ไม่มีคนอื่นในวงสนทนามา 1 นาทีแล้ว', level.countdown);
+      if (current?.reason !== 'alone') this.show('alone', 'ไม่มีคนอื่นในวงมา 1 นาทีแล้ว', level.countdown);
       return;
     }
     if (current?.reason === 'idle' || now - this.lastActivity >= level.idle * MIN) {
@@ -272,18 +272,18 @@ export class MediaPrivacy {
     }
     if (this.awaySince && !this.backgroundSent && now - this.awaySince >= 3 * MIN) {
       this.backgroundSent = true;
-      this.show('background', 'คุณออกจากหน้าตั้งวงมา 3 นาทีแล้ว อุปกรณ์ยังเปิดอยู่');
+      this.show('background', 'ออกจากหน้าตั้งวงมา 3 นาทีแล้ว อุปกรณ์ยังเปิดอยู่');
       return;
     }
-    if (due) return this.show('return', 'ครบ 5 นาทีแล้ว ยังต้องการเปิดอุปกรณ์อยู่ไหม');
+    if (due) return this.show('return', 'ครบ 5 นาทีแล้ว เปิดอุปกรณ์ต่อไหม');
     if (current && !current.until) return;
     for (const kind of ['share', 'cam'] as const) {
       if (this.media[kind].peek() && now >= this.nextCheck[kind]) {
-        this.show(kind, kind === 'share' ? 'ยังต้องการแชร์จอต่อไหม' : 'ยังต้องการเปิดกล้องต่อไหม');
+        this.show(kind, kind === 'share' ? 'แชร์จอต่อไหม' : 'เปิดกล้องต่อไหม');
         return;
       }
     }
     if (!current && now - previousTick > 30_000 && !document.hidden)
-      this.show('return', 'กลับมาแล้ว ตรวจสอบอุปกรณ์ที่ยังเปิดอยู่', 0, true);
+      this.show('return', 'กลับมาแล้ว ลองดูว่าอุปกรณ์ไหนยังเปิดอยู่', 0, true);
   }
 }

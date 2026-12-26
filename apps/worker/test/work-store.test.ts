@@ -104,7 +104,7 @@ it('keeps the original plan, accepts one racing helper, and serves the confirmed
   const accept = { kind: 'accept', id, revision: 3 } as const;
   const answers = await Promise.all([ask(b, accept), ask(c, accept)]);
   expect(answers.filter((r) => r.error)).toHaveLength(1);
-  expect((await ask(a, done(id, 3))).error).toContain('เปลี่ยนแปลง');
+  expect((await ask(a, done(id, 3))).error).toContain('งานนี้มีอัปเดตใหม่');
   await save(a, { kind: 'carry', id, revision: 4 });
   const { socket: next, welcome } = await join(owner.cookie);
   expect(JSON.stringify(welcome)).not.toContain(create.title);

@@ -275,7 +275,7 @@ test('spy sofa set: place, sit by double click, start a round, tag, card, specta
     await expect(bar).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   await bar.getByRole('button', { name: 'ลบ', exact: true }).click();
-  await expect(a.getByText('มีคนกำลังเล่นอยู่ที่โต๊ะนี้ ลบไม่ได้')).toBeVisible();
+  await expect(a.getByText('รอให้จบเกมก่อนลบโต๊ะนี้')).toBeVisible();
   await expect(cv).toHaveAttribute('data-decor', '1');
   await a.getByRole('button', { name: 'เสร็จ' }).click();
   expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);

@@ -97,7 +97,7 @@ describe('LocalMedia: the microphone', () => {
     expect(m.supported).toBe(false);
     await m.setMic(true);
     expect(m.mic.value).toBe(false);
-    expect(texts()).toEqual(['เบราว์เซอร์นี้ใช้ไมค์ไม่ได้ (ต้องเปิดผ่าน https)']);
+    expect(texts()).toEqual(['ใช้ไมค์ไม่ได้ ลองเปิดเว็บผ่าน HTTPS']);
   });
 
   it('opens the chosen device with echo cancellation and the noise setting', async () => {
@@ -132,7 +132,7 @@ describe('LocalMedia: the microphone', () => {
     const d = devices();
     d.getUserMedia.mockRejectedValueOnce(denied('NotAllowedError'));
     await new LocalMedia().setMic(true);
-    expect(texts()).toEqual(['เบราว์เซอร์ไม่อนุญาตให้ใช้ไมค์ กดรูปกุญแจข้างช่อง URL เพื่ออนุญาต']);
+    expect(texts()).toEqual(['เบราว์เซอร์ไม่อนุญาตให้ใช้ไมค์ ตรวจสิทธิ์ในการตั้งค่าเว็บไซต์']);
   });
 
   it('a mute clicked while the capture is still opening wins', async () => {
@@ -286,7 +286,7 @@ describe('LocalMedia: camera and screen', () => {
 
   it('explains a camera that does not open, and one that cannot be used at all', async () => {
     await new LocalMedia().setCam(true);
-    expect(texts()).toEqual(['เบราว์เซอร์นี้ใช้กล้องไม่ได้ (ต้องเปิดผ่าน https)']);
+    expect(texts()).toEqual(['ใช้กล้องไม่ได้ ลองเปิดเว็บผ่าน HTTPS']);
     const d = devices();
     d.getUserMedia.mockRejectedValueOnce(denied('NotReadableError'));
     const m = new LocalMedia();

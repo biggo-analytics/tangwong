@@ -84,7 +84,7 @@ describe("the house's answer to a delete or an undo", () => {
     expect(texts()).toEqual([]);
     decorResultToast({ op: 'undo', done: [1, 2, 3], skipped: [] });
     decorResultToast({ op: 'undo', done: [1], skipped: [2, 3] });
-    expect(texts()).toEqual(['กู้คืน 3 ชิ้นแล้ว', 'กู้คืน 1 ชิ้น · 2 ชิ้นที่เดิมมีของอื่นอยู่แล้วหรือเต็มเพดาน']);
+    expect(texts()).toEqual(['กู้คืน 3 ชิ้นแล้ว', 'กู้คืน 1 ชิ้น · 2 ชิ้นวางคืนไม่ได้ เพราะที่เดิมไม่ว่างหรือของเต็มแล้ว']);
   });
 
   it('corrects the bar to the pieces that were really deleted', () => {

@@ -457,7 +457,7 @@ export function meetApply(
       let list = s[a.list];
       if (list.length >= MAX_LIST) {
         const oldestDone = list.find((i) => i.done);
-        if (!oldestDone) return reject('list_full', 'รายการเต็มแล้ว ลบหรือติ๊กเสร็จบางข้อก่อน');
+        if (!oldestDone) return reject('list_full', 'รายการเต็ม ลบหรือทำเครื่องหมายว่าเสร็จบางรายการก่อน');
         list = list.filter((i) => i !== oldestDone);
       }
       const item: Item = {
@@ -481,7 +481,7 @@ export function meetApply(
       const list = listOf(s, a.id);
       if (!list) return reject('no_item', 'ไม่พบรายการนี้');
       const item = s[list].find((i) => i.id === a.id)!;
-      if (item.uid !== a.by.uid && !ctx.board) return reject('not_allowed', 'ลบได้เฉพาะคนเขียนหรือผู้ดูแลบ้าน');
+      if (item.uid !== a.by.uid && !ctx.board) return reject('not_allowed', 'เฉพาะคนเขียนหรือผู้ดูแลบ้านเท่านั้นที่ลบได้');
       return ok({ ...s, [list]: s[list].filter((i) => i.id !== a.id) });
     }
     case 'hand': {
@@ -496,7 +496,7 @@ export function meetApply(
     case 'away':
       return ok(s.hands.some((h) => h.uid === a.uid) ? { ...s, hands: s.hands.filter((h) => h.uid !== a.uid) } : s);
     case 'config': {
-      if (!ctx.staff) return reject('not_allowed', 'เฉพาะผู้ที่ได้รับสิทธิ์ปรับห้อง');
+      if (!ctx.staff) return reject('not_allowed', 'ต้องมีสิทธิ์ปรับห้องจึงจะตั้งค่าได้');
       if (!validDaily(a.daily)) return reject('bad_time', 'เวลาไม่ถูกต้อง');
       if (!(TURN_CHOICES as readonly number[]).includes(a.turnSecs)) return reject('bad_secs', 'เวลาต่อคนไม่ถูกต้อง');
       const days = [...new Set(a.days)].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort((x, y) => x - y);

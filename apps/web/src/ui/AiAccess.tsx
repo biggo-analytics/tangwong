@@ -61,7 +61,7 @@ export function ConnectPage() {
         <h2>{t('เชื่อมต่อผู้ช่วย AI', 'Connect an AI assistant')}</h2>
         {failed ? (
           <p role="alert">
-            {t('ลิงก์นี้ใช้ไม่ได้ ให้แอปที่ขอเชื่อมต่อส่งมาใหม่', 'This link is not valid. Ask the app to start again.')}
+            {t('ลิงก์ใช้ไม่ได้ ขอให้แอปเริ่มเชื่อมต่อใหม่', 'This link is not valid. Ask the app to start again.')}
           </p>
         ) : !info ? (
           <p role="status">{t('กำลังโหลด…', 'Loading…')}</p>
@@ -69,24 +69,24 @@ export function ConnectPage() {
           <>
             <p>
               <bdi>{info.client.name}</bdi> (<bdi>{info.client.host}</bdi>){' '}
-              {t('ขออ่านบ้านของคุณแบบอ่านอย่างเดียว', 'wants read-only access to your houses.')}
+              {t('ขอสิทธิ์อ่านข้อมูลบ้านของคุณเท่านั้น', 'wants read-only access to your houses.')}
             </p>
             <ul class="connect-can">
               <li>
                 {t(
-                  'อ่านได้: แชท บอร์ดและความคิดเห็น นัด งานของทีม ห้องและคนออนไลน์',
-                  'Can read: chat, board and comments, events, team tasks, rooms and who is online.',
+                  'อ่านแชททั้งบ้านและห้องที่คุณมีสิทธิ์ บอร์ด ความคิดเห็น นัดหมาย สรุปงานทีม และรายชื่อคนออนไลน์ได้',
+                  'Can read house chat, rooms you can access, boards, comments, events, team task counts and who is online.',
                 )}
               </li>
               <li>
                 {t(
-                  'ทำไม่ได้: เขียน ส่งข้อความ แก้ไข อ่านข้อความส่วนตัว หรือไฟล์',
-                  'Cannot: write, send messages, change anything, read private messages or files.',
+                  'ส่งข้อความหรือแก้ไขข้อมูลไม่ได้ อ่านแชทส่วนตัว กลุ่มส่วนตัว และไฟล์ไม่ได้',
+                  'Cannot write, send messages, make changes or read direct messages, private group chats or files.',
                 )}
               </li>
               <li>
                 {t(
-                  'สิ่งที่อ่านจะถูกส่งไปที่ผู้ให้บริการของผู้ช่วยตัวนี้ ตัดการเชื่อมต่อได้ทุกเมื่อที่หน้าแรก',
+                  'ผู้ให้บริการ AI จะได้รับข้อมูลที่ผู้ช่วยอ่าน ตัดการเชื่อมต่อได้ทุกเมื่อที่หน้าแรก',
                   'What it reads goes to the provider of this assistant. You can disconnect any time on the home page.',
                 )}
               </li>
@@ -113,8 +113,8 @@ export function ConnectPage() {
             ) : (
               <p role="status">
                 {t(
-                  'ยังไม่มีบ้านที่เจ้าของเปิด “อนุญาตให้ AI อ่าน” เจ้าของเปิดได้ที่ ตั้งค่าบ้าน',
-                  'No house allows AI reading yet. An owner can turn it on in the house settings.',
+                  'ยังไม่มีบ้านที่อนุญาตให้ AI อ่าน เจ้าของบ้านหรือเจ้าของร่วมเปิดได้ที่ “ตั้งค่าบ้าน”',
+                  'No house allows AI reading yet. An owner or co-owner can enable it in house settings.',
                 )}
               </p>
             )}
@@ -192,8 +192,8 @@ export function AiReadSwitch({ on, houseId, online }: { on: boolean; houseId: st
     <div class="ai-read">
       <h3>อนุญาตให้ AI อ่าน</h3>
       <p class="fine">
-        เมื่อเปิด สมาชิกที่เชื่อมผู้ช่วย AI ของตัวเองจะให้ผู้ช่วยอ่านบ้านนี้ได้ (อ่านอย่างเดียว ไม่รวมข้อความส่วนตัวและไฟล์)
-        สิ่งที่อ่านจะถูกส่งไปที่ผู้ให้บริการของผู้ช่วยนั้น ปิดไว้ก่อนเสมอ ปิดเมื่อไรก็หยุดทันที
+        ปกติปิดไว้ เมื่อเปิด ผู้ช่วย AI ที่สมาชิกเชื่อมไว้จะอ่านได้ตามสิทธิ์ ยกเว้นแชทส่วนตัว กลุ่มส่วนตัว และไฟล์ ผู้ให้บริการ AI จะได้รับข้อมูลที่อ่าน
+        ปิดเพื่อหยุดการเข้าถึงทันที
       </p>
       <button
         type="button"
@@ -208,7 +208,7 @@ export function AiReadSwitch({ on, houseId, online }: { on: boolean; houseId: st
         class="btn sm"
         onClick={() => void api.aiAudit(houseId).then(setRows, (e) => toast(errorText(e)))}
       >
-        ดูว่าใครใช้อะไร
+        ดูว่าใครใช้ผู้ช่วยตัวไหน
       </button>
       {rows && (
         <ul class="links">

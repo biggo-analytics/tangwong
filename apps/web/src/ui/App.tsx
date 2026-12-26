@@ -63,7 +63,7 @@ export function App() {
       <main class="center-page">
         {sessionFailed ? (
           <div class="px notice-card">
-            <h2>{t('ตรวจสอบสถานะการเข้าสู่ระบบไม่ได้', 'Could not check your sign-in status')}</h2>
+            <h2>{t('ตรวจสอบการเข้าสู่ระบบไม่ได้', 'Could not check your sign-in status')}</h2>
             <p role="alert">{t('ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง', 'Check your connection and try again.')}</p>
             <button type="button" class="btn primary" onClick={() => setSessionFailed(false)}>
               {t('ลองอีกครั้ง', 'Try again')}

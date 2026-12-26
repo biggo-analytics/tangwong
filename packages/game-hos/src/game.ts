@@ -267,7 +267,7 @@ export function applyHos(s: HosState, a: HosAction, ctx: GameCtx, boardEngine = 
     case 'start': {
       if (live(s)) return reject('in_round', 'กำลังเล่นอยู่');
       if (hosSeat(s, a.id) < 0) return reject('not_seated', 'ต้องนั่งก่อน');
-      if (!s.seats[0] || !s.seats[1]) return reject('need_players', 'ต้องมีสองคน เติมบอทได้');
+      if (!s.seats[0] || !s.seats[1]) return reject('need_players', 'ต้องมีผู้เล่นครบ 2 คน');
       const fresh = s.phase === 'matchover' || s.phase === 'waiting';
       const seats = fresh ? (s.seats.map((x) => x && { ...x, wins: 0 }) as HosState['seats']) : s.seats;
       return accept({

@@ -131,7 +131,7 @@ export function BellPanel(props: {
             <SettingRow
               icon="bell"
               label="รวมข้อความในห้องไว้ในกระดิ่ง"
-              hint="ห้องละหนึ่งบรรทัด ห้องที่ตั้งเป็น &quot;ตามค่าเริ่มต้น&quot; จะแสดงไว้ที่นี่"
+              hint="แสดงห้องละหนึ่งบรรทัด สำหรับห้องที่เลือก “ตามค่าเริ่มต้น”"
               checked={house.roomNotices.value}
               onChange={(on) => {
                 writeRoomNotices(on);
@@ -252,7 +252,7 @@ export function BellPanel(props: {
           );
         })}
         {!rows.length && (
-          <li class="bp-empty">{all.length || tk.items.length ? 'ยังไม่มีแจ้งเตือนประเภทนี้' : 'ยังไม่มีแจ้งเตือน'}</li>
+          <li class="bp-empty">{all.length || tk.items.length ? 'ยังไม่มีการแจ้งเตือนประเภทนี้' : 'ยังไม่มีแจ้งเตือน'}</li>
         )}
       </ul>
     </div>

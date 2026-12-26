@@ -88,7 +88,7 @@ export function ResetConfirm(p: { table: string; onClose: () => void }) {
       </p>
       <p>
         {t(
-          'กระดานและคะแนนชนะของทุกคนที่โต๊ะนี้จะล้างเป็น 0 คนที่นั่งอยู่ยังนั่งที่เดิม',
+          'เริ่มกระดานใหม่ คะแนนชนะทุกคนที่โต๊ะนี้กลับเป็น 0 ที่นั่งยังเหมือนเดิม',
           'The board and everyone’s wins at this table go back to 0. People keep their seats.',
         )}
         {chips && (
@@ -542,7 +542,7 @@ export function ResetVote() {
         <h4>{t(`${asker} ขอเริ่มเกมใหม่`, `${asker} wants to start over`)}</h4>
         <p>
           {t(
-            'ถ้าทุกคนที่นั่งอยู่ตกลง กระดานและคะแนนชนะจะล้างเป็น 0',
+            'ถ้าทุกคนที่โต๊ะตกลง จะเริ่มกระดานใหม่และล้างคะแนนชนะเป็น 0',
             'If everyone seated agrees, the board and win counts go back to 0.',
           )}
         </p>

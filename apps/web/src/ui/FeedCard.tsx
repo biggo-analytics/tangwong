@@ -2,7 +2,7 @@ import '../styles/gh-card.css';
 import type { MeetCard as GithubCard } from '@tangwong/meeting';
 import { clock } from '../lib/util';
 
-const CARD_STATE: Record<GithubCard['state'], string> = { run: 'กำลังทำงาน', ok: 'สำเร็จ', bad: 'ล้ม', info: '' };
+const CARD_STATE: Record<GithubCard['state'], string> = { run: 'กำลังทำงาน', ok: 'สำเร็จ', bad: 'ไม่สำเร็จ', info: '' };
 
 /**
  * A message from GitHub: one card per PR or run, replaced in place when the status changes. Never a person.

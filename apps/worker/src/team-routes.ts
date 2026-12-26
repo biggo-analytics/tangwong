@@ -130,10 +130,10 @@ async function githubCallback(c: Context<App>) {
   } catch {
     return c.text(`ติดต่อ GitHub ไม่สำเร็จ ${back} แล้วลองใหม่`, 503);
   }
-  if (!choices.length) return c.text(`ไม่พบ repository ที่คุณมีสิทธิ์ push และติดตั้งแอปไว้ ติดตั้งแอปให้ repository ก่อน แล้ว${back}`);
+  if (!choices.length) return c.text(`ไม่พบคลังโค้ดที่ติดตั้งแอปและให้คุณ push ได้ ติดตั้งแอปในคลังที่คุณมีสิทธิ์ก่อน แล้ว${back}`);
   if (home) {
     if (!(await house.ghHomeStage(state.u, choices))) return c.text(`ไม่มีสิทธิ์เชื่อมบ้านนี้ ${back}`, 403);
-    return c.text('ยืนยันกับ GitHub แล้ว ปิดแท็บนี้แล้วกลับไปที่ตั้งค่าบ้านเพื่อเลือก repository');
+    return c.text('ยืนยันกับ GitHub แล้ว ปิดแท็บนี้และเลือกคลังโค้ดในตั้งค่าบ้าน');
   }
   if (!(await house.teamStageGithub(state.u, state.z, choices))) return c.text(`ไม่มีสิทธิ์เชื่อมห้องนี้ ${back}`, 403);
   return c.text(`ยืนยันกับ GitHub แล้ว ${back} แล้วกด "เลือก repository"`);
@@ -207,8 +207,8 @@ export function teamRoutes(app: Hono<App>) {
     return c.body(null, ok ? 200 : 403);
   });
   app.post('/api/houses/:id/team/:zone/availability', availabilityStart);
-  app.get('/api/team/availability/shared', (c) => c.text('แชร์เวลาว่างแล้ว ปิดแท็บนี้และกลับไปที่พื้นที่ทีมได้เลย'));
-  app.get('/api/team/availability/cancelled', (c) => c.text('ยังไม่ได้แชร์เวลาว่าง โปรดกลับไปที่พื้นที่ทีม โหลดข้อมูลใหม่และลองอีกครั้ง'));
+  app.get('/api/team/availability/shared', (c) => c.text('แชร์เวลาว่างแล้ว ปิดแท็บนี้แล้วกลับไปที่พื้นที่ทีม'));
+  app.get('/api/team/availability/cancelled', (c) => c.text('ยังไม่ได้แชร์เวลาว่าง กลับไปที่พื้นที่ทีมแล้วโหลดใหม่เพื่อลองอีกครั้ง'));
   app.post('/api/houses/:id/team/:zone/connect', connect);
   app.post('/api/houses/:id/github/start', githubHomeStart);
   app.get(githubCallbackPath, githubCallback);

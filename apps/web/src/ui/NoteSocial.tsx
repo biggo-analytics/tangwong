@@ -177,7 +177,7 @@ function Composer({
       setText('');
       return onDone?.();
     }
-    if (house.status.peek() !== 'open') return toast('ยังไม่ได้เชื่อมต่อ ความคิดเห็นและรูปของคุณยังอยู่ ลองกดส่งอีกครั้ง');
+    if (house.status.peek() !== 'open') return toast('ความคิดเห็นและรูปยังอยู่ รอเชื่อมต่อแล้วส่งอีกครั้ง');
     setBusy(true);
     let id = '';
     let sent = false;
@@ -192,7 +192,7 @@ function Composer({
       setPic(null);
       onDone?.();
     } catch (err) {
-      toast(`อัปโหลดรูปไม่สำเร็จ ${errorText(err)} ความคิดเห็นและรูปของคุณยังอยู่ ลองกดส่งอีกครั้ง`);
+      toast(`อัปโหลดรูปไม่สำเร็จ ${errorText(err)} ความคิดเห็นและรูปยังอยู่ ลองส่งอีกครั้ง`);
     } finally {
       // an uploaded picture is visible to the whole house: take it back when the comment was not sent
       if (!sent && id) await api.deleteFile(house.id, id).catch(() => toast('ลบรูปที่อัปโหลดไม่ครบ ตรวจรายการไฟล์ของบ้าน'));
@@ -229,7 +229,7 @@ function Composer({
           rows={2}
           maxLength={NOTE_COMMENT_MAX}
           value={text}
-          placeholder={replyTo ? 'ตอบกลับ…' : pic ? 'เขียนความคิดเห็น (ไม่ใส่ก็ได้ถ้ามีรูป)' : 'เขียนความคิดเห็น…'}
+          placeholder={replyTo ? 'ตอบกลับ…' : pic ? 'เพิ่มข้อความให้รูป (ไม่บังคับ)' : 'เขียนความคิดเห็น…'}
           aria-label={replyTo ? 'ตอบกลับ' : 'ความคิดเห็น'}
           onInput={(e) => setText(e.currentTarget.value)}
           onPaste={(e) => {

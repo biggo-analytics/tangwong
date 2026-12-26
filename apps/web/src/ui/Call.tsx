@@ -54,7 +54,7 @@ export function CallVoice({ media, unmute }: { media: LocalMedia; unmute?: () =>
         <button
           type="button"
           aria-label="กดค้างเพื่อพูด"
-          title="กดปุ่มนี้หรือ Space ค้างไว้เพื่อพูด"
+          title="กดปุ่มนี้หรือ Space ค้างเพื่อพูด"
           aria-pressed={media.transmitting.value}
           onPointerDown={(e) => {
             if (!e.isPrimary || e.button !== 0 || held.current !== null) return;
@@ -165,7 +165,7 @@ export function CallOverlay(props: {
           onClick={() => void media.setMic(!media.mic.value)}
         >
           <Icon name={media.transmitting.value ? 'mic' : 'micOff'} />
-          <small>{media.mic.value && media.pushToTalk.value ? 'กดค้าง Space' : 'ไมค์'}</small>
+          <small>{media.mic.value && media.pushToTalk.value ? 'กด Space ค้าง' : 'ไมค์'}</small>
         </button>
         <button
           type="button"
@@ -210,11 +210,11 @@ function ShareMic({ media }: { media: LocalMedia }) {
       type="button"
       class={`btn xs pipsize sharemic ${on ? '' : 'off'}`}
       aria-pressed={on}
-      title={push ? 'กดค้าง Space เพื่อพูด คลิกเพื่อปิดไมค์' : on ? 'ปิดไมค์' : 'เปิดไมค์'}
+      title={push ? 'กด Space ค้างเพื่อพูด กดปุ่มไมค์เพื่อปิด' : on ? 'ปิดไมค์' : 'เปิดไมค์'}
       onClick={() => void media.setMic(!on)}
     >
       <Icon name={on ? 'mic' : 'micOff'} />
-      {on ? (push ? 'กดค้าง Space' : 'ไมค์') : 'ปิดไมค์อยู่'}
+      {on ? (push ? 'กด Space ค้าง' : 'ไมค์') : 'ปิดไมค์อยู่'}
     </button>
   );
 }
@@ -327,7 +327,7 @@ export function ScreenStage({
               type="button"
               class="btn xs pipsize"
               aria-pressed={fit}
-              title="เต็มพื้นที่เว็บ เว้นแถบปุ่มล่างไว้"
+              title="ขยายเต็มหน้าโดยยังเห็นแถบควบคุม"
               onClick={() => setFit(!fit)}
             >
               พอดีเว็บ
@@ -444,7 +444,7 @@ export function CamStage({
               type="button"
               class="btn xs pipsize"
               aria-pressed={fit}
-              title="เต็มพื้นที่เว็บ เว้นแถบปุ่มล่างไว้"
+              title="ขยายเต็มหน้าโดยยังเห็นแถบควบคุม"
               onClick={() => setFit(!fit)}
             >
               พอดีเว็บ
@@ -467,7 +467,7 @@ export function CamStage({
               title="ซ่อนกล่องกล้อง"
               onClick={() => {
                 setHidden(true);
-                if (mine) toast('ซ่อนภาพแล้ว กล้องของคุณยังเปิดอยู่');
+                if (mine) toast('ซ่อนภาพบนจอคุณแล้ว กล้องของคุณยังเปิดอยู่');
               }}
             >
               <Icon name="close" />

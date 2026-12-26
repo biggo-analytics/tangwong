@@ -459,7 +459,7 @@ describe('api uploads', () => {
 
 describe('error text', () => {
   it('words known server codes in Thai and passes anything else through', () => {
-    expect(errorText(new ApiError(403, 'not_member'))).toBe('ยังไม่ได้เป็นสมาชิกบ้านนี้ ต้องมีลิงก์ชวนจากคนในบ้าน');
+    expect(errorText(new ApiError(403, 'not_member'))).toBe('ยังไม่ได้เป็นสมาชิก ขอลิงก์ชวนจากคนในบ้าน');
     expect(errorText(new ApiError(0, 'network'))).toBe('ต่อเน็ตไม่ได้ ลองใหม่อีกครั้ง');
     expect(errorText(new ApiError(400, 'loan_pair_limit'))).toMatch(/^ยืมกันค้างอยู่ครบ \d+ รายการแล้ว/);
     expect(errorText(new ApiError(418, 'teapot'))).toBe('teapot');

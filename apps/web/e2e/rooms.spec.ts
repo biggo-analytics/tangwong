@@ -265,7 +265,7 @@ test('doors open on the first try wherever a corridor meets a wall; the ปร�
   const open = await tilePt(cv, -8, 10);
   await a.mouse.click(open.x, open.y);
   await expect(cv).toHaveAttribute('data-ghost', /:door_exists:1$/);
-  await expect(panel.getByRole('status')).toContainText('ทางเดินเปิดประตูไว้แล้ว');
+  await expect(panel.getByRole('status')).toContainText('ทางเดินนี้มีประตูแล้ว');
   expect(errors).toEqual([]);
 });
 
@@ -436,7 +436,7 @@ test('interior walls: an L-shaped partition inside a room, solid for walking, a 
   await expect(cv).toHaveAttribute('data-walls', '');
   await dragTiles(a, cv, [-17, 20], [-10, 20]);
   await expect(cv).toHaveAttribute('data-ghost', 'wall:-17,20,8,1:not_inside:1');
-  await expect(panel.getByRole('status')).toContainText('ต้องอยู่บนพื้นห้องเดียวกัน');
+  await expect(panel.getByRole('status')).toContainText('วางกำแพงทั้งเส้นบนพื้นห้องเดียวกัน');
   await expect(ok()).toBeDisabled();
   await dragTiles(a, cv, [-12, 14], [-12, 14]);
   await expect(cv).toHaveAttribute('data-ghost', 'wall:-12,14,4,1:ok:1');

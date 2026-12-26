@@ -309,23 +309,23 @@ const GAME_ICON: Record<string, string> = {
 const HOUSE_ERRORS: Record<string, string> = {
   badge_locked: 'ยังไม่ได้รับเข็มกลัดนี้',
   thanks_target: 'ส่งคำขอบคุณได้เฉพาะเพื่อนในบ้านนี้',
-  thanks_today: 'วันนี้ส่งคำขอบคุณแล้ว ส่งได้อีกครั้งหลังเที่ยงคืนเวลาไทย',
-  set_playing: 'มีคนกำลังเล่นอยู่ที่โต๊ะนี้ ลบไม่ได้ รอให้จบเกมก่อน',
-  set_no_table: 'วางโต๊ะเกมนี้ไม่ได้ วงของเกมนี้ครบแล้ว ลบโต๊ะเกมเก่าก่อน',
-  desk_full: 'โต๊ะนี้ของเยอะมากแล้ว',
+  thanks_today: 'วันนี้ขอบคุณแล้ว ส่งอีกครั้งได้หลังเที่ยงคืนเวลาไทย',
+  set_playing: 'รอให้จบเกมก่อนลบโต๊ะนี้',
+  set_no_table: 'วงเกมนี้เต็มแล้ว ลบโต๊ะเดิมก่อนเพิ่มโต๊ะใหม่',
+  desk_full: 'โต๊ะเต็มแล้ว เอาของออกก่อน',
   off_desk: 'วางนอกโต๊ะไม่ได้',
   desk_overlap: 'ทับของอื่น',
   bad_item: 'ของชิ้นนี้วางบนโต๊ะไม่ได้',
   rate_limited: 'ส่งถี่เกินไป รอสักครู่',
-  sched_time: 'ตั้งเวลาได้ตั้งแต่อีกสักครู่ไปจนถึง 30 วันข้างหน้า',
-  sched_full: 'ตั้งเวลาส่งไว้ครบ 20 ข้อความแล้ว ยกเลิกอันเก่าก่อน',
+  sched_time: 'เลือกเวลาในอนาคตไม่เกิน 30 วัน',
+  sched_full: 'ตั้งส่งครบ 20 ข้อความแล้ว ยกเลิกข้อความเดิมก่อน',
   group_full: 'กลุ่มคุยเต็มแล้ว (สูงสุด 8 คน รวมคนที่ชวนไว้)',
   not_invited: 'ไม่ได้รับเชิญเข้ากลุ่มนี้ หรือกลุ่มจบไปแล้ว',
   not_allowed: 'คุณไม่มีสิทธิ์ทำรายการนี้',
-  bad_pics: 'แนบได้เฉพาะรูปที่คุณอัปโหลดให้คนทั้งบ้านเห็น ลองเลือกรูปใหม่',
+  bad_pics: 'เลือกรูปที่คุณอัปโหลดให้ทั้งบ้านเห็นเท่านั้น',
   no_note: 'โน้ตนี้ถูกลบแล้ว',
-  empty_note: 'โน้ตต้องมีข้อความหรือรูปอย่างน้อยหนึ่งอย่าง',
-  empty_comment: 'ความคิดเห็นต้องมีข้อความหรือรูปอย่างน้อยหนึ่งอย่าง',
+  empty_note: 'เขียนข้อความหรือแนบรูปก่อนแปะโน้ต',
+  empty_comment: 'เขียนความคิดเห็นหรือแนบรูปก่อนส่ง',
   note_pins_full: 'ปักหมุดครบแล้ว ถอนหมุดเดิมก่อนปักเพิ่ม',
   bad_time: 'เวลานัดต้องอยู่ภายใน 60 วันข้างหน้า',
   too_many_events: 'นัดเต็มแล้ว ลบนัดเก่าก่อน',
@@ -335,17 +335,17 @@ const HOUSE_ERRORS: Record<string, string> = {
   dg_running: 'กำลังเล่นอยู่',
   dg_skipped: 'เปลี่ยนคำได้ครั้งเดียวต่อตา',
   dg_guessed: 'มีคนทายถูกแล้ว เปลี่ยนคำไม่ได้',
-  dg_too_many_strokes: 'วาดเยอะเกินไปแล้ว ลองล้างแล้ววาดใหม่',
-  dg_not_allowed: 'เฉพาะคนเริ่มเกมหรือผู้ดูแลบ้าน',
+  dg_too_many_strokes: 'กระดานเต็มแล้ว ล้างก่อนวาดต่อ',
+  dg_not_allowed: 'เฉพาะคนเริ่มเกมหรือผู้ดูแลบ้านที่ทำได้',
   mt_not_in_room: 'เข้าห้องประชุมก่อน',
   mt_not_locked: 'ห้องประชุมไม่ได้ล็อกแล้ว เข้าได้เลย',
-  mt_no_knock: 'มีคนในห้องตอบไปแล้ว หรือคนเคาะไปแล้ว',
+  mt_no_knock: 'มีคนตอบแล้ว หรือคนเคาะออกไปแล้ว',
   mt_standup_running: 'กำลังสแตนด์อัปอยู่แล้ว',
   mt_no_standup: 'สแตนด์อัปจบไปแล้ว',
   mt_already_queued: 'คุณอยู่ในคิวพูดแล้ว',
   mt_empty_update: 'เขียนอย่างน้อยหนึ่งช่อง',
   mt_empty_item: 'เขียนข้อความก่อน',
-  mt_list_full: 'รายการเต็มแล้ว ลบหรือติ๊กเสร็จบางข้อก่อน',
+  mt_list_full: 'รายการเต็มแล้ว ลบบางข้อหรือทำเครื่องหมายว่าเสร็จ',
   mt_no_item: 'รายการนี้ถูกลบไปแล้ว',
   mt_not_allowed: 'คุณไม่มีสิทธิ์ทำรายการนี้',
   mt_board_full: 'ไวท์บอร์ดเต็มแล้ว ล้างกระดานก่อน',
@@ -790,7 +790,7 @@ function HouseShell({ view }: { view: HouseView }) {
       approvedExit.current = null;
       // Walking through a door or being moved cannot show a confirmation before the audience changes.
       // A minimized house call can still send the same tracks to people outside a meeting.
-      if (wasMeeting && !approved) privacy.stop('ออกจากห้องประชุมแล้ว ปิดอุปกรณ์ทั้งหมดให้แล้ว');
+      if (wasMeeting && !approved) privacy.stop('ออกจากห้องประชุมแล้ว ปิดไมค์ กล้อง และหยุดแชร์จอแล้ว');
       else if (!approved && !pair.peek() && !house.myGroup() && !inCall.peek()) {
         if (houseDisplay.peek() === 'simple') stopSimpleMedia();
         else privacy.roomChanged();
@@ -949,8 +949,8 @@ function HouseShell({ view }: { view: HouseView }) {
     toast(
       on
         ? meeting
-          ? 'ติดประชุมแบบโฟกัส: ไม่ได้ยินเสียงคนรอบตัวแล้ว'
-          : 'โหมดโฟกัส: ไม่ได้ยินเสียงคนรอบตัวแล้ว สถานะเป็น "โฟกัส อย่าเพิ่งกวน"'
+          ? 'โฟกัสระหว่างประชุม ปิดเสียงคนรอบตัวแล้ว'
+          : 'ปิดเสียงคนรอบตัวแล้ว สถานะ “โฟกัส อย่าเพิ่งกวน”'
         : deaf.value
           ? 'ออกจากโหมดโฟกัส ยังปิดเสียงคนอื่นอยู่'
           : 'ออกจากโหมดโฟกัส ได้ยินเสียงคนรอบตัวแล้ว',
@@ -1020,7 +1020,7 @@ function HouseShell({ view }: { view: HouseView }) {
   // one-to-one talk: ask, answer and hang up (the house only passes the messages on)
   const nameOf = (sid: number) => house.ents.get(sid)?.name ?? 'เพื่อน';
   const askTalk = (sid: number) => {
-    if (house.myGroup()) return toast('ออกจากกลุ่มคุยก่อน แล้วค่อยชวนคุยส่วนตัว');
+    if (house.myGroup()) return toast('ออกจากกลุ่มก่อนชวนคุยส่วนตัว');
     if (pair.value === sid) return toast(`คุยส่วนตัวกับ ${nameOf(sid)} อยู่แล้ว`);
     if (pair.value) endTalk();
     if (asking.value && asking.value !== sid) house.send({ t: 'talk', to: asking.value, op: 'end' });
@@ -1046,7 +1046,7 @@ function HouseShell({ view }: { view: HouseView }) {
     });
     mesh.resumeAudio();
     if (!simpleTalk.current) openCallMic();
-    toast(`คุยส่วนตัวกับ ${nameOf(sid)} แล้ว ได้ยินกันทั้งบ้าน คนอื่นไม่ได้ยิน`, 3500);
+    toast(`คุยส่วนตัวกับ ${nameOf(sid)} แล้ว ได้ยินกันแค่สองคน`, 3500);
   };
   const answerTalk = (ok: boolean) => {
     const from = incoming.value;
@@ -1212,7 +1212,7 @@ function HouseShell({ view }: { view: HouseView }) {
         const offers = offersFor(self.uid, list).length;
         const late = list.filter((l) => l.overdue && l.borrower === self.uid).length;
         if (offers) {
-          house.notify(`มีเพื่อนเสนอให้คุณยืมชิป ${offers} รายการ รอคุณตอบ`, 'info');
+          house.notify(`มีข้อเสนอให้ยืมชิปรอคุณตอบ ${offers} รายการ`, 'info');
           toast('มีเพื่อนเสนอให้คุณยืมชิป ดูได้ที่ ลีก → ยืมชิป', 4000);
         }
         if (late) house.notify(`ชิปที่ยืมมา ${late} รายการเลยกำหนดคืนแล้ว`, 'info');
@@ -1282,7 +1282,7 @@ function HouseShell({ view }: { view: HouseView }) {
       mesh.resumeAudio();
       if (houseDisplay.peek() === 'simple') simpleGroup.current = myGrpId;
       if (simpleGroup.current !== myGrpId && house.myGroup()?.id === myGrpId) openCallMic();
-      toast('เข้ากลุ่มคุยแล้ว ได้ยินกันเฉพาะคนในกลุ่ม คนอื่นไม่ได้ยิน', 3500);
+      toast('เข้ากลุ่มคุยแล้ว ได้ยินกันเฉพาะในกลุ่ม', 3500);
     } else if (lastGrp.current) {
       stopSimpleMedia(simpleGroup.current === lastGrp.current);
       simpleGroup.current = 0;
@@ -1329,7 +1329,7 @@ function HouseShell({ view }: { view: HouseView }) {
     if (!world || !capped) return;
     const timer = setTimeout(() => {
       const missing = world.capped.peek();
-      if (missing) toast(`ยังเชื่อมต่อเสียงกับอีก ${missing} คนไม่สำเร็จ`, 4200);
+      if (missing) toast(`เชื่อมต่อเสียงกับอีก ${missing} คนไม่ได้`, 4200);
     }, 5000);
     return () => clearTimeout(timer);
   }, [world, capped > 0]);
@@ -1338,7 +1338,7 @@ function HouseShell({ view }: { view: HouseView }) {
   useEffect(() => {
     if (house.status.value !== 'deleted') return;
     forgetHouse(view.id);
-    toast('บ้านนี้ถูกเจ้าของลบแล้ว', 4000);
+    toast('เจ้าของลบบ้านนี้แล้ว', 4000);
     navigate('/');
   }, [house.status.value]);
 
@@ -1594,13 +1594,13 @@ function HouseShell({ view }: { view: HouseView }) {
       api
         .addTable(view.id, g.module.id, `วง${label}`, g.module.rules.defaults as object)
         .then((t) => {
-          toast(`เปิดวง${label}แล้ว ทุกคนในบ้านเห็นวงนี้แล้ว`);
+          toast(`เปิดวง${label}ให้ทุกคนในบ้านแล้ว`);
           enter(t, walk);
         })
         .catch((e) => toast(errorText(e)));
       return;
     }
-    toast(`บ้านนี้ยังไม่ได้เปิดวง${label} ให้เจ้าของบ้านหรือผู้ช่วยดูแลมากดเปิดก่อนนะ`);
+    toast(`ขอให้เจ้าของบ้านหรือผู้ช่วยดูแลเปิดวง${label}ก่อน`);
   };
 
   // room ownership: the knock sound, being sent back from a locked room, and the house's refusals
@@ -1704,7 +1704,7 @@ function HouseShell({ view }: { view: HouseView }) {
       case 'whisper':
         locked.value = !locked.value;
         if (!dndOn()) A.SFX.knock();
-        toast(locked.value ? 'ล็อกห้องกระซิบแล้ว คนข้างนอกเข้าไม่ได้และไม่ได้ยินเสียง' : 'ปลดล็อกห้องกระซิบแล้ว');
+        toast(locked.value ? 'ล็อกห้องกระซิบแล้ว คนนอกต้องเคาะก่อนเข้า' : 'ปลดล็อกห้องกระซิบแล้ว');
         return;
       case 'knock':
         if (!dndOn()) A.SFX.knock();
@@ -1891,7 +1891,7 @@ function HouseShell({ view }: { view: HouseView }) {
       meetMicOn.current = true;
       toast(media.pushToTalk.peek() ? 'เข้าห้องประชุมแล้ว กดค้างเพื่อพูด' : 'เข้าห้องประชุมแล้ว กำลังเปิดไมค์', 3500);
     } else if (mode === 'room' && houseDisplay.peek() !== 'simple')
-      toast('นั่งในห้องประชุมแล้ว คนในห้องได้ยินกันเมื่อเปิดไมค์ คนนอกห้องไม่ได้ยิน', 3500);
+      toast('เข้าห้องประชุมแล้ว เช็กไมค์และคอลที่เปิดอยู่ก่อนคุย', 3500);
   };
 
   /** Jump into a room from the side panel (the meeting room: take a seat at the table). */
@@ -1919,7 +1919,7 @@ function HouseShell({ view }: { view: HouseView }) {
     const locked = isRoomZone(id) ? layoutNow.rooms.find((r) => roomZone(r.id) === id) : undefined;
     if (locked?.locked && locked.owner !== self.uid) return w.offerKnock(locked.id);
     if (id === 'whisper' && whisperLocker && simple) return act('knock');
-    if (id === 'whisper' && w.goToZone('wdoor')) return toast('ห้องกระซิบล็อกอยู่ ไปรอหน้าประตูแล้ว กด E เพื่อเคาะ');
+    if (id === 'whisper' && w.goToZone('wdoor')) return toast('ห้องกระซิบล็อกอยู่ กด E เพื่อเคาะประตู');
     toast(`ไปที่${roomName(id)}ไม่ได้ตอนนี้`);
   };
 
@@ -2151,7 +2151,7 @@ function HouseShell({ view }: { view: HouseView }) {
     if (keep) {
       media.cancelInactive();
       if (privacy.level.peek() !== 'general') void media.setShare(false);
-    } else privacy.stop('ออกจากห้องประชุมแล้ว ปิดอุปกรณ์ทั้งหมดให้แล้ว');
+    } else privacy.stop('ออกจากห้องประชุมแล้ว ปิดไมค์ กล้อง และหยุดแชร์จอแล้ว');
     boardOpen.value = false;
     approvedExit.current = here;
     try {
@@ -2181,7 +2181,7 @@ function HouseShell({ view }: { view: HouseView }) {
     table.value = null;
     worldRef.current?.stand();
     void refreshChips();
-    toast('วงนี้ถูกปิดแล้ว ชิปที่นั่งอยู่คืนเข้ากระเป๋าแล้ว');
+    toast('ปิดวงแล้ว คืนชิปบนโต๊ะเข้ากระเป๋าแล้ว');
   }, [tableIds]);
 
   useEffect(() => {
@@ -2219,7 +2219,7 @@ function HouseShell({ view }: { view: HouseView }) {
       callOpen.value = inCall.value;
     });
     if (inCall.value) openCallMic();
-    toast(inCall.value ? 'เข้าคอลทั้งบ้านแล้ว ทุกคนที่อยู่ในคอลได้ยินกันทั้งบ้าน' : 'ออกจากคอลทั้งบ้านแล้ว');
+    toast(inCall.value ? 'เข้าคอลทั้งบ้านแล้ว เช็กไมค์ก่อนคุย' : 'ออกจากคอลทั้งบ้านแล้ว เช็กว่าไมค์ยังเปิดอยู่ไหม');
   };
 
   /** Open (or close) a dock popover right above its button, kept inside the map. */
@@ -2688,7 +2688,7 @@ function HouseShell({ view }: { view: HouseView }) {
           id="wc"
           hidden={display !== 'map'}
           tabIndex={0}
-          aria-label="แผนที่ใต้ถุนบ้าน ใช้ WASD หรือลูกศรเพื่อเดิน คลิกเพื่อเดินไปจุดนั้น กด E เพื่อใช้ของตรงหน้า"
+          aria-label="แผนที่ใต้ถุนบ้าน เดินด้วย WASD ปุ่มลูกศร หรือคลิกจุดหมาย กด E เพื่อใช้ของตรงหน้า"
         />
         {simple && (
           <SimpleView
@@ -2801,7 +2801,7 @@ function HouseShell({ view }: { view: HouseView }) {
               <span class="sep" />
               <span class="locnear">
                 {zone.id === 'whisper'
-                  ? `${locked.value ? 'ล็อกแล้ว · ' : ''}คนข้างนอกไม่ได้ยิน`
+                  ? `${locked.value ? 'ล็อกแล้ว · ' : ''}คอลและโต๊ะเกมคุยข้ามห้องได้`
                   : isRoomZone(zone.id) && !isMeetRoomZone(layoutNow, zone.id)
                     ? roomVoiceLabel(layoutNow.rooms.find((r) => roomZone(r.id) === zone.id))
                     : nearNames.length
@@ -2865,11 +2865,11 @@ function HouseShell({ view }: { view: HouseView }) {
             sub={
               house.otherTab
                 ? conn === 'busy'
-                  ? 'ใช้แท็บนี้แทนไหม แท็บเดิมจะหลุดออกจากบ้าน'
-                  : 'แท็บนี้ปล่อยไมค์ กล้อง และแชร์จอให้แล้ว'
+                  ? 'ใช้แท็บนี้แทนไหม แท็บเดิมจะออกจากบ้าน'
+                  : 'แท็บนี้ปิดไมค์ กล้อง และหยุดแชร์จอแล้ว'
                 : conn === 'busy'
-                  ? 'ใช้เครื่องนี้แทนไหม เครื่องเดิมจะหลุดออกจากบ้าน'
-                  : 'บัญชีนี้เข้าบ้านจากเครื่องอื่นแล้ว เครื่องนี้ปล่อยไมค์ กล้อง และแชร์จอให้แล้ว'
+                  ? 'ใช้เครื่องนี้แทนไหม เครื่องเดิมจะออกจากบ้าน'
+                  : 'เครื่องนี้ปิดไมค์ กล้อง และหยุดแชร์จอแล้ว'
             }
             size="sm"
             onClose={() => navigate('/')}
@@ -3230,7 +3230,7 @@ function HouseShell({ view }: { view: HouseView }) {
               <label class="meetfocus">
                 <input type="checkbox" checked={focus.value} onChange={() => setFocus(!focus.value)} />
                 <span>
-                  โฟกัสด้วย <small>ประชุมข้างนอก ไม่ต้องได้ยินเสียงคนรอบตัว</small>
+                  โฟกัสด้วย <small>ปิดเสียงคนรอบตัวระหว่างประชุมข้างนอก</small>
                 </span>
               </label>
             )}
@@ -3261,7 +3261,7 @@ function HouseShell({ view }: { view: HouseView }) {
                   ตั้ง
                 </button>
               </div>
-              <small>ขึ้นเป็นป้ายเหนือชื่อคุณ คนในบ้านเห็น หายเองใน 8 ชั่วโมง</small>
+              <small>ทุกคนในบ้านเห็นป้ายเหนือชื่อคุณนาน 8 ชั่วโมง</small>
             </form>
             <button
               type="button"
@@ -3446,9 +3446,7 @@ function HouseShell({ view }: { view: HouseView }) {
               <ConfirmButton
                 class="leave-house"
                 label={
-                  journalMember
-                    ? 'ออกจากบ้านนี้ (สมุดประจำบ้านจะถูกลบ ต้องขอลิงก์ใหม่เพื่อกลับมา)'
-                    : 'ออกจากบ้านนี้ (ต้องขอลิงก์ใหม่ถึงจะกลับมาได้)'
+                  journalMember ? 'ออกจากบ้านนี้ (ลบสมุดประจำบ้าน ต้องใช้ลิงก์ใหม่เพื่อกลับมา)' : 'ออกจากบ้านนี้ (ต้องใช้ลิงก์ใหม่เพื่อกลับมา)'
                 }
                 confirm="กดอีกครั้งเพื่อออกจากบ้าน"
                 onConfirm={async () => {
@@ -3466,7 +3464,7 @@ function HouseShell({ view }: { view: HouseView }) {
                 onConfirm={async () => {
                   try {
                     const r = await api.forgetMe(view.id);
-                    toast(r.files ? `ออกจากบ้านแล้ว ลบข้อมูลและไฟล์ ${r.files} ไฟล์ของคุณแล้ว` : 'ออกจากบ้านและลบข้อมูลของคุณแล้ว');
+                    toast(r.files ? `ออกจากบ้านและลบข้อมูลของคุณแล้ว รวมไฟล์ ${r.files} ไฟล์` : 'ออกจากบ้านและลบข้อมูลของคุณแล้ว');
                     forgetHouse(view.id);
                     navigate('/');
                   } catch (e) {
@@ -3741,7 +3739,7 @@ function HouseShell({ view }: { view: HouseView }) {
             profileOpen.value = false;
             // the house reads your name and look when you connect: reconnect so everyone sees the new one
             house.wake(Number.POSITIVE_INFINITY);
-            toast('เปลี่ยนตัวละครแล้ว คนในบ้านเห็นแบบใหม่แล้ว');
+            toast('ทุกคนในบ้านเห็นตัวละครใหม่แล้ว');
           }}
         />
       </Modal>
@@ -3865,7 +3863,7 @@ function GroupPicker(props: {
   const people = props.house.roster.value.filter((p) => !props.joined.includes(p.sid));
   const chosen = sel.filter((s) => people.some((p) => p.sid === s));
   return (
-    <Modal open onClose={props.onClose} icon="phone" title="คุยกลุ่ม" sub="คนในกลุ่มได้ยินกันเท่านั้น ไม่ว่าอยู่ไกลแค่ไหน" size="sm">
+    <Modal open onClose={props.onClose} icon="phone" title="คุยกลุ่ม" sub="ได้ยินกันเฉพาะในกลุ่ม แม้อยู่ไกลกัน" size="sm">
       <div class="grp-pick">
         <ul class="grp-list">
           {people.length === 0 && <li class="muted">ยังไม่มีใครอยู่ในบ้านให้ชวน</li>}
@@ -3969,7 +3967,7 @@ function PersonMenu(props: {
       <button
         type="button"
         class="btn sm pp-talk pp-poke"
-        title="ส่งเสียงเรียกให้เขารู้ว่าคุณมองหาเขาอยู่"
+        title="ส่งเสียงเรียกเพื่อน"
         disabled={!!dndNote(e.dnd)}
         onClick={() => {
           props.onPoke(e.sid);

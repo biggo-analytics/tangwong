@@ -24,7 +24,7 @@ const ERRORS: Record<string, string> = {
   insufficient: 'ชิปไม่พอ ลองรับเงินเดือนรายวันก่อน',
   no_chips: 'ชิปไม่พอ ลองรับเงินเดือนรายวันก่อน',
   rate_limited: 'กดเร็วเกินไป',
-  bots_off: 'วงนี้ตั้งให้เล่นกับคนเท่านั้น เติมบอทไม่ได้',
+  bots_off: 'วงนี้ให้คนเล่นเท่านั้น เพิ่มบอทไม่ได้',
 };
 
 /**
@@ -80,7 +80,7 @@ export class GameConnection<V, Out extends { t: string }> {
   send(msg: Out) {
     const ws = this.link.open;
     if (ws) ws.send(this.bin ? encodeTable(msg) : JSON.stringify({ v: 1, ...msg }));
-    else this.onError?.('กำลังต่อโต๊ะใหม่ ลองอีกครั้ง');
+    else this.onError?.('กำลังเชื่อมต่อโต๊ะอีกครั้ง รอสักครู่');
   }
 
   private handle(m: ServerMsg<V>) {

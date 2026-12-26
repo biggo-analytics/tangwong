@@ -478,7 +478,7 @@ export function applyPok(state: PokState, action: PokAction, ctx: GameCtx, calc 
       if (i < 0 || s.phase !== 'dealer' || s.turn !== i) return reject('not_your_turn', 'ยังไม่ถึงตาเจ้ามือ');
       if (!s.rules.dealerCatch) return reject('no_catch', 'วงนี้ไม่ได้เปิดให้เจ้ามือจับ');
       if (s.seats[i]!.hand.length !== 2) return reject('cannot_catch', 'จับได้ก่อนจั่วใบที่สามเท่านั้น');
-      if (action.group !== 2 && action.group !== 3) return reject('bad_group', 'จับได้แค่คนที่ถือสองใบหรือสามใบ');
+      if (action.group !== 2 && action.group !== 3) return reject('bad_group', 'จับได้เฉพาะคนที่ถือไพ่ 2 หรือ 3 ใบ');
       const group = catchable(s, action.group, calc);
       if (!group.length) return reject('nobody_to_catch', `ไม่มีคนถือ${action.group === 3 ? 'สาม' : 'สอง'}ใบให้จับ`);
       log(s, { k: 'catch', seat: i, n: action.group });
@@ -512,7 +512,7 @@ export function applyPok(state: PokState, action: PokAction, ctx: GameCtx, calc 
         endTurn(s, s.turn, ctx, calc);
         return ok(s);
       }
-      return reject('nothing_due', 'ไม่มีอะไรต้องหมดเวลา');
+      return reject('nothing_due', 'ตอนนี้ไม่มีตาที่ต้องจับเวลา');
     }
     default:
       return reject('unknown_action', 'ไม่รู้จักคำสั่งนี้');

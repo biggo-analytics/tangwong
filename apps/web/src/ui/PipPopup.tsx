@@ -99,7 +99,7 @@ function PipBar({ house, media, privacy, mesh, houseName, self, hearing, pip, on
             )}
           </b>
           <span class="pipb-sub">
-            คุยอยู่ด้วย {faces.length - 1} คน{talker ? ` · ${talker.key === 'me' ? 'คุณ' : talker.name} กำลังพูด` : ''}
+            คุยกับอีก {faces.length - 1} คน{talker ? ` · ${talker.key === 'me' ? 'คุณ' : talker.name} กำลังพูด` : ''}
           </span>
           {reminder && !reminder.until ? (
             <div class="pipb-actions">

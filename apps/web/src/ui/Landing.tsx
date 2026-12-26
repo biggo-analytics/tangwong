@@ -19,7 +19,7 @@ function SpeechFeature() {
         <h3>{t('ให้ AI ช่วยจดประชุมภาษาไทย', 'AI notes for meetings in Thai')}</h3>
         <p>
           {t(
-            'เปิดไมค์ในห้องประชุมแล้วให้ Paxa ถอดเสียงอัตโนมัติพร้อมชื่อผู้พูดและเวลา ย้อนดูสิ่งที่ทีมตกลงกัน เลือกคำพูดมาเป็นร่างงาน วาระประชุม หรืออัปเดตทีม แล้วแก้ไขก่อนบันทึก',
+            'เมื่อเปิดไมค์ประชุม Paxa จะถอดเสียงพร้อมชื่อผู้พูดและเวลา เลือกคำพูดมาร่างงาน วาระประชุม หรืออัปเดตทีม แล้วแก้ไขก่อนบันทึกได้',
             'Paxa automatically transcribes Thai speech from open meeting mics, with names and timestamps. Look back at decisions and edit a quote into a task, agenda item or team update.',
           )}
         </p>
@@ -50,7 +50,7 @@ function Features() {
       'chat',
       t('เดินเข้าไปคุยกัน', 'Walk up and talk'),
       t(
-        'เดินเข้าใกล้เพื่อนเพื่อคุยเสียง จะเปิดกล้องให้เห็นหน้าหรือพิมพ์แชทก็ได้',
+        'เดินเข้าใกล้เพื่อนแล้วคุยได้เลย จะเปิดกล้องหรือพิมพ์แชทก็ได้',
         'Walk over to a friend to talk, turn on your camera or send a message.',
       ),
     ],
@@ -58,7 +58,7 @@ function Features() {
       'work',
       t('ทำงานข้างกัน', 'Work side by side'),
       t(
-        'เข้าห้องประชุม แชร์หน้าจอ ส่งไฟล์ หรือเคาะประตูห้องส่วนตัวก่อนเข้า',
+        'ประชุม แชร์จอ ส่งไฟล์ หรือเคาะประตูก่อนเข้าห้องส่วนตัว',
         'Meet in a shared room, present your screen, share files or knock on a private door.',
       ),
     ],
@@ -74,7 +74,7 @@ function Features() {
       'decor',
       t('แต่งบ้านตามใจ', 'Make it yours'),
       t(
-        'แบ่งห้อง เลือกเฟอร์นิเจอร์ จัดมุมโปรด แล้วแต่งตัวละครให้เป็นคุณ',
+        'แบ่งห้อง จัดเฟอร์นิเจอร์ แล้วแต่งตัวละครในแบบคุณ',
         'Design rooms, arrange furniture, find a cozy spot and dress up your avatar.',
       ),
     ],
@@ -102,9 +102,9 @@ function Guide() {
       <section id="steps">
         <h2>{t('เริ่มต้นใน 3 ขั้นตอน', 'Start in three steps')}</h2>
         <ol>
-          <li>{t('ตั้งชื่อที่เพื่อนเรียก แล้วเลือกหน้าตาตัวละคร', 'Pick a nickname and an avatar.')}</li>
-          <li>{t('สร้างบ้าน ตั้งชื่อให้บ้าน แล้วเดินเข้าไปสำรวจ', 'Create a house, name it and look around.')}</li>
-          <li>{t('คัดลอกลิงก์ชวน ส่งให้เพื่อน แล้วเจอกันในบ้าน', 'Copy the invitation link and share it with your friends.')}</li>
+          <li>{t('ตั้งชื่อเล่นแล้วเลือกตัวละคร', 'Pick a nickname and an avatar.')}</li>
+          <li>{t('สร้างบ้าน ตั้งชื่อ แล้วเดินสำรวจ', 'Create a house, name it and look around.')}</li>
+          <li>{t('ส่งลิงก์ชวนเพื่อนเข้าบ้าน', 'Copy the invitation link and share it with your friends.')}</li>
         </ol>
       </section>
       <section id="faq">
@@ -113,7 +113,7 @@ function Guide() {
           <summary>{t('AI ถอดเสียงที่ไหน ใครอ่านได้บ้าง?', 'Where does AI run and who can read the transcript?')}</summary>
           <p>
             {t(
-              'ปกติ Paxa ถอดเสียงบนคลาวด์ จะเลือกถอดบนเครื่องแล้วส่งเฉพาะข้อความก็ได้ ระบบไม่เก็บไฟล์เสียง คนที่อยู่ในห้องรวมถึงคนที่เข้าทีหลังอ่านบทถอดเสียงย้อนหลังได้ 90 วัน',
+              'ปกติ Paxa ถอดเสียงบนคลาวด์ คุณเลือกถอดบนเครื่องแล้วส่งเฉพาะข้อความได้ ระบบไม่เก็บไฟล์เสียง ทุกคนในห้องรวมถึงผู้ที่เข้าทีหลังอ่านบทถอดเสียงย้อนหลังได้ 90 วัน',
               'Paxa runs in the cloud by default. You can transcribe on your device and share only text. Audio isn’t saved. Anyone in the room, including late arrivals, can read the last 90 days of transcripts.',
             )}
           </p>
@@ -122,7 +122,7 @@ function Guide() {
           <summary>{t('มีลิงก์จากเพื่อนแล้ว ต้องสร้างบ้านไหม?', 'Do I need a house to accept an invite?')}</summary>
           <p>
             {t(
-              'เปิดลิงก์ที่เพื่อนส่งมาได้เลย ถ้ายังไม่มีโปรไฟล์ แค่ตั้งชื่อก็เข้าไปหาเพื่อนได้',
+              'เปิดลิงก์ได้เลย ถ้ายังไม่มีโปรไฟล์ แค่ตั้งชื่อก็เข้าบ้านได้',
               'Open the link your friend sent. If this is your first visit, enter a nickname to join them.',
             )}
           </p>
@@ -131,7 +131,7 @@ function Guide() {
           <summary>{t('เล่นบนมือถือได้ไหม?', 'Can I join on my phone?')}</summary>
           <p>
             {t(
-              'เปิดผ่านเบราว์เซอร์ได้เลย เลือกมุมมองแบบง่ายเพื่อสลับห้องและคุยกับเพื่อนบนจอเล็ก',
+              'เปิดในเบราว์เซอร์แล้วเลือกมุมมองแบบง่าย จะสลับห้องและคุยบนจอเล็กได้สะดวก',
               'Open TangWong in your browser. Choose Simple view to switch rooms and talk on a smaller screen.',
             )}
           </p>
@@ -140,7 +140,7 @@ function Guide() {
           <summary>{t('เปลี่ยนเครื่องแล้วกลับบ้านเดิมได้ไหม?', 'Can I use another device?')}</summary>
           <p>
             {t(
-              'ผูกบัญชีในหน้าแรกบนเครื่องเดิมก่อน แล้วเข้าด้วยบัญชีเดียวกันบนเครื่องใหม่',
+              'ผูกบัญชีที่หน้าแรกบนเครื่องเดิม แล้วใช้บัญชีเดิมบนเครื่องใหม่',
               'Link your profile on the original device first, then use the same sign-in on your new device.',
             )}
           </p>
@@ -235,8 +235,7 @@ function Welcome() {
 function CookieNote() {
   return (
     <p class="fine centered">
-      {t('ตั้งชื่อแล้วระบบจะจำคุณด้วยคุกกี้ในเครื่องนี้ อ่านรายละเอียดที่', 'Your browser saves your profile in a cookie. Read our')}{' '}
-      <PrivacyLink />
+      {t('เราจำคุณด้วยคุกกี้ในเครื่องนี้ อ่านเพิ่มที่', 'Your browser saves your profile in a cookie. Read our')} <PrivacyLink />
     </p>
   );
 }

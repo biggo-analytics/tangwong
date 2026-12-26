@@ -74,7 +74,7 @@ function Quick({ house, close, enterTable }: Props) {
   const count = table ? Math.max(min, Math.min(target || table.seats, table.seats)) : 0;
   return (
     <>
-      <p class="muted">ชวนเพื่อนที่ออนไลน์เข้าวงได้ทันที คำชวนอยู่ 5 นาที นับคุณรวมในวงแล้ว กดเข้าวงเพื่อเลือกที่นั่ง</p>
+      <p class="muted">ชวนเพื่อนออนไลน์ได้ คำชวนหมดอายุใน 5 นาที นับคุณในวงแล้ว กด “เข้าวง” เพื่อเลือกที่นั่ง</p>
       {invites.map((i) => {
         const t = tables.find((t) => t.table === i.table);
         const n = t ? seatsNeeded(i, t) : 0;
@@ -165,7 +165,7 @@ function TimePolls({ house }: Props) {
   }, [polls, submitted, house]);
   return (
     <>
-      <p class="muted">เลือกเวลาว่างได้หลายช่วง แตะอีกครั้งเพื่อถอนเสียง คนสร้างโหวตลงนัดในบ้านได้จากช่วงที่ว่างตรงกันมากที่สุด</p>
+      <p class="muted">เลือกได้หลายช่วง แตะซ้ำเพื่อถอนโหวต ผู้สร้างโหวตนัดในบ้านได้ตามช่วงที่คนว่างมากที่สุด</p>
       {polls.map((p) => {
         const slots = p.slots.filter((t) => t.time > now);
         const top = Math.max(1, ...slots.map((t) => t.count));
@@ -307,7 +307,7 @@ function Deliveries({ house, tab, members, presetTo }: Props) {
   }, [submitted, latest, timed]);
   return (
     <>
-      {timed && <p class="muted">ส่งถึงเพื่อนคนเดียวหรือทั้งบ้าน ข้อความจะเปิดพร้อมกันตามเวลาที่เลือกและเก็บไว้อีก 30 วัน</p>}
+      {timed && <p class="muted">ส่งให้เพื่อนคนเดียวหรือทั้งบ้าน ข้อความเปิดตามเวลาที่เลือกและเก็บต่ออีก 30 วัน</p>}
       {!timed &&
         inbox.map((g) => (
           <article key={g.id}>
@@ -441,7 +441,7 @@ function Missions({ house, openTab }: Props) {
   const rewards = house.social.value.rewards;
   return (
     <>
-      <p class="muted">แต่ละภารกิจนับคนละ 1 ครั้ง เมื่อครบแล้วทุกคนในบ้านเลือกใช้ฉากใหม่ได้ตอนตั้งกล้อง</p>
+      <p class="muted">แต่ละภารกิจนับคนละ 1 ครั้ง ทำครบแล้วทุกคนเลือกฉากใหม่ได้ตอนตั้งกล้อง</p>
       {missions.map((m) => {
         const r = rewards[m.key];
         const done = r.progress >= r.goal;
@@ -474,7 +474,7 @@ function Photos({ house, openTab }: Props) {
   useVisibleTick(camera?.snapAt ? 250 : null);
   return (
     <>
-      <p class="muted">เข้ากล้องเฉพาะคนที่กดร่วมถ่าย ใช้ตัวละครในเกม สูงสุด 10 คน รูปจะอยู่ในอัลบั้มของบ้าน</p>
+      <p class="muted">ถ่ายเฉพาะตัวละครที่กดร่วมถ่าย สูงสุด 10 คน เก็บรูปในอัลบั้มของบ้าน</p>
       <article>
         {camera ? (
           <>
@@ -628,7 +628,7 @@ function Catchup({ house, openTab, members }: Props) {
   return (
     <>
       <p class="muted">
-        {since ? `ตั้งแต่เข้าบ้านครั้งก่อนบนเครื่องนี้ · ${dateText(since)}` : 'ครั้งแรกที่นี่บนเครื่องนี้ ดูความเคลื่อนไหวล่าสุดได้เลย'}
+        {since ? `ตั้งแต่เข้าบ้านครั้งก่อนบนเครื่องนี้ · ${dateText(since)}` : 'เข้าใช้บ้านนี้ครั้งแรกบนเครื่องนี้ ดูความเคลื่อนไหวล่าสุดได้เลย'}
       </p>
       <div class="social-line">
         {news.map((n) => (

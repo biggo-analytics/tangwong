@@ -53,7 +53,7 @@ export function SupportDialog({ open, onClose }: { open: boolean; onClose: () =>
         const blob = await shrinkImage(file);
         next.push({ blob, url: URL.createObjectURL(blob) });
       } catch {
-        setError(t('ใช้ไฟล์นี้ไม่ได้ เลือกรูปภาพ', 'That file is not a picture the browser can read.'));
+        setError(t('เปิดรูปนี้ไม่ได้ ลองเลือกรูปอื่น', 'That file is not a picture the browser can read.'));
       }
     }
     setShots((all) => [...all, ...next].slice(0, REPORT_IMAGES));
@@ -222,7 +222,7 @@ export function SupportDialog({ open, onClose }: { open: boolean; onClose: () =>
                     t(`แนบครบ ${REPORT_IMAGES} รูปแล้ว`, `All ${REPORT_IMAGES} pictures attached`)
                   ) : touchOnly() ? (
                     t(
-                      'กดค้างในช่องรายละเอียดแล้วเลือก "วาง" เพื่อแนบรูปที่คัดลอกไว้ หรือกดปุ่มด้านล่าง',
+                      'กดค้างในช่องรายละเอียดแล้วเลือก “วาง” หรือเลือกรูปด้านล่าง',
                       'Long-press the details box and choose Paste to attach a copied picture, or use the button below.',
                     )
                   ) : (
@@ -256,7 +256,7 @@ export function SupportDialog({ open, onClose }: { open: boolean; onClose: () =>
             </div>
             <p class="fine">
               {t(
-                'ผู้ดูแลจะอ่านรายงานและดูรูปที่แนบ และเก็บไว้ไม่เกิน 30 วัน รูปจะถูกย่อในเครื่องคุณก่อนส่งและไม่มีข้อมูลตำแหน่ง โปรดอย่าส่งรหัสผ่าน ลิงก์เชิญ หรือข้อมูลส่วนตัว',
+                'ผู้ดูแลเห็นรายงานและรูปแนบ ระบบเก็บไว้ไม่เกิน 30 วัน ก่อนส่ง เครื่องคุณจะย่อรูปและลบข้อมูลตำแหน่ง อย่าส่งรหัสผ่าน ลิงก์เชิญ หรือข้อมูลส่วนตัว',
                 'Operators can read reports and see attached pictures for up to 30 days. Pictures are shrunk on your device before sending and carry no location data. Omit passwords, invite links and personal data.',
               )}
             </p>
@@ -326,7 +326,7 @@ function Mine({ open }: { open: boolean }) {
     return (
       <div class="home-card support-empty">
         <b>{t('ยังไม่เคยแจ้งเรื่อง', 'No reports yet')}</b>
-        <p>{t('เมื่อคุณส่งเรื่อง เลขรับเรื่องและสถานะจะขึ้นที่นี่', 'After you send one, its number and status show here.')}</p>
+        <p>{t('หลังส่งเรื่อง ดูเลขรับเรื่องและสถานะได้ที่นี่', 'After you send one, its number and status show here.')}</p>
       </div>
     );
   return (
@@ -343,7 +343,7 @@ function Mine({ open }: { open: boolean }) {
               {r.closed ? ` · ${t('ปิดเมื่อ', 'Closed')} ${when(r.closed)}` : ''}
             </div>
             {r.status === 'open' && (
-              <p class="fine">{t('ทีมงานรับเรื่องไว้แล้ว เมื่อมีความคืบหน้าจะแจ้งที่นี่', 'We have it. Updates will show here.')}</p>
+              <p class="fine">{t('ทีมงานรับเรื่องแล้ว ติดตามผลได้ที่นี่', 'We have it. Updates will show here.')}</p>
             )}
             {r.reply && (
               <p class="support-reply">
@@ -356,7 +356,7 @@ function Mine({ open }: { open: boolean }) {
       </ul>
       <p class="fine">
         {t(
-          'รายการอยู่ถึงครบ 30 วันนับจากวันที่แจ้ง แล้วถูกลบเอง ข้อความและรูปที่คุณส่งถูกลบเมื่อทีมงานปิดเรื่อง',
+          'ระบบลบข้อความและรูปเมื่อปิดเรื่อง และลบรายการเมื่อครบ 30 วันนับจากวันที่แจ้ง',
           'Entries stay until the report is 30 days old, then are deleted. Your message and pictures are deleted when the team closes the report.',
         )}
       </p>

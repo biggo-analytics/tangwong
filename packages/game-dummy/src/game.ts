@@ -249,7 +249,7 @@ function start(s: DummyState, id: string, ctx: GameCtx): Result<DummyState> {
   const me = dummySeat(s, id);
   if (me < 0) return reject('not_seated', 'ต้องนั่งที่วงก่อน');
   const players = seated(s);
-  if (players.length < 2) return reject('need_players', 'ต้องมีอย่างน้อย 2 คน เติมบอทได้');
+  if (players.length < 2) return reject('need_players', 'ต้องมีอย่างน้อย 2  คนจึงจะเริ่มได้');
   const fresh = s.phase === 'matchover' || s.phase === 'waiting';
   const starter = fresh
     ? me
@@ -378,7 +378,7 @@ function doPick(
   if (s.step !== 'take' && !(s.step === 'last' && forKnock))
     return reject(
       s.step === 'last' ? 'stock_out' : 'already_took',
-      s.step === 'last' ? 'กองจั่วหมดแล้ว เก็บได้เฉพาะเพื่อน็อค' : 'จั่วหรือเก็บไปแล้วในตานี้',
+      s.step === 'last' ? 'กองจั่วหมด เก็บได้เมื่อน็อคทันทีเท่านั้น' : 'จั่วหรือเก็บไปแล้วในตานี้',
     );
   if (!Number.isInteger(at) || at < 0 || at >= s.pile.length) return reject('bad_pick', 'ไม่มีไพ่ใบนี้ในกองกลาง');
   const taken = s.pile.slice(at);
@@ -388,7 +388,7 @@ function doPick(
     [taken[0]!.c],
     taken.slice(1).map((p) => p.c),
   );
-  if (!placed || withCodes.length < 2) return reject('bad_pick', 'ต้องเลือกไพ่ในมืออย่างน้อย 2 ใบมาเกิดกับใบที่เก็บ');
+  if (!placed || withCodes.length < 2) return reject('bad_pick', 'เลือกไพ่ในมืออย่างน้อย 2 ใบให้เข้าชุดกับใบที่เก็บ');
   const { rest, sorted, fromHand } = placed;
   if (!rest) return reject('bad_pick', 'ไพ่ที่เลือกไม่อยู่ในมือ');
   if (!fromHand) return reject('bad_pick', 'ต้องใช้ไพ่ในมืออย่างน้อย 1 ใบ');
@@ -438,7 +438,7 @@ function doMeld(
   prepared?: { rest: string[]; sorted: string[] },
 ): Result<DummyState> {
   const x = s.seats[me]!;
-  if (!x.born && !forKnock && !s.rules.meldBeforeBorn) return reject('not_born', 'ต้องเกิดก่อน (เก็บไพ่จากกองกลางมาเกิด)');
+  if (!x.born && !forKnock && !s.rules.meldBeforeBorn) return reject('not_born', 'เก็บไพ่กองกลางมาเกิดก่อนวางชุด');
   const placed = prepared ?? calc.placement(x.hand, list, [], []);
   const sorted = placed?.sorted;
   if (!placed || !sorted) return reject('bad_meld', 'ไพ่ชุดนี้เกิดไม่ได้');

@@ -105,7 +105,7 @@ export function Composer(props: {
   };
   const keepFiles = (f: File[]) => {
     if (drafts.save(props.draftKey, { files: f })) setFiles(f);
-    else toast(`ไฟล์ที่รอส่งทุกห้องรวมกันได้ไม่เกิน ${humanSize(MAX_DRAFT_BYTES)}`);
+    else toast(`ไฟล์รอส่งทุกห้องรวมกันต้องไม่เกิน ${humanSize(MAX_DRAFT_BYTES)}`);
   };
   const stage = (list: FileList | File[] | null | undefined) => {
     if (!props.attach) return;
@@ -308,7 +308,7 @@ export function Composer(props: {
   const postLater = (at: number | null) => {
     const t = text.trim();
     if (!props.schedule || props.blocked || !t || at === null) return;
-    if (files.length) return toast('ตั้งเวลาส่งได้เฉพาะข้อความ ไม่รวมไฟล์ที่แนบไว้');
+    if (files.length) return toast('นำไฟล์แนบออกก่อน ตั้งเวลาส่งได้เฉพาะข้อความ');
     const w = props.where;
     props.house.send({ t: 'sched.add', ...(w?.dm ? { dm: w.dm } : { ch: w?.ch ?? 0 }), text: tokens(t), at });
     toast(`ตั้งเวลาส่งไว้แล้ว ${schedWhen(at)}`);
@@ -405,7 +405,7 @@ export function Composer(props: {
             <button
               type="button"
               class="icon-btn"
-              aria-label="แนบไฟล์ (หรือวาง/ลากไฟล์มาที่แชท)"
+              aria-label="แนบไฟล์ หรือวางไฟล์ในแชท"
               onClick={() => picker.current?.click()}
             >
               <Icon name="clip" />
@@ -497,7 +497,7 @@ export function Composer(props: {
                     </button>
                   ))}
                   <label class="schedat">
-                    <span>เลือกวันเวลา</span>
+                    <span>เลือกวันและเวลา</span>
                     <input
                       type="datetime-local"
                       value={later.custom}

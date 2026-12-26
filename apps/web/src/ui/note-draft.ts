@@ -57,7 +57,7 @@ export function useNoteDraft(
     const timer = setTimeout(() => {
       if (sending.peek() !== pending) return;
       sending.value = null;
-      toast('ยังยืนยันการแปะโน้ตไม่ได้ ตรวจรายการก่อนแปะซ้ำ');
+      toast('ยังไม่ทราบว่าแปะสำเร็จไหม ดูรายการก่อนแปะซ้ำ');
     }, 10_000);
     return () => clearTimeout(timer);
   }, [pending, sending]);
@@ -66,7 +66,7 @@ export function useNoteDraft(
     // Guard synchronously as a second submit can arrive before the button re-renders.
     if (sending.peek()) return false;
     if (house.status.peek() !== 'open') {
-      toast('ยังไม่ได้เชื่อมต่อ ข้อความของคุณยังอยู่ ลองกดแปะอีกครั้ง');
+      toast('ข้อความของคุณยังอยู่ รอเชื่อมต่อแล้วแปะอีกครั้ง');
       return false;
     }
     sending.value = { text: body, pictures, after: notes.reduce((max, n) => Math.max(max, n.id), 0) };

@@ -187,7 +187,7 @@ function Whiteboard({ house }: { house: HouseSession }) {
       <div class="wbwrap">
         <canvas ref={ref} width={1280} height={720} aria-label="ไวท์บอร์ด วาดด้วยเมาส์หรือนิ้ว" />
       </div>
-      <p class="muted wbnote">วาดสด ทุกคนในบ้านเห็นพร้อมกัน และยังอยู่ให้คนที่เข้ามาทีหลังเห็น</p>
+      <p class="muted wbnote">ทุกคนในบ้านเห็นภาพตอนวาดและดูย้อนหลังได้</p>
     </section>
   );
 }
@@ -385,7 +385,7 @@ function DrawGuess({ house }: { house: HouseSession }) {
               />
             )}
           </div>
-          <p class="muted wbnote">ทายถูกเร็วได้แต้มมาก คนวาดได้ 5 แต้มต่อคนที่ทายถูก ครึ่งเวลาจะใบ้ตัวแรกให้ (แต้มสนุก ๆ ไม่ใช่ชิป)</p>
+          <p class="muted wbnote">ยิ่งทายถูกเร็ว ยิ่งได้แต้มมาก ครึ่งเวลาจะใบ้อักษรแรก คนวาดได้ 5 แต้มต่อคนที่ทายถูก แต้มนี้ไม่ใช่ชิป</p>
         </div>
       </div>
     </section>
@@ -418,13 +418,7 @@ export function BoardModal({
     if (open) setTab(initial);
   }, [open, initial]);
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      icon="note"
-      title="บอร์ดใต้ถุน"
-      sub="แปะโน้ต วาดเล่นด้วยกัน เล่นวาดทายคำ หรือแชร์ไฟล์ให้ทั้งบ้าน"
-    >
+    <Modal open={open} onClose={onClose} icon="note" title="บอร์ดใต้ถุน" sub="แปะโน้ต วาดรูป ทายคำ หรือแชร์ไฟล์กับคนในบ้าน">
       <div class="tabs btabs" role="tablist">
         {TABS.map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>

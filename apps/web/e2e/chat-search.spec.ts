@@ -14,7 +14,7 @@ test('search finds a Thai word inside a sentence across rooms and private chats,
   const chatB = b.locator('.chat');
 
   // a private room only A and B are in, with a message in it
-  await chatA.getByRole('button', { name: 'สร้างห้องแชต' }).click();
+  await chatA.getByRole('button', { name: 'สร้างห้องแชท' }).click();
   await chatA.getByLabel('ชื่อห้อง').fill('ทีมลับ');
   await chatA.getByRole('checkbox', { name: /แพรว/ }).check();
   await chatA.getByRole('button', { name: 'สร้างห้อง', exact: true }).click();

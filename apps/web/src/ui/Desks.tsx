@@ -130,7 +130,7 @@ export function DeskNotes(props: { house: HouseSession; chair: number; myUid: st
           </button>
         </div>
       </div>
-      <small class="rc-note">{msg || (priv ? 'โน้ตนี้อยู่แค่ในบ้านนี้ และหายเมื่อปล่อยโต๊ะ' : 'แปะแล้วทุกคนในบ้านเห็นที่โต๊ะนี้')}</small>
+      <small class="rc-note">{msg || (priv ? 'โน้ตอยู่เฉพาะบ้านนี้และหายเมื่อปล่อยโต๊ะ' : 'แปะแล้วทุกคนในบ้านเห็นที่โต๊ะนี้')}</small>
     </div>
   );
 }
@@ -222,7 +222,7 @@ export function DeskCard(props: {
       )}
       {releasing && (
         <>
-          <small class="rc-note">{wipe ? 'ของทุกชิ้นบนโต๊ะจะถูกลบทิ้ง' : 'ของที่วางบนโต๊ะจะอยู่ต่อ คนที่จองโต๊ะนี้คนต่อไปแต่งต่อได้'}</small>
+          <small class="rc-note">{wipe ? 'ของทุกชิ้นบนโต๊ะจะถูกลบทิ้ง' : 'ของบนโต๊ะยังอยู่ คนจองคนต่อไปแต่งต่อได้'}</small>
           <WipeToggle on={wipe} onToggle={() => setWipe(!wipe)} />
           <div class="rc-btns">
             <button

@@ -92,7 +92,7 @@ export function Home() {
       </nav>
       <p class="fine centered">
         {t(
-          'ชิปทุกเม็ดใช้ในเกมเท่านั้น ไม่มีมูลค่าเป็นเงิน เติมด้วยเงินจริงหรือแลกเป็นเงินไม่ได้',
+          'ชิปใช้ในเกมเท่านั้น ไม่มีมูลค่าเป็นเงิน ซื้อหรือแลกเป็นเงินไม่ได้',
           'Game chips have no cash value. They cannot be purchased or exchanged for money.',
         )}{' '}
         · <PrivacyLink>{t('ความเป็นส่วนตัวและการลบข้อมูล', 'Privacy and data deletion (Thai)')}</PrivacyLink>
@@ -302,13 +302,13 @@ function HouseActions({ compact }: { compact: boolean }) {
       if (!m) throw new Error();
       navigate(`${u.pathname}${u.search}`);
     } catch {
-      toast(t('ลิงก์ชวนไม่ถูกต้อง ลองคัดลอกมาใหม่ทั้งลิงก์', 'Paste the full invitation link and try again.'));
+      toast(t('ลิงก์ชวนไม่ถูกต้อง วางลิงก์ให้ครบแล้วลองอีกครั้ง', 'Paste the full invitation link and try again.'));
     }
   };
 
   const createTitle = t('สร้างบ้านใหม่', 'Create a house');
   const inviteTitle = t('เข้าด้วยลิงก์ชวน', 'Join with a link');
-  const createHint = t('ตั้งชื่อบ้าน แล้วชวนเพื่อนมาด้วยลิงก์', 'Name your house and invite friends by link.');
+  const createHint = t('ตั้งชื่อบ้าน แล้วส่งลิงก์ชวนเพื่อน', 'Name your house and invite friends by link.');
   const inviteHint = t('วางลิงก์ที่เพื่อนส่งมา', 'Paste the link your friend sent you.');
   const createForm = (
     <form class="home-card" onSubmit={create}>

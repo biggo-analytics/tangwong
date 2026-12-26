@@ -54,10 +54,10 @@ export function ScheduleModal({ open, house, onClose }: { open: boolean; house: 
   const create = (e: Event) => {
     e.preventDefault();
     const t = new Date(at).getTime();
-    if (!Number.isFinite(t) || t < Date.now() - 60_000) return toast('เลือกเวลาในอนาคตนะ');
+    if (!Number.isFinite(t) || t < Date.now() - 60_000) return toast('เลือกเวลาหลังจากนี้');
     house.send({ t: 'event.add', game, at: t, note: note.trim() });
     setNote('');
-    toast('สร้างนัดแล้ว ทุกคนในบ้านเห็นแล้ว');
+    toast('สร้างนัดแล้ว ทุกคนในบ้านเห็นนัดนี้');
   };
 
   return (
@@ -66,7 +66,7 @@ export function ScheduleModal({ open, house, onClose }: { open: boolean; house: 
       onClose={onClose}
       icon="calendar"
       title="นัดวง"
-      sub="นัดเวลาล้อมวง ตอบว่ามาไหม แล้วแชร์นัดลง LINE กลุ่ม"
+      sub="นัดเล่นเกม ตอบรับนัด หรือแชร์ไปยังกลุ่ม LINE"
       size="md"
     >
       <div class="sched">
@@ -106,7 +106,7 @@ export function ScheduleModal({ open, house, onClose }: { open: boolean; house: 
                   {Object.entries(ev.rsvp)
                     .filter(([, r]) => r === 'yes')
                     .map(([uid]) => names.get(uid) ?? 'สมาชิก')
-                    .join(', ') || 'ยังไม่มีใครตอบว่ามา'}
+                    .join(', ') || 'ยังไม่มีใครตอบรับ'}
                 </p>
                 <div class="ev-acts">
                   <a

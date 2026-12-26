@@ -145,13 +145,13 @@ export function applyWork(current: WorkItem | null, action: WorkChange, ctx: Wor
     });
   }
   if (!current || current.id !== action.id) return fail('ไม่พบงานนี้');
-  if (current.revision !== action.revision) return fail('งานนี้มีการเปลี่ยนแปลงแล้ว กรุณาตรวจข้อมูลล่าสุดก่อนบันทึกอีกครั้ง');
+  if (current.revision !== action.revision) return fail('งานนี้มีอัปเดตใหม่ ตรวจข้อมูลล่าสุดก่อนบันทึกอีกครั้ง');
   const owner = current.owner.uid === by.uid;
-  if (action.kind === 'remove') return owner || ctx.board ? ok(null) : fail('เฉพาะเจ้าของงานหรือผู้ดูแลบอร์ดที่ลบงานได้');
+  if (action.kind === 'remove') return owner || ctx.board ? ok(null) : fail('เจ้าของงานหรือผู้ดูแลบอร์ดเท่านั้นที่ลบงานได้');
   if (action.kind === 'takeover' || action.kind === 'decline') {
-    if (current.handoff?.target.uid !== by.uid) return fail('เฉพาะผู้ที่ได้รับคำขอส่งต่องานเท่านั้นที่ตอบได้');
+    if (current.handoff?.target.uid !== by.uid) return fail('เฉพาะผู้รับคำขอส่งต่องานเท่านั้นที่ตอบได้');
   } else if (!owner && action.kind !== 'accept' && action.kind !== 'release') {
-    return fail('เฉพาะเจ้าของงานที่แก้ไขได้');
+    return fail('เฉพาะเจ้าของงานเท่านั้นที่แก้ไขได้');
   }
 
   const item = { ...current, updatedAt: now, revision: current.revision + 1 };
@@ -179,13 +179,13 @@ export function applyWork(current: WorkItem | null, action: WorkChange, ctx: Wor
       if ([result, remaining, blocker].some((text) => text.length > UPDATE_TEXT_MAX))
         return fail('แต่ละช่องยาวได้ไม่เกิน 300 ตัวอักษร');
       if (action.status === 'done') {
-        if (!result) return fail('ระบุผลที่เสร็จก่อนปิดงาน');
+        if (!result) return fail('ระบุผลงานที่เสร็จก่อนปิดงาน');
         item.closedAt = now;
         clearHelp(item);
         delete item.handoff;
       } else {
-        if (!remaining) return fail('ระบุสิ่งที่เหลือให้ทำต่อ');
-        if (action.status === 'blocked' && !blocker) return fail('ระบุปัญหาที่ติดอยู่');
+        if (!remaining) return fail('ระบุงานที่เหลือ');
+        if (action.status === 'blocked' && !blocker) return fail('ระบุปัญหาที่พบ');
       }
       item.status = action.status;
       item.result = result;
@@ -200,8 +200,8 @@ export function applyWork(current: WorkItem | null, action: WorkChange, ctx: Wor
     }
     case 'ask': {
       const help = clean(action.help);
-      if (!help || help.length > UPDATE_TEXT_MAX) return fail('ระบุเรื่องที่ต้องการให้ช่วยไม่เกิน 300 ตัวอักษร');
-      if (item.help) return fail('ยกเลิกคำขอเดิมก่อนขอความช่วยเหลือใหม่');
+      if (!help || help.length > UPDATE_TEXT_MAX) return fail('บอกเรื่องที่ต้องการให้ช่วย ไม่เกิน 300 ตัวอักษร');
+      if (item.help) return fail('ยกเลิกคำขอเดิมก่อนส่งคำขอใหม่');
       if (action.target !== undefined) {
         if (!ctx.target || ctx.target.uid !== action.target || ctx.target.uid === by.uid)
           return fail('เลือกสมาชิกคนอื่นที่ยังอยู่ในบ้าน');
@@ -216,7 +216,7 @@ export function applyWork(current: WorkItem | null, action: WorkChange, ctx: Wor
       item.helper = by;
       break;
     case 'release':
-      if (item.helper?.uid !== by.uid) return fail('เฉพาะคนที่รับช่วยจึงจะถอนตัวได้');
+      if (item.helper?.uid !== by.uid) return fail('เฉพาะคนที่รับช่วยเท่านั้นที่ถอนตัวได้');
       delete item.helper;
       break;
     case 'cancel':
@@ -224,7 +224,7 @@ export function applyWork(current: WorkItem | null, action: WorkChange, ctx: Wor
       clearHelp(item);
       break;
     case 'carry':
-      if (item.planDay > dayKey(now)) return fail('ส่งต่องานนี้ไปพรุ่งนี้แล้ว');
+      if (item.planDay > dayKey(now)) return fail('เลื่อนงานนี้ไปพรุ่งนี้แล้ว');
       item.planDay = dayKey(now + 86_400_000);
       break;
     case 'handoff': {
@@ -232,7 +232,7 @@ export function applyWork(current: WorkItem | null, action: WorkChange, ctx: Wor
       if (!ctx.target || ctx.target.uid !== action.target || ctx.target.uid === by.uid)
         return fail('เลือกผู้รับงานคนอื่นที่ยังอยู่ในบ้าน');
       const note = clean(action.note);
-      if (!note || note.length > UPDATE_TEXT_MAX) return fail('ระบุรายละเอียดส่งต่องานไม่เกิน 300 ตัวอักษร');
+      if (!note || note.length > UPDATE_TEXT_MAX) return fail('ใส่รายละเอียดส่งต่องานไม่เกิน 300 ตัวอักษร');
       item.handoff = { target: ctx.target, note };
       break;
     }

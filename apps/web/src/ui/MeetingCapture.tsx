@@ -79,8 +79,8 @@ export function MeetingCapture({
   if (privateCall) detail = 'พักระหว่างคอล';
   else if (!mic) detail = 'ปิดไมค์อยู่';
   else if (!input) detail = 'รอไมค์';
-  else if (quota.value) detail = 'ไม่มีนาทีคงเหลือ ลองถอดเสียงในเครื่อง';
-  else if (retrying.value) detail = 'ขัดข้อง กำลังลองใหม่';
+  else if (quota.value) detail = 'ไม่มีนาทีคงเหลือ เปลี่ยนไปถอดเสียงในเครื่องได้';
+  else if (retrying.value) detail = 'ถอดเสียงสะดุด กำลังลองใหม่';
   else if (media.pushToTalk.value) detail = 'เมื่อกดพูด';
   return (
     <span role="status" class="meet-capture" data-live={!!input && !privateCall && !quota.value && !retrying.value}>

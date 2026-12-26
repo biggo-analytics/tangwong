@@ -69,7 +69,7 @@ function Deliveries({ row }: { row: ExecutiveRow }) {
         })}
       </div>
       <p>7 วันล่าสุด {trend(row)} เมื่อเทียบกับ 7 วันก่อนหน้า</p>
-      <small>นับงานที่ยังอยู่ในสถานะเสร็จแล้วตามวันที่ปิดล่าสุด รวมวันนี้ตามเวลาไทย</small>
+      <small>นับเฉพาะงานที่ยังปิดอยู่ตามวันที่ปิดล่าสุด รวมวันนี้ตามเวลาไทย</small>
     </section>
   );
 }
@@ -106,7 +106,7 @@ function Projects({
           </select>
         </label>
       </div>
-      <small>เรียงจากงานเกินกำหนดและงานติดปัญหามากที่สุด ตัวกรองมีผลเฉพาะรายการด้านล่าง</small>
+      <small>เรียงโครงการที่มีงานเกินกำหนดและติดปัญหามากไว้ก่อน กรองเฉพาะรายการด้านล่าง</small>
       {!visible.length && <p role="status">ไม่มีโครงการตรงกับตัวกรอง</p>}
       {visible.map((row) => (
         <article class="th-card" key={row.zone}>
@@ -157,14 +157,14 @@ export function Executive({ house, view, switchTo }: PortfolioProps) {
   if (error)
     return (
       <div class="th-card">
-        <p role="alert">โหลดภาพรวมไม่ได้ กรุณาตรวจสอบสิทธิ์แล้วลองอีกครั้ง</p>
+        <p role="alert">โหลดภาพรวมไม่ได้ ตรวจสอบสิทธิ์แล้วลองใหม่</p>
         <button type="button" class="th-btn" onClick={reload}>
           โหลดใหม่
         </button>
       </div>
     );
   if (!items) return <p role="status">กำลังโหลดโครงการ…</p>;
-  if (!items.length) return <p class="th-card">ยังไม่มีโครงการที่คุณดูแลและเปิดทั้งงานของฉันกับภาพรวมผู้บริหาร</p>;
+  if (!items.length) return <p class="th-card">ยังไม่มีโครงการที่คุณดูแลซึ่งเปิดทั้ง “งานของฉัน” และ “ภาพรวมผู้บริหาร”</p>;
   const row = totals(items);
   const deliveries = row.delivered.reduce((sum, n) => sum + n, 0);
   return (
@@ -177,7 +177,7 @@ export function Executive({ house, view, switchTo }: PortfolioProps) {
           อัปเดตภาพรวม
         </button>
       </div>
-      <small>เฉพาะห้องที่เปิดทั้งงานของฉันและภาพรวมผู้บริหาร งานเปิดหนึ่งงานอาจอยู่ในหลายยอด</small>
+      <small>เฉพาะห้องที่เปิด “งานของฉัน” และ “ภาพรวมผู้บริหาร” งานที่ยังไม่ปิดอาจนับได้หลายหมวด</small>
       <div class="th-metrics">
         <div>
           <b>{row.open}</b>งานเปิด
@@ -217,8 +217,8 @@ export function Executive({ house, view, switchTo }: PortfolioProps) {
             สะสมทุกงาน · <b>{row.blockedMs ? duration(row.blockedMs) : 'ยังไม่มีเวลาสะสม'}</b>
           </p>
           <small>
-            ทราบเวลาเริ่ม {row.timedBlocked} จาก {row.blocked} งานที่ติดปัญหา ยอดสะสมรวมทุกช่วงที่บันทึกไว้ของงานที่ยังมีในระบบ
-            ทั้งงานเปิดและงานที่เสร็จแล้ว
+            ทราบเวลาเริ่ม {row.timedBlocked} จาก {row.blocked} งานที่ติดปัญหา นับเวลาสะสมทุกช่วงของงานที่ยังอยู่ในระบบ
+            ทั้งงานที่เปิดและปิดแล้ว
           </small>
         </section>
       </div>

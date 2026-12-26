@@ -21,7 +21,7 @@ import { MapCard } from './MapCard';
 export function ownErrorText(code: string, reason?: string): string | null {
   switch (code) {
     case 'desk_taken':
-      return `นี่คือโต๊ะประจำของ${reason || 'เจ้าของ'} ตอนนี้เจ้าของอยู่ในบ้าน นั่งไม่ได้`;
+      return `นั่งโต๊ะนี้ไม่ได้ ${reason || 'เจ้าของโต๊ะ'} อยู่ในบ้าน`;
     case 'desk_busy':
       return `${reason || 'มีคน'}นั่งโต๊ะนี้อยู่`;
     case 'no_desk':
@@ -31,13 +31,13 @@ export function ownErrorText(code: string, reason?: string): string | null {
     case 'desk_claimed':
       return 'โต๊ะนี้มีเจ้าของแล้ว';
     case 'desk_private':
-      return 'โต๊ะในห้องส่วนตัวเป็นของเจ้าของห้องอยู่แล้ว จองหรือปล่อยแยกไม่ได้';
+      return 'โต๊ะนี้เป็นของเจ้าของห้อง จองหรือปล่อยแยกไม่ได้';
     case 'room_taken':
       return 'ห้องนี้มีเจ้าของแล้ว';
     case 'has_room':
       return 'คุณมีห้องอยู่แล้ว ปล่อยห้องเดิมก่อนหรือเลือกย้าย';
     case 'room_owned':
-      return 'นี่เป็นห้องส่วนตัวที่มีเจ้าของ แต่งได้เฉพาะเจ้าของห้อง';
+      return 'เฉพาะเจ้าของห้องเท่านั้นที่แต่งห้องนี้ได้';
     case 'no_room':
       return 'ห้องนี้ไม่ได้ล็อกหรือไม่มีเจ้าของแล้ว';
     case 'no_offer':

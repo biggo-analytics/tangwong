@@ -245,7 +245,7 @@ export function SpyTable(props: GameTableProps) {
       </fieldset>
       <p class="spy-hint">
         <Px name="magnifier" />
-        <span>น้อยลงสายลับเดาง่ายขึ้น มากขึ้นยากขึ้น เกมสุ่มสถานที่จากคลัง 40 แห่งให้ทุกรอบ</span>
+        <span>ยิ่งเลือกน้อย สายลับยิ่งเดาง่าย ระบบสุ่มจาก 40 แห่งทุกรอบ</span>
       </p>
       <p class="spy-sl">เวลาต่อรอบ</p>
       <fieldset class="spy-seg" aria-label="เวลาต่อรอบ">
@@ -444,7 +444,7 @@ export function SpyTable(props: GameTableProps) {
           </div>
           <p>
             ลงคะแนนแล้ว <b>{view.vote.voted.filter(Boolean).length}</b> จาก {players.length} คน
-            ต้องมีคนถูกเลือกมากที่สุดเพียงคนเดียวและเป็นสายลับ ฝ่ายผู้เล่นถึงจะชนะ
+            ฝ่ายผู้เล่นจะชนะเมื่อสายลับได้คะแนนโหวตสูงสุดเพียงคนเดียว
           </p>
           {you !== null && (
             <div class="spy-vb wrap">
@@ -548,7 +548,7 @@ export function SpyTable(props: GameTableProps) {
         ) : guessing ? (
           <>
             <span class="spy-hint">
-              {pick ? `เดาว่าเป็น ${nameOf(pick)}? เดาแล้วเปิดเผยตัวทันที ผิดคือแพ้` : 'เลือกสถานที่ในรายการด้านบน'}
+              {pick ? `เดาว่า “${nameOf(pick)}” ไหม? ทุกคนจะรู้ตัวคุณทันที เดาผิดจะแพ้` : 'เลือกสถานที่ในรายการด้านบน'}
             </span>
             <button
               type="button"

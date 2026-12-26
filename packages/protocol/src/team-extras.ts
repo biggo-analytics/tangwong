@@ -200,10 +200,9 @@ export function teamSlot(entries: ExtraEntry[], start: number, end: number, skip
 }
 function validateDraft(d: ExtraDraft, entries: ExtraEntry[], ctx: ExtraContext, skip?: number): string | undefined {
   if ('start' in d) {
-    if (d.start >= d.end || d.end - d.start > (d.feature === 'overtime' ? 1 : 366) * day)
-      return 'ตรวจช่วงเวลาเริ่มและสิ้นสุดอีกครั้ง';
+    if (d.start >= d.end || d.end - d.start > (d.feature === 'overtime' ? 1 : 366) * day) return 'ตรวจเวลาเริ่มและสิ้นสุด';
     if (d.feature === 'calendar' && teamSlot(entries, d.start, d.end, skip).start !== d.start)
-      return 'เวลาซ้อนกับนัดของโครงการ โปรดเลือกช่วงว่าง';
+      return 'เวลาซ้อนกับนัดในโครงการ เลือกช่วงอื่น';
     if (
       personalExtra(d.feature) &&
       entries.some(
@@ -269,8 +268,7 @@ export function applyExtra(state: ExtraState, action: ExtraAction, ctx: ExtraCon
     const error = validateDraft(draft, state.entries, ctx);
     if (error) return error;
     const limit = draft.feature === 'checkin' ? 500 : draft.feature === 'release' ? 20 : 80;
-    if (state.entries.filter((e) => e.feature === draft.feature).length >= limit)
-      return 'รายการเต็มแล้ว โปรดลบรายการที่ไม่ใช้ก่อน';
+    if (state.entries.filter((e) => e.feature === draft.feature).length >= limit) return 'รายการเต็ม ลบรายการที่ไม่ใช้ก่อน';
     const id = state.seq + 1;
     return {
       ...state,

@@ -77,7 +77,7 @@ async function registration(): Promise<ServiceWorkerRegistration | null> {
 }
 
 export class PushError extends Error {}
-const CANNOT = 'เบราว์เซอร์นี้รับแจ้งเตือนไม่ได้ (เช่น หน้าต่างส่วนตัว) ลองเปิดตั้งวงในเบราว์เซอร์ปกติ';
+const CANNOT = 'เบราว์เซอร์นี้รับแจ้งเตือนไม่ได้ ลองเปิดตั้งวงในหน้าต่างปกติหรือเบราว์เซอร์อื่น';
 
 /** This browser's subscription; with `key`, one made with that key (made now if needed). */
 async function subscription(key?: string): Promise<PushSubscription | null> {
@@ -126,7 +126,7 @@ export async function setPushMuted(house: string, muted: number) {
 export async function turnOnPush(house: string): Promise<void> {
   const asked = Notification.requestPermission();
   const [permission, info] = await Promise.all([asked, pushInfo(house)]);
-  if (permission === 'denied') throw new PushError('เบราว์เซอร์บล็อกการแจ้งเตือนของเว็บนี้ เปิดได้ที่การตั้งค่าเว็บไซต์');
+  if (permission === 'denied') throw new PushError('เบราว์เซอร์บล็อกการแจ้งเตือน อนุญาตได้ในการตั้งค่าเว็บไซต์');
   if (permission !== 'granted') throw new PushError('ยังไม่ได้อนุญาตให้แจ้งเตือน');
   if (!info.on || !info.key) throw new PushError('เว็บนี้ยังไม่ได้เปิดระบบแจ้งเตือน');
   const sub = await subscription(info.key);

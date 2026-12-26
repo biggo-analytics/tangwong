@@ -95,7 +95,7 @@ export function VoicePop({
             <span class="meter" aria-hidden="true">
               <i style={{ width: `${Math.round(media.level.value * 100)}%` }} />
             </span>
-            <small>{media.mic.value ? 'ลองพูดดู แถบควรขยับ' : 'เปิดไมค์ก่อนถึงจะเห็นระดับเสียง'}</small>
+            <small>{media.mic.value ? 'ลองพูดแล้วดูว่าแถบขยับไหม' : 'เปิดไมค์เพื่อดูระดับเสียง'}</small>
           </span>
           <span class="vv" aria-hidden="true">
             เปลี่ยน ›
@@ -144,7 +144,7 @@ export function VoicePop({
             </span>
             <span class="t">
               <b>ป้องกันลืมปิดไมค์และกล้อง</b>
-              <small>เตือนเมื่อเปิดค้างไว้นาน</small>
+              <small>เตือนเมื่อเปิดไมค์ กล้อง หรือแชร์จอค้างไว้</small>
             </span>
             <span class="vv" aria-hidden="true">
               ตั้งค่า ›
@@ -172,17 +172,17 @@ export function VoicePop({
           </div>
           <small>
             {noise === 'strong'
-              ? 'แรง ช่วยลดเสียงรบกวนรอบตัว เช่น เสียงพัดลม แอร์ คีย์บอร์ด และเสียงรถ โดยประมวลผลบนเครื่องของคุณ ใช้ซีพียูเพิ่มขึ้น'
+              ? 'ลดเสียงพัดลม แอร์ คีย์บอร์ด และเสียงรถ ใช้ซีพียูเพิ่มเพื่อกรองเสียงในเครื่อง'
               : noise === 'normal'
-                ? 'ปกติ ใช้ตัวตัดเสียงของเบราว์เซอร์ ถ้ายังได้ยินเสียงรบกวนลองเลือก แรง'
-                : 'ปิด ส่งเสียงไมค์ตามจริง'}
+                ? 'ใช้ตัวกรองของเบราว์เซอร์ ถ้ายังมีเสียงรบกวน ลองเลือก “แรง”'
+                : 'ส่งเสียงจากไมค์โดยไม่ตัดเสียงรบกวน'}
           </small>
         </fieldset>
         <SwitchRow
           id="vp-ptt"
           icon="mic"
           label="กด Space ค้างเพื่อพูด"
-          hint="ปล่อยแล้วไมค์ปิดเอง"
+          hint="ปล่อยปุ่มเพื่อปิดเสียง"
           checked={media.pushToTalk.value}
           onChange={(v) => media.setPushToTalk(v)}
         />
@@ -214,7 +214,7 @@ export function VoicePop({
           >
             {media.monitor.value ? '■ หยุดฟัง' : '▶ ลองฟังเสียงตัวเอง'}
           </button>
-          <small>ใส่หูฟังก่อนจะได้ไม่หอน</small>
+          <small>ใส่หูฟังเพื่อป้องกันเสียงหอน</small>
         </div>
       </fieldset>
       <fieldset class="vring">
@@ -241,7 +241,7 @@ export function VoicePop({
               </button>
             ))}
           </div>
-          <small>ใช้กับพื้นที่โล่ง ถ้าอีกคนตั้งวงเล็กกว่า จะใช้วงของเขา</small>
+          <small>ในพื้นที่โล่ง ระยะที่ได้ยินกันขึ้นอยู่กับวงที่เล็กกว่า</small>
         </div>
       </fieldset>
       <h6>ประหยัด</h6>
@@ -251,7 +251,7 @@ export function VoicePop({
             id="vp-power"
             icon="leaf"
             label="ประหยัดแบตเตอรี่แผนที่"
-            hint="แผนที่ขยับช้าลงเมื่อไม่ได้ใช้"
+            hint="ลดความถี่ในการวาดแผนที่ โดยเฉพาะตอนอยู่นิ่ง"
             checked={world.powerSave.value}
             onChange={(v) => world.setPowerSave(v)}
           />
@@ -260,7 +260,7 @@ export function VoicePop({
           id="vp-data"
           icon="cam"
           label="ประหยัดเน็ตกล้องและแชร์จอ"
-          hint="กล้องและแชร์จอใช้ภาพเล็กลง"
+          hint="ลดความละเอียดกล้องและลดเฟรมเรตของกล้องกับจอที่แชร์"
           checked={media.saveData.value}
           onChange={(v) => media.setSaveData(v)}
         />

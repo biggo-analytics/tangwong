@@ -11,7 +11,7 @@ test('hand the house to a friend, who then deletes it for everyone', async ({ br
   await a.getByRole('button', { name: 'สมาชิก' }).click();
   const rowB = a.locator('.members li', { hasText: 'แพรว' });
   await rowB.getByRole('button', { name: 'จัดการสมาชิก แพรว' }).click();
-  await expect(rowB.getByText(/เจ้าของใหม่จะเข้าถึงทุกโครงการ/)).toBeVisible();
+  await expect(rowB.getByText(/เจ้าของใหม่เข้าถึงทุกโครงการ/)).toBeVisible();
   await rowB.getByRole('button', { name: 'ให้เป็นเจ้าของ' }).click();
   await rowB.getByRole('button', { name: 'ยืนยันให้ แพรว' }).click();
   await expect(rowB).toContainText('เจ้าของบ้าน');

@@ -132,7 +132,7 @@ export function NewLook() {
             <h2>{t('ตัวละครแบบใหม่ของคุณ', 'Your new character')}</h2>
             <p class="fine">
               {t(
-                'ตัวละครแบบเดิมเลิกใช้แล้ว เพื่อน ๆ เห็นคุณเป็นตัวนี้ ปิดหน้าต่างนี้ถ้าชอบอยู่แล้ว',
+                'เพื่อนเห็นคุณเป็นตัวนี้แทนแบบเดิมที่เลิกใช้แล้ว ถ้าชอบก็ปิดหน้าต่างได้เลย',
                 'The classic figure is retired. This is how your friends see you now. Close this if you like it.',
               )}
             </p>

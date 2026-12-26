@@ -289,7 +289,7 @@ export function applyMakruk(
     case 'start': {
       if (live(s)) return reject('in_round', 'กำลังเล่นอยู่');
       if (makrukSeat(s, a.id) < 0) return reject('not_seated', 'ต้องนั่งก่อน');
-      if (!s.seats[0] || !s.seats[1]) return reject('need_players', 'ต้องมีสองคน เติมบอทได้');
+      if (!s.seats[0] || !s.seats[1]) return reject('need_players', 'ต้องมีผู้เล่นครบ 2 คน');
       const fresh = s.phase === 'matchover' || s.phase === 'waiting';
       const seats = fresh ? (s.seats.map((x) => x && { ...x, wins: 0 }) as MakrukState['seats']) : s.seats;
       const pos = makrukStart();
@@ -344,7 +344,7 @@ export function applyMakruk(
       if (s.turn !== me) return reject('not_your_turn', 'นับได้ในตาของคุณ');
       const color = makrukColorOfSeat(s, me);
       if (!makrukCanCount(s, color, inspect(s.pos).countable))
-        return reject('cannot_count', 'ยังนับไม่ได้ ต้องไม่มีเบี้ยคว่ำเหลือ และเป็นฝ่ายที่ไม่ได้เปรียบ');
+        return reject('cannot_count', 'นับได้เมื่อไม่มีเบี้ยคว่ำและคุณไม่ได้เปรียบ');
       // a new board's honour count starts from 1 (it replaces one the other side forgot to stop)
       return accept({ ...s, count: { kind: 'board', by: color, n: 0, limit: MAKRUK_BOARD_LIMIT } });
     }
@@ -365,7 +365,7 @@ export function applyMakruk(
       const me = player(s, a.id);
       if (typeof me !== 'number') return me;
       if (s.offer !== null)
-        return reject('offer_pending', s.offer === me ? 'เสนอเสมอไปแล้ว รออีกฝั่งตอบ' : 'อีกฝั่งเสนอเสมออยู่ ตอบก่อน');
+        return reject('offer_pending', s.offer === me ? 'เสนอเสมอไปแล้ว รออีกฝั่งตอบ' : 'ตอบข้อเสนอเสมอของอีกฝ่ายก่อน');
       if (s.offered === s.moves.length) return reject('offer_wait', 'เสนอเสมอได้อีกครั้งหลังเดินตาถัดไป');
       return accept({ ...s, offer: me, offered: s.moves.length });
     }

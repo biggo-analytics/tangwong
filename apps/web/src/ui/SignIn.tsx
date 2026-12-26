@@ -39,14 +39,11 @@ const LOGIN_RESULT: Record<string, [string, string]> = {
   cancelled: ['ยกเลิกการเข้าสู่ระบบแล้ว', 'Sign-in cancelled.'],
   expired: ['หน้าเข้าสู่ระบบหมดเวลา ลองใหม่อีกครั้ง', 'Sign-in expired. Try again.'],
   linked: [
-    'ผูกบัญชีแล้ว เข้าจากเครื่องอื่นด้วยปุ่มเดียวกันจะเป็นคนเดิม บ้านและชิปตามไปด้วย',
+    'ผูกบัญชีแล้ว ใช้บัญชีนี้บนเครื่องอื่นได้ บ้านและชิปยังอยู่ครบ',
     'Account linked. Use the same sign-in on another device to keep your houses and chips.',
   ],
   existing: ['เข้าบัญชีเดิมที่เคยผูกไว้แล้ว', 'Signed in to your linked account.'],
-  new: [
-    'สร้างบัญชีใหม่แล้ว เข้าจากเครื่องอื่นด้วยปุ่มเดียวกันจะเป็นคนเดิม',
-    'Account created. Use the same sign-in on your other devices.',
-  ],
+  new: ['สร้างบัญชีแล้ว ใช้บัญชีนี้เข้าสู่ระบบบนเครื่องอื่นได้', 'Account created. Use the same sign-in on your other devices.'],
 };
 
 /** Show the result of a sign-in redirect (`/?login=…`) once, then tidy the address bar. */
@@ -112,7 +109,7 @@ export function AccountCard({ compact = false }: { compact?: boolean }) {
       toast(
         r.left
           ? t('ยกเลิกผูกแล้ว', 'Unlinked.')
-          : t('ยกเลิกผูกแล้ว ตอนนี้บัญชีใช้ได้เฉพาะในเครื่องนี้', 'Unlinked. This account now works only on this device.'),
+          : t('ยกเลิกผูกแล้ว บัญชีนี้ใช้ได้เฉพาะเครื่องนี้', 'Unlinked. This account now works only on this device.'),
       );
       const updated = await api.me();
       if (me.peek()?.uid !== cur.uid) return;
@@ -135,7 +132,7 @@ export function AccountCard({ compact = false }: { compact?: boolean }) {
         <>
           <p>
             {t(
-              `ผูกไว้ ${links.length} บัญชี เข้าจากเครื่องอื่นด้วยบัญชีไหนก็ได้ จะได้บ้านและชิปชุดเดิม`,
+              `ผูกไว้ ${links.length} บัญชี ใช้บัญชีใดก็ได้บนเครื่องอื่น บ้านและชิปยังอยู่ครบ`,
               'Use any linked account on another device to access your houses and chips.',
             )}
           </p>
@@ -148,9 +145,7 @@ export function AccountCard({ compact = false }: { compact?: boolean }) {
                 ) : (
                   // only Google gives an email; links made before it was asked for show it after the next sign-in
                   l.provider === 'google' && (
-                    <em class="dim">
-                      {t('ยังไม่มีอีเมล เข้าด้วยบัญชีนี้อีกครั้งเพื่อแสดง', 'Sign in again to see your email address.')}
-                    </em>
+                    <em class="dim">{t('เข้าสู่ระบบอีกครั้งเพื่อแสดงอีเมล', 'Sign in again to see your email address.')}</em>
                   )
                 )}
                 <small>
@@ -178,7 +173,7 @@ export function AccountCard({ compact = false }: { compact?: boolean }) {
           />
           <p class="fine">
             {t(
-              'รวมเครื่องนี้ด้วย อุปกรณ์อื่นจะออกจากระบบเมื่อส่งคำขอหรือเชื่อมต่อใหม่',
+              'เครื่องนี้จะออกทันที เครื่องอื่นจะออกเมื่อส่งคำขอหรือเชื่อมต่อใหม่',
               'This includes the current device. Other devices will be signed out on their next request or reconnect.',
             )}
           </p>
@@ -186,7 +181,7 @@ export function AccountCard({ compact = false }: { compact?: boolean }) {
       ) : (
         <p class="muted">
           {t(
-            'ตอนนี้เป็นบัญชีในเครื่องนี้เท่านั้น ผูกไว้เพื่อใช้ต่อในมือถือหรือเครื่องอื่นได้',
+            'ตอนนี้ใช้ได้เฉพาะเครื่องนี้ ผูกบัญชีเพื่อใช้ต่อบนเครื่องอื่น',
             'This account works on this device. Link a sign-in to use it elsewhere.',
           )}
         </p>
@@ -194,7 +189,7 @@ export function AccountCard({ compact = false }: { compact?: boolean }) {
       <SignInButtons next="/" label={links?.length ? t('ผูกเพิ่มกับ', 'Also link with') : t('ผูกกับ', 'Link with')} />
       <p class="fine">
         {t(
-          'เราขอเพียงชื่อที่แสดงและรหัสผู้ใช้ (Google ให้อีเมลด้วย ซึ่งแสดงให้คุณเห็นในรายการนี้เท่านั้น) ไม่ขอรายชื่อเพื่อน และไม่โพสต์อะไรแทนคุณ',
+          'เราใช้ชื่อที่แสดงและรหัสผู้ใช้ อีเมลจาก Google แสดงให้คุณเห็นที่นี่เท่านั้น เราไม่ขอรายชื่อเพื่อนหรือโพสต์แทนคุณ',
           'We request your display name and user ID. Google also provides your email, visible only to you here. We never request your contacts or post on your behalf.',
         )}
       </p>
@@ -236,7 +231,7 @@ export function LineGroupLink({ house, staff }: { house: string; staff: boolean 
       <h3>แจ้งเตือนเข้ากลุ่ม LINE</h3>
       {info.linked ? (
         <p>
-          ผูกกลุ่มแล้ว: บอทจะโพสต์เมื่อมีนัดใหม่ และเตือนก่อนเริ่ม 30 นาที{' '}
+          ผูกกลุ่มแล้ว บอทจะแจ้งนัดใหม่และเตือนก่อนเริ่ม 30 นาที{' '}
           {staff && (
             <ConfirmButton
               class="btn sm ghost"
@@ -283,7 +278,7 @@ export function LineGroupLink({ house, staff }: { house: string; staff: boolean 
           </p>
         )
       ) : (
-        <p class="muted">เจ้าของบ้านหรือผู้ช่วยดูแลผูกกลุ่ม LINE ได้ เพื่อให้บอทเตือนนัดในกลุ่ม</p>
+        <p class="muted">ให้เจ้าของบ้านหรือผู้ช่วยดูแลผูกกลุ่ม LINE เพื่อรับแจ้งเตือนนัด</p>
       )}
     </section>
   );

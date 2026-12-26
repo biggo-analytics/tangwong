@@ -143,7 +143,7 @@ export function SearchPane(props: {
             onPick={props.onPick}
           />
         ) : (
-          <p class="cnone">พิมพ์คำที่อยากหา เช่น “ประชุม” ค้นได้จากข้อความทั้งหมดที่เคยคุยกัน</p>
+          <p class="cnone">ค้นข้อความในแชทนี้ด้วยคำ เช่น “ประชุม”</p>
         )}
       </div>
     </div>
@@ -312,9 +312,7 @@ export function FilesLinks(props: {
           ),
         )}
         {!busy && items.length === 0 && (
-          <p class="cnone">
-            {q.trim() ? `ไม่พบ “${q.trim()}”` : 'ยังไม่มีไฟล์หรือลิงก์ในที่นี่ ไฟล์ที่แนบและลิงก์ที่ส่งในแชทจะมารวมกันตรงนี้'}
-          </p>
+          <p class="cnone">{q.trim() ? `ไม่พบ “${q.trim()}”` : 'ยังไม่มีไฟล์หรือลิงก์ที่แชร์ในแชท'}</p>
         )}
         {busy && <p class="cnone">กำลังโหลด…</p>}
         {more && !busy && (

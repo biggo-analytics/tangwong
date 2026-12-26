@@ -322,7 +322,7 @@ export function SimpleView(p: SimpleProps) {
   const listeners = audience.map((peer) => peer.name).join(', ');
   const muted = p.muted && !pair && !inGroup;
   const ptt = media.pushToTalk.value;
-  const info = pair ? 'คนอื่นไม่ได้ยิน' : listeners ? `คุยได้กับ ${listeners}` : 'ยังไม่มีคนอื่นในวงสนทนา';
+  const info = pair ? 'ได้ยินกันแค่สองคน' : listeners ? `คุยได้กับ ${listeners}` : 'ยังไม่มีคนอื่นในวง';
   return (
     <div class="simple-view">
       <header class="simple-head">

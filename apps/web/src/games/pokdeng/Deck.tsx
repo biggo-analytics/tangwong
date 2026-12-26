@@ -448,7 +448,7 @@ export function Deck(p: Props) {
           type="button"
           ref={hit}
           class="pdeck-hit"
-          aria-label="สำรับไพ่ คุณเป็นคนตัดไพ่ ใช้ลูกศรขึ้นลงเลือกจำนวนใบที่ตัด กด Enter เพื่อตัด กด K เพื่อเคาะไม่ตัด กด S เพื่อขอสับใหม่"
+          aria-label="สำรับไพ่ ถึงคุณตัดไพ่ ใช้ลูกศรขึ้นลงเลือกจำนวนใบ กด Enter เพื่อตัด K เพื่อเคาะไม่ตัด หรือ S เพื่อขอสับใหม่"
           onPointerDown={onDown}
           onPointerMove={onMove}
           onPointerUp={onUp}

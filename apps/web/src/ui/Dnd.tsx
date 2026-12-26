@@ -64,8 +64,8 @@ export function DndMenu(p: { house: HouseSession; onDone: () => void }) {
       </fieldset>
       <p class="dnd-hint">
         {t(
-          'ไม่มีเสียงเรียก คำชวน และแจ้งเตือนเด้ง เรื่องใหม่ยังอยู่ในกระดิ่ง',
-          'No rings, invitations or pop-up alerts. New things still wait in the bell.',
+          'งดเสียงเรียก คำชวน และป๊อปอัป ดูแจ้งเตือนได้ที่กระดิ่ง',
+          'Silence calls, invitations and pop-ups. Check the bell for notifications.',
         )}
       </p>
     </div>

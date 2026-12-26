@@ -19,7 +19,7 @@ export const CAN_SHARE_SCREEN = typeof navigator !== 'undefined' && !!navigator.
 
 function explain(e: unknown, what: string): string {
   const name = e instanceof DOMException ? e.name : '';
-  if (name === 'NotAllowedError') return `เบราว์เซอร์ไม่อนุญาตให้ใช้${what} กดรูปกุญแจข้างช่อง URL เพื่ออนุญาต`;
+  if (name === 'NotAllowedError') return `เบราว์เซอร์ไม่อนุญาตให้ใช้${what} ตรวจสิทธิ์ในการตั้งค่าเว็บไซต์`;
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return `ไม่พบ${what}ในเครื่องนี้`;
   if (name === 'NotReadableError') return `${what}ถูกแอปอื่นใช้อยู่`;
   return `เปิด${what}ไม่สำเร็จ`;
@@ -204,7 +204,7 @@ export class LocalMedia {
     }
     if (!this.supported) {
       this.wantMic = false;
-      return toast('เบราว์เซอร์นี้ใช้ไมค์ไม่ได้ (ต้องเปิดผ่าน https)');
+      return toast('ใช้ไมค์ไม่ได้ ลองเปิดเว็บผ่าน HTTPS');
     }
     await this.openMic();
   }
@@ -246,7 +246,7 @@ export class LocalMedia {
         )
           throw e;
         stream = await ask('');
-        if (!quiet && lease === this.micLease) toast('ไม่พบไมค์ที่เลือกไว้ ใช้ไมค์ของเครื่องแทน');
+        if (!quiet && lease === this.micLease) toast('ไม่พบไมค์ที่เลือก จึงใช้ไมค์ของเครื่องแทน');
       }
       if (lease !== this.micLease) {
         for (const track of stream.getAudioTracks()) track.stop();
@@ -369,7 +369,7 @@ export class LocalMedia {
     }
     if (this.wantMic && this.micTries > MIC_RETRY_MS.length) {
       this.releaseMic();
-      toast('ต่อไมค์ไม่ได้ ปิดแอปอื่นที่ใช้ไมค์อยู่ แล้วกดเปิดไมค์อีกครั้ง');
+      toast('ต่อไมค์ไม่ได้ ปิดแอปอื่นที่ใช้ไมค์แล้วลองเปิดไมค์อีกครั้ง');
       return;
     }
     if (this.wantMic && this.micTries === 3) toast('ไมค์หลุด กำลังลองต่อใหม่');
@@ -402,7 +402,7 @@ export class LocalMedia {
       this.onTracks?.();
       return;
     }
-    if (!this.supported) return toast('เบราว์เซอร์นี้ใช้กล้องไม่ได้ (ต้องเปิดผ่าน https)');
+    if (!this.supported) return toast('ใช้กล้องไม่ได้ ลองเปิดเว็บผ่าน HTTPS');
     try {
       const reduced = this.reduced;
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -551,7 +551,7 @@ export class LocalMedia {
 
   /** Hear my own processed voice (only while the mic is open). */
   setMonitor(on: boolean) {
-    if (on && !this.rawTrack) return toast('เปิดไมค์ก่อนถึงจะลองฟังเสียงตัวเองได้');
+    if (on && !this.rawTrack) return toast('เปิดไมค์ก่อนลองฟังเสียงตัวเอง');
     this.monitor.value = on;
     this.audioCtx()
       ?.resume()
@@ -628,7 +628,7 @@ export class LocalMedia {
         this.monitor.value = false;
         this.tap = null;
         storeSet('tw-voicefx', '');
-        if (!strong) toast('เปลี่ยนเสียงไม่ได้บนเครื่องนี้ ใช้เสียงปกติแทน');
+        if (!strong) toast('เครื่องนี้เปลี่ยนเสียงไม่ได้ จึงใช้เสียงปกติ');
         sent = raw;
       }
     }
@@ -694,7 +694,7 @@ export class LocalMedia {
         noiseSuppression: true,
       })
       .catch(() => undefined);
-    toast('เปิดโหมดตัดเสียงแรงไม่ได้บนเครื่องนี้ ใช้แบบปกติแทน');
+    toast('ใช้โหมด “แรง” ไม่ได้ จึงตัดเสียงรบกวนแบบปกติ');
   }
 
   private dropStrong() {

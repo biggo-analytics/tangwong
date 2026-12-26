@@ -14,8 +14,8 @@ export function LeaveConfirm(p: { onClose: () => void }) {
       <h4>{title}</h4>
       <p>
         {t(
-          'กลับไปหน้ารายการบ้าน ไมค์ กล้อง และการแชร์จอจะปิด เพื่อนในบ้านจะเห็นว่าคุณออกไปแล้ว',
-          'You go back to the list of houses. Your mic, camera and screen share turn off, and your friends see that you left.',
+          'เมื่อกลับไปหน้ารายการบ้าน ไมค์ กล้อง และการแชร์จอจะปิด เพื่อนจะเห็นว่าคุณออกแล้ว',
+          'Returning to your house list turns off your mic, camera and screen sharing. Friends will see you left.',
         )}
       </p>
       <div class="gi-row">

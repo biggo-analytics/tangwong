@@ -39,7 +39,7 @@ function ReviewDialog({ house, sum, close }: Props & { close: () => void }) {
       setText(data.text);
       setStale(false);
     } catch {
-      setError('โหลดร่างไม่ได้ ตรวจว่าคุณยังอยู่ในห้องและรอบนี้ยังไม่ได้ส่ง');
+      setError('โหลดร่างไม่ได้ เช็กว่ายังอยู่ในห้องและยังไม่ได้ส่งสรุปรอบนี้');
     } finally {
       setBusy(null);
     }
@@ -62,8 +62,8 @@ function ReviewDialog({ house, sum, close }: Props & { close: () => void }) {
       setStale(true);
       setError(
         e instanceof ApiError && e.code === 'standup_changed'
-          ? 'ข้อมูลรอบนี้เปลี่ยนแล้ว คัดลอกส่วนที่แก้ไว้ก่อนโหลดร่างใหม่'
-          : 'ยืนยันการส่งไม่ได้ ตรวจสถานะบนการ์ดและใน Slack ก่อนลองอีกครั้ง',
+          ? 'ข้อมูลรอบนี้เปลี่ยนแล้ว คัดลอกส่วนที่แก้ก่อนโหลดร่างใหม่'
+          : 'ยืนยันการส่งไม่ได้ เช็กการ์ดสรุปและ Slack ก่อนลองใหม่',
       );
     } finally {
       setBusy(null);
@@ -90,9 +90,9 @@ function ReviewDialog({ house, sum, close }: Props & { close: () => void }) {
               <>
                 <small>
                   {draft.clips
-                    ? `คัดจากบทถอดเสียง ${draft.clips} ช่วงของผู้พูด ${draft.speakers} คนตามคำสำคัญ ตรวจชื่อและเนื้อหาก่อนส่ง`
-                    : 'ยังไม่มีช่วงคำพูดที่คัดได้ หากเพิ่งจบรอบ คลิปเสียงอาจยังถอดไม่เสร็จ ลองโหลดร่างใหม่'}
-                  {draft.partial && ' · ข้อมูลไม่ครบ ใช้คำพูด 3,000 ช่วงแรกเท่านั้น'}
+                    ? `คัดตามคำสำคัญจากบทถอดเสียง ${draft.clips} ช่วง ผู้พูด ${draft.speakers} คน ตรวจชื่อและเนื้อหาก่อนส่ง`
+                    : 'ยังไม่มีคำพูดที่คัดไว้ หากเพิ่งจบรอบ ระบบอาจยังถอดเสียงอยู่ ลองโหลดร่างใหม่'}
+                  {draft.partial && ' · ใช้เฉพาะ 3,000 ช่วงแรก ข้อมูลจึงไม่ครบ'}
                 </small>
                 <label>
                   ข้อความที่จะส่งไป Slack
@@ -111,13 +111,13 @@ function ReviewDialog({ house, sum, close }: Props & { close: () => void }) {
             )}
             <small>
               {confirm
-                ? 'ทุกคนในช่อง Slack ของทีมจะเห็นข้อความนี้ รวมถึงคนที่ไม่ได้อยู่ในบ้าน เมื่อส่งแล้วจะส่งรอบนี้ซ้ำไม่ได้'
-                : 'ลบข้อมูลที่ไม่ต้องการแชร์ได้ ร่างที่แก้จะหายเมื่อปิดหน้าต่างนี้'}
+                ? 'ทุกคนในช่อง Slack จะเห็นข้อความนี้ รวมถึงคนนอกบ้าน ส่งสรุปรอบนี้ได้ครั้งเดียว'
+                : 'ลบส่วนที่ไม่อยากแชร์ได้ ปิดหน้าต่างแล้วร่างที่แก้จะหาย'}
             </small>
           </>
         )}
-        {!connected && <small role="status">กำลังรอเชื่อมต่อห้องประชุม</small>}
-        {busy && <small role="status">{busy === 'loading' ? 'กำลังโหลดร่าง…' : 'กำลังขอส่งสรุป…'}</small>}
+        {!connected && <small role="status">กำลังเชื่อมต่อห้องประชุม</small>}
+        {busy && <small role="status">{busy === 'loading' ? 'กำลังโหลดร่าง…' : 'กำลังส่งคำขอ…'}</small>}
         {error && <small role="alert">{error}</small>}
         <div class="su-acts">
           {confirm ? (

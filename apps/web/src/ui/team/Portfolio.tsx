@@ -74,7 +74,7 @@ export function Portfolio({ house, view, switchTo }: PortfolioProps) {
       <summary>ภาพรวมข้ามโครงการ</summary>
       {open && (
         <div class="th-stack">
-          <small>เฉพาะห้องที่คุณมีสิทธิ์และเปิดงานกับภาพรวม เรียงตามงานเกินกำหนดและงานติดปัญหา</small>
+          <small>เฉพาะห้องที่คุณดูได้และเปิดงานกับภาพรวม เรียงตามงานเกินกำหนดและงานติดปัญหา</small>
           {error ? (
             <button type="button" class="th-btn" onClick={reload}>
               โหลดใหม่

@@ -7,7 +7,7 @@ import type { World } from '../world/engine';
 
 /** What the copy button says when it cannot copy. */
 export const copyRefusal = (r: 'nospot' | 'full' | 'denied') =>
-  r === 'nospot' ? 'ข้าง ๆ ไม่มีที่ว่างพอให้วางสำเนา' : r === 'full' ? 'ของแต่งเต็มแล้ว ทำสำเนาเพิ่มไม่ได้' : 'ทำสำเนาชิ้นนี้ไม่ได้';
+  r === 'nospot' ? 'ที่ว่างข้าง ๆ ไม่พอวางสำเนา' : r === 'full' ? 'ของแต่งเต็มแล้ว ทำสำเนาเพิ่มไม่ได้' : 'ทำสำเนาชิ้นนี้ไม่ได้';
 
 /** The bar at the top of the map while a piece is being moved. */
 export function MoveBar({ world }: { world: World }) {

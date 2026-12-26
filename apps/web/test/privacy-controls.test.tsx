@@ -133,6 +133,7 @@ it.each([
   localStorage.setItem('tw-label', 'keep');
   await mount();
   expect(host.querySelector('.erase-all')?.textContent).toContain('ก่อนลบบัญชี');
+  expect(host.querySelector('.erase-all')?.textContent).toContain('ข้อมูลที่ลบแล้วกู้คืนไม่ได้');
   await confirm();
   expect(toasts.value.at(-1)?.text).toContain(message);
   expect(api.deleteAccount).not.toHaveBeenCalled();

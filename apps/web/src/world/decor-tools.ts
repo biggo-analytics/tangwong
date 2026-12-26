@@ -53,7 +53,7 @@ export function undoDelete(house: HouseSession, blocked: number[] = []): void {
 /** The house's answer to delMany / undo: a short toast when something did not go through. */
 export function decorResultToast(m: { op: 'delMany' | 'undo'; done: number[]; skipped: number[] }): void {
   if (m.op === 'undo') {
-    if (m.skipped.length) toast(`กู้คืน ${m.done.length} ชิ้น · ${m.skipped.length} ชิ้นที่เดิมมีของอื่นอยู่แล้วหรือเต็มเพดาน`);
+    if (m.skipped.length) toast(`กู้คืน ${m.done.length} ชิ้น · ${m.skipped.length} ชิ้นวางคืนไม่ได้ เพราะที่เดิมไม่ว่างหรือของเต็มแล้ว`);
     else if (m.done.length > 1) toast(`กู้คืน ${m.done.length} ชิ้นแล้ว`);
     return;
   }

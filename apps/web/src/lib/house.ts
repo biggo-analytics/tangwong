@@ -1934,8 +1934,8 @@ export class HouseSession {
       }
       case 'error':
         this.lastError.value = m.code;
-        if (m.code === 'too_many_reminds') toast('ตั้งเตือนได้สูงสุด 50 รายการ ยกเลิกรายการเก่าในกระดิ่งก่อน', 3500);
-        if (m.code === 'bad_remind_time') toast('ตั้งเตือนได้เฉพาะเวลาข้างหน้า ไม่เกิน 30 วัน', 3500);
+        if (m.code === 'too_many_reminds') toast('ตั้งเตือนครบ 50 รายการแล้ว ยกเลิกรายการเก่าที่กระดิ่ง', 3500);
+        if (m.code === 'bad_remind_time') toast('เลือกเวลาในอนาคตไม่เกิน 30 วัน', 3500);
         if (m.code === 'poke_wait' || m.code === 'no_target') this.onPokeError?.(m.code, m.reason);
         if (m.code === 'invite_wait' || m.code === 'no_target' || m.code === 'no_table')
           this.onInviteError?.(m.code, m.reason);

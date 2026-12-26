@@ -578,7 +578,7 @@ function AddBox({ music, houseId, searchOn }: { music: MusicPlayer; houseId: str
     if (!picked) return;
     setText(`https://youtu.be/${picked}`);
     setFound(null);
-    setNote('เลือกเพลงจากในวิดีโอไว้ให้แล้ว กด "+ เพิ่มเข้าคิว" ถ้าอยากฟังต่อ');
+    setNote('เลือกเพลงจากวิดีโอแล้ว กด “+ เพิ่มเข้าคิว” เพื่อฟังต่อ');
     music.picked.value = '';
     input.current?.focus();
   }, [picked]);
@@ -606,9 +606,9 @@ function AddBox({ music, houseId, searchOn }: { music: MusicPlayer; houseId: str
           .map((v) => ({ vid: v.vid, title: v.title, channel: v.channel, ...(v.dur ? { dur: v.dur } : {}) })),
       });
     toast(
-      songs.length > room && room > 0
-        ? `เพิ่มเข้าคิว ${songs.length} เพลง (คิวรับได้ไม่ครบ 100 เพลง)`
-        : `เพิ่มเข้าคิวแล้ว ${songs.length} เพลง`,
+      songs.length > room
+        ? `กำลังเพิ่มเพลงเท่าที่ว่างในคิว (สูงสุด ${MUSIC_MAX_QUEUE} เพลง)`
+        : `กำลังเพิ่ม ${songs.length} เพลงเข้าคิว`,
       2800,
     );
   };
@@ -686,7 +686,7 @@ function AddBox({ music, houseId, searchOn }: { music: MusicPlayer; houseId: str
             ))}
           </ul>
         ))}
-      {searchOn && <p class="mu-hint">วางลิงก์เพลงหรือเพลย์ลิสต์ YouTube ก็ได้ ระบบจะดึงชื่อเพลงมาให้</p>}
+      {searchOn && <p class="mu-hint">วางลิงก์เพลงหรือเพลย์ลิสต์ YouTube ระบบจะหาชื่อเพลงให้</p>}
     </>
   );
 }
@@ -746,7 +746,7 @@ export function MusicPanel({ music, houseId }: { music: MusicPlayer; houseId: st
         {track ? (
           <>
             <Thumb vid={track.vid} class="big" />
-            <p>{mine ? 'กำลังเปิดวิดีโอ…' : 'ยังไม่ได้ฟัง กด "ฟังด้วย" เพื่อเปิดวิดีโอและเสียง'}</p>
+            <p>{mine ? 'กำลังเปิดวิดีโอ…' : 'กด “ฟังด้วย” เพื่อเปิดวิดีโอและเสียง'}</p>
           </>
         ) : (
           <p>ยังไม่มีเพลงในคิว เพิ่มเพลงด้านล่างได้เลย</p>
@@ -860,7 +860,7 @@ export function MusicPanel({ music, houseId }: { music: MusicPlayer; houseId: st
             checked={!!st?.auto}
             onChange={(e) => send(music, { t: 'music.auto', on: (e.target as HTMLInputElement).checked })}
           />
-          <span>คิวหมดแล้วเพิ่มเพลงที่คล้ายกันต่อเอง</span>
+          <span>เล่นเพลงคล้ายกันต่อเมื่อหมดคิว</span>
         </label>
       )}
       <div class="mu-qh">

@@ -21,7 +21,7 @@ import { VoiceDraft } from './VoiceDraft';
 type Common = { house: HouseSession; members: WorkPerson[]; media?: LocalMedia };
 export type DailyWorkProps = Common & { zone?: string; draft?: { title: string; blocker: string }; requests?: boolean };
 export type LinkProps = { house: HouseSession; id: string };
-const offline = 'ยังยืนยันกับเซิร์ฟเวอร์ไม่ได้ ตรวจการเชื่อมต่อและโหลดใหม่';
+const offline = 'ยังยืนยันผลไม่ได้ เช็กการเชื่อมต่อแล้วโหลดใหม่';
 const ask = (house: HouseSession, action: WorkAction) => house.ask<'work'>({ t: 'work', action });
 const ownWork = (i: WorkItem, uid: string) =>
   [i.owner.uid, i.target?.uid, i.helper?.uid, i.handoff?.target.uid].includes(uid);
@@ -35,7 +35,7 @@ async function copy(text: string) {
     await navigator.clipboard.writeText(text);
     toast('คัดลอกแล้ว');
   } catch {
-    toast('คัดลอกไม่ได้ เลือกข้อความแล้วคัดลอกเอง');
+    toast('คัดลอกไม่ได้ ลองเลือกข้อความแล้วคัดลอกเอง');
   }
 }
 
@@ -175,7 +175,7 @@ function Due({
       </label>
       {value && (
         <label>
-          เวลาส่ง (ไทย)
+          เวลาส่ง (เวลาไทย)
           <input type="time" value={time} onInput={(e) => setTime(e.currentTarget.value)} />
         </label>
       )}
@@ -237,7 +237,7 @@ function Create({
       {title.length > 140 && <small role="alert">ย่อให้เหลือ 140 ตัวอักษรก่อนบันทึก</small>}
       {!incident && <Due value={due} set={setDue} time={dueTime} setTime={setTime} />}
       <Text name={incident ? 'อาการและผลกระทบ' : 'อุปสรรคตอนเริ่ม'} value={blocker} set={setBlocker} required={incident} />
-      <small>เมื่อยืนยัน สมาชิกทั้งบ้านเห็นงานและประวัติ</small>
+      <small>เมื่อยืนยัน ทุกคนในบ้านจะเห็นงานและประวัติ</small>
       {error && <span role="alert">{error}</span>}
       <div class="dw-line">
         <button
@@ -301,7 +301,7 @@ function Edit({
       }}
     >
       {house.viewOf(item.zone)?.slackDaily && (
-        <small>รายละเอียดงานนี้ ปัญหา คำขอช่วยและข้อมูลส่งต่ออาจอยู่ในสรุปที่ผู้เริ่ม Daily ตรวจและยืนยันส่งไป Slack</small>
+        <small>ผู้เริ่ม Daily อาจรวมงานนี้ ปัญหา คำขอให้ช่วย และข้อมูลส่งต่อในสรุปที่ตรวจแล้วส่งไป Slack</small>
       )}
       {report ? (
         <>
@@ -331,7 +331,7 @@ function Edit({
             </>
           )}
           {!incident && <Due value={due} set={setDue} time={dueTime} setTime={setTime} />}
-          {done && (item.help || item.handoff) && <small>เมื่อปิดงาน คำขอช่วยและคำขอส่งต่อจะปิดด้วย</small>}
+          {done && (item.help || item.handoff) && <small>ปิดงานแล้ว คำขอให้ช่วยและคำขอส่งต่อจะปิดด้วย</small>}
         </>
       ) : (
         <>
@@ -348,7 +348,7 @@ function Edit({
                 ))}
             </select>
           </label>
-          {sending && <small>ผู้รับจะเห็นงานค้าง ผลล่าสุด ปัญหา และกำหนดส่ง คุณยังรับผิดชอบจนกว่าอีกฝ่ายจะกดรับ</small>}
+          {sending && <small>ผู้รับจะเห็นงานค้าง ผลล่าสุด ปัญหา และกำหนดส่ง คุณยังรับผิดชอบจนกว่าเขาจะกดรับ</small>}
           <Text name={sending ? 'ขั้นตอนต่อไปและลิงก์เอกสาร' : 'เรื่องที่ต้องการให้ช่วย'} value={note} set={setNote} required />
         </>
       )}
@@ -364,7 +364,7 @@ function Edit({
           }}
         />
       )}
-      {changed && <span role="alert">มีคนอัปเดตงานนี้แล้ว คัดลอกร่างที่ต้องการแล้วเปิดฟอร์มใหม่</span>}
+      {changed && <span role="alert">งานนี้มีอัปเดตใหม่ คัดลอกร่างไว้แล้วเปิดฟอร์มอีกครั้ง</span>}
       {error && <span role="alert">{error}</span>}
       <div class="dw-line">
         <button class="btn primary sm" type="submit" disabled={busy || invalid || changed}>
@@ -397,7 +397,7 @@ function History({ house, item }: { house: HouseSession; item: WorkItem }) {
   if (!events) return <small>{error || 'กำลังโหลด…'}</small>;
   return (
     <section class="dw-history">
-      <small>แผนตั้งต้นและความเคลื่อนไหวล่าสุดไม่เกิน 30 รายการ</small>
+      <small>แผนเริ่มต้นและประวัติล่าสุดสูงสุด 30 รายการ</small>
       {events.map((e) => (
         <p key={e.item.revision}>{eventLine(e)}</p>
       ))}
@@ -408,7 +408,7 @@ function History({ house, item }: { house: HouseSession; item: WorkItem }) {
               ร่างรายงานเหตุขัดข้อง
               <textarea rows={10} value={draft} onInput={(e) => setDraft(e.currentTarget.value)} />
             </label>
-            <small>ตรวจทานก่อนคัดลอก ร่างแก้ไขอยู่ในหน้านี้เท่านั้น</small>
+            <small>ตรวจร่างก่อนคัดลอก ส่วนที่แก้จะอยู่ในหน้านี้เท่านั้น</small>
             <button type="button" class="btn sm" disabled={!draft} onClick={() => copy(draft)}>
               คัดลอกรายงาน
             </button>
@@ -567,7 +567,7 @@ function Memory({ house, today, media }: { house: HouseSession; today: string; m
   }, [house]);
   async function find() {
     const parsed = workQuery(input, today);
-    if (!parsed.q || parsed.q.split(' ').length > 8) return fail('ระบุชื่อปัญหาหรือคำสำคัญ 1 ถึง 8 คำ เช่น iOS');
+    if (!parsed.q || parsed.q.split(' ').length > 8) return fail('ใส่ชื่อปัญหาหรือคำค้น 1–8 คำ เช่น iOS');
     const period = parsed.month || month;
     const id = ++seq.current;
     wait(true);
@@ -584,7 +584,7 @@ function Memory({ house, today, media }: { house: HouseSession; today: string; m
   return (
     <section class="dw-search" aria-label="ผลการค้นหาความจำออฟฟิศ">
       <b>ความจำออฟฟิศ</b>
-      <small>ค้นงานและประวัติที่แชร์ทั้งบ้าน แสดงผลล่าสุดสูงสุด 40 งาน</small>
+      <small>ค้นงานและประวัติที่แชร์ทั้งบ้าน แสดง 40 งานล่าสุด</small>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -749,7 +749,7 @@ export function DailyWork(props: DailyWorkProps) {
               ? 'ยังไม่มีคำขอช่วยจากงาน'
               : zone
                 ? 'ยังไม่มีงานในมุมมองนี้'
-                : 'ยังไม่มีงานในมุมมองนี้ เพิ่มแผนได้ที่ห้องประชุม → สแตนด์อัป → ติดตามงาน'}
+                : 'ยังไม่มีงาน เพิ่มแผนได้ที่ห้องประชุม → สแตนด์อัป → ติดตามงาน'}
           </small>
         ))}
       {list.slice(0, limit).map((item) => (
