@@ -32,10 +32,29 @@ struct Site {
         owns(url) && route(url).matches(#"/(?:(?:privacy|pricing|updates)/?|h/[a-z0-9]{10}/?)?"#)
     }
 
+    func isHouse(_ url: URL) -> Bool {
+        owns(url) && route(url).matches(#"/h/[a-z0-9]{10}/?"#)
+    }
+
+    /// A pasted link may open a house, an invitation, a message or a task. The server checks membership.
+    func houseLink(_ text: String) -> URL? {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.utf8.count <= 256, let url = URL(string: value), isHouse(url),
+              url.fragment == nil, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return nil }
+        guard let query = parts.percentEncodedQuery else { return url }
+        if query.matches(#"invite=[0-9]{9,11}\.[A-Za-z0-9_-]{43}"#) ||
+            query.matches(#"task=[0-9]{1,12}\.[0-9]{1,12}"#) ||
+            query.matches(#"m=(?:c[0-9]{1,9}|d[A-Za-z0-9_]{1,64}-[A-Za-z0-9_]{1,64})-[0-9]{1,12}"#) {
+            return url
+        }
+        return nil
+    }
+
     func permitsCapture(mainFrame: Bool, scheme: String, host: String, port: Int, page: URL?) -> Bool {
         guard mainFrame, scheme == "https", host == self.host, port == 0 || port == 443,
-              let page, owns(page) else { return false }
-        return route(page).matches(#"/h/[a-z0-9]{10}/?"#)
+              let page else { return false }
+        return isHouse(page)
     }
 
     func isAttachment(_ url: URL) -> Bool {

@@ -6,6 +6,8 @@ import WebKit
 final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let site: Site
     let webView: WKWebView
+    // A provisional failure can leave webView.url pointing at the previous document.
+    private var pendingPage: URL?
     #if os(macOS)
     let reminders = DeviceReminders()
     #endif
@@ -30,11 +32,17 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         // Keep incoming meeting sound and signalling alive when the window is minimized.
         config.preferences.inactiveSchedulingPolicy = .none
         config.mediaTypesRequiringUserActionForPlayback = [.video]
+        #if MAC_INTERNAL
+        if MacSmoke.enabled { MacSmoke.isolate(config) }
+        #endif
         #endif
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
         webView.navigationDelegate = self
         webView.uiDelegate = self
+        #if MAC_INTERNAL
+        if MacSmoke.enabled { return } // The test suspends playback before the first request.
+        #endif
         #if os(macOS)
         reminders.observe(webView)
         #endif
@@ -43,15 +51,29 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     }
 
     func reload() {
+        let current = webView.url.flatMap { site.isPage($0) ? $0 : nil }
+        open(((loading || offline) ? pendingPage : nil) ?? current ?? site.home)
+    }
+
+    func open(_ url: URL) {
         guard !signingIn else { return }
+        load(url)
+    }
+
+    private func load(_ url: URL) {
+        guard site.isPage(url) else { return }
+        pendingPage = url
         loading = true
         offline = false
-        if let url = webView.url, site.isPage(url) {
-            webView.load(URLRequest(url: url))
-        } else {
-            webView.load(URLRequest(url: site.home))
-        }
+        webView.load(URLRequest(url: url, timeoutInterval: 30))
     }
+
+    #if os(macOS)
+    var shouldConfirmLeaving: Bool {
+        webView.microphoneCaptureState != .none || webView.cameraCaptureState != .none ||
+            (!offline && webView.url.map(site.isHouse) == true)
+    }
+    #endif
 
     private func authenticate(_ signIn: Site.SignIn) {
         guard !signingIn, let window = webView.window else { return }
@@ -62,7 +84,7 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
             do {
                 let login = AppleLogin(site: site, store: store, anchor: window)
                 let destination = try await login.run(signIn)
-                webView.load(URLRequest(url: destination))
+                load(destination)
             } catch is CancellationError {
                 return
             } catch {
@@ -78,10 +100,16 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         }
         guard action.sourceFrame.isMainFrame else { return .cancel }
         if site.isPage(url) {
-            if action.targetFrame != nil { return .allow }
-            webView.load(URLRequest(url: url))
+            if action.targetFrame != nil {
+                if url.fragment == nil { pendingPage = url }
+                return .allow
+            }
+            open(url)
             return .cancel
         }
+        #if MAC_INTERNAL
+        if MacSmoke.enabled { return .cancel }
+        #endif
         guard action.navigationType == .linkActivated else { return .cancel }
         if let signIn = site.signIn(url) {
             authenticate(signIn)
@@ -101,6 +129,9 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
 
     func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
                  initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
+        #if MAC_INTERNAL
+        if MacSmoke.enabled { return .deny }
+        #endif
         let trusted = webView === self.webView && site.permitsCapture(
             mainFrame: frame.isMainFrame, scheme: origin.protocol, host: origin.host, port: origin.port,
             page: webView.url
@@ -126,7 +157,7 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         guard let http = response.response as? HTTPURLResponse,
               let url = http.url, site.isPage(url), (200...299).contains(http.statusCode),
               http.mimeType == "text/html" else {
-            offline = true
+            showFailure()
             return .cancel
         }
         return .allow
@@ -141,6 +172,7 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         download.delegate = transfer
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        pendingPage = nil
         loading = false
         offline = false
     }
@@ -158,10 +190,15 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         // WebKit also reports deliberate cancellations and conversions to downloads as navigation errors.
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
         if e.domain == "WebKitErrorDomain" && e.code == 102 { return }
-        offline = true
+        showFailure()
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        showFailure()
+    }
+
+    private func showFailure() {
+        loading = false
         offline = true
     }
 }

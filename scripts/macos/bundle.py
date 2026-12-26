@@ -70,23 +70,30 @@ def metadata():
         entitlements["com.apple.security.temporary-exception.mach-lookup.global-name"] = [
             info["CFBundleIdentifier"] + suffix for suffix in ("-spks", "-spki")
         ]
+    else:
+        info["TangWongInternalSmoke"] = True
     (bundle / "Info.plist").write_bytes(plistlib.dumps(info))
     (work / "mac.entitlements").write_bytes(plistlib.dumps(entitlements))
 
 
 def compile_app():
     options = []
+    sources = sorted(source.glob("*.swift"))
     if updates:
         options = ["-D", "MAC_UPDATER", "-F", sparkle, "-framework", "Sparkle",
                    "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"]
         run("ditto", sparkle / "Sparkle.framework", bundle / "Frameworks/Sparkle.framework")
         shutil.copyfile(sparkle / "LICENSE", resources / "Sparkle-LICENSE.txt")
+    else:
+        # Only the ad-hoc build includes the read-only, silent smoke command.
+        options = ["-D", "MAC_INTERNAL"]
+        sources.append(Path("scripts/macos/MacSmoke.swift"))
     parts = []
     for arch in ("arm64", "x86_64"):
         parts.append(work / arch)
         run("xcrun", "swiftc", "-parse-as-library", "-swift-version", "5", "-O", "-whole-module-optimization",
             "-target", arch + "-apple-macosx" + setting("MACOSX_DEPLOYMENT_TARGET"),
-            *options, *sorted(source.glob("*.swift")), "-o", parts[-1])
+            *options, *sources, "-o", parts[-1])
     run("xcrun", "lipo", "-create", *parts, "-output", binary)
     if set(subprocess.check_output(["xcrun", "lipo", "-archs", binary], text=True).split()) != {"arm64", "x86_64"}:
         raise ValueError("Expected a Universal 2 binary")

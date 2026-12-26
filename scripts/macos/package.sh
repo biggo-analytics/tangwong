@@ -62,6 +62,16 @@ verify_app() {
   codesign --verify --strict --deep --all-architectures "$1"
   test -s "$1/Contents/Resources/AppIcon.icns"
   test ! -e "$1/Contents/Resources/LocalProbe.html"
+  if [[ "$mode" == internal ]]; then
+    test "$(plutil -extract TangWongInternalSmoke raw "$1/Contents/Info.plist")" = true
+    test ! -e "$1/Contents/Frameworks/Sparkle.framework"
+  else
+    if plutil -extract TangWongInternalSmoke raw "$1/Contents/Info.plist" >/dev/null 2>&1; then
+      echo "Internal smoke command must not ship in a release" >&2
+      return 1
+    fi
+    test -s "$1/Contents/Frameworks/Sparkle.framework/Sparkle"
+  fi
   test "$(plutil -extract TangWongHost raw "$1/Contents/Info.plist")" = tangwong.biggo-analytics.dev
   codesign -d --entitlements - --xml "$1" >"$work/signed.plist" 2>/dev/null
   "$py" - "$work/signed.plist" "$work/mac.entitlements" <<'PY'
