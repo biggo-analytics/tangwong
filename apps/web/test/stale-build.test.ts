@@ -31,7 +31,7 @@ describe('stale build notice', () => {
   });
 });
 
-describe('release updates only show the notice', () => {
+describe('release updates', () => {
   const build = 1_797_580_000_000;
   const next = build + 1;
   const response = (build: unknown) => Response.json({ build });
@@ -43,10 +43,103 @@ describe('release updates only show the notice', () => {
   });
   afterEach(() => {
     stop();
+    document.querySelector('main[data-update-test]')?.remove();
+    sessionStorage.removeItem('tw-auto-build');
     staleBusy.value = staleHidden.value = staleBuild.value = false;
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+
+  function appleHome() {
+    vi.stubGlobal('navigator', { userAgent: 'AppleWebKit TangWongApple/1', onLine: true });
+    const reload = vi.fn();
+    vi.stubGlobal('location', { pathname: '/', search: '', hash: '', reload });
+    const main = document.createElement('main');
+    main.dataset.updateTest = '1';
+    main.className = 'welcome';
+    document.body.append(main);
+    const request = vi.fn().mockImplementation(async () => response(next));
+    vi.stubGlobal('fetch', request);
+    return { reload, main, request };
+  }
+
+  it('refreshes an untouched Apple home once per release, including after a stale response', async () => {
+    const { reload, request } = appleHome();
+    request.mockResolvedValueOnce(response(build));
+    stop = watchReleases(build);
+    await vi.advanceTimersByTimeAsync(9999);
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reload).toHaveBeenCalledOnce();
+    stop();
+    stop = watchReleases(build);
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(reload).toHaveBeenCalledOnce();
+    request.mockResolvedValueOnce(response(next + 1));
+    dispatchEvent(new Event('tw:active'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('sleeps in the background and coalesces simultaneous Apple resume events', async () => {
+    const { reload, request } = appleHome();
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    stop = watchReleases(build);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(request).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    dispatchEvent(new Event('tw:active'));
+    dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(request).toHaveBeenCalledOnce();
+    expect(reload).toHaveBeenCalledOnce();
+    stop();
+    dispatchEvent(new Event('tw:active'));
+    expect(request).toHaveBeenCalledOnce();
+  });
+
+  it.each(['input', 'change', 'sign-in', 'modal', 'house', 'call', 'storage'])(
+    'keeps an Apple page with %s intact and offers the update',
+    async (reason) => {
+      const { reload, main } = appleHome();
+      stop = watchReleases(build);
+      if (reason === 'sign-in') {
+        const a = document.createElement('a');
+        a.href = '/api/auth/google/start?next=/';
+        a.onclick = (e) => e.preventDefault();
+        main.append(a);
+        a.click();
+      } else if (reason === 'modal') {
+        const dialog = document.createElement('div');
+        dialog.setAttribute('role', 'dialog');
+        main.append(dialog);
+      } else if (reason === 'house') location.pathname = '/h/abcde12345';
+      else if (reason === 'call') staleBusy.value = true;
+      else if (reason === 'storage') {
+        vi.stubGlobal('sessionStorage', {
+          getItem: () => null,
+          removeItem: vi.fn(),
+          setItem: () => {
+            throw Error();
+          },
+        });
+      } else main.dispatchEvent(new Event(reason, { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(10000);
+      expect(staleBuild.value).toBe(true);
+      expect(reload).not.toHaveBeenCalled();
+    },
+  );
+
+  it('respects a dismissed Apple update while the same release is pending', async () => {
+    const { reload } = appleHome();
+    staleBusy.value = true;
+    stop = watchReleases(build);
+    await vi.advanceTimersByTimeAsync(0);
+    staleHidden.value = true;
+    staleBusy.value = false;
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it('raises the bar on a new build, even if the chunk hint was hidden, and never reloads the page', async () => {

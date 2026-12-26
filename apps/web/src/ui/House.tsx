@@ -441,13 +441,6 @@ function HouseShell({ view }: { view: HouseView }) {
     rt.callOpenedMic = true;
     void media.setMic(true);
   };
-  // while a call is on, the new-version notice does not offer an instant reload
-  useEffect(() => {
-    staleBusy.value = inCall.value;
-    return () => {
-      staleBusy.value = false;
-    };
-  }, [inCall.value]);
   const callOpen = useSignal(false);
   /** How we sit in the meeting room: the full-screen meeting, or on the map with a panel beside it. */
   const meetMode = useSignal<MeetMode>(storeGet<MeetMode>('tw-meet-mode', 'online'));
@@ -859,6 +852,7 @@ function HouseShell({ view }: { view: HouseView }) {
       mesh.resumeAudio();
     };
     addEventListener('focus', onFocus);
+    addEventListener('tw:active', onFocus);
     // the saved levels of the game, effect and alert sounds
     const stopMixer = bindSfx(A.SFX);
     const stopUnlock = armAudioUnlock(A.SFX);
@@ -869,6 +863,7 @@ function HouseShell({ view }: { view: HouseView }) {
       clearInterval(iceTimer);
       stopCheck();
       removeEventListener('focus', onFocus);
+      removeEventListener('tw:active', onFocus);
       removeEventListener('pointerdown', unlock);
       document.removeEventListener('visibilitychange', onVisible);
       removeEventListener('online', onReturn);
@@ -1788,6 +1783,21 @@ function HouseShell({ view }: { view: HouseView }) {
     mesh.resumeAudio();
   };
   const callBig = callOpen.value;
+  const liveSession = !!(
+    inMeeting ||
+    inCall.value ||
+    pair.value ||
+    myGrpId ||
+    media.mic.value ||
+    media.cam.value ||
+    media.share.value
+  );
+  useLayoutEffect(() => {
+    staleBusy.value = liveSession;
+    return () => {
+      staleBusy.value = false;
+    };
+  }, [liveSession]);
   const quiet = inMeeting || focus.value || callBig || inCall.value || status.value === 'meeting';
   useEffect(() => {
     const over =

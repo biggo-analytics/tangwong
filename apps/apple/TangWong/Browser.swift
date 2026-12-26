@@ -46,7 +46,9 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         #if os(macOS)
         reminders.observe(webView)
         #endif
+        #if os(macOS)
         webView.allowsBackForwardNavigationGestures = true
+        #endif
         reload()
     }
 
@@ -65,15 +67,20 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         pendingPage = url
         loading = true
         offline = false
-        webView.load(URLRequest(url: url, timeoutInterval: 30))
+        // Revalidate the small navigation document without discarding hashed assets or session cookies.
+        webView.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30))
     }
 
-    #if os(macOS)
+    func becameActive() {
+        guard !loading, !signingIn, !offline, webView.url.map(site.isPage) == true else { return }
+        // One-way hint only. The web client verifies the build and protects calls and drafts.
+        webView.evaluateJavaScript("window.dispatchEvent(new Event('tw:active'))", completionHandler: nil)
+    }
+
     var shouldConfirmLeaving: Bool {
         webView.microphoneCaptureState != .none || webView.cameraCaptureState != .none ||
             (!offline && webView.url.map(site.isHouse) == true)
     }
-    #endif
 
     private func authenticate(_ signIn: Site.SignIn) {
         guard !signingIn, let window = webView.window else { return }

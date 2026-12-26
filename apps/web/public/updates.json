@@ -1,5 +1,18 @@
 [
   {
+    "id": "apple-app-links-and-web-refresh",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เปิดลิงก์บ้านและรับเวอร์ชันใหม่ในแอปตั้งวง",
+      "บน Mac และ iPhone กดปุ่มรูปโซ่เพื่อเปิดลิงก์ชวน ข้อความ หรืองาน หน้าแรกจะอัปเดตเองเมื่อไม่มีงานค้าง ถ้าอยู่ในบ้านจะมีแถบแจ้งเตือนให้เลือกโหลดใหม่เมื่อพร้อม"
+    ],
+    "en": [
+      "Open house links and get web updates in the Apple apps",
+      "Use the link button on Mac or iPhone to open invitations, messages and tasks. An untouched home screen refreshes automatically. In a house, a banner lets you reload when ready."
+    ]
+  },
+  {
     "id": "clearer-thai-prompts",
     "day": null,
     "kind": "improved",

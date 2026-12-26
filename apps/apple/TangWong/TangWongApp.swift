@@ -95,6 +95,14 @@ private struct MainView: View {
             }
             #endif
         }
+        #if os(iOS)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            AppleNavigation(browser: browser)
+        }
+        .onChange(of: phase) { next in
+            if next == .active { browser.becameActive() }
+        }
+        #endif
         .alert("ตั้งวง", isPresented: Binding(
             get: { browser.message != nil },
             set: { if !$0 { browser.message = nil } }
@@ -115,10 +123,11 @@ private struct MainView: View {
         #endif
         .onChange(of: phase, initial: true) { _, next in
             browser.reminders.setAway(next != .active)
+            if next == .active { browser.becameActive() }
         }
         .onDisappear { browser.reminders.setAway(false) }
         .toolbar {
-            MacNavigation(browser: browser)
+            AppleNavigation(browser: browser)
             ReminderButton(reminders: browser.reminders)
         }
         #endif
@@ -130,8 +139,9 @@ private final class MacLifetime: NSObject, NSApplicationDelegate {
     // Minimizing keeps the meeting alive. Closing the single window ends it, including capture.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
+#endif
 
-private struct MacNavigation: View {
+private struct AppleNavigation: View {
     @ObservedObject var browser: Browser
     @ViewState private var showingLink = false
     @ViewState private var pending: URL?
@@ -151,39 +161,69 @@ private struct MacNavigation: View {
         pending = nil
     }
 
+    @ViewBuilder private var controls: some View {
+        #if os(macOS)
+        ControlGroup { buttons }
+        #else
+        HStack(spacing: 4) { buttons }
+            .font(.body.weight(.medium))
+            .padding(.horizontal, 8)
+            .background(.bar)
+            .overlay(alignment: .bottom) { Divider() }
+        #endif
+    }
+
+    @ViewBuilder private var buttons: some View {
+        Button { request(browser.site.home) } label: {
+            Label("หน้าหลัก", systemImage: "house")
+                #if os(iOS)
+                .labelStyle(.iconOnly).frame(width: 44, height: 44)
+                #endif
+        }
+        .help("กลับหน้าหลัก")
+        .keyboardShortcut("h", modifiers: [.command, .shift])
+        #if os(iOS)
+        Text("ตั้งวง").font(.headline).lineLimit(1)
+        Spacer(minLength: 4)
+        #endif
+        Button {
+            pending = nil
+            showingLink = true
+        } label: {
+            Label("เปิดลิงก์บ้าน", systemImage: "link")
+                #if os(iOS)
+                .labelStyle(.iconOnly).frame(width: 44, height: 44)
+                #endif
+        }
+        .help("เปิดลิงก์บ้าน ข้อความ หรืองาน (⌘L)")
+        .keyboardShortcut("l", modifiers: .command)
+        Button { request(nil) } label: {
+            Label("โหลดใหม่", systemImage: "arrow.clockwise")
+                #if os(iOS)
+                .labelStyle(.iconOnly).frame(width: 44, height: 44)
+                #endif
+        }
+        .help("โหลดใหม่ (⌘R)")
+        .keyboardShortcut("r", modifiers: .command)
+    }
+
     var body: some View {
-        ControlGroup {
-            Button { request(browser.site.home) } label: {
-                Label("หน้าหลัก", systemImage: "house")
+        controls
+            .disabled(browser.signingIn || browser.saveAs)
+            .sheet(isPresented: $showingLink, onDismiss: {
+                if let pending { request(pending) }
+            }) {
+                HouseLinkSheet(site: browser.site) { url in
+                    pending = url
+                    showingLink = false
+                }
             }
-            .help("กลับหน้าหลัก")
-            .keyboardShortcut("h", modifiers: [.command, .shift])
-            Button { pending = nil; showingLink = true } label: {
-                Label("เปิดลิงก์บ้าน", systemImage: "link")
+            .alert(pending == nil ? "โหลดหน้านี้ใหม่ไหม" : "ออกจากบ้านนี้ไหม", isPresented: $confirming) {
+                Button("ยกเลิก", role: .cancel) { pending = nil }
+                Button(pending == nil ? "โหลดใหม่" : "ออกจากบ้าน", role: .destructive, action: proceed)
+            } message: {
+                Text("การสนทนาและการแชร์หน้าจอที่กำลังใช้อยู่จะหยุดลง")
             }
-            .help("เปิดลิงก์บ้าน ข้อความ หรืองาน (⌘L)")
-            .keyboardShortcut("l", modifiers: .command)
-            Button { request(nil) } label: {
-                Label("โหลดใหม่", systemImage: "arrow.clockwise")
-            }
-            .help("โหลดใหม่ (⌘R)")
-            .keyboardShortcut("r", modifiers: .command)
-        }
-        .disabled(browser.signingIn || browser.saveAs)
-        .sheet(isPresented: $showingLink, onDismiss: {
-            if let pending { request(pending) }
-        }) {
-            HouseLinkSheet(site: browser.site) { url in
-                pending = url
-                showingLink = false
-            }
-        }
-        .alert(pending == nil ? "โหลดหน้านี้ใหม่ไหม" : "ออกจากบ้านนี้ไหม", isPresented: $confirming) {
-            Button("ยกเลิก", role: .cancel) { pending = nil }
-            Button(pending == nil ? "โหลดใหม่" : "ออกจากบ้าน", role: .destructive, action: proceed)
-        } message: {
-            Text("การสนทนาและการแชร์หน้าจอที่กำลังใช้อยู่จะหยุดลง")
-        }
     }
 }
 
@@ -193,31 +233,60 @@ private struct HouseLinkSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ViewState private var text = ""
     @FocusState private var editing: Bool
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
+        #if os(iOS)
+        ScrollView {
+            form.padding(20)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .overlay {
+            if phase == .background { Color(uiColor: .systemBackground).ignoresSafeArea() }
+        }
+        #else
+        form.frame(width: 398, alignment: .leading).padding(24)
+        #endif
+    }
+
+    private var form: some View {
         let link = site.houseLink(text)
-        VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 14) {
             Label("เปิดลิงก์บ้าน", systemImage: "link").font(.title2.bold())
             Text("วางลิงก์ชวน ลิงก์ข้อความ หรือลิงก์งานจากตั้งวง")
             TextField("https://\(site.host)/h/…", text: $text)
                 .accessibilityLabel("ลิงก์บ้าน")
                 .textFieldStyle(.roundedBorder).controlSize(.large)
                 .autocorrectionDisabled().focused($editing)
+                #if os(iOS)
+                .textInputAutocapitalization(.never).keyboardType(.URL)
+                .submitLabel(.go)
+                .onSubmit { if let link { open(link) } }
+                #endif
             if !text.isEmpty && link == nil {
                 Text("ตรวจว่าคัดลอกลิงก์มาครบและมาจาก \(site.host)").foregroundStyle(.red)
             }
             HStack {
+                #if os(iOS)
+                PasteButton(payloadType: String.self) { values in
+                    if let value = values.first { text = value }
+                }
+                #endif
                 Spacer()
                 Button("ยกเลิก") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("เปิดลิงก์") { if let link { open(link) } }
                     .keyboardShortcut(.defaultAction).disabled(link == nil)
+                    #if os(iOS)
+                    .buttonStyle(.borderedProminent)
+                    #endif
             }
         }
-        .frame(width: 398, alignment: .leading).padding(24)
         .onAppear { editing = true }
     }
 }
 
+#if os(macOS)
 private struct WebSurface: NSViewRepresentable {
     let view: WKWebView
     func makeNSView(context: Context) -> WKWebView { view }
@@ -246,6 +315,22 @@ private struct LocalProbe: View {
                 view.loadFileURL(url, allowingReadAccessTo: url)
             }
         }
+        #if os(iOS) && targetEnvironment(simulator)
+        .task {
+            // CI runs the bundled, offline probe only. Do not request any device permissions.
+            guard CommandLine.arguments.contains("--verify-probe") else { return }
+            for _ in 0..<150 {
+                let js = "document.querySelectorAll('li').length === 8 && typeof RTCPeerConnection === 'function'"
+                if let ok = try? await view.evaluateJavaScript(js) as? Bool, ok,
+                   view.cameraCaptureState == .none, view.microphoneCaptureState == .none {
+                    let marker = FileManager.default.temporaryDirectory.appendingPathComponent("webkit-ready")
+                    try? Data("ready".utf8).write(to: marker, options: .atomic)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
+        #endif
     }
 }
 #endif
