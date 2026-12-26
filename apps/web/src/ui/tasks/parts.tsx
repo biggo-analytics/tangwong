@@ -317,27 +317,66 @@ export function MenuItem(props: {
   onPick: () => void;
   icon?: ComponentChildren;
   checked?: boolean;
+  /** A small on/off switch at the end instead of a tick. */
+  on?: boolean;
   danger?: boolean;
   disabled?: boolean;
   role?: 'menuitem' | 'menuitemcheckbox' | 'menuitemradio' | 'option';
   tail?: ComponentChildren;
 }) {
   const ticks = props.checked !== undefined;
+  const sw = props.on !== undefined;
   return (
     // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role is a prop
     <button
       type="button"
       class={`tk-pitem2${props.danger ? ' danger' : ''}`}
-      role={props.role ?? (ticks ? 'menuitemradio' : 'menuitem')}
-      aria-checked={ticks ? props.checked : undefined}
+      role={props.role ?? (sw ? 'menuitemcheckbox' : ticks ? 'menuitemradio' : 'menuitem')}
+      aria-checked={sw ? props.on : ticks ? props.checked : undefined}
       disabled={props.disabled}
       onClick={props.onPick}
     >
       {props.icon}
       <span class="tk-pt">{props.children}</span>
       {props.tail}
+      {sw && <span class={`tk-mini${props.on ? ' on' : ''}`} aria-hidden="true" />}
       {ticks && <span class="tk-pck">{props.checked && <Icon name="check" />}</span>}
     </button>
+  );
+}
+
+/** A dropdown that picks one of some words, a tick on the current one (replaces a native select). */
+export function Select(props: { label: string; value: string; options: string[]; onPick: (v: string) => void }) {
+  return (
+    <Menu
+      label={
+        <>
+          <span class="tk-selv">{props.value}</span>
+          <span class="tk-selc">
+            <Icon name="chev" />
+          </span>
+        </>
+      }
+      title={props.label}
+      class="tk-select"
+      role="listbox"
+    >
+      {(close) =>
+        props.options.map((o) => (
+          <MenuItem
+            key={o}
+            role="option"
+            checked={o === props.value}
+            onPick={() => {
+              props.onPick(o);
+              close();
+            }}
+          >
+            {o}
+          </MenuItem>
+        ))
+      }
+    </Menu>
   );
 }
 
