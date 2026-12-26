@@ -239,13 +239,24 @@ export default defineConfig({
               test: /\/src\/ui\/(SocialActivities|LifeActivities|Votes|Activities)\.tsx$/,
               includeDependenciesRecursively: false,
             },
-            { name: 'Table-Cards', test: /\/src\/games\/(pokdeng|dummy)\//, includeDependenciesRecursively: false },
+            // Co-locate the card screens with their JS helpers and the hint URL. Only a seated player fetches the Wasm.
+            {
+              name: 'Table-Cards',
+              test: /\/src\/(?:games\/(pokdeng|dummy)\/|lib\/generated\/hint\.wasm|art\/chips\.js)/,
+              includeDependenciesRecursively: false,
+            },
+            // Stumps and the four board games share the seats and claim button.
+            {
+              name: 'Table-Kit',
+              test: /\/src\/games\/board\/(?:ClaimWin|Seat)\.tsx?$/,
+              includeDependenciesRecursively: false,
+            },
             { name: 'TeamHub', test: /\/src\/ui\/team\/TeamHub\.tsx$/ },
             // The four boards at the checkers spot compress better together. Leave shared helpers
             // outside this lazy chunk so other games can use them without fetching these boards.
             {
               name: 'Table',
-              test: /\/src\/games\/(?:chess|makruk|hos|xo)\/(?:Table|[A-Za-z]+Board)\.tsx$/,
+              test: /\/src\/games\/(?:(?:chess|makruk|hos|xo)\/(?:Table|[A-Za-z]+Board)\.tsx|board\/(?:Sil|marks|pixel)\.tsx?)$/,
               includeDependenciesRecursively: false,
             },
           ],

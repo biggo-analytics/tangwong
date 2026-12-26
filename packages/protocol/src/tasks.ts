@@ -138,6 +138,8 @@ export const TaskClientSchema = v.variant('t', [
     color: v.optional(colour),
     vis: v.optional(vis),
     members: v.optional(v.pipe(v.array(uid), v.maxLength(200))),
+    /** Optional starting columns from the board picker, committed together with the board. */
+    initialLists: v.optional(v.pipe(v.array(text(TK_NAME_MAX)), v.maxLength(4))),
     /** Echoed back in `tk.board.created` so the screen can tell which board is the new one. */
     ref: v.optional(text(40)),
   }),
@@ -427,7 +429,7 @@ export interface TkNotice {
 export type TaskServerMsg =
   | { v: 1; t: 'tk.boards'; boards: TkBoardSummary[] }
   /** To the person who made a board (`tk.board.add` or `tk.board.copy`) alone: its id, with their `ref` when they sent one. */
-  | { v: 1; t: 'tk.board.created'; board: number; ref?: string }
+  | { v: 1; t: 'tk.board.created'; board: number; ref?: string; listsCreated?: boolean }
   | {
       v: 1;
       t: 'tk.board';

@@ -18,11 +18,11 @@
     "kind": "improved",
     "th": [
       "จัดบ้านและค้นข้อมูลทีมได้ลื่นขึ้น",
-      "ลดงานซ้ำเมื่อย้ายเฟอร์นิเจอร์ หาจุดว่าง แสดงแสงกลางคืนและตัวละครในออฟฟิศ 3 มิติ ปรับการค้นข้อมูลทีมและการอัปเดตบอร์ดงาน แจ้งเตือนงานที่ใกล้หรือเลยกำหนดตั้งแต่ตอนสร้าง และช่วยหาจังหวะน็อคในดัมมี่บนเครื่องของคุณ"
+      "ลดงานซ้ำเมื่อย้ายเฟอร์นิเจอร์ หาจุดว่าง แสดงแสงกลางคืนและตัวละครในออฟฟิศ 3 มิติ ปรับการค้นข้อมูลทีมและการอัปเดตบอร์ดงาน สร้างบอร์ดพร้อมคอลัมน์ในครั้งเดียว แจ้งเตือนงานที่ใกล้หรือเลยกำหนดตั้งแต่ตอนสร้าง และช่วยหาจังหวะน็อคในดัมมี่บนเครื่องของคุณ"
     ],
     "en": [
       "Faster room changes and team search",
-      "Reduced repeated work when moving furniture, finding free space, drawing lights at night and showing 3D office avatars. Faster team search and board updates. New tasks already due soon or overdue trigger reminders. Dummy has a faster local hint solver."
+      "Reduced repeated work when moving furniture, finding free space, drawing lights at night and showing 3D office avatars. Faster team search and board updates. New boards start with all selected columns. New tasks already due soon or overdue trigger reminders. Dummy has a faster local hint solver."
     ]
   },
   {

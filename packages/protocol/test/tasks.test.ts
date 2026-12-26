@@ -5,6 +5,14 @@ import { SpaceClientSchema, TK_COMMENT_MAX, TK_MAX_FIELDS, TK_MAX_OPTIONS, TK_TI
 const ok = (m: Record<string, unknown>) => v.safeParse(SpaceClientSchema, { v: 1, ...m }).success;
 
 describe('task board messages (ADR 0038)', () => {
+  it('accepts legacy boards and bounds initial columns to the picker size with the normal name rules', () => {
+    const add = { t: 'tk.board.add', name: 'งาน' };
+    expect(ok(add)).toBe(true);
+    expect(ok({ ...add, initialLists: ['ก', 'ข', 'ค', 'ง'] })).toBe(true);
+    for (const initialLists of [[' '], ['ก'.repeat(101)], Array(5).fill('ก'), [1]])
+      expect(ok({ ...add, initialLists })).toBe(false);
+  });
+
   it('accepts well-formed messages of every family', () => {
     const good: Record<string, unknown>[] = [
       { t: 'tk.boards' },

@@ -51,6 +51,22 @@ async function card(c: Client, list: number, title: string, extra: Record<string
   return (await c.next('tk.card', (m) => m.card.title === title)).card;
 }
 
+it('creates every starting list in order before a member opens the new board and keeps legacy boards empty', async () => {
+  const { people, cs } = await crew(2);
+  const [a, b] = cs as [Client, Client];
+  const initialLists = ['รอทำ', 'กำลังทำ', 'รอตรวจ', 'เสร็จแล้ว'];
+  a.send({ t: 'tk.board.add', name: 'งาน', ref: 'a', members: [people[1]!.uid], initialLists });
+  const { board: id } = await a.next('tk.board.created', (m) => m.ref === 'a' && !!m.listsCreated);
+  b.send({ t: 'tk.open', board: id });
+  const state = await b.next('tk.board', (m) => m.board.id === id);
+  expect(state.lists.map((l) => l.name)).toEqual(initialLists);
+  a.send({ t: 'tk.board.add', name: 'ว่าง', ref: 'b' });
+  const empty = await a.next('tk.board.created', (m) => m.ref === 'b');
+  expect(empty.listsCreated).toBeUndefined();
+  a.send({ t: 'tk.open', board: empty.board });
+  expect((await a.next('tk.board', (m) => m.board.id === empty.board)).lists).toEqual([]);
+});
+
 it('orders keys between neighbours and spreads a crowded set (pure)', () => {
   let a = between('', null);
   const b = between(a, null);

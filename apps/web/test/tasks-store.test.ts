@@ -227,6 +227,16 @@ describe('TaskStore', () => {
     expect(store.created.value).toBe(4);
   });
 
+  it('sends the four starting columns in one frame and never duplicates acknowledged columns', () => {
+    const initialLists = ['รอทำ', 'กำลังทำ', 'รอตรวจ', 'เสร็จแล้ว'];
+    store.addBoard('Board', {}, initialLists);
+    const ref = sent()[0].ref;
+    expect(sent()).toEqual([{ v: 1, t: 'tk.board.add', name: 'Board', ref, initialLists }]);
+    ws.receive({ v: 1, t: 'tk.board.created', board: 7, ref, listsCreated: true });
+    expect(store.created.value).toBe(7);
+    expect(sent()).toHaveLength(1);
+  });
+
   it('forgets the board it was waiting for after an error or a reconnect', () => {
     store.addBoard('Mine', {}, ['A']);
     const r1 = sent().at(-1).ref;

@@ -829,8 +829,14 @@ export class TaskBoards {
   }
 
   /** Tell the person who made a board which one it is (the list goes to everyone, this to them alone). */
-  private created(ws: WebSocket, board: number, ref: string | undefined) {
-    this.h.send(ws, { v: 1, t: 'tk.board.created', board, ...(ref === undefined ? {} : { ref }) });
+  private created(ws: WebSocket, board: number, ref: string | undefined, listsCreated = false) {
+    this.h.send(ws, {
+      v: 1,
+      t: 'tk.board.created',
+      board,
+      ...(listsCreated ? { listsCreated: true } : {}),
+      ...(ref === undefined ? {} : { ref }),
+    });
   }
 
   /** My open checklist items on the boards I am a member of (not archived cards, not templates), soonest due first. */
@@ -1262,10 +1268,25 @@ export class TaskBoards {
               this.h.now(),
             );
           this.log(id, null, uid, 'board.add');
+          // One transaction and one acknowledgement. Old clients still add their own lists.
+          if (m.initialLists) {
+            const keys = spread(m.initialLists.length);
+            for (const [i, name] of m.initialLists.entries()) {
+              const list = this.sql
+                .exec<{ id: number }>(
+                  'INSERT INTO tk_lists(board, name, pos) VALUES (?, ?, ?) RETURNING id',
+                  id,
+                  name,
+                  keys[i]!,
+                )
+                .one().id;
+              this.log(id, null, uid, 'list.add', { list });
+            }
+          }
           return id;
         });
         this.refreshLists();
-        return this.created(ws, id, m.ref);
+        return this.created(ws, id, m.ref, m.initialLists !== undefined);
       }
       case 'tk.board.edit': {
         const b = this.need(ws, uid, m.board, true);
