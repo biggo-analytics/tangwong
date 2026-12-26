@@ -44,7 +44,7 @@ jobs:
             for (const theme of ['day','night']) {
               await page.getByLabel('ธีม', {exact:true}).selectOption(theme);
               for (const width of [1280,390,320]) {
-                await page.setViewportSize({width,height:960});
+                await page.setViewportSize({width,height:1600});
                 await page.evaluate(()=>document.fonts.ready);
                 expect(await section.evaluate(s=>s.scrollWidth-s.clientWidth)).toBeLessThanOrEqual(1);
                 await section.screenshot({animations:'disabled', path:out+'/'+theme+'-'+width+'.png'});
