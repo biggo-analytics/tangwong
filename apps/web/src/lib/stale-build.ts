@@ -1,10 +1,11 @@
 import { signal } from '@preact/signals';
+import { isAppleApp } from './standalone';
 
 /** A part of the app that loads on demand could not be fetched: a newer build replaced it under this open tab. */
 export const staleBuild = signal(false);
-/** The person closed the notice (it stays closed until the page is loaded again). */
+/** The person closed this release notice. */
 export const staleHidden = signal(false);
-/** A house call is on. Only the manual recovery hint changes during a call. */
+/** A meeting, call or device is active. Never interrupt it for a release. */
 export const staleBusy = signal(false);
 
 export const markStale = () => {
@@ -23,18 +24,49 @@ export function watchPreloadErrors(): () => void {
   return () => removeEventListener('vite:preloadError', on);
 }
 
-/**
- * A missing lazy chunk alone is not proof of a deploy, so ask the server which build it serves. A different build only
- * shows the "new version" bar: the page never reloads by itself, the person presses the button when it suits them.
- */
+// A stale CDN response or an offline shell must never send the app into a reload loop.
+function refreshAppleHome(next: number) {
+  if (
+    location.pathname !== '/' ||
+    location.search ||
+    location.hash ||
+    document.hidden ||
+    navigator.onLine === false ||
+    staleBusy.peek() ||
+    staleHidden.peek() ||
+    !document.querySelector('main.welcome, main.lobby') ||
+    document.querySelector(
+      'dialog[open], [role="dialog"], details[open], input:focus, textarea:focus, [contenteditable]:focus, [aria-busy=true]',
+    )
+  )
+    return;
+  try {
+    const key = 'tw-auto-build';
+    if (sessionStorage.getItem(key) === String(next)) return;
+    sessionStorage.setItem(key, String(next));
+  } catch {
+    return; // Keep the manual button if storage is unavailable.
+  }
+  location.reload();
+}
+
+/** Only an authoritative release marker can refresh an untouched Apple home screen. */
 export function watchReleases(build: number) {
+  const apple = isAppleApp();
+  let editing = false;
+  const protect = () => {
+    if (location.pathname === '/') editing = true;
+  };
+  const signIn = (e: Event) => {
+    if (e.target instanceof Element && e.target.closest('a[href^="/api/auth/"]')) protect();
+  };
   let stopped = false;
   let checking = false;
   let seen = build;
   let released = false;
   const worker = navigator.serviceWorker;
   const check = async () => {
-    if (checking || stopped || navigator.onLine === false) return;
+    if (checking || stopped || navigator.onLine === false || (apple && document.hidden)) return;
     checking = true;
     try {
       const response = await fetch('/build.json', {
@@ -50,15 +82,19 @@ export function watchReleases(build: number) {
         seen = build;
         return;
       }
-      if (next === seen && released) return;
+      if (next === seen && released) {
+        if (apple && !editing) refreshAppleHome(next);
+        return;
+      }
       seen = next;
-      if (!released) staleHidden.value = false;
+      if (apple || !released) staleHidden.value = false;
       released = true;
       markStale();
       void worker
         ?.getRegistration()
         .then((r) => r?.update())
         .catch(() => undefined);
+      if (apple && !editing) refreshAppleHome(next);
     } catch {
       // Offline, timed out, or a non-JSON edge response. Keep the working page and try again.
     } finally {
@@ -74,14 +110,23 @@ export function watchReleases(build: number) {
     if (event.data === 'tw:watching') event.ports[0]?.postMessage(true);
   };
   const events = ['online', 'pageshow', 'visibilitychange', 'vite:preloadError'];
+  if (apple) {
+    events.push('tw:active', 'focus');
+    document.addEventListener('input', protect, true);
+    document.addEventListener('change', protect, true);
+    document.addEventListener('click', signIn, true);
+  }
   for (const event of events) addEventListener(event, refresh);
   worker?.addEventListener('controllerchange', refresh);
   worker?.addEventListener('message', reply);
-  const poll = setInterval(refresh, 60_000);
+  const poll = setInterval(refresh, apple ? 10_000 : 60_000);
   refresh();
   return () => {
     stopped = true;
     clearInterval(poll);
+    document.removeEventListener('input', protect, true);
+    document.removeEventListener('change', protect, true);
+    document.removeEventListener('click', signIn, true);
     worker?.removeEventListener('controllerchange', refresh);
     worker?.removeEventListener('message', reply);
     for (const event of events) removeEventListener(event, refresh);

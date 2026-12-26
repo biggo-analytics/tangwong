@@ -148,10 +148,10 @@ main ─► check + kernels + 16 shards ─► e2e ─► staging (if enabled) �
   It checks that the public domain responds separately. CI also verifies the live [update history](updates.en.md).
 - The time from merge to production depends on the length of the queue and on how long e2e takes. Follow it under
   **Actions → CI** or **Environments → production** on GitHub.
-- Open tabs and installed apps check `/build.json` every minute and on resume. A changed build starts a 15-second
-  warning. After confirming the same build again, the app reloads automatically, including during calls. Save drafts
-  first. Offline or suspended devices check again when they reconnect or wake up. Tabs predating the watcher can
-  refresh when the browser activates the new service worker or on their next normal load.
+- Browsers and installed PWAs check `/build.json` every minute and on resume. They offer a manual reload.
+  The Mac and iPhone apps check on launch, activation, reconnect and every ten seconds while visible. Only an
+  untouched home screen refreshes automatically, once per build per session. In a house, reload manually after
+  finishing calls, stopping device capture and saving drafts. Changes to native code still require an app release.
 - **If something breaks**, check the live version and the CI summary first. Only verified web regressions qualify
   for automatic rollback. Follow the [manual rollback procedure](MAINTAINING.en.md#rollback) for Worker changes.
 

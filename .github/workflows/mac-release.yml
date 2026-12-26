@@ -1,0 +1,70 @@
+name: Release Mac app
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Marketing version in the Xcode project (for example 0.2.0)
+        required: true
+        type: string
+      publish:
+        description: Publish the notarized DMG and update feed to GitHub Releases
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: tangwong-mac-release
+  cancel-in-progress: false
+
+jobs:
+  distribution:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 50
+    environment: mac-distribution
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check version, project and native tests before loading credentials
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fq "MARKETING_VERSION = $VERSION;" apps/apple/TangWong.xcodeproj/project.pbxproj
+          python3 scripts/check-apple.py
+          xcodebuild -project apps/apple/TangWong.xcodeproj -scheme TangWong -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/mac" \
+            CODE_SIGNING_ALLOWED=NO TANGWONG_HOST=apple-ci.invalid build test
+      - name: Sign with Developer ID, notarize, staple and verify the signed feed
+        env:
+          MAC_CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
+          MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          MAC_SIGN_ID: ${{ secrets.MAC_SIGN_ID }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+        run: bash scripts/macos/ci-sign.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: TangWong-Mac-notarized
+          path: dist/mac-release/${{ inputs.version }}/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Publish a versioned download and the latest signed appcast
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          cd "dist/mac-release/$VERSION"
+          shasum -a 256 -c TangWong.dmg.sha256
+          gh release create "mac-v$VERSION" --target "$GITHUB_SHA" --latest \
+            --title "TangWong for Mac $VERSION" \
+            --notes 'macOS 14+ · Apple Silicon & Intel · เปิด TangWong.dmg แล้วลากแอปไปที่ Applications' \
+            TangWong.dmg TangWong.dmg.sha256 mac-appcast.xml

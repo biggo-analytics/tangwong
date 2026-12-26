@@ -3,6 +3,7 @@ import { appDescription, t } from '../lib/i18n';
 import { mode } from '../lib/store';
 import { Icon } from './common';
 import { DisplayOptions, LanguagePicker } from './DisplayOptions';
+import { MacDownload } from './MacDownload';
 import { PrivacyLink } from './Privacy';
 import { ProfileForm } from './Profile';
 import { PublicLinks } from './PublicLinks';
@@ -222,6 +223,7 @@ function Welcome() {
             <h2>{t('พร้อมตั้งวงหรือยัง?', 'Ready to join?')}</h2>
             <p>{t('เริ่มด้วยชื่อเล่นได้เลย ไม่ต้องสมัครสมาชิก', 'A nickname is all you need. No account required.')}</p>
             <SignInButtons next={location.pathname + location.search} />
+            <MacDownload />
             <DisplayOptions hideLanguage />
           </div>
           <ProfileForm title={t('คุณชื่ออะไร', 'What is your name?')} />

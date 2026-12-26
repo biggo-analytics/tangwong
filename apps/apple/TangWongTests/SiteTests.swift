@@ -28,6 +28,41 @@ final class SiteTests: XCTestCase {
         XCTAssertFalse(Site.isPlayer(try XCTUnwrap(URL(string: "https://www.youtube-nocookie.com.example/"))))
     }
 
+    func testPastedLinksKeepOnlyHouseDestinations() {
+        let house = "https://" + host + "/h/abcde12345"
+        for suffix in ["", "/", "?invite=1900000000." + token, "?task=12.345",
+                       "?m=c0-123", "?m=duser_1-user_2-45"] {
+            XCTAssertEqual(site.houseLink("  " + house + suffix + "\n")?.absoluteString, house + suffix)
+        }
+        for link in ["/h/abcde12345", "https://other.example.com/h/abcde12345",
+                     "http://" + host + "/h/abcde12345", "https://" + host + "/privacy",
+                     house + "#fragment", house + "?login=linked", house + "?invite=bad",
+                     house + "?task=1.1&task=2.2", house + "?m=c1-2&invite=1." + token,
+                     house + "?task=01.5%0A", house + "/../admin"] {
+            XCTAssertNil(site.houseLink(link), link)
+        }
+    }
+
+    func testCaptureOnlyInFirstPartyHouse() {
+        let house = URL(string: "https://stage.example.com/h/abcd123456?invite=abc")
+        func allowed(_ frame: Bool = true, _ scheme: String = "https", _ source: String = "stage.example.com",
+                     _ port: Int = 443, _ page: URL? = nil) -> Bool {
+            site.permitsCapture(mainFrame: frame, scheme: scheme, host: source, port: port, page: page ?? house)
+        }
+        XCTAssertTrue(allowed())
+        XCTAssertTrue(allowed(true, "https", host, 0))
+        XCTAssertFalse(allowed(false))
+        XCTAssertFalse(allowed(true, "http"))
+        XCTAssertFalse(allowed(true, "https", "other.example.com"))
+        XCTAssertFalse(allowed(true, "https", host, 8443))
+        XCTAssertFalse(allowed(true, "https", host, 443, site.home))
+        for path in ["pricing", "updates", "privacy"] {
+            let page = site.home.appendingPathComponent(path)
+            XCTAssertTrue(site.isPage(page))
+            XCTAssertFalse(allowed(true, "https", host, 443, page))
+        }
+    }
+
     func testAttachmentsDoNotBecomePages() throws {
         let path = "/api/houses/abcde12345/files/f1234567890ABCDE?dl=1"
         let url = try XCTUnwrap(URL(string: "https://" + host + path))
