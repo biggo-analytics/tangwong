@@ -41,13 +41,20 @@ adb install --no-streaming "$RUNNER_TEMP/TangWong.apk"
 adb shell am start -W -n "$package/.MainActivity" | tee "$RUNNER_TEMP/launch"
 grep -Fq 'Status: ok' "$RUNNER_TEMP/launch"
 # Allow time for the release WebView to initialize without touching mic or camera.
-for ((attempt=0;attempt<10;attempt++)); do
-  adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
-  adb exec-out cat /sdcard/window.xml > "$RUNNER_TEMP/window.xml" 2>/dev/null || true
-  if grep -Fq 'android.webkit.WebView' "$RUNNER_TEMP/window.xml"; then break; fi
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+for ((attempt=0;attempt<8;attempt++)); do
+  adb shell uiautomator dump /data/local/tmp/window.xml || true
+  adb exec-out cat /data/local/tmp/window.xml > "$RUNNER_TEMP/window.xml" 2>/dev/null || true
+  if grep -Eq 'บ้านพิกเซล|เริ่มใช้งานฟรี|Start for free|A pixel home' "$RUNNER_TEMP/window.xml"; then break; fi
   sleep 2
 done
 adb shell pidof "$package"
+adb shell dumpsys activity top > "$RUNNER_TEMP/top"
+adb shell dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp=' | head -4 || true
+adb logcat -d -s chromium WebViewFactory | grep -oE 'net::[A-Z_]+|Loading com[.a-z]+ version [0-9.]+' | sort -u | head || true
+curl --silent --show-error --output /dev/null -w 'Public home from CI returned %{http_code}\n' https://tangwong.biggo-analytics.dev/ || true
 adb shell dumpsys package "$package" > "$RUNNER_TEMP/metadata.txt"
 grep -F 'versionName=0.1.0' "$RUNNER_TEMP/metadata.txt"
 for permission in CAMERA RECORD_AUDIO; do
@@ -57,8 +64,15 @@ python3 - "$RUNNER_TEMP/window.xml" <<'PY'
 from pathlib import Path
 import sys
 page = Path(sys.argv[1]).read_text()
-assert 'android.webkit.WebView' in page, 'WebView was not mounted'
+import re
+tree=Path(sys.argv[1]).with_name("top").read_text()
+print('UI XML size', len(page), 'class names', sorted(set(re.findall('class="([a-zA-Z0-9.]+)"', page)))[:25])
+print('Release WebView active in native layout', 'android.webkit.WebView{' in tree)
+for marker in ('เปิดตั้งวงไม่ได้', 'โหลดใหม่', 'Try again', 'verify you are human', 'Just a moment', 'เปิดลิงก์', 'Welcome to Chrome'):
+    if marker in page: print('UI marker', marker)
+assert 'android.webkit.WebView' in page or 'android.webkit.WebView{' in tree, 'WebView was not mounted'
 assert 'เปิดตั้งวงไม่ได้' not in page, 'Native load failed'
-print('Release WebView mounted. Public landing text visible:', any(s in page for s in ['เริ่มใช้งานฟรี','Start for free','บ้านพิกเซล','A pixel home']))
+assert any(s in page for s in ['เริ่มใช้งานฟรี','Start for free','บ้านพิกเซล','A pixel home']), 'Public landing text missing'
+print('Release WebView mounted, public landing text visible')
 PY
 adb uninstall "$package"
