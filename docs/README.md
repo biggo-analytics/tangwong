@@ -37,6 +37,7 @@
 - **คอลใหญ่ (Realtime SFU)** [ADR 0024](adr/0024-realtime-sfu.md) · [ทดสอบในเครื่อง](testing.md) · [Local tests](testing.en.md)
 - **สมุดประจำบ้าน (House journal)** [ADR 0026](adr/0026-house-journal.md) · [กติกาและเข็มกลัด](../packages/protocol/src/journal.ts)
 - **ทดสอบโหลด (Load testing)** [ไทย](load-test.md) · [English](load-test.en.md) จำลองผู้ใช้หลายบ้านบน Worker ในเครื่องและตรวจการรับส่งข้อมูล
+- **แนวทางพัฒนาแอป iPhone (iPhone development proposal)** [ไทย](design/iphone-plan.md) · [English](design/iphone-plan.en.md)
 - **มือถือและเครือข่าย (Mobile and network testing)** [ไทย](mobile-qa.md) · [English](mobile-qa.en.md) แยกการจำลองออกจากการทดสอบด้วยเครื่องจริง
 - **การตั้งค่า (Configuration)**: [ไทย](configuration.md) · [English](configuration.en.md) ตัวแปร secret binding และ `.dev.vars` ทั้งหมด
 - **ภาพ pixel art (Pixel art)**: [ไทย](art.md) · [English](art.en.md) ที่มาของภาพ วิธีดึงภาพด้วย `pnpm art` และสิ่งที่คนนอกที่ไม่มีสิทธิ์เข้าถึงภาพ build ได้
