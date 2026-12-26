@@ -464,10 +464,21 @@ it('returns seven days of incidents and actions and the kept history by Thai day
 });
 
 it('keeps the slow-changing history on its own rate limit, apart from each refresh', async () => {
-  const { request } = await fixture();
-  // A rejected token still spends the budget: the limit runs before verification.
-  for (let i = 0; i < 30; i++) expect((await request('', { type: 'service' })).status).toBe(403);
-  expect((await request()).status).toBe(429);
+  const minute = () => Math.floor(Date.now() / 60_000);
+  async function burst() {
+    const { request } = await fixture();
+    const start = minute();
+    // A rejected token still spends the budget: the limit runs before verification.
+    for (let i = 0; i < 30; i++) expect((await request('', { type: 'service' })).status).toBe(403);
+    const overview = await request();
+    return { request, overview, sameMinute: minute() === start };
+  }
+
+  // Miniflare resets at wall-clock minutes. Only a split window needs a fresh client and a full budget.
+  const first = await burst();
+  const { request, overview, sameMinute } = first.sameMinute ? first : await burst();
+  expect(sameMinute).toBe(true);
+  expect(overview.status).toBe(429);
   expect((await request('', {}, 'GET', '/api/monitor/history')).status).toBe(200);
   // A different client still has its own overview budget.
   const other = await fixture();
