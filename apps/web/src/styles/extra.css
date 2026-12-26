@@ -3578,7 +3578,7 @@ form.danger .btn {
   font-weight: 600;
   color: var(--ink-2);
 }
-.chat .roomedit input:not([type="checkbox"]) {
+.chat .roomedit input:not([type="checkbox"], [type="radio"]) {
   font: inherit;
   font-weight: 500;
   padding: 7px 10px;
@@ -8346,8 +8346,21 @@ body.pen-page .dock {
 .openroom .btn + .btn {
   margin-left: 6px;
 }
-.roomkind label {
-  display: block;
+.roomkind label,
+.chat .roomedit .roomkind label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+.roomkind input[type="radio"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
 }
 .cav.gstack {
   display: inline-flex;
