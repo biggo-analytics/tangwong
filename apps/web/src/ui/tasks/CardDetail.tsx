@@ -38,21 +38,9 @@ import {
 } from './data';
 import { cardLink } from './link';
 import { Av, Inline, Lb, PickList, SavedText, Sheet, say, ui } from './parts';
+import { RichBox, RichDesc, RichView } from './Rich';
 
 const n = (id: string) => Number(id);
-
-const md = (t: string) =>
-  fromWire(t)
-    .split(/(@\S+)/g)
-    .map((p, i) =>
-      p.startsWith('@') ? (
-        <span key={`${i}${p}`} class="tk-mention">
-          {p}
-        </span>
-      ) : (
-        p
-      ),
-    );
 
 /** A field value as the table edits it: text, number, date, tick box or a choice (an empty value clears it). */
 export function FieldInput({ f, k, disabled }: { f: Field; k: Card; disabled?: boolean }) {
@@ -708,7 +696,6 @@ function Checklist({ b, k }: { b: Board; k: Card }) {
 function Comments({ b, k }: { b: Board; k: Card }) {
   const [text, setText] = useState('');
   const [pic, setPic] = useState<TkFile | null>(null);
-  const up = useUpload(b.id, setPic, 'image/*');
   const [edit, setEdit] = useState<{ c: Comment; t: string } | null>(null);
   const can = canEdit(b);
   const coms = [...k.com].sort((a, z) => z.at - a.at);
@@ -717,20 +704,17 @@ function Comments({ b, k }: { b: Board; k: Card }) {
     <div>
       {can && (
         <div class="tk-composer">
-          <textarea
-            class="tk-in"
-            rows={2}
-            placeholder="แสดงความคิดเห็น พิมพ์ @ชื่อ เพื่อกล่าวถึง"
-            aria-label="ความคิดเห็นใหม่"
+          <RichBox
             value={text}
-            onInput={(e) => setText(e.currentTarget.value)}
+            onValue={setText}
+            label="ความคิดเห็นใหม่"
+            placeholder="แสดงความคิดเห็น พิมพ์ @ชื่อ เพื่อกล่าวถึง"
+            board={b.id}
+            rows={3}
+            onFile={(f) => setPic(f)}
           />
           <div class="tk-row tk-between">
             <span class="tk-row">
-              <button type="button" class="btn sm" disabled={up.busy} onClick={up.pick}>
-                <Icon name="image" /> {up.busy ? 'กำลังอัปโหลด…' : 'รูป'}
-              </button>
-              {up.input}
               {pic && (
                 <span class="tk-chip">
                   {pic.name}{' '}
@@ -782,12 +766,14 @@ function Comments({ b, k }: { b: Board; k: Card }) {
             </div>
             {edit?.c.id === c.id ? (
               <div>
-                <textarea
-                  class="tk-in"
-                  rows={2}
-                  aria-label="แก้ความคิดเห็น"
+                <RichBox
                   value={edit.t}
-                  onInput={(e) => setEdit({ c, t: e.currentTarget.value })}
+                  onValue={(t) => setEdit({ c, t })}
+                  label="แก้ความคิดเห็น"
+                  board={b.id}
+                  rows={3}
+                  focus
+                  onFile={() => {}}
                 />
                 <div class="tk-row">
                   <button
@@ -807,7 +793,7 @@ function Comments({ b, k }: { b: Board; k: Card }) {
                 </div>
               </div>
             ) : (
-              c.t && <p>{md(c.t)}</p>
+              c.t && <RichView text={fromWire(c.t)} />
             )}
             {c.att && (
               <a href={fileUrl(c.att)} target="_blank" rel="noopener noreferrer">
@@ -1134,6 +1120,10 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
   const col = b.cols.find((c) => c.id === k.col);
   const pos = b.cards.filter((x) => x.col === k.col).findIndex((x) => x.id === k.id) + 1;
   const cover = k.cover && coverUrl(k.cover);
+  const pasted = useRef<string[]>([]);
+  useEffect(() => {
+    pasted.current = [];
+  }, [k.att.join()]);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the backdrop closes it; Escape is handled by the dialog
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes the card
@@ -1238,14 +1228,21 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
           {pk === 'attach' && <AttachPick b={b} k={k} />}
           <Attachments b={b} k={k} />
           <h6>รายละเอียด</h6>
-          <SavedText
+          <RichDesc
             key={k.id}
-            multi
             label="รายละเอียด"
-            placeholder="รายละเอียด ใส่ลิงก์ หรือ @ชื่อ ได้"
+            placeholder="รายละเอียด ใส่ลิงก์ รูป หรือ @ชื่อ ได้"
             value={fromWire(k.desc)}
             disabled={!edit}
+            board={b.id}
             onSave={(v) => tk().editCard(n(k.id), { desc: toWire(v).slice(0, 4000) })}
+            onFile={(f) => {
+              // two pictures pasted close together must both stay: add to what is already named, not to the last echo
+              const have = [...new Set([...k.att, ...pasted.current])];
+              if (have.length >= TK_ATT_MAX) return say(`แนบครบ ${TK_ATT_MAX} ไฟล์แล้ว`);
+              pasted.current = [...have, f.id];
+              tk().editCard(n(k.id), { att: pasted.current });
+            }}
           />
           <h6>เช็กลิสต์ {k.ck.length ? `${k.ck.filter((x) => x.d).length}/${k.ck.length}` : ''}</h6>
           <Checklist b={b} k={k} />

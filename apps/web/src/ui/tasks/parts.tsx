@@ -238,4 +238,107 @@ export const Check = (p: {
   </label>
 );
 
+/**
+ * A button with a popover menu under it: an outside press or Esc closes it. `keep` lets a menu stay open while rows
+ * are ticked; `keepFocus` leaves the focus where it was (the buttons of a text box's toolbar).
+ */
+export function Menu(props: {
+  label: ComponentChildren;
+  title: string;
+  class?: string;
+  right?: boolean;
+  keepFocus?: boolean;
+  /** Controlled by the parent when given. */
+  open?: boolean;
+  onOpen?: (open: boolean) => void;
+  disabled?: boolean;
+  role?: 'menu' | 'listbox' | 'dialog';
+  children: (close: () => void) => ComponentChildren;
+}) {
+  const [own, setOwn] = useState(false);
+  const open = props.open ?? own;
+  const set = (v: boolean) => {
+    setOwn(v);
+    props.onOpen?.(v);
+  };
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: Event) => {
+      if (!box.current?.contains(e.target as Node)) set(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      set(false);
+    };
+    document.addEventListener('pointerdown', down, true);
+    document.addEventListener('keydown', key, true);
+    return () => {
+      document.removeEventListener('pointerdown', down, true);
+      document.removeEventListener('keydown', key, true);
+    };
+  }, [open]);
+  const hold = props.keepFocus ? (e: Event) => e.preventDefault() : undefined;
+  return (
+    <span class="tk-pm" ref={box}>
+      <button
+        type="button"
+        class={props.class ?? 'tk-ib'}
+        aria-label={props.title}
+        title={props.title}
+        aria-haspopup={props.role === 'dialog' ? 'dialog' : props.role === 'listbox' ? 'listbox' : 'menu'}
+        aria-expanded={open}
+        disabled={props.disabled}
+        onMouseDown={hold}
+        onClick={() => set(!open)}
+      >
+        {props.label}
+      </button>
+      {open && (
+        // biome-ignore lint/a11y/noStaticElementInteractions: it only keeps the text box's focus while a row is pressed
+        // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role is a prop
+        <div
+          class={`tk-pmenu${props.right ? ' right' : ''}`}
+          role={props.role ?? 'menu'}
+          aria-label={props.title}
+          onMouseDown={hold}
+        >
+          {props.children(() => set(false))}
+        </div>
+      )}
+    </span>
+  );
+}
+
+/** One row of a {@link Menu}; a tick shows at its end when `checked` is true or false (left out = no tick column). */
+export function MenuItem(props: {
+  children: ComponentChildren;
+  onPick: () => void;
+  icon?: ComponentChildren;
+  checked?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  role?: 'menuitem' | 'menuitemcheckbox' | 'menuitemradio' | 'option';
+  tail?: ComponentChildren;
+}) {
+  const ticks = props.checked !== undefined;
+  return (
+    // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role is a prop
+    <button
+      type="button"
+      class={`tk-pitem2${props.danger ? ' danger' : ''}`}
+      role={props.role ?? (ticks ? 'menuitemradio' : 'menuitem')}
+      aria-checked={ticks ? props.checked : undefined}
+      disabled={props.disabled}
+      onClick={props.onPick}
+    >
+      {props.icon}
+      <span class="tk-pt">{props.children}</span>
+      {props.tail}
+      {ticks && <span class="tk-pck">{props.checked && <Icon name="check" />}</span>}
+    </button>
+  );
+}
+
 export const boardOf = (id: string, list: Board[]) => list.find((b) => b.id === id);

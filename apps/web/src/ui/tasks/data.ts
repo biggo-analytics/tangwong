@@ -366,6 +366,8 @@ export function logText(b: Board | undefined, e: LogEntry): string {
       return 'ติ๊กรายการเช็กลิสต์';
     case 'item.undone':
       return 'เอาติ๊กรายการเช็กลิสต์ออก';
+    case 'file.rename':
+      return `เปลี่ยนชื่อไฟล์เป็น ${d.name ?? ''}`;
     case 'comment.add':
       return 'แสดงความคิดเห็น';
     case 'comment.del':

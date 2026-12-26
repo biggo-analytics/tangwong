@@ -1501,3 +1501,299 @@ button.tk-pval:hover {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+
+/* Popover menus and the rich text box (card v2) */
+.tk-pm {
+  position: relative;
+  display: inline-flex;
+}
+.tk-ib,
+.tk-tb {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.tk-ib:hover,
+.tk-tb:hover,
+.tk-ib[aria-expanded="true"],
+.tk-tb[aria-expanded="true"],
+.tk-tb[aria-pressed="true"] {
+  background: var(--card-2);
+  color: var(--ink);
+}
+.tk-tb[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tk-tb:disabled,
+.tk-ib:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.tk-tt {
+  font-weight: 700;
+  font-size: 14px;
+}
+.tk-mdbtn {
+  font-size: 12px;
+  font-weight: 700;
+}
+.tk-pmenu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 210px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--shadow, 0 0 0 1px var(--line), 0 12px 30px rgba(25, 28, 52, 0.18));
+  display: flex;
+  flex-direction: column;
+}
+.tk-pmenu.right {
+  left: auto;
+  right: 0;
+}
+.tk-pitem2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tk-pitem2:hover:not(:disabled) {
+  background: var(--card-2);
+}
+.tk-pitem2:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.tk-pitem2 .pxi {
+  color: var(--ink-2);
+}
+.tk-pitem2.danger,
+.tk-pitem2.danger .pxi {
+  color: var(--danger-ink, #b3262c);
+}
+.tk-pt {
+  flex: 1;
+}
+.tk-pck {
+  width: 16px;
+  display: inline-grid;
+  color: var(--accent);
+}
+.tk-pck .pxi {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+.tk-pmenu hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 4px 0;
+}
+.tk-pgrp {
+  font-size: 11px;
+  color: var(--ink-2);
+  padding: 6px 10px 2px;
+}
+.tk-num {
+  width: 18px;
+  text-align: center;
+  color: var(--ink-2);
+}
+.tk-hd1 {
+  font-size: 17px;
+}
+.tk-hd2 {
+  font-size: 15px;
+}
+.tk-emojis {
+  border: 0;
+  margin: 0;
+  padding: 6px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-width: 240px;
+}
+.tk-pt2 {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  padding: 0 0 4px;
+}
+.tk-emo {
+  border: 0;
+  background: none;
+  border-radius: 8px;
+  width: 30px;
+  height: 30px;
+  font-size: 17px;
+  cursor: pointer;
+}
+.tk-emo:hover {
+  background: var(--card-2);
+}
+.tk-help {
+  margin: 0;
+  padding: 8px 10px;
+  width: 290px;
+  font-size: 13px;
+}
+.tk-help div {
+  display: flex;
+  flex-direction: column;
+  padding: 3px 0;
+}
+.tk-help dt {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.tk-help dd {
+  margin: 0;
+}
+.tk-help p {
+  margin: 6px 0 0;
+  color: var(--ink-2);
+}
+.tk-rbox {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.tk-rbox:focus-within {
+  outline: 2px solid var(--accent);
+}
+.tk-rtb {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+.tk-rtb .tk-pmenu {
+  position: fixed;
+  top: auto;
+  left: auto;
+}
+.tk-tbsep {
+  width: 1px;
+  height: 18px;
+  background: var(--line);
+  margin: 0 4px;
+}
+#root .tk .tk-rta {
+  border: 0;
+  border-radius: 0 0 12px 12px;
+  outline: none;
+  resize: vertical;
+  width: 100%;
+  min-height: 90px;
+  background: none;
+}
+.tk-rpreview {
+  padding: 8px 12px;
+  min-height: 90px;
+}
+.tk-rich h4,
+.tk-rich h5,
+.tk-rich h6 {
+  margin: 6px 0 4px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.tk-rich h4 {
+  font-size: 17px;
+}
+.tk-rich h5 {
+  font-size: 15px;
+}
+.tk-rich h6 {
+  font-size: 14px;
+}
+.tk-rich p {
+  margin: 4px 0;
+}
+.tk-rich ul,
+.tk-rich ol {
+  margin: 4px 0;
+  padding-left: 22px;
+}
+.tk-rich blockquote {
+  margin: 4px 0;
+  padding: 2px 10px;
+  border-left: 3px solid var(--line);
+  color: var(--ink-2);
+}
+.tk-rich pre {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--card-2);
+  overflow-x: auto;
+}
+.tk-rich code {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.92em;
+  background: var(--card-2);
+  padding: 0 4px;
+  border-radius: 4px;
+}
+.tk-rich pre code {
+  background: none;
+  padding: 0;
+}
+.tk-rimg {
+  display: inline-block;
+  margin: 4px 0;
+}
+.tk-rimg img {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 8px;
+}
+.tk-rview {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: text;
+}
+.tk-rview:hover {
+  background: var(--card-2);
+}
+.tk-redit {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tk-redit-foot {
+  margin-top: 8px;
+}
