@@ -89,6 +89,29 @@ The activity comparisons include adapter and serialization costs where applicabl
 
 For [physical device testing](mobile-qa.en.md), use one already authorized Android device on battery with wireless adb. During a steady call with transcription active, run `node scripts/mobile-audio-metrics.mjs 120`. Repeat on the reference and candidate builds with matched speakers, duration, screen brightness and network. Compare multiple alternating runs. The script samples every five seconds. CPU busy percentage, charge (µAh) and energy (µWh) cover the whole device, including screen and background activity. Treat `null` as unavailable. Emulation cannot establish battery savings.
 
+### Android battery measurements with GitHub Actions
+
+Run [Android audio measurement kit](../.github/workflows/android-audio.yml) on `main`. The hosted job checks the
+counter math, compares encoded bytes and exercises both audio paths at 44.1 and 48 kHz in desktop Chrome.
+Download the `android-battery-lab` artifact from that run within 14 days. It contains a manual workflow pinned
+to the verified commit. Run the hosted job again for a newer commit.
+
+1. Install the generated `android-battery-lab.yml` under `.github/workflows/` on the default branch of a private
+   lab repository. Restrict the `android-lab` environment and the `tangwong-android-lab` runner group to the trusted
+   lab workflow. Keep the device runner inaccessible to public pull requests, following
+   [GitHub's runner isolation guidance](https://docs.github.com/en/actions/reference/security/secure-use).
+2. Use an isolated Linux runner with the `android-battery` label, rustup, wireless adb and one dedicated,
+   authorized Android phone. Set `ANDROID_SERIAL` in the runner service environment. Open Chrome on a blank tab,
+   disconnect the charger, keep the display awake and fix brightness, network and background load.
+3. Run **Measure Android audio battery use**. Start with 48 kHz, 240 seconds and two pairs (16 minutes).
+   Repeat separately at 44.1 kHz. Each pair compares the reference JavaScript pipeline with the shipped filter,
+   segmentation and PCM16 choices. The order alternates AB, BA. Inputs are synthetic 100 ms packets in a
+   foreground tab. The workload excludes the microphone, audio worklet scheduling, network, calls and inference.
+4. Read the private job summary. Each delta is candidate minus reference. The report gives median paired changes in
+   µAh/hour, µWh/hour and CPU percentage points across the whole device. A missing metric stays `null`. A stalled
+   tab, charging, unequal work or no usable battery delta fails the measurement. Try 480 seconds if the gauge is
+   too coarse. Keep results separate from live call observations.
+
 ### Local measurements on 25 December 2026
 
 In three Node runs, the median ratios of reference time to optimized time were 7.88× for desk links across 300 pieces and 2.04× for occupancy checks on 200 restores. With 50 peers the ratios were 3.27× for Q&A, 1.46× for signups and 9.98× for preparing office messages. Reusing results contributes to the savings. A deletion of 200 ordinary pieces now uses three batched updates instead of 200 individual updates.

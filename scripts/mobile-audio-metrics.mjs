@@ -62,6 +62,16 @@ export function summarize(samples) {
   };
 }
 
+export function sample() {
+  return parseSample(
+    execFileSync('adb', ['shell', query], {
+      encoding: 'utf8',
+      timeout: 5000,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }),
+  );
+}
+
 async function run() {
   const seconds = Number(process.argv[2] ?? 120);
   if (!Number.isInteger(seconds) || seconds < 10 || seconds > 3600 || process.argv.length > 3) {
@@ -69,14 +79,6 @@ async function run() {
     process.exitCode = 1;
     return;
   }
-  const sample = () =>
-    parseSample(
-      execFileSync('adb', ['shell', query], {
-        encoding: 'utf8',
-        timeout: 5000,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      }),
-    );
   try {
     const samples = [sample()];
     const start = performance.now();

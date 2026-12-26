@@ -1,0 +1,46 @@
+name: Android audio measurement kit
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/android-audio.yml"
+      - "scripts/android-battery-lab.yml.in"
+      - "scripts/mobile-audio-*.mjs"
+      - "apps/web/scripts/audio-*.mjs"
+      - "apps/web/src/lib/capture-audio.ts"
+      - "apps/worker/rust/**"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/android-audio.yml"
+      - "scripts/android-battery-lab.yml.in"
+      - "scripts/mobile-audio-*.mjs"
+      - "apps/web/scripts/audio-*.mjs"
+      - "apps/web/src/lib/capture-audio.ts"
+      - "apps/worker/rust/**"
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: node --test scripts/mobile-audio-*.test.mjs
+      - run: pnpm run wasm:build
+      - name: Verify both sample rates in Chrome without using a device
+        run: node apps/web/scripts/audio-device.mjs --verify
+      - name: Pin the lab workflow to the verified source
+        run: |
+          sed "s/__TANGWONG_SHA__/$GITHUB_SHA/g" scripts/android-battery-lab.yml.in > android-battery-lab.yml
+          grep -Fq "ref: $GITHUB_SHA" android-battery-lab.yml
+          ruby -ryaml -e 'YAML.load_file("android-battery-lab.yml").fetch("jobs").fetch("measure")'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: android-battery-lab
+          path: android-battery-lab.yml
+          retention-days: 14
