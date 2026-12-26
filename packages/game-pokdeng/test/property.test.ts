@@ -1,5 +1,5 @@
 import { type BotStyle, code, parseCode, seededRng, verifyDeal } from '@tangwong/game-sdk';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { expect, it } from 'vitest';
 import {
   applyPok,
@@ -40,8 +40,8 @@ function checkViews(s: PokState) {
   }
 }
 
-it('random bot games: chips are conserved, never negative, views never leak, deals verify', () => {
-  fc.assert(
+it('random bot games: chips are conserved, never negative, views never leak, deals verify', async () => {
+  await fc.assert(
     fc.property(
       fc.integer(),
       fc.integer({ min: 2, max: 6 }),
@@ -95,7 +95,7 @@ it('random bot games: chips are conserved, never negative, views never leak, dea
   );
 });
 
-it('coach gives sensible advice and exact odds', () => {
+it('coach gives sensible advice and exact odds', async () => {
   const h = (...c: string[]) => c.map(parseCode);
   expect(coachAdvice(h('AS', '2H')).verdict).toBe('draw');
   expect(coachAdvice(h('2S', '3H')).verdict).toBe('either');
@@ -105,7 +105,7 @@ it('coach gives sensible advice and exact odds', () => {
   const zero = coachAdvice(h('KS', 'QH'));
   expect(zero.points).toBe(0);
   expect(zero.better).toBeGreaterThan(60);
-  fc.assert(
+  await fc.assert(
     fc.property(fc.integer(), (seed) => {
       const r = seededRng(seed);
       const a = { r: (1 + r.int(13)) as 1, s: r.int(4) as 0 };

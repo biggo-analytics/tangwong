@@ -1,6 +1,6 @@
 import { type GameCtx, type Result, seededRng } from '@tangwong/game-sdk';
 import { checkGameModule } from '@tangwong/game-sdk/testing';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   applyXo,
@@ -133,8 +133,8 @@ describe('XO bots', () => {
     expect(xoBotCell(block, 2, 'bold', ctx())).toBe(2);
   });
 
-  it('the hard bot never loses, whatever the other side plays', () => {
-    fc.assert(
+  it('the hard bot never loses, whatever the other side plays', async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: 10_000 }), fc.boolean(), (seed, botFirst) => {
         const rng = seededRng(seed);
         const board: Cell[] = Array(9).fill(0);

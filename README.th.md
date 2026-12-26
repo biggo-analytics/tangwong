@@ -378,7 +378,7 @@ art.lock                  The tangwong-art commit this commit builds with
 
 ### สิ่งที่ต้องมี
 
-- **Node.js 22** ขึ้นไป
+- **Node.js 22.12.0** ขึ้นไป
 - **pnpm 10** สั่ง `corepack enable` เพื่อใช้เวอร์ชันที่ระบุไว้ใน `package.json` (`packageManager`)
 - **[rustup](https://rustup.rs/)** สำหรับ Worker และเว็บ โดย [ไฟล์กำหนดรุ่น](apps/worker/rust/rust-toolchain.toml) ระบุรุ่น Rust และ target `wasm32-unknown-unknown`
   คำสั่ง `pnpm dev`, `pnpm start`, `pnpm e2e` และ `pnpm run build:release` สร้าง Wasm ให้อัตโนมัติ
