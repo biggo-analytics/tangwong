@@ -44,5 +44,5 @@ Write-Host 'Installed WebView2 passed navigation, activation, privacy, house lin
 Run-Checked (Join-Path $dir 'unins000.exe') '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
 if (Test-Path $installed) { throw 'Uninstall failed' }
 $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  TangWong-Setup.exe" | Set-Content release\TangWong-Setup.exe.sha256 -Encoding ascii
+"$hash  TangWong-Setup.exe`n" | Set-Content release\TangWong-Setup.exe.sha256 -Encoding ascii -NoNewline
 Write-Host $hash
