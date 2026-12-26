@@ -345,38 +345,85 @@ export function MenuItem(props: {
   );
 }
 
-/** A dropdown that picks one of some words, a tick on the current one (replaces a native select). */
-export function Select(props: { label: string; value: string; options: string[]; onPick: (v: string) => void }) {
+/** A dropdown that picks one of some options, a tick on the current one (replaces a native select). */
+export function Dropdown(props: {
+  label: string;
+  value: string;
+  options: { v: string; t: string; group?: string; disabled?: boolean }[];
+  onPick: (v: string) => void;
+  icon?: ComponentChildren;
+  disabled?: boolean;
+  class?: string;
+}) {
+  const cur = props.options.find((o) => o.v === props.value);
   return (
     <Menu
       label={
         <>
-          <span class="tk-selv">{props.value}</span>
+          {props.icon}
+          <span class="tk-selv">{cur?.t ?? '—'}</span>
           <span class="tk-selc">
             <Icon name="chev" />
           </span>
         </>
       }
       title={props.label}
-      class="tk-select"
+      class={props.class ?? 'tk-select'}
       role="listbox"
+      disabled={props.disabled}
     >
       {(close) =>
-        props.options.map((o) => (
-          <MenuItem
-            key={o}
-            role="option"
-            checked={o === props.value}
-            onPick={() => {
-              props.onPick(o);
-              close();
-            }}
-          >
-            {o}
-          </MenuItem>
+        props.options.map((o, i) => (
+          <div key={o.v}>
+            {o.group && o.group !== props.options[i - 1]?.group && <div class="tk-pgrp">{o.group}</div>}
+            <MenuItem
+              role="option"
+              checked={o.v === props.value}
+              disabled={o.disabled}
+              onPick={() => {
+                props.onPick(o.v);
+                close();
+              }}
+            >
+              {o.t}
+            </MenuItem>
+          </div>
         ))
       }
     </Menu>
+  );
+}
+
+export const Select = (props: { label: string; value: string; options: string[]; onPick: (v: string) => void }) => (
+  <Dropdown {...props} options={props.options.map((v) => ({ v, t: v }))} />
+);
+
+/** A row with an icon, a name and a switch (a copy window's "what comes along"). */
+export function SwitchRow(props: {
+  icon: string;
+  label: string;
+  sub?: string;
+  on: boolean;
+  disabled?: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <div class={`tk-swrow${props.disabled ? ' off' : ''}`}>
+      <Icon name={props.icon} />
+      <span class="tk-swt">
+        {props.label}
+        {props.sub && <small>{props.sub}</small>}
+      </span>
+      <button
+        type="button"
+        class="tk-sx"
+        role="switch"
+        aria-checked={props.on}
+        aria-label={props.label}
+        disabled={props.disabled}
+        onClick={() => props.onChange(!props.on)}
+      />
+    </div>
   );
 }
 

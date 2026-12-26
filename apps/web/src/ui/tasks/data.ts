@@ -200,8 +200,7 @@ function mapCard(c: TkCard, st: TkBoardState | undefined): Card {
     com: [],
     log: [],
     att: c.att,
-    // a colour cover has no home on the server yet: only a picture cover is drawn
-    cover: c.cover?.type === 'img' ? c.cover : null,
+    cover: c.cover ?? null,
     createdBy: c.by ?? '',
     createdAt: c.created,
     activeAt: c.active,
@@ -375,6 +374,26 @@ export function logText(b: Board | undefined, e: LogEntry): string {
     default:
       return e.kind;
   }
+}
+
+/** A person's run of the same kind of change, a few minutes apart, as one line ("แก้รายละเอียด 5 ครั้ง"). */
+export interface LogGroup {
+  entry: LogEntry;
+  /** How many entries it stands for, and when each happened (newest first). */
+  n: number;
+  times: number[];
+}
+export function groupLog(entries: LogEntry[], gapMs = 5 * 60_000): LogGroup[] {
+  const out: LogGroup[] = [];
+  for (const e of [...entries].sort((a, z) => z.at - a.at)) {
+    const last = out[out.length - 1];
+    const prev = last?.times[last.times.length - 1];
+    if (last && prev !== undefined && last.entry.by === e.by && last.entry.kind === e.kind && prev - e.at <= gapMs) {
+      last.n += 1;
+      last.times.push(e.at);
+    } else out.push({ entry: e, n: 1, times: [e.at] });
+  }
+  return out;
 }
 
 const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
