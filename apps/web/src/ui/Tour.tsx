@@ -58,7 +58,10 @@ function boxesFor(step: TourStep, world: World | null): { main: Box; extra: Box[
       return { main, extra: bell ? [bell] : [] };
     }
     default: {
-      const main = rectOf(document.querySelector('[aria-label="กิจกรรมในบ้าน"]'));
+      // desktop: the rail's เล่น holds the activities; a phone has the round star button on the map
+      const main =
+        rectOf(document.querySelector('.rail [data-tour="activities"]')) ??
+        rectOf(document.querySelector('[aria-label="กิจกรรมในบ้าน"]'));
       return main && main.x < vw && main.y < vh ? { main, extra: [] } : null;
     }
   }

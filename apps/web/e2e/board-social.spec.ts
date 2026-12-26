@@ -1,22 +1,22 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, openSection, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
 test('hearts, comments, a reply and deleting on a board note', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านโน้ตสังคม');
-  await a.getByRole('button', { name: 'บอร์ด' }).click();
+  await openSection(a, 'งาน', 'บอร์ด');
   await a.getByPlaceholder('เขียนโน้ตแปะบอร์ด').fill('ใครว่างคืนนี้');
   await a.getByRole('button', { name: 'แปะโน้ต' }).click();
   await a.keyboard.press('Escape');
 
   // B hearts it: A sees the count and who
-  await b.getByRole('button', { name: 'บอร์ด' }).click();
+  await openSection(b, 'งาน', 'บอร์ด');
   const cardB = b.locator('.bc', { hasText: 'ใครว่างคืนนี้' });
   await cardB.getByRole('button', { name: 'ให้หัวใจ' }).click();
   await expect(cardB.getByRole('button', { name: 'เอาหัวใจออก' })).toHaveAttribute('aria-pressed', 'true');
-  await a.getByRole('button', { name: 'บอร์ด' }).click();
+  await openSection(a, 'งาน', 'บอร์ด');
   const cardA = a.locator('.bc', { hasText: 'ใครว่างคืนนี้' });
   await cardA.getByRole('button', { name: '1 คน' }).click();
   await expect(cardA.locator('.bs-who li')).toHaveCount(1);
@@ -52,11 +52,11 @@ test('a link from a comment notification (?note=) opens the board with that note
 }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านลิงก์โน้ต');
-  await a.getByRole('button', { name: 'บอร์ด' }).click();
+  await openSection(a, 'งาน', 'บอร์ด');
   await a.getByPlaceholder('เขียนโน้ตแปะบอร์ด').fill('นัดกินข้าวปีใหม่');
   await a.getByRole('button', { name: 'แปะโน้ต' }).click();
   await a.keyboard.press('Escape');
-  await b.getByRole('button', { name: 'บอร์ด' }).click();
+  await openSection(b, 'งาน', 'บอร์ด');
   const cardB = b.locator('.bc', { hasText: 'นัดกินข้าวปีใหม่' });
   await cardB.getByRole('button', { name: /ความคิดเห็น 0/ }).click();
   await cardB.getByRole('textbox', { name: 'ความคิดเห็น' }).fill('ว่างค่ะ');

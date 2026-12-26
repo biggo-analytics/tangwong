@@ -62,6 +62,7 @@ export function ScheduleModal({ open, house, onClose }: { open: boolean; house: 
 
   return (
     <Modal
+      panel
       open={open}
       onClose={onClose}
       icon="calendar"

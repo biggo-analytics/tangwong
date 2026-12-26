@@ -72,7 +72,7 @@ test('pressing the pen never stops the share; the pen survives switching views',
   // switch views: side panel tabs, then the full-screen house call, then back to the small picture
   await a.getByRole('button', { name: 'สมาชิก', exact: true }).first().click();
   await expect(a.getByRole('dialog')).toBeVisible();
-  await a.locator('.modal-wrap').click({ position: { x: 5, y: 5 } });
+  await a.getByRole('dialog').getByRole('button', { name: 'ปิด', exact: true }).click();
   await expect(a.getByRole('dialog')).toHaveCount(0);
   await expect(pipA.getByRole('button', { name: 'ปากกา' })).toHaveAttribute('aria-pressed', 'true');
   await a.getByRole('button', { name: 'คอลรวมทั้งบ้าน' }).click();

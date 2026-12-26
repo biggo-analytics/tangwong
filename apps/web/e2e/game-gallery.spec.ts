@@ -19,7 +19,7 @@ test('the illustrated game gallery filters by players, restores keyboard focus a
 }) => {
   const errors: string[] = [];
   const page = await newOwner(context, errors);
-  const launcher = page.getByRole('button', { name: 'วงเกม', exact: true });
+  const launcher = page.getByRole('button', { name: 'เล่น', exact: true });
   await launcher.press('Enter');
   const gallery = page.getByRole('dialog', { name: 'วงเกม', exact: true });
   const cards = gallery.locator('article.gallery-card');

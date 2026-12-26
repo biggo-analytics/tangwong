@@ -1,5 +1,14 @@
 import { type Browser, type BrowserContext, devices, expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, DEFAULT_MAP, gamesTab, onboard, person, pickRoomItem, playPokRound } from './helpers';
+import {
+  closePeople,
+  DEFAULT_MAP,
+  gamesTab,
+  onboard,
+  openSection,
+  person,
+  pickRoomItem,
+  playPokRound,
+} from './helpers';
 
 test.afterEach(closePeople);
 
@@ -99,7 +108,7 @@ test('the house works on a phone: drawer menu, joystick, dock and chat', async (
   await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
   const side = p.getByRole('complementary', { name: 'คนและวงในบ้าน' });
   await expect(side.getByRole('heading', { name: 'ห้อง', exact: true })).toBeInViewport();
-  await side.getByRole('navigation').getByRole('button', { name: 'บอร์ด' }).click();
+  await openSection(p, 'งาน', 'บอร์ด');
   await expect(p.getByRole('dialog', { name: 'บอร์ดใต้ถุน' })).toBeVisible();
   await p.keyboard.press('Escape');
   await expect(side.getByText('วงในบ้าน')).not.toBeInViewport();

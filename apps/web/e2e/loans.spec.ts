@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, openSection, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -15,7 +15,7 @@ test('a friend lends chips: the borrower accepts, pays back in two parts after a
   await expect(chips(b)).toHaveText('1,000');
 
   // ต้น offers แพรว 300 chips, to pay back within 3 days; nothing moves until she says yes
-  await a.getByRole('button', { name: 'ลีก' }).click();
+  await openSection(a, 'เล่น', 'ลีก');
   await a.getByRole('tab', { name: 'ยืมชิป' }).click();
   const form = a.locator('.loan-form');
   await form.getByRole('combobox').selectOption({ label: 'แพรว' });
@@ -27,7 +27,7 @@ test('a friend lends chips: the borrower accepts, pays back in two parts after a
 
   // แพรว hears about it; the league opens on the offer and she accepts
   await expect(b.getByText('ต้น เสนอให้คุณยืม 300 ชิป').first()).toBeVisible();
-  await b.getByRole('button', { name: 'ลีก' }).click();
+  await openSection(b, 'เล่น', 'ลีก');
   await expect(b.getByRole('tab', { name: 'ยืมชิป' })).toHaveAttribute('aria-selected', 'true');
   await b.locator('.loan', { hasText: 'ต้น ให้ยืม 300 ชิป' }).getByRole('button', { name: 'รับยืม' }).click();
   await expect(chips(b)).toHaveText('1,300');

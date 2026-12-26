@@ -164,6 +164,7 @@ export function GameGallery(props: GalleryProps) {
   const visible = filter === 'ทั้งหมด' ? cards : filter === 'มีคนเล่น' ? active : empty;
   return (
     <Modal
+      panel
       open
       icon="cards"
       title="วงเกม"

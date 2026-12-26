@@ -1686,7 +1686,7 @@ export function TaskBoards({
 }) {
   bind(house.tasks.openStore(TaskStore), house.uid, members);
   return (
-    <Modal open={open} onClose={onClose} icon="check" title="งาน" sub="บอร์ดงานของทีม">
+    <Modal panel open={open} onClose={onClose} icon="check" title="งาน" sub="บอร์ดงานของทีม">
       <Body />
     </Modal>
   );

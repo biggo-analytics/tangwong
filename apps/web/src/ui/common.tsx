@@ -1,6 +1,6 @@
 import { parseCode } from '@tangwong/games';
-import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { type ComponentChildren, createContext } from 'preact';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { cardURL } from '../art/cards.js';
 import { language, t } from '../lib/i18n';
@@ -70,6 +70,83 @@ export function trapTab(el: HTMLElement, e: KeyboardEvent) {
   }
 }
 
+/** The full-screen frame of a house nav group: one slim bar (group name, section switch, close) over the section. */
+export type Panel = {
+  title: string;
+  tabs: { id: string; label: string; icon: string; badge?: number; ok?: boolean }[];
+  tab: string;
+  pick: (id: string) => void;
+  /** True after the switch was used, so focus stays on it in the next section. */
+  switched: boolean;
+};
+export const PanelContext = createContext<Panel | null>(null);
+
+const count = (tab: Panel['tabs'][number]) => !!tab.badge && <i class={`nbadge${tab.ok ? ' ok' : ''}`}>{tab.badge}</i>;
+
+/** A segmented switch; on a phone it folds into one button with a popover. */
+function PanelSwitch({ panel }: { panel: Panel }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useOutsideClose(open, () => setOpen(false), box);
+  const now = panel.tabs.find((tab) => tab.id === panel.tab)!;
+  return (
+    <>
+      <div class="tabs p-seg" role="tablist" aria-label={panel.title}>
+        {panel.tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            tabIndex={tab === now ? 0 : -1}
+            aria-selected={tab === now}
+            data-initial-focus={(panel.switched && tab === now) || undefined}
+            onClick={() => panel.pick(tab.id)}
+          >
+            {tab.label}
+            {count(tab)}
+          </button>
+        ))}
+      </div>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: only catches Escape from the menu inside */}
+      <div
+        class="p-pop"
+        ref={box}
+        onKeyDown={(e) => {
+          if (!open || e.key !== 'Escape') return;
+          e.preventDefault();
+          setOpen(false);
+        }}
+      >
+        <button type="button" class="btn sm" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {now.label}
+          <span aria-hidden="true">▾</span>
+        </button>
+        {open && (
+          <div class="prow-menu" role="menu">
+            {panel.tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                class="pm-it"
+                role="menuitemradio"
+                aria-checked={tab === now}
+                onClick={() => {
+                  setOpen(false);
+                  if (tab !== now) panel.pick(tab.id);
+                }}
+              >
+                <Icon name={tab.icon} />
+                <span>{tab.label}</span>
+                {count(tab)}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
 export function Modal(props: {
   open: boolean;
   onClose: () => void;
@@ -82,7 +159,14 @@ export function Modal(props: {
   sheet?: boolean;
   children: ComponentChildren;
   label?: string;
+  /** A section of a nav group: full screen under the group's bar when a PanelContext is around. */
+  panel?: boolean;
+  /** Extra controls in the panel's bar: after the switch, and before the close button. */
+  barStart?: ComponentChildren;
+  barEnd?: ComponentChildren;
 }) {
+  const group = useContext(PanelContext);
+  const panel = props.panel ? group : null;
   const dialog = useRef<HTMLDivElement>(null);
   const close = useRef(props.onClose);
   close.current = props.onClose;
@@ -127,7 +211,7 @@ export function Modal(props: {
     // biome-ignore lint/a11y/noStaticElementInteractions: backdrop is not a control
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape handler covers keyboard users
     <div
-      class={`modal-wrap ${props.sheet ? 'sheet' : ''}`}
+      class={`modal-wrap ${panel ? 'full' : props.sheet ? 'sheet' : ''}`}
       onClick={(e) => {
         if (e.target === e.currentTarget) props.onClose();
       }}
@@ -135,38 +219,57 @@ export function Modal(props: {
       <div
         ref={dialog}
         tabIndex={-1}
-        class={`modal px ${props.size ? `modal-${props.size}` : ''} ${props.sheet ? 'sheet' : ''}`}
+        class={`modal px ${props.size ? `modal-${props.size}` : ''} ${!panel && props.sheet ? 'sheet' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={props.label ?? props.title}
       >
-        <header class="m-head">
-          <img
-            class="m-scene"
-            src={mode.value === 'night' ? '/icons/welcome-night.png' : '/icons/welcome-garden.png'}
-            width={800}
-            height={220}
-            alt=""
-          />
-          {props.icon && (
-            <span class="m-ico">
-              <Icon name={props.icon} />
-            </span>
-          )}
-          <div>
-            <h2>{props.title}</h2>
-            {props.sub && <p>{props.sub}</p>}
-          </div>
-          <button
-            type="button"
-            class="icon-btn"
-            lang={language.value}
-            aria-label={t('ปิด', 'Close')}
-            onClick={props.onClose}
-          >
-            <Icon name="close" />
-          </button>
-        </header>
+        {panel ? (
+          <header class="p-bar">
+            <h2>{panel.title}</h2>
+            {panel.tabs.length > 1 ? <PanelSwitch panel={panel} /> : <p>{props.sub}</p>}
+            {props.barStart}
+            <span class="p-gap" />
+            {props.barEnd}
+            <button
+              type="button"
+              class="icon-btn p-close"
+              lang={language.value}
+              aria-label={t('ปิด', 'Close')}
+              onClick={props.onClose}
+            >
+              <Icon name="close" />
+            </button>
+          </header>
+        ) : (
+          <header class="m-head">
+            <img
+              class="m-scene"
+              src={mode.value === 'night' ? '/icons/welcome-night.png' : '/icons/welcome-garden.png'}
+              width={800}
+              height={220}
+              alt=""
+            />
+            {props.icon && (
+              <span class="m-ico">
+                <Icon name={props.icon} />
+              </span>
+            )}
+            <div>
+              <h2>{props.title}</h2>
+              {props.sub && <p>{props.sub}</p>}
+            </div>
+            <button
+              type="button"
+              class="icon-btn"
+              lang={language.value}
+              aria-label={t('ปิด', 'Close')}
+              onClick={props.onClose}
+            >
+              <Icon name="close" />
+            </button>
+          </header>
+        )}
         {props.children}
       </div>
     </div>
