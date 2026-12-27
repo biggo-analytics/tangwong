@@ -11,7 +11,7 @@ s=p.read_text()
 anchor='        result("passed")'
 assert s.count(anchor)==1
 s=s.replace(anchor, r"""
-        for (name, selector) in [("01-welcome", ".welcome-hero"), ("02-features", "#features"), ("03-guide", ".welcome-guide")] {
+        for (name, selector) in [("01-welcome", ".welcome-hero"), ("02-features", "#features"), ("03-guide", ".welcome-guide"), ("04-avatar", ".welcome-join form")] {
             if name != "01-welcome" {
                 _ = try? await view.evaluateJavaScript("document.querySelector('\\(selector)').scrollIntoView({block:'start'}); true")
             }
@@ -27,22 +27,26 @@ s=s.replace(anchor, r"""
 """+anchor)
 p.write_text(s)
 sh=Path('scripts/ios/simulator-smoke.sh').read_text()
-sh=sh.replace('device["name"].startswith("iPhone")', 'device["name"].startswith("iPhone") and "Pro Max" in device["name"] and any(gen in device["name"] for gen in ["16", "17", "18"])')
+sh=sh.replace('device["name"].startswith("iPhone")', 'device["name"] in ("iPhone 16 Pro", "iPhone 17 Pro", "iPhone 17", "iPhone 16", "iPhone 18 Pro")')
 sh=sh[:sh.index('xcrun simctl launch "$device" "$bundle" --smoke-test')]
 Path('scripts/ios/capture-simulator.sh').write_text(sh)
 PY
+echo "Building and booting medium-display iPhone"
 source scripts/ios/capture-simulator.sh
-xcrun simctl status_bar "$device" override --time '9:41' --batteryState charged --batteryLevel 100
+echo "Simulator ready"
+xcrun simctl status_bar "$device" override --time '9:41' --batteryState charged --batteryLevel 100 || echo "Status bar override unavailable"
 xcrun simctl launch "$device" "$bundle" --smoke-test -AppleLanguages '(th)' -AppleLocale th_TH
-for page in 01-welcome 02-features 03-guide; do
+for page in 01-welcome 02-features 03-guide 04-avatar; do
   for ((i=0;i<130;i++)); do
     if grep -qx "$page" "$data/tmp/apple-smoke" 2>/dev/null; then break; fi
+    if grep -q "^Failed " "$data/tmp/apple-smoke" 2>/dev/null; then head -c120 "$data/tmp/apple-smoke"; exit 1; fi
     sleep 1
   done
   grep -qx "$page" "$data/tmp/apple-smoke"
   xcrun simctl io "$device" screenshot --type=png "$RUNNER_TEMP/store-shots/$page.png"
   sips -g pixelHeight -g pixelWidth "$RUNNER_TEMP/store-shots/$page.png"
   touch "$data/tmp/$page"
+  echo "$page captured"
 done
 for ((i=0;i<60;i++)); do
   if grep -qx 'passed' "$data/tmp/apple-smoke"; then exit 0; fi
