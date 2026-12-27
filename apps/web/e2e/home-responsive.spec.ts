@@ -12,6 +12,8 @@ test('the nickname stays reachable when a phone keyboard shrinks the entire WebV
   const field = page.locator('.welcome-join input[autocomplete=nickname]');
   await expect(field).toBeFocused();
   await expect(field).toBeInViewport({ ratio: 1 });
+  // WebKit can retain this pre-resize position throughout its keyboard animation.
+  await expect.poll(() => field.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(350);
   await field.pressSequentially('draft');
   await page.setViewportSize({ width: 390, height: 350 });
   await expect(field).toBeInViewport({ ratio: 1 });
