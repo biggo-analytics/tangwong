@@ -1,5 +1,18 @@
 [
   {
+    "id": "android-webview-blank",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "แอป Android แสดงหน้าครบแล้ว",
+      "แก้ปัญหาแอป Android ที่เห็นแค่แถบปุ่มด้านบนแต่หน้าตั้งวงว่าง ตอนนี้เห็นหน้าแรก ฟอร์มตั้งชื่อ และบ้านครบ ติดตั้งรุ่นใหม่เมื่อออกแล้ว"
+    ],
+    "en": [
+      "The Android app shows the whole page",
+      "Fixed the Android app showing only its top buttons over a blank page. The home page, name form and houses now appear. Install the new version once it is released."
+    ]
+  },
+  {
     "id": "lobby-install-location",
     "day": null,
     "kind": "improved",
