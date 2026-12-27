@@ -46,4 +46,4 @@ jobs:
           pnpm run wasm:build
           pnpm --filter @tangwong/web run build
       - name: Repeat small phone checks on both engines
-        run: pnpm --filter @tangwong/web e2e e2e/support.spec.ts e2e/home-responsive.spec.ts --grep "reporting survives rotation|the nickname stays reachable" --repeat-each=6 --retries=0
+        run: pnpm --filter @tangwong/web e2e e2e/support.spec.ts e2e/home-responsive.spec.ts e2e/select-theme.spec.ts --grep "display icons leave|reporting survives rotation|the nickname stays reachable" --repeat-each=6 --retries=0
