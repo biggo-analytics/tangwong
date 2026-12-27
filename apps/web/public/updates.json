@@ -1,5 +1,15 @@
 [
   {
+    "id": "native-display-labels",
+    "day": null,
+    "kind": "fixed",
+    "th": ["อ่านตัวเลือกบน Mac ได้ชัดเจน", "ไอคอนไม่ทับข้อความในเมนูภาษา ธีม และมุมมองบ้านที่ใช้ตัวเลือกของระบบ"],
+    "en": [
+      "Keep Mac menu labels readable",
+      "Decorative icons no longer cover the labels in native language, theme and house view menus."
+    ]
+  },
+  {
     "id": "keyboard-field-visibility",
     "day": null,
     "kind": "fixed",

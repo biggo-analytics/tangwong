@@ -15,6 +15,37 @@ async function usesPicker(control: Locator) {
   return supported;
 }
 
+test('display icons leave the native language, theme and view labels readable', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 622 });
+  await page.goto('/');
+  const choices = page.locator('main.welcome .display-choice');
+  await expect(choices).toHaveCount(3);
+  for (const width of [1024, 390]) {
+    await page.setViewportSize({ width, height: 622 });
+    for (const choice of await choices.all()) {
+      const select = choice.locator('select');
+      const icon = choice.locator('svg');
+      await expect(select).toBeVisible();
+      if (width <= 480 || !(await usesPicker(select))) {
+        await expect(icon).toBeHidden();
+      } else {
+        await expect(icon).toBeVisible();
+        expect(
+          await select.evaluate((el) => {
+            const label = el.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(el).paddingInlineStart);
+            return label - el.parentElement!.querySelector('svg')!.getBoundingClientRect().right;
+          }),
+        ).toBeGreaterThanOrEqual(4);
+      }
+    }
+    await choices
+      .first()
+      .locator('select')
+      .selectOption(width > 480 ? 'en' : 'th');
+    await expect(choices.last().locator('select')).toHaveAccessibleName(width > 480 ? 'House view' : 'มุมมองบ้าน');
+  }
+});
+
 test('keyboard choices stay in the open menu and Escape closes only that layer', async ({ page }) => {
   await page.goto('/');
   await onboardAtHome(page, 'ผู้ทดสอบ');
