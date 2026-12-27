@@ -20,7 +20,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          for asset in mac-v0.4.0/TangWong.dmg android-v0.1.0/TangWong.apk windows-v0.1.0/TangWong-Setup.exe; do
+          for asset in mac-v0.4.0/TangWong.dmg android-v0.1.1/TangWong.apk windows-v0.1.0/TangWong-Setup.exe; do
             name=$(basename "$asset")
             prefix="https://github.com/biggo-analytics/tangwong/releases/download/$asset"
             curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "$prefix" -o "$name"
@@ -41,7 +41,7 @@ jobs:
           const url = 'https://tangwong.biggo-analytics-tech.workers.dev/';
           const health = await (await fetch(url+'api/health')).json();
           expect(health.ok).toBeTruthy();
-          expect(health.version.tag).toBe('2cbc07811b270dd3fafea1f9514a16c84440e429');
+          expect(health.version.tag).toBe('807b9d3966baa9b6469a7a165f50e2fe7ab4cb75');
           const browser = await chromium.launch({args:['--mute-audio']});
           const out = process.env.RUNNER_TEMP + '/download-review';
           mkdirSync(out);
@@ -51,7 +51,7 @@ jobs:
             const section = page.locator('section#downloads');
             await expect(section).toBeVisible({timeout:30000});
             const base = 'https://github.com/biggo-analytics/tangwong/releases/download/';
-            for (const path of ['mac-v0.4.0/TangWong.dmg','android-v0.1.0/TangWong.apk','windows-v0.1.0/TangWong-Setup.exe']) {
+            for (const path of ['mac-v0.4.0/TangWong.dmg','android-v0.1.1/TangWong.apk','windows-v0.1.0/TangWong-Setup.exe']) {
               for (const suffix of ['', '.sha256']) {
                 const link = section.locator('a[href="'+base+path+suffix+'"]');
                 await expect(link).toBeVisible();
