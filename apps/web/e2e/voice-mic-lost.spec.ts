@@ -233,7 +233,7 @@ const ROUTES =
   const p = MediaDevices.prototype;
   const open = p.getUserMedia;
   window.headsetConnected = true;
-  localStorage.setItem('tw-mic', 'wireless');
+  localStorage.setItem('tw-mic', JSON.stringify('wireless'));
   p.enumerateDevices = async function() {
     return (window.headsetConnected ? ['handset','wireless'] : ['handset'])
       .map(deviceId=>({kind:'audioinput',groupId:deviceId,label:deviceId,deviceId}));
