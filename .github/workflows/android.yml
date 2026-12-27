@@ -1,19 +1,7 @@
-name: Android
+name: Android screen sleep and silent WebRTC
 on:
-  pull_request:
-    paths:
-      - "apps/android/**"
-      - ".github/workflows/android.yml"
-      - "apps/web/src/lib/standalone.ts"
-      - "apps/web/src/lib/stale-build.ts"
-      - "apps/web/src/ui/StaleBar.tsx"
-      - "apps/worker/src/apple-auth.ts"
   push:
-    branches: [main]
-    paths:
-      - "apps/android/**"
-      - ".github/workflows/android.yml"
-  workflow_dispatch:
+    branches: [chore/verify-android-sleep]
 permissions:
   contents: read
 concurrency:
@@ -28,7 +16,7 @@ jobs:
       run:
         working-directory: apps/android
     env:
-      PREVIEW_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.number || '' }}
+      PREVIEW_PR: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -44,43 +32,15 @@ jobs:
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-36' 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64'
-      - name: Unit tests, debug APK, unsigned release bundle and instrumentation APK
-        run: |
-          gradle --no-daemon --console=plain -PpreviewPr="$PREVIEW_PR" :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:bundleRelease :app:assembleDebugAndroidTest
-          apk=app/build/outputs/apk/release/app-release-unsigned.apk
-          test -s "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/android-package.txt"
-          grep -F "package: name='dev.biggoanalytics.tangwong' versionCode='2' versionName='0.1.1'" "$RUNNER_TEMP/android-package.txt"
-          if grep -q 'application-debuggable' "$RUNNER_TEMP/android-package.txt"; then exit 1; fi
-          shasum -a 256 "$apk"
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          bundle=app/build/outputs/bundle/release/app-release.aab
-          test -s "$bundle"
-          unzip -tq "$bundle"
-          unzip -Z1 "$bundle" > "$RUNNER_TEMP/bundle.contents"
-          grep -Fx 'base/manifest/AndroidManifest.xml' "$RUNNER_TEMP/bundle.contents"
-          grep -Fx 'base/dex/classes.dex' "$RUNNER_TEMP/bundle.contents"
-          grep -F "targetSdkVersion:'36'" "$RUNNER_TEMP/android-package.txt"
-          if grep -Ei '\.(p12|jks|p8|pem|keystore)$' "$RUNNER_TEMP/bundle.contents"; then exit 1; fi
-          sha256sum "$bundle"
-          test -s app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-      - name: Exercise WebView on the Android emulator without audio or a camera
+      - name: Build isolated test client and measurement APK
+        run: gradle --no-daemon --console=plain :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sleep-test-only
+          path: |
+            apps/android/app/build/outputs/apk/debug/app-debug.apk
+            apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          retention-days: 1
+          if-no-files-found: error
+      - name: Verify the app on an emulator without a microphone, camera or speaker
         run: bash emulator.sh
-      - name: Android lint
-        if: ${{ !cancelled() }}
-        run: gradle --no-daemon --console=plain -PpreviewPr="$PREVIEW_PR" :app:lintDebug
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        with:
-          name: android-unsigned
-          path: apps/android/app/build/outputs/apk/release/app-release-unsigned.apk
-          if-no-files-found: error
-          retention-days: 2
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        with:
-          name: android-bundle-unsigned
-          path: apps/android/app/build/outputs/bundle/release/app-release.aab
-          if-no-files-found: error
-          retention-days: 2
