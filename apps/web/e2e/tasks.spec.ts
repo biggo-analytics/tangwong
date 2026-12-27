@@ -39,7 +39,8 @@ test('two people share a board: add, assign, move, and a members-only board stay
   // assigning the other person tells them in the bell
   await todoA.getByRole('button', { name: 'ทาสีกล่อง' }).click();
   await a.getByRole('button', { name: 'คนรับผิดชอบ', exact: true }).click();
-  await a.locator('.tk-pop .tk-pitem', { hasText: 'แพรว' }).locator('.tk-pmain').click();
+  await a.getByRole('option', { name: /แพรว/ }).click();
+  await a.keyboard.press('Escape');
   await expect(b.getByRole('region', { name: 'รอทำ' }).locator('.tk-av')).toHaveCount(1);
   const badge = b.locator('.bell').locator('xpath=..').locator('.nbadge');
   await expect(badge).toHaveText('1');
@@ -50,9 +51,9 @@ test('two people share a board: add, assign, move, and a members-only board stay
   await openTasks(b);
 
   // moving it to another list shows there too
-  await a.keyboard.press('Escape');
   await a.getByRole('button', { name: 'ย้าย / ลำดับ' }).click();
-  await a.locator('.tk-sheet label.tk-field', { hasText: 'คอลัมน์' }).locator('select').selectOption({ label: 'กำลังทำ' });
+  await a.getByRole('button', { name: 'คอลัมน์', exact: true }).click();
+  await a.getByRole('option', { name: 'กำลังทำ' }).click();
   await a.getByRole('button', { name: 'ย้าย', exact: true }).click();
   await expect(b.getByRole('region', { name: 'กำลังทำ' }).getByText('ทาสีกล่อง')).toBeVisible();
   await expect(b.getByRole('region', { name: 'รอทำ' }).getByText('ทาสีกล่อง')).toHaveCount(0);
@@ -86,24 +87,36 @@ test('a card takes a file, a picture cover and a picture in a comment', async ({
   const card = a.locator('.tk-card');
 
   // a text file as an attachment
-  await card.getByRole('button', { name: 'แนบ', exact: true }).click();
-  await a
+  await card
+    .locator('.tk-atts')
     .getByTestId('tk-upload')
-    .first()
     .setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
-  await expect(card.locator('.tk-att', { hasText: 'note.txt' })).toBeVisible();
+  await expect(card.locator('.tk-fitem', { hasText: 'note.txt' })).toBeVisible();
+
+  // rename keeps the extension; Esc cancels
+  await card.getByRole('button', { name: 'เมนูไฟล์ note.txt' }).click();
+  await a.getByRole('menuitem', { name: 'เปลี่ยนชื่อ' }).click();
+  await a.getByLabel('ชื่อไฟล์ใหม่').fill('บันทึก');
+  await a.getByLabel('ชื่อไฟล์ใหม่').press('Enter');
+  await expect(card.locator('.tk-fitem', { hasText: 'บันทึก.txt' })).toBeVisible();
 
   // a picture as the cover: it is kept as an attachment too and drawn on the card face
   await card.getByRole('button', { name: 'ปก', exact: true }).click();
-  await a.getByTestId('tk-upload').first().setInputFiles({ name: 'red.png', mimeType: 'image/png', buffer: PNG });
-  await expect(card.locator('.tk-att', { hasText: 'red.png' })).toBeVisible();
+  const win = a.getByRole('dialog', { name: 'ปกการ์ด' });
+  await win.getByTestId('tk-upload').setInputFiles({ name: 'red.png', mimeType: 'image/png', buffer: PNG });
+  await win.getByRole('button', { name: 'ใช้ red.png เป็นปก' }).click();
+  await win.getByRole('button', { name: 'ใช้ปกนี้' }).click();
+  await expect(card.locator('.tk-fitem', { hasText: 'red.png' })).toBeVisible();
   await a.getByRole('button', { name: 'ปิดการ์ด' }).click();
   await expect(todo.locator('img.tk-cov')).toBeVisible();
   await todo.getByRole('button', { name: 'ใบสั่งงาน' }).click();
 
   // a picture in a comment
-  await a.getByTestId('tk-upload').last().setInputFiles({ name: 'c.png', mimeType: 'image/png', buffer: PNG });
-  await a.getByLabel('ความคิดเห็นใหม่').fill('ดูรูปนี้');
+  await card
+    .locator('.tk-card-r')
+    .getByTestId('tk-rich-image')
+    .setInputFiles({ name: 'c.png', mimeType: 'image/png', buffer: PNG });
+  await a.getByRole('textbox', { name: 'ความคิดเห็นใหม่' }).fill('ดูรูปนี้');
   await expect(card.getByText('c.png')).toBeVisible();
   await card.getByRole('button', { name: 'ส่ง', exact: true }).click();
   await expect(card.locator('.tk-act img.tk-attimg')).toBeVisible();
@@ -139,9 +152,10 @@ test('lists sort and copy, my checklist items, a card moves to another board, an
   await todo.getByRole('button', { name: 'กุ้ง' }).click();
   const card = a.locator('.tk-card');
   await card.getByLabel('รายการเช็กลิสต์ใหม่').fill('ปอกเปลือก');
-  await card.getByRole('button', { name: '+ เพิ่มรายการ' }).click();
-  await card.getByLabel('คนรับผิดชอบ ปอกเปลือก').selectOption({ index: 1 });
-  await expect(card.getByLabel('คนรับผิดชอบ ปอกเปลือก')).not.toHaveValue('');
+  await card.getByLabel('รายการเช็กลิสต์ใหม่').press('Enter');
+  await card.getByRole('button', { name: 'คนรับผิดชอบ ปอกเปลือก' }).click();
+  await a.locator('.tk-pmenu').getByRole('option').nth(1).click();
+  await expect(card.getByRole('button', { name: 'คนรับผิดชอบ ปอกเปลือก' }).locator('.tk-av')).toBeVisible();
   await a.getByRole('button', { name: 'ปิดการ์ด' }).click();
   await expect(todo.getByText('ถัดไป: ปอกเปลือก')).toBeVisible();
 
@@ -155,8 +169,10 @@ test('lists sort and copy, my checklist items, a card moves to another board, an
   await a.locator('.tk-bcard', { hasText: 'บอร์ดหนึ่ง' }).click();
   await todo.getByRole('button', { name: 'กุ้ง' }).first().click();
   await a.getByRole('button', { name: 'ย้าย / ลำดับ' }).click();
-  await a.getByLabel('บอร์ดปลายทาง').selectOption({ label: 'บอร์ดสอง' });
-  await a.locator('.tk-sheet label.tk-field', { hasText: 'คอลัมน์' }).locator('select').selectOption({ label: 'กำลังทำ' });
+  await a.getByRole('button', { name: 'บอร์ดปลายทาง' }).click();
+  await a.getByRole('option', { name: 'บอร์ดสอง' }).click();
+  await a.getByRole('button', { name: 'คอลัมน์', exact: true }).click();
+  await a.getByRole('option', { name: 'กำลังทำ' }).click();
   await a.getByRole('button', { name: 'ย้าย', exact: true }).click();
   await expect(a.locator('.tk-card')).toHaveCount(0);
 
@@ -169,7 +185,7 @@ test('lists sort and copy, my checklist items, a card moves to another board, an
   expect(errors).toEqual([]);
 });
 
-test('typing in a card keeps the focus and the text, and saves when the box is left', async ({ browser }) => {
+test('typing in a description keeps the focus and the text, and keeps it when the card closes', async ({ browser }) => {
   const errors: string[] = [];
   const { a } = await twoInHouse(browser, errors, 'บ้านพิมพ์');
   await openTasks(a);
@@ -181,13 +197,69 @@ test('typing in a card keeps the focus and the text, and saves when the box is l
   // an add-card box left open behind the card must not take the focus back when the board redraws
   await a.getByRole('region', { name: 'กำลังทำ' }).getByRole('button', { name: '+ เพิ่มการ์ด' }).click();
   await todo.getByRole('button', { name: 'ทาสีกล่อง' }).click();
+  await a.getByRole('button', { name: 'แก้รายละเอียด' }).click();
   const desc = a.getByRole('textbox', { name: 'รายละเอียด', exact: true });
-  await desc.click();
   await desc.pressSequentially('ซื้อสี 2 กระป๋อง', { delay: 80 });
   await expect(desc).toBeFocused();
   await expect(desc).toHaveValue('ซื้อสี 2 กระป๋อง');
   await a.getByRole('button', { name: 'ปิดการ์ด' }).click();
   await todo.getByRole('button', { name: 'ทาสีกล่อง' }).click();
-  await expect(desc).toHaveValue('ซื้อสี 2 กระป๋อง');
+  await expect(a.locator('.tk-rich', { hasText: 'ซื้อสี 2 กระป๋อง' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a pasted picture becomes a file of the card, and a copy takes the files and the dates along', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a } = await twoInHouse(browser, errors, 'บ้านคัดลอก');
+  await openTasks(a);
+  await newBoard(a, 'บอร์ดคัดลอก');
+  const todo = a.getByRole('region', { name: 'รอทำ' });
+  await todo.getByRole('button', { name: '+ เพิ่มการ์ด' }).click();
+  await todo.getByLabel('ชื่อการ์ด').fill('ต้นฉบับ');
+  await todo.getByLabel('ชื่อการ์ด').press('Enter');
+  await todo.getByRole('button', { name: 'ต้นฉบับ' }).click();
+  const card = a.locator('.tk-card');
+
+  // a date from the date popover
+  await card.getByRole('button', { name: 'วันที่', exact: true }).click();
+  await a.locator('.tk-pmenu input[type="date"]').last().fill('2027-02-03');
+  await a.getByRole('button', { name: 'ตกลง' }).click();
+  await expect(card.locator('.tk-frow')).toContainText('3 ก.พ.');
+
+  // paste a picture into the description
+  await a.getByRole('button', { name: 'แก้รายละเอียด' }).click();
+  const box = a.getByRole('textbox', { name: 'รายละเอียด', exact: true });
+  await box.fill('ดูรูป');
+  await box.evaluate((el, b64) => {
+    const bin = atob(b64);
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    const dt = new DataTransfer();
+    dt.items.add(new File([bytes], 'paste.png', { type: 'image/png' }));
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, PNG.toString('base64'));
+  await expect(box).toHaveValue(/!\[paste\.png\]\(tkfile:t[a-z0-9]{20}\)/);
+  await a.getByRole('button', { name: 'บันทึก', exact: true }).click();
+  await expect(card.locator('.tk-rich img')).toBeVisible();
+  await expect(card.locator('.tk-fitem', { hasText: 'paste.png' })).toBeVisible();
+
+  // copy it with its files and dates
+  await card.getByRole('button', { name: 'เมนูการ์ด' }).click();
+  await a.getByRole('menuitem', { name: 'คัดลอก' }).click();
+  const win = a.getByRole('dialog', { name: 'คัดลอกการ์ด' });
+  await expect(win.getByRole('textbox')).toHaveValue('ต้นฉบับ');
+  await win.getByRole('textbox').fill('สำเนา');
+  await win.getByRole('switch', { name: 'วันที่' }).click();
+  await win.getByRole('button', { name: 'คัดลอก', exact: true }).click();
+  await a.getByRole('button', { name: 'ปิดการ์ด' }).click();
+  await todo.getByRole('button', { name: 'สำเนา' }).click();
+  await expect(card.locator('.tk-frow')).toContainText('3 ก.พ.');
+  await expect(card.locator('.tk-fitem', { hasText: 'paste.png' })).toBeVisible();
+  await expect(card.locator('.tk-rich img')).toBeVisible();
+  // the copy's bytes arrive a moment after its row
+  await expect
+    .poll(() => card.locator('.tk-rich img').evaluate((i: HTMLImageElement) => i.naturalWidth))
+    .toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });

@@ -1,5 +1,18 @@
 [
   {
+    "id": "task-card-v2",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "การ์ดงานใหม่ ใหญ่ขึ้น และคัดลอกได้ตามที่เลือก",
+      "เปิดการ์ดเต็มจอพร้อมแถวฟิลด์ที่กดแก้ได้ กล่องข้อความวางรูปได้ ไฟล์แนบเป็นรายการที่เปลี่ยนชื่อและใช้เป็นปกได้ และคัดลอกการ์ดโดยเลือกได้ว่าจะเอาอะไรไปด้วย"
+    ],
+    "en": [
+      "A bigger task card that copies what you choose",
+      "The card opens near full screen with a row of editable fields, a text box that takes pasted pictures, files as a list you can rename or use as the cover, and a copy window where you pick what comes along."
+    ]
+  },
+  {
     "id": "roomkind-radio-layout",
     "day": null,
     "kind": "fixed",

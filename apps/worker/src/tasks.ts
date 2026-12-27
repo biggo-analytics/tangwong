@@ -116,6 +116,8 @@ export interface TaskHost {
   wake(): void;
   /** Files left the boards (they are in `tk_filegone`): the host removes their bytes. */
   filesGone(): void;
+  /** Copies of files were asked for (they are in `tk_filecopy`): the host makes them. */
+  filesCopied(): void;
 }
 
 const DAY_MS = 86_400_000;
@@ -165,6 +167,16 @@ export function dueAt(day: string, time = ''): number | null {
   const ms = Date.parse(`${day}T${time || '23:59'}:00Z`);
   return Number.isFinite(ms) ? ms - BANGKOK : null;
 }
+
+/** Which parts of a card a copy takes (`tk.card.copy` with). */
+type CopyWith = NonNullable<Extract<Msg, { t: 'tk.card.copy' }>['with']>;
+
+/** A new attachment id (the same shape the upload route makes). */
+const fileId = () => {
+  const alphabet = '0123456789abcdefghijklmnopqrstuvwxyz';
+  const bytes = crypto.getRandomValues(new Uint8Array(20));
+  return `t${Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('')}`;
+};
 
 const parse = <T>(s: string, fallback: T): T => {
   try {
@@ -322,11 +334,43 @@ export class TaskBoards {
 
   // ── attachments (ADR 0041): rows here say who may see a file, FileDO holds its bytes ─────────────────────────
 
+  /** Rename an attachment: members of its board, on a card that has it (an unused upload has no card to rename on). */
+  private renameFile(ws: WebSocket, uid: string, m: Extract<Msg, { t: 'tk.file.rename' }>) {
+    const f = this.sql
+      .exec<{ card: number | null; name: string; uid: string }>(
+        'SELECT card, name, uid FROM tk_files WHERE id = ?',
+        m.id,
+      )
+      .toArray()[0];
+    const c = f?.card ? this.cardRow(f.card) : undefined;
+    if (!f || !c) return this.err(ws, 'tk_not_found');
+    const b = this.need(ws, uid, c.board);
+    if (!b) return;
+    // the person who put it there, or an admin of the board
+    if (f.uid !== uid && this.role(c.board, uid) !== 'admin') return this.err(ws, 'tk_not_allowed');
+    // the extension stays: the name changes, the kind of file does not
+    const ext = f.name.match(/\.[^./\\]{1,16}$/)?.[0] ?? '';
+    const stem = ext && m.name.toLowerCase().endsWith(ext.toLowerCase()) ? m.name.slice(0, -ext.length) : m.name;
+    const name = `${stem.slice(0, 120 - ext.length)}${ext}`;
+    if (name !== f.name) {
+      this.h.tx(() => {
+        this.sql.exec('UPDATE tk_files SET name = ? WHERE id = ?', name, m.id);
+        this.touch(c.id);
+        this.log(c.board, c.id, uid, 'file.rename', { file: m.id, name });
+      });
+    }
+    const file = this.sql
+      .exec<Row<TkFile>>('SELECT id, uid, name, type, size, at FROM tk_files WHERE id = ?', m.id)
+      .one();
+    this.tell(c.board, { v: 1, t: 'tk.file', card: c.id, file });
+  }
+
   /** Every delete path ends here: forget the rows now, and leave the bytes for the host to remove. */
   private releaseAttachments(ids: string[]) {
     let gone = false;
     for (const id of ids)
       for (const r of this.sql.exec<{ id: string }>('DELETE FROM tk_files WHERE id = ? RETURNING id', id).toArray()) {
+        this.sql.exec('DELETE FROM tk_filecopy WHERE id = ?', r.id);
         this.sql.exec('INSERT OR IGNORE INTO tk_filegone(id) VALUES (?)', r.id);
         gone = true;
       }
@@ -1198,6 +1242,7 @@ export class TaskBoards {
     if (m.t.startsWith('tk.list.')) return this.listMsg(ws, uid, m as Parameters<TaskBoards['listMsg']>[2]);
     if (m.t.startsWith('tk.card.') || m.t === 'tk.watch' || m.t === 'tk.val.set')
       return this.cardMsg(ws, uid, m as Parameters<TaskBoards['cardMsg']>[2]);
+    if (m.t === 'tk.file.rename') return this.renameFile(ws, uid, m);
     if (m.t.startsWith('tk.label.') || m.t.startsWith('tk.field.'))
       return this.defMsg(ws, uid, m as Parameters<TaskBoards['defMsg']>[2]);
     return this.detailMsg(ws, uid, m);
@@ -1602,38 +1647,65 @@ export class TaskBoards {
       keepTpl?: boolean;
       labelMap?: Map<number, number>;
       fieldMap?: Map<number, number>;
+      /** What comes along (a card copy the person chose parts of); left out = the older fixed set. */
+      with?: CopyWith;
     },
   ): number {
     const now = this.h.now();
+    const w = to.with;
+    // files: a new row each, named by the new card; the bytes are copied after (`tk_filecopy`)
+    const files = w?.files ? this.cardFiles(c) : [];
+    const renamed = new Map(files.map((f) => [f.id, fileId()]));
+    let descr = w ? (w.desc ? c.descr : '') : c.descr;
+    for (const [from, next] of renamed) descr = descr.split(from).join(next);
+    const cover = this.copiedCover(c.cover, w, renamed);
     const id = this.sql
       .exec<{ id: number }>(
         `INSERT INTO tk_cards(board, list, title, descr, pos, cover, tpl, att, by, created, active)
-         VALUES (?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?) RETURNING id`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
         to.board,
         to.list,
         to.title,
-        c.descr,
+        descr,
         to.pos,
-        c.cover,
+        cover,
         to.keepTpl ? c.tpl : 0,
+        JSON.stringify([...renamed.values()]),
         to.uid,
         now,
         now,
       )
       .one().id;
-    for (const l of this.sql
-      .exec<{ label: number }>('SELECT label FROM tk_card_labels WHERE card = ?', c.id)
-      .toArray()) {
+    for (const f of files) this.copyFileRow(f, renamed.get(f.id) as string, to.board, id, now);
+    if (w?.dates)
+      this.sql.exec(
+        'UPDATE tk_cards SET start = ?, due = ?, due_time = ?, rem = ?, rep = ? WHERE id = ?',
+        c.start,
+        c.due,
+        c.due_time,
+        c.rem,
+        c.rep,
+        id,
+      );
+    if (w?.who)
+      for (const m of this.sql.exec<{ uid: string }>('SELECT uid FROM tk_card_members WHERE card = ?', c.id).toArray())
+        if (this.role(to.board, m.uid) !== null)
+          this.sql.exec('INSERT OR IGNORE INTO tk_card_members(card, uid) VALUES (?, ?)', id, m.uid);
+    for (const l of w && !w.labels
+      ? []
+      : this.sql.exec<{ label: number }>('SELECT label FROM tk_card_labels WHERE card = ?', c.id).toArray()) {
       const label = to.labelMap ? to.labelMap.get(l.label) : l.label;
       if (label !== undefined)
         this.sql.exec('INSERT OR IGNORE INTO tk_card_labels(card, label) VALUES (?, ?)', id, label);
     }
-    for (const k of this.sql
-      .exec<{ id: number; title: string; pos: string }>(
-        'SELECT id, title, pos FROM tk_checks WHERE card = ? ORDER BY pos',
-        c.id,
-      )
-      .toArray()) {
+    for (const k of w && !w.checks
+      ? []
+      : this.sql
+          .exec<{ id: number; title: string; pos: string }>(
+            'SELECT id, title, pos FROM tk_checks WHERE card = ? ORDER BY pos',
+            c.id,
+          )
+          .toArray()) {
       const nk = this.sql
         .exec<{ id: number }>(
           'INSERT INTO tk_checks(card, title, pos) VALUES (?, ?, ?) RETURNING id',
@@ -1654,7 +1726,68 @@ export class TaskBoards {
       if (field !== undefined)
         this.sql.exec('INSERT OR IGNORE INTO tk_values(card, field, val) VALUES (?, ?, ?)', id, field, v.val);
     }
+    if (files.length) this.h.filesCopied();
     return id;
+  }
+
+  /** The files a card names itself (not the ones of its comments), at most as many as a card may hold. */
+  private cardFiles(c: CardRow): { id: string; uid: string; name: string; type: string; size: number }[] {
+    const ids = new Set(parse<string[]>(c.att, []).slice(0, TK_ATT_MAX));
+    return this.sql
+      .exec<{ id: string; uid: string; name: string; type: string; size: number }>(
+        'SELECT id, uid, name, type, size FROM tk_files WHERE card = ? ORDER BY at, id',
+        c.id,
+      )
+      .toArray()
+      .filter((f) => ids.has(f.id));
+  }
+
+  /** A copy of a file could not be made (its source went, or the site has no room): take it off its card. */
+  dropCopy(id: string) {
+    const row = this.sql.exec<{ card: number | null }>('SELECT card FROM tk_files WHERE id = ?', id).toArray()[0];
+    this.h.tx(() => this.releaseAttachments([id]));
+    const c = row?.card ? this.cardRow(row.card) : undefined;
+    if (!c) return;
+    const att = parse<string[]>(c.att, []).filter((a) => a !== id);
+    const cover = parse<{ val?: string }>(c.cover, {});
+    this.sql.exec(
+      'UPDATE tk_cards SET att = ?, cover = ? WHERE id = ?',
+      JSON.stringify(att),
+      cover.val === id ? '' : c.cover,
+      c.id,
+    );
+    this.sendCard(c.id);
+  }
+
+  /** A cover on a copy: a colour comes with `cover`; a picture needs `cover` and the files, and names the file's copy. */
+  private copiedCover(cover: string, w: CopyWith | undefined, renamed: Map<string, string>): string {
+    if (!w) return cover;
+    if (!w.cover || !cover) return '';
+    const c = parse<{ type?: string; val?: string }>(cover, {});
+    if (c.type !== 'img') return cover;
+    const next = c.val ? renamed.get(c.val) : undefined;
+    return next ? JSON.stringify({ ...c, val: next }) : '';
+  }
+
+  private copyFileRow(
+    f: { id: string; uid: string; name: string; type: string; size: number },
+    id: string,
+    board: number,
+    card: number,
+    at: number,
+  ) {
+    this.sql.exec(
+      'INSERT INTO tk_files(id, board, card, uid, name, type, size, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      id,
+      board,
+      card,
+      f.uid,
+      f.name,
+      f.type,
+      f.size,
+      at,
+    );
+    this.sql.exec('INSERT INTO tk_filecopy(id, src) VALUES (?, ?)', id, f.id);
   }
 
   // lists
@@ -1991,8 +2124,14 @@ export class TaskBoards {
         if (target.board !== b.id && !this.need(ws, uid, target.board)) return;
         if (target.board !== b.id && !this.cardRoom(ws, target.board)) return;
         const pos = this.place('tk_cards', 'list', target.id, target.id === c.list ? c.id : undefined);
+        // the copies of the files take space at once: the house may not have it
+        if (m.with?.files) {
+          const size = this.cardFiles(c).reduce((n, f) => n + f.size, 0);
+          if (this.filesUsed() + size > TK_HOUSE_QUOTA) return this.err(ws, 'tk_limit');
+        }
         const id = this.h.tx(() => {
           const id = this.copyCardInto(c, {
+            ...(m.with ? { with: m.with } : {}),
             board: target.board,
             list: target.id,
             pos,

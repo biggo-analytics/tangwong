@@ -690,5 +690,5 @@ it('creates the task tables on a house that was stored before them, twice withou
     house.id,
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'tk_%'",
   );
-  expect(tables).toHaveLength(20);
+  expect(tables).toHaveLength(21);
 });

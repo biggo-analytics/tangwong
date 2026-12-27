@@ -4,7 +4,15 @@
  * house roster); every change goes out as a `tk.*` message and comes back through the store, never edited in place.
  */
 import { computed, effect, signal } from '@preact/signals';
-import type { TkBoardSummary, TkCard, TkComment, TkField, TkFile, TkLogEntry } from '@tangwong/protocol';
+import {
+  TK_ATT_ID,
+  type TkBoardSummary,
+  type TkCard,
+  type TkComment,
+  type TkField,
+  type TkFile,
+  type TkLogEntry,
+} from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../../lib/api';
 import type { TaskStore, TkBoardState, TkDetail } from '../../lib/tasks';
@@ -59,12 +67,17 @@ export const whoColor = (uid: string) => {
 /** Attachments (ADR 0041) live in the house's file store; the bytes are at `/api/houses/:id/task-files/:fid`. */
 export const houseId = () => location.pathname.split('/')[2] ?? '';
 export const fileUrl = (id: string | undefined) => (id ? api.taskFileUrl(houseId(), id) : '');
+/** Only a picture of the card's files or a plain hex colour is drawn; whatever else is stored is left out. */
+const safeCover = (c: TkCard['cover']): Cover | null =>
+  c && ((c.type === 'img' && TK_ATT_ID.test(c.val)) || (c.type === 'color' && /^#[0-9a-fA-F]{3,8}$/.test(c.val)))
+    ? c
+    : null;
 export const coverUrl = (c: { type: string; val: string }) => (c.type === 'img' ? fileUrl(c.val) : '');
 /** Files I just uploaded and have not named in a card or comment yet (the open card's detail knows the others). */
 export const uploaded = signal<Record<string, TkFile>>({});
 /** What is known about a file: from my uploads or from the files the open card names. */
 export const fileInfo = (id: string): TkFile | undefined =>
-  uploaded.value[id] ?? current.value?.detail.value?.files.find((f) => f.id === id);
+  current.value?.detail.value?.files.find((f) => f.id === id) ?? uploaded.value[id];
 export const isImage = (f: { type: string } | undefined) => !!f?.type.startsWith('image/');
 export type Cover = { type: 'img' | 'color'; val: string; size: 'half' | 'full' };
 export type Item = { id: string; t: string; d: boolean; who?: string; due?: string; pos: string };
@@ -200,8 +213,7 @@ function mapCard(c: TkCard, st: TkBoardState | undefined): Card {
     com: [],
     log: [],
     att: c.att,
-    // a colour cover has no home on the server yet: only a picture cover is drawn
-    cover: c.cover?.type === 'img' ? c.cover : null,
+    cover: safeCover(c.cover),
     createdBy: c.by ?? '',
     createdAt: c.created,
     activeAt: c.active,
@@ -366,6 +378,8 @@ export function logText(b: Board | undefined, e: LogEntry): string {
       return 'ติ๊กรายการเช็กลิสต์';
     case 'item.undone':
       return 'เอาติ๊กรายการเช็กลิสต์ออก';
+    case 'file.rename':
+      return `เปลี่ยนชื่อไฟล์เป็น ${d.name ?? ''}`;
     case 'comment.add':
       return 'แสดงความคิดเห็น';
     case 'comment.del':
@@ -373,6 +387,26 @@ export function logText(b: Board | undefined, e: LogEntry): string {
     default:
       return e.kind;
   }
+}
+
+/** A person's run of the same kind of change, a few minutes apart, as one line ("แก้รายละเอียด 5 ครั้ง"). */
+export interface LogGroup {
+  entry: LogEntry;
+  /** How many entries it stands for, and when each happened (newest first). */
+  n: number;
+  times: number[];
+}
+export function groupLog(entries: LogEntry[], gapMs = 5 * 60_000): LogGroup[] {
+  const out: LogGroup[] = [];
+  for (const e of [...entries].sort((a, z) => z.at - a.at)) {
+    const last = out[out.length - 1];
+    const prev = last?.times[last.times.length - 1];
+    if (last && prev !== undefined && last.entry.by === e.by && last.entry.kind === e.kind && prev - e.at <= gapMs) {
+      last.n += 1;
+      last.times.push(e.at);
+    } else out.push({ entry: e, n: 1, times: [e.at] });
+  }
+  return out;
 }
 
 const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
