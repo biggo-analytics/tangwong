@@ -35,9 +35,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 52056194579 --repo "$GITHUB_REPOSITORY" -n play-bundle-unsigned -D "$RUNNER_TEMP/play"
+          gh run download 52073360311 --repo "$GITHUB_REPOSITORY" -n play-bundle-unsigned -D "$RUNNER_TEMP/play"
           cd "$RUNNER_TEMP/play"
-          echo "b03de21fdc2501bd4ed6d3220485b5392bfcc7c42917ab24580bf3cbce08d58c  TangWong-0.1.1-2-unsigned.aab" | sha256sum -c -
+          echo "213960b0414663d31f99ae1de9bc876aaf012153cc0fee3dd4b2cb3e2d2e35e4  TangWong-0.1.1-2-unsigned.aab" | sha256sum -c -
       - name: Validate the bundle before building the previous release
         run: |
           curl --fail --silent --show-error --location --retry 3 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$RUNNER_TEMP/bundletool.jar"
