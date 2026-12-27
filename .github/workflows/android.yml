@@ -51,11 +51,19 @@ jobs:
           test -s "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/android-package.txt"
-          grep -F "package: name='dev.biggoanalytics.tangwong' versionCode='1' versionName='0.1.0'" "$RUNNER_TEMP/android-package.txt"
+          grep -F "package: name='dev.biggoanalytics.tangwong' versionCode='2' versionName='0.1.1'" "$RUNNER_TEMP/android-package.txt"
           if grep -q 'application-debuggable' "$RUNNER_TEMP/android-package.txt"; then exit 1; fi
           shasum -a 256 "$apk"
           test -s app/build/outputs/apk/debug/app-debug.apk
-          test -s app/build/outputs/bundle/release/app-release.aab
+          bundle=app/build/outputs/bundle/release/app-release.aab
+          test -s "$bundle"
+          unzip -tq "$bundle"
+          unzip -Z1 "$bundle" > "$RUNNER_TEMP/bundle.contents"
+          grep -Fx 'base/manifest/AndroidManifest.xml' "$RUNNER_TEMP/bundle.contents"
+          grep -Fx 'base/dex/classes.dex' "$RUNNER_TEMP/bundle.contents"
+          grep -F "targetSdkVersion:'36'" "$RUNNER_TEMP/android-package.txt"
+          if grep -Ei '\.(p12|jks|p8|pem|keystore)$' "$RUNNER_TEMP/bundle.contents"; then exit 1; fi
+          sha256sum "$bundle"
           test -s app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
       - name: Exercise WebView on the Android emulator without audio or a camera
         run: bash emulator.sh
@@ -67,5 +75,12 @@ jobs:
         with:
           name: android-unsigned
           path: apps/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          name: android-bundle-unsigned
+          path: apps/android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 2
