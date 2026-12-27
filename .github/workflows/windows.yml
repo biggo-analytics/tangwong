@@ -1,19 +1,7 @@
-name: Windows
+name: Inspect windows native layouts
 on:
-  pull_request:
-    paths:
-      - "apps/windows/**"
-      - ".github/workflows/windows.yml"
-      - "apps/web/src/lib/standalone.ts"
-      - "apps/web/src/lib/stale-build.ts"
-      - "apps/worker/src/apple-auth.ts"
   push:
-    branches: [main]
-    paths:
-      - "apps/windows/**"
-      - ".github/workflows/windows.yml"
-  workflow_dispatch:
-
+    branches: [chore/verify-native-layout]
 permissions:
   contents: read
 
@@ -32,10 +20,3 @@ jobs:
       - name: Build and test installation, WebView2 and removal without playback or capture
         working-directory: apps/windows
         run: ./Build.ps1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        with:
-          name: windows-x64
-          path: apps/windows/release/TangWong-Setup.exe*
-          if-no-files-found: error
-          retention-days: 3

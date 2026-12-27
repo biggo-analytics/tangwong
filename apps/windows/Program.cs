@@ -210,9 +210,69 @@ namespace TangWong {
                 WebSite.Code(WebSite.Callback + "?code=invalid") != null || WebSite.Destination("//other.invalid"))
                 throw new InvalidOperationException();
             await Check("!!document.querySelector('.welcome-join') && navigator.userAgent.includes('TangWongWindows/1')");
+            await Check(@"(() => {
+const root = document.querySelector('main.welcome');
+const button = root?.querySelector('.welcome-actions button');
+const seen = el => {
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  const hit = document.elementFromPoint(r.x + r.width/2, r.y + r.height/2);
+  return r.width > 30 && r.height > 20 && el.contains(hit);
+};
+if (!root || !button || !innerWidth || innerHeight < 200 || Math.abs(root.clientHeight - (visualViewport?.height || innerHeight)) > 2 || root.scrollWidth > root.clientWidth + 1 || document.querySelector('#downloads') || !document.querySelector('.welcome-garden')?.naturalWidth) return false;
+button.scrollIntoView({block:'center', behavior:'instant'});
+if (!seen(button)) return false;
+button.click();
+return true;
+})()");
+            await Check(@"(() => {
+const field=document.querySelector('.welcome-join input[autocomplete=nickname]');
+if (!field) return false;
+const r=field.getBoundingClientRect();
+if (!r.width || !r.height || document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)!==field) return false;
+field.value='TW-DRAFT';
+field.dispatchEvent(new Event('input',{bubbles:true}));
+field.blur();
+return true;
+})()");
             await web.ExecuteScriptAsync("window.addEventListener('tw:active',()=>window.testActive=true)");
             ActivatePage();
             await Check("window.testActive === true");
+            await Check(@"document.querySelector('.welcome-join input[autocomplete=nickname]')?.value==='TW-DRAFT'");
+            await Check(@"(() => {
+const el=document.querySelector('.welcome-join button[type=submit]');
+if (!el || el.disabled) return false;
+el.scrollIntoView({block:'center',behavior:'instant'});
+const r=el.getBoundingClientRect();
+return r.width>30 && r.height>20 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+})()");
+            ClientSize = new Size(440, 540);
+            await Check("innerWidth < 500 && innerHeight > 300");
+            await Check(@"(() => {
+const root = document.querySelector('main.welcome');
+const button = root?.querySelector('.welcome-actions button');
+const seen = el => {
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  const hit = document.elementFromPoint(r.x + r.width/2, r.y + r.height/2);
+  return r.width > 30 && r.height > 20 && el.contains(hit);
+};
+if (!root || !button || !innerWidth || innerHeight < 200 || Math.abs(root.clientHeight - (visualViewport?.height || innerHeight)) > 2 || root.scrollWidth > root.clientWidth + 1 || document.querySelector('#downloads') || !document.querySelector('.welcome-garden')?.naturalWidth) return false;
+button.scrollIntoView({block:'center', behavior:'instant'});
+if (!seen(button)) return false;
+button.click();
+return true;
+})()");
+            await Check(@"document.querySelector('.welcome-join input[autocomplete=nickname]')?.value==='TW-DRAFT'");
+            await Check(@"(() => {
+const el=document.querySelector('.welcome-join button[type=submit]');
+if (!el || el.disabled) return false;
+el.scrollIntoView({block:'center',behavior:'instant'});
+const r=el.getBoundingClientRect();
+return r.width>30 && r.height>20 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+})()");
+            ClientSize = new Size(1120, 780);
+            await Check("innerWidth > 800");
             web.Navigate(WebSite.Home + "privacy");
             await Check("!!document.querySelector('main.privacy h1')");
             web.GoBack();

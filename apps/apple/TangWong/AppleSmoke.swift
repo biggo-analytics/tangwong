@@ -56,6 +56,17 @@ enum AppleSmoke {
         return false
     }
 
+    private static func verify(_ view: WKWebView, _ js: String, _ name: String) async {
+        for _ in 0..<100 {
+            if let value = try? await view.evaluateJavaScript(js) as? Bool, value {
+                check(true, name)
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        check(false, name)
+    }
+
     static func run(_ browser: Browser) async {
         let site = browser.site
         let view = browser.webView
@@ -75,6 +86,35 @@ enum AppleSmoke {
                                    port: 443, page: site.home), "device permission boundaries")
         browser.reload()
         check(await rendered(browser, ".welcome-join"), "landing page")
+        await verify(view, """
+        (() => {
+        const root = document.querySelector('main.welcome');
+        const button = root?.querySelector('.welcome-actions button');
+        const seen = el => {
+          if (!el) return false;
+          const r = el.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.x + r.width/2, r.y + r.height/2);
+          return r.width > 30 && r.height > 20 && el.contains(hit);
+        };
+        if (!root || !button || !innerWidth || innerHeight < 200 || Math.abs(root.clientHeight - (visualViewport?.height || innerHeight)) > 2 || root.scrollWidth > root.clientWidth + 1 || document.querySelector('#downloads') || !document.querySelector('.welcome-garden')?.naturalWidth) return false;
+        button.scrollIntoView({block:'center', behavior:'instant'});
+        if (!seen(button)) return false;
+        button.click();
+        return true;
+        })()
+        """, "visible screen, artwork, no overflow and hit-tested start button")
+        await verify(view, """
+        (() => {
+        const field=document.querySelector('.welcome-join input[autocomplete=nickname]');
+        if (!field) return false;
+        const r=field.getBoundingClientRect();
+        if (!r.width || !r.height || document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)!==field) return false;
+        field.value='TW-DRAFT';
+        field.dispatchEvent(new Event('input',{bubbles:true}));
+        field.blur();
+        return true;
+        })()
+        """, "start scrolls to an editable nickname")
         // Exercise the native resume hint on the real page, without exposing a native message handler.
         let armed = try? await view.evaluateJavaScript("""
             window.addEventListener('tw:active', () => { window.twTestActive = true }, {once:true});
@@ -86,6 +126,18 @@ enum AppleSmoke {
         browser.becameActive()
         let resumed = try? await view.evaluateJavaScript("window.twTestActive === true") as? Bool
         check(armed == true && resumed == true, "activation event")
+        await verify(view, """
+        document.querySelector('.welcome-join input[autocomplete=nickname]')?.value==='TW-DRAFT'
+        """, "draft survives activation")
+        await verify(view, """
+        (() => {
+        const el=document.querySelector('.welcome-join button[type=submit]');
+        if (!el || el.disabled) return false;
+        el.scrollIntoView({block:'center',behavior:'instant'});
+        const r=el.getBoundingClientRect();
+        return r.width>30 && r.height>20 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        })()
+        """, "continue button accepts taps")
         browser.open(site.home.appendingPathComponent("privacy"))
         check(await rendered(browser, "main.privacy h1"), "privacy page")
         browser.open(site.home.appendingPathComponent("updates"))
