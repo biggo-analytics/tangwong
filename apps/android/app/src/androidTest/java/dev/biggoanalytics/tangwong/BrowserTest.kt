@@ -69,9 +69,32 @@ class BrowserTest {
                         })()
                     """.trimIndent())
                 }
-                device.waitForIdleSync()
-                val image = requireNotNull(device.uiAutomation.takeScreenshot())
+                // Render only our anonymous debug view hierarchy. The secure window stays protected.
+                val rendered = CountDownLatch(1)
+                var bitmap: android.graphics.Bitmap? = null
+                app.onActivity { activity ->
+                    val view = activity.window.decorView
+                    val web = requireNotNull(find(view))
+                    check(activity.packageName == "dev.biggoanalytics.tangwong.testing")
+                    check(Uri.parse(web.url).path == "/")
+                    web.postVisualStateCallback(1, object : WebView.VisualStateCallback() {
+                        override fun onComplete(requestId: Long) {
+                            view.postOnAnimation {
+                                bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+                                view.draw(android.graphics.Canvas(requireNotNull(bitmap)))
+                                rendered.countDown()
+                            }
+                        }
+                    })
+                }
+                assertTrue(rendered.await(10, TimeUnit.SECONDS))
+                val image = requireNotNull(bitmap)
                 assertTrue(image.width >= 720 && image.height > image.width)
+                val colors = mutableSetOf<Int>()
+                for (y in image.height/4 until image.height*3/4 step 8) {
+                    for (x in 0 until image.width step 8) colors.add(image.getPixel(x, y))
+                }
+                assertTrue("Expected real UI content on $name", colors.size > 100)
                 device.targetContext.openFileOutput("$name.png", 0).use {
                     assertTrue(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
                 }
