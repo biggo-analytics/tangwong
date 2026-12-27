@@ -191,10 +191,10 @@ type ModalName =
 
 /** The five nav buttons. A group's sections share one full-screen panel with a switch in its bar. */
 const GROUPS = [
-  { title: 'เล่น', tabs: ['gallery', 'league', 'activities'] },
-  { title: 'นัด', tabs: ['sched', 'meet'] },
-  { title: 'งาน', tabs: ['tasks', 'board'] },
-  { title: 'สมาชิก', tabs: ['members'] },
+  { title: 'เล่น', icon: 'cards', tabs: ['gallery', 'league', 'activities'] },
+  { title: 'นัด', icon: 'calendar', tabs: ['meet', 'sched'] },
+  { title: 'งาน', icon: 'check', tabs: ['tasks', 'board'] },
+  { title: 'สมาชิก', icon: 'friends', tabs: ['members'] },
 ] as const;
 const SECTIONS = {
   gallery: ['วงเกม', 'cards'],
@@ -2403,7 +2403,8 @@ function HouseShell({ view }: { view: HouseView }) {
       : null;
   const navButtons = (cls: string) =>
     GROUPS.map((g) => {
-      const first = g.tabs[0];
+      // a house with no meeting room has no ประชุม tab, so นัด opens on นัดวง
+      const first = g.tabs.find((id) => id !== 'meet' || firstMeet) as Section;
       const on = group === g;
       const notes =
         g.title === 'เล่น'
@@ -2427,7 +2428,7 @@ function HouseShell({ view }: { view: HouseView }) {
             openSection(first);
           }}
         >
-          <Icon name={SECTIONS[first][1]} />
+          <Icon name={g.icon} />
           <small>{g.title}</small>
           {g.title === 'เล่น' && playing > 0 && <i class="nbadge ok">{playing}</i>}
           {g.title === 'เล่น' && loanOffers > 0 && <i class="nbadge">{loanOffers}</i>}

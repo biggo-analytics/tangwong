@@ -61,7 +61,7 @@ test('two friends meet in a house: invite, presence, chat, board, schedule, voic
   await b.keyboard.press('Escape');
 
   // schedule: A creates, B sees it in the sidebar and RSVPs
-  await openSection(a, 'นัด');
+  await openSection(a, 'นัด', 'นัดวง');
   await a.getByPlaceholder('เช่น ใครแพ้ล้างจาน').fill('คืนวันศุกร์');
   await a.getByRole('button', { name: 'สร้างนัด' }).click();
   await a.keyboard.press('Escape');

@@ -36,6 +36,12 @@ test('five nav buttons open full screens with a switch between their sections, o
   await page.keyboard.press('Escape');
   await expect(bar).toBeHidden();
 
+  // นัด opens on ประชุม, with นัดวง second
+  await openSection(page, 'นัด');
+  await expect(bar.getByRole('tab')).toHaveText(['ประชุม', 'นัดวง']);
+  await expect(bar.getByRole('tab', { name: 'ประชุม', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Escape');
+
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: /เมนูบ้าน/ }).click();
   await openSection(page, 'งาน', 'บอร์ด');
@@ -52,6 +58,13 @@ test('five nav buttons open full screens with a switch between their sections, o
   await page.keyboard.press('Escape');
   await expect(bar.getByRole('menu')).toBeHidden();
   await expect(bar).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /เมนูบ้าน/ }).click();
+  await openSection(page, 'นัด');
+  await expect(trigger).toContainText('ประชุม');
+  await trigger.click();
+  await expect(bar.getByRole('menuitemradio')).toHaveText(['ประชุม', 'นัดวง']);
+  await page.keyboard.press('Escape');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
 });
