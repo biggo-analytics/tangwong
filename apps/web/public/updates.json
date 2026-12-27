@@ -1,5 +1,15 @@
 [
   {
+    "id": "lobby-install-location",
+    "day": null,
+    "kind": "improved",
+    "th": ["ย้ายปุ่มติดตั้งออกจากแถบเมนู", "หลังเข้าสู่ระบบ ดูปุ่ม “ติดตั้งเป็นแอป” ได้ใต้ตัวเลือกดาวน์โหลดในหน้าแรก"],
+    "en": [
+      "Find the install button below the downloads",
+      "After signing in, look for “Install app” below the download options on the home page. The button has moved out of the navigation bar."
+    ]
+  },
+  {
     "id": "task-board-full-screen",
     "day": null,
     "kind": "new",

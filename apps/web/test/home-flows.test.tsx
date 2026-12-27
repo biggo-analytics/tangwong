@@ -307,6 +307,8 @@ it('switches language and theme while keeping the draft and restores focus after
   expect(host.querySelector('.lobby-sky img')?.getAttribute('src')).toBe('/icons/welcome-night.png');
   expect(host.querySelector<HTMLInputElement>('input[maxlength="40"]')?.value).toBe('Team');
   const opener = button('ติดตั้งเป็นแอป')!;
+  expect(opener.closest('header, nav')).toBeNull();
+  expect(opener.closest('#downloads')).toBeTruthy();
   opener.focus();
   await click('ติดตั้งเป็นแอป');
   expect(document.activeElement?.getAttribute('role')).toBe('dialog');

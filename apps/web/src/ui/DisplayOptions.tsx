@@ -55,12 +55,13 @@ export function ThemeSelect() {
   );
 }
 
-export function DisplayOptions({ hideLanguage = false }: { hideLanguage?: boolean }) {
-  const [help, setHelp] = useState(false);
-  const install = async () => {
-    if (!(await installApp())) setHelp(true);
-  };
-  const title = t('ติดตั้งเป็นแอป', 'Install app');
+export function DisplayOptions({
+  hideLanguage = false,
+  hideInstall = false,
+}: {
+  hideLanguage?: boolean;
+  hideInstall?: boolean;
+}) {
   return (
     <div class="display-options">
       {!hideLanguage && <LanguagePicker />}
@@ -69,11 +70,23 @@ export function DisplayOptions({ hideLanguage = false }: { hideLanguage?: boolea
         <Icon name="compass" />
         <ViewPicker />
       </span>
-      {!installed.value && (
-        <button type="button" class="btn sm" onClick={install}>
-          {title}
-        </button>
-      )}
+      {!hideInstall && <InstallApp />}
+    </div>
+  );
+}
+
+export function InstallApp() {
+  const [help, setHelp] = useState(false);
+  const install = async () => {
+    if (!(await installApp())) setHelp(true);
+  };
+  const title = t('ติดตั้งเป็นแอป', 'Install app');
+  if (installed.value) return null;
+  return (
+    <>
+      <button type="button" class="btn sm" onClick={install}>
+        {title}
+      </button>
       <Modal open={help} title={title} icon="down" size="sm" onClose={() => setHelp(false)}>
         <div class="install-guide">
           <p>
@@ -112,6 +125,6 @@ export function DisplayOptions({ hideLanguage = false }: { hideLanguage?: boolea
           </p>
         </div>
       </Modal>
-    </div>
+    </>
   );
 }

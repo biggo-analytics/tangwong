@@ -43,7 +43,17 @@ accountTest(
     await page.getByRole('button', { name: 'เข้าบ้าน' }).click();
     const signOut = page.getByRole('button', { name: 'ลงชื่อออกทุกอุปกรณ์', exact: true });
     await expect(signOut).toBeVisible();
-    const install = page.getByRole('button', { name: 'ติดตั้งเป็นแอป' });
+    const header = page.locator('.home-head');
+    const install = page.locator('#downloads').getByRole('button', { name: 'ติดตั้งเป็นแอป' });
+    await expect(header.getByRole('button', { name: 'ติดตั้งเป็นแอป', includeHidden: true })).toHaveCount(0);
+    await expect(install).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 640 });
+    await header.getByRole('button', { name: 'ตั้งค่า' }).click();
+    await expect(header.getByRole('combobox', { name: 'ธีม' })).toBeVisible();
+    await expect(header.getByRole('button', { name: 'ติดตั้งเป็นแอป' })).toHaveCount(0);
+    expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await header.getByRole('button', { name: 'ตั้งค่า' }).click();
+    await page.setViewportSize({ width: 1280, height: 800 });
     // Simulate a browser without a native install event, even if Chrome makes an offer.
     await install.evaluate(() => {
       const event = new Event('beforeinstallprompt', { cancelable: true });
