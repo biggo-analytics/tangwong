@@ -1,7 +1,7 @@
-name: Prepare Google Play bundle
+name: Check Android store views
 on:
   push:
-    branches: [chore/prepare-play-bundle]
+    branches: [chore/verify-play-views]
 permissions:
   contents: read
 concurrency:
@@ -57,13 +57,10 @@ jobs:
           test -s app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
       - name: Exercise WebView on the Android emulator without audio or a camera
         run: bash emulator.sh
-      - name: Android lint
-        if: ${{ !cancelled() }}
-        run: gradle --no-daemon --console=plain -PpreviewPr="$PREVIEW_PR" :app:lintDebug
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+      - name: Collect anonymous Android screens for review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: play-bundle-unsigned
-          path: ${{ runner.temp }}/store/
+          name: android-views
+          path: ${{ runner.temp }}/screens/
           if-no-files-found: error
-          retention-days: 2
+          retention-days: 1

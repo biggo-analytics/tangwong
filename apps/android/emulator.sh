@@ -40,3 +40,9 @@ adb install -t app/build/outputs/apk/debug/app-debug.apk
 adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w -e emulatorChecks true dev.biggoanalytics.tangwong.testing.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/result"
 grep -Eq 'OK \([1-9][0-9]* tests?\)' "$RUNNER_TEMP/result"
+
+mkdir -p "$RUNNER_TEMP/screens"
+for name in welcome features avatar; do
+  adb exec-out run-as dev.biggoanalytics.tangwong.testing cat "files/$name.png" > "$RUNNER_TEMP/screens/$name.png"
+  file "$RUNNER_TEMP/screens/$name.png" | grep -F 'PNG image data'
+done

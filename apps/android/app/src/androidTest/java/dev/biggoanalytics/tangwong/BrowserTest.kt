@@ -53,6 +53,31 @@ class BrowserTest {
             until("Visible landing page and native UA") {
                 script(app, "!!document.querySelector('.welcome-join') && navigator.userAgent.includes('TangWongAndroid/1')")
             }
+            val device = InstrumentationRegistry.getInstrumentation()
+            val screens = listOf("welcome" to "#top", "features" to "#features", "avatar" to ".welcome-join form")
+            for ((name, selector) in screens) {
+                until("Load $name") {
+                    script(app, """
+                        (() => {
+                            const el = document.querySelector('$selector');
+                            if (!el || document.fonts.status !== 'loaded') return false;
+                            el.scrollIntoView({block:'start',behavior:'instant'});
+                            const box = el.getBoundingClientRect();
+                            return box.top < innerHeight && box.bottom > 0 &&
+                                document.documentElement.lang === 'th' && !document.querySelector('#downloads') &&
+                                [...document.querySelectorAll('.welcome-garden,.welcome-features img')].every(i=>i.complete && i.naturalWidth>0);
+                        })()
+                    """.trimIndent())
+                }
+                device.waitForIdleSync()
+                val image = requireNotNull(device.uiAutomation.takeScreenshot())
+                assertTrue(image.width >= 720 && image.height > image.width)
+                device.targetContext.openFileOutput("$name.png", 0).use {
+                    assertTrue(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                }
+                image.recycle()
+            }
+            assertTrue(script(app, "window.scrollTo({top:0,behavior:'instant'});true"))
             app.onActivity { activity ->
                 val web = requireNotNull(find(activity.window.decorView))
                 assertFalse(web.settings.allowFileAccess)
