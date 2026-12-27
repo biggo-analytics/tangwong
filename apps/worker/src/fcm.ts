@@ -1,4 +1,5 @@
-import type { PushPayload } from '@tangwong/protocol';
+import { FCM_ENDPOINT, PUSH_MASK_MAX, type PushPayload } from '@tangwong/protocol';
+import * as v from 'valibot';
 import { b64url } from './auth';
 import { providerJson } from './upstream';
 
@@ -14,6 +15,12 @@ import { providerJson } from './upstream';
  */
 
 const enc = new TextEncoder();
+
+/** An Android app device as the page sends it: its token as `fcm:<token>`, and its mute choices. Worker only. */
+export const FcmSubscriptionSchema = v.object({
+  muted: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(PUSH_MASK_MAX))),
+  endpoint: v.pipe(v.string(), v.regex(FCM_ENDPOINT, 'bad_endpoint')),
+});
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 /** The OAuth token is reused until it has this long left. */

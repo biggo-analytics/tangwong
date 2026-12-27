@@ -1,5 +1,5 @@
 import { PUSH_MASK_MAX, type PushInfo } from '@tangwong/protocol';
-import { androidForget, androidPush, androidSettled, androidToken, fcmEndpoint } from './android-push';
+import { androidForget, androidPush, androidToken, androidWait, fcmEndpoint } from './android-push';
 import { api } from './api';
 import { isAndroidApp, isNativeApp, isStandalone } from './standalone';
 import { storeGet, storeSet } from './util';
@@ -49,7 +49,7 @@ export function pushInfo(house: string): Promise<PushInfo> {
   if (isNativeApp()) {
     if (!isAndroidApp()) return Promise.resolve({ on: false, key: null });
     // the Android app needs no server key, only that the app has Firebase and the house can send through FCM
-    return androidSettled()
+    return androidWait()
       .then((a) => (a?.configured ? api.pushInfo(house) : null))
       .then((i) => ({ on: i?.fcm === true, key: null }))
       .catch(() => ({ on: false, key: null }));
@@ -126,13 +126,13 @@ function register(house: string, sub: PushSubscription, muted = pushMuted(house)
 }
 
 /** This device as the house knows it: a browser subscription, or the Android app's FCM token. */
-async function device(): Promise<{ endpoint: string; json: { endpoint: string } } | null> {
+async function device() {
   if (isAndroidApp()) {
     const token = await androidToken(0);
     return token ? { endpoint: fcmEndpoint(token), json: { endpoint: fcmEndpoint(token) } } : null;
   }
   const sub = await subscription();
-  return sub ? { endpoint: sub.endpoint, json: sub.toJSON() as { endpoint: string } } : null;
+  return sub ? { endpoint: sub.endpoint, json: sub.toJSON() as { endpoint: string }, sub } : null;
 }
 
 /** Save only after the house confirms. Explicit zero clears all previous mutes. */
@@ -165,23 +165,16 @@ async function turnOnAndroid(house: string): Promise<void> {
   const [token, info] = await Promise.all([androidToken(), pushInfo(house)]);
   if (!info.on) throw new PushError('เว็บนี้ยังไม่ได้เปิดระบบแจ้งเตือน');
   if (!token) throw new PushError('เครื่องนี้ยังไม่พร้อมรับแจ้งเตือน ลองอีกครั้งในอีกสักครู่');
-  const muted = pushMuted(house);
-  await api.pushOn(house, muted === 0 ? { endpoint: fcmEndpoint(token) } : { endpoint: fcmEndpoint(token), muted });
+  await api.pushOn(house, { endpoint: fcmEndpoint(token), muted: pushMuted(house) });
   setAsked(house, true);
 }
 
 /** Turn it off for this house; the subscription itself ends when no house uses it any more. */
 export async function turnOffPush(house: string): Promise<void> {
-  if (isAndroidApp()) {
-    const d = await device();
-    if (d) await api.pushOff(house, d.endpoint);
-    setAsked(house, false);
-    return;
-  }
-  const sub = await subscription().catch(() => null);
-  if (sub) await api.pushOff(house, sub.endpoint);
+  const d = await device().catch(() => null);
+  if (d) await api.pushOff(house, d.endpoint);
   setAsked(house, false);
-  if (sub && pushHouses().length === 0) await sub.unsubscribe().catch(() => false);
+  if (d?.sub && pushHouses().length === 0) await d.sub.unsubscribe().catch(() => false);
 }
 
 /** "ส่งทดสอบ": the house sends a notification to this browser now. */
@@ -196,14 +189,14 @@ export async function testPush(house: string): Promise<void> {
  * subscriptions now and then, and a new server key needs a new one. Answers whether it is on here.
  */
 export async function refreshPush(house: string): Promise<boolean> {
+  if (!pushAsked(house) || pushSupport() !== 'ok') return false;
   if (isAndroidApp()) {
-    if (!pushAsked(house) || pushSupport() !== 'ok') return false;
     const [token, info] = await Promise.all([androidToken(0), pushInfo(house)]);
     if (!token || !info.on) return false;
     await api.pushOn(house, { endpoint: fcmEndpoint(token), muted: pushMuted(house) });
     return true;
   }
-  if (!pushAsked(house) || pushSupport() !== 'ok' || Notification.permission !== 'granted') return false;
+  if (Notification.permission !== 'granted') return false;
   const info = await pushInfo(house);
   if (!info.on || !info.key) return false;
   const sub = await subscription(info.key);

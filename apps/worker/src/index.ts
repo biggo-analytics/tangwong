@@ -2,7 +2,6 @@ import { GAMES, gameOfTable, isTableId } from '@tangwong/games';
 import {
   CoOwnerSchema,
   DEVICE_ID_RE,
-  FcmSubscriptionSchema,
   HOUSE_THEMES,
   HouseNameSchema,
   type HouseView,
@@ -45,7 +44,7 @@ import {
 import { bankRoutes } from './bank-routes';
 import { calendarFinish, calendarStart } from './calendar';
 import { eraseHouseData, eraseMembership, eraseNextHouse } from './erase-houses';
-import { fcmOn } from './fcm';
+import { FcmSubscriptionSchema, fcmOn } from './fcm';
 import { fileRoutes } from './file-routes';
 import { directory, tableStub } from './house-wipe';
 import {

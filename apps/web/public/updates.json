@@ -1,5 +1,18 @@
 [
   {
+    "id": "android-notifications",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แอป Android แจ้งเตือนได้แล้ว",
+      "เปิดแอปครั้งแรกแอปจะขอสิทธิ์ไมค์ กล้อง และการแจ้งเตือนครั้งเดียว ถ้าปฏิเสธจะไม่ถามซ้ำ จากนั้นเปิดสวิตช์ที่กระดิ่งในบ้านเพื่อรับแจ้งเตือนตอนไม่ได้เปิดบ้าน แจ้งเตือนบนจอล็อกแสดงเฉพาะชื่อบ้านกับ มีการแจ้งเตือนใหม่ และแตะแล้วเปิดบ้านนั้นในแอป"
+    ],
+    "en": [
+      "The Android app can notify you",
+      "On first launch the app asks once for the microphone, camera and notifications, and does not ask again if you refuse. Turn on the switch at the bell in a house to be notified while away. A notification shows only the house name and a short line, and a tap opens that house."
+    ]
+  },
+  {
     "id": "native-display-labels",
     "day": null,
     "kind": "fixed",

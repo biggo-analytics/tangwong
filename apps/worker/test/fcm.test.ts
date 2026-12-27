@@ -149,4 +149,12 @@ describe('FCM: an Android device as a subscription', () => {
     expect(res.status).toBe(502);
     expect(await rows(house.id, 'SELECT id FROM push_subs')).toHaveLength(1);
   });
+
+  it('is erased with the person: forget-me deletes the token', async () => {
+    const { b, house } = await houseOfTwo();
+    await subscribe(house.id, b.cookie, { endpoint: ENDPOINT });
+    expect(await rows(house.id, 'SELECT id FROM push_subs')).toHaveLength(1);
+    expect((await api(`/api/houses/${house.id}/forget-me`, { body: {}, cookie: b.cookie })).status).toBe(200);
+    expect(await rows(house.id, 'SELECT id FROM push_subs')).toEqual([]);
+  });
 });

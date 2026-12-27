@@ -50,10 +50,6 @@ export type PushSubscriptionJson = v.InferOutput<typeof PushSubscriptionSchema>;
  * it is one more kind of subscription: the same table, mute choices, test and delete, with no keys of its own.
  */
 export const FCM_ENDPOINT = /^fcm:[A-Za-z0-9_:-]{60,400}$/;
-export const FcmSubscriptionSchema = v.object({
-  muted: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(PUSH_MASK_MAX))),
-  endpoint: v.pipe(v.string(), v.regex(FCM_ENDPOINT, 'bad_endpoint')),
-});
 export const isFcmEndpoint = (endpoint: string) => FCM_ENDPOINT.test(endpoint);
 
 /** Turning it off, or asking for a test, names this browser's endpoint. */

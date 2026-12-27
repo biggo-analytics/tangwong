@@ -1,4 +1,3 @@
-import { FCM_ENDPOINT } from '@tangwong/protocol';
 import { isAndroidApp } from './standalone';
 
 /*
@@ -27,8 +26,8 @@ function parse(raw: unknown): AndroidPushState | null {
   try {
     const s = (typeof raw === 'string' ? JSON.parse(raw) : null) as Partial<AndroidPushState> | null;
     if (!s || typeof s.configured !== 'boolean' || typeof s.allowed !== 'boolean') return null;
-    const token = typeof s.token === 'string' && FCM_ENDPOINT.test(`fcm:${s.token}`) ? s.token : '';
-    return { configured: s.configured, allowed: s.allowed, token };
+    // the app only ever sends a well-formed token (and the house checks it again)
+    return { configured: s.configured, allowed: s.allowed, token: typeof s.token === 'string' ? s.token : '' };
   } catch {
     return null;
   }
@@ -59,11 +58,15 @@ export function androidPush(): AndroidPushState | null {
   return c ? (answers.get(c) ?? null) : null;
 }
 
-/** Wait for the app's first answer. Null in a browser, in an older app, or if it never answers. */
-export async function androidSettled(wait = 1500, step = 50): Promise<AndroidPushState | null> {
+/** Ask the app until `ready` likes its answer, for at most `wait` ms. Null in a browser or an older app. */
+export async function androidWait(
+  ready: (s: AndroidPushState) => boolean = () => true,
+  wait = 1500,
+  step = 50,
+): Promise<AndroidPushState | null> {
   for (let left = wait; ; left -= step) {
     const s = androidPush();
-    if (s || left <= 0 || !isAndroidApp()) return s;
+    if ((s && ready(s)) || left <= 0 || !isAndroidApp()) return s;
     await new Promise((r) => setTimeout(r, step));
   }
 }
@@ -85,12 +88,7 @@ export function androidForget() {
 export const fcmEndpoint = (token: string) => `fcm:${token}`;
 
 /** This device's token, waiting a few seconds for Firebase on the first launch. Null when there is none. */
-export async function androidToken(wait = 6000, step = 300): Promise<string | null> {
-  for (let left = wait; ; left -= step) {
-    const s = androidPush();
-    if (s && (!s.configured || !s.allowed)) return null;
-    if (s?.token) return s.token;
-    if (left <= 0) return null;
-    await new Promise((r) => setTimeout(r, step));
-  }
+export async function androidToken(wait = 6000) {
+  const s = await androidWait((x) => !x.configured || !x.allowed || !!x.token, wait, 300);
+  return (s?.configured && s.allowed && s.token) || null;
 }

@@ -68,21 +68,20 @@ describe('the Android bridge', () => {
     expect(androidPush()).toBeNull();
     await app('{"configured":"yes","allowed":true,"token":"x"}');
     expect(androidPush()).toBeNull();
-    // a token that does not look like one is dropped, not passed to the house
-    await app({ ...ready, token: 'short token!' });
+    await app({ ...ready, token: 5 as unknown as string });
     expect(androidPush()?.token).toBe('');
   });
 
   it('waits for the first token, and gives up when there is none or the person refused', async () => {
     vi.useFakeTimers();
     await app({ ...ready, token: '' });
-    const waiting = androidToken(1000, 100);
+    const waiting = androidToken(1000);
     await vi.advanceTimersByTimeAsync(300);
     await app(ready);
-    await vi.advanceTimersByTimeAsync(100);
+    await vi.advanceTimersByTimeAsync(300);
     expect(await waiting).toBe(TOKEN);
     await app({ ...ready, token: '' });
-    const none = androidToken(500, 100);
+    const none = androidToken(500);
     await vi.advanceTimersByTimeAsync(700);
     expect(await none).toBeNull();
     await app({ ...ready, allowed: false });
@@ -121,7 +120,7 @@ describe('push in the Android app', () => {
     const test = vi.spyOn(api, 'pushTest').mockResolvedValue(undefined as never);
     await app(ready);
     await turnOnPush('h1');
-    expect(on).toHaveBeenLastCalledWith('h1', { endpoint: ENDPOINT });
+    expect(on).toHaveBeenLastCalledWith('h1', { endpoint: ENDPOINT, muted: 0 });
     expect(pushAsked('h1')).toBe(true);
     await setPushMuted('h1', 4);
     expect(on).toHaveBeenLastCalledWith('h1', { endpoint: ENDPOINT, muted: 4 });
