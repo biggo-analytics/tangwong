@@ -74,6 +74,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   let githubTools = 0;
   let onceOnly = 0;
   let taskBoards = 0;
+  let androidPush = 0;
   for (const name of fs.readdirSync(path.join(dist, 'assets'))) {
     if (!/\.(js|css)$/.test(name)) continue;
     const bytes = gzipSync(read(`assets/${name}`)).length;
@@ -117,6 +118,13 @@ test('the first page, player client, owner tools, house festivals, optional team
       taskBoards += bytes;
       continue;
     }
+    // The Android app's notification code is loaded by import() only when the page runs inside that app, never on the
+    // web, and is never in the shell or precached. It has its own small budget instead of the player total.
+    if (/^android-push-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      androidPush += bytes;
+      continue;
+    }
     // Public pricing and owner billing are independent screens. Opening a house must never fetch them.
     if (/^(?:Pricing|Subscription|plan-copy)-[\w-]+\.(?:js|css)$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
@@ -138,6 +146,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   }
   assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
   assert.ok(taskBoards <= 40 * 1024, `task boards JS + CSS gzip: ${taskBoards} bytes`);
+  assert.ok(androidPush > 0 && androidPush <= 2 * 1024, `Android notification chunk gzip: ${androidPush} bytes`);
   assert.ok(githubTools <= 8 * 1024, `GitHub chat settings JS + CSS gzip: ${githubTools} bytes`);
   assert.ok(onceOnly <= 12 * 1024, `tour + away card JS + CSS gzip: ${onceOnly} bytes`);
   // 620 KiB: the new notification settings hints plus the six features merged in #148 outgrew the old 600 KiB

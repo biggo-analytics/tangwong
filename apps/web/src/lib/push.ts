@@ -1,5 +1,4 @@
 import { PUSH_MASK_MAX, type PushInfo } from '@tangwong/protocol';
-import { androidForget, androidPush, androidToken, androidWait, fcmEndpoint } from './android-push';
 import { api } from './api';
 import { isAndroidApp, isNativeApp, isStandalone } from './standalone';
 import { storeGet, storeSet } from './util';
@@ -12,6 +11,11 @@ import { storeGet, storeSet } from './util';
 
 const KEY = 'tw-push';
 
+/** The Android app's code is loaded only in the app, so the web player does not carry it. */
+const android = () => import('./android-push');
+/** What the Android app said about notifications (known once pushInfo has asked it). */
+let androidSupport: PushSupport = 'none';
+
 /** Why this browser cannot be notified, or 'ok'. */
 export type PushSupport = 'ok' | 'ios' | 'none' | 'blocked';
 
@@ -21,10 +25,7 @@ const isIos = () =>
 
 export function pushSupport(): PushSupport {
   // the Android app notifies through Firebase (FCM), which the app tells the page about; other native apps cannot
-  if (isNativeApp()) {
-    const a = androidPush();
-    return a?.configured ? (a.allowed ? 'ok' : 'blocked') : 'none';
-  }
+  if (isNativeApp()) return androidSupport;
   // iOS and iPadOS 16.4+ give Web Push only to a site added to the home screen and opened from there
   if (isIos() && !isStandalone()) return 'ios';
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'none';
@@ -49,10 +50,10 @@ export function pushInfo(house: string): Promise<PushInfo> {
   if (isNativeApp()) {
     if (!isAndroidApp()) return Promise.resolve({ on: false, key: null });
     // the Android app needs no server key, only that the app has Firebase and the house can send through FCM
-    return androidWait()
-      .then((a) => (a?.configured ? api.pushInfo(house) : null))
-      .then((i) => ({ on: i?.fcm === true, key: null }))
-      .catch(() => ({ on: false, key: null }));
+    return android().then(async (m) => {
+      androidSupport = await m.androidSupport();
+      return m.androidInfo(house);
+    });
   }
   let got = infos.get(house);
   if (!got) {
@@ -126,11 +127,8 @@ function register(house: string, sub: PushSubscription, muted = pushMuted(house)
 }
 
 /** This device as the house knows it: a browser subscription, or the Android app's FCM token. */
-async function device() {
-  if (isAndroidApp()) {
-    const token = await androidToken(0);
-    return token ? { endpoint: fcmEndpoint(token), json: { endpoint: fcmEndpoint(token) } } : null;
-  }
+async function device(): Promise<{ endpoint: string; json: { endpoint: string }; sub?: PushSubscription } | null> {
+  if (isAndroidApp()) return (await android()).androidDevice();
   const sub = await subscription();
   return sub ? { endpoint: sub.endpoint, json: sub.toJSON() as { endpoint: string }, sub } : null;
 }
@@ -146,7 +144,11 @@ export async function setPushMuted(house: string, muted: number) {
 
 /** Turn it on for this house. Call it straight from the tap: Safari asks for permission only during one. */
 export async function turnOnPush(house: string): Promise<void> {
-  if (isAndroidApp()) return turnOnAndroid(house);
+  if (isAndroidApp()) {
+    await (await android()).androidOn(house);
+    setAsked(house, true);
+    return;
+  }
   const asked = Notification.requestPermission();
   const [permission, info] = await Promise.all([asked, pushInfo(house)]);
   if (permission === 'denied') throw new PushError('เบราว์เซอร์บล็อกการแจ้งเตือน อนุญาตได้ในการตั้งค่าเว็บไซต์');
@@ -154,18 +156,6 @@ export async function turnOnPush(house: string): Promise<void> {
   if (!info.on || !info.key) throw new PushError('เว็บนี้ยังไม่ได้เปิดระบบแจ้งเตือน');
   const sub = await subscription(info.key);
   await register(house, sub!);
-  setAsked(house, true);
-}
-
-/** The Android app: the person already answered the Android permission question, so only the token is needed. */
-async function turnOnAndroid(house: string): Promise<void> {
-  const a = androidPush();
-  if (!a?.configured) throw new PushError('แอปนี้ยังไม่ได้เปิดระบบแจ้งเตือน');
-  if (!a.allowed) throw new PushError('ยังไม่ได้อนุญาตให้แจ้งเตือน เปิดได้ในการตั้งค่าแอปของ Android');
-  const [token, info] = await Promise.all([androidToken(), pushInfo(house)]);
-  if (!info.on) throw new PushError('เว็บนี้ยังไม่ได้เปิดระบบแจ้งเตือน');
-  if (!token) throw new PushError('เครื่องนี้ยังไม่พร้อมรับแจ้งเตือน ลองอีกครั้งในอีกสักครู่');
-  await api.pushOn(house, { endpoint: fcmEndpoint(token), muted: pushMuted(house) });
   setAsked(house, true);
 }
 
@@ -189,13 +179,8 @@ export async function testPush(house: string): Promise<void> {
  * subscriptions now and then, and a new server key needs a new one. Answers whether it is on here.
  */
 export async function refreshPush(house: string): Promise<boolean> {
+  if (isAndroidApp()) return pushAsked(house) && (await android()).androidRefresh(house);
   if (!pushAsked(house) || pushSupport() !== 'ok') return false;
-  if (isAndroidApp()) {
-    const [token, info] = await Promise.all([androidToken(0), pushInfo(house)]);
-    if (!token || !info.on) return false;
-    await api.pushOn(house, { endpoint: fcmEndpoint(token), muted: pushMuted(house) });
-    return true;
-  }
   if (Notification.permission !== 'granted') return false;
   const info = await pushInfo(house);
   if (!info.on || !info.key) return false;
@@ -206,7 +191,7 @@ export async function refreshPush(house: string): Promise<boolean> {
 
 /** Erasing everything: this browser stops being a push subscriber at all (the houses have dropped it already). */
 export async function endPush(): Promise<void> {
-  if (isAndroidApp()) return androidForget();
+  if (isAndroidApp()) return (await android()).androidForget();
   const sub = await subscription().catch(() => null);
   await sub?.unsubscribe().catch(() => false);
 }

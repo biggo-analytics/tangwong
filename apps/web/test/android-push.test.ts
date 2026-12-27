@@ -68,20 +68,21 @@ describe('the Android bridge', () => {
     expect(androidPush()).toBeNull();
     await app('{"configured":"yes","allowed":true,"token":"x"}');
     expect(androidPush()).toBeNull();
-    await app({ ...ready, token: 5 as unknown as string });
+    // a token that does not look like one is dropped, not passed to the house
+    await app({ ...ready, token: 'short token!' });
     expect(androidPush()?.token).toBe('');
   });
 
   it('waits for the first token, and gives up when there is none or the person refused', async () => {
     vi.useFakeTimers();
     await app({ ...ready, token: '' });
-    const waiting = androidToken(1000);
+    const waiting = androidToken(1000, 100);
     await vi.advanceTimersByTimeAsync(300);
     await app(ready);
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(100);
     expect(await waiting).toBe(TOKEN);
     await app({ ...ready, token: '' });
-    const none = androidToken(500);
+    const none = androidToken(500, 100);
     await vi.advanceTimersByTimeAsync(700);
     expect(await none).toBeNull();
     await app({ ...ready, allowed: false });
@@ -91,14 +92,19 @@ describe('the Android bridge', () => {
 
 describe('push in the Android app', () => {
   it('says ok when Firebase is set up and notifications are allowed, blocked when refused, none without Firebase', async () => {
+    vi.spyOn(api, 'pushInfo').mockResolvedValue({ on: false, key: null, fcm: true });
+    const support = async () => {
+      await pushInfo('h1');
+      return pushSupport();
+    };
     await app(ready);
-    expect(pushSupport()).toBe('ok');
+    expect(await support()).toBe('ok');
     await app({ ...ready, allowed: false });
-    expect(pushSupport()).toBe('blocked');
+    expect(await support()).toBe('blocked');
     await app({ ...ready, configured: false });
-    expect(pushSupport()).toBe('none');
+    expect(await support()).toBe('none');
     await app(null);
-    expect(pushSupport()).toBe('none');
+    expect(await support()).toBe('none');
   });
 
   it('asks the house whether it can send through FCM, and only then', async () => {
@@ -120,7 +126,7 @@ describe('push in the Android app', () => {
     const test = vi.spyOn(api, 'pushTest').mockResolvedValue(undefined as never);
     await app(ready);
     await turnOnPush('h1');
-    expect(on).toHaveBeenLastCalledWith('h1', { endpoint: ENDPOINT, muted: 0 });
+    expect(on).toHaveBeenLastCalledWith('h1', { endpoint: ENDPOINT });
     expect(pushAsked('h1')).toBe(true);
     await setPushMuted('h1', 4);
     expect(on).toHaveBeenLastCalledWith('h1', { endpoint: ENDPOINT, muted: 4 });
