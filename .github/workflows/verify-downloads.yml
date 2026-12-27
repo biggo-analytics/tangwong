@@ -20,7 +20,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          for asset in android-v0.1.0/TangWong.apk windows-v0.1.0/TangWong-Setup.exe; do
+          for asset in mac-v0.4.0/TangWong.dmg android-v0.1.0/TangWong.apk windows-v0.1.0/TangWong-Setup.exe; do
             name=$(basename "$asset")
             prefix="https://github.com/biggo-analytics/tangwong/releases/download/$asset"
             curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "$prefix" -o "$name"
@@ -28,6 +28,10 @@ jobs:
             test "$(tr -d '\r' < "$name.sha256")" = "$(sha256sum "$name")"
             echo "Verified $name"
           done
+          echo 'c6ffdc58e6e92e1bddbbfcfb69c52b1a7fdc6bd509201cb73ed3ce0a5b2af683  TangWong.dmg' | sha256sum -c -
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 https://github.com/biggo-analytics/tangwong/releases/latest/download/mac-appcast.xml -o appcast.xml
+          grep -F 'releases/download/mac-v0.4.0/TangWong.dmg' appcast.xml
+          echo 'd2e2dcaaf124eb7863c9b4a47e98209c769d8505f3fcab767a26c59d2d8df464  appcast.xml' | sha256sum -c -
       - name: Verify installer destinations, themes, on-screen layout and protected contexts
         working-directory: apps/web
         run: |
@@ -37,7 +41,7 @@ jobs:
           const url = 'https://tangwong.biggo-analytics-tech.workers.dev/';
           const health = await (await fetch(url+'api/health')).json();
           expect(health.ok).toBeTruthy();
-          expect(health.version.tag).toBe('27ed51a398afdafe4d530856a52e85d8bea6641b');
+          expect(health.version.tag).toBe('fbea54431c07ceb993992ef5d906e4ec248d0793');
           const browser = await chromium.launch({args:['--mute-audio']});
           const out = process.env.RUNNER_TEMP + '/download-review';
           mkdirSync(out);
@@ -47,25 +51,17 @@ jobs:
             const section = page.locator('section#downloads');
             await expect(section).toBeVisible({timeout:30000});
             const base = 'https://github.com/biggo-analytics/tangwong/releases/download/';
-            for (const path of ['android-v0.1.0/TangWong.apk','windows-v0.1.0/TangWong-Setup.exe']) {
+            for (const path of ['mac-v0.4.0/TangWong.dmg','android-v0.1.0/TangWong.apk','windows-v0.1.0/TangWong-Setup.exe']) {
               for (const suffix of ['', '.sha256']) {
                 const link = section.locator('a[href="'+base+path+suffix+'"]');
                 await expect(link).toBeVisible();
                 await expect(link).toHaveAttribute('referrerpolicy', 'no-referrer');
               }
             }
-            const hasMac = await section.locator('a.mac-download').count();
-            if (hasMac) {
-              for (const suffix of ['', '.sha256']) {
-                const link = section.locator('a[href="'+base+'mac-v0.4.0/TangWong.dmg'+suffix+'"]');
-                await expect(link).toBeVisible();
-                await expect(link).toHaveAttribute('referrerpolicy', 'no-referrer');
-              }
-            } else {
-              await expect(section).toContainText('เพิ่มไปยัง Dock');
-            }
+            await expect(section.locator('a.mac-download')).toHaveText('ดาวน์โหลดสำหรับ Mac');
+            await expect(section).toContainText('Applications');
             await expect(section).toContainText('เพิ่มไปยังหน้าจอโฮม');
-            await expect(section.locator('a')).toHaveCount(hasMac ? 6 : 4);
+            await expect(section.locator('a')).toHaveCount(6);
             await expect(section.locator('article')).toHaveCount(4);
             await expect(section).toContainText('หากระบบบล็อก');
             for (const theme of ['day','night']) {
