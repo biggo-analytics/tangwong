@@ -51,6 +51,9 @@ let dragCard: string | null = null;
 let dragCol: string | null = null;
 const over = signal<{ col: string; id: string | null; after: boolean } | null>(null);
 
+/** Focus a box when it appears. It is not written inline: a new function would take the focus on every redraw. */
+const focusOnce = (el: HTMLElement | null) => el?.focus();
+
 /** A card as it sits in a column: cover, labels, done circle, due badge, icons, the soonest checklist item, avatars. */
 function CardFront({ b, k }: { b: Board; k: Card }) {
   useRev(); // a component that reads signals skips a redraw when its props are the same objects
@@ -296,7 +299,7 @@ function Column({ b, c, f }: { b: Board; c: Board['cols'][number]; f: Filter }) 
             >
               <input
                 class="tk-in"
-                ref={(el) => el?.focus()}
+                ref={focusOnce}
                 aria-label="ชื่อการ์ด"
                 placeholder="ชื่อการ์ด"
                 value={adding}
@@ -758,7 +761,10 @@ function FieldEditor({ b }: { b: Board }) {
             aria-label="ชื่อฟิลด์"
             defaultValue={f.name}
             disabled={!admin}
-            onChange={(e) => e.currentTarget.value.trim() && edit(f, { name: e.currentTarget.value.trim() })}
+            onBlur={(e) => {
+              const name = e.currentTarget.value.trim();
+              if (name && name !== f.name) edit(f, { name });
+            }}
           />
           <span class="tk-faint">{TYPES[f.type]}</span>
           {f.type === 'drop' && (
@@ -768,14 +774,13 @@ function FieldEditor({ b }: { b: Board }) {
               placeholder="ตัวเลือก คั่นด้วย ,"
               defaultValue={f.opts.join(', ')}
               disabled={!admin}
-              onChange={(e) =>
-                edit(f, {
-                  opts: e.currentTarget.value
-                    .split(',')
-                    .map((x) => x.trim())
-                    .filter(Boolean),
-                })
-              }
+              onBlur={(e) => {
+                const opts = e.currentTarget.value
+                  .split(',')
+                  .map((x) => x.trim())
+                  .filter(Boolean);
+                if (opts.join() !== f.opts.join()) edit(f, { opts });
+              }}
             />
           )}
           <Check label="โชว์หน้าการ์ด" on={f.front} set={(v) => admin && edit(f, { front: v })} />

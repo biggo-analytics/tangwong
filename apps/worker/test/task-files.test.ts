@@ -156,6 +156,36 @@ describe('task attachments', () => {
     await waitFor(async () => (await ledger().fileSpace()).held === 0);
   });
 
+  it('moves the files with a card to another board, and gives a copy none of them as attachments', async () => {
+    const { a, house, ca, board, card } = await setup();
+    const onCard = await uploaded(send(house, a.cookie, board, PNG));
+    const onComment = await uploaded(send(house, a.cookie, board, PNG));
+    await uploaded(send(house, a.cookie, board, PNG)); // never named: goes with the old board
+    ca.send({ t: 'tk.card.edit', id: card, att: [onCard.id], cover: { type: 'img', val: onCard.id, size: 'full' } });
+    await ca.next('tk.card');
+    ca.send({ t: 'tk.com.add', card, text: 'รูป', att: [onComment.id] });
+    await ca.next('tk.card', (m) => m.card.com === 1);
+    ca.send({ t: 'tk.board.add', name: 'ใหม่', members: [] });
+    const other = (await ca.next('tk.boards', (m) => m.boards.length === 2)).boards.find((b) => b.id !== board)!.id;
+    ca.send({ t: 'tk.open', board: other });
+    await ca.next('tk.board');
+    ca.send({ t: 'tk.list.add', board: other, name: 'ต้องทำ' });
+    const list = (await ca.next('tk.list', (m) => m.list.board === other)).list.id;
+
+    ca.send({ t: 'tk.card.copy', id: card, list });
+    const copy = (await ca.next('tk.card', (m) => m.card.id !== card)).card;
+    expect(copy.att).toEqual([]);
+
+    ca.send({ t: 'tk.card.move', id: card, list });
+    await ca.next('tk.card', (m) => m.card.id === card && m.card.list === list);
+    ca.send({ t: 'tk.board.del', board });
+    await waitFor(async () => (await stored(house)) === PNG.length * 2);
+    for (const file of [onCard, onComment])
+      expect((await api(`/api/houses/${house}/task-files/${file.id}`, { cookie: a.cookie })).status).toBe(200);
+    ca.send({ t: 'tk.board.del', board: other });
+    await waitFor(async () => (await stored(house)) === 0);
+  });
+
   it('drops an upload nothing named within a day', async () => {
     const { a, house, board } = await setup();
     await uploaded(send(house, a.cookie, board, PNG));

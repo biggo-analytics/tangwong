@@ -1,5 +1,18 @@
 [
   {
+    "id": "task-typing-and-moved-files",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "พิมพ์ในการ์ดงานไม่หลุด และไฟล์ตามการ์ดที่ย้าย",
+      "พิมพ์รายละเอียดการ์ดได้ต่อเนื่อง ข้อความบันทึกเมื่อออกจากช่อง และย้ายการ์ดไปบอร์ดอื่นแล้วไฟล์แนบไปด้วย ไม่หายเมื่อลบบอร์ดเดิม"
+    ],
+    "en": [
+      "Typing in a task card stays put, and files follow a moved card",
+      "The card description keeps the cursor while you type and saves when you leave the box. Attachments now move with a card to another board and survive the old board being deleted."
+    ]
+  },
+  {
     "id": "apple-app-links-and-web-refresh",
     "day": null,
     "kind": "improved",

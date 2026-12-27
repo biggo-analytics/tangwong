@@ -37,7 +37,7 @@ import {
   useRev,
 } from './data';
 import { cardLink } from './link';
-import { Av, Inline, Lb, PickList, Sheet, say, ui } from './parts';
+import { Av, Inline, Lb, PickList, SavedText, Sheet, say, ui } from './parts';
 
 const n = (id: string) => Number(id);
 
@@ -84,14 +84,14 @@ export function FieldInput({ f, k, disabled }: { f: Field; k: Card; disabled?: b
       </select>
     );
   return (
-    <input
-      class="tk-in"
-      aria-label={f.name}
-      type={(f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text') as 'date'}
+    <SavedText
+      key={k.id}
+      label={f.name}
+      type={f.type === 'number' || f.type === 'date' ? f.type : 'text'}
       value={String(v ?? '')}
       disabled={disabled}
-      onChange={(e) => {
-        const raw = e.currentTarget.value.trim();
+      onSave={(text) => {
+        const raw = text.trim();
         set(raw === '' ? null : f.type === 'number' ? Number(raw) : raw);
       }}
     />
@@ -1238,14 +1238,14 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
           {pk === 'attach' && <AttachPick b={b} k={k} />}
           <Attachments b={b} k={k} />
           <h6>รายละเอียด</h6>
-          <textarea
-            class="tk-in"
-            rows={3}
+          <SavedText
+            key={k.id}
+            multi
+            label="รายละเอียด"
             placeholder="รายละเอียด ใส่ลิงก์ หรือ @ชื่อ ได้"
-            aria-label="รายละเอียด"
             value={fromWire(k.desc)}
             disabled={!edit}
-            onChange={(e) => tk().editCard(n(k.id), { desc: toWire(e.currentTarget.value).slice(0, 4000) })}
+            onSave={(v) => tk().editCard(n(k.id), { desc: toWire(v).slice(0, 4000) })}
           />
           <h6>เช็กลิสต์ {k.ck.length ? `${k.ck.filter((x) => x.d).length}/${k.ck.length}` : ''}</h6>
           <Checklist b={b} k={k} />

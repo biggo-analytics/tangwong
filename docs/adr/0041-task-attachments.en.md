@@ -132,6 +132,8 @@ drops camera metadata. PNG with transparency stays PNG when under 10 MiB; GIF is
 - One request carries up to 25 MiB; no multipart upload was needed. No thumbnails in this version.
 - An upload nothing names within 24 hours is dropped. Leaving a house keeps the files on cards and comments; forget-me deletes all
   files the person uploaded.
+- A card moved to another board takes its files with it: they follow that board's access rule, and deleting the old
+  board removes only the uploads there that no card holds.
 - Operator alert: `/api/health/files` gives a level and the hourly production monitor fails from 2.8 GB, which emails
   its subscribers; `/api/monitor/files` gives the figures. No new binding or secret.
 - The owner and co-owners get a push when attachments pass 90% of the house's 2 GB.
