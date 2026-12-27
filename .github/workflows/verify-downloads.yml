@@ -41,7 +41,7 @@ jobs:
           const url = 'https://tangwong.biggo-analytics-tech.workers.dev/';
           const health = await (await fetch(url+'api/health')).json();
           expect(health.ok).toBeTruthy();
-          expect(health.version.tag).toBe('807b9d3966baa9b6469a7a165f50e2fe7ab4cb75');
+          expect(health.version.tag).toBe('56cb89c1480f08f50e52a45bf2a78eb0a6f55179');
           const browser = await chromium.launch({args:['--mute-audio']});
           const out = process.env.RUNNER_TEMP + '/download-review';
           mkdirSync(out);
