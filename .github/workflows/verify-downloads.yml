@@ -14,7 +14,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - name: Install Chromium
-        run: pnpm --filter @tangwong/web exec playwright install --with-deps chromium
+        run: pnpm --filter @tangwong/web exec playwright install --with-deps chromium webkit
       - name: Check the actual anonymous installer downloads against their published checksums
         shell: bash
         run: |
@@ -36,7 +36,7 @@ jobs:
         working-directory: apps/web
         run: |
           node --input-type=module <<'JS'
-          import { chromium, expect } from '@playwright/test';
+          import { chromium, webkit, expect } from '@playwright/test';
           import { mkdirSync } from 'node:fs';
           const url = 'https://tangwong.biggo-analytics-tech.workers.dev/';
           const health = await (await fetch(url+'api/health')).json();
@@ -141,14 +141,50 @@ jobs:
             await policy.goto(url+'privacy', {waitUntil:'domcontentloaded'});
             await expect(policy.locator('main.privacy h1')).toBeVisible({timeout:30000});
             await policy.close();
-            for (const client of ['Macintosh TangWongApple/1','iPhone TangWongApple/1','TangWongAndroid/1','TangWongWindows/1']) {
-              const app = await browser.newPage({locale:'th-TH',userAgent:'Mozilla/5.0 '+client,permissions:[]});
-              await app.goto(url, {waitUntil:'domcontentloaded'});
-              await expect(app.locator('.welcome-join')).toBeVisible({timeout:30000});
-              await expect(app.locator('.app-jump,#downloads')).toHaveCount(0);
-              console.log(client, 'no duplicate installer');
-              await app.close();
-            }
+            const wk=await webkit.launch();
+            try {
+              for (const [client,engine,w,h,mobile] of [
+                ['Macintosh TangWongApple/1',wk,1216,760,false],
+                ['iPhone TangWongApple/1',wk,390,720,true],
+                ['TangWongAndroid/1',browser,360,640,true],
+                ['TangWongWindows/1',browser,1120,735,false]
+              ]) {
+                const app = await engine.newPage({locale:'th-TH',userAgent:'Mozilla/5.0 AppleWebKit/605.1.15 '+client,
+                  permissions:[],serviceWorkers:'block',viewport:{width:w,height:h},hasTouch:mobile,isMobile:mobile});
+                await app.addInitScript(()=>{
+                  for (const name of ['AudioContext','webkitAudioContext']) Object.defineProperty(window,name,{value:undefined});
+                  HTMLMediaElement.prototype.play=async function(){this.muted=true};
+                });
+                await app.goto(url,{waitUntil:'load'});
+                const start=app.locator('.welcome-actions button');
+                const field=app.locator('.welcome-join input[autocomplete=nickname]');
+                await expect(start).toBeVisible({timeout:30000});
+                await expect(app.locator('.app-jump,#downloads')).toHaveCount(0);
+                await app.evaluate(()=>document.fonts.ready);
+                const accessible=async()=> {
+                  await expect.poll(()=>field.evaluate(el=>{
+                    const r=el.getBoundingClientRect();
+                    return r.width>0 && r.height>0 && document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el;
+                  }),{timeout:12000}).toBe(true);
+                };
+                if (mobile) await start.tap(); else await start.click();
+                await accessible();
+                await field.fill('TW-DRAFT');
+                await field.blur();
+                for (const [width,height] of [[h,w],[w,h]]) {
+                  await app.setViewportSize({width,height});
+                  await expect.poll(()=>app.locator('main.welcome').evaluate(el=>Math.abs(el.clientHeight-innerHeight)<=1 && el.scrollWidth-el.clientWidth<=1)).toBe(true);
+                  await field.scrollIntoViewIfNeeded();
+                  await accessible();
+                }
+                await app.route('**/build.json',r=>r.fulfill({json:{build:1900000000001}}));
+                await app.evaluate(()=>dispatchEvent(new Event('tw:active')));
+                await expect(app.locator('[data-stale-build]')).toBeVisible({timeout:20000});
+                await expect(field).toHaveValue('TW-DRAFT');
+                console.log(client,'visible form, orientation, draft on release, no duplicate installer');
+                await app.close();
+              }
+            } finally { await wk.close() }
           } finally { await browser.close() }
           JS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
