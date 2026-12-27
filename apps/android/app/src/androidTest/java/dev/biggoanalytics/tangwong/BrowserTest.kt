@@ -69,32 +69,41 @@ class BrowserTest {
                         })()
                     """.trimIndent())
                 }
-                // Render only our anonymous debug view hierarchy. The secure window stays protected.
+                // A dedicated emulator with a clean debug profile and only the public landing page.
+                check(BuildConfig.DEBUG && device.targetContext.packageName.endsWith(".testing"))
+                check(InstrumentationRegistry.getArguments().getString("emulatorChecks") == "true")
+                check(script(app, "!!document.querySelector('.welcome-join') && !document.querySelector('.home') && location.pathname === '/'"))
                 val rendered = CountDownLatch(1)
-                var bitmap: android.graphics.Bitmap? = null
                 app.onActivity { activity ->
-                    val view = activity.window.decorView
-                    val web = requireNotNull(find(view))
-                    check(activity.packageName == "dev.biggoanalytics.tangwong.testing")
-                    check(Uri.parse(web.url).path == "/")
+                    val web = requireNotNull(find(activity.window.decorView))
+                    check(Uri.parse(web.url).host == "tangwong.biggo-analytics-tech.workers.dev")
                     web.postVisualStateCallback(1, object : WebView.VisualStateCallback() {
                         override fun onComplete(requestId: Long) {
-                            view.postOnAnimation {
-                                bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
-                                view.draw(android.graphics.Canvas(requireNotNull(bitmap)))
-                                rendered.countDown()
-                            }
+                            web.postOnAnimation { rendered.countDown() }
                         }
                     })
                 }
                 assertTrue(rendered.await(10, TimeUnit.SECONDS))
-                val image = requireNotNull(bitmap)
-                assertTrue(image.width >= 720 && image.height > image.width)
-                val colors = mutableSetOf<Int>()
-                for (y in image.height/4 until image.height*3/4 step 8) {
-                    for (x in 0 until image.width step 8) colors.add(image.getPixel(x, y))
+                val previewWindow = android.view.WindowManager.LayoutParams.FLAG_SECURE
+                var bitmap: android.graphics.Bitmap? = null
+                try {
+                    app.onActivity { it.window.clearFlags(previewWindow) }
+                    until("Android debug screenshot $name") {
+                        device.waitForIdleSync()
+                        val candidate = requireNotNull(device.uiAutomation.takeScreenshot())
+                        val colors = mutableSetOf<Int>()
+                        for (y in candidate.height/4 until candidate.height*3/4 step 5) {
+                            for (x in 0 until candidate.width step 5) colors.add(candidate.getPixel(x, y))
+                        }
+                        if (colors.size > 100) bitmap = candidate else candidate.recycle()
+                        bitmap != null
+                    }
+                } finally {
+                    app.onActivity { it.window.addFlags(previewWindow) }
                 }
-                assertTrue("Expected real UI content on $name", colors.size > 100)
+                val image = requireNotNull(bitmap)
+                assertEquals(1080, image.width)
+                assertEquals(1920, image.height)
                 device.targetContext.openFileOutput("$name.png", 0).use {
                     assertTrue(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
                 }
