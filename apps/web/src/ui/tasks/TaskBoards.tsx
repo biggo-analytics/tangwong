@@ -287,7 +287,7 @@ function Column({ b, c, f }: { b: Board; c: Board['cols'][number]; f: Filter }) 
         </button>
       </h4>
       {!c.collapsed && (
-        <>
+        <div class="tk-cbody">
           {shown.map((k) => (
             <CardFront key={k.id} b={b} k={k} />
           ))}
@@ -327,7 +327,7 @@ function Column({ b, c, f }: { b: Board; c: Board['cols'][number]; f: Filter }) 
             )
           )}
           {tpl && <TemplateMenu b={b} col={c.id} close={() => setTpl(false)} />}
-        </>
+        </div>
       )}
     </section>
   );
@@ -1333,83 +1333,123 @@ function NewBoard() {
   );
 }
 
-function BoardView({ b }: { b: Board }) {
-  useRev(); // a component that reads signals skips a redraw when its props are the same objects
+/** The thin bar's left side: back to the boards, the name, who is on it. */
+function BoardHead({ b }: { b: Board }) {
+  useRev();
+  const admin = canAdmin(b);
+  return (
+    <>
+      <button type="button" class="tk-chip" aria-label="‹ บอร์ดทั้งหมด" onClick={() => (ui.board.value = null)}>
+        ‹ <span class="tk-lbl">บอร์ดทั้งหมด</span>
+      </button>
+      {admin ? (
+        <Inline
+          id="board"
+          tag="b"
+          class="tk-ttl"
+          value={b.name}
+          onSave={(v) => tk().send({ t: 'tk.board.edit', board: n(b.id), name: v })}
+        />
+      ) : (
+        <b class="tk-ttl">{b.name}</b>
+      )}
+      <Avs names={memberIds(b)} />
+      <button
+        type="button"
+        class="tk-chip"
+        aria-label={admin ? 'เชิญคน' : 'คนในบอร์ด'}
+        onClick={() => (ui.dialog.value = { kind: 'members' })}
+      >
+        <Icon name="userplus" /> <span class="tk-lbl">{admin ? 'เชิญคน' : 'คนในบอร์ด'}</span>
+      </button>
+      {b.role === null && (
+        <button type="button" class="tk-chip hot" onClick={() => tk().send({ t: 'tk.board.join', board: n(b.id) })}>
+          เข้าร่วมบอร์ด
+        </button>
+      )}
+    </>
+  );
+}
+
+/** The board's controls: view, search, archive, my items, filters, settings. */
+function Tools({ b }: { b: Board }) {
+  useRev();
   const f = ui.f.value;
   const n2 = filterCount(f);
   const mine = f.who.length === 1 && f.who[0] === ME;
-  const d = ui.dialog.value;
-  const admin = canAdmin(b);
   const setView = (view: Board['view']) => (views.value = { ...views.value, [b.id]: view });
   return (
     <>
-      <div class="tk-bar">
-        <button type="button" class="tk-chip" onClick={() => (ui.board.value = null)}>
-          ‹ บอร์ดทั้งหมด
+      <fieldset class="tk-seg" aria-label="มุมมอง">
+        <button type="button" aria-pressed={b.view === 'board'} onClick={() => setView('board')}>
+          <Icon name="grid" /> บอร์ด
         </button>
-        {admin ? (
-          <Inline
-            id="board"
-            tag="b"
-            class="tk-ttl"
-            value={b.name}
-            onSave={(v) => tk().send({ t: 'tk.board.edit', board: n(b.id), name: v })}
-          />
-        ) : (
-          <b class="tk-ttl">{b.name}</b>
-        )}
-        <Avs names={memberIds(b)} />
-        <button type="button" class="tk-chip" onClick={() => (ui.dialog.value = { kind: 'members' })}>
-          <Icon name="userplus" /> {admin ? 'เชิญคน' : 'คนในบอร์ด'}
+        <button type="button" aria-pressed={b.view === 'table'} onClick={() => setView('table')}>
+          <Icon name="list" /> ตาราง
         </button>
-        {b.role === null && (
-          <button type="button" class="tk-chip hot" onClick={() => tk().send({ t: 'tk.board.join', board: n(b.id) })}>
-            เข้าร่วมบอร์ด
-          </button>
-        )}
-        <fieldset class="tk-seg" aria-label="มุมมอง">
-          <button type="button" aria-pressed={b.view === 'board'} onClick={() => setView('board')}>
-            <Icon name="grid" /> บอร์ด
-          </button>
-          <button type="button" aria-pressed={b.view === 'table'} onClick={() => setView('table')}>
-            <Icon name="list" /> ตาราง
-          </button>
-        </fieldset>
-        <span class="tk-sp" />
-        <SearchBox />
-        <button type="button" class="tk-chip" onClick={() => (ui.dialog.value = { kind: 'archive' })}>
-          คลัง
+      </fieldset>
+      <span class="tk-sp" />
+      <SearchBox />
+      <button type="button" class="tk-chip" onClick={() => (ui.dialog.value = { kind: 'archive' })}>
+        คลัง
+      </button>
+      <button
+        type="button"
+        class="tk-chip"
+        aria-pressed={mine}
+        onClick={() => (ui.f.value = { ...f, who: mine ? [] : [ME] })}
+      >
+        งานของฉัน
+      </button>
+      <button
+        type="button"
+        class={`tk-chip${n2 ? ' hot' : ''}`}
+        aria-pressed={ui.filterOpen.value}
+        onClick={() => (ui.filterOpen.value = !ui.filterOpen.value)}
+      >
+        <Icon name="list" /> ตัวกรอง{n2 ? ` · ${n2}` : ''}
+      </button>
+      {n2 > 0 && (
+        <button type="button" class="tk-chip" onClick={() => (ui.f.value = { ...NO_FILTER, mode: f.mode })}>
+          ล้างตัวกรอง
         </button>
-        <button
-          type="button"
-          class="tk-chip"
-          aria-pressed={mine}
-          onClick={() => (ui.f.value = { ...f, who: mine ? [] : [ME] })}
-        >
-          งานของฉัน
-        </button>
-        <button
-          type="button"
-          class={`tk-chip${n2 ? ' hot' : ''}`}
-          aria-pressed={ui.filterOpen.value}
-          onClick={() => (ui.filterOpen.value = !ui.filterOpen.value)}
-        >
-          <Icon name="list" /> ตัวกรอง{n2 ? ` · ${n2}` : ''}
-        </button>
-        {n2 > 0 && (
-          <button type="button" class="tk-chip" onClick={() => (ui.f.value = { ...NO_FILTER, mode: f.mode })}>
-            ล้างตัวกรอง
-          </button>
-        )}
-        <button
-          type="button"
-          class="icon-btn"
-          aria-label="ตั้งค่าบอร์ด"
-          onClick={() => (ui.dialog.value = { kind: 'tpl' })}
-        >
-          <Icon name="cog" />
-        </button>
-      </div>
+      )}
+      <button type="button" class="icon-btn" aria-label="ตั้งค่าบอร์ด" onClick={() => (ui.dialog.value = { kind: 'tpl' })}>
+        <Icon name="cog" />
+      </button>
+    </>
+  );
+}
+
+/** True on a phone-width screen, where the controls leave the thin bar for a row of their own. */
+function useNarrow() {
+  const [on, set] = useState(() => matchMedia('(max-width: 720px)').matches);
+  useEffect(() => {
+    const m = matchMedia('(max-width: 720px)');
+    const h = () => set(m.matches);
+    h();
+    m.addEventListener('change', h);
+    addEventListener('resize', h);
+    return () => {
+      m.removeEventListener('change', h);
+      removeEventListener('resize', h);
+    };
+  }, []);
+  return on;
+}
+
+function BoardView({ b, narrow }: { b: Board; narrow: boolean }) {
+  useRev(); // a component that reads signals skips a redraw when its props are the same objects
+  const f = ui.f.value;
+  const n2 = filterCount(f);
+  const d = ui.dialog.value;
+  return (
+    <>
+      {narrow && (
+        <div class="tk-bar tk-tools">
+          <Tools b={b} />
+        </div>
+      )}
       {b.role === null && <p class="tk-hint">ทุกคนในบ้านดูบอร์ดนี้ได้ กด “เข้าร่วมบอร์ด” เพื่อแก้ไข</p>}
       {d?.kind === 'new' && <NewBoard />}
       {d?.kind === 'members' && <MembersBox b={b} />}
@@ -1578,8 +1618,9 @@ function BoardList() {
   );
 }
 
-function Body() {
+function Body({ open, onClose }: { open: boolean; onClose: () => void }) {
   useRev();
+  const narrow = useNarrow();
   const t = tk();
   const bid = ui.board.value;
   const cid = ui.open.value;
@@ -1634,32 +1675,44 @@ function Body() {
   const b = findBoard(bid);
   const k0 = b?.cards.find((x) => x.id === cid) ?? b?.templates.find((x) => x.id === cid);
   const k = k0 && withDetail(k0, t.detail.value);
+  const onBoard = !ui.gq.value && !!b;
   return (
-    <div class="tk">
-      {ui.gq.value ? (
-        <>
-          <div class="tk-bar">
-            <b class="tk-ttl">ค้นหา</b>
-            <span class="tk-sp" />
-            <SearchBox />
-          </div>
-          <Results />
-        </>
-      ) : b ? (
-        <BoardView b={b} />
-      ) : (
-        <BoardList />
-      )}
-      {b && k && <CardDetail b={b} k={k} />}
-      {ui.toast.value && (
-        <p class="tk-toast" role="status">
-          {ui.toast.value}
-          <button type="button" class="icon-btn" aria-label="ปิดข้อความ" onClick={() => (ui.toast.value = '')}>
-            <Icon name="close" />
-          </button>
-        </p>
-      )}
-    </div>
+    <Modal
+      panel
+      open={open}
+      onClose={onClose}
+      icon="check"
+      title="งาน"
+      sub="บอร์ดงานของทีม"
+      barStart={onBoard && b ? <BoardHead b={b} /> : undefined}
+      barEnd={onBoard && b && !narrow ? <Tools b={b} /> : undefined}
+    >
+      <div class="tk">
+        {ui.gq.value ? (
+          <>
+            <div class="tk-bar">
+              <b class="tk-ttl">ค้นหา</b>
+              <span class="tk-sp" />
+              <SearchBox />
+            </div>
+            <Results />
+          </>
+        ) : b ? (
+          <BoardView b={b} narrow={narrow} />
+        ) : (
+          <BoardList />
+        )}
+        {b && k && <CardDetail b={b} k={k} />}
+        {ui.toast.value && (
+          <p class="tk-toast" role="status">
+            {ui.toast.value}
+            <button type="button" class="icon-btn" aria-label="ปิดข้อความ" onClick={() => (ui.toast.value = '')}>
+              <Icon name="close" />
+            </button>
+          </p>
+        )}
+      </div>
+    </Modal>
   );
 }
 
@@ -1685,9 +1738,5 @@ export function TaskBoards({
   members: { uid: string; name: string }[];
 }) {
   bind(house.tasks.openStore(TaskStore), house.uid, members);
-  return (
-    <Modal panel open={open} onClose={onClose} icon="check" title="งาน" sub="บอร์ดงานของทีม">
-      <Body />
-    </Modal>
-  );
+  return <Body open={open} onClose={onClose} />;
 }
