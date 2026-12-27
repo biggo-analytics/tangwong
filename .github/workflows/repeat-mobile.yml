@@ -1,0 +1,49 @@
+name: Check mobile form rotation and keyboard without retries
+on:
+  push:
+    branches: [chore/verify-keyboard-rotation]
+permissions:
+  contents: read
+jobs:
+  repeat:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TW_E2E_PREBUILT: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/preflight
+      - uses: ./.github/actions/art
+        with:
+          ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
+      - uses: ./.github/actions/setup
+      # One slow Azure mirror can block an entire matrix while downloading WebKit's system packages.
+      # Keep the hosted runner's mirrors as fallbacks. APT still validates the release and packages.
+      - name: Prefer the Ubuntu archive for browser dependencies
+        shell: bash
+        run: |
+          mirrors=/etc/apt/apt-mirrors.txt
+          if [[ -f "$mirrors" ]] && grep -q 'azure.archive.ubuntu.com' "$mirrors"; then
+            {
+              printf 'https://archive.ubuntu.com/ubuntu/\tpriority:1\n'
+              awk '/^https?:/ {print $1 "\tpriority:" (NR + 1)}' "$mirrors"
+            } > "$RUNNER_TEMP/apt-mirrors.txt"
+            sudo install -m 0644 "$RUNNER_TEMP/apt-mirrors.txt" "$mirrors"
+          fi
+      - name: Install WebKit and its system dependencies
+        run: pnpm --filter @tangwong/web exec playwright install --with-deps webkit
+      - name: Ensure Chrome can render Thai text
+        run: |
+          if [ -z "$(fc-list :lang=th)" ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends fonts-tlwg-loma-otf
+          fi
+          test -n "$(fc-list :lang=th)"
+      - name: Build the Worker kernels and web client once on this runner
+        run: |
+          pnpm run wasm:build
+          pnpm --filter @tangwong/web run build
+      - name: Repeat small phone checks on both engines
+        run: pnpm --filter @tangwong/web e2e e2e/support.spec.ts e2e/home-responsive.spec.ts --grep "reporting survives rotation|the nickname stays reachable" --repeat-each=6 --retries=0
