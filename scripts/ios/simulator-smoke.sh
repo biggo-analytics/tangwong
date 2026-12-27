@@ -3,7 +3,7 @@
 set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || exit 2
 root="${RUNNER_TEMP:?}/iphone-probe"
-host=pr-197-tangwong.biggo-analytics-tech.workers.dev
+host=tangwong.biggo-analytics-tech.workers.dev
 # Keep Xcode destination discovery independent from CoreSimulator startup.
 xcodebuild -project apps/apple/TangWong.xcodeproj -scheme TangWong -configuration Debug \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath "$root" \

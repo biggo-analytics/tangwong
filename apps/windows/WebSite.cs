@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace TangWong {
     internal static class WebSite {
         internal const string Production = "https://tangwong.biggo-analytics.dev";
-        internal const string Probe = "https://pr-197-tangwong.biggo-analytics-tech.workers.dev";
+        internal const string Probe = "https://tangwong.biggo-analytics-tech.workers.dev";
         internal const string Callback = "dev.biggo-analytics.tangwong://auth";
         internal static string Origin { get; set; } = Production;
         internal static string Home => Origin + "/";

@@ -70,7 +70,7 @@ enum AppleSmoke {
             try? await Task.sleep(for: .milliseconds(100))
         }
         #if os(iOS)
-        if name != "anonymous welcome image", view.url?.host == "pr-197-tangwong.biggo-analytics-tech.workers.dev" {
+        if name != "anonymous welcome image", view.url?.host == "tangwong.biggo-analytics-tech.workers.dev" {
             let diag = """
             (() => {
               const page = document.querySelector('main.welcome');
@@ -96,7 +96,7 @@ enum AppleSmoke {
 
     private static func capture(_ view: WKWebView, _ name: String) async {
         guard enabled, !view.configuration.websiteDataStore.isPersistent,
-              view.url?.host == "pr-197-tangwong.biggo-analytics-tech.workers.dev",
+              view.url?.host == "tangwong.biggo-analytics-tech.workers.dev",
               view.url?.path == "/" || view.url?.path == "" else { check(false, "isolated welcome only"); return }
         await verify(view, "document.fonts.status === 'loaded' && !!document.querySelector('.welcome-join') && !document.querySelector('.home') && document.querySelector('.welcome-garden')?.naturalWidth>0", "anonymous welcome image")
         let config = WKSnapshotConfiguration()
