@@ -45,9 +45,20 @@ done
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb install "$RUNNER_TEMP/TangWong.apk"
-adb shell am start -W -n dev.biggoanalytics.tangwong/.MainActivity
+pkg=dev.biggoanalytics.tangwong
+inspect_version() {
+  local code=$1
+  adb shell dumpsys package "$pkg" | tr -d '\r' > "$RUNNER_TEMP/$code.pkg"
+  grep -F "versionCode=$code minSdk=26 targetSdk=36" "$RUNNER_TEMP/$code.pkg"
+  grep -F 'firstInstallTime=' "$RUNNER_TEMP/$code.pkg" > "$RUNNER_TEMP/$code.origin"
+  adb shell pm list packages -U "$pkg" | tr -d '\r' | grep -F "package:$pkg uid:" >> "$RUNNER_TEMP/$code.origin"
+  adb shell am start -W -n "$pkg/.MainActivity" | grep -F 'Status: ok'
+  sleep 3
+  adb shell pidof "$pkg"
+}
+public_screen() {
 python3 - <<'PY'
-import os,re,subprocess,time,xml.etree.ElementTree as ET
+import re,subprocess,time,xml.etree.ElementTree as ET
 
 def adb(*args):
     return subprocess.check_output(['adb','shell',*args],text=True,timeout=24)
@@ -55,7 +66,8 @@ def view():
     try:
         adb('uiautomator','dump','/sdcard/tw.xml')
         return list(ET.fromstring(adb('cat','/sdcard/tw.xml')).iter('node'))
-    except (ET.ParseError,subprocess.SubprocessError):
+    except (ET.ParseError,subprocess.SubprocessError) as e:
+        print('Window tree unavailable:', type(e).__name__)
         return []
 def label(node):
     return node.get('text','')+' '+node.get('content-desc','')
@@ -78,6 +90,7 @@ for attempt in range(9):
         break
     start=target(nodes,r'เริ่มใช้งานฟรี|start for free')
     if start:break
+print('Node count:',len(nodes),'Native toolbar:',bool(target(nodes,'หน้าหลัก|โหลดใหม่')),'Offline panel:',bool(target(nodes,'เปิดตั้งวงไม่ได้|ลองอีกครั้ง')))
 print('Found a visible start control:',bool(start),'WebView nodes:',sum(n.get('class')=='android.webkit.WebView' for n in nodes))
 assert not start or all(n.get('package')=='dev.biggoanalytics.tangwong' for n in nodes if center(n) and re.search('เริ่มใช้งานฟรี|start for free',label(n),re.I))
 if start:
@@ -91,6 +104,19 @@ if start:
     adb('input','tap',*field)
     assert any(n.get('class')=='android.widget.EditText' and n.get('focused')=='true' for n in view()),'Nickname field did not take focus'
     print('Nickname field is visible and takes focus; no data submitted.')
-elif os.environ['INSPECT_PHASE']!='baseline':
+else:
     raise SystemExit('Public landing page could not be verified on this runner.')
 PY
+}
+inspect_version 1
+old=0
+public_screen || old=$?
+adb shell am force-stop "$pkg"
+adb install -r "$RUNNER_TEMP/Next.apk"
+inspect_version 2
+cmp "$RUNNER_TEMP/1.origin" "$RUNNER_TEMP/2.origin"
+echo "Confirmed signed public APK in-place update with unchanged uid and first install time"
+new=0
+public_screen || new=$?
+echo "Welcome verification exit codes: 0.1.0=$old 0.1.1=$new"
+test "$old" = 0 && test "$new" = 0

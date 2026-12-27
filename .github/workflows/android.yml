@@ -12,7 +12,6 @@ jobs:
       run:
         working-directory: apps/android
     env:
-      INSPECT_PHASE: baseline
       PREVIEW_PR: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -28,5 +27,11 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$RUNNER_TEMP/TangWong.apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$RUNNER_TEMP/TangWong.apk" > "$RUNNER_TEMP/pkg"
           grep -F "package: name='dev.biggoanalytics.tangwong' versionCode='1' versionName='0.1.0'" "$RUNNER_TEMP/pkg"
+          curl -fLsS --retry 3 https://github.com/biggo-analytics/tangwong/releases/download/android-v0.1.1/TangWong.apk -o "$RUNNER_TEMP/Next.apk"
+          echo "d08bca0de5ce1102c228d71976a491016fe56eb7eee51368b920cd78fe8c6803  $RUNNER_TEMP/Next.apk" | sha256sum -c -
+          for app in TangWong Next; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/$app.apk" | grep -F 'certificate SHA-256 digest:' > "$RUNNER_TEMP/$app.cert"
+          done
+          cmp "$RUNNER_TEMP/TangWong.cert" "$RUNNER_TEMP/Next.cert"
       - name: Open the installed release and exercise the public welcome screen without submitting data
         run: bash inspect-installed.sh
