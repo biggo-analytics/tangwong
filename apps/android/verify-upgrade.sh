@@ -39,7 +39,7 @@ trap 'kill "$pid" 2>/dev/null || true; rm -rf -- "$work"' EXIT
 package=dev.biggoanalytics.tangwong
 build_tools="$ANDROID_HOME/build-tools/35.0.0"
 apk=app/build/outputs/apk/release/app-release-unsigned.apk
-bundle="$RUNNER_TEMP/play/TangWong-0.1.1-2-unsigned.aab"
+bundle="$RUNNER_TEMP/play/TangWong-0.1.1-3-unsigned.aab"
 openssl rand -hex 24 > "$work/pwd"
 keytool -genkeypair -alias ephemeral -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Emulator Only' \
   -keystore "$work/test.p12" -storepass:file "$work/pwd" -keypass:file "$work/pwd"
@@ -60,12 +60,12 @@ check_install() {
   adb shell pidof "$package"
   adb shell am force-stop "$package"
 }
-check_install 1 0.1.0
+check_install 2 0.1.1
 java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle="$bundle" --output="$work/store.apks" \
   --connected-device --device-id="$ANDROID_SERIAL" "${signing[@]}"
 java -jar "$RUNNER_TEMP/bundletool.jar" install-apks --apks="$work/store.apks" --device-id="$ANDROID_SERIAL"
-check_install 2 0.1.1
-diff -u "$work/1.origin" "$work/2.origin"
+check_install 3 0.1.1
+diff -u "$work/2.origin" "$work/3.origin"
 adb shell pm path "$package" | tr -d '\r' > "$work/paths"
 grep -F '/base.apk' "$work/paths"
 grep -F '/split_' "$work/paths"

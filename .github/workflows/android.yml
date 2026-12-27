@@ -35,14 +35,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 52073360311 --repo "$GITHUB_REPOSITORY" -n play-bundle-unsigned -D "$RUNNER_TEMP/play"
+          gh run download 52077074033 --repo "$GITHUB_REPOSITORY" -n play-bundle-unsigned -D "$RUNNER_TEMP/play"
           cd "$RUNNER_TEMP/play"
-          echo "213960b0414663d31f99ae1de9bc876aaf012153cc0fee3dd4b2cb3e2d2e35e4  TangWong-0.1.1-2-unsigned.aab" | sha256sum -c -
+          echo "d90e20e2048f8f9dde6c4fa5df07e98749e2ed4073dc51c6ea75c6d1be372e45  TangWong-0.1.1-3-unsigned.aab" | sha256sum -c -
       - name: Validate the bundle before building the previous release
         run: |
           curl --fail --silent --show-error --location --retry 3 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$RUNNER_TEMP/bundletool.jar"
           echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $RUNNER_TEMP/bundletool.jar" | sha256sum -c -
-          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$RUNNER_TEMP/play/TangWong-0.1.1-2-unsigned.aab"
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$RUNNER_TEMP/play/TangWong-0.1.1-3-unsigned.aab"
           gradle --no-daemon --console=plain :app:assembleRelease
-      - name: Install version 1 and upgrade to version 2 with temporary test signatures only
+      - name: Install version 2 and upgrade to version 3 with temporary test signatures only
         run: bash verify-upgrade.sh
