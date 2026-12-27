@@ -37,7 +37,13 @@ done
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell wm size 1080x1920
-adb shell wm density 378
+adb shell settings put system screen_off_timeout 900000
+for ((attempt=0;attempt<40;attempt++)); do
+  if adb shell dumpsys connectivity | grep -F 'VALIDATED' >/dev/null && adb shell getprop init.svc.bootanim | grep -F 'stopped' >/dev/null; then break; fi
+  sleep 2
+done
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
 adb install -t app/build/outputs/apk/debug/app-debug.apk
 adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w -e emulatorChecks true dev.biggoanalytics.tangwong.testing.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/result"
