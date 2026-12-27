@@ -48,3 +48,5 @@ test ! -e "$data/tmp/apple-smoke"
 xcrun simctl launch "$device" "$bundle" --smoke-test
 wait_for_result "$data/tmp/apple-smoke" passed 180
 echo "iPhone Simulator passed shared navigation, recovery and capture checks."
+mkdir -p "$RUNNER_TEMP/native-proof"
+cp "$data/tmp/iphone-welcome.png" "$data/tmp/iphone-profile.png" "$RUNNER_TEMP/native-proof/"

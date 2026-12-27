@@ -203,6 +203,15 @@ namespace TangWong {
             }
             throw new TimeoutException();
         }
+        async Task CaptureWelcome(string name) {
+            if (!probe || !web.IsMuted || Current != WebSite.Home) throw new InvalidOperationException();
+            await Check("document.fonts.status==='loaded' && !!document.querySelector('.welcome-join') && !document.querySelector('.home') && document.querySelector('.welcome-garden')?.naturalWidth>0");
+            var folder = Path.Combine(Environment.GetEnvironmentVariable("RUNNER_TEMP"), "native-proof");
+            Directory.CreateDirectory(folder);
+            using (var file = File.Create(Path.Combine(folder,"windows-" + name + ".png"))) {
+                await web.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, file);
+            }
+        }
         async Task Smoke() {
             var house = WebSite.Home + "h/abcde12345";
             if (!web.IsMuted || WebSite.Page("https://other.invalid/") || WebSite.Link(house + "?login=1") ||
@@ -210,6 +219,7 @@ namespace TangWong {
                 WebSite.Code(WebSite.Callback + "?code=invalid") != null || WebSite.Destination("//other.invalid"))
                 throw new InvalidOperationException();
             await Check("!!document.querySelector('.welcome-join') && navigator.userAgent.includes('TangWongWindows/1')");
+            await CaptureWelcome("welcome");
             await Check(@"(() => {
 const root = document.querySelector('main.welcome');
 const button = root?.querySelector('.welcome-actions button');
@@ -246,6 +256,7 @@ el.scrollIntoView({block:'center',behavior:'instant'});
 const r=el.getBoundingClientRect();
 return r.width>30 && r.height>20 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
 })()");
+            await CaptureWelcome("profile");
             ClientSize = new Size(440, 540);
             await Check("innerWidth < 500 && innerHeight > 300");
             await Check(@"(() => {
@@ -271,6 +282,7 @@ el.scrollIntoView({block:'center',behavior:'instant'});
 const r=el.getBoundingClientRect();
 return r.width>30 && r.height>20 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
 })()");
+            await CaptureWelcome("narrow");
             ClientSize = new Size(1120, 780);
             await Check("innerWidth > 800");
             web.Navigate(WebSite.Home + "privacy");

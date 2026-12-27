@@ -1,6 +1,11 @@
 #if MAC_INTERNAL || (DEBUG && os(iOS) && targetEnvironment(simulator))
 import Foundation
 import WebKit
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// Read-only checks on public pages, on the internal Mac build or a debug iPhone Simulator.
 /// Never accept an arbitrary URL or JavaScript from the command line.
@@ -67,6 +72,26 @@ enum AppleSmoke {
         check(false, name)
     }
 
+    private static func capture(_ view: WKWebView, _ name: String) async {
+        guard enabled, !view.configuration.websiteDataStore.isPersistent,
+              view.url?.host == "tangwong.biggo-analytics-tech.workers.dev",
+              view.url?.path == "/" || view.url?.path == "" else { check(false, "isolated welcome only"); return }
+        await verify(view, "document.fonts.status === 'loaded' && !!document.querySelector('.welcome-join') && !document.querySelector('.home') && document.querySelector('.welcome-garden')?.naturalWidth>0", "anonymous welcome image")
+        let config = WKSnapshotConfiguration()
+        config.afterScreenUpdates = true
+        guard let picture = try? await view.takeSnapshot(configuration: config) else { check(false,"snapshot"); return }
+        #if os(macOS)
+        let data = picture.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }?.representation(using: .png, properties: [:])
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("mac-" + name + ".png")
+        print("MAC_SCREEN", file.path)
+        #else
+        let data = picture.pngData()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("iphone-" + name + ".png")
+        #endif
+        guard let data, data.count > 10000 else { check(false, "rendered snapshot"); return }
+        do { try data.write(to: file, options: .atomic) } catch { check(false,"save image") }
+    }
+
     static func run(_ browser: Browser) async {
         let site = browser.site
         let view = browser.webView
@@ -86,6 +111,7 @@ enum AppleSmoke {
                                    port: 443, page: site.home), "device permission boundaries")
         browser.reload()
         check(await rendered(browser, ".welcome-join"), "landing page")
+        await capture(view, "welcome")
         await verify(view, """
         (() => {
         const root = document.querySelector('main.welcome');
@@ -138,6 +164,7 @@ enum AppleSmoke {
         return r.width>30 && r.height>20 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
         })()
         """, "continue button accepts taps")
+        await capture(view, "profile")
         browser.open(site.home.appendingPathComponent("privacy"))
         check(await rendered(browser, "main.privacy h1"), "privacy page")
         browser.open(site.home.appendingPathComponent("updates"))

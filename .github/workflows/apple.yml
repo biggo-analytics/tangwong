@@ -50,3 +50,10 @@ jobs:
       - name: Exercise offline and live WebKit in iPhone Simulator with playback and capture off
         if: ${{ !cancelled() && steps.metadata.outcome == 'success' }}
         run: bash scripts/ios/simulator-smoke.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: native-proof
+          path: ${{ runner.temp }}/native-proof/*.png
+          if-no-files-found: error
+          retention-days: 1

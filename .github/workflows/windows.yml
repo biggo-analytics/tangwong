@@ -20,3 +20,10 @@ jobs:
       - name: Build and test installation, WebView2 and removal without playback or capture
         working-directory: apps/windows
         run: ./Build.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: native-proof
+          path: ${{ runner.temp }}/native-proof/*.png
+          if-no-files-found: error
+          retention-days: 1
