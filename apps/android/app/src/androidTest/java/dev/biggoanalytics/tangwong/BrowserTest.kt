@@ -159,6 +159,19 @@ class BrowserTest {
                 }
             }
             assertTrue(script(app, "document.querySelector('.welcome').scrollTop=0;true"))
+            assertTrue(script(app, "document.querySelector('.welcome-actions button').click(); true"))
+            until("The entire focused field accepts input after moving to the form") {
+                script(app, """
+                    (() => {
+                        const f = document.querySelector('.welcome-join input[autocomplete=nickname]');
+                        if (!f || document.activeElement !== f) return false;
+                        const r = f.getBoundingClientRect();
+                        return r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight &&
+                            document.elementFromPoint(r.x+r.width/2, r.y+r.height/2) === f;
+                    })()
+                """.trimIndent())
+            }
+            assertTrue(script(app, "document.activeElement.blur(); true"))
             app.onActivity { activity ->
                 val web = requireNotNull(find(activity.window.decorView))
                 assertFalse(web.settings.allowFileAccess)
