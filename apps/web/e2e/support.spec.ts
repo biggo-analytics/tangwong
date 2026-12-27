@@ -33,6 +33,13 @@ test('reporting survives rotation and a failed send on a small phone', async ({ 
   // Bounds can settle before Chrome finishes painting the tap or viewport change.
   // Require two identical frames independently on each side of the rotation.
   const settledShot = async () => {
+    // A synthetic tap can leave a sticky hover on the form until rotation.
+    // Compare two neutral pointer states, including the exact control borders.
+    await page.mouse.move(0, 0);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
     let previous = await shot();
     await expect
       .poll(

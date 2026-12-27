@@ -15,6 +15,7 @@ export function watchViewport() {
   let frame: number | undefined;
   let lastHeight = 0;
   let lastTop = 0;
+  let visible = 0;
 
   function update() {
     frame = undefined;
@@ -26,6 +27,17 @@ export function watchViewport() {
     if (top !== lastTop) style.setProperty('--app-top', top ? `${top}px` : '');
     lastHeight = height;
     lastTop = top;
+
+    // WKWebView can shrink the entire window after focus, leaving no visual inset.
+    // Recheck only on shrink, so scrolling by hand never pulls the user back.
+    const before = visible;
+    visible = height || window.innerHeight;
+    const field = document.activeElement;
+    if (visible < before && field?.matches('input,textarea,[contenteditable=true]')) {
+      const box = field.getBoundingClientRect();
+      if (box.height > 0 && box.height < visible && (box.top < top || box.bottom > top + visible))
+        field.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    }
   }
 
   const schedule = () => {

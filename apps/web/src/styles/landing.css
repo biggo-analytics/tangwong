@@ -491,6 +491,7 @@
     padding-top: 32px;
   }
   .welcome-join input {
+    scroll-margin-top: 84px;
     font-size: 16px;
   }
 }

@@ -160,7 +160,9 @@ function Welcome() {
     const provider = signIn && section.querySelector<HTMLAnchorElement>('.signin a');
     const control = provider || section.querySelector<HTMLInputElement>('[autocomplete=nickname]');
     control?.focus({ preventScroll: true });
-    control?.scrollIntoView({ block: 'center' });
+    // WKWebView can restore the initial scroll position after the keyboard animation.
+    // Leave room for the keyboard on the first frame, before the viewport shrinks.
+    control?.scrollIntoView({ block: provider || window.innerWidth > 760 ? 'center' : 'start', behavior: 'instant' });
   };
   return (
     <main class="onboard welcome">

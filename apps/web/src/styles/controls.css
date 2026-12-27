@@ -58,7 +58,7 @@ textarea {
   min-height: 44px;
 }
 #root .display-choice select {
-  padding-inline-start: 36px;
+  padding-inline: 10px;
   font-size: 15px;
   font-weight: 600;
 }
@@ -87,11 +87,6 @@ textarea {
     font-size: 16px;
   }
 }
-@media (max-width: 480px) {
-  #root .display-choice select {
-    padding-inline: 10px;
-  }
-}
 /* Some system pickers allow option colours but keep their own arrow and highlight. */
 @supports not (appearance: base-select) {
   #root select option,
@@ -105,6 +100,14 @@ textarea {
 }
 /* Do not partially opt in. If either half is unavailable, the user agent renders the arrow and list. */
 @supports (appearance: base-select) and selector(select::picker(select)) {
+  @media (forced-colors: none) and (min-width: 481px) {
+    #root .display-choice svg {
+      display: block;
+    }
+    #root .display-choice select {
+      padding-inline-start: 36px;
+    }
+  }
   @media (forced-colors: none) {
     #root select,
     #root select::picker(select) {
