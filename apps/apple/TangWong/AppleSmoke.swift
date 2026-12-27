@@ -70,7 +70,7 @@ enum AppleSmoke {
             try? await Task.sleep(for: .milliseconds(100))
         }
         #if os(iOS)
-        if name != "anonymous welcome image", view.url?.host == "tangwong.biggo-analytics-tech.workers.dev" {
+        if name != "anonymous welcome image", view.url?.host == "pr-197-tangwong.biggo-analytics-tech.workers.dev" {
             let diag = """
             (() => {
               const page = document.querySelector('main.welcome');
@@ -96,7 +96,7 @@ enum AppleSmoke {
 
     private static func capture(_ view: WKWebView, _ name: String) async {
         guard enabled, !view.configuration.websiteDataStore.isPersistent,
-              view.url?.host == "tangwong.biggo-analytics-tech.workers.dev",
+              view.url?.host == "pr-197-tangwong.biggo-analytics-tech.workers.dev",
               view.url?.path == "/" || view.url?.path == "" else { check(false, "isolated welcome only"); return }
         await verify(view, "document.fonts.status === 'loaded' && !!document.querySelector('.welcome-join') && !document.querySelector('.home') && document.querySelector('.welcome-garden')?.naturalWidth>0", "anonymous welcome image")
         let config = WKSnapshotConfiguration()
@@ -147,6 +147,7 @@ enum AppleSmoke {
         if (!root || !button || !innerWidth || innerHeight < 200 || Math.abs(root.clientHeight - (visualViewport?.height || innerHeight)) > 2 || root.scrollWidth > root.clientWidth + 1 || document.querySelector('#downloads') || !document.querySelector('.welcome-garden')?.naturalWidth) return false;
         button.scrollIntoView({block:'center', behavior:'instant'});
         if (!seen(button)) return false;
+        window.testOriginalHeight=innerHeight;
         button.click();
         return true;
         })()
@@ -156,13 +157,29 @@ enum AppleSmoke {
         const field=document.querySelector('.welcome-join input[autocomplete=nickname]');
         if (!field) return false;
         const r=field.getBoundingClientRect();
-        if (!r.width || !r.height || document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)!==field) return false;
+        if (!r.width || !r.height || r.top < 0 || r.bottom > innerHeight || document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)!==field) return false;
         field.value='TW-DRAFT';
         field.dispatchEvent(new Event('input',{bubbles:true}));
-        field.blur();
+
         return true;
         })()
         """, "start scrolls to an editable nickname")
+        #if os(iOS)
+        await verify(view, """
+        (() => {
+          const field=document.querySelector('.welcome-join input[autocomplete=nickname]');
+          const rect=field.getBoundingClientRect();
+          const target=document.elementFromPoint(rect.x + rect.width/2, rect.y + rect.height/2);
+          return innerHeight < window.testOriginalHeight - 110 && document.activeElement===field &&
+            rect.top>=0 && rect.bottom<=innerHeight && target===field && field.value==='TW-DRAFT';
+        })()
+        """, "entire draft field remains usable above the software keyboard")
+        await capture(view, "keyboard")
+        #endif
+        _ = try? await view.evaluateJavaScript("document.activeElement.blur();true")
+        #if os(iOS)
+        await verify(view, "innerHeight >= window.testOriginalHeight - 5", "keyboard dismissed")
+        #endif
         // Exercise the native resume hint on the real page, without exposing a native message handler.
         let armed = try? await view.evaluateJavaScript("""
             window.addEventListener('tw:active', () => { window.twTestActive = true }, {once:true});

@@ -3,7 +3,7 @@
 set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || exit 2
 root="${RUNNER_TEMP:?}/iphone-probe"
-host=tangwong.biggo-analytics-tech.workers.dev
+host=pr-197-tangwong.biggo-analytics-tech.workers.dev
 # Keep Xcode destination discovery independent from CoreSimulator startup.
 xcodebuild -project apps/apple/TangWong.xcodeproj -scheme TangWong -configuration Debug \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath "$root" \
@@ -48,7 +48,7 @@ test ! -e "$data/tmp/apple-smoke"
 xcrun simctl launch "$device" "$bundle" --smoke-test
 collect_iphone() {
   mkdir -p "$RUNNER_TEMP/native-proof"
-  for key in welcome debug profile; do
+  for key in welcome debug profile keyboard; do
     if [[ -s "$data/tmp/iphone-$key.png" ]]; then cp "$data/tmp/iphone-$key.png" "$RUNNER_TEMP/native-proof/"; fi
   done
   if [[ -s "$data/tmp/tw-layout.txt" ]]; then head -c 1200 "$data/tmp/tw-layout.txt"; fi
