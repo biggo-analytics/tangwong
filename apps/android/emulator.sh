@@ -45,7 +45,8 @@ grep -Eq 'OK \([1-9][0-9]* tests?\)' "$RUNNER_TEMP/result"
 mkdir -p "$RUNNER_TEMP/screens"
 for name in welcome features avatar; do
   adb exec-out run-as dev.biggoanalytics.tangwong.testing cat "files/$name.png" > "$RUNNER_TEMP/screens/$name.png"
-  test "$(stat --format=%s "$RUNNER_TEMP/screens/$name.png")" -gt 28000
   file "$RUNNER_TEMP/screens/$name.png" | grep -F 'PNG image data'
 done
+ls -lh "$RUNNER_TEMP/screens/"
+for png in "$RUNNER_TEMP/screens/"*.png; do test "$(stat --format=%s "$png")" -gt 28000; done
 test "$(sha256sum "$RUNNER_TEMP"/screens/*.png | cut -d' ' -f1 | sort -u | wc -l)" = 3

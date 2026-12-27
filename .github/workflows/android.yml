@@ -58,6 +58,7 @@ jobs:
       - name: Exercise WebView on the Android emulator without audio or a camera
         run: bash emulator.sh
       - name: Collect anonymous Android screens for review
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: android-views

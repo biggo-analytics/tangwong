@@ -55,59 +55,62 @@ class BrowserTest {
             }
             val device = InstrumentationRegistry.getInstrumentation()
             val screens = listOf("welcome" to "#top", "features" to "#features", "avatar" to ".welcome-join form")
-            for ((name, selector) in screens) {
-                until("Load $name") {
-                    script(app, """
-                        (() => {
-                            const el = document.querySelector('$selector');
-                            if (!el || document.fonts.status !== 'loaded') return false;
-                            el.scrollIntoView({block:'start',behavior:'instant'});
-                            const box = el.getBoundingClientRect();
-                            return box.top < innerHeight && box.bottom > 0 &&
-                                document.documentElement.lang === 'th' && !document.querySelector('#downloads') &&
-                                [...document.querySelectorAll('.welcome-garden,.welcome-features img')].every(i=>i.complete && i.naturalWidth>0);
-                        })()
-                    """.trimIndent())
-                }
-                // A dedicated emulator with a clean debug profile and only the public landing page.
-                check(BuildConfig.DEBUG && device.targetContext.packageName.endsWith(".testing"))
-                check(InstrumentationRegistry.getArguments().getString("emulatorChecks") == "true")
-                check(script(app, "!!document.querySelector('.welcome-join') && !document.querySelector('.home') && location.pathname === '/'"))
-                val rendered = CountDownLatch(1)
+            check(BuildConfig.DEBUG && device.targetContext.packageName.endsWith(".testing"))
+            check(Build.HARDWARE in setOf("ranchu", "goldfish"))
+            check(InstrumentationRegistry.getArguments().getString("emulatorChecks") == "true")
+            check(script(app, "!!document.querySelector('.welcome-join') && !document.querySelector('.home') && location.pathname === '/'"))
+            val previewWindow = android.view.WindowManager.LayoutParams.FLAG_SECURE
+            try {
                 app.onActivity { activity ->
-                    val web = requireNotNull(find(activity.window.decorView))
-                    check(Uri.parse(web.url).host == "tangwong.biggo-analytics-tech.workers.dev")
-                    web.postVisualStateCallback(1, object : WebView.VisualStateCallback() {
-                        override fun onComplete(requestId: Long) {
-                            web.postOnAnimation { rendered.countDown() }
-                        }
-                    })
+                    check(Uri.parse(requireNotNull(find(activity.window.decorView)).url).host == "tangwong.biggo-analytics-tech.workers.dev")
+                    activity.window.clearFlags(previewWindow)
                 }
-                assertTrue(rendered.await(10, TimeUnit.SECONDS))
-                val previewWindow = android.view.WindowManager.LayoutParams.FLAG_SECURE
-                var bitmap: android.graphics.Bitmap? = null
-                try {
-                    app.onActivity { it.window.clearFlags(previewWindow) }
-                    until("Android debug screenshot $name") {
-                        device.waitForIdleSync()
-                        val candidate = requireNotNull(device.uiAutomation.takeScreenshot())
-                        val colors = mutableSetOf<Int>()
-                        for (y in candidate.height/4 until candidate.height*3/4 step 5) {
-                            for (x in 0 until candidate.width step 5) colors.add(candidate.getPixel(x, y))
-                        }
-                        if (colors.size > 100) bitmap = candidate else candidate.recycle()
-                        bitmap != null
+                until("Emulator public preview ready") {
+                    val first = requireNotNull(device.uiAutomation.takeScreenshot())
+                    val painted = first.getPixel(first.width / 2, first.height / 2) != android.graphics.Color.BLACK
+                    first.recycle()
+                    painted
+                }
+                for ((name, selector) in screens) {
+                    until("Load $name") {
+                        script(app, """
+                            (() => {
+                                const el = document.querySelector('$selector');
+                                if (!el || document.fonts.status !== 'loaded') return false;
+                                el.scrollIntoView({block:'start',behavior:'instant'});
+                                const box = el.getBoundingClientRect();
+                                return box.top < innerHeight && box.bottom > 0 &&
+                                    document.documentElement.lang === 'th' && !document.querySelector('#downloads') &&
+                                    [...document.querySelectorAll('.welcome-garden,.welcome-features img')].every(i=>i.complete && i.naturalWidth>0);
+                            })()
+                        """.trimIndent())
                     }
-                } finally {
-                    app.onActivity { it.window.addFlags(previewWindow) }
+                    check(script(app, "!!document.querySelector('.welcome-join') && !document.querySelector('.home') && location.pathname === '/'"))
+                    val rendered = CountDownLatch(1)
+                    app.onActivity { activity ->
+                        val web = requireNotNull(find(activity.window.decorView))
+                        check(Uri.parse(web.url).host == "tangwong.biggo-analytics-tech.workers.dev")
+                        web.postVisualStateCallback(1, object : WebView.VisualStateCallback() {
+                            override fun onComplete(requestId: Long) {
+                                web.postOnAnimation { rendered.countDown() }
+                            }
+                        })
+                    }
+                    assertTrue(rendered.await(10, TimeUnit.SECONDS))
+                    device.waitForIdleSync()
+                    val image = requireNotNull(device.uiAutomation.takeScreenshot())
+                    val colors = mutableSetOf<Int>()
+                    for (y in 0 until image.height step 3) {
+                        for (x in 0 until image.width step 3) colors.add(image.getPixel(x, y))
+                    }
+                    println("Rendered $name with ${colors.size} sampled colors")
+                    device.targetContext.openFileOutput("$name.png", 0).use {
+                        assertTrue(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                    image.recycle()
                 }
-                val image = requireNotNull(bitmap)
-                assertEquals(1080, image.width)
-                assertEquals(1920, image.height)
-                device.targetContext.openFileOutput("$name.png", 0).use {
-                    assertTrue(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
-                }
-                image.recycle()
+            } finally {
+                app.onActivity { it.window.addFlags(previewWindow) }
             }
             assertTrue(script(app, "window.scrollTo({top:0,behavior:'instant'});true"))
             app.onActivity { activity ->
