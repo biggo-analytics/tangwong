@@ -4,12 +4,25 @@
     "day": null,
     "kind": "fixed",
     "th": [
-      "แก้หน้าแรกว่างในแอป Android",
-      "แอปใช้พื้นที่หน้าจอที่มองเห็นได้จริง เพื่อให้เลื่อนดูฟีเจอร์และกรอกชื่อเล่นได้แม้ WebView จะรายงานความสูงของหน้าเป็นศูนย์"
+      "แก้หน้าแรกว่างสำหรับผู้ใช้ Android รุ่นเดิม",
+      "เปิดแอปอีกครั้งเพื่อรับหน้าเว็บที่แก้ไขแล้ว เลื่อนดูฟีเจอร์และกรอกชื่อเล่นได้แม้ WebView จะรายงานความสูงเป็นศูนย์ โดยไม่ต้องติดตั้งแอปใหม่"
     ],
     "en": [
-      "Fix a blank home page on Android",
-      "The Android app now uses the visible window height so you can scroll through features and enter a nickname even when WebView reports a zero CSS viewport height."
+      "Fix the home page on existing Android installs",
+      "Reopen the app to load the updated page. You can scroll and enter a nickname even when WebView reports a zero CSS height, without reinstalling."
+    ]
+  },
+  {
+    "id": "android-webview-blank",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "แอป Android แสดงหน้าครบแล้ว",
+      "แก้ปัญหาแอป Android ที่เห็นแค่แถบปุ่มด้านบนแต่หน้าตั้งวงว่าง ตอนนี้เห็นหน้าแรก ฟอร์มตั้งชื่อ และบ้านครบ ติดตั้งรุ่นใหม่เมื่อออกแล้ว"
+    ],
+    "en": [
+      "The Android app shows the whole page",
+      "Fixed the Android app showing only its top buttons over a blank page. The home page, name form and houses now appear. Install the new version once it is released."
     ]
   },
   {
