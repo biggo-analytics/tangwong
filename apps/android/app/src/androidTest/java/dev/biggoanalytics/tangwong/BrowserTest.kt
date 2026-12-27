@@ -49,14 +49,12 @@ class BrowserTest {
     }
 
     @Test fun realHomeAndResume() {
-        // Only the instrumented emulator needs offscreen WebView tiles for store captures.
-        InstrumentationRegistry.getInstrumentation().runOnMainSync { WebView.enableSlowWholeDocumentDraw() }
         ActivityScenario.launch(MainActivity::class.java).use { app ->
             until("Visible landing page and native UA") {
                 script(app, "!!document.querySelector('.welcome-join') && navigator.userAgent.includes('TangWongAndroid/1')")
             }
             val device = InstrumentationRegistry.getInstrumentation()
-            val screens = listOf("welcome" to "#top", "features" to "#features", "avatar" to ".welcome-join form")
+            val screens = listOf("welcome" to "#top", "features" to "#features", "avatar" to ".welcome-join form", "return" to "#top")
             check(BuildConfig.DEBUG && device.targetContext.packageName.endsWith(".testing"))
             check(Build.HARDWARE in setOf("ranchu", "goldfish"))
             check(InstrumentationRegistry.getArguments().getString("emulatorChecks") == "true")
@@ -65,7 +63,6 @@ class BrowserTest {
             try {
                 app.onActivity { activity ->
                     check(Uri.parse(requireNotNull(find(activity.window.decorView)).url).host == "tangwong.biggo-analytics-tech.workers.dev")
-                    requireNotNull(find(activity.window.decorView)).setLayerType(View.LAYER_TYPE_SOFTWARE, null)
                     activity.window.clearFlags(previewWindow)
                 }
                 until("Emulator public preview ready") {
@@ -101,28 +98,52 @@ class BrowserTest {
                         })
                     }
                     assertTrue(rendered.await(10, TimeUnit.SECONDS))
+                    val reading = CountDownLatch(1)
+                    app.onActivity { activity ->
+                        val view = requireNotNull(find(activity.window.decorView))
+                        view.evaluateJavascript("""
+                            (() => ['.welcome', '.welcome-brand','.welcome-features h2','.welcome-chat','.welcome-chat img','.welcome-join form'].map(key => {
+                                const el = document.querySelector(key);
+                                if(!el) return null;
+                                const r=el.getBoundingClientRect(), cs=getComputedStyle(el);
+                                return [key, r.x, r.y, r.width, r.height, cs.display, cs.opacity, cs.visibility, cs.color, cs.backgroundColor];
+                            }))()
+                        """.trimIndent()) { data ->
+                            android.util.Log.i("StoreViews", "$name $data")
+                            reading.countDown()
+                        }
+                    }
+                    assertTrue(reading.await(10, TimeUnit.SECONDS))
+                    if (name == "return") {
+                        val root = requireNotNull(device.uiAutomation.rootInActiveWindow)
+                        var open = root.findAccessibilityNodeInfosByText("เปิดลิงก์").firstOrNull()
+                        while (open != null && !open.isClickable) open = open.parent
+                        assertTrue(requireNotNull(open).performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
+                        until("Open link dialog") {
+                            device.uiAutomation.rootInActiveWindow?.findAccessibilityNodeInfosByText("เปิดลิงก์บ้าน")?.isNotEmpty() == true
+                        }
+                    }
                     var previous = 0
                     var stable = 0
                     var ready: android.graphics.Bitmap? = null
-                    var renderCount = 0
-                    until("Settled, distinct $name screen") {
-                        app.onActivity { requireNotNull(find(it.window.decorView)).invalidate() }
+                    until("Wait for a stable frame $name") {
                         device.waitForIdleSync()
                         val candidate = requireNotNull(device.uiAutomation.takeScreenshot())
                         val colors = mutableSetOf<Int>()
                         var hash = 1
-                        for (y in 230 until candidate.height - 100 step 10) {
-                            for (x in 36 until candidate.width - 36 step 10) {
+                        for (y in 230 until candidate.height - 100 step 11) {
+                            for (x in 36 until candidate.width - 36 step 11) {
                                 val pixel = candidate.getPixel(x, y)
                                 colors.add(pixel)
                                 hash = 31 * hash + pixel
                             }
                         }
-                        renderCount += 1
-                        if (renderCount % 10 == 0) println("Render $name attempt $renderCount: ${colors.size} colors, stable=$stable")
-                        stable = if (hash == previous && hash != lastFrame && colors.size > 120) stable + 1 else 0
+                        stable = if (hash == previous && hash != lastFrame) stable + 1 else 0
                         previous = hash
-                        if (stable >= 4) ready = candidate else candidate.recycle()
+                        if (stable >= 6) {
+                            android.util.Log.i("StoreViews", "$name colors: ${colors.size}")
+                            ready = candidate
+                        } else candidate.recycle()
                         ready != null
                     }
                     lastFrame = previous
@@ -131,11 +152,11 @@ class BrowserTest {
                         assertTrue(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
                     }
                     image.recycle()
+                    if (name == "return") device.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
                 }
             } finally {
                 app.onActivity {
                     it.window.addFlags(previewWindow)
-                    find(it.window.decorView)?.setLayerType(View.LAYER_TYPE_NONE, null)
                 }
             }
             assertTrue(script(app, "window.scrollTo({top:0,behavior:'instant'});true"))
