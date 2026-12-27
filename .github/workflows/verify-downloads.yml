@@ -128,6 +128,13 @@ jobs:
             }
             await member.locator('.lobby-links a[href="#downloads"]').click();
             await expect(downloads).toBeInViewport();
+            await install.scrollIntoViewIfNeeded();
+            await expect(install).toBeInViewport({ratio:0.95});
+            await member.setViewportSize({width:320,height:1600});
+            await downloads.scrollIntoViewIfNeeded();
+            await expect(downloads).toBeInViewport({ratio:0.99});
+            await expect(install).toBeInViewport({ratio:0.99});
+            await expect(downloads.locator('a.mac-download')).toBeInViewport();
             await downloads.screenshot({animations:'disabled',path:out+'/home-install-320.png'});
             await member.close();
             const policy = await browser.newPage({locale:'th-TH', permissions:[]});
