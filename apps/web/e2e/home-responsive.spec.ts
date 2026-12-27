@@ -5,6 +5,30 @@ import { reserveSignup } from './helpers';
 // Keep the simulated external account and privacy contact under Playwright routing on reload.
 test.use({ isMobile: true, hasTouch: true, locale: 'th-TH', serviceWorkers: 'block' });
 
+test('the nickname stays reachable when a phone keyboard shrinks the entire WebView', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 719 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'เริ่มใช้งานฟรี' }).tap();
+  const field = page.locator('.welcome-join input[autocomplete=nickname]');
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await field.pressSequentially('draft');
+  await page.setViewportSize({ width: 390, height: 350 });
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('draft');
+  await expect
+    .poll(() =>
+      field.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === el;
+      }),
+    )
+    .toBe(true);
+  await page.setViewportSize({ width: 390, height: 719 });
+  await expect(field).toHaveValue('draft');
+});
+
 // Each page and the profile dialog scroll independently of the document.
 async function fitsPhone(panel: Locator) {
   await expect(panel).toBeVisible();

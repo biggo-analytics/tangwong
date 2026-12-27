@@ -51,6 +51,63 @@ describe('on-screen keyboard', () => {
     expect([height(), top()]).toEqual(['', '']);
   });
 
+  it('keeps a clipped input in view when the whole WebView shrinks after focus', () => {
+    const viewport = setup();
+    const input = document.createElement('input');
+    input.scrollIntoView = vi.fn();
+    document.body.append(input);
+    try {
+      input.focus();
+      vi.spyOn(input, 'getBoundingClientRect').mockReturnValue(new DOMRect(34, 335, 323, 46));
+      const resize = (h: number) => {
+        vi.stubGlobal('innerHeight', h);
+        viewport.height = h;
+        window.dispatchEvent(new Event('resize'));
+        vi.advanceTimersToNextFrame();
+      };
+      resize(450);
+      expect(input.scrollIntoView).not.toHaveBeenCalled();
+      resize(350);
+      expect(input.scrollIntoView).toHaveBeenCalledWith({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      viewport.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersToNextFrame();
+      resize(670);
+      input.blur();
+      resize(310);
+      expect(input.scrollIntoView).toHaveBeenCalledTimes(1);
+    } finally {
+      input.remove();
+    }
+  });
+
+  it('uses the visible offset and leaves large editors and zoom gestures alone', () => {
+    const viewport = setup();
+    const field = document.createElement('textarea');
+    field.scrollIntoView = vi.fn();
+    document.body.append(field);
+    try {
+      field.focus();
+      const box = vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 5, 200, 44));
+      viewport.offsetTop = 20;
+      viewport.height = 340;
+      viewport.scale = 2;
+      viewport.dispatchEvent(new Event('resize'));
+      vi.advanceTimersToNextFrame();
+      expect(field.scrollIntoView).not.toHaveBeenCalled();
+      viewport.scale = 1;
+      viewport.dispatchEvent(new Event('resize'));
+      vi.advanceTimersToNextFrame();
+      expect(field.scrollIntoView).toHaveBeenCalledTimes(1);
+      box.mockReturnValue(new DOMRect(0, 5, 200, 500));
+      viewport.height = 280;
+      viewport.dispatchEvent(new Event('resize'));
+      vi.advanceTimersToNextFrame();
+      expect(field.scrollIntoView).toHaveBeenCalledTimes(1);
+    } finally {
+      field.remove();
+    }
+  });
+
   it('leaves pinch zoom alone and cancels pending work on unmount', () => {
     const viewport = setup();
     viewport.scale = 2;
