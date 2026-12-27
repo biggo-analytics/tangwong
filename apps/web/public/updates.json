@@ -1,5 +1,18 @@
 [
   {
+    "id": "android-webview-height",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "แก้หน้าแรกว่างสำหรับผู้ใช้ Android รุ่นเดิม",
+      "เปิดแอปอีกครั้งเพื่อรับหน้าเว็บที่แก้ไขแล้ว เลื่อนดูฟีเจอร์และกรอกชื่อเล่นได้แม้ WebView จะรายงานความสูงเป็นศูนย์ โดยไม่ต้องติดตั้งแอปใหม่"
+    ],
+    "en": [
+      "Fix the home page on existing Android installs",
+      "Reopen the app to load the updated page. You can scroll and enter a nickname even when WebView reports a zero CSS height, without reinstalling."
+    ]
+  },
+  {
     "id": "android-webview-blank",
     "day": null,
     "kind": "fixed",

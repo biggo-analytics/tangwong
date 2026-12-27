@@ -53,6 +53,28 @@ class BrowserTest {
             until("Visible landing page and native UA") {
                 script(app, "!!document.querySelector('.welcome-join') && navigator.userAgent.includes('TangWongAndroid/1')")
             }
+            // Presence in the DOM is not enough: Android can report a zero-height CSS viewport.
+            until("The landing page fills the visible window") {
+                script(app, """
+                    (() => {
+                        const page = document.querySelector('.welcome');
+                        const visible = Math.min(innerHeight, window.visualViewport?.height || innerHeight);
+                        return visible > 0 && page?.clientHeight > 0 && Math.abs(page.clientHeight - visible) <= 1;
+                    })()
+                """.trimIndent())
+            }
+            until("The nickname field is reachable after scrolling") {
+                script(app, """
+                    (() => {
+                        const input = document.querySelector('.welcome-join input[autocomplete=nickname]');
+                        if (!input) return false;
+                        input.scrollIntoView({block:'center', behavior:'instant'});
+                        const r = input.getBoundingClientRect();
+                        return r.width > 0 && r.height > 0 && document.elementFromPoint(r.x+r.width/2, r.y+r.height/2) === input;
+                    })()
+                """.trimIndent())
+            }
+            assertTrue(script(app, "document.querySelector('.welcome').scrollTop = 0; true"))
             app.onActivity { activity ->
                 val web = requireNotNull(find(activity.window.decorView))
                 assertFalse(web.settings.allowFileAccess)
