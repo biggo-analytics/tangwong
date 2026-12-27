@@ -1,5 +1,18 @@
 [
   {
+    "id": "task-board-full-screen",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "บอร์ดงานเต็มจอ คอลัมน์เลื่อนเองได้",
+      "บอร์ดงานเปิดเต็มหน้าจอ ปุ่มต่างๆ อยู่บนแถบบางด้านบน แต่ละคอลัมน์เลื่อนขึ้นลงเองเมื่อมีการ์ดมาก และบนมือถือปัดคอลัมน์ทีละอันได้"
+    ],
+    "en": [
+      "A full-screen task board with columns that scroll on their own",
+      "The task board fills the screen with its buttons in a thin bar on top, each column scrolls by itself when it has many cards, and on a phone the columns snap one at a time."
+    ]
+  },
+  {
     "id": "all-app-downloads",
     "day": null,
     "kind": "improved",

@@ -2398,3 +2398,95 @@ button.tk-pval:hover {
 .tk-cklist .tk-ck:has(.tk-confirm) {
   flex-wrap: wrap;
 }
+
+/* Full-screen board (v2): the controls sit in the panel's thin bar and each column scrolls on its own */
+.p-bar .tk-ttl {
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+}
+.p-bar .tk-chip,
+.p-bar .tk-seg button {
+  min-height: 30px;
+}
+.p-bar .tk-search {
+  min-width: 120px;
+  max-width: 220px;
+  flex: 0 1 220px;
+  min-height: 30px;
+}
+.p-bar .tk-seg {
+  flex: none;
+}
+.p-bar > .tk-sp {
+  display: none;
+}
+.tk-tools {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.tk-tools > * {
+  flex: none;
+}
+.modal-wrap.full .tk {
+  padding-bottom: 0;
+}
+.modal-wrap.full .tk-cols {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+  padding-bottom: 12px;
+}
+.modal-wrap.full .tk-col {
+  max-height: 100%;
+  min-height: 0;
+}
+.tk-cbody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+  margin: -2px;
+}
+.modal-wrap.full .tk-newcol {
+  align-self: flex-start;
+}
+@media (max-width: 720px) {
+  .modal-wrap.full .tk-cols {
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 10px;
+    margin-inline: -10px;
+    padding-inline: 10px;
+  }
+  .modal-wrap.full .tk-col,
+  .modal-wrap.full .tk-newcol {
+    width: 86vw;
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
+  }
+  .p-bar .tk-ttl {
+    max-width: 14ch;
+  }
+}
+.p-bar .tk-chip,
+.tk-tools .tk-chip {
+  white-space: nowrap;
+}
+.tk-tools .tk-search {
+  flex: none;
+  width: 200px;
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .p-bar .tk-lbl {
+    display: none;
+  }
+}
