@@ -4,6 +4,7 @@ import './styles/extra.css';
 import './styles/journal.css';
 import './styles/themes.css';
 import './styles/controls.css';
+import './styles/panel.css';
 import { lazyScreen } from './lib/lazy-screen';
 import { watchReleases } from './lib/stale-build';
 import { App } from './ui/App';

@@ -1,6 +1,10 @@
+import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
+#if os(iOS)
+import AVFAudio
+#endif
 #if MAC_UPDATER
 import Sparkle
 #endif
@@ -102,6 +106,23 @@ private struct MainView: View {
         .onChange(of: phase) { next in
             if next == .active { browser.becameActive() }
         }
+        // Leave audio-session ownership with WebKit. Only notify the house after a device
+        // change or an interruption for which iOS explicitly permits resuming playback.
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)
+            .receive(on: RunLoop.main)) { event in
+            guard phase == .active, let reason = event.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  reason == AVAudioSession.RouteChangeReason.newDeviceAvailable.rawValue ||
+                  reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
+            browser.recoverHouse()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+            .receive(on: RunLoop.main)) { event in
+            guard phase == .active, let type = event.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  type == AVAudioSession.InterruptionType.ended.rawValue,
+                  let flags = event.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt,
+                  AVAudioSession.InterruptionOptions(rawValue: flags).contains(.shouldResume) else { return }
+            browser.recoverHouse()
+        }
         #endif
         .alert("ตั้งวง", isPresented: Binding(
             get: { browser.message != nil },
@@ -115,17 +136,19 @@ private struct MainView: View {
                       contentType: .data, defaultFilename: browser.attachment?.name) { result in
             if case .failure = result { browser.message = "บันทึกไฟล์ไม่สำเร็จ" }
         }
-        #if os(macOS)
-        #if MAC_INTERNAL
+        #if MAC_INTERNAL || (DEBUG && os(iOS) && targetEnvironment(simulator))
         .task {
-            if MacSmoke.enabled { await MacSmoke.run(browser) }
+            if AppleSmoke.enabled { await AppleSmoke.run(browser) }
         }
         #endif
+        #if os(macOS)
         .onChange(of: phase, initial: true) { _, next in
             browser.reminders.setAway(next != .active)
             if next == .active { browser.becameActive() }
         }
         .onDisappear { browser.reminders.setAway(false) }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+            .receive(on: RunLoop.main)) { _ in browser.recoverHouse() }
         .toolbar {
             AppleNavigation(browser: browser)
             ReminderButton(reminders: browser.reminders)

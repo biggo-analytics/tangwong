@@ -258,6 +258,7 @@ export function MembersModal(props: {
   });
   const membersDialog = (
     <Modal
+      panel
       open={props.open}
       onClose={props.onClose}
       icon="friends"

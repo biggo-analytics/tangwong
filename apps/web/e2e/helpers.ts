@@ -166,7 +166,12 @@ const ACTIVITY_GROUPS = {
  */
 export async function openActivity(page: Page, label: string): Promise<Locator> {
   const modal = page.getByRole('dialog', { name: 'กิจกรรมในบ้าน' });
-  if (!(await modal.isVisible())) await page.getByRole('button', { name: 'กิจกรรมในบ้าน', exact: true }).first().click();
+  if (!(await modal.isVisible())) {
+    const launcher = page.getByRole('button', { name: 'กิจกรรมในบ้าน', exact: true }).filter({ visible: true }).first();
+    await expect(launcher.or(page.getByRole('navigation', { name: /^เมนูบ้าน/ })).first()).toBeVisible();
+    if (await launcher.isVisible()) await launcher.click();
+    else await openSection(page, 'เล่น', 'กิจกรรม');
+  }
   await expect(modal).toBeVisible();
   const back = modal.getByRole('button', { name: 'กลับ', exact: true });
   if (await back.isVisible()) await back.click();
@@ -400,12 +405,42 @@ export async function playPokRound(page: Page) {
   await expect(next).toBeVisible();
 }
 
+/** Open one of the nav groups from the rail or the drawer and, if named, one of the sections in its bar. */
+export async function openSection(page: Page, group: 'เล่น' | 'นัด' | 'งาน' | 'สมาชิก', section?: string) {
+  await page
+    .getByRole('navigation', { name: /^เมนูบ้าน/ })
+    .getByRole('button', { name: new RegExp(`^${group}`) })
+    .click();
+  const bar = page.locator('.modal-wrap.full .p-bar');
+  await expect(bar).toBeVisible();
+  if (section) await pickSection(page, section);
+}
+
+/** Switch section in the open group's bar: the segmented switch, or the phone's popover. */
+export async function pickSection(page: Page, section: string) {
+  const bar = page.locator('.modal-wrap.full .p-bar');
+  const named = new RegExp(`^${section}`);
+  const tab = bar.getByRole('tab', { name: named });
+  const menu = bar.locator('.p-pop > button');
+  await expect(tab.or(menu).filter({ visible: true })).toBeVisible();
+  if (await tab.isVisible()) return tab.click();
+  if (named.test(await menu.innerText())) return;
+  await menu.click();
+  await bar.getByRole('menuitemradio', { name: named }).click();
+}
+
+/** นัด → ประชุม → the way in the card offers first. */
+export async function joinMeeting(page: Page) {
+  await openSection(page, 'นัด', 'ประชุม');
+  await page.getByRole('dialog', { name: 'ประชุม', exact: true }).locator('[data-meet-join]').first().click();
+}
+
 /** Open the game tables from the desktop rail or the phone's open house drawer. */
 export async function gamesTab(page: Page) {
   const gallery = page.getByRole('dialog', { name: 'วงเกม', exact: true });
   await page
     .getByRole('navigation', { name: /^เมนูบ้าน/ })
-    .getByRole('button', { name: /^วงเกม/ })
+    .getByRole('button', { name: /^เล่น/ })
     .click();
   await expect(gallery).toBeVisible();
   return gallery;

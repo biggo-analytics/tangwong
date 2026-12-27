@@ -904,6 +904,7 @@ export class SpaceDO extends DurableObject<Env> {
       },
       // after the handler's transaction: remove the bytes now, and leave the alarm to retry a failure
       filesGone: () => this.ctx.waitUntil(Promise.resolve().then(() => this.drainTaskFiles())),
+      filesCopied: () => this.ctx.waitUntil(Promise.resolve().then(() => this.drainTaskFiles())),
     });
     return this.taskBoards;
   }
@@ -942,6 +943,7 @@ export class SpaceDO extends DurableObject<Env> {
   async drainTaskFiles(): Promise<void> {
     const house = this.house()?.id;
     if (!house) return;
+    await this.copyTaskFiles(house);
     const next = () =>
       this.sql
         .exec<{ id: string }>('SELECT id FROM tk_filegone LIMIT 100')
@@ -959,6 +961,40 @@ export class SpaceDO extends DurableObject<Env> {
       console.error('task files', e);
     }
     this.scheduleAlarm();
+  }
+
+  private copying = false;
+
+  /** Make the copies a card copy asked for: the site's space is held first, and a copy nobody wants any more is left out. */
+  private async copyTaskFiles(house: string): Promise<void> {
+    if (this.copying) return;
+    this.copying = true;
+    try {
+      const store = this.env.FILES.get(this.env.FILES.idFromName(house));
+      for (;;) {
+        const todo = this.sql.exec<{ id: string; src: string }>('SELECT id, src FROM tk_filecopy LIMIT 50').toArray();
+        if (!todo.length) break;
+        for (const r of todo) {
+          const row = this.sql.exec<{ size: number }>('SELECT size FROM tk_files WHERE id = ?', r.id).toArray()[0];
+          if (!row) {
+            this.sql.exec('DELETE FROM tk_filecopy WHERE id = ?', r.id);
+            continue;
+          }
+          const held = await directory(this.env).reserveFileSpace(r.id, house, row.size);
+          const done = held && (await store.taskCopy(r.src, r.id));
+          this.sql.exec('DELETE FROM tk_filecopy WHERE id = ?', r.id);
+          // no room, or the source is gone; or the copy was deleted while its bytes were being made
+          if (!done) this.tasks().dropCopy(r.id);
+          else if (!(await this.taskFileKept(r.id))) await store.taskRemove([r.id]);
+          await syncFileUsage(this.env, house, r.id);
+        }
+      }
+    } catch (e) {
+      // the rows stay: the alarm tries again
+      console.error('task file copies', e);
+    } finally {
+      this.copying = false;
+    }
   }
 
   /** Whether an upload's row is still there once its bytes arrived (its board may have gone meanwhile). */
@@ -5299,6 +5335,7 @@ export class SpaceDO extends DurableObject<Env> {
     const work = this.nextWorkWake();
     if (work !== null) times.push(work);
     if (this.sql.exec('SELECT 1 FROM tk_filegone LIMIT 1').toArray().length) times.push(now + 30_000);
+    if (this.sql.exec('SELECT 1 FROM tk_filecopy LIMIT 1').toArray().length) times.push(now + 30_000);
     const pending = this.sql
       .exec<{ at: number | null }>('SELECT MIN(at) AS at FROM tk_files WHERE card IS NULL')
       .one().at;

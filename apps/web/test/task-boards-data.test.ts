@@ -9,6 +9,7 @@ import {
   canDelete,
   canEdit,
   fromWire,
+  groupLog,
   hits,
   NO_FILTER,
   placeCard,
@@ -77,7 +78,7 @@ describe('task view-model', () => {
     expect(b?.cards.map((c) => c.id)).toEqual(['101', '100', '102']);
     expect(b?.cards[0]?.col).toBe('10');
     expect(b?.cards[0]?.ckN).toEqual([1, 3]);
-    expect(b?.cards[0]?.cover).toBeNull(); // a colour cover has no home on the server
+    expect(b?.cards[0]?.cover).toEqual({ type: 'color', val: '#fff', size: 'half' });
     expect(b?.cards[0]?.fields).toEqual({ '7': 'x' });
     expect(b?.cards.find((c) => c.id === '100')?.watch).toBe(true);
     expect(b?.fields[0]?.id).toBe('7');
@@ -199,5 +200,27 @@ describe('names of people who left', () => {
     expect(nameOf('gone')).toBe('Old');
     expect(nameOf('erased')).toBe('ลบข้อมูลแล้ว');
     expect(nameOf('me')).toBe('Kit');
+  });
+});
+
+describe('task history', () => {
+  const e = (by: string, kind: string, at: number) => ({ by, kind, at });
+  it('puts repeated edits by one person a few minutes apart on one line', () => {
+    const min = 60_000;
+    const g = groupLog([
+      e('u1', 'card.desc', 10 * min),
+      e('u1', 'card.desc', 12 * min),
+      e('u1', 'card.desc', 13 * min),
+      e('u2', 'card.desc', 13.5 * min),
+      e('u1', 'card.desc', 30 * min),
+      e('u1', 'card.rename', 31 * min),
+    ]);
+    expect(g.map((x) => [x.entry.by, x.entry.kind, x.n])).toEqual([
+      ['u1', 'card.rename', 1],
+      ['u1', 'card.desc', 1],
+      ['u2', 'card.desc', 1],
+      ['u1', 'card.desc', 3],
+    ]);
+    expect(g[3]?.times).toEqual([13 * min, 12 * min, 10 * min]);
   });
 });

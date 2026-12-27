@@ -166,7 +166,7 @@ export function Activities(props: Props) {
   const news = new Map(socialNews(house).map((n) => [n.tab, n.count]));
   const active = groups[category]!.items.find(([id]) => id === tab);
   return (
-    <Modal open onClose={close} title="กิจกรรมในบ้าน" icon="house">
+    <Modal panel open onClose={close} title="กิจกรรมในบ้าน" icon="house">
       <div class="activity-body" ref={root}>
         {showGrid ? (
           <>

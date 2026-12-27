@@ -26,6 +26,58 @@
     ]
   },
   {
+    "id": "house-nav-five",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เมนูบ้านเหลือ 5 ปุ่ม และหน้าต่างเต็มจอ",
+      "ปุ่มเหลือ ห้อง เล่น นัด งาน สมาชิก แต่ละหน้าเปิดเต็มจอและสลับหมวดได้จากแถบด้านบน ส่วนประชุมอยู่ในปุ่มนัด เลือกห้องก่อนแล้วจึงเข้า"
+    ],
+    "en": [
+      "Five house menu buttons, each a full screen",
+      "The menu is now Room, Play, Meet-up, Tasks and Members. Each opens full screen with its sections in the top bar. Meetings are under Meet-up: pick a room, then join."
+    ]
+  },
+  {
+    "id": "task-card-v2",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "การ์ดงานใหม่ ใหญ่ขึ้น และคัดลอกได้ตามที่เลือก",
+      "เปิดการ์ดเต็มจอพร้อมแถวฟิลด์ที่กดแก้ได้ กล่องข้อความวางรูปได้ ไฟล์แนบเป็นรายการที่เปลี่ยนชื่อและใช้เป็นปกได้ และคัดลอกการ์ดโดยเลือกได้ว่าจะเอาอะไรไปด้วย"
+    ],
+    "en": [
+      "A bigger task card that copies what you choose",
+      "The card opens near full screen with a row of editable fields, a text box that takes pasted pictures, files as a list you can rename or use as the cover, and a copy window where you pick what comes along."
+    ]
+  },
+  {
+    "id": "roomkind-radio-layout",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ตัวเลือกประเภทห้องในหน้าสร้างห้องแชทกลับมาเป็นแถวปกติ",
+      "ปุ่มเลือก ห้องเปิด หรือ ห้องส่วนตัว เคยถูกยืดเต็มความกว้างและแยกขึ้นไปอยู่เหนือข้อความ ตอนนี้เป็นปุ่มกลมเล็กอยู่แถวเดียวกับข้อความ และวงโฟกัสเป็นวงกลมรอบปุ่ม"
+    ],
+    "en": [
+      "Room type choices in the new chat room form are back to normal rows",
+      "The Open room and Private room buttons used to stretch across the whole width and sit above their text. They are now small round buttons on the same line as the text, with a round focus ring."
+    ]
+  },
+  {
+    "id": "task-typing-and-moved-files",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "พิมพ์ในการ์ดงานไม่หลุด และไฟล์ตามการ์ดที่ย้าย",
+      "พิมพ์รายละเอียดการ์ดได้ต่อเนื่อง ข้อความบันทึกเมื่อออกจากช่อง และย้ายการ์ดไปบอร์ดอื่นแล้วไฟล์แนบไปด้วย ไม่หายเมื่อลบบอร์ดเดิม"
+    ],
+    "en": [
+      "Typing in a task card stays put, and files follow a moved card",
+      "The card description keeps the cursor while you type and saves when you leave the box. Attachments now move with a card to another board and survive the old board being deleted."
+    ]
+  },
+  {
     "id": "apple-app-links-and-web-refresh",
     "day": null,
     "kind": "improved",
@@ -36,6 +88,19 @@
     "en": [
       "Open house links and get web updates in the Apple apps",
       "Use the link button on Mac or iPhone to open invitations, messages and tasks. An untouched home screen refreshes automatically. In a house, a banner lets you reload when ready."
+    ]
+  },
+  {
+    "id": "windows-webview-home",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เปิดตั้งวงในหน้าต่างบน Windows",
+      "ใช้ Ctrl+L เพื่อเปิดลิงก์บ้านหรือข้อความในแอป เมื่อย่อหน้าต่างที่หน้าแรกว่าง แอปจะขอพักการทำงานของเว็บเพื่อประหยัดทรัพยากร โดยไม่พักหน้าบ้านที่ใช้ประชุม"
+    ],
+    "en": [
+      "Open TangWong in a Windows app",
+      "Press Ctrl+L to open a house or message link. Minimizing an idle home screen asks WebView2 to suspend it. The app keeps meetings running in a house."
     ]
   },
   {

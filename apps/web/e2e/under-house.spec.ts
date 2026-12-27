@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { legacySet, planById, planRoom } from '@tangwong/protocol';
-import { closePeople, lineUp, removeWing, twoInHouse } from './helpers';
+import { closePeople, joinMeeting, lineUp, openSection, removeWing, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -46,6 +46,13 @@ async function placeMeetingRoom(a: Page, landX: number) {
   }, landX);
 }
 
+/** นัด has a ประชุม tab only when the house has a meeting room. */
+async function expectMeetTab(p: Page, there: boolean) {
+  await openSection(p, 'นัด');
+  await expect(p.locator('.p-bar').getByRole('tab', { name: 'ประชุม', exact: true })).toHaveCount(there ? 1 : 0);
+  await p.keyboard.press('Escape');
+}
+
 test('a new house has the smaller under-house: no built-in meeting room, every game set inside, and people walk in and out through the entrance in its back wall', async ({
   browser,
 }) => {
@@ -64,7 +71,7 @@ test('a new house has the smaller under-house: no built-in meeting room, every g
     String(wing.rooms.reduce((n, r) => n + planRoom(r)!.pieces.length, 0)),
   );
   expect(await mine(cv)).toEqual({ x: 336, y: -24 });
-  await expect(b.locator('.rail-btn', { hasText: 'ประชุม' })).toBeVisible();
+  await expectMeetTab(b, true);
   // take it back to see the bare under-house the rest of this spec is about
   await removeWing(a, b);
   await a.reload();
@@ -75,8 +82,8 @@ test('a new house has the smaller under-house: no built-in meeting room, every g
   // no built-in meeting room anywhere: no card, no rail button, no door
   await expect(a.locator('[data-meet-card="meet"]')).toHaveCount(0);
   await expect(a.locator('[data-room="meet"]')).toHaveCount(0);
-  await expect(a.locator('.rail-btn', { hasText: 'ประชุม' })).toHaveCount(0);
-  await expect(b.locator('.rail-btn', { hasText: 'ประชุม' })).toHaveCount(0);
+  await expectMeetTab(a, false);
+  await expectMeetTab(b, false);
 
   // every game set is there, once, inside the floor (x 80..464, y 64..304)
   const set = legacySet('v2');
@@ -120,11 +127,10 @@ test('a new house reaches its prefab meeting room from the rail: the button is t
   test.setTimeout(180_000);
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านใหม่ห้องประชุมสำเร็จรูป', undefined, 'v2', true);
-  const rail = (p: Page) => p.locator('.rail-btn', { hasText: 'ประชุม' });
-  // the wing's meeting prefab is there from the start, so the button is too
-  await expect(rail(a)).toBeVisible();
+  // the wing's meeting prefab is there from the start, so the tab is too
+  await expectMeetTab(a, true);
   await removeWing(a, b);
-  await expect(rail(a)).toHaveCount(0);
+  await expectMeetTab(a, false);
 
   // land starts where the old meeting room stood: tile 37 touches the smaller house
   await placeMeetingRoom(a, 37);
@@ -133,10 +139,10 @@ test('a new house reaches its prefab meeting room from the rail: the button is t
   expect(zone).toMatch(/^rm\d+$/);
   // the card is the room's own, there is no built-in one beside it
   await expect(a.locator('[data-meet-card="meet"]')).toHaveCount(0);
-  await expect(rail(b)).toBeVisible();
+  await expectMeetTab(b, true);
 
-  // the rail goes to the first prefab meeting room (it sits down at the table and joins)
-  await rail(b).click();
+  // the panel lists the prefab meeting room (joining sits down at the table)
+  await joinMeeting(b);
   await expect(b.locator('#wc')).toHaveAttribute('data-zone', zone, { timeout: 30_000 });
   await expect(a.locator(`[data-meet-card="${zone}"]`)).toContainText('1/8');
   expect(errors).toEqual([]);
@@ -152,14 +158,14 @@ test('an old house (map v1) still has its meeting room, its card, its rail butto
   const cv = a.locator('#wc');
   await expect(cv).toHaveAttribute('data-bounds', '0,0,944,448');
   await expect(a.locator('[data-meet-card="meet"]')).toBeVisible();
-  await expect(a.locator('.rail-btn', { hasText: 'ประชุม' })).toBeVisible();
+  await expectMeetTab(a, true);
   const start = await mine(cv);
   expect(start).toEqual({ x: 344, y: 386 });
   // the old furniture, none of the new sets (no spy set, no chess board)
   await expect(cv).toHaveAttribute('data-legacy', String(legacySet('v1').all.length));
   expect(await cv.getAttribute('data-legacy-screen')).not.toMatch(/spy-set|board-chess/);
-  // the rail goes to the built-in room
-  await a.locator('.rail-btn', { hasText: 'ประชุม' }).click();
+  // the panel lists the built-in room
+  await joinMeeting(a);
   await expect(cv).toHaveAttribute('data-zone', 'meet', { timeout: 30_000 });
   expect(errors).toEqual([]);
 });

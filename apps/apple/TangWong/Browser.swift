@@ -8,6 +8,7 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     let webView: WKWebView
     // A provisional failure can leave webView.url pointing at the previous document.
     private var pendingPage: URL?
+    private var lastRecovery: TimeInterval?
     #if os(macOS)
     let reminders = DeviceReminders()
     #endif
@@ -32,16 +33,16 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         // Keep incoming meeting sound and signalling alive when the window is minimized.
         config.preferences.inactiveSchedulingPolicy = .none
         config.mediaTypesRequiringUserActionForPlayback = [.video]
-        #if MAC_INTERNAL
-        if MacSmoke.enabled { MacSmoke.isolate(config) }
         #endif
+        #if MAC_INTERNAL || (DEBUG && os(iOS) && targetEnvironment(simulator))
+        if AppleSmoke.enabled { AppleSmoke.isolate(config) }
         #endif
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
         webView.navigationDelegate = self
         webView.uiDelegate = self
-        #if MAC_INTERNAL
-        if MacSmoke.enabled { return } // The test suspends playback before the first request.
+        #if MAC_INTERNAL || (DEBUG && os(iOS) && targetEnvironment(simulator))
+        if AppleSmoke.enabled { return } // The test suspends playback before the first request.
         #endif
         #if os(macOS)
         reminders.observe(webView)
@@ -75,6 +76,14 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         guard !loading, !signingIn, !offline, webView.url.map(site.isPage) == true else { return }
         // One-way hint only. The web client verifies the build and protects calls and drafts.
         webView.evaluateJavaScript("window.dispatchEvent(new Event('tw:active'))", completionHandler: nil)
+    }
+
+    func recoverHouse() {
+        guard !loading, !signingIn, !offline, webView.url.map(site.isHouse) == true else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if let lastRecovery, now - lastRecovery < 0.5 { return }
+        lastRecovery = now
+        becameActive()
     }
 
     var shouldConfirmLeaving: Bool {
@@ -114,8 +123,8 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
             open(url)
             return .cancel
         }
-        #if MAC_INTERNAL
-        if MacSmoke.enabled { return .cancel }
+        #if MAC_INTERNAL || (DEBUG && os(iOS) && targetEnvironment(simulator))
+        if AppleSmoke.enabled { return .cancel }
         #endif
         guard action.navigationType == .linkActivated else { return .cancel }
         if let signIn = site.signIn(url) {
@@ -136,8 +145,8 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
 
     func webView(_ webView: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
                  initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
-        #if MAC_INTERNAL
-        if MacSmoke.enabled { return .deny }
+        #if MAC_INTERNAL || (DEBUG && os(iOS) && targetEnvironment(simulator))
+        if AppleSmoke.enabled { return .deny }
         #endif
         let trusted = webView === self.webView && site.permitsCapture(
             mainFrame: frame.isMainFrame, scheme: origin.protocol, host: origin.host, port: origin.port,

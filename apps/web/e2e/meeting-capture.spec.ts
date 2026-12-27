@@ -1,6 +1,6 @@
 import { type Browser, expect, test } from '@playwright/test';
 import type { StandupPreview, StandupReviewRequest } from '@tangwong/protocol';
-import { closePeople, onboard, person, pickRoomItem } from './helpers';
+import { closePeople, joinMeeting, onboard, person, pickRoomItem } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -74,7 +74,7 @@ test('the Daily starter reviews the room summary and confirms only the edited te
     calls.push(body);
     await route.fulfill({ json: body.action === 'preview' ? draft : { ok: true } });
   });
-  await page.getByRole('button', { name: 'ประชุม', exact: true }).click();
+  await joinMeeting(page);
   const room = page.getByRole('region', { name: 'ห้องประชุม', exact: true });
   await room.getByRole('button', { name: /เริ่ม Daily standup/ }).click();
   await room.getByRole('button', { name: 'จบสแตนด์อัป' }).click();
@@ -111,7 +111,7 @@ test('automatic cloud capture preserves mute and feeds the meeting tools from Ch
 }, info) => {
   test.skip(info.project.name !== 'chrome', 'Chrome supplies a tone, the WebKit test microphone is silent.');
   const { page, clips, errors, sid } = await speechHouse(browser);
-  await page.getByRole('button', { name: 'ประชุม', exact: true }).click();
+  await joinMeeting(page);
   const room = page.getByRole('region', { name: 'ห้องประชุม', exact: true });
   const mic = room.getByRole('button', { name: 'ไมค์', exact: true });
   await expect(page.locator('.meet-capture')).toContainText('ปิดไมค์อยู่');

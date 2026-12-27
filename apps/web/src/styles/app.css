@@ -1038,7 +1038,7 @@ kbd {
   padding: 10px;
   border-top: 1px solid var(--line);
 }
-.chat input {
+.chat input:not([type="radio"]) {
   flex: 1;
   min-width: 0;
   padding: 8px 10px;
@@ -1047,7 +1047,7 @@ kbd {
   background: var(--card-2);
   outline: 0;
 }
-.chat input:focus {
+.chat input:not([type="radio"]):focus {
   box-shadow: 0 0 0 2px var(--accent);
 }
 

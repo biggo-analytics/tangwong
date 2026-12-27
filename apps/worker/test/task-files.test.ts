@@ -156,6 +156,116 @@ describe('task attachments', () => {
     await waitFor(async () => (await ledger().fileSpace()).held === 0);
   });
 
+  it('moves the files with a card to another board, and gives a copy none of them as attachments', async () => {
+    const { a, house, ca, board, card } = await setup();
+    const onCard = await uploaded(send(house, a.cookie, board, PNG));
+    const onComment = await uploaded(send(house, a.cookie, board, PNG));
+    await uploaded(send(house, a.cookie, board, PNG)); // never named: goes with the old board
+    ca.send({ t: 'tk.card.edit', id: card, att: [onCard.id], cover: { type: 'img', val: onCard.id, size: 'full' } });
+    await ca.next('tk.card');
+    ca.send({ t: 'tk.com.add', card, text: 'รูป', att: [onComment.id] });
+    await ca.next('tk.card', (m) => m.card.com === 1);
+    ca.send({ t: 'tk.board.add', name: 'ใหม่', members: [] });
+    const other = (await ca.next('tk.boards', (m) => m.boards.length === 2)).boards.find((b) => b.id !== board)!.id;
+    ca.send({ t: 'tk.open', board: other });
+    await ca.next('tk.board');
+    ca.send({ t: 'tk.list.add', board: other, name: 'ต้องทำ' });
+    const list = (await ca.next('tk.list', (m) => m.list.board === other)).list.id;
+
+    ca.send({ t: 'tk.card.copy', id: card, list });
+    const copy = (await ca.next('tk.card', (m) => m.card.id !== card)).card;
+    expect(copy.att).toEqual([]);
+
+    ca.send({ t: 'tk.card.move', id: card, list });
+    await ca.next('tk.card', (m) => m.card.id === card && m.card.list === list);
+    ca.send({ t: 'tk.board.del', board });
+    await waitFor(async () => (await stored(house)) === PNG.length * 2);
+    for (const file of [onCard, onComment])
+      expect((await api(`/api/houses/${house}/task-files/${file.id}`, { cookie: a.cookie })).status).toBe(200);
+    ca.send({ t: 'tk.board.del', board: other });
+    await waitFor(async () => (await stored(house)) === 0);
+  });
+
+  it('copies a card with the parts the person chose, files and a picture cover together', async () => {
+    const { a, house, ca, board, card } = await setup();
+    const file = await uploaded(send(house, a.cookie, board, PNG, 'image/png', 'รูป.png'));
+    ca.send({ t: 'tk.card.open', id: card });
+    await ca.next('tk.detail');
+    ca.send({
+      t: 'tk.card.edit',
+      id: card,
+      att: [file.id],
+      desc: `ดูรูป ![](${file.id})`,
+      cover: { type: 'img', val: file.id, size: 'full' },
+      due: '2026-12-31',
+    });
+    await ca.next('tk.card', (m) => m.card.att.length === 1);
+
+    // nothing chosen: no description, no files, no cover
+    ca.send({ t: 'tk.card.copy', id: card, title: 'เปล่า', with: {} });
+    const bare = (await ca.next('tk.card', (m) => m.card.id !== card)).card;
+    expect(bare).toMatchObject({ title: 'เปล่า', att: [], due: '' });
+    expect(bare.cover).toBeFalsy();
+
+    // files + cover: new rows and ids, and the bytes arrive
+    ca.send({
+      t: 'tk.card.copy',
+      id: card,
+      title: 'พร้อมไฟล์',
+      with: { desc: true, files: true, cover: true, dates: true },
+    });
+    const full = (await ca.next('tk.card', (m) => m.card.title === 'พร้อมไฟล์')).card;
+    expect(full.att).toHaveLength(1);
+    expect(full.att[0]).not.toBe(file.id);
+    expect(full.cover).toMatchObject({ type: 'img', val: full.att[0] });
+    expect(full.due).toBe('2026-12-31');
+    ca.send({ t: 'tk.card.open', id: full.id });
+    const detail = await ca.next('tk.detail', (m) => m.card === full.id);
+    expect(detail.desc).toBe(`ดูรูป ![](${full.att[0]})`);
+    expect(detail.files).toMatchObject([{ id: full.att[0], name: 'รูป.png', size: PNG.length }]);
+    const url = `/api/houses/${house}/task-files/${full.att[0]}`;
+    await waitFor(async () => (await api(url, { cookie: a.cookie })).status === 200);
+    expect(new Uint8Array(await (await api(url, { cookie: a.cookie })).arrayBuffer())).toEqual(PNG);
+    // the original is untouched, and deleting the copy keeps it
+    expect((await api(`/api/houses/${house}/task-files/${file.id}`, { cookie: a.cookie })).status).toBe(200);
+    ca.send({ t: 'tk.card.edit', id: full.id, att: [] });
+    await waitFor(async () => (await api(url, { cookie: a.cookie })).status === 404);
+    expect((await api(`/api/houses/${house}/task-files/${file.id}`, { cookie: a.cookie })).status).toBe(200);
+
+    // a picture cover without files is left behind
+    ca.send({ t: 'tk.card.copy', id: card, title: 'ปกไม่มีไฟล์', with: { cover: true } });
+    const nofile = (await ca.next('tk.card', (m) => m.card.title === 'ปกไม่มีไฟล์')).card;
+    expect(nofile.cover).toBeFalsy();
+  });
+
+  it('renames an attachment for the board and tells it', async () => {
+    const { a, b, house, ca, board, card } = await setup();
+    const file = await uploaded(send(house, a.cookie, board, PNG, 'image/png', 'เก่า.png'));
+    ca.send({ t: 'tk.file.rename', id: file.id, name: 'ใหม่.png' });
+    ca.send({ t: 'tk.card.open', id: card });
+    await ca.next('tk.detail');
+    // an upload no card has named has nothing to rename on
+    expect((await ca.next('error')).code).toBe('tk_not_found');
+    ca.send({ t: 'tk.card.edit', id: card, att: [file.id] });
+    await ca.next('tk.card');
+    // another member who did not upload it may not rename it; the extension stays whatever is typed
+    const cb = await connect<M>(`/api/houses/${house}/ws`, b.cookie);
+    await cb.next('welcome');
+    cb.send({ t: 'tk.file.rename', id: file.id, name: 'x.png' });
+    expect((await cb.next('error')).code).toBe('tk_not_allowed');
+    ca.send({ t: 'tk.file.rename', id: file.id, name: 'ใหม่.exe' });
+    expect((await ca.next('tk.file')).file).toMatchObject({ id: file.id, name: 'ใหม่.exe.png' });
+    // a very long name is cut before the extension, so the extension survives
+    ca.send({ t: 'tk.file.rename', id: file.id, name: `${'ก'.repeat(114)}.exe` });
+    const long = (await ca.next('tk.file')).file.name;
+    expect(long).toHaveLength(120);
+    expect(long.endsWith('.png')).toBe(true);
+    ca.send({ t: 'tk.file.rename', id: file.id, name: 'ใหม่' });
+    expect((await ca.next('tk.file')).file).toMatchObject({ id: file.id, name: 'ใหม่.png' });
+    const got = await api(`/api/houses/${house}/task-files/${file.id}`, { cookie: a.cookie });
+    expect(got.headers.get('Content-Disposition')).toContain(encodeURIComponent('ใหม่.png'));
+  });
+
   it('drops an upload nothing named within a day', async () => {
     const { a, house, board } = await setup();
     await uploaded(send(house, a.cookie, board, PNG));

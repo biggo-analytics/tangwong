@@ -89,6 +89,30 @@ describe('TaskStore', () => {
     ]);
   });
 
+  it('copies a card with chosen parts and renames a file, and shows the new name', () => {
+    store.copyCard(100, { list: 10, title: 'Copy', with: { desc: true, files: true } });
+    store.renameFile('tabcdefgh1', 'new.png');
+    expect(sent()).toEqual([
+      { v: 1, t: 'tk.card.copy', id: 100, list: 10, title: 'Copy', with: { desc: true, files: true } },
+      { v: 1, t: 'tk.file.rename', id: 'tabcdefgh1', name: 'new.png' },
+    ]);
+    const file = { id: 'tabcdefgh1', uid: 'u1', name: 'old.png', type: 'image/png', size: 1, at: 1 };
+    store.detail.value = {
+      card: 100,
+      desc: '',
+      checks: [],
+      items: [],
+      comments: [],
+      comTotal: 0,
+      log: [],
+      watching: false,
+      former: {},
+      files: [file],
+    };
+    ws.receive({ v: 1, t: 'tk.file', card: 100, file: { ...file, name: 'new.png' } });
+    expect(store.detail.value?.files[0]?.name).toBe('new.png');
+  });
+
   it('sends list copy and sort, a filtered search and asks for my items', () => {
     store.copyList(10, 'Copy');
     store.sortList(10, 'due', -1);

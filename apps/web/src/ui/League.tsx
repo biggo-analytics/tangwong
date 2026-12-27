@@ -113,6 +113,7 @@ export function LeagueModal(props: {
   const tonight = (rows ?? []).filter((r) => r.today.rounds > 0).sort((a, b) => b.today.net - a.today.net);
   return (
     <Modal
+      panel
       open={props.open}
       onClose={props.onClose}
       icon="trophy"

@@ -55,6 +55,51 @@ export const Lb = ({ name, color }: { name: string; color: string }) => (
 );
 
 /** Text that turns into an input on a click: Enter or leaving saves, Esc cancels. */
+/**
+ * Text that is saved when the person leaves the box, presses Enter in a one-line one, or the box goes away. Not with
+ * `onChange`: preact/compat turns it into one event per key, and every save redraws the board.
+ */
+export function SavedText(props: {
+  value: string;
+  onSave: (v: string) => void;
+  label: string;
+  multi?: boolean;
+  type?: 'text' | 'number' | 'date';
+  placeholder?: string;
+  disabled?: boolean;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const sent = useRef<string | null>(null);
+  const box = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const save = useRef(() => {});
+  save.current = () => {
+    if (draft === null || draft === props.value || draft === sent.current) return;
+    sent.current = draft;
+    props.onSave(draft);
+  };
+  useEffect(() => () => save.current(), []);
+  // what the server says replaces the text, unless the person is in the box
+  useEffect(() => {
+    sent.current = null;
+    if (document.activeElement !== box.current) setDraft(null);
+  }, [props.value]);
+  const shared = {
+    ref: box,
+    class: 'tk-in',
+    'aria-label': props.label,
+    placeholder: props.placeholder,
+    disabled: props.disabled,
+    value: draft ?? props.value,
+    onInput: (e: { currentTarget: { value: string } }) => setDraft(e.currentTarget.value),
+    onBlur: () => save.current(),
+  };
+  return props.multi ? (
+    <textarea rows={3} {...shared} />
+  ) : (
+    <input type={(props.type ?? 'text') as 'text'} onKeyDown={(e) => e.key === 'Enter' && save.current()} {...shared} />
+  );
+}
+
 export function Inline(props: {
   id: string;
   value: string;
@@ -192,5 +237,194 @@ export const Check = (p: {
     {p.label}
   </label>
 );
+
+/**
+ * A button with a popover menu under it: an outside press or Esc closes it. `keep` lets a menu stay open while rows
+ * are ticked; `keepFocus` leaves the focus where it was (the buttons of a text box's toolbar).
+ */
+export function Menu(props: {
+  label: ComponentChildren;
+  title: string;
+  class?: string;
+  right?: boolean;
+  keepFocus?: boolean;
+  /** Controlled by the parent when given. */
+  open?: boolean;
+  onOpen?: (open: boolean) => void;
+  disabled?: boolean;
+  role?: 'menu' | 'listbox' | 'dialog';
+  children: (close: () => void) => ComponentChildren;
+}) {
+  const [own, setOwn] = useState(false);
+  const open = props.open ?? own;
+  const set = (v: boolean) => {
+    setOwn(v);
+    props.onOpen?.(v);
+  };
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: Event) => {
+      if (!box.current?.contains(e.target as Node)) set(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      set(false);
+    };
+    document.addEventListener('pointerdown', down, true);
+    document.addEventListener('keydown', key, true);
+    return () => {
+      document.removeEventListener('pointerdown', down, true);
+      document.removeEventListener('keydown', key, true);
+    };
+  }, [open]);
+  const hold = props.keepFocus ? (e: Event) => e.preventDefault() : undefined;
+  return (
+    <span class="tk-pm" ref={box}>
+      <button
+        type="button"
+        class={props.class ?? 'tk-ib'}
+        aria-label={props.title}
+        title={props.title}
+        aria-haspopup={props.role === 'dialog' ? 'dialog' : props.role === 'listbox' ? 'listbox' : 'menu'}
+        aria-expanded={open}
+        disabled={props.disabled}
+        onMouseDown={hold}
+        onClick={() => set(!open)}
+      >
+        {props.label}
+      </button>
+      {open && (
+        // biome-ignore lint/a11y/noStaticElementInteractions: it only keeps the text box's focus while a row is pressed
+        // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role is a prop
+        <div
+          class={`tk-pmenu${props.right ? ' right' : ''}`}
+          role={props.role ?? 'menu'}
+          aria-label={props.title}
+          onMouseDown={hold}
+        >
+          {props.children(() => set(false))}
+        </div>
+      )}
+    </span>
+  );
+}
+
+/** One row of a {@link Menu}; a tick shows at its end when `checked` is true or false (left out = no tick column). */
+export function MenuItem(props: {
+  children: ComponentChildren;
+  onPick: () => void;
+  icon?: ComponentChildren;
+  checked?: boolean;
+  /** A small on/off switch at the end instead of a tick. */
+  on?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  role?: 'menuitem' | 'menuitemcheckbox' | 'menuitemradio' | 'option';
+  tail?: ComponentChildren;
+}) {
+  const ticks = props.checked !== undefined;
+  const sw = props.on !== undefined;
+  return (
+    // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role is a prop
+    <button
+      type="button"
+      class={`tk-pitem2${props.danger ? ' danger' : ''}`}
+      role={props.role ?? (sw ? 'menuitemcheckbox' : ticks ? 'menuitemradio' : 'menuitem')}
+      aria-checked={sw ? props.on : ticks ? props.checked : undefined}
+      disabled={props.disabled}
+      onClick={props.onPick}
+    >
+      {props.icon}
+      <span class="tk-pt">{props.children}</span>
+      {props.tail}
+      {sw && <span class={`tk-mini${props.on ? ' on' : ''}`} aria-hidden="true" />}
+      {ticks && <span class="tk-pck">{props.checked && <Icon name="check" />}</span>}
+    </button>
+  );
+}
+
+/** A dropdown that picks one of some options, a tick on the current one (replaces a native select). */
+export function Dropdown(props: {
+  label: string;
+  value: string;
+  options: { v: string; t: string; group?: string; disabled?: boolean }[];
+  onPick: (v: string) => void;
+  icon?: ComponentChildren;
+  disabled?: boolean;
+  class?: string;
+}) {
+  const cur = props.options.find((o) => o.v === props.value);
+  return (
+    <Menu
+      label={
+        <>
+          {props.icon}
+          <span class="tk-selv">{cur?.t ?? '—'}</span>
+          <span class="tk-selc">
+            <Icon name="chev" />
+          </span>
+        </>
+      }
+      title={props.label}
+      class={props.class ?? 'tk-select'}
+      role="listbox"
+      disabled={props.disabled}
+    >
+      {(close) =>
+        props.options.map((o, i) => (
+          <div key={o.v}>
+            {o.group && o.group !== props.options[i - 1]?.group && <div class="tk-pgrp">{o.group}</div>}
+            <MenuItem
+              role="option"
+              checked={o.v === props.value}
+              disabled={o.disabled}
+              onPick={() => {
+                props.onPick(o.v);
+                close();
+              }}
+            >
+              {o.t}
+            </MenuItem>
+          </div>
+        ))
+      }
+    </Menu>
+  );
+}
+
+export const Select = (props: { label: string; value: string; options: string[]; onPick: (v: string) => void }) => (
+  <Dropdown {...props} options={props.options.map((v) => ({ v, t: v }))} />
+);
+
+/** A row with an icon, a name and a switch (a copy window's "what comes along"). */
+export function SwitchRow(props: {
+  icon: string;
+  label: string;
+  sub?: string;
+  on: boolean;
+  disabled?: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <div class={`tk-swrow${props.disabled ? ' off' : ''}`}>
+      <Icon name={props.icon} />
+      <span class="tk-swt">
+        {props.label}
+        {props.sub && <small>{props.sub}</small>}
+      </span>
+      <button
+        type="button"
+        class="tk-sx"
+        role="switch"
+        aria-checked={props.on}
+        aria-label={props.label}
+        disabled={props.disabled}
+        onClick={() => props.onChange(!props.on)}
+      />
+    </div>
+  );
+}
 
 export const boardOf = (id: string, list: Board[]) => list.find((b) => b.id === id);
