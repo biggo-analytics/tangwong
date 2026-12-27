@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { t } from '../lib/i18n';
 import { isNativeApp } from '../lib/standalone';
@@ -36,7 +37,7 @@ function device(name: string, web: string, version = '', file = '', install = ''
   );
 }
 
-export function AppDownloads() {
+export function AppDownloads({ children }: { children?: ComponentChildren }) {
   useEffect(() => {
     if (location.hash === '#downloads') document.getElementById('downloads')?.scrollIntoView?.();
   }, []);
@@ -80,6 +81,7 @@ export function AppDownloads() {
         )}
         {device('iPhone', t('เปิด Safari → แชร์ → เพิ่มไปยังหน้าจอโฮม', 'Safari → Share → Add to Home Screen'))}
       </div>
+      {children}
     </section>
   );
 }

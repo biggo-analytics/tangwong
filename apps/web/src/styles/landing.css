@@ -851,7 +851,7 @@
     flex-wrap: nowrap;
     gap: 4px;
   }
-  .lobby .display-options > :is(.display-choice, .btn) {
+  .lobby .display-options > .display-choice {
     min-width: 0;
     flex: 1 auto;
     font-size: 14px;
@@ -928,6 +928,9 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .lobby .display-options > .display-choice:last-child {
+    grid-column: 1 / -1;
+  }
   .lobby-actions > form > img {
     width: 60px;
     height: 50px;
@@ -994,6 +997,9 @@
 .app-downloads {
   padding-block: 36px;
   text-align: center;
+}
+.app-downloads > .btn {
+  margin-top: 20px;
 }
 .app-downloads > p {
   margin: 10px 0 22px;

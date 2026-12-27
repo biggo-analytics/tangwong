@@ -12,7 +12,7 @@ import { Support } from '../modules/support';
 import { ensurePerson } from '../world/people';
 import { AppDownloads, DownloadLink } from './AppDownloads';
 import { Icon, Modal, Portrait } from './common';
-import { DisplayOptions } from './DisplayOptions';
+import { DisplayOptions, InstallApp } from './DisplayOptions';
 import { PrivacyLink } from './Privacy';
 import { ProfileForm } from './Profile';
 import { PublicLinks } from './PublicLinks';
@@ -57,7 +57,7 @@ export function Home() {
           >
             <Icon name="gear" /> {t('ตั้งค่า', 'Settings')}
           </button>
-          <DisplayOptions />
+          <DisplayOptions hideInstall />
           <button type="button" class="btn" onClick={() => void logout()}>
             {t('ออกจากระบบ', 'Sign out')}
           </button>
@@ -92,7 +92,9 @@ export function Home() {
         <PublicLinks />
         <Support />
       </nav>
-      <AppDownloads />
+      <AppDownloads>
+        <InstallApp />
+      </AppDownloads>
       <p class="fine centered">
         {t(
           'ชิปใช้ในเกมเท่านั้น ไม่มีมูลค่าเป็นเงิน ซื้อหรือแลกเป็นเงินไม่ได้',
