@@ -113,6 +113,9 @@ body {
   height: 100%;
   overflow: hidden;
 }
+html {
+  -webkit-tap-highlight-color: transparent;
+}
 body {
   background: var(--bg);
   color: var(--ink);
