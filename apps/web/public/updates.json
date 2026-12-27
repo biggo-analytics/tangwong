@@ -65,6 +65,19 @@
     ]
   },
   {
+    "id": "windows-webview-home",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เปิดตั้งวงในหน้าต่างบน Windows",
+      "ใช้ Ctrl+L เพื่อเปิดลิงก์บ้านหรือข้อความในแอป เมื่อย่อหน้าต่างที่หน้าแรกว่าง แอปจะขอพักการทำงานของเว็บเพื่อประหยัดทรัพยากร โดยไม่พักหน้าบ้านที่ใช้ประชุม"
+    ],
+    "en": [
+      "Open TangWong in a Windows app",
+      "Press Ctrl+L to open a house or message link. Minimizing an idle home screen asks WebView2 to suspend it. The app keeps meetings running in a house."
+    ]
+  },
+  {
     "id": "clearer-thai-prompts",
     "day": null,
     "kind": "improved",
