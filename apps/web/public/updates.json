@@ -1,5 +1,18 @@
 [
   {
+    "id": "roomkind-radio-layout",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ตัวเลือกประเภทห้องในหน้าสร้างห้องแชทกลับมาเป็นแถวปกติ",
+      "ปุ่มเลือก ห้องเปิด หรือ ห้องส่วนตัว เคยถูกยืดเต็มความกว้างและแยกขึ้นไปอยู่เหนือข้อความ ตอนนี้เป็นปุ่มกลมเล็กอยู่แถวเดียวกับข้อความ และวงโฟกัสเป็นวงกลมรอบปุ่ม"
+    ],
+    "en": [
+      "Room type choices in the new chat room form are back to normal rows",
+      "The Open room and Private room buttons used to stretch across the whole width and sit above their text. They are now small round buttons on the same line as the text, with a round focus ring."
+    ]
+  },
+  {
     "id": "task-typing-and-moved-files",
     "day": null,
     "kind": "fixed",
