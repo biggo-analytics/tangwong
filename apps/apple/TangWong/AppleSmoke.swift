@@ -69,6 +69,28 @@ enum AppleSmoke {
             }
             try? await Task.sleep(for: .milliseconds(100))
         }
+        #if os(iOS)
+        if name != "anonymous welcome image", view.url?.host == "tangwong.biggo-analytics-tech.workers.dev" {
+            let diag = """
+            (() => {
+              const page = document.querySelector('main.welcome');
+              const f = page?.querySelector('input[autocomplete=nickname]');
+              const r = f?.getBoundingClientRect();
+              const hit = r && document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+              return JSON.stringify({width:innerWidth,height:innerHeight,visible:visualViewport?.height,
+                offset:visualViewport?.offsetTop,scale:visualViewport?.scale,
+                render:page?.clientHeight,scroll:page?.scrollTop,total:page?.scrollHeight,
+                focused:document.activeElement?.tagName,field:r?.toJSON(),hit:hit?.tagName,
+                isInput:hit===f,hitClass:hit?.className?.toString()?.slice(0,40)});
+            })()
+            """
+            if let value = try? await view.evaluateJavaScript(diag) as? String {
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("tw-layout.txt")
+                try? Data(value.utf8).write(to: url, options: .atomic)
+            }
+            await capture(view, "debug")
+        }
+        #endif
         check(false, name)
     }
 

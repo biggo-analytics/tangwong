@@ -46,6 +46,15 @@ echo "iPhone Simulator loaded the offline WebKit probe with capture off."
 xcrun simctl terminate "$device" "$bundle"
 test ! -e "$data/tmp/apple-smoke"
 xcrun simctl launch "$device" "$bundle" --smoke-test
+collect_iphone() {
+  mkdir -p "$RUNNER_TEMP/native-proof"
+  for key in welcome debug profile; do
+    if [[ -s "$data/tmp/iphone-$key.png" ]]; then cp "$data/tmp/iphone-$key.png" "$RUNNER_TEMP/native-proof/"; fi
+  done
+  if [[ -s "$data/tmp/tw-layout.txt" ]]; then head -c 1200 "$data/tmp/tw-layout.txt"; fi
+  xcrun simctl shutdown "$device" || true
+}
+trap collect_iphone EXIT
 wait_for_result "$data/tmp/apple-smoke" passed 180
 echo "iPhone Simulator passed shared navigation, recovery and capture checks."
 mkdir -p "$RUNNER_TEMP/native-proof"
