@@ -50,6 +50,10 @@ jobs:
             const bar=member.locator('.home-head');
             const downloads=member.locator('#downloads');
             await expect(bar).toBeVisible({timeout:30000});
+            const avatar=member.locator('.newlook[role="dialog"]');
+            await expect(avatar).toBeVisible();
+            await avatar.press('Escape');
+            await expect(avatar).toHaveCount(0);
             await expect(downloads).toBeVisible();
             const settings=bar.locator('.lobby-toggle');
             const language=bar.getByLabel('ภาษา / Language');
