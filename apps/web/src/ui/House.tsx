@@ -54,6 +54,7 @@ import { staleBusy } from '../lib/stale-build';
 import { chatRoom, forgetHouse, knownHouses, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
 import { replayTour, tourOpen, tourSeen } from '../lib/tour';
 import { fmt, storeGet, storeSet } from '../lib/util';
+import { keepVideoVisible } from '../lib/video-awake';
 import { mountVoiceCheck, voiceLog } from '../lib/voicecheck';
 import { NewDot, SupportDialog } from '../modules/support';
 import { clearDecorUndo, decorResultToast } from '../world/decor-tools';
@@ -1803,6 +1804,8 @@ function HouseShell({ view }: { view: HouseView }) {
     if (focus.peek() && !meetingOpen) setFocus(false);
     mesh.resumeAudio();
   };
+  const sendingVideo = media.cam.value || media.share.value;
+  useEffect(() => (sendingVideo ? keepVideoVisible() : undefined), [sendingVideo]);
   const callBig = callOpen.value;
   const liveSession = !!(
     inMeeting ||

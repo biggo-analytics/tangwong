@@ -3,7 +3,7 @@ import type { Me } from '@tangwong/protocol';
 import { snapKey } from './away';
 import { type KnownHouse, validHouse } from './house-summary';
 import { noticesKey } from './notices';
-import { isAppleApp, isStandalone } from './standalone';
+import { isNativeApp, isStandalone } from './standalone';
 import { storeGet, storeSet } from './util';
 
 /** undefined while loading the session. */
@@ -133,10 +133,10 @@ interface InstallEvent extends Event {
   userChoice: Promise<{ outcome: string }>;
 }
 export const installPrompt = signal<InstallEvent | null>(null);
-export const installed = signal(isAppleApp() || isStandalone());
+export const installed = signal(isNativeApp() || isStandalone());
 addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
-  if (isAppleApp() || isStandalone()) return;
+  if (isNativeApp() || isStandalone()) return;
   installed.value = false;
   installPrompt.value = e as InstallEvent;
 });

@@ -51,8 +51,8 @@ describe('release updates', () => {
     vi.useRealTimers();
   });
 
-  function appleHome() {
-    vi.stubGlobal('navigator', { userAgent: 'AppleWebKit TangWongApple/1', onLine: true });
+  function appleHome(userAgent = 'AppleWebKit TangWongApple/1') {
+    vi.stubGlobal('navigator', { userAgent, onLine: true });
     const reload = vi.fn();
     vi.stubGlobal('location', { pathname: '/', search: '', hash: '', reload });
     const main = document.createElement('main');
@@ -63,6 +63,21 @@ describe('release updates', () => {
     vi.stubGlobal('fetch', request);
     return { reload, main, request };
   }
+
+  it('refreshes Android on resume, deferring while a meeting is active', async () => {
+    const { reload, request } = appleHome('Android TangWongAndroid/1');
+    request.mockResolvedValueOnce(response(build));
+    stop = watchReleases(build);
+    await vi.advanceTimersByTimeAsync(0);
+    staleBusy.value = true;
+    dispatchEvent(new Event('tw:active'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(staleBuild.value).toBe(true);
+    expect(reload).not.toHaveBeenCalled();
+    staleBusy.value = false;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(reload).toHaveBeenCalledOnce();
+  });
 
   it('refreshes an untouched Apple home once per release, including after a stale response', async () => {
     const { reload, request } = appleHome();

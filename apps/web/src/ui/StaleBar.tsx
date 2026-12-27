@@ -1,12 +1,12 @@
 import { staleBuild, staleBusy, staleHidden } from '../lib/stale-build';
-import { isAppleApp } from '../lib/standalone';
+import { isNativeApp } from '../lib/standalone';
 import { Icon } from './common';
 
 /** Native clients defer disruptive updates until the call and device capture have ended. */
 export function StaleBar() {
   if (!staleBuild.value || staleHidden.value) return null;
   const busy = staleBusy.value;
-  const defer = busy && isAppleApp();
+  const defer = busy && isNativeApp();
   return (
     <div class="stale-bar" role="status" data-stale-build>
       <span>

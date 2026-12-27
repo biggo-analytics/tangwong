@@ -699,29 +699,6 @@ kbd {
   align-items: center;
   gap: 10px;
 }
-.faces-top {
-  display: flex;
-  align-items: center;
-  padding: 5px 12px 5px 6px;
-  border-radius: 999px;
-}
-.faces-top canvas {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  object-fit: cover;
-  object-position: 50% 10%;
-  image-rendering: pixelated;
-  background: var(--pbg);
-  box-shadow: 0 0 0 2px var(--card);
-  margin-right: -7px;
-}
-.faces-top span {
-  margin-left: 13px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-2);
-}
 .chip-pill {
   min-width: 0;
   max-width: 132px;
@@ -1438,9 +1415,6 @@ kbd {
 .lockchip.open {
   background: var(--leaf-soft);
   color: var(--success-ink);
-}
-.log-btn {
-  display: none;
 }
 .t-stage {
   position: relative;
@@ -2473,9 +2447,6 @@ kbd {
   .t-side.open {
     transform: none;
   }
-  .log-btn {
-    display: grid;
-  }
   .t-actions {
     flex-wrap: wrap;
   }
@@ -3107,16 +3078,6 @@ kbd {
   width: 16px;
   height: 16px;
 }
-.vt .vbars {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-  z-index: 2;
-  opacity: 0;
-}
-.vt.speaking .vbars {
-  opacity: 1;
-}
 .vt .react {
   position: absolute;
   left: 50%;
@@ -3562,30 +3523,8 @@ kbd {
     transform: rotate(360deg);
   }
 }
-.seatpop {
-  position: absolute;
-  z-index: 10;
-  width: 290px;
-  padding: 14px;
-  border-radius: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.seatpop h4 {
-  font: 500 15.5px var(--f-display);
-}
 .sp-note {
   font-size: 12px;
-}
-.sp-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 2px;
-}
-.sp-row + .sp-row {
-  border-top: 1px solid var(--line);
 }
 .sp-por canvas {
   display: block;
@@ -3596,33 +3535,6 @@ kbd {
   object-position: 50% 10%;
   image-rendering: pixelated;
   background: var(--pbg);
-}
-.sp-row div {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.sp-row b {
-  font-size: 13.5px;
-  font-weight: 600;
-}
-.sp-row b em {
-  font-style: normal;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 0 7px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  margin-left: 6px;
-}
-.sp-row span {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: var(--ink-2);
 }
 .sp-link {
   margin-top: 4px;
@@ -3651,62 +3563,6 @@ kbd {
 #fx {
   --cw: 50px;
 }
-.flyc {
-  position: absolute;
-  left: 0;
-  top: 0;
-  margin: 0;
-}
-.cutbox {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 230px;
-}
-.cutbox .lbl {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink);
-}
-.cutfan {
-  display: flex;
-  align-items: flex-end;
-  gap: 1px;
-  height: 32px;
-  padding-top: 9px;
-}
-.cutfan i {
-  width: 6px;
-  height: 22px;
-  border-radius: 2px;
-  background: #b8402f;
-  box-shadow: inset 0 0 0 1px #ffffff;
-  transition:
-    transform 0.12s,
-    background 0.12s;
-}
-.cutfan i.up {
-  transform: translateY(-9px);
-  background: #d9735c;
-}
-.cutrow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.cutrow input {
-  flex: 1;
-  accent-color: var(--accent);
-}
-.cutrow output {
-  font-size: 12.5px;
-  font-weight: 700;
-  min-width: 58px;
-  font-variant-numeric: tabular-nums;
-}
-.cutbox .timer i {
-  animation-duration: 15s;
-}
 .fsteps {
   margin: 4px 0 0;
   padding-left: 20px;
@@ -3723,13 +3579,6 @@ kbd {
   font-size: 13.5px;
 }
 @media (max-width: 640px) {
-  .seatpop {
-    width: min(270px, calc(100% - 16px));
-  }
-  .cutbox {
-    min-width: 0;
-    width: 100%;
-  }
   .seat-acts .btn {
     padding: 4px 8px;
     font-size: 12px;
@@ -3854,68 +3703,6 @@ kbd {
   align-items: center;
   font-size: 12px;
   color: var(--ink-2);
-}
-.meterbar {
-  flex: 1;
-  height: 8px;
-  border-radius: 4px;
-  background: var(--card-2);
-  overflow: hidden;
-}
-.meterbar i {
-  display: block;
-  height: 100%;
-  border-radius: 4px;
-  background: var(--leaf);
-}
-.specs {
-  position: absolute;
-  left: 16px;
-  bottom: 84px;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 12px 5px 8px;
-  border-radius: 999px;
-  background: rgba(18, 20, 34, 0.74);
-  color: #fff;
-  font-size: 12px;
-}
-.specs .sp-faces {
-  display: flex;
-}
-.specs canvas {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  object-fit: cover;
-  object-position: 50% 10%;
-  image-rendering: pixelated;
-  background: var(--pbg);
-  box-shadow: 0 0 0 2px rgba(18, 20, 34, 0.9);
-  margin-right: -6px;
-}
-.specs .sp-lbl {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-left: 6px;
-}
-.specs .sp-lbl .pxi {
-  width: 14px;
-  height: 14px;
-}
-.specs .say {
-  left: 0;
-  bottom: calc(100% + 12px);
-  transform: scale(0.85);
-}
-.specs .say.show {
-  transform: none;
-}
-.specs .say::after {
-  left: 22px;
 }
 .peekb {
   position: absolute;
@@ -4255,29 +4042,6 @@ kbd {
   gap: 10px;
   color: var(--ink);
 }
-.linebub {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px;
-  border-radius: 12px;
-  background: #dff5e7;
-}
-.linebub .lb-h {
-  font-size: 11px;
-  font-weight: 700;
-  color: #06a94d;
-}
-.linebub p {
-  align-self: flex-start;
-  max-width: 100%;
-  padding: 8px 11px;
-  border-radius: 4px 14px 14px 14px;
-  background: #ffffff;
-  color: #1b1e2e;
-  font-size: 12.5px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
-}
 .tabs.btabs {
   margin: 6px 20px 0;
   display: inline-flex;
@@ -4431,20 +4195,6 @@ kbd {
   margin-top: 14px;
   flex-wrap: wrap;
 }
-.noteform {
-  display: flex;
-  gap: 10px;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
-}
-.noteform .ntext {
-  flex: 1;
-  min-width: 200px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
 .ncount {
   align-self: flex-end;
   font-size: 12px;
@@ -4453,20 +4203,6 @@ kbd {
 .ncount.over {
   color: var(--danger-ink, #b3262c);
   font-weight: 600;
-}
-.noteform textarea[aria-invalid="true"] {
-  border-color: var(--danger-ink, #b3262c);
-}
-.noteform textarea {
-  width: 100%;
-  padding: 10px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: var(--card);
-  color: var(--ink);
-  font: inherit;
-  font-size: 13.5px;
-  resize: vertical;
 }
 .ncolors {
   display: flex;
@@ -5108,9 +4844,6 @@ a.btn {
   .coach {
     bottom: 8px;
     left: 8px;
-  }
-  .specs {
-    bottom: 70px;
   }
   .t-tools .icon-btn {
     width: 32px;

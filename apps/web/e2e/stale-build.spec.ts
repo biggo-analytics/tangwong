@@ -58,50 +58,52 @@ test('the bar reloads the page when pressed', async ({ browser }) => {
   errors.length = 0;
 });
 
-test.describe('Apple web updates', () => {
-  test.use({ serviceWorkers: 'block', userAgent: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 TangWongApple/1' });
+for (const platform of ['Apple', 'Android', 'Windows']) {
+  test.describe(`${platform} web updates`, () => {
+    test.use({ serviceWorkers: 'block', userAgent: `Mozilla/5.0 AppleWebKit/605.1.15 TangWong${platform}/1` });
 
-  test('a foreground check reloads an idle home once and preserves a subsequent draft', async ({ page }) => {
-    await page.goto('/');
-    const field = page.getByLabel('ชื่อที่เพื่อนเรียก');
-    await expect(field).toBeVisible();
-    let version = 1_800_000_000_001;
-    await page.route('**/build.json', (r) => r.fulfill({ json: { build: version } }));
-    let loads = 0;
-    page.on('load', () => loads++);
-    const reloaded = page.waitForEvent('load');
-    await page.evaluate(() => dispatchEvent(new Event('tw:active')));
-    await reloaded;
-    await expect(field).toBeVisible();
-    await expect(page.locator('[data-stale-build]')).toBeVisible();
-    await page.getByRole('button', { name: 'ซ่อน', exact: true }).click();
-    await field.fill('ร่างชื่อ');
-    await field.blur();
-    version++;
-    await page.evaluate(() => dispatchEvent(new Event('online')));
-    await expect(page.locator('[data-stale-build]')).toBeVisible();
-    await expect(field).toHaveValue('ร่างชื่อ');
-    expect(loads).toBe(1);
-  });
+    test('a foreground check reloads an idle home once and preserves a subsequent draft', async ({ page }) => {
+      await page.goto('/');
+      const field = page.getByLabel('ชื่อที่เพื่อนเรียก');
+      await expect(field).toBeVisible();
+      let version = 1_800_000_000_001;
+      await page.route('**/build.json', (r) => r.fulfill({ json: { build: version } }));
+      let loads = 0;
+      page.on('load', () => loads++);
+      const reloaded = page.waitForEvent('load');
+      await page.evaluate(() => dispatchEvent(new Event('tw:active')));
+      await reloaded;
+      await expect(field).toBeVisible();
+      await expect(page.locator('[data-stale-build]')).toBeVisible();
+      await page.getByRole('button', { name: 'ซ่อน', exact: true }).click();
+      await field.fill('ร่างชื่อ');
+      await field.blur();
+      version++;
+      await page.evaluate(() => dispatchEvent(new Event('online')));
+      await expect(page.locator('[data-stale-build]')).toBeVisible();
+      await expect(field).toHaveValue('ร่างชื่อ');
+      expect(loads).toBe(1);
+    });
 
-  test('keeps the house and microphone alive through a web release', async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('tw-tour-seen', 'true'));
-    await page.goto('/');
-    await onboardAtHome(page, 'ฟ้า');
-    await page.getByLabel('ชื่อบ้าน').fill('บ้านอัปเดต');
-    await page.getByRole('button', { name: 'สร้างบ้าน' }).click();
-    await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
-    const mic = page.getByRole('button', { name: 'ไมค์', exact: true });
-    await mic.click();
-    await expect(mic).toHaveAttribute('aria-pressed', 'true');
-    await page.route('**/build.json', (r) => r.fulfill({ json: { build: 1_800_000_000_002 } }));
-    await page.evaluate(() => dispatchEvent(new Event('tw:active')));
-    const bar = page.locator('[data-stale-build]');
-    await expect(bar).toContainText('อัปเดตได้เมื่อคุยเสร็จ');
-    await expect(bar.locator('.go')).toHaveCount(0);
-    await expect(mic).toHaveAttribute('aria-pressed', 'true');
-    await mic.click();
-    await expect(bar.locator('.go')).toBeVisible();
-    await expect(mic).toHaveAttribute('aria-pressed', 'false');
+    test('keeps the house and microphone alive through a web release', async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('tw-tour-seen', 'true'));
+      await page.goto('/');
+      await onboardAtHome(page, 'ฟ้า');
+      await page.getByLabel('ชื่อบ้าน').fill('บ้านอัปเดต');
+      await page.getByRole('button', { name: 'สร้างบ้าน' }).click();
+      await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+      const mic = page.getByRole('button', { name: 'ไมค์', exact: true });
+      await mic.click();
+      await expect(mic).toHaveAttribute('aria-pressed', 'true');
+      await page.route('**/build.json', (r) => r.fulfill({ json: { build: 1_800_000_000_002 } }));
+      await page.evaluate(() => dispatchEvent(new Event('tw:active')));
+      const bar = page.locator('[data-stale-build]');
+      await expect(bar).toContainText('อัปเดตได้เมื่อคุยเสร็จ');
+      await expect(bar.locator('.go')).toHaveCount(0);
+      await expect(mic).toHaveAttribute('aria-pressed', 'true');
+      await mic.click();
+      await expect(bar.locator('.go')).toBeVisible();
+      await expect(mic).toHaveAttribute('aria-pressed', 'false');
+    });
   });
-});
+}

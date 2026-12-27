@@ -10,9 +10,9 @@ import { cacheHouses, type KnownHouse, knownHouses, me, mode, navigate, remember
 import { storeGet } from '../lib/util';
 import { Support } from '../modules/support';
 import { ensurePerson } from '../world/people';
+import { AppDownloads, DownloadLink } from './AppDownloads';
 import { Icon, Modal, Portrait } from './common';
 import { DisplayOptions } from './DisplayOptions';
-import { MacDownload } from './MacDownload';
 import { PrivacyLink } from './Privacy';
 import { ProfileForm } from './Profile';
 import { PublicLinks } from './PublicLinks';
@@ -88,10 +88,11 @@ export function Home() {
         )}
       </div>
       <nav class="lobby-links">
-        <MacDownload />
+        <DownloadLink />
         <PublicLinks />
         <Support />
       </nav>
+      <AppDownloads />
       <p class="fine centered">
         {t(
           'ชิปใช้ในเกมเท่านั้น ไม่มีมูลค่าเป็นเงิน ซื้อหรือแลกเป็นเงินไม่ได้',

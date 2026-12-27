@@ -1,5 +1,31 @@
 [
   {
+    "id": "all-app-downloads",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เลือกวิธีติดตั้งตั้งวงจากหน้าแรก",
+      "กดดาวน์โหลดแอปเพื่อดูวิธีติดตั้งบน Android, Windows, Mac และ iPhone เมื่ออยู่ในแอปจะตรวจรุ่นเว็บเมื่อกลับมาใช้งานและเลื่อนการโหลดใหม่ระหว่างประชุม"
+    ],
+    "en": [
+      "Find the installer for your device",
+      "Choose Get the app on the home page for Android, Windows, Mac and iPhone installation options. Apps check for web updates on resume and defer reloading during meetings."
+    ]
+  },
+  {
+    "id": "android-house-links-and-updates",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เปิดลิงก์บ้านในแอปตั้งวงบน Android",
+      "วางลิงก์ชวน ข้อความ หรืองานในแอป Android รุ่นทดสอบ เมื่อมีเว็บรุ่นใหม่ หน้าแรกที่ว่างจะโหลดใหม่เอง ส่วนในบ้านเลือกอัปเดตได้หลังคุยเสร็จ"
+    ],
+    "en": [
+      "Open house links in the Android test app",
+      "Paste an invitation, message or task link in the Android test app. An idle home screen refreshes when the web app changes. In a house you can update after your call."
+    ]
+  },
+  {
     "id": "house-nav-five",
     "day": null,
     "kind": "improved",
