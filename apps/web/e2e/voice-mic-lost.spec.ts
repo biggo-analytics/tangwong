@@ -224,3 +224,84 @@ test('online meeting restores listening for Focus, keeps explicit speaker mute, 
   await expect(muted(a)).toHaveJSProperty('muted', true);
   expect(errors).toEqual([]);
 });
+
+// Keep real fake-device audio flowing between peers and simulate only the route metadata.
+// No phone, actual headset or real microphone is used by this hosted-browser check.
+const ROUTES =
+  RECORD_MICS +
+  `(() => {
+  const p = MediaDevices.prototype;
+  const open = p.getUserMedia;
+  window.headsetConnected = true;
+  localStorage.setItem('tw-mic', 'wireless');
+  p.enumerateDevices = async function() {
+    return (window.headsetConnected ? ['handset','wireless'] : ['handset'])
+      .map(deviceId=>({kind:'audioinput',groupId:deviceId,label:deviceId,deviceId}));
+  };
+  p.getUserMedia = async function(constraints) {
+    if (!constraints?.audio) return open.call(this,constraints);
+    const id = constraints.audio.deviceId?.exact;
+    if (id==='wireless' && !window.headsetConnected) throw new DOMException('disconnected','OverconstrainedError');
+    const actual = await open.call(this,{...constraints,audio:{...constraints.audio,deviceId:undefined}});
+    for (const track of actual.getAudioTracks()) {
+      const settings=track.getSettings.bind(track);
+      track.getSettings=()=>({...settings(),deviceId:id||'handset'});
+    }
+    return actual;
+  };
+})();`;
+
+test('a simulated headset disappearing during a meeting switches to the handset without duplicating capture', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านทดสอบหูฟัง', ROUTES);
+  await Promise.all([a, b].map((p) => joinMeeting(p)));
+  await Promise.all([hearsMore(a), hearsMore(b)]);
+  const captures = () =>
+    a.evaluate(() =>
+      (window as unknown as W).__mics.filter((t) => t.readyState === 'live').map((t) => t.getSettings().deviceId),
+    );
+  await expect.poll(captures).toEqual(['wireless']);
+  const initial = await mics(a);
+  await a.evaluate(() => {
+    Object.assign(window, { headsetConnected: false });
+    for (let i = 0; i < 3; i++) navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+    window.dispatchEvent(new Event('tw:active'));
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect.poll(captures, { timeout: 25000 }).toEqual(['handset']);
+  await Promise.all([hearsMore(a), hearsMore(b)]);
+  expect(await mics(a)).toBe(initial + 1);
+  expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
+});
+
+test('a muted user stays muted through simulated headset loss, reconnection and foreground events', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านทดสอบปิดไมค์', ROUTES);
+  await Promise.all([micOn(a), micOn(b)]);
+  await Promise.all([hearsMore(a), hearsMore(b)]);
+  const mic = a.getByRole('button', { name: 'ไมค์', exact: true });
+  await mic.click();
+  await expect(mic).toHaveAttribute('aria-pressed', 'false');
+  const before = await mics(a);
+  for (const connected of [false, true]) {
+    await a.evaluate((connected) => {
+      Object.assign(window, { headsetConnected: connected });
+      navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+      window.dispatchEvent(new Event('tw:active'));
+      window.dispatchEvent(new Event('focus'));
+    }, connected);
+    await hearsMore(a);
+    expect(await mics(a)).toBe(before);
+    expect(
+      await a.evaluate(() => (window as unknown as W).__mics.some((t) => t.readyState === 'live' && t.enabled)),
+    ).toBe(false);
+    await expect(mic).toHaveAttribute('aria-pressed', 'false');
+  }
+  expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
+});
