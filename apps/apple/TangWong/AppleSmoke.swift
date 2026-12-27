@@ -133,6 +133,19 @@ enum AppleSmoke {
                                    port: 443, page: site.home), "device permission boundaries")
         browser.reload()
         check(await rendered(browser, ".welcome-join"), "landing page")
+        await verify(view, """
+        (() => {
+          const controls = [...document.querySelectorAll('main.welcome .display-choice')];
+          return controls.length===3 && controls.every(wrapper => {
+            const el=wrapper.querySelector('select'), icon=wrapper.querySelector('svg');
+            if (!el || !icon || !el.selectedOptions[0]?.textContent || el.clientWidth<40) return false;
+            const style=getComputedStyle(el);
+            if (getComputedStyle(icon).display==='none') return true;
+            const label=el.getBoundingClientRect().left + parseFloat(style.paddingInlineStart);
+            return style.appearance==='base-select' && label-icon.getBoundingClientRect().right>=4;
+          });
+        })()
+        """, "readable language, theme and view controls")
         await capture(view, "welcome")
         await verify(view, """
         (() => {
