@@ -1,11 +1,11 @@
-#if MAC_INTERNAL
-import AppKit
+#if MAC_INTERNAL || (DEBUG && os(iOS) && targetEnvironment(simulator))
+import Foundation
 import WebKit
 
-/// Read-only checks on public pages, using the actual sandboxed app installed from the internal DMG.
+/// Read-only checks on public pages, on the internal Mac build or a debug iPhone Simulator.
 /// Never accept an arbitrary URL or JavaScript from the command line.
 @MainActor
-enum MacSmoke {
+enum AppleSmoke {
     static let enabled = CommandLine.arguments.contains("--smoke-test")
 
     static func isolate(_ config: WKWebViewConfiguration) {
@@ -21,9 +21,21 @@ enum MacSmoke {
             source: preventAudio, injectionTime: .atDocumentStart, forMainFrameOnly: false))
     }
 
+    #if os(iOS)
+    private static func result(_ status: String) {
+        let marker = FileManager.default.temporaryDirectory.appendingPathComponent("apple-smoke")
+        try? Data(status.utf8).write(to: marker, options: .atomic)
+    }
+    #endif
+
     private static func check(_ passed: Bool, _ name: String) {
         print(passed ? "PASS" : "FAIL", name)
-        if !passed { exit(1) }
+        if !passed {
+            #if os(iOS)
+            result("Failed " + name)
+            #endif
+            exit(1)
+        }
     }
 
     private static func rendered(_ browser: Browser, _ selector: String) async -> Bool {
@@ -62,7 +74,18 @@ enum MacSmoke {
               !site.permitsCapture(mainFrame: true, scheme: "https", host: site.host,
                                    port: 443, page: site.home), "device permission boundaries")
         browser.reload()
-        check(await rendered(browser, ".welcome-join"), "Mac landing page")
+        check(await rendered(browser, ".welcome-join"), "landing page")
+        // Exercise the native resume hint on the real page, without exposing a native message handler.
+        let armed = try? await view.evaluateJavaScript("""
+            window.addEventListener('tw:active', () => { window.twTestActive = true }, {once:true});
+            true
+            """) as? Bool
+        browser.recoverHouse()
+        let dormant = try? await view.evaluateJavaScript("window.twTestActive !== true") as? Bool
+        check(dormant == true, "no device recovery outside a house")
+        browser.becameActive()
+        let resumed = try? await view.evaluateJavaScript("window.twTestActive === true") as? Bool
+        check(armed == true && resumed == true, "activation event")
         browser.open(site.home.appendingPathComponent("privacy"))
         check(await rendered(browser, "main.privacy h1"), "privacy page")
         browser.open(site.home.appendingPathComponent("updates"))
@@ -79,8 +102,12 @@ enum MacSmoke {
         check(await rendered(browser, ".welcome-join"), "return home")
         check(view.microphoneCaptureState == .none && view.cameraCaptureState == .none &&
               !browser.shouldConfirmLeaving, "no device capture")
+        #if os(iOS)
+        result("passed")
+        #else
         print("TangWong Mac smoke passed")
         exit(0)
+        #endif
     }
 }
 #endif

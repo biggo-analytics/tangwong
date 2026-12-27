@@ -1,6 +1,6 @@
 name: Apple
 
-# The native clients use the hosted web UI. No art checkout, signing key or production access is needed.
+# The native clients use the hosted web UI. Tests read public pages without accounts or signing secrets.
 on:
   pull_request:
     paths:
@@ -32,13 +32,14 @@ concurrency:
 
 jobs:
   apple:
-    runs-on: macos-15
-    timeout-minutes: 20
+    runs-on: macos-26
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Verify app metadata and shared scheme
+        id: metadata
         run: |
           python3 scripts/check-apple.py
           xcodebuild -version
@@ -51,7 +52,11 @@ jobs:
           bundle="$RUNNER_TEMP/mac/Build/Products/Debug/TangWong.app/Contents"
           test -f "$bundle/Resources/LocalProbe.html"
           test "$(plutil -extract TangWongHost raw "$bundle/Info.plist")" = apple-ci.invalid
+      - name: Exercise the Mac app on public pages with playback and capture off
+        if: ${{ !cancelled() && steps.metadata.outcome == 'success' }}
+        run: bash scripts/macos/ci-smoke.sh
       - name: Build for iPhone Simulator
+        if: ${{ !cancelled() && steps.metadata.outcome == 'success' }}
         working-directory: apps/apple
         run: |
           xcodebuild -project TangWong.xcodeproj -scheme TangWong -configuration Release \
@@ -60,20 +65,17 @@ jobs:
           bundle="$RUNNER_TEMP/ios/Build/Products/Release-iphonesimulator/TangWong.app"
           test -f "$bundle/Info.plist"
           test ! -e "$bundle/LocalProbe.html"
-      - name: Build the unsigned iPhone device target
-        run: |
-          xcodebuild -project apps/apple/TangWong.xcodeproj -scheme TangWong -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/device" \
-            CODE_SIGNING_ALLOWED=NO build
-          app="$RUNNER_TEMP/device/Build/Products/Release-iphoneos/TangWong.app"
-          test -s "$app/TangWong"
-          test ! -e "$app/LocalProbe.html"
-          test "$(plutil -extract TangWongHost raw "$app/Info.plist")" = tangwong.biggo-analytics.dev
-      - name: Launch the offline WebKit probe in iPhone Simulator
+      - name: Archive and inspect the unsigned iPhone Release
+        if: ${{ !cancelled() && steps.metadata.outcome == 'success' }}
+        run: bash scripts/ios/archive.sh
+      - name: Exercise offline and live WebKit in iPhone Simulator with playback and capture off
+        if: ${{ !cancelled() && steps.metadata.outcome == 'success' }}
         run: bash scripts/ios/simulator-smoke.sh
       - name: Verify both architectures, signed entitlements and mounted disk image
+        if: ${{ !cancelled() && steps.metadata.outcome == 'success' }}
         run: bash scripts/macos/package.sh internal
       - name: Verify the updater with disposable keys
+        if: ${{ !cancelled() && steps.metadata.outcome == 'success' }}
         run: bash scripts/macos/package.sh rehearsal
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         # Public repositories must not distribute the ad-hoc test build.

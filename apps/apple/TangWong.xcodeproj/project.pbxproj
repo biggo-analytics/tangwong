@@ -11,6 +11,7 @@
 		A10000000000000000000003 /* Site.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000003 /* Site.swift */; };
 		A10000000000000000000004 /* AppleLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000004 /* AppleLogin.swift */; };
 		A10000000000000000000010 /* DeviceReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000010 /* DeviceReminders.swift */; };
+		A10000000000000000000011 /* AppleSmoke.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000011 /* AppleSmoke.swift */; };
 		A10000000000000000000005 /* Attachment.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000005 /* Attachment.swift */; };
 		A10000000000000000000006 /* LocalProbe.html in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000006 /* LocalProbe.html */; };
 		A20000000000000000000001 /* SiteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000001 /* SiteTests.swift */; };
@@ -24,6 +25,7 @@
 		B10000000000000000000003 /* Site.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Site.swift; sourceTree = "<group>"; };
 		B10000000000000000000004 /* AppleLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleLogin.swift; sourceTree = "<group>"; };
 		B10000000000000000000010 /* DeviceReminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceReminders.swift; sourceTree = "<group>"; };
+		B10000000000000000000011 /* AppleSmoke.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSmoke.swift; sourceTree = "<group>"; };
 		B10000000000000000000005 /* Attachment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Attachment.swift; sourceTree = "<group>"; };
 		B10000000000000000000006 /* LocalProbe.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = LocalProbe.html; sourceTree = "<group>"; };
 		B10000000000000000000007 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -57,6 +59,7 @@
 				B10000000000000000000003 /* Site.swift */,
 				B10000000000000000000004 /* AppleLogin.swift */,
 				B10000000000000000000010 /* DeviceReminders.swift */,
+				B10000000000000000000011 /* AppleSmoke.swift */,
 				B10000000000000000000005 /* Attachment.swift */,
 				B10000000000000000000006 /* LocalProbe.html */,
 				B10000000000000000000007 /* Info.plist */,
@@ -144,6 +147,7 @@
 				A10000000000000000000003 /* Site.swift in Sources */,
 				A10000000000000000000004 /* AppleLogin.swift in Sources */,
 				A10000000000000000000010 /* DeviceReminders.swift in Sources */,
+				A10000000000000000000011 /* AppleSmoke.swift in Sources */,
 				A10000000000000000000005 /* Attachment.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
