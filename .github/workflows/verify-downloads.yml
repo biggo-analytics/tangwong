@@ -41,7 +41,7 @@ jobs:
           const url = 'https://tangwong.biggo-analytics-tech.workers.dev/';
           const health = await (await fetch(url+'api/health')).json();
           expect(health.ok).toBeTruthy();
-          expect(health.version.tag).toBe('56cb89c1480f08f50e52a45bf2a78eb0a6f55179');
+          expect(health.version.tag).toBe('4b2f7df184e0707384c480d5b0ecff4ba6664ab5');
           const browser = await chromium.launch({args:['--mute-audio']});
           const out = process.env.RUNNER_TEMP + '/download-review';
           mkdirSync(out);
@@ -161,6 +161,16 @@ jobs:
                 await expect(start).toBeVisible({timeout:30000});
                 await expect(app.locator('.app-jump,#downloads')).toHaveCount(0);
                 await app.evaluate(()=>document.fonts.ready);
+                const labels=app.locator('main.welcome .display-choice');
+                await expect(labels).toHaveCount(3);
+                expect(await labels.evaluateAll(choices=>choices.every(choice=>{
+                  const icon=choice.querySelector('svg'),select=choice.querySelector('select');
+                  if(!icon || !select || select.clientWidth<40 || !select.selectedOptions[0]?.textContent) return false;
+                  if(getComputedStyle(icon).display==='none') return true;
+                  const style=getComputedStyle(select);
+                  return style.appearance==='base-select' && select.getBoundingClientRect().x + parseFloat(style.paddingInlineStart) - icon.getBoundingClientRect().right >= 4;
+                }))).toBe(true);
+                console.log(client,'readable language, theme and view menu labels');
                 const accessible=async()=> {
                   await expect.poll(()=>field.evaluate(el=>{
                     const r=el.getBoundingClientRect();
@@ -170,6 +180,25 @@ jobs:
                 if (mobile) await start.tap(); else await start.click();
                 await accessible();
                 await field.fill('TW-DRAFT');
+                if(mobile) {
+                  const keyboardHeight=client.startsWith('iPhone')?350:292;
+                  const visibleField=async () => {
+                    await expect(field).toBeFocused();
+                    await expect(field).toHaveValue('TW-DRAFT');
+                    await expect.poll(()=>field.evaluate(el=>{
+                      const r=el.getBoundingClientRect();
+                      return r.top>=0 && r.bottom<=Math.min(window.innerHeight,window.visualViewport?.height || window.innerHeight);
+                    })).toBe(true);
+                    await accessible();
+                  };
+                  await expect.poll(()=>field.evaluate(el=>el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(keyboardHeight);
+                  await app.setViewportSize({width:w,height:keyboardHeight});
+                  await visibleField();
+                  await app.screenshot({animations:'disabled',path:out+'/keyboard-'+w+'.png'});
+                  await app.setViewportSize({width:w,height:h});
+                  await visibleField();
+                  console.log(client,'keyboard resize and dismissal preserve the entire editable field and draft');
+                }
                 await field.blur();
                 for (const [width,height] of [[h,w],[w,h]]) {
                   await app.setViewportSize({width,height});
