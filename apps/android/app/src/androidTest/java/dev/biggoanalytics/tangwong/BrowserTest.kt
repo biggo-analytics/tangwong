@@ -62,7 +62,7 @@ class BrowserTest {
             val previewWindow = android.view.WindowManager.LayoutParams.FLAG_SECURE
             try {
                 app.onActivity { activity ->
-                    check(Uri.parse(requireNotNull(find(activity.window.decorView)).url).host == "tangwong.biggo-analytics-tech.workers.dev")
+                    check(Uri.parse(requireNotNull(find(activity.window.decorView)).url).host == BuildConfig.HOST)
                     activity.window.clearFlags(previewWindow)
                 }
                 until("Emulator public preview ready") {
@@ -71,33 +71,14 @@ class BrowserTest {
                     first.recycle()
                     painted
                 }
-                val dimensions = CountDownLatch(1)
-                app.onActivity { activity ->
-                    val web = requireNotNull(find(activity.window.decorView))
-                    android.util.Log.i("StoreViews", "Measured native ${web.width} ${web.height} ${web.resources.displayMetrics.density}")
-                    web.evaluateJavascript("""
+                until("Visible Android app without any injected layout adjustments") {
+                    script(app, """
                         (() => {
-                            const sizes = () => {
-                              const node = document.documentElement;
-                              const style = getComputedStyle(node);
-                              return [innerWidth,innerHeight,visualViewport.height,visualViewport.scale,node.clientHeight,style.getPropertyValue('--app-height'),
-                                ...['body','#root','.welcome'].map(k=>{const el=document.querySelector(k);return [k,el.clientHeight,getComputedStyle(el).height]})];
-                            };
-                            const first = sizes();
-                            const steps = [first];
-                            for(const value of ['100vh','100%',innerHeight+'px']) {
-                              if (document.querySelector('.welcome').clientHeight > 0) break;
-                              document.documentElement.style.setProperty('--app-height',value);
-                              steps.push(sizes());
-                            }
-                            return steps;
+                            const page = document.querySelector('.welcome');
+                            return innerHeight > 0 && Math.abs(page.clientHeight - innerHeight) < 2;
                         })()
-                    """.trimIndent()) { result ->
-                        android.util.Log.i("StoreViews", "Web metrics $result")
-                        dimensions.countDown()
-                    }
+                    """.trimIndent())
                 }
-                assertTrue(dimensions.await(10,TimeUnit.SECONDS))
                 var lastFrame = 0
                 for ((name, selector) in screens) {
                     until("Load $name") {
@@ -117,7 +98,7 @@ class BrowserTest {
                     val rendered = CountDownLatch(1)
                     app.onActivity { activity ->
                         val web = requireNotNull(find(activity.window.decorView))
-                        check(Uri.parse(web.url).host == "tangwong.biggo-analytics-tech.workers.dev")
+                        check(Uri.parse(web.url).host == BuildConfig.HOST)
                         web.postVisualStateCallback(1, object : WebView.VisualStateCallback() {
                             override fun onComplete(requestId: Long) {
                                 web.postOnAnimation { rendered.countDown() }
@@ -156,7 +137,8 @@ class BrowserTest {
                                 hash = 31 * hash + pixel
                             }
                         }
-                        stable = if (hash == previous && hash != lastFrame) stable + 1 else 0
+                        // The avatar is animated, so require full color frames without freezing the app.
+                        stable = if (colors.size > 110 && (name == "avatar" || hash == previous) && hash != lastFrame) stable + 1 else 0
                         previous = hash
                         if (stable >= 6) {
                             android.util.Log.i("StoreViews", "$name colors: ${colors.size}")
@@ -176,7 +158,7 @@ class BrowserTest {
                     it.window.addFlags(previewWindow)
                 }
             }
-            assertTrue(script(app, "window.scrollTo({top:0,behavior:'instant'});true"))
+            assertTrue(script(app, "document.querySelector('.welcome').scrollTop=0;true"))
             app.onActivity { activity ->
                 val web = requireNotNull(find(activity.window.decorView))
                 assertFalse(web.settings.allowFileAccess)
