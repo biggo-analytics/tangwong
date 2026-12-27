@@ -64,7 +64,7 @@ import { BellPanel } from './BellPanel';
 import { BoardModal } from './Board';
 import { BoardSetCard } from './BoardSetCard';
 import { CallOverlay, CamStage, camPick, ScreenStage } from './Call';
-import { ConfirmButton, Icon, Modal, Portrait } from './common';
+import { ConfirmButton, Icon, Modal, type Panel, PanelContext, Portrait } from './common';
 import type { DecorHooks } from './Decorate';
 import { DecorUndoBar, MoveBar } from './DecorBars';
 import { DeskInbox, DeskNote } from './DeskNote';
@@ -186,7 +186,27 @@ type ModalName =
   | 'report'
   | 'help'
   | 'volume'
+  | 'meet'
   | null;
+
+/** The five nav buttons. A group's sections share one full-screen panel with a switch in its bar. */
+const GROUPS = [
+  { title: 'เล่น', icon: 'cards', tabs: ['gallery', 'league', 'activities'] },
+  { title: 'นัด', icon: 'calendar', tabs: ['meet', 'sched'] },
+  { title: 'งาน', icon: 'check', tabs: ['tasks', 'board'] },
+  { title: 'สมาชิก', icon: 'friends', tabs: ['members'] },
+] as const;
+const SECTIONS = {
+  gallery: ['วงเกม', 'cards'],
+  league: ['ลีก', 'trophy'],
+  activities: ['กิจกรรม', 'star'],
+  sched: ['นัดวง', 'calendar'],
+  meet: ['ประชุม', 'meet'],
+  tasks: ['งาน', 'check'],
+  board: ['บอร์ด', 'note'],
+  members: ['สมาชิก', 'friends'],
+} as const;
+type Section = keyof typeof SECTIONS;
 
 /** Fetch the relay passwords again this often (the house hands out ones that last 12 hours). */
 const ICE_REFRESH_MS = 2 * 3600_000;
@@ -468,6 +488,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const rulesOpen = useSignal(false);
   const modal = useSignal<ModalName>(null);
   const activityTab = useSignal('');
+  const panelSwitched = useRef(false);
   const openActivity = (tab: string) => {
     sideOpen.value = false;
     modal.value = null;
@@ -1874,6 +1895,7 @@ function HouseShell({ view }: { view: HouseView }) {
     const w = worldRef.current;
     if (!w) return;
     if (house.status.value !== 'open') return toast('กำลังเชื่อมต่อบ้าน รอสักครู่');
+    if (modal.peek() === 'meet') modal.value = null;
     w.visitLevel(null);
     const inside = w.zone.value.id === zoneId;
     if (houseDisplay.peek() === 'simple') mode = 'room';
@@ -2007,7 +2029,7 @@ function HouseShell({ view }: { view: HouseView }) {
   );
 
   /** One row of the room list: the meeting room, a built room, a game table, or a spot of the first house. */
-  const renderRoom = (zid: string) => {
+  const renderRoom = (zid: string, join = false) => {
     const people = byRoom.get(zid);
     const list = people ? roomPeople(zid, people) : null;
     if (zid === MEET_ZONE && A.MAP.meet)
@@ -2023,8 +2045,10 @@ function HouseShell({ view }: { view: HouseView }) {
             onLock={(on) => lockMeeting(on, MEET_ZONE)}
             onKnock={() => {
               sideOpen.value = false;
+              if (join) modal.value = null;
               knockMeeting(house);
             }}
+            join={join}
           >
             {list}
           </MeetCard>
@@ -2045,8 +2069,10 @@ function HouseShell({ view }: { view: HouseView }) {
             onLock={(on) => lockMeeting(on, zid)}
             onKnock={() => {
               sideOpen.value = false;
+              if (join) modal.value = null;
               knockMeeting(house, zid);
             }}
+            join={join}
           >
             {list}
           </MeetCard>
@@ -2331,28 +2357,84 @@ function HouseShell({ view }: { view: HouseView }) {
   const playing =
     [...spots.flatMap((s) => s.tables), ...partyTables].filter((t) => t.players.length > 0).length +
     (drawers.length ? 1 : 0);
-  const galleryButton = (cls: string) => (
-    <button
-      type="button"
-      class={`${cls}${modal.value === 'gallery' ? ' on' : ''}`}
-      aria-haspopup="dialog"
-      aria-expanded={modal.value === 'gallery'}
-      aria-label={playing > 0 ? `วงเกม ${playing} วงมีคนเล่น` : 'วงเกม'}
-      onKeyDown={(e) => {
-        // Activate this button without also starting push-to-talk or opening the map chat.
-        if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation();
-      }}
-      onClick={() => (modal.value = 'gallery')}
-    >
-      <Icon name="cards" />
-      <small>วงเกม</small>
-      {playing > 0 && <i class="nbadge ok">{playing}</i>}
-    </button>
-  );
   const offline = members.value.filter((m) => m.uid !== self.uid && !ents.some((e) => e.uid === m.uid));
   const myPid = ensurePerson(self.uid, self.name, self.look);
   const journalMember = house.journal.value && members.value.find((member) => member.uid === self.uid);
   const loanOffers = myLoans.value?.house === view.id ? offersFor(self.uid, myLoans.value.list).length : 0;
+
+  /** The section on screen, if it belongs to a nav group. */
+  const section: Section | null = activityTab.value
+    ? activityTab.value === 'seasons'
+      ? null
+      : 'activities'
+    : modal.value === 'drawguess'
+      ? 'board'
+      : modal.value !== null && modal.value in SECTIONS
+        ? (modal.value as Section)
+        : null;
+  const group = GROUPS.find((g) => section && (g.tabs as readonly Section[]).includes(section));
+  const openSection = (id: Section) => {
+    if (id === 'activities') return openActivity('catalog');
+    // the gallery leaves the phone's drawer open, so closing it comes back to the menu
+    if (id !== 'gallery') sideOpen.value = false;
+    activityTab.value = '';
+    modal.value = id;
+  };
+  const panel: Panel | null =
+    group && section
+      ? {
+          title: group.title,
+          tab: section,
+          tabs: group.tabs
+            .filter((id) => id !== 'meet' || firstMeet)
+            .map((id) => ({
+              id,
+              label: SECTIONS[id][0],
+              icon: SECTIONS[id][1],
+              badge: id === 'gallery' ? playing : id === 'league' ? loanOffers : 0,
+              ok: id === 'gallery',
+            })),
+          switched: panelSwitched.current,
+          pick: (id) => {
+            panelSwitched.current = true;
+            openSection(id as Section);
+          },
+        }
+      : null;
+  const navButtons = (cls: string) =>
+    GROUPS.map((g) => {
+      // a house with no meeting room has no ประชุม tab, so นัด opens on นัดวง
+      const first = g.tabs.find((id) => id !== 'meet' || firstMeet) as Section;
+      const on = group === g;
+      const notes =
+        g.title === 'เล่น'
+          ? [playing > 0 && `${playing} วงมีคนเล่น`, loanOffers > 0 && `คำขอยืมชิป ${loanOffers}`].filter(Boolean)
+          : [];
+      return (
+        <button
+          type="button"
+          key={g.title}
+          class={`${cls}${on ? ' on' : ''}${g.title === 'เล่น' ? ' nav-play' : ''}`}
+          aria-haspopup="dialog"
+          aria-expanded={on}
+          data-tour={g.title === 'เล่น' ? 'activities' : undefined}
+          aria-label={[g.title, ...notes].join(' ')}
+          onKeyDown={(e) => {
+            // Activate this button without also starting push-to-talk or opening the map chat.
+            if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation();
+          }}
+          onClick={() => {
+            panelSwitched.current = false;
+            openSection(first);
+          }}
+        >
+          <Icon name={g.icon} />
+          <small>{g.title}</small>
+          {g.title === 'เล่น' && playing > 0 && <i class="nbadge ok">{playing}</i>}
+          {g.title === 'เล่น' && loanOffers > 0 && <i class="nbadge">{loanOffers}</i>}
+        </button>
+      );
+    });
 
   const launch = (className: string) => (
     <button type="button" class={className} aria-label="กิจกรรมในบ้าน" onClick={() => openActivity('catalog')}>
@@ -2396,35 +2478,7 @@ function HouseShell({ view }: { view: HouseView }) {
               <Icon name="house" />
               <small>ห้อง</small>
             </button>
-            {galleryButton('rail-btn')}
-            {launch('rail-btn')}
-            <button type="button" class="rail-btn" onClick={() => (modal.value = 'sched')}>
-              <Icon name="calendar" />
-              <small>นัดวง</small>
-            </button>
-            <button type="button" class="rail-btn" onClick={() => (modal.value = 'league')}>
-              <Icon name="trophy" />
-              <small>ลีก</small>
-              {loanOffers > 0 && <i class="nbadge">{loanOffers}</i>}
-            </button>
-            <button type="button" class="rail-btn" onClick={() => (modal.value = 'board')}>
-              <Icon name="note" />
-              <small>บอร์ด</small>
-            </button>
-            <button type="button" class="rail-btn" onClick={() => (modal.value = 'tasks')}>
-              <Icon name="check" />
-              <small>งาน</small>
-            </button>
-            {firstMeet && (
-              <button type="button" class="rail-btn" onClick={() => enterMeeting(undefined, firstMeet)}>
-                <Icon name="meet" />
-                <small>ประชุม</small>
-              </button>
-            )}
-            <button type="button" class="rail-btn" onClick={() => (modal.value = 'members')}>
-              <Icon name="friends" />
-              <small>สมาชิก</small>
-            </button>
+            {navButtons('rail-btn')}
             {sideFold.value && (
               <button
                 type="button"
@@ -2507,29 +2561,7 @@ function HouseShell({ view }: { view: HouseView }) {
                 <Icon name="house" />
                 <small>ห้อง</small>
               </button>
-              {galleryButton('')}
-              {(
-                [
-                  ['sched', 'calendar', 'นัดวง'],
-                  ['league', 'trophy', 'ลีก'],
-                  ['board', 'note', 'บอร์ด'],
-                  ['tasks', 'check', 'งาน'],
-                  ['members', 'friends', 'สมาชิก'],
-                ] as const
-              ).map(([m, icon, label]) => (
-                <button
-                  type="button"
-                  key={m}
-                  onClick={() => {
-                    sideOpen.value = false;
-                    modal.value = m;
-                  }}
-                >
-                  <Icon name={icon} />
-                  <small>{label}</small>
-                  {m === 'league' && loanOffers > 0 && <i class="nbadge">{loanOffers}</i>}
-                </button>
-              ))}
+              {navButtons('')}
             </nav>
             <div class="side-scroll" ref={sideRef}>
               <NextEvent house={house} onOpen={() => (modal.value = 'sched')} />
@@ -2574,7 +2606,7 @@ function HouseShell({ view }: { view: HouseView }) {
               {sections.map((sec) => (
                 <Fragment key={sec.key}>
                   {sec.title && <h3 class="room-grp">{sec.title}</h3>}
-                  {sec.zones.map(renderRoom)}
+                  {sec.zones.map((zid) => renderRoom(zid))}
                 </Fragment>
               ))}
               {offline.length > 0 && (
@@ -3655,168 +3687,179 @@ function HouseShell({ view }: { view: HouseView }) {
         table={tablesLive.find((t) => t.table === table.value) ?? null}
         canEdit={house.can('tables')}
       />
-      {modal.value === 'gallery' && (
-        <GameGallery
-          spots={spots}
-          party={partyTables}
-          canCreate={house.can('tables')}
-          drawers={drawers}
-          onClose={() => (modal.value = null)}
-          onNew={() => {
-            sideOpen.value = false;
-            modal.value = 'games';
-          }}
-          onEnter={(t) => {
-            modal.value = null;
-            enter(t);
-          }}
-          onPlay={(id) => {
-            sideOpen.value = false;
-            modal.value = null;
-            openGame(id);
-          }}
-          onSpot={(act) => {
-            sideOpen.value = false;
-            modal.value = null;
-            openSpot(act);
-          }}
-          onBoard={() => {
-            sideOpen.value = false;
-            modal.value = 'drawguess';
-          }}
-        />
-      )}
-      <GamesModal
-        open={modal.value === 'games'}
-        onClose={() => (modal.value = null)}
-        tables={tablesLive}
-        decor={decorList}
-        drawers={drawers}
-        onPlay={openGame}
-        onBoard={() => (modal.value = 'board')}
-      />
-      {activityTab.value === 'seasons' ? (
-        <FestivalPanel house={house} quiet={quiet} close={() => (activityTab.value = '')} />
-      ) : (
-        activityTab.value && (
-          <Activities
-            tab={activityTab.value}
-            openTab={openActivity}
-            close={() => {
-              activityTab.value = '';
+      <PanelContext.Provider value={panel}>
+        {modal.value === 'gallery' && (
+          <GameGallery
+            spots={spots}
+            party={partyTables}
+            canCreate={house.can('tables')}
+            drawers={drawers}
+            onClose={() => (modal.value = null)}
+            onNew={() => {
+              sideOpen.value = false;
+              modal.value = 'games';
             }}
-            house={house}
-            zone={zone.id}
-            members={members.value}
-            talk={askTalk}
-            enterTable={enterTable}
-            travel={travel}
-            enter={(id) => enterMeeting('online', id)}
-            furnish={(id) => {
-              travel('ground');
-              goRoom(id);
-              setDecorOpen(true);
+            onEnter={(t) => {
+              modal.value = null;
+              enter(t);
+            }}
+            onPlay={(id) => {
+              sideOpen.value = false;
+              modal.value = null;
+              openGame(id);
+            }}
+            onSpot={(act) => {
+              sideOpen.value = false;
+              modal.value = null;
+              openSpot(act);
+            }}
+            onBoard={() => {
+              sideOpen.value = false;
+              modal.value = 'drawguess';
             }}
           />
-        )
-      )}
-      <ScheduleModal open={modal.value === 'sched'} house={house} onClose={() => (modal.value = null)} />
-      {buildOpen && world && (
-        <BuildPanel
-          world={world}
-          house={house}
-          onClose={() => setBuildOpen(false)}
-          myUid={self.uid}
-          members={members.value}
+        )}
+        <GamesModal
+          open={modal.value === 'games'}
+          onClose={() => (modal.value = null)}
+          tables={tablesLive}
+          decor={decorList}
+          drawers={drawers}
+          onPlay={openGame}
+          onBoard={() => (modal.value = 'board')}
         />
-      )}
-      {decorOpen && world && (
-        <>
-          <DecorPanel world={world} hooks={decorHooks} onClose={() => setDecorOpen(false)} />
-          <DecorToolbar house={house} world={world} />
-        </>
-      )}
-      <Modal
-        open={profileOpen.value}
-        onClose={() => (profileOpen.value = false)}
-        icon="gear"
-        title="แต่งตัวละคร"
-        size="sm"
-      >
-        <ProfileForm
-          title="ชื่อและหน้าตา"
-          onDone={() => {
-            profileOpen.value = false;
-            // the house reads your name and look when you connect: reconnect so everyone sees the new one
-            house.wake(Number.POSITIVE_INFINITY);
-            toast('ทุกคนในบ้านเห็นตัวละครใหม่แล้ว');
+        {activityTab.value === 'seasons' ? (
+          <FestivalPanel house={house} quiet={quiet} close={() => (activityTab.value = '')} />
+        ) : (
+          activityTab.value && (
+            <Activities
+              tab={activityTab.value}
+              openTab={openActivity}
+              close={() => {
+                activityTab.value = '';
+              }}
+              house={house}
+              zone={zone.id}
+              members={members.value}
+              talk={askTalk}
+              enterTable={enterTable}
+              travel={travel}
+              enter={(id) => enterMeeting('online', id)}
+              furnish={(id) => {
+                travel('ground');
+                goRoom(id);
+                setDecorOpen(true);
+              }}
+            />
+          )
+        )}
+        <ScheduleModal open={modal.value === 'sched'} house={house} onClose={() => (modal.value = null)} />
+        {buildOpen && world && (
+          <BuildPanel
+            world={world}
+            house={house}
+            onClose={() => setBuildOpen(false)}
+            myUid={self.uid}
+            members={members.value}
+          />
+        )}
+        {decorOpen && world && (
+          <>
+            <DecorPanel world={world} hooks={decorHooks} onClose={() => setDecorOpen(false)} />
+            <DecorToolbar house={house} world={world} />
+          </>
+        )}
+        <Modal
+          open={profileOpen.value}
+          onClose={() => (profileOpen.value = false)}
+          icon="gear"
+          title="แต่งตัวละคร"
+          size="sm"
+        >
+          <ProfileForm
+            title="ชื่อและหน้าตา"
+            onDone={() => {
+              profileOpen.value = false;
+              // the house reads your name and look when you connect: reconnect so everyone sees the new one
+              house.wake(Number.POSITIVE_INFINITY);
+              toast('ทุกคนในบ้านเห็นตัวละครใหม่แล้ว');
+            }}
+          />
+        </Modal>
+        <TablesModal
+          open={modal.value === 'tables'}
+          houseId={view.id}
+          tables={tablesLive}
+          onClose={() => (modal.value = null)}
+        />
+        <TablePicker game={pick.value} tables={lawnTables} onPick={enter} onClose={() => (pick.value = null)} />
+        <SpotPicker
+          games={spotPick.value ? gamesAtSpot(spotPick.value) : null}
+          tables={lawnTables}
+          onPick={(g) => {
+            spotPick.value = null;
+            openGame(g);
           }}
+          onClose={() => (spotPick.value = null)}
         />
-      </Modal>
-      <TablesModal
-        open={modal.value === 'tables'}
-        houseId={view.id}
-        tables={tablesLive}
-        onClose={() => (modal.value = null)}
-      />
-      <TablePicker game={pick.value} tables={lawnTables} onPick={enter} onClose={() => (pick.value = null)} />
-      <SpotPicker
-        games={spotPick.value ? gamesAtSpot(spotPick.value) : null}
-        tables={lawnTables}
-        onPick={(g) => {
-          spotPick.value = null;
-          openGame(g);
-        }}
-        onClose={() => (spotPick.value = null)}
-      />
-      <LeagueModal
-        open={modal.value === 'league'}
-        houseId={view.id}
-        houseName={view.name}
-        members={members.value}
-        onClose={() => (modal.value = null)}
-        onChips={refreshChips}
-      />
-      <TableContext.Provider value={{ house, voice: tableVoice }}>
-        <BoardModal
-          open={modal.value === 'board' || modal.value === 'drawguess'}
-          initial={modal.value === 'drawguess' ? 'dg' : 'notes'}
-          house={house}
+        <LeagueModal
+          open={modal.value === 'league'}
+          houseId={view.id}
+          houseName={view.name}
           members={members.value}
           onClose={() => (modal.value = null)}
+          onChips={refreshChips}
         />
-      </TableContext.Provider>
-      {modal.value === 'tasks' && (
-        <TaskBoards open onClose={() => (modal.value = null)} house={house} members={members.value} />
-      )}
-      <InviteModal
-        open={modal.value === 'invite'}
-        houseId={view.id}
-        houseName={view.name}
-        onClose={() => (modal.value = null)}
-      />
-      {modal.value === 'journal' && house.journal.value && journalMember && (
-        <JournalModal
-          house={house}
-          journal={house.journal.value}
-          member={journalMember}
-          alone={members.value.length === 1}
-          onVisit={(page) => (modal.value = page)}
+        <TableContext.Provider value={{ house, voice: tableVoice }}>
+          <BoardModal
+            open={modal.value === 'board' || modal.value === 'drawguess'}
+            initial={modal.value === 'drawguess' ? 'dg' : 'notes'}
+            house={house}
+            members={members.value}
+            onClose={() => (modal.value = null)}
+          />
+        </TableContext.Provider>
+        {modal.value === 'tasks' && (
+          <TaskBoards open onClose={() => (modal.value = null)} house={house} members={members.value} />
+        )}
+        <InviteModal
+          open={modal.value === 'invite'}
+          houseId={view.id}
+          houseName={view.name}
           onClose={() => (modal.value = null)}
         />
-      )}
-      <MembersModal
-        house={house}
-        open={modal.value === 'members'}
-        houseId={view.id}
-        houseName={house.house.value?.name ?? view.name}
-        members={members.value}
-        role={role}
-        online={new Set(ents.map((e) => e.uid))}
-        onJournal={() => (modal.value = 'journal')}
-        onClose={() => (modal.value = null)}
-        onChanged={refreshMembers}
-      />
+        {modal.value === 'journal' && house.journal.value && journalMember && (
+          <JournalModal
+            house={house}
+            journal={house.journal.value}
+            member={journalMember}
+            alone={members.value.length === 1}
+            onVisit={(page) => (modal.value = page)}
+            onClose={() => (modal.value = null)}
+          />
+        )}
+        <MembersModal
+          house={house}
+          open={modal.value === 'members'}
+          houseId={view.id}
+          houseName={house.house.value?.name ?? view.name}
+          members={members.value}
+          role={role}
+          online={new Set(ents.map((e) => e.uid))}
+          onJournal={() => (modal.value = 'journal')}
+          onClose={() => (modal.value = null)}
+          onChanged={refreshMembers}
+        />
+        <Modal panel open={modal.value === 'meet'} onClose={() => (modal.value = null)} title="ประชุม">
+          {modal.value === 'meet' && (
+            <div class="meet-list">
+              {(A.MAP.meet ? [MEET_ZONE] : [])
+                .concat(layoutNow.rooms.filter((r) => r.meet).map((r) => roomZone(r.id)))
+                .map((zid) => renderRoom(zid, true))}
+            </div>
+          )}
+        </Modal>
+      </PanelContext.Provider>
       {modal.value === 'break' && (
         <BreakModal
           onClose={() => (modal.value = null)}

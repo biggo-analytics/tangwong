@@ -1,5 +1,5 @@
 import { devices, expect, type Page, test } from '@playwright/test';
-import { closePeople, onboard, person, skipScreenShareOnLinuxWebkit, twoInHouse } from './helpers';
+import { closePeople, joinMeeting, onboard, person, skipScreenShareOnLinuxWebkit, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -114,7 +114,7 @@ test('two people in different rooms accept a private call, choose when to send a
 test('a simple view guest must knock and wait for a locked meeting, then joins muted', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านเคาะประตู', undefined, 'v1');
-  await button(a, 'ประชุม').click();
+  await joinMeeting(a);
   const meeting = a.getByRole('region', { name: 'ห้องประชุม', exact: true });
   await meeting.getByRole('button', { name: 'ล็อกห้อง' }).click();
   await simple(b);

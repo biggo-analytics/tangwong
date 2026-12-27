@@ -10,7 +10,7 @@ test('the games dialog shows live table details without replacing rooms or reope
   const { a, b } = await twoInHouse(browser, errors, 'บ้านแท็บข้าง');
   const rail = a.getByRole('navigation', { name: 'เมนูบ้าน', exact: true });
   const roomsBtn = rail.getByRole('button', { name: 'ห้อง', exact: true });
-  const gamesBtn = rail.getByRole('button', { name: /^วงเกม/ });
+  const gamesBtn = rail.getByRole('button', { name: /^เล่น/ });
 
   await expect(roomsBtn).toHaveAttribute('aria-pressed', 'true');
   await expect(gamesBtn).toHaveAttribute('aria-haspopup', 'dialog');
@@ -27,7 +27,7 @@ test('the games dialog shows live table details without replacing rooms or reope
   const create = gallery.getByRole('button', { name: 'ตั้งวงใหม่' });
   await expect(create).toBeVisible();
   // nobody sits yet: no count on the button
-  await expect(gamesBtn).toHaveAccessibleName('วงเกม');
+  await expect(gamesBtn).toHaveAccessibleName('เล่น');
 
   // a friend sits at the table: the count shows 1 and the table lists who sits
   const other = await gamesTab(b);
@@ -39,7 +39,7 @@ test('the games dialog shows live table details without replacing rooms or reope
   await other.locator('article[data-game="pokdeng"]').click({ position: { x: 42, y: 36 } });
   await expect(other).toBeHidden();
   await b.getByRole('button', { name: /นั่งลงเล่น/ }).click();
-  await expect(gamesBtn).toHaveAccessibleName('วงเกม 1 วงมีคนเล่น');
+  await expect(gamesBtn).toHaveAccessibleName('เล่น 1 วงมีคนเล่น');
   await expect(gamesBtn.locator('.nbadge')).toHaveText('1');
   await expect(pok).toContainText('แพรว');
   await expect(pok.locator('.seats')).toContainText('1/6');

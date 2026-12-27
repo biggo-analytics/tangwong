@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, gamesTab, twoInHouse } from './helpers';
+import { closePeople, gamesTab, openSection, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -33,12 +33,12 @@ test('share files in chat and on the board', async ({ browser }) => {
   await b.getByRole('button', { name: 'ปิดแชท' }).click();
 
   // the board lists both; B cannot delete A's file, A can
-  await b.getByRole('button', { name: 'บอร์ด' }).click();
+  await openSection(b, 'งาน', 'บอร์ด');
   await b.getByRole('tab', { name: 'ไฟล์' }).click();
   await expect(b.locator('.flist li')).toHaveCount(2);
   await expect(b.locator('.flist').getByRole('button', { name: 'ลบ' })).toHaveCount(0);
   await a.getByRole('button', { name: 'ปิดแชท' }).click();
-  await a.getByRole('button', { name: 'บอร์ด' }).click();
+  await openSection(a, 'งาน', 'บอร์ด');
   await a.getByRole('tab', { name: 'ไฟล์' }).click();
   const row = a.locator('.flist li', { hasText: 'กติกา.txt' });
   await row.getByRole('button', { name: 'ลบ' }).click();
@@ -57,7 +57,7 @@ test('play a round of draw & guess', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านวาดทายคำ');
   for (const p of [a, b]) {
-    await p.getByRole('button', { name: 'บอร์ด' }).click();
+    await openSection(p, 'งาน', 'บอร์ด');
     await p.getByRole('tab', { name: 'วาดทายคำ' }).click();
     await p.getByRole('dialog').getByRole('button', { name: 'เข้าวง' }).click();
   }

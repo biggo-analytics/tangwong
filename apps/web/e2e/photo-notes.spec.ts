@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, twoInHouse } from './helpers';
+import { closePeople, openSection, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -11,7 +11,7 @@ const PNG = Buffer.from(
 test('a note that is a picture alone, and a comment that is a picture alone', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านโน้ตรูป');
-  await a.getByRole('button', { name: 'บอร์ด' }).click();
+  await openSection(a, 'งาน', 'บอร์ด');
 
   // A attaches a picture and presses แปะโน้ต without typing anything
   await a.locator('.bc-form input[type=file]').setInputFiles({ name: 'ร้าน.png', mimeType: 'image/png', buffer: PNG });
@@ -24,7 +24,7 @@ test('a note that is a picture alone, and a comment that is a picture alone', as
   await expect(a.locator('.bc-drafts li')).toHaveCount(0);
 
   // B sees the picture card, and comments with a picture and no words
-  await b.getByRole('button', { name: 'บอร์ด' }).click();
+  await openSection(b, 'งาน', 'บอร์ด');
   const cardB = b.locator('.bc.photo');
   await expect(cardB.locator('.bc-pics img')).toBeVisible();
   await cardB.getByRole('button', { name: /ความคิดเห็น 0/ }).click();

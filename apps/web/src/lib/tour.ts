@@ -42,7 +42,7 @@ export function tourSteps(touch: boolean): TourStep[] {
     },
     {
       title: 'กิจกรรมในบ้าน',
-      text: 'กดดาวเพื่อเปิดบอร์ด โหวต นัดวง หรือเล่นเกม',
+      text: 'เปิดปุ่มนี้เพื่อเล่นเกม ดูลีก และทำกิจกรรมกับเพื่อนในบ้าน',
       target: 'activities',
     },
   ];

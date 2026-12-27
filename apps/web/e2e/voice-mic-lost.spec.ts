@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, gamesTab, twoInHouse } from './helpers';
+import { closePeople, gamesTab, joinMeeting, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -80,7 +80,7 @@ test('activating games with Space never keys the microphone, including after clo
   await micOn(a);
   const enabled = () => a.evaluate(() => (window as unknown as W).__mics.at(-1)?.enabled);
   await expect.poll(enabled).toBe(false);
-  const launcher = a.getByRole('button', { name: 'วงเกม', exact: true });
+  const launcher = a.getByRole('button', { name: 'เล่น', exact: true });
   const gallery = a.getByRole('dialog', { name: 'วงเกม', exact: true });
   await launcher.focus();
   for (let i = 0; i < 2; i++) {
@@ -159,7 +159,7 @@ test('a busy mic on foreground return resumes sending meeting audio without anot
   test.setTimeout(120_000);
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านไมค์กลับมา', RECORD_MICS);
-  await Promise.all([a, b].map((p) => p.getByRole('button', { name: 'ประชุม', exact: true }).click()));
+  await Promise.all([a, b].map((p) => joinMeeting(p)));
   await hearsMore(b);
   const before = await mics(a);
   await a.evaluate(() => {
@@ -193,7 +193,7 @@ test('online meeting restores listening for Focus, keeps explicit speaker mute, 
   await b.getByRole('dialog', { name: 'ตั้งค่าเสียงและกล้อง' }).getByRole('button', { name: 'ปิด', exact: true }).click();
   const room = (p: Page) => p.getByRole('region', { name: 'ห้องประชุม', exact: true });
   const mic = (p: Page) => room(p).getByRole('button', { name: 'ไมค์', exact: true });
-  await Promise.all([a, b].map((p) => p.getByRole('button', { name: 'ประชุม', exact: true }).click()));
+  await Promise.all([a, b].map((p) => joinMeeting(p)));
   await expect(mic(a)).toHaveAttribute('aria-pressed', 'false');
   await expect(mic(b)).toHaveAttribute('aria-pressed', 'false');
   await mic(a).click();

@@ -1,5 +1,18 @@
 [
   {
+    "id": "house-nav-five",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เมนูบ้านเหลือ 5 ปุ่ม และหน้าต่างเต็มจอ",
+      "ปุ่มเหลือ ห้อง เล่น นัด งาน สมาชิก แต่ละหน้าเปิดเต็มจอและสลับหมวดได้จากแถบด้านบน ส่วนประชุมอยู่ในปุ่มนัด เลือกห้องก่อนแล้วจึงเข้า"
+    ],
+    "en": [
+      "Five house menu buttons, each a full screen",
+      "The menu is now Room, Play, Meet-up, Tasks and Members. Each opens full screen with its sections in the top bar. Meetings are under Meet-up: pick a room, then join."
+    ]
+  },
+  {
     "id": "task-card-v2",
     "day": null,
     "kind": "new",

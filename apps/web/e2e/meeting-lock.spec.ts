@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { closePeople, onboard, openRoomMenu, person, pickRoomItem, twoInHouse } from './helpers';
+import { closePeople, joinMeeting, onboard, openRoomMenu, person, pickRoomItem, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -43,7 +43,7 @@ test('lock the meeting room: people outside knock, someone inside lets them in, 
   const cvC = c.locator('#wc');
 
   // A and B hold an online meeting; B locks the room from its header
-  await a.getByRole('button', { name: 'ประชุม', exact: true }).click();
+  await joinMeeting(a);
   await pickRoomItem(b.locator('.meetcard'), 'ประชุมออนไลน์');
   const roomA = a.getByRole('region', { name: 'ห้องประชุม', exact: true });
   const roomB = b.getByRole('region', { name: 'ห้องประชุม', exact: true });
@@ -69,15 +69,12 @@ test('lock the meeting room: people outside knock, someone inside lets them in, 
   await roomB.getByRole('tab', { name: /แชท/ }).click();
   await expect(roomB.locator('.mchat-list')).toContainText('ล็อกไว้ก่อนนะ');
 
-  // "ประชุม" on the rail does not take C in: the knock card comes up instead
-  await c.getByRole('button', { name: 'ประชุม', exact: true }).click();
-  const bump = c.locator('[data-bump="meet"]');
-  await expect(bump).toContainText('ห้องประชุมล็อกอยู่');
+  // the locked card in นัด → ประชุม does not take C in: it offers to knock
+  await joinMeeting(c);
   await expect(c.getByRole('region', { name: 'ห้องประชุม', exact: true })).toHaveCount(0);
   await expect(cvC).not.toHaveAttribute('data-zone', 'meet');
 
   // C knocks: both people inside get a card over their full-screen meeting, with the knocking sound
-  await bump.getByRole('button', { name: 'เคาะประตู' }).click();
   await expect(c.locator('[data-knocked="wait"][data-door="meet"]')).toContainText('รอคนในห้องประชุมตอบ');
   const knockA = a.locator('[data-meet-knock]');
   const knockB = b.locator('[data-meet-knock]');
@@ -100,6 +97,7 @@ test('lock the meeting room: people outside knock, someone inside lets them in, 
   await roomC.getByRole('button', { name: 'ออกจากห้อง' }).click();
   await expect(roomC).toHaveCount(0);
   await expect(roomA).toContainText('2 คนในห้อง');
+  const bump = c.locator('[data-bump="meet"]');
   await walkUntil(c, 'ArrowRight', bump);
   await c.waitForTimeout(600);
   await expect(cvC).not.toHaveAttribute('data-zone', 'meet');

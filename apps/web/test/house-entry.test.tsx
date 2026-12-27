@@ -102,7 +102,7 @@ it('joins only when membership is missing, then strips the token and welcomes th
 
 it('keeps phone and desktop navigation consistent and returns home without forgetting membership', async () => {
   await open();
-  const games = host.querySelectorAll<HTMLButtonElement>('nav button[aria-label="วงเกม"]');
+  const games = host.querySelectorAll<HTMLButtonElement>('nav button[aria-label="เล่น"]');
   expect(games).toHaveLength(2);
   const stopMedia = vi.spyOn(LocalMedia.prototype, 'stopAll');
   const dialog = () => host.querySelector('[role="dialog"][aria-label="วงเกม"]');

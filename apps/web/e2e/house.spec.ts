@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, gamesTab, onboard, person, playPokRound } from './helpers';
+import { closePeople, gamesTab, onboard, openSection, person, playPokRound } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -52,16 +52,16 @@ test('two friends meet in a house: invite, presence, chat, board, schedule, voic
   await b.getByRole('button', { name: 'ปิดแชท' }).click();
 
   // bulletin board
-  await a.getByRole('button', { name: 'บอร์ด' }).click();
+  await openSection(a, 'งาน', 'บอร์ด');
   await a.getByPlaceholder('เขียนโน้ตแปะบอร์ด').fill('ใครยืมพัดลมไป');
   await a.getByRole('button', { name: 'แปะโน้ต' }).click();
   await a.keyboard.press('Escape');
-  await b.getByRole('button', { name: 'บอร์ด' }).click();
+  await openSection(b, 'งาน', 'บอร์ด');
   await expect(b.locator('.bc').getByText('ใครยืมพัดลมไป')).toBeVisible();
   await b.keyboard.press('Escape');
 
   // schedule: A creates, B sees it in the sidebar and RSVPs
-  await a.getByRole('button', { name: 'นัดวง' }).click();
+  await openSection(a, 'นัด', 'นัดวง');
   await a.getByPlaceholder('เช่น ใครแพ้ล้างจาน').fill('คืนวันศุกร์');
   await a.getByRole('button', { name: 'สร้างนัด' }).click();
   await a.keyboard.press('Escape');
@@ -114,7 +114,7 @@ test('two friends meet in a house: invite, presence, chat, board, schedule, voic
   await b.getByRole('button', { name: 'ลุกจากวง' }).click();
 
   // league and the daily salary
-  await b.getByRole('button', { name: 'ลีก' }).click();
+  await openSection(b, 'เล่น', 'ลีก');
   await expect(b.locator('.ltable')).toContainText('ต้น');
   await b.getByRole('tab', { name: 'ชิปของฉัน' }).click();
   await b.getByRole('button', { name: 'รับเงินเดือนวันนี้ 200 ชิป' }).click();

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, pickRoomItem, twoInHouse } from './helpers';
+import { closePeople, joinMeeting, pickRoomItem, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -24,7 +24,7 @@ test('two teammates hold a daily standup in the meeting room', async ({ browser 
   const { a, b } = await twoInHouse(browser, errors, 'บ้านทีมประชุม');
 
   // A comes in from the rail (the online meeting is the first choice), B from the card; both talk
-  await a.getByRole('button', { name: 'ประชุม', exact: true }).click();
+  await joinMeeting(a);
   const roomA = a.getByRole('region', { name: 'ห้องประชุม', exact: true });
   await expect(roomA).toBeVisible();
   await expect(a.locator('.meetcard')).toContainText('1/8');

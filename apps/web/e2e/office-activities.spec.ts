@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { closePeople, openActivity, twoInHouse } from './helpers';
+import { closePeople, joinMeeting, openActivity, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 const modal = (page: Page) => page.getByRole('dialog', { name: 'กิจกรรมในบ้าน' });
@@ -55,7 +55,7 @@ test('a presenter answers questions on stage and the viewer finds assigned work 
   const { a, b } = await twoInHouse(browser, errors, 'บ้านห้องสัมมนา', undefined, 'v1');
   const room = (page: Page) => page.getByRole('region', { name: 'ห้องประชุม', exact: true });
   for (const p of [a, b]) {
-    await p.getByRole('button', { name: 'ประชุม', exact: true }).click();
+    await joinMeeting(p);
     await room(p).getByRole('tab', { name: 'เวที' }).click();
   }
   await room(a).getByLabel('หัวข้อสัมมนา').fill('คุยเรื่องงาน');

@@ -101,6 +101,7 @@ export function MeetCard({
   onEnter,
   onLock,
   onKnock,
+  join,
   children,
 }: {
   house: HouseSession;
@@ -114,6 +115,8 @@ export function MeetCard({
   onEnter: (mode: MeetMode) => void;
   onLock: (on: boolean) => void;
   onKnock: () => void;
+  /** Show the way in as buttons on the card (the ประชุม panel), not only in the ⋯ menu. */
+  join?: boolean;
   /** The people rows, shown inside the frame. */
   children?: ComponentChildren;
 }) {
@@ -214,6 +217,28 @@ export function MeetCard({
       )}
       {daily && <p class="mc-daily">{daily}</p>}
       {children}
+      {join && (
+        <div class="mc-join">
+          {shut ? (
+            <button type="button" class="btn sm" data-meet-join onClick={onKnock}>
+              <Icon name="knock" />
+              เคาะประตู
+            </button>
+          ) : (
+            (['online', 'room'] as const).map((way) => (
+              <button
+                type="button"
+                key={way}
+                class={`btn sm${way === mode ? ' primary' : ''}`}
+                data-meet-join={way === mode || undefined}
+                onClick={() => onEnter(way)}
+              >
+                {way === 'online' ? 'ประชุมออนไลน์' : 'นั่งในห้อง'}
+              </button>
+            ))
+          )}
+        </div>
+      )}
       {menu && (
         <div class="prow-menu" role="menu">
           {here ? (
