@@ -1,5 +1,18 @@
 [
   {
+    "id": "android-webview-height",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "แก้หน้าแรกว่างในแอป Android",
+      "แอปใช้พื้นที่หน้าจอที่มองเห็นได้จริง เพื่อให้เลื่อนดูฟีเจอร์และกรอกชื่อเล่นได้แม้ WebView จะรายงานความสูงของหน้าเป็นศูนย์"
+    ],
+    "en": [
+      "Fix a blank home page on Android",
+      "The Android app now uses the visible window height so you can scroll through features and enter a nickname even when WebView reports a zero CSS viewport height."
+    ]
+  },
+  {
     "id": "lobby-install-location",
     "day": null,
     "kind": "improved",

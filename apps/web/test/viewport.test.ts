@@ -66,3 +66,41 @@ describe('on-screen keyboard', () => {
     expect(height()).toBe('');
   });
 });
+
+describe('Android WebView', () => {
+  it('uses the current window height on load, after keyboard dismissal and after rotation', () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 TangWongAndroid/1');
+    const viewport = setup();
+    expect(height()).toBe('670px');
+    viewport.height = 316;
+    viewport.offsetTop = 18;
+    viewport.dispatchEvent(new Event('resize'));
+    vi.advanceTimersToNextFrame();
+    expect([height(), top()]).toEqual(['316px', '18px']);
+    viewport.height = 670;
+    viewport.offsetTop = 0;
+    viewport.dispatchEvent(new Event('resize'));
+    vi.advanceTimersToNextFrame();
+    expect([height(), top()]).toEqual(['670px', '']);
+    vi.stubGlobal('innerHeight', 360);
+    viewport.height = 360;
+    window.dispatchEvent(new Event('resize'));
+    vi.advanceTimersToNextFrame();
+    expect(height()).toBe('360px');
+    viewport.scale = 2;
+    viewport.height = 180;
+    viewport.dispatchEvent(new Event('resize'));
+    vi.advanceTimersToNextFrame();
+    expect(height()).toBe('360px');
+    stop?.();
+    expect(height()).toBe('');
+  });
+
+  it('sizes older Android clients without visualViewport', () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 TangWongAndroid/1');
+    vi.stubGlobal('visualViewport', undefined);
+    vi.stubGlobal('innerHeight', 636);
+    stop = watchViewport();
+    expect(height()).toBe('636px');
+  });
+});
