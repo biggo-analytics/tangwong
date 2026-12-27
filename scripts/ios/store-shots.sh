@@ -13,7 +13,8 @@ assert s.count(anchor)==1
 s=s.replace(anchor, r"""
         for (name, selector) in [("01-welcome", ".welcome-hero"), ("02-features", "#features"), ("03-guide", ".welcome-guide"), ("04-avatar", ".welcome-join form")] {
             if name != "01-welcome" {
-                _ = try? await view.evaluateJavaScript("document.querySelector('\\(selector)').scrollIntoView({block:'start'}); true")
+                let scrolled = try? await view.evaluateJavaScript("document.querySelector('\(selector)').scrollIntoView({block:'start'}); true") as? Bool
+                check(scrolled == true, "scroll screenshot")
             }
             try? await Task.sleep(for: .seconds(3))
             result(name)
@@ -49,7 +50,11 @@ for page in 01-welcome 02-features 03-guide 04-avatar; do
   echo "$page captured"
 done
 for ((i=0;i<60;i++)); do
-  if grep -qx 'passed' "$data/tmp/apple-smoke"; then exit 0; fi
+  if grep -qx 'passed' "$data/tmp/apple-smoke"; then
+    unique=$(shasum -a 256 "$RUNNER_TEMP"/store-shots/*.png | cut -d ' ' -f 1 | sort -u | wc -l)
+    [[ "$unique" -eq 4 ]] || { echo "Expected four distinct screens"; exit 1; }
+    exit 0
+  fi
   sleep 1
 done
 exit 1
