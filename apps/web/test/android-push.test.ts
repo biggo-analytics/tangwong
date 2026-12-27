@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { androidPush, androidToken } from '../src/lib/android-push';
+import { androidForget, androidPush, androidToken } from '../src/lib/android-push';
 import { api } from '../src/lib/api';
 import {
+  endPush,
   pushAsked,
   pushInfo,
   pushMuted,
@@ -19,15 +20,35 @@ const TOKEN = `${'a'.repeat(22)}:APA91b${'x'.repeat(120)}`;
 const ENDPOINT = `fcm:${TOKEN}`;
 type State = { configured: boolean; allowed: boolean; token: string };
 
-function app(state: State | string | null, ua = 'Mozilla/5.0 (Linux; Android 14) TangWongAndroid/1') {
+const sent: string[] = [];
+/** The app's side: a channel that answers "state" with the current state, as the app's message listener does. */
+async function app(state: State | string | null, ua = 'Mozilla/5.0 (Linux; Android 14) TangWongAndroid/1') {
   Object.defineProperty(navigator, 'userAgent', { configurable: true, value: ua });
-  const bridge =
-    state === null ? undefined : { state: () => (typeof state === 'string' ? state : JSON.stringify(state)) };
-  (window as unknown as { TangWongPush?: unknown }).TangWongPush = bridge;
+  const channel =
+    state === null
+      ? undefined
+      : {
+          onmessage: null as ((e: { data?: unknown }) => void) | null,
+          postMessage(message: string) {
+            sent.push(message);
+            if (message === 'state')
+              queueMicrotask(() =>
+                channel?.onmessage?.({ data: typeof state === 'string' ? state : JSON.stringify(state) }),
+              );
+          },
+        };
+  (window as unknown as { TangWongPush?: unknown }).TangWongPush = channel;
+  // the answer comes in a microtask; read it so the next sync call sees it (no timers, so fake timers still work)
+  await Promise.resolve();
+  await Promise.resolve();
+  androidPush();
 }
 const ready: State = { configured: true, allowed: true, token: TOKEN };
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  sent.length = 0;
+});
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -36,58 +57,58 @@ afterEach(() => {
 });
 
 describe('the Android bridge', () => {
-  it('is read only inside the Android app, and only a well-formed answer counts', () => {
-    app(ready, 'Mozilla/5.0 (Linux; Android 14) Chrome/120');
+  it('is read only inside the Android app, and only a well-formed answer counts', async () => {
+    await app(ready, 'Mozilla/5.0 (Linux; Android 14) Chrome/120');
     expect(androidPush()).toBeNull();
-    app(ready);
+    await app(ready);
     expect(androidPush()).toEqual(ready);
-    app(null);
+    await app(null);
     expect(androidPush()).toBeNull();
-    app('not json');
+    await app('not json');
     expect(androidPush()).toBeNull();
-    app('{"configured":"yes","allowed":true,"token":"x"}');
+    await app('{"configured":"yes","allowed":true,"token":"x"}');
     expect(androidPush()).toBeNull();
     // a token that does not look like one is dropped, not passed to the house
-    app({ ...ready, token: 'short token!' });
+    await app({ ...ready, token: 'short token!' });
     expect(androidPush()?.token).toBe('');
   });
 
   it('waits for the first token, and gives up when there is none or the person refused', async () => {
     vi.useFakeTimers();
-    app({ ...ready, token: '' });
+    await app({ ...ready, token: '' });
     const waiting = androidToken(1000, 100);
     await vi.advanceTimersByTimeAsync(300);
-    app(ready);
+    await app(ready);
     await vi.advanceTimersByTimeAsync(100);
     expect(await waiting).toBe(TOKEN);
-    app({ ...ready, token: '' });
+    await app({ ...ready, token: '' });
     const none = androidToken(500, 100);
     await vi.advanceTimersByTimeAsync(700);
     expect(await none).toBeNull();
-    app({ ...ready, allowed: false });
+    await app({ ...ready, allowed: false });
     expect(await androidToken(0)).toBeNull();
   });
 });
 
 describe('push in the Android app', () => {
-  it('says ok when Firebase is set up and notifications are allowed, blocked when refused, none without Firebase', () => {
-    app(ready);
+  it('says ok when Firebase is set up and notifications are allowed, blocked when refused, none without Firebase', async () => {
+    await app(ready);
     expect(pushSupport()).toBe('ok');
-    app({ ...ready, allowed: false });
+    await app({ ...ready, allowed: false });
     expect(pushSupport()).toBe('blocked');
-    app({ ...ready, configured: false });
+    await app({ ...ready, configured: false });
     expect(pushSupport()).toBe('none');
-    app(null);
+    await app(null);
     expect(pushSupport()).toBe('none');
   });
 
   it('asks the house whether it can send through FCM, and only then', async () => {
     const info = vi.spyOn(api, 'pushInfo').mockResolvedValue({ on: false, key: null, fcm: true });
-    app(ready);
+    await app(ready);
     expect(await pushInfo('h1')).toEqual({ on: true, key: null });
     info.mockResolvedValue({ on: true, key: 'k' });
     expect(await pushInfo('h2')).toEqual({ on: false, key: null });
-    app({ ...ready, configured: false });
+    await app({ ...ready, configured: false });
     const before = info.mock.calls.length;
     expect(await pushInfo('h3')).toEqual({ on: false, key: null });
     expect(info.mock.calls.length).toBe(before);
@@ -98,7 +119,7 @@ describe('push in the Android app', () => {
     const on = vi.spyOn(api, 'pushOn').mockResolvedValue(undefined as never);
     const off = vi.spyOn(api, 'pushOff').mockResolvedValue(undefined as never);
     const test = vi.spyOn(api, 'pushTest').mockResolvedValue(undefined as never);
-    app(ready);
+    await app(ready);
     await turnOnPush('h1');
     expect(on).toHaveBeenLastCalledWith('h1', { endpoint: ENDPOINT });
     expect(pushAsked('h1')).toBe(true);
@@ -118,15 +139,34 @@ describe('push in the Android app', () => {
   it('says why when it cannot turn on', async () => {
     vi.spyOn(api, 'pushInfo').mockResolvedValue({ on: false, key: null, fcm: true });
     const on = vi.spyOn(api, 'pushOn').mockResolvedValue(undefined as never);
-    app({ ...ready, allowed: false });
+    await app({ ...ready, allowed: false });
     await expect(turnOnPush('h1')).rejects.toThrow('ยังไม่ได้อนุญาต');
-    app({ ...ready, configured: false });
+    await app({ ...ready, configured: false });
     await expect(turnOnPush('h1')).rejects.toThrow('ยังไม่ได้เปิดระบบ');
     vi.useFakeTimers();
-    app({ ...ready, token: '' });
+    await app({ ...ready, token: '' });
     const none = turnOnPush('h1').catch((e: Error) => e.message);
     await vi.advanceTimersByTimeAsync(7000);
     expect(await none).toContain('ยังไม่พร้อม');
     expect(on).not.toHaveBeenCalled();
+  });
+});
+
+describe('signing out of the Android app', () => {
+  it('asks the app to delete its token, so the old one stops working', async () => {
+    await app(ready);
+    androidForget();
+    expect(sent).toContain('forget');
+    sent.length = 0;
+    await endPush();
+    expect(sent).toContain('forget');
+  });
+
+  it('does nothing outside the app or in an older app', async () => {
+    await app(ready, 'Mozilla/5.0 (Linux; Android 14) Chrome/120');
+    androidForget();
+    await app(null);
+    expect(() => androidForget()).not.toThrow();
+    expect(sent).not.toContain('forget');
   });
 });

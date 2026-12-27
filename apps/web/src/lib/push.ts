@@ -1,5 +1,5 @@
 import { PUSH_MASK_MAX, type PushInfo } from '@tangwong/protocol';
-import { androidPush, androidToken, fcmEndpoint } from './android-push';
+import { androidForget, androidPush, androidSettled, androidToken, fcmEndpoint } from './android-push';
 import { api } from './api';
 import { isAndroidApp, isNativeApp, isStandalone } from './standalone';
 import { storeGet, storeSet } from './util';
@@ -47,11 +47,11 @@ const infos = new Map<string, Promise<PushInfo>>();
 export function pushInfo(house: string): Promise<PushInfo> {
   // The Apple client cannot use Web Push. Omit the browser switch and its network lookup.
   if (isNativeApp()) {
-    if (!androidPush()?.configured) return Promise.resolve({ on: false, key: null });
-    // the Android app needs no server key, only that the house can send through FCM
-    return api
-      .pushInfo(house)
-      .then((i) => ({ on: i.fcm === true, key: null }))
+    if (!isAndroidApp()) return Promise.resolve({ on: false, key: null });
+    // the Android app needs no server key, only that the app has Firebase and the house can send through FCM
+    return androidSettled()
+      .then((a) => (a?.configured ? api.pushInfo(house) : null))
+      .then((i) => ({ on: i?.fcm === true, key: null }))
       .catch(() => ({ on: false, key: null }));
   }
   let got = infos.get(house);
@@ -213,7 +213,7 @@ export async function refreshPush(house: string): Promise<boolean> {
 
 /** Erasing everything: this browser stops being a push subscriber at all (the houses have dropped it already). */
 export async function endPush(): Promise<void> {
-  if (isAndroidApp()) return;
+  if (isAndroidApp()) return androidForget();
   const sub = await subscription().catch(() => null);
   await sub?.unsubscribe().catch(() => false);
 }
