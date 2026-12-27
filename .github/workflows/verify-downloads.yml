@@ -41,7 +41,7 @@ jobs:
           const url = 'https://tangwong.biggo-analytics-tech.workers.dev/';
           const health = await (await fetch(url+'api/health')).json();
           expect(health.ok).toBeTruthy();
-          expect(health.version.tag).toBe('fbea54431c07ceb993992ef5d906e4ec248d0793');
+          expect(health.version.tag).toBe('2cbc07811b270dd3fafea1f9514a16c84440e429');
           const browser = await chromium.launch({args:['--mute-audio']});
           const out = process.env.RUNNER_TEMP + '/download-review';
           mkdirSync(out);
@@ -74,6 +74,62 @@ jobs:
                 console.log(theme, width, 'four platforms, verified links, no overflow');
               }
             }
+            await expect(page.locator('header button,nav button').filter({hasText:/ติดตั้งเป็นแอป|Install app/})).toHaveCount(0);
+            await expect(page.locator('.welcome-join')).toBeVisible({timeout:30000});
+            const member = await browser.newPage({locale:'th-TH', permissions:[],serviceWorkers:'block'});
+            const user = {uid:'one',name:'Demo',look:{skin:2,hair:1,style:'short',shirt:0,pattern:'none'}};
+            await member.route('**/*', async route => {
+              const req = route.request();
+              const dest = new URL(req.url());
+              if (dest.origin !== new URL(url).origin) return route.abort();
+              if (dest.pathname === '/api/me') return route.fulfill({json:{me:user}});
+              if (dest.pathname === '/api/me/links') return route.fulfill({json:{links:[]}});
+              if (dest.pathname === '/api/me/houses') return route.fulfill({json:{uid:user.uid,houses:[],next:null}});
+              if (dest.pathname === '/api/me/houses/sync') return route.fulfill({json:{ok:true,uid:user.uid}});
+              if (req.method() !== 'GET') return route.abort();
+              return route.continue();
+            });
+            await member.goto(url, {waitUntil:'domcontentloaded'});
+            const bar=member.locator('.home-head');
+            const downloads=member.locator('#downloads');
+            await expect(bar).toBeVisible({timeout:30000});
+            const avatar=member.locator('.newlook[role="dialog"]');
+            await expect(avatar).toBeVisible();
+            await avatar.press('Escape');
+            await expect(avatar).toHaveCount(0);
+            await expect(downloads).toBeVisible();
+            const settings=bar.locator('.lobby-toggle');
+            const language=bar.getByLabel('ภาษา / Language');
+            const themeSelect=bar.locator('select[aria-label="ธีม"],select[aria-label="Theme"]');
+            const forbidden=member.locator('header button,nav button').filter({hasText:/ติดตั้งเป็นแอป|Install app/});
+            const install=downloads.locator('button').filter({hasText:/ติดตั้งเป็นแอป|Install app/});
+            for (const width of [1280,390,320]) {
+              await member.setViewportSize({width,height:width>500?800:690});
+              await expect(forbidden).toHaveCount(0);
+              if (width<500 && await settings.getAttribute('aria-expanded')==='false') await settings.click();
+              await expect(themeSelect).toBeVisible();
+              for (const theme of ['day','night']) {
+                await themeSelect.selectOption(theme);
+                for (const lang of ['en','th']) {
+                  await language.selectOption(lang);
+                  await expect(install).toHaveText(lang==='en'?'Install app':'ติดตั้งเป็นแอป');
+                  await expect(install).toBeVisible();
+                  await expect(forbidden).toHaveCount(0);
+                  await member.evaluate(()=>document.fonts.ready);
+                  expect(await bar.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+                  expect(await member.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+                  if(lang==='th') {
+                    await member.evaluate(()=>window.scrollTo(0,0));
+                    await member.screenshot({animations:'disabled',path:out+'/home-'+theme+'-'+width+'.png'});
+                  }
+                }
+                console.log('Profile fixture',width,theme,'TH/EN: install only in downloads, header fits');
+              }
+            }
+            await member.locator('.lobby-links a[href="#downloads"]').click();
+            await expect(downloads).toBeInViewport();
+            await downloads.screenshot({animations:'disabled',path:out+'/home-install-320.png'});
+            await member.close();
             const policy = await browser.newPage({locale:'th-TH', permissions:[]});
             await policy.goto(url+'privacy', {waitUntil:'domcontentloaded'});
             await expect(policy.locator('main.privacy h1')).toBeVisible({timeout:30000});
