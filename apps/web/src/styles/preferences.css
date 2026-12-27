@@ -16,7 +16,10 @@
   font: inherit;
   width: 100%;
 }
+/* The native macOS picker can paint over its start padding. Only overlay
+   decorations when the browser also lets us position the label. */
 .display-choice svg {
+  display: none;
   position: absolute;
   z-index: 1;
   inset-inline-start: 11px;
@@ -24,11 +27,6 @@
   color: var(--accent);
   width: 18px;
   height: 18px;
-}
-@media (max-width: 480px) {
-  .display-choice svg {
-    display: none;
-  }
 }
 .install-guide {
   display: grid;
