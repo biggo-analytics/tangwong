@@ -1,6 +1,6 @@
 import { FCM_ENDPOINT, PUSH_MASK_MAX, type PushPayload } from '@tangwong/protocol';
 import * as v from 'valibot';
-import { b64url } from './auth';
+import { b64url, sign } from './auth';
 import { providerJson } from './upstream';
 
 /*
@@ -101,10 +101,20 @@ async function accessToken(acc: ServiceAccount, now: number): Promise<string | n
 /** The registration token inside a stored `fcm:<token>` endpoint. */
 export const fcmToken = (endpoint: string) => endpoint.slice(4);
 
-/** The data an Android device receives: what the notification shows, never message content. */
-export function fcmData(payload: PushPayload): Record<string, string> {
+/**
+ * The data an Android device receives: what the notification shows, never message content. Google carries it, so it
+ * holds no sender or conversation id either: the tag is an opaque keyed hash (still one per conversation, so a newer
+ * notification replaces the older), and the path keeps its room number only for a notification that may show text.
+ */
+export async function fcmData(env: Env, payload: PushPayload): Promise<Record<string, string>> {
   const open = !payload.private && payload.tag.endsWith(':test');
-  return { title: payload.title, body: open ? payload.body : FCM_BODY, tag: payload.tag, url: payload.url };
+  const tag = (await sign(env.SESSION_SECRET, `fcm-tag:${payload.tag}`)).slice(0, 22);
+  return {
+    title: payload.title,
+    body: open ? payload.body : FCM_BODY,
+    tag,
+    url: payload.private ? payload.url.split('?', 1)[0]! : payload.url,
+  };
 }
 
 /**
@@ -131,7 +141,7 @@ export async function sendFcm(
       body: JSON.stringify({
         message: {
           token: fcmToken(endpoint),
-          data: fcmData(payload),
+          data: await fcmData(env, payload),
           android: { priority: 'HIGH', ttl: `${Math.max(0, Math.round(o.ttl))}s` },
         },
       }),

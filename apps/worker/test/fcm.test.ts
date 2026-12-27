@@ -64,15 +64,32 @@ describe('FCM: sending', () => {
     expect(new Headers(first!.init.headers).get('Authorization')).toMatch(/^Bearer tok-/);
     expect(sent(first!).message).toEqual({
       token: TOKEN,
-      data: { title: 'บ้านริมคลอง', body: FCM_BODY, tag: 'h1:d:u1', url: '/h/abcdefghij' },
+      data: {
+        title: 'บ้านริมคลอง',
+        body: FCM_BODY,
+        tag: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/),
+        url: '/h/abcdefghij',
+      },
       android: { priority: 'HIGH', ttl: '600s' },
     });
     expect(JSON.stringify(sent(first!))).not.toContain('ความลับ');
   });
 
-  it('shows the test text only for the test notification', () => {
-    expect(fcmData({ ...payload, tag: 'h1:test', body: 'ทดสอบ' }).body).toBe('ทดสอบ');
-    expect(fcmData({ ...payload, tag: 'h1:test', body: 'ทดสอบ', private: true }).body).toBe(FCM_BODY);
+  it('shows the test text only for the test notification', async () => {
+    expect((await fcmData(env, { ...payload, tag: 'h1:test', body: 'ทดสอบ' })).body).toBe('ทดสอบ');
+    expect((await fcmData(env, { ...payload, tag: 'h1:test', body: 'ทดสอบ', private: true })).body).toBe(FCM_BODY);
+  });
+
+  it('sends no sender or conversation id: an opaque tag, and no room number when the notice is private', async () => {
+    const a = await fcmData(env, { ...payload, url: '/h/abcdefghij?ch=3' });
+    const b = await fcmData(env, { ...payload, url: '/h/abcdefghij?ch=3' });
+    const other = await fcmData(env, { ...payload, tag: 'h1:d:u2' });
+    expect(a.tag).toBe(b.tag);
+    expect(a.tag).not.toBe(other.tag);
+    expect(a.tag).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(JSON.stringify(a)).not.toContain('u1');
+    expect(a.url).toBe('/h/abcdefghij?ch=3');
+    expect((await fcmData(env, { ...payload, url: '/h/abcdefghij?ch=3', private: true })).url).toBe('/h/abcdefghij');
   });
 
   it('answers 410 only for UNREGISTERED, and never 404 or 410 for other errors', async () => {

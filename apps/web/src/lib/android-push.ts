@@ -35,27 +35,20 @@ function parse(raw: unknown): AndroidPushState | null {
 
 /** The app's channel, listening and asked for its state again; null in a browser or in an older app. */
 function channel(): Channel | null {
-  if (!isAndroidApp()) return null;
-  const c = (window as unknown as { TangWongPush?: Channel }).TangWongPush;
-  if (!c || typeof c.postMessage !== 'function') return null;
-  if (!c.onmessage) {
-    c.onmessage = (event) => {
-      const s = parse(event.data);
-      if (s) answers.set(c, s);
-    };
-  }
-  try {
-    c.postMessage('state');
-  } catch {
-    return null;
-  }
+  const c = isAndroidApp() ? (window as unknown as { TangWongPush?: Channel }).TangWongPush : null;
+  if (typeof c?.postMessage !== 'function') return null;
+  c.onmessage ||= (event) => {
+    const s = parse(event.data);
+    if (s) answers.set(c, s);
+  };
+  c.postMessage('state');
   return c;
 }
 
 /** What the app last said (it answers within a moment of being asked), or null when it has not answered. */
 export function androidPush(): AndroidPushState | null {
   const c = channel();
-  return c ? (answers.get(c) ?? null) : null;
+  return (c && answers.get(c)) || null;
 }
 
 /** Ask the app until `ready` likes its answer, for at most `wait` ms. Null in a browser or an older app. */
@@ -76,14 +69,7 @@ export async function androidWait(
  * UNREGISTERED, so every house drops it) and the app makes a fresh one for whoever signs in next, the way a browser
  * unsubscribes. Without it a signed-out device would keep getting the previous person's notifications.
  */
-export function androidForget() {
-  try {
-    const c = channel();
-    c?.postMessage?.('forget');
-  } catch {
-    // an older app has no channel; nothing to delete
-  }
-}
+export const androidForget = () => channel()?.postMessage?.('forget');
 
 export const fcmEndpoint = (token: string) => `fcm:${token}`;
 
