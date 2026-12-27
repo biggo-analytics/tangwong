@@ -2490,3 +2490,27 @@ button.tk-pval:hover {
     display: none;
   }
 }
+@media (max-width: 720px) {
+  .p-bar .tk-ttl {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+  }
+  .p-bar .tk-avs,
+  .p-bar .tk-chip,
+  .p-bar .p-gap {
+    flex: none;
+  }
+  .p-bar .p-gap {
+    display: none;
+  }
+  .tk-tools {
+    padding: 8px 12px 8px 0;
+    margin-bottom: 0;
+  }
+  .tk-tools::after {
+    content: "";
+    flex: none;
+    width: 4px;
+  }
+}

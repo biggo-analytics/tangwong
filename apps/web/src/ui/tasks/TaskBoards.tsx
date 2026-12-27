@@ -1,5 +1,5 @@
 import { effect, signal } from '@preact/signals';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { HouseSession } from '../../lib/house';
 import { TaskStore } from '../../lib/tasks';
 import { Icon, Modal } from '../common';
@@ -1423,13 +1423,17 @@ function Tools({ b }: { b: Board }) {
 
 /** True on a phone-width screen, where the controls leave the thin bar for a row of their own. */
 function useNarrow() {
-  const q = useRef(matchMedia('(max-width: 720px)'));
-  const [on, set] = useState(q.current.matches);
+  const [on, set] = useState(() => matchMedia('(max-width: 720px)').matches);
   useEffect(() => {
-    const m = q.current;
+    const m = matchMedia('(max-width: 720px)');
     const h = () => set(m.matches);
+    h();
     m.addEventListener('change', h);
-    return () => m.removeEventListener('change', h);
+    addEventListener('resize', h);
+    return () => {
+      m.removeEventListener('change', h);
+      removeEventListener('resize', h);
+    };
   }, []);
   return on;
 }
