@@ -191,7 +191,11 @@ export async function refreshPush(house: string): Promise<boolean> {
 
 /** Erasing everything: this browser stops being a push subscriber at all (the houses have dropped it already). */
 export async function endPush(): Promise<void> {
-  if (isAndroidApp()) return (await android()).androidForget();
+  // Sign-out must not depend on loading a chunk (it may be offline): tell the app to drop its token right here.
+  if (isAndroidApp())
+    return (window as unknown as { TangWongPush?: { postMessage?(m: string): void } }).TangWongPush?.postMessage?.(
+      'forget',
+    );
   const sub = await subscription().catch(() => null);
   await sub?.unsubscribe().catch(() => false);
 }

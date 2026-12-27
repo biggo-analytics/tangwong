@@ -84,19 +84,6 @@ export async function androidToken(wait = 6000, step = 300): Promise<string | nu
   }
 }
 
-/**
- * Sign-out and erasure: ask the app to delete this device's token. The old token then stops working (FCM answers
- * UNREGISTERED, so every house drops it) and the app makes a fresh one for whoever signs in next, the way a browser
- * unsubscribes. Without it a signed-out device would keep getting the previous person's notifications.
- */
-export function androidForget(): void {
-  try {
-    channel()?.postMessage?.('forget');
-  } catch {
-    // an older app has no channel; nothing to delete
-  }
-}
-
 export const fcmEndpoint = (token: string): string => `fcm:${token}`;
 
 /** Whether this device can be notified: Firebase is set up in this build, and Android allows notifications. */

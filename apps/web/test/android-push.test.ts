@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { androidForget, androidPush, androidToken } from '../src/lib/android-push';
+import { androidPush, androidToken } from '../src/lib/android-push';
 import { api } from '../src/lib/api';
 import {
   endPush,
@@ -160,18 +160,15 @@ describe('push in the Android app', () => {
 describe('signing out of the Android app', () => {
   it('asks the app to delete its token, so the old one stops working', async () => {
     await app(ready);
-    androidForget();
-    expect(sent).toContain('forget');
-    sent.length = 0;
     await endPush();
     expect(sent).toContain('forget');
   });
 
   it('does nothing outside the app or in an older app', async () => {
     await app(ready, 'Mozilla/5.0 (Linux; Android 14) Chrome/120');
-    androidForget();
+    await endPush();
     await app(null);
-    expect(() => androidForget()).not.toThrow();
+    await expect(endPush()).resolves.toBeUndefined();
     expect(sent).not.toContain('forget');
   });
 });
