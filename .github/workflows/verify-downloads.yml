@@ -15,13 +15,29 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Install Chromium
         run: pnpm --filter @tangwong/web exec playwright install --with-deps chromium
+      - name: Check the actual anonymous installer downloads against their published checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          for asset in android-v0.1.0/TangWong.apk windows-v0.1.0/TangWong-Setup.exe; do
+            name=$(basename "$asset")
+            prefix="https://github.com/biggo-analytics/tangwong/releases/download/$asset"
+            curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "$prefix" -o "$name"
+            curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "$prefix.sha256" -o "$name.sha256"
+            test "$(tr -d '\r' < "$name.sha256")" = "$(sha256sum "$name")"
+            echo "Verified $name"
+          done
       - name: Verify installer destinations, themes, on-screen layout and protected contexts
         working-directory: apps/web
         run: |
           node --input-type=module <<'JS'
           import { chromium, expect } from '@playwright/test';
           import { mkdirSync } from 'node:fs';
-          const url = 'https://pr-187-tangwong.biggo-analytics-tech.workers.dev/';
+          const url = 'https://tangwong.biggo-analytics-tech.workers.dev/';
+          const health = await (await fetch(url+'api/health')).json();
+          expect(health.ok).toBeTruthy();
+          expect(health.version.tag).toBe('27ed51a398afdafe4d530856a52e85d8bea6641b');
           const browser = await chromium.launch({args:['--mute-audio']});
           const out = process.env.RUNNER_TEMP + '/download-review';
           mkdirSync(out);
