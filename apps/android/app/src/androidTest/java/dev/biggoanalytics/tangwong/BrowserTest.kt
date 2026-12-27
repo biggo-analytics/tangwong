@@ -49,6 +49,8 @@ class BrowserTest {
     }
 
     @Test fun realHomeAndResume() {
+        // Only the instrumented emulator needs offscreen WebView tiles for store captures.
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { WebView.enableSlowWholeDocumentDraw() }
         ActivityScenario.launch(MainActivity::class.java).use { app ->
             until("Visible landing page and native UA") {
                 script(app, "!!document.querySelector('.welcome-join') && navigator.userAgent.includes('TangWongAndroid/1')")
@@ -63,6 +65,7 @@ class BrowserTest {
             try {
                 app.onActivity { activity ->
                     check(Uri.parse(requireNotNull(find(activity.window.decorView)).url).host == "tangwong.biggo-analytics-tech.workers.dev")
+                    requireNotNull(find(activity.window.decorView)).setLayerType(View.LAYER_TYPE_SOFTWARE, null)
                     activity.window.clearFlags(previewWindow)
                 }
                 until("Emulator public preview ready") {
@@ -101,7 +104,9 @@ class BrowserTest {
                     var previous = 0
                     var stable = 0
                     var ready: android.graphics.Bitmap? = null
+                    var renderCount = 0
                     until("Settled, distinct $name screen") {
+                        app.onActivity { requireNotNull(find(it.window.decorView)).invalidate() }
                         device.waitForIdleSync()
                         val candidate = requireNotNull(device.uiAutomation.takeScreenshot())
                         val colors = mutableSetOf<Int>()
@@ -113,6 +118,8 @@ class BrowserTest {
                                 hash = 31 * hash + pixel
                             }
                         }
+                        renderCount += 1
+                        if (renderCount % 10 == 0) println("Render $name attempt $renderCount: ${colors.size} colors, stable=$stable")
                         stable = if (hash == previous && hash != lastFrame && colors.size > 120) stable + 1 else 0
                         previous = hash
                         if (stable >= 4) ready = candidate else candidate.recycle()
@@ -126,7 +133,10 @@ class BrowserTest {
                     image.recycle()
                 }
             } finally {
-                app.onActivity { it.window.addFlags(previewWindow) }
+                app.onActivity {
+                    it.window.addFlags(previewWindow)
+                    find(it.window.decorView)?.setLayerType(View.LAYER_TYPE_NONE, null)
+                }
             }
             assertTrue(script(app, "window.scrollTo({top:0,behavior:'instant'});true"))
             app.onActivity { activity ->
