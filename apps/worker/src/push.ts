@@ -1,4 +1,4 @@
-import { PUSH_MUTE, type PushPayload } from '@tangwong/protocol';
+import { isFcmEndpoint, PUSH_MUTE, type PushPayload } from '@tangwong/protocol';
 import { b64url, fromB64url } from './auth';
 import { providerStatus } from './upstream';
 
@@ -62,6 +62,8 @@ export const PUSH_HOSTS = [
 
 /** Whether the house may send to `endpoint`. In e2e (E2E_FAKE_PUSH) a fake push service on the site itself is allowed. */
 export function pushEndpointOk(endpoint: string, env: Env, origin?: string | null): boolean {
+  // an Android app device: a Firebase token, sent to through FCM and never fetched as an address
+  if (isFcmEndpoint(endpoint)) return true;
   let u: URL;
   try {
     u = new URL(endpoint);
@@ -178,6 +180,9 @@ async function readVapid(secret: string): Promise<Vapid | null> {
     return null;
   }
 }
+
+/** Whether any kind of push is configured: a VAPID key (browsers) or an FCM secret (Android app). Cheap, no parsing. */
+export const pushConfigured = (env: Env) => !!(env.VAPID_PRIVATE_KEY || env.FCM_SERVICE_ACCOUNT);
 
 /** Whether this server can send pushes (a VAPID key is set and readable). */
 export const pushOn = async (env: Env) => (await vapid(env)) !== null;

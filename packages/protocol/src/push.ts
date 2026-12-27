@@ -45,6 +45,17 @@ export const PushSubscriptionSchema = v.object({
 });
 export type PushSubscriptionJson = v.InferOutput<typeof PushSubscriptionSchema>;
 
+/**
+ * An Android app device (ADR 0019, FCM). Its Firebase registration token is stored as the endpoint `fcm:<token>`, so
+ * it is one more kind of subscription: the same table, mute choices, test and delete, with no keys of its own.
+ */
+export const FCM_ENDPOINT = /^fcm:[A-Za-z0-9_:-]{60,400}$/;
+export const FcmSubscriptionSchema = v.object({
+  muted: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(PUSH_MASK_MAX))),
+  endpoint: v.pipe(v.string(), v.regex(FCM_ENDPOINT, 'bad_endpoint')),
+});
+export const isFcmEndpoint = (endpoint: string) => FCM_ENDPOINT.test(endpoint);
+
 /** Turning it off, or asking for a test, names this browser's endpoint. */
 export const PushEndpointSchema = v.object({
   endpoint: v.pipe(v.string(), v.maxLength(PUSH_ENDPOINT_MAX)),
@@ -55,6 +66,8 @@ export interface PushInfo {
   on: boolean;
   /** Base64url of the server's P-256 public key (the VAPID key), or null when push is off. */
   key: string | null;
+  /** The server can send to Android app devices through FCM (an optional field; older pages ignore it). */
+  fcm?: boolean;
 }
 
 /** The decrypted push message the service worker shows. Kept small: the house name, who, and a short preview. */

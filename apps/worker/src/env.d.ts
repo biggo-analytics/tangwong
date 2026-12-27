@@ -88,6 +88,12 @@ interface Env {
    */
   VAPID_PRIVATE_KEY?: string;
   /**
+   * Android app notifications through FCM HTTP v1 (ADR 0019): a Google service account key (the JSON file as one
+   * string) with the Firebase Cloud Messaging API enabled. Unset = Android devices are not notified (web push is
+   * unaffected). Set it with `wrangler secret put FCM_SERVICE_ACCOUNT`; never commit or print it.
+   */
+  FCM_SERVICE_ACCOUNT?: string;
+  /**
    * Only the e2e server sets this (playwright.config.ts): /api/e2e/push/:box is a fake push service on the site itself
    * that records what it receives, and the houses may send to it. Never set it in production.
    */

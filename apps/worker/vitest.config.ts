@@ -7,6 +7,14 @@ const VAPID_PRIVATE_KEY = generateKeyPairSync('ec', { namedCurve: 'P-256' })
   .privateKey.export({ type: 'pkcs8', format: 'der' })
   .toString('base64url');
 
+/** FCM (ADR 0019): a fresh RSA service account key for every run. Nothing here is a real Google account. */
+const FCM_SERVICE_ACCOUNT = JSON.stringify({
+  type: 'service_account',
+  project_id: 'tangwong-test',
+  client_email: 'push@tangwong-test.iam.gserviceaccount.com',
+  private_key: generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }),
+});
+
 export default defineConfig({
   plugins: [
     cloudflareTest({
@@ -58,6 +66,7 @@ export default defineConfig({
           SFU_APP_ID: 'test-only',
           SFU_APP_SECRET: randomUUID(),
           VAPID_PRIVATE_KEY,
+          FCM_SERVICE_ACCOUNT,
           // a house may be asked for with the old map (the test seam of POST /api/houses)
           E2E_OLD_MAP: '1',
         },
