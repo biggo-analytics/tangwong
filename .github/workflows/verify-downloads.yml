@@ -38,7 +38,18 @@ jobs:
                 await expect(link).toHaveAttribute('referrerpolicy', 'no-referrer');
               }
             }
-            await expect(section.locator('a')).toHaveCount(4);
+            const hasMac = await section.locator('a.mac-download').count();
+            if (hasMac) {
+              for (const suffix of ['', '.sha256']) {
+                const link = section.locator('a[href="'+base+'mac-v0.4.0/TangWong.dmg'+suffix+'"]');
+                await expect(link).toBeVisible();
+                await expect(link).toHaveAttribute('referrerpolicy', 'no-referrer');
+              }
+            } else {
+              await expect(section).toContainText('เพิ่มไปยัง Dock');
+            }
+            await expect(section).toContainText('เพิ่มไปยังหน้าจอโฮม');
+            await expect(section.locator('a')).toHaveCount(hasMac ? 6 : 4);
             await expect(section.locator('article')).toHaveCount(4);
             await expect(section).toContainText('หากระบบบล็อก');
             for (const theme of ['day','night']) {
@@ -51,6 +62,10 @@ jobs:
                 console.log(theme, width, 'four platforms, verified links, no overflow');
               }
             }
+            const policy = await browser.newPage({locale:'th-TH', permissions:[]});
+            await policy.goto(url+'privacy', {waitUntil:'domcontentloaded'});
+            await expect(policy.locator('main.privacy h1')).toBeVisible({timeout:30000});
+            await policy.close();
             for (const client of ['Macintosh TangWongApple/1','iPhone TangWongApple/1','TangWongAndroid/1','TangWongWindows/1']) {
               const app = await browser.newPage({locale:'th-TH',userAgent:'Mozilla/5.0 '+client,permissions:[]});
               await app.goto(url, {waitUntil:'domcontentloaded'});
