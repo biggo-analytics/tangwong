@@ -3,7 +3,9 @@
 set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || exit 2
 root="${RUNNER_TEMP:?}/mac-probe"
-host=tangwong.biggo-analytics-tech.workers.dev
+host=pr-197-tangwong.biggo-analytics-tech.workers.dev
+curl -fsS --retry 24 --retry-all-errors --retry-delay 10 --max-time 12 "https://$host/api/health" | jq -e '.ok == true'
+
 xcodebuild -project apps/apple/TangWong.xcodeproj -scheme TangWong -configuration Debug \
   -destination 'platform=macOS' -derivedDataPath "$root" CODE_SIGN_IDENTITY=- \
   SWIFT_ACTIVE_COMPILATION_CONDITIONS=MAC_INTERNAL TANGWONG_HOST="$host" build
