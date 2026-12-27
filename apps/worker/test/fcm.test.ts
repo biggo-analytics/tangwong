@@ -75,7 +75,7 @@ describe('FCM: sending', () => {
     expect(fcmData({ ...payload, tag: 'h1:test', body: 'ทดสอบ', private: true }).body).toBe(FCM_BODY);
   });
 
-  it('answers 410 only for UNREGISTERED, and keeps the token for other errors', async () => {
+  it('answers 410 only for UNREGISTERED, and never 404 or 410 for other errors', async () => {
     fakeGoogle(
       () =>
         new Response('{"error":{"code":404,"status":"NOT_FOUND","details":[{"errorCode":"UNREGISTERED"}]}}', {
@@ -85,7 +85,7 @@ describe('FCM: sending', () => {
     expect(await sendFcm(env, ENDPOINT, payload, { ttl: 60 })).toBe(410);
     vi.restoreAllMocks();
     fakeGoogle(() => new Response('{"error":{"code":404,"status":"NOT_FOUND"}}', { status: 404 }));
-    expect(await sendFcm(env, ENDPOINT, payload, { ttl: 60 })).toBe(404);
+    expect(await sendFcm(env, ENDPOINT, payload, { ttl: 60 })).toBe(502);
     vi.restoreAllMocks();
     fakeGoogle(() => new Response('{}', { status: 503 }));
     expect(await sendFcm(env, ENDPOINT, payload, { ttl: 60 })).toBe(503);
@@ -139,5 +139,14 @@ describe('FCM: an Android device as a subscription', () => {
     const gone = await api(`/api/houses/${house.id}/push/test`, { body: { endpoint: ENDPOINT }, cookie: b.cookie });
     expect(gone.status).toBe(502);
     expect(await rows(house.id, 'SELECT id FROM push_subs')).toEqual([]);
+  });
+
+  it('keeps the device on a plain 404 (for example a wrong project), which is not UNREGISTERED', async () => {
+    const { b, house } = await houseOfTwo();
+    await subscribe(house.id, b.cookie, { endpoint: ENDPOINT });
+    fakeGoogle(() => new Response('{"error":{"code":404,"status":"NOT_FOUND"}}', { status: 404 }));
+    const res = await api(`/api/houses/${house.id}/push/test`, { body: { endpoint: ENDPOINT }, cookie: b.cookie });
+    expect(res.status).toBe(502);
+    expect(await rows(house.id, 'SELECT id FROM push_subs')).toHaveLength(1);
   });
 });

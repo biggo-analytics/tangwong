@@ -102,7 +102,7 @@ export function fcmData(payload: PushPayload): Record<string, string> {
 
 /**
  * Send one notification to one device. Answers an HTTP-like status: 200 accepted; 410 when FCM says the token is
- * UNREGISTERED (delete it); 0 when nothing got through. Only the status is ever logged.
+ * UNREGISTERED (delete it; no other answer is 404 or 410); 0 when nothing got through. Only the status is ever logged.
  */
 export async function sendFcm(
   env: Env,
@@ -134,10 +134,11 @@ export async function sendFcm(
       return 200;
     }
     if (res.status === 401) tokens.delete(acc.email);
-    // An error body is small JSON. Only a token FCM itself calls UNREGISTERED is deleted: a plain 404 can also mean
-    // a wrong project, which must not wipe every device.
+    // An error body is small JSON. Only a token FCM itself calls UNREGISTERED is reported as gone (410): a plain 404
+    // can also mean a wrong project, and the caller deletes a device on 404, so that is reported as 502 instead.
     const text = (await res.text().catch(() => '')).slice(0, 4096);
-    return /"errorCode"\s*:\s*"UNREGISTERED"/.test(text) ? 410 : res.status === 404 ? 404 : res.status;
+    if (/"errorCode"\s*:\s*"UNREGISTERED"/.test(text)) return 410;
+    return res.status === 404 || res.status === 410 ? 502 : res.status;
   } catch {
     console.error(JSON.stringify({ msg: 'fcm failed' }));
     return 0;
