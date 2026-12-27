@@ -24,6 +24,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,6 +57,11 @@ class MainActivity : ComponentActivity() {
         permissionPrompt = false
         capture?.let { completeCapture(it) }
     }
+    // The first-launch question: mic, camera and notifications in one system dialog, asked once.
+    private val firstLaunch = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        permissionPrompt = false
+        fetchToken()
+    }
     private val pick = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { selected ->
         val files = selected.filter { it.scheme == "content" }
         upload?.onReceiveValue(files.takeIf { it.isNotEmpty() }?.toTypedArray())
@@ -73,7 +82,52 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) { Screen() }
             }
         }
-        open(site.home)
+        fetchToken()
+        open(intent?.getStringExtra(EXTRA_OPEN)?.takeIf(site::page) ?: site.home)
+    }
+
+    private val store by lazy { PushStore(this) }
+
+    /** Keep this device's Firebase token for the page (see the "TangWongPush" listener). No-op without Firebase. */
+    private fun fetchToken(after: () -> Unit = {}) {
+        if (!firebaseConfigured(this)) return after()
+        runCatching {
+            FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                task.result?.let { store.token = it }
+                after()
+            }
+        }.onFailure { after() }
+    }
+
+    private fun pushState() = PushState.json(firebaseConfigured(this), notificationsAllowed(this), store.token)
+
+    /** The page's only way to the app's notification state: this site's main frame, asking for "state" or "forget". */
+    private fun pushMessage(web: WebView, data: String?, source: Uri, mainFrame: Boolean, reply: JavaScriptReplyProxy) {
+        if (!mainFrame || web != view || source.toString().trimEnd('/') != site.origin || !site.page(web.url)) return
+        when (data) {
+            "state" -> reply.postMessage(pushState())
+            // signing out: the old token stops working, and a new one is made for the next person
+            "forget" -> if (firebaseConfigured(this)) {
+                store.token = null
+                runCatching {
+                    FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener { fetchToken { reply.postMessage(pushState()) } }
+                }
+            }
+        }
+    }
+
+    /** After the first page load: ask once for mic, camera and (Android 13+) notifications. Never again after a refusal. */
+    private fun askFirstLaunch() {
+        if (store.asked || permissionPrompt || capture != null || !hasWindowFocus() || isFinishing || isDestroyed) return
+        val wanted = buildList {
+            add(Manifest.permission.RECORD_AUDIO)
+            add(Manifest.permission.CAMERA)
+            if (android.os.Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        store.asked = true
+        if (wanted.isEmpty()) return
+        permissionPrompt = true
+        firstLaunch.launch(wanted.toTypedArray())
     }
 
     private fun message(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
@@ -147,7 +201,10 @@ class MainActivity : ComponentActivity() {
             offline = false
         }
         override fun onPageFinished(web: WebView, url: String) {
-            if (web == view && site.page(url)) loading = false
+            if (web == view && site.page(url)) {
+                loading = false
+                askFirstLaunch()
+            }
         }
         override fun onReceivedError(web: WebView, req: WebResourceRequest, err: WebResourceError) {
             if (req.isForMainFrame && web == view) { offline = true; loading = false }
@@ -182,6 +239,12 @@ class MainActivity : ComponentActivity() {
         webChromeClient = chrome
         webViewClient = client
         setDownloadListener { url, _, _, _, _ -> if (site.attachment(url)) saveAttachment(url) }
+        // Only this site's own main frame gets the notification channel; a frame from another origin never sees it.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(this, "TangWongPush", setOf(site.origin)) { web, message, source, main, reply ->
+                pushMessage(web, message.data, source, main, reply)
+            }
+        }
     }
 
     private fun saveAttachment(url: String) {
@@ -227,6 +290,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // a tapped notification: only a page of this site opens, and leaving a house asks first
+        intent.getStringExtra(EXTRA_OPEN)?.takeIf(site::page)?.let { url ->
+            if (login == null) request { open(url) }
+            return
+        }
         val flow = login ?: return
         val code = site.callback(intent.dataString ?: return) ?: return
         if (exchanging) return
@@ -323,5 +391,9 @@ class MainActivity : ComponentActivity() {
                 confirmButton = { TextButton({ confirm = null; action() }) { Text("ดำเนินการต่อ") } },
                 dismissButton = { TextButton({ confirm = null }) { Text("ยกเลิก") } })
         }
+    }
+
+    companion object {
+        const val EXTRA_OPEN = "dev.biggoanalytics.tangwong.OPEN"
     }
 }

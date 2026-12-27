@@ -7,3 +7,5 @@ local.properties
 *.keystore
 *.apk
 *.aab
+google-services.json
+*-adminsdk-*.json
