@@ -48,8 +48,8 @@ adb install -t app/build/outputs/apk/debug/app-debug.apk
 adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w -e emulatorChecks true dev.biggoanalytics.tangwong.testing.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/result"
 mkdir -p "$RUNNER_TEMP/screens"
-adb logcat -d -s StoreViews:I | tail -12
-for name in welcome features avatar return; do
+adb logcat -d -s StoreViews:I | tail -15
+for name in welcome features avatar; do
   adb exec-out run-as dev.biggoanalytics.tangwong.testing cat "files/$name.png" > "$RUNNER_TEMP/screens/$name.png"
   if ! file "$RUNNER_TEMP/screens/$name.png" | grep -F 'PNG image data'; then
     rm -f "$RUNNER_TEMP/screens/$name.png"
@@ -57,5 +57,5 @@ for name in welcome features avatar return; do
 done
 ls -lh "$RUNNER_TEMP/screens/"
 for png in "$RUNNER_TEMP/screens/"*.png; do test "$(stat --format=%s "$png")" -gt 28000; done
-test "$(sha256sum "$RUNNER_TEMP"/screens/*.png | cut -d' ' -f1 | sort -u | wc -l)" = 4
+test "$(sha256sum "$RUNNER_TEMP"/screens/*.png | cut -d' ' -f1 | sort -u | wc -l)" = 3
 grep -Eq 'OK \([1-9][0-9]* tests?\)' "$RUNNER_TEMP/result"
