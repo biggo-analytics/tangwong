@@ -71,6 +71,7 @@ class BrowserTest {
                     first.recycle()
                     painted
                 }
+                var lastFrame = 0
                 for ((name, selector) in screens) {
                     until("Load $name") {
                         script(app, """
@@ -97,13 +98,28 @@ class BrowserTest {
                         })
                     }
                     assertTrue(rendered.await(10, TimeUnit.SECONDS))
-                    device.waitForIdleSync()
-                    val image = requireNotNull(device.uiAutomation.takeScreenshot())
-                    val colors = mutableSetOf<Int>()
-                    for (y in 0 until image.height step 3) {
-                        for (x in 0 until image.width step 3) colors.add(image.getPixel(x, y))
+                    var previous = 0
+                    var stable = 0
+                    var ready: android.graphics.Bitmap? = null
+                    until("Settled, distinct $name screen") {
+                        device.waitForIdleSync()
+                        val candidate = requireNotNull(device.uiAutomation.takeScreenshot())
+                        val colors = mutableSetOf<Int>()
+                        var hash = 1
+                        for (y in 230 until candidate.height - 100 step 10) {
+                            for (x in 36 until candidate.width - 36 step 10) {
+                                val pixel = candidate.getPixel(x, y)
+                                colors.add(pixel)
+                                hash = 31 * hash + pixel
+                            }
+                        }
+                        stable = if (hash == previous && hash != lastFrame && colors.size > 120) stable + 1 else 0
+                        previous = hash
+                        if (stable >= 4) ready = candidate else candidate.recycle()
+                        ready != null
                     }
-                    println("Rendered $name with ${colors.size} sampled colors")
+                    lastFrame = previous
+                    val image = requireNotNull(ready)
                     device.targetContext.openFileOutput("$name.png", 0).use {
                         assertTrue(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
                     }
