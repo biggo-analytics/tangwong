@@ -23,10 +23,13 @@ fun notificationsAllowed(context: Context): Boolean =
 
 class PushService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
-        PushStore(this).token = token
+        val store = PushStore(this)
+        if (!store.forgetting) store.token = token
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        // a signed-out device shows nothing, even if the old token still works
+        if (PushStore(this).forgetting) return
         val notice = Notices.parse(message.data, Site(BuildConfig.HOST)) ?: return
         show(this, notice)
     }

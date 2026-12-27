@@ -29,6 +29,13 @@ class PushTest {
         assertEquals(site.home, Notices.parse(data - "url", site)?.url)
     }
 
+    @Test fun tappingOpensOnlyAHouseOrOneRoom() {
+        val house = site.origin + "/h/abcde12345"
+        for (ok in listOf(house, "$house/", "$house?ch=3", "$house?note=12")) assertTrue(ok, site.notice(ok))
+        for (bad in listOf(site.home, site.origin + "/privacy", "$house?invite=1900000000." + "a".repeat(43), "$house?task=3.14", "$house?ch=3&x=1",
+            "$house?ch=x", "$house#f", "https://evil.example/h/abcde12345", "$house?ch=" + "1".repeat(120), null)) assertFalse(bad, site.notice(bad))
+    }
+
     @Test fun noticeNeedsTitleAndBodyAndCleansThem() {
         assertNull(Notices.parse(mapOf("body" to "x"), site))
         assertNull(Notices.parse(mapOf("title" to "x"), site))

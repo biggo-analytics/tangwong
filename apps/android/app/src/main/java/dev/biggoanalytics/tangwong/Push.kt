@@ -25,7 +25,7 @@ object Notices {
         val body = data["body"]?.replace(control, " ")?.trim()?.take(160)?.takeIf { it.isNotEmpty() } ?: return null
         val tag = data["tag"]?.takeIf { tagShape.matches(it) } ?: "house"
         val url = data["url"]?.takeIf { it.length <= 200 && it.startsWith("/") && !it.startsWith("//") }
-            ?.let { site.origin + it }?.takeIf(site::page) ?: site.home
+            ?.let { site.origin + it }?.takeIf(site::notice) ?: site.home
         return Notice(title, body, tag, url)
     }
 }

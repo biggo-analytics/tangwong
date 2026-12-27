@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         fetchToken()
-        open(intent?.getStringExtra(EXTRA_OPEN)?.takeIf(site::page) ?: site.home)
+        open(intent?.getStringExtra(EXTRA_OPEN)?.takeIf(site::notice) ?: site.home)
     }
 
     private val store by lazy { PushStore(this) }
@@ -91,10 +91,26 @@ class MainActivity : ComponentActivity() {
     /** Keep this device's Firebase token for the page (see the "TangWongPush" listener). No-op without Firebase. */
     private fun fetchToken(after: () -> Unit = {}) {
         if (!firebaseConfigured(this)) return after()
+        // a sign-out whose deletion has not gone through yet is finished first; no token is made or kept meanwhile
+        if (store.forgetting) return forgetToken(after)
         runCatching {
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
-                task.result?.let { store.token = it }
+                if (task.isSuccessful) task.result?.let { store.token = it }
                 after()
+            }
+        }.onFailure { after() }
+    }
+
+    /** Delete this device's token (signing out). Until Firebase confirms, the flag keeps notifications off and is retried at the next start. */
+    private fun forgetToken(after: () -> Unit = {}) {
+        store.forgetting = true
+        store.token = null
+        runCatching {
+            FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    store.forgetting = false
+                    fetchToken(after)
+                } else after()
             }
         }.onFailure { after() }
     }
@@ -107,12 +123,7 @@ class MainActivity : ComponentActivity() {
         when (data) {
             "state" -> reply.postMessage(pushState())
             // signing out: the old token stops working, and a new one is made for the next person
-            "forget" -> if (firebaseConfigured(this)) {
-                store.token = null
-                runCatching {
-                    FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener { fetchToken { reply.postMessage(pushState()) } }
-                }
-            }
+            "forget" -> if (firebaseConfigured(this)) forgetToken { reply.postMessage(pushState()) }
         }
     }
 
@@ -291,7 +302,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // a tapped notification: only a page of this site opens, and leaving a house asks first
-        intent.getStringExtra(EXTRA_OPEN)?.takeIf(site::page)?.let { url ->
+        intent.getStringExtra(EXTRA_OPEN)?.takeIf(site::notice)?.let { url ->
             if (login == null) request { open(url) }
             return
         }
