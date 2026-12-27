@@ -420,21 +420,21 @@ it('restricts LINE group actions to staff and asks for confirmation before unlin
 
 it('offers the versioned Mac installer only when a release is configured, outside the Apple shell', async () => {
   const download = () => host.querySelector<HTMLAnchorElement>('.mac-download');
-  const { MacDownload } = await import('../src/ui/MacDownload');
+  const { AppDownloads } = await import('../src/ui/AppDownloads');
   try {
     for (const version of ['', '../untrusted', '0.2.0/preview']) {
       vi.stubEnv('VITE_MAC_VERSION', version);
-      await mount(<MacDownload key={version} />);
+      await mount(<AppDownloads key={version} />);
       expect(download()).toBeNull();
     }
     vi.stubEnv('VITE_MAC_VERSION', '0.2.0');
-    await mount(<MacDownload />);
+    await mount(<AppDownloads />);
     expect(download()?.href).toBe(
       'https://github.com/biggo-analytics/tangwong/releases/download/mac-v0.2.0/TangWong.dmg',
     );
     vi.stubGlobal('navigator', { userAgent: 'Macintosh TangWongApple/1' });
     expect((await import('../src/lib/standalone')).isAppleApp()).toBe(true);
-    await mount(<MacDownload key="mac" />);
+    await mount(<AppDownloads key="mac" />);
     expect(download()).toBeNull();
   } finally {
     vi.unstubAllEnvs();
@@ -445,11 +445,13 @@ it('offers the versioned Mac installer only when a release is configured, outsid
 it('limits native downloads to versioned releases and hides them inside each native app', async () => {
   const { AppDownloads } = await import('../src/ui/AppDownloads');
   try {
+    vi.stubEnv('VITE_MAC_VERSION', '');
     vi.stubEnv('VITE_WINDOWS_VERSION', '../bad');
     vi.stubEnv('VITE_ANDROID_VERSION', '0.1.0/untrusted');
     await mount(<AppDownloads key="no-build" />);
     expect(host.querySelectorAll('#downloads article')).toHaveLength(4);
     expect(host.querySelector('#downloads a')).toBeNull();
+    vi.stubEnv('VITE_MAC_VERSION', '0.4.0');
     vi.stubEnv('VITE_WINDOWS_VERSION', '0.1.0');
     vi.stubEnv('VITE_ANDROID_VERSION', '0.2.0');
     await mount(<AppDownloads key="public" />);
@@ -460,6 +462,8 @@ it('limits native downloads to versioned releases and hides them inside each nat
       `${base}android-v0.2.0/TangWong.apk.sha256`,
       `${base}windows-v0.1.0/TangWong-Setup.exe`,
       `${base}windows-v0.1.0/TangWong-Setup.exe.sha256`,
+      `${base}mac-v0.4.0/TangWong.dmg`,
+      `${base}mac-v0.4.0/TangWong.dmg.sha256`,
     ]);
     for (const name of ['Apple', 'Android', 'Windows']) {
       vi.stubGlobal('navigator', { userAgent: `TangWong${name}/1` });
