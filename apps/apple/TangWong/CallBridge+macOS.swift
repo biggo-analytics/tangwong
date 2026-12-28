@@ -30,15 +30,12 @@ final class CallBridge: NSObject, WKScriptMessageHandler, UNUserNotificationCent
         site.permitsCapture(mainFrame: mainFrame, scheme: scheme, host: host, port: port, page: page)
     }
 
-    nonisolated func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         let origin = message.frameInfo.securityOrigin
-        let facts = (message.frameInfo.isMainFrame, origin.protocol, origin.host, origin.port)
-        let body = message.body
-        Task { @MainActor in
-            guard self.trusts(mainFrame: facts.0, scheme: facts.1, host: facts.2, port: facts.3, page: self.view?.url),
-                  let notice = CallNotice.parse(body) else { return }
-            await self.show(notice)
-        }
+        guard trusts(mainFrame: message.frameInfo.isMainFrame, scheme: origin.protocol, host: origin.host,
+                     port: origin.port, page: view?.url),
+              let notice = CallNotice.parse(message.body) else { return }
+        Task { await self.show(notice) }
     }
 
     private func show(_ notice: CallNotice) async {
@@ -82,6 +79,7 @@ final class CallBridge: NSObject, WKScriptMessageHandler, UNUserNotificationCent
 }
 
 /// A script message handler is held strongly by the web view, so it must not hold the bridge back.
+@MainActor
 private final class WeakHandler: NSObject, WKScriptMessageHandler {
     private weak var target: CallBridge?
     init(_ target: CallBridge) { self.target = target }
