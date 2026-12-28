@@ -406,6 +406,7 @@ export function ChatPanel({
   staff,
   onClose,
   onSent,
+  onLeave,
 }: {
   house: HouseSession;
   /** Everyone in the house, for picking who sees a room and who to message. */
@@ -414,6 +415,8 @@ export function ChatPanel({
   staff: boolean;
   onClose: () => void;
   onSent: (t: string) => void;
+  /** The house uses the leave form: `/ลา` opens it. */
+  onLeave?: (() => void) | undefined;
 }) {
   const root = useRef<HTMLElement>(null);
   const [full, setFull] = useState(false);
@@ -832,6 +835,7 @@ export function ChatPanel({
 
   const stage = (list: FileList | File[] | null | undefined) => composerApi.current?.stage(list);
   const sendText = (t: string) => {
+    if (onLeave && t.trim() === '/ลา') return onLeave();
     if (sel?.k === 'dm') {
       house.send({ t: 'dm', to: sel.uid, text: t });
     } else if (sel?.k === 'room') {
