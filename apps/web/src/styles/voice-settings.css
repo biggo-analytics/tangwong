@@ -329,7 +329,8 @@
 :root[data-mode="night"] .vpop.at-dock {
   color-scheme: dark;
   --accent: #b8bbff;
-  --accent-ink: #11132a;
+  --accent-fill: #5b5fe8;
+  --accent-ink: #ffffff;
   --accent-soft: #383c64;
   --danger-ink: #ff9ca6;
   --success-ink: #7ae2a3;

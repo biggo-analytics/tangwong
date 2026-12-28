@@ -364,11 +364,11 @@
 .mu-cb.p {
   width: 54px;
   height: 54px;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-ink);
 }
 .mu-cb.p:hover:not(:disabled) {
-  background: var(--accent);
+  background: var(--accent-fill);
   filter: brightness(1.08);
 }
 .mu-cb.p .pxi {
@@ -448,7 +448,7 @@
   flex: none;
   padding: 0 14px;
   border-radius: var(--r-sm);
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-ink);
   font-weight: 600;
 }

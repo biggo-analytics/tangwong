@@ -12,8 +12,8 @@
   color: var(--ink-2);
 }
 .lvtabs button[aria-selected="true"] {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
   color: #fff;
 }
 .lvempty,
@@ -258,7 +258,7 @@
   background: var(--card-2);
 }
 .lvgridc button.on {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #fff;
 }
 .lvstep2 {
@@ -527,7 +527,7 @@ li.lvroomcard.wait {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #fff;
   font-size: 12px;
   font-weight: 700;
@@ -773,7 +773,7 @@ li.lvroomcard.wait {
   border-radius: 14px;
 }
 .lvp2 .lvseg button[aria-pressed="true"] {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #fff;
   box-shadow: none;
 }

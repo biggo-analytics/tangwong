@@ -559,6 +559,22 @@ function HouseShell({ view }: { view: HouseView }) {
   /** Your name and look, edited from the status menu without leaving the house. */
   const profileOpen = useSignal(false);
   const pop = useSignal<PopName>(null);
+  // the second level of the “อื่น ๆ” menu (festival, plan, tour), inside the same box
+  const moreSub = useSignal(false);
+  const moreSubSeen = useRef(false);
+  useEffect(() => {
+    if (pop.value !== 'more') moreSub.value = false;
+  }, [pop.value]);
+  useEffect(() => {
+    // keyboard focus follows the level change: into the back button, and back onto the “เพิ่มเติม” row
+    if (moreSub.value) {
+      moreSubSeen.current = true;
+      document.querySelector<HTMLElement>('.more-menu [data-more-back]')?.focus();
+    } else if (moreSubSeen.current) {
+      moreSubSeen.current = false;
+      document.querySelector<HTMLElement>('.more-menu [data-more-sub]')?.focus();
+    }
+  }, [moreSub.value]);
   // a menu of the bottom bar opens over where the floating music picture may sit: it steps aside while the menu is open
   useEffect(() => {
     music.covered.value = pop.value !== null;
@@ -2261,6 +2277,10 @@ function HouseShell({ view }: { view: HouseView }) {
         house.chatOpen = true;
       }
       if (e.code === 'Escape') {
+        if (pop.value === 'more' && moreSub.value) {
+          moreSub.value = false;
+          return;
+        }
         sideOpen.value = false;
         pop.value = null;
         person.value = null;
@@ -2556,6 +2576,12 @@ function HouseShell({ view }: { view: HouseView }) {
             />
           )}
           <aside class={`side${sideOpen.value ? ' open' : ''}`} aria-label="คนและวงในบ้าน" id="house-side">
+            {/* phones hide the rail, and its home button with it */}
+            <button type="button" class="side-home" aria-haspopup="dialog" onClick={() => setLeavingHouse(true)}>
+              <Icon name="door" />
+              กลับหน้าแรก · สลับบ้าน
+              <Icon name="chev" />
+            </button>
             <header class="side-head">
               <div>
                 <HouseTitle id={view.id} name={house.house.value?.name ?? view.name} role={role} editing={renaming} />
@@ -3301,198 +3327,230 @@ function HouseShell({ view }: { view: HouseView }) {
         )}
         {pop.value === 'more' && (
           <div class="pop px list more-menu" style={popStyle}>
-            <div class="pop-extra">{extraActions()}</div>
-            <h4 class="mm-h">คนในบ้าน</h4>
-            <MoreRow
-              icon="invite"
-              title="ชวนเพื่อนเข้าบ้าน"
-              hint="ส่งลิงก์"
-              onClick={() => {
-                modal.value = 'invite';
-                pop.value = null;
-              }}
-            />
-            {leaveOn && (
-              <MoreRow
-                icon="calendar"
-                title="ฟอร์มและคำขอ"
-                hint={leaveBadge.wait ? `ขอลา · รออนุมัติ ${leaveBadge.wait}` : 'ขอลา · คำขอของฉัน'}
-                onClick={() => {
-                  modal.value = 'leave';
-                  pop.value = null;
-                }}
-              />
-            )}
-            <MoreRow
-              icon="friends"
-              title="สมาชิกและสิทธิ์"
-              hint={`${members.value.length} คน`}
-              onClick={() => {
-                modal.value = 'members';
-                pop.value = null;
-              }}
-            />
-            <h4 class="mm-h">เสียงและกล้อง</h4>
-            <MoreRow
-              icon="speakerOff"
-              title="ปิดเสียงคนอื่นทั้งหมด"
-              hint="หูทวนลม"
-              checked={muted}
-              onClick={() => {
-                if (muted) hearOthers();
-                else deaf.value = true;
-                pop.value = null;
-              }}
-            />
-            <MoreRow
-              icon="sparkleOff"
-              title="ปิดเสียงเอฟเฟกต์"
-              hint="ไพ่ ชิป ปาของ"
-              checked={!A.SFX.on}
-              onClick={() => {
-                A.SFX.on = !A.SFX.on;
-                pop.value = null;
-              }}
-            />
-            <MoreRow
-              icon="sliders"
-              title="ปรับความดังเสียง"
-              hint="เพื่อน เพลง เกม แจ้งเตือน"
-              onClick={() => {
-                pop.value = null;
-                modal.value = 'volume';
-              }}
-            />
-            <MoreRow
-              icon="shield"
-              title="ป้องกันลืมปิด"
-              hint="ไมค์ กล้อง แชร์จอ"
-              label="ป้องกันลืมปิด ไมค์ กล้อง แชร์จอ"
-              onClick={() => {
-                pop.value = null;
-                privacy.settings.value = true;
-              }}
-            />
-            {PIP_SUPPORTED && (
-              <MoreRow
-                icon="pip"
-                title="เปิดหน้าต่างลอย"
-                hint="ไมค์ กล้อง แชร์จอ"
-                onClick={() => {
-                  pop.value = null;
-                  void togglePip(pipProps()).catch((e) => toast(errorText(e)));
-                }}
-              />
-            )}
-            <h4 class="mm-h">บ้านนี้</h4>
-            <MoreRow
-              icon="party"
-              title="เทศกาลของบ้าน"
-              hint="ปฏิทินและของที่ระลึก"
-              onClick={() => {
-                pop.value = null;
-                openActivity('seasons');
-              }}
-            />
-            {role === 'owner' && (
-              <MoreRow
-                icon="pack"
-                title="แพ็กเกจและการใช้งาน"
-                hint="สำหรับเจ้าของบ้าน"
-                onClick={() => {
-                  pop.value = null;
-                  modal.value = 'subscription';
-                }}
-              />
-            )}
-            <MoreRow
-              icon="bulb"
-              title="ดูทัวร์แนะนำอีกครั้ง"
-              hint="รู้จักปุ่มต่าง ๆ ใน 5 ขั้น"
-              onClick={() => {
-                pop.value = null;
-                replayTour();
-              }}
-            />
-            <div class="mm-sep" />
-            <div class="mm-foot">
-              <button
-                type="button"
-                aria-label="มีอะไรใหม่"
-                onClick={() => {
-                  pop.value = null;
-                  window.open('/updates', '_blank', 'noopener,noreferrer');
-                }}
-              >
-                <Icon name="bulb" />
-                <span>มีอะไรใหม่</span>
-              </button>
-              <button
-                type="button"
-                aria-label="แพ็กเกจและราคา"
-                onClick={() => {
-                  pop.value = null;
-                  window.open('/pricing', '_blank', 'noopener,noreferrer');
-                }}
-              >
-                <Icon name="tag" />
-                <span>แพ็กเกจและราคา</span>
-              </button>
-              <button
-                type="button"
-                aria-label="นโยบายความเป็นส่วนตัว"
-                onClick={() => {
-                  pop.value = null;
-                  navigate('/privacy');
-                }}
-              >
-                <Icon name="lock" />
-                <span>ความเป็นส่วนตัว</span>
-              </button>
-              <button
-                type="button"
-                aria-label="แจ้งปัญหาหรือขอปรับปรุง"
-                onClick={() => {
-                  pop.value = null;
-                  modal.value = 'report';
-                }}
-              >
-                <Icon name="flag" />
-                <span>
-                  แจ้ง/เสนอ <NewDot />
-                </span>
-              </button>
-            </div>
-            {role !== 'owner' && (
-              <ConfirmButton
-                class="leave-house"
-                label={
-                  journalMember ? 'ออกจากบ้านนี้ (ลบสมุดประจำบ้าน ต้องใช้ลิงก์ใหม่เพื่อกลับมา)' : 'ออกจากบ้านนี้ (ต้องใช้ลิงก์ใหม่เพื่อกลับมา)'
-                }
-                confirm="กดอีกครั้งเพื่อออกจากบ้าน"
-                onConfirm={async () => {
-                  await api.leave(view.id).catch((e) => toast(errorText(e)));
-                  forgetHouse(view.id);
-                  navigate('/');
-                }}
-              />
-            )}
-            {role !== 'owner' && (
-              <ConfirmButton
-                class="leave-house"
-                label={`ออกและลบข้อมูลของฉัน (แชท ข้อความส่วนตัว โน้ต นัด ประชุม ไฟล์ ลีก${journalMember ? ' สมุดประจำบ้าน' : ''})`}
-                confirm="กดอีกครั้งเพื่อออกและลบ (ย้อนกลับไม่ได้)"
-                onConfirm={async () => {
-                  try {
-                    const r = await api.forgetMe(view.id);
-                    toast(r.files ? `ออกจากบ้านและลบข้อมูลของคุณแล้ว รวมไฟล์ ${r.files} ไฟล์` : 'ออกจากบ้านและลบข้อมูลของคุณแล้ว');
-                    forgetHouse(view.id);
-                    navigate('/');
-                  } catch (e) {
-                    toast(errorText(e));
-                  }
-                }}
-              />
+            {moreSub.value ? (
+              <>
+                <button
+                  type="button"
+                  class="mm-back"
+                  data-more-back
+                  aria-label="เพิ่มเติม ย้อนกลับ"
+                  onClick={() => (moreSub.value = false)}
+                >
+                  <Icon name="chev" />
+                  <span>เพิ่มเติม</span>
+                </button>
+                <div class="mm-sep" />
+                <MoreRow
+                  icon="party"
+                  title="เทศกาลของบ้าน"
+                  hint="ปฏิทินและของที่ระลึก"
+                  onClick={() => {
+                    pop.value = null;
+                    openActivity('seasons');
+                  }}
+                />
+                {role === 'owner' && (
+                  <MoreRow
+                    icon="pack"
+                    title="แพ็กเกจและการใช้งาน"
+                    hint="สำหรับเจ้าของบ้าน"
+                    onClick={() => {
+                      pop.value = null;
+                      modal.value = 'subscription';
+                    }}
+                  />
+                )}
+                <MoreRow
+                  icon="bulb"
+                  title="ดูทัวร์แนะนำอีกครั้ง"
+                  hint="รู้จักปุ่มต่าง ๆ ใน 5 ขั้น"
+                  onClick={() => {
+                    pop.value = null;
+                    replayTour();
+                  }}
+                />
+              </>
+            ) : (
+              <>
+                <div class="pop-extra">{extraActions()}</div>
+                <h4 class="mm-h">คนในบ้าน</h4>
+                <MoreRow
+                  icon="invite"
+                  title="ชวนเพื่อนเข้าบ้าน"
+                  hint="ส่งลิงก์"
+                  onClick={() => {
+                    modal.value = 'invite';
+                    pop.value = null;
+                  }}
+                />
+                {leaveOn && (
+                  <MoreRow
+                    icon="calendar"
+                    title="ฟอร์มและคำขอ"
+                    hint={leaveBadge.wait ? `ขอลา · รออนุมัติ ${leaveBadge.wait}` : 'ขอลา · คำขอของฉัน'}
+                    onClick={() => {
+                      modal.value = 'leave';
+                      pop.value = null;
+                    }}
+                  />
+                )}
+                <MoreRow
+                  icon="friends"
+                  title="สมาชิกและสิทธิ์"
+                  hint={`${members.value.length} คน`}
+                  onClick={() => {
+                    modal.value = 'members';
+                    pop.value = null;
+                  }}
+                />
+                <h4 class="mm-h">เสียงและกล้อง</h4>
+                <MoreRow
+                  icon="speakerOff"
+                  title="ปิดเสียงคนอื่นทั้งหมด"
+                  hint="หูทวนลม"
+                  checked={muted}
+                  onClick={() => {
+                    if (muted) hearOthers();
+                    else deaf.value = true;
+                    pop.value = null;
+                  }}
+                />
+                <MoreRow
+                  icon="sparkleOff"
+                  title="ปิดเสียงเอฟเฟกต์"
+                  hint="ไพ่ ชิป ปาของ"
+                  checked={!A.SFX.on}
+                  onClick={() => {
+                    A.SFX.on = !A.SFX.on;
+                    pop.value = null;
+                  }}
+                />
+                <MoreRow
+                  icon="sliders"
+                  title="ปรับความดังเสียง"
+                  hint="เพื่อน เพลง เกม แจ้งเตือน"
+                  onClick={() => {
+                    pop.value = null;
+                    modal.value = 'volume';
+                  }}
+                />
+                <MoreRow
+                  icon="shield"
+                  title="ป้องกันลืมปิด"
+                  hint="ไมค์ กล้อง แชร์จอ"
+                  label="ป้องกันลืมปิด ไมค์ กล้อง แชร์จอ"
+                  onClick={() => {
+                    pop.value = null;
+                    privacy.settings.value = true;
+                  }}
+                />
+                {PIP_SUPPORTED && (
+                  <MoreRow
+                    icon="pip"
+                    title="เปิดหน้าต่างลอย"
+                    hint="ไมค์ กล้อง แชร์จอ"
+                    onClick={() => {
+                      pop.value = null;
+                      void togglePip(pipProps()).catch((e) => toast(errorText(e)));
+                    }}
+                  />
+                )}
+                <MoreRow
+                  icon="more"
+                  title="เพิ่มเติม"
+                  hint={role === 'owner' ? 'เทศกาล · แพ็กเกจ · ทัวร์แนะนำ' : 'เทศกาล · ทัวร์แนะนำ'}
+                  data="more-sub"
+                  onClick={() => {
+                    moreSub.value = true;
+                  }}
+                />
+                <div class="mm-sep" />
+                <div class={`mm-foot ${role === 'owner' ? 'n3' : ''}`}>
+                  <button
+                    type="button"
+                    aria-label="มีอะไรใหม่"
+                    onClick={() => {
+                      pop.value = null;
+                      window.open('/updates', '_blank', 'noopener,noreferrer');
+                    }}
+                  >
+                    <Icon name="bulb" />
+                    <span>มีอะไรใหม่</span>
+                  </button>
+                  {role !== 'owner' && (
+                    <button
+                      type="button"
+                      aria-label="แพ็กเกจและราคา"
+                      onClick={() => {
+                        pop.value = null;
+                        window.open('/pricing', '_blank', 'noopener,noreferrer');
+                      }}
+                    >
+                      <Icon name="tag" />
+                      <span>แพ็กเกจและราคา</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="นโยบายความเป็นส่วนตัว"
+                    onClick={() => {
+                      pop.value = null;
+                      navigate('/privacy');
+                    }}
+                  >
+                    <Icon name="lock" />
+                    <span>ความเป็นส่วนตัว</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="แจ้งปัญหาหรือขอปรับปรุง"
+                    onClick={() => {
+                      pop.value = null;
+                      modal.value = 'report';
+                    }}
+                  >
+                    <Icon name="flag" />
+                    <span>
+                      แจ้ง/เสนอ <NewDot />
+                    </span>
+                  </button>
+                </div>
+                {role !== 'owner' && (
+                  <ConfirmButton
+                    class="leave-house"
+                    label={
+                      journalMember
+                        ? 'ออกจากบ้านนี้ (ลบสมุดประจำบ้าน ต้องใช้ลิงก์ใหม่เพื่อกลับมา)'
+                        : 'ออกจากบ้านนี้ (ต้องใช้ลิงก์ใหม่เพื่อกลับมา)'
+                    }
+                    confirm="กดอีกครั้งเพื่อออกจากบ้าน"
+                    onConfirm={async () => {
+                      await api.leave(view.id).catch((e) => toast(errorText(e)));
+                      forgetHouse(view.id);
+                      navigate('/');
+                    }}
+                  />
+                )}
+                {role !== 'owner' && (
+                  <ConfirmButton
+                    class="leave-house"
+                    label={`ออกและลบข้อมูลของฉัน (แชท ข้อความส่วนตัว โน้ต นัด ประชุม ไฟล์ ลีก${journalMember ? ' สมุดประจำบ้าน' : ''})`}
+                    confirm="กดอีกครั้งเพื่อออกและลบ (ย้อนกลับไม่ได้)"
+                    onConfirm={async () => {
+                      try {
+                        const r = await api.forgetMe(view.id);
+                        toast(
+                          r.files ? `ออกจากบ้านและลบข้อมูลของคุณแล้ว รวมไฟล์ ${r.files} ไฟล์` : 'ออกจากบ้านและลบข้อมูลของคุณแล้ว',
+                        );
+                        forgetHouse(view.id);
+                        navigate('/');
+                      } catch (e) {
+                        toast(errorText(e));
+                      }
+                    }}
+                  />
+                )}
+              </>
             )}
           </div>
         )}
@@ -4082,6 +4140,7 @@ function MoreRow(p: {
   onClick: () => void;
   checked?: boolean;
   label?: string;
+  data?: string;
 }) {
   const body = (
     <>
@@ -4103,7 +4162,13 @@ function MoreRow(p: {
     );
   }
   return (
-    <button type="button" class="mm-row" aria-label={p.label} onClick={p.onClick}>
+    <button
+      type="button"
+      class="mm-row"
+      aria-label={p.label}
+      data-more-sub={p.data === 'more-sub' ? '' : undefined}
+      onClick={p.onClick}
+    >
       {body}
       <span class="mm-chev" aria-hidden="true">
         <Icon name="chev" />
