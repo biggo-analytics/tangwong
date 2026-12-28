@@ -1,5 +1,18 @@
 [
   {
+    "id": "share-pen-button-light",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ปุ่มปากกาบนจอที่แชร์อ่านออกในโหมดสว่าง",
+      "ในห้องประชุมโหมดสว่าง ปุ่มปากกาบนจอที่เพื่อนแชร์เป็นแถบขาวไม่เห็นตัวอักษร และตอนกดวาดก็ไม่เปลี่ยนสี ตอนนี้ปุ่มเป็นสีเดียวกับโหมดมืด และตอนผู้แชร์ปิดไม่ให้วาด ปุ่มที่กดไม่ได้ก็ยังอ่านออก"
+    ],
+    "en": [
+      "The pen button on a shared screen is readable in light mode",
+      "In a light-mode meeting the pen button on a friend's shared screen was a blank white bar and did not change colour while drawing. It now looks the same as in dark mode, and the button stays readable when the sharer has turned drawing off."
+    ]
+  },
+  {
     "id": "meeting-panel-shared-screen",
     "day": null,
     "kind": "fixed",
