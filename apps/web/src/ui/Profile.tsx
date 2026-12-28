@@ -69,8 +69,8 @@ export function ProfileForm({
       {!cur && (
         <p class="fine">
           {t(
-            'ไม่ต้องสมัคร ระบบใช้คุกกี้จำคุณในเบราว์เซอร์นี้ แต่งตัวภายหลังได้ที่ “โปรไฟล์และบัญชี” ชิปในเกมไม่มีมูลค่าเป็นเงิน',
-            'No account needed. You can change your avatar later in Profile and account. Game chips have no cash value.',
+            'ไม่ต้องสมัคร ระบบใช้คุกกี้จำคุณในเบราว์เซอร์นี้ แต่งตัวภายหลังได้ที่เมนูชื่อของคุณ → โปรไฟล์ ชิปในเกมไม่มีมูลค่าเป็นเงิน',
+            'No account needed. You can change your avatar later from your name menu → Profile. Game chips have no cash value.',
           )}
         </p>
       )}

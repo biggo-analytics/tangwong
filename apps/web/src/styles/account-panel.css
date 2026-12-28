@@ -1,4 +1,4 @@
-/* "Profile and account": the notification settings' own rows (.nshero, .nsgrp, .nscard, .nsrow) with a few additions. */
+/* "My account": the notification settings' own rows (.nshero, .nsgrp, .nscard, .nsrow) with a few additions. */
 .acct-panel button.nshero,
 .acct-panel button.nsrow {
   border: 0;

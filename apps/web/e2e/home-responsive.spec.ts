@@ -120,7 +120,11 @@ for (const viewport of [
     await expect(dialog.getByLabel('ลิงก์ชวน')).toBeFocused();
     await fitsPhone(dialog);
     await dialog.getByRole('button', { name: 'ปิด' }).tap();
-    await page.getByRole('button', { name: /โปรไฟล์และบัญชี/ }).tap();
+    const account = page.getByRole('button', { name: /เมนูบัญชี/ });
+    await account.tap();
+    const menu = page.getByRole('menu');
+    await fitsPhone(menu);
+    await menu.getByRole('menuitem', { name: /บัญชีของฉัน/ }).tap();
     await fitsPhone(dialog);
     await dialog.getByRole('button', { name: 'ยกเลิกผูก' }).tap();
     await expect(dialog.getByRole('button', { name: /ยืนยัน/ })).toBeVisible();
@@ -129,7 +133,7 @@ for (const viewport of [
     await fitsPhone(dialog);
     await nickname.fill('ต้น');
     await dialog.getByRole('button', { name: 'บันทึก' }).tap();
-    await expect(page.getByRole('button', { name: /ต้น · โปรไฟล์และบัญชี/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /ต้น · เมนูบัญชี/ })).toBeVisible();
 
     await page.getByRole('link', { name: 'ความเป็นส่วนตัวและการลบข้อมูล' }).tap();
     await expect(page.getByRole('link', { name: contact })).toBeVisible();

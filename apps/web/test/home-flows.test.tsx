@@ -28,6 +28,25 @@ const click = (name: string) =>
     expect(target, `Missing button: ${name}`).toBeDefined();
     target!.click();
   });
+const item = (name: string) =>
+  [...host.querySelectorAll<HTMLElement>('[role=menuitem]')].find((b) => b.querySelector('b')?.textContent === name);
+const pick = (name: string) =>
+  act(async () => {
+    const target = item(name);
+    expect(target, `Missing menu item: ${name}`).toBeDefined();
+    target!.click();
+  });
+/** The picture-and-name menu, then "My account": the window with the sign-ins. */
+const openAccount = async () => {
+  await click('Pat · Account menu');
+  await pick('My account');
+  await vi.waitFor(() => expect(button('Pat · Edit name and appearance')).toBeDefined());
+};
+/** The same menu, then "Profile": the name and appearance editor. */
+const openProfile = async () => {
+  await click('Pat · Account menu');
+  await pick('Profile');
+};
 const change = (selector: string, value: string) =>
   act(() => {
     const control = host.querySelector<HTMLInputElement | HTMLSelectElement>(selector)!;
@@ -124,7 +143,7 @@ it('lets returning members choose a house by name and role before account settin
   setMode('day');
   await mount(<Home />);
   expect(host.querySelector('h1')?.textContent).toContain('My houses');
-  expect(button('Pat · Profile and account')).toBeDefined();
+  expect(button('Pat · Account menu')).toBeDefined();
   expect(host.querySelector('.lobby-sky')?.textContent).not.toContain(account.email);
   const choices = host.querySelectorAll<HTMLButtonElement>('.house-list button');
   expect(choices).toHaveLength(2);
@@ -133,11 +152,10 @@ it('lets returning members choose a house by name and role before account settin
   expect(choices[1]?.textContent).toMatch(/Garden.*Member/);
   expect(choices[0]?.querySelector('img')?.getAttribute('src')).toBe('/icons/welcome-garden.png');
   expect(choices[1]?.querySelector('img')?.src).toMatch(/lobby-member\.png$/);
-  // the sign-ins are not on the page any more: they live in the "Profile and account" window
+  // the sign-ins are not on the page any more: they live in the "My account" window
   expect(host.querySelector('details.lobby-account')).toBeNull();
   expect(host.textContent).not.toContain(account.email);
-  await click('Pat · Profile and account');
-  await vi.waitFor(() => expect(button('Pat · Edit name and appearance')).toBeDefined());
+  await openAccount();
   await settle();
   expect(host.querySelector('[role=dialog]')?.textContent).toContain(account.email);
   await click('Close');
@@ -149,7 +167,7 @@ it('lets returning members choose a house by name and role before account settin
   expect(route.value).toMatchObject({ name: 'house', id: 'klmnopqrst' });
 });
 
-it('cancels a pending unlink when the profile and account window is closed', async () => {
+it('cancels a pending unlink when the My account window is closed', async () => {
   vi.mocked(api.links).mockResolvedValue([account]);
   vi.mocked(api.myHouses).mockResolvedValue({
     uid: profile.uid,
@@ -157,14 +175,12 @@ it('cancels a pending unlink when the profile and account window is closed', asy
     next: null,
   });
   await mount(<Home />);
-  await click('Pat · Profile and account');
-  await vi.waitFor(() => expect(button('Pat · Edit name and appearance')).toBeDefined());
+  await openAccount();
   await settle();
   await click('Unlink');
   expect(button('Confirm (this device only)')).toBeDefined();
   await click('Close');
-  await click('Pat · Profile and account');
-  await vi.waitFor(() => expect(button('Pat · Edit name and appearance')).toBeDefined());
+  await openAccount();
   await settle();
   expect(button('Confirm (this device only)')).toBeUndefined();
   expect(button('Unlink')).toBeDefined();
@@ -177,9 +193,7 @@ it('opens the profile editor from the first row of the window', async () => {
     next: null,
   });
   await mount(<Home />);
-  await click('Pat · Profile and account');
-  await vi.waitFor(() => expect(button('Pat · Edit name and appearance')).toBeDefined());
-  await click('Pat · Edit name and appearance');
+  await openProfile();
   expect(host.querySelector('[autocomplete=nickname]')).not.toBeNull();
   expect(host.textContent).not.toContain('Security');
 });
@@ -369,15 +383,13 @@ it('validates a guest nickname and keeps the layered choice across a failed save
   expect(me.value).toBeNull();
   await click('Continue');
   await settle();
-  expect(button('Pat · Profile and account')).toBeDefined();
+  expect(button('Pat · Account menu')).toBeDefined();
 });
 
 it('retains layered avatar edits and closes the profile dialog after saving', async () => {
   const save = vi.spyOn(api, 'saveMe').mockResolvedValue({ ...profile, name: 'Som' });
   await mount(<Home />);
-  await click('Pat · Profile and account');
-  await vi.waitFor(() => expect(button('Pat · Edit name and appearance')).toBeDefined());
-  await click('Pat · Edit name and appearance');
+  await openProfile();
   await change('[autocomplete=nickname]', 'Som');
   await act(() => {
     button('Hair')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
@@ -392,7 +404,7 @@ it('retains layered avatar edits and closes the profile dialog after saving', as
   await settle();
   expect(save).toHaveBeenCalledWith('Som', expect.objectContaining({ lz: expect.objectContaining({ body: 1 }) }));
   expect(host.querySelector('[role=dialog]')).toBeNull();
-  expect(button('Som · Profile and account')).toBeDefined();
+  expect(button('Som · Account menu')).toBeDefined();
 });
 
 it('ignores a late profile update after closing the editor and signing out', async () => {
@@ -403,9 +415,7 @@ it('ignores a late profile update after closing the editor and signing out', asy
   vi.spyOn(api, 'saveMe').mockReturnValue(pending);
   vi.spyOn(api, 'logout').mockResolvedValue({});
   await mount(<App />);
-  await click('Pat · Profile and account');
-  await vi.waitFor(() => expect(button('Pat · Edit name and appearance')).toBeDefined());
-  await click('Pat · Edit name and appearance');
+  await openProfile();
   await change('[autocomplete=nickname]', 'Som');
   await click('Save');
   expect(button('Save')?.disabled).toBe(true);

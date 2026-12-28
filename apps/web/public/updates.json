@@ -4,12 +4,12 @@
     "day": null,
     "kind": "improved",
     "th": [
-      "หน้าต่าง \"บัญชีของฉัน\" รวมโปรไฟล์และการเข้าสู่ระบบไว้ที่เดียว",
-      "กดรูปและชื่อที่หน้าแรกเพื่อเปิดหน้าต่างบัญชีของฉัน แก้ชื่อและหน้าตา ดูบัญชีที่ผูกไว้ ผูกเพิ่ม ยกเลิกผูก ดูวิธีเปลี่ยนอีเมล และลงชื่อออกทุกอุปกรณ์ได้ที่นี่ ไม่ต้องหาการ์ดบัญชีด้านล่างอีกต่อไป"
+      "เมนูที่รูปและชื่อ กับหน้าต่าง \"บัญชีของฉัน\"",
+      "กดรูปและชื่อที่หน้าแรกเพื่อเปิดเมนู โปรไฟล์ บัญชีของฉัน ออกจากระบบ ในบัญชีของฉันดูและผูกเพิ่มหรือยกเลิกบัญชีที่ผูกไว้ ดูวิธีเปลี่ยนอีเมล และลงชื่อออกทุกอุปกรณ์"
     ],
     "en": [
-      "A \"My account\" window puts your profile and sign-ins in one place",
-      "Tap your picture and name on the home page to open My account. Edit your name and look, see linked accounts, link more, unlink, learn how to change your email, and sign out all devices. No more hunting for the account card below."
+      "A menu on your picture and name, and a My account window",
+      "Tap your picture and name on the home page for a menu: Profile, My account, Sign out. My account shows the accounts you linked, lets you link or unlink them, explains how to change your email, and signs out every device."
     ]
   },
   {

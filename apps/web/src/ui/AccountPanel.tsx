@@ -6,7 +6,7 @@ import { ConfirmButton, Icon } from './common';
 import { linkedOn, offered, PRIVACY_NOTE, SettingGroup, useAccount } from './SignIn';
 
 /**
- * "Profile and account" window body, laid out like the notification settings: the profile row, then the sign-ins
+ * "My account" window body, laid out like the notification settings: the profile row, then the sign-ins
  * linked to this profile and how to add or undo them, then the security group. The sign-in groups follow the card's rules.
  */
 export function AccountPanel(p: { name: string; portrait: ComponentChildren; onEdit: () => void }) {

@@ -16,6 +16,7 @@ import { Icon, Modal, Portrait } from './common';
 import { DisplayOptions, InstallApp } from './DisplayOptions';
 import { PrivacyLink } from './Privacy';
 import { ProfileForm } from './Profile';
+import { ProfileMenu } from './ProfileMenu';
 import { PublicLinks } from './PublicLinks';
 import { AccountCard } from './SignIn';
 import '../styles/landing.css';
@@ -75,18 +76,13 @@ export function Home() {
               <h1>
                 <Icon name="house" /> {t('บ้านของฉัน', 'My houses')}
               </h1>
-              <button
-                type="button"
-                class="lobby-profile"
-                aria-label={`${user.name} · ${t('โปรไฟล์และบัญชี', 'Profile and account')}`}
-                onClick={() => setAccount(true)}
-              >
-                <Portrait pid={ensurePerson(user.uid, user.name, user.look)} />
-                <bdi>{user.name}</bdi>
-                <span>
-                  {t('โปรไฟล์และบัญชี', 'Profile and account')} <Icon name="chev" />
-                </span>
-              </button>
+              <ProfileMenu
+                name={user.name}
+                portrait={<Portrait pid={ensurePerson(user.uid, user.name, user.look)} />}
+                onProfile={() => setEditing(true)}
+                onAccount={() => setAccount(true)}
+                onSignOut={() => void logout()}
+              />
             </div>
             <MyHouses key={user.uid} uid={user.uid} />
           </>
