@@ -6,6 +6,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -39,6 +40,8 @@ namespace TangWong {
         readonly ToolStripLabel hint = new ToolStripLabel();
         readonly bool probe;
         CoreWebView2 web;
+        NotifyIcon bell;
+        int lastCall = Environment.TickCount - 5000;
         SignIn login;
         bool exchanging, loading, sleeping;
         string pending = WebSite.Home;
@@ -59,7 +62,8 @@ namespace TangWong {
             Controls.Add(browser);
             Controls.Add(bar);
             Shown += async (_, __) => await Start();
-            Activated += (_, __) => ActivatePage();
+            Activated += (_, __) => { ActivatePage(); if (bell != null) bell.Visible = false; };
+            FormClosed += (_, __) => { if (bell != null) bell.Dispose(); };
             Resize += async (_, __) => await ManageIdle();
             FormClosing += (_, e) => {
                 if (!probe && e.CloseReason == CloseReason.UserClosing && !ConfirmLeave()) e.Cancel = true;
@@ -102,12 +106,14 @@ namespace TangWong {
                 web = browser.CoreWebView2;
                 web.Settings.UserAgent += " TangWongWindows/1";
                 web.Settings.AreHostObjectsAllowed = false;
-                web.Settings.IsWebMessageEnabled = false;
+                // The page may send the app one message, a call notice. Only our own house page is heard (see Called).
+                web.Settings.IsWebMessageEnabled = true;
                 web.Settings.AreDevToolsEnabled = false;
                 web.Settings.AreBrowserAcceleratorKeysEnabled = false;
                 web.Settings.IsPasswordAutosaveEnabled = false;
                 web.IsMuted = probe;
                 web.NavigationStarting += Navigate;
+                web.WebMessageReceived += Called;
                 web.NavigationCompleted += (_, e) => {
                     loading = false;
                     if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
@@ -143,6 +149,48 @@ namespace TangWong {
                 hint.Text = "เปิดเว็บไม่ได้ ตรวจการติดตั้ง Microsoft Edge WebView2";
             }
         }
+
+        /// <summary>Someone calls or asks for you while the window may be behind others: say so on the taskbar and the screen.</summary>
+        void Called(object sender, CoreWebView2WebMessageReceivedEventArgs e) {
+            if (probe || !WebSite.House(e.Source)) return;
+            var notice = CallNotice.Parse(e.WebMessageAsJson);
+            if (notice == null) return;
+            // looking at the window already: the page shows the call itself
+            if (ActiveForm == this && WindowState != FormWindowState.Minimized) return;
+            // a page that repeats itself cannot flood the screen
+            if (unchecked(Environment.TickCount - lastCall) < 1000) return;
+            lastCall = Environment.TickCount;
+            if (notice.Urgent) Raise();
+            Flash(notice.Urgent);
+            Balloon(notice);
+        }
+        void Raise() {
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            // Windows lets a window take the front only after the user acts; this is the best a program may do
+            TopMost = true;
+            TopMost = false;
+            Activate();
+        }
+        void Flash(bool untilUsed) {
+            var info = new FlashInfo {
+                Size = (uint)Marshal.SizeOf(typeof(FlashInfo)), Window = Handle,
+                Flags = untilUsed ? 3u | 12u : 3u, Count = untilUsed ? uint.MaxValue : 3, Timeout = 0
+            };
+            FlashWindowEx(ref info);
+        }
+        /// <summary>The system's own balloon, which Windows shows as a toast. It needs no app identity from the installer.</summary>
+        void Balloon(CallNotice notice) {
+            if (bell == null) {
+                bell = new NotifyIcon { Icon = Icon, Text = "ตั้งวง" };
+                bell.BalloonTipClicked += (_, __) => { Raise(); bell.Visible = false; };
+                bell.BalloonTipClosed += (_, __) => bell.Visible = false;
+            }
+            bell.Visible = true;
+            bell.ShowBalloonTip(10000, notice.Title, notice.Body, ToolTipIcon.None);
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct FlashInfo { public uint Size; public IntPtr Window; public uint Flags; public uint Count; public uint Timeout; }
+        [DllImport("user32.dll")] static extern bool FlashWindowEx(ref FlashInfo info);
 
         void External(string url) {
             try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
@@ -207,7 +255,11 @@ namespace TangWong {
             var house = WebSite.Home + "h/abcde12345";
             if (!web.IsMuted || WebSite.Page("https://other.invalid/") || WebSite.Link(house + "?login=1") ||
                 !WebSite.Link(house + "?task=1.12") || WebSite.Page(WebSite.Home + "api/me") ||
-                WebSite.Code(WebSite.Callback + "?code=invalid") != null || WebSite.Destination("//other.invalid"))
+                WebSite.Code(WebSite.Callback + "?code=invalid") != null || WebSite.Destination("//other.invalid") ||
+                CallNotice.Parse("{\"kind\":\"call\",\"who\":\"ต้น\",\"at\":1700000000000}")?.Title != "ต้น · โทรหาคุณ" ||
+                CallNotice.Parse("{\"kind\":\"shell\",\"who\":\"ต้น\",\"at\":1}") != null ||
+                CallNotice.Parse("{\"kind\":\"call\",\"who\":\"ต้น\",\"at\":1,\"url\":\"x\"}") != null ||
+                CallNotice.Parse("{\"kind\":\"call\",\"who\":\"  \",\"at\":1}") != null)
                 throw new InvalidOperationException();
             await Check("!!document.querySelector('.welcome-join') && navigator.userAgent.includes('TangWongWindows/1')");
             await web.ExecuteScriptAsync("window.addEventListener('tw:active',()=>window.testActive=true)");

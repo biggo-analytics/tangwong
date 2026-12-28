@@ -127,7 +127,7 @@ function garden(night = false) {
     ])
       leaves(x + dx, y - 42 + dy + pick(9), s + pick(5));
   }
-  for (const x of [128, 384, 574, 673]) sprite('trees/pine-4.png', x - 22, 103);
+  for (const x of [128, 384, 574, 673]) sprite('trees/pine-green-2.png', x - 27, 92);
   for (const [x, y] of [
     [111, 169],
     [412, 161],

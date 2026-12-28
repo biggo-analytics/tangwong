@@ -39,17 +39,17 @@ from `tangwong-art`.
 
 **Image files from `tangwong-art`** (not covered by the MIT License)
 
-| Part                                        | Source                                                            | Location in the working tree                                                   |
-| ------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Furniture and decor atlas                   | LimeZu "Modern Interiors" and "Modern Office"                     | `apps/web/public/decor/`                                                       |
-| Floor and wall atlas (room builder)         | LimeZu "Modern Interiors" (Room Builder)                          | `apps/web/public/rooms/`                                                       |
-| Character parts                             | LimeZu "Modern Interiors" (Character Generator)                   | `apps/web/public/chars/`                                                       |
-| Automatic door                              | LimeZu "Modern Interiors"                                         | `apps/web/public/doors/`                                                       |
-| House pieces                                | Pieces cut from LimeZu, and pieces drawn by the project's scripts | `apps/web/src/art/house/`                                                      |
-| Meeting room                                | LimeZu "Modern Office"                                            | `apps/web/src/art/rooms/`                                                      |
-| Trees                                       | The project owner's own art                                       | `apps/web/src/art/trees/`                                                      |
-| Chess pieces                                | Used with the artist's permission                                 | `apps/web/src/art/chess/`                                                      |
-| Images of the design pages (`*-pilot.html`) | Several sources, including LimeZu sheets as bought                | `apps/web/pilot-assets/`, `apps/web/public/_pilot/`, `apps/web/src/art/pilot/` |
+| Part                                        | Source                                                                                       | Location in the working tree                                                   |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Furniture and decor atlas                   | LimeZu "Modern Interiors" and "Modern Office"                                                | `apps/web/public/decor/`                                                       |
+| Floor and wall atlas (room builder)         | LimeZu "Modern Interiors" (Room Builder)                                                     | `apps/web/public/rooms/`                                                       |
+| Character parts                             | LimeZu "Modern Interiors" (Character Generator)                                              | `apps/web/public/chars/`                                                       |
+| Automatic door                              | LimeZu "Modern Interiors"                                                                    | `apps/web/public/doors/`                                                       |
+| House pieces                                | Pieces cut from LimeZu, and pieces drawn by the project's scripts                            | `apps/web/src/art/house/`                                                      |
+| Meeting room                                | LimeZu "Modern Office"                                                                       | `apps/web/src/art/rooms/`                                                      |
+| Trees                                       | LimeZu "Modern Farm" and "Modern Exteriors" (cut by `tools/pack_trees.py` in `tangwong-art`) | `apps/web/src/art/trees/`                                                      |
+| Chess pieces                                | Used with the artist's permission                                                            | `apps/web/src/art/chess/`                                                      |
+| Images of the design pages (`*-pilot.html`) | Several sources, including LimeZu sheets as bought                                           | `apps/web/pilot-assets/`, `apps/web/public/_pilot/`, `apps/web/src/art/pilot/` |
 
 Some images are composed from the ones above, so they also contain LimeZu pixels:
 
@@ -238,5 +238,5 @@ when the manifest no longer matches `tangwong-art`.
 
 **Hosting your own copy:** to deploy your own TangWong, you need your own images at the paths and sizes in
 `art.manifest`, or your own licence for the LimeZu packs so that you can build the atlases with the scripts above. The
-images that are not LimeZu's, the trees and the chess pieces, need replacements of your own, and some files have no
+images that are not LimeZu's, the chess pieces, need replacements of your own, and some files have no
 generator script in this repository. The deployment steps are in [`DEPLOY.en.md`](DEPLOY.en.md).

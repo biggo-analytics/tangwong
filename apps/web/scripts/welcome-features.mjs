@@ -17,8 +17,8 @@ function chat(s) {
   const { oval, sprite, rect, person } = s;
   oval(48, 39, 41, 6, '#65b676');
   oval(48, 37, 41, 6, '#a9d968');
-  sprite('trees/round-1.png', 2, 1);
-  sprite('trees/pine-1.png', 68, 10);
+  sprite('trees/apple-1.png', 1, 1);
+  sprite('trees/lemon-1.png', 66, 10);
   for (const x of [37, 58]) oval(x, 41, 8, 2, '#7bb15e');
   person([2, 1, 13, 143], 0, 29, 10);
   person([1, 1, 66, 187], 2, 50, 11);
