@@ -124,7 +124,7 @@ it('lets returning members choose a house by name and role before account settin
   setMode('day');
   await mount(<Home />);
   expect(host.querySelector('h1')?.textContent).toContain('My houses');
-  expect(button('Pat · Edit profile')).toBeDefined();
+  expect(button('Pat · Profile and account')).toBeDefined();
   expect(host.querySelector('.lobby-sky')?.textContent).not.toContain(account.email);
   const choices = host.querySelectorAll<HTMLButtonElement>('.house-list button');
   expect(choices).toHaveLength(2);
@@ -133,11 +133,13 @@ it('lets returning members choose a house by name and role before account settin
   expect(choices[1]?.textContent).toMatch(/Garden.*Member/);
   expect(choices[0]?.querySelector('img')?.getAttribute('src')).toBe('/icons/welcome-garden.png');
   expect(choices[1]?.querySelector('img')?.src).toMatch(/lobby-member\.png$/);
-  const settings = host.querySelector<HTMLDetailsElement>('details.lobby-account');
-  expect(settings?.open).toBe(false);
-  expect(settings?.querySelector('summary')?.textContent).toContain('Manage account');
-  expect(settings?.textContent).toContain(account.email);
-  expect(host.textContent?.indexOf('Studio')).toBeLessThan(host.textContent!.indexOf(account.email));
+  // the sign-ins are not on the page any more: they live in the "Profile and account" window
+  expect(host.querySelector('details.lobby-account')).toBeNull();
+  expect(host.textContent).not.toContain(account.email);
+  await click('Pat · Profile and account');
+  await settle();
+  expect(host.querySelector('[role=dialog]')?.textContent).toContain(account.email);
+  await click('Close');
   await change('[aria-label="Theme"]', 'night');
   expect(choices[0]?.querySelector('img')?.getAttribute('src')).toBe('/icons/welcome-night.png');
   await change('[aria-label="ภาษา / Language"]', 'th');
@@ -146,7 +148,7 @@ it('lets returning members choose a house by name and role before account settin
   expect(route.value).toMatchObject({ name: 'house', id: 'klmnopqrst' });
 });
 
-it('cancels a pending unlink when account settings are folded away', async () => {
+it('cancels a pending unlink when the profile and account window is closed', async () => {
   vi.mocked(api.links).mockResolvedValue([account]);
   vi.mocked(api.myHouses).mockResolvedValue({
     uid: profile.uid,
@@ -154,19 +156,28 @@ it('cancels a pending unlink when account settings are folded away', async () =>
     next: null,
   });
   await mount(<Home />);
-  const settings = host.querySelector<HTMLDetailsElement>('details.lobby-account')!;
-  const toggle = () =>
-    act(() => {
-      settings.open = !settings.open;
-      settings.dispatchEvent(new Event('toggle'));
-    });
-  await toggle();
+  await click('Pat · Profile and account');
+  await settle();
   await click('Unlink');
   expect(button('Confirm (this device only)')).toBeDefined();
-  await toggle();
-  await toggle();
+  await click('Close');
+  await click('Pat · Profile and account');
+  await settle();
   expect(button('Confirm (this device only)')).toBeUndefined();
   expect(button('Unlink')).toBeDefined();
+});
+
+it('opens the profile editor from the first row of the window', async () => {
+  vi.mocked(api.myHouses).mockResolvedValue({
+    uid: profile.uid,
+    houses: [{ id: 'abcdefghij', name: 'Studio', role: 'member', at: 1 }],
+    next: null,
+  });
+  await mount(<Home />);
+  await click('Pat · Profile and account');
+  await click('Pat · Edit name and appearance');
+  expect(host.querySelector('[autocomplete=nickname]')).not.toBeNull();
+  expect(host.textContent).not.toContain('Security');
 });
 
 it('keeps separate create and invite drafts when a returning member closes and reopens each dialog', async () => {
@@ -354,13 +365,14 @@ it('validates a guest nickname and keeps the layered choice across a failed save
   expect(me.value).toBeNull();
   await click('Continue');
   await settle();
-  expect(button('Pat · Edit profile')).toBeDefined();
+  expect(button('Pat · Profile and account')).toBeDefined();
 });
 
 it('retains layered avatar edits and closes the profile dialog after saving', async () => {
   const save = vi.spyOn(api, 'saveMe').mockResolvedValue({ ...profile, name: 'Som' });
   await mount(<Home />);
-  await click('Pat · Edit profile');
+  await click('Pat · Profile and account');
+  await click('Pat · Edit name and appearance');
   await change('[autocomplete=nickname]', 'Som');
   await act(() => {
     button('Hair')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
@@ -375,7 +387,7 @@ it('retains layered avatar edits and closes the profile dialog after saving', as
   await settle();
   expect(save).toHaveBeenCalledWith('Som', expect.objectContaining({ lz: expect.objectContaining({ body: 1 }) }));
   expect(host.querySelector('[role=dialog]')).toBeNull();
-  expect(button('Som · Edit profile')).toBeDefined();
+  expect(button('Som · Profile and account')).toBeDefined();
 });
 
 it('ignores a late profile update after closing the editor and signing out', async () => {
@@ -386,7 +398,8 @@ it('ignores a late profile update after closing the editor and signing out', asy
   vi.spyOn(api, 'saveMe').mockReturnValue(pending);
   vi.spyOn(api, 'logout').mockResolvedValue({});
   await mount(<App />);
-  await click('Pat · Edit profile');
+  await click('Pat · Profile and account');
+  await click('Pat · Edit name and appearance');
   await change('[autocomplete=nickname]', 'Som');
   await click('Save');
   expect(button('Save')?.disabled).toBe(true);

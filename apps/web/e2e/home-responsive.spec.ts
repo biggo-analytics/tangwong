@@ -120,15 +120,16 @@ for (const viewport of [
     await expect(dialog.getByLabel('ลิงก์ชวน')).toBeFocused();
     await fitsPhone(dialog);
     await dialog.getByRole('button', { name: 'ปิด' }).tap();
-    await page.getByText('จัดการบัญชี', { exact: true }).tap();
-    await page.getByRole('button', { name: 'ยกเลิกผูก' }).tap();
-    await expect(page.getByRole('button', { name: /ยืนยัน/ })).toBeVisible();
-    await fitsPhone(main);
-    await page.getByRole('button', { name: /แก้โปรไฟล์/ }).tap();
+    await page.getByRole('button', { name: /โปรไฟล์และบัญชี/ }).tap();
+    await fitsPhone(dialog);
+    await dialog.getByRole('button', { name: 'ยกเลิกผูก' }).tap();
+    await expect(dialog.getByRole('button', { name: /ยืนยัน/ })).toBeVisible();
+    await fitsPhone(dialog);
+    await dialog.getByRole('button', { name: /แก้ชื่อและหน้าตา/ }).tap();
     await fitsPhone(dialog);
     await nickname.fill('ต้น');
     await dialog.getByRole('button', { name: 'บันทึก' }).tap();
-    await expect(page.getByRole('button', { name: /ต้น · แก้โปรไฟล์/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /ต้น · โปรไฟล์และบัญชี/ })).toBeVisible();
 
     await page.getByRole('link', { name: 'ความเป็นส่วนตัวและการลบข้อมูล' }).tap();
     await expect(page.getByRole('link', { name: contact })).toBeVisible();

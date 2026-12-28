@@ -16,7 +16,7 @@ import { DisplayOptions, InstallApp } from './DisplayOptions';
 import { PrivacyLink } from './Privacy';
 import { ProfileForm } from './Profile';
 import { PublicLinks } from './PublicLinks';
-import { AccountCard } from './SignIn';
+import { AccountCard, AccountPanel } from './SignIn';
 import '../styles/landing.css';
 
 const ConnectedApps = lazyScreen(
@@ -29,6 +29,7 @@ const ConnectedApps = lazyScreen(
 export function Home() {
   const [settings, setSettings] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [account, setAccount] = useState(false);
   const logout = async () => {
     try {
       await api.logout();
@@ -73,13 +74,13 @@ export function Home() {
               <button
                 type="button"
                 class="lobby-profile"
-                aria-label={`${user.name} · ${t('แก้โปรไฟล์', 'Edit profile')}`}
-                onClick={() => setEditing(true)}
+                aria-label={`${user.name} · ${t('โปรไฟล์และบัญชี', 'Profile and account')}`}
+                onClick={() => setAccount(true)}
               >
                 <Portrait pid={ensurePerson(user.uid, user.name, user.look)} />
                 <bdi>{user.name}</bdi>
                 <span>
-                  <Icon name="pencil" /> {t('แก้โปรไฟล์', 'Edit profile')}
+                  {t('โปรไฟล์และบัญชี', 'Profile and account')} <Icon name="chev" />
                 </span>
               </button>
             </div>
@@ -102,6 +103,24 @@ export function Home() {
         )}{' '}
         · <PrivacyLink>{t('ความเป็นส่วนตัวและการลบข้อมูล', 'Privacy and data deletion (Thai)')}</PrivacyLink>
       </p>
+      <Modal
+        open={account}
+        onClose={() => setAccount(false)}
+        icon="shield"
+        title={t('บัญชีของฉัน', 'My account')}
+        size="sm"
+      >
+        {user && (
+          <AccountPanel
+            name={user.name}
+            portrait={<Portrait pid={ensurePerson(user.uid, user.name, user.look)} />}
+            onEdit={() => {
+              setAccount(false);
+              setEditing(true);
+            }}
+          />
+        )}
+      </Modal>
       <Modal
         open={editing}
         onClose={() => setEditing(false)}
@@ -263,7 +282,7 @@ function MyHouses({ uid }: { uid: string }) {
       {(hasHouses || state !== 'initial') && (
         <>
           <HouseActions compact={hasHouses} />
-          <AccountCard compact={hasHouses} />
+          {!hasHouses && <AccountCard />}
           {apps.length > 0 && (
             <ConnectedApps apps={apps} onCut={(id) => setApps((prev) => prev.filter((app) => app.id !== id))} />
           )}
