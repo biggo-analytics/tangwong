@@ -30,6 +30,7 @@ import { chooseDisplay, houseDisplay } from './ViewPicker';
 
 type Panel = { house: HouseSession; close: () => void };
 const send = (house: HouseSession, action: LifeAction) => house.send({ t: 'life', action });
+const FARM_POSE = { plant: 'dig', water: 'water', harvest: 'harvest' } as const;
 const CROP: Record<Crop, string> = { carrot: 'แครอต', corn: 'ข้าวโพด', tomato: 'มะเขือเทศ' };
 const WEATHER: Record<Weather, string> = { clear: 'ฟ้าโปร่ง', rain: 'ฝนตก', storm: 'ฝนฟ้าคะนอง', wind: 'ลมพัด' };
 const PARTY: Record<Festival, string> = { off: 'วันธรรมดา', songkran: 'สงกรานต์', krathong: 'ลอยกระทง', newyear: 'ปีใหม่' };
@@ -227,6 +228,9 @@ function Garden({ house }: Panel) {
               onClick={() => {
                 if (step === 'plant') send(house, { kind: 'plant', crop, plot: i });
                 else if (step !== 'grow') send(house, { kind: step, plot: i });
+                // the same on the map: dig the soil, water it, pick the crop (the pose lasts until I walk)
+                const world = lifeControls(house).world;
+                if (step !== 'grow' && world && world.pose.value !== FARM_POSE[step]) world.setPose(FARM_POSE[step]);
               }}
             >
               <small>

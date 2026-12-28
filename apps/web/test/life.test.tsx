@@ -108,6 +108,8 @@ it('renders pet care controls and lets a second gardener tend a planted plot', a
   await click('มะเขือเทศ');
   await click('ปลูกมะเขือเทศ แปลง 2');
   expect(house.send).toHaveBeenLastCalledWith({ t: 'life', action: { kind: 'plant', crop: 'tomato', plot: 1 } });
+  // the same on the map: the farm poses
+  expect(world.setPose).toHaveBeenLastCalledWith('dig');
   await update({
     plots: [
       { crop: 'corn', drops: 1, ready: now },
@@ -117,8 +119,10 @@ it('renders pet care controls and lets a second gardener tend a planted plot', a
   });
   await click('รดน้ำ แปลง 1');
   expect(house.send).toHaveBeenLastCalledWith({ t: 'life', action: { kind: 'water', plot: 0 } });
+  expect(world.setPose).toHaveBeenLastCalledWith('water');
   await click('เก็บเกี่ยว แปลง 2');
   expect(house.send).toHaveBeenLastCalledWith({ t: 'life', action: { kind: 'harvest', plot: 1 } });
+  expect(world.setPose).toHaveBeenLastCalledWith('harvest');
 });
 
 it('makes shared conditions visible, permits a local opt-out, and never replays an old event', async () => {

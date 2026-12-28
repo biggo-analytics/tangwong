@@ -84,6 +84,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   let androidPush = 0;
   let leaveForms = 0;
   let packLists = 0;
+  let usable = 0;
   let meetingReview = 0;
   let transcriptDownload = 0;
   let accountPanel = 0;
@@ -145,6 +146,13 @@ test('the first page, player client, owner tools, house festivals, optional team
       packLists += bytes;
       continue;
     }
+    // What people use with E and the food or drink in their hands (world/usable.ts): loaded by import() once the house is open,
+    // and never in the shell or precached. It has its own small budget instead of the player total.
+    if (/^usable-[\w-]+\.js$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      usable += bytes;
+      continue;
+    }
     // ADR 0044: meeting summaries and transcript export load only when their respective panels open.
     if (/^(?:StandupReview|TranscriptDownload)-[\w-]+\.(?:js|css)$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
@@ -197,6 +205,7 @@ test('the first page, player client, owner tools, house festivals, optional team
     transcriptDownload > 0 && transcriptDownload <= 2 * 1024,
     `transcript export JS + CSS gzip: ${transcriptDownload} bytes`,
   );
+  assert.ok(usable > 0 && usable <= 4 * 1024, `usable things JS gzip: ${usable} bytes`);
   assert.ok(leaveForms <= 24 * 1024, `leave forms JS + CSS gzip: ${leaveForms} bytes`);
   assert.ok(accountPanel > 0 && accountPanel <= 4 * 1024, `account window JS + CSS gzip: ${accountPanel} bytes`);
   assert.ok(meetSend > 0 && meetSend <= 8 * 1024, `send to board + shared pick lists gzip: ${meetSend} bytes`);

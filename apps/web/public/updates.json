@@ -1,5 +1,18 @@
 [
   {
+    "id": "farm-poses-in-use",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ท่าฟาร์มตอนใช้ของจริง",
+      "ขุด รดน้ำ เก็บผักในสวนของบ้านแล้วตัวละครทำท่าบนแผนที่ กด E ที่ต้นไม้เพื่อฟันไม้ได้ฟืน และกด E ที่เก้าอี้ตกปลาเพื่อตกปลา"
+    ],
+    "en": [
+      "Farm poses while you really use things",
+      "Digging, watering and harvesting in the house garden now show on the map. Press E at a tree to chop firewood, and at a fishing chair to fish."
+    ]
+  },
+  {
     "id": "hold-snack-and-coffee",
     "day": null,
     "kind": "new",

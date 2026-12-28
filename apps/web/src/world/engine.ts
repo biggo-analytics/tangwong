@@ -59,7 +59,6 @@ import { setSeats, setTag } from '../art/board-set';
 import {
   DECOR_BY_ID,
   type DecorItem,
-  type DecorUse,
   decorAs,
   decorFacing,
   decorFrame,
@@ -83,7 +82,6 @@ import {
   STRETCH_MIN,
 } from '../art/decor';
 import { gameHit, gameNear, gameSeats, type PieceSeat } from '../art/game-set';
-import { drawHeld } from '../art/held';
 import { BOX, carryMode, POSE_DEFS } from '../art/poses';
 import { spySeats } from '../art/spy-set';
 import { dndOn } from '../lib/dnd';
@@ -107,7 +105,7 @@ import { cameraAt, centredOn, hudInsets, NO_INSETS } from './hud-room';
 import { aimedAwayFromMap } from './input-target';
 import { litAreas, loadRooms, outlineOf, type PlotArt, paintOpening, paintPlots } from './layout';
 import { canWalk, drawLevel, isLevel, type Level, levelAction, levelBounds, levelZone } from './levels';
-import { APPLIANCE_USE, applianceOf, dogAt, drawHouseDog, openAppliance } from './life-scene';
+import { dogAt, drawHouseDog, openAppliance } from './life-scene';
 import { LightBrushes } from './lights';
 import { ensurePerson, pidOf } from './people';
 import { pickPiece } from './pick';
@@ -163,8 +161,6 @@ export const PRIVATE_ZONES = new Set(['whisper', 'meet']);
 /** Budget for starting direct links. Incoming voices always have a slot. */
 export const MAX_MEDIA_LINKS = 8;
 /** After a pause with nobody moving, check for visual changes less frequently. */
-/** How close (map px) my feet must be to a piece for E to use it. */
-const USE_REACH = 20;
 /** How long a snack or a cup stays in a hand before it is eaten or drunk. */
 const HOLD_MS = 20_000;
 const IDLE_AFTER_MS = 2500;
@@ -669,6 +665,8 @@ export class World {
   /** The nearest placed piece that can be used with E (a seat, a bed, a lamp, an appliance, a board...), and what E does there. */
   readonly nearUse = signal<{ id: number; label: string } | null>(null);
   private nearUseAt = 0;
+  /** The E-use and held-item code, a lazy chunk loaded when the house opens (see usable.ts). */
+  private usable: typeof import('./usable') | null = null;
   /** The food or drink icon (see art/held.ts) I hold in a hand, and when I eat or drink it. */
   readonly holding = signal('');
   private holdUntil = 0;
@@ -956,6 +954,9 @@ export class World {
     private cv: HTMLCanvasElement,
     private c: Ctx,
   ) {
+    void import('./usable').then((m) => {
+      this.usable = m;
+    });
     this.zoomLevel.value = matchMedia('(max-width: 640px)').matches ? 2 : 2.5;
     this.videoHost = document.createElement('div');
     this.videoHost.className = 'rtc-video';
@@ -4823,45 +4824,13 @@ export class World {
 
   /** Double click on a seat or futon: sit (facing as the piece is turned) or lie down, unless someone is there. */
 
-  /** The pieces E can use: what each does and the line the prompt shows. */
-  private useOf(p: PlacedDecor, d: DecorItem): { kind: DecorUse | 'appliance'; label: string } | null {
-    const appliance = applianceOf(d.id);
-    if (appliance) return { kind: 'appliance', label: APPLIANCE_USE[appliance] };
-    const use = decorUse(d);
-    if (!use) return null;
-    const label = { sit: 'นั่ง', sleep: 'นอน', lamp: p.on ? 'ปิดไฟ' : 'เปิดไฟ', board: 'ดูบอร์ด', eat: 'กินผลไม้' }[use];
-    return { kind: use, label };
-  }
-
-  /** The nearest usable piece within reach of my feet (a few times a second, not on every frame). */
-  private nearestUse(me: {
-    x: number;
-    y: number;
-  }): { p: PlacedDecor; d: DecorItem; kind: DecorUse | 'appliance'; label: string } | null {
-    let best: { p: PlacedDecor; d: DecorItem; kind: DecorUse | 'appliance'; label: string } | null = null;
-    let bestDist = USE_REACH;
-    for (const { p, d } of this.index().pieces) {
-      if (d.boardSet || d.gameSet || d.stretch) continue;
-      const use = this.useOf(p, d);
-      if (!use) continue;
-      const pic = decorPic(d, p.turn);
-      // the foot of the piece: its bottom rows
-      const dx = Math.max(p.x - me.x, 0, me.x - (p.x + pic.w));
-      const dy = Math.max(p.y - 14 - me.y, 0, me.y - p.y);
-      const dist = Math.hypot(dx, dy);
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = { p, d, ...use };
-      }
-    }
-    return best;
-  }
-
   private updateNearUse(me: { x: number; y: number; sit: boolean }, now: number) {
     if (now - this.nearUseAt < 120) return;
     this.nearUseAt = now;
     const hit =
-      this.level || this.decorating || this.buildMode || me.sit || this.c.blocked?.() ? null : this.nearestUse(me);
+      this.level || this.decorating || this.buildMode || me.sit || this.c.blocked?.()
+        ? null
+        : (this.usable?.nearestUse(this.index().pieces, me) ?? null);
     this.hook('nearUse', hit ? hit.label : '');
     const cur = this.nearUse.value;
     if (!hit) {
@@ -4879,12 +4848,15 @@ export class World {
   /** E: use the nearest usable piece, the same as a double click on it. False when none is within reach. */
   useNearby(): boolean {
     if (this.level || this.decorating || this.buildMode) return false;
-    const hit = this.nearestUse(this.self);
+    const hit = this.usable?.nearestUse(this.index().pieces, this.self);
     if (!hit) return false;
     const { p, d, kind } = hit;
     if (kind === 'lamp') this.c.house.send({ t: 'decor.set', id: p.id, on: !p.on });
     else if (kind === 'appliance') return openAppliance(this.c.house, d.id);
-    else if (kind === 'board') return !!this.c.onSpot?.('board');
+    else if (kind === 'chop' || kind === 'fish') {
+      if (this.pose.value !== kind) this.setPose(kind);
+      if (kind === 'chop') this.say('🪵 ได้ฟืน 1 ท่อน');
+    } else if (kind === 'board') return !!this.c.onSpot?.('board');
     else if (kind === 'eat') {
       const pic = decorPic(d, p.turn);
       if (this.warpTo(p.x + pic.w / 2, p.y + 6)) this.startActivity('eat');
@@ -5782,17 +5754,15 @@ export class World {
       g.drawImage(spr, x - 9, y - (spr.height - (e.sit ? 6 : 2)));
     }
     // what people hold in a hand (test hook: who holds what)
-    const holds: string[] = [];
-    for (const it of list) {
-      const e = it.e;
-      if (!e) continue;
-      const held = e === this.self ? this.holding.value : ((e as { hold?: string }).hold ?? '');
-      if (held) {
-        holds.push(held);
-        drawHeld(g, held, Math.round(e.x) + (e.dir === 'left' ? -7 : 7), Math.round(e.y), e.dir === 'left');
+    if (this.usable) {
+      const holders: { x: number; y: number; dir: string; held: string }[] = [];
+      for (const it of list) {
+        const e = it.e;
+        const held = e ? (e === this.self ? this.holding.value : ((e as { hold?: string }).hold ?? '')) : '';
+        if (e && held) holders.push({ x: e.x, y: e.y, dir: e.dir, held });
       }
+      this.hook('holds', this.usable.drawHolds(g, holders));
     }
-    this.hook('holds', holds.join(','));
     // the wall above a doorway goes back over anyone standing in it
     if (!this.level && this.doors.length)
       this.doorArt.drawOverlay(g, this.doors, this.plots, [me, ...house.ents.values()]);

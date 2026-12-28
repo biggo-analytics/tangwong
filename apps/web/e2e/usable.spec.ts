@@ -62,3 +62,25 @@ test('a cup of coffee: E at the machine, brew, then walk with the cup in hand an
   await expect(b.locator('#wc')).toHaveAttribute('data-holds', 'coffee');
   expect(errors).toEqual([]);
 });
+
+test('E at a tree chops firewood with the farm pose, and the friend sees the pose', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านฟันไม้');
+  await houseTool(a, 'แต่งบ้าน');
+  await a.getByRole('button', { name: 'ต้นไม้ (ปลูกแล้วโต)' }).click();
+  const cv = a.locator('#wc');
+  await placeDecorOnce(a, { top: 0.45 });
+  await a.getByRole('button', { name: 'เสร็จ' }).click();
+  await settledView(cv);
+  const m = /:(-?\d+),(-?\d+)/.exec((await cv.getAttribute('data-decor-screen')) ?? '')!;
+  for (let i = 0; i < 6 && (await cv.getAttribute('data-near-use')) !== 'ฟันไม้'; i++) {
+    await a.mouse.click(Number(m[1]), Number(m[2]) + 40 + i * 10);
+    await a.waitForTimeout(1500);
+    await settledView(cv);
+  }
+  await expect(cv).toHaveAttribute('data-near-use', 'ฟันไม้');
+  await a.keyboard.press('KeyE');
+  await expect(cv).toHaveAttribute('data-pose', 'chop');
+  await expect(b.locator('#wc')).toHaveAttribute('data-poses', /chop/);
+  expect(errors).toEqual([]);
+});

@@ -41,15 +41,6 @@ export function applianceOf(item: string): Appliance | null {
           : null;
 }
 
-/** What a person gets to do at each appliance, as the line on the E prompt. */
-export const APPLIANCE_USE: Record<Appliance, string> = {
-  fridge: 'เปิดตู้เย็น',
-  coffee: 'ชงกาแฟ',
-  jukebox: 'เปิดเพลง',
-  tv: 'เปิดทีวี',
-  bed: 'นอน',
-};
-
 /** Beds already have their own double-click action in the world. */
 export function openAppliance(house: HouseSession, item: string): boolean {
   const appliance = applianceOf(item);
