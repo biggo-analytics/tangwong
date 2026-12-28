@@ -169,7 +169,8 @@
 :root:not([data-mode="night"]) .meet .vt.camvid:focus-visible {
   outline-color: #ecedf6;
 }
-:root:not([data-mode="night"]) .meet .stage .btn {
+/* the pen button and every pressed button keep their own colours (ShareView's pen, its active red) */
+:root:not([data-mode="night"]) .meet .stage .btn:not(.shv-pen, [aria-pressed="true"]) {
   background: var(--card);
 }
 .call.meet {
