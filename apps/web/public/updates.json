@@ -10,6 +10,32 @@
     ]
   },
   {
+    "id": "night-accent-white",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ปุ่มและแท็บสีม่วงในโหมดกลางคืนอ่านง่ายขึ้น",
+      "ในโหมดกลางคืน ปุ่มหลักและแท็บที่เลือกอยู่ เช่น ดาวน์โหลด CSV และแท็บในหน้าลา เคยเป็นตัวอักษรเข้มบนสีม่วงอ่อน ตอนนี้เป็นตัวอักษรและไอคอนสีขาวบนสีม่วงเข้มขึ้น โหมดกลางวันเหมือนเดิม"
+    ],
+    "en": [
+      "Purple buttons and tabs are easier to read in night mode",
+      "In night mode, primary buttons and selected tabs, like Download CSV and the leave page tabs, had dark text on light purple. They now use white text and icons on a deeper purple. Day mode is unchanged."
+    ]
+  },
+  {
+    "id": "more-menu-fits-screen",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เมนู \"อื่น ๆ\" พอดีหน้าจอ ไม่ต้องเลื่อน",
+      "แถวในเมนูกะทัดรัดขึ้นและย่อตามความสูงของจอ เทศกาลของบ้าน แพ็กเกจและการใช้งาน กับดูทัวร์แนะนำอีกครั้งย้ายไปอยู่ในแถว \"เพิ่มเติม\" เจ้าของบ้านเหลือทางเข้าแพ็กเกจที่เดียว"
+    ],
+    "en": [
+      "The More menu now fits the screen with no scrolling",
+      "Rows are more compact and shrink with the window height. House festivals, Plan and usage, and Replay the tour moved behind a \"More\" row. Owners now have a single entry to the plan."
+    ]
+  },
+  {
     "id": "image-viewer-fit",
     "day": null,
     "kind": "fixed",
