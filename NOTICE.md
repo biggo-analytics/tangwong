@@ -49,3 +49,8 @@ Powered by [Pruksa](https://huggingface.co/geniustree/pruksa)
 and [Pruksa-Stream](https://huggingface.co/geniustree/pruksa-stream) Thai ASR by Genius-Tree Co., Ltd.
 The [speech service documentation](apps/asr/README.md#models) links the model notices, upstream credits
 and licence terms. The service uses unmodified checkpoints on the server. The app does not distribute those weights.
+
+The server-side NVIDIA NeMo dependency [text-unidecode 1.3](https://pypi.org/project/text-unidecode/1.3/)
+by Mikhail Korobov offers a choice of licences. TangWong uses the unmodified package under the
+[Artistic License](https://spdx.org/licenses/Artistic-1.0-Perl.html), as offered by the publisher.
+It is installed on the speech server and is not bundled with the client.
