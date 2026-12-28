@@ -125,8 +125,12 @@ export const LAND_LIMIT = { min: -64, max: 255 } as const;
 export const LAND_TOUCH_MIN = 2;
 /** How long a deleted room can be brought back. */
 export const UNDO_MS = 24 * 3_600_000;
-/** Style ids are small numbers; the client maps them onto the styles it has (id mod count). */
-export const STYLE_MAX = 31;
+/**
+ * Style ids are small numbers (a floor's or a wall's place in the catalog, saved with the room); the client maps them onto
+ * the styles it has (id mod count), so a client left open shows another style for one it does not know yet. It was 31;
+ * raising the limit only lets more messages through. Never lower it: rooms already saved hold the higher ids.
+ */
+export const STYLE_MAX = 255;
 export const ROOM_NAME_MAX = 24;
 
 /** The zone id of a built room. People inside one hear only each other, like the whisper and meeting rooms. */
