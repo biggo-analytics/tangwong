@@ -1,0 +1,213 @@
+/* The "ตั้งสถานะ" popover: one status row, do not disturb as a switch, the label field, two links. */
+.world > .pop.statuspop {
+  gap: 0;
+  padding: 6px;
+}
+.world > .pop.statuspop h3 {
+  margin: 4px 10px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--hud-ink-2);
+}
+.world > .pop.statuspop .sp-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+}
+.world > .pop.statuspop .sp-row > span {
+  flex-shrink: 1;
+  white-space: normal;
+  text-align: left;
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+}
+.world > .pop.statuspop .sp-sub {
+  width: calc(100% - 44px);
+  margin-left: 44px;
+}
+.world > .pop.statuspop .sp-row .sdot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin: 0 11px;
+}
+.world > .pop.statuspop .sp-t {
+  flex: 1;
+  min-width: 0;
+}
+.world > .pop.statuspop .sp-t small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--hud-ink-2);
+}
+.world > .pop.statuspop .sp-ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--hud-hover);
+}
+.world > .pop.statuspop .sp-ic .pxi,
+.world > .pop.statuspop .sp-end .pxi,
+.world > .pop.statuspop .sp-chev .pxi {
+  width: 16px;
+  height: 16px;
+}
+.world > .pop.statuspop .sp-ic .pxi {
+  width: 18px;
+  height: 18px;
+}
+.world > .pop.statuspop .ico {
+  display: grid;
+}
+.world > .pop.statuspop .sp-end,
+.world > .pop.statuspop .sp-chev {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--hud-ink-2);
+  font-size: 13.5px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.world > .pop.statuspop .sp-sep {
+  height: 1px;
+  margin: 5px 6px;
+  background: var(--hud-line);
+}
+.world > .pop.statuspop .sp-sw {
+  flex: none;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 99px;
+  background: var(--ink-3);
+  transition: background 0.15s;
+}
+.world > .pop.statuspop .sp-sw::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: left 0.15s;
+}
+.world > .pop.statuspop [aria-checked="true"] > .sp-sw {
+  background: #1b8f4c;
+}
+.world > .pop.statuspop [aria-checked="true"] > .sp-sw::after {
+  left: 19px;
+}
+:root[data-mode="night"] .world > .pop.statuspop .sp-sw {
+  background: #4a4f73;
+}
+:root[data-mode="night"] .world > .pop.statuspop [aria-checked="true"] > .sp-sw {
+  background: var(--leaf);
+}
+
+/* the lists that open from a row */
+.world > .pop.statuspop .sp-anchor {
+  position: relative;
+}
+.world > .pop.statuspop .sp-menu {
+  position: absolute;
+  z-index: 3;
+  right: 6px;
+  margin: 0;
+  min-width: 0;
+  padding: 5px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--hud-bg);
+  box-shadow:
+    var(--hud-shadow),
+    0 0 0 1px var(--hud-line);
+}
+.world > .pop.statuspop .sp-down {
+  top: calc(100% - 2px);
+  width: 230px;
+}
+.world > .pop.statuspop .sp-narrow {
+  width: 190px;
+}
+.world > .pop.statuspop .sp-opt {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+}
+.world > .pop.statuspop .sp-opt.cur {
+  color: var(--accent);
+  font-weight: 600;
+}
+.world > .pop.statuspop .sp-opt .ico {
+  margin-left: auto;
+}
+.world > .pop.statuspop .sp-opt .pxi {
+  width: 16px;
+  height: 16px;
+}
+.world > .pop.statuspop .sp-opt .sdot {
+  margin: 0 1px;
+}
+
+/* what I'm up to: the field and its button share one frame */
+.world > .pop.statuspop .labelform {
+  border-top: 0;
+  margin: 0;
+  padding: 0;
+}
+.world > .pop.statuspop .labelrow {
+  margin: 4px 4px 0;
+  padding: 4px 4px 4px 12px;
+  gap: 8px;
+  border: 1px solid var(--hud-line);
+  border-radius: 12px;
+}
+.world > .pop.statuspop .labelrow input {
+  padding: 4px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 15px;
+}
+.world > .pop.statuspop .labelrow input:focus-visible {
+  outline: none;
+}
+.world > .pop.statuspop .labelrow:focus-within {
+  border-color: var(--accent);
+}
+.world > .pop.statuspop .labelrow .btn.primary {
+  padding: 6px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.world > .pop.statuspop .labelform small {
+  margin: 4px 12px 2px;
+  font-size: 12px;
+}

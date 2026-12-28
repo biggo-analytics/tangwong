@@ -38,6 +38,8 @@ export function Pick(props: {
   up?: boolean;
   multi?: boolean;
   search?: boolean;
+  /** The mark after the value (a down arrow when not given). */
+  icon?: string;
   /** A line at the foot of the list: why it may be short, and where to change that. */
   foot?: string;
 }) {
@@ -61,7 +63,7 @@ export function Pick(props: {
         }}
       >
         <b>{props.value}</b>
-        <Icon name="down" />
+        <Icon name={props.icon ?? 'down'} />
       </button>
       {open && (
         <div class={props.up || flip ? 'lvpop up' : 'lvpop'}>
@@ -108,10 +110,19 @@ export const WEEK = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
 export const dayText = (d: string) => `${day(d)} ${Number(d.slice(0, 4)) + 543}`;
 
 /** A date row: opens a month grid (the app has no other date picker; the browser's own is not used). */
-export function DatePick(props: { label: string; value: string; onPick: (d: string) => void; up?: boolean }) {
+export function DatePick(props: {
+  label: string;
+  /** "YYYY-MM-DD", or "" for none (only with `empty`). */
+  value: string;
+  onPick: (d: string) => void;
+  up?: boolean;
+  /** The date may be left out: what the button says then, and the popover can clear it. */
+  empty?: string;
+}) {
   const [open, setOpen] = useState(false);
-  const [yr, setYr] = useState(Number(props.value.slice(0, 4)));
-  const [mo, setMo] = useState(Number(props.value.slice(5, 7)) - 1);
+  const at = () => props.value || new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+  const [yr, setYr] = useState(() => Number(at().slice(0, 4)));
+  const [mo, setMo] = useState(() => Number(at().slice(5, 7)) - 1);
   const box = useRef<HTMLDivElement>(null);
   useOutsideClose(open, () => setOpen(false), box);
   const flip = useUp(open, box);
@@ -131,12 +142,12 @@ export function DatePick(props: { label: string; value: string; onPick: (d: stri
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {
-          setYr(Number(props.value.slice(0, 4)));
-          setMo(Number(props.value.slice(5, 7)) - 1);
+          setYr(Number(at().slice(0, 4)));
+          setMo(Number(at().slice(5, 7)) - 1);
           setOpen(!open);
         }}
       >
-        <b>{dayText(props.value)}</b>
+        <b>{props.value ? (props.empty ? day(props.value) : dayText(props.value)) : props.empty}</b>
         <Icon name="calendar" />
       </button>
       {open && (
@@ -183,6 +194,18 @@ export function DatePick(props: { label: string; value: string; onPick: (d: stri
               );
             })}
           </div>
+          {props.empty && props.value && (
+            <button
+              type="button"
+              class="lvdel"
+              onClick={() => {
+                props.onPick('');
+                setOpen(false);
+              }}
+            >
+              ไม่ระบุวันที่
+            </button>
+          )}
         </div>
       )}
     </div>
