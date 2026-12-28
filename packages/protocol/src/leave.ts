@@ -17,7 +17,7 @@ export const LV_RANGE_MAX_DAYS = 366;
 export const LV_BACK_DAYS = 30;
 /** Working minutes in one day: 8 hours. */
 export const LV_DAY_MINS = 480;
-/** Teams (a team is a group of people with one head who approves their leave), and people in one. */
+/** Teams (a team is a group of people with heads who approve their leave), and people in one. */
 export const LV_GROUPS_MAX = 30;
 export const LV_GROUP_MEMBERS_MAX = 200;
 /** Requests one person may have waiting at once. */
@@ -48,6 +48,22 @@ export function lvDayNumber(date: string): number | undefined {
   if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) return undefined;
   return Math.round(t / 86_400_000);
 }
+/**
+ * Whether a request starting on `from` may be filed on `today`: 'ok', 'late' (before the days a type needs in advance,
+ * or too far back) or 'far' (past the end of next year). The Worker's check, and the form's, so they always agree.
+ */
+export function lvFiling(advance: number, from: string, today: string): 'ok' | 'late' | 'far' {
+  const start = lvDayNumber(from);
+  const now = lvDayNumber(today);
+  if (start === undefined || now === undefined) return 'late';
+  if (start < now - LV_BACK_DAYS || (advance && start < now + advance)) return 'late';
+  return Number(from.slice(0, 4)) > Number(today.slice(0, 4)) + 1 ? 'far' : 'ok';
+}
+/** The earliest start for a type that needs `advance` days: `today` plus that, as `YYYY-MM-DD`. */
+export function lvEarliest(advance: number, today: string): string {
+  const now = lvDayNumber(today) ?? 0;
+  return new Date((now + advance) * 86_400_000).toISOString().slice(0, 10);
+}
 /** Monday to Friday (1970-01-01 was a Thursday). */
 const isWorkday = (day: number) => {
   const w = (((day + 4) % 7) + 7) % 7;
@@ -63,26 +79,28 @@ export interface LvSpan {
   t2?: string | undefined;
 }
 /**
- * Working minutes a request takes: Monday to Friday only, 480 a day. A half day is 240. By hours it is one day
- * (`from` = `to`) and the lunch hour 12:00 to 13:00 does not count. Returns undefined for a span that makes no sense,
- * and 0 for one that holds no working day.
+ * Working minutes a request takes: Monday to Friday only, 480 a day, and not the house's holidays (`holidays`, as
+ * `YYYY-MM-DD`; a holiday is no working day, so it neither counts nor takes a half day off). A half day is 240. By
+ * hours it is one day (`from` = `to`) and the lunch hour 12:00 to 13:00 does not count. Returns undefined for a span
+ * that makes no sense, and 0 for one that holds no working day.
  */
-export function lvMinutes(s: LvSpan): number | undefined {
+export function lvMinutes(s: LvSpan, holidays?: ReadonlySet<string>): number | undefined {
   const a = lvDayNumber(s.from);
   const b = lvDayNumber(s.to);
   if (a === undefined || b === undefined || b < a || b - a >= LV_RANGE_MAX_DAYS) return undefined;
+  const work = (d: number) => isWorkday(d) && !holidays?.has(new Date(d * 86_400_000).toISOString().slice(0, 10));
   if (s.part === 'hours') {
     if (a !== b || !s.t1 || !s.t2 || !TIME.test(s.t1) || !TIME.test(s.t2)) return undefined;
     const [m1, m2] = [minutes(s.t1), minutes(s.t2)];
     if (m2 <= m1) return undefined;
     const lunch = Math.max(0, Math.min(m2, 13 * 60) - Math.max(m1, 12 * 60));
-    return isWorkday(a) ? Math.min(LV_DAY_MINS, m2 - m1 - lunch) : 0;
+    return work(a) ? Math.min(LV_DAY_MINS, m2 - m1 - lunch) : 0;
   }
   let days = 0;
-  for (let d = a; d <= b; d++) if (isWorkday(d)) days++;
+  for (let d = a; d <= b; d++) if (work(d)) days++;
   let total = days * LV_DAY_MINS;
-  if (s.part === 'pm' && isWorkday(a)) total -= LV_DAY_MINS / 2;
-  if (s.part === 'am' && isWorkday(b)) total -= LV_DAY_MINS / 2;
+  if (s.part === 'pm' && work(a)) total -= LV_DAY_MINS / 2;
+  if (s.part === 'am' && work(b)) total -= LV_DAY_MINS / 2;
   return Math.max(0, total);
 }
 
@@ -131,7 +149,8 @@ export const LvActionSchema = v.variant('op', [
     room: v.nullable(id),
   }),
   /**
-   * `forms`: make or change a team: its name, its head (who must hold "อนุมัติการลา"; null: none) and its people.
+   * `forms`: make or change a team: its name, its heads (each must hold "อนุมัติการลา"; `heads` wins over the older
+   * single `head`, which is kept for old clients) and its people.
    * A person is in one team at most, so putting them here takes them out of another.
    */
   v.strictObject({
@@ -139,7 +158,8 @@ export const LvActionSchema = v.variant('op', [
     /** Left out for a new team. */
     id: v.optional(id),
     name: text(LV_NAME_MAX),
-    head: v.nullable(uid),
+    head: v.optional(v.nullable(uid)),
+    heads: v.optional(v.pipe(v.array(uid), v.maxLength(LV_GROUP_MEMBERS_MAX))),
     members: v.pipe(v.array(uid), v.maxLength(LV_GROUP_MEMBERS_MAX)),
   }),
   v.strictObject({ op: v.literal('group.del'), id }),
@@ -186,12 +206,16 @@ export interface LvReq {
   mine: boolean;
   /** This person may approve or refuse it now. */
   can: boolean;
+  /** For an approver: the requester's working minutes left of this type after the request is counted. */
+  left?: number;
 }
 
 export interface LvGroup {
   id: number;
   name: string;
+  /** The first head, for old clients; `heads` has them all. */
   head: string | null;
+  heads?: string[];
   members: string[];
 }
 
@@ -201,8 +225,15 @@ export interface LvCfg {
   steps: LvStep[];
   room: number | null;
 }
+/** One approval step as it stands for the person asking: its kind and who would approve. */
+export interface LvRoute {
+  kind: LvStep['kind'];
+  uids: string[];
+}
 export interface LvState {
   cfg: LvCfg;
+  /** Who a request from this person goes to, step by step (empty steps left out; the owner when none is left). */
+  route?: LvRoute[];
   /** The year the balances are for (Bangkok), and today. */
   year: number;
   today: string;

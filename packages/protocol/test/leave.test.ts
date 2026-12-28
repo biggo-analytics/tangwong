@@ -1,6 +1,15 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ROLES, LV_DAY_MINS, leaveView, lvMinutes, PERMS, SpaceClientSchema } from '../src';
+import {
+  DEFAULT_ROLES,
+  LV_DAY_MINS,
+  leaveView,
+  lvEarliest,
+  lvFiling,
+  lvMinutes,
+  PERMS,
+  SpaceClientSchema,
+} from '../src';
 
 const full = (from: string, to: string) => lvMinutes({ from, to, part: 'full' });
 
@@ -80,10 +89,47 @@ describe('the lv message', () => {
     expect(ok({ op: 'decide', id: 0, ok: true })).toBe(false);
     expect(ok({ op: 'group', name: 'ดีไซน์', head: null, members: ['a'] })).toBe(true);
     expect(ok({ op: 'group', id: 1, name: 'ดีไซน์', head: 'a', members: [] })).toBe(true);
+    expect(ok({ op: 'group', name: 'ดีไซน์', heads: ['a', 'b'], members: ['a'] })).toBe(true);
+    expect(ok({ op: 'group', name: 'ดีไซน์', head: 'a', heads: ['a'], members: [] })).toBe(true);
+    expect(ok({ op: 'group', name: 'ดีไซน์', heads: [1], members: [] })).toBe(false);
     expect(ok({ op: 'group.del', id: 1 })).toBe(true);
     expect(ok({ op: 'group', name: '', head: null, members: [] })).toBe(false);
     expect(ok({ op: 'cfg', on: true, types: [], steps: [{ kind: 'lead' }], room: null })).toBe(true);
     expect(ok({ op: 'cfg', on: true, types: [], steps: Array(5).fill({ kind: 'owner' }), room: null })).toBe(false);
     expect(ok({ op: 'cfg', on: true, types: [], steps: [{ kind: 'boss' }], room: null })).toBe(false);
+  });
+});
+
+describe('lvFiling', () => {
+  it('says when a request starts too soon, too far back or too far ahead', () => {
+    expect(lvFiling(3, '2026-12-30', '2026-12-28')).toBe('late');
+    expect(lvFiling(3, '2026-12-31', '2026-12-28')).toBe('ok');
+    expect(lvEarliest(3, '2026-12-28')).toBe('2026-12-31');
+    expect(lvFiling(0, '2026-11-20', '2026-12-28')).toBe('late');
+    expect(lvFiling(0, '2026-12-01', '2026-12-28')).toBe('ok');
+    expect(lvFiling(0, '2028-01-04', '2026-12-28')).toBe('far');
+    expect(lvFiling(0, 'nope', '2026-12-28')).toBe('late');
+  });
+});
+
+describe('lvMinutes with holidays', () => {
+  const songkran = new Set(['2027-04-13', '2027-04-14']); // a Tuesday and a Wednesday
+  it('does not count a holiday as a working day', () => {
+    // Tue 13 to Thu 15 April: two days are holidays, so one working day remains
+    expect(lvMinutes({ from: '2027-04-13', to: '2027-04-15', part: 'full' }, songkran)).toBe(LV_DAY_MINS);
+    expect(lvMinutes({ from: '2027-04-13', to: '2027-04-15', part: 'full' })).toBe(3 * LV_DAY_MINS);
+    expect(lvMinutes({ from: '2027-04-13', to: '2027-04-14', part: 'full' }, songkran)).toBe(0);
+  });
+  it('takes no half day off a day that is a holiday, and none by the hour', () => {
+    // pm on the first day: the first day is a holiday, so only the working days count, whole
+    expect(lvMinutes({ from: '2027-04-13', to: '2027-04-15', part: 'pm' }, songkran)).toBe(LV_DAY_MINS);
+    // am on the last day: Thursday works, half of it goes
+    expect(lvMinutes({ from: '2027-04-13', to: '2027-04-15', part: 'am' }, songkran)).toBe(LV_DAY_MINS / 2);
+    expect(lvMinutes({ from: '2027-04-13', to: '2027-04-13', part: 'hours', t1: '13:00', t2: '16:00' }, songkran)).toBe(
+      0,
+    );
+    expect(lvMinutes({ from: '2027-04-15', to: '2027-04-15', part: 'hours', t1: '13:00', t2: '16:00' }, songkran)).toBe(
+      180,
+    );
   });
 });

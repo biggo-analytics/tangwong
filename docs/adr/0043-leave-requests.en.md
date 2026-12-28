@@ -157,3 +157,44 @@ These points replace the matching ones above.
 - **Limits:** 500 requests a person a year, 30 waiting at once, a date no later than the end of next year, 30 teams.
   (The "20 lead edits a minute" limit is dropped; the ordinary message rate limit applies.)
 - **Budget:** the lazy chunk is at most 24 KiB gzip, outside the player budget.
+
+## Amendment: a team may have several heads (leave-match-mockup)
+
+- **Several heads a team.** A new table `lv_heads(grp, uid)` holds the heads. The `lead` step lists every head of the
+  requester's team who is still a member and still holds `leave.approve`; any one of them lets the request through. A
+  head who lost the permission or left is dropped from the list; with none left the step is passed over. A head's own
+  leave leaves themselves out and goes to the other heads of the team, or past the step when there are none.
+- **Storage.** `lv_groups.head` stays as a column and is emptied. When the house wakes, a head kept there is copied
+  once into `lv_heads` and the column is cleared, so removing a head later is not undone by the next wake. No
+  `MIGRATIONS` entry is needed. Forgetting or removing a person deletes them from `lv_heads`.
+- **Protocol (optional fields only).** The `group` action takes `heads` (all of them must hold `leave.approve`, else
+  `lv_head`); the older `head` is still accepted and means one head, and `LvGroup` carries `heads` next to `head` (the
+  first head) for older clients. The approvers of a request are stored per request as before, so a request already
+  waiting keeps the head it was filed with, re-checked on every read.
+- **Also in this change:** `LvState.route` (who a request from this person goes to) and `LvReq.left` (what is left of
+  the requester's days, for an approver) so the form can name the real approver and the inbox can show the balance.
+
+## Amendment: phase 2 (draft, waits for the answers below)
+
+Five pages: the year start, company holidays, a per-person adjustment of days, a CSV export, and a monthly "who is
+away" page. The mockup is `mock-out/leave/phase2/index.html` (outside the repository).
+
+- **Holidays.** A new table `lv_holidays(day, name)`. `lvMinutes(span, holidays)` already skips them in `packages/protocol`
+  (the Worker and the form will pass the same set), so a holiday is not a working day: it is not counted, and a half day
+  is not taken off it. Requests already filed keep the minutes they were filed with.
+- **Year start.** One setting per house (`lv:yearstart`, `01-01` or `10-01`). Balances are computed by year as now; only
+  the range of "this year" changes, and it applies from the next period on, never to requests already filed.
+- **Carry over.** Off by default; when on, the days left at the end of a period move to the next one, up to a limit the
+  manager sets (`lv:carry`, days).
+- **Adjustment.** A new table `lv_adj(uid, type, year, delta, reason, by, at)`, for people with `forms` only, the reason
+  required and shown to the person it concerns. It is personal data, so it is added to `Privacy.tsx`, to the forget-me
+  erasure (`gone`) and to `SECURITY.md`.
+- **Who is away.** The same visibility function `leaveView` decides: `leave.all` sees everyone, an approver sees the
+  people they approve (summary, never the reason). No new permission.
+- **CSV.** Built in the Worker for people with `leave.all` and shaped by `leaveView` (so a summary row has no reason, and
+  the reason column does not exist); sent as a new message type, never as a link.
+- **Open questions** (with the recommended answer): fixed year start per house, not each person's start date (that would
+  store the start date of everyone); no carry over at first; start with no holidays and let the manager add them;
+  adjustment only by `forms`, with a reason; CSV without reasons, by `leave.all`; approvers see only their own people.
+- Everything is additive: new tables in `LEAVE_SCHEMA`, new optional fields and message types, no `MIGRATIONS` entry and
+  no `PROTOCOL_VERSION` change.
