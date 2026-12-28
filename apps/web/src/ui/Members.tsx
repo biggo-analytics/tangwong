@@ -162,6 +162,9 @@ export function MembersModal(props: {
   members: Member[];
   role: Role;
   online: Set<string>;
+  /** Call them (in the house or away), or write to them. */
+  onCall?: (uid: string, name: string) => void;
+  onChat?: (uid: string) => void;
   onClose: () => void;
   onChanged: () => void;
   onJournal: () => void;
@@ -175,6 +178,8 @@ export function MembersModal(props: {
   const [search, setSearch] = useState('');
   const [onlineOnly, setOnlineOnly] = useState(false);
   const [manage, setManage] = useState<string | null>(null);
+  /** The offline member whose name was tapped. */
+  const [picked, setPicked] = useState<Member | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const actions = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -284,6 +289,35 @@ export function MembersModal(props: {
           ))}
         </div>
       )}
+      {picked && props.open && (
+        <Modal open onClose={() => setPicked(null)} title={picked.name} sub="ออฟไลน์" size="sm" sheet>
+          <div class="member-reach">
+            <button
+              type="button"
+              class="btn primary"
+              disabled={!connected}
+              onClick={() => {
+                setPicked(null);
+                props.onCall?.(picked.uid, picked.name);
+              }}
+            >
+              <Icon name="phone" />
+              โทรหา (ส่งแจ้งเตือนไปที่เครื่องของเขา)
+            </button>
+            <button
+              type="button"
+              class="btn"
+              onClick={() => {
+                setPicked(null);
+                props.onChat?.(picked.uid);
+              }}
+            >
+              <Icon name="chat" />
+              ส่งข้อความส่วนตัว
+            </button>
+          </div>
+        </Modal>
+      )}
       {shown === 'members' && (
         <>
           <div class="member-tools">
@@ -344,7 +378,13 @@ export function MembersModal(props: {
                 <li key={m.uid} class="mrow" data-online={online(m)}>
                   <Portrait pid={ensurePerson(m.uid, m.name, m.look)} />
                   <div class="member-id">
-                    <bdi>{m.name}</bdi>
+                    {props.onCall && !online(m) ? (
+                      <button type="button" class="member-name" onClick={() => setPicked(m)}>
+                        <bdi>{m.name}</bdi>
+                      </button>
+                    ) : (
+                      <bdi>{m.name}</bdi>
+                    )}
                     {m.uid === self.uid && <em>คุณ</em>}
                     <span>{online(m) ? 'ออนไลน์' : 'ออฟไลน์'}</span>
                     {owed && <small>{owed}</small>}
@@ -384,6 +424,17 @@ export function MembersModal(props: {
                     )}
                   </div>
                   <div class="member-actions">
+                    {props.onCall && m.uid !== self.uid && (
+                      <button
+                        type="button"
+                        class={`btn sm call-member${online(m) ? '' : ' primary'}`}
+                        aria-label={`โทรหา ${identity}`}
+                        disabled={!connected}
+                        onClick={() => props.onCall?.(m.uid, m.name)}
+                      >
+                        <Icon name="phone" />
+                      </button>
+                    )}
                     {journal && m.uid !== self.uid && !thanked && connected && (
                       <ConfirmButton
                         class="btn sm journal-thank"

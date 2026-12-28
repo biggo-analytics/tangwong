@@ -54,6 +54,11 @@ export type DecorCat =
   | 'museum'
   | 'toy'
   | 'jail'
+  | 'farm'
+  | 'crop'
+  | 'craft'
+  | 'pet'
+  | 'fence'
   | 'boardgame';
 /** stand: on the floor, blocks walking at its base · floor: flat, walked over, under everyone · wall: hung up */
 export type DecorKind = 'stand' | 'floor' | 'wall';
@@ -251,10 +256,11 @@ export const decorNow = (): number => Date.now() + (typeof window === 'undefined
 
 // The pictures are the LimeZu trees cut by tangwong-art/tools/pack_trees.py: one file per stage (trees/<kind>-<1..4>.png) and
 // one sheet of the trees that do not grow. trees.json holds their sizes, so a picture never has to load to be measured.
-const TREE_FILES = import.meta.glob('./trees/*.png', { eager: true, query: '?url', import: 'default' }) as Record<
-  string,
-  string
->;
+const TREE_FILES = import.meta.glob(['./trees/*.png', '!./trees/crop-*.png'], {
+  eager: true,
+  query: '?url',
+  import: 'default',
+}) as Record<string, string>;
 const treeFile = (name: string): string => TREE_FILES[`./trees/${name}.png`] ?? '';
 const TREE_URLS: Record<GrowKind, string[]> = Object.fromEntries(
   treePack.kinds.map((k) => [k.id, [1, 2, 3, 4].map((n) => treeFile(`${k.id}-${n}`))]),
@@ -293,45 +299,50 @@ const OLD_TREE_IDS: Record<string, [string, string, string, string]> = {
   'pine-green': ['tree-pine', 'ต้นสน', 'Pine', 'ต้นไม้ ต้นสน pine fir'],
 };
 const treeKw = (k: { id: string; fam: string }) =>
-  `ต้นไม้ tree ${k.fam === 'fruit' ? 'ผลไม้ fruit' : ''} ${k.id.replace('-', ' ')} ${k.id.startsWith('pine') ? 'ต้นสน pine' : ''}`
+  `ต้นไม้ tree ${k.fam === 'fruit' ? 'ผลไม้ fruit' : k.fam === 'crop' ? 'พืช ผัก ฟาร์ม crop' : ''} ${k.id.replace('-', ' ')} ${k.id.startsWith('pine') ? 'ต้นสน pine' : ''}`
     .replace(/\s+/g, ' ')
     .trim();
 // the green oak and green pine first (the old trees), then the rest of the pack in its order
 const TREE_KINDS = [...treePack.kinds].sort((a, b) => Number(!OLD_TREE_IDS[a.id]) - Number(!OLD_TREE_IDS[b.id]));
-const growName = (k: (typeof TREE_KINDS)[number], tail: [string, string]) => {
+const growName = (k: { id: string; th: string; en: string; fam: string }, tail: [string, string]) => {
   const old = OLD_TREE_IDS[k.id];
   return old
     ? { th: `${old[1]} (${tail[0]})`, en: `${old[2]} (${tail[1]})`, kw: old[3] }
     : { th: `${k.th} (${tail[0]})`, en: `${k.en} (${tail[1]})`, kw: treeKw(k) };
 };
-const GROW_ITEMS: DecorItem[] = TREE_KINDS.map((k) => ({
-  id: OLD_TREE_IDS[k.id]?.[0] ?? `tree-${k.id}`,
-  ...growName(k, ['ปลูกแล้วโต', 'grows']),
-  cat: 'plant' as const,
-  kind: 'stand' as const,
-  x: 0,
-  y: 0,
-  w: TREE_SIZE[k.id]![GROW_STAGES - 1]![0],
-  h: TREE_SIZE[k.id]![GROW_STAGES - 1]![1],
-  grow: k.id,
-}));
-/** The same trees at a size picked with "ปรับขนาด" (no growing): the turns hold each stage's size. */
-const SIZED_ITEMS: DecorItem[] = TREE_KINDS.map((k) => {
-  const [w, h] = TREE_SIZE[k.id]![GROW_STAGES - 1]!;
-  return {
-    id: `${OLD_TREE_IDS[k.id]?.[0] ?? `tree-${k.id}`}-sized`,
-    ...growName(k, ['เลือกขนาด', 'pick a size']),
-    cat: 'plant' as const,
+type GrowKindRow = (typeof treePack.kinds)[number];
+const growItems = (kinds: readonly GrowKindRow[]): DecorItem[] =>
+  kinds.map((k) => ({
+    id: OLD_TREE_IDS[k.id]?.[0] ?? `tree-${k.id}`,
+    ...growName(k, ['ปลูกแล้วโต', 'grows']),
+    cat: k.cat as DecorCat,
     kind: 'stand' as const,
     x: 0,
     y: 0,
-    w,
-    h,
+    w: TREE_SIZE[k.id]![GROW_STAGES - 1]![0],
+    h: TREE_SIZE[k.id]![GROW_STAGES - 1]![1],
     grow: k.id,
-    sized: true,
-    turns: [0, 1, 2].map((i) => ({ x: 0, y: 0, w: TREE_SIZE[k.id]![i]![0], h: TREE_SIZE[k.id]![i]![1] })),
-  };
-});
+  }));
+/** The same trees at a size picked with "ปรับขนาด" (no growing): the turns hold each stage's size. */
+const sizedItems = (kinds: readonly GrowKindRow[]): DecorItem[] =>
+  kinds.map((k) => {
+    const [w, h] = TREE_SIZE[k.id]![GROW_STAGES - 1]!;
+    return {
+      id: `${OLD_TREE_IDS[k.id]?.[0] ?? `tree-${k.id}`}-sized`,
+      ...growName(k, ['เลือกขนาด', 'pick a size']),
+      cat: k.cat as DecorCat,
+      kind: 'stand' as const,
+      x: 0,
+      y: 0,
+      w,
+      h,
+      grow: k.id,
+      sized: true,
+      turns: [0, 1, 2].map((i) => ({ x: 0, y: 0, w: TREE_SIZE[k.id]![i]![0], h: TREE_SIZE[k.id]![i]![1] })),
+    };
+  });
+const GROW_ITEMS = growItems(TREE_KINDS);
+const SIZED_ITEMS = sizedItems(TREE_KINDS);
 /** The pack's trees that do not grow (forest, street, palm, dead trees ...): one picture each on one sheet. */
 const STATIC_TREE_SHEET = { src: treeFile('statics'), w: treePack.sheet[0]!, h: treePack.sheet[1]! };
 const STATIC_TREES: DecorItem[] = treePack.statics.map((t) => ({
@@ -664,7 +675,7 @@ const SPY_ITEM: DecorItem = {
 const CATALOG = (catalog.items as DecorItem[]).map((d) =>
   deskTopWidth(d.id) !== undefined && !d.top ? { ...d, top: true } : d,
 );
-export const DECOR: readonly DecorItem[] = [
+export const DECOR: DecorItem[] = [
   ...GROW_ITEMS,
   ...SIZED_ITEMS,
   ...STATIC_TREES,
@@ -673,7 +684,104 @@ export const DECOR: readonly DecorItem[] = [
   ...CATALOG,
   ...LEGACY_ITEMS,
 ];
-export const DECOR_BY_ID: ReadonlyMap<string, DecorItem> = new Map(DECOR.map((d) => [d.id, d]));
+export const DECOR_BY_ID: Map<string, DecorItem> = new Map(DECOR.map((d) => [d.id, d]));
+
+// ---- the pack pieces (Modern Farm, Modern Exteriors): lists and sheets that load when they are needed ---------------------------
+// tangwong-art/tools/pack_items.py cuts them: one sheet and one list (pack/<group>.json) per group. The lists are separate chunks,
+// loaded when a house has one of the group's pieces or the decorate panel opens, so the player bundle carries none of them; the
+// house server has the same sizes in packages/protocol/src/pack/<group>.json (the web client never loads the server's size table:
+// apps/web/test/pack-items.test.ts checks that the two agree).
+/** A group's pieces all start with its prefix. */
+const PACK_PREFIX: Record<string, string> = {
+  'farm-props': 'fm-',
+  'farm-crops': 'fc-',
+  'farm-fences': 'ff-',
+  'crop-growth': 'tree-crop-',
+};
+const PACK_KW: Record<string, string> = {
+  'farm-props': 'ฟาร์ม farm',
+  'farm-crops': 'ฟาร์ม พืช ผัก ผลไม้ farm crop',
+  'farm-fences': 'ฟาร์ม รั้ว fence',
+};
+/** [id, x, y, w, h, flags (s stands · f flat · n stands, blocks nothing), th, en, category] */
+type PackRow = [string, number, number, number, number, string, string, string, string];
+const PACK_LISTS = import.meta.glob('./pack/*.json') as Record<
+  string,
+  () => Promise<{ default: { sheet: [number, number]; items: PackRow[] } }>
+>;
+const packSheet = (gid: string): string => new URL(`./pack/${gid}.png`, import.meta.url).href;
+const packLoads = new Map<string, Promise<void>>();
+const packOf = (id: string): string | undefined => Object.keys(PACK_PREFIX).find((g) => id.startsWith(PACK_PREFIX[g]!));
+/** True when one of these items is a pack piece whose group has not loaded yet. */
+export const packsMissing = (ids: Iterable<string>): boolean => {
+  for (const id of ids) {
+    const g = packOf(id);
+    if (g && !DECOR_BY_ID.has(id) && !packLoads.has(g)) return true;
+  }
+  return false;
+};
+/** A picture file by name: Vite turns the template into one asset URL for each file under the folder (no chunk of its own). */
+const cropFile = (name: string): string => new URL(`./trees/${name}.png`, import.meta.url).href;
+/** The crops that grow (cabbage to zucchini): four pictures each, a list of their own. */
+async function loadCropGrowth(): Promise<void> {
+  const { default: g } = (await PACK_LISTS['./pack/crop-growth.json']!()) as unknown as {
+    default: { kinds: GrowKindRow[] };
+  };
+  for (const k of g.kinds) {
+    TREE_URLS[k.id] = [1, 2, 3, 4].map((n) => cropFile(`${k.id}-${n}`));
+    TREE_SIZE[k.id] = k.sizes as [number, number][];
+  }
+  for (const d of [...growItems(g.kinds), ...sizedItems(g.kinds)]) {
+    if (DECOR_BY_ID.has(d.id)) continue;
+    DECOR.push(d);
+    DECOR_BY_ID.set(d.id, d);
+  }
+}
+function loadPack(gid: string): Promise<void> {
+  let job = packLoads.get(gid);
+  if (!job) {
+    job = (async () => {
+      if (gid === 'crop-growth') return loadCropGrowth();
+      const { default: g } = await PACK_LISTS[`./pack/${gid}.json`]!();
+      const src = packSheet(gid);
+      const own = { src, w: g.sheet[0], h: g.sheet[1] };
+      for (const [id, x, y, w, h, fl, th, en, cat] of g.items) {
+        if (DECOR_BY_ID.has(id)) continue;
+        const d: DecorItem = {
+          id,
+          th,
+          en,
+          cat: cat as DecorCat,
+          kind: fl === 'f' ? 'floor' : 'stand',
+          x,
+          y,
+          w,
+          h,
+          own,
+          kw: PACK_KW[gid],
+        };
+        if (fl === 'n') d.feet = [];
+        DECOR.push(d);
+        DECOR_BY_ID.set(id, d);
+      }
+    })();
+    packLoads.set(gid, job);
+    // a failed load (offline, a missing chunk) may be tried again later
+    job.catch(() => packLoads.delete(gid));
+  }
+  return job;
+}
+/** Load the groups these items belong to, or every group when none are named (the decorate panel lists them all). */
+export function ensurePacks(ids?: Iterable<string>): Promise<void> {
+  const groups = new Set<string>();
+  if (!ids) for (const g of Object.keys(PACK_PREFIX)) groups.add(g);
+  else
+    for (const id of ids) {
+      const g = packOf(id);
+      if (g) groups.add(g);
+    }
+  return Promise.all([...groups].map(loadPack)).then(() => undefined);
+}
 export const DECOR_CATS: Record<DecorCat, string> = {
   boardgame: 'เกมกระดาน',
   furniture: 'เฟอร์นิเจอร์',
@@ -698,6 +806,11 @@ export const DECOR_CATS: Record<DecorCat, string> = {
   museum: 'พิพิธภัณฑ์',
   toy: 'ของเล่น/เกม',
   jail: 'ห้องขัง/สนามยิง',
+  farm: 'ฟาร์ม',
+  crop: 'พืชผลและเมล็ด',
+  craft: 'งานฝีมือและเวิร์กช็อป',
+  pet: 'ของสัตว์เลี้ยง',
+  fence: 'รั้วและประตู',
 };
 export const DECOR_CREDIT = 'ภาพของแต่งบ้าน: LimeZu (limezu.itch.io)';
 
