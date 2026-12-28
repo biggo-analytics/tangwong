@@ -28,7 +28,7 @@ struct CallNotice: Equatable {
         case .poke: return "\(who) · เรียกคุณ"
         case .knock: return "\(who) · เคาะประตู"
         case .invite: return "\(who) · ชวนคุณ"
-        case .missed: return "สายที่ไม่ได้รับจาก \(who)"
+        case .missed: return "สายที่ไม่ได้รับจาก\(who)"
         }
     }
 
