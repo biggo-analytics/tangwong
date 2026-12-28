@@ -1,0 +1,52 @@
+/* "My account": the notification settings' own rows (.nshero, .nsgrp, .nscard, .nsrow) with a few additions. */
+.acct-panel button.nshero,
+.acct-panel button.nsrow {
+  border: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.acct-panel button.nsrow {
+  width: 100%;
+  background: none;
+}
+.acct-panel .nshero .por {
+  flex: none;
+  width: 42px;
+  height: 42px;
+}
+.acct-panel .chev {
+  display: grid;
+  flex: none;
+  color: var(--ink-2);
+}
+.acct-panel .nsrow {
+  position: relative;
+}
+.acct-panel a.nsrow {
+  color: inherit;
+  text-decoration: none;
+}
+.acct-panel .nsrow .btn.sm {
+  flex: none;
+}
+.acct-panel .nsrow .btn.armed {
+  background: var(--danger-fill);
+  border-color: var(--danger-fill);
+  color: #fff;
+}
+.acct-panel .nsrow .btn.stop {
+  background: var(--danger-fill);
+  border-color: var(--danger-fill);
+  color: #fff;
+}
+.acct-panel .bp-t b {
+  overflow-wrap: anywhere;
+}
+.acct-panel .bp-t small {
+  overflow-wrap: anywhere;
+}
+.acct-panel .fine {
+  margin: 2px 4px 6px;
+}
