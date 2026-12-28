@@ -1,0 +1,613 @@
+import {
+  LV_BACK_DAYS,
+  LV_DAY_MINS,
+  LV_NOTICES_KEPT,
+  LV_REQ_YEAR_MAX,
+  type LvAction,
+  type LvCard,
+  type LvCfg,
+  type LvNotice,
+  type LvNoticeKind,
+  type LvReq,
+  type LvState,
+  type LvStatus,
+  type LvStep,
+  type LvType,
+  leaveView,
+  lvDayNumber,
+  lvMinutes,
+  type Perm,
+  type SpaceClientMsg,
+  type SpaceServerMsg,
+} from '@tangwong/protocol';
+
+/*
+ * Leave requests (ADR 0043): types, approval steps, leads, requests and notices in SpaceDO's SQLite, with the
+ * handlers here and only a small host interface into SpaceDO. Who sees a request is decided by one function,
+ * `leaveView` in the protocol package, so a new rule is one more line there.
+ */
+
+export type LeaveMsg = Extract<SpaceClientMsg, { t: 'lv' }>;
+type Sql = SqlStorage;
+
+export interface LeavePeer {
+  ws: WebSocket;
+  uid: string;
+  /** This socket asked for the leave view, so it hears about changes. */
+  lv?: boolean;
+}
+
+export interface LeaveHost {
+  sql: Sql;
+  tx<T>(fn: () => T): T;
+  now(): number;
+  /** Today in Bangkok, `YYYY-MM-DD`. */
+  today(): string;
+  /** An active member of the house (not banned, not gone). */
+  member(uid: string): { name: string } | undefined;
+  ownerUid(): string;
+  perms(uid: string): ReadonlySet<Perm>;
+  /** The permissions of a role, or undefined when there is no such role. */
+  rolePerms(id: string): readonly Perm[] | undefined;
+  roleHolders(id: string): string[];
+  peers(): LeavePeer[];
+  subscribe(ws: WebSocket): void;
+  send(ws: WebSocket, msg: SpaceServerMsg): void;
+  /** A push to people who are not in the house right now. Short, with no reason in it. */
+  push(uids: string[], actor: string, key: string, body: string): void;
+  /** A chat room that may hold cards (not a private conversation, and it exists). */
+  roomOk(ch: number): boolean;
+  /** Post (`chat` null) or change the card of a request in a room; returns the chat row id. */
+  card(ch: number, chat: number | null, text: string, card: LvCard, at: number): number;
+  cardGone(ch: number, chat: number): void;
+}
+
+type ReqRow = {
+  id: number;
+  uid: string;
+  type: number;
+  from_d: string;
+  to_d: string;
+  part: LvReq['part'];
+  t1: string;
+  t2: string;
+  mins: number;
+  reason: string;
+  status: LvStatus;
+  step: number;
+  approvers: string;
+  by: string;
+  note: string;
+  at: number;
+  decided: number | null;
+  auto: number;
+  ch: number | null;
+  chat: number | null;
+};
+type TypeRow = { id: number; name: string; days: number; mode: LvType['mode']; advance: number; hourly: number };
+
+const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+const day = (d: string) => `${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
+const range = (a: string, b: string) => (a === b ? day(a) : `${day(a)}–${day(b)}`);
+const length = (mins: number) =>
+  mins % (LV_DAY_MINS / 2) === 0 ? `${mins / LV_DAY_MINS} วัน` : `${Math.round((mins / 60) * 10) / 10} ชม.`;
+const STATUS_TEXT: Record<LvStatus, string> = {
+  wait: 'รออนุมัติ',
+  ok: 'อนุมัติแล้ว',
+  no: 'ไม่อนุมัติ',
+  cancelled: 'ยกเลิกแล้ว',
+};
+const DEFAULT_TYPES = [
+  { name: 'ลาพักร้อน', days: 6, mode: 'approve', advance: 3, hourly: 0 },
+  { name: 'ลาป่วย', days: 30, mode: 'auto', advance: 0, hourly: 1 },
+  { name: 'ลากิจ', days: 3, mode: 'approve', advance: 1, hourly: 1 },
+] as const;
+
+export class LeaveForms {
+  constructor(private readonly h: LeaveHost) {}
+
+  private get sql() {
+    return this.h.sql;
+  }
+
+  // ── settings ──────────────────────────────────────────────────────────────────────────────────────────────
+
+  private kv(k: string): string | undefined {
+    return this.sql.exec<{ v: string }>('SELECT v FROM kv WHERE k = ?', k).toArray()[0]?.v;
+  }
+  private setKv(k: string, value: string | undefined) {
+    if (value === undefined) this.sql.exec('DELETE FROM kv WHERE k = ?', k);
+    else this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', k, value);
+  }
+
+  private types(): LvType[] {
+    return this.sql
+      .exec<TypeRow>('SELECT id, name, days, mode, advance, hourly FROM lv_types ORDER BY pos, id')
+      .toArray()
+      .map((r) => ({ id: r.id, name: r.name, days: r.days, mode: r.mode, advance: r.advance, hourly: !!r.hourly }));
+  }
+  private steps(): LvStep[] {
+    return this.sql
+      .exec<{ kind: LvStep['kind']; ref: string }>('SELECT kind, ref FROM lv_steps ORDER BY pos')
+      .toArray()
+      .map((r) => (r.ref ? { kind: r.kind, ref: r.ref } : { kind: r.kind }));
+  }
+  private cfg(): LvCfg {
+    const room = Number(this.kv('lv:room'));
+    return { on: this.kv('lv:on') === '1', types: this.types(), steps: this.steps(), room: room > 0 ? room : null };
+  }
+
+  /** The first time anyone looks, a house that never set the form up gets the usual three types and a lead step. */
+  private seed() {
+    if (this.kv('lv:seeded')) return;
+    this.h.tx(() => {
+      for (const [i, t] of DEFAULT_TYPES.entries())
+        this.sql.exec(
+          'INSERT INTO lv_types(name, days, mode, advance, hourly, pos) VALUES (?, ?, ?, ?, ?, ?)',
+          t.name,
+          t.days,
+          t.mode,
+          t.advance,
+          t.hourly,
+          i,
+        );
+      this.sql.exec("INSERT INTO lv_steps(pos, kind, ref) VALUES (0, 'lead', '')");
+      this.setKv('lv:seeded', '1');
+    });
+  }
+
+  private lead(uid: string): string | undefined {
+    const l = this.sql.exec<{ lead: string }>('SELECT lead FROM lv_leads WHERE uid = ?', uid).toArray()[0]?.lead;
+    return l && this.h.member(l) ? l : undefined;
+  }
+
+  // ── who approves ──────────────────────────────────────────────────────────────────────────────────────────
+
+  /** The people of each approval step for `uid` right now; the list is stored with the request. */
+  private resolve(uid: string): string[][] {
+    const out: string[][] = [];
+    for (const s of this.steps()) {
+      let list: string[] = [];
+      if (s.kind === 'lead') {
+        const l = this.lead(uid);
+        if (l) list = [l];
+      } else if (s.kind === 'owner') list = [this.h.ownerUid()];
+      else if (s.kind === 'role')
+        list = this.h.roleHolders(s.ref ?? '').filter((u) => this.h.perms(u).has('leave.approve'));
+      else if (s.ref && this.h.perms(s.ref).has('leave.approve')) list = [s.ref];
+      list = [...new Set(list)].filter((u) => u !== uid && this.h.member(u));
+      if (list.length) out.push(list);
+    }
+    return out;
+  }
+
+  // ── views ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+  private approversOf(r: ReqRow): string[][] {
+    try {
+      return JSON.parse(r.approvers) as string[][];
+    } catch {
+      return [];
+    }
+  }
+
+  private view(r: ReqRow, uid: string): LvReq | null {
+    const approvers = this.approversOf(r);
+    const how = leaveView({ uid: r.uid, approvers }, { uid, perms: this.h.perms(uid) });
+    if (how === 'none') return null;
+    const by = r.by ? (this.h.member(r.by)?.name ?? 'อดีตสมาชิก') : '';
+    return {
+      id: r.id,
+      uid: r.uid,
+      name: this.h.member(r.uid)?.name ?? 'อดีตสมาชิก',
+      type: r.type,
+      from: r.from_d,
+      to: r.to_d,
+      part: r.part,
+      ...(r.t1 ? { t1: r.t1 } : {}),
+      ...(r.t2 ? { t2: r.t2 } : {}),
+      mins: r.mins,
+      ...(how === 'full' ? { reason: r.reason } : {}),
+      status: r.status,
+      step: r.step,
+      steps: approvers.length,
+      ...(r.note && how === 'full' ? { note: r.note } : {}),
+      at: r.at,
+      ...(r.decided ? { decided: r.decided } : {}),
+      ...(by ? { by } : {}),
+      ...(r.auto ? { auto: true as const } : {}),
+      mine: r.uid === uid,
+      can: r.status === 'wait' && !!approvers[r.step]?.includes(uid),
+    };
+  }
+
+  private waiting(): ReqRow[] {
+    return this.sql.exec<ReqRow>("SELECT * FROM lv_reqs WHERE status = 'wait' ORDER BY id DESC LIMIT 500").toArray();
+  }
+  private inbox(uid: string): ReqRow[] {
+    return this.waiting().filter((r) => this.approversOf(r)[r.step]?.includes(uid));
+  }
+
+  private used(uid: string, year: number) {
+    const out: LvState['used'][number] = {};
+    for (const r of this.sql
+      .exec<{ type: number; status: string; n: number }>(
+        "SELECT type, status, SUM(mins) AS n FROM lv_reqs WHERE uid = ? AND from_d LIKE ? AND status IN ('ok', 'wait') GROUP BY type, status",
+        uid,
+        `${year}-%`,
+      )
+      .toArray()) {
+      const e = out[r.type] ?? { used: 0, wait: 0 };
+      out[r.type] = e;
+      if (r.status === 'ok') e.used = r.n;
+      else e.wait = r.n;
+    }
+    return out;
+  }
+
+  private state(uid: string): LvState {
+    this.seed();
+    const today = this.h.today();
+    const year = Number(today.slice(0, 4));
+    const perms = this.h.perms(uid);
+    const mine = this.sql
+      .exec<ReqRow>('SELECT * FROM lv_reqs WHERE uid = ? ORDER BY id DESC LIMIT 100', uid)
+      .toArray()
+      .map((r) => this.view(r, uid))
+      .filter((r): r is LvReq => !!r);
+    const inbox = this.inbox(uid)
+      .map((r) => this.view(r, uid))
+      .filter((r): r is LvReq => !!r);
+    const forms = perms.has('forms');
+    return {
+      cfg: this.cfg(),
+      year,
+      today,
+      used: { [year]: this.used(uid, year), [year + 1]: this.used(uid, year + 1) },
+      mine,
+      inbox,
+      ...(forms
+        ? { leads: this.sql.exec<{ uid: string; lead: string }>('SELECT uid, lead FROM lv_leads').toArray() }
+        : {}),
+      can: { forms, all: perms.has('leave.all') },
+    };
+  }
+
+  private badge(uid: string): SpaceServerMsg {
+    const news = this.sql
+      .exec<{ n: number }>('SELECT COUNT(*) AS n FROM lv_notice WHERE uid = ? AND read = 0', uid)
+      .one().n;
+    return { v: 1, t: 'lv.badge', on: this.kv('lv:on') === '1', wait: this.inbox(uid).length, news };
+  }
+
+  private notices(uid: string): SpaceServerMsg {
+    const items: LvNotice[] = this.sql
+      .exec<{ id: number; kind: LvNoticeKind; req: number; actor: string; at: number; read: number }>(
+        'SELECT id, kind, req, actor, at, read FROM lv_notice WHERE uid = ? ORDER BY id DESC LIMIT ?',
+        uid,
+        LV_NOTICES_KEPT,
+      )
+      .toArray()
+      .map((n) => ({
+        id: n.id,
+        kind: n.kind,
+        req: n.req,
+        actor: n.actor ? (this.h.member(n.actor)?.name ?? 'อดีตสมาชิก') : '',
+        text: this.noticeText(n.kind, n.req),
+        at: n.at,
+        read: !!n.read,
+      }));
+    return { v: 1, t: 'lv.notices', items, unread: items.filter((i) => !i.read).length };
+  }
+
+  /** What a notice says, with no reason in it. */
+  private noticeText(kind: LvNoticeKind, req: number): string {
+    const r = this.sql.exec<ReqRow>('SELECT * FROM lv_reqs WHERE id = ?', req).toArray()[0];
+    if (!r) return '';
+    const name = this.h.member(r.uid)?.name ?? 'อดีตสมาชิก';
+    const what = `${this.typeName(r.type)} ${range(r.from_d, r.to_d)} · ${length(r.mins)}`;
+    if (kind === 'wait') return `${name} ขอ${what} รอคุณอนุมัติ`;
+    if (kind === 'auto') return `${name} ลา${what}`;
+    if (kind === 'ok') return `อนุมัติ${what} แล้ว`;
+    if (kind === 'no') return `ไม่อนุมัติ${what}`;
+    return `${name} ยกเลิกคำขอ${what}`;
+  }
+
+  private typeName(id: number): string {
+    return this.sql.exec<{ name: string }>('SELECT name FROM lv_types WHERE id = ?', id).toArray()[0]?.name ?? 'ลา';
+  }
+
+  // ── telling people ────────────────────────────────────────────────────────────────────────────────────────
+
+  /** Fresh state for those sockets of `uids` that asked for it, and fresh counts for all their sockets. */
+  private refresh(uids: Iterable<string>) {
+    const set = new Set(uids);
+    for (const p of this.h.peers()) {
+      if (!set.has(p.uid)) continue;
+      this.h.send(p.ws, this.badge(p.uid));
+      if (p.lv) this.h.send(p.ws, { v: 1, t: 'lv.state', state: this.state(p.uid) });
+    }
+  }
+
+  private notify(uids: string[], kind: LvNoticeKind, req: number, actor: string) {
+    const now = this.h.now();
+    for (const uid of new Set(uids)) {
+      if (uid === actor || !this.h.member(uid)) continue;
+      this.sql.exec(
+        'INSERT INTO lv_notice(uid, kind, req, actor, at) VALUES (?, ?, ?, ?, ?)',
+        uid,
+        kind,
+        req,
+        actor,
+        now,
+      );
+      this.sql.exec(
+        'DELETE FROM lv_notice WHERE uid = ? AND id NOT IN (SELECT id FROM lv_notice WHERE uid = ? ORDER BY id DESC LIMIT ?)',
+        uid,
+        uid,
+        LV_NOTICES_KEPT,
+      );
+      for (const p of this.h.peers()) if (p.uid === uid) this.h.send(p.ws, this.notices(uid));
+      this.h.push([uid], actor, `lv:${req}`, this.noticeText(kind, req));
+    }
+  }
+
+  private cardText(r: ReqRow): string {
+    const name = this.h.member(r.uid)?.name ?? 'อดีตสมาชิก';
+    const what = `${this.typeName(r.type)} ${range(r.from_d, r.to_d)} · ${length(r.mins)}`;
+    if (r.auto && r.status === 'ok') return `${name} ลา${what} (ไม่ต้องอนุมัติ)`;
+    return `${name} ขอ${what} · ${STATUS_TEXT[r.status]}`;
+  }
+
+  /** Put or change the request's card in the chosen room. The text never holds the reason. */
+  private showCard(id: number) {
+    const r = this.sql.exec<ReqRow>('SELECT * FROM lv_reqs WHERE id = ?', id).toArray()[0];
+    if (!r) return;
+    const room = r.ch ?? (Number(this.kv('lv:room')) || null);
+    if (!room || !this.h.roomOk(room)) return;
+    const chat = this.h.card(room, r.chat, this.cardText(r), { id, status: r.status }, this.h.now());
+    if (chat !== r.chat) this.sql.exec('UPDATE lv_reqs SET ch = ?, chat = ? WHERE id = ?', room, chat, id);
+  }
+
+  // ── the messages ──────────────────────────────────────────────────────────────────────────────────────────
+
+  handle(ws: WebSocket, uid: string, m: LeaveMsg) {
+    if (!this.h.member(uid)) return;
+    const a = m.action;
+    if (a.op === 'state') {
+      this.h.subscribe(ws);
+      return this.h.send(ws, { v: 1, t: 'lv.state', state: this.state(uid) });
+    }
+    if (a.op === 'badge') return this.h.send(ws, this.badge(uid));
+    if (a.op === 'read') {
+      this.sql.exec('UPDATE lv_notice SET read = 1 WHERE uid = ?', uid);
+      this.h.send(ws, this.notices(uid));
+      return this.refresh([uid]);
+    }
+    if (a.op === 'cfg') return this.setCfg(ws, uid, a);
+    if (a.op === 'lead') return this.setLead(ws, uid, a);
+    if (a.op === 'new') return this.add(ws, uid, a);
+    if (a.op === 'cancel') return this.cancel(ws, uid, a.id);
+    return this.decide(ws, uid, a);
+  }
+
+  private err(ws: WebSocket, code: string) {
+    this.h.send(ws, { v: 1, t: 'error', code });
+  }
+
+  private setCfg(ws: WebSocket, uid: string, a: Extract<LvAction, { op: 'cfg' }>) {
+    if (!this.h.perms(uid).has('forms')) return this.err(ws, 'lv_forbidden');
+    const names = new Set<string>();
+    const known = new Set(this.types().map((t) => t.id));
+    for (const t of a.types) {
+      const key = t.name.toLowerCase();
+      if (names.has(key) || (t.id !== undefined && !known.has(t.id))) return this.err(ws, 'lv_type');
+      names.add(key);
+    }
+    for (const s of a.steps) {
+      if (s.kind === 'role') {
+        if (!s.ref || !this.h.rolePerms(s.ref)?.includes('leave.approve')) return this.err(ws, 'lv_step');
+      } else if (s.kind === 'member') {
+        if (!s.ref || !this.h.member(s.ref) || !this.h.perms(s.ref).has('leave.approve'))
+          return this.err(ws, 'lv_step');
+      } else if (s.ref) return this.err(ws, 'lv_step');
+    }
+    if (a.room !== null && !this.h.roomOk(a.room)) return this.err(ws, 'lv_room');
+    this.h.tx(() => {
+      const keep = a.types.flatMap((t) => (t.id === undefined ? [] : [t.id]));
+      for (const id of known) if (!keep.includes(id)) this.sql.exec('DELETE FROM lv_types WHERE id = ?', id);
+      a.types.forEach((t, i) => {
+        if (t.id === undefined)
+          this.sql.exec(
+            'INSERT INTO lv_types(name, days, mode, advance, hourly, pos) VALUES (?, ?, ?, ?, ?, ?)',
+            t.name,
+            t.days,
+            t.mode,
+            t.advance,
+            t.hourly ? 1 : 0,
+            i,
+          );
+        else
+          this.sql.exec(
+            'UPDATE lv_types SET name = ?, days = ?, mode = ?, advance = ?, hourly = ?, pos = ? WHERE id = ?',
+            t.name,
+            t.days,
+            t.mode,
+            t.advance,
+            t.hourly ? 1 : 0,
+            i,
+            t.id,
+          );
+      });
+      this.sql.exec('DELETE FROM lv_steps');
+      for (const [i, s] of a.steps.entries())
+        this.sql.exec('INSERT INTO lv_steps(pos, kind, ref) VALUES (?, ?, ?)', i, s.kind, s.ref ?? '');
+      this.setKv('lv:seeded', '1');
+      this.setKv('lv:on', a.on ? '1' : undefined);
+      this.setKv('lv:room', a.room === null ? undefined : String(a.room));
+    });
+    this.refresh(this.h.peers().map((p) => p.uid));
+  }
+
+  private setLead(ws: WebSocket, uid: string, a: Extract<LvAction, { op: 'lead' }>) {
+    if (!this.h.perms(uid).has('forms')) return this.err(ws, 'lv_forbidden');
+    if (!this.h.member(a.uid) || (a.lead !== null && (!this.h.member(a.lead) || a.lead === a.uid)))
+      return this.err(ws, 'lv_bad');
+    if (a.lead === null) this.sql.exec('DELETE FROM lv_leads WHERE uid = ?', a.uid);
+    else {
+      // no loops: walking up from the new lead must not come back to this person
+      let at: string | undefined = a.lead;
+      for (let n = 0; at && n < 64; n++) {
+        if (at === a.uid) return this.err(ws, 'lv_loop');
+        at = this.sql.exec<{ lead: string }>('SELECT lead FROM lv_leads WHERE uid = ?', at).toArray()[0]?.lead;
+      }
+      this.sql.exec('INSERT OR REPLACE INTO lv_leads(uid, lead) VALUES (?, ?)', a.uid, a.lead);
+    }
+    this.refresh([uid]);
+  }
+
+  private add(ws: WebSocket, uid: string, a: Extract<LvAction, { op: 'new' }>) {
+    if (this.kv('lv:on') !== '1') return this.err(ws, 'lv_off');
+    this.seed();
+    const type = this.types().find((t) => t.id === a.type);
+    if (!type) return this.err(ws, 'lv_type');
+    const mins = lvMinutes({ from: a.from, to: a.to, part: a.part, t1: a.t1, t2: a.t2 });
+    if (mins === undefined) return this.err(ws, 'lv_range');
+    if (mins === 0) return this.err(ws, 'lv_noworkday');
+    if (a.part === 'hours' && !type.hourly) return this.err(ws, 'lv_hourly');
+    const today = this.h.today();
+    const start = lvDayNumber(a.from) as number;
+    const now = lvDayNumber(today) as number;
+    if (start < now - LV_BACK_DAYS || (type.advance && start < now + type.advance)) return this.err(ws, 'lv_advance');
+    const year = Number(a.from.slice(0, 4));
+    const count = this.sql
+      .exec<{ n: number }>('SELECT COUNT(*) AS n FROM lv_reqs WHERE uid = ? AND from_d LIKE ?', uid, `${year}-%`)
+      .one().n;
+    if (count >= LV_REQ_YEAR_MAX) return this.err(ws, 'lv_limit');
+    const spent = this.used(uid, year)[type.id];
+    if ((spent?.used ?? 0) + (spent?.wait ?? 0) + mins > type.days * LV_DAY_MINS) return this.err(ws, 'lv_balance');
+
+    const auto = type.mode === 'auto';
+    let approvers: string[][] = [];
+    let status: LvStatus = 'wait';
+    if (auto) status = 'ok';
+    else {
+      approvers = this.resolve(uid);
+      if (!approvers.length) {
+        // nobody is left to ask: the owner, or when it is the owner's own request, it stands
+        if (uid === this.h.ownerUid()) status = 'ok';
+        else approvers = [[this.h.ownerUid()]];
+      }
+    }
+    const id = this.sql
+      .exec<{ id: number }>(
+        `INSERT INTO lv_reqs(uid, type, from_d, to_d, part, t1, t2, mins, reason, status, approvers, at, decided, auto)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+        uid,
+        type.id,
+        a.from,
+        a.to,
+        a.part,
+        a.t1 ?? '',
+        a.t2 ?? '',
+        mins,
+        a.reason,
+        status,
+        JSON.stringify(approvers),
+        this.h.now(),
+        status === 'ok' ? this.h.now() : null,
+        auto ? 1 : 0,
+      )
+      .one().id;
+    this.showCard(id);
+    const who = new Set([uid]);
+    if (auto) {
+      const lead = this.lead(uid);
+      if (lead) {
+        this.notify([lead], 'auto', id, uid);
+        who.add(lead);
+      }
+    } else if (approvers[0]) {
+      this.notify(approvers[0], 'wait', id, uid);
+      for (const u of approvers[0]) who.add(u);
+    }
+    this.refresh(who);
+  }
+
+  private row(id: number): ReqRow | undefined {
+    return this.sql.exec<ReqRow>('SELECT * FROM lv_reqs WHERE id = ?', id).toArray()[0];
+  }
+
+  private cancel(ws: WebSocket, uid: string, id: number) {
+    const r = this.row(id);
+    if (!r || r.uid !== uid || r.status !== 'wait') return this.err(ws, 'lv_gone');
+    this.sql.exec("UPDATE lv_reqs SET status = 'cancelled', decided = ? WHERE id = ?", this.h.now(), id);
+    this.showCard(id);
+    const asked = this.approversOf(r)[r.step] ?? [];
+    this.notify(asked, 'cancelled', id, uid);
+    this.refresh([uid, ...asked]);
+  }
+
+  private decide(ws: WebSocket, uid: string, a: Extract<LvAction, { op: 'decide' }>) {
+    const r = this.row(a.id);
+    const approvers = r ? this.approversOf(r) : [];
+    if (r?.status !== 'wait' || !approvers[r.step]?.includes(uid)) return this.err(ws, 'lv_gone');
+    const now = this.h.now();
+    let status: LvStatus = 'wait';
+    let step = r.step;
+    if (!a.ok) status = 'no';
+    else if (r.step + 1 >= approvers.length) status = 'ok';
+    else step = r.step + 1;
+    this.sql.exec(
+      'UPDATE lv_reqs SET status = ?, step = ?, by = ?, note = ?, decided = ? WHERE id = ?',
+      status,
+      step,
+      uid,
+      a.ok ? '' : (a.note ?? ''),
+      status === 'wait' ? null : now,
+      r.id,
+    );
+    this.showCard(r.id);
+    const who = new Set([r.uid, uid, ...(approvers[r.step] ?? [])]);
+    if (status === 'wait') {
+      this.notify(approvers[step] ?? [], 'wait', r.id, uid);
+      for (const u of approvers[step] ?? []) who.add(u);
+    } else this.notify([r.uid], status, r.id, uid);
+    this.refresh(who);
+  }
+
+  // ── people who leave ──────────────────────────────────────────────────────────────────────────────────────
+
+  /** Someone left, was removed or asked to be forgotten: their requests, notices and lead rows go, cards too. */
+  gone(uid: string) {
+    const touched = new Set<string>();
+    const cards: { ch: number; chat: number }[] = [];
+    this.h.tx(() => {
+      for (const r of this.sql.exec<ReqRow>('SELECT * FROM lv_reqs WHERE uid = ?', uid).toArray()) {
+        if (r.ch && r.chat) cards.push({ ch: r.ch, chat: r.chat });
+        for (const step of this.approversOf(r)) for (const u of step) touched.add(u);
+      }
+      this.sql.exec('DELETE FROM lv_reqs WHERE uid = ?', uid);
+      this.sql.exec('DELETE FROM lv_notice WHERE uid = ? OR actor = ?', uid, uid);
+      this.sql.exec('DELETE FROM lv_leads WHERE uid = ? OR lead = ?', uid, uid);
+      this.sql.exec("UPDATE lv_reqs SET by = '' WHERE by = ?", uid);
+      // a person who can no longer approve is dropped from what still waits; a step left empty is dropped too,
+      // and a request left with none goes to the owner
+      for (const r of this.waiting()) {
+        const lists = this.approversOf(r);
+        if (!lists.some((l) => l.includes(uid))) continue;
+        const next = lists.map((l) => l.filter((u) => u !== uid));
+        const done = next.slice(0, r.step);
+        const rest = next.slice(r.step).filter((l) => l.length);
+        if (!rest.length) rest.push([this.h.ownerUid()]);
+        this.sql.exec('UPDATE lv_reqs SET approvers = ? WHERE id = ?', JSON.stringify([...done, ...rest]), r.id);
+        touched.add(r.uid);
+        for (const u of rest[0] ?? []) touched.add(u);
+        this.notify(rest[0] ?? [], 'wait', r.id, '');
+      }
+    });
+    for (const c of cards) this.h.cardGone(c.ch, c.chat);
+    touched.delete(uid);
+    this.refresh(touched);
+  }
+}

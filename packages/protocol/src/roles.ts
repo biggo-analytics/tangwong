@@ -14,11 +14,17 @@ export const PERMS = [
   'chat',
   'channels.private',
   'board',
+  // leave requests (ADR 0043): the order of this list is the order of the role editor, so they sit with the other "ดูแล"
+  'forms',
+  'leave.approve',
+  'leave.all',
   'seeall',
   'kick',
   'assign',
 ] as const;
 export type Perm = (typeof PERMS)[number];
+/** The leave permissions start with the owner only: no existing role and not the default helper role gets them. */
+const LEAVE_PERMS: readonly Perm[] = ['forms', 'leave.approve', 'leave.all'];
 
 export type PermTier = 'g' | 'y' | 'r';
 export interface PermInfo {
@@ -48,6 +54,9 @@ export const PERM_TIERS: { tier: PermTier; name: string; sub: string; perms: Per
       { id: 'chat', name: 'ดูแลแชท', desc: 'แก้ไขหรือลบห้องแชท ลบข้อความและถอนหมุดของคนอื่น' },
       { id: 'channels.private', name: 'สร้างห้องแชทส่วนตัว', desc: 'เลือกสมาชิกห้องได้ ผู้มีสิทธิ์อ่านทุกห้องยังเห็นห้องนี้' },
       { id: 'board', name: 'ดูแลบอร์ด โน้ต ไฟล์', desc: 'ลบของที่คนอื่นโพสต์' },
+      { id: 'forms', name: 'จัดการฟอร์ม', desc: 'ตั้งประเภทการลา ผู้อนุมัติ หัวหน้า และห้องที่ลงการ์ด ไม่เห็นคำขอของใคร' },
+      { id: 'leave.approve', name: 'อนุมัติการลา', desc: 'ถูกตั้งเป็นผู้อนุมัติในสายอนุมัติการลา' },
+      { id: 'leave.all', name: 'ดูการลาทั้งหมด', desc: 'เห็นว่าใครลาวันไหนทั้งบ้าน ไม่เห็นเหตุผลการลา' },
     ],
   },
   {
@@ -116,7 +125,12 @@ export const roleOfMention = (token: string): string | undefined => ROLE_MENTION
  * everything but `assign`: a former mod could not hand out roles before, and must not gain that by the move.
  */
 export const DEFAULT_ROLES: RoleDef[] = [
-  { id: HELPER_ROLE_ID, name: 'ผู้ช่วยดูแล', color: '#4a4fe0', perms: PERMS.filter((p) => p !== 'assign') },
+  {
+    id: HELPER_ROLE_ID,
+    name: 'ผู้ช่วยดูแล',
+    color: '#4a4fe0',
+    perms: PERMS.filter((p) => p !== 'assign' && !LEAVE_PERMS.includes(p)),
+  },
   { id: DECORATOR_ROLE_ID, name: 'ช่างตกแต่ง', color: '#2f9e6b', perms: ['decor'] },
 ];
 

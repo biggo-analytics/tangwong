@@ -1,6 +1,8 @@
 import { GhActionSchema, type GhChatCard, type GhMeet, type GhState } from './gh-chat';
+import { LvActionSchema, type LvCard, type LvNotice, type LvState } from './leave';
 import { SocialActionSchema, type SocialView } from './social';
 
+export * from './leave';
 export * from './social';
 export * from './tasks';
 export * from './votes';
@@ -525,6 +527,7 @@ export const SpaceClientSchema = v.variant('t', [
   }),
   /** GitHub in the chat rooms (ADR 0040). */
   v.object({ v: V, t: v.literal('gh'), action: GhActionSchema }),
+  v.object({ v: V, t: v.literal('lv'), action: LvActionSchema }),
   /** The list of all open rooms, with how many joined and whether I did. */
   v.object({ v: V, t: v.literal('ch.browse') }),
   /** Join or leave an open room. */
@@ -1264,6 +1267,8 @@ export interface ChatMsg {
   vote?: number;
   /** Set when the message is a GitHub card (ADR 0040): the repository and the card, updated in place. */
   gh?: GhChatCard;
+  /** A leave card (ADR 0043): the request and its state; the text of the message says it in words. */
+  lv?: LvCard;
   /** Reactions: emoji to the uids who gave it (left out when there are none). */
   rx?: Reactions;
   /** This message is a reply in the thread of message `parent` (shown in the room too when `also`). */
@@ -1852,6 +1857,10 @@ export type SpaceServerMsg =
       member?: boolean;
     }
   | { v: 1; t: 'gh.state'; state: GhState }
+  | { v: 1; t: 'lv.state'; state: LvState }
+  | { v: 1; t: 'lv.badge'; on: boolean; wait: number; news: number }
+  | { v: 1; t: 'lv.notices'; items: LvNotice[]; unread: number }
+  | { v: 1; t: 'lv.card'; msg: ChatMsg }
   | { v: 1; t: 'gh.card'; msg: ChatMsg }
   | { v: 1; t: 'gh.meet'; meet: GhMeet }
   | { v: 1; t: 'feed.notice'; zone: string; ref: string; title: string; url?: string }

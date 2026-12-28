@@ -16,6 +16,7 @@ import {
   type UnderPlan,
   type UnderRow,
 } from '@tangwong/protocol';
+import { LEAVE_SCHEMA } from './leave-schema';
 import { TASK_FILE_SCHEMA, TASK_FILECOPY_SCHEMA, TASK_SCHEMA } from './task-schema';
 import { TEAM_SCHEMA } from './team-store';
 import { USAGE_SCHEMA } from './usage';
@@ -557,6 +558,7 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NUL
       CREATE TABLE IF NOT EXISTS gh_house_repos(repo TEXT PRIMARY KEY, installation TEXT NOT NULL, uid TEXT NOT NULL, at INTEGER NOT NULL, lost INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS gh_chat_feeds(ch INTEGER NOT NULL, repo TEXT NOT NULL, cfg TEXT NOT NULL, PRIMARY KEY(ch, repo)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS gh_chat_cards(chat INTEGER PRIMARY KEY, ch INTEGER NOT NULL, repo TEXT NOT NULL, ref TEXT NOT NULL, card TEXT NOT NULL, UNIQUE(ch, repo, ref));
+      ${LEAVE_SCHEMA}
       ${TEAM_SCHEMA}
       ${WORK_SCHEMA}`;
 
