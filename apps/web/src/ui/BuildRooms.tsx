@@ -948,7 +948,13 @@ function PlanThumb({ plan }: { plan: Plan }) {
       const q = planRoom(pr)!;
       r(
         q.rect,
-        q.p.private ? '#e4d6a6' : q.p.id === 'office-8' ? '#d3cfd6' : q.p.id === 'pantry' ? '#cdb48f' : '#dcebf2',
+        q.p.private
+          ? '#e4d6a6'
+          : q.p.id === 'office-8' || q.p.id === 'farm-office'
+            ? '#d3cfd6'
+            : q.p.id === 'pantry' || q.p.id === 'farm-kitchen'
+              ? '#cdb48f'
+              : '#dcebf2',
       );
       g.strokeStyle = '#3a3a50';
       g.lineWidth = 1;

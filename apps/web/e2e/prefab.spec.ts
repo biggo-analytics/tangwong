@@ -158,8 +158,9 @@ test('prefab rooms: all seven templates place, look right, and the furniture is 
 
   let rooms = 0;
   let pieces = 0;
-  // (the compact-c plan's smaller variants, named -c and -cl, are placed by that plan)
-  for (const p of PREFABS.filter((q) => !/-cl?$/.test(q.id))) {
+  // (the compact-c plan's smaller variants, named -c and -cl, are placed by that plan; the farmhouse rooms are placed
+  // together by its plan, below)
+  for (const p of PREFABS.filter((q) => !/-cl?$/.test(q.id) && !q.id.startsWith('farm-'))) {
     const [x, y] = AT[p.id]!;
     await panel.locator(`[data-prefab="${p.id}"]`).click();
     await panTo(a, cv, x + Math.floor(p.w / 2), y + Math.floor(p.h / 2));
@@ -177,7 +178,10 @@ test('prefab rooms: all seven templates place, look right, and the furniture is 
     await expect(cvB).toHaveAttribute('data-decor', String(pieces));
   }
   // the interior walls of the bathroom (stall partitions) and of the suite (the partition) are all there
-  const wallCount = PREFABS.filter((q) => !/-cl?$/.test(q.id)).reduce((n, p) => n + p.walls.length, 0);
+  const wallCount = PREFABS.filter((q) => !/-cl?$/.test(q.id) && !q.id.startsWith('farm-')).reduce(
+    (n, p) => n + p.walls.length,
+    0,
+  );
   expect(((await cvB.getAttribute('data-walls')) ?? '').split(';')).toHaveLength(wallCount);
 
   // a picture of every room, zoomed in
