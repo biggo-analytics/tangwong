@@ -19,6 +19,8 @@ import {
   tableIdsOf,
 } from '@tangwong/games';
 import {
+  cardPerson,
+  dayKey,
   MAX_WB_STROKES,
   MEET_CHAT_PAGE,
   MEET_ZONE,
@@ -31,6 +33,7 @@ import {
   type MeetView,
   meetApply,
   meetRestore,
+  thaiDay as meetThaiDay,
   meetView,
 } from '@tangwong/meeting';
 import {
@@ -609,6 +612,9 @@ type Plain<T> = { [K in keyof T]: T[K] };
 export type HouseAccess = { files?: boolean; permission?: Perm; appearance?: boolean };
 type EntryProfile = { uid: string; name: string; look: Look };
 type FileTarget = { ch?: number; parent?: number };
+const isPicture = (f: { type: string }) => f.type.startsWith('image/');
+/** What a push says about a shared file or picture. */
+const fileSaid = (f: { type: string }) => (isPicture(f) ? 'ส่งรูป' : 'ส่งไฟล์');
 type MemberRow = {
   uid: string;
   name: string;
@@ -5090,7 +5096,12 @@ export class SpaceDO extends DurableObject<Env> {
     if (room) msg.ch = room.id;
     if (parent) msg.parent = parent;
     this.tellChannel(room, { v: 1, t: 'chat', msg });
-    if (parent) this.afterPost('c', { id: row.id, uid: file.uid, ch, a: '', b: '', parent, text: file.name, at }, room);
+    // a picture or file is told like a message (it used to be pushed only inside a thread): in words, not by file name
+    this.afterPost(
+      'c',
+      { id: row.id, uid: file.uid, ch, a: '', b: '', parent, text: parent ? file.name : '', at, said: fileSaid(file) },
+      room,
+    );
     return true;
   }
 
@@ -5191,7 +5202,8 @@ export class SpaceDO extends DurableObject<Env> {
     const msg: DmMsg = { id: row.id, uid: file.uid, to: peer, text: file.name, at: now, file };
     if (parent) msg.parent = parent;
     this.afterPost('d', { id: row.id, uid: file.uid, ch: -1, a, b, parent, text: file.name, at: now });
-    if (!this.dmMuted(peer, file.uid, now)) this.pushChat(peer, `d:${file.uid}`, file.uid, `${file.by} ส่งไฟล์ส่วนตัว`);
+    if (!this.dmMuted(peer, file.uid, now))
+      this.pushChat(peer, `d:${file.uid}`, file.uid, `${file.by} ${isPicture(file) ? 'ส่งรูปส่วนตัว' : 'ส่งไฟล์ส่วนตัว'}`);
     this.flushPush();
     const text = JSON.stringify({ v: 1, t: 'dm', msg } satisfies SpaceServerMsg);
     for (const uid of [file.uid, peer]) for (const ws of this.sockets(uid)) this.sendRaw(ws, text);
@@ -7187,6 +7199,63 @@ export class SpaceDO extends DurableObject<Env> {
     );
   }
 
+  /** A task change that can move, rename, hide or delete a card some action item points at. */
+  private meetLinksStale(t: TaskMsg['t']) {
+    if (!/^tk\.(card\.(move|archive|restore|del)|list\.(edit|archive|restore|del)|board\.)/.test(t)) return;
+    if (this.meetZones().some((z) => this.meet(z).todo.some((i) => i.card)))
+      this.broadcast({ v: 1, t: 'mt.links.stale' });
+  }
+
+  /** Where this zone's sent action items are, for this person. Cards deleted for good free their items here. */
+  private sendMeetLinks(ws: WebSocket, uid: string, zone: string) {
+    const linked = this.meet(zone).todo.flatMap((i) => (i.card ? [{ item: i.id, card: i.card }] : []));
+    const { links, gone } = this.tasks().meetingLinks(uid, linked);
+    if (gone.length) this.meetAct({ t: 'unlinked', cards: gone }, { inRoom: false, staff: false }, zone);
+    this.send(ws, this.zoned({ v: 1, t: 'mt.links', links }, zone));
+  }
+
+  /** Every member on the list with this name. */
+  private membersNamed(name: string): string[] {
+    return this.sql
+      .exec<{ uid: string }>('SELECT uid FROM members WHERE name = ?', name)
+      .toArray()
+      .map((r) => r.uid);
+  }
+
+  /** `mt.send`: the chosen action items become cards. One already sent (and its card still there) is left alone. */
+  private sendToBoard(ws: WebSocket, uid: string, zone: string, list: number, ids: number[]) {
+    const tasks = this.tasks();
+    const chosen = new Set(ids);
+    const items = this.meet(zone).todo.filter((i) => chosen.has(i.id) && !(i.card && tasks.hasCard(i.card)));
+    const sent =
+      items.length > 0 &&
+      tasks.cardsFromMeeting(
+        ws,
+        uid,
+        list,
+        items.map((i) => ({
+          title: i.text,
+          due: i.due ?? '',
+          who: (members) => {
+            const who = cardPerson(i, members);
+            const lines = [`จากห้องประชุม · ${meetThaiDay(dayKey(i.at))}`];
+            if (who || !i.who) return [who, lines.join('\n')];
+            const line = `ผู้รับผิดชอบ: ${i.who}`;
+            // a member's name is remembered with the card, so that "forget me" can take it out
+            // namesakes are all recorded: the line goes when any one of them asks
+            const uids = i.assignee ? [i.assignee] : this.membersNamed(i.who);
+            return [null, [line, ...lines].join('\n'), { uids, line }];
+          },
+        })),
+        (cards) => {
+          const links = items.map((i, n) => ({ id: i.id, card: cards[n]! }));
+          this.meetAct({ t: 'linked', links }, { inRoom: false, staff: false }, zone, false);
+        },
+      );
+    if (sent) this.publishMeet(zone, this.meet(zone));
+    this.sendMeetLinks(ws, uid, zone);
+  }
+
   private meetMessage(ws: WebSocket, me: Peer, m: MeetMsg) {
     const fail = (code: string) => this.send(ws, { v: 1, t: 'error', code: `mt_${code}` });
     const zone = m.room ?? MEET_ZONE;
@@ -7199,6 +7268,12 @@ export class SpaceDO extends DurableObject<Env> {
         return this.meetKnock(zone, ws, me, Date.now());
       case 'mt.answer':
         return this.meetAnswer(zone, ws, me, m, Date.now());
+      case 'mt.targets':
+        return this.send(ws, this.zoned({ v: 1, t: 'mt.targets', boards: this.tasks().meetingTargets(me.uid) }, zone));
+      case 'mt.links':
+        return this.sendMeetLinks(ws, me.uid, zone);
+      case 'mt.send':
+        return this.sendToBoard(ws, me.uid, zone, m.list, m.ids);
       case 'mt.lock': {
         const was = this.meetLock(zone) !== null;
         const code = this.meetAct({ t: 'lock', by, on: m.on }, { inRoom, ...this.meetRights(me.uid) }, zone);
@@ -7326,6 +7401,7 @@ export class SpaceDO extends DurableObject<Env> {
           text: m.text,
           who: assignee?.name ?? m.who,
           ...(assignee ? { assignee: assignee.uid } : {}),
+          ...(m.due ? { due: m.due } : {}),
         };
         break;
       }
@@ -8197,7 +8273,18 @@ export class SpaceDO extends DurableObject<Env> {
   /** Whatever follows a new message: mentions, thread follows, the replies in people's feeds and the thread summary. */
   private afterPost(
     kind: 'c' | 'd',
-    p: { id: number; uid: string; ch: number; a: string; b: string; parent?: number; text: string; at: number },
+    p: {
+      id: number;
+      uid: string;
+      ch: number;
+      a: string;
+      b: string;
+      parent?: number;
+      text: string;
+      at: number;
+      /** What a push says instead of the text (a picture or a file has no words of its own). */
+      said?: string;
+    },
     room?: Channel,
   ) {
     const { mentioned, everyone, grouped } = this.mentionsIn(kind, p, p.text);
@@ -8252,7 +8339,7 @@ export class SpaceDO extends DurableObject<Env> {
     for (const [uid, ids] of fresh) this.pushActivity(uid, ids);
     if (kind === 'c') {
       const name = this.memberRow(p.uid)?.name ?? '';
-      const text = this.pushPreview(p.text);
+      const text = p.said ?? this.pushPreview(p.text);
       const loud = this.roomLoudness(p.ch, p.at);
       // one batch per thread for replies; a mention outside a thread batches per room and writer
       const key = p.parent ? `t:${p.parent}` : `m:${p.ch}:${p.uid}`;
@@ -9700,7 +9787,10 @@ export class SpaceDO extends DurableObject<Env> {
     if (m.t === 'sfu') return this.sfu.handle(ws, m);
     if (m.t === 'net') return this.netReport(ws, me, m, now);
     if (m.t === 'work') return this.workMessage(ws, me, m, now);
-    if (isTaskMsg(m)) return this.tasks().handle(ws, me.uid, m);
+    if (isTaskMsg(m)) {
+      this.tasks().handle(ws, me.uid, m);
+      return this.meetLinksStale(m.t);
+    }
     if (isLeaveMsg(m)) return this.leave().handle(ws, me.uid, m);
     this.feature(me.uid, FEATURES[m.t] ?? (isLayoutMsg(m) ? 'build' : undefined), now);
     if (isMeetMsg(m)) return this.meetMessage(ws, me, m);

@@ -130,7 +130,7 @@ function CatchUp({ house, onPick }: Pick<Props, 'house' | 'onPick'>) {
   const messages = [...house.meetChat.value.slice(-40), ...recent].sort((a, b) => a.at - b.at);
   const groups = recap(messages, house.serverNow() - mins * 60000);
   const room = house.viewOf(house.meetAt.value);
-  const open = [...(room?.agenda ?? []), ...(room?.todo ?? [])].filter((item) => !item.done);
+  const open = [...(room?.agenda ?? []), ...(room?.todo ?? [])].filter((item) => !item.done && !item.card);
   return (
     <>
       {house.speechEnabled.value && (
