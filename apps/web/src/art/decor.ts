@@ -24,14 +24,7 @@ import stoveUrl from './house/thai-stove.png';
 import xoUrl from './house/thai-xo.png';
 import zaisuUrl from './house/whisper-chairs.png';
 import { SPY, SPY_FEET, SPY_TAG_UP, type SpyLayer, type SpyPieceId, spySetCanvas } from './spy-set';
-import pine1Url from './trees/pine-1.png';
-import pine2Url from './trees/pine-2.png';
-import pine3Url from './trees/pine-3.png';
-import pine4Url from './trees/pine-4.png';
-import round1Url from './trees/round-1.png';
-import round2Url from './trees/round-2.png';
-import round3Url from './trees/round-3.png';
-import round4Url from './trees/round-4.png';
+import treePack from './trees.json';
 
 export { STRETCH_MAX, STRETCH_MIN };
 
@@ -123,7 +116,8 @@ export function drawOrder(
   const o = d.top ? p.y + TOP_BIAS + (p.desk !== undefined ? 12 : 0) : p.y;
   return p.layer === 'front' ? o + LAYER_BIAS : p.layer === 'back' ? o - LAYER_BIAS : o;
 }
-export type GrowKind = 'round' | 'pine';
+/** A tree that grows: the id of one of the pack's trees in trees.json (oak-green, pine-green, apple ...). */
+export type GrowKind = string;
 /** One picture in the atlas (art pixels). */
 export interface DecorPic {
   x: number;
@@ -252,25 +246,20 @@ declare global {
 /** The clock for growing trees (real time, plus the test hook's offset). */
 export const decorNow = (): number => Date.now() + (typeof window === 'undefined' ? 0 : (window.__decorNow ?? 0));
 
-const TREE_URLS: Record<GrowKind, string[]> = {
-  round: [round1Url, round2Url, round3Url, round4Url],
-  pine: [pine1Url, pine2Url, pine3Url, pine4Url],
-};
-/** The trees' own sizes (art px), stage 1..4, read from the files: round 29x37 .. 72x79, pine 21x28 .. 45x63. */
-const TREE_SIZE: Record<GrowKind, [number, number][]> = {
-  round: [
-    [29, 37],
-    [46, 53],
-    [59, 68],
-    [72, 79],
-  ],
-  pine: [
-    [21, 28],
-    [30, 40],
-    [39, 54],
-    [45, 63],
-  ],
-};
+// The pictures are the LimeZu trees cut by tangwong-art/tools/pack_trees.py: one file per stage (trees/<kind>-<1..4>.png) and
+// one sheet of the trees that do not grow. trees.json holds their sizes, so a picture never has to load to be measured.
+const TREE_FILES = import.meta.glob('./trees/*.png', { eager: true, query: '?url', import: 'default' }) as Record<
+  string,
+  string
+>;
+const treeFile = (name: string): string => TREE_FILES[`./trees/${name}.png`] ?? '';
+const TREE_URLS: Record<GrowKind, string[]> = Object.fromEntries(
+  treePack.kinds.map((k) => [k.id, [1, 2, 3, 4].map((n) => treeFile(`${k.id}-${n}`))]),
+);
+/** The trees' own sizes (art px), stage 1..4 (the four sizes of a tree, a fruit tree's sapling to its ripe tree). */
+const TREE_SIZE: Record<GrowKind, [number, number][]> = Object.fromEntries(
+  treePack.kinds.map((k) => [k.id, k.sizes as [number, number][]]),
+);
 const treeImgs = new Map<string, HTMLImageElement>();
 /** The picture of a growing tree at a stage (loaded once, on first use). */
 export function treeImage(kind: GrowKind, stage: number): HTMLImageElement {
@@ -278,7 +267,7 @@ export function treeImage(kind: GrowKind, stage: number): HTMLImageElement {
   let im = treeImgs.get(key);
   if (!im) {
     im = new Image();
-    im.src = TREE_URLS[kind][stage - 1]!;
+    im.src = TREE_URLS[kind]![stage - 1]!;
     treeImgs.set(key, im);
   }
   return im;
@@ -295,42 +284,67 @@ export function ownImage(d: DecorItem): HTMLImageElement | null {
   }
   return im;
 }
-const GROW_ITEMS: DecorItem[] = [
-  { id: 'tree-round', th: 'ต้นไม้ (ปลูกแล้วโต)', en: 'Tree (grows)', grow: 'round' },
-  { id: 'tree-pine', th: 'ต้นสน (ปลูกแล้วโต)', en: 'Pine (grows)', grow: 'pine' },
-].map((t) => ({
-  ...t,
+/** The two trees every house had before the pack's trees came keep their ids (placed pieces name them): now the green oak and the green pine. */
+const OLD_TREE_IDS: Record<string, [string, string, string, string]> = {
+  'oak-green': ['tree-round', 'ต้นไม้', 'Tree', 'ต้นไม้ ต้นโอ๊ก tree oak'],
+  'pine-green': ['tree-pine', 'ต้นสน', 'Pine', 'ต้นไม้ ต้นสน pine fir'],
+};
+const treeKw = (k: { id: string; fam: string }) =>
+  `ต้นไม้ tree ${k.fam === 'fruit' ? 'ผลไม้ fruit' : ''} ${k.id.replace('-', ' ')} ${k.id.startsWith('pine') ? 'ต้นสน pine' : ''}`
+    .replace(/\s+/g, ' ')
+    .trim();
+// the green oak and green pine first (the old trees), then the rest of the pack in its order
+const TREE_KINDS = [...treePack.kinds].sort((a, b) => Number(!OLD_TREE_IDS[a.id]) - Number(!OLD_TREE_IDS[b.id]));
+const growName = (k: (typeof TREE_KINDS)[number], tail: [string, string]) => {
+  const old = OLD_TREE_IDS[k.id];
+  return old
+    ? { th: `${old[1]} (${tail[0]})`, en: `${old[2]} (${tail[1]})`, kw: old[3] }
+    : { th: `${k.th} (${tail[0]})`, en: `${k.en} (${tail[1]})`, kw: treeKw(k) };
+};
+const GROW_ITEMS: DecorItem[] = TREE_KINDS.map((k) => ({
+  id: OLD_TREE_IDS[k.id]?.[0] ?? `tree-${k.id}`,
+  ...growName(k, ['ปลูกแล้วโต', 'grows']),
   cat: 'plant' as const,
   kind: 'stand' as const,
   x: 0,
   y: 0,
-  w: TREE_SIZE[t.grow as GrowKind][GROW_STAGES - 1]![0],
-  h: TREE_SIZE[t.grow as GrowKind][GROW_STAGES - 1]![1],
-  grow: t.grow as GrowKind,
+  w: TREE_SIZE[k.id]![GROW_STAGES - 1]![0],
+  h: TREE_SIZE[k.id]![GROW_STAGES - 1]![1],
+  grow: k.id,
 }));
 /** The same trees at a size picked with "ปรับขนาด" (no growing): the turns hold each stage's size. */
-const SIZED_ITEMS: DecorItem[] = (
-  [
-    ['tree-round-sized', 'ต้นไม้ (เลือกขนาด)', 'Tree (pick a size)', 'round'],
-    ['tree-pine-sized', 'ต้นสน (เลือกขนาด)', 'Pine (pick a size)', 'pine'],
-  ] as const
-).map(([id, th, en, kind]) => {
-  const [w, h] = TREE_SIZE[kind][GROW_STAGES - 1]!;
+const SIZED_ITEMS: DecorItem[] = TREE_KINDS.map((k) => {
+  const [w, h] = TREE_SIZE[k.id]![GROW_STAGES - 1]!;
   return {
-    id,
-    th,
-    en,
+    id: `${OLD_TREE_IDS[k.id]?.[0] ?? `tree-${k.id}`}-sized`,
+    ...growName(k, ['เลือกขนาด', 'pick a size']),
     cat: 'plant' as const,
     kind: 'stand' as const,
     x: 0,
     y: 0,
     w,
     h,
-    grow: kind,
+    grow: k.id,
     sized: true,
-    turns: [0, 1, 2].map((i) => ({ x: 0, y: 0, w: TREE_SIZE[kind][i]![0], h: TREE_SIZE[kind][i]![1] })),
+    turns: [0, 1, 2].map((i) => ({ x: 0, y: 0, w: TREE_SIZE[k.id]![i]![0], h: TREE_SIZE[k.id]![i]![1] })),
   };
 });
+/** The pack's trees that do not grow (forest, street, palm, dead trees ...): one picture each on one sheet. */
+const STATIC_TREE_SHEET = { src: treeFile('statics'), w: treePack.sheet[0]!, h: treePack.sheet[1]! };
+const STATIC_TREES: DecorItem[] = treePack.statics.map((t) => ({
+  id: `tree-${t.id}`,
+  th: t.th,
+  en: t.en,
+  cat: 'plant' as const,
+  kind: 'stand' as const,
+  x: t.x,
+  y: t.y,
+  w: t.w,
+  h: t.h,
+  own: STATIC_TREE_SHEET,
+  foot: 12,
+  kw: 'ต้นไม้ tree',
+}));
 
 // ---- the first house's own furniture ------------------------------------------------------------------------
 // These pieces used to be drawn into the static map (art.js). Their pictures are the very same ones (files in
@@ -598,7 +612,7 @@ export function decorAs(d: DecorItem, at: number | undefined, now?: number): Dec
   const key = `${d.id}|${stage}`;
   let r = stageCache.get(key);
   if (!r) {
-    const [w, h] = TREE_SIZE[d.grow][stage - 1]!;
+    const [w, h] = TREE_SIZE[d.grow]![stage - 1]!;
     r = { ...d, w, h, stage };
     stageCache.set(key, r);
   }
@@ -650,6 +664,7 @@ const CATALOG = (catalog.items as DecorItem[]).map((d) =>
 export const DECOR: readonly DecorItem[] = [
   ...GROW_ITEMS,
   ...SIZED_ITEMS,
+  ...STATIC_TREES,
   ...BOARD_ITEMS,
   SPY_ITEM,
   ...CATALOG,
@@ -930,7 +945,7 @@ export function decorStyle(d: DecorItem, scale: number): Record<string, string> 
     return {
       width: `${d.w * scale}px`,
       height: `${d.h * scale}px`,
-      backgroundImage: `url(${TREE_URLS[d.grow][GROW_STAGES - 1]})`,
+      backgroundImage: `url(${TREE_URLS[d.grow]![GROW_STAGES - 1]})`,
       backgroundSize: '100% 100%',
       imageRendering: 'pixelated',
     };
