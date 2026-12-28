@@ -1,4 +1,4 @@
-import { type Derived, derive, type Layout, TILE, type WallTile } from '@tangwong/protocol';
+import { type Derived, derive, type Layout, STYLE_MAX, TILE, type WallTile } from '@tangwong/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { floorStyle, loadRooms, paintOpening, paintPlots, ROOMS_CATALOG, wallStyle } from '../src/world/layout';
 import { ctxOf, usePixelCanvas } from './pixel-canvas';
@@ -32,6 +32,24 @@ describe('room styles', () => {
     expect(wallStyle(nw)).toBe(ROOMS_CATALOG.walls[0]);
     for (const w of ROOMS_CATALOG.walls)
       expect([w.flat, w.cap, w.outline].every((c) => /^#[0-9a-f]{6}$/i.test(c))).toBe(true);
+  });
+});
+
+describe('the floor choices', () => {
+  it('all fit in the style number a room is saved with, each under its own name', () => {
+    expect(ROOMS_CATALOG.floors.length).toBeLessThanOrEqual(STYLE_MAX + 1);
+    for (const key of ['id', 'name'] as const)
+      expect(new Set(ROOMS_CATALOG.floors.map((f) => f[key])).size).toBe(ROOMS_CATALOG.floors.length);
+    for (const f of ROOMS_CATALOG.floors) expect(f.flat).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it('keeps the floors that rooms already saved at the same numbers and places', () => {
+    expect(ROOMS_CATALOG.floors.slice(0, 12).map((f) => f.id)).toEqual(
+      'wood-gold wood-brown cream tile-white herringbone stone sand wood-red brick tile-yellow check-pink tile-blue'.split(
+        ' ',
+      ),
+    );
+    expect(ROOMS_CATALOG.walls[0]).toMatchObject({ x: 0, y: 96 });
   });
 });
 
