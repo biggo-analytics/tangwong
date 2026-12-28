@@ -1,5 +1,18 @@
 [
   {
+    "id": "character-exteriors-outfits",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ชุดและหมวดใหม่สำหรับตัวละคร 17 ชิ้น",
+      "เพิ่มชุดดับเพลิง นายพล บุรุษไปรษณีย์ สเกาต์ ทหาร หมวกนิรภัย เสื้อคนงาน หัวฟักทอง หมวกทรงสูง หมวกทหารและนายพล และร่างผี 2 สี เลือกได้ในหน้าแต่งตัวละคร ใช้ได้ทุกท่าทาง"
+    ],
+    "en": [
+      "17 new outfits and hats for your character",
+      "Added firefighter, general, postman, scout and soldier outfits, a worker helmet and jacket, a pumpkin head, a top hat, soldier and general hats, and two ghost bodies. Pick them in the character editor; they work in every pose."
+    ]
+  },
+  {
     "id": "my-account-window",
     "day": null,
     "kind": "improved",
