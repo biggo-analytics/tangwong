@@ -1,5 +1,18 @@
 [
   {
+    "id": "use-nearest-with-e",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "กด E ใช้ของที่ใกล้ที่สุด",
+      "เดินไปใกล้เก้าอี้ เตียง โคมไฟ ตู้เย็น ทีวี หรือกาแฟ จะมีป้ายขึ้น กด E (หรือกดปุ่มบนป้าย) เพื่อใช้ชิ้นที่ใกล้ที่สุดได้เลย"
+    ],
+    "en": [
+      "Press E to use the nearest thing",
+      "Walk up to a chair, bed, lamp, fridge, TV or coffee machine and a hint appears. Press E, or the button on it, to use the nearest one."
+    ]
+  },
+  {
     "id": "windows-app-call-notice",
     "day": null,
     "kind": "new",

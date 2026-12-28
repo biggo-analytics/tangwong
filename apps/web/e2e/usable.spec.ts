@@ -1,0 +1,35 @@
+import { expect, test } from '@playwright/test';
+import { closePeople, houseTool, placeDecorOnce, settledView, twoInHouse } from './helpers';
+
+test.afterEach(closePeople);
+
+test('E uses the nearest usable piece: walk up to a lamp, press E, the house lamp turns on for both', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านใช้ของ');
+  await houseTool(a, 'แต่งบ้าน');
+  await a.getByLabel('ค้นหาของแต่งบ้าน').fill('โคมไฟ');
+  await a.locator('.decor-tile').first().click();
+  const cv = a.locator('#wc');
+  await placeDecorOnce(a, { top: 0.5 });
+  await a.getByRole('button', { name: 'เสร็จ' }).click();
+  await expect(a.locator('aside.decor')).toHaveCount(0);
+  await settledView(cv);
+  // far from it nothing is offered
+  await expect(cv).toHaveAttribute('data-near-use', '');
+  const m = /:(-?\d+),(-?\d+)/.exec((await cv.getAttribute('data-decor-screen')) ?? '')!;
+  // walk to the foot of the lamp (a click on the lamp itself would switch it)
+  for (let i = 0; i < 5 && (await cv.getAttribute('data-near-use')) !== 'เปิดไฟ'; i++) {
+    await a.mouse.click(Number(m[1]), Number(m[2]) + 26);
+    await a.waitForTimeout(1500);
+    await settledView(cv);
+  }
+  await expect(cv).toHaveAttribute('data-near-use', 'เปิดไฟ');
+  await expect(a.locator('.prompt kbd')).toBeVisible();
+  await a.keyboard.press('KeyE');
+  await expect(cv).toHaveAttribute('data-lamps-on', '1');
+  await expect(b.locator('#wc')).toHaveAttribute('data-lamps-on', '1');
+  await expect(cv).toHaveAttribute('data-near-use', 'ปิดไฟ');
+  expect(errors).toEqual([]);
+});

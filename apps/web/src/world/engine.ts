@@ -59,6 +59,7 @@ import { setSeats, setTag } from '../art/board-set';
 import {
   DECOR_BY_ID,
   type DecorItem,
+  type DecorUse,
   decorAs,
   decorFacing,
   decorFrame,
@@ -103,7 +104,7 @@ import { cameraAt, centredOn, hudInsets, NO_INSETS } from './hud-room';
 import { aimedAwayFromMap } from './input-target';
 import { litAreas, loadRooms, outlineOf, type PlotArt, paintOpening, paintPlots } from './layout';
 import { canWalk, drawLevel, isLevel, type Level, levelAction, levelBounds, levelZone } from './levels';
-import { dogAt, drawHouseDog, openAppliance } from './life-scene';
+import { APPLIANCE_USE, applianceOf, dogAt, drawHouseDog, openAppliance } from './life-scene';
 import { LightBrushes } from './lights';
 import { ensurePerson, pidOf } from './people';
 import { pickPiece } from './pick';
@@ -159,6 +160,8 @@ export const PRIVATE_ZONES = new Set(['whisper', 'meet']);
 /** Budget for starting direct links. Incoming voices always have a slot. */
 export const MAX_MEDIA_LINKS = 8;
 /** After a pause with nobody moving, check for visual changes less frequently. */
+/** How close (map px) my feet must be to a piece for E to use it. */
+const USE_REACH = 20;
 const IDLE_AFTER_MS = 2500;
 /** Under a full-screen view nobody sees the map. Refresh it occasionally to stay current. */
 const COVERED_GAP_MS = 1000;
@@ -658,6 +661,9 @@ export class World {
   audience: number[] = [];
   /** The clickable spot (A.SPOTS) we stand right next to, if any: lets E open it too. */
   readonly nearSpot = signal<string | null>(null);
+  /** The nearest placed piece that can be used with E (a seat, a bed, a lamp, an appliance, a board...), and what E does there. */
+  readonly nearUse = signal<{ id: number; label: string } | null>(null);
+  private nearUseAt = 0;
   /** Expected microphones with a persistent connection or playback problem. */
   readonly capped = signal(0);
   readonly zoomLevel = signal(2.5);
@@ -4801,6 +4807,70 @@ export class World {
   }
 
   /** Double click on a seat or futon: sit (facing as the piece is turned) or lie down, unless someone is there. */
+
+  /** The pieces E can use: what each does and the line the prompt shows. */
+  private useOf(p: PlacedDecor, d: DecorItem): { kind: DecorUse | 'appliance'; label: string } | null {
+    const appliance = applianceOf(d.id);
+    if (appliance) return { kind: 'appliance', label: APPLIANCE_USE[appliance] };
+    const use = decorUse(d);
+    if (!use) return null;
+    const label = { sit: 'นั่ง', sleep: 'นอน', lamp: p.on ? 'ปิดไฟ' : 'เปิดไฟ', board: 'ดูบอร์ด', eat: 'กินผลไม้' }[use];
+    return { kind: use, label };
+  }
+
+  /** The nearest usable piece within reach of my feet (a few times a second, not on every frame). */
+  private nearestUse(me: {
+    x: number;
+    y: number;
+  }): { p: PlacedDecor; d: DecorItem; kind: DecorUse | 'appliance'; label: string } | null {
+    let best: { p: PlacedDecor; d: DecorItem; kind: DecorUse | 'appliance'; label: string } | null = null;
+    let bestDist = USE_REACH;
+    for (const { p, d } of this.index().pieces) {
+      if (d.boardSet || d.gameSet || d.stretch) continue;
+      const use = this.useOf(p, d);
+      if (!use) continue;
+      const pic = decorPic(d, p.turn);
+      // the foot of the piece: its bottom rows
+      const dx = Math.max(p.x - me.x, 0, me.x - (p.x + pic.w));
+      const dy = Math.max(p.y - 14 - me.y, 0, me.y - p.y);
+      const dist = Math.hypot(dx, dy);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = { p, d, ...use };
+      }
+    }
+    return best;
+  }
+
+  private updateNearUse(me: { x: number; y: number; sit: boolean }, now: number) {
+    if (now - this.nearUseAt < 120) return;
+    this.nearUseAt = now;
+    const hit =
+      this.level || this.decorating || this.buildMode || me.sit || this.c.blocked?.() ? null : this.nearestUse(me);
+    this.hook('nearUse', hit ? hit.label : '');
+    const cur = this.nearUse.value;
+    if (!hit) {
+      if (cur) this.nearUse.value = null;
+    } else if (!cur || cur.id !== hit.p.id || cur.label !== hit.label)
+      this.nearUse.value = { id: hit.p.id, label: hit.label };
+  }
+
+  /** E: use the nearest usable piece, the same as a double click on it. False when none is within reach. */
+  useNearby(): boolean {
+    if (this.level || this.decorating || this.buildMode) return false;
+    const hit = this.nearestUse(this.self);
+    if (!hit) return false;
+    const { p, d, kind } = hit;
+    if (kind === 'lamp') this.c.house.send({ t: 'decor.set', id: p.id, on: !p.on });
+    else if (kind === 'appliance') return openAppliance(this.c.house, d.id);
+    else if (kind === 'board') return !!this.c.onSpot?.('board');
+    else if (kind === 'eat') {
+      const pic = decorPic(d, p.turn);
+      if (this.warpTo(p.x + pic.w / 2, p.y + 6)) this.startActivity('eat');
+    } else return this.useDecorSeat(p, d, kind);
+    return true;
+  }
+
   private useDecorSeat(p: PlacedDecor, d: DecorItem, use: 'sit' | 'sleep'): boolean {
     const pic = decorPic(d, p.turn);
     if (use === 'sleep') {
@@ -5157,6 +5227,7 @@ export class World {
     const spot = this.level ? undefined : (A.SPOTS.find(beside) ?? this.meetSpots.find(beside));
     if ((spot?.id ?? null) !== this.nearSpot.value) this.nearSpot.value = spot?.id ?? null;
     if (!this.level) this.checkNearSet(me);
+    this.updateNearUse(me, now);
     this.sync(now, false);
     if (now - this.lastVoice > 400) {
       this.lastVoice = now;
