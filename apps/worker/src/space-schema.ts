@@ -17,7 +17,7 @@ import {
   type UnderRow,
 } from '@tangwong/protocol';
 import { LEAVE_SCHEMA } from './leave-schema';
-import { TASK_FILE_SCHEMA, TASK_FILECOPY_SCHEMA, TASK_SCHEMA } from './task-schema';
+import { TASK_FILE_SCHEMA, TASK_FILECOPY_SCHEMA, TASK_MEET_NAMES_SCHEMA, TASK_SCHEMA } from './task-schema';
 import { TEAM_SCHEMA } from './team-store';
 import { USAGE_SCHEMA } from './usage';
 import { WORK_SCHEMA } from './work-store';
@@ -527,6 +527,8 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   TASK_FILE_SCHEMA,
   // copying a card with its files: copies FileDO still has to make
   TASK_FILECOPY_SCHEMA,
+  // names a meeting action item wrote on a card, for erasure
+  TASK_MEET_NAMES_SCHEMA,
   // calls to people who were away (ADR 0044): waiting ones, and missed ones not yet seen
   'CREATE TABLE IF NOT EXISTS calls(caller TEXT NOT NULL, callee TEXT NOT NULL, at INTEGER NOT NULL, pushed INTEGER NOT NULL DEFAULT 0, missed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(caller, callee))',
   // when those calls rang their devices, for the limit per pair (kept an hour)

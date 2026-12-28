@@ -187,7 +187,8 @@ test('dismissing the system permission prompt leaves reminders off and a lunch b
   await a.getByRole('button', { name: 'กล้อง', exact: true }).click();
   await expect.poll(() => live(a), { timeout: 25_000 }).toEqual(['video']);
   await a.getByRole('button', { name: /^สถานะ:/ }).click();
-  await a.getByRole('button', { name: 'พักกินข้าว', exact: true }).click();
+  await a.locator('.statuspop .sp-cur').click();
+  await a.locator('.statuspop').getByRole('button', { name: 'พักกินข้าว', exact: true }).click();
   await expect.poll(() => live(a)).toEqual([]);
   await expect(a.getByRole('region', { name: 'อุปกรณ์ที่เปิดอยู่' })).toHaveCount(0);
   expect(errors).toEqual([]);

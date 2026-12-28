@@ -49,7 +49,8 @@ function worker(tabs: string[] = [], opening?: Promise<void>) {
         await opening;
         shown.push({ title, options });
       },
-      getNotifications: async () => shown.map(({ options: { tag } }) => ({ tag, close: () => closedTags.push(tag!) })),
+      getNotifications: async () =>
+        shown.map(({ options: { tag, data } }) => ({ tag, data, close: () => closedTags.push(tag!) })),
     },
     clients: {
       matchAll: async () =>
@@ -279,6 +280,7 @@ describe('service worker: Web Push', () => {
         options: {
           body: 'ต้น ส่งข้อความส่วนตัว: มาไหม',
           tag: 'h1:d:u1',
+          renotify: true,
           icon: '/icons/icon-192.png',
           lang: 'th',
           data: { url: '/h/abcdefghij' },
@@ -295,6 +297,8 @@ describe('service worker: Web Push', () => {
       expect(n.title).toBe('ตั้งวง');
       expect(n.options.body).toBe('มีความเคลื่อนไหวในบ้าน');
       expect(n.options.tag).toBeUndefined();
+      // renotify without a tag is a TypeError in the browser
+      expect((n.options as { renotify?: boolean }).renotify).toBe(false);
       expect(n.options.data).toEqual({ url: '/' });
     }
     expect(w.shown).toHaveLength(2);
@@ -361,12 +365,18 @@ describe('service worker: a call pushed while the house is connected', () => {
     expect(w.shown).toEqual([]);
   });
 
-  it('shows it when the tab is behind, keeps it on a desktop, and rings again only over one that stopped waiting', async () => {
+  it('shows it when the tab is behind, keeps it on a desktop, and does not ring a ringing call again', async () => {
     const w = worker([`${ORIGIN}/h/abcdefghij`]);
     await w.push(push);
     expect(w.shown[0]!.options).toMatchObject({ requireInteraction: true, data: { wait: true } });
-    expect(w.shown[0]!.options).not.toHaveProperty('renotify');
-    // the stand-in's earlier notification carries no `wait`: like a missed call being replaced
+    expect(w.shown[0]!.options).toMatchObject({ renotify: true });
+    await w.push(push);
+    expect(w.shown[1]!.options).toMatchObject({ renotify: false });
+  });
+
+  it('rings over a notification that has stopped waiting', async () => {
+    const w = worker([`${ORIGIN}/h/abcdefghij`]);
+    await w.push(JSON.stringify({ ...JSON.parse(push), wait: undefined }));
     await w.push(push);
     expect(w.shown[1]!.options).toMatchObject({ renotify: true });
   });

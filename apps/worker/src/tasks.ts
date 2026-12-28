@@ -1,4 +1,6 @@
 import {
+  type MeetLink,
+  type MeetTarget,
   type SpaceClientMsg,
   type SpaceServerMsg,
   TK_ATT_MAX,
@@ -317,6 +319,7 @@ export class TaskBoards {
       this.sql.exec("UPDATE tk_boards SET by = '' WHERE by = ?", uid);
       this.sql.exec('DELETE FROM tk_former WHERE uid = ?', uid);
     });
+    this.eraseMeetingNames(uid);
     const touched = new Set<number>();
     for (const c of cards) {
       const row = this.sql.exec<{ board: number }>('SELECT board FROM tk_cards WHERE id = ?', c).toArray()[0];
@@ -1547,6 +1550,7 @@ export class TaskBoards {
       'tk_card_labels',
       'tk_values',
       'tk_watch',
+      'tk_meet_names',
     ])
       this.sql.exec(`DELETE FROM ${t} WHERE card = ?`, id);
     this.sql.exec('DELETE FROM tk_log WHERE card = ?', id);
@@ -1676,6 +1680,13 @@ export class TaskBoards {
         now,
       )
       .one().id;
+    // a copied description still names people: the copy is remembered for their erasure like the original
+    if (descr)
+      this.sql.exec(
+        'INSERT INTO tk_meet_names(card, uid, line) SELECT ?, uid, line FROM tk_meet_names WHERE card = ?',
+        id,
+        c.id,
+      );
     for (const f of files) this.copyFileRow(f, renamed.get(f.id) as string, to.board, id, now);
     if (w?.dates)
       this.sql.exec(
@@ -2252,6 +2263,166 @@ export class TaskBoards {
       const row = this.cardRow(c.id);
       if (row && me.tkc === c.id) this.h.send(ws, this.detail(row, uid));
     }
+  }
+
+  // ── from the meeting room ─────────────────────────────────────────────────────────────────────────────────
+
+  /** The boards (with their lists and people) this person may send action items to: the ones they are a member of. */
+  meetingTargets(uid: string): MeetTarget[] {
+    if (!this.h.isMember(uid)) return [];
+    return this.sql
+      .exec<{ id: number; name: string }>(
+        `SELECT b.id, b.name FROM tk_boards b JOIN tk_members t ON t.board = b.id AND t.uid = ?
+         WHERE b.tpl = 0 ORDER BY b.id`,
+        uid,
+      )
+      .toArray()
+      .map((b) => ({
+        id: b.id,
+        name: b.name,
+        lists: this.sql
+          .exec<{ id: number; name: string }>(
+            'SELECT id, name FROM tk_lists WHERE board = ? AND arch IS NULL ORDER BY pos',
+            b.id,
+          )
+          .toArray(),
+        members: this.sql
+          .exec<{ uid: string; name: string }>(
+            `SELECT t.uid, m.name FROM tk_members t JOIN members m ON m.uid = t.uid
+             WHERE t.board = ? AND m.banned = 0 ORDER BY t.at, t.uid`,
+            b.id,
+          )
+          .toArray(),
+      }));
+  }
+
+  /** Where linked cards are, for the boards `uid` is a member of; `gone` are cards that no longer exist at all. */
+  meetingLinks(uid: string, linked: { item: number; card: number }[]): { links: MeetLink[]; gone: number[] } {
+    const links: MeetLink[] = [];
+    const gone: number[] = [];
+    for (const { item, card } of linked) {
+      const c = this.cardRow(card);
+      if (!c) {
+        gone.push(card);
+        continue;
+      }
+      const b = this.board(c.board);
+      if (!b || !this.h.isMember(uid) || !this.role(b.id, uid)) continue;
+      const list = this.sql
+        .exec<{ name: string }>('SELECT name FROM tk_lists WHERE id = ? AND arch IS NULL', c.list)
+        .toArray()[0];
+      links.push({ item, card, board: b.id, boardName: b.name, listName: c.arch ? '' : (list?.name ?? '') });
+    }
+    return { links, gone };
+  }
+
+  hasCard(id: number): boolean {
+    return !!this.cardRow(id);
+  }
+
+  /**
+   * One card per action item at the end of a list, all in one transaction with `mark` (which records the links), so
+   * an item cannot end up with two cards. False, with the error sent, when nothing was made.
+   */
+  cardsFromMeeting(
+    ws: WebSocket,
+    uid: string,
+    listId: number,
+    rows: {
+      title: string;
+      due: string;
+      /** Who gets the card, its description, and a line in it that names a person (and every member it may mean). */
+      who: (members: MeetTarget['members']) => [string | null, string, { uids: string[]; line: string }?];
+    }[],
+    mark: (cards: number[]) => void,
+  ): boolean {
+    const list = this.sql
+      .exec<{ id: number; board: number; arch: number | null }>(
+        'SELECT id, board, arch FROM tk_lists WHERE id = ?',
+        listId,
+      )
+      .toArray()[0];
+    if (!list || list.arch) {
+      this.err(ws, 'tk_not_found');
+      return false;
+    }
+    const b = this.need(ws, uid, list.board);
+    if (!b) return false;
+    const live = this.count('SELECT COUNT(*) AS n FROM tk_cards WHERE board = ? AND arch IS NULL AND tpl = 0', b.id);
+    if (
+      live + rows.length > TK_MAX_CARDS_ACTIVE ||
+      this.count('SELECT COUNT(*) AS n FROM tk_cards') + rows.length > TK_MAX_CARDS_HOUSE
+    ) {
+      this.err(ws, 'tk_limit');
+      return false;
+    }
+    const members = this.meetingTargets(uid).find((x) => x.id === b.id)?.members ?? [];
+    let crowded = false;
+    const ids = this.h.tx(() => {
+      const made = rows.map((r) => {
+        const now = this.h.now();
+        const pos = this.place('tk_cards', 'list', list.id, undefined);
+        crowded ||= pos.length > POS_REBALANCE;
+        const [who, desc, named] = r.who(members);
+        const id = this.sql
+          .exec<{ id: number }>(
+            `INSERT INTO tk_cards(board, list, title, descr, due, pos, by, created, active)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+            b.id,
+            list.id,
+            r.title,
+            desc,
+            r.due,
+            pos,
+            uid,
+            now,
+            now,
+          )
+          .one().id;
+        for (const u of named?.uids ?? [])
+          this.sql.exec('INSERT INTO tk_meet_names(card, uid, line) VALUES (?, ?, ?)', id, u, named!.line);
+        const row = this.cardRow(id);
+        if (who && row) {
+          this.sql.exec('INSERT INTO tk_card_members(card, uid) VALUES (?, ?)', id, who);
+          this.notice(who, 'assign', row, uid);
+          this.log(b.id, id, uid, 'card.who', { who: [who] });
+        }
+        this.log(b.id, id, uid, 'card.add', { list: list.id });
+        return id;
+      });
+      mark(made);
+      return made;
+    });
+    this.flushNotices();
+    if (crowded) this.sendCard(ids[0]!, list.id);
+    else for (const id of ids) this.sendCard(id);
+    this.refreshLists();
+    if (rows.some((r) => r.due)) this.h.wake();
+    return true;
+  }
+
+  /** Takes the lines that name `uid` out of the cards recorded as naming them (copies carry the record). */
+  private eraseMeetingNames(uid: string) {
+    const rows = this.sql
+      .exec<{ id: number; descr: string; line: string }>(
+        'SELECT c.id, c.descr, n.line FROM tk_meet_names n JOIN tk_cards c ON c.id = n.card WHERE n.uid = ?',
+        uid,
+      )
+      .toArray();
+    const touched: number[] = [];
+    this.h.tx(() => {
+      for (const c of rows) {
+        const next = c.descr
+          .split('\n')
+          .filter((l) => l !== c.line)
+          .join('\n');
+        if (next === c.descr) continue;
+        this.sql.exec('UPDATE tk_cards SET descr = ? WHERE id = ?', next, c.id);
+        touched.push(c.id);
+      }
+      this.sql.exec('DELETE FROM tk_meet_names WHERE uid = ?', uid);
+    });
+    for (const id of touched) this.sendCard(id);
   }
 
   private cardRoom(ws: WebSocket, board: number): boolean {

@@ -141,17 +141,18 @@ self.addEventListener('push', (event) => {
       if (done && tag) for (const n of await self.registration.getNotifications({ tag })) n.close();
       return;
     }
-    // Ring again only when this replaces something that had stopped waiting (a missed call).
-    const ring = wait && tag && (await self.registration.getNotifications({ tag })).some((n) => !n.data?.wait);
+    // A call that is already ringing is not rung again by the same call.
+    const ringing = wait && !!tag && (await self.registration.getNotifications({ tag })).some((n) => n.data?.wait);
     await self.registration.showNotification(hidden ? 'ตั้งวง' : text(msg.title, 'ตั้งวง'), {
       body: hidden ? 'มีการแจ้งเตือนใหม่' : text(msg.body, 'มีความเคลื่อนไหวในบ้าน'),
       tag,
+      // the next push of the same conversation replaces this one and still alerts (renotify needs a tag)
+      renotify: !!tag && !ringing && !done,
       icon: '/icons/icon-192.png',
       lang: 'th',
       data: { url, ...(wait && { wait }) },
       // a push must show something: this quietly takes the ringing notification's place
       ...(done && { silent: true }),
-      ...(ring && { renotify: true }),
       ...(wait && !/Android|iPhone|iPad/.test(self.navigator?.userAgent ?? '') && { requireInteraction: true }),
     });
   };
