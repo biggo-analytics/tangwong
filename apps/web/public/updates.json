@@ -140,6 +140,19 @@
     ]
   },
   {
+    "id": "meeting-speaker-evidence",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ตรวจคำพูดแยกตามผู้พูดก่อนส่งสรุปประชุมไป Slack",
+      "เมื่อเปิดถอดเสียง คุณอ่านและดาวน์โหลดข้อความพร้อมเวลาได้ เจ้าของบ้านเลือกช่วงประชุมและให้ AI ช่วยแยกงานที่ทำ เสร็จแล้ว ค้างอยู่ งานถัดไป และสิ่งที่ต้องการให้ช่วยได้ ตรวจทานกับคำพูดต้นทางก่อนกดส่งไป Slack"
+    ],
+    "en": [
+      "Review speaker quotes before sharing a meeting summary in Slack",
+      "When transcription is on, read or download time-stamped text. House owners can choose a meeting window and ask AI to group work, completed tasks, open items, next steps and requests for help by speaker. Check the quotes before sending the draft to Slack."
+    ]
+  },
+  {
     "id": "open-tab-chat-notice",
     "day": null,
     "kind": "fixed",

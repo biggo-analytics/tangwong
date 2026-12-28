@@ -19,12 +19,14 @@ Outside the room, open **กิจกรรมในบ้าน → งาน�
 
 On deployments with transcription enabled, **an open meeting microphone starts transcription automatically**. There is no extra prompt and you do not need to start a timed standup. The status indicator shows the current mode. Only the mic you share in the meeting room is processed. Mute to stop new input. A final segment captured before muting may appear a little later. One-to-one, group and house-wide calls are excluded.
 
-Under **สแตนด์อัป → เครื่องมือประชุม → ตามให้ทัน → ถอดเสียงไมค์ของฉัน**, choose where to run Paxa PoopeyASR.
+Under **สแตนด์อัป → เครื่องมือประชุม → ตามให้ทัน → ถอดเสียงไมค์ของฉัน**, choose how speech is recognized.
 
-- **Paxa บนคลาวด์** (default) sends short segments of your mic audio to a private Cloudflare Container.
+- **คลาวด์ของตั้งวง** (default) sends short microphone clips through Cloudflare to the configured speech service. This can be a private GPU server or Paxa in a Cloudflare Container.
 - **Paxa บนเครื่องนี้** processes your mic locally and sends the recognized text to the room. Other participants still hear your meeting audio.
 
 Neither mode keeps an audio or video recording. **Anyone in this room, including a later arrival, can read transcript text from the previous 90 days** with each mic owner’s name and time. The transcript can miss words or misidentify speech picked up by a nearby mic. Verify decisions with the people involved.
+
+Choose **เปิดคำบรรยายสด** to display recent speech as it reaches the room. Your own voice gets a private, on-device Paxa preview while you speak. The room receives the regular transcript when each clip is processed. Starting captions never unmutes the microphone.
 
 ### Review, copy and follow up
 
@@ -32,6 +34,10 @@ Neither mode keeps an audio or video recording. **Anyone in this room, including
 2. Click **ใช้เป็นร่าง** by a spoken line, edit the text and choose **นำร่างไปใช้กับ**. This step is private. The original transcript remains visible in the room.
 3. For an action item, choose **งานที่ต้องทำ**, check **ใครทำ** and click **เพิ่มงาน**. For an agenda item, choose **วาระประชุม → เพิ่มวาระ**. Both have a 140-character limit and become visible to the whole house.
 4. For a standup, choose a field and click **ใส่ในร่างอัปเดต**. Review the combined text (300 characters per field) and click **บันทึกอัปเดต** to share it. Saving again replaces today’s update in this room. To track work across days, create a separate plan in **ติดตามงาน** and click **ยืนยันแผนเช้า**.
+
+### Download the transcript
+
+Select **ดาวน์โหลดทุกช่วงที่เก็บไว้ (.txt)** under **บทถอดเสียงตามเวลา** to retrieve all retained clips for this room, including earlier pages. For a single Daily, use its card’s **บทถอดเสียงรอบนี้ → ดาวน์โหลดทั้งรอบ (.txt)**. The file identifies each clip by Bangkok time, number and microphone owner. Stay in the room until the download completes. If a page fails, the app does not save a partial file. A new download may include speech still being processed during the previous attempt. Delete local copies separately.
 
 ### Optional dictation for a form
 
@@ -81,6 +87,18 @@ In a Slack-linked room, only the person who selected **เริ่ม Daily sta
 The draft groups available information by person. It includes saved updates for the day the round began, even from absent authors, and this room’s outstanding work and work closed that day. Items edited after the round ended may be missing from the draft. Check deadlines, results, closure times, blockers, next steps, helpers and handover notes before confirming.
 
 The app does not attach audio, the full transcript, chat, desk messages, private drafts, meeting agenda or action lists. Previously sent messages stay unchanged.
+
+### Summarize a general meeting
+
+While in the room, open **เครื่องมือประชุม → ตามให้ทัน → สรุปประชุมตามช่วงเวลา**. Select up to four hours within the last 90 days in Bangkok time. Leave the end blank to use the instant you select **เปิดร่างสรุปประชุม**. The draft includes excerpts and action items created at or after the start and before the end. Action items show their current checkbox state. The author may differ from the assignee.
+
+Review and edit before selecting **คัดลอกสรุป**. Only the house owner present in the configured room can approve a Slack post for a window containing evidence. If it overlaps a current or retained Daily round, ask the starter to use the Daily card. The house retains the last 128 opaque evidence fingerprints to prevent repeat submissions. They contain no draft text. If delivery is uncertain, check Slack before sharing another copy.
+
+### Request AI assistance
+
+Both reviews start with saved information and keyword selection. Selecting **ให้ AI ช่วยร่าง** sends a selection of transcript clips from that room and time window to the TangWong inference service. The request uses temporary speaker numbers and omits account details and Slack destinations. Spoken words may themselves contain private information.
+
+Each draft considers the first 3,000 clips at most. The Worker samples across speakers, sending up to 96 clips and 12,000 UTF-16 code units in total. It checks each AI selection against the original clip and adds the microphone owner's name and time. Labels distinguish work, reported results, open issues, next steps and requests for help. If the service is unavailable, review the keyword draft. Check partial results against the transcript. A spoken claim never closes a task.
 
 ### Operator setup
 
