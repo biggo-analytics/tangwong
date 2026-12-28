@@ -111,29 +111,44 @@ for (const [name, width, height, touch] of [
     await tour.getByRole('button', { name: 'ต่อไป' }).click();
     await expect(tour.getByRole('heading', { name: 'ห้องต่าง ๆ' })).toBeVisible();
 
-    // the lit box lies on the map, between the controls over it, and covers most of it
+    // a wide screen lights the whole room list with the card beside it; a phone lights the ☰ that opens the list
     const measure = () =>
       page.evaluate(() => {
-        const rect = (s: string) => document.querySelector(s)!.getBoundingClientRect();
-        const [spot, map, dock, top, tip] = ['.tour-spot', '#wc', '.dock', '.world .topr', '.tour-tip'].map(rect);
+        const rect = (e: Element) => e.getBoundingClientRect();
+        const holds = (a: DOMRect, b: DOMRect) =>
+          a.left <= b.left + 1 && a.top <= b.top + 1 && a.right >= b.right - 1 && a.bottom >= b.bottom - 1;
+        const spot = rect(document.querySelector('.tour-spot')!);
+        const tip = rect(document.querySelector('.tour-tip')!);
+        const menu = rect(document.querySelector('.menu-btn')!);
+        const list = menu.width
+          ? [menu]
+          : [...document.querySelectorAll('.side-h, .side-scroll .room-block[data-room]')].map(rect);
         return {
-          inside: spot!.left >= map!.left && spot!.right <= map!.right && spot!.top >= map!.top,
-          clear: spot!.top >= top!.bottom && spot!.bottom <= dock!.top,
-          share: (spot!.width * spot!.height) / (map!.width * map!.height),
-          tipOnScreen: tip!.top >= 0 && tip!.bottom <= innerHeight && tip!.left >= 0 && tip!.right <= innerWidth,
+          holdsAll: list.every((r) => holds(spot, r)),
+          // no looser than the frame's own margin
+          tight: spot.height <= Math.max(...list.map((r) => r.bottom)) - Math.min(...list.map((r) => r.top)) + 16,
+          clearOfCard: tip.left >= spot.right || tip.top >= spot.bottom || tip.bottom <= spot.top,
+          tipOnScreen: tip.top >= 0 && tip.bottom <= innerHeight && tip.left >= 0 && tip.right <= innerWidth,
+          rooms: list.length,
         };
       });
     // polled as one: the frame slides from the last step's box to this one
-    const fits = () =>
-      expect
-        .poll(async () => {
-          const m = await measure();
-          return { ...m, share: m.share > 0.6 };
-        })
-        .toEqual({ inside: true, clear: true, share: true, tipOnScreen: true });
-    await fits();
-    await page.setViewportSize({ width: width - 60, height: height - 100 });
-    await fits();
+    const fits = async (words: string) => {
+      await expect(tour.locator('.tour-tip p')).toContainText(words);
+      await expect.poll(measure).toMatchObject({ holdsAll: true, tight: true, clearOfCard: true, tipOnScreen: true });
+    };
+    const list = touch ? 'แตะ ☰' : 'ห้องในบ้านอยู่ตรงนี้';
+    await fits(list);
+    if (!touch) expect((await measure()).rooms).toBeGreaterThan(2);
+    await page.setViewportSize({ width: width - 60, height: height - 40 });
+    await fits(list);
+    if (!touch) {
+      // narrowed past the rail, then wide again: the frame and its words follow
+      await page.setViewportSize({ width: 800, height });
+      await fits('คลิก ☰');
+      await page.setViewportSize({ width, height });
+      await fits(list);
+    }
 
     // the other steps ring the controls they name
     for (const [heading, selector] of [

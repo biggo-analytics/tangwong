@@ -30,24 +30,37 @@ const hole = (boxes: Box[]) =>
 const dock = (label: string) =>
   document.querySelector(`[role="toolbar"] [aria-label^="${label}"], .dock [aria-label^="${label}"]`);
 
-/** The part of the map left clear of the controls that float over it: the floor the person can see and drag. */
-function mapBox(): Box | null {
-  const r = document.querySelector('#wc')?.getBoundingClientRect();
-  if (!r?.width || !r.height) return null;
-  let top = Math.max(r.top, 0);
-  for (const el of document.querySelectorAll('.world .loc, .world .topr, .world .small-activities'))
-    top = Math.max(top, rectOf(el) ? el.getBoundingClientRect().bottom : 0);
-  const dockTop = document.querySelector('.dock')?.getBoundingClientRect().top;
-  const bottom = Math.min(r.bottom, innerHeight, dockTop || innerHeight);
-  const x = Math.max(r.left, 0) + PAD;
-  const y = top + PAD;
-  const w = Math.min(r.right, innerWidth) - PAD - x;
-  const h = bottom - PAD - y;
-  return w > 0 && h > 0 ? { x, y, w, h } : null;
+type Lit = { main: Box; extra: Box[]; beside?: boolean; closed?: 'menu' | 'rail' };
+
+/** The side panel's room list, from the ห้อง heading to the last room, as far as the panel shows it. */
+function roomList(): Box | null {
+  const head = document.querySelector('.side-scroll .side-h');
+  const scroll = head?.closest('.side-scroll');
+  if (!head || !scroll || !rectOf(head)) return null;
+  // bring the heading to the top, so that as much of the list as fits is on screen
+  scroll.scrollTop += head.getBoundingClientRect().top - scroll.getBoundingClientRect().top - PAD;
+  // (people standing in the yard are listed without a room: their block starts with the list itself)
+  const rooms = [...scroll.querySelectorAll('.room-block')].filter((b) => !b.firstElementChild?.matches('.people'));
+  const all = union([head, ...rooms].map(rectOf));
+  if (!all) return null;
+  const view = scroll.getBoundingClientRect();
+  const y = Math.max(all.y, view.top);
+  const h = Math.min(all.y + all.h, view.bottom) - y;
+  return { x: all.x, y, w: all.w, h };
+}
+
+/** The room list, or the button that opens it: a phone hides the panel, and a wide screen can fold it. */
+function rooms(): Lit | null {
+  const menu = rectOf(document.querySelector('.menu-btn'));
+  if (menu) return { main: menu, extra: [], closed: 'menu' };
+  const list = roomList();
+  if (list) return { main: list, extra: [], beside: true };
+  const rail = rectOf(document.querySelector('.rail-btn[aria-pressed]'));
+  return rail ? { main: rail, extra: [], beside: true, closed: 'rail' } : null;
 }
 
 /** What a step lights up (the first box) and any extra boxes that get a ring only; null when it is not on screen. */
-function boxesFor(step: TourStep, world: World | null): { main: Box; extra: Box[] } | null {
+function boxesFor(step: TourStep, world: World | null): Lit | null {
   const vw = innerWidth;
   const vh = innerHeight;
   switch (step.target) {
@@ -57,10 +70,8 @@ function boxesFor(step: TourStep, world: World | null): { main: Box; extra: Box[
       const stick = rectOf(document.querySelector('.joy'));
       return p ? { main: { x: p.x - 28, y: p.y - 40, w: 56, h: 64 }, extra: stick ? [stick] : [] } : null;
     }
-    case 'map': {
-      const main = mapBox();
-      return main ? { main, extra: [] } : null;
-    }
+    case 'rooms':
+      return rooms();
     case 'mic': {
       const main = union([rectOf(dock('ไมค์')), rectOf(dock('กล้อง'))]);
       return main ? { main, extra: [] } : null;
@@ -89,7 +100,7 @@ export function Tour({ world, blocked }: { world: World | null; blocked: boolean
   const touch = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
   const steps = useMemo(() => tourSteps(touch), [touch]);
   const [step, setStep] = useState(0);
-  const [boxes, setBoxes] = useState<{ main: Box; extra: Box[] } | null>(null);
+  const [boxes, setBoxes] = useState<Lit | null>(null);
   const [layout, relayout] = useState(0);
   const open = tourOpen.value;
   const next = useRef<HTMLButtonElement>(null);
@@ -125,18 +136,23 @@ export function Tour({ world, blocked }: { world: World | null; blocked: boolean
     }
   }, [shown, step, world, steps, layout]);
 
-  // measure again when the window changes, a frame later so the map has moved its camera
+  // measure again when the window changes: a frame later so the map has moved its camera, and once the drawer has slid
   useEffect(() => {
     if (!shown) return;
     let frame = 0;
+    let slid = 0;
+    const measure = () => relayout((n) => n + 1);
     const on = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => relayout((n) => n + 1));
+      clearTimeout(slid);
+      frame = requestAnimationFrame(measure);
+      slid = window.setTimeout(measure, 300);
     };
     addEventListener('resize', on);
     return () => {
       removeEventListener('resize', on);
       cancelAnimationFrame(frame);
+      clearTimeout(slid);
     };
   }, [shown]);
 
@@ -168,13 +184,18 @@ export function Tour({ world, blocked }: { world: World | null; blocked: boolean
   if (!shown || !boxes) return null;
   const cur = steps[step];
   if (!cur) return null;
-  const { main, extra } = boxes;
+  const { main, extra, beside, closed } = boxes;
   const last = step === steps.length - 1;
   const tw = Math.min(280, innerWidth - 24);
   let top = main.y + main.h + 12;
-  // no room below or above (the whole map is lit): the card sits inside the box, at its foot
-  if (top + 170 > innerHeight) top = main.y >= 178 ? main.y - 170 : Math.max(8, main.y + main.h - 170);
-  const left = Math.max(12, Math.min(innerWidth - tw - 12, main.x));
+  if (top + 170 > innerHeight) top = Math.max(8, main.y - 170);
+  let left = Math.max(12, Math.min(innerWidth - tw - 12, main.x));
+  // beside the box, so the card never hides what it is about
+  if (beside && main.x + main.w + 12 + tw <= innerWidth - 12) {
+    left = main.x + main.w + 12;
+    top = Math.max(8, Math.min(main.y, innerHeight - 170));
+  }
+  const text = (closed && cur.closed?.[closed]) || cur.text;
   return (
     <div class="tour" role="dialog" aria-modal="true" aria-label="ทัวร์แนะนำบ้าน">
       <div class="tour-dim" style={{ clipPath: hole([main, ...extra]) }} />
@@ -191,7 +212,7 @@ export function Tour({ world, blocked }: { world: World | null; blocked: boolean
       ))}
       <div class="tour-tip" style={{ top: `${top}px`, left: `${left}px`, maxWidth: `${tw}px` }}>
         <h5>{cur.title}</h5>
-        <p>{cur.text}</p>
+        <p>{text}</p>
         <div class="tour-row">
           <span class="tour-steps" aria-hidden="true">
             {steps.map((s, i) => (
