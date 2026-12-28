@@ -279,6 +279,7 @@ import {
   type WallSeg,
   wallsOfRoom,
 } from '@tangwong/protocol';
+import '@tangwong/protocol/pack-sizes';
 import { activeFestival, type FestivalMode, type FestivalState } from '@tangwong/protocol/festival';
 import type { PlanDecision, SubscriptionRequest } from '@tangwong/protocol/plans';
 import {
