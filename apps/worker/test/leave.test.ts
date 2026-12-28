@@ -50,6 +50,93 @@ async function setup() {
   return { owner, boss, mod, peer, id, co, cb, cm, cp, room, bossRole, types: st.cfg.types };
 }
 
+async function phase2(s: Awaited<ReturnType<typeof setup>>) {
+  const biz = s.types.find((t) => t.name === 'ลากิจ')!;
+  const sick = s.types.find((t) => t.name === 'ลาป่วย')!;
+  const year = (await state(s.co)).year;
+  // holidays: only the settings holder adds; a day twice keeps its name or takes the new one by the mode
+  lv(s.cm, { op: 'hol', days: [{ day: monday(1), name: 'หยุด' }], mode: 'skip' });
+  expect(await err(s.cm)).toBe('lv_forbidden');
+  lv(s.co, { op: 'hol', days: [{ day: monday(1), name: 'หยุดทดสอบ' }], mode: 'skip' });
+  lv(s.co, { op: 'hol', days: [{ day: monday(1), name: 'ชื่อใหม่' }], mode: 'skip' });
+  expect((await state(s.cm)).holidays).toEqual([{ day: monday(1), name: 'หยุดทดสอบ' }]);
+  lv(s.co, { op: 'hol', days: [{ day: monday(1), name: 'ชื่อใหม่' }], mode: 'update' });
+  expect((await state(s.cm)).holidays).toEqual([{ day: monday(1), name: 'ชื่อใหม่' }]);
+  // a request over the holiday counts one day, not two
+  lv(s.cm, { op: 'new', type: biz.id, from: monday(), to: monday(1), part: 'full', reason: 'ธุระ' });
+  await s.cb.next('lv.notices');
+  expect((await state(s.cm)).mine[0]!.mins).toBe(480);
+  lv(s.cm, { op: 'hol.del', day: monday(1) });
+  expect(await err(s.cm)).toBe('lv_forbidden');
+  lv(s.co, { op: 'hol.del', day: monday(1) });
+  expect((await state(s.cm)).holidays).toEqual([]);
+
+  // an adjustment: the person reads it, nobody else does, and it adds days to that person only
+  lv(s.cm, { op: 'adj', uid: s.mod.uid, period: year, items: [{ type: biz.id, days: 5 }], reason: 'ขอเอง' });
+  expect(await err(s.cm)).toBe('lv_forbidden');
+  lv(s.co, { op: 'adj', uid: s.mod.uid, period: year, items: [{ type: biz.id, days: 2 }], reason: 'อายุงาน' });
+  const mine = await state(s.cm);
+  expect(mine.adjusts).toMatchObject([{ type: biz.id, days: 2, reason: 'อายุงาน', by: 'เจ้าของ' }]);
+  expect(mine.extra?.[year]?.[biz.id]).toBe(2 * 480);
+  expect((await state(s.cp)).adjusts).toEqual([]);
+  expect((await state(s.cp)).extra?.[year]?.[biz.id]).toBeUndefined();
+  expect((await state(s.co)).adjusts).toHaveLength(1);
+  lv(s.co, { op: 'adj', uid: s.mod.uid, period: year, items: [{ type: biz.id, days: 0 }], reason: 'เอาออก' });
+  expect((await state(s.co)).adjusts).toEqual([]);
+
+  // the year start and the carry over are settings of the house
+  const cfg = (await state(s.co)).cfg;
+  lv(s.co, { op: 'cfg', on: true, types: cfg.types, steps: cfg.steps, room: cfg.room, yearStart: '10-01', carry: 5 });
+  await sleep(60);
+  expect((await state(s.co)).cfg).toMatchObject({ yearStart: '10-01', carry: 5 });
+  lv(s.co, {
+    op: 'cfg',
+    on: true,
+    types: cfg.types,
+    steps: cfg.steps,
+    room: cfg.room,
+    yearStart: '01-01',
+    carry: null,
+  });
+  await sleep(60);
+  expect((await state(s.co)).cfg).toMatchObject({ yearStart: '01-01', carry: null });
+  // with a carry limit the days left of one period are added to the next, never beyond the limit
+  lv(s.co, { op: 'cfg', on: true, types: cfg.types, steps: cfg.steps, room: cfg.room, carry: 2 });
+  await sleep(60);
+  const carried = (await state(s.cm)).extra?.[year + 1]?.[biz.id] ?? 0;
+  expect(carried).toBeGreaterThan(0);
+  expect(carried).toBeLessThanOrEqual(2 * 480);
+  lv(s.co, { op: 'cfg', on: true, types: cfg.types, steps: cfg.steps, room: cfg.room, carry: null });
+  await sleep(60);
+
+  // who is away: an approved leave, dates and type only; those with "ดูการลาทั้งหมด" see it, a plain member does not
+  lv(s.cm, { op: 'new', type: sick.id, from: monday(7), to: monday(7), part: 'full', reason: 'ไข้หวัดใหญ่' });
+  await s.cb.next('lv.notices', (m) => m.items.some((i) => i.kind === 'auto'));
+  lv(s.co, { op: 'away', from: monday(), to: monday(14) });
+  const away = await s.co.next('lv.away');
+  expect(away.rows).toMatchObject([
+    { name: 'มด', team: 'ดีไซน์', items: [{ type: sick.id, from: monday(7), mins: 480 }] },
+  ]);
+  expect(JSON.stringify(away)).not.toContain('ไข้หวัดใหญ่');
+  lv(s.cp, { op: 'away', from: monday(), to: monday(14) });
+  expect(await err(s.cp)).toBe('lv_forbidden');
+
+  // the CSV: only with "ดูการลาทั้งหมด", never the reason, and a name cannot start a formula
+  const leaveYear = Number(monday(7).slice(0, 4));
+  lv(s.cp, { op: 'csv', period: leaveYear, cols: ['name'] });
+  expect(await err(s.cp)).toBe('lv_forbidden');
+  lv(s.cb, { op: 'csv', period: leaveYear, cols: ['name'] });
+  expect(await err(s.cb)).toBe('lv_forbidden');
+  lv(s.co, { op: 'csv', period: leaveYear, cols: ['name', 'team', 'type', 'from', 'days', 'status', 'by'] });
+  const file = await s.co.next('lv.csv');
+  expect(file.name).toBe(`leave-${leaveYear + 543}.csv`);
+  expect(file.text.startsWith('\uFEFF')).toBe(true);
+  expect(file.text).toContain('ชื่อ,ทีม,ประเภท,วันเริ่ม,จำนวนวัน,สถานะ,ผู้อนุมัติ');
+  expect(file.text).toContain(`มด,ดีไซน์,ลาป่วย,${monday(7)},1,ลาแล้ว (ไม่ต้องอนุมัติ)`);
+  expect(file.text).not.toContain('ไข้หวัดใหญ่');
+  expect(file.text).not.toContain('ธุระ');
+}
+
 it('takes a request through its approval step, tells the right people and keeps the reason private', async () => {
   const s = await setup();
   const vac = s.types.find((t) => t.name === 'ลาพักร้อน')!;
@@ -135,6 +222,8 @@ it('refuses with a reason, lets the person cancel a waiting request, and checks 
   ask(biz.id, { part: 'hours', t1: '13:00', t2: '16:00' });
   await s.cb.next('lv.notices');
   expect((await state(s.cm)).mine[0]).toMatchObject({ mins: 180, part: 'hours', t1: '13:00' });
+  // phase 2, in the same house: the signup limit allows only so many houses in one file
+  await phase2(s);
 });
 
 it('lets a type that needs no approval through at once, and tells only the lead', async () => {
@@ -232,6 +321,15 @@ it('deletes what a person filed when they ask to be forgotten, with the card', a
   const vac = s.types.find((t) => t.name === 'ลาพักร้อน')!;
   lv(s.cm, { op: 'new', type: vac.id, from: monday(), to: monday(), part: 'full', reason: 'พักผ่อน' });
   await s.cb.next('lv.notices');
+  // a reason written about them in an adjustment goes with them
+  lv(s.co, {
+    op: 'adj',
+    uid: s.mod.uid,
+    period: (await state(s.co)).year,
+    items: [{ type: vac.id, days: 1 }],
+    reason: 'อายุงาน',
+  });
+  await sleep(60);
   // the head is forgotten first: the waiting request moves on to the owner
   const gone = await api(`/api/houses/${s.id}/forget-me`, { body: {}, cookie: s.boss.cookie });
   expect(gone.status).toBe(200);
@@ -245,15 +343,26 @@ it('deletes what a person filed when they ask to be forgotten, with the card', a
       .exec<{ n: number }>('SELECT COUNT(*) AS n FROM lv_group_members WHERE uid = ?', s.mod.uid)
       .one().n,
     cards: st.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM chat WHERE uid = 'sys:leave'").one().n,
+    adj: st.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM lv_adj').one().n,
   }));
-  expect(left).toEqual({ reqs: 0, leads: 0, cards: 0 });
+  expect(left).toEqual({ reqs: 0, leads: 0, cards: 0, adj: 0 });
 });
 
 it('gives an older house the leave tables when its object wakes', async () => {
   const a = await signup('เจ้าของ');
   const { id } = await newHouse(a.cookie);
   const names = await runInDurableObject(stub(id), (_i, s) => {
-    for (const t of ['lv_types', 'lv_steps', 'lv_groups', 'lv_group_members', 'lv_heads', 'lv_reqs', 'lv_notice'])
+    for (const t of [
+      'lv_types',
+      'lv_steps',
+      'lv_groups',
+      'lv_group_members',
+      'lv_heads',
+      'lv_holidays',
+      'lv_adj',
+      'lv_reqs',
+      'lv_notice',
+    ])
       s.storage.sql.exec(`DROP TABLE ${t}`);
     migrateHouse(s.storage);
     return s.storage.sql
@@ -263,7 +372,17 @@ it('gives an older house the leave tables when its object wakes', async () => {
       .toArray()
       .map((r) => r.name);
   });
-  expect(names).toEqual(['lv_group_members', 'lv_groups', 'lv_heads', 'lv_notice', 'lv_reqs', 'lv_steps', 'lv_types']);
+  expect(names).toEqual([
+    'lv_adj',
+    'lv_group_members',
+    'lv_groups',
+    'lv_heads',
+    'lv_holidays',
+    'lv_notice',
+    'lv_reqs',
+    'lv_steps',
+    'lv_types',
+  ]);
   // a head kept in the old column moves to the heads table once, and waking again does not bring it back
   const moved = await runInDurableObject(stub(id), (_i, s) => {
     s.storage.sql.exec("INSERT INTO lv_groups(name, head) VALUES ('เก่า', 'u1')");
