@@ -108,6 +108,7 @@ import {
   initialOffice,
   initialSocial,
   isDeskItem,
+  isFcmEndpoint,
   isOfficeChair,
   isPrivateZone,
   isRoomZone,
@@ -289,6 +290,7 @@ import { officeFrames, voteIndex } from './activity-rust';
 import { attachmentPage } from './attachment-page';
 import { sign } from './auth';
 import { nextDaily } from './bangkok';
+import { fcmOn, sendFcm } from './fcm';
 import { furnitureLinks, restoreSpots } from './furniture-rust';
 import {
   auditDeadline,
@@ -348,6 +350,7 @@ import {
   previewOf,
   pushBit,
   pushCategory,
+  pushConfigured,
   pushEndpointOk,
   pushGone,
   sendPush,
@@ -5382,7 +5385,7 @@ export class SpaceDO extends DurableObject<Env> {
    * the house even when no LINE group is linked.
    */
   private pushWanted(): boolean {
-    if (!this.env.VAPID_PRIVATE_KEY) return false;
+    if (!pushConfigured(this.env)) return false;
     return this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM push_subs').one().n > 0;
   }
 
@@ -5409,8 +5412,9 @@ export class SpaceDO extends DurableObject<Env> {
   ): Promise<{ ok: true } | { ok: false; code: string }> {
     const row = this.memberRow(uid);
     if (!this.house() || !row || row.banned) return { ok: false, code: 'no_member' };
-    const keys = await vapid(this.env);
-    if (!keys) return { ok: false, code: 'push_off' };
+    const fcm = isFcmEndpoint(sub.endpoint);
+    const keys = fcm ? null : await vapid(this.env);
+    if (fcm ? !(await fcmOn(this.env)) : !keys) return { ok: false, code: 'push_off' };
     if (!pushEndpointOk(sub.endpoint, this.env, origin)) return { ok: false, code: 'push_service' };
     // the site address leads notifications home and is the VAPID contact (a member may subscribe before opening the house)
     if (/^https?:\/\/[^/]+$/.test(origin) && !this.kv('origin')) this.setKv('origin', origin);
@@ -5433,7 +5437,7 @@ export class SpaceDO extends DurableObject<Env> {
         sub.endpoint,
         sub.p256dh,
         sub.auth,
-        keys.pub.slice(0, 16),
+        keys?.pub.slice(0, 16) ?? 'fcm',
         Date.now(),
       );
       // Older clients refresh keys without changing choices made on newer ones.
@@ -5468,8 +5472,7 @@ export class SpaceDO extends DurableObject<Env> {
     uid: string,
     endpoint: string,
   ): Promise<{ ok: true; status: number } | { ok: false; code: string; status?: number }> {
-    const keys = await vapid(this.env);
-    if (!keys) return { ok: false, code: 'push_off' };
+    if (!pushConfigured(this.env)) return { ok: false, code: 'push_off' };
     const sub = this.sql
       .exec<PushSubRow>(
         'SELECT s.*, COALESCE(p.muted, 0) AS muted FROM push_subs s LEFT JOIN push_preferences p ON p.sub = s.id WHERE s.uid = ? AND s.endpoint = ?',
@@ -5491,10 +5494,11 @@ export class SpaceDO extends DurableObject<Env> {
    * older server key, is deleted. Answers the HTTP status, or 0 when nothing was sent.
    */
   private async deliver(sub: PushSubRow, payload: PushPayload, ttl: number): Promise<number> {
-    const keys = await vapid(this.env);
+    const fcm = isFcmEndpoint(sub.endpoint);
+    const keys = fcm ? null : await vapid(this.env);
     const origin = this.kv('origin');
-    if (!keys || !origin) return 0;
-    if (sub.vapid !== keys.pub.slice(0, 16) || !pushEndpointOk(sub.endpoint, this.env, origin)) {
+    if ((fcm ? !(await fcmOn(this.env)) : !keys) || !origin) return 0;
+    if ((keys && sub.vapid !== keys.pub.slice(0, 16)) || !pushEndpointOk(sub.endpoint, this.env, origin)) {
       this.sql.exec('DELETE FROM push_subs WHERE id = ?', sub.id);
       return 0;
     }
@@ -5513,16 +5517,18 @@ export class SpaceDO extends DurableObject<Env> {
       if (!ok || !this.canReadGithubFeed(sub.uid, gh[1]!)) return 0;
     }
     if (sub.muted & PUSH_MUTE.preview) payload = { ...payload, private: true, title: 'ตั้งวง', body: 'มีการแจ้งเตือนใหม่' };
-    const status = await sendPush(keys, sub, payload, { ttl, subject: origin });
+    const status = keys
+      ? await sendPush(keys, sub, payload, { ttl, subject: origin })
+      : await sendFcm(this.env, sub.endpoint, payload, { ttl });
     if (pushGone(status)) this.sql.exec('DELETE FROM push_subs WHERE id = ?', sub.id);
     else if (status < 200 || status >= 300)
-      console.error(JSON.stringify({ msg: 'push refused', host: hostOf(sub.endpoint), status }));
+      console.error(JSON.stringify({ msg: 'push refused', host: fcm ? 'fcm' : hostOf(sub.endpoint), status }));
     return status;
   }
 
   /** Queue a notification to every browser of these people; people in the house now are left out unless `evenHere`. */
   private queuePush(uids: Iterable<string>, actor: string, payload: PushPayload, ttl: number, evenHere = false) {
-    if (!this.env.VAPID_PRIVATE_KEY) return;
+    if (!pushConfigured(this.env)) return;
     const now = Date.now();
     const msg = JSON.stringify(payload);
     const recipients = [...new Set(uids)].filter((uid) => evenHere || !this.online(uid));
@@ -5576,7 +5582,7 @@ export class SpaceDO extends DurableObject<Env> {
    * for all of them when the window ends. The caller flushes the queue.
    */
   private pushChat(uid: string, key: string, actor: string, line: string) {
-    if (!this.env.VAPID_PRIVATE_KEY || this.online(uid) || this.dndOf(uid, Date.now())) return;
+    if (!pushConfigured(this.env) || this.online(uid) || this.dndOf(uid, Date.now())) return;
     if (
       this.sql
         .exec(

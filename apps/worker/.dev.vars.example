@@ -41,6 +41,8 @@ ALLOWED_ORIGINS=http://localhost:5173
 # YOUTUBE_API_KEY=
 # Optional: Web Push notifications (ADR 0019). `pnpm vapid --local` writes one here without showing it; unset = off
 # VAPID_PRIVATE_KEY=
+# Optional: Android app notifications through FCM (service account key JSON as one line; unset = off)
+# FCM_SERVICE_ACCOUNT=
 # Optional: Google Analytics 4 Measurement ID (G-...; ADR 0029). Unset = no analytics script
 # GA_MEASUREMENT_ID=
 

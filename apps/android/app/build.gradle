@@ -2,11 +2,25 @@ plugins {
     id 'com.android.application' version '8.11.1'
     id 'org.jetbrains.kotlin.android' version '2.1.21'
     id 'org.jetbrains.kotlin.plugin.compose' version '2.1.21'
+    id 'com.google.gms.google-services' version '4.4.3' apply false
 }
 
 def preview = providers.gradleProperty('previewPr').getOrElse('')
 if (preview && !(preview ==~ /[1-9][0-9]{0,8}/)) throw new GradleException('Invalid PR number')
 def testHost = preview ? "pr-$preview-tangwong.biggo-analytics-tech.workers.dev" : 'tangwong.biggo-analytics-tech.workers.dev'
+
+// Firebase Cloud Messaging for notifications. The Firebase config (google-services.json) is never in the repository:
+// pass its path as -PfcmConfig=/path/google-services.json, or put the file at app/google-services.json (git-ignored).
+// Without it the app builds and runs with notifications off.
+def fcmPath = providers.gradleProperty('fcmConfig').getOrElse('')
+def fcmFile = fcmPath ? file(fcmPath) : file('google-services.json')
+if (fcmFile.isFile()) {
+    if (fcmFile != file('google-services.json')) {
+        def stage = tasks.register('stageFcmConfig') { doLast { file('google-services.json').bytes = fcmFile.bytes } }
+        tasks.matching { it.name ==~ /process.*GoogleServices/ }.configureEach { dependsOn stage }
+    }
+    apply plugin: 'com.google.gms.google-services'
+}
 
 android {
     namespace 'dev.biggoanalytics.tangwong'
@@ -41,6 +55,10 @@ dependencies {
     implementation 'androidx.activity:activity-compose:1.10.1'
     implementation 'androidx.compose.material3:material3'
     implementation 'androidx.browser:browser:1.8.0'
+    implementation 'androidx.webkit:webkit:1.13.0'
+    implementation 'androidx.core:core-ktx:1.16.0'
+    implementation platform('com.google.firebase:firebase-bom:33.16.0')
+    implementation 'com.google.firebase:firebase-messaging'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.9.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
     testImplementation 'junit:junit:4.13.2'

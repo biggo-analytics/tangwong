@@ -1,6 +1,6 @@
 import { PUSH_MASK_MAX, type PushInfo } from '@tangwong/protocol';
 import { api } from './api';
-import { isNativeApp, isStandalone } from './standalone';
+import { isAndroidApp, isNativeApp, isStandalone } from './standalone';
 import { storeGet, storeSet } from './util';
 
 /*
@@ -11,6 +11,11 @@ import { storeGet, storeSet } from './util';
 
 const KEY = 'tw-push';
 
+/** The Android app's code is loaded only in the app, so the web player does not carry it. */
+const android = () => import('./android-push');
+/** What the Android app said about notifications (known once pushInfo has asked it). */
+let androidSupport: PushSupport = 'none';
+
 /** Why this browser cannot be notified, or 'ok'. */
 export type PushSupport = 'ok' | 'ios' | 'none' | 'blocked';
 
@@ -19,7 +24,8 @@ const isIos = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 export function pushSupport(): PushSupport {
-  if (isNativeApp()) return 'none';
+  // the Android app notifies through Firebase (FCM), which the app tells the page about; other native apps cannot
+  if (isNativeApp()) return androidSupport;
   // iOS and iPadOS 16.4+ give Web Push only to a site added to the home screen and opened from there
   if (isIos() && !isStandalone()) return 'ios';
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'none';
@@ -41,7 +47,14 @@ function setAsked(house: string, on: boolean) {
 const infos = new Map<string, Promise<PushInfo>>();
 export function pushInfo(house: string): Promise<PushInfo> {
   // The Apple client cannot use Web Push. Omit the browser switch and its network lookup.
-  if (isNativeApp()) return Promise.resolve({ on: false, key: null });
+  if (isNativeApp()) {
+    if (!isAndroidApp()) return Promise.resolve({ on: false, key: null });
+    // the Android app needs no server key, only that the app has Firebase and the house can send through FCM
+    return android().then(async (m) => {
+      androidSupport = await m.androidSupport();
+      return m.androidInfo(house);
+    });
+  }
   let got = infos.get(house);
   if (!got) {
     got = api.pushInfo(house).catch(() => {
@@ -113,17 +126,29 @@ function register(house: string, sub: PushSubscription, muted = pushMuted(house)
   return api.pushOn(house, muted === 0 ? data : settings);
 }
 
+/** This device as the house knows it: a browser subscription, or the Android app's FCM token. */
+async function device(): Promise<{ endpoint: string; json: { endpoint: string }; sub?: PushSubscription } | null> {
+  if (isAndroidApp()) return (await android()).androidDevice();
+  const sub = await subscription();
+  return sub ? { endpoint: sub.endpoint, json: sub.toJSON() as { endpoint: string }, sub } : null;
+}
+
 /** Save only after the house confirms. Explicit zero clears all previous mutes. */
 export async function setPushMuted(house: string, muted: number) {
-  const sub = await subscription();
+  const sub = await device();
   if (!sub || !pushAsked(house)) throw new PushError(CANNOT);
-  const settings = { ...sub.toJSON(), muted };
+  const settings = { ...sub.json, muted };
   await api.pushOn(house, settings);
   storeSet(`${KEY}-muted-${house}`, muted);
 }
 
 /** Turn it on for this house. Call it straight from the tap: Safari asks for permission only during one. */
 export async function turnOnPush(house: string): Promise<void> {
+  if (isAndroidApp()) {
+    await (await android()).androidOn(house);
+    setAsked(house, true);
+    return;
+  }
   const asked = Notification.requestPermission();
   const [permission, info] = await Promise.all([asked, pushInfo(house)]);
   if (permission === 'denied') throw new PushError('เบราว์เซอร์บล็อกการแจ้งเตือน อนุญาตได้ในการตั้งค่าเว็บไซต์');
@@ -136,15 +161,15 @@ export async function turnOnPush(house: string): Promise<void> {
 
 /** Turn it off for this house; the subscription itself ends when no house uses it any more. */
 export async function turnOffPush(house: string): Promise<void> {
-  const sub = await subscription().catch(() => null);
-  if (sub) await api.pushOff(house, sub.endpoint);
+  const d = await device().catch(() => null);
+  if (d) await api.pushOff(house, d.endpoint);
   setAsked(house, false);
-  if (sub && pushHouses().length === 0) await sub.unsubscribe().catch(() => false);
+  if (d?.sub && pushHouses().length === 0) await d.sub.unsubscribe().catch(() => false);
 }
 
 /** "ส่งทดสอบ": the house sends a notification to this browser now. */
 export async function testPush(house: string): Promise<void> {
-  const sub = await subscription();
+  const sub = await device();
   if (!sub) throw new PushError(CANNOT);
   await api.pushTest(house, sub.endpoint);
 }
@@ -154,7 +179,9 @@ export async function testPush(house: string): Promise<void> {
  * subscriptions now and then, and a new server key needs a new one. Answers whether it is on here.
  */
 export async function refreshPush(house: string): Promise<boolean> {
-  if (!pushAsked(house) || pushSupport() !== 'ok' || Notification.permission !== 'granted') return false;
+  if (isAndroidApp()) return pushAsked(house) && (await android()).androidRefresh(house);
+  if (!pushAsked(house) || pushSupport() !== 'ok') return false;
+  if (Notification.permission !== 'granted') return false;
   const info = await pushInfo(house);
   if (!info.on || !info.key) return false;
   const sub = await subscription(info.key);
@@ -164,6 +191,11 @@ export async function refreshPush(house: string): Promise<boolean> {
 
 /** Erasing everything: this browser stops being a push subscriber at all (the houses have dropped it already). */
 export async function endPush(): Promise<void> {
+  // Sign-out must not depend on loading a chunk (it may be offline): tell the app to drop its token right here.
+  if (isAndroidApp())
+    return (window as unknown as { TangWongPush?: { postMessage?(m: string): void } }).TangWongPush?.postMessage?.(
+      'forget',
+    );
   const sub = await subscription().catch(() => null);
   await sub?.unsubscribe().catch(() => false);
 }
