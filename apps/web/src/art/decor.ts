@@ -37,6 +37,15 @@ export type DecorCat =
   | 'light'
   | 'plant'
   | 'animal'
+  | 'city'
+  | 'vehicle'
+  | 'camp'
+  | 'beach'
+  | 'grave'
+  | 'station'
+  | 'military'
+  | 'building'
+  | 'garden'
   | 'rug'
   | 'wall'
   | 'deco'
@@ -699,6 +708,26 @@ const PACK_PREFIX: Record<string, string> = {
   'farm-fences': 'ff-',
   'crop-growth': 'tree-crop-',
   animals: 'an-',
+  'city-props': 'cp-',
+  'garage-sales': 'gs-',
+  villas: 'vl-',
+  worksite: 'ws-',
+  shopping: 'sh-',
+  vehicles: 'vh-',
+  camping: 'ca-',
+  'hotel-hospital': 'hh-',
+  school: 'sc-',
+  pool: 'pl-',
+  police: 'po-',
+  'office-ex': 'of-',
+  garden: 'ga-',
+  'fire-station': 'fs-',
+  graveyard: 'gv-',
+  station: 'st-',
+  beach: 'bc-',
+  'post-office': 'pt-',
+  military: 'mb-',
+  houses: 'hs-',
 };
 const PACK_KW: Record<string, string> = {
   'farm-props': 'ฟาร์ม farm',
@@ -722,7 +751,7 @@ type PackRow = [
 ];
 const PACK_LISTS = import.meta.glob('./pack/*.json') as Record<
   string,
-  () => Promise<{ default: { sheet: [number, number]; items: PackRow[] } }>
+  () => Promise<{ default: { sheet: [number, number]; theme?: [string, string]; items: PackRow[] } }>
 >;
 const packSheet = (gid: string): string => new URL(`./pack/${gid}.png`, import.meta.url).href;
 const packLoads = new Map<string, Promise<void>>();
@@ -773,7 +802,7 @@ function loadPack(gid: string): Promise<void> {
           w,
           h,
           own,
-          kw: PACK_KW[gid],
+          kw: g.theme ? `${g.theme[0]} ${g.theme[1]}` : PACK_KW[gid],
         };
         if (fl === 'n') d.feet = [];
         if (views?.length) d.turns = views.map(([vx, vy, vw, vh]) => ({ x: vx, y: vy, w: vw, h: vh }));
@@ -824,6 +853,15 @@ export const DECOR_CATS: Record<DecorCat, string> = {
   jail: 'ห้องขัง/สนามยิง',
   farm: 'ฟาร์ม',
   animal: 'สัตว์',
+  city: 'เมืองและถนน',
+  vehicle: 'ยานพาหนะ',
+  camp: 'แคมป์',
+  beach: 'ชายหาดและสระน้ำ',
+  grave: 'สุสาน',
+  station: 'สถานีรถไฟ',
+  military: 'ฐานทัพ',
+  building: 'อาคารและบ้าน',
+  garden: 'สวนและวิลล่า',
   crop: 'พืชผลและเมล็ด',
   craft: 'งานฝีมือและเวิร์กช็อป',
   pet: 'ของสัตว์เลี้ยง',

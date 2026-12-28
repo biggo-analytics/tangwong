@@ -39,5 +39,15 @@ test('a farm piece and a crop that grows: found by search, placed, and drawn for
   await placeDecorOnce(a, { before: 2, top: 0.3 });
   await expect(a.locator('#wc')).toHaveAttribute('data-decor-sizes', /an-sheep-white:\d+x\d+/);
   await expect(b.locator('#wc')).toHaveAttribute('data-decor-sizes', /an-sheep-white:\d+x\d+/);
+
+  // a piece of a Modern Exteriors theme (a phone box from the city props), and a vehicle
+  await a.getByLabel('ค้นหาของแต่งบ้าน').fill('phone booth');
+  await a
+    .getByRole('button', { name: /โทรศัพท์ บูธ 1/ })
+    .first()
+    .click();
+  await placeDecorOnce(a, { before: 3, top: 0.2 });
+  await expect(a.locator('#wc')).toHaveAttribute('data-decor-sizes', /cp-[a-z0-9-]+:\d+x\d+/);
+  await expect(b.locator('#wc')).toHaveAttribute('data-decor-sizes', /cp-[a-z0-9-]+:\d+x\d+/);
   expect(errors).toEqual([]);
 });

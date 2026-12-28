@@ -1,5 +1,18 @@
 [
   {
+    "id": "pack-exteriors",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ของแต่งนอกบ้านชุดใหญ่ในแผงแต่งบ้าน",
+      "ร้านค้าและแผงลอย รถ สวนและวิลล่า แคมป์ ชายหาด สุสาน สถานี ฐานทัพ โรงเรียน โรงพยาบาลและอื่น ๆ รวมกว่า 2,000 ชิ้น ค้นหาได้ในแผงแต่งบ้าน"
+    ],
+    "en": [
+      "A big set of outdoor decor in the decorate panel",
+      "Shops and stalls, cars, gardens and villas, camping, beach, graveyard, station, military base, school, hospital and more: over two thousand pieces, searchable in the decorate panel."
+    ]
+  },
+  {
     "id": "pack-animals",
     "day": null,
     "kind": "new",

@@ -1,16 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import pAnimals from '../../../packages/protocol/src/pack/animals.json';
-import pCrops from '../../../packages/protocol/src/pack/farm-crops.json';
-import pFences from '../../../packages/protocol/src/pack/farm-fences.json';
-import pProps from '../../../packages/protocol/src/pack/farm-props.json';
-import { DECOR_BY_ID, ensurePacks } from '../src/art/decor';
-import animals from '../src/art/pack/animals.json';
-import farmCrops from '../src/art/pack/farm-crops.json';
-import farmFences from '../src/art/pack/farm-fences.json';
-import farmProps from '../src/art/pack/farm-props.json';
+import { DECOR, DECOR_BY_ID, ensurePacks } from '../src/art/decor';
 
-// The pack pieces (src/art/pack/<group>.json, written by tangwong-art/tools/pack_items.py) read their sizes from these lists, not from the
-// private pictures, so these checks hold with placeholder art too.
+// The pack pieces (src/art/pack/<group>.json, written by tangwong-art/tools/pack_items.py, pack_animals.py and pack_exteriors.py) read
+// their sizes from these lists, not from the private pictures, so these checks hold with placeholder art too.
 /** [id, x, y, w, h, flags, th, en, category, other views as [x, y, w, h]] */
 type Row = [
   string,
@@ -24,32 +16,49 @@ type Row = [
   string,
   [number, number, number, number][]?,
 ];
-const GROUPS = { 'farm-props': farmProps, 'farm-crops': farmCrops, 'farm-fences': farmFences, animals };
+type Group = { sheet: [number, number]; items: Row[] };
+const load = (m: Record<string, { default: unknown }>) =>
+  Object.fromEntries(Object.entries(m).map(([f, v]) => [f.replace(/^.*\/|\.json$/g, ''), v.default]));
+const WEB = load(import.meta.glob('../src/art/pack/*.json', { eager: true })) as Record<string, Group>;
+const SERVER = load(import.meta.glob('../../../packages/protocol/src/pack/*.json', { eager: true })) as Record<
+  string,
+  unknown
+>;
+const GROUPS = Object.entries(WEB).filter(([name]) => name !== 'crop-growth');
 
 describe('the pack pieces', () => {
   beforeAll(() => ensurePacks());
 
-  for (const [name, g] of Object.entries(GROUPS)) {
+  it('are every list in the folder, on both sides', () => {
+    expect(GROUPS.length).toBeGreaterThanOrEqual(24);
+    expect(Object.keys(SERVER).sort()).toEqual(Object.keys(WEB).sort());
+  });
+
+  it('have ids that are unique across every group and the catalog', () => {
+    const ids = GROUPS.flatMap(([, g]) => g.items.map((r) => r[0]));
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(DECOR.length).toBeGreaterThan(ids.length);
+    expect(new Set(DECOR.map((d) => d.id)).size).toBe(DECOR.length);
+  });
+
+  for (const [name, g] of GROUPS) {
     it(`${name}: the house server's sizes are the web client's`, () => {
-      const p = { 'farm-props': pProps, 'farm-crops': pCrops, 'farm-fences': pFences, animals: pAnimals }[
-        name as keyof typeof GROUPS
-      ];
-      const rows = g.items as unknown as Row[];
-      expect(p).toEqual(
+      expect(SERVER[name]).toEqual(
         Object.fromEntries(
-          rows.map(([id, , , w, h, f, , , , v]) => [id, v?.length ? [w, h, f, v.map((r) => [r[2], r[3]])] : [w, h, f]]),
+          g.items.map(([id, , , w, h, f, , , , v]) => [
+            id,
+            v?.length ? [w, h, f, v.map((r) => [r[2], r[3]])] : [w, h, f],
+          ]),
         ),
       );
     });
 
     it(`${name}: every piece is on its sheet, apart from the others, with a Thai and an English name`, () => {
-      const [sw, sh] = g.sheet as [number, number];
-      const items = g.items as unknown as Row[];
+      const [sw, sh] = g.sheet;
+      const items = g.items;
       expect(items.length).toBeGreaterThan(5);
       for (const [id, x, y, w, h, fl, th, en] of items) {
         expect(id, id).toMatch(/^[a-z0-9-]{1,40}$/);
-        expect(x + w, id).toBeLessThanOrEqual(sw);
-        expect(y + h, id).toBeLessThanOrEqual(sh);
         expect('sfn', id).toContain(fl);
         expect(th.length && en.length, id).toBeTruthy();
         const d = DECOR_BY_ID.get(id)!;

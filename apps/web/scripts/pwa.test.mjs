@@ -83,6 +83,14 @@ test('the first page, player client, owner tools, house festivals, optional team
   let taskBoards = 0;
   let androidPush = 0;
   let leaveForms = 0;
+  // the lists of the pack pieces are src/art/pack/<group>.json, so their chunks are named after the groups
+  const packListName = new RegExp(
+    `^(?:${fs
+      .readdirSync(new URL('../src/art/pack', import.meta.url))
+      .filter((f) => f.endsWith('.json'))
+      .map((f) => f.slice(0, -5))
+      .join('|')})-[\\w-]+\\.js$`,
+  );
   let packLists = 0;
   let meetingReview = 0;
   let transcriptDownload = 0;
@@ -140,7 +148,7 @@ test('the first page, player client, owner tools, house festivals, optional team
     }
     // The lists of the Modern Farm and Modern Exteriors pieces (art/pack/<group>.json, cut by tangwong-art/tools/pack_items.py):
     // one lazy chunk per group, fetched when the decorate panel opens or a house holds one of its pieces, never in the shell.
-    if (/^(?:farm|ext|crop|animals)-[a-z-]+-[\w-]+\.js$/.test(name)) {
+    if (packListName.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
       packLists += bytes;
       continue;
