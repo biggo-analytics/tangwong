@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { backend, IDLE_MS } from './backend.mjs';
+import { gateway } from './gateway.mjs';
 import { failure } from './http.mjs';
 
 export class Speech extends DurableObject {
@@ -22,12 +23,14 @@ export class Speech extends DurableObject {
   }
 }
 
+const route = gateway();
+
 // Only the application Worker's service binding reaches this entry point.
 // The caller cannot select a different instance, even across different houses.
 export default {
   async fetch(request, env) {
     try {
-      return await env.SPEECH.getByName('shared').fetch(request);
+      return await route(request, env);
     } catch {
       return failure(503);
     }

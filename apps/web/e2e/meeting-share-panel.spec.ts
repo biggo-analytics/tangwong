@@ -57,13 +57,19 @@ test('a wide window shows the camera box beside the open meeting panel, above th
   const pip = b.getByRole('region', { name: 'จอของ ต้น' });
   await expect(cam).toBeVisible({ timeout: 30_000 });
   await expect(pip).toBeVisible();
-  const hud = (await b.locator('.meet-hud').boundingBox())!;
-  const c = (await cam.boundingBox())!;
-  const s = (await pip.boundingBox())!;
-  expect(c.x).toBeGreaterThanOrEqual(hud.x + hud.width);
-  // the two boxes stack without covering each other, and stay under the top buttons
-  expect(c.y).toBeGreaterThanOrEqual(66);
-  expect(c.y + c.height).toBeLessThanOrEqual(s.y);
+  // The shared video's metadata changes its height. The share ResizeObserver lifts the camera on the next frame.
+  await expect(async () => {
+    const hud = (await b.locator('.meet-hud').boundingBox())!;
+    const c = (await cam.boundingBox())!;
+    const s = (await pip.boundingBox())!;
+    expect(await cam.evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue('--lift')))).toBe(
+      Math.round(s.height) + 8,
+    );
+    expect(c.x).toBeGreaterThanOrEqual(hud.x + hud.width);
+    // the two boxes stack without covering each other, and stay under the top buttons
+    expect(c.y).toBeGreaterThanOrEqual(66);
+    expect(c.y + c.height).toBeLessThanOrEqual(s.y);
+  }).toPass({ timeout: 10_000 });
   expect(errors).toEqual([]);
 });
 
