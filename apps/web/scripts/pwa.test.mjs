@@ -19,18 +19,25 @@ const pngSize = (buf) => {
 test('packed catalogs restore every original label, optional field, coordinate and index', async () => {
   for (const name of ['chars', 'decor']) {
     const original = JSON.parse(read(`../src/art/${name}.json`).toString());
-    const code = catalogModule(original, (packed) => {
-      const asset = fs.readdirSync(path.join(dist, 'assets')).find((file) => /^decor-[\w-]+\.json$/.test(file));
-      assert.ok(asset);
-      const table = read(`assets/${asset}`);
-      assert.equal(table.toString(), packed);
-      assert.ok(gzipSync(table).length <= 40 * 1024);
-      return JSON.stringify(`data:application/json;base64,${table.toString('base64')}`);
-    });
+    const trees = name === 'decor' ? JSON.parse(read('../src/art/trees.json').toString()) : undefined;
+    const code = catalogModule(
+      original,
+      (packed) => {
+        const asset = fs.readdirSync(path.join(dist, 'assets')).find((file) => /^decor-[\w-]+\.json$/.test(file));
+        assert.ok(asset);
+        const table = read(`assets/${asset}`);
+        assert.equal(table.toString(), packed);
+        assert.ok(gzipSync(table).length <= 40 * 1024);
+        return JSON.stringify(`data:application/json;base64,${table.toString('base64')}`);
+      },
+      trees,
+    );
     const result = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
     const data = result.default;
     if (name === 'decor') {
       await data.loadItems();
+      assert.deepEqual(data.trees, trees);
+      delete data.trees;
       delete data.loadItems;
     }
     assert.deepEqual(data, original);
