@@ -1,5 +1,18 @@
 [
   {
+    "id": "meeting-tasks-to-board",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ส่งงานจากห้องประชุมไปบอร์ดงานได้",
+      "แท็บ “งาน” ในห้องประชุมแบ่งรายการตามวัน ใส่วันครบกำหนดได้ แล้วส่งทีละงานหรือทั้งวันไปเป็นการ์ดในบอร์ดที่คุณเป็นสมาชิก แถวงานจะบอกว่าการ์ดอยู่คอลัมน์ไหนและกดเปิดได้"
+    ],
+    "en": [
+      "Send meeting action items to a task board",
+      "The meeting room's task tab is now grouped by day and an item can have a wanted-by date. Send one item, or a whole day, as cards to a board you are on. The row then shows which column the card is in and opens it."
+    ]
+  },
+  {
     "id": "drawer-home-row",
     "day": null,
     "kind": "fixed",

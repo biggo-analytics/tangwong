@@ -39,7 +39,9 @@ import { type Pen, PenTools, useSketch } from './Board';
 import { CallRoute, CallVoice, Video } from './Call';
 import { ConfirmButton, Icon, Portrait, useOutsideClose } from './common';
 import { DailyWork } from './DailyWork';
+import { DatePick } from './LeaveKit';
 import { BoardDiagram, copyText, MeetingTools, Transcript, transcriptText } from './MeetingTools';
+import { TaskItems } from './MeetTasks';
 import { liveStage, Seminar } from './Seminar';
 import { ShareView } from './ShareLazy';
 import { StandupReview } from './StandupReview';
@@ -294,6 +296,7 @@ export function MeetingRoom(props: {
   onMode: (m: MeetMode) => void;
   onLock: (on: boolean) => void;
   onLeave: () => void;
+  onOpenCard?: (board: number, card: number) => void;
 }) {
   const { house, media, mesh } = props;
   useCoversMusic();
@@ -535,6 +538,7 @@ export function MeetingRoom(props: {
           inRoom={inRoom}
           tab={props.tab}
           onTab={props.onTab}
+          onOpenCard={props.onOpenCard}
           class="meet-side"
         />
       </div>
@@ -683,6 +687,7 @@ function MeetPanel(props: {
   class: string;
   /** Sitting in the room: the panel gets a "จอ" tab with the shared screen (a narrow window has no room beside it). */
   mesh?: Mesh;
+  onOpenCard?: (board: number, card: number) => void;
 }) {
   const { house } = props;
   const tab: MeetTab = props.tab === 'screen' && !props.mesh ? 'standup' : props.tab;
@@ -700,7 +705,7 @@ function MeetPanel(props: {
             ['standup', 'สแตนด์อัป', meet?.standup ? '●' : ''],
             ['chat', 'แชท', unread || ''],
             ['agenda', 'วาระ', meet?.agenda.filter((i) => !i.done).length || ''],
-            ['todo', 'งาน', meet?.todo.filter((i) => !i.done).length || ''],
+            ['todo', 'งาน', meet?.todo.filter((i) => !i.done && !i.card).length || ''],
             ['stage', 'เวที', liveStage(house, house.meetAt.value) ? '●' : ''],
             ...(props.mesh ? ([['screen', 'จอ', sharing ? '●' : '']] as const) : []),
           ] as const
@@ -753,6 +758,7 @@ function MeetPanel(props: {
             list={tab}
             staff={board}
             members={props.members}
+            onOpenCard={props.onOpenCard}
           />
         )}
       </div>
@@ -977,6 +983,7 @@ export function MeetingHud(props: {
   onBoard: () => void;
   onLock: (on: boolean) => void;
   onLeave: () => void;
+  onOpenCard?: (board: number, card: number) => void;
 }) {
   const { house } = props;
   const self = me.value!;
@@ -1037,6 +1044,7 @@ export function MeetingHud(props: {
           inRoom={inRoom}
           tab={props.tab}
           onTab={props.onTab}
+          onOpenCard={props.onOpenCard}
           class="hud-panel"
           mesh={props.mesh}
         />
@@ -1788,6 +1796,7 @@ function MeetingDraft(props: {
   const list = target === 'todo' || target === 'agenda' ? target : null;
   const max = list ? ITEM_TEXT_MAX : UPDATE_TEXT_MAX;
   const [who, setWho] = useState('');
+  const [due, setDue] = useState('');
   const editor = useRef<HTMLTextAreaElement>(null);
   useEffect(() => editor.current?.focus(), []);
   const people = [...new Map([...props.members, ...house.roster.value, self].map((p) => [p.uid, p])).values()];
@@ -1798,7 +1807,7 @@ function MeetingDraft(props: {
   const ok = !!value && value.length <= max && (!source || !list || house.status.value === 'open');
   return (
     <form
-      class={source ? 'ml-add su-speech mt-tools' : 'ml-add'}
+      class={source ? 'ml-add su-speech mt-tools' : list === 'todo' ? 'ml-add mtk-add' : 'ml-add'}
       onSubmit={(e) => {
         e.preventDefault();
         if (!ok) return;
@@ -1814,9 +1823,11 @@ function MeetingDraft(props: {
           text: value,
           who: list === 'todo' ? who.trim() : '',
           ...(assignee ? { assignee } : {}),
+          ...(list === 'todo' && due ? { due } : {}),
         });
         setText('');
         setWho('');
+        setDue('');
         source?.close();
       }}
     >
@@ -1863,6 +1874,7 @@ function MeetingDraft(props: {
               <option key={n} value={n} />
             ))}
           </datalist>
+          <DatePick label="วันครบกำหนด" empty="วันที่" value={due} onPick={setDue} />
           {matches.length > 1 && <small>มีคนชื่อซ้ำ งานนี้จะระบุแค่ชื่อ</small>}
         </>
       )}
@@ -1878,7 +1890,14 @@ function MeetingDraft(props: {
   );
 }
 
-function ListPanel(props: { house: HouseSession; meet: MeetView; list: ListName; staff: boolean; members: Member[] }) {
+function ListPanel(props: {
+  house: HouseSession;
+  meet: MeetView;
+  list: ListName;
+  staff: boolean;
+  members: Member[];
+  onOpenCard?: (board: number, card: number) => void;
+}) {
   const { house, meet, list, staff } = props;
   const self = me.value!;
   const items: Item[] = meet[list];
@@ -1888,6 +1907,15 @@ function ListPanel(props: { house: HouseSession; meet: MeetView; list: ListName;
       <MeetingDraft house={house} members={props.members} list={list} />
       {items.length === 0 ? (
         <p class="muted">{t.empty}</p>
+      ) : list === 'todo' ? (
+        <TaskItems
+          house={house}
+          meet={meet}
+          uid={self.uid}
+          staff={staff}
+          pid={pidResolver(house, props.members)}
+          onOpenCard={props.onOpenCard}
+        />
       ) : (
         <ul class="ml-items" aria-label={t.label}>
           {items.map((i) => (

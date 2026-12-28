@@ -1,0 +1,218 @@
+/* The meeting room's action items by day, and the "send to a board" dialog. */
+.mtk-day {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mtk-day > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px;
+}
+.mtk-day h4,
+.mtk-send h4 {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.mtk-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+.mtk-all .pxi {
+  width: 16px;
+  height: 16px;
+}
+.meet .mtk-items li > .mtk-t {
+  grid-column: 1;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--m-text-hi);
+}
+/* the board mark of a sent item takes the checkbox's place */
+.mtk-t > .ico > .pxi {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin: 3px 0 0;
+  color: var(--accent);
+}
+.mtk-due {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  color: var(--m-text-hi);
+}
+.mtk-due .pxi {
+  width: 13px;
+  height: 13px;
+}
+.mtk-link {
+  grid-column: 1;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 0 0 24px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.mtk-link .pxi {
+  width: 14px;
+  height: 14px;
+}
+.mtk-acts {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  display: flex;
+  align-items: center;
+}
+.ml-items .mtk-acts .mtk-go {
+  color: var(--accent);
+}
+
+/* the approved look: a plain title row, not the picture header */
+.modal:has(.mtk-send) .m-scene {
+  display: none;
+}
+.modal:has(.mtk-send) .m-head {
+  min-height: 0;
+  padding: 12px 14px 4px 20px;
+  margin: 0;
+  border: 0;
+  background: none;
+}
+.modal:has(.mtk-send) .m-head h2 {
+  font-size: 18px;
+}
+.modal:has(.mtk-send) .m-head > div {
+  max-width: calc(100% - 60px);
+}
+.mtk-send {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 14px 14px;
+}
+/* the dialog is short and clips what hangs out of it: the board and column lists open over the middle of the screen */
+.mtk-send .lvpop,
+.mtk-send .lvpop.up {
+  position: fixed;
+  top: 50%;
+  bottom: auto;
+  left: 50%;
+  right: auto;
+  max-height: 70vh;
+  transform: translate(-50%, -50%);
+}
+.mtk-send h4 {
+  padding: 8px 4px 2px;
+  border-top: 1px solid var(--line);
+}
+.mtk-send .mtk-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 46px;
+  padding: 4px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.mtk-row > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mtk-row small {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.mtk-who {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.mtk-who .por {
+  width: 18px;
+  height: 18px;
+}
+.mtk-row.sent {
+  opacity: 0.5;
+}
+.mtk-send > .btn {
+  margin-top: 10px;
+  justify-content: center;
+}
+
+/* one row: the item, who, the wanted-by date, add */
+.ml-add.mtk-add {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.ml-add.mtk-add input {
+  flex: 1 1 0;
+  width: 0;
+}
+.ml-add.mtk-add input[list] {
+  flex: 0 0 86px;
+}
+.ml-add.mtk-add > small {
+  display: none;
+}
+.mtk-add .lvpick {
+  flex: none;
+}
+.mtk-add .lvdd {
+  padding: 7px 8px;
+  border: 1px solid #777ca0;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+}
+.mtk-add .lvdd .pxi {
+  width: 15px;
+  height: 15px;
+}
+.mtk-add .btn {
+  flex: none;
+}
+
+.meet .ml-add.mtk-add input {
+  padding-inline: 8px;
+}
+/* a narrow screen: the panel is short and would clip the month, so it opens over the middle of the screen */
+@media (max-width: 900px), (max-height: 520px) {
+  .mtk-add .lvpop,
+  .mtk-add .lvpop.up {
+    position: fixed;
+    top: 50%;
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    max-height: 80vh;
+    transform: translate(-50%, -50%);
+  }
+}
