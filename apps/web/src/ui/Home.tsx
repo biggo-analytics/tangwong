@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import * as v from 'valibot';
 import { ApiError, api, errorText } from '../lib/api';
 import { t } from '../lib/i18n';
+import { lazyOf } from '../lib/lazy';
 import { lazyScreen } from '../lib/lazy-screen';
 import { syncLegacyHouses } from '../lib/my-houses';
 import { finishSignOut } from '../lib/sign-out';
@@ -16,7 +17,7 @@ import { DisplayOptions, InstallApp } from './DisplayOptions';
 import { PrivacyLink } from './Privacy';
 import { ProfileForm } from './Profile';
 import { PublicLinks } from './PublicLinks';
-import { AccountCard, AccountPanel } from './SignIn';
+import { AccountCard } from './SignIn';
 import '../styles/landing.css';
 
 const ConnectedApps = lazyScreen(
@@ -26,6 +27,9 @@ const ConnectedApps = lazyScreen(
   'panel',
 );
 /** Landing page after sign-in: your houses, create a house, open an invite link. */
+/** The "My account" window loads its own chunk the first time it opens. */
+const AccountPanel = lazyOf(() => import('./AccountPanel').then((m) => m.AccountPanel));
+
 export function Home() {
   const [settings, setSettings] = useState(false);
   const [editing, setEditing] = useState(false);

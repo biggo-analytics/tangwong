@@ -137,6 +137,7 @@ it('lets returning members choose a house by name and role before account settin
   expect(host.querySelector('details.lobby-account')).toBeNull();
   expect(host.textContent).not.toContain(account.email);
   await click('Pat · Profile and account');
+  await vi.waitFor(() => expect(button('Pat · Edit name and appearance')).toBeDefined());
   await settle();
   expect(host.querySelector('[role=dialog]')?.textContent).toContain(account.email);
   await click('Close');
@@ -157,11 +158,13 @@ it('cancels a pending unlink when the profile and account window is closed', asy
   });
   await mount(<Home />);
   await click('Pat · Profile and account');
+  await vi.waitFor(() => expect(button('Pat · Edit name and appearance')).toBeDefined());
   await settle();
   await click('Unlink');
   expect(button('Confirm (this device only)')).toBeDefined();
   await click('Close');
   await click('Pat · Profile and account');
+  await vi.waitFor(() => expect(button('Pat · Edit name and appearance')).toBeDefined());
   await settle();
   expect(button('Confirm (this device only)')).toBeUndefined();
   expect(button('Unlink')).toBeDefined();
@@ -175,6 +178,7 @@ it('opens the profile editor from the first row of the window', async () => {
   });
   await mount(<Home />);
   await click('Pat · Profile and account');
+  await vi.waitFor(() => expect(button('Pat · Edit name and appearance')).toBeDefined());
   await click('Pat · Edit name and appearance');
   expect(host.querySelector('[autocomplete=nickname]')).not.toBeNull();
   expect(host.textContent).not.toContain('Security');
@@ -372,6 +376,7 @@ it('retains layered avatar edits and closes the profile dialog after saving', as
   const save = vi.spyOn(api, 'saveMe').mockResolvedValue({ ...profile, name: 'Som' });
   await mount(<Home />);
   await click('Pat · Profile and account');
+  await vi.waitFor(() => expect(button('Pat · Edit name and appearance')).toBeDefined());
   await click('Pat · Edit name and appearance');
   await change('[autocomplete=nickname]', 'Som');
   await act(() => {
@@ -399,6 +404,7 @@ it('ignores a late profile update after closing the editor and signing out', asy
   vi.spyOn(api, 'logout').mockResolvedValue({});
   await mount(<App />);
   await click('Pat · Profile and account');
+  await vi.waitFor(() => expect(button('Pat · Edit name and appearance')).toBeDefined());
   await click('Pat · Edit name and appearance');
   await change('[autocomplete=nickname]', 'Som');
   await click('Save');

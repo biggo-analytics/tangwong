@@ -18,7 +18,7 @@ async function setup(providers: Record<string, boolean>, links: unknown, onEdit 
   const { api } = await import('../src/lib/api');
   const { me } = await import('../src/lib/store');
   const { language } = await import('../src/lib/i18n');
-  const { AccountPanel } = await import('../src/ui/SignIn');
+  const { AccountPanel } = await import('../src/ui/AccountPanel');
   language.value = 'en';
   me.value = profile;
   vi.spyOn(api, 'providers').mockResolvedValue(providers);
@@ -94,7 +94,7 @@ it('says it is loading while the linked sign-ins arrive', async () => {
   const { api } = await import('../src/lib/api');
   const { me } = await import('../src/lib/store');
   const { language } = await import('../src/lib/i18n');
-  const { AccountPanel } = await import('../src/ui/SignIn');
+  const { AccountPanel } = await import('../src/ui/AccountPanel');
   language.value = 'en';
   me.value = profile;
   vi.spyOn(api, 'providers').mockResolvedValue({ google: true });
