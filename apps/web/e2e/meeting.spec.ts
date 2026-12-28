@@ -189,7 +189,7 @@ test('sit in the meeting room on the map: panel, standup marks, chat, whiteboard
 
   // the panel folds away and opens again
   await hudA.getByRole('button', { name: 'พับแผงห้องประชุม' }).click();
-  await expect(hudA.locator('.hud-turn')).toContainText('ตาพูด');
+  await expect(hudA.locator('.hud-turn')).toContainText('คิวพูดที่ 1/2');
   await hudA.getByRole('button', { name: 'กางแผงห้องประชุม' }).click();
 
   // walking out of the door ends the meeting view
