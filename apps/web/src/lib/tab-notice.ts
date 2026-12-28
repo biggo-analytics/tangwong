@@ -1,4 +1,4 @@
-import { PUSH_MUTE } from '@tangwong/protocol';
+import { type CallWhat, callKey, callText, callWaits, PUSH_MUTE } from '@tangwong/protocol';
 import { plain } from './markdown';
 import { pushAsked, pushMuted } from './push';
 import { isNativeApp } from './standalone';
@@ -18,6 +18,19 @@ export type HeardChat = {
   file?: { type: string };
 } & ({ kind: 'dm' } | { kind: 'room'; ch: number; room: string; group: boolean; mention: boolean });
 
+/** Somebody wants me now: a call, a knock or an invitation (it names the person and what they did, no text). */
+export interface HeardCall {
+  kind: 'call';
+  what: CallWhat;
+  uid: string;
+  name: string;
+}
+
+export const callClock = (at: number) =>
+  new Date(at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+export const callTag = (house: string, what: CallWhat, uid: string) => `${house}:${callKey(what, uid)}`;
+
 export interface NoticeState {
   /** The page is on screen and has the keyboard focus. */
   focused: boolean;
@@ -35,6 +48,8 @@ export interface TabNotice {
   body: string;
   tag: string;
   url: string;
+  /** A call that is still waiting: ring again for a repeat, and stay on a desktop's screen until touched. */
+  waits?: boolean;
 }
 
 /** The same length as the server's message preview. */
@@ -49,13 +64,25 @@ function preview(text: string): string {
   return chars.length > PREVIEW ? `${chars.slice(0, PREVIEW - 1).join('')}…` : chars.join('');
 }
 
-export function tabNotice(house: { id: string; name: string }, m: HeardChat, s: NoticeState): TabNotice | null {
+export function tabNotice(
+  house: { id: string; name: string },
+  m: HeardChat | HeardCall,
+  s: NoticeState,
+): TabNotice | null {
   if (s.focused || s.quiet || !s.on || s.permission !== 'granted') return null;
   let key: string;
   let bit: number;
   let body: string;
   let query = '';
-  if (m.kind === 'dm') {
+  let title = house.name;
+  let waits = false;
+  if (m.kind === 'call') {
+    const invite = m.what === 'game' || m.what === 'group';
+    key = callKey(m.what, m.uid);
+    bit = invite ? PUSH_MUTE.invites : PUSH_MUTE.calls;
+    [title, body] = callText(m.what, m.name, house.name, callClock(Date.now()));
+    waits = callWaits(m.what);
+  } else if (m.kind === 'dm') {
     key = `d:${m.uid}`;
     bit = PUSH_MUTE.direct;
     body = m.file
@@ -79,15 +106,16 @@ export function tabNotice(house: { id: string; name: string }, m: HeardChat, s: 
   if (s.muted & bit) return null;
   const hidden = (s.muted & PUSH_MUTE.preview) !== 0;
   return {
-    title: hidden ? 'ตั้งวง' : house.name,
+    title: hidden ? 'ตั้งวง' : title,
     body: hidden ? 'มีการแจ้งเตือนใหม่' : body,
     tag: `${house.id}:${key}`,
     url: `/h/${house.id}${query}`,
+    ...(waits && { waits }),
   };
 }
 
 /** Show it through the service worker, whose click handler brings the house forward. Never throws. */
-export function showTabNotice(house: { id: string; name: string }, m: HeardChat, quiet: boolean): void {
+export function showTabNotice(house: { id: string; name: string }, m: HeardChat | HeardCall, quiet: boolean): void {
   if (isNativeApp() || typeof Notification === 'undefined' || !('serviceWorker' in navigator)) return;
   const notice = tabNotice(house, m, {
     focused: document.visibilityState === 'visible' && document.hasFocus(),
@@ -97,18 +125,22 @@ export function showTabNotice(house: { id: string; name: string }, m: HeardChat,
     quiet,
   });
   if (!notice) return;
-  const { title, body, tag, url } = notice;
+  const { title, body, tag, url, waits } = notice;
+  // renotify is in browsers but not in the DOM typings: a later message under the same tag alerts again
+  const data = { url, ...(waits && { wait: true }) };
+  const options = { body, tag, renotify: true, lang: 'th', icon: '/icons/icon-192.png', data };
+  const extra = waits ? { requireInteraction: !!globalThis.matchMedia?.('(pointer: fine)').matches } : {};
   void navigator.serviceWorker.ready
-    .then((reg) =>
-      // renotify is in browsers but not in the DOM typings: a later message under the same tag alerts again
-      reg.showNotification(title, {
-        body,
-        tag,
-        renotify: true,
-        lang: 'th',
-        icon: '/icons/icon-192.png',
-        data: { url },
-      } as NotificationOptions),
-    )
+    .then((reg) => reg.showNotification(title, { ...options, ...extra } as NotificationOptions))
+    .catch(() => undefined);
+}
+
+/** The call or invitation was answered here: take its notification away. Never throws. */
+export function closeTabNotice(tag: string): void {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  void navigator.serviceWorker.ready
+    .then(async (reg) => {
+      for (const n of (await reg.getNotifications?.({ tag })) ?? []) n.close();
+    })
     .catch(() => undefined);
 }

@@ -3,9 +3,11 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { HouseSession } from '../src/lib/house';
 import { LocalMedia, type MicInput } from '../src/lib/media';
+import { localCaptions } from '../src/lib/meeting-captions';
 import { startCapture } from '../src/lib/meeting-capture';
 import { MeetingCapture } from '../src/ui/MeetingCapture';
 
+vi.mock('../src/lib/meeting-captions', () => ({ localCaptions: vi.fn() }));
 vi.mock('../src/lib/meeting-capture', () => ({ startCapture: vi.fn() }));
 
 const start = vi.mocked(startCapture);
@@ -196,4 +198,43 @@ it('stops retrying cloud audio after a quota response and allows local recogniti
   });
   expect(badge()?.textContent).toContain('ในเครื่อง');
   expect(start).toHaveBeenCalledTimes(2);
+});
+
+it('only opens a local preview when requested and clears both captions on a private call', () => {
+  const local = { stop: vi.fn(), feed: vi.fn() };
+  const captions = vi.mocked(localCaptions).mockReturnValue(local);
+  show();
+  expect(captions).not.toHaveBeenCalled();
+  act(() => {
+    house.liveCaptions.value = true;
+  });
+  expect(start).toHaveBeenCalledOnce();
+  expect(captions).toHaveBeenCalledOnce();
+  const data = Float32Array.of(0.3);
+  start.mock.calls[0]![5]!(data);
+  expect(local.feed).toHaveBeenCalledWith(data);
+  act(() => {
+    captions.mock.calls[0]![0]('คำพูดสด');
+    house.liveLine.value = { id: 1, uid: 'other', name: 'เพื่อน', text: 'คำพูดจริง', at: Date.now() };
+  });
+  expect(host.textContent).toContain('คำพูดสด');
+  expect(host.textContent).toContain('คำพูดจริง');
+  expect(house.submitSpeech).not.toHaveBeenCalled();
+  show('meet', true);
+  expect(host.textContent).not.toContain('คำพูด');
+  expect(local.stop).toHaveBeenCalledOnce();
+  expect(house.liveLine.value).toBeNull();
+  act(() => {
+    house.liveLine.value = { id: 2, uid: 'other', name: 'เพื่อน', text: 'คำพูดระหว่างคอล', at: Date.now() };
+  });
+  show();
+  expect(host.textContent).not.toContain('คำพูดระหว่างคอล');
+  act(() => {
+    house.liveLine.value = { id: 3, uid: 'other', name: 'เพื่อน', text: 'หลังคอล', at: Date.now() };
+  });
+  expect(host.textContent).toContain('หลังคอล');
+  act(() => {
+    vi.advanceTimersByTime(6501);
+  });
+  expect(host.textContent).not.toContain('หลังคอล');
 });

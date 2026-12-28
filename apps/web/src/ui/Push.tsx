@@ -1,5 +1,4 @@
 import { PUSH_MUTE } from '@tangwong/protocol';
-import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { errorText } from '../lib/api';
 import {
@@ -18,6 +17,9 @@ import {
 } from '../lib/push';
 import { toast } from '../lib/store';
 import { Icon } from './common';
+import { SettingGroup } from './SettingGroup';
+
+export { SettingGroup };
 
 type Tone = 'accent' | 'lav' | 'leaf' | 'sun' | 'plain';
 /** The bell list's tile colours. */
@@ -25,6 +27,13 @@ const TONE = { accent: 'sky', lav: 'lav', leaf: 'mint', sun: 'peach', plain: 'pl
 type Choice = readonly [bit: number, icon: string, tone: Tone, label: string, hint: string];
 /** The choices in groups: same bits as ever, only the look changed. */
 const groups: readonly (readonly [title: string, rows: readonly Choice[]])[] = [
+  [
+    'สายและการเรียก',
+    [
+      [PUSH_MUTE.calls, 'phone', 'sun', 'เรียกและโทรหาฉัน', 'เมื่อมีคนโทรหา เรียก หรือเคาะประตู แม้แท็บอยู่ข้างหลัง'],
+      [PUSH_MUTE.invites, 'invite', 'sun', 'ชวนเล่นเกมและชวนเข้าวง', 'เมื่อมีคนชวนเล่นเกมหรือชวนคุยกลุ่ม แม้แท็บอยู่ข้างหลัง'],
+    ],
+  ],
   [
     'ข้อความถึงฉัน',
     [
@@ -47,7 +56,10 @@ const groups: readonly (readonly [title: string, rows: readonly Choice[]])[] = [
       [PUSH_MUTE.loans, 'coin', 'sun', 'ยืมชิป', 'มีคนขอยืมหรือคืนชิป'],
     ],
   ],
-  ['ความเป็นส่วนตัว', [[PUSH_MUTE.preview, 'eye', 'plain', 'แสดงข้อความในแจ้งเตือน', 'ปิดแล้วจะแสดงแค่ “มีการแจ้งเตือนใหม่”']]],
+  [
+    'ความเป็นส่วนตัว',
+    [[PUSH_MUTE.preview, 'eye', 'plain', 'แสดงข้อความในแจ้งเตือน', 'ปิดแล้วจะแสดงแค่ “มีการแจ้งเตือนใหม่” (ชื่อคนโทรก็ซ่อนด้วย)']],
+  ],
 ];
 
 /** One row of a settings card: icon, bold label, a one-line hint and the switch. */
@@ -78,16 +90,6 @@ export function SettingRow(props: {
         onChange={(e) => props.onChange((e.target as HTMLInputElement).checked)}
       />
     </label>
-  );
-}
-
-/** A titled card of rows. */
-export function SettingGroup(props: { title: string; children: ComponentChildren }) {
-  return (
-    <section class="nsgrp">
-      <h6>{props.title}</h6>
-      <div class="nscard">{props.children}</div>
-    </section>
   );
 }
 

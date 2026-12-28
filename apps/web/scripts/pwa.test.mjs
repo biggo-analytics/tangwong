@@ -19,18 +19,25 @@ const pngSize = (buf) => {
 test('packed catalogs restore every original label, optional field, coordinate and index', async () => {
   for (const name of ['chars', 'decor']) {
     const original = JSON.parse(read(`../src/art/${name}.json`).toString());
-    const code = catalogModule(original, (packed) => {
-      const asset = fs.readdirSync(path.join(dist, 'assets')).find((file) => /^decor-[\w-]+\.json$/.test(file));
-      assert.ok(asset);
-      const table = read(`assets/${asset}`);
-      assert.equal(table.toString(), packed);
-      assert.ok(gzipSync(table).length <= 40 * 1024);
-      return JSON.stringify(`data:application/json;base64,${table.toString('base64')}`);
-    });
+    const trees = name === 'decor' ? JSON.parse(read('../src/art/trees.json').toString()) : undefined;
+    const code = catalogModule(
+      original,
+      (packed) => {
+        const asset = fs.readdirSync(path.join(dist, 'assets')).find((file) => /^decor-[\w-]+\.json$/.test(file));
+        assert.ok(asset);
+        const table = read(`assets/${asset}`);
+        assert.equal(table.toString(), packed);
+        assert.ok(gzipSync(table).length <= 40 * 1024);
+        return JSON.stringify(`data:application/json;base64,${table.toString('base64')}`);
+      },
+      trees,
+    );
     const result = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
     const data = result.default;
     if (name === 'decor') {
       await data.loadItems();
+      assert.deepEqual(data.trees, trees);
+      delete data.trees;
       delete data.loadItems;
     }
     assert.deepEqual(data, original);
@@ -76,6 +83,9 @@ test('the first page, player client, owner tools, house festivals, optional team
   let taskBoards = 0;
   let androidPush = 0;
   let leaveForms = 0;
+  let meetingReview = 0;
+  let transcriptDownload = 0;
+  let accountPanel = 0;
   let meetSend = 0;
   for (const name of fs.readdirSync(path.join(dist, 'assets'))) {
     if (!/\.(js|css)$/.test(name)) continue;
@@ -127,10 +137,23 @@ test('the first page, player client, owner tools, house festivals, optional team
       androidPush += bytes;
       continue;
     }
+    // ADR 0044: meeting summaries and transcript export load only when their respective panels open.
+    if (/^(?:StandupReview|TranscriptDownload)-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      if (name.startsWith('StandupReview-')) meetingReview += bytes;
+      else transcriptDownload += bytes;
+      continue;
+    }
     // The leave request window (ADR 0043) opens from the “อื่น ๆ” menu or /ลา as a lazy chunk, never in the shell.
     if (/^LeaveForms-[\w-]+\.(?:js|css)$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
       leaveForms += bytes;
+      continue;
+    }
+    // The "My account" window opens from the name on the home page as a lazy chunk, never in the shell or precached.
+    if (/^AccountPanel-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      accountPanel += bytes;
       continue;
     }
     // Sending meeting action items to a board: the dialog, and the pick lists and month grid it shares with the leave
@@ -160,7 +183,13 @@ test('the first page, player client, owner tools, house festivals, optional team
     if (html.includes(`/assets/${name}`)) entry += bytes;
   }
   assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
+  assert.ok(meetingReview > 0 && meetingReview <= 4 * 1024, `meeting review JS + CSS gzip: ${meetingReview} bytes`);
+  assert.ok(
+    transcriptDownload > 0 && transcriptDownload <= 2 * 1024,
+    `transcript export JS + CSS gzip: ${transcriptDownload} bytes`,
+  );
   assert.ok(leaveForms <= 24 * 1024, `leave forms JS + CSS gzip: ${leaveForms} bytes`);
+  assert.ok(accountPanel > 0 && accountPanel <= 4 * 1024, `account window JS + CSS gzip: ${accountPanel} bytes`);
   assert.ok(meetSend > 0 && meetSend <= 8 * 1024, `send to board + shared pick lists gzip: ${meetSend} bytes`);
   assert.ok(taskBoards <= 40 * 1024, `task boards JS + CSS gzip: ${taskBoards} bytes`);
   assert.ok(androidPush > 0 && androidPush <= 2 * 1024, `Android notification chunk gzip: ${androidPush} bytes`);

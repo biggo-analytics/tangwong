@@ -41,3 +41,15 @@ The Strong setting loads [web-noise-suppressor](https://github.com/sapphi-red/we
 The recognizer and resampler are distributed under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
 The browser downloads the original, unmodified int8 weights from Paxa Labs under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+## Optional GPU meeting transcription
+
+Powered by [Pruksa](https://huggingface.co/geniustree/pruksa)
+and [Pruksa-Stream](https://huggingface.co/geniustree/pruksa-stream) Thai ASR by Genius-Tree Co., Ltd.
+The [speech service documentation](apps/asr/README.md#models) links the model notices, upstream credits
+and licence terms. The service uses unmodified checkpoints on the server. The app does not distribute those weights.
+
+The server-side NVIDIA NeMo dependency [text-unidecode 1.3](https://pypi.org/project/text-unidecode/1.3/)
+by Mikhail Korobov offers a choice of licences. TangWong uses the unmodified package under the
+[Artistic License](https://spdx.org/licenses/Artistic-1.0-Perl.html), as offered by the publisher.
+It is installed on the speech server and is not bundled with the client.

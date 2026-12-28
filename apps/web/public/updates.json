@@ -10,16 +10,29 @@
     ]
   },
   {
-    "id": "pack-trees",
+    "id": "windows-app-call-notice",
     "day": null,
     "kind": "new",
     "th": [
-      "ต้นไม้ชุดใหม่หลายสิบแบบในแผงแต่งบ้าน",
-      "ต้นไม้โอ๊ก เบิร์ช สน และต้นผลไม้ ปลูกแล้วโตทีละวัน หรือเลือกขนาดเองได้ พร้อมต้นไม้ป่า ต้นปาล์ม และต้นไม้แห้งให้วางตกแต่งอีกกว่าร้อยแบบ"
+      "แอป Windows กะพริบเตือนเมื่อมีคนโทรหา",
+      "ในแอปตั้งวงบน Windows รุ่นใหม่ เมื่อมีคนโทรหา เรียก หรือเคาะประตูตอนคุณใช้แอปอื่นอยู่ หน้าต่างตั้งวงจะขึ้นมาข้างหน้าถ้าระบบอนุญาต ไม่อย่างนั้นไอคอนที่แถบงานจะกะพริบและขึ้นแจ้งเตือนมุมจอ"
     ],
     "en": [
-      "Dozens of new trees in the decorate panel",
-      "Oak, birch, pine and fruit trees grow a stage a day, or pick a size yourself. Over a hundred more forest trees, palms and bare trees are there to place."
+      "The Windows app flashes when someone calls",
+      "In the new TangWong Windows app, a call, poke or knock while you use another app brings the window forward when Windows allows it. Otherwise the taskbar icon flashes and a notification appears."
+    ]
+  },
+  {
+    "id": "my-account-window",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เมนูที่รูปและชื่อ กับหน้าต่าง \"บัญชีของฉัน\"",
+      "กดรูปและชื่อที่หน้าแรกเพื่อเปิดเมนู โปรไฟล์ บัญชีของฉัน ออกจากระบบ ในบัญชีของฉันดูและผูกเพิ่มหรือยกเลิกบัญชีที่ผูกไว้ ดูวิธีเปลี่ยนอีเมล และลงชื่อออกทุกอุปกรณ์"
+    ],
+    "en": [
+      "A menu on your picture and name, and a My account window",
+      "Tap your picture and name on the home page for a menu: Profile, My account, Sign out. My account shows the accounts you linked, lets you link or unlink them, explains how to change your email, and signs out every device."
     ]
   },
   {
@@ -33,6 +46,19 @@
     "en": [
       "Chat pictures and files notify in words, and each new message alerts",
       "A picture or file sent to a chat room now notifies people who are away, saying Sent a picture or Sent a file instead of the file name. The next message in the same chat alerts again instead of swapping silently."
+    ]
+  },
+  {
+    "id": "pack-trees",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ต้นไม้ชุดใหม่หลายสิบแบบในแผงแต่งบ้าน",
+      "ต้นไม้โอ๊ก เบิร์ช สน และต้นผลไม้ ปลูกแล้วโตทีละวัน หรือเลือกขนาดเองได้ พร้อมต้นไม้ป่า ต้นปาล์ม และต้นไม้แห้งให้วางตกแต่งอีกกว่าร้อยแบบ"
+    ],
+    "en": [
+      "Dozens of new trees in the decorate panel",
+      "Oak, birch, pine and fruit trees grow a stage a day, or pick a size yourself. Over a hundred more forest trees, palms and bare trees are there to place."
     ]
   },
   {
@@ -62,6 +88,19 @@
     ]
   },
   {
+    "id": "call-notices",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "มีคนโทรหา เรียก หรือชวน ก็แจ้งเตือนแม้แท็บอยู่ข้างหลัง",
+      "สายเรียกดังจนกว่าคุณจะตอบหรืออีกฝั่งวาง กดปิดเสียงเรียกได้โดยไม่ปฏิเสธ ถ้ารับไม่ทันมีปุ่มโทรกลับ ตั้งแยกได้ในหน้าตั้งค่าแจ้งเตือน: เรียกและโทรหาฉัน กับชวนเล่นเกมและชวนเข้าวง"
+    ],
+    "en": [
+      "Calls, pokes and invitations notify you behind another tab",
+      "A call rings until you answer or the caller hangs up, and you can silence it without declining. A call you missed offers to call back. Two new switches in notification settings: calls to me, and game and group invitations."
+    ]
+  },
+  {
     "id": "standup-folded-strip",
     "day": null,
     "kind": "improved",
@@ -72,6 +111,19 @@
     "en": [
       "The standup queue stays visible when the meeting panel is folded",
       "A small strip shows the speaker's picture and name, their place in the queue, the time with a thin timer bar, and turns red when time runs over. Tap Next person right there. Skip for now and End standup are in the three-dot menu."
+    ]
+  },
+  {
+    "id": "call-notices-push",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "โทรหาหรือเรียกก็แจ้งเตือนแม้พับแอป",
+      "ถ้าเปิดแจ้งเตือนไว้ การโทรหา เรียก เคาะประตู และคำชวน จะเด้งที่เครื่องแม้แท็บอยู่ข้างหลังหรือพับแอปแล้ว ถ้าผู้โทรวางสายก่อนจะเปลี่ยนเป็นสายที่ไม่ได้รับ"
+    ],
+    "en": [
+      "Calls and pokes reach you with the app folded away",
+      "With notifications on, calls, pokes, knocks and invitations show on your device even when the tab is behind or the app is folded. A call hung up first turns into a missed call."
     ]
   },
   {
@@ -111,6 +163,19 @@
     ]
   },
   {
+    "id": "farmhouse-theme",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ธีมบ้านไร่: ห้องพร้อมใช้ 6 แบบ และสร้างทั้งบ้าน",
+      "เลือก สร้างห้อง แล้ว ห้องพร้อมใช้ จะมีห้องนั่งเล่น ครัว ห้องน้ำ ห้องทำงาน ห้องประชุม และห้องส่วนตัวแบบบ้านไร่ บ้านรุ่นใหม่เลือกแผน บ้านไร่ เพื่อสร้างทั้งหกห้องพร้อมทางเดินและลานหน้าบ้านใต้บ้านเดิมได้ในครั้งเดียว"
+    ],
+    "en": [
+      "Farmhouse theme: six ready-made rooms and a whole house",
+      "In Build room, Ready-made rooms now has a farmhouse living room, kitchen, bathroom, office, meeting room and private room. Newer houses can also pick the farmhouse plan to add all six, hallways and a front yard below the house."
+    ]
+  },
+  {
     "id": "more-menu-fits-screen",
     "day": null,
     "kind": "improved",
@@ -134,6 +199,19 @@
     "en": [
       "Pictures in the viewer always fit the screen",
       "Large pictures from the chat used to run past the edge of the window and lose their bottom part. They are now scaled down to fit the space under the top bar on desktop and phone, tall and wide pictures are not cropped, and small ones are not enlarged beyond their real size."
+    ]
+  },
+  {
+    "id": "meeting-speaker-evidence",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ตรวจคำพูดแยกตามผู้พูดก่อนส่งสรุปประชุมไป Slack",
+      "เมื่อเปิดถอดเสียง คุณอ่านและดาวน์โหลดข้อความพร้อมเวลาได้ เจ้าของบ้านเลือกช่วงประชุมและให้ AI ช่วยแยกงานที่ทำ เสร็จแล้ว ค้างอยู่ งานถัดไป และสิ่งที่ต้องการให้ช่วยได้ ตรวจทานกับคำพูดต้นทางก่อนกดส่งไป Slack"
+    ],
+    "en": [
+      "Review speaker quotes before sharing a meeting summary in Slack",
+      "When transcription is on, read or download time-stamped text. House owners can choose a meeting window and ask AI to group work, completed tasks, open items, next steps and requests for help by speaker. Check the quotes before sending the draft to Slack."
     ]
   },
   {

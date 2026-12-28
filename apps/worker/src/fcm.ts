@@ -110,7 +110,10 @@ export async function fcmData(env: Env, payload: PushPayload): Promise<Record<st
   const open = !payload.private && payload.tag.endsWith(':test');
   const tag = (await sign(env.SESSION_SECRET, `fcm-tag:${payload.tag}`)).slice(0, 22);
   return {
-    title: payload.title,
+    // never a person's name: a call or invitation carries a title without one
+    title: payload.safeTitle ?? payload.title,
+    ...(payload.live && { live: '1' }),
+    ...(payload.wait && { call: '1' }),
     body: open ? payload.body : FCM_BODY,
     tag,
     url: payload.private ? payload.url.split('?', 1)[0]! : payload.url,
