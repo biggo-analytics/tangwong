@@ -97,7 +97,7 @@ opentelemetry-semantic-conventions==0.67b2
 overrides==7.7.0
 packaging==24.2
 pandas==3.1.2
-pillow==13.0.0
+pillow @ https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz#sha256=df52016021bf423b62e56a09d5feb303d3ff429c320df4b2dbe7dff6bff25e05
 platformdirs==4.16.0
 pooch==1.9.0
 portalocker==4.5.0
