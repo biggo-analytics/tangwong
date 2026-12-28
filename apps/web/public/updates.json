@@ -1,5 +1,18 @@
 [
   {
+    "id": "leave-match-mockup",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "หน้าฟอร์มลาเรียบง่ายขึ้น ตรงกับแบบที่ออกไว้",
+      "กฎวันลาเป็นตารางสั้น กดแถวเพื่อกางรายละเอียด ฟอร์มขอลาบอกชื่อผู้อนุมัติและเหตุผลที่ส่งไม่ได้ ปุ่มบันทึกและส่งบอกว่ากำลังทำและสำเร็จหรือไม่ ป้ายใหม่ ต้องยื่นก่อนวันลา อธิบายชัดขึ้น ทีมมีหัวหน้าได้หลายคน"
+    ],
+    "en": [
+      "A simpler leave form that matches the design",
+      "Leave rules are a short table; tap a row for details. The request form names the approver and says why it cannot be sent. Save and send buttons show progress and result. The new \"File before the leave\" label is clearer. A team can have several heads."
+    ]
+  },
+  {
     "id": "share-pen-button-light",
     "day": null,
     "kind": "fixed",
