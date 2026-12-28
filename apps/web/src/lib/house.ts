@@ -581,7 +581,7 @@ export class HouseSession {
   /** Someone I poked answered "เดี๋ยวก่อน". */
   onPokeReply?: (from: number, ack?: boolean) => void;
   /** My poke was refused: `poke_wait` (seconds left in `reason`) or `no_target` (not here any more). */
-  onPokeError?: (code: 'poke_wait' | 'no_target', reason?: string) => void;
+  onPokeError?: (code: 'poke_wait' | 'talk_wait' | 'no_target', reason?: string) => void;
   /** Something happened to one of my chip loans (it is in the notices already). */
   onLoan?: (n: LoanNotice) => void;
   /** One-to-one talk messages from someone (ask, yes, no, end). */
@@ -1984,7 +1984,8 @@ export class HouseSession {
         if (m.code.startsWith('lv_')) this.lvError.value = { code: m.code, n: Date.now() };
         if (m.code === 'too_many_reminds') toast('ตั้งเตือนครบ 50 รายการแล้ว ยกเลิกรายการเก่าที่กระดิ่ง', 3500);
         if (m.code === 'bad_remind_time') toast('เลือกเวลาในอนาคตไม่เกิน 30 วัน', 3500);
-        if (m.code === 'poke_wait' || m.code === 'no_target') this.onPokeError?.(m.code, m.reason);
+        if (m.code === 'poke_wait' || m.code === 'talk_wait' || m.code === 'no_target')
+          this.onPokeError?.(m.code, m.reason);
         if (m.code === 'invite_wait' || m.code === 'no_target' || m.code === 'no_table')
           this.onInviteError?.(m.code, m.reason);
         if (m.code === 'dnd') this.onDndRefused?.(Number(m.reason) || 0);

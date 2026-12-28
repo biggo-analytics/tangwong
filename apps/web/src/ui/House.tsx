@@ -1263,7 +1263,10 @@ function HouseShell({ view }: { view: HouseView }) {
     };
     house.onDndRefused = (until) => toast(until ? `${dndNote(until)} ข้อความยังฝากไว้ในแชทได้` : 'เขาห้ามรบกวนอยู่');
     house.onPokeError = (code, reason) => {
-      if (code === 'poke_wait') toast(`เรียกได้อีกครั้งใน ${Number(reason) || 30} วินาที`);
+      if (code === 'talk_wait') {
+        asking.value = 0;
+        toast('ชวนซ้ำเร็วไป รอสักครู่แล้วลองใหม่');
+      } else if (code === 'poke_wait') toast(`เรียกได้อีกครั้งใน ${Number(reason) || 30} วินาที`);
       else if (Date.now() - pokeLast.current < 3000) toast('เรียกไม่ได้ เขาไม่ได้อยู่ในบ้านตอนนี้');
     };
     return () => {

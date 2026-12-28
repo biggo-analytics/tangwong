@@ -131,16 +131,37 @@ self.addEventListener('push', (event) => {
   const url = notificationPath(msg.url);
   // The house filters muted categories before sending. Every delivered push must stay visible on iOS.
   const hidden = msg.private === true;
-  event.waitUntil(
-    self.registration.showNotification(hidden ? 'ตั้งวง' : text(msg.title, 'ตั้งวง'), {
+  const tag = text(msg.tag, undefined);
+  const wait = msg.wait === true;
+  const show = async () => {
+    // A call or invitation is already on a house window that is on screen. Safari must show every push.
+    if (msg.live === true && !apple() && (await onScreen(url))) return;
+    // Ring again only when this replaces something that had stopped waiting (a missed call).
+    const ring = wait && tag && (await self.registration.getNotifications({ tag })).some((n) => !n.data?.wait);
+    await self.registration.showNotification(hidden ? 'ตั้งวง' : text(msg.title, 'ตั้งวง'), {
       body: hidden ? 'มีการแจ้งเตือนใหม่' : text(msg.body, 'มีความเคลื่อนไหวในบ้าน'),
-      tag: text(msg.tag, undefined),
+      tag,
       icon: '/icons/icon-192.png',
       lang: 'th',
-      data: { url },
-    }),
-  );
+      data: { url, ...(wait && { wait }) },
+      ...(ring && { renotify: true }),
+      ...(wait && !/Android|iPhone|iPad/.test(self.navigator?.userAgent ?? '') && { requireInteraction: true }),
+    });
+  };
+  event.waitUntil(show());
 });
+
+function apple() {
+  const ua = self.navigator?.userAgent ?? '';
+  return /iPhone|iPad/.test(ua) || (/Safari\//.test(ua) && !/Chrome|Chromium|Android|Edg/.test(ua));
+}
+
+/** A window of this house that is visible right now. */
+async function onScreen(url) {
+  const path = new URL(url, self.location.origin).pathname;
+  const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  return wins.some((w) => w.visibilityState === 'visible' && new URL(w.url).pathname === path);
+}
 
 // Device-only media reminders for browsers without the window Notification constructor.
 // The browser supplies the client id. The message never needs a house path or account id.

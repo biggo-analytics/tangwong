@@ -1121,6 +1121,8 @@ export type SpaceClientInput = v.InferInput<typeof SpaceClientSchema>;
 
 /** Least time between two pokes from one person to the same target (the server enforces it). */
 export const POKE_GAP_MS = 30_000;
+/** One person may ask the same other for a private talk, or knock on their whisper room, this often. */
+export const TALK_GAP_MS = 5_000;
 
 /** Least time between two game invitations from one person to the same target (the server enforces it). */
 export const INVITE_GAP_MS = 5_000;

@@ -80,4 +80,34 @@ export interface PushPayload {
   tag: string;
   /** Where a tap opens, a path on this site (`/h/<house id>`). */
   url: string;
+  /** An open page shows this itself (a call, a knock, an invitation): a window on screen needs no notification. */
+  live?: true;
+  /** A call or knock that is still waiting: it stays on a desktop's screen, and Android rings it louder. */
+  wait?: true;
+  /** A title without any name, for the carrier that reads titles (Google, for the Android app). */
+  safeTitle?: string;
 }
+
+/** What one person wants of another right now. */
+export type CallWhat = 'talk' | 'poke' | 'knock' | 'room-knock' | 'meet-knock' | 'missed' | 'game' | 'group';
+
+const CALL_TEXT: Record<CallWhat, (name: string, house: string, clock: string) => [string, string]> = {
+  talk: (n, h) => [`${n} · โทรหาคุณ`, `ชวนคุยส่วนตัว ที่ ${h} แตะเพื่อรับสาย`],
+  poke: (n, h) => [`${n} · เรียกคุณ`, `อยากให้ไปคุยด้วยที่ ${h}`],
+  knock: (n) => [`${n} · เคาะประตู`, 'รออยู่หน้าห้องกระซิบ รอคุณเปิดให้'],
+  'room-knock': (n) => [`${n} · เคาะประตู`, 'รออยู่หน้าห้องของคุณ รอคุณเปิดให้'],
+  'meet-knock': (n) => [`${n} · เคาะประตู`, 'รออยู่หน้าห้องประชุม รอคุณเปิดให้'],
+  missed: (n, h, at) => [`สายที่ไม่ได้รับจาก${n}`, `โทรหาคุณเมื่อ ${at} แตะเพื่อกลับไปที่ ${h}`],
+  game: (n, h) => [`${n} · ชวนเล่นเกม`, `แตะเพื่อตอบคำชวนที่ ${h}`],
+  group: (n, h) => [`${n} · ชวนคุยกลุ่ม`, `แตะเพื่อตอบคำชวนที่ ${h}`],
+};
+
+/** The title and text of the notification, the same from the page and from the house's push. */
+export const callText = (what: CallWhat, name: string, house: string, clock: string) =>
+  CALL_TEXT[what](name, house, clock);
+
+const invite = (what: CallWhat) => what === 'game' || what === 'group';
+/** Still waiting for an answer. */
+export const callWaits = (what: CallWhat) => !invite(what) && what !== 'missed';
+/** One person's calls (`c`) or invitations (`i`): the end of the notification tag, so a newer one replaces it. */
+export const callKey = (what: CallWhat, uid: string) => `${invite(what) ? 'i' : 'c'}:${uid}`;

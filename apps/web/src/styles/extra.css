@@ -3300,9 +3300,10 @@ form.danger .btn {
 }
 .callcard .lpill span small {
   display: block;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ink-2);
+  margin-top: 14px;
+  font-size: 16px;
+  font-weight: 600;
+  color: inherit;
 }
 .callcard .lpill .btn.primary {
   background: var(--leaf-deep, #1a7f43);

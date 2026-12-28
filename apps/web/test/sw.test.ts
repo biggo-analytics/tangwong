@@ -52,7 +52,12 @@ function worker(tabs: string[] = [], opening?: Promise<void>) {
       getNotifications: async () => shown.map(({ options: { tag } }) => ({ tag, close: () => closedTags.push(tag!) })),
     },
     clients: {
-      matchAll: async () => tabs.map((url) => ({ url, focus: async () => focused.push(url) })),
+      matchAll: async () =>
+        tabs.map((url) => ({
+          url,
+          visibilityState: url.endsWith('#seen') ? 'visible' : 'hidden',
+          focus: async () => focused.push(url),
+        })),
       get: async (id: string) => {
         const url = tabs[Number(id)];
         return url && { focus: async () => focused.push(url) };
@@ -336,5 +341,33 @@ it('keeps private pushes visible without disclosing a house or preview on the lo
   expect(w.shown[0]).toMatchObject({
     title: 'ตั้งวง',
     options: { body: 'มีการแจ้งเตือนใหม่', data: { url: '/h/abcdefghij' } },
+  });
+});
+
+describe('service worker: a call pushed while the house is connected', () => {
+  const push = JSON.stringify({
+    v: 1,
+    title: 'ตุ่น · โทรหาคุณ',
+    body: 'x',
+    tag: 'abc:c:u1',
+    url: '/h/abcdefghij',
+    live: true,
+    wait: true,
+  });
+
+  it('shows nothing when a window of that house is on screen', async () => {
+    const w = worker([`${ORIGIN}/h/abcdefghij#seen`]);
+    await w.push(push);
+    expect(w.shown).toEqual([]);
+  });
+
+  it('shows it when the tab is behind, keeps it on a desktop, and rings again only over one that stopped waiting', async () => {
+    const w = worker([`${ORIGIN}/h/abcdefghij`]);
+    await w.push(push);
+    expect(w.shown[0]!.options).toMatchObject({ requireInteraction: true, data: { wait: true } });
+    expect(w.shown[0]!.options).not.toHaveProperty('renotify');
+    // the stand-in's earlier notification carries no `wait`: like a missed call being replaced
+    await w.push(push);
+    expect(w.shown[1]!.options).toMatchObject({ renotify: true });
   });
 });
