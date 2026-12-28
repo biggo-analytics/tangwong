@@ -1,5 +1,18 @@
 [
   {
+    "id": "open-tab-chat-notice",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "เปิดหน้าอื่นอยู่ก็เห็นแจ้งเตือนข้อความใหม่",
+      "ถ้าเปิดบ้านทิ้งไว้แล้วสลับไปแท็บหรือแอปอื่น เมื่อมีข้อความเข้ามาเคยได้ยินแต่เสียง ตอนนี้จะมีแจ้งเตือนของเครื่องขึ้นด้วย สำหรับบ้านที่เปิดการแจ้งเตือนไว้ และเป็นไปตามประเภทที่คุณเลือกรับ"
+    ],
+    "en": [
+      "New messages now notify you while the house is in the background",
+      "With the house left open behind another tab or app, a new message only made a sound. It now also shows a system notification, for houses where you turned notifications on, following the kinds you chose."
+    ]
+  },
+  {
     "id": "share-pen-button-light",
     "day": null,
     "kind": "fixed",
