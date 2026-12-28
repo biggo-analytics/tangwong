@@ -1,5 +1,18 @@
 [
   {
+    "id": "windows-app-call-notice",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แอป Windows กะพริบเตือนเมื่อมีคนโทรหา",
+      "ในแอปตั้งวงบน Windows รุ่นใหม่ เมื่อมีคนโทรหา เรียก หรือเคาะประตูตอนคุณใช้แอปอื่นอยู่ หน้าต่างตั้งวงจะขึ้นมาข้างหน้าถ้าระบบอนุญาต ไม่อย่างนั้นไอคอนที่แถบงานจะกะพริบและขึ้นแจ้งเตือนมุมจอ"
+    ],
+    "en": [
+      "The Windows app flashes when someone calls",
+      "In the new TangWong Windows app, a call, poke or knock while you use another app brings the window forward when Windows allows it. Otherwise the taskbar icon flashes and a notification appears."
+    ]
+  },
+  {
     "id": "chat-notice-picture-words",
     "day": null,
     "kind": "fixed",
