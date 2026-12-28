@@ -125,6 +125,7 @@ import {
   type LoanNotice,
   type Look,
   LookSchema,
+  type LvStatus,
   loanText,
   MAX_CHANNELS,
   MAX_DECOR,
@@ -289,7 +290,7 @@ import * as v from 'valibot';
 import { officeFrames, voteIndex } from './activity-rust';
 import { attachmentPage } from './attachment-page';
 import { sign } from './auth';
-import { nextDaily } from './bangkok';
+import { BANGKOK, nextDaily } from './bangkok';
 import { fcmOn, sendFcm } from './fcm';
 import { furnitureLinks, restoreSpots } from './furniture-rust';
 import {
@@ -322,6 +323,7 @@ import {
   tilesNotCovered,
   toggleDoor,
 } from './layout-rust';
+import { LeaveForms, type LeaveMsg } from './leave';
 import { lineBotEnabled, linePush, whenText } from './line';
 import { meetingMembers, workerMeeting } from './meeting-rust';
 import {
@@ -458,6 +460,8 @@ import { dailyItems, eraseWork, expireWork, releaseWork, runWork, workDeadline }
 import { DOWN, searchEnabled, searchVideos } from './youtube';
 
 interface Peer extends PeerInfo, SocketCounters {
+  /** This socket asked for the leave view and hears about changes (ADR 0043). */
+  lv?: boolean;
   /** Task boards this socket has open, and the card whose detail it shows (ADR 0038). */
   tkb?: number[];
   tkc?: number;
@@ -645,7 +649,7 @@ const toDecor = (r: DecorRow): Decor => ({
   by: r.by,
   at: r.at,
 });
-type ChatRow = Omit<ChatMsg, 'file' | 'ch' | 'rx' | 'parent' | 'also' | 'th' | 'to' | 'gh'> & {
+type ChatRow = Omit<ChatMsg, 'file' | 'ch' | 'rx' | 'parent' | 'also' | 'th' | 'to' | 'gh' | 'lv'> & {
   file: string | null;
   ch?: number;
   parent?: number | null;
@@ -698,6 +702,7 @@ type MeetMsg = Extract<SpaceClientMsg, { t: `mt.${string}` }>;
 const isMeetMsg = (m: SpaceClientMsg): m is MeetMsg => m.t.startsWith('mt.');
 type MusicMsg = Extract<SpaceClientMsg, { t: `music.${string}` }>;
 const isTaskMsg = (m: SpaceClientMsg): m is TaskMsg => m.t.startsWith('tk.');
+const isLeaveMsg = (m: SpaceClientMsg): m is LeaveMsg => m.t === 'lv';
 const isMusicMsg = (m: SpaceClientMsg): m is MusicMsg => m.t.startsWith('music.');
 type LayoutMsg = Extract<
   SpaceClientMsg,
@@ -910,6 +915,82 @@ export class SpaceDO extends DurableObject<Env> {
       filesCopied: () => this.ctx.waitUntil(Promise.resolve().then(() => this.drainTaskFiles())),
     });
     return this.taskBoards;
+  }
+
+  private leaveForms?: LeaveForms;
+
+  /** The leave requests (ADR 0043): created on first use, talks to this house only through this small host. */
+  private leave(): LeaveForms {
+    if (this.leaveForms) return this.leaveForms;
+    const member = (uid: string) => {
+      const row = this.memberRow(uid);
+      return row && !row.banned ? { name: row.name } : undefined;
+    };
+    this.leaveForms = new LeaveForms({
+      sql: this.sql,
+      tx: (fn) => this.ctx.storage.transactionSync(fn),
+      now: () => Date.now(),
+      today: () => new Date(Date.now() + BANGKOK).toISOString().slice(0, 10),
+      member,
+      ownerUid: () => this.sql.exec<{ uid: string }>("SELECT uid FROM members WHERE role = 'owner' LIMIT 1").one().uid,
+      perms: (uid) => this.permsOfUid(uid),
+      rolePerms: (id) => this.roleDefs().find((r) => r.id === id)?.perms,
+      roleHolders: (id) =>
+        this.sql
+          .exec<MemberRow>('SELECT * FROM members WHERE banned = 0')
+          .toArray()
+          .filter((r) => this.roleIds(r).includes(id))
+          .map((r) => r.uid),
+      peers: () => this.peers().map(({ ws, p }) => ({ ws, uid: p.uid, ...(p.lv ? { lv: true } : {}) })),
+      subscribe: (ws) => {
+        const p = ws.deserializeAttachment() as Peer;
+        p.lv = true;
+        ws.serializeAttachment(p);
+      },
+      send: (ws, msg) => this.send(ws, msg),
+      push: (uids, actor, key, body) => this.queuePush(uids, actor, this.pushPayload(key, body), PUSH_TTL_CHAT_S),
+      roomOk: (ch, uid) => {
+        const room = this.channel(ch);
+        return !!room && !room.group && (uid === undefined || this.canRead(room, uid));
+      },
+      card: (ch, chat, text, card, at) => {
+        const room = this.channel(ch);
+        if (!room) return chat ?? 0;
+        if (chat !== null) {
+          this.sql.exec('UPDATE chat SET text = ? WHERE id = ?', text, chat);
+          const old = this.sql.exec<{ at: number }>('SELECT at FROM chat WHERE id = ?', chat).toArray()[0];
+          const msg: ChatMsg = {
+            id: chat,
+            uid: 'sys:leave',
+            name: 'ลางาน',
+            text,
+            scope: 'all',
+            at: old?.at ?? at,
+            ch,
+            lv: card,
+          };
+          this.tellChannel(room, { v: 1, t: 'lv.card', msg });
+          return chat;
+        }
+        const id = this.sql
+          .exec<{ id: number }>(
+            "INSERT INTO chat(uid, name, text, scope, at, ch) VALUES ('sys:leave', 'ลางาน', ?, 'all', ?, ?) RETURNING id",
+            text,
+            at,
+            ch,
+          )
+          .one().id;
+        const msg: ChatMsg = { id, uid: 'sys:leave', name: 'ลางาน', text, scope: 'all', at, ch, lv: card };
+        this.tellChannel(room, { v: 1, t: 'chat', msg });
+        return id;
+      },
+      cardGone: (ch, chat) => {
+        const room = this.channel(ch);
+        this.sql.exec("DELETE FROM chat WHERE id = ? AND uid = 'sys:leave'", chat);
+        if (room) this.tellChannel(room, { v: 1, t: 'msg.gone', ch, id: chat });
+      },
+    });
+    return this.leaveForms;
   }
 
   // ---------- task attachments (ADR 0041), RPC from the Worker ----------
@@ -1430,6 +1511,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.clearJournal(target);
     this.eraseActivities(target);
     this.tasks().leave(target, victim.name);
+    this.leave().gone(target);
     if (this.ctx.storage.transactionSync(() => releaseWork(this.sql, target)))
       this.broadcast({ v: 1, t: 'work.changed' });
     // someone who left (or was removed) is no longer notified by this house
@@ -1466,6 +1548,7 @@ export class SpaceDO extends DurableObject<Env> {
   private eraseContent(uid: string) {
     this.memberLimiter.forget(uid);
     this.tasks().erase(uid);
+    this.leave().gone(uid);
     this.revokeTeamAccess(uid, true);
     this.dropDeskNotes('uid = ?', uid);
     this.ctx.storage.transactionSync(() => {
@@ -7655,9 +7738,16 @@ export class SpaceDO extends DurableObject<Env> {
             .exec<{ repo: string; card: string }>('SELECT repo, card FROM gh_chat_cards WHERE chat = ?', r.id)
             .toArray()[0]
         : undefined;
+    const lv =
+      r.uid === 'sys:leave'
+        ? this.sql
+            .exec<{ id: number; status: LvStatus }>('SELECT id, status FROM lv_reqs WHERE chat = ?', r.id)
+            .toArray()[0]
+        : undefined;
     return {
       ...m,
       ...(card ? { vote: card.vote } : {}),
+      ...(lv ? { lv: { id: lv.id, status: lv.status } } : {}),
       ...(gh ? { gh: { repo: gh.repo, card: JSON.parse(gh.card) as FeedCard } } : {}),
       ...(file ? { file: JSON.parse(file) as SharedFile } : {}),
       ...(parent ? { parent, ...(also ? { also: true } : {}) } : {}),
@@ -9611,6 +9701,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (m.t === 'net') return this.netReport(ws, me, m, now);
     if (m.t === 'work') return this.workMessage(ws, me, m, now);
     if (isTaskMsg(m)) return this.tasks().handle(ws, me.uid, m);
+    if (isLeaveMsg(m)) return this.leave().handle(ws, me.uid, m);
     this.feature(me.uid, FEATURES[m.t] ?? (isLayoutMsg(m) ? 'build' : undefined), now);
     if (isMeetMsg(m)) return this.meetMessage(ws, me, m);
     if (isLayoutMsg(m)) return this.layoutMessage(ws, me, m, now);

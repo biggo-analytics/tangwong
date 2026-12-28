@@ -119,6 +119,7 @@ const Subscription = lazyOf(() => import('./Subscription').then((m) => m.Subscri
 import { parseTaskParam } from './tasks/link';
 
 const TaskBoards = lazyOf(() => import('./tasks/TaskBoards').then((m) => m.TaskBoards));
+const LeaveForms = lazyOf(() => import('./LeaveForms').then((m) => m.LeaveForms));
 const FestivalPanel = lazyOf(() => import('./FestivalPanel').then((m) => m.FestivalPanel));
 const Activities = lazyOf(() => import('./Activities').then((m) => m.Activities));
 const GameGallery = lazyScreen(
@@ -179,6 +180,7 @@ type ModalName =
   | 'league'
   | 'board'
   | 'tasks'
+  | 'leave'
   | 'invite'
   | 'members'
   | 'journal'
@@ -488,6 +490,9 @@ function HouseShell({ view }: { view: HouseView }) {
   /** The rules sheet of the table we sit at. */
   const rulesOpen = useSignal(false);
   const modal = useSignal<ModalName>(null);
+  // the leave form (ADR 0043): in the “อื่น ๆ” menu and as /ลา once the house uses it (or for who may set it up)
+  const leaveBadge = house.lvBadge.value;
+  const leaveOn = leaveBadge.on || house.can('forms');
   const activityTab = useSignal('');
   const panelSwitched = useRef(false);
   const openActivity = (tab: string) => {
@@ -3213,6 +3218,7 @@ function HouseShell({ view }: { view: HouseView }) {
               house.chatOpen = false;
             }}
             onSent={(text) => worldRef.current?.say(text.slice(0, 60))}
+            onLeave={leaveOn ? () => (modal.value = 'leave') : undefined}
           />
         )}
         {pop.value === 'emote' && (
@@ -3347,6 +3353,17 @@ function HouseShell({ view }: { view: HouseView }) {
                 pop.value = null;
               }}
             />
+            {leaveOn && (
+              <MoreRow
+                icon="calendar"
+                title="ฟอร์มและคำขอ"
+                hint={leaveBadge.wait ? `ขอลา · รออนุมัติ ${leaveBadge.wait}` : 'ขอลา · คำขอของฉัน'}
+                onClick={() => {
+                  modal.value = 'leave';
+                  pop.value = null;
+                }}
+              />
+            )}
             <MoreRow
               icon="friends"
               title="สมาชิกและสิทธิ์"
@@ -3537,6 +3554,7 @@ function HouseShell({ view }: { view: HouseView }) {
             house={house}
             onClose={() => (pop.value = null)}
             onGo={goNotice}
+            onLeave={() => (modal.value = 'leave')}
             nameOf={(uid) => members.value.find((m) => m.uid === uid)?.name}
             away={
               awayCard.value?.house === house.id
@@ -3659,6 +3677,7 @@ function HouseShell({ view }: { view: HouseView }) {
             >
               <Icon name="more" />
               <small>อื่น ๆ</small>
+              {leaveBadge.wait + leaveBadge.news > 0 && <i class="nbadge">{leaveBadge.wait + leaveBadge.news}</i>}
             </button>
           </div>
         )}
@@ -3822,6 +3841,9 @@ function HouseShell({ view }: { view: HouseView }) {
             onClose={() => (modal.value = null)}
           />
         </TableContext.Provider>
+        {modal.value === 'leave' && (
+          <LeaveForms house={house} members={members.value} onClose={() => (modal.value = null)} />
+        )}
         {modal.value === 'tasks' && (
           <TaskBoards open onClose={() => (modal.value = null)} house={house} members={members.value} />
         )}

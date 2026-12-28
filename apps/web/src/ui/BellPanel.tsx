@@ -1,3 +1,4 @@
+import type { LvNotice } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import {
@@ -24,6 +25,14 @@ const FILTERS: [NoticeFilter, string][] = [
 ];
 
 /** The icon and the tile colour of each kind of notice. */
+const LV_LOOK: Record<LvNotice['kind'], [icon: string, tone: string]> = {
+  wait: ['clock', 'peach'],
+  ok: ['check', 'mint'],
+  no: ['close', 'peach'],
+  cancelled: ['close', 'sky'],
+  auto: ['calendar', 'sky'],
+};
+
 const LOOK: Record<NoticeKind, [icon: string, tone: string]> = {
   dm: ['chat', 'sky'],
   room: ['chat', 'sky'],
@@ -53,6 +62,8 @@ function noticeLines(n: Notice): [string, string] {
 export function BellPanel(props: {
   house: HouseSession;
   onGo: (t: NoticeTarget) => void;
+  /** A leave notice opens the leave window. */
+  onLeave?: () => void;
   onClose: () => void;
   /** The "ระหว่างที่คุณไม่อยู่" card of this visit, when there is one: a line at the top opens it again. */
   away?: { count: number; since: string } | null;
@@ -60,7 +71,7 @@ export function BellPanel(props: {
   /** A member's name by id, for task notices (the server sends ids only). */
   nameOf?: (uid: string) => string | undefined;
 }) {
-  const { house, onGo, onClose, away, onAway, nameOf } = props;
+  const { house, onGo, onLeave, onClose, away, onAway, nameOf } = props;
   const [settings, setSettings] = useState(false);
   const [reminders, setReminders] = useState(false);
   const [filter, setFilter] = useState<NoticeFilter>('all');
@@ -68,6 +79,9 @@ export function BellPanel(props: {
   const unread = house.unseen.value;
   const tk = house.tasks.notices.value;
   const boards = house.tasks.boards.value;
+  const lv = house.lvNotices.value;
+  const freshLv = useRef(new Set<number>());
+  for (const n of lv.items) if (!n.read) freshLv.current.add(n.id);
   // the same for the server's task notices: they keep their dot until the bell is closed
   const freshTk = useRef(new Set<number>());
   for (const n of tk.items) if (!n.read) freshTk.current.add(n.id);
@@ -82,15 +96,25 @@ export function BellPanel(props: {
     house.tasks.loadNotices();
   }, []);
   useEffect(() => {
+    if (lv.unread && !settings) house.send({ t: 'lv', action: { op: 'read' } });
+  }, [lv.unread, settings]);
+  useEffect(() => {
     if (tk.unread && !settings) house.tasks.markRead();
   }, [tk.unread, settings]);
   const now = Date.now();
-  type Row = { key: string; at: number; local?: Notice; task?: (typeof tk.items)[number] };
+  type Row = {
+    key: string;
+    at: number;
+    local?: Notice;
+    task?: (typeof tk.items)[number];
+    leave?: (typeof lv.items)[number];
+  };
   const rows: Row[] = [
     ...all.filter((n) => noticeInFilter(n, filter)).map((n): Row => ({ key: `n${n.id}`, at: n.at, local: n })),
     ...(filter === 'all' || filter === 'task'
       ? tk.items.map((n): Row => ({ key: `t${n.id}`, at: n.at, task: n }))
       : []),
+    ...(filter === 'all' ? lv.items.map((n): Row => ({ key: `l${n.id}`, at: n.at, leave: n })) : []),
   ].sort((a, b) => b.at - a.at);
   const openTask = (n: (typeof tk.items)[number]) => {
     if (!n.read) house.tasks.markRead([n.id]);
@@ -168,11 +192,16 @@ export function BellPanel(props: {
         <button
           type="button"
           class="bp-read"
-          disabled={!all.some((n) => fresh.current.has(n.id)) && !tk.items.some((n) => freshTk.current.has(n.id))}
+          disabled={
+            !all.some((n) => fresh.current.has(n.id)) &&
+            !tk.items.some((n) => freshTk.current.has(n.id)) &&
+            !lv.items.some((n) => freshLv.current.has(n.id))
+          }
           onClick={() => {
             house.readNotices('all');
             fresh.current.clear();
             freshTk.current.clear();
+            freshLv.current.clear();
             redraw((x) => x + 1);
           }}
         >
@@ -225,18 +254,27 @@ export function BellPanel(props: {
           const head = d !== day;
           day = d;
           const t = r.task;
-          const [icon, tone] = t ? TASK_LOOK[t.kind] : LOOK[r.local!.kind];
-          const [title, sub] = t
-            ? taskNoticeLines(t, nameOf?.(t.actor), boards?.find((b) => b.id === t.board)?.name)
-            : noticeLines(r.local!);
-          const isNew = t ? freshTk.current.has(t.id) : fresh.current.has(r.local!.id);
+          const l = r.leave;
+          const [icon, tone] = l ? LV_LOOK[l.kind] : t ? TASK_LOOK[t.kind] : LOOK[r.local!.kind];
+          const [title, sub] = l
+            ? [l.text, '']
+            : t
+              ? taskNoticeLines(t, nameOf?.(t.actor), boards?.find((b) => b.id === t.board)?.name)
+              : noticeLines(r.local!);
+          const isNew = l ? freshLv.current.has(l.id) : t ? freshTk.current.has(t.id) : fresh.current.has(r.local!.id);
           return (
             <li key={r.key} class={head ? 'bp-first' : undefined}>
               {head && <h4>{d}</h4>}
               <button
                 type="button"
                 class={`bp-item${isNew ? ' new' : ''}`}
-                onClick={() => (t ? openTask(t) : open(r.local!))}
+                onClick={() => {
+                  if (l) {
+                    onClose();
+                    onLeave?.();
+                  } else if (t) openTask(t);
+                  else open(r.local!);
+                }}
               >
                 <span class={`bp-ic t-${tone}`}>
                   <Icon name={icon} />
@@ -252,7 +290,9 @@ export function BellPanel(props: {
           );
         })}
         {!rows.length && (
-          <li class="bp-empty">{all.length || tk.items.length ? 'ยังไม่มีการแจ้งเตือนประเภทนี้' : 'ยังไม่มีแจ้งเตือน'}</li>
+          <li class="bp-empty">
+            {all.length || tk.items.length || lv.items.length ? 'ยังไม่มีการแจ้งเตือนประเภทนี้' : 'ยังไม่มีแจ้งเตือน'}
+          </li>
         )}
       </ul>
     </div>

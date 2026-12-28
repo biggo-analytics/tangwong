@@ -44,6 +44,7 @@ import { RemindDialog, remindWhen } from './Remind';
 import { DmNotifyMenu, RoomNotifyMenu } from './RoomNotify';
 
 const VoteCard = lazyOf(() => import('./Votes').then((m) => m.VoteCard));
+const LeaveCardRow = lazyOf(() => import('./LeaveForms').then((m) => m.LeaveCardRow), null);
 const FeedCardRow = lazyOf(() => import('./GithubRooms').then((m) => m.FeedCardRow), null);
 const GithubRoomFeeds = lazyOf(() => import('./GithubRooms').then((m) => m.GithubRoomFeeds));
 
@@ -406,6 +407,7 @@ export function ChatPanel({
   staff,
   onClose,
   onSent,
+  onLeave,
 }: {
   house: HouseSession;
   /** Everyone in the house, for picking who sees a room and who to message. */
@@ -414,6 +416,8 @@ export function ChatPanel({
   staff: boolean;
   onClose: () => void;
   onSent: (t: string) => void;
+  /** The house uses the leave form: `/ลา` opens it. */
+  onLeave?: (() => void) | undefined;
 }) {
   const root = useRef<HTMLElement>(null);
   const [full, setFull] = useState(false);
@@ -832,6 +836,7 @@ export function ChatPanel({
 
   const stage = (list: FileList | File[] | null | undefined) => composerApi.current?.stage(list);
   const sendText = (t: string) => {
+    if (onLeave && t.trim() === '/ลา') return onLeave();
     if (sel?.k === 'dm') {
       house.send({ t: 'dm', to: sel.uid, text: t });
     } else if (sel?.k === 'room') {
@@ -1181,6 +1186,9 @@ export function ChatPanel({
     // a card from GitHub is never a person: no avatar, no menu
     const gh = (m as ChatMsg).gh;
     if (gh) return <FeedCardRow key={m.id} m={m} card={gh.card} repo={gh.repo} />;
+    // a leave card (ADR 0043) is the house speaking, like a GitHub card: no avatar, no menu
+    const lv = (m as ChatMsg).lv;
+    if (lv) return <LeaveCardRow key={m.id} at={m.at} text={m.text} status={lv.status} />;
     const name = m.name ?? nameOf(m.uid);
     const real = m.scope !== 'near';
     return (

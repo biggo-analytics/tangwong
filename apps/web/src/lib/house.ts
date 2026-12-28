@@ -38,6 +38,8 @@ import {
   isMeetRoomZone,
   type Layout,
   type LoanNotice,
+  type LvNotice,
+  type LvState,
   type MapVersion,
   MEETING_SPEECH_TTL_MS,
   type Move,
@@ -446,7 +448,9 @@ export class HouseSession {
     const allowed = new Set(this.channels.value.map((c) => c.id));
     return this.notices.value.filter((n) => n.target?.k !== 'conv' || !n.target.ch || allowed.has(n.target.ch));
   });
-  readonly unseen = computed(() => unreadCount(this.visibleNotices.value) + this.tasks.notices.value.unread);
+  readonly unseen = computed(
+    () => unreadCount(this.visibleNotices.value) + this.tasks.notices.value.unread + this.lvNotices.value.unread,
+  );
   /** Rooms left on their default put their messages in the bell too (a choice in the bell's settings). */
   readonly roomNotices = signal(readRoomNotices());
   readonly strokeRev = signal(0);
@@ -483,6 +487,12 @@ export class HouseSession {
   >({});
   /** What the house knows about its GitHub link (and, for a room asked about, that room's feeds): ADR 0040. */
   readonly gh = signal<GhState | null>(null);
+  /** Leave requests (ADR 0043): my view once the form was opened, and the entry button's small facts. */
+  readonly lv = signal<LvState | null>(null);
+  readonly lvBadge = signal<{ on: boolean; wait: number; news: number }>({ on: false, wait: 0, news: 0 });
+  readonly lvNotices = signal<{ items: LvNotice[]; unread: number }>({ items: [], unread: 0 });
+  /** The newest refusal of a leave action (`n` makes the same code count again). */
+  readonly lvError = signal<{ code: string; n: number } | null>(null);
   /** The chat rooms each meeting room shows GitHub cards from (ADR 0040). */
   readonly ghMeet = signal<Record<string, GhMeet>>({});
   readonly speechEnabled = signal(false);
@@ -1210,6 +1220,7 @@ export class HouseSession {
         }
         if (this.joined) this.tasks.reset();
         this.tasks.loadNotices();
+        this.send({ t: 'lv', action: { op: 'badge' } });
         this.joined = true;
         this.binPen = m.bin === true;
         dndUntil.value = m.dnd ?? 0;
@@ -1316,6 +1327,22 @@ export class HouseSession {
       case 'gh.state':
         this.gh.value = m.state;
         return;
+      case 'lv.state':
+        this.lv.value = m.state;
+        return;
+      case 'lv.badge':
+        this.lvBadge.value = m;
+        return;
+      case 'lv.notices':
+        this.lvNotices.value = m;
+        return;
+      case 'lv.card': {
+        // a leave card of a chat room is replaced in place where it already is
+        const { id, ch = 0 } = m.msg;
+        const have = this.roomChat.value[ch];
+        if (have) this.roomChat.value = { ...this.roomChat.value, [ch]: have.map((c) => (c.id === id ? m.msg : c)) };
+        return;
+      }
       case 'gh.meet':
         this.ghMeet.value = { ...this.ghMeet.value, [m.meet.room]: m.meet };
         return;
@@ -1934,6 +1961,7 @@ export class HouseSession {
       }
       case 'error':
         this.lastError.value = m.code;
+        if (m.code.startsWith('lv_')) this.lvError.value = { code: m.code, n: Date.now() };
         if (m.code === 'too_many_reminds') toast('ตั้งเตือนครบ 50 รายการแล้ว ยกเลิกรายการเก่าที่กระดิ่ง', 3500);
         if (m.code === 'bad_remind_time') toast('เลือกเวลาในอนาคตไม่เกิน 30 วัน', 3500);
         if (m.code === 'poke_wait' || m.code === 'no_target') this.onPokeError?.(m.code, m.reason);

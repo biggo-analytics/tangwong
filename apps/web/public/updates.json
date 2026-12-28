@@ -13,6 +13,19 @@
     ]
   },
   {
+    "id": "leave-requests",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ขอลางานในบ้านได้แล้ว",
+      "เปิดฟอร์มลาจากเมนู อื่น ๆ หรือพิมพ์ /ลา ขอลาเป็นวัน ครึ่งวัน หรือชั่วโมง ผู้อนุมัติอนุมัติหรือปฏิเสธพร้อมเหตุผล เจ้าของบ้านตั้งประเภทการลา สายอนุมัติและทีมได้"
+    ],
+    "en": [
+      "Ask for leave in the house",
+      "Open the leave form from the More menu or type /ลา. Ask for a day, half a day or some hours. Approvers accept or refuse with a reason. The owner sets leave types, approval steps and teams."
+    ]
+  },
+  {
     "id": "no-tap-highlight",
     "day": null,
     "kind": "fixed",
