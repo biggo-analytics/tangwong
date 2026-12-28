@@ -26,6 +26,13 @@ class Site(host: String) {
         return url.takeIf { uri.rawQuery?.let(deepLink::matches) != false }
     }
 
+    /** Where a tapped notification may go: a house page, optionally one room (`ch`) or note, nothing else. */
+    fun notice(url: String?): Boolean {
+        val uri = owned(url) ?: return false
+        if (url!!.length > 120 || !house(url) || uri.rawFragment != null) return false
+        return uri.rawQuery?.let { Regex("(?:ch=[0-9]{1,9}|note=[0-9]{1,12})").matches(it) } != false
+    }
+
     fun capture(frame: String, page: String?) = (frame == origin || frame == home) && house(page)
 
     fun attachment(raw: String) = owned(raw)?.let {

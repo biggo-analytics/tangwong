@@ -109,10 +109,10 @@ describe('Web Push: subscribing', () => {
 
   it('is off without VAPID_PRIVATE_KEY: no key to subscribe with, and subscribing is refused', async () => {
     const { b, house } = await houseOfTwo();
-    const off = { ...env, VAPID_PRIVATE_KEY: undefined } as unknown as Env;
+    const off = { ...env, VAPID_PRIVATE_KEY: undefined, FCM_SERVICE_ACCOUNT: undefined } as unknown as Env;
     const call = (path: string, init: RequestInit = {}) =>
       app.request(`${ORIGIN}${path}`, { ...init, headers: { Cookie: b.cookie, Origin: ORIGIN, ...init.headers } }, off);
-    expect(await (await call(`/api/houses/${house.id}/push`)).json()).toEqual({ on: false, key: null });
+    expect(await (await call(`/api/houses/${house.id}/push`)).json()).toEqual({ on: false, key: null, fcm: false });
     const sub = await subscriberKeys();
     const res = await call(`/api/houses/${house.id}/push`, {
       method: 'POST',

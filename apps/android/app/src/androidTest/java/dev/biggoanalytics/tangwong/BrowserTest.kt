@@ -15,6 +15,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CountDownLatch
@@ -46,6 +47,13 @@ class BrowserTest {
             else web.evaluateJavascript(js) { value -> success = value == "true"; result.countDown() }
         }
         return result.await(5, TimeUnit.SECONDS) && success
+    }
+
+    // The first-launch permission dialogs would cover the page and stop the activity reaching RESUMED. The app's own
+    // behavior is unchanged; the test only records that the question was already asked, and the checks below still
+    // require microphone and camera to be denied.
+    @Before fun firstLaunchAlreadyAsked() {
+        PushStore(InstrumentationRegistry.getInstrumentation().targetContext).asked = true
     }
 
     @Test fun realHomeAndResume() {

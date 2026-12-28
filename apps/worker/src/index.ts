@@ -44,6 +44,7 @@ import {
 import { bankRoutes } from './bank-routes';
 import { calendarFinish, calendarStart } from './calendar';
 import { eraseHouseData, eraseMembership, eraseNextHouse } from './erase-houses';
+import { FcmSubscriptionSchema, fcmOn } from './fcm';
 import { fileRoutes } from './file-routes';
 import { directory, tableStub } from './house-wipe';
 import {
@@ -847,18 +848,30 @@ app.post(LINE_HOOK, async (c) => {
 app.get('/api/houses/:id/push', async (c) => {
   await member(c);
   const keys = await vapid(c.env);
-  return c.json({ on: keys !== null, key: keys?.pub ?? null } satisfies PushInfo);
+  return c.json({ on: keys !== null, key: keys?.pub ?? null, fcm: await fcmOn(c.env) } satisfies PushInfo);
 });
 
 /** This browser (PushSubscription.toJSON()) wants this house's notifications. Calling it again refreshes the keys. */
 app.post('/api/houses/:id/push', async (c) => {
   const { s, id } = await member(c);
   await limit(c, 'push');
-  if (!(await vapid(c.env))) throw fail(409, 'push_off');
-  const sub = await body(c, PushSubscriptionSchema);
+  const peek = (await c.req.json().catch(() => null)) as { endpoint?: unknown } | null;
+  const sub = await body(
+    c,
+    typeof peek?.endpoint === 'string' && peek.endpoint.startsWith('fcm:')
+      ? FcmSubscriptionSchema
+      : PushSubscriptionSchema,
+  );
+  // a browser needs the VAPID key; an Android app device needs the FCM secret (checked again in the house)
+  if ('keys' in sub ? !(await vapid(c.env)) : !(await fcmOn(c.env))) throw fail(409, 'push_off');
   const r = await space(c, id).pushSubscribe(
     s.uid,
-    { endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth, muted: sub.muted },
+    {
+      endpoint: sub.endpoint,
+      p256dh: 'keys' in sub ? sub.keys.p256dh : '',
+      auth: 'keys' in sub ? sub.keys.auth : '',
+      muted: sub.muted,
+    },
     new URL(c.req.url).origin,
   );
   if (!r.ok) throw fail(r.code === 'push_service' ? 400 : r.code === 'no_member' ? 403 : 409, r.code);
