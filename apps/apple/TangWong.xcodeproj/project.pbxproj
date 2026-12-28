@@ -35,7 +35,7 @@
 		B10000000000000000000007 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B10000000000000000000008 /* TangWong.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TangWong.entitlements; sourceTree = "<group>"; };
 		B10000000000000000000012 /* CallBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallBridge.swift; sourceTree = "<group>"; };
-		B10000000000000000000013 /* CallBridge+macOS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallBridge+macOS.swift; sourceTree = "<group>"; };
+		B10000000000000000000013 /* CallBridge+macOS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CallBridge+macOS.swift"; sourceTree = "<group>"; };
 		B20000000000000000000002 /* CallBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallBridgeTests.swift; sourceTree = "<group>"; };
 		B20000000000000000000001 /* SiteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteTests.swift; sourceTree = "<group>"; };
 		B30000000000000000000001 /* TangWong.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TangWong.app; sourceTree = BUILT_PRODUCTS_DIR; };
