@@ -78,7 +78,10 @@ describe('the lv message', () => {
     expect(ok({ ...req, t1: '9:00' })).toBe(false);
     expect(ok({ op: 'decide', id: 1, ok: false, note: 'ช่วงนั้นคนลาเยอะ' })).toBe(true);
     expect(ok({ op: 'decide', id: 0, ok: true })).toBe(false);
-    expect(ok({ op: 'lead', uid: 'a', lead: null })).toBe(true);
+    expect(ok({ op: 'group', name: 'ดีไซน์', head: null, members: ['a'] })).toBe(true);
+    expect(ok({ op: 'group', id: 1, name: 'ดีไซน์', head: 'a', members: [] })).toBe(true);
+    expect(ok({ op: 'group.del', id: 1 })).toBe(true);
+    expect(ok({ op: 'group', name: '', head: null, members: [] })).toBe(false);
     expect(ok({ op: 'cfg', on: true, types: [], steps: [{ kind: 'lead' }], room: null })).toBe(true);
     expect(ok({ op: 'cfg', on: true, types: [], steps: Array(5).fill({ kind: 'owner' }), room: null })).toBe(false);
     expect(ok({ op: 'cfg', on: true, types: [], steps: [{ kind: 'boss' }], room: null })).toBe(false);

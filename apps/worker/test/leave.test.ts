@@ -161,6 +161,18 @@ it('lets a type that needs no approval through at once, and tells only the lead'
   const hers = owner.inbox.find((r) => r.name === 'มด')!;
   lv(s.co, { op: 'decide', id: hers.id, ok: true });
   await s.cm.next('lv.notices', (m) => m.items.some((i) => i.kind === 'ok'));
+  lv(s.co, { op: 'group', name: 'สอง', head: s.owner.uid, members: [s.mod.uid] });
+  let groups = (await state(s.co)).groups!;
+  const two = groups.find((g) => g.name === 'สอง')!;
+  lv(s.co, { op: 'group', id: two.id, name: 'สองใหม่', head: null, members: [] });
+  groups = (await state(s.co)).groups!;
+  expect(groups.find((g) => g.id === two.id)).toMatchObject({ name: 'สองใหม่', head: null, members: [] });
+  lv(s.co, { op: 'group', id: 999_999, name: 'ไม่มี', head: null, members: [] });
+  expect(await err(s.co)).toBe('lv_bad');
+  lv(s.co, { op: 'group.del', id: two.id });
+  expect((await state(s.co)).groups!.some((g) => g.id === two.id)).toBe(false);
+  lv(s.cm, { op: 'group.del', id: two.id });
+  expect(await err(s.cm)).toBe('lv_forbidden');
 });
 
 it('lets only "จัดการฟอร์ม" change the settings, and names only people who may approve', async () => {
@@ -195,9 +207,13 @@ it('deletes what a person filed when they ask to be forgotten, with the card', a
   const vac = s.types.find((t) => t.name === 'ลาพักร้อน')!;
   lv(s.cm, { op: 'new', type: vac.id, from: monday(), to: monday(), part: 'full', reason: 'พักผ่อน' });
   await s.cb.next('lv.notices');
+  // the head is forgotten first: the waiting request moves on to the owner
+  const gone = await api(`/api/houses/${s.id}/forget-me`, { body: {}, cookie: s.boss.cookie });
+  expect(gone.status).toBe(200);
+  expect((await state(s.co)).inbox).toHaveLength(1);
   const res = await api(`/api/houses/${s.id}/forget-me`, { body: {}, cookie: s.mod.cookie });
   expect(res.status).toBe(200);
-  expect((await state(s.cb)).inbox).toHaveLength(0);
+  expect((await state(s.co)).inbox).toHaveLength(0);
   const left = await runInDurableObject(stub(s.id), (_i, st) => ({
     reqs: st.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM lv_reqs').one().n,
     leads: st.storage.sql
@@ -269,4 +285,6 @@ it('stops asking a person who lost "อนุมัติการลา", and r
   const far = d.toISOString().slice(0, 10);
   lv(s.cm, { op: 'new', type: vac.id, from: far, to: far, part: 'full', reason: 'ไกล' });
   expect(await err(s.cm)).toBe('lv_advance');
+
+  // a two-step line: the head first, then the owner
 });
