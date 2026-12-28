@@ -744,18 +744,18 @@ li.lvroomcard.wait {
   border-radius: 12px;
 }
 .lvp2 .nsgrp + .nsgrp {
-  margin-top: 8px;
+  margin-top: 0;
 }
 .lvdays i.t0 {
-  background: color-mix(in srgb, #2db563 20%, transparent);
-  color: #2db563;
+  background: var(--leaf-soft);
+  color: var(--leaf);
 }
 .lvdays i.t1 {
-  background: color-mix(in srgb, #e5484d 20%, transparent);
-  color: #e5484d;
+  background: var(--chili-soft);
+  color: var(--chili);
 }
 .lvdays i.t2 {
-  background: color-mix(in srgb, #9c85ee 22%, transparent);
+  background: var(--lav);
   color: #9c85ee;
 }
 
@@ -796,6 +796,161 @@ li.lvroomcard.wait {
   flex-wrap: nowrap;
   overflow-x: auto;
   white-space: nowrap;
+}
+/* a soft edge where more tabs wait to be scrolled to (set from LeaveForms) */
+.lvtabbar {
+  position: relative;
+}
+.lvtabbar::before,
+.lvtabbar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 26px;
+  border-radius: 12px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+.lvtabbar::before {
+  left: 0;
+  background: linear-gradient(to right, var(--card-2), transparent);
+}
+.lvtabbar::after {
+  right: 0;
+  background: linear-gradient(to left, var(--card-2), transparent);
+}
+.lvtabbar[data-l]::before,
+.lvtabbar[data-r]::after {
+  opacity: 1;
+}
+/* phase 2 pages, as the mockup draws them */
+.lvp2 .lvmon {
+  margin: 2px 0;
+}
+.lvp2 .lvmon button {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--card);
+}
+.lvp2 .lvmon b {
+  font: 600 15px var(--f-display, inherit);
+}
+.lvp2 .lvdays {
+  gap: 3px;
+  margin-top: 4px;
+}
+.lvp2 .lvdays i {
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+.lvp2 .lvstep2 {
+  flex: none;
+}
+.lvp2 .lvstep2 button {
+  flex: none;
+}
+.lvp2 .lvstep2 output {
+  min-width: 48px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.lvp2 .lvseg {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 4px;
+  padding: 4px;
+}
+.lvp2 .lvseg button {
+  flex: none;
+  padding: 7px 11px;
+  font-size: 13px;
+}
+.lvtag {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--card-2);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lvpeek {
+  overflow-x: auto;
+}
+.lvpeek .lvtable2 th,
+.lvpeek .lvtable2 td {
+  white-space: nowrap;
+}
+.lvp2 .lvbal {
+  gap: 8px;
+  padding: 0;
+}
+.lvp2 .lvbal .lvbc {
+  padding: 10px 4px;
+  border-radius: 14px;
+}
+.lvp2 .lvbal .lvbc b {
+  display: block;
+  font-size: 20px;
+  line-height: 1.45;
+}
+.lvp2 .lvbal .lvbc b span {
+  font-size: 12px;
+  font-weight: 600;
+}
+.lvp2 .lvbal .lvbc small {
+  display: block;
+  border-top: 1px solid var(--line);
+}
+/* the export page: a label in bold, its value in grey at the end, the whole row opens the list */
+.lvkv .lvrow.withic {
+  display: flex;
+  position: relative;
+  gap: 12px;
+  min-height: 50px;
+  padding: 8px 14px;
+}
+.lvkv .lvrow.withic .lvl {
+  flex: 1;
+}
+.lvkv .lvrow.withic .lvl b {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.lvkv .lvrow.withic .lvv {
+  flex: none;
+  max-width: 55%;
+}
+.lvkv .lvpick {
+  position: static;
+}
+.lvkv .lvdd {
+  padding: 0;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lvkv .lvdd b {
+  font-weight: 400;
+}
+.lvkv .lvdd svg {
+  display: none;
+}
+.lvkv .lvdd::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.lvkv .lvrow.withic .lvpop {
+  left: auto;
+  right: 0;
 }
 /* WebKit can keep the old grid centre when a tab makes the leave dialog taller after it opened, pushing the bottom
    (and the save button) off the screen with no way to scroll to it. Centre with flex instead, like phone sheets do. */

@@ -144,6 +144,16 @@ async function phase2(s: Awaited<ReturnType<typeof setup>>) {
   expect(file.text).toContain(`มด,ดีไซน์,ลาป่วย,${monday(7)},1,ลาแล้ว (ไม่ต้องอนุมัติ)`);
   expect(file.text).not.toContain('ไข้หวัดใหญ่');
   expect(file.text).not.toContain('ธุระ');
+  // the page's preview: the first rows with every column, no file, and no reason either
+  lv(s.co, { op: 'csv', period: leaveYear, cols: ['name'], peek: true });
+  const peek = await s.co.next('lv.csvpeek');
+  expect(peek.period).toBe(leaveYear);
+  expect(peek.rows.length).toBeGreaterThan(0);
+  expect(peek.rows.length).toBeLessThanOrEqual(3);
+  expect(peek.rows.every((r) => r.length === 8)).toBe(true);
+  expect(JSON.stringify(peek)).not.toContain('ธุระ');
+  lv(s.cp, { op: 'csv', period: leaveYear, cols: ['name'], peek: true });
+  expect(await err(s.cp)).toBe('lv_forbidden');
   // setting the form up alone does not show what others have used
   await grant(s.owner.cookie, s.id, s.peer.uid, ['forms']);
   const setter = await state(s.cp);

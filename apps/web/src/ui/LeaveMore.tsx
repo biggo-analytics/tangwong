@@ -101,7 +101,7 @@ export function YearPage({ house, st, onBack }: { house: HouseSession; st: LvSta
           </Row>
         )}
       </div>
-      <p class="lvnote">เปลี่ยนปีเริ่มนับแล้ว ใช้กับปีถัดไป ปีที่ผ่านมาและคำขอที่ยื่นไปแล้วไม่เปลี่ยน ยกได้เฉพาะจากปีก่อนหน้าปีเดียว</p>
+      <p class="lvnote">เปลี่ยนปีเริ่มนับแล้ว ใช้กับปีถัดไป ปีที่ผ่านมาไม่เปลี่ยน คำขอที่ยื่นไปแล้วไม่เปลี่ยน ยกได้จากปีก่อนหน้าปีเดียว</p>
       <button
         type="button"
         class="btn primary lvsend"
@@ -125,9 +125,7 @@ export function HolPage(props: { house: HouseSession; st: LvState; onBack: () =>
     <>
       <Back to="กฎวันลา" onBack={props.onBack} />
       <h6>วันหยุดบริษัท</h6>
-      <p class="lvcalc">
-        ลาคร่อมวันหยุดแล้ว ไม่นับวันหยุดเป็นวันลา เช่น ลา 13–15 เม.ย. หยุดสงกรานต์ 13–14 จะนับ 1 วัน วันหยุดที่เพิ่มใหม่ไม่เปลี่ยนคำขอที่ยื่นไปแล้ว
-      </p>
+      <p class="lvcalc">ลาคร่อมวันหยุดแล้ว ไม่นับวันหยุดเป็นวันลา เช่น ลา 13–15 เม.ย. หยุดสงกรานต์ 13–14 จะนับ 1 วัน</p>
       <div class="nscard">
         {!list.length && (
           <p class="lvempty" role="status">
@@ -208,7 +206,6 @@ export function HolPage(props: { house: HouseSession; st: LvState; onBack: () =>
 }
 
 const SAMPLE = 'วันที่,ชื่อ\r\n2027-01-01,วันขึ้นปีใหม่\r\n13/04/2570,วันสงกรานต์\r\n';
-const WHY = { date: 'อ่านไม่ได้', name: 'ไม่มีชื่อ', dup: 'ซ้ำในไฟล์' } as const;
 
 export function HolImport(props: {
   house: HouseSession;
@@ -227,16 +224,17 @@ export function HolImport(props: {
   const rows = parsed?.rows ?? [];
   const good = rows.filter((r) => !r.error && r.day);
   const fresh = good.filter((r) => !have.has(r.day as string));
+  // a day twice in the file counts as a repeat too: the first line wins and the later one is never used
+  const again = rows.filter((r) => r.error === 'dup').length;
   const same = good.length - fresh.length;
-  const bad = rows.length - good.length;
+  const bad = rows.length - good.length - again;
   return (
     <>
       <Back to="กฎวันลา" onBack={props.onRules} />
       <Back to="วันหยุดบริษัท" onBack={props.onList} />
       <h6>นำเข้าวันหยุดจาก CSV</h6>
       <p class="lvnote">
-        อ่านตามลำดับคอลัมน์: คอลัมน์ 1 คือวันที่ คอลัมน์ 2 คือชื่อ วันที่เป็น ค.ศ. หรือ พ.ศ. ก็ได้ แถวหัวตารางจะเป็นไทยหรืออังกฤษก็ได้
-        ระบบข้ามให้เองถ้าคอลัมน์แรกของแถวแรกไม่ใช่วันที่
+        ไฟล์มี 2 คอลัมน์: วันที่, ชื่อ วันที่เป็น ค.ศ. (2027-04-13) หรือ พ.ศ. (13/04/2570) ก็ได้ แถวแรกจะเป็นหัวตารางหรือไม่ก็ได้
       </p>
       <pre class="lvcode">{'วันที่,ชื่อ\n2027-01-01,วันขึ้นปีใหม่\n13/04/2570,วันสงกรานต์'}</pre>
       <div class="lvacts">
@@ -277,16 +275,18 @@ export function HolImport(props: {
                 {rows.map((r) => (
                   <tr key={r.line}>
                     <td>{r.line}</td>
-                    <td>{r.day ? be(r.day) : 'อ่านไม่ได้'}</td>
+                    <td>{r.raw}</td>
                     <td>{r.name}</td>
                     <td class={r.error === 'dup' ? 'dup' : r.error ? 'bad' : have.has(r.day as string) ? 'dup' : 'ok'}>
-                      {r.error
-                        ? WHY[r.error]
-                        : have.has(r.day as string)
-                          ? mode === 'skip'
-                            ? 'ซ้ำ ข้าม'
-                            : 'ซ้ำ อัปเดตชื่อ'
-                          : 'เพิ่ม'}
+                      {r.error === 'dup'
+                        ? 'ซ้ำ ข้าม'
+                        : r.error
+                          ? 'อ่านไม่ได้'
+                          : have.has(r.day as string)
+                            ? mode === 'skip'
+                              ? 'ซ้ำ ข้าม'
+                              : 'ซ้ำ อัปเดตชื่อ'
+                            : 'เพิ่ม'}
                     </td>
                   </tr>
                 ))}
@@ -294,7 +294,7 @@ export function HolImport(props: {
             </table>
           </div>
           <p class="lvcalc" role="status">
-            จะเพิ่ม {fresh.length} วัน · ซ้ำ {same} · อ่านไม่ได้ {bad} (แถวที่อ่านไม่ได้จะไม่ถูกนำเข้า)
+            จะเพิ่ม {fresh.length} วัน · ซ้ำ {same + again} · อ่านไม่ได้ {bad} (แถวที่อ่านไม่ได้จะไม่ถูกนำเข้า)
             {parsed?.more ? ' · อ่านแค่ 200 แถวแรก' : ''}
           </p>
           <h6>ถ้าวันที่ซ้ำกับที่มีอยู่</h6>
@@ -344,7 +344,7 @@ export function AdjPage(props: { house: HouseSession; st: LvState; members: Memb
     <>
       <Back to="กฎวันลา" onBack={props.onBack} />
       <h6>ปรับวันลารายคน</h6>
-      <p class="lvnote">เพิ่มหรือลดวันลาของคนใดคนหนึ่งในปีนี้ เช่น ให้พักร้อนเพิ่มตามอายุงาน คนนั้นเห็นการปรับและเหตุผลของตัวเอง</p>
+      <p class="lvnote">เพิ่มหรือลดวันลาของคนใดคนหนึ่งในปีนี้ เช่น ให้พักร้อนเพิ่มตามอายุงาน</p>
       <div class="nscard">
         {members.map((m) => {
           const a = mine(m.uid);
@@ -497,43 +497,65 @@ export function CsvPage(props: {
     }
   }, [house.lvError.value]);
   const periods = [st.year - 2, st.year - 1, st.year, st.year + 1];
+  // the first rows the file would hold, from the Worker (the same rule as the file): every column, the switches pick
+  useEffect(() => {
+    house.send({
+      t: 'lv',
+      action: {
+        op: 'csv',
+        period,
+        cols: [...LV_CSV_COLS],
+        peek: true,
+        ...(type !== null ? { type } : {}),
+        ...(uid !== null ? { uid } : {}),
+      },
+    });
+  }, [house, period, type, uid]);
+  const peek = house.lvPeek.value;
+  const sample =
+    peek && peek.period === period && peek.type === (type ?? undefined) && peek.uid === (uid ?? undefined)
+      ? peek.rows
+      : null;
+  const shown = LV_CSV_COLS.filter((c) => cols.includes(c));
   return (
     <>
       <Back to={props.back ?? 'กฎวันลา'} onBack={props.onBack} />
       <h6>ส่งออกประวัติการลา</h6>
-      <Card2>
-        <Row label="ช่วงเวลา" icon="calendar">
-          <Pick
-            label="ช่วงเวลา"
-            value={`ปี ${periodText(period, ys)}`}
-            items={periods.map((p) => ({ id: String(p), text: `ปี ${periodText(p, ys)}`, on: p === period }))}
-            onPick={(id) => setPeriod(Number(id))}
-          />
-        </Row>
-        <Row label="ประเภท" icon="note">
-          <Pick
-            label="ประเภทที่ส่งออก"
-            value={type === null ? 'ทุกประเภท' : (st.cfg.types.find((t) => t.id === type)?.name ?? '?')}
-            items={[
-              { id: '', text: 'ทุกประเภท', on: type === null },
-              ...st.cfg.types.map((t) => ({ id: String(t.id), text: t.name, on: t.id === type })),
-            ]}
-            onPick={(id) => setType(id ? Number(id) : null)}
-          />
-        </Row>
-        <Row label="คน" icon="friends">
-          <Pick
-            label="คนที่ส่งออก"
-            value={uid === null ? 'ทุกคน' : (members.find((m) => m.uid === uid)?.name ?? '?')}
-            search
-            items={[
-              { id: '', text: 'ทุกคน', on: uid === null },
-              ...members.map((m) => ({ id: m.uid, text: m.name, on: m.uid === uid })),
-            ]}
-            onPick={(id) => setUid(id || null)}
-          />
-        </Row>
-      </Card2>
+      <div class="lvkv">
+        <Card2>
+          <Row label="ช่วงเวลา" icon="calendar">
+            <Pick
+              label="ช่วงเวลา"
+              value={`ปี ${periodText(period, ys)}`}
+              items={periods.map((p) => ({ id: String(p), text: `ปี ${periodText(p, ys)}`, on: p === period }))}
+              onPick={(id) => setPeriod(Number(id))}
+            />
+          </Row>
+          <Row label="ประเภท" icon="note">
+            <Pick
+              label="ประเภทที่ส่งออก"
+              value={type === null ? 'ทุกประเภท' : (st.cfg.types.find((t) => t.id === type)?.name ?? '?')}
+              items={[
+                { id: '', text: 'ทุกประเภท', on: type === null },
+                ...st.cfg.types.map((t) => ({ id: String(t.id), text: t.name, on: t.id === type })),
+              ]}
+              onPick={(id) => setType(id ? Number(id) : null)}
+            />
+          </Row>
+          <Row label="คน" icon="friends">
+            <Pick
+              label="คนที่ส่งออก"
+              value={uid === null ? 'ทุกคน' : (members.find((m) => m.uid === uid)?.name ?? '?')}
+              search
+              items={[
+                { id: '', text: 'ทุกคน', on: uid === null },
+                ...members.map((m) => ({ id: m.uid, text: m.name, on: m.uid === uid })),
+              ]}
+              onPick={(id) => setUid(id || null)}
+            />
+          </Row>
+        </Card2>
+      </div>
       <Card2 title="คอลัมน์">
         {LV_CSV_COLS.map((c) => (
           <Switch
@@ -549,10 +571,36 @@ export function CsvPage(props: {
         <div class="lvrow">
           <span class="lvl">
             <b>เหตุผล</b>
-            <small>ไม่ส่งออกเสมอ</small>
+            <small>ไม่ส่งออก ผู้ดูแลไม่เห็นเหตุผลอยู่แล้ว</small>
           </span>
+          <span class="lvtag">ปิดไว้เสมอ</span>
         </div>
       </Card2>
+      <h6>ตัวอย่างไฟล์ (3 แถวแรก)</h6>
+      {sample === null && <p class="lvempty">กำลังโหลด</p>}
+      {sample !== null && !sample.length && <p class="lvempty">ยังไม่มีการลาในช่วงนี้</p>}
+      {sample !== null && sample.length > 0 && shown.length > 0 && (
+        <div class="nscard lvpeek">
+          <table class="lvtable2">
+            <thead>
+              <tr>
+                {shown.map((c) => (
+                  <th key={c}>{COL_TEXT[c]}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {sample.map((r, i) => (
+                <tr key={i}>
+                  {shown.map((c) => (
+                    <td key={c}>{r[LV_CSV_COLS.indexOf(c)]}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <button
         type="button"
         class="btn primary lvsend"
@@ -573,7 +621,7 @@ export function CsvPage(props: {
         <Icon name="down" /> {busy ? 'กำลังสร้างไฟล์…' : 'ดาวน์โหลด CSV'}
       </button>
       {!cols.length && <p class="lvbad">เลือกอย่างน้อยหนึ่งคอลัมน์</p>}
-      <p class="lvnote">ไฟล์เป็น UTF-8 เปิดใน Excel ได้ มีเฉพาะการลาที่คุณมีสิทธิ์เห็น และไม่มีเหตุผลการลา</p>
+      <p class="lvnote">ไฟล์เป็น UTF-8 เปิดใน Excel ได้ ส่งออกได้เฉพาะผู้ที่มีสิทธิ์ ดูว่าใครลา</p>
     </>
   );
 }
@@ -615,6 +663,7 @@ export function Away({ house, st, members }: { house: HouseSession; st: LvState;
     for (const i of p?.items ?? []) byMonth.set(i.from.slice(0, 7), [...(byMonth.get(i.from.slice(0, 7)) ?? []), i]);
     return (
       <>
+        <p class="lvnote">{st.can.all ? 'คุณเห็นทุกคนในบ้าน (สิทธิ์ ดูว่าใครลา)' : 'คุณเห็นเฉพาะคนที่คุณอนุมัติ'}</p>
         <Back to="ใครลาบ้าง" onBack={() => setPerson(null)} />
         <h6>
           {p?.name ?? members.find((m) => m.uid === person)?.name ?? 'อดีตสมาชิก'} · ปี{' '}

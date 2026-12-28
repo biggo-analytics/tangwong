@@ -92,6 +92,8 @@ export interface LvHolRow {
   line: number;
   day?: string;
   name: string;
+  /** The date as it is written in the file, for the preview. */
+  raw?: string;
   /** `date`: the date cannot be read; `name`: no name or too long; `dup`: the same day again in this file. */
   error?: 'date' | 'name' | 'dup';
 }
@@ -147,7 +149,7 @@ export function lvParseHolidays(text: string): { rows: LvHolRow[]; more: boolean
     const [a = '', ...rest] = csvCells(x.l);
     const name = rest.join(',').trim();
     const day = lvParseDay(a);
-    const row: LvHolRow = { line: x.line, name };
+    const row: LvHolRow = { line: x.line, name, raw: a.trim() };
     if (day === undefined) row.error = 'date';
     else {
       row.day = day;
@@ -288,6 +290,8 @@ export const LvActionSchema = v.variant('op', [
     type: v.optional(id),
     uid: v.optional(uid),
     cols: v.pipe(v.array(v.picklist(LV_CSV_COLS)), v.minLength(1), v.maxLength(LV_CSV_COLS.length)),
+    /** The first rows only, as a preview on the page (answered with `lv.csvpeek`, no file). */
+    peek: v.optional(v.boolean()),
   }),
   /**
    * `forms`: make or change a team: its name, its heads (each must hold "อนุมัติการลา"; `heads` wins over the older

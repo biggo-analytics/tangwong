@@ -497,6 +497,8 @@ export class HouseSession {
   /** "Who is away" for the range last asked, and the CSV the Worker last made (`n` tells a new one). */
   readonly lvAway = signal<{ from: string; to: string; rows: LvAway[] } | null>(null);
   readonly lvCsv = signal<{ name: string; text: string; n: number } | null>(null);
+  /** The first rows of the CSV the export page would make (see `lv.csvpeek`). */
+  readonly lvPeek = signal<{ period: number; type?: number; uid?: string; rows: string[][] } | null>(null);
   /** The chat rooms each meeting room shows GitHub cards from (ADR 0040). */
   readonly ghMeet = signal<Record<string, GhMeet>>({});
   readonly speechEnabled = signal(false);
@@ -1345,6 +1347,14 @@ export class HouseSession {
         return;
       case 'lv.csv':
         this.lvCsv.value = { name: m.name, text: m.text, n: Date.now() };
+        return;
+      case 'lv.csvpeek':
+        this.lvPeek.value = {
+          period: m.period,
+          ...(m.type !== undefined ? { type: m.type } : {}),
+          ...(m.uid !== undefined ? { uid: m.uid } : {}),
+          rows: m.rows,
+        };
         return;
       case 'lv.card': {
         // a leave card of a chat room is replaced in place where it already is

@@ -1,4 +1,5 @@
 import {
+  LV_CSV_COLS,
   LV_DAY_MINS,
   LV_GROUPS_MAX,
   LV_HOLIDAYS_MAX,
@@ -802,17 +803,32 @@ export class LeaveForms {
       .filter((r) => (a.type === undefined || r.type === a.type) && (a.uid === undefined || r.uid === a.uid))
       // the same rule as the page: what this person may see, and the reason is never a column
       .filter((r) => leaveView({ uid: r.uid, approvers: this.approversOf(r) }, { uid, perms }) !== 'none');
+    const cells = (r: ReqRow): Record<LvCsvCol, string | number> => ({
+      name: this.h.member(r.uid)?.name ?? 'อดีตสมาชิก',
+      team: teamOf(r.uid),
+      type: names.get(r.type) ?? 'ประเภทที่ลบแล้ว',
+      from: r.from_d,
+      to: r.to_d,
+      days: Math.round((r.mins / LV_DAY_MINS) * 100) / 100,
+      status: r.status === 'ok' && r.auto ? 'ลาแล้ว (ไม่ต้องอนุมัติ)' : STATUS_TEXT[r.status],
+      by: r.by ? (this.h.member(r.by)?.name ?? 'อดีตสมาชิก') : '-',
+    });
+    if (a.peek) {
+      // the page's preview: the first three rows with every column, no file
+      return this.h.send(ws, {
+        v: 1,
+        t: 'lv.csvpeek',
+        period: a.period,
+        ...(a.type !== undefined ? { type: a.type } : {}),
+        ...(a.uid !== undefined ? { uid: a.uid } : {}),
+        rows: reqs.slice(0, 3).map((r) => {
+          const c = cells(r);
+          return LV_CSV_COLS.map((k) => String(c[k]));
+        }),
+      });
+    }
     for (const r of reqs) {
-      const cell: Record<LvCsvCol, string | number> = {
-        name: this.h.member(r.uid)?.name ?? 'อดีตสมาชิก',
-        team: teamOf(r.uid),
-        type: names.get(r.type) ?? 'ประเภทที่ลบแล้ว',
-        from: r.from_d,
-        to: r.to_d,
-        days: Math.round((r.mins / LV_DAY_MINS) * 100) / 100,
-        status: r.status === 'ok' && r.auto ? 'ลาแล้ว (ไม่ต้องอนุมัติ)' : STATUS_TEXT[r.status],
-        by: r.by ? (this.h.member(r.by)?.name ?? 'อดีตสมาชิก') : '-',
-      };
+      const cell = cells(r);
       lines.push(a.cols.map((c) => lvCsvCell(cell[c])).join(','));
     }
     // a byte order mark so a spreadsheet reads the Thai as UTF-8

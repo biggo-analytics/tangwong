@@ -18,7 +18,7 @@ import {
   type RoleDef,
 } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { toast } from '../lib/store';
 import { clock } from '../lib/util';
@@ -818,18 +818,36 @@ export function LeaveForms(props: { house: HouseSession; members: Member[]; onCl
   if (st?.can.all || st?.can.approve) tabs.push(['away', 'ใครลาบ้าง']);
   if (st?.can.forms) tabs.push(['rules', 'กฎวันลา'], ['flow', 'ผู้อนุมัติ']);
   const cfg: LvCfg | undefined = st?.cfg;
+  // the chosen tab scrolls into view, and a soft edge shows where more tabs wait on either side
+  const bar = useRef<HTMLDivElement>(null);
+  const edges = () => {
+    const list = bar.current?.querySelector<HTMLElement>('[role=tablist]');
+    if (!list || !bar.current) return;
+    bar.current.toggleAttribute('data-l', list.scrollLeft > 8);
+    bar.current.toggleAttribute('data-r', list.scrollLeft + list.clientWidth < list.scrollWidth - 8);
+  };
+  useEffect(() => {
+    bar.current
+      ?.querySelector('[role=tab][aria-selected=true]')
+      ?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    edges();
+    addEventListener('resize', edges);
+    return () => removeEventListener('resize', edges);
+  }, [tab, !st, tabs.length]);
   return (
     <Modal open onClose={onClose} icon="calendar" title="ลางาน" sheet>
       <div class="lv">
         {!st && <p class="lvempty">กำลังโหลด</p>}
         {st && (
           <>
-            <div class="tabs lvtabs" role="tablist" aria-label="ลางาน">
-              {tabs.map(([id, text]) => (
-                <button type="button" role="tab" aria-selected={tab === id} key={id} onClick={() => setTab(id)}>
-                  {text}
-                </button>
-              ))}
+            <div class="lvtabbar" ref={bar}>
+              <div class="tabs lvtabs" role="tablist" aria-label="ลางาน" onScroll={edges}>
+                {tabs.map(([id, text]) => (
+                  <button type="button" role="tab" aria-selected={tab === id} key={id} onClick={() => setTab(id)}>
+                    {text}
+                  </button>
+                ))}
+              </div>
             </div>
             {!cfg?.on && tab !== 'rules' && tab !== 'flow' && (
               <p class="lvnote">บ้านนี้ยังไม่เปิดใช้ฟอร์มลา{st.can.forms ? ' เปิดได้ที่แท็บ กฎวันลา' : ' ให้ผู้ดูแลเปิดก่อน'}</p>

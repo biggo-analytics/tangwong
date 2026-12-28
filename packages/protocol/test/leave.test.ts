@@ -161,6 +161,7 @@ describe('holiday files and periods', () => {
       [6, '2027-07-28', 'name'],
     ]);
     expect(rows[1]?.name).toBe('สงกรานต์, วันที่ 1');
+    expect(rows[1]?.raw).toBe('13/04/2570');
     const many = lvParseHolidays(Array.from({ length: 201 }, (_, i) => `2027-01-01,x${i}`).join('\n'));
     expect(many.rows).toHaveLength(200);
     expect(many.more).toBe(true);
@@ -190,6 +191,7 @@ describe('holiday files and periods', () => {
     expect(ok({ op: 'away', from: '2027-01-01', to: '2027-12-31' })).toBe(true);
     expect(ok({ op: 'csv', period: 2027, cols: ['name', 'days'] })).toBe(true);
     expect(ok({ op: 'csv', period: 2027, cols: ['reason'] })).toBe(false);
+    expect(ok({ op: 'csv', period: 2027, cols: ['name'], peek: true })).toBe(true);
     expect(ok({ op: 'cfg', on: true, types: [], steps: [], room: null, yearStart: '10-01', carry: 5 })).toBe(true);
     expect(ok({ op: 'cfg', on: true, types: [], steps: [], room: null, yearStart: '05-01' })).toBe(false);
   });
