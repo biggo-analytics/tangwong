@@ -4,9 +4,14 @@ import {
   DEFAULT_ROLES,
   LV_DAY_MINS,
   leaveView,
+  lvCsvCell,
   lvEarliest,
   lvFiling,
   lvMinutes,
+  lvParseDay,
+  lvParseHolidays,
+  lvPeriod,
+  lvPeriodRange,
   PERMS,
   SpaceClientSchema,
 } from '../src';
@@ -131,5 +136,61 @@ describe('lvMinutes with holidays', () => {
     expect(lvMinutes({ from: '2027-04-15', to: '2027-04-15', part: 'hours', t1: '13:00', t2: '16:00' }, songkran)).toBe(
       180,
     );
+  });
+});
+
+describe('holiday files and periods', () => {
+  it('reads Gregorian and Buddhist dates and refuses what is not a date', () => {
+    expect(lvParseDay('2027-04-13')).toBe('2027-04-13');
+    expect(lvParseDay('13/04/2570')).toBe('2027-04-13');
+    expect(lvParseDay('13/4/2027')).toBe('2027-04-13');
+    expect(lvParseDay('31/02/2570')).toBeUndefined();
+    expect(lvParseDay('2027-13-01')).toBeUndefined();
+    expect(lvParseDay('เมษา')).toBeUndefined();
+  });
+  it('reads rows, skips a heading and flags unreadable, nameless and repeated days', () => {
+    const text =
+      '\uFEFFวันที่,ชื่อ\r\n2027-05-04,วันฉัตรมงคล\r\n"13/04/2570","สงกรานต์, วันที่ 1"\r\n31/02/2570,ผิด\r\n2027-05-04,ซ้ำ\r\n2027-07-28,\r\n\r\n';
+    const { rows, more } = lvParseHolidays(text);
+    expect(more).toBe(false);
+    expect(rows.map((r) => [r.line, r.day, r.error])).toEqual([
+      [2, '2027-05-04', undefined],
+      [3, '2027-04-13', undefined],
+      [4, undefined, 'date'],
+      [5, '2027-05-04', 'dup'],
+      [6, '2027-07-28', 'name'],
+    ]);
+    expect(rows[1]?.name).toBe('สงกรานต์, วันที่ 1');
+    const many = lvParseHolidays(Array.from({ length: 201 }, (_, i) => `2027-01-01,x${i}`).join('\n'));
+    expect(many.rows).toHaveLength(200);
+    expect(many.more).toBe(true);
+  });
+  it('puts a date in its period and gives the period its range', () => {
+    expect(lvPeriod('2027-03-01', '01-01')).toBe(2027);
+    expect(lvPeriod('2027-03-01', '10-01')).toBe(2026);
+    expect(lvPeriod('2027-10-01', '10-01')).toBe(2027);
+    expect(lvPeriodRange(2026, '10-01')).toEqual({ from: '2026-10-01', to: '2027-09-30' });
+    expect(lvPeriodRange(2027, '01-01')).toEqual({ from: '2027-01-01', to: '2027-12-31' });
+  });
+  it('quotes a CSV cell and never lets a name start a formula', () => {
+    expect(lvCsvCell('a,b')).toBe('"a,b"');
+    expect(lvCsvCell('say "hi"')).toBe('"say ""hi"""');
+    expect(lvCsvCell('=SUM(A1)')).toBe("'=SUM(A1)");
+    expect(lvCsvCell('+66 81')).toBe("'+66 81");
+    expect(lvCsvCell(-2)).toBe('-2');
+    expect(lvCsvCell('ต้น')).toBe('ต้น');
+  });
+  it('accepts the phase 2 actions and refuses a bad one', () => {
+    const ok = (a: unknown) => v.safeParse(SpaceClientSchema, { v: 1, t: 'lv', action: a }).success;
+    expect(ok({ op: 'hol', days: [{ day: '2027-05-04', name: 'ฉัตรมงคล' }], mode: 'skip' })).toBe(true);
+    expect(ok({ op: 'hol', days: [], mode: 'skip' })).toBe(false);
+    expect(ok({ op: 'hol.del', day: '2027-05-04' })).toBe(true);
+    expect(ok({ op: 'adj', uid: 'a', period: 2027, items: [{ type: 1, days: 2 }], reason: 'อายุงาน' })).toBe(true);
+    expect(ok({ op: 'adj', uid: 'a', period: 2027, items: [{ type: 1, days: 2 }], reason: '' })).toBe(false);
+    expect(ok({ op: 'away', from: '2027-01-01', to: '2027-12-31' })).toBe(true);
+    expect(ok({ op: 'csv', period: 2027, cols: ['name', 'days'] })).toBe(true);
+    expect(ok({ op: 'csv', period: 2027, cols: ['reason'] })).toBe(false);
+    expect(ok({ op: 'cfg', on: true, types: [], steps: [], room: null, yearStart: '10-01', carry: 5 })).toBe(true);
+    expect(ok({ op: 'cfg', on: true, types: [], steps: [], room: null, yearStart: '05-01' })).toBe(false);
   });
 });

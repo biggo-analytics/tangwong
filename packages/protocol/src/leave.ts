@@ -22,6 +22,11 @@ export const LV_GROUPS_MAX = 30;
 export const LV_GROUP_MEMBERS_MAX = 200;
 /** Requests one person may have waiting at once. */
 export const LV_WAIT_MAX = 30;
+/** Phase 2: holidays kept, rows of one holiday import, a name's length, the most days carried over. */
+export const LV_HOLIDAYS_MAX = 400;
+export const LV_HOL_IMPORT_MAX = 200;
+export const LV_HOL_NAME_MAX = 60;
+export const LV_CARRY_MAX = 60;
 /** Notices kept per person. */
 export const LV_NOTICES_KEPT = 100;
 
@@ -34,6 +39,12 @@ export const LV_MODES = ['approve', 'auto'] as const;
 export type LvMode = (typeof LV_MODES)[number];
 export const LV_STEP_KINDS = ['lead', 'role', 'member', 'owner'] as const;
 export type LvStepKind = (typeof LV_STEP_KINDS)[number];
+
+export const LV_YEAR_STARTS = ['01-01', '10-01'] as const;
+/** When the year of days begins: 1 January (the calendar year) or 1 October (the fiscal year). */
+export type LvYearStart = (typeof LV_YEAR_STARTS)[number];
+export const LV_CSV_COLS = ['name', 'team', 'type', 'from', 'to', 'days', 'status', 'by'] as const;
+export type LvCsvCol = (typeof LV_CSV_COLS)[number];
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME = /^([01]\d|2[0-3]):(00|30)$/;
@@ -48,6 +59,18 @@ export function lvDayNumber(date: string): number | undefined {
   if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) return undefined;
   return Math.round(t / 86_400_000);
 }
+/** The period a date falls in: its calendar year, or with `10-01` the year in which that fiscal year began. */
+export function lvPeriod(date: string, start: LvYearStart): number {
+  const y = Number(date.slice(0, 4));
+  return start === '10-01' && Number(date.slice(5, 7)) < 10 ? y - 1 : y;
+}
+/** The first and last day of a period. */
+export function lvPeriodRange(period: number, start: LvYearStart): { from: string; to: string } {
+  return start === '10-01'
+    ? { from: `${period}-10-01`, to: `${period + 1}-09-30` }
+    : { from: `${period}-01-01`, to: `${period}-12-31` };
+}
+
 /**
  * Whether a request starting on `from` may be filed on `today`: 'ok', 'late' (before the days a type needs in advance,
  * or too far back) or 'far' (past the end of next year). The Worker's check, and the form's, so they always agree.
@@ -64,6 +87,85 @@ export function lvEarliest(advance: number, today: string): string {
   const now = lvDayNumber(today) ?? 0;
   return new Date((now + advance) * 86_400_000).toISOString().slice(0, 10);
 }
+export interface LvHolRow {
+  /** The line in the file (1 is the first). */
+  line: number;
+  day?: string;
+  name: string;
+  /** `date`: the date cannot be read; `name`: no name or too long; `dup`: the same day again in this file. */
+  error?: 'date' | 'name' | 'dup';
+}
+/** A date as `YYYY-MM-DD` (Gregorian) or `DD/MM/YYYY` (a Buddhist year above 2400), or undefined when it is not one. */
+export function lvParseDay(raw: string): string | undefined {
+  const t = raw.trim();
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+  const th = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+  if (!iso && !th) return undefined;
+  const [y, m, d] = iso
+    ? [Number(iso[1]), Number(iso[2]), Number(iso[3])]
+    : [Number(th?.[3]) > 2400 ? Number(th?.[3]) - 543 : Number(th?.[3]), Number(th?.[2]), Number(th?.[1])];
+  const day = `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  return lvDayNumber(day) === undefined ? undefined : day;
+}
+/** One CSV line into cells: commas, double quotes and quoted commas; not multi-line cells. */
+function csvCells(line: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (q) {
+      if (c === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (c === '"') q = false;
+      else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') {
+      out.push(cur);
+      cur = '';
+    } else cur += c;
+  }
+  out.push(cur);
+  return out;
+}
+/**
+ * Read a holiday file: a date and a name on each line. A first line that is a heading is skipped; a day twice in the
+ * file keeps its first line. At most `LV_HOL_IMPORT_MAX` lines are read (`more`: there were more).
+ */
+export function lvParseHolidays(text: string): { rows: LvHolRow[]; more: boolean } {
+  const lines = text
+    .replace(/^\uFEFF/, '')
+    .split(/\r\n|\r|\n/)
+    .map((l, i) => ({ l, line: i + 1 }))
+    .filter((x) => x.l.trim());
+  const first = lines[0] ? csvCells(lines[0].l)[0] : undefined;
+  if (first !== undefined && lvParseDay(first) === undefined && /วันที่|date/i.test(first)) lines.shift();
+  const rows: LvHolRow[] = [];
+  const seen = new Set<string>();
+  for (const x of lines.slice(0, LV_HOL_IMPORT_MAX)) {
+    const [a = '', ...rest] = csvCells(x.l);
+    const name = rest.join(',').trim();
+    const day = lvParseDay(a);
+    const row: LvHolRow = { line: x.line, name };
+    if (day === undefined) row.error = 'date';
+    else {
+      row.day = day;
+      if (!name || name.length > LV_HOL_NAME_MAX || /\p{Cc}/u.test(name)) row.error = 'name';
+      else if (seen.has(day)) row.error = 'dup';
+      seen.add(day);
+    }
+    rows.push(row);
+  }
+  return { rows, more: lines.length > LV_HOL_IMPORT_MAX };
+}
+/** One CSV cell: quoted, and a leading `= + - @` made harmless so a spreadsheet never runs a name as a formula. */
+export function lvCsvCell(value: string | number): string {
+  let t = String(value);
+  if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = `'${t}`;
+  return /[",\n\r]/.test(t) ? `"${t.replaceAll('"', '""')}"` : t;
+}
+
 /** Monday to Friday (1970-01-01 was a Thursday). */
 const isWorkday = (day: number) => {
   const w = (((day + 4) % 7) + 7) % 7;
@@ -147,6 +249,45 @@ export const LvActionSchema = v.variant('op', [
     types: v.pipe(v.array(LvTypeSchema), v.maxLength(LV_TYPES_MAX)),
     steps: v.pipe(v.array(LvStepSchema), v.maxLength(LV_STEPS_MAX)),
     room: v.nullable(id),
+    /** Phase 2: when the year of days begins, and how many days left over carry to the next year (null: none). */
+    yearStart: v.optional(v.picklist(LV_YEAR_STARTS)),
+    carry: v.optional(v.nullable(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(LV_CARRY_MAX)))),
+  }),
+  /** `forms`: add holidays (a day not in the working days), or when a day is there, `update` its name or `skip` it. */
+  v.strictObject({
+    op: v.literal('hol'),
+    days: v.pipe(
+      v.array(v.strictObject({ day: date, name: text(LV_HOL_NAME_MAX) })),
+      v.minLength(1),
+      v.maxLength(LV_HOL_IMPORT_MAX),
+    ),
+    mode: v.picklist(['skip', 'update']),
+  }),
+  v.strictObject({ op: v.literal('hol.del'), day: date }),
+  /**
+   * `forms`: set a person's extra (or fewer) days for a period, per type, with the reason the person will read.
+   * A type left out keeps its value; 0 removes it.
+   */
+  v.strictObject({
+    op: v.literal('adj'),
+    uid,
+    period: v.pipe(v.number(), v.integer(), v.minValue(2000), v.maxValue(2200)),
+    items: v.pipe(
+      v.array(v.strictObject({ type: id, days: v.pipe(v.number(), v.integer(), v.minValue(-366), v.maxValue(366)) })),
+      v.minLength(1),
+      v.maxLength(LV_TYPES_MAX),
+    ),
+    reason: text(LV_REASON_MAX),
+  }),
+  /** "Who is away": the approved leave in a range of dates that this person may see, with no reason. */
+  v.strictObject({ op: v.literal('away'), from: date, to: date }),
+  /** `leave.all`: a CSV of a period, never with a reason. */
+  v.strictObject({
+    op: v.literal('csv'),
+    period: v.pipe(v.number(), v.integer(), v.minValue(2000), v.maxValue(2200)),
+    type: v.optional(id),
+    uid: v.optional(uid),
+    cols: v.pipe(v.array(v.picklist(LV_CSV_COLS)), v.minLength(1), v.maxLength(LV_CSV_COLS.length)),
   }),
   /**
    * `forms`: make or change a team: its name, its heads (each must hold "อนุมัติการลา"; `heads` wins over the older
@@ -224,6 +365,32 @@ export interface LvCfg {
   types: LvType[];
   steps: LvStep[];
   room: number | null;
+  /** Phase 2 (older servers leave them out: `01-01`, no carry). */
+  yearStart?: LvYearStart;
+  carry?: number | null;
+}
+export interface LvHoliday {
+  day: string;
+  name: string;
+}
+/** An adjustment of days for one person, one type and one period. */
+export interface LvAdj {
+  uid: string;
+  type: number;
+  period: number;
+  days: number;
+  reason: string;
+  /** Who made it (a name). */
+  by: string;
+}
+/** Approved leave of one person, for the "who is away" page and the CSV: dates and type, never a reason. */
+export interface LvAway {
+  uid: string;
+  name: string;
+  team?: string;
+  items: { type: number; from: string; to: string; mins: number }[];
+  /** Working minutes this person has in the current period, and has used, per type. */
+  bal: Record<number, { total: number; used: number }>;
 }
 /** One approval step as it stands for the person asking: its kind and who would approve. */
 export interface LvRoute {
@@ -243,6 +410,12 @@ export interface LvState {
   inbox: LvReq[];
   /** Only for `forms`. */
   groups?: LvGroup[];
+  /** Holidays: they are no working day (phase 2; older servers leave it out). */
+  holidays?: LvHoliday[];
+  /** Adjustments: the person's own, or for `forms` everyone's. */
+  adjusts?: LvAdj[];
+  /** Per period and type, minutes more (an adjustment and the days carried in) added to the type's days. */
+  extra?: Record<number, Record<number, number>>;
   /** `approve`: this person is, or may be, an approver (the owner, or holds "อนุมัติการลา"; a team head must hold it). */
   can: { forms: boolean; all: boolean; approve: boolean };
 }
