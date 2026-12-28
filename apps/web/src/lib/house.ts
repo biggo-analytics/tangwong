@@ -1329,17 +1329,16 @@ export class HouseSession {
         this.lv.value = m.state;
         return;
       case 'lv.badge':
-        this.lvBadge.value = { on: m.on, wait: m.wait, news: m.news };
+        this.lvBadge.value = m;
         return;
       case 'lv.notices':
         this.lvNotices.value = m.items;
         return;
       case 'lv.card': {
         // a leave card of a chat room is replaced in place where it already is
-        const room = m.msg.ch ?? 0;
-        const have = this.roomChat.value[room];
-        if (have?.some((c) => c.id === m.msg.id))
-          this.roomChat.value = { ...this.roomChat.value, [room]: have.map((c) => (c.id === m.msg.id ? m.msg : c)) };
+        const { id, ch = 0 } = m.msg;
+        const have = this.roomChat.value[ch];
+        if (have) this.roomChat.value = { ...this.roomChat.value, [ch]: have.map((c) => (c.id === id ? m.msg : c)) };
         return;
       }
       case 'gh.meet':
@@ -1960,7 +1959,7 @@ export class HouseSession {
       }
       case 'error':
         this.lastError.value = m.code;
-        if (m.code.startsWith('lv_')) this.lvError.value = { code: m.code, n: (this.lvError.value?.n ?? 0) + 1 };
+        if (m.code.startsWith('lv_')) this.lvError.value = { code: m.code, n: Date.now() };
         if (m.code === 'too_many_reminds') toast('ตั้งเตือนครบ 50 รายการแล้ว ยกเลิกรายการเก่าที่กระดิ่ง', 3500);
         if (m.code === 'bad_remind_time') toast('เลือกเวลาในอนาคตไม่เกิน 30 วัน', 3500);
         if (m.code === 'poke_wait' || m.code === 'no_target') this.onPokeError?.(m.code, m.reason);

@@ -232,8 +232,11 @@ export class LeaveForms {
     try {
       need = JSON.parse(r.need) as boolean[];
     } catch {}
+    // a step that does not need the permission is the owner's: whoever owns the house now, not who did at filing.
+    // A missing mark fails closed (the permission is required).
+    const owner = this.h.ownerUid();
     const now = lists.map((l, i) =>
-      l.filter((u) => this.h.member(u) && (!need[i] || this.h.perms(u).has('leave.approve'))),
+      l.filter((u) => this.h.member(u) && (need[i] === false ? u === owner : this.h.perms(u).has('leave.approve'))),
     );
     // a step nobody is left in (a head who lost the permission or left) is passed over; after the last, the owner
     let step = r.step;
@@ -633,7 +636,8 @@ export class LeaveForms {
     if (!r || r.uid !== uid || r.status !== 'wait') return this.err(ws, 'lv_gone');
     this.sql.exec("UPDATE lv_reqs SET status = 'cancelled', decided = ? WHERE id = ?", this.h.now(), id);
     this.showCard(id);
-    const asked = this.approversOf(r)[r.step] ?? [];
+    const { lists, step } = this.live(r);
+    const asked = lists[step] ?? [];
     this.notify(asked, 'cancelled', id, uid);
     this.refresh([uid, ...asked]);
   }
@@ -707,7 +711,8 @@ export class LeaveForms {
         );
         touched.add(r.uid);
         for (const u of lists2[r.step] ?? []) touched.add(u);
-        this.notify(lists2[r.step] ?? [], 'wait', r.id, '');
+        const now = this.live({ ...r, approvers: JSON.stringify(lists2), need: JSON.stringify(need2) });
+        this.notify(now.lists[now.step] ?? [], 'wait', r.id, '');
       }
     });
     for (const c of cards) this.h.cardGone(c.ch, c.chat);

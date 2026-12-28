@@ -134,3 +134,26 @@ Houses that never use the form pay for three empty tables. The lead table is a n
 until a team feature exists. Keeping reasons from the card room and from the "who is on leave" view means a lead has to
 open the request to read why. A house owner who is not in the chain cannot read requests; they add themselves as the
 `owner` step if they want to. Ten permissions become thirteen, so the role editor grows by three rows.
+
+## Amendment: teams, entry point, one message (before merge)
+
+These points replace the matching ones above.
+
+- **Teams instead of `lv_leads`.** A person with `forms` makes teams (`lv_groups`: name, one head; `lv_group_members`: a
+  person is in at most one team). The head must hold `leave.approve`, so "จัดการฟอร์ม" alone never lets someone read
+  reasons. A `lead` step means "the head of the requester's team". The head sees and approves only requests from people
+  in their own team. If the head loses the permission or leaves, the step is passed over to the next one; after the
+  last step the current owner decides. A head's own leave skips the head step (the head is not in their own approval
+  list). One team a person and one head a team keep the chain unambiguous. The word "team" in the product already means
+  workspaces (TeamHub), so tables and code say `groups`.
+- **Only the owner needs no permission.** A step that is not a head, role or named person is the owner's, and means the
+  owner at the time of reading, not at filing. Approvers are stored per request together with a mark of which steps need
+  `leave.approve`; every read and every decision re-checks it, so a role taken away cuts off at once.
+- **Entry point:** a row "ฟอร์มและคำขอ" in the "อื่น ๆ" menu (a red count on that button) and the chat command `/ลา`.
+  The bottom dock is untouched.
+- **One client message `lv`** with an `op` (`state`, `badge`, `cfg`, `group`, `group.del`, `new`, `cancel`, `decide`,
+  `read`) instead of the several messages listed above; server messages are `lv.state`, `lv.badge`, `lv.notices`,
+  `lv.card`. The owner holds every permission like any permission, so sees summaries; reasons only when in the chain.
+- **Limits:** 500 requests a person a year, 30 waiting at once, a date no later than the end of next year, 30 teams.
+  (The "20 lead edits a minute" limit is dropped; the ordinary message rate limit applies.)
+- **Budget:** the lazy chunk is at most 24 KiB gzip, outside the player budget.
