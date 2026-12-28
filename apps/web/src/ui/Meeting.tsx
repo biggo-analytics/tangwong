@@ -22,7 +22,7 @@ import {
 } from '@tangwong/meeting';
 import { DEFAULT_LOOK, EMOTES, type Emote, type Member, type PeerInfo } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { useCoversMusic } from '../lib/cover';
 import type { HouseSession } from '../lib/house';
@@ -40,6 +40,7 @@ import { CallRoute, CallVoice, Video } from './Call';
 import { ConfirmButton, Icon, Portrait, useOutsideClose } from './common';
 import { DailyWork } from './DailyWork';
 import { BoardDiagram, copyText, MeetingTools, Transcript, transcriptText } from './MeetingTools';
+import { TaskItems } from './MeetTasks';
 import { liveStage, Seminar } from './Seminar';
 import { ShareView } from './ShareLazy';
 import { StandupReview } from './StandupReview';
@@ -294,6 +295,7 @@ export function MeetingRoom(props: {
   onMode: (m: MeetMode) => void;
   onLock: (on: boolean) => void;
   onLeave: () => void;
+  onOpenCard?: (board: number, card: number) => void;
 }) {
   const { house, media, mesh } = props;
   useCoversMusic();
@@ -535,6 +537,7 @@ export function MeetingRoom(props: {
           inRoom={inRoom}
           tab={props.tab}
           onTab={props.onTab}
+          onOpenCard={props.onOpenCard}
           class="meet-side"
         />
       </div>
@@ -683,6 +686,7 @@ function MeetPanel(props: {
   class: string;
   /** Sitting in the room: the panel gets a "จอ" tab with the shared screen (a narrow window has no room beside it). */
   mesh?: Mesh;
+  onOpenCard?: (board: number, card: number) => void;
 }) {
   const { house } = props;
   const tab: MeetTab = props.tab === 'screen' && !props.mesh ? 'standup' : props.tab;
@@ -700,7 +704,7 @@ function MeetPanel(props: {
             ['standup', 'สแตนด์อัป', meet?.standup ? '●' : ''],
             ['chat', 'แชท', unread || ''],
             ['agenda', 'วาระ', meet?.agenda.filter((i) => !i.done).length || ''],
-            ['todo', 'งาน', meet?.todo.filter((i) => !i.done).length || ''],
+            ['todo', 'งาน', meet?.todo.filter((i) => !i.done && !i.card).length || ''],
             ['stage', 'เวที', liveStage(house, house.meetAt.value) ? '●' : ''],
             ...(props.mesh ? ([['screen', 'จอ', sharing ? '●' : '']] as const) : []),
           ] as const
@@ -753,6 +757,7 @@ function MeetPanel(props: {
             list={tab}
             staff={board}
             members={props.members}
+            onOpenCard={props.onOpenCard}
           />
         )}
       </div>
@@ -977,6 +982,7 @@ export function MeetingHud(props: {
   onBoard: () => void;
   onLock: (on: boolean) => void;
   onLeave: () => void;
+  onOpenCard?: (board: number, card: number) => void;
 }) {
   const { house } = props;
   const self = me.value!;
@@ -1025,9 +1031,7 @@ export function MeetingHud(props: {
         </button>
       </header>
       {!open && st && turn && (
-        <button type="button" class="hud-turn" onClick={toggle}>
-          ตาพูด: <b>{turn.name}</b> · {mmss(Math.floor((Date.now() - st.turnAt) / 1000))}/{mmss(st.turnSecs)}
-        </button>
+        <HudTurn house={house} st={st} turn={turn} pid={pidResolver(house, props.members)} onOpen={toggle} />
       )}
       {open && (
         <MeetPanel
@@ -1037,6 +1041,7 @@ export function MeetingHud(props: {
           inRoom={inRoom}
           tab={props.tab}
           onTab={props.onTab}
+          onOpenCard={props.onOpenCard}
           class="hud-panel"
           mesh={props.mesh}
         />
@@ -1076,6 +1081,120 @@ export function MeetingHud(props: {
         </button>
       </footer>
     </section>
+  );
+}
+
+/**
+ * The speaker's turn while the room panel is folded: who, which place in the queue, the clock with a thin bar, and the
+ * button for the next person. Skipping the speaker or ending the round is in the ⋯ menu. Anyone in the room may press
+ * them, as in the full panel. A tap anywhere else on the strip opens the panel.
+ */
+function HudTurn(props: {
+  house: HouseSession;
+  st: NonNullable<MeetView['standup']>;
+  turn: NonNullable<ReturnType<typeof currentTurn>>;
+  pid: PidOf;
+  onOpen: () => void;
+}) {
+  const { house, st, turn } = props;
+  const [menu, setMenu] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  useOutsideClose(menu, () => setMenu(false), box);
+  // layout effect: the listener is there before the menu is ever painted, so the first Escape already works
+  useLayoutEffect(() => {
+    if (!menu) return;
+    // Escape shuts the menu first and leaves the rest of the screen alone
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setMenu(false);
+      more.current?.focus();
+    };
+    addEventListener('keydown', esc, true);
+    return () => removeEventListener('keydown', esc, true);
+  }, [menu]);
+  const spoken = Math.max(0, Math.floor((Date.now() - st.turnAt) / 1000));
+  const over = spoken > st.turnSecs;
+  const last = st.at === st.order.length - 1;
+  const pct = Math.min(100, (spoken / st.turnSecs) * 100);
+  const nextLabel = last ? 'จบสแตนด์อัป' : 'คนถัดไป';
+  return (
+    <div class="hud-turn-wrap" ref={box}>
+      <div class={`hud-turn${over ? ' over' : ''}`}>
+        <button
+          type="button"
+          class="ht-main"
+          aria-label={`คิวพูดที่ ${st.at + 1} จาก ${st.order.length} ${turn.name} พูดไป ${mmss(spoken)} จาก ${mmss(st.turnSecs)} กดเพื่อเปิดแผง`}
+          onClick={props.onOpen}
+        >
+          <Portrait pid={props.pid(turn.uid, turn.name)} />
+          <span class="ht-who">
+            <small>
+              คิวพูดที่ {st.at + 1}/{st.order.length}
+            </small>
+            <b>{turn.uid === me.value?.uid ? `${turn.name} (คุณ)` : turn.name}</b>
+          </span>
+          <span class="ht-clock">
+            {mmss(spoken)}
+            <small>/{mmss(st.turnSecs)}</small>
+          </span>
+        </button>
+        <button
+          type="button"
+          class="ht-btn next"
+          aria-label={nextLabel}
+          title={nextLabel}
+          onClick={() => house.send({ t: 'mt.next' })}
+        >
+          <Icon name="chev" />
+        </button>
+        <button
+          type="button"
+          class="ht-btn"
+          ref={more}
+          aria-label="ตัวเลือกเพิ่ม"
+          title="ตัวเลือกเพิ่ม"
+          aria-haspopup="menu"
+          aria-expanded={menu}
+          onClick={() => setMenu(!menu)}
+        >
+          <Icon name="more" />
+        </button>
+        <span class="ht-prog" aria-hidden="true">
+          <i style={{ transform: `scaleX(${pct / 100})` }} />
+        </span>
+      </div>
+      {menu && (
+        <div class="ht-menu" role="menu">
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setMenu(false);
+              house.send({ t: 'mt.skip' });
+            }}
+          >
+            <Icon name="skip" />
+            ข้าม{turn.name}ไปก่อน
+          </button>
+          {!last && (
+            <button
+              type="button"
+              role="menuitem"
+              class="ht-end"
+              onClick={() => {
+                setMenu(false);
+                house.send({ t: 'mt.end' });
+              }}
+            >
+              <Icon name="door" />
+              จบสแตนด์อัปเลย
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1769,6 +1888,8 @@ function SummaryCard({
   );
 }
 
+const DueDate = lazyOf(() => import('./MeetSend').then((m) => m.DueDate), null);
+
 const LIST_TEXT: Record<ListName, { add: string; empty: string; label: string }> = {
   agenda: { add: 'เพิ่มวาระ เช่น สรุปงานสัปดาห์นี้', empty: 'ยังไม่มีวาระ เพิ่มเรื่องที่จะคุยได้เลย', label: 'วาระ' },
   todo: { add: 'งานที่ต้องทำ เช่น ส่งรายงานวันศุกร์', empty: 'ยังไม่มีงาน จดสิ่งที่ตกลงกันไว้ที่นี่', label: 'งาน' },
@@ -1788,6 +1909,7 @@ function MeetingDraft(props: {
   const list = target === 'todo' || target === 'agenda' ? target : null;
   const max = list ? ITEM_TEXT_MAX : UPDATE_TEXT_MAX;
   const [who, setWho] = useState('');
+  const [due, setDue] = useState('');
   const editor = useRef<HTMLTextAreaElement>(null);
   useEffect(() => editor.current?.focus(), []);
   const people = [...new Map([...props.members, ...house.roster.value, self].map((p) => [p.uid, p])).values()];
@@ -1798,7 +1920,7 @@ function MeetingDraft(props: {
   const ok = !!value && value.length <= max && (!source || !list || house.status.value === 'open');
   return (
     <form
-      class={source ? 'ml-add su-speech mt-tools' : 'ml-add'}
+      class={source ? 'ml-add su-speech mt-tools' : list === 'todo' ? 'ml-add mtk-add' : 'ml-add'}
       onSubmit={(e) => {
         e.preventDefault();
         if (!ok) return;
@@ -1814,9 +1936,11 @@ function MeetingDraft(props: {
           text: value,
           who: list === 'todo' ? who.trim() : '',
           ...(assignee ? { assignee } : {}),
+          ...(list === 'todo' && due ? { due } : {}),
         });
         setText('');
         setWho('');
+        setDue('');
         source?.close();
       }}
     >
@@ -1863,6 +1987,7 @@ function MeetingDraft(props: {
               <option key={n} value={n} />
             ))}
           </datalist>
+          <DueDate value={due} onPick={setDue} />
           {matches.length > 1 && <small>มีคนชื่อซ้ำ งานนี้จะระบุแค่ชื่อ</small>}
         </>
       )}
@@ -1878,7 +2003,14 @@ function MeetingDraft(props: {
   );
 }
 
-function ListPanel(props: { house: HouseSession; meet: MeetView; list: ListName; staff: boolean; members: Member[] }) {
+function ListPanel(props: {
+  house: HouseSession;
+  meet: MeetView;
+  list: ListName;
+  staff: boolean;
+  members: Member[];
+  onOpenCard?: (board: number, card: number) => void;
+}) {
   const { house, meet, list, staff } = props;
   const self = me.value!;
   const items: Item[] = meet[list];
@@ -1888,6 +2020,15 @@ function ListPanel(props: { house: HouseSession; meet: MeetView; list: ListName;
       <MeetingDraft house={house} members={props.members} list={list} />
       {items.length === 0 ? (
         <p class="muted">{t.empty}</p>
+      ) : list === 'todo' ? (
+        <TaskItems
+          house={house}
+          meet={meet}
+          uid={self.uid}
+          staff={staff}
+          pid={pidResolver(house, props.members)}
+          onOpenCard={props.onOpenCard}
+        />
       ) : (
         <ul class="ml-items" aria-label={t.label}>
           {items.map((i) => (

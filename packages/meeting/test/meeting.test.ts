@@ -2,6 +2,7 @@ import { seededRng } from '@tangwong/game-sdk';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  cardPerson,
   currentTurn,
   dayKey,
   daysText,
@@ -441,4 +442,47 @@ it('preserves task ownership across reloads and clears erased assignments withou
   expect(forgotten.todo[0]).toEqual(old.todo[0]);
   expect(forgotten.todo[1]).toMatchObject({ who: '', uid: A.uid, text: 'งานใหม่' });
   expect(forgotten.todo[1]).not.toHaveProperty('assignee');
+});
+
+describe('action items sent to a task board', () => {
+  const ctx: MeetCtx = { now: Date.UTC(2026, 11, 28, 2), rng: seededRng(1), inRoom: false, staff: false };
+  const run = (s: MeetState, a: MeetAction) => {
+    const r = meetApply(s, a, ctx);
+    if (!r.ok) throw new Error(r.code);
+    return r.state;
+  };
+  const add = (s: MeetState, text: string, due?: string) =>
+    run(s, { t: 'add', by: A, list: 'todo', text, who: '', ...(due ? { due } : {}) });
+
+  it('keeps the wanted-by date and links each item to its card', () => {
+    let s = add(add(meetInitial(), 'ส่งรายงาน', '2027-01-02'), 'นัดลูกค้า');
+    const [first, second] = s.todo;
+    expect(first!.due).toBe('2027-01-02');
+    expect(second!.due).toBeUndefined();
+    s = run(s, { t: 'linked', links: [{ id: first!.id, card: 7 }] });
+    expect(s.todo.map((i) => i.card)).toEqual([7, undefined]);
+    // another card going away changes nothing
+    expect(run(s, { t: 'unlinked', cards: [99] })).toBe(s);
+    s = run(s, { t: 'unlinked', cards: [7] });
+    expect(s.todo[0]).not.toHaveProperty('card');
+  });
+
+  it('lets a sent item make room in a full list, like a ticked one', () => {
+    let s = meetInitial();
+    for (let n = 0; n < MAX_LIST; n++) s = add(s, `งาน ${n}`);
+    const sent = s.todo[3]!.id;
+    s = run(s, { t: 'linked', links: [{ id: sent, card: 1 }] });
+    s = add(s, 'งานใหม่');
+    expect(s.todo).toHaveLength(MAX_LIST);
+    expect(s.todo.some((i) => i.id === sent)).toBe(false);
+  });
+
+  it('gives a card to the assigned member, or the one member the written name matches', () => {
+    const members = [A, B, { uid: 'u2', name: 'แพรว' }];
+    expect(cardPerson({ who: 'x', assignee: A.uid }, members)).toBe(A.uid);
+    expect(cardPerson({ who: 'ต้น', assignee: 'gone' }, members)).toBeNull();
+    expect(cardPerson({ who: 'ต้น' }, members)).toBe(A.uid);
+    expect(cardPerson({ who: 'แพรว' }, members)).toBeNull();
+    expect(cardPerson({ who: '' }, members)).toBeNull();
+  });
 });

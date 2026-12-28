@@ -142,11 +142,13 @@ test('desks: sit and work, a desk of my own with a name tag, an online owner kee
   await expect(b.locator('.person-btn', { hasText: 'ต้น' })).toContainText('กำลังทำงาน');
   // while seated any status can be picked: "ว่าง" shows for A and for B, and "กำลังทำงาน" can be picked back from the menu
   await a.getByRole('button', { name: /^สถานะ:/ }).click();
+  await a.locator('.statuspop .sp-cur').click();
   await a.locator('.statuspop').getByRole('button', { name: 'ว่าง', exact: true }).click();
   await expect(a.getByRole('button', { name: /^สถานะ: ว่าง/ })).toBeVisible();
   await expect(cv).toHaveAttribute('data-sitting', '1');
   await expect(b.locator('.person-btn', { hasText: 'ต้น' })).not.toContainText('กำลังทำงาน');
   await a.getByRole('button', { name: /^สถานะ:/ }).click();
+  await a.locator('.statuspop .sp-cur').click();
   await a.locator('.statuspop').getByRole('button', { name: 'กำลังทำงาน' }).click();
   await expect(a.getByRole('button', { name: /^สถานะ: กำลังทำงาน/ })).toBeVisible();
   await expect(b.locator('.person-btn', { hasText: 'ต้น' })).toContainText('กำลังทำงาน');

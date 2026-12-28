@@ -1,5 +1,4 @@
 import { PUSH_MUTE } from '@tangwong/protocol';
-import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { errorText } from '../lib/api';
 import {
@@ -18,6 +17,9 @@ import {
 } from '../lib/push';
 import { toast } from '../lib/store';
 import { Icon } from './common';
+import { SettingGroup } from './SettingGroup';
+
+export { SettingGroup };
 
 type Tone = 'accent' | 'lav' | 'leaf' | 'sun' | 'plain';
 /** The bell list's tile colours. */
@@ -88,16 +90,6 @@ export function SettingRow(props: {
         onChange={(e) => props.onChange((e.target as HTMLInputElement).checked)}
       />
     </label>
-  );
-}
-
-/** A titled card of rows. */
-export function SettingGroup(props: { title: string; children: ComponentChildren }) {
-  return (
-    <section class="nsgrp">
-      <h6>{props.title}</h6>
-      <div class="nscard">{props.children}</div>
-    </section>
   );
 }
 
