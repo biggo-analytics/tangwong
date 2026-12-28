@@ -187,4 +187,16 @@ describe('fight mode', { timeout: 20_000 }, () => {
     const back = await w.ca.next('join', (m) => m.peer.sid === welcome.sid);
     expect(back.peer.fighter).toMatchObject({ hp: FIGHT_HP });
   });
+
+  it('forgets the switch when the person leaves the house', async () => {
+    const w = await pair();
+    const kept = () =>
+      runInDurableObject(w.stub, (_, ctx) =>
+        ctx.storage.sql.exec<{ k: string }>("SELECT k FROM kv WHERE k LIKE 'fight:%' ORDER BY k").toArray(),
+      );
+    expect(await kept()).toHaveLength(2);
+    expect((await api(`${w.path}/leave`, { cookie: w.b.cookie, body: {} })).status).toBe(200);
+    expect(await kept()).toEqual([{ k: `fight:${w.a.uid}` }]);
+    expect((await api(`${w.path}/forget-me`, { cookie: w.a.cookie, body: {} })).status).toBeLessThan(500);
+  });
 });

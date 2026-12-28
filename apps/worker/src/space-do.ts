@@ -527,7 +527,7 @@ interface Peer extends PeerInfo, SocketCounters {
   /** Usage (ADR 0028): this socket's zone and media time is written up to here; and its last traffic report. */
   ua?: number;
   netAt?: number;
-  /** Fight mode (ADR 0045): my switch is on; the way I face from my last step; my power; when I last hit. */
+  /** Fight mode: my switch is on; the way I face from my last step; my power; when I last hit. */
   fon?: boolean;
   face?: number;
   fs?: FightState;
@@ -3650,7 +3650,7 @@ export class SpaceDO extends DurableObject<Env> {
     }
   }
 
-  // ---------- fight mode (ADR 0045): the house judges every hit from where it has seen people stand and walk ----------
+  // ---------- fight mode: the house judges every hit from where it has seen people stand and walk ----------
 
   /** My own switch, on every tab I have open. It is remembered until I turn it off. */
   private setFighting(uid: string, on: boolean, now: number) {

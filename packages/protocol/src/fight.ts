@@ -160,7 +160,8 @@ export function fightView(s: FightState, now: number): FightView {
   const c = settleFight(s, now);
   return {
     hp: c.hp,
-    hurt: c.hurtAt ? Math.max(0, now - c.hurtAt) : 0,
+    // 0 means never, so a hit of this very instant counts as 1 ms old: else the receiver would think it long healed
+    hurt: c.hurtAt ? Math.max(1, now - c.hurtAt) : 0,
     down: Math.max(0, c.downUntil - now),
     safe: Math.max(0, c.safeUntil - now),
   };

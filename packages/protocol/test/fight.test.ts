@@ -132,5 +132,9 @@ describe('where and when', () => {
     expect(view).toEqual({ hp: 0, hurt: 1000, down: FIGHT_DOWN_MS - 1000, safe: 0 });
     expect(fightFromView(view, 50_000)).toEqual({ hp: 0, hurtAt: 49_000, downUntil: 53_000, safeUntil: 0 });
     expect(fightFromView(fightView(freshFight(), 5), 7)).toEqual(freshFight());
+    // sent in the very instant of the hit: the receiver still sees the power gone, not healed
+    const now = 1_000_000;
+    const fresh = fightView(takeHit(freshFight(), 5, now).state, now);
+    expect(settleFight(fightFromView(fresh, now), now).hp).toBe(95);
   });
 });
