@@ -145,7 +145,7 @@
   font-weight: 600;
 }
 .subscription .sub-cycle [aria-pressed="true"] {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-ink);
 }
 .subscription .sub-addon {

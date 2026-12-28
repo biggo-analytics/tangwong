@@ -177,7 +177,7 @@
   padding: 0 6px;
   border-radius: 999px;
   background: var(--mon-bad);
-  color: var(--accent-ink);
+  color: var(--on-bright);
   font-size: 12px;
   text-align: center;
 }
@@ -198,8 +198,8 @@
   min-height: 40px;
   padding: 6px 14px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--mon-accent);
-  background: var(--mon-accent);
+  border: 1px solid var(--accent-fill);
+  background: var(--accent-fill);
   color: var(--accent-ink);
   font-weight: 600;
   font-size: 13.5px;

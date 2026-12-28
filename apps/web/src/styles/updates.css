@@ -102,8 +102,8 @@
 }
 .updates .news-controls button[aria-pressed="true"] {
   color: var(--accent-ink);
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
 }
 .updates .news-controls label {
   flex: 1 0 200px;

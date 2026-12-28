@@ -1,5 +1,18 @@
 [
   {
+    "id": "night-accent-white",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ปุ่มและแท็บสีม่วงในโหมดกลางคืนอ่านง่ายขึ้น",
+      "ในโหมดกลางคืน ปุ่มหลักและแท็บที่เลือกอยู่ เช่น ดาวน์โหลด CSV และแท็บในหน้าลา เคยเป็นตัวอักษรเข้มบนสีม่วงอ่อน ตอนนี้เป็นตัวอักษรและไอคอนสีขาวบนสีม่วงเข้มขึ้น โหมดกลางวันเหมือนเดิม"
+    ],
+    "en": [
+      "Purple buttons and tabs are easier to read in night mode",
+      "In night mode, primary buttons and selected tabs, like Download CSV and the leave page tabs, had dark text on light purple. They now use white text and icons on a deeper purple. Day mode is unchanged."
+    ]
+  },
+  {
     "id": "more-menu-fits-screen",
     "day": null,
     "kind": "improved",
