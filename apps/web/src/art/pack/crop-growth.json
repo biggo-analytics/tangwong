@@ -1,0 +1,156 @@
+{
+  "kinds": [
+    {
+      "id": "crop-cabbage",
+      "th": "กะหล่ำปลี",
+      "en": "Cabbage",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[10, 8], [14, 13], [16, 11], [16, 12]]
+    },
+    {
+      "id": "crop-carrot",
+      "th": "แครอท",
+      "en": "Carrot",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[16, 12], [18, 15], [18, 16], [18, 17]]
+    },
+    {
+      "id": "crop-cauliflower",
+      "th": "กะหล่ำดอก",
+      "en": "Cauliflower",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[10, 9], [12, 11], [18, 14], [18, 15]]
+    },
+    {
+      "id": "crop-coffee",
+      "th": "ต้นกาแฟ",
+      "en": "Coffee plant",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[12, 12], [16, 19], [18, 18], [18, 21]]
+    },
+    {
+      "id": "crop-corn",
+      "th": "ข้าวโพด",
+      "en": "Corn",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[12, 11], [14, 20], [14, 24], [14, 26]]
+    },
+    {
+      "id": "crop-cotton",
+      "th": "ฝ้าย",
+      "en": "Cotton",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[12, 8], [12, 14], [16, 14], [16, 16]]
+    },
+    {
+      "id": "crop-grape",
+      "th": "องุ่น",
+      "en": "Grapes",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[16, 29], [16, 29], [18, 29], [18, 30]]
+    },
+    {
+      "id": "crop-onion",
+      "th": "หอมหัวใหญ่",
+      "en": "Onion",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[10, 9], [10, 13], [12, 15], [12, 17]]
+    },
+    {
+      "id": "crop-pepper",
+      "th": "พริก",
+      "en": "Chili pepper",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[10, 8], [14, 15], [16, 14], [16, 16]]
+    },
+    {
+      "id": "crop-pineapple",
+      "th": "สับปะรด",
+      "en": "Pineapple",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[14, 10], [14, 17], [16, 25], [16, 28]]
+    },
+    {
+      "id": "crop-prickly-pear",
+      "th": "ลูกแพร์หนาม",
+      "en": "Prickly pear",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[14, 12], [14, 22], [18, 31], [18, 34]]
+    },
+    {
+      "id": "crop-pumpkin",
+      "th": "ฟักทอง",
+      "en": "Pumpkin",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[14, 10], [18, 18], [18, 21], [18, 23]]
+    },
+    {
+      "id": "crop-radish",
+      "th": "หัวไชเท้า",
+      "en": "Radish",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[10, 10], [12, 12], [14, 14], [14, 15]]
+    },
+    {
+      "id": "crop-strawberry",
+      "th": "สตรอว์เบอร์รี",
+      "en": "Strawberry",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[12, 8], [14, 12], [14, 14], [14, 16]]
+    },
+    {
+      "id": "crop-tomato",
+      "th": "มะเขือเทศ",
+      "en": "Tomato",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[12, 10], [12, 20], [14, 22], [14, 25]]
+    },
+    {
+      "id": "crop-turnip",
+      "th": "หัวผักกาด",
+      "en": "Turnip",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[10, 8], [14, 11], [16, 13], [16, 14]]
+    },
+    {
+      "id": "crop-watermelon",
+      "th": "แตงโม",
+      "en": "Watermelon",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[10, 10], [18, 12], [18, 20], [18, 22]]
+    },
+    {
+      "id": "crop-wheat",
+      "th": "ข้าวสาลี",
+      "en": "Wheat",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[12, 7], [12, 15], [16, 16], [16, 17]]
+    },
+    {
+      "id": "crop-zucchini",
+      "th": "ซูกินี",
+      "en": "Zucchini",
+      "fam": "crop",
+      "cat": "crop",
+      "sizes": [[10, 28], [16, 28], [18, 28], [18, 28]]
+    }
+  ]
+}

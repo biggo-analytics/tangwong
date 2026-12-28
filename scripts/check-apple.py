@@ -63,6 +63,11 @@ def check_project():
     # Inspect only the source inventory and target IDs. Xcode validates the full OpenStep project.
     project = (PROJECT / "project.pbxproj").read_text(encoding="utf-8")
     project = re.sub(r"/\*.*?\*/", "", project, flags=re.S)
+    # A plus sign ends an unquoted OpenStep string, even though it is valid in a Swift filename.
+    require(
+        not re.search(r'\bpath\s*=\s*[^";\n]*\+[^";\n]*\.swift\s*;', project),
+        "Quote Swift paths containing '+' in the Xcode project",
+    )
     paths = re.findall(r'\bpath\s*=\s*"?([^";\n]+\.swift)"?\s*;', project)
     sources = [file.name for folder in (APP, ROOT / "TangWongTests") for file in folder.rglob("*.swift")]
     require(

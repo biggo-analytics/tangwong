@@ -1,5 +1,9 @@
+import '@tangwong/protocol/pack-sizes';
+import { ITEM_SIZES } from '@tangwong/protocol';
 import { describe, expect, it } from 'vitest';
-import { DECOR_BY_ID, decorAs, GROW_STAGES } from '../src/art/decor';
+import cropSizes from '../../../packages/protocol/src/pack/crop-growth.json';
+import { DECOR_BY_ID, decorAs, ensurePacks, GROW_STAGES } from '../src/art/decor';
+import crops from '../src/art/pack/crop-growth.json';
 import pack from '../src/art/trees.json';
 
 // trees.json is written by tangwong-art/tools/pack_trees.py from the LimeZu pictures; the game reads sizes from it
@@ -20,6 +24,20 @@ describe('the pack trees', () => {
       expect(decorAs(grows, 0, 0)).toMatchObject({ w: k.sizes[0]![0], h: k.sizes[0]![1], stage: 1 });
       expect(decorAs(grows, undefined, 0)).toMatchObject({ w: k.sizes[3]![0], h: k.sizes[3]![1] });
       expect(DECOR_BY_ID.get(`${grows.id}-sized`)).toMatchObject({ sized: true, grow: k.id });
+    }
+  });
+
+  it('crops that grow load with the farm pieces, with the same sizes on the web client and the house server', async () => {
+    expect(DECOR_BY_ID.has('tree-crop-cabbage')).toBe(false);
+    await ensurePacks(['tree-crop-cabbage']);
+    expect(crops.kinds.length).toBe(19);
+    expect(cropSizes).toEqual(crops.kinds.map((k) => ({ id: k.id, sizes: k.sizes })));
+    for (const k of crops.kinds) {
+      const d = DECOR_BY_ID.get(`tree-${k.id}`)!;
+      expect(d.grow, k.id).toBe(k.id);
+      expect(decorAs(d, 0, 0), k.id).toMatchObject({ w: k.sizes[0]![0], h: k.sizes[0]![1], stage: 1 });
+      expect(ITEM_SIZES[`tree-${k.id}`], k.id).toMatchObject({ w: k.sizes[3]![0], h: k.sizes[3]![1], grow: true });
+      expect(ITEM_SIZES[`tree-${k.id}-sized`]?.turns, k.id).toEqual(k.sizes.slice(0, 3));
     }
   });
 
