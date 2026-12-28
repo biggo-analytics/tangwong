@@ -10,6 +10,19 @@
     ]
   },
   {
+    "id": "one-layer-south-wall",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ผนังด้านล่างของห้องเป็นผนังชั้นเดียว",
+      "ผนังด้านล่างของห้องเคยดูเหมือนมีสองชั้นซ้อนกัน ตอนนี้มีแถบขอบบนแถบเดียว แล้วต่อเป็นผนังผืนเดียวลงมาจนสุด"
+    ],
+    "en": [
+      "The bottom wall of a room is now one wall",
+      "The wall along the bottom of a room looked like two walls stacked. It now has a single top edge and runs down as one wall."
+    ]
+  },
+  {
     "id": "windows-app-call-notice",
     "day": null,
     "kind": "new",
@@ -72,6 +85,19 @@
     "en": [
       "The status menu is shorter and easier to use",
       "Status is one row: press “เปลี่ยน” to pick from the list. Do not disturb is a switch that starts one hour at once, and its length changes from the “How long” row. “Focus too” in a meeting is a switch as well."
+    ]
+  },
+  {
+    "id": "pack-farm",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ของแต่งฟาร์มชุดใหม่ ผักผลไม้ปลูกแล้วโต",
+      "โรงนา ไซโล แทรกเตอร์ แผงตลาด ของสัตว์เลี้ยง โต๊ะงานฝีมือ พืชผักและเมล็ดกว่า 600 ชิ้นในแผงแต่งบ้าน ผักผลไม้ 19 ชนิดปลูกแล้วโตทีละวัน"
+    ],
+    "en": [
+      "New farm decor, and crops that grow",
+      "Barns, silos, a tractor, market stalls, pet things, craft tables, and over 600 crops and seeds in the decorate panel. 19 crops can be planted and grow a stage a day."
     ]
   },
   {
@@ -140,6 +166,19 @@
     ]
   },
   {
+    "id": "call-people-away",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "โทรหาเพื่อนที่ไม่ได้อยู่ในบ้านได้",
+      "กดรูปโทรศัพท์ในหน้าต่างสมาชิก ระบบส่งแจ้งเตือนไปที่เครื่องของเขาและรอจนกว่าจะรับหรือคุณยกเลิก ถ้าไม่ทันรับ เขาจะเห็นสายที่ไม่ได้รับและโทรกลับได้"
+    ],
+    "en": [
+      "Call a friend who is not in the house",
+      "Use the phone button in the members window. Their devices are notified and the call waits until they answer or you cancel. If they were too late, they see a missed call and can call back."
+    ]
+  },
+  {
     "id": "drawer-home-row",
     "day": null,
     "kind": "fixed",
@@ -160,6 +199,19 @@
     "en": [
       "Purple buttons and tabs are easier to read in night mode",
       "In night mode, primary buttons and selected tabs, like Download CSV and the leave page tabs, had dark text on light purple. They now use white text and icons on a deeper purple. Day mode is unchanged."
+    ]
+  },
+  {
+    "id": "farmhouse-theme",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ธีมบ้านไร่: ห้องพร้อมใช้ 6 แบบ และสร้างทั้งบ้าน",
+      "เลือก สร้างห้อง แล้ว ห้องพร้อมใช้ จะมีห้องนั่งเล่น ครัว ห้องน้ำ ห้องทำงาน ห้องประชุม และห้องส่วนตัวแบบบ้านไร่ บ้านรุ่นใหม่เลือกแผน บ้านไร่ เพื่อสร้างทั้งหกห้องพร้อมทางเดินและลานหน้าบ้านใต้บ้านเดิมได้ในครั้งเดียว"
+    ],
+    "en": [
+      "Farmhouse theme: six ready-made rooms and a whole house",
+      "In Build room, Ready-made rooms now has a farmhouse living room, kitchen, bathroom, office, meeting room and private room. Newer houses can also pick the farmhouse plan to add all six, hallways and a front yard below the house."
     ]
   },
   {
