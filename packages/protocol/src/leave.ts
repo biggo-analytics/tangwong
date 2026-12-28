@@ -79,26 +79,28 @@ export interface LvSpan {
   t2?: string | undefined;
 }
 /**
- * Working minutes a request takes: Monday to Friday only, 480 a day. A half day is 240. By hours it is one day
- * (`from` = `to`) and the lunch hour 12:00 to 13:00 does not count. Returns undefined for a span that makes no sense,
- * and 0 for one that holds no working day.
+ * Working minutes a request takes: Monday to Friday only, 480 a day, and not the house's holidays (`holidays`, as
+ * `YYYY-MM-DD`; a holiday is no working day, so it neither counts nor takes a half day off). A half day is 240. By
+ * hours it is one day (`from` = `to`) and the lunch hour 12:00 to 13:00 does not count. Returns undefined for a span
+ * that makes no sense, and 0 for one that holds no working day.
  */
-export function lvMinutes(s: LvSpan): number | undefined {
+export function lvMinutes(s: LvSpan, holidays?: ReadonlySet<string>): number | undefined {
   const a = lvDayNumber(s.from);
   const b = lvDayNumber(s.to);
   if (a === undefined || b === undefined || b < a || b - a >= LV_RANGE_MAX_DAYS) return undefined;
+  const work = (d: number) => isWorkday(d) && !holidays?.has(new Date(d * 86_400_000).toISOString().slice(0, 10));
   if (s.part === 'hours') {
     if (a !== b || !s.t1 || !s.t2 || !TIME.test(s.t1) || !TIME.test(s.t2)) return undefined;
     const [m1, m2] = [minutes(s.t1), minutes(s.t2)];
     if (m2 <= m1) return undefined;
     const lunch = Math.max(0, Math.min(m2, 13 * 60) - Math.max(m1, 12 * 60));
-    return isWorkday(a) ? Math.min(LV_DAY_MINS, m2 - m1 - lunch) : 0;
+    return work(a) ? Math.min(LV_DAY_MINS, m2 - m1 - lunch) : 0;
   }
   let days = 0;
-  for (let d = a; d <= b; d++) if (isWorkday(d)) days++;
+  for (let d = a; d <= b; d++) if (work(d)) days++;
   let total = days * LV_DAY_MINS;
-  if (s.part === 'pm' && isWorkday(a)) total -= LV_DAY_MINS / 2;
-  if (s.part === 'am' && isWorkday(b)) total -= LV_DAY_MINS / 2;
+  if (s.part === 'pm' && work(a)) total -= LV_DAY_MINS / 2;
+  if (s.part === 'am' && work(b)) total -= LV_DAY_MINS / 2;
   return Math.max(0, total);
 }
 

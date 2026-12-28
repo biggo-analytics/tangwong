@@ -111,3 +111,25 @@ describe('lvFiling', () => {
     expect(lvFiling(0, 'nope', '2026-12-28')).toBe('late');
   });
 });
+
+describe('lvMinutes with holidays', () => {
+  const songkran = new Set(['2027-04-13', '2027-04-14']); // a Tuesday and a Wednesday
+  it('does not count a holiday as a working day', () => {
+    // Tue 13 to Thu 15 April: two days are holidays, so one working day remains
+    expect(lvMinutes({ from: '2027-04-13', to: '2027-04-15', part: 'full' }, songkran)).toBe(LV_DAY_MINS);
+    expect(lvMinutes({ from: '2027-04-13', to: '2027-04-15', part: 'full' })).toBe(3 * LV_DAY_MINS);
+    expect(lvMinutes({ from: '2027-04-13', to: '2027-04-14', part: 'full' }, songkran)).toBe(0);
+  });
+  it('takes no half day off a day that is a holiday, and none by the hour', () => {
+    // pm on the first day: the first day is a holiday, so only the working days count, whole
+    expect(lvMinutes({ from: '2027-04-13', to: '2027-04-15', part: 'pm' }, songkran)).toBe(LV_DAY_MINS);
+    // am on the last day: Thursday works, half of it goes
+    expect(lvMinutes({ from: '2027-04-13', to: '2027-04-15', part: 'am' }, songkran)).toBe(LV_DAY_MINS / 2);
+    expect(lvMinutes({ from: '2027-04-13', to: '2027-04-13', part: 'hours', t1: '13:00', t2: '16:00' }, songkran)).toBe(
+      0,
+    );
+    expect(lvMinutes({ from: '2027-04-15', to: '2027-04-15', part: 'hours', t1: '13:00', t2: '16:00' }, songkran)).toBe(
+      180,
+    );
+  });
+});

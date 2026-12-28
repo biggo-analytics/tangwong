@@ -173,3 +173,28 @@ These points replace the matching ones above.
   waiting keeps the head it was filed with, re-checked on every read.
 - **Also in this change:** `LvState.route` (who a request from this person goes to) and `LvReq.left` (what is left of
   the requester's days, for an approver) so the form can name the real approver and the inbox can show the balance.
+
+## Amendment: phase 2 (draft, waits for the answers below)
+
+Five pages: the year start, company holidays, a per-person adjustment of days, a CSV export, and a monthly "who is
+away" page. The mockup is `mock-out/leave/phase2/index.html` (outside the repository).
+
+- **Holidays.** A new table `lv_holidays(day, name)`. `lvMinutes(span, holidays)` already skips them in `packages/protocol`
+  (the Worker and the form will pass the same set), so a holiday is not a working day: it is not counted, and a half day
+  is not taken off it. Requests already filed keep the minutes they were filed with.
+- **Year start.** One setting per house (`lv:yearstart`, `01-01` or `10-01`). Balances are computed by year as now; only
+  the range of "this year" changes, and it applies from the next period on, never to requests already filed.
+- **Carry over.** Off by default; when on, the days left at the end of a period move to the next one, up to a limit the
+  manager sets (`lv:carry`, days).
+- **Adjustment.** A new table `lv_adj(uid, type, year, delta, reason, by, at)`, for people with `forms` only, the reason
+  required and shown to the person it concerns. It is personal data, so it is added to `Privacy.tsx`, to the forget-me
+  erasure (`gone`) and to `SECURITY.md`.
+- **Who is away.** The same visibility function `leaveView` decides: `leave.all` sees everyone, an approver sees the
+  people they approve (summary, never the reason). No new permission.
+- **CSV.** Built in the Worker for people with `leave.all` and shaped by `leaveView` (so a summary row has no reason, and
+  the reason column does not exist); sent as a new message type, never as a link.
+- **Open questions** (with the recommended answer): fixed year start per house, not each person's start date (that would
+  store the start date of everyone); no carry over at first; start with no holidays and let the manager add them;
+  adjustment only by `forms`, with a reason; CSV without reasons, by `leave.all`; approvers see only their own people.
+- Everything is additive: new tables in `LEAVE_SCHEMA`, new optional fields and message types, no `MIGRATIONS` entry and
+  no `PROTOCOL_VERSION` change.
