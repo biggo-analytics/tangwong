@@ -450,7 +450,7 @@
 }
 .ch-moves li i.cur,
 .ch-sheet li i.cur {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-ink);
 }
 .ch-moves .empty,

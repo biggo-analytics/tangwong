@@ -89,7 +89,7 @@
   color: var(--ink-2);
 }
 .simple-tabs button[aria-pressed="true"] {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-ink);
 }
 .simple-tabs button > span:not(.ico),
@@ -223,7 +223,7 @@
   background: var(--mint);
 }
 .simple-room[aria-current] .simple-symbol {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-ink);
 }
 .simple-symbol .pxi,
@@ -323,7 +323,7 @@
   height: 25px;
 }
 .simple-controls button[aria-pressed="true"] {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-ink);
   border-color: transparent;
 }
