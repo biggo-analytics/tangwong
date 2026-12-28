@@ -38,6 +38,7 @@ test('the owner turns the leave form on, a member asks, the owner approves and t
   await a.getByRole('tab', { name: 'กฎวันลา' }).click();
   await a.getByRole('checkbox', { name: 'เปิดใช้ฟอร์มลาในบ้านนี้' }).check();
   await a.getByRole('button', { name: 'บันทึกกฎวันลา' }).click();
+  await expect(a.locator('.toast', { hasText: 'บันทึกกฎวันลาแล้ว' })).toBeVisible();
   await a.getByRole('tab', { name: 'ขอลา' }).click();
   await expect(a.getByText('วันลาที่เหลือปี')).toBeVisible();
   await a.keyboard.press('Escape');
@@ -47,9 +48,13 @@ test('the owner turns the leave form on, a member asks, the owner approves and t
   const day = monday();
   await pickDay(b, 'วันเริ่ม', day);
   await expect(b.getByRole('button', { name: 'วันสุดท้าย' })).toContainText(String(Number(day.slice(8))));
+  // with no reason the button is shut and the box says why
+  await expect(b.getByRole('button', { name: 'ส่งคำขอ' })).toBeDisabled();
+  await expect(b.getByRole('status').filter({ hasText: 'ยังไม่ได้กรอกเหตุผล' })).toBeVisible();
   await b.getByLabel('เหตุผล').fill('ไปงานแต่ง');
   await expect(b.getByText(/นับเป็น 1 วัน/)).toBeVisible();
   await b.getByRole('button', { name: 'ส่งคำขอ' }).click();
+  await expect(b.locator('.toast', { hasText: 'ส่งคำขอแล้ว รอ' })).toBeVisible();
   await expect(b.locator('.lvcard', { hasText: 'รออนุมัติ' })).toBeVisible();
 
   // nobody leads a team, so the owner decides; the reason is there for them
@@ -58,6 +63,7 @@ test('the owner turns the leave form on, a member asks, the owner approves and t
   await a.getByRole('tab', { name: /รออนุมัติ/ }).click();
   await expect(a.locator('.lvcard', { hasText: 'ไปงานแต่ง' })).toBeVisible();
   await a.getByRole('button', { name: 'อนุมัติ', exact: true }).click();
+  await expect(a.locator('.toast', { hasText: 'อนุมัติคำขอของ' })).toBeVisible();
   await expect(b.locator('.lvcard.ok')).toBeVisible();
   expect(errors).toEqual([]);
 });
