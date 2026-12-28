@@ -17,7 +17,7 @@ export const LV_RANGE_MAX_DAYS = 366;
 export const LV_BACK_DAYS = 30;
 /** Working minutes in one day: 8 hours. */
 export const LV_DAY_MINS = 480;
-/** Teams (a team is a group of people with one head who approves their leave), and people in one. */
+/** Teams (a team is a group of people with heads who approve their leave), and people in one. */
 export const LV_GROUPS_MAX = 30;
 export const LV_GROUP_MEMBERS_MAX = 200;
 /** Requests one person may have waiting at once. */
@@ -147,7 +147,8 @@ export const LvActionSchema = v.variant('op', [
     room: v.nullable(id),
   }),
   /**
-   * `forms`: make or change a team: its name, its head (who must hold "อนุมัติการลา"; null: none) and its people.
+   * `forms`: make or change a team: its name, its heads (each must hold "อนุมัติการลา"; `heads` wins over the older
+   * single `head`, which is kept for old clients) and its people.
    * A person is in one team at most, so putting them here takes them out of another.
    */
   v.strictObject({
@@ -155,7 +156,8 @@ export const LvActionSchema = v.variant('op', [
     /** Left out for a new team. */
     id: v.optional(id),
     name: text(LV_NAME_MAX),
-    head: v.nullable(uid),
+    head: v.optional(v.nullable(uid)),
+    heads: v.optional(v.pipe(v.array(uid), v.maxLength(LV_GROUP_MEMBERS_MAX))),
     members: v.pipe(v.array(uid), v.maxLength(LV_GROUP_MEMBERS_MAX)),
   }),
   v.strictObject({ op: v.literal('group.del'), id }),
@@ -209,7 +211,9 @@ export interface LvReq {
 export interface LvGroup {
   id: number;
   name: string;
+  /** The first head, for old clients; `heads` has them all. */
   head: string | null;
+  heads?: string[];
   members: string[];
 }
 

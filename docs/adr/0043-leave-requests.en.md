@@ -157,3 +157,19 @@ These points replace the matching ones above.
 - **Limits:** 500 requests a person a year, 30 waiting at once, a date no later than the end of next year, 30 teams.
   (The "20 lead edits a minute" limit is dropped; the ordinary message rate limit applies.)
 - **Budget:** the lazy chunk is at most 24 KiB gzip, outside the player budget.
+
+## Amendment: a team may have several heads (leave-match-mockup)
+
+- **Several heads a team.** A new table `lv_heads(grp, uid)` holds the heads. The `lead` step lists every head of the
+  requester's team who is still a member and still holds `leave.approve`; any one of them lets the request through. A
+  head who lost the permission or left is dropped from the list; with none left the step is passed over. A head's own
+  leave leaves themselves out and goes to the other heads of the team, or past the step when there are none.
+- **Storage.** `lv_groups.head` stays as a column and is emptied. When the house wakes, a head kept there is copied
+  once into `lv_heads` and the column is cleared, so removing a head later is not undone by the next wake. No
+  `MIGRATIONS` entry is needed. Forgetting or removing a person deletes them from `lv_heads`.
+- **Protocol (optional fields only).** The `group` action takes `heads` (all of them must hold `leave.approve`, else
+  `lv_head`); the older `head` is still accepted and means one head, and `LvGroup` carries `heads` next to `head` (the
+  first head) for older clients. The approvers of a request are stored per request as before, so a request already
+  waiting keeps the head it was filed with, re-checked on every read.
+- **Also in this change:** `LvState.route` (who a request from this person goes to) and `LvReq.left` (what is left of
+  the requester's days, for an approver) so the form can name the real approver and the inbox can show the balance.

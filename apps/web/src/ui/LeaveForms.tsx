@@ -856,7 +856,7 @@ function Rules({ house, st }: { house: HouseSession; st: LvState }) {
 function TeamEditor(props: { house: HouseSession; group?: LvGroup; members: Member[]; approvers: Member[] }) {
   const { house, group, members, approvers } = props;
   const [name, setName] = useState(group?.name ?? '');
-  const [head, setHead] = useState<string | null>(group?.head ?? null);
+  const [heads, setHeads] = useState<string[]>(group?.heads ?? (group?.head ? [group.head] : []));
   const [people, setPeople] = useState<string[]>(group?.members ?? []);
   const { busy, act } = useAct(house);
   const who = (uid: string) => members.find((m) => m.uid === uid)?.name ?? 'อดีตสมาชิก';
@@ -875,15 +875,13 @@ function TeamEditor(props: { house: HouseSession; group?: LvGroup; members: Memb
       <Row label="หัวหน้าทีม">
         <Pick
           label="หัวหน้าทีม"
-          value={head ? who(head) : 'ไม่มี'}
+          value={heads.length ? heads.map(who).join(', ') : 'ไม่มี'}
+          multi
           search
           empty="ยังไม่มีใครที่มีสิทธิ์ อนุมัติการลา"
-          foot={NEED_PERM}
-          items={[
-            { id: '', text: 'ไม่มี', on: head === null },
-            ...approvers.map((m) => ({ id: m.uid, text: m.name, on: m.uid === head })),
-          ]}
-          onPick={(id) => setHead(id || null)}
+          foot={`${NEED_PERM} มีหัวหน้าได้หลายคน คนใดคนหนึ่งอนุมัติก็ผ่านขั้นนี้`}
+          items={approvers.map((m) => ({ id: m.uid, text: m.name, on: heads.includes(m.uid) }))}
+          onPick={(id) => setHeads(heads.includes(id) ? heads.filter((x) => x !== id) : [...heads, id])}
         />
       </Row>
       <Row label="คนในทีม">
@@ -903,13 +901,20 @@ function TeamEditor(props: { house: HouseSession; group?: LvGroup; members: Memb
           disabled={!name.trim() || busy}
           onClick={() =>
             act(
-              { op: 'group', ...(group ? { id: group.id } : {}), name: name.trim(), head, members: people },
+              {
+                op: 'group',
+                ...(group ? { id: group.id } : {}),
+                name: name.trim(),
+                head: heads[0] ?? null,
+                heads,
+                members: people,
+              },
               group ? 'บันทึกทีมแล้ว' : 'เพิ่มทีมแล้ว',
               group
                 ? undefined
                 : () => {
                     setName('');
-                    setHead(null);
+                    setHeads([]);
                     setPeople([]);
                   },
             )
@@ -1020,8 +1025,8 @@ function Flow(props: { house: HouseSession; st: LvState; members: Member[]; role
       </button>
       <h6>ทีมและหัวหน้าทีม</h6>
       <p class="lvnote">
-        หัวหน้าทีมเห็นและอนุมัติคำขอของคนในทีมตัวเอง หัวหน้าต้องมีสิทธิ์ อนุมัติการลา คนหนึ่งอยู่ได้ทีมเดียว ทีมมีหัวหน้าได้คนเดียว
-        ถ้าหัวหน้าไม่มีสิทธิ์หรือออกจากบ้าน ระบบข้ามขั้นนี้ไปขั้นถัดไป หัวหน้าลาเองก็ข้ามขั้นหัวหน้าของตัวเอง
+        หัวหน้าทีมเห็นและอนุมัติคำขอของคนในทีมตัวเอง หัวหน้าต้องมีสิทธิ์ อนุมัติการลา คนหนึ่งอยู่ได้ทีมเดียว ทีมมีหัวหน้าได้หลายคน คนใดคนหนึ่งอนุมัติก็ผ่านขั้นนี้
+        ถ้าหัวหน้าคนไหนไม่มีสิทธิ์หรือออกจากบ้านก็ตัดออก ไม่เหลือเลยก็ข้ามขั้นนี้ หัวหน้าลาเองจะส่งให้หัวหน้าคนอื่นในทีม ถ้าไม่มีคนอื่นก็ข้ามขั้นนี้
       </p>
       {(st.groups ?? []).map((g) => (
         <TeamEditor key={g.id} house={house} group={g} members={members} approvers={approvers} />

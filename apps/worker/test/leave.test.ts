@@ -166,12 +166,32 @@ it('lets a type that needs no approval through at once, and tells only the lead'
   const hers = owner.inbox.find((r) => r.name === 'มด')!;
   lv(s.co, { op: 'decide', id: hers.id, ok: true });
   await s.cm.next('lv.notices', (m) => m.items.some((i) => i.kind === 'ok'));
-  lv(s.co, { op: 'group', name: 'สอง', head: s.owner.uid, members: [s.mod.uid] });
+  // a team may have several heads: any one of them lets the request through, and a head asking for leave is
+  // sent to the others
+  const on = await api(`/api/houses/${s.id}/members/${s.peer.uid}/roles`, {
+    body: { role: s.bossRole, on: true },
+    cookie: s.owner.cookie,
+  });
+  expect(on.status).toBe(200);
+  lv(s.co, { op: 'group', name: 'สอง', heads: [s.owner.uid, s.peer.uid], members: [s.mod.uid, s.owner.uid] });
   let groups = (await state(s.co)).groups!;
   const two = groups.find((g) => g.name === 'สอง')!;
+  expect([...(two.heads ?? [])].sort()).toEqual([s.owner.uid, s.peer.uid].sort());
+  lv(s.cm, { op: 'new', type: vac.id, from: monday(3), to: monday(3), part: 'full', reason: 'สอง' });
+  await s.cp.next('lv.notices', (m) => m.items.some((i) => i.kind === 'wait'));
+  const both = (r: { name: string }) => r.name === 'มด';
+  expect((await state(s.cp)).inbox.some(both)).toBe(true);
+  expect((await state(s.co)).inbox.some(both)).toBe(true);
+  lv(s.cp, { op: 'decide', id: (await state(s.cp)).inbox.find(both)!.id, ok: true });
+  await s.cm.next('lv.notices', (m) => m.items.some((i) => i.kind === 'ok'));
+  expect((await state(s.co)).inbox.some(both)).toBe(false);
+  lv(s.co, { op: 'new', type: vac.id, from: monday(4), to: monday(4), part: 'full', reason: 'หัวหน้าลา' });
+  await s.cp.next('lv.notices', (m) => m.items.some((i) => i.kind === 'wait'));
+  expect((await state(s.cp)).inbox.some((r) => r.name === 'เจ้าของ')).toBe(true);
+  expect((await state(s.co)).inbox.some((r) => r.name === 'เจ้าของ')).toBe(false);
   lv(s.co, { op: 'group', id: two.id, name: 'สองใหม่', head: null, members: [] });
   groups = (await state(s.co)).groups!;
-  expect(groups.find((g) => g.id === two.id)).toMatchObject({ name: 'สองใหม่', head: null, members: [] });
+  expect(groups.find((g) => g.id === two.id)).toMatchObject({ name: 'สองใหม่', head: null, heads: [], members: [] });
   lv(s.co, { op: 'group', id: 999_999, name: 'ไม่มี', head: null, members: [] });
   expect(await err(s.co)).toBe('lv_bad');
   lv(s.co, { op: 'group.del', id: two.id });
@@ -233,7 +253,7 @@ it('gives an older house the leave tables when its object wakes', async () => {
   const a = await signup('เจ้าของ');
   const { id } = await newHouse(a.cookie);
   const names = await runInDurableObject(stub(id), (_i, s) => {
-    for (const t of ['lv_types', 'lv_steps', 'lv_groups', 'lv_group_members', 'lv_reqs', 'lv_notice'])
+    for (const t of ['lv_types', 'lv_steps', 'lv_groups', 'lv_group_members', 'lv_heads', 'lv_reqs', 'lv_notice'])
       s.storage.sql.exec(`DROP TABLE ${t}`);
     migrateHouse(s.storage);
     return s.storage.sql
@@ -243,7 +263,19 @@ it('gives an older house the leave tables when its object wakes', async () => {
       .toArray()
       .map((r) => r.name);
   });
-  expect(names).toEqual(['lv_group_members', 'lv_groups', 'lv_notice', 'lv_reqs', 'lv_steps', 'lv_types']);
+  expect(names).toEqual(['lv_group_members', 'lv_groups', 'lv_heads', 'lv_notice', 'lv_reqs', 'lv_steps', 'lv_types']);
+  // a head kept in the old column moves to the heads table once, and waking again does not bring it back
+  const moved = await runInDurableObject(stub(id), (_i, s) => {
+    s.storage.sql.exec("INSERT INTO lv_groups(name, head) VALUES ('เก่า', 'u1')");
+    migrateHouse(s.storage);
+    s.storage.sql.exec('DELETE FROM lv_heads');
+    migrateHouse(s.storage);
+    return {
+      heads: s.storage.sql.exec<{ uid: string }>('SELECT uid FROM lv_heads').toArray().length,
+      old: s.storage.sql.exec<{ head: string }>("SELECT head FROM lv_groups WHERE name = 'เก่า'").one().head,
+    };
+  });
+  expect(moved).toEqual({ heads: 0, old: '' });
 });
 
 it('keeps "จัดการฟอร์ม" away from the requests: no head without the permission, no private room it cannot read', async () => {

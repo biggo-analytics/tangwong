@@ -161,25 +161,34 @@ export class LeaveForms {
     });
   }
 
-  /** The head of the team this person is in, when they have one now, are still a member and still hold the permission. */
-  private lead(uid: string): string | undefined {
-    const head = this.sql
-      .exec<{ head: string }>(
-        'SELECT g.head FROM lv_group_members m JOIN lv_groups g ON g.id = m.grp WHERE m.uid = ?',
+  /** The heads of the team this person is in who are still members and still hold the permission (not themselves). */
+  private leads(uid: string): string[] {
+    return this.sql
+      .exec<{ uid: string }>(
+        'SELECT h.uid FROM lv_group_members m JOIN lv_heads h ON h.grp = m.grp WHERE m.uid = ? ORDER BY h.uid',
         uid,
       )
-      .toArray()[0]?.head;
-    return head && this.h.member(head) && this.h.perms(head).has('leave.approve') ? head : undefined;
+      .toArray()
+      .map((r) => r.uid)
+      .filter((u) => u !== uid && this.h.member(u) && this.h.perms(u).has('leave.approve'));
   }
 
   private groups(): LvGroup[] {
     return this.sql
-      .exec<{ id: number; name: string; head: string }>('SELECT id, name, head FROM lv_groups ORDER BY id')
+      .exec<{ id: number; name: string }>('SELECT id, name FROM lv_groups ORDER BY id')
       .toArray()
+      .map((g) => {
+        const heads = this.sql
+          .exec<{ uid: string }>('SELECT uid FROM lv_heads WHERE grp = ? ORDER BY uid', g.id)
+          .toArray()
+          .map((m) => m.uid);
+        return { ...g, heads, head: heads[0] ?? null };
+      })
       .map((g) => ({
         id: g.id,
         name: g.name,
-        head: g.head || null,
+        head: g.head,
+        heads: g.heads,
         members: this.sql
           .exec<{ uid: string }>('SELECT uid FROM lv_group_members WHERE grp = ?', g.id)
           .toArray()
@@ -197,8 +206,7 @@ export class LeaveForms {
     for (const s of this.steps()) {
       let list: string[] = [];
       if (s.kind === 'lead') {
-        const l = this.lead(uid);
-        if (l) list = [l];
+        list = this.leads(uid);
       } else if (s.kind === 'owner') list = [this.h.ownerUid()];
       else if (s.kind === 'role')
         list = this.h.roleHolders(s.ref ?? '').filter((u) => this.h.perms(u).has('leave.approve'));
@@ -541,9 +549,9 @@ export class LeaveForms {
     if (!this.h.perms(uid).has('forms')) return this.err(ws, 'lv_forbidden');
     const people = [...new Set(a.members)];
     if (people.some((u) => !this.h.member(u))) return this.err(ws, 'lv_bad');
-    // the head holds "อนุมัติการลา" (so "จัดการฟอร์ม" alone cannot make anyone a reader of the reasons)
-    if (a.head !== null && (!this.h.member(a.head) || !this.h.perms(a.head).has('leave.approve')))
-      return this.err(ws, 'lv_head');
+    // every head holds "อนุมัติการลา" (so "จัดการฟอร์ม" alone cannot make anyone a reader of the reasons)
+    const heads = [...new Set(a.heads ?? (a.head ? [a.head] : []))];
+    if (heads.some((u) => !this.h.member(u) || !this.h.perms(u).has('leave.approve'))) return this.err(ws, 'lv_head');
     const all = this.groups();
     if (a.id === undefined ? all.length >= LV_GROUPS_MAX : !all.some((g) => g.id === a.id))
       return this.err(ws, a.id === undefined ? 'lv_limit' : 'lv_bad');
@@ -552,9 +560,11 @@ export class LeaveForms {
       let id = a.id;
       if (id === undefined)
         id = this.sql
-          .exec<{ id: number }>('INSERT INTO lv_groups(name, head) VALUES (?, ?) RETURNING id', a.name, a.head ?? '')
+          .exec<{ id: number }>("INSERT INTO lv_groups(name, head) VALUES (?, '') RETURNING id", a.name)
           .one().id;
-      else this.sql.exec('UPDATE lv_groups SET name = ?, head = ? WHERE id = ?', a.name, a.head ?? '', id);
+      else this.sql.exec('UPDATE lv_groups SET name = ? WHERE id = ?', a.name, id);
+      this.sql.exec('DELETE FROM lv_heads WHERE grp = ?', id);
+      for (const u of heads) this.sql.exec('INSERT INTO lv_heads(grp, uid) VALUES (?, ?)', id, u);
       this.sql.exec('DELETE FROM lv_group_members WHERE grp = ?', id);
       // one team a person: being put here takes them out of another
       for (const u of people) this.sql.exec('INSERT OR REPLACE INTO lv_group_members(uid, grp) VALUES (?, ?)', u, id);
@@ -566,6 +576,7 @@ export class LeaveForms {
     if (!this.h.perms(uid).has('forms')) return this.err(ws, 'lv_forbidden');
     this.h.tx(() => {
       this.sql.exec('DELETE FROM lv_group_members WHERE grp = ?', id);
+      this.sql.exec('DELETE FROM lv_heads WHERE grp = ?', id);
       this.sql.exec('DELETE FROM lv_groups WHERE id = ?', id);
     });
     this.refresh(this.h.peers().map((p) => p.uid));
@@ -635,10 +646,10 @@ export class LeaveForms {
     this.showCard(id);
     const who = new Set([uid]);
     if (auto) {
-      const lead = this.lead(uid);
-      if (lead) {
-        this.notify([lead], 'auto', id, uid);
-        who.add(lead);
+      const leads = this.leads(uid);
+      if (leads.length) {
+        this.notify(leads, 'auto', id, uid);
+        for (const u of leads) who.add(u);
       }
     } else if (approvers[0]) {
       this.notify(approvers[0], 'wait', id, uid);
@@ -704,7 +715,7 @@ export class LeaveForms {
       this.sql.exec('DELETE FROM lv_reqs WHERE uid = ?', uid);
       this.sql.exec('DELETE FROM lv_notice WHERE uid = ? OR actor = ?', uid, uid);
       this.sql.exec('DELETE FROM lv_group_members WHERE uid = ?', uid);
-      this.sql.exec("UPDATE lv_groups SET head = '' WHERE head = ?", uid);
+      this.sql.exec('DELETE FROM lv_heads WHERE uid = ?', uid);
       this.sql.exec("UPDATE lv_reqs SET by = '' WHERE by = ?", uid);
       // a person who can no longer approve is dropped from what still waits; a step left empty is dropped too,
       // and a request left with none goes to the owner
