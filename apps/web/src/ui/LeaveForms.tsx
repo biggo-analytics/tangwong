@@ -837,22 +837,30 @@ export function LeaveForms(props: { house: HouseSession; members: Member[]; onCl
             {tab === 'form' && cfg?.on && <RequestForm house={house} st={st} members={members} goto={setTab} />}
             {tab === 'mine' && <Mine house={house} st={st} />}
             {tab === 'inbox' && <Inbox house={house} st={st} />}
-            {tab === 'away' && <Away house={house} st={st} members={members} />}
+            {tab === 'away' && (
+              <div class="lvp2">
+                <Away house={house} st={st} members={members} />
+              </div>
+            )}
             {tab === 'rules' && st.can.forms && !page && <Rules house={house} st={st} go={setPage} />}
-            {tab === 'rules' && st.can.forms && page === 'year' && (
-              <YearPage house={house} st={st} onBack={() => setPage('')} />
-            )}
-            {tab === 'rules' && st.can.forms && page === 'hol' && (
-              <HolPage house={house} st={st} onBack={() => setPage('')} onImport={() => setPage('holimp')} />
-            )}
-            {tab === 'rules' && st.can.forms && page === 'holimp' && (
-              <HolImport house={house} st={st} onBack={() => setPage('hol')} onList={() => setPage('hol')} />
-            )}
-            {tab === 'rules' && st.can.forms && page === 'adj' && (
-              <AdjPage house={house} st={st} members={members} onBack={() => setPage('')} />
-            )}
-            {tab === 'rules' && st.can.all && page === 'csv' && (
-              <CsvPage house={house} st={st} members={members} onBack={() => setPage('')} />
+            {tab === 'rules' && page && (
+              <div class="lvp2">
+                {tab === 'rules' && st.can.forms && page === 'year' && (
+                  <YearPage house={house} st={st} onBack={() => setPage('')} />
+                )}
+                {tab === 'rules' && st.can.forms && page === 'hol' && (
+                  <HolPage house={house} st={st} onBack={() => setPage('')} onImport={() => setPage('holimp')} />
+                )}
+                {tab === 'rules' && st.can.forms && page === 'holimp' && (
+                  <HolImport house={house} st={st} onBack={() => setPage('hol')} onList={() => setPage('hol')} />
+                )}
+                {tab === 'rules' && st.can.forms && page === 'adj' && (
+                  <AdjPage house={house} st={st} members={members} onBack={() => setPage('')} />
+                )}
+                {tab === 'rules' && st.can.all && page === 'csv' && (
+                  <CsvPage house={house} st={st} members={members} onBack={() => setPage('')} />
+                )}
+              </div>
             )}
             {tab === 'flow' && st.can.forms && (
               <Flow

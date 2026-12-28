@@ -388,7 +388,8 @@ export interface LvAway {
   uid: string;
   name: string;
   team?: string;
-  items: { type: number; from: string; to: string; mins: number }[];
+  /** `by`: who approved it (left out when no one needed to, `auto`). */
+  items: { type: number; from: string; to: string; mins: number; by?: string; auto?: boolean }[];
   /** Working minutes this person has in the current period, and has used, per type. */
   bal: Record<number, { total: number; used: number }>;
 }
@@ -416,6 +417,8 @@ export interface LvState {
   adjusts?: LvAdj[];
   /** Per period and type, minutes more (an adjustment and the days carried in) added to the type's days. */
   extra?: Record<number, Record<number, number>>;
+  /** For `forms`: what each person has used (and has waiting) per type in the current period, for the adjustment page. */
+  usedAll?: Record<string, Record<number, { used: number; wait: number }>>;
   /** `approve`: this person is, or may be, an approver (the owner, or holds "อนุมัติการลา"; a team head must hold it). */
   can: { forms: boolean; all: boolean; approve: boolean };
 }

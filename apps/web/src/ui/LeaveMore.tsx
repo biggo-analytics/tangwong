@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { toast } from '../lib/store';
 import { Icon } from './common';
-import { Card2, DatePick, day, days, MONTHS, Pick, Row, range, Stepper, Switch, useAct } from './LeaveKit';
+import { Avatar, Card2, DatePick, day, days, MONTHS, Pick, Row, range, Stepper, Switch, useAct } from './LeaveKit';
 
 // Leave requests, phase 2 (ADR 0043): the year start, holidays, adjusting a person's days, the CSV and "who is away".
 
@@ -133,10 +133,14 @@ export function HolPage(props: { house: HouseSession; st: LvState; onBack: () =>
           </p>
         )}
         {list.map((h) => (
-          <div key={h.day} class="lvrow">
+          <div key={h.day} class="lvrow lvhol">
+            <span class="lvd">
+              {Number(h.day.slice(8))}
+              <small>{MONTHS[Number(h.day.slice(5, 7)) - 1]}</small>
+            </span>
             <span class="lvl">
               <b>{h.name}</b>
-              <small>{be(h.day)}</small>
+              <small>ปี {Number(h.day.slice(0, 4)) + 543}</small>
             </span>
             <button
               type="button"
@@ -342,6 +346,7 @@ export function AdjPage(props: { house: HouseSession; st: LvState; members: Memb
               .join(' · ') || 'ไม่มีการปรับ';
           return (
             <button type="button" key={m.uid} class="lvopt" onClick={() => setWho(m)}>
+              <Avatar name={m.name} />
               <span class="lvl">
                 <b>{m.name}</b>
                 <small>{text}</small>
@@ -362,15 +367,22 @@ function AdjPerson(props: { house: HouseSession; st: LvState; who: Member; perio
     Object.fromEntries(st.cfg.types.map((t) => [t.id, have.find((a) => a.type === t.id)?.days ?? 0])),
   );
   const [why, setWhy] = useState(have[0]?.reason ?? '');
+  const spent = st.usedAll?.[who.uid] ?? {};
+  const hint = (t: LvState['cfg']['types'][number]) => {
+    const adj = vals[t.id] ?? 0;
+    const used = ((spent[t.id]?.used ?? 0) + (spent[t.id]?.wait ?? 0)) / LV_DAY_MINS;
+    const left = Math.round((t.days + adj - used) * 100) / 100;
+    return `เหลือ ${left} วัน (สิทธิ์ ${t.days}${adj ? ` ${adj > 0 ? '+' : '−'} ${Math.abs(adj)}` : ''} · ใช้ไป ${Math.round(used * 100) / 100})`;
+  };
   const { busy, act } = useAct(house);
   const changed = st.cfg.types.some((t) => (vals[t.id] ?? 0) !== (have.find((a) => a.type === t.id)?.days ?? 0));
   return (
     <>
       <Back to="ปรับวันลารายคน" onBack={props.onBack} />
-      <h6>{who.name}</h6>
+      <h6>{who.name} · รอบนี้</h6>
       {st.cfg.types.map((t) => (
         <Card2 key={t.id}>
-          <Row label={t.name} hint={`สิทธิ์ ${t.days} วัน`}>
+          <Row label={t.name} hint={hint(t)}>
             <Stepper
               label={`วันที่ปรับ ${t.name}`}
               value={vals[t.id] ?? 0}
@@ -432,7 +444,13 @@ const COL_TEXT: Record<LvCsvCol, string> = {
   by: 'ผู้อนุมัติ',
 };
 
-export function CsvPage(props: { house: HouseSession; st: LvState; members: Member[]; onBack: () => void }) {
+export function CsvPage(props: {
+  house: HouseSession;
+  st: LvState;
+  members: Member[];
+  onBack: () => void;
+  back?: string;
+}) {
   const { house, st, members } = props;
   const ys = yearStart(st);
   const [period, setPeriod] = useState(st.year);
@@ -461,7 +479,7 @@ export function CsvPage(props: { house: HouseSession; st: LvState; members: Memb
   const periods = [st.year - 2, st.year - 1, st.year, st.year + 1];
   return (
     <>
-      <Back to="กลับ" onBack={props.onBack} />
+      <Back to={props.back ?? 'กฎวันลา'} onBack={props.onBack} />
       <h6>ส่งออกประวัติการลา</h6>
       <Card2>
         <Row label="ช่วงเวลา" icon="calendar">
@@ -555,7 +573,7 @@ export function Away({ house, st, members }: { house: HouseSession; st: LvState;
   useEffect(() => {
     house.send({ t: 'lv', action: { op: 'away', from, to } });
   }, [house, from, to]);
-  if (csv) return <CsvPage house={house} st={st} members={members} onBack={() => setCsv(false)} />;
+  if (csv) return <CsvPage house={house} st={st} members={members} onBack={() => setCsv(false)} back="ใครลาบ้าง" />;
   const ready = away && away.from === from && away.to === to;
   const rows: LvAway[] = ready ? away.rows : [];
   const tname = (id: number) => st.cfg.types.find((t) => t.id === id)?.name ?? 'ประเภทที่ลบแล้ว';
@@ -587,7 +605,7 @@ export function Away({ house, st, members }: { house: HouseSession; st: LvState;
             const b = p?.bal[t.id];
             const total = b?.total ?? t.days * LV_DAY_MINS;
             return (
-              <div key={t.id}>
+              <div key={t.id} class="lvbc">
                 <b>
                   {days(total - (b?.used ?? 0))}
                   <span> / {days(total)}</span>
@@ -607,7 +625,10 @@ export function Away({ house, st, members }: { house: HouseSession; st: LvState;
                   <b>
                     {tname(i.type)} · {days(i.mins)} วัน
                   </b>
-                  <small>{range(i.from, i.to)}</small>
+                  <small>
+                    {range(i.from, i.to)}
+                    {i.auto ? ' · ไม่ต้องอนุมัติ' : i.by ? ` · อนุมัติโดย ${i.by}` : ''}
+                  </small>
                 </span>
               </div>
             ))}
@@ -620,7 +641,7 @@ export function Away({ house, st, members }: { house: HouseSession; st: LvState;
   const total = rows.reduce((n, r) => n + r.items.reduce((s, i) => s + i.mins, 0), 0);
   return (
     <>
-      <p class="lvnote">{st.can.all ? 'คุณเห็นทุกคนในบ้าน' : 'คุณเห็นเฉพาะคนที่คุณอนุมัติ'}</p>
+      <p class="lvnote">{st.can.all ? 'คุณเห็นทุกคนในบ้าน (สิทธิ์ ดูว่าใครลา)' : 'คุณเห็นเฉพาะคนที่คุณอนุมัติ'}</p>
       <div class="lvmon">
         <button type="button" aria-label="เดือนก่อน" onClick={() => step(-1)}>
           ‹
@@ -640,6 +661,7 @@ export function Away({ house, st, members }: { house: HouseSession; st: LvState;
           <div class="nscard">
             {rows.map((r) => (
               <button type="button" key={r.uid} class="lvopt" onClick={() => setPerson(r.uid)}>
+                <Avatar name={r.name} />
                 <span class="lvl">
                   <b>{r.name}</b>
                   <span class="lvdays">

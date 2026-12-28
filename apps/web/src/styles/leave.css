@@ -675,3 +675,78 @@ li.lvroomcard.wait {
   white-space: pre;
   overflow-x: auto;
 }
+.lvav {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+}
+.lvhol {
+  justify-content: flex-start;
+}
+.lvhol .lvl {
+  flex: 1;
+}
+.lvd {
+  flex: none;
+  width: 54px;
+  text-align: center;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--accent);
+}
+.lvd small {
+  display: block;
+  font-weight: 500;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+.lvopt .lvcnt {
+  color: var(--ink);
+  font-family: var(--f-display);
+  font-size: 15px;
+  font-weight: 700;
+}
+.lvbal .lvbc {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card, var(--bg));
+  padding: 10px 4px;
+}
+.lvbal .lvbc b {
+  font-family: var(--f-display);
+  font-size: 20px;
+}
+.lvtxt:focus-visible,
+#root .lvtxt:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.lvp2 .nscard {
+  border: 1px solid var(--line);
+  background: var(--card, var(--card-2));
+}
+.lvrow:focus-within {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  border-radius: 12px;
+}
+.lvp2 .nsgrp + .nsgrp {
+  margin-top: 8px;
+}
+.lvdays i.t0 {
+  background: color-mix(in srgb, #2db563 20%, transparent);
+  color: #2db563;
+}
+.lvdays i.t1 {
+  background: color-mix(in srgb, #e5484d 20%, transparent);
+  color: #e5484d;
+}
+.lvdays i.t2 {
+  background: color-mix(in srgb, #9c85ee 22%, transparent);
+  color: #9c85ee;
+}

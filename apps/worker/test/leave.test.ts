@@ -115,8 +115,13 @@ async function phase2(s: Awaited<ReturnType<typeof setup>>) {
   lv(s.co, { op: 'away', from: monday(), to: monday(14) });
   const away = await s.co.next('lv.away');
   expect(away.rows).toMatchObject([
-    { name: 'มด', team: 'ดีไซน์', items: [{ type: sick.id, from: monday(7), mins: 480 }] },
+    { name: 'มด', team: 'ดีไซน์', items: [{ type: sick.id, from: monday(7), mins: 480, auto: true }] },
   ]);
+  // what each person has used, for the adjustment page (people with forms only)
+  const now = await state(s.co);
+  expect(now.usedAll).toBeDefined();
+  if (Number(monday(7).slice(0, 4)) === now.year) expect(now.usedAll?.[s.mod.uid]?.[sick.id]?.used).toBe(480);
+  expect((await state(s.cm)).usedAll).toBeUndefined();
   expect(JSON.stringify(away)).not.toContain('ไข้หวัดใหญ่');
   lv(s.cp, { op: 'away', from: monday(), to: monday(14) });
   expect(await err(s.cp)).toBe('lv_forbidden');

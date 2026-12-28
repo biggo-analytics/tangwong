@@ -287,6 +287,20 @@ export function Stepper(props: {
   );
 }
 
+/** A round letter of a name, in the colour the app gives that name. */
+const hue = (s: string) => {
+  let h = 0;
+  for (const c of s) h = (h * 31 + (c.codePointAt(0) as number)) % 360;
+  return h;
+};
+export function Avatar({ name }: { name: string }) {
+  return (
+    <span class="lvav" aria-hidden="true" style={{ background: `hsl(${hue(name)} 55% 52%)` }}>
+      {[...name][0] ?? '?'}
+    </span>
+  );
+}
+
 export function Card2(props: { title?: string; children: ComponentChildren }) {
   return (
     <section class="nsgrp">

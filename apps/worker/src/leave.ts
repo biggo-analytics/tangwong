@@ -387,6 +387,26 @@ export class LeaveForms {
     return out;
   }
 
+  /** What everyone has used and has waiting in a period, per type (for the people who adjust days). */
+  private usedAll(period: number): NonNullable<LvState['usedAll']> {
+    const { from, to } = lvPeriodRange(period, this.yearStart());
+    const out: NonNullable<LvState['usedAll']> = {};
+    for (const r of this.sql
+      .exec<{ uid: string; type: number; status: string; n: number }>(
+        "SELECT uid, type, status, SUM(mins) AS n FROM lv_reqs WHERE from_d >= ? AND from_d <= ? AND status IN ('ok', 'wait') GROUP BY uid, type, status",
+        from,
+        to,
+      )
+      .toArray()) {
+      const mine = out[r.uid] ?? {};
+      out[r.uid] = mine;
+      const e = mine[r.type] ?? { used: 0, wait: 0 };
+      mine[r.type] = e;
+      if (r.status === 'ok') e.used = r.n;
+      else e.wait = r.n;
+    }
+    return out;
+  }
   private state(uid: string): LvState {
     this.seed();
     const today = this.h.today();
@@ -414,6 +434,7 @@ export class LeaveForms {
       extra,
       holidays: this.holidays(),
       adjusts: this.adjusts(forms ? undefined : uid),
+      ...(forms ? { usedAll: this.usedAll(year) } : {}),
       mine,
       inbox,
       ...(forms ? { groups: this.groups() } : {}),
@@ -733,7 +754,13 @@ export class LeaveForms {
         };
         by.set(r.uid, p);
       }
-      p.items.push({ type: r.type, from: r.from_d, to: r.to_d, mins: r.mins });
+      p.items.push({
+        type: r.type,
+        from: r.from_d,
+        to: r.to_d,
+        mins: r.mins,
+        ...(r.auto ? { auto: true } : r.by ? { by: this.h.member(r.by)?.name ?? 'อดีตสมาชิก' } : {}),
+      });
     }
     this.h.send(ws, { v: 1, t: 'lv.away', from: a.from, to: a.to, rows: [...by.values()] });
   }
