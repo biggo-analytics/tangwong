@@ -39,7 +39,6 @@ import { type Pen, PenTools, useSketch } from './Board';
 import { CallRoute, CallVoice, Video } from './Call';
 import { ConfirmButton, Icon, Portrait, useOutsideClose } from './common';
 import { DailyWork } from './DailyWork';
-import { DatePick } from './LeaveKit';
 import { BoardDiagram, copyText, MeetingTools, Transcript, transcriptText } from './MeetingTools';
 import { TaskItems } from './MeetTasks';
 import { liveStage, Seminar } from './Seminar';
@@ -1777,6 +1776,8 @@ function SummaryCard({
   );
 }
 
+const DueDate = lazyOf(() => import('./MeetSend').then((m) => m.DueDate), null);
+
 const LIST_TEXT: Record<ListName, { add: string; empty: string; label: string }> = {
   agenda: { add: 'เพิ่มวาระ เช่น สรุปงานสัปดาห์นี้', empty: 'ยังไม่มีวาระ เพิ่มเรื่องที่จะคุยได้เลย', label: 'วาระ' },
   todo: { add: 'งานที่ต้องทำ เช่น ส่งรายงานวันศุกร์', empty: 'ยังไม่มีงาน จดสิ่งที่ตกลงกันไว้ที่นี่', label: 'งาน' },
@@ -1874,7 +1875,7 @@ function MeetingDraft(props: {
               <option key={n} value={n} />
             ))}
           </datalist>
-          <DatePick label="วันครบกำหนด" empty="วันที่" value={due} onPick={setDue} />
+          <DueDate value={due} onPick={setDue} />
           {matches.length > 1 && <small>มีคนชื่อซ้ำ งานนี้จะระบุแค่ชื่อ</small>}
         </>
       )}
