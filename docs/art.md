@@ -30,17 +30,17 @@
 
 **ไฟล์ภาพจาก `tangwong-art`** (ไม่อยู่ภายใต้ MIT License)
 
-| ส่วน                              | ที่มา                                             | ตำแหน่งในโฟลเดอร์ทำงาน                                                           |
-| -------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------ |
-| atlas ของเฟอร์นิเจอร์และของแต่งบ้าน   | LimeZu "Modern Interiors" และ "Modern Office"   | `apps/web/public/decor/`                                                       |
-| atlas ของพื้นและผนัง (โหมดสร้างห้อง)  | LimeZu "Modern Interiors" (Room Builder)        | `apps/web/public/rooms/`                                                       |
-| ชิ้นส่วนตัวละคร                      | LimeZu "Modern Interiors" (Character Generator) | `apps/web/public/chars/`                                                       |
-| ประตูอัตโนมัติ                       | LimeZu "Modern Interiors"                       | `apps/web/public/doors/`                                                       |
-| ชิ้นส่วนของบ้าน                      | ชิ้นที่ตัดจาก LimeZu และชิ้นที่สคริปต์ของโครงการวาด        | `apps/web/src/art/house/`                                                      |
-| ห้องประชุม                         | LimeZu "Modern Office"                          | `apps/web/src/art/rooms/`                                                      |
-| ต้นไม้                             | ผลงานของเจ้าของโครงการ                           | `apps/web/src/art/trees/`                                                      |
-| ตัวหมากรุกสากล                     | ได้รับอนุญาตจากผู้วาด                                | `apps/web/src/art/chess/`                                                      |
-| ภาพของหน้าออกแบบ (`*-pilot.html`) | หลายแหล่ง รวมถึงชีต LimeZu ตามที่ซื้อมา                | `apps/web/pilot-assets/`, `apps/web/public/_pilot/`, `apps/web/src/art/pilot/` |
+| ส่วน                              | ที่มา                                                                                         | ตำแหน่งในโฟลเดอร์ทำงาน                                                           |
+| -------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| atlas ของเฟอร์นิเจอร์และของแต่งบ้าน   | LimeZu "Modern Interiors" และ "Modern Office"                                               | `apps/web/public/decor/`                                                       |
+| atlas ของพื้นและผนัง (โหมดสร้างห้อง)  | LimeZu "Modern Interiors" (Room Builder)                                                    | `apps/web/public/rooms/`                                                       |
+| ชิ้นส่วนตัวละคร                      | LimeZu "Modern Interiors" (Character Generator)                                             | `apps/web/public/chars/`                                                       |
+| ประตูอัตโนมัติ                       | LimeZu "Modern Interiors"                                                                   | `apps/web/public/doors/`                                                       |
+| ชิ้นส่วนของบ้าน                      | ชิ้นที่ตัดจาก LimeZu และชิ้นที่สคริปต์ของโครงการวาด                                                    | `apps/web/src/art/house/`                                                      |
+| ห้องประชุม                         | LimeZu "Modern Office"                                                                      | `apps/web/src/art/rooms/`                                                      |
+| ต้นไม้                             | LimeZu "Modern Farm" และ "Modern Exteriors" (ตัดด้วย `tools/pack_trees.py` ใน `tangwong-art`) | `apps/web/src/art/trees/`                                                      |
+| ตัวหมากรุกสากล                     | ได้รับอนุญาตจากผู้วาด                                                                            | `apps/web/src/art/chess/`                                                      |
+| ภาพของหน้าออกแบบ (`*-pilot.html`) | หลายแหล่ง รวมถึงชีต LimeZu ตามที่ซื้อมา                                                            | `apps/web/pilot-assets/`, `apps/web/public/_pilot/`, `apps/web/src/art/pilot/` |
 
 นอกจากนี้ยังมีภาพที่ประกอบขึ้นจากภาพข้างต้น ภาพเหล่านี้จึงมีพิกเซลของ LimeZu ด้วย
 
@@ -181,4 +181,4 @@ pnpm art --placeholders
 
 **การดูแล manifest:** `pnpm art --update` เขียน `art.manifest` ใหม่พร้อมกับ `art.lock` และ `pnpm art --manifest` เขียนใหม่ ณ commit ที่ระบุอยู่ คำสั่ง `pnpm art --check` ที่ CI รันหลังคัดลอกภาพจะไม่ผ่านเมื่อ manifest ไม่ตรงกับ `tangwong-art`
 
-**การติดตั้งเอง (self-host):** ผู้ที่ต้องการ deploy ตั้งวงของตนเองต้องมีภาพของตนเองตามพาธและขนาดใน `art.manifest` หรือซื้อสัญญาอนุญาตของแพ็ก LimeZu เองแล้วสร้าง atlas ด้วยสคริปต์ข้างต้น ภาพที่ไม่ใช่ของ LimeZu ได้แก่ ต้นไม้และตัวหมากรุก ต้องหาภาพแทนเอง และบางไฟล์ไม่มีสคริปต์สร้างใน repository นี้ ขั้นตอน deploy อยู่ใน [`DEPLOY.md`](DEPLOY.md)
+**การติดตั้งเอง (self-host):** ผู้ที่ต้องการ deploy ตั้งวงของตนเองต้องมีภาพของตนเองตามพาธและขนาดใน `art.manifest` หรือซื้อสัญญาอนุญาตของแพ็ก LimeZu เองแล้วสร้าง atlas ด้วยสคริปต์ข้างต้น ภาพที่ไม่ใช่ของ LimeZu ได้แก่ ตัวหมากรุก ต้องหาภาพแทนเอง และบางไฟล์ไม่มีสคริปต์สร้างใน repository นี้ ขั้นตอน deploy อยู่ใน [`DEPLOY.md`](DEPLOY.md)
