@@ -7766,20 +7766,24 @@ export class SpaceDO extends DurableObject<Env> {
     if (!car || !d || car.seat !== 0) return this.send(ws, { v: 1, t: 'error', code: 'car_not_driver' });
     const from = car.at ?? { x: d.x, y: d.y, turn: d.turn ?? 0 };
     const to = { x: m.x, y: m.y, turn: m.turn };
-    const [body] = itemSolids(d.item, to.x, to.y, to.turn);
-    // cars stay out of doors: no built room and no corridor takes one
+    // cars stay out of doors: no built room and no corridor takes one, and one that stands in a room (a room built over
+    // it, or a piece placed by hand) is not driven out of it: moving it is a decorator's business
     const layout = this.layout();
-    const indoors =
-      !!body &&
-      [...layout.rooms, ...layout.corridors].some(
-        (r) =>
-          (r.floor ?? 0) === 0 &&
-          body.x0 < (r.x + r.w) * TILE &&
-          body.x1 > r.x * TILE &&
-          body.y0 < (r.y + r.h) * TILE &&
-          body.y1 > r.y * TILE,
+    const indoors = (at: typeof to) => {
+      const [body] = itemSolids(d.item, at.x, at.y, at.turn);
+      return (
+        !!body &&
+        [...layout.rooms, ...layout.corridors].some(
+          (r) =>
+            (r.floor ?? 0) === 0 &&
+            body.x0 < (r.x + r.w) * TILE &&
+            body.x1 > r.x * TILE &&
+            body.y0 < (r.y + r.h) * TILE &&
+            body.y1 > r.y * TILE,
+        )
       );
-    if (indoors || Math.hypot(to.x - from.x, to.y - from.y) > CAR_STEP_MAX)
+    };
+    if (indoors(from) || indoors(to) || Math.hypot(to.x - from.x, to.y - from.y) > CAR_STEP_MAX)
       // the driver's screen goes back to where the house has the car
       return this.send(ws, { v: 1, t: 'car.at', id: car.id, ...from });
     if (m.stop) delete car.at;

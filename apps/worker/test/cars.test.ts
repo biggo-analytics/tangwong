@@ -1,4 +1,4 @@
-import { carZone, type SpaceServerMsg } from '@tangwong/protocol';
+import { carZone, encodeMove, type SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { connect, inviteAndJoin, newHouse, signup } from './helpers';
 
@@ -18,8 +18,6 @@ it('people share a car: the first one drives, it stays where it is left, and onl
 
   a.send({ t: 'decor.add', item: 'car-1', x: 300, y: 420 });
   const car = (await a.next('decor', (m) => m.decor.item === 'car-1')).decor;
-  a.send({ t: 'move', x: 296, y: 410, dir: 'right' });
-  g.send({ t: 'move', x: 370, y: 410, dir: 'left' });
 
   // first in takes the driver's seat, the next one the seat that is left, and then it is full
   a.send({ t: 'car.in', id: car.id });
@@ -88,11 +86,25 @@ it('people share a car: the first one drives, it stays where it is left, and onl
   await a.next('car.seats', (m) => m.seats.every((s) => s === null));
   expect((await a.next('decor', (m) => m.decor.id === car.id && m.decor.y === 460)).decor.turn).toBe(1);
 
+  // a car that stands in a built room stays there: driving it out would move someone's furniture
+  a.send({ t: 'land.add', x: 59, y: 0, w: 20, h: 20 });
+  a.send({ t: 'room.add', x: 60, y: 2, w: 12, h: 12, name: 'ห้องทำงาน', floor: 0, wall: 0 });
+  await a.next('layout', (m) => m.layout.rooms.length === 1);
+  a.send({ t: 'decor.add', item: 'car-1', x: 1000, y: 150 });
+  const inside = (await a.next('decor', (m) => m.decor.item === 'car-1' && m.decor.x === 1000)).decor;
+  a.ws.send(encodeMove({ x: 996, y: 140, dir: 'right' }));
+  a.send({ t: 'car.in', id: inside.id });
+  await a.next('car.seats', (m) => m.id === inside.id);
+  a.send({ t: 'car.drive', x: 1180, y: 150, turn: 0, stop: true });
+  expect(await a.next('car.at', (m) => m.id === inside.id)).toMatchObject({ x: 1000, y: 150 });
+  a.send({ t: 'car.out' });
+
   // removing a car empties it
+  a.ws.send(encodeMove({ x: 344, y: 440, dir: 'left' }));
   a.send({ t: 'car.in', id: car.id });
   await a.next('car.seats', (m) => m.seats[0] === aw.sid);
   a.send({ t: 'decor.del', id: car.id });
   await a.next('car.seats', (m) => m.seats.length === 0);
   a.send({ t: 'car.in', id: car.id });
   await a.next('error', (m) => m.code === 'no_decor');
-});
+}, 15_000);
