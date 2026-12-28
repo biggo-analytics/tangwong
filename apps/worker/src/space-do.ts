@@ -7205,6 +7205,12 @@ export class SpaceDO extends DurableObject<Env> {
     this.send(ws, this.zoned({ v: 1, t: 'mt.links', links }, zone));
   }
 
+  /** The one member (or former member still on the list) with this name, if there is exactly one. */
+  private memberNamed(name: string): string | undefined {
+    const rows = this.sql.exec<{ uid: string }>('SELECT uid FROM members WHERE name = ?', name).toArray();
+    return rows.length === 1 ? rows[0]!.uid : undefined;
+  }
+
   /** `mt.send`: the chosen action items become cards. One already sent (and its card still there) is left alone. */
   private sendToBoard(ws: WebSocket, uid: string, zone: string, list: number, ids: number[]) {
     const tasks = this.tasks();
@@ -7222,8 +7228,11 @@ export class SpaceDO extends DurableObject<Env> {
           who: (members) => {
             const who = cardPerson(i, members);
             const lines = [`จากห้องประชุม · ${meetThaiDay(dayKey(i.at))}`];
-            if (!who && i.who) lines.unshift(`ผู้รับผิดชอบ: ${i.who}`);
-            return [who, lines.join('\n')];
+            if (who || !i.who) return [who, lines.join('\n')];
+            const line = `ผู้รับผิดชอบ: ${i.who}`;
+            // a member's name is remembered with the card, so that "forget me" can take it out
+            const named = i.assignee ?? this.memberNamed(i.who);
+            return [null, [line, ...lines].join('\n'), named ? { uid: named, line } : undefined];
           },
         })),
         (cards) => {

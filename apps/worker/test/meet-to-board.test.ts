@@ -1,7 +1,7 @@
 import { env, runInDurableObject } from 'cloudflare:test';
 import type { SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { connect, inviteAndJoin, newHouse, signup } from './helpers';
+import { api, connect, inviteAndJoin, newHouse, signup } from './helpers';
 
 type M = SpaceServerMsg;
 
@@ -99,4 +99,33 @@ it('turns action items into cards once, and follows where the cards are', async 
     state.storage.sql.exec<{ title: string }>('SELECT title FROM tk_cards').toArray(),
   );
   expect(left).toEqual([{ title: 'นัดลูกค้า' }]);
+});
+
+it('takes a forgotten person out of the description of a card made for them', async () => {
+  const { a, b, house, ca, cb } = await setup();
+  ca.send({ t: 'tk.board.add', name: 'ทดสอบ', vis: 'members' });
+  const { board } = await ca.next('tk.board.created');
+  ca.send({ t: 'tk.open', board });
+  await ca.next('tk.board');
+  ca.send({ t: 'tk.list.add', board, name: 'รอทำ' });
+  const list = (await ca.next('tk.list')).list.id;
+  // แพรว is in the house but not on the board, so the card only names them in its description
+  ca.send({ t: 'mt.add', list: 'todo', text: 'นัดลูกค้า', who: 'แพรว', assignee: b.uid });
+  const [item] = (await ca.next('mt', (m) => m.meet.todo.length === 1)).meet.todo;
+  ca.send({ t: 'mt.send', list, ids: [item!.id] });
+  await ca.next('mt.links', (m) => m.links.length === 1);
+
+  const descriptions = () =>
+    runInDurableObject(env.SPACE.get(env.SPACE.idFromName(house)), (_, state) =>
+      state.storage.sql.exec<{ descr: string }>('SELECT descr FROM tk_cards').toArray(),
+    );
+  expect((await descriptions())[0]!.descr).toContain('ผู้รับผิดชอบ: แพรว');
+
+  const res = await api(`/api/houses/${house}/forget-me`, { body: {}, cookie: b.cookie });
+  expect(res.status).toBe(200);
+  const [card] = await descriptions();
+  expect(card!.descr).not.toContain('แพรว');
+  expect(card!.descr).toContain('จากห้องประชุม');
+  expect(a.uid).not.toBe(b.uid);
+  cb.ws.close();
 });

@@ -319,6 +319,7 @@ export class TaskBoards {
       this.sql.exec("UPDATE tk_boards SET by = '' WHERE by = ?", uid);
       this.sql.exec('DELETE FROM tk_former WHERE uid = ?', uid);
     });
+    this.eraseMeetingNames(uid);
     const touched = new Set<number>();
     for (const c of cards) {
       const row = this.sql.exec<{ board: number }>('SELECT board FROM tk_cards WHERE id = ?', c).toArray()[0];
@@ -1549,6 +1550,7 @@ export class TaskBoards {
       'tk_card_labels',
       'tk_values',
       'tk_watch',
+      'tk_meet_names',
     ])
       this.sql.exec(`DELETE FROM ${t} WHERE card = ?`, id);
     this.sql.exec('DELETE FROM tk_log WHERE card = ?', id);
@@ -2319,7 +2321,12 @@ export class TaskBoards {
     ws: WebSocket,
     uid: string,
     listId: number,
-    rows: { title: string; due: string; who: (members: MeetTarget['members']) => [string | null, string] }[],
+    rows: {
+      title: string;
+      due: string;
+      /** Who gets the card, its description, and a line in it that names a person (and who that is). */
+      who: (members: MeetTarget['members']) => [string | null, string, { uid: string; line: string }?];
+    }[],
     mark: (cards: number[]) => void,
   ): boolean {
     const list = this.sql
@@ -2349,7 +2356,7 @@ export class TaskBoards {
         const now = this.h.now();
         const pos = this.place('tk_cards', 'list', list.id, undefined);
         crowded ||= pos.length > POS_REBALANCE;
-        const [who, desc] = r.who(members);
+        const [who, desc, named] = r.who(members);
         const id = this.sql
           .exec<{ id: number }>(
             `INSERT INTO tk_cards(board, list, title, descr, due, pos, by, created, active)
@@ -2365,6 +2372,8 @@ export class TaskBoards {
             now,
           )
           .one().id;
+        if (named)
+          this.sql.exec('INSERT INTO tk_meet_names(card, uid, line) VALUES (?, ?, ?)', id, named.uid, named.line);
         const row = this.cardRow(id);
         if (who && row) {
           this.sql.exec('INSERT INTO tk_card_members(card, uid) VALUES (?, ?)', id, who);
@@ -2383,6 +2392,34 @@ export class TaskBoards {
     this.refreshLists();
     if (rows.some((r) => r.due)) this.h.wake();
     return true;
+  }
+
+  /** Takes the lines that name `uid` out of the cards made from the meeting room, copies of those cards too. */
+  private eraseMeetingNames(uid: string) {
+    const lines = this.sql
+      .exec<{ line: string }>('SELECT DISTINCT line FROM tk_meet_names WHERE uid = ?', uid)
+      .toArray()
+      .map((r) => r.line);
+    if (!lines.length) return;
+    const touched: number[] = [];
+    this.h.tx(() => {
+      for (const line of lines) {
+        // the description is the lines this module wrote (or what a person has made of them since)
+        for (const c of this.sql
+          .exec<{ id: number; descr: string }>('SELECT id, descr FROM tk_cards WHERE instr(descr, ?) > 0', line)
+          .toArray()) {
+          const next = c.descr
+            .split('\n')
+            .filter((l) => l !== line)
+            .join('\n');
+          if (next === c.descr) continue;
+          this.sql.exec('UPDATE tk_cards SET descr = ? WHERE id = ?', next, c.id);
+          touched.push(c.id);
+        }
+      }
+      this.sql.exec('DELETE FROM tk_meet_names WHERE uid = ?', uid);
+    });
+    for (const id of new Set(touched)) this.sendCard(id);
   }
 
   private cardRoom(ws: WebSocket, board: number): boolean {
