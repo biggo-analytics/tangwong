@@ -16,6 +16,7 @@ import { OfficeActionSchema, type OfficeView } from './office';
 export * from './activity';
 export * from './chat-notify';
 export * from './dnd';
+export * from './fight';
 export * from './office';
 
 import { type BotStyle, BotStyleSchema, type RulesShape, type ThrowItem, ThrowItemSchema } from '@tangwong/game-sdk';
