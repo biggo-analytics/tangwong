@@ -13,6 +13,16 @@
     ]
   },
   {
+    "id": "no-tap-highlight",
+    "day": null,
+    "kind": "fixed",
+    "th": ["ไม่มีแถบสีฟ้าตอนแตะแล้ว", "แตะปุ่มหรือลิงก์บนมือถือ Android แล้วไม่มีแถบสีฟ้าขึ้นอีก ปุ่มยังเปลี่ยนสีตอนกดเหมือนเดิม"],
+    "en": [
+      "No more blue flash when you tap",
+      "Tapping buttons or links on Android no longer flashes a blue box. Buttons still change colour when pressed."
+    ]
+  },
+  {
     "id": "native-display-labels",
     "day": null,
     "kind": "fixed",
