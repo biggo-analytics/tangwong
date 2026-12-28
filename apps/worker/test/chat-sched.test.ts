@@ -76,7 +76,7 @@ it('refuses a time in the past or more than 30 days ahead, a stranger, a room th
   expect(await err({ t: 'sched.add', text: 'เกิน', at: Date.now() + 5000 })).toBe('sched_full');
 });
 
-it('is dropped, not posted, when the room is gone or the writer left', async () => {
+it('is dropped, not posted, when the room is gone', async () => {
   const x = await crew();
   x.ca.send({ t: 'ch.add', name: 'ห้องชั่วคราว', members: [x.a.uid, x.b.uid] });
   const ch = (await x.ca.next('ch')).channel.id;
@@ -87,7 +87,10 @@ it('is dropped, not posted, when the room is gone or the writer left', async () 
   await sleep(2200);
   expect(x.cb.msgs.some((m) => m.t === 'chat' && m.msg.text === 'ไปห้องที่หาย')).toBe(false);
   expect((await x.ca.next('sched', (m) => m.items.length === 0)).items).toEqual([]);
-  // B writes one, then leaves: nothing is posted
+});
+
+it('is dropped, not posted, when the writer leaves the house', async () => {
+  const x = await crew();
   x.cb.send({ t: 'sched.add', text: 'จากคนที่ออกไป', at: Date.now() + 1500 });
   await x.cb.next('sched');
   expect((await api(`/api/houses/${x.house.id}/leave`, { body: {}, cookie: x.b.cookie })).status).toBe(200);
