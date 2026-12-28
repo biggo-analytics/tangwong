@@ -29,5 +29,15 @@ test('a farm piece and a crop that grows: found by search, placed, and drawn for
   await placeDecorOnce(a, { before: 1, top: 0.6 });
   await expect(a.locator('#wc')).toHaveAttribute('data-decor-sizes', /tree-crop-[a-z-]+:\d+x\d+/);
   await expect(b.locator('#wc')).toHaveAttribute('data-decor-sizes', /tree-crop-[a-z-]+:\d+x\d+/);
+
+  // an animal: four ways round, so "หมุน" turns it (the sheet holds each view)
+  await a.getByLabel('ค้นหาของแต่งบ้าน').fill('sheep white');
+  await a
+    .getByRole('button', { name: /แกะ ขาว/ })
+    .first()
+    .click();
+  await placeDecorOnce(a, { before: 2, top: 0.3 });
+  await expect(a.locator('#wc')).toHaveAttribute('data-decor-sizes', /an-sheep-white:\d+x\d+/);
+  await expect(b.locator('#wc')).toHaveAttribute('data-decor-sizes', /an-sheep-white:\d+x\d+/);
   expect(errors).toEqual([]);
 });

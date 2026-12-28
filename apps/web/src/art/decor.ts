@@ -36,6 +36,7 @@ export type DecorCat =
   | 'seat'
   | 'light'
   | 'plant'
+  | 'animal'
   | 'rug'
   | 'wall'
   | 'deco'
@@ -697,14 +698,28 @@ const PACK_PREFIX: Record<string, string> = {
   'farm-crops': 'fc-',
   'farm-fences': 'ff-',
   'crop-growth': 'tree-crop-',
+  animals: 'an-',
 };
 const PACK_KW: Record<string, string> = {
   'farm-props': 'ฟาร์ม farm',
   'farm-crops': 'ฟาร์ม พืช ผัก ผลไม้ farm crop',
   'farm-fences': 'ฟาร์ม รั้ว fence',
+  animals: 'สัตว์ เลี้ยง animal pet ฟาร์ม',
 };
 /** [id, x, y, w, h, flags (s stands · f flat · n stands, blocks nothing), th, en, category] */
-type PackRow = [string, number, number, number, number, string, string, string, string];
+/** (animals add the other ways round as [x, y, w, h] each) */
+type PackRow = [
+  string,
+  number,
+  number,
+  number,
+  number,
+  string,
+  string,
+  string,
+  string,
+  [number, number, number, number][]?,
+];
 const PACK_LISTS = import.meta.glob('./pack/*.json') as Record<
   string,
   () => Promise<{ default: { sheet: [number, number]; items: PackRow[] } }>
@@ -745,7 +760,7 @@ function loadPack(gid: string): Promise<void> {
       const { default: g } = await PACK_LISTS[`./pack/${gid}.json`]!();
       const src = packSheet(gid);
       const own = { src, w: g.sheet[0], h: g.sheet[1] };
-      for (const [id, x, y, w, h, fl, th, en, cat] of g.items) {
+      for (const [id, x, y, w, h, fl, th, en, cat, views] of g.items) {
         if (DECOR_BY_ID.has(id)) continue;
         const d: DecorItem = {
           id,
@@ -761,6 +776,7 @@ function loadPack(gid: string): Promise<void> {
           kw: PACK_KW[gid],
         };
         if (fl === 'n') d.feet = [];
+        if (views?.length) d.turns = views.map(([vx, vy, vw, vh]) => ({ x: vx, y: vy, w: vw, h: vh }));
         DECOR.push(d);
         DECOR_BY_ID.set(id, d);
       }
@@ -807,6 +823,7 @@ export const DECOR_CATS: Record<DecorCat, string> = {
   toy: 'ของเล่น/เกม',
   jail: 'ห้องขัง/สนามยิง',
   farm: 'ฟาร์ม',
+  animal: 'สัตว์',
   crop: 'พืชผลและเมล็ด',
   craft: 'งานฝีมือและเวิร์กช็อป',
   pet: 'ของสัตว์เลี้ยง',

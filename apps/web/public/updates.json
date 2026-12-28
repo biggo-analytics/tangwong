@@ -1,5 +1,18 @@
 [
   {
+    "id": "pack-animals",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "สัตว์ฟาร์มและสัตว์เลี้ยงในแผงแต่งบ้าน",
+      "แมว สุนัข ไก่ วัว ลา เป็ด แพะ หมู กระต่าย แกะ กว่า 80 ตัว วางได้และหมุนได้ 4 ทิศ ค้นหาได้ในหมวดสัตว์และของสัตว์เลี้ยง"
+    ],
+    "en": [
+      "Farm animals and pets in the decorate panel",
+      "Cats, dogs, chickens, cows, donkeys, ducks, goats, pigs, rabbits and sheep, nearly ninety of them. Place them and turn them four ways; find them under Animals and Pets."
+    ]
+  },
+  {
     "id": "pack-farm",
     "day": null,
     "kind": "new",
