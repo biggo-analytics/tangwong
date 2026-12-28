@@ -1,31 +1,5 @@
 [
   {
-    "id": "call-notices-push",
-    "day": null,
-    "kind": "new",
-    "th": [
-      "โทรหาหรือเรียกก็แจ้งเตือนแม้พับแอป",
-      "ถ้าเปิดแจ้งเตือนไว้ การโทรหา เรียก เคาะประตู และคำชวน จะเด้งที่เครื่องแม้แท็บอยู่ข้างหลังหรือพับแอปแล้ว ถ้าผู้โทรวางสายก่อนจะเปลี่ยนเป็นสายที่ไม่ได้รับ"
-    ],
-    "en": [
-      "Calls and pokes reach you with the app folded away",
-      "With notifications on, calls, pokes, knocks and invitations show on your device even when the tab is behind or the app is folded. A call hung up first turns into a missed call."
-    ]
-  },
-  {
-    "id": "call-notices",
-    "day": null,
-    "kind": "new",
-    "th": [
-      "มีคนโทรหา เรียก หรือชวน ก็แจ้งเตือนแม้แท็บอยู่ข้างหลัง",
-      "สายเรียกดังจนกว่าคุณจะตอบหรืออีกฝั่งวาง กดปิดเสียงเรียกได้โดยไม่ปฏิเสธ ถ้ารับไม่ทันมีปุ่มโทรกลับ ตั้งแยกได้ในหน้าตั้งค่าแจ้งเตือน: เรียกและโทรหาฉัน กับชวนเล่นเกมและชวนเข้าวง"
-    ],
-    "en": [
-      "Calls, pokes and invitations notify you behind another tab",
-      "A call rings until you answer or the caller hangs up, and you can silence it without declining. A call you missed offers to call back. Two new switches in notification settings: calls to me, and game and group invitations."
-    ]
-  },
-  {
     "id": "my-account-window",
     "day": null,
     "kind": "improved",
@@ -69,12 +43,51 @@
     "day": null,
     "kind": "new",
     "th": [
+      "ส่งงานจากห้องประชุมไปบอร์ดงานได้",
+      "แท็บ “งาน” ในห้องประชุมแบ่งรายการตามวัน ใส่วันครบกำหนดได้ แล้วส่งทีละงานหรือทั้งวันไปเป็นการ์ดในบอร์ดที่คุณเป็นสมาชิก แถวงานจะบอกว่าการ์ดอยู่คอลัมน์ไหนและกดเปิดได้"
+    ],
+    "en": [
+      "Send meeting action items to a task board",
+      "The meeting room's task tab is now grouped by day and an item can have a wanted-by date. Send one item, or a whole day, as cards to a board you are on. The row then shows which column the card is in and opens it."
+    ]
+  },
+  {
+    "id": "call-notices",
+    "day": null,
+    "kind": "new",
+    "th": [
       "มีคนโทรหา เรียก หรือชวน ก็แจ้งเตือนแม้แท็บอยู่ข้างหลัง",
       "สายเรียกดังจนกว่าคุณจะตอบหรืออีกฝั่งวาง กดปิดเสียงเรียกได้โดยไม่ปฏิเสธ ถ้ารับไม่ทันมีปุ่มโทรกลับ ตั้งแยกได้ในหน้าตั้งค่าแจ้งเตือน: เรียกและโทรหาฉัน กับชวนเล่นเกมและชวนเข้าวง"
     ],
     "en": [
       "Calls, pokes and invitations notify you behind another tab",
       "A call rings until you answer or the caller hangs up, and you can silence it without declining. A call you missed offers to call back. Two new switches in notification settings: calls to me, and game and group invitations."
+    ]
+  },
+  {
+    "id": "standup-folded-strip",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ย่อแผงห้องประชุมแล้วยังเห็นคิวพูดสแตนด์อัป",
+      "แถบเล็กแสดงรูปและชื่อคนพูด คิวพูดที่เท่าไร เวลาที่พูดไปพร้อมแถบเวลา และเปลี่ยนเป็นสีแดงเมื่อเกินเวลา กดปุ่ม คนถัดไป ได้เลย ส่วน ข้ามไปก่อน กับ จบสแตนด์อัปเลย อยู่ในปุ่มจุดสามจุด"
+    ],
+    "en": [
+      "The standup queue stays visible when the meeting panel is folded",
+      "A small strip shows the speaker's picture and name, their place in the queue, the time with a thin timer bar, and turns red when time runs over. Tap Next person right there. Skip for now and End standup are in the three-dot menu."
+    ]
+  },
+  {
+    "id": "call-notices-push",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "โทรหาหรือเรียกก็แจ้งเตือนแม้พับแอป",
+      "ถ้าเปิดแจ้งเตือนไว้ การโทรหา เรียก เคาะประตู และคำชวน จะเด้งที่เครื่องแม้แท็บอยู่ข้างหลังหรือพับแอปแล้ว ถ้าผู้โทรวางสายก่อนจะเปลี่ยนเป็นสายที่ไม่ได้รับ"
+    ],
+    "en": [
+      "Calls and pokes reach you with the app folded away",
+      "With notifications on, calls, pokes, knocks and invitations show on your device even when the tab is behind or the app is folded. A call hung up first turns into a missed call."
     ]
   },
   {
@@ -2051,32 +2064,6 @@
     ]
   },
   {
-    "id": "leave-phase2",
-    "day": null,
-    "kind": "new",
-    "th": [
-      "ลางานครบขึ้น: วันหยุดบริษัท ปีเริ่มนับ และดูว่าใครลา",
-      "ผู้ดูแลตั้งวันหยุด (พิมพ์หรือนำเข้า CSV) เลือกปีเริ่มนับ ยกวันลาไปรอบหน้า ปรับวันลารายคนพร้อมเหตุผล และส่งออก CSV ได้ มีแท็บ ใครลาบ้าง ไม่แสดงเหตุผล วันหยุดไม่นับเป็นวันลา"
-    ],
-    "en": [
-      "Leave gets more complete: holidays, year start and who is away",
-      "Managers can set holidays (typed or imported from CSV), choose the year start, carry days over, adjust one person's days with a reason and export a CSV. A new Who is away tab never shows reasons. Holidays are not counted as leave days."
-    ]
-  },
-  {
-    "id": "standup-folded-strip",
-    "day": null,
-    "kind": "improved",
-    "th": [
-      "ย่อแผงห้องประชุมแล้วยังเห็นคิวพูดสแตนด์อัป",
-      "แถบเล็กแสดงรูปและชื่อคนพูด คิวพูดที่เท่าไร เวลาที่พูดไปพร้อมแถบเวลา และเปลี่ยนเป็นสีแดงเมื่อเกินเวลา กดปุ่ม คนถัดไป ได้เลย ส่วน ข้ามไปก่อน กับ จบสแตนด์อัปเลย อยู่ในปุ่มจุดสามจุด"
-    ],
-    "en": [
-      "The standup queue stays visible when the meeting panel is folded",
-      "A small strip shows the speaker's picture and name, their place in the queue, the time with a thin timer bar, and turns red when time runs over. Tap Next person right there. Skip for now and End standup are in the three-dot menu."
-    ]
-  },
-  {
     "id": "forest-stumps",
     "day": "2026-12-19",
     "kind": "new",
@@ -2349,6 +2336,19 @@
     "en": [
       "Keep a private house journal",
       "Follow your own progress privately, send a friend a thank-you and choose one of your earned badges to display beside your name."
+    ]
+  },
+  {
+    "id": "leave-phase2",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ลางานครบขึ้น: วันหยุดบริษัท ปีเริ่มนับ และดูว่าใครลา",
+      "ผู้ดูแลตั้งวันหยุด (พิมพ์หรือนำเข้า CSV) เลือกปีเริ่มนับ ยกวันลาไปรอบหน้า ปรับวันลารายคนพร้อมเหตุผล และส่งออก CSV ได้ มีแท็บ ใครลาบ้าง ไม่แสดงเหตุผล วันหยุดไม่นับเป็นวันลา"
+    ],
+    "en": [
+      "Leave gets more complete: holidays, year start and who is away",
+      "Managers can set holidays (typed or imported from CSV), choose the year start, carry days over, adjust one person's days with a reason and export a CSV. A new Who is away tab never shows reasons. Holidays are not counted as leave days."
     ]
   }
 ]
