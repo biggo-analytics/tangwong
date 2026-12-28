@@ -1,5 +1,15 @@
 [
   {
+    "id": "ground-floors",
+    "day": null,
+    "kind": "new",
+    "th": ["พื้นห้องและทางเดินมีให้เลือกเพิ่ม 13 แบบ", "หญ้า ดิน ทราย น้ำ ลานอิฐ ทางเท้า และยางมะตอย เลือกได้ในโหมดสร้างห้อง"],
+    "en": [
+      "13 more floors for rooms and hallways",
+      "Grass, earth, sand, water, brick paving, pavements and asphalt, in the room builder."
+    ]
+  },
+  {
     "id": "one-layer-south-wall",
     "day": null,
     "kind": "fixed",
