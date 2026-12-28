@@ -22,7 +22,7 @@ import {
 } from '@tangwong/meeting';
 import { DEFAULT_LOOK, EMOTES, type Emote, type Member, type PeerInfo } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { useCoversMusic } from '../lib/cover';
 import type { HouseSession } from '../lib/house';
@@ -1025,9 +1025,7 @@ export function MeetingHud(props: {
         </button>
       </header>
       {!open && st && turn && (
-        <button type="button" class="hud-turn" onClick={toggle}>
-          ตาพูด: <b>{turn.name}</b> · {mmss(Math.floor((Date.now() - st.turnAt) / 1000))}/{mmss(st.turnSecs)}
-        </button>
+        <HudTurn house={house} st={st} turn={turn} pid={pidResolver(house, props.members)} onOpen={toggle} />
       )}
       {open && (
         <MeetPanel
@@ -1076,6 +1074,120 @@ export function MeetingHud(props: {
         </button>
       </footer>
     </section>
+  );
+}
+
+/**
+ * The speaker's turn while the room panel is folded: who, which place in the queue, the clock with a thin bar, and the
+ * button for the next person. Skipping the speaker or ending the round is in the ⋯ menu. Anyone in the room may press
+ * them, as in the full panel. A tap anywhere else on the strip opens the panel.
+ */
+function HudTurn(props: {
+  house: HouseSession;
+  st: NonNullable<MeetView['standup']>;
+  turn: NonNullable<ReturnType<typeof currentTurn>>;
+  pid: PidOf;
+  onOpen: () => void;
+}) {
+  const { house, st, turn } = props;
+  const [menu, setMenu] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  useOutsideClose(menu, () => setMenu(false), box);
+  // layout effect: the listener is there before the menu is ever painted, so the first Escape already works
+  useLayoutEffect(() => {
+    if (!menu) return;
+    // Escape shuts the menu first and leaves the rest of the screen alone
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setMenu(false);
+      more.current?.focus();
+    };
+    addEventListener('keydown', esc, true);
+    return () => removeEventListener('keydown', esc, true);
+  }, [menu]);
+  const spoken = Math.max(0, Math.floor((Date.now() - st.turnAt) / 1000));
+  const over = spoken > st.turnSecs;
+  const last = st.at === st.order.length - 1;
+  const pct = Math.min(100, (spoken / st.turnSecs) * 100);
+  const nextLabel = last ? 'จบสแตนด์อัป' : 'คนถัดไป';
+  return (
+    <div class="hud-turn-wrap" ref={box}>
+      <div class={`hud-turn${over ? ' over' : ''}`}>
+        <button
+          type="button"
+          class="ht-main"
+          aria-label={`คิวพูดที่ ${st.at + 1} จาก ${st.order.length} ${turn.name} พูดไป ${mmss(spoken)} จาก ${mmss(st.turnSecs)} กดเพื่อเปิดแผง`}
+          onClick={props.onOpen}
+        >
+          <Portrait pid={props.pid(turn.uid, turn.name)} />
+          <span class="ht-who">
+            <small>
+              คิวพูดที่ {st.at + 1}/{st.order.length}
+            </small>
+            <b>{turn.uid === me.value?.uid ? `${turn.name} (คุณ)` : turn.name}</b>
+          </span>
+          <span class="ht-clock">
+            {mmss(spoken)}
+            <small>/{mmss(st.turnSecs)}</small>
+          </span>
+        </button>
+        <button
+          type="button"
+          class="ht-btn next"
+          aria-label={nextLabel}
+          title={nextLabel}
+          onClick={() => house.send({ t: 'mt.next' })}
+        >
+          <Icon name="chev" />
+        </button>
+        <button
+          type="button"
+          class="ht-btn"
+          ref={more}
+          aria-label="ตัวเลือกเพิ่ม"
+          title="ตัวเลือกเพิ่ม"
+          aria-haspopup="menu"
+          aria-expanded={menu}
+          onClick={() => setMenu(!menu)}
+        >
+          <Icon name="more" />
+        </button>
+        <span class="ht-prog" aria-hidden="true">
+          <i style={{ transform: `scaleX(${pct / 100})` }} />
+        </span>
+      </div>
+      {menu && (
+        <div class="ht-menu" role="menu">
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setMenu(false);
+              house.send({ t: 'mt.skip' });
+            }}
+          >
+            <Icon name="skip" />
+            ข้าม{turn.name}ไปก่อน
+          </button>
+          {!last && (
+            <button
+              type="button"
+              role="menuitem"
+              class="ht-end"
+              onClick={() => {
+                setMenu(false);
+                house.send({ t: 'mt.end' });
+              }}
+            >
+              <Icon name="door" />
+              จบสแตนด์อัปเลย
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
