@@ -759,7 +759,7 @@ li.lvroomcard.wait {
   color: #9c85ee;
 }
 
-/* phase 2 pages: the mockup's spacing, accent switches and segmented choice */
+/* phase 2 pages: the mockup's spacing and segmented choice; switches keep the app's green */
 .lvtabs {
   flex-wrap: nowrap;
 }
@@ -771,10 +771,6 @@ li.lvroomcard.wait {
 }
 .lvp2 .nscard {
   border-radius: 14px;
-}
-.lvp2 .tg:checked {
-  background: var(--accent);
-  border-color: var(--accent);
 }
 .lvp2 .lvseg button[aria-pressed="true"] {
   background: var(--accent);
@@ -801,10 +797,13 @@ li.lvroomcard.wait {
   overflow-x: auto;
   white-space: nowrap;
 }
-/* The main button stays inside the dialog's visible part on a long page, so it never needs a scroll to be reached. */
-.lv .lvsend {
-  position: sticky;
-  bottom: 10px;
-  z-index: 3;
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+/* WebKit can keep the old grid centre when a tab makes the leave dialog taller after it opened, pushing the bottom
+   (and the save button) off the screen with no way to scroll to it. Centre with flex instead, like phone sheets do. */
+@media (min-width: 641px) {
+  .modal-wrap.sheet:has(.lv) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
 }
