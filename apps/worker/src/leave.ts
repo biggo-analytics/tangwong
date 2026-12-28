@@ -434,7 +434,8 @@ export class LeaveForms {
       extra,
       holidays: this.holidays(),
       adjusts: this.adjusts(forms ? undefined : uid),
-      ...(forms ? { usedAll: this.usedAll(year) } : {}),
+      // what others have used: for those who may see everyone's leave (setting the form alone shows no usage)
+      ...(forms && perms.has('leave.all') ? { usedAll: this.usedAll(year) } : {}),
       mine,
       inbox,
       ...(forms ? { groups: this.groups() } : {}),
@@ -723,7 +724,8 @@ export class LeaveForms {
     if (lvDayNumber(a.to) === undefined || (lvDayNumber(a.to) as number) < (lvDayNumber(a.from) as number))
       return this.err(ws, 'lv_range');
     const rows = this.visibleOk(uid, a.from, a.to);
-    const today = this.period(this.h.today());
+    // balances are those of the period the asked range starts in, not today's
+    const today = this.period(a.from);
     const all = this.h.perms(uid).has('leave.all');
     const types = this.types();
     const by = new Map<string, LvAway>();

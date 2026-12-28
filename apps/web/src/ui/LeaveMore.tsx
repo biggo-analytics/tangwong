@@ -370,6 +370,7 @@ function AdjPerson(props: { house: HouseSession; st: LvState; who: Member; perio
   const spent = st.usedAll?.[who.uid] ?? {};
   const hint = (t: LvState['cfg']['types'][number]) => {
     const adj = vals[t.id] ?? 0;
+    if (!st.usedAll) return `สิทธิ์ ${t.days}${adj ? ` ${adj > 0 ? '+' : '−'} ${Math.abs(adj)}` : ''} วัน`;
     const used = ((spent[t.id]?.used ?? 0) + (spent[t.id]?.wait ?? 0)) / LV_DAY_MINS;
     const left = Math.round((t.days + adj - used) * 100) / 100;
     return `เหลือ ${left} วัน (สิทธิ์ ${t.days}${adj ? ` ${adj > 0 ? '+' : '−'} ${Math.abs(adj)}` : ''} · ใช้ไป ${Math.round(used * 100) / 100})`;

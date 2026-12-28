@@ -123,6 +123,10 @@ async function phase2(s: Awaited<ReturnType<typeof setup>>) {
   if (Number(monday(7).slice(0, 4)) === now.year) expect(now.usedAll?.[s.mod.uid]?.[sick.id]?.used).toBe(480);
   expect((await state(s.cm)).usedAll).toBeUndefined();
   expect(JSON.stringify(away)).not.toContain('ไข้หวัดใหญ่');
+  // the balance is that of the period the range is in (not today's): the day taken there is used
+  lv(s.co, { op: 'away', from: monday(7), to: monday(7) });
+  const there = await s.co.next('lv.away', (m) => m.from === monday(7));
+  expect(there.rows[0]?.bal[sick.id]).toEqual({ total: 30 * 480, used: 480 });
   lv(s.cp, { op: 'away', from: monday(), to: monday(14) });
   expect(await err(s.cp)).toBe('lv_forbidden');
 
@@ -140,6 +144,11 @@ async function phase2(s: Awaited<ReturnType<typeof setup>>) {
   expect(file.text).toContain(`มด,ดีไซน์,ลาป่วย,${monday(7)},1,ลาแล้ว (ไม่ต้องอนุมัติ)`);
   expect(file.text).not.toContain('ไข้หวัดใหญ่');
   expect(file.text).not.toContain('ธุระ');
+  // setting the form up alone does not show what others have used
+  await grant(s.owner.cookie, s.id, s.peer.uid, ['forms']);
+  const setter = await state(s.cp);
+  expect(setter.can.forms).toBe(true);
+  expect(setter.usedAll).toBeUndefined();
 }
 
 it('takes a request through its approval step, tells the right people and keeps the reason private', async () => {
