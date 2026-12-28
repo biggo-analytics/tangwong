@@ -2556,6 +2556,12 @@ function HouseShell({ view }: { view: HouseView }) {
             />
           )}
           <aside class={`side${sideOpen.value ? ' open' : ''}`} aria-label="คนและวงในบ้าน" id="house-side">
+            {/* phones hide the rail, and its home button with it */}
+            <button type="button" class="side-home" aria-haspopup="dialog" onClick={() => setLeavingHouse(true)}>
+              <Icon name="door" />
+              กลับหน้าแรก · สลับบ้าน
+              <Icon name="chev" />
+            </button>
             <header class="side-head">
               <div>
                 <HouseTitle id={view.id} name={house.house.value?.name ?? view.name} role={role} editing={renaming} />
