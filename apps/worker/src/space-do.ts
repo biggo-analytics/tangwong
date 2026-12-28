@@ -7725,9 +7725,27 @@ export class SpaceDO extends DurableObject<Env> {
       return this.send(ws, { v: 1, t: 'error', code: 'car_full' });
     const left = me.car && me.car.id !== id ? me.car.id : 0;
     me.car = { id, seat };
+    const moved = !!left && this.carZoneOff(me, left);
     ws.serializeAttachment(me);
+    if (moved) this.carZoneTold(me);
     if (left) this.broadcast({ v: 1, t: 'car.seats', ...this.carState(left) });
     this.broadcast({ v: 1, t: 'car.seats', ...this.carState(id) });
+  }
+
+  /**
+   * The zone of a car is left with the seat, here and not when the screen says so: a socket that keeps quiet must not go on
+   * hearing those still inside. True when the zone changed (the caller tells the others).
+   */
+  private carZoneOff(p: Peer, id: number): boolean {
+    if (carOfZone(p.zone) !== id) return false;
+    p.zone = 'yard';
+    p.lock = false;
+    return true;
+  }
+
+  private carZoneTold(p: Peer) {
+    this.broadcastState(p);
+    this.syncSfu();
   }
 
   /** Out of the car (also when the socket is closing). A car its driver leaves while moving stays where it got to. */
@@ -7735,7 +7753,9 @@ export class SpaceDO extends DurableObject<Env> {
     const car = me.car;
     if (!car) return;
     delete me.car;
+    const moved = !closing && this.carZoneOff(me, car.id);
     if (!closing) ws.serializeAttachment(me);
+    if (moved) this.carZoneTold(me);
     if (car.at) this.carPark(car.id, car.at);
     this.broadcast({ v: 1, t: 'car.seats', ...this.carState(car.id, ws) });
   }
@@ -7791,8 +7811,10 @@ export class SpaceDO extends DurableObject<Env> {
     for (const { ws, p } of this.peers()) {
       if (!p.car || !gone.has(p.car.id)) continue;
       emptied.add(p.car.id);
+      const moved = this.carZoneOff(p, p.car.id);
       delete p.car;
       ws.serializeAttachment(p);
+      if (moved) this.carZoneTold(p);
     }
     for (const id of emptied) this.broadcast({ v: 1, t: 'car.seats', id, seats: [] });
   }

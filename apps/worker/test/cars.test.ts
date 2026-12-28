@@ -73,6 +73,14 @@ it('people share a car: the first one drives, it stays where it is left, and onl
   g.send({ t: 'car.in', id: car.id, seat: 0 });
   await a.next('car.seats', (m) => m.seats[0] === gw.sid);
 
+  // getting out leaves the car's zone at once, whether or not the screen says so
+  a.send({ t: 'car.in', id: car.id });
+  await g.next('car.seats', (m) => m.seats[1] === aw.sid);
+  a.send({ t: 'state', ...state });
+  await g.next('state', (m) => m.sid === aw.sid && m.zone === carZone(car.id));
+  a.send({ t: 'car.out' });
+  await g.next('state', (m) => m.sid === aw.sid && m.zone === 'yard');
+
   // disconnecting on the move leaves the car where it got to
   g.send({ t: 'car.drive', x: 350, y: 460, turn: 1 });
   await a.next('car.at', (m) => m.y === 460);
