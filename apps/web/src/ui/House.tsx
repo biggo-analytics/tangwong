@@ -1143,23 +1143,36 @@ function HouseShell({ view }: { view: HouseView }) {
     modal.value = null;
   };
   // a call, knock or invitation behind another tab: a system notification says who (tab-notice.ts)
-  const callTell = (what: HeardCall['what'], uid: string, name: string) =>
+  const lastTold = useRef(new Map<string, number>());
+  const callTell = (what: HeardCall['what'], uid: string, name: string) => {
+    // one person cannot make it pop up again and again (a call has its own wait below)
+    if (what !== 'talk' && what !== 'missed') {
+      const key = `${what}:${uid}`;
+      if (Date.now() - (lastTold.current.get(key) ?? 0) < POKE_GAP_MS) return;
+      lastTold.current.set(key, Date.now());
+    }
     showTabNotice(
       { id: view.id, name: house.house.peek()?.name ?? view.name },
       { kind: 'call', what, uid, name },
       dndOn(),
     );
+  };
   const uidOf = (sid: number) => house.ents.get(sid)?.uid ?? `s${sid}`;
   const callHandled = (what: HeardCall['what'], sid: number) => closeTabNotice(callTag(view.id, what, uidOf(sid)));
   /** The caller I silenced (sid): the card stays. */
   const hushed = useSignal(0);
+  /** When each sender's call was last silenced, so asking again does not undo it. */
+  const hushedAt = useRef(new Map<number, number>());
+  /** The wait before a repeat call may ring, and whether this call was announced. */
+  const ringLater = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const announced = useRef(false);
   const caller = useRef({ uid: '', name: '' });
   /** A call that ended before I answered: the card that offers to call back. */
   const missed = useSignal<{ uid: string; name: string; at: number } | null>(null);
   const missedCall = () => {
     incoming.value = 0;
     missed.value = { ...caller.current, at: Date.now() };
-    callTell('missed', caller.current.uid, caller.current.name);
+    if (announced.current) callTell('missed', caller.current.uid, caller.current.name);
   };
   const callBack = () => {
     const to = house.roster.peek().find((p) => p.uid === missed.peek()?.uid);
@@ -1195,6 +1208,23 @@ function HouseShell({ view }: { view: HouseView }) {
     A.SFX.ring(POKE_RING_MS);
     countRing();
   };
+  /** Ring and notify for a call: at once, or after the wait when the same person asked a moment ago. */
+  const announceCall = (from: number) => {
+    clearTimeout(ringLater.current);
+    announced.current = false;
+    const go = () => {
+      if (incoming.peek() !== from || hushed.peek() === from) return;
+      lastRang.current.set(from, Date.now());
+      announced.current = true;
+      A.SFX.ring(0, 'ring', CALL_QUIET_MS);
+      countRing();
+      callTell('talk', caller.current.uid, caller.current.name);
+    };
+    const wait = (lastRang.current.get(from) ?? 0) + POKE_GAP_MS - Date.now();
+    if (wait > 0) ringLater.current = setTimeout(go, wait);
+    else go();
+  };
+  useEffect(() => () => clearTimeout(ringLater.current), []);
   useEffect(() => {
     let call = 0;
     return effect(() => {
@@ -1264,10 +1294,9 @@ function HouseShell({ view }: { view: HouseView }) {
         missed.value = null;
         incoming.value = from;
         if (!again) {
-          A.SFX.ring(0, 'ring', CALL_QUIET_MS);
-          countRing();
+          hushed.value = Date.now() - (hushedAt.current.get(from) ?? 0) < POKE_GAP_MS ? from : 0;
+          announceCall(from);
         }
-        callTell('talk', caller.current.uid, caller.current.name);
         talkRing.current = house.notify(`${nameOf(from)} ชวนคุยส่วนตัว`, 'knock', {
           who: nameOf(from),
           uid: house.ents.get(from)?.uid,
@@ -3201,6 +3230,7 @@ function HouseShell({ view }: { view: HouseView }) {
                   class="btn sm hush"
                   onClick={() => {
                     hushed.value = incoming.value;
+                    hushedAt.current.set(incoming.value, Date.now());
                     A.SFX.stopRing('ring');
                   }}
                 >
