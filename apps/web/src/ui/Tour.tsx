@@ -30,6 +30,22 @@ const hole = (boxes: Box[]) =>
 const dock = (label: string) =>
   document.querySelector(`[role="toolbar"] [aria-label^="${label}"], .dock [aria-label^="${label}"]`);
 
+/** The part of the map left clear of the controls that float over it: the floor the person can see and drag. */
+function mapBox(): Box | null {
+  const r = document.querySelector('#wc')?.getBoundingClientRect();
+  if (!r?.width || !r.height) return null;
+  let top = Math.max(r.top, 0);
+  for (const el of document.querySelectorAll('.world .loc, .world .topr, .world .small-activities'))
+    top = Math.max(top, rectOf(el) ? el.getBoundingClientRect().bottom : 0);
+  const dockTop = document.querySelector('.dock')?.getBoundingClientRect().top;
+  const bottom = Math.min(r.bottom, innerHeight, dockTop || innerHeight);
+  const x = Math.max(r.left, 0) + PAD;
+  const y = top + PAD;
+  const w = Math.min(r.right, innerWidth) - PAD - x;
+  const h = bottom - PAD - y;
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
+}
+
 /** What a step lights up (the first box) and any extra boxes that get a ring only; null when it is not on screen. */
 function boxesFor(step: TourStep, world: World | null): { main: Box; extra: Box[] } | null {
   const vw = innerWidth;
@@ -37,15 +53,13 @@ function boxesFor(step: TourStep, world: World | null): { main: Box; extra: Box[
   switch (step.target) {
     case 'me': {
       const p = world?.selfScreen();
-      return p ? { main: { x: p.x - 28, y: p.y - 40, w: 56, h: 64 }, extra: [] } : null;
+      // a phone's text also points at the round stick in the corner
+      const stick = rectOf(document.querySelector('.joy'));
+      return p ? { main: { x: p.x - 28, y: p.y - 40, w: 56, h: 64 }, extra: stick ? [stick] : [] } : null;
     }
     case 'map': {
-      const cv = document.querySelector('canvas');
-      const r = cv?.getBoundingClientRect();
-      if (!r?.width) return null;
-      const w = Math.min(r.width - 24, 520);
-      const h = Math.min(r.height * 0.34, 240);
-      return { main: { x: r.left + (r.width - w) / 2, y: r.top + r.height * 0.3, w, h }, extra: [] };
+      const main = mapBox();
+      return main ? { main, extra: [] } : null;
     }
     case 'mic': {
       const main = union([rectOf(dock('ไมค์')), rectOf(dock('กล้อง'))]);
@@ -76,7 +90,7 @@ export function Tour({ world, blocked }: { world: World | null; blocked: boolean
   const steps = useMemo(() => tourSteps(touch), [touch]);
   const [step, setStep] = useState(0);
   const [boxes, setBoxes] = useState<{ main: Box; extra: Box[] } | null>(null);
-  const [, relayout] = useState(0);
+  const [layout, relayout] = useState(0);
   const open = tourOpen.value;
   const next = useRef<HTMLButtonElement>(null);
   const skip = useRef<HTMLButtonElement>(null);
@@ -109,13 +123,21 @@ export function Tour({ world, blocked }: { world: World | null; blocked: boolean
       setBoxes(null);
       tourOpen.value = false;
     }
-  }, [shown, step, world, steps]);
+  }, [shown, step, world, steps, layout]);
 
+  // measure again when the window changes, a frame later so the map has moved its camera
   useEffect(() => {
     if (!shown) return;
-    const on = () => relayout((n) => n + 1);
+    let frame = 0;
+    const on = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => relayout((n) => n + 1));
+    };
     addEventListener('resize', on);
-    return () => removeEventListener('resize', on);
+    return () => {
+      removeEventListener('resize', on);
+      cancelAnimationFrame(frame);
+    };
   }, [shown]);
 
   // the card draws once its boxes are measured, so the first step has no button yet when `shown` turns true
@@ -150,7 +172,8 @@ export function Tour({ world, blocked }: { world: World | null; blocked: boolean
   const last = step === steps.length - 1;
   const tw = Math.min(280, innerWidth - 24);
   let top = main.y + main.h + 12;
-  if (top + 170 > innerHeight) top = Math.max(8, main.y - 170);
+  // no room below or above (the whole map is lit): the card sits inside the box, at its foot
+  if (top + 170 > innerHeight) top = main.y >= 178 ? main.y - 170 : Math.max(8, main.y + main.h - 170);
   const left = Math.max(12, Math.min(innerWidth - tw - 12, main.x));
   return (
     <div class="tour" role="dialog" aria-modal="true" aria-label="ทัวร์แนะนำบ้าน">
