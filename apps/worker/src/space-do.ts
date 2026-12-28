@@ -88,8 +88,16 @@ import {
   eraseOffice,
   eraseSocial,
   extractLinks,
+  FIGHT_GAP_SLACK_MS,
+  FIGHT_HAND,
+  type FightPlace,
+  type FightState,
   type FileItem,
   FUSED_RECT,
+  facingOf,
+  fightPaused,
+  fightView,
+  freshFight,
   GAME_LABELS,
   GH_CARDS_KEPT,
   GH_HOUSE_MAX,
@@ -104,6 +112,7 @@ import {
   type HouseBadge,
   type HouseChange,
   type HouseEvent,
+  type HouseFight,
   type HouseInfo,
   type HouseJournal,
   type HouseTheme,
@@ -111,14 +120,17 @@ import {
   houseDay,
   INVITE_GAP_MS,
   INVITE_TTL_MS,
+  inFistReach,
   initialLife,
   initialOffice,
   initialSocial,
   isDeskItem,
+  isDown,
   isFcmEndpoint,
   isOfficeChair,
   isPrivateZone,
   isRoomZone,
+  isSafe,
   type JournalAction,
   KNOCK_STALE_MS,
   KNOCK_WAIT_MS,
@@ -249,6 +261,7 @@ import {
   type StandupPreview,
   type StandupReviewRequest,
   type Stroke,
+  settleFight,
   sharedRects,
   sharedWall,
   spawnOf,
@@ -268,6 +281,7 @@ import {
   type TileRect,
   TK_HOUSE_QUOTA,
   tableSize,
+  takeHit,
   tickSocial,
   turnOffset,
   UNDO_MS,
@@ -278,6 +292,7 @@ import {
   viewSocial,
   type WallSeg,
   wallsOfRoom,
+  workZones,
 } from '@tangwong/protocol';
 import { activeFestival, type FestivalMode, type FestivalState } from '@tangwong/protocol/festival';
 import type { PlanDecision, SubscriptionRequest } from '@tangwong/protocol/plans';
@@ -512,6 +527,11 @@ interface Peer extends PeerInfo, SocketCounters {
   /** Usage (ADR 0028): this socket's zone and media time is written up to here; and its last traffic report. */
   ua?: number;
   netAt?: number;
+  /** Fight mode (ADR 0045): my switch is on; the way I face from my last step; my power; when I last hit. */
+  fon?: boolean;
+  face?: number;
+  fs?: FightState;
+  hitAt?: number;
 }
 /** A round's players, kept until it ends so their game time can be written (usage, ADR 0028). */
 interface UsageRound {
@@ -1532,6 +1552,7 @@ export class SpaceDO extends DurableObject<Env> {
     // someone who left (or was removed) is no longer notified by this house
     this.forgetPush(target, false);
     this.setKv(`dnd:${target}`, null);
+    this.setKv(`fight:${target}`, null);
     this.releaseRoomsOf(target);
     this.releaseDesksOf(target);
     this.leaveGroups(target);
@@ -1606,6 +1627,7 @@ export class SpaceDO extends DurableObject<Env> {
       // their browsers, and notification previews of what they wrote that are still waiting
       this.forgetPush(uid, true);
       this.setKv(`dnd:${uid}`, null);
+      this.setKv(`fight:${uid}`, null);
       // private messages: both directions, since the other person's half only makes sense beside theirs
       this.sql.exec('DELETE FROM dm WHERE a = ? OR b = ?', uid, uid);
       this.sql.exec('DELETE FROM dm_read WHERE uid = ? OR peer = ?', uid, uid);
@@ -3626,6 +3648,85 @@ export class SpaceDO extends DurableObject<Env> {
       ws.serializeAttachment(p);
       this.broadcastState(p);
     }
+  }
+
+  // ---------- fight mode (ADR 0045): the house judges every hit from where it has seen people stand and walk ----------
+
+  /** My own switch, on every tab I have open. It is remembered until I turn it off. */
+  private setFighting(uid: string, on: boolean, now: number) {
+    this.setKv(`fight:${uid}`, on ? '1' : null);
+    for (const ws of this.sockets(uid)) {
+      const p = ws.deserializeAttachment() as Peer;
+      if (on) p.fon = true;
+      else delete p.fon;
+      ws.serializeAttachment(p);
+      this.broadcast({ v: 1, t: 'fight.peer', sid: p.sid, ...(on ? { fighter: fighterOf(p, now) } : {}) });
+    }
+  }
+
+  /** The house's own fight settings: its owner and co-owners only. A field left out stays as it is. */
+  async setFight(by: string, set: { on?: boolean; meet?: boolean; work?: boolean }): Promise<{ ok: boolean }> {
+    const house = this.house();
+    if (!house || !this.canChangeAppearance(house, this.memberRow(by))) return { ok: false };
+    const fight: HouseFight = { ...house.fight };
+    if (set.on === false) fight.off = true;
+    else if (set.on) delete fight.off;
+    for (const room of ['meet', 'work'] as const) {
+      if (set[room]) fight[room] = true;
+      else if (set[room] === false) delete fight[room];
+    }
+    const next = { ...house, fight };
+    this.setKv('house', JSON.stringify(next));
+    this.broadcast({ v: 1, t: 'house', house: next });
+    return { ok: true };
+  }
+
+  /** Lands my bare-handed hit on the nearest person in front of me who plays too, if there is one. */
+  private fightHit(ws: WebSocket, me: Peer, now: number) {
+    const rules = this.house()?.fight;
+    if (!me.fon || (me.hitAt && now - me.hitAt < FIGHT_HAND.gapMs - FIGHT_GAP_SLACK_MS)) return;
+    const meetings = new Set(this.meetZones());
+    let work: Set<string> | undefined;
+    const placeOf = (zone: string): FightPlace => {
+      if (meetings.has(zone)) return 'meet';
+      if (!isRoomZone(zone)) return 'other';
+      work ??= workZones(
+        this.layout().rooms,
+        this.sql
+          .exec<{ x: number; y: number }>(
+            "SELECT x, y FROM decor WHERE gone_with IS NULL AND item LIKE 'office-chair%'",
+          )
+          .toArray(),
+      );
+      return work.has(zone) ? 'work' : 'other';
+    };
+    const paused = (p: Peer) =>
+      fightPaused({
+        dnd: !!dndActive(p.dnd, now),
+        focus: p.status === 'focus',
+        call: p.call || !!p.pair || (!!p.grp && !!this.groups().get(p.grp)?.shown),
+        house: rules,
+        place: placeOf(p.zone),
+      }) !== null;
+    if (paused(me) || (me.fs && isDown(me.fs, now))) return;
+    me.hitAt = now;
+    ws.serializeAttachment(me);
+    let hit: { ws: WebSocket; p: Peer; d: number } | undefined;
+    for (const other of this.peers()) {
+      const { p } = other;
+      if (p.uid === me.uid || !p.fon || (p.fs && isSafe(settleFight(p.fs, now), now))) continue;
+      // a private zone has walls: nobody is hit through them
+      if (p.zone !== me.zone && (isPrivateZone(p.zone) || isPrivateZone(me.zone))) continue;
+      if (!inFistReach(me, me.face ?? FACING_DOWN, p) || paused(p)) continue;
+      const d = Math.hypot(p.x - me.x, p.y - me.y);
+      if (!hit || d < hit.d) hit = { ...other, d };
+    }
+    if (!hit) return;
+    const { state, landed } = takeHit(hit.p.fs ?? freshFight(), FIGHT_HAND.dmg, now);
+    if (!landed) return;
+    hit.p.fs = state;
+    hit.ws.serializeAttachment(hit.p);
+    this.broadcast({ v: 1, t: 'fight.hit', from: me.sid, to: hit.p.sid, fighter: fightView(state, now) });
   }
 
   /** Refuse a ring or an invitation for someone who asked not to be disturbed: the caller hears until when. */
@@ -7768,6 +7869,7 @@ export class SpaceDO extends DurableObject<Env> {
       pose: '',
       carry: '',
       ...(dndUntil ? { dnd: dndUntil } : {}),
+      ...(this.kv(`fight:${uid}`) ? { fon: true } : {}),
       win: Date.now(),
       count: 0,
       rwin: Date.now(),
@@ -7805,6 +7907,7 @@ export class SpaceDO extends DurableObject<Env> {
       ...(monitoring(this.env) ? { quality: true as const, net: true as const } : {}),
       ...(peer.bin ? { bin: true as const } : {}),
       ...(peer.dnd ? { dnd: peer.dnd } : {}),
+      ...(peer.fon ? { fighter: fighterOf(peer, joinedAt) } : {}),
       sid,
       house,
       role: row.role,
@@ -9907,6 +10010,8 @@ export class SpaceDO extends DurableObject<Env> {
       // The cache may be cold after hibernation. Keep the old point before replacing the attachment.
       const previous = { x: me.x, y: me.y };
       Object.assign(me, move, { seen: now });
+      // the way I face in a fight is the way I last stepped, seen by the house itself
+      me.face = facingOf(me.x - previous.x, me.y - previous.y) ?? me.face;
       ws.serializeAttachment(me);
       this.rememberRoute(ws, me);
       return this.relayMove(ws, me, previous);
@@ -10541,6 +10646,10 @@ export class SpaceDO extends DurableObject<Env> {
       }
       case 'dnd':
         return this.setDnd(me.uid, m.until, Date.now());
+      case 'fight.set':
+        return this.setFighting(me.uid, m.on, now);
+      case 'fight.hit':
+        return this.fightHit(ws, me, now);
       case 'poke': {
         const target = this.socketFor(m.to);
         if (!target || m.to === me.sid) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
@@ -10979,6 +11088,11 @@ function inParts<T, Id extends number | string>(ids: readonly Id[], run: (part: 
   return out;
 }
 
+/** Which way a person faces before their first step. */
+const FACING_DOWN = 2;
+
+const fighterOf = (p: Peer, now: number) => fightView(p.fs ?? freshFight(), now);
+
 function info(p: Peer): PeerInfo {
   const {
     sfu: _sfu,
@@ -10997,6 +11111,10 @@ function info(p: Peer): PeerInfo {
     bin: _b,
     seen: _s,
     ownStatus: _os,
+    fon,
+    face: _face,
+    fs: _fs,
+    hitAt: _hit,
     ...rest
   } = p;
   // sockets attached before labels existed have none
@@ -11007,6 +11125,7 @@ function info(p: Peer): PeerInfo {
     pair: rest.pair ?? 0,
     pose: rest.pose ?? '',
     carry: rest.carry ?? '',
+    ...(fon ? { fighter: fighterOf(p, Date.now()) } : {}),
   };
 }
 

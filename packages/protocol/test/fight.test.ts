@@ -1,3 +1,4 @@
+import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import {
   FIGHT_DOWN_MS,
@@ -6,13 +7,19 @@ import {
   FIGHT_SAFE_MS,
   facingOf,
   facingVector,
+  fightFromView,
+  fightPaused,
+  fightView,
+  fightZoneAllowed,
   freshFight,
   inFistReach,
   isDown,
   isSafe,
   settleFight,
   takeHit,
+  workZones,
 } from '../src/fight';
+import { SpaceClientSchema } from '../src/index';
 
 describe('facing', () => {
   it('follows the last step in eight directions and keeps none for no step', () => {
@@ -67,5 +74,63 @@ describe('power', () => {
     expect(settleFight(hurt, FIGHT_REGEN_AFTER_MS).hp).toBe(50);
     expect(settleFight(hurt, FIGHT_REGEN_AFTER_MS + 4000).hp).toBe(70);
     expect(settleFight(hurt, FIGHT_REGEN_AFTER_MS + 60_000).hp).toBe(FIGHT_HP);
+  });
+});
+
+describe('messages', () => {
+  const parse = (m: object) => v.safeParse(SpaceClientSchema, { v: 1, ...m }).success;
+
+  it('takes my own switch and a bare hit, never a target, a damage or a way to face', () => {
+    expect(parse({ t: 'fight.set', on: true })).toBe(true);
+    expect(parse({ t: 'fight.set', on: false })).toBe(true);
+    expect(parse({ t: 'fight.hit' })).toBe(true);
+    for (const bad of [
+      { t: 'fight.set' },
+      { t: 'fight.set', on: 'yes' },
+      { t: 'fight.set', on: true, uid: 'someone' },
+      { t: 'fight.hit', to: 3 },
+      { t: 'fight.hit', dmg: 100 },
+      { t: 'fight.hit', facing: 1 },
+    ])
+      expect(parse(bad)).toBe(false);
+  });
+});
+
+describe('where and when', () => {
+  const clear = { dnd: false, focus: false, call: false, house: undefined, place: 'other' as const };
+
+  it('is on everywhere by default except meeting and work rooms', () => {
+    expect(fightPaused(clear)).toBeNull();
+    expect(fightPaused({ ...clear, place: 'meet' })).toBe('room');
+    expect(fightPaused({ ...clear, place: 'work' })).toBe('room');
+    expect(fightPaused({ ...clear, place: 'meet', house: { meet: true } })).toBeNull();
+    expect(fightPaused({ ...clear, place: 'work', house: { work: true } })).toBeNull();
+    expect(fightPaused({ ...clear, house: { off: true, meet: true } })).toBe('house');
+    expect(fightPaused({ ...clear, dnd: true })).toBe('dnd');
+    expect(fightPaused({ ...clear, focus: true })).toBe('focus');
+    expect(fightPaused({ ...clear, call: true })).toBe('call');
+    expect(fightZoneAllowed(undefined, 'other')).toBe(true);
+  });
+
+  it('calls a built room with a desk chair a work room', () => {
+    const rooms = [
+      { id: 1, x: 0, y: 0, w: 8, h: 8 },
+      { id: 2, x: 10, y: 0, w: 8, h: 8 },
+      { id: 3, x: 20, y: 0, w: 8, h: 8, meet: true },
+    ];
+    const chairs = [
+      { x: 3 * 16, y: 5 * 16 },
+      { x: 23 * 16, y: 5 * 16 },
+    ];
+    expect([...workZones(rooms, chairs)]).toEqual(['rm1']);
+    expect(workZones(rooms, []).size).toBe(0);
+  });
+
+  it('sends power as times from now, readable on another clock', () => {
+    const hurt = takeHit(freshFight(), 100, 1000).state;
+    const view = fightView(hurt, 2000);
+    expect(view).toEqual({ hp: 0, hurt: 1000, down: FIGHT_DOWN_MS - 1000, safe: 0 });
+    expect(fightFromView(view, 50_000)).toEqual({ hp: 0, hurtAt: 49_000, downUntil: 53_000, safeUntil: 0 });
+    expect(fightFromView(fightView(freshFight(), 5), 7)).toEqual(freshFight());
   });
 });

@@ -5,6 +5,8 @@
  * they last walked, which the house already sees in every move.
  */
 
+import { roomFloor, roomZone, TILE, type TileRect } from './layout';
+
 /** Full power. */
 export const FIGHT_HP = 100;
 /** A fall lasts this long and the person gets up where they lie. */
@@ -86,3 +88,88 @@ export function takeHit(s: FightState, dmg: number, now: number): { state: Fight
   const next: FightState = { hp, hurtAt: now, downUntil: hp === 0 ? now + FIGHT_DOWN_MS : 0, safeUntil: 0 };
   return { state: next, landed: true };
 }
+
+/** How much earlier than the gap the house still accepts a hit: two presses 500 ms apart may arrive a little closer. */
+export const FIGHT_GAP_SLACK_MS = 60;
+
+/**
+ * The house's own setting, kept on the house and changed by its owner and co-owners. Every field is absent by default:
+ * fighting is on in the house and off in the meeting rooms and the work rooms.
+ */
+export interface HouseFight {
+  off?: true;
+  meet?: true;
+  work?: true;
+}
+
+/** What kind of place a zone is, as far as fighting goes. */
+export type FightPlace = 'meet' | 'work' | 'other';
+
+export const fightZoneAllowed = (house: HouseFight | undefined, place: FightPlace): boolean =>
+  !house?.off && (place === 'meet' ? !!house?.meet : place === 'work' ? !!house?.work : true);
+
+/**
+ * The zones of the work rooms: built rooms that hold a desk chair on their floor (meeting rooms are their own kind).
+ * `chairs` are the places of the house's office chairs in map px.
+ */
+export function workZones(
+  rooms: readonly (TileRect & { id: number; meet?: boolean })[],
+  chairs: readonly { x: number; y: number }[],
+): Set<string> {
+  const out = new Set<string>();
+  for (const room of rooms) {
+    if (room.meet) continue;
+    const f = roomFloor(room);
+    const holds = chairs.some((c) => {
+      const tx = Math.floor(c.x / TILE);
+      const ty = Math.floor((c.y - 1) / TILE);
+      return tx >= f.x && tx < f.x + f.w && ty >= f.y && ty < f.y + f.h;
+    });
+    if (holds) out.add(roomZone(room.id));
+  }
+  return out;
+}
+
+/** Why a person can neither hit nor be hit right now: busy states first, then the place they stand in. */
+export function fightPaused(p: {
+  dnd: boolean;
+  focus: boolean;
+  call: boolean;
+  house: HouseFight | undefined;
+  place: FightPlace;
+}): 'house' | 'dnd' | 'focus' | 'call' | 'room' | null {
+  if (p.house?.off) return 'house';
+  if (p.dnd) return 'dnd';
+  if (p.focus) return 'focus';
+  if (p.call) return 'call';
+  return fightZoneAllowed(p.house, p.place) ? null : 'room';
+}
+
+/**
+ * A person's power as sent over the network: times are milliseconds from the moment of sending, so the two clocks need
+ * not agree. `hurt` is how long ago power was last taken (0 when never), `down` and `safe` how long still.
+ */
+export interface FightView {
+  hp: number;
+  hurt: number;
+  down: number;
+  safe: number;
+}
+
+export function fightView(s: FightState, now: number): FightView {
+  const c = settleFight(s, now);
+  return {
+    hp: c.hp,
+    hurt: c.hurtAt ? Math.max(0, now - c.hurtAt) : 0,
+    down: Math.max(0, c.downUntil - now),
+    safe: Math.max(0, c.safeUntil - now),
+  };
+}
+
+/** The same state on the receiver's clock. */
+export const fightFromView = (v: FightView, now: number): FightState => ({
+  hp: v.hp,
+  hurtAt: v.hurt ? now - v.hurt : 0,
+  downUntil: v.down ? now + v.down : 0,
+  safeUntil: v.safe ? now + v.safe : 0,
+});
