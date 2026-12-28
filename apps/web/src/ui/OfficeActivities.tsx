@@ -391,7 +391,7 @@ function Dashboard(props: Props) {
   const tasks = all.flatMap((r) => {
     const meet = house.viewOf(r.zone);
     return (meet?.todo ?? [])
-      .filter((i) => !i.done && (i.assignee ? i.assignee === house.uid : i.who === me.value?.name))
+      .filter((i) => !i.done && !i.card && (i.assignee ? i.assignee === house.uid : i.who === me.value?.name))
       .map((i) => ({ ...r, item: i }));
   });
   const daily = all.flatMap((r) => {

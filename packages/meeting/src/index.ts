@@ -84,6 +84,10 @@ export interface Item extends MeetPerson {
   who: string;
   /** Stable member identifier for assigned work. Older items carry a free-form name only. */
   assignee?: string;
+  /** Action items: the day it is wanted by, "YYYY-MM-DD". Becomes the due date of its card. */
+  due?: string;
+  /** Action items: the task-board card made from it. Where that card is now is asked for separately (`mt.links`). */
+  card?: number;
   at: number;
 }
 
@@ -202,7 +206,11 @@ export type MeetAction =
   | { t: 'join'; by: MeetPerson }
   | { t: 'end'; by: MeetPerson }
   | { t: 'update'; by: MeetPerson; yesterday: string; today: string; blockers: string }
-  | { t: 'add'; by: MeetPerson; list: ListName; text: string; who: string; assignee?: string }
+  | { t: 'add'; by: MeetPerson; list: ListName; text: string; who: string; assignee?: string; due?: string }
+  /** Action items became cards (the server made them). */
+  | { t: 'linked'; links: { id: number; card: number }[] }
+  /** Cards are gone for good: their action items may be sent again. */
+  | { t: 'unlinked'; cards: number[] }
   | { t: 'done'; by: MeetPerson; id: number; done: boolean }
   | { t: 'del'; by: MeetPerson; id: number }
   | { t: 'hand'; by: MeetPerson; up: boolean }
@@ -456,7 +464,8 @@ export function meetApply(
       if (!text) return reject('empty_item', 'เขียนข้อความก่อน');
       let list = s[a.list];
       if (list.length >= MAX_LIST) {
-        const oldestDone = list.find((i) => i.done);
+        // an item that is a card now lives on its board: it can make room like a ticked one
+        const oldestDone = list.find((i) => i.done || i.card);
         if (!oldestDone) return reject('list_full', 'รายการเต็ม ลบหรือทำเครื่องหมายว่าเสร็จบางรายการก่อน');
         list = list.filter((i) => i !== oldestDone);
       }
@@ -468,9 +477,26 @@ export function meetApply(
         done: false,
         who: a.list === 'todo' ? clean(a.who, WHO_MAX) : '',
         ...(a.list === 'todo' && a.assignee ? { assignee: a.assignee } : {}),
+        ...(a.list === 'todo' && a.due ? { due: a.due } : {}),
         at: now,
       };
       return ok({ ...s, seq: s.seq + 1, [a.list]: [...list, item] });
+    }
+    case 'linked': {
+      const made = new Map(a.links.map((l) => [l.id, l.card]));
+      return ok({ ...s, todo: s.todo.map((i) => (made.has(i.id) ? { ...i, card: made.get(i.id)! } : i)) });
+    }
+    case 'unlinked': {
+      const gone = new Set(a.cards);
+      if (!s.todo.some((i) => i.card && gone.has(i.card))) return ok(s);
+      return ok({
+        ...s,
+        todo: s.todo.map((item) => {
+          if (!item.card || !gone.has(item.card)) return item;
+          const { card: _, ...rest } = item;
+          return rest;
+        }),
+      });
     }
     case 'done': {
       const list = listOf(s, a.id);
@@ -604,4 +630,14 @@ export function minutesText(v: MeetView): string {
   if (today) lines.push('', summaryText(today));
   if (lines.length === 1) lines.push('ยังไม่มีวาระ งาน หรือสแตนด์อัปวันนี้');
   return lines.join('\n');
+}
+
+/**
+ * Who on a board an action item belongs to: the assigned member when they are on it, else the one member the written
+ * name matches. Null when neither: the card then only names them in its description.
+ */
+export function cardPerson(item: Pick<Item, 'who' | 'assignee'>, members: readonly MeetPerson[]): string | null {
+  if (item.assignee) return members.some((m) => m.uid === item.assignee) ? item.assignee : null;
+  const named = members.filter((m) => m.name === item.who);
+  return item.who && named.length === 1 ? named[0]!.uid : null;
 }

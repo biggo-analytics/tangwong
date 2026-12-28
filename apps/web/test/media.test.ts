@@ -123,8 +123,13 @@ describe('LocalMedia: the microphone', () => {
     d.getUserMedia.mockRejectedValueOnce(new Error('weird'));
     await m.setMic(true);
     expect(m.mic.value).toBe(false);
-    expect(texts()).toEqual(['ไม่พบไมค์ในเครื่องนี้', 'ไมค์ถูกแอปอื่นใช้อยู่', 'เปิดไมค์ไม่สำเร็จ', 'เปิดไมค์ไม่สำเร็จ']);
-    // toasts keep the latest four: the first two were "not allowed" and "not found"
+    // the same words show once (the last two are both "could not open"), so all four different ones are still there
+    expect(texts()).toEqual([
+      'เบราว์เซอร์ไม่อนุญาตให้ใช้ไมค์ ตรวจสิทธิ์ในการตั้งค่าเว็บไซต์',
+      'ไม่พบไมค์ในเครื่องนี้',
+      'ไมค์ถูกแอปอื่นใช้อยู่',
+      'เปิดไมค์ไม่สำเร็จ',
+    ]);
     expect(d.getUserMedia).toHaveBeenCalledTimes(6);
   });
 

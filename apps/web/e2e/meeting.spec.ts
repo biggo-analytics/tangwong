@@ -99,7 +99,7 @@ test('two teammates hold a daily standup in the meeting room', async ({ browser 
   await roomA.getByRole('button', { name: 'เพิ่ม' }).click();
   await roomB.getByRole('tab', { name: /งาน/ }).click();
   const item = roomB.locator('.ml-items li', { hasText: 'ส่งสรุปสปรินต์' });
-  await expect(item).toContainText('แพรว · ต้น');
+  await expect(item).toContainText('แพรว · จดโดย ต้น');
   await item.getByRole('checkbox').check();
   await expect(roomA.locator('.ml-items li.done', { hasText: 'ส่งสรุปสปรินต์' })).toBeVisible();
 
@@ -189,7 +189,7 @@ test('sit in the meeting room on the map: panel, standup marks, chat, whiteboard
 
   // the panel folds away and opens again
   await hudA.getByRole('button', { name: 'พับแผงห้องประชุม' }).click();
-  await expect(hudA.locator('.hud-turn')).toContainText('ตาพูด');
+  await expect(hudA.locator('.hud-turn')).toContainText('คิวพูดที่ 1/2');
   await hudA.getByRole('button', { name: 'กางแผงห้องประชุม' }).click();
 
   // walking out of the door ends the meeting view

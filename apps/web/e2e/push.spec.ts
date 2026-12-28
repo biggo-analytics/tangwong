@@ -292,9 +292,40 @@ test('says in Thai why a browser cannot be notified', async ({ browser }) => {
   );
   await expect(ipad.getByText(/ต้องเพิ่มตั้งวงลงหน้าจอโฮมก่อน/)).toBeVisible();
   await expect(ipad.getByLabel('แจ้งเตือนบนเครื่องนี้')).toHaveCount(0);
+  // the groups are still all there, switched off, so nobody wonders where they went
+  for (const group of ['ข้อความถึงฉัน', 'ห้องแชทและบอร์ด', 'นัดและกิจกรรม']) await expect(ipad.getByText(group)).toBeVisible();
+  await expect(ipad.getByLabel('ข้อความส่วนตัว', { exact: true })).toBeDisabled();
   // a browser without a push service (Firefox in a private window)
   const none = await open('delete window.PushManager;', 'บ้านส่วนตัว');
   await expect(none.getByText(/เบราว์เซอร์นี้รับแจ้งเตือนไม่ได้/)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('in Brave, with Google push messaging off, says how to switch it on once and keeps tab notices working', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const ctx = await browser.newContext();
+  // Brave: the push service is off, so subscribing fails (FAKE_PUSH has no box, which makes it throw)
+  await ctx.addInitScript(
+    `${FAKE_PUSH}; Object.defineProperty(navigator, 'brave', { value: { isBrave: async () => true } });`,
+  );
+  const p = await person(ctx, errors);
+  await p.goto('/');
+  await onboard(p, 'ต้น');
+  await p.getByLabel('ชื่อบ้าน').fill('บ้านเบรฟ');
+  await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
+  await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  const pop = await openPushSettings(p);
+  // the way out is written before anything is tried
+  await expect(pop.getByText(/Use Google services for push messaging/)).toBeVisible();
+  for (const group of ['ข้อความถึงฉัน', 'ห้องแชทและบอร์ด', 'นัดและกิจกรรม']) await expect(pop.getByText(group)).toBeVisible();
+  await pop.getByLabel('แจ้งเตือนบนเครื่องนี้').check();
+  // one toast, not a pile
+  await expect(p.locator('#toasts').getByText(/Brave ปิดบริการแจ้งเตือนไว้/)).toHaveCount(1);
+  // the page's own notices are on, and the choices can be changed
+  await expect(pop.getByLabel('แจ้งเตือนบนเครื่องนี้')).toBeChecked();
+  await expect(pop.getByLabel('ข้อความส่วนตัว', { exact: true })).toBeEnabled();
   expect(errors).toEqual([]);
 });
 
