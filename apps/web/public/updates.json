@@ -1,5 +1,18 @@
 [
   {
+    "id": "notice-settings-always-shown",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ตั้งค่าแจ้งเตือนเห็นครบทุกกลุ่ม และ Brave บอกวิธีเปิด",
+      "กลุ่มข้อความถึงฉัน ห้องแชท และนัดแสดงเสมอ แม้เบราว์เซอร์ยังบล็อกอยู่ (จะกดได้เมื่อเครื่องรับแจ้งเตือนได้) ใน Brave มีคำอธิบายการเปิด push ของ Google แจ้งเตือนในแท็บยังทำงาน และข้อความเตือนไม่ขึ้นซ้อนกันอีก"
+    ],
+    "en": [
+      "Notification settings show every group, and Brave users get the fix",
+      "The groups for messages, rooms and events always show, greyed out until this device can be notified. Brave users are told how to switch on Google push messaging, tab notices keep working, and the warning no longer stacks."
+    ]
+  },
+  {
     "id": "drawer-home-row",
     "day": null,
     "kind": "fixed",

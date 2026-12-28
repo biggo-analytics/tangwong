@@ -215,7 +215,8 @@ describe('turning push on and off', () => {
     b.subscribe.mockRejectedValueOnce(new DOMException('no push service', 'AbortError'));
     await expect(turnOnPush(freshHouse())).rejects.toBeInstanceOf(PushError);
     expect(a.on).not.toHaveBeenCalled();
-    expect(pushHouses()).toEqual([]);
+    // allowed, so the page's own notices stay on, but the house has no device to push to
+    expect(pushHouses()).toHaveLength(2);
   });
 
   it('turning off tells the house, and ends the subscription only when no house uses it', async () => {
@@ -338,7 +339,7 @@ describe('notification preferences', () => {
   });
 });
 
-it('offers individual choices only after opt-in and rolls the checkbox back if saving fails', async () => {
+it('shows every choice always, usable only after opt-in, and rolls the checkbox back if saving fails', async () => {
   const house = freshHouse();
   const a = spyApi();
   browser();
@@ -346,7 +347,10 @@ it('offers individual choices only after opt-in and rolls the checkbox back if s
   try {
     act(() => render(h(PushSwitch, { house }), root));
     const inputs = () => root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
-    await vi.waitFor(() => expect(inputs()).toHaveLength(1));
+    await vi.waitFor(() => expect(inputs()).toHaveLength(9));
+    // before opt-in the choices are there but switched off for use, with the reason
+    expect([...inputs()].slice(1).every((i) => i.disabled)).toBe(true);
+    expect(root.textContent).toContain('เปิดแจ้งเตือนบนเครื่องนี้ก่อน');
     act(() => inputs()[0]!.click());
     await vi.waitFor(() => expect(inputs()[1]?.disabled).toBe(false));
     expect(inputs()).toHaveLength(9);
@@ -372,9 +376,77 @@ it('offers individual choices only after opt-in and rolls the checkbox back if s
     await vi.waitFor(() => expect(pushMuted(house)).toBe(1 | PUSH_MUTE.rooms | PUSH_MUTE.preview));
     act(() => inputs()[0]!.click());
     await vi.waitFor(() => expect(pushAsked(house)).toBe(false));
-    expect(inputs()).toHaveLength(1);
+    expect(inputs()).toHaveLength(9);
+    expect(inputs()[1]!.disabled).toBe(true);
   } finally {
     act(() => render(null, root));
     root.remove();
   }
+});
+
+it('shows every group, disabled with the reason, in a browser that blocks notifications', async () => {
+  const house = freshHouse();
+  spyApi();
+  browser({ permission: 'denied' });
+  const root = document.body.appendChild(document.createElement('div'));
+  try {
+    act(() => render(h(PushSwitch, { house }), root));
+    await vi.waitFor(() => expect(root.textContent).toContain('เบราว์เซอร์บล็อกการแจ้งเตือน'));
+    for (const t of ['ข้อความถึงฉัน', 'ห้องแชทและบอร์ด', 'นัดและกิจกรรม', 'ข้อความส่วนตัว', 'นัดวง'])
+      expect(root.textContent).toContain(t);
+    const rows = [...root.querySelectorAll<HTMLInputElement>('.nsrow input')];
+    expect(rows.length).toBe(8);
+    expect(rows.every((i) => i.disabled)).toBe(true);
+    expect(root.textContent).toContain('ใช้ได้หลังเครื่องนี้รับแจ้งเตือนได้');
+  } finally {
+    act(() => render(null, root));
+    root.remove();
+  }
+});
+
+describe('Brave', () => {
+  afterEach(() => Reflect.deleteProperty(navigator, 'brave'));
+  const asBrave = () =>
+    Object.defineProperty(navigator, 'brave', { configurable: true, value: { isBrave: async () => true } });
+
+  it('tells a Brave user to switch on Google push messaging, in words, when subscribing fails', async () => {
+    asBrave();
+    const b = browser();
+    spyApi();
+    b.subscribe.mockRejectedValueOnce(new DOMException('push service error', 'AbortError'));
+    const err = await turnOnPush(freshHouse()).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PushError);
+    expect((err as Error).message).toContain('Brave');
+    expect((err as Error).message).toContain('Use Google services for push messaging');
+    expect((err as Error).message).not.toContain('brave://');
+  });
+
+  it('keeps notices in the tab working when permission is granted but there is no push service', async () => {
+    const house = freshHouse();
+    const b = browser();
+    spyApi();
+    b.subscribe.mockRejectedValueOnce(new DOMException('push service error', 'AbortError'));
+    await expect(turnOnPush(house)).rejects.toBeInstanceOf(PushError);
+    // the page notices read this: it must stay on
+    expect(pushAsked(house)).toBe(true);
+    // choices are kept on this device even though the house cannot be told
+    await setPushMuted(house, 4);
+    expect(pushMuted(house)).toBe(4);
+  });
+
+  it('says it once in the switch, as a note, before anything is tried', async () => {
+    asBrave();
+    const house = freshHouse();
+    spyApi();
+    browser();
+    const root = document.body.appendChild(document.createElement('div'));
+    try {
+      act(() => render(h(PushSwitch, { house }), root));
+      await vi.waitFor(() => expect(root.textContent).toContain('Use Google services for push messaging'));
+      expect(root.textContent).not.toContain('brave://');
+    } finally {
+      act(() => render(null, root));
+      root.remove();
+    }
+  });
 });

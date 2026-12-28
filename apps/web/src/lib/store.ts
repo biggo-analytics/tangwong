@@ -44,12 +44,20 @@ export const toasts = signal<Toast[]>([]);
 /** The chat room open in the chat panel (0 = the whole house), for features that post a card "here". */
 export const chatRoom = signal(0);
 let toastId = 0;
+const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
 export function toast(text: string, ms = 2800) {
-  const id = ++toastId;
-  toasts.value = [...toasts.value.slice(-3), { id, text }];
-  setTimeout(() => {
-    toasts.value = toasts.value.filter((t) => t.id !== id);
-  }, ms);
+  // the same words already on screen (a button tapped again and again) stay one toast, kept for the latest call
+  const same = toasts.value.find((t) => t.text === text);
+  const id = same?.id ?? ++toastId;
+  clearTimeout(toastTimers.get(id));
+  if (!same) toasts.value = [...toasts.value.slice(-3), { id, text }];
+  toastTimers.set(
+    id,
+    setTimeout(() => {
+      toastTimers.delete(id);
+      toasts.value = toasts.value.filter((t) => t.id !== id);
+    }, ms),
+  );
 }
 
 // ---- day / night ----
