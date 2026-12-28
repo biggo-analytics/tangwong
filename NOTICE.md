@@ -9,13 +9,12 @@ source code in this repository, and the art, sounds and text that this code draw
 The deployed game uses the following assets. They are **not** in this repository, and this repository does **not**
 license them to you.
 
-| Asset                                                                                                                                    | Where it lives                                                                                    | Terms                                                                                                                                         |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| LimeZu pixel art: house pieces, rooms, floors and walls, furniture and decor, doors, character parts, and the images of the design pages | The private repository `biggo-analytics/tangwong-art`, copied into the working tree by `pnpm art` | Bought from [LimeZu](https://limezu.itch.io). May be used and modified in the game. May not be sold or redistributed as files. Credit: LimeZu |
-| Web app icons and spy-game cards                                                                                                         | Composed from the LimeZu art above, by the build (icons) or in the browser (cards)                | As for the LimeZu art                                                                                                                         |
-| Chess pieces (`apps/web/src/art/chess/`)                                                                                                 | The private repository                                                                            | Used with the artist's permission. Not MIT                                                                                                    |
-| Trees (`apps/web/src/art/trees/`)                                                                                                        | The private repository                                                                            | The project owner's own art. Not MIT                                                                                                          |
-| Fonts Anuphan, Kanit and Pixelify Sans                                                                                                   | Loaded from Google Fonts                                                                          | SIL Open Font License 1.1                                                                                                                     |
+| Asset                                                                                                                                                                                  | Where it lives                                                                                    | Terms                                                                                                                                         |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| LimeZu pixel art: house pieces, rooms, floors and walls, furniture and decor, trees ("Modern Farm" and "Modern Exteriors"), doors, character parts, and the images of the design pages | The private repository `biggo-analytics/tangwong-art`, copied into the working tree by `pnpm art` | Bought from [LimeZu](https://limezu.itch.io). May be used and modified in the game. May not be sold or redistributed as files. Credit: LimeZu |
+| Web app icons and spy-game cards                                                                                                                                                       | Composed from the LimeZu art above, by the build (icons) or in the browser (cards)                | As for the LimeZu art                                                                                                                         |
+| Chess pieces (`apps/web/src/art/chess/`)                                                                                                                                               | The private repository                                                                            | Used with the artist's permission. Not MIT                                                                                                    |
+| Fonts Anuphan, Kanit and Pixelify Sans                                                                                                                                                 | Loaded from Google Fonts                                                                          | SIL Open Font License 1.1                                                                                                                     |
 
 Every asset, with its source and terms, is listed in [`docs/ASSET_LICENSES.md`](docs/ASSET_LICENSES.md) (Thai). How the
 art is fetched and protected is explained in [`docs/art.en.md`](docs/art.en.md).
@@ -42,3 +41,15 @@ The Strong setting loads [web-noise-suppressor](https://github.com/sapphi-red/we
 The recognizer and resampler are distributed under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
 The browser downloads the original, unmodified int8 weights from Paxa Labs under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+## Optional GPU meeting transcription
+
+Powered by [Pruksa](https://huggingface.co/geniustree/pruksa)
+and [Pruksa-Stream](https://huggingface.co/geniustree/pruksa-stream) Thai ASR by Genius-Tree Co., Ltd.
+The [speech service documentation](apps/asr/README.md#models) links the model notices, upstream credits
+and licence terms. The service uses unmodified checkpoints on the server. The app does not distribute those weights.
+
+The server-side NVIDIA NeMo dependency [text-unidecode 1.3](https://pypi.org/project/text-unidecode/1.3/)
+by Mikhail Korobov offers a choice of licences. TangWong uses the unmodified package under the
+[Artistic License](https://spdx.org/licenses/Artistic-1.0-Perl.html), as offered by the publisher.
+It is installed on the speech server and is not bundled with the client.

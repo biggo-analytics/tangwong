@@ -30,14 +30,20 @@ export default defineConfig({
             modules: true,
             script: `export default {
               async fetch(request) {
+                if (new URL(request.url).pathname === '/summarize') {
+                  const { clips } = await request.json();
+                  if (clips.length !== 1 || clips[0].text !== 'ทดสอบระบบเสร็จแล้ว') return new Response(null, {status: 503});
+                  return Response.json({points: [{clip: 1, kind: 'done', text: clips[0].text}]});
+                }
                 if (request.method !== 'POST' || new URL(request.url).pathname !== '/transcribe' ||
                     request.headers.get('content-type') !== 'application/octet-stream' ||
-                    ['cookie','authorization','x-meeting-room','x-meeting-session','x-tw-uid'].some(k => request.headers.has(k)))
+                    ['cookie','authorization','x-meeting-room','x-meeting-session','x-meeting-asr','x-tw-uid'].some(k => request.headers.has(k)))
                   return new Response(null, {status: 400});
                 const pcm = new Uint8Array(await request.arrayBuffer());
                 if (pcm[0] === 1) return new Response(null, {status: 503});
                 if (pcm[0] === 2) return Response.json({text: null});
                 if (pcm[0] === 3) return Response.json({text: '   '});
+                if (pcm[0] === 4) return Response.json({text: request.headers.get('x-speech-engine') ?? 'Paxa'});
                 return Response.json({text: '  ทดสอบ ' + pcm.length + '  '});
               }
             }`,

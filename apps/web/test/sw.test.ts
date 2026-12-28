@@ -49,10 +49,16 @@ function worker(tabs: string[] = [], opening?: Promise<void>) {
         await opening;
         shown.push({ title, options });
       },
-      getNotifications: async () => shown.map(({ options: { tag } }) => ({ tag, close: () => closedTags.push(tag!) })),
+      getNotifications: async () =>
+        shown.map(({ options: { tag, data } }) => ({ tag, data, close: () => closedTags.push(tag!) })),
     },
     clients: {
-      matchAll: async () => tabs.map((url) => ({ url, focus: async () => focused.push(url) })),
+      matchAll: async () =>
+        tabs.map((url) => ({
+          url,
+          visibilityState: url.endsWith('#seen') ? 'visible' : 'hidden',
+          focus: async () => focused.push(url),
+        })),
       get: async (id: string) => {
         const url = tabs[Number(id)];
         return url && { focus: async () => focused.push(url) };
@@ -339,5 +345,39 @@ it('keeps private pushes visible without disclosing a house or preview on the lo
   expect(w.shown[0]).toMatchObject({
     title: 'ตั้งวง',
     options: { body: 'มีการแจ้งเตือนใหม่', data: { url: '/h/abcdefghij' } },
+  });
+});
+
+describe('service worker: a call pushed while the house is connected', () => {
+  const push = JSON.stringify({
+    v: 1,
+    title: 'ตุ่น · โทรหาคุณ',
+    body: 'x',
+    tag: 'abc:c:u1',
+    url: '/h/abcdefghij',
+    live: true,
+    wait: true,
+  });
+
+  it('shows nothing when a window of that house is on screen', async () => {
+    const w = worker([`${ORIGIN}/h/abcdefghij#seen`]);
+    await w.push(push);
+    expect(w.shown).toEqual([]);
+  });
+
+  it('shows it when the tab is behind, keeps it on a desktop, and does not ring a ringing call again', async () => {
+    const w = worker([`${ORIGIN}/h/abcdefghij`]);
+    await w.push(push);
+    expect(w.shown[0]!.options).toMatchObject({ requireInteraction: true, data: { wait: true } });
+    expect(w.shown[0]!.options).toMatchObject({ renotify: true });
+    await w.push(push);
+    expect(w.shown[1]!.options).toMatchObject({ renotify: false });
+  });
+
+  it('rings over a notification that has stopped waiting', async () => {
+    const w = worker([`${ORIGIN}/h/abcdefghij`]);
+    await w.push(JSON.stringify({ ...JSON.parse(push), wait: undefined }));
+    await w.push(push);
+    expect(w.shown[1]!.options).toMatchObject({ renotify: true });
   });
 });

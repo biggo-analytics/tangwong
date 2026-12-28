@@ -1,5 +1,6 @@
 import { captureAudio, FLUSH, PRE_ROLL, referenceAudio } from './capture-audio';
 import type { MicInput } from './media';
+import type { CaptionFeed } from './meeting-captions';
 import { closeMic, prepareMic, speechNode } from './speech-input';
 import { borrowModel } from './speech-session';
 
@@ -13,6 +14,7 @@ export function startCapture(
   submit: (payload: ArrayBuffer | string, signal: AbortSignal, startedAt: number) => Promise<void>,
   onError: () => void,
   onDone?: () => void,
+  preview?: CaptionFeed,
 ) {
   let audio = referenceAudio;
   const controller = new AbortController();
@@ -62,6 +64,7 @@ export function startCapture(
 
   function flush() {
     if (onset !== undefined) {
+      preview?.(null);
       const size = Math.max(
         FRAME,
         frames.reduce((sum, f) => sum + f.length, 0),
@@ -111,6 +114,10 @@ export function startCapture(
       return;
     }
     if (decision === FLUSH) return flush();
+    if (preview) {
+      if (onset === undefined) for (const frame of frames) preview(frame);
+      else preview(data);
+    }
     onset ??= Date.now() - Math.round((data.length * 1000) / RATE);
     quiet = decision;
   }

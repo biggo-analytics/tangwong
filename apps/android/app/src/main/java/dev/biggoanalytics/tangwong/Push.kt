@@ -13,7 +13,8 @@ object PushState {
 }
 
 /** One notification to show: only the house name, a generic line and where a tap goes. */
-data class Notice(val title: String, val body: String, val tag: String, val url: String)
+/** [call]: someone is waiting for an answer. [live]: the open app already shows it. */
+data class Notice(val title: String, val body: String, val tag: String, val url: String, val call: Boolean = false, val live: Boolean = false)
 
 object Notices {
     private val tagShape = Regex("[A-Za-z0-9_:.-]{1,120}")
@@ -26,6 +27,6 @@ object Notices {
         val tag = data["tag"]?.takeIf { tagShape.matches(it) } ?: "house"
         val url = data["url"]?.takeIf { it.length <= 200 && it.startsWith("/") && !it.startsWith("//") }
             ?.let { site.origin + it }?.takeIf(site::notice) ?: site.home
-        return Notice(title, body, tag, url)
+        return Notice(title, body, tag, url, call = data["call"] == "1", live = data["live"] == "1")
     }
 }

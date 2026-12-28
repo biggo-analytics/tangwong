@@ -144,18 +144,18 @@ describe('growing trees', () => {
   it('draw the picture of their stage once it has loaded, standing on the spot or mirrored', () => {
     const tree = decorAs(DECOR_BY_ID.get('tree-round')!, 0, 0);
     expect(tree.stage).toBe(1);
-    const im = treeImage('round', 1) as unknown as FakeImage;
-    expect(treeImage('round', 1)).toBe(im);
-    expect(treeImage('pine', 1)).not.toBe(im);
+    const im = treeImage('oak-green', 1) as unknown as FakeImage;
+    expect(treeImage('oak-green', 1)).toBe(im);
+    expect(treeImage('pine-green', 1)).not.toBe(im);
     draw(tree);
     expect(g.calls).toEqual([]);
-    im.loaded(29, 37);
+    im.loaded(62, 65);
     draw(tree);
     draw(tree, 0, true);
     expect(ops()).toEqual([
-      ['drawImage', 'img', 10, 13],
+      ['drawImage', 'img', 10, -15],
       ['save'],
-      ['translate', 39, 13],
+      ['translate', 72, -15],
       ['scale', -1, 1],
       ['drawImage', 'img', 0, 0],
       ['restore'],
@@ -164,8 +164,8 @@ describe('growing trees', () => {
 
   it('a tree of a chosen size shows the stage of its turn, the full tree first', () => {
     const sized = DECOR_BY_ID.get('tree-pine-sized')!;
-    const full = (treeImage('pine', 4) as unknown as FakeImage).loaded(45, 63);
-    const small = (treeImage('pine', 2) as unknown as FakeImage).loaded(30, 40);
+    const full = (treeImage('pine-green', 4) as unknown as FakeImage).loaded(66, 94);
+    const small = (treeImage('pine-green', 2) as unknown as FakeImage).loaded(54, 74);
     draw(sized, 0);
     draw(sized, 2);
     expect(g.calls.map((c) => c.args[0])).toEqual([full, small]);

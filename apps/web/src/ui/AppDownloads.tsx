@@ -16,6 +16,7 @@ function device(name: string, web: string, version = '', file = '', install = ''
   const url = `https://github.com/biggo-analytics/tangwong/releases/download/${name.toLowerCase()}-v${version}/${file}`;
   const format = file.slice(-3).toUpperCase();
   const mac = name === 'Mac';
+  const androidNotifications = name === 'Android' && version === '0.1.2';
   return (
     <article>
       <header>
@@ -23,6 +24,9 @@ function device(name: string, web: string, version = '', file = '', install = ''
         <span>{ready ? `${format} · ${version}` : t('เว็บแอป', 'Web app')}</span>
       </header>
       <p>{ready ? install : web}</p>
+      {androidNotifications && (
+        <p>{t('เปิดการแจ้งเตือนจากบ้านได้ที่รูปกระดิ่ง', 'Use the bell to turn on house notifications.')}</p>
+      )}
       {ready && (
         <div class="device-file">
           <a class={mac ? 'welcome-button mac-download' : 'welcome-button'} referrerPolicy="no-referrer" href={url}>
