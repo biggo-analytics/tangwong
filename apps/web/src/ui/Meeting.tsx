@@ -43,7 +43,6 @@ import { BoardDiagram, copyText, MeetingTools, Transcript, transcriptText } from
 import { TaskItems } from './MeetTasks';
 import { liveStage, Seminar } from './Seminar';
 import { ShareView } from './ShareLazy';
-import { StandupReview } from './StandupReview';
 import { StandupSpeech } from './StandupSpeech';
 import { OpenTeam } from './team/OpenTeam';
 
@@ -863,6 +862,7 @@ function HudScreen({
   );
 }
 
+const StandupReview = lazyOf(() => import('./StandupReview').then((m) => m.StandupReview));
 const FeedCardRow = lazyOf(() => import('./GithubRooms').then((m) => m.FeedCardRow), null);
 const FeedControls = lazyOf(() => import('./GithubRooms').then((m) => m.FeedControls), null);
 
@@ -1369,7 +1369,12 @@ function StandupPanel(props: {
     meet.slackReview &&
     meet.history.find((h) => h.id === reviewId && h.slackReview && !h.slack && h.by.uid === self.uid);
   const reviewDialog = reviewing && (
-    <StandupReview key={`review-${reviewing.id}`} house={house} sum={reviewing} close={() => setReviewId(null)} />
+    <StandupReview
+      key={`review-${house.meetAt.value}-${reviewing.id}-${reviewing.startedAt}`}
+      house={house}
+      sum={reviewing}
+      close={() => setReviewId(null)}
+    />
   );
   const chimed = useRef<string>('');
   const turn = currentTurn(meet);
@@ -1692,7 +1697,7 @@ function UpdateForm({
   return (
     <>
       {meet.slackReview ? (
-        <small>ผู้เริ่ม Daily ตรวจแก้สรุปจากบทถอดเสียง อัปเดต และงานก่อนส่งไป Slack ได้ คนในช่องอาจไม่ได้อยู่ในบ้าน</small>
+        <small>ผู้เริ่ม Daily เลือกให้ AI ช่วยร่างจากบทถอดเสียงได้ ต้องตรวจและยืนยันก่อนส่งไป Slack คนในช่องอาจไม่ได้อยู่ในบ้าน</small>
       ) : (
         meet.slackDaily && <small>เมื่อจบ Daily ระบบจะส่งอัปเดต งาน ปัญหา และข้อมูลส่งต่องานของห้องนี้ไปยัง Slack ของทีม</small>
       )}

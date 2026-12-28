@@ -180,12 +180,16 @@ async function request<T>(path: string, init: RequestInit, timeoutMs = REQUEST_T
   }
 }
 
-async function req<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<T> {
-  const { data } = await request<T>(path, {
-    method,
-    headers: method !== 'GET' ? { 'Content-Type': 'application/json' } : undefined,
-    body: method !== 'GET' ? JSON.stringify(body ?? {}) : undefined,
-  });
+async function req<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown, timeoutMs?: number): Promise<T> {
+  const { data } = await request<T>(
+    path,
+    {
+      method,
+      headers: method !== 'GET' ? { 'Content-Type': 'application/json' } : undefined,
+      body: method !== 'GET' ? JSON.stringify(body ?? {}) : undefined,
+    },
+    timeoutMs,
+  );
   return data;
 }
 
@@ -229,10 +233,10 @@ export const api = {
     req<{ used: number; quota: number; warn: boolean }>('GET', `${h(id)}/task-files/usage`),
   taskFileUrl: (id: string, fid: string, download = false) =>
     `${h(id)}/task-files/${encodeURIComponent(fid)}${download ? '?dl=1' : ''}`,
-  previewStandup: (id: string, round: Extract<StandupReviewRequest, { action: 'preview' }>) =>
-    req<StandupPreview>('POST', `${h(id)}/standup-review`, round),
-  sendStandup: (id: string, review: Extract<StandupReviewRequest, { action: 'send' }>) =>
-    req<{ ok: true }>('POST', `${h(id)}/standup-review`, review),
+  previewStandup: (id: string, round: Extract<StandupReviewRequest, { action: 'preview' | 'meeting-preview' }>) =>
+    req<StandupPreview>('POST', `${h(id)}/standup-review`, round, round.ai ? 60_000 : undefined),
+  sendStandup: (id: string, review: Extract<StandupReviewRequest, { action: 'send' | 'meeting-send' }>) =>
+    req<{ ok: true; sent?: boolean }>('POST', `${h(id)}/standup-review`, review),
   /** This person's own reports: what is waiting (no text) and what was closed, with the team's reply. */
   myReports: () => req<{ reports: MyReport[] }>('GET', '/api/reports/mine'),
   report: (category: string, message: string) => req<{ id: string }>('POST', '/api/reports', { category, message }),

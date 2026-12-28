@@ -20,8 +20,8 @@ function SpeechFeature() {
         <h3>{t('ให้ AI ช่วยจดประชุมภาษาไทย', 'AI notes for meetings in Thai')}</h3>
         <p>
           {t(
-            'เมื่อเปิดไมค์ประชุม Paxa จะถอดเสียงพร้อมชื่อผู้พูดและเวลา เลือกคำพูดมาร่างงาน วาระประชุม หรืออัปเดตทีม แล้วแก้ไขก่อนบันทึกได้',
-            'Paxa automatically transcribes Thai speech from open meeting mics, with names and timestamps. Look back at decisions and edit a quote into a task, agenda item or team update.',
+            'เมื่อเปิดไมค์ประชุม ระบบถอดเสียงบนคลาวด์หรือใช้ Paxa บนเครื่องพร้อมชื่อผู้พูดและเวลา เลือกคำพูดมาร่างงาน วาระประชุม หรืออัปเดตทีม แล้วแก้ไขก่อนบันทึกได้',
+            'Open mics are transcribed in the cloud or by Paxa on your device, with names and timestamps. Look back at decisions and edit a quote into a task, agenda item or team update.',
           )}
         </p>
       </div>
@@ -114,8 +114,8 @@ function Guide() {
           <summary>{t('AI ถอดเสียงที่ไหน ใครอ่านได้บ้าง?', 'Where does AI run and who can read the transcript?')}</summary>
           <p>
             {t(
-              'ปกติ Paxa ถอดเสียงบนคลาวด์ คุณเลือกถอดบนเครื่องแล้วส่งเฉพาะข้อความได้ ระบบไม่เก็บไฟล์เสียง ทุกคนในห้องรวมถึงผู้ที่เข้าทีหลังอ่านบทถอดเสียงย้อนหลังได้ 90 วัน',
-              'Paxa runs in the cloud by default. You can transcribe on your device and share only text. Audio isn’t saved. Anyone in the room, including late arrivals, can read the last 90 days of transcripts.',
+              'ปกติระบบถอดเสียงบนคลาวด์ คุณเลือกถอดบนเครื่องแล้วส่งเฉพาะข้อความได้ ระบบไม่เก็บไฟล์เสียง ทุกคนในห้องรวมถึงผู้ที่เข้าทีหลังอ่านบทถอดเสียงย้อนหลังได้ 90 วัน',
+              'Cloud transcription is the default. You can transcribe on your device and share only text. Audio isn’t saved. Anyone in the room, including late arrivals, can read the last 90 days of transcripts.',
             )}
           </p>
         </details>

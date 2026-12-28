@@ -26,6 +26,19 @@
     ]
   },
   {
+    "id": "pack-trees",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ต้นไม้ชุดใหม่หลายสิบแบบในแผงแต่งบ้าน",
+      "ต้นไม้โอ๊ก เบิร์ช สน และต้นผลไม้ ปลูกแล้วโตทีละวัน หรือเลือกขนาดเองได้ พร้อมต้นไม้ป่า ต้นปาล์ม และต้นไม้แห้งให้วางตกแต่งอีกกว่าร้อยแบบ"
+    ],
+    "en": [
+      "Dozens of new trees in the decorate panel",
+      "Oak, birch, pine and fruit trees grow a stage a day, or pick a size yourself. Over a hundred more forest trees, palms and bare trees are there to place."
+    ]
+  },
+  {
     "id": "status-pop-compact",
     "day": null,
     "kind": "improved",
@@ -49,6 +62,19 @@
     "en": [
       "Send meeting action items to a task board",
       "The meeting room's task tab is now grouped by day and an item can have a wanted-by date. Send one item, or a whole day, as cards to a board you are on. The row then shows which column the card is in and opens it."
+    ]
+  },
+  {
+    "id": "call-notices",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "มีคนโทรหา เรียก หรือชวน ก็แจ้งเตือนแม้แท็บอยู่ข้างหลัง",
+      "สายเรียกดังจนกว่าคุณจะตอบหรืออีกฝั่งวาง กดปิดเสียงเรียกได้โดยไม่ปฏิเสธ ถ้ารับไม่ทันมีปุ่มโทรกลับ ตั้งแยกได้ในหน้าตั้งค่าแจ้งเตือน: เรียกและโทรหาฉัน กับชวนเล่นเกมและชวนเข้าวง"
+    ],
+    "en": [
+      "Calls, pokes and invitations notify you behind another tab",
+      "A call rings until you answer or the caller hangs up, and you can silence it without declining. A call you missed offers to call back. Two new switches in notification settings: calls to me, and game and group invitations."
     ]
   },
   {
@@ -137,6 +163,19 @@
     "en": [
       "Pictures in the viewer always fit the screen",
       "Large pictures from the chat used to run past the edge of the window and lose their bottom part. They are now scaled down to fit the space under the top bar on desktop and phone, tall and wide pictures are not cropped, and small ones are not enlarged beyond their real size."
+    ]
+  },
+  {
+    "id": "meeting-speaker-evidence",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ตรวจคำพูดแยกตามผู้พูดก่อนส่งสรุปประชุมไป Slack",
+      "เมื่อเปิดถอดเสียง คุณอ่านและดาวน์โหลดข้อความพร้อมเวลาได้ เจ้าของบ้านเลือกช่วงประชุมและให้ AI ช่วยแยกงานที่ทำ เสร็จแล้ว ค้างอยู่ งานถัดไป และสิ่งที่ต้องการให้ช่วยได้ ตรวจทานกับคำพูดต้นทางก่อนกดส่งไป Slack"
+    ],
+    "en": [
+      "Review speaker quotes before sharing a meeting summary in Slack",
+      "When transcription is on, read or download time-stamped text. House owners can choose a meeting window and ask AI to group work, completed tasks, open items, next steps and requests for help by speaker. Check the quotes before sending the draft to Slack."
     ]
   },
   {

@@ -333,7 +333,7 @@ describe('notification preferences', () => {
     await expect(setPushMuted(h, 9)).rejects.toThrow('offline');
     expect(pushMuted(h)).toBe(0);
     localStorage.setItem('tw-push', 'false');
-    localStorage.setItem(`tw-push-muted-${h}`, '300');
+    localStorage.setItem(`tw-push-muted-${h}`, '1300');
     expect(pushMuted(h)).toBe(0);
     expect(pushAsked(h)).toBe(false);
   });
@@ -347,36 +347,36 @@ it('shows every choice always, usable only after opt-in, and rolls the checkbox 
   try {
     act(() => render(h(PushSwitch, { house }), root));
     const inputs = () => root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
-    await vi.waitFor(() => expect(inputs()).toHaveLength(9));
+    await vi.waitFor(() => expect(inputs()).toHaveLength(11));
     // before opt-in the choices are there but switched off for use, with the reason
     expect([...inputs()].slice(1).every((i) => i.disabled)).toBe(true);
     expect(root.textContent).toContain('เปิดแจ้งเตือนบนเครื่องนี้ก่อน');
     act(() => inputs()[0]!.click());
     await vi.waitFor(() => expect(inputs()[1]?.disabled).toBe(false));
-    expect(inputs()).toHaveLength(9);
-    act(() => inputs()[1]!.click());
+    expect(inputs()).toHaveLength(11);
+    act(() => inputs()[3]!.click());
     await vi.waitFor(() => expect(pushMuted(house)).toBe(1));
-    expect(inputs()[1]!.checked).toBe(false);
+    expect(inputs()[3]!.checked).toBe(false);
     a.on.mockRejectedValueOnce(new Error('offline'));
-    act(() => inputs()[2]!.click());
+    act(() => inputs()[4]!.click());
     await vi.waitFor(() => {
       expect(a.on).toHaveBeenCalledTimes(3);
-      expect(inputs()[2]!.disabled).toBe(false);
+      expect(inputs()[4]!.disabled).toBe(false);
     });
-    expect(inputs()[2]!.checked).toBe(true);
+    expect(inputs()[4]!.checked).toBe(true);
     expect(pushMuted(house)).toBe(1);
     // room messages: on for someone who turned push on, and the switch keeps the "rooms" bit (and the hide-text bit)
     expect(root.textContent).toContain('ข้อความในห้องแชท');
-    expect(inputs()[3]!.checked).toBe(true);
-    act(() => inputs()[3]!.click());
+    expect(inputs()[5]!.checked).toBe(true);
+    act(() => inputs()[5]!.click());
     await vi.waitFor(() => expect(pushMuted(house)).toBe(1 | PUSH_MUTE.rooms));
-    expect(inputs()[3]!.checked).toBe(false);
+    expect(inputs()[5]!.checked).toBe(false);
     expect(root.textContent).toContain('แสดงข้อความในแจ้งเตือน');
-    act(() => inputs()[8]!.click());
+    act(() => inputs()[10]!.click());
     await vi.waitFor(() => expect(pushMuted(house)).toBe(1 | PUSH_MUTE.rooms | PUSH_MUTE.preview));
     act(() => inputs()[0]!.click());
     await vi.waitFor(() => expect(pushAsked(house)).toBe(false));
-    expect(inputs()).toHaveLength(9);
+    expect(inputs()).toHaveLength(11);
     expect(inputs()[1]!.disabled).toBe(true);
   } finally {
     act(() => render(null, root));
@@ -395,7 +395,7 @@ it('shows every group, disabled with the reason, in a browser that blocks notifi
     for (const t of ['ข้อความถึงฉัน', 'ห้องแชทและบอร์ด', 'นัดและกิจกรรม', 'ข้อความส่วนตัว', 'นัดวง'])
       expect(root.textContent).toContain(t);
     const rows = [...root.querySelectorAll<HTMLInputElement>('.nsrow input')];
-    expect(rows.length).toBe(8);
+    expect(rows.length).toBe(10);
     expect(rows.every((i) => i.disabled)).toBe(true);
     expect(root.textContent).toContain('ใช้ได้หลังเครื่องนี้รับแจ้งเตือนได้');
   } finally {

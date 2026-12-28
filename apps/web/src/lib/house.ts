@@ -42,6 +42,7 @@ import {
   type LvNotice,
   type LvState,
   type MapVersion,
+  MEETING_GPU_CAPABILITY,
   MEETING_SPEECH_TTL_MS,
   type MeetLink,
   type MeetTarget,
@@ -359,7 +360,7 @@ export class HouseSession {
   /** I stepped into the locked meeting room without a pass and the house sent me back. */
   onMeetDenied?: (zone: string) => void;
   /** Somebody knocked on a room of mine, or on the meeting room I am in (for the knocking sound). */
-  onRoomKnock?: () => void;
+  onRoomKnock?: (who: { uid: string; name: string }, meet: boolean) => void;
   /** I walked into a locked room without a pass and the house sent me back. */
   onRoomDenied?: (room: number) => void;
   /** Any message from the house was handled (the map's idle frame loop looks at once instead of at its next turn). */
@@ -514,6 +515,65 @@ export class HouseSession {
   readonly transcript = signal<MeetChat[]>([]);
   readonly moreTranscript = signal(false);
   private speechRoom = '';
+  readonly liveCaptions = signal(false);
+  readonly liveLine = signal<MeetChat | null>(null);
+  readonly missingSpeech = signal(false);
+  private speechEpoch = 0;
+  private readonly speechPages = new Map<string, (m?: Extract<SpaceServerMsg, { t: 'mt.transcript' }>) => void>();
+
+  /** Download separately so a long history never expands the mounted transcript or replaces live lines. */
+  async downloadTranscript(from: number, until: number, signal: AbortSignal, progress: (n: number) => void) {
+    const room = this.speechRoom;
+    const sid = this.sid.peek();
+    const epoch = this.speechEpoch;
+    const rows: MeetChat[] = [];
+    let before = Number.MAX_SAFE_INTEGER;
+    const check = () => {
+      if (
+        signal.aborted ||
+        this.speechEpoch !== epoch ||
+        !room ||
+        !this.open ||
+        !this.speechEnabled.peek() ||
+        this.speechRoom !== room ||
+        this.sid.peek() !== sid
+      )
+        throw new Error('speech_closed');
+    };
+    for (;;) {
+      check();
+      const token = crypto.randomUUID();
+      const page = await new Promise<Extract<SpaceServerMsg, { t: 'mt.transcript' }>>((resolve, reject) => {
+        const timeout = setTimeout(cancel, 15000);
+        const complete = (page?: Extract<SpaceServerMsg, { t: 'mt.transcript' }>) => {
+          clearTimeout(timeout);
+          this.speechPages.delete(token);
+          signal.removeEventListener('abort', cancel);
+          if (page) resolve(page);
+          else reject(new Error('speech_interrupted'));
+        };
+        function cancel() {
+          complete();
+        }
+        signal.addEventListener('abort', cancel, { once: true });
+        this.speechPages.set(token, complete);
+        this.send({ t: 'mt.transcript.sync', room, before, download: { token, from, until } });
+      });
+      check();
+      for (const line of page.msgs) {
+        if (line.at >= from && line.at < until && line.id < before) rows.push(line);
+      }
+      progress(rows.length);
+      const next = page.msgs[0]?.id;
+      if (!page.more) break;
+      if (!next || next >= before) throw new Error('speech_interrupted');
+      before = next;
+      // Leave room in the shared socket's rate budget for movement, voice and chat.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    const cutoff = this.serverNow() - MEETING_SPEECH_TTL_MS;
+    return rows.filter((m) => m.at > cutoff).sort((a, b) => a.at - b.at || a.id - b.id);
+  }
 
   setSpeechMode(mode: 'cloud' | 'local') {
     this.speechMode.value = mode;
@@ -537,21 +597,30 @@ export class HouseSession {
     for (let attempt = 0; ; attempt++) {
       if (signal.aborted || !this.open || this.sid.peek() !== sid || this.speechRoom !== room)
         throw new Error('speech_closed');
-      const response = await fetch(`/api/houses/${this.id}/meeting-speech`, {
-        method: 'POST',
-        signal,
-        headers: {
-          'Content-Type': local ? 'application/json' : 'application/octet-stream',
-          'X-Meeting-Session': String(sid),
-          'X-Meeting-Room': room,
-          'X-Meeting-Clip': clip,
-          'X-Meeting-Age': String(Math.max(0, Date.now() - startedAt)),
-        },
-        body: local ? JSON.stringify({ text: payload }) : payload,
-      });
+      let response: Response;
+      try {
+        response = await fetch(`/api/houses/${this.id}/meeting-speech`, {
+          method: 'POST',
+          signal,
+          headers: {
+            'Content-Type': local ? 'application/json' : 'application/octet-stream',
+            ...(local ? {} : { 'X-Meeting-ASR': MEETING_GPU_CAPABILITY }),
+            'X-Meeting-Session': String(sid),
+            'X-Meeting-Room': room,
+            'X-Meeting-Clip': clip,
+            'X-Meeting-Age': String(Math.max(0, Date.now() - startedAt)),
+          },
+          body: local ? JSON.stringify({ text: payload }) : payload,
+        });
+      } catch (e) {
+        // The server deduplicates this clip ID even if the first response was lost.
+        if (signal.aborted || attempt >= 2 || !(e instanceof TypeError)) throw e;
+        await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+        continue;
+      }
       if (response.ok) return;
       if (response.status === 409 && !local) throw new Error('speech_quota');
-      if (attempt >= 2 || ![429, 503].includes(response.status)) throw new Error('speech_failed');
+      if (attempt >= 2 || ![429, 502, 503, 504].includes(response.status)) throw new Error('speech_failed');
       await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
     }
   }
@@ -701,6 +770,11 @@ export class HouseSession {
 
   clearMeetingContent() {
     this.speechRoom = '';
+    this.missingSpeech.value = false;
+    this.liveCaptions.value = false;
+    this.liveLine.value = null;
+    this.speechEpoch++;
+    for (const cancel of this.speechPages.values()) cancel();
     this.transcript.value = [];
     this.moreTranscript.value = false;
     this.meetChat.value = [];
@@ -1463,7 +1537,7 @@ export class HouseSession {
           { id: m.id, from: m.from, name: m.name, at: Date.now() },
         ];
         this.notify(`${m.name} เคาะประตูห้องคุณ`, 'knock', { who: m.name, uid: this.ents.get(m.from)?.uid });
-        this.onRoomKnock?.();
+        this.onRoomKnock?.({ uid: this.ents.get(m.from)?.uid ?? `s${m.from}`, name: m.name }, false);
         return;
       case 'room.knock.end':
         this.knocks.value = this.knocks.value.filter((k) => !(k.id === m.id && k.from === m.from));
@@ -1836,6 +1910,8 @@ export class HouseSession {
       case 'mt.transcript':
       case 'mt.speech': {
         if (!this.speechRoom || this.speechRoom !== (m.zone ?? MEET_ZONE)) return;
+        if (m.t === 'mt.transcript' && m.token) return this.speechPages.get(m.token)?.(m);
+        if (m.t === 'mt.speech' && this.liveCaptions.peek()) this.liveLine.value = m.msg;
         const page = m.t === 'mt.transcript';
         const lines = new Map((page && !m.older ? [] : this.transcript.peek()).map((m) => [m.id, m]));
         for (const row of page ? m.msgs : [m.msg]) lines.set(row.id, row);
@@ -1886,7 +1962,7 @@ export class HouseSession {
           { from: m.from, name: m.name, at: Date.now(), zone },
         ];
         this.notify(`${m.name} เคาะประตูห้องประชุม`, 'knock', { who: m.name, uid: this.ents.get(m.from)?.uid });
-        this.onRoomKnock?.();
+        this.onRoomKnock?.({ uid: this.ents.get(m.from)?.uid ?? `s${m.from}`, name: m.name }, true);
         return;
       }
       case 'mt.knock.end': {
@@ -1925,7 +2001,10 @@ export class HouseSession {
         return;
       case 'purge': {
         // a member left and erased their data: drop it from this screen too
+        this.speechEpoch++;
+        for (const cancel of this.speechPages.values()) cancel();
         const gone = m.uid;
+        if (this.liveLine.peek()?.uid === gone) this.liveLine.value = null;
         const { [gone]: _badge, ...badges } = this.memberBadges.value;
         this.memberBadges.value = badges;
         this.chat.value = this.chat.value.filter((c) => c.uid !== gone);

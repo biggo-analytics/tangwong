@@ -105,6 +105,22 @@ it('authenticates uploads, checks membership and bounds PCM, text and clip metad
   expect((await a.page()).msgs).toEqual([]);
 });
 
+it('keeps legacy tabs on Paxa and enables the private GPU route only for a recognized per-clip capability', async () => {
+  const { a } = await setup();
+  await a.state();
+  const engine = async (headers: Record<string, string>) => {
+    expect(await a.pcm(3200, headers, 4)).toBe(200);
+    return (await a.c.next('mt.speech')).msg.text;
+  };
+  expect(await engine({})).toBe('Paxa');
+  expect(await engine({ 'X-Speech-Engine': 'gpu-v1' })).toBe('Paxa');
+  expect(await engine({ 'X-Meeting-ASR': 'gpu-v2' })).toBe('Paxa');
+  expect(await engine({ 'X-Meeting-ASR': 'gpu-v1' })).toBe('gpu-v1');
+  expect(await engine({})).toBe('Paxa');
+  expect(await a.text({ text: 'ในเครื่อง' }, { 'X-Meeting-ASR': 'gpu-v1' })).toBe(200);
+  expect((await a.c.next('mt.speech')).msg.text).toBe('ในเครื่อง');
+});
+
 it('requires the exact live tab, meeting zone and open mic, excluding private calls, pairs and groups', async () => {
   const { a, join } = await setup();
   const b = await join('แพรว');
@@ -245,6 +261,18 @@ it('pages only current room lines and hides expired text even before the alarm d
   const earlier = await a.page(latest.msgs[0]!.id);
   expect(earlier).toMatchObject({ more: false, older: true });
   expect(earlier.msgs.map((m) => m.text)).toEqual(['1', '2']);
+  const download = { token: crypto.randomUUID(), from: earlier.msgs[1]!.at, until: latest.msgs[0]!.at };
+  a.c.send({ t: 'mt.transcript.sync', download });
+  const selected = await a.c.next('mt.transcript');
+  expect(selected.token).toBe(download.token);
+  expect(selected.msgs.map((m) => m.text)).toEqual(['2']);
+  expect(selected.more).toBe(false);
+  a.c.send({
+    t: 'mt.transcript.sync',
+    download: { ...download, from: 0, until: Date.now() + 1 },
+    before: latest.msgs[0]!.id,
+  });
+  expect((await a.c.next('mt.transcript')).msgs.map((m) => m.text)).toEqual(['1', '2']);
   await runInDurableObject(stub, async (o: SpaceDO, state) => {
     await o.alarm();
     expect(state.storage.sql.exec('SELECT count(*) AS n FROM meeting_speech').one().n).toBe(103);
