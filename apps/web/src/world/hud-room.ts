@@ -55,8 +55,11 @@ export function coveredBy(
   };
 }
 
-/** Read the HUD that lies over `canvas`. The safe area comes through its `scroll-padding` (app.css). */
-export function hudInsets(canvas: HTMLElement): Insets {
+/**
+ * Read the HUD that lies over `canvas`. The safe area comes through its `scroll-padding` (app.css). `side` counts the
+ * catalog panel too: only while the camera is free, so that opening the panel never moves a camera that follows us.
+ */
+export function hudInsets(canvas: HTMLElement, side = false): Insets {
   const boxes = (selector: string) =>
     [...(canvas.parentElement?.querySelectorAll(selector) ?? [])].map((el) => el.getBoundingClientRect());
   const style = getComputedStyle(canvas);
@@ -67,7 +70,8 @@ export function hudInsets(canvas: HTMLElement): Insets {
     boxes(BOTTOM),
     { top: px('top'), right: px('right'), bottom: px('bottom'), left: px('left') },
     { width: window.innerWidth, height: window.innerHeight },
-    boxes(SIDE),
+    // the panel is fixed over the page, not inside the map's box like the rest of the HUD
+    side ? [...canvas.ownerDocument.querySelectorAll(SIDE)].map((el) => el.getBoundingClientRect()) : [],
   );
 }
 

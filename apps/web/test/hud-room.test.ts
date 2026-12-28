@@ -39,6 +39,22 @@ describe('what the HUD covers', () => {
     expect(hudInsets(canvasEl)).toEqual({ top: 0, bottom: 66, left: 0, right: 0 });
     world.remove();
   });
+
+  it('finds the catalog panel outside the box that holds the canvas', () => {
+    const world = document.createElement('div');
+    const canvasEl = document.createElement('canvas');
+    const panel = document.createElement('aside');
+    panel.className = 'decor cat';
+    world.append(canvasEl);
+    canvasEl.getBoundingClientRect = () => box(0, 0, 1000, 800) as DOMRect;
+    panel.getBoundingClientRect = () => box(540, 12, 450, 776) as DOMRect;
+    document.body.append(world, panel);
+    expect(hudInsets(canvasEl, true).right).toBe(460);
+    // a camera that still follows us (the panel is up a moment before decorating starts) is left alone
+    expect(hudInsets(canvasEl).right).toBe(0);
+    world.remove();
+    panel.remove();
+  });
 });
 
 describe('where the camera may go', () => {
