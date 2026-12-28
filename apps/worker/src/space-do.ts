@@ -10566,7 +10566,9 @@ export class SpaceDO extends DurableObject<Env> {
         } else if (m.op === 'end' && me.calling?.sid === m.to) {
           this.missedCall(me);
         } else {
-          // answered: the caller is not waiting any more, and my other devices stop ringing
+          // answered: the caller is not waiting any more, and my other devices stop ringing. A hang-up from anyone
+          // else must not touch a call that is not aimed at them
+          if (other.calling?.uid !== me.uid) return;
           other.calling = undefined;
           this.forgetCall(other.uid, me.uid);
           for (const mine of this.sockets(me.uid))

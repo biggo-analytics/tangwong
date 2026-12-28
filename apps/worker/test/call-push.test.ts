@@ -28,7 +28,7 @@ async function together(muted?: number) {
     await waitFor(() => calls.length >= n);
     return readPush(calls[n - 1]!, sub);
   };
-  return { a, b, house, calls, wa, wb, got };
+  return { a, b, house: { ...house, cookie: a.cookie }, calls, wa, wb, got };
 }
 
 describe('Web Push: calls, knocks and invitations', () => {
@@ -122,5 +122,19 @@ describe('Web Push: calls, knocks and invitations', () => {
     wb.c.send({ t: 'talk', to: wa.sid, op: 'yes' });
     await sleep(150);
     expect(wa.c.msgs.filter((m) => m.t === 'talk')).toEqual([]);
+  });
+
+  it('does not let a third person hang up somebody else’s call', async () => {
+    const { house, wa, wb } = await together();
+    const c = await signup('มะลิ');
+    await inviteAndJoin(house.cookie, c.cookie, house.id);
+    const wc = await connect<M>(`/api/houses/${house.id}/ws`, c.cookie);
+    await wc.next('welcome');
+    wa.c.send({ t: 'talk', to: wb.sid, op: 'ask' });
+    await wb.c.next('talk');
+    wc.send({ t: 'talk', to: wa.sid, op: 'end' });
+    await wa.c.next('talk', (m) => m.op === 'end');
+    wb.c.send({ t: 'talk', to: wa.sid, op: 'yes' });
+    expect(await wa.c.next('talk', (m) => m.op === 'yes')).toMatchObject({ from: wb.sid });
   });
 });
