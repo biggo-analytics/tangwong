@@ -66,3 +66,43 @@ test('a wide window shows the camera box beside the open meeting panel, above th
   expect(c.y + c.height).toBeLessThanOrEqual(s.y);
   expect(errors).toEqual([]);
 });
+
+test('a narrow window shows the camera under the shared screen in the same tab, and the floating box returns when the panel is folded', async ({
+  browser,
+}) => {
+  const { a, b, errors } = await shareInRoom(browser, { width: 390, height: 844 });
+  await a.getByRole('button', { name: 'กล้อง', exact: true }).click();
+  const tab = b.getByRole('tab', { name: /^จอ/ });
+  await expect(tab.locator('.tdot')).toBeVisible({ timeout: 30_000 });
+  await tab.click();
+  const screen = b.locator('.hud-screen .stage:not(.cam)');
+  const cam = b.locator('.hud-screen .stage.cam');
+  await expect(screen).toBeVisible();
+  await expect(cam).toBeVisible({ timeout: 30_000 });
+  await expect
+    .poll(() => cam.locator('video').evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 60_000 })
+    .toBeGreaterThan(0);
+  const s = (await screen.boundingBox())!;
+  const c = (await cam.boundingBox())!;
+  expect(c.y).toBeGreaterThanOrEqual(s.y + s.height);
+  // the floating boxes stay out of the way while the panel is open
+  await expect(b.getByRole('region', { name: 'กล้องของ ต้น' })).toBeHidden();
+  await b.getByRole('button', { name: 'พับแผงห้องประชุม' }).click();
+  await expect(b.getByRole('region', { name: 'กล้องของ ต้น' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a narrow window shows only a camera in the tab when nobody shares a screen', async ({ browser }) => {
+  skipScreenShareOnLinuxWebkit();
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านกล้องในแท็บ');
+  for (const p of [a, b]) await pickRoomItem(p.locator('.meetcard'), 'นั่งในห้อง');
+  await a.getByRole('button', { name: 'กล้อง', exact: true }).click();
+  await b.setViewportSize({ width: 390, height: 844 });
+  const tab = b.getByRole('tab', { name: /^จอ/ });
+  await expect(tab.locator('.tdot')).toBeVisible({ timeout: 30_000 });
+  await tab.click();
+  await expect(b.locator('.hud-screen .stage.cam')).toBeVisible({ timeout: 30_000 });
+  await expect(b.locator('.hud-screen .stage:not(.cam)')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

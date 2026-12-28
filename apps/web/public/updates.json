@@ -5,11 +5,11 @@
     "kind": "fixed",
     "th": [
       "เปิดแผงห้องประชุมแล้วยังเห็นจอที่แชร์และกล้อง",
-      "เดิมแผงห้องประชุมในโหมดในห้องบังกล่องจอที่เพื่อนแชร์และกล่องกล้องจนมองไม่เห็น ตอนนี้จอกว้างกล่องจะย้ายไปอยู่ทางขวาของแผง ปุ่มขยาย เต็มจอ และปากกาเหมือนเดิม ส่วนจอแคบมีแท็บ จอ ในแผง ถัดจากเวที ขึ้นจุดเขียวเมื่อมีคนแชร์"
+      "เดิมแผงห้องประชุมในโหมดในห้องบังกล่องจอที่เพื่อนแชร์และกล่องกล้องจนมองไม่เห็น ตอนนี้จอกว้างกล่องจะย้ายไปอยู่ทางขวาของแผง ส่วนจอแคบมีแท็บ จอ ในแผง ถัดจากเวที แสดงจอที่แชร์กับกล้องของเพื่อน ขึ้นจุดเขียวเมื่อมีคนแชร์หรือเปิดกล้อง"
     ],
     "en": [
       "The shared screen and camera stay visible when the meeting panel is open",
-      "In the sit-in-the-room mode the meeting panel used to cover a friend's shared screen and the camera box. On a wide window they now sit right of the panel, with the same enlarge, full screen and pen buttons. A narrow window gets a Screen tab in the panel, with a green dot while someone shares."
+      "In the sit-in-the-room mode the meeting panel used to cover a friend's shared screen and the camera box. On a wide window they now sit right of the panel. A narrow window gets a Screen tab after Stage with the shared screen and cameras, and a green dot while someone shares or has a camera on."
     ]
   },
   {

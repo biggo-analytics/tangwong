@@ -686,7 +686,8 @@ function MeetPanel(props: {
 }) {
   const { house } = props;
   const tab: MeetTab = props.tab === 'screen' && !props.mesh ? 'standup' : props.tab;
-  const sharing = !!props.mesh && (props.media.share.value || props.inRoom.some((p) => p.share));
+  const sharing =
+    !!props.mesh && (props.media.share.value || props.media.cam.value || props.inRoom.some((p) => p.share || p.cam));
   const meet = house.viewOf(house.meetAt.value);
   const staff = house.can('build');
   const board = house.can('board');
@@ -714,7 +715,10 @@ function MeetPanel(props: {
           >
             {label}
             {n === '●' ? (
-              <i class="tdot" title={k === 'stage' ? 'กำลังสัมมนา' : k === 'screen' ? 'มีคนแชร์จอ' : 'กำลังสแตนด์อัป'} />
+              <i
+                class="tdot"
+                title={k === 'stage' ? 'กำลังสัมมนา' : k === 'screen' ? 'มีคนแชร์จอหรือเปิดกล้อง' : 'กำลังสแตนด์อัป'}
+              />
             ) : (
               n !== '' && <span>{n}</span>
             )}
@@ -756,7 +760,10 @@ function MeetPanel(props: {
   );
 }
 
-/** The shared screen inside the room panel (a narrow window): the picture with its pen and zoom, one tab per sharer. */
+/**
+ * The shared screen and the cameras inside the room panel (a narrow window): the screen with its pen and zoom on top,
+ * the cameras under it, with a button per person when there are several of either.
+ */
 function HudScreen({
   house,
   media,
@@ -769,41 +776,84 @@ function HudScreen({
   inRoom: PeerInfo[];
 }) {
   const [pick, setPick] = useState<number | null>(null);
+  const [camPickSid, setCamPick] = useState<number | null>(null);
   const remote = mesh.remote.value;
   const sharers = inRoom.filter((p) => p.share && remote.get(p.sid)?.screen);
   const shown = sharers.find((p) => p.sid === pick) ?? sharers[0] ?? null;
   const mine = !shown && media.share.value;
-  if (!shown && !mine) return <p class="muted">ยังไม่มีใครแชร์จอในห้องนี้</p>;
+  const cams = inRoom.filter((p) => p.cam && remote.get(p.sid)?.cam);
+  const myCam = media.cam.value ? media.camStream.value : null;
+  const mySid = house.sid.value;
+  // one camera at a time: a friend's, or ours when it is all there is or we picked it
+  const camNow = cams.find((p) => p.sid === camPickSid) ?? (camPickSid === mySid && myCam ? null : (cams[0] ?? null));
+  const viewMine = !camNow && !!myCam;
+  if (!shown && !mine && !camNow && !viewMine) return <p class="muted">ยังไม่มีใครแชร์จอหรือเปิดกล้องในห้องนี้</p>;
+  const camCount = cams.length + (myCam ? 1 : 0);
   return (
     <div class="hud-screen">
-      {sharers.length > 1 && (
-        <div class="meet-screens">
-          {sharers.map((p) => (
-            <button
-              type="button"
-              key={p.sid}
-              class="btn xs"
-              aria-pressed={shown?.sid === p.sid}
-              onClick={() => setPick(p.sid)}
-            >
-              จอของ {p.name}
-            </button>
-          ))}
-        </div>
+      {(shown || mine) && (
+        <>
+          {sharers.length > 1 && (
+            <div class="meet-screens">
+              {sharers.map((p) => (
+                <button
+                  type="button"
+                  key={p.sid}
+                  class="btn xs"
+                  aria-pressed={shown?.sid === p.sid}
+                  onClick={() => setPick(p.sid)}
+                >
+                  จอของ {p.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <div class="stage">
+            <span class="stag">
+              <i class="rd" />
+              {shown ? `จอของ ${shown.name}` : 'คุณกำลังแชร์จอ'}
+            </span>
+            <ShareView
+              house={house}
+              sharer={shown ? shown.sid : mySid}
+              mine={!shown}
+              stream={shown ? (remote.get(shown.sid)?.screen ?? null) : media.screenStream.value}
+              tools
+            />
+          </div>
+        </>
       )}
-      <div class="stage">
-        <span class="stag">
-          <i class="rd" />
-          {shown ? `จอของ ${shown.name}` : 'คุณกำลังแชร์จอ'}
-        </span>
-        <ShareView
-          house={house}
-          sharer={shown ? shown.sid : house.sid.value}
-          mine={!shown}
-          stream={shown ? (remote.get(shown.sid)?.screen ?? null) : media.screenStream.value}
-          tools
-        />
-      </div>
+      {camCount > 0 && (
+        <>
+          {camCount > 1 && (
+            <div class="meet-screens">
+              {cams.map((p) => (
+                <button
+                  type="button"
+                  key={p.sid}
+                  class="btn xs"
+                  aria-pressed={camNow?.sid === p.sid}
+                  onClick={() => setCamPick(p.sid)}
+                >
+                  กล้องของ {p.name}
+                </button>
+              ))}
+              {myCam && (
+                <button type="button" class="btn xs" aria-pressed={viewMine} onClick={() => setCamPick(mySid)}>
+                  กล้องของคุณ
+                </button>
+              )}
+            </div>
+          )}
+          <div class="stage cam">
+            <span class="stag">
+              <i class="rd live" />
+              {camNow ? `กล้องของ ${camNow.name}` : 'กล้องของคุณ'}
+            </span>
+            <Video stream={camNow ? (remote.get(camNow.sid)?.cam ?? null) : myCam} class={camNow ? '' : 'mirror'} />
+          </div>
+        </>
+      )}
     </div>
   );
 }
