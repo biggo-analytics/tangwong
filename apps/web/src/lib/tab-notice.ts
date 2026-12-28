@@ -132,9 +132,10 @@ const pageFocused = () => document.visibilityState === 'visible' && document.has
 /** The Mac and Windows apps have no Web Push: a call behind another window is handed to the app itself. */
 function tellApp(house: { id: string }, m: HeardCall, quiet: boolean): void {
   const invite = m.what === 'game' || m.what === 'group';
-  if (quiet || pageFocused() || pushMuted(house.id) & (invite ? PUSH_MUTE.invites : PUSH_MUTE.calls)) return;
+  const muted = pushMuted(house.id);
+  if (quiet || pageFocused() || muted & (invite ? PUSH_MUTE.invites : PUSH_MUTE.calls)) return;
   const kind = NATIVE_KIND[m.what];
-  if (kind) tellNativeCall({ kind, who: m.name, at: Date.now() });
+  if (kind) tellNativeCall({ kind, who: muted & PUSH_MUTE.preview ? 'ตั้งวง' : m.name, at: Date.now() });
 }
 
 /** Show it through the service worker, whose click handler brings the house forward. Never throws. */
