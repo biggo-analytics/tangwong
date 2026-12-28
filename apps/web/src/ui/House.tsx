@@ -71,7 +71,7 @@ import type { DecorHooks } from './Decorate';
 import { DecorUndoBar, MoveBar } from './DecorBars';
 import { DeskInbox, DeskNote } from './DeskNote';
 import { DeskCard, DeskEditPanel, DeskToolbar } from './Desks';
-import { DndBar, DndMenu } from './Dnd';
+import { DndBar } from './Dnd';
 import { FxBadge } from './FxBadge';
 import { GameInviteLayer } from './GameInvite';
 import { GamesModal } from './Games';
@@ -105,6 +105,7 @@ import {
 import { NextEvent, ScheduleModal } from './Schedule';
 import { lastVisit, SocialNotices } from './SocialNotices';
 import { SpotPicker } from './SpotPicker';
+import { StatusPop } from './StatusPop';
 import { TablePicker, TableRulesModal, TablesModal } from './Tables';
 import { Joystick } from './Touch';
 import { chooseDisplay, houseDisplay, ViewPicker } from './ViewPicker';
@@ -159,7 +160,6 @@ const MusicPanel = lazyOf(() => import('./Music').then((m) => m.MusicPanel), nul
 const MusicHost = lazyOf(() => import('./Music').then((m) => m.MusicHost), null);
 
 /** The statuses offered in the menu (busy is only kept for older clients). */
-const STATUS_MENU: Status[] = ['free', 'work', 'focus', 'lunch', 'meeting', 'away'];
 /** Phones and tablets (touch-first, no hover) freeze pages that are not on screen; computers do not. */
 const dropsInBackground = () =>
   matchMedia('(pointer: coarse) and (hover: none)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -1372,8 +1372,8 @@ function HouseShell({ view }: { view: HouseView }) {
       hear(mention ? 'mention' : 'room');
       const chan = house.channels.peek().find((c) => c.id === ch);
       const room = ch ? (chan?.name ?? 'แชท') : 'ทั้งบ้าน';
-      const { uid, name, text, parent } = msg;
-      tell({ kind: 'room', ch, room, group: !!chan?.group, mention, uid, name, text, parent });
+      const { uid, name, text, parent, file } = msg;
+      tell({ kind: 'room', ch, room, group: !!chan?.group, mention, uid, name, text, parent, file });
     };
     return () => {
       house.onDm = undefined;
@@ -3121,6 +3121,7 @@ function HouseShell({ view }: { view: HouseView }) {
                 onMode={setMeetMode}
                 onLock={lockMeeting}
                 onLeave={leaveMeeting}
+                onOpenCard={(board, card) => goNotice({ k: 'task', board, card })}
               />
             )}
             {inMeeting && meetMode.value === 'room' && (
@@ -3135,6 +3136,7 @@ function HouseShell({ view }: { view: HouseView }) {
                 onBoard={() => (boardOpen.value = true)}
                 onLock={lockMeeting}
                 onLeave={leaveMeeting}
+                onOpenCard={(board, card) => goNotice({ k: 'task', board, card })}
               />
             )}
             {inMeeting && meetMode.value === 'room' && boardOpen.value && (
@@ -3417,84 +3419,27 @@ function HouseShell({ view }: { view: HouseView }) {
         <DndBar house={house} />
         {pop.value === 'status' && (
           <div class="pop px list statuspop" style={popStyle}>
-            <h3>ตั้งสถานะ</h3>
-            {STATUS_MENU.map((s) => (
-              <button
-                type="button"
-                key={s}
-                class={status.value === s ? 'cur' : ''}
-                aria-pressed={status.value === s}
-                onClick={() => {
-                  pickStatus(s);
-                  pop.value = null;
-                }}
-              >
-                <span class="sdot" style={{ background: STATUS_HEX[s] }} /> {STATUS_TEXT[s]}
-                {status.value === s && <Icon name="check" />}
-              </button>
-            ))}
-            <DndMenu house={house} onDone={() => (pop.value = null)} />
-            {status.value === 'meeting' && (
-              <label class="meetfocus">
-                <input type="checkbox" checked={focus.value} onChange={() => setFocus(!focus.value)} />
-                <span>
-                  โฟกัสด้วย <small>ปิดเสียงคนรอบตัวระหว่างประชุมข้างนอก</small>
-                </span>
-              </label>
-            )}
-            <form
-              class="labelform"
-              onSubmit={(ev) => {
-                ev.preventDefault();
-                setLabel(labelDraft.value);
-                pop.value = null;
-              }}
-            >
-              <h3>กำลังทำอะไรอยู่</h3>
-              <div class="labelrow">
-                <input
-                  type="text"
-                  maxLength={24}
-                  placeholder="เช่น ประชุม, ทำรายงาน"
-                  aria-label="กำลังทำอะไรอยู่"
-                  value={labelDraft.value}
-                  onInput={(ev) => (labelDraft.value = (ev.target as HTMLInputElement).value)}
-                />
-                {(label.value || labelDraft.value) && (
-                  <button type="button" class="icon-btn" aria-label="ลบป้าย" onClick={() => setLabel('')}>
-                    <Icon name="close" />
-                  </button>
-                )}
-                <button type="submit" class="btn sm primary">
-                  ตั้ง
-                </button>
-              </div>
-              <small>ทุกคนในบ้านเห็นป้ายเหนือชื่อคุณนาน 8 ชั่วโมง</small>
-            </form>
-            <button
-              type="button"
-              class="btn sm editlook"
-              onClick={() => {
+            <StatusPop
+              house={house}
+              status={status.value}
+              onPick={pickStatus}
+              focus={focus.value}
+              onFocus={setFocus}
+              label={label.value}
+              draft={labelDraft.value}
+              onDraft={(text) => (labelDraft.value = text)}
+              onLabel={setLabel}
+              journal={!!journalMember}
+              onClose={() => (pop.value = null)}
+              onLook={() => {
                 pop.value = null;
                 profileOpen.value = true;
               }}
-            >
-              <Icon name="gear" />
-              แต่งตัวละคร · เปลี่ยนชื่อ
-            </button>
-            {journalMember && (
-              <button
-                type="button"
-                class="btn sm editlook"
-                onClick={() => {
-                  pop.value = null;
-                  modal.value = 'journal';
-                }}
-              >
-                <Icon name="star" />
-                สมุดประจำบ้าน
-              </button>
-            )}
+              onJournal={() => {
+                pop.value = null;
+                modal.value = 'journal';
+              }}
+            />
           </div>
         )}
         {pop.value === 'more' && (
