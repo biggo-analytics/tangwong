@@ -10557,6 +10557,8 @@ export class SpaceDO extends DurableObject<Env> {
           if (this.tooSoon(`talk:${me.uid}>${m.to}`, TALK_GAP_MS))
             return this.send(ws, { v: 1, t: 'error', code: 'talk_wait' });
         }
+        // an answer only reaches someone who is still asking me: it opens their microphone
+        if ((m.op === 'yes' || m.op === 'no') && other.calling?.uid !== me.uid) return;
         this.send(target, { v: 1, t: 'talk', from: me.sid, op: m.op });
         if (m.op === 'ask') {
           if (me.calling && me.calling.uid !== other.uid) this.missedCall(me);
@@ -10565,7 +10567,6 @@ export class SpaceDO extends DurableObject<Env> {
           this.missedCall(me);
         } else {
           // answered: the caller is not waiting any more, and my other devices stop ringing
-          if (other.calling?.uid !== me.uid) return;
           other.calling = undefined;
           this.forgetCall(other.uid, me.uid);
           for (const mine of this.sockets(me.uid))

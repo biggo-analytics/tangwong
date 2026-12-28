@@ -111,4 +111,16 @@ describe('Web Push: calls, knocks and invitations', () => {
     expect(data).toMatchObject({ title: 'มีคนเรียกคุณ', live: '1', call: '1' });
     expect(JSON.stringify(data)).not.toContain('ต้น');
   });
+
+  it('drops an answer to a call nobody is making any more', async () => {
+    const { wa, wb } = await together();
+    wb.c.send({ t: 'talk', to: wa.sid, op: 'yes' });
+    wa.c.send({ t: 'talk', to: wb.sid, op: 'ask' });
+    await wb.c.next('talk');
+    wa.c.send({ t: 'talk', to: wb.sid, op: 'end' });
+    await wb.c.next('talk', (m) => m.op === 'end');
+    wb.c.send({ t: 'talk', to: wa.sid, op: 'yes' });
+    await sleep(150);
+    expect(wa.c.msgs.filter((m) => m.t === 'talk')).toEqual([]);
+  });
 });

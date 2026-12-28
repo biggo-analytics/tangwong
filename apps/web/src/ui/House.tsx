@@ -1343,8 +1343,9 @@ function HouseShell({ view }: { view: HouseView }) {
   useEffect(() => {
     house.onTalk = (from, op) => {
       const waitingFor = offCall.peek();
-      // any of their devices may answer my call
-      if (waitingFor && (op === 'yes' || op === 'no') && house.ents.get(from)?.uid === waitingFor.uid)
+      // any of their devices may answer my call, while it is still going
+      const live = waitingFor?.state === 'sent' || waitingFor?.state === 'opened';
+      if (waitingFor && live && (op === 'yes' || op === 'no') && house.ents.get(from)?.uid === waitingFor.uid)
         asking.value = from;
       if (op === 'ask') {
         if (pair.value === from) return;

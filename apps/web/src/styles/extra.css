@@ -8522,3 +8522,15 @@ body.pen-page .dock {
   min-height: 48px;
   justify-content: center;
 }
+.member-id .member-name bdi {
+  font: 500 17px / 1.35 var(--f-display);
+  color: var(--ink);
+}
+/* a phone has no room for several buttons beside the name: they get their own line */
+@media (max-width: 700px) {
+  .roster .member-actions:has(.call-member + *) {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    max-width: none;
+  }
+}
