@@ -46,9 +46,19 @@ jobs:
       - name: Build and run macOS tests
         working-directory: apps/apple
         run: |
+          set -o pipefail
           xcodebuild -project TangWong.xcodeproj -scheme TangWong -configuration Debug \
             -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/mac" \
-            CODE_SIGNING_ALLOWED=NO TANGWONG_HOST=apple-ci.invalid build test
+            CODE_SIGNING_ALLOWED=NO TANGWONG_HOST=apple-ci.invalid build test 2>&1 | tee "$RUNNER_TEMP/mac-tests.log" || {
+              status=$?
+              # Include XCTest diagnostics with the failed check, even without access to the log archive.
+              grep -Ei 'error:|test case .*failed|testing failed|failing tests:|failed to load|encountered an error|test runner exited' "$RUNNER_TEMP/mac-tests.log" |
+                tail -n 8 | while IFS= read -r line; do
+                  line=${line//$'\r'/}
+                  echo "::error title=macOS tests::${line//%/%25}"
+                done || true
+              exit "$status"
+            }
           bundle="$RUNNER_TEMP/mac/Build/Products/Debug/TangWong.app/Contents"
           test -f "$bundle/Resources/LocalProbe.html"
           test "$(plutil -extract TangWongHost raw "$bundle/Info.plist")" = apple-ci.invalid
