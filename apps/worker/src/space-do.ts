@@ -3665,6 +3665,7 @@ export class SpaceDO extends DurableObject<Env> {
       pair: p.pair ?? 0,
       pose: p.pose ?? '',
       carry: p.carry ?? '',
+      hold: p.hold ?? '',
       fx: p.fx ?? '',
       ...(p.dnd ? { dnd: p.dnd } : { dnd: 0 }),
     });
@@ -7767,6 +7768,7 @@ export class SpaceDO extends DurableObject<Env> {
       pair: 0,
       pose: '',
       carry: '',
+      hold: '',
       ...(dndUntil ? { dnd: dndUntil } : {}),
       win: Date.now(),
       count: 0,
@@ -11007,6 +11009,7 @@ function info(p: Peer): PeerInfo {
     pair: rest.pair ?? 0,
     pose: rest.pose ?? '',
     carry: rest.carry ?? '',
+    hold: rest.hold ?? '',
   };
 }
 

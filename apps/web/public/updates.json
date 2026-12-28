@@ -1,5 +1,18 @@
 [
   {
+    "id": "hold-snack-and-coffee",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "หยิบของกินและแก้วกาแฟถือเดิน",
+      "หยิบผักจากตู้เย็นหรือชงกาแฟแล้วถือไว้ในมือเดินไปไหนก็ได้ เพื่อนเห็นด้วย แล้วกินหรือดื่มหมดเองภายใน 20 วินาที"
+    ],
+    "en": [
+      "Walk around with a snack or a cup of coffee",
+      "Take a vegetable from the fridge or brew a coffee and carry it in your hand; friends see it too. It is eaten or drunk by itself after 20 seconds."
+    ]
+  },
+  {
     "id": "use-nearest-with-e",
     "day": null,
     "kind": "new",

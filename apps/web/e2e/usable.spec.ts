@@ -33,3 +33,32 @@ test('E uses the nearest usable piece: walk up to a lamp, press E, the house lam
   await expect(cv).toHaveAttribute('data-near-use', 'ปิดไฟ');
   expect(errors).toEqual([]);
 });
+
+test('a cup of coffee: E at the machine, brew, then walk with the cup in hand and the friend sees it', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านกาแฟ');
+  await houseTool(a, 'แต่งบ้าน');
+  await a.getByLabel('ค้นหาของแต่งบ้าน').fill('เครื่องชงกาแฟ');
+  await a.locator('.decor-tile').first().click();
+  const cv = a.locator('#wc');
+  await placeDecorOnce(a, { top: 0.5 });
+  await a.getByRole('button', { name: 'เสร็จ' }).click();
+  await settledView(cv);
+  const m = /:(-?\d+),(-?\d+)/.exec((await cv.getAttribute('data-decor-screen')) ?? '')!;
+  for (let i = 0; i < 5 && (await cv.getAttribute('data-near-use')) !== 'ชงกาแฟ'; i++) {
+    await a.mouse.click(Number(m[1]), Number(m[2]) + 26);
+    await a.waitForTimeout(1500);
+    await settledView(cv);
+  }
+  await expect(cv).toHaveAttribute('data-near-use', 'ชงกาแฟ');
+  await expect(cv).toHaveAttribute('data-holds', '');
+  await a.keyboard.press('KeyE');
+  const feature = a.locator('.life-feature');
+  await feature.getByRole('button', { name: 'ชงกาแฟ', exact: true }).click();
+  await feature.getByRole('button', { name: 'ถือแก้วกาแฟเดิน' }).click();
+  await expect(cv).toHaveAttribute('data-holds', 'coffee');
+  await expect(b.locator('#wc')).toHaveAttribute('data-holds', 'coffee');
+  expect(errors).toEqual([]);
+});

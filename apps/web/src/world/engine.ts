@@ -81,6 +81,7 @@ import {
   STRETCH_MIN,
 } from '../art/decor';
 import { gameHit, gameNear, gameSeats, type PieceSeat } from '../art/game-set';
+import { drawHeld } from '../art/held';
 import { BOX, carryMode, POSE_DEFS } from '../art/poses';
 import { spySeats } from '../art/spy-set';
 import { dndOn } from '../lib/dnd';
@@ -162,6 +163,8 @@ export const MAX_MEDIA_LINKS = 8;
 /** After a pause with nobody moving, check for visual changes less frequently. */
 /** How close (map px) my feet must be to a piece for E to use it. */
 const USE_REACH = 20;
+/** How long a snack or a cup stays in a hand before it is eaten or drunk. */
+const HOLD_MS = 20_000;
 const IDLE_AFTER_MS = 2500;
 /** Under a full-screen view nobody sees the map. Refresh it occasionally to stay current. */
 const COVERED_GAP_MS = 1000;
@@ -664,6 +667,9 @@ export class World {
   /** The nearest placed piece that can be used with E (a seat, a bed, a lamp, an appliance, a board...), and what E does there. */
   readonly nearUse = signal<{ id: number; label: string } | null>(null);
   private nearUseAt = 0;
+  /** The food or drink icon (see art/held.ts) I hold in a hand, and when I eat or drink it. */
+  readonly holding = signal('');
+  private holdUntil = 0;
   /** Expected microphones with a persistent connection or playback problem. */
   readonly capped = signal(0);
   readonly zoomLevel = signal(2.5);
@@ -1224,6 +1230,7 @@ export class World {
         e.sit,
         (e as { pose?: string }).pose,
         (e as { carry?: string }).carry,
+        (e as { hold?: string }).hold,
         e.say,
         !!e.say && e.say.until > now,
         e.emote,
@@ -4855,6 +4862,12 @@ export class World {
       this.nearUse.value = { id: hit.p.id, label: hit.label };
   }
 
+  /** Hold a food or drink in a hand for a while (the others see it too); '' puts it away. */
+  hold(id: string, ms = HOLD_MS) {
+    this.holding.value = id;
+    this.holdUntil = id ? performance.now() + ms : 0;
+  }
+
   /** E: use the nearest usable piece, the same as a double click on it. False when none is within reach. */
   useNearby(): boolean {
     if (this.level || this.decorating || this.buildMode) return false;
@@ -5228,6 +5241,7 @@ export class World {
     if ((spot?.id ?? null) !== this.nearSpot.value) this.nearSpot.value = spot?.id ?? null;
     if (!this.level) this.checkNearSet(me);
     this.updateNearUse(me, now);
+    if (this.holdUntil && now > this.holdUntil) this.hold('');
     this.sync(now, false);
     if (now - this.lastVoice > 400) {
       this.lastVoice = now;
@@ -5292,6 +5306,7 @@ export class World {
       call: this.c.inCall(),
       pose: this.pose.value,
       carry: this.carrying.value,
+      hold: this.holding.value,
       fx: m.fx.value,
     };
     const key = JSON.stringify(st);
@@ -5758,6 +5773,18 @@ export class World {
       const spr = A.spriteAnim(it.pid!, e.dir, e.moving, e.walk, e.sit, now, soft);
       g.drawImage(spr, x - 9, y - (spr.height - (e.sit ? 6 : 2)));
     }
+    // what people hold in a hand (test hook: who holds what)
+    const holds: string[] = [];
+    for (const it of list) {
+      const e = it.e;
+      if (!e) continue;
+      const held = e === this.self ? this.holding.value : ((e as { hold?: string }).hold ?? '');
+      if (held) {
+        holds.push(held);
+        drawHeld(g, held, Math.round(e.x) + (e.dir === 'left' ? -7 : 7), Math.round(e.y), e.dir === 'left');
+      }
+    }
+    this.hook('holds', holds.join(','));
     // the wall above a doorway goes back over anyone standing in it
     if (!this.level && this.doors.length)
       this.doorArt.drawOverlay(g, this.doors, this.plots, [me, ...house.ents.values()]);

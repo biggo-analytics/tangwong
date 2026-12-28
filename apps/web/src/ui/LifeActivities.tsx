@@ -403,10 +403,11 @@ function Furniture({ house, close }: Panel) {
                 serve(false);
                 house.send({ t: 'say', text: '☕ พักดื่มกาแฟ' });
                 world?.say('☕ พักดื่มกาแฟ');
+                world?.hold('coffee');
                 close();
               }}
             >
-              {brewing ? 'กำลังชง…' : ready ? 'ยกแก้วพักดื่มกาแฟ' : 'ชงกาแฟ'}
+              {brewing ? 'กำลังชง…' : ready ? 'ถือแก้วกาแฟเดิน' : 'ชงกาแฟ'}
             </button>
           )}
           {(item === 'tv' || item === 'jukebox') && music && (
@@ -456,7 +457,11 @@ function Furniture({ house, close }: Panel) {
                 class="btn sm"
                 disabled={!produce[c]}
                 aria-label={`หยิบ${CROP[c]}กิน`}
-                onClick={() => send(house, { kind: 'snack', crop: c })}
+                onClick={() => {
+                  send(house, { kind: 'snack', crop: c });
+                  world?.hold(c);
+                  close();
+                }}
               >
                 หยิบกิน
               </button>

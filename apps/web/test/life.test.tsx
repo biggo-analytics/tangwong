@@ -17,7 +17,7 @@ let root: HTMLElement;
 let house: HouseSession;
 const open = vi.fn();
 const close = vi.fn();
-const world = { pose: signal(''), say: vi.fn(), setPose: vi.fn() } as unknown as World;
+const world = { pose: signal(''), say: vi.fn(), setPose: vi.fn(), hold: vi.fn() } as unknown as World;
 const music = { panelOpen: signal(false), listen: vi.fn(), now: () => null } as unknown as MusicPlayer;
 const show = (tab: string) =>
   act(() =>
@@ -196,6 +196,7 @@ it('uses the same appliance shortcut on the map or the menu, with a functional f
   await update({ produce: { carrot: 1, corn: 0, tomato: 0 } });
   await click('หยิบแครอตกิน');
   expect(house.send).toHaveBeenLastCalledWith({ t: 'life', action: { kind: 'snack', crop: 'carrot' } });
+  expect(world.hold).toHaveBeenLastCalledWith('carrot');
   await act(() => {
     openAppliance(house, 'boombox');
   });
@@ -218,8 +219,9 @@ it('uses the same appliance shortcut on the map or the menu, with a functional f
   await act(() => {
     vi.advanceTimersByTime(3100);
   });
-  await click('ยกแก้วพักดื่มกาแฟ');
+  await click('ถือแก้วกาแฟเดิน');
   expect(world.say).toHaveBeenCalled();
+  expect(world.hold).toHaveBeenLastCalledWith('coffee');
   await act(() => render(null, root));
   expect(lifeControls(house).open).toBeNull();
 });
