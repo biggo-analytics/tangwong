@@ -1,5 +1,18 @@
 [
   {
+    "id": "farm-poses",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ท่าทางใหม่ 5 ท่า: รดน้ำ ขุดดิน ฟันไม้ เก็บผัก ตกปลา",
+      "เลือกได้ในแถว \"ท่าทาง\" ของเมนูความรู้สึก ตอนทำท่าตัวละครจะใส่ชุดและผมแบบฟาร์มที่ใกล้เคียงกับของคุณ แล้วกลับเป็นชุดเดิมเมื่อเดินไป"
+    ],
+    "en": [
+      "5 new poses: watering, digging, chopping, harvesting and fishing",
+      "Pick them in the \"ท่าทาง\" row of the emotion menu. While you hold one, your character wears the farm outfit and hair closest to yours, and goes back to your own look when you walk."
+    ]
+  },
+  {
     "id": "my-account-window",
     "day": null,
     "kind": "improved",
