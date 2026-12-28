@@ -149,8 +149,8 @@ test('the first page, player client, owner tools, house festivals, optional team
   assert.ok(androidPush > 0 && androidPush <= 2 * 1024, `Android notification chunk gzip: ${androidPush} bytes`);
   assert.ok(githubTools <= 8 * 1024, `GitHub chat settings JS + CSS gzip: ${githubTools} bytes`);
   assert.ok(onceOnly <= 12 * 1024, `tour + away card JS + CSS gzip: ${onceOnly} bytes`);
-  // 620 KiB: the new notification settings hints plus the six features merged in #148 outgrew the old 600 KiB
-  assert.ok(total <= 620 * 1024, `player JS + CSS gzip: ${total} bytes`);
+  // 624 KiB: Android notifications (#199) and the tap-highlight fix outgrew the old 620 KiB
+  assert.ok(total <= 624 * 1024, `player JS + CSS gzip: ${total} bytes`);
   assert.ok(workspace > 0 && workspace <= 48 * 1024, `team workspace JS + CSS gzip: ${workspace} bytes`);
   assert.ok(optional > 0 && optional <= 18 * 1024, `on-demand management tools gzip: ${optional} bytes`);
   assert.ok(ownerTools > 0 && ownerTools <= 5 * 1024, `on-demand owner tools gzip: ${ownerTools} bytes`);
