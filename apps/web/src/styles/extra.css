@@ -2977,21 +2977,6 @@ form.danger .btn {
   font-weight: 600;
   color: var(--ink-3);
 }
-.pop.list.statuspop > button {
-  justify-content: flex-start;
-  gap: 10px;
-}
-.pop.list.statuspop > button.cur {
-  color: var(--accent);
-  font-weight: 600;
-}
-.pop.list.statuspop > button .ico {
-  margin-left: auto;
-}
-.pop.list.statuspop > button .pxi {
-  width: 16px;
-  height: 16px;
-}
 .labelform {
   border-top: 1px solid var(--line);
   margin-top: 4px;
@@ -3131,29 +3116,6 @@ form.danger .btn {
   height: 16px;
 }
 
-/* Under "ติดประชุม" in the status menu: also focus (a meeting outside the house). */
-.meetfocus {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 0 6px 4px 30px;
-  padding: 6px 8px;
-  border-radius: 10px;
-  background: var(--card-2);
-  font-size: 13px;
-  color: var(--ink);
-  cursor: pointer;
-}
-.meetfocus input {
-  margin-top: 3px;
-  accent-color: var(--accent);
-}
-.meetfocus small {
-  display: block;
-  font-size: 11px;
-  color: var(--ink-3);
-}
-
 /* Dock popovers (feelings, throw, status, more) match the dark dock they open from. */
 .world > .pop.px {
   background: var(--hud-bg);
@@ -3207,9 +3169,6 @@ form.danger .btn {
 .world > .statuspop .labelform small {
   color: var(--hud-ink-2);
 }
-.world > .pop.list.statuspop > button.cur {
-  color: var(--accent);
-}
 .world > .statuspop .labelform {
   border-top-color: var(--hud-line);
 }
@@ -3229,13 +3188,6 @@ form.danger .btn {
 .world > .pop.list .labelrow .btn.primary:hover {
   background: var(--accent-fill);
   color: var(--accent-ink);
-}
-.world > .statuspop .meetfocus {
-  background: var(--hud-hover);
-  color: var(--hud-ink);
-}
-.world > .statuspop .meetfocus small {
-  color: var(--ink-3);
 }
 
 .fxbadge {
@@ -4095,23 +4047,6 @@ form.danger .btn {
 .decor-tags em.turn {
   background: var(--accent-soft);
   color: var(--accent);
-}
-/* the status menu: edit your character without leaving the house */
-.editlook {
-  width: 100%;
-  margin-top: 10px;
-  justify-content: center;
-}
-/* on the dark status menu the button is a light outline, like the text box above it */
-.world > .pop.list.statuspop > .editlook,
-.world > .pop.list.statuspop > .editlook:hover {
-  justify-content: center;
-  background: var(--hud-hover);
-  border: 1px solid var(--hud-line);
-  color: var(--hud-ink);
-}
-.world > .pop.list.statuspop > .editlook:hover {
-  background: var(--hud-line);
 }
 
 /* Pen over a shared screen: the wrapper fills the stage; the canvas sits exactly on the video's picture */

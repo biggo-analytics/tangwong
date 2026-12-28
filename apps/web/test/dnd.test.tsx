@@ -28,19 +28,53 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('the menu sends the end time of the chosen length, and the morning choice is 08:00 tomorrow', () => {
+it('the switch starts one hour at once, the list changes how long, and the morning choice is 08:00 tomorrow', () => {
+  localStorage.clear();
   const done = vi.fn();
   act(() => render(<DndMenu house={house} onDone={done} />, root));
-  const chip = (name: string) =>
-    [...root.querySelectorAll<HTMLButtonElement>('.dnd-chip')].find((b) => b.textContent === name)!;
-  act(() => chip('30 นาที').click());
-  expect(send).toHaveBeenLastCalledWith({ t: 'dnd', until: Date.now() + 30 * 60_000 });
-  act(() => chip('1 ชั่วโมง').click());
+  const sw = () => root.querySelector<HTMLButtonElement>('[role="switch"]')!;
+  expect(sw().getAttribute('aria-checked')).toBe('false');
+  expect(root.textContent).not.toContain('นานแค่ไหน');
+  act(() => sw().click());
   expect(send).toHaveBeenLastCalledWith({ t: 'dnd', until: Date.now() + 3600_000 });
-  act(() => chip('ถึงพรุ่งนี้เช้า').click());
+  expect(done).not.toHaveBeenCalled();
+  // the house answers: it is on, with the row to change how long
+  act(() => {
+    dndUntil.value = Date.now() + 3600_000;
+  });
+  expect(sw().getAttribute('aria-checked')).toBe('true');
+  expect(root.textContent).toContain('เหลือ 60 นาที');
+  const row = () =>
+    [...root.querySelectorAll<HTMLButtonElement>('.sp-sub')].find((b) => b.textContent?.includes('นานแค่ไหน'))!;
+  act(() => row().click());
+  const opt = (name: string) =>
+    [...root.querySelectorAll<HTMLButtonElement>('.sp-opt')].find((b) => b.textContent === name)!;
+  expect(root.querySelectorAll('.sp-opt')).toHaveLength(4);
+  expect(opt('1 ชั่วโมง').getAttribute('aria-pressed')).toBe('true');
+  act(() => opt('30 นาที').click());
+  expect(send).toHaveBeenLastCalledWith({ t: 'dnd', until: Date.now() + 30 * 60_000 });
+  expect(done).toHaveBeenCalledTimes(1);
+  // the last choice is remembered and ticked the next time
+  act(() => row().click());
+  expect(opt('30 นาที').getAttribute('aria-pressed')).toBe('true');
+  act(() => opt('ถึงพรุ่งนี้เช้า').click());
   expect(send).toHaveBeenLastCalledWith({ t: 'dnd', until: new Date(2026, 11, 26, 8, 0).getTime() });
-  act(() => chip('จนกว่าจะปิด').click());
+  act(() => row().click());
+  act(() => opt('จนกว่าจะปิด').click());
   expect(send).toHaveBeenLastCalledWith({ t: 'dnd', until: DND_FOREVER });
+  expect(done).toHaveBeenCalledTimes(3);
+  // Escape closes the list without choosing; turning it off sends 0 and closes the menu
+  act(() => row().click());
+  act(() => {
+    root.querySelector('.sp-menu')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  expect(root.querySelector('.sp-menu')).toBeNull();
+  act(() => {
+    dndUntil.value = DND_FOREVER;
+  });
+  expect(root.textContent).toContain('จนกว่าจะปิด');
+  act(() => sw().click());
+  expect(send).toHaveBeenLastCalledWith({ t: 'dnd', until: 0 });
   expect(done).toHaveBeenCalledTimes(4);
 });
 

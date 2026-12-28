@@ -1,5 +1,18 @@
 [
   {
+    "id": "status-pop-compact",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เมนูตั้งสถานะสั้นลงและกดง่ายขึ้น",
+      "สถานะเหลือแถวเดียว กด “เปลี่ยน” เพื่อเลือกจากรายการ ห้ามรบกวนเป็นสวิตช์ เปิดแล้วเริ่ม 1 ชั่วโมงทันที และเปลี่ยนเวลาได้จากแถว “นานแค่ไหน” ส่วน “โฟกัสด้วย” ตอนติดประชุมก็เป็นสวิตช์"
+    ],
+    "en": [
+      "The status menu is shorter and easier to use",
+      "Status is one row: press “เปลี่ยน” to pick from the list. Do not disturb is a switch that starts one hour at once, and its length changes from the “How long” row. “Focus too” in a meeting is a switch as well."
+    ]
+  },
+  {
     "id": "meeting-tasks-to-board",
     "day": null,
     "kind": "new",
