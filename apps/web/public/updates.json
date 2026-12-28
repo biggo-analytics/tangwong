@@ -1,5 +1,18 @@
 [
   {
+    "id": "pack-animated-props",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ของแต่งที่เคยขยับ มาเป็นของวางนิ่งในแผงแต่งบ้าน",
+      "เสาไฟ น้ำพุ กองไฟ โคมแคมป์ ห่วงยาง ม้าโยก กังหันลม ถังขยะ ธง และนกตัวเล็ก รวม 80 ชิ้น ค้นหาได้ในแผงแต่งบ้าน"
+    ],
+    "en": [
+      "Decor that once moved, now as still pieces in the decorate panel",
+      "Street lamps, fountains, campfires, camp lanterns, pool floats, swings, a wind turbine, dumpsters, flags and small birds: 80 pieces, searchable in the decorate panel."
+    ]
+  },
+  {
     "id": "pack-exteriors",
     "day": null,
     "kind": "new",

@@ -708,6 +708,7 @@ const PACK_PREFIX: Record<string, string> = {
   'farm-fences': 'ff-',
   'crop-growth': 'tree-crop-',
   animals: 'an-',
+  'animated-props': 'ap-',
   'city-props': 'cp-',
   'garage-sales': 'gs-',
   villas: 'vl-',

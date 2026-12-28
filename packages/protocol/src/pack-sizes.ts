@@ -3,6 +3,7 @@
 // numbers from its own lazily loaded lists.
 import { registerGrowKinds, registerItemSizes } from './item-sizes';
 import animals from './pack/animals.json';
+import animatedProps from './pack/animated-props.json';
 import beach from './pack/beach.json';
 import camping from './pack/camping.json';
 import cityProps from './pack/city-props.json';
@@ -30,6 +31,7 @@ import worksite from './pack/worksite.json';
 
 for (const pack of [
   animals,
+  animatedProps,
   beach,
   camping,
   cityProps,
