@@ -144,7 +144,14 @@ export interface InviteOut {
 export const seatsLeft = (summary: TableSummary | undefined, chosen: number) =>
   summary ? Math.max(0, summary.seats - summary.players.length - chosen) : 0;
 
-export function GameInviteLayer(p: { house: HouseSession; talkBusy: boolean; onGo: (table: string) => void }) {
+export function GameInviteLayer(p: {
+  house: HouseSession;
+  talkBusy: boolean;
+  onGo: (table: string) => void;
+  /** An invitation just rang, or I answered it (for the system notification). */
+  onRung?: (from: number) => void;
+  onAnswered?: (from: number) => void;
+}) {
   const { house } = p;
   const queue = useSignal<Pending[]>([]);
   const out = useSignal<InviteOut | null>(null);
@@ -324,6 +331,7 @@ export function GameInviteLayer(p: { house: HouseSession; talkBusy: boolean; onG
     if (ringed.current !== key) {
       ringed.current = key;
       ringInvite();
+      p.onRung?.(shown.from);
       house.notify(t(`${nameOf(shown.from)} ชวนเล่นเกม`, `${nameOf(shown.from)} invited you to a game`), 'invite', {
         who: nameOf(shown.from),
         uid: house.ents.get(shown.from)?.uid,
@@ -346,6 +354,7 @@ export function GameInviteLayer(p: { house: HouseSession; talkBusy: boolean; onG
     const h = shown;
     if (!h) return;
     queue.value = queue.peek().filter((x) => x !== h);
+    p.onAnswered?.(h.from);
     house.send({ t: 'game.invite', to: h.from, table: h.table, op: yes ? 'yes' : 'no' });
     if (yes) p.onGo(h.table);
   };

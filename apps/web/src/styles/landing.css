@@ -560,7 +560,6 @@
 .lobby-title h1,
 .lobby-profile,
 .lobby-profile > span:last-child,
-.lobby-account summary,
 .lobby-shortcut,
 .lobby-links,
 .house-meta {
@@ -712,10 +711,6 @@
 }
 .house-choice .ico,
 .lobby-shortcut .ico,
-.lobby-account summary .ico:last-child {
-  display: block;
-  margin-left: auto;
-}
 .house-choice:is(:hover, :focus-visible),
 .lobby-shortcut:is(:hover, :focus-visible) {
   border-color: var(--purple);
@@ -736,25 +731,6 @@
 .lobby-shortcut + .lobby-shortcut,
 .lobby-actions > form + form {
   background: var(--sky);
-}
-.lobby-account {
-  border-block: 1px solid var(--line);
-}
-.lobby-account summary {
-  cursor: pointer;
-  min-height: 58px;
-  padding-inline: 8px;
-  font-weight: 600;
-  list-style: none;
-}
-.lobby-account summary::-webkit-details-marker {
-  display: none;
-}
-.lobby-account[open] summary .ico:last-child {
-  transform: rotate(180deg);
-}
-.lobby-account[open] {
-  padding-bottom: 16px;
 }
 .lobby-links {
   flex-wrap: wrap;

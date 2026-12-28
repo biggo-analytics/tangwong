@@ -78,10 +78,10 @@ it('moves the trunk when the growth stage changes even with the same list', () =
   try {
     window.__decorNow = 0;
     const { view } = scene([{ id: 1, item: 'tree-round', x: 180, y: 160, at: Date.now() }]);
-    expect(view.hits(194, 159)).toBe(true);
+    expect(view.hits(211, 159)).toBe(true);
     window.__decorNow = 3 * DAY_MS;
-    expect(view.hits(194, 159)).toBe(false);
-    expect(view.hits(216, 159)).toBe(true);
+    expect(view.hits(211, 159)).toBe(false);
+    expect(view.hits(237, 159)).toBe(true);
   } finally {
     window.__decorNow = before;
   }

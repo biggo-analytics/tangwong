@@ -336,6 +336,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        onScreen = true
         val web = view ?: return
         web.onResume()
         if (!loading && !offline && site.page(web.url))
@@ -343,6 +344,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        onScreen = false
         CookieManager.getInstance().flush()
         super.onPause()
     }
@@ -406,5 +408,10 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN = "dev.biggoanalytics.tangwong.OPEN"
+
+        /** The app is in front, so its page is drawing what arrives. */
+        @Volatile
+        var onScreen = false
+            private set
     }
 }

@@ -36,12 +36,17 @@ class PushService : FirebaseMessagingService() {
 
     companion object {
         private const val CHANNEL = "house"
+        private const val CALLS = "calls"
 
         fun show(context: Context, notice: Notice) {
             if (!notificationsAllowed(context)) return
+            // the app is on screen and shows the call itself
+            if (notice.live && MainActivity.onScreen) return
             val manager = context.getSystemService(NotificationManager::class.java)
+            val channel = if (notice.call) CALLS else CHANNEL
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "การแจ้งเตือนจากบ้าน", NotificationManager.IMPORTANCE_DEFAULT)
+                if (notice.call) NotificationChannel(CALLS, "สายและการเรียก", NotificationManager.IMPORTANCE_HIGH)
+                else NotificationChannel(CHANNEL, "การแจ้งเตือนจากบ้าน", NotificationManager.IMPORTANCE_DEFAULT)
             )
             val open = Intent(context, MainActivity::class.java)
                 .putExtra(MainActivity.EXTRA_OPEN, notice.url)
@@ -49,13 +54,16 @@ class PushService : FirebaseMessagingService() {
             val tap = PendingIntent.getActivity(
                 context, notice.tag.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
-            val built = NotificationCompat.Builder(context, CHANNEL)
+            val built = NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_tangwong)
                 .setContentTitle(notice.title)
                 .setContentText(notice.body)
                 .setAutoCancel(true)
                 .setContentIntent(tap)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .apply {
+                    if (notice.call) setCategory(NotificationCompat.CATEGORY_CALL).setPriority(NotificationCompat.PRIORITY_HIGH)
+                }
                 .build()
             // the same tag replaces the earlier notification of that conversation
             manager.notify(notice.tag, 0, built)

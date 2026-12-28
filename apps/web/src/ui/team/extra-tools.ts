@@ -47,14 +47,7 @@ export function calendarExport(row: Schedule) {
   const query = new URLSearchParams({ action: 'TEMPLATE', text: title, dates: `${utc(start)}/${utc(end)}` });
   return { ics: lines.join('\r\n'), google: `https://calendar.google.com/calendar/render?${query}` };
 }
-export function downloadText(name: string, type: string, text: string) {
-  const link = document.createElement('a');
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+export { downloadText } from '../../lib/download-text';
 
 /** Conservative, local-only check: the position's accuracy circle must fit within the chosen radius. */
 export function withinOffice(

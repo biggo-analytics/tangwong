@@ -1,0 +1,110 @@
+/* The home page's picture-and-name menu. The rows reuse the settings windows' tiles (.bp-ic, .bp-t). */
+.profile-menu {
+  position: relative;
+}
+.lobby-profile.lobby-profile[aria-haspopup] {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lobby-profile .acm-down {
+  display: grid;
+  color: var(--purple);
+  transition: transform 0.15s;
+}
+.lobby-profile[aria-expanded="true"] .acm-down {
+  transform: rotate(180deg);
+}
+.acm-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+  width: min(300px, calc(100vw - 24px));
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--shadow);
+}
+.acm-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 12px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.acm-head .por {
+  width: 42px;
+  height: 42px;
+  flex: none;
+}
+.acm-head span {
+  min-width: 0;
+}
+.acm-head b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.acm-head small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.acm-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.acm-row:hover,
+.acm-row:focus-visible {
+  background: var(--card-2);
+}
+.acm-row .bp-t b {
+  display: block;
+}
+.acm-pop hr {
+  margin: 4px 6px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.acm-row .bp-ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.acm-row .bp-t {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+}
+.acm-row .bp-t small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.35;
+}

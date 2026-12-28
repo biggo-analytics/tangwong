@@ -1,0 +1,38 @@
+[Unit]
+Description=TangWong Thai speech recognition on CUDA
+After=nvidia-gridd.service nvidia-persistenced.service network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=tangwong-asr
+Group=tangwong-asr
+WorkingDirectory=/srv/tangwong-asr
+Environment="HOME=/tmp" "HF_HUB_OFFLINE=1" "HF_HUB_DISABLE_TELEMETRY=1" "TRANSFORMERS_OFFLINE=1"
+Environment="PYTHONDONTWRITEBYTECODE=1" "TOKENIZERS_PARALLELISM=false" "WANDB_MODE=disabled"
+Environment="OMP_NUM_THREADS=2" "OPENBLAS_NUM_THREADS=1" "MPLCONFIGDIR=/tmp/matplotlib" "NUMBA_CACHE_DIR=/tmp/numba"
+ExecStartPre=/usr/bin/test -c /dev/nvidia-uvm
+ExecStart=/srv/tangwong-asr/.venv/bin/python -u /srv/tangwong-asr/server.py
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=30
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+MemoryMax=12G
+MemorySwapMax=0
+CPUQuota=300%
+TasksMax=256
+
+[Install]
+WantedBy=multi-user.target
