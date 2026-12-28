@@ -7994,6 +7994,103 @@ body.pen-page .dock {
   height: 20px;
 }
 
+/* “อื่น ๆ” menu fits the screen: the list rows (not the shortcut row or the bottom links) shrink step by step as the
+   window gets shorter, and the rarely used items wait behind “เพิ่มเติม” */
+.world > .pop.more-menu {
+  --rowh: 44px;
+  --ic: 28px;
+  --icg: 16px;
+  --fs: 14.5px;
+  --fh: 11.5px;
+  --hh: 20px;
+  --hs: block;
+  gap: 0;
+  padding: 6px;
+}
+.world > .pop.more-menu .mm-h {
+  margin: calc(var(--hh) - 15px) 10px 0;
+  line-height: 15px;
+}
+.world > .pop.more-menu .pop-extra + .mm-h {
+  margin-top: calc(var(--hh) - 15px);
+}
+.world > .pop.more-menu .mm-row {
+  min-height: var(--rowh);
+  padding-block: 2px;
+  font-size: var(--fs);
+  gap: 11px;
+}
+.world > .pop.more-menu .mm-t {
+  line-height: 1.2;
+}
+.world > .pop.more-menu .mm-ic {
+  width: var(--ic);
+  height: var(--ic);
+}
+.world > .pop.more-menu .mm-ic .pxi {
+  width: var(--icg);
+  height: var(--icg);
+}
+.world > .pop.more-menu .mm-t small {
+  display: var(--hs);
+  font-size: var(--fh);
+  line-height: 1.2;
+}
+.world > .pop.more-menu .mm-foot.n3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+.world > .pop.more-menu .mm-back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--rowh);
+  padding: 2px 10px;
+  border-radius: 10px;
+  font-size: var(--fs);
+  font-weight: 600;
+  text-align: left;
+}
+.world > .pop.more-menu .mm-back .pxi {
+  width: 18px;
+  height: 18px;
+  transform: rotate(180deg);
+}
+.world > .pop.more-menu .mm-back span {
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+  text-align: left;
+}
+@media (max-height: 779px) {
+  .world > .pop.more-menu {
+    --rowh: 40px;
+    --ic: 26px;
+    --icg: 15px;
+    --fs: 14px;
+    --fh: 10.5px;
+    --hh: 18px;
+  }
+}
+@media (max-height: 699px) {
+  .world > .pop.more-menu {
+    --rowh: 36px;
+    --ic: 24px;
+    --icg: 14px;
+    --hs: none;
+    --hh: 17px;
+  }
+}
+@media (max-height: 599px) {
+  .world > .pop.more-menu {
+    --rowh: 32px;
+    --ic: 22px;
+    --icg: 13px;
+    --fs: 13.5px;
+    --hh: 16px;
+  }
+}
+
 /* hearts and comments under a board note */
 .bs {
   margin-top: 8px;
