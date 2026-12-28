@@ -121,11 +121,20 @@ it('takes a forgotten person out of the description of a card made for them', as
     );
   expect((await descriptions())[0]!.descr).toContain('ผู้รับผิดชอบ: แพรว');
 
+  // a copy of the card carries the record with it
+  const sent = await ca.next('mt', (m) => !!m.meet.todo[0]?.card);
+  ca.send({ t: 'tk.card.copy', id: sent.meet.todo[0]!.card! });
+  await ca.next('tk.card', (m) => m.card.id !== sent.meet.todo[0]!.card);
+  expect((await descriptions()).filter((c) => c.descr.includes('แพรว'))).toHaveLength(2);
+
   const res = await api(`/api/houses/${house}/forget-me`, { body: {}, cookie: b.cookie });
   expect(res.status).toBe(200);
-  const [card] = await descriptions();
-  expect(card!.descr).not.toContain('แพรว');
-  expect(card!.descr).toContain('จากห้องประชุม');
+  const cards = await descriptions();
+  expect(cards).toHaveLength(2);
+  for (const card of cards) {
+    expect(card.descr).not.toContain('แพรว');
+    expect(card.descr).toContain('จากห้องประชุม');
+  }
   expect(a.uid).not.toBe(b.uid);
   cb.ws.close();
 });

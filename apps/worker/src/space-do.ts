@@ -7205,10 +7205,12 @@ export class SpaceDO extends DurableObject<Env> {
     this.send(ws, this.zoned({ v: 1, t: 'mt.links', links }, zone));
   }
 
-  /** The one member (or former member still on the list) with this name, if there is exactly one. */
-  private memberNamed(name: string): string | undefined {
-    const rows = this.sql.exec<{ uid: string }>('SELECT uid FROM members WHERE name = ?', name).toArray();
-    return rows.length === 1 ? rows[0]!.uid : undefined;
+  /** Every member on the list with this name. */
+  private membersNamed(name: string): string[] {
+    return this.sql
+      .exec<{ uid: string }>('SELECT uid FROM members WHERE name = ?', name)
+      .toArray()
+      .map((r) => r.uid);
   }
 
   /** `mt.send`: the chosen action items become cards. One already sent (and its card still there) is left alone. */
@@ -7231,8 +7233,9 @@ export class SpaceDO extends DurableObject<Env> {
             if (who || !i.who) return [who, lines.join('\n')];
             const line = `ผู้รับผิดชอบ: ${i.who}`;
             // a member's name is remembered with the card, so that "forget me" can take it out
-            const named = i.assignee ?? this.memberNamed(i.who);
-            return [null, [line, ...lines].join('\n'), named ? { uid: named, line } : undefined];
+            // namesakes are all recorded: the line goes when any one of them asks
+            const uids = i.assignee ? [i.assignee] : this.membersNamed(i.who);
+            return [null, [line, ...lines].join('\n'), { uids, line }];
           },
         })),
         (cards) => {
