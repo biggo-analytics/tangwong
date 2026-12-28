@@ -12,6 +12,9 @@ export const DOG_WALK_MS = 10 * 60_000;
 export const CARE_WAIT_MS = 10_000;
 export const PARTY_WAIT_MS = 2_000;
 export const MAX_PRODUCE = 99;
+/** The arcade cabinet's round (ms) and the most points one round can plausibly give (the house cannot watch the round, so it caps). */
+export const ARCADE_MS = 20_000;
+export const ARCADE_MAX = 300;
 export type Crop = (typeof CROPS)[number];
 export type Weather = (typeof WEATHERS)[number];
 export type Festival = (typeof FESTIVALS)[number];
@@ -30,6 +33,10 @@ export const LifeActionSchema = v.variant('kind', [
   v.strictObject({ kind: v.literal('weather'), weather: v.picklist(WEATHERS) }),
   v.strictObject({ kind: v.literal('festival'), festival: v.picklist(FESTIVALS) }),
   v.strictObject({ kind: v.literal('celebrate'), festival: v.picklist(['songkran', 'krathong', 'newyear']) }),
+  v.strictObject({
+    kind: v.literal('arcade'),
+    score: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(ARCADE_MAX)),
+  }),
   v.strictObject({ kind: v.literal('outfit'), slot: v.picklist(OUTFIT_SLOTS), look: v.nullable(LookSchema) }),
 ]);
 export type LifeAction = v.InferOutput<typeof LifeActionSchema>;
@@ -43,6 +50,8 @@ export interface LifeState {
   festival: Festival;
   party: { count: number; at: number };
   closets: Record<string, Outfits>;
+  /** The cabinet's best round of the house (missing in houses made before it existed). */
+  arcade?: { score: number; uid: string; at: number } | null;
 }
 export interface LifeView extends Omit<LifeState, 'closets'> {
   outfits: Outfits;
@@ -57,6 +66,7 @@ export function initialLife(): LifeState {
     festival: 'off',
     party: { count: 0, at: 0 },
     closets: {},
+    arcade: null,
   };
 }
 
@@ -115,6 +125,12 @@ export function applyLife(state: LifeState, a: LifeAction, ctx: ActivityContext)
       if (state.festival !== a.festival) return 'บ้านเปลี่ยนเทศกาลแล้ว';
       if (state.party.at && now - state.party.at < PARTY_WAIT_MS) return 'รอให้เพื่อนเล่นจบก่อนนะ';
       return { ...state, party: { count: state.party.count + 1, at: now } };
+    case 'arcade': {
+      // only a better round counts
+      const best = state.arcade;
+      if (a.score <= (best?.score ?? 0)) return state;
+      return { ...state, arcade: { score: a.score, uid, at: now } };
+    }
     case 'outfit': {
       const closets = { ...state.closets };
       const mine = { ...closets[uid] };
@@ -139,5 +155,5 @@ export function viewLife({ closets, ...shared }: LifeState, uid: string, now: nu
 export function eraseLife(state: LifeState, uid: string): LifeState {
   const { [uid]: _removed, ...closets } = state.closets;
   const dog = state.dog.walk?.uid === uid ? { ...state.dog, walk: null } : state.dog;
-  return { ...state, dog, closets };
+  return { ...state, dog, closets, arcade: state.arcade?.uid === uid ? null : (state.arcade ?? null) };
 }

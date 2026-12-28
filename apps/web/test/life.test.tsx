@@ -125,6 +125,39 @@ it('renders pet care controls and lets a second gardener tend a planted plot', a
   expect(world.setPose).toHaveBeenLastCalledWith('harvest');
 });
 
+it('plays a cabinet round: sparks to tap for 20 seconds, and only a better round than the house record is sent', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(Math, 'random').mockReturnValue(0);
+  await show('arcade');
+  expect(root.textContent).toContain('ยังไม่มีคะแนนสูงสุดของบ้าน');
+  await click('เริ่มเล่น');
+  const hole = () => root.querySelectorAll<HTMLButtonElement>('.arcade button')[0]!;
+  for (let i = 0; i < 3; i++) {
+    await act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(hole().getAttribute('aria-label')).toBe('ประกายไฟ');
+    await act(() => {
+      hole().dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    expect(hole().getAttribute('aria-label')).toBe('ช่องว่าง');
+  }
+  await act(() => {
+    vi.advanceTimersByTime(20_000);
+  });
+  expect(root.textContent).toContain('ได้ 3 คะแนน');
+  expect(house.send).toHaveBeenLastCalledWith({ t: 'life', action: { kind: 'arcade', score: 3 } });
+  // against a record of 5 the next round of 3 is not sent
+  await update({ arcade: { score: 5, uid: 'me', at: 1 } });
+  (house.send as ReturnType<typeof vi.fn>).mockClear();
+  await click('เล่นอีกครั้ง');
+  await act(() => {
+    vi.advanceTimersByTime(21_000);
+  });
+  expect(house.send).not.toHaveBeenCalled();
+  expect(root.textContent).toContain('คะแนนสูงสุดของบ้าน 5');
+});
+
 it('makes shared conditions visible, permits a local opt-out, and never replays an old event', async () => {
   await show('weather');
   expect(root.querySelector('.life-scene')).toBeNull();

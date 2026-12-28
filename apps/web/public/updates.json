@@ -1,5 +1,15 @@
 [
   {
+    "id": "arcade-cabinet",
+    "day": null,
+    "kind": "new",
+    "th": ["ตู้เกม เกมสั้น 20 วินาที", "แตะประกายไฟให้ทัน 20 วินาที ได้คะแนนสูงสุดของบ้านขึ้นป้าย เปิดได้จากเมนูกิจกรรม หมวดบ้าน"],
+    "en": [
+      "Arcade cabinet: a 20-second game",
+      "Tap the sparks in time for 20 seconds and the house record shows for everyone. Open it from the activities menu, house section."
+    ]
+  },
+  {
     "id": "farm-poses-in-use",
     "day": null,
     "kind": "new",

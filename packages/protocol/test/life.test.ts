@@ -2,6 +2,7 @@ import * as v from 'valibot';
 import { expect, it } from 'vitest';
 import {
   type ActivityContext,
+  ARCADE_MAX,
   applyLife,
   CARE_WAIT_MS,
   DEFAULT_LOOK,
@@ -144,4 +145,26 @@ it('never broadcasts another member’s outfits and allows deletion even at the 
   const large = { ...saved, closets: { ...saved.closets, ['x'.repeat(480 * 1024)]: {} } };
   expect(() => act(large, outfit, friend)).toThrow();
   expect(act(large, { ...outfit, look: null }).closets.me).toBeUndefined();
+});
+
+it('keeps the best arcade round of the house, rejects scores out of range and forgets an erased player', () => {
+  const ok = (a: unknown) => v.safeParse(SpaceClientSchema, { v: 1, t: 'life', action: a }).success;
+  expect(ok({ kind: 'arcade', score: 0 })).toBe(true);
+  expect(ok({ kind: 'arcade', score: ARCADE_MAX })).toBe(true);
+  expect(ok({ kind: 'arcade', score: ARCADE_MAX + 1 })).toBe(false);
+  expect(ok({ kind: 'arcade', score: -1 })).toBe(false);
+  expect(ok({ kind: 'arcade', score: 1.5 })).toBe(false);
+  const first = applyLife(initialLife(), { kind: 'arcade', score: 40 }, ctx) as LifeState;
+  expect(first.arcade).toEqual({ score: 40, uid: 'me', at: now });
+  // a lower or equal round changes nothing; a better one from another player takes the record
+  expect(applyLife(first, { kind: 'arcade', score: 40 }, { ...ctx, uid: 'amy' })).toBe(first);
+  expect(applyLife(first, { kind: 'arcade', score: 12 }, ctx)).toBe(first);
+  const better = applyLife(first, { kind: 'arcade', score: 41 }, { ...ctx, uid: 'amy', now: now + 5 }) as LifeState;
+  expect(better.arcade).toEqual({ score: 41, uid: 'amy', at: now + 5 });
+  // a house saved before the cabinet had no record
+  const { arcade: _none, ...old } = initialLife();
+  expect((applyLife(old as LifeState, { kind: 'arcade', score: 3 }, ctx) as LifeState).arcade?.score).toBe(3);
+  expect(eraseLife(better, 'amy').arcade).toBeNull();
+  expect(eraseLife(better, 'me').arcade).toEqual(better.arcade);
+  expect(eraseLife(old as LifeState, 'me').arcade).toBeNull();
 });

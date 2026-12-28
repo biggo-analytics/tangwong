@@ -39,6 +39,19 @@ it('checks roles for shared weather and festival, while everyone can celebrate a
   expect(late.life?.weather).toBe('rain');
 });
 
+it('shares the best arcade round with everyone and a late joiner, and refuses a score out of range', async () => {
+  const { a, b, ca, cb, open } = await pair();
+  cb.send({ t: 'life', action: { kind: 'arcade', score: 9999 } });
+  expect((await cb.next('error')).code).toBe('bad_message');
+  cb.send({ t: 'life', action: { kind: 'arcade', score: 12 } });
+  expect((await ca.next('life.view', (m) => m.view.arcade?.score === 12)).view.arcade?.uid).toBe(b.uid);
+  // a worse round changes nothing; a better one takes the record
+  ca.send({ t: 'life', action: { kind: 'arcade', score: 7 } });
+  ca.send({ t: 'life', action: { kind: 'arcade', score: 30 } });
+  expect((await cb.next('life.view', (m) => m.view.arcade?.score === 30)).view.arcade?.uid).toBe(a.uid);
+  expect((await (await open(b.cookie)).next('welcome')).life?.arcade?.score).toBe(30);
+});
+
 it.each(['forget-me', 'leave', 'kick'])(
   'keeps outfits private and erases the walker and saved outfits on %s',
   async (action) => {
