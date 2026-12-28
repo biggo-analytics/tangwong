@@ -38,10 +38,21 @@ const land: Layout = {
 const at = (id: string, x = 60, y = 2, layout = land, decor: { x: number; y: number }[] = []) =>
   checkPrefab(layout, decor, { t: 'room.prefab', prefab: id, x, y }, MAX_DECOR);
 
+/** The floor inside a door, `depth` tiles deep from the wall the door is in, px from the footprint's corner. */
+const inside = (p: { w: number; h: number }, door: TileRect, depth: number) => {
+  const floor = roomFloor(prefabRect(p as never, 0, 0));
+  const along = { x: door.x * TILE, w: door.w * TILE };
+  const across = { y: door.y * TILE, h: door.h * TILE };
+  if (door.x === 0) return { x: floor.x * TILE, w: depth * TILE, ...across };
+  if (door.x === p.w - 1) return { x: (floor.x + floor.w - depth) * TILE, w: depth * TILE, ...across };
+  if (door.y === 0) return { ...along, y: floor.y * TILE, h: depth * TILE };
+  return { ...along, y: (floor.y + floor.h - depth) * TILE, h: depth * TILE };
+};
+
 describe('prefab templates', () => {
   it('has the seven templates with the mockup sizes', () => {
     // (the compact-c mockup adds smaller variants named -c / -cl; the seven real templates come first)
-    const real = PREFABS.filter((p) => !/-cl?$/.test(p.id));
+    const real = PREFABS.filter((p) => !/-cl?$/.test(p.id) && !p.id.startsWith('farm-'));
     expect(real.map((p) => p.id)).toEqual([
       'office-8',
       'private-work',
@@ -110,13 +121,19 @@ describe('prefab templates', () => {
             expect(hit(foot(solid[i]!), foot(solid[j]!)), `${solid[i]!.item} vs ${solid[j]!.item}`).toBe(false);
         // a piece that stands on another really has one under it: same foot line (a monitor on a desk), or inside its
         // picture (a plate on a table: it is drawn over the table through TOP_BIAS)
+        // (two of the same table side by side make one long table: a piece may rest across the join)
+        const right = (o: (typeof p.pieces)[number]): number => {
+          const next = p.pieces.find((n) => n.item === o.item && n.dy === o.dy && n.dx === o.dx + o.w);
+          return next ? right(next) : o.dx + o.w;
+        };
         for (const q of p.pieces.filter((o) => o.on)) {
           const under = p.pieces.find(
             (o) =>
               !o.on &&
               o.kind === 'stand' &&
               q.dx >= o.dx &&
-              q.dx + q.w <= o.dx + o.w + 1 &&
+              q.dx < o.dx + o.w &&
+              q.dx + q.w <= right(o) + 1 &&
               (o.dy === q.dy || (q.dy > o.dy - o.h && q.dy <= o.dy)),
           );
           expect(under, q.item).toBeTruthy();
@@ -125,13 +142,15 @@ describe('prefab templates', () => {
       });
 
       it('keeps a clear lane of two tiles inside every door: nothing stands on it or in front of it', () => {
-        const rect = roomFloor(prefabRect(p, 0, 0));
         for (const door of p.doors) {
           // the whole picture of every standing piece (not just its foot): the lane is as wide as the door and
-          // two tiles deep, from the door into the room
-          const lane = { x: door.x * TILE, y: (rect.y + rect.h) * TILE - 2 * TILE, w: door.w * TILE, h: 2 * TILE };
+          // two tiles deep, from the door into the room. Behind a door in a side wall: one tile, and the feet only
+          // (the leaves of a plant that stands below the door may reach up into it)
+          const side = door.x === 0 || door.x === p.w - 1;
+          const lane = inside(p, door, side ? 1 : 2);
           for (const q of p.pieces.filter((o) => o.kind === 'stand')) {
-            const box = { x: q.dx, y: q.dy - q.h, w: q.w, h: q.h };
+            const tall = side ? Math.min(6, q.h) : q.h;
+            const box = { x: q.dx, y: q.dy - tall, w: q.w, h: tall };
             const inside =
               box.x < lane.x + lane.w && box.x + box.w > lane.x && box.y < lane.y + lane.h && box.y + box.h > lane.y;
             expect(inside, `${p.id}: ${q.item} stands in the lane of the door`).toBe(false);
@@ -140,10 +159,9 @@ describe('prefab templates', () => {
       });
 
       it('leaves the doorway and the walls free', () => {
-        const rect = roomFloor(prefabRect(p, 0, 0));
         for (const door of p.doors) {
-          // the two floor tiles in front of the door stay clear of solid feet
-          const gap = { x: door.x * TILE, y: (rect.y + rect.h - 1) * TILE, w: door.w * TILE, h: TILE };
+          // the floor tiles in front of the door stay clear of solid feet
+          const gap = inside(p, door, 1);
           for (const q of p.pieces.filter((o) => o.kind === 'stand')) {
             const f = { x: q.dx, y: q.dy - Math.min(6, q.h), w: q.w, h: Math.min(6, q.h) };
             const inside = f.x < gap.x + gap.w && f.x + f.w > gap.x && f.y < gap.y + gap.h && f.y + f.h > gap.y;

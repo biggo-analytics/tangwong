@@ -153,6 +153,19 @@
     ]
   },
   {
+    "id": "farmhouse-theme",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ธีมบ้านไร่: ห้องพร้อมใช้ 6 แบบ และสร้างทั้งบ้าน",
+      "เลือก สร้างห้อง แล้ว ห้องพร้อมใช้ จะมีห้องนั่งเล่น ครัว ห้องน้ำ ห้องทำงาน ห้องประชุม และห้องส่วนตัวแบบบ้านไร่ บ้านรุ่นใหม่เลือกแผน บ้านไร่ เพื่อสร้างทั้งหกห้องพร้อมทางเดินและลานหน้าบ้านใต้บ้านเดิมได้ในครั้งเดียว"
+    ],
+    "en": [
+      "Farmhouse theme: six ready-made rooms and a whole house",
+      "In Build room, Ready-made rooms now has a farmhouse living room, kitchen, bathroom, office, meeting room and private room. Newer houses can also pick the farmhouse plan to add all six, hallways and a front yard below the house."
+    ]
+  },
+  {
     "id": "more-menu-fits-screen",
     "day": null,
     "kind": "improved",
