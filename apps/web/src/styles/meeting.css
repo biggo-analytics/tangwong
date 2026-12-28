@@ -1321,8 +1321,7 @@
 .ht-menu button:hover {
   background: rgb(var(--m-wash) / 7%);
 }
-.ht-menu .ht-end,
-.ht-menu .ht-end.armed {
+.ht-menu .ht-end {
   color: var(--m-bad);
 }
 .ht-menu .pxi {

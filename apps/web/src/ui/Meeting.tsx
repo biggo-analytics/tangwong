@@ -1172,16 +1172,18 @@ function HudTurn(props: {
             ข้าม{turn.name}ไปก่อน
           </button>
           {!last && (
-            <ConfirmButton
+            <button
+              type="button"
+              role="menuitem"
               class="ht-end"
-              icon="door"
-              label="จบสแตนด์อัปเลย"
-              confirm="กดอีกครั้งเพื่อจบ"
-              onConfirm={() => {
+              onClick={() => {
                 setMenu(false);
                 house.send({ t: 'mt.end' });
               }}
-            />
+            >
+              <Icon name="door" />
+              จบสแตนด์อัปเลย
+            </button>
           )}
         </div>
       )}

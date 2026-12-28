@@ -54,13 +54,13 @@ test('the folded panel keeps the speaker strip, and the next person is one tap a
   // the last turn has no “end” in the menu
   await strip.getByRole('button', { name: 'ตัวเลือกเพิ่ม' }).click();
   await expect(hudA.getByRole('menuitem', { name: 'ข้ามแพรวไปก่อน' })).toBeVisible();
-  await expect(hudA.getByRole('button', { name: /จบสแตนด์อัปเลย/ })).toHaveCount(0);
+  await expect(hudA.getByRole('menuitem', { name: /จบสแตนด์อัปเลย/ })).toHaveCount(0);
   await a.keyboard.press('Escape');
   await expect(hudA.getByRole('menu')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
-test('the ⋯ menu skips the speaker, ends the round after a second press, and closes by Escape or a press outside', async ({
+test('the ⋯ menu skips the speaker, offers ending the round, and closes by Escape or a press outside', async ({
   browser,
 }) => {
   const errors: string[] = [];
@@ -71,7 +71,7 @@ test('the ⋯ menu skips the speaker, ends the round after a second press, and c
   await strip.getByRole('button', { name: 'ตัวเลือกเพิ่ม' }).click();
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: 'ข้ามต้นไปก่อน' })).toBeVisible();
-  await expect(menu.getByRole('button', { name: 'จบสแตนด์อัปเลย' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'จบสแตนด์อัปเลย' })).toBeVisible();
   await a.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await expect(hudA).toBeVisible();
@@ -93,13 +93,11 @@ test('the ⋯ menu skips the speaker, ends the round after a second press, and c
   void b;
 });
 
-test('ending the round from the ⋯ menu needs a second press', async ({ browser }) => {
+test('ending the round from the ⋯ menu takes one press', async ({ browser }) => {
   const errors: string[] = [];
   const { hudA, hudB, strip } = await foldedStandup(browser, errors);
   await strip.getByRole('button', { name: 'ตัวเลือกเพิ่ม' }).click();
-  await hudA.getByRole('button', { name: 'จบสแตนด์อัปเลย' }).click();
-  await expect(strip).toBeVisible();
-  await hudA.getByRole('button', { name: 'กดอีกครั้งเพื่อจบ' }).click();
+  await hudA.getByRole('menuitem', { name: 'จบสแตนด์อัปเลย' }).click();
   await expect(strip).toHaveCount(0);
   await expect(hudB.locator('.su-now')).toHaveCount(0);
   expect(errors).toEqual([]);
