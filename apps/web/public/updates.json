@@ -1,5 +1,18 @@
 [
   {
+    "id": "one-layer-south-wall",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ผนังด้านล่างของห้องเป็นผนังชั้นเดียว",
+      "ผนังด้านล่างของห้องเคยดูเหมือนมีสองชั้นซ้อนกัน ตอนนี้มีแถบขอบบนแถบเดียว แล้วต่อเป็นผนังผืนเดียวลงมาจนสุด"
+    ],
+    "en": [
+      "The bottom wall of a room is now one wall",
+      "The wall along the bottom of a room looked like two walls stacked. It now has a single top edge and runs down as one wall."
+    ]
+  },
+  {
     "id": "my-account-window",
     "day": null,
     "kind": "improved",
