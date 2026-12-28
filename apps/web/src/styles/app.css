@@ -4942,10 +4942,15 @@ a.btn {
   flex: 1;
   min-height: 0;
   display: grid;
+  /* One track exactly as big as the free area: with an auto track a large picture stretched it past the window. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   padding: 0 56px 16px;
+  overflow: hidden;
 }
 .imgv-stage img {
+  min-width: 0;
+  min-height: 0;
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;

@@ -13,6 +13,19 @@
     ]
   },
   {
+    "id": "image-viewer-fit",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "รูปในหน้าต่างดูรูปพอดีจอเสมอ",
+      "รูปใหญ่ในแชทเคยล้นขอบจอจนส่วนล่างถูกตัด ตอนนี้รูปถูกย่อให้พอดีพื้นที่ใต้แถบบนทั้งบนเดสก์ท็อปและมือถือ รูปแนวตั้งและแนวนอนไม่ถูกตัด และรูปเล็กไม่ถูกขยายเกินขนาดจริง"
+    ],
+    "en": [
+      "Pictures in the viewer always fit the screen",
+      "Large pictures from the chat used to run past the edge of the window and lose their bottom part. They are now scaled down to fit the space under the top bar on desktop and phone, tall and wide pictures are not cropped, and small ones are not enlarged beyond their real size."
+    ]
+  },
+  {
     "id": "open-tab-chat-notice",
     "day": null,
     "kind": "fixed",
