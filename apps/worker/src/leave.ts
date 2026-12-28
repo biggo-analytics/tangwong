@@ -236,7 +236,7 @@ export class LeaveForms {
     // A missing mark fails closed (the permission is required).
     const owner = this.h.ownerUid();
     const now = lists.map((l, i) =>
-      l.filter((u) => this.h.member(u) && (need[i] === false ? u === owner : this.h.perms(u).has('leave.approve'))),
+      need[i] === false ? [owner] : l.filter((u) => this.h.member(u) && this.h.perms(u).has('leave.approve')),
     );
     // a step nobody is left in (a head who lost the permission or left) is passed over; after the last, the owner
     let step = r.step;
@@ -441,7 +441,12 @@ export class LeaveForms {
       this.h.subscribe(ws);
       return this.h.send(ws, { v: 1, t: 'lv.state', state: this.state(uid) });
     }
-    if (a.op === 'badge') return this.h.send(ws, this.badge(uid));
+    if (a.op === 'badge') {
+      // the bell reads the notices too, and follows them from now on
+      this.h.subscribe(ws);
+      this.h.send(ws, this.badge(uid));
+      return this.h.send(ws, this.notices(uid));
+    }
     if (a.op === 'read') {
       this.sql.exec('UPDATE lv_notice SET read = 1 WHERE uid = ?', uid);
       this.h.send(ws, this.notices(uid));

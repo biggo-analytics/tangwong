@@ -448,7 +448,9 @@ export class HouseSession {
     const allowed = new Set(this.channels.value.map((c) => c.id));
     return this.notices.value.filter((n) => n.target?.k !== 'conv' || !n.target.ch || allowed.has(n.target.ch));
   });
-  readonly unseen = computed(() => unreadCount(this.visibleNotices.value) + this.tasks.notices.value.unread);
+  readonly unseen = computed(
+    () => unreadCount(this.visibleNotices.value) + this.tasks.notices.value.unread + this.lvNotices.value.unread,
+  );
   /** Rooms left on their default put their messages in the bell too (a choice in the bell's settings). */
   readonly roomNotices = signal(readRoomNotices());
   readonly strokeRev = signal(0);
@@ -488,7 +490,7 @@ export class HouseSession {
   /** Leave requests (ADR 0043): my view once the form was opened, and the entry button's small facts. */
   readonly lv = signal<LvState | null>(null);
   readonly lvBadge = signal<{ on: boolean; wait: number; news: number }>({ on: false, wait: 0, news: 0 });
-  readonly lvNotices = signal<LvNotice[]>([]);
+  readonly lvNotices = signal<{ items: LvNotice[]; unread: number }>({ items: [], unread: 0 });
   /** The newest refusal of a leave action (`n` makes the same code count again). */
   readonly lvError = signal<{ code: string; n: number } | null>(null);
   /** The chat rooms each meeting room shows GitHub cards from (ADR 0040). */
@@ -1332,7 +1334,7 @@ export class HouseSession {
         this.lvBadge.value = m;
         return;
       case 'lv.notices':
-        this.lvNotices.value = m.items;
+        this.lvNotices.value = m;
         return;
       case 'lv.card': {
         // a leave card of a chat room is replaced in place where it already is

@@ -3554,6 +3554,7 @@ function HouseShell({ view }: { view: HouseView }) {
             house={house}
             onClose={() => (pop.value = null)}
             onGo={goNotice}
+            onLeave={() => (modal.value = 'leave')}
             nameOf={(uid) => members.value.find((m) => m.uid === uid)?.name}
             away={
               awayCard.value?.house === house.id

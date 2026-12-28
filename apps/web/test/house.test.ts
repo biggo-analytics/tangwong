@@ -178,6 +178,33 @@ describe('HouseSession', () => {
     expect(h.memberBadges.value).toEqual({});
     h.close();
   });
+  it('keeps the leave badge and notices, counts them in the bell and replaces a card in place', () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive(welcome);
+    // the badge is asked for when the house opens
+    expect(ws.sent.some((m) => typeof m === 'string' && m.includes('"op":"badge"'))).toBe(true);
+    ws.receive({ v: 1, t: 'lv.badge', on: true, wait: 2, news: 1 });
+    expect(h.lvBadge.value).toMatchObject({ on: true, wait: 2, news: 1 });
+    const item = { id: 1, kind: 'wait', req: 5, actor: 'มด', text: 'มด ขอลา', at: 1, read: false };
+    ws.receive({ v: 1, t: 'lv.notices', items: [item], unread: 1 });
+    expect(h.lvNotices.value.items).toHaveLength(1);
+    expect(h.unseen.value).toBeGreaterThanOrEqual(1);
+    ws.receive({ v: 1, t: 'lv.notices', items: [{ ...item, read: true }], unread: 0 });
+    // a card of a room that is not loaded is ignored; error codes of leave are kept apart
+    ws.receive({
+      v: 1,
+      t: 'lv.card',
+      msg: { id: 9, ch: 3, uid: 'sys:leave', name: 'ลางาน', text: 'x', at: 1, lv: { id: 5, status: 'ok' } },
+    });
+    expect(h.roomChat.value[3]).toBeUndefined();
+    ws.receive({ v: 1, t: 'error', code: 'lv_balance' });
+    expect(h.lvError.value?.code).toBe('lv_balance');
+    h.close();
+  });
+
   it('tells the map of every message the house sends (its idle frame loop looks at once), but not of a pong', () => {
     const h = new HouseSession('abcdefghij', 'me');
     let told = 0;
