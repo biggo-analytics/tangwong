@@ -23,12 +23,21 @@ What the survey of the house found:
 
 ## Decision
 
-### Permission
+### Permissions
 
-One new house permission, **`forms` ("จัดการฟอร์ม")**, appended to `PERMS` (tier "ดูแล") and handled by the existing role
-system: the owner gives it to roles, `canGrant` and co-owner rules apply unchanged. It lets a person set leave types,
-approvers, leads and the card room. **It does not let them read anyone's requests.** The default helper role does not
-get it (`DEFAULT_ROLES` lists it out), and roles that already exist are not touched. Every member may ask for leave.
+Three new house permissions are appended to `PERMS` (tier "ดูแล") and handled by the existing role system: the owner
+gives them to roles, and `canGrant` and the co-owner rules apply unchanged. Roles that already exist do not get them, and
+the default helper role does not (`DEFAULT_ROLES` lists them out); only the owner has them from the start. Every member may
+ask for leave.
+
+| Permission  | Id              | Allows                                                                                                                                                                                                                                                                                                        |
+| ----------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| จัดการฟอร์ม   | `forms`         | set leave types, approval steps, leads and the card room. **Not** reading anyone's requests.                                                                                                                                                                                                                  |
+| อนุมัติการลา   | `leave.approve` | be named in an approval step. A `role` or `member` step may only name a role or person that holds this permission: the settings list only those, and the Worker checks again when saving and when a request is filed (a holder who lost it is skipped). A lead (`lv_leads`) and the owner approve without it. |
+| ดูการลาทั้งหมด | `leave.all`     | the "who is on leave" view of everyone in the house: dates, type, state. **Never reasons.**                                                                                                                                                                                                                   |
+
+The permission to approve is not the permission to see: "waiting for approval" shows only requests that list the person
+in the stored approvers.
 
 ### Who is the team lead
 
@@ -71,14 +80,18 @@ requests cannot together go over. Limits: 500 requests a person a year, 20 leave
 
 ### Who sees what
 
-| Person                                          | Sees                                                                          |
-| ----------------------------------------------- | ----------------------------------------------------------------------------- |
-| the requester                                   | their own requests, with reason, state and note                               |
-| an approver of a request (from the stored list) | that request with the reason, and the balance of that person for that type    |
-| a lead or approver, "ใครลาบ้าง"                  | dates, type and days of the people whose request they approve; **no reasons** |
-| a person with `forms`                           | the settings only: types, steps, leads, room. **No requests.**                |
-| the owner                                       | requests only where they are an approver (as step `owner`), like anyone else  |
-| readers of the card room                        | name, type, dates and state; **never the reason**                             |
+One pure function in `packages/protocol`, `leaveView(request, viewer)`, answers `full` (reason included), `summary` (no
+reason) or `none`. Both the Worker and the client use it, and a new rule (such as another permission) is one more line there.
+
+| Person                                          | Sees                                                                                |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------- |
+| the requester                                   | their own requests, with reason, state and note (`full`)                            |
+| an approver of a request (from the stored list) | that request with the reason, and the balance of that person for that type (`full`) |
+| a lead or approver, "who is on leave"           | dates, type and days of the people whose request they approve (`summary`)           |
+| a person with `leave.all`                       | the same for everyone in the house (`summary`)                                      |
+| a person with `forms`                           | the settings only: types, steps, leads, room. **No requests.**                      |
+| the owner                                       | requests only where they are an approver (as step `owner`), like anyone else        |
+| readers of the card room                        | name, type, dates and state; **never the reason**                                   |
 
 Choosing the room is the admin's call: the room's readers learn who is on leave. A private room is the way to limit that,
 and the setting says so. Every handler checks in the Durable Object; an id in a message never grants a view.
@@ -120,4 +133,4 @@ mockup: ขอลา, คำขอของฉัน, รออนุมัต�
 Houses that never use the form pay for three empty tables. The lead table is a new thing to keep up to date by hand
 until a team feature exists. Keeping reasons from the card room and from the "who is on leave" view means a lead has to
 open the request to read why. A house owner who is not in the chain cannot read requests; they add themselves as the
-`owner` step if they want to.
+`owner` step if they want to. Ten permissions become thirteen, so the role editor grows by three rows.
