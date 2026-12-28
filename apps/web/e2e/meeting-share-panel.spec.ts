@@ -12,7 +12,7 @@ async function shareInRoom(browser: Parameters<typeof twoInHouse>[0], size: { wi
   await a.getByRole('button', { name: 'แชร์จอ', exact: true }).click();
   await b.setViewportSize(size);
   await expect(b.getByRole('region', { name: 'ห้องประชุม (ในห้อง)' })).toBeVisible();
-  return { b, errors };
+  return { a, b, errors };
 }
 
 const playing = (p: Page, name: string) =>
@@ -45,5 +45,24 @@ test('a narrow window shows the shared screen as a tab of the meeting panel', as
   await expect
     .poll(() => b.locator('.hud-screen video').evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 60_000 })
     .toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+test('a wide window shows the camera box beside the open meeting panel, above the shared screen', async ({
+  browser,
+}) => {
+  const { a, b, errors } = await shareInRoom(browser, { width: 1200, height: 700 });
+  await a.getByRole('button', { name: 'กล้อง', exact: true }).click();
+  const cam = b.getByRole('region', { name: 'กล้องของ ต้น' });
+  const pip = b.getByRole('region', { name: 'จอของ ต้น' });
+  await expect(cam).toBeVisible({ timeout: 30_000 });
+  await expect(pip).toBeVisible();
+  const hud = (await b.locator('.meet-hud').boundingBox())!;
+  const c = (await cam.boundingBox())!;
+  const s = (await pip.boundingBox())!;
+  expect(c.x).toBeGreaterThanOrEqual(hud.x + hud.width);
+  // the two boxes stack without covering each other, and stay under the top buttons
+  expect(c.y).toBeGreaterThanOrEqual(66);
+  expect(c.y + c.height).toBeLessThanOrEqual(s.y);
   expect(errors).toEqual([]);
 });

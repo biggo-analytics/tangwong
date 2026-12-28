@@ -1491,6 +1491,17 @@
   .world:has(> .meet-hud.open) > .pip.big.drawing.mid:not(.camstage, .fs, .fit) {
     width: calc((100% - min(360px, 100% - 28px) - 42px) * 0.66);
   }
+  /* with a camera box above it the share picture keeps its small size, so the two stack under the top buttons */
+  .world:has(> .meet-hud.open):has(> .pip.camstage) > .pip:not(.camstage, .fs, .fit, .big) {
+    width: 300px;
+  }
+  /* the camera box too: beside the panel, stacked above the share picture by its own --lift */
+  .world:has(> .meet-hud.open) > .pip.camstage:not(.fs, .fit) {
+    left: calc(min(360px, 100% - 28px) + 28px);
+  }
+  .world:has(> .meet-hud.open) > .pip.camstage.big:not(.fs, .fit) {
+    width: min(900px, calc(100% - min(360px, 100% - 28px) - 42px));
+  }
   .hud-panel .meet-tabs.tabs .tab-screen {
     display: none;
   }
