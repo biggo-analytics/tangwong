@@ -44,6 +44,9 @@ export function pushCategory(key: string): number {
 /** Tags on queued messages also include the house id. */
 export const pushBit = (payload: PushPayload) => pushCategory(payload.tag.slice(payload.tag.indexOf(':') + 1));
 
+/** A call or invitation is stale after this long: a device that comes back later should not ring. */
+export const PUSH_TTL_CALL_S = 600;
+
 /** Batching: at most one push per person per conversation (sender or thread) in this window. See batchMessage. */
 export const PUSH_GAP_MS = 3 * 60_000;
 /** Pushes one house sends in one go (an alarm or a message). A free-plan Worker may make 50 requests per invocation. */

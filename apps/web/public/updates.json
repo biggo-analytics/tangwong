@@ -104,6 +104,19 @@
     ]
   },
   {
+    "id": "call-notices-push",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "โทรหาหรือเรียกก็แจ้งเตือนแม้พับแอป",
+      "ถ้าเปิดแจ้งเตือนไว้ การโทรหา เรียก เคาะประตู และคำชวน จะเด้งที่เครื่องแม้แท็บอยู่ข้างหลังหรือพับแอปแล้ว ถ้าผู้โทรวางสายก่อนจะเปลี่ยนเป็นสายที่ไม่ได้รับ"
+    ],
+    "en": [
+      "Calls and pokes reach you with the app folded away",
+      "With notifications on, calls, pokes, knocks and invitations show on your device even when the tab is behind or the app is folded. A call hung up first turns into a missed call."
+    ]
+  },
+  {
     "id": "notice-settings-always-shown",
     "day": null,
     "kind": "fixed",
