@@ -72,6 +72,7 @@ import { DecorUndoBar, MoveBar } from './DecorBars';
 import { DeskInbox, DeskNote } from './DeskNote';
 import { DeskCard, DeskEditPanel, DeskToolbar } from './Desks';
 import { DndBar } from './Dnd';
+import { FightButton } from './Fight';
 import { FxBadge } from './FxBadge';
 import { GameInviteLayer } from './GameInvite';
 import { GamesModal } from './Games';
@@ -2946,6 +2947,7 @@ function HouseShell({ view }: { view: HouseView }) {
               <Icon name="menu" />
             </button>
             <Joystick world={world} />
+            {display === 'map' && !decorOpen && !buildOpen && <FightButton world={world} />}
             {display === 'map' && world?.looking.value && !decorOpen && !buildOpen && world.deskEdit.value == null && (
               <button type="button" class="lookback px" onClick={() => world.endLook()}>
                 <Icon name="pin" />
