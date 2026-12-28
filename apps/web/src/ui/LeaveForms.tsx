@@ -852,7 +852,13 @@ export function LeaveForms(props: { house: HouseSession; members: Member[]; onCl
                   <HolPage house={house} st={st} onBack={() => setPage('')} onImport={() => setPage('holimp')} />
                 )}
                 {tab === 'rules' && st.can.forms && page === 'holimp' && (
-                  <HolImport house={house} st={st} onBack={() => setPage('hol')} onList={() => setPage('hol')} />
+                  <HolImport
+                    house={house}
+                    st={st}
+                    onBack={() => setPage('hol')}
+                    onList={() => setPage('hol')}
+                    onRules={() => setPage('')}
+                  />
                 )}
                 {tab === 'rules' && st.can.forms && page === 'adj' && (
                   <AdjPage house={house} st={st} members={members} onBack={() => setPage('')} />

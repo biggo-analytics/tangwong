@@ -23,7 +23,7 @@ import { Avatar, Card2, DatePick, day, days, MONTHS, Pick, Row, range, Stepper, 
 const be = (iso: string) => `${day(iso)} ${Number(iso.slice(0, 4)) + 543}`;
 const yearStart = (st: LvState): LvYearStart => st.cfg.yearStart ?? '01-01';
 /** The period a number names, as a person reads it: the Buddhist year (a fiscal year says where it begins). */
-const periodText = (p: number, ys: LvYearStart) => (ys === '10-01' ? `ต.ค. ${p + 543}–ก.ย. ${p + 544}` : `${p + 543}`);
+const periodText = (p: number, ys: LvYearStart) => `${ys === '10-01' ? p + 544 : p + 543}`;
 
 /** Hand a text to the person as a file: a temporary link in this page, never a server address. */
 function saveFile(name: string, text: string) {
@@ -38,7 +38,7 @@ function saveFile(name: string, text: string) {
 function Back(props: { to: string; onBack: () => void }) {
   return (
     <button type="button" class="lvback" onClick={props.onBack}>
-      <Icon name="back" /> {props.to}
+      <Icon name="chev" /> {props.to}
     </button>
   );
 }
@@ -79,13 +79,13 @@ export function YearPage({ house, st, onBack }: { house: HouseSession; st: LvSta
         ))}
       </div>
       <p class="lvcalc">
-        รอบนี้นับ {be(r.from)} ถึง {be(r.to)} วันลาเริ่มใหม่ทุก {ys === '10-01' ? '1 ต.ค.' : '1 ม.ค.'}
+        ปีนี้นับ {be(r.from)} ถึง {be(r.to)} วันลาเริ่มใหม่ทุก {ys === '10-01' ? '1 ต.ค.' : '1 ม.ค.'}
       </p>
       <h6>วันลาที่ใช้ไม่หมด</h6>
       <div class="nscard">
         <Switch
-          label="ยกไปรอบหน้า"
-          hint="วันที่เหลือเมื่อสิ้นรอบนับเพิ่มให้รอบถัดไป"
+          label="ยกไปปีหน้า"
+          hint="วันที่เหลือเมื่อสิ้นปีนับเพิ่มให้ปีถัดไป"
           on={carry !== null}
           onChange={(v) => setCarry(v ? 3 : null)}
         />
@@ -101,7 +101,7 @@ export function YearPage({ house, st, onBack }: { house: HouseSession; st: LvSta
           </Row>
         )}
       </div>
-      <p class="lvnote">เปลี่ยนแล้วใช้กับรอบที่นับต่อจากนี้ รอบที่ผ่านมาและคำขอที่ยื่นไปแล้วไม่เปลี่ยน ยกได้เฉพาะจากรอบก่อนหน้ารอบเดียว</p>
+      <p class="lvnote">เปลี่ยนปีเริ่มนับแล้ว ใช้กับปีถัดไป ปีที่ผ่านมาและคำขอที่ยื่นไปแล้วไม่เปลี่ยน ยกได้เฉพาะจากปีก่อนหน้าปีเดียว</p>
       <button
         type="button"
         class="btn primary lvsend"
@@ -125,7 +125,9 @@ export function HolPage(props: { house: HouseSession; st: LvState; onBack: () =>
     <>
       <Back to="กฎวันลา" onBack={props.onBack} />
       <h6>วันหยุดบริษัท</h6>
-      <p class="lvcalc">ลาคร่อมวันหยุดแล้ว ไม่นับวันหยุดเป็นวันลา วันหยุดที่เพิ่มใหม่ไม่เปลี่ยนคำขอที่ยื่นไปแล้ว</p>
+      <p class="lvcalc">
+        ลาคร่อมวันหยุดแล้ว ไม่นับวันหยุดเป็นวันลา เช่น ลา 13–15 เม.ย. หยุดสงกรานต์ 13–14 จะนับ 1 วัน วันหยุดที่เพิ่มใหม่ไม่เปลี่ยนคำขอที่ยื่นไปแล้ว
+      </p>
       <div class="nscard">
         {!list.length && (
           <p class="lvempty" role="status">
@@ -208,7 +210,13 @@ export function HolPage(props: { house: HouseSession; st: LvState; onBack: () =>
 const SAMPLE = 'วันที่,ชื่อ\r\n2027-01-01,วันขึ้นปีใหม่\r\n13/04/2570,วันสงกรานต์\r\n';
 const WHY = { date: 'อ่านไม่ได้', name: 'ไม่มีชื่อ', dup: 'ซ้ำในไฟล์' } as const;
 
-export function HolImport(props: { house: HouseSession; st: LvState; onBack: () => void; onList: () => void }) {
+export function HolImport(props: {
+  house: HouseSession;
+  st: LvState;
+  onBack: () => void;
+  onList: () => void;
+  onRules: () => void;
+}) {
   const { house, st } = props;
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
   const [mode, setMode] = useState<'skip' | 'update'>('skip');
@@ -223,6 +231,7 @@ export function HolImport(props: { house: HouseSession; st: LvState; onBack: () 
   const bad = rows.length - good.length;
   return (
     <>
+      <Back to="กฎวันลา" onBack={props.onRules} />
       <Back to="วันหยุดบริษัท" onBack={props.onList} />
       <h6>นำเข้าวันหยุดจาก CSV</h6>
       <p class="lvnote">
@@ -270,7 +279,7 @@ export function HolImport(props: { house: HouseSession; st: LvState; onBack: () 
                     <td>{r.line}</td>
                     <td>{r.day ? be(r.day) : 'อ่านไม่ได้'}</td>
                     <td>{r.name}</td>
-                    <td class={r.error ? 'bad' : ''}>
+                    <td class={r.error === 'dup' ? 'dup' : r.error ? 'bad' : have.has(r.day as string) ? 'dup' : 'ok'}>
                       {r.error
                         ? WHY[r.error]
                         : have.has(r.day as string)
@@ -285,7 +294,7 @@ export function HolImport(props: { house: HouseSession; st: LvState; onBack: () 
             </table>
           </div>
           <p class="lvcalc" role="status">
-            จะเพิ่ม {fresh.length} วัน · ซ้ำกับที่มี {same} · อ่านไม่ได้หรือซ้ำในไฟล์ {bad}
+            จะเพิ่ม {fresh.length} วัน · ซ้ำ {same} · อ่านไม่ได้ {bad} (แถวที่อ่านไม่ได้จะไม่ถูกนำเข้า)
             {parsed?.more ? ' · อ่านแค่ 200 แถวแรก' : ''}
           </p>
           <h6>ถ้าวันที่ซ้ำกับที่มีอยู่</h6>
@@ -326,14 +335,16 @@ export function AdjPage(props: { house: HouseSession; st: LvState; members: Memb
   const { house, st, members } = props;
   const [who, setWho] = useState<Member | null>(null);
   const period = st.year;
-  const ys = yearStart(st);
   const mine = (uid: string) => (st.adjusts ?? []).filter((a) => a.uid === uid && a.period === period);
-  if (who) return <AdjPerson house={house} st={st} who={who} period={period} onBack={() => setWho(null)} />;
+  if (who)
+    return (
+      <AdjPerson house={house} st={st} who={who} period={period} onBack={() => setWho(null)} onRules={props.onBack} />
+    );
   return (
     <>
       <Back to="กฎวันลา" onBack={props.onBack} />
-      <h6>ปรับวันลารายคน · รอบ {periodText(period, ys)}</h6>
-      <p class="lvnote">เพิ่มหรือลดวันลาของคนใดคนหนึ่งในรอบนี้ เช่น ให้พักร้อนเพิ่มตามอายุงาน คนนั้นเห็นการปรับและเหตุผลของตัวเอง</p>
+      <h6>ปรับวันลารายคน</h6>
+      <p class="lvnote">เพิ่มหรือลดวันลาของคนใดคนหนึ่งในปีนี้ เช่น ให้พักร้อนเพิ่มตามอายุงาน คนนั้นเห็นการปรับและเหตุผลของตัวเอง</p>
       <div class="nscard">
         {members.map((m) => {
           const a = mine(m.uid);
@@ -360,7 +371,14 @@ export function AdjPage(props: { house: HouseSession; st: LvState; members: Memb
   );
 }
 
-function AdjPerson(props: { house: HouseSession; st: LvState; who: Member; period: number; onBack: () => void }) {
+function AdjPerson(props: {
+  house: HouseSession;
+  st: LvState;
+  who: Member;
+  period: number;
+  onBack: () => void;
+  onRules: () => void;
+}) {
   const { house, st, who, period } = props;
   const have = (st.adjusts ?? []).filter((a) => a.uid === who.uid && a.period === period);
   const [vals, setVals] = useState<Record<number, number>>(
@@ -379,8 +397,9 @@ function AdjPerson(props: { house: HouseSession; st: LvState; who: Member; perio
   const changed = st.cfg.types.some((t) => (vals[t.id] ?? 0) !== (have.find((a) => a.type === t.id)?.days ?? 0));
   return (
     <>
+      <Back to="กฎวันลา" onBack={props.onRules} />
       <Back to="ปรับวันลารายคน" onBack={props.onBack} />
-      <h6>{who.name} · รอบนี้</h6>
+      <h6>{who.name} · ปีนี้</h6>
       {st.cfg.types.map((t) => (
         <Card2 key={t.id}>
           <Row label={t.name} hint={hint(t)}>
@@ -486,8 +505,8 @@ export function CsvPage(props: {
         <Row label="ช่วงเวลา" icon="calendar">
           <Pick
             label="ช่วงเวลา"
-            value={`รอบ ${periodText(period, ys)}`}
-            items={periods.map((p) => ({ id: String(p), text: `รอบ ${periodText(p, ys)}`, on: p === period }))}
+            value={`ปี ${periodText(period, ys)}`}
+            items={periods.map((p) => ({ id: String(p), text: `ปี ${periodText(p, ys)}`, on: p === period }))}
             onPick={(id) => setPeriod(Number(id))}
           />
         </Row>
@@ -598,7 +617,7 @@ export function Away({ house, st, members }: { house: HouseSession; st: LvState;
       <>
         <Back to="ใครลาบ้าง" onBack={() => setPerson(null)} />
         <h6>
-          {p?.name ?? members.find((m) => m.uid === person)?.name ?? 'อดีตสมาชิก'} · รอบ{' '}
+          {p?.name ?? members.find((m) => m.uid === person)?.name ?? 'อดีตสมาชิก'} · ปี{' '}
           {periodText(lvPeriod(from, ys), ys)}
         </h6>
         <div class="lvbal">
@@ -617,7 +636,7 @@ export function Away({ house, st, members }: { house: HouseSession; st: LvState;
           })}
         </div>
         {!ready && <p class="lvempty">กำลังโหลด</p>}
-        {ready && !p && <p class="lvempty">ยังไม่เคยลาในรอบนี้</p>}
+        {ready && !p && <p class="lvempty">ยังไม่เคยลาในปีนี้</p>}
         {[...byMonth.entries()].map(([m, items]) => (
           <Card2 key={m} title={`${MONTHS[Number(m.slice(5)) - 1]} ${Number(m.slice(0, 4)) + 543}`}>
             {items.map((i) => (
@@ -678,7 +697,7 @@ export function Away({ house, st, members }: { house: HouseSession; st: LvState;
               </button>
             ))}
           </div>
-          <p class="lvnote">กดชื่อเพื่อดูประวัติการลาทั้งรอบ แยกรายเดือน ไม่แสดงเหตุผล</p>
+          <p class="lvnote">กดชื่อเพื่อดูประวัติการลาทั้งปี แยกรายเดือน ไม่แสดงเหตุผล</p>
         </>
       )}
       {st.can.all && (

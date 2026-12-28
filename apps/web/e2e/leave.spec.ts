@@ -89,7 +89,7 @@ test('the owner imports holidays from a CSV, sets the year start and opens who i
   // the year start and the carry over
   await a.getByRole('button', { name: /ปีเริ่มนับ/ }).click();
   await a.getByRole('button', { name: /1 ตุลาคม/ }).click();
-  await a.getByRole('checkbox', { name: 'ยกไปรอบหน้า' }).check();
+  await a.getByRole('checkbox', { name: 'ยกไปปีหน้า' }).check();
   await a.getByRole('button', { name: 'บันทึก', exact: true }).click();
   await expect(a.locator('.toast', { hasText: 'บันทึกปีเริ่มนับแล้ว' })).toBeVisible();
 

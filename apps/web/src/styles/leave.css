@@ -758,3 +758,41 @@ li.lvroomcard.wait {
   background: color-mix(in srgb, #9c85ee 22%, transparent);
   color: #9c85ee;
 }
+
+/* phase 2 pages: the mockup's spacing, accent switches and segmented choice */
+.lvtabs {
+  flex-wrap: nowrap;
+}
+.lvp2 {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 12px;
+}
+.lvp2 .nscard {
+  border-radius: 14px;
+}
+.lvp2 .tg:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.lvp2 .lvseg button[aria-pressed="true"] {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: none;
+}
+.lvback svg {
+  transform: rotate(180deg);
+}
+.lvtable2 td.ok {
+  color: var(--leaf, #2db563);
+  font-weight: 600;
+}
+.lvtable2 td.dup {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.lvtable2 td.bad {
+  color: var(--chili, #e5484d);
+  font-weight: 600;
+}
