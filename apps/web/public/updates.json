@@ -1,28 +1,15 @@
 [
   {
-    "id": "pack-farm",
+    "id": "windows-app-call-notice",
     "day": null,
     "kind": "new",
     "th": [
-      "ของแต่งฟาร์มชุดใหม่ ผักผลไม้ปลูกแล้วโต",
-      "โรงนา ไซโล แทรกเตอร์ แผงตลาด ของสัตว์เลี้ยง โต๊ะงานฝีมือ พืชผักและเมล็ดกว่า 600 ชิ้นในแผงแต่งบ้าน ผักผลไม้ 19 ชนิดปลูกแล้วโตทีละวัน"
+      "แอป Windows กะพริบเตือนเมื่อมีคนโทรหา",
+      "ในแอปตั้งวงบน Windows รุ่นใหม่ เมื่อมีคนโทรหา เรียก หรือเคาะประตูตอนคุณใช้แอปอื่นอยู่ หน้าต่างตั้งวงจะขึ้นมาข้างหน้าถ้าระบบอนุญาต ไม่อย่างนั้นไอคอนที่แถบงานจะกะพริบและขึ้นแจ้งเตือนมุมจอ"
     ],
     "en": [
-      "New farm decor, and crops that grow",
-      "Barns, silos, a tractor, market stalls, pet things, craft tables, and over 600 crops and seeds in the decorate panel. 19 crops can be planted and grow a stage a day."
-    ]
-  },
-  {
-    "id": "pack-trees",
-    "day": null,
-    "kind": "new",
-    "th": [
-      "ต้นไม้ชุดใหม่หลายสิบแบบในแผงแต่งบ้าน",
-      "ต้นไม้โอ๊ก เบิร์ช สน และต้นผลไม้ ปลูกแล้วโตทีละวัน หรือเลือกขนาดเองได้ พร้อมต้นไม้ป่า ต้นปาล์ม และต้นไม้แห้งให้วางตกแต่งอีกกว่าร้อยแบบ"
-    ],
-    "en": [
-      "Dozens of new trees in the decorate panel",
-      "Oak, birch, pine and fruit trees grow a stage a day, or pick a size yourself. Over a hundred more forest trees, palms and bare trees are there to place."
+      "The Windows app flashes when someone calls",
+      "In the new TangWong Windows app, a call, poke or knock while you use another app brings the window forward when Windows allows it. Otherwise the taskbar icon flashes and a notification appears."
     ]
   },
   {
@@ -52,6 +39,19 @@
     ]
   },
   {
+    "id": "pack-trees",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ต้นไม้ชุดใหม่หลายสิบแบบในแผงแต่งบ้าน",
+      "ต้นไม้โอ๊ก เบิร์ช สน และต้นผลไม้ ปลูกแล้วโตทีละวัน หรือเลือกขนาดเองได้ พร้อมต้นไม้ป่า ต้นปาล์ม และต้นไม้แห้งให้วางตกแต่งอีกกว่าร้อยแบบ"
+    ],
+    "en": [
+      "Dozens of new trees in the decorate panel",
+      "Oak, birch, pine and fruit trees grow a stage a day, or pick a size yourself. Over a hundred more forest trees, palms and bare trees are there to place."
+    ]
+  },
+  {
     "id": "status-pop-compact",
     "day": null,
     "kind": "improved",
@@ -62,6 +62,19 @@
     "en": [
       "The status menu is shorter and easier to use",
       "Status is one row: press “เปลี่ยน” to pick from the list. Do not disturb is a switch that starts one hour at once, and its length changes from the “How long” row. “Focus too” in a meeting is a switch as well."
+    ]
+  },
+  {
+    "id": "pack-farm",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ของแต่งฟาร์มชุดใหม่ ผักผลไม้ปลูกแล้วโต",
+      "โรงนา ไซโล แทรกเตอร์ แผงตลาด ของสัตว์เลี้ยง โต๊ะงานฝีมือ พืชผักและเมล็ดกว่า 600 ชิ้นในแผงแต่งบ้าน ผักผลไม้ 19 ชนิดปลูกแล้วโตทีละวัน"
+    ],
+    "en": [
+      "New farm decor, and crops that grow",
+      "Barns, silos, a tractor, market stalls, pet things, craft tables, and over 600 crops and seeds in the decorate panel. 19 crops can be planted and grow a stage a day."
     ]
   },
   {
@@ -101,6 +114,19 @@
     "en": [
       "The standup queue stays visible when the meeting panel is folded",
       "A small strip shows the speaker's picture and name, their place in the queue, the time with a thin timer bar, and turns red when time runs over. Tap Next person right there. Skip for now and End standup are in the three-dot menu."
+    ]
+  },
+  {
+    "id": "call-notices-push",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "โทรหาหรือเรียกก็แจ้งเตือนแม้พับแอป",
+      "ถ้าเปิดแจ้งเตือนไว้ การโทรหา เรียก เคาะประตู และคำชวน จะเด้งที่เครื่องแม้แท็บอยู่ข้างหลังหรือพับแอปแล้ว ถ้าผู้โทรวางสายก่อนจะเปลี่ยนเป็นสายที่ไม่ได้รับ"
+    ],
+    "en": [
+      "Calls and pokes reach you with the app folded away",
+      "With notifications on, calls, pokes, knocks and invitations show on your device even when the tab is behind or the app is folded. A call hung up first turns into a missed call."
     ]
   },
   {

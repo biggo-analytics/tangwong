@@ -46,12 +46,16 @@ import {
   applySocial,
   badgeProgress,
   boardSetGame,
+  type CallWhat,
   type Channel,
   type ChatMsg,
   CLOSE_BUSY,
   CLOSE_DISPLACED,
   CO_OWNER_ROLE_ID,
   type Corridor,
+  callKey,
+  callText,
+  callWaits,
   canDelegateRole,
   canGrant,
   checkLand,
@@ -249,6 +253,7 @@ import {
   sharedWall,
   spawnOf,
   TAB_ID_RE,
+  TALK_GAP_MS,
   type TableConf,
   type TableReport,
   type TableSummary,
@@ -353,6 +358,7 @@ import {
   hostOf,
   PUSH_GAP_MS,
   PUSH_PER_RUN,
+  PUSH_TTL_CALL_S,
   previewOf,
   pushBit,
   pushCategory,
@@ -477,6 +483,8 @@ interface Peer extends PeerInfo, SocketCounters {
   moveBatch?: boolean;
   /** The talk group this socket joined (kept here so a woken house can rebuild its groups). */
   grp?: number;
+  /** The private talk this socket is asking for, until answered or hung up (`pushed`: their devices were told). */
+  calling?: { sid: number; uid: string; pushed: boolean };
   lastMove: number;
   moveTimes?: number[];
   /** This socket understands binary pen frames (the client said so when it connected): it gets them instead of JSON. */
@@ -4320,6 +4328,7 @@ export class SpaceDO extends DurableObject<Env> {
       for (const [k, kn] of this.knocks) if (now - kn.at > KNOCK_STALE_MS) this.knocks.delete(k);
     this.knocks.set(key, { uid: me.uid, sid: me.sid, room: id, at: now });
     for (const other of there) this.send(other, { v: 1, t: 'room.knock', id, from: me.sid, name: me.name });
+    this.pushCall([row.owner], me, 'room-knock');
   }
 
   private answerKnock(ws: WebSocket, me: Peer, m: Extract<SpaceClientMsg, { t: 'room.answer' }>, now: number) {
@@ -5613,7 +5622,8 @@ export class SpaceDO extends DurableObject<Env> {
         .one().n;
       if (!ok || !this.canReadGithubFeed(sub.uid, gh[1]!)) return 0;
     }
-    if (sub.muted & PUSH_MUTE.preview) payload = { ...payload, private: true, title: 'ตั้งวง', body: 'มีการแจ้งเตือนใหม่' };
+    if (sub.muted & PUSH_MUTE.preview)
+      payload = { ...payload, private: true, title: 'ตั้งวง', body: 'มีการแจ้งเตือนใหม่', safeTitle: undefined };
     const status = keys
       ? await sendPush(keys, sub, payload, { ttl, subject: origin })
       : await sendFcm(this.env, sub.endpoint, payload, { ttl });
@@ -5647,6 +5657,54 @@ export class SpaceDO extends DurableObject<Env> {
       );
       return [];
     });
+  }
+
+  /** When each sender last asked, knocked or rang someone's devices, by key (in memory: a woken house starts clean). */
+  private asked = new Map<string, number>();
+
+  /** Whether `key` was used less than `gap` ago; if not, it is used now. */
+  private tooSoon(key: string, gap: number, now = Date.now()): boolean {
+    if (now - (this.asked.get(key) ?? 0) < gap) return true;
+    if (this.asked.size > 1000) for (const [k, at] of this.asked) if (now - at > POKE_GAP_MS) this.asked.delete(k);
+    this.asked.set(key, now);
+    return false;
+  }
+
+  /**
+   * A call, knock or invitation also goes to the person's devices, connected or not: their tab may be behind another or
+   * their app folded away (a window on screen drops it, sw.js). Answers whether anything was queued.
+   */
+  private pushCall(uids: Iterable<string>, from: { uid: string; name: string }, what: CallWhat): boolean {
+    if (!pushConfigured(this.env)) return false;
+    const to = [...new Set(uids)].filter(
+      // a missed call replaces the ringing one, so it is never held back
+      (uid) => uid !== from.uid && (what === 'missed' || !this.tooSoon(`push:${from.uid}>${uid}:${what}`, POKE_GAP_MS)),
+    );
+    if (!to.length) return false;
+    const clock = new Date().toLocaleTimeString('th-TH', {
+      timeZone: 'Asia/Bangkok',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    const [title, body] = callText(what, from.name, this.house()?.name ?? 'ตั้งวง', clock);
+    const payload: PushPayload = {
+      ...this.pushPayload(callKey(what, from.uid), body),
+      title,
+      live: true,
+      ...(callWaits(what) && { wait: true }),
+      safeTitle: what === 'missed' ? 'สายที่ไม่ได้รับ' : callWaits(what) ? 'มีคนเรียกคุณ' : 'มีคำชวนใหม่',
+    };
+    this.queuePush(to, from.uid, payload, PUSH_TTL_CALL_S, true);
+    this.flushPush();
+    return true;
+  }
+
+  /** The private talk `me` was asking for ended unanswered: the ringing notification becomes a missed call. */
+  private missedCall(me: Peer) {
+    const call = me.calling;
+    me.calling = undefined;
+    if (call?.pushed) this.pushCall([call.uid], me, 'missed');
   }
 
   /** Send what is queued, at most PUSH_PER_RUN now; the alarm sends the rest a moment later. */
@@ -7138,6 +7196,13 @@ export class SpaceDO extends DurableObject<Env> {
       for (const [k, kn] of this.meetKnocks) if (now - kn.at > KNOCK_STALE_MS) this.meetKnocks.delete(k);
     this.meetKnocks.set(key, { zone, sid: me.sid, at: now });
     this.toRoom({ v: 1, t: 'mt.knock', from: me.sid, name: me.name }, undefined, zone);
+    this.pushCall(
+      this.peers()
+        .filter(({ p }) => p.zone === zone && p.status !== 'focus')
+        .map(({ p }) => p.uid),
+      me,
+      'meet-knock',
+    );
   }
 
   /** Someone inside answers a knock: the first answer counts, and the cards of everyone inside go away. */
@@ -10470,7 +10535,9 @@ export class SpaceDO extends DurableObject<Env> {
         return this.emoteFrom(me, m.e);
       case 'knock': {
         const target = this.socketFor(m.to);
-        if (target) this.send(target, { v: 1, t: 'knock', from: me.sid });
+        if (!target || this.tooSoon(`knock:${me.uid}>${m.to}`, TALK_GAP_MS)) return;
+        this.send(target, { v: 1, t: 'knock', from: me.sid });
+        this.pushCall([(target.deserializeAttachment() as Peer).uid], me, 'knock');
         return;
       }
       case 'dnd':
@@ -10488,6 +10555,7 @@ export class SpaceDO extends DurableObject<Env> {
         this.pokes.set(key, now);
         this.pokeAnswered.delete(key);
         this.send(target, { v: 1, t: 'poke', from: me.sid });
+        this.pushCall([(target.deserializeAttachment() as Peer).uid], me, 'poke');
         return;
       }
       case 'poke.reply': {
@@ -10503,8 +10571,24 @@ export class SpaceDO extends DurableObject<Env> {
       case 'talk': {
         const target = this.socketFor(m.to);
         if (!target || m.to === me.sid) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
-        if (m.op === 'ask' && this.dndRefuses(ws, target, Date.now())) return;
+        const other = target.deserializeAttachment() as Peer;
+        if (m.op === 'ask') {
+          if (this.dndRefuses(ws, target, Date.now())) return;
+          if (this.tooSoon(`talk:${me.uid}>${m.to}`, TALK_GAP_MS))
+            return this.send(ws, { v: 1, t: 'error', code: 'talk_wait' });
+        }
         this.send(target, { v: 1, t: 'talk', from: me.sid, op: m.op });
+        if (m.op === 'ask') {
+          me.calling = { sid: m.to, uid: other.uid, pushed: this.pushCall([other.uid], me, 'talk') };
+        } else if (m.op === 'end' && me.calling?.sid === m.to) {
+          this.missedCall(me);
+        } else {
+          // answered: the caller is not waiting any more
+          if (other.calling?.sid !== me.sid) return;
+          other.calling = undefined;
+          return target.serializeAttachment(other);
+        }
+        ws.serializeAttachment(me);
         return;
       }
       case 'game.invite': {
@@ -10522,6 +10606,7 @@ export class SpaceDO extends DurableObject<Env> {
           if (this.invites.size > 500)
             for (const [k, i] of this.invites) if (now - i.at > INVITE_TTL_MS) this.invites.delete(k);
           this.invites.set(key, { at: now, table: m.table, open: true });
+          this.pushCall([(target.deserializeAttachment() as Peer).uid], me, 'game');
         } else {
           // an answer only goes to someone who asked me lately (once), and a withdrawal only to someone I asked
           const key = m.op === 'end' ? `${me.sid}>${m.to}` : `${m.to}>${me.sid}`;
@@ -10676,6 +10761,7 @@ export class SpaceDO extends DurableObject<Env> {
       // already closed
     }
     if (!me) return;
+    this.missedCall(me);
     if (monitoring(this.env)) {
       this.notePresence(this.peers().length > 0);
       this.count({ leave: 1, abnormal: code === 1006 || code === 1011 ? 1 : 0 });
@@ -10809,6 +10895,11 @@ export class SpaceDO extends DurableObject<Env> {
       const t = all.find(({ p }) => p.sid === sid);
       if (t) this.send(t.ws, { v: 1, t: 'grp.invite', id: g.id, from: me.sid, members: [...g.members] });
     }
+    this.pushCall(
+      all.filter(({ p }) => fresh.includes(p.sid)).map(({ p }) => p.uid),
+      me,
+      'group',
+    );
   }
 
   private grpAccept(ws: WebSocket, me: Peer, id: number) {
