@@ -1185,15 +1185,149 @@
   color: var(--m-lock);
   background: rgba(229, 72, 77, 0.26);
 }
+.hud-turn-wrap {
+  position: relative;
+}
 .hud-turn {
-  margin: 0 10px 6px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  text-align: left;
-  font-size: 13px;
-  color: #2a2210;
-  background: #f2b92e;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 10px 8px;
+  padding: 6px 6px 8px 8px;
+  min-height: 44px;
+  border-radius: 12px;
+  background: rgb(var(--m-wash) / 7%);
+  overflow: hidden;
   font-variant-numeric: tabular-nums;
+}
+.hud-turn.over {
+  background: rgba(229, 72, 77, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(229, 72, 77, 0.7);
+}
+.hud-turn .ht-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  color: inherit;
+}
+.hud-turn .por {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  flex: none;
+}
+.hud-turn .ht-who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.hud-turn .ht-who small {
+  font-size: 11px;
+  color: var(--m-ink-2);
+}
+.hud-turn .ht-who b {
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hud-turn .ht-clock {
+  font: 600 15px var(--f-display);
+  color: var(--m-gold);
+  white-space: nowrap;
+}
+.hud-turn.over .ht-clock {
+  color: var(--m-bad);
+}
+.hud-turn .ht-clock small {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--m-ink-2);
+}
+.hud-turn .ht-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: var(--m-ink-2);
+  background: rgb(var(--m-wash) / 8%);
+}
+.hud-turn .ht-btn.next {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.hud-turn .ht-btn .pxi {
+  width: 18px;
+  height: 18px;
+}
+.hud-turn .ht-prog {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgb(var(--m-wash) / 10%);
+}
+.hud-turn .ht-prog i {
+  display: block;
+  height: 100%;
+  background: #f2b92e;
+  transform-origin: left center;
+  transition: transform 0.9s linear;
+}
+.hud-turn.over .ht-prog i {
+  background: #e5484d;
+}
+/* the menu drops over the button bar, so the folded panel may not clip it */
+.meet-hud:has(.ht-menu) {
+  overflow: visible;
+}
+.ht-menu {
+  position: absolute;
+  right: 10px;
+  top: calc(100% - 4px);
+  z-index: 9;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--shadow);
+}
+.ht-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  text-align: left;
+  white-space: nowrap;
+}
+.ht-menu button:hover {
+  background: rgb(var(--m-wash) / 7%);
+}
+.ht-menu .ht-end,
+.ht-menu .ht-end.armed {
+  color: var(--m-bad);
+}
+.ht-menu .pxi {
+  width: 18px;
+  height: 18px;
 }
 .hud-panel {
   flex: 1;

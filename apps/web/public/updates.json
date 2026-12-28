@@ -1,5 +1,18 @@
 [
   {
+    "id": "standup-folded-strip",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ย่อแผงห้องประชุมแล้วยังเห็นคิวพูดสแตนด์อัป",
+      "แถบเล็กแสดงรูปและชื่อคนพูด คิวพูดที่เท่าไร เวลาที่พูดไปพร้อมแถบเวลา และเปลี่ยนเป็นสีแดงเมื่อเกินเวลา กดปุ่ม คนถัดไป ได้เลย ส่วน ข้ามไปก่อน กับ จบสแตนด์อัปเลย อยู่ในปุ่มจุดสามจุด"
+    ],
+    "en": [
+      "The standup queue stays visible when the meeting panel is folded",
+      "A small strip shows the speaker's picture and name, their place in the queue, the time with a thin timer bar, and turns red when time runs over. Tap Next person right there. Skip for now and End standup are in the three-dot menu."
+    ]
+  },
+  {
     "id": "image-viewer-fit",
     "day": null,
     "kind": "fixed",
