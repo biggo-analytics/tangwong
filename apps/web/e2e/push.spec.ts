@@ -197,6 +197,42 @@ test('turning on notifications: a test push, then a private message only while a
   expect(errors).toEqual([]);
 });
 
+test('a house left open behind another tab shows a system notification for a private message', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านแจ้งเตือน', FAKE_PUSH);
+  const house = new URL(b.url()).pathname.split('/')[2]!;
+  // B has notifications on for this house; its page goes behind another one while the socket stays open
+  await b.evaluate(async (id) => {
+    localStorage.setItem('tw-push', JSON.stringify([id]));
+    localStorage.setItem('e2e-perm', JSON.stringify('granted'));
+    const shown: unknown[] = [];
+    // the stand-in registration of FAKE_PUSH
+    Object.assign(await navigator.serviceWorker.ready, {
+      showNotification: async (title: string, options: unknown) => void shown.push({ title, options }),
+    });
+    Object.assign(window, { __shown: shown });
+    Object.defineProperty(document, 'visibilityState', { get: () => 'hidden' });
+  }, house);
+
+  await a.getByRole('button', { name: /^แชท/ }).click();
+  const chatA = a.locator('.chat');
+  await chatA.getByRole('button', { name: 'คุยส่วนตัวกับคนใหม่' }).click();
+  await chatA.getByLabel('ค้นหาชื่อเพื่อน').fill('แพรว');
+  await chatA.getByRole('button', { name: /แพรว/ }).click();
+  await chatA.getByLabel('ข้อความ').fill('อยู่ไหม');
+  await chatA.getByRole('button', { name: 'ส่ง' }).click();
+
+  await expect
+    .poll(() => b.evaluate(() => (window as unknown as { __shown: unknown[] }).__shown))
+    .toMatchObject([
+      {
+        title: 'บ้านแจ้งเตือน',
+        options: { body: 'ต้น ส่งข้อความส่วนตัว: อยู่ไหม', data: { url: `/h/${house}` } },
+      },
+    ]);
+  expect(errors).toEqual([]);
+});
+
 test('says in Thai why a browser cannot be notified', async ({ browser }) => {
   const errors: string[] = [];
   const open = async (init: string, houseName: string) => {
