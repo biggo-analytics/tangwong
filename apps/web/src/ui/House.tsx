@@ -3037,6 +3037,7 @@ function HouseShell({ view }: { view: HouseView }) {
                 onMode={setMeetMode}
                 onLock={lockMeeting}
                 onLeave={leaveMeeting}
+                onOpenCard={(board, card) => goNotice({ k: 'task', board, card })}
               />
             )}
             {inMeeting && meetMode.value === 'room' && (
@@ -3051,6 +3052,7 @@ function HouseShell({ view }: { view: HouseView }) {
                 onBoard={() => (boardOpen.value = true)}
                 onLock={lockMeeting}
                 onLeave={leaveMeeting}
+                onOpenCard={(board, card) => goNotice({ k: 'task', board, card })}
               />
             )}
             {inMeeting && meetMode.value === 'room' && boardOpen.value && (

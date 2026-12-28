@@ -249,6 +249,20 @@ describe('HouseSession', () => {
     expect(h.meetStrokes).toEqual([]);
     expect(seen).toEqual([null, st, null]);
 
+    // action items and task boards: what may be chosen, where the sent ones are, and when to ask again
+    const boards = [{ id: 1, name: 'ทดสอบ', lists: [], members: [] }];
+    ws.receive({ v: 1, t: 'mt.targets', boards: [], zone: 'rm3' });
+    expect(h.meetTargets.value).toBeNull();
+    ws.receive({ v: 1, t: 'mt.targets', boards });
+    expect(h.meetTargets.value).toEqual(boards);
+    const link = { item: 1, board: 1, card: 2, boardName: 'ทดสอบ', listName: 'รอทำ' };
+    ws.receive({ v: 1, t: 'mt.links', links: [link] });
+    expect(h.meetLinks.value).toEqual({ zone: 'meet', links: [link] });
+    ws.receive({ v: 1, t: 'mt.links', links: [], zone: 'rm3' });
+    expect(h.meetLinks.value).toEqual({ zone: 'rm3', links: [] });
+    ws.receive({ v: 1, t: 'mt.links.stale' });
+    expect(h.meetStale.value).toBe(1);
+
     // the meeting chat: history, live messages, unread count and erasure
     const msg = (id: number, uid: string, text: string) => ({ id, uid, name: uid, text, at: id });
     ws.receive({ v: 1, t: 'mt.chats', msgs: [msg(1, 'ux', 'เริ่มกันเลย')] });
