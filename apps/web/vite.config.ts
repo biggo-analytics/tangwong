@@ -119,8 +119,9 @@ function pwa(): Plugin {
       const assets = Array.from(html.matchAll(/(?:src|href)="(\/assets\/[\w.-]+\.(?:js|css))"/g), (m) => m[1]!);
       const shell = [
         '/',
+        '/startup.js',
         '/manifest.webmanifest',
-        '/offline.html',
+        '/offline',
         '/icons/icon-192.png',
         '/icons/icon-512.png',
         ...new Set(assets),

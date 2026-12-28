@@ -11,21 +11,28 @@ const SRC = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../publi
 const ORIGIN = 'https://tangwong.example';
 
 type Handler = (e: object) => void;
+function file(type: string, body = 'content') {
+  const res = new Response(body, { headers: { 'content-type': type } });
+  return Object.defineProperty(res, 'type', { value: 'basic' });
+}
+
 function worker(tabs: string[] = [], opening?: Promise<void>) {
   const saved = new Map<string, Response>();
   const key = (req: Request | string) => (typeof req === 'string' ? req : new URL(req.url).pathname);
   const cache = {
-    match: async (req: Request | string) => saved.get(key(req)),
-    open: async () => ({ put: async (req: Request | string, res: Response) => saved.set(key(req), res) }),
+    open: vi.fn(async () => ({
+      match: async (req: Request | string) => saved.get(key(req)),
+      delete: async (req: Request | string) => saved.delete(key(req)),
+      put: async (req: Request | string, res: Response) =>
+        saved.set(key(req), Object.defineProperty(res, 'type', { value: 'basic' })),
+    })),
   };
-  let requests = 0;
-  const network = async (req: Request) => {
-    requests++;
-    const res = new Response('content', {
-      headers: { 'content-type': req.url.includes('missing') ? 'text/html' : 'text/javascript' },
-    });
-    return Object.defineProperty(res, 'type', { value: 'basic' });
-  };
+  const network = vi.fn(async (req: Request | string, _opts?: RequestInit) => {
+    const path = key(req);
+    if (path === '/') return file('text/html', '<script src="/assets/app.js"></script><link href="/assets/app.css">');
+    if (path.endsWith('.css')) return file('text/css; charset=utf-8');
+    return file(path.includes('missing') ? 'text/html' : 'text/javascript');
+  });
   const on: Record<string, Handler> = {};
   const shown: { title: string; options: NotificationOptions }[] = [];
   const closedTags: string[] = [];
@@ -33,6 +40,7 @@ function worker(tabs: string[] = [], opening?: Promise<void>) {
   const opened: string[] = [];
   const self = {
     location: new URL(ORIGIN),
+    skipWaiting: vi.fn(),
     addEventListener: (type: string, h: Handler) => {
       on[type] = h;
     },
@@ -52,7 +60,8 @@ function worker(tabs: string[] = [], opening?: Promise<void>) {
       openWindow: async (url: string) => opened.push(url),
     },
   };
-  new Function('self', 'caches', 'fetch', SRC)(self, cache, network);
+  const shell = ['/', '/assets/app.js', '/assets/app.css'];
+  new Function('self', 'caches', 'fetch', SRC.replace("['__SHELL__']", JSON.stringify(shell)))(self, cache, network);
   const fire = async (type: string, init: object) => {
     const waits: Promise<unknown>[] = [];
     on[type]!({ ...init, waitUntil: (p: Promise<unknown>) => waits.push(p) });
@@ -60,7 +69,11 @@ function worker(tabs: string[] = [], opening?: Promise<void>) {
   };
   return {
     saved,
-    requests: () => requests,
+    requests: () => network.mock.calls.length,
+    network,
+    cache,
+    install: () => fire('install', {}),
+    skipWaiting: self.skipWaiting,
     async get(path: string, mode = 'cors') {
       const pending: Promise<unknown>[] = [];
       on.fetch!({
@@ -183,6 +196,46 @@ it('only navigates unresponsive legacy app windows on the first upgrade, never f
 });
 
 describe('service worker: assets', () => {
+  it('bypasses the browser cache and activates only a complete matching shell', async () => {
+    const w = worker();
+    await w.install();
+    expect(w.skipWaiting).toHaveBeenCalledOnce();
+    expect([...w.saved.keys()]).toEqual(['/', '/assets/app.js', '/assets/app.css']);
+    for (const [, opts] of w.network.mock.calls) expect(opts?.cache).toBe('reload');
+    expect(w.cache.open).toHaveBeenCalledWith('tangwong-__BUILD_VERSION__');
+  });
+
+  it('rejects a mismatched page or 200 HTML entry before writing any offline files', async () => {
+    const w = worker();
+    w.network.mockResolvedValueOnce(file('text/html', '<script src="/assets/old.js"></script>'));
+    await expect(w.install()).rejects.toThrow('different releases');
+    const serve = w.network.getMockImplementation()!;
+    w.network.mockImplementationOnce(serve).mockResolvedValueOnce(file('text/html; charset=utf-8'));
+    await expect(w.install()).rejects.toThrow('/assets/app.js');
+    expect(w.saved.size).toBe(0);
+    expect(w.skipWaiting).not.toHaveBeenCalled();
+  });
+
+  it('evicts an invalid hit and bypasses immutable browser cache entries', async () => {
+    const w = worker();
+    w.saved.set('/assets/app.js', file('text/html'));
+    await w.get('/assets/app.js');
+    expect(w.network.mock.calls[0]?.[1]?.cache).toBe('reload');
+    expect(w.saved.get('/assets/app.js')?.headers.get('content-type')).toBe('text/javascript');
+    w.network.mockResolvedValueOnce(file('text/html'));
+    await w.get('/assets/app.css');
+    expect(w.network.mock.calls[2]?.[1]?.cache).toBe('reload');
+    expect(w.saved.get('/assets/app.css')?.headers.get('content-type')).toMatch(/^text\/css/);
+  });
+
+  it('still serves online assets if Cache Storage is inaccessible', async () => {
+    const w = worker();
+    w.cache.open.mockRejectedValueOnce(Error('No storage'));
+    await w.get('/assets/app.js');
+    expect(w.requests()).toBe(1);
+    expect(w.saved.size).toBe(0);
+  });
+
   it('fetches a lazy chunk once and ignores API calls, unversioned sprites and query variants', async () => {
     const w = worker();
     for (const path of ['/api/me', '/build.json', '/chars/a.png', '/assets/game.js?q=1']) await w.get(path);
@@ -196,8 +249,9 @@ describe('service worker: assets', () => {
   it('keeps HTML fallbacks and invite navigations out of the asset cache', async () => {
     const w = worker();
     await w.get('/assets/missing.js');
-    await w.get('/h/abcdefghij?invite=x', 'navigate');
     expect(w.requests()).toBe(2);
+    await w.get('/h/abcdefghij?invite=x', 'navigate');
+    expect(w.requests()).toBe(3);
     expect(w.saved.size).toBe(0);
   });
 });

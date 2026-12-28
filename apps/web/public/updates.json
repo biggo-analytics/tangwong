@@ -1,5 +1,18 @@
 [
   {
+    "id": "recover-startup-cache",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "แก้หน้าขาวหลังอัปเดต",
+      "เปิดตั้งวงอีกครั้งเพื่อให้แอปโหลดไฟล์ที่เก็บไว้ผิดประเภทใหม่โดยอัตโนมัติ คุณไม่ต้องล้างข้อมูลเว็บไซต์หรือออกจากระบบ"
+    ],
+    "en": [
+      "Fix a blank screen after an update",
+      "Open TangWong again to replace incorrectly cached files automatically. You can stay signed in and keep your site data."
+    ]
+  },
+  {
     "id": "android-notifications",
     "day": null,
     "kind": "new",
