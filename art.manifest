@@ -914,7 +914,7 @@ apps/web/public/chars/thumbs/hair.png 320 240
 apps/web/public/chars/thumbs/outfit.png 320 168
 apps/web/public/decor/limezu-16.png 512 1792
 apps/web/public/doors/animated_door_condominium_2.png 672 32
-apps/web/public/rooms/limezu-rooms-16.png 256 624
+apps/web/public/rooms/limezu-rooms-16.png 256 784
 apps/web/src/art/chess/black-bishop.png 16 28
 apps/web/src/art/chess/black-king.png 18 28
 apps/web/src/art/chess/black-knight.png 16 28
@@ -1078,6 +1078,7 @@ apps/web/src/art/rooms/meeting-sidetable.png 25 21
 apps/web/src/art/rooms/meeting-sofa.png 31 24
 apps/web/src/art/rooms/meeting-table.png 92 39
 apps/web/src/art/rooms/meeting-vending.png 23 34
+apps/web/src/art/space/own.png 320 223
 apps/web/src/art/spy-drawn/aisle-runner.png 32 48
 apps/web/src/art/spy-drawn/army-tent.png 40 30
 apps/web/src/art/spy-drawn/astronaut.png 18 34

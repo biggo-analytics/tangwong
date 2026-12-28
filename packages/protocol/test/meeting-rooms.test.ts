@@ -54,6 +54,7 @@ describe('the meeting template', () => {
     expect(PREFABS.filter((q) => q.meeting && !/-cl?$/.test(q.id)).map((q) => q.id)).toEqual([
       'meeting',
       'farm-meeting',
+      'space-meeting',
     ]);
   });
 });
