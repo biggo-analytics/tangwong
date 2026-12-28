@@ -366,6 +366,14 @@ li.lvroomcard.wait {
 /* Matching the approved mockup (tab 16): a comfortable width, icon rows, a compact rules table, numbered steps. */
 .modal:has(.lv) {
   width: min(560px, 100%);
+  /* The height is the screen's, not a percentage of the grid cell: Safari does not clamp a tall dialog by the
+     percentage, so a long page (the rules) ran past the screen and its last button could not be reached. */
+  max-height: calc(
+    var(--app-height) -
+    max(var(--gutter), var(--safe-top)) -
+    max(var(--gutter), var(--safe-bottom)) -
+    12px
+  );
 }
 .lvrow.withic {
   display: grid;
