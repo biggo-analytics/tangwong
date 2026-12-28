@@ -79,8 +79,10 @@ import {
   decorUse,
   drawDecor,
   drawOrder,
+  ensurePacks,
   growsUntil,
   loadDecor,
+  packsMissing,
   type SetLive,
   STRETCH_MAX,
   STRETCH_MIN,
@@ -2628,6 +2630,12 @@ export class World {
     this.indexDecor();
     if (this.display === 'map') this.loadDecorArt();
     this.markDecor();
+    // pieces of a pack that has not loaded yet: fetch its list, then look at the same pieces again (a new array: the index is kept per array)
+    const items = list.map((p) => p.item);
+    if (packsMissing(items))
+      ensurePacks(items)
+        .then(() => this.decor === list && this.setDecor([...list]))
+        .catch(() => {});
   }
 
   private loadDecorArt() {

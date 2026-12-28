@@ -666,6 +666,10 @@ export class HouseSession {
   onPokeReply?: (from: number, ack?: boolean) => void;
   /** My poke was refused: `poke_wait` (seconds left in `reason`) or `no_target` (not here any more). */
   onPokeError?: (code: 'poke_wait' | 'talk_wait' | 'no_target', reason?: string) => void;
+  /** Where my call to someone away has got to. */
+  onCallState?: (uid: string, state: 'sent' | 'opened' | 'dnd', sid?: number) => void;
+  /** Calls I missed while I was away, as the welcome told them; the screen takes them. */
+  readonly missedCalls = signal<{ uid: string; name: string; at: number }[]>([]);
   /** Something happened to one of my chip loans (it is in the notices already). */
   onLoan?: (n: LoanNotice) => void;
   /** One-to-one talk messages from someone (ask, yes, no, end). */
@@ -1309,6 +1313,7 @@ export class HouseSession {
         return;
       case 'welcome': {
         this.link.ready();
+        if (m.calls?.length) this.missedCalls.value = m.calls;
         trackEvent('house_enter');
         this.quality = !!m.quality;
         this.net = !!m.net;
@@ -1768,6 +1773,9 @@ export class HouseSession {
         return;
       case 'poke':
         this.onPoke?.(m.from);
+        return;
+      case 'call.state':
+        this.onCallState?.(m.uid, m.state, m.sid);
         return;
       case 'poke.reply':
         this.onPokeReply?.(m.from, m.ack);

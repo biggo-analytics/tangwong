@@ -243,6 +243,10 @@ The main code is in `apps/worker/src/` (the Worker and its Durable Objects) and 
 - The bot stores only the group id. It reads only messages that look like a link code; nothing else from the group is
   stored or logged.
 
+**Calls to someone away** (ADR 0045). Only members of the same house can call each other. SpaceDO keeps who called
+whom and when, at most 7 days (ring times for the limit: 1 hour), deleted by forget-me. The caller is not told whether
+the person takes notifications. A pair rings devices at most once a minute and 5 times an hour.
+
 **Optional Web Push notifications** (ADR 0019, `apps/worker/src/push.ts`)
 
 - Push is off until an operator sets the secret `VAPID_PRIVATE_KEY` (created with `pnpm vapid`, which never prints
@@ -569,6 +573,8 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - webhook ตรวจ `x-line-signature` (HMAC-SHA256 ด้วย channel secret)
 - รหัสผูกกลุ่มใช้ได้ครั้งเดียว หมดอายุใน 30 นาที และออกได้เฉพาะเจ้าของบ้าน
 - บอทเก็บเฉพาะรหัสกลุ่ม และอ่านเฉพาะข้อความที่มีรูปแบบเป็นรหัสผูกกลุ่ม ข้อความอื่นในกลุ่มไม่ถูกเก็บหรือบันทึกใน log
+
+**โทรหาคนที่ไม่ได้อยู่ในบ้าน** (ADR 0045) โทรหากันได้เฉพาะสมาชิกบ้านเดียวกัน SpaceDO เก็บว่าใครโทรหาใครเมื่อไรไม่เกิน 7 วัน (เวลาที่ใช้จำกัดความถี่ 1 ชั่วโมง) ลบเมื่อลบข้อมูลของฉัน ผู้โทรไม่รู้ว่าอีกฝั่งเปิดแจ้งเตือนไว้หรือไม่ คู่เดิมส่งแจ้งเตือนได้ไม่เกินนาทีละครั้งและชั่วโมงละ 5 ครั้ง
 
 **การแจ้งเตือน Web Push (ไม่บังคับ)** (ADR 0019, `apps/worker/src/push.ts`)
 

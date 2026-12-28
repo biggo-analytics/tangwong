@@ -1,4 +1,4 @@
-import { batch, computed, effect, signal, untracked, useComputed, useSignal } from '@preact/signals';
+import { batch, computed, effect, signal, untracked, useComputed, useSignal, useSignalEffect } from '@preact/signals';
 import { gameInfoOfTable } from '@tangwong/games';
 import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meeting';
 import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
@@ -66,6 +66,7 @@ import { BellPanel } from './BellPanel';
 import { BoardModal } from './Board';
 import { BoardSetCard } from './BoardSetCard';
 import { CallOverlay, CamStage, camPick, ScreenStage } from './Call';
+import { CallerCard } from './CallerCard';
 import { ConfirmButton, Icon, Modal, type Panel, PanelContext, Portrait } from './common';
 import type { DecorHooks } from './Decorate';
 import { DecorUndoBar, MoveBar } from './DecorBars';
@@ -1061,8 +1062,39 @@ function HouseShell({ view }: { view: HouseView }) {
 
   // one-to-one talk: ask, answer and hang up (the house only passes the messages on)
   const nameOf = (sid: number) => house.ents.get(sid)?.name ?? 'เพื่อน';
+  /** My call to someone who was not in the house: what its card says (ADR 0045). */
+  const offCall = useSignal<{ uid: string; name: string; state: 'sent' | 'opened' | 'no' | 'dnd' } | null>(null);
+  const cancelOffCall = () => {
+    const c = offCall.peek();
+    if (!c) return;
+    offCall.value = null;
+    if (c.state !== 'sent' && c.state !== 'opened') return;
+    house.send({ t: 'call', uid: c.uid, op: 'end' });
+    asking.value = 0;
+  };
+  const callOffline = (uid: string, name: string) => {
+    if (house.myGroup()) return toast('ออกจากกลุ่มก่อนชวนคุยส่วนตัว');
+    cancelOffCall();
+    if (pair.value || asking.value) endTalk();
+    simpleTalk.current = houseDisplay.peek() === 'simple';
+    stopSimpleMedia();
+    offCall.value = { uid, name, state: 'sent' };
+    house.send({ t: 'call', uid, op: 'ask' });
+  };
+  /** Call a member: in the house as always, away through their devices. */
+  const callMember = (uid: string, name: string) => {
+    const here = house.roster.peek().find((p) => p.uid === uid);
+    if (here) askTalk(here.sid);
+    else callOffline(uid, name);
+  };
+  const openDmWith = (uid: string) => {
+    house.jump.value = { dm: uid };
+    chatOpen.value = true;
+    house.chatOpen = true;
+  };
   const askTalk = (sid: number) => {
     if (house.myGroup()) return toast('ออกจากกลุ่มก่อนชวนคุยส่วนตัว');
+    cancelOffCall();
     if (pair.value === sid) return toast(`คุยส่วนตัวกับ ${nameOf(sid)} อยู่แล้ว`);
     if (pair.value) endTalk();
     if (asking.value && asking.value !== sid) house.send({ t: 'talk', to: asking.value, op: 'end' });
@@ -1082,6 +1114,7 @@ function HouseShell({ view }: { view: HouseView }) {
     mesh.sfu.audience('');
     mesh.update(new Set(), new Set([sid]));
     batch(() => {
+      offCall.value = null;
       pair.value = sid;
       asking.value = 0;
       incoming.value = 0;
@@ -1176,11 +1209,33 @@ function HouseShell({ view }: { view: HouseView }) {
     if (announced.current) callTell('missed', caller.current.uid, caller.current.name);
   };
   const callBack = () => {
-    const to = house.roster.peek().find((p) => p.uid === missed.peek()?.uid);
+    const to = missed.peek();
     missed.value = null;
-    if (to) askTalk(to.sid);
-    else toast('เขาไม่ได้อยู่ในบ้านตอนนี้');
+    if (to) callMember(to.uid, to.name);
   };
+  // calls made while I was away, told by the welcome
+  useSignalEffect(() => {
+    const calls = house.missedCalls.value;
+    if (!calls.length) return;
+    house.missedCalls.value = [];
+    missed.value = calls[0]!;
+    for (const c of calls) house.notify(`${c.name} โทรหาคุณ (ไม่ได้รับ)`, 'knock', { who: c.name, uid: c.uid });
+  });
+  // a new connection: the house has dropped the call the old one was making
+  useEffect(() => {
+    offCall.value = null;
+  }, [house.sid.value]);
+  useEffect(() => {
+    house.onCallState = (uid, state, sid) => {
+      const c = offCall.peek();
+      if (c?.uid !== uid) return;
+      offCall.value = { ...c, state };
+      asking.value = state === 'opened' ? (sid ?? 0) : 0;
+    };
+    return () => {
+      house.onCallState = undefined;
+    };
+  }, [house]);
   const countRing = () => {
     document.body.dataset.lastSfx = 'chime';
     document.body.dataset.sfxCount = String(Number(document.body.dataset.sfxCount ?? 0) + 1);
@@ -1266,6 +1321,7 @@ function HouseShell({ view }: { view: HouseView }) {
     house.onPokeError = (code, reason) => {
       if (code === 'talk_wait') {
         asking.value = 0;
+        offCall.value = null;
         toast('ชวนซ้ำเร็วไป รอสักครู่แล้วลองใหม่');
       } else if (code === 'poke_wait') toast(`เรียกได้อีกครั้งใน ${Number(reason) || 30} วินาที`);
       else if (Date.now() - pokeLast.current < 3000) toast('เรียกไม่ได้ เขาไม่ได้อยู่ในบ้านตอนนี้');
@@ -1280,12 +1336,18 @@ function HouseShell({ view }: { view: HouseView }) {
     };
   }, [house]);
   const endTalk = () => {
+    if (offCall.peek()) return cancelOffCall();
     const to = pair.value || asking.value;
     if (to && house.ents.has(to)) house.send({ t: 'talk', to, op: 'end' });
     resetTalk();
   };
   useEffect(() => {
     house.onTalk = (from, op) => {
+      const waitingFor = offCall.peek();
+      // any of their devices may answer my call, while it is still going
+      const live = waitingFor?.state === 'sent' || waitingFor?.state === 'opened';
+      if (waitingFor && live && (op === 'yes' || op === 'no') && house.ents.get(from)?.uid === waitingFor.uid)
+        asking.value = from;
       if (op === 'ask') {
         if (pair.value === from) return;
         if (house.myGroup()) {
@@ -1308,7 +1370,9 @@ function HouseShell({ view }: { view: HouseView }) {
       } else if (op === 'yes' && asking.value === from) startTalk(from);
       else if (op === 'no' && asking.value === from) {
         asking.value = 0;
-        toast(`${nameOf(from)} ยังไม่สะดวกคุยตอนนี้`);
+        const c = offCall.peek();
+        if (c) offCall.value = { ...c, state: 'no' };
+        else toast(`${nameOf(from)} ยังไม่สะดวกคุยตอนนี้`);
       } else if (op === 'end') {
         // the caller hung up before I answered: a missed call
         if (incoming.value === from)
@@ -1444,7 +1508,12 @@ function HouseShell({ view }: { view: HouseView }) {
       resetTalk();
       toast('อีกฝ่ายออกจากบ้านแล้ว จบการคุยส่วนตัว');
     }
-    if (asking.value && !here(asking.value)) asking.value = 0;
+    if (asking.value && !here(asking.value)) {
+      asking.value = 0;
+      // they left before answering: the house keeps ringing their devices
+      const c = offCall.peek();
+      if (c?.state === 'opened') offCall.value = { ...c, state: 'sent' };
+    }
     if (incoming.value && !here(incoming.value)) missedCall();
   }, [house.roster.value]);
 
@@ -3263,7 +3332,8 @@ function HouseShell({ view }: { view: HouseView }) {
             </div>
           </div>
         )}
-        {!simple && (asking.value || pair.value) > 0 && (
+        {offCall.value && <CallerCard call={offCall.value} onCancel={cancelOffCall} onChat={openDmWith} />}
+        {!simple && !offCall.value && (asking.value || pair.value) > 0 && (
           <div class="livebar talkbar">
             {asking.value > 0 && (
               <div class="lpill">
@@ -4007,6 +4077,14 @@ function HouseShell({ view }: { view: HouseView }) {
           members={members.value}
           role={role}
           online={new Set(ents.map((e) => e.uid))}
+          onCall={(uid, name) => {
+            modal.value = null;
+            callMember(uid, name);
+          }}
+          onChat={(uid) => {
+            modal.value = null;
+            openDmWith(uid);
+          }}
           onJournal={() => (modal.value = 'journal')}
           onClose={() => (modal.value = null)}
           onChanged={refreshMembers}
