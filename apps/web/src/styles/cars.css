@@ -1,0 +1,76 @@
+/* The card of the car I sit in: its seats and the way out. Sits where the other map prompts do. */
+.car-card {
+  position: absolute;
+  right: 12px;
+  bottom: var(--panel-bottom, 86px);
+  display: grid;
+  gap: 8px;
+  width: 232px;
+  max-width: calc(100% - 24px);
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(30, 33, 54, 0.92);
+  color: #fff;
+  font-size: 13px;
+  box-shadow: 0 8px 24px rgba(10, 12, 30, 0.3);
+  z-index: 3;
+}
+.car-head {
+  display: grid;
+  gap: 2px;
+}
+.car-head span {
+  font-size: 11px;
+  opacity: 0.75;
+}
+.car-seats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.car-seat {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px dashed rgba(255, 255, 255, 0.4);
+  border-radius: 8px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+.car-seat.taken {
+  border-style: solid;
+  background: rgba(255, 255, 255, 0.14);
+  cursor: default;
+}
+.car-seat.me {
+  border-color: #ffe08a;
+}
+.car-seat span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.car-seat svg {
+  flex: none;
+}
+.car-card kbd {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  box-shadow: none;
+}
+/* a phone held upright: the card goes to the top, out of the joystick's way */
+@media (hover: none) and (pointer: coarse) {
+  .car-card {
+    top: 64px;
+    bottom: auto;
+    width: 200px;
+  }
+  .car-seat,
+  .car-card .btn {
+    min-height: 40px;
+  }
+}
