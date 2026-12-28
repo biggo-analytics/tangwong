@@ -1,0 +1,49 @@
+import { expect, type Page, test } from '@playwright/test';
+import { closePeople, pickRoomItem, skipScreenShareOnLinuxWebkit, twoInHouse } from './helpers';
+
+test.afterEach(closePeople);
+
+/** Both sit in the meeting room, ต้น starts sharing, then แพรว's window takes the given size. */
+async function shareInRoom(browser: Parameters<typeof twoInHouse>[0], size: { width: number; height: number }) {
+  skipScreenShareOnLinuxWebkit();
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านจอข้างแผง');
+  for (const p of [a, b]) await pickRoomItem(p.locator('.meetcard'), 'นั่งในห้อง');
+  await a.getByRole('button', { name: 'แชร์จอ', exact: true }).click();
+  await b.setViewportSize(size);
+  await expect(b.getByRole('region', { name: 'ห้องประชุม (ในห้อง)' })).toBeVisible();
+  return { b, errors };
+}
+
+const playing = (p: Page, name: string) =>
+  p
+    .getByRole('region', { name })
+    .locator('video')
+    .evaluate((v: HTMLVideoElement) => v.videoWidth);
+
+test('a wide window shows the shared screen beside the open meeting panel', async ({ browser }) => {
+  const { b, errors } = await shareInRoom(browser, { width: 1200, height: 700 });
+  const pip = b.getByRole('region', { name: 'จอของ ต้น' });
+  await expect(pip).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => playing(b, 'จอของ ต้น'), { timeout: 60_000 }).toBeGreaterThan(0);
+  const hud = (await b.locator('.meet-hud').boundingBox())!;
+  const box = (await pip.boundingBox())!;
+  // to the right of the panel, not under it, and wider than the small corner picture
+  expect(box.x).toBeGreaterThanOrEqual(hud.x + hud.width);
+  expect(box.width).toBeGreaterThan(300);
+  expect(errors).toEqual([]);
+});
+
+test('a narrow window shows the shared screen as a tab of the meeting panel', async ({ browser }) => {
+  const { b, errors } = await shareInRoom(browser, { width: 390, height: 844 });
+  const tab = b.getByRole('tab', { name: /^จอ/ });
+  await expect(tab.locator('.tdot')).toBeVisible({ timeout: 30_000 });
+  // the floating picture is hidden while the panel is open, so it cannot sit half under it
+  await expect(b.getByRole('region', { name: 'จอของ ต้น' }).locator('.shv')).toHaveCount(0);
+  await tab.click();
+  await expect(b.locator('.hud-screen .stage')).toBeVisible();
+  await expect
+    .poll(() => b.locator('.hud-screen video').evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 60_000 })
+    .toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});

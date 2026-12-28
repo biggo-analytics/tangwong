@@ -1454,3 +1454,49 @@
   color: var(--accent-ink);
   font-size: 12px;
 }
+
+/* ---------- the shared screen next to the room panel ----------
+   A wide window: while the panel is open the floating share picture sits to its right (the same spot the whiteboard
+   uses) and is wider. A narrow window has no room beside the panel, so the picture is a tab inside it. */
+.hud-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+.hud-screen .meet-screens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  white-space: normal;
+}
+.hud-screen .stage {
+  flex: none;
+  aspect-ratio: 16 / 10;
+  max-height: 100%;
+  width: 100%;
+}
+@media (min-width: 1100px) {
+  .world:has(> .meet-hud.open) > .pip:not(.camstage, .fs, .fit) {
+    left: calc(min(360px, 100% - 28px) + 28px);
+    width: min(420px, calc(100% - min(360px, 100% - 28px) - 42px));
+  }
+  .world:has(> .meet-hud.open) > .pip.big:not(.camstage, .fs, .fit) {
+    width: min(900px, calc(100% - min(360px, 100% - 28px) - 42px));
+  }
+  .world:has(> .meet-hud.open) > .pip.big.drawing:not(.camstage, .fs, .fit) {
+    width: calc(100% - min(360px, 100% - 28px) - 42px);
+  }
+  .world:has(> .meet-hud.open) > .pip.big.drawing.mid:not(.camstage, .fs, .fit) {
+    width: calc((100% - min(360px, 100% - 28px) - 42px) * 0.66);
+  }
+  .hud-panel .meet-tabs.tabs .tab-screen {
+    display: none;
+  }
+}
+@media (max-width: 1099px) {
+  .world:has(> .meet-hud.open) > .pip:not(.camstage, .fs) {
+    display: none;
+  }
+}

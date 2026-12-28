@@ -271,7 +271,7 @@ export function MeetCard({
 type Stage = 'video' | 'board';
 type TurnSecs = (typeof TURN_CHOICES)[number];
 const asTurn = (n: number): TurnSecs => ((TURN_CHOICES as readonly number[]).includes(n) ? (n as TurnSecs) : 90);
-export type MeetTab = 'standup' | 'chat' | 'agenda' | 'todo' | 'stage';
+export type MeetTab = 'standup' | 'chat' | 'agenda' | 'todo' | 'stage' | 'screen';
 
 interface Reaction {
   id: number;
@@ -681,8 +681,12 @@ function MeetPanel(props: {
   tab: MeetTab;
   onTab: (t: MeetTab) => void;
   class: string;
+  /** Sitting in the room: the panel gets a "จอ" tab with the shared screen (a narrow window has no room beside it). */
+  mesh?: Mesh;
 }) {
-  const { house, tab } = props;
+  const { house } = props;
+  const tab: MeetTab = props.tab === 'screen' && !props.mesh ? 'standup' : props.tab;
+  const sharing = !!props.mesh && (props.media.share.value || props.inRoom.some((p) => p.share));
   const meet = house.viewOf(house.meetAt.value);
   const staff = house.can('build');
   const board = house.can('board');
@@ -697,12 +701,20 @@ function MeetPanel(props: {
             ['agenda', 'วาระ', meet?.agenda.filter((i) => !i.done).length || ''],
             ['todo', 'งาน', meet?.todo.filter((i) => !i.done).length || ''],
             ['stage', 'เวที', liveStage(house, house.meetAt.value) ? '●' : ''],
+            ...(props.mesh ? ([['screen', 'จอ', sharing ? '●' : '']] as const) : []),
           ] as const
         ).map(([k, label, n]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => props.onTab(k)}>
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            class={k === 'screen' ? 'tab-screen' : undefined}
+            aria-selected={tab === k}
+            onClick={() => props.onTab(k)}
+          >
             {label}
             {n === '●' ? (
-              <i class="tdot" title={k === 'stage' ? 'กำลังสัมมนา' : 'กำลังสแตนด์อัป'} />
+              <i class="tdot" title={k === 'stage' ? 'กำลังสัมมนา' : k === 'screen' ? 'มีคนแชร์จอ' : 'กำลังสแตนด์อัป'} />
             ) : (
               n !== '' && <span>{n}</span>
             )}
@@ -725,6 +737,8 @@ function MeetPanel(props: {
           />
         ) : tab === 'stage' ? (
           <Seminar house={house} zone={house.meetAt.value} />
+        ) : tab === 'screen' ? (
+          props.mesh && <HudScreen house={house} media={props.media} mesh={props.mesh} inRoom={props.inRoom} />
         ) : tab === 'chat' ? (
           <MeetChatPanel house={house} pid={pidResolver(house, props.members)} />
         ) : (
@@ -739,6 +753,58 @@ function MeetPanel(props: {
         )}
       </div>
     </aside>
+  );
+}
+
+/** The shared screen inside the room panel (a narrow window): the picture with its pen and zoom, one tab per sharer. */
+function HudScreen({
+  house,
+  media,
+  mesh,
+  inRoom,
+}: {
+  house: HouseSession;
+  media: LocalMedia;
+  mesh: Mesh;
+  inRoom: PeerInfo[];
+}) {
+  const [pick, setPick] = useState<number | null>(null);
+  const remote = mesh.remote.value;
+  const sharers = inRoom.filter((p) => p.share && remote.get(p.sid)?.screen);
+  const shown = sharers.find((p) => p.sid === pick) ?? sharers[0] ?? null;
+  const mine = !shown && media.share.value;
+  if (!shown && !mine) return <p class="muted">ยังไม่มีใครแชร์จอในห้องนี้</p>;
+  return (
+    <div class="hud-screen">
+      {sharers.length > 1 && (
+        <div class="meet-screens">
+          {sharers.map((p) => (
+            <button
+              type="button"
+              key={p.sid}
+              class="btn xs"
+              aria-pressed={shown?.sid === p.sid}
+              onClick={() => setPick(p.sid)}
+            >
+              จอของ {p.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <div class="stage">
+        <span class="stag">
+          <i class="rd" />
+          {shown ? `จอของ ${shown.name}` : 'คุณกำลังแชร์จอ'}
+        </span>
+        <ShareView
+          house={house}
+          sharer={shown ? shown.sid : house.sid.value}
+          mine={!shown}
+          stream={shown ? (remote.get(shown.sid)?.screen ?? null) : media.screenStream.value}
+          tools
+        />
+      </div>
+    </div>
   );
 }
 
@@ -852,6 +918,7 @@ function MeetChatPanel({ house, pid }: { house: HouseSession; pid: PidOf }) {
  */
 export function MeetingHud(props: {
   media: LocalMedia;
+  mesh?: Mesh;
   house: HouseSession;
   members: Member[];
   tab: MeetTab;
@@ -921,6 +988,7 @@ export function MeetingHud(props: {
           tab={props.tab}
           onTab={props.onTab}
           class="hud-panel"
+          mesh={props.mesh}
         />
       )}
       <footer class="hud-bar">

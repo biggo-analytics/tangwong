@@ -1,5 +1,18 @@
 [
   {
+    "id": "meeting-panel-shared-screen",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "เปิดแผงห้องประชุมแล้วยังเห็นจอที่แชร์",
+      "เดิมแผงห้องประชุมในโหมดในห้องบังกล่องจอที่เพื่อนแชร์จนมองไม่เห็น ตอนนี้จอกว้างกล่องจะย้ายไปอยู่ทางขวาของแผงและกว้างขึ้น ปุ่มขยาย เต็มจอ และปากกาเหมือนเดิม ส่วนจอแคบมีแท็บ จอ ในแผง ถัดจากเวที ขึ้นจุดเขียวเมื่อมีคนแชร์"
+    ],
+    "en": [
+      "The shared screen stays visible when the meeting panel is open",
+      "In the sit-in-the-room mode the meeting panel used to cover a friend's shared screen. On a wide window the screen now sits right of the panel and is larger, with the same enlarge, full screen and pen buttons. A narrow window gets a Screen tab in the panel, with a green dot while someone shares."
+    ]
+  },
+  {
     "id": "android-notifications",
     "day": null,
     "kind": "new",
