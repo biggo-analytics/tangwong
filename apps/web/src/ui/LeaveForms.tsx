@@ -3,7 +3,6 @@ import {
   LV_DAY_MINS,
   LV_STEPS_MAX,
   LV_TYPES_MAX,
-  type LvAction,
   type LvCfg,
   type LvGroup,
   type LvPart,
@@ -14,6 +13,7 @@ import {
   lvEarliest,
   lvFiling,
   lvMinutes,
+  lvPeriod,
   type Member,
   type RoleDef,
 } from '@tangwong/protocol';
@@ -23,18 +23,12 @@ import type { HouseSession } from '../lib/house';
 import { toast } from '../lib/store';
 import { clock } from '../lib/util';
 import '../styles/leave.css';
-import { Icon, Modal, useOutsideClose } from './common';
+import { Icon, Modal } from './common';
+import { Card2, DatePick, day, days, length, Pick, Row, range, SLOTS, Stepper, Switch, useAct } from './LeaveKit';
+import { AdjPage, Away, CsvPage, HolImport, HolPage, YearPage } from './LeaveMore';
 import { SettingGroup } from './Push';
 
 // Leave requests (ADR 0043): the form, my requests, what waits for me, and the settings for people with "จัดการฟอร์ม".
-
-const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
-const day = (d: string) => `${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
-const range = (a: string, b: string) => (a === b ? day(a) : `${day(a)}–${day(b)}`);
-/** Working minutes as days, or hours when it is less than half a day apart from whole hours. */
-const length = (mins: number) =>
-  mins % (LV_DAY_MINS / 2) === 0 ? `${mins / LV_DAY_MINS} วัน` : `${Math.round((mins / 60) * 10) / 10} ชม.`;
-const days = (mins: number) => Math.round((mins / LV_DAY_MINS) * 100) / 100;
 
 const ERRORS: Record<string, string> = {
   lv_off: 'บ้านนี้ยังไม่เปิดใช้ฟอร์มลา',
@@ -71,178 +65,6 @@ const STEP_KINDS: [LvStep['kind'], string][] = [
   ['owner', 'เจ้าของบ้าน'],
 ];
 
-/** Opens upward when there is too little room under the button and more above it. */
-function useUp(open: boolean, box: { current: HTMLElement | null }) {
-  const [up, setUp] = useState(false);
-  useEffect(() => {
-    if (!open || !box.current) return;
-    const r = box.current.getBoundingClientRect();
-    setUp(window.innerHeight - r.bottom < 330 && r.top > window.innerHeight - r.bottom);
-  }, [open, box]);
-  return up;
-}
-
-/** A row that opens a popover list under it (not a native select). `search` adds a find box; `multi` keeps it open. */
-function Pick(props: {
-  label: string;
-  value: string;
-  items: { id: string; text: string; hint?: string; on: boolean }[];
-  onPick: (id: string) => void;
-  empty?: string;
-  up?: boolean;
-  multi?: boolean;
-  search?: boolean;
-  /** A line at the foot of the list: why it may be short, and where to change that. */
-  foot?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState('');
-  const box = useRef<HTMLDivElement>(null);
-  useOutsideClose(open, () => setOpen(false), box);
-  const flip = useUp(open, box);
-  const shown = props.items.filter((i) => i.text.includes(q));
-  return (
-    <div class="lvpick" ref={box}>
-      <button
-        type="button"
-        class="lvdd"
-        aria-label={props.label}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => {
-          setOpen(!open);
-          setQ('');
-        }}
-      >
-        <b>{props.value}</b>
-        <Icon name="down" />
-      </button>
-      {open && (
-        <div class={props.up || flip ? 'lvpop up' : 'lvpop'}>
-          {props.search && (
-            <input
-              class="lvfind"
-              aria-label={`ค้นหา ${props.label}`}
-              placeholder="ค้นหา"
-              value={q}
-              onInput={(e) => setQ((e.target as HTMLInputElement).value)}
-            />
-          )}
-          <div role="listbox" aria-label={props.label} aria-multiselectable={props.multi || undefined}>
-            {!shown.length && <p class="muted">{props.empty ?? 'ไม่มีรายการ'}</p>}
-            {shown.map((i) => (
-              <button
-                type="button"
-                role="option"
-                aria-selected={i.on}
-                class={i.on ? 'on' : ''}
-                key={i.id}
-                onClick={() => {
-                  props.onPick(i.id);
-                  if (!props.multi) setOpen(false);
-                }}
-              >
-                <span>
-                  {i.text}
-                  {i.hint && <small>{i.hint}</small>}
-                </span>
-                {i.on && <Icon name="check" />}
-              </button>
-            ))}
-          </div>
-          {props.foot && <p class="lvfoot">{props.foot}</p>}
-        </div>
-      )}
-    </div>
-  );
-}
-
-const pad = (n: number) => String(n).padStart(2, '0');
-const WEEK = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
-const dayText = (d: string) => `${day(d)} ${Number(d.slice(0, 4)) + 543}`;
-
-/** A date row: opens a month grid (the app has no other date picker; the browser's own is not used). */
-function DatePick(props: { label: string; value: string; onPick: (d: string) => void; up?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const [yr, setYr] = useState(Number(props.value.slice(0, 4)));
-  const [mo, setMo] = useState(Number(props.value.slice(5, 7)) - 1);
-  const box = useRef<HTMLDivElement>(null);
-  useOutsideClose(open, () => setOpen(false), box);
-  const flip = useUp(open, box);
-  const lead = new Date(Date.UTC(yr, mo, 1)).getUTCDay();
-  const count = new Date(Date.UTC(yr, mo + 1, 0)).getUTCDate();
-  const move = (by: number) => {
-    const d = new Date(Date.UTC(yr, mo + by, 1));
-    setYr(d.getUTCFullYear());
-    setMo(d.getUTCMonth());
-  };
-  return (
-    <div class="lvpick" ref={box}>
-      <button
-        type="button"
-        class="lvdd"
-        aria-label={props.label}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => {
-          setYr(Number(props.value.slice(0, 4)));
-          setMo(Number(props.value.slice(5, 7)) - 1);
-          setOpen(!open);
-        }}
-      >
-        <b>{dayText(props.value)}</b>
-        <Icon name="calendar" />
-      </button>
-      {open && (
-        <div
-          class={props.up || flip ? 'lvpop lvcal up' : 'lvpop lvcal'}
-          role="dialog"
-          aria-label={`เลือก${props.label}`}
-        >
-          <div class="lvcalh">
-            <button type="button" class="lvx" aria-label="เดือนก่อน" onClick={() => move(-1)}>
-              <Icon name="back" />
-            </button>
-            <b>
-              {MONTHS[mo]} {yr + 543}
-            </b>
-            <button type="button" class="lvx" aria-label="เดือนถัดไป" onClick={() => move(1)}>
-              <Icon name="chev" />
-            </button>
-          </div>
-          <div class="lvgridc">
-            {WEEK.map((w) => (
-              <i key={w}>{w}</i>
-            ))}
-            {Array.from({ length: lead }, (_, k) => (
-              <span key={`b${k}`} />
-            ))}
-            {Array.from({ length: count }, (_, k) => {
-              const iso = `${yr}-${pad(mo + 1)}-${pad(k + 1)}`;
-              const wk = (lead + k) % 7 === 0 || (lead + k) % 7 === 6;
-              return (
-                <button
-                  type="button"
-                  key={iso}
-                  class={`${iso === props.value ? 'on' : ''}${wk ? ' wk' : ''}`}
-                  aria-pressed={iso === props.value}
-                  aria-label={dayText(iso)}
-                  onClick={() => {
-                    props.onPick(iso);
-                    setOpen(false);
-                  }}
-                >
-                  {k + 1}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 const STEP_HINT: Record<LvStep['kind'], string> = {
   lead: 'หัวหน้าทีมของคนที่ขอลา (ไม่มีหัวหน้าก็ข้ามขั้นนี้)',
   role: 'ทุกคนในบทบาท ใครอนุมัติก็ได้',
@@ -250,112 +72,6 @@ const STEP_HINT: Record<LvStep['kind'], string> = {
   owner: 'เจ้าของบ้านตอนนี้',
 };
 const NEED_PERM = 'แสดงเฉพาะคนที่มีสิทธิ์ “อนุมัติการลา” ให้สิทธิ์ได้ที่ สมาชิกและสิทธิ์';
-/**
- * Send a leave action and say what came of it: the button shows `busy` and is shut until the Worker answers, a new
- * state means it worked (`done` text goes to the app's toast), an error shows its own toast (see `LeaveForms`).
- */
-function useAct(house: HouseSession) {
-  const [busy, setBusy] = useState(false);
-  const wait = useRef<{ text: string; then?: () => void } | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const st = house.lv.value;
-  const err = house.lvError.value;
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) return;
-    const w = wait.current;
-    if (!w) return;
-    wait.current = null;
-    clearTimeout(timer.current);
-    setBusy(false);
-    toast(w.text);
-    w.then?.();
-  }, [st]);
-  useEffect(() => {
-    if (first.current) return;
-    if (!wait.current) return;
-    wait.current = null;
-    clearTimeout(timer.current);
-    setBusy(false);
-  }, [err]);
-  useEffect(() => {
-    first.current = false;
-    return () => clearTimeout(timer.current);
-  }, []);
-  const act = (action: LvAction, done: string, then?: () => void) => {
-    if (wait.current) return;
-    wait.current = { text: done, then };
-    setBusy(true);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      if (!wait.current) return;
-      wait.current = null;
-      setBusy(false);
-      toast('ยังไม่ได้รับคำตอบจากบ้าน ลองใหม่อีกครั้ง', 3500);
-    }, 10000);
-    house.send({ t: 'lv', action });
-  };
-  return { busy, act };
-}
-const SLOTS = Array.from({ length: 21 }, (_, k) => `${pad(8 + Math.floor(k / 2))}:${k % 2 ? '30' : '00'}`);
-
-/** One row of a settings card: a label, an optional line under it, and the value at the end. */
-function Row(props: { label: string; hint?: string; icon?: string; children: ComponentChildren }) {
-  return (
-    <div class={`lvrow${props.icon ? ' withic' : ''}`}>
-      {props.icon && (
-        <span class="lvic">
-          <Icon name={props.icon} />
-        </span>
-      )}
-      <span class="lvl">
-        <b>{props.label}</b>
-        {props.hint && <small>{props.hint}</small>}
-      </span>
-      <div class="lvv">{props.children}</div>
-    </div>
-  );
-}
-
-function Stepper(props: {
-  label: string;
-  value: number;
-  max: number;
-  onChange: (n: number) => void;
-  show?: (n: number) => string;
-}) {
-  return (
-    <div class="lvstep2">
-      <button
-        type="button"
-        aria-label={`ลด${props.label}`}
-        disabled={props.value <= 0}
-        onClick={() => props.onChange(props.value - 1)}
-      >
-        −
-      </button>
-      <output>{props.show ? props.show(props.value) : props.value}</output>
-      <button
-        type="button"
-        aria-label={`เพิ่ม${props.label}`}
-        disabled={props.value >= props.max}
-        onClick={() => props.onChange(props.value + 1)}
-      >
-        +
-      </button>
-    </div>
-  );
-}
-
-function Card2(props: { title?: string; children: ComponentChildren }) {
-  return (
-    <section class="nsgrp">
-      {props.title && <h6>{props.title}</h6>}
-      <div class="nscard">{props.children}</div>
-    </section>
-  );
-}
-
 const KIND_TAG: Record<LvStep['kind'], string> = { lead: 'หัวหน้าทีม', role: 'ตามบทบาท', member: '', owner: 'เจ้าของบ้าน' };
 /** "ตุ่น (หัวหน้าทีม) แล้วต่อให้ …": who a request goes to, from the Worker's route. */
 function routeText(st: LvState, members: Member[], steps = 9) {
@@ -374,16 +90,18 @@ function routeText(st: LvState, members: Member[], steps = 9) {
 const gap = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 
 function Balance({ st, year }: { st: LvState; year: number }) {
+  const extra = st.extra?.[year] ?? {};
   return (
     <div class="lvbal">
       {st.cfg.types.map((t) => {
         const u = st.used[year]?.[t.id];
-        const left = t.days - ((u?.used ?? 0) + (u?.wait ?? 0)) / LV_DAY_MINS;
+        const total = t.days + (extra[t.id] ?? 0) / LV_DAY_MINS;
+        const left = total - ((u?.used ?? 0) + (u?.wait ?? 0)) / LV_DAY_MINS;
         return (
           <div key={t.id}>
             <b>
               {Math.round(left * 100) / 100}
-              <span> / {t.days}</span>
+              <span> / {Math.round(total * 100) / 100}</span>
             </b>
             <small>{t.name}</small>
           </div>
@@ -407,10 +125,11 @@ function RequestForm(props: { house: HouseSession; st: LvState; members: Member[
   if (!t) return <p class="lvnote">ยังไม่มีประเภทการลา ให้ผู้ดูแลตั้งที่แท็บ กฎวันลา</p>;
   const hours = part === 'hours';
   const end = hours ? from : to;
-  const mins = lvMinutes({ from, to: end, part, t1, t2 });
-  const year = Number(from.slice(0, 4));
+  const mins = lvMinutes({ from, to: end, part, t1, t2 }, new Set((st.holidays ?? []).map((h) => h.day)));
+  const ys = st.cfg.yearStart ?? '01-01';
+  const year = lvPeriod(from, ys);
   const u = st.used[year]?.[t.id];
-  const rest = t.days * LV_DAY_MINS - (u?.used ?? 0) - (u?.wait ?? 0) - (mins ?? 0);
+  const rest = t.days * LV_DAY_MINS + (st.extra?.[year]?.[t.id] ?? 0) - (u?.used ?? 0) - (u?.wait ?? 0) - (mins ?? 0);
   const { busy, act } = useAct(house);
   const filing = lvFiling(t.advance, from, st.today);
   // every reason the button is shut, in words
@@ -430,7 +149,7 @@ function RequestForm(props: { house: HouseSession; st: LvState; members: Member[
   const slots = SLOTS.map((x) => ({ id: x, text: x }));
   return (
     <>
-      <Card2 title={`วันลาที่เหลือปี ${year + 543}`}>
+      <Card2 title={ys === '10-01' ? `วันลาที่เหลือรอบ ต.ค. ${year + 543}–ก.ย. ${year + 544}` : `วันลาที่เหลือปี ${year + 543}`}>
         <Balance st={st} year={year} />
       </Card2>
       <Card2 title="รายละเอียด">
@@ -596,9 +315,34 @@ function Card(props: { r: LvReq; st: LvState; children?: ComponentChildren; who?
 
 function Mine({ house, st }: { house: HouseSession; st: LvState }) {
   const { busy, act } = useAct(house);
-  if (!st.mine.length) return <p class="lvempty">ยังไม่มีคำขอ ไปที่แท็บ ขอลา</p>;
+  const adj = (st.adjusts ?? []).filter((a) => a.period === st.year);
+  const adjCard = adj.length > 0 && (
+    <Card2 title="การปรับวันลาของคุณ">
+      {adj.map((a) => (
+        <div key={`${a.type}-${a.period}`} class="lvrow">
+          <span class="lvl">
+            <b>
+              {st.cfg.types.find((t) => t.id === a.type)?.name ?? 'ประเภทที่ลบแล้ว'} {a.days > 0 ? '+' : ''}
+              {a.days} วัน
+            </b>
+            <small>
+              {a.reason} · โดย {a.by}
+            </small>
+          </span>
+        </div>
+      ))}
+    </Card2>
+  );
+  if (!st.mine.length)
+    return (
+      <>
+        {adjCard}
+        <p class="lvempty">ยังไม่มีคำขอ ไปที่แท็บ ขอลา</p>
+      </>
+    );
   return (
     <>
+      {adjCard}
       {st.mine.map((r) => (
         <Card key={r.id} r={r} st={st}>
           {r.status === 'wait' && (
@@ -683,30 +427,11 @@ function Inbox({ house, st }: { house: HouseSession; st: LvState }) {
   );
 }
 
-/** A switch row in the house settings style. */
-function Switch(props: { label: string; hint: string; on: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label class="nsrow">
-      <span class="bp-t">
-        <b>{props.label}</b>
-        <small>{props.hint}</small>
-      </span>
-      <input
-        type="checkbox"
-        class="tg"
-        aria-label={props.label}
-        checked={props.on}
-        onChange={(e) => props.onChange((e.target as HTMLInputElement).checked)}
-      />
-    </label>
-  );
-}
-
 type TypeDraft = Omit<LvType, 'id'> & { id?: number };
 
 const MODE_TEXT: Record<LvType['mode'], string> = { approve: 'ต้องอนุมัติ', auto: 'ลาได้เลย' };
 
-function Rules({ house, st }: { house: HouseSession; st: LvState }) {
+function Rules({ house, st, go }: { house: HouseSession; st: LvState; go: (page: string) => void }) {
   const [on, setOn] = useState(st.cfg.on);
   const [types, setTypes] = useState<TypeDraft[]>(st.cfg.types);
   // which type is unfolded, and whether the hourly list is
@@ -849,6 +574,25 @@ function Rules({ house, st }: { house: HouseSession; st: LvState }) {
       <button type="button" class="btn primary lvsend" disabled={busy} onClick={save}>
         {busy ? 'กำลังบันทึก…' : 'บันทึกกฎวันลา'}
       </button>
+      <div class="nscard lvmenu">
+        {(
+          [
+            ['year', 'ปีเริ่มนับ', st.cfg.yearStart === '10-01' ? '1 ตุลาคม' : '1 มกราคม', 'calendar'],
+            ['hol', 'วันหยุดบริษัท', `${st.holidays?.length ?? 0} วัน`, 'moon'],
+            ['adj', 'ปรับวันลารายคน', 'เพิ่มหรือลดวันลาของคนใดคนหนึ่ง', 'friends'],
+            ...(st.can.all ? [['csv', 'ส่งออก CSV', 'ประวัติการลา ไม่มีเหตุผล', 'down'] as const] : []),
+          ] as const
+        ).map(([id, t, h, ic]) => (
+          <button type="button" key={id} class="lvopt" onClick={() => go(id)}>
+            <Icon name={ic} />
+            <span class="lvl">
+              <b>{t}</b>
+              <small>{h}</small>
+            </span>
+            <Icon name="chev" />
+          </button>
+        ))}
+      </div>
     </>
   );
 }
@@ -1053,7 +797,12 @@ export function LeaveForms(props: { house: HouseSession; members: Member[]; onCl
   const { house, members, onClose } = props;
   const st = house.lv.value;
   const err = house.lvError.value;
-  const [tab, setTab] = useState('form');
+  const [tab, setTabRaw] = useState('form');
+  const [page, setPage] = useState('');
+  const setTab = (t: string) => {
+    setPage('');
+    setTabRaw(t);
+  };
   useEffect(() => {
     house.send({ t: 'lv', action: { op: 'state' } });
     house.send({ t: 'lv', action: { op: 'read' } });
@@ -1066,20 +815,39 @@ export function LeaveForms(props: { house: HouseSession; members: Member[]; onCl
     ['mine', 'คำขอของฉัน'],
   ];
   if (st?.can.approve) tabs.unshift(['inbox', st.inbox.length ? `รออนุมัติ ${st.inbox.length}` : 'รออนุมัติ']);
+  if (st?.can.all || st?.can.approve) tabs.push(['away', 'ใครลาบ้าง']);
   if (st?.can.forms) tabs.push(['rules', 'กฎวันลา'], ['flow', 'ผู้อนุมัติ']);
   const cfg: LvCfg | undefined = st?.cfg;
+  // the chosen tab scrolls into view, and a soft edge shows where more tabs wait on either side
+  const bar = useRef<HTMLDivElement>(null);
+  const edges = () => {
+    const list = bar.current?.querySelector<HTMLElement>('[role=tablist]');
+    if (!list || !bar.current) return;
+    bar.current.toggleAttribute('data-l', list.scrollLeft > 8);
+    bar.current.toggleAttribute('data-r', list.scrollLeft + list.clientWidth < list.scrollWidth - 8);
+  };
+  useEffect(() => {
+    bar.current
+      ?.querySelector('[role=tab][aria-selected=true]')
+      ?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    edges();
+    addEventListener('resize', edges);
+    return () => removeEventListener('resize', edges);
+  }, [tab, !st, tabs.length]);
   return (
     <Modal open onClose={onClose} icon="calendar" title="ลางาน" sheet>
       <div class="lv">
         {!st && <p class="lvempty">กำลังโหลด</p>}
         {st && (
           <>
-            <div class="tabs lvtabs" role="tablist" aria-label="ลางาน">
-              {tabs.map(([id, text]) => (
-                <button type="button" role="tab" aria-selected={tab === id} key={id} onClick={() => setTab(id)}>
-                  {text}
-                </button>
-              ))}
+            <div class="lvtabbar" ref={bar}>
+              <div class="tabs lvtabs" role="tablist" aria-label="ลางาน" onScroll={edges}>
+                {tabs.map(([id, text]) => (
+                  <button type="button" role="tab" aria-selected={tab === id} key={id} onClick={() => setTab(id)}>
+                    {text}
+                  </button>
+                ))}
+              </div>
             </div>
             {!cfg?.on && tab !== 'rules' && tab !== 'flow' && (
               <p class="lvnote">บ้านนี้ยังไม่เปิดใช้ฟอร์มลา{st.can.forms ? ' เปิดได้ที่แท็บ กฎวันลา' : ' ให้ผู้ดูแลเปิดก่อน'}</p>
@@ -1087,7 +855,37 @@ export function LeaveForms(props: { house: HouseSession; members: Member[]; onCl
             {tab === 'form' && cfg?.on && <RequestForm house={house} st={st} members={members} goto={setTab} />}
             {tab === 'mine' && <Mine house={house} st={st} />}
             {tab === 'inbox' && <Inbox house={house} st={st} />}
-            {tab === 'rules' && st.can.forms && <Rules house={house} st={st} />}
+            {tab === 'away' && (
+              <div class="lvp2">
+                <Away house={house} st={st} members={members} />
+              </div>
+            )}
+            {tab === 'rules' && st.can.forms && !page && <Rules house={house} st={st} go={setPage} />}
+            {tab === 'rules' && page && (
+              <div class="lvp2">
+                {tab === 'rules' && st.can.forms && page === 'year' && (
+                  <YearPage house={house} st={st} onBack={() => setPage('')} />
+                )}
+                {tab === 'rules' && st.can.forms && page === 'hol' && (
+                  <HolPage house={house} st={st} onBack={() => setPage('')} onImport={() => setPage('holimp')} />
+                )}
+                {tab === 'rules' && st.can.forms && page === 'holimp' && (
+                  <HolImport
+                    house={house}
+                    st={st}
+                    onBack={() => setPage('hol')}
+                    onList={() => setPage('hol')}
+                    onRules={() => setPage('')}
+                  />
+                )}
+                {tab === 'rules' && st.can.forms && page === 'adj' && (
+                  <AdjPage house={house} st={st} members={members} onBack={() => setPage('')} />
+                )}
+                {tab === 'rules' && st.can.all && page === 'csv' && (
+                  <CsvPage house={house} st={st} members={members} onBack={() => setPage('')} />
+                )}
+              </div>
+            )}
             {tab === 'flow' && st.can.forms && (
               <Flow
                 house={house}
