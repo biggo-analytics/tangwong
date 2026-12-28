@@ -7,6 +7,9 @@ import { finishSignOut } from '../lib/sign-out';
 import { me, toast } from '../lib/store';
 import { ConfirmButton } from './common';
 
+/** Re-exported so the lazy account window takes it from the first chunk, not from the house's. */
+export { SettingGroup } from './SettingGroup';
+
 type Providers = Partial<Record<SignInProvider, boolean>>;
 const providers = signal<Providers | null>(null);
 let requested = false;

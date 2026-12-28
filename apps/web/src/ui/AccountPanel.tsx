@@ -3,8 +3,7 @@ import type { ComponentChildren } from 'preact';
 import '../styles/account-panel.css';
 import { t } from '../lib/i18n';
 import { ConfirmButton, Icon } from './common';
-import { SettingGroup } from './Push';
-import { linkedOn, offered, PRIVACY_NOTE, useAccount } from './SignIn';
+import { linkedOn, offered, PRIVACY_NOTE, SettingGroup, useAccount } from './SignIn';
 
 /**
  * "Profile and account" window body, laid out like the notification settings: the profile row, then the sign-ins
