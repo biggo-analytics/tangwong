@@ -680,6 +680,7 @@ it('creates the task tables on a house that was stored before them, twice withou
       'notice',
       'sent',
       'former',
+      'meet_names',
     ])
       s.storage.sql.exec(`DROP TABLE tk_${t}`);
     setSchemaBefore(s.storage.sql, 'taskBoards');
@@ -690,5 +691,5 @@ it('creates the task tables on a house that was stored before them, twice withou
     house.id,
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'tk_%'",
   );
-  expect(tables).toHaveLength(21);
+  expect(tables).toHaveLength(22);
 });

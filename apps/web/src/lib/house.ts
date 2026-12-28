@@ -43,6 +43,8 @@ import {
   type LvState,
   type MapVersion,
   MEETING_SPEECH_TTL_MS,
+  type MeetLink,
+  type MeetTarget,
   type Move,
   type MusicView,
   mapOf,
@@ -472,6 +474,10 @@ export class HouseSession {
    * send without naming a room go to this one. Stays on the last room when I walk out.
    */
   readonly meetAt = signal(MEET_ZONE);
+  /** Sending action items to a task board: what may be chosen, where the sent ones are, and when to ask again. */
+  readonly meetTargets = signal<MeetTarget[] | null>(null);
+  readonly meetLinks = signal<{ zone: string; links: MeetLink[] } | null>(null);
+  readonly meetStale = signal(0);
   /** One meeting room's state: the built-in room ("meet") or a built one. */
   viewOf(zone: string): MeetView | null {
     if (zone === MEET_ZONE) return this.meet.value;
@@ -1802,6 +1808,15 @@ export class HouseSession {
         return;
       case 'mt.room':
         this.setMeetView(m.zone, m.meet);
+        return;
+      case 'mt.targets':
+        if (this.forMyMeeting(m.zone)) this.meetTargets.value = m.boards;
+        return;
+      case 'mt.links':
+        this.meetLinks.value = { zone: m.zone ?? MEET_ZONE, links: m.links };
+        return;
+      case 'mt.links.stale':
+        this.meetStale.value++;
         return;
       case 'mt.stroke':
         if (!this.forMyMeeting(m.zone)) return;

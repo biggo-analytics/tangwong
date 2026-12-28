@@ -17,7 +17,7 @@ import {
   type UnderRow,
 } from '@tangwong/protocol';
 import { LEAVE_SCHEMA } from './leave-schema';
-import { TASK_FILE_SCHEMA, TASK_FILECOPY_SCHEMA, TASK_SCHEMA } from './task-schema';
+import { TASK_FILE_SCHEMA, TASK_FILECOPY_SCHEMA, TASK_MEET_NAMES_SCHEMA, TASK_SCHEMA } from './task-schema';
 import { TEAM_SCHEMA } from './team-store';
 import { USAGE_SCHEMA } from './usage';
 import { WORK_SCHEMA } from './work-store';
@@ -527,6 +527,8 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   TASK_FILE_SCHEMA,
   // copying a card with its files: copies FileDO still has to make
   TASK_FILECOPY_SCHEMA,
+  // names a meeting action item wrote on a card, for erasure
+  TASK_MEET_NAMES_SCHEMA,
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
