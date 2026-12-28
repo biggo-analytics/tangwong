@@ -6,14 +6,13 @@
 /* eslint-disable */
 // The meeting room is built from bought LimeZu "Modern Office" art (limezu.itch.io): a background picture plus
 // separate pieces that sort with people.
-import round1Url from './trees/round-1.png';
-import round2Url from './trees/round-2.png';
-import round3Url from './trees/round-3.png';
-import round4Url from './trees/round-4.png';
-import pine1Url from './trees/pine-1.png';
-import pine2Url from './trees/pine-2.png';
-import pine3Url from './trees/pine-3.png';
-import pine4Url from './trees/pine-4.png';
+import appleSproutUrl from './trees/apple-1.png';
+import birchSmallUrl from './trees/birch-green-1.png';
+import oakSmallUrl from './trees/oak-green-1.png';
+import oakMediumUrl from './trees/oak-green-2.png';
+import pineDarkSmallUrl from './trees/pine-dark-1.png';
+import pineSmallUrl from './trees/pine-green-1.png';
+import pineMediumUrl from './trees/pine-green-2.png';
 import meetBgUrl from './rooms/meeting-bg.png';
 import meetTableUrl from './rooms/meeting-table.png';
 import meetPlantUrl from './rooms/meeting-plant.png';
@@ -597,8 +596,9 @@ const MEET_PROPS=[];
 // the kitchen (cabinet, jar, stove, low table, clothes line), the two motorbikes, the shoes, the wall things, the TV corner's stools and the
 // whisper room's chairs used to be drawn here; they are ordinary decor pieces now (packages/protocol/src/legacy.ts)
 // the OX easel with its two school chairs, the pok deng mat, the dummy cot and the two fans are decor pieces now too (legacy-xo-set …)
-// the owner's own pixel trees (src/art/trees): cx is the trunk's middle, base its foot; each has a small trunk solid
-const TREE_URL={'round-4':round4Url,'round-3':round3Url,'round-2':round2Url,'pine-4':pine4Url,'pine-3':pine3Url,'pine-2':pine2Url};
+// the map's trees (LimeZu, src/art/trees): cx is the trunk's middle, base its foot; each has a small trunk solid. The names are the places'
+// old tree sizes; each now stands for the pack tree nearest in height
+const TREE_URL={'round-1':appleSproutUrl,'round-2':birchSmallUrl,'round-3':oakSmallUrl,'round-4':oakMediumUrl,'pine-2':pineSmallUrl,'pine-3':pineDarkSmallUrl,'pine-4':pineMediumUrl};
 
 const treeImg={};
 const treeOf=k=>treeImg[k]??=Object.assign(new Image(),{src:TREE_URL[k]});

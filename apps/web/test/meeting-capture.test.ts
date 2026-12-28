@@ -67,7 +67,8 @@ function tap(mode: 'cloud' | 'local' = 'cloud', rejectModule = false) {
   const submit = vi.fn<Parameters<typeof startCapture>[2]>().mockResolvedValue(undefined);
   const error = vi.fn();
   const done = vi.fn();
-  const capture = startCapture({ track, source, context } as unknown as MicInput, mode, submit, error, done);
+  const preview = vi.fn();
+  const capture = startCapture({ track, source, context } as unknown as MicInput, mode, submit, error, done, preview);
   const send = (data: Float32Array | null) => port.onmessage({ data });
   const frames = (count: number, amplitude = 0) => {
     for (let i = 0; i < count; i++) send(new Float32Array(1600).fill(amplitude));
@@ -75,6 +76,7 @@ function tap(mode: 'cloud' | 'local' = 'cloud', rejectModule = false) {
   const audio = (index = 0) => new DataView(submit.mock.calls[index]![0] as ArrayBuffer);
   return {
     ...capture,
+    preview,
     options,
     get node() {
       return node;
@@ -100,6 +102,7 @@ it('sends little-endian PCM with a short pre-roll, soft endings and the speech o
   expect(r.source.connect).toHaveBeenCalledExactlyOnceWith(r.node);
   r.frames(100, 0.001);
   expect(r.submit).not.toHaveBeenCalled();
+  expect(r.preview).not.toHaveBeenCalled();
   const onset = Date.now() - 100;
   r.frames(1, 0.5);
   r.frames(5);
@@ -108,6 +111,8 @@ it('sends little-endian PCM with a short pre-roll, soft endings and the speech o
   expect(r.submit).not.toHaveBeenCalled();
   r.frames(1);
   expect(r.submit).toHaveBeenCalledExactlyOnceWith(expect.any(ArrayBuffer), expect.any(AbortSignal), onset);
+  expect(r.preview).toHaveBeenCalledTimes(15);
+  expect(r.preview).toHaveBeenLastCalledWith(null);
   const audio = r.audio();
   expect(audio.byteLength).toBe(15 * 3200);
   expect(audio.getInt16(0, true)).toBe(33);

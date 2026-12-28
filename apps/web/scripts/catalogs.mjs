@@ -76,7 +76,7 @@ function unpack(columns) {
   return rows;
 }
 
-export function catalogModule(catalog, emitItems) {
+export function catalogModule(catalog, emitItems, trees) {
   const fields = Object.entries(catalog).map(([key, value]) => {
     const compact = packedPalette(key, value);
     if (compact) return `${JSON.stringify(key)}:${compact}`;
@@ -94,8 +94,13 @@ export function catalogModule(catalog, emitItems) {
     // The large furniture table can be cached independently across client releases. The lazy
     // house module awaits it once, before any consumers construct their synchronous lookups.
     if (table && key === 'items' && emitItems) {
-      const url = emitItems(JSON.stringify(pack(value)));
-      return `items:[],async loadItems(){this.items=unpack(await (await fetch(${url})).json())}`;
+      // Tree labels and coordinates change with the furniture catalog. Fetch and cache them together.
+      const url = emitItems(JSON.stringify({ items: pack(value), trees: { ...trees, statics: pack(trees.statics) } }));
+      return `items:[],async loadItems(){
+        const {items,trees}=await (await fetch(${url})).json();
+        this.trees={...trees,statics:unpack(trees.statics)};
+        this.items=unpack(items)
+      }`;
     }
     const data = table ? `unpack(${JSON.stringify(pack(value))})` : JSON.stringify(value);
     return `${JSON.stringify(key)}:${data}`;
@@ -119,10 +124,20 @@ export function compactCatalogs() {
       if (!id.startsWith(prefix)) return;
       const file = id.slice(prefix.length, -3);
       this.addWatchFile(file);
-      return catalogModule(JSON.parse(fs.readFileSync(file, 'utf8')), (source) => {
-        const ref = this.emitFile({ type: 'asset', name: 'decor.json', source });
-        return `import.meta.ROLLUP_FILE_URL_${ref}`;
-      });
+      let trees;
+      if (path.basename(file) === 'decor.json') {
+        const treeFile = path.join(path.dirname(file), 'trees.json');
+        this.addWatchFile(treeFile);
+        trees = JSON.parse(fs.readFileSync(treeFile, 'utf8'));
+      }
+      return catalogModule(
+        JSON.parse(fs.readFileSync(file, 'utf8')),
+        (source) => {
+          const ref = this.emitFile({ type: 'asset', name: 'decor.json', source });
+          return `import.meta.ROLLUP_FILE_URL_${ref}`;
+        },
+        trees,
+      );
     },
   };
 }
