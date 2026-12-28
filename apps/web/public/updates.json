@@ -13,6 +13,19 @@
     ]
   },
   {
+    "id": "more-menu-fits-screen",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เมนู \"อื่น ๆ\" พอดีหน้าจอ ไม่ต้องเลื่อน",
+      "แถวในเมนูกะทัดรัดขึ้นและย่อตามความสูงของจอ เทศกาลของบ้าน แพ็กเกจและการใช้งาน กับดูทัวร์แนะนำอีกครั้งย้ายไปอยู่ในแถว \"เพิ่มเติม\" เจ้าของบ้านเหลือทางเข้าแพ็กเกจที่เดียว"
+    ],
+    "en": [
+      "The More menu now fits the screen with no scrolling",
+      "Rows are more compact and shrink with the window height. House festivals, Plan and usage, and Replay the tour moved behind a \"More\" row. Owners now have a single entry to the plan."
+    ]
+  },
+  {
     "id": "image-viewer-fit",
     "day": null,
     "kind": "fixed",
