@@ -66,10 +66,10 @@ test('two people share a car: get in, drive, hand over the wheel, and it stays w
   // the first one in drives
   await expect(a.locator('.car-near')).toContainText('ว่าง 2 จาก 2 ที่');
   await a.getByRole('button', { name: 'ขึ้นรถ' }).click();
-  await expect(a.locator('.car-card')).toContainText('ที่นั่ง 1/2');
+  await expect(a.locator('.car-card')).toContainText(/ที่นั่ง\s*1\/2/);
   await expect(b.locator('.car-near')).toContainText('ว่าง 1 จาก 2 ที่');
   await b.keyboard.press('KeyE');
-  await expect(b.locator('.car-card')).toContainText('คุยกันในรถ 2 คน');
+  await expect(b.locator('.car-talk')).toContainText('คุยกันในรถ 2 คน');
   await expect(cv).toHaveAttribute('data-private', '1');
   await expect(cvB).toHaveAttribute('data-private', '1');
   await expect(a.locator('.loc')).toContainText('ได้ยินกันในรถ: แพรว');
@@ -85,9 +85,9 @@ test('two people share a car: get in, drive, hand over the wheel, and it stays w
     await expect(a.locator('.car-card')).toHaveCount(0, { timeout: 500 });
   }).toPass();
   await expect(cv).toHaveAttribute('data-private', '0');
-  await expect(b.locator('.car-card')).toContainText('ที่นั่ง 1/2');
+  await expect(b.locator('.car-card')).toContainText(/ที่นั่ง\s*1\/2/);
   await b.getByRole('button', { name: 'ที่คนขับ' }).click();
-  await expect(b.locator('.car-seat').first()).toContainText('(คุณ)');
+  await expect(b.locator('.car-seat').first()).toHaveClass(/\bme\b/);
   const [, y1] = await carAt(cvB);
   await hold(b, 'ArrowDown', () => expect.poll(async () => (await carAt(cv))[1]).toBeGreaterThan(y1! + 40));
   const left = await parked(cvB, cv);

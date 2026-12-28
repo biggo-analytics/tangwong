@@ -338,7 +338,8 @@ export interface CarView {
   inside: boolean;
   moving: boolean;
   /** Seat by seat, the driver's first; null = free. */
-  seats: ({ sid: number; name: string; me: boolean } | null)[];
+  /** `pid` is the person's sprite, for their face on the card. */
+  seats: ({ sid: number; pid: string; name: string; me: boolean } | null)[];
 }
 
 interface Ctx {
@@ -5195,13 +5196,11 @@ export class World {
         item: p.item,
         inside,
         moving: this.carMoving(id),
-        seats: sids.map((sid) =>
-          sid === null
-            ? null
-            : sid === own
-              ? { sid, name: this.c.me.name, me: true }
-              : { sid, name: this.c.house.ents.get(sid)?.name ?? '?', me: false },
-        ),
+        seats: sids.map((sid) => {
+          if (sid === null) return null;
+          const e = sid === own ? this.c.me : this.c.house.ents.get(sid);
+          return { sid, pid: e ? ensurePerson(e.uid, e.name, e.look) : '', name: e?.name ?? '?', me: sid === own };
+        }),
       };
     }
     if (JSON.stringify(next) !== JSON.stringify(this.car.peek())) this.car.value = next;
