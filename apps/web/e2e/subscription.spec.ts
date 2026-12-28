@@ -6,11 +6,13 @@ test.afterEach(closePeople);
 test('existing houses retain access and only the owner can open the plan panel', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านทดสอบ');
-  for (const page of [a, b]) {
-    await page.getByRole('button', { name: 'อื่น ๆ', exact: true }).click();
-    await expect(page.getByRole('button', { name: /แพ็กเกจและราคา/ })).toBeVisible();
-  }
+  for (const page of [a, b]) await page.getByRole('button', { name: 'อื่น ๆ', exact: true }).click();
+  // one plan entry per person: the owner has the plan row (behind เพิ่มเติม), a member has the price link in the bottom row
+  await expect(a.getByRole('button', { name: /แพ็กเกจและราคา/ })).toHaveCount(0);
+  await expect(b.getByRole('button', { name: /แพ็กเกจและราคา/ })).toBeVisible();
+  await b.getByRole('button', { name: /^เพิ่มเติม/ }).click();
   await expect(b.getByRole('button', { name: /แพ็กเกจและการใช้งาน/ })).toHaveCount(0);
+  await a.getByRole('button', { name: /^เพิ่มเติม/ }).click();
   await a.getByRole('button', { name: /แพ็กเกจและการใช้งาน/ }).click();
   const panel = a.getByRole('dialog', { name: 'แพ็กเกจของบ้าน' });
   await expect(panel.getByRole('heading', { name: 'สิทธิ์เดิม · Full Option' })).toBeVisible();
