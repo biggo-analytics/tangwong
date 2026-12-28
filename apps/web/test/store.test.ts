@@ -76,6 +76,22 @@ describe('toasts', () => {
     vi.advanceTimersByTime(4401);
     expect(toasts.value).toEqual([]);
   });
+
+  it('shows the same words once while they are on screen, and keeps them on for the latest call', () => {
+    toasts.value = [];
+    toast('บล็อก', 1000);
+    toast('บล็อก', 1000);
+    toast('บล็อก', 1000);
+    toast('บล็อก', 1000);
+    expect(toasts.value.map((t) => t.text)).toEqual(['บล็อก']);
+    vi.advanceTimersByTime(600);
+    toast('บล็อก', 1000);
+    vi.advanceTimersByTime(600);
+    // the first timer would have ended it by now
+    expect(toasts.value).toHaveLength(1);
+    vi.advanceTimersByTime(400);
+    expect(toasts.value).toEqual([]);
+  });
 });
 
 describe('day and night', () => {
