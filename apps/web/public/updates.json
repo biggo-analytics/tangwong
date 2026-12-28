@@ -39,6 +39,19 @@
     ]
   },
   {
+    "id": "mac-app-call-notice",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แอป Mac เด้งแจ้งเตือนเมื่อมีคนโทรหา",
+      "ในแอปตั้งวงบน Mac รุ่นใหม่ เมื่อมีคนโทรหา เรียก หรือเคาะประตูตอนคุณใช้แอปอื่นอยู่ จะขึ้นแจ้งเตือนพร้อมเสียงและไอคอนเด้งที่ Dock กดแจ้งเตือนเพื่อกลับไปที่หน้าต่างตั้งวง"
+    ],
+    "en": [
+      "The Mac app alerts you when someone calls",
+      "In the new TangWong Mac app, a call, poke or knock while you use another app shows a notification with sound and bounces the Dock icon. Select the notification to bring TangWong back."
+    ]
+  },
+  {
     "id": "chat-notice-picture-words",
     "day": null,
     "kind": "fixed",

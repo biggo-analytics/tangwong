@@ -14,6 +14,10 @@
 		A10000000000000000000011 /* AppleSmoke.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000011 /* AppleSmoke.swift */; };
 		A10000000000000000000005 /* Attachment.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000005 /* Attachment.swift */; };
 		A10000000000000000000006 /* LocalProbe.html in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000006 /* LocalProbe.html */; };
+		A10000000000000000000012 /* CallBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000012 /* CallBridge.swift */; };
+		A10000000000000000000013 /* CallBridge+macOS.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000013 /* CallBridge+macOS.swift */; };
+		A20000000000000000000003 /* CallBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000012 /* CallBridge.swift */; };
+		A20000000000000000000004 /* CallBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000002 /* CallBridgeTests.swift */; };
 		A20000000000000000000001 /* SiteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000001 /* SiteTests.swift */; };
 		A20000000000000000000002 /* Site.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000003 /* Site.swift */; };
 		A10000000000000000000009 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000009 /* Assets.xcassets */; };
@@ -30,6 +34,9 @@
 		B10000000000000000000006 /* LocalProbe.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = LocalProbe.html; sourceTree = "<group>"; };
 		B10000000000000000000007 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B10000000000000000000008 /* TangWong.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TangWong.entitlements; sourceTree = "<group>"; };
+		B10000000000000000000012 /* CallBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallBridge.swift; sourceTree = "<group>"; };
+		B10000000000000000000013 /* CallBridge+macOS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CallBridge+macOS.swift"; sourceTree = "<group>"; };
+		B20000000000000000000002 /* CallBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallBridgeTests.swift; sourceTree = "<group>"; };
 		B20000000000000000000001 /* SiteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteTests.swift; sourceTree = "<group>"; };
 		B30000000000000000000001 /* TangWong.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TangWong.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B30000000000000000000002 /* TangWongTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TangWongTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -59,6 +66,8 @@
 				B10000000000000000000003 /* Site.swift */,
 				B10000000000000000000004 /* AppleLogin.swift */,
 				B10000000000000000000010 /* DeviceReminders.swift */,
+				B10000000000000000000012 /* CallBridge.swift */,
+				B10000000000000000000013 /* CallBridge+macOS.swift */,
 				B10000000000000000000011 /* AppleSmoke.swift */,
 				B10000000000000000000005 /* Attachment.swift */,
 				B10000000000000000000006 /* LocalProbe.html */,
@@ -71,7 +80,10 @@
 		};
 		D20000000000000000000001 /* TangWongTests */ = {
 			isa = PBXGroup;
-			children = (B20000000000000000000001 /* SiteTests.swift */,);
+			children = (
+				B20000000000000000000001 /* SiteTests.swift */,
+				B20000000000000000000002 /* CallBridgeTests.swift */,
+			);
 			path = TangWongTests;
 			sourceTree = "<group>";
 		};
@@ -147,6 +159,8 @@
 				A10000000000000000000003 /* Site.swift in Sources */,
 				A10000000000000000000004 /* AppleLogin.swift in Sources */,
 				A10000000000000000000010 /* DeviceReminders.swift in Sources */,
+				A10000000000000000000012 /* CallBridge.swift in Sources */,
+				A10000000000000000000013 /* CallBridge+macOS.swift in Sources */,
 				A10000000000000000000011 /* AppleSmoke.swift in Sources */,
 				A10000000000000000000005 /* Attachment.swift in Sources */,
 			);
@@ -158,6 +172,8 @@
 			files = (
 				A20000000000000000000001 /* SiteTests.swift in Sources */,
 				A20000000000000000000002 /* Site.swift in Sources */,
+				A20000000000000000000003 /* CallBridge.swift in Sources */,
+				A20000000000000000000004 /* CallBridgeTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
