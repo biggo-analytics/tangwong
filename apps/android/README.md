@@ -1,6 +1,6 @@
 # ตั้งวงบน Android
 
-รุ่น 0.1.1 (versionCode 2) สำหรับ Android 8 ขึ้นไป ใช้ Kotlin, Jetpack Compose และ Android System WebView เปิดเว็บตั้งวงผ่าน HTTPS ต้องมีอินเทอร์เน็ต เปิดโฟลเดอร์นี้ใน Android Studio ใช้ JDK 17, Gradle 8.13 และ Android SDK 36 รุ่น Release ระบุโดเมนจริงตายตัว รุ่น Debug ใช้ Worker ทดสอบตามเลข PR และแยก package ออกจาก Release หากไม่มีเลข PR รุ่น Debug ใช้โดเมน workers.dev ของระบบจริง
+รุ่น 0.1.2 (versionCode 4) สำหรับ Android 8 ขึ้นไป ใช้ Kotlin, Jetpack Compose และ Android System WebView เปิดเว็บตั้งวงผ่าน HTTPS ต้องมีอินเทอร์เน็ต เปิดโฟลเดอร์นี้ใน Android Studio ใช้ JDK 17, Gradle 8.13 และ Android SDK 36 รุ่น Release ระบุโดเมนจริงตายตัว รุ่น Debug ใช้ Worker ทดสอบตามเลข PR และแยก package ออกจาก Release หากไม่มีเลข PR รุ่น Debug ใช้โดเมน workers.dev ของระบบจริง
 
 ## การใช้งาน
 

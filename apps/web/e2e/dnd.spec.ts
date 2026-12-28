@@ -10,7 +10,7 @@ test('do not disturb: B turns it on, A sees it and cannot ring B, B turns it off
 
   // B picks it in the status menu
   await b.getByRole('button', { name: /^สถานะ:/ }).click();
-  await b.getByRole('button', { name: '1 ชั่วโมง' }).click();
+  await b.locator('.statuspop').getByRole('switch', { name: 'ห้ามรบกวน' }).click();
   await expect(b.locator('.dndbar')).toContainText('ห้ามรบกวน · เหลือ');
 
   // A's card for B says so and the ring and talk buttons are off; a ring is refused if it is sent anyway

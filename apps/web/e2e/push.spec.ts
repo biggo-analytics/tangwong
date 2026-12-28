@@ -4,6 +4,12 @@ import { closePeople, onboard, person, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
+// a 1x1 picture made in code, so no image file is committed
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
 /*
  * Web Push (ADR 0019). A browser's push service cannot run in a test, so the page gets a stand-in: its subscription
  * points at the test server's fake push box (/api/e2e/push/:box, only with E2E_FAKE_PUSH) and carries keys this test
@@ -233,6 +239,38 @@ test('a house left open behind another tab shows a system notification for a pri
   expect(errors).toEqual([]);
 });
 
+test('a picture sent while the chat is open on a page nobody is looking at is announced in words, and alerts again', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านแจ้งรูป', FAKE_PUSH);
+  const house = new URL(b.url()).pathname.split('/')[2]!;
+  await b.evaluate(async (id) => {
+    localStorage.setItem('tw-push', JSON.stringify([id]));
+    localStorage.setItem('e2e-perm', JSON.stringify('granted'));
+    const shown: unknown[] = [];
+    Object.assign(await navigator.serviceWorker.ready, {
+      showNotification: async (title: string, options: unknown) => void shown.push({ title, options }),
+    });
+    Object.assign(window, { __shown: shown });
+    // another window has the keyboard: the page is still "visible", but not looked at
+    document.hasFocus = () => false;
+  }, house);
+  // B has the house chat open on the whole-house room
+  await b.getByRole('button', { name: /^แชท/ }).click();
+  await a.getByRole('button', { name: /^แชท/ }).click();
+  const chatA = a.locator('.chat');
+  // a picture with no words
+  await chatA.locator('input[type=file]').setInputFiles([{ name: 'ภาพลับ.png', mimeType: 'image/png', buffer: PNG }]);
+  await chatA.getByRole('button', { name: 'ส่ง' }).click();
+  const shown = () => b.evaluate(() => (window as unknown as { __shown: { options: { body: string } }[] }).__shown);
+  await expect.poll(shown).toHaveLength(1);
+  expect((await shown())[0]!.options).toMatchObject({ body: 'ห้อง ทั้งบ้าน · ต้น: ส่งรูป', renotify: true });
+  // the file name is not in the notice
+  expect(JSON.stringify(await shown())).not.toContain('ภาพลับ');
+  expect(errors).toEqual([]);
+});
+
 test('says in Thai why a browser cannot be notified', async ({ browser }) => {
   const errors: string[] = [];
   const open = async (init: string, houseName: string) => {
@@ -254,9 +292,40 @@ test('says in Thai why a browser cannot be notified', async ({ browser }) => {
   );
   await expect(ipad.getByText(/ต้องเพิ่มตั้งวงลงหน้าจอโฮมก่อน/)).toBeVisible();
   await expect(ipad.getByLabel('แจ้งเตือนบนเครื่องนี้')).toHaveCount(0);
+  // the groups are still all there, switched off, so nobody wonders where they went
+  for (const group of ['ข้อความถึงฉัน', 'ห้องแชทและบอร์ด', 'นัดและกิจกรรม']) await expect(ipad.getByText(group)).toBeVisible();
+  await expect(ipad.getByLabel('ข้อความส่วนตัว', { exact: true })).toBeDisabled();
   // a browser without a push service (Firefox in a private window)
   const none = await open('delete window.PushManager;', 'บ้านส่วนตัว');
   await expect(none.getByText(/เบราว์เซอร์นี้รับแจ้งเตือนไม่ได้/)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('in Brave, with Google push messaging off, says how to switch it on once and keeps tab notices working', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const ctx = await browser.newContext();
+  // Brave: the push service is off, so subscribing fails (FAKE_PUSH has no box, which makes it throw)
+  await ctx.addInitScript(
+    `${FAKE_PUSH}; Object.defineProperty(navigator, 'brave', { value: { isBrave: async () => true } });`,
+  );
+  const p = await person(ctx, errors);
+  await p.goto('/');
+  await onboard(p, 'ต้น');
+  await p.getByLabel('ชื่อบ้าน').fill('บ้านเบรฟ');
+  await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
+  await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  const pop = await openPushSettings(p);
+  // the way out is written before anything is tried
+  await expect(pop.getByText(/Use Google services for push messaging/)).toBeVisible();
+  for (const group of ['ข้อความถึงฉัน', 'ห้องแชทและบอร์ด', 'นัดและกิจกรรม']) await expect(pop.getByText(group)).toBeVisible();
+  await pop.getByLabel('แจ้งเตือนบนเครื่องนี้').check();
+  // one toast, not a pile
+  await expect(p.locator('#toasts').getByText(/Brave ปิดบริการแจ้งเตือนไว้/)).toHaveCount(1);
+  // the page's own notices are on, and the choices can be changed
+  await expect(pop.getByLabel('แจ้งเตือนบนเครื่องนี้')).toBeChecked();
+  await expect(pop.getByLabel('ข้อความส่วนตัว', { exact: true })).toBeEnabled();
   expect(errors).toEqual([]);
 });
 

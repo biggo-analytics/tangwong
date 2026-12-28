@@ -274,6 +274,7 @@ describe('service worker: Web Push', () => {
         options: {
           body: 'ต้น ส่งข้อความส่วนตัว: มาไหม',
           tag: 'h1:d:u1',
+          renotify: true,
           icon: '/icons/icon-192.png',
           lang: 'th',
           data: { url: '/h/abcdefghij' },
@@ -290,6 +291,8 @@ describe('service worker: Web Push', () => {
       expect(n.title).toBe('ตั้งวง');
       expect(n.options.body).toBe('มีความเคลื่อนไหวในบ้าน');
       expect(n.options.tag).toBeUndefined();
+      // renotify without a tag is a TypeError in the browser
+      expect((n.options as { renotify?: boolean }).renotify).toBe(false);
       expect(n.options.data).toEqual({ url: '/' });
     }
     expect(w.shown).toHaveLength(2);

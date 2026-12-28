@@ -8,6 +8,7 @@
   --ink-2: #49675d;
   --ink-3: #536e61;
   --accent: #14654c;
+  --accent-fill: var(--accent);
   --accent-soft: #d5efdf;
 }
 :root[data-mode="night"] .app[data-house-theme="forest"] {
@@ -19,6 +20,7 @@
   --ink-2: #acc9bb;
   --ink-3: #93b5a4;
   --accent: #85dfa8;
+  --accent-fill: #1b7a56;
   --accent-soft: #244b3e;
 }
 .app[data-house-theme="coast"] {
@@ -30,6 +32,7 @@
   --ink-2: #486480;
   --ink-3: #516c85;
   --accent: #086590;
+  --accent-fill: var(--accent);
   --accent-soft: #d2eefc;
 }
 :root[data-mode="night"] .app[data-house-theme="coast"] {
@@ -41,6 +44,7 @@
   --ink-2: #a4c6dc;
   --ink-3: #90b3ca;
   --accent: #77d5fc;
+  --accent-fill: #0b6a98;
   --accent-soft: #164762;
 }
 .app[data-house-theme="blossom"] {
@@ -52,6 +56,7 @@
   --ink-2: #785268;
   --ink-3: #835d71;
   --accent: #9d3567;
+  --accent-fill: var(--accent);
   --accent-soft: #fcdeec;
 }
 :root[data-mode="night"] .app[data-house-theme="blossom"] {
@@ -63,6 +68,7 @@
   --ink-2: #d9afca;
   --ink-3: #c698b5;
   --accent: #f8a0cc;
+  --accent-fill: #b13b73;
   --accent-soft: #562d49;
 }
 .app[data-house-theme] {

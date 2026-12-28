@@ -50,6 +50,7 @@ test('only the primary owner can appoint and revoke a co-owner while both are in
   await b.reload();
   await expect(b.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   await b.getByRole('button', { name: 'อื่น ๆ', exact: true }).click();
+  await b.getByRole('button', { name: /^เพิ่มเติม/ }).click();
   await b.getByRole('button', { name: /^เทศกาลของบ้าน/ }).click();
   const panel = b.getByRole('dialog', { name: 'เทศกาลของบ้าน' });
   const auto = panel.getByRole('button', { name: 'เปิดตามปฏิทิน' });

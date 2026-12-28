@@ -887,7 +887,7 @@ body.cp-page {
 }
 .cmenu .mi:hover,
 .cmenu .mi.on {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #fff;
 }
 .cmenu .mi .pxi {

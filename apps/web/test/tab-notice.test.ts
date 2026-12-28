@@ -35,6 +35,19 @@ describe('tab notice', () => {
     expect(tabNotice(house, { ...room, mention: true, parent: 9 }, away)?.tag).toBe('abc:t:9');
   });
 
+  it('says a picture or a file in words, not by its file name, like the push does', () => {
+    const pic = { type: 'image/png' };
+    const doc = { type: 'application/pdf' };
+    expect(tabNotice(house, { ...dm, text: 'รูป.png', file: pic }, away)?.body).toBe('ก้อง ส่งรูปส่วนตัว');
+    expect(tabNotice(house, { ...dm, text: 'a.pdf', file: doc }, away)?.body).toBe('ก้อง ส่งไฟล์ส่วนตัว');
+    expect(tabNotice(house, { ...room, text: 'รูป.png', file: pic }, away)?.body).toBe('ห้อง ครัว · ก้อง: ส่งรูป');
+    expect(tabNotice(house, { ...room, text: 'a.pdf', file: doc }, away)?.body).toBe('ห้อง ครัว · ก้อง: ส่งไฟล์');
+    expect(tabNotice(house, { ...room, group: true, text: 'รูป.png', file: pic }, away)?.body).toBe('ก้อง: ส่งรูป');
+    expect(tabNotice(house, { ...room, mention: true, text: 'รูป.png', file: pic }, away)?.body).toBe(
+      'ก้อง กล่าวถึงคุณ: ส่งรูป',
+    );
+  });
+
   it('stays silent on a focused page, without permission, when off, or in do not disturb and focus', () => {
     for (const change of [
       { focused: true },

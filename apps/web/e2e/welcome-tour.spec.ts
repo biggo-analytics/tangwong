@@ -76,6 +76,7 @@ test('a first visit shows the five-step tour once, and the menu replays it', asy
 
   // the “อื่น ๆ” menu plays it again, and ข้าม closes it
   await page.getByRole('button', { name: 'อื่น ๆ' }).click();
+  await page.getByRole('button', { name: /^เพิ่มเติม/ }).click();
   await page.getByRole('button', { name: /ดูทัวร์แนะนำอีกครั้ง/ }).click();
   await expect(tour).toBeVisible();
   await tour.getByRole('button', { name: 'ข้าม' }).click();
