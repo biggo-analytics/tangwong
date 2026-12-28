@@ -28,7 +28,7 @@ test('a normal reload repairs HTML cached as the entry script and stylesheet wit
     }, shell);
   expect(await types()).toEqual([expect.stringMatching(/^text\/html/i), expect.stringMatching(/^text\/html/i)]);
 
-  const profile = page.getByRole('button', { name: 'ฟ้า · แก้โปรไฟล์' });
+  const profile = page.getByRole('button', { name: 'ฟ้า · เมนูบัญชี' });
   await page.reload();
   await expect(profile).toBeVisible();
   await expect.poll(types).toEqual([expect.stringMatching(/javascript/i), expect.stringMatching(/^text\/css/i)]);

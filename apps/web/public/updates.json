@@ -1,28 +1,15 @@
 [
   {
-    "id": "pack-farm",
+    "id": "my-account-window",
     "day": null,
-    "kind": "new",
+    "kind": "improved",
     "th": [
-      "ของแต่งฟาร์มชุดใหม่ ผักผลไม้ปลูกแล้วโต",
-      "โรงนา ไซโล แทรกเตอร์ แผงตลาด ของสัตว์เลี้ยง โต๊ะงานฝีมือ พืชผักและเมล็ดกว่า 600 ชิ้นในแผงแต่งบ้าน ผักผลไม้ 19 ชนิดปลูกแล้วโตทีละวัน"
+      "เมนูที่รูปและชื่อ กับหน้าต่าง \"บัญชีของฉัน\"",
+      "กดรูปและชื่อที่หน้าแรกเพื่อเปิดเมนู โปรไฟล์ บัญชีของฉัน ออกจากระบบ ในบัญชีของฉันดูและผูกเพิ่มหรือยกเลิกบัญชีที่ผูกไว้ ดูวิธีเปลี่ยนอีเมล และลงชื่อออกทุกอุปกรณ์"
     ],
     "en": [
-      "New farm decor, and crops that grow",
-      "Barns, silos, a tractor, market stalls, pet things, craft tables, and over 600 crops and seeds in the decorate panel. 19 crops can be planted and grow a stage a day."
-    ]
-  },
-  {
-    "id": "pack-trees",
-    "day": null,
-    "kind": "new",
-    "th": [
-      "ต้นไม้ชุดใหม่หลายสิบแบบในแผงแต่งบ้าน",
-      "ต้นไม้โอ๊ก เบิร์ช สน และต้นผลไม้ ปลูกแล้วโตทีละวัน หรือเลือกขนาดเองได้ พร้อมต้นไม้ป่า ต้นปาล์ม และต้นไม้แห้งให้วางตกแต่งอีกกว่าร้อยแบบ"
-    ],
-    "en": [
-      "Dozens of new trees in the decorate panel",
-      "Oak, birch, pine and fruit trees grow a stage a day, or pick a size yourself. Over a hundred more forest trees, palms and bare trees are there to place."
+      "A menu on your picture and name, and a My account window",
+      "Tap your picture and name on the home page for a menu: Profile, My account, Sign out. My account shows the accounts you linked, lets you link or unlink them, explains how to change your email, and signs out every device."
     ]
   },
   {
@@ -39,6 +26,19 @@
     ]
   },
   {
+    "id": "pack-trees",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ต้นไม้ชุดใหม่หลายสิบแบบในแผงแต่งบ้าน",
+      "ต้นไม้โอ๊ก เบิร์ช สน และต้นผลไม้ ปลูกแล้วโตทีละวัน หรือเลือกขนาดเองได้ พร้อมต้นไม้ป่า ต้นปาล์ม และต้นไม้แห้งให้วางตกแต่งอีกกว่าร้อยแบบ"
+    ],
+    "en": [
+      "Dozens of new trees in the decorate panel",
+      "Oak, birch, pine and fruit trees grow a stage a day, or pick a size yourself. Over a hundred more forest trees, palms and bare trees are there to place."
+    ]
+  },
+  {
     "id": "status-pop-compact",
     "day": null,
     "kind": "improved",
@@ -49,6 +49,19 @@
     "en": [
       "The status menu is shorter and easier to use",
       "Status is one row: press “เปลี่ยน” to pick from the list. Do not disturb is a switch that starts one hour at once, and its length changes from the “How long” row. “Focus too” in a meeting is a switch as well."
+    ]
+  },
+  {
+    "id": "pack-farm",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ของแต่งฟาร์มชุดใหม่ ผักผลไม้ปลูกแล้วโต",
+      "โรงนา ไซโล แทรกเตอร์ แผงตลาด ของสัตว์เลี้ยง โต๊ะงานฝีมือ พืชผักและเมล็ดกว่า 600 ชิ้นในแผงแต่งบ้าน ผักผลไม้ 19 ชนิดปลูกแล้วโตทีละวัน"
+    ],
+    "en": [
+      "New farm decor, and crops that grow",
+      "Barns, silos, a tractor, market stalls, pet things, craft tables, and over 600 crops and seeds in the decorate panel. 19 crops can be planted and grow a stage a day."
     ]
   },
   {
