@@ -3,14 +3,39 @@ const VERSION = '__BUILD_VERSION__';
 const CACHE = `tangwong-${VERSION}`;
 const SHELL = ['__SHELL__'];
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((c) => c.addAll(SHELL))
-      .then(() => self.skipWaiting()),
-  );
-});
+// During a rollout, a missing asset can return the previous index.html with status 200.
+// Check both cache hits and network responses, including the initial offline install.
+function validFile(path, res) {
+  if (res.status !== 200 || res.type !== 'basic' || res.redirected) return false;
+  const type = res.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
+  if (path === '/' || path === '/offline') return type === 'text/html';
+  if (path.endsWith('.js')) return type === 'text/javascript' || type === 'application/javascript';
+  if (path.endsWith('.css')) return type === 'text/css';
+  if (path.endsWith('.wasm')) return type === 'application/wasm';
+  return !!type && type !== 'text/html' && type !== 'application/xhtml+xml';
+}
+
+async function installShell() {
+  // Reload bypasses even an immutable HTTP cache entry left by an older release.
+  const files = await Promise.all(SHELL.map(async (path) => {
+    const res = await fetch(path, { cache: 'reload', redirect: 'error' });
+    if (!validFile(path, res)) throw Error('Unexpected shell response for ' + path);
+    if (path === '/') {
+      const html = await res.clone().text();
+      for (const entry of SHELL) {
+        if (entry.startsWith('/assets/') && /\.(js|css)$/.test(entry) && !html.includes('"' + entry + '"'))
+          throw Error('The page and service worker are from different releases');
+      }
+    }
+    return [path, res];
+  }));
+  // Do not replace the working offline shell until every file belongs to a usable build.
+  const cache = await caches.open(CACHE);
+  await Promise.all(files.map(([path, res]) => cache.put(path, res)));
+  await self.skipWaiting();
+}
+
+self.addEventListener('install', (event) => event.waitUntil(installShell()));
 
 // Older pages have no release watcher. On the first upgrade from a date-prefixed cache, only
 // navigate legacy app windows. A new page (including the one that installed us) answers the ping.
@@ -47,30 +72,37 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
+async function cachedFile(event, path) {
+  const req = event.request;
+  const cache = await caches.open(CACHE).catch(() => null);
+  const hit = await cache?.match(req).catch(() => undefined);
+  if (hit && validFile(path, hit)) return hit;
+  if (hit) await cache.delete(req).catch(() => undefined);
+  // A miss can still hit the browser's own HTTP cache. Retry a bad response once.
+  let res = await fetch(req, hit ? { cache: 'reload' } : undefined);
+  if (!hit && res.status === 200 && !validFile(path, res)) res = await fetch(req, { cache: 'reload' });
+  if (cache && validFile(path, res)) {
+    event.waitUntil(cache.put(req, res.clone()).catch(() => undefined));
+  }
+  return res;
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
   if (req.mode === 'navigate') {
     // Only installation writes the known shell. Never replace it with a navigation response or an invite URL.
-    event.respondWith(fetch(req).catch(() => caches.match('/').then((hit) => hit || caches.match('/offline.html'))));
+    event.respondWith(fetch(req).catch(async () => {
+      const cache = await caches.open(CACHE);
+      return (await cache.match('/')) || cache.match('/offline');
+    }));
     return;
   }
   // Leave unversioned sprites to the HTTP cache and avoid opening Cache Storage for every image.
   const asset = url.pathname.startsWith('/assets/');
-  if (url.search || (!asset && !SHELL.includes(url.pathname))) return;
-  event.respondWith(
-    caches.match(req).then(async (hit) => {
-      if (hit) return hit;
-      const res = await fetch(req);
-      // A stale chunk URL can return the SPA fallback after a deployment.
-      if (asset && res.status === 200 && res.type === 'basic' && !res.headers.get('content-type')?.includes('text/html')) {
-        const copy = res.clone();
-        event.waitUntil(caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => undefined));
-      }
-      return res;
-    }),
-  );
+  if (url.search || url.pathname === '/' || (!asset && !SHELL.includes(url.pathname))) return;
+  event.respondWith(cachedFile(event, url.pathname));
 });
 
 // Check both incoming pushes and clicks on older notifications. A stored path must stay local when resolved again.

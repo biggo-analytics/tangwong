@@ -276,9 +276,12 @@ test('service worker is versioned, caches the shell and never caches the API', (
   assert.ok(sw.includes(`const VERSION = '${build}'`));
   assert.ok(!sw.includes('/build.json'));
   assert.match(read('_headers').toString(), /\/build\.json\s+Cache-Control: no-store/);
+  assert.match(read('_headers').toString(), /\/assets\/\*\s+Cache-Control: public, no-cache/);
+  assert.ok(sw.includes('"/startup.js"') && read('startup.js').length > 0);
+  assert.ok(read('index.html').includes('src="/startup.js"'));
   assert.doesNotMatch(sw, /__BUILD_VERSION__/);
   assert.match(sw, /startsWith\('\/api\/'\)/);
-  for (const f of ['/offline.html', '/icons/icon-192.png', '/manifest.webmanifest']) assert.ok(sw.includes(`"${f}"`));
+  for (const f of ['/offline', '/icons/icon-192.png', '/manifest.webmanifest']) assert.ok(sw.includes(`"${f}"`));
   const html = read('index.html').toString();
   const js = html.match(/src="\/(assets\/index-[\w-]+\.js)"/)[1];
   const numbers =
