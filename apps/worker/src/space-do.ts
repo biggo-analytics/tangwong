@@ -5669,8 +5669,10 @@ export class SpaceDO extends DurableObject<Env> {
   private pushCall(uids: Iterable<string>, from: { uid: string; name: string }, what: CallWhat): boolean {
     if (!pushConfigured(this.env)) return false;
     const to = [...new Set(uids)].filter(
-      // a missed call replaces the ringing one, so it is never held back
-      (uid) => uid !== from.uid && (what === 'missed' || !this.tooSoon(`push:${from.uid}>${uid}:${what}`, POKE_GAP_MS)),
+      // what replaces a ringing notification is never held back
+      (uid) =>
+        uid !== from.uid &&
+        (what === 'missed' || what === 'answered' || !this.tooSoon(`push:${from.uid}>${uid}:${what}`, POKE_GAP_MS)),
     );
     if (!to.length) return false;
     const clock = new Date().toLocaleTimeString('th-TH', {
@@ -5685,7 +5687,15 @@ export class SpaceDO extends DurableObject<Env> {
       title,
       live: true,
       ...(callWaits(what) && { wait: true }),
-      safeTitle: what === 'missed' ? 'สายที่ไม่ได้รับ' : callWaits(what) ? 'มีคนเรียกคุณ' : 'มีคำชวนใหม่',
+      ...(what === 'answered' && { done: true }),
+      safeTitle:
+        what === 'missed'
+          ? 'สายที่ไม่ได้รับ'
+          : what === 'answered'
+            ? 'ตอบสายแล้ว'
+            : callWaits(what)
+              ? 'มีคนเรียกคุณ'
+              : 'มีคำชวนใหม่',
     };
     this.queuePush(to, from.uid, payload, PUSH_TTL_CALL_S, true);
     this.flushPush();
@@ -10513,7 +10523,8 @@ export class SpaceDO extends DurableObject<Env> {
         return this.emoteFrom(me, m.e);
       case 'knock': {
         const target = this.socketFor(m.to);
-        if (!target || this.tooSoon(`knock:${me.uid}>${m.to}`, TALK_GAP_MS)) return;
+        if (!target || this.dndRefuses(ws, target, Date.now())) return;
+        if (this.tooSoon(`knock:${me.uid}>${m.to}`, TALK_GAP_MS)) return;
         this.send(target, { v: 1, t: 'knock', from: me.sid });
         this.pushCall([(target.deserializeAttachment() as Peer).uid], me, 'knock');
         return;
@@ -10569,6 +10580,11 @@ export class SpaceDO extends DurableObject<Env> {
           // answered: the caller is not waiting any more, and my other devices stop ringing. A hang-up from anyone
           // else must not touch a call that is not aimed at them
           if (other.calling?.uid !== me.uid) return;
+          const kept = this.sql
+            .exec<{ pushed: number }>('SELECT pushed FROM calls WHERE caller = ? AND callee = ?', other.uid, me.uid)
+            .toArray()[0];
+          // and the notification still ringing on my other devices is taken away
+          if (other.calling.pushed || kept?.pushed) this.pushCall([me.uid], other, 'answered');
           other.calling = undefined;
           this.forgetCall(other.uid, me.uid);
           for (const mine of this.sockets(me.uid))
