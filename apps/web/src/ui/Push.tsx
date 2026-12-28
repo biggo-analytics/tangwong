@@ -3,6 +3,8 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { errorText } from '../lib/api';
 import {
+  BRAVE_HOW,
+  isBrave,
   PushError,
   pushAsked,
   pushInfo,
@@ -139,7 +141,7 @@ export function PushSwitch({ house }: { house: string }) {
       .finally(() => setBusy(false));
   };
   return (
-    <div class="pushsw">
+    <div class={`pushsw${support !== 'ok' || !asked ? ' off' : ''}`}>
       {support === 'ok' ? (
         <>
           <div class="nshero">
@@ -159,39 +161,7 @@ export function PushSwitch({ house }: { house: string }) {
               onChange={(e) => toggle((e.target as HTMLInputElement).checked)}
             />
           </div>
-          {asked &&
-            groups.map(([title, rows]) => (
-              <SettingGroup key={title} title={title}>
-                {rows.map(([bit, icon, tone, label, hint]) => (
-                  <SettingRow
-                    key={bit}
-                    icon={icon}
-                    tone={tone}
-                    label={label}
-                    hint={hint}
-                    checked={!(muted & bit)}
-                    disabled={busy}
-                    onChange={(enabled) => change(bit, enabled)}
-                  />
-                ))}
-              </SettingGroup>
-            ))}
-          {asked && (
-            <button
-              type="button"
-              class="btn sm nstest"
-              disabled={busy}
-              onClick={() => {
-                setBusy(true);
-                testPush(house)
-                  .then(() => toast('ส่งแล้ว ดูแจ้งเตือนของเครื่องนี้'))
-                  .catch(say)
-                  .finally(() => setBusy(false));
-              }}
-            >
-              ส่งทดสอบ
-            </button>
-          )}
+          {isBrave() && !asked && <p class="nsnote">ใช้ Brave: ถ้าเปิดแล้วขึ้นว่ารับแจ้งเตือนไม่ได้ {BRAVE_HOW}</p>}
         </>
       ) : (
         <div class="nshero warn">
@@ -209,6 +179,41 @@ export function PushSwitch({ house }: { house: string }) {
             </small>
           </span>
         </div>
+      )}
+      {/* every choice is always there; they work once this device can be notified */}
+      {support === 'ok' && !asked && <p class="nsnote">เปิดแจ้งเตือนบนเครื่องนี้ก่อน แล้วเลือกชนิดที่ต้องการได้</p>}
+      {support !== 'ok' && <p class="nsnote">ตัวเลือกด้านล่างใช้ได้หลังเครื่องนี้รับแจ้งเตือนได้</p>}
+      {groups.map(([title, rows]) => (
+        <SettingGroup key={title} title={title}>
+          {rows.map(([bit, icon, tone, label, hint]) => (
+            <SettingRow
+              key={bit}
+              icon={icon}
+              tone={tone}
+              label={label}
+              hint={hint}
+              checked={!(muted & bit)}
+              disabled={busy || support !== 'ok' || !asked}
+              onChange={(enabled) => change(bit, enabled)}
+            />
+          ))}
+        </SettingGroup>
+      ))}
+      {asked && (
+        <button
+          type="button"
+          class="btn sm nstest"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            testPush(house)
+              .then(() => toast('ส่งแล้ว ดูแจ้งเตือนของเครื่องนี้'))
+              .catch(say)
+              .finally(() => setBusy(false));
+          }}
+        >
+          ส่งทดสอบ
+        </button>
       )}
     </div>
   );
