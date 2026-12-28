@@ -46,6 +46,11 @@ export const pushBit = (payload: PushPayload) => pushCategory(payload.tag.slice(
 
 /** A call or invitation is stale after this long: a device that comes back later should not ring. */
 export const PUSH_TTL_CALL_S = 600;
+/** Calls to someone away (ADR 0044): how long one is kept, how often it rings their devices again, and the limits. */
+export const CALL_KEEP_MS = 7 * 86_400_000;
+export const CALL_AGAIN_MS = 60_000;
+export const CALL_PER_HOUR = 5;
+export const CALL_WAITING_MAX = 3;
 
 /** Batching: at most one push per person per conversation (sender or thread) in this window. See batchMessage. */
 export const PUSH_GAP_MS = 3 * 60_000;

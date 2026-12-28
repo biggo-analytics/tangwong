@@ -527,6 +527,8 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   TASK_FILE_SCHEMA,
   // copying a card with its files: copies FileDO still has to make
   TASK_FILECOPY_SCHEMA,
+  // calls to people who were away (ADR 0044): waiting ones, and missed ones not yet seen
+  'CREATE TABLE IF NOT EXISTS calls(caller TEXT NOT NULL, callee TEXT NOT NULL, at INTEGER NOT NULL, pushed INTEGER NOT NULL DEFAULT 0, missed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(caller, callee))',
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);
