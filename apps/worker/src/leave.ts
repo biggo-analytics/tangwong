@@ -1,24 +1,35 @@
 import {
-  LV_BACK_DAYS,
+  LV_CSV_COLS,
   LV_DAY_MINS,
   LV_GROUPS_MAX,
+  LV_HOLIDAYS_MAX,
   LV_NOTICES_KEPT,
   LV_REQ_YEAR_MAX,
   LV_WAIT_MAX,
   type LvAction,
+  type LvAdj,
+  type LvAway,
   type LvCard,
   type LvCfg,
+  type LvCsvCol,
   type LvGroup,
+  type LvHoliday,
   type LvNotice,
   type LvNoticeKind,
   type LvReq,
+  type LvRoute,
   type LvState,
   type LvStatus,
   type LvStep,
   type LvType,
+  type LvYearStart,
   leaveView,
+  lvCsvCell,
   lvDayNumber,
+  lvFiling,
   lvMinutes,
+  lvPeriod,
+  lvPeriodRange,
   type Perm,
   type SpaceClientMsg,
   type SpaceServerMsg,
@@ -139,7 +150,51 @@ export class LeaveForms {
   }
   private cfg(): LvCfg {
     const room = Number(this.kv('lv:room'));
-    return { on: this.kv('lv:on') === '1', types: this.types(), steps: this.steps(), room: room > 0 ? room : null };
+    const carry = Number(this.kv('lv:carry'));
+    return {
+      on: this.kv('lv:on') === '1',
+      types: this.types(),
+      steps: this.steps(),
+      room: room > 0 ? room : null,
+      yearStart: this.yearStart(),
+      carry: carry > 0 ? carry : null,
+    };
+  }
+  private yearStart(): LvYearStart {
+    return this.kv('lv:ys') === '10-01' ? '10-01' : '01-01';
+  }
+  /** The period (year of days) a date falls in, by the house's year start. */
+  private period(date: string): number {
+    return lvPeriod(date, this.yearStart());
+  }
+  private holidays(): LvHoliday[] {
+    return this.sql
+      .exec<{ day: string; name: string }>('SELECT day, name FROM lv_holidays ORDER BY day')
+      .toArray()
+      .map((r): LvHoliday => ({ day: r.day, name: r.name }));
+  }
+  private holidaySet(): Set<string> {
+    return new Set(this.holidays().map((h) => h.day));
+  }
+  private adjMins(uid: string, type: number, period: number): number {
+    const r = this.sql
+      .exec<{ days: number }>('SELECT days FROM lv_adj WHERE uid = ? AND type = ? AND period = ?', uid, type, period)
+      .toArray()[0];
+    return (r?.days ?? 0) * LV_DAY_MINS;
+  }
+  /**
+   * Minutes added to a type's days in a period: this person's adjustment, and the days left of the period before
+   * that carry over (up to the limit the house set; only the one period before, never a chain).
+   */
+  private extra(uid: string, t: LvType, period: number): number {
+    let mins = this.adjMins(uid, t.id, period);
+    const carry = Number(this.kv('lv:carry'));
+    if (carry > 0) {
+      const prev = this.used(uid, period - 1)[t.id];
+      const left = t.days * LV_DAY_MINS + this.adjMins(uid, t.id, period - 1) - (prev?.used ?? 0) - (prev?.wait ?? 0);
+      mins += Math.max(0, Math.min(left, carry * LV_DAY_MINS));
+    }
+    return mins;
   }
 
   /** The first time anyone looks, a house that never set the form up gets the usual three types and a lead step. */
@@ -161,25 +216,34 @@ export class LeaveForms {
     });
   }
 
-  /** The head of the team this person is in, when they have one now, are still a member and still hold the permission. */
-  private lead(uid: string): string | undefined {
-    const head = this.sql
-      .exec<{ head: string }>(
-        'SELECT g.head FROM lv_group_members m JOIN lv_groups g ON g.id = m.grp WHERE m.uid = ?',
+  /** The heads of the team this person is in who are still members and still hold the permission (not themselves). */
+  private leads(uid: string): string[] {
+    return this.sql
+      .exec<{ uid: string }>(
+        'SELECT h.uid FROM lv_group_members m JOIN lv_heads h ON h.grp = m.grp WHERE m.uid = ? ORDER BY h.uid',
         uid,
       )
-      .toArray()[0]?.head;
-    return head && this.h.member(head) && this.h.perms(head).has('leave.approve') ? head : undefined;
+      .toArray()
+      .map((r) => r.uid)
+      .filter((u) => u !== uid && this.h.member(u) && this.h.perms(u).has('leave.approve'));
   }
 
   private groups(): LvGroup[] {
     return this.sql
-      .exec<{ id: number; name: string; head: string }>('SELECT id, name, head FROM lv_groups ORDER BY id')
+      .exec<{ id: number; name: string }>('SELECT id, name FROM lv_groups ORDER BY id')
       .toArray()
+      .map((g) => {
+        const heads = this.sql
+          .exec<{ uid: string }>('SELECT uid FROM lv_heads WHERE grp = ? ORDER BY uid', g.id)
+          .toArray()
+          .map((m) => m.uid);
+        return { ...g, heads, head: heads[0] ?? null };
+      })
       .map((g) => ({
         id: g.id,
         name: g.name,
-        head: g.head || null,
+        head: g.head,
+        heads: g.heads,
         members: this.sql
           .exec<{ uid: string }>('SELECT uid FROM lv_group_members WHERE grp = ?', g.id)
           .toArray()
@@ -190,14 +254,14 @@ export class LeaveForms {
   // ── who approves ──────────────────────────────────────────────────────────────────────────────────────────
 
   /** The people of each approval step for `uid` right now; the list is stored with the request. */
-  private resolve(uid: string): { lists: string[][]; need: boolean[] } {
+  private resolve(uid: string): { lists: string[][]; need: boolean[]; kinds: LvStep['kind'][] } {
     const out: string[][] = [];
     const need: boolean[] = [];
+    const kinds: LvStep['kind'][] = [];
     for (const s of this.steps()) {
       let list: string[] = [];
       if (s.kind === 'lead') {
-        const l = this.lead(uid);
-        if (l) list = [l];
+        list = this.leads(uid);
       } else if (s.kind === 'owner') list = [this.h.ownerUid()];
       else if (s.kind === 'role')
         list = this.h.roleHolders(s.ref ?? '').filter((u) => this.h.perms(u).has('leave.approve'));
@@ -206,9 +270,10 @@ export class LeaveForms {
       if (list.length) {
         out.push(list);
         need.push(s.kind !== 'owner');
+        kinds.push(s.kind);
       }
     }
-    return { lists: out, need };
+    return { lists: out, need, kinds };
   }
 
   // ── views ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -275,7 +340,22 @@ export class LeaveForms {
       ...(r.auto ? { auto: true as const } : {}),
       mine: r.uid === uid,
       can: r.status === 'wait' && !!approvers[step]?.includes(uid),
+      ...(how === 'full' && r.uid !== uid ? { left: this.left(r) } : {}),
     };
+  }
+
+  /** What is left of the requester's days of this type in that year, in minutes, with this request counted. */
+  private left(r: ReqRow): number {
+    const type = this.types().find((t) => t.id === r.type);
+    const spent = this.used(r.uid, Number(r.from_d.slice(0, 4)))[r.type];
+    return (type?.days ?? 0) * LV_DAY_MINS - (spent?.used ?? 0) - (spent?.wait ?? 0);
+  }
+
+  /** Where a request from `uid` would go now. */
+  private route(uid: string): LvRoute[] {
+    const { lists, kinds } = this.resolve(uid);
+    const out = lists.map((uids, i) => ({ kind: kinds[i] as LvStep['kind'], uids }));
+    return out.length ? out : [{ kind: 'owner', uids: [this.h.ownerUid()] }];
   }
 
   /** Every waiting request: at most LV_WAIT_MAX a member, so the list is bounded by the house's members. */
@@ -289,13 +369,15 @@ export class LeaveForms {
     });
   }
 
-  private used(uid: string, year: number) {
+  private used(uid: string, period: number) {
     const out: LvState['used'][number] = {};
+    const { from, to } = lvPeriodRange(period, this.yearStart());
     for (const r of this.sql
       .exec<{ type: number; status: string; n: number }>(
-        "SELECT type, status, SUM(mins) AS n FROM lv_reqs WHERE uid = ? AND from_d LIKE ? AND status IN ('ok', 'wait') GROUP BY type, status",
+        "SELECT type, status, SUM(mins) AS n FROM lv_reqs WHERE uid = ? AND from_d >= ? AND from_d <= ? AND status IN ('ok', 'wait') GROUP BY type, status",
         uid,
-        `${year}-%`,
+        from,
+        to,
       )
       .toArray()) {
       const e = out[r.type] ?? { used: 0, wait: 0 };
@@ -306,11 +388,35 @@ export class LeaveForms {
     return out;
   }
 
+  /** What everyone has used and has waiting in a period, per type (for the people who adjust days). */
+  private usedAll(period: number): NonNullable<LvState['usedAll']> {
+    const { from, to } = lvPeriodRange(period, this.yearStart());
+    const out: NonNullable<LvState['usedAll']> = {};
+    for (const r of this.sql
+      .exec<{ uid: string; type: number; status: string; n: number }>(
+        "SELECT uid, type, status, SUM(mins) AS n FROM lv_reqs WHERE from_d >= ? AND from_d <= ? AND status IN ('ok', 'wait') GROUP BY uid, type, status",
+        from,
+        to,
+      )
+      .toArray()) {
+      const mine = out[r.uid] ?? {};
+      out[r.uid] = mine;
+      const e = mine[r.type] ?? { used: 0, wait: 0 };
+      mine[r.type] = e;
+      if (r.status === 'ok') e.used = r.n;
+      else e.wait = r.n;
+    }
+    return out;
+  }
   private state(uid: string): LvState {
     this.seed();
     const today = this.h.today();
-    const year = Number(today.slice(0, 4));
+    const year = this.period(today);
     const perms = this.h.perms(uid);
+    const types = this.types();
+    const extra: Record<number, Record<number, number>> = {};
+    for (const p of [year, year + 1])
+      extra[p] = Object.fromEntries(types.map((t) => [t.id, this.extra(uid, t, p)]).filter(([, n]) => n));
     const mine = this.sql
       .exec<ReqRow>('SELECT * FROM lv_reqs WHERE uid = ? ORDER BY id DESC LIMIT 100', uid)
       .toArray()
@@ -322,9 +428,15 @@ export class LeaveForms {
     const forms = perms.has('forms');
     return {
       cfg: this.cfg(),
+      route: this.route(uid),
       year,
       today,
       used: { [year]: this.used(uid, year), [year + 1]: this.used(uid, year + 1) },
+      extra,
+      holidays: this.holidays(),
+      adjusts: this.adjusts(forms ? undefined : uid),
+      // what others have used: for those who may see everyone's leave (setting the form alone shows no usage)
+      ...(forms && perms.has('leave.all') ? { usedAll: this.usedAll(year) } : {}),
       mine,
       inbox,
       ...(forms ? { groups: this.groups() } : {}),
@@ -453,6 +565,11 @@ export class LeaveForms {
       return this.refresh([uid]);
     }
     if (a.op === 'cfg') return this.setCfg(ws, uid, a);
+    if (a.op === 'hol') return this.addHolidays(ws, uid, a);
+    if (a.op === 'hol.del') return this.delHoliday(ws, uid, a.day);
+    if (a.op === 'adj') return this.adjust(ws, uid, a);
+    if (a.op === 'away') return this.away(ws, uid, a);
+    if (a.op === 'csv') return this.csv(ws, uid, a);
     if (a.op === 'group') return this.setGroup(ws, uid, a);
     if (a.op === 'group.del') return this.delGroup(ws, uid, a.id);
     if (a.op === 'new') return this.add(ws, uid, a);
@@ -514,18 +631,222 @@ export class LeaveForms {
         this.sql.exec('INSERT INTO lv_steps(pos, kind, ref) VALUES (?, ?, ?)', i, s.kind, s.ref ?? '');
       this.setKv('lv:seeded', '1');
       this.setKv('lv:on', a.on ? '1' : undefined);
+      if (a.yearStart !== undefined) this.setKv('lv:ys', a.yearStart === '10-01' ? '10-01' : undefined);
+      if (a.carry !== undefined) this.setKv('lv:carry', a.carry === null ? undefined : String(a.carry));
       this.setKv('lv:room', a.room === null ? undefined : String(a.room));
     });
     this.refresh(this.h.peers().map((p) => p.uid));
+  }
+
+  // ── holidays, adjustments, who is away, CSV ────────────────────────────────────────────────────────────────
+
+  private addHolidays(ws: WebSocket, uid: string, a: Extract<LvAction, { op: 'hol' }>) {
+    if (!this.h.perms(uid).has('forms')) return this.err(ws, 'lv_forbidden');
+    const have = new Map(this.holidays().map((h) => [h.day, h.name]));
+    const next = new Map<string, string>();
+    for (const d of a.days) if (!next.has(d.day)) next.set(d.day, d.name);
+    let total = have.size;
+    for (const day of next.keys()) if (!have.has(day)) total++;
+    if (total > LV_HOLIDAYS_MAX) return this.err(ws, 'lv_limit');
+    this.h.tx(() => {
+      for (const [day, name] of next) {
+        if (!have.has(day)) this.sql.exec('INSERT INTO lv_holidays(day, name) VALUES (?, ?)', day, name);
+        else if (a.mode === 'update') this.sql.exec('UPDATE lv_holidays SET name = ? WHERE day = ?', name, day);
+      }
+    });
+    this.refresh(this.h.peers().map((p) => p.uid));
+  }
+
+  private delHoliday(ws: WebSocket, uid: string, day: string) {
+    if (!this.h.perms(uid).has('forms')) return this.err(ws, 'lv_forbidden');
+    this.sql.exec('DELETE FROM lv_holidays WHERE day = ?', day);
+    this.refresh(this.h.peers().map((p) => p.uid));
+  }
+
+  /** Adjustments: everyone's (`uid` left out) or one person's. */
+  private adjusts(uid?: string): LvAdj[] {
+    return this.sql
+      .exec<{ uid: string; type: number; period: number; days: number; reason: string; by: string }>(
+        uid === undefined
+          ? 'SELECT uid, type, period, days, reason, by FROM lv_adj ORDER BY period DESC, uid'
+          : 'SELECT uid, type, period, days, reason, by FROM lv_adj WHERE uid = ? ORDER BY period DESC',
+        ...(uid === undefined ? [] : [uid]),
+      )
+      .toArray()
+      .map((r) => ({ ...r, by: r.by ? (this.h.member(r.by)?.name ?? 'อดีตสมาชิก') : 'อดีตสมาชิก' }));
+  }
+
+  private adjust(ws: WebSocket, uid: string, a: Extract<LvAction, { op: 'adj' }>) {
+    if (!this.h.perms(uid).has('forms')) return this.err(ws, 'lv_forbidden');
+    if (!this.h.member(a.uid)) return this.err(ws, 'lv_bad');
+    const known = new Set(this.types().map((t) => t.id));
+    if (a.items.some((i) => !known.has(i.type))) return this.err(ws, 'lv_type');
+    this.h.tx(() => {
+      for (const i of a.items) {
+        if (i.days === 0)
+          this.sql.exec('DELETE FROM lv_adj WHERE uid = ? AND type = ? AND period = ?', a.uid, i.type, a.period);
+        else
+          this.sql.exec(
+            'INSERT OR REPLACE INTO lv_adj(uid, type, period, days, reason, by, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            a.uid,
+            i.type,
+            a.period,
+            i.days,
+            a.reason,
+            uid,
+            this.h.now(),
+          );
+      }
+    });
+    this.refresh([...this.h.peers().map((p) => p.uid)]);
+  }
+
+  /** The people who may see who is away: everyone with "ดูการลาทั้งหมด", and approvers (for their own people). */
+  private mayAway(uid: string): boolean {
+    return this.h.perms(uid).has('leave.all') || this.h.perms(uid).has('leave.approve') || uid === this.h.ownerUid();
+  }
+
+  /** Approved requests starting in `[from, to]` that this person may see, as dates and type only. */
+  private visibleOk(uid: string, from: string, to: string, extra = '', ...args: (string | number)[]): ReqRow[] {
+    const perms = this.h.perms(uid);
+    return this.sql
+      .exec<ReqRow>(
+        `SELECT * FROM lv_reqs WHERE status = 'ok' AND from_d <= ? AND to_d >= ? ${extra} ORDER BY from_d, id LIMIT 5000`,
+        to,
+        from,
+        ...args,
+      )
+      .toArray()
+      .filter((r) => leaveView({ uid: r.uid, approvers: this.approversOf(r) }, { uid, perms }) !== 'none');
+  }
+
+  private away(ws: WebSocket, uid: string, a: Extract<LvAction, { op: 'away' }>) {
+    if (!this.mayAway(uid)) return this.err(ws, 'lv_forbidden');
+    if (lvDayNumber(a.to) === undefined || (lvDayNumber(a.to) as number) < (lvDayNumber(a.from) as number))
+      return this.err(ws, 'lv_range');
+    const rows = this.visibleOk(uid, a.from, a.to);
+    // balances are those of the period the asked range starts in, not today's
+    const today = this.period(a.from);
+    const all = this.h.perms(uid).has('leave.all');
+    const types = this.types();
+    const by = new Map<string, LvAway>();
+    for (const r of rows) {
+      let p = by.get(r.uid);
+      if (!p) {
+        const team = this.sql
+          .exec<{ name: string }>(
+            'SELECT g.name FROM lv_group_members m JOIN lv_groups g ON g.id = m.grp WHERE m.uid = ?',
+            r.uid,
+          )
+          .toArray()[0]?.name;
+        const spent = this.used(r.uid, today);
+        p = {
+          uid: r.uid,
+          name: this.h.member(r.uid)?.name ?? 'อดีตสมาชิก',
+          ...(team ? { team } : {}),
+          items: [],
+          // balances are for those who see everyone; an approver sees them only for the types of what they see
+          bal: Object.fromEntries(
+            types
+              .filter(
+                (t) => all || rows.some((x) => x.uid === r.uid && x.type === t.id && this.period(x.from_d) === today),
+              )
+              .map((t) => [
+                t.id,
+                { total: t.days * LV_DAY_MINS + this.extra(r.uid, t, today), used: spent[t.id]?.used ?? 0 },
+              ]),
+          ),
+        };
+        by.set(r.uid, p);
+      }
+      p.items.push({
+        type: r.type,
+        from: r.from_d,
+        to: r.to_d,
+        mins: r.mins,
+        ...(r.auto ? { auto: true } : r.by ? { by: this.h.member(r.by)?.name ?? 'อดีตสมาชิก' } : {}),
+      });
+    }
+    this.h.send(ws, { v: 1, t: 'lv.away', from: a.from, to: a.to, rows: [...by.values()] });
+  }
+
+  private csv(ws: WebSocket, uid: string, a: Extract<LvAction, { op: 'csv' }>) {
+    if (!this.h.perms(uid).has('leave.all')) return this.err(ws, 'lv_forbidden');
+    const { from, to } = lvPeriodRange(a.period, this.yearStart());
+    const perms = this.h.perms(uid);
+    const names = new Map(this.types().map((t) => [t.id, t.name]));
+    const teamOf = (u: string) =>
+      this.sql
+        .exec<{ name: string }>(
+          'SELECT g.name FROM lv_group_members m JOIN lv_groups g ON g.id = m.grp WHERE m.uid = ?',
+          u,
+        )
+        .toArray()[0]?.name ?? '';
+    const head: Record<LvCsvCol, string> = {
+      name: 'ชื่อ',
+      team: 'ทีม',
+      type: 'ประเภท',
+      from: 'วันเริ่ม',
+      to: 'วันสิ้นสุด',
+      days: 'จำนวนวัน',
+      status: 'สถานะ',
+      by: 'ผู้อนุมัติ',
+    };
+    const lines = [a.cols.map((c) => lvCsvCell(head[c])).join(',')];
+    const reqs = this.sql
+      .exec<ReqRow>(
+        "SELECT * FROM lv_reqs WHERE status IN ('ok', 'wait', 'no') AND from_d >= ? AND from_d <= ? ORDER BY from_d, id LIMIT 5000",
+        from,
+        to,
+      )
+      .toArray()
+      .filter((r) => (a.type === undefined || r.type === a.type) && (a.uid === undefined || r.uid === a.uid))
+      // the same rule as the page: what this person may see, and the reason is never a column
+      .filter((r) => leaveView({ uid: r.uid, approvers: this.approversOf(r) }, { uid, perms }) !== 'none');
+    const cells = (r: ReqRow): Record<LvCsvCol, string | number> => ({
+      name: this.h.member(r.uid)?.name ?? 'อดีตสมาชิก',
+      team: teamOf(r.uid),
+      type: names.get(r.type) ?? 'ประเภทที่ลบแล้ว',
+      from: r.from_d,
+      to: r.to_d,
+      days: Math.round((r.mins / LV_DAY_MINS) * 100) / 100,
+      status: r.status === 'ok' && r.auto ? 'ลาแล้ว (ไม่ต้องอนุมัติ)' : STATUS_TEXT[r.status],
+      by: r.by ? (this.h.member(r.by)?.name ?? 'อดีตสมาชิก') : '-',
+    });
+    if (a.peek) {
+      // the page's preview: the first three rows with every column, no file
+      return this.h.send(ws, {
+        v: 1,
+        t: 'lv.csvpeek',
+        period: a.period,
+        ...(a.type !== undefined ? { type: a.type } : {}),
+        ...(a.uid !== undefined ? { uid: a.uid } : {}),
+        rows: reqs.slice(0, 3).map((r) => {
+          const c = cells(r);
+          return LV_CSV_COLS.map((k) => String(c[k]));
+        }),
+      });
+    }
+    for (const r of reqs) {
+      const cell = cells(r);
+      lines.push(a.cols.map((c) => lvCsvCell(cell[c])).join(','));
+    }
+    // a byte order mark so a spreadsheet reads the Thai as UTF-8
+    this.h.send(ws, {
+      v: 1,
+      t: 'lv.csv',
+      name: `leave-${a.period + 543}.csv`,
+      text: `\uFEFF${lines.join('\r\n')}\r\n`,
+    });
   }
 
   private setGroup(ws: WebSocket, uid: string, a: Extract<LvAction, { op: 'group' }>) {
     if (!this.h.perms(uid).has('forms')) return this.err(ws, 'lv_forbidden');
     const people = [...new Set(a.members)];
     if (people.some((u) => !this.h.member(u))) return this.err(ws, 'lv_bad');
-    // the head holds "อนุมัติการลา" (so "จัดการฟอร์ม" alone cannot make anyone a reader of the reasons)
-    if (a.head !== null && (!this.h.member(a.head) || !this.h.perms(a.head).has('leave.approve')))
-      return this.err(ws, 'lv_head');
+    // every head holds "อนุมัติการลา" (so "จัดการฟอร์ม" alone cannot make anyone a reader of the reasons)
+    const heads = [...new Set(a.heads ?? (a.head ? [a.head] : []))];
+    if (heads.some((u) => !this.h.member(u) || !this.h.perms(u).has('leave.approve'))) return this.err(ws, 'lv_head');
     const all = this.groups();
     if (a.id === undefined ? all.length >= LV_GROUPS_MAX : !all.some((g) => g.id === a.id))
       return this.err(ws, a.id === undefined ? 'lv_limit' : 'lv_bad');
@@ -534,9 +855,11 @@ export class LeaveForms {
       let id = a.id;
       if (id === undefined)
         id = this.sql
-          .exec<{ id: number }>('INSERT INTO lv_groups(name, head) VALUES (?, ?) RETURNING id', a.name, a.head ?? '')
+          .exec<{ id: number }>("INSERT INTO lv_groups(name, head) VALUES (?, '') RETURNING id", a.name)
           .one().id;
-      else this.sql.exec('UPDATE lv_groups SET name = ?, head = ? WHERE id = ?', a.name, a.head ?? '', id);
+      else this.sql.exec('UPDATE lv_groups SET name = ? WHERE id = ?', a.name, id);
+      this.sql.exec('DELETE FROM lv_heads WHERE grp = ?', id);
+      for (const u of heads) this.sql.exec('INSERT INTO lv_heads(grp, uid) VALUES (?, ?)', id, u);
       this.sql.exec('DELETE FROM lv_group_members WHERE grp = ?', id);
       // one team a person: being put here takes them out of another
       for (const u of people) this.sql.exec('INSERT OR REPLACE INTO lv_group_members(uid, grp) VALUES (?, ?)', u, id);
@@ -548,6 +871,7 @@ export class LeaveForms {
     if (!this.h.perms(uid).has('forms')) return this.err(ws, 'lv_forbidden');
     this.h.tx(() => {
       this.sql.exec('DELETE FROM lv_group_members WHERE grp = ?', id);
+      this.sql.exec('DELETE FROM lv_heads WHERE grp = ?', id);
       this.sql.exec('DELETE FROM lv_groups WHERE id = ?', id);
     });
     this.refresh(this.h.peers().map((p) => p.uid));
@@ -558,17 +882,14 @@ export class LeaveForms {
     this.seed();
     const type = this.types().find((t) => t.id === a.type);
     if (!type) return this.err(ws, 'lv_type');
-    const mins = lvMinutes({ from: a.from, to: a.to, part: a.part, t1: a.t1, t2: a.t2 });
+    const mins = lvMinutes({ from: a.from, to: a.to, part: a.part, t1: a.t1, t2: a.t2 }, this.holidaySet());
     if (mins === undefined) return this.err(ws, 'lv_range');
     if (mins === 0) return this.err(ws, 'lv_noworkday');
     if (a.part === 'hours' && !type.hourly) return this.err(ws, 'lv_hourly');
     const today = this.h.today();
-    const start = lvDayNumber(a.from) as number;
-    const now = lvDayNumber(today) as number;
-    if (start < now - LV_BACK_DAYS || (type.advance && start < now + type.advance)) return this.err(ws, 'lv_advance');
+    // too early for the days this type needs in advance, too far back, or past the end of next year
+    if (lvFiling(type.advance, a.from, today) !== 'ok') return this.err(ws, 'lv_advance');
     const year = Number(a.from.slice(0, 4));
-    // no further than the end of next year, and only so many waiting at once
-    if (year > Number(today.slice(0, 4)) + 1) return this.err(ws, 'lv_advance');
     const waiting = this.sql
       .exec<{ n: number }>("SELECT COUNT(*) AS n FROM lv_reqs WHERE uid = ? AND status = 'wait'", uid)
       .one().n;
@@ -577,8 +898,22 @@ export class LeaveForms {
       .exec<{ n: number }>('SELECT COUNT(*) AS n FROM lv_reqs WHERE uid = ? AND from_d LIKE ?', uid, `${year}-%`)
       .one().n;
     if (count >= LV_REQ_YEAR_MAX) return this.err(ws, 'lv_limit');
-    const spent = this.used(uid, year)[type.id];
-    if ((spent?.used ?? 0) + (spent?.wait ?? 0) + mins > type.days * LV_DAY_MINS) return this.err(ws, 'lv_balance');
+    const period = this.period(a.from);
+    const spent = this.used(uid, period)[type.id];
+    if ((spent?.used ?? 0) + (spent?.wait ?? 0) + mins > type.days * LV_DAY_MINS + this.extra(uid, type, period))
+      return this.err(ws, 'lv_balance');
+    // days carried into the next period are spent there; filing here must not leave that period overdrawn
+    const carry = Number(this.kv('lv:carry'));
+    if (carry > 0) {
+      const next = this.used(uid, period + 1)[type.id];
+      const left =
+        type.days * LV_DAY_MINS + this.adjMins(uid, type.id, period) - (spent?.used ?? 0) - (spent?.wait ?? 0) - mins;
+      const allow =
+        type.days * LV_DAY_MINS +
+        this.adjMins(uid, type.id, period + 1) +
+        Math.max(0, Math.min(left, carry * LV_DAY_MINS));
+      if ((next?.used ?? 0) + (next?.wait ?? 0) > allow) return this.err(ws, 'lv_balance');
+    }
 
     const auto = type.mode === 'auto';
     let approvers: string[][] = [];
@@ -620,10 +955,10 @@ export class LeaveForms {
     this.showCard(id);
     const who = new Set([uid]);
     if (auto) {
-      const lead = this.lead(uid);
-      if (lead) {
-        this.notify([lead], 'auto', id, uid);
-        who.add(lead);
+      const leads = this.leads(uid);
+      if (leads.length) {
+        this.notify(leads, 'auto', id, uid);
+        for (const u of leads) who.add(u);
       }
     } else if (approvers[0]) {
       this.notify(approvers[0], 'wait', id, uid);
@@ -689,7 +1024,9 @@ export class LeaveForms {
       this.sql.exec('DELETE FROM lv_reqs WHERE uid = ?', uid);
       this.sql.exec('DELETE FROM lv_notice WHERE uid = ? OR actor = ?', uid, uid);
       this.sql.exec('DELETE FROM lv_group_members WHERE uid = ?', uid);
-      this.sql.exec("UPDATE lv_groups SET head = '' WHERE head = ?", uid);
+      this.sql.exec('DELETE FROM lv_heads WHERE uid = ?', uid);
+      this.sql.exec('DELETE FROM lv_adj WHERE uid = ?', uid);
+      this.sql.exec("UPDATE lv_adj SET by = '' WHERE by = ?", uid);
       this.sql.exec("UPDATE lv_reqs SET by = '' WHERE by = ?", uid);
       // a person who can no longer approve is dropped from what still waits; a step left empty is dropped too,
       // and a request left with none goes to the owner

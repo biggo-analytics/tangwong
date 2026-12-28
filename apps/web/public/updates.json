@@ -13,6 +13,45 @@
     ]
   },
   {
+    "id": "image-viewer-fit",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "รูปในหน้าต่างดูรูปพอดีจอเสมอ",
+      "รูปใหญ่ในแชทเคยล้นขอบจอจนส่วนล่างถูกตัด ตอนนี้รูปถูกย่อให้พอดีพื้นที่ใต้แถบบนทั้งบนเดสก์ท็อปและมือถือ รูปแนวตั้งและแนวนอนไม่ถูกตัด และรูปเล็กไม่ถูกขยายเกินขนาดจริง"
+    ],
+    "en": [
+      "Pictures in the viewer always fit the screen",
+      "Large pictures from the chat used to run past the edge of the window and lose their bottom part. They are now scaled down to fit the space under the top bar on desktop and phone, tall and wide pictures are not cropped, and small ones are not enlarged beyond their real size."
+    ]
+  },
+  {
+    "id": "open-tab-chat-notice",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "เปิดหน้าอื่นอยู่ก็เห็นแจ้งเตือนข้อความใหม่",
+      "ถ้าเปิดบ้านทิ้งไว้แล้วสลับไปแท็บหรือแอปอื่น เมื่อมีข้อความเข้ามาเคยได้ยินแต่เสียง ตอนนี้จะมีแจ้งเตือนของเครื่องขึ้นด้วย สำหรับบ้านที่เปิดการแจ้งเตือนไว้ และเป็นไปตามประเภทที่คุณเลือกรับ"
+    ],
+    "en": [
+      "New messages now notify you while the house is in the background",
+      "With the house left open behind another tab or app, a new message only made a sound. It now also shows a system notification, for houses where you turned notifications on, following the kinds you chose."
+    ]
+  },
+  {
+    "id": "leave-match-mockup",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "หน้าฟอร์มลาเรียบง่ายขึ้น ตรงกับแบบที่ออกไว้",
+      "กฎวันลาเป็นตารางสั้น กดแถวเพื่อกางรายละเอียด ฟอร์มขอลาบอกชื่อผู้อนุมัติและเหตุผลที่ส่งไม่ได้ ปุ่มบันทึกและส่งบอกว่ากำลังทำและสำเร็จหรือไม่ ป้ายใหม่ ต้องยื่นก่อนวันลา อธิบายชัดขึ้น ทีมมีหัวหน้าได้หลายคน"
+    ],
+    "en": [
+      "A simpler leave form that matches the design",
+      "Leave rules are a short table; tap a row for details. The request form names the approver and says why it cannot be sent. Save and send buttons show progress and result. The new \"File before the leave\" label is clearer. A team can have several heads."
+    ]
+  },
+  {
     "id": "share-pen-button-light",
     "day": null,
     "kind": "fixed",
@@ -2170,6 +2209,19 @@
     "en": [
       "Keep a private house journal",
       "Follow your own progress privately, send a friend a thank-you and choose one of your earned badges to display beside your name."
+    ]
+  },
+  {
+    "id": "leave-phase2",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ลางานครบขึ้น: วันหยุดบริษัท ปีเริ่มนับ และดูว่าใครลา",
+      "ผู้ดูแลตั้งวันหยุด (พิมพ์หรือนำเข้า CSV) เลือกปีเริ่มนับ ยกวันลาไปรอบหน้า ปรับวันลารายคนพร้อมเหตุผล และส่งออก CSV ได้ มีแท็บ ใครลาบ้าง ไม่แสดงเหตุผล วันหยุดไม่นับเป็นวันลา"
+    ],
+    "en": [
+      "Leave gets more complete: holidays, year start and who is away",
+      "Managers can set holidays (typed or imported from CSV), choose the year start, carry days over, adjust one person's days with a reason and export a CSV. A new Who is away tab never shows reasons. Holidays are not counted as leave days."
     ]
   }
 ]
