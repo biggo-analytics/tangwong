@@ -1061,7 +1061,7 @@ function HouseShell({ view }: { view: HouseView }) {
 
   // one-to-one talk: ask, answer and hang up (the house only passes the messages on)
   const nameOf = (sid: number) => house.ents.get(sid)?.name ?? 'เพื่อน';
-  /** My call to someone who was not in the house: what its card says (ADR 0044). */
+  /** My call to someone who was not in the house: what its card says (ADR 0045). */
   const offCall = useSignal<{ uid: string; name: string; state: 'sent' | 'opened' | 'no' | 'dnd' } | null>(null);
   const cancelOffCall = () => {
     const c = offCall.peek();

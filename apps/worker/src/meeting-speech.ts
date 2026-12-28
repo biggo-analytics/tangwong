@@ -1,4 +1,4 @@
-import { MEETING_SPEECH_TTL_MS, UNDO_MS } from '@tangwong/protocol';
+import { MEETING_GPU_CAPABILITY, MEETING_SPEECH_TTL_MS, UNDO_MS } from '@tangwong/protocol';
 import type { Context } from 'hono';
 import * as v from 'valibot';
 import { member, space } from './access';
@@ -45,6 +45,7 @@ const metadata = v.object({
   room: v.pipe(v.string(), v.regex(/^(meet|rm[1-9]\d{0,14})$/)),
   clip: v.pipe(v.string(), v.uuid()),
   age: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(90000)),
+  gpu: v.optional(v.boolean()),
 });
 export type ClipHeader = v.InferOutput<typeof metadata>;
 
@@ -58,6 +59,8 @@ export async function meetingSpeech(c: Context<App>) {
     room: c.req.header('X-Meeting-Room'),
     clip: c.req.header('X-Meeting-Clip'),
     age: Number(c.req.header('X-Meeting-Age')),
+    // Older open tabs disclose only Paxa. Unknown capabilities must stay on that path too.
+    gpu: c.req.header('X-Meeting-ASR') === MEETING_GPU_CAPABILITY,
   });
   if (!parsed.success) throw fail(400, 'invalid');
   const payload =
@@ -73,11 +76,11 @@ export async function meetingSpeech(c: Context<App>) {
   return c.json({ ok: true });
 }
 
-export async function transcribeClip(service: Fetcher, pcm: ArrayBuffer): Promise<string | null> {
+export async function transcribeClip(service: Fetcher, pcm: ArrayBuffer, gpu = false): Promise<string | null> {
   try {
     const res = await service.fetch('https://speech.internal/transcribe', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/octet-stream' },
+      headers: { 'Content-Type': 'application/octet-stream', ...(gpu ? { 'X-Speech-Engine': 'gpu-v1' } : {}) },
       body: pcm,
       signal: AbortSignal.timeout(45000),
     });

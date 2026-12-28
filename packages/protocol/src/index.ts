@@ -108,6 +108,8 @@ export const PING_MS = 25_000;
 export const STALE_MS = 90_000;
 /** Room transcript text expires 90 days after each utterance. Audio isn't persisted. */
 export const MEETING_SPEECH_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+/** X-Meeting-ASR on cloud audio only. Older tabs describe Paxa only and omit this capability. */
+export const MEETING_GPU_CAPABILITY = 'gpu-v1';
 /** The id a browser tab puts on the house socket URL (`?tab=`), so a reconnect of the same tab replaces its ghost. */
 export const TAB_ID_RE = /^[A-Za-z0-9_-]{8,40}$/;
 /** The id a browser keeps in localStorage for this device (`?dev=`): one account is let into a house from one device. */
@@ -190,20 +192,23 @@ const longText = (max: number) => v.pipe(v.string(), v.trim(), v.maxLength(max),
 
 /** Private HTTP review. No client-supplied identity, destination or time label. */
 export const STANDUP_REVIEW_MAX = 60_000;
-const roundRef = {
+const meetingRef = {
   room: v.pipe(v.string(), v.regex(/^(meet|rm[1-9]\d{0,14})$/)),
   sid: intIn(1, 65535),
-  id: intIn(1, Number.MAX_SAFE_INTEGER),
   startedAt: intIn(1, Number.MAX_SAFE_INTEGER),
+  ai: v.optional(v.boolean()),
+};
+const roundRef = { ...meetingRef, id: intIn(1, Number.MAX_SAFE_INTEGER) };
+const windowRef = { ...meetingRef, endedAt: intIn(1, Number.MAX_SAFE_INTEGER) };
+const approved = {
+  revision: v.pipe(v.string(), v.regex(/^[\w-]{43}$/)),
+  text: v.pipe(longText(STANDUP_REVIEW_MAX), v.minLength(1)),
 };
 export const StandupReviewSchema = v.variant('action', [
   v.strictObject({ ...roundRef, action: v.literal('preview') }),
-  v.strictObject({
-    ...roundRef,
-    action: v.literal('send'),
-    revision: v.pipe(v.string(), v.regex(/^[\w-]{43}$/)),
-    text: v.pipe(longText(STANDUP_REVIEW_MAX), v.minLength(1)),
-  }),
+  v.strictObject({ ...roundRef, action: v.literal('send'), ...approved }),
+  v.strictObject({ ...windowRef, action: v.literal('meeting-preview') }),
+  v.strictObject({ ...windowRef, action: v.literal('meeting-send'), ...approved }),
 ]);
 export type StandupReviewRequest = v.InferOutput<typeof StandupReviewSchema>;
 export interface StandupPreview {
@@ -213,6 +218,10 @@ export interface StandupPreview {
   clips: number;
   partial: boolean;
   revision: string;
+  /** Omitted unless the user requested an AI-assisted draft. */
+  ai?: 'ready' | 'unavailable' | 'empty';
+  /** General meeting windows only. Daily approval remains with the round starter. */
+  canSend?: boolean;
 }
 
 export { type BotStyle, BotStyleSchema, type RulesShape, type ThrowItem, ThrowItemSchema };
@@ -1129,7 +1138,20 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, ...MT, t: v.literal('mt.feed.set'), cfg: FeedConfigSchema }),
   v.object({ v: V, ...MT, t: v.literal('mt.feed.level'), level: v.picklist(FEED_LEVELS) }),
   v.object({ v: V, ...MT, t: v.literal('mt.chat.sync'), before: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
-  v.object({ v: V, ...MT, t: v.literal('mt.transcript.sync'), before: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)) }),
+  v.object({
+    v: V,
+    ...MT,
+    t: v.literal('mt.transcript.sync'),
+    before: v.optional(intIn(1, Number.MAX_SAFE_INTEGER)),
+    // A one-page download request. Each page still requires a live room member.
+    download: v.optional(
+      v.object({
+        token: v.pipe(v.string(), v.uuid()),
+        from: intIn(0, Number.MAX_SAFE_INTEGER),
+        until: intIn(1, Number.MAX_SAFE_INTEGER),
+      }),
+    ),
+  }),
   /** Lock the meeting room (someone inside) or open it (someone inside, or staff from anywhere). */
   v.object({ v: V, ...MT, t: v.literal('mt.lock'), on: v.boolean() }),
   /** Knock on the locked meeting room: everyone inside hears it. */
@@ -1900,7 +1922,7 @@ export type SpaceServerMsg =
   | { v: 1; t: 'gh.meet'; meet: GhMeet }
   | { v: 1; t: 'feed.notice'; zone: string; ref: string; title: string; url?: string }
   /** A page of the meeting chat, oldest first. `more`: older ones exist; `older`: this page goes before what you have. */
-  | { v: 1; t: 'mt.transcript'; msgs: MeetChat[]; more?: boolean; older?: boolean; zone?: string }
+  | { v: 1; t: 'mt.transcript'; token?: string; msgs: MeetChat[]; more?: boolean; older?: boolean; zone?: string }
   | { v: 1; t: 'mt.speech'; msg: MeetChat; zone?: string }
   | { v: 1; t: 'mt.chats'; msgs: MeetChat[]; more?: boolean; older?: boolean; zone?: string }
   /** Someone knocks on the locked meeting room (sent to the people inside). `zone` names a built meeting room. */
