@@ -65,6 +65,19 @@
     ]
   },
   {
+    "id": "call-notices",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "มีคนโทรหา เรียก หรือชวน ก็แจ้งเตือนแม้แท็บอยู่ข้างหลัง",
+      "สายเรียกดังจนกว่าคุณจะตอบหรืออีกฝั่งวาง กดปิดเสียงเรียกได้โดยไม่ปฏิเสธ ถ้ารับไม่ทันมีปุ่มโทรกลับ ตั้งแยกได้ในหน้าตั้งค่าแจ้งเตือน: เรียกและโทรหาฉัน กับชวนเล่นเกมและชวนเข้าวง"
+    ],
+    "en": [
+      "Calls, pokes and invitations notify you behind another tab",
+      "A call rings until you answer or the caller hangs up, and you can silence it without declining. A call you missed offers to call back. Two new switches in notification settings: calls to me, and game and group invitations."
+    ]
+  },
+  {
     "id": "standup-folded-strip",
     "day": null,
     "kind": "improved",
