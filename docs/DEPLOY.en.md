@@ -9,7 +9,7 @@ Every setting (secrets, bindings and variables) is described in [`configuration.
 ## Overview
 
 - The public [`tangwong` Worker](../apps/worker/wrangler.jsonc) serves `/api/*` and static files from `apps/web/dist`. Wrangler ships its TypeScript entry point and Rust WebAssembly together in one Worker version.
-- SQLite-backed Durable Objects hold application state. A private [`tangwong-speech` Worker](../apps/speech/wrangler.jsonc) runs transcription in a container. The `SPEECH` binding and a tagged app version enable it in production. Preview and staging omit this binding. See [ADR 0030](adr/0030-meeting-speech.md).
+- SQLite-backed Durable Objects hold application state. A private [`tangwong-speech` Worker](../apps/speech/wrangler.jsonc) uses a Paxa container and can route completed clips to a private GPU service. The `SPEECH` binding and a tagged app version enable it in production. Preview and staging omit this binding. See [ADR 0030](adr/0030-meeting-speech.md).
 
 ## Before you start
 
@@ -98,6 +98,26 @@ Every setting (secrets, bindings and variables) is described in [`configuration.
 The features in this section are optional. A feature that is not configured stays off. What happens without each
 setting is described in its subsection and in [`configuration.en.md`](configuration.en.md). Run every `npx wrangler` command in this section in `apps/worker`. `wrangler secret put` asks for the value
 without showing it.
+
+### Thai speech on a GPU and Pathumma summaries
+
+1. Follow the [GPU service guide](../apps/asr/README.md) to install Pruksa, connect to Pathumma 35B and configure the authenticated tunnel. Disable prompt and response logging. Check loopback readiness and confirm that gateway requests without credentials return 401.
+2. Set both secrets on **`tangwong-speech`**. Use the HTTPS origin plus `/internal/tangwong/v1` without a trailing slash, then the dedicated gateway bearer. Enter values only at the hidden prompt or via protected standard input. Run from `apps/worker`.
+
+   ```bash
+   pnpm exec wrangler secret put ASR_GATEWAY_URL --config ../speech/wrangler.jsonc
+   pnpm exec wrangler secret put ASR_GATEWAY_TOKEN --config ../speech/wrangler.jsonc
+   ```
+
+3. Run the guide’s contract tests and synthetic Thai audio benchmark. The [default CI probe](../apps/worker/probe-speech.mjs) checks Paxa. To check all three services after deploying the speech Worker, use an authorized Wrangler session at the repository root.
+
+   ```bash
+   SPEECH_PROBE_GPU=1 pnpm --filter @tangwong/worker exec node probe-speech.mjs
+   ```
+
+   This checks Paxa, verifies that GPU transcription returned directly and checks that Pathumma can identify completion, next steps and a request for help in synthetic Thai text. A silent fallback fails this check. The probe sends nothing to Slack. Configure [Slack delivery](design/office-brief.en.md#operator-setup) separately on the application Worker.
+
+Keep the Paxa container available. Removing the gateway secrets restores Paxa and keyword drafts. See [ADR 0044](adr/0044-gpu-speech.en.md).
 
 ### Your own domain
 

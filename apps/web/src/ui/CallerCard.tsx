@@ -1,4 +1,4 @@
-/** What I see while calling someone who was not in the house (ADR 0044). */
+/** What I see while calling someone who was not in the house (ADR 0045). */
 export function CallerCard(props: {
   call: { uid: string; name: string; state: 'sent' | 'opened' | 'no' | 'dnd' };
   onCancel: () => void;

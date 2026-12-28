@@ -76,6 +76,8 @@ test('the first page, player client, owner tools, house festivals, optional team
   let taskBoards = 0;
   let androidPush = 0;
   let leaveForms = 0;
+  let meetingReview = 0;
+  let transcriptDownload = 0;
   let accountPanel = 0;
   let meetSend = 0;
   for (const name of fs.readdirSync(path.join(dist, 'assets'))) {
@@ -128,6 +130,13 @@ test('the first page, player client, owner tools, house festivals, optional team
       androidPush += bytes;
       continue;
     }
+    // ADR 0044: meeting summaries and transcript export load only when their respective panels open.
+    if (/^(?:StandupReview|TranscriptDownload)-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      if (name.startsWith('StandupReview-')) meetingReview += bytes;
+      else transcriptDownload += bytes;
+      continue;
+    }
     // The leave request window (ADR 0043) opens from the “อื่น ๆ” menu or /ลา as a lazy chunk, never in the shell.
     if (/^LeaveForms-[\w-]+\.(?:js|css)$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
@@ -167,6 +176,11 @@ test('the first page, player client, owner tools, house festivals, optional team
     if (html.includes(`/assets/${name}`)) entry += bytes;
   }
   assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
+  assert.ok(meetingReview > 0 && meetingReview <= 4 * 1024, `meeting review JS + CSS gzip: ${meetingReview} bytes`);
+  assert.ok(
+    transcriptDownload > 0 && transcriptDownload <= 2 * 1024,
+    `transcript export JS + CSS gzip: ${transcriptDownload} bytes`,
+  );
   assert.ok(leaveForms <= 24 * 1024, `leave forms JS + CSS gzip: ${leaveForms} bytes`);
   assert.ok(accountPanel > 0 && accountPanel <= 4 * 1024, `account window JS + CSS gzip: ${accountPanel} bytes`);
   assert.ok(meetSend > 0 && meetSend <= 8 * 1024, `send to board + shared pick lists gzip: ${meetSend} bytes`);

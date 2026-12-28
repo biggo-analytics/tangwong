@@ -1,9 +1,9 @@
-# 0044: Calling someone who is not in the house
+# 0045: Calling someone who is not in the house
 
 - Status: Proposed
 - Date: 2026-12-28
 
-[ภาษาไทย](0044-calls-to-people-away.md)
+[ภาษาไทย](0045-calls-to-people-away.md)
 
 ## Context
 

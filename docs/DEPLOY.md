@@ -7,7 +7,7 @@
 ## ภาพรวม
 
 - [Worker สาธารณะ `tangwong`](../apps/worker/wrangler.jsonc) ให้บริการ `/api/*` และไฟล์เว็บจาก `apps/web/dist` โดย Wrangler ส่งโค้ด TypeScript และ Rust ที่คอมไพล์เป็น WebAssembly ขึ้นระบบใน Worker รุ่นเดียวกัน
-- ข้อมูลแอปอยู่ใน Durable Objects แบบ SQLite ส่วน [Worker ส่วนตัว `tangwong-speech`](../apps/speech/wrangler.jsonc) ถอดเสียงใน container การเปิดใช้ต้องมี binding `SPEECH` และ tag ของรุ่นแอปใน production ส่วน preview และ staging ไม่ผูกบริการนี้ ดู [ADR 0030](adr/0030-meeting-speech.md)
+- ข้อมูลแอปอยู่ใน Durable Objects แบบ SQLite ส่วน [Worker ส่วนตัว `tangwong-speech`](../apps/speech/wrangler.jsonc) ใช้ Paxa ใน container และเลือกส่งเสียงแต่ละช่วงให้บริการ GPU ส่วนตัวถอดเสียงได้ การเปิดใช้ต้องมี binding `SPEECH` และ tag ของรุ่นแอปใน production ส่วน preview และ staging ไม่ผูกบริการนี้ ดู [ADR 0030](adr/0030-meeting-speech.md)
 
 ## ก่อนเริ่ม
 
@@ -82,6 +82,26 @@
 ## ฟีเจอร์เสริม
 
 ฟีเจอร์ในหัวข้อนี้ไม่บังคับ ฟีเจอร์ที่ไม่ได้ตั้งค่าจะปิดอยู่ ผลของการไม่ตั้งค่าแต่ละตัวระบุไว้ในหัวข้อย่อยและใน [`configuration.md`](configuration.md) คำสั่ง `npx wrangler` ทุกคำสั่งในหัวข้อนี้ต้องรันในโฟลเดอร์ `apps/worker` คำสั่ง `wrangler secret put` จะถามค่าโดยไม่แสดงบนจอ
+
+### การถอดเสียงไทยบน GPU และร่างสรุปด้วย Pathumma
+
+1. ทำตาม[คู่มือบริการ GPU](../apps/asr/README.th.md) เพื่อติดตั้ง Pruksa เชื่อม Pathumma 35B และตั้งค่าเส้นทางผ่าน Tunnel ที่ตรวจสิทธิ์ ปิดการบันทึกคำสั่งและคำตอบของโมเดล ตรวจความพร้อมบน VM และตรวจว่าคำขอที่ไม่ส่งโทเคนไปยังเกตเวย์ได้รับ HTTP 401
+2. ตั้ง secret ทั้งสองตัวที่ **`tangwong-speech`** ใส่ที่อยู่ HTTPS ตามด้วย `/internal/tangwong/v1` โดยไม่มีเครื่องหมายทับท้าย แล้วใส่โทเคนเฉพาะของเกตเวย์ ป้อนค่าที่ช่องรับค่าแบบซ่อนหรือส่งผ่าน stdin ที่ป้องกันไว้เท่านั้น รันจาก `apps/worker`
+
+   ```bash
+   pnpm exec wrangler secret put ASR_GATEWAY_URL --config ../speech/wrangler.jsonc
+   pnpm exec wrangler secret put ASR_GATEWAY_TOKEN --config ../speech/wrangler.jsonc
+   ```
+
+3. รันชุดทดสอบ API และวัดผลด้วยเสียงไทยสังเคราะห์ตามคู่มือ [ชุดตรวจปกติของ CI](../apps/worker/probe-speech.mjs) ตรวจ Paxa หากต้องการตรวจครบทั้งสามบริการหลัง deploy Worker ถอดเสียง ให้ใช้บัญชี Wrangler ที่มีสิทธิ์และรันจากโฟลเดอร์รากของ repository
+
+   ```bash
+   SPEECH_PROBE_GPU=1 pnpm --filter @tangwong/worker exec node probe-speech.mjs
+   ```
+
+   คำสั่งนี้ตรวจ Paxa ตรวจว่าผลถอดเสียงจาก GPU มาถึงโดยตรง และตรวจว่า Pathumma แยกงานที่เสร็จแล้ว ขั้นต่อไป และคำขอความช่วยเหลือจากข้อความภาษาไทยสมมติได้ หากระบบสลับไปใช้ตัวสำรองแทน GPU การตรวจจะไม่ผ่าน ชุดตรวจนี้ไม่ส่งข้อความไป Slack ให้ตั้งค่า[การส่งไป Slack](design/office-brief.md#ตั้งค่าสำหรับผู้ดูแลระบบ) แยกที่ Worker หลัก
+
+ให้คง container ของ Paxa ไว้ เมื่อลบ secret ของเกตเวย์ ระบบจะกลับมาใช้ Paxa และร่างจากคำสำคัญ ดู [ADR 0044](adr/0044-gpu-speech.md)
 
 ### โดเมนของตนเอง
 

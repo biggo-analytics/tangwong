@@ -399,7 +399,8 @@ import {
   relayFlags,
   seesShare,
 } from './spatial';
-import { standupDraft } from './standup-report';
+import type { Selection } from './standup-ai';
+import { assistDraft, meetingDraft, standupDraft } from './standup-report';
 import { postStandup, slackRoute } from './standup-slack';
 import {
   cancelOwnerRequest,
@@ -5741,7 +5742,7 @@ export class SpaceDO extends DurableObject<Env> {
     return r.n < CALL_PER_HOUR && now - (r.last ?? 0) >= CALL_AGAIN_MS;
   }
 
-  /** `me` calls a member by account: ring them if they are here after all, else their devices (ADR 0044). */
+  /** `me` calls a member by account: ring them if they are here after all, else their devices (ADR 0045). */
   private callMember(ws: WebSocket, me: Peer, uid: string, op: 'ask' | 'end') {
     if (op === 'end') {
       if (me.calling?.uid !== uid) return;
@@ -7060,13 +7061,25 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   /** Build a private preview on demand. Never put the draft or speech into the house-wide meeting view. */
-  private reviewSource(uid: string, { room, sid, id, startedAt }: StandupReviewRequest) {
-    const route = this.dailySlack;
-    if (!route || route.room !== room || !this.isMeetZone(room)) return;
-    if (!this.peers().some(({ p }) => p.sid === sid && p.uid === uid && p.zone === room)) return;
+  private reviewSource(uid: string, request: StandupReviewRequest) {
+    const { room, sid, startedAt } = request;
+    const route = this.dailySlack?.room === room ? this.dailySlack : undefined;
+    if (!this.isMeetZone(room) || !this.peers().some(({ p }) => p.sid === sid && p.uid === uid && p.zone === room))
+      return;
     const state = this.meet(room);
-    const round = state.history.find((h) => h.id === id && h.startedAt === startedAt);
-    if (!round || round.by.uid !== uid || !round.slackReview || round.slack) return;
+    const now = Date.now();
+    const round =
+      'id' in request ? state.history.find((h) => h.id === request.id && h.startedAt === startedAt) : undefined;
+    if ('id' in request) {
+      if (!route || !round || round.by.uid !== uid || !round.slackReview || round.slack) return;
+    } else if (
+      startedAt < now - SPEECH_TTL ||
+      request.endedAt > now + 5000 ||
+      request.endedAt <= startedAt ||
+      request.endedAt - startedAt > 4 * 60 * 60 * 1000
+    )
+      return;
+    const endedAt = 'endedAt' in request ? request.endedAt : round!.endedAt;
 
     // Capture time, not recognition time. A late clip can arrive after the meeting closes.
     const rows = this.sql
@@ -7075,50 +7088,114 @@ export class SpaceDO extends DurableObject<Env> {
          WHERE room=? AND at>=? AND at<? AND at>? ORDER BY at,id LIMIT 3001`,
         room,
         startedAt,
-        round.endedAt,
-        Date.now() - SPEECH_TTL,
+        endedAt,
+        now - SPEECH_TTL,
       )
       .toArray();
     const partial = rows.length > 3000;
     if (partial) rows.pop();
-    const items = dailyItems(this.sql, room, round.day).filter((item) => item.updatedAt <= round.endedAt);
-    const draft = standupDraft(round, state.updates, items, rows);
-    // Bind the preview to this session, channel and round, including late clips that did not make the shortlist.
+    const items = round ? dailyItems(this.sql, room, round.day).filter((item) => item.updatedAt <= endedAt) : [];
+    const todos = state.todo.filter((t) => t.at >= startedAt && t.at < endedAt);
+    const render = (points?: Selection) =>
+      round
+        ? standupDraft(round, state.updates, items, rows, points)
+        : meetingDraft(startedAt, endedAt, rows, todos, points);
+    const draft = render();
+    // A general time range cannot bypass the Daily starter or replay their send.
+    const canSend =
+      !!route &&
+      !round &&
+      !!draft.text &&
+      uid === this.house()?.owner &&
+      !(state.standup && state.standup.startedAt < endedAt) &&
+      !state.history.some((h) => h.startedAt < endedAt && h.endedAt > startedAt);
+    const ids = rows.map((m) => m.id);
+    // Stateless approval. Bind to source data, never re-run a nondeterministic model on send.
     const source = JSON.stringify([
-      route.house,
+      route?.house,
       room,
-      route.channel,
+      route?.channel,
       uid,
       sid,
-      id,
+      round?.id,
       startedAt,
-      round.endedAt,
+      endedAt,
       draft,
       partial,
-      rows.map((m) => m.id),
+      ids,
+      ...(request.ai ? ['ai'] : []),
+      ...(!round ? ['meeting', canSend, todos.map((t) => t.id)] : []),
     ]);
-    return { state, round, draft, partial, source };
+    return {
+      state,
+      round,
+      draft,
+      render,
+      rows,
+      partial,
+      source,
+      route,
+      canSend,
+      evidence: [room, ids, todos.map((t) => t.id)],
+    };
   }
+
+  private summaryBusy = false;
 
   async reviewStandup(
     uid: string,
     request: StandupReviewRequest,
-  ): Promise<StandupPreview | { ok: true } | 'not_allowed' | 'standup_changed'> {
+  ): Promise<StandupPreview | { ok: true; sent?: boolean } | 'not_allowed' | 'standup_changed'> {
     const preview = this.reviewSource(uid, request);
     if (!preview) return 'not_allowed';
+    const loading = request.action === 'preview' || request.action === 'meeting-preview';
+    let assistance: Awaited<ReturnType<typeof assistDraft>> | undefined;
+    if (loading && request.ai) {
+      if (this.summaryBusy) assistance = { ai: 'unavailable', partial: false };
+      else {
+        this.summaryBusy = true;
+        try {
+          assistance = await assistDraft(this.env.SPEECH, preview.rows);
+        } finally {
+          this.summaryBusy = false;
+        }
+      }
+    }
     const revision = await sign(this.env.SESSION_SECRET, `standup-review|${preview.source}`);
-    if (request.action === 'preview') return { ...preview.draft, partial: preview.partial, revision };
-    if (request.revision !== revision) return 'standup_changed';
-
-    // Signing yielded. Recheck presence and claim the round synchronously before any Slack request.
+    const claim = preview.canSend
+      ? await sign(this.env.SESSION_SECRET, `meeting-evidence|${JSON.stringify(preview.evidence)}`)
+      : '';
+    if (!loading && request.revision !== revision) return 'standup_changed';
+    // Inference and signing yielded. Recheck membership, current room, role and source
+    // before releasing a private draft or claiming a send, including a newly arrived clip.
     const current = this.reviewSource(uid, request);
     if (!current || current.source !== preview.source) return 'standup_changed';
-    const { state, round, draft } = current;
+    const { state, round, draft, route } = current;
+    const key = 'meeting-slack-claims';
+    const claims: string[] = claim ? JSON.parse(this.kv(key) ?? '[]') : [];
+    const canSend = !!claim && !claims.includes(claim);
+    if (loading)
+      return {
+        ...(assistance?.points ? current.render(assistance.points) : draft),
+        partial: current.partial || !!assistance?.partial,
+        revision,
+        ...(assistance && { ai: assistance.ai }),
+        ...(!round && { canSend }),
+      };
+    const report = `${draft.header}\n\n${request.text}`;
+    if (request.action === 'meeting-send') {
+      if (!route || !current.canSend) return 'not_allowed';
+      if (!canSend) return 'standup_changed';
+      // Persist only opaque fingerprints. Do not retry after an unconfirmed delivery.
+      this.setKv(key, JSON.stringify([claim, ...claims.slice(0, 127)]));
+      return { ok: true, sent: await postStandup(route, report) };
+    }
+    if (!round) return 'not_allowed';
     delete round.slackReview;
     round.slack = 'sending';
     this.setKv(this.meetKey('meet', request.room), JSON.stringify(state));
     this.publishMeet(request.room, state);
-    this.ctx.waitUntil(this.deliverDaily(request.room, round.id, `${draft.header}\n\n${request.text}`));
+    this.ctx.waitUntil(this.deliverDaily(request.room, round.id, report));
     return { ok: true };
   }
 
@@ -7339,7 +7416,7 @@ export class SpaceDO extends DurableObject<Env> {
     let success = false;
     this.speechBusy.add(uid);
     try {
-      const words = typeof payload === 'string' ? payload : await transcribeClip(this.env.SPEECH, payload);
+      const words = typeof payload === 'string' ? payload : await transcribeClip(this.env.SPEECH, payload, header.gpu);
       if (words === null) return 503;
       const text = words.trim();
       if (!text) return 200;
@@ -7498,10 +7575,11 @@ export class SpaceDO extends DurableObject<Env> {
         if (!inRoom) return fail('not_in_room');
         const rows = this.sql
           .exec<Plain<Omit<MeetChat, 'card' | 'src'>>>(
-            'SELECT id, uid, name, text, at FROM meeting_speech WHERE room=? AND id<? AND at>? ORDER BY id DESC LIMIT 101',
+            'SELECT id, uid, name, text, at FROM meeting_speech WHERE room=? AND id<? AND at>=? AND at<? ORDER BY id DESC LIMIT 101',
             zone,
             m.before ?? Number.MAX_SAFE_INTEGER,
-            Date.now() - SPEECH_TTL,
+            Math.max(Date.now() - SPEECH_TTL + 1, m.download?.from ?? 0),
+            m.download?.until ?? Number.MAX_SAFE_INTEGER,
           )
           .toArray();
         return this.send(
@@ -7510,6 +7588,7 @@ export class SpaceDO extends DurableObject<Env> {
             {
               v: 1,
               t: 'mt.transcript',
+              token: m.download?.token,
               msgs: rows.slice(0, 100).reverse(),
               more: rows.length > 100,
               older: !!m.before,

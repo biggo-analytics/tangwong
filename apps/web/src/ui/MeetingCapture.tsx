@@ -1,7 +1,8 @@
 import { useSignal } from '@preact/signals';
-import { useLayoutEffect, useMemo } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import type { LocalMedia } from '../lib/media';
+import { type CaptionFeed, localCaptions } from '../lib/meeting-captions';
 import { startCapture } from '../lib/meeting-capture';
 import '../styles/meeting-capture.css';
 
@@ -25,6 +26,40 @@ export function MeetingCapture({
   const input = mic && media.micInput.value;
   const retrying = useSignal(false);
   const quota = useSignal(false);
+  const preview = useRef<CaptionFeed | undefined>(undefined);
+  const partial = useSignal('');
+  const unavailable = useSignal(false);
+  const captions = enabled && !privateCall && house.liveCaptions.value;
+  const line = house.liveLine.value;
+  useLayoutEffect(() => {
+    if (!line || !captions) {
+      house.liveLine.value = null;
+      return;
+    }
+    const timer = setTimeout(() => {
+      house.liveLine.value = null;
+    }, 6500);
+    return () => clearTimeout(timer);
+  }, [line, captions]);
+  useLayoutEffect(() => {
+    unavailable.value = false;
+    partial.value = '';
+    if (!captions || !input) return;
+    const local = localCaptions(
+      (text) => {
+        partial.value = text;
+      },
+      () => {
+        partial.value = '';
+        unavailable.value = true;
+      },
+    );
+    preview.current = local.feed;
+    return () => {
+      preview.current = undefined;
+      local.stop();
+    };
+  }, [captions, input, room, sid, mode]);
 
   // A muted mic can still have a final segment in flight. Revoke even these uploads on exit.
   const pending = useMemo(() => new Set<Capture>(), [house, media, room, sid, mode, enabled, privateCall]);
@@ -57,11 +92,17 @@ export function MeetingCapture({
           }
         },
         () => {
-          if (!active || quota.peek()) return;
+          if (!active) return;
+          house.missingSpeech.value = true;
+          preview.current?.(null);
+          if (quota.peek()) return;
           retrying.value = true;
           retry = setTimeout(listen, 5000);
         },
         () => pending.delete(capture),
+        (frame) => {
+          if (active) preview.current?.(frame);
+        },
       );
       current = capture;
       pending.add(current);
@@ -83,8 +124,27 @@ export function MeetingCapture({
   else if (retrying.value) detail = 'ถอดเสียงสะดุด กำลังลองใหม่';
   else if (media.pushToTalk.value) detail = 'เมื่อกดพูด';
   return (
-    <span role="status" class="meet-capture" data-live={!!input && !privateCall && !quota.value && !retrying.value}>
-      ถอดเสียง{mode === 'cloud' ? 'บนคลาวด์' : 'ในเครื่อง'} · {detail}
-    </span>
+    <>
+      <span role="status" class="meet-capture" data-live={!!input && !privateCall && !quota.value && !retrying.value}>
+        ถอดเสียง{mode === 'cloud' ? 'บนคลาวด์' : 'ในเครื่อง'} · {detail}
+        {captions && unavailable.value && ' · ดูได้เฉพาะคำพูดที่ถอดเสร็จ'}
+      </span>
+      {captions && (line || partial.value) && (
+        <div class="meet-captions" aria-live="polite">
+          {line && (
+            <div>
+              <b>{line.name} · </b>
+              {line.text}
+            </div>
+          )}
+          {partial.value && (
+            <div>
+              <b>ฉัน (ร่าง) · </b>
+              {partial.value.slice(-130)}
+            </div>
+          )}
+        </div>
+      )}
+    </>
   );
 }
