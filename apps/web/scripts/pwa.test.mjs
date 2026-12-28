@@ -75,6 +75,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   let onceOnly = 0;
   let taskBoards = 0;
   let androidPush = 0;
+  let leaveForms = 0;
   for (const name of fs.readdirSync(path.join(dist, 'assets'))) {
     if (!/\.(js|css)$/.test(name)) continue;
     const bytes = gzipSync(read(`assets/${name}`)).length;
@@ -125,6 +126,12 @@ test('the first page, player client, owner tools, house festivals, optional team
       androidPush += bytes;
       continue;
     }
+    // The leave request window (ADR 0043) opens from the “อื่น ๆ” menu or /ลา as a lazy chunk, never in the shell.
+    if (/^LeaveForms-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      leaveForms += bytes;
+      continue;
+    }
     // Public pricing and owner billing are independent screens. Opening a house must never fetch them.
     if (/^(?:Pricing|Subscription|plan-copy)-[\w-]+\.(?:js|css)$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
@@ -145,6 +152,7 @@ test('the first page, player client, owner tools, house festivals, optional team
     if (html.includes(`/assets/${name}`)) entry += bytes;
   }
   assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
+  assert.ok(leaveForms <= 24 * 1024, `leave forms JS + CSS gzip: ${leaveForms} bytes`);
   assert.ok(taskBoards <= 40 * 1024, `task boards JS + CSS gzip: ${taskBoards} bytes`);
   assert.ok(androidPush > 0 && androidPush <= 2 * 1024, `Android notification chunk gzip: ${androidPush} bytes`);
   assert.ok(githubTools <= 8 * 1024, `GitHub chat settings JS + CSS gzip: ${githubTools} bytes`);
@@ -285,9 +293,12 @@ test('service worker is versioned, caches the shell and never caches the API', (
   assert.ok(sw.includes(`const VERSION = '${build}'`));
   assert.ok(!sw.includes('/build.json'));
   assert.match(read('_headers').toString(), /\/build\.json\s+Cache-Control: no-store/);
+  assert.match(read('_headers').toString(), /\/assets\/\*\s+Cache-Control: public, no-cache/);
+  assert.ok(sw.includes('"/startup.js"') && read('startup.js').length > 0);
+  assert.ok(read('index.html').includes('src="/startup.js"'));
   assert.doesNotMatch(sw, /__BUILD_VERSION__/);
   assert.match(sw, /startsWith\('\/api\/'\)/);
-  for (const f of ['/offline.html', '/icons/icon-192.png', '/manifest.webmanifest']) assert.ok(sw.includes(`"${f}"`));
+  for (const f of ['/offline', '/icons/icon-192.png', '/manifest.webmanifest']) assert.ok(sw.includes(`"${f}"`));
   const html = read('index.html').toString();
   const js = html.match(/src="\/(assets\/index-[\w-]+\.js)"/)[1];
   const numbers =

@@ -13,6 +13,19 @@
     ]
   },
   {
+    "id": "recover-startup-cache",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "แก้หน้าขาวหลังอัปเดต",
+      "เปิดตั้งวงอีกครั้งเพื่อให้แอปโหลดไฟล์ที่เก็บไว้ผิดประเภทใหม่โดยอัตโนมัติ คุณไม่ต้องล้างข้อมูลเว็บไซต์หรือออกจากระบบ"
+    ],
+    "en": [
+      "Fix a blank screen after an update",
+      "Open TangWong again to replace incorrectly cached files automatically. You can stay signed in and keep your site data."
+    ]
+  },
+  {
     "id": "android-notifications",
     "day": null,
     "kind": "new",
@@ -23,6 +36,19 @@
     "en": [
       "The Android app can notify you",
       "On first launch the app asks once for the microphone, camera and notifications, and does not ask again if you refuse. Turn on the switch at the bell in a house to be notified while away. A notification shows only the house name and a short line, and a tap opens that house."
+    ]
+  },
+  {
+    "id": "leave-requests",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ขอลางานในบ้านได้แล้ว",
+      "เปิดฟอร์มลาจากเมนู อื่น ๆ หรือพิมพ์ /ลา ขอลาเป็นวัน ครึ่งวัน หรือชั่วโมง ผู้อนุมัติอนุมัติหรือปฏิเสธพร้อมเหตุผล เจ้าของบ้านตั้งประเภทการลา สายอนุมัติและทีมได้"
+    ],
+    "en": [
+      "Ask for leave in the house",
+      "Open the leave form from the More menu or type /ลา. Ask for a day, half a day or some hours. Approvers accept or refuse with a reason. The owner sets leave types, approval steps and teams."
     ]
   },
   {

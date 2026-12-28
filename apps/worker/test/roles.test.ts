@@ -41,7 +41,10 @@ describe('roles', () => {
     expect(w.roleDefs).toEqual(DEFAULT_ROLES);
     expect(w.memberRoles).toEqual({});
     expect(DEFAULT_ROLES.map((r) => r.name)).toEqual(['ผู้ช่วยดูแล', 'ช่างตกแต่ง']);
-    expect(DEFAULT_ROLES[0]).toMatchObject({ color: '#4a4fe0', perms: PERMS.filter((p) => p !== 'assign') });
+    expect(DEFAULT_ROLES[0]).toMatchObject({
+      color: '#4a4fe0',
+      perms: PERMS.filter((p) => p !== 'assign' && p !== 'forms' && p !== 'leave.approve' && p !== 'leave.all'),
+    });
     expect(DEFAULT_ROLES[0]!.perms).not.toContain('assign');
     expect(DEFAULT_ROLES[1]).toMatchObject({ color: '#2f9e6b', perms: ['decor'] });
     for (const p of PERMS) expect((await stub(house.id).access(a.uid, { permission: p })).ok).toBe(true);
