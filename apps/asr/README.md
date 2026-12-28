@@ -1,0 +1,57 @@
+# Thai speech service
+
+[ภาษาไทย](README.th.md)
+
+The private speech Worker calls one authenticated gateway. Existing application permissions, speaker identity, room access, transcript retention and Slack delivery stay in TangWong. This service has no Slack credentials. It reads audio into memory, returns drafts and never writes recordings or transcript content to its application logs. The gateway passes numbered utterances to a local Pathumma service. The words themselves may contain personal information even with numeric labels.
+
+## Components
+
+| Service            | Loopback port | Responsibilities                                                                                                                                            |
+| ------------------ | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tangwong-asr`     | 8775          | One CUDA process for Pruksa v3 Offline (beam 6) and Pruksa-Stream v3 (greedy previews every 560 ms). Final decoding uses the whole utterance.               |
+| `tangwong-gateway` | 8776          | Check a dedicated bearer before reading bodies, enforce capacity and route only the three paths below.                                                      |
+| Existing LiteLLM   | 4000          | Use `pathumma-4.1-35b` with thinking off to classify candidate numbers. The key permits only chat completions, two concurrent requests and 30 requests/min. |
+
+The gateway path prefix is `/internal/tangwong/v1`. The private Worker sends `Authorization: Bearer <secret>` and `User-Agent: TangWong-Speech/1.0`. The gateway never passes its bearer or client headers to either backend.
+
+- `POST /transcribe` receives `application/octet-stream`, mono 16 kHz PCM16LE, 0.1 to 10 s (3,200 to 320,000 bytes). It returns `{"text":"…"}`. The service accepts 32 active requests including live sockets. It groups up to eight completed clips over 8 ms. An unavailable GPU makes the caller use the existing Paxa fallback.
+- `GET /stream` upgrades to WebSocket. One socket handles one utterance. Send binary PCM frames and a final text frame containing `end`. Responses are `{"text":"…","final":false}` previews and one `{"text":"…","final":true}`. Limits are 8 sockets, 1,024 frames, 10 s of audio, 5 s idle and 25 s total. Only a client that opens this socket receives previews.
+- `POST /summarize` receives JSON such as `{"clips":[{"id":1,"speaker":1,"text":"พรุ่งนี้จะทดสอบ"}]}`. The gateway accepts 1 to 96 clips with unique positive integer IDs, positive speaker numbers and up to 500 UTF-16 units per clip, 12,000 total. It returns up to 48 points such as `{"points":[{"clip":1,"kind":"next","text":"พรุ่งนี้จะทดสอบ"}]}`. Only verbatim excerpts up to 180 units and the labels `work`, `done`, `pending`, `next`, `help` may be returned. The gateway discards conflicting labels, unknown numbers and some contradictions such as a negated completion. Speech recognition and classification can still be wrong. Missing evidence does not imply success.
+- Only loopback `GET http://127.0.0.1:8775/health` reports readiness, capacity and error counts. It opens after CUDA warm-up. Digital silence is suppressed. Background noise and overlapping audio on a shared microphone can create errors.
+
+## Deploy to a fresh host
+
+1. Use Ubuntu 24.04 x86-64 with Python 3.12, venv, curl, systemd and CUDA-capable NVIDIA drivers. Keep room on the GPU for both models alongside existing workloads. The PyTorch allocator cap of 21% leaves driver and library allocations outside the cap. The observed A100 profile used about 5.8 GiB after testing. Measure again on the target hardware.
+2. Verify the local LiteLLM instance serves the model above from port 4000. Confirm `turn_off_message_logging: true`, `store_prompts_in_spend_logs: false` and no prompt forwarding elsewhere. The one-time provisioner expects its local master setting in `/etc/llm/litellm.env`. The services only receive the two scoped credentials via systemd.
+3. On the VM run `sudo bash apps/asr/install.sh` from a reviewed checkout. This creates separate non-root accounts, installs pinned packages, downloads and verifies model weights and notices, and starts the two local services. Wait for the health check. Validate the GPU process with `nvidia-smi`. No automatic CPU swap occurs if CUDA is unavailable.
+4. Use the existing authenticated Cloudflare Tunnel deployment. Back up the current configuration outside the repository. Add the following rule above the API hostname's catch-all, substituting the existing hostname. Keep all unrelated rules and the final catch-all.
+
+```yaml
+- hostname: <existing-api-hostname>
+  path: ^/internal/tangwong/v1/(transcribe|summarize|stream)$
+  service: http://127.0.0.1:8776
+```
+
+5. Validate `cloudflared tunnel ingress validate` and use `cloudflared tunnel ingress rule` for both allowed and denied paths. For availability start a temporary replica with the new configuration and a separate metrics port. Wait for four connections on its local `/ready`, drain active requests, switch the primary, recheck its four connections and stop the temporary replica. Confirm the existing routes still work and unauthenticated requests to the gateway return 401.
+6. Set `ASR_GATEWAY_URL` to the HTTPS origin plus the prefix above. Transfer `/etc/tangwong-asr/gateway.token` directly to the private speech Worker's `ASR_GATEWAY_TOKEN` secret via stdin. Keep both that file and `/etc/tangwong-asr/summary.key` root-only (0600). Secrets and infrastructure identifiers stay out of the repository, client and logs.
+
+## Test and maintain
+
+Run from `apps/asr`. The CPU contract tests use local stand-ins with independent speaker sessions, malformed requests, negations, untrusted instructions and transcript attribution checks.
+
+```sh
+uv run --no-project --python 3.12 --with-requirements gateway-requirements.txt python -m unittest -v
+```
+
+For an authorized synthetic Thai WAV on the VM, use a mono 16 kHz PCM16 sample lasting 2–10 s. The benchmark prints only timings and consistency. It measures loopback calls after upload, excluding microphone segmentation, network hops and UI rendering.
+
+```sh
+cd /srv/tangwong-asr
+runuser -u tangwong-asr -- .venv/bin/python benchmark.py < /path/to/synthetic.wav
+```
+
+For updates back up the affected root-owned scripts and service units first. Copy `engine.py`, `server.py`, `benchmark.py` to `/srv/tangwong-asr`, and `gateway.py`, `summary.py` to `/srv/tangwong-asr-gateway`. Check for zero active requests, restart only changed services and repeat health and synthetic checks. Roll back by restoring those scripts or disabling GPU routing in the private Worker and retaining the Paxa path. Restore the saved tunnel rules with the same replica procedure before retiring the gateway. Revoke the dedicated `tangwong-summary` virtual key when decommissioning the installation.
+
+## Models
+
+Powered by [Pruksa](https://huggingface.co/geniustree/pruksa) and [Pruksa-Stream](https://huggingface.co/geniustree/pruksa-stream) Thai ASR by Genius-Tree Co., Ltd. The [offline notice](https://huggingface.co/geniustree/pruksa/blob/main/NOTICE) and [streaming notice](https://huggingface.co/geniustree/pruksa-stream/blob/main/NOTICE) describe the upstream NECTEC models and the [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) terms for Genius-Tree contributions. The streaming base is licensed by NVIDIA Corporation under the [NVIDIA Open Model License](https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/). We use the unmodified checkpoints and keep their notices on the host.

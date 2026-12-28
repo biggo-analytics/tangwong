@@ -19,6 +19,14 @@ it('accepts only a scoped preview or a non-empty edited Slack review with its re
   const send = { ...request, action: 'send', revision: 'a'.repeat(43), text: '  แก้ไข\nแล้ว  ' };
   const check = (v: object) => safeParse(StandupReviewSchema, v);
   expect(check(preview).success).toBe(true);
+  expect(check({ ...preview, ai: true }).output).toMatchObject({ ai: true });
+  expect(check({ ...send, ai: 'yes' }).success).toBe(false);
+  const window = { action: 'meeting-preview', sid: 12, room: 'meet', startedAt: 10, endedAt: 11 };
+  expect(check(window).success).toBe(true);
+  expect(check({ ...window, id: 1 }).success).toBe(false);
+  expect(check({ ...window, channel: 'other' }).success).toBe(false);
+  expect(check({ ...window, action: 'meeting-send' }).success).toBe(false);
+  expect(check({ ...window, action: 'meeting-send', revision: send.revision, text: send.text }).success).toBe(true);
   expect(check({ ...preview, room: 'meet' }).success).toBe(true);
   expect(check(send).output).toMatchObject({ text: 'แก้ไข\nแล้ว' });
   for (const extra of [
@@ -96,4 +104,13 @@ describe('meeting messages name their room', () => {
     for (const room of ['yard', 'whisper', 'rm', 'rmx', 'rm1;', '', 'MEET', 7])
       expect(parse({ t: 'mt.chat', text: 'hi', room }).ok, String(room)).toBe(false);
   });
+});
+
+it('accepts ordinary transcript requests and bounded downloads with new unique tokens', () => {
+  const m = { t: 'mt.transcript.sync', room: 'rm2', before: 5 };
+  const download = { token: crypto.randomUUID(), from: 0, until: 12345 };
+  expect(parse(m).ok).toBe(true);
+  expect(parse({ ...m, download }).ok).toBe(true);
+  for (const change of [{ token: 'not-a-token' }, { from: -1 }, { until: 1.25 }, { until: 0 }])
+    expect(parse({ ...m, download: { ...download, ...change } }).ok).toBe(false);
 });

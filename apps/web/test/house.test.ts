@@ -138,10 +138,13 @@ describe('HouseSession', () => {
     expect(send).toHaveBeenCalledTimes(2);
     const prev = send.mock.calls[0]![1];
     expect(prev.body).toBe(bytes);
+    expect(prev.headers['X-Meeting-ASR']).toBe('gpu-v1');
+    expect(send.mock.calls[1]![1].headers['X-Meeting-ASR']).toBe('gpu-v1');
     expect(send.mock.calls[1]![1].headers['X-Meeting-Clip']).toBe(prev.headers['X-Meeting-Clip']);
     h.setSpeechMode('local');
     await h.submitSpeech('meet', 1, 'งาน', controller.signal, Date.now());
     expect(send.mock.calls[2]![1].body).toBe(JSON.stringify({ text: 'งาน' }));
+    expect(send.mock.calls[2]![1].headers).not.toHaveProperty('X-Meeting-ASR');
     send.mockResolvedValueOnce({ ok: false, status: 409 });
     await expect(h.submitSpeech('meet', 1, bytes, controller.signal, Date.now())).rejects.toThrow('speech_quota');
     send.mockResolvedValueOnce({ ok: false, status: 403 });
@@ -1011,4 +1014,65 @@ describe('binary frames', () => {
     expect((ws.sent[1] as Uint8Array)[0]).toBe(OP_TABLE);
     expect(decodeTable(ws.sent[1] as Uint8Array)).toEqual({ t: 'sit', seat: 1, extra: [1] });
   });
+});
+
+it('paginates a bounded download in capture order without mixing it into the live transcript', async () => {
+  const h = new HouseSession('abcdefghij', 'me');
+  h.connect();
+  const ws = FakeWebSocket.instances[0]!;
+  ws.open();
+  ws.receive({ ...welcome, speech: true });
+  h.loadTranscript('meet');
+  h.liveCaptions.value = true;
+  const until = Date.now();
+  const from = until - 3000;
+  const line = { id: 8, at: until, name: 'ต้น', uid: 'me', text: 'สด' };
+  ws.receive({ v: 1, t: 'mt.speech', msg: line });
+  expect(h.liveLine.value).toEqual(line);
+  const progress = vi.fn();
+  const get = () => JSON.parse(ws.sent.at(-1) as string);
+  const run = () => h.downloadTranscript(from, until, new AbortController().signal, progress);
+  const pending = run();
+  expect(get()).toMatchObject({ room: 'meet', t: 'mt.transcript.sync', download: { from, until } });
+  const token = get().download.token;
+  ws.receive({ v: 1, t: 'mt.transcript', token, zone: 'rm2', msgs: [line] });
+  ws.receive({ v: 1, t: 'mt.transcript', token, more: true, msgs: [{ ...line, id: 7, at: from }, line] });
+  await vi.advanceTimersByTimeAsync(201);
+  expect(get().before).toBe(7);
+  expect(get().download.token).not.toBe(token);
+  ws.receive({ v: 1, t: 'mt.transcript', token: get().download.token, msgs: [{ ...line, id: 6, at: from + 2000 }] });
+  expect((await pending).map((r) => r.id)).toEqual([7, 6]);
+  expect(h.transcript.value).toEqual([line]);
+  expect(progress.mock.calls).toEqual([[1], [2]]);
+  const purged = run();
+  ws.receive({ v: 1, t: 'purge', uid: 'me' });
+  await expect(purged).rejects.toThrow('speech_interrupted');
+  expect(h.liveLine.value).toBeNull();
+  const gone = run();
+  h.clearMeetingContent();
+  await expect(gone).rejects.toThrow('speech_interrupted');
+  expect(h.liveCaptions.value).toBe(false);
+  await expect(run()).rejects.toThrow('speech_closed');
+  h.close();
+});
+
+it('keeps a stable clip ID across a lost response and an upstream timeout', async () => {
+  const h = new HouseSession('abcdefghij', 'me');
+  h.connect();
+  const ws = FakeWebSocket.instances[0]!;
+  ws.open();
+  ws.receive({ ...welcome, speech: true });
+  h.loadTranscript('meet');
+  const send = vi
+    .fn()
+    .mockRejectedValueOnce(new TypeError('lost response'))
+    .mockResolvedValueOnce({ ok: false, status: 504 })
+    .mockResolvedValueOnce({ ok: true });
+  vi.stubGlobal('fetch', send);
+  const pending = h.submitSpeech('meet', 1, new ArrayBuffer(3200), new AbortController().signal, Date.now());
+  await vi.advanceTimersByTimeAsync(1500);
+  await pending;
+  expect(send).toHaveBeenCalledTimes(3);
+  expect(new Set(send.mock.calls.map(([, req]) => req.headers['X-Meeting-Clip'])).size).toBe(1);
+  h.close();
 });

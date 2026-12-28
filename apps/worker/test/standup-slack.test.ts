@@ -347,3 +347,163 @@ it('keeps a delayed Slack receipt for undo without broadcasting the deleted room
   await socket.next('layout', (m) => m.did === 'room.undo');
   await socket.next('mt.room', (m) => m.zone === room && m.meet.history[0]?.slack === 'sent');
 });
+
+it('runs an explicitly requested Daily summary only for the starter, binding approval to that choice', async () => {
+  const { owner, id, stub, socket, request, sid, start, close } = await setup();
+  await start();
+  socket.send({ t: 'mt.update', yesterday: 'ตรวจเอกสาร', today: 'ทดสอบระบบ', blockers: 'ยังรอข้อมูล' });
+  await socket.next('mt', (m) => m.meet.updates.length === 1);
+  const round = await close();
+  const { post, preview, send } = reviewRound(id, owner.cookie, sid, round);
+  const insert = (room: string, text: string, at: number) =>
+    runInDurableObject(stub, (_obj, ctx) => {
+      ctx.storage.sql.exec(
+        'INSERT INTO meeting_speech(room,uid,name,text,at,clip) VALUES(?,?,?,?,?,?)',
+        room,
+        owner.uid,
+        'ต้น',
+        text,
+        at,
+        crypto.randomUUID(),
+      );
+    });
+  expect(await (await post({ action: 'preview', ai: true })).json()).toMatchObject({ ai: 'empty', clips: 0 });
+  await insert('meet', 'ทดสอบระบบเสร็จแล้ว', round.startedAt);
+  await insert('meet', 'นอกเวลา', round.endedAt);
+  await insert('rm2', 'อีกห้อง', round.startedAt);
+  const plain = await preview();
+  expect(plain.ai).toBeUndefined();
+  const ai = await (await post({ action: 'preview', ai: true })).json<StandupPreview>();
+  expect(ai).toMatchObject({ ai: 'ready', clips: 1, speakers: 1 });
+  expect(ai.text).toContain('แจ้งว่าทำสำเร็จ');
+  expect(ai.text).toContain('ยังรอข้อมูล');
+  expect(ai.text).not.toMatch(/อีกห้อง|นอกเวลา/);
+  expect(ai.revision).not.toBe(plain.revision);
+  expect((await send(ai.revision)).status).toBe(409);
+  expect(request).not.toHaveBeenCalled();
+  expect((await post({ action: 'send', ai: true, revision: ai.revision, text: 'แก้แล้ว' })).ok).toBe(true);
+  await socket.next('mt', (m) => m.meet.history[0]?.slack === 'sent');
+  expect(request).toHaveBeenCalledTimes(1);
+  const report = JSON.parse(String(request.mock.calls[0]?.[1]?.body)).blocks[0].text.text;
+  expect(report).toBe(`${ai.header}\n\nแก้แล้ว`);
+});
+
+it('allows a bounded in-room meeting preview but only the owner can approve one send of the same evidence', async () => {
+  const { owner, id, stub, socket, request, sid, configure } = await setup();
+  const guest = await signup('เมฆ');
+  await inviteAndJoin(owner.cookie, guest.cookie, id);
+  const member = await connect<SpaceServerMsg>(`/api/houses/${id}/ws`, guest.cookie);
+  clients.push(member);
+  const peer = (await member.next('welcome')).sid;
+  member.send(state);
+  await member.next('state', (m) => m.sid === peer);
+  const end = Date.now(),
+    start = end - 60_000;
+  const path = `/api/houses/${id}/standup-review`;
+  const review = (fields: Record<string, unknown> = {}, visitor = false) =>
+    api(path, {
+      cookie: visitor ? guest.cookie : owner.cookie,
+      body: {
+        action: 'meeting-preview',
+        room: 'meet',
+        sid: visitor ? peer : sid,
+        startedAt: start,
+        endedAt: end,
+        ...fields,
+      },
+    });
+  const preview = async (fields: Record<string, unknown> = {}, visitor = false) => {
+    const res = await review(fields, visitor);
+    expect(res.ok).toBe(true);
+    return res.json<StandupPreview>();
+  };
+  const add = (text: string, at: number, room = 'meet') =>
+    runInDurableObject(stub, (_obj, ctx) => {
+      ctx.storage.sql.exec(
+        'INSERT INTO meeting_speech(room,uid,name,text,at,clip) VALUES(?,?,?,?,?,?)',
+        room,
+        guest.uid,
+        'เมฆ',
+        text,
+        at,
+        crypto.randomUUID(),
+      );
+    });
+  expect(await preview()).toMatchObject({ text: '', canSend: false });
+  for (const fields of [
+    { startedAt: end },
+    { endedAt: end + 86400000 },
+    { startedAt: start - 14_400_000 },
+    { startedAt: 1, endedAt: 2 },
+    { sid: peer },
+    { room: 'rm2' },
+  ]) {
+    expect((await review(fields)).status).toBe(403);
+  }
+  await add('อีกห้อง', start, 'rm2');
+  await add('นอกเวลา', start - 10);
+  await add('ติดปัญหาตอนทดสอบ', start);
+  await add('หลังประชุม', end);
+  const limited = await preview({ ai: true }, true);
+  expect(limited).toMatchObject({ ai: 'unavailable', canSend: false, clips: 1 });
+  expect(limited.text).toContain('ติดปัญหาตอนทดสอบ');
+  expect(limited.text).not.toMatch(/อีกห้อง|นอกเวลา|หลังประชุม/);
+  const send = { action: 'meeting-send', text: 'อนุมัติแล้ว <!channel>', revision: limited.revision, ai: true };
+  expect((await review(send, true)).status).toBe(403);
+  await configure('rm2');
+  expect((await preview()).canSend).toBe(false);
+  await configure('meet');
+  const initial = await preview({ ai: true });
+  expect(initial.canSend).toBe(true);
+  await add('พรุ่งนี้จะทดสอบ', end - 1);
+  expect((await review({ ...send, revision: initial.revision })).status).toBe(409);
+  expect(request).not.toHaveBeenCalled();
+  const draft = await preview({ ai: true });
+  const approved = { ...send, revision: draft.revision };
+  const responses = await Promise.all([review(approved), review(approved)]);
+  expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect(await responses.find((r) => r.ok)!.json()).toEqual({ ok: true, sent: true });
+  const body = JSON.parse(String(request.mock.calls[0]?.[1]?.body));
+  expect(body.channel).toBe(route.channel);
+  expect(body.blocks[0].text).toMatchObject({ type: 'plain_text', text: `${draft.header}\n\n${send.text}` });
+  expect((await preview({ startedAt: start - 1 })).canSend).toBe(false);
+  expect((await preview({ startedAt: start - 10 })).canSend).toBe(true);
+  expect((await preview()).canSend).toBe(false);
+  const fingerprints = await runInDurableObject(
+    stub,
+    (_obj, ctx) => ctx.storage.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k='meeting-slack-claims'").one().v,
+  );
+  expect(JSON.parse(fingerprints)).toEqual([expect.stringMatching(/^[\w-]{43}$/)]);
+  socket.send({ ...state, zone: 'yard', sit: false });
+  await socket.next('state', (m) => m.sid === sid && m.zone === 'yard');
+  expect((await review(approved)).status).toBe(403);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('blocks the ordinary meeting send for a window overlapping a Daily round', async () => {
+  const { owner, id, stub, request, sid, start, close } = await setup();
+  const begun = await start();
+  const startedAt = begun.standup!.startedAt - 1;
+  await runInDurableObject(stub, (_obj, ctx) => {
+    ctx.storage.sql.exec(
+      'INSERT INTO meeting_speech(room,uid,name,text,at,clip) VALUES(?,?,?,?,?,?)',
+      'meet',
+      owner.uid,
+      'ต้น',
+      'งานของฉัน',
+      startedAt,
+      crypto.randomUUID(),
+    );
+  });
+  const check = async () => {
+    const res = await api(`/api/houses/${id}/standup-review`, {
+      cookie: owner.cookie,
+      body: { room: 'meet', sid, startedAt, endedAt: Date.now() + 1, action: 'meeting-preview' },
+    });
+    expect(await res.json()).toMatchObject({ canSend: false, clips: 1 });
+  };
+  await check();
+  await close();
+  await check();
+  expect(request).not.toHaveBeenCalled();
+});

@@ -77,6 +77,7 @@
 
 - **คู่มือ maintainer (Maintainer guide)**: [ไทย](MAINTAINING.md) · [English](MAINTAINING.en.md) การรีวิว การ merge การ deploy secret และการแก้ปัญหาเมื่อ production พัง
 - **การ deploy (Deploying)**: [ไทย](DEPLOY.md) · [English](DEPLOY.en.md) การตั้งบัญชี Cloudflare secret และฟีเจอร์ที่ไม่บังคับ
+- **บริการถอดเสียงไทยบน GPU และร่างสรุปด้วย Pathumma (Thai speech and meeting summaries)** [ไทย](../apps/asr/README.th.md) · [English](../apps/asr/README.md) · [ADR 0044](adr/0044-gpu-speech.md) · [English ADR](adr/0044-gpu-speech.en.md)
 - **การบริหารโครงการ (Governance)**: [`GOVERNANCE.md`](../GOVERNANCE.md) (ไทยและอังกฤษในไฟล์เดียว) บทบาท การตัดสินใจ และการเป็น maintainer
 - **นโยบายความปลอดภัย (Security policy)**: [`SECURITY.md`](../SECURITY.md) (ไทยและอังกฤษในไฟล์เดียว) วิธีแจ้งช่องโหว่และเวอร์ชันที่ได้รับการแก้ไข
 - **สัญญาอนุญาตของ asset (Asset licences)**: [`ASSET_LICENSES.md`](ASSET_LICENSES.md) (ไทย สรุปภาษาอังกฤษอยู่ใน [`NOTICE.md`](../NOTICE.md)) สัญญาอนุญาตของภาพ ฟอนต์ และ asset อื่น

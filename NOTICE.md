@@ -42,3 +42,10 @@ The Strong setting loads [web-noise-suppressor](https://github.com/sapphi-red/we
 The recognizer and resampler are distributed under [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0).
 The browser downloads the original, unmodified int8 weights from Paxa Labs under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+## Optional GPU meeting transcription
+
+Powered by [Pruksa](https://huggingface.co/geniustree/pruksa)
+and [Pruksa-Stream](https://huggingface.co/geniustree/pruksa-stream) Thai ASR by Genius-Tree Co., Ltd.
+The [speech service documentation](apps/asr/README.md#models) links the model notices, upstream credits
+and licence terms. The service uses unmodified checkpoints on the server. The app does not distribute those weights.
