@@ -24,7 +24,10 @@ import stoveUrl from './house/thai-stove.png';
 import xoUrl from './house/thai-xo.png';
 import zaisuUrl from './house/whisper-chairs.png';
 import { SPY, SPY_FEET, SPY_TAG_UP, type SpyLayer, type SpyPieceId, spySetCanvas } from './spy-set';
-import treePack from './trees.json';
+import treeSource from './trees.json';
+
+// loadFurniture resolves the shared catalog before the lazy house module runs.
+const treePack = import.meta.env.PROD ? (catalog as typeof catalog & { trees: typeof treeSource }).trees : treeSource;
 
 export { STRETCH_MAX, STRETCH_MIN };
 

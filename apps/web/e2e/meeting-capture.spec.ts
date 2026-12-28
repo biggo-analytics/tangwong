@@ -208,3 +208,55 @@ test('ending a call on the map restores meeting mute even when mic permission ar
   }
   expect(errors).toEqual([]);
 });
+
+test('a room member selects an interval, requests AI explicitly and reviews evidence before Slack', async ({
+  browser,
+}) => {
+  const { page, errors, sid } = await speechHouse(browser, true);
+  const calls: StandupReviewRequest[] = [];
+  const draft: StandupPreview = {
+    header: 'ช่วงเช้า · ห้องประชุม',
+    text: 'ตรวจแก้หน้าจอ',
+    revision: 'a'.repeat(43),
+    speakers: 1,
+    clips: 3,
+    partial: false,
+    canSend: true,
+  };
+  const assisted: StandupPreview = {
+    ...draft,
+    text: 'เสร็จแล้ว · ตรวจแก้หน้าจอ (#14)\nงานถัดไป · ทดสอบการประชุม (#15)',
+    ai: 'ready',
+    revision: 'b'.repeat(43),
+  };
+  await page.route('**/standup-review', async (route) => {
+    const body = route.request().postDataJSON() as StandupReviewRequest;
+    calls.push(body);
+    await route.fulfill({
+      json: body.action === 'meeting-preview' ? (body.ai ? assisted : draft) : { ok: true, sent: true },
+    });
+  });
+  await joinMeeting(page);
+  const room = page.getByRole('region', { name: 'ห้องประชุม', exact: true });
+  await room.getByRole('button', { name: 'เครื่องมือประชุม', exact: true }).click();
+  await room.getByRole('button', { name: 'เปิดร่างสรุปประชุม' }).click();
+  const dialog = page.getByRole('dialog', { name: 'ตรวจสรุปประชุม' });
+  const editor = dialog.getByLabel('ข้อความที่จะส่งไป Slack');
+  await expect(editor).toHaveValue(draft.text);
+  expect(calls).toEqual([
+    { action: 'meeting-preview', room: 'meet', sid, startedAt: expect.any(Number), endedAt: expect.any(Number) },
+  ]);
+  await dialog.getByRole('button', { name: 'ให้ AI ช่วยร่าง' }).click();
+  await expect(editor).toHaveValue(assisted.text);
+  await expect(dialog).toContainText('ร่างจาก AI');
+  expect(calls[1]).toEqual({ ...calls[0], ai: true });
+  const edit = 'ตรวจแก้หน้าจอเสร็จแล้ว (#14)';
+  await editor.fill(edit);
+  await dialog.getByRole('button', { name: 'ส่งไป Slack', exact: true }).click();
+  await expect(dialog.locator('pre')).toHaveText(edit);
+  expect(calls).toHaveLength(2);
+  await dialog.getByRole('button', { name: 'ยืนยันส่งไป Slack' }).click();
+  await expect(dialog).toBeHidden();
+  expect(calls[2]).toEqual({ ...calls[1], action: 'meeting-send', revision: assisted.revision, text: edit });
+  expect(errors).toEqual([]);
+});

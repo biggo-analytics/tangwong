@@ -33,3 +33,29 @@
     top: 20px;
   }
 }
+.meet-captions {
+  position: absolute;
+  z-index: 7;
+  bottom: max(17%, 82px);
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  width: min(92%, 680px);
+  text-align: center;
+  font: 500 clamp(14px, 1.6vw, 18px) / 1.5 var(--f-body);
+  color: var(--on-dark);
+}
+.meet-captions div {
+  background: var(--dark);
+  border-radius: var(--r-sm);
+  padding: 4px 12px;
+  overflow-wrap: anywhere;
+  max-height: 4.9em;
+  overflow: hidden;
+}
+.meet-captions b {
+  color: #ffcf75;
+}
