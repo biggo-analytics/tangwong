@@ -4039,7 +4039,7 @@ form.danger .btn {
   text-align: left;
   cursor: pointer;
 }
-.dpr span {
+.dpr span:not(.ico) {
   flex: 1;
 }
 .dpr em,
@@ -4132,7 +4132,7 @@ form.danger .btn {
   text-align: left;
   cursor: pointer;
 }
-.dcat span {
+.dcat span:not(.ico) {
   flex: 1;
   min-width: 0;
 }
