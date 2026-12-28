@@ -5698,12 +5698,16 @@ export class SpaceDO extends DurableObject<Env> {
     me.calling = undefined;
     if (!call) return;
     const kept = this.sql
-      .exec<{ pushed: number }>('SELECT pushed FROM calls WHERE caller = ? AND callee = ?', me.uid, call.uid)
+      .exec<{ pushed: number }>(
+        'SELECT pushed FROM calls WHERE caller = ? AND callee = ? AND missed = 0',
+        me.uid,
+        call.uid,
+      )
       .toArray()[0];
     if (kept) {
       // someone who is in the house saw it ring and stop; otherwise it waits to be seen as a missed call
       if (this.sockets(call.uid).length) this.forgetCall(me.uid, call.uid);
-      else this.sql.exec('UPDATE calls SET missed = 1 WHERE caller = ? AND callee = ?', me.uid, call.uid);
+      else this.sql.exec('UPDATE calls SET missed = 1, pushed = 0 WHERE caller = ? AND callee = ?', me.uid, call.uid);
     }
     if (call.pushed || kept?.pushed) this.pushCall([call.uid], me, 'missed');
   }
@@ -5712,13 +5716,25 @@ export class SpaceDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM calls WHERE caller = ? AND callee = ?', caller, callee);
   }
 
-  /** How often each pair rang devices in the last hour (in memory, like `asked`). */
-  private callTimes = new Map<string, number[]>();
+  /** Whether `caller` may ring `callee`'s devices now: not twice within a minute, a few times an hour. */
+  private mayRing(caller: string, callee: string, now: number): boolean {
+    this.sql.exec('DELETE FROM call_rings WHERE at <= ?', now - 3_600_000);
+    const r = this.sql
+      .exec<{ n: number; last: number | null }>(
+        'SELECT COUNT(*) AS n, MAX(at) AS last FROM call_rings WHERE caller = ? AND callee = ?',
+        caller,
+        callee,
+      )
+      .one();
+    return r.n < CALL_PER_HOUR && now - (r.last ?? 0) >= CALL_AGAIN_MS;
+  }
 
   /** `me` calls a member by account: ring them if they are here after all, else their devices (ADR 0044). */
   private callMember(ws: WebSocket, me: Peer, uid: string, op: 'ask' | 'end') {
     if (op === 'end') {
       if (me.calling?.uid !== uid) return;
+      // whoever is being rung on screen stops
+      for (const other of this.sockets(uid)) this.send(other, { v: 1, t: 'talk', from: me.sid, op: 'end' });
       this.missedCall(me);
       return ws.serializeAttachment(me);
     }
@@ -5745,35 +5761,31 @@ export class SpaceDO extends DurableObject<Env> {
         uid,
       )
       .toArray()[0];
-    const waiting = this.sql
-      .exec<{ n: number }>(
-        'SELECT COUNT(*) AS n FROM calls WHERE callee = ? AND caller != ? AND missed = 0',
-        uid,
-        me.uid,
-      )
-      .one().n;
-    // someone already being rung by several people is not rung by one more; the caller is told the same either way
-    if (waiting < CALL_WAITING_MAX) {
-      const key = `${me.uid}>${uid}`;
-      const recent = (this.callTimes.get(key) ?? []).filter((at) => now - at < 3_600_000);
-      let at = kept?.at ?? now;
-      let pushed = kept?.pushed ?? 0;
-      if ((!kept || now - kept.at >= CALL_AGAIN_MS) && recent.length < CALL_PER_HOUR) {
-        if (this.pushCall([uid], me, 'talk')) {
-          pushed = 1;
-          at = now;
-          this.callTimes.set(key, [...recent, now]);
-        }
-      }
-      this.sql.exec(
-        'INSERT OR REPLACE INTO calls(caller, callee, at, pushed, missed) VALUES (?, ?, ?, ?, 0)',
-        me.uid,
-        uid,
-        at,
-        pushed,
-      );
-      this.scheduleAlarm();
+    // only calls somebody is still waiting on count
+    const waiting = new Set(
+      this.peers()
+        .filter(({ p }) => p.uid !== me.uid && p.calling?.uid === uid)
+        .map(({ p }) => p.uid),
+    ).size;
+    // someone already being rung by several people is not rung by one more: it is kept as missed, and the caller is
+    // told the same either way
+    const full = waiting >= CALL_WAITING_MAX;
+    let at = kept?.at ?? now;
+    let pushed = kept?.pushed ?? 0;
+    if (!full && this.mayRing(me.uid, uid, now) && this.pushCall([uid], me, 'talk')) {
+      pushed = 1;
+      at = now;
+      this.sql.exec('INSERT INTO call_rings(caller, callee, at) VALUES (?, ?, ?)', me.uid, uid, now);
     }
+    this.sql.exec(
+      'INSERT OR REPLACE INTO calls(caller, callee, at, pushed, missed) VALUES (?, ?, ?, ?, ?)',
+      me.uid,
+      uid,
+      at,
+      pushed,
+      full ? 1 : 0,
+    );
+    this.scheduleAlarm();
     me.calling = { sid: 0, uid, pushed: false };
     ws.serializeAttachment(me);
     this.send(ws, { v: 1, t: 'call.state', uid, state: 'sent' });
@@ -5793,11 +5805,17 @@ export class SpaceDO extends DurableObject<Env> {
       .toArray();
     const waiting: { ws: WebSocket; p: Peer }[] = [];
     const missed: { uid: string; name: string; at: number }[] = [];
+    const busy = !!this.dndOf(uid, Date.now());
     for (const r of rows) {
       const live = r.missed ? undefined : this.peers().find(({ p }) => p.uid === r.caller && p.calling?.uid === uid);
-      if (live) {
+      if (live && !busy) {
         waiting.push(live);
         continue;
+      }
+      if (live) {
+        live.p.calling = undefined;
+        live.ws.serializeAttachment(live.p);
+        this.send(live.ws, { v: 1, t: 'call.state', uid, state: 'dnd' });
       }
       const name = this.memberRow(r.caller)?.name;
       if (name) missed.push({ uid: r.caller, name, at: r.at });
@@ -5977,6 +5995,7 @@ export class SpaceDO extends DurableObject<Env> {
   private forgetPush(uid: string, theirWords: boolean) {
     this.sql.exec('DELETE FROM push_subs WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM calls WHERE caller = ? OR callee = ?', uid, uid);
+    this.sql.exec('DELETE FROM call_rings WHERE caller = ? OR callee = ?', uid, uid);
     this.sql.exec('DELETE FROM gh_feed_pref WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM push_batch WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM push_out WHERE uid = ?', uid);
@@ -6048,6 +6067,7 @@ export class SpaceDO extends DurableObject<Env> {
     expireSpeech(this.sql, now);
     expireAudit(this.sql, now);
     this.sql.exec('DELETE FROM calls WHERE at <= ?', now - CALL_KEEP_MS);
+    this.sql.exec('DELETE FROM call_rings WHERE at <= ?', now - 3_600_000);
     const ghExpiry = this.kv('gh:expiry');
     if (ghExpiry && Number(ghExpiry) <= now) {
       this.sql.exec("DELETE FROM kv WHERE k GLOB 'gh:stage:*'");
@@ -10539,6 +10559,7 @@ export class SpaceDO extends DurableObject<Env> {
         }
         this.send(target, { v: 1, t: 'talk', from: me.sid, op: m.op });
         if (m.op === 'ask') {
+          if (me.calling && me.calling.uid !== other.uid) this.missedCall(me);
           me.calling = { sid: m.to, uid: other.uid, pushed: this.pushCall([other.uid], me, 'talk') };
         } else if (m.op === 'end' && me.calling?.sid === m.to) {
           this.missedCall(me);

@@ -1,5 +1,18 @@
 [
   {
+    "id": "call-people-away",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "โทรหาเพื่อนที่ไม่ได้อยู่ในบ้านได้",
+      "กดรูปโทรศัพท์ในหน้าต่างสมาชิก ระบบส่งแจ้งเตือนไปที่เครื่องของเขาและรอจนกว่าจะรับหรือคุณยกเลิก ถ้าไม่ทันรับ เขาจะเห็นสายที่ไม่ได้รับและโทรกลับได้"
+    ],
+    "en": [
+      "Call a friend who is not in the house",
+      "Use the phone button in the members window. Their devices are notified and the call waits until they answer or you cancel. If they were too late, they see a missed call and can call back."
+    ]
+  },
+  {
     "id": "call-notices-push",
     "day": null,
     "kind": "new",

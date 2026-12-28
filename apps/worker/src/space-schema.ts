@@ -529,6 +529,8 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   TASK_FILECOPY_SCHEMA,
   // calls to people who were away (ADR 0044): waiting ones, and missed ones not yet seen
   'CREATE TABLE IF NOT EXISTS calls(caller TEXT NOT NULL, callee TEXT NOT NULL, at INTEGER NOT NULL, pushed INTEGER NOT NULL DEFAULT 0, missed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(caller, callee))',
+  // when those calls rang their devices, for the limit per pair (kept an hour)
+  'CREATE TABLE IF NOT EXISTS call_rings(caller TEXT NOT NULL, callee TEXT NOT NULL, at INTEGER NOT NULL)',
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);

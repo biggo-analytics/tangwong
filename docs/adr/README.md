@@ -114,5 +114,6 @@ ADR เป็นบันทึกทางประวัติศาสตร�
 | [0041](0041-task-attachments.md)                            | ไฟล์แนบของบอร์ดงานใน FileDO ([English](0041-task-attachments.en.md))                 | ยอมรับ                                                         | 2026-12-25 |
 | [0042](0042-dummy-hints.md)                                 | ตัวช่วยหาจังหวะน็อคดัมมี่ ([English](0042-dummy-hints.en.md))                             | เสนอ                                                          | 2026-12-26 |
 | [0043](0043-leave-requests.md)                              | ฟอร์มลางานในบ้าน ([English](0043-leave-requests.en.md))                              | เสนอ                                                          |
+| [0044](0044-calls-to-people-away.md)                        | โทรหาคนที่ไม่ได้อยู่ในบ้าน ([English](0044-calls-to-people-away.en.md))                   | เสนอ                                                          |
 
 การออกแบบที่ยังไม่ได้เป็น ADR อยู่ใน [`docs/design/`](../design/architecture.md) และ [`docs/ROOM_BUILDER_PLAN.md`](../ROOM_BUILDER_PLAN.md) ส่วนสถานะงานที่วางแผนไว้อยู่ใน [`docs/plan/ROADMAP.md`](../plan/ROADMAP.md)

@@ -107,4 +107,40 @@ describe('calling someone who is away', () => {
     expect((await api(`/api/houses/${house.id}/forget-me`, { body: {}, cookie: b.cookie })).status).toBe(200);
     expect(await rows()).toEqual([]);
   });
+
+  it('keeps the limit on ringing across hang-ups, and tells one missed call once', async () => {
+    const { a, b, come, calls, got, rows } = await oneAway();
+    const wa = await come(a.cookie);
+    const callAndGiveUp = async () => {
+      wa.c.send({ t: 'call', uid: b.uid, op: 'ask' });
+      await wa.c.next('call.state');
+      wa.c.send({ t: 'call', uid: b.uid, op: 'end' });
+    };
+    await callAndGiveUp();
+    await got(2);
+    await callAndGiveUp();
+    await callAndGiveUp();
+    await sleep(150);
+    expect(calls).toHaveLength(2);
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it('does not ring the screen of someone who asked not to be disturbed while the call waited', async () => {
+    const { a, b, come, stub } = await oneAway();
+    const wa = await come(a.cookie);
+    wa.c.send({ t: 'call', uid: b.uid, op: 'ask' });
+    await wa.c.next('call.state');
+    await runInDurableObject(stub, (_o: SpaceDO, state) => {
+      state.storage.sql.exec(
+        'INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)',
+        `dnd:${b.uid}`,
+        String(Date.now() + 3_600_000),
+      );
+    });
+    const wb = await come(b.cookie);
+    expect(await wa.c.next('call.state', (m) => m.state === 'dnd')).toBeTruthy();
+    expect(wb.welcome).toMatchObject({ calls: [{ uid: a.uid }] });
+    await sleep(100);
+    expect(wb.c.msgs.filter((m) => m.t === 'talk')).toEqual([]);
+  });
 });
