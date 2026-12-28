@@ -120,7 +120,8 @@ if (process.env.TW_LOCAL_SFU === '1')
               await p.getByLabel('ชื่อบ้าน').fill('บ้านทดสอบคอล');
               await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
             }
-            await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+            // The ninth person arrives while eight pages already decode seven voices each. Give a cold page room.
+            await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible({ timeout: 30000 });
             return p;
           };
           step = 'joining the owner';
@@ -205,7 +206,10 @@ if (process.env.TW_LOCAL_SFU === '1')
               pages.map(() => ({ receiving: 7, audible: 7, playing: 7, forwarded: 0, direct: 7, pcs: 7, mics: 7 })),
             );
           step = 'release all SFU links before rejoining';
-          await expect.poll(service.remaining, { timeout: 6500 }).toBe(0);
+          // The Worker retries each revocation once, and every provider call may take 8s. On a slow shared runner the
+          // 16 closes after the ninth person leaves queue behind the fixture page, so 6.5s was shorter than the product's
+          // own bound. CI failures showed zero tracks left a moment after this wait gave up.
+          await expect.poll(service.remaining, { timeout: 25000 }).toBe(0);
           // Cross the threshold again with working direct links. A cold start alone cannot exercise this handoff.
           step = 'crossing the threshold again';
           const returning = await join('ลม', invitation);
@@ -229,7 +233,7 @@ if (process.env.TW_LOCAL_SFU === '1')
       try {
         try {
           await bounded('closing participants', closePeople(), 10000);
-          await expect.poll(service.remaining, { timeout: 6500, message: 'release every SFU link' }).toBe(0);
+          await expect.poll(service.remaining, { timeout: 25000, message: 'release every SFU link' }).toBe(0);
         } finally {
           await bounded('closing provider', service.close(), 5000);
         }
