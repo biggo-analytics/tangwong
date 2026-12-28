@@ -14,7 +14,8 @@ export type HeardChat = {
   name: string;
   text: string;
   parent?: number;
-  file?: unknown;
+  /** A picture or a file has no words of its own: its text is the file name, which the notice does not show. */
+  file?: { type: string };
 } & ({ kind: 'dm' } | { kind: 'room'; ch: number; room: string; group: boolean; mention: boolean });
 
 export interface NoticeState {
@@ -38,6 +39,11 @@ export interface TabNotice {
 
 /** The same length as the server's message preview. */
 const PREVIEW = 80;
+/** What a notice says for a message: its words, or for a shared picture or file just that. */
+function said(m: HeardChat): string {
+  if (m.file) return m.file.type.startsWith('image/') ? 'ส่งรูป' : 'ส่งไฟล์';
+  return preview(m.text);
+}
 function preview(text: string): string {
   const chars = [...plain(text).replace(/\s+/g, ' ').trim()];
   return chars.length > PREVIEW ? `${chars.slice(0, PREVIEW - 1).join('')}…` : chars.join('');
@@ -52,20 +58,22 @@ export function tabNotice(house: { id: string; name: string }, m: HeardChat, s: 
   if (m.kind === 'dm') {
     key = `d:${m.uid}`;
     bit = PUSH_MUTE.direct;
-    body = m.file ? `${m.name} ส่งไฟล์ส่วนตัว` : `${m.name} ส่งข้อความส่วนตัว: ${preview(m.text)}`;
+    body = m.file
+      ? `${m.name} ${m.file.type.startsWith('image/') ? 'ส่งรูปส่วนตัว' : 'ส่งไฟล์ส่วนตัว'}`
+      : `${m.name} ส่งข้อความส่วนตัว: ${preview(m.text)}`;
   } else if (m.mention) {
     key = m.parent ? `t:${m.parent}` : `m:${m.ch}:${m.uid}`;
     bit = PUSH_MUTE.activity;
-    body = `${m.name} กล่าวถึงคุณ: ${preview(m.text)}`;
+    body = `${m.name} กล่าวถึงคุณ: ${said(m)}`;
   } else if (m.group) {
     key = `g:${m.ch}`;
     bit = PUSH_MUTE.direct;
-    body = `${m.name}: ${preview(m.text)}`;
+    body = `${m.name}: ${said(m)}`;
     query = `?ch=${m.ch}`;
   } else {
     key = `r:${m.ch}`;
     bit = PUSH_MUTE.rooms;
-    body = `ห้อง ${m.room} · ${m.name}: ${preview(m.text)}`;
+    body = `ห้อง ${m.room} · ${m.name}: ${said(m)}`;
     query = `?ch=${m.ch}`;
   }
   if (s.muted & bit) return null;
@@ -91,6 +99,16 @@ export function showTabNotice(house: { id: string; name: string }, m: HeardChat,
   if (!notice) return;
   const { title, body, tag, url } = notice;
   void navigator.serviceWorker.ready
-    .then((reg) => reg.showNotification(title, { body, tag, lang: 'th', icon: '/icons/icon-192.png', data: { url } }))
+    .then((reg) =>
+      // renotify is in browsers but not in the DOM typings: a later message under the same tag alerts again
+      reg.showNotification(title, {
+        body,
+        tag,
+        renotify: true,
+        lang: 'th',
+        icon: '/icons/icon-192.png',
+        data: { url },
+      } as NotificationOptions),
+    )
     .catch(() => undefined);
 }

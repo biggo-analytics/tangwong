@@ -609,6 +609,9 @@ type Plain<T> = { [K in keyof T]: T[K] };
 export type HouseAccess = { files?: boolean; permission?: Perm; appearance?: boolean };
 type EntryProfile = { uid: string; name: string; look: Look };
 type FileTarget = { ch?: number; parent?: number };
+const isPicture = (f: { type: string }) => f.type.startsWith('image/');
+/** What a push says about a shared file or picture. */
+const fileSaid = (f: { type: string }) => (isPicture(f) ? 'ส่งรูป' : 'ส่งไฟล์');
 type MemberRow = {
   uid: string;
   name: string;
@@ -5090,7 +5093,12 @@ export class SpaceDO extends DurableObject<Env> {
     if (room) msg.ch = room.id;
     if (parent) msg.parent = parent;
     this.tellChannel(room, { v: 1, t: 'chat', msg });
-    if (parent) this.afterPost('c', { id: row.id, uid: file.uid, ch, a: '', b: '', parent, text: file.name, at }, room);
+    // a picture or file is told like a message (it used to be pushed only inside a thread): in words, not by file name
+    this.afterPost(
+      'c',
+      { id: row.id, uid: file.uid, ch, a: '', b: '', parent, text: parent ? file.name : '', at, said: fileSaid(file) },
+      room,
+    );
     return true;
   }
 
@@ -5191,7 +5199,8 @@ export class SpaceDO extends DurableObject<Env> {
     const msg: DmMsg = { id: row.id, uid: file.uid, to: peer, text: file.name, at: now, file };
     if (parent) msg.parent = parent;
     this.afterPost('d', { id: row.id, uid: file.uid, ch: -1, a, b, parent, text: file.name, at: now });
-    if (!this.dmMuted(peer, file.uid, now)) this.pushChat(peer, `d:${file.uid}`, file.uid, `${file.by} ส่งไฟล์ส่วนตัว`);
+    if (!this.dmMuted(peer, file.uid, now))
+      this.pushChat(peer, `d:${file.uid}`, file.uid, `${file.by} ${isPicture(file) ? 'ส่งรูปส่วนตัว' : 'ส่งไฟล์ส่วนตัว'}`);
     this.flushPush();
     const text = JSON.stringify({ v: 1, t: 'dm', msg } satisfies SpaceServerMsg);
     for (const uid of [file.uid, peer]) for (const ws of this.sockets(uid)) this.sendRaw(ws, text);
@@ -8197,7 +8206,18 @@ export class SpaceDO extends DurableObject<Env> {
   /** Whatever follows a new message: mentions, thread follows, the replies in people's feeds and the thread summary. */
   private afterPost(
     kind: 'c' | 'd',
-    p: { id: number; uid: string; ch: number; a: string; b: string; parent?: number; text: string; at: number },
+    p: {
+      id: number;
+      uid: string;
+      ch: number;
+      a: string;
+      b: string;
+      parent?: number;
+      text: string;
+      at: number;
+      /** What a push says instead of the text (a picture or a file has no words of its own). */
+      said?: string;
+    },
     room?: Channel,
   ) {
     const { mentioned, everyone, grouped } = this.mentionsIn(kind, p, p.text);
@@ -8252,7 +8272,7 @@ export class SpaceDO extends DurableObject<Env> {
     for (const [uid, ids] of fresh) this.pushActivity(uid, ids);
     if (kind === 'c') {
       const name = this.memberRow(p.uid)?.name ?? '';
-      const text = this.pushPreview(p.text);
+      const text = p.said ?? this.pushPreview(p.text);
       const loud = this.roomLoudness(p.ch, p.at);
       // one batch per thread for replies; a mention outside a thread batches per room and writer
       const key = p.parent ? `t:${p.parent}` : `m:${p.ch}:${p.uid}`;

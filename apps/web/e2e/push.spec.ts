@@ -4,6 +4,12 @@ import { closePeople, onboard, person, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
+// a 1x1 picture made in code, so no image file is committed
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
 /*
  * Web Push (ADR 0019). A browser's push service cannot run in a test, so the page gets a stand-in: its subscription
  * points at the test server's fake push box (/api/e2e/push/:box, only with E2E_FAKE_PUSH) and carries keys this test
@@ -230,6 +236,38 @@ test('a house left open behind another tab shows a system notification for a pri
         options: { body: 'ต้น ส่งข้อความส่วนตัว: อยู่ไหม', data: { url: `/h/${house}` } },
       },
     ]);
+  expect(errors).toEqual([]);
+});
+
+test('a picture sent while the chat is open on a page nobody is looking at is announced in words, and alerts again', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านแจ้งรูป', FAKE_PUSH);
+  const house = new URL(b.url()).pathname.split('/')[2]!;
+  await b.evaluate(async (id) => {
+    localStorage.setItem('tw-push', JSON.stringify([id]));
+    localStorage.setItem('e2e-perm', JSON.stringify('granted'));
+    const shown: unknown[] = [];
+    Object.assign(await navigator.serviceWorker.ready, {
+      showNotification: async (title: string, options: unknown) => void shown.push({ title, options }),
+    });
+    Object.assign(window, { __shown: shown });
+    // another window has the keyboard: the page is still "visible", but not looked at
+    document.hasFocus = () => false;
+  }, house);
+  // B has the house chat open on the whole-house room
+  await b.getByRole('button', { name: /^แชท/ }).click();
+  await a.getByRole('button', { name: /^แชท/ }).click();
+  const chatA = a.locator('.chat');
+  // a picture with no words
+  await chatA.locator('input[type=file]').setInputFiles([{ name: 'ภาพลับ.png', mimeType: 'image/png', buffer: PNG }]);
+  await chatA.getByRole('button', { name: 'ส่ง' }).click();
+  const shown = () => b.evaluate(() => (window as unknown as { __shown: { options: { body: string } }[] }).__shown);
+  await expect.poll(shown).toHaveLength(1);
+  expect((await shown())[0]!.options).toMatchObject({ body: 'ห้อง ทั้งบ้าน · ต้น: ส่งรูป', renotify: true });
+  // the file name is not in the notice
+  expect(JSON.stringify(await shown())).not.toContain('ภาพลับ');
   expect(errors).toEqual([]);
 });
 

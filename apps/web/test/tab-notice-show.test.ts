@@ -42,6 +42,8 @@ describe('showTabNotice', () => {
     expect(showNotification).toHaveBeenCalledWith('บ้านเรา', {
       body: 'ก้อง ส่งข้อความส่วนตัว: ว่างไหม',
       tag: 'abc:d:u1',
+      // a later message of the same conversation replaces this one and still alerts (without it the browser swaps it silently)
+      renotify: true,
       lang: 'th',
       icon: '/icons/icon-192.png',
       data: { url: '/h/abc' },
