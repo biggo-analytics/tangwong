@@ -76,6 +76,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   let taskBoards = 0;
   let androidPush = 0;
   let leaveForms = 0;
+  let packLists = 0;
   let meetSend = 0;
   for (const name of fs.readdirSync(path.join(dist, 'assets'))) {
     if (!/\.(js|css)$/.test(name)) continue;
@@ -127,6 +128,13 @@ test('the first page, player client, owner tools, house festivals, optional team
       androidPush += bytes;
       continue;
     }
+    // The lists of the Modern Farm and Modern Exteriors pieces (art/pack/<group>.json, cut by tangwong-art/tools/pack_items.py):
+    // one lazy chunk per group, fetched when the decorate panel opens or a house holds one of its pieces, never in the shell.
+    if (/^(?:farm|ext|crop)-[a-z-]+-[\w-]+\.js$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      packLists += bytes;
+      continue;
+    }
     // The leave request window (ADR 0043) opens from the “อื่น ๆ” menu or /ลา as a lazy chunk, never in the shell.
     if (/^LeaveForms-[\w-]+\.(?:js|css)$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
@@ -160,6 +168,7 @@ test('the first page, player client, owner tools, house festivals, optional team
     if (html.includes(`/assets/${name}`)) entry += bytes;
   }
   assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
+  assert.ok(packLists <= 120 * 1024, `pack lists JS gzip: ${packLists} bytes`);
   assert.ok(leaveForms <= 24 * 1024, `leave forms JS + CSS gzip: ${leaveForms} bytes`);
   assert.ok(meetSend > 0 && meetSend <= 8 * 1024, `send to board + shared pick lists gzip: ${meetSend} bytes`);
   assert.ok(taskBoards <= 40 * 1024, `task boards JS + CSS gzip: ${taskBoards} bytes`);

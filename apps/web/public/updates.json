@@ -1,5 +1,18 @@
 [
   {
+    "id": "pack-farm",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ของแต่งฟาร์มชุดใหม่ ผักผลไม้ปลูกแล้วโต",
+      "โรงนา ไซโล แทรกเตอร์ แผงตลาด ของสัตว์เลี้ยง โต๊ะงานฝีมือ พืชผักและเมล็ดกว่า 600 ชิ้นในแผงแต่งบ้าน ผักผลไม้ 19 ชนิดปลูกแล้วโตทีละวัน"
+    ],
+    "en": [
+      "New farm decor, and crops that grow",
+      "Barns, silos, a tractor, market stalls, pet things, craft tables, and over 600 crops and seeds in the decorate panel. 19 crops can be planted and grow a stage a day."
+    ]
+  },
+  {
     "id": "pack-trees",
     "day": null,
     "kind": "new",
