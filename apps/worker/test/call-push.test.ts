@@ -73,13 +73,15 @@ describe('Web Push: calls, knocks and invitations', () => {
     await got(1);
     wb.c.send({ t: 'talk', to: wa.sid, op: 'yes' });
     await wa.c.next('talk', (m) => m.op === 'yes');
+    // the other devices are told, under the same tag, to stop ringing
+    expect(await got(2)).toMatchObject({ title: 'ตอบสายของ ต้น แล้ว', done: true, live: true });
     wa.c.send({ t: 'talk', to: wb.sid, op: 'end' });
     await sleep(100);
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
     // the other way round is its own pair
     wb.c.send({ t: 'talk', to: wa.sid, op: 'ask' });
     await sleep(100);
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
   });
 
   it('marks a call missed when the caller goes away', async () => {
@@ -136,5 +138,16 @@ describe('Web Push: calls, knocks and invitations', () => {
     await wa.c.next('talk', (m) => m.op === 'end');
     wb.c.send({ t: 'talk', to: wa.sid, op: 'yes' });
     expect(await wa.c.next('talk', (m) => m.op === 'yes')).toMatchObject({ from: wb.sid });
+  });
+
+  it('does not knock on someone who asked not to be disturbed', async () => {
+    const { wa, wb, calls } = await together();
+    wb.c.send({ t: 'dnd', until: Date.now() + 3_600_000 });
+    await sleep(100);
+    wa.c.send({ t: 'knock', to: wb.sid });
+    expect(await wa.c.next('error')).toMatchObject({ code: 'dnd' });
+    await sleep(100);
+    expect(wb.c.msgs.filter((m) => m.t === 'knock')).toEqual([]);
+    expect(calls).toEqual([]);
   });
 });

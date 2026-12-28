@@ -40,6 +40,11 @@ class PushService : FirebaseMessagingService() {
 
         fun show(context: Context, notice: Notice) {
             if (!notificationsAllowed(context)) return
+            // answered on another device: stop ringing here
+            if (notice.done) {
+                context.getSystemService(NotificationManager::class.java).cancel(notice.tag, 0)
+                return
+            }
             // the app is on screen and shows the call itself
             if (notice.live && MainActivity.onScreen) return
             val manager = context.getSystemService(NotificationManager::class.java)

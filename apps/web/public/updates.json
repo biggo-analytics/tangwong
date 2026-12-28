@@ -192,6 +192,32 @@
     ]
   },
   {
+    "id": "call-native-desktop",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แอป Mac และ Windows เตือนเมื่อมีคนเรียกหรือโทร",
+      "ตอนหน้าต่างอยู่ข้างหลัง แอปรุ่นที่รองรับจะขึ้นการแจ้งเตือนของเครื่องและดึงหน้าต่างขึ้นมา"
+    ],
+    "en": [
+      "The Mac and Windows apps alert you to calls",
+      "While the window is behind others, app versions that support it raise a system notification and bring the window forward."
+    ]
+  },
+  {
+    "id": "call-answered-elsewhere",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "รับสายที่เครื่องหนึ่งแล้ว เครื่องอื่นหยุดเรียก",
+      "แจ้งเตือนสายบนเครื่องอื่นจะถูกถอนหรือเปลี่ยนเป็นข้อความเงียบ และการเคาะประตูห้องกระซิบไม่รบกวนคนที่ตั้งห้ามรบกวนแล้ว"
+    ],
+    "en": [
+      "Answer on one device and the others stop ringing",
+      "The call notification on your other devices is removed or replaced quietly. Knocking on a whisper room now respects do not disturb."
+    ]
+  },
+  {
     "id": "night-accent-white",
     "day": null,
     "kind": "fixed",

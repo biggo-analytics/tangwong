@@ -133,19 +133,26 @@ self.addEventListener('push', (event) => {
   const hidden = msg.private === true;
   const tag = text(msg.tag, undefined);
   const wait = msg.wait === true;
+  const done = msg.done === true;
   const show = async () => {
     // A call or invitation is already on a house window that is on screen. Safari must show every push.
-    if (msg.live === true && !apple() && (await onScreen(url))) return;
+    if (msg.live === true && !apple() && (await onScreen(url))) {
+      // answered elsewhere: this window's earlier notification goes too
+      if (done && tag) for (const n of await self.registration.getNotifications({ tag })) n.close();
+      return;
+    }
     // A call that is already ringing is not rung again by the same call.
     const ringing = wait && !!tag && (await self.registration.getNotifications({ tag })).some((n) => n.data?.wait);
     await self.registration.showNotification(hidden ? 'ตั้งวง' : text(msg.title, 'ตั้งวง'), {
       body: hidden ? 'มีการแจ้งเตือนใหม่' : text(msg.body, 'มีความเคลื่อนไหวในบ้าน'),
       tag,
       // the next push of the same conversation replaces this one and still alerts (renotify needs a tag)
-      renotify: !!tag && !ringing,
+      renotify: !!tag && !ringing && !done,
       icon: '/icons/icon-192.png',
       lang: 'th',
       data: { url, ...(wait && { wait }) },
+      // a push must show something: this quietly takes the ringing notification's place
+      ...(done && { silent: true }),
       ...(wait && !/Android|iPhone|iPad/.test(self.navigator?.userAgent ?? '') && { requireInteraction: true }),
     });
   };
