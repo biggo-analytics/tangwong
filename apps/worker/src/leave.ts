@@ -747,7 +747,9 @@ export class LeaveForms {
           // balances are for those who see everyone; an approver sees them only for the types of what they see
           bal: Object.fromEntries(
             types
-              .filter((t) => all || rows.some((x) => x.uid === r.uid && x.type === t.id))
+              .filter(
+                (t) => all || rows.some((x) => x.uid === r.uid && x.type === t.id && this.period(x.from_d) === today),
+              )
               .map((t) => [
                 t.id,
                 { total: t.days * LV_DAY_MINS + this.extra(r.uid, t, today), used: spent[t.id]?.used ?? 0 },
