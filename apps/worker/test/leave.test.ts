@@ -32,7 +32,7 @@ async function setup() {
   const peer = await signup('ต้น');
   const { id } = await newHouse(owner.cookie);
   for (const x of [boss, mod, peer]) await inviteAndJoin(owner.cookie, x.cookie, id);
-  await grant(owner.cookie, id, boss.uid, ['leave.approve']);
+  const bossRole = await grant(owner.cookie, id, boss.uid, ['leave.approve']);
   const co = await open(id, owner.cookie);
   await co.next('welcome');
   const cb = await open(id, boss.cookie);
@@ -43,11 +43,11 @@ async function setup() {
   await cp.next('welcome');
   co.send({ t: 'ch.add', name: 'ลางาน', members: [], open: true });
   const room = (await co.next('ch')).channel.id;
-  lv(co, { op: 'lead', uid: mod.uid, lead: boss.uid });
+  lv(co, { op: 'group', name: 'ดีไซน์', head: boss.uid, members: [mod.uid, boss.uid] });
   const first = await state(co);
   lv(co, { op: 'cfg', on: true, types: first.cfg.types, steps: [{ kind: 'lead' }], room });
   const st = await state(co);
-  return { owner, boss, mod, peer, id, co, cb, cm, cp, room, types: st.cfg.types };
+  return { owner, boss, mod, peer, id, co, cb, cm, cp, room, bossRole, types: st.cfg.types };
 }
 
 it('takes a request through its approval step, tells the right people and keeps the reason private', async () => {
@@ -141,6 +141,26 @@ it('lets a type that needs no approval through at once, and tells only the lead'
   expect((await state(s.cm)).mine[0]).toMatchObject({ status: 'ok', auto: true });
   expect((await state(s.cb)).inbox).toHaveLength(0);
   expect((await state(s.cp)).mine).toHaveLength(0);
+
+  // the head's own leave skips the head step (it goes to the owner); and a head who loses the permission is passed over
+  const vac = s.types.find((t) => t.name === 'ลาพักร้อน')!;
+  lv(s.cb, { op: 'new', type: vac.id, from: monday(), to: monday(), part: 'full', reason: 'พัก' });
+  await s.co.next('lv.notices');
+  expect((await state(s.cb)).inbox).toHaveLength(0);
+  lv(s.cm, { op: 'new', type: vac.id, from: monday(1), to: monday(1), part: 'full', reason: 'ธุระ' });
+  await s.cb.next('lv.notices', (m) => m.items.some((i) => i.kind === 'wait'));
+  expect((await state(s.cb)).inbox).toHaveLength(1);
+  const off = await api(`/api/houses/${s.id}/members/${s.boss.uid}/roles`, {
+    body: { role: s.bossRole, on: false },
+    cookie: s.owner.cookie,
+  });
+  expect(off.status).toBe(200);
+  expect((await state(s.cb)).inbox).toHaveLength(0);
+  const owner = await state(s.co);
+  expect(owner.inbox).toHaveLength(2);
+  const hers = owner.inbox.find((r) => r.name === 'มด')!;
+  lv(s.co, { op: 'decide', id: hers.id, ok: true });
+  await s.cm.next('lv.notices', (m) => m.items.some((i) => i.kind === 'ok'));
 });
 
 it('lets only "จัดการฟอร์ม" change the settings, and names only people who may approve', async () => {
@@ -148,19 +168,26 @@ it('lets only "จัดการฟอร์ม" change the settings, and names
   const base = (await state(s.co)).cfg;
   lv(s.cm, { op: 'cfg', on: true, types: base.types, steps: [], room: null });
   expect(await err(s.cm)).toBe('lv_forbidden');
-  lv(s.cm, { op: 'lead', uid: s.cm.ws ? s.peer.uid : '', lead: s.boss.uid });
+  lv(s.cm, { op: 'group', name: 'ทีมลับ', head: s.boss.uid, members: [s.peer.uid] });
   expect(await err(s.cm)).toBe('lv_forbidden');
   // a person who may not approve cannot be a step; one who may, can
   lv(s.co, { op: 'cfg', on: true, types: base.types, steps: [{ kind: 'member', ref: s.peer.uid }], room: null });
   expect(await err(s.co)).toBe('lv_step');
   lv(s.co, { op: 'cfg', on: true, types: base.types, steps: [{ kind: 'member', ref: s.boss.uid }], room: null });
   expect((await state(s.co)).cfg.steps).toEqual([{ kind: 'member', ref: s.boss.uid }]);
-  // two names for one type, and a leader loop, are refused
+  // two names for one type, a head without the permission, and a second team with the same name are refused
   const dup = [base.types[0]!, { ...base.types[1]!, name: base.types[0]!.name }];
   lv(s.co, { op: 'cfg', on: true, types: dup, steps: [], room: null });
   expect(await err(s.co)).toBe('lv_type');
-  lv(s.co, { op: 'lead', uid: s.boss.uid, lead: s.mod.uid });
-  expect(await err(s.co)).toBe('lv_loop');
+  lv(s.co, { op: 'group', name: 'พัฒนา', head: s.peer.uid, members: [s.peer.uid] });
+  expect(await err(s.co)).toBe('lv_head');
+  lv(s.co, { op: 'group', name: 'ดีไซน์', head: null, members: [] });
+  expect(await err(s.co)).toBe('lv_type');
+  // a person is in one team: the new team takes them from the old one
+  lv(s.co, { op: 'group', name: 'พัฒนา', head: null, members: [s.mod.uid, s.peer.uid] });
+  const groups = (await state(s.co)).groups!;
+  expect(groups.find((g) => g.name === 'ดีไซน์')!.members).toEqual([s.boss.uid]);
+  expect(groups.find((g) => g.name === 'พัฒนา')!.members.sort()).toEqual([s.mod.uid, s.peer.uid].sort());
 });
 
 it('deletes what a person filed when they ask to be forgotten, with the card', async () => {
@@ -173,7 +200,9 @@ it('deletes what a person filed when they ask to be forgotten, with the card', a
   expect((await state(s.cb)).inbox).toHaveLength(0);
   const left = await runInDurableObject(stub(s.id), (_i, st) => ({
     reqs: st.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM lv_reqs').one().n,
-    leads: st.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM lv_leads').one().n,
+    leads: st.storage.sql
+      .exec<{ n: number }>('SELECT COUNT(*) AS n FROM lv_group_members WHERE uid = ?', s.mod.uid)
+      .one().n,
     cards: st.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM chat WHERE uid = 'sys:leave'").one().n,
   }));
   expect(left).toEqual({ reqs: 0, leads: 0, cards: 0 });
@@ -183,7 +212,8 @@ it('gives an older house the leave tables when its object wakes', async () => {
   const a = await signup('เจ้าของ');
   const { id } = await newHouse(a.cookie);
   const names = await runInDurableObject(stub(id), (_i, s) => {
-    for (const t of ['lv_types', 'lv_steps', 'lv_leads', 'lv_reqs', 'lv_notice']) s.storage.sql.exec(`DROP TABLE ${t}`);
+    for (const t of ['lv_types', 'lv_steps', 'lv_groups', 'lv_group_members', 'lv_reqs', 'lv_notice'])
+      s.storage.sql.exec(`DROP TABLE ${t}`);
     migrateHouse(s.storage);
     return s.storage.sql
       .exec<{ name: string }>(
@@ -192,5 +222,51 @@ it('gives an older house the leave tables when its object wakes', async () => {
       .toArray()
       .map((r) => r.name);
   });
-  expect(names).toEqual(['lv_leads', 'lv_notice', 'lv_reqs', 'lv_steps', 'lv_types']);
+  expect(names).toEqual(['lv_group_members', 'lv_groups', 'lv_notice', 'lv_reqs', 'lv_steps', 'lv_types']);
+});
+
+it('keeps "จัดการฟอร์ม" away from the requests: no head without the permission, no private room it cannot read', async () => {
+  const s = await setup();
+  await grant(s.owner.cookie, s.id, s.peer.uid, ['forms']);
+  const base = (await state(s.co)).cfg;
+  // a settings holder cannot make themselves the head of a team and so read the reasons of its people
+  lv(s.cp, { op: 'group', name: 'ใหม่', head: s.peer.uid, members: [s.mod.uid] });
+  expect(await err(s.cp)).toBe('lv_head');
+  // nor point the cards at a private room they are not in
+  s.co.send({ t: 'ch.add', name: 'ลับ', members: [] });
+  const secret = (await s.co.next('ch', (m) => m.channel.name === 'ลับ')).channel.id;
+  lv(s.cp, { op: 'cfg', on: true, types: base.types, steps: [], room: secret });
+  expect(await err(s.cp)).toBe('lv_room');
+  lv(s.cp, { op: 'cfg', on: true, types: base.types, steps: [], room: 999_999 });
+  expect(await err(s.cp)).toBe('lv_room');
+  // an open room is fine
+  lv(s.cp, { op: 'cfg', on: true, types: base.types, steps: [], room: s.room });
+  expect((await state(s.cp)).cfg.room).toBe(s.room);
+});
+
+it('stops asking a person who lost "อนุมัติการลา", and refuses dates beyond next year', async () => {
+  const s = await setup();
+  const role = await grant(s.owner.cookie, s.id, s.peer.uid, ['leave.approve'], 'ผู้อนุมัติสอง');
+  const base = (await state(s.co)).cfg;
+  lv(s.co, { op: 'cfg', on: true, types: base.types, steps: [{ kind: 'member', ref: s.peer.uid }], room: s.room });
+  await state(s.co);
+  const vac = base.types.find((t) => t.name === 'ลาพักร้อน')!;
+  lv(s.cm, { op: 'new', type: vac.id, from: monday(), to: monday(), part: 'full', reason: 'พัก' });
+  await s.cp.next('lv.notices');
+  const id = (await state(s.cp)).inbox[0]!.id;
+  // the role is taken away: the request no longer waits for them and they cannot decide it
+  const off = await api(`/api/houses/${s.id}/members/${s.peer.uid}/roles`, {
+    body: { role, on: false },
+    cookie: s.owner.cookie,
+  });
+  expect(off.status).toBe(200);
+  expect((await state(s.cp)).inbox).toHaveLength(0);
+  lv(s.cp, { op: 'decide', id, ok: true });
+  expect(await err(s.cp)).toBe('lv_gone');
+  // far in the future
+  const d = new Date(Date.UTC(Number(monday().slice(0, 4)) + 3, 2, 1));
+  while (d.getUTCDay() !== 1) d.setUTCDate(d.getUTCDate() + 1);
+  const far = d.toISOString().slice(0, 10);
+  lv(s.cm, { op: 'new', type: vac.id, from: far, to: far, part: 'full', reason: 'ไกล' });
+  expect(await err(s.cm)).toBe('lv_advance');
 });

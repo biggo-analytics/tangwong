@@ -1,11 +1,14 @@
 import {
   LV_BACK_DAYS,
   LV_DAY_MINS,
+  LV_GROUPS_MAX,
   LV_NOTICES_KEPT,
   LV_REQ_YEAR_MAX,
+  LV_WAIT_MAX,
   type LvAction,
   type LvCard,
   type LvCfg,
+  type LvGroup,
   type LvNotice,
   type LvNoticeKind,
   type LvReq,
@@ -22,7 +25,7 @@ import {
 } from '@tangwong/protocol';
 
 /*
- * Leave requests (ADR 0043): types, approval steps, leads, requests and notices in SpaceDO's SQLite, with the
+ * Leave requests (ADR 0043): types, approval steps, teams, requests and notices in SpaceDO's SQLite, with the
  * handlers here and only a small host interface into SpaceDO. Who sees a request is decided by one function,
  * `leaveView` in the protocol package, so a new rule is one more line there.
  */
@@ -55,8 +58,8 @@ export interface LeaveHost {
   send(ws: WebSocket, msg: SpaceServerMsg): void;
   /** A push to people who are not in the house right now. Short, with no reason in it. */
   push(uids: string[], actor: string, key: string, body: string): void;
-  /** A chat room that may hold cards (not a private conversation, and it exists). */
-  roomOk(ch: number): boolean;
+  /** A chat room that may hold cards (it exists, and is not a private group). With `uid`, that person may also read it. */
+  roomOk(ch: number, uid?: string): boolean;
   /** Post (`chat` null) or change the card of a request in a room; returns the chat row id. */
   card(ch: number, chat: number | null, text: string, card: LvCard, at: number): number;
   cardGone(ch: number, chat: number): void;
@@ -76,6 +79,8 @@ type ReqRow = {
   status: LvStatus;
   step: number;
   approvers: string;
+  /** Per step: does being in it need "อนุมัติการลา" (a team head, a role or a named person), or not (the owner). */
+  need: string;
   by: string;
   note: string;
   at: number;
@@ -156,16 +161,38 @@ export class LeaveForms {
     });
   }
 
+  /** The head of the team this person is in, when they have one now, are still a member and still hold the permission. */
   private lead(uid: string): string | undefined {
-    const l = this.sql.exec<{ lead: string }>('SELECT lead FROM lv_leads WHERE uid = ?', uid).toArray()[0]?.lead;
-    return l && this.h.member(l) ? l : undefined;
+    const head = this.sql
+      .exec<{ head: string }>(
+        'SELECT g.head FROM lv_group_members m JOIN lv_groups g ON g.id = m.grp WHERE m.uid = ?',
+        uid,
+      )
+      .toArray()[0]?.head;
+    return head && this.h.member(head) && this.h.perms(head).has('leave.approve') ? head : undefined;
+  }
+
+  private groups(): LvGroup[] {
+    return this.sql
+      .exec<{ id: number; name: string; head: string }>('SELECT id, name, head FROM lv_groups ORDER BY id')
+      .toArray()
+      .map((g) => ({
+        id: g.id,
+        name: g.name,
+        head: g.head || null,
+        members: this.sql
+          .exec<{ uid: string }>('SELECT uid FROM lv_group_members WHERE grp = ?', g.id)
+          .toArray()
+          .map((m) => m.uid),
+      }));
   }
 
   // ── who approves ──────────────────────────────────────────────────────────────────────────────────────────
 
   /** The people of each approval step for `uid` right now; the list is stored with the request. */
-  private resolve(uid: string): string[][] {
+  private resolve(uid: string): { lists: string[][]; need: boolean[] } {
     const out: string[][] = [];
+    const need: boolean[] = [];
     for (const s of this.steps()) {
       let list: string[] = [];
       if (s.kind === 'lead') {
@@ -176,9 +203,12 @@ export class LeaveForms {
         list = this.h.roleHolders(s.ref ?? '').filter((u) => this.h.perms(u).has('leave.approve'));
       else if (s.ref && this.h.perms(s.ref).has('leave.approve')) list = [s.ref];
       list = [...new Set(list)].filter((u) => u !== uid && this.h.member(u));
-      if (list.length) out.push(list);
+      if (list.length) {
+        out.push(list);
+        need.push(s.kind !== 'owner');
+      }
     }
-    return out;
+    return { lists: out, need };
   }
 
   // ── views ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -191,8 +221,32 @@ export class LeaveForms {
     }
   }
 
+  /**
+   * The approvers of a request as they stand now. While it waits, a person who is no longer a member, or who came in
+   * through a role or by name and has lost "อนุมัติการลา", is left out: a role taken away cuts off at once.
+   */
+  private live(r: ReqRow): { lists: string[][]; step: number } {
+    const lists = this.approversOf(r);
+    if (r.status !== 'wait') return { lists, step: r.step };
+    let need: boolean[] = [];
+    try {
+      need = JSON.parse(r.need) as boolean[];
+    } catch {}
+    const now = lists.map((l, i) =>
+      l.filter((u) => this.h.member(u) && (!need[i] || this.h.perms(u).has('leave.approve'))),
+    );
+    // a step nobody is left in (a head who lost the permission or left) is passed over; after the last, the owner
+    let step = r.step;
+    while (step < now.length && !now[step]?.length) step++;
+    if (step >= now.length) {
+      now.push([this.h.ownerUid()]);
+      step = now.length - 1;
+    }
+    return { lists: now, step };
+  }
+
   private view(r: ReqRow, uid: string): LvReq | null {
-    const approvers = this.approversOf(r);
+    const { lists: approvers, step } = this.live(r);
     const how = leaveView({ uid: r.uid, approvers }, { uid, perms: this.h.perms(uid) });
     if (how === 'none') return null;
     const by = r.by ? (this.h.member(r.by)?.name ?? 'อดีตสมาชิก') : '';
@@ -209,7 +263,7 @@ export class LeaveForms {
       mins: r.mins,
       ...(how === 'full' ? { reason: r.reason } : {}),
       status: r.status,
-      step: r.step,
+      step,
       steps: approvers.length,
       ...(r.note && how === 'full' ? { note: r.note } : {}),
       at: r.at,
@@ -217,15 +271,19 @@ export class LeaveForms {
       ...(by ? { by } : {}),
       ...(r.auto ? { auto: true as const } : {}),
       mine: r.uid === uid,
-      can: r.status === 'wait' && !!approvers[r.step]?.includes(uid),
+      can: r.status === 'wait' && !!approvers[step]?.includes(uid),
     };
   }
 
+  /** Every waiting request: at most LV_WAIT_MAX a member, so the list is bounded by the house's members. */
   private waiting(): ReqRow[] {
-    return this.sql.exec<ReqRow>("SELECT * FROM lv_reqs WHERE status = 'wait' ORDER BY id DESC LIMIT 500").toArray();
+    return this.sql.exec<ReqRow>("SELECT * FROM lv_reqs WHERE status = 'wait' ORDER BY id DESC").toArray();
   }
   private inbox(uid: string): ReqRow[] {
-    return this.waiting().filter((r) => this.approversOf(r)[r.step]?.includes(uid));
+    return this.waiting().filter((r) => {
+      const { lists, step } = this.live(r);
+      return lists[step]?.includes(uid);
+    });
   }
 
   private used(uid: string, year: number) {
@@ -266,10 +324,12 @@ export class LeaveForms {
       used: { [year]: this.used(uid, year), [year + 1]: this.used(uid, year + 1) },
       mine,
       inbox,
-      ...(forms
-        ? { leads: this.sql.exec<{ uid: string; lead: string }>('SELECT uid, lead FROM lv_leads').toArray() }
-        : {}),
-      can: { forms, all: perms.has('leave.all') },
+      ...(forms ? { groups: this.groups() } : {}),
+      can: {
+        forms,
+        all: perms.has('leave.all'),
+        approve: perms.has('leave.approve') || uid === this.h.ownerUid(),
+      },
     };
   }
 
@@ -385,7 +445,8 @@ export class LeaveForms {
       return this.refresh([uid]);
     }
     if (a.op === 'cfg') return this.setCfg(ws, uid, a);
-    if (a.op === 'lead') return this.setLead(ws, uid, a);
+    if (a.op === 'group') return this.setGroup(ws, uid, a);
+    if (a.op === 'group.del') return this.delGroup(ws, uid, a.id);
     if (a.op === 'new') return this.add(ws, uid, a);
     if (a.op === 'cancel') return this.cancel(ws, uid, a.id);
     return this.decide(ws, uid, a);
@@ -412,7 +473,8 @@ export class LeaveForms {
           return this.err(ws, 'lv_step');
       } else if (s.ref) return this.err(ws, 'lv_step');
     }
-    if (a.room !== null && !this.h.roomOk(a.room)) return this.err(ws, 'lv_room');
+    // the same answer for a room that is not there and one this person cannot read
+    if (a.room !== null && !this.h.roomOk(a.room, uid)) return this.err(ws, 'lv_room');
     this.h.tx(() => {
       const keep = a.types.flatMap((t) => (t.id === undefined ? [] : [t.id]));
       for (const id of known) if (!keep.includes(id)) this.sql.exec('DELETE FROM lv_types WHERE id = ?', id);
@@ -449,21 +511,38 @@ export class LeaveForms {
     this.refresh(this.h.peers().map((p) => p.uid));
   }
 
-  private setLead(ws: WebSocket, uid: string, a: Extract<LvAction, { op: 'lead' }>) {
+  private setGroup(ws: WebSocket, uid: string, a: Extract<LvAction, { op: 'group' }>) {
     if (!this.h.perms(uid).has('forms')) return this.err(ws, 'lv_forbidden');
-    if (!this.h.member(a.uid) || (a.lead !== null && (!this.h.member(a.lead) || a.lead === a.uid)))
-      return this.err(ws, 'lv_bad');
-    if (a.lead === null) this.sql.exec('DELETE FROM lv_leads WHERE uid = ?', a.uid);
-    else {
-      // no loops: walking up from the new lead must not come back to this person
-      let at: string | undefined = a.lead;
-      for (let n = 0; at && n < 64; n++) {
-        if (at === a.uid) return this.err(ws, 'lv_loop');
-        at = this.sql.exec<{ lead: string }>('SELECT lead FROM lv_leads WHERE uid = ?', at).toArray()[0]?.lead;
-      }
-      this.sql.exec('INSERT OR REPLACE INTO lv_leads(uid, lead) VALUES (?, ?)', a.uid, a.lead);
-    }
-    this.refresh([uid]);
+    const people = [...new Set(a.members)];
+    if (people.some((u) => !this.h.member(u))) return this.err(ws, 'lv_bad');
+    // the head holds "อนุมัติการลา" (so "จัดการฟอร์ม" alone cannot make anyone a reader of the reasons)
+    if (a.head !== null && (!this.h.member(a.head) || !this.h.perms(a.head).has('leave.approve')))
+      return this.err(ws, 'lv_head');
+    const all = this.groups();
+    if (a.id === undefined ? all.length >= LV_GROUPS_MAX : !all.some((g) => g.id === a.id))
+      return this.err(ws, a.id === undefined ? 'lv_limit' : 'lv_bad');
+    if (all.some((g) => g.id !== a.id && g.name.toLowerCase() === a.name.toLowerCase())) return this.err(ws, 'lv_type');
+    this.h.tx(() => {
+      let id = a.id;
+      if (id === undefined)
+        id = this.sql
+          .exec<{ id: number }>('INSERT INTO lv_groups(name, head) VALUES (?, ?) RETURNING id', a.name, a.head ?? '')
+          .one().id;
+      else this.sql.exec('UPDATE lv_groups SET name = ?, head = ? WHERE id = ?', a.name, a.head ?? '', id);
+      this.sql.exec('DELETE FROM lv_group_members WHERE grp = ?', id);
+      // one team a person: being put here takes them out of another
+      for (const u of people) this.sql.exec('INSERT OR REPLACE INTO lv_group_members(uid, grp) VALUES (?, ?)', u, id);
+    });
+    this.refresh(this.h.peers().map((p) => p.uid));
+  }
+
+  private delGroup(ws: WebSocket, uid: string, id: number) {
+    if (!this.h.perms(uid).has('forms')) return this.err(ws, 'lv_forbidden');
+    this.h.tx(() => {
+      this.sql.exec('DELETE FROM lv_group_members WHERE grp = ?', id);
+      this.sql.exec('DELETE FROM lv_groups WHERE id = ?', id);
+    });
+    this.refresh(this.h.peers().map((p) => p.uid));
   }
 
   private add(ws: WebSocket, uid: string, a: Extract<LvAction, { op: 'new' }>) {
@@ -480,6 +559,12 @@ export class LeaveForms {
     const now = lvDayNumber(today) as number;
     if (start < now - LV_BACK_DAYS || (type.advance && start < now + type.advance)) return this.err(ws, 'lv_advance');
     const year = Number(a.from.slice(0, 4));
+    // no further than the end of next year, and only so many waiting at once
+    if (year > Number(today.slice(0, 4)) + 1) return this.err(ws, 'lv_advance');
+    const waiting = this.sql
+      .exec<{ n: number }>("SELECT COUNT(*) AS n FROM lv_reqs WHERE uid = ? AND status = 'wait'", uid)
+      .one().n;
+    if (waiting >= LV_WAIT_MAX) return this.err(ws, 'lv_limit');
     const count = this.sql
       .exec<{ n: number }>('SELECT COUNT(*) AS n FROM lv_reqs WHERE uid = ? AND from_d LIKE ?', uid, `${year}-%`)
       .one().n;
@@ -489,20 +574,24 @@ export class LeaveForms {
 
     const auto = type.mode === 'auto';
     let approvers: string[][] = [];
+    let need: boolean[] = [];
     let status: LvStatus = 'wait';
     if (auto) status = 'ok';
     else {
-      approvers = this.resolve(uid);
+      ({ lists: approvers, need } = this.resolve(uid));
       if (!approvers.length) {
         // nobody is left to ask: the owner, or when it is the owner's own request, it stands
         if (uid === this.h.ownerUid()) status = 'ok';
-        else approvers = [[this.h.ownerUid()]];
+        else {
+          approvers = [[this.h.ownerUid()]];
+          need = [false];
+        }
       }
     }
     const id = this.sql
       .exec<{ id: number }>(
-        `INSERT INTO lv_reqs(uid, type, from_d, to_d, part, t1, t2, mins, reason, status, approvers, at, decided, auto)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+        `INSERT INTO lv_reqs(uid, type, from_d, to_d, part, t1, t2, mins, reason, status, approvers, need, at, decided, auto)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
         uid,
         type.id,
         a.from,
@@ -514,6 +603,7 @@ export class LeaveForms {
         a.reason,
         status,
         JSON.stringify(approvers),
+        JSON.stringify(need),
         this.h.now(),
         status === 'ok' ? this.h.now() : null,
         auto ? 1 : 0,
@@ -550,14 +640,14 @@ export class LeaveForms {
 
   private decide(ws: WebSocket, uid: string, a: Extract<LvAction, { op: 'decide' }>) {
     const r = this.row(a.id);
-    const approvers = r ? this.approversOf(r) : [];
-    if (r?.status !== 'wait' || !approvers[r.step]?.includes(uid)) return this.err(ws, 'lv_gone');
+    const { lists: approvers, step: cur } = r ? this.live(r) : { lists: [] as string[][], step: 0 };
+    if (r?.status !== 'wait' || !approvers[cur]?.includes(uid)) return this.err(ws, 'lv_gone');
     const now = this.h.now();
     let status: LvStatus = 'wait';
-    let step = r.step;
+    let step = cur;
     if (!a.ok) status = 'no';
-    else if (r.step + 1 >= approvers.length) status = 'ok';
-    else step = r.step + 1;
+    else if (cur + 1 >= approvers.length) status = 'ok';
+    else step = cur + 1;
     this.sql.exec(
       'UPDATE lv_reqs SET status = ?, step = ?, by = ?, note = ?, decided = ? WHERE id = ?',
       status,
@@ -568,7 +658,7 @@ export class LeaveForms {
       r.id,
     );
     this.showCard(r.id);
-    const who = new Set([r.uid, uid, ...(approvers[r.step] ?? [])]);
+    const who = new Set([r.uid, uid, ...(approvers[cur] ?? [])]);
     if (status === 'wait') {
       this.notify(approvers[step] ?? [], 'wait', r.id, uid);
       for (const u of approvers[step] ?? []) who.add(u);
@@ -578,7 +668,7 @@ export class LeaveForms {
 
   // ── people who leave ──────────────────────────────────────────────────────────────────────────────────────
 
-  /** Someone left, was removed or asked to be forgotten: their requests, notices and lead rows go, cards too. */
+  /** Someone left, was removed or asked to be forgotten: their requests, notices and team place go, cards too. */
   gone(uid: string) {
     const touched = new Set<string>();
     const cards: { ch: number; chat: number }[] = [];
@@ -589,21 +679,35 @@ export class LeaveForms {
       }
       this.sql.exec('DELETE FROM lv_reqs WHERE uid = ?', uid);
       this.sql.exec('DELETE FROM lv_notice WHERE uid = ? OR actor = ?', uid, uid);
-      this.sql.exec('DELETE FROM lv_leads WHERE uid = ? OR lead = ?', uid, uid);
+      this.sql.exec('DELETE FROM lv_group_members WHERE uid = ?', uid);
+      this.sql.exec("UPDATE lv_groups SET head = '' WHERE head = ?", uid);
       this.sql.exec("UPDATE lv_reqs SET by = '' WHERE by = ?", uid);
       // a person who can no longer approve is dropped from what still waits; a step left empty is dropped too,
       // and a request left with none goes to the owner
       for (const r of this.waiting()) {
         const lists = this.approversOf(r);
         if (!lists.some((l) => l.includes(uid))) continue;
+        let need: boolean[] = [];
+        try {
+          need = JSON.parse(r.need) as boolean[];
+        } catch {}
         const next = lists.map((l) => l.filter((u) => u !== uid));
-        const done = next.slice(0, r.step);
-        const rest = next.slice(r.step).filter((l) => l.length);
-        if (!rest.length) rest.push([this.h.ownerUid()]);
-        this.sql.exec('UPDATE lv_reqs SET approvers = ? WHERE id = ?', JSON.stringify([...done, ...rest]), r.id);
+        const keep = next.map((l, i) => i < r.step || l.length > 0);
+        const lists2 = next.filter((_, i) => keep[i]);
+        const need2 = lists.map((_, i) => need[i] ?? false).filter((_, i) => keep[i]);
+        if (lists2.length <= r.step) {
+          lists2.push([this.h.ownerUid()]);
+          need2.push(false);
+        }
+        this.sql.exec(
+          'UPDATE lv_reqs SET approvers = ?, need = ? WHERE id = ?',
+          JSON.stringify(lists2),
+          JSON.stringify(need2),
+          r.id,
+        );
         touched.add(r.uid);
-        for (const u of rest[0] ?? []) touched.add(u);
-        this.notify(rest[0] ?? [], 'wait', r.id, '');
+        for (const u of lists2[r.step] ?? []) touched.add(u);
+        this.notify(lists2[r.step] ?? [], 'wait', r.id, '');
       }
     });
     for (const c of cards) this.h.cardGone(c.ch, c.chat);

@@ -949,9 +949,9 @@ export class SpaceDO extends DurableObject<Env> {
       },
       send: (ws, msg) => this.send(ws, msg),
       push: (uids, actor, key, body) => this.queuePush(uids, actor, this.pushPayload(key, body), PUSH_TTL_CHAT_S),
-      roomOk: (ch) => {
+      roomOk: (ch, uid) => {
         const room = this.channel(ch);
-        return !!room && !room.group;
+        return !!room && !room.group && (uid === undefined || this.canRead(room, uid));
       },
       card: (ch, chat, text, card, at) => {
         const room = this.channel(ch);

@@ -17,6 +17,11 @@ export const LV_RANGE_MAX_DAYS = 366;
 export const LV_BACK_DAYS = 30;
 /** Working minutes in one day: 8 hours. */
 export const LV_DAY_MINS = 480;
+/** Teams (a team is a group of people with one head who approves their leave), and people in one. */
+export const LV_GROUPS_MAX = 30;
+export const LV_GROUP_MEMBERS_MAX = 200;
+/** Requests one person may have waiting at once. */
+export const LV_WAIT_MAX = 30;
 /** Notices kept per person. */
 export const LV_NOTICES_KEPT = 100;
 
@@ -107,7 +112,7 @@ export type LvType = v.InferOutput<typeof LvTypeSchema> & { id: number };
 
 export const LvStepSchema = v.strictObject({
   kind: v.picklist(LV_STEP_KINDS),
-  /** A role id (`role`) or a member (`member`); left out for `lead` and `owner`. */
+  /** A role id (`role`) or a member (`member`); left out for `lead` (the head of the requester's team) and `owner`. */
   ref: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(64))),
 });
 export type LvStep = v.InferOutput<typeof LvStepSchema>;
@@ -125,8 +130,19 @@ export const LvActionSchema = v.variant('op', [
     steps: v.pipe(v.array(LvStepSchema), v.maxLength(LV_STEPS_MAX)),
     room: v.nullable(id),
   }),
-  /** `forms`: set (or with null clear) the lead of a member. */
-  v.strictObject({ op: v.literal('lead'), uid, lead: v.nullable(uid) }),
+  /**
+   * `forms`: make or change a team: its name, its head (who must hold "อนุมัติการลา"; null: none) and its people.
+   * A person is in one team at most, so putting them here takes them out of another.
+   */
+  v.strictObject({
+    op: v.literal('group'),
+    /** Left out for a new team. */
+    id: v.optional(id),
+    name: text(LV_NAME_MAX),
+    head: v.nullable(uid),
+    members: v.pipe(v.array(uid), v.maxLength(LV_GROUP_MEMBERS_MAX)),
+  }),
+  v.strictObject({ op: v.literal('group.del'), id }),
   v.strictObject({
     op: v.literal('new'),
     type: id,
@@ -172,6 +188,13 @@ export interface LvReq {
   can: boolean;
 }
 
+export interface LvGroup {
+  id: number;
+  name: string;
+  head: string | null;
+  members: string[];
+}
+
 export interface LvCfg {
   on: boolean;
   types: LvType[];
@@ -188,8 +211,9 @@ export interface LvState {
   mine: LvReq[];
   inbox: LvReq[];
   /** Only for `forms`. */
-  leads?: { uid: string; lead: string }[];
-  can: { forms: boolean; all: boolean };
+  groups?: LvGroup[];
+  /** `approve`: this person is, or may be, an approver (the owner, or holds "อนุมัติการลา"; a team head must hold it). */
+  can: { forms: boolean; all: boolean; approve: boolean };
 }
 export type LvNoticeKind = 'wait' | 'ok' | 'no' | 'cancelled' | 'auto';
 export interface LvNotice {
