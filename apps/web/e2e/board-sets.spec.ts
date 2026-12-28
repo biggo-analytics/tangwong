@@ -100,7 +100,10 @@ async function placeSet(a: Page, item: keyof typeof NAMES, dx: number, count: nu
   const y = (floor.y + 4) * 16;
   await houseTool(a, 'แต่งบ้าน');
   await expect(a.locator('aside.decor')).toBeVisible();
-  await a.locator('.decor-cats').getByRole('button', { name: 'เกมกระดาน' }).click();
+  await a
+    .locator('.decor-nav')
+    .getByRole('button', { name: /^เกมกระดาน/ })
+    .click();
   await expect(a.locator('.decor-grid .decor-tile')).toHaveCount(8);
   await a.getByRole('button', { name: NAMES[item] }).click();
   await panTo(a, cv, x + 37, y - 20);

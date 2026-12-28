@@ -17,6 +17,8 @@ type Box = { top: number; bottom: number; left: number; right: number; width: nu
 
 const TOP = '.menu-btn, .loc, .topr, .small-activities, .floor-controls';
 const BOTTOM = '.dock, .joy, .lookback';
+/** A panel on the right side (the decorating catalog): the camera may go past the map by its width. */
+const SIDE = '.decor.cat';
 /** Never give up more than this share of a side, so that a short screen still shows mostly map. */
 const MOST = 0.4;
 
@@ -30,17 +32,26 @@ export function coveredBy(
   bottom: Box[],
   safe: Insets,
   view: { width: number; height: number },
+  side: Box[] = [],
 ) {
   const shown = (b: Box) => b.width > 0 && b.height > 0;
   const down = Math.max(0, ...top.filter(shown).map((b) => b.bottom - canvas.top));
   const up = Math.max(0, ...bottom.filter(shown).map((b) => canvas.bottom - b.top));
   const tall = canvas.height * MOST;
   const wide = canvas.width * MOST;
+  // only a panel that sits in the right half counts (a bottom sheet on a phone is the bottom strip's business)
+  const beside = Math.max(
+    0,
+    ...side.filter((b) => shown(b) && b.left > canvas.left + canvas.width / 2).map((b) => canvas.right - b.left),
+  );
   return {
     top: Math.min(tall, Math.max(down, safe.top - Math.max(0, canvas.top))),
     bottom: Math.min(tall, Math.max(up, safe.bottom - Math.max(0, view.height - canvas.bottom))),
     left: Math.min(wide, Math.max(0, safe.left - Math.max(0, canvas.left))),
-    right: Math.min(wide, Math.max(0, safe.right - Math.max(0, view.width - canvas.right))),
+    right: Math.min(
+      Math.max(wide, canvas.width * 0.55),
+      Math.max(beside, safe.right - Math.max(0, view.width - canvas.right)),
+    ),
   };
 }
 
@@ -56,6 +67,7 @@ export function hudInsets(canvas: HTMLElement): Insets {
     boxes(BOTTOM),
     { top: px('top'), right: px('right'), bottom: px('bottom'), left: px('left') },
     { width: window.innerWidth, height: window.innerHeight },
+    boxes(SIDE),
   );
 }
 

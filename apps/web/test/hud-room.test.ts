@@ -68,3 +68,15 @@ describe('where the camera may go', () => {
     expect(500 - 280).toBe(100 + (400 - 160) / 2);
   });
 });
+
+describe('a panel on the right side (the decorating catalog)', () => {
+  const wide = box(0, 0, 1000, 800);
+  const view = { width: 1000, height: 800 };
+  it('lets the camera go past the map by the width of the panel', () => {
+    expect(coveredBy(wide, [], [], NO_INSETS, view, [box(540, 12, 450, 776)]).right).toBe(460);
+  });
+  it('ignores a panel that is not on the right: a bottom sheet, a hidden one', () => {
+    expect(coveredBy(wide, [], [], NO_INSETS, view, [box(8, 400, 984, 392)]).right).toBe(0);
+    expect(coveredBy(wide, [], [], NO_INSETS, view, [box(540, 0, 0, 0)]).right).toBe(0);
+  });
+});

@@ -149,11 +149,17 @@ test('new catalog pieces: search by synonym, sit on a new chair, sleep on a new 
   // a synonym finds the bed (ที่นอน is a search word, not in the name)
   await search.fill('ที่นอน');
   await expect(a.getByRole('button', { name: 'เตียงนอนผ้าห่มเขียว', exact: true })).toBeVisible();
-  // categories scroll sideways and filter
+  // the category list filters
   await search.fill('');
-  await a.locator('.decor-cats').getByRole('button', { name: 'ห้องนอน' }).click();
+  await a
+    .locator('.decor-nav')
+    .getByRole('button', { name: /^ห้องนอน/ })
+    .click();
   await expect(a.locator('.decor-tile').first()).toBeVisible();
-  await a.locator('.decor-cats').getByRole('button', { name: 'ทั้งหมด' }).click();
+  await a
+    .locator('.decor-nav')
+    .getByRole('button', { name: /^ทั้งหมด/ })
+    .click();
 
   const place = async (id: string, before: number) => {
     await search.fill(id);
