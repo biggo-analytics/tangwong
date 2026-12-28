@@ -42,7 +42,6 @@ import { DailyWork } from './DailyWork';
 import { BoardDiagram, copyText, MeetingTools, Transcript, transcriptText } from './MeetingTools';
 import { liveStage, Seminar } from './Seminar';
 import { ShareView } from './ShareLazy';
-import { StandupReview } from './StandupReview';
 import { StandupSpeech } from './StandupSpeech';
 import { OpenTeam } from './team/OpenTeam';
 
@@ -858,6 +857,7 @@ function HudScreen({
   );
 }
 
+const StandupReview = lazyOf(() => import('./StandupReview').then((m) => m.StandupReview));
 const FeedCardRow = lazyOf(() => import('./GithubRooms').then((m) => m.FeedCardRow), null);
 const FeedControls = lazyOf(() => import('./GithubRooms').then((m) => m.FeedControls), null);
 

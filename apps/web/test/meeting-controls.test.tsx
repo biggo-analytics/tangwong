@@ -266,6 +266,7 @@ it('lets only the starter in a pending round open the private draft, handles emp
   click('ดูย้อนหลัง 1 ครั้ง');
   expect(preview).not.toHaveBeenCalled();
   click('ตรวจสรุปก่อนส่ง Slack');
+  await act(() => vi.dynamicImportSettled());
   await act(() => Promise.resolve());
   expect(preview).toHaveBeenCalledExactlyOnceWith('home', {
     action: 'preview',
@@ -515,6 +516,7 @@ it.each([true, false])(
     const send = vi.spyOn(api, 'sendStandup').mockResolvedValue({ ok: true, sent: true });
     hud('standup');
     click('เครื่องมือประชุม');
+    await act(() => vi.dynamicImportSettled());
     expect(preview).not.toHaveBeenCalled();
     const field = host.querySelector<HTMLInputElement>('.mt-range input')!;
     const valid = field.value;
@@ -582,6 +584,7 @@ it('downloads the complete room transcript with speaker, time and clip ID, and n
     timeline.open = true;
     timeline.dispatchEvent(new Event('toggle'));
   });
+  await act(() => vi.dynamicImportSettled());
   const press = () => click('ดาวน์โหลดทุกช่วงที่เก็บไว้ (.txt)');
   press();
   await act(() => Promise.resolve());
