@@ -1293,8 +1293,8 @@ function HouseShell({ view }: { view: HouseView }) {
       hear(mention ? 'mention' : 'room');
       const chan = house.channels.peek().find((c) => c.id === ch);
       const room = ch ? (chan?.name ?? 'แชท') : 'ทั้งบ้าน';
-      const { uid, name, text, parent } = msg;
-      tell({ kind: 'room', ch, room, group: !!chan?.group, mention, uid, name, text, parent });
+      const { uid, name, text, parent, file } = msg;
+      tell({ kind: 'room', ch, room, group: !!chan?.group, mention, uid, name, text, parent, file });
     };
     return () => {
       house.onDm = undefined;

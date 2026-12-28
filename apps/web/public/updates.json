@@ -1,5 +1,18 @@
 [
   {
+    "id": "chat-notice-picture-words",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "แจ้งเตือนรูปและไฟล์ในห้องแชท และเด้งเตือนทุกข้อความใหม่",
+      "รูปหรือไฟล์ที่ส่งไปในห้องแชทตอนนี้แจ้งเตือนถึงคนที่ไม่ได้เปิดบ้านอยู่ด้วยคำว่า ส่งรูป หรือ ส่งไฟล์ แทนชื่อไฟล์ และข้อความถัดไปในแชทเดิมจะเด้งเตือนอีกครั้งแทนที่จะเปลี่ยนเงียบ ๆ"
+    ],
+    "en": [
+      "Chat pictures and files notify in words, and each new message alerts",
+      "A picture or file sent to a chat room now notifies people who are away, saying Sent a picture or Sent a file instead of the file name. The next message in the same chat alerts again instead of swapping silently."
+    ]
+  },
+  {
     "id": "status-pop-compact",
     "day": null,
     "kind": "improved",

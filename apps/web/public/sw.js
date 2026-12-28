@@ -135,6 +135,8 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(hidden ? 'ตั้งวง' : text(msg.title, 'ตั้งวง'), {
       body: hidden ? 'มีการแจ้งเตือนใหม่' : text(msg.body, 'มีความเคลื่อนไหวในบ้าน'),
       tag: text(msg.tag, undefined),
+      // the next push of the same conversation replaces this one and still alerts (renotify needs a tag)
+      renotify: typeof msg.tag === 'string' && msg.tag !== '',
       icon: '/icons/icon-192.png',
       lang: 'th',
       data: { url },
