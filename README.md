@@ -807,8 +807,7 @@ synthesises itself: the sprites drawn in code, the sounds and the word list.
   floors and walls, decor, doors and character parts, and the PWA icons built from them. It is licensed to the
   project for use in the game and may not be redistributed. A copy of this repository builds the full web client only
   once you supply your own art at the same paths.
-- The chess pieces, used with the artist's permission, and the trees, the owner's own art. Neither is released under
-  MIT.
+- The chess pieces, used with the artist's permission. They are not released under MIT.
 
 The web fonts (Anuphan, Kanit, Pixelify Sans) are loaded from Google Fonts under the SIL Open Font License 1.1 and are
 not part of this repository.

@@ -1,5 +1,18 @@
 [
   {
+    "id": "pack-trees",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ต้นไม้ชุดใหม่หลายสิบแบบในแผงแต่งบ้าน",
+      "ต้นไม้โอ๊ก เบิร์ช สน และต้นผลไม้ ปลูกแล้วโตทีละวัน หรือเลือกขนาดเองได้ พร้อมต้นไม้ป่า ต้นปาล์ม และต้นไม้แห้งให้วางตกแต่งอีกกว่าร้อยแบบ"
+    ],
+    "en": [
+      "Dozens of new trees in the decorate panel",
+      "Oak, birch, pine and fruit trees grow a stage a day, or pick a size yourself. Over a hundred more forest trees, palms and bare trees are there to place."
+    ]
+  },
+  {
     "id": "chat-notice-picture-words",
     "day": null,
     "kind": "fixed",
