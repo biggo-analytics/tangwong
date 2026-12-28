@@ -140,7 +140,7 @@ test('the first page, player client, owner tools, house festivals, optional team
     }
     // The lists of the Modern Farm and Modern Exteriors pieces (art/pack/<group>.json, cut by tangwong-art/tools/pack_items.py):
     // one lazy chunk per group, fetched when the decorate panel opens or a house holds one of its pieces, never in the shell.
-    if (/^(?:farm|ext|crop)-[a-z-]+-[\w-]+\.js$/.test(name)) {
+    if (/^(?:farm|ext|crop|animals)-[a-z-]+-[\w-]+\.js$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
       packLists += bytes;
       continue;
