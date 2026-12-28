@@ -266,6 +266,7 @@ it('lets only the starter in a pending round open the private draft, handles emp
   click('ดูย้อนหลัง 1 ครั้ง');
   expect(preview).not.toHaveBeenCalled();
   click('ตรวจสรุปก่อนส่ง Slack');
+  await act(() => vi.dynamicImportSettled());
   await act(() => Promise.resolve());
   expect(preview).toHaveBeenCalledExactlyOnceWith('home', {
     action: 'preview',
@@ -491,4 +492,109 @@ it('shows reactions briefly, syncs the whiteboard on entry and detaches both lis
     mesh.closeAll();
     media.stopAll();
   }
+});
+
+it.each([true, false])(
+  'offers private meeting review and accepts only an explicit AI opt-in and authorized send (%s)',
+  async (canSend) => {
+    house.speechEnabled.value = true;
+    house.status.value = 'open';
+    house.sid.value = 3;
+    const draft = {
+      header: 'ประชุมทั่วไป',
+      text: 'ตรวจการบ้าน',
+      clips: 1,
+      speakers: 1,
+      partial: false,
+      revision: 'a'.repeat(43),
+      canSend,
+    };
+    const preview = vi
+      .spyOn(api, 'previewStandup')
+      .mockResolvedValueOnce(draft)
+      .mockResolvedValue({ ...draft, ai: 'ready', text: 'ทดสอบงานเสร็จแล้ว', revision: 'b'.repeat(43) });
+    const send = vi.spyOn(api, 'sendStandup').mockResolvedValue({ ok: true, sent: true });
+    hud('standup');
+    click('เครื่องมือประชุม');
+    await act(() => vi.dynamicImportSettled());
+    expect(preview).not.toHaveBeenCalled();
+    const field = host.querySelector<HTMLInputElement>('.mt-range input')!;
+    const valid = field.value;
+    type('.mt-range input', '');
+    click('เปิดร่างสรุปประชุม');
+    expect(preview).not.toHaveBeenCalled();
+    type('.mt-range input', valid);
+    click('เปิดร่างสรุปประชุม');
+    await act(() => Promise.resolve());
+    const dialog = document.querySelector<HTMLElement>('.su-review')!;
+    const control = (name: string) => [...dialog.querySelectorAll('button')].find((b) => b.textContent === name);
+    const press = (name: string) => act(() => control(name)!.click());
+    expect(preview).toHaveBeenCalledTimes(1);
+    const first = preview.mock.calls[0]![1];
+    expect(first).toMatchObject({ room: 'meet', sid: 3, action: 'meeting-preview' });
+    expect(first.ai).toBeUndefined();
+    expect(dialog.textContent).toContain('เครื่องประมวลผล');
+    press('ให้ AI ช่วยร่าง');
+    await act(() => Promise.resolve());
+    expect(preview).toHaveBeenLastCalledWith('home', { ...first, ai: true });
+    expect(dialog.textContent).toContain('ร่างจาก AI');
+    expect(send).not.toHaveBeenCalled();
+    if (canSend) {
+      press('ส่งไป Slack');
+      expect(send).not.toHaveBeenCalled();
+      press('ยืนยันส่งไป Slack');
+      await act(() => Promise.resolve());
+      expect(send).toHaveBeenCalledExactlyOnceWith('home', {
+        ...first,
+        action: 'meeting-send',
+        ai: true,
+        text: 'ทดสอบงานเสร็จแล้ว',
+        revision: 'b'.repeat(43),
+      });
+      expect(document.querySelector('.su-review')).toBeNull();
+    } else {
+      expect(control('ส่งไป Slack')).toBeUndefined();
+      const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+      press('คัดลอกสรุป');
+      expect(write).toHaveBeenCalledWith('ประชุมทั่วไป\nทดสอบงานเสร็จแล้ว');
+      act(() => {
+        house.meetAt.value = 'rm3';
+      });
+      expect(document.querySelector('.su-review')).toBeNull();
+      expect(send).not.toHaveBeenCalled();
+    }
+  },
+);
+
+it('downloads the complete room transcript with speaker, time and clip ID, and never exports a failed page', async () => {
+  house.speechEnabled.value = true;
+  house.status.value = 'open';
+  house.sid.value = 3;
+  const at = Date.now();
+  const download = vi
+    .spyOn(house, 'downloadTranscript')
+    .mockResolvedValueOnce([{ ...bob, id: 7, at, text: 'บันทึกเก่าที่ไม่ได้โหลด' }])
+    .mockRejectedValueOnce(new Error('offline'));
+  const url = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
+  const save = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  hud('standup');
+  click('เครื่องมือประชุม');
+  act(() => {
+    const timeline = host.querySelector<HTMLDetailsElement>('.su-transcript')!;
+    timeline.open = true;
+    timeline.dispatchEvent(new Event('toggle'));
+  });
+  await act(() => vi.dynamicImportSettled());
+  const press = () => click('ดาวน์โหลดทุกช่วงที่เก็บไว้ (.txt)');
+  press();
+  await act(() => Promise.resolve());
+  expect(download.mock.calls[0]![0]).toBe(0);
+  expect(save).toHaveBeenCalledOnce();
+  const text = await (url.mock.calls[0]![0] as Blob).text();
+  expect(text).toContain('เวลาไทย');
+  expect(text).toMatch(/\d\d:\d\d:\d\d · #7 · บ็อบ · บันทึกเก่าที่ไม่ได้โหลด/u);
+  press();
+  await act(() => Promise.resolve());
+  expect(host.textContent).toContain('โหลดไม่ครบ');
+  expect(save).toHaveBeenCalledOnce();
 });

@@ -3,12 +3,16 @@ import { CHAT_TEXT_MAX, type MeetChat, type Summary } from '@tangwong/meeting';
 import { memo } from 'preact/compat';
 import { useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
+import { lazyOf } from '../lib/lazy';
 import type { LocalMedia } from '../lib/media';
 import { diagram, MAX_STEPS, recap, shareSteps, steps } from '../lib/meeting-tools';
 import { toast } from '../lib/store';
 import { clock, day } from '../lib/util';
 import { useVisibleTick } from '../lib/visible-tick';
 import { VoiceDraft } from './VoiceDraft';
+
+const TranscriptDownload = lazyOf(() => import('./TranscriptDownload').then((m) => m.TranscriptDownload));
+const MeetingReview = lazyOf(() => import('./StandupReview').then((m) => m.MeetingReview));
 
 type Props = { house: HouseSession; media: LocalMedia; onPick?: (line: MeetChat) => void };
 
@@ -53,6 +57,8 @@ export function Transcript({ house, sum, onPick }: Pick<Props, 'house' | 'onPick
       </summary>
       {open && (
         <>
+          <small>เวลาไทย · เก็บคำพูดที่ถอดได้ 90 วัน เสียงเบา ไมค์ปิด หรือการเชื่อมต่อขัดข้องอาจทำให้ข้อมูลไม่ครบ</small>
+          {house.missingSpeech.value && <p role="status">ไมค์ของคุณเคยถอดเสียงสะดุดในห้องนี้ โปรดตรวจช่วงที่อาจตกหล่น</p>}
           {!lines.length && <p>ยังไม่พบบทถอดเสียงในช่วงเวลานี้จากข้อมูลที่โหลดแล้ว</p>}
           <div class="su-acts">
             {house.moreTranscript.value && (
@@ -68,6 +74,7 @@ export function Transcript({ house, sum, onPick }: Pick<Props, 'house' | 'onPick
             >
               คัดลอกส่วนที่โหลดแล้ว
             </button>
+            <TranscriptDownload house={house} sum={sum} />
           </div>
           <div class="mt-transcript">{lines.map((m) => row(m, true, onPick))}</div>
         </>
@@ -141,17 +148,37 @@ function CatchUp({ house, onPick }: Pick<Props, 'house' | 'onPick'>) {
               value={house.speechMode.value}
               onChange={(e) => house.setSpeechMode(e.currentTarget.value === 'local' ? 'local' : 'cloud')}
             >
-              <option value="cloud">Paxa บนคลาวด์ (ค่าเริ่มต้น)</option>
+              <option value="cloud">คลาวด์ของตั้งวง (ค่าเริ่มต้น)</option>
               <option value="local">Paxa บนเครื่องนี้</option>
             </select>
           </label>
           <small>
-            {house.speechMode.value === 'local' ? 'เครื่องนี้ถอดเสียงแล้วส่งข้อความ' : 'ส่งเสียงจากไมค์ไปถอดบนคลาวด์'}{' '}
+            {house.speechMode.value === 'local'
+              ? 'เครื่องนี้ถอดเสียงแล้วส่งข้อความ'
+              : 'ส่งเสียงจากไมค์ไปถอดบนคลาวด์ของตั้งวง อาจใช้ GPU หรือ Paxa บน Cloudflare'}{' '}
             คนในห้องอ่านย้อนหลังได้ 90 วัน ไม่เก็บไฟล์เสียง ตรวจข้อความก่อนแชร์
+          </small>
+          <button
+            type="button"
+            class="btn sm"
+            aria-pressed={house.liveCaptions.value}
+            onClick={() => {
+              house.liveCaptions.value = !house.liveCaptions.value;
+            }}
+          >
+            {house.liveCaptions.value ? 'ปิดคำบรรยายสด' : 'เปิดคำบรรยายสด'}
+          </button>
+          <small>
+            แสดงคำพูดในห้องเมื่อถอดเสร็จ ร่างคำพูดสดของคุณใช้{' '}
+            <a href="https://paxalabs.com/models/paxa-poopeyasr" target="_blank" rel="noopener noreferrer">
+              Paxa PoopeyASR by Paxa Labs
+            </a>{' '}
+            · CC BY-SA 4.0 บนเครื่อง โหลดครั้งแรก 57 MB
           </small>
         </>
       )}
-      {(lines.length > 0 || house.moreTranscript.value) && <Transcript house={house} onPick={onPick} />}
+      {house.speechEnabled.value && <Transcript house={house} onPick={onPick} />}
+      {house.speechEnabled.value && <MeetingReview house={house} />}
       <label>
         ย้อนดูแชทห้องนี้{lines.length > 0 && 'และบทถอดเสียง'}
         <select value={mins} onChange={(e) => setMins(Number(e.currentTarget.value))}>

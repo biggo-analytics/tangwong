@@ -1,0 +1,37 @@
+[Unit]
+Description=TangWong authenticated speech and meeting summary gateway
+After=network.target tangwong-asr.service
+Wants=tangwong-asr.service
+
+[Service]
+Type=simple
+User=tangwong-gateway
+Group=tangwong-gateway
+WorkingDirectory=/srv/tangwong-asr-gateway
+LoadCredential=bearer:/etc/tangwong-asr/gateway.token
+LoadCredential=summary:/etc/tangwong-asr/summary.key
+ExecStart=/srv/tangwong-asr-gateway/.venv/bin/python -Bu /srv/tangwong-asr-gateway/gateway.py
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=256M
+MemorySwapMax=0
+CPUQuota=100%
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

@@ -81,8 +81,8 @@ export interface Sfx {
   /** The chat sounds, a little louder than pop and chime: a message in the house or a room, and a private message or an @mention. */
   chatPop(): void;
   chatChime(): void;
-  /** The chosen ring sound again every 1.8 s (a poke, a call), until stopRing(), or maxMs (default 12 s). `bus` is `invite` for a game invitation. */
-  ring(maxMs?: number, bus?: 'ring' | 'invite'): void;
+  /** The chosen ring sound again every 1.8 s (a poke, a call), until stopRing(), or maxMs (default 12 s; 0 never ends), softer after `quietAfter` ms. `bus` is `invite` for a game invitation. */
+  ring(maxMs?: number, bus?: 'ring' | 'invite', quietAfter?: number): void;
   /** Stop ringing; with `only`, only when that bus is the one ringing. */
   stopRing(only?: 'ring' | 'invite'): void;
   readonly ringing: boolean;
