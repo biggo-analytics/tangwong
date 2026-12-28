@@ -357,7 +357,7 @@ export class HouseSession {
   /** I stepped into the locked meeting room without a pass and the house sent me back. */
   onMeetDenied?: (zone: string) => void;
   /** Somebody knocked on a room of mine, or on the meeting room I am in (for the knocking sound). */
-  onRoomKnock?: () => void;
+  onRoomKnock?: (who: { uid: string; name: string }, meet: boolean) => void;
   /** I walked into a locked room without a pass and the house sent me back. */
   onRoomDenied?: (room: number) => void;
   /** Any message from the house was handled (the map's idle frame loop looks at once instead of at its next turn). */
@@ -1457,7 +1457,7 @@ export class HouseSession {
           { id: m.id, from: m.from, name: m.name, at: Date.now() },
         ];
         this.notify(`${m.name} เคาะประตูห้องคุณ`, 'knock', { who: m.name, uid: this.ents.get(m.from)?.uid });
-        this.onRoomKnock?.();
+        this.onRoomKnock?.({ uid: this.ents.get(m.from)?.uid ?? `s${m.from}`, name: m.name }, false);
         return;
       case 'room.knock.end':
         this.knocks.value = this.knocks.value.filter((k) => !(k.id === m.id && k.from === m.from));
@@ -1871,7 +1871,7 @@ export class HouseSession {
           { from: m.from, name: m.name, at: Date.now(), zone },
         ];
         this.notify(`${m.name} เคาะประตูห้องประชุม`, 'knock', { who: m.name, uid: this.ents.get(m.from)?.uid });
-        this.onRoomKnock?.();
+        this.onRoomKnock?.({ uid: this.ents.get(m.from)?.uid ?? `s${m.from}`, name: m.name }, true);
         return;
       }
       case 'mt.knock.end': {

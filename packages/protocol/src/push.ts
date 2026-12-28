@@ -21,8 +21,10 @@ export const PUSH_MUTE = {
   preview: 32,
   rooms: 64,
   notes: 128,
+  calls: 256,
+  invites: 512,
 } as const;
-export const PUSH_MASK_MAX = 255;
+export const PUSH_MASK_MAX = 1023;
 
 /** Base64url (no padding) of an uncompressed P-256 point (65 bytes, first byte 0x04): 87 characters starting "B". */
 export const P256DH = /^B[A-Za-z0-9_-]{86}$/;

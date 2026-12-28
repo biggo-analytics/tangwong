@@ -52,7 +52,7 @@ import { Mesh } from '../lib/rtc';
 import { readSideFold, saveSideFold } from '../lib/side-fold';
 import { staleBusy } from '../lib/stale-build';
 import { chatRoom, forgetHouse, knownHouses, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
-import { type HeardChat, showTabNotice } from '../lib/tab-notice';
+import { callClock, callTag, closeTabNotice, type HeardCall, type HeardChat, showTabNotice } from '../lib/tab-notice';
 import { replayTour, tourOpen, tourSeen } from '../lib/tour';
 import { fmt, storeGet, storeSet } from '../lib/util';
 import { keepVideoVisible } from '../lib/video-awake';
@@ -166,6 +166,8 @@ const dropsInBackground = () =>
 
 /** How long a poke rings (it stops sooner when the person answers or touches the page). */
 const POKE_RING_MS = 12_000;
+/** A call rings until it is answered or the caller hangs up; after this long it rings more softly. */
+const CALL_QUIET_MS = 30_000;
 /** A label above the name clears itself after this long. */
 const LABEL_TTL = 8 * 3600_000;
 const loadLabel = (): string => {
@@ -1090,6 +1092,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const answerTalk = (ok: boolean) => {
     const from = incoming.value;
     if (!from) return;
+    callHandled('talk', from);
     incoming.value = 0;
     if (house.myGroup()) ok = false;
     house.send({ t: 'talk', to: from, op: ok ? 'yes' : 'no' });
@@ -1139,10 +1142,40 @@ function HouseShell({ view }: { view: HouseView }) {
     sideOpen.value = false;
     modal.value = null;
   };
+  // a call, knock or invitation behind another tab: a system notification says who (tab-notice.ts)
+  const callTell = (what: HeardCall['what'], uid: string, name: string) =>
+    showTabNotice(
+      { id: view.id, name: house.house.peek()?.name ?? view.name },
+      { kind: 'call', what, uid, name },
+      dndOn(),
+    );
+  const uidOf = (sid: number) => house.ents.get(sid)?.uid ?? `s${sid}`;
+  const callHandled = (what: HeardCall['what'], sid: number) => closeTabNotice(callTag(view.id, what, uidOf(sid)));
+  /** The caller I silenced (sid): the card stays. */
+  const hushed = useSignal(0);
+  const caller = useRef({ uid: '', name: '' });
+  /** A call that ended before I answered: the card that offers to call back. */
+  const missed = useSignal<{ uid: string; name: string; at: number } | null>(null);
+  const missedCall = () => {
+    incoming.value = 0;
+    missed.value = { ...caller.current, at: Date.now() };
+    callTell('missed', caller.current.uid, caller.current.name);
+  };
+  const callBack = () => {
+    const to = house.roster.peek().find((p) => p.uid === missed.peek()?.uid);
+    missed.value = null;
+    if (to) askTalk(to.sid);
+    else toast('เขาไม่ได้อยู่ในบ้านตอนนี้');
+  };
+  const countRing = () => {
+    document.body.dataset.lastSfx = 'chime';
+    document.body.dataset.sfxCount = String(Number(document.body.dataset.sfxCount ?? 0) + 1);
+  };
   const answerPoke = (walk: boolean) => {
     const from = poke.value;
     clearTimeout(pokeTimer.current);
-    A.SFX.stopRing();
+    if (!incoming.peek()) A.SFX.stopRing();
+    if (from) callHandled('poke', from);
     poke.value = 0;
     if (!from) return;
     if (walk) walkToCaller(from);
@@ -1157,22 +1190,29 @@ function HouseShell({ view }: { view: HouseView }) {
       if (now - (lastRang.current.get(from) ?? 0) < POKE_GAP_MS) return;
       lastRang.current.set(from, now);
     }
+    // a call that is already ringing keeps the sound
+    if (incoming.peek() && hushed.peek() !== incoming.peek()) return;
     A.SFX.ring(POKE_RING_MS);
-    document.body.dataset.lastSfx = 'chime';
-    document.body.dataset.sfxCount = String(Number(document.body.dataset.sfxCount ?? 0) + 1);
+    countRing();
   };
-  useEffect(
-    () =>
-      effect(() => {
-        if (!poke.value && !incoming.value && !grpInvite.value) A.SFX.stopRing('ring');
-      }),
-    [],
-  );
+  useEffect(() => {
+    let call = 0;
+    return effect(() => {
+      const now = incoming.value;
+      if (call && !now) {
+        hushed.value = 0;
+        A.SFX.stopRing('ring');
+      }
+      call = now;
+      if (!poke.value && !now && !grpInvite.value) A.SFX.stopRing('ring');
+    });
+  }, []);
   useEffect(() => {
     house.onPoke = (from) => {
       ringForCard();
       showIncomingCall();
       poke.value = from;
+      callTell('poke', uidOf(from), nameOf(from));
       const ringId = house.notify(`${nameOf(from)} เรียกคุณ`, 'knock', {
         who: nameOf(from),
         uid: house.ents.get(from)?.uid,
@@ -1182,7 +1222,7 @@ function HouseShell({ view }: { view: HouseView }) {
         // a ring nobody answered is a missed call
         if (poke.value === from) house.patchNotice(ringId, { kind: 'missed', text: `${nameOf(from)} เรียกคุณ (ไม่ได้รับ)` });
         if (poke.value === from) poke.value = 0;
-        A.SFX.stopRing();
+        if (!incoming.peek()) A.SFX.stopRing();
       }, 30_000);
     };
     house.onPokeReply = (from, ack) => {
@@ -1219,8 +1259,15 @@ function HouseShell({ view }: { view: HouseView }) {
           return;
         }
         showIncomingCall();
+        const again = incoming.peek() === from;
+        caller.current = { uid: uidOf(from), name: nameOf(from) };
+        missed.value = null;
         incoming.value = from;
-        ringForCard(from);
+        if (!again) {
+          A.SFX.ring(0, 'ring', CALL_QUIET_MS);
+          countRing();
+        }
+        callTell('talk', caller.current.uid, caller.current.name);
         talkRing.current = house.notify(`${nameOf(from)} ชวนคุยส่วนตัว`, 'knock', {
           who: nameOf(from),
           uid: house.ents.get(from)?.uid,
@@ -1233,7 +1280,7 @@ function HouseShell({ view }: { view: HouseView }) {
         // the caller hung up before I answered: a missed call
         if (incoming.value === from)
           house.patchNotice(talkRing.current, { kind: 'missed', text: `${nameOf(from)} ชวนคุยส่วนตัว (ไม่ได้รับ)` });
-        if (incoming.value === from) incoming.value = 0;
+        if (incoming.value === from) missedCall();
         if (pair.value === from) {
           resetTalk();
           toast(`${nameOf(from)} วางสายคุยส่วนตัวแล้ว`);
@@ -1307,6 +1354,7 @@ function HouseShell({ view }: { view: HouseView }) {
       showIncomingCall();
       grpInvite.value = m;
       ringForCard(m.from);
+      callTell('group', uidOf(m.from), nameOf(m.from));
       house.notify(`${nameOf(m.from)} ชวนคุยกลุ่ม`, 'invite', { who: nameOf(m.from), uid: house.ents.get(m.from)?.uid });
     };
     return () => {
@@ -1316,6 +1364,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const answerGroup = (ok: boolean) => {
     const inv = grpInvite.value;
     if (!inv) return;
+    callHandled('group', inv.from);
     grpInvite.value = null;
     if (ok && houseDisplay.peek() === 'simple') {
       simpleGroup.current = inv.id;
@@ -1363,7 +1412,7 @@ function HouseShell({ view }: { view: HouseView }) {
       toast('อีกฝ่ายออกจากบ้านแล้ว จบการคุยส่วนตัว');
     }
     if (asking.value && !here(asking.value)) asking.value = 0;
-    if (incoming.value && !here(incoming.value)) incoming.value = 0;
+    if (incoming.value && !here(incoming.value)) missedCall();
   }, [house.roster.value]);
 
   // break reminder (care for long sessions)
@@ -1658,7 +1707,9 @@ function HouseShell({ view }: { view: HouseView }) {
 
   // room ownership: the knock sound, being sent back from a locked room, and the house's refusals
   useEffect(() => {
-    house.onRoomKnock = () => {
+    house.onKnock = (from) => callTell('knock', uidOf(from), nameOf(from));
+    house.onRoomKnock = (who, meet) => {
+      callTell(meet ? 'meet-knock' : 'room-knock', who.uid, who.name);
       if (!dndOn()) A.SFX.knock();
       document.body.dataset.lastSfx = 'knock';
       document.body.dataset.sfxCount = String(Number(document.body.dataset.sfxCount ?? 0) + 1);
@@ -1677,6 +1728,7 @@ function HouseShell({ view }: { view: HouseView }) {
       if (text) toast(text);
     };
     return () => {
+      house.onKnock = undefined;
       house.onRoomKnock = undefined;
       house.onRoomDenied = undefined;
       house.onMeetDenied = undefined;
@@ -3143,6 +3195,34 @@ function HouseShell({ view }: { view: HouseView }) {
               <button type="button" class="btn sm" onClick={() => answerTalk(false)}>
                 ไม่สะดวก
               </button>
+              {hushed.value !== incoming.value && (
+                <button
+                  type="button"
+                  class="btn sm hush"
+                  onClick={() => {
+                    hushed.value = incoming.value;
+                    A.SFX.stopRing('ring');
+                  }}
+                >
+                  ปิดเสียงเรียก
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {missed.value && !incoming.value && !poke.value && !grpInvite.value && (
+          <div class="livebar talkbar callcard missedcall">
+            <div class="lpill">
+              <span>
+                {missed.value.name} โทรหาคุณ เมื่อ {callClock(missed.value.at)}
+                <small>ผู้โทรวางสายไปแล้ว</small>
+              </span>
+              <button type="button" class="btn sm primary" onClick={callBack}>
+                โทรกลับ
+              </button>
+              <button type="button" class="btn sm" onClick={() => (missed.value = null)}>
+                ปิด
+              </button>
             </div>
           </div>
         )}
@@ -3192,6 +3272,8 @@ function HouseShell({ view }: { view: HouseView }) {
           house={house}
           talkBusy={incoming.value > 0 || poke.value > 0 || !!grpInvite.value}
           onGo={enterInvited}
+          onRung={(from) => callTell('game', uidOf(from), nameOf(from))}
+          onAnswered={(from) => callHandled('game', from)}
         />
         {!simple && myGrp && (
           <div class="livebar grpbar" data-grp={myGrp.id}>

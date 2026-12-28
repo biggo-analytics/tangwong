@@ -3293,6 +3293,17 @@ form.danger .btn {
   min-height: 52px;
   font-size: 16px;
 }
+.callcard .lpill .btn.hush {
+  flex: 1 1 100%;
+  min-height: 40px;
+  font-size: 14px;
+}
+.callcard .lpill span small {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
 .callcard .lpill .btn.primary {
   background: var(--leaf-deep, #1a7f43);
   color: #fff;

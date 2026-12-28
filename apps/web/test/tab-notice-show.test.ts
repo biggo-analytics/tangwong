@@ -5,7 +5,7 @@ const native = vi.hoisted(() => ({ value: false }));
 vi.mock('../src/lib/push', () => ({ pushAsked: () => true, pushMuted: () => 0 }));
 vi.mock('../src/lib/standalone', () => ({ isNativeApp: () => native.value }));
 
-import { showTabNotice } from '../src/lib/tab-notice';
+import { closeTabNotice, showTabNotice } from '../src/lib/tab-notice';
 
 const house = { id: 'abc', name: 'บ้านเรา' };
 const dm: HeardChat = { kind: 'dm', uid: 'u1', name: 'ก้อง', text: 'ว่างไหม' };
@@ -46,6 +46,23 @@ describe('showTabNotice', () => {
       icon: '/icons/icon-192.png',
       data: { url: '/h/abc' },
     });
+  });
+
+  it('rings again for a waiting call, keeps it on a desktop, and takes it away once answered', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    showTabNotice(house, { kind: 'call', what: 'talk', uid: 'u1', name: 'ก้อง' }, false);
+    await ready;
+    await Promise.resolve();
+    expect(showNotification).toHaveBeenCalledWith(
+      'ก้อง · โทรหาคุณ',
+      expect.objectContaining({ tag: 'abc:c:u1', renotify: true, requireInteraction: true }),
+    );
+    const close = vi.fn();
+    const getNotifications = vi.fn().mockResolvedValue([{ close }]);
+    ready = Promise.resolve({ showNotification, getNotifications });
+    closeTabNotice('abc:c:u1');
+    await vi.waitFor(() => expect(close).toHaveBeenCalled());
+    expect(getNotifications).toHaveBeenCalledWith({ tag: 'abc:c:u1' });
   });
 
   it('shows nothing in the native app, without Notification, or when the page is focused or quiet', async () => {
