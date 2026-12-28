@@ -1,0 +1,316 @@
+import { LV_DAY_MINS, type LvAction } from '@tangwong/protocol';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { HouseSession } from '../lib/house';
+import { toast } from '../lib/store';
+import '../styles/leave.css';
+import { Icon, useOutsideClose } from './common';
+
+// The small parts the leave windows share (ADR 0043): rows, pick lists, a date grid, steppers, switches, and the
+// button that says what a save did.
+
+export const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+export const day = (d: string) => `${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
+export const range = (a: string, b: string) => (a === b ? day(a) : `${day(a)}–${day(b)}`);
+/** Working minutes as days, or hours when it is less than half a day apart from whole hours. */
+export const length = (mins: number) =>
+  mins % (LV_DAY_MINS / 2) === 0 ? `${mins / LV_DAY_MINS} วัน` : `${Math.round((mins / 60) * 10) / 10} ชม.`;
+export const days = (mins: number) => Math.round((mins / LV_DAY_MINS) * 100) / 100;
+
+/** Opens upward when there is too little room under the button and more above it. */
+export function useUp(open: boolean, box: { current: HTMLElement | null }) {
+  const [up, setUp] = useState(false);
+  useEffect(() => {
+    if (!open || !box.current) return;
+    const r = box.current.getBoundingClientRect();
+    setUp(window.innerHeight - r.bottom < 330 && r.top > window.innerHeight - r.bottom);
+  }, [open, box]);
+  return up;
+}
+
+/** A row that opens a popover list under it (not a native select). `search` adds a find box; `multi` keeps it open. */
+export function Pick(props: {
+  label: string;
+  value: string;
+  items: { id: string; text: string; hint?: string; on: boolean }[];
+  onPick: (id: string) => void;
+  empty?: string;
+  up?: boolean;
+  multi?: boolean;
+  search?: boolean;
+  /** A line at the foot of the list: why it may be short, and where to change that. */
+  foot?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+  useOutsideClose(open, () => setOpen(false), box);
+  const flip = useUp(open, box);
+  const shown = props.items.filter((i) => i.text.includes(q));
+  return (
+    <div class="lvpick" ref={box}>
+      <button
+        type="button"
+        class="lvdd"
+        aria-label={props.label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => {
+          setOpen(!open);
+          setQ('');
+        }}
+      >
+        <b>{props.value}</b>
+        <Icon name="down" />
+      </button>
+      {open && (
+        <div class={props.up || flip ? 'lvpop up' : 'lvpop'}>
+          {props.search && (
+            <input
+              class="lvfind"
+              aria-label={`ค้นหา ${props.label}`}
+              placeholder="ค้นหา"
+              value={q}
+              onInput={(e) => setQ((e.target as HTMLInputElement).value)}
+            />
+          )}
+          <div role="listbox" aria-label={props.label} aria-multiselectable={props.multi || undefined}>
+            {!shown.length && <p class="muted">{props.empty ?? 'ไม่มีรายการ'}</p>}
+            {shown.map((i) => (
+              <button
+                type="button"
+                role="option"
+                aria-selected={i.on}
+                class={i.on ? 'on' : ''}
+                key={i.id}
+                onClick={() => {
+                  props.onPick(i.id);
+                  if (!props.multi) setOpen(false);
+                }}
+              >
+                <span>
+                  {i.text}
+                  {i.hint && <small>{i.hint}</small>}
+                </span>
+                {i.on && <Icon name="check" />}
+              </button>
+            ))}
+          </div>
+          {props.foot && <p class="lvfoot">{props.foot}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export const pad = (n: number) => String(n).padStart(2, '0');
+export const WEEK = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
+export const dayText = (d: string) => `${day(d)} ${Number(d.slice(0, 4)) + 543}`;
+
+/** A date row: opens a month grid (the app has no other date picker; the browser's own is not used). */
+export function DatePick(props: { label: string; value: string; onPick: (d: string) => void; up?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [yr, setYr] = useState(Number(props.value.slice(0, 4)));
+  const [mo, setMo] = useState(Number(props.value.slice(5, 7)) - 1);
+  const box = useRef<HTMLDivElement>(null);
+  useOutsideClose(open, () => setOpen(false), box);
+  const flip = useUp(open, box);
+  const lead = new Date(Date.UTC(yr, mo, 1)).getUTCDay();
+  const count = new Date(Date.UTC(yr, mo + 1, 0)).getUTCDate();
+  const move = (by: number) => {
+    const d = new Date(Date.UTC(yr, mo + by, 1));
+    setYr(d.getUTCFullYear());
+    setMo(d.getUTCMonth());
+  };
+  return (
+    <div class="lvpick" ref={box}>
+      <button
+        type="button"
+        class="lvdd"
+        aria-label={props.label}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => {
+          setYr(Number(props.value.slice(0, 4)));
+          setMo(Number(props.value.slice(5, 7)) - 1);
+          setOpen(!open);
+        }}
+      >
+        <b>{dayText(props.value)}</b>
+        <Icon name="calendar" />
+      </button>
+      {open && (
+        <div
+          class={props.up || flip ? 'lvpop lvcal up' : 'lvpop lvcal'}
+          role="dialog"
+          aria-label={`เลือก${props.label}`}
+        >
+          <div class="lvcalh">
+            <button type="button" class="lvx" aria-label="เดือนก่อน" onClick={() => move(-1)}>
+              <Icon name="back" />
+            </button>
+            <b>
+              {MONTHS[mo]} {yr + 543}
+            </b>
+            <button type="button" class="lvx" aria-label="เดือนถัดไป" onClick={() => move(1)}>
+              <Icon name="chev" />
+            </button>
+          </div>
+          <div class="lvgridc">
+            {WEEK.map((w) => (
+              <i key={w}>{w}</i>
+            ))}
+            {Array.from({ length: lead }, (_, k) => (
+              <span key={`b${k}`} />
+            ))}
+            {Array.from({ length: count }, (_, k) => {
+              const iso = `${yr}-${pad(mo + 1)}-${pad(k + 1)}`;
+              const wk = (lead + k) % 7 === 0 || (lead + k) % 7 === 6;
+              return (
+                <button
+                  type="button"
+                  key={iso}
+                  class={`${iso === props.value ? 'on' : ''}${wk ? ' wk' : ''}`}
+                  aria-pressed={iso === props.value}
+                  aria-label={dayText(iso)}
+                  onClick={() => {
+                    props.onPick(iso);
+                    setOpen(false);
+                  }}
+                >
+                  {k + 1}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Send a leave action and say what came of it: the button shows `busy` and is shut until the Worker answers, a new
+ * state means it worked (`done` text goes to the app's toast), an error shows its own toast (see `LeaveForms`).
+ */
+export function useAct(house: HouseSession) {
+  const [busy, setBusy] = useState(false);
+  const wait = useRef<{ text: string; then?: () => void } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const st = house.lv.value;
+  const err = house.lvError.value;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) return;
+    const w = wait.current;
+    if (!w) return;
+    wait.current = null;
+    clearTimeout(timer.current);
+    setBusy(false);
+    toast(w.text);
+    w.then?.();
+  }, [st]);
+  useEffect(() => {
+    if (first.current) return;
+    if (!wait.current) return;
+    wait.current = null;
+    clearTimeout(timer.current);
+    setBusy(false);
+  }, [err]);
+  useEffect(() => {
+    first.current = false;
+    return () => clearTimeout(timer.current);
+  }, []);
+  const act = (action: LvAction, done: string, then?: () => void) => {
+    if (wait.current) return;
+    wait.current = { text: done, then };
+    setBusy(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      if (!wait.current) return;
+      wait.current = null;
+      setBusy(false);
+      toast('ยังไม่ได้รับคำตอบจากบ้าน ลองใหม่อีกครั้ง', 3500);
+    }, 10000);
+    house.send({ t: 'lv', action });
+  };
+  return { busy, act };
+}
+export const SLOTS = Array.from({ length: 21 }, (_, k) => `${pad(8 + Math.floor(k / 2))}:${k % 2 ? '30' : '00'}`);
+
+/** One row of a settings card: a label, an optional line under it, and the value at the end. */
+export function Row(props: { label: string; hint?: string; icon?: string; children: ComponentChildren }) {
+  return (
+    <div class={`lvrow${props.icon ? ' withic' : ''}`}>
+      {props.icon && (
+        <span class="lvic">
+          <Icon name={props.icon} />
+        </span>
+      )}
+      <span class="lvl">
+        <b>{props.label}</b>
+        {props.hint && <small>{props.hint}</small>}
+      </span>
+      <div class="lvv">{props.children}</div>
+    </div>
+  );
+}
+
+export function Stepper(props: {
+  label: string;
+  value: number;
+  min?: number;
+  max: number;
+  onChange: (n: number) => void;
+  show?: (n: number) => string;
+}) {
+  return (
+    <div class="lvstep2">
+      <button
+        type="button"
+        aria-label={`ลด${props.label}`}
+        disabled={props.value <= (props.min ?? 0)}
+        onClick={() => props.onChange(props.value - 1)}
+      >
+        −
+      </button>
+      <output>{props.show ? props.show(props.value) : props.value}</output>
+      <button
+        type="button"
+        aria-label={`เพิ่ม${props.label}`}
+        disabled={props.value >= props.max}
+        onClick={() => props.onChange(props.value + 1)}
+      >
+        +
+      </button>
+    </div>
+  );
+}
+
+export function Card2(props: { title?: string; children: ComponentChildren }) {
+  return (
+    <section class="nsgrp">
+      {props.title && <h6>{props.title}</h6>}
+      <div class="nscard">{props.children}</div>
+    </section>
+  );
+}
+
+/** A switch row in the house settings style. */
+export function Switch(props: { label: string; hint: string; on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label class="nsrow">
+      <span class="bp-t">
+        <b>{props.label}</b>
+        <small>{props.hint}</small>
+      </span>
+      <input
+        type="checkbox"
+        class="tg"
+        aria-label={props.label}
+        checked={props.on}
+        onChange={(e) => props.onChange((e.target as HTMLInputElement).checked)}
+      />
+    </label>
+  );
+}

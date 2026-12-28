@@ -67,3 +67,35 @@ test('the owner turns the leave form on, a member asks, the owner approves and t
   await expect(b.locator('.lvcard.ok')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('the owner imports holidays from a CSV, sets the year start and opens who is away', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a } = await twoInHouse(browser, errors, 'บ้านวันหยุด');
+  await openLeave(a);
+  await a.getByRole('tab', { name: 'กฎวันลา' }).click();
+  await a.getByRole('button', { name: /วันหยุดบริษัท/ }).click();
+  await expect(a.getByText('ยังไม่มีวันหยุด')).toBeVisible();
+  await a.getByRole('button', { name: /นำเข้าจาก CSV/ }).click();
+  await expect(a.locator('.lvcode')).toContainText('2027-01-01,วันขึ้นปีใหม่');
+  // a heading row, a Gregorian row, a Buddhist row, one nobody can read and a day twice
+  const csv = 'วันที่,ชื่อ\n2027-01-01,วันขึ้นปีใหม่\n13/04/2570,วันสงกรานต์\nเมษา,ผิด\n2027-01-01,ซ้ำ\n';
+  await a.locator('input[type=file]').setInputFiles({ name: 'h.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await expect(a.getByRole('status').filter({ hasText: 'จะเพิ่ม 2 วัน' })).toBeVisible();
+  await a.getByRole('button', { name: 'นำเข้า 2 วัน' }).click();
+  await expect(a.locator('.toast', { hasText: 'นำเข้าวันหยุดแล้ว 2 วัน' })).toBeVisible();
+  await expect(a.getByText('วันสงกรานต์')).toBeVisible();
+  await a.getByRole('button', { name: 'กฎวันลา' }).click();
+
+  // the year start and the carry over
+  await a.getByRole('button', { name: /ปีเริ่มนับ/ }).click();
+  await a.getByRole('button', { name: /1 ตุลาคม/ }).click();
+  await a.getByRole('checkbox', { name: 'ยกไปรอบหน้า' }).check();
+  await a.getByRole('button', { name: 'บันทึก', exact: true }).click();
+  await expect(a.locator('.toast', { hasText: 'บันทึกปีเริ่มนับแล้ว' })).toBeVisible();
+
+  // who is away: the owner sees the page, with no reason on it
+  await a.getByRole('tab', { name: 'ใครลาบ้าง' }).click();
+  await expect(a.getByText('คุณเห็นทุกคนในบ้าน')).toBeVisible();
+  await expect(a.getByText('เดือนนี้ไม่มีใครลา')).toBeVisible();
+  expect(errors).toEqual([]);
+});

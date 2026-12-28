@@ -703,6 +703,7 @@ export class LeaveForms {
       return this.err(ws, 'lv_range');
     const rows = this.visibleOk(uid, a.from, a.to);
     const today = this.period(this.h.today());
+    const all = this.h.perms(uid).has('leave.all');
     const types = this.types();
     const by = new Map<string, LvAway>();
     for (const r of rows) {
@@ -720,11 +721,14 @@ export class LeaveForms {
           name: this.h.member(r.uid)?.name ?? 'อดีตสมาชิก',
           ...(team ? { team } : {}),
           items: [],
+          // balances are for those who see everyone; an approver sees them only for the types of what they see
           bal: Object.fromEntries(
-            types.map((t) => [
-              t.id,
-              { total: t.days * LV_DAY_MINS + this.extra(r.uid, t, today), used: spent[t.id]?.used ?? 0 },
-            ]),
+            types
+              .filter((t) => all || rows.some((x) => x.uid === r.uid && x.type === t.id))
+              .map((t) => [
+                t.id,
+                { total: t.days * LV_DAY_MINS + this.extra(r.uid, t, today), used: spent[t.id]?.used ?? 0 },
+              ]),
           ),
         };
         by.set(r.uid, p);
@@ -851,6 +855,18 @@ export class LeaveForms {
     const spent = this.used(uid, period)[type.id];
     if ((spent?.used ?? 0) + (spent?.wait ?? 0) + mins > type.days * LV_DAY_MINS + this.extra(uid, type, period))
       return this.err(ws, 'lv_balance');
+    // days carried into the next period are spent there; filing here must not leave that period overdrawn
+    const carry = Number(this.kv('lv:carry'));
+    if (carry > 0) {
+      const next = this.used(uid, period + 1)[type.id];
+      const left =
+        type.days * LV_DAY_MINS + this.adjMins(uid, type.id, period) - (spent?.used ?? 0) - (spent?.wait ?? 0) - mins;
+      const allow =
+        type.days * LV_DAY_MINS +
+        this.adjMins(uid, type.id, period + 1) +
+        Math.max(0, Math.min(left, carry * LV_DAY_MINS));
+      if ((next?.used ?? 0) + (next?.wait ?? 0) > allow) return this.err(ws, 'lv_balance');
+    }
 
     const auto = type.mode === 'auto';
     let approvers: string[][] = [];

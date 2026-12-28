@@ -2158,5 +2158,18 @@
       "Keep a private house journal",
       "Follow your own progress privately, send a friend a thank-you and choose one of your earned badges to display beside your name."
     ]
+  },
+  {
+    "id": "leave-phase2",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ลางานครบขึ้น: วันหยุดบริษัท ปีเริ่มนับ และดูว่าใครลา",
+      "ผู้ดูแลตั้งวันหยุด (พิมพ์หรือนำเข้า CSV) เลือกปีเริ่มนับ ยกวันลาไปรอบหน้า ปรับวันลารายคนพร้อมเหตุผล และส่งออก CSV ได้ มีแท็บ ใครลาบ้าง ไม่แสดงเหตุผล วันหยุดไม่นับเป็นวันลา"
+    ],
+    "en": [
+      "Leave gets more complete: holidays, year start and who is away",
+      "Managers can set holidays (typed or imported from CSV), choose the year start, carry days over, adjust one person's days with a reason and export a CSV. A new Who is away tab never shows reasons. Holidays are not counted as leave days."
+    ]
   }
 ]
