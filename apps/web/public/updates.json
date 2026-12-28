@@ -1,15 +1,15 @@
 [
   {
-    "id": "pack-trees",
+    "id": "my-account-window",
     "day": null,
-    "kind": "new",
+    "kind": "improved",
     "th": [
-      "ต้นไม้ชุดใหม่หลายสิบแบบในแผงแต่งบ้าน",
-      "ต้นไม้โอ๊ก เบิร์ช สน และต้นผลไม้ ปลูกแล้วโตทีละวัน หรือเลือกขนาดเองได้ พร้อมต้นไม้ป่า ต้นปาล์ม และต้นไม้แห้งให้วางตกแต่งอีกกว่าร้อยแบบ"
+      "เมนูที่รูปและชื่อ กับหน้าต่าง \"บัญชีของฉัน\"",
+      "กดรูปและชื่อที่หน้าแรกเพื่อเปิดเมนู โปรไฟล์ บัญชีของฉัน ออกจากระบบ ในบัญชีของฉันดูและผูกเพิ่มหรือยกเลิกบัญชีที่ผูกไว้ ดูวิธีเปลี่ยนอีเมล และลงชื่อออกทุกอุปกรณ์"
     ],
     "en": [
-      "Dozens of new trees in the decorate panel",
-      "Oak, birch, pine and fruit trees grow a stage a day, or pick a size yourself. Over a hundred more forest trees, palms and bare trees are there to place."
+      "A menu on your picture and name, and a My account window",
+      "Tap your picture and name on the home page for a menu: Profile, My account, Sign out. My account shows the accounts you linked, lets you link or unlink them, explains how to change your email, and signs out every device."
     ]
   },
   {
@@ -23,6 +23,19 @@
     "en": [
       "Chat pictures and files notify in words, and each new message alerts",
       "A picture or file sent to a chat room now notifies people who are away, saying Sent a picture or Sent a file instead of the file name. The next message in the same chat alerts again instead of swapping silently."
+    ]
+  },
+  {
+    "id": "pack-trees",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ต้นไม้ชุดใหม่หลายสิบแบบในแผงแต่งบ้าน",
+      "ต้นไม้โอ๊ก เบิร์ช สน และต้นผลไม้ ปลูกแล้วโตทีละวัน หรือเลือกขนาดเองได้ พร้อมต้นไม้ป่า ต้นปาล์ม และต้นไม้แห้งให้วางตกแต่งอีกกว่าร้อยแบบ"
+    ],
+    "en": [
+      "Dozens of new trees in the decorate panel",
+      "Oak, birch, pine and fruit trees grow a stage a day, or pick a size yourself. Over a hundred more forest trees, palms and bare trees are there to place."
     ]
   },
   {
