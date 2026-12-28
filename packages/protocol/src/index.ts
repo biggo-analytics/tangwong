@@ -1,5 +1,5 @@
 import { GhActionSchema, type GhChatCard, type GhMeet, type GhState } from './gh-chat';
-import { LvActionSchema, type LvCard, type LvNotice, type LvState } from './leave';
+import { LvActionSchema, type LvAway, type LvCard, type LvNotice, type LvState } from './leave';
 import { SocialActionSchema, type SocialView } from './social';
 
 export * from './leave';
@@ -1861,6 +1861,10 @@ export type SpaceServerMsg =
   | { v: 1; t: 'lv.badge'; on: boolean; wait: number; news: number }
   | { v: 1; t: 'lv.notices'; items: LvNotice[]; unread: number }
   | { v: 1; t: 'lv.card'; msg: ChatMsg }
+  | { v: 1; t: 'lv.away'; from: string; to: string; rows: LvAway[] }
+  | { v: 1; t: 'lv.csv'; name: string; text: string }
+  /** The first rows of a CSV, one value per column in `LV_CSV_COLS` order, for the preview. */
+  | { v: 1; t: 'lv.csvpeek'; period: number; type?: number; uid?: string; rows: string[][] }
   | { v: 1; t: 'gh.card'; msg: ChatMsg }
   | { v: 1; t: 'gh.meet'; meet: GhMeet }
   | { v: 1; t: 'feed.notice'; zone: string; ref: string; title: string; url?: string }

@@ -556,6 +556,402 @@ li.lvroomcard.wait {
   color: var(--ink-2);
   font-size: 12.5px;
 }
+
+/* phase 2: year start, holidays, adjustments, CSV, who is away */
+.lvback {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 6px;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.lvback svg {
+  width: 16px;
+  height: 16px;
+}
+.lvopt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lvopt:last-child {
+  border-bottom: 0;
+}
+.lvopt .lvl {
+  flex: 1;
+  min-width: 0;
+}
+.lvopt .lvl b {
+  display: block;
+  font-size: 14px;
+}
+.lvopt .lvl small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.lvopt svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--ink-2);
+}
+.lvopt[aria-pressed="true"] svg {
+  color: var(--accent);
+}
+.lvcnt {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.lvdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+.lvdays i {
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--line);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-style: normal;
+}
+.lvmon {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 0;
+}
+.lvmon button {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: none;
+  color: var(--ink);
+  font-size: 18px;
+  cursor: pointer;
+}
+.lvscroll {
+  max-height: 260px;
+  overflow: auto;
+}
+.lvtable2 {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.lvtable2 th,
+.lvtable2 td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.lvtable2 td.bad {
+  color: var(--chili, #c0392b);
+}
+.lvrow > .lvsmall {
+  margin-left: auto;
+}
+.lvcode {
+  margin: 6px 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--line);
+  color: var(--ink);
+  font:
+    12.5px / 1.5 ui-monospace,
+    monospace;
+  white-space: pre;
+  overflow-x: auto;
+}
+.lvav {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+}
+.lvhol {
+  justify-content: flex-start;
+}
+.lvhol .lvl {
+  flex: 1;
+}
+.lvd {
+  flex: none;
+  width: 54px;
+  text-align: center;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--accent);
+}
+.lvd small {
+  display: block;
+  font-weight: 500;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+.lvopt .lvcnt {
+  color: var(--ink);
+  font-family: var(--f-display);
+  font-size: 15px;
+  font-weight: 700;
+}
+.lvbal .lvbc {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card, var(--bg));
+  padding: 10px 4px;
+}
+.lvbal .lvbc b {
+  font-family: var(--f-display);
+  font-size: 20px;
+}
+.lvtxt:focus-visible,
+#root .lvtxt:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.lvp2 .nscard {
+  border: 1px solid var(--line);
+  background: var(--card, var(--card-2));
+}
+.lvrow:focus-within {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  border-radius: 12px;
+}
+.lvp2 .nsgrp + .nsgrp {
+  margin-top: 0;
+}
+.lvdays i.t0 {
+  background: var(--leaf-soft);
+  color: var(--leaf);
+}
+.lvdays i.t1 {
+  background: var(--chili-soft);
+  color: var(--chili);
+}
+.lvdays i.t2 {
+  background: var(--lav);
+  color: #9c85ee;
+}
+
+/* phase 2 pages: the mockup's spacing and segmented choice; switches keep the app's green */
+.lvtabs {
+  flex-wrap: nowrap;
+}
+.lvp2 {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 12px;
+}
+.lvp2 .nscard {
+  border-radius: 14px;
+}
+.lvp2 .lvseg button[aria-pressed="true"] {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: none;
+}
+.lvback svg {
+  transform: rotate(180deg);
+}
+.lvtable2 td.ok {
+  color: var(--leaf, #2db563);
+  font-weight: 600;
+}
+.lvtable2 td.dup {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.lvtable2 td.bad {
+  color: var(--chili, #e5484d);
+  font-weight: 600;
+}
+.tabs.lvtabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+/* a soft edge where more tabs wait to be scrolled to (set from LeaveForms) */
+.lvtabbar {
+  position: relative;
+}
+.lvtabbar::before,
+.lvtabbar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 26px;
+  border-radius: 12px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+.lvtabbar::before {
+  left: 0;
+  background: linear-gradient(to right, var(--card-2), transparent);
+}
+.lvtabbar::after {
+  right: 0;
+  background: linear-gradient(to left, var(--card-2), transparent);
+}
+.lvtabbar[data-l]::before,
+.lvtabbar[data-r]::after {
+  opacity: 1;
+}
+/* phase 2 pages, as the mockup draws them */
+.lvp2 .lvmon {
+  margin: 2px 0;
+}
+.lvp2 .lvmon button {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--card);
+}
+.lvp2 .lvmon b {
+  font: 600 15px var(--f-display, inherit);
+}
+.lvp2 .lvdays {
+  gap: 3px;
+  margin-top: 4px;
+}
+.lvp2 .lvdays i {
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+.lvp2 .lvstep2 {
+  flex: none;
+}
+.lvp2 .lvstep2 button {
+  flex: none;
+}
+.lvp2 .lvstep2 output {
+  min-width: 48px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.lvp2 .lvseg {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 4px;
+  padding: 4px;
+}
+.lvp2 .lvseg button {
+  flex: none;
+  padding: 7px 11px;
+  font-size: 13px;
+}
+.lvtag {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--card-2);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lvpeek {
+  overflow-x: auto;
+}
+.lvpeek .lvtable2 th,
+.lvpeek .lvtable2 td {
+  white-space: nowrap;
+}
+.lvp2 .lvbal {
+  gap: 8px;
+  padding: 0;
+}
+.lvp2 .lvbal .lvbc {
+  padding: 10px 4px;
+  border-radius: 14px;
+}
+.lvp2 .lvbal .lvbc b {
+  display: block;
+  font-size: 20px;
+  line-height: 1.45;
+}
+.lvp2 .lvbal .lvbc b span {
+  font-size: 12px;
+  font-weight: 600;
+}
+.lvp2 .lvbal .lvbc small {
+  display: block;
+  border-top: 1px solid var(--line);
+}
+/* the export page: a label in bold, its value in grey at the end, the whole row opens the list */
+.lvkv .lvrow.withic {
+  display: flex;
+  position: relative;
+  gap: 12px;
+  min-height: 50px;
+  padding: 8px 14px;
+}
+.lvkv .lvrow.withic .lvl {
+  flex: 1;
+}
+.lvkv .lvrow.withic .lvl b {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.lvkv .lvrow.withic .lvv {
+  flex: none;
+  max-width: 55%;
+}
+.lvkv .lvpick {
+  position: static;
+}
+.lvkv .lvdd {
+  padding: 0;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.lvkv .lvdd b {
+  font-weight: 400;
+}
+.lvkv .lvdd svg {
+  display: none;
+}
+.lvkv .lvdd::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.lvkv .lvrow.withic .lvpop {
+  left: auto;
+  right: 0;
+}
 /* WebKit can keep the old grid centre when a tab makes the leave dialog taller after it opened, pushing the bottom
    (and the save button) off the screen with no way to scroll to it. Centre with flex instead, like phone sheets do. */
 @media (min-width: 641px) {
