@@ -434,6 +434,24 @@ describe('Brave', () => {
     expect(pushMuted(house)).toBe(4);
   });
 
+  it('does not pretend to save a choice when the device is only missing for now (the house may still push)', async () => {
+    const house = freshHouse();
+    spyApi();
+    browser();
+    await turnOnPush(house);
+    // the service worker did not answer in time: no device is seen, but the house has one
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { ready: new Promise(() => undefined) },
+    });
+    vi.useFakeTimers();
+    const saving = setPushMuted(house, 4).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(6100);
+    expect(await saving).toBeInstanceOf(PushError);
+    vi.useRealTimers();
+    expect(pushMuted(house)).toBe(0);
+  });
+
   it('says it once in the switch, as a note, before anything is tried', async () => {
     asBrave();
     const house = freshHouse();

@@ -38,6 +38,12 @@ export function pushHouses(): string[] {
   return Array.isArray(saved) ? saved.filter((h): h is string => typeof h === 'string') : [];
 }
 export const pushAsked = (house: string) => pushHouses().includes(house);
+/** Houses turned on here with no push service behind them: only the page's own notices, nothing for the house to mute. */
+const localOnly = (house: string) => storeGet<string[]>(`${KEY}-local`, []).includes?.(house) === true;
+function setLocalOnly(house: string, on: boolean) {
+  const rest = storeGet<string[]>(`${KEY}-local`, []).filter((h) => h !== house);
+  storeSet(`${KEY}-local`, on ? [...rest, house] : rest);
+}
 function setAsked(house: string, on: boolean) {
   const rest = pushHouses().filter((h) => h !== house);
   storeSet(KEY, on ? [...rest, house] : rest);
@@ -144,8 +150,11 @@ async function device(): Promise<{ endpoint: string; json: { endpoint: string };
 export async function setPushMuted(house: string, muted: number) {
   const sub = await device();
   if (!pushAsked(house)) throw new PushError(CANNOT);
-  // turned on here but with no push service (Brave): the page's own notices still read the choice, the house has no device
   if (!sub) {
+    // only where it is known that this house has no device (turned on here with no push service, as in Brave): the
+    // page's own notices read the choice. Anywhere else (a slow service worker, the Android app) the house may still
+    // push, so say it was not saved and let the switch roll back.
+    if (!localOnly(house)) throw new PushError(CANNOT);
     storeSet(`${KEY}-muted-${house}`, muted);
     return;
   }
@@ -172,9 +181,11 @@ export async function turnOnPush(house: string): Promise<void> {
   } catch (e) {
     // allowed, but no push service to reach this device while the page is closed: notices while it is open still work
     setAsked(house, true);
+    setLocalOnly(house, true);
     throw e;
   }
   await register(house, sub!);
+  setLocalOnly(house, false);
   setAsked(house, true);
 }
 
@@ -183,6 +194,7 @@ export async function turnOffPush(house: string): Promise<void> {
   const d = await device().catch(() => null);
   if (d) await api.pushOff(house, d.endpoint);
   setAsked(house, false);
+  setLocalOnly(house, false);
   if (d?.sub && pushHouses().length === 0) await d.sub.unsubscribe().catch(() => false);
 }
 
