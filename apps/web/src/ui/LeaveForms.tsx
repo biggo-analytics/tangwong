@@ -199,6 +199,7 @@ function RequestForm({ house, st, goto }: { house: HouseSession; st: LvState; go
         <Field label={hours ? 'วันที่' : 'เริ่ม'}>
           <input
             class="lvin"
+            aria-label={hours ? 'วันที่' : 'เริ่ม'}
             type="date"
             value={from}
             onInput={(e) => {
@@ -212,6 +213,7 @@ function RequestForm({ house, st, goto }: { house: HouseSession; st: LvState; go
           <Field label="ถึง">
             <input
               class="lvin"
+              aria-label="ถึง"
               type="date"
               value={to}
               min={from}
@@ -236,6 +238,7 @@ function RequestForm({ house, st, goto }: { house: HouseSession; st: LvState; go
             <Field label="ตั้งแต่">
               <input
                 class="lvin"
+                aria-label="ตั้งแต่เวลา"
                 type="time"
                 step="1800"
                 value={t1}
@@ -245,6 +248,7 @@ function RequestForm({ house, st, goto }: { house: HouseSession; st: LvState; go
             <Field label="ถึง">
               <input
                 class="lvin"
+                aria-label="ถึงเวลา"
                 type="time"
                 step="1800"
                 value={t2}
@@ -256,6 +260,7 @@ function RequestForm({ house, st, goto }: { house: HouseSession; st: LvState; go
         <Field label="เหตุผล">
           <input
             class="lvin"
+            aria-label="เหตุผล"
             value={why}
             maxLength={300}
             placeholder="เช่น กลับบ้านต่างจังหวัด"
@@ -371,6 +376,7 @@ function Inbox({ house, st }: { house: HouseSession; st: LvState }) {
               <div class="lvrefuse">
                 <input
                   class="lvin"
+                  aria-label="เหตุผลที่ไม่อนุมัติ"
                   value={note}
                   maxLength={300}
                   placeholder="เหตุผลที่ไม่อนุมัติ (ไม่ใส่ก็ได้)"
@@ -455,6 +461,7 @@ function Rules({ house, st }: { house: HouseSession; st: LvState }) {
             <Field label="ชื่อประเภท">
               <input
                 class="lvin"
+                aria-label="ชื่อประเภท"
                 value={x.name}
                 maxLength={30}
                 onInput={(e) => edit(i, { name: (e.target as HTMLInputElement).value })}
@@ -463,6 +470,7 @@ function Rules({ house, st }: { house: HouseSession; st: LvState }) {
             <Field label="วันต่อปี">
               <input
                 class="lvin"
+                aria-label="วันต่อปี"
                 type="number"
                 min="0"
                 max="366"
@@ -475,6 +483,7 @@ function Rules({ house, st }: { house: HouseSession; st: LvState }) {
             <Field label="ขอล่วงหน้า (วัน)">
               <input
                 class="lvin"
+                aria-label="ขอล่วงหน้า (วัน)"
                 type="number"
                 min="0"
                 max="60"
@@ -532,6 +541,7 @@ function TeamEditor(props: { house: HouseSession; group?: LvGroup; members: Memb
       <Field label="ชื่อทีม">
         <input
           class="lvin"
+          aria-label="ชื่อทีม"
           value={name}
           maxLength={30}
           placeholder="เช่น ดีไซน์ พัฒนา"
