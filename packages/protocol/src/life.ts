@@ -14,7 +14,7 @@ export const PARTY_WAIT_MS = 2_000;
 export const MAX_PRODUCE = 99;
 /** The arcade cabinet's round (ms) and the most points one round can plausibly give (the house cannot watch the round, so it caps). */
 export const ARCADE_MS = 20_000;
-export const ARCADE_MAX = 300;
+export const ARCADE_MAX = 100;
 export type Crop = (typeof CROPS)[number];
 export type Weather = (typeof WEATHERS)[number];
 export type Festival = (typeof FESTIVALS)[number];
