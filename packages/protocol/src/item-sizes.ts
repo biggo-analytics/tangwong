@@ -22,7 +22,7 @@ export interface ItemSize {
   grow?: true;
 }
 
-export const ITEM_SIZES: Readonly<Record<string, ItemSize>> = {
+const BASE_SIZES: Record<string, ItemSize> = {
   amp: { w: 16, h: 21, k: 's' },
   'amphora-green': { w: 20, h: 18, k: 's' },
   'amphora-orange': { w: 20, h: 18, k: 's' },
@@ -1981,6 +1981,30 @@ export const ITEM_SIZES: Readonly<Record<string, ItemSize>> = {
   'yoga-mat-orange': { w: 32, h: 15, k: 'f' },
   'yoga-mat-orange-v': { w: 16, h: 31, k: 'f' },
 };
+
+/**
+ * The pieces of the Modern Farm and Modern Exteriors packs are not written out above: there are thousands. The house server
+ * adds them all at start (pack-sizes.ts); the web client adds a group when it loads that group's list (apps/web/src/art/decor.ts),
+ * so the player bundle never carries them. Compact rows: id -> [w, h, flags], flags s (stands, its foot blocks), f (flat on the
+ * floor), n (stands but blocks nothing).
+ */
+export function registerItemSizes(rows: Readonly<Record<string, readonly (string | number)[]>>): void {
+  for (const [id, row] of Object.entries(rows)) {
+    const [w, h, fl] = row as [number, number, string];
+    ITEM_SIZES[id] = fl === 'f' ? { w, h, k: 'f' } : fl === 'n' ? { w, h, k: 's', feet: [] } : { w, h, k: 's' };
+  }
+}
+export const ITEM_SIZES: Record<string, ItemSize> = BASE_SIZES;
+/** The trees that grow, by kind (`tree-<kind>`, and `tree-<kind>-sized`); sizes of stage 1..4. Added like registerItemSizes. */
+export function registerGrowKinds(
+  kinds: readonly { id: string; sizes: readonly (readonly [number, number])[] }[],
+): void {
+  for (const { id, sizes } of kinds) {
+    const [w, h] = sizes[sizes.length - 1]!;
+    ITEM_SIZES[`tree-${id}`] = { w, h, k: 's', grow: true };
+    ITEM_SIZES[`tree-${id}-sized`] = { w, h, k: 's', turns: sizes.slice(0, -1), grow: true };
+  }
+}
 
 /** What the server assumes of an item it does not know (a piece from an older or newer catalog): a small standing thing. */
 const UNKNOWN: ItemSize = { w: 16, h: 16, k: 's' };
