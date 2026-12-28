@@ -31,12 +31,12 @@ describe('growStage', () => {
 describe('growing items', () => {
   it('take the size of their stage and keep a small trunk solid', () => {
     const d = DECOR_BY_ID.get('tree-round')!;
-    expect(d.grow).toBe('round');
-    expect(decorAs(d, 0, 0)).toMatchObject({ w: 29, h: 37, stage: 1 });
-    expect(decorAs(d, 0, 3 * DAY_MS)).toMatchObject({ w: 72, h: 79, stage: 4 });
+    expect(d.grow).toBe('oak-green');
+    expect(decorAs(d, 0, 0)).toMatchObject({ w: 62, h: 65, stage: 1 });
+    expect(decorAs(d, 0, 3 * DAY_MS)).toMatchObject({ w: 114, h: 130, stage: 4 });
     expect(decorAs(d, 0, 0)).toBe(decorAs(d, 5, 5));
-    expect(decorSolid(decorAs(d, 0, 3 * DAY_MS), 100, 200)).toEqual([130, 196, 12, 4]);
-    expect(decorAs(DECOR_BY_ID.get('tree-pine')!, undefined, 0)).toMatchObject({ w: 45, h: 63 });
+    expect(decorSolid(decorAs(d, 0, 3 * DAY_MS), 100, 200)).toEqual([151, 196, 12, 4]);
+    expect(decorAs(DECOR_BY_ID.get('tree-pine')!, undefined, 0)).toMatchObject({ w: 66, h: 94 });
   });
 });
 
@@ -79,13 +79,13 @@ describe('decorLoaded (may a drawn piece be kept, or did its picture draw nothin
   });
   it('follows the picture file of a tree at its stage', () => {
     const tree = decorAs(DECOR_BY_ID.get('tree-round')!, 0, 0);
-    const im = treeImage('round', 1);
+    const im = treeImage('oak-green', 1);
     expect(decorLoaded(tree)).toBe(im.complete && !!im.naturalWidth);
     // (nothing loads a picture in the unit tests: a tree is not ready here)
     Object.defineProperty(im, 'complete', { value: false, configurable: true });
     expect(decorLoaded(tree)).toBe(false);
     Object.defineProperty(im, 'complete', { value: true, configurable: true });
-    Object.defineProperty(im, 'naturalWidth', { value: 29, configurable: true });
+    Object.defineProperty(im, 'naturalWidth', { value: 62, configurable: true });
     expect(decorLoaded(tree)).toBe(true);
   });
 });

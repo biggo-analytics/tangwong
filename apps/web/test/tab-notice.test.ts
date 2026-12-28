@@ -1,6 +1,6 @@
 import { PUSH_MUTE } from '@tangwong/protocol';
 import { describe, expect, it } from 'vitest';
-import { type HeardChat, type NoticeState, tabNotice } from '../src/lib/tab-notice';
+import { callTag, type HeardCall, type HeardChat, type NoticeState, tabNotice } from '../src/lib/tab-notice';
 
 const house = { id: 'abc', name: 'บ้านเรา' };
 const away: NoticeState = { focused: false, permission: 'granted', on: true, muted: 0, quiet: false };
@@ -70,5 +70,42 @@ describe('tab notice', () => {
   it('shows no names or text when previews are off', () => {
     const got = tabNotice(house, dm, { ...away, muted: PUSH_MUTE.preview });
     expect([got?.title, got?.body]).toEqual(['ตั้งวง', 'มีการแจ้งเตือนใหม่']);
+  });
+});
+
+describe('a call, a knock or an invitation', () => {
+  const house = { id: 'abc', name: 'บ้านก๊วน' };
+  const state = { focused: false, permission: 'granted' as const, on: true, muted: 0, quiet: false };
+  const call = (what: HeardCall['what']): HeardCall => ({ kind: 'call', what, uid: 'u1', name: 'ตุ่น' });
+
+  it('says who and what, and keeps a waiting call apart from invitations', () => {
+    expect(tabNotice(house, call('talk'), state)).toEqual({
+      title: 'ตุ่น · โทรหาคุณ',
+      body: 'ชวนคุยส่วนตัว ที่ บ้านก๊วน แตะเพื่อรับสาย',
+      tag: 'abc:c:u1',
+      url: '/h/abc',
+      waits: true,
+    });
+    for (const what of ['poke', 'knock', 'room-knock', 'meet-knock'] as const)
+      expect(tabNotice(house, call(what), state)).toMatchObject({ tag: 'abc:c:u1', waits: true });
+    const missed = tabNotice(house, call('missed'), state);
+    expect(missed?.title).toBe('สายที่ไม่ได้รับจากตุ่น');
+    expect(missed?.waits).toBeUndefined();
+    for (const what of ['game', 'group'] as const) {
+      expect(tabNotice(house, call(what), state)).toMatchObject({ tag: 'abc:i:u1' });
+      expect(callTag('abc', what, 'u1')).toBe('abc:i:u1');
+    }
+    expect(callTag('abc', 'talk', 'u1')).toBe('abc:c:u1');
+  });
+
+  it('has its own switch for calls and for invitations, and hides the name with the text', () => {
+    expect(tabNotice(house, call('talk'), { ...state, muted: PUSH_MUTE.calls })).toBeNull();
+    expect(tabNotice(house, call('game'), { ...state, muted: PUSH_MUTE.calls })).not.toBeNull();
+    expect(tabNotice(house, call('game'), { ...state, muted: PUSH_MUTE.invites })).toBeNull();
+    expect(tabNotice(house, call('talk'), { ...state, muted: PUSH_MUTE.preview })).toMatchObject({
+      title: 'ตั้งวง',
+      body: 'มีการแจ้งเตือนใหม่',
+    });
+    expect(tabNotice(house, call('talk'), { ...state, focused: true })).toBeNull();
   });
 });

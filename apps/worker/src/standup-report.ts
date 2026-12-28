@@ -1,6 +1,7 @@
 import {
   bangkokClock,
   dayKey,
+  type Item,
   type MeetChat,
   type MeetPerson,
   type Summary,
@@ -9,13 +10,16 @@ import {
   type WorkItem,
 } from '@tangwong/meeting';
 import { clipsInRound, type Highlight, highlightGroups, type RoundNote, reportRound } from './reports-rust';
+import { assist, type Selection } from './standup-ai';
 
 const date = (day: string) => `${thaiDay(day)} ${day.slice(0, 4)}`;
 const morning = (at: number) => bangkokClock(at) < '12:00';
 // Keep user-entered text on its own line, including pasted multi-line standup drafts.
 const plain = (value: string) => value.replace(/\s+/gu, ' ').trim();
 
-function taskLines(item: WorkItem, summary: Summary, evening: boolean, closed: boolean) {
+type Round = Pick<Summary, 'day' | 'startedAt' | 'endedAt' | 'turns' | 'blockers'>;
+
+function taskLines(item: WorkItem, summary: Round, evening: boolean, closed: boolean) {
   const time = item.dueTime ? ` ${item.dueTime} น.` : '';
   const due = item.due ? `กำหนดส่ง ${date(item.due)}${time}` : 'ยังไม่ระบุกำหนดส่ง';
   const title = `• ${item.incident ? 'เหตุขัดข้อง · ' : ''}${plain(item.title)} · ${due}`;
@@ -108,6 +112,30 @@ function candidates(speech: MeetChat[]) {
   return choices;
 }
 
+function grouped(speech: MeetChat[]) {
+  const groups = new Map<string, MeetChat[]>();
+  for (const clip of speech) {
+    const rows = groups.get(clip.uid) ?? [];
+    rows.push(clip);
+    groups.set(clip.uid, rows);
+  }
+  return groups;
+}
+
+/** Only call for an explicit preview. The service receives no display names or account identifiers. */
+export function assistDraft(service: Pick<Fetcher, 'fetch'> | undefined, speech: MeetChat[]) {
+  const rows = Array.from(grouped(speech), ([uid, clips]) => candidates(clips).map((clip) => ({ uid, ...clip })));
+  return assist(service, rows.flat());
+}
+
+const labels = {
+  work: 'สิ่งที่พูดถึง',
+  done: 'แจ้งว่าทำสำเร็จ',
+  pending: 'งานค้างหรือปัญหา',
+  next: 'แผนต่อไป',
+  help: 'ขอความช่วยเหลือ',
+};
+
 function highlights(picked: Highlight[]) {
   return picked.map(
     ({ at, text, topic }) =>
@@ -116,7 +144,13 @@ function highlights(picked: Highlight[]) {
 }
 
 /** Editable preview. The caller supplies work and speech from the configured meeting room only. */
-export function standupDraft(summary: Summary, updates: Update[], items: WorkItem[], speech: MeetChat[]) {
+export function standupDraft(
+  summary: Round,
+  updates: Update[],
+  items: WorkItem[],
+  speech: MeetChat[],
+  points?: Selection,
+) {
   const { day, startedAt, endedAt } = summary;
   const evening = !morning(startedAt);
   const endDate = dayKey(endedAt);
@@ -127,6 +161,8 @@ export function standupDraft(summary: Summary, updates: Update[], items: WorkIte
   if (items.length) {
     lines.push(`ปิดแล้ว ${count} งาน · ยังไม่ปิด ${items.length - count} งาน`);
   }
+
+  if (points?.size) lines.push('AI คัดประเด็นจากเสียง · ตรวจคำพูดกับผู้พูดอีกครั้ง สถานะปิดงานอ้างอิงจากรายการงาน');
 
   // Preserve turn order. Include people who wrote an update or own work even if they missed the meeting.
   const people = new Map<string, PersonReport>();
@@ -148,16 +184,25 @@ export function standupDraft(summary: Summary, updates: Update[], items: WorkIte
   let clips = 0;
   const selected = highlightGroups(Array.from(people.values(), (row) => candidates(row.speech)));
   let index = 0;
-  for (const row of people.values()) {
+  for (const [uid, row] of people) {
     const u = row.note?.latest;
-    const quotes = highlights(selected[index++]!);
+    const picked = selected[index++]!;
+    const evidence = points?.get(uid);
+    const quotes = evidence
+      ? [...evidence]
+          .sort((a, b) => a.at - b.at)
+          .map(
+            ({ at, text, kind, focus }) =>
+              `  ${labels[kind]} · จากเสียง ${bangkokClock(at)} น. · ${excerpt(text, focus ?? 0)}`,
+          )
+      : highlights(picked);
     if (!u && !row.blocker && !row.items.length && !quotes.length) continue;
     if (lines.length) lines.push('');
     lines.push(plain(row.name));
     if (quotes.length) {
       speakers++;
-      clips += quotes.length;
-      lines.push(...quotes);
+      clips += evidence ? new Set(evidence.map((p) => p.clip)).size : quotes.length;
+      if (!points) lines.push(...quotes);
     }
     if (u) {
       const stale = evening && row.note?.morning;
@@ -170,6 +215,35 @@ export function standupDraft(summary: Summary, updates: Update[], items: WorkIte
       if (u.blockers) lines.push(`  ${stale ? 'ปัญหาที่แจ้งช่วงเช้า' : 'ติดอยู่'} · ${plain(u.blockers)}`);
     } else if (row.blocker) lines.push(`ปัญหาที่แจ้งไว้ · ${plain(row.blocker)}`);
     for (const item of row.items) lines.push(...taskLines(item, summary, evening, confirmed.has(item)));
+    if (points && quotes.length) {
+      lines.push(...quotes);
+      if (!row.items.length) lines.push('  ผลที่แจ้งด้วยเสียงยังไม่ได้ตรวจยืนยัน');
+    }
   }
   return { header, text: lines.join('\n'), speakers, clips };
+}
+
+/** A general meeting has no Daily roster. Only include tasks created within the selected window.
+ * The checkbox is its current value, not a historical completion event. */
+export function meetingDraft(
+  startedAt: number,
+  endedAt: number,
+  speech: MeetChat[],
+  todos: Item[],
+  points?: Selection,
+) {
+  const day = dayKey(startedAt);
+  const round = { day, startedAt, endedAt, turns: [], blockers: [] };
+  const draft = standupDraft(round, [], [], speech, points);
+  const end = dayKey(endedAt);
+  const until = `${day === end ? '' : `${date(end)} `}${bangkokClock(endedAt)}`;
+  const header = `สรุปการประชุม · ${date(day)} · ${bangkokClock(startedAt)}–${until} น. (เวลาไทย)`;
+  const tasks = todos
+    .filter((t) => t.at >= startedAt && t.at < endedAt)
+    .map((t) => {
+      const owner = plain(t.who) || 'ยังไม่ระบุผู้รับผิดชอบ';
+      return `• ${owner} · ${plain(t.text)} · ${t.done ? 'ทำแล้ว' : 'ยังไม่เสร็จ'} · เพิ่มเมื่อ ${bangkokClock(t.at)} น.`;
+    });
+  const list = tasks.length ? ['งานที่เพิ่มในที่ประชุม (สถานะปัจจุบัน)', ...tasks].join('\n') : '';
+  return { ...draft, header, text: [list, draft.text].filter(Boolean).join('\n\n') };
 }
