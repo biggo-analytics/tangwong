@@ -423,9 +423,9 @@ export class HouseSession {
   /** The conversation on screen ('room:<id>' or 'dm:<uid>'), or null when none is; its messages count as read. */
   viewing: string | null = null;
   /** A private message came in that nobody is looking at: (sender name, text). */
-  onDm?: (name: string, text: string) => void;
+  onDm?: (name: string, text: string, msg: DmMsg) => void;
   /** A live message from someone else in the house chat (ch 0) or a room that nobody is looking at; `mention` when it names me. */
-  onRoomChat?: (info: { ch: number; mention: boolean }) => void;
+  onRoomChat?: (info: { ch: number; mention: boolean; msg: ChatMsg }) => void;
   readonly notes = signal<Note[]>([]);
   /** The comments of the notes whose thread was opened (by note id). */
   readonly threads = signal<Record<number, NoteComment[]>>({});
@@ -858,7 +858,7 @@ export class HouseSession {
   }
 
   /** A live chat message made a sound's worth of news unless it is mine or that room is open on a tab being looked at. */
-  private roomHeard(room: number, msg: { uid: string; text: string }) {
+  private roomHeard(room: number, msg: ChatMsg) {
     if (msg.uid === this.uid) return;
     if (this.chatOpen && this.viewing === `room:${room}` && this.tabFocused()) return;
     const tagged = mentionsIn(msg.text).some((t) => mentionsMe(t, this.uid));
@@ -871,7 +871,7 @@ export class HouseSession {
       const name = room ? (chan?.group ? 'กลุ่ม' : (chan?.name ?? `ห้อง ${room}`)) : 'ห้องรวม';
       this.setNotices(addRoomMessage(this.notices.peek(), { ch: room, name }, Date.now(), () => ++this.noticeId));
     }
-    this.onRoomChat?.({ ch: room, mention: tagged });
+    this.onRoomChat?.({ ch: room, mention: tagged, msg });
   }
 
   /** What I chose for a room, if it is still in force. */
@@ -1657,7 +1657,7 @@ export class HouseSession {
         if (!mine && this.dmMode(peer) !== 'mute' && !(seen && this.chatOpen && this.tabFocused())) {
           const name = [...this.ents.values()].find((x) => x.uid === peer)?.name ?? 'มีคน';
           this.setNotices(addDmMessage(this.notices.peek(), { uid: peer, name }, Date.now(), () => ++this.noticeId));
-          this.onDm?.(name, m.msg.text);
+          this.onDm?.(name, m.msg.text, m.msg);
         }
         return;
       }

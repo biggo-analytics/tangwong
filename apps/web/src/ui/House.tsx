@@ -52,6 +52,7 @@ import { Mesh } from '../lib/rtc';
 import { readSideFold, saveSideFold } from '../lib/side-fold';
 import { staleBusy } from '../lib/stale-build';
 import { chatRoom, forgetHouse, knownHouses, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
+import { type HeardChat, showTabNotice } from '../lib/tab-notice';
 import { replayTour, tourOpen, tourSeen } from '../lib/tour';
 import { fmt, storeGet, storeSet } from '../lib/util';
 import { keepVideoVisible } from '../lib/video-awake';
@@ -1259,12 +1260,26 @@ function HouseShell({ view }: { view: HouseView }) {
       if (r.play === 'pop') A.SFX.chatPop();
       else if (r.play === 'chime') A.SFX.chatChime();
     };
-    house.onDm = (name, text) => {
+    // behind another tab or app the sound is all there is (no push while the socket is open): tab-notice.ts
+    const tell = (m: HeardChat) =>
+      showTabNotice(
+        { id: view.id, name: house.house.peek()?.name ?? view.name },
+        m,
+        dndOn() || status.peek() === 'focus',
+      );
+    house.onDm = (name, text, msg) => {
       hear('dm');
+      tell({ kind: 'dm', uid: msg.uid, name, text, file: msg.file });
       // do not disturb: it waits in the bell
       if (!dndOn()) toast(`${name}: ${text.slice(0, 60)}`, 3500);
     };
-    house.onRoomChat = ({ mention }) => hear(mention ? 'mention' : 'room');
+    house.onRoomChat = ({ ch, mention, msg }) => {
+      hear(mention ? 'mention' : 'room');
+      const chan = house.channels.peek().find((c) => c.id === ch);
+      const room = ch ? (chan?.name ?? 'แชท') : 'ทั้งบ้าน';
+      const { uid, name, text, parent } = msg;
+      tell({ kind: 'room', ch, room, group: !!chan?.group, mention, uid, name, text, parent });
+    };
     return () => {
       house.onDm = undefined;
       house.onRoomChat = undefined;
