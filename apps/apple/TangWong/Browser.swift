@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// One persistent first-party WebKit context. There is intentionally no JavaScript↔native message handler.
+/// One persistent first-party WebKit context. The only JavaScript→native message is the call notice (`CallBridge`, Mac).
 @MainActor
 final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let site: Site
@@ -11,6 +11,7 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     private var lastRecovery: TimeInterval?
     #if os(macOS)
     let reminders = DeviceReminders()
+    private(set) var calls: CallBridge?
     #endif
     @Published var loading = true
     @Published var offline = false
@@ -46,6 +47,8 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         #endif
         #if os(macOS)
         reminders.observe(webView)
+        calls = CallBridge(site: site)
+        calls?.attach(to: webView)
         #endif
         #if os(macOS)
         webView.allowsBackForwardNavigationGestures = true
@@ -73,6 +76,9 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     }
 
     func becameActive() {
+        #if os(macOS)
+        calls?.clear()
+        #endif
         guard !loading, !signingIn, !offline, webView.url.map(site.isPage) == true else { return }
         // One-way hint only. The web client verifies the build and protects calls and drafts.
         webView.evaluateJavaScript("window.dispatchEvent(new Event('tw:active'))", completionHandler: nil)
