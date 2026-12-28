@@ -1,0 +1,104 @@
+/* The meeting room's "send to a board" dialog and its wanted-by date (loaded on demand). */
+/* the approved look: a plain title row, not the picture header */
+.modal:has(.mtk-send) .m-scene {
+  display: none;
+}
+.modal:has(.mtk-send) .m-head {
+  min-height: 0;
+  padding: 12px 14px 4px 20px;
+  margin: 0;
+  border: 0;
+  background: none;
+}
+.modal:has(.mtk-send) .m-head h2 {
+  font-size: 18px;
+}
+.modal:has(.mtk-send) .m-head > div {
+  max-width: calc(100% - 60px);
+}
+.mtk-send {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 14px 14px;
+}
+/* the dialog is short and clips what hangs out of it: the board and column lists open over the middle of the screen */
+.mtk-send .lvpop,
+.mtk-send .lvpop.up {
+  position: fixed;
+  top: 50%;
+  bottom: auto;
+  left: 50%;
+  right: auto;
+  max-height: 70vh;
+  transform: translate(-50%, -50%);
+}
+.mtk-send h4 {
+  padding: 8px 4px 2px;
+  border-top: 1px solid var(--line);
+}
+.mtk-send .mtk-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 46px;
+  padding: 4px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.mtk-row > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mtk-row small {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.mtk-who {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.mtk-who .por {
+  width: 18px;
+  height: 18px;
+}
+.mtk-row.sent {
+  opacity: 0.5;
+}
+.mtk-send > .btn {
+  margin-top: 10px;
+  justify-content: center;
+}
+
+.mtk-add .lvpick {
+  flex: none;
+}
+.mtk-add .lvdd {
+  padding: 7px 8px;
+  border: 1px solid #777ca0;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+}
+.mtk-add .lvdd .pxi {
+  width: 15px;
+  height: 15px;
+}
+/* a narrow screen: the panel is short and would clip the month, so it opens over the middle of the screen */
+@media (max-width: 900px), (max-height: 520px) {
+  .mtk-add .lvpop,
+  .mtk-add .lvpop.up {
+    position: fixed;
+    top: 50%;
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    max-height: 80vh;
+    transform: translate(-50%, -50%);
+  }
+}

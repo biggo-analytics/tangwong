@@ -66,3 +66,9 @@ export const TASK_FILE_SCHEMA = `
 /** Copies of a card's files that still have to be made in FileDO (the new row exists first, so quota is held at once). */
 export const TASK_FILECOPY_SCHEMA = `
   CREATE TABLE IF NOT EXISTS tk_filecopy(id TEXT PRIMARY KEY, src TEXT NOT NULL) WITHOUT ROWID;`;
+
+/** Names written into a card's description from the meeting room, so that erasing a person can take them out again. */
+export const TASK_MEET_NAMES_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS tk_meet_names(card INTEGER NOT NULL, uid TEXT NOT NULL, line TEXT NOT NULL,
+    PRIMARY KEY(card, uid)) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS tk_meet_names_uid ON tk_meet_names(uid);`;

@@ -13,6 +13,32 @@
     ]
   },
   {
+    "id": "meeting-tasks-to-board",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ส่งงานจากห้องประชุมไปบอร์ดงานได้",
+      "แท็บ “งาน” ในห้องประชุมแบ่งรายการตามวัน ใส่วันครบกำหนดได้ แล้วส่งทีละงานหรือทั้งวันไปเป็นการ์ดในบอร์ดที่คุณเป็นสมาชิก แถวงานจะบอกว่าการ์ดอยู่คอลัมน์ไหนและกดเปิดได้"
+    ],
+    "en": [
+      "Send meeting action items to a task board",
+      "The meeting room's task tab is now grouped by day and an item can have a wanted-by date. Send one item, or a whole day, as cards to a board you are on. The row then shows which column the card is in and opens it."
+    ]
+  },
+  {
+    "id": "standup-folded-strip",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ย่อแผงห้องประชุมแล้วยังเห็นคิวพูดสแตนด์อัป",
+      "แถบเล็กแสดงรูปและชื่อคนพูด คิวพูดที่เท่าไร เวลาที่พูดไปพร้อมแถบเวลา และเปลี่ยนเป็นสีแดงเมื่อเกินเวลา กดปุ่ม คนถัดไป ได้เลย ส่วน ข้ามไปก่อน กับ จบสแตนด์อัปเลย อยู่ในปุ่มจุดสามจุด"
+    ],
+    "en": [
+      "The standup queue stays visible when the meeting panel is folded",
+      "A small strip shows the speaker's picture and name, their place in the queue, the time with a thin timer bar, and turns red when time runs over. Tap Next person right there. Skip for now and End standup are in the three-dot menu."
+    ]
+  },
+  {
     "id": "notice-settings-always-shown",
     "day": null,
     "kind": "fixed",

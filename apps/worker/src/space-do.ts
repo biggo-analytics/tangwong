@@ -19,6 +19,8 @@ import {
   tableIdsOf,
 } from '@tangwong/games';
 import {
+  cardPerson,
+  dayKey,
   MAX_WB_STROKES,
   MEET_CHAT_PAGE,
   MEET_ZONE,
@@ -31,6 +33,7 @@ import {
   type MeetView,
   meetApply,
   meetRestore,
+  thaiDay as meetThaiDay,
   meetView,
 } from '@tangwong/meeting';
 import {
@@ -7187,6 +7190,63 @@ export class SpaceDO extends DurableObject<Env> {
     );
   }
 
+  /** A task change that can move, rename, hide or delete a card some action item points at. */
+  private meetLinksStale(t: TaskMsg['t']) {
+    if (!/^tk\.(card\.(move|archive|restore|del)|list\.(edit|archive|restore|del)|board\.)/.test(t)) return;
+    if (this.meetZones().some((z) => this.meet(z).todo.some((i) => i.card)))
+      this.broadcast({ v: 1, t: 'mt.links.stale' });
+  }
+
+  /** Where this zone's sent action items are, for this person. Cards deleted for good free their items here. */
+  private sendMeetLinks(ws: WebSocket, uid: string, zone: string) {
+    const linked = this.meet(zone).todo.flatMap((i) => (i.card ? [{ item: i.id, card: i.card }] : []));
+    const { links, gone } = this.tasks().meetingLinks(uid, linked);
+    if (gone.length) this.meetAct({ t: 'unlinked', cards: gone }, { inRoom: false, staff: false }, zone);
+    this.send(ws, this.zoned({ v: 1, t: 'mt.links', links }, zone));
+  }
+
+  /** Every member on the list with this name. */
+  private membersNamed(name: string): string[] {
+    return this.sql
+      .exec<{ uid: string }>('SELECT uid FROM members WHERE name = ?', name)
+      .toArray()
+      .map((r) => r.uid);
+  }
+
+  /** `mt.send`: the chosen action items become cards. One already sent (and its card still there) is left alone. */
+  private sendToBoard(ws: WebSocket, uid: string, zone: string, list: number, ids: number[]) {
+    const tasks = this.tasks();
+    const chosen = new Set(ids);
+    const items = this.meet(zone).todo.filter((i) => chosen.has(i.id) && !(i.card && tasks.hasCard(i.card)));
+    const sent =
+      items.length > 0 &&
+      tasks.cardsFromMeeting(
+        ws,
+        uid,
+        list,
+        items.map((i) => ({
+          title: i.text,
+          due: i.due ?? '',
+          who: (members) => {
+            const who = cardPerson(i, members);
+            const lines = [`จากห้องประชุม · ${meetThaiDay(dayKey(i.at))}`];
+            if (who || !i.who) return [who, lines.join('\n')];
+            const line = `ผู้รับผิดชอบ: ${i.who}`;
+            // a member's name is remembered with the card, so that "forget me" can take it out
+            // namesakes are all recorded: the line goes when any one of them asks
+            const uids = i.assignee ? [i.assignee] : this.membersNamed(i.who);
+            return [null, [line, ...lines].join('\n'), { uids, line }];
+          },
+        })),
+        (cards) => {
+          const links = items.map((i, n) => ({ id: i.id, card: cards[n]! }));
+          this.meetAct({ t: 'linked', links }, { inRoom: false, staff: false }, zone, false);
+        },
+      );
+    if (sent) this.publishMeet(zone, this.meet(zone));
+    this.sendMeetLinks(ws, uid, zone);
+  }
+
   private meetMessage(ws: WebSocket, me: Peer, m: MeetMsg) {
     const fail = (code: string) => this.send(ws, { v: 1, t: 'error', code: `mt_${code}` });
     const zone = m.room ?? MEET_ZONE;
@@ -7199,6 +7259,12 @@ export class SpaceDO extends DurableObject<Env> {
         return this.meetKnock(zone, ws, me, Date.now());
       case 'mt.answer':
         return this.meetAnswer(zone, ws, me, m, Date.now());
+      case 'mt.targets':
+        return this.send(ws, this.zoned({ v: 1, t: 'mt.targets', boards: this.tasks().meetingTargets(me.uid) }, zone));
+      case 'mt.links':
+        return this.sendMeetLinks(ws, me.uid, zone);
+      case 'mt.send':
+        return this.sendToBoard(ws, me.uid, zone, m.list, m.ids);
       case 'mt.lock': {
         const was = this.meetLock(zone) !== null;
         const code = this.meetAct({ t: 'lock', by, on: m.on }, { inRoom, ...this.meetRights(me.uid) }, zone);
@@ -7326,6 +7392,7 @@ export class SpaceDO extends DurableObject<Env> {
           text: m.text,
           who: assignee?.name ?? m.who,
           ...(assignee ? { assignee: assignee.uid } : {}),
+          ...(m.due ? { due: m.due } : {}),
         };
         break;
       }
@@ -9700,7 +9767,10 @@ export class SpaceDO extends DurableObject<Env> {
     if (m.t === 'sfu') return this.sfu.handle(ws, m);
     if (m.t === 'net') return this.netReport(ws, me, m, now);
     if (m.t === 'work') return this.workMessage(ws, me, m, now);
-    if (isTaskMsg(m)) return this.tasks().handle(ws, me.uid, m);
+    if (isTaskMsg(m)) {
+      this.tasks().handle(ws, me.uid, m);
+      return this.meetLinksStale(m.t);
+    }
     if (isLeaveMsg(m)) return this.leave().handle(ws, me.uid, m);
     this.feature(me.uid, FEATURES[m.t] ?? (isLayoutMsg(m) ? 'build' : undefined), now);
     if (isMeetMsg(m)) return this.meetMessage(ws, me, m);
