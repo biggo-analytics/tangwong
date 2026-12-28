@@ -3001,6 +3001,7 @@ function HouseShell({ view }: { view: HouseView }) {
             {inMeeting && meetMode.value === 'room' && (
               <MeetingHud
                 media={media}
+                mesh={mesh}
                 house={house}
                 members={members.value}
                 tab={meetTab.value}
