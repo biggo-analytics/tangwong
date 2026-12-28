@@ -929,6 +929,16 @@ export const SpaceClientSchema = v.variant('t', [
   /** One-to-one talk: ask someone, answer yes or no, or hang up. The house only passes it on. */
   v.object({ v: V, t: v.literal('talk'), to: sid, op: v.picklist(['ask', 'yes', 'no', 'end']) }),
   /**
+   * Call a member who is not in the house, by account id (`ask`), or give up (`end`). The house rings their devices and
+   * keeps the call until they open the house or the caller goes. Answers go through `talk` as usual.
+   */
+  v.object({
+    v: V,
+    t: v.literal('call'),
+    uid: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
+    op: v.picklist(['ask', 'end']),
+  }),
+  /**
    * Invite someone to a game table: ask, they answer yes or no, or the inviter withdraws (end). The house checks the
    * table exists (on ask) and passes it on with `from`. One ask per sender and target per INVITE_GAP_MS.
    */
@@ -1623,6 +1633,8 @@ export type SpaceServerMsg =
   | {
       v: 1;
       t: 'welcome';
+      /** Calls I missed while away, newest first; the house forgets them once sent here. */
+      calls?: { uid: string; name: string; at: number }[];
       /** A tagged deployment with private speech inference. Older clients ignore it. */
       speech?: true;
       social?: SocialView;
@@ -1724,6 +1736,11 @@ export type SpaceServerMsg =
   | { v: 1; t: 'poke'; from: number }
   | { v: 1; t: 'poke.reply'; from: number; ack?: boolean }
   | { v: 1; t: 'talk'; from: number; op: 'ask' | 'yes' | 'no' | 'end' }
+  /**
+   * To the caller of `call`: `sent` to their devices (said whether or not any takes notifications), `opened` once they
+   * are in the house (`sid`), `dnd` when they asked not to be disturbed.
+   */
+  | { v: 1; t: 'call.state'; uid: string; state: 'sent' | 'opened' | 'dnd'; sid?: number }
   /** Someone invites me to a table (ask), answered my invite (yes, no) or withdrew theirs (end). */
   | { v: 1; t: 'game.invite'; from: number; table: string; op: 'ask' | 'yes' | 'no' | 'end' }
   /** You were invited to a talk group: its id, who asked, and who is in it so far (session ids). */

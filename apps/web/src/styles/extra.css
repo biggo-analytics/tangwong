@@ -8434,3 +8434,38 @@ body.pen-page .dock {
   padding: 8px 14px;
   border-top: 1px solid var(--line, rgba(0, 0, 0, 0.1));
 }
+
+.member-actions .call-member .pxi {
+  width: 16px;
+  height: 16px;
+}
+.member-id .member-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.member-reach {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.member-reach .btn {
+  min-height: 48px;
+  justify-content: center;
+}
+.member-id .member-name bdi {
+  font: 500 17px / 1.35 var(--f-display);
+  color: var(--ink);
+}
+/* a phone has no room for several buttons beside the name: they get their own line */
+@media (max-width: 700px) {
+  .roster .member-actions:has(.call-member + *) {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    max-width: none;
+  }
+}
