@@ -18,6 +18,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { toast } from '../lib/store';
+import { clock } from '../lib/util';
 import '../styles/leave.css';
 import { Icon, Modal, useOutsideClose } from './common';
 import { SettingGroup } from './Push';
@@ -67,7 +68,18 @@ const STEP_KINDS: [LvStep['kind'], string][] = [
   ['owner', 'เจ้าของบ้าน'],
 ];
 
-/** A dropdown that opens a popover list under its button (not a native select). */
+/** Opens upward when there is too little room under the button and more above it. */
+function useUp(open: boolean, box: { current: HTMLElement | null }) {
+  const [up, setUp] = useState(false);
+  useEffect(() => {
+    if (!open || !box.current) return;
+    const r = box.current.getBoundingClientRect();
+    setUp(window.innerHeight - r.bottom < 330 && r.top > window.innerHeight - r.bottom);
+  }, [open, box]);
+  return up;
+}
+
+/** A row that opens a popover list under it (not a native select). `search` adds a find box; `multi` keeps it open. */
 function Pick(props: {
   label: string;
   value: string;
@@ -75,12 +87,15 @@ function Pick(props: {
   onPick: (id: string) => void;
   empty?: string;
   up?: boolean;
-  /** Several can be ticked: the list stays open. */
   multi?: boolean;
+  search?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
   const box = useRef<HTMLDivElement>(null);
   useOutsideClose(open, () => setOpen(false), box);
+  const flip = useUp(open, box);
+  const shown = props.items.filter((i) => i.text.includes(q));
   return (
     <div class="lvpick" ref={box}>
       <button
@@ -89,50 +104,184 @@ function Pick(props: {
         aria-label={props.label}
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          setOpen(!open);
+          setQ('');
+        }}
       >
         <b>{props.value}</b>
         <Icon name="down" />
       </button>
       {open && (
-        <div
-          class={props.up ? 'lvpop up' : 'lvpop'}
-          role="listbox"
-          aria-label={props.label}
-          aria-multiselectable={props.multi || undefined}
-        >
-          {!props.items.length && <p class="muted">{props.empty ?? 'ไม่มีรายการ'}</p>}
-          {props.items.map((i) => (
-            <button
-              type="button"
-              role="option"
-              aria-selected={i.on}
-              class={i.on ? 'on' : ''}
-              key={i.id}
-              onClick={() => {
-                props.onPick(i.id);
-                if (!props.multi) setOpen(false);
-              }}
-            >
-              <span>
-                {i.text}
-                {i.hint && <small>{i.hint}</small>}
-              </span>
-              {i.on && <Icon name="check" />}
-            </button>
-          ))}
+        <div class={props.up || flip ? 'lvpop up' : 'lvpop'}>
+          {props.search && (
+            <input
+              class="lvfind"
+              aria-label={`ค้นหา ${props.label}`}
+              placeholder="ค้นหา"
+              value={q}
+              onInput={(e) => setQ((e.target as HTMLInputElement).value)}
+            />
+          )}
+          <div role="listbox" aria-label={props.label} aria-multiselectable={props.multi || undefined}>
+            {!shown.length && <p class="muted">{props.empty ?? 'ไม่มีรายการ'}</p>}
+            {shown.map((i) => (
+              <button
+                type="button"
+                role="option"
+                aria-selected={i.on}
+                class={i.on ? 'on' : ''}
+                key={i.id}
+                onClick={() => {
+                  props.onPick(i.id);
+                  if (!props.multi) setOpen(false);
+                }}
+              >
+                <span>
+                  {i.text}
+                  {i.hint && <small>{i.hint}</small>}
+                </span>
+                {i.on && <Icon name="check" />}
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </div>
   );
 }
 
-function Field(props: { label: string; children: ComponentChildren }) {
+const pad = (n: number) => String(n).padStart(2, '0');
+const WEEK = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
+const dayText = (d: string) => `${day(d)} ${Number(d.slice(0, 4)) + 543}`;
+
+/** A date row: opens a month grid (the app has no other date picker; the browser's own is not used). */
+function DatePick(props: { label: string; value: string; onPick: (d: string) => void; up?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [yr, setYr] = useState(Number(props.value.slice(0, 4)));
+  const [mo, setMo] = useState(Number(props.value.slice(5, 7)) - 1);
+  const box = useRef<HTMLDivElement>(null);
+  useOutsideClose(open, () => setOpen(false), box);
+  const flip = useUp(open, box);
+  const lead = new Date(Date.UTC(yr, mo, 1)).getUTCDay();
+  const count = new Date(Date.UTC(yr, mo + 1, 0)).getUTCDate();
+  const move = (by: number) => {
+    const d = new Date(Date.UTC(yr, mo + by, 1));
+    setYr(d.getUTCFullYear());
+    setMo(d.getUTCMonth());
+  };
   return (
-    <div class="lvfield">
-      <small>{props.label}</small>
-      {props.children}
+    <div class="lvpick" ref={box}>
+      <button
+        type="button"
+        class="lvdd"
+        aria-label={props.label}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => {
+          setYr(Number(props.value.slice(0, 4)));
+          setMo(Number(props.value.slice(5, 7)) - 1);
+          setOpen(!open);
+        }}
+      >
+        <b>{dayText(props.value)}</b>
+        <Icon name="calendar" />
+      </button>
+      {open && (
+        <div
+          class={props.up || flip ? 'lvpop lvcal up' : 'lvpop lvcal'}
+          role="dialog"
+          aria-label={`เลือก${props.label}`}
+        >
+          <div class="lvcalh">
+            <button type="button" class="lvx" aria-label="เดือนก่อน" onClick={() => move(-1)}>
+              <Icon name="back" />
+            </button>
+            <b>
+              {MONTHS[mo]} {yr + 543}
+            </b>
+            <button type="button" class="lvx" aria-label="เดือนถัดไป" onClick={() => move(1)}>
+              <Icon name="chev" />
+            </button>
+          </div>
+          <div class="lvgridc">
+            {WEEK.map((w) => (
+              <i key={w}>{w}</i>
+            ))}
+            {Array.from({ length: lead }, (_, k) => (
+              <span key={`b${k}`} />
+            ))}
+            {Array.from({ length: count }, (_, k) => {
+              const iso = `${yr}-${pad(mo + 1)}-${pad(k + 1)}`;
+              const wk = (lead + k) % 7 === 0 || (lead + k) % 7 === 6;
+              return (
+                <button
+                  type="button"
+                  key={iso}
+                  class={`${iso === props.value ? 'on' : ''}${wk ? ' wk' : ''}`}
+                  aria-pressed={iso === props.value}
+                  aria-label={dayText(iso)}
+                  onClick={() => {
+                    props.onPick(iso);
+                    setOpen(false);
+                  }}
+                >
+                  {k + 1}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+const SLOTS = Array.from({ length: 21 }, (_, k) => `${pad(8 + Math.floor(k / 2))}:${k % 2 ? '30' : '00'}`);
+
+/** One row of a settings card: a label, an optional line under it, and the value at the end. */
+function Row(props: { label: string; hint?: string; children: ComponentChildren }) {
+  return (
+    <div class="lvrow">
+      <span class="lvl">
+        <b>{props.label}</b>
+        {props.hint && <small>{props.hint}</small>}
+      </span>
+      <div class="lvv">{props.children}</div>
+    </div>
+  );
+}
+
+function Stepper(props: { label: string; value: number; max: number; onChange: (n: number) => void }) {
+  return (
+    <div class="lvstep2">
+      <button
+        type="button"
+        aria-label={`ลด${props.label}`}
+        disabled={props.value <= 0}
+        onClick={() => props.onChange(props.value - 1)}
+      >
+        −
+      </button>
+      <output>{props.value}</output>
+      <button
+        type="button"
+        aria-label={`เพิ่ม${props.label}`}
+        disabled={props.value >= props.max}
+        onClick={() => props.onChange(props.value + 1)}
+      >
+        +
+      </button>
+    </div>
+  );
+}
+
+function Card2(props: { title?: string; children: ComponentChildren }) {
+  return (
+    <section class="nsgrp">
+      {props.title && <h6>{props.title}</h6>}
+      <div class="nscard">{props.children}</div>
+    </section>
   );
 }
 
@@ -174,16 +323,17 @@ function RequestForm({ house, st, goto }: { house: HouseSession; st: LvState; go
   const u = st.used[year]?.[t.id];
   const rest = t.days * LV_DAY_MINS - (u?.used ?? 0) - (u?.wait ?? 0) - (mins ?? 0);
   const ok = !!mins && rest >= 0 && why.trim().length > 0;
+  const slots = SLOTS.map((x) => ({ id: x, text: x }));
   return (
     <>
-      <h6>วันลาที่เหลือปี {year + 543}</h6>
-      <Balance st={st} year={year} />
-      <h6>รายละเอียด</h6>
-      <div class="lvgrp">
-        <Field label="ประเภท">
+      <Card2 title={`วันลาที่เหลือปี ${year + 543}`}>
+        <Balance st={st} year={year} />
+      </Card2>
+      <Card2 title="รายละเอียด">
+        <Row label="ประเภท">
           <Pick
             label="ประเภทการลา"
-            value={`${t.name}${t.mode === 'auto' ? ' (ลาได้เลย)' : ' (ต้องอนุมัติ)'}`}
+            value={`${t.name}${t.mode === 'auto' ? ' (ลาได้เลย)' : ''}`}
             items={types.map((x) => ({
               id: String(x.id),
               text: x.name,
@@ -195,33 +345,23 @@ function RequestForm({ house, st, goto }: { house: HouseSession; st: LvState; go
               if (!types.find((x) => x.id === Number(id))?.hourly && part === 'hours') setPart('full');
             }}
           />
-        </Field>
-        <Field label={hours ? 'วันที่' : 'เริ่ม'}>
-          <input
-            class="lvin"
-            aria-label={hours ? 'วันที่' : 'เริ่ม'}
-            type="date"
+        </Row>
+        <Row label={hours ? 'วันที่' : 'เริ่ม'}>
+          <DatePick
+            label={hours ? 'วันที่' : 'วันเริ่ม'}
             value={from}
-            onInput={(e) => {
-              const v = (e.target as HTMLInputElement).value;
+            onPick={(v) => {
               setFrom(v);
               if (to < v) setTo(v);
             }}
           />
-        </Field>
+        </Row>
         {!hours && (
-          <Field label="ถึง">
-            <input
-              class="lvin"
-              aria-label="ถึง"
-              type="date"
-              value={to}
-              min={from}
-              onInput={(e) => setTo((e.target as HTMLInputElement).value)}
-            />
-          </Field>
+          <Row label="ถึง">
+            <DatePick label="วันสุดท้าย" value={to} onPick={(v) => setTo([v, from].sort().pop() as string)} />
+          </Row>
         )}
-        <Field label="ช่วงเวลา">
+        <Row label="ช่วงเวลา">
           <Pick
             label="ช่วงเวลา"
             value={PARTS.find((p) => p[0] === part)?.[1] ?? ''}
@@ -232,42 +372,38 @@ function RequestForm({ house, st, goto }: { house: HouseSession; st: LvState; go
             }))}
             onPick={(id) => setPart(id as LvPart)}
           />
-        </Field>
+        </Row>
         {hours && (
-          <div class="lvtimes">
-            <Field label="ตั้งแต่">
-              <input
-                class="lvin"
-                aria-label="ตั้งแต่เวลา"
-                type="time"
-                step="1800"
-                value={t1}
-                onInput={(e) => setT1((e.target as HTMLInputElement).value)}
+          <>
+            <Row label="ตั้งแต่">
+              <Pick
+                label="ตั้งแต่เวลา"
+                value={`${t1} น.`}
+                items={slots.map((x) => ({ ...x, on: x.id === t1 }))}
+                onPick={setT1}
               />
-            </Field>
-            <Field label="ถึง">
-              <input
-                class="lvin"
-                aria-label="ถึงเวลา"
-                type="time"
-                step="1800"
-                value={t2}
-                onInput={(e) => setT2((e.target as HTMLInputElement).value)}
+            </Row>
+            <Row label="ถึงเวลา">
+              <Pick
+                label="ถึงเวลา"
+                value={`${t2} น.`}
+                items={slots.map((x) => ({ ...x, on: x.id === t2 }))}
+                onPick={setT2}
               />
-            </Field>
-          </div>
+            </Row>
+          </>
         )}
-        <Field label="เหตุผล">
+        <Row label="เหตุผล">
           <input
-            class="lvin"
+            class="lvtxt"
             aria-label="เหตุผล"
             value={why}
             maxLength={300}
             placeholder="เช่น กลับบ้านต่างจังหวัด"
             onInput={(e) => setWhy((e.target as HTMLInputElement).value)}
           />
-        </Field>
-      </div>
+        </Row>
+      </Card2>
       <p class="lvcalc" aria-live="polite">
         {mins === undefined
           ? 'ช่วงวันที่หรือเวลาไม่ถูกต้อง'
@@ -375,7 +511,7 @@ function Inbox({ house, st }: { house: HouseSession; st: LvState }) {
             {refusing === r.id ? (
               <div class="lvrefuse">
                 <input
-                  class="lvin"
+                  class="lvfind"
                   aria-label="เหตุผลที่ไม่อนุมัติ"
                   value={note}
                   maxLength={300}
@@ -456,44 +592,22 @@ function Rules({ house, st }: { house: HouseSession; st: LvState }) {
       </SettingGroup>
       <p class="lvnote">แต่ละประเภทเลือกได้ว่า ต้องอนุมัติ หรือ ลาได้เลย (ไม่ต้องรอ แค่แจ้งให้รู้)</p>
       {types.map((x, i) => (
-        <SettingGroup key={x.id ?? `n${i}`} title={x.name || 'ประเภทใหม่'}>
-          <div class="lvgrp">
-            <Field label="ชื่อประเภท">
-              <input
-                class="lvin"
-                aria-label="ชื่อประเภท"
-                value={x.name}
-                maxLength={30}
-                onInput={(e) => edit(i, { name: (e.target as HTMLInputElement).value })}
-              />
-            </Field>
-            <Field label="วันต่อปี">
-              <input
-                class="lvin"
-                aria-label="วันต่อปี"
-                type="number"
-                min="0"
-                max="366"
-                value={x.days}
-                onInput={(e) =>
-                  edit(i, { days: Math.max(0, Math.min(366, Number((e.target as HTMLInputElement).value) || 0)) })
-                }
-              />
-            </Field>
-            <Field label="ขอล่วงหน้า (วัน)">
-              <input
-                class="lvin"
-                aria-label="ขอล่วงหน้า (วัน)"
-                type="number"
-                min="0"
-                max="60"
-                value={x.advance}
-                onInput={(e) =>
-                  edit(i, { advance: Math.max(0, Math.min(60, Number((e.target as HTMLInputElement).value) || 0)) })
-                }
-              />
-            </Field>
-          </div>
+        <Card2 key={x.id ?? `n${i}`} title={x.name || 'ประเภทใหม่'}>
+          <Row label="ชื่อประเภท">
+            <input
+              class="lvtxt"
+              aria-label="ชื่อประเภท"
+              value={x.name}
+              maxLength={30}
+              onInput={(e) => edit(i, { name: (e.target as HTMLInputElement).value })}
+            />
+          </Row>
+          <Row label="วันต่อปี">
+            <Stepper label="วันต่อปี" value={x.days} max={366} onChange={(n) => edit(i, { days: n })} />
+          </Row>
+          <Row label="ขอล่วงหน้า (วัน)">
+            <Stepper label="ขอล่วงหน้า" value={x.advance} max={60} onChange={(n) => edit(i, { advance: n })} />
+          </Row>
           <Switch
             label="ต้องอนุมัติ"
             hint={x.mode === 'approve' ? 'รอผู้อนุมัติ' : 'ลาได้เลย แจ้งหัวหน้าเท่านั้น'}
@@ -509,7 +623,7 @@ function Rules({ house, st }: { house: HouseSession; st: LvState }) {
           <button type="button" class="lvdel" onClick={() => setTypes(types.filter((_, k) => k !== i))}>
             <Icon name="trash" /> ลบประเภทนี้
           </button>
-        </SettingGroup>
+        </Card2>
       ))}
       {types.length < LV_TYPES_MAX && (
         <button
@@ -537,21 +651,22 @@ function TeamEditor(props: { house: HouseSession; group?: LvGroup; members: Memb
   const [people, setPeople] = useState<string[]>(group?.members ?? []);
   const who = (uid: string) => members.find((m) => m.uid === uid)?.name ?? 'อดีตสมาชิก';
   return (
-    <div class="lvteam">
-      <Field label="ชื่อทีม">
+    <Card2 title={group ? group.name : 'ทีมใหม่'}>
+      <Row label="ชื่อทีม">
         <input
-          class="lvin"
+          class="lvtxt"
           aria-label="ชื่อทีม"
           value={name}
           maxLength={30}
           placeholder="เช่น ดีไซน์ พัฒนา"
           onInput={(e) => setName((e.target as HTMLInputElement).value)}
         />
-      </Field>
-      <Field label="หัวหน้าทีม">
+      </Row>
+      <Row label="หัวหน้าทีม">
         <Pick
           label="หัวหน้าทีม"
           value={head ? who(head) : 'ไม่มี'}
+          search
           empty="ยังไม่มีใครที่มีสิทธิ์ อนุมัติการลา"
           items={[
             { id: '', text: 'ไม่มี', on: head === null },
@@ -559,18 +674,18 @@ function TeamEditor(props: { house: HouseSession; group?: LvGroup; members: Memb
           ]}
           onPick={(id) => setHead(id || null)}
         />
-      </Field>
-      <Field label="คนในทีม">
+      </Row>
+      <Row label="คนในทีม">
         <Pick
           label="คนในทีม"
           value={people.length ? `${people.length} คน` : 'ยังไม่มี'}
           multi
-          up
+          search
           items={members.map((m) => ({ id: m.uid, text: m.name, on: people.includes(m.uid) }))}
           onPick={(id) => setPeople(people.includes(id) ? people.filter((x) => x !== id) : [...people, id])}
         />
-      </Field>
-      <div class="lvacts">
+      </Row>
+      <div class="lvacts lvpad">
         <button
           type="button"
           class="btn primary lvsmall"
@@ -594,7 +709,7 @@ function TeamEditor(props: { house: HouseSession; group?: LvGroup; members: Memb
           </button>
         )}
       </div>
-    </div>
+    </Card2>
   );
 }
 
@@ -611,61 +726,65 @@ function Flow(props: { house: HouseSession; st: LvState; members: Member[]; role
   return (
     <>
       <p class="lvnote">คำขอผ่านทีละขั้น ขั้นละหนึ่งคนอนุมัติก็พอ ขั้นที่ไม่มีใครเลยจะถูกข้าม ถ้าไม่เหลือขั้นเลย เจ้าของบ้านอนุมัติ</p>
-      {steps.map((s, i) => (
-        <div class="lvstepbox" key={`${i}-${s.kind}`}>
-          <span class="lvn">{i + 1}</span>
-          <div class="lvgrp">
-            <Pick
-              label={`ขั้นที่ ${i + 1}`}
-              value={STEP_KINDS.find((k) => k[0] === s.kind)?.[1] ?? ''}
-              items={STEP_KINDS.map(([id, text]) => ({ id, text, on: id === s.kind }))}
-              onPick={(id) => setStep(i, { kind: id as LvStep['kind'] })}
-            />
-            {s.kind === 'role' && (
+      <Card2 title="สายอนุมัติ">
+        {steps.map((s, i) => (
+          <div key={`${i}-${s.kind}`} class="lvstepgrp">
+            <Row label={`ขั้นที่ ${i + 1}`}>
               <Pick
-                label="บทบาท"
-                value={roles.find((r) => r.id === s.ref)?.name ?? 'เลือกบทบาท'}
-                empty="ยังไม่มีบทบาทที่มีสิทธิ์ อนุมัติการลา"
-                items={approverRoles.map((r) => ({ id: r.id, text: r.name, on: r.id === s.ref }))}
-                onPick={(id) => setStep(i, { kind: 'role', ref: id })}
+                label={`ขั้นที่ ${i + 1}`}
+                value={STEP_KINDS.find((k) => k[0] === s.kind)?.[1] ?? ''}
+                items={STEP_KINDS.map(([id, text]) => ({ id, text, on: id === s.kind }))}
+                onPick={(id) => setStep(i, { kind: id as LvStep['kind'] })}
               />
+            </Row>
+            {s.kind === 'role' && (
+              <Row label="บทบาท">
+                <Pick
+                  label="บทบาท"
+                  value={roles.find((r) => r.id === s.ref)?.name ?? 'เลือกบทบาท'}
+                  empty="ยังไม่มีบทบาทที่มีสิทธิ์ อนุมัติการลา"
+                  items={approverRoles.map((r) => ({ id: r.id, text: r.name, on: r.id === s.ref }))}
+                  onPick={(id) => setStep(i, { kind: 'role', ref: id })}
+                />
+              </Row>
             )}
             {s.kind === 'member' && (
-              <Pick
-                label="คนที่ระบุ"
-                value={s.ref ? name(s.ref) : 'เลือกคน'}
-                empty="ยังไม่มีใครที่มีสิทธิ์ อนุมัติการลา"
-                items={approvers.map((m) => ({ id: m.uid, text: m.name, on: m.uid === s.ref }))}
-                onPick={(id) => setStep(i, { kind: 'member', ref: id })}
-              />
+              <Row label="คนที่ระบุ">
+                <Pick
+                  label="คนที่ระบุ"
+                  value={s.ref ? name(s.ref) : 'เลือกคน'}
+                  search
+                  empty="ยังไม่มีใครที่มีสิทธิ์ อนุมัติการลา"
+                  items={approvers.map((m) => ({ id: m.uid, text: m.name, on: m.uid === s.ref }))}
+                  onPick={(id) => setStep(i, { kind: 'member', ref: id })}
+                />
+              </Row>
             )}
+            <button type="button" class="lvdel" onClick={() => setSteps(steps.filter((_, k) => k !== i))}>
+              <Icon name="trash" /> เอาขั้นที่ {i + 1} ออก
+            </button>
           </div>
-          <button
-            type="button"
-            class="lvx"
-            aria-label={`เอาขั้นที่ ${i + 1} ออก`}
-            onClick={() => setSteps(steps.filter((_, k) => k !== i))}
-          >
-            <Icon name="close" />
+        ))}
+        {steps.length < LV_STEPS_MAX && (
+          <button type="button" class="lvdel add" onClick={() => setSteps([...steps, { kind: 'lead' }])}>
+            <Icon name="plus" /> เพิ่มขั้น
           </button>
-        </div>
-      ))}
-      {steps.length < LV_STEPS_MAX && (
-        <button type="button" class="btn lvadd" onClick={() => setSteps([...steps, { kind: 'lead' }])}>
-          <Icon name="plus" /> เพิ่มขั้น
-        </button>
-      )}
-      <h6>ลงการ์ดคำขอที่ห้อง</h6>
-      <Pick
-        label="ห้องแชทที่ลงการ์ด"
-        value={room === null ? 'ไม่ลงห้อง' : `# ${rooms.find((c) => c.id === room)?.name ?? '?'}`}
-        up
-        items={[
-          { id: '', text: 'ไม่ลงห้อง', on: room === null },
-          ...rooms.map((c) => ({ id: String(c.id), text: `# ${c.name}`, on: c.id === room })),
-        ]}
-        onPick={(id) => setRoom(id ? Number(id) : null)}
-      />
+        )}
+      </Card2>
+      <Card2 title="ลงการ์ดคำขอที่ห้อง">
+        <Row label="ห้อง">
+          <Pick
+            label="ห้องแชทที่ลงการ์ด"
+            value={room === null ? 'ไม่ลงห้อง' : `# ${rooms.find((c) => c.id === room)?.name ?? '?'}`}
+            up
+            items={[
+              { id: '', text: 'ไม่ลงห้อง', on: room === null },
+              ...rooms.map((c) => ({ id: String(c.id), text: `# ${c.name}`, on: c.id === room })),
+            ]}
+            onPick={(id) => setRoom(id ? Number(id) : null)}
+          />
+        </Row>
+      </Card2>
       <p class="lvnote">การ์ดบอกชื่อ ประเภท วัน และสถานะ ไม่บอกเหตุผล คนที่อ่านห้องนั้นจะรู้ว่าใครลา ถ้าไม่อยากให้ทุกคนรู้ ใช้ห้องส่วนตัว</p>
       <button type="button" class="btn primary lvsend" onClick={save}>
         บันทึกผู้อนุมัติ
@@ -680,6 +799,19 @@ function Flow(props: { house: HouseSession; st: LvState; members: Member[]; role
       ))}
       <TeamEditor key={`new${(st.groups ?? []).length}`} house={house} members={members} approvers={approvers} />
     </>
+  );
+}
+
+/** The card a leave request leaves in its chat room: the house speaking, with no avatar and no reason. */
+export function LeaveCardRow(props: { at: number; text: string; status: LvReq['status'] }) {
+  return (
+    <li class={`lvroomcard ${props.status}`}>
+      <header>
+        <b>ลางาน</b>
+        <time>{clock(props.at)}</time>
+      </header>
+      <p>{props.text}</p>
+    </li>
   );
 }
 
@@ -708,7 +840,7 @@ export function LeaveForms(props: { house: HouseSession; members: Member[]; onCl
         {!st && <p class="lvempty">กำลังโหลด</p>}
         {st && (
           <>
-            <div class="lvtabs" role="tablist">
+            <div class="tabs lvtabs" role="tablist" aria-label="ลางาน">
               {tabs.map(([id, text]) => (
                 <button type="button" role="tab" aria-selected={tab === id} key={id} onClick={() => setTab(id)}>
                   {text}

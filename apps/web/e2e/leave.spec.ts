@@ -11,6 +11,18 @@ function monday(weeks = 2) {
   return d.toISOString().slice(0, 10);
 }
 
+const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
+/** Pick a day (yyyy-mm-dd) in the month grid of the row named `label`, paging to its month first. */
+async function pickDay(p: Page, label: string, iso: string) {
+  await p.getByRole('button', { name: label, exact: true }).click();
+  const dlg = p.getByRole('dialog');
+  const title = `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(0, 4)) + 543}`;
+  for (let i = 0; i < 24 && !(await dlg.getByText(title, { exact: true }).count()); i++)
+    await dlg.getByRole('button', { name: 'เดือนถัดไป' }).click();
+  await dlg.getByRole('button', { name: `${Number(iso.slice(8))} ${title}`, exact: true }).click();
+}
+
 async function openLeave(p: Page) {
   await p.getByRole('button', { name: 'อื่น ๆ' }).first().click();
   await p.getByRole('button', { name: /ฟอร์มและคำขอ/ }).click();
@@ -33,7 +45,8 @@ test('the owner turns the leave form on, a member asks, the owner approves and t
   // the member now has the row; the form is for ordinary days
   await openLeave(b);
   const day = monday();
-  await b.locator('.lvin[type=date]').first().fill(day);
+  await pickDay(b, 'วันเริ่ม', day);
+  await expect(b.getByRole('button', { name: 'วันสุดท้าย' })).toContainText(String(Number(day.slice(8))));
   await b.getByLabel('เหตุผล').fill('ไปงานแต่ง');
   await expect(b.getByText(/นับเป็น 1 วัน/)).toBeVisible();
   await b.getByRole('button', { name: 'ส่งคำขอ' }).click();
