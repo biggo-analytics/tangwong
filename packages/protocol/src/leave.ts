@@ -48,6 +48,22 @@ export function lvDayNumber(date: string): number | undefined {
   if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) return undefined;
   return Math.round(t / 86_400_000);
 }
+/**
+ * Whether a request starting on `from` may be filed on `today`: 'ok', 'late' (before the days a type needs in advance,
+ * or too far back) or 'far' (past the end of next year). The Worker's check, and the form's, so they always agree.
+ */
+export function lvFiling(advance: number, from: string, today: string): 'ok' | 'late' | 'far' {
+  const start = lvDayNumber(from);
+  const now = lvDayNumber(today);
+  if (start === undefined || now === undefined) return 'late';
+  if (start < now - LV_BACK_DAYS || (advance && start < now + advance)) return 'late';
+  return Number(from.slice(0, 4)) > Number(today.slice(0, 4)) + 1 ? 'far' : 'ok';
+}
+/** The earliest start for a type that needs `advance` days: `today` plus that, as `YYYY-MM-DD`. */
+export function lvEarliest(advance: number, today: string): string {
+  const now = lvDayNumber(today) ?? 0;
+  return new Date((now + advance) * 86_400_000).toISOString().slice(0, 10);
+}
 /** Monday to Friday (1970-01-01 was a Thursday). */
 const isWorkday = (day: number) => {
   const w = (((day + 4) % 7) + 7) % 7;
@@ -186,6 +202,8 @@ export interface LvReq {
   mine: boolean;
   /** This person may approve or refuse it now. */
   can: boolean;
+  /** For an approver: the requester's working minutes left of this type after the request is counted. */
+  left?: number;
 }
 
 export interface LvGroup {
@@ -201,8 +219,15 @@ export interface LvCfg {
   steps: LvStep[];
   room: number | null;
 }
+/** One approval step as it stands for the person asking: its kind and who would approve. */
+export interface LvRoute {
+  kind: LvStep['kind'];
+  uids: string[];
+}
 export interface LvState {
   cfg: LvCfg;
+  /** Who a request from this person goes to, step by step (empty steps left out; the owner when none is left). */
+  route?: LvRoute[];
   /** The year the balances are for (Bangkok), and today. */
   year: number;
   today: string;

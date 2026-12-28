@@ -1,5 +1,4 @@
 import {
-  LV_BACK_DAYS,
   LV_DAY_MINS,
   LV_GROUPS_MAX,
   LV_NOTICES_KEPT,
@@ -12,12 +11,13 @@ import {
   type LvNotice,
   type LvNoticeKind,
   type LvReq,
+  type LvRoute,
   type LvState,
   type LvStatus,
   type LvStep,
   type LvType,
   leaveView,
-  lvDayNumber,
+  lvFiling,
   lvMinutes,
   type Perm,
   type SpaceClientMsg,
@@ -190,9 +190,10 @@ export class LeaveForms {
   // ── who approves ──────────────────────────────────────────────────────────────────────────────────────────
 
   /** The people of each approval step for `uid` right now; the list is stored with the request. */
-  private resolve(uid: string): { lists: string[][]; need: boolean[] } {
+  private resolve(uid: string): { lists: string[][]; need: boolean[]; kinds: LvStep['kind'][] } {
     const out: string[][] = [];
     const need: boolean[] = [];
+    const kinds: LvStep['kind'][] = [];
     for (const s of this.steps()) {
       let list: string[] = [];
       if (s.kind === 'lead') {
@@ -206,9 +207,10 @@ export class LeaveForms {
       if (list.length) {
         out.push(list);
         need.push(s.kind !== 'owner');
+        kinds.push(s.kind);
       }
     }
-    return { lists: out, need };
+    return { lists: out, need, kinds };
   }
 
   // ── views ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -275,7 +277,22 @@ export class LeaveForms {
       ...(r.auto ? { auto: true as const } : {}),
       mine: r.uid === uid,
       can: r.status === 'wait' && !!approvers[step]?.includes(uid),
+      ...(how === 'full' && r.uid !== uid ? { left: this.left(r) } : {}),
     };
+  }
+
+  /** What is left of the requester's days of this type in that year, in minutes, with this request counted. */
+  private left(r: ReqRow): number {
+    const type = this.types().find((t) => t.id === r.type);
+    const spent = this.used(r.uid, Number(r.from_d.slice(0, 4)))[r.type];
+    return (type?.days ?? 0) * LV_DAY_MINS - (spent?.used ?? 0) - (spent?.wait ?? 0);
+  }
+
+  /** Where a request from `uid` would go now. */
+  private route(uid: string): LvRoute[] {
+    const { lists, kinds } = this.resolve(uid);
+    const out = lists.map((uids, i) => ({ kind: kinds[i] as LvStep['kind'], uids }));
+    return out.length ? out : [{ kind: 'owner', uids: [this.h.ownerUid()] }];
   }
 
   /** Every waiting request: at most LV_WAIT_MAX a member, so the list is bounded by the house's members. */
@@ -322,6 +339,7 @@ export class LeaveForms {
     const forms = perms.has('forms');
     return {
       cfg: this.cfg(),
+      route: this.route(uid),
       year,
       today,
       used: { [year]: this.used(uid, year), [year + 1]: this.used(uid, year + 1) },
@@ -563,12 +581,9 @@ export class LeaveForms {
     if (mins === 0) return this.err(ws, 'lv_noworkday');
     if (a.part === 'hours' && !type.hourly) return this.err(ws, 'lv_hourly');
     const today = this.h.today();
-    const start = lvDayNumber(a.from) as number;
-    const now = lvDayNumber(today) as number;
-    if (start < now - LV_BACK_DAYS || (type.advance && start < now + type.advance)) return this.err(ws, 'lv_advance');
+    // too early for the days this type needs in advance, too far back, or past the end of next year
+    if (lvFiling(type.advance, a.from, today) !== 'ok') return this.err(ws, 'lv_advance');
     const year = Number(a.from.slice(0, 4));
-    // no further than the end of next year, and only so many waiting at once
-    if (year > Number(today.slice(0, 4)) + 1) return this.err(ws, 'lv_advance');
     const waiting = this.sql
       .exec<{ n: number }>("SELECT COUNT(*) AS n FROM lv_reqs WHERE uid = ? AND status = 'wait'", uid)
       .one().n;

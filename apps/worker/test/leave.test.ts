@@ -63,6 +63,11 @@ it('takes a request through its approval step, tells the right people and keeps 
   const lead = await state(s.cb);
   expect(lead.inbox).toHaveLength(1);
   expect(lead.inbox[0]).toMatchObject({ reason: 'ไปหาหมอฟัน', status: 'wait', can: true, mins: 960 });
+  // the approver sees what the person has left (6 days less these 2), and the person sees who it goes to
+  expect(lead.inbox[0]!.left).toBe(vac.days * 480 - 960);
+  const asker = await state(s.cm);
+  expect(asker.mine[0]!.left).toBeUndefined();
+  expect(asker.route?.[0]?.kind).toBeDefined();
   const other = await state(s.cp);
   expect(other.inbox).toHaveLength(0);
   expect(other.mine).toHaveLength(0);

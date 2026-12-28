@@ -1,6 +1,15 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ROLES, LV_DAY_MINS, leaveView, lvMinutes, PERMS, SpaceClientSchema } from '../src';
+import {
+  DEFAULT_ROLES,
+  LV_DAY_MINS,
+  leaveView,
+  lvEarliest,
+  lvFiling,
+  lvMinutes,
+  PERMS,
+  SpaceClientSchema,
+} from '../src';
 
 const full = (from: string, to: string) => lvMinutes({ from, to, part: 'full' });
 
@@ -85,5 +94,17 @@ describe('the lv message', () => {
     expect(ok({ op: 'cfg', on: true, types: [], steps: [{ kind: 'lead' }], room: null })).toBe(true);
     expect(ok({ op: 'cfg', on: true, types: [], steps: Array(5).fill({ kind: 'owner' }), room: null })).toBe(false);
     expect(ok({ op: 'cfg', on: true, types: [], steps: [{ kind: 'boss' }], room: null })).toBe(false);
+  });
+});
+
+describe('lvFiling', () => {
+  it('says when a request starts too soon, too far back or too far ahead', () => {
+    expect(lvFiling(3, '2026-12-30', '2026-12-28')).toBe('late');
+    expect(lvFiling(3, '2026-12-31', '2026-12-28')).toBe('ok');
+    expect(lvEarliest(3, '2026-12-28')).toBe('2026-12-31');
+    expect(lvFiling(0, '2026-11-20', '2026-12-28')).toBe('late');
+    expect(lvFiling(0, '2026-12-01', '2026-12-28')).toBe('ok');
+    expect(lvFiling(0, '2028-01-04', '2026-12-28')).toBe('far');
+    expect(lvFiling(0, 'nope', '2026-12-28')).toBe('late');
   });
 });
