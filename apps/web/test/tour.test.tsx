@@ -37,6 +37,8 @@ beforeEach(() => {
   document.body.append(bar);
   for (const b of document.querySelectorAll('button[aria-label]')) bar.append(b);
   const cv = document.createElement('canvas');
+  // the map canvas, by its id: the page has other canvases
+  cv.id = 'wc';
   cv.setAttribute('data-tour-test', '');
   cv.getBoundingClientRect = () => new DOMRect(0, 0, 390, 700);
   document.body.append(cv);
