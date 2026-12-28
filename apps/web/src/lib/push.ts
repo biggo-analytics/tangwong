@@ -38,6 +38,12 @@ export function pushHouses(): string[] {
   return Array.isArray(saved) ? saved.filter((h): h is string => typeof h === 'string') : [];
 }
 export const pushAsked = (house: string) => pushHouses().includes(house);
+/** Houses turned on here with no push service behind them: only the page's own notices, nothing for the house to mute. */
+const localOnly = (house: string) => storeGet<string[]>(`${KEY}-local`, []).includes?.(house) === true;
+function setLocalOnly(house: string, on: boolean) {
+  const rest = storeGet<string[]>(`${KEY}-local`, []).filter((h) => h !== house);
+  storeSet(`${KEY}-local`, on ? [...rest, house] : rest);
+}
 function setAsked(house: string, on: boolean) {
   const rest = pushHouses().filter((h) => h !== house);
   storeSet(KEY, on ? [...rest, house] : rest);
@@ -92,11 +98,18 @@ async function registration(): Promise<ServiceWorkerRegistration | null> {
 export class PushError extends Error {}
 const CANNOT = 'เบราว์เซอร์นี้รับแจ้งเตือนไม่ได้ ลองเปิดตั้งวงในหน้าต่างปกติหรือเบราว์เซอร์อื่น';
 
+/** Brave turns off Google's push service, which its Web Push goes through, until its user switches it on. */
+export const isBrave = () => typeof (navigator as { brave?: unknown }).brave === 'object';
+export const BRAVE_HOW =
+  'ไปที่การตั้งค่า Brave > ความเป็นส่วนตัวและความปลอดภัย แล้วเปิด “Use Google services for push messaging” จากนั้นรีสตาร์ท Brave';
+const cannot = () =>
+  new PushError(isBrave() ? `Brave ปิดบริการแจ้งเตือนไว้ ${BRAVE_HOW} (แจ้งเตือนตอนเปิดหน้านี้ไว้ยังใช้ได้)` : CANNOT);
+
 /** This browser's subscription; with `key`, one made with that key (made now if needed). */
 async function subscription(key?: string): Promise<PushSubscription | null> {
   const reg = await registration();
   if (!reg?.pushManager) {
-    if (key) throw new PushError(CANNOT);
+    if (key) throw cannot();
     return null;
   }
   let sub = await reg.pushManager.getSubscription();
@@ -109,8 +122,8 @@ async function subscription(key?: string): Promise<PushSubscription | null> {
   try {
     return await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlBytes(key) });
   } catch {
-    // no push service (some browsers, private windows) or the permission went away
-    throw new PushError(CANNOT);
+    // no push service (Brave until it is switched on, some browsers, private windows) or the permission went away
+    throw cannot();
   }
 }
 
@@ -136,7 +149,15 @@ async function device(): Promise<{ endpoint: string; json: { endpoint: string };
 /** Save only after the house confirms. Explicit zero clears all previous mutes. */
 export async function setPushMuted(house: string, muted: number) {
   const sub = await device();
-  if (!sub || !pushAsked(house)) throw new PushError(CANNOT);
+  if (!pushAsked(house)) throw new PushError(CANNOT);
+  if (!sub) {
+    // only where it is known that this house has no device (turned on here with no push service, as in Brave): the
+    // page's own notices read the choice. Anywhere else (a slow service worker, the Android app) the house may still
+    // push, so say it was not saved and let the switch roll back.
+    if (!localOnly(house)) throw new PushError(CANNOT);
+    storeSet(`${KEY}-muted-${house}`, muted);
+    return;
+  }
   const settings = { ...sub.json, muted };
   await api.pushOn(house, settings);
   storeSet(`${KEY}-muted-${house}`, muted);
@@ -154,8 +175,17 @@ export async function turnOnPush(house: string): Promise<void> {
   if (permission === 'denied') throw new PushError('เบราว์เซอร์บล็อกการแจ้งเตือน อนุญาตได้ในการตั้งค่าเว็บไซต์');
   if (permission !== 'granted') throw new PushError('ยังไม่ได้อนุญาตให้แจ้งเตือน');
   if (!info.on || !info.key) throw new PushError('เว็บนี้ยังไม่ได้เปิดระบบแจ้งเตือน');
-  const sub = await subscription(info.key);
+  let sub: PushSubscription | null;
+  try {
+    sub = await subscription(info.key);
+  } catch (e) {
+    // allowed, but no push service to reach this device while the page is closed: notices while it is open still work
+    setAsked(house, true);
+    setLocalOnly(house, true);
+    throw e;
+  }
   await register(house, sub!);
+  setLocalOnly(house, false);
   setAsked(house, true);
 }
 
@@ -164,6 +194,7 @@ export async function turnOffPush(house: string): Promise<void> {
   const d = await device().catch(() => null);
   if (d) await api.pushOff(house, d.endpoint);
   setAsked(house, false);
+  setLocalOnly(house, false);
   if (d?.sub && pushHouses().length === 0) await d.sub.unsubscribe().catch(() => false);
 }
 

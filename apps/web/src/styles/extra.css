@@ -8316,6 +8316,17 @@ body.pen-page .dock {
 .nsgrp {
   width: 100%;
 }
+/* a short reason under the switch, and the choices greyed until this device can be notified */
+.nsnote {
+  margin: 0;
+  padding: 0 4px;
+  font: 600 12px / 1.45 var(--f-body);
+  color: var(--ink-2);
+}
+.pushsw.off .nsrow {
+  opacity: 0.55;
+  cursor: default;
+}
 .nsgrp h6 {
   margin: 4px 4px 6px;
   font: 700 12px var(--f-body);
