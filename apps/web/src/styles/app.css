@@ -2671,7 +2671,7 @@ kbd {
 }
 @media (max-width: 499px) {
   #toasts {
-    top: calc(var(--app-top) + var(--safe-top) + 116px);
+    top: calc(var(--app-top) + var(--safe-top) + 160px);
   }
 }
 @media (pointer: coarse) {
@@ -5085,6 +5085,24 @@ a.btn {
   }
   .floor-controls {
     top: 106px;
+  }
+}
+/* A narrow map wraps .topr onto a second row (see above), which leaves no room beside it: the activity button takes a
+   third row, and what sat there moves below it. The vote card does the same in poll-map.css. */
+@container stage (max-width: 499px) {
+  .world .small-activities {
+    top: 112px;
+  }
+  .world .floor-controls,
+  .world .livebar:not(.callcard),
+  .world .meet-hud {
+    top: 156px;
+  }
+  .world .meet-hud.open {
+    top: clamp(6px, 100% - 420px, 156px);
+  }
+  .world .fest-charm {
+    top: 156px;
   }
 }
 /* a note that is pictures alone: the picture fills the card */
