@@ -10,6 +10,9 @@
     "en": [
       "The Android app can notify you",
       "On first launch the app asks once for the microphone, camera and notifications, and does not ask again if you refuse. Turn on the switch at the bell in a house to be notified while away. A notification shows only the house name and a short line, and a tap opens that house."
+    ]
+  },
+  {
     "id": "leave-requests",
     "day": null,
     "kind": "new",
