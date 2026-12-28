@@ -1,5 +1,132 @@
 [
   {
+    "id": "my-account-window",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เมนูที่รูปและชื่อ กับหน้าต่าง \"บัญชีของฉัน\"",
+      "กดรูปและชื่อที่หน้าแรกเพื่อเปิดเมนู โปรไฟล์ บัญชีของฉัน ออกจากระบบ ในบัญชีของฉันดูและผูกเพิ่มหรือยกเลิกบัญชีที่ผูกไว้ ดูวิธีเปลี่ยนอีเมล และลงชื่อออกทุกอุปกรณ์"
+    ],
+    "en": [
+      "A menu on your picture and name, and a My account window",
+      "Tap your picture and name on the home page for a menu: Profile, My account, Sign out. My account shows the accounts you linked, lets you link or unlink them, explains how to change your email, and signs out every device."
+    ]
+  },
+  {
+    "id": "chat-notice-picture-words",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "แจ้งเตือนรูปและไฟล์ในห้องแชท และเด้งเตือนทุกข้อความใหม่",
+      "รูปหรือไฟล์ที่ส่งไปในห้องแชทตอนนี้แจ้งเตือนถึงคนที่ไม่ได้เปิดบ้านอยู่ด้วยคำว่า ส่งรูป หรือ ส่งไฟล์ แทนชื่อไฟล์ และข้อความถัดไปในแชทเดิมจะเด้งเตือนอีกครั้งแทนที่จะเปลี่ยนเงียบ ๆ"
+    ],
+    "en": [
+      "Chat pictures and files notify in words, and each new message alerts",
+      "A picture or file sent to a chat room now notifies people who are away, saying Sent a picture or Sent a file instead of the file name. The next message in the same chat alerts again instead of swapping silently."
+    ]
+  },
+  {
+    "id": "status-pop-compact",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เมนูตั้งสถานะสั้นลงและกดง่ายขึ้น",
+      "สถานะเหลือแถวเดียว กด “เปลี่ยน” เพื่อเลือกจากรายการ ห้ามรบกวนเป็นสวิตช์ เปิดแล้วเริ่ม 1 ชั่วโมงทันที และเปลี่ยนเวลาได้จากแถว “นานแค่ไหน” ส่วน “โฟกัสด้วย” ตอนติดประชุมก็เป็นสวิตช์"
+    ],
+    "en": [
+      "The status menu is shorter and easier to use",
+      "Status is one row: press “เปลี่ยน” to pick from the list. Do not disturb is a switch that starts one hour at once, and its length changes from the “How long” row. “Focus too” in a meeting is a switch as well."
+    ]
+  },
+  {
+    "id": "meeting-tasks-to-board",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ส่งงานจากห้องประชุมไปบอร์ดงานได้",
+      "แท็บ “งาน” ในห้องประชุมแบ่งรายการตามวัน ใส่วันครบกำหนดได้ แล้วส่งทีละงานหรือทั้งวันไปเป็นการ์ดในบอร์ดที่คุณเป็นสมาชิก แถวงานจะบอกว่าการ์ดอยู่คอลัมน์ไหนและกดเปิดได้"
+    ],
+    "en": [
+      "Send meeting action items to a task board",
+      "The meeting room's task tab is now grouped by day and an item can have a wanted-by date. Send one item, or a whole day, as cards to a board you are on. The row then shows which column the card is in and opens it."
+    ]
+  },
+  {
+    "id": "standup-folded-strip",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ย่อแผงห้องประชุมแล้วยังเห็นคิวพูดสแตนด์อัป",
+      "แถบเล็กแสดงรูปและชื่อคนพูด คิวพูดที่เท่าไร เวลาที่พูดไปพร้อมแถบเวลา และเปลี่ยนเป็นสีแดงเมื่อเกินเวลา กดปุ่ม คนถัดไป ได้เลย ส่วน ข้ามไปก่อน กับ จบสแตนด์อัปเลย อยู่ในปุ่มจุดสามจุด"
+    ],
+    "en": [
+      "The standup queue stays visible when the meeting panel is folded",
+      "A small strip shows the speaker's picture and name, their place in the queue, the time with a thin timer bar, and turns red when time runs over. Tap Next person right there. Skip for now and End standup are in the three-dot menu."
+    ]
+  },
+  {
+    "id": "notice-settings-always-shown",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ตั้งค่าแจ้งเตือนเห็นครบทุกกลุ่ม และ Brave บอกวิธีเปิด",
+      "กลุ่มข้อความถึงฉัน ห้องแชท และนัดแสดงเสมอ แม้เบราว์เซอร์ยังบล็อกอยู่ (จะกดได้เมื่อเครื่องรับแจ้งเตือนได้) ใน Brave มีคำอธิบายการเปิด push ของ Google แจ้งเตือนในแท็บยังทำงาน และข้อความเตือนไม่ขึ้นซ้อนกันอีก"
+    ],
+    "en": [
+      "Notification settings show every group, and Brave users get the fix",
+      "The groups for messages, rooms and events always show, greyed out until this device can be notified. Brave users are told how to switch on Google push messaging, tab notices keep working, and the warning no longer stacks."
+    ]
+  },
+  {
+    "id": "drawer-home-row",
+    "day": null,
+    "kind": "fixed",
+    "th": ["กลับหน้าแรกจากในบ้านได้บนมือถือ", "เปิดเมนู ☰ แล้วแตะ กลับหน้าแรก · สลับบ้าน แถวแรก ยังเป็นสมาชิกของบ้านอยู่"],
+    "en": [
+      "Go back to your house list from a phone",
+      "Open the ☰ menu and tap the first row, กลับหน้าแรก · สลับบ้าน (home, switch house). You stay a member of the house."
+    ]
+  },
+  {
+    "id": "night-accent-white",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ปุ่มและแท็บสีม่วงในโหมดกลางคืนอ่านง่ายขึ้น",
+      "ในโหมดกลางคืน ปุ่มหลักและแท็บที่เลือกอยู่ เช่น ดาวน์โหลด CSV และแท็บในหน้าลา เคยเป็นตัวอักษรเข้มบนสีม่วงอ่อน ตอนนี้เป็นตัวอักษรและไอคอนสีขาวบนสีม่วงเข้มขึ้น โหมดกลางวันเหมือนเดิม"
+    ],
+    "en": [
+      "Purple buttons and tabs are easier to read in night mode",
+      "In night mode, primary buttons and selected tabs, like Download CSV and the leave page tabs, had dark text on light purple. They now use white text and icons on a deeper purple. Day mode is unchanged."
+    ]
+  },
+  {
+    "id": "more-menu-fits-screen",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เมนู \"อื่น ๆ\" พอดีหน้าจอ ไม่ต้องเลื่อน",
+      "แถวในเมนูกะทัดรัดขึ้นและย่อตามความสูงของจอ เทศกาลของบ้าน แพ็กเกจและการใช้งาน กับดูทัวร์แนะนำอีกครั้งย้ายไปอยู่ในแถว \"เพิ่มเติม\" เจ้าของบ้านเหลือทางเข้าแพ็กเกจที่เดียว"
+    ],
+    "en": [
+      "The More menu now fits the screen with no scrolling",
+      "Rows are more compact and shrink with the window height. House festivals, Plan and usage, and Replay the tour moved behind a \"More\" row. Owners now have a single entry to the plan."
+    ]
+  },
+  {
+    "id": "image-viewer-fit",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "รูปในหน้าต่างดูรูปพอดีจอเสมอ",
+      "รูปใหญ่ในแชทเคยล้นขอบจอจนส่วนล่างถูกตัด ตอนนี้รูปถูกย่อให้พอดีพื้นที่ใต้แถบบนทั้งบนเดสก์ท็อปและมือถือ รูปแนวตั้งและแนวนอนไม่ถูกตัด และรูปเล็กไม่ถูกขยายเกินขนาดจริง"
+    ],
+    "en": [
+      "Pictures in the viewer always fit the screen",
+      "Large pictures from the chat used to run past the edge of the window and lose their bottom part. They are now scaled down to fit the space under the top bar on desktop and phone, tall and wide pictures are not cropped, and small ones are not enlarged beyond their real size."
+    ]
+  },
+  {
     "id": "meeting-speaker-evidence",
     "day": null,
     "kind": "improved",
@@ -2196,6 +2323,19 @@
     "en": [
       "Keep a private house journal",
       "Follow your own progress privately, send a friend a thank-you and choose one of your earned badges to display beside your name."
+    ]
+  },
+  {
+    "id": "leave-phase2",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ลางานครบขึ้น: วันหยุดบริษัท ปีเริ่มนับ และดูว่าใครลา",
+      "ผู้ดูแลตั้งวันหยุด (พิมพ์หรือนำเข้า CSV) เลือกปีเริ่มนับ ยกวันลาไปรอบหน้า ปรับวันลารายคนพร้อมเหตุผล และส่งออก CSV ได้ มีแท็บ ใครลาบ้าง ไม่แสดงเหตุผล วันหยุดไม่นับเป็นวันลา"
+    ],
+    "en": [
+      "Leave gets more complete: holidays, year start and who is away",
+      "Managers can set holidays (typed or imported from CSV), choose the year start, carry days over, adjust one person's days with a reason and export a CSV. A new Who is away tab never shows reasons. Holidays are not counted as leave days."
     ]
   }
 ]

@@ -38,11 +38,14 @@ import {
   isMeetRoomZone,
   type Layout,
   type LoanNotice,
+  type LvAway,
   type LvNotice,
   type LvState,
   type MapVersion,
   MEETING_GPU_CAPABILITY,
   MEETING_SPEECH_TTL_MS,
+  type MeetLink,
+  type MeetTarget,
   type Move,
   type MusicView,
   mapOf,
@@ -472,6 +475,10 @@ export class HouseSession {
    * send without naming a room go to this one. Stays on the last room when I walk out.
    */
   readonly meetAt = signal(MEET_ZONE);
+  /** Sending action items to a task board: what may be chosen, where the sent ones are, and when to ask again. */
+  readonly meetTargets = signal<MeetTarget[] | null>(null);
+  readonly meetLinks = signal<{ zone: string; links: MeetLink[] } | null>(null);
+  readonly meetStale = signal(0);
   /** One meeting room's state: the built-in room ("meet") or a built one. */
   viewOf(zone: string): MeetView | null {
     if (zone === MEET_ZONE) return this.meet.value;
@@ -494,6 +501,11 @@ export class HouseSession {
   readonly lvNotices = signal<{ items: LvNotice[]; unread: number }>({ items: [], unread: 0 });
   /** The newest refusal of a leave action (`n` makes the same code count again). */
   readonly lvError = signal<{ code: string; n: number } | null>(null);
+  /** "Who is away" for the range last asked, and the CSV the Worker last made (`n` tells a new one). */
+  readonly lvAway = signal<{ from: string; to: string; rows: LvAway[] } | null>(null);
+  readonly lvCsv = signal<{ name: string; text: string; n: number } | null>(null);
+  /** The first rows of the CSV the export page would make (see `lv.csvpeek`). */
+  readonly lvPeek = signal<{ period: number; type?: number; uid?: string; rows: string[][] } | null>(null);
   /** The chat rooms each meeting room shows GitHub cards from (ADR 0040). */
   readonly ghMeet = signal<Record<string, GhMeet>>({});
   readonly speechEnabled = signal(false);
@@ -1410,6 +1422,20 @@ export class HouseSession {
       case 'lv.notices':
         this.lvNotices.value = m;
         return;
+      case 'lv.away':
+        this.lvAway.value = { from: m.from, to: m.to, rows: m.rows };
+        return;
+      case 'lv.csv':
+        this.lvCsv.value = { name: m.name, text: m.text, n: Date.now() };
+        return;
+      case 'lv.csvpeek':
+        this.lvPeek.value = {
+          period: m.period,
+          ...(m.type !== undefined ? { type: m.type } : {}),
+          ...(m.uid !== undefined ? { uid: m.uid } : {}),
+          rows: m.rows,
+        };
+        return;
       case 'lv.card': {
         // a leave card of a chat room is replaced in place where it already is
         const { id, ch = 0 } = m.msg;
@@ -1856,6 +1882,15 @@ export class HouseSession {
         return;
       case 'mt.room':
         this.setMeetView(m.zone, m.meet);
+        return;
+      case 'mt.targets':
+        if (this.forMyMeeting(m.zone)) this.meetTargets.value = m.boards;
+        return;
+      case 'mt.links':
+        this.meetLinks.value = { zone: m.zone ?? MEET_ZONE, links: m.links };
+        return;
+      case 'mt.links.stale':
+        this.meetStale.value++;
         return;
       case 'mt.stroke':
         if (!this.forMyMeeting(m.zone)) return;

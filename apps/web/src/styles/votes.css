@@ -238,7 +238,7 @@
   font-weight: 600;
 }
 .vote-seg button[aria-pressed="true"] {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-ink);
 }
 fieldset.vote-seg {

@@ -128,7 +128,7 @@
   cursor: pointer;
 }
 .tk-seg button[aria-pressed="true"] {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-ink);
 }
 .tk-search {
@@ -2240,7 +2240,7 @@ button.tk-pval:hover {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-ink);
 }
 .tk-ctick .pxi {

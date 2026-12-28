@@ -78,6 +78,8 @@ test('the first page, player client, owner tools, house festivals, optional team
   let leaveForms = 0;
   let meetingReview = 0;
   let transcriptDownload = 0;
+  let accountPanel = 0;
+  let meetSend = 0;
   for (const name of fs.readdirSync(path.join(dist, 'assets'))) {
     if (!/\.(js|css)$/.test(name)) continue;
     const bytes = gzipSync(read(`assets/${name}`)).length;
@@ -141,6 +143,19 @@ test('the first page, player client, owner tools, house festivals, optional team
       leaveForms += bytes;
       continue;
     }
+    // The "My account" window opens from the name on the home page as a lazy chunk, never in the shell or precached.
+    if (/^AccountPanel-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      accountPanel += bytes;
+      continue;
+    }
+    // Sending meeting action items to a board: the dialog, and the pick lists and month grid it shares with the leave
+    // window. They load when the meeting's task tab needs them, never in the shell.
+    if (/^(?:MeetSend|LeaveKit)-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      meetSend += bytes;
+      continue;
+    }
     // Public pricing and owner billing are independent screens. Opening a house must never fetch them.
     if (/^(?:Pricing|Subscription|plan-copy)-[\w-]+\.(?:js|css)$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
@@ -167,12 +182,14 @@ test('the first page, player client, owner tools, house festivals, optional team
     `transcript export JS + CSS gzip: ${transcriptDownload} bytes`,
   );
   assert.ok(leaveForms <= 24 * 1024, `leave forms JS + CSS gzip: ${leaveForms} bytes`);
+  assert.ok(accountPanel > 0 && accountPanel <= 4 * 1024, `account window JS + CSS gzip: ${accountPanel} bytes`);
+  assert.ok(meetSend > 0 && meetSend <= 8 * 1024, `send to board + shared pick lists gzip: ${meetSend} bytes`);
   assert.ok(taskBoards <= 40 * 1024, `task boards JS + CSS gzip: ${taskBoards} bytes`);
   assert.ok(androidPush > 0 && androidPush <= 2 * 1024, `Android notification chunk gzip: ${androidPush} bytes`);
   assert.ok(githubTools <= 8 * 1024, `GitHub chat settings JS + CSS gzip: ${githubTools} bytes`);
   assert.ok(onceOnly <= 12 * 1024, `tour + away card JS + CSS gzip: ${onceOnly} bytes`);
-  // 624 KiB: Android notifications (#199) and the tap-highlight fix outgrew the old 620 KiB
-  assert.ok(total <= 624 * 1024, `player JS + CSS gzip: ${total} bytes`);
+  // 640 KiB: meeting tasks to boards, the account window and other queued features outgrew 624 KiB (2026-12-28)
+  assert.ok(total <= 640 * 1024, `player JS + CSS gzip: ${total} bytes`);
   assert.ok(workspace > 0 && workspace <= 48 * 1024, `team workspace JS + CSS gzip: ${workspace} bytes`);
   assert.ok(optional > 0 && optional <= 18 * 1024, `on-demand management tools gzip: ${optional} bytes`);
   assert.ok(ownerTools > 0 && ownerTools <= 5 * 1024, `on-demand owner tools gzip: ${ownerTools} bytes`);

@@ -31,7 +31,11 @@ it('keeps labels, choices and apply buttons readable in every theme by day and n
     const accents = new Set<string>();
     for (const theme of HOUSE_THEMES) {
       const palette = rules.get(`${night ? `${root} ` : ''}.app[data-house-theme="${theme}"]`);
-      const color = (token: string) => palette?.getPropertyValue(token) || rules.get(root)!.getPropertyValue(token);
+      const color = (token: string): string => {
+        const value = (palette?.getPropertyValue(token) || rules.get(root)!.getPropertyValue(token)).trim();
+        // the day fill is `var(--accent)`: resolve it in the same palette
+        return value === 'var(--accent)' ? color('--accent') : value;
+      };
       accents.add(color('--accent'));
       const check = (text: string, background: string) => {
         const a = light(color(text));
@@ -41,7 +45,7 @@ it('keeps labels, choices and apply buttons readable in every theme by day and n
       check('--ink', '--card');
       check('--ink-2', '--bg');
       check('--accent', '--accent-soft');
-      check('--accent-ink', '--accent');
+      check('--accent-ink', '--accent-fill');
       if (palette) check('--ink-3', '--bg');
     }
     expect(accents.size).toBe(HOUSE_THEMES.length);

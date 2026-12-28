@@ -190,7 +190,7 @@
   transform: none;
 }
 .gallery-actions .btn.primary:hover {
-  background: color-mix(in srgb, var(--accent) 90%, var(--ink));
+  background: color-mix(in srgb, var(--accent-fill) 90%, var(--ink));
 }
 .gallery-rules {
   margin-top: 8px;
@@ -205,7 +205,7 @@
   box-shadow: 0 2px var(--line);
 }
 .gallery-actions .gallery-open:hover {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-ink);
 }
 .gallery-empty {

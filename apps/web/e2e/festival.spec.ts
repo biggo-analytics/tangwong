@@ -8,6 +8,7 @@ const dialog = (page: Page) => page.getByRole('dialog', { name: 'เทศกา
 const button = (page: Page, name: string) => dialog(page).getByRole('button', { name, exact: true });
 async function open(page: Page) {
   await page.getByRole('button', { name: 'อื่น ๆ', exact: true }).click();
+  await page.getByRole('button', { name: /^เพิ่มเติม/ }).click();
   await page.getByRole('button', { name: /^เทศกาลของบ้าน/ }).click();
   await expect(dialog(page)).toBeVisible();
 }

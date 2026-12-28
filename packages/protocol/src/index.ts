@@ -1,5 +1,5 @@
 import { GhActionSchema, type GhChatCard, type GhMeet, type GhState } from './gh-chat';
-import { LvActionSchema, type LvCard, type LvNotice, type LvState } from './leave';
+import { LvActionSchema, type LvAway, type LvCard, type LvNotice, type LvState } from './leave';
 import { SocialActionSchema, type SocialView } from './social';
 
 export * from './leave';
@@ -23,6 +23,7 @@ import type { DrawGuessView, LogEvent, Reveal, RoundResult } from '@tangwong/gam
 import {
   CHAT_TEXT_MAX,
   ITEM_TEXT_MAX,
+  MAX_LIST,
   type MeetChat,
   type MeetView,
   TURN_CHOICES,
@@ -1091,7 +1092,18 @@ export const SpaceClientSchema = v.variant('t', [
     list: v.picklist(['agenda', 'todo']),
     text: shortText(ITEM_TEXT_MAX),
     who: v.pipe(v.string(), v.trim(), v.maxLength(WHO_MAX), v.regex(/^[^\p{Cc}]*$/u)),
+    due: v.optional(v.pipe(v.string(), v.regex(/^\d{4}-\d\d-\d\d$/))),
   }),
+  // action items → task-board cards: what may be chosen, send them, and where the sent ones are now
+  v.object({ v: V, ...MT, t: v.literal('mt.targets') }),
+  v.object({
+    v: V,
+    ...MT,
+    t: v.literal('mt.send'),
+    list: intIn(1, Number.MAX_SAFE_INTEGER),
+    ids: v.pipe(v.array(intIn(1, Number.MAX_SAFE_INTEGER)), v.minLength(1), v.maxLength(MAX_LIST)),
+  }),
+  v.object({ v: V, ...MT, t: v.literal('mt.links') }),
   v.object({ v: V, ...MT, t: v.literal('mt.done'), id: intIn(1, Number.MAX_SAFE_INTEGER), done: v.boolean() }),
   v.object({ v: V, ...MT, t: v.literal('mt.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   v.object({ v: V, ...MT, t: v.literal('mt.hand'), up: v.boolean() }),
@@ -1883,6 +1895,10 @@ export type SpaceServerMsg =
   | { v: 1; t: 'lv.badge'; on: boolean; wait: number; news: number }
   | { v: 1; t: 'lv.notices'; items: LvNotice[]; unread: number }
   | { v: 1; t: 'lv.card'; msg: ChatMsg }
+  | { v: 1; t: 'lv.away'; from: string; to: string; rows: LvAway[] }
+  | { v: 1; t: 'lv.csv'; name: string; text: string }
+  /** The first rows of a CSV, one value per column in `LV_CSV_COLS` order, for the preview. */
+  | { v: 1; t: 'lv.csvpeek'; period: number; type?: number; uid?: string; rows: string[][] }
   | { v: 1; t: 'gh.card'; msg: ChatMsg }
   | { v: 1; t: 'gh.meet'; meet: GhMeet }
   | { v: 1; t: 'feed.notice'; zone: string; ref: string; title: string; url?: string }
@@ -1903,6 +1919,12 @@ export type SpaceServerMsg =
   | { v: 1; t: 'mt.pass'; ms: number; zone?: string }
   /** The house refused my way into the locked meeting room: step back out. */
   | { v: 1; t: 'mt.denied'; zone?: string }
+  /** The boards this person can send action items to. */
+  | { v: 1; t: 'mt.targets'; boards: MeetTarget[]; zone?: string }
+  /** Where sent action items are, only for the boards this person is a member of. */
+  | { v: 1; t: 'mt.links'; links: MeetLink[]; zone?: string }
+  /** A linked card moved, was renamed or went away: ask `mt.links` again. */
+  | { v: 1; t: 'mt.links.stale' }
   | { v: 1; t: 'role'; uid: string; role: Role }
   /** The name, shared finish or festival changed. */
   | { v: 1; t: 'house'; house: HouseInfo }
@@ -2024,3 +2046,20 @@ export interface ApiError {
   message?: string;
 }
 export * from './desk';
+
+export interface MeetTarget {
+  id: number;
+  name: string;
+  lists: { id: number; name: string }[];
+  members: { uid: string; name: string }[];
+}
+
+export interface MeetLink {
+  /** The action item. */
+  item: number;
+  board: number;
+  card: number;
+  boardName: string;
+  /** Empty when the card (or its list) is in the board's archive. */
+  listName: string;
+}

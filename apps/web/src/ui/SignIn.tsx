@@ -5,7 +5,10 @@ import { api, errorText } from '../lib/api';
 import { t } from '../lib/i18n';
 import { finishSignOut } from '../lib/sign-out';
 import { me, toast } from '../lib/store';
-import { ConfirmButton, Icon } from './common';
+import { ConfirmButton } from './common';
+
+/** Re-exported so the lazy account window takes it from the first chunk, not from the house's. */
+export { SettingGroup } from './SettingGroup';
 
 type Providers = Partial<Record<SignInProvider, boolean>>;
 const providers = signal<Providers | null>(null);
@@ -28,7 +31,7 @@ function useProviders(): Providers | null {
 }
 
 /** The providers this server offers, in button order. */
-const offered = (p: Providers | null): SignInProvider[] => (p ? SIGN_IN_PROVIDERS.filter((k) => p[k]) : []);
+export const offered = (p: Providers | null): SignInProvider[] => (p ? SIGN_IN_PROVIDERS.filter((k) => p[k]) : []);
 
 export function useSignInAvailable() {
   return offered(useProviders()).length > 0;
@@ -73,8 +76,8 @@ export function SignInButtons({ next, label = t('เข้าด้วย', 'Con
   );
 }
 
-/** Home card: link this device's profile to a sign-in so it works on every device; see and undo links. */
-export function AccountCard({ compact = false }: { compact?: boolean }) {
+/** The linked sign-ins of this profile and what can be done with them; shared by the home card and the account panel. */
+export function useAccount() {
   const p = useProviders();
   const cur = me.value;
   const [links, setLinks] = useState<Awaited<ReturnType<typeof api.links>> | null>(null);
@@ -93,7 +96,6 @@ export function AccountCard({ compact = false }: { compact?: boolean }) {
   useEffect(() => {
     if (cur) void load();
   }, [cur?.uid]);
-  if (!cur || (!offered(p).length && !links?.length)) return null;
   const logoutAll = async () => {
     try {
       await api.logoutAll();
@@ -112,14 +114,32 @@ export function AccountCard({ compact = false }: { compact?: boolean }) {
           : t('ยกเลิกผูกแล้ว บัญชีนี้ใช้ได้เฉพาะเครื่องนี้', 'Unlinked. This account now works only on this device.'),
       );
       const updated = await api.me();
-      if (me.peek()?.uid !== cur.uid) return;
+      if (me.peek()?.uid !== cur?.uid) return;
       me.value = updated;
-      if (updated?.uid === cur.uid) await load();
+      if (updated?.uid === cur?.uid) await load();
     } catch (e) {
       toast(errorText(e));
     }
   };
-  const account = (
+  /** Nothing to show when the server offers no sign-in and none is linked. */
+  const hidden = !cur || (!offered(p).length && !links?.length);
+  return { p, links, sure, setSure, failed, load, logoutAll, unlink, hidden };
+}
+
+export const PRIVACY_NOTE = () =>
+  t(
+    'เราใช้ชื่อที่แสดงและรหัสผู้ใช้ อีเมลจาก Google แสดงให้คุณเห็นที่นี่เท่านั้น เราไม่ขอรายชื่อเพื่อนหรือโพสต์แทนคุณ',
+    'We request your display name and user ID. Google also provides your email, visible only to you here. We never request your contacts or post on your behalf.',
+  );
+
+export const linkedOn = (at: number) =>
+  `${t('ผูกเมื่อ', 'Linked')} ${new Date(at).toLocaleDateString(t('th-TH', 'en-GB'), { day: 'numeric', month: 'short' })}`;
+
+/** Home card for a profile with no house yet: link this device's profile to a sign-in; see and undo links. */
+export function AccountCard() {
+  const { links, sure, setSure, failed, load, logoutAll, unlink, hidden } = useAccount();
+  if (hidden) return null;
+  return (
     <div class="px home-card account">
       <h2>{t('บัญชี', 'Account')}</h2>
       {failed ? (
@@ -187,29 +207,8 @@ export function AccountCard({ compact = false }: { compact?: boolean }) {
         </p>
       )}
       <SignInButtons next="/" label={links?.length ? t('ผูกเพิ่มกับ', 'Also link with') : t('ผูกกับ', 'Link with')} />
-      <p class="fine">
-        {t(
-          'เราใช้ชื่อที่แสดงและรหัสผู้ใช้ อีเมลจาก Google แสดงให้คุณเห็นที่นี่เท่านั้น เราไม่ขอรายชื่อเพื่อนหรือโพสต์แทนคุณ',
-          'We request your display name and user ID. Google also provides your email, visible only to you here. We never request your contacts or post on your behalf.',
-        )}
-      </p>
+      <p class="fine">{PRIVACY_NOTE()}</p>
     </div>
-  );
-  if (!compact) return account;
-  return (
-    <details
-      class="lobby-account"
-      onToggle={(e) => {
-        if (!e.currentTarget.open) setSure(null);
-      }}
-    >
-      <summary>
-        <Icon name="gear" />
-        {t('จัดการบัญชี', 'Manage account')}
-        <Icon name="down" />
-      </summary>
-      {account}
-    </details>
   );
 }
 
