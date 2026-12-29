@@ -45,7 +45,7 @@ import type { Look, SignInProvider } from './look';
 import type { MapVersion } from './map';
 import type { Dir } from './move';
 import { MUSIC_ADD_MANY_MAX, MUSIC_CHANNEL_MAX, MUSIC_TITLE_MAX, type MusicView, VIDEO_ID } from './music';
-import { PEN_MAX, PEN_MAX_COORDS } from './pen';
+import { PEN_ERASE_MAX, PEN_ERASE_MIN, PEN_MAX, PEN_MAX_COORDS } from './pen';
 import { PREFAB_ID } from './prefab';
 import type { RoleDef } from './roles';
 import { type SfuMessage, SfuRequest } from './sfu';
@@ -943,15 +943,37 @@ export const SpaceClientSchema = v.variant('t', [
       v.maxLength(PEN_MAX_COORDS),
       v.check((a) => a.length % 2 === 0, 'x,y pairs'),
     ),
-    /** Pen mode (ink stays ~5 s after the pen lifts); left out = laser pointer (the trail fades as you draw). */
+    /** Pen mode (ink fades ~10 s after the pen lifts); left out = laser pointer (the trail fades as you draw). */
     keep: v.optional(v.boolean()),
+    /**
+     * The line stays until its drawer erases it. Sent with `keep`, so that a client that does not know this field
+     * shows an ordinary fading pen line. Only in the JSON form: the binary pen frame has no room for it.
+     */
+    stay: v.optional(v.boolean()),
     /** The pen was lifted: the stroke starts to fade. */
     end: v.optional(v.boolean()),
     /** The colour the drawer picked (index into the pen palette); left out = their own colour. */
     col: v.optional(intIn(0, 7)),
   }),
-  /** Remove my drawings over the share of `at`. */
-  v.object({ v: V, t: v.literal('pen.clear'), at: sid }),
+  /** Remove my drawings over the share of `at`; with `all`, everyone's (only the sharer may). */
+  v.object({ v: V, t: v.literal('pen.clear'), at: sid, all: v.optional(v.boolean()) }),
+  /**
+   * The eraser: cut what lies under this path (x,y pairs; rx, ry: half its size) out of the strokes over the share of
+   * `at`. The person sharing erases anyone's, everyone else only their own (clients tell by the sid the house adds).
+   */
+  v.object({
+    v: V,
+    t: v.literal('pen.erase'),
+    at: sid,
+    c: v.pipe(
+      v.array(intIn(0, PEN_MAX)),
+      v.minLength(2),
+      v.maxLength(PEN_MAX_COORDS),
+      v.check((a) => a.length % 2 === 0, 'x,y pairs'),
+    ),
+    rx: intIn(PEN_ERASE_MIN, PEN_ERASE_MAX),
+    ry: intIn(PEN_ERASE_MIN, PEN_ERASE_MAX),
+  }),
   /** The sharer lets other people draw on their share (default) or not. */
   v.object({
     v: V,
@@ -1805,8 +1827,21 @@ export type SpaceServerMsg =
   | { v: 1; t: 'throw'; from: number; to: number; item: ThrowItem }
   | { v: 1; t: 'emote'; sid: number; e: Emote }
   /** Pen strokes over the share of `at`, drawn by `sid`. */
-  | { v: 1; t: 'pen'; sid: number; at: number; id: number; c: number[]; end?: boolean; keep?: boolean; col?: number }
-  | { v: 1; t: 'pen.clear'; sid: number; at: number }
+  | {
+      v: 1;
+      t: 'pen';
+      sid: number;
+      at: number;
+      id: number;
+      c: number[];
+      end?: boolean;
+      keep?: boolean;
+      /** Stays until erased (always sent as JSON). */
+      stay?: boolean;
+      col?: number;
+    }
+  | { v: 1; t: 'pen.clear'; sid: number; at: number; all?: boolean }
+  | { v: 1; t: 'pen.erase'; sid: number; at: number; c: number[]; rx: number; ry: number }
   /** Whether the sharer `sid` lets others draw. */
   | { v: 1; t: 'pen.cfg'; sid: number; open: boolean; full?: boolean }
   /** `sid` turned fight mode on (with their power) or off (`fighter` left out). Sent to everyone, also to `sid`. */

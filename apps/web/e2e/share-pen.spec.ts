@@ -21,10 +21,12 @@ async function drag(p: Page, ink: Locator) {
   await p.mouse.up();
 }
 
-test('everyone can draw on a shared screen in the meeting room; strokes fade; the sharer can turn others off', async ({
+test('everyone can draw on a shared screen in the meeting room; strokes fade or stay; the sharer can turn others off', async ({
   browser,
 }) => {
   skipScreenShareOnLinuxWebkit();
+  // the last part waits out the fading pen
+  test.setTimeout(150_000);
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านปากกา');
   await joinMeeting(a);
@@ -43,7 +45,7 @@ test('everyone can draw on a shared screen in the meeting room; strokes fade; th
   await expect.poll(async () => (await inkA.boundingBox())?.width ?? 0, { timeout: 20_000 }).toBeGreaterThan(50);
 
   // B turns the pen on and draws: A sees the stroke over their own preview
-  const penB = roomB.getByRole('button', { name: 'ปากกา' });
+  const penB = roomB.getByRole('button', { name: 'วาดบนจอ' });
   await expect(penB).toHaveAttribute('aria-pressed', 'false');
   await penB.click();
   await expect(penB).toHaveAttribute('aria-pressed', 'true');
@@ -56,14 +58,14 @@ test('everyone can draw on a shared screen in the meeting room; strokes fade; th
   await expect(inkA).toHaveAttribute('data-strokes', '0', { timeout: 12_000 });
   await expect(inkB).toHaveAttribute('data-strokes', '0');
 
-  // A draws too, and B's "clear" only removes B's own ink
-  const penA = roomA.getByRole('button', { name: 'ปากกา' });
+  // A draws too, and B's "ลบทั้งหมด" only removes B's own ink
+  const penA = roomA.getByRole('button', { name: 'วาดบนจอ' });
   await penA.click();
   await drag(a, inkA);
   await expect(inkB).toHaveAttribute('data-seen', '1');
   await drag(b, inkB);
   await expect(inkA).toHaveAttribute('data-seen', '2');
-  await roomB.getByRole('button', { name: 'ลบที่ฉันวาด' }).click();
+  await roomB.getByRole('button', { name: 'ลบทั้งหมด' }).click();
   // B's own stroke goes at once on both screens; A's may still be glowing (laser ink fades by itself)
   await expect.poll(() => attr(inkB, 'data-strokes')).toBeLessThanOrEqual(1);
   await expect.poll(() => attr(inkA, 'data-strokes')).toBeLessThanOrEqual(1);
@@ -88,6 +90,26 @@ test('everyone can draw on a shared screen in the meeting room; strokes fade; th
   // A still draws
   await drag(a, inkA);
   await expect(inkA).toHaveAttribute('data-strokes', '1');
+
+  // a line that stays is still there long after laser ink is gone, on both screens, until its drawer erases it
+  await roomA.getByRole('button', { name: 'เส้นถาวร' }).click();
+  await drag(a, inkA);
+  await expect(inkB).toHaveAttribute('data-strokes', '1');
+  await a.waitForTimeout(12_000);
+  await expect(inkA).toHaveAttribute('data-strokes', '1');
+  await expect(inkB).toHaveAttribute('data-strokes', '1');
+  // the eraser, dragged across the middle of the line, leaves two pieces on both screens
+  await roomA.getByRole('button', { name: 'ยางลบ' }).click();
+  const box = (await inkA.boundingBox())!;
+  await a.mouse.move(box.x + box.width * 0.48, box.y + box.height * 0.2);
+  await a.mouse.down();
+  await a.mouse.move(box.x + box.width * 0.48, box.y + box.height * 0.7, { steps: 10 });
+  await a.mouse.up();
+  await expect(inkA).toHaveAttribute('data-strokes', '2');
+  await expect(inkB).toHaveAttribute('data-strokes', '2');
+  await roomA.getByRole('button', { name: 'ลบทั้งหมด' }).click();
+  await expect(inkA).toHaveAttribute('data-strokes', '0');
+  await expect(inkB).toHaveAttribute('data-strokes', '0');
 
   expect(errors).toEqual([]);
 });

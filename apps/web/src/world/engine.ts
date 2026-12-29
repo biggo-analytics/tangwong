@@ -1443,11 +1443,23 @@ export class World {
     };
   }
 
+  /** กลับมาที่ตัวฉัน: the camera glides back to me and zooms in close. */
   recenter() {
     if (this.office) return this.office.recenter();
     this.endLook();
-    this.first = true;
+    // where the view is now, so that it glides from here while the zoom grows
+    if (this.S)
+      this.locateFrom = { x: this.camX + this.cv.width / this.S / 2, y: this.camY + this.cv.height / this.S / 2 };
+    // while decorating or building the camera is free: move it, without leaving the mode
+    this.panCx = this.self.x;
+    this.panCy = this.self.y - 12;
+    this.zoomGlide(ZOOM_MAX);
+    this.wake();
   }
+
+  private locateFrom: { x: number; y: number } | null = null;
+  /** What is left of that glide: how far the view's centre still is from where it belongs (map px). */
+  private locateOff: { x: number; y: number } | null = null;
 
   /**
    * Step straight into a room (the room list in the side panel): the free spot nearest its middle.
@@ -6133,7 +6145,20 @@ export class World {
       this.panCx = tx + vw / 2;
       this.panCy = ty + vh / 2;
     }
-    if (this.first || zooming || free) {
+    if (this.locateFrom) {
+      this.locateOff = { x: this.locateFrom.x - (tx + vw / 2), y: this.locateFrom.y - (ty + vh / 2) };
+      this.locateFrom = null;
+    }
+    const off = this.locateOff;
+    if (off) {
+      const k = 0.84 ** (1 + Math.min(this.coverSkips, 200));
+      off.x *= k;
+      off.y *= k;
+      if (Math.abs(off.x) < 0.3 && Math.abs(off.y) < 0.3) this.locateOff = null;
+      this.camX = tx + off.x;
+      this.camY = ty + off.y;
+      this.first = false;
+    } else if (this.first || zooming || free) {
       // while zooming, keep the view centred on us so the map grows and shrinks around the character
       this.camX = tx;
       this.camY = ty;

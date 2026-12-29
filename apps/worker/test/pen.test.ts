@@ -1,4 +1,11 @@
-import { decodePenRelay, encodePen, OP_PEN, type SpaceServerMsg } from '@tangwong/protocol';
+import {
+  decodePenRelay,
+  encodePen,
+  OP_PEN,
+  PEN_MAX_COORDS,
+  PEN_STAY_POINTS,
+  type SpaceServerMsg,
+} from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
 
@@ -105,9 +112,10 @@ it('drops viewers strokes while the sharer has drawing turned off, and starts op
   a.c.send({ t: 'pen.cfg', open: false });
   expect(await b.c.next('pen.cfg')).toEqual({ v: 1, t: 'pen.cfg', sid: a.sid, open: false });
   b.c.send(stroke(a.sid));
+  // taking back what they drew is still theirs to do
   b.c.send({ t: 'pen.clear', at: a.sid });
-  await sleep(100);
-  expect(a.c.msgs.some((m) => m.t === 'pen' || m.t === 'pen.clear')).toBe(false);
+  expect(await a.c.next('pen.clear')).toMatchObject({ sid: b.sid });
+  expect(a.c.msgs.some((m) => m.t === 'pen')).toBe(false);
   // the sharer still draws
   a.c.send(stroke(a.sid));
   expect(await b.c.next('pen')).toMatchObject({ sid: a.sid });
@@ -211,3 +219,49 @@ it('binary pen is validated like the JSON form: audience, sharer switch, malform
   b.c.send(state({ status: 'busy' }));
   await a.c.next('state', (m) => m.sid === b.sid && m.status === 'busy');
 });
+
+it('sends a line that stays as JSON to every viewer, binary ones too', async () => {
+  const [a, b, c] = await three([false, true, false]);
+  a.c.send(state({ share: true }));
+  await c.c.next('state', (m) => m.sid === a.sid && m.share);
+  a.c.send(stroke(a.sid, { keep: true, stay: true, end: true }));
+  for (const viewer of [b, c])
+    expect(await viewer.c.next('pen')).toMatchObject({ sid: a.sid, keep: true, stay: true, end: true });
+});
+
+it('lets only the sharer erase all ink, and holds each drawer to their own allowance of lines that stay', async () => {
+  const [a, b, x] = await three();
+  a.c.send(state({ share: true }));
+  await b.c.next('state', (m) => m.sid === a.sid && m.share);
+  b.c.send({ t: 'pen.clear', at: a.sid, all: true });
+  await sleep(150);
+  expect(x.c.msgs.some((m) => m.t === 'pen.clear')).toBe(false);
+  a.c.send({ t: 'pen.clear', at: a.sid, all: true });
+  expect(await x.c.next('pen.clear')).toEqual({ v: 1, t: 'pen.clear', sid: a.sid, at: a.sid, all: true });
+  // eraser paths come from the pen's own quota, so a drag is not held to the chat's, and carry the sender's sid
+  const rub = { t: 'pen.erase', at: a.sid, c: [1, 2, 3, 4], rx: 30, ry: 20 };
+  for (let i = 0; i < 30; i++) b.c.send(rub);
+  expect(await x.c.next('pen.erase')).toEqual({ v: 1, ...rub, sid: b.sid });
+  await sleep(150);
+  expect(b.c.msgs.some((m) => m.t === 'error')).toBe(false);
+
+  // an eraser smaller than a real one is refused
+  b.c.send({ ...rub, rx: 1 });
+  expect((await b.c.next('error')).code).toBe('bad_message');
+
+  const c = Array.from({ length: PEN_MAX_COORDS }, () => 100);
+  // 300 full batches are 12,000 points, under the message rate limit but over the allowance
+  for (let i = 0; i < 300; i++) {
+    a.c.send(stroke(a.sid, { c, keep: true, stay: true }));
+    if (i % 60 === 59) await sleep(1050);
+  }
+  expect((await a.c.next('error')).code).toBe('rate_limited');
+  const relayed = b.c.msgs.filter((m) => m.t === 'pen').length;
+  expect(relayed).toBeGreaterThanOrEqual(PEN_STAY_POINTS / 40);
+  expect(relayed).toBeLessThan(300);
+  // the fading pen is not counted, and another drawer has an allowance of their own
+  a.c.send(stroke(a.sid, { id: 2, keep: true }));
+  await b.c.next('pen', (m) => m.id === 2);
+  b.c.send(stroke(a.sid, { id: 3, keep: true, stay: true }));
+  await a.c.next('pen', (m) => m.id === 3);
+}, 20_000);

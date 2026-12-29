@@ -212,6 +212,7 @@ import {
   onDeskTop,
   overlaps,
   PASS_MS,
+  PEN_STAY_POINTS,
   PERMS,
   type PeerInfo,
   type PenFrame,
@@ -499,6 +500,9 @@ import {
 } from './wire';
 import { dailyItems, eraseWork, expireWork, releaseWork, runWork, workDeadline } from './work-store';
 import { DOWN, searchEnabled, searchVideos } from './youtube';
+
+/** Points of lines that stay a person gets back each second (see spendStay). */
+const STAY_REFILL = 250;
 
 interface Peer extends PeerInfo, SocketCounters {
   /** This socket asked for the leave view and hears about changes (ADR 0043). */
@@ -10290,24 +10294,46 @@ export class SpaceDO extends DurableObject<Env> {
   private readonly audiencePlan = new Uint8Array(MAX_PEERS);
 
   /**
+   * What each person may still send as lines that stay (by uid) and as eraser paths (`erase:` uid). The house stores no
+   * ink; this bounds what it relays.
+   */
+  private readonly stayBudget = new Map<string, { left: number; at: number }>();
+
+  private spendStay(key: string, points: number, now: number) {
+    const full = (b: { left: number; at: number }) =>
+      Math.min(PEN_STAY_POINTS, b.left + ((now - b.at) / 1000) * STAY_REFILL);
+    // forget those who are full again, so the map does not grow with everyone who ever drew
+    if (this.stayBudget.size >= MAX_PEERS)
+      for (const [id, b] of this.stayBudget) if (full(b) >= PEN_STAY_POINTS) this.stayBudget.delete(id);
+    const b = this.stayBudget.get(key);
+    const left = b ? full(b) : PEN_STAY_POINTS;
+    if (left < points) return false;
+    this.stayBudget.set(key, { left: left - points, at: now });
+    return true;
+  }
+
+  /**
    * Relay a pen batch (from the JSON or the binary form: both are validated before they get here) to the audience of the
    * share. Strokes are not stored; viewers may draw only while the sharer allows it. Clients that said they understand
-   * binary get a binary frame, the others JSON.
+   * binary get a binary frame, the others JSON. A line that stays goes to everyone as JSON: the binary frame cannot say so.
+   * False when the drawer is over their allowance of lines that stay.
    */
-  private penStroke(me: Peer, m: PenFrame | Uint8Array) {
+  private penStroke(me: Peer, m: (PenFrame & { stay?: boolean }) | Uint8Array) {
     // The validated binary relay already contains the server's sid, then the share target.
     const at = m instanceof Uint8Array ? (m[3]! << 8) | m[4]! : m.at;
     const everyone = this.peers();
     const sharer = everyone.find(({ p }) => p.sid === at)?.p;
-    if (!sharer?.share) return;
-    if (me.sid !== sharer.sid && (sharer.penOpen === false || !seesShare(me, sharer))) return;
+    if (!sharer?.share) return true;
+    if (me.sid !== sharer.sid && (sharer.penOpen === false || !seesShare(me, sharer))) return true;
+    const stay = !(m instanceof Uint8Array) && !!m.stay;
+    if (stay && !this.spendStay(me.uid, (m as PenFrame).c.length / 2, Date.now())) return false;
     let text: string | undefined;
     let bin: Uint8Array | undefined;
     const audience = planAudience(sharer, everyone, this.audiencePlan, me.sid);
     for (let i = 0; i < everyone.length; i++) {
       if (!audience[i]) continue;
       const { ws: other, p } = everyone[i]!;
-      if (p.bin) {
+      if (p.bin && !stay) {
         bin ??= m instanceof Uint8Array ? m : encodePenRelay(me.sid, m);
         this.sendRaw(other, bin);
       } else {
@@ -10316,6 +10342,7 @@ export class SpaceDO extends DurableObject<Env> {
         this.sendRaw(other, text);
       }
     }
+    return true;
   }
 
   private readonly memberLimiter = new MemberLimiter();
@@ -10339,7 +10366,9 @@ export class SpaceDO extends DurableObject<Env> {
         if (!this.acceptMessage(ws, me, true, now)) return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
         const pen = forwardPen(me.sid, message);
         if (!pen) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
-        return this.penStroke(me, pen);
+        // a binary frame never asks for a line that stays, so it has no allowance to run out of
+        this.penStroke(me, pen);
+        return;
       }
       // throw and emote: the ordinary (chat/state) bucket, like their JSON forms
       if (op === OP_THROW || op === OP_EMOTE) {
@@ -10368,7 +10397,11 @@ export class SpaceDO extends DurableObject<Env> {
     }
     // WebRTC signalling and pen batches (~30 a second while someone draws) have a limit of their own, so they never eat
     // into what chat, state and layout messages may send
-    const isRtc = message.startsWith('{"v":1,"t":"rtc"') || message.startsWith('{"v":1,"t":"pen",');
+    const isRtc =
+      message.startsWith('{"v":1,"t":"rtc"') ||
+      message.startsWith('{"v":1,"t":"pen",') ||
+      // the eraser is dragged, so it sends as often as the pen
+      message.startsWith('{"v":1,"t":"pen.erase",');
     const signal = message.startsWith('{"v":1,"t":"rtc"');
     if (!this.acceptMessage(ws, me, isRtc, now, signal))
       return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
@@ -10380,7 +10413,7 @@ export class SpaceDO extends DurableObject<Env> {
     // the bucket was picked from the text before parsing: a message that only looks like signalling or pen there
     // (a repeated "t" key parses to its last value) must not escape the general limit
     // (the larger signalling budget is for a message that really is signalling, so "pen" does not pass from there)
-    if (isRtc && (signal ? !m.t.startsWith('rtc') : m.t !== 'pen' && !m.t.startsWith('rtc')))
+    if (isRtc && (signal ? !m.t.startsWith('rtc') : m.t !== 'pen' && m.t !== 'pen.erase' && !m.t.startsWith('rtc')))
       return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
     if (bigSfu && m.t !== 'sfu') return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
     if (m.t === 'sfu') return this.sfu.handle(ws, m);
@@ -10964,13 +10997,28 @@ export class SpaceDO extends DurableObject<Env> {
         return;
       }
       case 'pen':
-        return this.penStroke(me, m);
+        if (!this.penStroke(me, m)) this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
+        return;
       case 'pen.clear': {
         const everyone = this.peers();
         const sharer = everyone.find(({ p }) => p.sid === m.at)?.p;
         if (!sharer?.share) return;
-        if (me.sid !== sharer.sid && (sharer.penOpen === false || !seesShare(me, sharer))) return;
-        const text = JSON.stringify({ v: 1, t: 'pen.clear', sid: me.sid, at: m.at });
+        // taking my own ink back is always allowed; everyone's, only by the person sharing
+        if (m.all && me.sid !== sharer.sid) return;
+        const text = JSON.stringify({ v: 1, t: 'pen.clear', sid: me.sid, at: m.at, ...(m.all ? { all: true } : {}) });
+        const audience = planAudience(sharer, everyone, this.audiencePlan, me.sid);
+        for (let i = 0; i < everyone.length; i++) if (audience[i]) this.sendRaw(everyone[i]!.ws, text);
+        return;
+      }
+      case 'pen.erase': {
+        const everyone = this.peers();
+        const sharer = everyone.find(({ p }) => p.sid === m.at)?.p;
+        // like a clear, taking ink back needs no permission: clients let only the sharer's path touch other people's
+        if (!sharer?.share) return;
+        if (!this.spendStay(`erase:${me.uid}`, m.c.length / 2, Date.now()))
+          return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
+        const { at, c, rx, ry } = m;
+        const text = JSON.stringify({ v: 1, t: 'pen.erase', sid: me.sid, at, c, rx, ry });
         const audience = planAudience(sharer, everyone, this.audiencePlan, me.sid);
         for (let i = 0; i < everyone.length; i++) if (audience[i]) this.sendRaw(everyone[i]!.ws, text);
         return;

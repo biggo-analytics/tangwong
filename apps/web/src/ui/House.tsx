@@ -3102,7 +3102,13 @@ function HouseShell({ view }: { view: HouseView }) {
                 >
                   <Icon name={mode.value === 'night' ? 'sun' : 'moon'} />
                 </button>
-                <button type="button" class="icon-btn" aria-label="กลับไปที่ตัวเอง" onClick={() => world?.recenter()}>
+                <button
+                  type="button"
+                  class="icon-btn"
+                  aria-label="กลับมาที่ตัวฉัน"
+                  title="กลับมาที่ตัวฉัน"
+                  onClick={() => world?.recenter()}
+                >
                   <Icon name="target" />
                 </button>
                 <button type="button" class="icon-btn" aria-label="ซูมออก" onClick={() => world?.zoom(-0.5)}>

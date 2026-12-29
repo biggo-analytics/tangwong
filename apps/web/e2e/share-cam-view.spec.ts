@@ -111,7 +111,7 @@ test('the shared screen picture has a full-screen button that works and leaves a
   await pip.getByRole('button', { name: 'เต็มจอ', exact: true }).click();
   await expectFull(pip);
   // the picture fills the screen and the pen tools are still there
-  await expect(pip.getByRole('button', { name: 'ปากกา' })).toBeVisible();
+  await expect(pip.getByRole('button', { name: 'วาดบนจอ' })).toBeVisible();
   await expect
     .poll(async () => (await pip.locator('video').boundingBox())?.height ?? 0)
     .toBeGreaterThan((b.viewportSize()?.height ?? 600) * 0.5);

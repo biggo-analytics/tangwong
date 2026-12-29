@@ -1,5 +1,25 @@
 [
   {
+    "id": "share-pen-stay",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "วาดบนจอที่แชร์: เส้นชั่วคราว เส้นถาวร และยางลบ",
+      "เลเซอร์หายเกือบทันที เส้นชั่วคราวหายเองใน 10 วิ เส้นถาวรอยู่จนกว่าจะลบ ยางลบลบเฉพาะส่วนที่ลากผ่าน ปุ่มลบทั้งหมดลบเส้นของตัวเอง ส่วนคนแชร์ลบได้ทุกคน"
+    ],
+    "en": [
+      "Screen-share drawing: fading lines, permanent lines and an eraser",
+      "Laser vanishes almost at once, temporary lines last 10 seconds, permanent lines stay. The eraser removes only what you drag over. Clear all removes your lines, or everyone's if you are the one sharing."
+    ]
+  },
+  {
+    "id": "locate-me-ring",
+    "day": null,
+    "kind": "improved",
+    "th": ["ปุ่มกลับมาที่ตัวฉันซูมเข้าใกล้ตัวคุณ", "กล้องเลื่อนกลับมาหาตัวคุณและซูมเข้าใกล้ กดเมื่อไรก็เห็นผล"],
+    "en": ["The locate-me button zooms in on you", "The camera glides back to your character and zooms in close."]
+  },
+  {
     "id": "new-house-no-base",
     "day": null,
     "kind": "improved",

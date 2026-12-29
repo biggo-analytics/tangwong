@@ -267,12 +267,13 @@ it('only previews the local screen outside a call and releases drawing listeners
   expect(house.penSubs.size).toBe(0);
 });
 
-async function remoteShare() {
+async function remoteShare(before?: (h: typeof house) => void) {
   house.roster.value = [participant(2, 'ต้น')];
+  before?.(house);
   mesh.remote.value.set(2, { connected: true, cam: null, screen: stream() });
   await act(() => render(h(ScreenStage, { house, mesh, media, near: [2], coveredByOverlay: false }), root));
   await act(() => vi.dynamicImportSettled());
-  expect(named('ปากกา').disabled).toBe(true);
+  expect(named('วาดบนจอ').disabled).toBe(true);
   const video = root.querySelector('video')!;
   Object.defineProperties(video, { videoWidth: { value: 1600 }, videoHeight: { value: 900 } });
   vi.spyOn(video, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 400));
@@ -283,8 +284,8 @@ async function remoteShare() {
   expect(canvas.style.height).toBe('225px');
   vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 225));
   canvas.setPointerCapture = vi.fn();
-  await click(named('ปากกา'));
-  expect(named('ปากกา').getAttribute('aria-pressed')).toBe('true');
+  await click(named('วาดบนจอ'));
+  expect(named('วาดบนจอ').getAttribute('aria-pressed')).toBe('true');
   const point = (name: string, clientX: number, clientY: number) =>
     canvas.dispatchEvent(new PointerEvent(name, { pointerId: 1, clientX, clientY, bubbles: true }));
   return { canvas, point, send: vi.spyOn(house, 'send') };
@@ -315,25 +316,26 @@ it('discards pending points on revoked drawing permission, then starts a fresh s
     vi.advanceTimersByTime(100);
   });
   expect(send).toHaveBeenCalledOnce();
-  expect(named('ปากกา').disabled).toBe(true);
-  expect(named('ปากกา').getAttribute('aria-pressed')).toBe('false');
+  expect(named('วาดบนจอ').disabled).toBe(true);
+  expect(named('วาดบนจอ').getAttribute('aria-pressed')).toBe('false');
   await act(() => {
     house.penClosed.value = new Set();
   });
-  await click(named('ปากกา'));
+  const first = (send.mock.calls[0]![0] as { id: number }).id;
+  await click(named('วาดบนจอ'));
   point('pointerdown', 200, 0);
   point('pointermove', 450, 300);
   point('pointerup', 450, 300);
   expect(send).toHaveBeenCalledTimes(3);
   expect(send).toHaveBeenLastCalledWith(
-    expect.objectContaining({ t: 'pen', at: 2, id: 2, c: [10000, 10000], end: true }),
+    expect.objectContaining({ t: 'pen', at: 2, id: first + 1, c: [10000, 10000], end: true }),
   );
 });
 
 it('sends coalesced pointer updates at intervals and stops sending after a clear or cancellation', async () => {
   vi.useFakeTimers();
   const { point, send } = await remoteShare();
-  await click(button('เส้นค้าง'));
+  await click(button('เส้นชั่วคราว'));
   await click(named('สี 3'));
   point('pointerdown', 0, 0);
   for (const x of [80, 80, 300]) point('pointermove', x, 0);
@@ -346,7 +348,7 @@ it('sends coalesced pointer updates at intervals and stops sending after a clear
   expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ end: true, c: [7500, 0] }));
   point('pointerdown', 20, 30);
   point('pointermove', 40, 50);
-  await click(named('ลบที่ฉันวาด'));
+  await click(button('ลบทั้งหมด'));
   await act(() => {
     vi.advanceTimersByTime(100);
   });
@@ -370,4 +372,108 @@ it('shows remote annotations only on the intended screen and never draws ink alr
   await act(() => notify({ ...stroke, id: 72, c: [...stroke.c] }));
   expect(canvas.dataset.seen).toBe('2');
   expect(canvas.dataset.strokes).toBe('0');
+});
+
+it('sends a line that stays, keeps it on the picture, and erases it on request', async () => {
+  vi.useFakeTimers();
+  const { canvas, point, send } = await remoteShare();
+  await click(button('เส้นถาวร'));
+  point('pointerdown', 0, 0);
+  point('pointermove', 80, 0);
+  point('pointerup', 80, 0);
+  expect(send.mock.calls.at(-1)![0]).toMatchObject({ t: 'pen', keep: true, stay: true, end: true });
+  const notify = [...house.penSubs][0]!;
+  await act(() => notify({ kind: 'stroke', sid: 3, at: 2, id: 9, c: [1, 1, 2, 2], end: true, keep: true, stay: true }));
+  await act(() => {
+    vi.advanceTimersByTime(60_000);
+  });
+  expect(canvas.dataset.strokes).toBe('2');
+  await click(button('ลบทั้งหมด'));
+  // only my own line goes
+  expect(canvas.dataset.strokes).toBe('1');
+  expect(send).toHaveBeenLastCalledWith({ t: 'pen.clear', at: 2 });
+});
+
+it('fades a pen line by itself after about ten seconds', async () => {
+  vi.useFakeTimers();
+  const { canvas } = await remoteShare();
+  const notify = [...house.penSubs][0]!;
+  await act(() => notify({ kind: 'stroke', sid: 3, at: 2, id: 1, c: [1, 1, 2, 2], end: true, keep: true }));
+  await act(() => {
+    vi.advanceTimersByTime(9000);
+  });
+  expect(canvas.dataset.strokes).toBe('1');
+  await act(() => {
+    vi.advanceTimersByTime(1200);
+  });
+  expect(canvas.dataset.strokes).toBe('0');
+});
+
+it('brings back the lines that stay when the view is opened', async () => {
+  const { canvas } = await remoteShare((house) => {
+    house.penKept.set(2, [{ sid: 3, id: 4, c: [1, 1, 2, 2], ended: true, stay: true }]);
+  });
+  expect(canvas.dataset.strokes).toBe('1');
+});
+
+it('drops other people’s lines that stay when drawing is closed, and keeps the sharer’s', async () => {
+  const { canvas } = await remoteShare((h) => {
+    h.penKept.set(2, [
+      { sid: 2, id: 1, c: [1, 1, 2, 2], ended: true, stay: true },
+      { sid: 3, id: 1, c: [1, 1, 2, 2], ended: true, stay: true },
+    ]);
+  });
+  expect(canvas.dataset.strokes).toBe('2');
+  await act(() => {
+    house.penClosed.value = new Set([2]);
+  });
+  expect(canvas.dataset.strokes).toBe('1');
+  // taking my own ink back stays possible
+  expect(button('ลบทั้งหมด').disabled).toBe(false);
+});
+
+it('lets the person sharing erase everyone’s lines', async () => {
+  media.share.value = true;
+  media.screenStream.value = stream();
+  house.penKept.set(1, [{ sid: 3, id: 1, c: [1, 1, 2, 2], ended: true, stay: true }]);
+  await act(() => render(h(ScreenStage, { house, mesh, media, near: [], coveredByOverlay: false }), root));
+  await act(() => vi.dynamicImportSettled());
+  const send = vi.spyOn(house, 'send');
+  await click(button('ลบทั้งหมด'));
+  expect(send).toHaveBeenCalledWith({ t: 'pen.clear', at: 1, all: true });
+  expect(root.querySelector('canvas')!.dataset.strokes).toBe('0');
+});
+
+it('erases only what the eraser is dragged over, and only my own lines on someone else’s share', async () => {
+  vi.useFakeTimers();
+  const { canvas, point, send } = await remoteShare((h) => {
+    // a long line of mine and one of another viewer's, across the same spot
+    h.penKept.set(2, [
+      { sid: 1, id: 1, c: [1000, 5000, 9000, 5000], ended: true, stay: true },
+      { sid: 3, id: 1, c: [1000, 5000, 9000, 5000], ended: true, stay: true },
+    ]);
+  });
+  await click(button('ยางลบ'));
+  await act(() => {
+    point('pointerdown', 200, 0);
+    point('pointermove', 200, 225);
+    point('pointerup', 200, 225);
+  });
+  // mine is now two pieces, theirs is whole
+  expect(canvas.dataset.strokes).toBe('3');
+  expect(send).toHaveBeenLastCalledWith(
+    expect.objectContaining({ t: 'pen.erase', at: 2, c: [5000, 0, 5000, 0, 5000, 10000] }),
+  );
+});
+
+it('applies another person’s eraser, the sharer’s to everyone', async () => {
+  const { canvas } = await remoteShare((h) => {
+    h.penKept.set(2, [{ sid: 3, id: 1, c: [1000, 5000, 9000, 5000], ended: true, stay: true }]);
+  });
+  const notify = [...house.penSubs][0]!;
+  const rub = (sid: number) => ({ kind: 'erase' as const, sid, at: 2, c: [5000, 0, 5000, 10000], rx: 300, ry: 500 });
+  await act(() => notify(rub(4)));
+  expect(canvas.dataset.strokes).toBe('1');
+  await act(() => notify(rub(2)));
+  expect(canvas.dataset.strokes).toBe('2');
 });

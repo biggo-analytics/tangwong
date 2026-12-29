@@ -786,6 +786,10 @@
   font-size: 12.5px;
   pointer-events: none;
 }
+/* with the pen's tools out the strip may take two rows, where this would cover them (the header still says it) */
+.pip:has(.shv-mode) .mic-hint {
+  display: none;
+}
 /* Full screen (the browser's, or a fixed overlay where there is none): a thin header and the picture filling the rest */
 .pip.fs {
   position: fixed;
@@ -4497,7 +4501,11 @@ form.danger .btn {
   font-size: 12px;
   cursor: pointer;
 }
-/* the pen's two kinds of line: laser (fades as you draw) or a line that stays a few seconds */
+/* the eraser shows a different pointer from the pen */
+.shv-ink.on.rub {
+  cursor: cell;
+}
+/* the pen's kinds of line (laser, fading, or staying until erased) and the eraser */
 .shv-mode {
   display: inline-flex;
   gap: 2px;
