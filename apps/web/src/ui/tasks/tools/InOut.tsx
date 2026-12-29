@@ -1,4 +1,4 @@
-import { TK_NAME_MAX } from '@tangwong/protocol';
+import { TK_MAX_BOARDS, TK_MAX_BOARDS_PER_PERSON, TK_MAX_CARDS_ACTIVE, TK_NAME_MAX } from '@tangwong/protocol';
 import { stageOf } from '@tangwong/protocol/task-logic';
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
@@ -16,9 +16,11 @@ import { type Choice, matchPeople, type Plan, readBoard, textOf, toImport } from
 const SEND_MAX = 6 * 1024 * 1024;
 /** A file larger than this is no board; reading it would only freeze the page. */
 const FILE_MAX = 80 * 1024 * 1024;
+const thai = (x: number) => x.toLocaleString('th-TH');
 const WHY: Record<string, string> = {
-  tk_limit: 'บอร์ดนี้ใหญ่เกินไป หรือบ้านมีบอร์ดหรือการ์ดครบแล้ว ลองไม่เอาของในคลังมา หรือลบบอร์ดเก่าก่อน',
-  board_too_large: 'บอร์ดนี้ใหญ่เกินไป ลองปิดความคิดเห็นหรือของในคลัง',
+  tk_boards_full: `คุณสร้างบอร์ดครบ ${TK_MAX_BOARDS_PER_PERSON} บอร์ด หรือบ้านนี้มีครบ ${TK_MAX_BOARDS} บอร์ดแล้ว ปิดหรือลบบอร์ดที่ไม่ใช้ก่อน`,
+  tk_limit: 'การ์ดในบ้านนี้เต็มแล้ว ลบบอร์ดเก่าหรือการ์ดในคลังก่อน',
+  board_too_large: 'บอร์ดนี้ใหญ่เกินไป ลองไม่เอาความคิดเห็นหรือของในคลังมา',
   bad_board: 'มีบางอย่างในไฟล์นี้ที่ตั้งวงรับไม่ได้',
 };
 
@@ -46,6 +48,21 @@ export function InOut({ b }: { b: Board | undefined }) {
     if (got) setPlan(got);
     else setError(`อ่าน “${file.name}” ไม่ได้ ใช้ไฟล์ JSON ที่ส่งออกจาก Trello หรือตั้งวง หรือไฟล์ CSV`);
   };
+  // a file may land anywhere while this window is open: the browser would show it in the place of the page
+  useEffect(() => {
+    const drag = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes('Files') || (e.type === 'dragleave' && e.relatedTarget)) return;
+      e.preventDefault();
+      if (plan) return;
+      setOver(e.type === 'dragover');
+      if (e.type === 'drop') open(e.dataTransfer.files[0]);
+    };
+    const kinds = ['dragover', 'dragleave', 'drop'] as const;
+    for (const k of kinds) addEventListener(k, drag);
+    return () => {
+      for (const k of kinds) removeEventListener(k, drag);
+    };
+  });
   if (plan) return <Preview plan={plan} onBack={() => setPlan(null)} />;
   const way = (icon: string, title: string, about: string, go: ComponentChildren) => (
     <li>
@@ -88,19 +105,7 @@ export function InOut({ b }: { b: Board | undefined }) {
         </Part>
       )}
       <Part title={b ? 'นำเข้าเป็นบอร์ดใหม่' : 'เลือกไฟล์'}>
-        <label
-          class={`tkt-drop${over ? ' over' : ''}`}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setOver(true);
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setOver(false);
-            open(e.dataTransfer?.files[0]);
-          }}
-        >
+        <label class={`tkt-drop${over ? ' over' : ''}`}>
           <input
             type="file"
             class="sr-only"
@@ -112,7 +117,15 @@ export function InOut({ b }: { b: Board | undefined }) {
             }}
           />
           <Icon name="folder" />
-          <b>{busy ? 'กำลังอ่านไฟล์…' : 'เลือกไฟล์ หรือลากมาวางที่นี่'}</b>
+          <b>
+            {busy ? (
+              'กำลังอ่านไฟล์…'
+            ) : (
+              <>
+                เลือกไฟล์<span> หรือลากมาวางที่นี่</span>
+              </>
+            )}
+          </b>
           <small>JSON จาก Trello หรือตั้งวง หรือตาราง CSV</small>
         </label>
         {error && (
@@ -135,8 +148,6 @@ export function InOut({ b }: { b: Board | undefined }) {
   );
 }
 
-const thai = (x: number) => x.toLocaleString('th-TH');
-
 function Preview({ plan, onBack }: { plan: Plan; onBack: () => void }) {
   const people = roster.value;
   const [o, setO] = useState<Choice>(() => ({
@@ -158,6 +169,8 @@ function Preview({ plan, onBack }: { plan: Plan; onBack: () => void }) {
   const doneIn = out.lists.flatMap((l, i) => (stageOf(l) === 'done' ? [i + 1] : []));
   const willFinish = out.cards.filter((c) => !c.done && !c.tpl && doneIn.includes(c.list)).length;
   const lost = plan.people.filter((p) => !o.who[p]).length;
+  const live = out.cards.filter((c) => !c.arch && !c.tpl).length;
+  const over = live > TK_MAX_CARDS_ACTIVE;
   const facts: [number, string][] = [
     [out.lists.length, 'คอลัมน์'],
     [out.cards.length, 'การ์ด'],
@@ -202,10 +215,15 @@ function Preview({ plan, onBack }: { plan: Plan; onBack: () => void }) {
       back={busy ? undefined : onBack}
       foot={
         <>
+          {(over || error) && (
+            <p class="tkt-bad tkt-why" role="alert">
+              {over ? `บอร์ดหนึ่งมีการ์ดได้ไม่เกิน ${thai(TK_MAX_CARDS_ACTIVE)} ใบ ไฟล์นี้มี ${thai(live)} ใบ` : error}
+            </p>
+          )}
           <button type="button" class="btn" disabled={busy} onClick={onBack}>
             เลือกไฟล์อื่น
           </button>
-          <button type="button" class="btn primary" disabled={busy || !o.name.trim()} onClick={make}>
+          <button type="button" class="btn primary" disabled={busy || over || !o.name.trim()} onClick={make}>
             {busy ? 'กำลังสร้างบอร์ด…' : `สร้างบอร์ด ${thai(out.cards.length)} การ์ด`}
           </button>
         </>
@@ -323,11 +341,6 @@ function Preview({ plan, onBack }: { plan: Plan; onBack: () => void }) {
             <li key={t}>{t}</li>
           ))}
         </ul>
-      )}
-      {error && (
-        <p class="tkt-bad" role="alert">
-          {error}
-        </p>
       )}
     </Tool>
   );

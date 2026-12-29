@@ -128,8 +128,8 @@ export function useKeys(b: Board | undefined) {
       };
       const run = keys[e.code];
       if (!run || (e.shiftKey && !['KeyX', 'Slash', 'Comma', 'Period'].includes(e.code))) return;
-      // a pressed button keeps its own Space
-      if (e.code === 'Space' && on?.matches('button:not(.tk-open)')) return;
+      // a button reached with the keyboard keeps its own Space; one that the mouse left behind does not
+      if (e.code === 'Space' && on?.matches('button:focus-visible:not(.tk-open)')) return;
       e.preventDefault();
       e.stopPropagation();
       run();

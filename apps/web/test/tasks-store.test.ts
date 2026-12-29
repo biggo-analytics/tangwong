@@ -174,6 +174,51 @@ describe('TaskStore', () => {
     expect(sent().at(-1)).toEqual({ v: 1, t: 'tk.item.add', check: 7, text: 'one', more: ['two'] });
   });
 
+  it('every small action is one message', () => {
+    const start = sent().length;
+    store.openCard(100);
+    store.loadArchive(1);
+    store.addList(1, 'ใหม่');
+    store.addList(1, 'แรก', null);
+    store.moveList(10, 11);
+    store.editCard(100, { pts: 3 });
+    store.addComment(100, 'ดี');
+    store.addComment(100, 'รูป', ['tf']);
+    store.react(7, '👍');
+    store.copyBoard(1, 'สำเนา', true, 4);
+    store.closeCard();
+    store.closeBoard(1);
+    expect(sent().slice(start)).toEqual([
+      { v: 1, t: 'tk.card.open', id: 100 },
+      { v: 1, t: 'tk.archive', board: 1 },
+      { v: 1, t: 'tk.list.add', board: 1, name: 'ใหม่' },
+      { v: 1, t: 'tk.list.add', board: 1, name: 'แรก', after: null },
+      { v: 1, t: 'tk.list.move', id: 10, after: 11 },
+      { v: 1, t: 'tk.card.edit', id: 100, pts: 3 },
+      { v: 1, t: 'tk.com.add', card: 100, text: 'ดี' },
+      { v: 1, t: 'tk.com.add', card: 100, text: 'รูป', att: ['tf'] },
+      { v: 1, t: 'tk.com.react', id: 7, emoji: '👍' },
+      { v: 1, t: 'tk.board.copy', from: 1, name: 'สำเนา', ref: expect.any(String), cards: true, project: 4 },
+      { v: 1, t: 'tk.card.close' },
+      { v: 1, t: 'tk.close', board: 1 },
+    ]);
+  });
+
+  it('follows the people and the fields of an open board, and forgets it when it is closed', () => {
+    store.handle({ v: 1, t: 'tk.boards', boards: [sum(1), sum(2)] } as never);
+    store.handle(board() as never);
+    store.handle({ v: 1, t: 'tk.members', board: 1, members: [{ uid: 'u2', role: 'member' }] } as never);
+    store.handle({ v: 1, t: 'tk.members', board: 9, members: [] } as never); // not open here
+    const field = { id: 7, board: 1, name: 'งบ', type: 'number', opts: [], front: true, pos: 'a' };
+    store.handle({ v: 1, t: 'tk.field', field } as never);
+    expect(store.open.value[1]).toMatchObject({ members: [{ uid: 'u2' }], fields: [field] });
+    // the line of the board in the list is the newest one, whichever message brought it
+    store.handle({ ...board(), board: { ...sum(1), name: 'ชื่อใหม่' } } as never);
+    expect(store.boards.value?.map((b) => b.name)).toEqual(['ชื่อใหม่', 'B2']);
+    store.closeBoard(1);
+    expect(store.open.value).toEqual({});
+  });
+
   it('keeps boards, a board snapshot and orders lists and cards by pos', () => {
     ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1), sum(2)] });
     ws.receive(board());

@@ -86,14 +86,16 @@ export function TableView({ b, f }: { b: Board; f: Filter }) {
                 </button>
               </td>
               <td class="tk-tname">
-                {edit ? (
-                  <Inline id={`row:${k.id}`} value={k.title} onSave={(v) => tk().editCard(n(k.id), { title: v })} />
-                ) : (
-                  k.title
-                )}
-                <button type="button" class="tk-lnk" onClick={() => (ui.open.value = k.id)}>
-                  เปิด
-                </button>
+                <div>
+                  {edit ? (
+                    <Inline id={`row:${k.id}`} value={k.title} onSave={(v) => tk().editCard(n(k.id), { title: v })} />
+                  ) : (
+                    <span>{k.title}</span>
+                  )}
+                  <button type="button" class="tk-lnk" onClick={() => (ui.open.value = k.id)}>
+                    เปิด
+                  </button>
+                </div>
               </td>
               <td>
                 <select

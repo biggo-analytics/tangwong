@@ -39,6 +39,7 @@ import {
   tinted,
   today,
   useHeld,
+  useStay,
   type ViewProps,
 } from './kit';
 
@@ -208,6 +209,7 @@ export function Timeline({ b, cards, narrow }: ViewProps) {
   useHeld(cards);
   const box = useRef<HTMLDivElement>(null);
   useCarry(box);
+  const stay = useStay(box);
   const [shut, setShut] = useState<Record<string, boolean>>({});
   const [loose, setLoose] = useState<Record<string, boolean>>({});
   /** The first and the last day in sight, a little more on both sides, in steps of some days. */
@@ -344,7 +346,13 @@ export function Timeline({ b, cards, narrow }: ViewProps) {
           onPick={(v) => setLook({ zoom: v })}
         />
       </div>
-      <div class={`tkv-tl ${zoom}`} ref={box} onScroll={see} style={{ '--px': `${px}px`, '--names': `${names}px` }}>
+      <div
+        class={`tkv-tl ${zoom}`}
+        ref={box}
+        onScroll={see}
+        onFocusIn={stay}
+        style={{ '--px': `${px}px`, '--names': `${names}px` }}
+      >
         <div class="tkv-in" style={{ width: `${names + days * px}px` }}>
           <div class="tkv-head">
             <div class="tkv-corner">{cards.length} การ์ด</div>

@@ -210,6 +210,10 @@
   flex: 0 1 240px;
   min-width: 130px;
 }
+/* and it gives way before the board's name does */
+.p-bar .tk-search {
+  flex-shrink: 99;
+}
 .tk-search:focus-within {
   border-color: var(--accent);
   outline: 2px solid var(--accent);
@@ -370,14 +374,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-}
-.tk-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 9px 2px 3px;
-  border-radius: 999px;
-  background: var(--card-2);
 }
 .tk-cbx {
   display: inline-grid;
@@ -787,7 +783,7 @@ button.tk-t2 {
   opacity: 0.2;
 }
 .p-bar .tk-ttl {
-  min-width: 0;
+  min-width: 72px;
   max-width: 30ch;
   font-size: 16px;
   overflow: hidden;
@@ -1584,7 +1580,6 @@ form.tk-newcol {
   cursor: not-allowed;
 }
 .tk-confirm,
-.tk-warn,
 .tk-error {
   display: flex;
   flex-wrap: wrap;
@@ -1595,8 +1590,7 @@ form.tk-newcol {
   border-radius: var(--r-sm);
   font-size: 13px;
 }
-.tk-confirm,
-.tk-warn {
+.tk-confirm {
   background: var(--hud-focus-bg);
   color: var(--hud-focus-ink);
 }
@@ -1803,6 +1797,15 @@ form.tk-newcol {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/* the link stays beside a name of several lines */
+.tk-tname > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tk-tname .tk-lnk {
+  flex: none;
+}
 .tk-table select.tk-in {
   min-width: 108px;
 }
@@ -1870,7 +1873,8 @@ form.tk-newcol {
     min-height: 44px;
   }
 }
-@media (max-width: 720px) {
+/* the room goes to the board's name: a button with an icon can do without its word */
+@media (max-width: 1500px) {
   .p-bar .tk-lbl {
     display: none;
   }

@@ -50,7 +50,9 @@ export interface PlanCard {
   checks?: { title: string; items: { text: string; done?: boolean; who?: string; due?: string }[] }[];
   links?: { url: string; name?: string }[];
   comments?: string[];
+  /** When it was made, and when somebody last did something with it. */
   at?: number;
+  last?: number;
   tpl?: boolean;
   arch?: boolean;
 }
@@ -268,6 +270,7 @@ function tidy(f: Found): Plan {
       links: urls,
       comments,
       ...(at === undefined ? {} : { at: Math.max(0, Math.round(at)) }),
+      ...(num(c.last) === undefined ? {} : { last: Math.max(0, Math.round(num(c.last)!)) }),
       ...(c.tpl === true ? { tpl: true } : {}),
       ...(c.arch === true ? { arch: true } : {}),
     };
@@ -378,7 +381,8 @@ function trello(b: Raw): Found {
     cards: byPlace(arr(b.cards)).map((c) => {
       const due = clock(c.due);
       const files = arr(c.attachments);
-      const born = Number.parseInt(str(c.id).slice(0, 8), 16);
+      // an id of Trello begins with the second it was made
+      const born = /^[0-9a-f]{24}$/i.test(str(c.id)) ? Number.parseInt(str(c.id).slice(0, 8), 16) : undefined;
       return {
         list: listNo.get(c.idList),
         title: c.name,
@@ -410,7 +414,8 @@ function trello(b: Raw): Found {
           at: clock(a.date).ms,
           text: obj(a.data).text,
         })),
-        at: Number.isFinite(born) ? born * 1000 : undefined,
+        at: born && born * 1000,
+        last: clock(c.dateLastActivity).ms,
         tpl: c.isTemplate,
         arch: c.closed,
       };

@@ -135,10 +135,10 @@ export function ideas(b: Board): Draft[] {
   const doing = n(at('doing'));
   const review = n(at('review'));
   const todo = n(at('todo') ?? b.cols[0]);
-  // a label that says "hurry": by its name, or a red one
+  // a label that says "hurry": by its name, or a red one with no name of its own ("Bug" is red too)
   const hot = n(
-    b.labels.find((l) => /ด่วน|urgent|สำคัญ|hot/i.test(l.name)) ??
-      b.labels.find((l) => /^#(e5484d|c23038|eb5a46|f87168)$/i.test(l.color)),
+    b.labels.find((l) => /ด่วน|urgent|สำคัญ|hot|priority/i.test(l.name)) ??
+      b.labels.find((l) => !l.name.trim() && /^#(e5484d|c23038|eb5a46|f87168)$/i.test(l.color)),
   );
   const all: (Draft | false)[] = [
     !!done && { trig: { on: 'done' }, acts: [{ do: 'move', list: done, top: true }] },

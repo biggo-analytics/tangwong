@@ -8,6 +8,13 @@ import { Ask, Empty, edits, first, Hues, IconButton, manages, n, Pick, Tool } fr
 /* What the cards of a board can carry: its labels and its fields. */
 
 const cardsOf = (b: Board) => [...b.cards, ...b.templates];
+/** A name for who may only read it. */
+const Name = (p: { children: string; sub?: string }) => (
+  <span class="tkt-said">
+    <b>{p.children}</b>
+    {p.sub && <small>{p.sub}</small>}
+  </span>
+);
 
 export function Labels({ b }: { b: Board }) {
   useRev();
@@ -40,27 +47,36 @@ export function Labels({ b }: { b: Board }) {
                   />
                 ) : (
                   <>
-                    <button
-                      type="button"
-                      class="tkt-dot"
-                      style={chipStyle(l.color)}
-                      disabled={!edit}
-                      aria-expanded={open === l.id}
-                      aria-label={`เปลี่ยนสีของป้าย ${l.name || 'ไม่มีชื่อ'}`}
-                      title="เปลี่ยนสี"
-                      onClick={() => setOpen(open === l.id ? '' : l.id)}
-                    >
-                      <Icon name="tag" />
-                    </button>
-                    <SavedText
-                      label={`ชื่อป้าย ${l.name}`}
-                      placeholder="ไม่มีชื่อ"
-                      value={l.name}
-                      disabled={!edit}
-                      onSave={(v) =>
-                        tk().send({ t: 'tk.label.edit', id: n(l.id), name: v.trim().slice(0, TK_NAME_MAX) })
-                      }
-                    />
+                    {edit ? (
+                      <>
+                        <button
+                          type="button"
+                          class="tkt-dot"
+                          style={chipStyle(l.color)}
+                          aria-expanded={open === l.id}
+                          aria-label={`เปลี่ยนสีของป้าย ${l.name || 'ไม่มีชื่อ'}`}
+                          title="เปลี่ยนสี"
+                          onClick={() => setOpen(open === l.id ? '' : l.id)}
+                        >
+                          <Icon name="tag" />
+                        </button>
+                        <SavedText
+                          label={`ชื่อป้าย ${l.name}`}
+                          placeholder="ไม่มีชื่อ"
+                          value={l.name}
+                          onSave={(v) =>
+                            tk().send({ t: 'tk.label.edit', id: n(l.id), name: v.trim().slice(0, TK_NAME_MAX) })
+                          }
+                        />
+                      </>
+                    ) : (
+                      <>
+                        <span class="tkt-dot" style={chipStyle(l.color)}>
+                          <Icon name="tag" />
+                        </span>
+                        <Name>{l.name || 'ไม่มีชื่อ'}</Name>
+                      </>
+                    )}
                     <small class="tkt-count">{count ? `${count} การ์ด` : 'ยังไม่ใช้'}</small>
                     {edit && (
                       <IconButton
@@ -134,7 +150,7 @@ const TYPES: Record<TkFieldType, [name: string, icon: string]> = {
 };
 
 /** The choices of a field, one a row. */
-function Options({ f, admin }: { f: Field; admin: boolean }) {
+function Options({ f }: { f: Field }) {
   const [draft, setDraft] = useState('');
   const save = (opts: string[]) => tk().send({ t: 'tk.field.edit', id: n(f.id), opts });
   const add = () => {
@@ -142,7 +158,6 @@ function Options({ f, admin }: { f: Field; admin: boolean }) {
     if (v && !f.opts.includes(v)) save([...f.opts, v]);
     setDraft('');
   };
-  if (!admin) return <small class="tkt-opts">{f.opts.join(' · ') || 'ยังไม่มีตัวเลือก'}</small>;
   return (
     <ul class="tkt-opts">
       {f.opts.map((o, i) => (
@@ -210,29 +225,33 @@ export function Fields({ b }: { b: Board }) {
                   <span class="tkt-tile" title={TYPES[f.type][0]}>
                     <Icon name={TYPES[f.type][1]} />
                   </span>
-                  <SavedText
-                    label={`ชื่อฟิลด์ ${f.name}`}
-                    value={f.name}
-                    disabled={!admin}
-                    onSave={(v) =>
-                      v.trim() && tk().send({ t: 'tk.field.edit', id: n(f.id), name: v.trim().slice(0, TK_NAME_MAX) })
-                    }
-                  />
+                  {admin ? (
+                    <SavedText
+                      label={`ชื่อฟิลด์ ${f.name}`}
+                      value={f.name}
+                      onSave={(v) =>
+                        v.trim() && tk().send({ t: 'tk.field.edit', id: n(f.id), name: v.trim().slice(0, TK_NAME_MAX) })
+                      }
+                    />
+                  ) : (
+                    <Name sub={f.opts.join(' · ')}>{f.name}</Name>
+                  )}
                   <small class="tkt-count">{TYPES[f.type][0]}</small>
                   {admin && <IconButton icon="trash" danger label={`ลบฟิลด์ ${f.name}`} onClick={() => setAsk(f.id)} />}
-                  <label class="tkt-front">
-                    <button
-                      type="button"
-                      class="tk-sx"
-                      role="switch"
-                      aria-checked={f.front}
-                      aria-label={`แสดง ${f.name} บนหน้าการ์ด`}
-                      disabled={!admin}
-                      onClick={() => tk().send({ t: 'tk.field.edit', id: n(f.id), front: !f.front })}
-                    />
-                    แสดงบนหน้าการ์ด
-                  </label>
-                  {f.type === 'drop' && <Options f={f} admin={admin} />}
+                  {admin && (
+                    <label class="tkt-front">
+                      <button
+                        type="button"
+                        class="tk-sx"
+                        role="switch"
+                        aria-checked={f.front}
+                        aria-label={`แสดง ${f.name} บนหน้าการ์ด`}
+                        onClick={() => tk().send({ t: 'tk.field.edit', id: n(f.id), front: !f.front })}
+                      />
+                      แสดงบนหน้าการ์ด
+                    </label>
+                  )}
+                  {admin && f.type === 'drop' && <Options f={f} />}
                 </>
               )}
             </li>

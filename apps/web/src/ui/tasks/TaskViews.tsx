@@ -22,11 +22,11 @@ export function TaskViews({ b, f, narrow }: { b: Board; f: Filter; narrow: boole
         <Dashboard {...p} f={f} />
       )}
       {canEdit(b) && b.view !== 'dash' && (
-        <p id="tkv-keys" class="tkv-sr">
+        <p id="tkv-keys" class="sr-only">
           กดลูกศรซ้ายขวาเพื่อเลื่อนวัน กด Shift กับลูกศรเพื่อเปลี่ยนวันสิ้นสุด กด Enter เพื่อเปิดการ์ด
         </p>
       )}
-      <p class="tkv-sr" role="status">
+      <p class="sr-only" role="status">
         {spoken.value}
       </p>
     </>

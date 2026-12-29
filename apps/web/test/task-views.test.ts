@@ -85,9 +85,9 @@ describe('the calendar', () => {
     const week = weekOf('2026-12-30');
     const put = packWeek(
       [
-        { item: 'done', span: { from: '2026-12-28', to: '2026-12-29' }, low: true },
+        { item: 'done', span: { from: '2026-12-28', to: '2026-12-29' }, rank: 2 },
         { item: 'open', span: { from: '2026-12-29', to: '2026-12-30' } },
-        { item: 'early, done', span: { from: '2026-12-28', to: '2026-12-28' }, low: true },
+        { item: 'early, done', span: { from: '2026-12-28', to: '2026-12-28' }, rank: 2 },
       ],
       week,
     );
@@ -104,9 +104,27 @@ describe('the calendar', () => {
       ['a', 'b', 'c', 'd'].map((item) => ({ item, span: one })),
       week,
     );
-    expect(foldWeek(put, 4)).toEqual({ shown: 4, more: [0, 0, 0, 0, 0, 0, 0] });
+    expect(foldWeek(put, 4)).toEqual({ shown: 4, more: [0, 0, 0, 0, 0, 0, 0], bars: put });
     // one row goes to the "+2" itself
-    expect(foldWeek(put, 3)).toEqual({ shown: 2, more: [0, 0, 2, 0, 0, 0, 0] });
+    expect(foldWeek(put, 3)).toEqual({ shown: 2, more: [0, 0, 2, 0, 0, 0, 0], bars: put.slice(0, 2) });
+  });
+  test('a card that has no row for the whole week is drawn on the days that have room', () => {
+    const put = packWeek(
+      [
+        { item: 'a', span: { from: '2026-12-30', to: '2027-01-05' } },
+        { item: 'b', span: { from: '2026-12-30', to: '2027-01-01' } },
+        { item: 'done', span: { from: '2026-12-28', to: '2026-12-31' }, rank: 2 },
+      ],
+      weekOf('2026-12-30'),
+    );
+    expect(put.map((x) => x.lane)).toEqual([0, 1, 2]);
+    const { shown, more, bars } = foldWeek(put, 2);
+    expect(shown).toBe(1);
+    expect(more).toEqual([0, 0, 2, 2, 1, 0, 0]);
+    expect(bars.map(({ item, lane, a, z, head, tail }) => [item, lane, a, z, head, tail])).toEqual([
+      ['a', 0, 2, 6, true, false],
+      ['done', 0, 0, 1, true, false],
+    ]);
   });
 });
 

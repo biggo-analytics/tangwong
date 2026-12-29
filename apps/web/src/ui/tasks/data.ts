@@ -555,7 +555,9 @@ export function logText(b: Board | undefined, e: LogEntry): string {
     case 'rule.run':
       return `สั่งงาน “${d.name ?? ''}”`;
     case 'board.add':
-      return 'สร้างบอร์ด';
+      return d.from
+        ? `นำเข้าบอร์ด ${d.cards ?? 0} การ์ด จาก${{ trello: ' Trello', csv: 'ตาราง CSV' }[String(d.from)] ?? 'ไฟล์ของตั้งวง'}`
+        : 'สร้างบอร์ด';
     case 'board.copy':
       return 'สร้างบอร์ดจากสำเนา';
     case 'board.edit':

@@ -2,7 +2,7 @@ import { TK_ATT_MAX, TK_VIDEO_TYPES, type TkFile } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { errorText } from '../../lib/api';
 import { addTaskFile } from '../../lib/task-files';
-import { Icon, Modal } from '../common';
+import { focusNow, Icon, Modal } from '../common';
 import {
   type Board,
   boards,
@@ -309,7 +309,7 @@ export function CoverWindow({ b, k }: { b: Board; k: Card }) {
           ) : (
             <p class="tk-hint">ยังไม่มีรูปแนบ ใช้ปุ่มด้านล่างอัปโหลดรูปใหม่ได้</p>
           )}
-          <button type="button" class="btn sm tk-file" disabled={up.busy} onClick={up.pick}>
+          <button type="button" class="btn sm" disabled={up.busy} onClick={up.pick}>
             <Icon name="plus" /> {up.busy ? 'กำลังอัปโหลด…' : 'อัปโหลดรูปใหม่'}
           </button>
           {up.input}
@@ -397,8 +397,7 @@ function FileRow({ b, k, id }: { b: Board; k: Card; id: string }) {
               class="tk-in"
               aria-label="ชื่อไฟล์ใหม่"
               value={draft}
-              // biome-ignore lint/a11y/noAutofocus: it replaces the name just pressed
-              autoFocus
+              ref={focusNow}
               onFocus={(e) => e.currentTarget.select()}
               onInput={(e) => setDraft(e.currentTarget.value)}
               onKeyDown={(e) => {

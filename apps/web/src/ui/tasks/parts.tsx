@@ -152,8 +152,11 @@ export function Inline(props: {
 }) {
   const on = ui.editing.value === props.id;
   const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (on) ref.current?.select();
+  // it replaces the text that was just pressed
+  useLayoutEffect(() => {
+    if (!on) return;
+    ref.current?.focus();
+    ref.current?.select();
   }, [on]);
   if (on) {
     const done = (save: boolean) => {
@@ -166,8 +169,6 @@ export function Inline(props: {
         ref={ref}
         class={`tk-inl ${props.class ?? ''}`}
         value={props.value}
-        // biome-ignore lint/a11y/noAutofocus: it replaces the text just clicked
-        autoFocus
         aria-label="เปลี่ยนชื่อ"
         onKeyDown={(e) => {
           if (e.key === 'Enter') done(true);
@@ -327,6 +328,11 @@ export function Menu(props: {
     props.onOpen?.(v);
   };
   const box = useRef<HTMLSpanElement>(null);
+  /** Closed from inside: its button has the focus again, and a dialog that a row opens gives it back there. */
+  const shut = () => {
+    set(false);
+    if (!props.keepFocus) box.current?.querySelector('button')?.focus({ preventScroll: true });
+  };
   // before the paint: a key pressed right after it opened is for it already
   useLayoutEffect(() => {
     if (!open) return;
@@ -336,7 +342,7 @@ export function Menu(props: {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopImmediatePropagation();
-      set(false);
+      shut();
     };
     document.addEventListener('pointerdown', down, true);
     document.addEventListener('keydown', key, true);
@@ -372,7 +378,7 @@ export function Menu(props: {
           aria-label={props.title}
           onMouseDown={hold}
         >
-          {props.children(() => set(false))}
+          {props.children(shut)}
         </div>
       )}
     </span>

@@ -84,6 +84,7 @@ const TRELLO = {
       start: '2026-12-01T01:00:00.000Z',
       due: '2026-12-31T18:30:00.000Z',
       dueReminder: 60,
+      dateLastActivity: '2026-12-05T02:00:00.000Z',
       dueComplete: false,
       cover: { color: 'orange', size: 'normal' },
       attachments: [
@@ -190,6 +191,7 @@ describe('a Trello export', () => {
       ],
       // a card's id begins with the second it was made
       at: 0x6901a080 * 1000,
+      last: Date.UTC(2026, 11, 5, 2),
     });
     expect(c.done).toBeUndefined();
     expect(c.comments).toHaveLength(2);
@@ -254,6 +256,8 @@ describe('a Trello export', () => {
     expect(long!.checks!.map((k) => k.items.length)).toEqual([100, 30]);
     expect(p.cut).toBe(1);
     expect(bare).toMatchObject({ title: 'ไม่มีชื่อ', list: 1 });
+    // an id that is not one of Trello's says nothing about the day
+    expect(bare!.at).toBeUndefined();
   });
 });
 
@@ -542,6 +546,10 @@ describe('a rule in words', () => {
     expect(all).toContain('เมื่อติ๊กเสร็จ → ย้ายไปบนสุดของ เสร็จแล้ว');
     expect(all).toContain('ก่อนครบกำหนด 1 วัน → ติดป้าย ด่วน');
     expect(all).toContain('ทุกวันจันทร์ 09:00 น. → เพิ่มการ์ด “วางแผนงานสัปดาห์นี้” ใน รอทำ');
+    // red means a bug here, and not a hurry; a red label with no name can only mean the hurry
+    const red = (name: string) => board({ labels: [{ id: 1, board: 1, name, color: '#e5484d' }] });
+    const near = (x: Board) => ideas(x).filter((r) => r.trig.on === 'due' && r.acts[0]?.do === 'label').length;
+    expect([near(red('Bug')), near(red(''))]).toEqual([0, 1]);
     const [first] = ideas(b);
     const had = board({ rules: [{ id: 1, board: 1, name: 'ของฉัน', ...first }] });
     expect(ideas(had).map((r) => ruleText(had, r))).not.toContain(ruleText(b, first!));

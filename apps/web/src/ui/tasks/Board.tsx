@@ -111,6 +111,16 @@ function BoardMenu({ b, narrow }: { b: Board; narrow: boolean }) {
   );
 }
 
+/** Brings a column into view. A swipe that is still rolling wins over it, so it is asked for once more after that. */
+function jump(id: string) {
+  const go = () =>
+    document
+      .querySelector(`[data-col="${CSS.escape(id)}"]`)
+      ?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+  go();
+  setTimeout(go, 450);
+}
+
 /** The commands of the board: its own buttons, and the way to make more. */
 function Commands({ b }: { b: Board }) {
   const run = b.rules.filter((r) => r.trig.on === 'board' && !r.off);
@@ -215,11 +225,6 @@ export function Tools({ b, narrow }: { b: Board; narrow: boolean }) {
       >
         <Icon name="sliders" /> ตัวกรอง{n2 ? ` · ${n2}` : ''}
       </button>
-      {n2 > 0 && (
-        <button type="button" class="tk-chip" onClick={() => (ui.f.value = { ...NO_FILTER, mode: f.mode })}>
-          ล้างตัวกรอง
-        </button>
-      )}
       <Commands b={b} />
       {narrow && people}
       <BoardMenu b={b} narrow={narrow} />
@@ -376,15 +381,7 @@ function Columns({ b, f, narrow }: { b: Board; f: Filter; narrow: boolean }) {
       {narrow && cols.length > 2 && (
         <nav class="tk-jump" aria-label="ไปที่คอลัมน์">
           {cols.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() =>
-                document
-                  .querySelector(`[data-col="${CSS.escape(c.id)}"]`)
-                  ?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
-              }
-            >
+            <button key={c.id} type="button" onClick={() => jump(c.id)}>
               {c.name} <small>{b.cards.filter((k) => k.col === c.id).length}</small>
             </button>
           ))}
@@ -478,9 +475,14 @@ export function BoardView({ b, narrow, row }: { b: Board; narrow: boolean; row: 
         ))}
       {n2 > 0 && (
         <p class="tk-note">
-          แสดง {seen} จาก {b.cards.length} การ์ด · ตัวกรองยังอยู่จนกว่าจะกดล้าง
-          <button type="button" class="tk-lnk" onClick={() => (ui.f.value = { ...NO_FILTER, mode: f.mode })}>
-            ล้าง
+          แสดง {seen} จาก {b.cards.length} การ์ด
+          <button
+            type="button"
+            class="tk-lnk"
+            title="ล้างตัวกรอง (Shift+X)"
+            onClick={() => (ui.f.value = { ...NO_FILTER, mode: f.mode })}
+          >
+            ล้างตัวกรอง
           </button>
         </p>
       )}
