@@ -84,11 +84,11 @@ export function Rules({ b }: { b: Board }) {
               class="tk-sx"
               role="switch"
               aria-checked={!r.off}
-              aria-label={`เปิดใช้: ${ruleText(b, r)}`}
+              aria-label={`เปิดใช้: ${ownName(r) || ruleText(b, r)}`}
               title={r.off ? 'ปิดอยู่' : 'เปิดอยู่'}
               onClick={() => tk().send({ t: 'tk.rule.edit', id: r.id, off: !r.off })}
             />
-            <Menu label={<Icon name="more" />} title="ตัวเลือกของคำสั่งนี้" right>
+            <Menu label={<Icon name="more" />} title={`ตัวเลือกของ ${ownName(r) || whenText(b, r.trig)}`} right>
               {(done) => (
                 <>
                   <MenuItem icon={<Icon name="pencil" />} onPick={() => setEdit(r)}>

@@ -13,6 +13,10 @@
 .tkt-part {
   min-width: 0;
 }
+/* what gets the focus stands clear of the edge above and of the buttons at the foot */
+.modal:has(> .tkt) {
+  scroll-padding: 14px 0 84px;
+}
 /* the way back stands at the start of the head, not in its middle */
 .m-head:has(+ .tkt) .m-back {
   margin-left: 0;
