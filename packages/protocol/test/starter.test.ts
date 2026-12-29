@@ -57,8 +57,13 @@ describe('the plans a new house can start with', () => {
   });
 
   it('are accepted by the request schema, and nothing else is', () => {
+    expect([...STARTERS].sort()).toEqual(
+      plansOf('v3')
+        .map((p) => p.id)
+        .sort(),
+    );
     for (const id of STARTERS) expect(v.is(StarterSchema, id)).toBe(true);
-    for (const bad of ['space', 'compact-z', '', null, 7]) expect(v.is(StarterSchema, bad)).toBe(false);
+    for (const bad of ['space-office', 'compact-z', '', null, 7]) expect(v.is(StarterSchema, bad)).toBe(false);
   });
 
   for (const map of MAPS)

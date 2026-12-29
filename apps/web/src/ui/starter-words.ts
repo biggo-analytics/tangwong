@@ -15,6 +15,14 @@ const OFFICE_ROOMS: [string, string] = [
 ];
 
 export const STARTER_WORDS: Record<Starter, StarterWords> = {
+  space: {
+    name: ['อวกาศ', 'Space station'],
+    sub: ['ห้องควบคุมยานและห้องพักลูกเรือ', 'Work in mission control and relax in the crew lounge'],
+    rooms: [
+      'ห้องควบคุมยาน 6 โต๊ะ ห้องพักลูกเรือ ห้องประชุม ห้องส่วนตัว ครัว ห้องน้ำ',
+      'A 6-desk control room, crew lounge, meeting room, private room, galley and bathroom',
+    ],
+  },
   'compact-c': {
     name: ['ออฟฟิศกะทัดรัด', 'Compact office'],
     sub: ['โต๊ะรวมอยู่กลาง ห้องส่วนตัวให้จองซ้ายขวา', 'The shared desks in the middle, private rooms to book on both sides'],

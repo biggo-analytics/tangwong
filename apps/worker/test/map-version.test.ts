@@ -231,7 +231,7 @@ for (const id of STARTERS) {
 
 it('a house cannot ask for a plan that is not offered', async () => {
   const a = await signup('เจ้าของ');
-  for (const starter of ['space', 'compact-z', 3, null, '']) {
+  for (const starter of ['space-office', 'compact-z', 3, null, '']) {
     const res = await api('/api/houses', { body: { name: 'บ้านใหม่', starter }, cookie: a.cookie });
     expect(res.status).toBe(400);
   }

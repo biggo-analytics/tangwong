@@ -9,7 +9,7 @@
 
 A new map v2 house always started with the whole office wing (`office-wing`): wide, and apart from the under-house, with
 the yard and lawn between them. There are now several ready-made plans (`compact-c`, `farmhouse`, `office-wing`,
-`compact-a`, `compact-b`), so people can choose the one they like when they create the house.
+`compact-a`, `compact-b`, `space`), so people can choose the one they like when they create the house.
 
 ## Decision
 

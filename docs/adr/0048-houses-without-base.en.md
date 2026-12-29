@@ -25,7 +25,7 @@ only the plan that was picked, with none of the under-house or its things. Plans
   `create` calls `makeBare`: it deletes every piece with `by = LEGACY_BY` and kv `tables`, and sets `map = 'v3'`, in one
   transaction before the plan is placed. `legacySet('v3')` is empty, so a migration added later cannot bring the
   furniture back.
-- v3 has its own list of the ready-made plans (`plansOf('v3')`), the same five as v2. `farmhouse`, `compact-a` and
+- v3 has its own list of the ready-made plans (`plansOf('v3')`), the same six as v2. `farmhouse`, `compact-a` and
   `compact-b` already had land of their own. `compact-c` is no longer joined to the under-house (no `fuse`) and gets a walkway, 21
   wide and 3 deep, under the block in front of the office's south door, where people arrive. It reaches the foot of both corridors, so every corridor can be reached without crossing the office (its desks leave only thin lanes); `compact-b` arrives in the middle of its hall. `farmhouse` keeps only its building and a doorstep
   (no front yard). `office-wing` cuts the side corridors, which used to run down to the old yard, at the pantry and the bath. The tests in

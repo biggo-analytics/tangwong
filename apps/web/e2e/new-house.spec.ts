@@ -21,6 +21,7 @@ test('a new house starts with the compact plan unless another is picked, and its
   await page.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   const group = page.getByRole('radiogroup', { name: 'แบบบ้าน' });
   await expect(group.getByRole('radio')).toHaveCount(STARTERS.length);
+  await expect(group.locator('[data-starter="space"]')).toContainText('อวกาศ');
   await expect(group.getByRole('radio', { checked: true })).toHaveAttribute('data-starter', 'compact-c');
   await page.getByRole('button', { name: 'สร้างบ้าน', exact: true }).click();
   await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
@@ -35,6 +36,27 @@ test('a new house starts with the compact plan unless another is picked, and its
   const y1 = Math.max(...plan.land.map((r) => r.y + r.h)) * 16;
   await expect(cv).toHaveAttribute('data-bounds', `${x0},${y0},${x1},${y1}`);
   await expect(page.getByText(/แต่งเพิ่มได้ที่เมนู ห้อง แล้วกดจัดการ/)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a narrow screen can preview every plan and enter a space station', async ({ browser }) => {
+  const errors: string[] = [];
+  const page = await start(browser, errors);
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.getByLabel('ชื่อบ้าน').fill('บ้านอวกาศ');
+  await page.getByRole('button', { name: 'ต่อไป', exact: true }).click();
+  const group = page.getByRole('radiogroup', { name: 'แบบบ้าน' });
+  for (const id of STARTERS) {
+    await group.locator(`[data-view="${id}"]`).click();
+    await page.getByRole('button', { name: 'เลือกแบบนี้' }).click();
+    await expect(group.getByRole('radio', { checked: true })).toHaveAttribute('data-starter', id);
+  }
+  await group.locator('[data-starter="space"]').click();
+  await page.getByRole('button', { name: 'สร้างบ้าน', exact: true }).click();
+  await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  const plan = planById('space', 'v3')!;
+  await expect(page.locator('#wc')).toHaveAttribute('data-rooms', String(plan.rooms.length));
+  expect(await me(page.locator('#wc'))).toEqual([plan.spawn!.x, plan.spawn!.y]);
   expect(errors).toEqual([]);
 });
 
