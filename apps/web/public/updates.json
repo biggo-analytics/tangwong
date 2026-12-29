@@ -1,5 +1,18 @@
 [
   {
+    "id": "whole-sink-basin",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "อ่างล้างจานบนเคาน์เตอร์แสดงครบทั้งอ่าง",
+      "รูปในรายการของแต่งบ้านและในห้องไม่ขาดครึ่งแล้ว เปิดแต่งบ้านแล้วค้นหาคำว่าอ่างล้างจานได้เลย"
+    ],
+    "en": [
+      "The counter-top sink shows its whole basin",
+      "The sink is no longer cut off in the decor catalog or in rooms. Open decorate and search for sink to see it."
+    ]
+  },
+  {
     "id": "fight-mode-fists",
     "day": null,
     "kind": "new",
