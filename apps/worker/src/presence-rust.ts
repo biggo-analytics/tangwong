@@ -25,7 +25,7 @@ export function presenceCounts(peers: readonly { p: Seat }[], meetingZones: read
   };
 }
 
-type Tab<T> = { ws: T; p: { uid: string; seen?: number } };
+type Tab<T> = { ws: T; p: { uid: string; seen?: number; tab?: string } };
 
 /** Read each timestamp once. Return an owned list before drop() can reuse Wasm memory. */
 export function staleTabs<T>(
@@ -54,6 +54,32 @@ export function staleTabs<T>(
   // A corrupted timestamp must not cause a disconnection.
   for (let i = 0; i < count; i++) expired.push(tabs[view.getUint8(i)]!.ws);
   return expired;
+}
+
+/**
+ * When staleTabs could next find a tab to let go, so that the house can sleep until then. The runtime answers a ping
+ * without waking the house: a live tab has usually been heard from again by that time, and gets a new one. A tab past
+ * its time that staleTabs keeps (none of the person's others is livelier) is looked at again after `again`.
+ */
+export function nextStale<T>(
+  tabs: readonly Tab<T>[],
+  now: number,
+  loneMs: number,
+  again: number,
+  ping: (ws: T) => number | undefined,
+): number {
+  const sockets = new Map<string, number>();
+  for (const { p } of tabs) sockets.set(p.uid, (sockets.get(p.uid) ?? 0) + 1);
+  let next = Number.POSITIVE_INFINITY;
+  for (const { ws, p } of tabs) {
+    const at = ping(ws);
+    if (at === undefined && !p.tab) continue; // an old client: it never pings and is never let go
+    // the first ping may still come, unseen
+    const heard = at === undefined ? now : Math.max(at, p.seen ?? 0);
+    const due = heard + (sockets.get(p.uid)! > 1 ? STALE_MS : loneMs) + 1;
+    next = Math.min(next, due > now ? due : now + again);
+  }
+  return next;
 }
 
 /** Only the locked rooms need checks. Each entry in the snapshot is an active connection. */

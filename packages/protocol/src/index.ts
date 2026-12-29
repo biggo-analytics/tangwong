@@ -1771,6 +1771,8 @@ export type SpaceServerMsg =
       quality?: true;
       /** This server takes `net` traffic reports (left out by older servers and deployments without the monitor). */
       net?: true;
+      /** This server says when my chips change (`chips`): no need to ask every half minute. Older servers leave it out. */
+      chips?: true;
       /** This server understands the binary pen frames (pen.ts); older servers leave it out. */
       bin?: true;
       /** When this person's do-not-disturb ends (left out when it is off). */
@@ -2114,6 +2116,8 @@ export type SpaceServerMsg =
   | { v: 1; t: 'journal.pin'; uid: string; badge: HouseBadge | null }
   /** Something happened to a chip loan this person is part of (ADR 0020). Older clients ignore it. */
   | ({ v: 1; t: 'loan' } & LoanNotice)
+  /** My chips changed: ask for the balance. Older clients ignore it and ask every half minute. */
+  | { v: 1; t: 'chips' }
   /** A member left and erased their messages, notes, events and replies. */
   | { v: 1; t: 'purge'; uid: string }
   | { v: 1; t: 'kicked' }

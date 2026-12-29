@@ -541,6 +541,12 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   'CREATE TABLE IF NOT EXISTS call_rings(caller TEXT NOT NULL, callee TEXT NOT NULL, at INTEGER NOT NULL)',
   // projects, sprints, rules, links, votes and list watching on the task boards (ADR 0050)
   taskMoreSchema,
+  // every chat line wrote index rows for nothing: chat_ch and dm_pair hold what chat_ch_id and dm_pair_id hold (an index
+  // ends with the row's id by itself), and few lines carry a file
+  `DROP INDEX IF EXISTS chat_ch;
+   DROP INDEX IF EXISTS dm_pair;
+   DROP INDEX IF EXISTS chat_fid;
+   CREATE INDEX chat_fid ON chat(fid) WHERE fid IS NOT NULL;`,
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);

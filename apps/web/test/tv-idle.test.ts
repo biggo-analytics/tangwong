@@ -25,11 +25,10 @@ describe("the TV's idle screen", () => {
   it('has a key that is the picture of one of the two TVs, the same one at every time', () => {
     const old = A.tvKey(0) === A.tvPic(0, true).join();
     for (let t = 0; t < 3000; t += 7) expect(A.tvKey(t)).toBe(A.tvPic(t, old).join());
-    // far fewer pictures than screen frames in a second
+    // far fewer pictures than screen frames in a second: the dots move on the scan line's beat of 70 ms
     const seen = new Set<string | null>();
     for (let t = 0; t < 1000; t += 1) seen.add(A.tvKey(t));
-    expect(seen.size).toBeGreaterThanOrEqual(14);
-    expect(seen.size).toBeLessThan(60);
+    expect(seen.size).toBe(15);
   });
 
   it('has no key while the TV shows a shared screen (a moving picture)', () => {

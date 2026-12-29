@@ -14,6 +14,7 @@ import {
 import { DEFAULT_FEED } from '@tangwong/protocol/team';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deviceId, fightExtraOf, HouseSession, takeOverNext } from '../src/lib/house';
+import { pollWhileVisible } from '../src/lib/poll';
 import { GameConnection } from '../src/lib/table';
 import { FakeWebSocket } from './fake-ws';
 
@@ -81,6 +82,39 @@ afterEach(() => {
 });
 
 describe('HouseSession', () => {
+  it('has the chips asked for when the house says they changed, and polled only without a house that says so', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const ask = vi.fn(async () => {});
+    const stop = pollWhileVisible(ask, 30_000);
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    /** How often it was asked, after a minute with an answered ping. */
+    const minute = async () => {
+      for (let i = 0; i < 3; i++) {
+        await vi.advanceTimersByTimeAsync(20_000);
+        ws.receive('pong');
+      }
+      return ask.mock.calls.length;
+    };
+    // an older server says nothing of it
+    ws.receive(welcome);
+    expect(await minute()).toBe(3);
+    ws.receive({ ...welcome, chips: true });
+    expect(await minute()).toBe(4);
+    expect(await minute()).toBe(4);
+    ws.receive({ v: 1, t: 'chips' });
+    expect(ask).toHaveBeenCalledTimes(5);
+    expect(await minute()).toBe(6);
+    expect(await minute()).toBe(6);
+    h.close();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(ask).toHaveBeenCalledTimes(8);
+    stop();
+    hidden.mockRestore();
+  });
+
   it('limits transcript pages to the active room and sorts by speech time instead of request completion', () => {
     const h = new HouseSession('abcdefghij', 'me');
     h.connect();

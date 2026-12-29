@@ -92,6 +92,9 @@ of other appointees. See [ADR 0032](../../docs/adr/0032-house-co-owners.en.md) f
   minute per tab: bytes since its last report by path (`p2p`, `turn`, `sfu`) and kind (`audio`, `video`, `screen`),
   each an `[up, down]` pair. The server keeps one report per socket per 50 seconds and treats the numbers as
   observations (ADR 0028). Clients that never saw the field send nothing.
+- `welcome.chips: true` means the house sends `chips` when a ledger entry moved this person's chips. The message has
+  no amount: the client asks `GET /api/houses/:id/bank?view=balance`. A client that saw the field asks only every
+  5 minutes besides; without it, or while the socket is down, it asks every 30 seconds.
 - The optional house theme defaults to `classic`. The owner or a co-owner sets one of `HOUSE_THEMES` through
   `PATCH /api/houses/:id/theme`. A missing theme on an older house must remain readable.
 - The optional `HouseInfo.festival` defaults to off. The owner or a co-owner sends `{mode}` to `PATCH /api/houses/:id/festival`
