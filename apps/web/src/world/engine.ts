@@ -112,6 +112,7 @@ import { dndOn } from '../lib/dnd';
 import type { Ent, HouseSession } from '../lib/house';
 import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
+import { markStale } from '../lib/stale-build';
 import { mode } from '../lib/store';
 import { clamp, storeGet, storeSet } from '../lib/util';
 import { type Actor, type DoorState, doorKey, doorRooms, doorSolids, liveDoors, nudgeX, stepDoors } from './auto-door';
@@ -1077,9 +1078,13 @@ export class World {
     private cv: HTMLCanvasElement,
     private c: Ctx,
   ) {
-    void import('./usable').then((m) => {
-      this.usable = m;
-    });
+    void import('./usable').then(
+      (m) => {
+        this.usable = m;
+      },
+      // a newer build replaced the file under this open tab: the map works without it, and a fresh page is offered
+      markStale,
+    );
     this.zoomLevel.value = matchMedia('(max-width: 640px)').matches ? 2 : 2.5;
     this.videoHost = document.createElement('div');
     this.videoHost.className = 'rtc-video';
