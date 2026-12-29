@@ -280,3 +280,16 @@ it('people inside keep everything while it is locked, and come back in after a d
   expect((await praew.c.next('state', (m) => m.sid === sid)).zone).toBe('meet');
   await refused(owner, praew);
 });
+
+it('opens the lock and drops the person when the last one inside goes to another area', async () => {
+  const people = await setup();
+  const { praew, boy, owner, house } = people;
+  await lockedMeeting(people);
+  await walk(boy, 'yard', owner);
+  owner.c.send({ t: 'area.add', name: 'สวนผัก', icon: 'sprout', size: 's', door: 's', floor: 'grass' });
+  await praew.c.next('areas');
+  praew.c.send({ t: 'area.go', id: 1 });
+  await praew.c.next('area.in');
+  await sleep(50);
+  expect(await kv(house, 'meet')).not.toContain('"lock":{');
+});

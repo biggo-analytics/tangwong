@@ -1027,3 +1027,28 @@ describe('cars', () => {
     expect(h.carBack.value).toEqual({ id: 6, x: 3, y: 4, turn: 2 });
   });
 });
+
+describe('areas', () => {
+  it('keeps the list of areas, and on arriving in one takes its furniture and where people stand there', () => {
+    const { h, ws } = open();
+    const area = {
+      id: 1,
+      name: 'สวนผัก',
+      icon: 'sprout' as const,
+      size: 's' as const,
+      door: 's' as const,
+      floor: 'grass' as const,
+      kind: 'empty' as const,
+    };
+    ws.receive({ v: 1, t: 'areas', areas: [area] });
+    expect(h.areas.value).toEqual([area]);
+    const piece = { id: 1_000_000_001, item: 'amp', x: 16, y: 32, by: 'me', at: 1 };
+    ws.receive({ v: 1, t: 'area.in', id: 1, decor: [piece], at: [{ sid: 2, x: 40, y: 50, dir: 'up' }] });
+    expect(h.area.value).toBe(1);
+    expect(h.decor.value).toEqual([piece]);
+    expect(h.ents.get(2)).toMatchObject({ x: 40, y: 50, tx: 40, ty: 50, dir: 'up' });
+    // a fresh welcome puts me back in the house
+    ws.receive(welcome({ areas: [area] }));
+    expect(h.area.value).toBe(0);
+  });
+});

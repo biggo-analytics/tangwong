@@ -41,7 +41,7 @@ function scene(decor: PlacedDecor[]) {
   const send = vi.fn();
   const world: World = Object.create(World.prototype);
   Object.assign(world, {
-    c: { house: { send }, me: { uid: 'me' } },
+    c: { house: { send, area: { value: 0 } }, me: { uid: 'me' } },
     layout: EMPTY_LAYOUT,
     geo: derive(EMPTY_LAYOUT),
     doors: [],

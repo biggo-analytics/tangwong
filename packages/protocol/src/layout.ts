@@ -89,6 +89,8 @@ export interface Layout {
   land: Plot[];
   rooms: Room[];
   corridors: Corridor[];
+  /** Set by areaLayout only, on the page: the ground of an area (ADR 0050). */
+  ground?: { floor: import('./area').AreaFloor; kind: import('./area').AreaKind };
   /** The map version of this house: 'v2' or 'v3' (absent = 'v1': the map every house made before v2 has). See map.ts. */
   map?: MapVersion;
   /**

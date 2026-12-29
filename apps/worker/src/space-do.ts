@@ -40,10 +40,13 @@ import {
   type ActItem,
   type ActivityContext,
   type Anchor,
+  AREA_SAFE_MS,
   type AuditEntry,
   applyLife,
   applyOffice,
   applySocial,
+  areaOfZone,
+  areaZone,
   badgeProgress,
   bagBuy,
   bagEquip,
@@ -323,6 +326,7 @@ import {
   wallsOfRoom,
   workZones,
 } from '@tangwong/protocol';
+import { addArea, areaDecor, areaDecorMessage, dropArea, goneAreas, listAreas, renameArea, restoreArea } from './areas';
 import '@tangwong/protocol/pack-sizes';
 import { activeFestival, type FestivalMode, type FestivalState } from '@tangwong/protocol/festival';
 import type { PlanDecision, SubscriptionRequest } from '@tangwong/protocol/plans';
@@ -533,6 +537,10 @@ interface Peer extends PeerInfo, SocketCounters {
   speechMutedAt?: number;
   /** The car I sit in and my seat there (0 drives); `at` is where I have driven it, until it halts. */
   car?: { id: number; seat: number; at?: { x: number; y: number; turn: number } };
+  /** The area I am in (ADR 0050); absent = the house. */
+  area?: number;
+  /** When I last crossed: the safe moment that gave me ends if I throw a punch. */
+  crossedSafeAt?: number;
   sfu?: SfuState;
   moveBatch?: boolean;
   /** The talk group this socket joined (kept here so a woken house can rebuild its groups). */
@@ -689,7 +697,7 @@ function emptyReport(c: TableConf): TableReport | null {
 const OLD_IDLE_PHASES = ['waiting', 'settled', 'handover', 'matchover'];
 
 type Position = Pick<PeerInfo, 'x' | 'y'>;
-const movementOf = ({ sid, x, y, dir, moveBatch }: Peer) => ({ sid, x, y, dir, batch: moveBatch });
+const movementOf = ({ sid, x, y, dir, moveBatch, area }: Peer) => ({ sid, x, y, dir, batch: moveBatch, area });
 /** Interfaces have no index signature; SqlStorage rows need one. */
 type Plain<T> = { [K in keyof T]: T[K] };
 export type HouseAccess = { files?: boolean; permission?: Perm; appearance?: boolean };
@@ -721,6 +729,8 @@ type PushSubRow = {
 };
 /** Only non-default fields go on the wire, so old clients and small messages stay as they were. */
 /** The stored number of a layer: 1 in front, -1 behind, 0 by the base line. */
+type AreaChangeMsg = Extract<SpaceClientMsg, { t: 'area.add' | 'area.edit' | 'area.del' | 'area.restore' }>;
+type AreaDecorMsg = Extract<SpaceClientMsg, { t: `decor.${string}` }>;
 const layerNum = (l: 'front' | 'back' | 'auto'): number => (l === 'front' ? 1 : l === 'back' ? -1 : 0);
 const toDecor = (r: DecorRow): Decor => ({
   id: r.id,
@@ -1738,6 +1748,7 @@ export class SpaceDO extends DurableObject<Env> {
         );
       // furniture belongs to the house and stays; only who placed it is forgotten
       this.sql.exec("UPDATE decor SET by = '' WHERE by = ?", uid);
+      this.sql.exec("UPDATE area_decor SET by = '' WHERE by = ?", uid);
       this.sql.exec('DELETE FROM events WHERE uid = ?', uid);
       const replied = this.sql
         .exec<{ id: number; rsvp: string }>('SELECT id, rsvp FROM events WHERE rsvp LIKE ?', `%"${uid}"%`)
@@ -3985,6 +3996,12 @@ export class SpaceDO extends DurableObject<Env> {
       this.announceBag(me.uid);
       return;
     }
+    // whoever throws a punch gives up the safe moment that crossing gave them
+    if (me.fs && me.crossedSafeAt && me.fs.safeUntil === me.crossedSafeAt + AREA_SAFE_MS && now < me.fs.safeUntil) {
+      me.fs = { ...me.fs, safeUntil: now };
+      this.broadcast({ v: 1, t: 'fight.peer', sid: me.sid, fighter: fighterOf(me, now) });
+    }
+    ws.serializeAttachment(me);
     const candidates: { x: number; y: number; ws: WebSocket; p: Peer }[] = [];
     for (const { ws: ows, p } of this.peers()) {
       if (p.uid === me.uid || !p.fon || p.car || (p.fs && isSafe(settleFight(p.fs, now), now))) continue;
@@ -8249,7 +8266,8 @@ export class SpaceDO extends DurableObject<Env> {
     let index = 0;
     for (const [other, p] of this.positions) {
       const row = index++;
-      if (other === ws) continue;
+      // people in other areas are on other maps
+      if (other === ws || p.area !== me.area) continue;
       const flags = plan ? plan[row]! : relayFlags(me, previous, p, this.positions.size);
       if (!flags) continue;
       frame ??= encodeRelay(me.sid, me);
@@ -8258,6 +8276,106 @@ export class SpaceDO extends DurableObject<Env> {
       if (flags & REFRESH) this.sendMove(ws, encodeRelay(p.sid, p), !!(flags & BATCH_REFRESH));
     }
     if (this.outbox.size && !this.flushing) this.ctx.waitUntil(this.flushMoves());
+  }
+
+  // ---------- areas (ADR 0050) ----------
+
+  private areaWelcome(now: number) {
+    const { areas, gone, home } = this.areaList(now);
+    return {
+      ...(areas.length ? { areas } : {}),
+      ...(gone.length ? { areasGone: gone } : {}),
+      ...(home ? { homeName: home } : {}),
+    };
+  }
+
+  private areaList(now: number) {
+    return { areas: listAreas(this.sql), gone: goneAreas(this.sql, now), home: this.kv('area_home') ?? '' };
+  }
+
+  /** Adding, renaming, deleting and restoring an area: the owner's alone. */
+  private areaChange(ws: WebSocket, me: Peer, m: AreaChangeMsg, now: number) {
+    if (this.house()?.owner !== me.uid) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
+    let out: string = 'ok';
+    if (m.t === 'area.add') {
+      const { name, icon, size, door, floor, kind } = m;
+      out = addArea(this.sql, { name, icon, size, door, floor, kind: kind ?? 'empty' }, me.uid, now);
+    } else if (m.t === 'area.edit') {
+      if (!m.id) this.setKv('area_home', m.name);
+      else out = renameArea(this.sql, m.id, m.name, m.icon ?? 'tree');
+    } else if (m.t === 'area.restore') out = restoreArea(this.sql, m.id, now);
+    else {
+      out = dropArea(this.sql, m.id, now);
+      // whoever is there is brought home, and told why
+      if (out === 'ok')
+        for (const s of this.peers())
+          if (s.p.area === m.id) {
+            this.areaGo(s.ws, s.p, 0, now);
+            this.send(s.ws, { v: 1, t: 'error', code: 'area_gone' });
+          }
+    }
+    if (out !== 'ok') return this.send(ws, { v: 1, t: 'error', code: out });
+    this.broadcast({ v: 1, t: 'areas', ...this.areaList(now) });
+  }
+
+  private areaGo(ws: WebSocket, me: Peer, id: number, now: number) {
+    if (id && !listAreas(this.sql).some((a) => a.id === id))
+      return this.send(ws, { v: 1, t: 'error', code: 'no_area' });
+    // already there: nothing is crossed, so nothing changes
+    if ((me.area ?? 0) === id) return;
+    // a desk and a car are left behind with the house
+    this.standSocket(ws, me);
+    this.carLeave(ws, me);
+    const zone = id ? areaZone(id) : 'yard';
+    const wasMeet = this.isMeetZone(me.zone) ? me.zone : null;
+    // the same as walking out with `state`: the time so far counts under the old place, the stage view follows me
+    this.zoneLeaving(ws, me, { ...me, zone, sit: false }, wasMeet, now);
+    me.sit = false;
+    me.area = id || undefined;
+    me.zone = zone;
+    me.lock = false;
+    delete me.speechMutedAt;
+    // health goes with the person; nobody can be hit for a moment after crossing
+    if (me.fon) {
+      const fs = settleFight(me.fs ?? freshFight(), now);
+      me.fs = { ...fs, safeUntil: Math.max(fs.safeUntil, now + AREA_SAFE_MS) };
+      me.crossedSafeAt = now;
+    }
+    ws.serializeAttachment(me);
+    if (me.fon) this.broadcast({ v: 1, t: 'fight.peer', sid: me.sid, fighter: fighterOf(me, now) });
+    this.positions?.set(ws, movementOf(me));
+    const at = this.peers()
+      .filter((s) => s.ws !== ws && (s.p.area ?? 0) === id)
+      .map(({ p }) => ({ sid: p.sid, x: p.x, y: p.y, dir: p.dir }));
+    this.send(ws, { v: 1, t: 'area.in', id, decor: id ? areaDecor(this.sql, id) : this.decor(), at });
+    this.broadcastState(me);
+    this.syncSfu();
+    // and the meeting room I left loses me, and its lock when it is empty
+    if (wasMeet) this.leftMeeting(wasMeet, me.uid, null);
+  }
+
+  /** Before a person's zone or state changes: count the media time under the old one, and resend the stage view. */
+  private zoneLeaving(ws: WebSocket, me: Peer, next: Peer, wasMeetZone: string | null, now: number) {
+    const meetings = me.ua === undefined ? undefined : new Set(this.meetZones());
+    if (meetings && this.usageKeys(me, meetings).join() !== this.usageKeys(next, meetings).join()) {
+      this.countMedia(this.usageSpan(me, now, now, meetings));
+      if (this.isMeetZone(next.zone) && !this.isMeetZone(me.zone)) this.feature(me.uid, 'meetroom', now);
+    }
+    if (me.zone !== next.zone && (wasMeetZone || this.isMeetZone(next.zone))) {
+      const office = this.activityState('office');
+      if (office.stages.length)
+        this.send(ws, { v: 1, t: 'office.view', view: viewOffice(office, me.uid, now, next.zone) });
+    }
+  }
+
+  private areaFurnish(ws: WebSocket, me: Peer, m: AreaDecorMsg, now: number) {
+    const area = listAreas(this.sql).find((a) => a.id === me.area);
+    if (!area || this.house()?.owner !== me.uid) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
+    const out = areaDecorMessage(this.sql, area, me.uid, m, now);
+    if ('error' in out) return this.send(ws, { v: 1, t: 'error', code: out.error });
+    const msg: SpaceServerMsg =
+      'decor' in out ? { v: 1, t: 'decor', decor: out.decor } : { v: 1, t: 'decor.batch', decor: [], gone: out.gone };
+    for (const s of this.peers()) if (s.p.area === area.id) this.send(s.ws, msg);
   }
 
   private peers(): { ws: WebSocket; p: Peer }[] {
@@ -8294,7 +8412,8 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private carEnter(ws: WebSocket, me: Peer, id: number, want: number | undefined) {
-    const d = this.decorById(id);
+    // cars are of the house: a piece in an area has its own numbering, so it is never looked up here
+    const d = me.area ? undefined : this.decorById(id);
     const count = d ? carSeats(d.item) : 0;
     if (!d || !count) return this.send(ws, { v: 1, t: 'error', code: 'no_decor' });
     const riders = this.riders(id, ws);
@@ -8563,6 +8682,7 @@ export class SpaceDO extends DurableObject<Env> {
       sched: this.schedOf(uid),
       marks: this.marksOf(uid),
       decor: this.decor(),
+      ...this.areaWelcome(Date.now()),
       roleDefs: this.roleDefs(),
       memberRoles: this.memberRoles(),
       journal: this.journal(uid),
@@ -9599,8 +9719,12 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** Pass a message to the people who hear its writer right now (and echo it to them), without storing anything. */
   private nearChat(me: Peer, text: string, now: number) {
-    const everyone = this.peers();
-    const audience = planAudience(me, everyone, this.audiencePlan);
+    // only my map; within an area it goes by distance, as out in the open
+    const open = (p: Peer): Peer => (me.area ? { ...p, zone: 'yard' } : p);
+    const everyone = this.peers()
+      .filter(({ p }) => p.area === me.area)
+      .map(({ ws, p }) => ({ ws, p: open(p) }));
+    const audience = planAudience(open(me), everyone, this.audiencePlan);
     const to = new Set<string>();
     for (let i = 0; i < everyone.length; i++)
       if (audience[i] && everyone[i]!.p.uid !== me.uid) to.add(everyone[i]!.p.uid);
@@ -10715,6 +10839,11 @@ export class SpaceDO extends DurableObject<Env> {
       return this.meetLinksStale(m.t);
     }
     if (isLeaveMsg(m)) return this.leave().handle(ws, me.uid, m);
+    if (m.t === 'area.add' || m.t === 'area.edit' || m.t === 'area.del' || m.t === 'area.restore')
+      return this.areaChange(ws, me, m, now);
+    if (m.t === 'area.go') return this.areaGo(ws, me, m.id, now);
+    // furnishing where I am: an area's pieces live apart from the house's
+    if (me.area && m.t.startsWith('decor.')) return this.areaFurnish(ws, me, m as AreaDecorMsg, now);
     this.feature(me.uid, FEATURES[m.t] ?? (isLayoutMsg(m) ? 'build' : undefined), now);
     if (isMeetMsg(m)) return this.meetMessage(ws, me, m);
     if (isLayoutMsg(m)) return this.layoutMessage(ws, me, m, now);
@@ -11213,6 +11342,9 @@ export class SpaceDO extends DurableObject<Env> {
         return this.broadcast({ v: 1, t: 'say', sid: me.sid, text: m.text });
       case 'state': {
         const { v: _v, t: _t, ...st } = m;
+        // the zone tells which map I am on, whatever the screen says
+        if (me.area) st.zone = areaZone(me.area);
+        else if (areaOfZone(st.zone)) st.zone = 'yard';
         const wasMeetZone = this.isMeetZone(me.zone) ? me.zone : null;
         // a new share starts open to drawing again
         const penReopens = st.share !== me.share && (me.penOpen === false || me.penFull === true);
@@ -11238,18 +11370,8 @@ export class SpaceDO extends DurableObject<Env> {
         }
         // a car's own zone takes only the people sitting in it
         if (carOfZone(st.zone) && me.car?.id !== carOfZone(st.zone)) st.zone = me.zone === st.zone ? 'yard' : me.zone;
-        // usage: the time so far counts under the old state, when what it counts as changes
-        const meetings = me.ua === undefined ? undefined : new Set(this.meetZones());
-        if (meetings && this.usageKeys(me, meetings).join() !== this.usageKeys({ ...me, ...st }, meetings).join()) {
-          this.countMedia(this.usageSpan(me, now, now, meetings));
-          if (this.isMeetZone(st.zone) && !this.isMeetZone(me.zone)) this.feature(me.uid, 'meetroom', now);
-        }
+        this.zoneLeaving(ws, me, { ...me, ...st }, wasMeetZone, now);
         // Only someone inside a private zone can lock it.
-        if (me.zone !== st.zone && (wasMeetZone || this.isMeetZone(st.zone))) {
-          const office = this.activityState('office');
-          if (office.stages.length)
-            this.send(ws, { v: 1, t: 'office.view', view: viewOffice(office, me.uid, now, st.zone) });
-        }
         const routingChanged = me.call !== st.call || me.zone !== st.zone || me.pair !== st.pair;
         if (routingChanged || st.mic) delete me.speechMutedAt;
         else if (me.mic) me.speechMutedAt = now;
@@ -11778,7 +11900,8 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** A thrown item (JSON or binary form, both validated before this): to everyone, for the flight and the hit. */
   private throwItem(ws: WebSocket, me: Peer, m: { to: number; item: ThrowItem }) {
-    const peers = this.peers();
+    // only on my own map: what is thrown does not cross areas
+    const peers = this.peers().filter(({ p }) => p.area === me.area);
     if (!peers.some(({ p }) => p.sid === m.to)) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
     const out = { from: me.sid, to: m.to, item: m.item };
     this.broadcastMixed({ v: 1, t: 'throw', ...out }, encodeThrowRelay(out), peers);

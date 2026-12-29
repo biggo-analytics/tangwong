@@ -195,6 +195,8 @@
   "fm-grass-tufts-flowers-7": [14, 14, "f"],
   "fm-grass-tufts-flowers-8": [16, 9, "f"],
   "fm-grass-tufts-flowers-9": [16, 9, "f"],
+  "fm-green-watering-can-left-full": [23, 13, "n"],
+  "fm-grey-watering-can-full-left": [23, 13, "n"],
   "fm-hacksaw-woodwork-crafting-table": [12, 12, "n"],
   "fm-hammer-1-woodwork-crafting-table": [11, 8, "n"],
   "fm-hammer-2-woodwork-crafting-table": [11, 8, "n"],
@@ -264,6 +266,7 @@
   "fm-pumpkin-small": [39, 36, "s"],
   "fm-raw-bale-big": [31, 14, "s"],
   "fm-raw-bale-small": [16, 14, "n"],
+  "fm-red-watering-can-full-left": [23, 13, "n"],
   "fm-register-market-stand": [13, 11, "n"],
   "fm-rock-big": [21, 29, "s"],
   "fm-rock-big-blue-stone": [22, 29, "s"],
@@ -344,5 +347,6 @@
   "fm-wooden-table": [32, 21, "s"],
   "fm-woodwork-crafting-table": [69, 57, "s"],
   "fm-woodwork-crafting-table-full": [69, 57, "s"],
-  "fm-yarn-black-tailor-crafting-table": [10, 7, "n"]
+  "fm-yarn-black-tailor-crafting-table": [10, 7, "n"],
+  "fm-yellow-watering-can-full-left": [23, 13, "n"]
 }

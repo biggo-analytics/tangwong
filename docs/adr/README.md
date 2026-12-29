@@ -120,5 +120,6 @@ ADR เป็นบันทึกทางประวัติศาสตร�
 | [0047](0047-new-house-plan.md)                              | บ้านใหม่เริ่มด้วยแบบบ้านที่ผู้สร้างเลือก ([English](0047-new-house-plan.en.md))                | เสนอ                                                          | 2026-12-29 |
 | [0048](0048-houses-without-base.md)                         | บ้านใหม่ไม่มีใต้ถุนและของในแผนที่เดิม (แผนที่ v3) ([English](0048-houses-without-base.en.md)) | เสนอ                                                          | 2026-12-29 |
 | [0049](0049-land-brush.md)                                  | ทาที่ดินด้วยแปรง ([English](0049-land-brush.en.md))                                    | เสนอ                                                          | 2026-12-29 |
+| [0050](0050-house-areas.md)                                 | บ้านมีหลายพื้นที่ ([English](0050-house-areas.en.md))                                    | เสนอ                                                          | 2026-12-30 |
 
 การออกแบบที่ยังไม่ได้เป็น ADR อยู่ใน [`docs/design/`](../design/architecture.md) และ [`docs/ROOM_BUILDER_PLAN.md`](../ROOM_BUILDER_PLAN.md) ส่วนสถานะงานที่วางแผนไว้อยู่ใน [`docs/plan/ROADMAP.md`](../plan/ROADMAP.md)

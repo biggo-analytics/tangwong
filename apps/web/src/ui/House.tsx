@@ -3,6 +3,7 @@ import { gameInfoOfTable } from '@tangwong/games';
 import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meeting';
 import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
 import {
+  areaOfZone,
   carOfZone,
   EMOTES,
   houseTheme,
@@ -63,6 +64,7 @@ import { clearDecorUndo, decorResultToast } from '../world/decor-tools';
 import { type Activity, EMOJI, HAMMOCK, ITEMS, type MeetMarks, STATUS_HEX, STATUS_TEXT, World } from '../world/engine';
 import { FLOOR_NAMES, isLevel } from '../world/levels';
 import { ensurePerson, pidOf } from '../world/people';
+import { AreaButton, AreaFade, AreaPanel } from './Areas';
 import { BellPanel } from './BellPanel';
 import { BoardModal } from './Board';
 import { BoardSetCard } from './BoardSetCard';
@@ -197,6 +199,7 @@ type ModalName =
   | 'help'
   | 'volume'
   | 'meet'
+  | 'areas'
   | null;
 
 /** The five nav buttons. A group's sections share one full-screen panel with a switch in its bar. */
@@ -318,19 +321,27 @@ const spotOf = (zone: string) =>
   UNDER_SPOTS.has(zone) && zone !== 'under' ? A.ZONES.find((z) => z.id === zone)?.name : undefined;
 /** Rooms built with สร้างห้อง (zone ids rm<id>), kept here so the room list can name them. */
 let builtRooms: readonly { id: number; name: string }[] = [];
+/** The areas beside the house (ADR 0050), kept here like the built rooms. */
+let houseAreas: readonly { id: number; name: string }[] = [];
+let houseHome = '';
+const areaTitle = (id: number) => (id ? (houseAreas.find((a) => a.id === id)?.name ?? 'พื้นที่อื่น') : houseHome || 'ในบ้าน');
 const roomName = (zone: string) =>
-  isLevel(zone)
-    ? FLOOR_NAMES[zone]
-    : zone === 'yard'
-      ? A.MAP.base
-        ? A.YARD.name
-        : 'ทางเดิน'
-      : zone === 'under'
-        ? A.UNDER.name
-        : ([...A.ZONES, ...A.GAME_AREAS].find((z) => z.id === zone)?.name ??
-          (carOfZone(zone) ? 'ในรถ' : null) ??
-          (isRoomZone(zone) ? builtRooms.find((r) => roomZone(r.id) === zone)?.name || `ห้อง ${zone.slice(2)}` : null) ??
-          A.UNDER.name);
+  areaOfZone(zone)
+    ? areaTitle(areaOfZone(zone))
+    : isLevel(zone)
+      ? FLOOR_NAMES[zone]
+      : zone === 'yard'
+        ? A.MAP.base
+          ? A.YARD.name
+          : 'ทางเดิน'
+        : zone === 'under'
+          ? A.UNDER.name
+          : ([...A.ZONES, ...A.GAME_AREAS].find((z) => z.id === zone)?.name ??
+            (carOfZone(zone) ? 'ในรถ' : null) ??
+            (isRoomZone(zone)
+              ? builtRooms.find((r) => roomZone(r.id) === zone)?.name || `ห้อง ${zone.slice(2)}`
+              : null) ??
+            A.UNDER.name);
 
 /** The small picture in front of the game name on the tag over a player's head. */
 const GAME_ICON: Record<string, string> = {
@@ -446,7 +457,8 @@ function HouseShell({ view }: { view: HouseView }) {
     media.stopBroadcast();
   };
   // the house's map version picks the art and geometry everything below reads (A.ZONES, A.PROMPTS …); a no-op when it is current
-  A.useMap(house.map.value, house.layout.value.fuse);
+  // in an area (ADR 0050) the engine has set its bare v3 land: leave that in place
+  A.useMap(house.area.value ? 'v3' : house.map.value, house.area.value ? undefined : house.layout.value.fuse);
   const status = useSignal<Status>('free');
   /** I am talking to someone right now (the same test as the green ring on my own map tile). */
   const meTalking = useComputed(() => mesh.remote.value.size > 0 && media.mic.value && media.loud.value);
@@ -1174,6 +1186,8 @@ function HouseShell({ view }: { view: HouseView }) {
     const e = house.ents.get(sid);
     if (!w || !e) return toast(`${nameOf(sid)} ไม่ได้อยู่ในบ้านตอนนี้`);
     const room = roomOf(e.zone);
+    // on another map: go there and arrive next to them
+    if (areaOfZone(e.zone) !== house.area.peek()) return w.goToArea(areaOfZone(e.zone), sid);
     if (roomOf(w.placeId()) !== room) {
       // a meeting room seats me at its table in "room" mode, which never turns the microphone on (a call from someone
       // else must not open my mic the way the saved online mode would); nothing to walk to after that
@@ -1617,10 +1631,13 @@ function HouseShell({ view }: { view: HouseView }) {
 
   // furniture the house holds, drawn by the map; the panel closes if staff rights are lost
   const decorList = house.decor.value;
-  const canDecorate = house.can('decor');
-  const canBuild = house.can('build');
+  // an area (ADR 0050) is furnished by the owner alone, and has no rooms to build: the room builder would edit the house
+  const inArea = house.area.value > 0;
+  const areaOwner = inArea && house.role.value === 'owner';
+  const canDecorate = inArea ? areaOwner : house.can('decor');
+  const canBuild = !inArea && house.can('build');
   // the owner of a private room furnishes it even without the general right to decorate
-  const canFurnish = canDecorate || house.layout.value.rooms.some((r) => r.owner === self.uid);
+  const canFurnish = canDecorate || (!inArea && house.layout.value.rooms.some((r) => r.owner === self.uid));
   useEffect(() => {
     world?.setDecor(decorList);
   }, [world, decorList]);
@@ -1651,6 +1668,8 @@ function HouseShell({ view }: { view: HouseView }) {
   }, [world, buildOpen]);
   const layoutNow = house.layout.value;
   builtRooms = layoutNow.rooms;
+  houseAreas = house.areas.value;
+  houseHome = house.homeName.value;
   /** Where the rail's ประชุม goes: the built-in room, else the house's first meeting room (a ห้องประชุม ready-made room); null: none. */
   const firstMeet = (() => {
     if (A.MAP.meet) return MEET_ZONE;
@@ -2148,6 +2167,9 @@ function HouseShell({ view }: { view: HouseView }) {
     sideOpen.value = false;
     const w = worldRef.current;
     if (!w) return;
+    // another area is another map: go there first (a room of the house is picked again once back)
+    if (areaOfZone(id) !== house.area.peek()) return w.goToArea(areaOfZone(id));
+    if (areaOfZone(id)) return toast(`อยู่ที่${roomName(id)}แล้ว`);
     if (w.isMeetZone(id)) return enterMeeting(display === 'office' ? 'room' : meetMode.value, id);
     if (roomOf(w.zone.value.id) === id) return toast(`อยู่ที่${roomName(id)}แล้ว`);
     // The zone subscription also covers walking, shortcuts and rooms removed by another user.
@@ -3079,7 +3101,7 @@ function HouseShell({ view }: { view: HouseView }) {
                     ? nearNames.length
                       ? `ได้ยินกันในรถ: ${nearNames.slice(0, 3).join(', ')}`
                       : 'ได้ยินเฉพาะในรถ'
-                    : isRoomZone(zone.id) && !isMeetRoomZone(layoutNow, zone.id)
+                    : isRoomZone(zone.id) && !areaOfZone(zone.id) && !isMeetRoomZone(layoutNow, zone.id)
                       ? roomVoiceLabel(layoutNow.rooms.find((r) => roomZone(r.id) === zone.id))
                       : nearNames.length
                         ? `ได้ยินกัน: ${nearNames.slice(0, 3).join(', ')}${nearNames.length > 3 ? ` +${nearNames.length - 3}` : ''}`
@@ -3087,6 +3109,9 @@ function HouseShell({ view }: { view: HouseView }) {
               </span>
             </div>
             <div class="topr">
+              {!decorOpen && !buildOpen && (
+                <AreaButton house={house} owner={role === 'owner'} onOpen={() => (modal.value = 'areas')} />
+              )}
               <div class="bellwrap">
                 <button
                   type="button"
@@ -3132,6 +3157,10 @@ function HouseShell({ view }: { view: HouseView }) {
               </div>
             </div>
           </>
+        )}
+        <AreaFade world={world} />
+        {modal.value === 'areas' && (
+          <AreaPanel house={house} world={world} owner={role === 'owner'} onClose={() => (modal.value = null)} />
         )}
         {elsewhere && (
           <Modal
@@ -3328,9 +3357,14 @@ function HouseShell({ view }: { view: HouseView }) {
           <div class="livebar talkbar callcard pokebar" data-poke={poke.value}>
             <div class="lpill">
               <i class="gd" />
-              <span>{nameOf(poke.value)} เรียกคุณ</span>
+              <span>
+                {nameOf(poke.value)} เรียกคุณ
+                {areaOfZone(house.ents.get(poke.value)?.zone ?? '') !== house.area.value && (
+                  <small>จาก{areaTitle(areaOfZone(house.ents.get(poke.value)?.zone ?? ''))}</small>
+                )}
+              </span>
               <button type="button" class="btn sm primary" onClick={() => answerPoke(true)}>
-                เดินไปหา
+                {areaOfZone(house.ents.get(poke.value)?.zone ?? '') === house.area.value ? 'เดินไปหา' : 'ไปหา'}
               </button>
               <button type="button" class="btn sm" onClick={() => answerPoke(false)}>
                 รับทราบ

@@ -1,6 +1,10 @@
 import { signal } from '@preact/signals';
 import {
+  AREA_PATCHES,
   anchorIn,
+  areaLayout,
+  areaOfZone,
+  areaZone,
   boxOnLand,
   CAR_REACH,
   type CarState,
@@ -78,6 +82,7 @@ import {
 import * as A from '../art/art.js';
 import { setSeats, setTag } from '../art/board-set';
 import {
+  DAY_MS,
   DECOR_BY_ID,
   type DecorItem,
   decorAs,
@@ -95,6 +100,7 @@ import {
   drawDecor,
   drawOrder,
   ensurePacks,
+  GROW_STAGES,
   growsUntil,
   loadDecor,
   packsMissing,
@@ -114,6 +120,18 @@ import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { mode } from '../lib/store';
 import { clamp, storeGet, storeSet } from '../lib/util';
+import {
+  type Door as AreaDoorSpot,
+  arrivalAt,
+  DOOR_AGAIN,
+  DOOR_NEAR,
+  DOOR_POST,
+  type DoorPost,
+  drawDoor,
+  findDoor,
+  inDoorway,
+  OPPOSITE,
+} from './area-door';
 import { type Actor, type DoorState, doorKey, doorRooms, doorSolids, liveDoors, nudgeX, stepDoors } from './auto-door';
 import { type Box, type BoxPiece, boxOf, pickInBox } from './boxselect';
 import { builderRules } from './builder-rules';
@@ -154,7 +172,16 @@ import { nearestGrid, nearestRadial } from './free-spot';
 import { capWanted, hearsByPlace, throwIsMine, voiceCircles, voiceGain } from './hearing';
 import { cameraAt, centredOn, hudInsets, NO_INSETS } from './hud-room';
 import { aimedAwayFromMap } from './input-target';
-import { floorStyle, litAreas, loadRooms, outlineOf, type PlotArt, paintOpening, paintPlots } from './layout';
+import {
+  floorStyle,
+  litAreas,
+  loadRooms,
+  outlineOf,
+  type PlotArt,
+  paintOpening,
+  paintPlots,
+  patchTiles,
+} from './layout';
 import { canWalk, drawLevel, isLevel, type Level, levelAction, levelBounds, levelZone } from './levels';
 import { applianceOf, dogAt, drawHouseDog, openAppliance } from './life-scene';
 import { LightBrushes } from './lights';
@@ -393,6 +420,9 @@ export interface CarView {
   /** `pid` is the person's sprite, for their face on the card. */
   seats: ({ sid: number; pid: string; name: string; me: boolean } | null)[];
 }
+const NO_CARS: ReadonlyMap<number, CarState> = new Map();
+/** How long the screen takes to darken before a change of area (and to lighten after). */
+export const FADE_MS = 250;
 
 interface Ctx {
   house: HouseSession;
@@ -696,7 +726,139 @@ export class World {
   private level: Level | null = null;
   private activityHits: { tab: string; uid?: string; x: number; y: number; w: number; h: number }[] = [];
   private visiblePeer(zone: string) {
-    return (isLevel(zone) ? zone : null) === this.level;
+    return areaOfZone(zone) === this.c.house.area.value && (isLevel(zone) ? zone : null) === this.level;
+  }
+
+  // ---------- areas (ADR 0050) ----------
+  /** The area my own position belongs to; a change means I went through a door (or the house sent me somewhere). */
+  private areaShown = 0;
+  private doorList: AreaDoorSpot[] = [];
+  private doorKey = '';
+  private doorDecor: unknown;
+  /** False until I have stepped away from the door I stand at. */
+  private doorArmed = false;
+  /** The screen goes dark and light around a change of area; the page draws it. */
+  readonly areaFade = signal<{ name: string; going: boolean } | null>(null);
+  private areaAsked = 0;
+  /** Arrive next to this person rather than at the door ("ไปหา" from a call). */
+  private besideSid = 0;
+
+  private areaName(id: number): string {
+    return this.c.house.areas.value.find((a) => a.id === id)?.name ?? (this.c.house.homeName.value || 'ในบ้าน');
+  }
+
+  /** The fence piece the doors are made of; null until its pack has come (the door is then drawn in code). */
+  private doorPost: DoorPost | null = null;
+  private doorPostAsked = false;
+  private loadDoorPost() {
+    if (this.doorPostAsked) return;
+    this.doorPostAsked = true;
+    void ensurePacks([DOOR_POST])
+      .then(() => {
+        const d = DECOR_BY_ID.get(DOOR_POST);
+        if (!d?.own) return;
+        const img = new Image();
+        img.onload = () => {
+          this.doorPost = { img, x: d.x, y: d.y, w: d.w, h: d.h };
+          this.wake();
+        };
+        img.src = d.own.src;
+      })
+      .catch(() => {
+        this.doorPostAsked = false;
+      });
+  }
+
+  /** The doors on the map I am on, looked for again when the map or the list of areas changes. */
+  private areaDoors(): AreaDoorSpot[] {
+    const areas = this.c.house.areas.value;
+    const here = this.c.house.area.value;
+    const key = `${here}|${this.layout.ver}|${this.layout.land.length}|${areas.map((a) => `${a.id}${a.door}${a.name}`).join()}`;
+    // furniture moved, or newly arrived, may stand in the way: look again then too
+    if (key !== this.doorKey || this.decor !== this.doorDecor) {
+      this.doorKey = key;
+      this.doorDecor = this.decor;
+      this.doorList = [];
+      const free = (x: number, y: number) => !this.hits(x, y, true);
+      for (const a of areas) {
+        if (here && a.id !== here) continue;
+        const side = here ? OPPOSITE[a.door] : a.door;
+        const at = findDoor(this.geo.bounds, side, entranceOf(this.layout), free, this.walledAt);
+        const to = here ? 0 : a.id;
+        if (at) this.doorList.push({ ...at, side, area: to, name: this.areaName(to), people: 0 });
+      }
+    }
+    for (const d of this.doorList) {
+      let n = 0;
+      for (const e of this.c.house.ents.values()) if (areaOfZone(e.zone) === d.area) n++;
+      d.people = n;
+    }
+    return this.doorList;
+  }
+
+  /** Is this point over a room or its walls (the outside face under it too)? Doors and their names keep off. */
+  private walledAt = (x: number, y: number) => {
+    const tx = x / TILE;
+    const ty = y / TILE;
+    const inside = (r: { x: number; y: number; w: number; h: number }) =>
+      tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h;
+    return this.geo.rooms.some((r) => inside(r.footprint)) || this.geo.faces.some((f) => inside(f.rect));
+  };
+
+  /** Ask to go to an area (0 = the house): the screen darkens, and the house answers with its furniture. */
+  goToArea(id: number, beside = 0) {
+    if (id === this.c.house.area.value || this.areaAsked) return;
+    this.besideSid = beside;
+    this.areaAsked = window.setTimeout(() => {
+      this.areaAsked = 0;
+      this.c.house.send({ t: 'area.go', id });
+    }, FADE_MS);
+    this.areaFade.value = { name: this.areaName(id), going: true };
+    this.target = null;
+  }
+
+  /** Once a frame: arrive where I have been sent, and walk through a door I stand in. */
+  private stepAreas() {
+    const here = this.c.house.area.value;
+    const me = this.self;
+    if (here !== this.areaShown) {
+      const from = this.areaShown;
+      this.areaShown = here;
+      this.areaAsked = 0;
+      this.idx = null;
+      this.setLayout(this.c.house.layout.value);
+      // the new place's furniture now, not when the screen gets to it: the door is placed around it
+      this.setDecor(this.c.house.decor.value);
+      const door = this.areaDoors().find((d) => d.area === from) ?? this.areaDoors()[0];
+      Object.assign(me, door ? arrivalAt(door) : entranceOf(this.layout), { sit: false, moving: false });
+      if (door) me.dir = door.side === 'n' ? 'down' : door.side === 's' ? 'up' : door.side === 'w' ? 'right' : 'left';
+      this.target = null;
+      this.lastSig = '';
+      this.lastState = '';
+      this.doorArmed = false;
+      this.updateZone();
+      const friend = this.besideSid ? this.c.house.ents.get(this.besideSid) : undefined;
+      this.besideSid = 0;
+      if (friend && areaOfZone(friend.zone) === here) {
+        const spot = [-20, 20].map((dx) => ({ x: friend.tx + dx, y: friend.ty })).find((q) => !this.hits(q.x, q.y));
+        if (spot) Object.assign(me, spot, { dir: spot.x < friend.tx ? 'right' : 'left' });
+      }
+      this.recenter();
+      this.areaFade.value = { name: this.areaName(here), going: false };
+    }
+    // nobody drives through a door: the car is parked first, and one walks in
+    if (this.level || this.decorMode || this.buildMode || this.myCar()) return;
+    let near: AreaDoorSpot | undefined;
+    let close = false;
+    for (const d of this.areaDoors()) {
+      if (inDoorway(d, me.x, me.y)) near = d;
+      if (Math.hypot(d.x - me.x, d.y - me.y) < DOOR_AGAIN - 4) close = true;
+    }
+    if (!close) this.doorArmed = true;
+    else if (near && this.doorArmed) {
+      this.doorArmed = false;
+      this.goToArea(near.area);
+    }
   }
 
   /** The map shares positions and proximity with the house. Floor changes also invalidate hit tests. */
@@ -2640,7 +2802,7 @@ export class World {
     );
   }
 
-  private hits(x: number, y: number): boolean {
+  private hits(x: number, y: number, doorsOpen = false): boolean {
     const l = x - 5;
     const t = y - 4;
     const w = 10;
@@ -2653,7 +2815,8 @@ export class World {
       const c = this.carPlace(id);
       if (c && blocked(carBox(c.item, c.pose))) return true;
     }
-    for (const d of this.doors) if (doorSolids(d).some(blocked)) return true;
+    // room doors open as one comes near: looking for a way somewhere, they do not count
+    if (!doorsOpen) for (const d of this.doors) if (doorSolids(d).some(blocked)) return true;
     if (this.decorBlocks(this.carry?.piece.id, [l, t, w, h], false)) return true;
     if (this.barrier(l, t, w, h)) return true;
     const meetDoor = A.MAP.meetDoor;
@@ -2857,13 +3020,22 @@ export class World {
   }
 
   /** The house's layout arrived or changed: new geometry and art, and anyone left inside a wall is moved out. */
-  setLayout(layout: Layout) {
+  setLayout(houseLayout: Layout) {
+    // in an area the map is the area's own bare land, whatever the house's layout does meanwhile
+    const area = this.c.house.areas.value.find((a) => a.id === this.c.house.area.value);
+    const layout = area ? areaLayout(area) : houseLayout;
     // a fused plan (compact-c) makes the first house's map only the building: its art and geometry follow the layout
-    A.useMap(this.c.house.map.value, layout.fuse);
+    A.useMap(layout.map === 'v3' ? 'v3' : this.c.house.map.value, layout.fuse);
     this.layout = layout;
+    this.doorKey = '';
     this.syncAudience();
     this.geo = derive(layout);
     this.geoClosed = derive(layout, { closed: true });
+    // water in an area is not walked on
+    for (const q of (layout.ground && AREA_PATCHES[layout.ground.kind]) ?? []) {
+      const r = q.solid && patchTiles(q, layout.land[0]!);
+      if (r) this.geo.solids.push([r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE]);
+    }
     this.doors = liveDoors(this.geo.autoDoors, this.doors);
     this.doorWas = [];
     this.geoZones.clear();
@@ -4812,7 +4984,7 @@ export class World {
     const top = d.kind === 'wall' ? (A.MAP.fused ? 32 : 4) : A.FY0;
     const foot = decorSolid(d, x, y, turn, sw, sh);
     // trees may also be planted on the lawn: anywhere on land (the map and every plot), as long as the trunk is clear
-    if (d.grow || d.cat === 'vehicle') {
+    if (d.grow || d.cat === 'vehicle' || this.c.house.area.value) {
       const bd = this.geo.bounds;
       if (d.cat === 'vehicle' && foot && !this.outdoors(foot[0] + foot[2] / 2, foot[1] + foot[3] / 2)) return false;
       if (x < bd.x0 || x + pic.w > bd.x1 || y - pic.h < bd.y0 || y > bd.y1) return false;
@@ -5200,12 +5372,39 @@ export class World {
 
   /** The garden plot a placed veg-plot piece stands for: the pieces in the order they were placed take the plots in order. */
   private plotIndex(p: PlacedDecor): number {
-    const soil = this.index()
+    return this.plotSoil().findIndex((s) => s.id === p.id);
+  }
+
+  /** The soil pieces that are the garden's plots, in their order. */
+  private plotSoil(): PlacedDecor[] {
+    return this.index()
       .pieces.filter((q) => q.d.id.startsWith('fm-soil'))
-      .map((q) => q.p.id)
-      .sort((a, b) => a - b);
-    const i = soil.indexOf(p.id);
-    return i < GARDEN_SIZE ? i : -1;
+      .map((q) => q.p)
+      .sort((a, b) => a.id - b.id)
+      .slice(0, GARDEN_SIZE);
+  }
+
+  /**
+   * What grows in an area's plots, drawn on their soil (ADR 0050): a shoot when planted, bigger after each watering,
+   * full when it can be picked. The house's own garden is shown as before.
+   */
+  private plotCrops(list: DrawItem[]) {
+    const life = this.c.house.life?.value;
+    if (!life || !this.c.house.area.value) return;
+    const now = this.c.house.serverNow?.() ?? Date.now();
+    this.plotSoil().forEach((p, i) => {
+      const plot = life.plots[i];
+      if (!plot) return;
+      const id = `tree-crop-${plot.crop}`;
+      const item = DECOR_BY_ID.get(id);
+      if (!item) {
+        void ensurePacks([id]).then(() => this.wake());
+        return;
+      }
+      const stage = plotStep(plot, now) === 'harvest' ? GROW_STAGES : 1 + plot.drops;
+      const d = decorAs(item, decorNow() - (stage - 1) * DAY_MS);
+      list.push({ y: p.y, o: p.y + 0.1, dec: { d, x: p.x + Math.round((TILE - d.w) / 2), turn: 0 } });
+    });
   }
 
   /** The prompt at a veg plot: what E does there, by the state of its soil (null for a piece with no plot). */
@@ -5456,9 +5655,14 @@ export class World {
   private carNext: number | null = null;
   private carZones = new Map<number, A.Zone>();
 
+  /** The cars in use where I am: cars are of the house, and an area (ADR 0050) has none that can be sat in. */
+  private carsHere(): ReadonlyMap<number, CarState> {
+    return this.c.house.area.value ? NO_CARS : this.c.house.cars.value;
+  }
+
   private myCar(): { id: number; seat: number } | null {
     const sid = this.c.house.sid.value;
-    for (const car of this.c.house.cars.value.values()) {
+    for (const car of this.carsHere().values()) {
       const seat = car.seats.indexOf(sid);
       if (seat >= 0) return { id: car.id, seat };
     }
@@ -5468,7 +5672,7 @@ export class World {
   /** The item of a placed car and where it is now; null when there is no such car. */
   private carPlace(id: number): { item: string; pose: CarPose } | null {
     const p = this.decor.find((d) => d.id === id);
-    if (!p || !carSeats(p.item)) return null;
+    if (this.c.house.area.value || !p || !carSeats(p.item)) return null;
     if (this.driving?.id === id) return { item: p.item, pose: this.driving };
     const at = this.c.house.cars.value.get(id)?.at;
     const pose = at ?? { x: p.x, y: p.y, turn: p.turn ?? 0 };
@@ -5525,7 +5729,7 @@ export class World {
 
   /** One frame of the cars: follow who sits where, and drive mine. True while I sit in one. */
   private updateCars(dt: number, now: number, vx: number, vy: number): boolean {
-    const cars = this.c.house.cars.value;
+    const cars = this.carsHere();
     if (cars !== this.carsSeen) {
       this.carsSeen = cars;
       const ids = [...cars.keys()];
@@ -5611,7 +5815,7 @@ export class World {
     const me = this.self;
     let id = this.myCar()?.id ?? 0;
     const inside = !!id;
-    if (!inside && !this.level && !this.decorMode && !this.buildMode) {
+    if (!inside && !this.level && !this.decorMode && !this.buildMode && !this.c.house.area.value) {
       let best = CAR_REACH;
       for (const p of this.decor) {
         if (!carSeats(p.item)) continue;
@@ -5688,7 +5892,7 @@ export class World {
     g.font = `600 ${Math.round(11.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
     g.textBaseline = 'middle';
     let hook = '';
-    for (const car of this.c.house.cars.value.values()) {
+    for (const car of this.carsHere().values()) {
       const c = this.carPlace(car.id);
       if (!c) continue;
       const size = carPicture(c.item, c.pose.turn);
@@ -6053,6 +6257,7 @@ export class World {
       }
     }
     this.tickPose(now);
+    this.stepAreas();
     let vx = (this.keys.has('right') ? 1 : 0) - (this.keys.has('left') ? 1 : 0);
     let vy = (this.keys.has('down') ? 1 : 0) - (this.keys.has('up') ? 1 : 0);
     const push = Math.hypot(this.stick.x, this.stick.y);
@@ -6234,10 +6439,22 @@ export class World {
       });
   }
 
+  private areaZones = new Map<string, A.Zone>();
+  private areaZoneOf(id: number): A.Zone {
+    const key = `${id}:${this.areaName(id)}`;
+    let z = this.areaZones.get(key);
+    if (!z) {
+      z = { id: areaZone(id), name: this.areaName(id), r: [0, 0, 0, 0], act: null };
+      this.areaZones.set(key, z);
+    }
+    return z;
+  }
+
   private updateZone() {
     const me = this.self;
     const mine = this.myCar();
-    const z = mine ? this.carZoneOf(mine.id) : this.zoneAt(me.x, me.y);
+    const here = this.c.house.area.value;
+    const z = mine ? this.carZoneOf(mine.id) : here ? this.areaZoneOf(here) : this.zoneAt(me.x, me.y);
     if (z !== this.zone.value && z.id === this.zone.value.id)
       this.zone.value = z; // yard <-> corridor: only the chip's name differs
     else if (z.id !== this.zone.value.id) {
@@ -6337,7 +6554,9 @@ export class World {
     const voices = new Set<number>();
     const myTable = this.playing.get(this.c.house.uid)?.table;
     // in a built room set to "near", the room's walls and my circle both count
-    const myNear = roomVoice(this.layout.rooms.find((r) => roomZone(r.id) === myZone)) === 'near';
+    // an area is as open as the yard: by the circle
+    const myNear =
+      areaOfZone(myZone) > 0 || roomVoice(this.layout.rooms.find((r) => roomZone(r.id) === myZone)) === 'near';
     for (const e of this.c.house.ents.values()) {
       if (myGroup || groups.has(e.sid)) {
         const same = !!myGroup?.includes(e.sid);
@@ -6362,6 +6581,7 @@ export class World {
         paired ||
         mate ||
         (!busy &&
+          areaOfZone(e.zone) === this.c.house.area.value &&
           hearsByPlace({
             myZone,
             theirZone: e.zone,
@@ -6601,6 +6821,17 @@ export class World {
       }
     }
     if (!this.level) this.doorArt.drawLayer(g, this.doors, this.plots, this.decorImg);
+    if (!this.level) {
+      if (this.areaDoors().length) this.loadDoorPost();
+      const grouped = house.groupBySid.value.has(house.sid.value);
+      for (const d of this.doorList) {
+        const near = Math.hypot(d.x - this.self.x, d.y - this.self.y) < DOOR_NEAR;
+        const warn = !near ? '' : grouped ? 'ข้ามไปแล้วคุยกลุ่มยังได้ยินกัน' : 'ข้ามไปแล้วได้ยินเฉพาะคนในนั้น';
+        drawDoor(g, d, '600 8px Anuphan, "Noto Sans Thai", sans-serif', this.doorPost, warn, this.walledAt);
+      }
+    }
+    this.hook('doors', this.doorList.map((d) => `${d.area}:${d.x},${d.y}`).join(';'));
+    this.hook('area', String(house.area.value));
     const meetLocked = !!house.meet.value?.locked;
     if (!this.level && meetLocked) drawMeetDoor(g);
     this.hook('meetlock', meetLocked ? '1' : '0');
@@ -6649,6 +6880,7 @@ export class World {
           });
         if (q.front) list.push(q.front);
       }
+      this.plotCrops(list);
     }
     if (img)
       for (const id of this.liveCars) {

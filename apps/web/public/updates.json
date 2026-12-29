@@ -1,5 +1,18 @@
 [
   {
+    "id": "house-areas",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เพิ่มพื้นที่ให้บ้าน",
+      "เจ้าของบ้านกดปุ่มพื้นที่ที่แถบบน แล้วเพิ่มได้หนึ่งพื้นที่ มีแบบเริ่มต้นและพื้นให้เลือก แก้ชื่อ ลบ และกู้คืนได้ใน 7 วัน ทุกคนเดินผ่านประตูข้ามไปมาได้ ได้ยินกันเฉพาะในพื้นที่เดียวกัน ยกเว้นคุยกลุ่ม"
+    ],
+    "en": [
+      "Add an area to your house",
+      "The owner can add one area from the button in the top bar, with a starting layout and floor, rename it, delete it and restore it within 7 days. Everyone walks through its door, and hears only that area, except in a group talk."
+    ]
+  },
+  {
     "id": "fight-round3-shop-guard",
     "day": null,
     "kind": "fixed",

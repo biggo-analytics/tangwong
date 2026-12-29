@@ -3,6 +3,8 @@ import type { DrawGuessView } from '@tangwong/games';
 import { MEET_ZONE, type MeetChat, type MeetView, meetInitial, meetView } from '@tangwong/meeting';
 import {
   type ActItem,
+  type Area,
+  areaOfZone,
   type CarState,
   type Channel,
   type ChatMsg,
@@ -35,6 +37,7 @@ import {
   freshBag,
   type GhMeet,
   type GhState,
+  type GoneArea,
   HIST_PAGE,
   type HouseBadge,
   type HouseEvent,
@@ -747,6 +750,14 @@ export class HouseSession {
   readonly cars = signal<ReadonlyMap<number, CarState>>(new Map());
   /** The house did not take where I drove: the car is here (a new object each time). */
   readonly carBack = signal<{ id: number; x: number; y: number; turn: number } | null>(null);
+  /** The areas beside the house (ADR 0050), and the one I am in (0 = the house). */
+  readonly areas = signal<Area[]>([]);
+  readonly area = signal(0);
+  /** Deleted areas that can still be brought back, and the owner's name for the house's own area. */
+  readonly areasGone = signal<GoneArea[]>([]);
+  readonly homeName = signal('');
+  /** Which area the writer of a chat message was in when it came in, where that was not mine (message id → name). */
+  readonly chatArea = new Map<number, string>();
   /** Someone invited me to a talk group. */
   onGroupInvite?: (m: { id: number; from: number; members: number[] }) => void;
   /** Group messages replace the map. Preserve first-match order even across overlapping updates. */
@@ -1470,6 +1481,10 @@ export class HouseSession {
           this.penClosed.value = new Set(m.penClosed ?? []);
           this.penFull.value = new Set(m.penFull ?? []);
           this.decor.value = m.decor ?? [];
+          this.areas.value = m.areas ?? [];
+          this.areasGone.value = m.areasGone ?? [];
+          this.homeName.value = m.homeName ?? '';
+          this.area.value = 0;
           this.roleDefs.value = m.roleDefs ?? [];
           this.memberRoles.value = m.memberRoles ?? {};
           this.office.value = m.office ?? viewOffice(initialOffice(), '', Date.now(), '');
@@ -1734,6 +1749,14 @@ export class HouseSession {
         this.asks.delete(m.req);
         return;
       case 'chat': {
+        // label a message whose writer is on another map (ADR 0050); not stored, so only what arrives while I am here
+        const writer = [...this.ents.values()].find((x) => x.uid === m.msg.uid);
+        const theirs = writer ? areaOfZone(writer.zone) : null;
+        if (theirs !== null && theirs !== this.area.peek())
+          this.chatArea.set(
+            m.msg.id,
+            this.areas.peek().find((a) => a.id === theirs)?.name ?? (this.homeName.peek() || 'ในบ้าน'),
+          );
         if (m.msg.scope === 'near') {
           this.nearChat.value = [...this.nearChat.value, m.msg].slice(-MAX_LOADED);
           const e = [...this.ents.values()].find((x) => x.uid === m.msg.uid);
@@ -1959,6 +1982,23 @@ export class HouseSession {
         this.cars.value = new Map(this.cars.value).set(m.id, { ...car, at });
         return;
       }
+      case 'areas':
+        batch(() => {
+          this.areas.value = m.areas;
+          this.areasGone.value = m.gone;
+          this.homeName.value = m.home;
+        });
+        return;
+      case 'area.in':
+        for (const p of m.at) {
+          const e = this.ents.get(p.sid);
+          if (e) Object.assign(e, { x: p.x, y: p.y, tx: p.x, ty: p.y, dir: p.dir, moving: false });
+        }
+        batch(() => {
+          this.area.value = m.id;
+          this.decor.value = m.decor;
+        });
+        return;
       case 'grp':
         this.groups.value = new Map(this.groups.value).set(m.id, m.members);
         return;
