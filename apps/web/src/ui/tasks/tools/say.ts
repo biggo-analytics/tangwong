@@ -1,7 +1,9 @@
-import { TK_NAME_MAX, type TkAct, type TkRule, type TkTrigger } from '@tangwong/protocol';
-import { type Board, nameOf } from '../data';
+import { TK_NAME_MAX, type TkAct, type TkLogEntry, type TkRule, type TkTrigger } from '@tangwong/protocol';
+import { dayOf } from '@tangwong/protocol/task-logic';
+import { type Board, logText, nameOf } from '../data';
 
-/* A rule of a board in plain Thai: what sets it off, what it does, and ready-made ones for this board's own columns. */
+/* A rule of a board in plain Thai: what sets it off, what it does, and ready-made ones for this board's own columns.
+   At the end, the lines of a board's history. */
 
 type Trig = TkTrigger;
 type On = Trig['on'];
@@ -159,12 +161,59 @@ export function ideas(b: Board): Draft[] {
       name: 'รับงานนี้',
       trig: { on: 'button' },
       acts: [
-        { do: 'move', list: doing, top: true },
         { do: 'who', uid: 'me', on: true },
+        { do: 'move', list: doing },
       ],
     },
     !!todo && { name: 'เรียงงานตามกำหนด', trig: { on: 'board' }, acts: [{ do: 'sort', list: todo, by: 'due' }] },
   ];
   const had = new Set(b.rules.map((r) => ruleText(b, r)));
   return all.filter((r): r is Draft => !!r && !had.has(ruleText(b, r)));
+}
+
+// ── history ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** One line: what one person did, to one card several times or to several cards at once. */
+export interface Line {
+  by: string;
+  text: string;
+  cards: number[];
+  /** How often, when it was to the same card (or to the board). */
+  n: number;
+  at: number;
+  /** The oldest of them. */
+  from: number;
+}
+const GAP = 5 * 60_000;
+
+/** A run of the same work as one line: ten new cards or five edits of a text are one thing a person did. */
+export function foldLog(b: Board | undefined, log: TkLogEntry[]): Line[] {
+  const out: (Line & { kind: string })[] = [];
+  for (const e of log) {
+    const text = logText(b, { by: e.uid, kind: e.kind, data: e.data, at: e.at });
+    const l = out.at(-1);
+    const run =
+      l &&
+      l.by === e.uid &&
+      l.kind === e.kind &&
+      l.text === text &&
+      l.from - e.at <= GAP &&
+      dayOf(l.at) === dayOf(e.at);
+    if (run && e.card !== undefined && l.cards.length && l.n === 1 && !l.cards.includes(e.card)) l.cards.push(e.card);
+    else if (run && l.cards.length < 2 && l.cards[0] === e.card) l.n++;
+    else {
+      out.push({
+        by: e.uid,
+        kind: e.kind,
+        text,
+        cards: e.card === undefined ? [] : [e.card],
+        n: 1,
+        at: e.at,
+        from: e.at,
+      });
+      continue;
+    }
+    l.from = e.at;
+  }
+  return out;
 }

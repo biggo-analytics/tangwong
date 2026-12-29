@@ -1,56 +1,11 @@
-import type { TkLogEntry } from '@tangwong/protocol';
 import { dayOf, daysBetween } from '@tangwong/protocol/task-logic';
 import { useEffect } from 'preact/hooks';
-import { type Board, fmt, logText, nameOf, tk, useRev } from '../data';
+import { type Board, fmt, nameOf, tk, useRev } from '../data';
 import { Av } from '../parts';
 import { close, Empty, n, Tool } from './kit';
+import { foldLog, type Line } from './say';
 
 /* What happened on a board, newest first. */
-
-/** One line: what one person did, to one card several times or to several cards at once. */
-export interface Line {
-  by: string;
-  text: string;
-  cards: number[];
-  /** How often, when it was to the same card (or to the board). */
-  n: number;
-  at: number;
-  /** The oldest of them. */
-  from: number;
-}
-const GAP = 5 * 60_000;
-
-/** A run of the same work as one line: ten new cards or five edits of a text are one thing a person did. */
-export function foldLog(b: Board | undefined, log: TkLogEntry[]): Line[] {
-  const out: (Line & { kind: string })[] = [];
-  for (const e of log) {
-    const text = logText(b, { by: e.uid, kind: e.kind, data: e.data, at: e.at });
-    const l = out.at(-1);
-    const run =
-      l &&
-      l.by === e.uid &&
-      l.kind === e.kind &&
-      l.text === text &&
-      l.from - e.at <= GAP &&
-      dayOf(l.at) === dayOf(e.at);
-    if (run && e.card !== undefined && l.cards.length && l.n === 1 && !l.cards.includes(e.card)) l.cards.push(e.card);
-    else if (run && l.cards.length < 2 && l.cards[0] === e.card) l.n++;
-    else {
-      out.push({
-        by: e.uid,
-        kind: e.kind,
-        text,
-        cards: e.card === undefined ? [] : [e.card],
-        n: 1,
-        at: e.at,
-        from: e.at,
-      });
-      continue;
-    }
-    l.from = e.at;
-  }
-  return out;
-}
 
 const dayName = (day: string) => {
   const ago = daysBetween(day, dayOf(Date.now()));

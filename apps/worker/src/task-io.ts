@@ -392,11 +392,12 @@ const whole = (min: number, max: number) => v.pipe(v.number(), v.integer(), v.mi
 const id = whole(1, Number.MAX_SAFE_INTEGER);
 const time = whole(0, 8_640_000_000_000_000);
 const uids = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
-const day = v.pipe(
-  v.string(),
-  v.regex(/^\d{4}-\d\d-\d\d$/),
-  v.check((s) => dueAt(s) !== null),
-);
+/** A day of the calendar: 31 February is read as one of March, so it has to come back as it went in. */
+const isDay = (s: string) => {
+  const at = /^\d{4}-\d\d-\d\d$/.test(s) ? Date.parse(`${s}T00:00:00Z`) : Number.NaN;
+  return Number.isFinite(at) && new Date(at).toISOString().startsWith(s);
+};
+const day = v.pipe(v.string(), v.check(isDay));
 const flag = v.optional(v.boolean());
 const css = v.pipe(v.string(), v.maxLength(120), v.regex(/^[#a-zA-Z0-9(),.%\s-]*$/));
 
@@ -527,7 +528,7 @@ const fits = (type: string, opts: string[], x: TkFieldValue) =>
     ? typeof x === 'number'
     : type === 'check'
       ? typeof x === 'boolean'
-      : typeof x === 'string' && (type === 'text' || (type === 'drop' ? opts.includes(x) : dueAt(x) !== null));
+      : typeof x === 'string' && (type === 'text' || (type === 'drop' ? opts.includes(x) : isDay(x)));
 
 /** Make a board of it, whole or not at all. The one who imports is its admin and the author of everything on it. */
 export function importBoard(t: TaskBoards, uid: string, d: BoardImport): { id: number } | { code: string } {

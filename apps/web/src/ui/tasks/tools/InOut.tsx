@@ -335,23 +335,25 @@ function Preview({ plan, onBack }: { plan: Plan; onBack: () => void }) {
 
 /** The board on paper: every column with its cards, what a printed page can say. Only printing shows it. */
 function Paper({ b }: { b: Board }) {
+  // a board knows the cards of its archived columns too
+  const cards = b.cards.filter((x) => b.cols.some((c) => c.id === x.col));
   return (
     <article class="tkt-print">
       <h1>{b.name}</h1>
       {b.desc && <p>{b.desc}</p>}
       <p>
-        {b.cards.length} การ์ด เสร็จแล้ว {b.cards.filter((c) => c.done).length} · พิมพ์เมื่อ{' '}
+        {cards.length} การ์ด เสร็จแล้ว {cards.filter((c) => c.done).length} · พิมพ์เมื่อ{' '}
         {new Date().toLocaleDateString('th-TH', { dateStyle: 'long' })}
       </p>
       {b.cols.map((c) => {
-        const cards = b.cards.filter((x) => x.col === c.id);
+        const mine = cards.filter((x) => x.col === c.id);
         return (
           <section key={c.id}>
             <h2>
-              {c.name} ({cards.length})
+              {c.name} ({mine.length})
             </h2>
             <ul>
-              {cards.map((k) => (
+              {mine.map((k) => (
                 <li key={k.id}>
                   <i>{k.done ? '☑' : '☐'}</i>
                   <span>

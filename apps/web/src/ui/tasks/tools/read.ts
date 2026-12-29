@@ -581,7 +581,9 @@ function csv(text: string, name: string): Found {
       arch: yes(cell(r, 'arch')),
     };
   });
-  const HUE = Object.values(HUES);
+  // a table has no colours of its own: red is for what hurries, the others take turns
+  const { red, ...calm } = HUES;
+  const turn = Object.values(calm);
   return {
     from: 'csv',
     name: name.replace(/\.[a-z]+$/i, '').replace(/ \d{4}-\d\d-\d\d( \(\d+\))?$/, ''),
@@ -589,7 +591,8 @@ function csv(text: string, name: string): Found {
     lists: lists.map((l) => ({ name: l })),
     labels: labels.map((l, i) => {
       const [, plain = l, hue = ''] = /^(.*?)\s*\((\w+)\)$/.exec(l) ?? [];
-      return hueOf(hue) ? { name: plain, color: hueOf(hue) } : { name: l, color: HUE[i % HUE.length] };
+      if (hueOf(hue)) return { name: plain, color: hueOf(hue) };
+      return { name: l, color: /ด่วน|สำคัญ|urgent|bug/i.test(l) ? red : turn[i % turn.length] };
     }),
     fields: own.map(({ name: field, type }) => ({ name: field, type })),
     sprints: sprints.map((s) => ({ name: s, state: 'plan' })),
