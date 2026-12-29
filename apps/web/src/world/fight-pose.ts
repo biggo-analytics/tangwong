@@ -13,6 +13,8 @@ export const FIGHT_ROWS = {
   gun: { row: 17, per: 6 },
   shoot: { row: 18, per: 3 },
   hurt: { row: 19, per: 3 },
+  lift: { row: 11, per: 14 },
+  pick: { row: 9, per: 12 },
 } as const;
 /** The stab row keeps its knife and slash on a second set of cells this many columns to the right. */
 export const STAB_EFFECT = 24;
@@ -23,15 +25,18 @@ export const isGunItem = (id: FightItemId): boolean => GUNS.has(id);
 
 /** The move a swing of this item plays, and how long it lasts (ms). */
 export function swingMove(item: FightItemId): { move: FightMove; ms: number } | null {
-  if (item === 'hand') return { move: 'punch', ms: 330 };
-  if (item === 'knife') return { move: 'stab', ms: 330 };
-  if (GUNS.has(item)) return { move: 'shoot', ms: 240 };
-  if (item === 'balloon' || item === 'flour') return { move: 'throw', ms: 420 };
-  if (item === 'potion' || item === 'speed' || item === 'helmet' || item === 'shield') return null;
-  return { move: 'hit', ms: 360 };
+  if (item === 'hand') return { move: 'punch', ms: 360 };
+  if (item === 'knife') return { move: 'stab', ms: 420 };
+  if (GUNS.has(item)) return { move: 'shoot', ms: 300 };
+  if (item === 'balloon' || item === 'flour') return { move: 'throw', ms: 640 };
+  if (item === 'potion' || item === 'speed') return { move: 'lift', ms: 840 };
+  if (item === 'helmet' || item === 'shield') return null;
+  return { move: 'hit', ms: 420 };
 }
 export const swingMs = (item: FightItemId): number => swingMove(item)?.ms ?? 260;
-export const GRAB_MS = 360;
+export const GRAB_MS = 400;
+/** Picking a thing up from the stall's table. */
+export const PICK_MS = 720;
 
 export interface FightFrame {
   row: number;
@@ -61,11 +66,17 @@ export function fightPoseFrame(o: {
   now: number;
   swing?: { at: number; item: FightItemId };
   heldAt: number;
+  /** When they last bought something at the stall (0 when never). */
+  pickAt?: number;
 }): FightFrame | null {
   if (o.swing) {
     const sm = swingMove(o.swing.item);
     const el = o.now - o.swing.at;
     if (sm && el >= 0 && el < sm.ms) return at(sm.move, o.dir, Math.floor((el / sm.ms) * FIGHT_ROWS[sm.move].per));
+  }
+  if (o.pickAt && !o.moving) {
+    const el = o.now - o.pickAt;
+    if (el >= 0 && el < PICK_MS) return at('pick', o.dir, Math.floor((el / PICK_MS) * FIGHT_ROWS.pick.per));
   }
   if (isGunItem(o.item) && !o.moving) {
     const held = o.now - o.heldAt;

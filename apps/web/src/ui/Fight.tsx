@@ -425,6 +425,7 @@ export function ShopWindow({ world, house }: { world: World | null; house: House
                       onClick={() => {
                         const key = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
                         house.send({ t: 'fight.buy', item: id, at, key });
+                        if (at === 'stall') world?.bought();
                       }}
                     >
                       {poor

@@ -3889,6 +3889,7 @@ export class SpaceDO extends DurableObject<Env> {
         me.fs = { ...cur, hp: Math.min(FIGHT_HP, cur.hp + (item.heal ?? 0)) };
       }
       ws.serializeAttachment(me);
+      this.broadcast({ v: 1, t: 'fight.swing', from: me.sid, item: id });
       this.saveBag(me.uid, bagUse(bag, id));
       this.announceBag(me.uid);
       this.broadcast({ v: 1, t: 'fight.peer', sid: me.sid, fighter: fighterOf(me, now) });
@@ -3903,7 +3904,7 @@ export class SpaceDO extends DurableObject<Env> {
       candidates.push({ x: p.x, y: p.y, ws: ows, p });
     }
     const reached = fightReach(item, me, me.face ?? FACING_DOWN, candidates);
-    if (id !== 'hand') this.broadcast({ v: 1, t: 'fight.swing', from: me.sid, item: id });
+    this.broadcast({ v: 1, t: 'fight.swing', from: me.sid, item: id });
     let landedAny = false;
     const seen = new Set<string>();
     for (const t of reached) {

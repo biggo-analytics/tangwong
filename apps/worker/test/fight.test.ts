@@ -78,6 +78,11 @@ describe('fight mode', { timeout: 20_000 }, () => {
     // facing again but too far
     await walk(w.ca, [x - 80, y], [x - 70, y]);
     expect(await swing(w.ca)).toBe(false);
+    // a tile and a half short is still too far; right next to the friend is a hit
+    await walk(w.ca, [x - 40, y], [x - 24, y]);
+    expect(await swing(w.ca)).toBe(false);
+    await walk(w.ca, [x - 18, y], [x - 16, y]);
+    expect(await swing(w.ca)).toBe(true);
   });
 
   it('keeps the gap between two hits and takes no target or damage from the message', async () => {

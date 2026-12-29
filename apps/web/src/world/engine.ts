@@ -135,11 +135,9 @@ import {
   powerNow,
   redden,
   reducedMotion,
-  SAY,
-  SLAP_SAY,
   type Swing,
 } from './fight';
-import { fightPoseFrame, hurtFrame } from './fight-pose';
+import { fightPoseFrame, hurtFrame, isGunItem } from './fight-pose';
 import { FrameBudget } from './frame-budget';
 import { nearestGrid, nearestRadial } from './free-spot';
 import { capWanted, hearsByPlace, throwIsMine, voiceCircles, voiceGain } from './hearing';
@@ -739,6 +737,12 @@ export class World {
   /** Fight mode, part 2: swings in flight, words floating over people, whether a shop piece is next to me, the shop window. */
   private swings = new Map<number, Swing>();
   private swingCount = new Map<number, number>();
+  /** When I last bought something at the stall's table (the pick-up pose). */
+  private pickAt = -1e9;
+  bought() {
+    this.pickAt = performance.now();
+    this.wake();
+  }
   /** What each fighter holds and since when (for the moment of grabbing a gun). */
   private heldAt = new Map<number, { item: FightItemId; at: number }>();
   private dizzy = new Map<number, number>();
@@ -5237,9 +5241,7 @@ export class World {
     this.hot.set(from, t);
     if (blocked && dmg !== undefined) this.floaters.push({ sid: to, text: `กันได้ -${dmg}`, at: now });
     else if (!blocked) {
-      const id = (item ?? 'hand') as FightItemId;
-      const word = id === 'hand' && (this.swings.get(from)?.n ?? 0) % 2 === 0 ? SLAP_SAY : (SAY[id] ?? '');
-      if (word) this.floaters.push({ sid: to, text: word, at: now, say: true });
+      if (dmg !== undefined) this.floaters.push({ sid: to, text: `-${dmg}`, at: now });
       this.dizzy.set(to, now + DIZZY_MS);
     }
     if (from !== mine) this.jolts.set(from, joltAlong(a, b, now, false));
@@ -5289,14 +5291,14 @@ export class World {
       const p = (now - f.at) / FLOAT_MS;
       g.save();
       g.globalAlpha = 1 - p * p;
-      g.font = `700 ${f.say ? 11 : 8}px Anuphan, "Noto Sans Thai", sans-serif`;
+      g.font = `700 8px Anuphan, "Noto Sans Thai", sans-serif`;
       g.textAlign = 'center';
       g.lineJoin = 'round';
       g.lineWidth = 3;
-      g.strokeStyle = f.say ? '#39304f' : '#1d3a5f';
-      const fy = Math.round(e.y - (f.say ? 42 : 38) - p * 12);
+      g.strokeStyle = '#1d3a5f';
+      const fy = Math.round(e.y - 38 - p * 12);
       g.strokeText(f.text, Math.round(e.x), fy);
-      g.fillStyle = f.say ? '#FFE28A' : '#e4f6ff';
+      g.fillStyle = '#e4f6ff';
       g.fillText(f.text, Math.round(e.x), fy);
       g.restore();
     }
@@ -5319,7 +5321,8 @@ export class World {
   /** Is any part of the fight moving (a jolt, or stars over someone on the ground)? */
   private fightMoving(now: number): boolean {
     for (const j of this.jolts.values()) if (now - j.at < JOLT_MS) return true;
-    for (const w of this.swings.values()) if (now - w.at < 460) return true;
+    for (const w of this.swings.values()) if (now - w.at < 900) return true;
+    if (now - this.pickAt < 800 || isGunItem(this.heldNow())) return true;
     for (const h of this.hot.values()) if (Date.now() - h < BAR_HOT_MS) return true;
     for (const [, u] of this.dizzy) if (u > now) return true;
     for (const e of this.c.house.ents.values()) if (e.fight && e.fight.safeUntil > Date.now()) return true;
@@ -6049,6 +6052,7 @@ export class World {
           now,
           swing: this.swings.get(sid),
           heldAt: this.heldAt.get(sid)?.at ?? 0,
+          pickAt: own ? this.pickAt : 0,
         });
         const fs = ff ? fightSprite(it.pid!, ff.row, ff.col, ff.eff) : null;
         if (fs) {

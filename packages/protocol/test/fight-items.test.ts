@@ -84,10 +84,17 @@ const at = (x: number, y: number) => ({ x, y });
 describe('who a use reaches', () => {
   const me = at(100, 100);
   it('a pillow hits everyone in front, a knife only the nearest, nobody behind', () => {
-    const crowd = [at(140, 100), at(150, 104), at(40, 100)];
+    const crowd = [at(114, 100), at(118, 104), at(60, 100)];
     expect(fightReach(FIGHT_ITEMS.pillow, me, 0, crowd).length).toBe(2);
-    expect(fightReach(FIGHT_ITEMS.knife, me, 0, [at(130, 100), at(140, 100)])).toEqual([at(130, 100)]);
-    expect(fightReach(FIGHT_ITEMS.pillow, me, 0, [at(40, 100)])).toEqual([]);
+    expect(fightReach(FIGHT_ITEMS.knife, me, 0, [at(116, 100), at(121, 100)])).toEqual([at(116, 100)]);
+    expect(fightReach(FIGHT_ITEMS.pillow, me, 0, [at(84, 100)])).toEqual([]);
+  });
+  it('close things only reach people next to you: a tile and a half away is a miss for every one of them', () => {
+    for (const id of ['pillow', 'mallet', 'bat', 'knife', 'pan', 'fish'] as const) {
+      expect(fightReach(FIGHT_ITEMS[id], me, 0, [at(116, 100)]), id).toHaveLength(1);
+      expect(fightReach(FIGHT_ITEMS[id], me, 0, [at(130, 100)]), id).toHaveLength(0);
+      expect(fightReach(FIGHT_ITEMS[id], me, 2, [at(116, 100)]), id).toHaveLength(0);
+    }
   });
   it('a gun flies straight along the way it faces: in line is hit, off the line is not, too far is not', () => {
     expect(fightReach(FIGHT_ITEMS.gun, me, 0, [at(350, 100)])).toHaveLength(1);

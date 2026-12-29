@@ -37,13 +37,17 @@ describe('facing', () => {
 describe('fist reach', () => {
   const me = { x: 100, y: 100 };
   it('hits someone in front within range', () => {
-    expect(inFistReach(me, 0, { x: 140, y: 100 })).toBe(true);
-    expect(inFistReach(me, 2, { x: 100, y: 140 })).toBe(true);
+    // next to each other (one tile apart), and a little more
+    expect(inFistReach(me, 0, { x: 116, y: 100 })).toBe(true);
+    expect(inFistReach(me, 0, { x: 121, y: 100 })).toBe(true);
+    expect(inFistReach(me, 2, { x: 100, y: 116 })).toBe(true);
   });
   it('misses behind, to the side, and out of range', () => {
-    expect(inFistReach(me, 0, { x: 60, y: 100 })).toBe(false);
-    expect(inFistReach(me, 0, { x: 100, y: 140 })).toBe(false);
-    expect(inFistReach(me, 0, { x: 160, y: 100 })).toBe(false);
+    expect(inFistReach(me, 0, { x: 84, y: 100 })).toBe(false);
+    expect(inFistReach(me, 0, { x: 100, y: 116 })).toBe(false);
+    // a tile and a half away is already too far
+    expect(inFistReach(me, 0, { x: 124, y: 100 })).toBe(false);
+    expect(inFistReach(me, 0, { x: 140, y: 100 })).toBe(false);
   });
   it('hits someone standing on the same spot', () => {
     expect(inFistReach(me, 3, me)).toBe(true);

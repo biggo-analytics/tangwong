@@ -145,27 +145,6 @@ export interface Swing {
   n: number;
 }
 
-/** The sound word shown over whoever is hit. */
-export const SAY: Record<FightItemId, string> = {
-  hand: 'ป๊อก!',
-  pillow: 'ตุบ!',
-  mallet: 'ปิ๊บ!',
-  bat: 'ป้าบ!',
-  knife: 'จึ้ก!',
-  pan: 'แก๊ง!',
-  fish: 'แผละ!',
-  popper: 'ปุ้ง!',
-  balloon: 'โป๊ะ!',
-  flour: 'ปุ้ง!',
-  wgun: 'ซ่า!',
-  gun: 'ปุ!',
-  helmet: '',
-  shield: '',
-  potion: '',
-  speed: '',
-};
-export const SLAP_SAY = 'เพียะ!';
-
 /**
  * What a person holds, drawn on the side they face: still at the hip, swung through an arc while a swing plays (near items
  * and bare fists), and a small shot flying along the way they face (far items).
@@ -186,14 +165,15 @@ export function drawHeld(
   const side = v.x < -0.3 ? -1 : 1;
   const p = swing ? (now - swing.at) / swingMs(swing.item) : 1;
   const playing = !!swing && p >= 0 && p < 1;
-  const hx = Math.round(x + (v.x > 0.3 || v.x < -0.3 ? v.x * 8 : side * 6));
-  const hy = Math.round(y - 12 + (v.y > 0.3 ? 2 : v.y < -0.3 ? -3 : 0));
+  // the hand of the sheet's figure: out to the side it faces, low on the body (the head is the big part of the picture)
+  const hx = Math.round(x + (v.x > 0.3 ? 7 : v.x < -0.3 ? -7 : 6));
+  const hy = Math.round(y - 5);
   // the fists, the knife of a stab, a gun in its stance and a thing that is being thrown are in the sheet's pictures
   const inSheet =
     item === 'hand' ||
     item === 'gun' ||
     (isGunItem(item) && stance) ||
-    (playing && (item === 'knife' || it.kind === 'far'));
+    (playing && (item === 'knife' || it.kind === 'far' || it.kind === 'use'));
   if (!inSheet) {
     g.save();
     g.translate(hx, hy);
@@ -202,6 +182,13 @@ export function drawHeld(
     if (it.kind === 'near' && item !== 'knife' && playing) g.rotate(side * (-1.1 + 2.2 * p));
     else if (upright) g.rotate(side * 0.45);
     drawItem(g, item, side < 0 && !upright);
+    g.restore();
+  }
+  if (swing && playing && (swing.item === 'potion' || swing.item === 'speed') && p > 0.2 && p < 0.9) {
+    // drunk or put on: held up over the head for the middle of the lift
+    g.save();
+    g.translate(x, Math.round(y - 33 - 3 * Math.sin(p * Math.PI)));
+    drawItem(g, swing.item, false);
     g.restore();
   }
   if (it.kind === 'far' && playing) {
@@ -251,7 +238,6 @@ export interface Floater {
   sid: number;
   text: string;
   at: number;
-  say?: boolean;
 }
 export const FLOAT_MS = 900;
 

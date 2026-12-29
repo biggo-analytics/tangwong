@@ -9,18 +9,19 @@ describe('fight poses of the character sheet', () => {
     expect(swingMove('knife')?.move).toBe('stab');
     expect(swingMove('wgun')?.move).toBe('shoot');
     expect(swingMove('balloon')?.move).toBe('throw');
-    expect(swingMove('potion')).toBeNull();
+    expect(swingMove('potion')?.move).toBe('lift');
+    expect(swingMove('shield')).toBeNull();
     expect(isGunItem('popper')).toBe(true);
   });
 
   it('walks through the frames of a swing in the facing direction, then stops', () => {
     const o = { item: 'hand', dir: 'right', moving: false, heldAt: 0, swing: { at: 1000, item: 'hand' } } as const;
     expect(fightPoseFrame({ ...o, now: 1000 })).toEqual({ row: 14, col: 0 });
-    expect(fightPoseFrame({ ...o, now: 1000 + 329 })).toEqual({ row: 14, col: 5 });
+    expect(fightPoseFrame({ ...o, now: 1000 + 359 })).toEqual({ row: 14, col: 5 });
     // up is the second block of six, down the fourth
     expect(fightPoseFrame({ ...o, dir: 'up', now: 1000 })).toEqual({ row: 14, col: 6 });
     expect(fightPoseFrame({ ...o, dir: 'down', now: 1000 })).toEqual({ row: 14, col: 18 });
-    expect(fightPoseFrame({ ...o, now: 1000 + 331 })).toBeNull();
+    expect(fightPoseFrame({ ...o, now: 1000 + 361 })).toBeNull();
   });
 
   it('a stab keeps its knife on the cells 24 columns on', () => {
@@ -41,6 +42,35 @@ describe('fight poses of the character sheet', () => {
     expect(fightPoseFrame({ ...o, now: 5400 })?.row).toBe(17);
     expect(fightPoseFrame({ ...o, now: 5400, moving: true })).toBeNull();
     expect(fightPoseFrame({ ...o, item: 'pillow', now: 5400 })).toBeNull();
+  });
+
+  it('plays every frame of a move, in order', () => {
+    const o = { dir: 'right', moving: false, heldAt: 0 } as const;
+    for (const [item, row, per] of [
+      ['hand', 14, 6],
+      ['pillow', 13, 6],
+      ['knife', 15, 6],
+      ['balloon', 12, 14],
+      ['wgun', 18, 3],
+      ['potion', 11, 14],
+    ] as const) {
+      const ms = swingMove(item)!.ms;
+      const cols = new Set<number>();
+      for (let t = 0; t < ms; t += 5) {
+        const f = fightPoseFrame({ ...o, item, now: 1000 + t, swing: { at: 1000, item } });
+        expect(f?.row).toBe(row);
+        cols.add(f!.col);
+      }
+      expect([...cols].sort((a, b) => a - b)).toEqual(Array.from({ length: per }, (_, i) => i));
+    }
+  });
+
+  it('picks a thing up from the stall table, all twelve frames, only standing still', () => {
+    const o = { item: 'hand', dir: 'down', moving: false, now: 0, heldAt: 0, pickAt: 5000 } as const;
+    expect(fightPoseFrame({ ...o, now: 5000 })).toEqual({ row: 9, col: 36 });
+    expect(fightPoseFrame({ ...o, now: 5000 + 719 })).toEqual({ row: 9, col: 47 });
+    expect(fightPoseFrame({ ...o, now: 5000 + 721 })).toBeNull();
+    expect(fightPoseFrame({ ...o, now: 5100, moving: true })).toBeNull();
   });
 
   it('hurt frames stay inside the block of the direction', () => {
