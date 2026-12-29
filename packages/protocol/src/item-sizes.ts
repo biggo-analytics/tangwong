@@ -1363,7 +1363,7 @@ const BASE_SIZES: Record<string, ItemSize> = {
   'sign-closed': { w: 15, h: 8, k: 'w' },
   'sign-fish': { w: 23, h: 12, k: 'w' },
   'sign-open': { w: 15, h: 8, k: 'w' },
-  'sink-basin-top': { w: 24, h: 10, k: 's' },
+  'sink-basin-top': { w: 24, h: 14, k: 's' },
   'sink-small': { w: 46, h: 14, k: 's' },
   'sink-vanity-mirror': { w: 31, h: 34, k: 's' },
   'sink-vanity-mirror-2': { w: 31, h: 34, k: 's' },

@@ -237,7 +237,7 @@ export const PREFABS: readonly Prefab[] = [
       { item: 'counter-wood-drawer', dx: 99, dy: 56, w: 29, h: 14, kind: 'stand' },
       { item: 'counter-wood-drawer', dx: 129, dy: 56, w: 29, h: 14, kind: 'stand' },
       // on the counters: separate pieces that lie on the counter top (drawn over it, see TOP_BIAS)
-      { item: 'sink-basin-top', dx: 73, dy: 49, w: 24, h: 10, kind: 'stand', on: true },
+      { item: 'sink-basin-top', dx: 73, dy: 51, w: 24, h: 14, kind: 'stand', on: true },
       { item: 'mixer', dx: 102, dy: 47, w: 15, h: 15, kind: 'stand', on: true },
       { item: 'water-bottles', dx: 118, dy: 48, w: 11, h: 18, kind: 'stand', on: true },
       { item: 'toaster-grey', dx: 138, dy: 47, w: 13, h: 11, kind: 'stand', on: true },
@@ -460,7 +460,7 @@ export const PREFABS: readonly Prefab[] = [
       { item: 'fridge-double-steel', dx: 35, dy: 58, w: 29, h: 36, kind: 'stand' },
       { item: 'counter-wood-drawer', dx: 66, dy: 56, w: 29, h: 14, kind: 'stand' },
       { item: 'counter-wood-drawer', dx: 95, dy: 56, w: 29, h: 14, kind: 'stand' },
-      { item: 'sink-basin-top', dx: 69, dy: 49, w: 24, h: 10, kind: 'stand', on: true },
+      { item: 'sink-basin-top', dx: 69, dy: 51, w: 24, h: 14, kind: 'stand', on: true },
       { item: 'mixer', dx: 98, dy: 47, w: 15, h: 15, kind: 'stand', on: true },
       { item: 'toaster-grey', dx: 112, dy: 47, w: 13, h: 11, kind: 'stand', on: true },
       { item: 'water-cooler', dx: 128, dy: 59, w: 14, h: 30, kind: 'stand' },

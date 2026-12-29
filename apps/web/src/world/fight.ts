@@ -1,0 +1,118 @@
+/** Fight mode as the map shows it: how a person is drawn when hit or down, their power bar and the pillow mark. */
+import { FIGHT_HP, type FightState, facingVector, settleFight } from '@tangwong/protocol';
+
+/** A short push the picture makes: the one hit bounces away and flashes red, the one hitting lunges forward. */
+export interface Jolt {
+  at: number;
+  dx: number;
+  dy: number;
+  /** Hit (red, bouncing away) rather than hitting. */
+  hurt: boolean;
+}
+
+export const JOLT_MS = 260;
+
+/** A jolt from `from` towards `to` (straight down when they stand on the same spot). */
+export function joltAlong(from: { x: number; y: number }, to: { x: number; y: number }, at: number, hurt: boolean) {
+  const d = Math.hypot(to.x - from.x, to.y - from.y);
+  const v = d ? { x: (to.x - from.x) / d, y: (to.y - from.y) / d } : facingVector(2);
+  return { at, dx: v.x, dy: v.y, hurt } satisfies Jolt;
+}
+
+/** How far off their spot the picture is drawn at `now`, in map px: out and back. */
+export function joltOffset(j: Jolt | undefined, now: number): { x: number; y: number } {
+  const p = j ? (now - j.at) / JOLT_MS : 1;
+  if (!j || p < 0 || p >= 1) return { x: 0, y: 0 };
+  const far = Math.sin(p * Math.PI) * (j.hurt ? 5 : 4);
+  return { x: Math.round(j.dx * far), y: Math.round(j.dy * far) };
+}
+
+export const flashing = (j: Jolt | undefined, now: number): boolean => !!j?.hurt && now - j.at < JOLT_MS;
+
+/** A copy of a sprite washed red. */
+export function redden(sprite: HTMLCanvasElement, out: HTMLCanvasElement): HTMLCanvasElement {
+  out.width = sprite.width;
+  out.height = sprite.height;
+  const g = out.getContext('2d');
+  if (!g) return sprite;
+  g.drawImage(sprite, 0, 0);
+  g.globalCompositeOperation = 'source-atop';
+  g.fillStyle = 'rgba(229,72,77,.65)';
+  g.fillRect(0, 0, out.width, out.height);
+  return out;
+}
+
+/** A person on the ground: their picture on its side, with stars going round over the head. (x, y) is where they stood. */
+export function drawDown(g: CanvasRenderingContext2D, sprite: HTMLCanvasElement, x: number, y: number, now: number) {
+  g.save();
+  g.translate(x, y - 6);
+  g.rotate(Math.PI / 2);
+  g.drawImage(sprite, -Math.round(sprite.width / 2), -Math.round(sprite.height / 2));
+  g.restore();
+  // the head lies to the right
+  const hx = x + Math.round(sprite.height / 2) - 6;
+  for (let i = 0; i < 3; i++) {
+    const a = now / 260 + (i * Math.PI * 2) / 3;
+    const sx = Math.round(hx + Math.cos(a) * 9);
+    const sy = Math.round(y - 20 + Math.sin(a) * 3);
+    g.fillStyle = '#FFD23F';
+    g.fillRect(sx - 1, sy - 2, 2, 4);
+    g.fillRect(sx - 2, sy - 1, 4, 2);
+  }
+}
+
+/** The power a bar shows at `now` (the power that came back is counted, the same way the house counts it). */
+export const powerNow = (s: FightState, now: number): number => settleFight(s, now).hp;
+
+export const BAR_W = 44;
+export const BAR_H = 12;
+
+/** A power bar with its number, centred on cx with its bottom at `bottom`; returns its top. `d` is screen px per CSS px. */
+export function drawPower(g: CanvasRenderingContext2D, hp: number, cx: number, bottom: number, d: number): number {
+  const w = BAR_W * d;
+  const h = BAR_H * d;
+  const x = Math.round(cx - w / 2);
+  const y = Math.round(bottom - h);
+  g.save();
+  g.fillStyle = 'rgba(20,22,40,.85)';
+  g.beginPath();
+  g.roundRect(x, y, w, h, 4 * d);
+  g.fill();
+  const inner = (w - 3 * d) * Math.max(0, Math.min(1, hp / FIGHT_HP));
+  if (inner > 0) {
+    g.fillStyle = hp > 50 ? '#2f9e57' : hp > 25 ? '#c98a12' : '#d4434a';
+    g.beginPath();
+    g.roundRect(x + 1.5 * d, y + 1.5 * d, inner, h - 3 * d, 3 * d);
+    g.fill();
+  }
+  g.fillStyle = '#fff';
+  g.font = `700 ${Math.round(9.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(String(hp), x + w / 2, y + h / 2 + 0.5);
+  g.restore();
+  return y;
+}
+
+/** Width the pillow mark takes beside a name, in CSS px. */
+export const PILLOW_W = 15;
+
+/** A small pillow: this person has fight mode on. */
+export function drawPillow(g: CanvasRenderingContext2D, x: number, cy: number, d: number) {
+  const w = 11 * d;
+  const h = 8 * d;
+  const y = cy - h / 2;
+  g.save();
+  g.fillStyle = '#fff8ea';
+  g.beginPath();
+  g.moveTo(x, y);
+  g.quadraticCurveTo(x + w / 2, y + 0.9 * d, x + w, y);
+  g.quadraticCurveTo(x + w - 0.8 * d, cy, x + w, y + h);
+  g.quadraticCurveTo(x + w / 2, y + h - 0.9 * d, x, y + h);
+  g.quadraticCurveTo(x + 0.8 * d, cy, x, y);
+  g.fill();
+  // two stripes, as on the pillow in the house
+  g.fillStyle = '#8fb0e8';
+  for (const at of [0.28, 0.6]) g.fillRect(x + w * at, y + 0.9 * d, 1.3 * d, h - 1.8 * d);
+  g.restore();
+}

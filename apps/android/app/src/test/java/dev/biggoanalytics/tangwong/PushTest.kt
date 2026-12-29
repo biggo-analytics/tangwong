@@ -47,6 +47,7 @@ class PushTest {
         assertEquals("house", n.tag)
         assertFalse(n.call || n.live)
         val ringing = Notices.parse(mapOf("title" to "x", "body" to "y", "call" to "1", "live" to "1"), site)!!
-        assertTrue(ringing.call && ringing.live)
+        assertTrue(ringing.call && ringing.live && !ringing.done)
+        assertTrue(Notices.parse(mapOf("title" to "x", "body" to "y", "done" to "1"), site)!!.done)
     }
 }

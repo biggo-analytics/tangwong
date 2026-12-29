@@ -17,6 +17,11 @@ import { decodePng, encodePng } from './icons.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = process.env.LIMEZU_DIR ?? path.join(os.homedir(), 'claude/office/Tileset/moderninteriors-win');
 const gen = path.join(root, '2_Characters/Character_Generator');
+// The Modern Exteriors "Character Generator Addons" (bought; same folder layout as the Interiors one). Its sheets have the same
+// frames in the same rows (checked: a hat from either pack sits on the same head in every frame), so they stack on the same
+// bodies. They are put at the END of each layer's list: a saved look stores indexes into these lists, which never move.
+const EXT_DIR = process.env.LIMEZU_EXT_DIR ?? path.join(os.homedir(), 'claude/office/Tileset/modernexteriors-win');
+const ext = path.join(EXT_DIR, 'Modern_Exteriors_16x16/Character_Generator_Addons_16x16');
 if (!fs.existsSync(path.join(gen, 'Bodies/16x16'))) {
   console.error(`LimeZu character pack not found at ${root} (set LIMEZU_DIR)`);
   process.exit(1);
@@ -88,6 +93,44 @@ const LAYERS = [
   { key: 'acc', dir: 'Accessories', re: /^Accessory_(\d+)_(.+)_(\d+)$/ },
 ];
 
+/**
+ * The Exteriors pieces, in list order. \`g\` is the style group and \`c\` the colour number (the pickers group by them; the
+ * groups continue after the last Interiors one, 33 for outfits and 19 for accessories), \`th\` the Thai name.
+ */
+const EXT_PARTS = {
+  body: [
+    { file: 'Body_10_Ghost_White_16x16.png', id: 'Ext_Body_Ghost_White', label: 'ผี สีขาว' },
+    { file: 'Body_10_Ghost_Green_16x16.png', id: 'Ext_Body_Ghost_Green', label: 'ผี สีเขียว' },
+  ],
+  outfit: [
+    { file: 'Outfit_Firefighter_16x16.png', id: 'Ext_Outfit_Firefighter', g: 34, c: 1, th: 'ชุดดับเพลิง' },
+    { file: 'Outfit_Military_General_16x16.png', id: 'Ext_Outfit_General', g: 35, c: 1, th: 'ชุดนายพล' },
+    { file: 'Outfit_Postman_16x16.png', id: 'Ext_Outfit_Postman', g: 36, c: 1, th: 'ชุดบุรุษไปรษณีย์' },
+    { file: 'Outfit_Postman_With_Hat_16x16.png', id: 'Ext_Outfit_Postman_Hat', g: 37, c: 1, th: 'ชุดบุรุษไปรษณีย์พร้อมหมวก' },
+    { file: 'Outfit_Scout_16x16_1.png', id: 'Ext_Outfit_Scout_1', g: 38, c: 1, th: 'ชุดสเกาต์' },
+    { file: 'Outfit_Scout_16x16_2.png', id: 'Ext_Outfit_Scout_2', g: 38, c: 2, th: 'ชุดสเกาต์' },
+    { file: 'Outfit_Scout_16x16_3.png', id: 'Ext_Outfit_Scout_3', g: 38, c: 3, th: 'ชุดสเกาต์' },
+    { file: 'Outfit_Soldier_16x16.png', id: 'Ext_Outfit_Soldier', g: 39, c: 1, th: 'ชุดทหาร' },
+  ],
+  acc: [
+    { file: 'Accessory_20_Worker_Helmet_16x16.png', id: 'Ext_Acc_Worker_Helmet', g: 20, c: 1, th: 'หมวกนิรภัย' },
+    { file: 'Accessory_21_Worker_Jacket_16x16.png', id: 'Ext_Acc_Worker_Jacket', g: 21, c: 1, th: 'เสื้อคนงาน' },
+    { file: 'Accessory_22_Scout_Snapback_16x16.png', id: 'Ext_Acc_Scout_Snapback', g: 22, c: 1, th: 'หมวกสเกาต์' },
+    { file: 'Accessory_24_Pumpkin_Head_16x16.png', id: 'Ext_Acc_Pumpkin_1', g: 24, c: 1, th: 'หัวฟักทอง' },
+    { file: 'Accessory_24_Pumpkin_Head_16x16_2.png', id: 'Ext_Acc_Pumpkin_2', g: 24, c: 2, th: 'หัวฟักทอง' },
+    { file: 'Accessory_25_Black_Cylinder_16x16.png', id: 'Ext_Acc_Black_Cylinder', g: 25, c: 1, th: 'หมวกทรงสูง' },
+    {
+      file: 'Accessory_26_Postman_Hat_and_Bag_16x16.png',
+      id: 'Ext_Acc_Postman_Hat_Bag',
+      g: 26,
+      c: 1,
+      th: 'หมวกและกระเป๋าไปรษณีย์',
+    },
+    { file: 'Accessory_27_Soldier_Helmet_16x16.png', id: 'Ext_Acc_Soldier_Helmet', g: 27, c: 1, th: 'หมวกทหาร' },
+    { file: 'Accessory_28_Military_General_Hat_16x16.png', id: 'Ext_Acc_General_Hat', g: 28, c: 1, th: 'หมวกนายพล' },
+  ],
+};
+
 function crop(img, x0, y0, w, h) {
   const out = Buffer.alloc(w * h * 4);
   for (let y = 0; y < h; y++) {
@@ -127,7 +170,9 @@ for (const L of LAYERS) {
   const files = fs
     .readdirSync(src)
     .filter((f) => f.endsWith('.png'))
-    .sort();
+    .sort()
+    .map((f) => ({ id: f.replace(/\.png$/, ''), file: path.join(src, f) }));
+  for (const e of EXT_PARTS[L.key] ?? []) files.push({ id: e.id, file: path.join(ext, e.file), ext: e });
   const out = path.join(here, '../public/chars', L.key);
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
@@ -137,10 +182,11 @@ for (const L of LAYERS) {
   const parts = [];
   sheets[L.key] = [];
   for (const f of files) {
-    const id = f.replace(/\.png$/, '');
-    const m = L.re.exec(id);
-    if (!m) throw new Error(`unexpected file name ${f}`);
-    const sheet = decodePng(fs.readFileSync(path.join(src, f)));
+    const id = f.id;
+    const m = f.ext ? null : L.re.exec(id);
+    if (!m && !f.ext) throw new Error(`unexpected file name ${id}`);
+    if (f.ext && !fs.existsSync(f.file)) throw new Error(`Exteriors addon not found: ${f.file} (set LIMEZU_EXT_DIR)`);
+    const sheet = decodePng(fs.readFileSync(f.file));
     const px = crop(sheet, 0, 0, SHEET_W, SHEET_H);
     const png = encodePng(SHEET_W, SHEET_H, px);
     fs.writeFileSync(path.join(out, `${id}.png`), png);
@@ -152,7 +198,12 @@ for (const L of LAYERS) {
     if (png.length > biggest.size) biggest = { size: png.length, file: `${L.key}/${id}.png` };
     sheets[L.key].push({ id, px });
     const part = { id };
-    if (L.key === 'body') part.label = `สีผิว ${num(m[1])}`;
+    if (f.ext) {
+      const e = f.ext;
+      if (L.key === 'body') part.label = e.label;
+      else if (L.key === 'outfit') Object.assign(part, { g: e.g, c: e.c, label: `${e.th} · สี ${e.c}` });
+      else Object.assign(part, { g: e.g, c: e.c, name: e.th, label: `${e.th} · สี ${e.c}` });
+    } else if (L.key === 'body') part.label = `สีผิว ${num(m[1])}`;
     else if (L.key === 'eyes') part.label = `ตา ${num(m[1])}`;
     else if (L.key === 'outfit')
       Object.assign(part, { g: num(m[1]), c: num(m[2]), label: `ชุด ${num(m[1])} · สี ${num(m[2])}` });
