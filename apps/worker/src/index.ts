@@ -43,6 +43,7 @@ import {
 } from './auth';
 import { bankRoutes } from './bank-routes';
 import { calendarFinish, calendarStart } from './calendar';
+import { clientError } from './client-errors';
 import { eraseHouseData, eraseMembership, eraseNextHouse } from './erase-houses';
 import { FcmSubscriptionSchema, fcmOn } from './fcm';
 import { fileRoutes } from './file-routes';
@@ -50,6 +51,7 @@ import { directory, tableStub } from './house-wipe';
 import {
   type App,
   body,
+  CLIENT_ERRORS,
   fail,
   forward,
   grantRevoked,
@@ -98,6 +100,7 @@ export { TableDO } from './table-do';
 export const isTable = (table: string) => isTableId(table);
 const app = new Hono<App>();
 installHttp(app);
+app.post(CLIENT_ERRORS, clientError);
 teamRoutes(app);
 mcpRoutes(app);
 

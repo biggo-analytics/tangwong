@@ -9,6 +9,16 @@ class SiteTest {
     private val house = home + "h/abcde12345"
     private val token = "a".repeat(43)
 
+    @Test fun diagnosticBudgetDoesNotRetryOrLogRawErrors() {
+        val budget = DiagnosticBudget()
+        assertTrue(budget.take(Failure.Navigation))
+        assertFalse(budget.take(Failure.Navigation))
+        assertTrue(budget.take(Failure.Renderer))
+        budget.paused = true
+        assertFalse(budget.take(Failure.Http))
+        assertEquals("renderer_stopped", Failure.Renderer.code)
+    }
+
     @Test fun navigationAndCapture() {
         assertTrue(site.page(home))
         assertTrue(site.page(home + "privacy"))

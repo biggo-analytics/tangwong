@@ -1,5 +1,18 @@
 [
   {
+    "id": "client-diagnostics",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "แจ้งปัญหาเมื่อแอปปิดเอง",
+      "เว็บและแอปส่งรหัสปัญหาและรุ่นเพื่อช่วยทีมแก้ข้อผิดพลาด โดยไม่แนบข้อความ แชท เสียง หรือลิงก์ หากแอปปิดเอง เปิดหน้านโยบายความเป็นส่วนตัวเพื่อดูข้อมูลก่อนเลือกส่งรายงานเพิ่มได้"
+    ],
+    "en": [
+      "Report an unexpected app exit",
+      "The web and native apps report error categories and versions without chat, audio, links or exception text. If the app closed unexpectedly, you can review and send a separate report from the privacy page."
+    ]
+  },
+  {
     "id": "space-theme",
     "day": null,
     "kind": "new",
