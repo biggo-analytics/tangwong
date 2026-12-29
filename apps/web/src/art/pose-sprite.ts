@@ -14,6 +14,7 @@ import {
   CARRY_SPLIT,
   DIR_INDEX,
   type Dir,
+  type FarmTool,
   type Overlay,
   type Phase,
   POSE_DEFS,
@@ -27,6 +28,9 @@ import {
 
 /** The turn of a tool that has none set: held a little more upright than drawn, so its head stays near the body. */
 const REST_ROT = -25;
+/** The point of each tool icon that sits in the hand (the end of the handle; the can's own handle), and the tip of the can's spout. */
+const PIVOT: Record<FarmTool, [number, number]> = { axe: [1, 15], shovel: [1, 15], can: [2, 2], rod: [1, 15] };
+const CAN_TIP: [number, number] = [14, 14];
 
 export interface PoseSprite {
   c: HTMLCanvasElement;
@@ -105,26 +109,31 @@ export function standingSprite(pid: string, frame: PoseFrame): PoseSprite | null
       const { c, g } = make(48, 48);
       const [hx, hy] = handAt(frame.row, frame.col);
       const i = TOOLS.indexOf(tool);
+      const [pvx, pvy] = PIVOT[tool] as [number, number];
+      const left = facesLeft(frame.row, frame.col);
       const drawTool = () => {
-        // the end of the handle (the icon's bottom left corner) sits in the fist and the icon turns about it; turned over facing left
+        // the grip of the icon (the end of a handle, the can's handle) sits in the fist and the icon turns about it; turned over facing left
         g.save();
-        g.translate(16 + hx + (facesLeft(frame.row, frame.col) ? 1 : 0), 8 + hy);
-        if (facesLeft(frame.row, frame.col)) g.scale(-1, 1);
+        g.translate(16 + hx + (left ? 1 : 0), 8 + hy);
+        if (left) g.scale(-1, 1);
         g.rotate((rot * Math.PI) / 180);
-        g.drawImage(icons, i * 16, 0, 16, 16, -1, -15, 16, 16);
+        g.drawImage(icons, i * 16, 0, 16, 16, -pvx, -pvy, 16, 16);
         g.restore();
-        // the can pours: a few drops fall from its spout while it is tipped
-        if (tool === 'can' && rot > 20) {
-          const dir = facesLeft(frame.row, frame.col) ? -1 : 1;
-          const tipX = 16 + hx + dir * Math.round(14 * Math.cos(((rot - 45) * Math.PI) / 180));
-          const tipY = 8 + hy + Math.round(14 * Math.sin(((rot - 45) * Math.PI) / 180));
+        // the can pours: drops fall from the tip of its spout while it is tipped down
+        if (tool === 'can' && rot >= 20) {
+          const r = (rot * Math.PI) / 180;
+          const [tx, ty] = [CAN_TIP[0] - pvx, CAN_TIP[1] - pvy];
+          const dx = tx * Math.cos(r) - ty * Math.sin(r);
+          const dy = tx * Math.sin(r) + ty * Math.cos(r);
+          const tipX = 16 + hx + (left ? 1 - dx : dx);
+          const tipY = 8 + hy + dy;
           g.fillStyle = '#6DBBC9';
-          for (const [dx, dy] of [
-            [0, 2],
-            [dir, 5],
-            [-dir, 8],
+          for (const [ox, oy] of [
+            [0, 1],
+            [1, 4],
+            [-1, 7],
           ] as const)
-            g.fillRect(tipX + dx, tipY + dy, 1, 2);
+            g.fillRect(Math.round(tipX) + ox, Math.round(tipY) + oy, 1, 2);
         }
       };
       // facing away, the tool is behind the body

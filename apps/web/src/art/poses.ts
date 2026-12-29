@@ -142,7 +142,7 @@ export const POSE_DEFS: Record<Pose, PoseDef> = {
     farm: {},
     tool: 'can',
     // tip the can down, pour, and bring it back
-    swing: [-10, 5, 25, 40, 45, 45, 45, 45, 45, 40, 20, 0],
+    swing: [-10, 0, 15, 30, 40, 40, 40, 40, 40, 30, 15, 0],
   },
   dig: {
     key: 'dig',
