@@ -55,6 +55,15 @@ describe('task board logic (ADR 0050)', () => {
     expect(nextRepeat('', 'ทุกวัน', '2030-01-01')).toBeNull();
     expect(nextRepeat('2030-01-01', undefined, '2030-01-01')).toBeNull();
     expect(nextRepeat('1000-01-01', 'ทุกเดือน', '2030-01-01')).toBeNull();
+    // the day of the month it began with: the 31st comes back after a shorter month, a leap day every fourth year
+    const series = (rep: string, day: string, dom: number, n: number) =>
+      Array.from({ length: n }, () => {
+        day = nextRepeat(day, rep, day, dom)!;
+        return day;
+      });
+    expect(series('ทุกเดือน', '2030-01-31', 31, 4)).toEqual(['2030-02-28', '2030-03-31', '2030-04-30', '2030-05-31']);
+    expect(series('ทุกปี', '2032-02-29', 29, 4)).toEqual(['2033-02-28', '2034-02-28', '2035-02-28', '2036-02-29']);
+    expect(next('ทุกเดือน', '2030-02-28')).toBe('2030-03-28');
   });
 
   it('takes the purpose of a column from its owner, and guesses the rest from the name', () => {

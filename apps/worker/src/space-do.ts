@@ -6730,7 +6730,13 @@ export class SpaceDO extends DurableObject<Env> {
     }
     this.expireWorkDue(now);
     this.setKv('tk:look', null);
-    this.tasks().scanDue();
+    try {
+      this.tasks().scanDue();
+    } catch {
+      // whatever is wrong on the boards must not silence the rest of the house: they are looked at again in a while
+      console.error(JSON.stringify({ msg: 'task_scan_failed' }));
+      this.setKv('tk:wake', String(now + 600_000));
+    }
     this.plans().tick(now);
     this.tasks().sweepFiles();
     await this.drainTaskFiles();

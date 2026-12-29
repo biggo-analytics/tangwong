@@ -63,13 +63,15 @@ comment, archive, add a card, sort a column, clear a column.
 - A rule acts in the name `sys:rule`, inside the **same transaction** as what set it off. A failure undoes both.
 - A rule never sets off another rule. That is less than Trello offers, and it means that no pair of rules can run for
   ever and that the cost of a message has a ceiling.
-- Rules by the clock use the Durable Object's alarm. A house with no such rule is not woken for them.
+- Rules by the clock use the Durable Object's alarm. A house with no such rule is not woken for them. One that fails is
+  undone by itself, so the other rules and the reminders of the house still run.
 - Only the admins of a board change its rules; every member of the board can press its buttons.
 
 ### Reminders and repeats work
 
 The reminder is the number of minutes before the due time, and "none" sends nothing. Finishing a card that repeats
-makes the next one with its dates moved on, its checklists unticked and its people kept.
+makes the next one with its dates moved on, its checklists unticked and its people kept. A card for the 31st goes back
+to the 31st after a shorter month, and one that is finished late never makes a next one that is late already.
 
 ### Closing instead of deleting
 

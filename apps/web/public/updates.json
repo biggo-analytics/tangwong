@@ -26,6 +26,19 @@
     ]
   },
   {
+    "id": "board-repeats-on-the-day",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "งานที่ทำซ้ำตรงวันกว่าเดิม",
+      "งานสิ้นเดือนยังเป็นวันสุดท้ายของทุกเดือน งานที่ทำเสร็จช้าจะไม่สร้างใบใหม่ที่เลยกำหนดตั้งแต่แรก กฎที่ปิดไว้ยังปิดอยู่ในบอร์ดที่คัดลอก และการ์ดที่เก็บเข้าคลังไม่หายเมื่อย้ายคอลัมน์ไปบอร์ดอื่น"
+    ],
+    "en": [
+      "Repeating work lands on the right day",
+      "Work for the 31st stays at the end of every month, and finishing late no longer makes a next card that is already late. A rule that is off stays off in a copied board, and archived cards stay safe when their column moves to another board."
+    ]
+  },
+  {
     "id": "board-card-link-opens",
     "day": null,
     "kind": "fixed",

@@ -127,6 +127,34 @@ it('makes the next card of a repeating one, once, with its people and its checkl
   expect(await sql(house, 'SELECT id FROM tk_cards WHERE title = ?', k.title)).toHaveLength(2);
 });
 
+it('keeps the day of the month of a repeating card, and never makes one that is late already', async () => {
+  const { cs, house } = await crew(1);
+  const [a] = cs;
+  const { lists } = await kit(a);
+  const finish = async (id: number, over: Record<string, unknown> = {}) => {
+    a.send({ t: 'tk.card.edit', id, ...over, done: true });
+    return (await a.next('tk.card', (m) => m.card.id > id && !m.card.done)).card;
+  };
+  const jan = await card(a, lists[1]!, 'จ่ายค่าเช่า', { due: '2090-01-31' });
+  const feb = await finish(jan.id, { rep: 'ทุกเดือน' });
+  const mar = await finish(feb.id);
+  const apr = await finish(mar.id);
+  expect([feb.due, mar.due, apr.due]).toEqual(['2090-02-28', '2090-03-31', '2090-04-30']);
+  // somebody gives it another day: that one counts from now on
+  expect((await finish(apr.id, { due: '2090-04-15' })).due).toBe('2090-05-15');
+  // due yesterday at midnight and finished today: today's midnight has gone by too
+  const today = dayOf(Date.now());
+  const daily = await card(a, lists[1]!, 'รดน้ำ', { due: plusDays(today, -1), dueTime: '00:00' });
+  expect((await finish(daily.id, { rep: 'ทุกวัน' })).due).toBe(plusDays(today, 1));
+  // a start that does not exist was stored by an older version: it is left out, and the card is finished all the same
+  const odd = await card(a, lists[1]!, 'วันแปลก', { due: today });
+  await sql(house, "UPDATE tk_cards SET start = '2027-13-01' WHERE id = ?", odd.id);
+  expect(await finish(odd.id, { rep: 'ทุกวัน' })).toMatchObject({ due: plusDays(today, 1) });
+  expect(await sql(house, "SELECT start FROM tk_cards WHERE title = 'วันแปลก' ORDER BY id DESC LIMIT 1")).toEqual([
+    { start: '' },
+  ]);
+});
+
 it('reminds when the card says to, and not at all when it says so', async () => {
   const { cs, people, house } = await crew(2);
   const [a, b] = cs;

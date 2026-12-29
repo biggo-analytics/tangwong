@@ -1,5 +1,5 @@
 import { env, runInDurableObject, SELF } from 'cloudflare:test';
-import { TK_ACTIVITY_PAGE, TK_MAX_LINKS } from '@tangwong/protocol';
+import { TK_ACTIVITY_PAGE, TK_MAX_LINKS, TK_MAX_PROJECTS } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
 import { migrateHouse } from '../src/space-schema';
@@ -289,6 +289,63 @@ it('moves a column with its cards, labels and matching fields to another board',
     board: from.id,
     list: from.lists[0],
   });
+});
+
+it('keeps the archived cards of a board whose columns all went to another one', async () => {
+  const { cs, people, house } = await crew(2);
+  const [a, b] = cs;
+  const from = await kit(a, 'เก่า', { kit: 'retro' });
+  const to = await kit(a, 'รวม', { kit: 'kanban', members: [people[1]!.uid] });
+  const old = await card(a, from.lists[0]!, 'เก็บไว้ดู');
+  a.send({ t: 'tk.com.add', card: old.id, text: 'ประวัติ' });
+  await a.next('tk.card', (m) => m.card.com === 1);
+  a.send({ t: 'tk.card.archive', id: old.id });
+  await a.next('tk.gone', (m) => m.kind === 'card');
+  for (const id of from.lists) {
+    a.send({ t: 'tk.list.send', id, board: to.id });
+    await a.next('tk.gone', (m) => m.kind === 'list' && m.id === id);
+  }
+  a.send({ t: 'tk.board.member', board: to.id, uid: people[1]!.uid, role: 'admin' });
+  await b.next('tk.boards', (m) => m.boards.some((x) => x.id === to.id && x.role === 'admin'));
+  // an admin of the other board, who does not see the first one, deletes what came to theirs
+  b.send({ t: 'tk.open', board: to.id });
+  await b.next('tk.board');
+  for (const id of from.lists) {
+    b.send({ t: 'tk.list.archive', id });
+    await b.next('tk.gone', (m) => m.kind === 'list' && m.id === id);
+    b.send({ t: 'tk.list.del', id });
+    await b.next('tk.gone', (m) => m.kind === 'list' && m.id === id);
+  }
+  await settle(b);
+  expect(await sql(house, 'SELECT card FROM tk_comments')).toEqual([{ card: old.id }]);
+  a.send({ t: 'tk.list.add', board: from.id, name: 'เริ่มใหม่' });
+  const list = (await a.next('tk.list', (m) => m.list.name === 'เริ่มใหม่')).list.id;
+  a.send({ t: 'tk.card.restore', id: old.id });
+  expect((await a.next('tk.card', (m) => m.card.id === old.id)).card).toMatchObject({ board: from.id, list });
+});
+
+it('drops the projects nobody can see any more, so that they do not fill the house', async () => {
+  const { cs, people, house } = await crew(2);
+  const [a, b] = cs;
+  for (const name of ['ว่าง', 'มีบอร์ด']) {
+    b.send({ t: 'tk.project.add', name, ref: name });
+    await b.next('tk.project.created', (m) => m.ref === name);
+  }
+  const [, full] = await sql<{ id: number }>(house, 'SELECT id FROM tk_projects ORDER BY id');
+  await kit(b, 'ของทุกคน', { vis: 'house', project: full!.id, members: [people[0].uid] });
+  const left = await api(`/api/houses/${house}/leave`, { body: {}, cookie: people[1]!.cookie });
+  expect(left.status).toBe(200);
+  expect(await sql(house, 'SELECT name FROM tk_projects')).toEqual([{ name: 'มีบอร์ด' }]);
+  // the ones left behind before this was done make room when the house is full
+  await sql(
+    house,
+    `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+     INSERT INTO tk_projects(name, by, at) SELECT 'ค้าง', '', 1 FROM n`,
+    TK_MAX_PROJECTS,
+  );
+  a.send({ t: 'tk.project.add', name: 'ของต้น', ref: 'x' });
+  await a.next('tk.project.created', (m) => m.ref === 'x');
+  expect(await sql(house, 'SELECT name FROM tk_projects ORDER BY id')).toEqual([{ name: 'มีบอร์ด' }, { name: 'ของต้น' }]);
 });
 
 it('adds the tables and columns to a house stored before them, twice without harm, and dates finished cards', async () => {

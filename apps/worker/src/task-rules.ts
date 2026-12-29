@@ -7,6 +7,7 @@ import {
   archiveCard,
   type Batch,
   clearList,
+  join,
   moveCard,
   newBatch,
   roomFor,
@@ -89,14 +90,16 @@ function valid(t: TaskBoards, board: number, trig: TkTrigger, acts: TkAct[]): bo
   });
 }
 
-const store = (t: TaskBoards, r: { board: number; name: string; trig: TkTrigger; acts: TkAct[]; by: string }) =>
+type NewRule = Omit<TkRule, 'id'> & { by: string };
+const store = (t: TaskBoards, r: NewRule) =>
   t.sql
     .exec<{ id: number }>(
-      'INSERT INTO tk_rules(board, name, trig, acts, by, at, next) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',
+      'INSERT INTO tk_rules(board, name, trig, acts, off, by, at, next) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
       r.board,
       r.name,
       JSON.stringify(r.trig),
       JSON.stringify(r.acts),
+      r.off ? 1 : 0,
       r.by,
       t.h.now(),
       nextTime(r.trig, t.h.now()),
@@ -229,15 +232,26 @@ export function runRules(t: TaskBoards, o: Batch) {
  */
 export function timedRules(t: TaskBoards, run: boolean): { next: number | null; ran: Batch[] } {
   const now = t.h.now();
-  const ran: Batch[] = [];
+  // together for each board, so that a rule for hundreds of cards tells the screens once
+  const ran = new Map<number, Batch>();
   let next: number | null = null;
   const soon = (at: number | null) => {
     if (at !== null && (next === null || at < next)) next = at;
   };
   const go = (rule: TkRule, card: number | null) => {
     const o = newBatch(rule.board, TK_RULE_UID);
-    apply(t, o, rule, card, TK_RULE_UID);
-    ran.push(o);
+    const had = t.pendingNotices.length;
+    try {
+      t.h.tx(() => apply(t, o, rule, card, TK_RULE_UID));
+    } catch {
+      // taken back by itself: one rule that cannot run stops neither the others nor the reminders of the house
+      t.pendingNotices.length = had;
+      console.error(JSON.stringify({ msg: 'task_rule_failed' }));
+      return;
+    }
+    const all = ran.get(rule.board);
+    if (all) join(all, o);
+    else ran.set(rule.board, o);
   };
   const rows = t.sql
     .exec<RuleRow>(
@@ -281,7 +295,7 @@ export function timedRules(t: TaskBoards, run: boolean): { next: number | null; 
       }
     }
   }
-  return { next, ran };
+  return { next, ran: [...ran.values()] };
 }
 
 /** A board was opened again: its clock rules go on from now, without the times it slept through. */
@@ -302,7 +316,7 @@ export function copyRules(
 ) {
   const list = (id: number | undefined) => (id === undefined ? undefined : lists.get(id));
   for (const r of t.sql.exec<RuleRow>('SELECT * FROM tk_rules WHERE board = ? ORDER BY id', from).toArray()) {
-    const { trig, acts, name } = face(r);
+    const { trig, acts, name, off } = face(r);
     const as = { ...trig } as TkTrigger;
     if ('list' in as && as.list !== undefined) as.list = list(as.list) ?? 0;
     if (as.on === 'label') as.label = labels.get(as.label) ?? 0;
@@ -312,7 +326,8 @@ export function copyRules(
       if (a.do === 'clear') return [{ ...a, list: list(a.list) ?? 0, ...(a.to ? { to: list(a.to) ?? 0 } : {}) }];
       return ['list' in a ? { ...a, list: list(a.list) ?? 0 } : a];
     });
-    if (doing.length && valid(t, to, as, doing)) store(t, { board: to, name, trig: as, acts: doing, by: uid });
+    if (doing.length && valid(t, to, as, doing))
+      store(t, { board: to, name, trig: as, acts: doing, by: uid, ...(off ? { off } : {}) });
   }
 }
 

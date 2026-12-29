@@ -59,7 +59,7 @@ import {
   setDue,
 } from './task-ops';
 import { between, POS_REBALANCE, spread } from './task-pos';
-import { projectMsg, projectsFor, seesProject } from './task-projects';
+import { dropLostProjects, projectMsg, projectsFor, seesProject } from './task-projects';
 import { copyRules, forgetInRules, rearm, ruleMsg, rulesOf, runRules, timedRules } from './task-rules';
 import { ensureSprint, sendSprint, sprintMsg, sprintsOf } from './task-sprints';
 
@@ -296,6 +296,7 @@ export class TaskBoards {
         this.deleteBoard(board);
         touched.delete(board);
       }
+    dropLostProjects(this);
     // the screens still showing what is gone
     for (const board of touched) {
       if (!this.board(board)) continue;
@@ -1140,7 +1141,7 @@ export class TaskBoards {
     this.pendingNotices.push({ uid, fresh, title: card.title, kind, actor });
   }
 
-  private pendingNotices: { uid: string; fresh: TkNotice; title: string; kind: TkNoticeKind; actor: string }[] = [];
+  pendingNotices: { uid: string; fresh: TkNotice; title: string; kind: TkNoticeKind; actor: string }[] = [];
 
   /** Send what `notice` collected (after the transaction), as screen updates and as pushes. */
   flushNotices() {
@@ -2255,7 +2256,10 @@ export class TaskBoards {
         if (!row.arch) return this.err(ws, 'tk_bad_target');
         if (this.role(b.id, uid) !== 'admin') return this.err(ws, 'tk_not_allowed');
         this.h.tx(() => {
-          for (const r of this.sql.exec<{ id: number }>('SELECT id FROM tk_cards WHERE list = ?', row.id).toArray())
+          // only the board's own: an archived card stays on its board when its column is sent to this one
+          for (const r of this.sql
+            .exec<{ id: number }>('SELECT id FROM tk_cards WHERE list = ? AND board = ?', row.id, b.id)
+            .toArray())
             this.deleteCardRows(r.id);
           this.sql.exec('DELETE FROM tk_list_watch WHERE list = ?', row.id);
           this.sql.exec('DELETE FROM tk_lists WHERE id = ?', row.id);
@@ -2276,10 +2280,13 @@ export class TaskBoards {
       .map((r) => r.id);
   }
 
-  /** Put the cards of a column in order of title or due date; returns their ids. A card with no date goes last. */
+  /**
+   * Put the cards of a column in order of title or due date; returns their ids, or none when they are in order already
+   * (a rule sorts after every card that comes in). A card with no date goes last.
+   */
   sortList(list: number, by: 'title' | 'due', dir: 1 | -1 = 1): number[] {
     const key = (c: CardRow) => (by === 'title' ? c.title : dueAt(c.due, c.due_time));
-    const ids = this.sql
+    const sorted = this.sql
       .exec<CardRow>('SELECT * FROM tk_cards WHERE list = ? AND arch IS NULL ORDER BY pos, id', list)
       .toArray()
       .map((c, i) => ({ c, i }))
@@ -2288,8 +2295,9 @@ export class TaskBoards {
         const z = key(y.c);
         if (a === null || z === null) return a === z ? x.i - y.i : a === null ? 1 : -1;
         return a === z ? x.i - y.i : (a < z ? -1 : 1) * dir;
-      })
-      .map((x) => x.c.id);
+      });
+    if (sorted.every((x, i) => x.i === i)) return [];
+    const ids = sorted.map((x) => x.c.id);
     for (const [i, key] of spread(ids.length).entries())
       this.sql.exec('UPDATE tk_cards SET pos = ? WHERE id = ?', key, ids[i]!);
     return ids;

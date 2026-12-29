@@ -63,6 +63,16 @@ const boardsIn = (t: TaskBoards, project: number, uid: string) =>
     )
     .toArray();
 
+/** Projects nobody can see any more go: no board is in them, and whoever made them is not in the house. */
+export function dropLostProjects(t: TaskBoards) {
+  const empty = t.sql
+    .exec<{ id: number; by: string }>(
+      'SELECT id, by FROM tk_projects WHERE id NOT IN (SELECT project FROM tk_boards WHERE project IS NOT NULL)',
+    )
+    .toArray();
+  for (const p of empty) if (!t.h.isMember(p.by)) t.sql.exec('DELETE FROM tk_projects WHERE id = ?', p.id);
+}
+
 /** May this person put a board of theirs into the project: they see it. */
 export function seesProject(t: TaskBoards, uid: string, id: number): boolean {
   const p = rowOf(t, id);
@@ -77,7 +87,9 @@ export function projectMsg(
 ) {
   if (m.t === 'tk.project.add') {
     if (m.start && m.due && m.due < m.start) return t.err(ws, 'tk_bad_target');
-    if (t.count('SELECT COUNT(*) AS n FROM tk_projects') >= TK_MAX_PROJECTS) return t.err(ws, 'tk_limit');
+    const full = () => t.count('SELECT COUNT(*) AS n FROM tk_projects') >= TK_MAX_PROJECTS;
+    if (full()) dropLostProjects(t);
+    if (full()) return t.err(ws, 'tk_limit');
     const { id } = t.sql
       .exec<{ id: number }>(
         'INSERT INTO tk_projects(name, descr, color, start, due, by, at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',

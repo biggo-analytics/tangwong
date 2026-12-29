@@ -160,12 +160,18 @@ it('stops quietly at what is no longer there, and forgets a person who left', as
   const k = await card(a, todo, 'อยู่ที่เดิม');
   a.send({ t: 'tk.rule.run', id: both.id, card: k.id });
   expect((await a.next('tk.card', (m) => m.card.com === 1)).card.list).toBe(todo);
-  // a copied board gets the rules that still make sense, for its own columns
+  // a copied board gets the rules that still make sense, for its own columns, and one that was off stays off
+  const nightly = await rule(a, id, 'ล้างทุกคืน', { on: 'time', time: '00:00' }, [{ do: 'clear', list: todo }]);
+  a.send({ t: 'tk.rule.edit', id: nightly.id, off: true });
+  await a.next('tk.rule', (m) => m.rule.off === true);
   a.send({ t: 'tk.board.copy', from: id, name: 'สำเนา', ref: 'c' });
   const copy = (await a.next('tk.board.created', (m) => m.ref === 'c')).board;
   a.send({ t: 'tk.open', board: copy });
   const there = await a.next('tk.board', (m) => m.board.id === copy);
-  expect(there.rules!.map((r) => r.name)).toEqual(['ติ๊กเสร็จแล้วย้ายไปคอลัมน์สุดท้าย']);
+  expect(there.rules!.map((r) => [r.name, !!r.off])).toEqual([
+    ['ติ๊กเสร็จแล้วย้ายไปคอลัมน์สุดท้าย', false],
+    ['ล้างทุกคืน', true],
+  ]);
   expect(there.lists.map((l) => l.id)).toContain((there.rules![0]!.acts[0] as { list: number }).list);
   await sql(
     house,
@@ -226,6 +232,60 @@ it('runs rules by the clock: once for each due date, and a schedule once however
   a.send({ t: 'tk.rule.edit', id: weekly.id, off: false });
   await a.next('tk.rule', (m) => !m.rule.off);
   expect(await next()).toBeGreaterThan(Date.now());
+});
+
+it('takes back a clock rule that fails and goes on, and tells the screens once for all its cards', async () => {
+  const { cs, people, house } = await crew(2);
+  const [a, b] = cs;
+  const bee = people[1]!.uid;
+  const { id, lists } = await kit(a, 'พังแล้วไปต่อ', { kit: 'kanban', members: [bee] });
+  const [todo, doing] = lists as [number, number];
+  const late = [];
+  for (const title of ['ก', 'ข', 'ค']) late.push(await card(a, todo, title, { due: '2020-01-01', who: [bee] }));
+  // stored by hand: a number of days nobody can send
+  await sql(
+    house,
+    `INSERT INTO tk_rules(board, name, trig, acts, at) VALUES (?, 'พัง', '{"on":"due","mins":0}', ?, 0)`,
+    id,
+    JSON.stringify([
+      { do: 'comment', text: 'ไม่ควรเห็น' },
+      { do: 'due', days: 1e9 },
+    ]),
+  );
+  await rule(a, id, 'เลยแล้วเริ่มทำ', { on: 'due', mins: 0 }, [{ do: 'move', list: doing }]);
+  await settle(b);
+  // the alarm of the house may have sent the reminders already: from the start
+  for (const t of ['tk_notice', 'tk_sent']) await sql(house, `DELETE FROM ${t}`);
+  b.msgs.length = 0;
+  await sql(house, 'UPDATE tk_rules SET at = 0');
+  await scan(house);
+  for (const k of late) await a.next('tk.card', (m) => m.card.id === k.id && m.card.list === doing);
+  await settle(b);
+  expect(await sql(house, 'SELECT id FROM tk_comments')).toEqual([]);
+  // the one that failed is not tried again, and the reminders of the house still went out
+  await scan(house);
+  expect(await sql(house, "SELECT id FROM tk_log WHERE kind = 'rule.run'")).toHaveLength(3);
+  expect(await sql(house, "SELECT id FROM tk_notice WHERE uid = ? AND kind = 'due'", bee)).toHaveLength(3);
+  expect(b.msgs.filter((m) => m.t === 'tk.boards').length).toBeLessThan(3);
+});
+
+it('sorts a column by a rule only when it is out of order', async () => {
+  const { cs, house } = await crew(1);
+  const [a] = cs;
+  const { id, lists } = await kit(a, 'เรียงเอง', { kit: 'kanban' });
+  const list = lists[0]!;
+  for (const title of ['ก', 'ค']) await card(a, list, title);
+  await rule(a, id, 'เรียงตามชื่อ', { on: 'add' }, [{ do: 'sort', list, by: 'title' }]);
+  const order = () =>
+    sql<{ title: string; pos: string }>(house, 'SELECT title, pos FROM tk_cards WHERE list = ? ORDER BY pos', list);
+  await card(a, list, 'ข');
+  await settle(a);
+  expect((await order()).map((r) => r.title)).toEqual(['ก', 'ข', 'ค']);
+  // the last one is where it belongs: the keys of the others stay as they are
+  await sql(house, "UPDATE tk_cards SET pos = CASE title WHEN 'ก' THEN 'A' WHEN 'ข' THEN 'B' ELSE 'C' END");
+  await card(a, list, 'ง');
+  await settle(a);
+  expect((await order()).slice(0, 3).map((r) => r.pos)).toEqual(['A', 'B', 'C']);
 });
 
 it('finds the next time of a schedule in Bangkok (pure)', () => {

@@ -6,9 +6,9 @@ import {
   TK_MAX_ITEMS,
   type TkStage,
 } from '@tangwong/protocol';
-import { dayOf, daysBetween, nextRepeat, plusDays } from '@tangwong/protocol/task-logic';
+import { dayOf, daysBetween, dueAt, nextRepeat, plusDays } from '@tangwong/protocol/task-logic';
 import { POS_REBALANCE, spread } from './task-pos';
-import type { CardRow, ListRow, TaskBoards } from './tasks';
+import { type CardRow, type ListRow, parse, type TaskBoards } from './tasks';
 
 /*
  * What can happen to a card (ADR 0050), once and in one place: a person's own click, a rule or button of the board and
@@ -54,6 +54,13 @@ export const newBatch = (board: number, actor: string): Batch => ({
   lists: false,
   wake: false,
 });
+
+/** What another change to the same board did, to be told together with this one. */
+export function join(o: Batch, more: Batch) {
+  for (const k of ['cards', 'gone', 'crowded', 'sprints'] as const) for (const id of more[k]) o[k].add(id);
+  o.lists ||= more.lists;
+  o.wake ||= more.wake;
+}
 
 /** Room for `n` more cards on a board and in the house. */
 export const roomFor = (t: TaskBoards, board: number, n = 1): boolean =>
@@ -172,9 +179,25 @@ export function setDone(t: TaskBoards, o: Batch, id: number, on: boolean, home?:
   if (on && c.rep && !c.tpl) again(t, o, c, home);
 }
 
+/** The day of the month a repeating card is about: the one its first card had, until somebody gives it another date. */
+function monthDay(t: TaskBoards, c: CardRow): number {
+  const born = t.sql
+    .exec<{ data: string }>(
+      "SELECT data FROM tk_log WHERE card = ? AND kind = 'card.again' ORDER BY id DESC LIMIT 1",
+      c.id,
+    )
+    .toArray()[0];
+  const was = parse<{ due?: string; dom?: number }>(born?.data ?? '{}', {});
+  return was.dom && was.due === c.due ? was.dom : Number(c.due.slice(8));
+}
+
 /** A repeating card was finished: its next one, with the same content and people, due one step on. */
 function again(t: TaskBoards, o: Batch, c: CardRow, home = c.list) {
-  const due = nextRepeat(c.due, c.rep, dayOf(t.h.now()));
+  const now = t.h.now();
+  const dom = monthDay(t, c);
+  let due = nextRepeat(c.due, c.rep, dayOf(now), dom);
+  // finished later than its hour on that day: a card that is late from the start helps nobody, so the one after it
+  if (due && (dueAt(due, c.due_time) ?? now) < now) due = nextRepeat(due, c.rep, dayOf(now), dom);
   if (!due || !roomFor(t, c.board)) return;
   const live = t.lists(c.board);
   const list =
@@ -186,11 +209,12 @@ function again(t: TaskBoards, o: Batch, c: CardRow, home = c.list) {
   if (pos.length > POS_REBALANCE) o.crowded.add(list.id);
   const all = { desc: true, dates: true, who: true, labels: true, checks: true, cover: true };
   const id = t.copyCardInto(c, { board: c.board, list: list.id, pos, uid: c.by, title: c.title, with: all });
-  const start = c.start ? plusDays(c.start, daysBetween(c.due, due)) : '';
+  // a day that does not exist could be stored before the messages were checked for one
+  const start = dueAt(c.start) === null ? '' : plusDays(c.start, daysBetween(c.due, due));
   t.sql.exec('UPDATE tk_cards SET due = ?, start = ? WHERE id = ?', due, start, id);
   // the finished one has had its turn: opening and finishing it again makes no second copy
   t.sql.exec("UPDATE tk_cards SET rep = '' WHERE id = ?", c.id);
-  t.log(o.board, id, o.actor, 'card.again', { from: c.id, due });
+  t.log(o.board, id, o.actor, 'card.again', { from: c.id, due, dom });
   o.cards.add(id);
   o.lists = true;
   o.wake = true;
