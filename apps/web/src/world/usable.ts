@@ -9,7 +9,7 @@ import { type Appliance, applianceOf } from './life-scene';
  */
 
 /** What E does at a piece: the placed-piece uses, an appliance's panel, or a farm pose. */
-export type UseKind = DecorUse | 'appliance' | 'chop' | 'fish' | 'arcade';
+export type UseKind = DecorUse | 'appliance' | 'grab' | 'plot' | 'chop' | 'fish';
 export interface UseHit {
   p: PlacedDecor;
   d: DecorItem;
@@ -25,16 +25,16 @@ export const APPLIANCE_USE: Record<Appliance, string> = {
   bed: 'นอน',
 };
 
-/** Pieces that stand in for the game cabinet until it has its own picture. */
-const ARCADE = /^(console-purple-table|tv-wall-game)$/;
-
 /** How close (map px) my feet must be to a piece for E to use it. */
 const REACH = 20;
 
 /** What E does at a piece and the line the prompt shows, if it can be used. */
 export function useOf(p: PlacedDecor, d: DecorItem): { kind: UseKind; label: string } | null {
-  if (ARCADE.test(d.id)) return { kind: 'arcade', label: 'เล่นเกมสั้น' };
   const appliance = applianceOf(d.id);
+  // the fridge and the coffee machine give something to hold at once, with no window
+  if (appliance === 'fridge') return { kind: 'grab', label: 'หยิบของกินจากตู้เย็น' };
+  if (appliance === 'coffee') return { kind: 'grab', label: 'ชงกาแฟ' };
+  if (d.id.startsWith('fm-soil')) return { kind: 'plot', label: 'ดูแลแปลงผัก' };
   if (appliance) return { kind: 'appliance', label: APPLIANCE_USE[appliance] };
   // a tree is chopped for firewood (it stays), a fishing chair is where the rod comes out
   if (d.grow) return { kind: 'chop', label: 'ฟันไม้' };
@@ -46,13 +46,23 @@ export function useOf(p: PlacedDecor, d: DecorItem): { kind: UseKind; label: str
 }
 
 /** The nearest usable piece within reach of my feet. */
-export function nearestUse(pieces: { p: PlacedDecor; d: DecorItem }[], me: { x: number; y: number }): UseHit | null {
+export function nearestUse(
+  pieces: { p: PlacedDecor; d: DecorItem }[],
+  me: { x: number; y: number },
+  /** What E does at a veg plot now (null for a plot that is not one of the garden's): the label of the prompt. */
+  plotLabel?: (p: PlacedDecor) => string | null,
+): UseHit | null {
   let best: UseHit | null = null;
   let bestDist = REACH;
   for (const { p, d } of pieces) {
     if (d.boardSet || d.gameSet || d.stretch) continue;
     const use = useOf(p, d);
     if (!use) continue;
+    if (use.kind === 'plot') {
+      const label = plotLabel?.(p);
+      if (!label) continue;
+      use.label = label;
+    }
     const pic = decorPic(d, p.turn);
     // the foot of the piece: its bottom rows
     const dx = Math.max(p.x - me.x, 0, me.x - (p.x + pic.w));
@@ -69,11 +79,22 @@ export function nearestUse(pieces: { p: PlacedDecor; d: DecorItem }[], me: { x: 
 /** Draw what each person holds in a hand; returns the ids held (a test hook). */
 export function drawHolds(
   g: CanvasRenderingContext2D,
-  people: { x: number; y: number; dir: string; held: string }[],
+  people: { x: number; y: number; dir: string; held: string; pose?: string }[],
 ): string {
   const ids: string[] = [];
   for (const e of people) {
     ids.push(e.held);
+    // eating or drinking: the food or drink goes up to the mouth in front of the body, whichever way the person faces
+    if (e.pose === 'sip') {
+      drawHeld(
+        g,
+        e.held,
+        Math.round(e.x),
+        Math.round(e.y) - 8 - Math.round(Math.abs(Math.sin(performance.now() / 220)) * 2),
+        false,
+      );
+      continue;
+    }
     // facing away the hand is behind the body: nothing to show
     if (e.dir === 'up') continue;
     drawHeld(g, e.held, Math.round(e.x) + (e.dir === 'left' ? -8 : 8), Math.round(e.y), e.dir === 'left');

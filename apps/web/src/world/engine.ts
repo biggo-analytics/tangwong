@@ -5,6 +5,7 @@ import {
   CAR_REACH,
   type CarState,
   type Check,
+  CROPS,
   carSeats,
   carZone,
   checkLand,
@@ -26,6 +27,7 @@ import {
   facingOf,
   facingVector,
   fightPaused,
+  GARDEN_SIZE,
   type HouseTheme,
   hasWing,
   isDeskItem,
@@ -38,6 +40,7 @@ import {
   type Layout,
   type LayoutReason,
   LEGACY_BY,
+  type LifeAction,
   type Look,
   MAX_DECOR,
   mapOf,
@@ -50,6 +53,7 @@ import {
   planById,
   planRoom,
   plateText,
+  plotStep,
   prefabById,
   type Room,
   roomFloor,
@@ -129,7 +133,7 @@ import { cameraAt, centredOn, hudInsets, NO_INSETS } from './hud-room';
 import { aimedAwayFromMap } from './input-target';
 import { litAreas, loadRooms, outlineOf, type PlotArt, paintOpening, paintPlots } from './layout';
 import { canWalk, drawLevel, isLevel, type Level, levelAction, levelBounds, levelZone } from './levels';
-import { dogAt, drawHouseDog, openAppliance, openLifeTab } from './life-scene';
+import { applianceOf, dogAt, drawHouseDog, openAppliance } from './life-scene';
 import { LightBrushes } from './lights';
 import { ensurePerson, pidOf } from './people';
 import { pickPiece } from './pick';
@@ -4915,7 +4919,7 @@ export class World {
     const hit =
       this.level || this.decorating || this.buildMode || me.sit || this.c.blocked?.()
         ? null
-        : (this.usable?.nearestUse(this.index().pieces, me) ?? null);
+        : (this.usable?.nearestUse(this.index().pieces, me, (p) => this.plotLabel(p)) ?? null);
     this.hook('nearUse', hit ? hit.label : '');
     const cur = this.nearUse.value;
     if (!hit) {
@@ -4933,16 +4937,22 @@ export class World {
   /** E: use the nearest usable piece, the same as a double click on it. False when none is within reach. */
   useNearby(): boolean {
     if (this.level || this.decorating || this.buildMode) return false;
-    const hit = this.usable?.nearestUse(this.index().pieces, this.self);
+    // an action is playing out (a pose that ends by itself): E waits for it
+    if (this.later) return true;
+    // holding a food or a drink: E eats or drinks it (the pose lasts a moment, then it is gone)
+    if (this.holding.value && !this.c.blocked?.()) {
+      this.sip();
+      return true;
+    }
+    const hit = this.usable?.nearestUse(this.index().pieces, this.self, (p) => this.plotLabel(p));
     if (!hit) return false;
     const { p, d, kind } = hit;
     if (kind === 'lamp') this.c.house.send({ t: 'decor.set', id: p.id, on: !p.on });
+    else if (kind === 'grab') this.grab(p, d);
+    else if (kind === 'plot') this.tendPlot(p);
     else if (kind === 'appliance') {
       this.faceFront(p, d);
       return openAppliance(this.c.house, d.id);
-    } else if (kind === 'arcade') {
-      this.faceFront(p, d);
-      return openLifeTab(this.c.house, 'arcade');
     } else if (kind === 'chop' || kind === 'fish') {
       this.faceFront(p, d);
       if (this.pose.value !== kind) this.setPose(kind);
@@ -4953,6 +4963,100 @@ export class World {
       if (this.warpTo(p.x + pic.w / 2, p.y + 6)) this.startActivity('eat');
     } else return this.useDecorSeat(p, d, kind);
     return true;
+  }
+
+  /** Something that happens a moment from now (the end of a pose): cleared when it runs. */
+  private later: { at: number; run: () => void } | null = null;
+
+  /** Eat or drink what I hold: the phone frames with the food or drink at the mouth, then it is gone for everyone. */
+  private sip() {
+    const id = this.holding.value;
+    if (this.pose.value !== 'sip') this.setPose('sip');
+    const ms = POSE_DEFS.sip.ms * 12;
+    this.holdUntil = performance.now() + ms + 400;
+    this.later = {
+      at: performance.now() + ms,
+      run: () => {
+        if (this.pose.value === 'sip') this.pose.value = '';
+        if (this.holding.value === id) this.hold('');
+      },
+    };
+  }
+
+  /** The fridge and the coffee machine: bend down to pick something up, then hold it (no window). */
+  private grab(p: PlacedDecor, d: DecorItem) {
+    this.faceFront(p, d);
+    const coffee = applianceOf(d.id) === 'coffee';
+    const snacks = ['corn', 'carrot', 'tomato', 'apple', 'banana', 'orange', 'strawberry'];
+    const id = coffee ? 'coffee' : snacks[Math.floor(Math.random() * snacks.length)]!;
+    this.pose.value = '';
+    this.setPose('pickup');
+    this.later = {
+      at: performance.now() + POSE_DEFS.pickup.ms * 12,
+      run: () => {
+        if (this.pose.value !== 'pickup') return;
+        this.pose.value = '';
+        this.hold(id);
+      },
+    };
+  }
+
+  /** The garden plot a placed veg-plot piece stands for: the pieces in the order they were placed take the plots in order. */
+  private plotIndex(p: PlacedDecor): number {
+    const soil = this.index()
+      .pieces.filter((q) => q.d.id.startsWith('fm-soil'))
+      .map((q) => q.p.id)
+      .sort((a, b) => a - b);
+    const i = soil.indexOf(p.id);
+    return i < GARDEN_SIZE ? i : -1;
+  }
+
+  /** The prompt at a veg plot: what E does there, by the state of its soil (null for a piece with no plot). */
+  private plotLabel(p: PlacedDecor): string | null {
+    const i = this.plotIndex(p);
+    const life = this.c.house.life?.value;
+    if (i < 0 || !life) return null;
+    const plot = life.plots[i];
+    if (!plot) return 'ขุดดินและปลูกผัก';
+    const now = this.c.house.serverNow?.() ?? Date.now();
+    const step = plotStep(plot, now);
+    return step === 'water'
+      ? 'รดน้ำ'
+      : step === 'harvest'
+        ? 'เก็บผัก'
+        : `ผักกำลังโต อีก ${Math.ceil((plot.ready - now) / 1000)} วิ`;
+  }
+
+  /** E at a veg plot: dig and plant in empty soil, water a dry one, pick a grown crop; the pose is picked by the soil. */
+  private tendPlot(p: PlacedDecor) {
+    const i = this.plotIndex(p);
+    const life = this.c.house.life?.value;
+    if (i < 0 || !life) return;
+    const plot = life.plots[i];
+    const now = this.c.house.serverNow?.() ?? Date.now();
+    const pic = decorPic(DECOR_BY_ID.get(p.item)!, p.turn);
+    this.warpTo(p.x + pic.w / 2, p.y + 6);
+    this.self.dir = 'down';
+    const step = plot ? plotStep(plot, now) : 'plant';
+    if (step === 'grow') return;
+    const pose = step === 'plant' ? 'dig' : step === 'water' ? 'water' : 'harvest';
+    const crop = CROPS[i % CROPS.length]!;
+    this.pose.value = '';
+    this.setPose(pose);
+    this.later = {
+      at: performance.now() + (step === 'plant' ? 1800 : POSE_DEFS[pose].ms * 12),
+      run: () => {
+        if (this.pose.value !== pose) return;
+        this.pose.value = '';
+        const send = (action: LifeAction) => this.c.house.send({ t: 'life', action });
+        if (step === 'plant') send({ kind: 'plant', plot: i, crop });
+        else if (step === 'water') send({ kind: 'water', plot: i });
+        else {
+          send({ kind: 'harvest', plot: i });
+          if (plot) this.hold(plot.crop);
+        }
+      },
+    };
   }
 
   /** Step to the front of a piece and look at it, so a tall piece never hides me while I use it. */
@@ -5694,6 +5798,11 @@ export class World {
     if (!this.level) this.checkNearSet(me);
     this.updateNearUse(me, now);
     if (this.holdUntil && now > this.holdUntil) this.hold('');
+    if (this.later && now >= this.later.at) {
+      const l = this.later;
+      this.later = null;
+      l.run();
+    }
     if (this.heldBack && !FARM_POSES.has(this.pose.value)) {
       if (this.heldBack.until > now) this.hold(this.heldBack.id, this.heldBack.until - now);
       this.heldBack = null;
@@ -6159,11 +6268,20 @@ export class World {
         continue;
       }
       if (it.dec) {
+        // the tree I chop shivers a little at the end of each swing
+        const shake =
+          it.dec.d.grow && this.pose.value === 'chop' && Math.hypot(it.dec.x - me.x, it.y - me.y) < 40
+            ? Math.floor(now / 120) % 6 === 3 || Math.floor(now / 120) % 6 === 4
+              ? Math.floor(now / 60) % 2 === 0
+                ? 1
+                : -1
+              : 0
+            : 0;
         drawDecor(
           g,
           img!,
           it.dec.d,
-          it.dec.x,
+          it.dec.x + shake,
           it.y,
           it.dec.turn,
           it.dec.flip,
@@ -6261,11 +6379,12 @@ export class World {
     }
     // what people hold in a hand (test hook: who holds what)
     if (this.usable) {
-      const holders: { x: number; y: number; dir: string; held: string }[] = [];
+      const holders: { x: number; y: number; dir: string; held: string; pose?: string }[] = [];
       for (const it of list) {
         const e = it.e;
         const held = e ? (e === this.self ? this.holding.value : ((e as { hold?: string }).hold ?? '')) : '';
-        if (e && held) holders.push({ x: e.x, y: e.y, dir: e.dir, held });
+        const pose = e === this.self ? this.pose.value : ((e as { pose?: string } | undefined)?.pose ?? '');
+        if (e && held) holders.push({ x: e.x, y: e.y, dir: e.dir, held, pose });
       }
       this.hook('holds', this.usable.drawHolds(g, holders));
     }

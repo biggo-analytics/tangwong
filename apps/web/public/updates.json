@@ -65,26 +65,16 @@
     ]
   },
   {
-    "id": "arcade-cabinet",
-    "day": null,
-    "kind": "new",
-    "th": ["ตู้เกม เกมสั้น 20 วินาที", "แตะประกายไฟให้ทัน 20 วินาที ได้คะแนนสูงสุดของบ้านขึ้นป้าย เปิดได้จากเมนูกิจกรรม หมวดบ้าน"],
-    "en": [
-      "Arcade cabinet: a 20-second game",
-      "Tap the sparks in time for 20 seconds and the house record shows for everyone. Open it from the activities menu, house section."
-    ]
-  },
-  {
     "id": "farm-poses-in-use",
     "day": null,
     "kind": "new",
     "th": [
       "ท่าฟาร์มตอนใช้ของจริง",
-      "ขุด รดน้ำ เก็บผักในสวนของบ้านแล้วตัวละครทำท่าบนแผนที่ กด E ที่ต้นไม้เพื่อฟันไม้ได้ฟืน และกด E ที่เก้าอี้ตกปลาเพื่อตกปลา"
+      "เดินไปที่แปลงผักแล้วกด E ตัวละครจะขุดดินปลูกผัก รดน้ำ หรือเก็บผักตามสภาพดิน กด E ที่ต้นไม้เพื่อฟันไม้ และกด E ที่เก้าอี้ตกปลาเพื่อตกปลา ขวาน พลั่ว และบัวรดน้ำแกว่งตามจังหวะ"
     ],
     "en": [
       "Farm poses while you really use things",
-      "Digging, watering and harvesting in the house garden now show on the map. Press E at a tree to chop firewood, and at a fishing chair to fish."
+      "Walk up to a veg plot and press E: your character digs and plants, waters or picks the crop, by the state of the soil. E at a tree chops it and E at a fishing chair fishes. The axe, shovel and can swing in time."
     ]
   },
   {
@@ -93,11 +83,11 @@
     "kind": "new",
     "th": [
       "หยิบของกินและแก้วกาแฟถือเดิน",
-      "หยิบผักจากตู้เย็นหรือชงกาแฟแล้วถือไว้ในมือเดินไปไหนก็ได้ เพื่อนเห็นด้วย แล้วกินหรือดื่มหมดเองภายใน 20 วินาที"
+      "กด E ที่ตู้เย็นหรือเครื่องชงกาแฟ ตัวละครก้มหยิบของมาถือไว้ในมือ ไม่ต้องเปิดหน้าต่าง เพื่อนเห็นด้วย กด E อีกครั้งเพื่อกินหรือดื่มจนหมด"
     ],
     "en": [
-      "Walk around with a snack or a cup of coffee",
-      "Take a vegetable from the fridge or brew a coffee and carry it in your hand; friends see it too. It is eaten or drunk by itself after 20 seconds."
+      "Pick up a snack or a cup of coffee",
+      "Press E at the fridge or the coffee machine and your character bends down and holds the food or cup in a hand, with no window. Friends see it. Press E again to eat or drink it."
     ]
   },
   {

@@ -34,7 +34,7 @@ test('E uses the nearest usable piece: walk up to a lamp, press E, the house lam
   expect(errors).toEqual([]);
 });
 
-test('a cup of coffee: E at the machine, brew, then walk with the cup in hand and the friend sees it', async ({
+test('a cup of coffee: E at the machine picks one up, E again drinks it, and the friend sees both', async ({
   browser,
 }) => {
   const errors: string[] = [];
@@ -54,12 +54,17 @@ test('a cup of coffee: E at the machine, brew, then walk with the cup in hand an
   }
   await expect(cv).toHaveAttribute('data-near-use', 'ชงกาแฟ');
   await expect(cv).toHaveAttribute('data-holds', '');
+  // E picks the cup up with the pick-up pose (no window), the cup is in the hand, and E again drinks it
   await a.keyboard.press('KeyE');
-  const feature = a.locator('.life-feature');
-  await feature.getByRole('button', { name: 'ชงกาแฟ', exact: true }).click();
-  await feature.getByRole('button', { name: 'ถือแก้วกาแฟเดิน' }).click();
+  await expect(cv).toHaveAttribute('data-pose', 'pickup');
+  await expect(a.locator('.life-feature')).toHaveCount(0);
   await expect(cv).toHaveAttribute('data-holds', 'coffee');
   await expect(b.locator('#wc')).toHaveAttribute('data-holds', 'coffee');
+  await a.keyboard.press('KeyE');
+  await expect(cv).toHaveAttribute('data-pose', 'sip');
+  await expect(b.locator('#wc')).toHaveAttribute('data-poses', /sip/);
+  await expect(cv).toHaveAttribute('data-holds', '');
+  await expect(b.locator('#wc')).toHaveAttribute('data-holds', '');
   expect(errors).toEqual([]);
 });
 
@@ -82,6 +87,35 @@ test('E at a tree chops firewood with the farm pose, and the friend sees the pos
   await a.keyboard.press('KeyE');
   await expect(cv).toHaveAttribute('data-pose', 'chop');
   await expect(b.locator('#wc')).toHaveAttribute('data-poses', /chop/);
+  expect(errors).toEqual([]);
+});
+
+test('E at a veg plot picks the pose by the soil: dig and plant, then water, and the friend sees it', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านแปลงผัก');
+  await houseTool(a, 'แต่งบ้าน');
+  await a.getByLabel('ค้นหาของแต่งบ้าน').fill('ดิน เปียก 1');
+  await a.locator('.decor-tile').first().click();
+  const cv = a.locator('#wc');
+  await placeDecorOnce(a, { top: 0.5 });
+  await a.getByRole('button', { name: 'เสร็จ' }).click();
+  await settledView(cv);
+  const m = /:(-?\d+),(-?\d+)/.exec((await cv.getAttribute('data-decor-screen')) ?? '')!;
+  for (let i = 0; i < 5 && (await cv.getAttribute('data-near-use')) !== 'ขุดดินและปลูกผัก'; i++) {
+    await a.mouse.click(Number(m[1]), Number(m[2]) + 26);
+    await a.waitForTimeout(1500);
+    await settledView(cv);
+  }
+  await expect(cv).toHaveAttribute('data-near-use', 'ขุดดินและปลูกผัก');
+  await a.keyboard.press('KeyE');
+  await expect(cv).toHaveAttribute('data-pose', 'dig');
+  await expect(b.locator('#wc')).toHaveAttribute('data-poses', /dig/);
+  // the soil is planted when the digging is done, and then it wants water
+  await expect(cv).toHaveAttribute('data-near-use', 'รดน้ำ');
+  await a.keyboard.press('KeyE');
+  await expect(cv).toHaveAttribute('data-pose', 'water');
   expect(errors).toEqual([]);
 });
 

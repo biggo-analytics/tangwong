@@ -14,6 +14,8 @@ export interface FarmRow {
   row: number;
   per: number;
   tool?: FarmTool;
+  /** Degrees the tool is turned about the end of its handle, per frame of the strip (clockwise; 0 = as the icon is drawn). */
+  swing?: number[];
 }
 /**
  * A pose done in the person's own layers (skin, eyes, outfit, hair, accessory of the Interiors sheet, so the look never changes),
@@ -43,6 +45,10 @@ export interface PoseDef {
   /** Set for the farming poses: `row`, `per` and `tool` below describe the loop; see FarmDef. */
   farm?: FarmDef;
   tool?: FarmTool;
+  /** The loop's swing of the tool, see FarmRow. */
+  swing?: number[];
+  /** The held food or drink is drawn at the mouth (the eating and drinking pose). */
+  sip?: true;
 }
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
@@ -108,6 +114,19 @@ export const POSE_DEFS: Record<Pose, PoseDef> = {
     once: true,
     restMs: 700,
   },
+  // eat or drink what is held: the phone frames (taking out, holding, putting away) with the food or drink at the hand instead
+  sip: {
+    key: 'sip',
+    th: 'กินหรือดื่ม',
+    row: 6,
+    dirs: 1,
+    per: 12,
+    ms: 180,
+    intro: range(0, 2),
+    loop: range(3, 8),
+    outro: range(9, 11),
+    sip: true,
+  },
   sleep: { key: 'sleep', th: 'นอน', row: 3, dirs: 1, per: 6, ms: 420, intro: [], loop: range(0, 5), outro: [] },
   // the farming poses, in the person's own layers: 9 pick up (bend down), 13 hit, 1 idle; a tool icon is drawn in the hand
   water: {
@@ -122,6 +141,8 @@ export const POSE_DEFS: Record<Pose, PoseDef> = {
     outro: [],
     farm: {},
     tool: 'can',
+    // tip the can down, pour, and bring it back
+    swing: [-10, 5, 25, 40, 45, 45, 45, 45, 45, 40, 20, 0],
   },
   dig: {
     key: 'dig',
@@ -135,6 +156,8 @@ export const POSE_DEFS: Record<Pose, PoseDef> = {
     outro: [],
     farm: {},
     tool: 'shovel',
+    // push the blade down, lever it up
+    swing: [20, 70, 110, 120, 60, 10],
   },
   chop: {
     key: 'chop',
@@ -148,6 +171,8 @@ export const POSE_DEFS: Record<Pose, PoseDef> = {
     outro: [],
     farm: {},
     tool: 'axe',
+    // two frames raised over the shoulder, one fast swing down, and a rest at the end of it
+    swing: [-70, -80, 95, 105, 105, 60],
   },
   harvest: {
     key: 'harvest',
@@ -172,7 +197,7 @@ export const POSE_DEFS: Record<Pose, PoseDef> = {
     intro: range(0, 5),
     loop: range(0, 5),
     outro: [],
-    farm: { intro: { row: 13, per: 6, tool: 'rod' } },
+    farm: { intro: { row: 13, per: 6, tool: 'rod', swing: [-60, -70, -20, 40, 20, 0] } },
     tool: 'rod',
   },
 };
@@ -187,13 +212,13 @@ export interface PoseFrame {
   col: number;
   overlay?: Overlay;
   /** A farming pose's frame: set for every frame of one, with the tool in the hand when it has one. */
-  farm?: { tool?: FarmTool };
+  farm?: { tool?: FarmTool; rot?: number };
 }
 
 /** The strip (row, frames per direction, tool) a stage of a pose plays from. */
 function stageRow(def: PoseDef, stage: 'intro' | 'loop' | 'outro'): FarmRow {
   const o = stage === 'loop' ? undefined : def.farm?.[stage];
-  return o ?? { row: def.row, per: def.per, tool: def.tool };
+  return o ?? { row: def.row, per: def.per, tool: def.tool, swing: def.swing };
 }
 function frameOf(def: PoseDef, dir: Dir, stage: 'intro' | 'loop' | 'outro', i: number): PoseFrame {
   const r = stageRow(def, stage);
@@ -202,7 +227,7 @@ function frameOf(def: PoseDef, dir: Dir, stage: 'intro' | 'loop' | 'outro', i: n
     row: r.row,
     col,
     ...(def.overlay ? { overlay: def.overlay } : {}),
-    ...(def.farm ? { farm: r.tool ? { tool: r.tool } : {} } : {}),
+    ...(def.farm ? { farm: r.tool ? { tool: r.tool, ...(r.swing ? { rot: r.swing[i] } : {}) } : {} } : {}),
   };
 }
 
@@ -487,4 +512,6 @@ export const POSE_ICONS: Record<Pose, { rows: string[]; pal: Record<string, stri
     ],
     pal: { X: OUTLINE, b: '#4B9CC8', w: '#FFFFFF' },
   },
+  // never in the menu (it is only played by E on something held): the same as the phone's
+  sip: { rows: [], pal: {} },
 };

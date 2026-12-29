@@ -29,6 +29,9 @@ export function handAt(row: number, col: number): [number, number] {
 /** Whether the frame faces left (the tool is turned over to match). */
 export const facesLeft = (row: number, col: number) => Math.floor(col / (PER[row] ?? 1)) === 2;
 
+/** Whether the frame faces away from the camera (the tool is then behind the head and body). */
+export const facesUp = (row: number, col: number) => Math.floor(col / (PER[row] ?? 1)) === 1;
+
 let sheet: HTMLImageElement | null = null;
 /** The icon sheet, started loading on the first ask; null until it has loaded. */
 export function toolSheet(): HTMLImageElement | null {

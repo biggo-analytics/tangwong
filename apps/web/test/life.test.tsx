@@ -17,7 +17,7 @@ let root: HTMLElement;
 let house: HouseSession;
 const open = vi.fn();
 const close = vi.fn();
-const world = { pose: signal(''), say: vi.fn(), setPose: vi.fn(), hold: vi.fn() } as unknown as World;
+const world = { pose: signal(''), say: vi.fn(), setPose: vi.fn() } as unknown as World;
 const music = { panelOpen: signal(false), listen: vi.fn(), now: () => null } as unknown as MusicPlayer;
 const show = (tab: string) =>
   act(() =>
@@ -108,8 +108,6 @@ it('renders pet care controls and lets a second gardener tend a planted plot', a
   await click('มะเขือเทศ');
   await click('ปลูกมะเขือเทศ แปลง 2');
   expect(house.send).toHaveBeenLastCalledWith({ t: 'life', action: { kind: 'plant', crop: 'tomato', plot: 1 } });
-  // the same on the map: the farm poses
-  expect(world.setPose).toHaveBeenLastCalledWith('dig');
   await update({
     plots: [
       { crop: 'corn', drops: 1, ready: now },
@@ -119,43 +117,8 @@ it('renders pet care controls and lets a second gardener tend a planted plot', a
   });
   await click('รดน้ำ แปลง 1');
   expect(house.send).toHaveBeenLastCalledWith({ t: 'life', action: { kind: 'water', plot: 0 } });
-  expect(world.setPose).toHaveBeenLastCalledWith('water');
   await click('เก็บเกี่ยว แปลง 2');
   expect(house.send).toHaveBeenLastCalledWith({ t: 'life', action: { kind: 'harvest', plot: 1 } });
-  expect(world.setPose).toHaveBeenLastCalledWith('harvest');
-});
-
-it('plays a cabinet round: sparks to tap for 20 seconds, and only a better round than the house record is sent', async () => {
-  vi.useFakeTimers();
-  vi.spyOn(Math, 'random').mockReturnValue(0);
-  await show('arcade');
-  expect(root.textContent).toContain('ยังไม่มีคะแนนสูงสุดของบ้าน');
-  await click('เริ่มเล่น');
-  const hole = () => root.querySelectorAll<HTMLButtonElement>('.arcade button')[0]!;
-  for (let i = 0; i < 3; i++) {
-    await act(() => {
-      vi.advanceTimersByTime(100);
-    });
-    expect(hole().getAttribute('aria-label')).toBe('ประกายไฟ');
-    await act(() => {
-      hole().dispatchEvent(new Event('pointerdown', { bubbles: true }));
-    });
-    expect(hole().getAttribute('aria-label')).toBe('ช่องว่าง');
-  }
-  await act(() => {
-    vi.advanceTimersByTime(20_000);
-  });
-  expect(root.textContent).toContain('ได้ 3 คะแนน');
-  expect(house.send).toHaveBeenLastCalledWith({ t: 'life', action: { kind: 'arcade', score: 3 } });
-  // against a record of 5 the next round of 3 is not sent
-  await update({ arcade: { score: 5, uid: 'me', at: 1 } });
-  (house.send as ReturnType<typeof vi.fn>).mockClear();
-  await click('เล่นอีกครั้ง');
-  await act(() => {
-    vi.advanceTimersByTime(21_000);
-  });
-  expect(house.send).not.toHaveBeenCalled();
-  expect(root.textContent).toContain('คะแนนสูงสุดของบ้าน 5');
 });
 
 it('makes shared conditions visible, permits a local opt-out, and never replays an old event', async () => {
@@ -233,7 +196,6 @@ it('uses the same appliance shortcut on the map or the menu, with a functional f
   await update({ produce: { carrot: 1, corn: 0, tomato: 0 } });
   await click('หยิบแครอตกิน');
   expect(house.send).toHaveBeenLastCalledWith({ t: 'life', action: { kind: 'snack', crop: 'carrot' } });
-  expect(world.hold).toHaveBeenLastCalledWith('carrot');
   await act(() => {
     openAppliance(house, 'boombox');
   });
@@ -256,9 +218,8 @@ it('uses the same appliance shortcut on the map or the menu, with a functional f
   await act(() => {
     vi.advanceTimersByTime(3100);
   });
-  await click('ถือแก้วกาแฟเดิน');
+  await click('ยกแก้วพักดื่มกาแฟ');
   expect(world.say).toHaveBeenCalled();
-  expect(world.hold).toHaveBeenLastCalledWith('coffee');
   await act(() => render(null, root));
   expect(lifeControls(house).open).toBeNull();
 });

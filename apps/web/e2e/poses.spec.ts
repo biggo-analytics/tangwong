@@ -1,8 +1,11 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { POSES } from '@tangwong/protocol';
+import { POSES as ALL_POSES } from '@tangwong/protocol';
 import { closePeople, DEFAULT_MAP, houseTool, lineUp, me, settledView, standUp, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
+
+// the menu has the poses of everyday life; the farming and eating poses are played by E on things
+const POSES = ALL_POSES.filter((p) => !['water', 'dig', 'chop', 'harvest', 'fish', 'sip'].includes(p));
 
 // pictures of every pose in the game (look at them after changing the poses)
 

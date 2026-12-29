@@ -1,6 +1,5 @@
 import '../styles/life.css';
 import {
-  ARCADE_MS,
   CARE_WAIT_MS,
   CROPS,
   type Crop,
@@ -9,7 +8,6 @@ import {
   type GardenPlot,
   type LifeAction,
   type Look,
-  type Member,
   OUTFIT_SLOTS,
   type OutfitSlot,
   PARTY_WAIT_MS,
@@ -30,9 +28,8 @@ import { ensurePerson } from '../world/people';
 import { SceneEffects } from './LifeScene';
 import { chooseDisplay, houseDisplay } from './ViewPicker';
 
-type Panel = { house: HouseSession; close: () => void; members?: Member[] };
+type Panel = { house: HouseSession; close: () => void };
 const send = (house: HouseSession, action: LifeAction) => house.send({ t: 'life', action });
-const FARM_POSE = { plant: 'dig', water: 'water', harvest: 'harvest' } as const;
 const CROP: Record<Crop, string> = { carrot: 'แครอต', corn: 'ข้าวโพด', tomato: 'มะเขือเทศ' };
 const WEATHER: Record<Weather, string> = { clear: 'ฟ้าโปร่ง', rain: 'ฝนตก', storm: 'ฝนฟ้าคะนอง', wind: 'ลมพัด' };
 const PARTY: Record<Festival, string> = { off: 'วันธรรมดา', songkran: 'สงกรานต์', krathong: 'ลอยกระทง', newyear: 'ปีใหม่' };
@@ -230,9 +227,6 @@ function Garden({ house }: Panel) {
               onClick={() => {
                 if (step === 'plant') send(house, { kind: 'plant', crop, plot: i });
                 else if (step !== 'grow') send(house, { kind: step, plot: i });
-                // the same on the map: dig the soil, water it, pick the crop (the pose lasts until I walk)
-                const world = lifeControls(house).world;
-                if (step !== 'grow' && world && world.pose.value !== FARM_POSE[step]) world.setPose(FARM_POSE[step]);
               }}
             >
               <small>
@@ -409,11 +403,10 @@ function Furniture({ house, close }: Panel) {
                 serve(false);
                 house.send({ t: 'say', text: '☕ พักดื่มกาแฟ' });
                 world?.say('☕ พักดื่มกาแฟ');
-                world?.hold('coffee');
                 close();
               }}
             >
-              {brewing ? 'กำลังชง…' : ready ? 'ถือแก้วกาแฟเดิน' : 'ชงกาแฟ'}
+              {brewing ? 'กำลังชง…' : ready ? 'ยกแก้วพักดื่มกาแฟ' : 'ชงกาแฟ'}
             </button>
           )}
           {(item === 'tv' || item === 'jukebox') && music && (
@@ -463,11 +456,7 @@ function Furniture({ house, close }: Panel) {
                 class="btn sm"
                 disabled={!produce[c]}
                 aria-label={`หยิบ${CROP[c]}กิน`}
-                onClick={() => {
-                  send(house, { kind: 'snack', crop: c });
-                  world?.hold(c);
-                  close();
-                }}
+                onClick={() => send(house, { kind: 'snack', crop: c })}
               >
                 หยิบกิน
               </button>
@@ -571,103 +560,19 @@ function Wardrobe({ house }: Panel) {
   );
 }
 
-/** The cabinet's round: a spark appears in one of nine holes for a moment, and each one tapped in time is a point. */
-const HOLES = 9;
-const SPARK_MS = 850;
-function Arcade({ house, members }: Panel) {
-  const best = house.life.value.arcade;
-  const who = best && (members?.find((m) => m.uid === best.uid)?.name ?? 'เพื่อนในบ้าน');
-  const [round, setRound] = useState<{ end: number; score: number; hole: number; shown: number } | null>(null);
-  const [last, setLast] = useState<number | null>(null);
-  const [left, setLeft] = useState(0);
-  const [onNow, setOnNow] = useState(0);
-  useEffect(() => {
-    if (!round) return;
-    const tick = setInterval(() => {
-      const now = performance.now();
-      if (now >= round.end) {
-        clearInterval(tick);
-        setLast(round.score);
-        setRound(null);
-        if (round.score > (house.life.peek().arcade?.score ?? 0)) send(house, { kind: 'arcade', score: round.score });
-        return;
-      }
-      setLeft(Math.ceil((round.end - now) / 1000));
-      // a new spark when the old one has gone (or was caught)
-      if (round.hole < 0 || now - round.shown > SPARK_MS) {
-        round.hole = Math.floor(Math.random() * HOLES);
-        round.shown = now;
-        setOnNow(round.hole);
-      }
-    }, 90);
-    return () => clearInterval(tick);
-  }, [round, house]);
-  const start = () => {
-    setLast(null);
-    setLeft(Math.ceil(ARCADE_MS / 1000));
-    setOnNow(-1);
-    setRound({ end: performance.now() + ARCADE_MS, score: 0, hole: -1, shown: 0 });
-  };
-  const hit = (i: number) => {
-    if (!round || round.hole !== i) return;
-    round.score += 1;
-    round.hole = -1;
-    setOnNow(-1);
-  };
-  return (
-    <>
-      <h3>ตู้เกม</h3>
-      <p>
-        แตะประกายไฟที่โผล่ขึ้นมาให้ทัน ภายใน {ARCADE_MS / 1000} วินาที ·{' '}
-        {best ? `คะแนนสูงสุดของบ้าน ${best.score} โดย ${who}` : 'ยังไม่มีคะแนนสูงสุดของบ้าน'}
-      </p>
-      <div class="life-plots arcade">
-        {Array.from({ length: HOLES }, (_, i) => (
-          <button
-            type="button"
-            key={i}
-            disabled={!round}
-            aria-label={onNow === i ? 'ประกายไฟ' : 'ช่องว่าง'}
-            onPointerDown={() => hit(i)}
-          >
-            <b>{round && onNow === i ? '✦' : ''}</b>
-          </button>
-        ))}
-      </div>
-      {round ? (
-        <p aria-live="polite">
-          เหลือ {left} วินาที · {round.score} คะแนน
-        </p>
-      ) : (
-        <>
-          {last !== null && (
-            <p aria-live="polite">
-              ได้ {last} คะแนน{best && last >= best.score && last > 0 ? ' · เป็นคะแนนสูงสุดของบ้าน!' : ''}
-            </p>
-          )}
-          <button type="button" class="btn primary" onClick={start}>
-            {last === null ? 'เริ่มเล่น' : 'เล่นอีกครั้ง'}
-          </button>
-        </>
-      )}
-    </>
-  );
-}
-
 const panes: Record<string, (props: Panel) => preact.JSX.Element | null> = {
   pet: Pet,
   garden: Garden,
   weather: Sky,
   festival: Celebrations,
   furniture: Furniture,
-  arcade: Arcade,
   wardrobe: Wardrobe,
 };
-export function LifeActivities({ house, tab, close, members }: Panel & { tab: string }) {
+export function LifeActivities({ house, tab, close }: Panel & { tab: string }) {
   const Active = panes[tab];
   return Active ? (
     <fieldset class="life-pane" disabled={house.status.value !== 'open'}>
-      <Active house={house} close={close} members={members} />
+      <Active house={house} close={close} />
     </fieldset>
   ) : null;
 }

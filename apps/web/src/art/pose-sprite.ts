@@ -6,7 +6,7 @@
 // Every sprite comes with the offset to draw it at from the person's (x, y): standing sprites hang from y - 31, seated
 // ones from y - 29 (the same baseline as the sit sprites of art.js).
 import * as A from './art.js';
-import { facesLeft, handAt, TOOLS, toolSheet } from './farm-pose';
+import { facesLeft, facesUp, handAt, TOOLS, toolSheet } from './farm-pose';
 import {
   BOX,
   BOX_PAL,
@@ -24,6 +24,9 @@ import {
   SIDE_PHONE,
   seatPhoneFrame,
 } from './poses';
+
+/** The turn of a tool that has none set: held a little more upright than drawn, so its head stays near the body. */
+const REST_ROT = -25;
 
 export interface PoseSprite {
   c: HTMLCanvasElement;
@@ -97,18 +100,41 @@ export function standingSprite(pid: string, frame: PoseFrame): PoseSprite | null
     // The canvas is wide and tall enough for the icon to stick out on every side; the cell sits at 16, 8.
     const icons = toolSheet();
     if (!icons) return null;
-    return cached(pid, `t${frame.row}.${frame.col}.${tool}`, () => {
+    const rot = frame.farm?.rot ?? REST_ROT;
+    return cached(pid, `t${frame.row}.${frame.col}.${tool}.${rot}`, () => {
       const { c, g } = make(48, 48);
-      cell(g, full, frame.row, frame.col, 16, 8);
       const [hx, hy] = handAt(frame.row, frame.col);
       const i = TOOLS.indexOf(tool);
-      g.save();
-      if (facesLeft(frame.row, frame.col)) {
-        g.translate(16 + hx + 1, 8 + hy - 14);
-        g.scale(-1, 1);
-      } else g.translate(16 + hx - 1, 8 + hy - 14);
-      g.drawImage(icons, i * 16, 0, 16, 16, 0, 0, 16, 16);
-      g.restore();
+      const drawTool = () => {
+        // the end of the handle (the icon's bottom left corner) sits in the fist and the icon turns about it; turned over facing left
+        g.save();
+        g.translate(16 + hx + (facesLeft(frame.row, frame.col) ? 1 : 0), 8 + hy);
+        if (facesLeft(frame.row, frame.col)) g.scale(-1, 1);
+        g.rotate((rot * Math.PI) / 180);
+        g.drawImage(icons, i * 16, 0, 16, 16, -1, -15, 16, 16);
+        g.restore();
+        // the can pours: a few drops fall from its spout while it is tipped
+        if (tool === 'can' && rot > 20) {
+          const dir = facesLeft(frame.row, frame.col) ? -1 : 1;
+          const tipX = 16 + hx + dir * Math.round(14 * Math.cos(((rot - 45) * Math.PI) / 180));
+          const tipY = 8 + hy + Math.round(14 * Math.sin(((rot - 45) * Math.PI) / 180));
+          g.fillStyle = '#6DBBC9';
+          for (const [dx, dy] of [
+            [0, 2],
+            [dir, 5],
+            [-dir, 8],
+          ] as const)
+            g.fillRect(tipX + dx, tipY + dy, 1, 2);
+        }
+      };
+      // facing away, the tool is behind the body
+      if (facesUp(frame.row, frame.col)) {
+        drawTool();
+        cell(g, full, frame.row, frame.col, 16, 8);
+      } else {
+        cell(g, full, frame.row, frame.col, 16, 8);
+        drawTool();
+      }
       return { c, ox: -24, oy: -39 };
     });
   }
