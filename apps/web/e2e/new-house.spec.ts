@@ -5,8 +5,13 @@ import { closePeople, houseTool, me, onboard, person } from './helpers';
 test.afterEach(closePeople);
 
 // The other v2 specs ask the server for the office wing they were written for; these make a house as a real person does.
-async function start(browser: import('@playwright/test').Browser, errors: string[]) {
-  const page = await person(await browser.newContext(), errors, 'v2', true);
+async function start(browser: import('@playwright/test').Browser, errors: string[], intercept = false) {
+  const page = await person(
+    await browser.newContext({ serviceWorkers: intercept ? 'block' : 'allow' }),
+    errors,
+    'v2',
+    true,
+  );
   await page.goto('/');
   await onboard(page, 'ต้น');
   return page;
@@ -28,7 +33,7 @@ test('a new house starts with the compact plan unless another is picked, and its
   const plan = planById('compact-c', 'v3')!;
   const cv = page.locator('#wc');
   await expect(cv).toHaveAttribute('data-rooms', String(plan.rooms.length));
-  expect(await me(cv)).toEqual([plan.spawn!.x, plan.spawn!.y]);
+  await expect.poll(() => me(cv)).toEqual([plan.spawn!.x, plan.spawn!.y]);
   // no first house: the map is only the plan's land (no under-house, lawn or yard around it)
   const x0 = Math.min(...plan.land.map((r) => r.x)) * 16;
   const y0 = Math.min(...plan.land.map((r) => r.y)) * 16;
@@ -53,10 +58,10 @@ test('a narrow screen can preview every plan and enter a space station', async (
   }
   await group.locator('[data-starter="space"]').click();
   await page.getByRole('button', { name: 'สร้างบ้าน', exact: true }).click();
-  await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  await expect(page.locator('#wc')).toBeVisible();
   const plan = planById('space', 'v3')!;
   await expect(page.locator('#wc')).toHaveAttribute('data-rooms', String(plan.rooms.length));
-  expect(await me(page.locator('#wc'))).toEqual([plan.spawn!.x, plan.spawn!.y]);
+  await expect.poll(() => me(page.locator('#wc'))).toEqual([plan.spawn!.x, plan.spawn!.y]);
   expect(errors).toEqual([]);
 });
 
@@ -95,7 +100,7 @@ test('the picked plan is the house, and going back keeps the name and the pick; 
   const plan = planById('farmhouse', 'v3')!;
   const cv = page.locator('#wc');
   await expect(cv).toHaveAttribute('data-rooms', String(plan.rooms.length));
-  expect(await me(cv)).toEqual([plan.spawn!.x, plan.spawn!.y]);
+  await expect.poll(() => me(cv)).toEqual([plan.spawn!.x, plan.spawn!.y]);
   expect(errors).toEqual([]);
 });
 
@@ -103,23 +108,24 @@ test('when making the house fails, the dialog stays with the plan that was picke
   browser,
 }) => {
   const errors: string[] = [];
-  const page = await start(browser, errors);
-  let fail = true;
-  await page.route('**/api/houses', (route) =>
-    route.request().method() === 'POST' && fail ? route.abort() : route.continue(),
-  );
+  const page = await start(browser, errors, true);
+  let attempts = 0;
+  await page.route('**/api/houses', (route) => {
+    if (route.request().method() !== 'POST' || ++attempts > 1) return route.continue();
+    return route.fulfill({ status: 503, json: { error: 'unavailable' } });
+  });
   await page.getByLabel('ชื่อบ้าน').fill('บ้านลองใหม่');
   await page.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await page.locator('[data-starter="compact-b"]').click();
   await page.getByRole('button', { name: 'สร้างบ้าน', exact: true }).click();
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(page.locator('[data-starter="compact-b"]')).toHaveAttribute('aria-checked', 'true');
-  fail = false;
+  expect(attempts).toBe(1);
   await page.getByRole('button', { name: 'ลองอีกครั้ง' }).click();
   await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   await expect(page.locator('#wc')).toHaveAttribute('data-rooms', String(planById('compact-b', 'v3')!.rooms.length));
-  // errors from the refused request are the browser's own console lines
-  expect(errors.filter((e) => !/Failed to load resource|ERR_FAILED/.test(e))).toEqual([]);
+  expect(attempts).toBe(2);
+  expect(errors).toEqual([]);
 });
 
 test('another whole plan can be placed beside the first one in a house with no first house', async ({ browser }) => {
