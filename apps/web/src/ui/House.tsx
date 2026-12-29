@@ -967,6 +967,11 @@ function HouseShell({ view }: { view: HouseView }) {
       meetMode.value = 'room';
     }
   }, [world, display]);
+  // a panel or dialog takes the screen: the song list closes (it floats above everything), the music plays on
+  const covering = modal.value !== null || !!activityTab.value;
+  useEffect(() => {
+    if (covering) music.panelOpen.value = false;
+  }, [covering]);
 
   // the label above my name clears itself after 8 hours
   useEffect(() => {
@@ -2482,6 +2487,8 @@ function HouseShell({ view }: { view: HouseView }) {
     const b = button.getBoundingClientRect();
     const host = button.closest('.world')?.getBoundingClientRect();
     popX.value = host?.width ? `${((b.left + b.width / 2 - host.left) / host.width) * 100}%` : null;
+    // a friend's card would lie over the menu on a phone
+    person.value = null;
     pop.value = name;
   };
   const popStyle = { '--anchor': popX.value ?? '50%' };
@@ -4000,7 +4007,6 @@ function HouseShell({ view }: { view: HouseView }) {
           open={modal.value === 'games'}
           onClose={() => (modal.value = null)}
           tables={tablesLive}
-          decor={decorList}
           drawers={drawers}
           onPlay={openGame}
           onBoard={() => (modal.value = 'board')}
@@ -4030,7 +4036,12 @@ function HouseShell({ view }: { view: HouseView }) {
             />
           )
         )}
-        <ScheduleModal open={modal.value === 'sched'} house={house} onClose={() => (modal.value = null)} />
+        <ScheduleModal
+          open={modal.value === 'sched'}
+          house={house}
+          members={members.value}
+          onClose={() => (modal.value = null)}
+        />
         {buildOpen && world && (
           <BuildPanel
             world={world}

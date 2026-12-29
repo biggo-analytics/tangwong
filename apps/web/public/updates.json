@@ -13,6 +13,32 @@
     ]
   },
   {
+    "id": "one-look-everywhere",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ทุกหน้าหน้าตาเดียวกันและอ่านง่ายขึ้น",
+      "หน้าคำเชิญ ความเป็นส่วนตัว และเชื่อมต่อผู้ช่วย AI ใช้ธีมเดียวกับหน้าแรก หน้าต่างเกม กิจกรรม สมาชิก ลางาน และแชทจัดวางใหม่ให้พอดีทั้งจอเล็กและจอใหญ่ ตัวอักษรสีเข้มขึ้นในโหมดกลางวัน"
+    ],
+    "en": [
+      "One look on every screen, and easier to read",
+      "The invitation, privacy and AI connection pages now match the home page. Games, activities, members, leave forms and chat fit small and large screens, and text is darker in day mode."
+    ]
+  },
+  {
+    "id": "board-whole-column",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ย้ายการ์ดทั้งคอลัมน์ได้ครบทุกใบ",
+      "ในบอร์ดงาน กด ⋯ ที่หัวคอลัมน์เพื่อย้ายหรือเก็บการ์ดทั้งหมดในครั้งเดียว และวางเช็กลิสต์หลายสิบบรรทัดได้โดยไม่มีรายการหาย การ์ดไม่ถูกบีบเมื่อคอลัมน์ยาวกว่าจอ"
+    ],
+    "en": [
+      "Move a whole column without losing a card",
+      "On a task board, open ⋯ on a column to move or archive all its cards at once. Paste dozens of checklist lines and every one is kept. Cards keep their height when a column is taller than the screen."
+    ]
+  },
+  {
     "id": "fight-round3-shop-guard",
     "day": null,
     "kind": "fixed",

@@ -161,6 +161,9 @@
   gap: 8px;
   padding: 10px 12px;
 }
+.ghadd .btn:where(:not(.primary, :hover)) {
+  background: var(--card);
+}
 .ghoffer {
   flex-direction: column;
   align-items: flex-start;

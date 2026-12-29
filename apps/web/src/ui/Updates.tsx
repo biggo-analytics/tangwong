@@ -3,7 +3,7 @@ import * as v from 'valibot';
 import { language, t } from '../lib/i18n';
 import { mode } from '../lib/store';
 import { Icon } from './common';
-import { LanguagePicker, ThemeSelect } from './DisplayOptions';
+import { OutsideHead } from './OutsideHead';
 import '../styles/updates.css';
 
 const kinds = ['new', 'improved', 'fixed'] as const;
@@ -111,18 +111,7 @@ export function Updates() {
   const latest = notes?.find((n) => n.day)?.day;
   return (
     <main class="updates lobby">
-      <header>
-        <div class="news-wrap news-bar">
-          <a href="/" class="welcome-brand" aria-label={t('กลับหน้าแรก', 'Back to home')}>
-            <img width="40" height="40" src="/icons/welcome-house.png" alt="" />
-            {t('ตั้งวง', 'TangWong')}
-          </a>
-          <div class="display-options">
-            <LanguagePicker />
-            <ThemeSelect />
-          </div>
-        </div>
-      </header>
+      <OutsideHead />
       <div class="news-wrap">
         <div class="news-hero">
           <img

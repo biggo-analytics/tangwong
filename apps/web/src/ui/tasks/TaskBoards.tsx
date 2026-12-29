@@ -43,7 +43,7 @@ import {
   visible,
   withDetail,
 } from './data';
-import { Av, Avs, Check, Drop, Inline, Lb, PickList, Sheet, say, ui } from './parts';
+import { Av, Avs, Check, Drop, Inline, Lb, Menu, MenuItem, PickList, Sheet, say, ui } from './parts';
 import { hasQuery, OPERATOR_HELP, parseQuery, passes, sorter, toServer } from './query';
 
 const n = (id: string) => Number(id);
@@ -198,7 +198,7 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
 
 function TemplateMenu({ b, col, close }: { b: Board; col: string; close: () => void }) {
   return (
-    <Sheet title="สร้างจากเทมเพลต" onClose={close}>
+    <Sheet title="สร้างจากเทมเพลต" sub={b.name} icon="copy" onClose={close}>
       {b.templates.length ? (
         <div class="tk-plist">
           {b.templates.map((t) => (
@@ -265,27 +265,24 @@ function Column({ b, c, f }: { b: Board; c: Board['cols'][number]; f: Filter }) 
         }
       }}
     >
-      <h4 draggable={edit} onDragStart={() => (dragCol = c.id)} title="ลากหัวคอลัมน์เพื่อย้ายคอลัมน์">
-        <span class="tk-grip" aria-hidden="true">
-          ⋮⋮
-        </span>
-        <Inline
-          id={`col:${c.id}`}
-          value={c.name}
-          onSave={(v) => tk().send({ t: 'tk.list.edit', id: n(c.id), name: v })}
-        />
-        <small>{list.length}</small>
-        <span class="tk-sp" />
-        <button
-          type="button"
-          class="icon-btn"
-          disabled={!edit}
-          aria-label={`เมนูคอลัมน์ ${c.name}`}
-          onClick={() => (ui.dialog.value = { kind: 'col', col: c.id })}
-        >
-          <Icon name="more" />
-        </button>
-      </h4>
+      <div class="tk-colh">
+        <h4 draggable={edit} onDragStart={() => (dragCol = c.id)} title={edit ? 'ลากหัวคอลัมน์เพื่อย้ายคอลัมน์' : undefined}>
+          {edit && (
+            <span class="tk-grip" aria-hidden="true">
+              ⋮⋮
+            </span>
+          )}
+          <Inline
+            id={`col:${c.id}`}
+            value={c.name}
+            onSave={(v) => tk().send({ t: 'tk.list.edit', id: n(c.id), name: v })}
+          />
+          <small>{list.length}</small>
+        </h4>
+        <Menu label={<Icon name="more" />} title={`เมนูคอลัมน์ ${c.name}`} right disabled={!edit}>
+          {(close) => <ColMenu b={b} c={c} close={close} />}
+        </Menu>
+      </div>
       {!c.collapsed && (
         <div class="tk-cbody">
           {shown.map((k) => (
@@ -750,16 +747,18 @@ function FieldEditor({ b }: { b: Board }) {
   const TYPES = { text: 'ข้อความ', number: 'ตัวเลข', date: 'วันที่', check: 'ช่องติ๊ก', drop: 'ตัวเลือก' } as const;
   return (
     <Sheet
-      title={`ฟิลด์ของบอร์ด ${b.name}`}
+      title="ฟิลด์ของบอร์ด"
+      sub={b.name}
+      icon="sliders"
       onClose={close}
       foot={
-        <button type="button" class="btn sm primary" onClick={close}>
+        <button type="button" class="btn primary" onClick={close}>
           เสร็จ
         </button>
       }
     >
       {b.fields.map((f) => (
-        <div key={f.id} class="tk-frow">
+        <div key={f.id} class="tk-fedrow">
           <input
             class="tk-in"
             aria-label="ชื่อฟิลด์"
@@ -825,120 +824,129 @@ function FieldEditor({ b }: { b: Board }) {
   );
 }
 
-function ColMenu({ b, c }: { b: Board; c: Board['cols'][number] }) {
-  const close = () => (ui.dialog.value = null);
+/** What can be done with a whole column, under its ⋯ button. Moving or archiving every card asks one step further. */
+function ColMenu({ b, c, close }: { b: Board; c: Board['cols'][number]; close: () => void }) {
   const list = b.cards.filter((k) => k.col === c.id);
-  const [confirm, setConfirm] = useState(false);
-  return (
-    <Sheet title={`คอลัมน์ ${c.name}`} onClose={close}>
-      <div class="tk-mlist">
-        <button
-          type="button"
-          onClick={() => {
-            close();
-            ui.editing.value = `col:${c.id}`;
-          }}
-        >
-          เปลี่ยนชื่อ
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            const f = new Set(folded.value);
-            if (!f.delete(c.id)) f.add(c.id);
-            folded.value = f;
-            close();
-          }}
-        >
-          {c.collapsed ? 'ขยายคอลัมน์' : 'ย่อคอลัมน์'}
-        </button>
-        {(
-          [
-            ['ก → ฮ', 'title', 1],
-            ['ฮ → ก', 'title', -1],
-            ['วันครบ ใกล้ก่อน', 'due', 1],
-            ['วันครบ ไกลก่อน', 'due', -1],
-          ] as const
-        ).map(([label, by, dir]) => (
-          <button
-            key={label}
-            type="button"
-            disabled={list.length < 2}
-            onClick={() => {
-              tk().sortList(n(c.id), by, dir);
-              say(`เรียงการ์ดในคอลัมน์ “${c.name}” ตาม${by === 'title' ? 'ชื่อ' : 'วันครบ'}แล้ว`);
-              close();
-            }}
-          >
-            เรียงตาม{by === 'title' ? 'ชื่อ' : ''} {label}
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={() => {
-            tk().copyList(n(c.id));
-            say(`คัดลอกคอลัมน์ “${c.name}” แล้ว`);
-            close();
-          }}
-        >
-          คัดลอกคอลัมน์ (พร้อมการ์ด)
-        </button>
-        <button type="button" onClick={() => setConfirm(true)}>
-          เก็บการ์ดทั้งหมดเข้าคลัง
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            tk().send({ t: 'tk.list.archive', id: n(c.id) });
-            say(`เก็บคอลัมน์ “${c.name}” เข้าคลังแล้ว นำกลับได้ในคลัง`);
-            close();
-          }}
-        >
-          เก็บทั้งคอลัมน์เข้าคลัง
-        </button>
-      </div>
-      {confirm && (
-        <div class="tk-confirm" role="alert">
-          เก็บการ์ด {list.length} ใบเข้าคลัง?
-          <button
-            type="button"
-            class="btn sm primary"
-            onClick={() => {
-              for (const k of list) tk().send({ t: 'tk.card.archive', id: n(k.id) });
-              close();
-            }}
-          >
-            เก็บ
-          </button>
-          <button type="button" class="btn sm" onClick={() => setConfirm(false)}>
-            ยกเลิก
-          </button>
+  const others = b.cols.filter((x) => x !== c);
+  const [step, setStep] = useState<'all' | 'move' | 'archive'>('all');
+  const back = (
+    <MenuItem icon={<Icon name="back" />} onPick={() => setStep('all')}>
+      ย้อนกลับ
+    </MenuItem>
+  );
+  if (step === 'move')
+    return (
+      <>
+        {back}
+        <div class="tk-pgrp">ย้ายการ์ด {list.length} ใบไปต่อท้ายคอลัมน์</div>
+        <div class="tk-pscroll">
+          {others.map((o) => (
+            <MenuItem
+              key={o.id}
+              onPick={() => {
+                tk().clearList(n(c.id), n(o.id));
+                say(`ย้ายการ์ด ${list.length} ใบไป “${o.name}” แล้ว`);
+                close();
+              }}
+            >
+              {o.name}
+            </MenuItem>
+          ))}
         </div>
-      )}
-      <label class="tk-field">
-        ย้ายการ์ดทั้งหมดไป
-        <select
-          class="tk-in"
-          value=""
-          onChange={(e) => {
-            const to = e.currentTarget.value;
-            if (!to) return;
-            for (const k of list) tk().send({ t: 'tk.card.move', id: n(k.id), list: n(to) });
+      </>
+    );
+  if (step === 'archive')
+    return (
+      <>
+        {back}
+        <div class="tk-pgrp">เก็บการ์ด {list.length} ใบเข้าคลัง? นำกลับได้ในคลัง</div>
+        <MenuItem
+          danger
+          icon={<Icon name="pack" />}
+          onPick={() => {
+            tk().clearList(n(c.id));
+            say(`เก็บการ์ด ${list.length} ใบเข้าคลังแล้ว`);
             close();
           }}
         >
-          <option value="">เลือกคอลัมน์…</option>
-          {b.cols
-            .filter((x) => x !== c)
-            .map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-        </select>
-      </label>
-      <p class="tk-hint">ลากหัวคอลัมน์ (⋮⋮) ไปซ้ายหรือขวา</p>
-    </Sheet>
+          เก็บทั้งหมด
+        </MenuItem>
+      </>
+    );
+  return (
+    <>
+      <MenuItem
+        icon={<Icon name="pencil" />}
+        onPick={() => {
+          close();
+          ui.editing.value = `col:${c.id}`;
+        }}
+      >
+        เปลี่ยนชื่อ
+      </MenuItem>
+      <MenuItem
+        icon={<Icon name={c.collapsed ? 'maximize' : 'minimize'} />}
+        onPick={() => {
+          const f = new Set(folded.value);
+          if (!f.delete(c.id)) f.add(c.id);
+          folded.value = f;
+          close();
+        }}
+      >
+        {c.collapsed ? 'ขยายคอลัมน์' : 'ย่อคอลัมน์'}
+      </MenuItem>
+      <MenuItem
+        icon={<Icon name="copy" />}
+        onPick={() => {
+          tk().copyList(n(c.id));
+          say(`คัดลอกคอลัมน์ “${c.name}” แล้ว`);
+          close();
+        }}
+      >
+        คัดลอกคอลัมน์ (พร้อมการ์ด)
+      </MenuItem>
+      <hr />
+      <div class="tk-pgrp">เรียงการ์ด</div>
+      {(
+        [
+          ['ชื่อ ก → ฮ', 'title', 1],
+          ['ชื่อ ฮ → ก', 'title', -1],
+          ['วันครบ ใกล้ก่อน', 'due', 1],
+          ['วันครบ ไกลก่อน', 'due', -1],
+        ] as const
+      ).map(([label, by, dir]) => (
+        <MenuItem
+          key={label}
+          icon={<Icon name="swap" />}
+          disabled={list.length < 2}
+          onPick={() => {
+            tk().sortList(n(c.id), by, dir);
+            say(`เรียงการ์ดในคอลัมน์ “${c.name}” ตาม${by === 'title' ? 'ชื่อ' : 'วันครบ'}แล้ว`);
+            close();
+          }}
+        >
+          เรียงตาม{label}
+        </MenuItem>
+      ))}
+      <hr />
+      <MenuItem icon={<Icon name="send" />} disabled={!list.length || !others.length} onPick={() => setStep('move')}>
+        ย้ายการ์ดทั้งหมดไป…
+      </MenuItem>
+      <MenuItem icon={<Icon name="pack" />} disabled={!list.length} onPick={() => setStep('archive')}>
+        เก็บการ์ดทั้งหมดเข้าคลัง
+      </MenuItem>
+      <MenuItem
+        danger
+        icon={<Icon name="pack" />}
+        onPick={() => {
+          tk().send({ t: 'tk.list.archive', id: n(c.id) });
+          say(`เก็บคอลัมน์ “${c.name}” เข้าคลังแล้ว นำกลับได้ในคลัง`);
+          close();
+        }}
+      >
+        เก็บทั้งคอลัมน์เข้าคลัง
+      </MenuItem>
+    </>
   );
 }
 
@@ -977,10 +985,12 @@ function ArchiveBox({ b }: { b: Board }) {
   };
   return (
     <Sheet
-      title={`คลังของบอร์ด ${b.name}`}
+      title="คลังของบอร์ด"
+      sub={b.name}
+      icon="pack"
       onClose={close}
       foot={
-        <button type="button" class="btn sm primary" onClick={close}>
+        <button type="button" class="btn primary" onClick={close}>
           เสร็จ
         </button>
       }
@@ -1098,10 +1108,12 @@ function MembersBox({ b }: { b: Board }) {
     tk().send({ t: 'tk.board.member', board: n(b.id), uid, role });
   return (
     <Sheet
-      title={`คนในบอร์ด ${b.name}`}
+      title="คนในบอร์ด"
+      sub={b.name}
+      icon="friends"
       onClose={close}
       foot={
-        <button type="button" class="btn sm primary" onClick={close}>
+        <button type="button" class="btn primary" onClick={close}>
           เสร็จ
         </button>
       }
@@ -1143,10 +1155,12 @@ function BoardSettings({ b }: { b: Board }) {
   const edit = (p: Record<string, unknown>) => tk().send({ t: 'tk.board.edit', board: n(b.id), ...p });
   return (
     <Sheet
-      title={`ตั้งค่าบอร์ด ${b.name}`}
+      title="ตั้งค่าบอร์ด"
+      sub={b.name}
+      icon="cog"
       onClose={close}
       foot={
-        <button type="button" class="btn sm primary" onClick={close}>
+        <button type="button" class="btn primary" onClick={close}>
           เสร็จ
         </button>
       }
@@ -1258,15 +1272,16 @@ function NewBoard() {
   return (
     <Sheet
       title="สร้างบอร์ดใหม่"
+      icon="grid"
       onClose={close}
       foot={
         <>
-          <button type="button" class="btn sm" onClick={close}>
+          <button type="button" class="btn" onClick={close}>
             ยกเลิก
           </button>
           <button
             type="button"
-            class="btn sm primary"
+            class="btn primary"
             disabled={!name.trim()}
             onClick={() => {
               if (from) tk().copyBoard(n(from), name.trim(), false);
@@ -1372,12 +1387,17 @@ function BoardHead({ b }: { b: Board }) {
 }
 
 /** The board's controls: view, search, archive, my items, filters, settings. */
-function Tools({ b }: { b: Board }) {
+function Tools({ b, narrow }: { b: Board; narrow?: boolean }) {
   useRev();
   const f = ui.f.value;
   const n2 = filterCount(f);
   const mine = f.who.length === 1 && f.who[0] === ME;
   const setView = (view: Board['view']) => (views.value = { ...views.value, [b.id]: view });
+  const archive = (
+    <button type="button" class="tk-chip" onClick={() => (ui.dialog.value = { kind: 'archive' })}>
+      คลัง
+    </button>
+  );
   return (
     <>
       <fieldset class="tk-seg" aria-label="มุมมอง">
@@ -1388,11 +1408,14 @@ function Tools({ b }: { b: Board }) {
           <Icon name="list" /> ตาราง
         </button>
       </fieldset>
-      <span class="tk-sp" />
-      <SearchBox />
-      <button type="button" class="tk-chip" onClick={() => (ui.dialog.value = { kind: 'archive' })}>
-        คลัง
-      </button>
+      {/* a phone's row scrolls sideways: what is pressed most comes first there, and the search box last */}
+      {!narrow && (
+        <>
+          <span class="tk-sp" />
+          <SearchBox />
+          {archive}
+        </>
+      )}
       <button
         type="button"
         class="tk-chip"
@@ -1417,6 +1440,12 @@ function Tools({ b }: { b: Board }) {
       <button type="button" class="icon-btn" aria-label="ตั้งค่าบอร์ด" onClick={() => (ui.dialog.value = { kind: 'tpl' })}>
         <Icon name="cog" />
       </button>
+      {narrow && (
+        <>
+          {archive}
+          <SearchBox />
+        </>
+      )}
     </>
   );
 }
@@ -1447,7 +1476,7 @@ function BoardView({ b, narrow }: { b: Board; narrow: boolean }) {
     <>
       {narrow && (
         <div class="tk-bar tk-tools">
-          <Tools b={b} />
+          <Tools b={b} narrow />
         </div>
       )}
       {b.role === null && <p class="tk-hint">ทุกคนในบ้านดูบอร์ดนี้ได้ กด “เข้าร่วมบอร์ด” เพื่อแก้ไข</p>}
@@ -1456,12 +1485,34 @@ function BoardView({ b, narrow }: { b: Board; narrow: boolean }) {
       {d?.kind === 'archive' && <ArchiveBox b={b} />}
       {d?.kind === 'fields' && <FieldEditor b={b} />}
       {d?.kind === 'tpl' && <BoardSettings b={b} />}
-      {d?.kind === 'col' && b.cols.find((c) => c.id === d.col) && (
-        <ColMenu b={b} c={b.cols.find((c) => c.id === d.col) as Board['cols'][number]} />
-      )}
-      {ui.filterOpen.value && (
-        <FilterPanel f={ui.f.value} onChange={(v) => (ui.f.value = v)} members={memberIds(b)} labels={b.labels} />
-      )}
+      {ui.filterOpen.value &&
+        (narrow ? (
+          <Sheet
+            title="ตัวกรอง"
+            sub={b.name}
+            icon="list"
+            onClose={() => (ui.filterOpen.value = false)}
+            foot={
+              <>
+                <button
+                  type="button"
+                  class="btn"
+                  disabled={!n2}
+                  onClick={() => (ui.f.value = { ...NO_FILTER, mode: f.mode })}
+                >
+                  ล้างทั้งหมด
+                </button>
+                <button type="button" class="btn primary" onClick={() => (ui.filterOpen.value = false)}>
+                  ดูการ์ด {b.cards.filter((k) => visible(k, f)).length} ใบ
+                </button>
+              </>
+            }
+          >
+            <FilterPanel f={f} onChange={(v) => (ui.f.value = v)} members={memberIds(b)} labels={b.labels} />
+          </Sheet>
+        ) : (
+          <FilterPanel f={f} onChange={(v) => (ui.f.value = v)} members={memberIds(b)} labels={b.labels} />
+        ))}
       {n2 > 0 && (
         <p class="tk-hint">
           แสดง {b.cards.filter((k) => visible(k, f)).length} จาก {b.cards.length} การ์ด · ตัวกรองยังอยู่จนกว่าจะกดล้าง

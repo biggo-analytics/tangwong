@@ -404,13 +404,14 @@ export function StumpsTable(props: GameTableProps) {
         />
       );
   }
-  // the latest round's result, in the free corner beside my character
+  // the latest round's result, in the free corner beside my character (a phone on its side has no corner to read it in)
   const hr = histRect(layout, scale);
   const histBox =
     view && !reveal && logLines.length > 0 ? (
       <div
         class="stp-hist"
         data-hist=""
+        hidden={hr.w < 90}
         style={{ left: `${hr.x}px`, top: `${hr.y}px`, width: `${hr.w}px`, height: `${hr.h}px` }}
       >
         <b>ผลรอบที่ {view.last?.turn}</b>

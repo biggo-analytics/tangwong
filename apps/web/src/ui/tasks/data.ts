@@ -30,7 +30,8 @@ export const COLORS = [
   '#d6458f',
   '#14a3a3',
 ];
-const PALETTE = ['#4a4fe0', '#e0745a', '#2c9d6a', '#9a62d6', '#4a8be0', '#d23c42', '#14a3a3', '#d6458f'];
+/** The colours of people's initials: each carries white text at 4.5:1 or more. */
+const PALETTE = ['#4a4fe0', '#b4503a', '#1f7f54', '#8a52c8', '#2f6fc4', '#c23038', '#0d7d7d', '#c23580'];
 
 // ---- the connection to the house ----
 let S: TaskStore | null = null;
@@ -58,6 +59,34 @@ export function nameOf(uid: string): string {
   return (uid && f[uid]) || 'ลบข้อมูลแล้ว';
 }
 export const people = () => roster.value.map((p) => p.uid);
+const lum = (c: readonly number[]) => {
+  const [r = 0, g = 0, b = 0] = c.map((v) => (v <= 10 ? v / 3294 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const chips = new Map<string, { background: string; color: string }>();
+/**
+ * The colours of a label or a board with text on it. A person may pick any colour, so the text is dark where dark reads
+ * at 4.5:1; anywhere else it is white and the colour is deepened until white does.
+ */
+export const chipStyle = (color: string) => {
+  let s = chips.get(color);
+  if (!s) {
+    const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color)?.[1];
+    s = { background: color, color: '#fff' };
+    if (hex) {
+      const full = hex.length === 3 ? hex.replace(/./g, '$&$&') : hex;
+      let rgb = [0, 2, 4].map((i) => Number.parseInt(full.slice(i, i + 2), 16));
+      const dark = [30, 33, 54];
+      if ((lum(rgb) + 0.05) / (lum(dark) + 0.05) >= 4.5) s.color = '#1e2136';
+      else {
+        while (1.05 / (lum(rgb) + 0.05) < 4.5) rgb = rgb.map((v) => v * 0.96);
+        s.background = `rgb(${rgb.map(Math.round).join(' ')})`;
+      }
+    }
+    chips.set(color, s);
+  }
+  return s;
+};
 export const whoColor = (uid: string) => {
   let h = 0;
   for (const c of uid) h = (h * 31 + c.charCodeAt(0)) >>> 0;

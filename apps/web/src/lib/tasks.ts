@@ -21,7 +21,11 @@ import type {
   TkNotice,
   TkNoticeKind,
 } from '@tangwong/protocol';
+import { TK_MAX_ITEMS } from '@tangwong/protocol';
 import type { TaskInbox } from './task-inbox';
+
+/** Characters of checklist text in one message: well under what the server takes (MAX_SPACE_MESSAGE_BYTES), escapes included. */
+const ITEMS_PER_MESSAGE = 7000;
 
 /** What a card copy takes along (`tk.card.copy` with). */
 export type TkCopyWith = Partial<Record<'desc' | 'checks' | 'labels' | 'who' | 'dates' | 'files' | 'cover', boolean>>;
@@ -225,7 +229,7 @@ export class TaskStore {
         const first = byPos(msg.checks)[0];
         if (waiting && first) {
           this.pendingItems.delete(msg.card);
-          for (const text of waiting) this.send({ t: 'tk.item.add', check: first.id, text });
+          this.sendItems(first.id, waiting);
         }
         this.detail.value = {
           card: msg.card,
@@ -349,6 +353,10 @@ export class TaskStore {
   sortList(id: number, by: 'title' | 'due', dir?: 1 | -1) {
     this.send({ t: 'tk.list.sort', id, by, ...(dir ? { dir } : {}) });
   }
+  /** Every card of a list at once: to another list of the board, or (with no `to`) to the archive. */
+  clearList(id: number, to?: number) {
+    this.send({ t: 'tk.list.clear', id, ...(to === undefined ? {} : { to }) });
+  }
   /** Request the board and its starting columns together. Retain the names for older Workers. */
   addBoard(
     name: string,
@@ -401,12 +409,24 @@ export class TaskStore {
   }
   /** Add checklist items: the card's one checklist is made first when there is none. */
   addItems(card: number, texts: string[], check?: number) {
-    if (check) {
-      for (const text of texts) this.send({ t: 'tk.item.add', check, text });
-      return;
-    }
+    if (check) return this.sendItems(check, texts);
     this.pendingItems.set(card, [...(this.pendingItems.get(card) ?? []), ...texts]);
     this.send({ t: 'tk.check.add', card, title: 'เช็กลิสต์' });
+  }
+  /** Lines pasted together go in as few messages as fit: one message a line is faster than the server lets through. */
+  private sendItems(check: number, texts: string[]) {
+    const groups: string[][] = [];
+    let room = 0;
+    for (const text of texts) {
+      if (room < text.length || groups.at(-1)!.length >= TK_MAX_ITEMS) {
+        groups.push([]);
+        room = ITEMS_PER_MESSAGE;
+      }
+      groups.at(-1)!.push(text);
+      room -= text.length + 4;
+    }
+    for (const [text, ...more] of groups)
+      this.send({ t: 'tk.item.add', check, text, ...(more.length ? { more } : {}) });
   }
   addComment(card: number, text: string, att?: string[]) {
     this.send({ t: 'tk.com.add', card, text, ...(att?.length ? { att } : {}) });
