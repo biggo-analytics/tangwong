@@ -94,6 +94,16 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
+/* a touch screen: the joystick stands in this corner, and there are no keys or wheel to explain */
+@media (hover: none) and (pointer: coarse) {
+  .office-nav {
+    left: 140px;
+    bottom: calc(var(--panel-bottom) + 6px);
+  }
+  .office-nav span {
+    display: none;
+  }
+}
 @container stage (max-width: 740px) {
   .office-nav span {
     display: none;
