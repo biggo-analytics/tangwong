@@ -84,12 +84,15 @@ export interface PushPayload {
   live?: true;
   /** A call or knock that is still waiting: it stays on a desktop's screen, and Android rings it louder. */
   wait?: true;
+  /** The call was answered on another device: take the ringing notification away. */
+  done?: true;
   /** A title without any name, for the carrier that reads titles (Google, for the Android app). */
   safeTitle?: string;
 }
 
 /** What one person wants of another right now. */
-export type CallWhat = 'talk' | 'poke' | 'knock' | 'room-knock' | 'meet-knock' | 'missed' | 'game' | 'group';
+export type CallWhat =
+  'talk' | 'poke' | 'knock' | 'room-knock' | 'meet-knock' | 'missed' | 'answered' | 'game' | 'group';
 
 const CALL_TEXT: Record<CallWhat, (name: string, house: string, clock: string) => [string, string]> = {
   talk: (n, h) => [`${n} · โทรหาคุณ`, `ชวนคุยส่วนตัว ที่ ${h} แตะเพื่อรับสาย`],
@@ -98,6 +101,7 @@ const CALL_TEXT: Record<CallWhat, (name: string, house: string, clock: string) =
   'room-knock': (n) => [`${n} · เคาะประตู`, 'รออยู่หน้าห้องของคุณ รอคุณเปิดให้'],
   'meet-knock': (n) => [`${n} · เคาะประตู`, 'รออยู่หน้าห้องประชุม รอคุณเปิดให้'],
   missed: (n, h, at) => [`สายที่ไม่ได้รับจาก${n}`, `โทรหาคุณเมื่อ ${at} แตะเพื่อกลับไปที่ ${h}`],
+  answered: (n, h) => [`ตอบสายของ ${n} แล้ว`, `ที่ ${h}`],
   game: (n, h) => [`${n} · ชวนเล่นเกม`, `แตะเพื่อตอบคำชวนที่ ${h}`],
   group: (n, h) => [`${n} · ชวนคุยกลุ่ม`, `แตะเพื่อตอบคำชวนที่ ${h}`],
 };
@@ -108,6 +112,6 @@ export const callText = (what: CallWhat, name: string, house: string, clock: str
 
 const invite = (what: CallWhat) => what === 'game' || what === 'group';
 /** Still waiting for an answer. */
-export const callWaits = (what: CallWhat) => !invite(what) && what !== 'missed';
+export const callWaits = (what: CallWhat) => !invite(what) && what !== 'missed' && what !== 'answered';
 /** One person's calls (`c`) or invitations (`i`): the end of the notification tag, so a newer one replaces it. */
 export const callKey = (what: CallWhat, uid: string) => `${invite(what) ? 'i' : 'c'}:${uid}`;
