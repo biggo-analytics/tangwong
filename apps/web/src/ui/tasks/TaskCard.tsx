@@ -417,7 +417,7 @@ export function TaskCard({ b, k }: { b: Board; k: Card }) {
             <div class="tk-where">
               {k.tpl ? (
                 <>
-                  <Icon name="cards" /> เทมเพลตการ์ด ใช้สร้างการ์ดใหม่ที่ท้ายคอลัมน์
+                  <Icon name="cards" /> <span class="tk-istpl">เทมเพลตการ์ด ใช้สร้างการ์ดใหม่ที่ท้ายคอลัมน์</span>
                 </>
               ) : (
                 <>
