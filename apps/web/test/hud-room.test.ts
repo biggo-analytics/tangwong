@@ -39,6 +39,22 @@ describe('what the HUD covers', () => {
     expect(hudInsets(canvasEl)).toEqual({ top: 0, bottom: 66, left: 0, right: 0 });
     world.remove();
   });
+
+  it('finds the catalog panel outside the box that holds the canvas', () => {
+    const world = document.createElement('div');
+    const canvasEl = document.createElement('canvas');
+    const panel = document.createElement('aside');
+    panel.className = 'decor cat';
+    world.append(canvasEl);
+    canvasEl.getBoundingClientRect = () => box(0, 0, 1000, 800) as DOMRect;
+    panel.getBoundingClientRect = () => box(540, 12, 450, 776) as DOMRect;
+    document.body.append(world, panel);
+    expect(hudInsets(canvasEl, true).right).toBe(460);
+    // a camera that still follows us (the panel is up a moment before decorating starts) is left alone
+    expect(hudInsets(canvasEl).right).toBe(0);
+    world.remove();
+    panel.remove();
+  });
 });
 
 describe('where the camera may go', () => {
@@ -66,5 +82,17 @@ describe('where the camera may go', () => {
   it('puts a point in the middle of what is left uncovered', () => {
     expect(centredOn(500, 400, 100, 60)).toBe(280);
     expect(500 - 280).toBe(100 + (400 - 160) / 2);
+  });
+});
+
+describe('a panel on the right side (the decorating catalog)', () => {
+  const wide = box(0, 0, 1000, 800);
+  const view = { width: 1000, height: 800 };
+  it('lets the camera go past the map by the width of the panel', () => {
+    expect(coveredBy(wide, [], [], NO_INSETS, view, [box(540, 12, 450, 776)]).right).toBe(460);
+  });
+  it('ignores a panel that is not on the right: a bottom sheet, a hidden one', () => {
+    expect(coveredBy(wide, [], [], NO_INSETS, view, [box(8, 400, 984, 392)]).right).toBe(0);
+    expect(coveredBy(wide, [], [], NO_INSETS, view, [box(540, 0, 0, 0)]).right).toBe(0);
   });
 });

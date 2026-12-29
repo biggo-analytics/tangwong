@@ -15,12 +15,14 @@ async function tilePt(cv: Locator, tx: number, ty: number) {
 /** Pan the free camera (arrow keys) until a map tile sits well inside the canvas, clear of the side panel. */
 async function panTo(page: Page, cv: Locator, tx: number, ty: number) {
   const box = (await cv.boundingBox())!;
+  // the build panel and the decorating catalog differ in width: stay left of whichever is open
+  const side = (await page.locator('aside.decor').boundingBox())!;
   for (let i = 0; i < 40; i++) {
     const p = await tilePt(cv, tx, ty);
     const key =
       p.x < box.x + 120
         ? 'ArrowLeft'
-        : p.x > box.x + box.width - 420
+        : p.x > side.x - 100
           ? 'ArrowRight'
           : p.y < box.y + 90
             ? 'ArrowUp'
