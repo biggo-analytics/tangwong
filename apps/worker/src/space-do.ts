@@ -61,6 +61,7 @@ import {
   checkLand,
   DECOR_UNDO_MS,
   DEFAULT_LOOK,
+  DEFAULT_STARTER,
   DESK_MAX_ITEMS,
   DESK_NOTE_MAX,
   DESK_NOTES_PER_PERSON,
@@ -260,11 +261,13 @@ import {
   type SpaceServerMsg,
   type StandupPreview,
   type StandupReviewRequest,
+  type Starter,
   type Stroke,
   settleFight,
   sharedRects,
   sharedWall,
   spawnOf,
+  starterPlan,
   TAB_ID_RE,
   TALK_GAP_MS,
   type TableConf,
@@ -829,8 +832,6 @@ const PUSH_TTL_TEST_S = 120;
  * chat with history, WebRTC signalling, bulletin board, schedule with RSVPs, whiteboard and table summaries.
  * Event-driven only, so it hibernates when idle.
  */
-/** The ready-made plan a new map v2 house starts with, placed as if its owner had placed it (ADR 0046). */
-const NEW_HOUSE_PLAN = 'compact-c';
 /** The one house and plan of the one-off replace (autoReplan), and the kv flag that says it ran. */
 const REPLAN_HOUSE = 'ki9fxplvqa';
 const REPLAN_PLAN = 'compact-c';
@@ -1279,8 +1280,8 @@ export class SpaceDO extends DurableObject<Env> {
     owner: EntryProfile;
     /** Only 'v1' means something (the test seam above); a house gets the newest map otherwise. */
     map?: MapVersion;
-    /** Test seam (E2E_OLD_MAP, see index.ts): start with the office wing, as map v2 houses did before ADR 0046. */
-    plan?: 'office-wing';
+    /** The ready-made plan the house starts with (ADR 0046); left out: DEFAULT_STARTER. Map v1 houses have none. */
+    starter?: Starter;
   }): Promise<HouseView | null> {
     if (this.house()) return null;
     const managed = this.env.PLAN_ENROLLMENT === 'new';
@@ -1298,9 +1299,9 @@ export class SpaceDO extends DurableObject<Env> {
         JSON.stringify(p.owner.look),
         house.created,
       );
-      // a new map v2 house starts with a plan already placed, as if its owner had placed it
+      // a new map v2 house starts with the plan its owner chose, already placed, as if they had placed it
       if (this.mapVer() === 'v2')
-        this.insertPlan(planById(p.plan ?? NEW_HOUSE_PLAN, 'v2')!, this.layout(), p.owner.uid, house.created);
+        this.insertPlan(starterPlan(p.starter ?? DEFAULT_STARTER), this.layout(), p.owner.uid, house.created);
     });
     await this.touch(house.created, house);
     const result = await this.enter(p.owner);

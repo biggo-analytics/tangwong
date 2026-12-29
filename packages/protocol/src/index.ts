@@ -90,6 +90,7 @@ export * from './prefab';
 export * from './push';
 export * from './roles';
 export * from './sfu';
+export * from './starter';
 export type * from './team';
 export * from './under-house';
 export * from './wire';

@@ -873,7 +873,7 @@ export interface Plan {
   map?: MapVersion;
   /** The floor style of the plan's corridors (absent: 0, the first floor style). */
   floor?: number;
-  /** Where new arrivals stand once the plan's office is placed (map px; absent: WING_SPAWN, the office wing's). */
+  /** Where new arrivals stand once the plan's office is placed (map px; every map v2 plan has one: its entrance). */
   spawn?: { x: number; y: number };
   /**
    * Map v2: the plan joins the under-house into one building with it (the house's layout gets `fuse`, see FUSED_RECT): the lawn, yard,
@@ -941,6 +941,8 @@ export const PLANS: readonly Plan[] = [
     map: 'v2',
     name: 'ผังออฟฟิศทั้งชุด',
     sub: 'ด้านบนมีห้องประชุมและออฟฟิศ 8 ที่นั่ง ซ้ายเป็นแพนทรี ขวาเป็นห้องน้ำ ล้อมด้วยห้องส่วนตัว 8 ห้อง ใต้ถุนอยู่ล่างสุด',
+    // the junction of the corridor between the meeting room and the office and the one on the house's top edge
+    spawn: { x: 336, y: -24 },
     land: [
       { x: 0, y: -4, w: 37, h: 4 },
       { x: 0, y: -18, w: 37, h: 14 },
@@ -980,13 +982,15 @@ export const PLANS: readonly Plan[] = [
       { prefab: 'private-work', x: 41, y: -18, name: 'ห้องส่วนตัว 8', doors: NORTH_DOOR, without: ['window-wood'] },
     ],
   },
-  // MOCKUP (not for merge): compact idea ก. One block north of the house, 46 wide, 4 levels of rooms side by side. One
-  // central lane (x 20..22) runs from the spawn up through two 4-deep cross corridors (2 rows of tall face + 2 to walk).
+  // Compact idea ก. One block north of the house, 46 wide, 4 levels of rooms side by side. One central lane (x 20..22) runs
+  // from the spawn up through two 4-deep cross corridors (2 rows of tall face + 2 to walk).
   {
     id: 'compact-a',
     map: 'v2',
     name: 'ผังกระชับ ก',
     sub: 'ห้องเรียงชิดกันเป็นแถว มีทางเดินกลางเส้นเดียว',
+    // the foot of the central lane, on the house-edge walkway
+    spawn: { x: 336, y: -24 },
     land: [{ x: -2, y: -60, w: 46, h: 60 }],
     corridors: [
       // the house-edge walkway (the spawn), the central lane, and the two cross corridors
@@ -1014,14 +1018,15 @@ export const PLANS: readonly Plan[] = [
       { prefab: 'private-work', x: 22, y: -60, name: 'ห้องส่วนตัว 8' },
     ],
   },
-  // MOCKUP (not for merge): compact idea ข. Rooms touch and the public ones have doors straight through the shared
-  // walls; no painted corridor at all (the rows are 4 apart: 2 of tall face + 2 of bare land to walk on, and a strip
-  // of bare land on the east joins them).
+  // Compact idea ข. Rooms touch and the public ones have doors straight through the shared walls; no painted corridor at
+  // all (the rows are 4 apart: 2 of tall face + 2 of bare land to walk on, and a strip of bare land on the east joins them).
   {
     id: 'compact-b',
     map: 'v2',
     name: 'ผังกระชับ ข',
     sub: 'ห้องติดกันเปิดประตูถึงกันได้ ไม่มีทางเดินปู',
+    // on the bare land between the house and the first row of rooms, between the two doors of the office and the meeting room
+    spawn: { x: 336, y: -24 },
     land: [{ x: 0, y: -60, w: 48, h: 60 }],
     corridors: [],
     rooms: [
@@ -1189,21 +1194,34 @@ export const planById = (id: string, map: MapVersion = 'v1'): Plan | undefined =
 export const plansOf = (map: MapVersion): Plan[] => PLANS.filter((p) => (p.map ?? 'v1') === map);
 /** Where new arrivals stand in a map v2 house that has the office wing (the junction of the spawn corridor and the top-edge corridor). */
 export const WING_SPAWN = { x: 336, y: -24 } as const;
-/** The v2 plan whose office a house has (the office wing's first; a plan with its own spawn after it), if any. */
+/**
+ * The v2 plan whose office a house has (the first in PLANS order with its office standing), if any. Plans that share that office
+ * (the wing and the two compact ones) are told apart by how many of their rooms stand.
+ */
 function wingPlanOf(layout: Pick<Layout, 'map' | 'rooms'>): Plan | undefined {
   if (mapOf(layout.map) !== 'v2') return undefined;
-  return plansOf('v2').find((p) => {
-    if (p.id !== 'office-wing' && !p.spawn) return false;
-    const office = planRoom(p.rooms[0]!)!.rect;
-    return layout.rooms.some((r) => r.x === office.x && r.y === office.y && r.w === office.w && r.h === office.h);
+  const stands = (r: PlanRoom) => {
+    const q = planRoom(r)!.rect;
+    return layout.rooms.some((x) => x.x === q.x && x.y === q.y && x.w === q.w && x.h === q.h);
+  };
+  const plans = plansOf('v2').filter((p) => p.spawn);
+  const first = plans.find((p) => stands(p.rooms[0]!));
+  if (!first) return undefined;
+  const office = planRoom(first.rooms[0]!)!.rect;
+  const same = plans.filter((p) => {
+    const q = planRoom(p.rooms[0]!)!.rect;
+    return q.x === office.x && q.y === office.y && q.w === office.w && q.h === office.h;
   });
+  let best = first;
+  for (const p of same) if (p.rooms.filter(stands).length > best.rooms.filter(stands).length) best = p;
+  return best;
 }
-/** Is the office wing of a v2 house placed (its office stands where the plan puts it)? Any other house: false. */
+/** Is a plan with an entrance of a v2 house placed (its office stands where the plan puts it)? Any other house: false. */
 export const hasWing = (layout: Pick<Layout, 'map' | 'rooms'>): boolean => !!wingPlanOf(layout);
-/** Where a new arrival of this house stands: the wing's junction when the wing is placed, else the map's own spawn. */
+/** Where a new arrival of this house stands: the entrance of the plan whose office is placed, else the map's own spawn. */
 export const spawnOf = (layout: Pick<Layout, 'map' | 'rooms'>): { x: number; y: number } => {
   const plan = wingPlanOf(layout);
-  return plan ? { ...(plan.spawn ?? WING_SPAWN) } : { ...MAP_SPAWN[mapOf(layout.map)] };
+  return plan ? { ...plan.spawn! } : { ...MAP_SPAWN[mapOf(layout.map)] };
 };
 
 /** One plan room made concrete: its template, footprint, name, doors, walls and furniture at their map positions. */

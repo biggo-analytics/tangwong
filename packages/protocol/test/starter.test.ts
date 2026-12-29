@@ -1,0 +1,111 @@
+import * as v from 'valibot';
+import { describe, expect, it } from 'vitest';
+import {
+  checkPlan,
+  DEFAULT_STARTER,
+  derive,
+  EMPTY_LAYOUT,
+  type Layout,
+  MAX_DECOR,
+  planById,
+  planRoom,
+  planSeats,
+  planSize,
+  plansOf,
+  STARTERS,
+  StarterSchema,
+  spawnOf,
+  starterPlan,
+  TILE,
+} from '../src';
+
+const bare: Layout = { ...EMPTY_LAYOUT, map: 'v2' };
+/** The house once the plan is placed on a bare map (the plan's own land, corridors, rooms with their doors). */
+const placed = (id: (typeof STARTERS)[number]): Layout => {
+  const plan = starterPlan(id);
+  const rooms = plan.rooms.map((r) => planRoom(r)!);
+  let n = 0;
+  return {
+    ...bare,
+    ...(plan.fuse ? { fuse: true } : {}),
+    land: plan.land.map((r) => ({ id: ++n, ...r })),
+    corridors: plan.corridors.map((r) => ({ id: ++n, floor: plan.floor ?? 0, ...r })),
+    rooms: rooms.map((q) => ({ id: ++n, name: q.name, ...q.rect, floor: q.p.floor, wall: q.p.wall })),
+    doors: rooms.flatMap((q) => q.doors.map((d) => ({ id: ++n, ...d }))),
+  };
+};
+
+describe('the plans a new house can start with', () => {
+  it('are map v2 plans, each with its own entrance, and the default is the first', () => {
+    expect(STARTERS[0]).toBe(DEFAULT_STARTER);
+    expect(new Set(STARTERS).size).toBe(STARTERS.length);
+    for (const id of STARTERS) {
+      const plan = planById(id, 'v2');
+      expect(plan, id).toBeDefined();
+      expect(starterPlan(id)).toBe(plan);
+      expect(plan!.spawn, id).toBeDefined();
+    }
+    expect(plansOf('v2').every((p) => !!p.spawn)).toBe(true);
+  });
+
+  it('are accepted by the request schema, and nothing else is', () => {
+    for (const id of STARTERS) expect(v.is(StarterSchema, id)).toBe(true);
+    for (const bad of ['space', 'compact-z', '', null, 7]) expect(v.is(StarterSchema, bad)).toBe(false);
+  });
+
+  for (const id of STARTERS) {
+    describe(id, () => {
+      const plan = starterPlan(id);
+      const house = placed(id);
+      it('fits on a bare map, without any plan placed before it', () => {
+        expect(checkPlan(bare, [], { t: 'room.plan', plan: id }, MAX_DECOR)).toEqual({ ok: true });
+      });
+      it('brings new arrivals to its own entrance, whichever plan shares its office', () => {
+        expect(spawnOf(house)).toEqual(plan.spawn);
+      });
+      it('has an entrance on land and outside every wall, from which every room can be reached on foot', () => {
+        const d = derive(house);
+        const { x, y } = plan.spawn!;
+        expect(d.isLand(Math.floor(x / TILE), Math.floor(y / TILE))).toBe(true);
+        const solid = (tx: number, ty: number) =>
+          d.solids.some(
+            ([sx, sy, sw, sh]) =>
+              tx * TILE < sx + sw && (tx + 1) * TILE > sx && ty * TILE < sy + sh && (ty + 1) * TILE > sy,
+          );
+        expect(solid(Math.floor(x / TILE), Math.floor(y / TILE))).toBe(false);
+        // walk from the entrance over the open tiles of the land (4 directions)
+        const seen = new Set<string>();
+        const todo = [[Math.floor(x / TILE), Math.floor(y / TILE)] as const];
+        while (todo.length) {
+          const [tx, ty] = todo.pop()!;
+          const k = `${tx},${ty}`;
+          if (seen.has(k) || !d.isLand(tx, ty) || solid(tx, ty)) continue;
+          seen.add(k);
+          todo.push([tx + 1, ty], [tx - 1, ty], [tx, ty + 1], [tx, ty - 1]);
+        }
+        for (const r of house.rooms) {
+          const open = [...seen].some((k) => {
+            const [tx, ty] = k.split(',').map(Number) as [number, number];
+            return tx > r.x && tx < r.x + r.w - 1 && ty > r.y && ty < r.y + r.h - 1;
+          });
+          expect(open, `${id}: ${r.name}`).toBe(true);
+        }
+      });
+      it('has places to sit and a size the picker can tell', () => {
+        expect(planSeats(plan)).toBeGreaterThan(10);
+        const { w, h } = planSize(plan);
+        expect(w).toBeGreaterThan(20);
+        expect(h).toBeGreaterThan(20);
+      });
+    });
+  }
+
+  it('tells the plans that share an office apart by the rooms that stand, and an old house with the wing keeps its entrance', () => {
+    const wing = placed('office-wing');
+    expect(spawnOf(wing)).toEqual(starterPlan('office-wing').spawn);
+    // the wing with most of its rooms gone still has the wing's entrance (the plan that came first with that office)
+    expect(spawnOf({ ...wing, rooms: wing.rooms.slice(0, 3) })).toEqual({ x: 336, y: -24 });
+    // a house with only the office and nothing else: the first plan that has it
+    expect(spawnOf({ ...wing, rooms: wing.rooms.slice(0, 1) })).toEqual({ x: 336, y: -24 });
+  });
+});

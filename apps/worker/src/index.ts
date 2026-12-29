@@ -17,6 +17,7 @@ import {
   RoleIdSchema,
   RoleInputSchema,
   StandupReviewSchema,
+  StarterSchema,
   TAB_ID_RE,
   TableNameSchema,
   VIDEO_ID,
@@ -333,25 +334,28 @@ app.post('/api/houses', async (c) => {
   const {
     name,
     map: askedMap,
-    plan: askedPlan,
+    starter: askedStarter,
   } = await body(
     c,
-    v.object({ name: HouseNameSchema, map: v.optional(v.literal('v1')), plan: v.optional(v.literal('office-wing')) }),
+    // `starter` is the ready-made plan the house starts with; an older client leaves it out and gets the default
+    v.object({ name: HouseNameSchema, map: v.optional(v.literal('v1')), starter: v.optional(StarterSchema) }),
   );
   // the e2e pages ask by a header (a rewritten request body is ignored by WebKit), the worker tests by the body
   const map = askedMap ?? (c.req.header('x-e2e-map') === 'v1' ? ('v1' as const) : undefined);
-  const plan = askedPlan ?? (c.req.header('x-e2e-plan') === 'office-wing' ? ('office-wing' as const) : undefined);
+  const e2ePlan = c.req.header('x-e2e-plan');
+  const starter =
+    (e2ePlan && c.env.E2E_OLD_MAP === '1' && v.is(StarterSchema, e2ePlan) ? e2ePlan : undefined) ?? askedStarter;
   if (!(await directory(c.env).enabled('newHouses'))) throw fail(503, 'feature_paused');
   const id = randomId(10);
-  // `map: 'v1'` (an old-style house) and `plan` (the plan new houses started with before) are test seams: they count only on
-  // the e2e server
+  // `map: 'v1'` (an old-style house) is a test seam, and so is the e2e header's plan (the e2e pages' houses start with the office
+  // wing the specs were written for, whatever the page picked): they count only on the e2e server
   const view = await openMembership(c, id, async () => {
     const house = await space(c, id).create({
       id,
       name,
       owner: { uid: s.uid, name: s.name, look: s.look },
       ...(map && c.env.E2E_OLD_MAP === '1' ? { map } : {}),
-      ...(plan && c.env.E2E_OLD_MAP === '1' ? { plan } : {}),
+      ...(starter ? { starter } : {}),
     });
     if (!house) throw fail(409, 'id_taken');
     return house;
