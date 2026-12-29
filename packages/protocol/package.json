@@ -9,6 +9,7 @@
     "./festival": "./src/festival.ts",
     "./pack-sizes": "./src/pack-sizes.ts",
     "./layout-wasm": "./src/layout-wasm.ts",
+    "./meet-plan": "./src/meet-plan.ts",
     "./plans": "./src/plans.ts",
     "./task-logic": "./src/task-logic.ts",
     "./team": "./src/team.ts"

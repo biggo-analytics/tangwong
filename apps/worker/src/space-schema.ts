@@ -17,6 +17,7 @@ import {
   type UnderRow,
 } from '@tangwong/protocol';
 import { LEAVE_SCHEMA } from './leave-schema';
+import { MEET_PLAN_SCHEMA } from './meet-plan-schema';
 import {
   TASK_FILE_SCHEMA,
   TASK_FILECOPY_SCHEMA,
@@ -541,6 +542,8 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   'CREATE TABLE IF NOT EXISTS call_rings(caller TEXT NOT NULL, callee TEXT NOT NULL, at INTEGER NOT NULL)',
   // projects, sprints, rules, links, votes and list watching on the task boards (ADR 0050)
   taskMoreSchema,
+  // meeting rooms linked to a task board, and the plans made from what was said there (ADR 0051)
+  MEET_PLAN_SCHEMA,
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);

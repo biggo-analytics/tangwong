@@ -2103,6 +2103,8 @@ export type SpaceServerMsg =
   | { v: 1; t: 'mt.links'; links: MeetLink[]; zone?: string }
   /** A linked card moved, was renamed or went away: ask `mt.links` again. */
   | { v: 1; t: 'mt.links.stale' }
+  /** Something about this room's plans for the task board changed: ask `POST …/meet-plan` again (ADR 0051). */
+  | { v: 1; t: 'mt.plan'; zone?: string }
   | { v: 1; t: 'role'; uid: string; role: Role }
   /** The name, shared finish or festival changed. */
   | { v: 1; t: 'house'; house: HouseInfo }
