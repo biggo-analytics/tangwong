@@ -556,6 +556,9 @@ interface Peer extends PeerInfo, SocketCounters {
   hitAt?: number;
   /** What I hold (an item id, left out for bare hands); the end of my last guard (it may be ahead); shots in the gun; when it is loaded again. */
   fitem?: string;
+  /** Worn gear (h helmet, s shield) and when the running shoes run out. */
+  fgear?: string;
+  ffast?: number;
   fgUntil?: number;
   fmag?: number;
   freload?: number;
@@ -3735,6 +3738,9 @@ export class SpaceDO extends DurableObject<Env> {
       const p = ws.deserializeAttachment() as Peer;
       if (item === 'hand') delete p.fitem;
       else p.fitem = item;
+      const gear = `${(bag.left.helmet ?? 0) > 0 ? 'h' : ''}${(bag.left.shield ?? 0) > 0 ? 's' : ''}`;
+      if (gear) p.fgear = gear;
+      else delete p.fgear;
       ws.serializeAttachment(p);
     }
   }
@@ -3754,6 +3760,13 @@ export class SpaceDO extends DurableObject<Env> {
     if (!me.fon) return;
     this.saveBag(me.uid, change(this.bagOf(me.uid)));
     this.announceBag(me.uid);
+  }
+
+  /** The worn gear of a person's bag, as the peer field. */
+  private gearOf(uid: string): { fgear?: string } {
+    const left = this.bagOf(uid).left;
+    const gear = `${(left.helmet ?? 0) > 0 ? 'h' : ''}${(left.shield ?? 0) > 0 ? 's' : ''}`;
+    return gear ? { fgear: gear } : {};
   }
 
   /** Is the person standing next to a piece of the house's shop? */
@@ -3778,6 +3791,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (!me.fon) return;
     const price = fightPrice(m.item, m.at);
     if (price === null) return this.send(ws, { v: 1, t: 'fight.bag', bag: this.bagOf(me.uid), error: 'not_sold' });
+    if (this.house()?.fight?.off) return;
     if (m.at === 'stall' && !this.nearShop(me))
       return this.send(ws, { v: 1, t: 'fight.bag', bag: this.bagOf(me.uid), error: 'far' });
     const house = this.house();
@@ -3864,10 +3878,15 @@ export class SpaceDO extends DurableObject<Env> {
     if (me.freload && now < me.freload) return;
     me.hitAt = now;
     if (item.kind === 'use') {
-      // a potion: power back, once
-      const cur = settleFight(me.fs ?? freshFight(), now);
-      if (cur.hp >= FIGHT_HP) return;
-      me.fs = { ...cur, hp: Math.min(FIGHT_HP, cur.hp + (item.heal ?? 0)) };
+      if (item.boost) {
+        // running shoes: a faster run for a while, timed here
+        me.ffast = now + item.boost;
+      } else {
+        // a potion: power back, once
+        const cur = settleFight(me.fs ?? freshFight(), now);
+        if (cur.hp >= FIGHT_HP) return;
+        me.fs = { ...cur, hp: Math.min(FIGHT_HP, cur.hp + (item.heal ?? 0)) };
+      }
       ws.serializeAttachment(me);
       this.saveBag(me.uid, bagUse(bag, id));
       this.announceBag(me.uid);
@@ -8218,6 +8237,7 @@ export class SpaceDO extends DurableObject<Env> {
       ...(dndUntil ? { dnd: dndUntil } : {}),
       ...(this.kv(`fight:${uid}`) ? { fon: true } : {}),
       ...(this.kv(`fight:${uid}`) && heldItem(this.bagOf(uid)) !== 'hand' ? { fitem: heldItem(this.bagOf(uid)) } : {}),
+      ...(this.kv(`fight:${uid}`) ? this.gearOf(uid) : {}),
       win: Date.now(),
       count: 0,
       rwin: Date.now(),
@@ -11471,7 +11491,16 @@ const fighterOf = (p: Peer, now: number) => {
   const until = p.fgUntil ?? 0;
   const guard = Math.max(0, until - now);
   const rest = guard ? 0 : Math.max(0, until + FIGHT_GUARD_REST_MS - now);
-  return { ...view, ...(p.fitem ? { item: p.fitem } : {}), ...(guard ? { guard } : {}), ...(rest ? { rest } : {}) };
+  const fast = Math.max(0, (p.ffast ?? 0) - now);
+  return {
+    ...view,
+    ...(p.fitem ? { item: p.fitem } : {}),
+    ...(guard ? { guard } : {}),
+    ...(rest ? { rest } : {}),
+    ...(p.fgear?.includes('h') ? { hat: 1 as const } : {}),
+    ...(p.fgear?.includes('s') ? { shd: 1 as const } : {}),
+    ...(fast ? { fast } : {}),
+  };
 };
 
 function info(p: Peer): PeerInfo {
@@ -11497,6 +11526,8 @@ function info(p: Peer): PeerInfo {
     fs: _fs,
     hitAt: _hit,
     fitem: _fitem,
+    fgear: _fgear,
+    ffast: _ffast,
     fgUntil: _fgu,
     fmag: _fmag,
     freload: _frl,

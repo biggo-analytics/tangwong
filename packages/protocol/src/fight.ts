@@ -158,6 +158,10 @@ export interface FightView {
   item?: string;
   guard?: number;
   rest?: number;
+  /** A helmet and a shield worn (1), and how long the running shoes still last (ms). */
+  hat?: 1;
+  shd?: 1;
+  fast?: number;
 }
 
 export function fightView(s: FightState, now: number): FightView {

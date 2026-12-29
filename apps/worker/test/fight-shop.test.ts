@@ -143,6 +143,20 @@ describe('fight shop', { timeout: 30_000 }, () => {
     expect(w.ca.msgs.filter((m) => m.t === 'fight.peer' && m.sid === w.sb && m.fighter?.guard).length).toBe(0);
   });
 
+  it('worn gear and running shoes show on the person for everybody', async () => {
+    const w = await pair();
+    await buy(w.ca, 'helmet');
+    expect(await w.cb.next('fight.peer', (m) => m.sid === w.sa && m.fighter?.hat === 1)).toBeTruthy();
+    await buy(w.ca, 'speed');
+    w.ca.send({ t: 'fight.hit' });
+    const peer = await w.cb.next('fight.peer', (m) => m.sid === w.sa && (m.fighter?.fast ?? 0) > 9000);
+    expect(peer).toBeTruthy();
+    // the shoes are used up: the bag has none left
+    await sleep(150);
+    const last = bags(w.ca).at(-1);
+    expect(last?.t === 'fight.bag' && (last.bag.left.speed ?? 0)).toBe(0);
+  });
+
   it('a helmet takes a fifth off and wears out with the hits', async () => {
     const w = await pair();
     const { x, y } = HOME;

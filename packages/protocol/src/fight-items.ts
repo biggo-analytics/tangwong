@@ -24,7 +24,8 @@ export type FightItemId =
   | 'gun'
   | 'helmet'
   | 'shield'
-  | 'potion';
+  | 'potion'
+  | 'speed';
 
 /** hand: bare fists; near: hits what is in front; far: flies along the way it faces; worn: put on by itself; use: used up. */
 export type FightItemKind = 'hand' | 'near' | 'far' | 'worn' | 'use';
@@ -54,6 +55,8 @@ export interface FightItem {
   mag?: number;
   /** Power given back (potion). */
   heal?: number;
+  /** How long (ms) it makes the person run faster (running shoes). */
+  boost?: number;
 }
 
 const A = Math.PI / 180;
@@ -156,7 +159,24 @@ export const FIGHT_ITEMS: Record<FightItemId, FightItem> = {
     uses: 1,
     heal: 30,
   },
+  speed: {
+    id: 'speed',
+    th: 'รองเท้าวิ่งเร็ว',
+    kind: 'use',
+    cat: 'use',
+    price: 100,
+    dmg: 0,
+    range: 0,
+    arc: 0,
+    gapMs: 800,
+    uses: 1,
+    boost: 10_000,
+  },
 };
+
+/** Running shoes: how long they last and how much faster the person runs. */
+export const FIGHT_BOOST_MS = 10_000;
+export const FIGHT_BOOST_X = 1.5;
 
 export const FIGHT_ITEM_IDS = Object.keys(FIGHT_ITEMS) as FightItemId[];
 export const isFightItem = (id: unknown): id is FightItemId => typeof id === 'string' && id in FIGHT_ITEMS;
