@@ -186,3 +186,18 @@ Median reference time divided by the new time, including adapters. Both runs use
 | Dashboard including SQLite, 1, 24 and 168 hours        |                                                             1.34×, 1.55×, 1.63× |                                                             0.89×, 1.54×, 1.62× |
 
 Booking insertion was close to even on the larger lists. The one-hour dashboard varied and rose from 0.246 to 0.275 ms in the second run. The door toggle on a floor with 40 walls and 20 doors fell from 0.961 to 0.009 ms. Loopback HTTP and Paxa inference varied across three measured pairs per input. In the second run the 1-second clip increased from 100.7 to 104.0 ms while the 10-second clip decreased from 791.2 to 736.8 ms. Synthetic clip equality checks cannot establish real-world transcription accuracy.
+
+## Measured on 30 December 2026 and left in TypeScript
+
+This pass looked for hot TypeScript that would still gain from Rust. It profiled the Worker in local workerd with eight people in a house, a chess and a Makruk table with hard bots, and the map in headless Chromium. Nothing was moved: what is left either waits for SQLite, JSON and sockets, or is too small to pay for the crossing into Wasm.
+
+| Candidate                                      | Measured              | Why it stays                                                                                           |
+| ---------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------ |
+| A step that seven others see                   | 0.077 ms              | Sending to the sockets takes 40%. Limits, recipients and frames are already in Rust                    |
+| A tab that comes back to the house             | 4.5 ms                | SQLite takes about 30%, then the session check, the furniture list and JSON                            |
+| A chat line to the whole house                 | 0.46 ms               | SQLite takes 28% and sending 22%. Schema validation takes 9%                                           |
+| Applying a chess or Makruk move                | about 0.06 ms a state | 3.9% and 2.7% of the time of the tables. Telling the house takes 33%, and the bots are already in Rust |
+| Moving everybody on the map                    | 1.9–5.5 ms per second | The browser spends 53–92 ms per second on compositing and drawing                                      |
+| The shape of a walking person in the 3D office | 16.1 µs               | Eight walking people take 0.13 ms of a frame                                                           |
+
+The Worker figures come from 75 to 490 profiler samples a scene, so read them as rough shares. Thai checkers and Dummy tables, WebKit and Firefox were not profiled. The savings of this pass came from doing less work: see the [performance notes](performance.md) (Thai).

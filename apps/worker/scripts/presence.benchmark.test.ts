@@ -1,7 +1,7 @@
 import { STALE_MS } from '@tangwong/protocol';
 import { it } from 'vitest';
 import { emptyMeetings, staleTabs } from '../src/presence-rust';
-import { addSpan, addSpans } from '../src/usage';
+import { type Days, sumUsage } from '../src/usage';
 import { compare } from './compare';
 
 it('compares the complete tab sweep including identifier mapping and owned results', () => {
@@ -50,14 +50,16 @@ it('measures the lock sweep with one existing snapshot including room indexing',
   }
 });
 
-it('measures tab flushes including all writes to a counting sink, excluding SQLite latency', () => {
+it('measures adding up the open tabs of a house by person and day, without the SQLite writes', () => {
   const now = Date.UTC(2026, 11, 23, 17, 0, 15);
-  let seconds = 0;
-  const sql = {
-    exec(_query: string, _uid: string, _day: number, _key: string, value: number) {
-      seconds += value;
-    },
-  } as unknown as SqlStorage;
+  const day = 86_400_000;
+  const midnight = Date.UTC(2026, 11, 23, 17);
+  const checksum = ({ people, media }: ReturnType<typeof sumUsage>) => {
+    let seconds = media.micSec + media.camSec + media.shareSec;
+    for (const days of people.values())
+      for (const values of days.values()) for (const n of Object.values(values)) seconds += n;
+    return seconds;
+  };
   for (const n of [1, 10, 50]) {
     const tabs = Array.from({ length: n }, (_, i) => ({
       from: now - 1000 * (i + 1) - 500,
@@ -69,21 +71,26 @@ it('measures tab flushes including all writes to a counting sink, excluding SQLi
       `usage flush, ${n} connections`,
       Math.floor(24000 / n),
       () => {
-        seconds = 0;
+        const people = new Map<string, Days>();
+        const media = { micSec: 0, camSec: 0, shareSec: 0 };
         for (const { uid, from, keys, flags } of tabs) {
-          addSpan(sql, uid, from, now, keys);
+          const days: Days = people.get(uid) ?? new Map();
+          people.set(uid, days);
+          for (let at = from < midnight ? midnight - day : midnight; at < now; at += day) {
+            const part = Math.round((Math.min(now, at + day) - Math.max(from, at)) / 1000);
+            if (!part) continue;
+            const values = days.get(at) ?? {};
+            for (const key of keys) values[key] = (values[key] ?? 0) + part;
+            days.set(at, values);
+          }
           const sec = Math.round((now - from) / 1000);
-          if (flags & 1) seconds += sec;
-          if (flags & 2) seconds += sec;
-          if (flags & 4) seconds += sec;
+          if (flags & 1) media.micSec += sec;
+          if (flags & 2) media.camSec += sec;
+          if (flags & 4) media.shareSec += sec;
         }
-        return seconds;
+        return checksum({ people, media });
       },
-      () => {
-        seconds = 0;
-        const media = addSpans(sql, tabs, now);
-        return seconds + media.micSec + media.camSec + media.shareSec;
-      },
+      () => checksum(sumUsage(tabs, now)),
     );
   }
 });

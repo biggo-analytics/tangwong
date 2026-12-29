@@ -1,5 +1,5 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
-import { PUSH_MUTE, type PushInfo, type SpaceServerMsg } from '@tangwong/protocol';
+import { PUSH_MUTE, type PushInfo, type PushPayload, type SpaceServerMsg } from '@tangwong/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fromB64url } from '../src/auth';
 import { PUSH_GAP_MS, pushCategory, sendPush, vapid } from '../src/push';
@@ -93,6 +93,28 @@ describe('Web Push: what gets pushed', () => {
     await sleep(100);
     expect(calls).toEqual([]);
     expect(await rows(house.id, 'SELECT * FROM push_batch')).toEqual([]);
+  });
+
+  it('sends whatever a handler queued once it is done, with no alarm and in one go', async () => {
+    const { b, house } = await houseOfTwo();
+    const calls = fakePushService();
+    const sub = await subscriberKeys();
+    await subscribe(house.id, b.cookie, sub);
+    await runInDurableObject(stub(house.id), (o: SpaceDO, state) => {
+      const host = o as unknown as {
+        queuePush(uids: string[], actor: string, payload: PushPayload, ttl: number): void;
+        flushPush(): void;
+      };
+      const flush = vi.spyOn(host, 'flushPush');
+      const payload: PushPayload = { v: 1, title: 'บ้าน', body: 'งานใหม่', tag: `${house.id}:tk:1`, url: '/' };
+      host.queuePush([b.uid], '', payload, 60);
+      host.queuePush([b.uid], '', { ...payload, tag: `${house.id}:tk:2` }, 60);
+      expect(flush).not.toHaveBeenCalled();
+      expect(state.storage.sql.exec('SELECT 1 FROM push_out').toArray()).toHaveLength(2);
+      return Promise.resolve().then(() => expect(flush).toHaveBeenCalledTimes(1));
+    });
+    await waitFor(() => forSub(calls, sub).length === 2);
+    expect(await rows(house.id, 'SELECT * FROM push_out')).toEqual([]);
   });
 
   it('batches: one push per sender per window, then one more that counts the rest; coming back clears it', async () => {

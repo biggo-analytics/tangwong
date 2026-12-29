@@ -153,6 +153,19 @@ import { FrameBudget } from './frame-budget';
 import { nearestGrid, nearestRadial } from './free-spot';
 import { capWanted, hearsByPlace, throwIsMine, voiceCircles, voiceGain } from './hearing';
 import { cameraAt, centredOn, hudInsets, NO_INSETS } from './hud-room';
+import {
+  BODY_DOWN,
+  BODY_UP,
+  BODY_X,
+  doorInView,
+  lightInView,
+  personInView,
+  poseStep,
+  TAG_DOWN,
+  TAG_UP,
+  TAG_X,
+  type View,
+} from './idle-view';
 import { aimedAwayFromMap } from './input-target';
 import { floorStyle, litAreas, loadRooms, outlineOf, type PlotArt, paintOpening, paintPlots } from './layout';
 import { canWalk, drawLevel, isLevel, type Level, levelAction, levelBounds, levelZone } from './levels';
@@ -226,9 +239,6 @@ const IDLE_MAX_GAP_MS = 400;
 const IDLE_SETTLE_MS = 3000;
 /** A piece whose size is not in its item (a table set, a tree) is skipped only when this far from the view. */
 const CULL_BIG = 400;
-/** How far a person's drawing reaches from their feet: sideways, and up (a carried piece rides over the head). */
-const CULL_BODY_X = 48;
-const CULL_BODY_UP = 90;
 /** A browser driven by a test (Playwright sets navigator.webdriver): the only reader of the costly test hooks (see markDecorScreen). */
 const AUTOMATED = typeof navigator !== 'undefined' && navigator.webdriver === true;
 const ZOOM_MIN = 1;
@@ -1029,8 +1039,10 @@ export class World {
   private paintedLast = false;
   private lastPaint = 0;
   /** The map rectangle painted last (map px), whether the camera was still gliding then, and the idle bookkeeping (see idleDue). */
-  private view = { x0: 0, y0: 0, x1: 0, y1: 0 };
+  private view: View = { x0: 0, y0: 0, x1: 0, y1: 0 };
   private camBusy = true;
+  /** The dog in the picture painted last hops, eats or trots after someone. */
+  private dogMoves = false;
   private idleSig: unknown[] = [];
   private idleTr: unknown[] = [];
   private idleFrames = '';
@@ -1276,15 +1288,25 @@ export class World {
       this.target
     )
       return 0;
-    for (const e of this.c.house.ents.values()) if (e.moving) return 0;
+    // (a friend who walks out of sight changes nothing on the map: who hears whom and the doors go by where they say they are)
+    for (const e of this.c.house.ents.values()) if (e.moving && (this.display !== 'map' || this.inSight(e))) return 0;
     return this.frames.idleGap(document.hasFocus(), this.covered);
+  }
+
+  /** Could the map painted last show anything of this person? */
+  private inSight(e: Ent): boolean {
+    if (!this.visiblePeer(e.zone)) return false;
+    if (personInView(e, this.view, this.S, this.carriedHeight(e))) return true;
+    // (a car is larger than the person in it)
+    for (const c of this.c.house.cars.value.values()) if (c.seats.includes(e.sid)) return true;
+    return false;
   }
 
   /**
    * While idle: whether a painted frame would differ from the last one. Yes when a state the picture shows changed (read from a
    * cheap signature), for a few seconds after such a change (doors, poses and bubbles play out), while anything that moves
-   * continuously is in view, when a stepwise animation in view (a fan, the dog, people's idle sway) is on a new frame, or
-   * at the latest every IDLE_MAX_GAP_MS.
+   * continuously is in view, when a stepwise animation in view (a fan, the dog, a phone, people's idle sway) is on a new frame,
+   * or at the latest every IDLE_MAX_GAP_MS. People and doors out of sight do not count (see idle-view.ts).
    */
   private idleDue(now: number): boolean {
     const me = this.self;
@@ -1310,14 +1332,16 @@ export class World {
       house.groups.value,
       house.meet.value,
       house.meets.value,
+      house.cars.value,
+      house.deskNotes.value,
       this.nearby.value,
       this.c.mesh.speaking.value,
       this.c.mesh.remote.value,
       this.c.media.mic.value,
       this.c.media.cam.value,
       this.c.media.loud.value,
-      this.playing.size,
-      this.setTables.size,
+      this.playing,
+      this.setTables,
       this.c.status(),
       this.c.label(),
       this.c.marks?.()?.speaker,
@@ -1339,10 +1363,12 @@ export class World {
       me.say,
       !!me.say && me.say.until > now,
     ];
-    for (const d of this.doors) tr.push(Math.floor(d.f));
+    for (const d of this.doors) if (doorInView(d, this.view)) tr.push(Math.floor(d.f));
     for (const e of house.ents.values()) {
       sig.push(e.sid, e.mic, e.cam, e.status, e.label, e.name, dndActive(e.dnd, Date.now()) > 0, e.fight);
+      if (!this.inSight(e)) continue;
       tr.push(
+        e.sid,
         e.x,
         e.y,
         e.dir,
@@ -1380,7 +1406,6 @@ export class World {
     const house = this.c.house;
     const me = this.self;
     if (
-      mode.value === 'night' ||
       this.camBusy ||
       this.decorMode ||
       this.buildMode ||
@@ -1389,11 +1414,11 @@ export class World {
       this.carry ||
       this.drag ||
       this.sizing ||
-      this.c.media.camStream.value ||
-      this.pose.value
+      this.dogMoves
     )
       return true;
     const v = this.view;
+    const moves = (pose: '' | Pose) => pose !== '' && poseStep(pose, 0) === null;
     // the TV while it shows a moving picture (its idle screen changes in steps: see idleFramesKey)
     if (this.tvInView() && A.tvKey(now) === null) return true;
     const speaker = this.c.marks?.()?.speaker;
@@ -1406,23 +1431,31 @@ export class World {
         this.beds.some((b) => Math.abs(x - b.x) <= 2 && Math.abs(y - b.y) <= 2)
       );
     };
-    if (lies(me) || speaker === this.c.me.uid || (me.emote && me.emote.until > now)) return true;
+    if (lies(me) || moves(this.pose.value) || speaker === this.c.me.uid || (me.emote && me.emote.until > now))
+      return true;
     for (const e of house.ents.values()) {
-      if (lies(e) || e.cam || displayPose(e) || (e as { carry?: string }).carry) return true;
-      if (e.emote && e.emote.until > now) return true;
-      if (speaker && e.uid === speaker) return true;
+      const pose = displayPose(e);
+      const busy =
+        lies(e) ||
+        moves(pose) ||
+        (e as { carry?: string }).carry ||
+        (e.emote && e.emote.until > now) ||
+        (speaker && e.uid === speaker);
+      if (busy && this.inSight(e)) return true;
     }
+    if (this.level) return false;
     for (const { p } of this.index().stoves) {
       // (the steam rises to 48 px above its base, up to 13 px right of the stove's corner)
       if (p.x + 16 >= v.x0 && p.x <= v.x1 && p.y >= v.y0 && p.y - 52 <= v.y1) return true;
     }
-    return false;
+    // at night the glow of a stove's fire flickers, a little wider than the stove; every other light is still
+    return mode.value === 'night' && this.fires.some((l) => lightInView(l, v));
   }
 
-  /** Is the TV's screen in the view painted last? */
+  /** Is the TV's screen in the view painted last? (Only a first house has the TV: not a v3 house, and not the other floors.) */
   private tvInView(): boolean {
     const v = this.view;
-    return v.x1 >= 495 + A.TVX && v.x0 <= 560 + A.TVX && v.y1 >= 44 && v.y0 <= 90;
+    return A.MAP.base && !this.level && v.x1 >= 495 + A.TVX && v.x0 <= 560 + A.TVX && v.y1 >= 44 && v.y0 <= 90;
   }
 
   /** The view of an animated piece now: a swing keeps still until someone sits on it. */
@@ -1440,8 +1473,15 @@ export class World {
     // people's idle sway (a new picture every 300 ms)
     let k = String(Math.floor(now / 300) % 6);
     if (113 + 22 >= v.x0 && 113 <= v.x1 && 221 >= v.y0 && 209 <= v.y1) k += `d${Math.floor(now / 900) % 2}`;
-    // the TV's idle screen: a scan line that moves a row every 70 ms, and a few slow dots
+    // the TV's idle screen: a scan line that moves a row every 70 ms, and a few slow dots on the same beat
     if (this.tvInView()) k += `t${A.tvKey(now)}`;
+    // a phone or a book in someone's hands
+    const step = (who: object, pose: '' | Pose, still: boolean) => {
+      const held = pose && this.poseTracker.see(who, pose, now, still);
+      if (held) k += `p${poseStep(held.pose, held.elapsed)}`;
+    };
+    step(this.self, this.pose.value, !this.self.moving);
+    for (const e of this.c.house.ents.values()) if (e.pose && this.inSight(e)) step(e, displayPose(e), !e.moving);
     for (const { p, d, w, h } of this.index().anim) {
       if (p.x + w >= v.x0 && p.x <= v.x1 && p.y >= v.y0 && p.y - h <= v.y1) k += `f${this.frameOf(d, p.x, p.y, now)}`;
     }
@@ -6675,8 +6715,7 @@ export class World {
     this.markLz(who);
     for (const it of who) {
       const e = it.e!;
-      if (e.x + CULL_BODY_X >= vx0 && e.x - CULL_BODY_X <= vx1 && e.y + 16 >= vy0 && e.y - CULL_BODY_UP <= vy1)
-        list.push(it);
+      if (e.x + BODY_X >= vx0 && e.x - BODY_X <= vx1 && e.y + BODY_DOWN >= vy0 && e.y - BODY_UP <= vy1) list.push(it);
       // an unseen one still keeps its pose clock, so the pose is where it would be when they come into view
       else this.poseTracker.see(e, e === me ? this.pose.value : displayPose(e as Ent), now, !e.moving);
     }
@@ -6689,7 +6728,9 @@ export class World {
           : house.roster.value.find((p) => p.uid === lead.uid)?.zone
         : undefined;
     // (the dog sleeps under the old house; a v3 house has none, so it only shows when someone takes it for a walk)
-    if ((A.MAP.base || dogZone) && this.visiblePeer(dogZone ?? 'yard')) list.push({ y: dog.y, o: dog.y, pid: 'dog' });
+    const dogShown = (A.MAP.base || !!dogZone) && this.visiblePeer(dogZone ?? 'yard');
+    if (dogShown) list.push({ y: dog.y, o: dog.y, pid: 'dog' });
+    this.dogMoves = dogShown && (dog.playing || dog.eating || dog.stepping) && personInView(dog, this.view, S);
     list.sort((a, b) => a.o - b.o);
     const marks = this.c.marks?.() ?? null;
     const speakerPid = marks?.speaker ? (marks.speaker === this.c.me.uid ? myPid : pidOf(marks.speaker)) : null;
@@ -7237,7 +7278,7 @@ export class World {
       const cx = Math.round(e.x * S - ox);
       // a carried piece rides over the head: the tile and name pill go above it
       const top = Math.round((e.y - (e.sit ? 19 : 23) - this.carriedHeight(e)) * S - oy) - 3 * d;
-      if (cx < -200 || cx > cw + 200 || top < -140 || top > ch + 80) continue;
+      if (cx < -TAG_X || cx > cw + TAG_X || top < -TAG_UP || top > ch + TAG_DOWN) continue;
       let head = top;
       g.font = tagFont;
       // what they play at a table (they may sit anywhere): its icon goes before their name, and pressing the tag opens it

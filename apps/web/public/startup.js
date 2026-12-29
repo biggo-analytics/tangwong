@@ -1,4 +1,42 @@
 // Runs independently of the module graph, including first visits and pages controlled by an old worker.
+
+// Opening a house link: ask for the house's files side by side as soon as the page's own code has run, while the page finds
+// out who this is. Otherwise each one waits for the one before it. (Not sooner: on a slow line they would hold the page's
+// code back.) Only in a browser that has been in a house: someone new makes a character first. The build writes the names
+// here: the page's entry script, the house's files with what each one is (its code last), and the picture of the furniture.
+{
+  const [entry, files, picture] = ['__HOUSE_FILES__'];
+  const returning = () => {
+    try {
+      return !!localStorage.getItem('tw-device');
+    } catch {
+      return false; // Storage may be disabled.
+    }
+  };
+  const preload = (href, as) => {
+    const link = document.createElement('link');
+    link.rel = 'preload';
+    link.as = as;
+    // (the same way the page asks for it later, or the browser fetches it twice)
+    if (as !== 'image') link.crossOrigin = 'anonymous';
+    link.fetchPriority = 'low';
+    link.href = href;
+    document.head.append(link);
+    return link;
+  };
+  const ask = () => {
+    const code = files.map(([href, as]) => preload(href, as)).pop();
+    // (large, and the house opens without it)
+    code.onload = () => preload(picture, 'image');
+  };
+  if (/^\/h\/[a-z0-9]{10}\/?$/.test(location.pathname) && returning()) {
+    // (during an update the page can be newer than this script, and these are then not its files)
+    const script = document.querySelector(`script[src="${entry}"]`);
+    if (!document.querySelector('#root:not(:empty)')) script?.addEventListener('load', ask);
+    else if (script) ask();
+  }
+}
+
 addEventListener('load', async () => {
   const entry = document.querySelector('script[type="module"][src^="/assets/index-"]');
   if (!entry) return;

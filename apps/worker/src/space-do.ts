@@ -356,6 +356,7 @@ import {
   recordVisit,
 } from './house-audit';
 import { directory, syncFileUsage, tableStub, wipeHouseParts } from './house-wipe';
+import { setKv } from './kv';
 import { nextLaterDue } from './later';
 import {
   checkCorridor,
@@ -391,7 +392,7 @@ import {
 } from './meeting-speech';
 import { type Counters, HISTORY_DAYS, monitoring, thaiDay } from './metrics';
 import { workerBooking } from './office-rust';
-import { emptyMeetings, presenceCounts, staleTabs } from './presence-rust';
+import { emptyMeetings, nextStale, presenceCounts, staleTabs } from './presence-rust';
 import { ITEM_PAGE, pollIndex } from './projections-rust';
 import {
   type BatchRow,
@@ -490,15 +491,18 @@ import {
 import { forgetProjects, pendingSources, readProject, teamWake } from './team-store';
 import {
   addSpan,
-  addSpans,
+  addTally,
   addUsage,
   eraseUsage,
   FEATURES,
+  houseTotals,
   netValues,
   personIn,
   personTime,
   pruneUsage,
   readUsage,
+  sumUsage,
+  type Tally,
   thaiMidnight,
   USAGE_FLUSH_MS,
   type UsageSpan,
@@ -565,9 +569,13 @@ interface Peer extends PeerInfo, SocketCounters {
   tab?: string;
   /** The last time this socket sent anything (clients that ping and then go silent are dropped, see sweepStale). */
   seen?: number;
-  /** Usage (ADR 0028): this socket's zone and media time is written up to here; and its last traffic report. */
+  /**
+   * Usage (ADR 0028): this socket's zone and media time is counted up to here; its last traffic report; and what it has
+   * counted that is not written yet.
+   */
   ua?: number;
   netAt?: number;
+  use?: Tally;
   /** Fight mode: my switch is on; the way I face from my last step; my power; when I last hit. */
   fon?: boolean;
   face?: number;
@@ -598,8 +606,10 @@ interface UsageRound {
 const ROUND_MAX_MS = 3 * 3_600_000;
 
 export const MAX_PEERS = 50;
-/** How often the house looks for dead sockets (the alarm; only while clients that keep alive are connected). */
-export const SWEEP_MS = 30_000;
+/** How soon the house looks again at a silent socket that is past its time but not replaced by another (see nextStale). */
+const SWEEP_MS = 30_000;
+/** How soon after a change on the task boards their due dates are looked at again, at the latest (see boardsChanged). */
+const BOARD_LOOK_MS = 30_000;
 /** A person's only socket that went silent is let go after this long (see sweepStale). */
 export const LONE_STALE_MS = 15 * 60_000;
 /** While the house music plays to somebody, where the song is gets saved this often (see musicCheckpoint). */
@@ -792,6 +802,20 @@ type MeetMsg = Extract<SpaceClientMsg, { t: `mt.${string}` }>;
 const isMeetMsg = (m: SpaceClientMsg): m is MeetMsg => m.t.startsWith('mt.');
 type MusicMsg = Extract<SpaceClientMsg, { t: `music.${string}` }>;
 const isTaskMsg = (m: SpaceClientMsg): m is TaskMsg => m.t.startsWith('tk.');
+/** Board messages that only look something up. Any other one may change who has to hear of a due card (`boardsChanged`). */
+const BOARD_READS: ReadonlySet<string> = new Set<TaskMsg['t']>([
+  'tk.boards',
+  'tk.open',
+  'tk.close',
+  'tk.card.open',
+  'tk.card.close',
+  'tk.archive',
+  'tk.search',
+  'tk.activity',
+  'tk.items.mine',
+  'tk.notices',
+  'tk.notice.read',
+]);
 const isLeaveMsg = (m: SpaceClientMsg): m is LeaveMsg => m.t === 'lv';
 const isMusicMsg = (m: SpaceClientMsg): m is MusicMsg => m.t.startsWith('music.');
 type LayoutMsg = Extract<
@@ -996,7 +1020,7 @@ export class SpaceDO extends DurableObject<Env> {
         ws.serializeAttachment(p);
       },
       send: (ws, msg) => this.send(ws, msg),
-      push: (uids, actor, key, body) => this.pushSoon(uids, actor, key, body),
+      push: (uids, actor, key, body) => this.queuePush(uids, actor, this.pushPayload(key, body), PUSH_TTL_CHAT_S),
       wake: () => {
         this.tasks().refreshWake();
         this.scheduleAlarm();
@@ -1039,7 +1063,7 @@ export class SpaceDO extends DurableObject<Env> {
         ws.serializeAttachment(p);
       },
       send: (ws, msg) => this.send(ws, msg),
-      push: (uids, actor, key, body) => this.pushSoon(uids, actor, key, body),
+      push: (uids, actor, key, body) => this.queuePush(uids, actor, this.pushPayload(key, body), PUSH_TTL_CHAT_S),
       roomOk: (ch, uid) => {
         const room = this.channel(ch);
         return !!room && !room.group && (uid === undefined || this.canRead(room, uid));
@@ -1175,8 +1199,9 @@ export class SpaceDO extends DurableObject<Env> {
         }
       }
     } catch {
-      // the rows stay: the alarm tries again
       console.error('task file copies');
+      // the rows stay: the alarm tries again
+      this.scheduleAlarm();
     } finally {
       this.copying = false;
     }
@@ -1632,6 +1657,13 @@ export class SpaceDO extends DurableObject<Env> {
     // kicking is for people holding the kick permission, and a non-owner only reaches people they may act on
     if (by !== target && (!this.can(by, 'kick') || (actor.role !== 'owner' && !this.mayActOn(by, target))))
       return { ok: false, code: 'not_allowed' };
+    // what they did here still counts, and it is only written for somebody the house knows
+    for (const ws of this.sockets(target)) {
+      const p = ws.deserializeAttachment() as Peer;
+      if (!p.use) continue;
+      this.countTotals(this.writeTally(p));
+      ws.serializeAttachment(p);
+    }
     if (ban) {
       this.audited({ action: 'member.kick', actor: by, target }, () => {
         this.sql.exec("UPDATE members SET banned = 1, role = 'member', decor = 0, roles = '[]' WHERE uid = ?", target);
@@ -1680,6 +1712,12 @@ export class SpaceDO extends DurableObject<Env> {
   /** Chat, notes, events and replies to other events written by `uid`. */
   private eraseContent(uid: string) {
     this.memberLimiter.forget(uid);
+    // counted on their sockets and not written yet: never written
+    for (const ws of this.sockets(uid)) {
+      const p = ws.deserializeAttachment() as Peer;
+      delete p.use;
+      ws.serializeAttachment(p);
+    }
     this.tasks().erase(uid);
     this.leave().gone(uid);
     this.revokeTeamAccess(uid, true);
@@ -2580,14 +2618,23 @@ export class SpaceDO extends DurableObject<Env> {
     };
   }
 
+  /** What the directory has confirmed to this instance; nothing while a note is on its way or after one failed. */
+  private occupancyTold?: boolean;
+
+  /** Tell the directory whether anybody is here, when that is not what it has confirmed already. */
   private notePresence(occupied: boolean) {
     const id = this.house()?.id;
-    if (!id) return;
+    if (!id || this.occupancyTold === occupied) return;
+    this.occupancyTold = undefined;
     const version = Number(this.kv('monitorRevision') ?? 0) + 1;
     this.setKv('monitorRevision', String(version));
     this.ctx.waitUntil(
       directory(this.env)
         .occupancy(id, version, occupied)
+        .then(() => {
+          // an answer that a later note has overtaken says nothing about now
+          if (this.kv('monitorRevision') === String(version)) this.occupancyTold = occupied;
+        })
         .catch(() => undefined),
     );
   }
@@ -2626,54 +2673,95 @@ export class SpaceDO extends DurableObject<Env> {
     return keys;
   }
 
+  /** Count something this socket did or carried, on the socket itself (the caller saves the attachment). */
+  private tally(p: Peer, at: number, values: Record<string, number>) {
+    if (p.use && thaiMidnight(p.use.at) !== thaiMidnight(at)) this.countTotals(this.writeTally(p));
+    p.use ??= { at, n: {} };
+    addTally(p.use, values);
+  }
+
+  /** Write what a socket counted (the caller saves the attachment). Returns its part of the house-wide counters. */
+  private writeTally(p: Peer) {
+    const use = p.use;
+    delete p.use;
+    if (!use || !this.memberRow(p.uid)) return null;
+    addUsage(this.sql, p.uid, use.at, use.n);
+    return houseTotals(use.n);
+  }
+
+  private countTotals(totals: Counters | null) {
+    if (totals && Object.values(totals).some(Boolean)) this.count(totals);
+  }
+
   /**
-   * Write this socket's time since its last write under its current state (the caller saves the attachment). `end` is
-   * earlier than `now` for a socket that went silent. Returns the media seconds for the house-wide counters.
+   * Count this socket's time since its last count under its current state (the caller saves the attachment). `end` is
+   * earlier than `now` for a socket that went silent.
    */
   private usageSpan(p: Peer, now: number, end = now, meetings?: Set<string>) {
-    if (p.ua === undefined) return null;
+    if (p.ua === undefined) return;
     const from = p.ua;
     p.ua = now;
-    if (end <= from || !this.memberRow(p.uid)) return null;
-    addSpan(this.sql, p.uid, from, end, this.usageKeys(p, meetings));
+    if (end <= from) return;
+    const keys = this.usageKeys(p, meetings);
     const sec = Math.round((end - from) / 1000);
-    return { micSec: p.mic ? sec : 0, camSec: p.cam ? sec : 0, shareSec: p.share ? sec : 0 };
+    const values = Object.fromEntries(keys.map((key) => [key, sec]));
+    if (thaiMidnight(from) === thaiMidnight(end)) return this.tally(p, from, values);
+    // over midnight: a row for each day
+    if (!this.memberRow(p.uid)) return;
+    addSpan(this.sql, p.uid, from, end, keys);
+    this.countTotals(houseTotals(values));
   }
 
-  private countMedia(media: { micSec: number; camSec: number; shareSec: number } | null) {
-    if (media && (media.micSec || media.camSec || media.shareSec)) this.count(media);
+  /** This socket used a feature. */
+  private used(ws: WebSocket, me: Peer, key: string | undefined, now: number) {
+    if (!key || !this.tracking()) return;
+    this.tally(me, now, { [`f.${key}`]: 1 });
+    ws.serializeAttachment(me);
   }
 
-  private feature(uid: string, key: string | undefined, now: number) {
-    if (key && this.tracking()) addUsage(this.sql, uid, now, { [`f.${key}`]: 1 });
+  /** A feature used by a request, without a socket to count it on. */
+  private feature(uid: string, key: string, now: number) {
+    if (this.tracking()) addUsage(this.sql, uid, now, { [`f.${key}`]: 1 });
+  }
+
+  /** When these sockets' open spans and tallies have to be written: USAGE_FLUSH_MS after the first of them began. */
+  private usageDue(tabs: readonly { p: Peer }[]) {
+    let first = Number.POSITIVE_INFINITY;
+    for (const { p } of tabs) first = Math.min(first, p.ua ?? first, p.use?.at ?? first);
+    return first + USAGE_FLUSH_MS;
   }
 
   /**
-   * Write every open span (the alarm, at most every USAGE_FLUSH_MS; `force` before a reading). Also drops days past
-   * the 90 kept, once a day.
+   * Write every open span and tally when they are due (the alarm), or now (`force`, before a reading). Also drops days
+   * past the 90 kept, once a day.
    */
   private usageFlush(now: number, force = false) {
     if (!this.tracking()) return;
-    if (!force && now - Number(this.kv('usageFlush') ?? 0) < USAGE_FLUSH_MS) return;
-    this.setKv('usageFlush', String(now));
     const tabs = this.peers();
+    if (!force && this.usageDue(tabs) > now) return;
     const spans: UsageSpan[] = [];
+    const tallies: ({ uid: string } & Tally)[] = [];
     const people = new Set<string>();
     const meetings = new Set(this.meetZones());
     for (const { p } of tabs) {
       people.add(p.uid);
-      if (p.ua === undefined || now <= p.ua || !this.memberRow(p.uid)) continue;
+      if (!this.memberRow(p.uid)) continue;
+      if (p.use) tallies.push({ uid: p.uid, ...p.use });
+      if (p.ua === undefined || now <= p.ua) continue;
       const flags = Number(p.mic) | (Number(p.cam) << 1) | (Number(p.share) << 2);
       spans.push({ uid: p.uid, from: p.ua, keys: this.usageKeys(p, meetings), flags });
     }
-    const media = addSpans(this.sql, spans, now);
+    const { people: counted, media } = sumUsage(spans, now, tallies);
+    const totals = { ...media, netP2p: 0, netTurn: 0, netSfu: 0 };
+    for (const { n } of tallies) houseTotals(n, totals);
+    this.countTotals(totals);
     for (const { ws, p } of tabs) {
-      if (p.ua === undefined) continue;
-      p.ua = now;
+      if (p.ua === undefined && !p.use) continue;
+      if (p.ua !== undefined) p.ua = now;
+      delete p.use;
       ws.serializeAttachment(p);
     }
-    for (const uid of people) personTime(this.sql, uid, now, false);
-    this.countMedia(media);
+    for (const uid of people) personTime(this.sql, uid, now, false, counted.get(uid));
     const today = String(thaiMidnight(now));
     if (this.kv('usagePrune') !== today) {
       pruneUsage(this.sql, now);
@@ -2699,17 +2787,15 @@ export class SpaceDO extends DurableObject<Env> {
     if (uids.length) this.setKv(key, JSON.stringify({ game: report.game, at: started, uids } satisfies UsageRound));
   }
 
-  /** A tab's media bytes since its last report: at most one a minute per socket, kept per person and house-wide. */
+  /** A tab's media bytes since its last report: at most one a minute per socket, counted per person and house-wide. */
   private netReport(ws: WebSocket, me: Peer, report: NetReport, now: number) {
     if (!this.tracking() || (me.netAt && now - me.netAt < 50_000)) return;
     me.netAt = now;
+    this.tally(me, now, netValues(report));
     ws.serializeAttachment(me);
-    const { values, totals } = netValues(report);
-    addUsage(this.sql, me.uid, now, values);
-    if (totals.netP2p || totals.netTurn || totals.netSfu) this.count(totals);
   }
 
-  /** The operator's monitor: this house's usage since a day, with open spans written first. */
+  /** The operator's monitor: this house's usage since a day, with open spans and tallies written first. */
   async usageReport(since: number) {
     if (!this.house()) return null;
     const now = Date.now();
@@ -3008,7 +3094,6 @@ export class SpaceDO extends DurableObject<Env> {
         me.uid,
         false,
       );
-      this.flushPush();
     }
     this.notifyLine(
       `📅 ${me.name} นัดวง${GAME_LABELS[m.game]} ${whenText(m.at)}${m.note ? `\n${m.note}` : ''}\nตอบว่ามาไม่มาในบ้าน: ${this.houseUrl()}`,
@@ -3356,9 +3441,18 @@ export class SpaceDO extends DurableObject<Env> {
     return this.tableConfs().some((c) => c.table === table);
   }
 
+  /** Updated in place, for the reason `setKv` gives. */
+  private saveReport(table: string, report: TableReport) {
+    this.sql.exec(
+      'INSERT INTO tables(tbl, data) VALUES (?, ?) ON CONFLICT(tbl) DO UPDATE SET data = excluded.data WHERE data <> excluded.data',
+      table,
+      JSON.stringify(report),
+    );
+  }
+
   /** Table DOs report who is seated and their rules so the house can list its tables. */
   async tableUpdate(report: TableReport, started?: number): Promise<void> {
-    this.sql.exec('INSERT OR REPLACE INTO tables(tbl, data) VALUES (?, ?)', report.table, JSON.stringify(report));
+    this.saveReport(report.table, report);
     if (!this.tableConfs().some((c) => c.table === report.table)) return;
     this.broadcastTables();
     this.usageRound(report, started, Date.now());
@@ -5330,7 +5424,7 @@ export class SpaceDO extends DurableObject<Env> {
   ): Promise<{ ok: true; pending: boolean } | { ok: false; code: string }> {
     const r = await tableStub(this.env, house, c.table).configure(house, c.table, rules, fresh);
     if (!r.ok) return r;
-    this.sql.exec('INSERT OR REPLACE INTO tables(tbl, data) VALUES (?, ?)', c.table, JSON.stringify(r.report));
+    this.saveReport(c.table, r.report);
     return { ok: true, pending: r.pending };
   }
 
@@ -5567,9 +5661,14 @@ export class SpaceDO extends DurableObject<Env> {
       // an offer is worth showing until it lapses; the rest like chat
       const ttl = notice.ev === 'offer' ? LOAN_OFFER_MS / 1000 : PUSH_TTL_CHAT_S;
       this.queuePush([uid], notice.uid, this.pushPayload(`loan:${notice.id}`, loanText(notice)), ttl);
-      this.flushPush();
     }
     return to.length;
+  }
+
+  /** The bank moved these people's chips: their open pages ask for the balance now (they poll it only as a check). */
+  async chipsChanged(uids: string[]): Promise<void> {
+    const text = JSON.stringify({ v: 1, t: 'chips' } satisfies SpaceServerMsg);
+    for (const uid of uids) for (const ws of this.sockets(uid)) this.sendRaw(ws, text);
   }
 
   /** Ids of private-chat files whose messages are gone but whose bytes are not yet deleted from FileDO. */
@@ -5653,7 +5752,6 @@ export class SpaceDO extends DurableObject<Env> {
     this.afterPost('d', { id: row.id, uid: file.uid, ch: -1, a, b, parent, text: file.name, at: now });
     if (!this.dmMuted(peer, file.uid, now))
       this.pushChat(peer, `d:${file.uid}`, file.uid, `${file.by} ${isPicture(file) ? 'ส่งรูปส่วนตัว' : 'ส่งไฟล์ส่วนตัว'}`);
-    this.flushPush();
     const text = JSON.stringify({ v: 1, t: 'dm', msg } satisfies SpaceServerMsg);
     for (const uid of [file.uid, peer]) for (const ws of this.sockets(uid)) this.sendRaw(ws, text);
     return true;
@@ -5797,8 +5895,7 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private setKv(k: string, value: string | null) {
-    if (value === null) this.sql.exec('DELETE FROM kv WHERE k = ?', k);
-    else this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', k, value);
+    setKv(this.sql, k, value);
   }
 
   async lineInfo(): Promise<{ linked: boolean; name: string }> {
@@ -5859,7 +5956,8 @@ export class SpaceDO extends DurableObject<Env> {
 
   /**
    * One alarm serves draw & guess timers, reminders (LINE and push), desks, music and pushes waiting for their
-   * batch window or for their turn: wake at whichever comes first.
+   * batch window or for their turn: wake at whichever comes first. Nothing else wakes the house, so whatever `alarm()`
+   * does needs its time here.
    */
   private scheduleAlarm() {
     const now = Date.now();
@@ -5889,8 +5987,7 @@ export class SpaceDO extends DurableObject<Env> {
       .exec<{ at: number | null }>('SELECT MIN(at) AS at FROM tk_files WHERE card IS NULL')
       .one().at;
     if (pending !== null) times.push(Math.max(now + 1000, pending + 86_400_000));
-    const taskDue = this.kv('tk:wake');
-    if (taskDue) times.push(Math.max(now + 1, Number(taskDue)));
+    for (const at of [this.kv('tk:wake'), this.kv('tk:look')]) if (at) times.push(Math.max(now + 1, Number(at)));
     const dg = dgDeadline(this.dg());
     if (dg !== null) times.push(dg);
     const call = this.sql.exec<{ at: number | null }>('SELECT MIN(at) AS at FROM calls').one().at;
@@ -5921,8 +6018,13 @@ export class SpaceDO extends DurableObject<Env> {
     if (this.musicRunning()) times.push(now + MUSIC_SAVE_MS);
     const overrun = musicOverrunAt(this.music(), this.musicWho().length > 0);
     if (overrun !== null) times.push(Math.max(now + 1000, overrun));
-    // only while a client that keeps alive is connected, so an empty house can sleep
-    if (this.peers().some(({ p }) => p.tab)) times.push(now + SWEEP_MS);
+    // only while a client that keeps alive is connected, so an empty house can sleep; and only when a socket can have
+    // gone silent or the usage counts are due, so a house where nothing happens sleeps in between
+    const tabs = this.peers();
+    if (tabs.some(({ p }) => p.tab)) {
+      times.push(nextStale(tabs, now, LONE_STALE_MS, SWEEP_MS, (ws) => this.pingedAt(ws)));
+      if (this.tracking()) times.push(Math.max(now + 1000, this.usageDue(tabs)));
+    }
     if (times.length) void this.ctx.storage.setAlarm(Math.min(...times));
     else void this.ctx.storage.deleteAlarm();
   }
@@ -6075,6 +6177,9 @@ export class SpaceDO extends DurableObject<Env> {
     return status;
   }
 
+  /** Something was queued by the running handler, and is sent once that is done. */
+  private pushDue = false;
+
   /** Queue a notification to every browser of these people; people in the house now are left out unless `evenHere`. */
   private queuePush(uids: Iterable<string>, actor: string, payload: PushPayload, ttl: number, evenHere = false) {
     if (!pushConfigured(this.env)) return;
@@ -6099,12 +6204,13 @@ export class SpaceDO extends DurableObject<Env> {
       );
       return [];
     });
-  }
-
-  /** For the board and the leave modules: queued with their change, sent right after it (not at the next alarm). */
-  private pushSoon(uids: string[], actor: string, key: string, body: string) {
-    this.queuePush(uids, actor, this.pushPayload(key, body), PUSH_TTL_CHAT_S);
-    this.ctx.waitUntil(Promise.resolve().then(() => this.flushPush()));
+    if (this.pushDue || !recipients.length) return;
+    this.pushDue = true;
+    this.ctx.waitUntil(
+      Promise.resolve().then(() => {
+        if (this.pushDue) this.flushPush();
+      }),
+    );
   }
 
   /** When each sender last asked, knocked or rang someone's devices, by key (in memory: a woken house starts clean). */
@@ -6154,7 +6260,6 @@ export class SpaceDO extends DurableObject<Env> {
               : 'มีคำชวนใหม่',
     };
     this.queuePush(to, from.uid, payload, PUSH_TTL_CALL_S, true);
-    this.flushPush();
     return true;
   }
 
@@ -6302,6 +6407,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** Send what is queued, at most PUSH_PER_RUN now; the alarm sends the rest a moment later. */
   private flushPush() {
+    this.pushDue = false;
     const now = Date.now();
     this.sql.exec(
       'DELETE FROM push_out WHERE at < ? OR NOT EXISTS (SELECT 1 FROM push_subs WHERE id = push_out.sub AND uid = push_out.uid)',
@@ -6327,7 +6433,7 @@ export class SpaceDO extends DurableObject<Env> {
   /**
    * A message for `uid`, who may be away (never pushed while they are in the house). Pushed at once when nothing went
    * out for this conversation (`key`) in the last PUSH_GAP_MS; otherwise counted, and the alarm sends one notification
-   * for all of them when the window ends. The caller flushes the queue.
+   * for all of them when the window ends.
    */
   private pushChat(uid: string, key: string, actor: string, line: string) {
     if (!pushConfigured(this.env) || this.online(uid) || this.dndOf(uid, Date.now())) return;
@@ -6348,7 +6454,9 @@ export class SpaceDO extends DurableObject<Env> {
     const r = batchMessage(prev, now);
     // the text is kept only while it waits to be sent (a few minutes at most)
     this.sql.exec(
-      'INSERT OR REPLACE INTO push_batch(uid, key, last, pending, total, line, actor) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      `INSERT INTO push_batch(uid, key, last, pending, total, line, actor) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(uid, key) DO UPDATE SET last = excluded.last, pending = excluded.pending, total = excluded.total,
+         line = excluded.line, actor = excluded.actor`,
       uid,
       key,
       r.row.last,
@@ -6490,7 +6598,7 @@ export class SpaceDO extends DurableObject<Env> {
   /** Save, wake up at the next deadline, and send every peer their own view (only some may see the word). */
   private dgCommit(prev: DrawGuessState, next: DrawGuessState) {
     if (next === prev) return;
-    this.sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('dg', ?)", JSON.stringify(next));
+    this.setKv('dg', JSON.stringify(next));
     const newTurn =
       next.phase === 'draw' && (prev.phase !== 'draw' || prev.turn !== next.turn || prev.word !== next.word);
     if (newTurn) {
@@ -6554,6 +6662,7 @@ export class SpaceDO extends DurableObject<Env> {
         this.ctx.waitUntil(this.teamHost().then((host) => Promise.all(pending.map((row) => refreshSource(host, row)))));
     }
     this.expireWorkDue(now);
+    this.setKv('tk:look', null);
     this.tasks().scanDue();
     this.tasks().sweepFiles();
     await this.drainTaskFiles();
@@ -6590,10 +6699,12 @@ export class SpaceDO extends DurableObject<Env> {
    * A socket that never pinged is an old client and is left alone.
    */
   private sweepStale(now: number) {
-    const expired = staleTabs(this.peers(), now, LONE_STALE_MS, (ws) =>
-      this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime(),
-    );
-    for (const ws of expired) this.drop(ws, 1000);
+    for (const ws of staleTabs(this.peers(), now, LONE_STALE_MS, (ws) => this.pingedAt(ws))) this.drop(ws, 1000);
+  }
+
+  /** The last ping the runtime answered on this socket. */
+  private pingedAt(ws: WebSocket) {
+    return this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime();
   }
 
   private dgMessage(
@@ -7954,6 +8065,17 @@ export class SpaceDO extends DurableObject<Env> {
     );
   }
 
+  /**
+   * Something changed on the task boards. They ask for the alarm when a date or a rule changes (`wake`), but a change can
+   * also bring in somebody who has not heard that a card is due, by starting to watch it, or take the card to a board with
+   * rules of its own. So the alarm looks at all dates again within half a minute, once for everything until then.
+   */
+  private boardsChanged(now: number) {
+    if (this.kv('tk:look')) return;
+    this.setKv('tk:look', String(now + BOARD_LOOK_MS));
+    this.scheduleAlarm();
+  }
+
   /** A task change that can move, rename, hide or delete a card some action item points at. */
   private meetLinksStale(t: TaskMsg['t']) {
     if (
@@ -8438,7 +8560,7 @@ export class SpaceDO extends DurableObject<Env> {
     let sid = row ? Number(row.v) : 0;
     do sid = (sid % 65_535) + 1;
     while (used.has(sid));
-    this.sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('sid', ?)", String(sid));
+    this.setKv('sid', String(sid));
     return sid;
   }
 
@@ -8567,6 +8689,8 @@ export class SpaceDO extends DurableObject<Env> {
       ...(calls.missed.length ? { calls: calls.missed } : {}),
       ...(speechAvailable(this.env) ? { speech: true as const } : {}),
       ...(monitoring(this.env) ? { quality: true as const, net: true as const } : {}),
+      // (the bank finds this house by the same kind of name: without one it cannot tell)
+      ...(this.ctx.id.name ? { chips: true as const } : {}),
       ...(peer.bin ? { bin: true as const } : {}),
       ...(peer.dnd ? { dnd: peer.dnd } : {}),
       ...(peer.fon ? { fighter: fighterOf(peer, joinedAt) } : {}),
@@ -9222,7 +9346,7 @@ export class SpaceDO extends DurableObject<Env> {
       if (root) this.follow(root.msg.uid, kind, p.parent, 'auto');
       for (const uid of mentioned) this.follow(uid, kind, p.parent, 'on');
       this.sql.exec(
-        'INSERT OR REPLACE INTO thread_read(uid, kind, id, upto) VALUES (?, ?, ?, ?)',
+        'INSERT INTO thread_read(uid, kind, id, upto) VALUES (?, ?, ?, ?) ON CONFLICT(uid, kind, id) DO UPDATE SET upto = excluded.upto WHERE upto <> excluded.upto',
         p.uid,
         kind,
         p.parent,
@@ -9296,7 +9420,6 @@ export class SpaceDO extends DurableObject<Env> {
           `${name} ${type === 'mention' ? (mentioned.has(uid) ? 'กล่าวถึงคุณ' : everyone.has(uid) ? 'กล่าวถึงทุกคน' : 'กล่าวถึงกลุ่มของคุณ') : 'ตอบในเธรดที่คุณติดตาม'}: ${text}`,
         );
       }
-      this.flushPush();
     }
   }
 
@@ -9440,7 +9563,6 @@ export class SpaceDO extends DurableObject<Env> {
       );
       if (gone.rowsWritten) this.pushActivity(uid);
     }
-    this.flushPush();
     this.tellConv(f, (peer) =>
       f.kind === 'd'
         ? { v: 1, t: 'msg.edited', dm: peer, id: f.msg.id, text, edited: now }
@@ -9612,7 +9734,6 @@ export class SpaceDO extends DurableObject<Env> {
     this.afterPost('d', { id: row.id, uid: me.uid, ch: -1, a, b, parent: m.parent, text: m.text, at: now });
     if (!this.dmMuted(m.to, me.uid, now))
       this.pushChat(m.to, `d:${me.uid}`, me.uid, `${me.name} ส่งข้อความส่วนตัว: ${this.pushPreview(m.text)}`);
-    this.flushPush();
     // only the two people, on every device they have open
     const out: SpaceServerMsg = { v: 1, t: 'dm', msg };
     const text = JSON.stringify(out);
@@ -9871,7 +9992,7 @@ export class SpaceDO extends DurableObject<Env> {
       .one().id;
     if (last)
       this.sql.exec(
-        'INSERT OR REPLACE INTO thread_read(uid, kind, id, upto) VALUES (?, ?, ?, ?)',
+        'INSERT INTO thread_read(uid, kind, id, upto) VALUES (?, ?, ?, ?) ON CONFLICT(uid, kind, id) DO UPDATE SET upto = excluded.upto WHERE upto <> excluded.upto',
         me.uid,
         kind,
         rootId,
@@ -10256,7 +10377,6 @@ export class SpaceDO extends DurableObject<Env> {
     };
     if (parent && !parent.gone) ping(parent.uid, 'ตอบกลับความคิดเห็นของคุณ');
     ping(note.uid, 'แสดงความคิดเห็นในโน้ตของคุณ');
-    this.flushPush();
   }
 
   private delNoteComment(ws: WebSocket, me: Peer, id: number) {
@@ -10689,12 +10809,12 @@ export class SpaceDO extends DurableObject<Env> {
         if (op === OP_THROW) {
           const t = decodeThrow(message);
           if (!t) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
-          this.feature(me.uid, 'throw', now);
+          this.used(ws, me, 'throw', now);
           return this.throwItem(ws, me, t);
         }
         const e = decodeEmote(message);
         if (!e) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
-        this.feature(me.uid, 'emote', now);
+        this.used(ws, me, 'emote', now);
         return this.emoteFrom(me, e);
       }
       const move = decodeMove(message);
@@ -10734,10 +10854,11 @@ export class SpaceDO extends DurableObject<Env> {
     if (m.t === 'work') return this.workMessage(ws, me, m, now);
     if (isTaskMsg(m)) {
       this.tasks().handle(ws, me.uid, m);
+      if (!BOARD_READS.has(m.t)) this.boardsChanged(now);
       return this.meetLinksStale(m.t);
     }
     if (isLeaveMsg(m)) return this.leave().handle(ws, me.uid, m);
-    this.feature(me.uid, FEATURES[m.t] ?? (isLayoutMsg(m) ? 'build' : undefined), now);
+    this.used(ws, me, FEATURES[m.t] ?? (isLayoutMsg(m) ? 'build' : undefined), now);
     if (isMeetMsg(m)) return this.meetMessage(ws, me, m);
     if (isLayoutMsg(m)) return this.layoutMessage(ws, me, m, now);
     if (m.t === 'desk.sit' || m.t === 'desk.stand' || m.t === 'desk.own') return this.deskMessage(ws, me, m, now);
@@ -11183,7 +11304,12 @@ export class SpaceDO extends DurableObject<Env> {
           .exec<{ id: number | null }>('SELECT MAX(id) AS id FROM dm WHERE a = ? AND b = ?', a, b)
           .one().id;
         if (last)
-          this.sql.exec('INSERT OR REPLACE INTO dm_read(uid, peer, upto) VALUES (?, ?, ?)', me.uid, m.with, last);
+          this.sql.exec(
+            'INSERT INTO dm_read(uid, peer, upto) VALUES (?, ?, ?) ON CONFLICT(uid, peer) DO UPDATE SET upto = excluded.upto WHERE upto <> excluded.upto',
+            me.uid,
+            m.with,
+            last,
+          );
         return;
       }
       case 'ch.sync': {
@@ -11263,8 +11389,8 @@ export class SpaceDO extends DurableObject<Env> {
         // usage: the time so far counts under the old state, when what it counts as changes
         const meetings = me.ua === undefined ? undefined : new Set(this.meetZones());
         if (meetings && this.usageKeys(me, meetings).join() !== this.usageKeys({ ...me, ...st }, meetings).join()) {
-          this.countMedia(this.usageSpan(me, now, now, meetings));
-          if (this.isMeetZone(st.zone) && !this.isMeetZone(me.zone)) this.feature(me.uid, 'meetroom', now);
+          this.usageSpan(me, now, now, meetings);
+          if (this.isMeetZone(st.zone) && !this.isMeetZone(me.zone)) this.tally(me, now, { 'f.meetroom': 1 });
         }
         // Only someone inside a private zone can lock it.
         if (me.zone !== st.zone && (wasMeetZone || this.isMeetZone(st.zone))) {
@@ -11617,13 +11743,15 @@ export class SpaceDO extends DurableObject<Env> {
     this.missedCall(me);
     if (monitoring(this.env)) {
       this.notePresence(this.peers().length > 0);
-      this.count({ leave: 1, abnormal: code === 1006 || code === 1011 ? 1 : 0 });
       // a socket that went silent (swept) stops counting at its last sign of life
       const now = Date.now();
-      const ping = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime();
+      const ping = this.pingedAt(ws);
       const last = Math.max(ping ?? 0, me.seen ?? 0);
       const end = ping && now - last > 120_000 ? last : now;
-      this.countMedia(this.usageSpan(me, now, end));
+      this.usageSpan(me, now, end);
+      this.count({ leave: 1, abnormal: code === 1006 || code === 1011 ? 1 : 0, ...this.writeTally(me) });
+      // the close event of a swept socket can come after the house has slept and forgotten `gone`
+      ws.serializeAttachment(me);
       if (!this.online(me.uid)) personTime(this.sql, me.uid, end, true);
     }
     this.broadcast({ v: 1, t: 'leave', sid: me.sid }, me.sid);
@@ -11867,47 +11995,40 @@ function poseState(p: {
   return { pose, sipping, grabbing };
 }
 
+/**
+ * What everybody else hears about a socket: what PeerInfo declares and nothing more, as a socket also holds private things.
+ * The type asks for the optional fields too, so that a new one cannot be forgotten here (JSON leaves out an undefined one).
+ */
 function info(p: Peer): PeerInfo {
-  const {
-    sfu: _sfu,
-    moveBatch: _moveBatch,
-    grp: _g,
-    win: _w,
-    count: _c,
-    rwin: _rw,
-    rcount: _rc,
-    lastMove: _l,
-    moveTimes: _times,
-    penOpen: _po,
-    penFull: _pf,
-    listen: _li,
-    tab: _t,
-    bin: _b,
-    seen: _s,
-    ownStatus: _os,
-    fon,
-    face: _face,
-    fs: _fs,
-    hitAt: _hit,
-    fitem: _fitem,
-    fgear: _fgear,
-    ffast: _ffast,
-    fgUntil: _fgu,
-    fmag: _fmag,
-    freload: _frl,
-    ...rest
-  } = p;
-  // sockets attached before labels existed have none
-  return {
-    ...rest,
-    label: rest.label ?? '',
-    ring: rest.ring ?? 112,
-    pair: rest.pair ?? 0,
-    ...poseState(rest),
-    carry: rest.carry ?? '',
-    hold: rest.hold ?? '',
-    ...(fon ? { fighter: fighterOf(p, Date.now()) } : {}),
+  const all: { [K in keyof Required<PeerInfo>]: PeerInfo[K] } = {
+    sid: p.sid,
+    uid: p.uid,
+    name: p.name,
+    look: p.look,
+    role: p.role,
+    x: p.x,
+    y: p.y,
+    dir: p.dir,
+    zone: p.zone,
+    status: p.status,
+    mic: p.mic,
+    cam: p.cam,
+    share: p.share,
+    sit: p.sit,
+    lock: p.lock,
+    call: p.call,
+    // sockets attached before labels existed have none
+    label: p.label ?? '',
+    ring: p.ring ?? 112,
+    pair: p.pair ?? 0,
+    ...poseState(p),
+    carry: p.carry ?? '',
+    hold: p.hold ?? '',
+    fx: p.fx || undefined,
+    dnd: p.dnd || undefined,
+    fighter: p.fon ? fighterOf(p, Date.now()) : undefined,
   };
+  return all;
 }
 
 function parseLook(raw: string): Look {

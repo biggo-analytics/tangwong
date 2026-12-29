@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import vm from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import { catalogModule } from './catalogs.mjs';
 import { decodePng } from './icons.mjs';
@@ -423,6 +424,62 @@ test('service worker is versioned, caches the shell and never caches the API', (
     'no inline scripts allowed',
   );
   assert.match(headers, /frame-ancestors 'none'/);
+});
+
+test("opening a house link asks for the house's files side by side, but only where someone has been in a house", () => {
+  const page = read('index.html')
+    .toString()
+    .match(/src="(\/assets\/index-[\w-]+\.js)"/)[1];
+  /** What startup.js asks for on a page, before and after the page's own script has run. */
+  const visit = ({ path: pathname, device = 'a-device', entry = page, ran = false }) => {
+    const links = [];
+    let run;
+    vm.runInNewContext(read('startup.js').toString(), {
+      addEventListener: () => undefined,
+      location: { pathname },
+      localStorage: { getItem: (key) => (key === 'tw-device' ? device : null) },
+      document: {
+        querySelector: (css) => {
+          if (css === '#root:not(:empty)') return ran ? {} : null;
+          return css === `script[src="${entry}"]` ? { addEventListener: (_, ask) => (run = ask) } : null;
+        },
+        createElement: () => ({}),
+        head: { append: (link) => links.push(link) },
+      },
+    });
+    const early = links.length;
+    run?.();
+    return { early, links };
+  };
+  const { early, links } = visit({ path: '/h/abcdefghij' });
+  assert.equal(early, 0, "the page's own code comes first");
+  const names = () => links.map(({ href, as }) => `${as} ${href.replace(/-[\w-]{8}\./, '.')}`);
+  const code = [
+    'fetch /assets/decor.json',
+    'style /assets/House.css',
+    'script /assets/rolldown-runtime.js',
+    'script /assets/House.js',
+  ];
+  assert.deepEqual(names(), code);
+  links.at(-1).onload();
+  assert.deepEqual(names(), [...code, 'image /decor/limezu-16.png'], 'the picture waits for the code');
+  for (const link of links) {
+    assert.ok(read(link.href).length > 0, link.href);
+    assert.deepEqual([link.rel, link.fetchPriority], ['preload', 'low']);
+    // a mode other than the one the page uses later would fetch the file twice
+    assert.equal(link.crossOrigin, link.as === 'image' ? undefined : 'anonymous');
+  }
+  // every script the house imports, so none is found only after the house has arrived
+  const house = read(links[3].href).toString();
+  for (const [, file] of house.matchAll(/(?:from|import)\s*"\.\/([\w-]+\.js)"/g))
+    assert.ok(page.endsWith(file) || links.some((link) => link.href === `/assets/${file}`), file);
+  assert.equal(visit({ path: '/h/abcdefghij/', ran: true }).early, 4, 'at once when the page was faster');
+  const nothing = (page, why) => assert.equal(visit(page).links.length, 0, why);
+  nothing({ path: '/' }, 'not on the home page');
+  nothing({ path: '/privacy' });
+  nothing({ path: '/h/abcdefghij', device: null }, 'not during onboarding');
+  nothing({ path: '/h/abcdefghij', entry: '/assets/index-newer.js' }, 'not for another release');
+  nothing({ path: '/h/abcdefghij', entry: '/assets/index-newer.js', ran: true });
 });
 
 test('the build holds no pilot images (LimeZu sheets as bought), and the deploy would skip them anyway', () => {

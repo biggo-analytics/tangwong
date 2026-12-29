@@ -28,6 +28,10 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Changed
 
+- Repaint an idle map only for what is in view. With everybody standing still a new house now paints about 3 times a second instead of 27, and walking or a camera outside the view no longer costs a repaint.
+- Fetch the house's files side by side when a returning visitor opens a house link. On a simulated 80 ms, 20 Mbps line the map shows after 788 ms instead of 924.
+- Write fewer rows and wake Durable Objects less often. Usage counts wait on the connection and are written every five minutes as one row a person and day, unchanged values are not written again, and the house alarm runs when something is due or within 30 seconds after a task board changes, not every 30 seconds.
+- Ask for the chip balance when it changes instead of every 30 seconds. The bank tells the house, and the house tells the open pages of the people whose chips moved. A visible page still checks every five minutes. In a model of an evening with eight people, this and the change above cut rows written by 70%, Durable Object requests by 83% and Worker requests by 86% ([measurements](docs/performance.md), Thai).
 - Batch SFU track matching, standup cutoffs, meeting lock checks, media accounting, land reclamation, scheduling polls and deep chat pages with Rust. Recheck the exact speaker connection after transcription.
 - Process shared-screen strokes, meeting summaries, room contents, game decisions, active connections, monitor history and project updates in batches with Rust. Keep legacy message formats and per-viewer privacy.
 - Redraw the 3D office with per-pixel light: a warm sun with soft shadows, light from the sky that fades in corners, lamps and lit screens at night, and floors, walls and fabrics whose texture is computed in the shader. Furniture takes its shape and colours from the pixel pictures, and people have natural proportions. Slower graphics cards get a lighter picture automatically, and nothing is drawn while nothing moves.
@@ -64,6 +68,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 ### Fixed
 
+- The house no longer sends members internal fields of the other people inside, such as their device id. The web client never read them.
 - Keep the same message in view when older chat history arrives during a resize, including on WebKit.
 - The report category and send button keep a touch target of at least 44 pixels after rotating a phone.
 - Layered character portraits show the face instead of cropping it at the eyes. Member lists stay usable on small screens when the keyboard opens, and keyboard users can move between dialog tabs with the arrow keys.

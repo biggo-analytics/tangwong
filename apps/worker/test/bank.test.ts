@@ -1,6 +1,8 @@
-import { env } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
-import { DAILY_SALARY, kindOf, START_GRANT } from '../src/bank-do';
+import { env, runInDurableObject } from 'cloudflare:test';
+import type { SpaceServerMsg } from '@tangwong/protocol';
+import { describe, expect, it, vi } from 'vitest';
+import { type BankDO, DAILY_SALARY, kindOf, START_GRANT } from '../src/bank-do';
+import { api, connect, inviteAndJoin, newHouse, signup, waitFor } from './helpers';
 
 const bank = (name: string) => env.BANK.get(env.BANK.idFromName(name));
 
@@ -48,6 +50,30 @@ describe('BankDO ledger', () => {
     expect(await b.audit()).toMatchObject({ sum: 0, negatives: 0 });
   });
 
+  it('tells the open pages of the people whose chips moved, and nobody else', async () => {
+    const people = await Promise.all([signup('ต้น'), signup('แพรว'), signup('เจ')]);
+    const [a, b, c] = people;
+    const { id } = await newHouse(a.cookie);
+    for (const guest of [b, c]) await inviteAndJoin(a.cookie, guest.cookie, id);
+    const pages = await Promise.all(people.map((p) => connect<SpaceServerMsg>(`/api/houses/${id}/ws`, p.cookie)));
+    for (const page of pages) expect(await page.next('welcome')).toMatchObject({ chips: true });
+    const told = () => pages.map((page) => page.msgs.filter((m) => m.t === 'chips').length).join();
+    const reach = (wanted: string) => waitFor(() => (told() === wanted ? true : undefined));
+
+    const pay = () =>
+      api(`/api/houses/${id}/bank/transfer`, { body: { to: b.uid, amount: 5, key: 'told-once' }, cookie: a.cookie });
+    expect((await pay()).status).toBe(200);
+    await reach('1,1,0');
+    // the same payment again, and a look at the wallet, move nothing
+    expect((await pay()).status).toBe(200);
+    expect((await api(`/api/houses/${id}/bank?view=balance`, { cookie: c.cookie })).status).toBe(200);
+    // chips that go to a table and come back
+    await bank(id).buyIn({ table: 't1', account: c.uid, amount: 100, key: 'told-in' });
+    await reach('1,1,1');
+    await bank(id).cashOut({ table: 't1', account: c.uid, amount: 40, key: 'told-out' });
+    await reach('1,1,2');
+  });
+
   it('is idempotent: the same key never posts twice', async () => {
     const b = bank('bank-idem');
     const first = await b.transfer({ from: 'u-a', to: 'u-b', amount: 100, key: 'once' });
@@ -55,6 +81,37 @@ describe('BankDO ledger', () => {
     expect(again).toEqual(first);
     expect(await b.balance('u-a')).toBe(START_GRANT - 100);
     expect(await b.balance('u-b')).toBe(START_GRANT + 100);
+  });
+
+  it('counts a round once, and forgets its key after a month without reading the newer ones', async () => {
+    const b = bank('bank-rounds');
+    const day = 86_400_000;
+    const now = Date.UTC(2026, 11, 30);
+    const round = (key: string, at: number) =>
+      b.recordRound({ key, results: [{ id: 'u-a', name: 'เอ', delta: 10, label: '8 แต้ม' }], now: at });
+    expect(await round('old', now - 31 * day)).toBe(true);
+    expect(await round('kept', now - 30 * day)).toBe(true);
+    expect(await round('kept', now - 30 * day)).toBe(false);
+    await runInDurableObject(b, async (o: BankDO, state) => {
+      const { sql } = state.storage;
+      sql.exec(
+        `INSERT INTO recorded WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500)
+         SELECT 'x' || i, ? + i FROM n`,
+        now - day,
+      );
+      const exec = vi.spyOn(sql, 'exec');
+      try {
+        expect(await o.recordRound({ key: 'new', results: [], now })).toBe(true);
+        const read = exec.mock.results.reduce((n, r) => n + (r.value as { rowsRead: number }).rowsRead, 0);
+        expect(read).toBeLessThan(20);
+      } finally {
+        exec.mockRestore();
+      }
+      const keys = sql.exec<{ key: string }>("SELECT key FROM recorded WHERE key NOT GLOB 'x*'").toArray();
+      expect(keys.map((r) => r.key).sort()).toEqual(['kept', 'new']);
+      expect(sql.exec('SELECT COUNT(*) AS n FROM recorded').one().n).toBe(502);
+    });
+    expect(await round('kept', now + 1)).toBe(false);
   });
 
   it('rejects overdrafts, bad amounts and self transfers without changing balances', async () => {
