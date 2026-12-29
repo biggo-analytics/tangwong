@@ -1,5 +1,44 @@
 [
   {
+    "id": "pack-animated-props",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ของแต่งที่เคยขยับ มาเป็นของวางนิ่งในแผงแต่งบ้าน",
+      "เสาไฟ น้ำพุ กองไฟ โคมแคมป์ ห่วงยาง ม้าโยก กังหันลม ถังขยะ ธง และนกตัวเล็ก รวม 80 ชิ้น ค้นหาได้ในแผงแต่งบ้าน"
+    ],
+    "en": [
+      "Decor that once moved, now as still pieces in the decorate panel",
+      "Street lamps, fountains, campfires, camp lanterns, pool floats, swings, a wind turbine, dumpsters, flags and small birds: 80 pieces, searchable in the decorate panel."
+    ]
+  },
+  {
+    "id": "pack-exteriors",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ของแต่งนอกบ้านชุดใหญ่ในแผงแต่งบ้าน",
+      "ร้านค้าและแผงลอย รถ สวนและวิลล่า แคมป์ ชายหาด สุสาน สถานี ฐานทัพ โรงเรียน โรงพยาบาลและอื่น ๆ รวมกว่า 2,000 ชิ้น ค้นหาได้ในแผงแต่งบ้าน"
+    ],
+    "en": [
+      "A big set of outdoor decor in the decorate panel",
+      "Shops and stalls, cars, gardens and villas, camping, beach, graveyard, station, military base, school, hospital and more: over two thousand pieces, searchable in the decorate panel."
+    ]
+  },
+  {
+    "id": "pack-animals",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "สัตว์ฟาร์มและสัตว์เลี้ยงในแผงแต่งบ้าน",
+      "แมว สุนัข ไก่ วัว ลา เป็ด แพะ หมู กระต่าย แกะ กว่า 80 ตัว วางได้และหมุนได้ 4 ทิศ ค้นหาได้ในหมวดสัตว์และของสัตว์เลี้ยง"
+    ],
+    "en": [
+      "Farm animals and pets in the decorate panel",
+      "Cats, dogs, chickens, cows, donkeys, ducks, goats, pigs, rabbits and sheep, nearly ninety of them. Place them and turn them four ways; find them under Animals and Pets."
+    ]
+  },
+  {
     "id": "arcade-cabinet",
     "day": null,
     "kind": "new",
