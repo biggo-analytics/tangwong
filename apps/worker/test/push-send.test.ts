@@ -321,6 +321,8 @@ it('does not repeat a failed delivery or log the endpoint from a network excepti
 describe('Web Push: per-browser settings', () => {
   it('classifies current notification keys including batched replies', () => {
     expect(['c:u1', 'i:u1'].map(pushCategory)).toEqual([PUSH_MUTE.calls, PUSH_MUTE.invites]);
+    // a card, and what a meeting put on a board
+    expect(['tk:7', 'tk:plan:3'].map(pushCategory)).toEqual([PUSH_MUTE.tasks, PUSH_MUTE.tasks]);
     expect(['d:u1', 'm:1:u1', 't:9', 'ev:4', 'daily', 'loan:3', 'test'].map(pushCategory)).toEqual([
       PUSH_MUTE.direct,
       PUSH_MUTE.activity,

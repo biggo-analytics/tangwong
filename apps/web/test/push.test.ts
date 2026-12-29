@@ -353,7 +353,7 @@ it('shows every choice always, usable only after opt-in, and rolls the checkbox 
     expect(root.textContent).toContain('เปิดแจ้งเตือนบนเครื่องนี้ก่อน');
     act(() => inputs()[0]!.click());
     await vi.waitFor(() => expect(inputs()[1]?.disabled).toBe(false));
-    expect(inputs()).toHaveLength(11);
+    expect(inputs()).toHaveLength(12);
     act(() => inputs()[3]!.click());
     await vi.waitFor(() => expect(pushMuted(house)).toBe(1));
     expect(inputs()[3]!.checked).toBe(false);
@@ -372,11 +372,11 @@ it('shows every choice always, usable only after opt-in, and rolls the checkbox 
     await vi.waitFor(() => expect(pushMuted(house)).toBe(1 | PUSH_MUTE.rooms));
     expect(inputs()[5]!.checked).toBe(false);
     expect(root.textContent).toContain('แสดงข้อความในแจ้งเตือน');
-    act(() => inputs()[10]!.click());
+    act(() => inputs()[11]!.click());
     await vi.waitFor(() => expect(pushMuted(house)).toBe(1 | PUSH_MUTE.rooms | PUSH_MUTE.preview));
     act(() => inputs()[0]!.click());
     await vi.waitFor(() => expect(pushAsked(house)).toBe(false));
-    expect(inputs()).toHaveLength(11);
+    expect(inputs()).toHaveLength(12);
     expect(inputs()[1]!.disabled).toBe(true);
   } finally {
     act(() => render(null, root));

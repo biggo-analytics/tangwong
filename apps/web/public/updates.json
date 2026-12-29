@@ -13,6 +13,19 @@
     ]
   },
   {
+    "id": "board-notices-own-switch",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เปิดปิดการแจ้งเตือนของบอร์ดงานแยกได้",
+      "ในกระดิ่งมีสวิตช์ “บอร์ดงาน” ของตัวเอง ปิดแล้วเรื่องงานจะไม่เด้งเตือนบนเครื่องนี้ แต่ยังดูย้อนหลังในกระดิ่งได้ และข้อความหรือสายเรียกยังเตือนตามปกติ"
+    ],
+    "en": [
+      "Task board notifications have their own switch",
+      "The bell now has a “Task boards” switch. With it off, work no longer pops up on this device; you can still read it in the bell, and messages and calls notify you as before."
+    ]
+  },
+  {
     "id": "board-card-link-opens",
     "day": null,
     "kind": "fixed",
