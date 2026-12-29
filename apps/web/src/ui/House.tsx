@@ -320,7 +320,9 @@ const roomName = (zone: string) =>
   isLevel(zone)
     ? FLOOR_NAMES[zone]
     : zone === 'yard'
-      ? A.YARD.name
+      ? A.MAP.base
+        ? A.YARD.name
+        : 'ทางเดิน'
       : zone === 'under'
         ? A.UNDER.name
         : ([...A.ZONES, ...A.GAME_AREAS].find((z) => z.id === zone)?.name ??

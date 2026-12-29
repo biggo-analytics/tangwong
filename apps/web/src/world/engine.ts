@@ -5026,7 +5026,8 @@ export class World {
     )
       return CORRIDOR_ZONE;
     // (a fused building has no yard: the doorway between the block and the under-house belongs to the under-house)
-    return A.MAP.fused ? A.UNDER : A.YARD;
+    // (a v3 house has no yard either: what is outside its rooms is walkway)
+    return A.MAP.fused ? A.UNDER : A.MAP.base ? A.YARD : CORRIDOR_ZONE;
   }
 
   // ---------- fight mode ----------
@@ -5715,7 +5716,8 @@ export class World {
           ? this.zone.value.id
           : house.roster.value.find((p) => p.uid === lead.uid)?.zone
         : undefined;
-    if (this.visiblePeer(dogZone ?? 'yard')) list.push({ y: dog.y, o: dog.y, pid: 'dog' });
+    // (the dog sleeps under the old house; a v3 house has none, so it only shows when someone takes it for a walk)
+    if ((A.MAP.base || dogZone) && this.visiblePeer(dogZone ?? 'yard')) list.push({ y: dog.y, o: dog.y, pid: 'dog' });
     list.sort((a, b) => a.o - b.o);
     const marks = this.c.marks?.() ?? null;
     const speakerPid = marks?.speaker ? (marks.speaker === this.c.me.uid ? myPid : pidOf(marks.speaker)) : null;
