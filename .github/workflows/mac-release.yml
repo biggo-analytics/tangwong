@@ -6,6 +6,10 @@ on:
         description: Marketing version in the Xcode project (for example 0.2.0)
         required: true
         type: string
+      use_arm_runner:
+        description: Use Apple Silicon instead of the default Intel host for this Universal 2 build
+        type: boolean
+        default: false
       publish:
         description: Publish the notarized DMG and update feed to GitHub Releases
         type: boolean
@@ -20,7 +24,7 @@ concurrency:
 jobs:
   distribution:
     if: github.repository == 'biggo-analytics/tangwong' && github.ref == 'refs/heads/main'
-    runs-on: macos-26
+    runs-on: ${{ inputs.use_arm_runner && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 50
     environment: mac-distribution
     permissions:
