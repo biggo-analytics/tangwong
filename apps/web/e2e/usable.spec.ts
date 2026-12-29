@@ -92,7 +92,7 @@ test('a seesaw seats two and moves only while someone sits on it', async ({ brow
   await a.getByLabel('ค้นหาของแต่งบ้าน').fill('กระดานหก 1');
   await a.locator('.decor-tile').first().click();
   const cv = a.locator('#wc');
-  await placeDecorOnce(a, { top: 0.5 });
+  await placeDecorOnce(a, { top: 0.4 });
   await a.getByRole('button', { name: 'เสร็จ' }).click();
   await settledView(cv);
   const m = /:(-?\d+),(-?\d+)/.exec((await cv.getAttribute('data-decor-screen')) ?? '')!;
