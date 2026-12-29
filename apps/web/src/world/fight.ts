@@ -374,21 +374,6 @@ export function drawShield(g: CanvasRenderingContext2D, x: number, y: number, fa
   g.restore();
 }
 
-/** A guard: a faint bubble round the body (everybody sees it), and two arms crossed in front. */
-export function drawGuard(g: CanvasRenderingContext2D, x: number, y: number, hit: boolean) {
-  g.save();
-  g.beginPath();
-  g.ellipse(x, y - 14, 13, 17, 0, 0, Math.PI * 2);
-  g.fillStyle = hit ? 'rgba(191,233,255,.30)' : 'rgba(191,233,255,.16)';
-  g.fill();
-  g.lineWidth = 1.5;
-  g.strokeStyle = hit ? '#ffffff' : 'rgba(228,246,255,.85)';
-  g.stroke();
-  g.fillStyle = 'rgba(255,255,255,.7)';
-  g.fillRect(x - 9, y - 26, 2, 4);
-  g.restore();
-}
-
 /** Three stars turning round the head of someone who was just hit. */
 export function drawStars(g: CanvasRenderingContext2D, x: number, y: number, now: number) {
   g.fillStyle = '#FFD23F';

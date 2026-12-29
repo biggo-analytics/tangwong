@@ -229,8 +229,8 @@
   line-height: 1;
 }
 .world > .fight-guard.on {
-  background: var(--accent);
-  color: #fff;
+  background: var(--accent-fill);
+  color: var(--accent-ink);
 }
 .world > .fight-guard:disabled {
   color: var(--hud-ink-2);
@@ -277,8 +277,8 @@
     height: 40px;
   }
   .world > .fight-guard.on {
-    background: var(--accent);
-    color: #fff;
+    background: var(--accent-fill);
+    color: var(--accent-ink);
   }
   .world > .fight-guard:disabled {
     color: var(--hud-ink-2);
@@ -436,8 +436,8 @@
   box-shadow: 0 0 0 1px var(--line, rgba(0, 0, 0, 0.14));
 }
 .fshop .btn.pri {
-  background: var(--accent);
-  color: #fff;
+  background: var(--accent-fill);
+  color: var(--accent-ink);
   box-shadow: none;
 }
 .fshop .btn:disabled {
@@ -495,4 +495,21 @@
     top: 112px;
     max-width: calc(100% - 24px);
   }
+}
+/* the guard button while it rests: faded, with the time left counted down and a bar running down along its foot */
+.world > .fight-guard {
+  position: absolute;
+  overflow: hidden;
+}
+.fight-guard .gbar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  background: currentColor;
+  opacity: 0.75;
+  pointer-events: none;
+}
+.world > .fight-guard.wait {
+  opacity: 0.55;
 }

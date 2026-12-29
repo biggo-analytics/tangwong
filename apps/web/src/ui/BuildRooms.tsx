@@ -354,16 +354,18 @@ export function BuildPanel({
               </button>
             </div>
             <div class="build-modes" title="ขนาดแปรง">
+              <span>แปรง</span>
               {([1, 2, 3] as const).map((n) => (
                 <button
                   key={n}
                   type="button"
                   class="btn xs"
+                  aria-label={`แปรง ${n} ช่อง`}
                   aria-pressed={brush === n}
                   data-brush={n}
                   onClick={() => world.setBrushSize(n)}
                 >
-                  แปรง {n} ช่อง
+                  {n} ช่อง
                 </button>
               ))}
             </div>

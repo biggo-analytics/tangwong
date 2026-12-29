@@ -86,6 +86,7 @@ export function DeskNotes(props: { house: HouseSession; chair: number; myUid: st
               <label class="dn-pin">
                 <input
                   type="checkbox"
+                  class="tg"
                   role="switch"
                   aria-checked={!!n.pinned}
                   checked={!!n.pinned}

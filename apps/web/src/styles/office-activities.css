@@ -30,6 +30,10 @@
   border-radius: var(--r);
   gap: 6px;
 }
+/* a plain button has the grey of these cards: on them it takes the page's colour, or only its words are left at night */
+:is(.oa, .seminar-panel) article .btn:where(:not(.primary, :hover)) {
+  background: var(--card);
+}
 .oa article small,
 .oa > p,
 .oa-form p {

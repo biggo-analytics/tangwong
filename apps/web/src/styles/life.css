@@ -44,6 +44,9 @@
   border-radius: var(--r);
   padding: 16px;
 }
+.life-feature .btn:where(:not(.primary, :hover)) {
+  background: var(--card);
+}
 .life-dog,
 .life-preview {
   border-radius: var(--r-sm);

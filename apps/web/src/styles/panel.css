@@ -48,6 +48,11 @@
   flex: none;
   margin: 0;
 }
+/* a count stands beside the section's name, not under it: the tabs of the switch stay one height */
+.p-seg button {
+  display: inline-flex;
+  align-items: center;
+}
 .p-pop {
   position: relative;
   display: none;

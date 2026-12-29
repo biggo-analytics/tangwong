@@ -37,6 +37,8 @@ export function swingMove(item: FightItemId): { move: FightMove; ms: number } | 
   return { move: 'hit', ms: 420 };
 }
 export const swingMs = (item: FightItemId): number => swingMove(item)?.ms ?? 260;
+/** The frame of the lift row (11) where both arms are up in front of the body: held the whole time a guard is up. */
+export const GUARD_FRAME = 7;
 export const GRAB_MS = 400;
 /** Picking a thing up from the stall's table. */
 export const PICK_MS = 720;
@@ -92,7 +94,10 @@ export function fightPoseFrame(o: {
   heldAt: number;
   /** When they last bought something at the stall (0 when never). */
   pickAt?: number;
+  /** A guard is up: the arms stay raised in front (a frame of the lift row). */
+  guard?: boolean;
 }): FightFrame | null {
+  if (o.guard) return at('lift', o.dir, GUARD_FRAME);
   if (o.swing) {
     const sm = swingMove(o.swing.item);
     const el = o.now - o.swing.at;

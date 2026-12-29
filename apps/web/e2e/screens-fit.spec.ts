@@ -120,7 +120,7 @@ test('on the smallest phones names, buttons and lists are whole', async ({ brows
     await group(a, 'เล่น');
     await pickSection(a, 'ลีก');
     const table = a.locator('.ltable');
-    await expect(table).toContainText('ต้น');
+    await expect(table).toContainText('แพรว');
     expect(
       await table.evaluate((t) => {
         const wide = t.getBoundingClientRect().right - innerWidth;
@@ -168,6 +168,13 @@ test('a building tool beside the map leaves the dock and the bell in view, and a
       await houseTool(a, tool);
       await expect(a.locator('.decor')).toBeVisible();
       await expect.poll(under, { message: `${tool} ${size.width}` }).toEqual([]);
+      if (tool === 'สร้างห้อง') {
+        // the brush sizes stay inside the card of their tool
+        await a.locator('.decor').getByRole('button', { name: 'เพิ่มที่ดิน' }).click();
+        const rows = a.locator('.build-modes');
+        await expect(rows).toHaveCount(2);
+        expect(await rows.evaluateAll((all) => all.filter((r) => r.scrollWidth > r.clientWidth + 1).length)).toBe(0);
+      }
       await a.locator('.decor').getByRole('button', { name: 'เสร็จ', exact: true }).click();
       await expect(a.locator('.decor')).toHaveCount(0);
     }
