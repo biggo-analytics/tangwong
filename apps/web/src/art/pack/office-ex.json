@@ -1,0 +1,78 @@
+{
+  "sheet": [1024, 339],
+  "theme": ["ออฟฟิศ", "Office"],
+  "items": [
+    [
+      "of-air-duct-1-roof-prop",
+      102,
+      298,
+      32,
+      24,
+      "s",
+      "อากาศ ท่อ 1 หลังคา ของประกอบฉาก",
+      "Air Duct 1 Roof Prop",
+      "office"
+    ],
+    [
+      "of-air-duct-2-roof-prop",
+      136,
+      298,
+      20,
+      24,
+      "s",
+      "อากาศ ท่อ 2 หลังคา ของประกอบฉาก",
+      "Air Duct 2 Roof Prop",
+      "office"
+    ],
+    [
+      "of-air-duct-3-roof-prop",
+      28,
+      298,
+      16,
+      30,
+      "s",
+      "อากาศ ท่อ 3 หลังคา ของประกอบฉาก",
+      "Air Duct 3 Roof Prop",
+      "office"
+    ],
+    ["of-balcony-1-building-1", 617, 0, 48, 48, "s", "ระเบียง 1 อาคาร 1", "Balcony 1 Building 1", "office"],
+    ["of-balcony-1-building-2", 667, 0, 48, 48, "s", "ระเบียง 1 อาคาร 2", "Balcony 1 Building 2", "office"],
+    ["of-balcony-1-building-3", 717, 0, 48, 48, "s", "ระเบียง 1 อาคาร 3", "Balcony 1 Building 3", "office"],
+    ["of-balcony-1-building-4", 767, 0, 48, 48, "s", "ระเบียง 1 อาคาร 4", "Balcony 1 Building 4", "office"],
+    ["of-balcony-2-building-1", 817, 0, 48, 48, "s", "ระเบียง 2 อาคาร 1", "Balcony 2 Building 1", "office"],
+    ["of-balcony-2-building-2", 867, 0, 48, 48, "s", "ระเบียง 2 อาคาร 2", "Balcony 2 Building 2", "office"],
+    ["of-balcony-2-building-3", 917, 0, 48, 48, "s", "ระเบียง 2 อาคาร 3", "Balcony 2 Building 3", "office"],
+    ["of-balcony-2-building-4", 967, 0, 48, 48, "s", "ระเบียง 2 อาคาร 4", "Balcony 2 Building 4", "office"],
+    ["of-building-sign-1", 191, 298, 85, 12, "s", "อาคาร ป้าย 1", "Building Sign 1", "office"],
+    ["of-building-sign-2", 278, 298, 100, 12, "s", "อาคาร ป้าย 2", "Building Sign 2", "office"],
+    [
+      "of-cabin-entrance-roof-prop",
+      545,
+      0,
+      32,
+      62,
+      "s",
+      "กระท่อม ทางเข้า หลังคา ของประกอบฉาก",
+      "Cabin Entrance Roof Prop",
+      "office"
+    ],
+    ["of-example-1", 0, 0, 187, 296, "s", "ตัวอย่าง 1", "Example 1", "office"],
+    ["of-example-2", 189, 0, 304, 281, "s", "ตัวอย่าง 2", "Example 2", "office"],
+    ["of-roof-prop-1", 158, 298, 31, 22, "s", "หลังคา ของประกอบฉาก 1", "Roof Prop 1", "office"],
+    ["of-roof-prop-2", 46, 298, 26, 25, "s", "หลังคา ของประกอบฉาก 2", "Roof Prop 2", "office"],
+    ["of-roof-prop-3", 74, 298, 26, 25, "s", "หลังคา ของประกอบฉาก 3", "Roof Prop 3", "office"],
+    ["of-roof-stairs", 495, 0, 48, 73, "s", "หลังคา บันได", "Roof Stairs", "office"],
+    [
+      "of-shutter-dish-roof-prop",
+      579,
+      0,
+      36,
+      57,
+      "s",
+      "บานเกล็ด จาน หลังคา ของประกอบฉาก",
+      "Shutter Dish Roof Prop",
+      "office"
+    ],
+    ["of-solar-panel-roof-prop", 0, 298, 26, 41, "s", "โซลาร์ แผง หลังคา ของประกอบฉาก", "Solar Panel Roof Prop", "office"]
+  ]
+}

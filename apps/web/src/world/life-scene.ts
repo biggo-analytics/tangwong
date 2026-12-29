@@ -28,9 +28,9 @@ export function lifeControls(house: HouseSession) {
   return ui;
 }
 
-/** Beds already have their own double-click action in the world. */
-export function openAppliance(house: HouseSession, item: string): boolean {
-  const appliance = item.startsWith('fridge-')
+/** Which life appliance a placed piece is (fridge, coffee machine, tv, music box), if any. */
+export function applianceOf(item: string): Appliance | null {
+  return item.startsWith('fridge-')
     ? 'fridge'
     : /^coffee-(machine|vending)/.test(item)
       ? 'coffee'
@@ -39,6 +39,19 @@ export function openAppliance(house: HouseSession, item: string): boolean {
         : /^(radio-grey|boombox|jukebox)$/.test(item)
           ? 'jukebox'
           : null;
+}
+
+/** Open one of the house's life panels (the game cabinet's, say). */
+export function openLifeTab(house: HouseSession, tab: string): boolean {
+  const ui = lifeControls(house);
+  if (!ui.open) return false;
+  ui.open(tab);
+  return true;
+}
+
+/** Beds already have their own double-click action in the world. */
+export function openAppliance(house: HouseSession, item: string): boolean {
+  const appliance = applianceOf(item);
   if (!appliance) return false;
   const ui = lifeControls(house);
   if (!ui.open) return false;

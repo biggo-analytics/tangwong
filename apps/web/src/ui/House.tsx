@@ -2433,7 +2433,7 @@ function HouseShell({ view }: { view: HouseView }) {
         if (w?.isMeetZone(w.zone.value.id) && w.nearSpot.value === 'meetboard') boardOpen.value = true;
         // in a car E gets out; beside one it gets in, where the spot I stand on has nothing of its own
         else if (w?.car.value && (w.car.value.inside || !w.zone.value.act) && !e.repeat) w.carKey();
-        else act(w?.zone.value.act ?? null);
+        else if (!w?.useNearby()) act(w?.zone.value.act ?? null);
       }
       if (e.code === 'Enter') {
         chatOpen.value = true;
@@ -3167,7 +3167,16 @@ function HouseShell({ view }: { view: HouseView }) {
         )}
         {!simple && (
           <>
-            {prompt && !table.value && !inMeeting && (
+            {world?.nearUse.value && !table.value && !inMeeting && (
+              <div class="prompt px">
+                <kbd>E</kbd>
+                <span>ของที่ใช้ได้ตรงนี้</span>
+                <button type="button" class="btn sm primary" onClick={() => world.useNearby()}>
+                  {world.nearUse.value.label}
+                </button>
+              </div>
+            )}
+            {prompt && !world?.nearUse.value && !table.value && !inMeeting && (
               <div class="prompt px">
                 <kbd>E</kbd>
                 <span>{zone.act === 'knock' && whisperLocker ? 'ห้องกระซิบล็อกอยู่ · เคาะเรียกคนข้างใน' : prompt[0]}</span>

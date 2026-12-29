@@ -2277,10 +2277,12 @@ const BASE_SIZES: Record<string, ItemSize> = {
  * so the player bundle never carries them. Compact rows: id -> [w, h, flags], flags s (stands, its foot blocks), f (flat on the
  * floor), n (stands but blocks nothing).
  */
-export function registerItemSizes(rows: Readonly<Record<string, readonly (string | number)[]>>): void {
+export function registerItemSizes(rows: Readonly<Record<string, readonly unknown[]>>): void {
   for (const [id, row] of Object.entries(rows)) {
-    const [w, h, fl] = row as [number, number, string];
-    ITEM_SIZES[id] = fl === 'f' ? { w, h, k: 'f' } : fl === 'n' ? { w, h, k: 's', feet: [] } : { w, h, k: 's' };
+    const [w, h, fl, views] = row as [number, number, string, [number, number][]?];
+    const size: ItemSize = fl === 'f' ? { w, h, k: 'f' } : fl === 'n' ? { w, h, k: 's', feet: [] } : { w, h, k: 's' };
+    // (animals come in four views: the sizes of the other three, after the main one)
+    ITEM_SIZES[id] = views?.length ? { ...size, turns: views } : size;
   }
 }
 export const ITEM_SIZES: Record<string, ItemSize> = BASE_SIZES;
