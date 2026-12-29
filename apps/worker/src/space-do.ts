@@ -11845,46 +11845,35 @@ function poseState(p: {
   return { pose, sipping, grabbing };
 }
 
+/** What everybody else hears about a socket: what PeerInfo declares and nothing more, as a socket also holds private things. */
 function info(p: Peer): PeerInfo {
-  const {
-    sfu: _sfu,
-    moveBatch: _moveBatch,
-    grp: _g,
-    win: _w,
-    count: _c,
-    rwin: _rw,
-    rcount: _rc,
-    lastMove: _l,
-    moveTimes: _times,
-    penOpen: _po,
-    penFull: _pf,
-    listen: _li,
-    tab: _t,
-    bin: _b,
-    seen: _s,
-    ownStatus: _os,
-    fon,
-    face: _face,
-    fs: _fs,
-    hitAt: _hit,
-    fitem: _fitem,
-    fgear: _fgear,
-    ffast: _ffast,
-    fgUntil: _fgu,
-    fmag: _fmag,
-    freload: _frl,
-    ...rest
-  } = p;
-  // sockets attached before labels existed have none
   return {
-    ...rest,
-    label: rest.label ?? '',
-    ring: rest.ring ?? 112,
-    pair: rest.pair ?? 0,
-    ...poseState(rest),
-    carry: rest.carry ?? '',
-    hold: rest.hold ?? '',
-    ...(fon ? { fighter: fighterOf(p, Date.now()) } : {}),
+    sid: p.sid,
+    uid: p.uid,
+    name: p.name,
+    look: p.look,
+    role: p.role,
+    x: p.x,
+    y: p.y,
+    dir: p.dir,
+    zone: p.zone,
+    status: p.status,
+    mic: p.mic,
+    cam: p.cam,
+    share: p.share,
+    sit: p.sit,
+    lock: p.lock,
+    call: p.call,
+    // sockets attached before labels existed have none
+    label: p.label ?? '',
+    ring: p.ring ?? 112,
+    pair: p.pair ?? 0,
+    ...poseState(p),
+    carry: p.carry ?? '',
+    hold: p.hold ?? '',
+    ...(p.fx ? { fx: p.fx } : {}),
+    ...(p.dnd ? { dnd: p.dnd } : {}),
+    ...(p.fon ? { fighter: fighterOf(p, Date.now()) } : {}),
   };
 }
 
