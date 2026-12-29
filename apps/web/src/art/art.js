@@ -878,7 +878,8 @@ Object.assign(STROKE,{
  'dc-farm':'<path d="M3.5 20.5V10L12 4l8.5 6v10.5zM9 20.5v-6h6v6M9 14.5l6 6M15 14.5l-6 6"/>',
  'dc-crop':'<path d="M12 21V8M12 8c-2.5 0-4-1.5-4-4 2.5 0 4 1.5 4 4zM12 8c2.5 0 4-1.5 4-4-2.5 0-4 1.5-4 4zM12 14c-2.5 0-4-1.5-4-4 2.5 0 4 1.5 4 4zM12 14c2.5 0 4-1.5 4-4-2.5 0-4 1.5-4 4z"/>',
  'dc-craft':'<path d="M14 4l6 6-2.5 2.5-6-6zM12 9l-8.5 8.5a1.8 1.8 0 0 0 2.5 2.5L14.5 11.5"/>',
- 'dc-pet':'<circle cx="6.5" cy="11" r="1.8"/><circle cx="10" cy="6.5" r="1.8"/><circle cx="15" cy="6.5" r="1.8"/><circle cx="18" cy="11" r="1.8"/><path d="M12.5 12c-3 0-5.5 3-5.5 5.5 0 1.8 1.5 2.5 3 2.2 1-.2 1.6-.5 2.5-.5s1.6.3 2.5.5c1.5.3 3-.4 3-2.2 0-2.5-2.5-5.5-5.5-5.5z"/>',
+ 'dc-vehicle':'<path d="M5 16.5H3.5V12l2-5h13l2 5v4.5H19M5 12h14M9 16.5h6"/><circle cx="7" cy="16.5" r="2"/><circle cx="17" cy="16.5" r="2"/>',
+'dc-pet':'<circle cx="6.5" cy="11" r="1.8"/><circle cx="10" cy="6.5" r="1.8"/><circle cx="15" cy="6.5" r="1.8"/><circle cx="18" cy="11" r="1.8"/><path d="M12.5 12c-3 0-5.5 3-5.5 5.5 0 1.8 1.5 2.5 3 2.2 1-.2 1.6-.5 2.5-.5s1.6.3 2.5.5c1.5.3 3-.4 3-2.2 0-2.5-2.5-5.5-5.5-5.5z"/>',
  'dc-fence':'<path d="M4 20V8l2-2 2 2v12M10 20V8l2-2 2 2v12M16 20V8l2-2 2 2v12M3 12h18M3 16h18"/>',
 });
 export {INK,STROKE,BM,svgRows,icon,SV,SUIT_SVG,mk,rectFn,grass,disc,outline,sprite2,mulberry32,PEOPLE,sprite,spriteAnim,setPersonLz,lzReady,lzKey,lzFull,lzTrim,onLz,porSrc,portrait,DOG,setPerson,shade,hashStr,

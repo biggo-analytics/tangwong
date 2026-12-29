@@ -1,0 +1,124 @@
+/* The car I sit in: its seats and the way out (a card in the house's own colours), and who hears whom, top left. */
+.car-card {
+  position: absolute;
+  right: 12px;
+  bottom: var(--panel-bottom, 86px);
+  display: grid;
+  gap: 8px;
+  width: 232px;
+  max-width: calc(100% - 24px);
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+  box-shadow: 0 8px 24px rgba(10, 12, 30, 0.2);
+  z-index: 3;
+}
+.car-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 2px;
+  color: var(--ink-2);
+}
+.car-seats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.car-seat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  height: 58px;
+  padding: 4px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--card-2);
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.car-seat:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.car-seat.me {
+  box-shadow: 0 0 0 2px var(--accent);
+  color: var(--ink);
+}
+.car-seat .por {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+.car-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.car-glyph {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.car-wheel {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  color: var(--accent);
+  line-height: 0;
+}
+.car-wheel .car-glyph {
+  width: 16px;
+  height: 16px;
+}
+.car-talk {
+  position: absolute;
+  top: 64px;
+  left: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 28px);
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgba(10, 12, 30, 0.18);
+  z-index: 3;
+}
+.car-talk .car-glyph {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+/* a phone: a narrower card, clear of the joystick, and the voice label under the two rows of the top bar */
+@media (hover: none) and (pointer: coarse) {
+  .car-talk {
+    top: 112px;
+  }
+  .car-card {
+    width: 200px;
+  }
+  .car-seat {
+    height: 52px;
+  }
+  .car-seat .por {
+    width: 24px;
+    height: 24px;
+  }
+  .car-card .btn {
+    min-height: 40px;
+  }
+}

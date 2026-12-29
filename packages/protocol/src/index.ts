@@ -35,6 +35,7 @@ import {
   type WorkItem,
 } from '@tangwong/meeting';
 import * as v from 'valibot';
+import { CAR_DIR_COUNT, CAR_SEATS_MAX, type CarState } from './car';
 import type { RoomNotify } from './chat-notify';
 import type { FestivalState } from './festival';
 import { HOUSE_BADGES, type HouseBadge, type HouseJournal } from './journal';
@@ -51,6 +52,7 @@ import { type SfuMessage, SfuRequest } from './sfu';
 import { TaskClientSchema, type TaskServerMsg } from './tasks';
 import { FEED_LEVELS, type FeedConfig, FeedConfigSchema, type FeedLevel } from './team-feed';
 
+export * from './car';
 export * from './gh-chat';
 export * from './item-sizes';
 export * from './journal';
@@ -745,6 +747,24 @@ export const SpaceClientSchema = v.variant('t', [
     v: V,
     t: v.literal('decor.undo'),
     skip: v.optional(v.pipe(v.array(intIn(1, Number.MAX_SAFE_INTEGER)), v.maxLength(DECOR_DEL_MANY_MAX))),
+  }),
+  /** Get into a car (or move to another of its seats); without a seat the first free one, the driver's first. */
+  v.object({
+    v: V,
+    t: v.literal('car.in'),
+    id: intIn(1, Number.MAX_SAFE_INTEGER),
+    seat: v.optional(intIn(0, CAR_SEATS_MAX - 1)),
+  }),
+  /** Get out of the car I am in. */
+  v.object({ v: V, t: v.literal('car.out') }),
+  /** The driver's report of where the car is (its piece's x, y and view); `stop` = it has halted: keep it there. */
+  v.object({
+    v: V,
+    t: v.literal('car.drive'),
+    x: decorPos,
+    y: decorPos,
+    turn: intIn(0, CAR_DIR_COUNT - 1),
+    stop: v.optional(v.boolean()),
   }),
   /** Room builder (decorators): all sizes and positions in tiles; the house checks them with layout.ts. */
   v.object({ v: V, t: v.literal('land.add'), x: tilePos, y: tilePos, w: intIn(1, 64), h: intIn(1, 64) }),
@@ -1734,6 +1754,8 @@ export type SpaceServerMsg =
       meets?: Record<string, MeetView>;
       /** Talk groups running now (older servers leave it out). */
       groups?: TalkGroup[];
+      /** Cars that people sit in. */
+      cars?: CarState[];
       /** The house's shared music queue and who listens (older servers leave them out). */
       music?: MusicView;
       musicWho?: string[];
@@ -1863,6 +1885,10 @@ export type SpaceServerMsg =
   /** Furniture was placed or moved. */
   | { v: 1; t: 'decor'; decor: Decor }
   | { v: 1; t: 'decor.gone'; id: number }
+  /** Who sits in a car now (all seats empty: nobody is in it any more). */
+  | ({ v: 1; t: 'car.seats' } & CarState)
+  /** A driven car has moved. */
+  | { v: 1; t: 'car.at'; id: number; x: number; y: number; turn: number }
   /** To the person who asked: how a `decor.delMany` or `decor.undo` went (ids as stored, so a screen can tell which). */
   | { v: 1; t: 'decor.result'; op: 'delMany' | 'undo'; done: number[]; skipped: number[] }
   /** Several pieces changed at once (a deleted room hides its furniture, undo brings it back). */
