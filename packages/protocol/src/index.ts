@@ -929,8 +929,9 @@ export const SpaceClientSchema = v.variant('t', [
     carry: v.optional(v.pipe(v.string(), v.regex(/^[a-z0-9-]{0,40}$/)), ''),
     /** The food or drink I hold in a hand while I walk (an icon id such as 'carrot' or 'coffee'; '' for none); older clients don't send it. */
     hold: v.optional(v.pipe(v.string(), v.regex(/^[a-z0-9-]{0,24}$/)), ''),
-    // Older clients index their animation tables by pose. Send the new gesture separately.
+    // Older clients index their animation tables by pose. Send new gestures separately.
     sipping: v.optional(v.boolean(), false),
+    grabbing: v.optional(v.boolean(), false),
     /** The voice effect I speak with ('' for none); older clients don't send it. */
     fx: v.optional(v.picklist(['', ...VOICE_FX]), ''),
     /**
@@ -1404,6 +1405,8 @@ export interface PeerInfo {
   hold?: string;
   /** Eating or drinking what is in the hand. The regular pose stays empty for older clients. */
   sipping?: boolean;
+  /** Reaching for an item before holding it. The regular pose stays empty for older clients. */
+  grabbing?: boolean;
   /** The voice effect they speak with ('' or missing for none); the badge next to their name. */
   fx?: '' | VoiceFx;
   /** When do-not-disturb ends (ms since the epoch); missing or in the past means off. Old clients ignore it. */
@@ -1852,6 +1855,7 @@ export type SpaceServerMsg =
       | 'carry'
       | 'hold'
       | 'sipping'
+      | 'grabbing'
       | 'fx'
       | 'dnd'
     >)

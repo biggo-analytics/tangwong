@@ -7,6 +7,8 @@
 // ones from y - 29 (the same baseline as the sit sprites of art.js).
 import * as A from './art.js';
 import { facesLeft, facesUp, handAt, TOOLS, toolSheet } from './farm-pose';
+import { drawHeldCentered, heldReady } from './held';
+import mask from './phone-mask.json';
 import {
   BOX,
   BOX_PAL,
@@ -14,6 +16,7 @@ import {
   CARRY_SPLIT,
   DIR_INDEX,
   type Dir,
+  type FarmTool,
   type Overlay,
   type Phase,
   POSE_DEFS,
@@ -27,6 +30,9 @@ import {
 
 /** The turn of a tool that has none set: held a little more upright than drawn, so its head stays near the body. */
 const REST_ROT = -25;
+/** The point of each tool icon that sits in the hand (the end of the handle; the can's own handle), and the tip of the can's spout. */
+const PIVOT: Record<FarmTool, [number, number]> = { axe: [1, 15], shovel: [1, 15], can: [2, 2], rod: [1, 15] };
+const CAN_TIP: [number, number] = [14, 14];
 
 export interface PoseSprite {
   c: HTMLCanvasElement;
@@ -94,6 +100,34 @@ export function standingSprite(pid: string, frame: PoseFrame): PoseSprite | null
   if (!full) return null;
   const ov = frame.overlay && !prop(frame.overlay) ? 'wait' : '';
   if (ov) return null;
+  if (frame.hold !== undefined) {
+    // eating or drinking: the phone row with the phone covered by the skin next to it, and the food or drink in its place
+    const ready = heldReady();
+    return cached(pid, `m${frame.col}.${frame.hold}.${ready ? 1 : 0}`, () => {
+      const { c, g } = make(18, 33);
+      cell(g, full, 6, frame.col, 1, 0);
+      const pts = (mask as unknown as [number, number][][])[frame.col] ?? [];
+      const img = g.getImageData(1, 0, 16, 32);
+      const at = (x: number, y: number) => (y * 16 + x) * 4;
+      const covered = new Set(pts.map(([x, y]) => y * 16 + x));
+      for (const [x, y] of pts) {
+        let from = -1;
+        for (let d = 1; d <= 4 && from < 0; d++)
+          for (const nx of [x - d, x + d])
+            if (from < 0 && nx >= 0 && nx < 16 && !covered.has(y * 16 + nx) && img.data[at(nx, y) + 3])
+              from = at(nx, y);
+        const to = at(x, y);
+        if (from >= 0) for (let k = 0; k < 4; k++) img.data[to + k] = img.data[from + k]!;
+        else img.data[to + 3] = 0;
+      }
+      g.putImageData(img, 1, 0);
+      const n = pts.length;
+      const cx = n ? pts.reduce((a, [x]) => a + x, 0) / n : 8;
+      const cy = n ? pts.reduce((a, [, y]) => a + y, 0) / n : 22;
+      if (frame.hold) drawHeldCentered(g, frame.hold, cx + 1, cy);
+      return { c, ox: -9, oy: -31 };
+    });
+  }
   const tool = frame.farm?.tool;
   if (tool) {
     // the person's own cell with the tool in the hand: the icon's handle (bottom left corner) in the fist, turned over facing left.
@@ -105,26 +139,31 @@ export function standingSprite(pid: string, frame: PoseFrame): PoseSprite | null
       const { c, g } = make(48, 48);
       const [hx, hy] = handAt(frame.row, frame.col);
       const i = TOOLS.indexOf(tool);
+      const [pvx, pvy] = PIVOT[tool] as [number, number];
+      const left = facesLeft(frame.row, frame.col);
       const drawTool = () => {
-        // the end of the handle (the icon's bottom left corner) sits in the fist and the icon turns about it; turned over facing left
+        // the grip of the icon (the end of a handle, the can's handle) sits in the fist and the icon turns about it; turned over facing left
         g.save();
-        g.translate(16 + hx + (facesLeft(frame.row, frame.col) ? 1 : 0), 8 + hy);
-        if (facesLeft(frame.row, frame.col)) g.scale(-1, 1);
+        g.translate(16 + hx + (left ? 1 : 0), 8 + hy);
+        if (left) g.scale(-1, 1);
         g.rotate((rot * Math.PI) / 180);
-        g.drawImage(icons, i * 16, 0, 16, 16, -1, -15, 16, 16);
+        g.drawImage(icons, i * 16, 0, 16, 16, -pvx, -pvy, 16, 16);
         g.restore();
-        // the can pours: a few drops fall from its spout while it is tipped
-        if (tool === 'can' && rot > 20) {
-          const dir = facesLeft(frame.row, frame.col) ? -1 : 1;
-          const tipX = 16 + hx + dir * Math.round(14 * Math.cos(((rot - 45) * Math.PI) / 180));
-          const tipY = 8 + hy + Math.round(14 * Math.sin(((rot - 45) * Math.PI) / 180));
+        // the can pours: drops fall from the tip of its spout while it is tipped down
+        if (tool === 'can' && rot >= 20) {
+          const r = (rot * Math.PI) / 180;
+          const [tx, ty] = [CAN_TIP[0] - pvx, CAN_TIP[1] - pvy];
+          const dx = tx * Math.cos(r) - ty * Math.sin(r);
+          const dy = tx * Math.sin(r) + ty * Math.cos(r);
+          const tipX = 16 + hx + (left ? 1 - dx : dx);
+          const tipY = 8 + hy + dy;
           g.fillStyle = '#6DBBC9';
-          for (const [dx, dy] of [
-            [0, 2],
-            [dir, 5],
-            [-dir, 8],
+          for (const [ox, oy] of [
+            [0, 1],
+            [1, 4],
+            [-1, 7],
           ] as const)
-            g.fillRect(tipX + dx, tipY + dy, 1, 2);
+            g.fillRect(Math.round(tipX) + ox, Math.round(tipY) + oy, 1, 2);
         }
       };
       // facing away, the tool is behind the body

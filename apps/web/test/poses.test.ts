@@ -16,13 +16,20 @@ import {
 import { displayPose, wirePose } from '../src/world/pose-track';
 
 describe('pose frames', () => {
-  it('keeps the wire pose safe for old clients and restores the sip animation on new ones', () => {
+  it('keeps the wire pose safe for old clients and restores the sip and grab animations on new ones', () => {
     const sip = wirePose('sip');
-    expect(sip).toEqual({ pose: '', sipping: true });
+    expect(sip).toEqual({ pose: '', sipping: true, grabbing: false });
+    const grab = wirePose('grab');
+    expect(grab).toEqual({ pose: '', sipping: false, grabbing: true });
+    expect(displayPose(grab)).toBe('grab');
     expect(displayPose(sip)).toBe('sip');
     expect(displayPose({ pose: 'phone' })).toBe('phone');
-    expect(wirePose('phone')).toEqual({ pose: 'phone', sipping: false });
+    expect(wirePose('phone')).toEqual({ pose: 'phone', sipping: false, grabbing: false });
     expect(displayPose(wirePose(''))).toBe('');
+  });
+  it('reaches out toward an appliance while facing up before picking up the item', () => {
+    expect(poseFrame('grab', 'up', 0)).toEqual({ row: 14, col: 7 });
+    expect(POSE_DEFS.grab.auto).toBe(true);
   });
   it('has a row, frames and a loop for every pose the protocol knows', () => {
     for (const k of POSES) {
@@ -34,7 +41,7 @@ describe('pose frames', () => {
     }
   });
   it("the farming poses play rows of the person's own sheet (pick up 9, hit 13, idle 1) with a tool in the hand", () => {
-    expect(poseFrame('chop', 'up', 0)).toEqual({ row: 13, col: 6, farm: { tool: 'axe', rot: -70 } });
+    expect(poseFrame('chop', 'up', 0)).toEqual({ row: 13, col: 6, farm: { tool: 'axe', rot: -5 } });
     expect(poseFrame('harvest', 'down', 0)).toEqual({ row: 9, col: 36, farm: {} });
     expect(poseFrame('water', 'left', 0)).toEqual({ row: 9, col: 24, farm: { tool: 'can', rot: -10 } });
     expect(poseFrame('dig', 'right', 0).farm?.tool).toBe('shovel');

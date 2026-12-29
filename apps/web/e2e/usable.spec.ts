@@ -54,9 +54,9 @@ test('a cup of coffee: E at the machine picks one up, E again drinks it, and the
   }
   await expect(cv).toHaveAttribute('data-near-use', 'ชงกาแฟ');
   await expect(cv).toHaveAttribute('data-holds', '');
-  // E picks the cup up with the pick-up pose (no window), the cup is in the hand, and E again drinks it
+  // E reaches out for the cup (no window), the cup is in the hand, and E again drinks it
   await a.keyboard.press('KeyE');
-  await expect(cv).toHaveAttribute('data-pose', 'pickup');
+  await expect(cv).toHaveAttribute('data-pose', 'grab');
   await expect(a.locator('.life-feature')).toHaveCount(0);
   await expect(cv).toHaveAttribute('data-holds', 'coffee');
   await expect(b.locator('#wc')).toHaveAttribute('data-holds', 'coffee');
@@ -139,5 +139,29 @@ test('a seesaw seats two and moves only while someone sits on it', async ({ brow
   await expect(cv).toHaveAttribute('data-sitting', '0');
   await a.keyboard.press('KeyE');
   await expect(cv).toHaveAttribute('data-sitting', '1');
+  expect(errors).toEqual([]);
+});
+
+test('E at a fishing chair sits on it and fishes from the seat, and the friend sees the pose', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านตกปลา');
+  await houseTool(a, 'แต่งบ้าน');
+  await a.getByLabel('ค้นหาของแต่งบ้าน').fill('fishing chair');
+  await a.locator('.decor-tile').first().click();
+  const cv = a.locator('#wc');
+  await placeDecorOnce(a, { top: 0.5 });
+  await a.getByRole('button', { name: 'เสร็จ' }).click();
+  await settledView(cv);
+  const m = /:(-?\d+),(-?\d+)/.exec((await cv.getAttribute('data-decor-screen')) ?? '')!;
+  for (let i = 0; i < 6 && (await cv.getAttribute('data-near-use')) !== 'ตกปลา'; i++) {
+    await a.mouse.click(Number(m[1]), Number(m[2]) + 26 + i * 8);
+    await a.waitForTimeout(1500);
+    await settledView(cv);
+  }
+  await expect(cv).toHaveAttribute('data-near-use', 'ตกปลา');
+  await a.keyboard.press('KeyE');
+  await expect(cv).toHaveAttribute('data-pose', 'fish');
+  await expect(cv).toHaveAttribute('data-sitting', '1');
+  await expect(b.locator('#wc')).toHaveAttribute('data-poses', /fish/);
   expect(errors).toEqual([]);
 });

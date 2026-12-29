@@ -28,6 +28,8 @@ export interface DrawPose {
   now: PoseNow;
   /** The piece carried over the head (a catalog id), or ''. */
   carry: string;
+  /** The food or drink held in a hand (shown at the mouth while eating or drinking), or ''. */
+  hold?: string;
   /** My own pick-up or put-down in decorate mode: which, and how many ms it has run. */
   anim?: { kind: 'pick' | 'put'; t: number };
   /** The bed this person lies in: its picture, place and how it is turned. */
@@ -116,6 +118,8 @@ function drawOnFloor(g: CanvasRenderingContext2D, o: DrawPose): boolean {
  */
 export function drawPosed(g: CanvasRenderingContext2D, o: DrawPose): boolean {
   const { pose, elapsed, outro } = o.now;
+  // fishing from a chair: the ordinary sitting picture (the rod is drawn over it by the caller)
+  if (pose === 'fish' && o.sit) return false;
   if (pose === 'sleep') return o.bed ? drawInBed(g, o) : drawOnFloor(g, o);
   if ((pose === 'phone' || pose === 'read') && o.sit) {
     const kind: SeatKind = pose;
@@ -146,7 +150,7 @@ export function drawPosed(g: CanvasRenderingContext2D, o: DrawPose): boolean {
       ? poseOutro(pose, o.dir, outro)
       : poseFrame(pose, o.dir, elapsed);
   if (!frame) return false;
-  const s = standingSprite(o.pid, frame);
+  const s = standingSprite(o.pid, pose === 'sip' && frame.row === 6 ? { ...frame, hold: o.hold ?? '' } : frame);
   if (!s) return false;
   // the piece rides over the head from the end of the pick-up to the start of the put-down
   const above =

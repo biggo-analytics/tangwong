@@ -2,15 +2,15 @@
 import type { PeerInfo } from '@tangwong/protocol';
 import { outroMs, type Pose } from '../art/poses';
 
-type WirePose = Pick<PeerInfo, 'pose' | 'sipping'>;
+type WirePose = Pick<PeerInfo, 'pose' | 'sipping' | 'grabbing'>;
 
 /** Never put a new pose key into the animation table lookup of an older, still-open PWA. */
 export function wirePose(pose: '' | Pose): WirePose {
-  return { pose: pose === 'sip' ? '' : pose, sipping: pose === 'sip' };
+  return { pose: pose === 'sip' || pose === 'grab' ? '' : pose, sipping: pose === 'sip', grabbing: pose === 'grab' };
 }
 
 export function displayPose(peer: WirePose): '' | Pose {
-  return peer.sipping ? 'sip' : (peer.pose ?? '');
+  return peer.sipping ? 'sip' : peer.grabbing ? 'grab' : (peer.pose ?? '');
 }
 
 /** One person's pose this frame: which pose, how long it has run, and (while it plays out) how long the outro has run. */

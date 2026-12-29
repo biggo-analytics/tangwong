@@ -8501,6 +8501,7 @@ export class SpaceDO extends DurableObject<Env> {
       carry: '',
       hold: '',
       sipping: false,
+      grabbing: false,
       ...(dndUntil ? { dnd: dndUntil } : {}),
       ...(this.kv(`fight:${uid}`) ? { fon: true } : {}),
       win: Date.now(),
@@ -11828,10 +11829,17 @@ const fighterOf = (p: Peer, now: number) => {
   };
 };
 
-/** Normalize both live updates and snapshots, including sockets hibernated with the experimental sip pose. */
-function poseState(p: { pose?: PeerInfo['pose'] | 'sip'; hold?: string; sipping?: boolean }) {
-  const pose = p.pose === 'sip' ? '' : (p.pose ?? '');
-  return { pose, sipping: !pose && !!p.hold && (p.sipping === true || p.pose === 'sip') };
+/** Normalize both live updates and snapshots, including sockets hibernated with experimental pose keys. */
+function poseState(p: {
+  pose?: PeerInfo['pose'] | 'sip' | 'grab';
+  hold?: string;
+  sipping?: boolean;
+  grabbing?: boolean;
+}) {
+  const pose = p.pose === 'sip' || p.pose === 'grab' ? '' : (p.pose ?? '');
+  const sipping = !pose && !!p.hold && (p.sipping === true || p.pose === 'sip');
+  const grabbing = !pose && !sipping && (p.grabbing === true || p.pose === 'grab');
+  return { pose, sipping, grabbing };
 }
 
 function info(p: Peer): PeerInfo {

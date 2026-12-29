@@ -1,11 +1,8 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { POSES as ALL_POSES } from '@tangwong/protocol';
+import { POSES } from '@tangwong/protocol';
 import { closePeople, DEFAULT_MAP, houseTool, lineUp, me, settledView, standUp, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
-
-// the menu has the poses of everyday life; the farming and eating poses are played by E on things
-const POSES = ALL_POSES.filter((p) => !['water', 'dig', 'chop', 'harvest', 'fish', 'sip'].includes(p));
 
 // pictures of every pose in the game (look at them after changing the poses)
 
@@ -77,7 +74,7 @@ test('poses: pick one in the emotion menu, everyone sees it, a late joiner too, 
   await walk(b, 'ArrowRight', (x) => x >= 420, 6000);
   await expect(cv).toHaveAttribute('data-pose', '');
 
-  // the "ท่าทาง" row has the six poses, named in Thai
+  // the "ท่าทาง" row has the everyday and farming poses, named in Thai
   await openPoses(a);
   await expect(a.locator('.pose-row button').first()).toHaveAttribute('aria-label', 'เล่นมือถือ');
   await a.keyboard.press('Escape');

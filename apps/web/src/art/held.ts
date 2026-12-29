@@ -44,3 +44,15 @@ export function drawHeld(g: CanvasRenderingContext2D, id: string, x: number, y: 
   g.drawImage(img, (i % 8) * 10, Math.floor(i / 8) * 10, 10, 10, -5, -15, 10, 10);
   g.restore();
 }
+
+/** Whether the icon sheet has loaded (it starts loading on the first ask). */
+export const heldReady = () => heldSheet() !== null;
+
+/** Draw the icon centred on (cx, cy) of g; false while the sheet is still loading or the id is unknown. */
+export function drawHeldCentered(g: CanvasRenderingContext2D, id: string, cx: number, cy: number): boolean {
+  const i = (HELD as readonly string[]).indexOf(id);
+  const img = i < 0 ? null : heldSheet();
+  if (!img) return false;
+  g.drawImage(img, (i % 8) * 10, Math.floor(i / 8) * 10, 10, 10, Math.round(cx - 5), Math.round(cy - 5), 10, 10);
+  return true;
+}

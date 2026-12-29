@@ -84,17 +84,8 @@ export function drawHolds(
   const ids: string[] = [];
   for (const e of people) {
     ids.push(e.held);
-    // eating or drinking: the food or drink goes up to the mouth in front of the body, whichever way the person faces
-    if (e.pose === 'sip') {
-      drawHeld(
-        g,
-        e.held,
-        Math.round(e.x),
-        Math.round(e.y) - 8 - Math.round(Math.abs(Math.sin(performance.now() / 220)) * 2),
-        false,
-      );
-      continue;
-    }
+    // eating or drinking: the food or drink is drawn in the hand of the pose itself (art/pose-sprite.ts)
+    if (e.pose === 'sip' || e.pose === 'grab') continue;
     // facing away the hand is behind the body: nothing to show
     if (e.dir === 'up') continue;
     drawHeld(g, e.held, Math.round(e.x) + (e.dir === 'left' ? -8 : 8), Math.round(e.y), e.dir === 'left');

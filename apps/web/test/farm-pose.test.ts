@@ -17,8 +17,18 @@ describe('the hand a farm tool is drawn in', () => {
     const list = (hands as Record<string, (number[] | null)[]>)['9']!;
     const i = list.indexOf(null);
     expect(i).toBeGreaterThan(0);
-    expect(handAt(9, i)).toEqual(list[i - 1]);
+    const [bx, by] = list[i - 1] as [number, number];
+    // (facing sideways a hand over the middle of the body is moved to its front edge, see below)
+    expect(handAt(9, i)[1]).toBe(Math.min(by, bx > 4 && bx < 12 ? 25 : 99));
     expect(handAt(5, 0)).toEqual([8, 26]);
+  });
+  it('brings a hand hidden behind the body to the front edge of it, facing sideways', () => {
+    for (let c = 0; c < 6; c++) {
+      const right = handAt(13, c);
+      const left = handAt(13, 12 + c);
+      expect(right[0] === 11 || right[0] >= 12 || right[0] <= 4).toBe(true);
+      expect(left[0] === 4 || left[0] <= 4 || left[0] >= 12).toBe(true);
+    }
   });
   it('knows which frames face left', () => {
     expect(facesLeft(13, 12)).toBe(true);

@@ -23,7 +23,7 @@ export function PoseRow({ cur, onPick }: { cur: '' | DisplayPose; onPick: (p: Po
     <>
       <h3 class="pose-h">ท่าทาง</h3>
       <div class="line pose-row">
-        {POSES.filter((p) => !POSE_DEFS[p].farm).map((p) => (
+        {POSES.filter((p) => !POSE_DEFS[p].auto).map((p) => (
           <button
             type="button"
             key={p}
