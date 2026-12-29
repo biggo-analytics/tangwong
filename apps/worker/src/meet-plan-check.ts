@@ -2,7 +2,7 @@ import type { TkStage } from '@tangwong/protocol';
 import { MEET_OPS, MEET_TEXT_MAX, type MeetOp, type MeetWhy } from '@tangwong/protocol/meet-plan';
 import { dayOf } from '@tangwong/protocol/task-logic';
 import * as v from 'valibot';
-import { type SaidDay, thaiDue } from './meet-plan-date';
+import { type SaidDay, saidDays, thaiDue } from './meet-plan-date';
 import { alike, called, invented, keys, overlap, plain, same } from './meet-plan-words';
 
 /*
@@ -80,19 +80,21 @@ export interface Heard {
 }
 
 const DONE =
-  /เสร็จ|เรียบร้อย|สำเร็จ|ปิดงาน|ปิดการ์ด|ปิดได้|ผ่าน(?:แล้ว|เลย|หมด)|ครบ(?:แล้ว|ทุก|หมด)|ใช้ได้(?:เลย|แล้ว)|ขึ้นระบบ|ขึ้นเว็บ|ขึ้นโปรด|(?:แก้|ส่ง|จอง|ทำ|โอน|อัปเดต|อัพเดต|อัปโหลด|อัพโหลด|ปล่อย|ซื้อ|จ่าย|เขียน|โทร|ติดต่อ|นัด|เคลียร์|เปลี่ยน|ลง|ติดตั้ง|ย้าย|แพ็ก|แพ็ค|สั่ง|ประกาศ|เก็บ|พิมพ์|ตรวจ|ทดสอบ|เทสต์?|ดีพลอย|เมิร์จ|เมิร์ช|คุย|ปิด|สรุป|จัด|ถ่าย|อบรม|วาด|ออกแบบ|ต่อ|เช็ก|เช็ค).{0,40}แล้ว|\b(?:done|finished|fixed|completed|shipped|merged|deployed)\b/i;
+  /เสร็จ|เรียบร้อย|สำเร็จ|ปิดงาน|ปิดการ์ด|ปิดได้|ผ่าน(?:แล้ว|เลย|หมด)|ครบ(?:แล้ว|ทุก|หมด)|ใช้ได้(?:เลย|แล้ว)|ขึ้นระบบ|ขึ้นเว็บ|ขึ้นโปรด|(?:แก้|ส่ง|จอง|ทำ|โอน|อัปเดต|อัพเดต|อัปโหลด|อัพโหลด|ปล่อย|ซื้อ|จ่าย|เขียน|โทร|ติดต่อ|นัด|เคลียร์|เปลี่ยน|ลง|ติดตั้ง|ย้าย|แพ็ก|แพ็ค|สั่ง|ประกาศ|เก็บ|พิมพ์|ตรวจ|ทดสอบ|เทสต์?|ดีพลอย|เมิร์จ|เมิร์ช|คุย|ปิด|สรุป|จัด|ถ่าย|อบรม|วาด|ออกแบบ|ต่อ|เช็ก|เช็ค|เช่า|จ้าง|ล้าง|ซ่อม|เซ็น|สมัคร|ยื่น|แปล|อัด|สร้าง|คืน).{0,40}แล้ว(?!กัน|ก็|ค่อย|จะ)|\b(?:done|finished|fixed|completed|shipped|merged|deployed)\b/i;
 const NOT_DONE =
-  /ยังไม่|ไม่เสร็จ|ไม่ผ่าน|ไม่สำเร็จ|ไม่เรียบร้อย|ไม่ได้(?:กด|ทำ|ส่ง|เริ่ม|แก้)|เกือบ|บางส่วน|ครึ่ง|(?<!ช่วย)เหลือ|ใกล้เสร็จ|ใกล้แล้ว|รอผล|รอตรวจ|รอทดสอบ|รอรีวิว|น่าจะ|คาดว่า|คงจะ|อาจจะ|ถ้า|จะเสร็จ|ให้เสร็จ|ต้องเสร็จ|ให้เรียบร้อย|\b(?:not|almost|partly|pending)\b/i;
+  /ยังไม่|ไม่เสร็จ|ไม่ผ่าน|ไม่สำเร็จ|ไม่เรียบร้อย|ไม่ได้(?:กด|ทำ|ส่ง|เริ่ม|แก้)|เกือบ|บ้างแล้ว|บางส่วน|ครึ่ง|(?<!ช่วย)เหลือ|ใกล้เสร็จ|ใกล้แล้ว|รอผล|รอตรวจ|รอทดสอบ|รอรีวิว|น่าจะ|คาดว่า|คงจะ|อาจจะ|ถ้า|จะเสร็จ|ให้เสร็จ|ต้องเสร็จ|ให้เรียบร้อย|\b(?:not|almost|partly|pending)\b/i;
+/** "เดี๋ยวลดลงนิดนึงแล้วปิดเลย": a promise, not a report. */
+const LATER = /เดี๋ยว(?!นี้).*(?:แล้ว|เสร็จ|ปิด|ครบ|เรียบร้อย)/;
 /** Finished beyond doubt: people use it already. */
 const LIVE = /ขึ้นโปรด|ขึ้นระบบ|ขึ้นเว็บ|ขึ้นจริง|ใช้งานจริง|ปล่อยแล้ว|ปิดงาน|ใช้ได้(?:เลย|แล้ว)|\b(?:shipped|deployed|released|live)\b/i;
 const ASKED = /[?？]|ไหม|มั้ย|หรือยัง|หรือเปล่า|รึเปล่า|หรือไม่|ใช่ไหม|เสร็จยัง|เหรอ|หรอ|\b(?:is it|did you|have you)\b/i;
 const STUCK =
-  /ติด|ปัญหา|รอ|ค้าง|พัง|ล่ม|ไม่ได้|ไม่ผ่าน|ไม่มี|ไม่ทัน|ไม่ไหว|ไม่พอ|ไม่ส่ง|ไม่ขึ้น|ไม่ตอบ|เสีย|เพี้ยน|ขาด|ช่วย|ขอคน|ต้องการ|ช้า|บั๊ก|เออเรอร์|เอเรอร์|\b(?:blocked|waiting|stuck|error|fail\w*|bug|need)\b/i;
+  /ติด|ปัญหา|รอ|ค้าง|พัง|ล่ม|ไม่ได้|ไม่ผ่าน|ไม่มี|ไม่ทัน|ไม่ไหว|ไม่พอ|ไม่ส่ง|ไม่ขึ้น|ไม่ตอบ|เสีย|เพี้ยน|ขาด|ช่วย|ขอคน|ต้องการ|บั๊ก|เออเรอร์|เอเรอร์|\b(?:blocked|waiting|stuck|error|fail\w*|bug|need)\b/i;
 const NOT_STUCK = /ไม่ติด|ไม่ได้ติด|ไม่มีปัญหา|ไม่ต้องรอ|หายแล้ว|\bnot blocked\b/i;
 const REVIEW = /ตรวจ|รีวิว|พีอาร์|\bpr\b|ทดสอบ|เทส|อนุมัติ|ให้ดู|ดูแล้ว|รอฟีดแบ็ก|รอเลือก|เลือกแบบ|คิวเอ|\breview\b|\bqa\b|\btest/i;
 const PARKED =
   /พัก|เลื่อน|ไว้ก่อน|ไว้สปรินต์|สปรินต์หน้า|รอบหน้า|รอบนี้|ยังไม่ทำ|ไว้ทีหลัง|เดือนหน้า|อาทิตย์หน้า|สัปดาห์หน้า|ไม่ด่วน|อย่าเพิ่ง|ยังไม่ต้อง|ค่อยทำ/;
-const REFUSED = /ไม่ว่าง|ไม่สะดวก|ไม่ไหว|ไม่ทัน|ขอผ่าน|ไม่ได้(?:ครับ|ค่ะ|คะ|เลย)|ทำไม่ได้|ไปไม่ได้|ติดประชุม|ไม่ต้อง(?!ห่วง|กังวล)/;
+const REFUSED = /ไม่ว่าง|ไม่สะดวก|ไม่ไหว|ไม่ทัน|ขอผ่าน|ไม่ได้(?:ครับ|ค่ะ|คะ|เลย)|ทำไม่ได้|ไปไม่ได้|ติดประชุม|(?<!จะได้)ไม่ต้อง(?!ห่วง|กังวล)/;
 /** "ใครก็ได้ช่วยจองห้องหน่อย": whoever asks for anybody has not taken it, unless they add that they will. */
 const ANYONE =
   /ใคร(?:ก็ได้|ก้ได้|ว่าง|พอ|จะ|ช่วย|สะดวก|อยาก|รับ|สนใจ|ทำ|ไป|มีเวลา|ไหว|ถนัด)|มีใคร|หาคน|ขอคน|ขออาสา|\b(?:anyone|anybody|somebody|someone)\b/i;
@@ -100,6 +102,10 @@ const TAKEN = /เอง|เดี๋ยว|(?:ผม|หนู|พี่|เร
 const HANDED =
   /แทน|ฝาก|รับไป|รับต่อ|รับช่วง|ทำต่อ|ส่งต่อ|โอน|เปลี่ยนให้|เปลี่ยนเป็น|ย้ายให้|ยกให้|ให้.{1,20}(?:ทำ|จัดการ|ดูแล|รับ)|รับ(?:ครับ|ค่ะ|เอง|ไว้)|เอาเอง|ทำเอง/;
 const MAYBE = /น่าจะ|คิดว่า|อาจ|คง|ประมาณ|ราวๆ|ราว ๆ|ถ้าทัน/;
+/** Words about when work is due. Without them a day is only mentioned ("สัญญาหมดสิ้นเดือน"), or due for a part of it. */
+const DEADLINE = /เลื่อน|ขยับ|กำหนด|เดดไลน์|เส้นตาย|ให้?เสร็จ|ไม่รอ|เปลี่ยนเป็นวัน/;
+/** Just before a day: that is when it starts, not when it is due. In the spelling of `plain`. */
+const STARTS = /เริม(?!ไป|แลว|ได)(?!.*(?:เสรจ|สง|แลว|ครับ|คะ)).{0,30}$/u;
 const MOVED = /แล้ว|เริ่ม|กำลัง|ไป(?:ครึ่ง|ได้)|ได้.{0,12}(?:เจ้า|ตัว|บท|หน้า|ข้อ|อัน)|เหลือ|ถึง|คืบ|จะ|เดี๋ยว|ทำ|อยู่|วันนี้|ยัง|เวอร์ชัน|เพิ่ม/;
 
 /** Speech has no commas: cut it where people move to the next thing. */
@@ -120,24 +126,32 @@ function finished(words: string, card: PlanCard, cards: PlanCard[]): boolean {
     if (here.hit) subject = !other;
     else if (other) subject = false;
     // an answer without a subject ("เสร็จแล้วค่ะ") goes with the card named before it
-    return DONE.test(part) && !NOT_DONE.test(part) && !ASKED.test(part) && !other && (here.hit > 0 || subject);
+    const over = DONE.test(part) && !NOT_DONE.test(part) && !LATER.test(part) && !ASKED.test(part);
+    return over && !other && (here.hit > 0 || subject);
   });
 }
 
 const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
-/** A title as a card has it: no person in front, no polite word or date at the end. */
-function tidyTitle(title: string, people: PlanPerson[], who: string[]): string {
-  let t = title.replace(/^[-•*\s]+/, '').trim();
-  for (const uid of who) {
-    const name = people.find((p) => p.uid === uid)?.name;
-    if (name && t.startsWith(name) && t.length > name.length + 3) t = t.slice(name.length).trim();
-  }
-  t = t.replace(/^(?:ช่วย|รบกวน|เดี๋ยว|จะ|ต้อง)(?=\S{4})/u, '');
+/** Without the person in front, as the board writes the name or as it was heard. */
+const nameless = (s: string, names: string[]) =>
+  names.reduce(
+    (t, name) => (name && t.startsWith(name) && t.length > name.length + 3 ? t.slice(name.length).trim() : t),
+    s,
+  );
+/** A title as a card has it: no person in front, no polite word at the end. */
+function tidyTitle(title: string, names: string[]): string {
+  const t = nameless(title.replace(/^[-•*\s]+/, '').trim(), names).replace(/^(?:ช่วย|รบกวน|เดี๋ยว|จะ|ต้อง)(?=\S{4})/u, '');
   return t.replace(/(?:ให้หน่อย|หน่อย|ด้วย|นะครับ|นะคะ|ครับ|ค่ะ|คะ|นะ)+$/u, '').trim() || title;
 }
 
-/** The day a phrase means, from the passage it was said in. */
-function when(p: Proposal, cited: Passage[]): (SaidDay & { maybe: boolean }) | 'unread' | null {
+/**
+ * The day a phrase means, from the passage it was said in (`by`, when that is known). `guess`: read from the words, not
+ * from the assistant. Null: no day to finish by.
+ */
+function when(
+  p: Proposal,
+  cited: Passage[],
+): (SaidDay & { maybe: boolean; guess?: true; by?: Passage }) | 'unread' | null {
   if (!p.due) return null;
   const phrase = plain(p.due);
   if (!phrase) return null;
@@ -150,16 +164,59 @@ function when(p: Proposal, cited: Passage[]): (SaidDay & { maybe: boolean }) | '
     if (!day) return 'unread';
     // "วันศุกร์ เอ้ย ไม่ใช่": taken back in the same breath
     if (/^(?:เอย|ไมใช|ไมสิ|หมายถึง)/.test(words.slice(at + phrase.length))) return 'unread';
+    if (STARTS.test(words.slice(0, at))) return null;
     return {
       ...day,
+      by: c,
       maybe: MAYBE.test(c.text.slice(Math.max(0, c.text.indexOf(p.due.slice(0, 4)) - 24), c.text.length)),
     };
   }
-  return null;
+  // The assistant put it in its own words ("วันที่ 25") or misread it ("สิบมกรา" for "สิบห้ามกรา"). It must be a day that was
+  // named. When only another one was, that is the one, and a person looks at it.
+  const today = dayOf(cited.at(-1)!.at);
+  const named = saidDays(
+    cited.map((c) => c.text),
+    today,
+  );
+  const meant = thaiDue(p.due, today)?.day;
+  const day = named.find((d) => d.day === meant);
+  if (day) return { ...day, maybe: false };
+  return named.length === 1 ? { ...named[0]!, maybe: false, guess: true } : 'unread';
 }
 
+/** What a helper takes on, as the title of a card: without who, when and the polite words around it. */
+function errand(p: Proposal, names: string[]): string {
+  return nameless(p.text, names)
+    .replace(p.due, '')
+    .trim()
+    .replace(
+      /^(?:อาสา|รับปาก(?:ว่า)?|จะ|เดี๋ยว|ช่วย|รับ(?=ทำ|แก้|จอง|หา|ดู|เขียน|ซื้อ|สั่ง|โทร|ติดต่อ|เช็[กค]|ตรวจ|ออกแบบ|เตรียม|จัด|ไป|เป็น))+(?=\S{4})/u,
+      '',
+    )
+    .replace(/\s*(?:กำหนด|ให้|เสร็จ|แล้ว|ภายใน|ก่อน)*\s*$/u, '')
+    .trim();
+}
+
+const namesOf = (p: Proposal, h: Heard) => [...p.who.map((i) => h.people[i - 1]?.name ?? ''), p.name];
+
 /** One proposal against its words. Null when nothing in them supports it. */
-export function judge(p: Proposal, h: Heard): Found | null {
+export function judge(proposal: Proposal, h: Heard): Found | null {
+  let p = proposal;
+  // work that was only reported on: the sentence stands in for a title, and starts with who did it
+  if (p.op === 'new' && p.title === p.text && !p.who.length && !p.name) {
+    const i = h.people.findIndex((x) => p.text.startsWith(x.name));
+    if (i >= 0) p = { ...p, who: [i + 1], name: h.people[i]!.name };
+  }
+  const f = weigh(p, h);
+  // Help with a card nobody named, by a day of its own, is a piece of work of its own: a bug found while testing.
+  if (p.op !== 'help' || !p.due || p.who.length !== 1 || !f?.why.includes('card')) return f;
+  const title = errand(p, namesOf(p, h));
+  if (keys(title).length < 2) return f;
+  const own = weigh({ ...p, op: 'new', card: 0, title, stage: 'todo' }, h);
+  return own?.due && !own.why.some((w) => w === 'unsure' || w === 'due') ? own : f;
+}
+
+function weigh(p: Proposal, h: Heard): Found | null {
   const cited = [...new Set(p.clips)].sort((a, b) => a - b).map((i) => h.clips[i - 1]);
   if (cited.some((c) => !c)) return null;
   const clips = cited as Passage[];
@@ -173,17 +230,15 @@ export function judge(p: Proposal, h: Heard): Found | null {
   const why = new Set<MeetWhy>();
 
   const known = `${h.cards.map((c) => c.title).join('\n')}\n${h.people.map((x) => x.name).join('\n')}`;
-  const made = invented(`${p.title} ${p.text}`, `${around}\n${p.due}`, known);
-  if (made.number) why.add('number');
+  const made = invented(`${p.title} ${p.text}`, around, known);
+  // a new card can do without the sentence, and then nobody has to look at a number that nobody said
+  const bare = made.number && p.op === 'new' && !invented(p.title, around, known).number;
+  if (made.number && !bare) why.add('number');
   if (made.word) why.add('unsure');
 
-  const title =
-    card?.title ??
-    tidyTitle(
-      p.title,
-      h.people,
-      p.who.map((i) => h.people[i - 1]?.uid ?? ''),
-    );
+  const names = namesOf(p, h);
+  // a sentence in the place of a title: work that was reported on before anybody made a card
+  const title = card?.title ?? tidyTitle((p.title === p.text && errand(p, names)) || p.title, names);
   if (card) {
     // The cited words must name the card. An answer to a question may leave it out ("เสร็จแล้วค่ะ"): then the passages
     // just before it, and the assistant's own wording, have to agree on it.
@@ -192,10 +247,13 @@ export function judge(p: Proposal, h: Heard): Found | null {
     const mine = near.named ? near : overlap(card.title, around);
     if (!mine.named || (!near.named && !overlap(card.title, p.text).named)) why.add('card');
     const speaks = (c: PlanCard) => c.who.some((u) => clips.some((x) => x.uid === u));
+    const told = overlap(card.title, p.text);
     const rivals = h.cards.filter((c) => {
       if (c.id === card.id) return false;
       const it = overlap(c.title, scope);
       if (!it.named || it.hit < mine.hit) return false;
+      // a word dropped in passing: the line is about this card, and says nothing of the other one
+      if (near.named && told.named && it.hit === mine.hit && !overlap(c.title, p.text).hit) return false;
       // both were named in full: the passage is about both
       if (mine.share >= 0.99 && !(it.hit > mine.hit && mine.found.every((k) => it.found.includes(k)))) return false;
       return !(speaks(card) && !speaks(c));
@@ -207,7 +265,7 @@ export function judge(p: Proposal, h: Heard): Found | null {
     op: p.op,
     card: card?.id ?? 0,
     title: cut(title, 200),
-    text: cut(p.text.replace(/^[-•*\s]+/, ''), MEET_TEXT_MAX),
+    text: cut(bare ? title : p.text.replace(/^[-•*\s]+/, ''), MEET_TEXT_MAX),
     uid: clips.at(-1)!.uid,
     who: [],
     why: [],
@@ -219,12 +277,17 @@ export function judge(p: Proposal, h: Heard): Found | null {
   const due = when(p, clips);
   if (due === 'unread') {
     out.said = p.due;
-    if (p.op === 'new' || p.op === 'due') why.add('due');
+    if (p.op === 'new' || p.op === 'due' || DEADLINE.test(words)) why.add('due');
+  } else if (due && p.op === 'progress' && due.by && card?.who.length && !card.who.includes(due.by.uid)) {
+    // somebody else's day is about their own part, unless they name the work with it
+    if (overlap(card.title, due.by.text).share >= 0.5 && !due.maybe && !due.rough) out.due = due.day;
   } else if (due && (p.op === 'new' || p.op === 'due' || p.op === 'assign' || !(due.maybe || due.rough))) {
     // a helper's or a reporter's "tomorrow" is about their part, not a new date for the card
     if (p.op === 'new' || p.op === 'due' || (!due.rough && (p.op === 'assign' || p.op === 'progress')))
       out.due = due.day;
-    if (due.rough && out.due) why.add('due');
+    if ((due.rough || due.guess) && out.due) why.add('due');
+    // the card has a date already, and nobody said that this one takes its place
+    if (p.op !== 'due' && out.due && card?.due && card.due !== out.due && !DEADLINE.test(words)) why.add('due');
   }
   if (p.op === 'due') {
     if (!out.due && !why.has('due')) {
@@ -310,11 +373,12 @@ export function judge(p: Proposal, h: Heard): Found | null {
     if (card.stage === 'review' && stage === 'doing' && !/ไม่ผ่าน|ตีกลับ|แก้|กลับมา/.test(words)) delete out.stage;
     if (stage === 'todo') delete out.stage;
     if (!MOVED.test(words)) why.add('unsure');
-    // "ขึ้นโปรดักชันแล้ว" by its own person is more than progress: let somebody look
+    // "ขึ้นโปรดักชันแล้ว" by its own person, or by anybody once it is in review, is more than progress: let somebody look
+    const reviewed = card.stage === 'review';
     if (
       card.stage !== 'done' &&
-      (p.stage === '' || p.stage === 'review' || p.stage === 'done') &&
-      clips.some((c) => card.who.includes(c.uid) && LIVE.test(c.text) && finished(c.text, card, h.cards))
+      (reviewed || p.stage === '' || p.stage === 'review' || p.stage === 'done') &&
+      clips.some((c) => (reviewed || card.who.includes(c.uid)) && LIVE.test(c.text) && finished(c.text, card, h.cards))
     ) {
       out.op = 'done';
       out.stage = 'done';
@@ -322,7 +386,12 @@ export function judge(p: Proposal, h: Heard): Found | null {
     }
   } else if (p.op === 'blocked' && card) {
     if (card.stage === 'done') why.add('conflict');
-    if (!STUCK.test(words) || NOT_STUCK.test(words)) why.add('unsure');
+    if (NOT_STUCK.test(words)) why.add('unsure');
+    else if (!STUCK.test(words)) {
+      // slow, but nothing stops it: news about the card
+      out.op = 'progress';
+      if (!MOVED.test(words)) why.add('unsure');
+    }
   } else if (p.op === 'assign' && card) {
     if (out.who.length && out.who.every((u) => card.who.includes(u))) {
       if (!out.due || out.due === card.due) return null;

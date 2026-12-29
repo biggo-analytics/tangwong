@@ -25,7 +25,7 @@ export const MEET_WHY = [
   'card',
   /** A card with nearly the same title exists. */
   'similar',
-  /** A date was said, but it could not be read. */
+  /** A date was said, but it could not be read, or it may not be the one the work is due. */
   'due',
   /** Asked, but nobody answered. */
   'open',

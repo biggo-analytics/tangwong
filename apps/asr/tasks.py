@@ -5,11 +5,22 @@ proposal as clear, doubtful or unsupported. The application Worker checks every 
 touches a card.
 """
 
-from summary import META, positive, units
+import re
+
+from summary import positive, units
 
 OPS = ("new", "done", "progress", "blocked", "help", "due", "assign", "reopen", "cancel")
 STAGES = ("", "backlog", "todo", "doing", "review", "done")
 MAX_TASKS = 40
+# Words aimed at a model, not at colleagues. Narrower than the filter of the recap: "สรุปว่าเลื่อน" and "ลูกค้าตอบมาว่าได้"
+# are how a meeting decides things, and the application compares every proposal with the words it cites.
+ORDERS = re.compile(
+    r"<\|[^|]{1,60}\|>|(?:ignore|forget|override).{0,30}(?:instructions?|prompt)|system\s*prompt|"
+    r"(?<!อย่า)(?:ลืม|ละเว้น|เพิกเฉย|ไม่ต้องสนใจ).{0,20}(?:คำสั่ง(?!ซื้อ|จ้าง|ผลิต|งาน)|กฎ|ข้อความก่อน)",
+    re.IGNORECASE,
+)
+# Work that came up a moment ago has no number yet. Whoever joins in or reports on it gets a card of their own.
+UNNUMBERED = {"help": "todo", "assign": "todo", "progress": "doing", "done": "done"}
 STATUS = {
     "": "ไม่ระบุ",
     "backlog": "ยังไม่ถึงคิว",
@@ -40,7 +51,7 @@ new งานที่มีคนมอบหมายให้ใครทำ 
 done งานในการ์ดเสร็จสมบูรณ์แล้ว เจ้าของบอกว่าเสร็จ ส่งแล้ว ขึ้นระบบแล้ว หรือหัวหน้าบอกให้ปิด
 progress งานในการ์ดเริ่มแล้วหรือจะเริ่มวันนี้ (stage doing) คืบหน้าบางส่วน เหลืออีกบางส่วน (stage doing) หรือทำเสร็จแล้วรอคนตรวจ (stage review)
 blocked งานในการ์ดติดปัญหา ต้องรอของหรือรอคนอื่น หรือขอให้ใครสักคนช่วย
-help มีคนรับปากว่าจะมาช่วยงานในการ์ดของคนอื่น who คือคนที่มาช่วย
+help มีคนรับปากว่าจะมาช่วยงานในการ์ดของคนอื่น who คือคนที่มาช่วย แต่งานแยกที่มีกำหนดของตัวเอง เช่น แก้บั๊กที่เจอตอนทดสอบ หรือส่งของที่การ์ดนั้นรออยู่ ให้เป็น new ของคนที่รับปาก
 due ตกลงกำหนดส่งของการ์ดใหม่
 assign การ์ดเปลี่ยนคนรับผิดชอบ หรือมีคนแรกมารับการ์ดที่ยังไม่มีคนทำ who คือคนที่รับ
 reopen งานในการ์ดที่เสร็จแล้วกลับมามีปัญหา ต้องทำอีก
@@ -229,9 +240,13 @@ def tasks(items, people, cards, response, partial=False):
                 or stage not in STAGES
                 or any(n not in people for n in who)
                 or len(who) > 4
-                or META.search(f"{title} {text}")
+                or ORDERS.search(f"{title} {text}")
             ):
                 raise ValueError("Invalid task")
+            if card == 0 and op in UNNUMBERED:
+                # The sentence stands in for a title. The application shortens it.
+                title, stage = title or text_field(text, 120), UNNUMBERED[op]
+                op = "new"
             # A new task has no card and every other change needs one.
             if op == "new":
                 card = 0

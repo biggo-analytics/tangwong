@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals';
 import { dayKey, thaiDay } from '@tangwong/meeting';
 import type { MeetCardLine, MeetMode, MeetPlanHead, MeetPlanInfo } from '@tangwong/protocol/meet-plan';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { ApiError, api, errorText } from '../lib/api';
 import type { HouseSession } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
@@ -51,12 +51,19 @@ const tell = (house: HouseSession, plan: number) => {
   if (!told.peek().includes(key)) told.value = [...told.peek(), key];
 };
 
+/** Changes whenever the house says something about this room; what it says about another one changes nothing here. */
+function useTurn(house: HouseSession, room: string): number {
+  const last = useRef(0);
+  const planned = house.meetPlanned.value;
+  if (planned?.zone === room) last.current = planned.n;
+  return last.current;
+}
+
 /** Asked when it is first shown, after a reconnect, and whenever the house says something changed. */
 function useRoom(house: HouseSession, room: string): [MeetPlanInfo | undefined, (info: MeetPlanInfo) => void] {
   const key = keyOf(house, room);
   const open = house.status.value === 'open';
-  const planned = house.meetPlanned.value;
-  const turn = planned?.zone === room ? planned.n : 0;
+  const turn = useTurn(house, room);
   const keep = (info: MeetPlanInfo) => {
     rooms.value = { ...rooms.peek(), [key]: info };
   };
@@ -239,7 +246,7 @@ export function SpeakerCards(props: {
   const { house, uid } = props;
   const room = house.meetAt.value;
   const board = useRoom(house, room)[0]?.link?.board;
-  const turn = house.meetPlanned.value?.n;
+  const turn = useTurn(house, room);
   const [got, setGot] = useState<{ uid: string; cards: MeetCardLine[] } | null>(null);
   useEffect(() => {
     if (!board) return;

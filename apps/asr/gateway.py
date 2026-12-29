@@ -10,6 +10,7 @@ from pathlib import Path
 from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
 
 from summary import (
+    META,
     apply_spelling,
     candidates,
     evidence,
@@ -22,7 +23,7 @@ from summary import (
     verified,
     verify_body,
 )
-from tasks import board, check_body, checked, tasks, tasks_body
+from tasks import ORDERS, board, check_body, checked, tasks, tasks_body
 
 BASE = "/internal/tangwong/v1"
 ASR = "http://127.0.0.1:8775"
@@ -104,7 +105,8 @@ class Gateway:
                     if style == "tasks":
                         people, cards = board(payload)
                         del payload["people"], payload["cards"]
-                    items = passages(payload) if drafting else candidates(payload)
+                    unsafe = ORDERS if style == "tasks" else META
+                    items = passages(payload, unsafe) if drafting else candidates(payload)
                     if style == "tasks" and any(speaker not in people for _, speaker, _ in items):
                         raise ValueError("Unknown speaker")
                 except (ValueError, RecursionError):

@@ -328,6 +328,14 @@ it('shows the open cards of whoever is speaking', async () => {
   ]);
   await act(async () => host.querySelectorAll<HTMLButtonElement>('li button')[1]!.click());
   expect(open).toHaveBeenCalledExactlyOnceWith(1, 9);
+  // a card of this room's board may have moved; news of another room is not about them
+  const before = asked.length;
+  await said('rm3');
+  await settle();
+  expect(asked).toHaveLength(before);
+  await said();
+  await settle();
+  expect(asked.slice(before).filter((m) => m.action === 'info' && m.who === 'praew')).toHaveLength(1);
   info = infoOf({ cards: [] });
   await show(<SpeakerCards house={house} uid="boy" onOpenCard={open} />);
   expect(host.textContent).toBe('');

@@ -57,7 +57,7 @@ function planOf(m: Meeting): Found[] {
 }
 
 /** Whether a line is the change somebody wrote down for this meeting; a wrong date is a wrong change. */
-function fits(t: Found, e: Wanted): boolean {
+function fits(t: Found, e: Wanted, m: Meeting): boolean {
   if (!e.op.split('|').includes(t.op) && !(e.op === 'due' && t.due && t.card === e.card)) return false;
   if (t.op === 'new') {
     if (e.card && !e.title) return false;
@@ -69,7 +69,9 @@ function fits(t: Found, e: Wanted): boolean {
   }
   if (e.who && ['new', 'help', 'assign'].includes(t.op) && [...t.who].sort().join() !== e.who.map(u).sort().join())
     return false;
-  if (t.due && e.due && t.due !== e.due) return false;
+  // the day of a card can stand in another entry about the same card
+  const days = t.op === 'new' ? [] : [...m.expect, ...m.allow].filter((x) => x.card === t.card).map((x) => x.due);
+  if (t.due && t.due !== e.due && !days.includes(t.due)) return false;
   return e.op !== 'due' || t.due === e.due;
 }
 
@@ -79,11 +81,11 @@ function score(meetings: Meeting[]) {
     const plan = planOf(m);
     s.expected += m.expect.length;
     const sure = plan.filter((t) => !t.why.length);
-    s.found += m.expect.filter((e) => plan.some((t) => fits(t, e))).length;
-    s.alone += m.expect.filter((e) => sure.some((t) => fits(t, e))).length;
+    s.found += m.expect.filter((e) => plan.some((t) => fits(t, e, m))).length;
+    s.alone += m.expect.filter((e) => sure.some((t) => fits(t, e, m))).length;
     s.sure += sure.length;
     for (const t of sure)
-      if (!m.expect.some((e) => fits(t, e)) && !m.allow.some((e) => e.sure !== false && fits(t, e)))
+      if (!m.expect.some((e) => fits(t, e, m)) && !m.allow.some((e) => e.sure !== false && fits(t, e, m)))
         s.wrong.push(`${m.id}: ${t.op} ${t.title} [${t.who}] ${t.text}`);
   }
   return s;
@@ -92,8 +94,8 @@ function score(meetings: Meeting[]) {
 describe('recorded answers of the assistant', () => {
   const meetings = benchmark.meetings as unknown as Meeting[];
   it.each([
-    ['unseen', 0.9, 0.7],
-    ['tuned', 0.92, 0.75],
+    ['unseen', 0.9, 0.75],
+    ['tuned', 0.94, 0.8],
   ])('puts only right changes on the board by itself (%s meetings)', (set, found, alone) => {
     const s = score(meetings.filter((m) => m.set === set));
     // nothing wrong may ever count as certain: this is what goes to the board without a person
@@ -188,6 +190,72 @@ describe('one proposal against its words', () => {
     });
   });
 
+  it('takes the day from what was said, whatever the assistant made of it', () => {
+    const task: Partial<Proposal> = {
+      op: 'new',
+      card: 0,
+      name: 'ตัวเอง',
+      who: [1],
+      title: 'สั่งหมึกพิมพ์',
+      text: 'สั่งหมึกพิมพ์',
+      stage: 'todo',
+    };
+    const due = (words: string, said: string, over: Partial<Proposal> = {}) =>
+      one(say(['a', words]), { ...task, due: said, ...over });
+    // the same day in other words, and an hour of a day that was named
+    expect(due('พรุ่งนี้คนเยอะนะเดี๋ยวผมสั่งหมึกพิมพ์ให้ก่อนเที่ยง', 'พรุ่งนี้ก่อนเที่ยง')).toMatchObject({ due: '2026-12-29', why: [] });
+    expect(due('เดี๋ยวผมสั่งหมึกพิมพ์ให้ตอนบ่าย', 'บ่ายวันนี้')).toMatchObject({ due: '2026-12-28', why: [] });
+    // misread: the day that was said, a card without the wrong number, and a person looks at it
+    expect(
+      due('เดี๋ยวผมสั่งหมึกพิมพ์ให้ภายในวันที่สิบห้ามกรา', 'ภายในวันที่ 10 มกรา', { text: 'สั่งหมึกพิมพ์ภายในวันที่ 10 มกรา' }),
+    ).toMatchObject({ due: '2027-01-15', text: 'สั่งหมึกพิมพ์', why: ['due'] });
+    // two days were named: nobody guesses which one
+    const two = due('เดี๋ยวผมสั่งหมึกพิมพ์วันพุธไม่ก็วันศุกร์', 'กลางอาทิตย์');
+    expect(two).toMatchObject({ said: 'กลางอาทิตย์', why: ['due'] });
+    expect(two!.due).toBeUndefined();
+    // the day it starts is not the day it is due
+    const start = due('เดี๋ยวผมสั่งหมึกพิมพ์จะเริ่มหาร้านพรุ่งนี้', 'พรุ่งนี้');
+    expect([start!.due, start!.why]).toEqual([undefined, []]);
+    // a day that was only mentioned does not quietly replace the one on the card
+    const take: Partial<Proposal> = {
+      op: 'assign',
+      card: 2,
+      name: 'ตัวเอง',
+      who: [1],
+      text: 'ต้นรับทำป้ายงานวิ่ง',
+      due: 'พรุ่งนี้',
+    };
+    expect(one(say(['a', 'พรุ่งนี้ฝนตกป้ายงานวิ่งเดี๋ยวผมทำเอง']), take)).toMatchObject({ due: '2026-12-29', why: ['due'] });
+    expect(one(say(['a', 'ป้ายงานวิ่งเดี๋ยวผมทำเองให้เสร็จพรุ่งนี้']), take)).toMatchObject({ due: '2026-12-29', why: [] });
+  });
+
+  it('makes a card of its own for work that only came up while talking about another', () => {
+    const words = say(['b', 'ต้นช่วยแก้เรื่องรูปโปรไฟล์ไม่ขึ้นหน่อยได้ไหม'], ['a', 'ได้ครับจะได้ไม่ต้องเดาเดี๋ยวทำให้เสร็จพรุ่งนี้']);
+    const help: Partial<Proposal> = {
+      op: 'help',
+      card: 2,
+      name: 'ต้น',
+      who: [1],
+      text: 'ต้นรับแก้รูปโปรไฟล์ไม่ขึ้น เสร็จพรุ่งนี้',
+      due: 'พรุ่งนี้',
+    };
+    // the assistant put it on a card nobody named; with a day of its own it is work of its own
+    expect(one(words, help)).toMatchObject({
+      op: 'new',
+      card: 0,
+      title: 'แก้รูปโปรไฟล์ไม่ขึ้น',
+      who: ['a'],
+      due: '2026-12-29',
+      why: [],
+    });
+    expect(one(words, { ...help, due: '' })).toMatchObject({ op: 'help', card: 12 });
+    expect(one(words, { ...help, due: '' })!.why).toContain('card');
+    // the gateway sends the sentence when there was no title
+    const text = 'บอสจะเพิ่มลิงก์ในหน้าแรก';
+    const boss: Partial<Proposal> = { op: 'new', card: 0, name: 'บอส', who: [1], title: text, text, stage: 'todo' };
+    expect(one(say(['a', 'เดี๋ยวบอสเพิ่มลิงก์ในหน้าแรกให้']), boss)!.title).toBe('เพิ่มลิงก์ในหน้าแรก');
+  });
+
   it('hands a card over only when it was said so, and always asks before putting one away', () => {
     const assign: Partial<Proposal> = { op: 'assign', card: 1, name: 'แพรว', who: [2], text: 'แพรวรับหน้าเข้าสู่ระบบ' };
     expect(one(say(['a', 'หน้าเข้าสู่ระบบให้แพรวทำแทนนะ'], ['b', 'ได้ค่ะ']), assign)).toMatchObject({
@@ -209,6 +277,9 @@ describe('one proposal against its words', () => {
     expect(
       one(say(['a', 'หน้าเข้าสู่ระบบไม่ติดอะไร']), { op: 'blocked', card: 1, text: 'หน้าเข้าสู่ระบบติดปัญหา' })!.why,
     ).toContain('unsure');
+    // slow is not stuck
+    const slow = { op: 'blocked', card: 1, text: 'หน้าเข้าสู่ระบบแก้ได้ครึ่งนึง เครื่องช้า' } as const;
+    expect(one(say(['a', 'หน้าเข้าสู่ระบบแก้ไปได้ครึ่งนึงแล้วเครื่องมันช้ามาก']), slow)).toMatchObject({ op: 'progress', why: [] });
   });
 });
 
@@ -278,6 +349,10 @@ it.each([
   ['2027-01-20', 'สามโมงเย็นวันนี้', '2027-01-20'],
   ['2027-01-20', 'เร็วๆนี้', null],
   ['2027-01-20', 'วันที่ 45', null],
+  // no such day in the calendar
+  ['2027-01-20', 'วันที่ 30 กุมภา', null],
+  ['2027-01-20', '31/4', null],
+  ['2027-01-20', '2027-02-30', null],
   ['2027-01-20', 'ตอนประชุม', null],
 ])('reads a spoken date (%s, %s)', (today, words, expected) => {
   expect(thaiDue(words, today)?.day ?? null).toBe(expected);

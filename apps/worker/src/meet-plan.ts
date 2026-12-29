@@ -147,7 +147,8 @@ export class MeetPlans {
     const l = this.link(room);
     if (!l) return;
     const seen = parse<string[]>(l.seen, []);
-    if (!seen.includes(uid))
+    // somebody who leaves the house, or asked to be forgotten, leaves the room last: they are not written down again
+    if (!seen.includes(uid) && this.h.people().some((x) => x.uid === uid))
       this.sql.exec('UPDATE meet_links SET seen = ? WHERE room = ?', JSON.stringify([...seen, uid].slice(-64)), room);
     if (empty) this.soon(room, AFTER_EMPTY_MS);
   }

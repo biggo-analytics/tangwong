@@ -72,6 +72,29 @@ const tidy = (s: string) =>
     .replace(/อาทิต(?!ย)/g, 'อาทิตย์')
     .replace(/(?:นะ)?(?:ครับ|ค่ะ|คะ|คับ|จ้ะ|จ้า|นะ|เลย)+$/g, '');
 
+/** The ways a day is named in the middle of other words. "วันศุกร์" needs its "วัน": a person may be called Chan. */
+const NAMED_DAY = new RegExp(
+  `(?:ก่อน(?:ถึง)?|ภายใน|ไม่เกิน)?(?:มะเรื่อง|มะรืน(?:นี้)?|พรุ่งนี้|เสาร์อาทิตย์(?:นี้|หน้า)?|` +
+    `วัน(?:จันทร์|อังคาร|พุธ|พฤหัส(?:บดี)?|ศุกร์|เสาร์|อาทิตย์)(?:นี้|หน้า)?(?:ที่${COUNT})?|(?:อาทิตย์|สัปดาห์)(?:นี้|หน้า)|` +
+    `(?:วันที่|ที่)?${COUNT}(?:มกรา|กุมภา|มีนา|เมษา|พฤษภา|มิถุนา|กรกฎา|สิงหา|กันยา|ตุลา|พฤศจิกา|ธันวา)|` +
+    `วันที่${COUNT}(?:เดือนหน้า)?|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?|(?:อีก|ภายใน)${COUNT}(?:วัน|อาทิตย์|สัปดาห์|เดือน)|` +
+    `(?:สิ้น|ต้น|กลาง|ปลาย)เดือน(?:นี้|หน้า|มกรา|กุมภา|มีนา|เมษา|พฤษภา|มิถุนา|กรกฎา|สิงหา|กันยา|ตุลา|พฤศจิกา|ธันวา)?|` +
+    `สิ้นปี|ก่อนปีใหม่|(?:วัน|เย็น|บ่าย|เช้า|คืน)นี้)`,
+  'gu',
+);
+/** Only an hour: that is today, unless a day was named with it ("พรุ่งนี้ … ก่อนเที่ยง"). */
+const NAMED_HOUR = /ตอน(?:บ่าย|เย็น|ค่ำ)|ก่อนเที่ยง|ก่อนกลับ/;
+/** Every day named in what was said: for a date the assistant did not copy the way it was spoken. */
+export function saidDays(texts: string[], today: string): SaidDay[] {
+  const out = new Map<string, SaidDay>();
+  const all = texts.map(tidy);
+  for (const [phrase] of all.flatMap((s) => [...s.matchAll(NAMED_DAY)])) {
+    const day = thaiDue(phrase, today);
+    if (day && !out.has(day.day)) out.set(day.day, day);
+  }
+  return out.size || !all.some((s) => NAMED_HOUR.test(s)) ? [...out.values()] : [{ day: today }];
+}
+
 export function thaiDue(words: string, today: string): SaidDay | null {
   const s = tidy(words);
   if (!s) return null;
