@@ -1,6 +1,6 @@
 import { TK_MAX_LINKS, TK_TITLE_MAX, TK_URL_MAX, type TkLink } from '@tangwong/protocol';
 import { useState } from 'preact/hooks';
-import { Icon } from '../common';
+import { focusNow, Icon } from '../common';
 import { type Board, type Card, canAdmin, canEdit, findBoard, ME, tk } from './data';
 import { parseTaskParam } from './link';
 import { Menu, MenuItem, say, ui } from './parts';
@@ -54,8 +54,7 @@ function Row({ b, l }: { b: Board; l: TkLink }) {
           aria-label="ชื่อลิงก์"
           placeholder={plain(u, l.url)}
           maxLength={TK_TITLE_MAX}
-          // biome-ignore lint/a11y/noAutofocus: it replaces the name just pressed
-          autoFocus
+          ref={focusNow}
           value={name}
           onInput={(e) => setName(e.currentTarget.value)}
         />
@@ -180,8 +179,7 @@ export function Links({ b, k }: { b: Board; k: Card }) {
             aria-label="ที่อยู่ลิงก์"
             placeholder="วางลิงก์ที่นี่ เช่น https://…"
             maxLength={TK_URL_MAX}
-            // biome-ignore lint/a11y/noAutofocus: the person just asked for this box
-            autoFocus
+            ref={focusNow}
             value={url}
             onInput={(e) => setUrl(e.currentTarget.value)}
           />

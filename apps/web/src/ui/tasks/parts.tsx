@@ -152,8 +152,11 @@ export function Inline(props: {
 }) {
   const on = ui.editing.value === props.id;
   const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (on) ref.current?.select();
+  // it replaces the text that was just pressed
+  useLayoutEffect(() => {
+    if (!on) return;
+    ref.current?.focus();
+    ref.current?.select();
   }, [on]);
   if (on) {
     const done = (save: boolean) => {
@@ -166,8 +169,6 @@ export function Inline(props: {
         ref={ref}
         class={`tk-inl ${props.class ?? ''}`}
         value={props.value}
-        // biome-ignore lint/a11y/noAutofocus: it replaces the text just clicked
-        autoFocus
         aria-label="เปลี่ยนชื่อ"
         onKeyDown={(e) => {
           if (e.key === 'Enter') done(true);

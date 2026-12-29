@@ -1,4 +1,4 @@
-import { Icon } from '../common';
+import { focusNow, Icon } from '../common';
 import {
   type Board,
   boards,
@@ -143,8 +143,8 @@ export function SearchBox({ focus }: { focus?: boolean }) {
         placeholder="ค้นการ์ด เช่น @ฉัน"
         title={OPERATOR_HELP.map(([a, b]) => `${a}  ${b}`).join('\n')}
         aria-label="ค้นทุกการ์ดทุกบอร์ด"
-        // biome-ignore lint/a11y/noAutofocus: the box moved here from the board's bar while it was being typed in
-        autoFocus={focus}
+        // the box moved here from the board's bar while it was being typed in
+        ref={focus ? focusNow : undefined}
         value={ui.gq.value}
         onInput={(e) => find(e.currentTarget.value)}
         onKeyDown={(e) => {

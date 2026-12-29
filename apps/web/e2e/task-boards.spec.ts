@@ -111,6 +111,20 @@ test('a card changes from the quick menu and the keyboard, and what was archived
   await expect(a.locator('.tk-kc')).toHaveCount(1);
   await a.keyboard.press('Shift+KeyX');
   await expect(a.locator('.tk-kc')).toHaveCount(3);
+
+  // the box to search in moves to a page of its own while it is typed in, and the typing goes on there
+  await a.keyboard.press('Slash');
+  const find = a.getByLabel('ค้นทุกการ์ดทุกบอร์ด');
+  await expect(find).toBeFocused();
+  await a.keyboard.type('ต้นไม้', { delay: 30 });
+  await expect(find).toHaveValue('ต้นไม้');
+  await expect(a.locator('.tk-gitem')).toHaveCount(1);
+  // and back at the board, its name is changed where it is written
+  await a.keyboard.press('Escape');
+  await a.locator('.tk-ttl button').click();
+  await a.keyboard.type('บอร์ดใหม่');
+  await a.keyboard.press('Enter');
+  await expect(a.locator('.tk-ttl')).toHaveText('บอร์ดใหม่');
   expect(errors).toEqual([]);
 });
 

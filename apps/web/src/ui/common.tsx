@@ -11,6 +11,9 @@ export function Icon({ name }: { name: string }) {
   return <span class="ico" aria-hidden="true" dangerouslySetInnerHTML={{ __html: A.icon(name) }} />;
 }
 
+/** The `ref` of a box somebody has just asked for. Safari heeds `autofocus` only for what a page opens with. */
+export const focusNow = (el: HTMLElement | null) => el?.focus();
+
 /**
  * Call `onClose` on a press outside `keep` (a ref'd element, or a selector for several) while `active`.
  * Registered a tick later so the press that opened the popup does not close it.
