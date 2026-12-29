@@ -1,5 +1,6 @@
 import { env, runInDurableObject } from 'cloudflare:test';
 import type { SpaceServerMsg, TkCard } from '@tangwong/protocol';
+import { vi } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
 import { connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
 
@@ -18,6 +19,24 @@ export const scan = (id: string) =>
 export const wake = async (id: string) =>
   Number((await sql<{ v: string }>(id, "SELECT v FROM kv WHERE k = 'tk:wake'"))[0]?.v ?? 0);
 
+// these tests say a lot, at the pace below
+vi.setConfig({ testTimeout: 30_000 });
+
+/** The house takes 20 messages a second from a person. A test with more to say waits its turn, in order. */
+function paced(c: Client): Client {
+  const sent: number[] = [];
+  const raw = c.send;
+  return Object.assign(c, {
+    send(o: Record<string, unknown>) {
+      const now = Date.now();
+      const at = Math.max(now, sent.at(-1) ?? 0, (sent.at(-18) ?? 0) + 1100);
+      sent.push(at);
+      if (at > now) setTimeout(() => raw(o), at - now);
+      else raw(o);
+    },
+  });
+}
+
 let everyone: Person[] | undefined;
 
 /** `n` people in a new house, connected. The same people in every house of a file: signing up is rate limited. */
@@ -28,7 +47,7 @@ export async function crew(n = 2) {
   for (const p of people.slice(1)) await inviteAndJoin(people[0].cookie, p.cookie, house);
   const cs: Client[] = [];
   for (const p of people) {
-    const c = await connect<M>(`/api/houses/${house}/ws`, p.cookie);
+    const c = paced(await connect<M>(`/api/houses/${house}/ws`, p.cookie));
     await c.next('welcome');
     cs.push(c);
   }
