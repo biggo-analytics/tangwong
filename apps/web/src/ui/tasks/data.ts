@@ -222,6 +222,8 @@ export type Board = {
   labels: Label[];
   cols: Col[];
   cards: Card[];
+  /** Cards whose column is in the archive: no view shows them, but a link still opens one. */
+  away: Card[];
   templates: Card[];
   fields: Field[];
   view: View;
@@ -375,6 +377,8 @@ export const fold = (col: string) =>
   setFolded(folded.value.includes(col) ? folded.value.filter((x) => x !== col) : [...folded.value, col].slice(-200));
 
 function mapBoard(sum: TkBoardSummary, st: TkBoardState | undefined): Board {
+  const here = new Set(st?.lists.map((l) => sid(l.id)));
+  const cards = byPos(st?.cards ?? []).map((c) => mapCard(c, st));
   return {
     id: sid(sum.id),
     name: sum.name,
@@ -387,7 +391,8 @@ function mapBoard(sum: TkBoardSummary, st: TkBoardState | undefined): Board {
       ...mapList(l, st),
       ...(folded.value.includes(sid(l.id)) ? { collapsed: true } : {}),
     })),
-    cards: byPos(st?.cards ?? []).map((c) => mapCard(c, st)),
+    cards: cards.filter((c) => here.has(c.col)),
+    away: cards.filter((c) => !here.has(c.col)),
     templates: (st?.templates ?? []).map((c) => mapCard(c, st)),
     fields: byPos(st?.fields ?? []).map(mapField),
     view: views.value[sid(sum.id)] ?? 'board',
@@ -441,7 +446,13 @@ export function useRev(): number {
   return n;
 }
 
+/** The cards that count in a sprint: the ones on the board, and finished ones whose column was put away since. */
+export const inSprint = (b: Board, id: number): Card[] =>
+  [...b.cards, ...b.away.filter((k) => k.done)].filter((k) => k.sprint === id);
 export const findBoard = (id: string | null) => boards.value.find((b) => b.id === id);
+/** A card of a board by its id, wherever it is kept. */
+export const findCard = (b: Board | undefined, id: string | null): Card | undefined =>
+  b && [b.cards, b.templates, b.away].flatMap((xs) => xs.find((k) => k.id === id) ?? [])[0];
 export const labelOf = (b: Board, id: string) => b.labels.find((l) => l.id === id);
 export const colName = (b: Board, id: string) => b.cols.find((c) => c.id === id)?.name ?? '';
 export const memberIds = (b: Board) => b.members.map((m) => m.uid);

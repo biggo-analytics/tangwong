@@ -322,11 +322,7 @@ function CardMenu({ b, k, close }: { b: Board; k: Card; close: () => void }) {
         );
         return (
           <>
-            <MenuItem
-              icon={<Icon name="eye" />}
-              on={!!k.watch}
-              onPick={() => tk().send({ t: 'tk.watch', card: n(k.id), on: !k.watch })}
-            >
+            <MenuItem icon={<Icon name="eye" />} on={!!k.watch} onPick={() => tk().watchCard(n(k.id), !k.watch)}>
               ติดตามการ์ดนี้
             </MenuItem>
             {row('link', 'แชร์ลิงก์', () => copyLink(b, k))}

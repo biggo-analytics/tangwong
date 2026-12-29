@@ -44,7 +44,7 @@ function LabelForm({ b, k, id, back }: { b: Board; k: Card; id: string; back: ()
   const [name, setName] = useState(cur?.name ?? '');
   const [color, setColor] = useState(cur?.color ?? COLORS[b.labels.length % COLORS.length] ?? '');
   const [ask, setAsk] = useState(false);
-  const used = cur ? b.cards.filter((c) => c.lbs.includes(cur.id)).length : 0;
+  const used = cur ? [...b.cards, ...b.away].filter((c) => c.lbs.includes(cur.id)).length : 0;
   return (
     <div class="tk-pform" data-card-label={k.id}>
       <label class="tk-field">

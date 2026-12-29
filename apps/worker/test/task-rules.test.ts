@@ -142,8 +142,15 @@ it('stops quietly at what is no longer there, and forgets a person who left', as
     { do: 'move', list: doing },
     { do: 'comment', text: 'ยังทำต่อได้' },
   ]);
+  const theirs = await card(a, todo, 'ของแพรว', { who: [bee] });
+  b.send({ t: 'tk.card.vote', id: theirs.id, on: true });
+  await a.next('tk.card', (m) => m.card.votes === 1);
   b.send({ t: 'tk.board.leave', board: id });
   await a.next('tk.members', (m) => m.members.length === 1);
+  // a board that is open hears what went with them
+  expect((await a.next('tk.card', (m) => m.card.id === theirs.id && !m.card.who.length)).card.votes).toBeUndefined();
+  await a.next('tk.rule.gone', (m) => m.id === gives.id);
+  await a.next('tk.rule', (m) => m.rule.id === both.id && m.rule.acts.length === 2);
   a.send({ t: 'tk.open', board: id });
   const left = (await a.next('tk.board')).rules!;
   expect(left.map((r) => r.id)).not.toContain(gives.id);
