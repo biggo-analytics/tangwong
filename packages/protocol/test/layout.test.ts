@@ -48,16 +48,16 @@ describe('land', () => {
     expect(checkLand(layout(), { x: 59, y: 3, w: 1, h: 5 })).toEqual({ ok: false, reason: 'too_small' });
     expect(checkLand(layout(), { x: 59, y: 0, w: 65, h: 5 })).toEqual({ ok: false, reason: 'too_big' });
     expect(checkLand(layout(), { x: 59, y: 0, w: 2.5, h: 5 })).toEqual({ ok: false, reason: 'bad_size' });
-    // one tile of contact is not enough, two is
-    expect(checkLand(layout(), { x: 59, y: 27, w: 4, h: 4 })).toEqual({ ok: false, reason: 'not_connected' });
-    expect(checkLand(layout(), { x: 59, y: 26, w: 4, h: 4 }).ok).toBe(true);
+    // one tile of contact is enough (a brush stroke can make a neck one tile wide, ADR 0048), no contact is not
+    expect(checkLand(layout(), { x: 59, y: 27, w: 4, h: 4 }).ok).toBe(true);
+    expect(checkLand(layout(), { x: 59, y: 28, w: 4, h: 4 })).toEqual({ ok: false, reason: 'not_connected' });
     expect(checkLand(layout(), { x: 60, y: 0, w: 8, h: 8 })).toEqual({ ok: false, reason: 'not_connected' });
     expect(checkLand(layout(), { x: 58, y: 0, w: 8, h: 8 })).toEqual({ ok: false, reason: 'overlap' });
     // a corner touch is not an edge
     expect(checkLand(layout(), { x: 59, y: -8, w: 8, h: 8 })).toEqual({ ok: false, reason: 'not_connected' });
-    // two 1-tile touches with two plots are not one edge (land.del would then refuse every later deletion)
+    // a plot that only touches two others at a corner each is still not joined
     const twoPlots = layout({ land: [plot(1, 59, 0, 8, 8), plot(2, 59, 8, 8, 8)] });
-    expect(checkLand(twoPlots, { x: 67, y: 7, w: 2, h: 2 })).toEqual({ ok: false, reason: 'not_connected' });
+    expect(checkLand(twoPlots, { x: 67, y: 16, w: 2, h: 2 })).toEqual({ ok: false, reason: 'not_connected' });
     expect(checkLand(twoPlots, { x: 67, y: 6, w: 2, h: 2 }).ok).toBe(true);
   });
   it('grows from other plots, stays under the area budget and inside the move-frame range', () => {

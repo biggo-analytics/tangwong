@@ -8,7 +8,7 @@ import {
   CROPS,
   carSeats,
   carZone,
-  checkLand,
+  checkLandPaint,
   DESK_MAX_ITEMS,
   type Derived,
   type Dir,
@@ -42,7 +42,6 @@ import {
   isOfficeChair,
   isPrivateZone,
   isRoomZone,
-  LAND_TAP,
   LAYOUT_REASON_TH,
   type Layout,
   type LayoutReason,
@@ -155,7 +154,7 @@ import { nearestGrid, nearestRadial } from './free-spot';
 import { capWanted, hearsByPlace, throwIsMine, voiceCircles, voiceGain } from './hearing';
 import { cameraAt, centredOn, hudInsets, NO_INSETS } from './hud-room';
 import { aimedAwayFromMap } from './input-target';
-import { litAreas, loadRooms, outlineOf, type PlotArt, paintOpening, paintPlots } from './layout';
+import { floorStyle, litAreas, loadRooms, outlineOf, type PlotArt, paintOpening, paintPlots } from './layout';
 import { canWalk, drawLevel, isLevel, type Level, levelAction, levelBounds, levelZone } from './levels';
 import { applianceOf, dogAt, drawHouseDog, openAppliance } from './life-scene';
 import { LightBrushes } from './lights';
@@ -877,6 +876,13 @@ export class World {
   readonly buildTool = signal<BuildTool>('hand');
   /** The กำแพง tool: erase instead of draw. */
   readonly wallErase = signal(false);
+  /** The land brush (ADR 0049): how many tiles wide, and whether it erases. */
+  readonly brushSize = signal<1 | 2 | 3>(1);
+  readonly landErase = signal(false);
+  /** Tiles painted (add) or marked for erasing (del) and not yet confirmed, as "x,y". */
+  private paint = { add: new Set<string>(), del: new Set<string>() };
+  /** How many tiles the current stroke set holds (the panel shows it). */
+  readonly paintCount = signal(0);
   /** The room, land or corridor being drawn (nothing is sent until it is confirmed). */
   readonly ghost = signal<BuildGhost | null>(null);
   /** The ready-made room picked in the build panel (its ghost follows the pointer). */
@@ -911,6 +917,8 @@ export class World {
     handle?: 'l' | 'r' | 't' | 'b';
     room?: number;
     base?: TileRect;
+    /** The brush: the tile the last stamp was made on. */
+    lastTile?: { x: number; y: number };
   } | null = null;
   private growCheckedAt = 0;
   private growClock = 0;
@@ -2883,6 +2891,7 @@ export class World {
     if (!this.level) this.unstick();
     if (this.awaiting) {
       this.awaiting = false;
+      this.clearPaint();
       this.setGhost(null);
     } else this.refreshGhost();
     this.delPick.value = null;
@@ -3182,6 +3191,75 @@ export class World {
     }
   }
 
+  /** The ที่ดิน tool: paint (false) or erase (true). Switching drops what was drawn and not yet confirmed. */
+  setLandErase(on: boolean) {
+    this.landErase.value = on;
+    this.setBrushSize(this.brushSize.value);
+  }
+
+  setBrushSize(n: 1 | 2 | 3) {
+    this.brushSize.value = n;
+    this.clearPaint();
+    this.buildGesture = null;
+    this.setGhost(null);
+    this.awaiting = false;
+  }
+
+  private clearPaint() {
+    this.paint.add.clear();
+    this.paint.del.clear();
+    this.paintCount.value = 0;
+  }
+
+  /** Stamp the brush on a tile: its cells go into the paint set (or the erase set). */
+  private stamp(t: { x: number; y: number }) {
+    const n = this.brushSize.value;
+    const lo = Math.floor((n - 1) / 2);
+    const erase = this.landErase.value;
+    const own = new Set<string>();
+    for (const p of this.layout.land)
+      for (let y = p.y; y < p.y + p.h; y++) for (let x = p.x; x < p.x + p.w; x++) own.add(`${x},${y}`);
+    for (let dy = 0; dy < n; dy++)
+      for (let dx = 0; dx < n; dx++) {
+        const k = `${t.x - lo + dx},${t.y - lo + dy}`;
+        if (erase) {
+          if (own.has(k)) this.paint.del.add(k);
+        } else if (!own.has(k)) this.paint.add.add(k);
+      }
+    this.paintCount.value = this.paint.add.size + this.paint.del.size;
+  }
+
+  /** Every tile on the straight line between two tiles (a fast drag skips tiles). */
+  private stampLine(a: { x: number; y: number }, b: { x: number; y: number }) {
+    const steps = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y), 1);
+    for (let i = 0; i <= steps; i++)
+      this.stamp({ x: Math.round(a.x + ((b.x - a.x) * i) / steps), y: Math.round(a.y + ((b.y - a.y) * i) / steps) });
+  }
+
+  private cellsOf(set: Set<string>): [number, number][] {
+    return [...set].map((k) => k.split(',').map(Number) as [number, number]);
+  }
+
+  /** The brush ghost: the painted tiles, checked as a whole by the same rule the house runs. */
+  private paintGhost(pinned: boolean): BuildGhost | null {
+    const cells = [...this.cellsOf(this.paint.add), ...this.cellsOf(this.paint.del)];
+    if (!cells.length) return null;
+    const xs = cells.map((c) => c[0]);
+    const ys = cells.map((c) => c[1]);
+    const x = Math.min(...xs);
+    const y = Math.min(...ys);
+    const rect = { x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 };
+    const c = checkLandPaint(this.layout, this.cellsOf(this.paint.add), this.cellsOf(this.paint.del), this.anchors());
+    return {
+      tool: 'land',
+      rect,
+      ok: c.ok,
+      action: this.landErase.value ? 'remove' : 'add',
+      ...(c.ok ? {} : { reason: c.reason }),
+      pinned,
+    };
+  }
+
   /** The กำแพง tool: draw (false) or erase (true). */
   setWallErase(on: boolean) {
     this.wallErase.value = on;
@@ -3248,6 +3326,8 @@ export class World {
 
   setBuildTool(t: BuildTool) {
     this.buildTool.value = t;
+    this.clearPaint();
+    this.landErase.value = false;
     this.planPick.value = null;
     this.wallErase.value = false;
     this.editSel.value = null;
@@ -3319,50 +3399,38 @@ export class World {
       if (c.ok && this.decorFeet().some((f) => overlap(f, px))) c = { ok: false, reason: 'has_decor' };
       return { tool, rect, prefab: p.id, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
     }
+    if (tool === 'land') return this.paintGhost(pinned) ?? { tool, rect, ok: false, reason: 'bad_size', pinned };
     const c =
-      tool === 'land'
-        ? checkLand(this.layout, rect)
-        : tool === 'room'
-          ? rules.checkRoom(this.layout, rect, this.anchors())
-          : rules.checkCorridor(this.layout, rect, this.anchors());
+      tool === 'room'
+        ? rules.checkRoom(this.layout, rect, this.anchors())
+        : rules.checkCorridor(this.layout, rect, this.anchors());
     return { tool, rect, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
+  }
+
+  /** One tile of real floor (what bare v3 land is painted with) at a tile; false when the floor art is not there. */
+  private paintTile(g: CanvasRenderingContext2D, floor: number, tx: number, ty: number): boolean {
+    const img = this.roomsImg;
+    if (!img) return false;
+    const f = floorStyle(floor);
+    g.drawImage(img, f.x + 16, f.y + 16, TILE, TILE, tx * TILE, ty * TILE, TILE, TILE);
+    return true;
   }
 
   private setGhost(g: BuildGhost | null) {
     const cur = this.ghost.value;
     const key = (x: BuildGhost | null) =>
       x
-        ? `${x.tool}${x.action === 'remove' ? '-' : ''}:${x.rect.x},${x.rect.y},${x.rect.w},${x.rect.h}:${x.ok ? 'ok' : x.reason}:${x.pinned ? 1 : 0}`
+        ? `${x.tool}${x.action === 'remove' ? '-' : ''}:${x.rect.x},${x.rect.y},${x.rect.w},${x.rect.h}:${x.ok ? 'ok' : x.reason}:${x.pinned ? 1 : 0}${x.tool === 'land' ? `:${this.paintCount.value}` : ''}`
         : '';
     if (key(cur) === key(g)) return;
     this.ghost.value = g;
-    this.cv.dataset.ghost = key(g);
+    // the page's hook leaves the count of painted tiles out: it says where the land is, not how it was drawn
+    this.cv.dataset.ghost = key(g).replace(/^(land[^:]*:[^:]*:[^:]*:[^:]*):\d+$/, '$1');
   }
 
   private refreshGhost() {
     const g = this.ghost.value;
     if (g) this.setGhost(this.makeGhost(g.tool, g.rect, g.pinned, g.room));
-  }
-
-  /** Where a tapped plot (8 × 8) goes: under the pointer, nudged to touch land that is already there. */
-  private landGhost(wx: number, wy: number): TileRect {
-    const { w, h } = LAND_TAP;
-    const want = { x: Math.round(wx / TILE - w / 2), y: Math.round(wy / TILE - h / 2), w, h };
-    let best: { r: TileRect; d: number; ok: boolean } | null = null;
-    const consider = (r: TileRect) => {
-      const ok = checkLand(this.layout, r).ok;
-      const d = Math.hypot(r.x - want.x, r.y - want.y);
-      if (!best || (ok && !best.ok) || (ok === best.ok && d < best.d)) best = { r, d, ok };
-    };
-    consider(want);
-    for (const o of [{ x: 0, y: 0, w: 59, h: 28 }, ...this.layout.land]) {
-      const along = (lo: number, hi: number, v: number) => clamp(v, lo, hi);
-      consider({ x: o.x + o.w, y: along(o.y - h + 4, o.y + o.h - 4, want.y), w, h });
-      consider({ x: o.x - w, y: along(o.y - h + 4, o.y + o.h - 4, want.y), w, h });
-      consider({ x: along(o.x - w + 4, o.x + o.w - 4, want.x), y: o.y + o.h, w, h });
-      consider({ x: along(o.x - w + 4, o.x + o.w - 4, want.x), y: o.y - h, w, h });
-    }
-    return (best as { r: TileRect } | null)?.r ?? want;
   }
 
   /** The rectangle dragged from one tile to another: a room's footprint, or a straight 2-wide corridor. */
@@ -3439,7 +3507,11 @@ export class World {
     try {
       this.cv.setPointerCapture(e.pointerId);
     } catch {}
-    if (tool === 'land' || tool === 'room' || tool === 'corridor')
+    if (tool === 'land') {
+      // the brush: a new stroke starts from what was painted before (confirm sends it all at once)
+      this.stamp(tile);
+      this.setGhost(this.makeGhost('land', this.ghostRect0, false));
+    } else if (tool === 'room' || tool === 'corridor')
       this.setGhost(this.makeGhost(tool, this.dragRect(tool, tile, tile), false));
     else if (tool === 'prefab') {
       if (this.prefabPick.value) this.setGhost(this.makeGhost('prefab', this.prefabRectAt(tile), false));
@@ -3466,6 +3538,8 @@ export class World {
       }
     }
   }
+
+  private readonly ghostRect0: TileRect = { x: 0, y: 0, w: 1, h: 1 };
 
   private inRect(r: TileRect, t: { x: number; y: number }) {
     return t.x >= r.x && t.x < r.x + r.w && t.y >= r.y && t.y < r.y + r.h;
@@ -3499,15 +3573,7 @@ export class World {
     const w = this.ptrWorld();
     if (!g) {
       // a mouse hovering with the land tool: the plot follows it until it is placed
-      if (tool === 'land' && w && e.pointerType === 'mouse' && !this.ghost.value?.pinned)
-        this.setGhost(this.makeGhost('land', this.landGhost(w.x, w.y), false));
-      else if (
-        tool === 'prefab' &&
-        w &&
-        this.prefabPick.value &&
-        e.pointerType === 'mouse' &&
-        !this.ghost.value?.pinned
-      )
+      if (tool === 'prefab' && w && this.prefabPick.value && e.pointerType === 'mouse' && !this.ghost.value?.pinned)
         this.setGhost(this.makeGhost('prefab', this.prefabRectAt(this.tileAt(w.x, w.y)), false));
       else if (tool === 'door' && w && e.pointerType === 'mouse' && !this.ghost.value?.pinned) {
         const t = this.tileAt(w.x, w.y);
@@ -3528,7 +3594,12 @@ export class World {
       return;
     }
     if (!w) return;
-    if (tool === 'land' || tool === 'room' || tool === 'corridor')
+    if (tool === 'land') {
+      const at = this.tileAt(w.x, w.y);
+      this.stampLine(g.lastTile ?? g.tile, at);
+      g.lastTile = at;
+      this.setGhost(this.makeGhost('land', this.ghostRect0, false));
+    } else if (tool === 'room' || tool === 'corridor')
       this.setGhost(this.makeGhost(tool, this.dragRect(tool, g.tile, this.tileAt(w.x, w.y)), false));
     else if (tool === 'prefab') {
       if (this.prefabPick.value)
@@ -3593,17 +3664,19 @@ export class World {
       this.setGhost(this.makeGhost('prefab', this.prefabRectAt(w ? this.tileAt(w.x, w.y) : g.tile), true));
       return;
     }
-    if (tool !== 'land' && tool !== 'room' && tool !== 'corridor') return;
+    if (tool === 'land') {
+      // the stroke ends; more strokes can follow before the one confirm
+      this.setGhost(this.makeGhost('land', this.ghostRect0, true));
+      return;
+    }
+    if (tool !== 'room' && tool !== 'corridor') return;
     // a tap makes a plot, room or corridor of a usual size around it; a drag keeps what was drawn
     const tile = g.tile;
-    const w = this.ptrWorld();
     const rect = g.moved
       ? (this.ghost.value?.rect ?? this.dragRect(tool, tile, tile))
-      : tool === 'land'
-        ? this.landGhost(w?.x ?? tile.x * TILE, w?.y ?? tile.y * TILE)
-        : tool === 'room'
-          ? { x: tile.x - Math.floor(TAP_ROOM.w / 2), y: tile.y - Math.floor(TAP_ROOM.h / 2), ...TAP_ROOM }
-          : { x: tile.x, y: tile.y, ...TAP_CORRIDOR };
+      : tool === 'room'
+        ? { x: tile.x - Math.floor(TAP_ROOM.w / 2), y: tile.y - Math.floor(TAP_ROOM.h / 2), ...TAP_ROOM }
+        : { x: tile.x, y: tile.y, ...TAP_CORRIDOR };
     this.setGhost(this.makeGhost(tool, rect, true));
   }
 
@@ -3639,8 +3712,11 @@ export class World {
     if (!gh?.ok || !gh.pinned || this.awaiting) return false;
     const { x, y, w, h } = gh.rect;
     const st = this.buildStyle;
-    if (gh.tool === 'land') this.c.house.send({ t: 'land.add', x, y, w, h });
-    else if (gh.tool === 'room')
+    if (gh.tool === 'land') {
+      const add = this.cellsOf(this.paint.add);
+      const del = this.cellsOf(this.paint.del);
+      this.c.house.send({ t: 'land.paint', ...(add.length ? { add } : {}), ...(del.length ? { del } : {}) });
+    } else if (gh.tool === 'room')
       this.c.house.send({
         t: 'room.add',
         x,
@@ -3697,6 +3773,7 @@ export class World {
   }
 
   cancelGhost() {
+    this.clearPaint();
     this.setGhost(null);
     this.delPick.value = null;
     this.awaiting = false;
@@ -3769,7 +3846,27 @@ export class World {
         g.globalAlpha = 1;
       }
     }
-    if (gh && !planned) {
+    if (gh?.tool === 'land') {
+      // the painted tiles as real floor, see-through (red when the house would refuse them, amber when erasing)
+      const erase = gh.action === 'remove';
+      const col = gh.ok ? (erase ? '242,185,46' : '61,220,132') : '229,72,77';
+      const keys = erase ? this.paint.del : this.paint.add;
+      const floor = this.layout.corridors[0]?.floor ?? 0;
+      g.globalAlpha = 0.6;
+      for (const k of keys) {
+        const [tx, ty] = k.split(',').map(Number) as [number, number];
+        if (!erase && gh.ok && this.paintTile(g, floor, tx, ty)) continue;
+        g.fillStyle = `rgba(${col},.45)`;
+        g.fillRect(tx * TILE, ty * TILE, TILE, TILE);
+      }
+      g.globalAlpha = 1;
+      g.fillStyle = `rgba(${col},${erase ? 0.45 : 0.18})`;
+      for (const k of keys) {
+        const [tx, ty] = k.split(',').map(Number) as [number, number];
+        g.fillRect(tx * TILE, ty * TILE, TILE, TILE);
+      }
+      if (!gh.ok && gh.reason) this.drawReason(g, gh.rect, LAYOUT_REASON_TH[gh.reason] ?? 'ทำไม่ได้ตรงนี้');
+    } else if (gh && !planned) {
       const col = gh.ok ? (gh.action === 'remove' ? '242,185,46' : '61,220,132') : '229,72,77';
       rect(gh.rect, `rgba(${col},.32)`, `rgba(${col},${gh.pinned ? 1 : 0.7})`);
       // red: say why, right under the preview (the build panel shows the same words)

@@ -16,8 +16,7 @@ the yard and lawn between them. There are now several ready-made plans (`compact
 - Creating a house has a step to pick a plan: name the house, pick one of the equal cards (no "recommended" badge), create.
 - The plan picked for you is `compact-c` (the compact office: rooms share walls and form one building).
 - `POST /api/houses` takes an optional `starter`, which must be one of the ids in `STARTERS`
-  (`packages/protocol/src/starter.ts`). An older client that does not send it gets `compact-c`, so nothing breaks and
-  `PROTOCOL_VERSION` stays.
+  (`packages/protocol/src/starter.ts`). The picker sends its selection even for the default. An older client that omits it still gets the v2 office wing with its original furniture. `PROTOCOL_VERSION` stays unchanged.
 - `SpaceDO.create` places the chosen plan the same way as when an owner places a plan (`insertPlan`). A new house has no
   under-house and none of the old map's things: see [ADR 0048](0048-houses-without-base.en.md).
 - Every plan must fit a bare map without any other plan, and has its own entrance and spawn (`Plan.spawn`). Someone who

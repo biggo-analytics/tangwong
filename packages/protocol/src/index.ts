@@ -41,7 +41,7 @@ import { CAR_DIR_COUNT, CAR_SEATS_MAX, type CarState } from './car';
 import type { RoomNotify } from './chat-notify';
 import type { FestivalState } from './festival';
 import { HOUSE_BADGES, type HouseBadge, type HouseJournal } from './journal';
-import { type Layout, PLATE_MAX, ROOM_NAME_MAX, STYLE_MAX } from './layout';
+import { type Layout, MAX_PAINT_CELLS, PLATE_MAX, ROOM_NAME_MAX, STYLE_MAX } from './layout';
 import type { LoanNotice } from './loan';
 import type { Look, SignInProvider } from './look';
 import type { MapVersion } from './map';
@@ -771,6 +771,13 @@ export const SpaceClientSchema = v.variant('t', [
   }),
   /** Room builder (decorators): all sizes and positions in tiles; the house checks them with layout.ts. */
   v.object({ v: V, t: v.literal('land.add'), x: tilePos, y: tilePos, w: intIn(1, 64), h: intIn(1, 64) }),
+  /** Land painted with the brush: tiles to add and tiles to take away, checked tile by tile (checkLandPaint, ADR 0049). */
+  v.object({
+    v: V,
+    t: v.literal('land.paint'),
+    add: v.optional(v.pipe(v.array(v.tuple([tilePos, tilePos])), v.maxLength(MAX_PAINT_CELLS))),
+    del: v.optional(v.pipe(v.array(v.tuple([tilePos, tilePos])), v.maxLength(MAX_PAINT_CELLS))),
+  }),
   v.object({
     v: V,
     t: v.literal('room.add'),

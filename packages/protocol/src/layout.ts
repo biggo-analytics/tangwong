@@ -113,6 +113,8 @@ export const LAND_TAP = { w: 8, h: 8 } as const;
  * alone is about 3000 tiles, and land left behind by earlier placements of it counts too.
  */
 export const MAX_LAND_TILES = 8192;
+/** Most cells one brush confirmation may paint or erase. */
+export const MAX_PAINT_CELLS = 2048;
 export const MAX_LAND_PLOTS = 64;
 export const MAX_ROOMS = 40;
 export const MAX_CORRIDORS = 80;
@@ -128,10 +130,10 @@ export const CORRIDOR_LONG = { min: 2, max: 32 } as const;
 /** Land stays inside these tile coordinates so every position fits a move frame (see move.ts). */
 export const LAND_LIMIT = { min: -64, max: 255 } as const;
 /**
- * A land plot must share at least this much edge with land that is already there. 2 is the width of a corridor, so
- * even the narrowest neck can be walked through (4 was only needed when plots came in fixed, wide sizes).
+ * A land plot must share at least this much edge with land that is already there. One tile: land painted with the brush
+ * (ADR 0049) can make a neck one tile wide, and a person (10 px of feet) walks through 16 px. Plans still need 2 (PLAN_TOUCH_MIN).
  */
-export const LAND_TOUCH_MIN = 2;
+export const LAND_TOUCH_MIN = 1;
 /** How long a deleted room can be brought back. */
 export const UNDO_MS = 24 * 3_600_000;
 /**
@@ -1328,4 +1330,131 @@ export function boxOnLand(d: Pick<Derived, 'isLand'>, l: number, t: number, w: n
   const y1 = Math.ceil((t + h + margin) / TILE) - 1;
   for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (!d.isLand(tx, ty)) return false;
   return true;
+}
+
+// ---------- land painted with a brush (ADR 0049) ----------
+export type Cell = readonly [number, number];
+export type PaintResult = { ok: true; insert: TileRect[]; remove: number[] } | { ok: false; reason: LayoutReason };
+
+/** Cut a set of tiles into rectangles: runs along each row, then runs with the same span on the next row are stacked. */
+export function cellsToRects(cells: ReadonlySet<string>): TileRect[] {
+  const rows = new Map<number, number[]>();
+  for (const k of cells) {
+    const [x, y] = k.split(',').map(Number) as [number, number];
+    (rows.get(y) ?? rows.set(y, []).get(y)!).push(x);
+  }
+  const out: TileRect[] = [];
+  let open: TileRect[] = [];
+  for (const y of [...rows.keys()].sort((a, b) => a - b)) {
+    const xs = rows.get(y)!.sort((a, b) => a - b);
+    const runs: [number, number][] = [];
+    for (const x of xs) {
+      const last = runs[runs.length - 1];
+      if (last && last[1] === x) last[1] = x + 1;
+      else runs.push([x, x + 1]);
+    }
+    const next: TileRect[] = [];
+    for (const [a, b] of runs) {
+      const above = open.find((r) => r.x === a && r.w === b - a && r.y + r.h === y && r.h < LAND_SIDE_MAX);
+      if (above) {
+        above.h += 1;
+        next.push(above);
+      } else {
+        const r = { x: a, y, w: b - a, h: 1 };
+        out.push(r);
+        next.push(r);
+      }
+    }
+    open = next;
+  }
+  return out;
+}
+
+const rectCells = (r: TileRect): string[] => tilesOf(r).map(([x, y]) => tileKey(x, y));
+
+/**
+ * Paint tiles of land (`add`) and take tiles away (`del`) in one go. Land stays a list of rectangles: the new tiles are cut into
+ * rectangles (and joined to a plot they continue exactly), and a plot that loses tiles is cut again from what is left. Every
+ * tile is checked here, on both sides: new tiles lie in range, outside the first house and other land, and the land that is
+ * left hangs together (edge to edge, LAND_TOUCH_MIN); erased tiles hold no room (or its face), corridor or piece.
+ */
+export function checkLandPaint(
+  layout: Layout,
+  add: readonly Cell[],
+  del: readonly Cell[],
+  decor: readonly Anchor[],
+): PaintResult {
+  const fail = (reason: LayoutReason): PaintResult => ({ ok: false, reason });
+  if (!add.length && !del.length) return fail('bad_size');
+  if (add.length > MAX_PAINT_CELLS || del.length > MAX_PAINT_CELLS) return fail('too_big');
+  for (const [x, y] of [...add, ...del]) if (!isInt(x) || !isInt(y)) return fail('bad_size');
+  const inRange = ([x, y]: Cell) =>
+    x >= LAND_LIMIT.min && y >= LAND_LIMIT.min && x < LAND_LIMIT.max && y < LAND_LIMIT.max;
+  if (!add.every(inRange)) return fail('too_far');
+  const house = houseRect(layout);
+  const owner = new Map<string, number>();
+  for (const p of layout.land) for (const k of rectCells(p)) owner.set(k, p.id);
+  const inHouse = (x: number, y: number) =>
+    mapOf(layout.map) !== 'v3' && x >= house.x && x < house.x + house.w && y >= house.y && y < house.y + house.h;
+  const addKeys = new Set(
+    add.filter(([x, y]) => !owner.has(tileKey(x, y)) && !inHouse(x, y)).map(([x, y]) => tileKey(x, y)),
+  );
+  const delKeys = new Set(del.filter(([x, y]) => owner.has(tileKey(x, y))).map(([x, y]) => tileKey(x, y)));
+  for (const k of delKeys) addKeys.delete(k);
+  if (!addKeys.size && !delKeys.size) return fail('bad_size');
+  // nothing stands on an erased tile
+  for (const k of delKeys) {
+    const [x, y] = k.split(',').map(Number) as [number, number];
+    const t = { x, y, w: 1, h: 1 };
+    if (
+      layout.rooms.some((r) => overlaps(r, t) || overlaps(faceOf(r), t)) ||
+      layout.corridors.some((c) => overlaps(c, t)) ||
+      decor.some((d) => anchorIn(d, t))
+    )
+      return fail('plot_busy');
+  }
+  if (landArea(layout) + addKeys.size - delKeys.size > MAX_LAND_TILES) return fail('limit');
+  // the plots that lose tiles are cut again from what is left, together with the new tiles
+  const touched = new Set([...delKeys].map((k) => owner.get(k)!));
+  const remove = new Set(touched);
+  const fresh = new Set(addKeys);
+  for (const p of layout.land) if (touched.has(p.id)) for (const k of rectCells(p)) if (!delKeys.has(k)) fresh.add(k);
+  let insert = cellsToRects(fresh);
+  // a new rectangle that continues a plot exactly (same span, edge to edge) becomes one with it
+  const keep = layout.land.filter((p) => !touched.has(p.id));
+  const joinable = (a: TileRect, b: TileRect) =>
+    (a.x === b.x && a.w === b.w && (a.y + a.h === b.y || b.y + b.h === a.y) && a.h + b.h <= LAND_SIDE_MAX) ||
+    (a.y === b.y && a.h === b.h && (a.x + a.w === b.x || b.x + b.w === a.x) && a.w + b.w <= LAND_SIDE_MAX);
+  const union = (a: TileRect, b: TileRect): TileRect => ({
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    w: a.x === b.x && a.w === b.w ? a.w : a.w + b.w,
+    h: a.y === b.y && a.h === b.h ? Math.max(a.h, b.h) : a.h + b.h,
+  });
+  for (let again = true; again; ) {
+    again = false;
+    for (let i = 0; i < insert.length && !again; i++) {
+      const a = insert[i]!;
+      const j = keep.findIndex((p) => joinable(a, p));
+      if (j >= 0) {
+        const p = keep[j]!;
+        remove.add(p.id);
+        keep.splice(j, 1);
+        insert[i] = union(a, p);
+        again = true;
+        continue;
+      }
+      const k = insert.findIndex((b, n) => n !== i && joinable(a, b));
+      if (k >= 0) {
+        insert[i] = union(a, insert[k]!);
+        insert = insert.filter((_, n) => n !== k);
+        again = true;
+      }
+    }
+  }
+  const rows = [...(mapOf(layout.map) === 'v3' ? [] : [house]), ...keep, ...insert];
+  if (keep.length + insert.length > MAX_LAND_PLOTS) return fail('limit');
+  if (rows.length && connectedPlots(rows).size !== rows.length)
+    return fail(delKeys.size ? 'would_split' : 'not_connected');
+  return { ok: true, insert, remove: [...remove] };
 }

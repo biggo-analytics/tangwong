@@ -295,6 +295,9 @@ export function BuildPanel({
   const area = layout.land.reduce((n, p) => n + p.w * p.h, 0);
   const g = ghost;
   const erase = world.wallErase.value;
+  const landErase = world.landErase.value;
+  const brush = world.brushSize.value;
+  const painted = world.paintCount.value;
   const inner = g?.tool === 'room' ? roomFloor(g.rect) : null;
 
   const remove = () => {
@@ -342,9 +345,41 @@ export function BuildPanel({
       case 'land':
         return (
           <>
-            {status}
+            <div class="build-modes">
+              <button type="button" class="btn xs" aria-pressed={!landErase} onClick={() => world.setLandErase(false)}>
+                ทาที่ดิน
+              </button>
+              <button type="button" class="btn xs" aria-pressed={landErase} onClick={() => world.setLandErase(true)}>
+                ลบที่ดิน
+              </button>
+            </div>
+            <div class="build-modes" title="ขนาดแปรง">
+              {([1, 2, 3] as const).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  class="btn xs"
+                  aria-pressed={brush === n}
+                  data-brush={n}
+                  onClick={() => world.setBrushSize(n)}
+                >
+                  แปรง {n} ช่อง
+                </button>
+              ))}
+            </div>
+            {g && g.tool === 'land' && (
+              <div class="build-status" role="status" data-ok={g.ok ? '1' : '0'}>
+                <b>
+                  {landErase ? 'ลบ' : 'ทา'} {painted} ช่อง
+                  {!landErase && ` · เหลือ ${Math.max(0, MAX_LAND_TILES - area - painted)} ช่อง`}
+                </b>
+                <span>{g.ok ? (g.pinned ? 'ยืนยันได้ ✓' : 'ลากต่อได้เลย') : reasonText(g.reason)}</span>
+              </div>
+            )}
             <small>
-              ที่ดินใหม่ใช้ไป {area} / {MAX_LAND_TILES} ช่อง
+              {landErase
+                ? 'ลากทับที่ดินที่จะเอาออก (ช่องที่มีห้องหรือของอยู่ลบไม่ได้) แล้วกดยืนยันครั้งเดียว'
+                : `ลากระบายต่อจากขอบที่ดินเดิม ที่ดินใหม่ใช้ไป ${area} / ${MAX_LAND_TILES} ช่อง แล้วกดยืนยันครั้งเดียว`}
             </small>
           </>
         );
