@@ -183,8 +183,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  flex: 0 1 240px;
-  min-width: 130px;
   min-height: 34px;
   padding: 0 4px 0 11px;
   border: 1px solid var(--line);
@@ -206,6 +204,11 @@
   box-shadow: none;
   color: var(--ink);
   font: inherit;
+}
+/* in a row it takes what is left, up to a width that is enough for a few words */
+:is(.p-bar, .tk-home, .tkt-top) .tk-search {
+  flex: 0 1 240px;
+  min-width: 130px;
 }
 .tk-search:focus-within {
   border-color: var(--accent);

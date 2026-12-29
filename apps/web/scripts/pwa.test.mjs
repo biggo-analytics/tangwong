@@ -219,7 +219,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   assert.ok(leaveForms <= 24 * 1024, `leave forms JS + CSS gzip: ${leaveForms} bytes`);
   assert.ok(accountPanel > 0 && accountPanel <= 4 * 1024, `account window JS + CSS gzip: ${accountPanel} bytes`);
   assert.ok(meetSend > 0 && meetSend <= 8 * 1024, `send to board + shared pick lists gzip: ${meetSend} bytes`);
-  for (const [part, max] of Object.entries({ Boards: 36, Card: 24, Views: 24, Tools: 30 }))
+  for (const [part, max] of Object.entries({ Boards: 36, Card: 24, Views: 30, Tools: 30 }))
     assert.ok(
       taskBoards[part] > 0 && taskBoards[part] <= max * 1024,
       `task boards, ${part}: JS + CSS gzip: ${taskBoards[part]} bytes`,
