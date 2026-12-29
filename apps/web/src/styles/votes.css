@@ -117,7 +117,10 @@
 }
 .social-pane .vote-file {
   position: relative;
+  display: flex;
   align-items: center;
+  justify-content: center;
+  gap: 6px;
   min-height: 44px;
   padding: 8px 11px;
   border-radius: var(--r-sm);
