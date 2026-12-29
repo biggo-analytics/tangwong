@@ -111,7 +111,7 @@ import {
   unreadCount,
   withoutPerson,
 } from './notices';
-import { eraseKept, forgetKept, type KeptInk, keepStroke } from './pen-kept';
+import { eraseKept, forgetKept, type KeptInk, keepSharers, keepStroke } from './pen-kept';
 import { ChatDrafts } from './pending';
 import { sendQuality } from './quality';
 import { toast } from './store';
@@ -136,7 +136,7 @@ export type PenEvent =
       stay?: boolean;
       col?: number;
     }
-  | { kind: 'clear'; sid: number; at: number };
+  | { kind: 'clear'; sid: number; at: number; all?: boolean };
 
 /** Render state for another person in the house. Mutated every frame; never put in a signal. */
 export interface Ent extends PeerInfo {
@@ -885,7 +885,10 @@ export class HouseSession {
   private trackKeptInk(msg: OutMsg) {
     const me = this.sid.peek();
     if (msg.t === 'pen' && msg.stay) keepStroke(this.penKept, { sid: me, ...msg });
-    else if (msg.t === 'pen.clear') eraseKept(this.penKept, msg.at, me);
+    else if (msg.t === 'pen.clear') {
+      if (msg.all) this.penKept.delete(msg.at);
+      else eraseKept(this.penKept, msg.at, me);
+    } else if (msg.t === 'pen.cfg' && msg.open === false) keepSharers(this.penKept, me);
     else if (msg.t === 'state' && msg.share !== undefined && !msg.share) this.penKept.delete(me);
   }
 
@@ -1766,11 +1769,17 @@ export class HouseSession {
         for (const f of this.penSubs) f(e);
         return;
       }
-      case 'pen.clear':
-        eraseKept(this.penKept, m.at, m.sid);
-        for (const f of this.penSubs) f({ kind: 'clear', sid: m.sid, at: m.at });
+      case 'pen.clear': {
+        // only the person sharing can take everyone's ink away
+        const all = !!m.all && m.sid === m.at;
+        if (all) this.penKept.delete(m.at);
+        else eraseKept(this.penKept, m.at, m.sid);
+        for (const f of this.penSubs) f({ kind: 'clear', sid: m.sid, at: m.at, ...(all ? { all } : {}) });
         return;
+      }
       case 'pen.cfg': {
+        // drawing was closed: the lines other people left could no longer be erased by them
+        if (!m.open) keepSharers(this.penKept, m.sid);
         const next = new Set(this.penClosed.value);
         if (m.open) next.delete(m.sid);
         else next.add(m.sid);

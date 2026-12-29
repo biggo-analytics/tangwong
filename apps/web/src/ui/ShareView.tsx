@@ -2,7 +2,7 @@ import { PEN_MAX, PEN_MAX_COORDS } from '@tangwong/protocol';
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
-import { capKept } from '../lib/pen-kept';
+import { addPoints, capKept, STROKE_POINTS } from '../lib/pen-kept';
 import { storeGet, storeSet } from '../lib/util';
 import { Icon, Video } from './common';
 import { observeShareSize } from './share-size';
@@ -79,6 +79,16 @@ function inkAlpha(k: Ink, now: number, pointAge: number): number {
   const last = k.t[k.t.length - 1] ?? k.at;
   const age = now - last - (k.ended ? 0 : PEN_STALE_MS);
   return age <= PEN_HOLD_MS ? 1 : Math.max(0, 1 - (age - PEN_HOLD_MS) / PEN_FADE_MS);
+}
+
+/** Drop the start of a laser trail past the point limit. Returns how many numbers (x and y) went. */
+function trimTrail(k: Ink, most = k.c.length) {
+  const cut = k.keep ? 0 : Math.max(0, Math.min(most, k.c.length - STROKE_POINTS * 2));
+  if (cut) {
+    k.c.splice(0, cut);
+    k.t.splice(0, cut / 2);
+  }
+  return cut;
 }
 
 /** Where the video's picture really is inside its box (object-fit: contain leaves bars). */
@@ -341,7 +351,6 @@ export function ShareView(props: {
         c: [...k.c],
         t: new Array<number>(k.c.length / 2).fill(0),
         keep: true,
-        stay: true,
         at: 0,
       }));
     setCounts((n) => ({ ...n, live: inks.current.length }));
@@ -352,8 +361,10 @@ export function ShareView(props: {
   useEffect(() => {
     const on = (e: Parameters<Parameters<typeof house.penSubs.add>[0]>[0]) => {
       if (e.at !== sharer) return;
-      if (e.kind === 'clear') inks.current = inks.current.filter((k) => k.sid !== e.sid);
-      else if (!mine && house.penFull.value.has(sharer)) {
+      if (e.kind === 'clear') {
+        inks.current = e.all ? [] : inks.current.filter((k) => k.sid !== e.sid);
+        if (e.all) stopStroke();
+      } else if (!mine && house.penFull.value.has(sharer)) {
         // the sharer's page already shows this ink and it is part of the video: drawing it again would ghost
         const key = `${e.sid}:${e.id}`;
         if (!skipped.current.has(key)) {
@@ -367,18 +378,20 @@ export function ShareView(props: {
           k = { sid: e.sid, id: e.id, col: e.col, c: [], t: [], keep: e.keep, at: Date.now(), ended: false };
           if (e.stay) k.stay = true;
           inks.current.push(k);
-          capKept(inks.current);
           seen.current += 1;
         }
-        k.c.push(...e.c);
+        // a pen line stops at the limit; a laser trail only loses its long-faded tail
+        const taken = k.keep ? addPoints(k.c, e.c) : k.c.push(...e.c) && e.c.length;
         const got = Date.now();
         // play the batch back over PLAY_MS, after the points still waiting (never more than a short way behind)
-        const pts = e.c.length / 2;
+        const pts = taken / 2;
         let start = Math.max(got, k.t[k.t.length - 1] ?? 0);
         if (start > got + 2 * PLAY_MS) start = got;
         for (let i = 0; i < pts; i++) k.t.push(start + (i * PLAY_MS) / pts);
         k.at = got;
         k.ended = e.end;
+        trimTrail(k);
+        capKept(inks.current);
       }
       setCounts((n) =>
         n.live === inks.current.length && n.seen === seen.current
@@ -418,6 +431,13 @@ export function ShareView(props: {
   useEffect(() => {
     if (!allowed && pen) setPen(false);
   }, [allowed]);
+  // drawing was closed to others: their lines go (they could not erase them any more)
+  useEffect(() => {
+    if (!closed) return;
+    inks.current = inks.current.filter((k) => !k.stay || k.sid === sharer);
+    setCounts((n) => ({ ...n, live: inks.current.length }));
+    kick();
+  }, [closed]);
   useEffect(() => {
     if (!pen) return;
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && setPen(false);
@@ -507,9 +527,14 @@ export function ShareView(props: {
       const [x, y] = at(ev);
       const n = s.ink.c.length;
       if (x === s.ink.c[n - 2] && y === s.ink.c[n - 1]) continue;
+      // a pen line stops at the limit, as it does on everyone else's screen
+      if (s.ink.keep && n >= STROKE_POINTS * 2) break;
       s.ink.c.push(x, y);
       s.ink.t.push(Date.now());
     }
+    // only what was already sent may be trimmed
+    s.sent -= trimTrail(s.ink, s.sent);
+    capKept(inks.current);
     s.ink.at = Date.now();
     kick();
   };
@@ -520,12 +545,13 @@ export function ShareView(props: {
     stopStroke();
     kick();
   };
-  const clear = () => {
-    inks.current = inks.current.filter((k) => k.sid !== myId);
+  /** Take my ink back; `all`: everyone's, which only the person sharing may do. */
+  const clear = (all = false) => {
+    inks.current = all ? [] : inks.current.filter((k) => k.sid !== myId);
     stopStroke();
     setCounts((n) => ({ ...n, live: inks.current.length }));
     kick();
-    house.send({ t: 'pen.clear', at: sharer });
+    house.send({ t: 'pen.clear', at: sharer, ...(all ? { all } : {}) });
   };
 
   const [open, setOpen] = useState(true);
@@ -605,11 +631,15 @@ export function ShareView(props: {
         class="btn xs"
         aria-label="ลบเส้นที่ฉันวาด"
         title="ลบเส้นทั้งหมดที่ฉันวาด ของคนอื่นยังอยู่"
-        disabled={!allowed}
-        onClick={clear}
+        onClick={() => clear()}
       >
         ลบเส้น
       </button>
+      {mine && (
+        <button type="button" class="btn xs" title="ลบเส้นของทุกคนบนจอที่คุณแชร์" onClick={() => clear(true)}>
+          ลบเส้นทั้งหมด
+        </button>
+      )}
       {tabLike && (
         <button
           type="button"

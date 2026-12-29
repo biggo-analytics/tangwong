@@ -5,6 +5,11 @@
 /** Pen coordinates are integers 0..PEN_MAX across the shared video; a message carries at most PEN_MAX_COORDS numbers. */
 export const PEN_MAX = 10_000;
 export const PEN_MAX_COORDS = 80;
+/**
+ * Points of lines that stay one person may have over one share. Clients drop that person's oldest lines past it, and the
+ * house lets them send no more than this at once (it refills slowly).
+ */
+export const PEN_STAY_POINTS = 10_000;
 
 /** Client → server: a batch of points of one stroke. */
 export const OP_PEN = 4;

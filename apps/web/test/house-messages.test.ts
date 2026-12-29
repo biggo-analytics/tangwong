@@ -706,6 +706,16 @@ describe('HouseSession: pens, whiteboard and talk', () => {
     expect(kept(3)).toEqual([4]);
     ws.receive({ v: 1, t: 'leave', sid: 4 });
     expect(kept(3)).toEqual([]);
+    // only the person sharing can erase everyone's
+    stay(2, 3, 4);
+    stay(3, 3, 1);
+    ws.receive({ v: 1, t: 'pen.clear', sid: 2, at: 3, all: true });
+    expect(kept(3)).toEqual([3]);
+    stay(2, 3, 5);
+    ws.receive({ v: 1, t: 'pen.cfg', sid: 3, open: false });
+    expect(kept(3)).toEqual([3]);
+    ws.receive({ v: 1, t: 'pen.clear', sid: 3, at: 3, all: true });
+    expect(kept(3)).toEqual([]);
     stay(2, 3, 3);
     ws.receive({ v: 1, t: 'leave', sid: 3 });
     expect(h.penKept.has(3)).toBe(false);

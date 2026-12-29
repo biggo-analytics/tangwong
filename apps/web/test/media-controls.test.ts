@@ -411,7 +411,36 @@ it('fades a pen line by itself after about ten seconds', async () => {
 
 it('brings back the lines that stay when the view is opened', async () => {
   const { canvas } = await remoteShare((house) => {
-    house.penKept.set(2, [{ sid: 3, id: 4, c: [1, 1, 2, 2], ended: true }]);
+    house.penKept.set(2, [{ sid: 3, id: 4, c: [1, 1, 2, 2], ended: true, stay: true }]);
   });
   expect(canvas.dataset.strokes).toBe('1');
+});
+
+it('drops other people’s lines that stay when drawing is closed, and keeps the sharer’s', async () => {
+  const { canvas } = await remoteShare((h) => {
+    h.penKept.set(2, [
+      { sid: 2, id: 1, c: [1, 1, 2, 2], ended: true, stay: true },
+      { sid: 3, id: 1, c: [1, 1, 2, 2], ended: true, stay: true },
+    ]);
+  });
+  expect(canvas.dataset.strokes).toBe('2');
+  await act(() => {
+    house.penClosed.value = new Set([2]);
+  });
+  expect(canvas.dataset.strokes).toBe('1');
+  // taking my own ink back stays possible
+  expect(named('ลบเส้นที่ฉันวาด').disabled).toBe(false);
+  expect(button('ลบเส้นทั้งหมด')).toBeUndefined();
+});
+
+it('lets the person sharing erase everyone’s lines', async () => {
+  media.share.value = true;
+  media.screenStream.value = stream();
+  house.penKept.set(1, [{ sid: 3, id: 1, c: [1, 1, 2, 2], ended: true, stay: true }]);
+  await act(() => render(h(ScreenStage, { house, mesh, media, near: [], coveredByOverlay: false }), root));
+  await act(() => vi.dynamicImportSettled());
+  const send = vi.spyOn(house, 'send');
+  await click(button('ลบเส้นทั้งหมด'));
+  expect(send).toHaveBeenCalledWith({ t: 'pen.clear', at: 1, all: true });
+  expect(root.querySelector('canvas')!.dataset.strokes).toBe('0');
 });

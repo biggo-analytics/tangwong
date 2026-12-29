@@ -205,6 +205,7 @@ import {
   onDeskTop,
   overlaps,
   PASS_MS,
+  PEN_STAY_POINTS,
   PERMS,
   type PeerInfo,
   type PenFrame,
@@ -488,6 +489,9 @@ import {
 } from './wire';
 import { dailyItems, eraseWork, expireWork, releaseWork, runWork, workDeadline } from './work-store';
 import { DOWN, searchEnabled, searchVideos } from './youtube';
+
+/** Points of lines that stay a person gets back each second (see spendStay). */
+const STAY_REFILL = 250;
 
 interface Peer extends PeerInfo, SocketCounters {
   /** This socket asked for the leave view and hears about changes (ADR 0043). */
@@ -10098,25 +10102,44 @@ export class SpaceDO extends DurableObject<Env> {
 
   private readonly audiencePlan = new Uint8Array(MAX_PEERS);
 
+  /** What each person may still send as lines that stay, by uid (the house stores no ink; this bounds what it relays). */
+  private readonly stayBudget = new Map<string, { left: number; at: number }>();
+
+  private spendStay(uid: string, points: number, now: number) {
+    const full = (b: { left: number; at: number }) =>
+      Math.min(PEN_STAY_POINTS, b.left + ((now - b.at) / 1000) * STAY_REFILL);
+    // forget those who are full again, so the map does not grow with everyone who ever drew
+    if (this.stayBudget.size >= MAX_PEERS)
+      for (const [id, b] of this.stayBudget) if (full(b) >= PEN_STAY_POINTS) this.stayBudget.delete(id);
+    const b = this.stayBudget.get(uid);
+    const left = b ? full(b) : PEN_STAY_POINTS;
+    if (left < points) return false;
+    this.stayBudget.set(uid, { left: left - points, at: now });
+    return true;
+  }
+
   /**
    * Relay a pen batch (from the JSON or the binary form: both are validated before they get here) to the audience of the
    * share. Strokes are not stored; viewers may draw only while the sharer allows it. Clients that said they understand
    * binary get a binary frame, the others JSON. A line that stays goes to everyone as JSON: the binary frame cannot say so.
+   * False when the drawer is over their allowance of lines that stay.
    */
   private penStroke(me: Peer, m: (PenFrame & { stay?: boolean }) | Uint8Array) {
     // The validated binary relay already contains the server's sid, then the share target.
     const at = m instanceof Uint8Array ? (m[3]! << 8) | m[4]! : m.at;
     const everyone = this.peers();
     const sharer = everyone.find(({ p }) => p.sid === at)?.p;
-    if (!sharer?.share) return;
-    if (me.sid !== sharer.sid && (sharer.penOpen === false || !seesShare(me, sharer))) return;
+    if (!sharer?.share) return true;
+    if (me.sid !== sharer.sid && (sharer.penOpen === false || !seesShare(me, sharer))) return true;
+    const stay = !(m instanceof Uint8Array) && !!m.stay;
+    if (stay && !this.spendStay(me.uid, (m as PenFrame).c.length / 2, Date.now())) return false;
     let text: string | undefined;
     let bin: Uint8Array | undefined;
     const audience = planAudience(sharer, everyone, this.audiencePlan, me.sid);
     for (let i = 0; i < everyone.length; i++) {
       if (!audience[i]) continue;
       const { ws: other, p } = everyone[i]!;
-      if (p.bin && !(!(m instanceof Uint8Array) && m.stay)) {
+      if (p.bin && !stay) {
         bin ??= m instanceof Uint8Array ? m : encodePenRelay(me.sid, m);
         this.sendRaw(other, bin);
       } else {
@@ -10125,6 +10148,7 @@ export class SpaceDO extends DurableObject<Env> {
         this.sendRaw(other, text);
       }
     }
+    return true;
   }
 
   private readonly memberLimiter = new MemberLimiter();
@@ -10148,7 +10172,9 @@ export class SpaceDO extends DurableObject<Env> {
         if (!this.acceptMessage(ws, me, true, now)) return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
         const pen = forwardPen(me.sid, message);
         if (!pen) return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
-        return this.penStroke(me, pen);
+        // a binary frame never asks for a line that stays, so it has no allowance to run out of
+        this.penStroke(me, pen);
+        return;
       }
       // throw and emote: the ordinary (chat/state) bucket, like their JSON forms
       if (op === OP_THROW || op === OP_EMOTE) {
@@ -10768,13 +10794,15 @@ export class SpaceDO extends DurableObject<Env> {
         return;
       }
       case 'pen':
-        return this.penStroke(me, m);
+        if (!this.penStroke(me, m)) this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
+        return;
       case 'pen.clear': {
         const everyone = this.peers();
         const sharer = everyone.find(({ p }) => p.sid === m.at)?.p;
         if (!sharer?.share) return;
-        if (me.sid !== sharer.sid && (sharer.penOpen === false || !seesShare(me, sharer))) return;
-        const text = JSON.stringify({ v: 1, t: 'pen.clear', sid: me.sid, at: m.at });
+        // taking my own ink back is always allowed; everyone's, only by the person sharing
+        if (m.all && me.sid !== sharer.sid) return;
+        const text = JSON.stringify({ v: 1, t: 'pen.clear', sid: me.sid, at: m.at, ...(m.all ? { all: true } : {}) });
         const audience = planAudience(sharer, everyone, this.audiencePlan, me.sid);
         for (let i = 0; i < everyone.length; i++) if (audience[i]) this.sendRaw(everyone[i]!.ws, text);
         return;

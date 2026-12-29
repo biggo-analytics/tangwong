@@ -909,8 +909,8 @@ export const SpaceClientSchema = v.variant('t', [
     /** The colour the drawer picked (index into the pen palette); left out = their own colour. */
     col: v.optional(intIn(0, 7)),
   }),
-  /** Remove my drawings over the share of `at`. */
-  v.object({ v: V, t: v.literal('pen.clear'), at: sid }),
+  /** Remove my drawings over the share of `at`; with `all`, everyone's (only the sharer may). */
+  v.object({ v: V, t: v.literal('pen.clear'), at: sid, all: v.optional(v.boolean()) }),
   /** The sharer lets other people draw on their share (default) or not. */
   v.object({
     v: V,
@@ -1772,7 +1772,7 @@ export type SpaceServerMsg =
       stay?: boolean;
       col?: number;
     }
-  | { v: 1; t: 'pen.clear'; sid: number; at: number }
+  | { v: 1; t: 'pen.clear'; sid: number; at: number; all?: boolean }
   /** Whether the sharer `sid` lets others draw. */
   | { v: 1; t: 'pen.cfg'; sid: number; open: boolean; full?: boolean }
   /** `sid` turned fight mode on (with their power) or off (`fighter` left out). Sent to everyone, also to `sid`. */
