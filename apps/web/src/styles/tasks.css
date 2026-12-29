@@ -371,14 +371,6 @@
   flex-wrap: wrap;
   gap: 4px;
 }
-.tk-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 9px 2px 3px;
-  border-radius: 999px;
-  background: var(--card-2);
-}
 .tk-cbx {
   display: inline-grid;
   place-items: center;
@@ -1584,7 +1576,6 @@ form.tk-newcol {
   cursor: not-allowed;
 }
 .tk-confirm,
-.tk-warn,
 .tk-error {
   display: flex;
   flex-wrap: wrap;
@@ -1595,8 +1586,7 @@ form.tk-newcol {
   border-radius: var(--r-sm);
   font-size: 13px;
 }
-.tk-confirm,
-.tk-warn {
+.tk-confirm {
   background: var(--hud-focus-bg);
   color: var(--hud-focus-ink);
 }

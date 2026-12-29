@@ -546,6 +546,10 @@ describe('a rule in words', () => {
     expect(all).toContain('เมื่อติ๊กเสร็จ → ย้ายไปบนสุดของ เสร็จแล้ว');
     expect(all).toContain('ก่อนครบกำหนด 1 วัน → ติดป้าย ด่วน');
     expect(all).toContain('ทุกวันจันทร์ 09:00 น. → เพิ่มการ์ด “วางแผนงานสัปดาห์นี้” ใน รอทำ');
+    // red means a bug here, and not a hurry; a red label with no name can only mean the hurry
+    const red = (name: string) => board({ labels: [{ id: 1, board: 1, name, color: '#e5484d' }] });
+    const near = (x: Board) => ideas(x).filter((r) => r.trig.on === 'due' && r.acts[0]?.do === 'label').length;
+    expect([near(red('Bug')), near(red(''))]).toEqual([0, 1]);
     const [first] = ideas(b);
     const had = board({ rules: [{ id: 1, board: 1, name: 'ของฉัน', ...first }] });
     expect(ideas(had).map((r) => ruleText(had, r))).not.toContain(ruleText(b, first!));

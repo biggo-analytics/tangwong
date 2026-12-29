@@ -309,7 +309,7 @@ export function CoverWindow({ b, k }: { b: Board; k: Card }) {
           ) : (
             <p class="tk-hint">ยังไม่มีรูปแนบ ใช้ปุ่มด้านล่างอัปโหลดรูปใหม่ได้</p>
           )}
-          <button type="button" class="btn sm tk-file" disabled={up.busy} onClick={up.pick}>
+          <button type="button" class="btn sm" disabled={up.busy} onClick={up.pick}>
             <Icon name="plus" /> {up.busy ? 'กำลังอัปโหลด…' : 'อัปโหลดรูปใหม่'}
           </button>
           {up.input}
