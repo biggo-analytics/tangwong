@@ -2590,14 +2590,23 @@ export class SpaceDO extends DurableObject<Env> {
     };
   }
 
+  /** What the directory has confirmed to this instance; nothing while a note is on its way or after one failed. */
+  private occupancyTold?: boolean;
+
+  /** Tell the directory whether anybody is here, when that is not what it has confirmed already. */
   private notePresence(occupied: boolean) {
     const id = this.house()?.id;
-    if (!id) return;
+    if (!id || this.occupancyTold === occupied) return;
+    this.occupancyTold = undefined;
     const version = Number(this.kv('monitorRevision') ?? 0) + 1;
     this.setKv('monitorRevision', String(version));
     this.ctx.waitUntil(
       directory(this.env)
         .occupancy(id, version, occupied)
+        .then(() => {
+          // an answer that a later note has overtaken says nothing about now
+          if (this.kv('monitorRevision') === String(version)) this.occupancyTold = occupied;
+        })
         .catch(() => undefined),
     );
   }

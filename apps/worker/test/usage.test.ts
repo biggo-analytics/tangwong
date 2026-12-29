@@ -2,6 +2,7 @@ import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test'
 import type { SpaceServerMsg, TableReport } from '@tangwong/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cloudUsage, resetCloudCache } from '../src/cloud';
+import { directory } from '../src/house-wipe';
 import { mergePeople } from '../src/people';
 import type { SpaceDO } from '../src/space-do';
 import {
@@ -358,6 +359,77 @@ describe('a house that keeps usage', () => {
       expect(await rows(id, guest.uid)).toEqual({});
     } finally {
       s.ws.close();
+    }
+  });
+
+  it('tells the directory when the house fills and empties, not about everybody who comes and goes', async () => {
+    const { cookie } = await signup('เจ้าของ');
+    const { id } = await newHouse(cookie);
+    await track(id);
+    const told = () =>
+      runInDurableObject(directory(env), (_o, state) =>
+        state.storage.sql
+          .exec<{ version: number; occupied: number }>(
+            'SELECT version, occupied FROM monitor_presence WHERE house=?',
+            id,
+          )
+          .toArray(),
+      );
+    /** Until the directory's answer has reached the house. */
+    const confirmed = (occupied: boolean) =>
+      waitFor(() =>
+        runInDurableObject(house(id), (o: SpaceDO) =>
+          (o as unknown as { occupancyTold?: boolean }).occupancyTold === occupied ? true : undefined,
+        ),
+      );
+    const setDirectory = (of: DurableObjectNamespace) =>
+      runInDurableObject(house(id), (o: SpaceDO) => {
+        const self = o as unknown as { env: Env };
+        self.env = { ...self.env, DIRECTORY: of as Env['DIRECTORY'] };
+      });
+    const open: Awaited<ReturnType<typeof connect<SpaceServerMsg>>>[] = [];
+    const enter = async () => {
+      const s = await connect<SpaceServerMsg>(`/api/houses/${id}/ws`, cookie);
+      open.push(s);
+      await s.next('welcome');
+      return s;
+    };
+    const leave = async (left: number) => {
+      open.pop()!.ws.close();
+      await waitFor(() =>
+        runInDurableObject(house(id), (o: SpaceDO) =>
+          (o as unknown as { peers(): unknown[] }).peers().length === left ? true : undefined,
+        ),
+      );
+    };
+    try {
+      await enter();
+      await confirmed(true);
+      expect(await told()).toEqual([{ version: 1, occupied: 1 }]);
+      await enter();
+      await leave(1);
+      expect(await told()).toEqual([{ version: 1, occupied: 1 }]);
+      await leave(0);
+      await confirmed(false);
+      expect(await told()).toEqual([{ version: 2, occupied: 0 }]);
+
+      // a note that did not arrive is repeated with the next person
+      const down = async () => {
+        throw new Error('down');
+      };
+      const real = env.DIRECTORY as unknown as DurableObjectNamespace;
+      await setDirectory({
+        idFromName: real.idFromName.bind(real),
+        get: () => ({ occupancy: down, count: down, touch: down }),
+      } as unknown as DurableObjectNamespace);
+      await enter();
+      await setDirectory(real);
+      expect(await told()).toEqual([{ version: 2, occupied: 0 }]);
+      await enter();
+      await confirmed(true);
+      expect(await told()).toEqual([{ version: 4, occupied: 1 }]);
+    } finally {
+      for (const s of open) s.ws.close();
     }
   });
 
