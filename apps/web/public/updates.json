@@ -1,5 +1,15 @@
 [
   {
+    "id": "chat-keep-draft-during-upload",
+    "day": null,
+    "kind": "fixed",
+    "th": ["พิมพ์ข้อความต่อระหว่างส่งไฟล์ได้", "เมื่ออัปโหลดไฟล์เสร็จ ข้อความใหม่ที่กำลังพิมพ์ในแชทจะยังอยู่ในช่องเดิม กดส่งได้เมื่อพร้อม"],
+    "en": [
+      "Keep typing while files upload",
+      "When an upload finishes, the next message stays in the chat box until you send it."
+    ]
+  },
+  {
     "id": "land-brush",
     "day": null,
     "kind": "improved",
