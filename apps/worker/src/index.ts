@@ -86,6 +86,7 @@ import { forgetReports, operations } from './operations';
 import { vapid } from './push';
 import { subscriptionRoutes } from './subscription-routes';
 import { taskFileRoutes } from './task-file-routes';
+import { exportRoute } from './task-io';
 import { teamRoutes } from './team-routes';
 import { DOWN, lookupVideo, playlistVideos, searchEnabled, searchVideos } from './youtube';
 
@@ -821,6 +822,7 @@ app.get('/api/houses/:id/tables/:table/rounds', async (c) => {
 app.route('/api/houses/:id', bankRoutes);
 app.route('/api/houses/:id/files', fileRoutes);
 app.route('/api/houses/:id/task-files', taskFileRoutes);
+app.get('/api/houses/:id/tasks/boards/:board/export', exportRoute);
 
 // ---------- LINE group reminders ----------
 app.get('/api/houses/:id/line', async (c) => {

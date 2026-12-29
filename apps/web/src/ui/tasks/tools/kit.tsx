@@ -1,0 +1,214 @@
+import type { ComponentChildren } from 'preact';
+import { Icon, Modal } from '../../common';
+import { COLORS } from '../data';
+import { type Dialog, ui } from '../parts';
+
+/* What the windows of the boards' tools are made of. */
+
+export const n = (id: string) => Number(id);
+export const close = () => (ui.dialog.value = null);
+
+/** Windows opened from the board's settings: they have an arrow back to them. */
+const inside = new WeakSet<Dialog>();
+/** Open a tool from another one. */
+export function go(d: Dialog) {
+  inside.add(d);
+  ui.dialog.value = d;
+}
+
+/** A tool's window: the house's own dialog, with the buttons at its foot always in reach. */
+export function Tool(props: {
+  title: string;
+  sub?: string | undefined;
+  icon: string;
+  size?: 'sm' | 'md';
+  /** One step back inside this tool (an editor to its list). */
+  back?: (() => void) | undefined;
+  children: ComponentChildren;
+  /** Instead of the one button that closes. */
+  foot?: ComponentChildren;
+}) {
+  const d = ui.dialog.value;
+  const back = props.back ?? (d && inside.has(d) ? () => (ui.dialog.value = { kind: 'settings' }) : undefined);
+  return (
+    <Modal
+      open
+      onClose={close}
+      icon={props.icon}
+      title={props.title}
+      sub={props.sub}
+      size={props.size ?? 'sm'}
+      back={back}
+    >
+      <div class="tk-sheet tkt">{props.children}</div>
+      <div class="modal-foot">
+        {props.foot ?? (
+          <button type="button" class="btn primary" onClick={close}>
+            เสร็จ
+          </button>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/** A part of a window under a small heading. */
+export const Part = (p: { title: string; more?: ComponentChildren; children: ComponentChildren }) => (
+  <section class="tkt-part">
+    <h3>
+      {p.title}
+      {p.more}
+    </h3>
+    {p.children}
+  </section>
+);
+
+/** A field with its name above it. */
+export const Named = (p: { label: string; children: ComponentChildren }) => (
+  // biome-ignore lint/a11y/noLabelWithoutControl: the input is in the children
+  <label class="tk-field">
+    {p.label}
+    {p.children}
+  </label>
+);
+
+/** The question before something that cannot be taken back; it has the focus, on the way out. */
+export const Ask = (p: { text: ComponentChildren; yes: string; onYes: () => void; onNo: () => void }) => (
+  <div class="tk-confirm tkt-ask" role="alertdialog" aria-label={p.yes}>
+    <span>{p.text}</span>
+    <button type="button" class="btn sm" ref={focus} onClick={p.onNo}>
+      ยกเลิก
+    </button>
+    <button type="button" class="btn sm danger" onClick={p.onYes}>
+      {p.yes}
+    </button>
+  </div>
+);
+const focus = (el: HTMLElement | null) => el?.focus();
+
+/** An icon that is a button. */
+export const IconButton = (p: {
+  icon: string;
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+}) => (
+  <button
+    type="button"
+    class={`tk-ib tkt-ib${p.danger ? ' danger' : ''}`}
+    aria-label={p.label}
+    title={p.label}
+    disabled={p.disabled}
+    onClick={p.onClick}
+  >
+    <Icon name={p.icon} />
+  </button>
+);
+
+export type Option = { v: string; t: string; group?: string };
+/** One of several: the system's own list, which is never cut off by a window that scrolls. */
+export function Pick(p: {
+  label: string;
+  value: string;
+  options: Option[];
+  onPick: (v: string) => void;
+  disabled?: boolean;
+  /** Shown while nothing is picked. */
+  none?: string;
+}) {
+  const groups = [...new Set(p.options.map((o) => o.group ?? ''))];
+  const row = (o: Option) => (
+    <option key={o.v} value={o.v}>
+      {o.t}
+    </option>
+  );
+  return (
+    <select
+      class="tk-in tkt-pick"
+      aria-label={p.label}
+      value={p.value}
+      disabled={p.disabled}
+      onChange={(e) => p.onPick(e.currentTarget.value)}
+    >
+      {p.none !== undefined && !p.options.some((o) => o.v === p.value) && (
+        <option value={p.value} disabled>
+          {p.none}
+        </option>
+      )}
+      {groups.map((g) => {
+        const rows = p.options.filter((o) => (o.group ?? '') === g).map(row);
+        return g ? (
+          <optgroup key={g} label={g}>
+            {rows}
+          </optgroup>
+        ) : (
+          rows
+        );
+      })}
+    </select>
+  );
+}
+
+const HUE_NAMES = ['ฟ้า', 'ม่วง', 'แดง', 'เหลืองทอง', 'เขียว', 'ส้มอิฐ', 'เทา', 'ชมพู', 'เขียวน้ำทะเล'];
+/** Backgrounds of a board and a project: calm colours that carry white text, and some that change across. */
+export const GROUNDS = [
+  ['#2f6f5e', 'เขียวใบไม้'],
+  ['#3f6fb5', 'น้ำเงิน'],
+  ['#a5483c', 'แดงดินเผา'],
+  ['#7a5aa8', 'ม่วง'],
+  ['#b0762a', 'ทอง'],
+  ['#3b7f8c', 'เขียวน้ำทะเล'],
+  ['#5d6470', 'เทา'],
+  ['linear-gradient(135deg,#e9a23b,#e0745a)', 'เหลืองไปส้ม'],
+  ['linear-gradient(135deg,#3a8fd8,#9a62d6)', 'ฟ้าไปม่วง'],
+  ['linear-gradient(135deg,#2c9d6a,#14a3a3)', 'เขียวไปน้ำทะเล'],
+  ['linear-gradient(135deg,#d6458f,#9a62d6)', 'ชมพูไปม่วง'],
+  ['linear-gradient(135deg,#5b6472,#3a8fd8)', 'เทาไปฟ้า'],
+] as const;
+
+/** Colours to pick one of. */
+export const Hues = (p: { label: string; value: string; grounds?: boolean; onPick: (color: string) => void }) => (
+  <fieldset class="tk-swatches tkt-hues" aria-label={p.label}>
+    {(p.grounds ? GROUNDS : COLORS.map((c, i) => [c, HUE_NAMES[i] ?? c] as const)).map(([c, name]) => (
+      <button
+        key={c}
+        type="button"
+        class={`tk-sw${p.value === c ? ' on' : ''}`}
+        style={{ background: c }}
+        aria-label={name}
+        title={name}
+        aria-pressed={p.value === c}
+        onClick={() => p.onPick(c)}
+      >
+        {p.value === c && <Icon name="check" />}
+      </button>
+    ))}
+  </fieldset>
+);
+
+/** Some choices side by side, one of them on. */
+export function Seg<T extends string>(p: {
+  label: string;
+  value: T;
+  options: readonly (readonly [T, ComponentChildren])[];
+  onPick: (v: T) => void;
+}) {
+  return (
+    <fieldset class="tk-seg tkt-seg" aria-label={p.label}>
+      {p.options.map(([v, t]) => (
+        <button key={v} type="button" aria-pressed={p.value === v} onClick={() => p.onPick(v)}>
+          {t}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Nothing here yet, and what could be. */
+export const Empty = (p: { icon: string; children: ComponentChildren }) => (
+  <div class="tkt-empty">
+    <Icon name={p.icon} />
+    <p>{p.children}</p>
+  </div>
+);

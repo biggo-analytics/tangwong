@@ -16,6 +16,7 @@ import { randomId } from './auth';
 import { CHUNK, checkedType } from './file-do';
 import { directory, syncFileUsage } from './house-wipe';
 import { type App, fail, isUpload } from './http';
+import { importRoute } from './task-io';
 
 /* Task board attachments (ADR 0041). Bytes are in FileDO, who may see them is asked of the house on every request. */
 
@@ -36,6 +37,8 @@ const tooLarge = () => new HTTPException(413, { message: 'file_too_large' });
 
 taskFileRoutes.post('/', async (c) => {
   if (!isUpload(c)) throw fail(400, 'binary_required');
+  // not a file to keep but a board to make: it comes here because a JSON body may only be 8 KiB
+  if (c.req.query('import') !== undefined) return importRoute(c);
   const { s, id } = await member(c, { files: true });
   const name = v.safeParse(FileNameSchema, c.req.query('name') ?? '');
   if (!name.success || /^\.{1,2}$|\p{Bidi_Control}/u.test(name.output)) throw fail(400, 'bad_name');
