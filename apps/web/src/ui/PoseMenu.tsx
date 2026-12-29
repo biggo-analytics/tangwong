@@ -1,4 +1,4 @@
-// The "ท่าทาง" row under the emotions: six poses (phone, book, lift, pick up, gift, sleep) held until you walk.
+// The "ท่าทาง" row under the emotions: eleven poses (phone, book, lift, pick up, gift, sleep and the five farm ones) held until you walk.
 import { POSES, type Pose } from '@tangwong/protocol';
 import * as A from '../art/art.js';
 import { POSE_DEFS, POSE_ICONS } from '../art/poses';
@@ -11,6 +11,11 @@ const SHORT: Record<Pose, string> = {
   pickup: 'ก้มหยิบ',
   gift: 'ของขวัญ',
   sleep: 'นอน',
+  water: 'รดน้ำ',
+  dig: 'ขุดดิน',
+  chop: 'ฟันไม้',
+  harvest: 'เก็บผัก',
+  fish: 'ตกปลา',
 };
 
 export function PoseRow({ cur, onPick }: { cur: '' | Pose; onPick: (p: Pose) => void }) {
