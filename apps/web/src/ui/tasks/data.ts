@@ -673,9 +673,11 @@ export function filterCount(f: Filter): number {
 export function visible(k: Card, f: Filter, sprint?: number): boolean {
   const all = f.mode === 'all';
   const pass = (hits: boolean[]) => (all ? hits.every(Boolean) : hits.some(Boolean));
+  // every word typed narrows it further, whichever way the letters are written
   if (f.q) {
-    const ws = f.q.split(/\s+/).filter(Boolean);
-    if (!ws.some((w) => k.title.includes(w))) return false;
+    const title = k.title.toLowerCase();
+    const words = f.q.toLowerCase().split(/\s+/);
+    if (!words.every((w) => title.includes(w))) return false;
   }
   if (f.who.length || f.noWho) {
     const hits = f.who.map((w) => k.who.includes(w));

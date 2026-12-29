@@ -13,6 +13,8 @@ import {
   hits,
   NO_FILTER,
   placeCard,
+  shown,
+  sprintNow,
   toWire,
   visible,
   withDetail,
@@ -191,6 +193,36 @@ describe('task view-model', () => {
     expect(h.map((x) => x.c.id)).toEqual(['100', '101']);
     const f = { ...NO_FILTER, who: ['u2'] };
     expect(h.filter((x) => visible(x.c, f)).map((x) => x.c.id)).toEqual(['100']);
+  });
+
+  it('the filter matches every word typed, small or capital, and knows the sprint on the bar', () => {
+    open();
+    store.handle({ t: 'tk.card', card: face(100, 10, 'a1', { title: 'จ่ายเงินด้วย QR', sprint: 8 }) } as never);
+    store.handle({ t: 'tk.card', card: face(102, 10, 'a2', { title: 'จ่ายเงินสด', sprint: 7 }) } as never);
+    const ids = (f: Partial<typeof NO_FILTER>) => {
+      const b = boards.value[0]!;
+      return b.cards.filter((k) => shown(b, k, { ...NO_FILTER, ...f })).map((k) => k.id);
+    };
+    expect(ids({ q: 'จ่าย' })).toEqual(['100', '102']);
+    expect(ids({ q: 'qr จ่าย ' })).toEqual(['100']);
+    // no sprint yet: nothing is in it
+    expect(ids({ sprint: 'in' })).toEqual([]);
+    expect(ids({ sprint: 'out' })).toEqual(['101']);
+    const sprint = (id: number, state: string, start: string) =>
+      store.handle({
+        t: 'tk.sprint',
+        sprint: { id, board: 1, name: `S${id}`, goal: '', start, end: '', state },
+      } as never);
+    sprint(9, 'plan', '2027-02-01');
+    sprint(8, 'plan', '2027-01-15');
+    expect(sprintNow(boards.value[0]!)?.id).toBe(8); // the next one planned
+    expect(ids({ sprint: 'in' })).toEqual(['100']);
+    sprint(7, 'on', '2027-01-01');
+    expect(sprintNow(boards.value[0]!)?.id).toBe(7); // the one that runs
+    expect(ids({ sprint: 'in' })).toEqual(['102']);
+    // "my cards" is me alone, also when the rest matches any of several
+    store.handle({ t: 'tk.card', card: face(101, 10, 'a0', { who: ['me', 'u2'] }) } as never);
+    expect(ids({ who: ['me'], noWho: true })).toEqual(['101']);
   });
 
   it('mentions are <@uid> on the wire and @name on screen', () => {
