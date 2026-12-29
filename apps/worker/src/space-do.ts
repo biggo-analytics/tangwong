@@ -59,6 +59,7 @@ import {
   canDelegateRole,
   canGrant,
   checkLand,
+  checkLandPaint,
   DECOR_UNDO_MS,
   DEFAULT_LOOK,
   DEFAULT_STARTER,
@@ -753,6 +754,7 @@ type LayoutMsg = Extract<
   {
     t:
       | 'land.add'
+      | 'land.paint'
       | 'room.add'
       | 'room.del'
       | 'room.undo'
@@ -4556,6 +4558,25 @@ export class SpaceDO extends DurableObject<Env> {
           me.uid,
           now,
         );
+        return done('land');
+      }
+      case 'land.paint': {
+        // land painted with the brush: tiles added and erased in one go, stored as rectangles (ADR 0048)
+        const c = checkLandPaint(layout, m.add ?? [], m.del ?? [], this.anchors());
+        if (!c.ok) return this.layoutError(ws, c.reason);
+        this.ctx.storage.transactionSync(() => {
+          for (const id of c.remove) this.sql.exec('DELETE FROM land WHERE id = ?', id);
+          for (const r of c.insert)
+            this.sql.exec(
+              'INSERT INTO land(x, y, w, h, by, at) VALUES (?, ?, ?, ?, ?, ?)',
+              r.x,
+              r.y,
+              r.w,
+              r.h,
+              me.uid,
+              now,
+            );
+        });
         return done('land');
       }
       case 'room.prefab': {

@@ -50,9 +50,12 @@ it('matches newest-first removal, including the 64th slot, bridges and the fused
 it('retains a bridge after removing its alternative, and rejects areas that cover only part of a plot', () => {
   const land = [rect(59, 0, 2, 2), rect(59, 2, 2, 2), rect(61, 0, 2, 4)].map(plot);
   expect(parity({ ...EMPTY_LAYOUT, land }, [rect(59, 0, 3, 4)])).toEqual([land[1]!.id]);
-  // A one-tile shared edge cannot support the outer plot.
+  // A one-tile shared edge supports the outer plot (a brush stroke makes such a neck), but only the first plot holds it to the house.
   land[2]!.y = 1;
-  expect(parity({ ...EMPTY_LAYOUT, land }, [rect(59, 0, 2, 4)])).toEqual([land[0]!.id]);
+  expect(parity({ ...EMPTY_LAYOUT, land }, [rect(59, 0, 2, 4)])).toEqual([land[1]!.id]);
+  // no shared edge at all does not
+  land[2]!.y = 4;
+  expect(parity({ ...EMPTY_LAYOUT, land }, [rect(59, 0, 2, 4)])).toEqual([]);
 });
 
 it('checks room faces, corridors, negative fractional feet and every shipped plan', () => {

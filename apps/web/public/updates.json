@@ -1,5 +1,18 @@
 [
   {
+    "id": "land-brush",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ทาที่ดินด้วยแปรง",
+      "เพิ่มที่ดินด้วยการลากระบายทีละช่อง เลือกแปรง 1 2 หรือ 3 ช่อง ทาต่อจากขอบที่ดินเดิม เงาตอนลากเป็นลายพื้นจริง มีโหมดลบที่ดินที่ว่างอยู่ แล้วกดยืนยันครั้งเดียว บ้านที่ไม่มีที่ดินให้ต่อจะทาไม่ได้"
+    ],
+    "en": [
+      "Paint land with a brush",
+      "Add land by dragging a brush over it, tile by tile, with a brush of 1, 2 or 3 tiles. New land continues the edge of the old land, the preview shows the real floor, there is an erase mode for empty land, and one confirm sends it all."
+    ]
+  },
+  {
     "id": "new-house-no-base",
     "day": null,
     "kind": "improved",

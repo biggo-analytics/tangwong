@@ -16,7 +16,6 @@ import {
   type connectedPlots,
   doorwayProbe,
   faceOf,
-  LAND_TOUCH_MIN,
   type Layout,
   type LayoutReason,
   MAX_DOORS,
@@ -962,6 +961,8 @@ export const prefabPieces = (p: Prefab, x: number, y: number): PlacedPiece[] =>
   }));
 
 /** Id given to the room while it is only being checked. */
+/** A plan's land must share at least this much edge with land that is there (a plan is not a brush stroke). */
+const PLAN_TOUCH_MIN = 2;
 const PENDING = 2_147_000_000;
 
 /** Is every tile of this door already an opening made by a corridor (not by a door opened by hand)? */
@@ -1605,7 +1606,7 @@ function joinOrder(existing: readonly TileRect[], land: readonly TileRect[]): Ti
   const have = [...existing];
   const out: TileRect[] = [];
   while (left.length) {
-    const i = left.findIndex((r) => have.some((p) => overlaps(r, p) || sharedEdge(r, p) >= LAND_TOUCH_MIN));
+    const i = left.findIndex((r) => have.some((p) => overlaps(r, p) || sharedEdge(r, p) >= PLAN_TOUCH_MIN));
     const [r] = left.splice(Math.max(0, i), 1);
     out.push(r!);
     have.push(r!);
