@@ -78,3 +78,50 @@ it('culls distant silhouettes without dropping a visible foot, head, ring or sho
           }
       }
 });
+
+describe('turning with the buttons', () => {
+  it('jumps when motion is reduced, and glides otherwise', () => {
+    const cam = new OfficeCamera();
+    const from = cam.yaw;
+    cam.turn(0.5);
+    expect(cam.yaw).toBeCloseTo(from + 0.5);
+    cam.turn(0.5, 1000, true);
+    expect(cam.yaw).toBeCloseTo(from + 0.5);
+    cam.step(1130);
+    const half = cam.yaw;
+    expect(half).toBeGreaterThan(from + 0.7);
+    expect(half).toBeLessThan(from + 1);
+    cam.step(1400);
+    expect(cam.yaw).toBeCloseTo(from + 1);
+    // it has arrived, so nothing moves on its own any more
+    cam.step(5000);
+    expect(cam.yaw).toBeCloseTo(from + 1);
+  });
+  it('adds a second press to a turn that is still going, and lets go when someone drags', () => {
+    const cam = new OfficeCamera();
+    const from = cam.yaw;
+    cam.turn(0.5, 1000, true);
+    cam.step(1100);
+    cam.turn(0.5, 1100, true);
+    cam.step(1400);
+    expect(cam.yaw).toBeCloseTo(from + 1);
+    cam.turn(0.5, 2000, true);
+    cam.step(2050);
+    cam.rotate(10, 0);
+    const held = cam.yaw;
+    cam.step(2300);
+    expect(cam.yaw).toBe(held);
+  });
+});
+
+it('shows more to the sides in a narrow window, so a phone sees the room and not one desk', () => {
+  const wide = (w: number, h: number) => {
+    const frame = new OfficeCamera().frame(0, 0, w, h);
+    const [a, b] = [frame.floor(0, h / 2)!, frame.floor(w, h / 2)!];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  expect(wide(390, 844)).toBeGreaterThan(220);
+  // a normal window is as before: its height alone sets the scale
+  const frame = new OfficeCamera().frame(0, 0, 1280, 720);
+  expect(1 / frame.pixel).toBeCloseTo((2.75 * 720) / 2);
+});

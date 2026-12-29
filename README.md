@@ -63,7 +63,8 @@ Switching views keeps you in the same room and call.
   or ending a private conversation in Simple turns off your outgoing media. Room locks and voice range still apply.
 - **3D office** uses WebGL to show the live floor plan and people. Walk with WASD or click the floor, drag to
   rotate and tilt, Shift-drag to pan, and scroll to zoom. Click a name, room sign or desk to interact.
-  Use the target button to reset the camera. Some furnishings and avatar details are simplified.
+  Use the target button to reset the camera. Furniture and people keep the shapes and colours of the pixel art, under
+  sunlight with soft shadows by day and lamps by night. Slower devices get a lighter picture on their own.
   If WebGL is unavailable, the house returns to the 2D map.
 
 - **Pixel world** on a Canvas 2D. The house, rooms, floors, walls, doors, furniture and characters use licensed
