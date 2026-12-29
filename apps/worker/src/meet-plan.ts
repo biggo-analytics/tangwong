@@ -635,6 +635,7 @@ export class MeetPlans {
       on: shown ? items.filter((i) => i.state === 'on').length : 0,
       check: open.filter((i) => i.why.length).length,
       ...(p.partial ? { partial: true } : {}),
+      ...(p.state === 'wait' && p.tries ? { again: true } : {}),
     };
   }
 
@@ -657,6 +658,7 @@ export class MeetPlans {
     return {
       ...head,
       room: p.room,
+      roomName: this.h.roomName(p.room),
       boardName: b.name,
       boardColor: b.color,
       lists: boards.lists(b.id).map((l) => ({ id: l.id, name: l.name, stage: stageOf(l) })),

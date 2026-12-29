@@ -105,10 +105,13 @@ export interface MeetPlanHead {
   check: number;
   /** Part of the meeting could not be read. */
   partial?: boolean;
+  /** The assistant was busy or away; it is asked again by itself. */
+  again?: boolean;
 }
 
 export interface MeetPlan extends MeetPlanHead {
   room: string;
+  roomName: string;
   boardName: string;
   boardColor: string;
   lists: { id: number; name: string; stage: TkStage }[];
@@ -144,6 +147,14 @@ export interface MeetPlanInfo {
   plans: MeetPlanHead[];
   /** Open cards of the person asked for (`who`), when I may see the board. */
   cards?: MeetCardLine[];
+}
+
+/** The column a purpose means on a board, or the nearest one there is: the server moves the card, the page says where. */
+export function listFor<T extends { stage: TkStage }>(lists: readonly T[], stage: TkStage): T | undefined {
+  const at = (s: TkStage) => lists.find((l) => l.stage === s);
+  if (stage === 'done' || stage === 'backlog' || stage === 'doing') return at(stage);
+  if (stage === 'review') return at('review') ?? at('doing');
+  return at('todo') ?? at('') ?? at('backlog') ?? lists.find((l) => l.stage !== 'done') ?? lists[0];
 }
 
 const id = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(Number.MAX_SAFE_INTEGER));

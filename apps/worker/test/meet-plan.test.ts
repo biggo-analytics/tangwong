@@ -1,10 +1,10 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
-import type { MeetPlan, MeetPlanInfo } from '@tangwong/protocol/meet-plan';
+import type { MeetPlan, MeetPlanInfo, MeetPlanRequest } from '@tangwong/protocol/meet-plan';
 import { plusDays } from '@tangwong/protocol/task-logic';
 import { beforeEach, expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
 import { migrateHouse } from '../src/space-schema';
-import { api, json, setSchemaBefore, waitFor } from './helpers';
+import { api, json, setSchemaBefore, signup, waitFor } from './helpers';
 import { type Client, card, crew, kit, sql } from './task-helpers';
 
 /* From a meeting to the task board (ADR 0051), in a real house with a stand-in for the assistant. */
@@ -66,24 +66,33 @@ async function meeting(over: Record<string, unknown> = {}) {
   const login = await card(cs[0], doing, 'แก้หน้าเข้าสู่ระบบ', { who: [ton.uid] });
   const mail = await card(cs[0], doing, 'ทำระบบส่งอีเมล', { who: [praew.uid] });
   const sids: number[] = [];
-  for (const c of cs) {
+  for (const [k, c] of cs.entries()) {
     c.send({ t: 'state', zone: 'meet', status: 'free', mic: false, cam: false, share: false, sit: true, lock: false });
-    // everybody hears of everybody's place: the one not seen yet is this person
-    sids.push((await c.next('state', (m) => m.zone === 'meet' && !sids.includes(m.sid))).sid);
+    // nobody hears of their own place: the next person tells whose connection just sat down
+    sids.push((await cs[(k + 1) % cs.length]!.next('state', (m) => m.zone === 'meet' && !sids.includes(m.sid))).sid);
   }
-  const ask = (who: number, body: Record<string, unknown>) =>
+  const http = (who: number, body: Record<string, unknown>) =>
     api(`/api/houses/${id}/meet-plan`, { cookie: people[who]!.cookie, body });
+  // straight to the house: the route takes 30 requests a minute from one person, and the people here are the same ones
+  const ask = async (who: number, body: Record<string, unknown>) => {
+    const r = await house(id).meetPlan(people[who]!.uid, body as MeetPlanRequest);
+    return typeof r === 'string' ? Response.json({ error: r }, { status: 409 }) : Response.json(r);
+  };
   const info = (who: number, extra = {}) => json<MeetPlanInfo>(ask(who, { action: 'info', room: 'meet', ...extra }));
   const plan = (who: number, n: number) => json<MeetPlan>(ask(who, { action: 'get', plan: n }));
   const link = (who: number, mode: string, board = b.id) =>
     ask(who, { action: 'link', room: 'meet', sid: sids[who], board, mode });
   const run = (who = 0) => ask(who, { action: 'run', room: 'meet', sid: sids[who] });
   /** Wait until the newest plan is not being made any more. */
-  const settled = (who = 0) =>
-    waitFor(async () => {
-      const [head] = (await info(who)).plans;
-      return head && !['wait', 'run'].includes(head.state) ? plan(who, head.id) : undefined;
-    });
+  const settled = async (who = 0) => {
+    const { id: newest } = await waitFor(
+      async () =>
+        (
+          await sql<{ id: number; state: string }>(id, 'SELECT id, state FROM meet_plans ORDER BY id DESC LIMIT 1')
+        ).filter((p) => !['wait', 'run'].includes(p.state))[0],
+    );
+    return plan(who, newest);
+  };
   let clock = Date.now() - 1_200_000;
   const say = async (who: number, text: string, room = 'meet') => {
     clock += 20_000;
@@ -112,6 +121,7 @@ async function meeting(over: Record<string, unknown> = {}) {
     login,
     mail,
     sids,
+    http,
     ask,
     info,
     plan,
@@ -180,11 +190,17 @@ it('links a room only for members of the board in the room, and by itself only f
   expect(await text(m.link(0, 'auto', 999))).toBe('not_board_member');
   expect(await text(m.run())).toBe('no_link');
   // somebody else's connection is not mine
-  const other = await m.ask(0, { action: 'link', room: 'meet', sid: m.sids[1], board: m.b.id, mode: 'ask' });
+  const other = await m.http(0, { action: 'link', room: 'meet', sid: m.sids[1], board: m.b.id, mode: 'ask' });
   expect([other.status, await text(other)]).toEqual([403, 'not_in_room']);
+  const early = await m.http(0, { action: 'run', room: 'meet', sid: m.sids[0] });
+  expect([early.status, await text(early)]).toEqual([409, 'no_link']);
   expect(await text(m.ask(0, { action: 'info', room: 'rm9999' }))).toBe('not_allowed');
   for (const bad of [{}, { action: 'info' }, { action: 'link', room: 'meet', sid: 0, board: 1, mode: 'auto' }])
-    expect((await m.ask(0, bad)).status).toBe(400);
+    expect((await m.http(0, bad)).status).toBe(400);
+  // somebody from another house gets nowhere near it
+  const stranger = await signup('คนนอก');
+  const from = { cookie: stranger.cookie, body: { action: 'info', room: 'meet' } };
+  expect((await api(`/api/houses/${m.id}/meet-plan`, from)).status).toBe(403);
 
   expect((await m.link(1, 'ask')).status).toBe(200);
   await m.cs[2].next('mt.plan');
@@ -213,10 +229,9 @@ it('puts the certain changes on the board by itself, leaves the rest for a perso
   await talk(m);
   expect((await m.run()).status).toBe(200);
   const plan = await m.settled();
-  expect(asked[0]).toMatchObject({
-    format: 'tasks',
-    people: expect.arrayContaining([{ id: expect.any(Number), name: 'บอย' }]),
-  });
+  expect(asked[0]).toMatchObject({ format: 'tasks' });
+  // somebody who neither is on the board, nor spoke, nor was called stays out of what leaves the house
+  expect(asked[0]!.people.map((p) => p.name).sort()).toEqual(['ต้น', 'แพรว']);
   expect(asked[0]!.clips.map((c) => c.text)).toContain('ได้ค่ะ');
   expect(JSON.stringify(asked[0])).not.toContain(m.ton.uid);
   expect(plan).toMatchObject({ state: 'ready', mode: 'auto', on: 3, open: 1, check: 1, boardName: 'งานทีม' });

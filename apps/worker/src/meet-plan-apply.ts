@@ -1,6 +1,6 @@
 import type { TkStage } from '@tangwong/protocol';
 import { TK_MAX_LABELS } from '@tangwong/protocol';
-import type { MeetOp } from '@tangwong/protocol/meet-plan';
+import { listFor, type MeetOp } from '@tangwong/protocol/meet-plan';
 import { stageOf } from '@tangwong/protocol/task-logic';
 import {
   addCard,
@@ -57,22 +57,6 @@ export interface Line {
 
 const STUCK = 'ติดปัญหา';
 
-/** The column for a purpose, or the nearest one there is. */
-export function listFor(lists: ListRow[], stage: TkStage): ListRow | undefined {
-  const at = (s: TkStage) => lists.find((l) => stageOf(l) === s);
-  if (stage === 'done') return at('done');
-  if (stage === 'backlog') return at('backlog');
-  if (stage === 'review') return at('review') ?? at('doing');
-  if (stage === 'doing') return at('doing');
-  return (
-    at('todo') ??
-    lists.find((l) => stageOf(l) === '') ??
-    at('backlog') ??
-    lists.find((l) => stageOf(l) !== 'done') ??
-    lists[0]
-  );
-}
-
 /** A board without a single column gets one, so that the work has somewhere to be. */
 function firstList(t: TaskBoards, board: number): ListRow | undefined {
   const row = t.list(t.addList(board, 'ต้องทำ', 'V', { stage: 'todo' }));
@@ -114,7 +98,7 @@ function comment(t: TaskBoards, o: Batch, card: number, line: Line): number | un
 
 /** Make the change. Null when the card has gone or there is nowhere to put a new one. */
 export function putLine(t: TaskBoards, o: Batch, line: Line): Undo | null {
-  const lists = t.lists(o.board);
+  const lists = t.lists(o.board).map((l) => ({ ...l, stage: stageOf(l) }));
   if (line.op === 'new') {
     const list = listFor(lists, line.stage || 'todo') ?? listFor(lists, 'todo') ?? firstList(t, o.board);
     if (!list) return null;

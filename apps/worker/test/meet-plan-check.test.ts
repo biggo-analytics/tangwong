@@ -74,16 +74,17 @@ function fits(t: Found, e: Wanted): boolean {
 }
 
 function score(meetings: Meeting[]) {
-  const s = { expected: 0, found: 0, sure: 0, right: 0, wrong: [] as string[] };
+  const s = { expected: 0, found: 0, alone: 0, sure: 0, wrong: [] as string[] };
   for (const m of meetings) {
     const plan = planOf(m);
     s.expected += m.expect.length;
+    const sure = plan.filter((t) => !t.why.length);
     s.found += m.expect.filter((e) => plan.some((t) => fits(t, e))).length;
-    for (const t of plan.filter((x) => !x.why.length)) {
-      s.sure++;
-      if (m.expect.some((e) => fits(t, e)) || m.allow.some((e) => e.sure !== false && fits(t, e))) s.right++;
-      else s.wrong.push(`${m.id}: ${t.op} ${t.title} [${t.who}] ${t.text}`);
-    }
+    s.alone += m.expect.filter((e) => sure.some((t) => fits(t, e))).length;
+    s.sure += sure.length;
+    for (const t of sure)
+      if (!m.expect.some((e) => fits(t, e)) && !m.allow.some((e) => e.sure !== false && fits(t, e)))
+        s.wrong.push(`${m.id}: ${t.op} ${t.title} [${t.who}] ${t.text}`);
   }
   return s;
 }
@@ -98,7 +99,7 @@ describe('recorded answers of the assistant', () => {
     // nothing wrong may ever count as certain: this is what goes to the board without a person
     expect(s.wrong).toEqual([]);
     expect(s.found / s.expected).toBeGreaterThan(found);
-    expect(s.right / s.expected).toBeGreaterThan(alone);
+    expect(s.alone / s.expected).toBeGreaterThan(alone);
   });
 
   it('proposes nothing for small talk', () => {

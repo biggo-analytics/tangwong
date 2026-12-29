@@ -25,6 +25,7 @@ import type {
 } from '@tangwong/protocol';
 import { DEFAULT_STARTER, LOAN_MAX_OPEN, LOAN_MAX_PAIR, ProfileSchema, type Starter } from '@tangwong/protocol';
 import type { FestivalMode } from '@tangwong/protocol/festival';
+import type { MeetPlan, MeetPlanInfo, MeetPlanRequest } from '@tangwong/protocol/meet-plan';
 import type { SubscriptionRequest, SubscriptionView } from '@tangwong/protocol/plans';
 import { is } from 'valibot';
 import { startAnalytics } from './analytics';
@@ -237,6 +238,9 @@ export const api = {
     req<StandupPreview>('POST', `${h(id)}/standup-review`, round, round.ai ? 115_000 : undefined),
   sendStandup: (id: string, review: Extract<StandupReviewRequest, { action: 'send' | 'meeting-send' }>) =>
     req<{ ok: true; sent?: boolean }>('POST', `${h(id)}/standup-review`, review),
+  /** What a meeting means for the room's task board (ADR 0051): the room's state, or one plan. */
+  meetPlan: <T extends MeetPlanRequest>(id: string, m: T) =>
+    req<T['action'] extends 'get' | 'apply' | 'undo' ? MeetPlan : MeetPlanInfo>('POST', `${h(id)}/meet-plan`, m),
   /** This person's own reports: what is waiting (no text) and what was closed, with the team's reply. */
   myReports: () => req<{ reports: MyReport[] }>('GET', '/api/reports/mine'),
   report: (category: string, message: string) => req<{ id: string }>('POST', '/api/reports', { category, message }),

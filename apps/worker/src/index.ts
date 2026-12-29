@@ -639,8 +639,9 @@ app.post('/api/houses/:id/standup-review', async (c) => {
 /** Meeting rooms linked to a task board, and the plans made from what was said there (ADR 0051). */
 app.post('/api/houses/:id/meet-plan', async (c) => {
   const { s, id } = await member(c);
-  await limit(c, 'meet-plan');
   const request = await body(c, MeetPlanSchema);
+  // looking is asked after every change of the room's plans, so it does not use up what a person may do
+  await limit(c, request.action === 'info' || request.action === 'get' ? 'meet-plan-read' : 'meet-plan');
   const result = await space(c, id).meetPlan(s.uid, request);
   if (typeof result === 'string') throw fail(/^not_/.test(result) ? 403 : 409, result);
   return c.json(result);
