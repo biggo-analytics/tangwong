@@ -180,6 +180,7 @@ const ACT: Record<FightItemId, string> = {
   helmet: t('สวมอยู่', 'Worn'),
   shield: t('สวมอยู่', 'Worn'),
   potion: t('ดื่ม', 'Drink'),
+  speed: t('ใส่วิ่ง', 'Run'),
 };
 
 export function ItemIcon({ id }: { id: FightItemId }) {
@@ -316,6 +317,7 @@ const detail = (id: FightItemId): string => {
     return id === 'helmet'
       ? t('ลดพลังที่เสีย 20% ทุกด้าน', 'Saves 20% from every side')
       : t('ลดพลังที่เสีย 50% เมื่อโดนด้านหน้า', 'Saves 50% from the front');
+  if (it.boost) return t(`วิ่งเร็วขึ้น ${it.boost / 1000} วินาที`, `Run faster for ${it.boost / 1000} s`);
   if (it.kind === 'use') return t(`เพิ่มพลัง ${it.heal}`, `Gives ${it.heal} power`);
   const reach =
     it.kind === 'far'

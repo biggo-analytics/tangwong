@@ -149,6 +149,10 @@ export interface FightExtra {
   item?: string;
   guardUntil: number;
   restUntil: number;
+  /** A helmet and a shield worn, and when the running shoes run out. */
+  hat?: boolean;
+  shd?: boolean;
+  fastUntil?: number;
 }
 export const fightExtraOf = (v: FightView | undefined, now: number): FightExtra | undefined =>
   v
@@ -156,6 +160,9 @@ export const fightExtraOf = (v: FightView | undefined, now: number): FightExtra 
         ...(v.item ? { item: v.item } : {}),
         guardUntil: v.guard ? now + v.guard : 0,
         restUntil: v.rest ? now + v.rest : 0,
+        ...(v.hat ? { hat: true } : {}),
+        ...(v.shd ? { shd: true } : {}),
+        ...(v.fast ? { fastUntil: now + v.fast } : {}),
       }
     : undefined;
 

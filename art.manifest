@@ -1032,9 +1032,8 @@ apps/web/public/fight/items/bat.png 11 23
 apps/web/public/fight/items/fish.png 14 14
 apps/web/public/fight/items/helmet.png 14 11
 apps/web/public/fight/items/knife.png 11 9
-apps/web/public/fight/items/mallet.png 11 8
 apps/web/public/fight/items/pan.png 18 10
-apps/web/public/fight/items/pillow.png 15 16
+apps/web/public/fight/items/pillow.png 13 13
 apps/web/public/fight/items/popper.png 13 7
 apps/web/public/fight/items/potion.png 9 10
 apps/web/public/fight/items/wgun.png 14 12

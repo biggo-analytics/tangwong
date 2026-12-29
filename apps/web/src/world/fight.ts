@@ -7,7 +7,7 @@ import {
   facingVector,
   settleFight,
 } from '@tangwong/protocol';
-import { drawItem } from '../art/fight-items';
+import { drawFist, drawItem, isUpright } from '../art/fight-items';
 
 /** A short push the picture makes: the one hit bounces away and flashes red, the one hitting lunges forward. */
 export interface Jolt {
@@ -162,6 +162,7 @@ export const SAY: Record<FightItemId, string> = {
   helmet: '',
   shield: '',
   potion: '',
+  speed: '',
 };
 export const SLAP_SAY = 'เพียะ!';
 
@@ -193,15 +194,15 @@ export function drawHeld(
     const sy = slap ? v.x * 10 * (p - 0.5) * 2 + v.y * 10 * e : v.y * 14 * e;
     const fx = Math.round(x + v.x * 8 + sx);
     const fy = Math.round(y - 12 + v.y * 6 + sy);
-    g.fillStyle = '#39304f';
-    g.fillRect(fx - 4, fy - 4, 8, 8);
-    g.fillStyle = '#f6cfa8';
-    g.fillRect(fx - 3, fy - 3, 6, 6);
+    drawFist(g, fx, fy);
   } else if (item !== 'hand' || playing) {
     g.save();
     g.translate(hx, hy);
+    // upright things (a bat) rest tilted out from the hand and sweep through the swing; flat ones are held as they are
+    const upright = isUpright(item);
     if (it.kind === 'near' && playing) g.rotate(side * (-1.1 + 2.2 * p));
-    if (item !== 'hand') drawItem(g, item, -5, -8, 1, side < 0);
+    else if (upright) g.rotate(side * 0.45);
+    if (item !== 'hand') drawItem(g, item, side < 0 && !upright);
     g.restore();
   }
   if (it.kind === 'far' && playing) {
@@ -211,6 +212,24 @@ export function drawHeld(
     const fy = Math.round(y - 12 + v.y * d);
     g.fillRect(fx - 1, fy - 1, 3, 3);
   }
+}
+
+/** The helmet worn on the head (the pack's hard hat). */
+export function drawHat(g: CanvasRenderingContext2D, x: number, y: number) {
+  g.save();
+  g.translate(Math.round(x), Math.round(y - 27));
+  drawItem(g, 'helmet');
+  g.restore();
+}
+
+/** The shield carried at the side, on the arm that is not holding a thing. */
+export function drawShield(g: CanvasRenderingContext2D, x: number, y: number, facing: number) {
+  const v = facingVector(facing);
+  const side = v.x < -0.3 ? 1 : -1;
+  g.save();
+  g.translate(Math.round(x + side * 9), Math.round(y - 11));
+  drawItem(g, 'shield', side < 0);
+  g.restore();
 }
 
 /** A guard: a faint bubble round the body (everybody sees it), and two arms crossed in front. */

@@ -17,6 +17,7 @@ import {
   dndActive,
   EMPTY_LAYOUT,
   type Emote,
+  FIGHT_BOOST_X,
   FIGHT_HP,
   FIGHT_ITEMS,
   FIGHT_SHOP_DECOR,
@@ -114,9 +115,11 @@ import {
   DIZZY_MS,
   drawDown,
   drawGuard,
+  drawHat,
   drawHeld,
   drawPillow,
   drawPower,
+  drawShield,
   drawStars,
   FLOAT_MS,
   type Floater,
@@ -5255,6 +5258,8 @@ export class World {
     const facing = own && e.moving ? this.facing : facingOfDir(e.dir);
     const item = (fx?.item ?? (own ? this.heldNow() : 'hand')) as FightItemId;
     const guard = (fx?.guardUntil ?? 0) > Date.now();
+    if (fx?.hat) drawHat(g, x, y);
+    if (fx?.shd) drawShield(g, x, y, facing);
     if (guard) drawGuard(g, x, y, !!jolt && now - jolt.at < JOLT_MS);
     else drawHeld(g, own ? this.heldNow() : item, facing, x, y, this.swings.get(sid), now);
   }
@@ -5413,7 +5418,8 @@ export class World {
       vx /= len;
       vy /= len;
       const run = this.keys.has('shift') || push > 0.92;
-      const sp = (run ? 122 : 74) * dt * (this.guarding() ? 0.5 : 1);
+      const fast = (this.c.house.fightMeX.peek()?.fastUntil ?? 0) > Date.now() ? FIGHT_BOOST_X : 1;
+      const sp = (run ? 122 : 74) * dt * (this.guarding() ? 0.5 : 1) * fast;
       const bx = me.x;
       const by = me.y;
       this.tryMove(vx * sp, 0);

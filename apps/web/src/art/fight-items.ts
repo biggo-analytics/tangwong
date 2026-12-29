@@ -2,7 +2,7 @@
 // map draws the same rows in the hand of whoever holds one. See packages/protocol/src/fight-items.ts for the rules.
 import type { FightItemId } from '@tangwong/protocol';
 
-const X = '#3A2E22';
+const X = '#3A3A50';
 export interface ItemPic {
   rows: string[];
   pal: Record<string, string>;
@@ -41,18 +41,18 @@ export const ITEM_PICS: Record<FightItemId, ItemPic> = {
   },
   mallet: {
     rows: [
-      '.XXXXXX...',
-      'XyyyyyyX..',
-      'XyrrrryX..',
-      'XyyyyyyX..',
-      '.XXXhXX...',
-      '...XhX....',
-      '...XhX....',
-      '...XhX....',
-      '...XXX....',
-      '..........',
+      '.XXXXXXXX.',
+      'XhhrrrrrrX',
+      'XhrrrrrrrX',
+      'XrrrrrrrdX',
+      '.XXXXXXXX.',
+      '...XwwX...',
+      '...XwwX...',
+      '...XwwX...',
+      '...XwwX...',
+      '....XX....',
     ],
-    pal: { X, y: '#F2C94C', r: '#E5484D', h: '#B0793E' },
+    pal: { X, r: '#E5484D', h: '#F7A39C', d: '#B3303A', w: '#C98A55' },
   },
   bat: {
     rows: [
@@ -234,6 +234,21 @@ export const ITEM_PICS: Record<FightItemId, ItemPic> = {
     ],
     pal: { X, b: '#5B7FCB' },
   },
+  speed: {
+    rows: [
+      '..........',
+      '.XXXX.....',
+      '.XggX.....',
+      '.XggX.....',
+      '.XggXX....',
+      '.XgggggX..',
+      'yXgggggggX',
+      'yXwwwwwwwX',
+      '.XXXXXXXXX',
+      '..........',
+    ],
+    pal: { X, g: '#3F9D74', w: '#FFFFFF', y: '#F2B92E' },
+  },
   potion: {
     rows: [
       '...XXXX...',
@@ -257,7 +272,6 @@ export const ITEM_PICS: Record<FightItemId, ItemPic> = {
  */
 export const PACK_ITEMS: ReadonlySet<FightItemId> = new Set<FightItemId>([
   'pillow',
-  'mallet',
   'bat',
   'knife',
   'pan',
@@ -281,31 +295,48 @@ function packImage(id: FightItemId): HTMLImageElement | null {
   return im.complete && im.naturalWidth ? im : null;
 }
 
-/** Draws an item's picture at (x, y) of g, `s` times its size; a picture may be mirrored (the hand on the left). */
-export function drawItem(g: CanvasRenderingContext2D, id: FightItemId, x: number, y: number, s: number, flip = false) {
+/** Items that are held by the handle at the bottom and tilt outwards; the others are held by the middle. */
+const UPRIGHT: ReadonlySet<FightItemId> = new Set<FightItemId>(['bat', 'mallet', 'balloon']);
+export const isUpright = (id: FightItemId): boolean => UPRIGHT.has(id);
+
+/**
+ * Draws an item 1:1 with its pixels, with the point it is held by at the origin of g (the middle of the picture, or the
+ * middle of its bottom edge for the upright ones); a picture may be mirrored (held on the left).
+ */
+export function drawItem(g: CanvasRenderingContext2D, id: FightItemId, flip = false) {
   const im = packImage(id);
-  if (im) {
-    // centred in the 10 x 10 box the code pictures fill
-    const px = Math.round(x + (5 * s - (im.naturalWidth * s) / 2));
-    const py = Math.round(y + (5 * s - (im.naturalHeight * s) / 2));
-    if (flip) {
-      g.save();
-      g.translate(px + im.naturalWidth * s, py);
-      g.scale(-1, 1);
-      g.drawImage(im, 0, 0, im.naturalWidth * s, im.naturalHeight * s);
-      g.restore();
-    } else g.drawImage(im, px, py, im.naturalWidth * s, im.naturalHeight * s);
-    return;
+  const w = im ? im.naturalWidth : 10;
+  const h = im ? im.naturalHeight : 10;
+  g.save();
+  if (flip) g.scale(-1, 1);
+  const ox = Math.round(-w / 2);
+  const oy = Math.round(UPRIGHT.has(id) ? -h : -h / 2);
+  if (im) g.drawImage(im, ox, oy);
+  else {
+    const pic = ITEM_PICS[id];
+    pic.rows.forEach((row, j) => {
+      for (let i = 0; i < row.length; i++) {
+        const c = row[i];
+        const col = c && c !== '.' ? pic.pal[c] : undefined;
+        if (!col) continue;
+        g.fillStyle = col;
+        g.fillRect(ox + i, oy + j, 1, 1);
+      }
+    });
   }
-  const pic = ITEM_PICS[id];
-  pic.rows.forEach((row, j) => {
+  g.restore();
+}
+
+/** The fist: small, with a purple-grey outline and the lines of the knuckles. */
+export function drawFist(g: CanvasRenderingContext2D, x: number, y: number) {
+  const rows = ['.XXXXX.', 'XsSsSsX', 'XsssssX', 'XsssssX', '.XXXXX.'];
+  const col: Record<string, string> = { X, s: '#F6CFA8', S: '#D99B73' };
+  rows.forEach((row, j) => {
     for (let i = 0; i < row.length; i++) {
-      const c = row[i];
-      const col = c && c !== '.' ? pic.pal[c] : undefined;
-      if (!col) continue;
-      g.fillStyle = col;
-      const cx = flip ? row.length - 1 - i : i;
-      g.fillRect(x + cx * s, y + j * s, s, s);
+      const c = col[row[i]!];
+      if (!c) continue;
+      g.fillStyle = c;
+      g.fillRect(Math.round(x) - 3 + i, Math.round(y) - 2 + j, 1, 1);
     }
   });
 }
