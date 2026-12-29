@@ -1,0 +1,257 @@
+{
+  "sheet": [320, 223],
+  "items": [
+    {
+      "id": "space-window-space",
+      "th": "หน้าต่างอวกาศบานใหญ่",
+      "kind": "wall",
+      "x": 134,
+      "y": 160,
+      "w": 92,
+      "h": 25
+    },
+    {
+      "id": "space-window-space-mid",
+      "th": "หน้าต่างอวกาศ",
+      "kind": "wall",
+      "x": 228,
+      "y": 160,
+      "w": 60,
+      "h": 25
+    },
+    {
+      "id": "space-window-space-small",
+      "th": "หน้าต่างอวกาศบานเล็ก",
+      "kind": "wall",
+      "x": 0,
+      "y": 198,
+      "w": 34,
+      "h": 25
+    },
+    {
+      "id": "space-porthole-planet",
+      "th": "ช่องหน้าต่างเห็นดาวมีวงแหวน",
+      "kind": "wall",
+      "x": 36,
+      "y": 198,
+      "w": 24,
+      "h": 24
+    },
+    {
+      "id": "space-porthole-ice",
+      "th": "ช่องหน้าต่างเห็นดาวน้ำแข็ง",
+      "kind": "wall",
+      "x": 62,
+      "y": 198,
+      "w": 24,
+      "h": 24
+    },
+    {
+      "id": "space-bridge-console",
+      "th": "แผงควบคุมยาน",
+      "kind": "stand",
+      "x": 68,
+      "y": 114,
+      "w": 74,
+      "h": 40
+    },
+    {
+      "id": "space-holo-table",
+      "th": "โต๊ะประชุมโฮโลแกรม",
+      "kind": "stand",
+      "x": 62,
+      "y": 0,
+      "w": 92,
+      "h": 56
+    },
+    {
+      "id": "space-sleep-pod",
+      "th": "แคปซูลนอน",
+      "kind": "stand",
+      "x": 242,
+      "y": 0,
+      "w": 28,
+      "h": 46
+    },
+    {
+      "id": "space-astronaut-suit",
+      "th": "ชุดนักบินอวกาศ",
+      "kind": "stand",
+      "x": 144,
+      "y": 114,
+      "w": 24,
+      "h": 40
+    },
+    {
+      "id": "space-alien-plant",
+      "th": "ตู้เพาะพืชต่างดาว",
+      "kind": "stand",
+      "x": 272,
+      "y": 0,
+      "w": 24,
+      "h": 46
+    },
+    {
+      "id": "space-rug-galaxy",
+      "th": "พรมกาแล็กซี",
+      "kind": "floor",
+      "x": 156,
+      "y": 0,
+      "w": 84,
+      "h": 52
+    },
+    {
+      "id": "space-rug-galaxy-small",
+      "th": "พรมกาแล็กซีเล็ก",
+      "kind": "floor",
+      "x": 170,
+      "y": 114,
+      "w": 58,
+      "h": 38
+    },
+    {
+      "id": "space-pod-chair-pink",
+      "th": "เก้าอี้ไข่ชมพู",
+      "kind": "stand",
+      "x": 88,
+      "y": 198,
+      "w": 22,
+      "h": 24
+    },
+    {
+      "id": "space-pod-chair-teal",
+      "th": "เก้าอี้ไข่ฟ้า",
+      "kind": "stand",
+      "x": 112,
+      "y": 198,
+      "w": 22,
+      "h": 24
+    },
+    {
+      "id": "space-telescope",
+      "th": "กล้องโทรทรรศน์",
+      "kind": "stand",
+      "x": 230,
+      "y": 114,
+      "w": 30,
+      "h": 38
+    },
+    {
+      "id": "space-rocket",
+      "th": "จรวด",
+      "kind": "stand",
+      "x": 0,
+      "y": 0,
+      "w": 60,
+      "h": 112
+    },
+    {
+      "id": "space-moon-rover",
+      "th": "รถสำรวจดวงจันทร์",
+      "kind": "stand",
+      "x": 262,
+      "y": 114,
+      "w": 56,
+      "h": 38
+    },
+    {
+      "id": "space-ufo",
+      "th": "จานบิน",
+      "kind": "stand",
+      "x": 0,
+      "y": 114,
+      "w": 66,
+      "h": 44
+    },
+    {
+      "id": "space-crater-big",
+      "th": "หลุมอุกกาบาตใหญ่",
+      "kind": "floor",
+      "x": 86,
+      "y": 160,
+      "w": 46,
+      "h": 30
+    },
+    {
+      "id": "space-crater-mid",
+      "th": "หลุมอุกกาบาต",
+      "kind": "floor",
+      "x": 164,
+      "y": 198,
+      "w": 28,
+      "h": 18
+    },
+    {
+      "id": "space-crater-small",
+      "th": "หลุมอุกกาบาตเล็ก",
+      "kind": "floor",
+      "x": 233,
+      "y": 198,
+      "w": 14,
+      "h": 9
+    },
+    {
+      "id": "space-moon-rock",
+      "th": "หินดวงจันทร์",
+      "kind": "stand",
+      "x": 136,
+      "y": 198,
+      "w": 26,
+      "h": 20
+    },
+    {
+      "id": "space-moon-rock-small",
+      "th": "หินดวงจันทร์เล็ก",
+      "kind": "stand",
+      "x": 194,
+      "y": 198,
+      "w": 17,
+      "h": 13
+    },
+    {
+      "id": "space-crystal-violet",
+      "th": "ผลึกม่วง",
+      "kind": "stand",
+      "x": 26,
+      "y": 160,
+      "w": 28,
+      "h": 34
+    },
+    {
+      "id": "space-crystal-teal",
+      "th": "ผลึกฟ้า",
+      "kind": "stand",
+      "x": 56,
+      "y": 160,
+      "w": 28,
+      "h": 34
+    },
+    {
+      "id": "space-moon-flag",
+      "th": "ธงดาวเคราะห์",
+      "kind": "stand",
+      "x": 0,
+      "y": 160,
+      "w": 24,
+      "h": 36
+    },
+    {
+      "id": "space-pad-light",
+      "th": "ไฟลานจอด",
+      "kind": "stand",
+      "x": 213,
+      "y": 198,
+      "w": 8,
+      "h": 10
+    },
+    {
+      "id": "space-pad-light-teal",
+      "th": "ไฟทางเดิน",
+      "kind": "stand",
+      "x": 223,
+      "y": 198,
+      "w": 8,
+      "h": 10
+    }
+  ]
+}

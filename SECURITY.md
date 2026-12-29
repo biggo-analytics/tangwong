@@ -657,3 +657,14 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - เปิด secret scanning พร้อม push protection, Dependabot security updates และ CodeQL ส่วน `dependency-review` ไม่ให้ pull request เพิ่ม dependency ที่มีช่องโหว่ระดับ moderate ขึ้นไป
 - ทุกไฟล์ของหน้าเว็บที่ deploy มีลายเซ็น build provenance (GitHub artifact attestations) ทุกคนตรวจได้ว่าไฟล์มาจาก CI ของ repository นี้: `gh attestation verify <ไฟล์จาก /assets/> --repo biggo-analytics/tangwong`
 - OpenSSF Scorecard ให้คะแนนแนวปฏิบัติด้าน supply chain ทุกสัปดาห์และทุกครั้งที่ push เข้า `main` (badge ใน README)
+
+### Error diagnostics
+
+- `POST /api/client-errors` accepts untrusted reports before sign-in. The Worker skips session lookup, requires an
+  allowed origin and JSON, limits bodies to 1 KiB and uses a separate IP rate-limit bucket. Fixed categories and
+  numeric versions are the only fields. Do not use a report for access control or as evidence of an individual crash.
+- The first-party clients send no cookies, page paths, message text, raw exceptions, user or house identifiers.
+  The edge still processes normal HTTP metadata, including IP addresses. No report is indexed by account or stored
+  in a Durable Object. Keep access to Workers Logs and Issues restricted to operators.
+- Keep application logs free of exception text and identifiers. Inspect platform-generated metadata in the preview
+  before promoting changes. See [operations and limits](docs/client-errors.md).

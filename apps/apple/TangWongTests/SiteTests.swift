@@ -7,6 +7,18 @@ final class SiteTests: XCTestCase {
     private let site = Site(host: "stage.example.com")!
     private let token = String(repeating: "a", count: 43)
 
+    func testDiagnosticsContainOnlyTheBuildAndFailureCategory() throws {
+        let request = try ClientFailure.updater.request(site: site, version: "0.4.1", build: "5")
+        XCTAssertEqual(request.url?.absoluteString, "https://stage.example.com/api/client-errors")
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertFalse(request.httpShouldHandleCookies)
+        XCTAssertNil(request.value(forHTTPHeaderField: "Cookie"))
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Origin"), site.origin.absoluteString)
+        let fields = try JSONDecoder().decode([String: String].self, from: XCTUnwrap(request.httpBody))
+        XCTAssertEqual(fields, ["platform": "macos", "app_version": "0.4.1", "build": "5",
+                                "source": "sparkle", "code": "updater_start_failed"])
+    }
+
     func testOnlyPlainHostsAreBuildSettings() {
         for value in ["", "localhost", ".example", "host.", "-bad.example", "example.com:80",
                       "https://example.com", "a.b@example.com", "a.b/path", "a.b?q", "a.b\n"] {

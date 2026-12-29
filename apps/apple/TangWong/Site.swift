@@ -128,3 +128,29 @@ private extension String {
         range(of: #"\A(?:"# + pattern + #")\z"#, options: .regularExpression) != nil
     }
 }
+
+/// No navigation URL, NSError text, cookies or credentials belong in diagnostics.
+enum ClientFailure: String {
+    case navigation = "navigation_failed"
+    case renderer = "renderer_stopped"
+    case updater = "updater_start_failed"
+
+    #if os(macOS)
+    static let platform = "macos"
+    #else
+    static let platform = "ios"
+    #endif
+
+    func request(site: Site, version: String, build: String) throws -> URLRequest {
+        var request = URLRequest(url: site.origin.appendingPathComponent("api/client-errors"), timeoutInterval: 4)
+        request.httpMethod = "POST"
+        request.httpShouldHandleCookies = false
+        request.setValue(site.origin.absoluteString, forHTTPHeaderField: "Origin")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode([
+            "platform": Self.platform, "app_version": version, "build": build,
+            "source": self == .updater ? "sparkle" : "webview", "code": rawValue
+        ])
+        return request
+    }
+}

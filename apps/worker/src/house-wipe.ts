@@ -21,8 +21,8 @@ export async function syncFileUsage(env: Env, house: string, hold?: string): Pro
   try {
     const bytes = await env.FILES.get(env.FILES.idFromName(house)).totalBytes();
     await directory(env).setFileUsage(house, bytes, hold);
-  } catch (e) {
-    console.error('file usage', e);
+  } catch {
+    console.error('file usage');
   }
 }
 

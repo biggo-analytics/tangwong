@@ -33,7 +33,6 @@ import {
   isOfficeChair,
   isPrivateZone,
   isRoomZone,
-  itemSize,
   LAND_TAP,
   LAYOUT_REASON_TH,
   type Layout,
@@ -105,7 +104,7 @@ import { type Actor, type DoorState, doorKey, doorRooms, doorSolids, liveDoors, 
 import { type Box, type BoxPiece, boxOf, pickInBox } from './boxselect';
 import { builderRules } from './builder-rules';
 import { resizeCanvas } from './canvas-size';
-import { type Blocker, type CarPose, carBox, type DriveState, drive, exitSpots, steer } from './car';
+import { type Blocker, type CarPose, carBox, carPicture, type DriveState, drive, exitSpots, steer } from './car';
 import { deleteDecor } from './decor-tools';
 import { deskNoteMarks } from './desk-notes';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
@@ -2857,6 +2856,10 @@ export class World {
     this.paintDoors();
     if (this.layout.land.length && !this.roomsAsked) {
       this.roomsAsked = true;
+      // the lawn's own sheet may arrive after the atlas: the plots are then painted once more
+      void A.lawnReady.then((ok) => {
+        if (ok) this.paintLayout();
+      });
       loadRooms()
         .then((img) => {
           this.roomsImg = img;
@@ -5294,7 +5297,7 @@ export class World {
     for (const car of this.c.house.cars.value.values()) {
       const c = this.carPlace(car.id);
       if (!c) continue;
-      const size = itemSize(c.item, c.pose.turn);
+      const size = carPicture(c.item, c.pose.turn);
       const cx = Math.round((c.pose.x + size.w / 2) * S - ox);
       let y = Math.round((c.pose.y - size.h) * S - oy) - 4 * d;
       hook += `${hook ? ';' : ''}${car.id}:${Math.round(c.pose.x)},${Math.round(c.pose.y)},${c.pose.turn}`;
@@ -5921,7 +5924,7 @@ export class World {
     g.imageSmoothingEnabled = false;
     // A fused office sits directly on its backdrop. Other maps keep the lawn or the edge of the estate.
     const backdrop = A.MAP.fused ? A.finish.fusedOutside?.[lighting] : undefined;
-    g.fillStyle = backdrop ?? (this.plots.length ? A.finish.outside : A.finish.grass.base);
+    g.fillStyle = backdrop ?? (this.plots.length ? A.finish.outside : A.lawnColor());
     g.fillRect(0, 0, cw, ch);
     g.setTransform(S, 0, 0, S, -ox, -oy);
     if (this.level) drawLevel(g, this.level, house.life.value, night);

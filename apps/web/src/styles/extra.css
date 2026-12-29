@@ -2483,6 +2483,24 @@ form.danger .btn {
   border-radius: 6px;
   background: var(--card-2);
 }
+.exit-report summary {
+  min-height: 44px;
+  padding: 10px 0;
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 600;
+}
+.exit-report pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--card-2);
+  font-size: 0.9em;
+}
+.exit-report button {
+  min-height: 44px;
+}
 .policy-table {
   width: 100%;
   border-collapse: collapse;

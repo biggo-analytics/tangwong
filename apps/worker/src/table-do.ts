@@ -620,7 +620,7 @@ export class TableDO extends DurableObject<Env> {
     if (!r.ok) {
       if (ws) this.fail(ws, r.code, r.message);
       else {
-        console.error(JSON.stringify({ msg: 'table action rejected', table: this.table, code: r.code }));
+        console.error(JSON.stringify({ msg: 'table action rejected', code: r.code }));
         this.schedule();
       }
       return false;
@@ -649,7 +649,7 @@ export class TableDO extends DurableObject<Env> {
         this.ctx.waitUntil(
           this.bank
             .recordRound({ key: done.key, results: done.results })
-            .catch((e: unknown) => console.error(JSON.stringify({ msg: 'recordRound failed', error: String(e) }))),
+            .catch(() => console.error(JSON.stringify({ msg: 'recordRound failed' }))),
         );
     }
     this.report(prev);
@@ -731,7 +731,7 @@ export class TableDO extends DurableObject<Env> {
           summary,
           summary.live && previous !== undefined && !this.game.status(previous).live ? now : undefined,
         )
-        .catch((e: unknown) => console.error(JSON.stringify({ msg: 'tableUpdate failed', error: String(e) }))),
+        .catch(() => console.error(JSON.stringify({ msg: 'tableUpdate failed' }))),
     );
   }
 

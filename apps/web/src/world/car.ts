@@ -1,5 +1,6 @@
 // Driving, as arithmetic only: the engine says what stands in the way, this says where the car goes (tested on its own).
-import { CAR_DIRS, type CarDir, carBodyDepth, itemSize } from '@tangwong/protocol';
+import { CAR_DIRS, type CarDir, carBodyDepth } from '@tangwong/protocol';
+import { DECOR_BY_ID, decorSize } from '../art/decor';
 
 /** Full speed (px/s): twice a walk. */
 export const CAR_SPEED = 148;
@@ -22,9 +23,15 @@ export type Box = [number, number, number, number];
 
 const UNIT: Record<CarDir, [number, number]> = { right: [1, 0], down: [0, 1], left: [-1, 0], up: [0, -1] };
 
+/**
+ * A car's picture size on one view, from the catalog the screen already has. The house's ITEM_SIZES table holds the same
+ * numbers (test/item-sizes.test.ts), but reading it here would put the whole table into the first page's script.
+ */
+export const carPicture = (item: string, turn: number) => decorSize(DECOR_BY_ID.get(item)!, turn);
+
 /** The part of the car that stands on the ground: what blocks, and what it is blocked by. */
 export function carBox(item: string, p: CarPose): Box {
-  const { w, h } = itemSize(item, p.turn);
+  const { w, h } = carPicture(item, p.turn);
   const depth = carBodyDepth(h);
   return [p.x, p.y - depth, w, depth];
 }
@@ -32,7 +39,7 @@ export function carBox(item: string, p: CarPose): Box {
 /** The same car turned where it stands, its body kept around the same middle. */
 export function turned(item: string, p: CarPose, turn: number): CarPose {
   const [x, y, w, h] = carBox(item, p);
-  const size = itemSize(item, turn);
+  const size = carPicture(item, turn);
   return {
     x: Math.round(x + w / 2 - size.w / 2),
     y: Math.round(y + h / 2 + carBodyDepth(size.h) / 2),

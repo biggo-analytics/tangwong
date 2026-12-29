@@ -218,13 +218,22 @@ class MainActivity : ComponentActivity() {
             }
         }
         override fun onReceivedError(web: WebView, req: WebResourceRequest, err: WebResourceError) {
-            if (req.isForMainFrame && web == view) { offline = true; loading = false }
+            if (req.isForMainFrame && web == view) {
+                lifecycleScope.launch { Diagnostics.report(site, Failure.Navigation) }
+                offline = true
+                loading = false
+            }
         }
         override fun onReceivedHttpError(web: WebView, req: WebResourceRequest, res: WebResourceResponse) {
-            if (req.isForMainFrame && web == view) { offline = true; loading = false }
+            if (req.isForMainFrame && web == view) {
+                lifecycleScope.launch { Diagnostics.report(site, Failure.Http) }
+                offline = true
+                loading = false
+            }
         }
         override fun onRenderProcessGone(web: WebView, detail: RenderProcessGoneDetail): Boolean {
             if (view == web) {
+                lifecycleScope.launch { Diagnostics.report(site, Failure.Renderer) }
                 view = null
                 offline = true
                 loading = false
@@ -244,7 +253,7 @@ class MainActivity : ComponentActivity() {
         settings.allowFileAccess = false
         settings.allowContentAccess = false
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        settings.userAgentString += " TangWongAndroid/1"
+        settings.userAgentString += " TangWongAndroid/1 TwBuild/android/${BuildConfig.VERSION_NAME}"
         settings.mediaPlaybackRequiresUserGesture = true
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
         webChromeClient = chrome

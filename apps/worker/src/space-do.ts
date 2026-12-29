@@ -1089,8 +1089,8 @@ export class SpaceDO extends DurableObject<Env> {
         for (const id of ids) this.sql.exec('DELETE FROM tk_filegone WHERE id = ?', id);
       }
       await syncFileUsage(this.env, house);
-    } catch (e) {
-      console.error('task files', e);
+    } catch {
+      console.error('task files');
     }
     this.scheduleAlarm();
   }
@@ -1121,9 +1121,9 @@ export class SpaceDO extends DurableObject<Env> {
           await syncFileUsage(this.env, house, r.id);
         }
       }
-    } catch (e) {
+    } catch {
       // the rows stay: the alarm tries again
-      console.error('task file copies', e);
+      console.error('task file copies');
     } finally {
       this.copying = false;
     }
@@ -1760,8 +1760,8 @@ export class SpaceDO extends DurableObject<Env> {
     this.broadcast({ v: 1, t: 'house', house: next });
     try {
       await directory(this.env).touch({ id: next.id, name, created: next.created, active: this.lastActive() });
-    } catch (e) {
-      console.error(JSON.stringify({ msg: 'directory rename failed', house: next.id, error: String(e) }));
+    } catch {
+      console.error(JSON.stringify({ msg: 'directory rename failed' }));
     }
     return { ok: true, house: next };
   }
@@ -1838,8 +1838,8 @@ export class SpaceDO extends DurableObject<Env> {
     this.setKv('active', String(now));
     try {
       await directory(this.env).touch({ id: house.id, name: house.name, created: house.created, active: now });
-    } catch (e) {
-      console.error(JSON.stringify({ msg: 'directory touch failed', house: house.id, error: String(e) }));
+    } catch {
+      console.error(JSON.stringify({ msg: 'directory touch failed' }));
     }
   }
 
@@ -5267,16 +5267,16 @@ export class SpaceDO extends DurableObject<Env> {
         await files.purgeDm(ids);
         const rest = this.pendingPurge().filter((id) => !ids.includes(id));
         this.setKv('dmpurge', rest.length ? JSON.stringify(rest) : null);
-      } catch (e) {
-        console.error('purgeDm', e);
+      } catch {
+        console.error('purgeDm');
       }
     if (groups.length)
       try {
         await files.purgeRooms(groups);
         const rest = this.pendingGroupPurge().filter((id) => !groups.includes(id));
         this.setKv('grppurge', rest.length ? JSON.stringify(rest) : null);
-      } catch (e) {
-        console.error('purgeRooms', e);
+      } catch {
+        console.error('purgeRooms');
       }
     await syncFileUsage(this.env, hid);
     this.scheduleAlarm();
@@ -10080,7 +10080,7 @@ export class SpaceDO extends DurableObject<Env> {
     const by = this.musicBy;
     this.ctx.waitUntil(
       this.musicRefill(by)
-        .catch((e) => console.error(JSON.stringify({ msg: 'music auto failed', error: String(e) })))
+        .catch(() => console.error(JSON.stringify({ msg: 'music auto failed' })))
         .finally(() => {
           this.musicAutoBusy = false;
         }),

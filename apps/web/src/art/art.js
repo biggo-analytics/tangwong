@@ -400,9 +400,34 @@ function grass(R,rnd,x0,y0,w,h,GR=finish.grass){
   for(const [cx,cy,rx,ry] of ps)for(let k=0;k<2;k++){const a=rnd()*Math.PI*2,x=cx+Math.cos(a)*rx*.8|0,y=cy+Math.sin(a)*ry*.8|0;
     R(x,y,1,2,GR.spark);R(x-1,y+1,1,1,GR.spark);R(x+1,y+1,1,1,GR.spark2);R(x,y+2,1,2,GR.dark)}
 }
+/** The pack's lawn colours when the theme has them and its pictures are in (`sheet`, see loadedLawn); else null. */
+function packLawn(f,sheet=loadedLawn()){
+  return f.packGrass&&sheet?{...f.grass,...f.packGrass}:null;
+}
+/** The one colour that carries the lawn of the live theme on past what is painted. */
+export const lawnColor=()=>(packLawn(finish)??finish.grass).base;
+/** A number in [0, 1) for a place and a salt: the same map tile gets the same grass in every picture and visit. */
+function lawnHash(x,y,s){
+  let n=x*374761393+y*668265263+s*982451653;
+  n=(n^(n>>>13))*1274126177;
+  return((n^(n>>>16))>>>0)/4294967296;
+}
+/** A lawn over the rectangle (map px, on the tile grid): the pack's grass and tufts, or the code-drawn grass above. */
+export function lawn(g,rnd,x0,y0,w,h,f=finish,sheet=loadedLawn()){
+  const R=rectFn(g),colors=packLawn(f,sheet);
+  if(!colors)return grass(R,rnd,x0,y0,w,h,f.grass);
+  R(x0,y0,w,h,colors.base);
+  const cell=(i,x,y)=>g.drawImage(sheet,i*16,0,16,16,x,y,16,16);
+  for(let y=y0;y<y0+h;y+=16)for(let x=x0;x<x0+w;x+=16){
+    // a quarter of the tiles are the tufted one; thin small tufts over all, thicker in half of the 64 px squares
+    if(lawnHash(x,y,1)<.25)cell(0,x,y);
+    const thick=lawnHash(x>>6,y>>6,5)<.5?1.6:.5;
+    if(lawnHash(x,y,2)<.15*thick)cell(1+(lawnHash(x,y,3)*11|0),x,y);
+  }
+}
 /** A dirt path whose grass edges hang over it as blades. */
 function dirtPath(R,rnd,x0,y0,w,h){
-  const GR=finish.grass;
+  const GR=packLawn(finish)??finish.grass;
   R(x0,y0,w,h,'#C17F4F');
   for(let i=0;i<w*h/14;i++)R(x0+(rnd()*w|0),y0+(rnd()*h|0),1,1,rnd()<.5?'#AB6C47':'#CF9160');
   for(let y=y0;y<y0+h;y+=2){const a=rnd()*3|0,b=rnd()*3|0;
@@ -443,6 +468,12 @@ const HI={pillar:hImg(hPillarUrl),stairs:hImg(hStairsUrl),tv:hImg(hTvUrl),tvcab:
   hammock:hImg(hHammockUrl),
   whisper:hImg(hWhisperUrl),slippers:hImg(hSlippersUrl)};
 const hOk=i=>i.complete&&i.naturalWidth>0;
+/* The pack's lawn needs the room atlas and its own sheet of grass and tufts; until both are in, the code-drawn grass stands. */
+const GRASS_IMG=hImg('/rooms/limezu-grass-16.png');
+function loadedLawn(){return hOk(ROOMS_IMG)&&hOk(GRASS_IMG)?GRASS_IMG:null}
+const settled=i=>hOk(i)?Promise.resolve(true):new Promise(ok=>{i.addEventListener('load',()=>ok(true),{once:true});i.addEventListener('error',()=>ok(false),{once:true})});
+/** Resolves once both are in (true), or one of them failed (false): cached pictures with a lawn are then painted again. */
+export const lawnReady=Promise.all([settled(ROOMS_IMG),settled(GRASS_IMG)]).then(a=>a.every(Boolean));
 const houseReady=()=>HOUSE_LZ&&hOk(ROOMS_IMG)&&Object.values(HI).every(hOk);
 function houseFloor(g){
   const f=finish.floor;
@@ -472,7 +503,7 @@ function buildStatic(){
   const c=mk(WW,WH),g=c.getContext('2d'),R=rectFn(g),rnd=mulberry32(11);
   // (a fused building has no lawn, path or shadow round it: outside its walls is the plain ground the engine paints)
   if(!F){
-  grass(R,rnd,0,0,WW,WH);
+  lawn(g,rnd,0,0,WW,WH);
   dirtPath(R,rnd,M.dirtX,FY1,64,WH-FY1);
   g.fillStyle='rgba(30,60,30,.22)';g.fillRect(FX0-8,FY0-4,FX1-FX0+16,FY1-FY0+12);
   }
@@ -732,6 +763,8 @@ useMap('v1');
   const again=()=>{if(HR||!houseReady())return;HR=true;paintStatic()};
   for(const im of [ROOMS_IMG,...Object.values(HI)])if(!hOk(im))im.addEventListener('load',again);
   again();
+  // the pack's lawn does not wait for the rest of the house's pictures
+  if(!loadedLawn())void lawnReady.then(ok=>{if(ok)paintStatic()});
 }
 
 /* ---------- sound ---------- */
@@ -845,7 +878,8 @@ Object.assign(STROKE,{
  'dc-farm':'<path d="M3.5 20.5V10L12 4l8.5 6v10.5zM9 20.5v-6h6v6M9 14.5l6 6M15 14.5l-6 6"/>',
  'dc-crop':'<path d="M12 21V8M12 8c-2.5 0-4-1.5-4-4 2.5 0 4 1.5 4 4zM12 8c2.5 0 4-1.5 4-4-2.5 0-4 1.5-4 4zM12 14c-2.5 0-4-1.5-4-4 2.5 0 4 1.5 4 4zM12 14c2.5 0 4-1.5 4-4-2.5 0-4 1.5-4 4z"/>',
  'dc-craft':'<path d="M14 4l6 6-2.5 2.5-6-6zM12 9l-8.5 8.5a1.8 1.8 0 0 0 2.5 2.5L14.5 11.5"/>',
- 'dc-pet':'<circle cx="6.5" cy="11" r="1.8"/><circle cx="10" cy="6.5" r="1.8"/><circle cx="15" cy="6.5" r="1.8"/><circle cx="18" cy="11" r="1.8"/><path d="M12.5 12c-3 0-5.5 3-5.5 5.5 0 1.8 1.5 2.5 3 2.2 1-.2 1.6-.5 2.5-.5s1.6.3 2.5.5c1.5.3 3-.4 3-2.2 0-2.5-2.5-5.5-5.5-5.5z"/>',
+ 'dc-vehicle':'<path d="M5 16.5H3.5V12l2-5h13l2 5v4.5H19M5 12h14M9 16.5h6"/><circle cx="7" cy="16.5" r="2"/><circle cx="17" cy="16.5" r="2"/>',
+'dc-pet':'<circle cx="6.5" cy="11" r="1.8"/><circle cx="10" cy="6.5" r="1.8"/><circle cx="15" cy="6.5" r="1.8"/><circle cx="18" cy="11" r="1.8"/><path d="M12.5 12c-3 0-5.5 3-5.5 5.5 0 1.8 1.5 2.5 3 2.2 1-.2 1.6-.5 2.5-.5s1.6.3 2.5.5c1.5.3 3-.4 3-2.2 0-2.5-2.5-5.5-5.5-5.5z"/>',
  'dc-fence':'<path d="M4 20V8l2-2 2 2v12M10 20V8l2-2 2 2v12M16 20V8l2-2 2 2v12M3 12h18M3 16h18"/>',
 });
 export {INK,STROKE,BM,svgRows,icon,SV,SUIT_SVG,mk,rectFn,grass,disc,outline,sprite2,mulberry32,PEOPLE,sprite,spriteAnim,setPersonLz,lzReady,lzKey,lzFull,lzTrim,onLz,porSrc,portrait,DOG,setPerson,shade,hashStr,
