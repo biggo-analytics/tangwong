@@ -1,6 +1,6 @@
 /**
  * The small food and drink icons a person holds in a hand while walking (the fridge snacks, a cup of coffee). One sheet of
- * 16 px cells in a row of 8, loaded the first time anyone in the house holds one. The order is the order of the cells in
+ * 10 px cells in a row of 8, loaded the first time anyone in the house holds one. The order is the order of the cells in
  * tangwong-art tools/pack_held.py.
  */
 export const HELD = [
@@ -41,6 +41,6 @@ export function drawHeld(g: CanvasRenderingContext2D, id: string, x: number, y: 
   g.save();
   g.translate(x, y);
   if (left) g.scale(-1, 1);
-  g.drawImage(img, (i % 8) * 16, Math.floor(i / 8) * 16, 16, 16, -8, -22, 16, 16);
+  g.drawImage(img, (i % 8) * 10, Math.floor(i / 8) * 10, 10, 10, -5, -15, 10, 10);
   g.restore();
 }

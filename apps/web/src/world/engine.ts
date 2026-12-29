@@ -602,6 +602,8 @@ export interface OfficeSurface {
   zoom(delta: number): void;
 }
 
+const FARM_POSES = new Set<string>(['water', 'dig', 'chop', 'harvest', 'fish']);
+
 export class World {
   private display: 'map' | 'simple' | 'office' = 'map';
   office: OfficeSurface | null = null;
@@ -670,6 +672,8 @@ export class World {
   /** The food or drink icon (see art/held.ts) I hold in a hand, and when I eat or drink it. */
   readonly holding = signal('');
   private holdUntil = 0;
+  /** What I held before a farm pose took my hands. */
+  private heldBack: { id: string; until: number } | null = null;
   /** Expected microphones with a persistent connection or playback problem. */
   readonly capped = signal(0);
   readonly zoomLevel = signal(2.5);
@@ -1610,6 +1614,14 @@ export class World {
     if (me.sit && p === 'sleep' && !this.bedAt(me.x, me.y)) me.sit = false;
     this.target = null;
     this.pose.value = p;
+    if (FARM_POSES.has(p)) {
+      // the hands are busy: put what I hold away (it comes back after the pose, if its time is not up) and never turn my back
+      if (this.holding.value) {
+        this.heldBack = { id: this.holding.value, until: this.holdUntil };
+        this.hold('');
+      }
+      if (me.dir === 'up') me.dir = 'down';
+    }
   }
 
   private bedAt(x: number, y: number) {
@@ -4862,9 +4874,14 @@ export class World {
     if (!hit) return false;
     const { p, d, kind } = hit;
     if (kind === 'lamp') this.c.house.send({ t: 'decor.set', id: p.id, on: !p.on });
-    else if (kind === 'appliance') return openAppliance(this.c.house, d.id);
-    else if (kind === 'arcade') return openLifeTab(this.c.house, 'arcade');
-    else if (kind === 'chop' || kind === 'fish') {
+    else if (kind === 'appliance') {
+      this.faceFront(p, d);
+      return openAppliance(this.c.house, d.id);
+    } else if (kind === 'arcade') {
+      this.faceFront(p, d);
+      return openLifeTab(this.c.house, 'arcade');
+    } else if (kind === 'chop' || kind === 'fish') {
+      this.faceFront(p, d);
       if (this.pose.value !== kind) this.setPose(kind);
       if (kind === 'chop') this.say('🪵 ได้ฟืน 1 ท่อน');
     } else if (kind === 'board') return !!this.c.onSpot?.('board');
@@ -4873,6 +4890,13 @@ export class World {
       if (this.warpTo(p.x + pic.w / 2, p.y + 6)) this.startActivity('eat');
     } else return this.useDecorSeat(p, d, kind);
     return true;
+  }
+
+  /** Step to the front of a piece and look at it, so a tall piece never hides me while I use it. */
+  private faceFront(p: PlacedDecor, d: DecorItem) {
+    const pic = decorPic(d, p.turn);
+    this.warpTo(p.x + pic.w / 2, p.y + 6);
+    this.self.dir = 'down';
   }
 
   private useDecorSeat(p: PlacedDecor, d: DecorItem, use: 'sit' | 'sleep'): boolean {
@@ -5235,6 +5259,10 @@ export class World {
     if (!this.level) this.checkNearSet(me);
     this.updateNearUse(me, now);
     if (this.holdUntil && now > this.holdUntil) this.hold('');
+    if (this.heldBack && !FARM_POSES.has(this.pose.value)) {
+      if (this.heldBack.until > now) this.hold(this.heldBack.id, this.heldBack.until - now);
+      this.heldBack = null;
+    }
     this.sync(now, false);
     if (now - this.lastVoice > 400) {
       this.lastVoice = now;

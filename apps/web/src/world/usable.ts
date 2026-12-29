@@ -74,7 +74,9 @@ export function drawHolds(
   const ids: string[] = [];
   for (const e of people) {
     ids.push(e.held);
-    drawHeld(g, e.held, Math.round(e.x) + (e.dir === 'left' ? -7 : 7), Math.round(e.y), e.dir === 'left');
+    // facing away the hand is behind the body: nothing to show
+    if (e.dir === 'up') continue;
+    drawHeld(g, e.held, Math.round(e.x) + (e.dir === 'left' ? -8 : 8), Math.round(e.y), e.dir === 'left');
   }
   return ids.join(',');
 }
