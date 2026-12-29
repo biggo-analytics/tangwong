@@ -68,8 +68,12 @@ function idleMap(opts: { map?: 'v1' | 'v3'; at?: { x: number; y: number }; dark?
     new Proxy(plain, { get: (target, key) => own[String(key)] ?? Reflect.get(target, key) });
   const createRadialGradient = () => ({ addColorStop: () => undefined });
   const fill = vi.fn();
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(drawing({ createRadialGradient }) as never);
-  vi.spyOn(canvas, 'getContext').mockReturnValue(drawing({ createRadialGradient, fillRect: fill }) as never);
+  // (the layer of the night is filled whole on every paint too: only the map's own canvas is counted)
+  const map = drawing({ createRadialGradient, fillRect: fill });
+  const layer = drawing({ createRadialGradient });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+    return (this === canvas ? map : layer) as never;
+  });
   vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 900, 600));
   const house = new HouseSession('test', 'alice');
   const media = new LocalMedia();
