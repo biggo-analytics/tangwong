@@ -383,7 +383,9 @@ export function useGhost() {
       el.current = g;
     },
     move(x: number, y: number) {
-      if (el.current) el.current.style.translate = `${Math.round(x + 10)}px ${Math.round(y + 12)}px`;
+      const g = el.current;
+      if (g)
+        g.style.translate = `${Math.round(Math.min(x + 10, innerWidth - g.offsetWidth - 6))}px ${Math.round(y + 12)}px`;
     },
     hide() {
       el.current?.remove();

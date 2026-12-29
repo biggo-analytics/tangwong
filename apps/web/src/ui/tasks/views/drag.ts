@@ -32,10 +32,15 @@ export function drag(e: PointerEvent, to: Drag, pane?: HTMLElement | null) {
     frame = requestAnimationFrame(glide);
     const r = pane?.getBoundingClientRect();
     if (!r || !pane) return;
-    const pull = (v: number, a: number, z: number) =>
-      v < a + EDGE ? Math.max(v - a - EDGE, -EDGE) : v > z - EDGE ? Math.min(v - z + EDGE, EDGE) : 0;
-    const dx = Math.round(pull(at.x, r.left, r.right) / 4);
-    const dy = Math.round(pull(at.y, r.top, r.bottom) / 4);
+    // only towards an edge it was taken to: what is picked up beside one stays put
+    const pull = (v: number, v0: number, a: number, z: number) =>
+      v < Math.min(a + EDGE, v0 - 6)
+        ? Math.max(v - a - EDGE, -EDGE)
+        : v > Math.max(z - EDGE, v0 + 6)
+          ? Math.min(v - z + EDGE, EDGE)
+          : 0;
+    const dx = Math.round(pull(at.x, from.x, r.left, r.right) / 4);
+    const dy = Math.round(pull(at.y, from.y, r.top, r.bottom) / 4);
     if (!dx && !dy) return;
     const was = [pane.scrollLeft, pane.scrollTop];
     pane.scrollBy(dx, dy);
