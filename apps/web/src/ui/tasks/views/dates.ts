@@ -74,33 +74,29 @@ export type Placed<T> = {
   head: boolean;
   tail: boolean;
 };
-/** Places the cards of one week in rows so that none covers another: the earliest first, then the longest. */
-export function packWeek<T>(items: { item: T; span: Span }[], week: string[]): Placed<T>[] {
+/** Places the cards of one week in rows so that none covers another: the earliest first, then the longest, `low` ones last. */
+export function packWeek<T>(items: { item: T; span: Span; low?: boolean }[], week: string[]): Placed<T>[] {
   const first = week[0] as string;
   const last = week[6] as string;
-  const free: number[] = [];
+  /** The days of each lane that are taken. */
+  const taken: boolean[][] = [];
+  const order = (a: string, z: string) => (a < z ? -1 : a > z ? 1 : 0);
   return items
-    .map((x, i) => ({ ...x, i }))
     .filter((x) => x.span.from <= last && x.span.to >= first)
-    .sort((x, y) =>
-      x.span.from === y.span.from
-        ? x.span.to === y.span.to
-          ? x.i - y.i
-          : x.span.to > y.span.to
-            ? -1
-            : 1
-        : x.span.from < y.span.from
-          ? -1
-          : 1,
+    .sort(
+      (x, y) =>
+        Number(x.low ?? false) - Number(y.low ?? false) ||
+        order(x.span.from, y.span.from) ||
+        order(y.span.to, x.span.to),
     )
     .map(({ item, span }) => {
       const head = span.from >= first;
       const tail = span.to <= last;
       const a = head ? daysBetween(first, span.from) : 0;
       const z = tail ? daysBetween(first, span.to) : 6;
-      let lane = free.findIndex((until) => until < a);
-      if (lane < 0) lane = free.length;
-      free[lane] = z;
+      let lane = taken.findIndex((days) => !days.slice(a, z + 1).some(Boolean));
+      if (lane < 0) lane = taken.push([]) - 1;
+      for (let i = a; i <= z; i++) (taken[lane] as boolean[])[i] = true;
       return { item, a, z, lane, head, tail };
     });
 }

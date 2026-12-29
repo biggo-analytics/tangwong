@@ -33,6 +33,7 @@ import {
   openCard,
   Row,
   Seg,
+  Sign,
   setDates,
   setLook,
   TintSeg,
@@ -101,7 +102,7 @@ function AddCard({ b, day, focus }: { b: Board; day: string; focus?: boolean }) 
   );
 }
 
-type Dated = { item: Card; span: Span };
+type Dated = { item: Card; span: Span; low: boolean };
 const onDay = (dated: Dated[], day: string) => dated.filter((x) => x.span.from <= day && x.span.to >= day);
 const daySub = (b: Board, { item: k, span }: Dated, day: string) =>
   [
@@ -287,7 +288,7 @@ function Bar(p: {
       }
     >
       <span class="tkv-bart">
-        {k.done && <Icon name="check" />}
+        <Sign k={k} d={datesOf(k)} />
         {k.dueTime && x.tail && <time>{k.dueTime}</time>}
         <span>{k.title}</span>
       </span>
@@ -309,10 +310,13 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
   const edit = mayEdit(b);
   const month = mode === 'month';
   const weeks = month ? monthGrid(day) : [weekOf(day)];
-  const dated: Dated[] = cards.flatMap((item) => {
-    const span = spanOf(datesOf(item));
-    return span ? [{ item, span }] : [];
-  });
+  // what is finished gives way to what is not, and the cards of a day follow the hours
+  const dated: Dated[] = [...cards]
+    .sort((x, y) => Number(x.done) - Number(y.done) || (x.dueTime ?? '').localeCompare(y.dueTime ?? ''))
+    .flatMap((item) => {
+      const span = spanOf(datesOf(item));
+      return span ? [{ item, span, low: item.done }] : [];
+    });
   const loose = cards.filter((k) => !k.done && !spanOf(datesOf(k)));
   useHeld(cards);
 

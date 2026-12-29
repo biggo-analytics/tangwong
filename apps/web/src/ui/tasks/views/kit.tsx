@@ -159,15 +159,24 @@ export function datesText(k: Dates): string {
     ? `${Number(s.from.slice(8))} – ${fmt(s.to)}`
     : `${fmt(s.from)} – ${fmt(s.to)}`;
 }
+export const isLate = (k: Card, d: Dates = k) => dueState({ ...k, due: d.due }) === 'late';
+/** The sign before the name of a card that is finished, or late. */
+export const Sign = ({ k, d }: { k: Card; d?: Dates }) =>
+  k.done ? (
+    <Icon name="check" />
+  ) : isLate(k, d) ? (
+    <i class="tkv-red">
+      <Icon name="clock" />
+    </i>
+  ) : null;
 /** Everything about a card in one line, for its button's name. */
 export function cardLabel(b: Board, k: Card, d: Dates = k): string {
-  const state = dueState({ ...k, due: d.due });
   return [
     k.title,
     spanOf(d) && `${datesText(d)}${k.dueTime ? ` ${k.dueTime}` : ''}`,
     colName(b, k.col),
     k.who.map(nameOf).join(' '),
-    k.done ? 'เสร็จแล้ว' : state === 'late' ? 'เลยกำหนด' : '',
+    k.done ? 'เสร็จแล้ว' : isLate(k, d) ? 'เลยกำหนด' : '',
   ]
     .filter(Boolean)
     .join(', ');
@@ -225,7 +234,7 @@ export function Row(p: {
         onPointerDown={p.onGrab && ((e) => p.onGrab?.(e, k))}
       >
         <span class="tkv-rowt">
-          {k.done && <Icon name="check" />}
+          <Sign k={k} />
           {k.title}
         </span>
         <span class="tkv-rows">{p.sub ?? colName(b, k.col)}</span>
@@ -318,20 +327,33 @@ export function DateMenu({ b, k, day }: { b: Board; k: Card; day?: string | unde
         class="tk-ib"
         aria-label={name}
         title={span ? 'เลื่อนวัน' : 'ใส่วันที่'}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => (open ? close() : setOpen(true))}
       >
         <Icon name="calendar" />
       </button>
       {open && (
-        <div class="tk-pmenu tkv-menu" ref={pop} popover="manual" role="menu" aria-label={name}>
+        <div class="tk-pmenu tkv-menu" ref={pop} popover="manual" role="dialog" aria-label={name}>
           <b aria-hidden="true">{k.title}</b>
-          {picks.map(([t, to]) => (
-            <MenuItem key={t} tail={t !== fmt(to) && <small>{fmt(to)}</small>} onPick={() => give(to)}>
-              {t}
-            </MenuItem>
-          ))}
+          <div role="menu" aria-label={name}>
+            {picks.map(([t, to]) => (
+              <MenuItem key={t} tail={t !== fmt(to) && <small>{fmt(to)}</small>} onPick={() => give(to)}>
+                {t}
+              </MenuItem>
+            ))}
+            {span && (
+              <MenuItem
+                onPick={() => {
+                  close();
+                  setDates(k, { start: '', due: '' });
+                  say(`เอาวันที่ของ “${k.title}” ออกแล้ว`);
+                }}
+              >
+                เอาวันที่ออก
+              </MenuItem>
+            )}
+          </div>
           <label class="tkv-other">
             วันอื่น
             <input
@@ -344,17 +366,6 @@ export function DateMenu({ b, k, day }: { b: Board; k: Card; day?: string | unde
               }}
             />
           </label>
-          {span && (
-            <MenuItem
-              onPick={() => {
-                close();
-                setDates(k, { start: '', due: '' });
-                say(`เอาวันที่ของ “${k.title}” ออกแล้ว`);
-              }}
-            >
-              เอาวันที่ออก
-            </MenuItem>
-          )}
         </div>
       )}
     </>

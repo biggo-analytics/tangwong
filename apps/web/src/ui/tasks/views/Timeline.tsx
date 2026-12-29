@@ -3,7 +3,7 @@ import { memo } from 'preact/compat';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../common';
 import { type Board, type Card, fmt, memberIds, nameOf } from '../data';
-import { Av, say } from '../parts';
+import { Av } from '../parts';
 import {
   barBox,
   dayNumber,
@@ -31,6 +31,7 @@ import {
   mayEdit,
   openCard,
   Seg,
+  Sign,
   setDates,
   setLook,
   TintSeg,
@@ -96,7 +97,7 @@ const Line = memo(function Line(p: {
   return (
     <div class={`tkv-line${p.live ? ' live' : ''}`}>
       <button type="button" class="tkv-name" tabIndex={-1} title={k.title} onClick={() => openCard(k)}>
-        {k.done && <Icon name="check" />}
+        <Sign k={k} d={d} />
         <span>{k.title}</span>
       </button>
       {p.side && (
@@ -282,10 +283,7 @@ export function Timeline({ b, cards, narrow }: ViewProps) {
           setPull({ id: k.id, grip, n });
         },
         drop: () => {
-          if (!n) return;
-          const to = shifted(datesOf(k), grip, n);
-          setDates(k, to);
-          say(`“${k.title}” ${datesText(to)}`);
+          if (n) setDates(k, shifted(datesOf(k), grip, n));
         },
         stop: () => setPull(null),
       },

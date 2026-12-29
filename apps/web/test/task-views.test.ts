@@ -81,6 +81,22 @@ describe('the calendar', () => {
       { item: 'after', a: 3, z: 5, lane: 1, head: true, tail: true },
     ]);
   });
+  test('a finished card takes a free place under the others', () => {
+    const week = weekOf('2026-12-30');
+    const put = packWeek(
+      [
+        { item: 'done', span: { from: '2026-12-28', to: '2026-12-29' }, low: true },
+        { item: 'open', span: { from: '2026-12-29', to: '2026-12-30' } },
+        { item: 'early, done', span: { from: '2026-12-28', to: '2026-12-28' }, low: true },
+      ],
+      week,
+    );
+    expect(put.map((x) => [x.item, x.lane])).toEqual([
+      ['open', 0],
+      ['done', 1],
+      ['early, done', 0],
+    ]);
+  });
   test('what does not fit goes behind +N, on the days it is on', () => {
     const week = weekOf('2026-12-30');
     const one = { from: '2026-12-30', to: '2026-12-30' };

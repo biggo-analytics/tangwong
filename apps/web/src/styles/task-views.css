@@ -300,6 +300,9 @@
   height: 14px;
   color: var(--hud-on-ink);
 }
+.tkv .tkv-red .pxi {
+  color: inherit;
+}
 .tkv .flip .pxi {
   scale: -1 1;
 }
@@ -443,6 +446,7 @@
   overflow-wrap: anywhere;
 }
 .tkv-red {
+  flex: none;
   color: var(--tkv-red);
   font-weight: 600;
 }
