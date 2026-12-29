@@ -6,7 +6,7 @@
 // Every sprite comes with the offset to draw it at from the person's (x, y): standing sprites hang from y - 31, seated
 // ones from y - 29 (the same baseline as the sit sprites of art.js).
 import * as A from './art.js';
-import { farmLook, farmSheets, idsFromKey } from './farm-pose';
+import { facesLeft, handAt, TOOLS, toolSheet } from './farm-pose';
 import {
   BOX,
   BOX_PAL,
@@ -85,33 +85,33 @@ function overlay(g: CanvasRenderingContext2D, kind: Overlay | undefined, col: nu
   if (im) g.drawImage(im, col * 16, OVERLAY_Y[kind], 16, cut, x, y, 16, cut);
 }
 
-/**
- * A farming pose frame: the person's matching farm pieces (see farm-pose.ts) with the tool over them. The 16 x 32 body
- * cell sits at 16, 8 in a 48 frame and 32, 32 in an 80 frame (found against the pack's own tool frames).
- */
-function farmSprite(pid: string, frame: PoseFrame): PoseSprite | null {
-  const fm = frame.farm!;
-  const look = farmLook(idsFromKey(A.lzKey(pid)));
-  const ims = farmSheets(look, fm.tool);
-  if (!ims) return null;
-  return cached(pid, `f${frame.row}.${frame.col}.${fm.tool ?? ''}.${fm.ty ?? 0}`, () => {
-    const fw = fm.fw;
-    const cx = (fw - 16) / 2;
-    const cy = fw === 48 ? 8 : 32;
-    const { c, g } = make(fw, fw);
-    for (let k = 0; k < 4; k++) g.drawImage(ims[k]!, frame.col * 16, frame.row * 32, 16, 32, cx, cy, 16, 32);
-    if (fm.tool) g.drawImage(ims[4]!, frame.col * fw, fm.ty ?? 0, fw, fw, 0, 0, fw, fw);
-    return { c, ox: -8 - cx, oy: -31 - cy };
-  });
-}
-
 /** Standing pose frame (the person's pose row of the sheet, the phone or book on top). */
 export function standingSprite(pid: string, frame: PoseFrame): PoseSprite | null {
-  if (frame.farm) return farmSprite(pid, frame);
   const full = A.lzFull(pid);
   if (!full) return null;
   const ov = frame.overlay && !prop(frame.overlay) ? 'wait' : '';
   if (ov) return null;
+  const tool = frame.farm?.tool;
+  if (tool) {
+    // the person's own cell with the tool in the hand: the icon's handle (bottom left corner) in the fist, turned over facing left.
+    // The canvas is wide and tall enough for the icon to stick out on every side; the cell sits at 16, 8.
+    const icons = toolSheet();
+    if (!icons) return null;
+    return cached(pid, `t${frame.row}.${frame.col}.${tool}`, () => {
+      const { c, g } = make(48, 48);
+      cell(g, full, frame.row, frame.col, 16, 8);
+      const [hx, hy] = handAt(frame.row, frame.col);
+      const i = TOOLS.indexOf(tool);
+      g.save();
+      if (facesLeft(frame.row, frame.col)) {
+        g.translate(16 + hx + 1, 8 + hy - 14);
+        g.scale(-1, 1);
+      } else g.translate(16 + hx - 1, 8 + hy - 14);
+      g.drawImage(icons, i * 16, 0, 16, 16, 0, 0, 16, 16);
+      g.restore();
+      return { c, ox: -24, oy: -39 };
+    });
+  }
   return cached(pid, `s${frame.row}.${frame.col}`, () => {
     const { c, g } = make(18, 33);
     cell(g, full, frame.row, frame.col, 1, 0);

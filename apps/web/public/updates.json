@@ -1,5 +1,18 @@
 [
   {
+    "id": "farm-poses-own-clothes",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ท่าฟาร์มใช้ชุดของคุณเอง และเครื่องมืออยู่ในมือ",
+      "ตอนฟันไม้ ขุดดิน รดน้ำ เก็บผัก และตกปลา ตัวละครไม่เปลี่ยนชุดอีกแล้ว ขวาน พลั่ว บัวรดน้ำ และเบ็ดอยู่ในกำมือทุกเฟรมและทุกทิศ"
+    ],
+    "en": [
+      "Farm poses keep your own clothes, with the tool in your hand",
+      "Chopping, digging, watering, picking and fishing no longer change what your character wears. The axe, shovel, watering can and rod sit in the hand in every frame and direction."
+    ]
+  },
+  {
     "id": "character-exteriors-outfits",
     "day": null,
     "kind": "new",

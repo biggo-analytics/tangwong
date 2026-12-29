@@ -1,46 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { CHARS } from '../src/art/chars';
-import farm from '../src/art/farm.json';
-import { farmLook, idsFromKey, nearest } from '../src/art/farm-pose';
+import { facesLeft, handAt, TOOLS } from '../src/art/farm-pose';
+import hands from '../src/art/hand-points.json';
+import { POSE_DEFS } from '../src/art/poses';
 
-describe('matching a look to the farm pieces', () => {
-  it('reads the piece ids out of the look key', () => {
-    const key =
-      '/chars/body/Body_04.png|/chars/eyes/Eyes_01.png|/chars/outfit/Outfit_01_01.png|/chars/hair/Hairstyle_02_03.png';
-    expect(idsFromKey(key)).toEqual({
-      body: 'Body_04',
-      eyes: 'Eyes_01',
-      outfit: 'Outfit_01_01',
-      hair: 'Hairstyle_02_03',
-    });
-    expect(idsFromKey('')).toEqual({});
-  });
-  it('picks the nearest colour, and the first piece without a colour', () => {
-    const list = [
-      { id: 'a', rgb: [0, 0, 0] as [number, number, number] },
-      { id: 'b', rgb: [250, 250, 250] as [number, number, number] },
-    ];
-    expect(nearest([10, 10, 10], list).id).toBe('a');
-    expect(nearest([240, 250, 255], list).id).toBe('b');
-    expect(nearest(undefined, list).id).toBe('a');
-  });
-  it('gives the farm body with the same skin colour (Body_02 to Body_09 exist in both packs)', () => {
-    for (const n of [2, 3, 4, 5, 6, 7, 8, 9]) {
-      expect(farmLook({ body: `Body_0${n}` }).body).toBe(`Body_${n}`);
+describe('the hand a farm tool is drawn in', () => {
+  it('has an icon for every tool a pose uses', () => {
+    for (const d of Object.values(POSE_DEFS)) {
+      if (d.tool) expect(TOOLS).toContain(d.tool);
+      if (d.farm?.intro?.tool) expect(TOOLS).toContain(d.farm.intro.tool);
     }
   });
-  it('always lands on farm pieces that exist, for every Interiors piece', () => {
-    const ids = (l: 'body' | 'eyes' | 'outfit' | 'hair') => new Set(farm[l].map((p) => p.id));
-    for (const p of CHARS.hair) {
-      const l = farmLook({ hair: p.id });
-      expect(ids('hair').has(l.hair)).toBe(true);
-    }
-    for (const p of CHARS.outfit) expect(ids('outfit').has(farmLook({ outfit: p.id }).outfit)).toBe(true);
-    for (const p of CHARS.eyes) expect(ids('eyes').has(farmLook({ eyes: p.id }).eyes)).toBe(true);
+  it('finds the hand of a frame, from the table', () => {
+    expect(handAt(13, 3)).toEqual((hands as Record<string, number[][]>)['13']![3]);
   });
-  it('keeps the hairstyle group: the same group always gets the same farm style', () => {
-    const style = (id: string) => farm.hair.find((h) => h.id === farmLook({ hair: id }).hair)?.style;
-    const g1 = CHARS.hair.filter((p) => p.g === 1);
-    expect(new Set(g1.map((p) => style(p.id))).size).toBe(1);
+  it('takes the nearest earlier hand when a frame hides it, and rests when there is none', () => {
+    const list = (hands as Record<string, (number[] | null)[]>)['9']!;
+    const i = list.findIndex((h) => h === null);
+    expect(i).toBeGreaterThan(0);
+    expect(handAt(9, i)).toEqual(list[i - 1]);
+    expect(handAt(5, 0)).toEqual([8, 26]);
+  });
+  it('knows which frames face left', () => {
+    expect(facesLeft(13, 12)).toBe(true);
+    expect(facesLeft(13, 0)).toBe(false);
+    expect(facesLeft(13, 18)).toBe(false);
   });
 });
