@@ -17,6 +17,7 @@ import {
   dndActive,
   EMPTY_LAYOUT,
   type Emote,
+  FIGHT_HP,
   FIGHT_ITEMS,
   FIGHT_SHOP_DECOR,
   FIGHT_STALL_REACH,
@@ -109,11 +110,14 @@ import { deskNoteMarks } from './desk-notes';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
 import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import {
+  BAR_HOT_MS,
+  DIZZY_MS,
   drawDown,
   drawGuard,
   drawHeld,
   drawPillow,
   drawPower,
+  drawStars,
   FLOAT_MS,
   type Floater,
   facingOfDir,
@@ -125,6 +129,9 @@ import {
   PILLOW_W,
   powerNow,
   redden,
+  reducedMotion,
+  SAY,
+  SLAP_SAY,
   type Swing,
 } from './fight';
 import { FrameBudget } from './frame-budget';
@@ -725,6 +732,10 @@ export class World {
   private hitAt = 0;
   /** Fight mode, part 2: swings in flight, words floating over people, whether a shop piece is next to me, the shop window. */
   private swings = new Map<number, Swing>();
+  private swingCount = new Map<number, number>();
+  private dizzy = new Map<number, number>();
+  /** The last blow given or taken by each person (Date.now), for how long a full bar stays up. */
+  private hot = new Map<number, number>();
   private floaters: Floater[] = [];
   readonly nearShop = signal(false);
   readonly shopOpen = signal<'' | 'stall' | 'quick'>('');
@@ -1026,7 +1037,7 @@ export class World {
       this.pushState();
     };
     c.house.onThrow = (from, to, item) => this.launch(item, from, to === c.house.sid.value ? 0 : to);
-    c.house.onFightHit = (from, to, _item, dmg) => this.fightJolt(from, to, dmg);
+    c.house.onFightHit = (from, to, item, dmg) => this.fightJolt(from, to, dmg, item);
     c.house.onFightSwing = (from, item) => this.fightSwing(from, item as FightItemId);
     // anything the house says may change the picture (someone walks, sits, talks): an idle loop looks at once
     c.house.onTraffic = () => this.wake();
@@ -5115,7 +5126,8 @@ export class World {
     const to = facingVector(this.facing);
     const sid = this.c.house.sid.peek();
     this.jolts.set(sid, joltAlong({ x: 0, y: 0 }, to, now, false));
-    this.swings.set(sid, { at: now, item: held.id });
+    this.swings.set(sid, this.nextSwing(sid, now, held.id));
+    this.hot.set(sid, Date.now());
     this.wake();
   }
 
@@ -5178,12 +5190,19 @@ export class World {
     this.shopOpen.value = at;
   }
 
+  private nextSwing(sid: number, now: number, item: FightItemId): Swing {
+    const n = (this.swingCount.get(sid) ?? 0) + 1;
+    this.swingCount.set(sid, n);
+    return { at: now, item, n };
+  }
+
   private fightSwing(from: number, item: FightItemId) {
-    if (from !== this.c.house.sid.peek()) this.swings.set(from, { at: performance.now(), item });
+    this.hot.set(from, Date.now());
+    if (from !== this.c.house.sid.peek()) this.swings.set(from, this.nextSwing(from, performance.now(), item));
     this.wake();
   }
 
-  private fightJolt(from: number, to: number, dmg?: number) {
+  private fightJolt(from: number, to: number, dmg?: number, item?: string) {
     const house = this.c.house;
     const mine = house.sid.peek();
     const at = (sid: number) => (sid === mine ? this.self : house.ents.get(sid));
@@ -5196,7 +5215,15 @@ export class World {
     const blocked = guarded > t - 300;
     const j = joltAlong(a, b, now, true);
     this.jolts.set(to, blocked ? { ...j, guard: true } : j);
+    this.hot.set(to, t);
+    this.hot.set(from, t);
     if (blocked && dmg !== undefined) this.floaters.push({ sid: to, text: `กันได้ -${dmg}`, at: now });
+    else if (!blocked) {
+      const id = (item ?? 'hand') as FightItemId;
+      const word = id === 'hand' && (this.swings.get(from)?.n ?? 0) % 2 === 0 ? SLAP_SAY : (SAY[id] ?? '');
+      if (word) this.floaters.push({ sid: to, text: word, at: now, say: true });
+      this.dizzy.set(to, now + DIZZY_MS);
+    }
     if (from !== mine) this.jolts.set(from, joltAlong(a, b, now, false));
     this.wake();
   }
@@ -5214,7 +5241,8 @@ export class World {
   ) {
     const house = this.c.house;
     const fx = own ? house.fightMeX.value : (e as Ent).fgx;
-    const facing = own ? this.facing : facingOfDir(e.dir);
+    // drawn the way the picture looks, as the walk's last step leaves it
+    const facing = own && e.moving ? this.facing : facingOfDir(e.dir);
     const item = (fx?.item ?? (own ? this.heldNow() : 'hand')) as FightItemId;
     const guard = (fx?.guardUntil ?? 0) > Date.now();
     if (guard) drawGuard(g, x, y, !!jolt && now - jolt.at < JOLT_MS);
@@ -5232,13 +5260,30 @@ export class World {
       const p = (now - f.at) / FLOAT_MS;
       g.save();
       g.globalAlpha = 1 - p * p;
-      g.font = '700 8px Anuphan, "Noto Sans Thai", sans-serif';
+      g.font = `700 ${f.say ? 11 : 8}px Anuphan, "Noto Sans Thai", sans-serif`;
       g.textAlign = 'center';
-      g.fillStyle = '#1d3a5f';
-      g.fillText(f.text, Math.round(e.x) + 0.5, Math.round(e.y - 38 - p * 12) + 0.5);
-      g.fillStyle = '#e4f6ff';
-      g.fillText(f.text, Math.round(e.x), Math.round(e.y - 38 - p * 12));
+      g.lineJoin = 'round';
+      g.lineWidth = 3;
+      g.strokeStyle = f.say ? '#39304f' : '#1d3a5f';
+      const fy = Math.round(e.y - (f.say ? 42 : 38) - p * 12);
+      g.strokeText(f.text, Math.round(e.x), fy);
+      g.fillStyle = f.say ? '#FFE28A' : '#e4f6ff';
+      g.fillText(f.text, Math.round(e.x), fy);
       g.restore();
+    }
+  }
+
+  private drawDizzy(g: CanvasRenderingContext2D, now: number) {
+    if (!this.dizzy.size || reducedMotion()) return;
+    const house = this.c.house;
+    const mine = house.sid.peek();
+    for (const [sid, until] of this.dizzy) {
+      if (until <= now) {
+        this.dizzy.delete(sid);
+        continue;
+      }
+      const e = sid === mine ? this.self : house.ents.get(sid);
+      if (e) drawStars(g, Math.round(e.x), Math.round(e.y - 33), now);
     }
   }
 
@@ -5246,6 +5291,9 @@ export class World {
   private fightMoving(now: number): boolean {
     for (const j of this.jolts.values()) if (now - j.at < JOLT_MS) return true;
     for (const w of this.swings.values()) if (now - w.at < 300) return true;
+    for (const h of this.hot.values()) if (Date.now() - h < BAR_HOT_MS) return true;
+    for (const [, u] of this.dizzy) if (u > now) return true;
+    for (const e of this.c.house.ents.values()) if (e.fight && e.fight.safeUntil > Date.now()) return true;
     if (this.floaters.length || this.guarding(Date.now())) return true;
     for (const e of this.c.house.ents.values()) if ((e.fgx?.guardUntil ?? 0) > Date.now()) return true;
     const t = Date.now();
@@ -5937,6 +5985,8 @@ export class World {
         continue;
       }
       const power = house.house.value?.fight?.off ? undefined : e === me ? house.fightMe.value : (e as Ent).fight;
+      // the three safe seconds after getting up: the person blinks (not under reduced motion)
+      g.globalAlpha = power && power.safeUntil > Date.now() && !reducedMotion() && Math.floor(now / 140) % 2 ? 0.45 : 1;
       if (power && power.downUntil > Date.now()) {
         drawDown(g, A.sprite(it.pid!, 'down', 0, false), x, y, now);
         continue;
@@ -5987,6 +6037,8 @@ export class World {
       g.drawImage(spr, x - 9, y - (spr.height - (e.sit ? 6 : 2)));
       if (power && !e.sit) this.drawFightExtras(g, e, own, x, y, sid, jolt, now);
     }
+    g.globalAlpha = 1;
+    this.drawDizzy(g, now);
     this.drawFloaters(g, now);
     // the wall above a doorway goes back over anyone standing in it
     if (!this.level && this.doors.length)
@@ -6494,8 +6546,12 @@ export class World {
       if (p.power) {
         const now = Date.now();
         const hp = powerNow(p.power, now);
-        head = drawPower(g, hp, cx, head - 2 * d, d);
-        bars.push(`${p.you ? 'me' : p.key}:${hp},${p.power.downUntil > now ? 'down' : 'up'}`);
+        // up only while power is not full, someone is down or safe, or a blow was just given or taken
+        const hotAt = this.hot.get(p.you ? this.c.house.sid.peek() : Number(p.key)) ?? 0;
+        if (hp < FIGHT_HP || p.power.downUntil > now || p.power.safeUntil > now || now - hotAt < BAR_HOT_MS) {
+          head = drawPower(g, hp, cx, head - 2 * d, d);
+          bars.push(`${p.you ? 'me' : p.key}:${hp},${p.power.downUntil > now ? 'down' : 'up'}`);
+        }
       }
       {
         const badges: { text: string; bg: string; ink: string; edge?: string }[] = [];

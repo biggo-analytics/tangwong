@@ -137,7 +137,30 @@ export const SWING_MS = 260;
 export interface Swing {
   at: number;
   item: FightItemId;
+  /** The count of this person's swings, so bare hands alternate a punch and a slap. */
+  n: number;
 }
+
+/** The sound word shown over whoever is hit. */
+export const SAY: Record<FightItemId, string> = {
+  hand: 'ป๊อก!',
+  pillow: 'ตุบ!',
+  mallet: 'ปิ๊บ!',
+  bat: 'ป้าบ!',
+  knife: 'จึ้ก!',
+  pan: 'แก๊ง!',
+  fish: 'แผละ!',
+  popper: 'ปุ้ง!',
+  balloon: 'โป๊ะ!',
+  flour: 'ปุ้ง!',
+  wgun: 'ซ่า!',
+  boom: 'ฟิ้ว!',
+  gun: 'ปุ!',
+  helmet: '',
+  shield: '',
+  potion: '',
+};
+export const SLAP_SAY = 'เพียะ!';
 
 /**
  * What a person holds, drawn on the side they face: still at the hip, swung through an arc while a swing plays (near items
@@ -159,7 +182,19 @@ export function drawHeld(
   const playing = !!swing && p >= 0 && p < 1;
   const hx = Math.round(x + (v.x > 0.3 || v.x < -0.3 ? v.x * 8 : side * 6));
   const hy = Math.round(y - 12 + (v.y > 0.3 ? 2 : v.y < -0.3 ? -3 : 0));
-  if (item !== 'hand' || playing) {
+  if (item === 'hand' && playing && swing) {
+    // a fist thrown the way they face; every second swing is a slap that sweeps across instead of going straight
+    const e = Math.sin(p * Math.PI);
+    const slap = swing.n % 2 === 1;
+    const sx = slap ? -v.y * 10 * (p - 0.5) * 2 + v.x * 10 * e : v.x * 14 * e;
+    const sy = slap ? v.x * 10 * (p - 0.5) * 2 + v.y * 10 * e : v.y * 14 * e;
+    const fx = Math.round(x + v.x * 8 + sx);
+    const fy = Math.round(y - 12 + v.y * 6 + sy);
+    g.fillStyle = '#39304f';
+    g.fillRect(fx - 4, fy - 4, 8, 8);
+    g.fillStyle = '#f6cfa8';
+    g.fillRect(fx - 3, fy - 3, 6, 6);
+  } else if (item !== 'hand' || playing) {
     g.save();
     g.translate(hx, hy);
     if (it.kind === 'near' && playing) g.rotate(side * (-1.1 + 2.2 * p));
@@ -195,5 +230,24 @@ export interface Floater {
   sid: number;
   text: string;
   at: number;
+  say?: boolean;
 }
 export const FLOAT_MS = 900;
+
+/** Three stars turning round the head of someone who was just hit. */
+export function drawStars(g: CanvasRenderingContext2D, x: number, y: number, now: number) {
+  g.fillStyle = '#FFD23F';
+  for (let i = 0; i < 3; i++) {
+    const a = now / 180 + (i * Math.PI * 2) / 3;
+    const sx = Math.round(x + Math.cos(a) * 9);
+    const sy = Math.round(y + Math.sin(a) * 3);
+    g.fillRect(sx - 1, sy - 2, 2, 4);
+    g.fillRect(sx - 2, sy - 1, 4, 2);
+  }
+}
+
+export const DIZZY_MS = 700;
+/** How long a bar stays up after the last blow given or taken, while the power is full. */
+export const BAR_HOT_MS = 5000;
+export const reducedMotion = (): boolean =>
+  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -250,6 +250,8 @@
   .world > .fight-guard {
     right: 114px;
     bottom: 100px;
+    background: var(--hud-bg);
+    color: var(--ink);
     width: 72px;
     height: 72px;
     min-width: 0;
@@ -262,6 +264,13 @@
   }
   .fight-guard kbd {
     display: none;
+  }
+  .world > .fight-guard.on {
+    background: var(--accent);
+    color: #fff;
+  }
+  .world > .fight-guard:disabled {
+    color: var(--hud-ink-2);
   }
   .world > .fight-shop-hint kbd {
     display: none;
@@ -319,8 +328,9 @@
 }
 .fshop-b {
   display: grid;
-  grid-template-columns: 132px 1fr;
+  grid-template-columns: 158px 1fr;
   gap: 12px;
+  height: 356px;
   margin-top: 10px;
 }
 .fshop .cats {
@@ -329,80 +339,149 @@
   gap: 4px;
 }
 .fshop .cat {
-  text-align: left;
-  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
   padding: 6px 10px;
   border-radius: 10px;
-  font-weight: 600;
+  border: 1px solid transparent;
+  text-align: left;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.fshop .cat .ico {
+  color: var(--accent);
+}
+.fshop .cat em {
+  margin-left: auto;
+  font-style: normal;
+  color: var(--ink-3);
+  font-size: 13px;
 }
 .fshop .cat[aria-selected="true"] {
   background: var(--accent-soft);
-  color: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
 }
 .fshop .goods {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1px 1px 6px;
 }
 .fshop .good {
-  display: grid;
-  grid-template-columns: 34px 1fr auto;
-  grid-template-areas: "ic name acts" "ic d1 acts" "ic d2 acts";
-  column-gap: 10px;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  padding: 8px 10px;
-  border-radius: 12px;
+  text-align: center;
+  border: 1px solid var(--line, rgba(0, 0, 0, 0.12));
+  border-radius: 10px;
+  padding: 8px 7px 7px;
   background: var(--card-2, rgba(0, 0, 0, 0.04));
+  line-height: 1.35;
 }
-.fshop .good .item-ic {
-  grid-area: ic;
+.fshop .good.own {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.fshop .good .item-ic,
+.fshop .good .item-ic svg {
+  width: 48px;
+  height: 44px;
 }
 .fshop .good b {
-  grid-area: name;
+  font-weight: 600;
+  margin-top: 3px;
 }
-.fshop .good small:nth-of-type(1) {
-  grid-area: d1;
+.fshop .good small {
+  font-size: 12px;
+  color: var(--ink-3);
 }
-.fshop .good small:nth-of-type(2) {
-  grid-area: d2;
+.fshop .good .tagl {
+  font-size: 12px;
+  font-weight: 600;
+  color: #17703b;
 }
 .fshop .good .acts {
-  grid-area: acts;
   display: flex;
-  gap: 6px;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  margin-top: auto;
+  padding-top: 6px;
 }
 .fshop .btn {
-  min-height: 38px;
-  padding: 4px 12px;
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 6px;
   border-radius: 10px;
+  font-size: 13px;
   font-weight: 600;
+  background: var(--card, #fff);
+  box-shadow: 0 0 0 1px var(--line, rgba(0, 0, 0, 0.14));
 }
 .fshop .btn.pri {
   background: var(--accent);
   color: #fff;
+  box-shadow: none;
 }
 .fshop .btn:disabled {
-  opacity: 0.55;
+  opacity: 1;
+  color: var(--ink-3);
+}
+.fshop .btn.pri:disabled {
+  background: var(--card, #fff);
+  box-shadow: 0 0 0 1px var(--line, rgba(0, 0, 0, 0.14));
 }
 .fshop .err {
   color: #c2410c;
   margin: 8px 0 0;
 }
 .fshop .note2 {
-  margin: 8px 0 0;
+  margin: 0;
+  padding: 8px 4px 0;
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: 13px;
+}
+.fshop .sale {
+  color: #17703b;
+  background: #def5e7;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 4px 10px;
 }
 @media (max-width: 560px) {
   .fshop-b {
-    grid-template-columns: 1fr;
+    grid-template-columns: 92px 1fr;
+    gap: 8px;
+    height: 396px;
   }
-  .fshop .cats {
-    flex-direction: row;
-    overflow-x: auto;
+  .fshop .goods {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
   }
-  .fshop .good {
-    grid-template-columns: 34px 1fr;
-    grid-template-areas: "ic name" "ic d1" "ic d2" "acts acts";
+  .fshop .cat {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    text-align: center;
+    min-height: 70px;
+    padding: 6px 4px;
+    font-size: 13px;
+  }
+  .fshop .cat em {
+    display: none;
+  }
+}
+@media (max-width: 900px), (max-height: 520px) {
+  .world > .fight-shop-hint {
+    bottom: auto;
+    top: 66px;
+    max-width: calc(100% - 24px);
   }
 }

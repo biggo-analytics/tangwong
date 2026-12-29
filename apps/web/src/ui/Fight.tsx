@@ -296,12 +296,12 @@ function GuardButton({ world, house }: { world: World; house: HouseSession }) {
   );
 }
 
-const CATS: [FightShopCat, string][] = [
-  ['only', t('ของพิเศษ', 'Specials')],
-  ['near', t('ระยะใกล้', 'Close')],
-  ['far', t('ระยะไกล', 'Far')],
-  ['safe', t('ป้องกัน', 'Safety')],
-  ['use', t('ใช้แล้วหมด', 'Use once')],
+const CATS: [FightShopCat, string, string][] = [
+  ['only', t('ของพิเศษ', 'Specials'), 'star'],
+  ['near', t('ระยะใกล้', 'Close'), 'pillow'],
+  ['far', t('ระยะไกล', 'Far'), 'target'],
+  ['safe', t('ป้องกัน', 'Safety'), 'shield'],
+  ['use', t('ใช้แล้วหมด', 'Use once'), 'sparkle'],
 ];
 
 const detail = (id: FightItemId): string => {
@@ -374,9 +374,13 @@ export function ShopWindow({ world, house }: { world: World | null; house: House
         </header>
         <div class="fshop-b">
           <div class="cats" role="tablist" aria-orientation="vertical">
-            {cats.map(([c, label]) => (
+            {cats.map(([c, label, ic]) => (
               <button type="button" key={c} role="tab" aria-selected={cat === c} class="cat" onClick={() => setCat(c)}>
-                {label}
+                <Icon name={ic} />
+                <span>{label}</span>
+                <em>
+                  {FIGHT_ITEM_IDS.filter((id) => FIGHT_ITEMS[id].cat === c && fightPrice(id, at) !== null).length}
+                </em>
               </button>
             ))}
           </div>
@@ -394,10 +398,13 @@ export function ShopWindow({ world, house }: { world: World | null; house: House
                   <b>{it.th}</b>
                   <small>{detail(id)}</small>
                   <small>
-                    {t('ใช้ได้', 'Uses')} {it.uses}
-                    {at === 'stall' && it.cat !== 'only' ? ` · ${t('ปกติ', 'usually')} ${it.price}` : ''}
-                    {it.cat === 'only' ? ` · ${t('มีเฉพาะร้านนี้', 'only here')}` : ''}
+                    {t('ใช้ได้', 'Uses')} {it.uses} {t('ครั้ง', 'times')}
                   </small>
+                  {it.cat === 'only' ? (
+                    <span class="tagl">{t('มีเฉพาะร้านนี้', 'Only here')}</span>
+                  ) : at === 'stall' ? (
+                    <span class="tagl">{t(`ปกติ ${it.price} ชิป`, `Usually ${it.price} chips`)}</span>
+                  ) : null}
                   <div class="acts">
                     {have > 0 && !held && !worn && (
                       <button type="button" class="btn" onClick={() => house.send({ t: 'fight.equip', item: id })}>
