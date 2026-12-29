@@ -1,5 +1,31 @@
 [
   {
+    "id": "meeting-cards-only-by-members",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "งานจากประชุมแน่นอนกว่าเดิม",
+      "วันส่งหรือชื่อคนทำที่คนนอกบอร์ดพูดในประชุมจะรอให้คุณตรวจก่อน ไม่ขึ้นบอร์ดเอง และถ้าผู้ช่วยไม่พร้อมไปหลายประชุม กดลองใหม่ครั้งเดียวก็อ่านให้ครบทุกประชุมใน 4 ชั่วโมงหลัง กระดิ่งก็บอกแล้วว่าการ์ดมาจากผู้ช่วยประชุม"
+    ],
+    "en": [
+      "Cards from meetings are surer",
+      "A date or a person named by somebody who is not on the board now waits for you instead of going on the board. If the assistant was away for several meetings, one retry reads every meeting of the last four hours. The bell now says when a card came from the assistant."
+    ]
+  },
+  {
+    "id": "office-3d-signs-clear",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ป้ายชื่อห้องในออฟฟิศ 3D ไม่ซ้อนใต้ปุ่มบนมือถือ",
+      "บนจอเล็ก ป้ายของห้องที่หมุนไปอยู่ใต้ปุ่มจะซ่อนไว้ก่อน แล้วขึ้นมาใหม่เมื่อมีที่ว่าง จึงอ่านง่ายและกดไม่พลาด"
+    ],
+    "en": [
+      "Room signs in the 3D office stay clear of the buttons",
+      "On a small screen, the sign of a room that turns under a button is hidden until there is space for it, so signs are easy to read and to press."
+    ]
+  },
+  {
     "id": "meeting-to-boards",
     "day": null,
     "kind": "new",

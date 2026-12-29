@@ -38,9 +38,9 @@ to four hours and 12,000 clips, in parts when it is long. The house's one alarm 
 house that sleeps in between carries on (`apps/worker/src/meet-plan.ts`).
 
 If the assistant is busy or away, the alarm tries again five times within about 45 minutes. After that the page says that
-it is not ready and offers to try again. A meeting that could not be read is read as a plan of its own, never together with
-the next one, because other people may have been there. There is no result without the model: keyword matching is good enough for a
-draft that a person reads, not for changes to a board.
+it is not ready and offers to try again. That reads every meeting of the last four hours that could not be read, each as a
+plan of its own and never together with the next one, because other people may have been there. There is no result without the
+model: keyword matching is good enough for a draft that a person reads, not for changes to a board.
 
 ### The model proposes, the Worker decides
 
@@ -59,7 +59,8 @@ Nothing of that is trusted (`meet-plan-check.ts`, `meet-plan-words.ts`, `meet-pl
   passage itself when they are not there. The day something starts is not the day it is due, and a day that was only
   mentioned does not replace the card's own without a person. Loose words ("the middle of next week") give a fair guess
   that a person looks at, and never choose between days that were named.
-- Work that already has a card becomes a change of that card. Two lines about one thing are put together.
+- Work that already has a card becomes a change of that card. Two lines about one thing are put together. The day and each
+  person then stay as certain as the line that brought them.
 - What only people outside the board said waits for a person. Somebody who may not write on it cannot do so by talking.
 
 A line that passes every rule is **certain**. Any other keeps its reasons, and the page shows them. The rules were tuned

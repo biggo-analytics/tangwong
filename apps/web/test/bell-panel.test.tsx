@@ -154,6 +154,22 @@ it('shows task notices with the right words, counts them and opens the board and
   expect(onClose).toHaveBeenCalled();
 });
 
+it('asks once for the names of the boards when a task notice needs one', () => {
+  const load = vi.spyOn(house.tasks, 'loadBoards').mockImplementation(() => undefined);
+  show();
+  expect(load).not.toHaveBeenCalled();
+  give([tk(1, { actor: 'sys:meet' })]);
+  give([tk(2), tk(1, { actor: 'sys:meet' })]);
+  expect(load).toHaveBeenCalledOnce();
+  act(() => {
+    house.tasks.boards.value = [
+      { id: 4, name: 'งานทีม', color: '', vis: 'house', tpl: false, role: 'member', members: 2, cards: 1, watch: false },
+    ];
+  });
+  expect(items().some((i) => i.textContent?.includes('ผู้ช่วยประชุมมอบหมายงานให้คุณ · งานทีม'))).toBe(true);
+  expect(load).toHaveBeenCalledOnce();
+});
+
 it('has a งาน group in the settings with a switch per kind that tells the server', () => {
   const set = vi.spyOn(house.tasks, 'setNotify').mockImplementation(() => undefined);
   give([], ['due']);

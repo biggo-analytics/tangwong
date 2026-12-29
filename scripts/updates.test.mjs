@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { checkChange, materialize, published, testedBase, validate } from './updates.mjs';
+import { checkChange, materialize, published, released, testedBase, validate } from './updates.mjs';
 
 test('validate against the tested merge parent and require the exact PR head', () => {
   const current = 'a'.repeat(40);
@@ -114,4 +114,22 @@ test('bootstrap from an older build only, fail closed on network errors and mixe
     published(async () => Response.json({ build, updates })),
     /different build/,
   );
+});
+
+test('waits for the release while an edge still serves the one before, and fails when it never comes', async () => {
+  const before = [prior];
+  const now = [{ ...fresh, day: '2026-01-03' }, prior];
+  const mixed = () => {
+    throw Error('Updates came from a different build');
+  };
+  const answers = [() => before, mixed, () => now];
+  const waits = [];
+  const pause = async (ms) => void waits.push(ms);
+  assert.deepEqual(await released(now, async () => answers.shift()(), pause), now);
+  assert.equal(waits.length, 2);
+  await assert.rejects(
+    released(now, async () => before, pause),
+    /differ from the release/,
+  );
+  assert.ok(waits.reduce((a, b) => a + b, 0) >= 60_000);
 });

@@ -345,6 +345,65 @@ describe('putting lines together', () => {
     expect(list).toHaveLength(1);
   });
 
+  it('takes a day, a person and words along only as surely as the line that brings them', () => {
+    const together = (...lines: Partial<Found>[]) => {
+      const list: Found[] = [];
+      for (const [i, l] of lines.entries()) gather(list, line({ ids: [i + 1], at: i + 1, ...l }));
+      expect(list).toHaveLength(1);
+      return list[0]!;
+    };
+    const day = '2027-01-01';
+    // whoever may not write on the board sets no day and adds nobody, whatever comes first and in whatever part
+    for (const two of [
+      [{}, { due: day, why: ['other'] }],
+      [{ due: day, why: ['other'] }, {}],
+      [{}, { op: 'due', card: -1, who: [], due: day, why: ['other'] }],
+    ] satisfies Partial<Found>[][])
+      expect(together(...two)).toMatchObject({ due: day, why: ['other'], ids: [1, 2] });
+    for (const l of [{}, { op: 'help', card: -1 }] satisfies Partial<Found>[])
+      expect(together({}, { ...l, who: ['b'], why: ['other', 'open'], title: 'ทำป้ายงานวิ่ง' })).toMatchObject({
+        who: ['a', 'b'],
+        why: ['other', 'open'],
+      });
+    // what they only say is still among what was heard, and the card goes on without it
+    for (const l of [{}, { op: 'progress', card: -1, who: [] }] satisfies Partial<Found>[]) {
+      const more = { ...l, text: 'ป้ายต้องใหญ่กว่าเดิม' };
+      expect(together({}, { ...more, why: ['other'] })).toMatchObject({ text: 'ทำป้ายงานวิ่ง', why: [], ids: [1, 2] });
+      expect(together({}, more)).toMatchObject({ text: 'ทำป้ายงานวิ่ง · ป้ายต้องใหญ่กว่าเดิม', why: [] });
+    }
+    // two that are both in doubt do not settle each other
+    expect(together({ why: ['unsure'] }, { why: ['other'] }).why).toEqual(['unsure', 'other']);
+    expect(together({ due: day, why: ['due'] }, { due: day, why: ['other'] }).why).toEqual(['due', 'other']);
+    expect(together({ why: ['open'] }, { why: ['other'] }).why).toEqual(['open', 'other']);
+    expect(together({}, { op: 'cancel', card: -1, who: [], why: ['cancel'] }, {}).why).toEqual(['conflict']);
+    // … but what one of them leaves open, the other one can say
+    expect(together({ who: [], why: ['nobody'] }, {})).toMatchObject({ who: ['a'], uid: 'a', why: [] });
+    expect(together({ why: ['open'] }, {}).why).toEqual([]);
+    expect(together({ why: ['open'] }, { op: 'assign', card: -1, who: ['b'], uid: 'b' })).toMatchObject({
+      who: ['b'],
+      why: [],
+    });
+    expect(together({ due: day, why: ['due'] }, { due: day })).toMatchObject({ due: day, why: [] });
+    expect(together({ who: [], why: ['nobody'] }, { who: [], call: 'พี่หนึ่ง', why: ['who'] })).toMatchObject({
+      who: [],
+      call: 'พี่หนึ่ง',
+      why: ['nobody', 'who'],
+    });
+    // the last day that was said counts, with its doubt; one that could not be read is asked for
+    expect(together({ due: day }, { due: '2027-01-12', why: ['due'] })).toMatchObject({
+      due: '2027-01-12',
+      why: ['due'],
+    });
+    expect(together({}, { said: 'ก่อนงาน', why: ['due'] })).toMatchObject({ said: 'ก่อนงาน', why: ['due'] });
+    expect(together({ at: 5 }, { at: 1, due: day })).toMatchObject({ at: 5, due: day, why: [] });
+    // the one that is certain names the card, and a card that is made finished is always asked
+    expect(together({ title: 'ทำป้ายงานวิ่งใหม่', why: ['unsure'] }, {})).toMatchObject({ title: 'ทำป้ายงานวิ่ง', why: [] });
+    expect(together({ stage: 'todo' }, { stage: 'done', why: ['finished'] })).toMatchObject({
+      stage: 'done',
+      why: ['finished'],
+    });
+  });
+
   it('drops progress from before a card was finished, and doubts a finish that was taken back', () => {
     const done = line({ op: 'done', card: 11, at: 5 });
     expect(agree([line({ op: 'progress', card: 11, at: 2 }), done])).toEqual([done]);
