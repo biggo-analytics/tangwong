@@ -1,5 +1,18 @@
 [
   {
+    "id": "meeting-recap-speaker-review",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ตรวจสรุปงานรายคนก่อนส่ง Slack",
+      "กดให้ AI ช่วยร่างเพื่อดูงานที่ทำแล้ว งานค้าง แผนต่อไป และคำขอความช่วยเหลือ เปิดดูคำพูดต้นฉบับแต่ละข้อได้ก่อนแก้ไขและยืนยันส่ง"
+    ],
+    "en": [
+      "Review meeting notes by speaker before sharing to Slack",
+      "Ask AI to draft progress, open issues, next steps and requests for help. Check each point against the original transcript before editing and confirming delivery."
+    ]
+  },
+  {
     "id": "drivable-cars",
     "day": null,
     "kind": "new",

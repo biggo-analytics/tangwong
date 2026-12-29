@@ -31,9 +31,9 @@ export default defineConfig({
             script: `export default {
               async fetch(request) {
                 if (new URL(request.url).pathname === '/summarize') {
-                  const { clips } = await request.json();
-                  if (clips.length !== 1 || clips[0].text !== 'ทดสอบระบบเสร็จแล้ว') return new Response(null, {status: 503});
-                  return Response.json({points: [{clip: 1, kind: 'done', text: clips[0].text}]});
+                  const { format, clips } = await request.json();
+                  if (format !== 'recap' || clips.length !== 1 || clips[0].text !== 'ทดสอบระบบเสร็จแล้ว') return new Response(null, {status: 503});
+                  return Response.json({partial:false, recap: [{clips: [1], kind: 'done', text: clips[0].text}]});
                 }
                 if (request.method !== 'POST' || new URL(request.url).pathname !== '/transcribe' ||
                     request.headers.get('content-type') !== 'application/octet-stream' ||

@@ -9,7 +9,7 @@ import { fixtures } from './audio-fixtures.mjs';
 // Serialized into an empty tab. No real microphone, house, provider account, recording or network request.
 async function prepare({ adapter, reference, binary, rate, device }) {
   if (device && !navigator.userAgent.includes('Android')) throw Error('Expected Android Chrome');
-  const { micResampler, captureAudio, referenceAudio, useRustFilter } = await import(adapter);
+  const { micResampler, captureAudio, referenceAudio, useRustFilter, SpeechGate, HARD_CUT } = await import(adapter);
   const { resampler } = await import(reference);
   const module = await WebAssembly.compile(Uint8Array.from(atob(binary), (c) => c.charCodeAt(0)));
   const input = Float32Array.from({ length: rate / 10 }, (_, i) => 0.4 * Math.sin(i * 0.1) + 0.05 * Math.sin(i * 2.4));
@@ -19,6 +19,7 @@ async function prepare({ adapter, reference, binary, rate, device }) {
   function pipeline(variant) {
     const selected = variant === 'candidate';
     const audio = selected ? captureAudio(module) : referenceAudio;
+    const gate = new SpeechGate();
     const frames = [];
     let frame = new Float32Array(1600);
     let used = 0;
@@ -27,8 +28,8 @@ async function prepare({ adapter, reference, binary, rate, device }) {
       frame[used++] = value;
       if (used !== frame.length) return;
       frames.push(frame);
-      const decision = audio.segment(frame, frames.length > 1, 0, frames.length);
-      if (decision !== (frames.length === 80 ? -2 : 0)) throw Error('Unexpected speech decision');
+      const decision = audio.segment(frame, frames.length > 1, 0, frames.length, gate);
+      if (decision !== (frames.length === 80 ? HARD_CUT : 0)) throw Error('Unexpected speech decision');
       if (frames.length === 80) {
         bytes = new Uint8Array(audio.pcm16(frames, 128000));
         frames.length = 0;

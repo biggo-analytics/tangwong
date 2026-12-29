@@ -195,32 +195,20 @@ pub extern "C" fn audio_clear() -> u32 {
     1
 }
 
-// Return the new quiet-frame count, -1 to retain only pre-roll, -2 to flush.
-// The host owns wall time, mute checks, queue limits and the actual samples.
+// Adaptive thresholds and the history of each microphone live in the page.
+// Only this frame's level leaves the kernel, never a reference to its samples.
 #[no_mangle]
-pub extern "C" fn audio_segment(n: usize, active: u32, quiet: u32, frames: u32) -> i32 {
-    if n > FRAME || active > 1 || quiet > 5 || !(1..=80).contains(&frames) {
-        return -3;
+pub extern "C" fn audio_rms(n: usize) -> f64 {
+    if n == 0 || n > FRAME {
+        return 0.0;
     }
-    let threshold: f64 = if active == 1 { 0.004 } else { 0.008 };
     let energy = INPUT.with_borrow(|b| {
         b[..n]
             .iter()
             .map(|&v| f64::from(v) * f64::from(v))
             .sum::<f64>()
     });
-    let next = if energy > n as f64 * (threshold * threshold) {
-        0
-    } else if active == 0 {
-        return -1;
-    } else {
-        quiet + 1
-    };
-    if next >= 6 || frames >= 80 {
-        -2
-    } else {
-        next as i32
-    }
+    (energy / n as f64).sqrt()
 }
 
 #[no_mangle]
@@ -296,15 +284,14 @@ mod tests {
     }
 
     #[test]
-    fn segment_and_encode_boundaries() {
-        INPUT.with_borrow_mut(|b| b.fill(0.005));
-        assert_eq!(audio_segment(FRAME + 1, 0, 0, 1), -3);
-        assert_eq!(audio_segment(FRAME, 0, 0, 1), -1);
-        assert_eq!(audio_segment(FRAME, 1, 5, 79), 0);
-        assert_eq!(audio_segment(FRAME, 1, 0, 80), -2);
-        INPUT.with_borrow_mut(|b| b.fill(0.0));
-        assert_eq!(audio_segment(FRAME, 1, 4, 79), 5);
-        assert_eq!(audio_segment(FRAME, 1, 5, 79), -2);
+    fn level_and_encode_boundaries() {
+        INPUT.with_borrow_mut(|b| b.fill(-0.125));
+        assert_eq!(audio_rms(0), 0.0);
+        assert_eq!(audio_rms(FRAME + 1), 0.0);
+        assert_eq!(audio_rms(FRAME), 0.125);
+        INPUT.with_borrow_mut(|b| b[0] = 0.0);
+        assert_eq!(audio_rms(1), 0.0);
+        assert_eq!(audio_rms(2), (0.125_f64.powi(2) / 2.0).sqrt());
         INPUT.with_borrow_mut(|b| {
             b[..6].copy_from_slice(&[
                 -2.0,

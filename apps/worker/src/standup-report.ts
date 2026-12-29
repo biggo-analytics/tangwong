@@ -10,7 +10,7 @@ import {
   type WorkItem,
 } from '@tangwong/meeting';
 import { clipsInRound, type Highlight, highlightGroups, type RoundNote, reportRound } from './reports-rust';
-import { assist, type Selection } from './standup-ai';
+import { type Assistance, assist, type Selection } from './standup-ai';
 
 const date = (day: string) => `${thaiDay(day)} ${day.slice(0, 4)}`;
 const morning = (at: number) => bangkokClock(at) < '12:00';
@@ -92,10 +92,10 @@ function excerpt(text: string, focus: number) {
 }
 
 /** Filter and deduplicate text independently for each speaker before numeric ranking. */
-function candidates(speech: MeetChat[]) {
+function candidates(speech: MeetChat[], adjacentOnly = false) {
   if (!speech.length) return [];
   const seen = new Set<string>();
-  const choices: Highlight[] = [];
+  const choices: (Highlight & { id: number })[] = [];
   for (const clip of speech) {
     const text = plain(clip.text);
     const key = text
@@ -103,11 +103,15 @@ function candidates(speech: MeetChat[]) {
       .toLowerCase()
       .replace(/\s+|[.,!…]+$/gu, '')
       .replace(/(?:ครับผม|ครับ|ค่ะ|คะ)$/u, '');
+    const last = choices.at(-1);
+    if (adjacentOnly && last && clip.at - last.at > 15_000) seen.clear();
     if (seen.has(key) || /^(?:ได้|ใช่|ลองไมค์|ทดสอบไมค์|hi|yes|yeah|thankyou)$/u.test(key)) continue;
     if (!/[\p{L}\p{N}]/u.test(key.replace(fillers, ''))) continue;
+    // For AI, a repeated fragment like "เสร็จแล้ว" may finish a different sentence.
+    if (adjacentOnly) seen.clear();
     seen.add(key);
-    const topic = topics.findIndex((pattern) => pattern.test(text));
-    choices.push({ at: clip.at, text, topic });
+    const topic = adjacentOnly ? -1 : topics.findIndex((pattern) => pattern.test(text));
+    choices.push({ id: clip.id, at: clip.at, text, topic });
   }
   return choices;
 }
@@ -124,17 +128,71 @@ function grouped(speech: MeetChat[]) {
 
 /** Only call for an explicit preview. The service receives no display names or account identifiers. */
 export function assistDraft(service: Pick<Fetcher, 'fetch'> | undefined, speech: MeetChat[]) {
-  const rows = Array.from(grouped(speech), ([uid, clips]) => candidates(clips).map((clip) => ({ uid, ...clip })));
-  return assist(service, rows.flat());
+  const rows = Array.from(grouped(speech), ([uid, clips]) =>
+    candidates(clips, true).map(({ id, ...clip }) => ({ uid, ids: [id], ...clip })),
+  );
+  return assist(service, rows.flat(), speech.length);
 }
 
 const labels = {
-  work: 'สิ่งที่พูดถึง',
-  done: 'แจ้งว่าทำสำเร็จ',
+  done: 'ทำแล้ว',
+  work: 'ความคืบหน้า',
   pending: 'งานค้างหรือปัญหา',
-  next: 'แผนต่อไป',
+  next: 'ทำต่อ',
   help: 'ขอความช่วยเหลือ',
+  important: 'ประเด็นสำคัญ',
 };
+
+/** Private evidence accompanies the original draft only. Raw clips never enter the Slack body. */
+export function reviewEvidence(speech: MeetChat[], assistance: Assistance) {
+  const rows = new Map(speech.map((row) => [row.id, row]));
+  return Array.from(assistance.points, ([uid, points]) =>
+    points.flatMap((point) => {
+      const sources = point.clips.flatMap((id) => {
+        const row = rows.get(id);
+        if (!row || row.uid !== uid) return [];
+        const corrections = assistance.corrections?.get(id);
+        return [{ at: row.at, text: row.text, ...(corrections?.length && { corrections }) }];
+      });
+      if (!sources.length || sources.length !== point.clips.length) return [];
+      return [{ name: rows.get(point.clips[0]!)!.name, label: labels[point.kind], text: point.text, sources }];
+    }),
+  ).flat();
+}
+
+// A compact team view assembled from verified bullets. Keep attribution, one
+// example per category, and the full list of tasks under each person's name.
+function teamLines(points: Selection, people: Map<string, PersonReport>) {
+  if (points.size < 3) return [];
+  const lines: string[] = [];
+  for (const kind of ['help', 'pending', 'important', 'done', 'next'] as const) {
+    for (const [uid, row] of people) {
+      const point = points.get(uid)?.find((p) => p.kind === kind);
+      if (!point) continue;
+      lines.push(`• ${labels[kind]} · ${plain(row.name)} — ${point.text}`);
+      break;
+    }
+  }
+  return lines.length ? ['', 'ภาพรวมทีม · ประเด็นเด่น', ...lines] : [];
+}
+
+// Keep each task's status, blocker and next step together. Repeat the task
+// title only when the subject changes.
+function recapLines(evidence: NonNullable<ReturnType<Selection['get']>>) {
+  const topics = new Map<string, string[]>();
+  for (const [kind, label] of Object.entries(labels)) {
+    for (const point of evidence) {
+      if (point.kind !== kind) continue;
+      const split = point.text.indexOf(' — ');
+      const title = split > 0 ? point.text.slice(0, split) : '';
+      const group = topics.get(title) ?? [];
+      const detail = title && group.length ? point.text.slice(split + 3) : point.text;
+      group.push(`• ${label} · ${detail}`);
+      topics.set(title, group);
+    }
+  }
+  return Array.from(topics.values()).flat();
+}
 
 function highlights(picked: Highlight[]) {
   return picked.map(
@@ -150,6 +208,7 @@ export function standupDraft(
   items: WorkItem[],
   speech: MeetChat[],
   points?: Selection,
+  followup?: Map<string, string[]>,
 ) {
   const { day, startedAt, endedAt } = summary;
   const evening = !morning(startedAt);
@@ -162,7 +221,7 @@ export function standupDraft(
     lines.push(`ปิดแล้ว ${count} งาน · ยังไม่ปิด ${items.length - count} งาน`);
   }
 
-  if (points?.size) lines.push('AI คัดประเด็นจากเสียง · ตรวจคำพูดกับผู้พูดอีกครั้ง สถานะปิดงานอ้างอิงจากรายการงาน');
+  if (points?.size) lines.push('AI สรุปจากคำพูดในที่ประชุม');
 
   // Preserve turn order. Include people who wrote an update or own work even if they missed the meeting.
   const people = new Map<string, PersonReport>();
@@ -180,28 +239,24 @@ export function standupDraft(
   for (const blocker of summary.blockers) person(blocker).blocker = blocker.text;
   for (const item of items) person(item.owner).items.push(item);
 
+  if (points) lines.push(...teamLines(points, people));
+  const unresolvedSpeakers: string[] = [];
   let speakers = 0;
   let clips = 0;
-  const selected = highlightGroups(Array.from(people.values(), (row) => candidates(row.speech)));
+  const selected = points ? [] : highlightGroups(Array.from(people.values(), (row) => candidates(row.speech)));
   let index = 0;
   for (const [uid, row] of people) {
     const u = row.note?.latest;
-    const picked = selected[index++]!;
-    const evidence = points?.get(uid);
-    const quotes = evidence
-      ? [...evidence]
-          .sort((a, b) => a.at - b.at)
-          .map(
-            ({ at, text, kind, focus }) =>
-              `  ${labels[kind]} · จากเสียง ${bangkokClock(at)} น. · ${excerpt(text, focus ?? 0)}`,
-          )
-      : highlights(picked);
-    if (!u && !row.blocker && !row.items.length && !quotes.length) continue;
+    const evidence = points?.get(uid) ?? [];
+    if (points && !evidence.length && candidates(row.speech).length) unresolvedSpeakers.push(plain(row.name));
+    const quotes = points ? recapLines(evidence) : highlights(selected[index++]!);
+    const changes = followup?.get(uid) ?? [];
+    if (!u && !row.blocker && !row.items.length && !quotes.length && !changes.length) continue;
     if (lines.length) lines.push('');
     lines.push(plain(row.name));
     if (quotes.length) {
       speakers++;
-      clips += evidence ? new Set(evidence.map((p) => p.clip)).size : quotes.length;
+      clips += points ? new Set(evidence.flatMap((p) => p.clips)).size : quotes.length;
       if (!points) lines.push(...quotes);
     }
     if (u) {
@@ -215,12 +270,10 @@ export function standupDraft(
       if (u.blockers) lines.push(`  ${stale ? 'ปัญหาที่แจ้งช่วงเช้า' : 'ติดอยู่'} · ${plain(u.blockers)}`);
     } else if (row.blocker) lines.push(`ปัญหาที่แจ้งไว้ · ${plain(row.blocker)}`);
     for (const item of row.items) lines.push(...taskLines(item, summary, evening, confirmed.has(item)));
-    if (points && quotes.length) {
-      lines.push(...quotes);
-      if (!row.items.length) lines.push('  ผลที่แจ้งด้วยเสียงยังไม่ได้ตรวจยืนยัน');
-    }
+    lines.push(...changes);
+    if (points) lines.push(...quotes);
   }
-  return { header, text: lines.join('\n'), speakers, clips };
+  return { header, text: lines.join('\n'), speakers, clips, ...(unresolvedSpeakers.length && { unresolvedSpeakers }) };
 }
 
 /** A general meeting has no Daily roster. Only include tasks created within the selected window.

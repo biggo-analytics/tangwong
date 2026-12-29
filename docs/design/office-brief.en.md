@@ -80,7 +80,7 @@ After setting a due date, optionally set **เวลาส่ง (ไทย)**, 
 In a Slack-linked room, only the person who selected **เริ่ม Daily standup** can review and send that round’s summary. When anyone ends the round or skips the final turn, the summary waits for review. Nothing goes to Slack yet. Rounds starting before noon in Bangkok are labeled morning, and those starting at noon or later are labeled evening.
 
 1. In the same room, open a round awaiting review and select **ตรวจสรุปก่อนส่ง Slack**. Only you can see this draft.
-2. Check names and wording against **บทถอดเสียงรอบนี้**. The draft uses keywords to select up to three transcript excerpts per speaker from that round. Context may be missing and a microphone may pick up another speaker. If a transcript arrives late or the source changes, choose **โหลดร่างใหม่** and review again.
+2. Check names and wording against **บทถอดเสียงรอบนี้**. The first draft uses keywords to select up to three excerpts per speaker. For a bulleted recap by person, choose **ให้ AI ช่วยร่าง**. Check whether a microphone picked up another speaker. If a transcript arrives late or the source changes, choose **โหลดร่างใหม่** and review again.
 3. Correct the text, remove private details or write a summary if the draft is empty. People outside the house may see the Slack channel. You can close without sending. Edits are not saved for later.
 4. Choose **ส่งไป Slack → ยืนยันส่งไป Slack**. The configured channel receives the round header with its date and times and the text you confirmed. Check delivery on the round card.
 
@@ -96,9 +96,17 @@ Review and edit before selecting **คัดลอกสรุป**. Only the ho
 
 ### Request AI assistance
 
-Both reviews start with saved information and keyword selection. Selecting **ให้ AI ช่วยร่าง** sends a selection of transcript clips from that room and time window to the TangWong inference service. The request uses temporary speaker numbers and omits account details and Slack destinations. Spoken words may themselves contain private information.
+Both reviews start with saved information and keyword selection. Selecting **ให้ AI ช่วยร่าง** sends substantive transcript clips in batches from that room and time window to the TangWong inference service. The request uses temporary speaker numbers and omits account details and Slack destinations. Spoken words may themselves contain private information.
 
-Each draft considers the first 3,000 clips at most. The Worker samples across speakers, sending up to 96 clips and 12,000 UTF-16 code units in total. It checks each AI selection against the original clip and adds the microphone owner's name and time. Labels distinguish work, reported results, open issues, next steps and requests for help. If the service is unavailable, review the keyword draft. Check partial results against the transcript. A spoken claim never closes a task.
+Pathumma runs on the transcription VM and groups Thai bullet points by microphone owner and task, retaining causes, impact, dependencies and deadlines when stated. The recap covers progress, reported results, open issues, next steps, requests for help and other important points. For example, if someone fixed the search page but still needs a file to test it, check that the recap distinguishes the completed fix from the pending test. A spoken claim never closes a task.
+
+Keyword selection covers the first 3,000 clips. AI can read up to 12,000 clips, skip acknowledgments and adjacent echoes, combine consecutive fragments from the same microphone and process batches of up to 48 passages or 8,000 UTF-16 code units. Check the processed count and partial warning if limits are reached, a batch fails or the 105-second deadline expires. Full input coverage does not guarantee that every task is represented.
+
+Open **ตรวจคำพูดต้นฉบับ** and expand a point to see Thai capture times, original words and dictionary edits. Evidence refers to the original generated draft and stays out of clipboard copies and Slack. With at least three speakers summarized, the report highlights team issues above individual details.
+
+Daily compares retained forms and work events from the same room against the previous Bangkok day end and the last completed morning round, falling back to just before noon. It checks up to 100 tasks with open work first, skipping gaps and owner changes. A missing form or task report does not establish that a task is unfinished.
+
+Names of speakers with substantive clips but no usable AI points appear outside the editor for review. The list is excluded from Slack. If AI is unavailable or finds no usable points, only saved information such as updates and tasks remains. You can write your own summary or choose **โหลดร่างใหม่** to return to the keyword draft. Copy any edits you want to keep before reloading.
 
 ### Operator setup
 

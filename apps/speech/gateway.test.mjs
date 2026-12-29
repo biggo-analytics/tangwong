@@ -16,6 +16,8 @@ function request(path, body, headers) {
 }
 const audio = (body = pcm, extra) => request('/transcribe', body, { ...headers, ...extra });
 const summary = (clips = [clip]) => request('/summarize', JSON.stringify({ clips }), json);
+const recap = (clips = [clip], extra) =>
+  request('/summarize', JSON.stringify({ format: 'recap', clips, ...extra }), json);
 
 function environment(overrides) {
   const cpu = [];
@@ -201,6 +203,65 @@ test('summary forwards only ordinal clips, strips extra fields, and returns only
   assert.equal(cpu.length, 0);
 });
 
+test('recap forwards only ordinal clips and returns bounded paraphrases with same-speaker references', async () => {
+  const { cpu, env } = environment();
+  const clips = [clip, { ...clip, id: 2, speaker: 2 }, { ...clip, id: 3, text: 'เหลือทดสอบระบบครับ' }];
+  const item = { clips: [1, 3], kind: 'important', text: 'แก้งานแล้ว เหลือทดสอบระบบ' };
+  let sent;
+  const route = gateway((_url, opts) => {
+    sent = JSON.parse(opts.body);
+    return reply({ recap: [{ ...item, speaker: 2, name: 'private' }], partial: true, prompt: 'private' });
+  });
+  const response = await route(
+    recap(
+      clips.map((c) => ({ ...c, uid: 'private' })),
+      { room: 'private' },
+    ),
+    env,
+  );
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(sent, { clips, format: 'recap' });
+  assert.deepEqual(await response.json(), { recap: [item], partial: true });
+  assert.equal((await route(summary(clips), env)).status, 503);
+  const full = Array.from({ length: 6 }, (_, i) => ({ ...clip, id: i + 1 }));
+  const max = { clips: full.map((c) => c.id), kind: 'work', text: `${'ก'.repeat(178)}🦊` };
+  for (const rows of [[], Array(48).fill(max)]) {
+    const result = { recap: rows, partial: false };
+    const res = await gateway(() => reply(result))(recap(full), env);
+    assert.deepEqual(await res.json(), result);
+  }
+  assert.equal(cpu.length, 0);
+});
+
+test('recap rejects legacy responses, bad references, controls and malformed or oversized points', async () => {
+  const { cpu, env } = environment();
+  const clips = Array.from({ length: 8 }, (_, i) => ({ ...clip, id: i + 1, speaker: i === 7 ? 2 : 1 }));
+  const good = { clips: [1], kind: 'next', text: 'ทดสอบระบบ' };
+  for (const result of [
+    { points: [point] },
+    { recap: [good] },
+    { recap: [], partial: 'true' },
+    { recap: {}, partial: false },
+    { recap: Array(49).fill(good), partial: false },
+    ...[
+      null,
+      { ...good, kind: 'unknown' },
+      ...[null, [], [1, 1], [0], [-1], [9], [2.5], ['1'], [1, 8], [1, 2, 3, 4, 5, 6, 7]].map((refs) => ({
+        ...good,
+        clips: refs,
+      })),
+      ...[{}, '', '   ', `${'ก'.repeat(179)}🦊`, 'งาน\nชื่อ', 'งาน\t', 'งาน\u2028', 'งาน\u202e', 'งาน\ud800'].map(
+        (text) => ({ ...good, text }),
+      ),
+    ].map((item) => ({ recap: [good, item], partial: false })),
+  ]) {
+    const response = await gateway(() => reply(result))(recap(clips), env);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { ok: false });
+  }
+  assert.equal(cpu.length, 0);
+});
+
 test('summary validates ordinal fields, UTF-8, actual and declared size before model calls', async () => {
   let calls = 0;
   const route = gateway(() => {
@@ -221,6 +282,8 @@ test('summary validates ordinal fields, UTF-8, actual and declared size before m
     request('/summarize', chunks(bytes, new Uint8Array(65536 - bytes.length + 1).fill(32)), json),
     request('/summarize', new Uint8Array(bytes).fill(255, bytes.length - 5, bytes.length - 4), json),
     request('/summarize', '{}', json),
+    recap([clip], { format: 'unknown' }),
+    recap([clip, clip]),
     summary([]),
     summary([clip, clip]),
     summary([{ ...clip, speaker: 0 }]),
@@ -290,4 +353,33 @@ test('independent admission limits before reading, Paxa overflow and slot recove
   busy = false;
   assert.deepEqual(await (await route(audio(), env)).json(), { text: 'ok' });
   assert.deepEqual(await (await route(summary(), env)).json(), { points: [] });
+});
+
+test('recap spelling notes reference literal source words and drop untrusted metadata', async () => {
+  const { env } = environment();
+  const edit = { clip: 1, alias: 'เอพีไอ', term: 'API' };
+  const clips = [{ ...clip, text: 'เรียกเอพีไอไม่ได้' }];
+  const call = (edits) => gateway(() => reply({ recap: [], partial: false, edits }))(recap(clips), env);
+  const valid = await call([{ ...edit, uid: 'private' }]);
+  assert.deepEqual(await valid.json(), { recap: [], partial: false, edits: [edit] });
+  for (const edits of [
+    null,
+    {},
+    [null],
+    Array(97).fill(edit),
+    [{ ...edit, clip: 2 }],
+    [{ ...edit, alias: 'อื่น' }],
+    [{ ...edit, term: 'x\ny' }],
+  ]) {
+    assert.equal((await call(edits)).status, 503);
+  }
+});
+
+test('recap never cites a passage excluded by the VM', async () => {
+  const { env } = environment();
+  const call = (skipped, items = []) =>
+    gateway(() => reply({ recap: items, partial: true, skipped }))(recap([clip]), env);
+  assert.deepEqual(await (await call([1])).json(), { partial: true, skipped: [1], recap: [] });
+  for (const skipped of [0, [0], [2], [1, 1], ['1']]) assert.equal((await call(skipped)).status, 503);
+  assert.equal((await call([1], [{ clips: [1], kind: 'work', text: 'ตรวจระบบ' }])).status, 503);
 });

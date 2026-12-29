@@ -57,7 +57,7 @@ fetch "$offline/pruksa_v3_offline.nemo" pruksa_v3_offline.nemo 003e807a83f658013
 fetch "$stream/pruksa_v3_stream_560ms.nemo" pruksa_v3_stream_560ms.nemo 63952899ff045cf921271787ce5f0f07bb34a01a835ec77fe85113f8553d0fed
 
 install -m 0644 engine.py server.py benchmark.py "$asr/"
-install -m 0644 gateway.py summary.py provision_gateway.py "$gateway/"
+install -m 0644 gateway.py summary.py ../../packages/meeting/vocabulary.json provision_gateway.py "$gateway/"
 python3 -I "$gateway/provision_gateway.py"
 install -m 0644 tangwong-asr.service tangwong-gateway.service /etc/systemd/system/
 systemctl daemon-reload

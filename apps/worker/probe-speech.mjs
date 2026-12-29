@@ -20,9 +20,9 @@ for (let i = 0; i < 16000; i++) samples.setInt16(2 * i, 1000 * Math.sin(i / 16),
 // The baseline release gate works even when the optional GPU gateway is disabled.
 const verifyGPU = process.env.SPEECH_PROBE_GPU === '1';
 const expected = [
-  { kind: 'done', text: 'วันนี้ทำระบบประชุมเสร็จแล้ว' },
-  { kind: 'next', text: 'พรุ่งนี้จะทดสอบอีกครั้ง' },
-  { kind: 'help', text: 'ต้องการคนช่วยตรวจเอกสาร' },
+  { kind: 'done', text: 'วันนี้ทำระบบประชุมเสร็จแล้ว', topic: 'ประชุม' },
+  { kind: 'next', text: 'พรุ่งนี้จะทดสอบอีกครั้ง', topic: 'ทดสอบ' },
+  { kind: 'help', text: 'ต้องการคนช่วยตรวจเอกสาร', topic: 'เอกสาร' },
 ];
 
 async function recognize(speech, gpu) {
@@ -38,14 +38,17 @@ async function summarize(speech) {
   const res = await speech.fetch('https://speech.internal/summarize', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ clips: [{ id: 1, speaker: 1, text }] }),
+    body: JSON.stringify({ format: 'recap', clips: [{ id: 1, speaker: 1, text }] }),
   });
   if (!res.ok) return false;
-  const { points } = await res.json();
+  const { recap: points, partial } = await res.json();
   return (
+    !partial &&
     Array.isArray(points) &&
     points.length === expected.length &&
-    expected.every((e) => points.some((p) => p.clip === 1 && p.kind === e.kind && p.text === e.text))
+    expected.every((e) =>
+      points.some((p) => p.clips.length === 1 && p.clips[0] === 1 && p.kind === e.kind && p.text.includes(e.topic)),
+    )
   );
 }
 
