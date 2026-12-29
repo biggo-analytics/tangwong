@@ -1,8 +1,10 @@
 import { EMPTY_LAYOUT, type Layout, legacySet, PLANS, planLand, planRoom, TILE } from '@tangwong/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as A from '../src/art/art.js';
-import { DECOR, DECOR_BY_ID, decorFacing, decorPic } from '../src/art/decor';
+import { DECOR, DECOR_BY_ID, decorFacing, decorPic, decorSize } from '../src/art/decor';
 import { type DoorState, OPEN_LAST } from '../src/world/auto-door';
+import type { PlacedDecor } from '../src/world/engine';
+import { OfficeCamera, pickOffice } from '../src/world/office-camera';
 import { Geometry, SINK } from '../src/world/office-mesh';
 import { buildOffice, drawOfficeDoors, floorLook, freeRuns, runsOf, WALL, wallSinks } from '../src/world/office-model';
 import { seatPose } from '../src/world/seat';
@@ -25,7 +27,7 @@ function house(plan: (typeof PLANS)[number]) {
     doors: rooms.flatMap((r) => r.doors).map(numbered),
     walls: rooms.flatMap((r) => r.walls).map(numbered),
   };
-  const decor = [...legacySet(map).all, ...rooms.flatMap((r) => r.pieces)].map(numbered);
+  const decor: PlacedDecor[] = [...legacySet(map).all, ...rooms.flatMap((r) => r.pieces)].map(numbered);
   return { layout, decor };
 }
 
@@ -39,15 +41,29 @@ describe('Office geometry', () => {
       // every piece can be picked, and a chair is where the person on it sits
       const picks = new Map(scene.picks.map((p) => [p.id, p]));
       expect(picks.size).toBe(decor.length);
-      let beside = 0;
+      // … where it is: what is built after a piece (walls, gardens, the country around) is not part of it
+      const stray = decor.filter((d) => {
+        const { w, h } = decorSize(DECOR_BY_ID.get(d.item)!, d.turn, d.w, d.h);
+        const { min, max } = picks.get(d.id)!;
+        return Math.max(d.x - min[0], max[0] - d.x - w, d.y - h - min[1], max[1] - d.y) > 24;
+      });
+      expect(stray.map((d) => d.item)).toEqual([]);
+      const camera = new OfficeCamera();
+      const sinks = wallSinks(camera.yaw);
+      let beside = 0,
+        missed = 0;
       for (const chair of decor.filter((d) => d.item.startsWith('office-chair'))) {
         const item = DECOR_BY_ID.get(chair.item)!;
         const seat = seatPose(chair, decorPic(item, chair.turn), decorFacing(item, chair.turn ?? 0, !!chair.flip));
         const { min, max } = picks.get(chair.id)!;
         const under = min[0] < seat.x && max[0] > seat.x && min[1] < seat.y && max[1] > seat.y;
         if (!under || max[2] < 7 || max[2] > 24) beside++;
+        // and someone in front of it who clicks on the seat gets that chair
+        const frame = camera.frame(seat.x, seat.y, 1280, 720);
+        const at = frame.project(seat.x, seat.y, 7)!;
+        if (pickOffice(frame, frame.floor(at.x, at.y)!, scene.picks, sinks) !== chair.id) missed++;
       }
-      expect(beside).toBe(0);
+      expect({ beside, missed }).toEqual({ beside: 0, missed: 0 });
       // light inside the house, and nothing of the house outside its bounds
       expect(pools.length).toBeGreaterThan(0);
       for (const p of pools) {

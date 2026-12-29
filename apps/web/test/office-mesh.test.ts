@@ -133,6 +133,10 @@ describe('the shapes of the 3D office', () => {
     expect(id).toBe(700);
     [14000 - 5, -3, 0].forEach((v, k) => void expect(min[k]).toBeCloseTo(v));
     [14000 + 5, 3, 4].forEach((v, k) => void expect(max[k]).toBeCloseTo(v));
+    // what comes after the last piece belongs to the house, not to that piece
+    m.pieceEnd();
+    m.at().box(0, 5000, 0, 9000, 40, 60, grey);
+    expect(m.picks[1199]!.max[1]).toBeCloseTo(3);
     m.reset();
     expect([m.count, m.triangles, m.picks.length, m.arrays.clear.length]).toEqual([0, 0, 0, 0]);
   });
@@ -143,6 +147,13 @@ describe('the shapes of the 3D office', () => {
     m.on('w', true).front(0, 0, 0, 4, 4, grey);
     m.on().front(0, 0, 0, 4, 4, grey);
     expect([0, 4, 8].map((i) => m.arrays.bytes[i * STRIDE + 15])).toEqual([SINK.w, SINK.w + 6, 0]);
+    // and the pointer learns what a piece hangs on
+    m.piece(1);
+    m.on('n', true).front(0, 0, 0, 4, 4, grey);
+    m.on();
+    m.piece(2);
+    m.front(0, 0, 0, 4, 4, grey);
+    expect(m.picks.map((p) => p.wall)).toEqual([SINK.n + 6, undefined]);
   });
 });
 

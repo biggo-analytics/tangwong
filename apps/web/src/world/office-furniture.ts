@@ -387,6 +387,7 @@ export function furnish(
     place(spot);
     m.at().on();
   }
+  m.pieceEnd();
 
   /** The room (or the first house's floor) a point stands in, as the edges of its floor. */
   function roomOf(x: number, y: number) {
