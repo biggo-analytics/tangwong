@@ -47,6 +47,17 @@ describe('api requests', () => {
     await expect(api.uploadTaskFile('h', 3, body, file.name)).rejects.toMatchObject({ code: 'invalid_response' });
   });
 
+  it('makes a board of a file that the page has read, and knows where a board is saved from', async () => {
+    const file = { name: 'เว็บ', from: 'trello', lists: [{ name: 'ไอเดีย' }], cards: [] };
+    f.answer(json({ board: 12 }, 201), json({ board: 'x' }, 201));
+    expect(await api.importBoard('h', JSON.stringify(file))).toBe(12);
+    // raw bytes: a JSON call may not be this long
+    expect(f.calls[0]).toMatchObject({ method: 'POST', url: '/api/houses/h/task-files?import', body: file });
+    expect(f.calls[0]!.init.headers).toEqual({ 'Content-Type': 'application/octet-stream' });
+    await expect(api.importBoard('h', '{}')).rejects.toMatchObject({ code: 'invalid_response' });
+    expect(api.boardExportUrl('h', 12, 'csv')).toBe('/api/houses/h/tasks/boards/12/export?format=csv');
+  });
+
   it('sends GETs without a body and other methods as JSON, with the session cookie', async () => {
     f.answer(json({ me: null }), json({ me: { id: 'u1' } }), json({ house: { id: 'h' } }));
     expect(await api.me()).toBeNull();
