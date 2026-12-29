@@ -480,6 +480,36 @@ it('forgets a person, a room and a board, and stops acting for somebody who no l
   expect(await sql(m.id, 'SELECT 1 FROM meet_links')).toEqual([]);
 });
 
+it('leaves the whole plan to a person when a change by itself fails half way', async () => {
+  const m = await meeting();
+  await m.link(0, 'auto');
+  await talk(m);
+  const boards = (o: SpaceDO) =>
+    (
+      o as unknown as { tasks(): { log?: (board: number, card: number | null, by: string, kind: string) => void } }
+    ).tasks();
+  await runInDurableObject(house(m.id), (o: SpaceDO) => {
+    const t = boards(o);
+    const log = t.log!;
+    // the third line makes a card; the first two are on the board by then
+    t.log = (board, card, by, kind, ...more: unknown[]) => {
+      if (kind === 'card.add') throw new Error('half way');
+      Reflect.apply(log, t, [board, card, by, kind, ...more]);
+    };
+  });
+  await m.run();
+  const plan = await m.settled();
+  expect(plan.items.map((i) => i.state)).toEqual(['open', 'open', 'open', 'open']);
+  expect((await m.info(0)).plans[0]).toMatchObject({ state: 'ready', on: 0, open: 4 });
+  expect((await rows(m.id, m.login.id)).done).toBe(0);
+  expect(await comments(m.id, m.mail.id)).toEqual([]);
+  await runInDurableObject(house(m.id), (o: SpaceDO) => void delete boards(o).log);
+  const chosen = plan.items.filter((i) => i.sure).map((i) => ({ n: i.n, on: true }));
+  expect((await m.ask(0, { action: 'apply', plan: plan.id, items: chosen })).status).toBe(200);
+  expect((await rows(m.id, m.login.id)).done).toBe(1);
+  expect(await comments(m.id, m.mail.id)).toHaveLength(1);
+});
+
 it('a new link reads the meeting that is going on, not an older one', async () => {
   const m = await meeting();
   const at = Date.now();

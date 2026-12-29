@@ -178,8 +178,9 @@ function when(
     cited.map((c) => c.text),
     today,
   );
-  const meant = thaiDue(p.due, today)?.day;
-  const day = named.find((d) => d.day === meant);
+  const meant = thaiDue(p.due, today);
+  // a loose phrase ("กลางอาทิตย์") does not choose between days that were named plainly
+  const day = named.find((d) => d.day === meant?.day && d.rough === meant.rough);
   if (day) return { ...day, maybe: false };
   return named.length === 1 ? { ...named[0]!, maybe: false, guess: true } : 'unread';
 }

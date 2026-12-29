@@ -418,13 +418,19 @@ export class MeetPlans {
       .exec<LinkRow>('SELECT * FROM meet_links WHERE room = ? AND board = ?', p.room, p.board)
       .toArray()[0];
     const b = this.h.boards().board(p.board);
-    let on = 0;
     if (p.mode === 'auto' && l && b && this.modeOf(l, b) === 'auto') {
       const sure = items.filter((i) => !i.why.length).map((i): MeetChoice => ({ n: i.n, on: true }));
-      if (sure.length && typeof this.apply(now, sure, '') !== 'string') on = sure.length;
+      try {
+        if (sure.length) this.apply(now, sure, '');
+      } catch {
+        // the board is as it was: the whole plan waits for a person, who hears of it below
+        console.error(JSON.stringify({ msg: 'meet_plan_apply_failed' }));
+      }
     }
     const after = this.row(p.id)!;
-    const open = parse<Item[]>(after.items, []).filter((i) => i.state === 'open').length;
+    const lines = parse<Item[]>(after.items, []);
+    const open = lines.filter((i) => i.state === 'open').length;
+    const on = lines.filter((i) => i.state === 'on').length;
     this.changed(after);
     if (!items.length) return;
     // whoever linked the room, and the people of the meeting who run the board

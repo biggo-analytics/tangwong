@@ -56,7 +56,8 @@ Nothing of that is trusted (`meet-plan-check.ts`, `meet-plan-words.ts`, `meet-pl
   with rules, not with the model.
 - The model returns the words for a date as they were spoken. A deterministic parser turns them into a day, and looks in the
   passage itself when they are not there. The day something starts is not the day it is due, and a day that was only
-  mentioned does not replace the card's own without a person.
+  mentioned does not replace the card's own without a person. Loose words ("the middle of next week") give a fair guess
+  that a person looks at, and never choose between days that were named.
 - Work that already has a card becomes a change of that card. Two lines about one thing are put together.
 
 A line that passes every rule is **certain**. Any other keeps its reasons, and the page shows them. The rules were tuned
@@ -80,7 +81,8 @@ the clips, not their text: the quotes come from the transcript when somebody loo
 only the assistant's own sentence, who said it and when.
 
 Plans are deleted after 30 days. Leaving the house removes a person from the lines that gave them work. **Forget me**
-removes every line by or about them and the assistant's comments that carry their words (`meet_said`). Deleting the room or
+removes every line they said and those that give them work or take it from them, with the assistant's comments that carry
+their words (`meet_said`). A sentence about somebody else's work that only mentions their name stays. Deleting the room or
 the board deletes its links and plans.
 
 ### HTTP for the plan, the socket for the news
