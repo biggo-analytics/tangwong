@@ -40,7 +40,7 @@ describe('the pace of the first frames', () => {
   it('keeps a level that is fast enough, however slow the very first frame was', () => {
     const pace = new Pace(2);
     expect(pace.timing).toBe(true);
-    expect(frames(pace, [900, 40, 22, 9, 14])).toEqual([false, false, false, false, false]);
+    expect(frames(pace, [900, 40, 22, 6, 9])).toEqual([false, false, false, false, false]);
     expect(pace.quality).toBe(2);
     expect(pace.timing).toBe(false);
   });

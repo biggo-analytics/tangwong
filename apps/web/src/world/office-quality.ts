@@ -35,8 +35,11 @@ export const LEVELS = [
   { most: 3_200_000, pixels: 1_800_000, map: 2048, shade: 2048, open: 1024, taps: 24, people: true, detail: 2 },
 ] as const;
 
-/** Longest time (ms) a frame may take on each level before the next lighter one takes over. */
-const LIMIT = [Number.POSITIVE_INFINITY, 24, 15];
+/**
+ * Longest time (ms) a frame may take on each level before the next lighter one takes over. The heaviest may use half of what a
+ * screen gives a frame, so that a weak graphics card is not kept busy all the time for a little more detail.
+ */
+const LIMIT = [Number.POSITIVE_INFINITY, 16, 8];
 const TIMED = 5;
 /** A first frame may take this long (ms) for the shaders and the uploads; beyond it there is no graphics card behind it. */
 const START = 2500;
