@@ -1,0 +1,90 @@
+/* The window that makes a board: ready-made boards to start from. Loaded with NewBoard.tsx. */
+.tk-newb {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.tk-kits {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tk-kits legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.tk-kit {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 11px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  cursor: pointer;
+}
+.tk-kit:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+.tk-kit:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.tk-kit:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+/* the whole box is the choice: its radio is there for the keyboard and for screen readers */
+.tk-kit input {
+  position: absolute;
+  opacity: 0;
+}
+.tk-kitp {
+  display: flex;
+  align-items: flex-start;
+  gap: 3px;
+  flex: none;
+  width: 62px;
+  height: 42px;
+  padding: 6px 6px 0;
+  border-radius: 8px;
+  background: var(--tkc);
+}
+.tk-kitp i {
+  flex: 1;
+  height: calc(var(--n) * 9px + 3px);
+  border-radius: 2px;
+  background: rgb(255 255 255 / 82%);
+}
+.tk-kitt {
+  min-width: 0;
+}
+.tk-kitt b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font: 600 14px var(--f-display);
+}
+.tk-kitt em {
+  background: var(--accent-fill);
+}
+.tk-kitt small {
+  display: block;
+  line-height: 1.4;
+}
+.tk-more summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}

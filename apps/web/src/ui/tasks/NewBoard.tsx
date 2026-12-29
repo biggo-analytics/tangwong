@@ -2,6 +2,7 @@ import { TK_KITS, type TkKit } from '@tangwong/protocol';
 import { TK_KIT_INFO } from '@tangwong/protocol/task-logic';
 import { useState } from 'preact/hooks';
 import { Icon } from '../common';
+import '../../styles/task-new.css';
 import { type Board, boards, ME, nameOf, people, projects, tk } from './data';
 import { Av, Check, PickList, Sheet, ui } from './parts';
 

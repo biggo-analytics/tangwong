@@ -369,6 +369,8 @@ export const [folded, setFolded] = kept<string[]>(
   [],
   (v): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string'),
 );
+/** Whether the labels on the cards of a board show their names, or are small bars of colour. */
+export const [labelNames, setLabelNames] = kept('tk-label-names', true, (v): v is boolean => typeof v === 'boolean');
 export const fold = (col: string) =>
   setFolded(folded.value.includes(col) ? folded.value.filter((x) => x !== col) : [...folded.value, col].slice(-200));
 
@@ -431,7 +433,7 @@ export function useRev(): number {
     return effect(() => {
       const t = tk();
       void [t.boards.value, t.projects.value, t.open.value, t.detail.value, t.found.value];
-      void [views.value, folded.value, roster.value];
+      void [views.value, folded.value, labelNames.value, roster.value];
       if (first) first = false;
       else set((x) => x + 1);
     });
@@ -446,7 +448,7 @@ export const memberIds = (b: Board) => b.members.map((m) => m.uid);
 export const isMember = (b: Board, uid: string) => b.members.some((m) => m.uid === uid);
 export const isAdmin = (b: Board, uid: string) => b.members.some((m) => m.uid === uid && m.role === 'admin');
 /** Who may change what (the server checks again): members edit, admins also manage the board itself. */
-export const canEdit = (b: Board) => b.role !== null;
+export const canEdit = (b: Board) => b.role !== null && !b.closed;
 export const canAdmin = (b: Board) => b.role === 'admin';
 export const canDelete = (b: Board, k: Card) => canAdmin(b) || k.createdBy === ME;
 
@@ -709,6 +711,10 @@ export function visible(k: Card, f: Filter, sprint?: number): boolean {
   }
   return true;
 }
+
+/** Whether a card passes the board's filter; with only me picked it is my cards, whichever way the rest matches. */
+export const shown = (b: Board, k: Card, f: Filter) =>
+  visible(k, f, f.sprint ? sprintNow(b)?.id : undefined) && (f.who.length !== 1 || f.who[0] !== ME || isMine(k));
 
 export type Hit = { bb: Board; c: Card };
 /** The cards the server found for the last search, with the board each belongs to. */
