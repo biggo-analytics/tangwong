@@ -356,6 +356,7 @@ import {
   recordVisit,
 } from './house-audit';
 import { directory, syncFileUsage, tableStub, wipeHouseParts } from './house-wipe';
+import { setKv } from './kv';
 import { nextLaterDue } from './later';
 import {
   checkCorridor,
@@ -3345,9 +3346,18 @@ export class SpaceDO extends DurableObject<Env> {
     return this.tableConfs().some((c) => c.table === table);
   }
 
+  /** Updated in place, for the reason `setKv` gives. */
+  private saveReport(table: string, report: TableReport) {
+    this.sql.exec(
+      'INSERT INTO tables(tbl, data) VALUES (?, ?) ON CONFLICT(tbl) DO UPDATE SET data = excluded.data WHERE data <> excluded.data',
+      table,
+      JSON.stringify(report),
+    );
+  }
+
   /** Table DOs report who is seated and their rules so the house can list its tables. */
   async tableUpdate(report: TableReport, started?: number): Promise<void> {
-    this.sql.exec('INSERT OR REPLACE INTO tables(tbl, data) VALUES (?, ?)', report.table, JSON.stringify(report));
+    this.saveReport(report.table, report);
     if (!this.tableConfs().some((c) => c.table === report.table)) return;
     this.broadcastTables();
     this.usageRound(report, started, Date.now());
@@ -5319,7 +5329,7 @@ export class SpaceDO extends DurableObject<Env> {
   ): Promise<{ ok: true; pending: boolean } | { ok: false; code: string }> {
     const r = await tableStub(this.env, house, c.table).configure(house, c.table, rules, fresh);
     if (!r.ok) return r;
-    this.sql.exec('INSERT OR REPLACE INTO tables(tbl, data) VALUES (?, ?)', c.table, JSON.stringify(r.report));
+    this.saveReport(c.table, r.report);
     return { ok: true, pending: r.pending };
   }
 
@@ -5786,8 +5796,7 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private setKv(k: string, value: string | null) {
-    if (value === null) this.sql.exec('DELETE FROM kv WHERE k = ?', k);
-    else this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', k, value);
+    setKv(this.sql, k, value);
   }
 
   async lineInfo(): Promise<{ linked: boolean; name: string }> {
@@ -6331,7 +6340,9 @@ export class SpaceDO extends DurableObject<Env> {
     const r = batchMessage(prev, now);
     // the text is kept only while it waits to be sent (a few minutes at most)
     this.sql.exec(
-      'INSERT OR REPLACE INTO push_batch(uid, key, last, pending, total, line, actor) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      `INSERT INTO push_batch(uid, key, last, pending, total, line, actor) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(uid, key) DO UPDATE SET last = excluded.last, pending = excluded.pending, total = excluded.total,
+         line = excluded.line, actor = excluded.actor`,
       uid,
       key,
       r.row.last,
@@ -6473,7 +6484,7 @@ export class SpaceDO extends DurableObject<Env> {
   /** Save, wake up at the next deadline, and send every peer their own view (only some may see the word). */
   private dgCommit(prev: DrawGuessState, next: DrawGuessState) {
     if (next === prev) return;
-    this.sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('dg', ?)", JSON.stringify(next));
+    this.setKv('dg', JSON.stringify(next));
     const newTurn =
       next.phase === 'draw' && (prev.phase !== 'draw' || prev.turn !== next.turn || prev.word !== next.word);
     if (newTurn) {
@@ -8416,7 +8427,7 @@ export class SpaceDO extends DurableObject<Env> {
     let sid = row ? Number(row.v) : 0;
     do sid = (sid % 65_535) + 1;
     while (used.has(sid));
-    this.sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('sid', ?)", String(sid));
+    this.setKv('sid', String(sid));
     return sid;
   }
 
@@ -9200,7 +9211,7 @@ export class SpaceDO extends DurableObject<Env> {
       if (root) this.follow(root.msg.uid, kind, p.parent, 'auto');
       for (const uid of mentioned) this.follow(uid, kind, p.parent, 'on');
       this.sql.exec(
-        'INSERT OR REPLACE INTO thread_read(uid, kind, id, upto) VALUES (?, ?, ?, ?)',
+        'INSERT INTO thread_read(uid, kind, id, upto) VALUES (?, ?, ?, ?) ON CONFLICT(uid, kind, id) DO UPDATE SET upto = excluded.upto WHERE upto <> excluded.upto',
         p.uid,
         kind,
         p.parent,
@@ -9849,7 +9860,7 @@ export class SpaceDO extends DurableObject<Env> {
       .one().id;
     if (last)
       this.sql.exec(
-        'INSERT OR REPLACE INTO thread_read(uid, kind, id, upto) VALUES (?, ?, ?, ?)',
+        'INSERT INTO thread_read(uid, kind, id, upto) VALUES (?, ?, ?, ?) ON CONFLICT(uid, kind, id) DO UPDATE SET upto = excluded.upto WHERE upto <> excluded.upto',
         me.uid,
         kind,
         rootId,
@@ -11161,7 +11172,12 @@ export class SpaceDO extends DurableObject<Env> {
           .exec<{ id: number | null }>('SELECT MAX(id) AS id FROM dm WHERE a = ? AND b = ?', a, b)
           .one().id;
         if (last)
-          this.sql.exec('INSERT OR REPLACE INTO dm_read(uid, peer, upto) VALUES (?, ?, ?)', me.uid, m.with, last);
+          this.sql.exec(
+            'INSERT INTO dm_read(uid, peer, upto) VALUES (?, ?, ?) ON CONFLICT(uid, peer) DO UPDATE SET upto = excluded.upto WHERE upto <> excluded.upto',
+            me.uid,
+            m.with,
+            last,
+          );
         return;
       }
       case 'ch.sync': {

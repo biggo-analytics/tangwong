@@ -167,7 +167,11 @@ export function personIn(sql: SqlStorage, uid: string, now: number, mobile: bool
   const resumed = !!row && (row.open === 1 || now - row.at < RESUME_MS);
   if (row?.open === 1) addSpan(sql, uid, row.at, Math.min(now, row.at + USAGE_FLUSH_MS), ['online']);
   if (!resumed) addUsage(sql, uid, now, { visits: 1, [`hr.${thaiHour(now)}`]: 1, [mobile ? 'dev.m' : 'dev.d']: 1 });
-  sql.exec('INSERT OR REPLACE INTO usage_live VALUES (?,?,1)', uid, now);
+  sql.exec(
+    'INSERT INTO usage_live VALUES (?,?,1) ON CONFLICT(uid) DO UPDATE SET at=excluded.at, open=excluded.open',
+    uid,
+    now,
+  );
   return !resumed;
 }
 
