@@ -177,6 +177,48 @@
       "x": 96,
       "y": 592,
       "flat": "#514d50"
+    },
+    {
+      "id": "lz-dark-grid",
+      "name": "ตารางเข้ม",
+      "x": 0,
+      "y": 720,
+      "flat": "#6e7379"
+    },
+    {
+      "id": "lz-navy",
+      "name": "กรมท่า",
+      "x": 48,
+      "y": 720,
+      "flat": "#7494b8"
+    },
+    {
+      "id": "lz-panel",
+      "name": "แผ่นยานสีอ่อน",
+      "x": 96,
+      "y": 720,
+      "flat": "#ced0d5"
+    },
+    {
+      "id": "lz-circuit",
+      "name": "ลายวงจร",
+      "x": 144,
+      "y": 720,
+      "flat": "#a8aeb6"
+    },
+    {
+      "id": "lz-purple",
+      "name": "ม่วงเข้ม",
+      "x": 192,
+      "y": 720,
+      "flat": "#8282a9"
+    },
+    {
+      "id": "lz-steel",
+      "name": "เหล็ก",
+      "x": 0,
+      "y": 752,
+      "flat": "#b7b7be"
     }
   ],
   "walls": [
@@ -258,6 +300,24 @@
       "x": 0,
       "y": 480,
       "flat": "#d0be9c",
+      "cap": "#f8f8f8",
+      "outline": "#3a3a50"
+    },
+    {
+      "id": "lz-metal",
+      "name": "เหล็กยาน",
+      "x": 0,
+      "y": 624,
+      "flat": "#aeb2c3",
+      "cap": "#fdfdfd",
+      "outline": "#3a3a50"
+    },
+    {
+      "id": "lz-check-blue",
+      "name": "กระเบื้องฟ้าอ่อน",
+      "x": 0,
+      "y": 672,
+      "flat": "#e2f2f3",
       "cap": "#f8f8f8",
       "outline": "#3a3a50"
     }

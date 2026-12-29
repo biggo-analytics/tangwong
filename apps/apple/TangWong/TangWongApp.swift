@@ -19,6 +19,14 @@ struct TangWongApp: App {
     #endif
     #if MAC_UPDATER
     private let updates = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    #if MAC_UPDATER_REHEARSAL
+    init() {
+        // Sparkle validates the bundle synchronously. Exit before it schedules any network checks.
+        guard updates.updater.canCheckForUpdates else { exit(1) }
+        print("TangWong Sparkle startup passed")
+        exit(0)
+    }
+    #endif
     #endif
 
     var body: some Scene {

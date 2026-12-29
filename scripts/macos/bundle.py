@@ -66,7 +66,8 @@ def metadata():
             raise ValueError("Invalid Sparkle public key")
         info.update(SUFeedURL="https://github.com/biggo-analytics/tangwong/releases/latest/download/mac-appcast.xml",
                     SUPublicEDKey=key, SUEnableInstallerLauncherService=True,
-                    SUEnableAutomaticChecks=True, SUAutomaticallyUpdate=True, SURequireSignedFeed=True)
+                    SUEnableAutomaticChecks=True, SUAutomaticallyUpdate=True,
+                    SURequireSignedFeed=True, SUVerifyUpdateBeforeExtraction=True)
         entitlements["com.apple.security.temporary-exception.mach-lookup.global-name"] = [
             info["CFBundleIdentifier"] + suffix for suffix in ("-spks", "-spki")
         ]
@@ -82,6 +83,8 @@ def compile_app():
     if updates:
         options = ["-D", "MAC_UPDATER", "-F", sparkle, "-framework", "Sparkle",
                    "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"]
+        if sys.argv[2] == "rehearsal":
+            options.extend(["-D", "MAC_UPDATER_REHEARSAL"])
         run("ditto", sparkle / "Sparkle.framework", bundle / "Frameworks/Sparkle.framework")
         shutil.copyfile(sparkle / "LICENSE", resources / "Sparkle-LICENSE.txt")
     else:

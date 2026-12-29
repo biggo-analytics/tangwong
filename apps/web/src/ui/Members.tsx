@@ -16,6 +16,7 @@ import { owedLine } from '../lib/loans';
 import { forgetHouse, me, navigate, toast } from '../lib/store';
 import { ensurePerson } from '../world/people';
 import { ConfirmButton, Icon, Modal, Portrait, useOutsideClose } from './common';
+import { FightSettings } from './Fight';
 import { useHouseDay, WornBadge } from './Journal';
 import type { RolesDraft } from './RolesPanel';
 import { ThemePicker } from './ThemePicker';
@@ -558,6 +559,7 @@ export function MembersModal(props: {
       {shown === 'settings' && (
         <div class="rl-settings">
           <ThemePicker current={theme} houseId={props.houseId} online={connected} />
+          <FightSettings rules={info?.fight} houseId={props.houseId} online={connected} />
           <AiReadSwitch on={!!info?.aiRead} houseId={props.houseId} online={connected} />
           {owner && (
             <>
