@@ -84,6 +84,7 @@ it('opening on an activity shows its pane, and back lists the cards of the same 
     'seasons',
     'festival',
     'furniture',
+    'arcade',
     'wardrobe',
   ]);
   expect(document.activeElement).toBe(q('[data-act="room"]'));
