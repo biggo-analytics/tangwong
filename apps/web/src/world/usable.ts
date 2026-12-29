@@ -9,7 +9,7 @@ import { type Appliance, applianceOf } from './life-scene';
  */
 
 /** What E does at a piece: the placed-piece uses, an appliance's panel, or a farm pose. */
-export type UseKind = DecorUse | 'appliance' | 'chop' | 'fish';
+export type UseKind = DecorUse | 'appliance' | 'chop' | 'fish' | 'arcade';
 export interface UseHit {
   p: PlacedDecor;
   d: DecorItem;
@@ -25,11 +25,15 @@ export const APPLIANCE_USE: Record<Appliance, string> = {
   bed: 'นอน',
 };
 
+/** Pieces that stand in for the game cabinet until it has its own picture. */
+const ARCADE = /^(console-purple-table|tv-wall-game)$/;
+
 /** How close (map px) my feet must be to a piece for E to use it. */
 const REACH = 20;
 
 /** What E does at a piece and the line the prompt shows, if it can be used. */
 export function useOf(p: PlacedDecor, d: DecorItem): { kind: UseKind; label: string } | null {
+  if (ARCADE.test(d.id)) return { kind: 'arcade', label: 'เล่นเกมสั้น' };
   const appliance = applianceOf(d.id);
   if (appliance) return { kind: 'appliance', label: APPLIANCE_USE[appliance] };
   // a tree is chopped for firewood (it stays), a fishing chair is where the rod comes out

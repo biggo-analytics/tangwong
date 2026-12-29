@@ -105,7 +105,7 @@ import { cameraAt, centredOn, hudInsets, NO_INSETS } from './hud-room';
 import { aimedAwayFromMap } from './input-target';
 import { litAreas, loadRooms, outlineOf, type PlotArt, paintOpening, paintPlots } from './layout';
 import { canWalk, drawLevel, isLevel, type Level, levelAction, levelBounds, levelZone } from './levels';
-import { dogAt, drawHouseDog, openAppliance } from './life-scene';
+import { dogAt, drawHouseDog, openAppliance, openLifeTab } from './life-scene';
 import { LightBrushes } from './lights';
 import { ensurePerson, pidOf } from './people';
 import { pickPiece } from './pick';
@@ -4853,6 +4853,7 @@ export class World {
     const { p, d, kind } = hit;
     if (kind === 'lamp') this.c.house.send({ t: 'decor.set', id: p.id, on: !p.on });
     else if (kind === 'appliance') return openAppliance(this.c.house, d.id);
+    else if (kind === 'arcade') return openLifeTab(this.c.house, 'arcade');
     else if (kind === 'chop' || kind === 'fish') {
       if (this.pose.value !== kind) this.setPose(kind);
       if (kind === 'chop') this.say('🪵 ได้ฟืน 1 ท่อน');
