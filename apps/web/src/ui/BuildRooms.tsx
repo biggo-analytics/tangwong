@@ -911,7 +911,8 @@ function PrefabList({ world, map }: { world: World; map: MapVersion }) {
           </small>
         </button>
       ))}
-      {plansOf(map).map((p) => (
+      {/* (a house with no first house, map v3, starts with the plan its owner chose; the others are laid out to join the old map) */}
+      {(map === 'v3' ? [] : plansOf(map)).map((p) => (
         <button
           type="button"
           key={p.id}

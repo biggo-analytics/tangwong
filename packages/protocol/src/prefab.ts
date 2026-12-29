@@ -894,7 +894,7 @@ const PRIVATE_X = [110, 131, 152, 173];
 const NORTH_DOOR: TileRect[] = [{ x: 4, y: 0, w: 2, h: 2 }];
 // map v2's plan (below): the 6 work rooms of the top row (11 wide each, side by side)
 const TOP_X = [-15, -4, 7, 18, 29, 40];
-export const PLANS: readonly Plan[] = [
+const V2_PLANS: readonly Plan[] = [
   {
     id: 'office-wing',
     name: 'ผังออฟฟิศทั้งชุด',
@@ -1187,6 +1187,55 @@ export const PLANS: readonly Plan[] = [
     ],
   },
 ];
+/**
+ * The same plans for a map v3 house (ADR 0047), which has no under-house, lawn or yard to lean on: every tile a plan needs is its own
+ * land. Most plans already were (their blocks are on land of their own); two lean on the first house and change here:
+ * the office wing's side corridors stop where the pantry and the bath end (they ran down to the yard) and a forecourt fills between them, and compact-c, which was
+ * built into the under-house's back wall, is no longer fused: its block gets a small forecourt in front of the office's south door,
+ * where people arrive.
+ */
+const BARE: Readonly<Record<string, Partial<Plan>>> = {
+  'office-wing': {
+    land: [
+      { x: 0, y: -4, w: 37, h: 4 },
+      { x: 0, y: -18, w: 37, h: 14 },
+      { x: 0, y: -32, w: 37, h: 14 },
+      { x: -4, y: -32, w: 4, h: 46 },
+      { x: 37, y: -32, w: 4, h: 44 },
+      { x: -15, y: -32, w: 11, h: 46 },
+      { x: 41, y: -32, w: 11, h: 44 },
+      { x: -18, y: 2, w: 3, h: 12 },
+      // the forecourt between the side corridors, in front of the top-edge corridor (so the block has no hollow in the middle)
+      { x: 0, y: 0, w: 37, h: 14 },
+    ],
+    corridors: [
+      { x: -4, y: -18, w: 4, h: 18 },
+      { x: -4, y: 0, w: 4, h: 14 },
+      { x: 37, y: -18, w: 4, h: 18 },
+      { x: 37, y: 0, w: 4, h: 12 },
+      { x: -15, y: -22, w: 26, h: 4 },
+      { x: 11, y: -22, w: 30, h: 4 },
+      { x: 41, y: -22, w: 11, h: 4 },
+      { x: 20, y: -18, w: 2, h: 14 },
+      { x: 0, y: -4, w: 19, h: 4 },
+      { x: 19, y: -4, w: 18, h: 4 },
+    ],
+  },
+  'compact-c': {
+    fuse: false,
+    land: [
+      { x: 0, y: -25, w: 29, h: 27 },
+      { x: 29, y: -19, w: 8, h: 21 },
+      // the forecourt: in front of the office's south door and the two hallways' ends
+      { x: 8, y: 2, w: 29, h: 5 },
+    ],
+    spawn: { x: 380, y: 72 },
+  },
+};
+export const PLANS: readonly Plan[] = [
+  ...V2_PLANS,
+  ...V2_PLANS.filter((p) => p.map === 'v2').map((p): Plan => ({ ...p, ...BARE[p.id], map: 'v3' })),
+];
 /** The plan of this id for a house of this map version (v1 unless said otherwise: the plan every house had before map v2). */
 export const planById = (id: string, map: MapVersion = 'v1'): Plan | undefined =>
   PLANS.find((p) => p.id === id && (p.map ?? 'v1') === map);
@@ -1199,12 +1248,12 @@ export const WING_SPAWN = { x: 336, y: -24 } as const;
  * (the wing and the two compact ones) are told apart by how many of their rooms stand.
  */
 function wingPlanOf(layout: Pick<Layout, 'map' | 'rooms'>): Plan | undefined {
-  if (mapOf(layout.map) !== 'v2') return undefined;
+  if (mapOf(layout.map) === 'v1') return undefined;
   const stands = (r: PlanRoom) => {
     const q = planRoom(r)!.rect;
     return layout.rooms.some((x) => x.x === q.x && x.y === q.y && x.w === q.w && x.h === q.h);
   };
-  const plans = plansOf('v2').filter((p) => p.spawn);
+  const plans = plansOf(mapOf(layout.map)).filter((p) => p.spawn);
   const first = plans.find((p) => stands(p.rooms[0]!));
   if (!first) return undefined;
   const office = planRoom(first.rooms[0]!)!.rect;
@@ -1219,9 +1268,15 @@ function wingPlanOf(layout: Pick<Layout, 'map' | 'rooms'>): Plan | undefined {
 /** Is a plan with an entrance of a v2 house placed (its office stands where the plan puts it)? Any other house: false. */
 export const hasWing = (layout: Pick<Layout, 'map' | 'rooms'>): boolean => !!wingPlanOf(layout);
 /** Where a new arrival of this house stands: the entrance of the plan whose office is placed, else the map's own spawn. */
-export const spawnOf = (layout: Pick<Layout, 'map' | 'rooms'>): { x: number; y: number } => {
+export const spawnOf = (
+  layout: Pick<Layout, 'map' | 'rooms'> & { land?: readonly TileRect[] },
+): { x: number; y: number } => {
   const plan = wingPlanOf(layout);
-  return plan ? { ...plan.spawn! } : { ...MAP_SPAWN[mapOf(layout.map)] };
+  if (plan) return { ...plan.spawn! };
+  // a map v3 house whose plan is gone: the middle of its first plot
+  const first = mapOf(layout.map) === 'v3' ? layout.land?.[0] : undefined;
+  if (first) return { x: (first.x + first.w / 2) * TILE, y: (first.y + first.h / 2) * TILE };
+  return { ...MAP_SPAWN[mapOf(layout.map)] };
 };
 
 /** One plan room made concrete: its template, footprint, name, doors, walls and furniture at their map positions. */

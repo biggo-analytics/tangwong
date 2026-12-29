@@ -46,7 +46,7 @@ const built = (): Layout => {
 describe('the office wing on a map v2 house (layout4)', () => {
   it('is its own plan under the same id: v1 keeps the plan it had, each map lists one', () => {
     // (the compact-* plans are mockups beside the two real ones; the farmhouse is a theme of its own)
-    expect(PLANS.filter((p) => !p.id.startsWith('compact') && p.id !== 'farmhouse')).toHaveLength(2);
+    expect(PLANS.filter((p) => !p.id.startsWith('compact') && p.id !== 'farmhouse' && p.map !== 'v3')).toHaveLength(2);
     expect(v1).not.toBe(v2);
     expect(v1.map).toBeUndefined();
     expect(plansOf('v1')).toEqual([v1]);

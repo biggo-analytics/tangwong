@@ -1,13 +1,4 @@
-import {
-  FUSED_RECT,
-  HOUSE_RECT,
-  type Plan,
-  planPiecesOf,
-  planRoom,
-  type Starter,
-  starterPlan,
-  TILE,
-} from '@tangwong/protocol';
+import { type Plan, planPiecesOf, planRoom, type Starter, starterPlan, TILE } from '@tangwong/protocol';
 
 /**
  * Top-down pictures of the ready-made plans for the new-house picker, drawn from the plan's own data (its land, corridors, rooms,
@@ -53,12 +44,12 @@ export function pieceColor(item: string): string {
 const grassOf = (id: Starter) => (id === 'farmhouse' ? '#a9d18a' : id === 'office-wing' ? '#bcdba0' : SAND);
 const lane = (id: Starter) => (id === 'farmhouse' ? '#e6cf9f' : SAND);
 
-/** The part of the map a picture shows, in tiles: the plan's land (a fused plan's under-house strip too). */
+/** The part of the map a picture shows, in tiles: the plan's land. */
 export function planBox(plan: Plan): { x: number; y: number; w: number; h: number } {
   const x0 = Math.min(...plan.land.map((r) => r.x));
   const y0 = Math.min(...plan.land.map((r) => r.y));
   const x1 = Math.max(...plan.land.map((r) => r.x + r.w));
-  const y1 = Math.max(...plan.land.map((r) => r.y + r.h)) + (plan.fuse ? 3 : 0);
+  const y1 = Math.max(...plan.land.map((r) => r.y + r.h));
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
@@ -111,10 +102,7 @@ export function drawPlan(cv: HTMLCanvasElement, id: Starter, o: DrawOptions = {}
     c.fillStyle = col;
     c.fillRect(q.x * TILE, q.y * TILE, q.w * TILE, q.h * TILE);
   };
-  // the first house: a lawn round the under-house (a fused plan has no lawn: the under-house is part of the plan)
-  if (!plan.fuse) fill(HOUSE_RECT.v2, '#a9d18a');
-  fill(FUSED_RECT, '#efe3cb');
-  fill({ x: FUSED_RECT.x + 0.25, y: FUSED_RECT.y + 1.6, w: FUSED_RECT.w - 0.5, h: FUSED_RECT.h - 1.85 }, '#cfd3df');
+  // (a new house has no first house: the plan's land is all there is)
   for (const l of plan.land) fill(l, grassOf(id));
   for (const q of plan.corridors) fill(q, lane(id));
   for (const pr of plan.rooms) {

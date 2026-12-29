@@ -3,7 +3,7 @@ import {
   checkPlan,
   derive,
   EMPTY_LAYOUT,
-  FUSED_RECT,
+  HOUSE_RECT,
   type HouseView,
   hasWing,
   LEGACY_ALL,
@@ -98,18 +98,33 @@ it('a map v2 house with the office wing: the view, the welcome and the layout sa
   expect(MAP_SPAWN.v2.x).toBeLessThan(384);
 });
 
-it('a house made now starts with the compact plan, fused with the under-house, with every piece and game table still in it', async () => {
+/** The three things that stood in a house before its owner chose anything: pieces, game tables, and the under-house's own land. */
+const baseOf = async (
+  house: { id: string },
+  w: { layout?: { land: { x: number; y: number; w: number; h: number }[] } },
+) => ({
+  pieces: (await furniture(house)).length,
+  tables: await tablesOf(house),
+  landInBase: (w.layout?.land ?? []).some(
+    (p) => p.x < HOUSE_RECT.v2.w && p.x + p.w > 0 && p.y < HOUSE_RECT.v2.h && p.y + p.h > 0,
+  ),
+});
+
+it('a house made now has no first house: map v3, only the compact plan, none of the under-house furniture or game tables', async () => {
   const a = await signup('เจ้าของ');
   const b = await signup('เพื่อน');
   // no `starter` asked for (an older client): what a real new house gets
   const res = await api('/api/houses', { body: { name: 'บ้านใหม่' }, cookie: a.cookie });
   expect(res.status).toBe(201);
   const { house } = (await res.json()) as { house: HouseView };
+  expect(house.map).toBe('v3');
+  expect(await kvMap(house)).toBe('v3');
   await inviteAndJoin(a.cookie, b.cookie, house.id);
   const { wa: w, wb } = await twoIn(house, a, b);
-  const plan = planById('compact-c', 'v2')!;
-  expect(w.map).toBe('v2');
-  expect(w.layout?.fuse).toBe(true);
+  const plan = planById('compact-c', 'v3')!;
+  expect(w.map).toBe('v3');
+  expect(w.layout?.map).toBe('v3');
+  expect(w.layout?.fuse).toBeUndefined();
   expect(w.layout?.rooms.map((r) => [r.x, r.y, r.w, r.h])).toEqual(
     plan.rooms.map((pr) => {
       const q = planRoom(pr)!.rect;
@@ -119,18 +134,32 @@ it('a house made now starts with the compact plan, fused with the under-house, w
   expect(w.layout?.corridors).toHaveLength(plan.corridors.length);
   expect(w.layout?.rooms.every((r) => !r.owner)).toBe(true);
   expect(wb.peers.find((p) => p.name === 'เจ้าของ')).toMatchObject(plan.spawn!);
-  // nothing of the old yard or lawn is left outside, and nothing was lost moving it in
-  const set = legacySet('v2');
+  // nothing of the base: no piece of the 26 the under-house had, no game table, and the plan's land is the whole map
   const pieces = plan.rooms.reduce((n, pr) => n + planRoom(pr)!.pieces.length, 0);
-  expect(w.decor).toHaveLength(set.all.length + pieces);
-  const { x, y, w: wide, h: high } = FUSED_RECT;
-  for (const d of await furniture(house)) {
-    expect(d.x).toBeGreaterThanOrEqual(x * TILE);
-    expect(d.x).toBeLessThan((x + wide) * TILE);
-    expect(d.y).toBeGreaterThanOrEqual(y * TILE);
-    expect(d.y).toBeLessThan((y + high) * TILE);
-  }
-  expect(await tablesOf(house)).toEqual(['chs-1', 'dum-1', 'hos-1', 'mkr-1', 'pok-1', 'spy-1', 'xo-1']);
+  expect(w.decor).toHaveLength(pieces);
+  expect(w.decor?.some((d) => d.by === LEGACY_BY)).toBe(false);
+  expect(await furniture(house)).toEqual([]);
+  // (the plan's own rooms may hold a game set; the under-house's seven tables are not there)
+  expect((await tablesOf(house)) ?? []).toEqual([]);
+  expect(derive(w.layout!).bounds).toEqual({
+    x0: Math.min(...plan.land.map((r) => r.x)) * TILE,
+    y0: Math.min(...plan.land.map((r) => r.y)) * TILE,
+    x1: Math.max(...plan.land.map((r) => r.x + r.w)) * TILE,
+    y1: Math.max(...plan.land.map((r) => r.y + r.h)) * TILE,
+  });
+});
+
+it('a new house keeps its map v3 and gets none of the base back when the migrations run again', async () => {
+  const a = await signup('เจ้าของ');
+  const house = await newHouse(a.cookie, 'บ้านใหม่', 'v3');
+  expect(await kvMap(house)).toBe('v3');
+  await sqlOf(house, (sql, o) => {
+    setSchemaBefore(sql, 'mapVersion');
+    (o as unknown as { migrate(): void }).migrate();
+  });
+  expect(await kvMap(house)).toBe('v3');
+  expect(await furniture(house)).toEqual([]);
+  expect(await tablesOf(house)).toBeNull();
 });
 
 for (const id of STARTERS) {
@@ -143,8 +172,10 @@ for (const id of STARTERS) {
     await inviteAndJoin(a.cookie, b.cookie, house.id);
     const { wa: w, wb } = await twoIn(house, a, b);
     const plan = starterPlan(id);
+    expect(plan.map).toBe('v3');
+    expect(house.map).toBe('v3');
     // the plan fits a bare house (the same check as when an owner places it) and the house has all of it
-    expect(checkPlan({ ...EMPTY_LAYOUT, map: 'v2' }, [], { t: 'room.plan', plan: id }, MAX_DECOR)).toEqual({
+    expect(checkPlan({ ...EMPTY_LAYOUT, map: 'v3' }, [], { t: 'room.plan', plan: id }, MAX_DECOR)).toEqual({
       ok: true,
     });
     expect(w.layout?.rooms.map((r) => [r.x, r.y, r.w, r.h])).toEqual(
@@ -154,9 +185,37 @@ for (const id of STARTERS) {
       }),
     );
     expect(w.layout?.corridors).toHaveLength(plan.corridors.length);
-    expect(!!w.layout?.fuse).toBe(!!plan.fuse);
+    expect(w.layout?.fuse).toBeUndefined();
     const pieces = plan.rooms.reduce((n, pr) => n + planRoom(pr)!.pieces.length, 0);
-    expect(w.decor).toHaveLength(legacySet('v2').all.length + pieces);
+    // only what the plan brought: none of the under-house's pieces, and no land of the under-house's own unless the plan has it
+    expect(w.decor).toHaveLength(pieces);
+    expect(w.decor?.some((d) => d.by === LEGACY_BY)).toBe(false);
+    const base = await baseOf(house, w);
+    expect(base.pieces).toBe(0);
+    expect(base.landInBase).toBe(plan.land.some((r) => r.x < 37 && r.x + r.w > 0 && r.y < 28 && r.y + r.h > 0));
+    // every room can be walked to from the entrance (the plan's land and doors only)
+    const reach = new Set<string>();
+    const todo = [[Math.floor(plan.spawn!.x / TILE), Math.floor(plan.spawn!.y / TILE)]] as [number, number][];
+    const dd = derive(w.layout!);
+    const solid = (tx: number, ty: number) =>
+      dd.solids.some(
+        ([x, y, sw, sh]) => tx * TILE < x + sw && (tx + 1) * TILE > x && ty * TILE < y + sh && (ty + 1) * TILE > y,
+      );
+    while (todo.length) {
+      const [tx, ty] = todo.pop()!;
+      const k = `${tx},${ty}`;
+      if (reach.has(k) || !dd.isLand(tx, ty) || solid(tx, ty)) continue;
+      reach.add(k);
+      todo.push([tx + 1, ty], [tx - 1, ty], [tx, ty + 1], [tx, ty - 1]);
+    }
+    for (const r of w.layout!.rooms)
+      expect(
+        [...reach].some((k) => {
+          const [tx, ty] = k.split(',').map(Number) as [number, number];
+          return tx > r.x && tx < r.x + r.w - 1 && ty > r.y && ty < r.y + r.h - 1;
+        }),
+        `${id}: ${r.name}`,
+      ).toBe(true);
     // the arrival stands where the plan says, on land and not inside a wall
     const at = wb.peers.find((p) => p.name === 'เจ้าของ')!;
     expect(at).toMatchObject(plan.spawn!);

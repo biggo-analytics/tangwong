@@ -23,8 +23,9 @@ describe('map versions', () => {
   it('a house without a version has the old map, and a new house has the newest', () => {
     expect(MAP_V1).toBe('v1');
     expect(MAP_LATEST).toBe('v2');
-    for (const x of [undefined, null, '', 'v1', 'v3', 2, {}]) expect(mapOf(x), String(x)).toBe('v1');
+    for (const x of [undefined, null, '', 'v1', 'v4', 2, {}]) expect(mapOf(x), String(x)).toBe('v1');
     expect(mapOf('v2')).toBe('v2');
+    expect(mapOf('v3')).toBe('v3');
   });
 
   it('v1 is exactly what shipped: the same lists and the same land', () => {

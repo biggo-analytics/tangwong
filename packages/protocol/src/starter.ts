@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import type { MapVersion } from './map';
 import { type Plan, planById, planRoom } from './prefab';
 
 /**
@@ -13,7 +14,7 @@ export const DEFAULT_STARTER: Starter = 'compact-c';
 export const StarterSchema = v.picklist(STARTERS);
 
 /** The plan a starter stands for (always there: a test keeps every starter a map v2 plan). */
-export const starterPlan = (id: Starter): Plan => planById(id, 'v2')!;
+export const starterPlan = (id: Starter, map: MapVersion = 'v3'): Plan => planById(id, map)!;
 
 const SEAT = /chair|stool|sofa|loveseat|bench/;
 /** How many places to sit the plan's rooms have: every chair, stool, sofa and bench of their furniture. */

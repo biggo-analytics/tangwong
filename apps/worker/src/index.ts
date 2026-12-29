@@ -338,13 +338,15 @@ app.post('/api/houses', async (c) => {
   } = await body(
     c,
     // `starter` is the ready-made plan the house starts with; an older client leaves it out and gets the default
-    v.object({ name: HouseNameSchema, map: v.optional(v.literal('v1')), starter: v.optional(StarterSchema) }),
+    v.object({ name: HouseNameSchema, map: v.optional(v.picklist(['v1', 'v2'])), starter: v.optional(StarterSchema) }),
   );
   // the e2e pages ask by a header (a rewritten request body is ignored by WebKit), the worker tests by the body
-  const map = askedMap ?? (c.req.header('x-e2e-map') === 'v1' ? ('v1' as const) : undefined);
   const e2ePlan = c.req.header('x-e2e-plan');
-  const starter =
-    (e2ePlan && c.env.E2E_OLD_MAP === '1' && v.is(StarterSchema, e2ePlan) ? e2ePlan : undefined) ?? askedStarter;
+  const e2eStarter = e2ePlan && c.env.E2E_OLD_MAP === '1' && v.is(StarterSchema, e2ePlan) ? e2ePlan : undefined;
+  // (the e2e pages' houses keep the under-house with the plan they ask for, as the specs were written for it)
+  const map =
+    askedMap ?? (c.req.header('x-e2e-map') === 'v1' ? ('v1' as const) : e2eStarter ? ('v2' as const) : undefined);
+  const starter = e2eStarter ?? askedStarter;
   if (!(await directory(c.env).enabled('newHouses'))) throw fail(503, 'feature_paused');
   const id = randomId(10);
   // `map: 'v1'` (an old-style house) is a test seam, and so is the e2e header's plan (the e2e pages' houses start with the office

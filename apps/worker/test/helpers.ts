@@ -53,9 +53,9 @@ export async function signup(name: string): Promise<{ cookie: string; uid: strin
  * and 59 x 28 tiles of land), so a house here is a map v1 house unless the test says `'v2'`: the newest map, with the office
  * wing placed (what the v2 tests were written for). A real new house starts with another plan: see map-version.test.ts.
  */
-export async function newHouse(cookie: string, name = 'บ้านทดสอบ', map: 'v1' | 'v2' = 'v1'): Promise<HouseView> {
+export async function newHouse(cookie: string, name = 'บ้านทดสอบ', map: 'v1' | 'v2' | 'v3' = 'v1'): Promise<HouseView> {
   const res = await api('/api/houses', {
-    body: map === 'v1' ? { name, map } : { name, starter: 'office-wing' },
+    body: map === 'v3' ? { name } : map === 'v1' ? { name, map } : { name, map, starter: 'office-wing' },
     cookie,
   });
   if (res.status !== 201) throw new Error(`create house failed: ${res.status} ${await res.text()}`);

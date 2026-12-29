@@ -1274,12 +1274,29 @@ export class SpaceDO extends DurableObject<Env> {
     });
   }
 
+  /**
+   * A new house has no first house at all (map v3, ADR 0047): the migrations just seeded the under-house's furniture and the game
+   * tables of the map v2 a new house starts with, and they are taken back, so the only things in the house are what its owner
+   * chose. The same two kv keys as makeV1 clears; nothing else of the base is stored (the whisper room and the board are pictures
+   * and zones of the client's map, not rows).
+   */
+  private makeBare() {
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('DELETE FROM decor WHERE by = ?', LEGACY_BY);
+      this.sql.exec("DELETE FROM kv WHERE k = 'tables'");
+      this.sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('map', 'v3')");
+    });
+  }
+
   async create(p: {
     id: string;
     name: string;
     owner: EntryProfile;
-    /** Only 'v1' means something (the test seam above); a house gets the newest map otherwise. */
-    map?: MapVersion;
+    /**
+     * Test seams (the Worker passes them only where E2E_OLD_MAP is set, see index.ts): 'v1' makes an old-style house, 'v2' a house with the
+     * under-house the specs were written for. Left out, a house has no first house (map v3).
+     */
+    map?: 'v1' | 'v2';
     /** The ready-made plan the house starts with (ADR 0046); left out: DEFAULT_STARTER. Map v1 houses have none. */
     starter?: Starter;
   }): Promise<HouseView | null> {
@@ -1288,6 +1305,7 @@ export class SpaceDO extends DurableObject<Env> {
     const introductory = managed && (await directory(this.env).takeIntroSlot());
     if (this.house()) return null;
     if (p.map === 'v1' && this.mapVer() !== 'v1') this.makeV1();
+    else if (!p.map && this.mapVer() === 'v2') this.makeBare();
     const house: HouseInfo = { id: p.id, name: p.name, owner: p.owner.uid, created: Date.now() };
     this.ctx.storage.transactionSync(() => {
       this.sql.exec("INSERT INTO kv(k, v) VALUES ('house', ?)", JSON.stringify(house));
@@ -1299,9 +1317,14 @@ export class SpaceDO extends DurableObject<Env> {
         JSON.stringify(p.owner.look),
         house.created,
       );
-      // a new map v2 house starts with the plan its owner chose, already placed, as if they had placed it
-      if (this.mapVer() === 'v2')
-        this.insertPlan(starterPlan(p.starter ?? DEFAULT_STARTER), this.layout(), p.owner.uid, house.created);
+      // a new house starts with the plan its owner chose, already placed, as if they had placed it
+      if (this.mapVer() !== 'v1')
+        this.insertPlan(
+          starterPlan(p.starter ?? DEFAULT_STARTER, this.mapVer()),
+          this.layout(),
+          p.owner.uid,
+          house.created,
+        );
     });
     await this.touch(house.created, house);
     const result = await this.enter(p.owner);

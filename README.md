@@ -70,8 +70,9 @@ Switching views keeps you in the same room and call.
   LimeZu pixel art, which is kept outside this repository. Icons, playing cards, chips, thrown items, game boards and
   the night lighting are drawn in code. Sound effects are synthesised with Web Audio.
 - **Map versions.** When you create a house you pick one of the ready-made plans on equal cards: the compact office (one
-  building with the under-house, offered first), a farmhouse, a large office and two other office layouts. Every plan comes
-  with its own entrance, where people arrive. Older houses keep the map and rooms they have.
+  building, offered first), a farmhouse, a large office and two other office layouts. Every plan comes with its own
+  entrance, where people arrive. A new house is only that plan on bare land (map v3: no under-house or old furniture, see
+  [ADR 0047](docs/adr/0047-houses-without-base.en.md)). Older houses keep the map and rooms they have.
 - **Build and decorate.** The owner, and members whose roles allow it, can add land, rooms, corridors, walls and
   automatic doors, place ready-made rooms or a whole office plan, and decorate with a catalogue of more than 1,400 furniture
   pieces. Game table sets can be placed anywhere. Recent changes can be undone. The plan is in

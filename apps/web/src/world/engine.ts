@@ -231,6 +231,9 @@ const CHAIRS = (() => {
   };
 })();
 
+/** Where a new arrival stands: the entrance of the plan the house has (every v3 house has a place even if its plan is gone), else the map's. */
+const entranceOf = (layout: Layout) => (hasWing(layout) || mapOf(layout.map) === 'v3' ? spawnOf(layout) : A.MAP.spawn);
+
 /** Where "นอนเล่นในเปลญวน" puts you (House.tsx sits you here); anyone sitting here is drawn lying down. */
 export const HAMMOCK = { x: 306, y: 214 } as const;
 
@@ -666,7 +669,7 @@ export class World {
       Object.assign(this.self, { x: 94 + (this.c.house.sid.value % 6) * 14, y: 104, dir: 'down' });
       this.zone.value = levelZone(level);
     } else {
-      if (!this.goToZone('under')) Object.assign(this.self, A.MAP.spawn);
+      if (!this.goToZone('under')) Object.assign(this.self, entranceOf(this.layout));
       this.zone.value = this.zoneAt(this.self.x, this.self.y);
     }
     this.sync(performance.now(), true);
@@ -1001,7 +1004,7 @@ export class World {
       if (!this.arrived) {
         this.arrived = true;
         if (this.self.x === this.spawnedAt.x && this.self.y === this.spawnedAt.y)
-          Object.assign(this.self, hasWing(c.house.layout.value) ? spawnOf(c.house.layout.value) : A.MAP.spawn);
+          Object.assign(this.self, entranceOf(c.house.layout.value));
       }
       this.lastSig = '';
       this.lastState = '';
@@ -1402,7 +1405,13 @@ export class World {
     const r: A.Rect | undefined =
       A.ZONES.find((z) => z.id === id)?.r ??
       this.geoZones.get(id)?.r ??
-      (id === 'yard' ? (A.MAP.fused ? undefined : [300, 370, 90, 40]) : id === 'under' ? A.MAP.under : undefined);
+      (id === 'yard'
+        ? A.MAP.fused || !A.MAP.base
+          ? undefined
+          : [300, 370, 90, 40]
+        : id === 'under'
+          ? (A.MAP.under ?? undefined)
+          : undefined);
     if (!r) return false;
     const lockedByOther = [...this.c.house.ents.values()].some((e) => e.zone === 'whisper' && e.lock);
     if (id === 'whisper' && lockedByOther && this.zone.value.id !== 'whisper') return false;
@@ -2990,6 +2999,8 @@ export class World {
 
   /** The nearest free spot when the layout changes under someone standing in a wall (or off the land). */
   private unstick() {
+    // (before the house has answered I stand where the engine began, not yet anywhere in this house: its welcome puts me at the entrance)
+    if (!this.arrived) return;
     const me = this.self;
     const stuck = (x: number, y: number) => {
       const l = x - 5;
@@ -3010,7 +3021,7 @@ export class World {
       return;
     }
     // nowhere near is free (left on the lawn that a fused plan took away): back at the house's arrival point
-    Object.assign(me, hasWing(this.layout) ? spawnOf(this.layout) : A.MAP.spawn, { sit: false, moving: false });
+    Object.assign(me, entranceOf(this.layout), { sit: false, moving: false });
     this.target = null;
     this.lastSig = '';
   }

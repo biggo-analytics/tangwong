@@ -24,10 +24,16 @@ test('a new house starts with the compact plan unless another is picked, and its
   await expect(group.getByRole('radio', { checked: true })).toHaveAttribute('data-starter', 'compact-c');
   await page.getByRole('button', { name: 'สร้างบ้าน', exact: true }).click();
   await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
-  const plan = planById('compact-c', 'v2')!;
+  const plan = planById('compact-c', 'v3')!;
   const cv = page.locator('#wc');
   await expect(cv).toHaveAttribute('data-rooms', String(plan.rooms.length));
   expect(await me(cv)).toEqual([plan.spawn!.x, plan.spawn!.y]);
+  // no first house: the map is only the plan's land (no under-house, lawn or yard around it)
+  const x0 = Math.min(...plan.land.map((r) => r.x)) * 16;
+  const y0 = Math.min(...plan.land.map((r) => r.y)) * 16;
+  const x1 = Math.max(...plan.land.map((r) => r.x + r.w)) * 16;
+  const y1 = Math.max(...plan.land.map((r) => r.y + r.h)) * 16;
+  await expect(cv).toHaveAttribute('data-bounds', `${x0},${y0},${x1},${y1}`);
   await expect(page.getByText(/แต่งเพิ่มได้ที่เมนู ห้อง แล้วกดจัดการ/)).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -64,7 +70,7 @@ test('the picked plan is the house, and going back keeps the name and the pick; 
   await expect(checked).toHaveAttribute('data-starter', 'farmhouse');
   await page.getByRole('button', { name: 'สร้างบ้าน', exact: true }).click();
   await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
-  const plan = planById('farmhouse', 'v2')!;
+  const plan = planById('farmhouse', 'v3')!;
   const cv = page.locator('#wc');
   await expect(cv).toHaveAttribute('data-rooms', String(plan.rooms.length));
   expect(await me(cv)).toEqual([plan.spawn!.x, plan.spawn!.y]);
@@ -89,7 +95,7 @@ test('when making the house fails, the dialog stays with the plan that was picke
   fail = false;
   await page.getByRole('button', { name: 'ลองอีกครั้ง' }).click();
   await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
-  await expect(page.locator('#wc')).toHaveAttribute('data-rooms', String(planById('compact-b', 'v2')!.rooms.length));
+  await expect(page.locator('#wc')).toHaveAttribute('data-rooms', String(planById('compact-b', 'v3')!.rooms.length));
   // errors from the refused request are the browser's own console lines
   expect(errors.filter((e) => !/Failed to load resource|ERR_FAILED/.test(e))).toEqual([]);
 });
