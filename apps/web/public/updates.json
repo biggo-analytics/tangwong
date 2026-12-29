@@ -13,6 +13,19 @@
     ]
   },
   {
+    "id": "board-screens-keep-up",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "หน้าจอบอร์ดงานที่เปิดค้างไว้ตามทันทุกการเปลี่ยนแปลง",
+      "เมื่อมีคนเก็บหรือลบคอลัมน์ ลบ Sprint ออกจากบอร์ด หรือย้ายคอลัมน์ที่มีป้ายไปบอร์ดอื่น ทุกหน้าจอที่เปิดอยู่จะเปลี่ยนตามทันทีโดยไม่ต้องโหลดใหม่ และเลือกวันที่ที่ไม่มีในปฏิทิน เช่น 30 กุมภาพันธ์ ไม่ได้แล้ว"
+    ],
+    "en": [
+      "Open task boards keep up with every change",
+      "When somebody archives or deletes a column, deletes a sprint, leaves the board, or moves a column with labels to another board, every open screen follows at once without a reload. Days that do not exist, such as 30 February, are no longer accepted."
+    ]
+  },
+  {
     "id": "agile-sprint-boards",
     "day": null,
     "kind": "new",

@@ -54,7 +54,9 @@ Nothing of that is trusted (`meet-plan-check.ts`, `meet-plan-words.ts`, `meet-pl
 - The passages, people and cards must exist, and the title must be in the cited words.
 - Negations, questions, refusals, "almost", other people's words, open calls ("ใครก็ได้") and numbers nobody said are found
   with rules, not with the model.
-- The model returns the words for a date as they were spoken. A deterministic parser turns them into a day.
+- The model returns the words for a date as they were spoken. A deterministic parser turns them into a day, and looks in the
+  passage itself when they are not there. The day something starts is not the day it is due, and a day that was only
+  mentioned does not replace the card's own without a person.
 - Work that already has a card becomes a change of that card. Two lines about one thing are put together.
 
 A line that passes every rule is **certain**. Any other keeps its reasons, and the page shows them. The rules were tuned

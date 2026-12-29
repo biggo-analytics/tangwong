@@ -29,30 +29,36 @@ Replaying these verified Pathumma responses through the application Worker match
 
 ## Changes for a task board on 2026-12-30
 
-[tasks.json](tasks.json) holds 61 made-up Thai meetings (471 passages) with the people, the cards of a board, the changes that somebody listening would write down, and the model's recorded answers. We wrote the prompt and the rules of the [application Worker](../../worker/src/meet-plan-check.ts) against 45 of them. The other 16 were written afterwards and are only measured. They include corrections, refusals, questions, small talk, requests to nobody, work reported for someone absent and instructions aimed at the model.
+[tasks.json](tasks.json) holds 61 made-up Thai meetings (471 passages) with the people, the cards of a board, the changes that somebody listening would write down, and the recorded answers of the gateway. We wrote the prompt and the rules of the [application Worker](../../worker/src/meet-plan-check.ts) against 45 of them. The other 16 came afterwards. Measured twice before anything was changed for them, 85 of their 86 certain lines were right. They have helped to fix rules since, so both sets now show whether a change breaks something, not how a new meeting will go. They include corrections, refusals, questions, small talk, requests to nobody, work reported for someone absent and instructions aimed at the model.
 
 After the Worker's checks, which is what people see:
 
-| Meetings              | Run | Changes found | On the board by themselves | Certain lines that are right | All lines that are right | Dates right |
-| --------------------- | --- | ------------- | -------------------------- | ---------------------------- | ------------------------ | ----------- |
-| 45 tuned, 164 to find | 1   | 155 (94.5%)   | 131 (79.9%)                | 138/138                      | 176/180 (97.8%)          | 31/36       |
-| 45 tuned, 164 to find | 2   | 155 (94.5%)   | 131 (79.9%)                | 142/142                      | 175/176 (99.4%)          | 33/36       |
-| 16 unseen, 63 to find | 1   | 58 (92.1%)    | 46 (73.0%)                 | 44/44                        | 59/60 (98.3%)            | 5/6         |
-| 16 unseen, 63 to find | 2   | 56 (88.9%)    | 42 (66.7%)                 | 41/42 (97.6%)                | 58/59 (98.3%)            | 5/6         |
+| Meetings              | Changes found | On the board by themselves | Certain lines that are right | All lines that are right | Dates right |
+| --------------------- | ------------- | -------------------------- | ---------------------------- | ------------------------ | ----------- |
+| First 45, 164 to find | 156 (95.1%)   | 134 (81.7%)                | 145/145                      | 177/179 (98.9%)          | 37/40       |
+| Later 16, 63 to find  | 57 (90.5%)    | 49 (77.8%)                 | 49/49                        | 59/62 (95.2%)            | 6/8         |
 
 The model alone, before those checks:
 
-| Meetings  | Run | Changes found | Proposals that are right | Right among those it calls `ok` |
-| --------- | --- | ------------- | ------------------------ | ------------------------------- |
-| 45 tuned  | 1   | 141/164       | 170/176                  | 153/159                         |
-| 45 tuned  | 2   | 139/164       | 164/169                  | 147/152                         |
-| 16 unseen | 1   | 53/63         | 57/59                    | 51/53                           |
-| 16 unseen | 2   | 49/63         | 54/56                    | 48/49                           |
+| Meetings | Changes found | Proposals that are right | Right among those it calls `ok` |
+| -------- | ------------- | ------------------------ | ------------------------------- |
+| First 45 | 142/164       | 168/174                  | 157/162                         |
+| Later 16 | 53/63         | 57/60                    | 51/53                           |
 
-- Run 1 is the one recorded in the file. Run 2 asked the finished gateway on the VM again: 2.4 s per meeting (median), 4.7 s at most. Only 9 of the 61 answers were the same word for word.
-- “Certain” lines go to the board by themselves when a room is set to **ลงบอร์ดให้เลย**. The one that was wrong noted progress on a card whose owner had said that it was finished.
-- An earlier unseen set got 52 of 55 certain lines right (94.5%). We fixed the rules behind the three mistakes and moved its meetings to the tuned ones, so expect a new kind of meeting to do worse than the table.
-- The meetings are written text, by the same author as the rules. Recognition errors, a shared microphone and people talking over each other are not in them. Look at the first plans of a real team before trusting them.
+Whole meetings are harder. These four are made up too, six to ten minutes long, with 106–124 lines of talk about 15–19 cards. Their keys were written before anybody saw an answer. The Worker reads each in three requests:
+
+| Meeting                              | To find | Found | On the board by themselves | Certain lines that are right | All lines that are right | Time to read |
+| ------------------------------------ | ------- | ----- | -------------------------- | ---------------------------- | ------------------------ | ------------ |
+| A delivery app, used to fix rules    | 19      | 19    | 17                         | 20/23                        | 23/26                    | 19.5 s       |
+| A podcast, used to fix rules         | 21      | 18    | 15                         | 17/17                        | 20/21                    | 19.0 s       |
+| A game studio, on its first reading  | 23      | 20    | 16                         | 16/18                        | 23/25                    | 20.1 s       |
+| A small resort, on its first reading | 22      | 17    | 14                         | 15/16                        | 18/19                    | 18.0 s       |
+
+- Expect a new meeting to go like the last two. Of 45 changes the assistant found 37 (82%) and put 30 (67%) on the board by itself, and 31 of the 34 certain lines were right (91%).
+- The three wrong ones were a card called finished after “then we close it”, the day of a purchase on the card of the website it was for, and the first Friday of a weekly job as its due date. The first two are fixed. What it misses is mostly a small promise in passing, or work told in the same breath as another card.
+- “Certain” lines go to the board by themselves when a room is set to **ลงบอร์ดให้เลย**. A date that nobody agreed on counts as a wrong line, even when the rest of it is right.
+- One of the 61 short meetings took 2.4 s (median), 5.7 s at most. Only 6 of their answers were word for word those of an earlier run, and the counts moved by a few lines.
+- The meetings are written text, by the same author as the rules. Recognition errors, a shared microphone and people talking over each other are not in them. Look at the first plans of a real team before trusting them. The four long ones are not in the repository.
 
 ## Run the comparison
 

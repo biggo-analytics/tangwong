@@ -5,7 +5,7 @@
  * of its own, so the page loads nothing of it before a meeting room is linked to a board.
  */
 import * as v from 'valibot';
-import { TK_STAGES, TK_TITLE_MAX, type TkStage } from './tasks';
+import { isTkDay, TK_STAGES, TK_TITLE_MAX, type TkStage } from './tasks';
 
 /** What one line of a plan does. */
 export const MEET_OPS = ['new', 'done', 'progress', 'blocked', 'help', 'due', 'assign', 'reopen', 'cancel'] as const;
@@ -161,7 +161,10 @@ const id = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(Number.MAX_
 const uid = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
 const room = v.pipe(v.string(), v.regex(/^(meet|rm[1-9]\d{0,14})$/));
 const sid = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(65535));
-const day = v.pipe(v.string(), v.regex(/^(?:\d{4}-\d\d-\d\d)?$/));
+const day = v.pipe(
+  v.string(),
+  v.check((s) => !s || isTkDay(s)),
+);
 const line = v.pipe(v.string(), v.trim(), v.minLength(1), v.regex(/^[^\p{Cc}]*$/u));
 const n = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MEET_PLAN_ITEMS));
 

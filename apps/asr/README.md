@@ -85,10 +85,11 @@ Omitting `format` preserves the previous response, for example `{"points":[{"cli
 }
 ```
 
-- Up to 40 proposals, each citing 1–6 passages. `op` is `new`, `done`, `progress`, `blocked`, `help`, `due`, `assign`, `reopen` or `cancel`. `card` is 0 only for `new`.
+- Up to 40 proposals, each citing 1–6 passages. `op` is `new`, `done`, `progress`, `blocked`, `help`, `due`, `assign`, `reopen` or `cancel`. `card` is 0 only for `new`. Work that came up in the same meeting has no number yet: when somebody joins it, takes it or reports on it, it comes back as `new` with its sentence as the title.
 - `name` is what the meeting called the person and `who` the numbers it may mean. `due` repeats the words for a date as they were spoken. The caller works out the day.
+- Passages that give orders to a model are left out and listed in `skipped`. The filter is narrower than the one of the recap, which also leaves out “สรุปว่า…” and “ลูกค้าตอบมาว่า…”: that is how a meeting decides things.
 - `verdict` is the second pass over the draft: `ok`, `maybe` or `no`. It is an opinion, not a permission. The application Worker checks every proposal against the words it cites before a card changes.
-- The stages share 52 seconds per request, so the unit waits up to 60 seconds for open requests when it stops. A meeting of the [test set](benchmarks/README.md) took 2.4 seconds (median).
+- The stages share 52 seconds per request, so the unit waits up to 60 seconds for open requests when it stops. A meeting of the [test set](benchmarks/README.md) took 2.4 seconds (median), and a meeting of ten minutes about 20 seconds in three requests.
 - A gateway without this format answers 400, and TangWong says that the assistant is not ready.
 
 ## Deploy to a fresh host
