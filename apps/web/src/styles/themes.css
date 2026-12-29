@@ -22,6 +22,7 @@
   --accent: #85dfa8;
   --accent-fill: #1b7a56;
   --accent-soft: #244b3e;
+  --dark: #25453b;
 }
 .app[data-house-theme="coast"] {
   --bg: #deeff9;
@@ -46,6 +47,7 @@
   --accent: #77d5fc;
   --accent-fill: #0b6a98;
   --accent-soft: #164762;
+  --dark: #253f55;
 }
 .app[data-house-theme="blossom"] {
   --bg: #f8e6ef;
@@ -70,6 +72,20 @@
   --accent: #f8a0cc;
   --accent-fill: #b13b73;
   --accent-soft: #562d49;
+  --dark: #4d3148;
+}
+/* the dock and its menus: the app's tokens for them are worked out on the page itself, so a theme repeats them here */
+.app[data-house-theme]:not([data-house-theme="classic"]) {
+  --hud-bg: var(--card);
+  --hud-ink: var(--ink);
+  --hud-ink-2: var(--ink-2);
+  --hud-line: var(--line);
+  --hud-hover: var(--card-2);
+}
+:root[data-mode="night"] .app[data-house-theme]:not([data-house-theme="classic"]) {
+  --hud-bg: var(--dark);
+  --hud-line: rgba(255, 255, 255, 0.14);
+  --hud-hover: rgba(255, 255, 255, 0.09);
 }
 .app[data-house-theme] {
   color: var(--ink);

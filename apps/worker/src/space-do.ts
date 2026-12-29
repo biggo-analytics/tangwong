@@ -458,6 +458,7 @@ import {
   subscription,
   subscriptionDeadline,
 } from './subscriptions';
+import { type BoardFormat, type BoardImport, exportBoard, importBoard } from './task-io';
 import { TaskBoards, type TaskMsg } from './tasks';
 import {
   type ConnectReply,
@@ -995,7 +996,7 @@ export class SpaceDO extends DurableObject<Env> {
         ws.serializeAttachment(p);
       },
       send: (ws, msg) => this.send(ws, msg),
-      push: (uids, actor, key, body) => this.queuePush(uids, actor, this.pushPayload(key, body), PUSH_TTL_CHAT_S),
+      push: (uids, actor, key, body) => this.pushSoon(uids, actor, key, body),
       wake: () => {
         this.tasks().refreshWake();
         this.scheduleAlarm();
@@ -1038,7 +1039,7 @@ export class SpaceDO extends DurableObject<Env> {
         ws.serializeAttachment(p);
       },
       send: (ws, msg) => this.send(ws, msg),
-      push: (uids, actor, key, body) => this.queuePush(uids, actor, this.pushPayload(key, body), PUSH_TTL_CHAT_S),
+      push: (uids, actor, key, body) => this.pushSoon(uids, actor, key, body),
       roomOk: (ch, uid) => {
         const room = this.channel(ch);
         return !!room && !room.group && (uid === undefined || this.canRead(room, uid));
@@ -1111,6 +1112,16 @@ export class SpaceDO extends DurableObject<Env> {
 
   async taskFileUsage(): Promise<number> {
     return this.tasks().filesUsed();
+  }
+
+  /** A board as a file (ADR 0050), or null for someone who may not see it. */
+  async taskExport(uid: string, board: number, format: BoardFormat) {
+    return exportBoard(this.tasks(), uid, board, format);
+  }
+
+  /** A new board from a file that the page read and the Worker checked. */
+  async taskImport(uid: string, board: BoardImport) {
+    return importBoard(this.tasks(), uid, board);
   }
 
   /** Remove from FileDO what has left the boards. A failure keeps the ids for the next alarm. */
@@ -6090,6 +6101,12 @@ export class SpaceDO extends DurableObject<Env> {
     });
   }
 
+  /** For the board and the leave modules: queued with their change, sent right after it (not at the next alarm). */
+  private pushSoon(uids: string[], actor: string, key: string, body: string) {
+    this.queuePush(uids, actor, this.pushPayload(key, body), PUSH_TTL_CHAT_S);
+    this.ctx.waitUntil(Promise.resolve().then(() => this.flushPush()));
+  }
+
   /** When each sender last asked, knocked or rang someone's devices, by key (in memory: a woken house starts clean). */
   private asked = new Map<string, number>();
 
@@ -7939,7 +7956,12 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** A task change that can move, rename, hide or delete a card some action item points at. */
   private meetLinksStale(t: TaskMsg['t']) {
-    if (!/^tk\.(card\.(move|archive|restore|del)|list\.(edit|archive|restore|del)|board\.)/.test(t)) return;
+    if (
+      !/^tk\.(card\.(move|archive|restore|del)|list\.(clear|edit|send|archive|restore|del)|board\.|sprint\.(start|end)|rule\.run)/.test(
+        t,
+      )
+    )
+      return;
     if (this.meetZones().some((z) => this.meet(z).todo.some((i) => i.card)))
       this.broadcast({ v: 1, t: 'mt.links.stale' });
   }

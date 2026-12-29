@@ -47,6 +47,7 @@
 - **การแปลง PCM ในคอนเทนเนอร์ถอดเสียงส่วนตัว** [ไทย](adr/0035-private-pcm.md) · [English](adr/0035-private-pcm.en.md)
 - **เซิร์ฟเวอร์ MCP แบบอ่านอย่างเดียวสำหรับผู้ช่วย AI** [ไทย](adr/0036-mcp-read-only.md) · [English](adr/0036-mcp-read-only.en.md)
 - **บอร์ดงาน (แบบ Trello) ในบ้าน** [ไทย](adr/0038-task-boards.md) · [English](adr/0038-task-boards.en.md)
+- **บอร์ดแบบ Agile: Sprint โปรเจกต์ และคำสั่งอัตโนมัติ** [ไทย](adr/0050-agile-boards.md) · [English](adr/0050-agile-boards.en.md)
 - **โมดูลผังบ้านและเสียงบนเว็บ** [ไทย](adr/0039-browser-wasm.md) · [English](adr/0039-browser-wasm.en.md)
 - **ไฟล์แนบของบอร์ดงาน** [ไทย](adr/0041-task-attachments.md) · [English](adr/0041-task-attachments.en.md)
 - **Tech stack**: [ไทย](design/tech-stack.md) · [English](design/tech-stack.en.md) เครื่องมือและไลบรารีที่ใช้ พร้อมเหตุผล

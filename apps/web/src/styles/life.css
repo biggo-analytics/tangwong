@@ -44,6 +44,9 @@
   border-radius: var(--r);
   padding: 16px;
 }
+.life-feature .btn:where(:not(.primary, :hover)) {
+  background: var(--card);
+}
 .life-dog,
 .life-preview {
   border-radius: var(--r-sm);
@@ -100,10 +103,24 @@
   gap: 4px;
 }
 .life-meter progress {
+  display: block;
   width: 100%;
   max-width: 280px;
-  height: 14px;
-  accent-color: var(--leaf);
+  height: 10px;
+  border: 0;
+  border-radius: 5px;
+  appearance: none;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ink) 14%, var(--card));
+}
+.life-meter progress::-webkit-progress-bar {
+  background: color-mix(in srgb, var(--ink) 14%, var(--card));
+}
+.life-meter progress::-webkit-progress-value {
+  background: var(--leaf);
+}
+.life-meter progress::-moz-progress-bar {
+  background: var(--leaf);
 }
 .life-row [aria-pressed="true"] {
   background: var(--accent-soft);

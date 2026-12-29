@@ -23,7 +23,7 @@
   border-radius: var(--r);
   padding: 14px;
 }
-.social-pane input,
+.social-pane input:where(:not([type="checkbox"])),
 .social-option {
   color: var(--ink);
   background: var(--card);
@@ -48,6 +48,10 @@
 }
 .social-line:empty {
   display: none;
+}
+/* a button in a row of choices is as tall as they are */
+.social-line:has(> .social-option) > .btn {
+  align-self: stretch;
 }
 .social-line input,
 .social-option {

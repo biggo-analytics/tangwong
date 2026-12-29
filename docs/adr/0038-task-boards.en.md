@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0038-task-boards.md)
 
-Status: proposed · 2026-12-25
+Status: proposed · 2026-12-25 · Extended by [ADR 0050](0050-agile-boards.en.md)
 
 ## Context
 
@@ -85,7 +85,9 @@ inbound message has a Valibot schema, a size limit and the existing rate limit.
   `tk.card.add|edit|move|copy|archive|restore|del`, `tk.label.add|edit|del`, `tk.check.add|edit|del`,
   `tk.item.add|edit|move|del`, `tk.com.add|edit|del|react`, `tk.field.add|edit|del`, `tk.val.set`, `tk.watch`,
   `tk.archive {board}` (archived items), `tk.search {q?, f?, sort?, dir?, limit?}` (text and/or filters over every board I can
-  see: who, label, board, list, due range, has, is, and `not`), `tk.list.copy`, `tk.list.sort`, `tk.items.mine`. `tk.card.add` takes
+  see: who, label, board, list, due range, has, is, and `not`), `tk.list.copy`, `tk.list.sort`, `tk.list.clear {id, to?}`
+  (every card of a list to another list, or to the archive, in one message: one message per card ran into the rate limit and
+  lost cards), `tk.items.mine`. `tk.item.add` takes `more`, the other lines of a paste, for the same reason. `tk.card.add` takes
   optional `who`/`due`/`dueTime`, `tk.board.add`/`copy` an optional `ref` echoed in `tk.board.created`, and `tk.card.move` may
   target a list of another board the person is on (labels and field values are dropped; only the card's maker or a board admin
   may do it). Answers: `tk.found`, `tk.myitems`; `tk.card` carries `next` (first open checklist item).

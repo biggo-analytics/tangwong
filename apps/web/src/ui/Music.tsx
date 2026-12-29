@@ -65,7 +65,8 @@ function MIcon({ name, size = 18 }: { name: keyof typeof ICONS; size?: number })
   );
 }
 
-const HUES = ['#e98aa6', '#8c7ae6', '#f0a35e', '#58b6a8', '#6aa0e8', '#d98c6a'];
+/** Each carries the white initial at 4.5:1 or more. */
+const HUES = ['#c23580', '#6a55d6', '#a85a12', '#0d7d7d', '#2f6fc4', '#b4503a'];
 /** A round initial in a colour that follows the person's uid. */
 function Dot({ uid, name }: { uid: string; name: string }) {
   let h = 0;

@@ -5,8 +5,9 @@
   --card: #ffffff;
   --card-2: #f5f4f0;
   --ink: #252a47;
-  --ink-2: #646a85;
-  --ink-3: #686d84;
+  /* both read at 4.5:1 or more on every day surface: the page, a card, --accent-soft and a washed chip on the page */
+  --ink-2: #5b617c;
+  --ink-3: #5e6480;
   --line: #e7e5df;
   --shadow: 0 1px 2px rgba(25, 28, 52, 0.06), 0 10px 30px rgba(25, 28, 52, 0.1);
   --shadow-sm: 0 1px 2px rgba(25, 28, 52, 0.08), 0 4px 12px rgba(25, 28, 52, 0.07);
@@ -1487,7 +1488,8 @@ kbd {
 .bulb i {
   display: block;
   width: 2px;
-  height: 26px;
+  /* short: the seat at the top of the table is right under the lamp, and its + stays in view */
+  height: 4px;
   margin: 0 auto;
   background: #2a1e14;
 }
@@ -3509,8 +3511,9 @@ kbd {
 }
 .kick {
   position: absolute;
-  right: -8px;
-  top: -8px;
+  /* on the portrait's side, however wide the plate under it is, and clear of the role above it */
+  right: calc(50% - var(--por) / 2 - 11px);
+  top: calc(var(--por) / 2 - 11px);
   width: 22px;
   height: 22px;
   border-radius: 50%;
@@ -3524,6 +3527,11 @@ kbd {
 .kick .pxi {
   width: 12px;
   height: 12px;
+}
+.kick::after {
+  content: "";
+  position: absolute;
+  inset: -9px;
 }
 .kick:hover {
   background: var(--danger-fill);
@@ -3809,7 +3817,8 @@ kbd {
   height: 20px;
   margin: 0;
   border-radius: 10px;
-  background: var(--line);
+  /* the colours of the switches in the dock's menus */
+  background: var(--ink-3);
   position: relative;
   cursor: pointer;
   flex: none;
@@ -3828,6 +3837,12 @@ kbd {
   transition: transform 0.15s;
 }
 .tg:checked {
+  background: #1b8f4c;
+}
+:root[data-mode="night"] .tg {
+  background: color-mix(in srgb, var(--ink-3) 40%, var(--card-2));
+}
+:root[data-mode="night"] .tg:checked {
   background: var(--leaf);
 }
 .tg:checked::after {
@@ -3853,8 +3868,8 @@ kbd {
   color: var(--success-ink);
 }
 .ownb {
-  background: color-mix(in srgb, var(--turmeric) 20%, transparent);
-  color: color-mix(in srgb, var(--turmeric) 55%, var(--ink));
+  background: var(--hud-focus-bg);
+  color: var(--hud-focus-ink);
 }
 .nextev.px {
   box-shadow: none;
@@ -4306,11 +4321,18 @@ p.dn-t.folded {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+}
+/* tools on the left, colours and the button on the right, also when they wrap onto rows of their own */
+.bc-tools > .ghost:nth-of-type(3) {
+  margin-right: auto;
+}
+.bc-tools > .btn {
+  min-height: 40px;
 }
 .bc-tools .ncolors {
   padding: 0 4px;
-  margin-left: auto;
 }
 .bc-hint {
   font-size: 12px;
@@ -4385,7 +4407,10 @@ p.dn-t.folded {
 }
 .bc {
   break-inside: avoid;
-  display: flex;
+  /* inline: Safari carries the margin under a column's last card over to the top of the next column */
+  display: inline-flex;
+  vertical-align: top;
+  width: 100%;
   flex-direction: column;
   gap: 8px;
   margin: 0 0 12px;

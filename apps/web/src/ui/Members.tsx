@@ -345,7 +345,7 @@ export function MembersModal(props: {
             </button>
           </div>
           {/* biome-ignore lint/a11y/noNoninteractiveTabindex: Members without actions can still scroll the list with a keyboard. */}
-          <ul class={`members roster${members.length >= 7 ? ' long' : ''}`} aria-label="รายชื่อสมาชิก" tabIndex={0}>
+          <ul class="members roster" aria-label="รายชื่อสมาชิก" tabIndex={0}>
             {rows.length === 0 && (
               <li class="member-empty">
                 <span role="status">{members.length ? 'ไม่พบสมาชิกที่ตรงกัน' : 'กำลังโหลดสมาชิก…'}</span>

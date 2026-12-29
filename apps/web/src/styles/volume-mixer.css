@@ -15,10 +15,13 @@
 }
 .vmix input {
   width: 100%;
+  height: 20px;
   margin: 0;
-  accent-color: var(--ink-2);
+  accent-color: var(--accent);
 }
 .vmix output {
+  align-self: start;
+  line-height: 20px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -26,12 +29,15 @@
 .vmix-track {
   position: relative;
   display: block;
+  align-self: start;
+}
+.vmix-track:has(.vmix-midl) {
   padding-bottom: 14px;
 }
 .vmix-mid {
   position: absolute;
   left: 50%;
-  top: -4px;
+  top: -2px;
   width: 2px;
   height: 8px;
   background: var(--ink);
@@ -41,9 +47,9 @@
 .vmix-midl {
   position: absolute;
   left: 50%;
-  top: 18px;
+  top: 20px;
   transform: translateX(-50%);
-  font-size: 10px;
+  font-size: 11px;
   font-style: normal;
   color: var(--ink-2);
   pointer-events: none;

@@ -72,3 +72,59 @@ export const TASK_MEET_NAMES_SCHEMA = `
   CREATE TABLE IF NOT EXISTS tk_meet_names(card INTEGER NOT NULL, uid TEXT NOT NULL, line TEXT NOT NULL,
     PRIMARY KEY(card, uid)) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS tk_meet_names_uid ON tk_meet_names(uid);`;
+
+/**
+ * Projects, sprints, rules, stars, links, votes and list watching (ADR 0050), and the columns they need. A function
+ * because SQLite has no `ADD COLUMN IF NOT EXISTS`: running it twice changes nothing.
+ */
+export function taskMoreSchema(sql: SqlStorage) {
+  sql.exec(`
+    CREATE TABLE IF NOT EXISTS tk_projects(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+      descr TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT '', start TEXT NOT NULL DEFAULT '',
+      due TEXT NOT NULL DEFAULT '', closed INTEGER, by TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS tk_sprints(id INTEGER PRIMARY KEY AUTOINCREMENT, board INTEGER NOT NULL, name TEXT NOT NULL,
+      goal TEXT NOT NULL DEFAULT '', start TEXT NOT NULL DEFAULT '', fin TEXT NOT NULL DEFAULT '',
+      state TEXT NOT NULL DEFAULT 'plan', began INTEGER, ended INTEGER, stat TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS tk_sprints_board ON tk_sprints(board, state);
+    CREATE TABLE IF NOT EXISTS tk_rules(id INTEGER PRIMARY KEY AUTOINCREMENT, board INTEGER NOT NULL, name TEXT NOT NULL,
+      trig TEXT NOT NULL, acts TEXT NOT NULL, off INTEGER NOT NULL DEFAULT 0, by TEXT NOT NULL DEFAULT '',
+      at INTEGER NOT NULL, next INTEGER);
+    CREATE INDEX IF NOT EXISTS tk_rules_board ON tk_rules(board);
+    CREATE TABLE IF NOT EXISTS tk_stars(uid TEXT NOT NULL, board INTEGER NOT NULL, PRIMARY KEY(uid, board)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS tk_stars_board ON tk_stars(board);
+    CREATE TABLE IF NOT EXISTS tk_links(id INTEGER PRIMARY KEY AUTOINCREMENT, card INTEGER NOT NULL, url TEXT NOT NULL,
+      name TEXT NOT NULL DEFAULT '', uid TEXT NOT NULL, at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS tk_links_card ON tk_links(card, id);
+    CREATE INDEX IF NOT EXISTS tk_links_uid ON tk_links(uid);
+    CREATE TABLE IF NOT EXISTS tk_votes(card INTEGER NOT NULL, uid TEXT NOT NULL, PRIMARY KEY(card, uid)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS tk_votes_uid ON tk_votes(uid);
+    CREATE TABLE IF NOT EXISTS tk_list_watch(list INTEGER NOT NULL, uid TEXT NOT NULL, PRIMARY KEY(list, uid)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS tk_list_watch_uid ON tk_list_watch(uid);`);
+  const columns: [table: string, column: string, type: string][] = [
+    ['tk_boards', 'descr', "TEXT NOT NULL DEFAULT ''"],
+    ['tk_boards', 'closed', 'INTEGER'],
+    ['tk_boards', 'project', 'INTEGER'],
+    ['tk_boards', 'agile', 'INTEGER NOT NULL DEFAULT 0'],
+    ['tk_lists', 'color', "TEXT NOT NULL DEFAULT ''"],
+    ['tk_lists', 'lim', 'INTEGER NOT NULL DEFAULT 0'],
+    ['tk_lists', 'stage', "TEXT NOT NULL DEFAULT ''"],
+    ['tk_cards', 'pts', 'REAL'],
+    ['tk_cards', 'sprint', 'INTEGER'],
+    ['tk_cards', 'done_at', 'INTEGER'],
+    ['tk_notice', 'ev', "TEXT NOT NULL DEFAULT ''"],
+  ];
+  const have = new Set(
+    sql
+      .exec<{ c: string }>(
+        `SELECT m.name || '.' || p.name AS c FROM sqlite_master m JOIN pragma_table_info(m.name) p
+         WHERE m.type = 'table' AND m.name IN ('tk_boards', 'tk_lists', 'tk_cards', 'tk_notice')`,
+      )
+      .toArray()
+      .map((r) => r.c),
+  );
+  for (const [table, column, type] of columns)
+    if (!have.has(`${table}.${column}`)) sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  // the day an already finished card was finished is not known: the last change to it is the nearest there is
+  sql.exec('UPDATE tk_cards SET done_at = active WHERE done = 1 AND done_at IS NULL');
+  sql.exec('CREATE INDEX IF NOT EXISTS tk_cards_sprint ON tk_cards(sprint) WHERE sprint IS NOT NULL');
+}

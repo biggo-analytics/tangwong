@@ -113,6 +113,11 @@ Switching views keeps you in the same room and call.
   private messages, threads, reactions, pins, saved messages, unread markers, search, Markdown, and a list of the files
   and links shared in each conversation.
 - **Board.** Pin notes with pictures and sketches. The board also has a shared real-time whiteboard, draw & guess (วาดทายคำ), and the house's shared files.
+- **Tasks (งาน).** Boards in the style of Trello. A new board starts as an agile sprint (backlog, this sprint, doing,
+  review, done) or as one of seven other kinds. Drag cards with a mouse or a finger; give them a description, dates,
+  points, people, checklists, links, files and comments; see them as columns, a table, a calendar, a timeline or a
+  summary. Put boards together in a project, let rules do the repeated work, and import a board from Trello
+  ([ADR 0050](docs/adr/0050-agile-boards.en.md)).
 - **House journal (สมุดประจำบ้าน).** Open your portrait or the member list for a personal history in this house.
   Five levels count days you take part, with no streak to maintain. Eight badges mark shared activities, thanks
   and your 100th day. Choose one badge to show beside your name or keep all of them private. You can thank one
@@ -664,22 +669,23 @@ in any message. The code is in [`packages/game-sdk/src/cards.ts`](packages/game-
 
 These values come from the code on 2026-12-10. The source is named so you can check the current value.
 
-| Limit                                            | Value                                                                                                                                   | Source                                                                   |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Open connections to one house                    | 50                                                                                                                                      | `MAX_PEERS` in `apps/worker/src/space-do.ts`                             |
-| Movement relay radius                            | 640 px                                                                                                                                  | `INTEREST_RADIUS` in `space-do.ts`                                       |
-| Near-chat radius                                 | 160 px                                                                                                                                  | `NEAR_RADIUS` in `space-do.ts`                                           |
-| Voice circle                                     | 24 to 240 px per person (default 112)                                                                                                   | `ring` in the `state` message, `packages/protocol/src/index.ts`          |
-| Voice and video links per person                 | Mesh prioritizes 8 peers. Optional SFU from 9 participants, up to 49 incoming microphones, 8 cameras and 4 screens                      | `MAX_MEDIA_LINKS` in `apps/web/src/world/engine.ts`                      |
-| Talk group                                       | 8 people, pending invites included                                                                                                      | `MAX_GROUP` in `packages/protocol/src/index.ts`                          |
-| Meeting room                                     | 8 chairs; agenda and action items 40 each; whiteboard 1,500 strokes; written updates kept 14 days; last 10 standup summaries            | `packages/meeting/src/index.ts`                                          |
-| Shared files                                     | 10 MB per file; 9.5 GB per house (shown as 10 GB). Files are kept until deleted, and a full house refuses new uploads with `quota_full` | `MAX_FILE_BYTES`, `HOUSE_FILE_QUOTA` in `packages/protocol/src/index.ts` |
-| Chat history                                     | Kept in full until the writer erases their data or the house is deleted                                                                 | `space-do.ts`                                                            |
-| Notes, house whiteboard strokes, upcoming events | 60, 800, 30                                                                                                                             | `space-do.ts`                                                            |
-| Chat rooms, decor pieces per house               | 20, 300                                                                                                                                 | `MAX_CHANNELS`, `MAX_DECOR` in `packages/protocol/src/index.ts`          |
-| Starting chips, daily allowance                  | 1,000, then 200 per member per Bangkok day                                                                                              | `START_CHIPS`, `DAILY_CHIPS` in `packages/protocol/src/index.ts`         |
-| Chip loans                                       | 1 to 5,000 chips, due in 1 to 14 days; 3 open loans per pair and 10 per person                                                          | `packages/protocol/src/loan.ts`                                          |
-| Music search                                     | 20 searches per person and 40 per IP address per day, within a site-wide daily cap                                                      | `apps/worker/src/directory-do.ts`                                        |
+| Limit                                            | Value                                                                                                                                     | Source                                                                   |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Open connections to one house                    | 50                                                                                                                                        | `MAX_PEERS` in `apps/worker/src/space-do.ts`                             |
+| Movement relay radius                            | 640 px                                                                                                                                    | `INTEREST_RADIUS` in `space-do.ts`                                       |
+| Near-chat radius                                 | 160 px                                                                                                                                    | `NEAR_RADIUS` in `space-do.ts`                                           |
+| Voice circle                                     | 24 to 240 px per person (default 112)                                                                                                     | `ring` in the `state` message, `packages/protocol/src/index.ts`          |
+| Voice and video links per person                 | Mesh prioritizes 8 peers. Optional SFU from 9 participants, up to 49 incoming microphones, 8 cameras and 4 screens                        | `MAX_MEDIA_LINKS` in `apps/web/src/world/engine.ts`                      |
+| Talk group                                       | 8 people, pending invites included                                                                                                        | `MAX_GROUP` in `packages/protocol/src/index.ts`                          |
+| Meeting room                                     | 8 chairs; agenda and action items 40 each; whiteboard 1,500 strokes; written updates kept 14 days; last 10 standup summaries              | `packages/meeting/src/index.ts`                                          |
+| Shared files                                     | 10 MB per file; 9.5 GB per house (shown as 10 GB). Files are kept until deleted, and a full house refuses new uploads with `quota_full`   | `MAX_FILE_BYTES`, `HOUSE_FILE_QUOTA` in `packages/protocol/src/index.ts` |
+| Chat history                                     | Kept in full until the writer erases their data or the house is deleted                                                                   | `space-do.ts`                                                            |
+| Notes, house whiteboard strokes, upcoming events | 60, 800, 30                                                                                                                               | `space-do.ts`                                                            |
+| Chat rooms, decor pieces per house               | 20, 300                                                                                                                                   | `MAX_CHANNELS`, `MAX_DECOR` in `packages/protocol/src/index.ts`          |
+| Task boards                                      | 30 open boards per house (80 with the closed ones), 30 projects, 2,000 active cards per board, 20,000 cards per house, 40 rules per board | `packages/protocol/src/tasks.ts`                                         |
+| Starting chips, daily allowance                  | 1,000, then 200 per member per Bangkok day                                                                                                | `START_CHIPS`, `DAILY_CHIPS` in `packages/protocol/src/index.ts`         |
+| Chip loans                                       | 1 to 5,000 chips, due in 1 to 14 days; 3 open loans per pair and 10 per person                                                            | `packages/protocol/src/loan.ts`                                          |
+| Music search                                     | 20 searches per person and 40 per IP address per day, within a site-wide daily cap                                                        | `apps/worker/src/directory-do.ts`                                        |
 
 ---
 
