@@ -248,27 +248,27 @@ export function BuildPanel({
   const [undo, setUndo] = useState<{ id: number; name: string } | null>(null);
   const undoTimer = useRef(0);
   // a whole plan: sent (waiting for the house) and placed (the bar offers to take it back)
-  const planSent = useRef('');
-  const [planUndo, setPlanUndo] = useState<string | null>(null);
+  const planSent = useRef<{ id: string; dx: number; dy: number } | null>(null);
+  const [planUndo, setPlanUndo] = useState<{ id: string; dx: number; dy: number } | null>(null);
 
   // the world reads these when it sends
   world.buildStyle = { floor, wall, name };
   world.editStyle = { floor: eFloor, wall: eWall, name: eName };
   useEffect(() => {
     house.onLayoutError = (reason) => {
-      planSent.current = '';
+      planSent.current = null;
       world.layoutRefused();
       toast(`สร้างไม่ได้: ${reasonText(reason)}`);
     };
     house.onLayout = (m) => {
       if (m.did === 'room.undo') toast('กู้ห้องคืนแล้ว');
       if (m.did === 'prefab' && planSent.current) {
-        const id = planSent.current;
-        planSent.current = '';
-        setPlanUndo(id);
+        const { id, dx, dy } = planSent.current;
+        planSent.current = null;
+        setPlanUndo({ id, dx, dy });
         clearTimeout(undoTimer.current);
         undoTimer.current = window.setTimeout(() => setPlanUndo(null), UNDO_BAR_MS);
-        toast(`วาง${planById(id)?.name ?? 'ผัง'}แล้ว`);
+        toast(`วาง${planById(id, house.map.value)?.name ?? 'ผัง'}แล้ว`);
       }
     };
     return () => {
@@ -515,13 +515,17 @@ export function BuildPanel({
         )}
         {planUndo && (
           <div class="build-undo" role="status">
-            <span>วาง{planById(planUndo)?.name ?? 'ผัง'}แล้ว</span>
+            <span>วาง{planById(planUndo.id, house.map.value)?.name ?? 'ผัง'}แล้ว</span>
             <button
               type="button"
               class="btn xs"
               data-plan-undo
               onClick={() => {
-                house.send({ t: 'room.unplan', plan: planUndo });
+                house.send({
+                  t: 'room.unplan',
+                  plan: planUndo.id,
+                  ...(planUndo.dx || planUndo.dy ? { dx: planUndo.dx, dy: planUndo.dy } : {}),
+                });
                 setPlanUndo(null);
               }}
             >
@@ -552,7 +556,7 @@ export function BuildPanel({
               if (pick) return setSure(true);
               if (tool === 'edit') return world.confirmEdit();
               const plan = g?.tool === 'plan' ? g.plan : '';
-              if (world.confirmGhost() && plan) planSent.current = plan;
+              if (world.confirmGhost() && plan) planSent.current = { id: plan, ...world.planShift };
             }}
           >
             ยืนยัน
@@ -911,8 +915,7 @@ function PrefabList({ world, map }: { world: World; map: MapVersion }) {
           </small>
         </button>
       ))}
-      {/* (a house with no first house, map v3, starts with the plan its owner chose; the others are laid out to join the old map) */}
-      {(map === 'v3' ? [] : plansOf(map)).map((p) => (
+      {plansOf(map).map((p) => (
         <button
           type="button"
           key={p.id}

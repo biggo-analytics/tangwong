@@ -761,9 +761,22 @@ export const SpaceClientSchema = v.variant('t', [
     y: tilePos,
   }),
   /** A whole plan (see prefab.ts PLANS): its land, corridors, rooms, doors and furniture, placed in one step or not at all. */
-  v.object({ v: V, t: v.literal('room.plan'), plan: v.pipe(v.string(), v.regex(PREFAB_ID)) }),
+  v.object({
+    v: V,
+    t: v.literal('room.plan'),
+    plan: v.pipe(v.string(), v.regex(PREFAB_ID)),
+    /** Map v3 only (a house with no first house): where the plan goes, as tiles from the place it is drawn at. Left out: 0. */
+    dx: v.optional(tilePos),
+    dy: v.optional(tilePos),
+  }),
   /** Take a plan back: its rooms (kept for the usual undo window), corridors and land, where nothing else was built. */
-  v.object({ v: V, t: v.literal('room.unplan'), plan: v.pipe(v.string(), v.regex(PREFAB_ID)) }),
+  v.object({
+    v: V,
+    t: v.literal('room.unplan'),
+    plan: v.pipe(v.string(), v.regex(PREFAB_ID)),
+    dx: v.optional(tilePos),
+    dy: v.optional(tilePos),
+  }),
   /** Move a whole room (and the furniture in it) so its top-left tile is here. */
   v.object({ v: V, t: v.literal('room.move'), id: intIn(1, Number.MAX_SAFE_INTEGER), x: tilePos, y: tilePos }),
   v.object({ v: V, t: v.literal('land.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),

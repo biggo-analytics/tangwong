@@ -15,12 +15,16 @@ import {
   checkWall,
   type connectedPlots,
   doorwayProbe,
+  faceOf,
+  LAND_TOUCH_MIN,
   type Layout,
   type LayoutReason,
   MAX_DOORS,
   orphanDoors,
+  overlaps,
   plotsJoined,
   type Room,
+  sharedEdge,
   TILE,
   type TileRect,
   toggleDoor,
@@ -1189,10 +1193,11 @@ const V2_PLANS: readonly Plan[] = [
 ];
 /**
  * The same plans for a map v3 house (ADR 0047), which has no under-house, lawn or yard to lean on: every tile a plan needs is its own
- * land. Most plans already were (their blocks are on land of their own); two lean on the first house and change here:
- * the office wing's side corridors stop where the pantry and the bath end (they ran down to the yard) and a forecourt fills between them, and compact-c, which was
- * built into the under-house's back wall, is no longer fused: its block gets a small forecourt in front of the office's south door,
- * where people arrive.
+ * land. Most plans already were (their blocks are on land of their own); three lean on the first house and change here:
+ * the office wing's side corridors stop where the pantry and the bath end (they ran down to the yard) and compact-c, which was
+ * built into the under-house's back wall, is no longer fused: its block gets a two-row doorstep in front of the office's south door,
+ * where people arrive. The farmhouse keeps only its building and a doorstep (no front yard). A house with no first house has no lawn at all: land that
+ * no room or corridor covers is drawn as plain walkway floor.
  */
 const BARE: Readonly<Record<string, Partial<Plan>>> = {
   'office-wing': {
@@ -1205,8 +1210,6 @@ const BARE: Readonly<Record<string, Partial<Plan>>> = {
       { x: -15, y: -32, w: 11, h: 46 },
       { x: 41, y: -32, w: 11, h: 44 },
       { x: -18, y: 2, w: 3, h: 12 },
-      // the forecourt between the side corridors, in front of the top-edge corridor (so the block has no hollow in the middle)
-      { x: 0, y: 0, w: 37, h: 14 },
     ],
     corridors: [
       { x: -4, y: -18, w: 4, h: 18 },
@@ -1226,10 +1229,18 @@ const BARE: Readonly<Record<string, Partial<Plan>>> = {
     land: [
       { x: 0, y: -25, w: 29, h: 27 },
       { x: 29, y: -19, w: 8, h: 21 },
-      // the forecourt: in front of the office's south door and the two hallways' ends
-      { x: 8, y: 2, w: 29, h: 5 },
+      // the doorstep: two rows in front of the office's south door
+      { x: 21, y: 2, w: 6, h: 2 },
     ],
-    spawn: { x: 380, y: 72 },
+    spawn: { x: 380, y: 48 },
+  },
+  // only the building and its hallway, and a doorstep at the hallway's south end (no front yard, no strip above the rooms)
+  farmhouse: {
+    land: [
+      { x: 4, y: 33, w: 36, h: 27 },
+      { x: 19, y: 60, w: 6, h: 2 },
+    ],
+    spawn: { x: 352, y: 984 },
   },
 };
 export const PLANS: readonly Plan[] = [
@@ -1353,10 +1364,26 @@ export const tilesNotCovered = uncovered;
  * plot that is already there adds nothing; one that is half there adds the rest. Land that overlaps is fine: only
  * rooms, corridors and furniture can be in the way.
  */
+/** The plots in an order where each touches land that is there or a plot before it (the order they are added in must keep that). */
+function joinOrder(existing: readonly TileRect[], land: readonly TileRect[]): TileRect[] {
+  const left = [...land];
+  const have = [...existing];
+  const out: TileRect[] = [];
+  while (left.length) {
+    const i = left.findIndex((r) => have.some((p) => overlaps(r, p) || sharedEdge(r, p) >= LAND_TOUCH_MIN));
+    const [r] = left.splice(Math.max(0, i), 1);
+    out.push(r!);
+    have.push(r!);
+  }
+  return out;
+}
+
 export function planLand(layout: Layout, plan: Plan, subtract = tilesNotCovered): TileRect[] {
   const covered: TileRect[] = [...layout.land];
   const out: TileRect[] = [];
-  for (const r of plan.land) {
+  // (a plan joining a map v3 house that has land already is added from the plot that touches it, outwards: any of its plots may be the one)
+  const plots = mapOf(layout.map) === 'v3' && layout.land.length ? joinOrder(layout.land, plan.land) : plan.land;
+  for (const r of plots) {
     const add = subtract(r, covered);
     out.push(...add);
     covered.push(...add);
@@ -1367,6 +1394,22 @@ export function planLand(layout: Layout, plan: Plan, subtract = tilesNotCovered)
 export interface PlanOp {
   t: 'room.plan';
   plan: string;
+  /** Tiles to move the plan from where it is drawn (map v3: a plan joins the house wherever there is room; absent: 0). */
+  dx?: number;
+  dy?: number;
+}
+
+/** The plan moved by (dx, dy) tiles: land, corridors, rooms and its entrance. A plan of a map v3 house is placed this way. */
+export function shiftPlan(plan: Plan, dx = 0, dy = 0): Plan {
+  if (!dx && !dy) return plan;
+  const mv = <T extends { x: number; y: number }>(r: T): T => ({ ...r, x: r.x + dx, y: r.y + dy });
+  return {
+    ...plan,
+    land: plan.land.map(mv),
+    corridors: plan.corridors.map(mv),
+    rooms: plan.rooms.map(mv),
+    ...(plan.spawn ? { spawn: { x: plan.spawn.x + dx * TILE, y: plan.spawn.y + dy * TILE } } : {}),
+  };
 }
 
 /** Can the whole plan go here? Land, corridors and rooms with their walls and doors, all or nothing. */
@@ -1377,8 +1420,11 @@ export function checkPlan(
   maxDecor: number,
   geometry?: { connected: typeof connectedPlots; subtract: typeof tilesNotCovered; rules?: typeof placement },
 ): Check {
-  const plan = planById(op.plan, mapOf(layout.map));
-  if (!plan) return { ok: false, reason: 'bad_prefab' };
+  const found = planById(op.plan, mapOf(layout.map));
+  if (!found) return { ok: false, reason: 'bad_prefab' };
+  // (only a house with no first house moves a plan: every other map has the one place the plan was drawn for)
+  const moved = mapOf(layout.map) === 'v3' && (op.dx || op.dy);
+  const plan = moved ? shiftPlan(found, op.dx, op.dy) : found;
   const seq = { n: 0 };
   const rules = geometry?.rules ?? placement;
   layout = withoutOrphanDoors(layout, rules.orphanDoors);
@@ -1426,4 +1472,63 @@ export function planBounds(plan: Plan): TileRect {
     w: Math.max(...all.map((r) => r.x + r.w)) - x0,
     h: Math.max(...all.map((r) => r.y + r.h)) - y0,
   };
+}
+
+/**
+ * Where a whole plan can join a map v3 house: the smallest move (in tiles) that puts its box edge to edge with the land the house has, with
+ * `check` (checkPlan, or the Wasm one) saying yes. The first plan of a house (no land yet) stays where it is drawn. Undefined when it fits
+ * nowhere around the house.
+ */
+export function planOffset(
+  layout: Layout,
+  decor: readonly Anchor[],
+  plan: Plan,
+  maxDecor: number,
+  check: typeof checkPlan = checkPlan,
+): { dx: number; dy: number } | undefined {
+  if (!layout.land.length) return { dx: 0, dy: 0 };
+  const x0 = Math.min(...layout.land.map((p) => p.x));
+  const y0 = Math.min(...layout.land.map((p) => p.y));
+  const x1 = Math.max(...layout.land.map((p) => p.x + p.w));
+  const y1 = Math.max(...layout.land.map((p) => p.y + p.h));
+  const b = planBounds(plan);
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  const tries: { dx: number; dy: number; d: number }[] = [];
+  const add = (dx: number, dy: number) => {
+    const d = Math.abs(b.x + dx + b.w / 2 - cx) + Math.abs(b.y + dy + b.h / 2 - cy);
+    tries.push({ dx, dy, d });
+  };
+  // Some plot of the plan must touch land that is there (that is how plots join): try every way a plot of the plan lies edge to edge with a
+  // plot of the house. A plan that lands on a room or corridor of the house is dropped before the full check.
+  const seen = new Set<string>();
+  const once = (dx: number, dy: number) => {
+    const k = `${dx},${dy}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      add(dx, dy);
+    }
+  };
+  for (const pl of layout.land)
+    for (const q of plan.land) {
+      for (let dy = pl.y - q.h - q.y + 1; dy <= pl.y + pl.h - q.y - 1; dy++) {
+        once(pl.x + pl.w - q.x, dy);
+        once(pl.x - q.w - q.x, dy);
+      }
+      for (let dx = pl.x - q.w - q.x + 1; dx <= pl.x + pl.w - q.x - 1; dx++) {
+        once(dx, pl.y + pl.h - q.y);
+        once(dx, pl.y - q.h - q.y);
+      }
+    }
+  const spots = [...layout.rooms, ...layout.rooms.map((r) => faceOf(r)), ...layout.corridors];
+  const mine = [...plan.corridors, ...plan.rooms.map((r) => planRoom(r)!.rect)];
+  const moved = (r: TileRect, t: { dx: number; dy: number }) => ({ ...r, x: r.x + t.dx, y: r.y + t.dy });
+  // (and its land lies beside the house's, not over it: taking the plan back later must not take land of the first one with it)
+  const clear = (t: { dx: number; dy: number }) =>
+    !mine.some((m) => spots.some((o) => overlaps(moved(m, t), o))) &&
+    !plan.land.some((m) => layout.land.some((o) => overlaps(moved(m, t), o)));
+  tries.sort((p, q) => p.d - q.d);
+  for (const t of tries)
+    if (clear(t) && check(layout, decor, { t: 'room.plan', plan: plan.id, dx: t.dx, dy: t.dy }, maxDecor).ok) return t;
+  return undefined;
 }

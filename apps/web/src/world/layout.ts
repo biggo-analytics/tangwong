@@ -66,7 +66,9 @@ function paintPlot(plot: Plot, layout: Layout, geo: Derived, img: HTMLImageEleme
   g.imageSmoothingEnabled = false;
   g.translate(-plot.x * TILE, -plot.y * TILE);
   const R = A.rectFn(g);
-  A.grass(R, A.mulberry32(plot.id * 7919 + 13), plot.x * TILE, plot.y * TILE, plot.w * TILE, plot.h * TILE);
+  // a house with no first house (map v3) has no lawn: land that no room or corridor covers is plain walkway floor
+  const bare = layout.map === 'v3';
+  if (!bare) A.grass(R, A.mulberry32(plot.id * 7919 + 13), plot.x * TILE, plot.y * TILE, plot.w * TILE, plot.h * TILE);
   const inPlot = (tx: number, ty: number) =>
     tx >= plot.x && tx < plot.x + plot.w && ty >= plot.y && ty < plot.y + plot.h;
   const each = (r: TileRect, fn: (tx: number, ty: number) => void) => {
@@ -85,6 +87,10 @@ function paintPlot(plot: Plot, layout: Layout, geo: Derived, img: HTMLImageEleme
     const sy = f.y + (top ? 0 : 16);
     g.drawImage(img, sx, sy, TILE, TILE, tx * TILE, ty * TILE, TILE, TILE);
   };
+  if (bare) {
+    const ground = layout.corridors[0]?.floor ?? 0;
+    each(plot, (tx, ty) => floor(ground, tx, ty, false, false));
+  }
   for (const c of layout.corridors) each(c, (tx, ty) => floor(c.floor, tx, ty, false, false));
 
   // a door opened by a corridor shows its floor; one opened by hand (minus the room id) shows the room's

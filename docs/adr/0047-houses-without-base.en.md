@@ -26,14 +26,20 @@ only the plan that was picked, with none of the under-house or its things. Plans
   transaction before the plan is placed. `legacySet('v3')` is empty, so a migration added later cannot bring the
   furniture back.
 - v3 has its own list of the ready-made plans (`plansOf('v3')`), the same five as v2. `farmhouse`, `compact-a` and
-  `compact-b` already had land of their own. `compact-c` is no longer joined to the under-house (no `fuse`) and gets a small
-  forecourt in front of the office's south door, where people arrive. `office-wing` cuts the side corridors, which used to run
-  down to the old yard, at the pantry and the bath, and fills the middle between them so there is no hollow. The tests in
+  `compact-b` already had land of their own. `compact-c` is no longer joined to the under-house (no `fuse`) and gets a doorstep, 6
+  wide and 2 deep, in front of the office's south door, where people arrive. `farmhouse` keeps only its building and a doorstep
+  (no front yard). `office-wing` cuts the side corridors, which used to run down to the old yard, at the pantry and the bath. The tests in
   `starter.test.ts` and `map-version.test.ts` check, for every plan, that every room can be walked to from the entrance.
+- No grass: the land of a v3 house that no room or corridor covers is drawn as plain walkway floor (`paintPlot`), and the
+  backdrop is the one of a house joined to the under-house (`fusedOutside`), not green.
+- More whole plans can be placed later: `room.plan` and `room.unplan` carry optional `dx` and `dy` (tiles), used by map v3
+  houses only. `planOffset` (protocol) finds a place where the new plan lies edge to edge with the land the house has, clear of
+  its rooms, corridors and land. The client uses it when a plan is picked and sends `dx` `dy`; the server runs the same
+  `checkPlan` on the moved plan (`shiftPlan`). The plots are added from the one that touches the old land outwards
+  (`joinOrder`). Older clients send neither field and see no plans to place in a v3 house anyway; v1 and v2 houses ignore them.
 - Client: `MAPS.v3` in `art.js` is empty (no floor, walls, zones, solids, labels or trees, and the static picture is a
   transparent 16 px square). The engine draws the plan's land and rooms like any bought land. People arrive at the plan's
-  entrance (`entranceOf`). The room list has no under-house or whisper room, and the build menu does not offer whole
-  plans in a v3 house.
+  entrance (`entranceOf`). The room list has no under-house or whisper room.
 - Compatibility: `PROTOCOL_VERSION` stays. The `map` field is the same field with one more value, `'v3'`. An older client
   reads a value it does not know as v1 (`mapOf`) and does not break, but it shows the old map under the plan. This only
   concerns a house made after the release and opened by a client older than that, which is rare (a PWA loads the new code
@@ -46,7 +52,7 @@ only the plan that was picked, with none of the under-house or its things. Plans
 
 What a new house does not have (older houses keep all of it):
 
-- The under-house (floor and back wall, the entrance), lawn, front yard, fence, trees and the stairs with their "go
+- The under-house (floor and back wall, the entrance), grass anywhere, front yard, fence, trees and the stairs with their "go
   upstairs" zone, so the upper floors cannot be reached by the stairs.
 - The whisper room (lock and knock), the TV corner (sharing a screen to the TV by zone), the under-house kitchen and the
   notice board on the map (the board and draw-and-guess can still be opened from the Work menu).
@@ -54,7 +60,6 @@ What a new house does not have (older houses keep all of it):
   still be placed from the catalogue.
 - The under-house and yard rows in the room list; one "walkway" row stands for the space outside rooms.
 - Furniture cannot be put outside a room (open ground is not a room floor); trees can be planted on land as before.
-- Whole plans cannot be placed again from the build menu (a plan's place is tied to the map).
 
 The code can be rolled back, and a v3 house made meanwhile keeps its layout and furniture as the same kind of data, but the
 earlier code reads `map = 'v3'` as v1 and shows the wrong map.

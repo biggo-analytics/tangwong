@@ -12,7 +12,9 @@ import {
   MAP_SPAWN,
   MAX_DECOR,
   planById,
+  planOffset,
   planRoom,
+  plotsJoined,
   type SpaceServerMsg,
   STARTERS,
   starterPlan,
@@ -316,4 +318,39 @@ it('a v2 house builds land on the 37 x 28 tiles of its smaller house: a plot may
   await c1.next('welcome');
   c1.send(plot);
   expect(await c1.next('error', (m) => m.code === 'layout_invalid')).toMatchObject({ reason: 'overlap' });
+});
+
+it('a second whole plan joins a house with no first house, beside the first and clear of it, and can be taken back', async () => {
+  const a = await signup('เจ้าของ');
+  const house = await newHouse(a.cookie, 'บ้านใหม่', 'v3');
+  const ca = await connect<M>(`/api/houses/${house.id}/ws`, a.cookie);
+  const w = await ca.next('welcome');
+  const first = w.layout!;
+  expect(first.map).toBe('v3');
+  const reset = () =>
+    sqlOf(house, (_sql, o) => {
+      (o as unknown as { layoutRate: Map<string, unknown> }).layoutRate.clear();
+    });
+  const plan = planById('farmhouse', 'v3')!;
+  // where it was drawn it would stand on the first plan: refused
+  await reset();
+  ca.send({ t: 'room.plan', plan: 'farmhouse' });
+  expect((await ca.next('error', (m) => m.code === 'layout_invalid')).reason).toBeDefined();
+  // the client finds a place for it; the server checks the same rule
+  const at = planOffset(first, [], plan, MAX_DECOR)!;
+  expect(at).toBeDefined();
+  await reset();
+  ca.send({ t: 'room.plan', plan: 'farmhouse', dx: at.dx, dy: at.dy });
+  const placed = await ca.next('layout', (m) => m.did === 'prefab');
+  const own = planById('compact-c', 'v3')!;
+  expect(placed.layout.rooms).toHaveLength(own.rooms.length + plan.rooms.length);
+  expect(placed.layout.rooms.some((r) => r.x === planRoom(plan.rooms[0]!)!.rect.x + at.dx)).toBe(true);
+  // one house still: every plot touches the others
+  expect(plotsJoined(placed.layout).size).toBe(placed.layout.land.length);
+  // the move is not something a client can use to put a plan on a map v2 house's fixed place
+  await reset();
+  ca.send({ t: 'room.unplan', plan: 'farmhouse', dx: at.dx, dy: at.dy });
+  const gone = await ca.next('layout', (m) => m.did === 'room.del');
+  expect(gone.layout.rooms).toHaveLength(own.rooms.length);
+  expect(gone.layout.land).toEqual(first.land);
 });

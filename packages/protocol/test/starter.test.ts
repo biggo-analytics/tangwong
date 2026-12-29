@@ -8,12 +8,14 @@ import {
   type Layout,
   MAX_DECOR,
   planById,
+  planOffset,
   planRoom,
   planSeats,
   planSize,
   plansOf,
   STARTERS,
   StarterSchema,
+  shiftPlan,
   spawnOf,
   starterPlan,
   TILE,
@@ -116,5 +118,45 @@ describe('the plans a new house can start with', () => {
     expect(spawnOf({ ...wing, rooms: wing.rooms.slice(0, 3) })).toEqual({ x: 336, y: -24 });
     // a house with only the office and nothing else: the first plan that has it
     expect(spawnOf({ ...wing, rooms: wing.rooms.slice(0, 1) })).toEqual({ x: 336, y: -24 });
+  });
+
+  describe('a second plan joins a house with no first house (map v3)', () => {
+    it('moves a plan by whole tiles, with its entrance and doors', () => {
+      const p = starterPlan('compact-c');
+      expect(shiftPlan(p, 0, 0)).toBe(p);
+      const q = shiftPlan(p, 5, -3);
+      expect(q.land[0]).toEqual({ ...p.land[0]!, x: p.land[0]!.x + 5, y: p.land[0]!.y - 3 });
+      expect(q.spawn).toEqual({ x: p.spawn!.x + 5 * TILE, y: p.spawn!.y - 3 * TILE });
+      expect(q.rooms[0]).toMatchObject({ prefab: p.rooms[0]!.prefab, x: p.rooms[0]!.x + 5, y: p.rooms[0]!.y - 3 });
+      expect(q.rooms[0]!.doors).toEqual(p.rooms[0]!.doors);
+    });
+
+    for (const first of STARTERS)
+      for (const second of STARTERS) {
+        it(`${second} goes beside ${first}, edge to edge and clear of it`, () => {
+          const house = placed(first, 'v3');
+          const plan = starterPlan(second);
+          const at = planOffset(house, [], plan, MAX_DECOR);
+          expect(at, `${second} beside ${first}`).toBeDefined();
+          const op = { t: 'room.plan' as const, plan: second, dx: at!.dx, dy: at!.dy };
+          expect(checkPlan(house, [], op, MAX_DECOR)).toEqual({ ok: true });
+          // the same place without the move would be on top of the first plan, which the check refuses
+          expect(checkPlan(house, [], { t: 'room.plan', plan: second }, MAX_DECOR).ok).toBe(false);
+        });
+      }
+
+    it('is not offered to the other maps: a v2 house has one place for a plan', () => {
+      const v2 = { ...EMPTY_LAYOUT, map: 'v2' as const };
+      const a = checkPlan(v2, [], { t: 'room.plan', plan: 'compact-a' }, MAX_DECOR);
+      const b = checkPlan(v2, [], { t: 'room.plan', plan: 'compact-a', dx: 40, dy: 40 }, MAX_DECOR);
+      expect(b).toEqual(a);
+    });
+
+    it('stays where it is drawn when the house has no land yet', () => {
+      expect(planOffset({ ...EMPTY_LAYOUT, map: 'v3' }, [], starterPlan('farmhouse'), MAX_DECOR)).toEqual({
+        dx: 0,
+        dy: 0,
+      });
+    });
   });
 });

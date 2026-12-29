@@ -266,6 +266,7 @@ import {
   settleFight,
   sharedRects,
   sharedWall,
+  shiftPlan,
   spawnOf,
   starterPlan,
   TAB_ID_RE,
@@ -4627,7 +4628,9 @@ export class SpaceDO extends DurableObject<Env> {
       }
       case 'room.plan': {
         this.forgetOldRooms(now);
-        const plan = planById(m.plan, this.mapVer());
+        const base = planById(m.plan, this.mapVer());
+        // (a map v3 house puts a plan wherever the client found room for it; the check below is the real one)
+        const plan = base && this.mapVer() === 'v3' ? shiftPlan(base, m.dx, m.dy) : base;
         const c = checkPlan(layout, this.anchors(), m, MAX_DECOR);
         if (!c.ok || !plan) return this.layoutError(ws, c.ok ? 'bad_prefab' : c.reason);
         // all in one transaction, or nothing
@@ -4655,7 +4658,8 @@ export class SpaceDO extends DurableObject<Env> {
         return;
       }
       case 'room.unplan': {
-        const plan = planById(m.plan, this.mapVer());
+        const base = planById(m.plan, this.mapVer());
+        const plan = base && this.mapVer() === 'v3' ? shiftPlan(base, m.dx, m.dy) : base;
         if (!plan) return this.layoutError(ws, 'bad_prefab');
         const spots = plan.rooms.map((pr) => planRoom(pr)!.rect);
         const mine = layout.rooms.filter((r) =>

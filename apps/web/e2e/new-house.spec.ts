@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { planById, STARTERS } from '@tangwong/protocol';
-import { closePeople, me, onboard, person } from './helpers';
+import { closePeople, houseTool, me, onboard, person } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -98,4 +98,26 @@ test('when making the house fails, the dialog stays with the plan that was picke
   await expect(page.locator('#wc')).toHaveAttribute('data-rooms', String(planById('compact-b', 'v3')!.rooms.length));
   // errors from the refused request are the browser's own console lines
   expect(errors.filter((e) => !/Failed to load resource|ERR_FAILED/.test(e))).toEqual([]);
+});
+
+test('another whole plan can be placed beside the first one in a house with no first house', async ({ browser }) => {
+  const errors: string[] = [];
+  const page = await start(browser, errors);
+  await page.getByLabel('ชื่อบ้าน').fill('บ้านต่อผัง');
+  await page.getByRole('button', { name: 'ต่อไป', exact: true }).click();
+  await page.getByRole('button', { name: 'สร้างบ้าน', exact: true }).click();
+  await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  const cv = page.locator('#wc');
+  const first = planById('compact-c', 'v3')!;
+  await expect(cv).toHaveAttribute('data-rooms', String(first.rooms.length));
+  await houseTool(page, 'สร้างห้อง');
+  const panel = page.locator('aside.build');
+  await panel.getByRole('button', { name: 'ห้องพร้อมใช้', exact: true }).click();
+  await panel.locator('[data-plan="farmhouse"]').click();
+  // the ghost is beside the house, not on it, and ready to confirm
+  await expect(cv).toHaveAttribute('data-ghost', /^plan:.*:ok:1$/);
+  await panel.getByRole('button', { name: 'ยืนยัน', exact: true }).click();
+  const second = planById('farmhouse', 'v3')!;
+  await expect(cv).toHaveAttribute('data-rooms', String(first.rooms.length + second.rooms.length));
+  expect(errors).toEqual([]);
 });
