@@ -13,6 +13,78 @@
     ]
   },
   {
+    "id": "whole-sink-basin",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "อ่างล้างจานบนเคาน์เตอร์แสดงครบทั้งอ่าง",
+      "รูปในรายการของแต่งบ้านและในห้องไม่ขาดครึ่งแล้ว เปิดแต่งบ้านแล้วค้นหาคำว่าอ่างล้างจานได้เลย"
+    ],
+    "en": [
+      "The counter-top sink shows its whole basin",
+      "The sink is no longer cut off in the decor catalog or in rooms. Open decorate and search for sink to see it."
+    ]
+  },
+  {
+    "id": "fight-mode-fists",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "โหมดต่อสู้: ต่อยกันเล่นในบ้าน",
+      "เปิด \"โหมดต่อสู้\" ที่เมนูสถานะ แล้วเดินเข้าหาเพื่อนที่เปิดไว้เหมือนกัน กด F หรือปุ่มต่อยบนมือถือ พลังหมดแล้วล้ม และลุกเองใน 4 วินาที ห้องประชุมกับห้องทำงานตีไม่ได้จนกว่าเจ้าของบ้านจะเปิดใน \"ตั้งค่าบ้าน\""
+    ],
+    "en": [
+      "Fight mode: play fighting in the house",
+      "Turn on \"Fight mode\" in the status menu, walk up to a friend who has it on too, and press F or the punch button on a phone. Run out of power and you fall, then get up by yourself in 4 seconds. Meeting and work rooms are off until the owner allows them in the house settings."
+    ]
+  },
+  {
+    "id": "character-exteriors-outfits",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ชุดและหมวดใหม่สำหรับตัวละคร 17 ชิ้น",
+      "เพิ่มชุดดับเพลิง นายพล บุรุษไปรษณีย์ สเกาต์ ทหาร หมวกนิรภัย เสื้อคนงาน หัวฟักทอง หมวกทรงสูง หมวกทหารและนายพล และร่างผี 2 สี เลือกได้ในหน้าแต่งตัวละคร ใช้ได้ทุกท่าทาง"
+    ],
+    "en": [
+      "17 new outfits and hats for your character",
+      "Added firefighter, general, postman, scout and soldier outfits, a worker helmet and jacket, a pumpkin head, a top hat, soldier and general hats, and two ghost bodies. Pick them in the character editor; they work in every pose."
+    ]
+  },
+  {
+    "id": "narrow-activity-button",
+    "day": null,
+    "kind": "fixed",
+    "th": ["ปุ่มกิจกรรมไม่ทับแถบบนบนจอแคบ", "บนมือถือจอแคบ ปุ่มกิจกรรมย้ายลงมาอยู่ใต้กระดิ่งและยอดชิป จึงกดและอ่านได้ครบทั้งสองอย่าง"],
+    "en": [
+      "The activity button no longer covers the top bar",
+      "On narrow phones the activity button now sits below the bell and chip balance, so all of them stay readable and tappable."
+    ]
+  },
+  {
+    "id": "ground-floors",
+    "day": null,
+    "kind": "new",
+    "th": ["พื้นห้องและทางเดินมีให้เลือกเพิ่ม 13 แบบ", "หญ้า ดิน ทราย น้ำ ลานอิฐ ทางเท้า และยางมะตอย เลือกได้ในโหมดสร้างห้อง"],
+    "en": [
+      "13 more floors for rooms and hallways",
+      "Grass, earth, sand, water, brick paving, pavements and asphalt, in the room builder."
+    ]
+  },
+  {
+    "id": "one-layer-south-wall",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ผนังด้านล่างของห้องเป็นผนังชั้นเดียว",
+      "ผนังด้านล่างของห้องเคยดูเหมือนมีสองชั้นซ้อนกัน ตอนนี้มีแถบขอบบนแถบเดียว แล้วต่อเป็นผนังผืนเดียวลงมาจนสุด"
+    ],
+    "en": [
+      "The bottom wall of a room is now one wall",
+      "The wall along the bottom of a room looked like two walls stacked. It now has a single top edge and runs down as one wall."
+    ]
+  },
+  {
     "id": "windows-app-call-notice",
     "day": null,
     "kind": "new",
@@ -36,6 +108,19 @@
     "en": [
       "A menu on your picture and name, and a My account window",
       "Tap your picture and name on the home page for a menu: Profile, My account, Sign out. My account shows the accounts you linked, lets you link or unlink them, explains how to change your email, and signs out every device."
+    ]
+  },
+  {
+    "id": "mac-app-call-notice",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แอป Mac เด้งแจ้งเตือนเมื่อมีคนโทรหา",
+      "ในแอปตั้งวงบน Mac รุ่นใหม่ เมื่อมีคนโทรหา เรียก หรือเคาะประตูตอนคุณใช้แอปอื่นอยู่ จะขึ้นแจ้งเตือนพร้อมเสียงและไอคอนเด้งที่ Dock กดแจ้งเตือนเพื่อกลับไปที่หน้าต่างตั้งวง"
+    ],
+    "en": [
+      "The Mac app alerts you when someone calls",
+      "In the new TangWong Mac app, a call, poke or knock while you use another app shows a notification with sound and bounces the Dock icon. Select the notification to bring TangWong back."
     ]
   },
   {
@@ -75,6 +160,19 @@
     "en": [
       "The status menu is shorter and easier to use",
       "Status is one row: press “เปลี่ยน” to pick from the list. Do not disturb is a switch that starts one hour at once, and its length changes from the “How long” row. “Focus too” in a meeting is a switch as well."
+    ]
+  },
+  {
+    "id": "pack-farm",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ของแต่งฟาร์มชุดใหม่ ผักผลไม้ปลูกแล้วโต",
+      "โรงนา ไซโล แทรกเตอร์ แผงตลาด ของสัตว์เลี้ยง โต๊ะงานฝีมือ พืชผักและเมล็ดกว่า 600 ชิ้นในแผงแต่งบ้าน ผักผลไม้ 19 ชนิดปลูกแล้วโตทีละวัน"
+    ],
+    "en": [
+      "New farm decor, and crops that grow",
+      "Barns, silos, a tractor, market stalls, pet things, craft tables, and over 600 crops and seeds in the decorate panel. 19 crops can be planted and grow a stage a day."
     ]
   },
   {
@@ -143,6 +241,19 @@
     ]
   },
   {
+    "id": "call-people-away",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "โทรหาเพื่อนที่ไม่ได้อยู่ในบ้านได้",
+      "กดรูปโทรศัพท์ในหน้าต่างสมาชิก ระบบส่งแจ้งเตือนไปที่เครื่องของเขาและรอจนกว่าจะรับหรือคุณยกเลิก ถ้าไม่ทันรับ เขาจะเห็นสายที่ไม่ได้รับและโทรกลับได้"
+    ],
+    "en": [
+      "Call a friend who is not in the house",
+      "Use the phone button in the members window. Their devices are notified and the call waits until they answer or you cancel. If they were too late, they see a missed call and can call back."
+    ]
+  },
+  {
     "id": "drawer-home-row",
     "day": null,
     "kind": "fixed",
@@ -150,6 +261,32 @@
     "en": [
       "Go back to your house list from a phone",
       "Open the ☰ menu and tap the first row, กลับหน้าแรก · สลับบ้าน (home, switch house). You stay a member of the house."
+    ]
+  },
+  {
+    "id": "call-native-desktop",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แอป Mac และ Windows เตือนเมื่อมีคนเรียกหรือโทร",
+      "ตอนหน้าต่างอยู่ข้างหลัง แอปรุ่นที่รองรับจะขึ้นการแจ้งเตือนของเครื่องและดึงหน้าต่างขึ้นมา"
+    ],
+    "en": [
+      "The Mac and Windows apps alert you to calls",
+      "While the window is behind others, app versions that support it raise a system notification and bring the window forward."
+    ]
+  },
+  {
+    "id": "call-answered-elsewhere",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "รับสายที่เครื่องหนึ่งแล้ว เครื่องอื่นหยุดเรียก",
+      "แจ้งเตือนสายบนเครื่องอื่นจะถูกถอนหรือเปลี่ยนเป็นข้อความเงียบ และการเคาะประตูห้องกระซิบไม่รบกวนคนที่ตั้งห้ามรบกวนแล้ว"
+    ],
+    "en": [
+      "Answer on one device and the others stop ringing",
+      "The call notification on your other devices is removed or replaced quietly. Knocking on a whisper room now respects do not disturb."
     ]
   },
   {
@@ -163,6 +300,19 @@
     "en": [
       "Purple buttons and tabs are easier to read in night mode",
       "In night mode, primary buttons and selected tabs, like Download CSV and the leave page tabs, had dark text on light purple. They now use white text and icons on a deeper purple. Day mode is unchanged."
+    ]
+  },
+  {
+    "id": "farmhouse-theme",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ธีมบ้านไร่: ห้องพร้อมใช้ 6 แบบ และสร้างทั้งบ้าน",
+      "เลือก สร้างห้อง แล้ว ห้องพร้อมใช้ จะมีห้องนั่งเล่น ครัว ห้องน้ำ ห้องทำงาน ห้องประชุม และห้องส่วนตัวแบบบ้านไร่ บ้านรุ่นใหม่เลือกแผน บ้านไร่ เพื่อสร้างทั้งหกห้องพร้อมทางเดินและลานหน้าบ้านใต้บ้านเดิมได้ในครั้งเดียว"
+    ],
+    "en": [
+      "Farmhouse theme: six ready-made rooms and a whole house",
+      "In Build room, Ready-made rooms now has a farmhouse living room, kitchen, bathroom, office, meeting room and private room. Newer houses can also pick the farmhouse plan to add all six, hallways and a front yard below the house."
     ]
   },
   {

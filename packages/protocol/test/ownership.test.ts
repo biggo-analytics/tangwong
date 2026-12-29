@@ -40,11 +40,12 @@ describe('door plates', () => {
     expect(PASS_MS).toBe(5 * 60_000);
     expect(KNOCK_WAIT_MS).toBe(60_000);
   });
-  it('only the three private ready-made rooms can have an owner', () => {
+  it('only the four private ready-made rooms can have an owner', () => {
     expect(PREFABS.filter((p) => p.private && !/-cl?$/.test(p.id)).map((p) => p.id)).toEqual([
       'private-work',
       'private-rest',
       'private-suite',
+      'farm-private',
     ]);
   });
 });

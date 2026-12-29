@@ -1,3 +1,4 @@
+import type { FightView, HouseFight } from './fight';
 import { GhActionSchema, type GhChatCard, type GhMeet, type GhState } from './gh-chat';
 import { LvActionSchema, type LvAway, type LvCard, type LvNotice, type LvState } from './leave';
 import { SocialActionSchema, type SocialView } from './social';
@@ -16,6 +17,7 @@ import { OfficeActionSchema, type OfficeView } from './office';
 export * from './activity';
 export * from './chat-notify';
 export * from './dnd';
+export * from './fight';
 export * from './office';
 
 import { type BotStyle, BotStyleSchema, type RulesShape, type ThrowItem, ThrowItemSchema } from '@tangwong/game-sdk';
@@ -944,10 +946,26 @@ export const SpaceClientSchema = v.variant('t', [
     t: v.literal('dnd'),
     until: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(4_102_444_800_000)),
   }),
+  /**
+   * Fight mode. `fight.set` turns my own switch on or off. `fight.hit` says only "I hit": the house alone decides who
+   * it lands on, from where it has seen everyone stand and walk.
+   */
+  v.strictObject({ v: V, t: v.literal('fight.set'), on: v.boolean() }),
+  v.strictObject({ v: V, t: v.literal('fight.hit') }),
   /** The quiet answer to a poke: `ack` means "got it" (รับทราบ); without it "เดี๋ยวก่อน" (not now, older screens). Only passed on if that person poked me lately. */
   v.object({ v: V, t: v.literal('poke.reply'), to: sid, ack: v.optional(v.boolean()) }),
   /** One-to-one talk: ask someone, answer yes or no, or hang up. The house only passes it on. */
   v.object({ v: V, t: v.literal('talk'), to: sid, op: v.picklist(['ask', 'yes', 'no', 'end']) }),
+  /**
+   * Call a member who is not in the house, by account id (`ask`), or give up (`end`). The house rings their devices and
+   * keeps the call until they open the house or the caller goes. Answers go through `talk` as usual.
+   */
+  v.object({
+    v: V,
+    t: v.literal('call'),
+    uid: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
+    op: v.picklist(['ask', 'end']),
+  }),
   /**
    * Invite someone to a game table: ask, they answer yes or no, or the inviter withdraws (end). The house checks the
    * table exists (on ask) and passes it on with `from`. One ask per sender and target per INVITE_GAP_MS.
@@ -1298,6 +1316,8 @@ export interface PeerInfo {
   fx?: '' | VoiceFx;
   /** When do-not-disturb ends (ms since the epoch); missing or in the past means off. Old clients ignore it. */
   dnd?: number;
+  /** Set while this person has fight mode on: their power now. Old clients ignore it. */
+  fighter?: FightView;
 }
 export interface SharedFile {
   id: string;
@@ -1624,6 +1644,8 @@ export interface HouseInfo {
   created: number;
   /** Shared by the whole house. Older houses have no value, and keep their original appearance. */
   theme?: HouseTheme;
+  /** Fight mode in this house (absent = on, and off in meeting and work rooms). */
+  fight?: HouseFight;
   /** Independent of the permanent house finish. Absence keeps celebrations disabled. */
   festival?: FestivalState;
   /** The owner allows AI assistants to read this house through a read-only connection. Absent means off. */
@@ -1643,6 +1665,8 @@ export type SpaceServerMsg =
   | {
       v: 1;
       t: 'welcome';
+      /** Calls I missed while away, newest first; the house forgets them once sent here. */
+      calls?: { uid: string; name: string; at: number }[];
       /** A tagged deployment with private speech inference. Older clients ignore it. */
       speech?: true;
       social?: SocialView;
@@ -1656,6 +1680,8 @@ export type SpaceServerMsg =
       bin?: true;
       /** When this person's do-not-disturb ends (left out when it is off). */
       dnd?: number;
+      /** Set while my fight mode is on: my power now. */
+      fighter?: FightView;
       sid: number;
       house: HouseInfo;
       role: Role;
@@ -1742,10 +1768,19 @@ export type SpaceServerMsg =
   | { v: 1; t: 'pen.clear'; sid: number; at: number }
   /** Whether the sharer `sid` lets others draw. */
   | { v: 1; t: 'pen.cfg'; sid: number; open: boolean; full?: boolean }
+  /** `sid` turned fight mode on (with their power) or off (`fighter` left out). Sent to everyone, also to `sid`. */
+  | { v: 1; t: 'fight.peer'; sid: number; fighter?: FightView }
+  /** A hit of `from` landed on `to`, who now has this power. */
+  | { v: 1; t: 'fight.hit'; from: number; to: number; fighter: FightView }
   | { v: 1; t: 'knock'; from: number }
   | { v: 1; t: 'poke'; from: number }
   | { v: 1; t: 'poke.reply'; from: number; ack?: boolean }
   | { v: 1; t: 'talk'; from: number; op: 'ask' | 'yes' | 'no' | 'end' }
+  /**
+   * To the caller of `call`: `sent` to their devices (said whether or not any takes notifications), `opened` once they
+   * are in the house (`sid`), `dnd` when they asked not to be disturbed.
+   */
+  | { v: 1; t: 'call.state'; uid: string; state: 'sent' | 'opened' | 'dnd'; sid?: number }
   /** Someone invites me to a table (ask), answered my invite (yes, no) or withdrew theirs (end). */
   | { v: 1; t: 'game.invite'; from: number; table: string; op: 'ask' | 'yes' | 'no' | 'end' }
   /** You were invited to a talk group: its id, who asked, and who is in it so far (session ids). */

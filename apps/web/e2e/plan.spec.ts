@@ -225,3 +225,34 @@ test('office wing (map v2): a new house starts with the whole wing placed, arriv
   expect((await stand(cvB))[1]).toBe(-24);
   expect(errors).toEqual([]);
 });
+
+test('farmhouse: a new house places the whole farmhouse below itself, and a friend sees it all', async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  const farm = planById('farmhouse', 'v2')!;
+  const count = farm.rooms.map((r) => planRoom(r)!).reduce((n, q) => n + q.pieces.length, 0);
+  const box = planBounds(farm);
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านไร่', undefined, 'v2');
+  await a.setViewportSize({ width: 1600, height: 900 });
+  const cv = a.locator('#wc');
+  const panel = await openPlanCard(a);
+  const card = panel.locator('[data-plan="farmhouse"]');
+  await expect(card).toContainText(farm.name);
+  await card.click();
+  await expect(cv).toHaveAttribute('data-ghost', `plan:${box.x},${box.y},${box.w},${box.h}:ok:1`);
+  await panel.getByRole('button', { name: 'ยืนยัน', exact: true }).click();
+  for (const c of [cv, b.locator('#wc')]) {
+    await expect(c).toHaveAttribute('data-rooms', String(farm.rooms.length));
+    await expect(c).toHaveAttribute('data-corridors', String(farm.corridors.length));
+    await expect(c).toHaveAttribute('data-decor', String(count));
+  }
+  await a.getByRole('button', { name: 'เลื่อนดูแผนที่' }).click();
+  await centerOn(a, cv, box.x + box.w / 2, box.y + 14);
+  await cv.hover();
+  for (let i = 0; i < 6; i++) await a.mouse.wheel(0, 200);
+  await a.waitForTimeout(800);
+  await a.screenshot({ path: test.info().outputPath('farmhouse.png') });
+  expect(errors).toEqual([]);
+});

@@ -28,7 +28,7 @@ async function together(muted?: number) {
     await waitFor(() => calls.length >= n);
     return readPush(calls[n - 1]!, sub);
   };
-  return { a, b, house, calls, wa, wb, got };
+  return { a, b, house: { ...house, cookie: a.cookie }, calls, wa, wb, got };
 }
 
 describe('Web Push: calls, knocks and invitations', () => {
@@ -73,13 +73,15 @@ describe('Web Push: calls, knocks and invitations', () => {
     await got(1);
     wb.c.send({ t: 'talk', to: wa.sid, op: 'yes' });
     await wa.c.next('talk', (m) => m.op === 'yes');
+    // the other devices are told, under the same tag, to stop ringing
+    expect(await got(2)).toMatchObject({ title: 'ตอบสายของ ต้น แล้ว', done: true, live: true });
     wa.c.send({ t: 'talk', to: wb.sid, op: 'end' });
     await sleep(100);
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
     // the other way round is its own pair
     wb.c.send({ t: 'talk', to: wa.sid, op: 'ask' });
     await sleep(100);
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
   });
 
   it('marks a call missed when the caller goes away', async () => {
@@ -110,5 +112,42 @@ describe('Web Push: calls, knocks and invitations', () => {
     );
     expect(data).toMatchObject({ title: 'มีคนเรียกคุณ', live: '1', call: '1' });
     expect(JSON.stringify(data)).not.toContain('ต้น');
+  });
+
+  it('drops an answer to a call nobody is making any more', async () => {
+    const { wa, wb } = await together();
+    wb.c.send({ t: 'talk', to: wa.sid, op: 'yes' });
+    wa.c.send({ t: 'talk', to: wb.sid, op: 'ask' });
+    await wb.c.next('talk');
+    wa.c.send({ t: 'talk', to: wb.sid, op: 'end' });
+    await wb.c.next('talk', (m) => m.op === 'end');
+    wb.c.send({ t: 'talk', to: wa.sid, op: 'yes' });
+    await sleep(150);
+    expect(wa.c.msgs.filter((m) => m.t === 'talk')).toEqual([]);
+  });
+
+  it('does not let a third person hang up somebody else’s call', async () => {
+    const { house, wa, wb } = await together();
+    const c = await signup('มะลิ');
+    await inviteAndJoin(house.cookie, c.cookie, house.id);
+    const wc = await connect<M>(`/api/houses/${house.id}/ws`, c.cookie);
+    await wc.next('welcome');
+    wa.c.send({ t: 'talk', to: wb.sid, op: 'ask' });
+    await wb.c.next('talk');
+    wc.send({ t: 'talk', to: wa.sid, op: 'end' });
+    await wa.c.next('talk', (m) => m.op === 'end');
+    wb.c.send({ t: 'talk', to: wa.sid, op: 'yes' });
+    expect(await wa.c.next('talk', (m) => m.op === 'yes')).toMatchObject({ from: wb.sid });
+  });
+
+  it('does not knock on someone who asked not to be disturbed', async () => {
+    const { wa, wb, calls } = await together();
+    wb.c.send({ t: 'dnd', until: Date.now() + 3_600_000 });
+    await sleep(100);
+    wa.c.send({ t: 'knock', to: wb.sid });
+    expect(await wa.c.next('error')).toMatchObject({ code: 'dnd' });
+    await sleep(100);
+    expect(wb.c.msgs.filter((m) => m.t === 'knock')).toEqual([]);
+    expect(calls).toEqual([]);
   });
 });

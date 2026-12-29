@@ -93,8 +93,16 @@ import {
   eraseOffice,
   eraseSocial,
   extractLinks,
+  FIGHT_GAP_SLACK_MS,
+  FIGHT_HAND,
+  type FightPlace,
+  type FightState,
   type FileItem,
   FUSED_RECT,
+  facingOf,
+  fightPaused,
+  fightView,
+  freshFight,
   GAME_LABELS,
   GH_CARDS_KEPT,
   GH_HOUSE_MAX,
@@ -109,6 +117,7 @@ import {
   type HouseBadge,
   type HouseChange,
   type HouseEvent,
+  type HouseFight,
   type HouseInfo,
   type HouseJournal,
   type HouseTheme,
@@ -116,14 +125,17 @@ import {
   houseDay,
   INVITE_GAP_MS,
   INVITE_TTL_MS,
+  inFistReach,
   initialLife,
   initialOffice,
   initialSocial,
   isDeskItem,
+  isDown,
   isFcmEndpoint,
   isOfficeChair,
   isPrivateZone,
   isRoomZone,
+  isSafe,
   itemSolids,
   type JournalAction,
   KNOCK_STALE_MS,
@@ -255,6 +267,7 @@ import {
   type StandupPreview,
   type StandupReviewRequest,
   type Stroke,
+  settleFight,
   sharedRects,
   sharedWall,
   spawnOf,
@@ -274,6 +287,7 @@ import {
   type TileRect,
   TK_HOUSE_QUOTA,
   tableSize,
+  takeHit,
   tickSocial,
   turnOffset,
   UNDO_MS,
@@ -284,7 +298,9 @@ import {
   viewSocial,
   type WallSeg,
   wallsOfRoom,
+  workZones,
 } from '@tangwong/protocol';
+import '@tangwong/protocol/pack-sizes';
 import { activeFestival, type FestivalMode, type FestivalState } from '@tangwong/protocol/festival';
 import type { PlanDecision, SubscriptionRequest } from '@tangwong/protocol/plans';
 import {
@@ -360,6 +376,10 @@ import {
   batchMessage,
   batchText,
   batchWake,
+  CALL_AGAIN_MS,
+  CALL_KEEP_MS,
+  CALL_PER_HOUR,
+  CALL_WAITING_MAX,
   hostOf,
   PUSH_GAP_MS,
   PUSH_PER_RUN,
@@ -520,6 +540,11 @@ interface Peer extends PeerInfo, SocketCounters {
   /** Usage (ADR 0028): this socket's zone and media time is written up to here; and its last traffic report. */
   ua?: number;
   netAt?: number;
+  /** Fight mode: my switch is on; the way I face from my last step; my power; when I last hit. */
+  fon?: boolean;
+  face?: number;
+  fs?: FightState;
+  hitAt?: number;
 }
 /** A round's players, kept until it ends so their game time can be written (usage, ADR 0028). */
 interface UsageRound {
@@ -1540,6 +1565,7 @@ export class SpaceDO extends DurableObject<Env> {
     // someone who left (or was removed) is no longer notified by this house
     this.forgetPush(target, false);
     this.setKv(`dnd:${target}`, null);
+    this.setKv(`fight:${target}`, null);
     this.releaseRoomsOf(target);
     this.releaseDesksOf(target);
     this.leaveGroups(target);
@@ -1614,6 +1640,7 @@ export class SpaceDO extends DurableObject<Env> {
       // their browsers, and notification previews of what they wrote that are still waiting
       this.forgetPush(uid, true);
       this.setKv(`dnd:${uid}`, null);
+      this.setKv(`fight:${uid}`, null);
       // private messages: both directions, since the other person's half only makes sense beside theirs
       this.sql.exec('DELETE FROM dm WHERE a = ? OR b = ?', uid, uid);
       this.sql.exec('DELETE FROM dm_read WHERE uid = ? OR peer = ?', uid, uid);
@@ -3637,6 +3664,86 @@ export class SpaceDO extends DurableObject<Env> {
     }
   }
 
+  // ---------- fight mode: the house judges every hit from where it has seen people stand and walk ----------
+
+  /** My own switch, on every tab I have open. It is remembered until I turn it off. */
+  private setFighting(uid: string, on: boolean, now: number) {
+    this.setKv(`fight:${uid}`, on ? '1' : null);
+    for (const ws of this.sockets(uid)) {
+      const p = ws.deserializeAttachment() as Peer;
+      if (on) p.fon = true;
+      else delete p.fon;
+      ws.serializeAttachment(p);
+      this.broadcast({ v: 1, t: 'fight.peer', sid: p.sid, ...(on ? { fighter: fighterOf(p, now) } : {}) });
+    }
+  }
+
+  /** The house's own fight settings: its owner and co-owners only. A field left out stays as it is. */
+  async setFight(by: string, set: { on?: boolean; meet?: boolean; work?: boolean }): Promise<{ ok: boolean }> {
+    const house = this.house();
+    if (!house || !this.canChangeAppearance(house, this.memberRow(by))) return { ok: false };
+    const fight: HouseFight = { ...house.fight };
+    if (set.on === false) fight.off = true;
+    else if (set.on) delete fight.off;
+    for (const room of ['meet', 'work'] as const) {
+      if (set[room]) fight[room] = true;
+      else if (set[room] === false) delete fight[room];
+    }
+    const next = { ...house, fight };
+    this.setKv('house', JSON.stringify(next));
+    this.broadcast({ v: 1, t: 'house', house: next });
+    return { ok: true };
+  }
+
+  /** Lands my bare-handed hit on the nearest person in front of me who plays too, if there is one. */
+  private fightHit(ws: WebSocket, me: Peer, now: number) {
+    const rules = this.house()?.fight;
+    if (!me.fon || (me.hitAt && now - me.hitAt < FIGHT_HAND.gapMs - FIGHT_GAP_SLACK_MS)) return;
+    const meetings = new Set(this.meetZones());
+    let work: Set<string> | undefined;
+    const placeOf = (zone: string): FightPlace => {
+      if (meetings.has(zone)) return 'meet';
+      if (!isRoomZone(zone)) return 'other';
+      work ??= workZones(
+        this.layout().rooms,
+        this.sql
+          .exec<{ x: number; y: number }>(
+            "SELECT x, y FROM decor WHERE gone_with IS NULL AND item LIKE 'office-chair%'",
+          )
+          .toArray(),
+      );
+      return work.has(zone) ? 'work' : 'other';
+    };
+    const paused = (p: Peer) =>
+      fightPaused({
+        dnd: !!dndActive(p.dnd, now),
+        focus: p.status === 'focus',
+        call: p.call || !!p.pair || (!!p.grp && !!this.groups().get(p.grp)?.shown),
+        house: rules,
+        place: placeOf(p.zone),
+      }) !== null;
+    // nobody swings from a car or is hit in one
+    if (me.car || paused(me) || (me.fs && isDown(me.fs, now))) return;
+    me.hitAt = now;
+    ws.serializeAttachment(me);
+    let hit: { ws: WebSocket; p: Peer; d: number } | undefined;
+    for (const other of this.peers()) {
+      const { p } = other;
+      if (p.uid === me.uid || !p.fon || p.car || (p.fs && isSafe(settleFight(p.fs, now), now))) continue;
+      // a private zone has walls: nobody is hit through them
+      if (p.zone !== me.zone && (isPrivateZone(p.zone) || isPrivateZone(me.zone))) continue;
+      if (!inFistReach(me, me.face ?? FACING_DOWN, p) || paused(p)) continue;
+      const d = Math.hypot(p.x - me.x, p.y - me.y);
+      if (!hit || d < hit.d) hit = { ...other, d };
+    }
+    if (!hit) return;
+    const { state, landed } = takeHit(hit.p.fs ?? freshFight(), FIGHT_HAND.dmg, now);
+    if (!landed) return;
+    hit.p.fs = state;
+    hit.ws.serializeAttachment(hit.p);
+    this.broadcast({ v: 1, t: 'fight.hit', from: me.sid, to: hit.p.sid, fighter: fightView(state, now) });
+  }
+
   /** Refuse a ring or an invitation for someone who asked not to be disturbed: the caller hears until when. */
   private dndRefuses(ws: WebSocket, target: WebSocket, now: number): boolean {
     const until = dndActive((target.deserializeAttachment() as Peer).dnd, now);
@@ -5461,6 +5568,8 @@ export class SpaceDO extends DurableObject<Env> {
     if (taskDue) times.push(Math.max(now + 1, Number(taskDue)));
     const dg = dgDeadline(this.dg());
     if (dg !== null) times.push(dg);
+    const call = this.sql.exec<{ at: number | null }>('SELECT MIN(at) AS at FROM calls').one().at;
+    if (call !== null) times.push(Math.max(now + 1000, call + CALL_KEEP_MS));
     const pushing = this.pushWanted();
     if ((this.kv('line') && lineBotEnabled(this.env)) || pushing) {
       const next = this.sql
@@ -5685,8 +5794,10 @@ export class SpaceDO extends DurableObject<Env> {
   private pushCall(uids: Iterable<string>, from: { uid: string; name: string }, what: CallWhat): boolean {
     if (!pushConfigured(this.env)) return false;
     const to = [...new Set(uids)].filter(
-      // a missed call replaces the ringing one, so it is never held back
-      (uid) => uid !== from.uid && (what === 'missed' || !this.tooSoon(`push:${from.uid}>${uid}:${what}`, POKE_GAP_MS)),
+      // what replaces a ringing notification is never held back
+      (uid) =>
+        uid !== from.uid &&
+        (what === 'missed' || what === 'answered' || !this.tooSoon(`push:${from.uid}>${uid}:${what}`, POKE_GAP_MS)),
     );
     if (!to.length) return false;
     const clock = new Date().toLocaleTimeString('th-TH', {
@@ -5701,7 +5812,15 @@ export class SpaceDO extends DurableObject<Env> {
       title,
       live: true,
       ...(callWaits(what) && { wait: true }),
-      safeTitle: what === 'missed' ? 'สายที่ไม่ได้รับ' : callWaits(what) ? 'มีคนเรียกคุณ' : 'มีคำชวนใหม่',
+      ...(what === 'answered' && { done: true }),
+      safeTitle:
+        what === 'missed'
+          ? 'สายที่ไม่ได้รับ'
+          : what === 'answered'
+            ? 'ตอบสายแล้ว'
+            : callWaits(what)
+              ? 'มีคนเรียกคุณ'
+              : 'มีคำชวนใหม่',
     };
     this.queuePush(to, from.uid, payload, PUSH_TTL_CALL_S, true);
     this.flushPush();
@@ -5712,7 +5831,142 @@ export class SpaceDO extends DurableObject<Env> {
   private missedCall(me: Peer) {
     const call = me.calling;
     me.calling = undefined;
-    if (call?.pushed) this.pushCall([call.uid], me, 'missed');
+    if (!call) return;
+    const kept = this.sql
+      .exec<{ pushed: number }>(
+        'SELECT pushed FROM calls WHERE caller = ? AND callee = ? AND missed = 0',
+        me.uid,
+        call.uid,
+      )
+      .toArray()[0];
+    if (kept) {
+      // someone who is in the house saw it ring and stop; otherwise it waits to be seen as a missed call
+      if (this.sockets(call.uid).length) this.forgetCall(me.uid, call.uid);
+      else this.sql.exec('UPDATE calls SET missed = 1, pushed = 0 WHERE caller = ? AND callee = ?', me.uid, call.uid);
+    }
+    if (call.pushed || kept?.pushed) this.pushCall([call.uid], me, 'missed');
+  }
+
+  private forgetCall(caller: string, callee: string) {
+    this.sql.exec('DELETE FROM calls WHERE caller = ? AND callee = ?', caller, callee);
+  }
+
+  /** Whether `caller` may ring `callee`'s devices now: not twice within a minute, a few times an hour. */
+  private mayRing(caller: string, callee: string, now: number): boolean {
+    this.sql.exec('DELETE FROM call_rings WHERE at <= ?', now - 3_600_000);
+    const r = this.sql
+      .exec<{ n: number; last: number | null }>(
+        'SELECT COUNT(*) AS n, MAX(at) AS last FROM call_rings WHERE caller = ? AND callee = ?',
+        caller,
+        callee,
+      )
+      .one();
+    return r.n < CALL_PER_HOUR && now - (r.last ?? 0) >= CALL_AGAIN_MS;
+  }
+
+  /** `me` calls a member by account: ring them if they are here after all, else their devices (ADR 0045). */
+  private callMember(ws: WebSocket, me: Peer, uid: string, op: 'ask' | 'end') {
+    if (op === 'end') {
+      if (me.calling?.uid !== uid) return;
+      // whoever is being rung on screen stops
+      for (const other of this.sockets(uid)) this.send(other, { v: 1, t: 'talk', from: me.sid, op: 'end' });
+      this.missedCall(me);
+      return ws.serializeAttachment(me);
+    }
+    const row = this.memberRow(uid);
+    if (uid === me.uid || !row || row.banned) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
+    const now = Date.now();
+    if (this.dndOf(uid, now)) return this.send(ws, { v: 1, t: 'call.state', uid, state: 'dnd' });
+    if (me.calling && me.calling.uid !== uid) this.missedCall(me);
+    const there = this.sockets(uid);
+    if (there.length) {
+      if (this.tooSoon(`talk:${me.uid}>${uid}`, TALK_GAP_MS))
+        return this.send(ws, { v: 1, t: 'error', code: 'talk_wait' });
+      const sid = (there[0]!.deserializeAttachment() as Peer).sid;
+      me.calling = { sid, uid, pushed: this.pushCall([uid], me, 'talk') };
+      ws.serializeAttachment(me);
+      this.send(ws, { v: 1, t: 'call.state', uid, state: 'opened', sid });
+      for (const other of there) this.send(other, { v: 1, t: 'talk', from: me.sid, op: 'ask' });
+      return;
+    }
+    const kept = this.sql
+      .exec<{ at: number; pushed: number }>(
+        'SELECT at, pushed FROM calls WHERE caller = ? AND callee = ? AND missed = 0',
+        me.uid,
+        uid,
+      )
+      .toArray()[0];
+    // only calls somebody is still waiting on count
+    const waiting = new Set(
+      this.peers()
+        .filter(({ p }) => p.uid !== me.uid && p.calling?.uid === uid)
+        .map(({ p }) => p.uid),
+    ).size;
+    // someone already being rung by several people is not rung by one more: it is kept as missed, and the caller is
+    // told the same either way
+    const full = waiting >= CALL_WAITING_MAX;
+    let at = kept?.at ?? now;
+    let pushed = kept?.pushed ?? 0;
+    if (!full && this.mayRing(me.uid, uid, now) && this.pushCall([uid], me, 'talk')) {
+      pushed = 1;
+      at = now;
+      this.sql.exec('INSERT INTO call_rings(caller, callee, at) VALUES (?, ?, ?)', me.uid, uid, now);
+    }
+    this.sql.exec(
+      'INSERT OR REPLACE INTO calls(caller, callee, at, pushed, missed) VALUES (?, ?, ?, ?, ?)',
+      me.uid,
+      uid,
+      at,
+      pushed,
+      full ? 1 : 0,
+    );
+    this.scheduleAlarm();
+    me.calling = { sid: 0, uid, pushed: false };
+    ws.serializeAttachment(me);
+    this.send(ws, { v: 1, t: 'call.state', uid, state: 'sent' });
+  }
+
+  /**
+   * `uid` is coming in: the calls still waiting for them (rung once they have been welcomed) and the ones they missed,
+   * which are forgotten now that they are told.
+   */
+  private callsFor(uid: string) {
+    const rows = this.sql
+      .exec<{ caller: string; at: number; missed: number }>(
+        'SELECT caller, at, missed FROM calls WHERE callee = ? AND at > ? ORDER BY at DESC',
+        uid,
+        Date.now() - CALL_KEEP_MS,
+      )
+      .toArray();
+    const waiting: { ws: WebSocket; p: Peer }[] = [];
+    const missed: { uid: string; name: string; at: number }[] = [];
+    const busy = !!this.dndOf(uid, Date.now());
+    for (const r of rows) {
+      const live = r.missed ? undefined : this.peers().find(({ p }) => p.uid === r.caller && p.calling?.uid === uid);
+      if (live && !busy) {
+        waiting.push(live);
+        continue;
+      }
+      if (live) {
+        live.p.calling = undefined;
+        live.ws.serializeAttachment(live.p);
+        this.send(live.ws, { v: 1, t: 'call.state', uid, state: 'dnd' });
+      }
+      const name = this.memberRow(r.caller)?.name;
+      if (name) missed.push({ uid: r.caller, name, at: r.at });
+      this.forgetCall(r.caller, uid);
+    }
+    return { waiting, missed };
+  }
+
+  /** The callee is in: ring them with the caller's card, and tell the caller. */
+  private ringWaiting(server: WebSocket, peer: Peer, waiting: { ws: WebSocket; p: Peer }[]) {
+    for (const { ws, p } of waiting) {
+      p.calling = { sid: peer.sid, uid: peer.uid, pushed: true };
+      ws.serializeAttachment(p);
+      this.send(ws, { v: 1, t: 'call.state', uid: peer.uid, state: 'opened', sid: peer.sid });
+      this.send(server, { v: 1, t: 'talk', from: p.sid, op: 'ask' });
+    }
   }
 
   /** Send what is queued, at most PUSH_PER_RUN now; the alarm sends the rest a moment later. */
@@ -5875,6 +6129,8 @@ export class SpaceDO extends DurableObject<Env> {
   /** Everything push about one person: their browsers, their counted messages, and previews of what they wrote. */
   private forgetPush(uid: string, theirWords: boolean) {
     this.sql.exec('DELETE FROM push_subs WHERE uid = ?', uid);
+    this.sql.exec('DELETE FROM calls WHERE caller = ? OR callee = ?', uid, uid);
+    this.sql.exec('DELETE FROM call_rings WHERE caller = ? OR callee = ?', uid, uid);
     this.sql.exec('DELETE FROM gh_feed_pref WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM push_batch WHERE uid = ?', uid);
     this.sql.exec('DELETE FROM push_out WHERE uid = ?', uid);
@@ -5945,6 +6201,8 @@ export class SpaceDO extends DurableObject<Env> {
     const now = Date.now();
     expireSpeech(this.sql, now);
     expireAudit(this.sql, now);
+    this.sql.exec('DELETE FROM calls WHERE at <= ?', now - CALL_KEEP_MS);
+    this.sql.exec('DELETE FROM call_rings WHERE at <= ?', now - 3_600_000);
     const ghExpiry = this.kv('gh:expiry');
     if (ghExpiry && Number(ghExpiry) <= now) {
       this.sql.exec("DELETE FROM kv WHERE k GLOB 'gh:stage:*'");
@@ -7916,6 +8174,7 @@ export class SpaceDO extends DurableObject<Env> {
       pose: '',
       carry: '',
       ...(dndUntil ? { dnd: dndUntil } : {}),
+      ...(this.kv(`fight:${uid}`) ? { fon: true } : {}),
       win: Date.now(),
       count: 0,
       rwin: Date.now(),
@@ -7946,13 +8205,16 @@ export class SpaceDO extends DurableObject<Env> {
         personIn(this.sql, uid, joinedAt, /Mobi|Android|iPhone|iPad/i.test(req.headers.get('user-agent') ?? ''));
     }
     this.positions?.set(server, movementOf(peer));
+    const calls = this.callsFor(uid);
     this.send(server, {
       v: 1,
       t: 'welcome',
+      ...(calls.missed.length ? { calls: calls.missed } : {}),
       ...(speechAvailable(this.env) ? { speech: true as const } : {}),
       ...(monitoring(this.env) ? { quality: true as const, net: true as const } : {}),
       ...(peer.bin ? { bin: true as const } : {}),
       ...(peer.dnd ? { dnd: peer.dnd } : {}),
+      ...(peer.fon ? { fighter: fighterOf(peer, joinedAt) } : {}),
       sid,
       house,
       role: row.role,
@@ -8002,6 +8264,7 @@ export class SpaceDO extends DurableObject<Env> {
       if (meetPass) this.send(server, this.zoned({ v: 1, t: 'mt.pass', ms: meetPass - Date.now() }, zone));
     }
     this.broadcast({ v: 1, t: 'join', peer: info(peer) }, sid);
+    this.ringWaiting(server, peer, calls.waiting);
     if (tab) this.scheduleAlarm();
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -10056,6 +10319,8 @@ export class SpaceDO extends DurableObject<Env> {
       // The cache may be cold after hibernation. Keep the old point before replacing the attachment.
       const previous = { x: me.x, y: me.y };
       Object.assign(me, move, { seen: now });
+      // the way I face in a fight is the way I last stepped, seen by the house itself
+      me.face = facingOf(me.x - previous.x, me.y - previous.y) ?? me.face;
       ws.serializeAttachment(me);
       this.rememberRoute(ws, me);
       return this.relayMove(ws, me, previous);
@@ -10688,13 +10953,18 @@ export class SpaceDO extends DurableObject<Env> {
         return this.emoteFrom(me, m.e);
       case 'knock': {
         const target = this.socketFor(m.to);
-        if (!target || this.tooSoon(`knock:${me.uid}>${m.to}`, TALK_GAP_MS)) return;
+        if (!target || this.dndRefuses(ws, target, Date.now())) return;
+        if (this.tooSoon(`knock:${me.uid}>${m.to}`, TALK_GAP_MS)) return;
         this.send(target, { v: 1, t: 'knock', from: me.sid });
         this.pushCall([(target.deserializeAttachment() as Peer).uid], me, 'knock');
         return;
       }
       case 'dnd':
         return this.setDnd(me.uid, m.until, Date.now());
+      case 'fight.set':
+        return this.setFighting(me.uid, m.on, now);
+      case 'fight.hit':
+        return this.fightHit(ws, me, now);
       case 'poke': {
         const target = this.socketFor(m.to);
         if (!target || m.to === me.sid) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
@@ -10727,6 +10997,8 @@ export class SpaceDO extends DurableObject<Env> {
         this.send(target, { v: 1, t: 'poke.reply', from: me.sid, ...(m.ack ? { ack: true as const } : {}) });
         return;
       }
+      case 'call':
+        return this.callMember(ws, me, m.uid, m.op);
       case 'talk': {
         const target = this.socketFor(m.to);
         if (!target || m.to === me.sid) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
@@ -10736,15 +11008,27 @@ export class SpaceDO extends DurableObject<Env> {
           if (this.tooSoon(`talk:${me.uid}>${m.to}`, TALK_GAP_MS))
             return this.send(ws, { v: 1, t: 'error', code: 'talk_wait' });
         }
+        // an answer only reaches someone who is still asking me: it opens their microphone
+        if ((m.op === 'yes' || m.op === 'no') && other.calling?.uid !== me.uid) return;
         this.send(target, { v: 1, t: 'talk', from: me.sid, op: m.op });
         if (m.op === 'ask') {
+          if (me.calling && me.calling.uid !== other.uid) this.missedCall(me);
           me.calling = { sid: m.to, uid: other.uid, pushed: this.pushCall([other.uid], me, 'talk') };
         } else if (m.op === 'end' && me.calling?.sid === m.to) {
           this.missedCall(me);
         } else {
-          // answered: the caller is not waiting any more
-          if (other.calling?.sid !== me.sid) return;
+          // answered: the caller is not waiting any more, and my other devices stop ringing. A hang-up from anyone
+          // else must not touch a call that is not aimed at them
+          if (other.calling?.uid !== me.uid) return;
+          const kept = this.sql
+            .exec<{ pushed: number }>('SELECT pushed FROM calls WHERE caller = ? AND callee = ?', other.uid, me.uid)
+            .toArray()[0];
+          // and the notification still ringing on my other devices is taken away
+          if (other.calling.pushed || kept?.pushed) this.pushCall([me.uid], other, 'answered');
           other.calling = undefined;
+          this.forgetCall(other.uid, me.uid);
+          for (const mine of this.sockets(me.uid))
+            if (mine !== ws) this.send(mine, { v: 1, t: 'talk', from: other.sid, op: 'end' });
           return target.serializeAttachment(other);
         }
         ws.serializeAttachment(me);
@@ -11140,6 +11424,11 @@ function inParts<T, Id extends number | string>(ids: readonly Id[], run: (part: 
   return out;
 }
 
+/** Which way a person faces before their first step. */
+const FACING_DOWN = 2;
+
+const fighterOf = (p: Peer, now: number) => fightView(p.fs ?? freshFight(), now);
+
 function info(p: Peer): PeerInfo {
   const {
     sfu: _sfu,
@@ -11158,6 +11447,10 @@ function info(p: Peer): PeerInfo {
     bin: _b,
     seen: _s,
     ownStatus: _os,
+    fon,
+    face: _face,
+    fs: _fs,
+    hitAt: _hit,
     ...rest
   } = p;
   // sockets attached before labels existed have none
@@ -11168,6 +11461,7 @@ function info(p: Peer): PeerInfo {
     pair: rest.pair ?? 0,
     pose: rest.pose ?? '',
     carry: rest.carry ?? '',
+    ...(fon ? { fighter: fighterOf(p, Date.now()) } : {}),
   };
 }
 

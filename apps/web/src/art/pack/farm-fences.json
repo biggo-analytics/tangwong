@@ -1,0 +1,170 @@
+{
+  "sheet": [1024, 16],
+  "items": [
+    [
+      "ff-wooden-fence-type-1-brown-single-1",
+      72,
+      0,
+      7,
+      14,
+      "s",
+      "ไม้ รั้ว แบบ 1 สีน้ำตาล เดี่ยว 1",
+      "Wooden Fence Type 1 Brown 1",
+      "fence"
+    ],
+    [
+      "ff-wooden-fence-type-1-brown-single-2",
+      81,
+      0,
+      7,
+      14,
+      "s",
+      "ไม้ รั้ว แบบ 1 สีน้ำตาล เดี่ยว 2",
+      "Wooden Fence Type 1 Brown 2",
+      "fence"
+    ],
+    [
+      "ff-wooden-fence-type-1-light-brow-244475",
+      90,
+      0,
+      7,
+      14,
+      "s",
+      "ไม้ รั้ว แบบ 1 น้ำตาลอ่อน เดี่ยว",
+      "Wooden Fence Type 1 Light Brown",
+      "fence"
+    ],
+    [
+      "ff-wooden-fence-type-1-red-brown-single",
+      99,
+      0,
+      7,
+      14,
+      "s",
+      "ไม้ รั้ว แบบ 1 น้ำตาลแดง เดี่ยว",
+      "Wooden Fence Type 1 Red Brown",
+      "fence"
+    ],
+    [
+      "ff-wooden-fence-type-3-brown-gate-1",
+      136,
+      0,
+      16,
+      13,
+      "s",
+      "ไม้ รั้ว แบบ 3 สีน้ำตาล ประตูรั้ว 1",
+      "Wooden Fence Type 3 Brown Gate 1",
+      "fence"
+    ],
+    [
+      "ff-wooden-fence-type-3-brown-gate-2",
+      154,
+      0,
+      16,
+      13,
+      "s",
+      "ไม้ รั้ว แบบ 3 สีน้ำตาล ประตูรั้ว 2",
+      "Wooden Fence Type 3 Brown Gate 2",
+      "fence"
+    ],
+    [
+      "ff-wooden-fence-type-3-brown-gate-3",
+      172,
+      0,
+      16,
+      13,
+      "s",
+      "ไม้ รั้ว แบบ 3 สีน้ำตาล ประตูรั้ว 3",
+      "Wooden Fence Type 3 Brown Gate 3",
+      "fence"
+    ],
+    [
+      "ff-wooden-fence-type-3-brown-single",
+      108,
+      0,
+      8,
+      14,
+      "s",
+      "ไม้ รั้ว แบบ 3 สีน้ำตาล เดี่ยว",
+      "Wooden Fence Type 3 Brown",
+      "fence"
+    ],
+    [
+      "ff-wooden-fence-type-3-brown-top-single",
+      190,
+      0,
+      8,
+      9,
+      "s",
+      "ไม้ รั้ว แบบ 3 สีน้ำตาล บน เดี่ยว",
+      "Wooden Fence Type 3 Brown Top",
+      "fence"
+    ],
+    [
+      "ff-wooden-fence-type-3-dark-brown-gate-1",
+      0,
+      0,
+      16,
+      16,
+      "s",
+      "ไม้ รั้ว แบบ 3 น้ำตาลเข้ม ประตูรั้ว 1",
+      "Wooden Fence Type 3 Dark Brown Gate 1",
+      "fence"
+    ],
+    [
+      "ff-wooden-fence-type-3-dark-brown-gate-2",
+      18,
+      0,
+      16,
+      16,
+      "s",
+      "ไม้ รั้ว แบบ 3 น้ำตาลเข้ม ประตูรั้ว 2",
+      "Wooden Fence Type 3 Dark Brown Gate 2",
+      "fence"
+    ],
+    [
+      "ff-wooden-fence-type-4-brown-gate-1",
+      36,
+      0,
+      16,
+      16,
+      "s",
+      "ไม้ รั้ว แบบ 4 สีน้ำตาล ประตูรั้ว 1",
+      "Wooden Fence Type 4 Brown Gate 1",
+      "fence"
+    ],
+    [
+      "ff-wooden-fence-type-4-brown-gate-2",
+      54,
+      0,
+      16,
+      16,
+      "s",
+      "ไม้ รั้ว แบบ 4 สีน้ำตาล ประตูรั้ว 2",
+      "Wooden Fence Type 4 Brown Gate 2",
+      "fence"
+    ],
+    [
+      "ff-wooden-fence-yellow-brown-single-1",
+      118,
+      0,
+      7,
+      14,
+      "s",
+      "ไม้ รั้ว น้ำตาลเหลือง เดี่ยว 1",
+      "Wooden Fence Yellow Brown 1",
+      "fence"
+    ],
+    [
+      "ff-wooden-fence-yellow-brown-single-2",
+      127,
+      0,
+      7,
+      14,
+      "s",
+      "ไม้ รั้ว น้ำตาลเหลือง เดี่ยว 2",
+      "Wooden Fence Yellow Brown 2",
+      "fence"
+    ]
+  ]
+}

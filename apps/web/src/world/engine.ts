@@ -21,6 +21,11 @@ import {
   dndActive,
   EMPTY_LAYOUT,
   type Emote,
+  FIGHT_HAND,
+  type FightState,
+  facingOf,
+  facingVector,
+  fightPaused,
   type HouseTheme,
   hasWing,
   isDeskItem,
@@ -58,6 +63,7 @@ import {
   TILE,
   type TileRect,
   wallAt,
+  workZones,
 } from '@tangwong/protocol';
 import * as A from '../art/art.js';
 import { setSeats, setTag } from '../art/board-set';
@@ -78,8 +84,10 @@ import {
   decorUse,
   drawDecor,
   drawOrder,
+  ensurePacks,
   growsUntil,
   loadDecor,
+  packsMissing,
   type SetLive,
   STRETCH_MAX,
   STRETCH_MIN,
@@ -88,7 +96,7 @@ import { gameHit, gameNear, gameSeats, type PieceSeat } from '../art/game-set';
 import { BOX, carryMode, POSE_DEFS } from '../art/poses';
 import { spySeats } from '../art/spy-set';
 import { dndOn } from '../lib/dnd';
-import type { HouseSession } from '../lib/house';
+import type { Ent, HouseSession } from '../lib/house';
 import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { mode } from '../lib/store';
@@ -102,6 +110,19 @@ import { deleteDecor } from './decor-tools';
 import { deskNoteMarks } from './desk-notes';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
 import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
+import {
+  drawDown,
+  drawPillow,
+  drawPower,
+  flashing,
+  JOLT_MS,
+  type Jolt,
+  joltAlong,
+  joltOffset,
+  PILLOW_W,
+  powerNow,
+  redden,
+} from './fight';
 import { FrameBudget } from './frame-budget';
 import { nearestGrid, nearestRadial } from './free-spot';
 import { capWanted, hearsByPlace, throwIsMine, voiceCircles, voiceGain } from './hearing';
@@ -707,6 +728,14 @@ export class World {
   private oy = 0;
   private first = true;
   private keys = new Set<string>();
+  // fight mode: whether I can hit now (the button shows only then), and the seconds left while I lie down
+  readonly canHit = signal(false);
+  readonly fightDown = signal(0);
+  private facing = 2;
+  private hitAt = 0;
+  private jolts = new Map<number, Jolt>();
+  private tinted = A.mk(1, 1);
+  private workRooms?: { layout: Layout; decor: PlacedDecor[]; zones: Set<string> };
   /** Analog direction from the on-screen joystick, each axis -1..1. */
   private stick = { x: 0, y: 0 };
   private target: { x: number; y: number } | null = null;
@@ -999,6 +1028,7 @@ export class World {
       this.pushState();
     };
     c.house.onThrow = (from, to, item) => this.launch(item, from, to === c.house.sid.value ? 0 : to);
+    c.house.onFightHit = (from, to) => this.fightJolt(from, to);
     // anything the house says may change the picture (someone walks, sits, talks): an idle loop looks at once
     c.house.onTraffic = () => this.wake();
   }
@@ -1160,6 +1190,7 @@ export class World {
       this.self.moving ||
       (this.display === 'map' && this.zoomLevel.value !== this.zoomTo) ||
       this.flying.length ||
+      this.fightMoving(now) ||
       this.drag ||
       this.sizing ||
       this.carry ||
@@ -1192,6 +1223,7 @@ export class World {
       this.lamps.length,
       this.plates,
       this.zone.value,
+      house.fightMe.value,
       house.desks.value,
       house.life?.value,
       house.office?.value,
@@ -1230,7 +1262,7 @@ export class World {
     ];
     for (const d of this.doors) tr.push(Math.floor(d.f));
     for (const e of house.ents.values()) {
-      sig.push(e.sid, e.mic, e.cam, e.status, e.label, e.name, dndActive(e.dnd, Date.now()) > 0);
+      sig.push(e.sid, e.mic, e.cam, e.status, e.label, e.name, dndActive(e.dnd, Date.now()) > 0, e.fight);
       tr.push(
         e.x,
         e.y,
@@ -2077,6 +2109,8 @@ export class World {
         }
       }
       if (this.c.blocked?.()) return;
+      if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.decorMode && !this.buildMode)
+        return this.hit();
       const k = KEYMAP[e.code];
       if (k) {
         if (k !== 'shift') this.endLook();
@@ -2621,6 +2655,12 @@ export class World {
     this.indexDecor();
     if (this.display === 'map') this.loadDecorArt();
     this.markDecor();
+    // pieces of a pack that has not loaded yet: fetch its list, then look at the same pieces again (a new array: the index is kept per array)
+    const items = list.map((p) => p.item);
+    if (packsMissing(items))
+      ensurePacks(items)
+        .then(() => this.decor === list && this.setDecor([...list]))
+        .catch(() => {});
   }
 
   private loadDecorArt() {
@@ -5209,14 +5249,14 @@ export class World {
   /** Get into the car I stand by, or move to a seat of mine. */
   boardCar(seat?: number) {
     const id = this.myCar()?.id ?? this.carNext;
-    if (!id) return;
+    if (!id || this.fallen()) return;
     if (this.carMoving(id)) this.carSay.value = { text: 'รอรถจอดก่อน' };
     else this.c.house.send({ t: 'car.in', id, ...(seat === undefined ? {} : { seat }) });
   }
 
   leaveCar() {
     const mine = this.myCar();
-    if (!mine) return;
+    if (!mine || this.fallen()) return;
     const place = this.carPlace(mine.id);
     if (!place) return;
     if (this.carMoving(mine.id)) {
@@ -5292,6 +5332,77 @@ export class World {
     }
     // test hook: every car with people in it, and where it is drawn
     this.hook('cars', hook);
+  }
+
+  // ---------- fight mode ----------
+
+  private workRoom(zone: string): boolean {
+    let w = this.workRooms;
+    if (!w || w.layout !== this.layout || w.decor !== this.decor) {
+      const chairs = this.decor.filter((p) => isDeskItem(p.item));
+      w = { layout: this.layout, decor: this.decor, zones: workZones(this.layout.rooms, chairs) };
+      this.workRooms = w;
+    }
+    return w.zones.has(zone);
+  }
+
+  private fallen(): boolean {
+    const house = this.c.house;
+    return (house.fightMe.peek()?.downUntil ?? 0) > Date.now() && !house.house.peek()?.fight?.off;
+  }
+
+  /** The house judges every hit; this only decides whether to offer the button. */
+  private updateFight() {
+    const house = this.c.house;
+    const mine = house.fightMe.peek();
+    const now = Date.now();
+    const down = mine ? Math.ceil(Math.max(0, mine.downUntil - now) / 1000) : 0;
+    this.fightDown.value = house.house.peek()?.fight?.off ? 0 : down;
+    const zone = this.zone.value.id;
+    this.canHit.value =
+      !!mine &&
+      !this.myCar() &&
+      fightPaused({
+        dnd: dndOn(now),
+        focus: this.c.status() === 'focus',
+        call: this.c.inCall() || !!this.c.pair() || !!house.myGroup(),
+        house: house.house.peek()?.fight,
+        place: this.isMeetZone(zone) ? 'meet' : this.workRoom(zone) ? 'work' : 'other',
+      }) === null;
+  }
+
+  /** The F key or the hit button: at most one swing each gap, and only the house says whether it lands. */
+  hit() {
+    const now = performance.now();
+    if (!this.canHit.peek() || this.fightDown.peek() || now - this.hitAt < FIGHT_HAND.gapMs) return;
+    this.hitAt = now;
+    this.sync(now, true);
+    this.c.house.send({ t: 'fight.hit' });
+    const to = facingVector(this.facing);
+    this.jolts.set(this.c.house.sid.peek(), joltAlong({ x: 0, y: 0 }, to, now, false));
+    this.wake();
+  }
+
+  private fightJolt(from: number, to: number) {
+    const house = this.c.house;
+    const mine = house.sid.peek();
+    const at = (sid: number) => (sid === mine ? this.self : house.ents.get(sid));
+    const a = at(from);
+    const b = at(to);
+    if (!a || !b) return;
+    const now = performance.now();
+    this.jolts.set(to, joltAlong(a, b, now, true));
+    if (from !== mine) this.jolts.set(from, joltAlong(a, b, now, false));
+    this.wake();
+  }
+
+  /** Is any part of the fight moving (a jolt, or stars over someone on the ground)? */
+  private fightMoving(now: number): boolean {
+    for (const j of this.jolts.values()) if (now - j.at < JOLT_MS) return true;
+    const t = Date.now();
+    if ((this.c.house.fightMe.peek()?.downUntil ?? 0) > t) return true;
+    for (const e of this.c.house.ents.values()) if ((e.fight?.downUntil ?? 0) > t) return true;
+    return false;
   }
 
   /** Touch joystick input; (0, 0) releases it. */
@@ -5380,8 +5491,10 @@ export class World {
         vy = dy / d;
       }
     }
+    // on the ground: I stay where I fell until I am up again, and steer nothing
+    if (this.fallen()) vx = vy = 0;
     const inCar = this.updateCars(dt, now, vx, vy);
-    if (inCar) {
+    if (inCar || this.fallen()) {
       vx = 0;
       vy = 0;
       this.target = null;
@@ -5408,6 +5521,7 @@ export class World {
         );
         if (nx !== null && !this.hits(nx, me.y)) me.x = nx;
       }
+      this.facing = facingOf(me.x - bx, me.y - by) ?? this.facing;
       const moved = Math.hypot(me.x - bx, me.y - by);
       me.moving = moved > 0.01;
       if (this.target && moved < sp * 0.2) this.target = null;
@@ -5473,6 +5587,7 @@ export class World {
     }
 
     this.updateZone();
+    this.updateFight();
     if (this.bump.value !== null && Math.hypot(me.x - this.bumpAt.x, me.y - this.bumpAt.y) > 48) this.bump.value = null;
     if (this.meetBump.value && Math.hypot(me.x - this.bumpAt.x, me.y - this.bumpAt.y) > 48) this.meetBump.value = null;
     const beside = ({ r: [x, y, w, h] }: { r: A.Rect }) =>
@@ -5961,8 +6076,11 @@ export class World {
         continue;
       }
       const e = it.e!;
-      const x = Math.round(e.x);
-      const y = Math.round(e.y);
+      const sid = e === me ? house.sid.value : (e as Ent).sid;
+      const jolt = this.jolts.get(sid);
+      const push = joltOffset(jolt, now);
+      const x = Math.round(e.x) + push.x;
+      const y = Math.round(e.y) + push.y;
       if (it.pid === speakerPid) {
         // the standup speaker stands in a soft gold spotlight
         const pulse = 0.35 + 0.15 * Math.sin(now / 260);
@@ -5986,6 +6104,17 @@ export class World {
       }
       if (A.MAP.hammock && e.sit && Math.abs(x - HAMMOCK.x) <= 2 && Math.abs(y - HAMMOCK.y) <= 2) {
         drawInHammock(g, A.sprite(it.pid!, 'down', 0, false), now);
+        continue;
+      }
+      const power = house.house.value?.fight?.off ? undefined : e === me ? house.fightMe.value : (e as Ent).fight;
+      if (power && power.downUntil > Date.now()) {
+        drawDown(g, A.sprite(it.pid!, 'down', 0, false), x, y, now);
+        continue;
+      }
+      // the red flash is over before a pose or a seat matters: the plain sprite, washed red
+      if (flashing(jolt, now)) {
+        const hurt = redden(A.spriteAnim(it.pid!, e.dir, e.moving, e.walk, e.sit, now, false), this.tinted);
+        g.drawImage(hurt, x - 9, y - (hurt.height - (e.sit ? 6 : 2)));
         continue;
       }
       const bed = e.sit ? this.beds.find((b) => Math.abs(x - b.x) <= 2 && Math.abs(y - b.y) <= 2) : undefined;
@@ -6342,7 +6471,10 @@ export class World {
       dnd: boolean;
       /** Talk group id (0 for none), shown as a speech bubble in the group's colour on the name tag. */
       grp: number;
+      /** Their power while they have fight mode on: a pillow beside the name and a bar over the head. */
+      power?: FightState | null;
     }[] = [];
+    const fights = !house.house.value?.fight?.off;
     const groups = house.groupBySid.value;
     const grpOf = (sid: number) => groups.get(sid)?.id ?? 0;
     if (!riding.has(house.sid.value))
@@ -6363,6 +6495,7 @@ export class World {
         label: this.c.label(),
         dnd: dndOn(),
         grp: grpOf(house.sid.value),
+        power: fights ? house.fightMe.value : null,
       });
     for (const e of house.ents.values()) {
       if (!this.visiblePeer(e.zone) || riding.has(e.sid)) continue;
@@ -6381,6 +6514,7 @@ export class World {
         label: e.label ?? '',
         dnd: dndActive(e.dnd, Date.now()) > 0,
         grp: grpOf(e.sid),
+        power: fights ? e.fight : null,
       });
     }
     this.drawCarTags(g, d, S, ox, oy);
@@ -6391,6 +6525,7 @@ export class World {
     // people sitting at a desk show as the small seated character with a name tag, not as a big tile over the desk
     this.gameTagBoxes = [];
     const nameTags: string[] = [];
+    const bars: string[] = [];
     for (const p of people) {
       const e = p.e;
       const cx = Math.round(e.x * S - ox);
@@ -6432,12 +6567,14 @@ export class World {
         }
         g.font = `600 ${Math.round(9.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
         const gx = p.grp ? 12 * d : 0;
-        const nw = g.measureText(shown).width + 8 * d + gx;
+        const px = p.power ? PILLOW_W * d : 0;
+        const nw = g.measureText(shown).width + 8 * d + gx + px;
         rrect(g, x + 3 * d, head + ts - 16 * d, nw, 13 * d, 4 * d, 'rgba(18,20,34,.72)');
         if (p.grp)
           groupBubble(g, x + 6 * d, head + ts - 9.5 * d, 1.2 * d, GROUP_COLS[(p.grp - 1) % GROUP_COLS.length]!);
         g.fillStyle = '#fff';
         g.fillText(shown, x + 7 * d + gx, head + ts - 9.5 * d);
+        if (p.power) drawPillow(g, x + nw - PILLOW_W * d + 3 * d, head + ts - 9.5 * d, d);
         g.restore();
         if (plays) this.gameTagBoxes.push({ table: plays.table, x, y: head, w: ts, h: ts });
         nameTags.push(
@@ -6467,7 +6604,8 @@ export class World {
         this.videoFor(p.key, null);
         const tw = g.measureText(shown).width;
         const gx = p.grp ? 14 * d : 0;
-        const w = tw + 26 * d + gx;
+        const px = p.power ? PILLOW_W * d : 0;
+        const w = tw + 26 * d + gx + px;
         const h = 20 * d;
         const x = keepIn(cx - w / 2, w);
         const y = top - h;
@@ -6487,6 +6625,7 @@ export class World {
         g.fill();
         g.fillStyle = '#fff';
         g.fillText(shown, x + 18 * d + gx, y + h / 2 + 0.5);
+        if (p.power) drawPillow(g, x + w - 7 * d - 11 * d, y + h / 2, d);
         // near others and the mic is off: the same red mute mark the camera picture has, on the tag's corner
         if (p.tile && !p.mic) {
           g.fillStyle = '#E5484D';
@@ -6520,6 +6659,12 @@ export class World {
           `${p.you ? 'me' : p.key}:pill,${Math.round(x / this.dpr)},${Math.round(y / this.dpr)},${Math.round(w / this.dpr)},${Math.round(h / this.dpr)}`,
         );
         head = y;
+      }
+      if (p.power) {
+        const now = Date.now();
+        const hp = powerNow(p.power, now);
+        head = drawPower(g, hp, cx, head - 2 * d, d);
+        bars.push(`${p.you ? 'me' : p.key}:${hp},${p.power.downUntil > now ? 'down' : 'up'}`);
       }
       {
         const badges: { text: string; bg: string; ink: string; edge?: string }[] = [];
@@ -6594,6 +6739,8 @@ export class World {
     }
     // test hook: the name tags, "who:kind,x,y,w,h;…" (css px, in the canvas)
     this.hook('nameTags', nameTags.join(';'));
+    // test hook: the power bars, "who:power,up|down;…"
+    this.hook('fight', bars.join(';'));
     // test hook: where the game tags are on screen, "table:x,y,w,h;…" (css px)
     if (this.gameTagBoxes.length || this.hooked.gameTags) {
       const cr = this.box!;

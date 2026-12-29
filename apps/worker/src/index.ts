@@ -377,6 +377,19 @@ app.patch('/api/houses/:id/theme', async (c) => {
   return c.json(result);
 });
 
+/** Fight mode for the whole house and its meeting and work rooms: the owner and co-owners. */
+app.patch('/api/houses/:id/fight', async (c) => {
+  const { s, id } = await member(c, { appearance: true });
+  await limit(c, 'house');
+  const set = await body(
+    c,
+    v.strictObject({ on: v.optional(v.boolean()), meet: v.optional(v.boolean()), work: v.optional(v.boolean()) }),
+  );
+  const result = await space(c, id).setFight(s.uid, set);
+  if (!result.ok) throw fail(403, 'owner_only');
+  return c.json(result);
+});
+
 app.patch('/api/houses/:id/festival', async (c) => {
   const { s, id } = await member(c, { appearance: true });
   await limit(c, 'house');

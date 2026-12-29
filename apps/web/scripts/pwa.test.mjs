@@ -83,6 +83,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   let taskBoards = 0;
   let androidPush = 0;
   let leaveForms = 0;
+  let packLists = 0;
   let meetingReview = 0;
   let transcriptDownload = 0;
   let accountPanel = 0;
@@ -137,6 +138,13 @@ test('the first page, player client, owner tools, house festivals, optional team
       androidPush += bytes;
       continue;
     }
+    // The lists of the Modern Farm and Modern Exteriors pieces (art/pack/<group>.json, cut by tangwong-art/tools/pack_items.py):
+    // one lazy chunk per group, fetched when the decorate panel opens or a house holds one of its pieces, never in the shell.
+    if (/^(?:farm|ext|crop)-[a-z-]+-[\w-]+\.js$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      packLists += bytes;
+      continue;
+    }
     // ADR 0044: meeting summaries and transcript export load only when their respective panels open.
     if (/^(?:StandupReview|TranscriptDownload)-[\w-]+\.(?:js|css)$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
@@ -183,6 +191,7 @@ test('the first page, player client, owner tools, house festivals, optional team
     if (html.includes(`/assets/${name}`)) entry += bytes;
   }
   assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
+  assert.ok(packLists <= 120 * 1024, `pack lists JS gzip: ${packLists} bytes`);
   assert.ok(meetingReview > 0 && meetingReview <= 4 * 1024, `meeting review JS + CSS gzip: ${meetingReview} bytes`);
   assert.ok(
     transcriptDownload > 0 && transcriptDownload <= 2 * 1024,
@@ -195,8 +204,8 @@ test('the first page, player client, owner tools, house festivals, optional team
   assert.ok(androidPush > 0 && androidPush <= 2 * 1024, `Android notification chunk gzip: ${androidPush} bytes`);
   assert.ok(githubTools <= 8 * 1024, `GitHub chat settings JS + CSS gzip: ${githubTools} bytes`);
   assert.ok(onceOnly <= 12 * 1024, `tour + away card JS + CSS gzip: ${onceOnly} bytes`);
-  // 640 KiB: meeting tasks to boards, the account window and other queued features outgrew 624 KiB (2026-12-28)
-  assert.ok(total <= 640 * 1024, `player JS + CSS gzip: ${total} bytes`);
+  // 720 KiB: cars, fight mode, farm poses and usable things outgrew 640 KiB (2026-12-29)
+  assert.ok(total <= 720 * 1024, `player JS + CSS gzip: ${total} bytes`);
   assert.ok(workspace > 0 && workspace <= 48 * 1024, `team workspace JS + CSS gzip: ${workspace} bytes`);
   assert.ok(optional > 0 && optional <= 18 * 1024, `on-demand management tools gzip: ${optional} bytes`);
   assert.ok(ownerTools > 0 && ownerTools <= 5 * 1024, `on-demand owner tools gzip: ${ownerTools} bytes`);

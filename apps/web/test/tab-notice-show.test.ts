@@ -1,9 +1,14 @@
+import { PUSH_MUTE } from '@tangwong/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HeardChat } from '../src/lib/tab-notice';
 
-const native = vi.hoisted(() => ({ value: false }));
-vi.mock('../src/lib/push', () => ({ pushAsked: () => true, pushMuted: () => 0 }));
-vi.mock('../src/lib/standalone', () => ({ isNativeApp: () => native.value }));
+const native = vi.hoisted(() => ({ value: false, muted: 0 }));
+vi.mock('../src/lib/push', () => ({ pushAsked: () => true, pushMuted: () => native.muted }));
+vi.mock('../src/lib/standalone', () => ({
+  isNativeApp: () => native.value,
+  isAppleApp: () => native.value,
+  isWindowsApp: () => false,
+}));
 
 import { closeTabNotice, showTabNotice } from '../src/lib/tab-notice';
 
@@ -16,6 +21,7 @@ describe('showTabNotice', () => {
 
   beforeEach(() => {
     native.value = false;
+    native.muted = 0;
     showNotification.mockReset().mockResolvedValue(undefined);
     ready = Promise.resolve({ showNotification });
     vi.stubGlobal('Notification', { permission: 'granted' });
@@ -65,6 +71,37 @@ describe('showTabNotice', () => {
     closeTabNotice('abc:c:u1');
     await vi.waitFor(() => expect(close).toHaveBeenCalled());
     expect(getNotifications).toHaveBeenCalledWith({ tag: 'abc:c:u1' });
+  });
+
+  it('hands a call to the Mac app instead, unless the page is being looked at or asked to be quiet', () => {
+    const postMessage = vi.fn();
+    native.value = true;
+    Object.assign(window, { webkit: { messageHandlers: { tangwongCall: { postMessage } } } });
+    const call = { kind: 'call', what: 'meet-knock', uid: 'u1', name: 'ก้อง' } as const;
+    showTabNotice(house, call, false);
+    expect(postMessage).toHaveBeenCalledWith({ kind: 'knock', who: 'ก้อง', at: expect.any(Number) });
+    showTabNotice(house, call, true);
+    showTabNotice(house, dm, false);
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    showTabNotice(house, call, false);
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(showNotification).not.toHaveBeenCalled();
+    Reflect.deleteProperty(window, 'webkit');
+    native.value = false;
+  });
+
+  it('keeps a hidden caller name out of the native notification bridge', () => {
+    const postMessage = vi.fn();
+    native.value = true;
+    native.muted = PUSH_MUTE.preview;
+    vi.stubGlobal('webkit', { messageHandlers: { tangwongCall: { postMessage } } });
+    const call = { kind: 'call', what: 'talk', uid: 'u1', name: 'ก้อง' } as const;
+    showTabNotice(house, call, false);
+    expect(postMessage).toHaveBeenCalledWith({ kind: 'call', who: 'ตั้งวง', at: expect.any(Number) });
+    native.muted |= PUSH_MUTE.calls;
+    showTabNotice(house, call, false);
+    expect(postMessage).toHaveBeenCalledTimes(1);
   });
 
   it('shows nothing in the native app, without Notification, or when the page is focused or quiet', async () => {

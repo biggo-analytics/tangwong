@@ -1,4 +1,4 @@
-import { type Derived, derive, type Layout, TILE, type WallTile } from '@tangwong/protocol';
+import { type Derived, derive, type Layout, STYLE_MAX, TILE, type WallTile } from '@tangwong/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { floorStyle, loadRooms, paintOpening, paintPlots, ROOMS_CATALOG, wallStyle } from '../src/world/layout';
 import { ctxOf, usePixelCanvas } from './pixel-canvas';
@@ -32,6 +32,24 @@ describe('room styles', () => {
     expect(wallStyle(nw)).toBe(ROOMS_CATALOG.walls[0]);
     for (const w of ROOMS_CATALOG.walls)
       expect([w.flat, w.cap, w.outline].every((c) => /^#[0-9a-f]{6}$/i.test(c))).toBe(true);
+  });
+});
+
+describe('the floor choices', () => {
+  it('all fit in the style number a room is saved with, each under its own name', () => {
+    expect(ROOMS_CATALOG.floors.length).toBeLessThanOrEqual(STYLE_MAX + 1);
+    for (const key of ['id', 'name'] as const)
+      expect(new Set(ROOMS_CATALOG.floors.map((f) => f[key])).size).toBe(ROOMS_CATALOG.floors.length);
+    for (const f of ROOMS_CATALOG.floors) expect(f.flat).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it('keeps the floors that rooms already saved at the same numbers and places', () => {
+    expect(ROOMS_CATALOG.floors.slice(0, 12).map((f) => f.id)).toEqual(
+      'wood-gold wood-brown cream tile-white herringbone stone sand wood-red brick tile-yellow check-pink tile-blue'.split(
+        ' ',
+      ),
+    );
+    expect(ROOMS_CATALOG.walls[0]).toMatchObject({ x: 0, y: 96 });
   });
 });
 
@@ -82,11 +100,15 @@ describe('painting plots in flat colours (no atlas)', () => {
     expect(at(cv, side.tx, side.ty, 15, 8)).toBe(st.outline);
   });
 
-  it('draws the tall face under the south wall', () => {
+  it('draws the face under the south wall as one wall with the bottom row, with one cap', () => {
     const face = geo.faces.find((f) => f.room === 7)!;
     expect(face).toBeDefined();
     const st = wallStyle(3);
-    expect(at(cv, face.rect.x + 1, face.rect.y, 8, 3)).toBe(st.cap);
+    const tx = face.rect.x + 1;
+    // plain wall from the lower half of the bottom row down through the face: no second cap, no line in between
+    for (const dy of [-8, -1, 0, 3, 7, 15]) expect(at(cv, tx, face.rect.y, 8, dy)).toBe(st.flat);
+    // the one cap is the bottom row's
+    expect(at(cv, tx, face.rect.y - 1, 8, 3)).toBe(st.cap);
     expect(at(cv, face.rect.x + 1, face.rect.y + 1, 8, 8)).toBe(st.flat);
   });
 
@@ -194,10 +216,16 @@ describe('painting plots from the atlas', () => {
   it("shows a door opened by hand with the room's floor, and the face under the room from its north wall pieces", () => {
     const d = draws();
     expect(src(d, -5, 4)).toEqual([[fl.x + 16, fl.y + 16, 16, 16]]);
-    // the face: left end, middle, right end; two rows
-    expect(src(d, -9, 6)).toEqual([[st.x, st.y, 16, 16]]);
+    // the face: left end, middle, right end; the first row is the plain lower half of the top piece, twice
+    const half = (tx: number, y: number) =>
+      d.filter((a) => a[4] === tx * TILE && a[5] === y).map((a) => [a[0], a[1], a[2], a[3]]);
+    expect(half(-9, 6 * TILE)).toEqual([[st.x, st.y + 8, 16, 8]]);
+    expect(half(-9, 6 * TILE + 8)).toEqual([[st.x, st.y + 8, 16, 8]]);
+    expect(half(-7, 6 * TILE)).toEqual([[st.x + 32, st.y + 8, 16, 8]]);
     expect(src(d, -8, 7)).toEqual([[st.x + 16, st.y + 16, 16, 16]]);
-    expect(src(d, -7, 6)).toEqual([[st.x + 32, st.y, 16, 16]]);
+    // and it runs up over the lower half of the bottom wall, only where there is one
+    expect(half(-9, 6 * TILE - 8)).toEqual([[st.x, st.y + 8, 16, 8]]);
+    expect(half(-8, 6 * TILE - 8)).toEqual([]);
   });
 });
 
