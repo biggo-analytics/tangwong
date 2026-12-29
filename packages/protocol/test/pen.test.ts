@@ -34,6 +34,12 @@ describe('binary pen frames', () => {
     expect(json.ok && json.msg).toMatchObject({ t: 'pen', ...decodePen(encodePen(frame))! });
   });
 
+  it('takes `stay` in the JSON form only, so a client without it sees a fading pen line', () => {
+    const json = parseMessage(SpaceClientSchema, JSON.stringify({ v: 1, t: 'pen', ...frame, stay: true }));
+    expect(json.ok && json.msg).toMatchObject({ keep: true, stay: true });
+    expect(decodePen(encodePen(frame))).not.toHaveProperty('stay');
+  });
+
   it('carries a full batch (PEN_MAX_COORDS numbers) and refuses a longer one on decode', () => {
     const c = Array.from({ length: PEN_MAX_COORDS }, (_, i) => i * 100);
     expect(decodePen(encodePen({ at: 1, id: 1, c }))?.c).toEqual(c);

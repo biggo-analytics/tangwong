@@ -211,3 +211,12 @@ it('binary pen is validated like the JSON form: audience, sharer switch, malform
   b.c.send(state({ status: 'busy' }));
   await a.c.next('state', (m) => m.sid === b.sid && m.status === 'busy');
 });
+
+it('sends a line that stays as JSON to every viewer, binary ones too', async () => {
+  const [a, b, c] = await three([false, true, false]);
+  a.c.send(state({ share: true }));
+  await c.c.next('state', (m) => m.sid === a.sid && m.share);
+  a.c.send(stroke(a.sid, { keep: true, stay: true, end: true }));
+  for (const viewer of [b, c])
+    expect(await viewer.c.next('pen')).toMatchObject({ sid: a.sid, keep: true, stay: true, end: true });
+});

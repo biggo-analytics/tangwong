@@ -57,8 +57,8 @@ test('pressing the pen never stops the share; the pen survives switching views',
     .toBeGreaterThan(50);
 
   // both press the pen: pen state shows, the share is the same single capture and still live on both sides
-  const penA = pipA.getByRole('button', { name: 'ปากกา' });
-  const penB = pipB.getByRole('button', { name: 'ปากกา' });
+  const penA = pipA.getByRole('button', { name: 'วาดบนจอ' });
+  const penB = pipB.getByRole('button', { name: 'วาดบนจอ' });
   await penA.click();
   await penB.click();
   await expect(penA).toHaveAttribute('aria-pressed', 'true');
@@ -74,16 +74,16 @@ test('pressing the pen never stops the share; the pen survives switching views',
   await expect(a.getByRole('dialog')).toBeVisible();
   await a.getByRole('dialog').getByRole('button', { name: 'ปิด', exact: true }).click();
   await expect(a.getByRole('dialog')).toHaveCount(0);
-  await expect(pipA.getByRole('button', { name: 'ปากกา' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(pipA.getByRole('button', { name: 'วาดบนจอ' })).toHaveAttribute('aria-pressed', 'true');
   await a.getByRole('button', { name: 'คอลรวมทั้งบ้าน' }).click();
   const call = a.getByRole('region', { name: 'คอลทั้งบ้าน' });
   await expect(call).toBeVisible();
-  const penCall = call.getByRole('button', { name: 'ปากกา' });
+  const penCall = call.getByRole('button', { name: 'วาดบนจอ' });
   await expect(penCall).toBeVisible();
   await expect(penCall).toHaveAttribute('aria-pressed', 'true'); // the pen did not reset in the new view
   await call.getByRole('button', { name: 'ย่อคอล' }).click();
   await expect(pipA).toBeVisible();
-  await expect(pipA.getByRole('button', { name: 'ปากกา' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(pipA.getByRole('button', { name: 'วาดบนจอ' })).toHaveAttribute('aria-pressed', 'true');
   await pipA.getByRole('button', { name: 'ขยาย' }).click();
   await pipA.getByRole('button', { name: 'ย่อ', exact: true }).click();
   // fit the web area: the box fills the stage but the dock under it stays visible, and the pen stays on
@@ -92,10 +92,10 @@ test('pressing the pen never stops the share; the pen survives switching views',
   const dockTop = await a.getByRole('button', { name: /^แชท/ }).evaluate((el) => el.getBoundingClientRect().top);
   const fitBox = await pipA.boundingBox();
   expect(fitBox!.y + fitBox!.height).toBeLessThanOrEqual(dockTop);
-  await expect(pipA.getByRole('button', { name: 'ปากกา' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(pipA.getByRole('button', { name: 'วาดบนจอ' })).toHaveAttribute('aria-pressed', 'true');
   await pipA.getByRole('button', { name: 'พอดีเว็บ' }).click();
   await expect(pipA).not.toHaveClass(/fit/);
-  await expect(pipA.getByRole('button', { name: 'ปากกา' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(pipA.getByRole('button', { name: 'วาดบนจอ' })).toHaveAttribute('aria-pressed', 'true');
 
   // still one capture, still live, viewer still sees it, and strokes still sync both ways
   expect(await mine(a)).toEqual({ gdm: 1, tracks: ['live'] });

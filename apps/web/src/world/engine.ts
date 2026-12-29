@@ -185,6 +185,8 @@ const IDLE_AFTER_MS = 2500;
 const COVERED_GAP_MS = 1000;
 /** Map px kept around the view when pieces and people off screen are skipped (name tags, bubbles and tall pieces reach beyond their feet). */
 const CULL_MARGIN = 64;
+/** How long the ring of กลับมาที่ตัวฉัน plays (ms). */
+const LOCATE_MS = 1200;
 /** How often the HUD over the map is measured again, so that it wrapping or a button appearing is followed. */
 const HUD_READ_MS = 250;
 /** A scene with nothing in view that moves still repaints this often when idle, and this long after a change. */
@@ -1282,6 +1284,7 @@ export class World {
     if (
       mode.value === 'night' ||
       this.camBusy ||
+      now - this.locateAt < LOCATE_MS ||
       this.decorMode ||
       this.buildMode ||
       this.deskEdit.value !== null ||
@@ -1387,10 +1390,46 @@ export class World {
     };
   }
 
+  /**
+   * กลับมาที่ตัวฉัน: the camera glides back to me and a ring closes in on my feet. The ring shows even when the camera
+   * was already there, so the button never looks dead.
+   */
   recenter() {
     if (this.office) return this.office.recenter();
     this.endLook();
-    this.first = true;
+    // while decorating or building the camera is free: move it, without leaving the mode
+    this.panCx = this.self.x;
+    this.panCy = this.self.y - 12;
+    this.locateAt = performance.now();
+    this.hook('locate', String(++this.locates));
+    this.wake();
+  }
+
+  private locateAt = -LOCATE_MS;
+  private locates = 0;
+
+  private drawLocate(g: CanvasRenderingContext2D, now: number) {
+    const t = (now - this.locateAt) / LOCATE_MS;
+    if (t < 0 || t >= 1) return;
+    // two rings, one after the other, shrink onto my character
+    g.save();
+    g.lineWidth = 2;
+    for (const late of [0, 0.3]) {
+      const k = (t - late) / 0.7;
+      if (k < 0 || k >= 1) continue;
+      const r = 36 - 26 * k;
+      g.globalAlpha = Math.min(1, (1 - k) * 2);
+      for (const [col, grow] of [
+        ['#2b2540', 2],
+        ['#ffe27a', 0],
+      ] as const) {
+        g.strokeStyle = col;
+        g.beginPath();
+        g.ellipse(this.self.x, this.self.y - 4, r + grow, (r + grow) * 0.55, 0, 0, Math.PI * 2);
+        g.stroke();
+      }
+    }
+    g.restore();
   }
 
   /**
@@ -5886,6 +5925,7 @@ export class World {
       g.restore();
     }
     if (this.buildMode) this.drawBuildTools(g);
+    this.drawLocate(g, now);
     g.setTransform(1, 0, 0, 1, 0, 0);
 
     if (night && !this.level) this.nightPass(g, now);

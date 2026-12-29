@@ -2,6 +2,7 @@ import { PEN_MAX, PEN_MAX_COORDS } from '@tangwong/protocol';
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
+import { capKept } from '../lib/pen-kept';
 import { storeGet, storeSet } from '../lib/util';
 import { Icon, Video } from './common';
 import { observeShareSize } from './share-size';
@@ -25,11 +26,21 @@ const PICKS = [0, 1, 2, 3, 4, 5];
  */
 const HOLD_MS = 1000;
 const LIFE_MS = 2500;
-/** Pen mode: a stroke stays this long after the pen lifts, then fades over PEN_FADE_MS (about 5 s, like Slack). */
-const PEN_HOLD_MS = 4000;
+/** Fading pen: a stroke stays this long after the pen lifts, then fades over PEN_FADE_MS (about 10 s in all). */
+const PEN_HOLD_MS = 9000;
 const PEN_FADE_MS = 1000;
 /** A pen stroke whose pen never lifted (the drawer left) fades this long after its last point. */
 const PEN_STALE_MS = 8000;
+/** A line that stays keeps its drawer's name tag only this long, so the tag does not cover the picture for good. */
+const TAG_MS = 4000;
+type Mode = 'laser' | 'pen' | 'stay';
+const MODES: { mode: Mode; label: string; title: string }[] = [
+  { mode: 'laser', label: 'เลเซอร์', title: 'ชี้ตำแหน่ง เส้นหายเกือบทันที' },
+  { mode: 'pen', label: 'ปากกาจาง', title: 'เส้นจางหายเองใน 10 วินาที' },
+  { mode: 'stay', label: 'ปากกาค้าง', title: 'เส้นค้างไว้จนกว่าจะกดลบเส้น' },
+];
+/** Not reset when a view is remounted: a new stroke must never continue an older one that is still on the picture. */
+let lastStrokeId = 0;
 /**
  * Points are sent in batches this often (~30 Hz: a trail that arrives in tenths of a second moves in jerks, and a laser that
  * lags reads as broken). The server lets pen batches through on a limit of their own, see space-do.ts.
@@ -50,16 +61,20 @@ interface Ink {
   t: number[];
   /** Pen mode (stays, then fades as a whole) rather than laser. */
   keep: boolean;
+  /** Stays until erased. */
+  stay?: boolean;
   /** When the pen lifted (or the last point arrived, for a stroke never closed). */
   at: number;
   ended: boolean;
 }
 
 /**
- * How bright a point of a stroke is now. Laser: each point by its own age. Pen: the whole stroke stays until
+ * How bright a point of a stroke is now. A line that stays: always. Laser: each point by its own age. Pen: the whole
+ * stroke stays until
  * PEN_HOLD_MS after the pen lifted (or its last point, if it never lifted), then fades.
  */
 function inkAlpha(k: Ink, now: number, pointAge: number): number {
+  if (k.stay) return 1;
   if (!k.keep) return pointAge <= HOLD_MS ? 1 : Math.max(0, 1 - (pointAge - HOLD_MS) / (LIFE_MS - HOLD_MS));
   const last = k.t[k.t.length - 1] ?? k.at;
   const age = now - last - (k.ended ? 0 : PEN_STALE_MS);
@@ -81,7 +96,7 @@ function contentRect(wrap: HTMLElement, video: HTMLVideoElement) {
 
 /**
  * A shared screen with a pen on top, like a Slack huddle: anyone who sees the share can draw on it, each in their
- * own colour, and the ink fades by itself. Coordinates are 0..PEN_MAX across the picture, so every window agrees.
+ * own colour; laser and fading-pen ink goes by itself, a line that stays until erased. Coordinates are 0..PEN_MAX across the picture, so every window agrees.
  */
 export function ShareView(props: {
   house: HouseSession;
@@ -121,9 +136,9 @@ export function ShareView(props: {
     },
     [],
   );
-  // laser (default) or pen, remembered on this device
-  const [mode, setModeState] = useState<'laser' | 'pen'>(storeGet<'laser' | 'pen'>('tw-penmode', 'laser'));
-  const setMode = (m: 'laser' | 'pen') => {
+  // laser (default), fading pen or a line that stays, remembered on this device
+  const [mode, setModeState] = useState<Mode>(storeGet<Mode>('tw-penmode', 'laser'));
+  const setMode = (m: Mode) => {
     setModeState(m);
     storeSet('tw-penmode', m);
   };
@@ -235,7 +250,7 @@ export function ShareView(props: {
     ctx.font = '600 12px system-ui, sans-serif';
     for (const [sid, k] of lastOf) {
       const name = nameOf(sid);
-      if (!name) continue;
+      if (!name || (k.stay && now - (k.t[k.t.length - 1] ?? 0) > TAG_MS)) continue;
       ctx.globalAlpha = inkAlpha(k, now, now - (k.t[(shown.get(k) ?? k.t.length) - 1] ?? 0));
       const last = (shown.get(k) ?? k.c.length / 2) - 1;
       const px = (k.c[last * 2]! / PEN_MAX) * w;
@@ -252,6 +267,8 @@ export function ShareView(props: {
     }
     ctx.restore();
     if (pending) frame();
+    // only lines that stay are left and their name tags are gone: nothing changes until the next event
+    else if (keep.every((k) => k.stay && now - (k.t[k.t.length - 1] ?? 0) > TAG_MS)) stop();
   };
   const drawRef = useRef(draw);
   drawRef.current = draw;
@@ -313,6 +330,24 @@ export function ShareView(props: {
     kick();
   }, [eff.w, eff.h, eff.full]);
 
+  // the lines that stay were drawn before this view appeared: bring them back
+  useEffect(() => {
+    const full = !mine && house.penFull.value.has(sharer);
+    inks.current = (house.penKept.get(sharer) ?? [])
+      // (the sharer's page covered in ink is already in the video)
+      .filter((k) => !full || k.sid === house.sid.value)
+      .map((k) => ({
+        ...k,
+        c: [...k.c],
+        t: new Array<number>(k.c.length / 2).fill(0),
+        keep: true,
+        stay: true,
+        at: 0,
+      }));
+    setCounts((n) => ({ ...n, live: inks.current.length }));
+    kick();
+  }, [house, sharer]);
+
   // other people's strokes over this share
   useEffect(() => {
     const on = (e: Parameters<Parameters<typeof house.penSubs.add>[0]>[0]) => {
@@ -330,7 +365,9 @@ export function ShareView(props: {
         let k = inks.current.find((x) => x.sid === e.sid && x.id === e.id && !x.ended);
         if (!k) {
           k = { sid: e.sid, id: e.id, col: e.col, c: [], t: [], keep: e.keep, at: Date.now(), ended: false };
+          if (e.stay) k.stay = true;
           inks.current.push(k);
+          capKept(inks.current);
           seen.current += 1;
         }
         k.c.push(...e.c);
@@ -402,7 +439,6 @@ export function ShareView(props: {
   }
   // An unmount or revoked permission can preempt pointerup. Discard unsent points before the next timer tick.
   useLayoutEffect(() => stopStroke, [house, sharer, props.stream, pen, allowed]);
-  const strokeId = useRef(0);
   const sendRest = (end: boolean) => {
     const s = mineStroke.current;
     if (!s) return;
@@ -419,6 +455,7 @@ export function ShareView(props: {
         c: part,
         ...(end && i + PEN_MAX_COORDS >= c.length ? { end: true } : {}),
         ...(s.ink.keep ? { keep: true } : {}),
+        ...(s.ink.stay ? { stay: true } : {}),
         col: myCol,
       });
     }
@@ -433,24 +470,34 @@ export function ShareView(props: {
     if (!allowed || e.button > 0 || mineStroke.current) return;
     e.preventDefault();
     cv.current!.setPointerCapture(e.pointerId);
-    strokeId.current = (strokeId.current + 1) % 65_536;
+    lastStrokeId = (lastStrokeId + 1) % 65_536;
     const [x, y] = at(e);
     const ink: Ink = {
       sid: myId,
-      id: strokeId.current,
+      id: lastStrokeId,
       col: myCol,
       c: [x, y],
       t: [Date.now()],
-      keep: mode === 'pen',
+      keep: mode !== 'laser',
+      ...(mode === 'stay' ? { stay: true } : {}),
       at: Date.now(),
       ended: false,
     };
     // one of my strokes still fading under the new one stays; only the open one is tracked
     inks.current.push(ink);
+    capKept(inks.current);
     mineStroke.current = { ink, sent: 2, pointer: e.pointerId, timer: setInterval(() => sendRest(false), SEND_MS) };
     setCounts((n) => ({ ...n, live: inks.current.length }));
     kick();
-    house.send({ t: 'pen', at: sharer, id: ink.id, c: [x, y], ...(ink.keep ? { keep: true } : {}), col: myCol });
+    house.send({
+      t: 'pen',
+      at: sharer,
+      id: ink.id,
+      c: [x, y],
+      ...(ink.keep ? { keep: true } : {}),
+      ...(ink.stay ? { stay: true } : {}),
+      col: myCol,
+    });
   };
   const move = (e: PointerEvent) => {
     const s = mineStroke.current;
@@ -515,35 +562,29 @@ export function ShareView(props: {
       <button
         type="button"
         class="btn xs shv-pen"
-        aria-label="ปากกา"
+        aria-label="วาดบนจอ"
         aria-pressed={pen}
         disabled={!allowed || !ready}
         title={allowed ? 'วาดบนจอที่แชร์ กด Esc เพื่อหยุดวาด' : 'ผู้แชร์ไม่อนุญาตให้วาด'}
         onClick={() => setPen(!pen)}
       >
         <Icon name="pen" />
-        ปากกา
+        วาด
       </button>
       {pen && (
         <fieldset class="shv-mode" aria-label="แบบเส้น">
-          <button
-            type="button"
-            class="btn xs"
-            aria-pressed={mode === 'laser'}
-            title="เส้นจางตามปลายปากกา"
-            onClick={() => setMode('laser')}
-          >
-            เลเซอร์
-          </button>
-          <button
-            type="button"
-            class="btn xs"
-            aria-pressed={mode === 'pen'}
-            title="เส้นจางหายภายใน 5 วินาทีหลังยกปากกา"
-            onClick={() => setMode('pen')}
-          >
-            เส้นค้าง
-          </button>
+          {MODES.map((m) => (
+            <button
+              type="button"
+              key={m.mode}
+              class="btn xs"
+              aria-pressed={mode === m.mode}
+              title={m.title}
+              onClick={() => setMode(m.mode)}
+            >
+              {m.label}
+            </button>
+          ))}
         </fieldset>
       )}
       <fieldset class="shv-cols" aria-label="สีปากกา">
@@ -559,8 +600,15 @@ export function ShareView(props: {
           />
         ))}
       </fieldset>
-      <button type="button" class="btn xs" aria-label="ลบที่ฉันวาด" disabled={!allowed} onClick={clear}>
-        ลบ
+      <button
+        type="button"
+        class="btn xs"
+        aria-label="ลบเส้นที่ฉันวาด"
+        title="ลบเส้นทั้งหมดที่ฉันวาด ของคนอื่นยังอยู่"
+        disabled={!allowed}
+        onClick={clear}
+      >
+        ลบเส้น
       </button>
       {tabLike && (
         <button

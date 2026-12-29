@@ -33,13 +33,13 @@ test('dock share in the yard: the sharer has a preview with the pen; a viewer dr
 
   // B finds the pen on the small picture at once (no enlarging needed) and draws on it
   await expect(pipB).not.toHaveClass(/big/);
-  const penB = pipB.getByRole('button', { name: 'ปากกา' });
+  const penB = pipB.getByRole('button', { name: 'วาดบนจอ' });
   await expect(penB).toBeEnabled();
   await penB.click();
   await expect(penB).toHaveAttribute('aria-pressed', 'true');
-  await expect(pipB.getByRole('button', { name: 'เส้นค้าง' })).toBeVisible();
+  await expect(pipB.getByRole('button', { name: 'ปากกาจาง' })).toBeVisible();
   await pipB.getByRole('button', { name: 'สี 4' }).click();
-  await pipB.getByRole('button', { name: 'เส้นค้าง' }).click(); // stays ~5 s
+  await pipB.getByRole('button', { name: 'ปากกาจาง' }).click(); // stays ~5 s
   await drag(b, inkB);
   await expect(inkB).toHaveAttribute('data-strokes', '1');
   await expect(inkA).toHaveAttribute('data-seen', '1');
@@ -50,20 +50,20 @@ test('dock share in the yard: the sharer has a preview with the pen; a viewer dr
     [a, pipA],
     [b, pipB],
   ] as const) {
-    const bb = (await pip.getByRole('button', { name: 'ปากกา' }).boundingBox())!;
+    const bb = (await pip.getByRole('button', { name: 'วาดบนจอ' }).boundingBox())!;
     const vp = pg.viewportSize()!;
     expect(bb.y + bb.height).toBeLessThanOrEqual(vp.height);
     expect(bb.x).toBeGreaterThanOrEqual(0);
   }
 
   // the sharer's own preview has the pen, colours, clear and the "let others draw" switch
-  await expect(pipA.getByRole('button', { name: 'ปากกา' })).toBeVisible();
-  await expect(pipA.getByRole('button', { name: 'ลบที่ฉันวาด' })).toBeVisible();
+  await expect(pipA.getByRole('button', { name: 'วาดบนจอ' })).toBeVisible();
+  await expect(pipA.getByRole('button', { name: 'ลบเส้นที่ฉันวาด' })).toBeVisible();
   await pipA.getByLabel('ให้คนอื่นวาดได้').uncheck();
-  await expect(pipB.getByRole('button', { name: 'ปากกา' })).toBeDisabled();
+  await expect(pipB.getByRole('button', { name: 'วาดบนจอ' })).toBeDisabled();
   await pipA.getByLabel('ให้คนอื่นวาดได้').check();
-  await expect(pipB.getByRole('button', { name: 'ปากกา' })).toBeEnabled();
-  await pipA.getByRole('button', { name: 'ปากกา' }).click();
+  await expect(pipB.getByRole('button', { name: 'วาดบนจอ' })).toBeEnabled();
+  await pipA.getByRole('button', { name: 'วาดบนจอ' }).click();
   await pipA.getByRole('button', { name: 'สี 2' }).click();
   await drag(a, inkA);
   await expect(inkB).toHaveAttribute('data-seen', '1');

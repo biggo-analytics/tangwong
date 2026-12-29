@@ -10101,9 +10101,9 @@ export class SpaceDO extends DurableObject<Env> {
   /**
    * Relay a pen batch (from the JSON or the binary form: both are validated before they get here) to the audience of the
    * share. Strokes are not stored; viewers may draw only while the sharer allows it. Clients that said they understand
-   * binary get a binary frame, the others JSON.
+   * binary get a binary frame, the others JSON. A line that stays goes to everyone as JSON: the binary frame cannot say so.
    */
-  private penStroke(me: Peer, m: PenFrame | Uint8Array) {
+  private penStroke(me: Peer, m: (PenFrame & { stay?: boolean }) | Uint8Array) {
     // The validated binary relay already contains the server's sid, then the share target.
     const at = m instanceof Uint8Array ? (m[3]! << 8) | m[4]! : m.at;
     const everyone = this.peers();
@@ -10116,7 +10116,7 @@ export class SpaceDO extends DurableObject<Env> {
     for (let i = 0; i < everyone.length; i++) {
       if (!audience[i]) continue;
       const { ws: other, p } = everyone[i]!;
-      if (p.bin) {
+      if (p.bin && !(!(m instanceof Uint8Array) && m.stay)) {
         bin ??= m instanceof Uint8Array ? m : encodePenRelay(me.sid, m);
         this.sendRaw(other, bin);
       } else {

@@ -4497,7 +4497,7 @@ form.danger .btn {
   font-size: 12px;
   cursor: pointer;
 }
-/* the pen's two kinds of line: laser (fades as you draw) or a line that stays a few seconds */
+/* the pen's kinds of line: laser, fading pen, or a line that stays until erased */
 .shv-mode {
   display: inline-flex;
   gap: 2px;

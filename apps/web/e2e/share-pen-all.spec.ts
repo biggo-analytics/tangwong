@@ -76,7 +76,7 @@ for (const asTab of [false, true]) {
 
     // viewer: pen on opens the picture big, with a hint
     expect((await box(pipB)).width).toBeLessThan(320);
-    await pipB.getByRole('button', { name: 'ปากกา' }).click();
+    await pipB.getByRole('button', { name: 'วาดบนจอ' }).click();
     await expect(pipB).toHaveClass(/drawing/);
     await expect(b.getByText('ลากเพื่อวาดได้ทั่วหน้า · กด Esc เพื่อหยุดวาด')).toBeVisible();
     // it opens at about two thirds of the stage: part of the map stays visible
@@ -87,21 +87,21 @@ for (const asTab of [false, true]) {
     // the size button widens it and shrinks it again, the pen stays on
     await pipB.getByRole('button', { name: 'ใหญ่', exact: true }).click();
     await expect.poll(async () => (await box(pipB)).width).toBeGreaterThan(midW + 100);
-    await expect(pipB.getByRole('button', { name: 'ปากกา' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(pipB.getByRole('button', { name: 'วาดบนจอ' })).toHaveAttribute('aria-pressed', 'true');
     await pipB.getByRole('button', { name: 'เล็กลง', exact: true }).click();
     await expect.poll(async () => Math.abs((await box(pipB)).width - midW)).toBeLessThan(4);
-    await expect(pipB.getByRole('button', { name: 'ปากกา' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(pipB.getByRole('button', { name: 'วาดบนจอ' })).toHaveAttribute('aria-pressed', 'true');
     // the big view never covers the dock
     expect((await box(pipB)).y + (await box(pipB)).height).toBeLessThanOrEqual((await box(b.locator('.dock'))).y + 1);
     // the pressed pen button stays red while the mouse is on it (it used to turn purple on hover)
-    await expect(pipB.getByRole('button', { name: 'ปากกา' })).toHaveCSS('background-color', 'rgb(229, 72, 77)');
+    await expect(pipB.getByRole('button', { name: 'วาดบนจอ' })).toHaveCSS('background-color', 'rgb(229, 72, 77)');
     // pen off: back to the small picture
     await b.keyboard.press('Escape');
     await expect.poll(async () => (await box(pipB)).width).toBeLessThan(320);
     await expect(pipB).not.toHaveClass(/drawing/);
 
     // sharer: pen on. This page is the shared tab only when the browser says so (the fake share may be a screen)
-    await pipA.getByRole('button', { name: 'ปากกา' }).click();
+    await pipA.getByRole('button', { name: 'วาดบนจอ' }).click();
     await expect(a.getByText('ลากเพื่อวาดได้ทั่วหน้า · กด Esc เพื่อหยุดวาด')).toBeVisible();
     const whole = surface.s === 'browser';
     if (whole) {
@@ -114,7 +114,7 @@ for (const asTab of [false, true]) {
       await expect(pipA).not.toHaveClass(/drawing/);
       // the toolbar stays above the ink
       const tb = a.locator('.shv-tools.fp');
-      await expect(tb.getByRole('button', { name: 'ปากกา' })).toBeVisible();
+      await expect(tb.getByRole('button', { name: 'วาดบนจอ' })).toBeVisible();
       // the toolbar sits above the dock, never on it, and the dock stays above the ink so it can be clicked
       const dock = await box(a.locator('.dock'));
       const tbb = await box(tb);
@@ -128,7 +128,7 @@ for (const asTab of [false, true]) {
       await expect
         .poll(() => b.evaluate(() => document.querySelector('.pip .shv-ink')?.getAttribute('data-pen')))
         .toBe('off');
-      await a.getByRole('button', { name: 'เส้นค้าง' }).click();
+      await a.getByRole('button', { name: 'ปากกาจาง' }).click();
       // draw over the middle of the page (far from the small picture)
       await dragIn(a, { x: vp.width * 0.4, y: vp.height * 0.2, width: vp.width * 0.5, height: vp.height * 0.4 });
       await expect(inkA).toHaveAttribute('data-strokes', '1');
@@ -138,7 +138,7 @@ for (const asTab of [false, true]) {
       await b.waitForTimeout(500);
       await expect(inkB).toHaveAttribute('data-strokes', '0');
       // a viewer's stroke still reaches the sharer's page overlay (which is what the video carries)
-      await pipB.getByRole('button', { name: 'ปากกา' }).click();
+      await pipB.getByRole('button', { name: 'วาดบนจอ' }).click();
       // pen on opens the picture big: draw once it has finished growing (drawing on the small picture's old place
       // while it grows lands outside the ink, and nothing is drawn)
       await expect(pipB).toHaveClass(/drawing/);

@@ -111,6 +111,7 @@ import {
   unreadCount,
   withoutPerson,
 } from './notices';
+import { eraseKept, forgetKept, type KeptInk, keepStroke } from './pen-kept';
 import { ChatDrafts } from './pending';
 import { sendQuality } from './quality';
 import { toast } from './store';
@@ -123,7 +124,18 @@ export type OutMsg = WithoutV<SpaceClientInput>;
 
 /** Pen events relayed from other people over a screen share (`at` is the sharer's sid). */
 export type PenEvent =
-  | { kind: 'stroke'; sid: number; at: number; id: number; c: number[]; end: boolean; keep: boolean; col?: number }
+  | {
+      kind: 'stroke';
+      sid: number;
+      at: number;
+      id: number;
+      c: number[];
+      end: boolean;
+      keep: boolean;
+      /** Stays until erased. */
+      stay?: boolean;
+      col?: number;
+    }
   | { kind: 'clear'; sid: number; at: number };
 
 /** Render state for another person in the house. Mutated every frame; never put in a signal. */
@@ -647,6 +659,8 @@ export class HouseSession {
   onFightHit?: (from: number, to: number) => void;
   /** Views of a shared screen listen here for other people's pen strokes. */
   readonly penSubs = new Set<(e: PenEvent) => void>();
+  /** The lines that stay, per sharer: kept here so that switching views does not lose them. */
+  readonly penKept: KeptInk = new Map();
   /** Sharers (sid) who turned drawing off for others; a sharer not listed allows it. */
   readonly penClosed = signal<ReadonlySet<number>>(new Set());
   /** Sharers whose pen ink is already in the shared picture (they share their own tab): do not redraw it. */
@@ -859,11 +873,20 @@ export class HouseSession {
     const ws = this.link.open;
     if (!ws) return;
     trackMessage(msg.t);
+    this.trackKeptInk(msg);
     // a pen batch goes binary once the server has said it understands it (an older server would drop the frame)
-    if (this.binPen && msg.t === 'pen') ws.send(encodePen(msg));
+    if (this.binPen && msg.t === 'pen' && !msg.stay) ws.send(encodePen(msg));
     else if (this.binPen && msg.t === 'throw') ws.send(encodeThrow(msg));
     else if (this.binPen && msg.t === 'emote') ws.send(encodeEmote(msg.e));
     else ws.send(JSON.stringify({ v: 1, ...msg }));
+  }
+
+  /** What I send changes the lines that stay: my own strokes, my erasing, and the end of my share. */
+  private trackKeptInk(msg: OutMsg) {
+    const me = this.sid.peek();
+    if (msg.t === 'pen' && msg.stay) keepStroke(this.penKept, { sid: me, ...msg });
+    else if (msg.t === 'pen.clear') eraseKept(this.penKept, msg.at, me);
+    else if (msg.t === 'state' && msg.share !== undefined && !msg.share) this.penKept.delete(me);
   }
 
   /** The server of this connection understands the binary frames (pen, throw, emote: its welcome says so). */
@@ -1337,6 +1360,7 @@ export class HouseSession {
         const prevSid = this.sid.peek();
         batch(() => {
           this.ents.clear();
+          this.penKept.clear();
           for (const p of m.peers) this.addEnt(p);
           this.fightMe.value = m.fighter ? fightFromView(m.fighter, Date.now()) : null;
           this.speechEnabled.value = !!m.speech;
@@ -1414,6 +1438,8 @@ export class HouseSession {
         return;
       case 'leave':
         this.ents.delete(m.sid);
+        // their share is gone, and lines they left on other shares could never be erased by anyone
+        forgetKept(this.penKept, m.sid);
         this.syncRoster();
         this.onLeave?.(m.sid);
         return;
@@ -1424,6 +1450,7 @@ export class HouseSession {
         if (!e) return;
         const { v: _v, t: _t, sid: _s, ...st } = m;
         Object.assign(e, st);
+        if (st.share !== undefined && !st.share) this.penKept.delete(m.sid);
         this.syncRoster();
         return;
       }
@@ -1732,12 +1759,15 @@ export class HouseSession {
           c: m.c,
           end: !!m.end,
           keep: !!m.keep,
+          ...(m.stay ? { stay: true } : {}),
           col: m.col,
         };
+        if (m.stay) keepStroke(this.penKept, m);
         for (const f of this.penSubs) f(e);
         return;
       }
       case 'pen.clear':
+        eraseKept(this.penKept, m.at, m.sid);
         for (const f of this.penSubs) f({ kind: 'clear', sid: m.sid, at: m.at });
         return;
       case 'pen.cfg': {

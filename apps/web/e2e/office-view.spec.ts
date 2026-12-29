@@ -43,7 +43,7 @@ test('3D office shares the map, people, room and media session with both other v
   await a.getByRole('button', { name: 'หมุนกล้องขวา' }).click();
   await expect.poll(landmarks).not.toEqual(at);
   await expect(peer).toBeVisible();
-  await a.getByRole('button', { name: 'กลับไปที่ตัวเอง' }).click();
+  await a.getByRole('button', { name: 'กลับมาที่ตัวฉัน' }).click();
   await view(a).selectOption('map');
   await expect(map).toBeVisible();
   await expect(map).not.toHaveAttribute('data-me', start!);

@@ -1,5 +1,28 @@
 [
   {
+    "id": "share-pen-stay",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เส้นบนจอที่แชร์เลือกได้ว่าจะจางเองหรือค้างไว้",
+      "เลเซอร์หายเกือบทันที ปากกาจางหายเองใน 10 วินาที ปากกาค้างอยู่จนกดลบเส้น ลบได้เฉพาะเส้นของตัวเอง"
+    ],
+    "en": [
+      "Ink on a shared screen can fade or stay",
+      "Laser vanishes almost at once, the fading pen lasts about 10 seconds, and the permanent pen stays until you erase your own lines."
+    ]
+  },
+  {
+    "id": "locate-me-ring",
+    "day": null,
+    "kind": "fixed",
+    "th": ["ปุ่มกลับมาที่ตัวฉันบนแผนที่เห็นผลทุกครั้ง", "มีวงแหวนบอกตำแหน่งของคุณ แม้กล้องอยู่ตรงนั้นแล้ว"],
+    "en": [
+      "The locate-me button on the map always responds",
+      "A ring marks your character, even when the camera is already on you."
+    ]
+  },
+  {
     "id": "pack-grass-lawn",
     "day": null,
     "kind": "improved",

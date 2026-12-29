@@ -66,8 +66,9 @@ export function forwardPen(sid: number, frame: ArrayBuffer) {
 }
 
 /** Expand only when a legacy viewer needs JSON. Never relay extra client fields. */
-export function penJSON(sid: number, stroke: PenFrame | Uint8Array) {
-  const m = stroke instanceof Uint8Array ? decodePenRelay(stroke)! : stroke;
+export function penJSON(sid: number, stroke: (PenFrame & { stay?: boolean }) | Uint8Array) {
+  // a binary frame never carries `stay`
+  const m: PenFrame & { stay?: boolean } = stroke instanceof Uint8Array ? decodePenRelay(stroke)! : stroke;
   return JSON.stringify({
     v: 1,
     t: 'pen',
@@ -77,6 +78,7 @@ export function penJSON(sid: number, stroke: PenFrame | Uint8Array) {
     c: m.c,
     ...(m.end ? { end: true } : {}),
     ...(m.keep ? { keep: true } : {}),
+    ...(m.stay ? { stay: true } : {}),
     ...(m.col !== undefined ? { col: m.col } : {}),
   });
 }

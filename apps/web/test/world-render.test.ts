@@ -206,6 +206,16 @@ it('keeps the player where they are while the camera looks around', () => {
   expect(world.looking.value).toBe(false);
 });
 
+it('rings my character and frees nothing when asked to come back while already on me', () => {
+  const { world, canvas, frame } = phone();
+  world.recenter();
+  frame();
+  expect(canvas.dataset.locate).toBe('1');
+  expect(world.looking.value).toBe(false);
+  world.recenter();
+  expect(canvas.dataset.locate).toBe('2');
+});
+
 it('follows me again when I start walking with the keys or the joystick', () => {
   const { world, canvas, frame } = phone();
   const look = () => {

@@ -897,8 +897,13 @@ export const SpaceClientSchema = v.variant('t', [
       v.maxLength(PEN_MAX_COORDS),
       v.check((a) => a.length % 2 === 0, 'x,y pairs'),
     ),
-    /** Pen mode (ink stays ~5 s after the pen lifts); left out = laser pointer (the trail fades as you draw). */
+    /** Pen mode (ink fades ~10 s after the pen lifts); left out = laser pointer (the trail fades as you draw). */
     keep: v.optional(v.boolean()),
+    /**
+     * The line stays until its drawer erases it. Sent with `keep`, so that a client that does not know this field
+     * shows an ordinary fading pen line. Only in the JSON form: the binary pen frame has no room for it.
+     */
+    stay: v.optional(v.boolean()),
     /** The pen was lifted: the stroke starts to fade. */
     end: v.optional(v.boolean()),
     /** The colour the drawer picked (index into the pen palette); left out = their own colour. */
@@ -1754,7 +1759,19 @@ export type SpaceServerMsg =
   | { v: 1; t: 'throw'; from: number; to: number; item: ThrowItem }
   | { v: 1; t: 'emote'; sid: number; e: Emote }
   /** Pen strokes over the share of `at`, drawn by `sid`. */
-  | { v: 1; t: 'pen'; sid: number; at: number; id: number; c: number[]; end?: boolean; keep?: boolean; col?: number }
+  | {
+      v: 1;
+      t: 'pen';
+      sid: number;
+      at: number;
+      id: number;
+      c: number[];
+      end?: boolean;
+      keep?: boolean;
+      /** Stays until erased (always sent as JSON). */
+      stay?: boolean;
+      col?: number;
+    }
   | { v: 1; t: 'pen.clear'; sid: number; at: number }
   /** Whether the sharer `sid` lets others draw. */
   | { v: 1; t: 'pen.cfg'; sid: number; open: boolean; full?: boolean }
