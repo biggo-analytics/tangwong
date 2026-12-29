@@ -976,10 +976,17 @@ export class TaskBoards {
    */
   act(board: number, actor: string, change: (o: Batch) => void): Batch {
     const o = newBatch(board, actor);
-    this.h.tx(() => {
-      change(o);
-      runRules(this, o);
-    });
+    const had = this.pendingNotices.length;
+    try {
+      this.h.tx(() => {
+        change(o);
+        runRules(this, o);
+      });
+    } catch (e) {
+      // rolled back: nobody hears of it
+      this.pendingNotices.length = had;
+      throw e;
+    }
     this.publish(o);
     return o;
   }

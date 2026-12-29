@@ -25,6 +25,7 @@ export class TaskInbox {
     return this.store;
   }
 
+  /** The house is connected, for the first time or again. The board screen may have opened before it. */
   reset() {
     if (this.store) this.store.reset();
     else if (this.boards.peek()) this.send({ t: 'tk.boards' });

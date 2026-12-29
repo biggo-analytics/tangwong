@@ -369,6 +369,36 @@ describe('TaskStore', () => {
     expect(store.open.value).toEqual({});
   });
 
+  it('asks again for a board, a card and an archive that the screen shows, also when no answer came yet', () => {
+    // a link opens the card before the house is connected: these two are lost
+    store.openBoard(7);
+    store.openCard(70);
+    ws.sent = [];
+    store.reset();
+    expect(sent()).toEqual([
+      { v: 1, t: 'tk.boards' },
+      { v: 1, t: 'tk.open', board: 7 },
+      { v: 1, t: 'tk.card.open', id: 70 },
+    ]);
+    store.closeCard();
+    store.closeBoard(7);
+    store.openBoard(1);
+    ws.receive(board());
+    ws.receive({ v: 1, t: 'tk.archived', board: 1, lists: [], cards: [] });
+    ws.sent = [];
+    store.reset();
+    expect(sent()).toEqual([
+      { v: 1, t: 'tk.boards' },
+      { v: 1, t: 'tk.open', board: 1 },
+      { v: 1, t: 'tk.archive', board: 1 },
+    ]);
+    // a board that is gone is not asked for any more
+    ws.receive({ v: 1, t: 'tk.gone', kind: 'board', id: 1 });
+    ws.sent = [];
+    store.reset();
+    expect(sent()).toEqual([{ v: 1, t: 'tk.boards' }]);
+  });
+
   it('opens only the board I asked for, matched by my ref, never one someone else made', () => {
     ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1)] });
     store.addBoard('Mine', { kit: 'agile', project: 3 });
