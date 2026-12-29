@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { forgetAnalytics } from '../lib/analytics';
 import { ApiError, api, errorText } from '../lib/api';
+import { clientErrors } from '../lib/client-errors';
 import { language, t } from '../lib/i18n';
 import { syncLegacyHouses } from '../lib/my-houses';
 import { endPush, pushHouses } from '../lib/push';
@@ -11,7 +12,7 @@ import { ConfirmButton, Icon } from './common';
 import rowsUrl from './privacy-rows.json?url';
 
 /** Date of the latest change to this notice. Update it whenever the text below changes. */
-const UPDATED = '2026-12-26';
+const UPDATED = '2026-12-29';
 const SOURCE = 'https://github.com/biggo-analytics/tangwong';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -204,6 +205,35 @@ function PrivacyRows() {
 }
 
 /** Privacy notice under Thailand's Personal Data Protection Act B.E. 2562 (2019), section 23. */
+function ExitReport() {
+  const code = 'unexpected_exit_reported';
+  const [state, set] = useState<'ready' | 'sending' | 'sent' | 'failed'>('ready');
+  if (state === 'ready' && !clientErrors.available(code)) return null;
+  return (
+    <details class="exit-report">
+      <summary>แจ้งว่าแอปปิดเองครั้งก่อน</summary>
+      <p>หากแอปปิดเอง คุณเลือกส่งรายงานให้ทีมดูแลได้ ข้อมูลด้านล่างเป็นรุ่นที่เปิดอยู่ตอนนี้ ไม่มีประวัติการใช้งานหรือรายละเอียดจากเครื่อง</p>
+      <pre>{JSON.stringify(clientErrors.payload(code), null, 2)}</pre>
+      {state === 'ready' ? (
+        <button
+          class="btn"
+          type="button"
+          onClick={async () => {
+            set('sending');
+            set((await clientErrors.send(code)) ? 'sent' : 'failed');
+          }}
+        >
+          ส่งข้อมูลที่แสดง
+        </button>
+      ) : (
+        <p role="status">
+          {state === 'sent' ? 'ส่งรายงานแล้ว' : state === 'failed' ? 'ส่งรายงานไม่ได้ คุณยังใช้แอปได้ตามปกติ' : 'กำลังส่ง…'}
+        </p>
+      )}
+    </details>
+  );
+}
+
 export function Privacy() {
   const [about, setAbout] = useState<{ app: string; contact: string | null } | undefined>(undefined);
   useEffect(() => {
@@ -265,6 +295,7 @@ export function Privacy() {
           <b>บ้านที่ไม่มีคนเข้าจะไม่ถูกลบอัตโนมัติ</b> เจ้าของบ้านลบได้ทุกเมื่อโดยพิมพ์ชื่อบ้านเพื่อยืนยัน ผู้ดูแลระบบลบได้เมื่อมีคำขอเท่านั้น
           ข้อมูลทั้งหมดจะหายไป ทั้งรายชื่อสมาชิก แชท ข้อความส่วนตัว โน้ต นัด ข้อมูลห้องประชุม ไฟล์ ชิป ผลเกม และการแจ้งเตือนของบ้าน
         </p>
+        <ExitReport />
         <h2>คุกกี้และสถิติ</h2>
         <ul>
           <li>

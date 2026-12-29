@@ -95,3 +95,45 @@ test('a phone with no house cache can erase its account but cannot orphan an own
   expect(house.members).toHaveLength(1);
   expect(house.role).toBe('owner');
 });
+
+test('diagnostics are anonymous, deduplicated and previewed before a manual report', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const endpoint = '/api/client-errors';
+  const requests: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith(endpoint)) requests.push(r.postData() ?? '');
+  });
+  await page.goto('/privacy?test=private');
+  const details = page.locator('details').filter({ hasText: 'แจ้งว่าแอปปิดเองครั้งก่อน' });
+  await details.locator('summary').click();
+  expect(await details.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  expect(await details.getByRole('button').evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(
+    40,
+  );
+  const preview = await details.locator('pre').innerText();
+  expect(JSON.parse(preview)).toEqual({
+    source: 'manual',
+    platform: 'web',
+    code: 'unexpected_exit_reported',
+    build: expect.stringMatching(/^\d+$/),
+  });
+  expect(requests).toEqual([]);
+  await page.context().addCookies([{ url: page.url(), name: 'sample', value: 'private' }]);
+  const received = () => page.waitForResponse((r) => r.url().endsWith(endpoint));
+  const sent = received();
+  await details.getByRole('button', { name: 'ส่งข้อมูลที่แสดง' }).click();
+  const manual = await sent;
+  expect(manual.status()).toBe(204);
+  expect(await manual.request().headerValue('cookie')).toBeNull();
+  expect((await manual.request().headerValue('referer')) ?? '').not.toContain('private');
+  expect(JSON.parse(requests[0]!)).toEqual(JSON.parse(preview));
+  await expect(details.getByRole('status')).toHaveText('ส่งรายงานแล้ว');
+
+  const auto = received();
+  await page.evaluate(() => {
+    for (let i = 0; i < 2; i++) window.dispatchEvent(new ErrorEvent('error', { message: 'private' }));
+  });
+  expect((await auto).status()).toBe(204);
+  expect(requests).toHaveLength(2);
+  expect(JSON.parse(requests[1]!)).toEqual({ ...JSON.parse(preview), source: 'web', code: 'script_error' });
+});
