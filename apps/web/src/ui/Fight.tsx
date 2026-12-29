@@ -11,7 +11,7 @@ import {
 } from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
-import { ITEM_PICS } from '../art/fight-items';
+import { ITEM_PICS, PACK_ITEMS, packUrl } from '../art/fight-items';
 import { api, errorText } from '../lib/api';
 import { dndOn } from '../lib/dnd';
 import type { HouseSession } from '../lib/house';
@@ -183,6 +183,12 @@ const ACT: Record<FightItemId, string> = {
 };
 
 export function ItemIcon({ id }: { id: FightItemId }) {
+  if (PACK_ITEMS.has(id))
+    return (
+      <span class="item-ic" aria-hidden="true">
+        <img src={packUrl(id)} alt="" />
+      </span>
+    );
   const pic = ITEM_PICS[id];
   return <span class="item-ic" aria-hidden="true" dangerouslySetInnerHTML={{ __html: A.svgRows(pic.rows, pic.pal) }} />;
 }

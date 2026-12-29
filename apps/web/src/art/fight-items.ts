@@ -251,8 +251,52 @@ export const ITEM_PICS: Record<FightItemId, ItemPic> = {
   },
 };
 
+/**
+ * The items that have a picture from the pack (tangwong-art, public/fight/items/<id>.png); the rest are drawn in code above.
+ * A picture that has not loaded (yet, or under placeholders) falls back to the code drawing.
+ */
+export const PACK_ITEMS: ReadonlySet<FightItemId> = new Set<FightItemId>([
+  'pillow',
+  'mallet',
+  'bat',
+  'knife',
+  'pan',
+  'fish',
+  'popper',
+  'balloon',
+  'wgun',
+  'potion',
+  'helmet',
+]);
+export const packUrl = (id: FightItemId) => `/fight/items/${id}.png`;
+const packImages = new Map<FightItemId, HTMLImageElement>();
+function packImage(id: FightItemId): HTMLImageElement | null {
+  if (!PACK_ITEMS.has(id) || typeof Image === 'undefined') return null;
+  let im = packImages.get(id);
+  if (!im) {
+    im = new Image();
+    im.src = packUrl(id);
+    packImages.set(id, im);
+  }
+  return im.complete && im.naturalWidth ? im : null;
+}
+
 /** Draws an item's picture at (x, y) of g, `s` times its size; a picture may be mirrored (the hand on the left). */
 export function drawItem(g: CanvasRenderingContext2D, id: FightItemId, x: number, y: number, s: number, flip = false) {
+  const im = packImage(id);
+  if (im) {
+    // centred in the 10 x 10 box the code pictures fill
+    const px = Math.round(x + (5 * s - (im.naturalWidth * s) / 2));
+    const py = Math.round(y + (5 * s - (im.naturalHeight * s) / 2));
+    if (flip) {
+      g.save();
+      g.translate(px + im.naturalWidth * s, py);
+      g.scale(-1, 1);
+      g.drawImage(im, 0, 0, im.naturalWidth * s, im.naturalHeight * s);
+      g.restore();
+    } else g.drawImage(im, px, py, im.naturalWidth * s, im.naturalHeight * s);
+    return;
+  }
   const pic = ITEM_PICS[id];
   pic.rows.forEach((row, j) => {
     for (let i = 0; i < row.length; i++) {

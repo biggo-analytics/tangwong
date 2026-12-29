@@ -173,6 +173,13 @@
   text-decoration: none;
   color: var(--ink-3);
 }
+.item-ic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
 .item-ic,
 .item-ic svg {
   display: block;
