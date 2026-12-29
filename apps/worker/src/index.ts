@@ -43,6 +43,7 @@ import {
 } from './auth';
 import { bankRoutes } from './bank-routes';
 import { calendarFinish, calendarStart } from './calendar';
+import { clientError } from './client-errors';
 import { eraseHouseData, eraseMembership, eraseNextHouse } from './erase-houses';
 import { FcmSubscriptionSchema, fcmOn } from './fcm';
 import { fileRoutes } from './file-routes';
@@ -50,6 +51,7 @@ import { directory, tableStub } from './house-wipe';
 import {
   type App,
   body,
+  CLIENT_ERRORS,
   fail,
   forward,
   grantRevoked,
@@ -98,6 +100,7 @@ export { TableDO } from './table-do';
 export const isTable = (table: string) => isTableId(table);
 const app = new Hono<App>();
 installHttp(app);
+app.post(CLIENT_ERRORS, clientError);
 teamRoutes(app);
 mcpRoutes(app);
 
@@ -373,6 +376,19 @@ app.patch('/api/houses/:id/theme', async (c) => {
   await limit(c, 'house');
   const { theme } = await body(c, v.strictObject({ theme: v.picklist(HOUSE_THEMES) }));
   const result = await space(c, id).setTheme(s.uid, theme);
+  if (!result.ok) throw fail(403, 'owner_only');
+  return c.json(result);
+});
+
+/** Fight mode for the whole house and its meeting and work rooms: the owner and co-owners. */
+app.patch('/api/houses/:id/fight', async (c) => {
+  const { s, id } = await member(c, { appearance: true });
+  await limit(c, 'house');
+  const set = await body(
+    c,
+    v.strictObject({ on: v.optional(v.boolean()), meet: v.optional(v.boolean()), work: v.optional(v.boolean()) }),
+  );
+  const result = await space(c, id).setFight(s.uid, set);
   if (!result.ok) throw fail(403, 'owner_only');
   return c.json(result);
 });

@@ -85,6 +85,11 @@ jobs:
             echo "::error::Preview smoke test failed. If /api/health says server_misconfigured, set the preview SESSION_SECRET (docs/MAINTAINING.md → Previews)."
             exit 1
           fi
+      - name: Check anonymous reports on the isolated preview
+        if: env.HAS_CLOUDFLARE_TOKEN == 'true'
+        env:
+          URL: ${{ steps.preview.outputs.url }}
+        run: node scripts/preview-diagnostics.mjs "$URL"
       - name: Link the preview in the pull request
         if: env.HAS_CLOUDFLARE_TOKEN == 'true'
         env:

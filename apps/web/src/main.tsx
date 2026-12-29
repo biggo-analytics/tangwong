@@ -1,4 +1,6 @@
-import { render } from 'preact';
+import { type ComponentChildren, render } from 'preact';
+import { useErrorBoundary } from 'preact/hooks';
+import { clientErrors } from './lib/client-errors';
 import './styles/app.css';
 import './styles/extra.css';
 import './styles/journal.css';
@@ -19,10 +21,32 @@ root.addEventListener('keydown', (event) => {
 });
 
 const monitor = /^\/admin\/?$/.test(location.pathname);
+function Recovery({ children }: { children: ComponentChildren }) {
+  const [error] = useErrorBoundary(() => {
+    void clientErrors.send('render_failed');
+  });
+  if (!error) return children;
+  return (
+    <div class="center-page">
+      <p role="alert">แสดงหน้านี้ไม่ได้ ลองโหลดหน้าใหม่อีกครั้ง</p>
+      <button class="btn" type="button" onClick={() => location.reload()}>
+        โหลดใหม่
+      </button>
+    </div>
+  );
+}
+
+if (!monitor && import.meta.env.PROD) clientErrors.listen();
 const Screen = monitor ? lazyScreen('หน้าติดตามระบบ', () => import('./ui/Monitor').then((m) => m.Monitor)) : App;
 render(
   <>
-    <Screen />
+    {monitor ? (
+      <Screen />
+    ) : (
+      <Recovery>
+        <Screen />
+      </Recovery>
+    )}
     {monitor && <StaleBar />}
   </>,
   root,

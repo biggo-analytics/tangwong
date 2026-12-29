@@ -3,6 +3,7 @@ import { gameInfoOfTable } from '@tangwong/games';
 import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meeting';
 import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
 import {
+  carOfZone,
   EMOTES,
   houseTheme,
   isMeetRoomZone,
@@ -67,12 +68,14 @@ import { BoardModal } from './Board';
 import { BoardSetCard } from './BoardSetCard';
 import { CallOverlay, CamStage, camPick, ScreenStage } from './Call';
 import { CallerCard } from './CallerCard';
+import { CarHud } from './CarHud';
 import { ConfirmButton, Icon, Modal, type Panel, PanelContext, Portrait } from './common';
 import type { DecorHooks } from './Decorate';
 import { DecorUndoBar, MoveBar } from './DecorBars';
 import { DeskInbox, DeskNote } from './DeskNote';
 import { DeskCard, DeskEditPanel, DeskToolbar } from './Desks';
 import { DndBar } from './Dnd';
+import { FightButton } from './Fight';
 import { FxBadge } from './FxBadge';
 import { GameInviteLayer } from './GameInvite';
 import { GamesModal } from './Games';
@@ -319,6 +322,7 @@ const roomName = (zone: string) =>
       : zone === 'under'
         ? A.UNDER.name
         : ([...A.ZONES, ...A.GAME_AREAS].find((z) => z.id === zone)?.name ??
+          (carOfZone(zone) ? 'ในรถ' : null) ??
           (isRoomZone(zone) ? builtRooms.find((r) => roomZone(r.id) === zone)?.name || `ห้อง ${zone.slice(2)}` : null) ??
           A.UNDER.name);
 
@@ -347,6 +351,10 @@ const HOUSE_ERRORS: Record<string, string> = {
   sched_time: 'เลือกเวลาในอนาคตไม่เกิน 30 วัน',
   sched_full: 'ตั้งส่งครบ 20 ข้อความแล้ว ยกเลิกข้อความเดิมก่อน',
   group_full: 'กลุ่มคุยเต็มแล้ว (สูงสุด 8 คน รวมคนที่ชวนไว้)',
+  car_moving: 'รอรถจอดก่อน',
+  car_full: 'รถเต็มแล้ว',
+  car_far: 'เดินเข้าไปใกล้รถก่อน',
+  car_in_use: 'มีคนนั่งอยู่ในรถคันนี้',
   not_invited: 'ไม่ได้รับเชิญเข้ากลุ่มนี้ หรือกลุ่มจบไปแล้ว',
   not_allowed: 'คุณไม่มีสิทธิ์ทำรายการนี้',
   bad_pics: 'เลือกรูปที่คุณอัปโหลดให้ทั้งบ้านเห็นเท่านั้น',
@@ -2330,7 +2338,7 @@ function HouseShell({ view }: { view: HouseView }) {
               </button>
             </span>
           </div>
-          <div class="prow-d">{n ? `ตอนนี้มี ${n} คนอยู่ในห้อง` : 'ตอนนี้ไม่มีใครอยู่'}</div>
+          <div class="prow-d">{n ? `ตอนนี้มี ${n} คนอยู่ใน${carOfZone(zid) ? 'รถ' : 'ห้อง'}` : 'ตอนนี้ไม่มีใครอยู่'}</div>
           {list}
         </section>
       </div>
@@ -2423,6 +2431,8 @@ function HouseShell({ view }: { view: HouseView }) {
       if (e.code === 'KeyE' && !worldRef.current?.decorating) {
         const w = worldRef.current;
         if (w?.isMeetZone(w.zone.value.id) && w.nearSpot.value === 'meetboard') boardOpen.value = true;
+        // in a car E gets out; beside one it gets in, where the spot I stand on has nothing of its own
+        else if (w?.car.value && (w.car.value.inside || !w.zone.value.act) && !e.repeat) w.carKey();
         else if (!w?.useNearby()) act(w?.zone.value.act ?? null);
       }
       if (e.code === 'Enter') {
@@ -3015,6 +3025,7 @@ function HouseShell({ view }: { view: HouseView }) {
               <Icon name="menu" />
             </button>
             <Joystick world={world} />
+            {display === 'map' && !decorOpen && !buildOpen && <FightButton world={world} />}
             {display === 'map' && world?.looking.value && !decorOpen && !buildOpen && world.deskEdit.value == null && (
               <button type="button" class="lookback px" onClick={() => world.endLook()}>
                 <Icon name="pin" />
@@ -3046,11 +3057,15 @@ function HouseShell({ view }: { view: HouseView }) {
               <span class="locnear">
                 {zone.id === 'whisper'
                   ? `${locked.value ? 'ล็อกแล้ว · ' : ''}คอลและโต๊ะเกมคุยข้ามห้องได้`
-                  : isRoomZone(zone.id) && !isMeetRoomZone(layoutNow, zone.id)
-                    ? roomVoiceLabel(layoutNow.rooms.find((r) => roomZone(r.id) === zone.id))
-                    : nearNames.length
-                      ? `ได้ยินกัน: ${nearNames.slice(0, 3).join(', ')}${nearNames.length > 3 ? ` +${nearNames.length - 3}` : ''}`
-                      : 'ยังไม่มีใครอยู่ใกล้'}
+                  : carOfZone(zone.id)
+                    ? nearNames.length
+                      ? `ได้ยินกันในรถ: ${nearNames.slice(0, 3).join(', ')}`
+                      : 'ได้ยินเฉพาะในรถ'
+                    : isRoomZone(zone.id) && !isMeetRoomZone(layoutNow, zone.id)
+                      ? roomVoiceLabel(layoutNow.rooms.find((r) => roomZone(r.id) === zone.id))
+                      : nearNames.length
+                        ? `ได้ยินกัน: ${nearNames.slice(0, 3).join(', ')}${nearNames.length > 3 ? ` +${nearNames.length - 3}` : ''}`
+                        : 'ยังไม่มีใครอยู่ใกล้'}
               </span>
             </div>
             <div class="topr">
@@ -3169,6 +3184,9 @@ function HouseShell({ view }: { view: HouseView }) {
                   {promptText}
                 </button>
               </div>
+            )}
+            {world && !table.value && !inMeeting && (world.car.value?.inside || !prompt) && (
+              <CarHud world={world} keys={!matchMedia('(pointer: coarse)').matches} />
             )}
             {inMeeting && meetMode.value === 'room' && !boardOpen.value && world?.nearSpot.value === 'meetboard' && (
               <div class="prompt px">

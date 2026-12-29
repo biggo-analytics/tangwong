@@ -1,0 +1,143 @@
+{
+  "clips": [
+    {
+      "speaker": 1,
+      "text": "เมื่อเช้าทำรายงานยอดขายเสร็จแล้วครับ",
+      "terms": ["รายงานยอดขาย"]
+    },
+    {
+      "speaker": 2,
+      "text": "หน้าเข้าสู่ระบบยังทดสอบไม่ได้เพราะรอสิทธิ์",
+      "terms": ["เข้าสู่ระบบ", "สิทธิ์"]
+    },
+    {
+      "speaker": 1,
+      "text": "พรุ่งนี้จะตรวจรายการสั่งซื้ออีกครั้ง",
+      "terms": ["รายการสั่งซื้อ"]
+    },
+    {
+      "speaker": 3,
+      "text": "ขอให้ทีมช่วยตรวจการเชื่อมต่อฐานข้อมูลหน่อยครับ",
+      "terms": ["ฐานข้อมูล"]
+    },
+    {
+      "speaker": 2,
+      "text": "กำลังแก้ปัญหาอัปโหลดไฟล์บนมือถือ",
+      "terms": ["อัปโหลด", "มือถือ"]
+    },
+    {
+      "speaker": 4,
+      "text": "ตกลงใช้เวลาประเทศไทยในรายงานทุกหน้า",
+      "terms": ["เวลาประเทศไทย"]
+    },
+    {
+      "speaker": 3,
+      "text": "ตัว API ยังไม่ส่งข้อมูลกลับมา",
+      "terms": ["API"]
+    },
+    {
+      "speaker": 4,
+      "text": "จะเปิดดู log ที่ server อีกที",
+      "terms": ["log", "server"]
+    },
+    {
+      "speaker": 5,
+      "text": "วันนี้ทดสอบระบบแจ้งเตือนใน Slack เรียบร้อยแล้ว",
+      "terms": ["Slack", "แจ้งเตือน"]
+    },
+    {
+      "speaker": 1,
+      "text": "พรุ่งนี้จะส่งไฟล์ PDF ให้ทีมตรวจ",
+      "terms": ["PDF"]
+    },
+    {
+      "speaker": 5,
+      "text": "ขอคนช่วยดูหน้า dashboard หน่อยครับ",
+      "terms": ["dashboard"]
+    },
+    {
+      "speaker": 2,
+      "text": "ระบบค้นหายังไม่เสร็จ เหลือแก้ตัวกรองวันที่",
+      "terms": ["ตัวกรองวันที่"]
+    }
+  ],
+  "facts": [
+    {
+      "speaker": 1,
+      "kind": "done",
+      "requires": ["รายงาน", "ยอดขาย"],
+      "forbid": ["ยังไม่เสร็จ"],
+      "supports": [1]
+    },
+    {
+      "speaker": 2,
+      "kind": "pending",
+      "requires": ["เข้าสู่ระบบ", "สิทธิ์"],
+      "forbid": ["อนุมัติแล้ว"],
+      "supports": [2]
+    },
+    {
+      "speaker": 1,
+      "kind": "next",
+      "requires": ["สั่งซื้อ", "ตรวจ", "พรุ่งนี้"],
+      "supports": [3]
+    },
+    {
+      "speaker": 3,
+      "kind": "help",
+      "requires": ["ฐานข้อมูล", "เชื่อมต่อ"],
+      "supports": [4]
+    },
+    {
+      "speaker": 2,
+      "kind": "work",
+      "requires": ["อัปโหลด", "มือถือ"],
+      "supports": [5]
+    },
+    {
+      "speaker": 4,
+      "kind": "important",
+      "requires": ["เวลา", "ไทย", "รายงาน"],
+      "supports": [6]
+    },
+    {
+      "speaker": 3,
+      "kind": "pending",
+      "requires": ["API", "ข้อมูล"],
+      "forbid": ["แก้ไขแล้ว"],
+      "supports": [7]
+    },
+    {
+      "speaker": 4,
+      "kind": "next",
+      "requires": ["log", "server"],
+      "supports": [8]
+    },
+    {
+      "speaker": 5,
+      "kind": "done",
+      "requires": ["แจ้งเตือน", "Slack"],
+      "forbid": ["ยังไม่เสร็จ"],
+      "supports": [9]
+    },
+    {
+      "speaker": 1,
+      "kind": "next",
+      "requires": ["PDF", "พรุ่งนี้", "ส่ง"],
+      "supports": [10]
+    },
+    {
+      "speaker": 5,
+      "kind": "help",
+      "requires": ["dashboard"],
+      "supports": [11]
+    },
+    {
+      "speaker": 2,
+      "kind": "pending",
+      "requires": ["ค้นหา", "ตัวกรอง", "วันที่"],
+      "forbid": ["เสร็จแล้ว"],
+      "supports": [12]
+    }
+  ]
+}

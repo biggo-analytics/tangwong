@@ -183,8 +183,8 @@ export class DirectoryDO extends DurableObject<Env> {
     for (const id of ids) {
       try {
         setFileUsage(this.sql, id, await this.env.FILES.get(this.env.FILES.idFromName(id)).totalBytes());
-      } catch (e) {
-        console.error('file recount', e);
+      } catch {
+        console.error('file recount');
       }
     }
     if (ids.length === 20) setFileRecount(this.sql, ids.at(-1)!, now);

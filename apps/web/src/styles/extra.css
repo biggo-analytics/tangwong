@@ -2483,6 +2483,24 @@ form.danger .btn {
   border-radius: 6px;
   background: var(--card-2);
 }
+.exit-report summary {
+  min-height: 44px;
+  padding: 10px 0;
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 600;
+}
+.exit-report pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--card-2);
+  font-size: 0.9em;
+}
+.exit-report button {
+  min-height: 44px;
+}
 .policy-table {
   width: 100%;
   border-collapse: collapse;
@@ -3854,6 +3872,7 @@ form.danger .btn {
   overflow-y: auto;
   overscroll-behavior: contain;
   width: 300px;
+  max-width: calc(100vw - 24px);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -3906,33 +3925,6 @@ form.danger .btn {
   background: var(--card-2);
   color: var(--ink);
 }
-.decor-cats {
-  display: flex;
-  gap: 6px;
-  /* many categories: one row that scrolls sideways */
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  scrollbar-width: thin;
-  flex: none;
-}
-.decor-cats button {
-  flex: none;
-  white-space: nowrap;
-  font: inherit;
-  font-size: 12px;
-  padding: 3px 10px;
-  border-radius: 99px;
-  border: 1px solid var(--line);
-  background: var(--card-2);
-  color: var(--ink);
-  cursor: pointer;
-}
-.decor-cats button[aria-pressed="true"] {
-  background: var(--accent-fill);
-  border-color: transparent;
-  color: var(--accent-ink);
-}
 .decor-grid {
   flex: 1;
   min-height: 0;
@@ -3942,7 +3934,8 @@ form.danger .btn {
   gap: 6px;
   align-content: start;
 }
-.decor-tile {
+.decor-tile,
+.decor-rec {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3960,19 +3953,22 @@ form.danger .btn {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
-.decor-tile .pic {
+.decor-tile .pic,
+.decor-rec .pic {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 72px;
   height: 72px;
 }
-.decor-tile .pic i {
+.decor-tile .pic i,
+.decor-rec .pic i {
   display: block;
   image-rendering: pixelated;
   background-repeat: no-repeat;
 }
-.decor-tile b {
+.decor-tile b,
+.decor-rec b {
   font-size: 12px;
   line-height: 1.25;
 }
@@ -3993,6 +3989,299 @@ form.danger .btn {
 .decor-credit {
   font-size: 10px;
   color: var(--ink-3);
+}
+/* the catalog: category list (wide screens) or category grid (phones), search with a filter popover */
+/* the furniture catalog is wide enough for the category list beside the grid, but never over the map centre (a third of the window, 560px at most) */
+@media (min-width: 861px) and (min-height: 521px) {
+  .decor.cat {
+    width: clamp(400px, 34vw, 560px);
+  }
+}
+.decor-qrow {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+.decor-qrow .decor-q {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
+  border-width: 1.5px;
+  border-color: var(--accent);
+  background: var(--card);
+}
+.decor-fbtn {
+  position: relative;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  justify-content: center;
+  gap: 4px;
+}
+.decor-fbtn[data-on] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.decor-fbtn small {
+  font-size: 11px;
+  font-weight: 700;
+}
+.decor-pop {
+  position: absolute;
+  z-index: 6;
+  right: 0;
+  top: calc(100% + 6px);
+  width: min(340px, 100%);
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--shadow);
+}
+.decor-sec {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  padding: 4px 4px 0;
+}
+.dpr {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.dpr span:not(.ico) {
+  flex: 1;
+}
+.dpr em,
+.dcat em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.dpr .ico,
+.dcat .ico,
+.dct .ico {
+  display: grid;
+  color: var(--accent);
+}
+.dpr[aria-checked="true"] {
+  background: var(--accent-soft);
+}
+.dsw {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--line);
+}
+.dsw::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+.dpr[aria-checked="true"] .dsw {
+  background: var(--accent-fill);
+}
+.dpr[aria-checked="true"] .dsw::after {
+  left: 19px;
+}
+.decor-sorts {
+  display: flex;
+  gap: 8px;
+}
+.decor-sorts .btn[aria-pressed="true"] {
+  background: var(--accent-fill);
+  border-color: transparent;
+  color: var(--accent-ink);
+}
+.decor-pop-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.decor-body {
+  display: flex;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+.decor-nav {
+  flex: none;
+  width: 168px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 8px;
+  border-right: 1px solid var(--line);
+}
+.dcat {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.dcat span:not(.ico) {
+  flex: 1;
+  min-width: 0;
+}
+.dcat[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.dcat[aria-pressed="true"] span {
+  font-weight: 600;
+}
+.dcat-sep {
+  flex: none;
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+.decor-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.decor-main .decor-grid {
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+}
+.decor-crumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+.decor-crumb small {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.decor-back,
+.decor-home {
+  display: none;
+}
+.decor-cgrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.dct {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 84px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.dct .ico svg {
+  width: 22px;
+  height: 22px;
+}
+.dct small {
+  margin-top: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.dct.t0 {
+  background: var(--accent-soft);
+}
+.dct.t1 {
+  background: var(--lav);
+}
+.dct.t2 {
+  background: var(--sky);
+}
+.dct.t3 {
+  background: var(--mint);
+}
+.dct:nth-child(4n) {
+  background: var(--peach);
+}
+.decor-recent {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.decor-recent .decor-rec .pic {
+  width: 100%;
+}
+@media (max-width: 860px), (max-height: 520px) {
+  .decor-body {
+    flex-direction: column;
+  }
+  .decor-nav {
+    display: none;
+  }
+  .decor-back {
+    display: inline-flex;
+    min-width: 40px;
+    justify-content: center;
+  }
+  .decor-body[data-home] .decor-main {
+    display: none;
+  }
+  .decor-body[data-home] .decor-home {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 }
 @media (max-width: 860px), (max-height: 520px) {
   .decor {
@@ -4022,7 +4311,8 @@ form.danger .btn {
     background: var(--card);
   }
   .decor header button,
-  .decor-cats button,
+  .dcat,
+  .dct,
   .map-card .btn,
   .map-card .icon-btn,
   .map-card .dc-x {

@@ -3,6 +3,7 @@ import type { DrawGuessView } from '@tangwong/games';
 import { MEET_ZONE, type MeetChat, type MeetView, meetInitial, meetView } from '@tangwong/meeting';
 import {
   type ActItem,
+  type CarState,
   type Channel,
   type ChatMsg,
   CLOSE_BUSY,
@@ -25,6 +26,9 @@ import {
   encodeMove,
   encodePen,
   encodeThrow,
+  type FightState,
+  type FightView,
+  fightFromView,
   type GhMeet,
   type GhState,
   HIST_PAGE,
@@ -133,6 +137,8 @@ export interface Ent extends PeerInfo {
   sdir?: Dir;
   say?: { text: string; until: number };
   emote?: { e: Emote; until: number };
+  /** Their power while they have fight mode on, on this device's clock. */
+  fight?: FightState;
 }
 
 export type { Notice };
@@ -636,6 +642,10 @@ export class HouseSession {
   readonly meetUnread = signal(0);
   meetChatOpen = false;
   onEmote?: (sid: number, e: Emote) => void;
+  /** My power while my fight mode is on (null while it is off), on this device's clock. */
+  readonly fightMe = signal<FightState | null>(null);
+  /** A hit landed, on me or on someone I can see. */
+  onFightHit?: (from: number, to: number) => void;
   /** Views of a shared screen listen here for other people's pen strokes. */
   readonly penSubs = new Set<(e: PenEvent) => void>();
   /** Sharers (sid) who turned drawing off for others; a sharer not listed allows it. */
@@ -676,6 +686,10 @@ export class HouseSession {
   onReset?: () => void;
   /** Talk groups running in the house: group id to the sids of the people who joined. */
   readonly groups = signal<ReadonlyMap<number, number[]>>(new Map());
+  /** The cars that people sit in, by furniture id. */
+  readonly cars = signal<ReadonlyMap<number, CarState>>(new Map());
+  /** The house did not take where I drove: the car is here (a new object each time). */
+  readonly carBack = signal<{ id: number; x: number; y: number; turn: number } | null>(null);
   /** Someone invited me to a talk group. */
   onGroupInvite?: (m: { id: number; from: number; members: number[] }) => void;
   /** Group messages replace the map. Preserve first-match order even across overlapping updates. */
@@ -1247,7 +1261,17 @@ export class HouseSession {
   }
 
   private addEnt(p: PeerInfo) {
-    this.ents.set(p.sid, { ...p, tx: p.x, ty: p.y, walk: 0, moving: false });
+    const fight = p.fighter && fightFromView(p.fighter, Date.now());
+    this.ents.set(p.sid, { ...p, tx: p.x, ty: p.y, walk: 0, moving: false, fight });
+  }
+
+  private setFight(sid: number, view: FightView | undefined) {
+    const state = view ? fightFromView(view, Date.now()) : undefined;
+    if (sid === this.sid.peek()) this.fightMe.value = state ?? null;
+    else {
+      const e = this.ents.get(sid);
+      if (e) e.fight = state;
+    }
   }
 
   /** Is a meeting message (board, chat) for the meeting room I am in? The house sends them only to people inside. */
@@ -1319,6 +1343,7 @@ export class HouseSession {
         batch(() => {
           this.ents.clear();
           for (const p of m.peers) this.addEnt(p);
+          this.fightMe.value = m.fighter ? fightFromView(m.fighter, Date.now()) : null;
           this.speechEnabled.value = !!m.speech;
           this.sid.value = m.sid;
           voiceLog('ws-ok', m.sid, prevSid);
@@ -1378,6 +1403,7 @@ export class HouseSession {
           this.meet.value = m.meet;
           this.meets.value = m.meets ?? {};
           this.groups.value = new Map((m.groups ?? []).map((g) => [g.id, g.members]));
+          this.cars.value = new Map((m.cars ?? []).map((c) => [c.id, c]));
           this.syncRoster();
           this.status.value = 'open';
         });
@@ -1734,6 +1760,17 @@ export class HouseSession {
       case 'throw':
         this.onThrow?.(m.from, m.to, m.item);
         return;
+      case 'fight.peer':
+        this.setFight(m.sid, m.fighter);
+        return;
+      case 'fight.hit': {
+        this.setFight(m.to, m.fighter);
+        this.onFightHit?.(m.from, m.to);
+        // only the fall is worth words, and only to the two it is between
+        if (m.fighter.down && m.to === this.sid.peek()) toast(`${this.ents.get(m.from)?.name ?? 'มีคน'}ทำคุณล้ม`);
+        else if (m.fighter.down && m.from === this.sid.peek()) toast(`คุณทำ${this.ents.get(m.to)?.name ?? 'เพื่อน'}ล้ม`);
+        return;
+      }
       case 'talk':
         this.onTalk?.(m.from, m.op);
         return;
@@ -1752,6 +1789,22 @@ export class HouseSession {
       case 'grp.invite':
         this.onGroupInvite?.({ id: m.id, from: m.from, members: m.members });
         return;
+      case 'car.seats': {
+        const next = new Map(this.cars.value);
+        if (m.seats.some((sid) => sid !== null)) next.set(m.id, { id: m.id, seats: m.seats, at: m.at });
+        else next.delete(m.id);
+        this.cars.value = next;
+        return;
+      }
+      case 'car.at': {
+        const car = this.cars.value.get(m.id);
+        if (!car) return;
+        const at = { x: m.x, y: m.y, turn: m.turn };
+        // the driver is only told when the house refused a move
+        if (car.seats[0] === this.sid.value) this.carBack.value = { id: m.id, ...at };
+        this.cars.value = new Map(this.cars.value).set(m.id, { ...car, at });
+        return;
+      }
       case 'grp':
         this.groups.value = new Map(this.groups.value).set(m.id, m.members);
         return;

@@ -1,3 +1,4 @@
+import type { FightView, HouseFight } from './fight';
 import { GhActionSchema, type GhChatCard, type GhMeet, type GhState } from './gh-chat';
 import { LvActionSchema, type LvAway, type LvCard, type LvNotice, type LvState } from './leave';
 import { SocialActionSchema, type SocialView } from './social';
@@ -16,6 +17,7 @@ import { OfficeActionSchema, type OfficeView } from './office';
 export * from './activity';
 export * from './chat-notify';
 export * from './dnd';
+export * from './fight';
 export * from './office';
 
 import { type BotStyle, BotStyleSchema, type RulesShape, type ThrowItem, ThrowItemSchema } from '@tangwong/game-sdk';
@@ -33,6 +35,7 @@ import {
   type WorkItem,
 } from '@tangwong/meeting';
 import * as v from 'valibot';
+import { CAR_DIR_COUNT, CAR_SEATS_MAX, type CarState } from './car';
 import type { RoomNotify } from './chat-notify';
 import type { FestivalState } from './festival';
 import { HOUSE_BADGES, type HouseBadge, type HouseJournal } from './journal';
@@ -49,6 +52,7 @@ import { type SfuMessage, SfuRequest } from './sfu';
 import { TaskClientSchema, type TaskServerMsg } from './tasks';
 import { FEED_LEVELS, type FeedConfig, FeedConfigSchema, type FeedLevel } from './team-feed';
 
+export * from './car';
 export * from './gh-chat';
 export * from './item-sizes';
 export * from './journal';
@@ -220,6 +224,15 @@ export interface StandupPreview {
   revision: string;
   /** Omitted unless the user requested an AI-assisted draft. */
   ai?: 'ready' | 'unavailable' | 'empty';
+  /** Review only. Never included in the approved message. */
+  unresolvedSpeakers?: string[];
+  coverage?: { total: number; eligible: number; processed: number };
+  evidence?: {
+    name: string;
+    label: string;
+    text: string;
+    sources: { at: number; text: string; corrections?: string[] }[];
+  }[];
   /** General meeting windows only. Daily approval remains with the round starter. */
   canSend?: boolean;
 }
@@ -735,6 +748,24 @@ export const SpaceClientSchema = v.variant('t', [
     t: v.literal('decor.undo'),
     skip: v.optional(v.pipe(v.array(intIn(1, Number.MAX_SAFE_INTEGER)), v.maxLength(DECOR_DEL_MANY_MAX))),
   }),
+  /** Get into a car (or move to another of its seats); without a seat the first free one, the driver's first. */
+  v.object({
+    v: V,
+    t: v.literal('car.in'),
+    id: intIn(1, Number.MAX_SAFE_INTEGER),
+    seat: v.optional(intIn(0, CAR_SEATS_MAX - 1)),
+  }),
+  /** Get out of the car I am in. */
+  v.object({ v: V, t: v.literal('car.out') }),
+  /** The driver's report of where the car is (its piece's x, y and view); `stop` = it has halted: keep it there. */
+  v.object({
+    v: V,
+    t: v.literal('car.drive'),
+    x: decorPos,
+    y: decorPos,
+    turn: intIn(0, CAR_DIR_COUNT - 1),
+    stop: v.optional(v.boolean()),
+  }),
   /** Room builder (decorators): all sizes and positions in tiles; the house checks them with layout.ts. */
   v.object({ v: V, t: v.literal('land.add'), x: tilePos, y: tilePos, w: intIn(1, 64), h: intIn(1, 64) }),
   v.object({
@@ -938,6 +969,12 @@ export const SpaceClientSchema = v.variant('t', [
     t: v.literal('dnd'),
     until: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(4_102_444_800_000)),
   }),
+  /**
+   * Fight mode. `fight.set` turns my own switch on or off. `fight.hit` says only "I hit": the house alone decides who
+   * it lands on, from where it has seen everyone stand and walk.
+   */
+  v.strictObject({ v: V, t: v.literal('fight.set'), on: v.boolean() }),
+  v.strictObject({ v: V, t: v.literal('fight.hit') }),
   /** The quiet answer to a poke: `ack` means "got it" (รับทราบ); without it "เดี๋ยวก่อน" (not now, older screens). Only passed on if that person poked me lately. */
   v.object({ v: V, t: v.literal('poke.reply'), to: sid, ack: v.optional(v.boolean()) }),
   /** One-to-one talk: ask someone, answer yes or no, or hang up. The house only passes it on. */
@@ -1304,6 +1341,8 @@ export interface PeerInfo {
   fx?: '' | VoiceFx;
   /** When do-not-disturb ends (ms since the epoch); missing or in the past means off. Old clients ignore it. */
   dnd?: number;
+  /** Set while this person has fight mode on: their power now. Old clients ignore it. */
+  fighter?: FightView;
 }
 export interface SharedFile {
   id: string;
@@ -1630,6 +1669,8 @@ export interface HouseInfo {
   created: number;
   /** Shared by the whole house. Older houses have no value, and keep their original appearance. */
   theme?: HouseTheme;
+  /** Fight mode in this house (absent = on, and off in meeting and work rooms). */
+  fight?: HouseFight;
   /** Independent of the permanent house finish. Absence keeps celebrations disabled. */
   festival?: FestivalState;
   /** The owner allows AI assistants to read this house through a read-only connection. Absent means off. */
@@ -1664,6 +1705,8 @@ export type SpaceServerMsg =
       bin?: true;
       /** When this person's do-not-disturb ends (left out when it is off). */
       dnd?: number;
+      /** Set while my fight mode is on: my power now. */
+      fighter?: FightView;
       sid: number;
       house: HouseInfo;
       role: Role;
@@ -1715,6 +1758,8 @@ export type SpaceServerMsg =
       meets?: Record<string, MeetView>;
       /** Talk groups running now (older servers leave it out). */
       groups?: TalkGroup[];
+      /** Cars that people sit in. */
+      cars?: CarState[];
       /** The house's shared music queue and who listens (older servers leave them out). */
       music?: MusicView;
       musicWho?: string[];
@@ -1749,6 +1794,10 @@ export type SpaceServerMsg =
   | { v: 1; t: 'pen.clear'; sid: number; at: number }
   /** Whether the sharer `sid` lets others draw. */
   | { v: 1; t: 'pen.cfg'; sid: number; open: boolean; full?: boolean }
+  /** `sid` turned fight mode on (with their power) or off (`fighter` left out). Sent to everyone, also to `sid`. */
+  | { v: 1; t: 'fight.peer'; sid: number; fighter?: FightView }
+  /** A hit of `from` landed on `to`, who now has this power. */
+  | { v: 1; t: 'fight.hit'; from: number; to: number; fighter: FightView }
   | { v: 1; t: 'knock'; from: number }
   | { v: 1; t: 'poke'; from: number }
   | { v: 1; t: 'poke.reply'; from: number; ack?: boolean }
@@ -1841,6 +1890,10 @@ export type SpaceServerMsg =
   /** Furniture was placed or moved. */
   | { v: 1; t: 'decor'; decor: Decor }
   | { v: 1; t: 'decor.gone'; id: number }
+  /** Who sits in a car now (all seats empty: nobody is in it any more). */
+  | ({ v: 1; t: 'car.seats' } & CarState)
+  /** A driven car has moved. */
+  | { v: 1; t: 'car.at'; id: number; x: number; y: number; turn: number }
   /** To the person who asked: how a `decor.delMany` or `decor.undo` went (ids as stored, so a screen can tell which). */
   | { v: 1; t: 'decor.result'; op: 'delMany' | 'undo'; done: number[]; skipped: number[] }
   /** Several pieces changed at once (a deleted room hides its furniture, undo brings it back). */

@@ -17,12 +17,15 @@ import {
   loadDecor,
   searchDecor,
 } from '../art/decor';
+import { pushRecentDecor, recentDecor } from '../lib/decor-recent';
 import type { HouseSession } from '../lib/house';
 import { toast } from '../lib/store';
 import { useVisibleTick } from '../lib/visible-tick';
 import { deleteDecor } from '../world/decor-tools';
 import type { World } from '../world/engine';
+import { Icon } from './common';
 import { DupDelButtons } from './DecorBars';
+import { CatHome, CatNav, type CatPick, countByCat, type DecorSort, FilterPop } from './DecorCatalog';
 
 /** What the map engine calls back into while decorating (kept fresh by the panel on every render). */
 export interface DecorHooks {
@@ -54,7 +57,12 @@ export function DecorPanel({
   onClose: () => void;
 }) {
   const [q, setQ] = useState('');
-  const [cat, setCat] = useState<DecorCat | undefined>();
+  const [pick, setPick] = useState<CatPick>({ recent: false, cats: [] });
+  const [sort, setSort] = useState<DecorSort>('default');
+  const [filterOpen, setFilterOpen] = useState(false);
+  // phones: the first screen is the category grid until a category, "all" or a search is chosen
+  const [home, setHome] = useState(true);
+  const [recentIds, setRecentIds] = useState(recentDecor);
   const [, setPackTick] = useState(0);
   const [atlas, setAtlas] = useState<'loading' | 'ok' | 'missing'>('loading');
   const [placing, setPlacing] = useState<string | null>(null);
@@ -82,16 +90,46 @@ export function DecorPanel({
   const startPlacing = (item: string | null) => {
     setPlacing(item);
     world.setPlacing(item);
+    if (item) setRecentIds(pushRecentDecor(item));
+  };
+  const choose = (p: CatPick) => {
+    setPick(p);
+    setHome(false);
+  };
+  const goHome = () => {
+    setQ('');
+    setPick({ recent: false, cats: [] });
+    setHome(true);
   };
 
   hooks.current = { cancel: () => startPlacing(null) };
 
-  const list = atlas === 'ok' ? searchDecor(q, cat) : [];
+  const hits = atlas === 'ok' ? searchDecor(q) : [];
+  // read on every render: pieces that arrive later (a pack loaded on demand) count and search at once
+  const everything = atlas === 'ok' ? searchDecor('') : [];
+  const counts = countByCat(everything);
+  const recentItems = recentIds.flatMap((id) => {
+    const d = DECOR_BY_ID.get(id);
+    return d && everything.includes(d) ? [d] : [];
+  });
+  let list = hits;
+  if (pick.recent) {
+    const ok = new Set(hits);
+    list = recentItems.filter((d) => ok.has(d));
+  } else if (pick.cats.length) list = hits.filter((d) => pick.cats.includes(d.cat));
+  if (sort === 'name') list = [...list].sort((a, b) => a.th.localeCompare(b.th, 'th'));
+  const title = pick.recent
+    ? 'ใช้ล่าสุด'
+    : pick.cats.length === 1
+      ? DECOR_CATS[pick.cats[0] as DecorCat]
+      : pick.cats.length
+        ? `${pick.cats.length} หมวด`
+        : 'ทั้งหมด';
   // a new search or category starts from the top again
   useEffect(() => {
     setShown(PAGE);
     if (grid.current) grid.current.scrollTop = 0;
-  }, [q, cat]);
+  }, [q, pick, sort]);
   // draw the next page of tiles when the end of the grid scrolls into view
   useEffect(() => {
     const end = more.current;
@@ -111,7 +149,7 @@ export function DecorPanel({
   };
 
   return (
-    <aside class="decor" aria-label="แต่งบ้าน">
+    <aside class="decor cat" aria-label="แต่งบ้าน">
       <header>
         <h2>แต่งบ้าน</h2>
         <button type="button" class="btn sm primary" onClick={close}>
@@ -141,44 +179,109 @@ export function DecorPanel({
         <p class="decor-note">ยังไม่มีชุดภาพของแต่งบ้านในเครื่องนี้</p>
       ) : (
         <>
-          <input
-            type="search"
-            class="decor-q"
-            aria-label="ค้นหาของแต่งบ้าน"
-            placeholder="ค้นหา เช่น โคมไฟ, lamp, พรม"
-            value={q}
-            onInput={(e) => setQ((e.target as HTMLInputElement).value)}
-          />
-          <div class="decor-cats">
-            <button type="button" aria-pressed={cat === undefined} onClick={() => setCat(undefined)}>
-              ทั้งหมด
-            </button>
-            {(Object.entries(DECOR_CATS) as [DecorCat, string][]).map(([k, name]) => (
-              <button type="button" key={k} aria-pressed={cat === k} onClick={() => setCat(k)}>
-                {name}
-              </button>
-            ))}
+          <div class="decor-qrow">
+            <input
+              type="search"
+              class="decor-q"
+              aria-label="ค้นหาของแต่งบ้าน"
+              placeholder="ค้นหา เช่น โคมไฟ, lamp, พรม"
+              value={q}
+              onInput={(e) => {
+                const v = (e.target as HTMLInputElement).value;
+                setQ(v);
+                if (v) setHome(false);
+              }}
+            />
+            <FilterPop
+              open={filterOpen}
+              setOpen={setFilterOpen}
+              pick={pick}
+              counts={counts}
+              sort={sort}
+              setSort={setSort}
+              toggleCat={(c) => {
+                setHome(false);
+                setPick({
+                  recent: false,
+                  cats: pick.cats.includes(c) ? pick.cats.filter((x) => x !== c) : [...pick.cats, c],
+                });
+              }}
+              clear={() => {
+                setPick({ recent: false, cats: [] });
+                setSort('default');
+              }}
+              shown={list.length}
+            />
           </div>
-          <div class="decor-grid" ref={grid} data-total={list.length}>
-            {visible.map((d) => (
-              <button
-                type="button"
-                key={d.id}
-                class="decor-tile"
-                aria-pressed={placing === d.id}
-                aria-label={d.th}
-                onClick={() => startPlacing(d.id)}
-              >
-                <span class="pic">
-                  <i style={decorStyle(d, tileScale(d.w, d.h))} />
-                </span>
-                <b>{d.th}</b>
-                <small>{d.en}</small>
-                <DecorTags d={d} />
-              </button>
-            ))}
-            {visible.length < list.length && <div class="decor-more" ref={more} aria-hidden="true" />}
-            {atlas === 'ok' && !list.length && <p class="decor-note">ไม่พบของที่ค้นหา</p>}
+          <div class="decor-body" data-home={home ? '1' : undefined}>
+            <CatNav
+              pick={pick}
+              counts={counts}
+              total={everything.length}
+              recent={recentItems.length}
+              onAll={() => choose({ recent: false, cats: [] })}
+              onRecent={() => choose({ recent: true, cats: [] })}
+              onCat={(c) => choose({ recent: false, cats: [c] })}
+            />
+            <CatHome
+              counts={counts}
+              total={everything.length}
+              onAll={() => choose({ recent: false, cats: [] })}
+              onCat={(c) => choose({ recent: false, cats: [c] })}
+              recentTiles={
+                recentItems.length > 0 && (
+                  <>
+                    <b class="decor-sec">ใช้ล่าสุด</b>
+                    <div class="decor-recent">
+                      {recentItems.slice(0, 4).map((d) => (
+                        <button
+                          type="button"
+                          key={d.id}
+                          class="decor-rec"
+                          aria-label={d.th}
+                          onClick={() => startPlacing(d.id)}
+                        >
+                          <span class="pic">
+                            <i style={decorStyle(d, tileScale(d.w, d.h))} />
+                          </span>
+                          <b>{d.th}</b>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )
+              }
+            />
+            <div class="decor-main">
+              <div class="decor-crumb">
+                <button type="button" class="btn sm decor-back" aria-label="กลับไปหมวดทั้งหมด" onClick={goHome}>
+                  <Icon name="back" />
+                </button>
+                <b>{title}</b>
+                <small>{list.length.toLocaleString('en-US')} ชิ้น</small>
+              </div>
+              <div class="decor-grid" ref={grid} data-total={list.length}>
+                {visible.map((d) => (
+                  <button
+                    type="button"
+                    key={d.id}
+                    class="decor-tile"
+                    aria-pressed={placing === d.id}
+                    aria-label={d.th}
+                    onClick={() => startPlacing(d.id)}
+                  >
+                    <span class="pic">
+                      <i style={decorStyle(d, tileScale(d.w, d.h))} />
+                    </span>
+                    <b>{d.th}</b>
+                    <small>{d.en}</small>
+                    <DecorTags d={d} />
+                  </button>
+                ))}
+                {visible.length < list.length && <div class="decor-more" ref={more} aria-hidden="true" />}
+                {atlas === 'ok' && !list.length && <p class="decor-note">ไม่พบของที่ค้นหา</p>}
+              </div>
+            </div>
           </div>
         </>
       )}

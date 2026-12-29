@@ -47,6 +47,7 @@ function scene(decor: PlacedDecor[]) {
     doors: [],
     zone: { value: { id: 'under' } },
     decor,
+    liveCars: new Set(),
   });
   world.setDecorScope({ uid: 'me', canDecorate: true, staff: false });
   const view = world as unknown as { hits(x: number, y: number): boolean };

@@ -3,7 +3,15 @@ import { join } from 'node:path';
 // @ts-expect-error The pinned package exposes this untyped function through the same alias as the worklet.
 import { resampler } from 'poopeyasr-resampler';
 import { afterEach, expect, it, vi } from 'vitest';
-import { captureAudio, micResampler, referenceAudio } from '../src/lib/capture-audio';
+import {
+  captureAudio,
+  FLUSH,
+  HARD_CUT,
+  micResampler,
+  PRE_ROLL,
+  referenceAudio,
+  SpeechGate,
+} from '../src/lib/capture-audio';
 
 const module = new WebAssembly.Module(readFileSync(join(__dirname, '../src/lib/generated/audio.wasm')));
 afterEach(() => vi.unstubAllGlobals());
@@ -79,7 +87,7 @@ it('isolates simultaneous taps and sends other sample rates to the reference res
   expect(b.every((v) => v === 0)).toBe(true);
 });
 
-it('matches both energy thresholds, silence, speech resuming, and the eight second cut', () => {
+it('matches the reference on silence, soft packets, speech resuming and the 8s cap', () => {
   const kernel = captureAudio(module);
   for (const amplitude of [0, 0.00399999, 0.004, 0.00400001, 0.00799999, 0.008, 0.00800001, 0.9]) {
     for (const n of [0, 1, 97, 1600]) {
@@ -170,5 +178,23 @@ it('flushes a partial worklet packet once, suppresses discarded audio and falls 
         expect(messages[2]).toBeNull();
       }
     }
+  }
+});
+
+it('detects a soft onset within the first packet and isolates simultaneous microphone levels', () => {
+  const tone = (amplitude: number) =>
+    Float32Array.from({ length: 1600 }, (_, i) => amplitude * Math.sin((i * 2 * Math.PI * 200) / 16000));
+  const onset = tone(0.009);
+  onset.fill(0, 0, 320);
+  for (const audio of [referenceAudio, captureAudio(module)]) {
+    const noisy = new SpeechGate();
+    const quiet = new SpeechGate();
+    expect(audio.segment(tone(0.018), false, 0, 1, noisy)).toBe(PRE_ROLL);
+    expect(audio.segment(onset, false, 0, 1, quiet)).toBe(0);
+    expect(audio.segment(tone(0.008), true, 3, 10, quiet)).toBe(0);
+    expect(audio.segment(tone(0.02), false, 0, 2, noisy)).toBe(PRE_ROLL);
+    expect(audio.segment(tone(0.075), false, 0, 3, noisy)).toBe(0);
+    expect(audio.segment(tone(0.018), true, 5, 12, noisy)).toBe(FLUSH);
+    expect(audio.segment(tone(0.009), true, 0, 80, quiet)).toBe(HARD_CUT);
   }
 });

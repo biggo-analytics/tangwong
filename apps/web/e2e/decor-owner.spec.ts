@@ -13,12 +13,12 @@ async function tilePt(cv: Locator, tx: number, ty: number) {
 /** Pan the free camera (arrow keys) until a map tile sits well inside the canvas. */
 async function panTo(page: Page, cv: Locator, tx: number, ty: number) {
   const box = (await cv.boundingBox())!;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 120; i++) {
     const p = await tilePt(cv, tx, ty);
     const key =
-      p.x < box.x + box.width * 0.45
+      p.x < box.x + box.width * 0.35
         ? 'ArrowLeft'
-        : p.x > box.x + box.width * 0.55
+        : p.x > box.x + box.width * 0.5
           ? 'ArrowRight'
           : p.y < box.y + box.height * 0.45
             ? 'ArrowUp'

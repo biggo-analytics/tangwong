@@ -13,65 +13,6 @@
     ]
   },
   {
-    "id": "character-exteriors-outfits",
-    "day": null,
-    "kind": "new",
-    "th": [
-      "ชุดและหมวดใหม่สำหรับตัวละคร 17 ชิ้น",
-      "เพิ่มชุดดับเพลิง นายพล บุรุษไปรษณีย์ สเกาต์ ทหาร หมวกนิรภัย เสื้อคนงาน หัวฟักทอง หมวกทรงสูง หมวกทหารและนายพล และร่างผี 2 สี เลือกได้ในหน้าแต่งตัวละคร ใช้ได้ทุกท่าทาง"
-    ],
-    "en": [
-      "17 new outfits and hats for your character",
-      "Added firefighter, general, postman, scout and soldier outfits, a worker helmet and jacket, a pumpkin head, a top hat, soldier and general hats, and two ghost bodies. Pick them in the character editor; they work in every pose."
-    ]
-  },
-  {
-    "id": "narrow-activity-button",
-    "day": null,
-    "kind": "fixed",
-    "th": ["ปุ่มกิจกรรมไม่ทับแถบบนบนจอแคบ", "บนมือถือจอแคบ ปุ่มกิจกรรมย้ายลงมาอยู่ใต้กระดิ่งและยอดชิป จึงกดและอ่านได้ครบทั้งสองอย่าง"],
-    "en": [
-      "The activity button no longer covers the top bar",
-      "On narrow phones the activity button now sits below the bell and chip balance, so all of them stay readable and tappable."
-    ]
-  },
-  {
-    "id": "ground-floors",
-    "day": null,
-    "kind": "new",
-    "th": ["พื้นห้องและทางเดินมีให้เลือกเพิ่ม 13 แบบ", "หญ้า ดิน ทราย น้ำ ลานอิฐ ทางเท้า และยางมะตอย เลือกได้ในโหมดสร้างห้อง"],
-    "en": [
-      "13 more floors for rooms and hallways",
-      "Grass, earth, sand, water, brick paving, pavements and asphalt, in the room builder."
-    ]
-  },
-  {
-    "id": "call-native-desktop",
-    "day": null,
-    "kind": "new",
-    "th": [
-      "แอป Mac และ Windows เตือนเมื่อมีคนเรียกหรือโทร",
-      "ตอนหน้าต่างอยู่ข้างหลัง แอปรุ่นที่รองรับจะขึ้นการแจ้งเตือนของเครื่องและดึงหน้าต่างขึ้นมา"
-    ],
-    "en": [
-      "The Mac and Windows apps alert you to calls",
-      "While the window is behind others, app versions that support it raise a system notification and bring the window forward."
-    ]
-  },
-  {
-    "id": "call-answered-elsewhere",
-    "day": null,
-    "kind": "fixed",
-    "th": [
-      "รับสายที่เครื่องหนึ่งแล้ว เครื่องอื่นหยุดเรียก",
-      "แจ้งเตือนสายบนเครื่องอื่นจะถูกถอนหรือเปลี่ยนเป็นข้อความเงียบ และการเคาะประตูห้องกระซิบไม่รบกวนคนที่ตั้งห้ามรบกวนแล้ว"
-    ],
-    "en": [
-      "Answer on one device and the others stop ringing",
-      "The call notification on your other devices is removed or replaced quietly. Knocking on a whisper room now respects do not disturb."
-    ]
-  },
-  {
     "id": "seesaw-and-spring-horse",
     "day": null,
     "kind": "new",
@@ -173,6 +114,42 @@
     ]
   },
   {
+    "id": "meeting-recap-speaker-review",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ตรวจสรุปงานรายคนก่อนส่ง Slack",
+      "กดให้ AI ช่วยร่างเพื่อดูงานที่ทำแล้ว งานค้าง แผนต่อไป และคำขอความช่วยเหลือ เปิดดูคำพูดต้นฉบับแต่ละข้อได้ก่อนแก้ไขและยืนยันส่ง"
+    ],
+    "en": [
+      "Review meeting notes by speaker before sharing to Slack",
+      "Ask AI to draft progress, open issues, next steps and requests for help. Check each point against the original transcript before editing and confirming delivery."
+    ]
+  },
+  {
+    "id": "drivable-cars",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "มีรถให้นั่งและขับ",
+      "วางรถจากหมวด รถ ในหน้าแต่งบ้านไว้กลางแจ้ง แล้วเดินไปข้างรถเพื่อขึ้น คนที่นั่งที่คนขับขับด้วยปุ่มเดินหรือจอยสติ๊ก คนในรถคุยกันได้เฉพาะในรถ และรถจอดอยู่ตรงที่ทิ้งไว้ให้ทุกคนเห็น"
+    ],
+    "en": [
+      "Cars you can sit in and drive",
+      "Place a car from the vehicle category out of doors, then walk up to it to get in. Whoever sits in the driver's seat drives with the walk keys or the joystick. Only those inside hear each other, and the car stays where it is left for everyone to see."
+    ]
+  },
+  {
+    "id": "pack-grass-lawn",
+    "day": null,
+    "kind": "improved",
+    "th": ["สนามหญ้ารอบบ้านเป็นหญ้า LimeZu พร้อมกอหญ้าเล็ก ๆ", "บ้านธีมดั้งเดิม รวมถึงบ้านไร่ เปลี่ยนให้ทันที ธีมอื่นยังใช้พื้นเดิม"],
+    "en": [
+      "The lawn is now LimeZu grass with small tufts",
+      "Houses with the default theme, farmhouses included, change right away. Other themes keep their own ground."
+    ]
+  },
+  {
     "id": "farm-poses",
     "day": null,
     "kind": "new",
@@ -183,6 +160,91 @@
     "en": [
       "5 new poses: watering, digging, chopping, harvesting and fishing",
       "Pick them in the \"ท่าทาง\" row of the emotion menu. While you hold one, your character wears the farm outfit and hair closest to yours, and goes back to your own look when you walk."
+    ]
+  },
+  {
+    "id": "space-theme",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ธีมอวกาศ: ห้องพร้อมใช้ 6 แบบ และสร้างทั้งบ้าน",
+      "เลือก สร้างห้อง แล้ว ห้องพร้อมใช้ จะมีห้องพักลูกเรือ ครัว ห้องน้ำ ห้องควบคุมยาน ห้องประชุมโฮโลแกรม และห้องส่วนตัวแคปซูล มีของแต่งอวกาศ พื้น และผนังใหม่ให้เลือกด้วย บ้านรุ่นใหม่เลือกแผน อวกาศ เพื่อสร้างทั้งหกห้องพร้อมทางเดินใต้บ้านเดิมได้ในครั้งเดียว"
+    ],
+    "en": [
+      "Space theme: six ready-made rooms and a whole house",
+      "In Build room, Ready-made rooms now has a crew lounge, galley, bathroom, control room, hologram meeting room and capsule bedroom, with new space furniture, floors and walls. Newer houses can also pick the space plan to add all six and their hallways below the house."
+    ]
+  },
+  {
+    "id": "decor-catalog-nav",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "หาของแต่งบ้านง่ายขึ้น มีรายการหมวดและตัวกรอง",
+      "ไม่ต้องเลื่อนแถบหมวดหาอีกแล้ว บนจอกว้างมีรายการหมวดแนวตั้งพร้อมจำนวน บนมือถือเปิดมาเป็นตารางหมวด แตะเข้าไปได้ มีหมวด ใช้ล่าสุด และปุ่มตัวกรองเลือกหลายหมวดกับเรียงตามชื่อ ใช้คีย์บอร์ดได้"
+    ],
+    "en": [
+      "Finding decor is easier: a category list and filters",
+      "No more sideways category bar. Wide screens get a vertical category list with counts; phones open on a grid of categories you tap into. Added a Recent group and a filter for several categories and name order. Works with the keyboard."
+    ]
+  },
+  {
+    "id": "whole-sink-basin",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "อ่างล้างจานบนเคาน์เตอร์แสดงครบทั้งอ่าง",
+      "รูปในรายการของแต่งบ้านและในห้องไม่ขาดครึ่งแล้ว เปิดแต่งบ้านแล้วค้นหาคำว่าอ่างล้างจานได้เลย"
+    ],
+    "en": [
+      "The counter-top sink shows its whole basin",
+      "The sink is no longer cut off in the decor catalog or in rooms. Open decorate and search for sink to see it."
+    ]
+  },
+  {
+    "id": "fight-mode-fists",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "โหมดต่อสู้: ต่อยกันเล่นในบ้าน",
+      "เปิด \"โหมดต่อสู้\" ที่เมนูสถานะ แล้วเดินเข้าหาเพื่อนที่เปิดไว้เหมือนกัน กด F หรือปุ่มต่อยบนมือถือ พลังหมดแล้วล้ม และลุกเองใน 4 วินาที ห้องประชุมกับห้องทำงานตีไม่ได้จนกว่าเจ้าของบ้านจะเปิดใน \"ตั้งค่าบ้าน\""
+    ],
+    "en": [
+      "Fight mode: play fighting in the house",
+      "Turn on \"Fight mode\" in the status menu, walk up to a friend who has it on too, and press F or the punch button on a phone. Run out of power and you fall, then get up by yourself in 4 seconds. Meeting and work rooms are off until the owner allows them in the house settings."
+    ]
+  },
+  {
+    "id": "character-exteriors-outfits",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ชุดและหมวดใหม่สำหรับตัวละคร 17 ชิ้น",
+      "เพิ่มชุดดับเพลิง นายพล บุรุษไปรษณีย์ สเกาต์ ทหาร หมวกนิรภัย เสื้อคนงาน หัวฟักทอง หมวกทรงสูง หมวกทหารและนายพล และร่างผี 2 สี เลือกได้ในหน้าแต่งตัวละคร ใช้ได้ทุกท่าทาง"
+    ],
+    "en": [
+      "17 new outfits and hats for your character",
+      "Added firefighter, general, postman, scout and soldier outfits, a worker helmet and jacket, a pumpkin head, a top hat, soldier and general hats, and two ghost bodies. Pick them in the character editor; they work in every pose."
+    ]
+  },
+  {
+    "id": "narrow-activity-button",
+    "day": null,
+    "kind": "fixed",
+    "th": ["ปุ่มกิจกรรมไม่ทับแถบบนบนจอแคบ", "บนมือถือจอแคบ ปุ่มกิจกรรมย้ายลงมาอยู่ใต้กระดิ่งและยอดชิป จึงกดและอ่านได้ครบทั้งสองอย่าง"],
+    "en": [
+      "The activity button no longer covers the top bar",
+      "On narrow phones the activity button now sits below the bell and chip balance, so all of them stay readable and tappable."
+    ]
+  },
+  {
+    "id": "ground-floors",
+    "day": null,
+    "kind": "new",
+    "th": ["พื้นห้องและทางเดินมีให้เลือกเพิ่ม 13 แบบ", "หญ้า ดิน ทราย น้ำ ลานอิฐ ทางเท้า และยางมะตอย เลือกได้ในโหมดสร้างห้อง"],
+    "en": [
+      "13 more floors for rooms and hallways",
+      "Grass, earth, sand, water, brick paving, pavements and asphalt, in the room builder."
     ]
   },
   {
@@ -222,6 +284,32 @@
     "en": [
       "A menu on your picture and name, and a My account window",
       "Tap your picture and name on the home page for a menu: Profile, My account, Sign out. My account shows the accounts you linked, lets you link or unlink them, explains how to change your email, and signs out every device."
+    ]
+  },
+  {
+    "id": "client-diagnostics",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "แจ้งปัญหาเมื่อแอปปิดเอง",
+      "เว็บและแอปส่งรหัสปัญหาและรุ่นเพื่อช่วยทีมแก้ข้อผิดพลาด โดยไม่แนบข้อความ แชท เสียง หรือลิงก์ หากแอปปิดเอง เปิดหน้านโยบายความเป็นส่วนตัวเพื่อดูข้อมูลก่อนเลือกส่งรายงานเพิ่มได้"
+    ],
+    "en": [
+      "Report an unexpected app exit",
+      "The web and native apps report error categories and versions without chat, audio, links or exception text. If the app closed unexpectedly, you can review and send a separate report from the privacy page."
+    ]
+  },
+  {
+    "id": "mac-updater-start",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "แก้ปัญหาตรวจหาอัปเดตบน Mac",
+      "ถ้าใช้ตั้งวง 0.4.0 ให้รอรุ่น 0.4.1 หรือใหม่กว่า แล้วดาวน์โหลดไฟล์ DMG ปิดแอปด้วย ⌘Q และลากแอปใหม่ไปแทนที่ใน Applications หนึ่งครั้ง หลังจากนั้นตรวจหาอัปเดตจากเมนูแอปได้ตามปกติ"
+    ],
+    "en": [
+      "Fix update checks on Mac",
+      "If you use 0.4.0, download the DMG for 0.4.1 or later once available. Quit TangWong with ⌘Q and replace it in Applications. After this one manual install, you can check for updates from the app menu."
     ]
   },
   {
@@ -375,6 +463,32 @@
     "en": [
       "Go back to your house list from a phone",
       "Open the ☰ menu and tap the first row, กลับหน้าแรก · สลับบ้าน (home, switch house). You stay a member of the house."
+    ]
+  },
+  {
+    "id": "call-native-desktop",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แอป Mac และ Windows เตือนเมื่อมีคนเรียกหรือโทร",
+      "ตอนหน้าต่างอยู่ข้างหลัง แอปรุ่นที่รองรับจะขึ้นการแจ้งเตือนของเครื่องและดึงหน้าต่างขึ้นมา"
+    ],
+    "en": [
+      "The Mac and Windows apps alert you to calls",
+      "While the window is behind others, app versions that support it raise a system notification and bring the window forward."
+    ]
+  },
+  {
+    "id": "call-answered-elsewhere",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "รับสายที่เครื่องหนึ่งแล้ว เครื่องอื่นหยุดเรียก",
+      "แจ้งเตือนสายบนเครื่องอื่นจะถูกถอนหรือเปลี่ยนเป็นข้อความเงียบ และการเคาะประตูห้องกระซิบไม่รบกวนคนที่ตั้งห้ามรบกวนแล้ว"
+    ],
+    "en": [
+      "Answer on one device and the others stop ringing",
+      "The call notification on your other devices is removed or replaced quietly. Knocking on a whisper room now respects do not disturb."
     ]
   },
   {

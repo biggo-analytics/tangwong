@@ -13,21 +13,31 @@ function Sample({ theme }: { theme: HouseTheme }) {
     const cv = ref.current!;
     const g = cv.getContext('2d')!;
     const rect = A.rectFn(g);
-    const { wall, floor, grass } = FINISHES[theme];
-    A.grass(rect, A.mulberry32(11), 0, 0, cv.width, cv.height, grass);
-    rect(12, 6, 96, 48, 'rgba(20,40,30,.26)');
-    rect(12, 4, 96, 32, wall.flat);
-    rect(12, 36, 96, 16, floor.flat);
+    const { wall, floor } = FINISHES[theme];
+    const paint = (img: HTMLImageElement | null) => {
+      A.lawn(g, A.mulberry32(11), 0, 0, cv.width, cv.height, FINISHES[theme]);
+      rect(12, 6, 96, 48, 'rgba(20,40,30,.26)');
+      rect(12, 4, 96, 32, wall.flat);
+      rect(12, 36, 96, 16, floor.flat);
+      if (!img) return;
+      for (let i = 0; i < 6; i++) {
+        const x = 12 + i * 16;
+        g.drawImage(img, wall.x + (i === 0 ? 0 : i === 5 ? 32 : 16), wall.y, 16, 32, x, 4, 16, 32);
+        g.drawImage(img, floor.x + 16, floor.y, 16, 16, x, 36, 16, 16);
+      }
+    };
+    paint(null);
+    let atlas: HTMLImageElement | null = null;
+    const repaint = () => {
+      if (ref.current === cv) paint(atlas);
+    };
     void loadRooms()
       .then((img) => {
-        if (ref.current !== cv) return;
-        for (let i = 0; i < 6; i++) {
-          const x = 12 + i * 16;
-          g.drawImage(img, wall.x + (i === 0 ? 0 : i === 5 ? 32 : 16), wall.y, 16, 32, x, 4, 16, 32);
-          g.drawImage(img, floor.x + 16, floor.y, 16, 16, x, 36, 16, 16);
-        }
+        atlas = img;
+        repaint();
       })
       .catch(() => {}); // flat colours still show the palette
+    void A.lawnReady.then(repaint);
   }, [theme]);
   return <canvas ref={ref} width={120} height={60} />;
 }

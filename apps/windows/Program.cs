@@ -39,6 +39,7 @@ namespace TangWong {
         readonly ToolStrip bar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, Padding = new Padding(6) };
         readonly ToolStripLabel hint = new ToolStripLabel();
         readonly bool probe;
+        readonly Diagnostics diagnostics = new Diagnostics();
         CoreWebView2 web;
         NotifyIcon bell;
         int lastCall = Environment.TickCount - 5000;
@@ -104,7 +105,7 @@ namespace TangWong {
                 var environment = await CoreWebView2Environment.CreateAsync(null, data, config);
                 await browser.EnsureCoreWebView2Async(environment);
                 web = browser.CoreWebView2;
-                web.Settings.UserAgent += " TangWongWindows/1";
+                web.Settings.UserAgent += " TangWongWindows/1 TwBuild/windows/" + Diagnostics.VersionName;
                 web.Settings.AreHostObjectsAllowed = false;
                 // The page may send the app one message, a call notice. Only our own house page is heard (see Called).
                 web.Settings.IsWebMessageEnabled = true;
@@ -114,10 +115,12 @@ namespace TangWong {
                 web.IsMuted = probe;
                 web.NavigationStarting += Navigate;
                 web.WebMessageReceived += Called;
-                web.NavigationCompleted += (_, e) => {
+                web.NavigationCompleted += (sender, e) => {
                     loading = false;
-                    if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
+                    if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) {
+                        if (!e.IsSuccess && !probe) _ = diagnostics.Report(Failure.Navigation);
                         hint.Text = e.IsSuccess ? "" : "เชื่อมต่อไม่ได้ กดโหลดใหม่เพื่อลองอีกครั้ง";
+                    }
                 };
                 web.NewWindowRequested += (_, e) => {
                     e.Handled = true;
@@ -138,7 +141,8 @@ namespace TangWong {
                     e.Cancel = probe || !WebSite.House(Current) || !(WebSite.Attachment(e.DownloadOperation.Uri) ||
                         e.DownloadOperation.Uri.StartsWith("blob:" + WebSite.Home, StringComparison.Ordinal));
                 };
-                web.ProcessFailed += (_, e) => {
+                web.ProcessFailed += (sender, e) => {
+                    if (!probe) _ = diagnostics.Report(Failure.Renderer);
                     hint.Text = "เว็บหยุดทำงาน กดโหลดใหม่เพื่อลองอีกครั้ง";
                     if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) web = null;
                 };
@@ -146,6 +150,7 @@ namespace TangWong {
                 if (probe) await Smoke();
             } catch (Exception ex) {
                 if (probe) { Console.Error.WriteLine(ex.GetType().Name); Close(); return; }
+                _ = diagnostics.Report(Failure.Initialization);
                 hint.Text = "เปิดเว็บไม่ได้ ตรวจการติดตั้ง Microsoft Edge WebView2";
             }
         }
@@ -252,6 +257,12 @@ namespace TangWong {
             throw new TimeoutException();
         }
         async Task Smoke() {
+            using (var request = Diagnostics.Request(Failure.Renderer)) {
+                if (request.RequestUri.AbsoluteUri != WebSite.Home + "api/client-errors" ||
+                    request.Headers.Contains("Cookie") ||
+                    !(await request.Content.ReadAsStringAsync()).Contains("renderer_stopped"))
+                    throw new InvalidOperationException();
+            }
             var house = WebSite.Home + "h/abcde12345";
             if (!web.IsMuted || WebSite.Page("https://other.invalid/") || WebSite.Link(house + "?login=1") ||
                 !WebSite.Link(house + "?task=1.12") || WebSite.Page(WebSite.Home + "api/me") ||

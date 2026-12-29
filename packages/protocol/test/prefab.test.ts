@@ -52,7 +52,7 @@ const inside = (p: { w: number; h: number }, door: TileRect, depth: number) => {
 describe('prefab templates', () => {
   it('has the seven templates with the mockup sizes', () => {
     // (the compact-c mockup adds smaller variants named -c / -cl; the seven real templates come first)
-    const real = PREFABS.filter((p) => !/-cl?$/.test(p.id) && !p.id.startsWith('farm-'));
+    const real = PREFABS.filter((p) => !/-cl?$/.test(p.id) && !p.id.startsWith('farm-') && !p.id.startsWith('space-'));
     expect(real.map((p) => p.id)).toEqual([
       'office-8',
       'private-work',

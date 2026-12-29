@@ -178,7 +178,7 @@ it('is for decorators only, and counts against the layout rate limit', async () 
   expect(err.code).toBe('rate_limited');
   // all seven templates exist and every one can be placed on its own plot
   // (the compact-c mockup adds six smaller variants, named -c / -cl)
-  expect(PREFABS.filter((p) => !/-cl?$/.test(p.id))).toHaveLength(13);
+  expect(PREFABS.filter((p) => !/-cl?$/.test(p.id))).toHaveLength(19);
 });
 
 // ---- the whole office wing (PLANS) ----

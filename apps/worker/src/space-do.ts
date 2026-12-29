@@ -46,7 +46,10 @@ import {
   applySocial,
   badgeProgress,
   boardSetGame,
+  CAR_REACH_HOUSE,
+  CAR_STEP_MAX,
   type CallWhat,
+  type CarState,
   type Channel,
   type ChatMsg,
   CLOSE_BUSY,
@@ -58,6 +61,8 @@ import {
   callWaits,
   canDelegateRole,
   canGrant,
+  carOfZone,
+  carSeats,
   checkLand,
   DECOR_UNDO_MS,
   DEFAULT_LOOK,
@@ -88,8 +93,16 @@ import {
   eraseOffice,
   eraseSocial,
   extractLinks,
+  FIGHT_GAP_SLACK_MS,
+  FIGHT_HAND,
+  type FightPlace,
+  type FightState,
   type FileItem,
   FUSED_RECT,
+  facingOf,
+  fightPaused,
+  fightView,
+  freshFight,
   GAME_LABELS,
   GH_CARDS_KEPT,
   GH_HOUSE_MAX,
@@ -104,6 +117,7 @@ import {
   type HouseBadge,
   type HouseChange,
   type HouseEvent,
+  type HouseFight,
   type HouseInfo,
   type HouseJournal,
   type HouseTheme,
@@ -111,14 +125,18 @@ import {
   houseDay,
   INVITE_GAP_MS,
   INVITE_TTL_MS,
+  inFistReach,
   initialLife,
   initialOffice,
   initialSocial,
   isDeskItem,
+  isDown,
   isFcmEndpoint,
   isOfficeChair,
   isPrivateZone,
   isRoomZone,
+  isSafe,
+  itemSolids,
   type JournalAction,
   KNOCK_STALE_MS,
   KNOCK_WAIT_MS,
@@ -249,6 +267,7 @@ import {
   type StandupPreview,
   type StandupReviewRequest,
   type Stroke,
+  settleFight,
   sharedRects,
   sharedWall,
   spawnOf,
@@ -268,6 +287,7 @@ import {
   type TileRect,
   TK_HOUSE_QUOTA,
   tableSize,
+  takeHit,
   tickSocial,
   turnOffset,
   UNDO_MS,
@@ -278,6 +298,7 @@ import {
   viewSocial,
   type WallSeg,
   wallsOfRoom,
+  workZones,
 } from '@tangwong/protocol';
 import '@tangwong/protocol/pack-sizes';
 import { activeFestival, type FestivalMode, type FestivalState } from '@tangwong/protocol/festival';
@@ -401,7 +422,8 @@ import {
   seesShare,
 } from './spatial';
 import type { Selection } from './standup-ai';
-import { assistDraft, meetingDraft, standupDraft } from './standup-report';
+import { standupFollowup } from './standup-followup';
+import { assistDraft, meetingDraft, reviewEvidence, standupDraft } from './standup-report';
 import { postStandup, slackRoute } from './standup-slack';
 import {
   cancelOwnerRequest,
@@ -483,6 +505,8 @@ interface Peer extends PeerInfo, SocketCounters {
   /** The device this socket came from (a random id kept in the browser's localStorage); an old client has none. */
   dev?: string;
   speechMutedAt?: number;
+  /** The car I sit in and my seat there (0 drives); `at` is where I have driven it, until it halts. */
+  car?: { id: number; seat: number; at?: { x: number; y: number; turn: number } };
   sfu?: SfuState;
   moveBatch?: boolean;
   /** The talk group this socket joined (kept here so a woken house can rebuild its groups). */
@@ -517,6 +541,11 @@ interface Peer extends PeerInfo, SocketCounters {
   /** Usage (ADR 0028): this socket's zone and media time is written up to here; and its last traffic report. */
   ua?: number;
   netAt?: number;
+  /** Fight mode: my switch is on; the way I face from my last step; my power; when I last hit. */
+  fon?: boolean;
+  face?: number;
+  fs?: FightState;
+  hitAt?: number;
 }
 /** A round's players, kept until it ends so their game time can be written (usage, ADR 0028). */
 interface UsageRound {
@@ -1061,8 +1090,8 @@ export class SpaceDO extends DurableObject<Env> {
         for (const id of ids) this.sql.exec('DELETE FROM tk_filegone WHERE id = ?', id);
       }
       await syncFileUsage(this.env, house);
-    } catch (e) {
-      console.error('task files', e);
+    } catch {
+      console.error('task files');
     }
     this.scheduleAlarm();
   }
@@ -1093,9 +1122,9 @@ export class SpaceDO extends DurableObject<Env> {
           await syncFileUsage(this.env, house, r.id);
         }
       }
-    } catch (e) {
+    } catch {
       // the rows stay: the alarm tries again
-      console.error('task file copies', e);
+      console.error('task file copies');
     } finally {
       this.copying = false;
     }
@@ -1537,6 +1566,7 @@ export class SpaceDO extends DurableObject<Env> {
     // someone who left (or was removed) is no longer notified by this house
     this.forgetPush(target, false);
     this.setKv(`dnd:${target}`, null);
+    this.setKv(`fight:${target}`, null);
     this.releaseRoomsOf(target);
     this.releaseDesksOf(target);
     this.leaveGroups(target);
@@ -1611,6 +1641,7 @@ export class SpaceDO extends DurableObject<Env> {
       // their browsers, and notification previews of what they wrote that are still waiting
       this.forgetPush(uid, true);
       this.setKv(`dnd:${uid}`, null);
+      this.setKv(`fight:${uid}`, null);
       // private messages: both directions, since the other person's half only makes sense beside theirs
       this.sql.exec('DELETE FROM dm WHERE a = ? OR b = ?', uid, uid);
       this.sql.exec('DELETE FROM dm_read WHERE uid = ? OR peer = ?', uid, uid);
@@ -1730,8 +1761,8 @@ export class SpaceDO extends DurableObject<Env> {
     this.broadcast({ v: 1, t: 'house', house: next });
     try {
       await directory(this.env).touch({ id: next.id, name, created: next.created, active: this.lastActive() });
-    } catch (e) {
-      console.error(JSON.stringify({ msg: 'directory rename failed', house: next.id, error: String(e) }));
+    } catch {
+      console.error(JSON.stringify({ msg: 'directory rename failed' }));
     }
     return { ok: true, house: next };
   }
@@ -1808,8 +1839,8 @@ export class SpaceDO extends DurableObject<Env> {
     this.setKv('active', String(now));
     try {
       await directory(this.env).touch({ id: house.id, name: house.name, created: house.created, active: now });
-    } catch (e) {
-      console.error(JSON.stringify({ msg: 'directory touch failed', house: house.id, error: String(e) }));
+    } catch {
+      console.error(JSON.stringify({ msg: 'directory touch failed' }));
     }
   }
 
@@ -3431,6 +3462,7 @@ export class SpaceDO extends DurableObject<Env> {
       );
       return [];
     });
+    this.carsGone(ids);
     return batch;
   }
 
@@ -3631,6 +3663,86 @@ export class SpaceDO extends DurableObject<Env> {
       ws.serializeAttachment(p);
       this.broadcastState(p);
     }
+  }
+
+  // ---------- fight mode: the house judges every hit from where it has seen people stand and walk ----------
+
+  /** My own switch, on every tab I have open. It is remembered until I turn it off. */
+  private setFighting(uid: string, on: boolean, now: number) {
+    this.setKv(`fight:${uid}`, on ? '1' : null);
+    for (const ws of this.sockets(uid)) {
+      const p = ws.deserializeAttachment() as Peer;
+      if (on) p.fon = true;
+      else delete p.fon;
+      ws.serializeAttachment(p);
+      this.broadcast({ v: 1, t: 'fight.peer', sid: p.sid, ...(on ? { fighter: fighterOf(p, now) } : {}) });
+    }
+  }
+
+  /** The house's own fight settings: its owner and co-owners only. A field left out stays as it is. */
+  async setFight(by: string, set: { on?: boolean; meet?: boolean; work?: boolean }): Promise<{ ok: boolean }> {
+    const house = this.house();
+    if (!house || !this.canChangeAppearance(house, this.memberRow(by))) return { ok: false };
+    const fight: HouseFight = { ...house.fight };
+    if (set.on === false) fight.off = true;
+    else if (set.on) delete fight.off;
+    for (const room of ['meet', 'work'] as const) {
+      if (set[room]) fight[room] = true;
+      else if (set[room] === false) delete fight[room];
+    }
+    const next = { ...house, fight };
+    this.setKv('house', JSON.stringify(next));
+    this.broadcast({ v: 1, t: 'house', house: next });
+    return { ok: true };
+  }
+
+  /** Lands my bare-handed hit on the nearest person in front of me who plays too, if there is one. */
+  private fightHit(ws: WebSocket, me: Peer, now: number) {
+    const rules = this.house()?.fight;
+    if (!me.fon || (me.hitAt && now - me.hitAt < FIGHT_HAND.gapMs - FIGHT_GAP_SLACK_MS)) return;
+    const meetings = new Set(this.meetZones());
+    let work: Set<string> | undefined;
+    const placeOf = (zone: string): FightPlace => {
+      if (meetings.has(zone)) return 'meet';
+      if (!isRoomZone(zone)) return 'other';
+      work ??= workZones(
+        this.layout().rooms,
+        this.sql
+          .exec<{ x: number; y: number }>(
+            "SELECT x, y FROM decor WHERE gone_with IS NULL AND item LIKE 'office-chair%'",
+          )
+          .toArray(),
+      );
+      return work.has(zone) ? 'work' : 'other';
+    };
+    const paused = (p: Peer) =>
+      fightPaused({
+        dnd: !!dndActive(p.dnd, now),
+        focus: p.status === 'focus',
+        call: p.call || !!p.pair || (!!p.grp && !!this.groups().get(p.grp)?.shown),
+        house: rules,
+        place: placeOf(p.zone),
+      }) !== null;
+    // nobody swings from a car or is hit in one
+    if (me.car || paused(me) || (me.fs && isDown(me.fs, now))) return;
+    me.hitAt = now;
+    ws.serializeAttachment(me);
+    let hit: { ws: WebSocket; p: Peer; d: number } | undefined;
+    for (const other of this.peers()) {
+      const { p } = other;
+      if (p.uid === me.uid || !p.fon || p.car || (p.fs && isSafe(settleFight(p.fs, now), now))) continue;
+      // a private zone has walls: nobody is hit through them
+      if (p.zone !== me.zone && (isPrivateZone(p.zone) || isPrivateZone(me.zone))) continue;
+      if (!inFistReach(me, me.face ?? FACING_DOWN, p) || paused(p)) continue;
+      const d = Math.hypot(p.x - me.x, p.y - me.y);
+      if (!hit || d < hit.d) hit = { ...other, d };
+    }
+    if (!hit) return;
+    const { state, landed } = takeHit(hit.p.fs ?? freshFight(), FIGHT_HAND.dmg, now);
+    if (!landed) return;
+    hit.p.fs = state;
+    hit.ws.serializeAttachment(hit.p);
+    this.broadcast({ v: 1, t: 'fight.hit', from: me.sid, to: hit.p.sid, fighter: fightView(state, now) });
   }
 
   /** Refuse a ring or an invitation for someone who asked not to be disturbed: the caller hears until when. */
@@ -5157,16 +5269,16 @@ export class SpaceDO extends DurableObject<Env> {
         await files.purgeDm(ids);
         const rest = this.pendingPurge().filter((id) => !ids.includes(id));
         this.setKv('dmpurge', rest.length ? JSON.stringify(rest) : null);
-      } catch (e) {
-        console.error('purgeDm', e);
+      } catch {
+        console.error('purgeDm');
       }
     if (groups.length)
       try {
         await files.purgeRooms(groups);
         const rest = this.pendingGroupPurge().filter((id) => !groups.includes(id));
         this.setKv('grppurge', rest.length ? JSON.stringify(rest) : null);
-      } catch (e) {
-        console.error('purgeRooms', e);
+      } catch {
+        console.error('purgeRooms');
       }
     await syncFileUsage(this.env, hid);
     this.scheduleAlarm();
@@ -7097,21 +7209,26 @@ export class SpaceDO extends DurableObject<Env> {
     const rows = this.sql
       .exec<Plain<Omit<MeetChat, 'card' | 'src'>>>(
         `SELECT id,uid,name,text,at FROM meeting_speech
-         WHERE room=? AND at>=? AND at<? AND at>? ORDER BY at,id LIMIT 3001`,
+         WHERE room=? AND at>=? AND at<? AND at>? ORDER BY at,id LIMIT 12001`,
         room,
         startedAt,
         endedAt,
         now - SPEECH_TTL,
       )
       .toArray();
-    const partial = rows.length > 3000;
-    if (partial) rows.pop();
+    const overLimit = rows.length > 12_000;
+    if (overLimit) rows.pop();
+    // The keyword-only Wasm ranker has a smaller arena. Keep the same source
+    // fingerprint for both previews so one time range cannot be sent twice.
+    const keywords = rows.slice(0, 3000);
+    const partial = overLimit || (!request.ai && rows.length > keywords.length);
     const items = round ? dailyItems(this.sql, room, round.day).filter((item) => item.updatedAt <= endedAt) : [];
     const todos = state.todo.filter((t) => t.at >= startedAt && t.at < endedAt);
+    const followup = round ? standupFollowup(this.sql, room, round, state, items) : undefined;
     const render = (points?: Selection) =>
       round
-        ? standupDraft(round, state.updates, items, rows, points)
-        : meetingDraft(startedAt, endedAt, rows, todos, points);
+        ? standupDraft(round, state.updates, items, points ? rows : keywords, points, followup)
+        : meetingDraft(startedAt, endedAt, points ? rows : keywords, todos, points);
     const draft = render();
     // A general time range cannot bypass the Daily starter or replay their send.
     const canSend =
@@ -7163,7 +7280,7 @@ export class SpaceDO extends DurableObject<Env> {
     const loading = request.action === 'preview' || request.action === 'meeting-preview';
     let assistance: Awaited<ReturnType<typeof assistDraft>> | undefined;
     if (loading && request.ai) {
-      if (this.summaryBusy) assistance = { ai: 'unavailable', partial: false };
+      if (this.summaryBusy) assistance = { ai: 'unavailable', partial: false, points: new Map() };
       else {
         this.summaryBusy = true;
         try {
@@ -7191,7 +7308,11 @@ export class SpaceDO extends DurableObject<Env> {
         ...(assistance?.points ? current.render(assistance.points) : draft),
         partial: current.partial || !!assistance?.partial,
         revision,
-        ...(assistance && { ai: assistance.ai }),
+        ...(assistance && {
+          ai: assistance.ai,
+          coverage: assistance.coverage,
+          evidence: reviewEvidence(current.rows, assistance),
+        }),
         ...(!round && { canSend }),
       };
     const report = `${draft.header}\n\n${request.text}`;
@@ -7832,6 +7953,145 @@ export class SpaceDO extends DurableObject<Env> {
   /** Sockets already let go by `drop` (the runtime may still list them for a moment, and their close event comes later). */
   private readonly gone = new WeakSet<WebSocket>();
 
+  // ---------- cars ----------
+  // Who sits where lives on the sockets (`car`), like talk groups; a car's parked place is its decor row. The driver's
+  // client moves the car; `at` holds where it is until it halts, so a moving car is not written to the database.
+
+  private riders(id: number, except?: WebSocket): { ws: WebSocket; p: Peer }[] {
+    return this.peers().filter((s) => s.ws !== except && s.p.car?.id === id);
+  }
+
+  private carState(id: number, except?: WebSocket): CarState {
+    const riders = this.riders(id, except);
+    const item = this.decorById(id)?.item;
+    const seats = Array.from({ length: item ? carSeats(item) : 0 }, (_, seat) => {
+      return riders.find((r) => r.p.car!.seat === seat)?.p.sid ?? null;
+    });
+    const at = riders.find((r) => r.p.car?.at)?.p.car?.at;
+    return { id, seats, ...(at ? { at } : {}) };
+  }
+
+  private carStates(): CarState[] {
+    return [...new Set(this.peers().flatMap(({ p }) => (p.car ? [p.car.id] : [])))].map((id) => this.carState(id));
+  }
+
+  private carEnter(ws: WebSocket, me: Peer, id: number, want: number | undefined) {
+    const d = this.decorById(id);
+    const count = d ? carSeats(d.item) : 0;
+    if (!d || !count) return this.send(ws, { v: 1, t: 'error', code: 'no_decor' });
+    const riders = this.riders(id, ws);
+    // nobody gets in, out of their seat or into another while the car is moving
+    if (riders.some((r) => r.p.car!.at) || me.car?.at) return this.send(ws, { v: 1, t: 'error', code: 'car_moving' });
+    if (me.car?.id !== id) {
+      const [body] = itemSolids(d.item, d.x, d.y, d.turn ?? 0);
+      const dx = body ? Math.max(body.x0 - me.x, 0, me.x - body.x1) : 0;
+      const dy = body ? Math.max(body.y0 - me.y, 0, me.y - body.y1) : 0;
+      if (Math.hypot(dx, dy) > CAR_REACH_HOUSE) return this.send(ws, { v: 1, t: 'error', code: 'car_far' });
+    }
+    const taken = new Set(riders.map((r) => r.p.car!.seat));
+    const seat = want ?? Array.from({ length: count }, (_, i) => i).find((i) => !taken.has(i));
+    if (seat === undefined || seat >= count || taken.has(seat))
+      return this.send(ws, { v: 1, t: 'error', code: 'car_full' });
+    const left = me.car && me.car.id !== id ? me.car.id : 0;
+    me.car = { id, seat };
+    const moved = !!left && this.carZoneOff(me, left);
+    ws.serializeAttachment(me);
+    if (moved) this.carZoneTold(me);
+    if (left) this.broadcast({ v: 1, t: 'car.seats', ...this.carState(left) });
+    this.broadcast({ v: 1, t: 'car.seats', ...this.carState(id) });
+  }
+
+  /**
+   * The zone of a car is left with the seat, here and not when the screen says so: a socket that keeps quiet must not go on
+   * hearing those still inside. True when the zone changed (the caller tells the others).
+   */
+  private carZoneOff(p: Peer, id: number): boolean {
+    if (carOfZone(p.zone) !== id) return false;
+    p.zone = 'yard';
+    p.lock = false;
+    return true;
+  }
+
+  private carZoneTold(p: Peer) {
+    this.broadcastState(p);
+    this.syncSfu();
+  }
+
+  /** Out of the car (also when the socket is closing). A car its driver leaves while moving stays where it got to. */
+  private carLeave(ws: WebSocket, me: Peer, closing = false) {
+    const car = me.car;
+    if (!car) return;
+    delete me.car;
+    const moved = !closing && this.carZoneOff(me, car.id);
+    if (!closing) ws.serializeAttachment(me);
+    if (moved) this.carZoneTold(me);
+    if (car.at) this.carPark(car.id, car.at);
+    this.broadcast({ v: 1, t: 'car.seats', ...this.carState(car.id, ws) });
+  }
+
+  private carDrive(ws: WebSocket, me: Peer, m: { x: number; y: number; turn: number; stop?: boolean }) {
+    const car = me.car;
+    const d = car && this.decorById(car.id);
+    if (!car || !d || car.seat !== 0) return this.send(ws, { v: 1, t: 'error', code: 'car_not_driver' });
+    const from = car.at ?? { x: d.x, y: d.y, turn: d.turn ?? 0 };
+    const to = { x: m.x, y: m.y, turn: m.turn };
+    // cars stay out of doors: no built room and no corridor takes one, and one that stands in a room (a room built over
+    // it, or a piece placed by hand) is not driven out of it: moving it is a decorator's business
+    const layout = this.layout();
+    const indoors = (at: typeof to) => {
+      const [body] = itemSolids(d.item, at.x, at.y, at.turn);
+      return (
+        !!body &&
+        [...layout.rooms, ...layout.corridors].some(
+          (r) =>
+            (r.floor ?? 0) === 0 &&
+            body.x0 < (r.x + r.w) * TILE &&
+            body.x1 > r.x * TILE &&
+            body.y0 < (r.y + r.h) * TILE &&
+            body.y1 > r.y * TILE,
+        )
+      );
+    };
+    if (indoors(from) || indoors(to) || Math.hypot(to.x - from.x, to.y - from.y) > CAR_STEP_MAX)
+      // the driver's screen goes back to where the house has the car
+      return this.send(ws, { v: 1, t: 'car.at', id: car.id, ...from });
+    if (m.stop) delete car.at;
+    else car.at = to;
+    ws.serializeAttachment(me);
+    if (m.stop) {
+      this.carPark(car.id, to);
+      // the others stop following reports and show the parked piece
+      this.broadcast({ v: 1, t: 'car.seats', ...this.carState(car.id) });
+    } else this.broadcast({ v: 1, t: 'car.at', id: car.id, ...to }, me.sid);
+  }
+
+  private carPark(id: number, at: { x: number; y: number; turn: number }) {
+    this.sql.exec(
+      'UPDATE decor SET x = ?, y = ?, turn = ? WHERE id = ? AND gone_with IS NULL',
+      at.x,
+      at.y,
+      at.turn,
+      id,
+    );
+    const d = this.decorById(id);
+    if (d) this.broadcast({ v: 1, t: 'decor', decor: d });
+  }
+
+  /** Cars that are taken out of the house: whoever sat in them is standing again. */
+  private carsGone(ids: number[]) {
+    const gone = new Set(ids);
+    const emptied = new Set<number>();
+    for (const { ws, p } of this.peers()) {
+      if (!p.car || !gone.has(p.car.id)) continue;
+      emptied.add(p.car.id);
+      const moved = this.carZoneOff(p, p.car.id);
+      delete p.car;
+      ws.serializeAttachment(p);
+      if (moved) this.carZoneTold(p);
+    }
+    for (const id of emptied) this.broadcast({ v: 1, t: 'car.seats', id, seats: [] });
+  }
+
   private nextSid(others: PeerInfo[]): number {
     const used = new Set(others.map((p) => p.sid));
     const row = this.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'sid'").toArray()[0];
@@ -7926,6 +8186,7 @@ export class SpaceDO extends DurableObject<Env> {
       carry: '',
       hold: '',
       ...(dndUntil ? { dnd: dndUntil } : {}),
+      ...(this.kv(`fight:${uid}`) ? { fon: true } : {}),
       win: Date.now(),
       count: 0,
       rwin: Date.now(),
@@ -7965,6 +8226,7 @@ export class SpaceDO extends DurableObject<Env> {
       ...(monitoring(this.env) ? { quality: true as const, net: true as const } : {}),
       ...(peer.bin ? { bin: true as const } : {}),
       ...(peer.dnd ? { dnd: peer.dnd } : {}),
+      ...(peer.fon ? { fighter: fighterOf(peer, joinedAt) } : {}),
       sid,
       house,
       role: row.role,
@@ -8003,6 +8265,7 @@ export class SpaceDO extends DurableObject<Env> {
       meet: this.roomView(MEET_ZONE, this.meet(), Date.now()),
       ...(this.meetRoomIds().length ? { meets: this.meetsOf(Date.now()) } : {}),
       groups: this.shownGroups(),
+      ...(this.peers().some(({ p }) => p.car) ? { cars: this.carStates() } : {}),
       music: { st: this.music(), now: Date.now() },
       musicWho: this.musicWho(),
     });
@@ -9829,7 +10092,7 @@ export class SpaceDO extends DurableObject<Env> {
     const by = this.musicBy;
     this.ctx.waitUntil(
       this.musicRefill(by)
-        .catch((e) => console.error(JSON.stringify({ msg: 'music auto failed', error: String(e) })))
+        .catch(() => console.error(JSON.stringify({ msg: 'music auto failed' })))
         .finally(() => {
           this.musicAutoBusy = false;
         }),
@@ -10068,6 +10331,8 @@ export class SpaceDO extends DurableObject<Env> {
       // The cache may be cold after hibernation. Keep the old point before replacing the attachment.
       const previous = { x: me.x, y: me.y };
       Object.assign(me, move, { seen: now });
+      // the way I face in a fight is the way I last stepped, seen by the house itself
+      me.face = facingOf(me.x - previous.x, me.y - previous.y) ?? me.face;
       ws.serializeAttachment(me);
       this.rememberRoute(ws, me);
       return this.relayMove(ws, me, previous);
@@ -10318,6 +10583,9 @@ export class SpaceDO extends DurableObject<Env> {
         const flip = m.flip ?? before.flip ?? false;
         // a desk's table carries what lies on it
         const piece = rows.find((r) => r.id === m.id)!;
+        // a car that people sit in is theirs to move
+        if (carSeats(piece.item) && this.riders(m.id).length)
+          return this.send(ws, { v: 1, t: 'error', code: 'car_in_use' });
         const riders =
           tableSize(piece.item) && (m.x !== before.x || m.y !== before.y)
             ? ridersOf(
@@ -10615,6 +10883,8 @@ export class SpaceDO extends DurableObject<Env> {
           meetRefused = st.zone;
           st.zone = me.zone;
         }
+        // a car's own zone takes only the people sitting in it
+        if (carOfZone(st.zone) && me.car?.id !== carOfZone(st.zone)) st.zone = me.zone === st.zone ? 'yard' : me.zone;
         // usage: the time so far counts under the old state, when what it counts as changes
         const meetings = me.ua === undefined ? undefined : new Set(this.meetZones());
         if (meetings && this.usageKeys(me, meetings).join() !== this.usageKeys({ ...me, ...st }, meetings).join()) {
@@ -10703,6 +10973,10 @@ export class SpaceDO extends DurableObject<Env> {
       }
       case 'dnd':
         return this.setDnd(me.uid, m.until, Date.now());
+      case 'fight.set':
+        return this.setFighting(me.uid, m.on, now);
+      case 'fight.hit':
+        return this.fightHit(ws, me, now);
       case 'poke': {
         const target = this.socketFor(m.to);
         if (!target || m.to === me.sid) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
@@ -10719,6 +10993,12 @@ export class SpaceDO extends DurableObject<Env> {
         this.pushCall([(target.deserializeAttachment() as Peer).uid], me, 'poke');
         return;
       }
+      case 'car.in':
+        return this.carEnter(ws, me, m.id, m.seat);
+      case 'car.out':
+        return this.carLeave(ws, me);
+      case 'car.drive':
+        return this.carDrive(ws, me, m);
       case 'poke.reply': {
         const target = this.socketFor(m.to);
         if (!target || m.to === me.sid) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
@@ -10950,6 +11230,7 @@ export class SpaceDO extends DurableObject<Env> {
     }
     this.broadcast({ v: 1, t: 'leave', sid: me.sid }, me.sid);
     this.grpRemove(me.sid, ws);
+    this.carLeave(ws, me, true);
     if (me.sfu) {
       this.sfu.drop(me.sfu);
       this.syncSfu();
@@ -11155,6 +11436,11 @@ function inParts<T, Id extends number | string>(ids: readonly Id[], run: (part: 
   return out;
 }
 
+/** Which way a person faces before their first step. */
+const FACING_DOWN = 2;
+
+const fighterOf = (p: Peer, now: number) => fightView(p.fs ?? freshFight(), now);
+
 function info(p: Peer): PeerInfo {
   const {
     sfu: _sfu,
@@ -11173,6 +11459,10 @@ function info(p: Peer): PeerInfo {
     bin: _b,
     seen: _s,
     ownStatus: _os,
+    fon,
+    face: _face,
+    fs: _fs,
+    hitAt: _hit,
     ...rest
   } = p;
   // sockets attached before labels existed have none
@@ -11184,6 +11474,7 @@ function info(p: Peer): PeerInfo {
     pose: rest.pose ?? '',
     carry: rest.carry ?? '',
     hold: rest.hold ?? '',
+    ...(fon ? { fighter: fighterOf(p, Date.now()) } : {}),
   };
 }
 

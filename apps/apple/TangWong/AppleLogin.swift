@@ -1,9 +1,17 @@
 import AuthenticationServices
 import WebKit
 
-/// This client never follows redirects or uses the system's ambient HTTP credentials.
-/// The only session it sends is the initiating WKWebView's own secure cookie.
+/// Never follow redirects or use ambient cookies or credentials for first-party API requests.
 private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    static func session() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCredentialStorage = nil
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+    }
+
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest,
@@ -37,12 +45,7 @@ final class AppleLogin: NSObject, ASWebAuthenticationPresentationContextProvidin
 
     private func post(_ endpoint: String, _ values: [String: String], cookie: HTTPCookie?)
         async throws -> ([String: String], HTTPURLResponse) {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.urlCredentialStorage = nil
-        configuration.httpCookieStorage = nil
-        configuration.httpShouldSetCookies = false
-        configuration.urlCache = nil
-        let session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+        let session = NoRedirects.session()
         defer { session.invalidateAndCancel() }
         let url = site.origin.appendingPathComponent("api").appendingPathComponent("apple").appendingPathComponent(endpoint)
         var request = URLRequest(url: url, timeoutInterval: 20)
@@ -103,5 +106,27 @@ final class AppleLogin: NSObject, ASWebAuthenticationPresentationContextProvidin
             store.setCookie(cookie) { continuation.resume() }
         }
         return destination
+    }
+}
+
+@MainActor
+enum Diagnostics {
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
+    private static var sent: Set<ClientFailure> = []
+    private static var paused = false
+
+    static func report(_ failure: ClientFailure, site: Site) {
+        #if !DEBUG && !MAC_INTERNAL && !MAC_UPDATER_REHEARSAL
+        guard !paused, sent.count < 3, sent.insert(failure).inserted,
+              let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+              let request = try? failure.request(site: site, version: version, build: build) else { return }
+        Task {
+            let session = NoRedirects.session()
+            defer { session.invalidateAndCancel() }
+            guard let (_, response) = try? await session.data(for: request),
+                  let http = response as? HTTPURLResponse else { return }
+            if http.statusCode != 204 { paused = true }
+        }
+        #endif
     }
 }

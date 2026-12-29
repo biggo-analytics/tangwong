@@ -238,3 +238,33 @@ it('only opens a local preview when requested and clears both captions on a priv
   });
   expect(host.textContent).not.toContain('หลังคอล');
 });
+
+it('shows private microphone hints, clears stale feedback and preserves mute and call status', () => {
+  show();
+  const hint = start.mock.calls[0]![6]!;
+  act(() => hint('low'));
+  expect(badge()?.textContent).toContain('ลองเข้าใกล้ไมค์');
+  act(() => hint('clipping'));
+  expect(badge()?.textContent).toContain('ลองถอยจากไมค์');
+  act(() => hint('ok'));
+  expect(badge()?.textContent).toContain('คนในห้องอ่านได้');
+  act(() => hint('no-signal'));
+  expect(badge()?.textContent).toContain('ลองเช็กไมค์');
+  act(() => {
+    media.pushToTalk.value = true;
+  });
+  expect(badge()?.textContent).toContain('เมื่อกดพูด');
+  act(() => {
+    media.pushToTalk.value = false;
+    media.micInput.value = { ...input };
+  });
+  act(() => hint('low'));
+  expect(badge()?.textContent).toContain('คนในห้องอ่านได้');
+  show('meet', true);
+  act(() => start.mock.calls[1]![6]!('low'));
+  expect(badge()?.textContent).toContain('พักระหว่างคอล');
+  show();
+  expect(badge()?.textContent).toContain('คนในห้องอ่านได้');
+  expect(house.submitSpeech).not.toHaveBeenCalled();
+  expect(house.missingSpeech.value).toBe(false);
+});

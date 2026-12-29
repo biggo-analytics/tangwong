@@ -101,6 +101,8 @@ without showing it.
 
 ### Thai speech on a GPU and Pathumma summaries
 
+Update the VM gateway first, then the private speech Worker. Run the GPU probe below before deploying the application Worker. If rolling back, revert the application Worker first.
+
 1. Follow the [GPU service guide](../apps/asr/README.md) to install Pruksa, connect to Pathumma 35B and configure the authenticated tunnel. Disable prompt and response logging. Check loopback readiness and confirm that gateway requests without credentials return 401.
 2. Set both secrets on **`tangwong-speech`**. Use the HTTPS origin plus `/internal/tangwong/v1` without a trailing slash, then the dedicated gateway bearer. Enter values only at the hidden prompt or via protected standard input. Run from `apps/worker`.
 
@@ -115,9 +117,9 @@ without showing it.
    SPEECH_PROBE_GPU=1 pnpm --filter @tangwong/worker exec node probe-speech.mjs
    ```
 
-   This checks Paxa, verifies that GPU transcription returned directly and checks that Pathumma can identify completion, next steps and a request for help in synthetic Thai text. A silent fallback fails this check. The probe sends nothing to Slack. Configure [Slack delivery](design/office-brief.en.md#operator-setup) separately on the application Worker.
+   This checks Paxa, verifies that GPU transcription returned directly and checks that Pathumma returns a `recap` for synthetic Thai text. A silent fallback fails this check. The probe sends nothing to Slack. Configure [Slack delivery](design/office-brief.en.md#operator-setup) separately on the application Worker.
 
-Keep the Paxa container available. Removing the gateway secrets restores Paxa and keyword drafts. See [ADR 0044](adr/0044-gpu-speech.en.md).
+Keep the Paxa container available. Removing the gateway secrets restores Paxa. The default keyword draft remains available. An AI request without a working gateway returns only saved information. See [ADR 0044](adr/0044-gpu-speech.en.md) and [ADR 0046](adr/0046-speaker-recaps.en.md).
 
 ### Your own domain
 

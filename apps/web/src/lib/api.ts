@@ -234,7 +234,7 @@ export const api = {
   taskFileUrl: (id: string, fid: string, download = false) =>
     `${h(id)}/task-files/${encodeURIComponent(fid)}${download ? '?dl=1' : ''}`,
   previewStandup: (id: string, round: Extract<StandupReviewRequest, { action: 'preview' | 'meeting-preview' }>) =>
-    req<StandupPreview>('POST', `${h(id)}/standup-review`, round, round.ai ? 60_000 : undefined),
+    req<StandupPreview>('POST', `${h(id)}/standup-review`, round, round.ai ? 115_000 : undefined),
   sendStandup: (id: string, review: Extract<StandupReviewRequest, { action: 'send' | 'meeting-send' }>) =>
     req<{ ok: true; sent?: boolean }>('POST', `${h(id)}/standup-review`, review),
   /** This person's own reports: what is waiting (no text) and what was closed, with the team's reply. */
@@ -303,6 +303,8 @@ export const api = {
       apps: { id: string; name: string; at: number; last: number; houses: { id: string; name: string }[] }[];
     }>('GET', '/api/me/mcp-apps').then((r) => r.apps),
   mcpDisconnect: (id: string) => req<{ ok: true }>('POST', `/api/me/mcp-apps/${id}/delete`, {}),
+  setHouseFight: (id: string, set: { on?: boolean; meet?: boolean; work?: boolean }) =>
+    req<{ ok: true }>('PATCH', `${h(id)}/fight`, set),
   setAiRead: (id: string, on: boolean) => req<{ ok: true }>('PATCH', `${h(id)}/ai-read`, { on }),
   aiAudit: (id: string) =>
     req<{ rows: { at: number; who: string; app: string; tool: string }[] }>('GET', `${h(id)}/ai-audit`).then(
