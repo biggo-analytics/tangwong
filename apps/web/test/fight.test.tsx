@@ -149,7 +149,7 @@ it('says where fighting is allowed', () => {
 });
 
 it('shows the hit button only when a hit is possible, and counts down while I am on the ground', () => {
-  const world = { canHit: signal(false), fightDown: signal(0), hit: vi.fn() };
+  const world = { canHit: signal(false), fightDown: signal(0), hit: vi.fn(), held: 'hand' };
   act(() => render(<FightButton world={world as unknown as World} />, root));
   expect(root.querySelector('button')).toBeNull();
   act(() => {

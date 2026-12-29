@@ -1,5 +1,18 @@
 [
   {
+    "id": "fight-shop-bag",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "โหมดต่อสู้: ร้านค้า ของในมือ และป้องกัน",
+      "ซื้อหมอน ไม้เบสบอล ปืนฉีดน้ำและของอื่นด้วยชิป ถือสองชิ้นสลับด้วยปุ่ม 1 2 3 กด B เปิดร้าน หรือยืนใกล้โต๊ะโชว์ในบ้านลด 20% กดค้าง G เพื่อป้องกัน"
+    ],
+    "en": [
+      "Fight mode: shop, items in hand and guarding",
+      "Buy a pillow, bat, water gun and more with chips, hold two and switch with 1 2 3. Press B for the shop, or stand by a display table in the house for 20% off. Hold G to guard."
+    ]
+  },
+  {
     "id": "whole-sink-basin",
     "day": null,
     "kind": "fixed",
