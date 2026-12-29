@@ -6,8 +6,6 @@
 import { computed, effect, signal } from '@preact/signals';
 import {
   TK_ATT_ID,
-  TK_MEET_UID,
-  TK_RULE_UID,
   type TkBoardSummary,
   type TkCard,
   type TkComment,
@@ -24,6 +22,7 @@ import {
 import { dayOf, daysBetween, dueAt, stageOf, TK_REPEATS } from '@tangwong/protocol/task-logic';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../../lib/api';
+import { TASK_HELPERS } from '../../lib/task-notices';
 import type { TaskStore, TkBoardState, TkDetail } from '../../lib/tasks';
 import { byPos } from '../../lib/tasks';
 
@@ -64,11 +63,9 @@ const former = computed(() => {
   const board = t?.activity.value?.former;
   return card || board ? { ...board, ...card } : null;
 });
-/** What did something without a person: its name in the history, the comments and the bell. */
-const HELPERS: Record<string, string> = { [TK_MEET_UID]: 'ผู้ช่วยประชุม', [TK_RULE_UID]: 'ระบบอัตโนมัติ' };
-export const isHelper = (uid: string) => Object.hasOwn(HELPERS, uid);
+export const isHelper = (uid: string) => Object.hasOwn(TASK_HELPERS, uid);
 export function nameOf(uid: string): string {
-  const n = roster.value.find((p) => p.uid === uid)?.name ?? HELPERS[uid];
+  const n = roster.value.find((p) => p.uid === uid)?.name ?? TASK_HELPERS[uid];
   if (n) return n;
   const f = former.value;
   if (!f) return 'อดีตสมาชิก';
