@@ -4,6 +4,7 @@ import { closePeople, onboard, person, twoInHouse } from './helpers';
 test.afterEach(closePeople);
 
 const accent = (p: Page) => p.locator('#app').evaluate((e) => getComputedStyle(e).getPropertyValue('--accent').trim());
+const dockColour = (p: Page) => p.locator('.dock').evaluate((e) => getComputedStyle(e).backgroundColor);
 
 /** A v1 house starts in the yard. Sample the live terrain, including the area beyond the map. */
 const hasLawn = (p: Page, hex: string) =>
@@ -28,6 +29,7 @@ test('an owner can preview then share a theme, retaining each member’s own day
     await b.getByRole('button', { name: 'สลับกลางวันกลางคืน' }).click();
   await expect.poll(() => hasLawn(b, '479757')).toBe(true);
   const original = await accent(b);
+  const dock = await dockColour(a);
   await b.getByRole('button', { name: 'สมาชิก' }).click();
   await expect(b.getByRole('tab', { name: 'ตั้งค่าบ้าน' })).toHaveCount(0);
   await b.keyboard.press('Escape');
@@ -46,6 +48,8 @@ test('an owner can preview then share a theme, retaining each member’s own day
   await expect(b.locator('html')).toHaveAttribute('data-mode', 'day');
   expect(await accent(b)).not.toBe(original);
   expect(await accent(a)).not.toBe(await accent(b));
+  // the bar at the bottom and its menus follow the theme too, at night as well
+  expect(await dockColour(a)).not.toBe(dock);
   await expect.poll(() => hasLawn(b, '48A390')).toBe(true);
   await b.reload();
   await expect(b.getByText('เชื่อมต่อแล้ว')).toBeVisible();

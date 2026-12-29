@@ -18,6 +18,25 @@
   padding: 8px 12px;
   overflow-wrap: anywhere;
 }
+/* on a phone's map the bell, the zoom and the activity button fill three rows: it goes under them, as toasts do */
+@media (max-width: 499px) {
+  .app:not(:has(.tview)) .social-notice {
+    top: calc(160px + var(--safe-top));
+  }
+}
+/* a phone on its side at a game: the board fills the middle, the corner under the other players' seats is free */
+@media (max-height: 500px) {
+  .app:has(.tview) .social-notice {
+    top: auto;
+    bottom: calc(60px + var(--safe-bottom));
+    left: calc(12px + var(--safe-left));
+    transform: none;
+  }
+}
+/* a toast comes up in the same place: the notice makes room for it */
+:root:has(.toast) .social-notice {
+  translate: 0 60px;
+}
 /* what the person just opened stays readable: the notice waits behind it */
 .world:has(> :is(.vpop, .pop, .bellpop)) .social-notice {
   z-index: 6;

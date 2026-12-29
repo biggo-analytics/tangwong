@@ -270,14 +270,12 @@ test('a long column scrolls instead of flattening its cards, and moves whole to 
   await openTasks(a);
   await newBoard(a, 'บอร์ดยาว', 'แพรว');
   const todo = a.getByRole('region', { name: 'รอทำ' });
-  await todo.getByRole('button', { name: '+ เพิ่มการ์ด' }).click();
-  const box = todo.getByLabel('ชื่อการ์ด');
   for (let i = 1; i <= 12; i++) {
-    await box.fill(`งานที่ ${i}`);
-    await box.press('Enter');
+    await todo.getByRole('button', { name: '+ เพิ่มการ์ด' }).click();
+    await todo.getByLabel('ชื่อการ์ด').fill(`งานที่ ${i}`);
+    await todo.getByLabel('ชื่อการ์ด').press('Enter');
     await expect(todo.getByText(`งานที่ ${i}`, { exact: true })).toBeVisible();
   }
-  await box.press('Escape');
   await a.setViewportSize({ width: 1360, height: 480 });
   // each card is as tall as what is in it
   const pressed = () =>

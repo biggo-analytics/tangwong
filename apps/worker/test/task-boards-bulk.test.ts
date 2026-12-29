@@ -31,8 +31,8 @@ async function setup(count: number) {
   for (let i = 1; i <= count; i++) {
     ca.send({ t: 'tk.card.add', list: lists[0]!, title: `งานที่ ${i}` });
     cards.push((await ca.next('tk.card', (m) => m.card.title === `งานที่ ${i}`)).card.id);
-    // stay under the message limit: the test is about what one message does
-    if (i % 10 === 0) await sleep(550);
+    // stay under 20 messages a second: the test is about what one message does
+    if (count > 10) await sleep(60);
   }
   return { a, b, house, ca, open, board, lists: lists as [number, number, number], cards };
 }

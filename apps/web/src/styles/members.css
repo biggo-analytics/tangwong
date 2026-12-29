@@ -152,7 +152,7 @@ button.rchip:hover,
 }
 .member-actions {
   justify-content: flex-end;
-  max-width: 218px;
+  max-width: 280px;
 }
 .member-actions .btn {
   min-height: 36px;
@@ -256,10 +256,9 @@ button.rchip:hover,
     max-width: 118px;
   }
 }
+/* a short screen has no room for a list of its own: the whole section scrolls */
 @media (max-height: 530px) {
-  .members.roster {
+  .modal > .members.roster {
     flex-shrink: 0;
-    max-height: none;
-    height: auto;
   }
 }
