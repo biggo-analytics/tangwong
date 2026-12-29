@@ -1,20 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../../common';
-import {
-  type Board,
-  type Card,
-  type Col,
-  canAdmin,
-  canDelete,
-  canEdit,
-  colName,
-  fmtTs,
-  labelOf,
-  tk,
-  useRev,
-} from '../data';
+import { type Board, type Card, type Col, canAdmin, canDelete, colName, fmtTs, labelOf, tk, useRev } from '../data';
 import { Lb, say } from '../parts';
-import { Ask, Empty, n, Seg, Tool } from './kit';
+import { Ask, Empty, edits, Find, IconButton, n, Seg, Tool } from './kit';
 
 /** Rows drawn at first: an archive can be long. */
 const PAGE = 40;
@@ -47,22 +35,12 @@ export function Archive({ b }: { b: Board }) {
   };
   const tools = (key: string, may: boolean, name: string, restore: () => void) => (
     <>
-      {canEdit(b) && !b.closed && (
+      {edits(b) && (
         <button type="button" class="btn sm" aria-label={`นำ ${name} กลับ`} onClick={restore}>
           <Icon name="restart" /> นำกลับ
         </button>
       )}
-      {may && !b.closed && (
-        <button
-          type="button"
-          class="tk-ib tkt-ib danger"
-          aria-label={`ลบ ${name} ถาวร`}
-          title="ลบถาวร"
-          onClick={() => setAsk(key)}
-        >
-          <Icon name="trash" />
-        </button>
-      )}
+      {may && !b.closed && <IconButton icon="trash" danger label={`ลบ ${name} ถาวร`} onClick={() => setAsk(key)} />}
     </>
   );
   const cardRow = (c: Card) =>
@@ -127,17 +105,7 @@ export function Archive({ b }: { b: Board }) {
             setShow(PAGE);
           }}
         />
-        <label class="tk-search">
-          <Icon name="search" />
-          <input
-            data-initial-focus
-            type="search"
-            placeholder="ค้นหาในคลัง"
-            aria-label="ค้นหาในคลัง"
-            value={q}
-            onInput={(e) => setQ(e.currentTarget.value)}
-          />
-        </label>
+        <Find label="ค้นหาในคลัง" value={q} onInput={setQ} />
       </div>
       {!all ? (
         <p class="tk-empty">กำลังเปิดคลัง…</p>

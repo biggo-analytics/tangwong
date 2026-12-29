@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { Icon } from '../../common';
 import { type Board, canAdmin, canEdit, isMember, ME, projects, tk, useRev } from '../data';
 import { type Dialog, SavedText, SwitchRow, say, ui } from '../parts';
-import { Ask, close, go, Hues, Named, n, Part, Pick, Seg, Tool } from './kit';
+import { Ask, close, go, Hues, Named, n, Part, Pick, Seg, Switches, Tool } from './kit';
 
 /** The other windows of the board, from its settings. */
 const Doors = ({ b }: { b: Board }) => {
@@ -11,7 +11,7 @@ const Doors = ({ b }: { b: Board }) => {
     ['members', 'friends', 'คนในบอร์ด', b.members.length],
     ['labels', 'tag', 'ป้าย', b.labels.length],
     ['fields', 'sliders', 'ฟิลด์', b.fields.length],
-    ['rules', 'sparkle', 'อัตโนมัติ', b.rules.filter((r) => !r.off).length],
+    ['rules', 'sparkle', 'คำสั่งอัตโนมัติ', b.rules.filter((r) => !r.off).length],
     ['activity', 'clock', 'ความเคลื่อนไหว'],
     ['archive', 'pack', 'คลัง'],
     ['io', 'swap', 'นำเข้า / ส่งออก'],
@@ -115,7 +115,7 @@ export function Settings({ b }: { b: Board }) {
       ) : (
         b.desc && <p class="tkt-about">{b.desc}</p>
       )}
-      <fieldset class="tk-swlist">
+      <Switches label="การทำงานของบอร์ด">
         {canEdit(b) && (
           <SwitchRow
             icon="bell"
@@ -149,7 +149,7 @@ export function Settings({ b }: { b: Board }) {
           disabled={!admin}
           onChange={(tpl) => edit({ tpl })}
         />
-      </fieldset>
+      </Switches>
       <Part title="บอร์ดนี้ทั้งบอร์ด">
         {copy ? (
           <form

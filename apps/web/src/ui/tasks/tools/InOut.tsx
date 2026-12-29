@@ -7,7 +7,7 @@ import { ApiError, api, errorText } from '../../../lib/api';
 import { Icon } from '../../common';
 import { type Board, fmt, houseId, nameOf, projects, roster, tk } from '../data';
 import { SwitchRow, say } from '../parts';
-import { close, Named, n, Part, Pick, Seg, Tool } from './kit';
+import { close, Named, n, Part, Pick, Seg, Switches, Tool } from './kit';
 import { type Choice, matchPeople, type Plan, readBoard, textOf, toImport } from './read';
 
 /* A board as a file, and a file as a new board. The file is read here, on this device: only what the board needs is sent. */
@@ -66,11 +66,11 @@ export function InOut({ b }: { b: Board | undefined }) {
       download
       aria-label={`ดาวน์โหลด ${format.toUpperCase()}`}
     >
-      <Icon name="down" /> ดาวน์โหลด
+      <Icon name="download" /> ดาวน์โหลด
     </a>
   );
   return (
-    <Tool title={b ? 'นำเข้า / ส่งออก' : 'นำเข้าบอร์ด'} sub={b?.name ?? 'จาก Trello ตั้งวง หรือตาราง'} icon="swap">
+    <Tool title={b ? 'นำเข้า ส่งออก และพิมพ์' : 'นำเข้าบอร์ด'} sub={b?.name ?? 'จาก Trello ตั้งวง หรือตาราง'} icon="swap">
       {b && (
         <Part title="ส่งออกบอร์ดนี้">
           <ul class="tkt-rows">
@@ -265,7 +265,7 @@ function Preview({ plan, onBack }: { plan: Plan; onBack: () => void }) {
         ]}
         onPick={(vis) => set({ vis })}
       />
-      <fieldset class="tk-swlist">
+      <Switches label="เอาอะไรมาบ้าง">
         {(stored > 0 || old > 0) && (
           <SwitchRow
             icon="pack"
@@ -297,7 +297,7 @@ function Preview({ plan, onBack }: { plan: Plan; onBack: () => void }) {
             onChange={(finish) => set({ finish })}
           />
         )}
-      </fieldset>
+      </Switches>
       {plan.people.length > 0 && (
         <Part title="ใครเป็นใครในบ้านนี้">
           <p class="tk-hint">คนที่เลือกจะเข้าบอร์ดใหม่ และการ์ดของเขายังเป็นของเขา</p>

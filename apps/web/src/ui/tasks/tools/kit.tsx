@@ -1,12 +1,16 @@
 import type { ComponentChildren } from 'preact';
 import { Icon, Modal } from '../../common';
-import { COLORS } from '../data';
+import { type Board, COLORS, canAdmin, canEdit } from '../data';
 import { type Dialog, ui } from '../parts';
 
 /* What the windows of the boards' tools are made of. */
 
 export const n = (id: string) => Number(id);
 export const close = () => (ui.dialog.value = null);
+
+/** What I may change of a board. Nobody changes a closed one, and the server checks all of it again. */
+export const edits = (b: Board) => canEdit(b) && !b.closed;
+export const manages = (b: Board) => canAdmin(b) && !b.closed;
 
 /** Windows opened from the board's settings: they have an arrow back to them. */
 const inside = new WeakSet<Dialog>();
@@ -70,6 +74,31 @@ export const Named = (p: { label: string; children: ComponentChildren }) => (
     {p.label}
     {p.children}
   </label>
+);
+
+/** The first thing to type in a window has the focus, except on a phone: its keyboard would cover the list. */
+export const first = () => (matchMedia('(pointer: coarse)').matches ? {} : { 'data-initial-focus': true });
+
+/** A box to find something in the list below it. */
+export const Find = (p: { label: string; value: string; onInput: (v: string) => void }) => (
+  <label class="tk-search tkt-find">
+    <Icon name="search" />
+    <input
+      {...first()}
+      type="search"
+      placeholder={p.label}
+      aria-label={p.label}
+      value={p.value}
+      onInput={(e) => p.onInput(e.currentTarget.value)}
+    />
+  </label>
+);
+
+/** Switches under each other (`SwitchRow`). */
+export const Switches = (p: { label: string; children: ComponentChildren }) => (
+  <fieldset class="tkt-switches" aria-label={p.label}>
+    {p.children}
+  </fieldset>
 );
 
 /** The question before something that cannot be taken back; it has the focus, on the way out. */

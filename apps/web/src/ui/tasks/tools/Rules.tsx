@@ -2,9 +2,9 @@ import { TK_MAX_ACTS, TK_MAX_RULES, TK_NAME_MAX, TK_TITLE_MAX, type TkAct, type 
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../common';
-import { type Board, canAdmin, canEdit, memberIds, nameOf, tk, useRev } from '../data';
+import { type Board, memberIds, nameOf, tk, useRev } from '../data';
 import { Menu, MenuItem, say } from '../parts';
-import { Ask, Empty, IconButton, n, type Option, Part, Pick, Seg, Tool } from './kit';
+import { Ask, Empty, edits, IconButton, manages, n, type Option, Part, Pick, Seg, Tool } from './kit';
 import { autoName, broken, type Draft, doAll, ideas, ownName, ruleText, starter, WEEK, whenText } from './say';
 
 /* What a board does by itself: its rules and buttons as sentences, ready-made ones to add, and the editor. */
@@ -36,7 +36,7 @@ export function Rules({ b }: { b: Board }) {
   useRev();
   const [edit, setEdit] = useState<Draft | TkRule | null>(null);
   const [ask, setAsk] = useState(0);
-  const admin = canAdmin(b);
+  const admin = manages(b);
   if (edit) return <Editor b={b} from={edit} onDone={() => setEdit(null)} />;
   const full = b.rules.length >= TK_MAX_RULES;
   const more = admin && !full ? ideas(b).slice(0, 6) : [];
@@ -65,7 +65,7 @@ export function Rules({ b }: { b: Board }) {
           <Said b={b} r={r} name={ownName(r)} />
         )}
         {broken(b, r) && <span class="tkt-bad">มีบางอย่างถูกลบไปแล้ว</span>}
-        {r.trig.on === 'board' && canEdit(b) && !r.off && (
+        {r.trig.on === 'board' && edits(b) && !r.off && (
           <button
             type="button"
             class="btn sm tkt-run"
@@ -124,9 +124,15 @@ export function Rules({ b }: { b: Board }) {
       </>
     );
   return (
-    <Tool key="list" title="อัตโนมัติ" sub={b.name} icon="sparkle" size="md">
+    <Tool key="list" title="คำสั่งอัตโนมัติ" sub={b.name} icon="sparkle" size="md">
       <div class="tk-row tk-between">
-        <p class="tk-hint">{admin ? 'ให้บอร์ดทำงานซ้ำๆ แทนคุณ ทำเองทันทีหรือทำเมื่อกดปุ่ม' : 'สิ่งที่บอร์ดนี้ทำให้เอง ผู้ดูแลบอร์ดเป็นคนตั้ง'}</p>
+        <p class="tk-hint">
+          {b.closed
+            ? 'บอร์ดนี้ปิดอยู่ คำสั่งทั้งหมดหยุดไว้จนกว่าจะเปิดอีกครั้ง'
+            : admin
+              ? 'ให้บอร์ดทำงานซ้ำๆ แทนคุณ ทำเองทันทีหรือทำเมื่อกดปุ่ม'
+              : 'สิ่งที่บอร์ดนี้ทำให้เอง ผู้ดูแลบอร์ดเป็นคนตั้ง'}
+        </p>
         {admin && (
           <button
             type="button"
@@ -431,7 +437,7 @@ function When({ b, trig, set }: { b: Board; trig: Trig; set: (t: Trig) => void }
             onPick={(on) => set({ on })}
           />
           <p class="tk-hint">
-            {trig.on === 'board' ? 'กดได้จากหน้าอัตโนมัติ ทำกับทั้งคอลัมน์ได้' : 'ปุ่มอยู่ในการ์ดที่เปิด ทำกับการ์ดใบนั้น'}
+            {trig.on === 'board' ? 'ปุ่มอยู่ในเมนูคำสั่งบนบอร์ด ทำกับทั้งคอลัมน์ได้' : 'ปุ่มอยู่ในการ์ดที่เปิด ทำกับการ์ดใบนั้น'}
           </p>
         </>
       )}

@@ -1,9 +1,9 @@
 import { TK_MAX_FIELDS, TK_MAX_LABELS, TK_MAX_OPTIONS, TK_NAME_MAX, type TkFieldType } from '@tangwong/protocol';
 import { useRef, useState } from 'preact/hooks';
 import { Icon } from '../../common';
-import { type Board, COLORS, canAdmin, canEdit, chipStyle, type Field, type Label, tk, useRev } from '../data';
+import { type Board, COLORS, chipStyle, type Field, type Label, tk, useRev } from '../data';
 import { SavedText } from '../parts';
-import { Ask, Empty, Hues, IconButton, n, Pick, Tool } from './kit';
+import { Ask, Empty, edits, first, Hues, IconButton, manages, n, Pick, Tool } from './kit';
 
 /* What the cards of a board can carry: its labels and its fields. */
 
@@ -18,7 +18,7 @@ export function Labels({ b }: { b: Board }) {
   // the first colour no label has yet
   const free = COLORS.find((c) => !b.labels.some((l) => l.color === c)) ?? COLORS[b.labels.length % COLORS.length]!;
   const [hue, setHue] = useState('');
-  const edit = canEdit(b);
+  const edit = edits(b);
   const uses = (l: Label) => cardsOf(b).filter((c) => c.lbs.includes(l.id)).length;
   return (
     <Tool title="ป้าย" sub={b.name} icon="tag">
@@ -107,7 +107,7 @@ export function Labels({ b }: { b: Board }) {
             <input
               ref={box}
               class="tk-in"
-              data-initial-focus
+              {...first()}
               aria-label="ชื่อป้ายใหม่"
               placeholder="ป้ายใหม่"
               maxLength={TK_NAME_MAX}
@@ -182,7 +182,7 @@ function Options({ f, admin }: { f: Field; admin: boolean }) {
 
 export function Fields({ b }: { b: Board }) {
   useRev();
-  const admin = canAdmin(b);
+  const admin = manages(b);
   const [ask, setAsk] = useState('');
   const [name, setName] = useState('');
   const [type, setType] = useState<TkFieldType>('text');
@@ -240,44 +240,42 @@ export function Fields({ b }: { b: Board }) {
         </ul>
       )}
       {!b.fields.length && <Empty icon="sliders">บอร์ดนี้ยังไม่มีฟิลด์ของตัวเอง</Empty>}
-      {admin ? (
-        b.fields.length < TK_MAX_FIELDS && (
-          <form
-            class="tkt-box"
-            onSubmit={(e) => {
-              e.preventDefault();
-              tk().send({ t: 'tk.field.add', board: n(b.id), name: name.trim(), type });
-              setName('');
-              box.current?.focus();
-            }}
-          >
-            <div class="tkt-line">
-              <input
-                ref={box}
-                class="tk-in"
-                data-initial-focus
-                aria-label="ชื่อฟิลด์ใหม่"
-                placeholder="ฟิลด์ใหม่"
-                maxLength={TK_NAME_MAX}
-                value={name}
-                onInput={(e) => setName(e.currentTarget.value)}
-              />
-              <Pick
-                label="ชนิดของฟิลด์ใหม่"
-                value={type}
-                options={Object.entries(TYPES).map(([v, [t]]) => ({ v, t }))}
-                onPick={(v) => setType(v as TkFieldType)}
-              />
-              <button type="submit" class="btn primary" disabled={!name.trim()}>
-                เพิ่ม
-              </button>
-            </div>
-            <p class="tk-hint">สร้างแล้วเปลี่ยนชนิดไม่ได้</p>
-          </form>
-        )
-      ) : (
-        <p class="tk-hint">เฉพาะผู้ดูแลบอร์ดเพิ่มหรือแก้ฟิลด์ได้</p>
-      )}
+      {admin
+        ? b.fields.length < TK_MAX_FIELDS && (
+            <form
+              class="tkt-box"
+              onSubmit={(e) => {
+                e.preventDefault();
+                tk().send({ t: 'tk.field.add', board: n(b.id), name: name.trim(), type });
+                setName('');
+                box.current?.focus();
+              }}
+            >
+              <div class="tkt-line">
+                <input
+                  ref={box}
+                  class="tk-in"
+                  {...first()}
+                  aria-label="ชื่อฟิลด์ใหม่"
+                  placeholder="ฟิลด์ใหม่"
+                  maxLength={TK_NAME_MAX}
+                  value={name}
+                  onInput={(e) => setName(e.currentTarget.value)}
+                />
+                <Pick
+                  label="ชนิดของฟิลด์ใหม่"
+                  value={type}
+                  options={Object.entries(TYPES).map(([v, [t]]) => ({ v, t }))}
+                  onPick={(v) => setType(v as TkFieldType)}
+                />
+                <button type="submit" class="btn primary" disabled={!name.trim()}>
+                  เพิ่ม
+                </button>
+              </div>
+              <p class="tk-hint">สร้างแล้วเปลี่ยนชนิดไม่ได้</p>
+            </form>
+          )
+        : !b.closed && <p class="tk-hint">เฉพาะผู้ดูแลบอร์ดเพิ่มหรือแก้ฟิลด์ได้</p>}
     </Tool>
   );
 }
