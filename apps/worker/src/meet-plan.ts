@@ -238,28 +238,29 @@ export class MeetPlans {
     const b = this.h.boards().board(l.board);
     if (!b || b.closed) return null;
     const mode = this.modeOf(l, b);
-    // what the assistant could not read last time comes first, as the plan it was: other people may have been there
+    // what the assistant could not read comes first, each as the plan it was: other people may have been there
     const again = this.sql
       .exec<{ id: number }>(
-        "SELECT id FROM meet_plans WHERE room = ? AND board = ? AND state = 'fail' AND until > ? ORDER BY id LIMIT 1",
+        "SELECT id FROM meet_plans WHERE room = ? AND board = ? AND state = 'fail' AND until > ? ORDER BY id",
         l.room,
         l.board,
         now - WINDOW_MS,
       )
-      .toArray()[0]?.id;
-    if (again !== undefined) {
+      .toArray()
+      .map((r) => r.id);
+    for (const id of again) {
       this.sql.exec(
         `UPDATE meet_plans SET state = 'wait', mode = ?, items = '[]', pos = 0, tries = 0, partial = 0, at = ?, next = ?
          WHERE id = ?`,
         mode,
         now,
         now,
-        again,
+        id,
       );
-      this.changed(this.row(again)!);
+      this.changed(this.row(id)!);
     }
     const u = this.unread(l);
-    if (!u.n) return again ?? null;
+    if (!u.n) return again[0] ?? null;
     const speakers = this.sql
       .exec<{ uid: string }>(
         'SELECT DISTINCT uid FROM meeting_speech WHERE room = ? AND id > ? AND at > ?',
@@ -291,7 +292,7 @@ export class MeetPlans {
       return made;
     });
     this.changed(this.row(id)!);
-    return again ?? id;
+    return again[0] ?? id;
   }
 
   /** By itself only while the person who asked for it still runs the board. */

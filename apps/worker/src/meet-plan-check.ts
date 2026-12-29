@@ -475,31 +475,58 @@ export function known(f: Found, cards: PlanCard[]): Found | null {
   return next;
 }
 
+/** Reasons about the person of a line. `due` is about its day, `finished` about its stage, the others about all of it. */
+const PERSON: MeetWhy[] = ['nobody', 'who', 'member', 'open'];
+const about = (f: Found, part: 'who' | 'due' | 'all') =>
+  f.why.filter((w) => w !== 'finished' && part === (PERSON.includes(w) ? 'who' : w === 'due' ? 'due' : 'all'));
+
+/**
+ * What a person has to look at when `from` adds to the card of `to`, which then has this day and these people. A day and
+ * a person are as certain as the line that brings them: what is certain by itself takes nothing along that nobody was
+ * sure of, or that was said by somebody who may not write on the board.
+ */
+function doubts(to: Found, from: Found, day: string | undefined, who: string[]): MeetWhy[] {
+  const out = about(to, 'all');
+  if (out.length || (day && day !== to.due) || who.some((u) => !to.who.includes(u))) out.push(...about(from, 'all'));
+  // no day at all: one that was said and could not be read still has to be put in
+  const vague = (x: Found) => about(x, 'due').length > 0;
+  if (day ? [to, from].every((x) => x.due !== day || vague(x)) : vague(to) || vague(from)) out.push('due');
+  if (!who.length) out.push(...about(to, 'who'), ...about(from, 'who'));
+  for (const u of who) {
+    const by = [to, from].filter((x) => x.who.includes(u)).map((x) => about(x, 'who'));
+    if (by.every((x) => x.length)) out.push(...by.flat());
+  }
+  return [...new Set(out)];
+}
+/** Words nobody was sure of stay off a card that is certain. They are still among what was heard. */
+const words = (to: Found, from: Found) =>
+  about(from, 'all').length && !to.why.length ? to.text : join(to.text, from.text);
+
 /** One more thing about a card, put together with what the plan already has. */
 export function gather(list: Found[], f: Found): void {
   // about a new card of this plan: it only fills that card in
   if (f.card < 0) {
     const to = list[-f.card - 1];
     if (!to) return;
-    to.ids = both(to.ids, f.ids);
-    to.at = f.at;
-    if (f.due) to.due = f.due;
-    if (f.op === 'done') {
-      to.stage = 'done';
-      to.why = both(to.why, ['finished']);
-    } else if (f.op === 'assign' && f.who.length) {
-      to.who = f.who;
-      to.uid = f.uid;
-      to.why = both(
-        to.why.filter((w) => w !== 'nobody' && w !== 'who' && w !== 'member'),
-        f.why,
-      );
-    } else if (f.op === 'help') to.who = both(to.who, f.who);
-    else if (f.op === 'cancel') to.why = both(to.why, ['conflict']);
-    else to.text = join(to.text, f.text);
+    const handed = f.op === 'assign' && f.who.length > 0;
+    const who = handed ? f.who : f.op === 'help' ? both(to.who, f.who) : to.who;
+    const due = f.due ?? to.due;
+    const why = doubts(to, f, due, who);
+    if (f.op === 'done') to.stage = 'done';
+    else if (f.op === 'cancel') why.push('conflict');
+    else if (who === to.who) to.text = words(to, f);
+    if (handed) to.uid = f.uid;
+    if (due) to.due = due;
+    else if (f.said) to.said = f.said;
+    Object.assign(to, {
+      who,
+      why: both(why, to.stage === 'done' ? ['finished'] : []),
+      ids: both(to.ids, f.ids),
+      at: f.at,
+    });
     return;
   }
-  const twin = list.find((x) =>
+  const i = list.findIndex((x) =>
     f.op === 'new'
       ? x.op === 'new' &&
         (plain(x.title) === plain(f.title) || (x.who.some((u) => f.who.includes(u)) && alike(x.title, f.title) >= 0.72))
@@ -509,22 +536,41 @@ export function gather(list: Found[], f: Found): void {
         x.why.includes('card') === f.why.includes('card') &&
         (f.op !== 'help' || x.who.join() === f.who.join()),
   );
+  const twin = list[i];
   if (!twin) {
     list.push(f);
     return;
   }
   const later = f.at >= twin.at ? f : twin;
-  const why = f.op === 'new' ? twin.why.filter((w) => f.why.includes(w)) : both(twin.why, f.why);
-  if (f.op === 'assign' && twin.who.join() !== f.who.join()) twin.who = later.who;
-  Object.assign(twin, {
-    text: join(twin.text, f.text),
-    who: f.op === 'new' ? both(twin.who, f.who) : twin.who,
-    why,
+  const due = later.due ?? f.due ?? twin.due;
+  const call = twin.call ?? f.call;
+  const said = twin.said ?? f.said;
+  const rest = {
     ids: both(twin.ids, f.ids),
     at: later.at,
-    ...((later.due ?? twin.due) ? { due: later.due ?? twin.due } : {}),
-    ...(later.stage ? { stage: later.stage } : {}),
-  });
+    ...(due ? { due } : {}),
+    ...(call ? { call } : {}),
+    ...(said ? { said } : {}),
+  };
+  if (f.op !== 'new') {
+    if (f.op === 'assign' && twin.who.join() !== f.who.join()) Object.assign(twin, { who: later.who, uid: later.uid });
+    Object.assign(twin, { text: join(twin.text, f.text), why: both(twin.why, f.why), ...rest });
+    if (later.stage) twin.stage = later.stage;
+    return;
+  }
+  // Said twice, a card is as certain as the better of the two, which also names it.
+  const [to, from] = about(twin, 'all').length && !about(f, 'all').length ? [f, twin] : [twin, f];
+  const who = both(to.who, from.who);
+  const stage = later.stage === 'done' || later === to || to.why.length ? (later.stage ?? to.stage) : to.stage;
+  list[i] = {
+    ...to,
+    text: words(to, from),
+    who,
+    uid: who[0] ?? to.uid,
+    why: both(doubts(to, from, due, who), stage === 'done' ? ['finished'] : []),
+    ...rest,
+    ...(stage ? { stage } : {}),
+  };
 }
 
 /** After everything was heard: what was said about one card must agree with itself. */

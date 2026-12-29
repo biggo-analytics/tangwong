@@ -443,6 +443,37 @@ it('tries again when the assistant is away, says so in the end, and never makes 
   expect(await text(m.run())).toBe('no_speech');
 });
 
+it('reads every meeting again that it could not read, each as the plan it was', async () => {
+  const m = await meeting();
+  await m.link(0, 'ask');
+  const words = ['เดี๋ยวผมจองสนามซ้อมเองครับ', 'เดี๋ยวผมซื้อน้ำดื่มเองครับ'];
+  for (const w of words) {
+    await m.say(0, w);
+    // what five tries without an answer leave
+    await sql(
+      m.id,
+      `INSERT INTO meet_plans(room, board, mode, state, first, last, since, until, at, next, people)
+       SELECT room, ?, 'ask', 'fail', id, id, at, at, at, 0, json_array(uid) FROM meeting_speech ORDER BY id DESC LIMIT 1`,
+      m.b.id,
+    );
+    await sql(m.id, 'UPDATE meet_links SET upto = (SELECT MAX(id) FROM meeting_speech)');
+  }
+  for (const title of ['จองสนามซ้อม', 'ซื้อน้ำดื่ม'])
+    answers.push((r) => [
+      { clips: [1], op: 'new', title, text: title, name: 'ต้น', who: [person(r, 'ต้น')], stage: 'todo' },
+    ]);
+  await m.run();
+  await waitFor(async () => {
+    await sql(m.id, "UPDATE meet_plans SET next = 1 WHERE state = 'wait'");
+    await runDurableObjectAlarm(house(m.id));
+    return (await sql(m.id, "SELECT 1 FROM meet_plans WHERE state = 'ready'")).length === 2;
+  });
+  expect(asked.map((r) => r.clips.map((c) => c.text))).toEqual(words.map((w) => [w]));
+  expect((await m.plan(0, 1)).items.map((i) => i.title)).toEqual(['จองสนามซ้อม']);
+  expect((await m.plan(0, 2)).items.map((i) => i.title)).toEqual(['ซื้อน้ำดื่ม']);
+  expect(await text(m.run())).toBe('no_speech');
+});
+
 it('counts a step that was lost with the memory of the house, so that it ends too', async () => {
   const m = await meeting();
   await m.link(0, 'ask');

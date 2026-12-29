@@ -39,6 +39,8 @@ function unavailable() {
   toast('เครื่องนี้แสดงออฟฟิศ 3D ไม่ได้ในขณะนี้ กลับมาใช้แผนที่ 2D แล้ว', 5000);
 }
 
+const HUD = '.menu-btn, .loc, .topr > *, .small-activities, .office-nav';
+
 export function OfficeView(props: OfficeProps) {
   const { world, house, media, mesh } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -105,9 +107,25 @@ export function OfficeView(props: OfficeProps) {
     const drawn = new Set<string>();
     const hits: { x: number; y: number; k: number; sid: number }[] = [];
     const placed: { x: number; y: number }[] = [];
+    /** What lies over the picture, in its own px: two rows of buttons and more on a phone. */
+    let hud: DOMRect[] = [];
+    let hudRead = Number.NEGATIVE_INFINITY;
+    const readHud = (now: number) => {
+      hudRead = now;
+      const box = cv.getBoundingClientRect();
+      hud = [...(cv.closest('.office-stage')?.parentElement?.querySelectorAll(HUD) ?? [])]
+        .map((el) => el.getBoundingClientRect())
+        .map((r) => new DOMRect(r.x - box.x, r.y - box.y, r.width, r.height));
+    };
+    /** The sign of a room under a button could neither be read nor pressed. */
+    const covered = (text: string, x: number, y: number) => {
+      const half = Math.min(90, 12 + text.length * 4);
+      return hud.some((b) => b.width && x + half > b.left && x - half < b.right && y > b.top && y - 26 < b.bottom);
+    };
     const show = (key: string, text: string, x: number, y: number, kind: string) => {
       if (!frame || x < 18 || y < 16 || x > frame.width - 18 || y > frame.height - 12) return;
       if (key.startsWith('r') && (y < 86 || y > frame.height - 86 || x < 46 || x > frame.width - 46)) return;
+      if (key.startsWith('r') && covered(text, x, y)) return;
       // Let people take priority over signage. People sharing a spawn need separate clickable tags.
       for (const p of placed) {
         if (Math.abs(p.x - x) < 94 && Math.abs(p.y - y) < 28) {
@@ -202,8 +220,11 @@ export function OfficeView(props: OfficeProps) {
       if (!rebuild && state === lastState && !timed) return;
       lastState = state;
       lastPaint = now;
-      if (cv.width !== Math.round(w * ratio)) cv.width = Math.round(w * ratio);
-      if (cv.height !== Math.round(h * ratio)) cv.height = Math.round(h * ratio);
+      const width = Math.round(w * ratio),
+        height = Math.round(h * ratio);
+      if (rebuild || cv.width !== width || cv.height !== height || now - hudRead > 1000) readHud(now);
+      if (cv.width !== width) cv.width = width;
+      if (cv.height !== height) cv.height = height;
       if (rebuild) {
         built = true;
         const mesh = new Geometry();
