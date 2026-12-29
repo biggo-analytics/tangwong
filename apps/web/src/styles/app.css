@@ -4307,11 +4307,18 @@ p.dn-t.folded {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+}
+/* tools on the left, colours and the button on the right, also when they wrap onto rows of their own */
+.bc-tools > .ghost:nth-of-type(3) {
+  margin-right: auto;
+}
+.bc-tools > .btn {
+  min-height: 40px;
 }
 .bc-tools .ncolors {
   padding: 0 4px;
-  margin-left: auto;
 }
 .bc-hint {
   font-size: 12px;

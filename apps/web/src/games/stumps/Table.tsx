@@ -404,10 +404,10 @@ export function StumpsTable(props: GameTableProps) {
         />
       );
   }
-  // the latest round's result, in the free corner beside my character
+  // the latest round's result, in the free corner beside my character (a phone on its side has no corner to read it in)
   const hr = histRect(layout, scale);
   const histBox =
-    view && !reveal && logLines.length > 0 ? (
+    view && !reveal && logLines.length > 0 && hr.w >= 90 ? (
       <div
         class="stp-hist"
         data-hist=""

@@ -328,10 +328,6 @@
 /* opened from the dark dock it is dark like the dock's other popovers; from the side panel it stays light */
 :root[data-mode="night"] .vpop.at-dock {
   color-scheme: dark;
-  --accent: #b8bbff;
-  --accent-fill: #5b5fe8;
-  --accent-ink: #ffffff;
-  --accent-soft: #383c64;
   --danger-ink: #ff9ca6;
   --success-ink: #7ae2a3;
   --card: var(--dark);
@@ -343,4 +339,9 @@
   background: var(--dark);
   color: var(--on-dark);
   box-shadow: 0 12px 30px rgba(10, 12, 30, 0.32);
+}
+/* the other house themes bring an accent of their own */
+:root[data-mode="night"] .app[data-house-theme="classic"] .vpop.at-dock {
+  --accent: #b8bbff;
+  --accent-soft: #383c64;
 }

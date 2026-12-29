@@ -995,7 +995,7 @@ export class SpaceDO extends DurableObject<Env> {
         ws.serializeAttachment(p);
       },
       send: (ws, msg) => this.send(ws, msg),
-      push: (uids, actor, key, body) => this.queuePush(uids, actor, this.pushPayload(key, body), PUSH_TTL_CHAT_S),
+      push: (uids, actor, key, body) => this.pushSoon(uids, actor, key, body),
       wake: () => {
         this.tasks().refreshWake();
         this.scheduleAlarm();
@@ -1038,7 +1038,7 @@ export class SpaceDO extends DurableObject<Env> {
         ws.serializeAttachment(p);
       },
       send: (ws, msg) => this.send(ws, msg),
-      push: (uids, actor, key, body) => this.queuePush(uids, actor, this.pushPayload(key, body), PUSH_TTL_CHAT_S),
+      push: (uids, actor, key, body) => this.pushSoon(uids, actor, key, body),
       roomOk: (ch, uid) => {
         const room = this.channel(ch);
         return !!room && !room.group && (uid === undefined || this.canRead(room, uid));
@@ -6088,6 +6088,12 @@ export class SpaceDO extends DurableObject<Env> {
       );
       return [];
     });
+  }
+
+  /** For the board and the leave modules: queued with their change, sent right after it (not at the next alarm). */
+  private pushSoon(uids: string[], actor: string, key: string, body: string) {
+    this.queuePush(uids, actor, this.pushPayload(key, body), PUSH_TTL_CHAT_S);
+    this.ctx.waitUntil(Promise.resolve().then(() => this.flushPush()));
   }
 
   /** When each sender last asked, knocked or rang someone's devices, by key (in memory: a woken house starts clean). */

@@ -105,13 +105,13 @@
   justify-content: center;
   line-height: 1.2;
   text-align: center;
+  color: #fff;
 }
 .stp-banner b {
   font-size: 15px;
 }
 .stp-banner small {
   font-size: 11.5px;
-  opacity: 0.8;
 }
 .stp-over {
   position: absolute;
@@ -173,8 +173,11 @@
   background: #8a6a00;
 }
 
+/* the forest goes on round the clearing, so on a wide screen the scene is not a strip cut out of the page */
 .stp-stage {
   position: relative;
+  background: #3f7a35;
+  border-radius: var(--r-lg);
 }
 /* the result popup: wood frame, cream ground, hard pixel shadow, like the forest scene */
 .d-result.stp-result {
@@ -195,7 +198,7 @@
   border-bottom-color: #d9c49a;
 }
 .stp-result tr.win td {
-  color: #b07a00;
+  color: #8a5a00;
   font-weight: 800;
 }
 
@@ -330,6 +333,20 @@
 .stp-hist b {
   font-size: 14px;
   font-weight: 800;
+}
+/* a line there is no room for goes into a column out of sight: none is ever cut through the middle */
+.stp-hist {
+  flex-wrap: wrap;
+}
+.stp-hist > * {
+  width: 100%;
+}
+@media (max-width: 500px) {
+  .stp-hist {
+    gap: 2px;
+    font-size: 12px;
+    line-height: 1.25;
+  }
 }
 .stp-pill {
   position: absolute;

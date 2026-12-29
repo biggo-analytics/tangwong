@@ -116,7 +116,7 @@
   left: 19px;
 }
 :root[data-mode="night"] .world > .pop.statuspop .sp-sw {
-  background: #4a4f73;
+  background: color-mix(in srgb, var(--ink-3) 27%, var(--dark));
 }
 :root[data-mode="night"] .world > .pop.statuspop [aria-checked="true"] > .sp-sw {
   background: var(--leaf);

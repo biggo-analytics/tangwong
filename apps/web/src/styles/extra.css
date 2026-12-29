@@ -1121,6 +1121,9 @@ video.mirror {
 .ltable tr.me td {
   background: var(--accent-soft);
 }
+.ltable .lt-sum {
+  display: none;
+}
 .ltable .lt-who {
   display: flex;
   align-items: center;
@@ -1625,7 +1628,7 @@ fieldset.rsvp {
   min-width: 0;
 }
 fieldset.scope {
-  padding: 8px 14px 0;
+  padding: 8px 14px;
 }
 fieldset.rsvp {
   padding: 0;
@@ -1685,6 +1688,15 @@ button.squeeze {
   font-weight: 700;
   color: var(--ink-3);
   width: 28px;
+}
+/* a phone keeps the two numbers the table is ordered by; the rest go under the name */
+@media (max-width: 560px) {
+  .ltable .lt-wide {
+    display: none;
+  }
+  .ltable .lt-sum {
+    display: block;
+  }
 }
 
 /* ---------- shared files ---------- */
@@ -2353,12 +2365,14 @@ form.danger .btn {
     flex: none;
     overflow: visible;
   }
+  /* five of these share the drawer: an icon beside a name does not fit, a smaller icon above it does */
   .side-nav button {
-    flex-direction: row;
-    justify-content: center;
-    gap: 5px;
-    padding: 6px 2px;
-    min-height: 40px;
+    gap: 0;
+    padding: 4px 2px;
+  }
+  .side-nav .pxi {
+    width: 18px;
+    height: 18px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -3991,6 +4005,45 @@ form.danger .btn {
 @media (min-width: 861px) and (min-height: 521px) {
   .decor.cat {
     width: clamp(400px, 34vw, 560px);
+  }
+  /* the panel lies over the right of the map: the dock, the bell and the zoom keep to what is still in view,
+     in the short form they have on a narrow map */
+  .app:has(> .decor) {
+    --tool: 308px;
+  }
+  .app:has(> .decor.cat) {
+    --tool: calc(clamp(400px, 34vw, 560px) + 8px);
+  }
+  .app:has(> .decor) .dock {
+    left: calc((100% - var(--tool)) / 2);
+    max-width: calc(100% - var(--tool) - 12px);
+  }
+  .app:has(> .decor) .topr {
+    right: calc(var(--tool) + 14px);
+  }
+  .app:has(> .decor) .loc b {
+    max-width: 180px;
+  }
+  .app:has(> .decor) .world > .pop {
+    left: clamp(var(--edge), var(--anchor, 50%), 100% - var(--tool) - var(--edge));
+  }
+  .app:has(> .decor)
+    :is(.dock .dk small, .status .stxt, .dock-extra, .dsep, .dk-caret, .locnear, .loc .sep, .chip-pill) {
+    display: none;
+  }
+  .app:has(> .decor) .world > .pop.list .pop-extra {
+    display: flex;
+  }
+  .app:has(> .decor) .dock .dk {
+    min-width: 44px;
+    height: 44px;
+    padding: 4px;
+  }
+}
+/* what the catalogue leaves of a small window holds the bell and the zoom, not the name of the place as well */
+@media (min-width: 861px) and (max-width: 1119px) and (min-height: 521px) {
+  .app:has(> .decor.cat) .loc {
+    display: none;
   }
 }
 .decor-qrow {
@@ -6205,6 +6258,12 @@ fieldset.prefab-list {
 .fchips select {
   margin-left: auto;
 }
+/* the select beside them is as tall as a finger needs: the chips come closer to it */
+@media (pointer: coarse), (max-width: 640px) {
+  .fchips button {
+    min-height: 36px;
+  }
+}
 .fbody {
   padding: 0 12px 10px;
 }
@@ -6370,11 +6429,10 @@ fieldset.prefab-list {
    The chat has its own close button, so let it cover both while it is open. */
 @media (max-width: 900px) and (max-height: 500px) {
   .chat {
-    top: max(6px, env(safe-area-inset-top));
-    bottom: max(6px, env(safe-area-inset-bottom));
-    left: max(14px, env(safe-area-inset-left));
-    right: max(14px, env(safe-area-inset-right));
+    inset: 0;
     width: auto;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border-radius: 0;
   }
   .chat .composer textarea {
     max-height: 25dvh;
@@ -6693,6 +6751,9 @@ fieldset.prefab-list {
     padding: 2px 6px;
     gap: 4px;
   }
+  .chat .chat-list > header {
+    padding-left: 14px;
+  }
   .chat header .ctitle small {
     display: none;
   }
@@ -6763,6 +6824,7 @@ fieldset.prefab-list {
 }
 .orow small .cbadge {
   margin-left: 6px;
+  color: #fff;
 }
 .otxt {
   display: -webkit-box;
@@ -8192,7 +8254,7 @@ body.pen-page .dock {
   background: #1b8f4c;
 }
 :root[data-mode="night"] .world > .pop.more-menu .mm-sw {
-  background: #4a4f73;
+  background: color-mix(in srgb, var(--ink-3) 27%, var(--dark));
 }
 :root[data-mode="night"] .world > .pop.more-menu .mm-row[aria-checked="true"] .mm-sw {
   background: var(--leaf);
@@ -8284,6 +8346,7 @@ body.pen-page .dock {
 .world > .pop.more-menu .mm-back {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
   width: 100%;
   min-height: var(--rowh);

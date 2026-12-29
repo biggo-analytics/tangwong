@@ -2487,6 +2487,8 @@ function HouseShell({ view }: { view: HouseView }) {
     const b = button.getBoundingClientRect();
     const host = button.closest('.world')?.getBoundingClientRect();
     popX.value = host?.width ? `${((b.left + b.width / 2 - host.left) / host.width) * 100}%` : null;
+    // a friend's card would lie over the menu on a phone
+    person.value = null;
     pop.value = name;
   };
   const popStyle = { '--anchor': popX.value ?? '50%' };
