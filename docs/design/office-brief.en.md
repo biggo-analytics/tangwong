@@ -67,6 +67,33 @@ If the site does not offer automatic transcription, **อัปเดตขอ�
 
 The [separate interactive pilot](../../apps/web/office-brief-pilot.html) uses fictional data. Open the file directly or visit `/office-brief-pilot.html` in Vite. Its controls do not change house data. Time-based help recommendations and automatic project grouping across whole conversations remain proposals.
 
+## Put the result of a meeting on a task board
+
+Link the meeting room to a board once, and everybody's cards are brought up to date after each meeting. This needs automatic transcription and a board in **งาน** that you are a member of. The design is [ADR 0051](../adr/0051-meeting-to-boards.en.md).
+
+1. In the room, open **สแตนด์อัป** or **งานที่ต้องทำ** and choose **เชื่อมบอร์ด**. Pick the board and what happens after a meeting:
+   - **ลงบอร์ดให้เลย** puts what is clear on the board at once and leaves the rest for you to check. Only an admin of the board can choose it.
+   - **ให้ฉันตรวจก่อน** changes nothing until somebody presses **ลงบอร์ด**.
+2. Talk as usual. Say who does what and by when, what is finished and what is stuck, and call the work what its card is called. During a Daily the open cards of whoever is speaking stand under the clock.
+3. The assistant reads the meeting about a minute after a Daily ends, two minutes after the room becomes empty, or when you press **อัปเดตบอร์ดจากประชุมนี้**. A strip in the room says how far it is. Whoever linked the room and the board's admins who were in the meeting are notified.
+4. Open the list. Every line stands under the person it belongs to and shows the change, such as “กำลังทำ → เสร็จแล้ว”. A line marked **ควรตรวจ** says why. **ดูคำพูด** shows what was said, **แก้ไข** changes the title, person, date, column or card, and the switch leaves a line out. Then press **ลงบอร์ด**.
+5. **เลิกทำ** takes one line back and **เลิกทำทั้งหมด** all of them. What somebody changed on a card afterwards stays.
+
+| Said in the meeting                   | On the board                                       |
+| ------------------------------------- | -------------------------------------------------- |
+| “แพรวทำป้ายจุดให้น้ำนะ ภายในวันศุกร์” “ได้ค่ะ” | A new card for แพรว, due on Friday                 |
+| “หน้าเข้าสู่ระบบแก้เสร็จแล้วครับ”             | The card moves to the done column                  |
+| “สไลด์ทำไปครึ่งนึงแล้ว”                    | The card moves to the doing column, with a comment |
+| “ส่งอีเมลไม่ได้ โดเมนโดนบล็อก”             | The label ติดปัญหา, with a comment                   |
+| “เดี๋ยวบอยช่วยดูให้”                       | บอย is added to the card                           |
+| “ขอเลื่อนโปสเตอร์เป็นวันที่ 12”              | A new due date                                     |
+
+- Questions, ideas and small talk change nothing. Work that nobody took waits under **ยังไม่มีคนทำ**, and **ฉันรับเอง** takes it.
+- The assistant can misunderstand, above all with a shared microphone or when a name is short. The [measured results](../../apps/asr/benchmarks/README.md) come from made-up meetings. Start with **ให้ฉันตรวจก่อน** if a wrong card would do harm.
+- The list and its quotes open only for members of the board who were in that meeting or are in the room. Everybody on the board sees the cards, where **ผู้ช่วยประชุม** writes what was meant, the room, the time and who said it. Choose the board with that in mind.
+- The passages, display names and the titles of this board's cards go to the inference service, which keeps none of them. Lists are deleted after 30 days.
+- When the assistant is not ready, the strip says so and the board stays as it was. It tries again by itself for about 45 minutes, and **ลองใหม่** asks at once.
+
 ## Closing a round and posting to Slack
 
 After a Daily ends, return to the same room, open **สแตนด์อัป** and scroll to the latest card. Use **ดูย้อนหลัง** for earlier rounds. The card shows Bangkok time and the number of timed turns. Skipping every turn gives a count of zero even when people spoke.
@@ -98,7 +125,7 @@ Review and edit before selecting **คัดลอกสรุป**. Only the ho
 
 Both reviews start with saved information and keyword selection. Selecting **ให้ AI ช่วยร่าง** sends substantive transcript clips in batches from that room and time window to the TangWong inference service. The request uses temporary speaker numbers and omits account details and Slack destinations. Spoken words may themselves contain private information.
 
-Pathumma runs on the transcription VM and groups Thai bullet points by microphone owner and task, retaining causes, impact, dependencies and deadlines when stated. The recap covers progress, reported results, open issues, next steps, requests for help and other important points. For example, if someone fixed the search page but still needs a file to test it, check that the recap distinguishes the completed fix from the pending test. A spoken claim never closes a task.
+Pathumma runs on the transcription VM and groups Thai bullet points by microphone owner and task, retaining causes, impact, dependencies and deadlines when stated. The recap covers progress, reported results, open issues, next steps, requests for help and other important points. For example, if someone fixed the search page but still needs a file to test it, check that the recap distinguishes the completed fix from the pending test. In these drafts a spoken claim never closes a task. Only a room [linked to a task board](#put-the-result-of-a-meeting-on-a-task-board) changes cards.
 
 Keyword selection covers the first 3,000 clips. AI can read up to 12,000 clips, skip acknowledgments and adjacent echoes, combine consecutive fragments from the same microphone and process batches of up to 48 passages or 8,000 UTF-16 code units. Check the processed count and partial warning if limits are reached, a batch fails or the 105-second deadline expires. Full input coverage does not guarantee that every task is represented.
 

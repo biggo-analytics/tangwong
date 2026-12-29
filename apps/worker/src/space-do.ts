@@ -323,6 +323,7 @@ import {
   wallsOfRoom,
   workZones,
 } from '@tangwong/protocol';
+import type { MeetPlan, MeetPlanError, MeetPlanInfo, MeetPlanRequest } from '@tangwong/protocol/meet-plan';
 import '@tangwong/protocol/pack-sizes';
 import { activeFestival, type FestivalMode, type FestivalState } from '@tangwong/protocol/festival';
 import type { PlanDecision, SubscriptionRequest } from '@tangwong/protocol/plans';
@@ -379,6 +380,7 @@ import {
 } from './layout-rust';
 import { LeaveForms, type LeaveMsg } from './leave';
 import { lineBotEnabled, linePush, whenText } from './line';
+import { MeetPlans } from './meet-plan';
 import { meetingMembers, workerMeeting } from './meeting-rust';
 import {
   type ClipHeader,
@@ -1032,6 +1034,63 @@ export class SpaceDO extends DurableObject<Env> {
     return this.taskBoards;
   }
 
+  private meetPlans?: MeetPlans;
+
+  /** From a meeting to the task board (ADR 0051): created on first use, talks to this house only through this small host. */
+  private plans(): MeetPlans {
+    if (this.meetPlans) return this.meetPlans;
+    this.meetPlans = new MeetPlans({
+      sql: this.sql,
+      tx: (fn) => this.ctx.storage.transactionSync(fn),
+      now: () => Date.now(),
+      service: () => (speechAvailable(this.env) ? this.env.SPEECH : undefined),
+      boards: () => this.tasks(),
+      people: () =>
+        this.sql.exec<{ uid: string; name: string }>('SELECT uid, name FROM members WHERE banned = 0').toArray(),
+      isRoom: (room) => this.isMeetZone(room),
+      roomName: (room) =>
+        (room !== MEET_ZONE &&
+          this.sql.exec<{ name: string }>('SELECT name FROM rooms WHERE id = ?', Number(room.slice(2))).toArray()[0]
+            ?.name) ||
+        'ห้องประชุม',
+      inRoom: (room) => [
+        ...new Set(
+          this.peers()
+            .filter(({ p }) => p.zone === room)
+            .map(({ p }) => p.uid),
+        ),
+      ],
+      isHere: (room, uid, sid) => this.peers().some(({ p }) => p.sid === sid && p.uid === uid && p.zone === room),
+      turn: () => {
+        if (this.summaryBusy) return null;
+        this.summaryBusy = true;
+        return () => {
+          this.summaryBusy = false;
+        };
+      },
+      later: (work) => this.ctx.waitUntil(work),
+      wake: () => this.scheduleAlarm(),
+      tell: (room, uids) => {
+        const msg = this.zoned({ v: 1, t: 'mt.plan' } as const, room);
+        const to = new Set(uids);
+        for (const { ws, p } of this.peers()) if (to.has(p.uid)) this.send(ws, msg);
+      },
+      push: (uids, plan, text) => this.queuePush(uids, '', this.pushPayload(`tk:plan:${plan}`, text), PUSH_TTL_CHAT_S),
+      moved: () => {
+        this.broadcast({ v: 1, t: 'mt.links.stale' });
+        this.boardsChanged(Date.now());
+      },
+    });
+    return this.meetPlans;
+  }
+
+  /** `POST /api/houses/:id/meet-plan`: the Worker checked the membership and the shape. */
+  async meetPlan(uid: string, request: MeetPlanRequest): Promise<MeetPlanInfo | MeetPlan | MeetPlanError> {
+    const row = this.memberRow(uid);
+    if (!row || row.banned) return 'not_allowed';
+    return this.plans().handle(uid, request);
+  }
+
   private leaveForms?: LeaveForms;
 
   /** The leave requests (ADR 0043): created on first use, talks to this house only through this small host. */
@@ -1674,6 +1733,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.clearJournal(target);
     this.eraseActivities(target);
     this.tasks().leave(target, victim.name);
+    this.plans().gone(target);
     this.leave().gone(target);
     if (this.ctx.storage.transactionSync(() => releaseWork(this.sql, target)))
       this.broadcast({ v: 1, t: 'work.changed' });
@@ -1719,6 +1779,7 @@ export class SpaceDO extends DurableObject<Env> {
       ws.serializeAttachment(p);
     }
     this.tasks().erase(uid);
+    this.plans().forget(uid);
     this.leave().gone(uid);
     this.revokeTeamAccess(uid, true);
     this.dropDeskNotes('uid = ?', uid);
@@ -3612,6 +3673,7 @@ export class SpaceDO extends DurableObject<Env> {
       this.sql.exec('DELETE FROM gh_feed_pref WHERE zone = ?', zone);
       this.setKv(`feed:${zone}`, null);
       this.sql.exec('DELETE FROM meeting_speech WHERE room = ?', zone);
+      this.plans().dropRoom(zone);
       this.sql.exec('DELETE FROM meet_strokes WHERE room = ?', zone);
       this.setKv(this.meetKey('meet', zone), null);
       this.setKv(this.meetKey('meetpass', zone), null);
@@ -5988,6 +6050,8 @@ export class SpaceDO extends DurableObject<Env> {
       .one().at;
     if (pending !== null) times.push(Math.max(now + 1000, pending + 86_400_000));
     for (const at of [this.kv('tk:wake'), this.kv('tk:look')]) if (at) times.push(Math.max(now + 1, Number(at)));
+    const planAt = this.plans().deadline();
+    if (planAt !== null) times.push(Math.max(now + 1, planAt));
     const dg = dgDeadline(this.dg());
     if (dg !== null) times.push(dg);
     const call = this.sql.exec<{ at: number | null }>('SELECT MIN(at) AS at FROM calls').one().at;
@@ -6043,14 +6107,17 @@ export class SpaceDO extends DurableObject<Env> {
     const house = this.house();
     const room = /^(?:r|g):(\d{1,9})$/.exec(key);
     const note = /^n:(\d{1,12})$/.exec(key);
+    const plan = /^tk:plan:(\d{1,12})$/.exec(key);
     return {
       v: 1,
       title: house?.name ?? 'ตั้งวง',
       body,
       tag: `${house?.id ?? ''}:${key}`,
       // a room message opens the app on that room's chat (?ch=), anything else on the house
-      // a comment on a note opens the board at that note (?note=)
-      url: house ? `/h/${house.id}${room ? `?ch=${room[1]}` : note ? `?note=${note[1]}` : ''}` : '/',
+      // a comment on a note opens the board at that note (?note=), what a meeting brought opens that plan (?plan=)
+      url: house
+        ? `/h/${house.id}${room ? `?ch=${room[1]}` : note ? `?note=${note[1]}` : plan ? `?plan=${plan[1]}` : ''}`
+        : '/',
     };
   }
 
@@ -6664,6 +6731,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.expireWorkDue(now);
     this.setKv('tk:look', null);
     this.tasks().scanDue();
+    this.plans().tick(now);
     this.tasks().sweepFiles();
     await this.drainTaskFiles();
     await this.drainPurge();
@@ -7811,6 +7879,8 @@ export class SpaceDO extends DurableObject<Env> {
       this.publishMeet(zone, r.state);
       // a new daily standup time moves the push alarm
       if (action.t === 'config') this.scheduleAlarm();
+      // a round that ran to its end: what was said becomes changes on the linked board (ADR 0051)
+      if (s.standup && !r.state.standup) this.plans().roundEnded(zone);
     }
     return null;
   }
@@ -7820,6 +7890,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (this.peers().some(({ ws, p }) => ws !== except && p.uid === uid && p.zone === zone)) return;
     this.meetAct({ t: 'away', uid }, { inRoom: false, staff: false }, zone);
     this.meetLock(zone, except);
+    this.plans().left(zone, uid, !this.peers().some(({ ws, p }) => ws !== except && p.zone === zone));
   }
 
   // ---------- the meeting room's lock: knock, and someone inside lets you in ----------

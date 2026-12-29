@@ -1,5 +1,18 @@
 [
   {
+    "id": "meeting-to-boards",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "จบประชุมแล้วงานขึ้นบอร์ดให้เอง",
+      "เชื่อมห้องประชุมกับบอร์ดงาน ผู้ช่วยจะฟังจากบทถอดเสียงแล้วสร้างการ์ดให้คนที่รับงาน ย้ายงานที่เสร็จหรือคืบหน้า จดปัญหาและคนที่มาช่วย เรื่องที่ไม่ชัดรอให้คุณตรวจก่อน และเลิกทำได้ทุกรายการ"
+    ],
+    "en": [
+      "Meetings turn into cards by themselves",
+      "Link a meeting room to a task board. The assistant reads the transcript, makes cards for whoever took the work, moves what is done or in progress, and notes problems and helpers. Unclear items wait for you, and every change can be undone."
+    ]
+  },
+  {
     "id": "board-card-link-opens",
     "day": null,
     "kind": "fixed",

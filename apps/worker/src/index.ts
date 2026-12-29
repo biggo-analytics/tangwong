@@ -23,6 +23,7 @@ import {
   VIDEO_ID,
 } from '@tangwong/protocol';
 import { FESTIVAL_IDS } from '@tangwong/protocol/festival';
+import { MeetPlanSchema } from '@tangwong/protocol/meet-plan';
 import { type Context, Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { HTTPException } from 'hono/http-exception';
@@ -633,6 +634,17 @@ app.post('/api/houses/:id/standup-review', async (c) => {
   const result = await space(c, id).reviewStandup(s.uid, request);
   if (result === 'not_allowed') throw fail(403, result);
   if (result === 'standup_changed') throw fail(409, result);
+  return c.json(result);
+});
+
+/** Meeting rooms linked to a task board, and the plans made from what was said there (ADR 0051). */
+app.post('/api/houses/:id/meet-plan', async (c) => {
+  const { s, id } = await member(c);
+  const request = await body(c, MeetPlanSchema);
+  // looking is asked after every change of the room's plans, so it does not use up what a person may do
+  await limit(c, request.action === 'info' || request.action === 'get' ? 'meet-plan-read' : 'meet-plan');
+  const result = await space(c, id).meetPlan(s.uid, request);
+  if (typeof result === 'string') throw fail(/^not_/.test(result) ? 403 : 409, result);
   return c.json(result);
 });
 

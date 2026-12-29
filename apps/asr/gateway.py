@@ -10,6 +10,7 @@ from pathlib import Path
 from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
 
 from summary import (
+    META,
     apply_spelling,
     candidates,
     evidence,
@@ -22,6 +23,7 @@ from summary import (
     verified,
     verify_body,
 )
+from tasks import ORDERS, board, check_body, checked, tasks, tasks_body
 
 BASE = "/internal/tangwong/v1"
 ASR = "http://127.0.0.1:8775"
@@ -29,6 +31,9 @@ LLM = "http://127.0.0.1:4000/v1/chat/completions"
 MAX = 320000
 JSON_LIMIT = 96000
 CAP = {"transcribe": 32, "summarize": 2, "stream": 8}
+# Seconds for all model calls of one request. Nobody waits in front of a board update, and its answer is longer.
+RECAP_BUDGET = 32
+TASKS_BUDGET = 52
 
 
 def response(status, body=None):
@@ -93,12 +98,17 @@ class Gateway:
             if summary:
                 try:
                     payload = json.loads(data)
-                    drafting = (
-                        isinstance(payload, dict) and payload.get("format") == "recap"
-                    )
+                    style = payload.get("format") if isinstance(payload, dict) else None
+                    drafting = style in ("recap", "tasks")
                     if drafting:
                         del payload["format"]
-                    items = passages(payload) if drafting else candidates(payload)
+                    if style == "tasks":
+                        people, cards = board(payload)
+                        del payload["people"], payload["cards"]
+                    unsafe = ORDERS if style == "tasks" else META
+                    items = passages(payload, unsafe) if drafting else candidates(payload)
+                    if style == "tasks" and any(speaker not in people for _, speaker, _ in items):
+                        raise ValueError("Unknown speaker")
                 except (ValueError, RecursionError):
                     return response(400)
                 if drafting:
@@ -110,12 +120,12 @@ class Gateway:
                     ]
                     if not items:
                         return response(
-                            200, {"recap": [], "partial": True, "skipped": skipped}
+                            200, {style: [], "partial": True, "skipped": skipped}
                         )
                 elif not items:
                     return response(200, {"points": []})
                 # Share a single time budget across the whole preview batch.
-                async with asyncio.timeout(32):
+                async with asyncio.timeout(TASKS_BUDGET if style == "tasks" else RECAP_BUDGET):
                     if not drafting:
                         return response(
                             200,
@@ -126,12 +136,22 @@ class Gateway:
                     if choices:
                         picked = await self.complete(spelling_body(items, choices))
                         items, edits = apply_spelling(items, choices, picked)
-                    result = await self.complete(recap_body(items))
-                    draft = recap(items, result, len(items) < len(payload["clips"]))
-                    if draft["recap"]:
-                        draft = verified(
-                            draft, await self.complete(verify_body(items, draft))
-                        )
+                    short = len(items) < len(payload["clips"])
+                    if style == "tasks":
+                        result = await self.complete(tasks_body(items, people, cards))
+                        draft = tasks(items, people, cards, result, short)
+                        if draft["tasks"]:
+                            draft = checked(
+                                draft,
+                                await self.complete(check_body(items, people, cards, draft)),
+                            )
+                    else:
+                        result = await self.complete(recap_body(items))
+                        draft = recap(items, result, short)
+                        if draft["recap"]:
+                            draft = verified(
+                                draft, await self.complete(verify_body(items, draft))
+                            )
                     if skipped:
                         draft["skipped"] = skipped
                     if edits:
@@ -176,7 +196,7 @@ class Gateway:
             json=body,
             headers=self.summary_headers,
             allow_redirects=False,
-            timeout=ClientTimeout(total=31, ceil_threshold=60),
+            timeout=ClientTimeout(total=TASKS_BUDGET, ceil_threshold=60),
         ) as upstream:
             if upstream.status == 429:
                 raise web.HTTPTooManyRequests()
@@ -266,6 +286,6 @@ if __name__ == "__main__":
         host="127.0.0.1",
         port=8776,
         access_log=None,
-        shutdown_timeout=34,
+        shutdown_timeout=TASKS_BUDGET + 2,
         print=None,
     )

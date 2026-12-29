@@ -531,6 +531,9 @@ export class HouseSession {
   readonly meetTargets = signal<MeetTarget[] | null>(null);
   readonly meetLinks = signal<{ zone: string; links: MeetLink[] } | null>(null);
   readonly meetStale = signal(0);
+  /** The room whose plans for the task board changed last (counted, so the same room twice is seen), and the open one. */
+  readonly meetPlanned = signal<{ zone: string; n: number } | null>(null);
+  readonly openPlan = signal<number | null>(null);
   /** One meeting room's state: the built-in room ("meet") or a built one. */
   viewOf(zone: string): MeetView | null {
     if (zone === MEET_ZONE) return this.meet.value;
@@ -2109,6 +2112,9 @@ export class HouseSession {
         return;
       case 'mt.links.stale':
         this.meetStale.value++;
+        return;
+      case 'mt.plan':
+        this.meetPlanned.value = { zone: m.zone ?? MEET_ZONE, n: (this.meetPlanned.peek()?.n ?? 0) + 1 };
         return;
       case 'mt.stroke':
         if (!this.forMyMeeting(m.zone)) return;
