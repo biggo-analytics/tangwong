@@ -30,6 +30,7 @@ TangWong is a web app that deploys continuously from `main`, so it has no versio
 
 - Batch SFU track matching, standup cutoffs, meeting lock checks, media accounting, land reclamation, scheduling polls and deep chat pages with Rust. Recheck the exact speaker connection after transcription.
 - Process shared-screen strokes, meeting summaries, room contents, game decisions, active connections, monitor history and project updates in batches with Rust. Keep legacy message formats and per-viewer privacy.
+- Redraw the 3D office with per-pixel light: a warm sun with soft shadows, light from the sky that fades in corners, lamps and lit screens at night, and floors, walls and fabrics whose texture is computed in the shader. Furniture takes its shape and colours from the pixel pictures, and people have natural proportions. Slower graphics cards get a lighter picture automatically, and nothing is drawn while nothing moves.
 
 - Extend the Worker’s Rust calculations to standups, office bookings, layout edits, furniture, game rules and monitor totals. Share poll counts within a broadcast and keep selections private. Convert microphone samples in the isolated speech container with a separate Rust module.
 

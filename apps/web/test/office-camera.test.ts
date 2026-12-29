@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OfficeCamera, pickOffice } from '../src/world/office-camera';
+import { OfficeCamera, type PickBox, pickOffice } from '../src/world/office-camera';
 
 describe('Office camera', () => {
   it('picks the desk rather than the floor behind it, from every direction', () => {
@@ -18,6 +18,19 @@ describe('Office camera', () => {
       ).toBe(2);
       expect(pickOffice(frame, floor, [{ id: 4, min: [900, 900, 0], max: [999, 999, 100] }])).toBeNull();
     }
+  });
+  it('picks a board where its wall holds it, and not at all once that wall is down', () => {
+    const frame = new OfficeCamera().frame(36, 50, 1280, 720);
+    const boxes: PickBox[] = [{ id: 1, min: [20, 49, 14], max: [52, 51, 30], wall: 7 }];
+    const click = (z: number, down?: number) => {
+      const at = frame.project(36, 50, z)!;
+      const sinks = down === undefined ? undefined : Object.assign(new Float32Array(13), { 7: down });
+      return pickOffice(frame, frame.floor(at.x, at.y)!, boxes, sinks);
+    };
+    expect([click(22), click(22, 0)]).toEqual([1, 1]);
+    // halfway down it is found where it shows now
+    expect([click(26, 12), click(8, 12)]).toEqual([null, 1]);
+    expect([click(22, 40), click(4, 40)]).toEqual([null, null]);
   });
   it('picks the same map point as the GPU after a turn, pan, tilt or zoom', () => {
     for (const yaw of [0, Math.PI / 2, Math.PI, -1.245]) {
@@ -77,4 +90,51 @@ it('culls distant silhouettes without dropping a visible foot, head, ring or sho
             }
           }
       }
+});
+
+describe('turning with the buttons', () => {
+  it('jumps when motion is reduced, and glides otherwise', () => {
+    const cam = new OfficeCamera();
+    const from = cam.yaw;
+    cam.turn(0.5);
+    expect(cam.yaw).toBeCloseTo(from + 0.5);
+    cam.turn(0.5, 1000, true);
+    expect(cam.yaw).toBeCloseTo(from + 0.5);
+    cam.step(1130);
+    const half = cam.yaw;
+    expect(half).toBeGreaterThan(from + 0.7);
+    expect(half).toBeLessThan(from + 1);
+    cam.step(1400);
+    expect(cam.yaw).toBeCloseTo(from + 1);
+    // it has arrived, so nothing moves on its own any more
+    cam.step(5000);
+    expect(cam.yaw).toBeCloseTo(from + 1);
+  });
+  it('adds a second press to a turn that is still going, and lets go when someone drags', () => {
+    const cam = new OfficeCamera();
+    const from = cam.yaw;
+    cam.turn(0.5, 1000, true);
+    cam.step(1100);
+    cam.turn(0.5, 1100, true);
+    cam.step(1400);
+    expect(cam.yaw).toBeCloseTo(from + 1);
+    cam.turn(0.5, 2000, true);
+    cam.step(2050);
+    cam.rotate(10, 0);
+    const held = cam.yaw;
+    cam.step(2300);
+    expect(cam.yaw).toBe(held);
+  });
+});
+
+it('shows more to the sides in a narrow window, so a phone sees the room and not one desk', () => {
+  const wide = (w: number, h: number) => {
+    const frame = new OfficeCamera().frame(0, 0, w, h);
+    const [a, b] = [frame.floor(0, h / 2)!, frame.floor(w, h / 2)!];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  expect(wide(390, 844)).toBeGreaterThan(220);
+  // a normal window is as before: its height alone sets the scale
+  const frame = new OfficeCamera().frame(0, 0, 1280, 720);
+  expect(1 / frame.pixel).toBeCloseTo((2.75 * 720) / 2);
 });

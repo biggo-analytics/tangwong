@@ -75,6 +75,19 @@
     ]
   },
   {
+    "id": "office-3d-lifelike",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ออฟฟิศ 3D สวยและสมจริงขึ้น",
+      "มีแดดกับเงานุ่ม แสงโคมไฟและจอตอนกลางคืน พื้น ผนัง และผ้ามีพื้นผิว เฟอร์นิเจอร์กับต้นไม้มีรูปทรงจริงขึ้น คนมีสัดส่วนเป็นธรรมชาติและยังหน้าตาเหมือนตัวละครของคุณ เครื่องที่ช้ากว่าจะลดรายละเอียดให้เอง"
+    ],
+    "en": [
+      "The 3D office looks more lifelike",
+      "Sunlight with soft shadows, lamps and glowing screens at night, textured floors, walls and fabrics, fuller furniture and trees, and people with natural proportions who still look like your character. Slower devices get a lighter picture on their own."
+    ]
+  },
+  {
     "id": "board-drag-by-finger-and-keys",
     "day": null,
     "kind": "improved",
