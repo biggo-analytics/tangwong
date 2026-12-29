@@ -335,7 +335,7 @@ it('discards pending points on revoked drawing permission, then starts a fresh s
 it('sends coalesced pointer updates at intervals and stops sending after a clear or cancellation', async () => {
   vi.useFakeTimers();
   const { point, send } = await remoteShare();
-  await click(button('ปากกาจาง'));
+  await click(button('เส้นชั่วคราว'));
   await click(named('สี 3'));
   point('pointerdown', 0, 0);
   for (const x of [80, 80, 300]) point('pointermove', x, 0);
@@ -348,7 +348,7 @@ it('sends coalesced pointer updates at intervals and stops sending after a clear
   expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ end: true, c: [7500, 0] }));
   point('pointerdown', 20, 30);
   point('pointermove', 40, 50);
-  await click(named('ลบเส้นที่ฉันวาด'));
+  await click(button('ลบทั้งหมด'));
   await act(() => {
     vi.advanceTimersByTime(100);
   });
@@ -377,7 +377,7 @@ it('shows remote annotations only on the intended screen and never draws ink alr
 it('sends a line that stays, keeps it on the picture, and erases it on request', async () => {
   vi.useFakeTimers();
   const { canvas, point, send } = await remoteShare();
-  await click(button('ปากกาค้าง'));
+  await click(button('เส้นถาวร'));
   point('pointerdown', 0, 0);
   point('pointermove', 80, 0);
   point('pointerup', 80, 0);
@@ -388,7 +388,7 @@ it('sends a line that stays, keeps it on the picture, and erases it on request',
     vi.advanceTimersByTime(60_000);
   });
   expect(canvas.dataset.strokes).toBe('2');
-  await click(named('ลบเส้นที่ฉันวาด'));
+  await click(button('ลบทั้งหมด'));
   // only my own line goes
   expect(canvas.dataset.strokes).toBe('1');
   expect(send).toHaveBeenLastCalledWith({ t: 'pen.clear', at: 2 });
@@ -429,8 +429,7 @@ it('drops other people’s lines that stay when drawing is closed, and keeps the
   });
   expect(canvas.dataset.strokes).toBe('1');
   // taking my own ink back stays possible
-  expect(named('ลบเส้นที่ฉันวาด').disabled).toBe(false);
-  expect(button('ลบเส้นทั้งหมด')).toBeUndefined();
+  expect(button('ลบทั้งหมด').disabled).toBe(false);
 });
 
 it('lets the person sharing erase everyone’s lines', async () => {
@@ -440,7 +439,41 @@ it('lets the person sharing erase everyone’s lines', async () => {
   await act(() => render(h(ScreenStage, { house, mesh, media, near: [], coveredByOverlay: false }), root));
   await act(() => vi.dynamicImportSettled());
   const send = vi.spyOn(house, 'send');
-  await click(button('ลบเส้นทั้งหมด'));
+  await click(button('ลบทั้งหมด'));
   expect(send).toHaveBeenCalledWith({ t: 'pen.clear', at: 1, all: true });
   expect(root.querySelector('canvas')!.dataset.strokes).toBe('0');
+});
+
+it('erases only what the eraser is dragged over, and only my own lines on someone else’s share', async () => {
+  vi.useFakeTimers();
+  const { canvas, point, send } = await remoteShare((h) => {
+    // a long line of mine and one of another viewer's, across the same spot
+    h.penKept.set(2, [
+      { sid: 1, id: 1, c: [1000, 5000, 9000, 5000], ended: true, stay: true },
+      { sid: 3, id: 1, c: [1000, 5000, 9000, 5000], ended: true, stay: true },
+    ]);
+  });
+  await click(button('ยางลบ'));
+  await act(() => {
+    point('pointerdown', 200, 0);
+    point('pointermove', 200, 225);
+    point('pointerup', 200, 225);
+  });
+  // mine is now two pieces, theirs is whole
+  expect(canvas.dataset.strokes).toBe('3');
+  expect(send).toHaveBeenLastCalledWith(
+    expect.objectContaining({ t: 'pen.erase', at: 2, c: [5000, 0, 5000, 0, 5000, 10000] }),
+  );
+});
+
+it('applies another person’s eraser, the sharer’s to everyone', async () => {
+  const { canvas } = await remoteShare((h) => {
+    h.penKept.set(2, [{ sid: 3, id: 1, c: [1000, 5000, 9000, 5000], ended: true, stay: true }]);
+  });
+  const notify = [...house.penSubs][0]!;
+  const rub = (sid: number) => ({ kind: 'erase' as const, sid, at: 2, c: [5000, 0, 5000, 10000], rx: 300, ry: 500 });
+  await act(() => notify(rub(4)));
+  expect(canvas.dataset.strokes).toBe('1');
+  await act(() => notify(rub(2)));
+  expect(canvas.dataset.strokes).toBe('2');
 });

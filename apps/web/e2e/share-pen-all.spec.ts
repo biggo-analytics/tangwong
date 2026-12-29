@@ -128,7 +128,7 @@ for (const asTab of [false, true]) {
       await expect
         .poll(() => b.evaluate(() => document.querySelector('.pip .shv-ink')?.getAttribute('data-pen')))
         .toBe('off');
-      await a.getByRole('button', { name: 'ปากกาจาง' }).click();
+      await a.getByRole('button', { name: 'เส้นชั่วคราว' }).click();
       // draw over the middle of the page (far from the small picture)
       await dragIn(a, { x: vp.width * 0.4, y: vp.height * 0.2, width: vp.width * 0.5, height: vp.height * 0.4 });
       await expect(inkA).toHaveAttribute('data-strokes', '1');

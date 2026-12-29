@@ -44,7 +44,7 @@ import type { Look, SignInProvider } from './look';
 import type { MapVersion } from './map';
 import type { Dir } from './move';
 import { MUSIC_ADD_MANY_MAX, MUSIC_CHANNEL_MAX, MUSIC_TITLE_MAX, type MusicView, VIDEO_ID } from './music';
-import { PEN_MAX, PEN_MAX_COORDS } from './pen';
+import { PEN_ERASE_MAX, PEN_MAX, PEN_MAX_COORDS } from './pen';
 import { PREFAB_ID } from './prefab';
 import type { RoleDef } from './roles';
 import { type SfuMessage, SfuRequest } from './sfu';
@@ -911,6 +911,23 @@ export const SpaceClientSchema = v.variant('t', [
   }),
   /** Remove my drawings over the share of `at`; with `all`, everyone's (only the sharer may). */
   v.object({ v: V, t: v.literal('pen.clear'), at: sid, all: v.optional(v.boolean()) }),
+  /**
+   * The eraser: cut what lies under this path (x,y pairs; rx, ry: half its size) out of the strokes over the share of
+   * `at`. The person sharing erases anyone's, everyone else only their own (clients tell by the sid the house adds).
+   */
+  v.object({
+    v: V,
+    t: v.literal('pen.erase'),
+    at: sid,
+    c: v.pipe(
+      v.array(intIn(0, PEN_MAX)),
+      v.minLength(2),
+      v.maxLength(PEN_MAX_COORDS),
+      v.check((a) => a.length % 2 === 0, 'x,y pairs'),
+    ),
+    rx: intIn(1, PEN_ERASE_MAX),
+    ry: intIn(1, PEN_ERASE_MAX),
+  }),
   /** The sharer lets other people draw on their share (default) or not. */
   v.object({
     v: V,
@@ -1773,6 +1790,7 @@ export type SpaceServerMsg =
       col?: number;
     }
   | { v: 1; t: 'pen.clear'; sid: number; at: number; all?: boolean }
+  | { v: 1; t: 'pen.erase'; sid: number; at: number; c: number[]; rx: number; ry: number }
   /** Whether the sharer `sid` lets others draw. */
   | { v: 1; t: 'pen.cfg'; sid: number; open: boolean; full?: boolean }
   /** `sid` turned fight mode on (with their power) or off (`fighter` left out). Sent to everyone, also to `sid`. */

@@ -706,6 +706,12 @@ describe('HouseSession: pens, whiteboard and talk', () => {
     expect(kept(3)).toEqual([4]);
     ws.receive({ v: 1, t: 'leave', sid: 4 });
     expect(kept(3)).toEqual([]);
+    // an eraser path cuts its drawer's own lines; the sharer's cuts anyone's
+    stay(2, 9, 1);
+    ws.receive({ v: 1, t: 'pen.erase', sid: 4, at: 9, c: [1, 2], rx: 5, ry: 5 });
+    expect(kept(9)).toEqual([2]);
+    ws.receive({ v: 1, t: 'pen.erase', sid: 9, at: 9, c: [1, 2], rx: 5, ry: 5 });
+    expect(kept(9)).toEqual([]);
     // only the person sharing can erase everyone's
     stay(2, 3, 4);
     stay(3, 3, 1);

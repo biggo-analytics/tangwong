@@ -10102,19 +10102,22 @@ export class SpaceDO extends DurableObject<Env> {
 
   private readonly audiencePlan = new Uint8Array(MAX_PEERS);
 
-  /** What each person may still send as lines that stay, by uid (the house stores no ink; this bounds what it relays). */
+  /**
+   * What each person may still send as lines that stay (by uid) and as eraser paths (`erase:` uid). The house stores no
+   * ink; this bounds what it relays.
+   */
   private readonly stayBudget = new Map<string, { left: number; at: number }>();
 
-  private spendStay(uid: string, points: number, now: number) {
+  private spendStay(key: string, points: number, now: number) {
     const full = (b: { left: number; at: number }) =>
       Math.min(PEN_STAY_POINTS, b.left + ((now - b.at) / 1000) * STAY_REFILL);
     // forget those who are full again, so the map does not grow with everyone who ever drew
     if (this.stayBudget.size >= MAX_PEERS)
       for (const [id, b] of this.stayBudget) if (full(b) >= PEN_STAY_POINTS) this.stayBudget.delete(id);
-    const b = this.stayBudget.get(uid);
+    const b = this.stayBudget.get(key);
     const left = b ? full(b) : PEN_STAY_POINTS;
     if (left < points) return false;
-    this.stayBudget.set(uid, { left: left - points, at: now });
+    this.stayBudget.set(key, { left: left - points, at: now });
     return true;
   }
 
@@ -10203,7 +10206,11 @@ export class SpaceDO extends DurableObject<Env> {
     }
     // WebRTC signalling and pen batches (~30 a second while someone draws) have a limit of their own, so they never eat
     // into what chat, state and layout messages may send
-    const isRtc = message.startsWith('{"v":1,"t":"rtc"') || message.startsWith('{"v":1,"t":"pen",');
+    const isRtc =
+      message.startsWith('{"v":1,"t":"rtc"') ||
+      message.startsWith('{"v":1,"t":"pen",') ||
+      // the eraser is dragged, so it sends as often as the pen
+      message.startsWith('{"v":1,"t":"pen.erase",');
     const signal = message.startsWith('{"v":1,"t":"rtc"');
     if (!this.acceptMessage(ws, me, isRtc, now, signal))
       return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
@@ -10215,7 +10222,7 @@ export class SpaceDO extends DurableObject<Env> {
     // the bucket was picked from the text before parsing: a message that only looks like signalling or pen there
     // (a repeated "t" key parses to its last value) must not escape the general limit
     // (the larger signalling budget is for a message that really is signalling, so "pen" does not pass from there)
-    if (isRtc && (signal ? !m.t.startsWith('rtc') : m.t !== 'pen' && !m.t.startsWith('rtc')))
+    if (isRtc && (signal ? !m.t.startsWith('rtc') : m.t !== 'pen' && m.t !== 'pen.erase' && !m.t.startsWith('rtc')))
       return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
     if (bigSfu && m.t !== 'sfu') return this.send(ws, { v: 1, t: 'error', code: 'bad_message' });
     if (m.t === 'sfu') return this.sfu.handle(ws, m);
@@ -10803,6 +10810,19 @@ export class SpaceDO extends DurableObject<Env> {
         // taking my own ink back is always allowed; everyone's, only by the person sharing
         if (m.all && me.sid !== sharer.sid) return;
         const text = JSON.stringify({ v: 1, t: 'pen.clear', sid: me.sid, at: m.at, ...(m.all ? { all: true } : {}) });
+        const audience = planAudience(sharer, everyone, this.audiencePlan, me.sid);
+        for (let i = 0; i < everyone.length; i++) if (audience[i]) this.sendRaw(everyone[i]!.ws, text);
+        return;
+      }
+      case 'pen.erase': {
+        const everyone = this.peers();
+        const sharer = everyone.find(({ p }) => p.sid === m.at)?.p;
+        // like a clear, taking ink back needs no permission: clients let only the sharer's path touch other people's
+        if (!sharer?.share) return;
+        if (!this.spendStay(`erase:${me.uid}`, m.c.length / 2, Date.now()))
+          return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
+        const { at, c, rx, ry } = m;
+        const text = JSON.stringify({ v: 1, t: 'pen.erase', sid: me.sid, at, c, rx, ry });
         const audience = planAudience(sharer, everyone, this.audiencePlan, me.sid);
         for (let i = 0; i < everyone.length; i++) if (audience[i]) this.sendRaw(everyone[i]!.ws, text);
         return;

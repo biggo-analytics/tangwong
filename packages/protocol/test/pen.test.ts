@@ -46,6 +46,15 @@ describe('binary pen frames', () => {
     expect(clear({})).toMatchObject({ ok: true });
   });
 
+  it('bounds an eraser path and its size', () => {
+    const rub = (o: object) =>
+      parseMessage(SpaceClientSchema, JSON.stringify({ v: 1, t: 'pen.erase', at: 2, c: [1, 2], rx: 10, ry: 10, ...o }));
+    expect(rub({}).ok).toBe(true);
+    expect(rub({ rx: 0 }).ok).toBe(false);
+    expect(rub({ ry: 1001 }).ok).toBe(false);
+    expect(rub({ c: Array.from({ length: PEN_MAX_COORDS + 2 }, () => 1) }).ok).toBe(false);
+  });
+
   it('carries a full batch (PEN_MAX_COORDS numbers) and refuses a longer one on decode', () => {
     const c = Array.from({ length: PEN_MAX_COORDS }, (_, i) => i * 100);
     expect(decodePen(encodePen({ at: 1, id: 1, c }))?.c).toEqual(c);

@@ -37,9 +37,9 @@ test('dock share in the yard: the sharer has a preview with the pen; a viewer dr
   await expect(penB).toBeEnabled();
   await penB.click();
   await expect(penB).toHaveAttribute('aria-pressed', 'true');
-  await expect(pipB.getByRole('button', { name: 'ปากกาจาง' })).toBeVisible();
+  await expect(pipB.getByRole('button', { name: 'เส้นชั่วคราว' })).toBeVisible();
   await pipB.getByRole('button', { name: 'สี 4' }).click();
-  await pipB.getByRole('button', { name: 'ปากกาจาง' }).click(); // stays ~5 s
+  await pipB.getByRole('button', { name: 'เส้นชั่วคราว' }).click(); // fades after ~10 s
   await drag(b, inkB);
   await expect(inkB).toHaveAttribute('data-strokes', '1');
   await expect(inkA).toHaveAttribute('data-seen', '1');
@@ -58,7 +58,7 @@ test('dock share in the yard: the sharer has a preview with the pen; a viewer dr
 
   // the sharer's own preview has the pen, colours, clear and the "let others draw" switch
   await expect(pipA.getByRole('button', { name: 'วาดบนจอ' })).toBeVisible();
-  await expect(pipA.getByRole('button', { name: 'ลบเส้นที่ฉันวาด' })).toBeVisible();
+  await expect(pipA.getByRole('button', { name: 'ลบทั้งหมด' })).toBeVisible();
   await pipA.getByLabel('ให้คนอื่นวาดได้').uncheck();
   await expect(pipB.getByRole('button', { name: 'วาดบนจอ' })).toBeDisabled();
   await pipA.getByLabel('ให้คนอื่นวาดได้').check();

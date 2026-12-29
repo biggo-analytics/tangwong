@@ -58,14 +58,14 @@ test('everyone can draw on a shared screen in the meeting room; strokes fade or 
   await expect(inkA).toHaveAttribute('data-strokes', '0', { timeout: 12_000 });
   await expect(inkB).toHaveAttribute('data-strokes', '0');
 
-  // A draws too, and B's "clear" only removes B's own ink
+  // A draws too, and B's "ลบทั้งหมด" only removes B's own ink
   const penA = roomA.getByRole('button', { name: 'วาดบนจอ' });
   await penA.click();
   await drag(a, inkA);
   await expect(inkB).toHaveAttribute('data-seen', '1');
   await drag(b, inkB);
   await expect(inkA).toHaveAttribute('data-seen', '2');
-  await roomB.getByRole('button', { name: 'ลบเส้นที่ฉันวาด' }).click();
+  await roomB.getByRole('button', { name: 'ลบทั้งหมด' }).click();
   // B's own stroke goes at once on both screens; A's may still be glowing (laser ink fades by itself)
   await expect.poll(() => attr(inkB, 'data-strokes')).toBeLessThanOrEqual(1);
   await expect.poll(() => attr(inkA, 'data-strokes')).toBeLessThanOrEqual(1);
@@ -92,13 +92,22 @@ test('everyone can draw on a shared screen in the meeting room; strokes fade or 
   await expect(inkA).toHaveAttribute('data-strokes', '1');
 
   // a line that stays is still there long after laser ink is gone, on both screens, until its drawer erases it
-  await roomA.getByRole('button', { name: 'ปากกาค้าง' }).click();
+  await roomA.getByRole('button', { name: 'เส้นถาวร' }).click();
   await drag(a, inkA);
   await expect(inkB).toHaveAttribute('data-strokes', '1');
   await a.waitForTimeout(12_000);
   await expect(inkA).toHaveAttribute('data-strokes', '1');
   await expect(inkB).toHaveAttribute('data-strokes', '1');
-  await roomA.getByRole('button', { name: 'ลบเส้นที่ฉันวาด' }).click();
+  // the eraser, dragged across the middle of the line, leaves two pieces on both screens
+  await roomA.getByRole('button', { name: 'ยางลบ' }).click();
+  const box = (await inkA.boundingBox())!;
+  await a.mouse.move(box.x + box.width * 0.48, box.y + box.height * 0.2);
+  await a.mouse.down();
+  await a.mouse.move(box.x + box.width * 0.48, box.y + box.height * 0.7, { steps: 10 });
+  await a.mouse.up();
+  await expect(inkA).toHaveAttribute('data-strokes', '2');
+  await expect(inkB).toHaveAttribute('data-strokes', '2');
+  await roomA.getByRole('button', { name: 'ลบทั้งหมด' }).click();
   await expect(inkA).toHaveAttribute('data-strokes', '0');
   await expect(inkB).toHaveAttribute('data-strokes', '0');
 

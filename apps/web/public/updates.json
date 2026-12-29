@@ -4,23 +4,20 @@
     "day": null,
     "kind": "improved",
     "th": [
-      "เส้นบนจอที่แชร์เลือกได้ว่าจะจางเองหรือค้างไว้",
-      "เลเซอร์หายเกือบทันที ปากกาจางหายเองใน 10 วินาที ปากกาค้างอยู่จนกดลบเส้น ลบได้เฉพาะเส้นของตัวเอง"
+      "วาดบนจอที่แชร์: เส้นชั่วคราว เส้นถาวร และยางลบ",
+      "เลเซอร์หายเกือบทันที เส้นชั่วคราวหายเองใน 10 วิ เส้นถาวรอยู่จนกว่าจะลบ ยางลบลบเฉพาะส่วนที่ลากผ่าน ปุ่มลบทั้งหมดลบเส้นของตัวเอง ส่วนคนแชร์ลบได้ทุกคน"
     ],
     "en": [
-      "Ink on a shared screen can fade or stay",
-      "Laser vanishes almost at once, the fading pen lasts about 10 seconds, and the permanent pen stays until you erase your own lines."
+      "Screen-share drawing: fading lines, permanent lines and an eraser",
+      "Laser vanishes almost at once, temporary lines last 10 seconds, permanent lines stay. The eraser removes only what you drag over. Clear all removes your lines, or everyone's if you are the one sharing."
     ]
   },
   {
     "id": "locate-me-ring",
     "day": null,
-    "kind": "fixed",
-    "th": ["ปุ่มกลับมาที่ตัวฉันบนแผนที่เห็นผลทุกครั้ง", "มีวงแหวนบอกตำแหน่งของคุณ แม้กล้องอยู่ตรงนั้นแล้ว"],
-    "en": [
-      "The locate-me button on the map always responds",
-      "A ring marks your character, even when the camera is already on you."
-    ]
+    "kind": "improved",
+    "th": ["ปุ่มกลับมาที่ตัวฉันซูมเข้าใกล้ตัวคุณ", "กล้องเลื่อนกลับมาหาตัวคุณและซูมเข้าใกล้ กดเมื่อไรก็เห็นผล"],
+    "en": ["The locate-me button zooms in on you", "The camera glides back to your character and zooms in close."]
   },
   {
     "id": "pack-grass-lawn",

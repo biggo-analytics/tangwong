@@ -206,14 +206,15 @@ it('keeps the player where they are while the camera looks around', () => {
   expect(world.looking.value).toBe(false);
 });
 
-it('rings my character and frees nothing when asked to come back while already on me', () => {
-  const { world, canvas, frame } = phone();
+it('zooms in close on me when asked to come back, even when the camera is already there', () => {
+  const { world, frame } = phone();
   world.recenter();
-  frame();
-  expect(canvas.dataset.locate).toBe('1');
+  for (let i = 0; i < 60; i++) frame();
+  expect(world.zoomLevel.value).toBe(5);
   expect(world.looking.value).toBe(false);
   world.recenter();
-  expect(canvas.dataset.locate).toBe('2');
+  frame();
+  expect(world.zoomLevel.value).toBe(5);
 });
 
 it('follows me again when I start walking with the keys or the joystick', () => {

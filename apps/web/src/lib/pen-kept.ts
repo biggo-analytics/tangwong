@@ -1,7 +1,8 @@
 import { PEN_STAY_POINTS } from '@tangwong/protocol';
+import { type Eraser, eraseStrokes } from './pen-erase';
 
 /**
- * Screen-share lines that stay until erased ("ปากกาค้าง"). The server stores no ink, so the session keeps them while
+ * Screen-share lines that stay until erased ("เส้นถาวร"). The server stores no ink, so the session keeps them while
  * the page is open: a view that is opened again shows them. Someone who joins or reconnects later does not see them.
  */
 export interface KeptStroke {
@@ -85,6 +86,16 @@ export function keepStroke(
   addPoints(k.c, m.c);
   k.ended = !!m.end;
   capKept(list);
+}
+
+/** An eraser path drawn by `sid` over the share of `at`: the person sharing erases anyone's, others their own. */
+export function eraseKeptAlong(map: KeptInk, at: number, sid: number, eraser: Eraser) {
+  const list = map.get(at);
+  if (!list) return;
+  const next = eraseStrokes(list, sid === at ? null : sid, eraser, (k, p, open) => ({ ...k, c: p.c, ended: !open }));
+  // cutting makes more strokes: the limits hold for those too
+  capKept(next);
+  map.set(at, next);
 }
 
 /** Drawing over the share of `at` was closed to others: only the sharer's own lines stay. */

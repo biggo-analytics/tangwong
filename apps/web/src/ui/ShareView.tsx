@@ -1,7 +1,8 @@
-import { PEN_MAX, PEN_MAX_COORDS } from '@tangwong/protocol';
+import { PEN_ERASE_MAX, PEN_MAX, PEN_MAX_COORDS } from '@tangwong/protocol';
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
+import { type Eraser, eraseStrokes } from '../lib/pen-erase';
 import { addPoints, capKept, STROKE_POINTS } from '../lib/pen-kept';
 import { storeGet, storeSet } from '../lib/util';
 import { Icon, Video } from './common';
@@ -33,12 +34,15 @@ const PEN_FADE_MS = 1000;
 const PEN_STALE_MS = 8000;
 /** A line that stays keeps its drawer's name tag only this long, so the tag does not cover the picture for good. */
 const TAG_MS = 4000;
-type Mode = 'laser' | 'pen' | 'stay';
-const MODES: { mode: Mode; label: string; title: string }[] = [
-  { mode: 'laser', label: 'เลเซอร์', title: 'ชี้ตำแหน่ง เส้นหายเกือบทันที' },
-  { mode: 'pen', label: 'ปากกาจาง', title: 'เส้นจางหายเองใน 10 วินาที' },
-  { mode: 'stay', label: 'ปากกาค้าง', title: 'เส้นค้างไว้จนกว่าจะกดลบเส้น' },
+type Mode = 'laser' | 'pen' | 'stay' | 'erase';
+const MODES: { mode: Mode; label: string; title: string; icon?: string }[] = [
+  { mode: 'laser', label: 'เลเซอร์', title: 'ชี้ตำแหน่ง หายเกือบทันที' },
+  { mode: 'pen', label: 'เส้นชั่วคราว', title: 'หายเองใน 10 วิ' },
+  { mode: 'stay', label: 'เส้นถาวร', title: 'อยู่จนกว่าจะลบ' },
+  { mode: 'erase', label: 'ยางลบ', title: 'ลากผ่านเส้นเพื่อลบเฉพาะส่วนนั้น', icon: 'eraser' },
 ];
+/** Half the eraser's size on screen (CSS px). */
+const ERASER_PX = 12;
 /** Not reset when a view is remounted: a new stroke must never continue an older one that is still on the picture. */
 let lastStrokeId = 0;
 /**
@@ -146,7 +150,7 @@ export function ShareView(props: {
     },
     [],
   );
-  // laser (default), fading pen or a line that stays, remembered on this device
+  // laser (default), fading pen, a line that stays or the eraser, remembered on this device
   const [mode, setModeState] = useState<Mode>(storeGet<Mode>('tw-penmode', 'laser'));
   const setMode = (m: Mode) => {
     setModeState(m);
@@ -357,11 +361,29 @@ export function ShareView(props: {
     kick();
   }, [house, sharer]);
 
+  /** Cut an eraser path drawn by `sid` out of what is on the picture: the person sharing erases anyone's. */
+  const rub = (sid: number, eraser: Eraser) => {
+    inks.current = eraseStrokes(inks.current, sid === sharer ? null : sid, eraser, (k, p, open) => {
+      const t = p.from.map((i) => k.t[i]!);
+      // a fading line keeps fading with the rest of the stroke it was cut from
+      if (k.keep) t[t.length - 1] = k.t[k.t.length - 1]!;
+      return { ...k, c: p.c, t, ended: !open };
+    });
+    capKept(inks.current);
+    // the stroke I am drawing was cut under my pen (the sharer's eraser): it ends here
+    if (mineStroke.current && !inks.current.includes(mineStroke.current.ink)) stopStroke();
+    setCounts((n) => ({ ...n, live: inks.current.length }));
+    kick();
+  };
+  const rubRef = useRef(rub);
+  rubRef.current = rub;
+
   // other people's strokes over this share
   useEffect(() => {
     const on = (e: Parameters<Parameters<typeof house.penSubs.add>[0]>[0]) => {
       if (e.at !== sharer) return;
-      if (e.kind === 'clear') {
+      if (e.kind === 'erase') rubRef.current(e.sid, e);
+      else if (e.kind === 'clear') {
         inks.current = e.all ? [] : inks.current.filter((k) => k.sid !== e.sid);
         if (e.all) stopStroke();
       } else if (!mine && house.penFull.value.has(sharer)) {
@@ -457,8 +479,35 @@ export function ShareView(props: {
     stroke.ink.at = Date.now();
     mineStroke.current = null;
   }
+  // the eraser being dragged: where it last was, and the path not sent yet
+  const rubbing = useRef<{
+    pointer: number;
+    last: readonly [number, number];
+    path: number[];
+    rx: number;
+    ry: number;
+    timer: ReturnType<typeof setInterval>;
+  } | null>(null);
+  const sendRub = () => {
+    const r = rubbing.current;
+    if (!r || r.path.length < 4) return;
+    // batches overlap by one point, so the path has no gaps
+    for (let i = 0; i < r.path.length - 2; i += PEN_MAX_COORDS - 2)
+      house.send({ t: 'pen.erase', at: sharer, c: r.path.slice(i, i + PEN_MAX_COORDS), rx: r.rx, ry: r.ry });
+    r.path = [...r.last];
+  };
+  function stopRub() {
+    if (rubbing.current) clearInterval(rubbing.current.timer);
+    rubbing.current = null;
+  }
   // An unmount or revoked permission can preempt pointerup. Discard unsent points before the next timer tick.
-  useLayoutEffect(() => stopStroke, [house, sharer, props.stream, pen, allowed]);
+  useLayoutEffect(
+    () => () => {
+      stopStroke();
+      stopRub();
+    },
+    [house, sharer, props.stream, pen, allowed],
+  );
   const sendRest = (end: boolean) => {
     const s = mineStroke.current;
     if (!s) return;
@@ -487,9 +536,28 @@ export function ShareView(props: {
     return [f(e.clientX - b.left, b.width), f(e.clientY - b.top, b.height)] as const;
   };
   const down = (e: PointerEvent) => {
-    if (!allowed || e.button > 0 || mineStroke.current) return;
+    if (!allowed || e.button > 0 || mineStroke.current || rubbing.current) return;
     e.preventDefault();
     cv.current!.setPointerCapture(e.pointerId);
+    if (mode === 'erase') {
+      const b = cv.current!.getBoundingClientRect();
+      const half = (size: number) =>
+        Math.min(PEN_ERASE_MAX, Math.max(1, Math.round((ERASER_PX / (size || 1)) * PEN_MAX)));
+      const p = at(e);
+      const rx = half(b.width);
+      const ry = half(b.height);
+      // a tap erases what is under it
+      rubbing.current = {
+        pointer: e.pointerId,
+        last: p,
+        path: [...p, ...p],
+        rx,
+        ry,
+        timer: setInterval(sendRub, SEND_MS),
+      };
+      rub(myId, { c: [...p], rx, ry });
+      return;
+    }
     lastStrokeId = (lastStrokeId + 1) % 65_536;
     const [x, y] = at(e);
     const ink: Ink = {
@@ -520,6 +588,19 @@ export function ShareView(props: {
     });
   };
   const move = (e: PointerEvent) => {
+    const r = rubbing.current;
+    if (r && r.pointer === e.pointerId) {
+      const path = [...r.last];
+      for (const ev of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) {
+        const p = at(ev);
+        if (p[0] === r.last[0] && p[1] === r.last[1]) continue;
+        path.push(...p);
+        r.path.push(...p);
+        r.last = p;
+      }
+      if (path.length > 2) rub(myId, { c: path, rx: r.rx, ry: r.ry });
+      return;
+    }
     const s = mineStroke.current;
     if (!s || s.pointer !== e.pointerId) return;
     // coalesced events keep fast strokes smooth
@@ -539,14 +620,20 @@ export function ShareView(props: {
     kick();
   };
   const up = (e: PointerEvent) => {
+    if (rubbing.current?.pointer === e.pointerId) {
+      sendRub();
+      stopRub();
+      return;
+    }
     const s = mineStroke.current;
     if (!s || s.pointer !== e.pointerId) return;
     sendRest(true);
     stopStroke();
     kick();
   };
-  /** Take my ink back; `all`: everyone's, which only the person sharing may do. */
-  const clear = (all = false) => {
+  /** ลบทั้งหมด: the person sharing clears the whole picture, everyone else their own ink. */
+  const clear = () => {
+    const all = mine;
     inks.current = all ? [] : inks.current.filter((k) => k.sid !== myId);
     stopStroke();
     setCounts((n) => ({ ...n, live: inks.current.length }));
@@ -569,7 +656,7 @@ export function ShareView(props: {
   const ink = (
     <canvas
       ref={cv}
-      class={`shv-ink${pen ? ' on' : ''}${eff.full ? ' fp' : ''}`}
+      class={`shv-ink${pen ? ' on' : ''}${pen && mode === 'erase' ? ' rub' : ''}${eff.full ? ' fp' : ''}`}
       style={inkStyle}
       data-pen={pen ? 'on' : 'off'}
       data-strokes={counts.live}
@@ -608,6 +695,7 @@ export function ShareView(props: {
               title={m.title}
               onClick={() => setMode(m.mode)}
             >
+              {m.icon && <Icon name={m.icon} />}
               {m.label}
             </button>
           ))}
@@ -629,17 +717,11 @@ export function ShareView(props: {
       <button
         type="button"
         class="btn xs"
-        aria-label="ลบเส้นที่ฉันวาด"
-        title="ลบเส้นทั้งหมดที่ฉันวาด ของคนอื่นยังอยู่"
-        onClick={() => clear()}
+        title={mine ? 'ลบเส้นของทุกคนบนจอที่คุณแชร์' : 'ลบเส้นทั้งหมดที่ฉันวาด ของคนอื่นยังอยู่'}
+        onClick={clear}
       >
-        ลบเส้น
+        ลบทั้งหมด
       </button>
-      {mine && (
-        <button type="button" class="btn xs" title="ลบเส้นของทุกคนบนจอที่คุณแชร์" onClick={() => clear(true)}>
-          ลบเส้นทั้งหมด
-        </button>
-      )}
       {tabLike && (
         <button
           type="button"
