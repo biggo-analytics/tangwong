@@ -351,22 +351,22 @@ export function drawGripped(g: CanvasRenderingContext2D, id: FightItemId): boole
   return true;
 }
 
-let awning: HTMLImageElement | null = null;
+let stallPic: HTMLImageElement | null = null;
 /**
- * What makes a shop table look like a shop: a striped awning over it and a few of the things it sells laid on top
- * (all pictures from the packs), drawn on the table at (x, y) = the middle of its bottom edge (its width is the piece width).
+ * The shop table's top: a counter with a till, one shelf behind it, a striped awning above and the goods on sale (all
+ * pictures from the packs, one baked picture), drawn over the table's own picture. (x, y) = the middle of its bottom
+ * edge. It only draws; the footprint of the table is unchanged.
  */
+export const STALL_W = 48;
+export const STALL_H = 60;
 export function drawStallTop(g: CanvasRenderingContext2D, x: number, y: number) {
   if (typeof Image === 'undefined') return;
-  if (!awning) {
-    awning = new Image();
-    awning.src = '/fight/stall/awning.png';
+  if (!stallPic) {
+    stallPic = new Image();
+    stallPic.src = '/fight/stall/stall.png';
   }
-  if (awning.complete && awning.naturalWidth) g.drawImage(awning, Math.round(x - 16), Math.round(y - 50));
-  const potion = packImage('potion');
-  const helmet = packImage('helmet');
-  if (potion) g.drawImage(potion, Math.round(x - 12), Math.round(y - 23));
-  if (helmet) g.drawImage(helmet, Math.round(x + 0), Math.round(y - 21));
+  if (stallPic.complete && stallPic.naturalWidth)
+    g.drawImage(stallPic, Math.round(x - STALL_W / 2), Math.round(y - STALL_H));
 }
 
 /** The fist: small, with a purple-grey outline and the lines of the knuckles. */
