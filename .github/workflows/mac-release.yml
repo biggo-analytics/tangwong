@@ -19,8 +19,8 @@ concurrency:
 
 jobs:
   distribution:
-    if: github.ref == 'refs/heads/main'
-    runs-on: macos-15
+    if: github.repository == 'biggo-analytics/tangwong' && github.ref == 'refs/heads/main'
+    runs-on: macos-26
     timeout-minutes: 50
     environment: mac-distribution
     permissions:
@@ -29,18 +29,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check version, project and native tests before loading credentials
+          fetch-depth: 0 # Verify ancestry when rehearsing the currently published version.
+      - name: Check the Release version, build and GitHub release history
         env:
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ toJSON(inputs.publish) }}
         run: |
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          grep -Fq "MARKETING_VERSION = $VERSION;" apps/apple/TangWong.xcodeproj/project.pbxproj
-          python3 scripts/check-apple.py
-          xcodebuild -project apps/apple/TangWong.xcodeproj -scheme TangWong -configuration Debug \
-            -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/mac" \
-            CODE_SIGNING_ALLOWED=NO TANGWONG_HOST=apple-ci.invalid build test
-      - name: Sign with Developer ID, notarize, staple and verify the signed feed
-        env:
+          python3 -B scripts/macos/preflight.py
+          # A recheck of the published version must not sign newer app code with the same build number.
+          if [[ "$PUBLISH" == false && -n "$(git tag -l "mac-v$VERSION")" ]]; then
+            ref="refs/tags/mac-v$VERSION"
+            git merge-base --is-ancestor "$ref" "$GITHUB_SHA" || {
+              echo "::error::The Mac release tag is not an ancestor of main"
+              exit 1
+            }
+            git log -1 --format="Rechecking Apple sources from %H" "$ref"
+            git restore --source="$ref" -- apps/apple
+            python3 -B scripts/macos/preflight.py
+          fi
+      - name: Verify signing credentials and discard the temporary keychain before testing
+        env: &distribution
           MAC_CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
           MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
           MAC_SIGN_ID: ${{ secrets.MAC_SIGN_ID }}
@@ -49,7 +58,16 @@ jobs:
           NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
           SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
-        run: bash scripts/macos/ci-sign.sh
+        run: bash scripts/macos/ci-sign.sh check
+      - name: Check project and run native tests without credentials
+        run: |
+          python3 scripts/check-apple.py
+          xcodebuild -project apps/apple/TangWong.xcodeproj -scheme TangWong -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/mac" \
+            CODE_SIGNING_ALLOWED=NO TANGWONG_HOST=apple-ci.invalid build test
+      - name: Sign with Developer ID, notarize, staple and verify the signed feed
+        env: *distribution
+        run: bash scripts/macos/ci-sign.sh release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: TangWong-Mac-notarized
@@ -61,10 +79,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
+          PUBLISH: "true"
         run: |
+          python3 -B scripts/macos/preflight.py
           cd "dist/mac-release/$VERSION"
           shasum -a 256 -c TangWong.dmg.sha256
           gh release create "mac-v$VERSION" --target "$GITHUB_SHA" --latest \
             --title "TangWong for Mac $VERSION" \
             --notes 'macOS 14+ · Apple Silicon & Intel · เปิด TangWong.dmg แล้วลากแอปไปที่ Applications' \
             TangWong.dmg TangWong.dmg.sha256 mac-appcast.xml
+
+  refresh-download:
+    needs: distribution
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Rebuild the website through the normal production checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName,assets --jq '
+            select([.assets[].name] | contains(["TangWong.dmg","TangWong.dmg.sha256","mac-appcast.xml"])) |
+            .tagName')
+          test "$latest" = "mac-v$VERSION" || { echo "::error::Check Latest and all three Mac assets before running CI"; exit 1; }
+          gh workflow run ci.yml --ref main --repo "$GITHUB_REPOSITORY"

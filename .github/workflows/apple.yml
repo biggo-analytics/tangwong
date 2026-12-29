@@ -42,6 +42,7 @@ jobs:
         id: metadata
         run: |
           python3 scripts/check-apple.py
+          python3 -B -m unittest discover -s scripts/macos
           xcodebuild -version
       - name: Build and run macOS tests
         working-directory: apps/apple

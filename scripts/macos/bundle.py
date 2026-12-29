@@ -11,13 +11,10 @@ from pathlib import Path
 
 from ds_store import DSStore
 
+from project import release_settings
+
 apple = Path("apps/apple")
 source = apple / "TangWong"
-project = json.loads(subprocess.check_output(["plutil", "-convert", "json", "-o", "-",
-                                              apple / "TangWong.xcodeproj/project.pbxproj"]))
-objects = project["objects"]
-root = objects[project["rootObject"]]
-target = next(objects[t] for t in root["targets"] if objects[t]["name"] == "TangWong")
 work = Path(sys.argv[1])
 volume = work / "volume"
 bundle = volume / "TangWong.app/Contents"
@@ -25,14 +22,7 @@ resources = bundle / "Resources"
 binary = bundle / "MacOS/TangWong"
 sparkle = work / "sparkle"
 updates = sparkle.is_dir()
-
-
-def release_config(owner):
-    configs = objects[owner["buildConfigurationList"]]["buildConfigurations"]
-    return next(objects[c]["buildSettings"] for c in configs if objects[c]["name"] == "Release")
-
-
-settings = {**release_config(root), **release_config(target)}
+settings = release_settings()
 
 
 def setting(name):
