@@ -1,13 +1,13 @@
 import { useState } from 'preact/hooks';
 import { Icon } from '../../common';
-import { type Board, canAdmin, isAdmin, isMember, ME, nameOf, people, tk, useRev } from '../data';
+import { type Board, isAdmin, isMember, ME, nameOf, people, tk, useRev } from '../data';
 import { Av, Menu, MenuItem } from '../parts';
-import { Ask, Empty, n, Part, Tool } from './kit';
+import { Ask, Empty, Find, manages, n, Part, Tool } from './kit';
 
 /** Who is on the board, what they may do, and who could join from the house. */
 export function Members({ b }: { b: Board }) {
   useRev();
-  const admin = canAdmin(b);
+  const admin = manages(b);
   const [q, setQ] = useState('');
   const [ask, setAsk] = useState('');
   const set = (uid: string, role: 'admin' | 'member' | 'none') =>
@@ -109,17 +109,7 @@ export function Members({ b }: { b: Board }) {
   };
   return (
     <Tool title="คนในบอร์ด" sub={b.name} icon="friends">
-      <label class="tk-search">
-        <Icon name="search" />
-        <input
-          data-initial-focus
-          type="search"
-          placeholder="ค้นหาคนในบ้าน"
-          aria-label="ค้นหาคนในบ้าน"
-          value={q}
-          onInput={(e) => setQ(e.currentTarget.value)}
-        />
-      </label>
+      <Find label="ค้นหาคนในบ้าน" value={q} onInput={setQ} />
       {inside.length > 0 && (
         <Part title={`อยู่ในบอร์ด ${b.members.length} คน`}>
           <ul class="tkt-rows">
@@ -154,7 +144,7 @@ export function Members({ b }: { b: Board }) {
       {!inside.length && !(admin && outside.length) && <Empty icon="friends">ไม่พบคนชื่อนี้ในบ้าน</Empty>}
       <p class="tk-hint">
         สมาชิกเพิ่ม แก้ และย้ายการ์ดได้ ผู้ดูแลบอร์ดจัดการคน ฟิลด์ คำสั่งอัตโนมัติ และปิดบอร์ดได้ด้วย
-        {!admin && ' เฉพาะผู้ดูแลบอร์ดเชิญหรือเอาคนออกได้'}
+        {b.closed ? ' บอร์ดนี้ปิดอยู่ จึงดูได้อย่างเดียว' : !admin && ' เฉพาะผู้ดูแลบอร์ดเชิญหรือเอาคนออกได้'}
       </p>
     </Tool>
   );

@@ -236,6 +236,22 @@ button.tkt-dot:not(:disabled) {
 .tkt-top {
   justify-content: space-between;
 }
+/* the box of the house grows along a row; here it stands in a column, or fills what is left of its line */
+.tkt .tkt-find {
+  flex: none;
+}
+.tkt .tkt-top > .tkt-find {
+  flex: 0 1 240px;
+}
+.tkt-switches {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tkt-switches:empty {
+  display: none;
+}
 .tkt-box {
   display: flex;
   flex-direction: column;
@@ -262,7 +278,7 @@ button.tkt-dot:not(:disabled) {
 /* settings: doors to the other windows */
 .tkt-doors {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 8px;
 }
 .tkt-doors button {
@@ -696,7 +712,7 @@ small.tkt-opts {
   .tkt-opts {
     padding-left: 0;
   }
-  .tkt-top > .tk-search {
+  .tkt .tkt-top > .tkt-find {
     flex: 1 1 100%;
   }
 }
