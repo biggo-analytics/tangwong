@@ -2832,6 +2832,10 @@ export class World {
     this.paintDoors();
     if (this.layout.land.length && !this.roomsAsked) {
       this.roomsAsked = true;
+      // the lawn's own sheet may arrive after the atlas: the plots are then painted once more
+      void A.lawnReady.then((ok) => {
+        if (ok) this.paintLayout();
+      });
       loadRooms()
         .then((img) => {
           this.roomsImg = img;
@@ -5595,7 +5599,7 @@ export class World {
     g.imageSmoothingEnabled = false;
     // A fused office sits directly on its backdrop. Other maps keep the lawn or the edge of the estate.
     const backdrop = A.MAP.fused ? A.finish.fusedOutside?.[lighting] : undefined;
-    g.fillStyle = backdrop ?? (this.plots.length ? A.finish.outside : A.finish.grass.base);
+    g.fillStyle = backdrop ?? (this.plots.length ? A.finish.outside : A.lawnColor());
     g.fillRect(0, 0, cw, ch);
     g.setTransform(S, 0, 0, S, -ox, -oy);
     if (this.level) drawLevel(g, this.level, house.life.value, night);

@@ -8,6 +8,9 @@ interface Finish {
   outside: string;
   fusedOutside?: { day: string; night: string };
   grass: { base: string; dark: string; blade: string; edge: string; light: string; spark: string; spark2: string };
+  /** The lawn is the pack's grass with small tufts (the lawn sheet, scripts/grass.mjs); `grass` above then only stands
+      in until it loads. `base` is the grass's green and `edge` the darker blades that hang over the dirt path. */
+  packGrass?: { base: string; edge: string };
 }
 
 /** Only the central house and garden follow the theme. The builder's rooms keep their chosen materials. */
@@ -30,6 +33,7 @@ export const FINISHES: Record<HouseTheme, Finish> = {
       spark: '#8EBB46',
       spark2: '#56AD3C',
     },
+    packGrass: { base: '#479757', edge: '#2F7F45' },
   },
   forest: {
     name: 'ป่าสน',

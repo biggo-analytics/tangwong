@@ -66,7 +66,7 @@ function paintPlot(plot: Plot, layout: Layout, geo: Derived, img: HTMLImageEleme
   g.imageSmoothingEnabled = false;
   g.translate(-plot.x * TILE, -plot.y * TILE);
   const R = A.rectFn(g);
-  A.grass(R, A.mulberry32(plot.id * 7919 + 13), plot.x * TILE, plot.y * TILE, plot.w * TILE, plot.h * TILE);
+  A.lawn(g, A.mulberry32(plot.id * 7919 + 13), plot.x * TILE, plot.y * TILE, plot.w * TILE, plot.h * TILE);
   const inPlot = (tx: number, ty: number) =>
     tx >= plot.x && tx < plot.x + plot.w && ty >= plot.y && ty < plot.y + plot.h;
   const each = (r: TileRect, fn: (tx: number, ty: number) => void) => {
