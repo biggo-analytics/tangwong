@@ -2845,6 +2845,10 @@ export class World {
     this.paintDoors();
     if (this.layout.land.length && !this.roomsAsked) {
       this.roomsAsked = true;
+      // the lawn's own sheet may arrive after the atlas: the plots are then painted once more
+      void A.lawnReady.then((ok) => {
+        if (ok) this.paintLayout();
+      });
       loadRooms()
         .then((img) => {
           this.roomsImg = img;
@@ -3899,6 +3903,8 @@ export class World {
     this.decorMode = on;
     // test hook: the keys decorate (E picks up, R turns, F flips) once the panel's effect has switched this on
     this.hook('decorMode', on ? '1' : '0');
+    // read the HUD again on the next frame: the catalog panel counts only in this mode
+    this.hudAt = -HUD_READ_MS;
     if (!on) {
       this.carryCancel();
       this.cancelMove();
@@ -5572,7 +5578,7 @@ export class World {
       bd.y1 = Math.max(bd.y1, (pg.y + pg.h) * TILE + m / 2);
     }
     if (now - this.hudAt >= HUD_READ_MS) {
-      this.hud = hudInsets(this.cv);
+      this.hud = hudInsets(this.cv, this.decorMode);
       this.hudAt = now;
     }
     // the HUD's strips in map px: the camera may go that far past the map, and follows us in what is left
@@ -5623,7 +5629,7 @@ export class World {
     g.imageSmoothingEnabled = false;
     // A fused office sits directly on its backdrop. Other maps keep the lawn or the edge of the estate.
     const backdrop = A.MAP.fused || !A.MAP.base ? A.finish.fusedOutside?.[lighting] : undefined;
-    g.fillStyle = backdrop ?? (this.plots.length ? A.finish.outside : A.finish.grass.base);
+    g.fillStyle = backdrop ?? (this.plots.length ? A.finish.outside : A.lawnColor());
     g.fillRect(0, 0, cw, ch);
     g.setTransform(S, 0, 0, S, -ox, -oy);
     if (this.level) drawLevel(g, this.level, house.life.value, night);

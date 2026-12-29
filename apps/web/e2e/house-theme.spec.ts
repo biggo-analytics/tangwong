@@ -26,7 +26,7 @@ test('an owner can preview then share a theme, retaining each member’s own day
     await a.getByRole('button', { name: 'สลับกลางวันกลางคืน' }).click();
   if ((await b.locator('html').getAttribute('data-mode')) !== 'day')
     await b.getByRole('button', { name: 'สลับกลางวันกลางคืน' }).click();
-  await expect.poll(() => hasLawn(b, '3D8C4F')).toBe(true);
+  await expect.poll(() => hasLawn(b, '479757')).toBe(true);
   const original = await accent(b);
   await b.getByRole('button', { name: 'สมาชิก' }).click();
   await expect(b.getByRole('tab', { name: 'ตั้งค่าบ้าน' })).toHaveCount(0);
@@ -52,7 +52,7 @@ test('an owner can preview then share a theme, retaining each member’s own day
   await expect(b.locator('#app')).toHaveAttribute('data-house-theme', 'coast');
   await a.getByRole('radio', { name: 'ดั้งเดิม' }).check();
   await save.click();
-  await expect.poll(() => hasLawn(b, '3D8C4F')).toBe(true);
+  await expect.poll(() => hasLawn(b, '479757')).toBe(true);
   expect(await accent(b)).toBe(original);
   expect(errors).toEqual([]);
 });

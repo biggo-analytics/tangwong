@@ -231,7 +231,19 @@ export { type BotStyle, BotStyleSchema, type RulesShape, type ThrowItem, ThrowIt
 export const EMOTES = ['wave', 'laugh', 'clap', 'heart', 'fire', 'cry', 'wow', 'pray'] as const;
 export type Emote = (typeof EMOTES)[number];
 /** Poses a person can hold until they walk (the "ท่าทาง" row of the emotion menu); sleep is lying on a futon or bed. */
-export const POSES = ['phone', 'read', 'carry', 'pickup', 'gift', 'sleep'] as const;
+export const POSES = [
+  'phone',
+  'read',
+  'carry',
+  'pickup',
+  'gift',
+  'sleep',
+  'water',
+  'dig',
+  'chop',
+  'harvest',
+  'fish',
+] as const;
 export type Pose = (typeof POSES)[number];
 /** Voice changer effects (the "เปลี่ยนเสียง" setting); '' for the plain voice. Applied on the speaker's side, the state only labels it. */
 export const VOICE_FX = ['robot', 'high', 'low', 'radio', 'echo'] as const;

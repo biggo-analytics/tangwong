@@ -31,6 +31,8 @@ export const isUpload = (c: Context<App>) =>
   isTaskUpload(c) || (c.req.method === 'POST' && UPLOAD_PATH.test(c.req.path));
 export const isFakePush = (c: Context<App>) => c.env.E2E_FAKE_PUSH === '1' && FAKE_PUSH_PATH.test(c.req.path);
 
+export const CLIENT_ERRORS = '/api/client-errors';
+const diagnosticBody = bodyLimit({ maxSize: 1024, onError: (c) => c.json({ error: 'body_too_large' }, 413) });
 const smallBody = bodyLimit({ maxSize: 8 * 1024, onError: (c) => c.json({ error: 'body_too_large' }, 413) });
 const fileBody = bodyLimit({ maxSize: MAX_FILE_BYTES, onError: (c) => c.json({ error: 'file_too_large' }, 413) });
 const taskFileBody = bodyLimit({ maxSize: TK_VIDEO_BYTES, onError: (c) => c.json({ error: 'file_too_large' }, 413) });
@@ -79,7 +81,7 @@ export async function grantRevoked(env: Env, uid: string, grant: Grant) {
   return shard.revoked(owner, grant);
 }
 
-const publicPaths = new Set(['/api/health', '/api/about', '/api/auth/providers', LINE_HOOK]);
+const publicPaths = new Set(['/api/health', '/api/about', '/api/auth/providers', CLIENT_ERRORS, LINE_HOOK]);
 
 async function authenticate(c: Context<App>) {
   if (
@@ -183,6 +185,11 @@ export function installHttp(app: Hono<App>) {
     if (image) {
       if (!credentials) throw fail(401, 'no_session');
       await limit(c, 'support-image');
+    }
+    // Do not read a session, hit the identity directory or share the normal write budget.
+    if (c.req.path === CLIENT_ERRORS) {
+      await limit(c, 'client-errors');
+      return diagnosticBody(c, next);
     }
     const checkSize =
       review || (speech && c.req.header('Content-Type') === 'application/octet-stream')

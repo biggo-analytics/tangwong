@@ -109,6 +109,21 @@ export function grass(
   h: number,
   palette?: typeof finish.grass,
 ): void;
+/** The one colour that carries the lawn of the live theme on past what is painted. */
+export function lawnColor(): string;
+/** A lawn over a rectangle (map px): the pack's grass and tufts where the theme has them and they have loaded. */
+export function lawn(
+  g: CanvasRenderingContext2D,
+  rnd: () => number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  finishes?: (typeof FINISHES)[HouseTheme],
+  sheet?: CanvasImageSource | null,
+): void;
+/** Settles once the pack lawn's pictures are in (true) or missing (false). */
+export const lawnReady: Promise<boolean>;
 export const PEOPLE: Record<string, Person>;
 export function sprite(pid: string, dir: Dir, frame: number, sit: boolean): HTMLCanvasElement;
 export function spriteAnim(

@@ -34,9 +34,9 @@ async function panTo(page: Page, cv: Locator, wx: number, wy: number) {
   for (let i = 0; i < 60; i++) {
     const p = await mp(cv, wx, wy);
     const key =
-      p.x < box.x + box.width * 0.2
+      p.x < box.x + box.width * 0.15
         ? 'ArrowLeft'
-        : p.x > box.x + box.width * 0.5
+        : p.x > box.x + box.width * 0.38
           ? 'ArrowRight'
           : p.y < box.y + box.height * 0.35
             ? 'ArrowUp'

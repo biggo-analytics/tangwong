@@ -26,6 +26,55 @@
     ]
   },
   {
+    "id": "pack-grass-lawn",
+    "day": null,
+    "kind": "improved",
+    "th": ["สนามหญ้ารอบบ้านเป็นหญ้า LimeZu พร้อมกอหญ้าเล็ก ๆ", "บ้านธีมดั้งเดิม รวมถึงบ้านไร่ เปลี่ยนให้ทันที ธีมอื่นยังใช้พื้นเดิม"],
+    "en": [
+      "The lawn is now LimeZu grass with small tufts",
+      "Houses with the default theme, farmhouses included, change right away. Other themes keep their own ground."
+    ]
+  },
+  {
+    "id": "farm-poses",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ท่าทางใหม่ 5 ท่า: รดน้ำ ขุดดิน ฟันไม้ เก็บผัก ตกปลา",
+      "เลือกได้ในแถว \"ท่าทาง\" ของเมนูความรู้สึก ตอนทำท่าตัวละครจะใส่ชุดและผมแบบฟาร์มที่ใกล้เคียงกับของคุณ แล้วกลับเป็นชุดเดิมเมื่อเดินไป"
+    ],
+    "en": [
+      "5 new poses: watering, digging, chopping, harvesting and fishing",
+      "Pick them in the \"ท่าทาง\" row of the emotion menu. While you hold one, your character wears the farm outfit and hair closest to yours, and goes back to your own look when you walk."
+    ]
+  },
+  {
+    "id": "space-theme",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ธีมอวกาศ: ห้องพร้อมใช้ 6 แบบ และสร้างทั้งบ้าน",
+      "เลือก สร้างห้อง แล้ว ห้องพร้อมใช้ จะมีห้องพักลูกเรือ ครัว ห้องน้ำ ห้องควบคุมยาน ห้องประชุมโฮโลแกรม และห้องส่วนตัวแคปซูล มีของแต่งอวกาศ พื้น และผนังใหม่ให้เลือกด้วย บ้านรุ่นใหม่เลือกแผน อวกาศ เพื่อสร้างทั้งหกห้องพร้อมทางเดินใต้บ้านเดิมได้ในครั้งเดียว"
+    ],
+    "en": [
+      "Space theme: six ready-made rooms and a whole house",
+      "In Build room, Ready-made rooms now has a crew lounge, galley, bathroom, control room, hologram meeting room and capsule bedroom, with new space furniture, floors and walls. Newer houses can also pick the space plan to add all six and their hallways below the house."
+    ]
+  },
+  {
+    "id": "decor-catalog-nav",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "หาของแต่งบ้านง่ายขึ้น มีรายการหมวดและตัวกรอง",
+      "ไม่ต้องเลื่อนแถบหมวดหาอีกแล้ว บนจอกว้างมีรายการหมวดแนวตั้งพร้อมจำนวน บนมือถือเปิดมาเป็นตารางหมวด แตะเข้าไปได้ มีหมวด ใช้ล่าสุด และปุ่มตัวกรองเลือกหลายหมวดกับเรียงตามชื่อ ใช้คีย์บอร์ดได้"
+    ],
+    "en": [
+      "Finding decor is easier: a category list and filters",
+      "No more sideways category bar. Wide screens get a vertical category list with counts; phones open on a grid of categories you tap into. Added a Recent group and a filter for several categories and name order. Works with the keyboard."
+    ]
+  },
+  {
     "id": "whole-sink-basin",
     "day": null,
     "kind": "fixed",
@@ -121,6 +170,32 @@
     "en": [
       "A menu on your picture and name, and a My account window",
       "Tap your picture and name on the home page for a menu: Profile, My account, Sign out. My account shows the accounts you linked, lets you link or unlink them, explains how to change your email, and signs out every device."
+    ]
+  },
+  {
+    "id": "client-diagnostics",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "แจ้งปัญหาเมื่อแอปปิดเอง",
+      "เว็บและแอปส่งรหัสปัญหาและรุ่นเพื่อช่วยทีมแก้ข้อผิดพลาด โดยไม่แนบข้อความ แชท เสียง หรือลิงก์ หากแอปปิดเอง เปิดหน้านโยบายความเป็นส่วนตัวเพื่อดูข้อมูลก่อนเลือกส่งรายงานเพิ่มได้"
+    ],
+    "en": [
+      "Report an unexpected app exit",
+      "The web and native apps report error categories and versions without chat, audio, links or exception text. If the app closed unexpectedly, you can review and send a separate report from the privacy page."
+    ]
+  },
+  {
+    "id": "mac-updater-start",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "แก้ปัญหาตรวจหาอัปเดตบน Mac",
+      "ถ้าใช้ตั้งวง 0.4.0 ให้รอรุ่น 0.4.1 หรือใหม่กว่า แล้วดาวน์โหลดไฟล์ DMG ปิดแอปด้วย ⌘Q และลากแอปใหม่ไปแทนที่ใน Applications หนึ่งครั้ง หลังจากนั้นตรวจหาอัปเดตจากเมนูแอปได้ตามปกติ"
+    ],
+    "en": [
+      "Fix update checks on Mac",
+      "If you use 0.4.0, download the DMG for 0.4.1 or later once available. Quit TangWong with ⌘Q and replace it in Applications. After this one manual install, you can check for updates from the app menu."
     ]
   },
   {

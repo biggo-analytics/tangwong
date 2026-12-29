@@ -30,12 +30,12 @@ test('stretch table: place, drag the corner handle wider, friend sees it, surviv
   await expect.poll(() => cv.getAttribute('data-decor-handle')).not.toBe('');
   const [hx, hy] = (await cv.getAttribute('data-decor-handle'))!.split(',').map(Number) as [number, number];
 
-  // drag it to the right (about 40 map px): the toolbar shows the live size, then the new size is kept
+  // drag it to the right (a little: the spot may have little room beyond): the toolbar shows the live size, then the new size is kept
   const before = (await sizeOf(cv))[0]!;
   await a.mouse.move(hx, hy);
   await a.mouse.down();
   await a.mouse.move(hx + 30, hy, { steps: 4 });
-  await a.mouse.move(hx + 70, hy, { steps: 4 });
+  await a.mouse.move(hx + 24, hy, { steps: 4 });
   await expect(a.locator('.decor-size')).toContainText('×');
   await a.mouse.up();
   await expect.poll(async () => (await sizeOf(cv))[0]).toBeGreaterThan(before);

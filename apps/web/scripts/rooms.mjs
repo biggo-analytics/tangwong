@@ -18,7 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodePng, encodePng } from './icons.mjs';
-import { FLOORS, GROUND_FLOORS, WALLS } from './rooms-catalog.mjs';
+import { FLOORS, GROUND_FLOORS, SPACE_FLOORS, SPACE_WALLS, WALLS } from './rooms-catalog.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = process.env.LIMEZU_DIR ?? path.join(os.homedir(), 'claude/office/Tileset/moderninteriors-win');
@@ -45,7 +45,10 @@ const T = 16;
 const FLOOR_ROWS = Math.ceil(FLOORS.length / 5);
 // the ground floors go under the walls, so nothing already in the atlas moves (a client left open keeps its offsets)
 const GROUND_Y = FLOOR_ROWS * 32 + WALLS.length * 48;
-const H = GROUND_Y + Math.ceil(GROUND_FLOORS.length / 5) * 32;
+// the space theme's walls and then floors go under the ground floors, again so nothing already there moves
+const SPACE_WALL_Y = GROUND_Y + Math.ceil(GROUND_FLOORS.length / 5) * 32;
+const SPACE_FLOOR_Y = SPACE_WALL_Y + SPACE_WALLS.length * 48;
+const H = SPACE_FLOOR_Y + Math.ceil(SPACE_FLOORS.length / 5) * 32;
 const atlas = Buffer.alloc(W * H * 4);
 
 /** Copy a w × h rectangle of a sheet into the atlas. */
@@ -114,12 +117,16 @@ function addFloor(f, x, y) {
   });
 }
 
-FLOORS.forEach((f, i) => {
-  const x = (i % 5) * 48;
-  const y = Math.floor(i / 5) * 32;
-  put(floors, f.g * 64, (2 + 2 * f.r) * T, 48, 32, x, y);
-  addFloor(f, x, y);
-});
+/** Floors of the room sheet, five blocks to a row from `top` down. */
+function roomFloors(list, top) {
+  list.forEach((f, i) => {
+    const x = (i % 5) * 48;
+    const y = top + Math.floor(i / 5) * 32;
+    put(floors, f.g * 64, (2 + 2 * f.r) * T, 48, 32, x, y);
+    addFloor(f, x, y);
+  });
+}
+roomFloors(FLOORS, 0);
 
 /**
  * A ground floor is one tile. Lay it over the block and shade it as the room sheet shades its own floors: under the
@@ -143,11 +150,13 @@ GROUND_FLOORS.forEach((f, i) => {
   addFloor(f, x, y);
 });
 
-WALLS.forEach((w, j) => {
+roomFloors(SPACE_FLOORS, SPACE_FLOOR_Y);
+
+[...WALLS, ...SPACE_WALLS].forEach((w, j) => {
   const bx = w.g * 176;
   const by = w.r * 32;
   const x0 = 0;
-  const y0 = FLOOR_ROWS * 32 + j * 48;
+  const y0 = j < WALLS.length ? FLOOR_ROWS * 32 + j * 48 : SPACE_WALL_Y + (j - WALLS.length) * 48;
   // wall face L, M, R and the closed piece S: 16 × 32 each
   put(walls, bx, by, 48, 32, x0, y0);
   put(walls, bx + 48, by, 16, 32, x0 + 48, y0);

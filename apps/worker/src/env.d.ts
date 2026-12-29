@@ -1,5 +1,7 @@
 // Optional secrets (not in wrangler.jsonc, so `wrangler types` does not know them).
 interface Env {
+  /** Optional emergency stop. "all", or comma-separated client platforms. */
+  CLIENT_ERRORS_DISABLED?: string;
   /** 'new' enrolls new houses only. Existing memberships stay unchanged. */
   PLAN_ENROLLMENT?: string;
   /** Optional provider credentials. Never exposed to house clients. */

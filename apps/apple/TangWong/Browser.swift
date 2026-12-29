@@ -27,7 +27,7 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         self.site = site
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
-        config.applicationNameForUserAgent = "TangWongApple/1"
+        config.applicationNameForUserAgent = "TangWongApple/1 TwBuild/\(ClientFailure.platform)/\(Diagnostics.version)"
         #if os(iOS)
         config.allowsInlineMediaPlayback = true
         #elseif os(macOS)
@@ -212,10 +212,12 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         // WebKit also reports deliberate cancellations and conversions to downloads as navigation errors.
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
         if e.domain == "WebKitErrorDomain" && e.code == 102 { return }
+        Diagnostics.report(.navigation, site: site)
         showFailure()
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        Diagnostics.report(.renderer, site: site)
         showFailure()
     }
 

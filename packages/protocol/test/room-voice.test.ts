@@ -20,7 +20,11 @@ describe('room voice', () => {
     expect(roomVoiceLabel({ voice: 'near' })).toBe('ได้ยินคนใกล้ ๆ');
   });
   it('only the bathroom prefabs mute on entering', () => {
-    expect(PREFABS.filter((p) => p.autoMute && !/-cl?$/.test(p.id)).map((p) => p.id)).toEqual(['bath', 'farm-bath']);
+    expect(PREFABS.filter((p) => p.autoMute && !/-cl?$/.test(p.id)).map((p) => p.id)).toEqual([
+      'bath',
+      'farm-bath',
+      'space-bath',
+    ]);
   });
 
   it('chips name only what differs from the default', () => {
