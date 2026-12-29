@@ -88,6 +88,7 @@ test('the table editor fits a phone screen', async ({ browser }) => {
   await p.goto('/');
   await onboard(p, 'ต้น');
   await p.getByLabel('ชื่อบ้าน').fill('บ้านจัดวงมือถือ');
+  await p.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(p.getByText('เชื่อมต่อแล้ว')).toBeAttached();
   await p.getByRole('button', { name: /เมนูบ้าน/ }).click();

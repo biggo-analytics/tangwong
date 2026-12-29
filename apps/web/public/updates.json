@@ -1,5 +1,18 @@
 [
   {
+    "id": "pick-a-house-plan",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เลือกแบบบ้านตอนสร้างบ้านใหม่",
+      "ตั้งชื่อบ้านแล้วกด \"ต่อไป\" เลือกแบบสำเร็จรูปจากการ์ดที่มีภาพผัง ที่นั่ง และปุ่ม \"ดูผัง\" ได้ทั้งออฟฟิศกะทัดรัด บ้านไร่ และออฟฟิศอีกสามแบบ แล้วเข้าบ้านไปยืนที่ทางเข้าของแบบนั้น"
+    ],
+    "en": [
+      "Pick a house plan when you create a house",
+      "Name the house, press Next, and choose a ready-made plan from cards with a plan picture, seats and a See plan button: compact office, farmhouse or three other offices. You then arrive at that plan's entrance."
+    ]
+  },
+  {
     "id": "whole-sink-basin",
     "day": null,
     "kind": "fixed",

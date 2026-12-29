@@ -13,6 +13,7 @@ test('meeting controls, board and chat stay usable when a small phone rotates mi
   await page.goto('/');
   await onboard(page, 'ต้น');
   await page.getByLabel('ชื่อบ้าน').fill('บ้านประชุม');
+  await page.getByRole('button', { name: 'ต่อไป', exact: true }).tap();
   await page.getByRole('button', { name: 'สร้างบ้าน' }).tap();
   await page.getByRole('button', { name: /เมนูบ้าน/ }).tap();
   await pickRoomItem(page.locator('.meetcard'), 'ประชุมออนไลน์');

@@ -90,6 +90,7 @@ for (const platform of ['Apple', 'Android', 'Windows']) {
       await page.goto('/');
       await onboardAtHome(page, 'ฟ้า');
       await page.getByLabel('ชื่อบ้าน').fill('บ้านอัปเดต');
+      await page.getByRole('button', { name: 'ต่อไป', exact: true }).click();
       await page.getByRole('button', { name: 'สร้างบ้าน' }).click();
       await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
       const mic = page.getByRole('button', { name: 'ไมค์', exact: true });

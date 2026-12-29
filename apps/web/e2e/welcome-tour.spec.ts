@@ -7,6 +7,7 @@ async function firstHouse(page: import('@playwright/test').Page, name: string) {
   await page.goto('/');
   await onboard(page, 'ต้นทดสอบ');
   await page.getByLabel('ชื่อบ้าน').fill(name);
+  await page.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await page.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(page.locator('.loc b')).toBeVisible();
 }

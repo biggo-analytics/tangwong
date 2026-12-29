@@ -20,6 +20,7 @@ async function pair(browser: Browser, errors: string[], narrow = false) {
   await owner.goto('/');
   await onboard(owner, 'ต้น');
   await owner.getByLabel('ชื่อบ้าน').fill('บ้านทดสอบมือถือ');
+  await owner.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await owner.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(owner.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   const invite = await owner.evaluate(async () => {

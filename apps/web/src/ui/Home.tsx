@@ -1,4 +1,4 @@
-import { HouseNameSchema } from '@tangwong/protocol';
+import { DEFAULT_STARTER, HouseNameSchema, type Starter } from '@tangwong/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as v from 'valibot';
 import { ApiError, api, errorText } from '../lib/api';
@@ -30,6 +30,8 @@ const ConnectedApps = lazyScreen(
 /** Landing page after sign-in: your houses, create a house, open an invite link. */
 /** The "My account" window loads its own chunk the first time it opens. */
 const AccountPanel = lazyOf(() => import('./AccountPanel').then((m) => m.AccountPanel));
+/** The second step of making a house (the plan to start with) loads its own chunk when "ต่อไป" is pressed. */
+const HousePicker = lazyOf(() => import('./HousePicker').then((m) => m.default));
 
 export function Home() {
   const [settings, setSettings] = useState(false);
@@ -299,20 +301,48 @@ function HouseActions({ compact }: { compact: boolean }) {
   const [busy, setBusy] = useState(false);
   const [action, setAction] = useState<'create' | 'invite' | null>(null);
 
-  const create = async (e: Event) => {
+  const [starter, setStarter] = useState<Starter>(DEFAULT_STARTER);
+  const [picking, setPicking] = useState(false);
+  const [nameError, setNameError] = useState('');
+  const [error, setError] = useState('');
+
+  // step one: the name. Step two (HousePicker) is a dialog of its own, so a first-time visitor keeps the name field on the page.
+  const next = (e: Event) => {
     e.preventDefault();
     const parsed = v.safeParse(HouseNameSchema, name);
     if (!parsed.success)
-      return toast(t(parsed.issues[0]?.message ?? 'ชื่อบ้านใช้ไม่ได้', 'Enter a house name of up to 40 characters.'));
+      return setNameError(parsed.issues[0]?.message ?? t('ชื่อบ้านใช้ไม่ได้', 'Enter a house name of up to 40 characters.'));
+    setNameError('');
+    setError('');
+    setAction(null);
+    setPicking(true);
+  };
+  const backToName = () => {
+    setPicking(false);
+    setError('');
+    if (compact) setAction('create');
+  };
+  const create = async () => {
+    const parsed = v.safeParse(HouseNameSchema, name);
+    if (!parsed.success) return backToName();
     setBusy(true);
+    setError('');
     try {
       const user = me.peek();
-      const h = await api.createHouse(parsed.output);
+      const h = await api.createHouse(parsed.output, starter);
       if (me.peek()?.uid !== user?.uid) return;
       rememberHouse({ id: h.id, name: h.name, role: h.role, at: Date.now() });
       navigate(`/h/${h.id}`);
+      toast(
+        t(
+          `สร้าง${h.name}แล้ว แต่งเพิ่มได้ที่เมนู ห้อง แล้วกดจัดการ`,
+          `${h.name} is ready. Decorate it from the Rooms menu, then press Manage.`,
+        ),
+        7000,
+      );
     } catch (err) {
-      toast(errorText(err));
+      // the dialog stays, with the plan that was chosen
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -332,10 +362,10 @@ function HouseActions({ compact }: { compact: boolean }) {
 
   const createTitle = t('สร้างบ้านใหม่', 'Create a house');
   const inviteTitle = t('เข้าด้วยลิงก์ชวน', 'Join with a link');
-  const createHint = t('ตั้งชื่อบ้าน แล้วส่งลิงก์ชวนเพื่อน', 'Name your house and invite friends by link.');
+  const createHint = t('ตั้งชื่อบ้าน เลือกแบบ แล้วส่งลิงก์ชวนเพื่อน', 'Name your house, pick a plan and invite friends by link.');
   const inviteHint = t('วางลิงก์ที่เพื่อนส่งมา', 'Paste the link your friend sent you.');
   const createForm = (
-    <form class="home-card" onSubmit={create}>
+    <form class="home-card" onSubmit={next} noValidate>
       {!compact && (
         <>
           <img width={84} height={70} src="/icons/lobby-owner.png" alt="" />
@@ -350,11 +380,20 @@ function HouseActions({ compact }: { compact: boolean }) {
           value={name}
           maxLength={40}
           placeholder={t('เช่น บ้านก๊วนปากซอย', 'For example, Our clubhouse')}
-          onInput={(e) => setName((e.target as HTMLInputElement).value)}
+          aria-invalid={nameError ? 'true' : undefined}
+          onInput={(e) => {
+            setName((e.target as HTMLInputElement).value);
+            setNameError('');
+          }}
         />
       </label>
-      <button class="welcome-button" type="submit" disabled={busy}>
-        {busy ? t('กำลังสร้างบ้าน…', 'Creating…') : t('สร้างบ้าน', 'Create house')}
+      {nameError && (
+        <p class="field-error" role="alert">
+          {nameError}
+        </p>
+      )}
+      <button class="welcome-button" type="submit">
+        {t('ต่อไป', 'Next')}
       </button>
     </form>
   );
@@ -389,6 +428,17 @@ function HouseActions({ compact }: { compact: boolean }) {
       <div class="lobby-actions">
         {createForm}
         {inviteForm}
+        {picking && (
+          <HousePicker
+            name={name}
+            value={starter}
+            onChange={setStarter}
+            busy={busy}
+            error={error}
+            onBack={backToName}
+            onCreate={() => void create()}
+          />
+        )}
       </div>
     );
   return (
@@ -413,6 +463,17 @@ function HouseActions({ compact }: { compact: boolean }) {
       >
         {action === 'create' ? createForm : inviteForm}
       </Modal>
+      {picking && (
+        <HousePicker
+          name={name}
+          value={starter}
+          onChange={setStarter}
+          busy={busy}
+          error={error}
+          onBack={backToName}
+          onCreate={() => void create()}
+        />
+      )}
     </div>
   );
 }

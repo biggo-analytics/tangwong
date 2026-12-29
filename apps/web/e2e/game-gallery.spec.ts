@@ -9,6 +9,7 @@ async function newOwner(context: BrowserContext, errors: string[]) {
   await page.goto('/');
   await onboard(page, 'ต้น');
   await page.getByLabel('ชื่อบ้าน').fill('บ้านรวมเกม');
+  await page.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await page.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   return page;

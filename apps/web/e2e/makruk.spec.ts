@@ -124,6 +124,7 @@ test('the OX spot offers หมากรุกไทย and opens its table', as
   await p.goto('/');
   await onboard(p, 'ต้น');
   await p.getByLabel('ชื่อบ้าน').fill('บ้านเลือกหมากรุกไทย');
+  await p.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   await gamesTab(p);
@@ -158,6 +159,7 @@ test('the หมากรุกไทย table fits a phone: the whole board, bo
   await p.goto('/');
   await onboard(p, 'ต้น');
   await p.getByLabel('ชื่อบ้าน').fill('บ้านหมากรุกมือถือ');
+  await p.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(p.locator('.loc b')).toHaveText(DEFAULT_MAP === 'v2' ? 'ทางเดิน' : 'ลานหน้าบ้าน');
   const made = await p.evaluate(async () => {

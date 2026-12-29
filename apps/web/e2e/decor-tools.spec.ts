@@ -11,6 +11,7 @@ async function soloHouse(browser: Browser, errors: string[], name: string) {
   await p.goto('/');
   await onboard(p, 'ต้น');
   await p.getByLabel('ชื่อบ้าน').fill(name);
+  await p.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   return p;

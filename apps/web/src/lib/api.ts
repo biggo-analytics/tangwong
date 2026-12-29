@@ -23,7 +23,7 @@ import type {
   TableSummary,
   TkFile,
 } from '@tangwong/protocol';
-import { LOAN_MAX_OPEN, LOAN_MAX_PAIR, ProfileSchema } from '@tangwong/protocol';
+import { LOAN_MAX_OPEN, LOAN_MAX_PAIR, ProfileSchema, type Starter } from '@tangwong/protocol';
 import type { FestivalMode } from '@tangwong/protocol/festival';
 import type { SubscriptionRequest, SubscriptionView } from '@tangwong/protocol/plans';
 import { is } from 'valibot';
@@ -335,7 +335,9 @@ export const api = {
       body: JSON.stringify({ ids }),
       signal,
     }).then(({ data }) => data),
-  createHouse: (name: string) => req<{ house: HouseView }>('POST', '/api/houses', { name }).then((r) => r.house),
+  /** `starter`: the ready-made plan the house starts with (left out, the server's default). */
+  createHouse: (name: string, starter?: Starter) =>
+    req<{ house: HouseView }>('POST', '/api/houses', starter ? { name, starter } : { name }).then((r) => r.house),
   house: (id: string) => req<{ house: HouseView }>('GET', h(id)).then((r) => r.house),
   join: (id: string, invite: string) =>
     req<{ house: HouseView }>('POST', `${h(id)}/join`, { invite }).then((r) => r.house),

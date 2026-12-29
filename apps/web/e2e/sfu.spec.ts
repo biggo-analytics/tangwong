@@ -74,6 +74,7 @@ test('large call sends one mic and receives eight audio streams, then closes bot
   await page.goto('/');
   await onboard(page, 'ทดสอบ');
   await page.getByLabel('ชื่อบ้าน').fill('บ้านคอล');
+  await page.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await page.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   await page.getByRole('button', { name: 'คอลรวมทั้งบ้าน' }).click();

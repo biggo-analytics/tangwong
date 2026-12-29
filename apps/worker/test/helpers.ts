@@ -54,7 +54,10 @@ export async function signup(name: string): Promise<{ cookie: string; uid: strin
  * wing placed (what the v2 tests were written for). A real new house starts with another plan: see map-version.test.ts.
  */
 export async function newHouse(cookie: string, name = 'บ้านทดสอบ', map: 'v1' | 'v2' = 'v1'): Promise<HouseView> {
-  const res = await api('/api/houses', { body: map === 'v1' ? { name, map } : { name, starter: 'office-wing' }, cookie });
+  const res = await api('/api/houses', {
+    body: map === 'v1' ? { name, map } : { name, starter: 'office-wing' },
+    cookie,
+  });
   if (res.status !== 201) throw new Error(`create house failed: ${res.status} ${await res.text()}`);
   return ((await res.json()) as { house: HouseView }).house;
 }

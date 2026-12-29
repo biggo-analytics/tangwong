@@ -268,6 +268,7 @@ export async function twoInHouse(
   await a.goto('/');
   await onboard(a, 'ต้น');
   await a.getByLabel('ชื่อบ้าน').fill(houseName);
+  await a.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await a.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(a.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   const invite = await a.evaluate(async () => {

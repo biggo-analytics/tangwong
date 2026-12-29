@@ -64,6 +64,7 @@ test('the owner can choose a theme on a phone without widening the settings shee
   await p.goto('/');
   await onboard(p, 'เจ้าของ');
   await p.getByLabel('ชื่อบ้าน').fill('บ้านในสวน');
+  await p.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await p.getByRole('button', { name: /เมนูบ้าน/ }).tap();
   await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();

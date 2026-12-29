@@ -1,4 +1,4 @@
-# 0046: New houses start with the compact plan
+# 0046: New houses start with the plan their creator picks
 
 - Status: Proposed
 - Date: 2026-12-29
@@ -7,20 +7,33 @@
 
 ## Context
 
-A new map v2 house started with the whole office wing (`office-wing`): wide, and apart from the under-house, with the
-yard and lawn between them. New houses should start with the compact plan (`compact-c`), whose rooms share walls and
-form one building with the under-house.
+A new map v2 house always started with the whole office wing (`office-wing`): wide, and apart from the under-house, with
+the yard and lawn between them. There are now several ready-made plans (`compact-c`, `farmhouse`, `office-wing`,
+`compact-a`, `compact-b`), so people can choose the one they like when they create the house.
 
 ## Decision
 
-- `SpaceDO.create` places `compact-c` in every new map v2 house, the same way as when an owner places a plan
-  (`insertPlan`, which also sets `fuse` and moves the furniture of the yard into the under-house).
-- It happens only at creation. There is no migration, and existing houses are not touched.
-- The `office-wing` plan stays. An owner can take the starting plan back and place another.
-- Tests written for `office-wing` can ask for it on the test server only (`E2E_OLD_MAP`), by the `plan` field or the
-  `x-e2e-plan` header. It has no effect in production.
+- Creating a house has a step to pick a plan: name the house, pick one of the equal cards (no "recommended" badge), create.
+- The plan picked for you is `compact-c` (the compact office: rooms share walls and form one building with the under-house).
+- `POST /api/houses` takes an optional `starter`, which must be one of the ids in `STARTERS`
+  (`packages/protocol/src/starter.ts`). An older client that does not send it gets `compact-c`, so nothing breaks and
+  `PROTOCOL_VERSION` stays.
+- `SpaceDO.create` places the chosen plan the same way as when an owner places a plan (`insertPlan`, which also sets `fuse`
+  and moves the furniture of the yard into the under-house when the plan joins it).
+- Every plan must fit a bare map without any other plan, and has its own entrance and spawn (`Plan.spawn`). Someone who
+  enters a new house for the first time stands at the entrance of that plan. Plans that share the office's place
+  (`office-wing`, `compact-a`, `compact-b`) are told apart by how many of their rooms stand. The tests in
+  `packages/protocol/test/starter.test.ts` check, for each plan, that `checkPlan` passes on a bare map and that every room can
+  be walked to from the entrance.
+- A new plan joins the choice by adding its id to `STARTERS` and its words to `apps/web/src/ui/starter-words.ts` (TypeScript
+  insists on both).
+- It happens only at creation. There is no migration, existing houses are not touched, and a house never changes its plan
+  as a whole: the owner can place other plans in the usual way.
+- Tests written for `office-wing` can ask for it on the test server only (`E2E_OLD_MAP`), by the `x-e2e-plan` header. It has no
+  effect in production.
 
 ## Consequences
 
-- A new house has no yard, lawn, fence or stairs of the v2 map. Land can still be bought as before.
+- A house that starts with a plan joined to the under-house (`compact-c`) has no yard, lawn, fence or stairs of the v2 map; the
+  other plans stand beside the old house. Land can still be bought as before.
 - The code can be rolled back: houses made meanwhile stay readable, since they hold the same kind of layout data.
