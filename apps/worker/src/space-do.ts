@@ -416,7 +416,8 @@ import {
   seesShare,
 } from './spatial';
 import type { Selection } from './standup-ai';
-import { assistDraft, meetingDraft, standupDraft } from './standup-report';
+import { standupFollowup } from './standup-followup';
+import { assistDraft, meetingDraft, reviewEvidence, standupDraft } from './standup-report';
 import { postStandup, slackRoute } from './standup-slack';
 import {
   cancelOwnerRequest,
@@ -7197,21 +7198,26 @@ export class SpaceDO extends DurableObject<Env> {
     const rows = this.sql
       .exec<Plain<Omit<MeetChat, 'card' | 'src'>>>(
         `SELECT id,uid,name,text,at FROM meeting_speech
-         WHERE room=? AND at>=? AND at<? AND at>? ORDER BY at,id LIMIT 3001`,
+         WHERE room=? AND at>=? AND at<? AND at>? ORDER BY at,id LIMIT 12001`,
         room,
         startedAt,
         endedAt,
         now - SPEECH_TTL,
       )
       .toArray();
-    const partial = rows.length > 3000;
-    if (partial) rows.pop();
+    const overLimit = rows.length > 12_000;
+    if (overLimit) rows.pop();
+    // The keyword-only Wasm ranker has a smaller arena. Keep the same source
+    // fingerprint for both previews so one time range cannot be sent twice.
+    const keywords = rows.slice(0, 3000);
+    const partial = overLimit || (!request.ai && rows.length > keywords.length);
     const items = round ? dailyItems(this.sql, room, round.day).filter((item) => item.updatedAt <= endedAt) : [];
     const todos = state.todo.filter((t) => t.at >= startedAt && t.at < endedAt);
+    const followup = round ? standupFollowup(this.sql, room, round, state, items) : undefined;
     const render = (points?: Selection) =>
       round
-        ? standupDraft(round, state.updates, items, rows, points)
-        : meetingDraft(startedAt, endedAt, rows, todos, points);
+        ? standupDraft(round, state.updates, items, points ? rows : keywords, points, followup)
+        : meetingDraft(startedAt, endedAt, points ? rows : keywords, todos, points);
     const draft = render();
     // A general time range cannot bypass the Daily starter or replay their send.
     const canSend =
@@ -7263,7 +7269,7 @@ export class SpaceDO extends DurableObject<Env> {
     const loading = request.action === 'preview' || request.action === 'meeting-preview';
     let assistance: Awaited<ReturnType<typeof assistDraft>> | undefined;
     if (loading && request.ai) {
-      if (this.summaryBusy) assistance = { ai: 'unavailable', partial: false };
+      if (this.summaryBusy) assistance = { ai: 'unavailable', partial: false, points: new Map() };
       else {
         this.summaryBusy = true;
         try {
@@ -7291,7 +7297,11 @@ export class SpaceDO extends DurableObject<Env> {
         ...(assistance?.points ? current.render(assistance.points) : draft),
         partial: current.partial || !!assistance?.partial,
         revision,
-        ...(assistance && { ai: assistance.ai }),
+        ...(assistance && {
+          ai: assistance.ai,
+          coverage: assistance.coverage,
+          evidence: reviewEvidence(current.rows, assistance),
+        }),
         ...(!round && { canSend }),
       };
     const report = `${draft.header}\n\n${request.text}`;

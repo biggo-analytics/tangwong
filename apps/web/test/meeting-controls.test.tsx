@@ -512,7 +512,31 @@ it.each([true, false])(
     const preview = vi
       .spyOn(api, 'previewStandup')
       .mockResolvedValueOnce(draft)
-      .mockResolvedValue({ ...draft, ai: 'ready', text: 'ทดสอบงานเสร็จแล้ว', revision: 'b'.repeat(43) });
+      .mockResolvedValue({
+        ...draft,
+        ai: 'ready',
+        unresolvedSpeakers: ['คนที่สอง'],
+        coverage: { total: 10, eligible: 8, processed: 6 },
+        partial: true,
+        clips: 2,
+        evidence: [
+          {
+            name: 'คนแรก',
+            label: 'ทำแล้ว',
+            text: 'ทดสอบงานเสร็จแล้ว',
+            sources: [
+              {
+                at: Date.parse('2027-01-01T16:59:59Z'),
+                text: 'ทดสอบ เอพีไอ <b>ชื่อระบบ</b>',
+                corrections: ['เอพีไอ → API'],
+              },
+              { at: Date.parse('2027-01-01T17:00:01Z'), text: 'เรียบร้อยแล้วครับ' },
+            ],
+          },
+        ],
+        text: 'ทดสอบงานเสร็จแล้ว',
+        revision: 'b'.repeat(43),
+      });
     const send = vi.spyOn(api, 'sendStandup').mockResolvedValue({ ok: true, sent: true });
     hud('standup');
     click('เครื่องมือประชุม');
@@ -533,14 +557,39 @@ it.each([true, false])(
     const first = preview.mock.calls[0]![1];
     expect(first).toMatchObject({ room: 'meet', sid: 3, action: 'meeting-preview' });
     expect(first.ai).toBeUndefined();
+    expect(dialog.textContent).toContain('บทถอดเสียงทุกช่วงที่มีเนื้อหา');
     expect(dialog.textContent).toContain('เครื่องประมวลผล');
+    expect(dialog.querySelector('.su-evidence')).toBeNull();
     press('ให้ AI ช่วยร่าง');
     await act(() => Promise.resolve());
     expect(preview).toHaveBeenLastCalledWith('home', { ...first, ai: true });
     expect(dialog.textContent).toContain('ร่างจาก AI');
+    expect(dialog.textContent).toContain('ยังสรุปคำพูดของ คนที่สอง ไม่ได้');
+    expect(dialog.textContent).toContain('โหลดบทถอดเสียงได้ 10 ช่วง');
+    expect(dialog.textContent).toContain('AI ประมวลผลได้ 6 จาก 8 ช่วงที่มีเนื้อหา');
+    expect(dialog.textContent).toContain('ยังขาด 2 ช่วง');
+    const evidence = dialog.querySelector<HTMLDetailsElement>('.su-evidence')!;
+    expect(evidence.open).toBe(false);
+    expect(evidence.querySelector('summary')!.textContent).toContain('ตรวจคำพูดต้นฉบับ · 1 ข้อ');
+    const point = evidence.querySelector('details')!;
+    expect(point.querySelector('summary')!.textContent).toContain('คนแรก · ทำแล้ว · ทดสอบงานเสร็จแล้ว');
+    expect([...point.querySelectorAll('time')].map((time) => time.textContent)).toEqual(['23:59:59 น.', '00:00:01 น.']);
+    expect(point.querySelector('p')!.textContent).toBe('ทดสอบ เอพีไอ <b>ชื่อระบบ</b>');
+    expect(point.querySelector('p b')).toBeNull();
+    expect(point.textContent).toContain('คำที่ปรับก่อนสรุป · เอพีไอ → API');
+    expect(evidence.textContent).not.toContain('แก้ไขข้อความแล้ว');
+    const editor = dialog.querySelector('textarea')!;
+    expect(editor.value).toBe('ทดสอบงานเสร็จแล้ว');
+    act(() => {
+      editor.value = 'ทดสอบผ่านแล้ว';
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(evidence.querySelector('summary')!.textContent).toContain('อ้างอิงร่างเดิมจาก AI เท่านั้น');
     expect(send).not.toHaveBeenCalled();
     if (canSend) {
       press('ส่งไป Slack');
+      expect(dialog.textContent).not.toMatch(/เอพีไอ|23:59:59|เรียบร้อยแล้วครับ|คนที่สอง|ทดสอบงานเสร็จแล้ว/);
+      expect(dialog.querySelector('.su-evidence')).toBeNull();
       expect(send).not.toHaveBeenCalled();
       press('ยืนยันส่งไป Slack');
       await act(() => Promise.resolve());
@@ -548,7 +597,7 @@ it.each([true, false])(
         ...first,
         action: 'meeting-send',
         ai: true,
-        text: 'ทดสอบงานเสร็จแล้ว',
+        text: 'ทดสอบผ่านแล้ว',
         revision: 'b'.repeat(43),
       });
       expect(document.querySelector('.su-review')).toBeNull();
@@ -556,7 +605,7 @@ it.each([true, false])(
       expect(control('ส่งไป Slack')).toBeUndefined();
       const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
       press('คัดลอกสรุป');
-      expect(write).toHaveBeenCalledWith('ประชุมทั่วไป\nทดสอบงานเสร็จแล้ว');
+      expect(write).toHaveBeenCalledExactlyOnceWith('ประชุมทั่วไป\nทดสอบผ่านแล้ว');
       act(() => {
         house.meetAt.value = 'rm3';
       });
@@ -565,6 +614,41 @@ it.each([true, false])(
     }
   },
 );
+
+it('distinguishes complete processing with no reliable points from an unavailable AI', async () => {
+  house.speechEnabled.value = true;
+  house.status.value = 'open';
+  house.sid.value = 3;
+  const result = { header: 'ประชุมทั่วไป', text: '', clips: 0, speakers: 0, partial: false, revision: 'x'.repeat(43) };
+  vi.spyOn(api, 'previewStandup')
+    .mockResolvedValueOnce(result)
+    .mockResolvedValueOnce({ ...result, ai: 'empty', coverage: { total: 6, eligible: 4, processed: 4 }, evidence: [] })
+    .mockResolvedValueOnce({
+      ...result,
+      ai: 'unavailable',
+      partial: true,
+      coverage: { total: 6, eligible: 4, processed: 0 },
+    });
+  hud('standup');
+  click('เครื่องมือประชุม');
+  await act(() => vi.dynamicImportSettled());
+  click('เปิดร่างสรุปประชุม');
+  await act(() => Promise.resolve());
+  const dialog = document.querySelector<HTMLElement>('.su-review')!;
+  const ask = async () => {
+    act(() => dialog.querySelector<HTMLButtonElement>('.su-ai button')!.click());
+    await act(() => Promise.resolve());
+    expect(dialog.querySelector('.su-evidence')).toBeNull();
+  };
+  await ask();
+  expect(dialog.textContent).toContain('ยังสรุปจากเสียงไม่ได้');
+  expect(dialog.textContent).toContain('ประมวลผลได้ 4 จาก 4');
+  expect(dialog.textContent).not.toContain('ยังขาด');
+  await ask();
+  expect(dialog.textContent).toContain('AI ไม่พร้อม');
+  expect(dialog.textContent).toContain('ประมวลผลได้ 0 จาก 4');
+  expect(dialog.textContent).toContain('ยังขาด 4 ช่วง');
+});
 
 it('downloads the complete room transcript with speaker, time and clip ID, and never exports a failed page', async () => {
   house.speechEnabled.value = true;

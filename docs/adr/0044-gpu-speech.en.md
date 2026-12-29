@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0044-gpu-speech.md)
 
-Proposed · 2026-12-28
+Proposed · 2026-12-28 · Partially superseded by ADR 0046
 
 ## Context
 
@@ -20,3 +20,7 @@ Proposed · 2026-12-28
 The operator must protect the gateway credentials and disable audio, prompt and response logging. Speech can contain personal data even after speaker IDs are removed. Bounded queues and sampling can omit evidence. Reviewers can check the transcript and correct the draft before sharing. Files and Slack copies have their own retention.
 
 [Deploy](../DEPLOY.en.md) and [test the GPU service](../../apps/asr/README.md) separately. Removing the gateway secrets restores Paxa and keyword drafting without migrating room data or changing the client protocol.
+
+## Update 2026-12-29
+
+[ADR 0046](0046-speaker-recaps.en.md) changes the requested AI draft to per-speaker paraphrases with numbered references. Transcription, retention and approval permissions stay the same.

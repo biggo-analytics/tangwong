@@ -9,7 +9,19 @@ from pathlib import Path
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
 
-from summary import candidates, evidence, request_body
+from summary import (
+    apply_spelling,
+    candidates,
+    evidence,
+    passages,
+    recap,
+    recap_body,
+    request_body,
+    spelling_body,
+    spelling_choices,
+    verified,
+    verify_body,
+)
 
 BASE = "/internal/tangwong/v1"
 ASR = "http://127.0.0.1:8775"
@@ -21,7 +33,9 @@ CAP = {"transcribe": 32, "summarize": 2, "stream": 8}
 
 def response(status, body=None):
     return web.json_response(
-        body if body is not None else {"ok": False}, status=status, headers={"Cache-Control": "no-store"}
+        body if body is not None else {"ok": False},
+        status=status,
+        headers={"Cache-Control": "no-store"},
     )
 
 
@@ -50,7 +64,9 @@ class Gateway:
 
     async def handle(self, request):
         auth = request.headers.getall("Authorization", [])
-        if len(auth) != 1 or not hmac.compare_digest(auth[0].encode("utf-8"), self.expected):
+        if len(auth) != 1 or not hmac.compare_digest(
+            auth[0].encode("utf-8"), self.expected
+        ):
             return response(401)
         action = request.match_info["action"]
         if request.raw_path != f"{BASE}/{action}" or action not in CAP:
@@ -67,49 +83,114 @@ class Gateway:
                 return await self.stream(request)
             summary = action == "summarize"
             limit = JSON_LIMIT if summary else MAX
-            if request.content_type != ("application/json" if summary else "application/octet-stream"):
+            if request.content_type != (
+                "application/json" if summary else "application/octet-stream"
+            ):
                 return response(415)
             if (request.content_length or 0) > limit:
                 return response(413)
             data = await read_limited(request, limit)
             if summary:
                 try:
-                    items = candidates(json.loads(data))
+                    payload = json.loads(data)
+                    drafting = (
+                        isinstance(payload, dict) and payload.get("format") == "recap"
+                    )
+                    if drafting:
+                        del payload["format"]
+                    items = passages(payload) if drafting else candidates(payload)
                 except (ValueError, RecursionError):
                     return response(400)
-                if not items:
+                if drafting:
+                    allowed = {cid for cid, _, _ in items}
+                    skipped = [
+                        clip["id"]
+                        for clip in payload["clips"]
+                        if clip["id"] not in allowed
+                    ]
+                    if not items:
+                        return response(
+                            200, {"recap": [], "partial": True, "skipped": skipped}
+                        )
+                elif not items:
                     return response(200, {"points": []})
-                async with self.client.post(
-                    LLM,
-                    json=request_body(items),
-                    headers=self.summary_headers,
-                    allow_redirects=False,
-                    timeout=ClientTimeout(total=31, ceil_threshold=60),
-                ) as upstream:
-                    if upstream.status != 200:
-                        return response(429 if upstream.status == 429 else 503)
-                    completion = (await upstream.json())["choices"][0]
-                    if completion.get("finish_reason") != "stop":
-                        return response(503)
-                    return response(200, evidence(items, json.loads(completion["message"]["content"])))
+                # Share a single time budget across the whole preview batch.
+                async with asyncio.timeout(32):
+                    if not drafting:
+                        return response(
+                            200,
+                            evidence(items, await self.complete(request_body(items))),
+                        )
+                    choices = spelling_choices(items)
+                    edits = []
+                    if choices:
+                        picked = await self.complete(spelling_body(items, choices))
+                        items, edits = apply_spelling(items, choices, picked)
+                    result = await self.complete(recap_body(items))
+                    draft = recap(items, result, len(items) < len(payload["clips"]))
+                    if draft["recap"]:
+                        draft = verified(
+                            draft, await self.complete(verify_body(items, draft))
+                        )
+                    if skipped:
+                        draft["skipped"] = skipped
+                    if edits:
+                        draft["edits"] = edits
+                    return response(200, draft)
             if len(data) < 3200 or len(data) % 2:
                 return response(400)
             async with self.client.post(
-                ASR + "/transcribe", data=data, allow_redirects=False, timeout=ClientTimeout(total=10)
+                ASR + "/transcribe",
+                data=data,
+                allow_redirects=False,
+                timeout=ClientTimeout(total=10),
             ) as upstream:
                 if upstream.status != 200:
                     return response(429 if upstream.status == 429 else 503)
                 text = (await upstream.json())["text"]
-                return response(200, {"text": text}) if isinstance(text, str) else response(503)
+                return (
+                    response(200, {"text": text})
+                    if isinstance(text, str)
+                    else response(503)
+                )
+        except web.HTTPTooManyRequests:
+            return response(429)
         except web.HTTPRequestEntityTooLarge:
             return response(413)
-        except (ClientError, ConnectionError, TimeoutError, ValueError, TypeError, KeyError, IndexError):
+        except (
+            ClientError,
+            ConnectionError,
+            TimeoutError,
+            ValueError,
+            TypeError,
+            KeyError,
+            IndexError,
+        ):
             return response(503)
         finally:
             self.active[action] -= 1
 
+    async def complete(self, body):
+        async with self.client.post(
+            LLM,
+            json=body,
+            headers=self.summary_headers,
+            allow_redirects=False,
+            timeout=ClientTimeout(total=31, ceil_threshold=60),
+        ) as upstream:
+            if upstream.status == 429:
+                raise web.HTTPTooManyRequests()
+            if upstream.status != 200:
+                raise ValueError("Model unavailable")
+            completion = (await upstream.json())["choices"][0]
+            if completion.get("finish_reason") != "stop":
+                raise ValueError("Incomplete answer")
+            return json.loads(completion["message"]["content"])
+
     async def stream(self, request):
-        front = web.WebSocketResponse(max_msg_size=MAX + 1, compress=False, receive_timeout=5)
+        front = web.WebSocketResponse(
+            max_msg_size=MAX + 1, compress=False, receive_timeout=5
+        )
         if not front.can_prepare(request).ok:
             return response(400)
         async with self.client.ws_connect(ASR + "/stream", max_msg_size=16384) as back:
@@ -121,11 +202,20 @@ class Gateway:
                     if msg.type == WSMsgType.BINARY:
                         total += len(msg.data)
                         frames += 1
-                        if total > MAX or not msg.data or len(msg.data) % 2 or frames > 1024:
+                        if (
+                            total > MAX
+                            or not msg.data
+                            or len(msg.data) % 2
+                            or frames > 1024
+                        ):
                             await front.close(code=1009)
                             return
                         await back.send_bytes(msg.data)
-                    elif msg.type == WSMsgType.TEXT and msg.data == "end" and total >= 3200:
+                    elif (
+                        msg.type == WSMsgType.TEXT
+                        and msg.data == "end"
+                        and total >= 3200
+                    ):
                         await back.send_str("end")
                         return
                     else:
@@ -138,7 +228,9 @@ class Gateway:
                     if msg.type != WSMsgType.TEXT:
                         break
                     payload = json.loads(msg.data)
-                    await front.send_json({"text": payload["text"], "final": payload["final"]})
+                    await front.send_json(
+                        {"text": payload["text"], "final": payload["final"]}
+                    )
                     if payload["final"]:
                         await front.close()
                         return
@@ -166,6 +258,14 @@ if __name__ == "__main__":
     logging.getLogger("aiohttp.server").disabled = True
     directory = Path(os.environ["CREDENTIALS_DIRECTORY"])
     app = create_app(
-        (directory / "bearer").read_text().strip(), (directory / "summary").read_text().strip()
+        (directory / "bearer").read_text().strip(),
+        (directory / "summary").read_text().strip(),
     )
-    web.run_app(app, host="127.0.0.1", port=8776, access_log=None, shutdown_timeout=34, print=None)
+    web.run_app(
+        app,
+        host="127.0.0.1",
+        port=8776,
+        access_log=None,
+        shutdown_timeout=34,
+        print=None,
+    )

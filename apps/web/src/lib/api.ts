@@ -234,7 +234,7 @@ export const api = {
   taskFileUrl: (id: string, fid: string, download = false) =>
     `${h(id)}/task-files/${encodeURIComponent(fid)}${download ? '?dl=1' : ''}`,
   previewStandup: (id: string, round: Extract<StandupReviewRequest, { action: 'preview' | 'meeting-preview' }>) =>
-    req<StandupPreview>('POST', `${h(id)}/standup-review`, round, round.ai ? 60_000 : undefined),
+    req<StandupPreview>('POST', `${h(id)}/standup-review`, round, round.ai ? 115_000 : undefined),
   sendStandup: (id: string, review: Extract<StandupReviewRequest, { action: 'send' | 'meeting-send' }>) =>
     req<{ ok: true; sent?: boolean }>('POST', `${h(id)}/standup-review`, review),
   /** This person's own reports: what is waiting (no text) and what was closed, with the team's reply. */

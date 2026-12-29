@@ -68,7 +68,16 @@ function tap(mode: 'cloud' | 'local' = 'cloud', rejectModule = false) {
   const error = vi.fn();
   const done = vi.fn();
   const preview = vi.fn();
-  const capture = startCapture({ track, source, context } as unknown as MicInput, mode, submit, error, done, preview);
+  const health = vi.fn();
+  const capture = startCapture(
+    { track, source, context } as unknown as MicInput,
+    mode,
+    submit,
+    error,
+    done,
+    preview,
+    health,
+  );
   const send = (data: Float32Array | null) => port.onmessage({ data });
   const frames = (count: number, amplitude = 0) => {
     for (let i = 0; i < count; i++) send(new Float32Array(1600).fill(amplitude));
@@ -76,6 +85,7 @@ function tap(mode: 'cloud' | 'local' = 'cloud', rejectModule = false) {
   const audio = (index = 0) => new DataView(submit.mock.calls[index]![0] as ArrayBuffer);
   return {
     ...capture,
+    health,
     preview,
     options,
     get node() {
@@ -415,5 +425,139 @@ it('keeps opt-in filter diagnostics out of the recognizer and logs only aggregat
   } finally {
     log.mockRestore();
     localStorage.removeItem('tw-voicecheck');
+  }
+});
+
+it.each(['wasm', 'reference'])(
+  'learns a noisy room and follows a quieter voice after a pause with %s',
+  async (engine) => {
+    if (engine === 'reference') load.mockRejectedValueOnce(new Error('offline'));
+    const r = tap();
+    await tick();
+    // Across ten seconds of low, steady noise above the old fixed threshold, send nothing.
+    for (let i = 0; i < 100; i++) r.frames(1, 0.012 + Math.sin(i) * 0.001);
+    r.track.enabled = false;
+    r.frames(50, 1);
+    r.track.enabled = true;
+    r.frames(15, 0.012);
+    expect(r.submit).not.toHaveBeenCalled();
+    expect(r.preview).not.toHaveBeenCalled();
+    r.frames(3, 0.04);
+    r.frames(6, 0.012);
+    await tick();
+    expect(r.submit).toHaveBeenCalledOnce();
+    expect(r.audio().byteLength).toBe((2 + 3 + 6) * 3200);
+    r.frames(10, 0.0005);
+    r.frames(4, 0.005);
+    r.frames(4, 0.0025);
+    r.frames(6, 0.0005);
+    await tick();
+    expect(r.submit).toHaveBeenCalledTimes(2);
+    expect(r.audio(1).byteLength).toBe((2 + 4 + 4 + 6) * 3200);
+    r.stop();
+    r.send(null);
+    expect(r.done).toHaveBeenCalledOnce();
+    expect(r.error).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  [60, 2, 0],
+  [70, 1, 0],
+  [72, 1, 0.008],
+])('uses a quiet boundary after %i frames and uploads each cloud sample once', async (count, quiet, level) => {
+  const r = tap();
+  await tick();
+  r.frames(count, 0.12);
+  r.frames(quiet, level);
+  expect(r.submit).toHaveBeenCalledOnce();
+  expect(r.audio().byteLength).toBe((count + quiet) * 3200);
+  r.frames(10, -0.125);
+  r.stop();
+  r.send(null);
+  await tick();
+  expect(r.submit).toHaveBeenCalledTimes(2);
+  expect(r.audio(1).byteLength).toBe(10 * 3200);
+  expect(r.audio(1).getInt16(0, true)).toBe(-4096);
+});
+
+it.each([
+  [0.16, 'ต่อ'],
+  [0.3, 'งานต่อ'],
+] as const)(
+  'uses 200ms local hard-cut context and only removes the shared timed word ending at %s',
+  async (end, expected) => {
+    const r = tap('local');
+    await tick();
+    r.transcribe
+      .mockResolvedValueOnce({
+        text: 'ตรวจงาน',
+        words: [{ text: 'งาน', start: 7.83, end: 8 }],
+        syllables: [],
+      })
+      .mockResolvedValueOnce({
+        text: 'งานต่อ',
+        words: [{ text: 'งาน', start: 0, end }],
+        syllables: [],
+      });
+    r.frames(78, 0.125);
+    r.frames(2, 0.25);
+    r.frames(4, -0.25);
+    r.stop();
+    r.send(null);
+    await tick();
+    expect(r.submit.mock.calls.map(([text]) => text)).toEqual(['ตรวจงาน', expected]);
+    const samples = r.transcribe.mock.calls[1]![0] as Float32Array;
+    expect(samples.length).toBe(6 * 1600);
+    expect(samples[0]).toBe(0.25);
+    expect(samples[2 * 1600]).toBe(-0.25);
+    expect(r.done).toHaveBeenCalledOnce();
+  },
+);
+
+it('never replays a local hard-cut tail on unmute or as a standalone clip on stop', async () => {
+  const r = tap('local');
+  await tick();
+  r.frames(80, 0.125);
+  r.track.muted = true;
+  r.frames(2, 0.5);
+  r.track.muted = false;
+  r.frames(78, -0.125);
+  r.stop();
+  r.send(null);
+  await tick();
+  expect(r.transcribe).toHaveBeenCalledTimes(2);
+  const second = r.transcribe.mock.calls[1]![0] as Float32Array;
+  expect(second.length).toBe(8 * 16000);
+  expect(second.subarray(0, 3200).every((sample) => sample === 0)).toBe(true);
+  expect(second[3200]).toBe(-0.125);
+  expect(r.submit).toHaveBeenCalledTimes(2);
+  expect(r.done).toHaveBeenCalledOnce();
+});
+
+it('reports sustained microphone problems locally without logging or reacting to a muted input', async () => {
+  const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    const r = tap();
+    await tick();
+    r.track.enabled = false;
+    r.frames(90, 1);
+    r.track.enabled = true;
+    r.frames(29, 0);
+    expect(r.health).not.toHaveBeenCalled();
+    r.frames(60, 0);
+    r.frames(50, 0.002);
+    r.frames(2, 1);
+    expect(r.health.mock.calls).toEqual([['no-signal'], ['low']]);
+    r.frames(3, 0.1);
+    r.frames(5, 1);
+    r.track.muted = true;
+    r.frames(3, 1);
+    expect(r.health.mock.calls).toEqual([['no-signal'], ['low'], ['ok'], ['clipping'], ['ok']]);
+    r.discard();
+    expect(r.submit).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+  } finally {
+    log.mockRestore();
   }
 });

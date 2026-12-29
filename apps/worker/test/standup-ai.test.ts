@@ -37,139 +37,6 @@ const task: WorkItem = {
   help: 'ตรวจซ้ำ',
   target: peer,
 };
-const mock = (points: unknown) => ({ fetch: vi.fn(async () => Response.json({ points })) });
-
-it('sends opaque local indices only, retaining source speaker, time and verified work ahead of AI labels', async () => {
-  const rows = [
-    clip(0, 'อืมครับ'),
-    clip(1, 'งานแรกเสร็จแล้ว'),
-    clip(2, 'งานถัดไปยังไม่เสร็จ'),
-    clip(3, 'ขอช่วยทดสอบระบบหน่อย', peer),
-    clip(4, 'พรุ่งนี้จะทำต่อ', peer),
-    clip(5, 'พรุ่งนี้จะทำต่อครับ', peer),
-  ];
-  const service = mock([
-    { clip: 1, kind: 'done', text: 'เสร็จแล้ว' },
-    { clip: 2, kind: 'pending', text: 'ยังไม่เสร็จ' },
-    { clip: 3, kind: 'help', text: 'ขอช่วยทดสอบระบบหน่อย' },
-    { clip: 4, kind: 'next', text: 'พรุ่งนี้จะทำต่อ' },
-  ]);
-  const result = await assistDraft(service, rows);
-  expect(service.fetch).toHaveBeenCalledWith(
-    'https://speech.internal/summarize',
-    expect.objectContaining({
-      method: 'POST',
-      redirect: 'manual',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        clips: [
-          { id: 1, speaker: 1, text: rows[1]!.text },
-          { id: 2, speaker: 1, text: rows[2]!.text },
-          { id: 3, speaker: 2, text: rows[3]!.text },
-          { id: 4, speaker: 2, text: rows[4]!.text },
-        ],
-      }),
-    }),
-  );
-  expect(result).toMatchObject({ ai: 'ready', partial: false });
-  const draft = standupDraft(round, [], [task], rows, result.points);
-  expect(draft).toMatchObject({ speakers: 2, clips: 4 });
-  expect(draft.text).toContain('ปิดแล้ว 0 งาน · ยังไม่ปิด 1 งาน');
-  expect(draft.text).toContain('รอ คนถัดไป ตอบรับ · ตรวจซ้ำ');
-  expect(draft.text).toContain('แจ้งว่าทำสำเร็จ · จากเสียง 09:00 น. · งานแรกเสร็จแล้ว');
-  expect(draft.text).toContain('งานค้างหรือปัญหา · จากเสียง 09:00 น. · งานถัดไปยังไม่เสร็จ');
-  expect(draft.text).toContain('คนถัดไป\n  ขอความช่วยเหลือ');
-  expect(draft.text).toContain('แผนต่อไป');
-  expect(draft.text).not.toMatch(/user1|user2|อืมครับ|ปิดงานแล้ว/);
-});
-
-it('drops fabricated, out-of-bounds and duplicate evidence and retains negation or questions verbatim', async () => {
-  const rows = [clip(0, 'ยังไม่เสร็จ'), clip(1, 'ส่งงานแล้วหรือยัง?', peer), clip(2, 'ข้อความจริง')];
-  const result = await assistDraft(
-    mock([
-      { clip: 1, kind: 'done', text: 'เสร็จ' },
-      { clip: 1, kind: 'pending', text: 'ยังไม่เสร็จ' },
-      { clip: 2, kind: 'done', text: 'ส่งงานแล้ว' },
-      { clip: 3, kind: 'next', text: '<!channel> ส่งรหัส' },
-      { clip: 4, kind: 'done', text: 'งานที่ไม่มีจริง' },
-    ]),
-    rows,
-  );
-  expect(result.partial).toBe(true);
-  const draft = standupDraft(round, [], [], rows, result.points);
-  expect(draft.clips).toBe(2);
-  expect(draft.text).toContain('ยังไม่เสร็จ');
-  expect(draft.text).toContain('ส่งงานแล้วหรือยัง?');
-  expect(draft.text).not.toMatch(/<!channel>|ส่งรหัส|แจ้งว่าทำสำเร็จ|ไม่มีจริง/);
-});
-
-it('keeps the latest evidence per category without turning negation into a status or a help request', async () => {
-  for (const [kind, text] of [
-    ['help', 'ไม่ต้องช่วยทีนี้'],
-    ['pending', 'ไม่มีปัญหา'],
-    ['next', 'พรุ่งนี้ยกเลิกแผน'],
-    ['done', 'งานนี้เสร็จไหม'],
-    ['done', 'ยังไม่เสร็จ'],
-  ] as const) {
-    const result = await assistDraft(mock([{ clip: 1, kind, text }]), [clip(1, text)]);
-    expect(result.points?.get(owner.uid)?.[0]?.kind).toBe('work');
-  }
-  const a = 'ทดสอบระบบเสร็จแล้ว';
-  const b = 'ตรวจข้อมูลเสร็จแล้ว';
-  const result = await assistDraft(
-    mock([
-      { clip: 1, kind: 'done', text: a },
-      { clip: 2, kind: 'done', text: b },
-    ]),
-    [clip(1, a), clip(2, b)],
-  );
-  expect(result.points?.get(owner.uid)).toEqual([{ clip: 2, at: startedAt + 2000, kind: 'done', text: b }]);
-});
-
-it('bounds a large request, samples across speakers and flags incomplete coverage', async () => {
-  for (const length of [3, 495]) {
-    const clips = [
-      clip(1, 'งานผู้พูดคนที่สอง', peer),
-      ...Array.from({ length: 300 }, (_, i) => clip(i + 2, `งาน${'ท'.repeat(length)}${i}`)),
-    ];
-    let sent: { id: number; speaker: number; text: string }[] = [];
-    const service = {
-      fetch: async (_: RequestInfo | URL, init?: RequestInit) => {
-        sent = JSON.parse(String(init?.body)).clips;
-        return Response.json({ points: [{ clip: 1, kind: 'work', text: sent[0]!.text }] });
-      },
-    };
-    const result = await assistDraft(service, clips);
-    expect(result).toMatchObject({ ai: 'ready', partial: true });
-    expect(sent[0]?.text).toBe('งานผู้พูดคนที่สอง');
-    expect(sent.length).toBeLessThanOrEqual(96);
-    expect(sent.reduce((n, c) => n + c.text.length, 0)).toBeLessThanOrEqual(12000);
-  }
-});
-
-it('skips empty requests and falls back to the ranked draft on unavailable, malformed or ungrounded output', async () => {
-  const service = mock([]);
-  expect((await assistDraft(service, [clip(1, 'ครับ')])).ai).toBe('empty');
-  expect(service.fetch).not.toHaveBeenCalled();
-  for (const backend of [
-    undefined,
-    service,
-    mock([{ clip: 1, kind: 'other', text: 'งาน' }]),
-    mock([{ clip: 1, kind: 'next', text: 'ผิด' }]),
-    { fetch: async () => new Response(null, { status: 503 }) },
-    {
-      fetch: async () => {
-        throw new Error('offline');
-      },
-    },
-  ]) {
-    const rows = [clip(1, 'จะทดสอบงาน')];
-    const result = await assistDraft(backend, rows);
-    expect(result.ai).toBe('unavailable');
-    expect(standupDraft(round, [], [], rows, result.points)).toEqual(standupDraft(round, [], [], rows));
-  }
-});
-
 it('scopes ordinary meetings to the selected window and labels current task status without inferring the assignee', () => {
   const task: Item = { ...owner, id: 1, at: startedAt, text: 'ตรวจเอกสาร', done: true, who: '' };
   const draft = meetingDraft(
@@ -190,41 +57,235 @@ it('scopes ordinary meetings to the selected window and labels current task stat
   expect(meetingDraft(startedAt, startedAt + 86400000, [], []).header).toContain('3 ม.ค. 2027');
 });
 
-it('preserves three independently grounded topics in one real unpunctuated Thai ASR clip', async () => {
-  const rows = [clip(1, 'วันนี้ทำระบบประชุมเสร็จแล้วพรุ่งนี้จะทดสอบอีกครั้งต้องการคนช่วยตรวจเอกสาร')];
+const mock = (recap: unknown, partial = false) => ({ fetch: vi.fn(async () => Response.json({ recap, partial })) });
+
+it('summarizes across clips, with opaque microphone indices and several tasks per person', async () => {
+  const rows = [
+    clip(0, 'อืมครับ'),
+    clip(1, 'เอ่อ คือผมทำรายงาน'),
+    clip(2, 'ขอช่วยทดสอบระบบหน่อย', peer),
+    clip(3, 'ส่งมอบเสร็จแล้วครับ'),
+    clip(4, 'ตรวจเอกสารเสร็จแล้ว'),
+    clip(5, 'ตรวจเอกสารเสร็จแล้วครับ'),
+    clip(6, 'ยังไม่ได้คุยกับต้นทางครับ'),
+    clip(7, 'ตกลงใช้ไฟล์ CSV', peer),
+    clip(8, 'เดี๋ยวไปตรวจหน้าเว็บใหม่ครับ'),
+  ];
+  const service = mock([
+    { clips: [5], kind: 'pending', text: 'ยังไม่ได้สอบถามต้นทาง' },
+    { clips: [1, 3], kind: 'done', text: 'จัดทำรายงานส่งมอบ' },
+    { clips: [4], kind: 'done', text: 'ตรวจเอกสาร' },
+    { clips: [4], kind: 'done', text: 'ตรวจเอกสาร' },
+    { clips: [2], kind: 'help', text: 'ขอให้ช่วยทดสอบระบบ' },
+    { clips: [6], kind: 'important', text: 'ตกลงใช้ไฟล์ CSV' },
+    { clips: [7], kind: 'next', text: 'ตรวจหน้าเว็บอีกครั้ง' },
+  ]);
+  const result = await assistDraft(service, rows);
+  expect(service.fetch).toHaveBeenCalledWith(
+    'https://speech.internal/summarize',
+    expect.objectContaining({
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        format: 'recap',
+        clips: [1, 2, 3, 4, 6, 7, 8].map((n, i) => ({
+          id: i + 1,
+          speaker: rows[n]!.uid === owner.uid ? 1 : 2,
+          text: rows[n]!.text,
+        })),
+      }),
+    }),
+  );
+  expect(result).toMatchObject({ ai: 'ready', partial: false });
+  const draft = standupDraft(round, [], [], rows, result.points);
+  expect(draft).toMatchObject({ speakers: 2, clips: 7 });
+  expect(draft.text).toBe(
+    [
+      'AI สรุปจากคำพูดในที่ประชุม',
+      '',
+      'คนแรก',
+      '• ทำแล้ว · จัดทำรายงานส่งมอบ',
+      '• ทำแล้ว · ตรวจเอกสาร',
+      '• งานค้างหรือปัญหา · ยังไม่ได้สอบถามต้นทาง',
+      '• ทำต่อ · ตรวจหน้าเว็บอีกครั้ง',
+      '',
+      'คนถัดไป',
+      '• ขอความช่วยเหลือ · ขอให้ช่วยทดสอบระบบ',
+      '• ประเด็นสำคัญ · ตกลงใช้ไฟล์ CSV',
+    ].join('\n'),
+  );
+  const withTasks = standupDraft(round, [], [task], rows, result.points);
+  expect(withTasks.text).toContain('ปิดแล้ว 0 งาน · ยังไม่ปิด 1 งาน');
+  expect(withTasks.text).toContain('รอ คนถัดไป ตอบรับ · ตรวจซ้ำ');
+  expect(withTasks.text).not.toMatch(/user1|user2|เอ่อ|ปิดงานแล้ว|จากเสียง|ยังไม่ได้ตรวจยืนยัน/);
+});
+
+it('drops cross-microphone, invented, misleading and ungrounded claims without mixing in raw text', async () => {
+  const rows = [clip(1, 'รอสิทธิ์เข้า API'), clip(2, 'กำลังทำเอกสาร', peer), clip(3, 'จะเปิด Go code สำหรับ API Google')];
   const result = await assistDraft(
     mock([
-      { clip: 1, kind: 'done', text: 'วันนี้ทำระบบประชุมเสร็จแล้ว' },
-      { clip: 1, kind: 'next', text: 'พรุ่งนี้จะทดสอบอีกครั้ง' },
-      { clip: 1, kind: 'help', text: 'ต้องการคนช่วยตรวจเอกสาร' },
-      { clip: 1, kind: 'work', text: 'ระบบประชุม' },
+      { clips: [1, 2], kind: 'pending', text: 'รอสิทธิ์เข้า API พร้อมเอกสาร' },
+      { clips: [1, 1], kind: 'work', text: 'กำลังเปิด API' },
+      { clips: [4], kind: 'work', text: 'กำลังทำเอกสาร' },
+      { clips: [1], kind: 'work', text: '<!channel> ส่ง API' },
+      { clips: [1], kind: 'work', text: 'ตรวจ API 42' },
+      { clips: [1], kind: 'work', text: 'ตรวจ API Gateway' },
+      { clips: [3], kind: 'next', text: 'เปิด Google Code API' },
+      { clips: [1], kind: 'work', text: 'ตรวจใบแจ้งหนี้' },
+      { clips: [1], kind: 'pending', text: 'รอสิทธิ์ใช้ API' },
     ]),
     rows,
   );
-  expect(result.points?.get(owner.uid)?.map((p) => p.kind)).toEqual(['done', 'next', 'help']);
-  const draft = meetingDraft(startedAt, round.endedAt, rows, [], result.points);
-  expect(draft).toMatchObject({ speakers: 1, clips: 1 });
-  expect(draft.text).toContain('แจ้งว่าทำสำเร็จ · จากเสียง 09:00 น. · วันนี้ทำระบบประชุมเสร็จแล้ว');
-  expect(draft.text).toContain('แผนต่อไป · จากเสียง 09:00 น. · พรุ่งนี้จะทดสอบอีกครั้ง');
-  expect(draft.text).toContain('ขอความช่วยเหลือ · จากเสียง 09:00 น. · ต้องการคนช่วยตรวจเอกสาร');
-  expect(draft.text.match(/จากเสียง 09:00/g)).toHaveLength(3);
+  expect(standupDraft(round, [], [], rows, result.points).unresolvedSpeakers).toEqual([peer.name]);
+  expect(result.partial).toBe(true);
+  expect(standupDraft(round, [], [], rows, result.points).text).toBe(
+    'AI สรุปจากคำพูดในที่ประชุม\n\nคนแรก\n• งานค้างหรือปัญหา · รอสิทธิ์ใช้ API',
+  );
 });
 
-it('never lets clause selection drop negation or questions from unpunctuated Thai', async () => {
-  for (const prefix of ['ยังไม่เสร็จ', 'เกือบเสร็จ', 'เสร็จหรือยัง', 'เสร็จไหม']) {
-    const rows = [clip(1, `ระบบประชุม${prefix}พรุ่งนี้จะทดสอบไม่ต้องการคนช่วยตรวจเอกสาร`)];
+it('guards status, questions and lost negations even when the generated wording sounds certain', async () => {
+  for (const [kind, source, text] of [
+    ['done', 'ยังไม่เสร็จเรื่องเอกสาร', 'ตรวจเอกสาร'],
+    ['done', 'ตรวจเอกสารเสร็จไหม', 'ตรวจเอกสาร'],
+    ['done', 'ตรวจเอกสารเกือบเสร็จ', 'ตรวจเอกสาร'],
+    ['done', 'พรุ่งนี้จะตรวจเอกสารเสร็จ', 'ตรวจเอกสาร'],
+    ['done', 'อันนั้นเสร็จแล้วก็ไปดูเอกสาร', 'ตรวจเอกสาร'],
+    ['work', 'ตรวจเอกสารยังไม่เสร็จ', 'ตรวจเอกสารเสร็จแล้ว'],
+    ['next', 'ยกเลิกแผนตรวจเอกสาร', 'ตรวจเอกสาร'],
+    ['help', 'ไม่ต้องการคนช่วยตรวจเอกสาร', 'ขอคนช่วยตรวจเอกสาร'],
+    ['pending', 'ตรวจเอกสารไม่มีปัญหา', 'ติดปัญหาเอกสาร'],
+    ['work', 'งานนั้นเสร็จแล้ว', 'เสร็จแล้ว'],
+  ] as const) {
+    const result = await assistDraft(mock([{ clips: [1], kind, text }]), [clip(1, source)]);
+    expect(result, source).toMatchObject({ ai: 'empty', partial: true });
+    expect(result.points.size).toBe(0);
+  }
+});
+
+it('keeps three topics from one unpunctuated Thai source, counting it just once', async () => {
+  const rows = [clip(1, 'วันนี้ทำระบบประชุมเสร็จแล้วพรุ่งนี้จะทดสอบอีกครั้งต้องการคนช่วยตรวจเอกสาร')];
+  const result = await assistDraft(
+    mock([
+      { clips: [1], kind: 'done', text: 'จัดทำระบบประชุม' },
+      { clips: [1], kind: 'next', text: 'ทดสอบระบบประชุมอีกครั้งพรุ่งนี้' },
+      { clips: [1], kind: 'help', text: 'ขอให้ช่วยตรวจเอกสาร' },
+    ]),
+    rows,
+  );
+  const draft = meetingDraft(startedAt, round.endedAt, rows, [], result.points);
+  expect(draft).toMatchObject({ speakers: 1, clips: 1 });
+  expect(draft.text.match(/•/g)).toHaveLength(3);
+});
+
+it('packs adjacent fragments by speaker, then reads every batch within request limits', async () => {
+  for (const length of [3, 494]) {
+    const rows = [
+      clip(1, 'กำลังตรวจเอกสาร', peer),
+      ...Array.from({ length: 300 }, (_, i) => clip(i + 2, `งาน${'ท'.repeat(length)}${i}`)),
+    ];
+    const sent: { text: string; speaker: number }[] = [];
     const result = await assistDraft(
-      mock([
-        { clip: 1, kind: 'done', text: 'เสร็จ' },
-        { clip: 1, kind: 'help', text: 'ต้องการคนช่วยตรวจเอกสาร' },
-      ]),
+      {
+        fetch: async (_url, init) => {
+          const batch = JSON.parse(String(init?.body)).clips;
+          const first = !sent.length;
+          expect(batch.length).toBeLessThanOrEqual(96);
+          expect(batch.reduce((n: number, x: { text: string }) => n + x.text.length, 0)).toBeLessThanOrEqual(12000);
+          sent.push(...batch);
+          return Response.json({
+            partial: false,
+            recap: first ? [{ clips: [1], kind: 'work', text: 'ตรวจเอกสาร' }] : [],
+          });
+        },
+      },
       rows,
     );
-    const draft = standupDraft(round, [], [], rows, result.points);
-    expect(draft.text).toContain(prefix);
-    expect(draft.text).not.toMatch(/แจ้งว่าทำสำเร็จ|ขอความช่วยเหลือ/);
+    expect(result).toMatchObject({ ai: 'ready', partial: false, coverage: { processed: 301 } });
+    expect(sent[0]?.text).toBe(rows[0]?.text);
+
+    expect(sent.every((x) => x.text.length <= 500)).toBe(true);
+
+    if (length === 3)
+      expect(
+        sent
+          .slice(1)
+          .map((x) => x.text)
+          .join(' '),
+      ).toEqual(
+        rows
+          .slice(1)
+          .map((x) => x.text)
+          .join(' '),
+      );
   }
-  const rows = [clip(1, 'ยังไม่เสร็จพรุ่งนี้จะทดสอบให้เสร็จ')];
-  const ambiguous = await assistDraft(mock([{ clip: 1, kind: 'done', text: 'เสร็จ' }]), rows);
-  expect(ambiguous.ai).toBe('unavailable');
+});
+
+it('never presents excerpts as a generated summary on busy, malformed, old or empty responses', async () => {
+  const empty = mock([]);
+  expect((await assistDraft(empty, [clip(1, 'ครับ')])).ai).toBe('empty');
+  expect(empty.fetch).not.toHaveBeenCalled();
+  const rows = [clip(1, 'เอ่อ กำลังทดสอบเว็บครับ')];
+  for (const service of [
+    undefined,
+    empty,
+    mock([{ clips: [1], kind: 'other', text: 'ทดสอบเว็บ' }]),
+    mock([{ clips: [1], kind: 'work', text: 'ทดสอบเว็บ\nปลอม' }]),
+    { fetch: async () => Response.json({ points: [] }) },
+    { fetch: async () => new Response(null, { status: 503 }) },
+    {
+      fetch: async () => {
+        throw Error('offline');
+      },
+    },
+  ]) {
+    const result = await assistDraft(service, rows);
+    expect(result.ai).toBe(service === empty ? 'empty' : 'unavailable');
+    const draft = standupDraft(round, [], [task], rows, result.points);
+    expect(draft.text).toContain(task.title);
+    expect(draft.text).not.toMatch(/เอ่อ|จากเสียง|AI/);
+  }
+});
+
+it('keeps task context across status and follow-up bullets without repeating long titles', async () => {
+  const rows = [
+    clip(1, 'ปรับหน้าค้นหาผลงานเสร็จแล้ว'),
+    clip(2, 'แต่ยังทดสอบภาษาอังกฤษไม่ได้ เพราะรอไฟล์ตัวอย่างจากฝ่ายข้อมูล'),
+    clip(3, 'พรุ่งนี้จะนัดฝ่ายข้อมูลทดสอบอีกครั้ง'),
+    clip(4, 'ขอให้ทีม QA ช่วยเตรียมชื่อที่มีขีดกลาง'),
+  ];
+  const result = await assistDraft(
+    mock([
+      { clips: [1], kind: 'done', text: 'หน้าค้นหาผลงาน — ปรับการค้นหาเสร็จแล้ว' },
+      { clips: [1, 2], kind: 'pending', text: 'หน้าค้นหาผลงาน — ยังทดสอบภาษาอังกฤษไม่ได้ เพราะรอไฟล์ตัวอย่างจากฝ่ายข้อมูล' },
+      { clips: [1, 3], kind: 'next', text: 'หน้าค้นหาผลงาน — พรุ่งนี้จะนัดฝ่ายข้อมูลทดสอบอีกครั้ง' },
+      { clips: [1, 4], kind: 'help', text: 'หน้าค้นหาผลงาน — ขอให้ทีม QA เตรียมชื่อที่มีขีดกลาง' },
+    ]),
+    rows,
+  );
+  const draft = standupDraft(round, [], [], rows, result.points);
+  expect(draft.text).toContain(
+    [
+      '• ทำแล้ว · หน้าค้นหาผลงาน — ปรับการค้นหาเสร็จแล้ว',
+      '• งานค้างหรือปัญหา · ยังทดสอบภาษาอังกฤษไม่ได้ เพราะรอไฟล์ตัวอย่างจากฝ่ายข้อมูล',
+      '• ทำต่อ · พรุ่งนี้จะนัดฝ่ายข้อมูลทดสอบอีกครั้ง',
+      '• ขอความช่วยเหลือ · ขอให้ทีม QA เตรียมชื่อที่มีขีดกลาง',
+    ].join('\n'),
+  );
+});
+
+it('preserves the difference between a question, an action and an unanswered request', async () => {
+  const rows = [
+    clip(1, 'ยังไม่ได้ไปคุยกับต้นทางเรื่องคำตอบ'),
+    clip(2, 'ชื่อหน่วยงานใหญ่กับชื่อย่อยรวมกันดีไหม แล้วก็ทำบันทึกเหตุการณ์ยังไม่เสร็จ'),
+  ];
+  const result = await assistDraft(
+    mock([
+      { clips: [1], kind: 'pending', text: 'ยังไม่ได้รับคำตอบจากต้นทาง' },
+      { clips: [1], kind: 'work', text: 'ยังไม่ได้สอบถามต้นทางเรื่องคำตอบ' },
+      { clips: [2], kind: 'work', text: 'รวมชื่อหน่วยงานใหญ่กับชื่อย่อยแล้ว' },
+    ]),
+    rows,
+  );
+  expect(result.points.get(owner.uid)).toEqual([{ kind: 'pending', text: 'ยังไม่ได้สอบถามต้นทางเรื่องคำตอบ', clips: [101] }]);
 });

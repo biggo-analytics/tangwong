@@ -28,6 +28,85 @@ it('requires an explicit single-house, single-room bot route', () => {
   expect(slackRoute(JSON.stringify(route))).toEqual(route);
 });
 
+it('makes each name and bullet structural, leaving reviewer text inert in blocks and notifications', async () => {
+  const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => receipt());
+  const report = [
+    'สรุปสแตนด์อัปรอบเย็น',
+    'AI สรุปจากเสียง',
+    'ต้น <@U123>\n• ทำแล้ว · ตรวจระบบ\n• ต้องทำ · แก้ *หน้ารายงาน*',
+    'เมฆ\n  • รอ · A & B\n  ปัญหา · <!channel>\n• ขอให้ช่วย · ตรวจสิทธิ์',
+  ].join('\n\n');
+  expect(await postStandup(route, report)).toBe(true);
+  expect(request).toHaveBeenCalledTimes(1);
+  const body = JSON.parse(String(request.mock.calls[0]?.[1]?.body));
+  expect(body).toMatchObject({
+    mrkdwn: false,
+    link_names: false,
+    parse: 'none',
+    unfurl_media: false,
+    unfurl_links: false,
+    text: report
+      .replace('<@U123>', '&lt;@U123&gt;')
+      .replace('& B', '&amp; B')
+      .replace('<!channel>', '&lt;!channel&gt;'),
+  });
+  const item = (text: string, bold = false) => ({
+    type: 'rich_text_section',
+    elements: [{ type: 'text', text, ...(bold && { style: { bold: true } }) }],
+  });
+  expect(body.blocks).toEqual([
+    { type: 'header', text: { type: 'plain_text', text: 'สรุปสแตนด์อัปรอบเย็น', emoji: false } },
+    { type: 'section', text: { type: 'plain_text', text: 'AI สรุปจากเสียง\n\n', emoji: false } },
+    {
+      type: 'rich_text',
+      elements: [
+        item('ต้น <@U123>', true),
+        {
+          type: 'rich_text_list',
+          style: 'bullet',
+          elements: [item('ทำแล้ว · ตรวจระบบ'), item('ต้องทำ · แก้ *หน้ารายงาน*')],
+        },
+      ],
+    },
+    {
+      type: 'rich_text',
+      elements: [
+        item('เมฆ', true),
+        { type: 'rich_text_list', style: 'bullet', elements: [item('รอ · A & B')] },
+        item('  ปัญหา · <!channel>'),
+        { type: 'rich_text_list', style: 'bullet', elements: [item('ขอให้ช่วย · ตรวจสิทธิ์')] },
+      ],
+    },
+  ]);
+});
+
+it('threads whole groups after 50 blocks without dropping approved edits', async () => {
+  const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => receipt());
+  const groups = Array.from({ length: 51 }, (_, i) => `คนที่ ${i + 1}\n• สรุปงาน`);
+  const report = ['สรุป', ...groups].join('\n\n');
+  expect(await postStandup(route, report)).toBe(true);
+  const pages = request.mock.calls.map(([, opts]) => JSON.parse(String(opts?.body)));
+  expect(pages).toHaveLength(2);
+  expect(pages[0].blocks).toHaveLength(50);
+  expect(pages[1].blocks).toHaveLength(2);
+  expect(pages[1].thread_ts).toBe('100.123');
+  expect(pages[1].text).toBe(groups.slice(49).join('\n\n'));
+  expect(pages.map(({ text }) => text).join('')).toBe(report);
+});
+
+it('bounds Slack requests for pasted paragraphs and never posts an empty block', async () => {
+  const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => receipt());
+  const report = `สรุป\n\n${'แก้ไข\n\n'.repeat(500)}ตรวจแล้ว`;
+  expect(await postStandup(route, report)).toBe(true);
+  expect(request).toHaveBeenCalledTimes(1);
+  const body = JSON.parse(String(request.mock.calls[0]?.[1]?.body));
+  expect(body.text).toBe(report);
+  expect(body.blocks).toHaveLength(2);
+  expect(body.blocks.map((b: { text: { text: string } }) => b.text.text).join('')).toBe(report);
+  expect(await postStandup(route, '   \n    ')).toBe(false);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
 it('sends long summaries as safe plain text in order and threads continuation messages', async () => {
   const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     // Exercise workerd's RequestInit validation even though Slack itself is offline.
@@ -234,8 +313,10 @@ it('previews only this round, invalidates late speech and posts exactly the appr
   expect(request.mock.calls[0]?.[0]).toBe('https://slack.com/api/chat.postMessage');
   const body = JSON.parse(String(request.mock.calls[0]?.[1]?.body));
   expect(body.channel).toBe(route.channel);
-  expect(body.blocks).toHaveLength(1);
-  expect(body.blocks[0].text.text).toBe(`${updated.header}\n\nตรวจแล้ว`);
+  expect(body.blocks).toHaveLength(2);
+  expect(body.blocks[0].text.text).toBe(updated.header);
+  expect(body.blocks[1].text.text).toBe('ตรวจแล้ว');
+  expect(body.text).toBe(`${updated.header}\n\nตรวจแล้ว`);
 });
 
 it('requires the live starter in the configured room and valid reviewed text for that exact round', async () => {
@@ -375,7 +456,17 @@ it('runs an explicitly requested Daily summary only for the starter, binding app
   expect(plain.ai).toBeUndefined();
   const ai = await (await post({ action: 'preview', ai: true })).json<StandupPreview>();
   expect(ai).toMatchObject({ ai: 'ready', clips: 1, speakers: 1 });
-  expect(ai.text).toContain('แจ้งว่าทำสำเร็จ');
+  expect(ai.coverage).toEqual({ total: 1, eligible: 1, processed: 1 });
+  expect(ai.evidence).toEqual([
+    {
+      name: 'ต้น',
+      label: 'ทำแล้ว',
+      text: 'ทดสอบระบบเสร็จแล้ว',
+      sources: [{ text: 'ทดสอบระบบเสร็จแล้ว', at: round.startedAt }],
+    },
+  ]);
+  expect(plain.evidence).toBeUndefined();
+  expect(ai.text).toContain('• ทำแล้ว · ทดสอบระบบเสร็จแล้ว');
   expect(ai.text).toContain('ยังรอข้อมูล');
   expect(ai.text).not.toMatch(/อีกห้อง|นอกเวลา/);
   expect(ai.revision).not.toBe(plain.revision);
@@ -384,7 +475,7 @@ it('runs an explicitly requested Daily summary only for the starter, binding app
   expect((await post({ action: 'send', ai: true, revision: ai.revision, text: 'แก้แล้ว' })).ok).toBe(true);
   await socket.next('mt', (m) => m.meet.history[0]?.slack === 'sent');
   expect(request).toHaveBeenCalledTimes(1);
-  const report = JSON.parse(String(request.mock.calls[0]?.[1]?.body)).blocks[0].text.text;
+  const report = JSON.parse(String(request.mock.calls[0]?.[1]?.body)).text;
   expect(report).toBe(`${ai.header}\n\nแก้แล้ว`);
 });
 
@@ -445,8 +536,8 @@ it('allows a bounded in-room meeting preview but only the owner can approve one 
   await add('ติดปัญหาตอนทดสอบ', start);
   await add('หลังประชุม', end);
   const limited = await preview({ ai: true }, true);
-  expect(limited).toMatchObject({ ai: 'unavailable', canSend: false, clips: 1 });
-  expect(limited.text).toContain('ติดปัญหาตอนทดสอบ');
+  expect(limited).toMatchObject({ ai: 'unavailable', canSend: false, clips: 0 });
+  expect(limited.text).toBe('');
   expect(limited.text).not.toMatch(/อีกห้อง|นอกเวลา|หลังประชุม/);
   const send = { action: 'meeting-send', text: 'อนุมัติแล้ว <!channel>', revision: limited.revision, ai: true };
   expect((await review(send, true)).status).toBe(403);
@@ -465,7 +556,9 @@ it('allows a bounded in-room meeting preview but only the owner can approve one 
   expect(await responses.find((r) => r.ok)!.json()).toEqual({ ok: true, sent: true });
   const body = JSON.parse(String(request.mock.calls[0]?.[1]?.body));
   expect(body.channel).toBe(route.channel);
-  expect(body.blocks[0].text).toMatchObject({ type: 'plain_text', text: `${draft.header}\n\n${send.text}` });
+  expect(body.blocks[0].text).toMatchObject({ type: 'plain_text', text: draft.header });
+  expect(body.blocks[1].text).toMatchObject({ type: 'plain_text', text: send.text });
+  expect(body.text).toBe(`${draft.header}\n\nอนุมัติแล้ว &lt;!channel&gt;`);
   expect((await preview({ startedAt: start - 1 })).canSend).toBe(false);
   expect((await preview({ startedAt: start - 10 })).canSend).toBe(true);
   expect((await preview()).canSend).toBe(false);

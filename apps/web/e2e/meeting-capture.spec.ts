@@ -225,7 +225,27 @@ test('a room member selects an interval, requests AI explicitly and reviews evid
   };
   const assisted: StandupPreview = {
     ...draft,
-    text: 'เสร็จแล้ว · ตรวจแก้หน้าจอ (#14)\nงานถัดไป · ทดสอบการประชุม (#15)',
+    text: 'AI สรุปจากคำพูดในที่ประชุม\n\nผู้รายงาน\n• ทำแล้ว · ตรวจแก้หน้าจอ\n• ทำต่อ · ทดสอบการประชุม',
+    unresolvedSpeakers: ['ผู้ร่วมประชุม'],
+    coverage: { total: 8, eligible: 7, processed: 6 },
+    partial: true,
+    evidence: [
+      {
+        name: 'ผู้รายงาน',
+        label: 'ทำแล้ว',
+        text: 'ตรวจแก้หน้าจอ',
+        sources: [
+          { at: Date.parse('2027-01-02T01:40:25Z'), text: 'แก้หน้า จอ แล้วครับ', corrections: ['หน้า จอ → หน้าจอ'] },
+          { at: Date.parse('2027-01-02T01:40:32Z'), text: 'เช็กผ่านครบแล้ว' },
+        ],
+      },
+      {
+        name: 'ผู้รายงาน',
+        label: 'ทำต่อ',
+        text: 'ทดสอบการประชุม',
+        sources: [{ at: Date.parse('2027-01-02T01:41:09Z'), text: 'ถัดไปทดสอบการประชุมครับ' }],
+      },
+    ],
     ai: 'ready',
     revision: 'b'.repeat(43),
   };
@@ -249,11 +269,27 @@ test('a room member selects an interval, requests AI explicitly and reviews evid
   await dialog.getByRole('button', { name: 'ให้ AI ช่วยร่าง' }).click();
   await expect(editor).toHaveValue(assisted.text);
   await expect(dialog).toContainText('ร่างจาก AI');
+  await expect(dialog).toContainText('ยังสรุปคำพูดของ ผู้ร่วมประชุม ไม่ได้');
   expect(calls[1]).toEqual({ ...calls[0], ai: true });
+  await expect(dialog).toContainText('AI ประมวลผลได้ 6 จาก 7 ช่วงที่มีเนื้อหา');
+  await expect(dialog).toContainText('ยังขาด 1 ช่วง');
+  await dialog.getByText('ตรวจคำพูดต้นฉบับ · 2 ข้อ').click();
+  const evidence = dialog.locator('.su-evidence');
+  await expect(evidence.getByText('เช็กผ่านครบแล้ว')).toBeHidden();
+  await evidence.getByText('ผู้รายงาน · ทำแล้ว').click();
+  await expect(evidence.getByText('08:40:25 น.')).toBeVisible();
+  await expect(evidence.getByText('แก้หน้า จอ แล้วครับ')).toBeVisible();
+  await expect(evidence.getByText('คำที่ปรับก่อนสรุป · หน้า จอ → หน้าจอ')).toBeVisible();
+  await expect(evidence.getByText('เช็กผ่านครบแล้ว')).toBeVisible();
+  await expect(evidence.getByText('ถัดไปทดสอบการประชุมครับ')).toBeHidden();
   const edit = 'ตรวจแก้หน้าจอเสร็จแล้ว (#14)';
   await editor.fill(edit);
+  await expect(evidence.getByText(/อ้างอิงร่างเดิมจาก AI เท่านั้น/)).toBeVisible();
   await dialog.getByRole('button', { name: 'ส่งไป Slack', exact: true }).click();
   await expect(dialog.locator('pre')).toHaveText(edit);
+  await expect(dialog).not.toContainText('ผู้ร่วมประชุม');
+  await expect(dialog).not.toContainText('หน้า จอ');
+  await expect(evidence).toHaveCount(0);
   expect(calls).toHaveLength(2);
   await dialog.getByRole('button', { name: 'ยืนยันส่งไป Slack' }).click();
   await expect(dialog).toBeHidden();

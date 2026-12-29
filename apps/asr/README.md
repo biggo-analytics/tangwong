@@ -6,18 +6,36 @@ The private speech Worker calls one authenticated gateway. Existing application 
 
 ## Components
 
-| Service            | Loopback port | Responsibilities                                                                                                                                            |
-| ------------------ | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tangwong-asr`     | 8775          | One CUDA process for Pruksa v3 Offline (beam 6) and Pruksa-Stream v3 (greedy previews every 560 ms). Final decoding uses the whole utterance.               |
-| `tangwong-gateway` | 8776          | Check a dedicated bearer before reading bodies, enforce capacity and route only the three paths below.                                                      |
-| Existing LiteLLM   | 4000          | Use `pathumma-4.1-35b` with thinking off to classify candidate numbers. The key permits only chat completions, two concurrent requests and 30 requests/min. |
+| Service            | Loopback port | Responsibilities                                                                                                                                               |
+| ------------------ | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tangwong-asr`     | 8775          | One CUDA process for Pruksa v3 Offline (beam 6) and Pruksa-Stream v3 (greedy previews every 560 ms). Final decoding uses the whole utterance.                  |
+| `tangwong-gateway` | 8776          | Check a dedicated bearer before reading bodies, enforce capacity and route only the three paths below.                                                         |
+| Existing LiteLLM   | 4000          | Use `pathumma-4.1-35b` with thinking off to summarize each speaker’s work. The key permits only chat completions, two concurrent requests and 30 requests/min. |
 
 The gateway path prefix is `/internal/tangwong/v1`. The private Worker sends `Authorization: Bearer <secret>` and `User-Agent: TangWong-Speech/1.0`. The gateway never passes its bearer or client headers to either backend.
 
 - `POST /transcribe` receives `application/octet-stream`, mono 16 kHz PCM16LE, 0.1 to 10 s (3,200 to 320,000 bytes). It returns `{"text":"…"}`. The service accepts 32 active requests including live sockets. It groups up to eight completed clips over 8 ms. An unavailable GPU makes the caller use the existing Paxa fallback.
 - `GET /stream` upgrades to WebSocket. One socket handles one utterance. Send binary PCM frames and a final text frame containing `end`. Responses are `{"text":"…","final":false}` previews and one `{"text":"…","final":true}`. Limits are 8 sockets, 1,024 frames, 10 s of audio, 5 s idle and 25 s total. Only a client that opens this socket receives previews.
-- `POST /summarize` receives JSON such as `{"clips":[{"id":1,"speaker":1,"text":"พรุ่งนี้จะทดสอบ"}]}`. The gateway accepts 1 to 96 clips with unique positive integer IDs, positive speaker numbers and up to 500 UTF-16 units per clip, 12,000 total. It returns up to 48 points such as `{"points":[{"clip":1,"kind":"next","text":"พรุ่งนี้จะทดสอบ"}]}`. Only verbatim excerpts up to 180 units and the labels `work`, `done`, `pending`, `next`, `help` may be returned. The gateway discards conflicting labels, unknown numbers and some contradictions such as a negated completion. Speech recognition and classification can still be wrong. Missing evidence does not imply success.
+- `POST /summarize` accepts 1–96 numbered passages in `clips`, each with a unique positive integer ID, a positive speaker number and up to 500 UTF-16 code units of text. The total limit is 12,000 units. TangWong can combine adjacent clips from the same microphone into a passage. The optional `format` field selects the response described below.
 - Only loopback `GET http://127.0.0.1:8775/health` reports readiness, capacity and error counts. It opens after CUDA warm-up. Digital silence is suppressed. Background noise and overlapping audio on a shared microphone can create errors.
+
+### Thai summaries by speaker
+
+For a new draft, pass `"format":"recap"` alongside `clips`. Example request and possible response follow.
+
+```json
+{ "format": "recap", "clips": [{ "id": 1, "speaker": 1, "text": "เอ่อ เดี๋ยวพรุ่งนี้จะทดสอบหน้าค้นหาอีกทีครับ" }] }
+```
+
+```json
+{ "recap": [{ "clips": [1], "kind": "next", "text": "ทดสอบหน้าค้นหาอีกครั้งพรุ่งนี้" }], "partial": false }
+```
+
+Each of up to 48 points cites 1–6 distinct passage IDs from a single speaker. The app resolves those references to the microphone owner. Each point has one line of generated Thai text up to 180 UTF-16 code units. The categories are `work`, `done`, `pending`, `next`, `help` and `important`. A true `partial` flag warns of incomplete coverage. Even with a false flag, a paraphrase can change the meaning. Review task status and requests against the transcript before sharing.
+
+The Worker batches at most 48 passages and 8,000 UTF-16 units at a time. For matching [vocabulary](../../packages/meeting/vocabulary.json) and context, the model can select numbered substitutions before drafting. A separate model pass checks the draft against its sources. The gateway shares a 32-second deadline across these stages per batch. Optional `edits` list the `clip`, `alias` and `term` applied only to the draft. Stored transcripts stay intact. Optional `skipped` lists the passage IDs the gateway excluded before inference. These do not count toward processed coverage and cannot be cited. Use only public, non-personal project and technical terminology in this file. Update it on both the VM and the Worker and rerun the [comparison](benchmarks/README.md).
+
+Omitting `format` preserves the previous response, for example `{"points":[{"clip":1,"kind":"next","text":"พรุ่งนี้จะทดสอบ"}]}`. This mode returns up to 48 verbatim excerpts of at most 180 units in the first five categories.
 
 ## Deploy to a fresh host
 
@@ -54,7 +72,9 @@ cd /srv/tangwong-asr
 runuser -u tangwong-asr -- .venv/bin/python benchmark.py < /path/to/synthetic.wav
 ```
 
-For updates back up the affected root-owned scripts and service units first. Copy `engine.py`, `server.py`, `benchmark.py` to `/srv/tangwong-asr`, and `gateway.py`, `summary.py` to `/srv/tangwong-asr-gateway`. Check for zero active requests, restart only changed services and repeat health and synthetic checks. Roll back by restoring those scripts or disabling GPU routing in the private Worker and retaining the Paxa path. Restore the saved tunnel rules with the same replica procedure before retiring the gateway. Revoke the dedicated `tangwong-summary` virtual key when decommissioning the installation.
+For this change update the VM gateway first, then the private speech Worker. Run the [GPU and summary probe](../../docs/DEPLOY.en.md#thai-speech-on-a-gpu-and-pathumma-summaries) before deploying the application Worker. Earlier callers can continue using the excerpt format. To roll back, revert the application Worker first.
+
+For updates back up the affected root-owned scripts and service units first. Copy `engine.py`, `server.py`, `benchmark.py` to `/srv/tangwong-asr`, and `gateway.py`, `summary.py`, `../../packages/meeting/vocabulary.json` to `/srv/tangwong-asr-gateway`. Check for zero active requests, restart only changed services and repeat health and synthetic checks. Roll back by restoring those scripts or disabling GPU routing in the private Worker and retaining the Paxa path. Restore the saved tunnel rules with the same replica procedure before retiring the gateway. Revoke the dedicated `tangwong-summary` virtual key when decommissioning the installation.
 
 ## Models
 

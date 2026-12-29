@@ -3,6 +3,7 @@ import { failure, handler, reply, TYPE } from './http.mjs';
 const JSON_TYPE = 'application/json';
 const JSON_LIMIT = 65536;
 const KINDS = ['work', 'done', 'pending', 'next', 'help'];
+const RECAP_KINDS = [...KINDS, 'important'];
 // Mirror the bridge's independent limits per Worker isolate. The bridge enforces the global caps.
 const MAX_AUDIO = 32;
 const MAX_SUMMARIES = 2;
@@ -46,6 +47,55 @@ function clipsOf(data) {
     clips.push({ id: c.id, speaker: c.speaker, text: c.text });
   }
   return clips;
+}
+
+// Recaps may paraphrase. Each point must cite one microphone in this request.
+// Only the application knows the member corresponding to that microphone.
+function recapReply(result, clips) {
+  if (!Array.isArray(result?.recap) || result.recap.length > 48 || typeof result.partial !== 'boolean')
+    return failure(503);
+  const skipped = result.skipped === undefined ? [] : result.skipped;
+  if (
+    !Array.isArray(skipped) ||
+    skipped.length > clips.length ||
+    skipped.some((id) => !Number.isInteger(id) || !clips[id - 1]) ||
+    new Set(skipped).size !== skipped.length ||
+    (skipped.length && !result.partial)
+  )
+    return failure(503);
+  const recap = [];
+  for (const { clips: refs, kind, text } of result.recap) {
+    if (
+      !Array.isArray(refs) ||
+      !refs.length ||
+      refs.length > 6 ||
+      new Set(refs).size !== refs.length ||
+      !refs.every((id) => Number.isInteger(id) && id >= 1 && id <= clips.length && !skipped.includes(id)) ||
+      !refs.every((id) => clips[id - 1].speaker === clips[refs[0] - 1].speaker) ||
+      !RECAP_KINDS.includes(kind) ||
+      typeof text !== 'string' ||
+      !text.trim() ||
+      text.length > 180 ||
+      /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(text)
+    )
+      return failure(503);
+    recap.push({ clips: refs, kind, text });
+  }
+  const edits = [];
+  if (result.edits !== undefined) {
+    if (!Array.isArray(result.edits) || result.edits.length > 96) return failure(503);
+    for (const { clip, alias, term } of result.edits) {
+      if (
+        !Number.isInteger(clip) ||
+        skipped.includes(clip) ||
+        ![alias, term].every((s) => typeof s === 'string' && s.length > 0 && s.length <= 40 && !/[\p{C}]/u.test(s)) ||
+        !clips[clip - 1]?.text.includes(alias)
+      )
+        return failure(503);
+      edits.push({ clip, alias, term });
+    }
+  }
+  return reply({ recap, partial: result.partial, ...(edits.length && { edits }), ...(skipped.length && { skipped }) });
 }
 
 // Credentials, destination and requests originate solely in the private speech service.
@@ -95,11 +145,13 @@ export function gateway(send = fetch) {
       if (summaries >= MAX_SUMMARIES) return failure(429);
       summaries++;
       try {
-        const clips = clipsOf(await readJson(request).catch(() => null));
-        if (!clips) return failure(400);
-        const result = await post(JSON.stringify({ clips }), JSON_TYPE, 38000);
+        const data = await readJson(request).catch(() => null);
+        const clips = clipsOf(data);
+        if (!clips || (data.format !== undefined && data.format !== 'recap')) return failure(400);
+        const result = await post(JSON.stringify({ clips, format: data.format }), JSON_TYPE, 38000);
+        if (data.format === 'recap') return recapReply(result, clips);
         if (!Array.isArray(result?.points) || result.points.length > 48) return failure(503);
-        // Do not pass model-generated wording or unrelated metadata back through the binding.
+        // Legacy callers only accept verbatim excerpts.
         const points = [];
         for (const { clip, kind, text } of result.points) {
           if (

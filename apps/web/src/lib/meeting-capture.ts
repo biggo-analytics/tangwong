@@ -1,11 +1,64 @@
-import { captureAudio, FLUSH, PRE_ROLL, referenceAudio } from './capture-audio';
+import type { Transcript } from '@paxalabs/poopeyasr';
+import { captureAudio, FLUSH, HARD_CUT, PRE_ROLL, referenceAudio, SpeechGate } from './capture-audio';
 import type { MicInput } from './media';
 import type { CaptionFeed } from './meeting-captions';
 import { closeMic, prepareMic, speechNode } from './speech-input';
 import { borrowModel } from './speech-session';
+import { voiceCheckOn, voiceLog } from './voicecheck';
 
 const RATE = 16_000;
 const FRAME = RATE / 10; // The worklet posts 100 ms at a time and a last, possibly shorter packet.
+
+// Share this marker only between immediately adjacent local clips from a single tap.
+// Keep cloud uploads free of overlap so the shared context never consumes extra quota.
+type Overlap = { word?: string };
+type Clip = {
+  samples: Float32Array | ArrayBuffer;
+  size: number;
+  startedAt: number;
+  leading?: Overlap;
+  trailing?: Overlap;
+};
+
+function localText(result: Transcript, { leading, trailing, size }: Clip) {
+  const text = result.text.trim();
+  const last = result.words.at(-1);
+  if (trailing && last && last.start >= size / RATE - 0.2 && last.end <= size / RATE && text.endsWith(last.text))
+    trailing.word = last.text;
+  const first = result.words[0];
+  // Only drop a whole word present at both ends and timed entirely inside the replay.
+  // Leave partial words, different hypotheses and intentional repetitions untouched.
+  if (first && first.start >= 0 && first.end <= 0.2 && leading?.word === first.text && text.startsWith(first.text))
+    return text.slice(first.text.length).trimStart();
+  return text;
+}
+
+export type MicHealth = 'no-signal' | 'low' | 'clipping' | 'ok';
+
+// Private status transitions only. Never log a waveform, transcript or microphone identity.
+function inputDiagnostics(report?: (health: MicHealth) => void) {
+  let previous = '';
+  let streak = 0;
+  let reported: MicHealth = 'ok';
+  return (data: Float32Array, level: number, muted: boolean) => {
+    const state = muted
+      ? 'ok'
+      : level === 0
+        ? 'no-signal'
+        : level < 0.0035
+          ? 'low'
+          : data.some((v) => Math.abs(v) >= 0.995)
+            ? 'clipping'
+            : 'ok';
+    streak = previous === state ? streak + 1 : 1;
+    previous = state;
+    const hold = state === 'no-signal' ? 80 : state === 'low' ? 30 : 3;
+    if (state === reported || (!muted && streak < hold)) return;
+    reported = state;
+    voiceLog('speech-input', state);
+    report?.(state);
+  };
+}
 
 /** Tap only the call's gated mic. Keep the call and its AudioContext alive on every exit path. */
 export function startCapture(
@@ -15,6 +68,7 @@ export function startCapture(
   onError: () => void,
   onDone?: () => void,
   preview?: CaptionFeed,
+  onHealth?: (health: MicHealth) => void,
 ) {
   let audio = referenceAudio;
   const controller = new AbortController();
@@ -26,7 +80,10 @@ export function startCapture(
   let watchdog = setTimeout(fail, 10_000);
   let deadline: ReturnType<typeof setTimeout> | undefined;
   let lease: Awaited<ReturnType<typeof borrowModel>> | undefined;
-  const queue: { samples: Float32Array | ArrayBuffer; size: number; startedAt: number }[] = [];
+  const queue: Clip[] = [];
+  const gate = new SpeechGate();
+  const diagnose = onHealth || voiceCheckOn() ? inputDiagnostics(onHealth) : undefined;
+  let overlap: Overlap | undefined;
   let queued = 0;
   const frames: Float32Array[] = [];
   let onset: number | undefined;
@@ -43,13 +100,14 @@ export function startCapture(
   async function drain() {
     try {
       while (queue.length) {
-        const { samples, size, startedAt } = queue[0]!;
+        const clip = queue[0]!;
+        const { samples, size, startedAt } = clip;
         deadline = setTimeout(fail, 60_000);
         let payload: ArrayBuffer | string;
         if (samples instanceof Float32Array) {
           lease ??= await borrowModel(() => {});
           if (signal.aborted) return release();
-          payload = (await lease.model.transcribe(samples, { signal })).text.trim();
+          payload = localText(await lease.model.transcribe(samples, { signal }), clip);
         } else payload = samples;
         if (!signal.aborted && payload) await submit(payload, signal, startedAt);
         clearTimeout(deadline);
@@ -62,7 +120,9 @@ export function startCapture(
     }
   }
 
-  function flush() {
+  function flush(hard = false) {
+    const leading = overlap;
+    overlap = undefined;
     if (onset !== undefined) {
       preview?.(null);
       const size = Math.max(
@@ -87,11 +147,13 @@ export function startCapture(
           offset += frame.length;
         }
       }
-      queue.push({ samples, size, startedAt: onset });
+      if (hard && mode === 'local' && !stopping) overlap = {};
+      queue.push({ samples, size, startedAt: onset, leading, trailing: overlap });
       queued += size;
       if (queue.length === 1) void drain();
     }
-    frames.length = 0;
+    if (overlap) frames.splice(0, frames.length - 2);
+    else frames.length = 0;
     onset = undefined;
     quiet = 0;
   }
@@ -103,17 +165,25 @@ export function startCapture(
       clearTimeout(watchdog);
       watchdog = setTimeout(fail, 10_000);
     }
-    if (!track.enabled || track.muted) data.fill(0);
+    const muted = !track.enabled || track.muted;
+    if (muted) data.fill(0);
     // Guard the packet contract so even a broken worklet cannot produce an oversized upload.
     if (data.length > FRAME) return fail();
     frames.push(data);
-    // Keep 200 ms before onset, 600 ms after speech and at most 8 seconds per clip.
-    const decision = audio.segment(data, onset !== undefined, quiet, frames.length);
+    // Keep 200 ms before onset and at most 8 seconds per clip.
+    // A closed push-to-talk gate supplies zeros, not a measurement of the room.
+    const decision =
+      muted && onset === undefined ? PRE_ROLL : audio.segment(data, onset !== undefined, quiet, frames.length, gate);
+    diagnose?.(data, gate.level, muted);
     if (decision === PRE_ROLL) {
-      if (frames.length > 2) frames.shift();
+      // An interruption ends the overlap. Never replay an earlier turn on unmute.
+      if (overlap) {
+        frames.splice(0, frames.length - 1);
+        overlap = undefined;
+      } else if (frames.length > 2) frames.shift();
       return;
     }
-    if (decision === FLUSH) return flush();
+    if (decision === FLUSH || decision === HARD_CUT) return flush(decision === HARD_CUT);
     if (preview) {
       if (onset === undefined) for (const frame of frames) preview(frame);
       else preview(data);
@@ -166,6 +236,7 @@ export function startCapture(
     controller.abort();
     closeInput();
     clearTimeout(deadline);
+    overlap = undefined;
     frames.length = queue.length = 0;
     release();
   }

@@ -222,6 +222,15 @@ export interface StandupPreview {
   revision: string;
   /** Omitted unless the user requested an AI-assisted draft. */
   ai?: 'ready' | 'unavailable' | 'empty';
+  /** Review only. Never included in the approved message. */
+  unresolvedSpeakers?: string[];
+  coverage?: { total: number; eligible: number; processed: number };
+  evidence?: {
+    name: string;
+    label: string;
+    text: string;
+    sources: { at: number; text: string; corrections?: string[] }[];
+  }[];
   /** General meeting windows only. Daily approval remains with the round starter. */
   canSend?: boolean;
 }

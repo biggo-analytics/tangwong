@@ -3,7 +3,7 @@ import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import type { LocalMedia } from '../lib/media';
 import { type CaptionFeed, localCaptions } from '../lib/meeting-captions';
-import { startCapture } from '../lib/meeting-capture';
+import { type MicHealth, startCapture } from '../lib/meeting-capture';
 import '../styles/meeting-capture.css';
 
 type Capture = ReturnType<typeof startCapture>;
@@ -25,6 +25,7 @@ export function MeetingCapture({
   const mic = media.mic.value;
   const input = mic && media.micInput.value;
   const retrying = useSignal(false);
+  const health = useSignal<MicHealth>('ok');
   const quota = useSignal(false);
   const preview = useRef<CaptionFeed | undefined>(undefined);
   const partial = useSignal('');
@@ -73,6 +74,7 @@ export function MeetingCapture({
 
   useLayoutEffect(() => {
     retrying.value = false;
+    health.value = 'ok';
     quota.value = false;
     if (!enabled || privateCall || !input) return;
     let current: Capture;
@@ -93,6 +95,7 @@ export function MeetingCapture({
         },
         () => {
           if (!active) return;
+          health.value = 'ok';
           house.missingSpeech.value = true;
           preview.current?.(null);
           if (quota.peek()) return;
@@ -102,6 +105,9 @@ export function MeetingCapture({
         () => pending.delete(capture),
         (frame) => {
           if (active) preview.current?.(frame);
+        },
+        (state) => {
+          if (active && current === capture) health.value = state;
         },
       );
       current = capture;
@@ -122,7 +128,10 @@ export function MeetingCapture({
   else if (!input) detail = 'รอไมค์';
   else if (quota.value) detail = 'ไม่มีนาทีคงเหลือ เปลี่ยนไปถอดเสียงในเครื่องได้';
   else if (retrying.value) detail = 'ถอดเสียงสะดุด กำลังลองใหม่';
-  else if (media.pushToTalk.value) detail = 'เมื่อกดพูด';
+  else if (media.pushToTalk.value && !media.transmitting.value) detail = 'เมื่อกดพูด';
+  else if (health.value === 'no-signal') detail = 'ถ้ากำลังพูด ลองเช็กไมค์';
+  else if (health.value === 'low') detail = 'เสียงเบา ลองเข้าใกล้ไมค์';
+  else if (health.value === 'clipping') detail = 'เสียงดังเกินไป ลองถอยจากไมค์';
   return (
     <>
       <span role="status" class="meet-capture" data-live={!!input && !privateCall && !quota.value && !retrying.value}>
