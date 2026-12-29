@@ -18,6 +18,16 @@ let carried = false;
 const HOLD_MS = 260;
 const EDGE = 44;
 
+/** The click that follows a drag, or a press that closed a menu, is the end of that and not a press on what is under it. */
+export function eatClick(ms: number) {
+  const eat = (c: Event) => {
+    c.preventDefault();
+    c.stopPropagation();
+  };
+  addEventListener('click', eat, { capture: true, once: true });
+  setTimeout(() => removeEventListener('click', eat, { capture: true }), ms);
+}
+
 /** Call it from `pointerdown`. `pane` scrolls by itself while the pointer is near its edge. */
 export function drag(e: PointerEvent, to: Drag, pane?: HTMLElement | null) {
   if (e.button !== 0 || !e.isPrimary) return;
@@ -61,13 +71,7 @@ export function drag(e: PointerEvent, to: Drag, pane?: HTMLElement | null) {
     off.abort();
     if (!on) return;
     carried = false;
-    // the click that follows the release is the end of the drag, not a press on what is under it
-    const eat = (c: Event) => {
-      c.preventDefault();
-      c.stopPropagation();
-    };
-    addEventListener('click', eat, { capture: true, once: true });
-    setTimeout(() => removeEventListener('click', eat, { capture: true }), 60);
+    eatClick(60);
     if (drop) to.drop(at.x, at.y);
     to.stop();
   };

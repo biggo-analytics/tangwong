@@ -60,7 +60,7 @@ function CardRow(p: { b: Board; k: Card; d: Draft; onChange: (d: Draft) => void 
         min={0}
         max={100}
         step={0.5}
-        placeholder="–"
+        placeholder="แต้ม"
         aria-label={`แต้มของ ${k.title}`}
         value={d.pts}
         onInput={(e) => p.onChange({ ...d, pts: e.currentTarget.value })}
@@ -87,6 +87,8 @@ function Plan({ b, sprint }: { b: Board; sprint: TkSprint }) {
   const set = (k: Card, d: Draft) => setDrafts({ ...drafts, [k.id]: d });
 
   const kind = new Map(b.cols.map((c) => [c.id, c.kind]));
+  const store = b.cols.find((c) => c.kind === 'backlog');
+  const shelf = store?.name ?? 'คลังงาน';
   const place = new Map(b.cols.map((c, i) => [c.id, i]));
   const mine = b.cards
     .filter((k) => k.sprint === sprint.id)
@@ -115,7 +117,6 @@ function Plan({ b, sprint }: { b: Board; sprint: TkSprint }) {
     };
     if (Object.keys(about).length) out.push({ t: 'tk.sprint.edit', id: sprint.id, ...about });
     const todo = b.cols.find((c) => c.kind === 'todo') ?? b.cols.find((c) => c.kind !== 'backlog' && c.kind !== 'done');
-    const store = b.cols.find((c) => c.kind === 'backlog');
     for (const k of [...mine, ...free]) {
       const d = get(k);
       const w = was(k);
@@ -293,8 +294,8 @@ function Plan({ b, sprint }: { b: Board; sprint: TkSprint }) {
             />
           </label>
         )}
-        {part('อยู่ใน Sprint นี้', mine, 'ยังไม่มีการ์ด เลือกจากคลังงานข้างล่าง')}
-        {part('คลังงาน', backlog, 'ไม่มีการ์ดในคลังงาน')}
+        {part('อยู่ใน Sprint นี้', mine, `ยังไม่มีการ์ด เลือกจาก ${shelf} ข้างล่าง`)}
+        {part(shelf, backlog, `ไม่มีการ์ดใน ${shelf}`)}
         {rest.length > 0 && part('ยังไม่อยู่ใน Sprint ไหน', rest, '')}
       </div>
     </Sheet>

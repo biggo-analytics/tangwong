@@ -128,8 +128,36 @@ function DayCards(p: { b: Board; day: string; dated: Dated[]; onGrab?: Grab | un
           tail={mayEdit(p.b) && <DateMenu b={p.b} k={x.item} />}
         />
       ))}
-      {!list.length && !mayEdit(p.b) && <p class="tkv-none">ไม่มีการ์ดในวันนี้</p>}
+      {!list.length && <p class="tkv-none">ไม่มีการ์ดในวันนี้</p>}
     </>
+  );
+}
+
+/** A day in the list on a phone. The form for a new card opens from the + beside its name, so a week stays calm. */
+function DayList(p: { b: Board; day: string; dated: Dated[]; mark: string | undefined; onGrab?: Grab | undefined }) {
+  const [add, setAdd] = useState(false);
+  const { day } = p;
+  const now = today();
+  return (
+    <section id={`tkv-${day}`} class="tkv-dayl" aria-label={longDay(day, now)}>
+      <h4 class={day === now ? 'today' : ''}>
+        {longDay(day, now)}
+        {p.mark && <small>{p.mark}</small>}
+        {mayEdit(p.b) && (
+          <button
+            type="button"
+            class="tk-ib"
+            aria-label={`เพิ่มการ์ดที่ครบ ${fmt(day)}`}
+            aria-expanded={add}
+            onClick={() => setAdd(!add)}
+          >
+            <Icon name="plus" />
+          </button>
+        )}
+      </h4>
+      {add && <AddCard b={p.b} day={day} focus />}
+      <DayCards b={p.b} day={day} dated={p.dated} onGrab={p.onGrab} />
+    </section>
   );
 }
 
@@ -493,26 +521,24 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
           ))}
         </div>
         {(month ? [cur] : (weeks[0] as string[])).map((d) => (
-          <section key={d} id={`tkv-${d}`} class="tkv-dayl" aria-label={longDay(d, now)}>
-            <h4 class={d === now ? 'today' : ''}>
-              {longDay(d, now)}
-              {marks.has(d) && <small>{marks.get(d)}</small>}
-            </h4>
-            <DayCards b={b} day={d} dated={dated} onGrab={grab} />
-            {edit && <AddCard b={b} day={d} />}
-          </section>
+          <DayList key={d} b={b} day={d} dated={dated} mark={marks.get(d)} onGrab={grab} />
         ))}
         <Tray b={b} cards={loose} over={aim === 'tray'} day={cur} onGrab={grab} />
       </div>
     );
 
-  // how many bars fit in a week, under the number of the day
-  const room = Math.max(Math.floor((Math.max((size.h - 29) / weeks.length, 112) - 34) / 24), 2);
+  // how many bars fit in a week, under the number of the day; a finger gets taller ones
+  const lane = matchMedia('(pointer: coarse)').matches ? 32 : 24;
+  const room = Math.max(Math.floor((Math.max((size.h - 29) / weeks.length, 34 + 3 * lane) - 34) / lane), 2);
   return (
     <div class="tkv" ref={wrap}>
       {bar}
       <div class="tkv-split">
-        <div class={`tkv-weeks${month ? '' : ' big'}${edit ? ' edit' : ''}`} ref={grid}>
+        <div
+          class={`tkv-weeks${month ? '' : ' big'}${edit ? ' edit' : ''}`}
+          ref={grid}
+          style={{ '--lane': `${lane}px` }}
+        >
           <div class="tkv-wd" aria-hidden="true">
             {WEEKDAYS.map((w) => (
               <span key={w}>{w}</span>

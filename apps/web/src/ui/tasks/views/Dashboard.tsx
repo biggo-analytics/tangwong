@@ -675,9 +675,9 @@ export function Dashboard({ b, cards, f }: ViewProps & { f: Filter }) {
       {b.agile && <Speed b={b} unit={unit} />}
       <Meters title="งานค้างในแต่ละคอลัมน์" unit="คอลัมน์" rows={byCol} />
       <Meters title="งานค้างของแต่ละคน" unit="คน" rows={byWho} />
-      <Meters title="งานค้างตามป้าย" unit="ป้าย" rows={byLabel} />
-      <Box title="งานที่เลยกำหนด" wide>
-        {late.length ? (
+      {byLabel.some((r) => r.key !== '-') && <Meters title="งานค้างตามป้าย" unit="ป้าย" rows={byLabel} />}
+      {late.length > 0 && (
+        <Box title="งานที่เลยกำหนด" wide>
           <div class="tkv-late">
             {late.map((k) => (
               <Row
@@ -696,10 +696,8 @@ export function Dashboard({ b, cards, f }: ViewProps & { f: Filter }) {
               />
             ))}
           </div>
-        ) : (
-          <p class="tkv-none">ไม่มีงานที่เลยกำหนด</p>
-        )}
-      </Box>
+        </Box>
+      )}
     </div>
   );
 }

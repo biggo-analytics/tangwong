@@ -21,6 +21,7 @@ import {
 } from '../data';
 import { Av, MenuItem, say, ui } from '../parts';
 import { type Grip, monday, shifted, spanOf } from './dates';
+import { eatClick } from './drag';
 
 export type ViewProps = { b: Board; cards: Card[]; narrow: boolean };
 export const today = () => dayOf(Date.now());
@@ -97,10 +98,13 @@ type Dates = { start: string; due: string };
  */
 export const held = signal<Record<string, Dates>>({});
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+/** What the server was told last and has not answered yet. */
+const told = new Map<string, Dates>();
 const same = (a: Dates, b: Dates) => a.start === b.start && a.due === b.due;
 const letGo = (id: string) => {
   clearTimeout(timers.get(id));
   timers.delete(id);
+  told.delete(id);
   const { [id]: _, ...rest } = held.value;
   held.value = rest;
 };
@@ -108,14 +112,16 @@ export const datesOf = (k: Card): Dates => held.value[k.id] ?? { start: k.start,
 /** Give a card other dates. Keys pressed quickly one after the other go out as one change (`wait`). */
 export function setDates(k: Card, to: Dates, wait = 0) {
   clearTimeout(timers.get(k.id));
-  if (same(to, k)) return letGo(k.id);
+  const was = told.get(k.id) ?? k;
+  if (same(to, k) && same(to, was)) return letGo(k.id);
   held.value = { ...held.value, [k.id]: to };
   spoken.value = `${k.title}: ${datesText(to)}`;
   const send = () => {
     tk().editCard(Number(k.id), {
-      ...(to.start === k.start ? {} : { start: to.start }),
-      ...(to.due === k.due ? {} : { due: to.due }),
+      ...(to.start === was.start ? {} : { start: to.start }),
+      ...(to.due === was.due ? {} : { due: to.due }),
     });
+    told.set(k.id, to);
     timers.set(
       k.id,
       setTimeout(() => letGo(k.id), 2500),
@@ -129,7 +135,7 @@ export function useHeld(cards: Card[]) {
   useLayoutEffect(() => {
     for (const k of cards) {
       const h = held.peek()[k.id];
-      if (h && same(h, k)) letGo(k.id);
+      if (h && same(h, k) && same(h, told.get(k.id) ?? k)) letGo(k.id);
     }
   }, [cards]);
 }
@@ -266,14 +272,20 @@ export function DateMenu({ b, k, day }: { b: Board; k: Card; day?: string | unde
     if (!open || !el || !at) return;
     // in the top layer nothing cuts it off or covers it: its row is in a list that scrolls, beside names that stay put
     el.showPopover?.();
-    // without that layer it is measured from the panel (which blurs what is behind it), so its corner is taken off
-    const zero = el.getBoundingClientRect();
-    const up = at.bottom + zero.height + 12 > innerHeight && at.top - zero.height > 12;
-    el.style.left = `${Math.max(Math.min(at.right - zero.width, innerWidth - zero.width - 8), 8) - zero.left}px`;
-    el.style.top = `${Math.max(up ? at.top - zero.height - 4 : Math.min(at.bottom + 4, innerHeight - zero.height - 8), 8) - zero.top}px`;
+    // on a phone it is a sheet at the bottom of the screen, which has its place already
+    const sheet = matchMedia('(max-width: 720px)').matches;
+    if (!sheet) {
+      // without the top layer it is measured from the panel (which blurs what is behind it), so its corner is taken off
+      const zero = el.getBoundingClientRect();
+      const up = at.bottom + zero.height + 12 > innerHeight && at.top - zero.height > 12;
+      el.style.left = `${Math.max(Math.min(at.right - zero.width, innerWidth - zero.width - 8), 8) - zero.left}px`;
+      el.style.top = `${Math.max(up ? at.top - zero.height - 4 : Math.min(at.bottom + 4, innerHeight - zero.height - 8), 8) - zero.top}px`;
+    }
     el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
     const away = (e: Event) => {
-      if (!el.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) close(false);
+      if (el.contains(e.target as Node) || btn.current?.contains(e.target as Node)) return;
+      if (sheet && e.type === 'pointerdown') eatClick(700);
+      close(false);
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -314,6 +326,7 @@ export function DateMenu({ b, k, day }: { b: Board; k: Card; day?: string | unde
       </button>
       {open && (
         <div class="tk-pmenu tkv-menu" ref={pop} popover="manual" role="menu" aria-label={name}>
+          <b aria-hidden="true">{k.title}</b>
           {picks.map(([t, to]) => (
             <MenuItem key={t} tail={t !== fmt(to) && <small>{fmt(to)}</small>} onPick={() => give(to)}>
               {t}
