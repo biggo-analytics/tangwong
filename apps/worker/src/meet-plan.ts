@@ -114,18 +114,21 @@ export class MeetPlans {
 
   // ── what wakes it ────────────────────────────────────────────────────────────────────────────────────────────
 
+  /** A meeting to read, a step to go on with or try again, or a plan that has been kept long enough. */
   deadline(): number | null {
     return this.sql
       .exec<{ at: number | null }>(
         `SELECT MIN(at) AS at FROM (SELECT MIN(due) AS at FROM meet_links WHERE due > 0
-         UNION ALL SELECT MIN(next) FROM meet_plans WHERE state IN ('wait', 'run'))`,
+         UNION ALL SELECT MIN(next) FROM meet_plans WHERE state IN ('wait', 'run')
+         UNION ALL SELECT MIN(at) + ? FROM meet_plans)`,
+        MEET_PLAN_KEEP_MS,
       )
       .one().at;
   }
 
   /** From the house's alarm. */
   tick(now: number) {
-    this.sql.exec('DELETE FROM meet_plans WHERE at < ?', now - MEET_PLAN_KEEP_MS);
+    this.sql.exec('DELETE FROM meet_plans WHERE at <= ?', now - MEET_PLAN_KEEP_MS);
     for (const l of this.sql.exec<LinkRow>('SELECT * FROM meet_links WHERE due > 0 AND due <= ?', now).toArray())
       this.start(l);
     const plan = this.sql

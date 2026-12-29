@@ -1,5 +1,10 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
-import type { MeetPlan, MeetPlanInfo, MeetPlanRequest } from '@tangwong/protocol/meet-plan';
+import {
+  MEET_PLAN_KEEP_MS,
+  type MeetPlan,
+  type MeetPlanInfo,
+  type MeetPlanRequest,
+} from '@tangwong/protocol/meet-plan';
 import { plusDays } from '@tangwong/protocol/task-logic';
 import { beforeEach, expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
@@ -508,6 +513,31 @@ it('leaves the whole plan to a person when a change by itself fails half way', a
   expect((await m.ask(0, { action: 'apply', plan: plan.id, items: chosen })).status).toBe(200);
   expect((await rows(m.id, m.login.id)).done).toBe(1);
   expect(await comments(m.id, m.mail.id)).toHaveLength(1);
+});
+
+it('gives the alarm of the house a time for what waits, and for the end of a plan', async () => {
+  const m = await meeting();
+  await m.link(0, 'ask');
+  const deadline = () =>
+    runInDurableObject(house(m.id), (o: SpaceDO) =>
+      (o as unknown as { plans(): { deadline(): number | null } }).plans().deadline(),
+    );
+  expect(await deadline()).toBeNull();
+  await talk(m);
+  answers.unshift(503);
+  await m.run();
+  await waitFor(async () => (await m.info(0)).plans[0]?.again);
+  const wait = (await deadline())! - Date.now();
+  expect(wait).toBeGreaterThan(0);
+  expect(wait).toBeLessThanOrEqual(30_000);
+  await m.run();
+  const plan = await m.settled();
+  // nothing waits any more: the next thing is to delete it, also in a house nobody comes back to
+  expect(await deadline()).toBe(plan.at + MEET_PLAN_KEEP_MS);
+  await sql(m.id, 'UPDATE meet_plans SET at = at - ?', MEET_PLAN_KEEP_MS);
+  await runDurableObjectAlarm(house(m.id));
+  expect(await sql(m.id, 'SELECT 1 FROM meet_plans')).toEqual([]);
+  expect(await deadline()).toBeNull();
 });
 
 it('a new link reads the meeting that is going on, not an older one', async () => {
