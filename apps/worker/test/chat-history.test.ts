@@ -2,6 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import type { SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
+import { migrateHouse } from '../src/space-schema';
 import {
   connect,
   dropMeetRoomsSchema,
@@ -296,4 +297,35 @@ it('deleted messages leave the search index and the links list', async () => {
   expect((await x.ca.next('search')).hits).toEqual([]);
   x.ca.send({ t: 'items', req: 2, ch: 0, kind: 'link', sort: 'new', offset: 0 });
   expect((await x.ca.next('items')).items).toEqual([]);
+});
+
+it('an older house loses its duplicate indexes: two rows less for every line, and the same lookups', async () => {
+  const x = await crew();
+  await runInDurableObject(env.SPACE.get(env.SPACE.idFromName(x.house.id)), (_o, state) => {
+    const { sql } = state.storage;
+    /** The rows that one line of chat writes. */
+    const line = () => {
+      const c = sql.exec("INSERT INTO chat(uid, name, text, scope, at, ch) VALUES ('u', 'ต้น', 'สวัสดี', 'all', 1, 0)");
+      c.toArray();
+      return c.rowsWritten;
+    };
+    const plan = (q: string) =>
+      sql
+        .exec<{ detail: string }>(`EXPLAIN QUERY PLAN ${q}`)
+        .toArray()
+        .map((r) => r.detail)
+        .join();
+    sql.exec('CREATE INDEX chat_ch ON chat(ch)');
+    sql.exec('CREATE INDEX dm_pair ON dm(a, b)');
+    sql.exec('DROP INDEX chat_fid');
+    sql.exec('CREATE INDEX chat_fid ON chat(fid)');
+    const before = line();
+    setSchemaBefore(sql, 'duplicateIndexes');
+    migrateHouse(state.storage);
+    migrateHouse(state.storage);
+    expect(before - line()).toBe(2);
+    expect(plan('SELECT id FROM chat WHERE ch = 0 AND id < 9 ORDER BY id DESC')).toContain('INDEX chat_ch_id');
+    expect(plan("SELECT id FROM chat WHERE fid = 'f1'")).toContain('INDEX chat_fid');
+    expect(plan("SELECT MAX(id) FROM dm WHERE a = 'a' AND b = 'b'")).toContain('INDEX dm_pair_id');
+  });
 });
