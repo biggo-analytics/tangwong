@@ -85,6 +85,7 @@ import {
   type SpaceServerMsg,
   STALE_MS,
   type Stroke,
+  settleFight,
   type TableSummary,
   type ThreadItem,
   type ThreadSummary,
@@ -295,6 +296,8 @@ const ALL_PERMS: ReadonlySet<Perm> = new Set(PERMS);
  */
 /** A meeting room nobody has acted in yet. */
 const FRESH_MEET: MeetView = meetView(meetInitial(), Date.now());
+
+const powerOf = (s: FightState, now: number): number => settleFight(s, now).hp;
 
 export class HouseSession {
   readonly social = signal(viewSocial(initialSocial(), '', Date.now()));
@@ -1306,6 +1309,34 @@ export class HouseSession {
     });
   }
 
+  /**
+   * A blow that was thrown or shot is already in the state (the latest the house said, never overwritten), but the loss
+   * of power is only shown when the thing arrives: until then the bar keeps the state from before the blow.
+   */
+  private readonly hurtHold = new Map<number, { until: number; state: FightState }>();
+
+  /** The state of power to draw for `sid` at `now` (Date.now): the latest, but a blow still in the air is not shown yet. */
+  shownFight(sid: number, now = Date.now()): FightState | undefined {
+    const cur = sid === this.sid.peek() ? (this.fightMe.peek() ?? undefined) : this.ents.get(sid)?.fight;
+    const hold = this.hurtHold.get(sid);
+    if (!hold) return cur;
+    if (hold.until <= now) {
+      this.hurtHold.delete(sid);
+      return cur;
+    }
+    // only a loss is held back; a heal or a newer value that is not lower shows at once
+    return cur && powerOf(cur, now) >= powerOf(hold.state, now) ? cur : hold.state;
+  }
+
+  private holdHurt(sid: number, prev: FightState | undefined, ms: number) {
+    if (!prev || ms <= 0) return;
+    const now = Date.now();
+    const old = this.hurtHold.get(sid);
+    // a second blow while the first is still in the air keeps the oldest state to show, and the later arrival
+    const state = old && old.until > now ? old.state : prev;
+    this.hurtHold.set(sid, { until: Math.max(now + ms, old?.until ?? 0), state });
+  }
+
   private setFight(sid: number, view: FightView | undefined) {
     const state = view ? fightFromView(view, Date.now()) : undefined;
     const extra = fightExtraOf(view, Date.now());
@@ -1819,15 +1850,17 @@ export class HouseSession {
         this.fightBuyError.value = m.error ?? null;
         return;
       case 'fight.hit': {
+        // the state is the house's latest word and is taken at once, in order; only its picture waits for the arrival
+        const wait = this.fightHitDelay?.(m.from, m.to, m.item) ?? 0;
+        this.holdHurt(m.to, this.shownFight(m.to), wait);
+        this.setFight(m.to, m.fighter);
         const felt = () => {
-          this.setFight(m.to, m.fighter);
           this.onFightHit?.(m.from, m.to, m.item, m.dmg);
           // only the fall is worth words, and only to the two it is between
           if (m.fighter.down && m.to === this.sid.peek()) toast(`${this.ents.get(m.from)?.name ?? 'มีคน'}ทำคุณล้ม`);
           else if (m.fighter.down && m.from === this.sid.peek()) toast(`คุณทำ${this.ents.get(m.to)?.name ?? 'เพื่อน'}ล้ม`);
         };
         // a thing that was thrown or shot only hurts when it gets there, the same moment for everybody
-        const wait = this.fightHitDelay?.(m.from, m.to, m.item) ?? 0;
         if (wait > 0) setTimeout(felt, wait);
         else felt();
         return;

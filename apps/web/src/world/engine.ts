@@ -6026,7 +6026,9 @@ export class World {
         drawInHammock(g, A.sprite(it.pid!, 'down', 0, false), now);
         continue;
       }
-      const power = house.house.value?.fight?.off ? undefined : e === me ? house.fightMe.value : (e as Ent).fight;
+      const power = house.house.value?.fight?.off
+        ? undefined
+        : house.shownFight(e === me ? house.sid.peek() : (e as Ent).sid);
       // the three safe seconds after getting up: the person blinks (not under reduced motion)
       g.globalAlpha = power && power.safeUntil > Date.now() && !reducedMotion() && Math.floor(now / 140) % 2 ? 0.45 : 1;
       if (power && power.downUntil > Date.now()) {
@@ -6453,7 +6455,7 @@ export class World {
       label: this.c.label(),
       dnd: dndOn(),
       grp: grpOf(house.sid.value),
-      power: fights ? house.fightMe.value : null,
+      power: fights ? (house.shownFight(house.sid.value) ?? null) : null,
     });
     for (const e of house.ents.values()) {
       if (!this.visiblePeer(e.zone)) continue;
@@ -6472,7 +6474,7 @@ export class World {
         label: e.label ?? '',
         dnd: dndActive(e.dnd, Date.now()) > 0,
         grp: grpOf(e.sid),
-        power: fights ? e.fight : null,
+        power: fights ? (house.shownFight(e.sid) ?? null) : null,
       });
     }
     // test hook: who wears a group bubble (sid:group id)

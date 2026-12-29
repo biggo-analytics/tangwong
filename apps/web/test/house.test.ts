@@ -1090,3 +1090,70 @@ it('keeps a stable clip ID across a lost response and an upstream timeout', asyn
   expect(new Set(send.mock.calls.map(([, req]) => req.headers['X-Meeting-Clip'])).size).toBe(1);
   h.close();
 });
+
+describe('HouseSession a blow in the air', () => {
+  const view = (hp: number) => ({ hp, hurt: 1, down: 0, safe: 0 });
+  const open = () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive(welcome);
+    ws.receive({ v: 1, t: 'fight.peer', sid: 2, fighter: view(100) });
+    return { h, ws };
+  };
+  const hit = (hp: number) => ({ v: 1, t: 'fight.hit', from: 1, to: 2, item: 'balloon', fighter: view(hp) }) as const;
+  const hpOf = (s?: { hp: number }) => s?.hp;
+
+  it('takes the latest state at once but shows the loss only when the thing arrives', () => {
+    const { h, ws } = open();
+    const felt = vi.fn();
+    h.onFightHit = felt;
+    h.fightHitDelay = () => 500;
+    ws.receive(hit(80));
+    expect(hpOf(h.ents.get(2)?.fight)).toBe(80);
+    expect(hpOf(h.shownFight(2))).toBe(100);
+    expect(felt).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(499);
+    expect(hpOf(h.shownFight(2))).toBe(100);
+    vi.advanceTimersByTime(2);
+    expect(hpOf(h.shownFight(2))).toBe(80);
+    expect(felt).toHaveBeenCalledTimes(1);
+  });
+
+  it('never writes an old state over a newer one that came while the blow was in the air', () => {
+    const { h, ws } = open();
+    h.fightHitDelay = () => 500;
+    ws.receive(hit(80));
+    vi.advanceTimersByTime(200);
+    // a newer word from the house (another blow, 55) arrives before the first one lands
+    ws.receive({ v: 1, t: 'fight.peer', sid: 2, fighter: view(55) });
+    expect(hpOf(h.ents.get(2)?.fight)).toBe(55);
+    expect(hpOf(h.shownFight(2))).toBe(100);
+    vi.advanceTimersByTime(400);
+    expect(hpOf(h.ents.get(2)?.fight)).toBe(55);
+    expect(hpOf(h.shownFight(2))).toBe(55);
+  });
+
+  it('keeps the oldest bar for two blows in the air and a heal shows at once', () => {
+    const { h, ws } = open();
+    h.fightHitDelay = () => 400;
+    ws.receive(hit(80));
+    vi.advanceTimersByTime(100);
+    ws.receive(hit(60));
+    expect(hpOf(h.shownFight(2))).toBe(100);
+    vi.advanceTimersByTime(399);
+    expect(hpOf(h.shownFight(2))).toBe(100);
+    vi.advanceTimersByTime(101);
+    expect(hpOf(h.shownFight(2))).toBe(60);
+    ws.receive(hit(40));
+    ws.receive({ v: 1, t: 'fight.peer', sid: 2, fighter: view(100) });
+    expect(hpOf(h.shownFight(2))).toBe(100);
+  });
+
+  it('shows a near blow at once', () => {
+    const { h, ws } = open();
+    ws.receive({ ...hit(90), item: 'bat' });
+    expect(hpOf(h.shownFight(2))).toBe(90);
+  });
+});

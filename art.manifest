@@ -1027,6 +1027,8 @@ apps/web/public/chars/thumbs/hair.png 320 240
 apps/web/public/chars/thumbs/outfit.png 320 168
 apps/web/public/decor/limezu-16.png 512 1792
 apps/web/public/doors/animated_door_condominium_2.png 672 32
+apps/web/public/fight/fx/confetti.png 16 16
+apps/web/public/fight/fx/glitter.png 128 16
 apps/web/public/fight/items/balloon.png 11 29
 apps/web/public/fight/items/bat.png 11 23
 apps/web/public/fight/items/fish.png 14 14

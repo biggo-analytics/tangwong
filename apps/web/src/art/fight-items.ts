@@ -270,6 +270,19 @@ export const PACK_ITEMS: ReadonlySet<FightItemId> = new Set<FightItemId>([
 export const packUrl = (id: FightItemId) => `/fight/items/${id}.png`;
 const packImages = new Map<FightItemId, HTMLImageElement>();
 /** The pack picture of an item once it is loaded (null before). */
+const fxImages = new Map<string, HTMLImageElement>();
+/** A picture of an effect from the packs: the sparkle sheet (8 frames of 16 px) or the confetti. */
+export function fxImage(name: 'glitter' | 'confetti'): HTMLImageElement | null {
+  if (typeof Image === 'undefined') return null;
+  let im = fxImages.get(name);
+  if (!im) {
+    im = new Image();
+    im.src = `/fight/fx/${name}.png`;
+    fxImages.set(name, im);
+  }
+  return im.complete && im.naturalWidth ? im : null;
+}
+
 export const itemImage = (id: FightItemId): HTMLImageElement | null => packImage(id);
 function packImage(id: FightItemId): HTMLImageElement | null {
   if (!PACK_ITEMS.has(id) || typeof Image === 'undefined') return null;

@@ -7,7 +7,7 @@ import {
   facingVector,
   settleFight,
 } from '@tangwong/protocol';
-import { drawGripped, drawItem, GRIP, isUpright, itemImage } from '../art/fight-items';
+import { drawGripped, drawItem, fxImage, GRIP, isUpright, itemImage } from '../art/fight-items';
 import { DIR_INDEX } from '../art/poses';
 import { dirOfFacing, HIT_HAND, HIT_PHI, isGunItem, restHand, STAB_EFFECT, swingMove, swingMs } from './fight-pose';
 
@@ -329,6 +329,21 @@ function drawShot(
       popper: ['#E5484D', '#2FB36B', '#FFD23F', '#4FC3F7'],
       gun: ['#FFD23F', '#FFFFFF'],
     };
+    // the packs' own sparkle for a gun and confetti for a popper; water and flour are drawn here (the packs have none)
+    const fx = id === 'gun' ? fxImage('glitter') : id === 'popper' ? fxImage('confetti') : null;
+    if (fx && id === 'gun') {
+      const f = Math.min(7, Math.floor(k * 8));
+      g.globalAlpha = 1;
+      g.drawImage(fx, f * 16, 0, 16, 16, Math.round(ex - 8), Math.round(ey - 8), 16, 16);
+      g.restore();
+      return;
+    }
+    if (fx) {
+      const s = 0.7 + k * 0.9;
+      g.drawImage(fx, Math.round(ex - 8 * s), Math.round(ey - 8 * s), Math.round(16 * s), Math.round(16 * s));
+      g.restore();
+      return;
+    }
     const cs = cols[id] ?? ['#FFFFFF'];
     const n = id === 'gun' ? 4 : 8;
     for (let i = 0; i < n; i++) {
