@@ -494,14 +494,4 @@ label.mp-field {
   .mp-row.on {
     border-width: 2px;
   }
-  /* knob and track are backgrounds, which this mode paints over: without these, on and off look the same */
-  #root .mp-row > .tg::after {
-    background: ButtonText;
-  }
-  #root .mp-row > .tg:checked {
-    background: Highlight;
-  }
-  #root .mp-row > .tg:checked::after {
-    background: HighlightText;
-  }
 }

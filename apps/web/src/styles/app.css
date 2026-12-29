@@ -3848,6 +3848,18 @@ kbd {
 .tg:checked::after {
   transform: translateX(16px);
 }
+/* knob and track are backgrounds, which high contrast paints over: without these, on and off look the same */
+@media (forced-colors: active) {
+  #root .tg::after {
+    background: ButtonText;
+  }
+  #root .tg:checked {
+    background: Highlight;
+  }
+  #root .tg:checked::after {
+    background: HighlightText;
+  }
+}
 .netline {
   display: flex;
   gap: 6px;
