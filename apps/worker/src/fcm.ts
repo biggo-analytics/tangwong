@@ -114,6 +114,7 @@ export async function fcmData(env: Env, payload: PushPayload): Promise<Record<st
     title: payload.safeTitle ?? payload.title,
     ...(payload.live && { live: '1' }),
     ...(payload.wait && { call: '1' }),
+    ...(payload.done && { done: '1' }),
     body: open ? payload.body : FCM_BODY,
     tag,
     url: payload.private ? payload.url.split('?', 1)[0]! : payload.url,
