@@ -1842,6 +1842,10 @@ form.tk-newcol {
 }
 
 @media (hover: none) {
+  /* no keyboard, no key to press */
+  .tk-quickbox kbd {
+    display: none;
+  }
   /* a tap opens the card wherever it lands: the labels' names are switched in the board's menu */
   .tk-kc .tk-lbs {
     pointer-events: none;
