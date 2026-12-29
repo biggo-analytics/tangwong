@@ -154,6 +154,8 @@ test('furniture and room tools keep a scrollable catalog and leave the map cente
     await page.getByRole('button', { name: /เมนูบ้าน/ }).tap();
     await houseTool(page, tool);
     const panel = page.getByRole('complementary', { name: tool });
+    // the furniture catalog opens on its grid of categories on a phone: go into "all" first
+    if (tool === 'แต่งบ้าน') await panel.locator('.dct').first().tap();
     await expect(panel.locator(list).getByRole('button').first()).toBeVisible();
     await expect(view).toBeHidden();
     await expect(page.locator('.loc')).toHaveCSS('pointer-events', 'none');

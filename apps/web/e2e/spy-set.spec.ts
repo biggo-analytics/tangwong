@@ -117,7 +117,10 @@ async function placeSet(a: Page, dx: number, dy: number, count: number) {
   const y = (floor.y + 8) * 16 + dy;
   await houseTool(a, 'แต่งบ้าน');
   await expect(a.locator('aside.decor')).toBeVisible();
-  await a.locator('.decor-cats').getByRole('button', { name: 'เกมกระดาน' }).click();
+  await a
+    .locator('.decor-nav')
+    .getByRole('button', { name: /^เกมกระดาน/ })
+    .click();
   // one set per board game and the spy sofa (board-sets.spec counts the same tab)
   await expect(a.locator('.decor-grid .decor-tile')).toHaveCount(8);
   await a.getByRole('button', { name: NAME }).click();
@@ -271,6 +274,14 @@ test('spy sofa set: place, sit by double click, start a round, tag, card, specta
   // the camera and the decorate mode settle on a slow runner: aim again until the piece is picked
   await expect(async () => {
     const at = await screenOf(cv);
+    // the side panel can lie over the piece: slide the camera until the piece is clear of it
+    const panel = await a.locator('aside.decor').boundingBox();
+    if (panel && at.x > panel.x - 40) {
+      await a.keyboard.down('ArrowRight');
+      await a.waitForTimeout(150);
+      await a.keyboard.up('ArrowRight');
+      throw new Error('piece under the panel, panned');
+    }
     await a.mouse.click(at.x, at.y - 6);
     await expect(bar).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
