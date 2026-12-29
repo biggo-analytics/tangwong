@@ -1,6 +1,7 @@
-/* The fixed app shell leaves scrolling to the page. Invitations keep the compact .onboard layout. */
+/* The fixed app shell leaves scrolling to the page. */
 .onboard.welcome,
 .home.lobby,
+.outside.lobby,
 .updates.lobby,
 .pricing.lobby {
   --paper: #fffaf0;
@@ -53,6 +54,7 @@
   justify-content: space-between;
 }
 .welcome header a,
+.outside-bar .welcome-brand,
 .welcome-button {
   color: inherit;
   text-decoration: none;
@@ -531,6 +533,79 @@
   .welcome-features h2 {
     font-size: 23px;
   }
+}
+
+/* The bar of a page outside a house (prices, updates, privacy, an invitation, connecting an assistant). */
+.outside-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  width: min(92%, 1184px);
+  min-height: 72px;
+  margin-inline: auto;
+  padding-block: 10px;
+}
+.lobby .outside-bar .display-options {
+  display: flex;
+  order: 0;
+  width: auto;
+  margin: 0;
+  flex-wrap: nowrap;
+}
+.lobby .outside-bar .display-options > * {
+  flex: 0 1 auto;
+}
+@media (max-width: 480px) {
+  .outside-bar {
+    min-height: 60px;
+  }
+  .outside-bar .welcome-brand {
+    gap: 6px;
+    font-size: 22px;
+  }
+  .outside-bar .welcome-brand img {
+    width: 32px;
+    height: 32px;
+  }
+  .lobby .outside-bar .display-options > .display-choice {
+    padding-inline: 0;
+  }
+}
+/* a phone too narrow for the name and two choices side by side: the choices share a row of their own */
+@media (max-width: 379px) {
+  .outside-bar:has(.display-options > * + *) {
+    flex-wrap: wrap;
+  }
+  .lobby .outside-bar .display-options:has(> * + *) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+}
+/* one card in the middle of such a page */
+.outside-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(92%, 520px);
+  margin: 32px auto;
+  padding: 24px;
+  background: var(--card);
+  border: 2px solid var(--edge);
+  border-radius: 20px;
+  box-shadow: 0 4px var(--edge);
+}
+.outside-card h1 {
+  font: 700 24px / 1.35 var(--f-display);
+}
+.onboard-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: min(92%, 900px);
+  margin: 28px auto;
 }
 
 /* Keep the house picker close to the entrance, independent of the account's length. */

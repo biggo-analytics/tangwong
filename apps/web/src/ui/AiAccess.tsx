@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
 import { t } from '../lib/i18n';
 import { me, toast } from '../lib/store';
+import { OutsideHead } from './OutsideHead';
 import '../styles/ai-access.css';
 
 const TOOL_NAMES: Record<string, string> = {
@@ -56,9 +57,10 @@ export function ConnectPage() {
     }
   };
   return (
-    <main class="center-page">
-      <div class="px notice-card connect">
-        <h2>{t('เชื่อมต่อผู้ช่วย AI', 'Connect an AI assistant')}</h2>
+    <main class="outside lobby">
+      <OutsideHead />
+      <div class="outside-card connect">
+        <h1>{t('เชื่อมต่อผู้ช่วย AI', 'Connect an AI assistant')}</h1>
         {failed ? (
           <p role="alert">
             {t('ลิงก์ใช้ไม่ได้ ขอให้แอปเริ่มเชื่อมต่อใหม่', 'This link is not valid. Ask the app to start again.')}

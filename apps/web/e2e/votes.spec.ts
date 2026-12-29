@@ -53,6 +53,10 @@ test('a vote switched on for the map shows as a card to everybody, who vote from
   const pane = modal.locator('.social-pane');
   await pane.getByRole('button', { name: '＋ สร้างใหม่' }).click();
   await pane.getByRole('button', { name: 'ตัวเลือก' }).click();
+  // the picture button is one row: the icon stands beside the word, not on top of it
+  await expect
+    .poll(async () => (await pane.locator('.vote-file').first().boundingBox())?.height ?? 99)
+    .toBeLessThanOrEqual(46);
   await pane.getByLabel('หัวข้อ', { exact: true }).fill('ไปทะเลไหม');
   await pane.getByLabel('ชื่อตัวเลือกที่ 1').fill('ไป');
   await pane.getByLabel('ชื่อตัวเลือกที่ 2').fill('ไม่ไป');

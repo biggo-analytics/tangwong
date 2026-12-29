@@ -26,6 +26,11 @@
   height: 1px;
   background: var(--line);
 }
+/* stuck at the top it is drawn over the messages: the pill alone, or the rules run through faces and words */
+.chat li.dayline[data-current]::before,
+.chat li.dayline[data-current]::after {
+  background: none;
+}
 .chat li.dayline b {
   margin: 0 8px;
   padding: 4px 12px;
@@ -44,6 +49,10 @@
 /* the pale lilac is for the light theme only: the night ink is light too, so on it the text vanished */
 :root[data-mode="night"] .chat li.dayline.today b {
   background: var(--accent-soft);
+}
+:root[data-mode="night"] .chat li.dayline b {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--card));
+  box-shadow: 0 2px 0 rgb(0 0 0 / 45%);
 }
 /* the separator a screen reader finds (the pill and the two rules are drawn around it) */
 .chat li.dayline hr {

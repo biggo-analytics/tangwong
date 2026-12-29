@@ -4,6 +4,7 @@ import { mode } from '../lib/store';
 import { AppDownloads, DownloadLink } from './AppDownloads';
 import { Icon } from './common';
 import { DisplayOptions, LanguagePicker } from './DisplayOptions';
+import { OutsideHead } from './OutsideHead';
 import { PrivacyLink } from './Privacy';
 import { ProfileForm } from './Profile';
 import { PublicLinks } from './PublicLinks';
@@ -249,21 +250,24 @@ function CookieNote() {
 export function Landing({ invited }: { invited: boolean }) {
   if (!invited) return <Welcome />;
   return (
-    <main class="center-page onboard">
-      <div class="onboard-intro">
-        <img src="/icons/icon-192.png" alt="" width={72} height={72} />
-        <h1>{t('ตั้งวง', 'TangWong')}</h1>
-        <p>{appDescription()}</p>
-        <p class="pill live">
-          {t('มีคนชวนคุณเข้าบ้าน ตั้งชื่อก่อนแล้วเข้าได้เลย', 'You have an invitation. Enter a name to join the house.')}
-        </p>
+    <main class="outside lobby onboard">
+      <OutsideHead>
+        <LanguagePicker />
+      </OutsideHead>
+      <div class="onboard-body">
+        <div class="onboard-intro">
+          <h1>{t('มีคนชวนคุณเข้าบ้าน', 'You are invited')}</h1>
+          <p>
+            {t('ตั้งชื่อก่อนแล้วเข้าได้เลย', 'Enter a name to join the house.')} {appDescription()}
+          </p>
+        </div>
+        <ProfileForm title={t('คุณชื่ออะไร', 'What is your name?')} />
+        <div class="onboard-or">
+          <SignInButtons next={location.pathname + location.search} />
+        </div>
+        <DisplayOptions hideLanguage />
+        <CookieNote />
       </div>
-      <DisplayOptions />
-      <ProfileForm title={t('คุณชื่ออะไร', 'What is your name?')} />
-      <div class="onboard-or">
-        <SignInButtons next={location.pathname + location.search} />
-      </div>
-      <CookieNote />
     </main>
   );
 }

@@ -102,10 +102,6 @@
 .notice-card h2 {
   font: 600 20px var(--f-display);
 }
-.onboard {
-  justify-content: flex-start;
-  padding-top: min(8vh, 64px);
-}
 .onboard-intro {
   text-align: center;
   display: flex;
@@ -113,10 +109,6 @@
   align-items: center;
   gap: 8px;
   max-width: 440px;
-}
-.onboard-intro img {
-  image-rendering: pixelated;
-  border-radius: 18px;
 }
 .onboard-intro h1 {
   font: 600 34px var(--f-display);
@@ -450,20 +442,13 @@
   font: 600 17px var(--f-display);
 }
 @media (max-width: 640px), (max-height: 480px) {
-  .home,
-  .onboard {
+  .home {
     padding: 12px;
     gap: 12px;
   }
-  .onboard-intro {
-    flex-flow: row wrap;
-    justify-content: center;
-    gap: 4px 10px;
-  }
-  .onboard-intro img {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
+  .onboard-body {
+    gap: 12px;
+    margin-block: 14px 20px;
   }
   .onboard-intro h1 {
     font-size: 26px;
@@ -484,7 +469,7 @@
   }
   .lze-stage-cv {
     width: 64px;
-    height: 104px;
+    height: 128px;
   }
   .lze-turn {
     justify-content: center;
@@ -552,8 +537,12 @@
   min-width: 0;
   text-align: left;
 }
-.people.dim {
-  opacity: 0.6;
+/* who is away: the picture fades, the name stays readable */
+.people.dim canvas {
+  opacity: 0.5;
+}
+.people.dim b {
+  color: var(--ink-2);
 }
 .nextev {
   display: flex;
@@ -1077,11 +1066,17 @@ video.mirror {
   color: var(--ink-2);
 }
 @media (max-width: 560px) {
-  .tabs.htabs span {
-    display: none;
+  /* the longest label needs more than a quarter of a phone */
+  .tabs.htabs button {
+    flex: 1 1 auto;
   }
   .help-games {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 380px) {
+  .tabs.htabs .ico {
+    display: none;
   }
 }
 .who-comes {
@@ -1129,6 +1124,9 @@ video.mirror {
 }
 .ltable tr.me td {
   background: var(--accent-soft);
+}
+.ltable .lt-sum {
+  display: none;
 }
 .ltable .lt-who {
   display: flex;
@@ -1408,24 +1406,6 @@ video.mirror {
 .t-stage.aiming .seat:not(.me) .bubble {
   cursor: crosshair;
 }
-.seat .kick {
-  position: absolute;
-  right: -8px;
-  top: -8px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #fff;
-  color: #252a47;
-  display: grid;
-  place-items: center;
-  z-index: 4;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
-}
-.seat .kick .pxi {
-  width: 12px;
-  height: 12px;
-}
 .seat .hit {
   position: absolute;
   inset: 0;
@@ -1634,7 +1614,7 @@ fieldset.rsvp {
   min-width: 0;
 }
 fieldset.scope {
-  padding: 8px 14px 0;
+  padding: 8px 14px;
 }
 fieldset.rsvp {
   padding: 0;
@@ -1686,7 +1666,7 @@ button.squeeze {
 .modal:focus {
   outline: none;
 }
-.ltable th:nth-child(n + 3),
+.ltable th:nth-child(n + 3):not(:last-child),
 .ltable td.num {
   text-align: right;
 }
@@ -1694,6 +1674,15 @@ button.squeeze {
   font-weight: 700;
   color: var(--ink-3);
   width: 28px;
+}
+/* a phone keeps the two numbers the table is ordered by; the rest go under the name */
+@media (max-width: 560px) {
+  .ltable .lt-wide {
+    display: none;
+  }
+  .ltable .lt-sum {
+    display: block;
+  }
 }
 
 /* ---------- shared files ---------- */
@@ -2362,12 +2351,14 @@ form.danger .btn {
     flex: none;
     overflow: visible;
   }
+  /* five of these share the drawer: an icon beside a name does not fit, a smaller icon above it does */
   .side-nav button {
-    flex-direction: row;
-    justify-content: center;
-    gap: 5px;
-    padding: 6px 2px;
-    min-height: 40px;
+    gap: 0;
+    padding: 4px 2px;
+  }
+  .side-nav .pxi {
+    width: 18px;
+    height: 18px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2453,15 +2444,23 @@ form.danger .btn {
 
 /* ---------- privacy notice ---------- */
 .privacy {
-  align-items: center;
   overflow-wrap: anywhere;
 }
-.privacy > * {
-  width: min(860px, 100%);
-}
 .policy {
+  display: flex;
+  flex-direction: column;
   gap: 12px;
+  width: min(92%, 860px);
+  margin: 28px auto;
+  padding: 24px;
   line-height: 1.65;
+  background: var(--card);
+  border: 2px solid var(--edge);
+  border-radius: 20px;
+  box-shadow: 0 4px var(--edge);
+}
+.policy h2 {
+  font: 600 19px var(--f-display);
 }
 .policy h1 {
   font: 600 26px var(--f-display);
@@ -2540,20 +2539,21 @@ form.danger .btn {
   color: inherit;
   text-decoration: underline;
 }
-@media (max-width: 640px), (max-height: 480px) {
-  .privacy {
-    padding-top: 0;
-    scroll-padding-top: 60px;
-  }
-  .privacy .home-head {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background: var(--bg);
-    padding-block: 8px;
-  }
+/* the way back stays in reach while the long notice scrolls */
+.privacy > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
+}
+.privacy {
+  scroll-padding-top: 84px;
 }
 @media (max-width: 640px) {
+  .policy {
+    margin-block: 14px;
+    padding: 16px;
+  }
   .policy h1 {
     font-size: 22px;
   }
@@ -3346,31 +3346,28 @@ form.danger .btn {
   border-radius: 16px;
   overflow: hidden;
   background: var(--card);
-  box-shadow: 0 0 0 2px var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
   text-align: left;
-  transition: transform 0.12s;
+  transition:
+    transform 0.12s,
+    border-color 0.12s;
 }
 .gm-card:hover {
+  border-color: var(--accent);
   transform: translateY(-2px);
 }
 .gm-art {
   position: relative;
   display: block;
-  aspect-ratio: 16 / 9;
-  background: #2a3a2a;
+  aspect-ratio: 106 / 40;
+  border-bottom: 1px solid var(--line);
 }
-.gm-shot {
-  display: block;
-  width: 100%;
-  height: 100%;
-  image-rendering: pixelated;
-}
-.gm-art::after {
-  content: "";
+.gm-art svg {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to top, rgba(10, 14, 20, 0.78), transparent 60%);
-  pointer-events: none;
+  width: 100%;
+  height: 100%;
 }
 .gm-tag {
   position: absolute;
@@ -3379,35 +3376,30 @@ form.danger .btn {
   z-index: 1;
   padding: 2px 9px;
   border-radius: 7px;
-  background: #fff;
-  color: #646a85;
-  font-size: 11.5px;
-  font-weight: 700;
-}
-.gm-tag.live {
   background: #d8f3e3;
-  color: #1f7a42;
-  box-shadow: 0 0 0 1.5px #1f7a42;
+  color: #17603b;
+  font-size: 12px;
+  font-weight: 700;
 }
 .gm-who {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 8px;
-  z-index: 1;
-  display: block;
-  font-size: 12px;
-  line-height: 1.35;
-  color: #fff;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 12px 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
 }
-.gm-who b {
-  display: block;
-  font-size: 13px;
+.gm-who span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .gm-who em {
-  float: right;
+  flex: none;
   font-style: normal;
-  font-weight: 700;
+  font-weight: 600;
 }
 .gm-text {
   display: flex;
@@ -3999,6 +3991,51 @@ form.danger .btn {
 @media (min-width: 861px) and (min-height: 521px) {
   .decor.cat {
     width: clamp(400px, 34vw, 560px);
+  }
+  /* the panel lies over the right of the map: the dock, the bell and the zoom keep to what is still in view,
+     in the short form they have on a narrow map */
+  .app:has(> .decor) {
+    --tool: 308px;
+  }
+  .app:has(> .decor.cat) {
+    --tool: calc(clamp(400px, 34vw, 560px) + 8px);
+  }
+  .app:has(> .decor) .dock {
+    left: calc((100% - var(--tool)) / 2);
+    max-width: calc(100% - var(--tool) - 12px);
+  }
+  .app:has(> .decor) .topr {
+    right: calc(var(--tool) + 14px);
+  }
+  .app:has(> .decor) .loc b {
+    max-width: 180px;
+  }
+  .app:has(> .decor) .world > .pop {
+    left: clamp(var(--edge), var(--anchor, 50%), 100% - var(--tool) - var(--edge));
+  }
+  .app:has(> .decor) .social-notice {
+    left: auto;
+    right: calc(var(--tool) + 22px);
+    max-width: calc(100vw - var(--tool) - 40px);
+    transform: none;
+  }
+  .app:has(> .decor)
+    :is(.dock .dk small, .status .stxt, .dock-extra, .dsep, .dk-caret, .locnear, .loc .sep, .chip-pill) {
+    display: none;
+  }
+  .app:has(> .decor) .world > .pop.list .pop-extra {
+    display: flex;
+  }
+  .app:has(> .decor) .dock .dk {
+    min-width: 44px;
+    height: 44px;
+    padding: 4px;
+  }
+}
+/* what the catalogue leaves of a small window holds the bell and the zoom, not the name of the place as well */
+@media (min-width: 861px) and (max-width: 1119px) and (min-height: 521px) {
+  .app:has(> .decor.cat) .loc {
+    display: none;
   }
 }
 .decor-qrow {
@@ -4601,6 +4638,10 @@ form.danger .btn {
   font-weight: 700;
   color: var(--ink-2);
 }
+.csec-acts {
+  display: flex;
+  gap: 2px;
+}
 .csec .icon-btn {
   width: 28px;
   height: 28px;
@@ -4703,7 +4744,8 @@ form.danger .btn {
   gap: 4px;
   padding-top: 10px;
 }
-.cpick > input {
+/* .chat gives every text field of a row the room that is left; here the row is a column */
+.chat .cpick > input:not([type="radio"]) {
   flex: none;
   margin: 0 14px 4px;
   padding: 8px 10px;
@@ -4791,8 +4833,8 @@ form.danger .btn {
   color: var(--ink-2);
 }
 .build-sw-list {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
   gap: 6px;
 }
 .build-sw button {
@@ -4863,7 +4905,12 @@ form.danger .btn {
 }
 .build-modes {
   display: flex;
+  align-items: center;
   gap: 6px;
+}
+.build-modes > span {
+  font-size: 12px;
+  color: var(--ink-2);
 }
 .build-modes button {
   flex: 1;
@@ -6208,6 +6255,12 @@ fieldset.prefab-list {
 .fchips select {
   margin-left: auto;
 }
+/* the select beside them is as tall as a finger needs: the chips come closer to it */
+@media (pointer: coarse), (max-width: 640px) {
+  .fchips button {
+    min-height: 36px;
+  }
+}
 .fbody {
   padding: 0 12px 10px;
 }
@@ -6373,11 +6426,10 @@ fieldset.prefab-list {
    The chat has its own close button, so let it cover both while it is open. */
 @media (max-width: 900px) and (max-height: 500px) {
   .chat {
-    top: max(6px, env(safe-area-inset-top));
-    bottom: max(6px, env(safe-area-inset-bottom));
-    left: max(14px, env(safe-area-inset-left));
-    right: max(14px, env(safe-area-inset-right));
+    inset: 0;
     width: auto;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border-radius: 0;
   }
   .chat .composer textarea {
     max-height: 25dvh;
@@ -6680,6 +6732,7 @@ fieldset.prefab-list {
   gap: 8px;
   padding: 0;
   margin: 0;
+  border: 0;
   color: var(--ink-3);
   font-size: 12px;
   background: none;
@@ -6695,6 +6748,9 @@ fieldset.prefab-list {
   .chat header {
     padding: 2px 6px;
     gap: 4px;
+  }
+  .chat .chat-list > header {
+    padding-left: 14px;
   }
   .chat header .ctitle small {
     display: none;
@@ -6766,6 +6822,7 @@ fieldset.prefab-list {
 }
 .orow small .cbadge {
   margin-left: 6px;
+  color: #fff;
 }
 .otxt {
   display: -webkit-box;
@@ -7965,37 +8022,8 @@ body.pen-page .dock {
   gap: 8px;
   margin: 4px 0 2px;
   font-size: 12px;
-  color: var(--ink-2, #646a85);
+  color: var(--ink-2);
 }
-.dn-pin input[type="checkbox"] {
-  appearance: none;
-  width: 34px;
-  height: 20px;
-  border-radius: 10px;
-  background: #c9c8d3;
-  position: relative;
-  margin: 0;
-  flex: none;
-  cursor: pointer;
-}
-.dn-pin input[type="checkbox"]::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #fff;
-  transition: left 0.15s;
-}
-.dn-pin input[type="checkbox"]:checked {
-  background: #2f8f5b;
-}
-.dn-pin input[type="checkbox"]:checked::after {
-  left: 16px;
-}
-
 /* a newer version of the app exists: a small pill at the top centre (never reloads by itself) */
 .stale-bar {
   position: fixed;
@@ -8195,7 +8223,7 @@ body.pen-page .dock {
   background: #1b8f4c;
 }
 :root[data-mode="night"] .world > .pop.more-menu .mm-sw {
-  background: #4a4f73;
+  background: color-mix(in srgb, var(--ink-3) 27%, var(--dark));
 }
 :root[data-mode="night"] .world > .pop.more-menu .mm-row[aria-checked="true"] .mm-sw {
   background: var(--leaf);
@@ -8287,6 +8315,7 @@ body.pen-page .dock {
 .world > .pop.more-menu .mm-back {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
   width: 100%;
   min-height: var(--rowh);
@@ -8295,6 +8324,9 @@ body.pen-page .dock {
   font-size: var(--fs);
   font-weight: 600;
   text-align: left;
+}
+.world > .pop.more-menu .mm-back .ico {
+  flex: none;
 }
 .world > .pop.more-menu .mm-back .pxi {
   width: 18px;
@@ -8698,7 +8730,7 @@ body.pen-page .dock {
 
 .openroom .ctx small {
   display: block;
-  opacity: 0.7;
+  color: var(--ink-2);
 }
 .openroom .btn + .btn {
   margin-left: 6px;

@@ -195,6 +195,8 @@ export const TaskClientSchema = v.variant('t', [
     by: v.picklist(['title', 'due']),
     dir: v.optional(v.picklist([1, -1])),
   }),
+  /** Every live card of a list at once: to the end of `to` (a list of the same board, in the same order), or to the archive. */
+  v.object({ v: V, t: v.literal('tk.list.clear'), id, to: v.optional(id) }),
   v.object({ v: V, t: v.literal('tk.list.archive'), id }),
   v.object({ v: V, t: v.literal('tk.list.restore'), id }),
   v.object({ v: V, t: v.literal('tk.list.del'), id }),
@@ -278,7 +280,15 @@ export const TaskClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('tk.check.add'), card: id, title: text(TK_NAME_MAX) }),
   v.object({ v: V, t: v.literal('tk.check.edit'), id, title: text(TK_NAME_MAX) }),
   v.object({ v: V, t: v.literal('tk.check.del'), id }),
-  v.object({ v: V, t: v.literal('tk.item.add'), check: id, text: text(TK_TITLE_MAX), after }),
+  v.object({
+    v: V,
+    t: v.literal('tk.item.add'),
+    check: id,
+    text: text(TK_TITLE_MAX),
+    after,
+    /** The lines under it when several are pasted at once: one item each, in this order. */
+    more: v.optional(v.pipe(v.array(text(TK_TITLE_MAX)), v.maxLength(TK_MAX_ITEMS - 1))),
+  }),
   v.object({
     v: V,
     t: v.literal('tk.item.edit'),

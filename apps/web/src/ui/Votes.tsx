@@ -234,17 +234,15 @@ function OnMap({ house, id }: { house: HouseSession; id: number }) {
         แสดงบนแผนที่
         <small>ทุกคนในบ้านโหวตได้จากการ์ดที่มุมแผนที่</small>
       </span>
-      <label class="vote-sw">
-        <input
-          type="checkbox"
-          role="switch"
-          checked={on}
-          aria-checked={on}
-          aria-label="แสดงบนแผนที่"
-          onChange={() => send(house, { kind: 'vote.map', id, on: !on })}
-        />
-        <i aria-hidden="true" />
-      </label>
+      <input
+        type="checkbox"
+        class="tg big"
+        role="switch"
+        checked={on}
+        aria-checked={on}
+        aria-label="แสดงบนแผนที่"
+        onChange={() => send(house, { kind: 'vote.map', id, on: !on })}
+      />
     </div>
   );
 }

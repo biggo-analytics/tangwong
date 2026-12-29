@@ -1,9 +1,11 @@
 .activity-body {
   display: flex;
   flex-direction: column;
-  height: min(72dvh, 700px);
+  flex: 1;
   gap: 12px;
-  padding: 14px 18px 18px;
+  width: min(1080px, 100%);
+  margin-inline: auto;
+  padding: 2px 18px 18px;
   min-height: 0;
 }
 .activity-pane {
@@ -203,8 +205,7 @@
 }
 @media (max-width: 680px) {
   .activity-body {
-    padding: 10px;
-    height: calc(100dvh - 110px);
+    padding: 0 10px 10px;
     gap: 8px;
   }
   .activity-pane {
