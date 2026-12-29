@@ -4833,8 +4833,8 @@ form.danger .btn {
   color: var(--ink-2);
 }
 .build-sw-list {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
   gap: 6px;
 }
 .build-sw button {
@@ -4905,7 +4905,12 @@ form.danger .btn {
 }
 .build-modes {
   display: flex;
+  align-items: center;
   gap: 6px;
+}
+.build-modes > span {
+  font-size: 12px;
+  color: var(--ink-2);
 }
 .build-modes button {
   flex: 1;
