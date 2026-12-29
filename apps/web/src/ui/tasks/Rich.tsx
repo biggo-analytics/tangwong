@@ -419,7 +419,7 @@ export function RichBox(p: {
       </div>
       {md ? (
         <div class="tk-rpreview">
-          {p.value.trim() ? <RichView text={p.value} /> : <span class="tk-muted">ยังไม่มีข้อความ</span>}
+          {p.value.trim() ? <RichView text={p.value} /> : <span class="tk-hint">ยังไม่มีข้อความ</span>}
         </div>
       ) : (
         <textarea
@@ -470,7 +470,7 @@ export function RichDesc(p: {
           if (!p.disabled && !(e.target as Element).closest('a')) setDraft(p.value);
         }}
       >
-        {p.value.trim() ? <RichView text={p.value} /> : <span class="tk-muted">{p.placeholder}</span>}
+        {p.value.trim() ? <RichView text={p.value} /> : <span class="tk-hint">{p.placeholder}</span>}
         {!p.disabled && (
           <button
             type="button"

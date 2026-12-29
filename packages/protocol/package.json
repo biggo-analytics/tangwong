@@ -10,6 +10,7 @@
     "./pack-sizes": "./src/pack-sizes.ts",
     "./layout-wasm": "./src/layout-wasm.ts",
     "./plans": "./src/plans.ts",
+    "./task-logic": "./src/task-logic.ts",
     "./team": "./src/team.ts"
   },
   "scripts": {

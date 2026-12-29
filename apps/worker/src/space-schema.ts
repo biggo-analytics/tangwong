@@ -17,7 +17,13 @@ import {
   type UnderRow,
 } from '@tangwong/protocol';
 import { LEAVE_SCHEMA } from './leave-schema';
-import { TASK_FILE_SCHEMA, TASK_FILECOPY_SCHEMA, TASK_MEET_NAMES_SCHEMA, TASK_SCHEMA } from './task-schema';
+import {
+  TASK_FILE_SCHEMA,
+  TASK_FILECOPY_SCHEMA,
+  TASK_MEET_NAMES_SCHEMA,
+  TASK_SCHEMA,
+  taskMoreSchema,
+} from './task-schema';
 import { TEAM_SCHEMA } from './team-store';
 import { USAGE_SCHEMA } from './usage';
 import { WORK_SCHEMA } from './work-store';
@@ -533,6 +539,8 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   'CREATE TABLE IF NOT EXISTS calls(caller TEXT NOT NULL, callee TEXT NOT NULL, at INTEGER NOT NULL, pushed INTEGER NOT NULL DEFAULT 0, missed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(caller, callee))',
   // when those calls rang their devices, for the limit per pair (kept an hour)
   'CREATE TABLE IF NOT EXISTS call_rings(caller TEXT NOT NULL, callee TEXT NOT NULL, at INTEGER NOT NULL)',
+  // projects, sprints, rules, links, votes and list watching on the task boards (ADR 0050)
+  taskMoreSchema,
   // every chat line wrote index rows for nothing: chat_ch and dm_pair hold what chat_ch_id and dm_pair_id hold (an index
   // ends with the row's id by itself), and few lines carry a file
   `DROP INDEX IF EXISTS chat_ch;
