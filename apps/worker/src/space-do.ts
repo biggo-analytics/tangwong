@@ -3789,6 +3789,9 @@ export class SpaceDO extends DurableObject<Env> {
     if (this.buying.has(bankKey)) return;
     this.buying.add(bankKey);
     try {
+      // a note left by an earlier attempt of this same buy (paid, but the grant never landed) is read before this attempt writes its own
+      const prev = this.kv(`fpend:${me.uid}`);
+      const recovering = !!prev && (JSON.parse(prev) as { bankKey: string }).bankKey === bankKey;
       this.setKv(`fpend:${me.uid}`, JSON.stringify({ bankKey, item: m.item }));
       const bank = this.env.BANK.get(this.env.BANK.idFromName(house.id));
       const r = await bank.spend({ account: me.uid, amount: price, key: bankKey, memo: m.item });
@@ -3801,12 +3804,11 @@ export class SpaceDO extends DurableObject<Env> {
           error: r.code === 'insufficient' ? 'chips' : 'failed',
         });
       }
-      const pend = this.kv(`fpend:${me.uid}`);
-      const owed = r.fresh || (pend && (JSON.parse(pend) as { bankKey: string }).bankKey === bankKey);
+      // the bag may have changed while the bank answered: take it fresh; a paid key is given once, and the note goes with the grant
+      const granted = r.fresh || recovering;
+      if (granted) this.saveBag(me.uid, bagBuy(this.bagOf(me.uid), m.item));
       this.setKv(`fpend:${me.uid}`, null);
-      // the bag may have changed while the bank answered: take it fresh
-      if (owed) this.saveBag(me.uid, bagBuy(this.bagOf(me.uid), m.item));
-      this.announceBag(me.uid, { chips: r.balances[me.uid] });
+      this.announceBag(me.uid, granted ? { chips: r.balances[me.uid] } : {});
     } finally {
       this.buying.delete(bankKey);
     }

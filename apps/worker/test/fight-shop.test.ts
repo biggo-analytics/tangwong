@@ -61,6 +61,17 @@ describe('fight shop', { timeout: 30_000 }, () => {
     expect(last).toMatchObject({ error: 'chips' });
   });
 
+  it('a buy sent again with the same key is neither paid nor given twice, even after other buys', async () => {
+    const w = await pair();
+    const first = await buy(w.ca, 'bat');
+    await buy(w.ca, 'pillow');
+    const again = await buy(w.ca, 'bat', 'quick', first.key);
+    const bag = again.reply?.t === 'fight.bag' ? again.reply.bag : null;
+    expect(bag?.left.bat).toBe(25);
+    const left = await env.BANK.get(env.BANK.idFromName(w.house.id)).balance(w.a.uid);
+    expect(left).toBe(1000 - 300 - 100);
+  });
+
   it('the shop piece in the house sells 20% cheaper and has the special items, to whoever stands next to it', async () => {
     const w = await pair();
     w.ca.send({ t: 'decor.add', item: 'shop-table-glass', x: HOME.x + 10, y: HOME.y, turn: 0, flip: false });
