@@ -1,3 +1,5 @@
+import { PEN_ERASE_MAX, PEN_ERASE_MIN } from '@tangwong/protocol';
+
 /**
  * The eraser ("ยางลบ"): cut out of pen strokes the parts an eraser path passed over. Every client does this with the
  * same numbers (0..PEN_MAX across the picture), so their pictures agree without naming strokes.
@@ -17,31 +19,86 @@ export interface Piece {
   from: number[];
 }
 
-/** How finely a segment is checked, as a share of the eraser's radius. */
-const STEP = 0.25;
+/** A part of a segment, as shares of the way from its start to its end. */
+type Span = [number, number];
 
-function distance(px: number, py: number, ax: number, ay: number, bx: number, by: number) {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const len = dx * dx + dy * dy;
-  const t = len ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len)) : 0;
-  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+/**
+ * Where the segment from (ax, ay) by (dx, dy) lies within 1 of the eraser segment p to q (coordinates in eraser radii),
+ * solved exactly: no sampling, so the cost does not depend on how long the line or how small the eraser is. The area
+ * within 1 of a segment is convex (two discs and the box between them), so the answer is one span.
+ */
+function span(ax: number, ay: number, dx: number, dy: number, px: number, py: number, qx: number, qy: number) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  const add = (from: number, to: number) => {
+    const a = Math.max(0, from);
+    const b = Math.min(1, to);
+    if (a > b) return;
+    lo = Math.min(lo, a);
+    hi = Math.max(hi, b);
+  };
+  const len2 = dx * dx + dy * dy;
+  const disc = (cx: number, cy: number) => {
+    const fx = ax - cx;
+    const fy = ay - cy;
+    const c = fx * fx + fy * fy - 1;
+    if (!len2) return c < 0 ? add(0, 1) : undefined;
+    const b = fx * dx + fy * dy;
+    const d = b * b - len2 * c;
+    if (d > 0) add((-b - Math.sqrt(d)) / len2, (-b + Math.sqrt(d)) / len2);
+  };
+  disc(px, py);
+  disc(qx, qy);
+  const len = Math.hypot(qx - px, qy - py);
+  if (len) {
+    const ux = (qx - px) / len;
+    const uy = (qy - py) / len;
+    let from = 0;
+    let to = 1;
+    // keep the part where v0 + t * dv stays between min and max
+    const clip = (v0: number, dv: number, min: number, max: number) => {
+      if (!dv) {
+        if (v0 < min || v0 > max) to = -1;
+        return;
+      }
+      const a = (min - v0) / dv;
+      const b = (max - v0) / dv;
+      from = Math.max(from, Math.min(a, b));
+      to = Math.min(to, Math.max(a, b));
+    };
+    clip((ax - px) * ux + (ay - py) * uy, dx * ux + dy * uy, 0, len);
+    clip((ay - py) * ux - (ax - px) * uy, dy * ux - dx * uy, -1, 1);
+    add(from, to);
+  }
+  return lo <= hi ? ([lo, hi] as Span) : null;
 }
 
+const radius = (r: number) => Math.min(PEN_ERASE_MAX, Math.max(PEN_ERASE_MIN, r || PEN_ERASE_MIN));
+
 /** What is left of one stroke, or null when the eraser did not touch it. */
-export function cutStroke(c: number[], { c: path, rx, ry }: Eraser): Piece[] | null {
+export function cutStroke(c: number[], eraser: Eraser): Piece[] | null {
+  const path = eraser.c;
   if (path.length < 2) return null;
-  // in units of the eraser's radius, where it is round
-  const e = path.map((v, i) => v / (i % 2 ? ry : rx));
-  const xs = e.filter((_, i) => !(i % 2));
-  const ys = e.filter((_, i) => i % 2);
-  const [x0, x1, y0, y1] = [Math.min(...xs) - 1, Math.max(...xs) + 1, Math.min(...ys) - 1, Math.max(...ys) + 1];
-  const hit = (x: number, y: number) => {
-    if (x < x0 || x > x1 || y < y0 || y > y1) return false;
-    if (e.length === 2) return Math.hypot(x - e[0]!, y - e[1]!) <= 1;
-    for (let i = 2; i < e.length; i += 2) if (distance(x, y, e[i - 2]!, e[i - 1]!, e[i]!, e[i + 1]!) <= 1) return true;
-    return false;
-  };
+  // whatever someone else sent, the eraser here is never smaller or larger than a real one
+  const rx = radius(eraser.rx);
+  const ry = radius(eraser.ry);
+  // in units of the eraser's radius, where it is round; a single point is a segment of no length
+  const e = (path.length === 2 ? [...path, ...path] : path).map((v, i) => v / (i % 2 ? ry : rx));
+  // each eraser segment with the box it can reach, checked before anything else
+  const parts: number[][] = [];
+  for (let i = 2; i < e.length; i += 2) {
+    const [px, py, qx, qy] = [e[i - 2]!, e[i - 1]!, e[i]!, e[i + 1]!];
+    parts.push([
+      px,
+      py,
+      qx,
+      qy,
+      Math.min(px, qx) - 1,
+      Math.max(px, qx) + 1,
+      Math.min(py, qy) - 1,
+      Math.max(py, qy) + 1,
+    ]);
+  }
 
   const pieces: Piece[] = [];
   let piece: Piece | null = null;
@@ -64,33 +121,35 @@ export function cutStroke(c: number[], { c: path, rx, ry }: Eraser): Piece[] | n
 
   let ax = c[0]! / rx;
   let ay = c[1]! / ry;
-  let wasHit = hit(ax, ay);
-  if (wasHit) lose();
+  if (parts.some(([px, py, qx, qy]) => span(ax, ay, 0, 0, px!, py!, qx!, qy!))) lose();
   else keep(ax, ay, 0);
   for (let i = 1; i < c.length / 2; i++) {
     const bx = c[i * 2]! / rx;
     const by = c[i * 2 + 1]! / ry;
-    // a segment far from the eraser needs no closer look
-    const near = Math.max(ax, bx) >= x0 && Math.min(ax, bx) <= x1 && Math.max(ay, by) >= y0 && Math.min(ay, by) <= y1;
-    if (near) {
-      const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / STEP));
-      let lx = ax;
-      let ly = ay;
-      for (let s = 1; s <= steps; s++) {
-        const x = ax + ((bx - ax) * s) / steps;
-        const y = ay + ((by - ay) * s) / steps;
-        const now = hit(x, y);
-        if (now) {
-          // the line ends at the last spot outside
-          if (!wasHit) keep(lx, ly, i - 1);
-          lose();
-        } else if (wasHit) keep(x, y, i);
-        wasHit = now;
-        lx = x;
-        ly = y;
-      }
+    const dx = bx - ax;
+    const dy = by - ay;
+    const spans: Span[] = [];
+    for (const [px, py, qx, qy, x0, x1, y0, y1] of parts) {
+      if (Math.max(ax, bx) < x0! || Math.min(ax, bx) > x1! || Math.max(ay, by) < y0! || Math.min(ay, by) > y1!)
+        continue;
+      const s = span(ax, ay, dx, dy, px!, py!, qx!, qy!);
+      // only touching the edge (where an earlier cut ended) takes nothing
+      if (s && s[1] - s[0] > 1e-9) spans.push(s);
     }
-    if (!wasHit) keep(bx, by, i);
+    spans.sort((a, b) => a[0] - b[0]);
+    let done = 0;
+    for (let j = 0; j < spans.length; ) {
+      const lo = spans[j]![0];
+      let hi = spans[j]![1];
+      // join the spans that overlap
+      for (j++; j < spans.length && spans[j]![0] <= hi; j++) hi = Math.max(hi, spans[j]![1]);
+      // the line ends where the eraser begins, and starts again where it ends
+      if (lo > done) keep(ax + dx * lo, ay + dy * lo, i - 1);
+      lose();
+      if (hi < 1) keep(ax + dx * hi, ay + dy * hi, i);
+      done = hi;
+    }
+    if (done < 1) keep(bx, by, i);
     ax = bx;
     ay = by;
   }

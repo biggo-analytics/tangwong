@@ -1,4 +1,4 @@
-import { PEN_ERASE_MAX, PEN_MAX, PEN_MAX_COORDS } from '@tangwong/protocol';
+import { PEN_ERASE_MAX, PEN_ERASE_MIN, PEN_MAX, PEN_MAX_COORDS } from '@tangwong/protocol';
 import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
@@ -542,7 +542,7 @@ export function ShareView(props: {
     if (mode === 'erase') {
       const b = cv.current!.getBoundingClientRect();
       const half = (size: number) =>
-        Math.min(PEN_ERASE_MAX, Math.max(1, Math.round((ERASER_PX / (size || 1)) * PEN_MAX)));
+        Math.min(PEN_ERASE_MAX, Math.max(PEN_ERASE_MIN, Math.round((ERASER_PX / (size || 1)) * PEN_MAX)));
       const p = at(e);
       const rx = half(b.width);
       const ry = half(b.height);

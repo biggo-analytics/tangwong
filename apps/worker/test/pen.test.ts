@@ -239,11 +239,15 @@ it('lets only the sharer erase all ink, and holds each drawer to their own allow
   a.c.send({ t: 'pen.clear', at: a.sid, all: true });
   expect(await x.c.next('pen.clear')).toEqual({ v: 1, t: 'pen.clear', sid: a.sid, at: a.sid, all: true });
   // eraser paths come from the pen's own quota, so a drag is not held to the chat's, and carry the sender's sid
-  const rub = { t: 'pen.erase', at: a.sid, c: [1, 2, 3, 4], rx: 10, ry: 20 };
+  const rub = { t: 'pen.erase', at: a.sid, c: [1, 2, 3, 4], rx: 30, ry: 20 };
   for (let i = 0; i < 30; i++) b.c.send(rub);
   expect(await x.c.next('pen.erase')).toEqual({ v: 1, ...rub, sid: b.sid });
   await sleep(150);
   expect(b.c.msgs.some((m) => m.t === 'error')).toBe(false);
+
+  // an eraser smaller than a real one is refused
+  b.c.send({ ...rub, rx: 1 });
+  expect((await b.c.next('error')).code).toBe('bad_message');
 
   const c = Array.from({ length: PEN_MAX_COORDS }, () => 100);
   // 300 full batches are 12,000 points, under the message rate limit but over the allowance

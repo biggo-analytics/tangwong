@@ -10,7 +10,8 @@ export const PEN_MAX_COORDS = 80;
  * house lets them send no more than this at once (it refills slowly).
  */
 export const PEN_STAY_POINTS = 10_000;
-/** The largest half-size of the eraser, in pen coordinates. */
+/** The half-size of the eraser, in pen coordinates (on screen it is about 12 px: 20 is that on a 6000 px picture). */
+export const PEN_ERASE_MIN = 20;
 export const PEN_ERASE_MAX = 1000;
 
 /** Client → server: a batch of points of one stroke. */

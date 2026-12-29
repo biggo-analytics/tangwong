@@ -44,7 +44,7 @@ import type { Look, SignInProvider } from './look';
 import type { MapVersion } from './map';
 import type { Dir } from './move';
 import { MUSIC_ADD_MANY_MAX, MUSIC_CHANNEL_MAX, MUSIC_TITLE_MAX, type MusicView, VIDEO_ID } from './music';
-import { PEN_ERASE_MAX, PEN_MAX, PEN_MAX_COORDS } from './pen';
+import { PEN_ERASE_MAX, PEN_ERASE_MIN, PEN_MAX, PEN_MAX_COORDS } from './pen';
 import { PREFAB_ID } from './prefab';
 import type { RoleDef } from './roles';
 import { type SfuMessage, SfuRequest } from './sfu';
@@ -925,8 +925,8 @@ export const SpaceClientSchema = v.variant('t', [
       v.maxLength(PEN_MAX_COORDS),
       v.check((a) => a.length % 2 === 0, 'x,y pairs'),
     ),
-    rx: intIn(1, PEN_ERASE_MAX),
-    ry: intIn(1, PEN_ERASE_MAX),
+    rx: intIn(PEN_ERASE_MIN, PEN_ERASE_MAX),
+    ry: intIn(PEN_ERASE_MIN, PEN_ERASE_MAX),
   }),
   /** The sharer lets other people draw on their share (default) or not. */
   v.object({
