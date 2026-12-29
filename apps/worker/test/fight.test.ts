@@ -66,6 +66,19 @@ describe('fight mode', { timeout: 20_000 }, () => {
     expect(await swing(w.cb)).toBe(false);
   });
 
+  it('leaves people in a car out of it: they neither swing nor get hit', async () => {
+    const w = await pair();
+    w.ca.send({ t: 'decor.add', item: 'car-1', x: HOME.x - 20, y: HOME.y + 10 });
+    const car = (await w.ca.next('decor', (m) => m.decor.item === 'car-1')).decor;
+    w.cb.send({ t: 'car.in', id: car.id });
+    await w.ca.next('car.seats');
+    expect(await swing(w.ca)).toBe(false);
+    expect(await swing(w.cb)).toBe(false);
+    w.cb.send({ t: 'car.out' });
+    await w.ca.next('car.seats', (m) => m.seats.every((s) => s === null));
+    expect(await swing(w.ca)).toBe(true);
+  });
+
   it('hits only in front, within a fist, judged from the walking the house has seen', async () => {
     const w = await pair();
     const { x, y } = HOME;

@@ -971,3 +971,21 @@ describe('HouseSession: the activity feed', () => {
     expect(h.notices.value[0]?.text).toBe('แพรว กล่าวถึงคุณ');
   });
 });
+
+describe('cars', () => {
+  it('keeps who sits where, follows a driven car, and tells the driver when the house refused a move', () => {
+    const { h, ws } = open();
+    ws.receive(welcome({ cars: [{ id: 5, seats: [2, null] }] }));
+    expect(h.cars.value.get(5)?.seats).toEqual([2, null]);
+    ws.receive({ v: 1, t: 'car.at', id: 5, x: 10, y: 20, turn: 1 });
+    expect(h.cars.value.get(5)?.at).toEqual({ x: 10, y: 20, turn: 1 });
+    expect(h.carBack.value).toBeNull();
+    // a car nobody sits in is forgotten; a report about it is ignored
+    ws.receive({ v: 1, t: 'car.seats', id: 5, seats: [null, null] });
+    ws.receive({ v: 1, t: 'car.at', id: 5, x: 1, y: 2, turn: 0 });
+    expect(h.cars.value.size).toBe(0);
+    ws.receive({ v: 1, t: 'car.seats', id: 6, seats: [1, null] });
+    ws.receive({ v: 1, t: 'car.at', id: 6, x: 3, y: 4, turn: 2 });
+    expect(h.carBack.value).toEqual({ id: 6, x: 3, y: 4, turn: 2 });
+  });
+});

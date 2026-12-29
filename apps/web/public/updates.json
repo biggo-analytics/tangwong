@@ -1,5 +1,18 @@
 [
   {
+    "id": "drivable-cars",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "มีรถให้นั่งและขับ",
+      "วางรถจากหมวด รถ ในหน้าแต่งบ้านไว้กลางแจ้ง แล้วเดินไปข้างรถเพื่อขึ้น คนที่นั่งที่คนขับขับด้วยปุ่มเดินหรือจอยสติ๊ก คนในรถคุยกันได้เฉพาะในรถ และรถจอดอยู่ตรงที่ทิ้งไว้ให้ทุกคนเห็น"
+    ],
+    "en": [
+      "Cars you can sit in and drive",
+      "Place a car from the vehicle category out of doors, then walk up to it to get in. Whoever sits in the driver's seat drives with the walk keys or the joystick. Only those inside hear each other, and the car stays where it is left for everyone to see."
+    ]
+  },
+  {
     "id": "pack-grass-lawn",
     "day": null,
     "kind": "improved",

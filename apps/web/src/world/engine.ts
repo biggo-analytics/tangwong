@@ -2,7 +2,11 @@ import { signal } from '@preact/signals';
 import {
   anchorIn,
   boxOnLand,
+  CAR_REACH,
+  type CarState,
   type Check,
+  carSeats,
+  carZone,
   checkLand,
   DESK_MAX_ITEMS,
   type Derived,
@@ -100,6 +104,7 @@ import { type Actor, type DoorState, doorKey, doorRooms, doorSolids, liveDoors, 
 import { type Box, type BoxPiece, boxOf, pickInBox } from './boxselect';
 import { builderRules } from './builder-rules';
 import { resizeCanvas } from './canvas-size';
+import { type Blocker, type CarPose, carBox, carPicture, type DriveState, drive, exitSpots, steer } from './car';
 import { deleteDecor } from './decor-tools';
 import { deskNoteMarks } from './desk-notes';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
@@ -346,6 +351,17 @@ interface Flying {
   t0: number;
   dur: number;
 }
+/** The car card: the car I stand by or sit in. */
+export interface CarView {
+  id: number;
+  item: string;
+  inside: boolean;
+  moving: boolean;
+  /** Seat by seat, the driver's first; null = free. */
+  /** `pid` is the person's sprite, for their face on the card. */
+  seats: ({ sid: number; pid: string; name: string; me: boolean } | null)[];
+}
+
 interface Ctx {
   house: HouseSession;
   media: LocalMedia;
@@ -679,6 +695,9 @@ export class World {
   audience: number[] = [];
   /** The clickable spot (A.SPOTS) we stand right next to, if any: lets E open it too. */
   readonly nearSpot = signal<string | null>(null);
+  /** The car I stand by or sit in (CarHud shows it), and what the car has to say. */
+  readonly car = signal<CarView | null>(null);
+  readonly carSay = signal<{ text: string } | null>(null);
   /** Expected microphones with a persistent connection or playback problem. */
   readonly capped = signal(0);
   readonly zoomLevel = signal(2.5);
@@ -2507,6 +2526,10 @@ export class World {
     if (!boxOnLand(this.geo, l, t, w, h)) return true;
     const blocked = (s: A.Rect) => l < s[0] + s[2] && l + w > s[0] && t < s[1] + s[3] && t + h > s[1];
     if (A.SOLIDS.some(blocked) || this.geo.solids.some(blocked)) return true;
+    for (const id of this.liveCars) {
+      const c = this.carPlace(id);
+      if (c && blocked(carBox(c.item, c.pose))) return true;
+    }
     for (const d of this.doors) if (doorSolids(d).some(blocked)) return true;
     if (this.decorBlocks(this.carry?.piece.id, [l, t, w, h], false)) return true;
     if (this.barrier(l, t, w, h)) return true;
@@ -2559,7 +2582,8 @@ export class World {
     const seats: { q: Piece; sit: DecorIndex['sits'][number]; order: 'behind' | 'over'; cx: number }[] = [];
     for (const p of this.decor) {
       const base = DECOR_BY_ID.get(p.item);
-      if (!base) continue;
+      // a car that someone sits in is where its driver has it: it is drawn and blocks on its own (liveCars)
+      if (!base || this.liveCars.has(p.id)) continue;
       ix.until = Math.min(ix.until, growsUntil(base, p.at, now));
       const d = decorAs(base, p.at, now);
       const pic = decorSize(d, p.turn, p.w, p.h);
@@ -4558,8 +4582,9 @@ export class World {
     const top = d.kind === 'wall' ? (A.MAP.fused ? 32 : 4) : A.FY0;
     const foot = decorSolid(d, x, y, turn, sw, sh);
     // trees may also be planted on the lawn: anywhere on land (the map and every plot), as long as the trunk is clear
-    if (d.grow) {
+    if (d.grow || d.cat === 'vehicle') {
       const bd = this.geo.bounds;
+      if (d.cat === 'vehicle' && foot && !this.outdoors(foot[0] + foot[2] / 2, foot[1] + foot[3] / 2)) return false;
       if (x < bd.x0 || x + pic.w > bd.x1 || y - pic.h < bd.y0 || y > bd.y1) return false;
       if (foot && !boxOnLand(this.geo, foot[0], foot[1], foot[2], foot[3], 0)) return false;
     } else if (!(x >= A.FX0 && x + pic.w <= A.FX1 && y - pic.h >= top && y <= A.FY1) && !this.inRoomFloor(d, x, y, pic))
@@ -5024,6 +5049,296 @@ export class World {
     return A.MAP.fused ? A.UNDER : A.YARD;
   }
 
+  // ---------- cars ----------
+  /** Furniture ids of the cars that someone sits in, kept from the house's list. */
+  private liveCars = new Set<number>();
+  private carsSeen: ReadonlyMap<number, CarState> | null = null;
+  private carBackSeen: object | null = null;
+  /** The car I am driving. */
+  private driving: (DriveState & { id: number; item: string; sent: number; moved: boolean; shake: number }) | null =
+    null;
+  /** Where other people's moving cars are drawn: they glide toward the last report. */
+  private carGlide = new Map<number, { x: number; y: number }>();
+  private carNext: number | null = null;
+  private carZones = new Map<number, A.Zone>();
+
+  private myCar(): { id: number; seat: number } | null {
+    const sid = this.c.house.sid.value;
+    for (const car of this.c.house.cars.value.values()) {
+      const seat = car.seats.indexOf(sid);
+      if (seat >= 0) return { id: car.id, seat };
+    }
+    return null;
+  }
+
+  /** The item of a placed car and where it is now; null when there is no such car. */
+  private carPlace(id: number): { item: string; pose: CarPose } | null {
+    const p = this.decor.find((d) => d.id === id);
+    if (!p || !carSeats(p.item)) return null;
+    if (this.driving?.id === id) return { item: p.item, pose: this.driving };
+    const at = this.c.house.cars.value.get(id)?.at;
+    const pose = at ?? { x: p.x, y: p.y, turn: p.turn ?? 0 };
+    const shown = at ? this.carGlide.get(id) : undefined;
+    return { item: p.item, pose: shown ? { ...pose, ...shown } : pose };
+  }
+
+  private carZoneOf(id: number): A.Zone {
+    let z = this.carZones.get(id);
+    if (!z) {
+      z = { id: carZone(id), name: 'ในรถ', r: [0, 0, 0, 0], act: null };
+      this.carZones.set(id, z);
+    }
+    return z;
+  }
+
+  /** Is this point out of doors, where a car may go? */
+  private outdoors(x: number, y: number): boolean {
+    if (x >= A.FX0 && x < A.FX1 && y >= A.FY0 && y < A.FY1) return false;
+    const inside = (r: A.Rect) => x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3];
+    if (A.ZONES.some((z) => z.id !== 'yard' && inside(z.r)) || this.geo.zones.some((z) => inside(z.r))) return false;
+    const tx = Math.floor(x / TILE);
+    const ty = Math.floor(y / TILE);
+    return ![...this.layout.rooms, ...this.layout.corridors].some(
+      (c) => (c.floor ?? 0) === 0 && tx >= c.x && tx < c.x + c.w && ty >= c.y && ty < c.y + c.h,
+    );
+  }
+
+  /** What stands where my car would be. */
+  private carBlocked(id: number, item: string, at: CarPose, from: CarPose): Blocker | null {
+    const box = carBox(item, at);
+    const [l, t, w, h] = box;
+    if (!boxOnLand(this.geo, l, t, w, h)) return 'wall';
+    for (const x of [l, l + w / 2, l + w - 1])
+      for (const y of [t, t + h / 2, t + h - 1]) if (!this.outdoors(x, y)) return 'wall';
+    const blocked = (s: A.Rect) => overlap(box, s);
+    if (A.SOLIDS.some(blocked) || this.geo.solids.some(blocked)) return 'wall';
+    if (this.doors.some((d) => doorSolids(d).some(blocked))) return 'wall';
+    if (this.decorBlocks(undefined, box, false)) return 'wall';
+    for (const other of this.liveCars) {
+      const c = other === id ? null : this.carPlace(other);
+      if (c && blocked(carBox(c.item, c.pose))) return 'wall';
+    }
+    const riders = new Set([...this.c.house.cars.value.values()].flatMap((c) => c.seats));
+    const before = carBox(item, from);
+    for (const e of this.c.house.ents.values()) {
+      if (riders.has(e.sid) || isLevel(e.zone)) continue;
+      const feet: A.Rect = [e.tx - 5, e.ty - 4, 10, 4];
+      // someone already under the car (they joined there) does not hold it for good
+      if (overlap(box, feet) && !overlap(before, feet)) return 'person';
+    }
+    return null;
+  }
+
+  /** One frame of the cars: follow who sits where, and drive mine. True while I sit in one. */
+  private updateCars(dt: number, now: number, vx: number, vy: number): boolean {
+    const cars = this.c.house.cars.value;
+    if (cars !== this.carsSeen) {
+      this.carsSeen = cars;
+      const ids = [...cars.keys()];
+      if (ids.length !== this.liveCars.size || ids.some((id) => !this.liveCars.has(id))) {
+        this.liveCars = new Set(ids);
+        this.idx = null;
+      }
+    }
+    for (const [id, car] of cars) {
+      const at = car.at;
+      if (!at) {
+        this.carGlide.delete(id);
+        continue;
+      }
+      const g = this.carGlide.get(id);
+      const d = g ? Math.hypot(at.x - g.x, at.y - g.y) : 0;
+      if (!g || d > 200) this.carGlide.set(id, { x: at.x, y: at.y });
+      else if (d > 0.5) {
+        const step = Math.min(d, Math.max(80, d * 7) * dt);
+        g.x += ((at.x - g.x) / d) * step;
+        g.y += ((at.y - g.y) / d) * step;
+      }
+    }
+    const mine = this.myCar();
+    const me = this.self;
+    if (!mine) {
+      this.driving = null;
+      return false;
+    }
+    const place = this.carPlace(mine.id);
+    if (!place) return false;
+    const back = this.c.house.carBack.value;
+    if (back !== this.carBackSeen) {
+      this.carBackSeen = back;
+      if (this.driving && back?.id === mine.id)
+        Object.assign(this.driving, { x: back.x, y: back.y, turn: back.turn, speed: 0, moved: false });
+    }
+    if (mine.seat !== 0) this.driving = null;
+    else if (this.driving?.id !== mine.id)
+      this.driving = { ...place.pose, speed: 0, id: mine.id, item: place.item, sent: 0, moved: false, shake: 0 };
+    const car = this.driving;
+    if (car) {
+      const want = this.decorMode || this.buildMode || this.c.blocked?.() ? null : steer(vx, vy);
+      if (want !== null || car.speed) {
+        const from = { x: car.x, y: car.y, turn: car.turn };
+        const { state, hit } = drive(car.item, car, want, dt, (p) => this.carBlocked(car.id, car.item, p, from));
+        const changed = state.x !== car.x || state.y !== car.y || state.turn !== car.turn;
+        if (hit && (car.speed > 20 || (want !== null && !car.speed && now - car.shake > 900))) {
+          car.shake = now;
+          this.carSay.value = { text: hit === 'person' ? 'หยุดรอ มีคนอยู่ข้างหน้า' : 'ปึ้ก!' };
+        }
+        Object.assign(car, state);
+        if (changed) car.moved = true;
+      }
+      // tell the house five times a second while it moves, and once more when it has halted
+      if (car.moved && (!car.speed || now - car.sent >= 200)) {
+        car.sent = now;
+        car.moved = !!car.speed;
+        this.c.house.send({
+          t: 'car.drive',
+          x: Math.round(car.x),
+          y: Math.round(car.y),
+          turn: car.turn,
+          ...(car.speed ? {} : { stop: true }),
+        });
+      }
+    }
+    // those inside are where the car is (the camera follows them, and others are told as for any walk)
+    const [x, y, w, h] = carBox(place.item, this.driving ?? place.pose);
+    me.x = x + w / 2;
+    me.y = y + h - 2;
+    me.sit = false;
+    me.moving = false;
+    return true;
+  }
+
+  private carMoving(id: number): boolean {
+    return this.driving?.id === id ? this.driving.speed > 0 : !!this.c.house.cars.value.get(id)?.at;
+  }
+
+  /** The car to show a card for: mine, or the nearest one I could get into. */
+  private lookForCar() {
+    const me = this.self;
+    let id = this.myCar()?.id ?? 0;
+    const inside = !!id;
+    if (!inside && !this.level && !this.decorMode && !this.buildMode) {
+      let best = CAR_REACH;
+      for (const p of this.decor) {
+        if (!carSeats(p.item)) continue;
+        const c = this.carPlace(p.id)!;
+        const [x, y, w, h] = carBox(c.item, c.pose);
+        const d = Math.hypot(Math.max(x - me.x, 0, me.x - x - w), Math.max(y - me.y, 0, me.y - y - h));
+        if (d < best) {
+          best = d;
+          id = p.id;
+        }
+      }
+    }
+    this.carNext = !inside && id ? id : null;
+    const p = id ? this.decor.find((d) => d.id === id) : undefined;
+    let next: CarView | null = null;
+    if (p) {
+      const sids = this.c.house.cars.value.get(id)?.seats ?? Array<null>(carSeats(p.item)).fill(null);
+      const own = this.c.house.sid.value;
+      next = {
+        id,
+        item: p.item,
+        inside,
+        moving: this.carMoving(id),
+        seats: sids.map((sid) => {
+          if (sid === null) return null;
+          const e = sid === own ? this.c.me : this.c.house.ents.get(sid);
+          return { sid, pid: e ? ensurePerson(e.uid, e.name, e.look) : '', name: e?.name ?? '?', me: sid === own };
+        }),
+      };
+    }
+    if (JSON.stringify(next) !== JSON.stringify(this.car.peek())) this.car.value = next;
+  }
+
+  /** Get into the car I stand by, or move to a seat of mine. */
+  boardCar(seat?: number) {
+    const id = this.myCar()?.id ?? this.carNext;
+    if (!id || this.fallen()) return;
+    if (this.carMoving(id)) this.carSay.value = { text: 'รอรถจอดก่อน' };
+    else this.c.house.send({ t: 'car.in', id, ...(seat === undefined ? {} : { seat }) });
+  }
+
+  leaveCar() {
+    const mine = this.myCar();
+    if (!mine || this.fallen()) return;
+    const place = this.carPlace(mine.id);
+    if (!place) return;
+    if (this.carMoving(mine.id)) {
+      this.carSay.value = { text: 'รอรถจอดก่อน' };
+      return;
+    }
+    const spot = exitSpots(place.item, place.pose).find((s) => !this.hits(s.x, s.y));
+    if (!spot) {
+      this.carSay.value = { text: 'ข้างรถไม่มีที่ลง ขยับรถก่อน' };
+      return;
+    }
+    this.driving = null;
+    this.self.x = spot.x;
+    this.self.y = spot.y;
+    this.c.house.send({ t: 'car.out' });
+  }
+
+  /** E: get out of my car, or into the one beside me. False when there is neither. */
+  carKey(): boolean {
+    if (this.myCar()) this.leaveCar();
+    else if (this.carNext) this.boardCar();
+    else return false;
+    return true;
+  }
+
+  /** The names of the people in each car, over it; a wheel marks the driver. */
+  private drawCarTags(g: CanvasRenderingContext2D, d: number, S: number, ox: number, oy: number) {
+    const own = this.c.house.sid.value;
+    const talking = this.c.mesh.speaking.value;
+    g.font = `600 ${Math.round(11.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
+    g.textBaseline = 'middle';
+    let hook = '';
+    for (const car of this.c.house.cars.value.values()) {
+      const c = this.carPlace(car.id);
+      if (!c) continue;
+      const size = carPicture(c.item, c.pose.turn);
+      const cx = Math.round((c.pose.x + size.w / 2) * S - ox);
+      let y = Math.round((c.pose.y - size.h) * S - oy) - 4 * d;
+      hook += `${hook ? ';' : ''}${car.id}:${Math.round(c.pose.x)},${Math.round(c.pose.y)},${c.pose.turn}`;
+      for (let seat = car.seats.length - 1; seat >= 0; seat--) {
+        const sid = car.seats[seat];
+        if (sid === null || sid === undefined) continue;
+        const name = sid === own ? this.c.me.name : (this.c.house.ents.get(sid)?.name ?? '');
+        const wheel = seat === 0 ? 13 * d : 0;
+        const w = g.measureText(name).width + 12 * d + wheel;
+        const h = 17 * d;
+        const x = cx - w / 2;
+        y -= h + 2 * d;
+        rrect(g, x, y, w, h, 6 * d, 'rgba(255,255,255,.92)');
+        if (sid === own ? this.c.media.mic.value && this.c.media.loud.value : talking.has(sid)) {
+          g.strokeStyle = TALK;
+          g.lineWidth = 2 * d;
+          g.beginPath();
+          g.roundRect(x, y, w, h, 6 * d);
+          g.stroke();
+        }
+        if (wheel) {
+          const wx = x + 11 * d;
+          const wy = y + h / 2;
+          g.strokeStyle = '#3A3F5C';
+          g.lineWidth = 1.4 * d;
+          g.beginPath();
+          g.arc(wx, wy, 4.5 * d, 0, Math.PI * 2);
+          for (const a of [Math.PI / 2, -0.4, Math.PI + 0.4]) {
+            g.moveTo(wx, wy);
+            g.lineTo(wx + Math.cos(a) * 4.5 * d, wy + Math.sin(a) * 4.5 * d);
+          }
+          g.stroke();
+        }
+        g.fillStyle = '#3A3F5C';
+        g.fillText(name, x + 6 * d + wheel, y + h / 2 + 0.5);
+      }
+    }
+    // test hook: every car with people in it, and where it is drawn
+    this.hook('cars', hook);
+  }
+
   // ---------- fight mode ----------
 
   private workRoom(zone: string): boolean {
@@ -5036,6 +5351,11 @@ export class World {
     return w.zones.has(zone);
   }
 
+  private fallen(): boolean {
+    const house = this.c.house;
+    return (house.fightMe.peek()?.downUntil ?? 0) > Date.now() && !house.house.peek()?.fight?.off;
+  }
+
   /** The house judges every hit; this only decides whether to offer the button. */
   private updateFight() {
     const house = this.c.house;
@@ -5046,6 +5366,7 @@ export class World {
     const zone = this.zone.value.id;
     this.canHit.value =
       !!mine &&
+      !this.myCar() &&
       fightPaused({
         dnd: dndOn(now),
         focus: this.c.status() === 'focus',
@@ -5175,8 +5496,10 @@ export class World {
         vy = dy / d;
       }
     }
-    // on the ground: I stay where I fell until I am up again
-    if ((this.c.house.fightMe.peek()?.downUntil ?? 0) > Date.now() && !this.c.house.house.peek()?.fight?.off) {
+    // on the ground: I stay where I fell until I am up again, and steer nothing
+    if (this.fallen()) vx = vy = 0;
+    const inCar = this.updateCars(dt, now, vx, vy);
+    if (inCar || this.fallen()) {
       vx = 0;
       vy = 0;
       this.target = null;
@@ -5210,6 +5533,7 @@ export class World {
       me.dir = Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 'left' : 'right') : vy < 0 ? 'up' : 'down';
       me.walk += dt * (run ? 13 : 9);
     } else me.moving = false;
+    this.lookForCar();
 
     // others glide toward their last reported position
     for (const e of this.c.house.ents.values()) {
@@ -5292,7 +5616,8 @@ export class World {
 
   private updateZone() {
     const me = this.self;
-    const z = this.zoneAt(me.x, me.y);
+    const mine = this.myCar();
+    const z = mine ? this.carZoneOf(mine.id) : this.zoneAt(me.x, me.y);
     if (z !== this.zone.value && z.id === this.zone.value.id)
       this.zone.value = z; // yard <-> corridor: only the chip's name differs
     else if (z.id !== this.zone.value.id) {
@@ -5686,13 +6011,28 @@ export class World {
         if (q.front) list.push(q.front);
       }
     }
+    if (img)
+      for (const id of this.liveCars) {
+        const c = this.carPlace(id);
+        const item = c && DECOR_BY_ID.get(c.item);
+        if (!c || !item) continue;
+        // a knock shakes the car for a moment
+        const jolt = this.driving?.id === id && now - this.driving.shake < 240 ? (now % 80 < 40 ? 1 : -1) : 0;
+        const x = Math.round(c.pose.x) + jolt;
+        const y = Math.round(c.pose.y);
+        list.push({ y, o: y, dec: { d: item, x, turn: c.pose.turn } });
+      }
     // (the test hook below counts everyone, drawn or not)
     const tops = this.index().tops;
     // a sitter's key already follows the seat; someone standing in front of a desk draws over the pieces on it
     const keyOf = (e: { x: number; y: number; sit: boolean }) => this.seatKey(e) ?? overTops(e.y, e.x, tops);
-    const who: DrawItem[] = [{ y: me.y, o: keyOf(me), pid: myPid, e: me }];
+    // those who sit in a car are not drawn: their names float over it
+    const riding = new Set<number>();
+    for (const c of house.cars.value.values()) for (const sid of c.seats) if (sid !== null) riding.add(sid);
+    const who: DrawItem[] = riding.has(house.sid.value) ? [] : [{ y: me.y, o: keyOf(me), pid: myPid, e: me }];
     for (const e of house.ents.values())
-      if (this.visiblePeer(e.zone)) who.push({ y: e.y, o: keyOf(e), pid: ensurePerson(e.uid, e.name, e.look), e });
+      if (this.visiblePeer(e.zone) && !riding.has(e.sid))
+        who.push({ y: e.y, o: keyOf(e), pid: ensurePerson(e.uid, e.name, e.look), e });
     this.markLz(who);
     for (const it of who) {
       const e = it.e!;
@@ -6142,27 +6482,28 @@ export class World {
     const fights = !house.house.value?.fight?.off;
     const groups = house.groupBySid.value;
     const grpOf = (sid: number) => groups.get(sid)?.id ?? 0;
-    people.push({
-      key: 'me',
-      uid: this.c.me.uid,
-      pid: myPid,
-      // your own name, as friends see it (not "คุณ")
-      name: this.c.me.name,
-      e: me,
-      you: true,
-      tile: near.size > 0,
-      // cameras are in the floating camera box (Call.tsx), not over heads
-      cam: null,
-      mic: this.c.media.mic.value,
-      talk: near.size > 0 && this.c.media.mic.value && this.c.media.loud.value,
-      status: this.c.status(),
-      label: this.c.label(),
-      dnd: dndOn(),
-      grp: grpOf(house.sid.value),
-      power: fights ? house.fightMe.value : null,
-    });
+    if (!riding.has(house.sid.value))
+      people.push({
+        key: 'me',
+        uid: this.c.me.uid,
+        pid: myPid,
+        // your own name, as friends see it (not "คุณ")
+        name: this.c.me.name,
+        e: me,
+        you: true,
+        tile: near.size > 0,
+        // cameras are in the floating camera box (Call.tsx), not over heads
+        cam: null,
+        mic: this.c.media.mic.value,
+        talk: near.size > 0 && this.c.media.mic.value && this.c.media.loud.value,
+        status: this.c.status(),
+        label: this.c.label(),
+        dnd: dndOn(),
+        grp: grpOf(house.sid.value),
+        power: fights ? house.fightMe.value : null,
+      });
     for (const e of house.ents.values()) {
-      if (!this.visiblePeer(e.zone)) continue;
+      if (!this.visiblePeer(e.zone) || riding.has(e.sid)) continue;
       people.push({
         key: String(e.sid),
         uid: e.uid,
@@ -6181,6 +6522,7 @@ export class World {
         power: fights ? e.fight : null,
       });
     }
+    this.drawCarTags(g, d, S, ox, oy);
     // test hook: who wears a group bubble (sid:group id)
     let marks2 = '';
     for (const p of people) if (p.grp) marks2 += `${marks2 ? ',' : ''}${p.you ? house.sid.value : p.key}:${p.grp}`;

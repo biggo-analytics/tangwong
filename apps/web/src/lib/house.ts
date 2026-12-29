@@ -3,6 +3,7 @@ import type { DrawGuessView } from '@tangwong/games';
 import { MEET_ZONE, type MeetChat, type MeetView, meetInitial, meetView } from '@tangwong/meeting';
 import {
   type ActItem,
+  type CarState,
   type Channel,
   type ChatMsg,
   CLOSE_BUSY,
@@ -685,6 +686,10 @@ export class HouseSession {
   onReset?: () => void;
   /** Talk groups running in the house: group id to the sids of the people who joined. */
   readonly groups = signal<ReadonlyMap<number, number[]>>(new Map());
+  /** The cars that people sit in, by furniture id. */
+  readonly cars = signal<ReadonlyMap<number, CarState>>(new Map());
+  /** The house did not take where I drove: the car is here (a new object each time). */
+  readonly carBack = signal<{ id: number; x: number; y: number; turn: number } | null>(null);
   /** Someone invited me to a talk group. */
   onGroupInvite?: (m: { id: number; from: number; members: number[] }) => void;
   /** Group messages replace the map. Preserve first-match order even across overlapping updates. */
@@ -1398,6 +1403,7 @@ export class HouseSession {
           this.meet.value = m.meet;
           this.meets.value = m.meets ?? {};
           this.groups.value = new Map((m.groups ?? []).map((g) => [g.id, g.members]));
+          this.cars.value = new Map((m.cars ?? []).map((c) => [c.id, c]));
           this.syncRoster();
           this.status.value = 'open';
         });
@@ -1783,6 +1789,22 @@ export class HouseSession {
       case 'grp.invite':
         this.onGroupInvite?.({ id: m.id, from: m.from, members: m.members });
         return;
+      case 'car.seats': {
+        const next = new Map(this.cars.value);
+        if (m.seats.some((sid) => sid !== null)) next.set(m.id, { id: m.id, seats: m.seats, at: m.at });
+        else next.delete(m.id);
+        this.cars.value = next;
+        return;
+      }
+      case 'car.at': {
+        const car = this.cars.value.get(m.id);
+        if (!car) return;
+        const at = { x: m.x, y: m.y, turn: m.turn };
+        // the driver is only told when the house refused a move
+        if (car.seats[0] === this.sid.value) this.carBack.value = { id: m.id, ...at };
+        this.cars.value = new Map(this.cars.value).set(m.id, { ...car, at });
+        return;
+      }
       case 'grp':
         this.groups.value = new Map(this.groups.value).set(m.id, m.members);
         return;

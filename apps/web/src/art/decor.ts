@@ -1,8 +1,9 @@
 // Furniture and decoration from the LimeZu atlas (built by scripts/decor.mjs). Items are found by Thai or
 // English name, drawn at whole-pixel scales, and say how they sit in a room (see DecorKind).
 import type { ChessPair } from '@tangwong/games';
-import { deskTopWidth, STRETCH_MAX, STRETCH_MIN, tableBody } from '@tangwong/protocol';
+import { carSeats, deskTopWidth, STRETCH_MAX, STRETCH_MIN, tableBody } from '@tangwong/protocol';
 import { BOARD_SETS, SET, SET_FEET, type SetGame, setCanvas } from './board-set';
+import carPack from './cars.json';
 import catalog from './furniture';
 import type { GameSetDef } from './game-set';
 import broomUrl from './house/legacy-broom.png';
@@ -55,6 +56,7 @@ export type DecorCat =
   | 'museum'
   | 'toy'
   | 'jail'
+  | 'vehicle'
   | 'farm'
   | 'crop'
   | 'craft'
@@ -360,6 +362,60 @@ const STATIC_TREES: DecorItem[] = treePack.statics.map((t) => ({
   foot: 12,
   kw: 'ต้นไม้ tree',
 }));
+
+// ---- cars ------------------------------------------------------------------------------------------------------
+// Placed like any furniture, then sat in and driven (packages/protocol/src/car.ts). The pictures are the pack's cars,
+// packed by tangwong-art/tools/pack_cars.py; cars.json holds each view's rectangle in turn order (CAR_DIRS).
+const CAR_FILES = import.meta.glob('./cars/cars.png', { eager: true, query: '?url', import: 'default' }) as Record<
+  string,
+  string
+>;
+const CAR_SHEET = { src: CAR_FILES['./cars/cars.png'] ?? '', w: carPack.sheet[0]!, h: carPack.sheet[1]! };
+const CAR_COLOURS: [string, string][] = [
+  ['ฟ้า', 'blue'],
+  ['เทาน้ำเงิน', 'slate'],
+  ['เขียวน้ำทะเล', 'teal'],
+  ['แดง', 'red'],
+  ['ส้ม', 'orange'],
+  ['เทา', 'silver'],
+  ['เทา', 'grey'],
+  ['เขียว', 'green'],
+  ['ม่วงอ่อน', 'lilac'],
+  ['เขียวเข้ม', 'dark green'],
+  ['เหลือง', 'yellow'],
+  ['น้ำตาลอ่อน', 'tan'],
+  ['ขาว', 'white'],
+  ['เทาหลังคาเข้ม', 'grey dark roof'],
+  ['ม่วงคาดเขียว', 'purple green stripe'],
+  ['ม่วง', 'purple'],
+  ['เขียวหลังคาเข้ม', 'green dark roof'],
+  ['เหลืองคาดขาว', 'yellow white stripe'],
+  ['น้ำตาลหลังคาเข้ม', 'tan dark roof'],
+  ['ขาวหลังคาเข้ม', 'white dark roof'],
+  ['ฟ้าอ่อน', 'light blue'],
+  ['น้ำทะเลเข้ม', 'deep teal'],
+  ['ขาวมุก', 'pearl white'],
+  ['เขียวมะนาว', 'lime'],
+  ['แดงสด', 'bright red'],
+  ['ส้มแดง', 'red orange'],
+];
+const CAR_ITEMS: DecorItem[] = carPack.cars.map((views, i) => {
+  const [main, ...turns] = views.map(([x, y, w, h]) => ({ x: x!, y: y!, w: w!, h: h! }));
+  const id = `car-${i + 1}`;
+  const [th, en] = CAR_COLOURS[i]!;
+  const seats = carSeats(id);
+  return {
+    id,
+    th: `${seats === 2 ? 'รถเล็ก' : 'รถเก๋ง'} สี${th} (${seats} ที่นั่ง)`,
+    en: `${en} car, ${seats} seats`,
+    cat: 'vehicle' as const,
+    kind: 'stand' as const,
+    ...main!,
+    turns,
+    own: CAR_SHEET,
+    kw: 'รถยนต์ ขับ car drive',
+  };
+});
 
 // ---- the space theme's own furniture ------------------------------------------------------------------------
 // Drawn from scratch by tangwong-art/tools/own_space.py (no pack has these): one sheet, sizes and places in space.json.
@@ -718,6 +774,7 @@ export const DECOR: DecorItem[] = [
   ...GROW_ITEMS,
   ...SIZED_ITEMS,
   ...STATIC_TREES,
+  ...CAR_ITEMS,
   ...SPACE_ITEMS,
   ...BOARD_ITEMS,
   SPY_ITEM,
@@ -824,6 +881,7 @@ export function ensurePacks(ids?: Iterable<string>): Promise<void> {
 }
 export const DECOR_CATS: Record<DecorCat, string> = {
   boardgame: 'เกมกระดาน',
+  vehicle: 'รถ',
   furniture: 'เฟอร์นิเจอร์',
   seat: 'ที่นั่ง',
   light: 'ไฟ',

@@ -2,6 +2,7 @@
 // (apps/web/src/art/decor.ts). Kept in sync by apps/web/test/item-sizes.test.ts: it fails when a catalog item is added or
 // changed and this table is not. To refresh it: run that test, it names the differences; the lines below are the catalog's own
 // numbers (id, picture size, kind, and only where the catalog has them: the other views' sizes, `stretch`, `feet`, `foot`, `grow`).
+import { carBodyDepth, carModel } from './car';
 import { tableSize } from './desk';
 import type { Box } from './under-house';
 
@@ -299,6 +300,266 @@ const BASE_SIZES: Record<string, ItemSize> = {
   'canteen-table-olive': { w: 32, h: 21, k: 's' },
   'canteen-table-orange': { w: 32, h: 21, k: 's' },
   'canteen-table-white': { w: 32, h: 21, k: 's' },
+  'car-1': {
+    w: 61,
+    h: 37,
+    k: 's',
+    turns: [
+      [32, 57],
+      [61, 37],
+      [32, 57],
+    ],
+  },
+  'car-10': {
+    w: 77,
+    h: 40,
+    k: 's',
+    turns: [
+      [37, 71],
+      [77, 40],
+      [37, 72],
+    ],
+  },
+  'car-11': {
+    w: 77,
+    h: 40,
+    k: 's',
+    turns: [
+      [37, 71],
+      [77, 40],
+      [37, 72],
+    ],
+  },
+  'car-12': {
+    w: 77,
+    h: 40,
+    k: 's',
+    turns: [
+      [37, 71],
+      [77, 40],
+      [37, 72],
+    ],
+  },
+  'car-13': {
+    w: 77,
+    h: 40,
+    k: 's',
+    turns: [
+      [37, 71],
+      [77, 40],
+      [37, 72],
+    ],
+  },
+  'car-14': {
+    w: 66,
+    h: 37,
+    k: 's',
+    turns: [
+      [35, 62],
+      [66, 37],
+      [35, 62],
+    ],
+  },
+  'car-15': {
+    w: 66,
+    h: 37,
+    k: 's',
+    turns: [
+      [35, 62],
+      [66, 37],
+      [35, 62],
+    ],
+  },
+  'car-16': {
+    w: 66,
+    h: 37,
+    k: 's',
+    turns: [
+      [35, 62],
+      [66, 37],
+      [35, 62],
+    ],
+  },
+  'car-17': {
+    w: 66,
+    h: 37,
+    k: 's',
+    turns: [
+      [35, 62],
+      [66, 37],
+      [35, 62],
+    ],
+  },
+  'car-18': {
+    w: 66,
+    h: 37,
+    k: 's',
+    turns: [
+      [35, 62],
+      [66, 37],
+      [35, 62],
+    ],
+  },
+  'car-19': {
+    w: 66,
+    h: 37,
+    k: 's',
+    turns: [
+      [35, 62],
+      [66, 37],
+      [35, 62],
+    ],
+  },
+  'car-2': {
+    w: 61,
+    h: 37,
+    k: 's',
+    turns: [
+      [32, 57],
+      [61, 37],
+      [32, 57],
+    ],
+  },
+  'car-20': {
+    w: 66,
+    h: 37,
+    k: 's',
+    turns: [
+      [35, 62],
+      [66, 37],
+      [35, 62],
+    ],
+  },
+  'car-21': {
+    w: 71,
+    h: 39,
+    k: 's',
+    turns: [
+      [37, 66],
+      [71, 39],
+      [37, 67],
+    ],
+  },
+  'car-22': {
+    w: 71,
+    h: 39,
+    k: 's',
+    turns: [
+      [37, 66],
+      [71, 39],
+      [37, 67],
+    ],
+  },
+  'car-23': {
+    w: 71,
+    h: 39,
+    k: 's',
+    turns: [
+      [37, 66],
+      [71, 39],
+      [37, 67],
+    ],
+  },
+  'car-24': {
+    w: 71,
+    h: 39,
+    k: 's',
+    turns: [
+      [37, 66],
+      [71, 39],
+      [37, 67],
+    ],
+  },
+  'car-25': {
+    w: 71,
+    h: 39,
+    k: 's',
+    turns: [
+      [37, 66],
+      [71, 39],
+      [37, 67],
+    ],
+  },
+  'car-26': {
+    w: 71,
+    h: 39,
+    k: 's',
+    turns: [
+      [37, 66],
+      [71, 39],
+      [37, 67],
+    ],
+  },
+  'car-3': {
+    w: 61,
+    h: 37,
+    k: 's',
+    turns: [
+      [32, 57],
+      [61, 37],
+      [32, 57],
+    ],
+  },
+  'car-4': {
+    w: 61,
+    h: 37,
+    k: 's',
+    turns: [
+      [32, 57],
+      [61, 37],
+      [32, 57],
+    ],
+  },
+  'car-5': {
+    w: 61,
+    h: 37,
+    k: 's',
+    turns: [
+      [32, 57],
+      [61, 37],
+      [32, 57],
+    ],
+  },
+  'car-6': {
+    w: 61,
+    h: 37,
+    k: 's',
+    turns: [
+      [32, 57],
+      [61, 37],
+      [32, 57],
+    ],
+  },
+  'car-7': {
+    w: 77,
+    h: 40,
+    k: 's',
+    turns: [
+      [37, 71],
+      [77, 40],
+      [37, 72],
+    ],
+  },
+  'car-8': {
+    w: 77,
+    h: 40,
+    k: 's',
+    turns: [
+      [37, 71],
+      [77, 40],
+      [37, 72],
+    ],
+  },
+  'car-9': {
+    w: 77,
+    h: 40,
+    k: 's',
+    turns: [
+      [37, 71],
+      [77, 40],
+      [37, 72],
+    ],
+  },
   'carpet-blue-small': { w: 14, h: 26, k: 'f' },
   'carpet-red-small': { w: 14, h: 26, k: 'f' },
   'cart-basket-blue': { w: 17, h: 22, k: 's' },
@@ -2060,6 +2321,7 @@ export const TABLE_BACK_ROWS = 6;
  * walked "under" the table through its top). Null for anything that is not a desk or table, and for ones that list their own feet.
  */
 export function tableBody(item: string, pictureH: number): number | null {
+  if (carModel(item)) return carBodyDepth(pictureH);
   return tableSize(item) ? Math.max(6, pictureH - TABLE_BACK_ROWS) : null;
 }
 
