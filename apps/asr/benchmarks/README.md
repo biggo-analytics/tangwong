@@ -1,4 +1,4 @@
-# Comparing Thai transcription and per-speaker recaps
+# Comparing Thai transcription, per-speaker recaps and task changes
 
 [ภาษาไทย](README.th.md)
 
@@ -27,10 +27,39 @@ Each row measures one run using the same final drafting prompt before applicatio
 
 Replaying these verified Pathumma responses through the application Worker matched 12/12 facts for corrected text, 8/12 for Pruksa and 9/12 for Paxa. The filter removed the unrelated heading from the PDF task and reclassified the unfinished search task. This is a regression check on the same examples used to tune the filter. Accuracy on other meetings remains unknown.
 
+## Changes for a task board on 2026-12-30
+
+[tasks.json](tasks.json) holds 61 made-up Thai meetings (471 passages) with the people, the cards of a board, the changes that somebody listening would write down, and the model's recorded answers. We wrote the prompt and the rules of the [application Worker](../../worker/src/meet-plan-check.ts) against 45 of them. The other 16 were written afterwards and are only measured. They include corrections, refusals, questions, small talk, requests to nobody, work reported for someone absent and instructions aimed at the model.
+
+After the Worker's checks, which is what people see:
+
+| Meetings              | Run | Changes found | On the board by themselves | Certain lines that are right | All lines that are right | Dates right |
+| --------------------- | --- | ------------- | -------------------------- | ---------------------------- | ------------------------ | ----------- |
+| 45 tuned, 164 to find | 1   | 155 (94.5%)   | 131 (79.9%)                | 138/138                      | 176/180 (97.8%)          | 31/36       |
+| 45 tuned, 164 to find | 2   | 155 (94.5%)   | 131 (79.9%)                | 142/142                      | 175/176 (99.4%)          | 33/36       |
+| 16 unseen, 63 to find | 1   | 58 (92.1%)    | 46 (73.0%)                 | 44/44                        | 59/60 (98.3%)            | 5/6         |
+| 16 unseen, 63 to find | 2   | 56 (88.9%)    | 42 (66.7%)                 | 41/42 (97.6%)                | 58/59 (98.3%)            | 5/6         |
+
+The model alone, before those checks:
+
+| Meetings  | Run | Changes found | Proposals that are right | Right among those it calls `ok` |
+| --------- | --- | ------------- | ------------------------ | ------------------------------- |
+| 45 tuned  | 1   | 141/164       | 170/176                  | 153/159                         |
+| 45 tuned  | 2   | 139/164       | 164/169                  | 147/152                         |
+| 16 unseen | 1   | 53/63         | 57/59                    | 51/53                           |
+| 16 unseen | 2   | 49/63         | 54/56                    | 48/49                           |
+
+- Run 1 is the one recorded in the file. Run 2 asked the finished gateway on the VM again: 2.4 s per meeting (median), 4.7 s at most. Only 9 of the 61 answers were the same word for word.
+- “Certain” lines go to the board by themselves when a room is set to **ลงบอร์ดให้เลย**. The one that was wrong noted progress on a card whose owner had said that it was finished.
+- An earlier unseen set got 52 of 55 certain lines right (94.5%). We fixed the rules behind the three mistakes and moved its meetings to the tuned ones, so expect a new kind of meeting to do worse than the table.
+- The meetings are written text, by the same author as the rules. Recognition errors, a shared microphone and people talking over each other are not in them. Look at the first plans of a real team before trusting them.
+
 ## Run the comparison
 
 ```sh
 python3 -m unittest -v test_evaluate
+python3 evaluate_tasks.py
+python3 evaluate_tasks.py --port 8776 < "$BEARER_FILE"
 python3 evaluate_wav.py --synthetic --port 8775 --port 8080
 python3 evaluate_wav.py --wav-dir "$APPROVED_DIR" --port 8775
 python3 evaluate.py < "$APPROVED_DIR/comparison.json"
@@ -38,6 +67,7 @@ python3 evaluate.py < "$APPROVED_DIR/comparison.json"
 
 - [evaluate_wav.py](../evaluate_wav.py) expects an already running `127.0.0.1` service per port with the [PCM contract](../README.md). Supply only ports for approved local inference. It never follows redirects. On macOS `--synthetic` creates temporary WAVs using `say` and `afconvert`. For authorized recordings, keep `reference.json` with a `clips` array and numbered `1.wav`, `2.wav`, … files together outside the repository. Each clip must be mono PCM16LE at 16 kHz, 0.1–10 s.
 - [evaluate.py](../evaluate.py) is entirely offline. Start with `clips` and `facts` as in [synthetic.json](synthetic.json). Add a `runs` array with each candidate’s results. Each run may have `asr` (one `{"text":"…","ms":123}` per clip), `recap` (the [gateway](../README.md) point array) plus total `ms`, or both. Use one-based clip numbers. Legacy points with a single `clip` also work. Keep model names in your own ordered notes.
+- [evaluate_tasks.py](../evaluate_tasks.py) scores the recorded answers offline. With `--port` it asks a gateway on `127.0.0.1` first, slowly enough for the key's limit, and `--save` keeps the new answers. The bearer comes on stdin. The [Worker's test](../../worker/test/meet-plan-check.test.ts) runs the recorded answers through its rules and fails when a certain line is wrong.
 - Use only recordings and transcripts approved for evaluation. Remove identifying details, use numbered speakers and disable content logging on the local services. Have reviewers correct the transcript and annotate each fact before comparing models. Include interruptions, shared microphones, questions, explicit negations and corrections. Keep all private fixtures and predictions outside version control and remove working copies according to their retention rules.
 
 ## Read the scores

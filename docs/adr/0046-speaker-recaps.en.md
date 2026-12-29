@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0046-speaker-recaps.md)
 
-Proposed · 2026-12-29
+Proposed · 2026-12-29 · Partially superseded by ADR 0051
 
 ## Context
 
@@ -20,3 +20,7 @@ Proposed · 2026-12-29
 ## Consequences
 
 References allow the Worker to check microphone ownership. A generated summary may still misattribute work or reverse a negation. Reviewers need to check the transcript, particularly for shared microphones and partial results. Requesting a draft never closes a task, posts to Slack or adds persistent storage.
+
+## Update 2026-12-30
+
+[ADR 0051](0051-meeting-to-boards.en.md) adds `format: "tasks"`. In a room linked to a task board it sends display names and the titles of that board's cards with the passages, and certain changes go to the board. The recap still sends no work data, changes no task and adds no storage.

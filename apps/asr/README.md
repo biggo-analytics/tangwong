@@ -2,15 +2,15 @@
 
 [ภาษาไทย](README.th.md)
 
-The private speech Worker calls one authenticated gateway. Existing application permissions, speaker identity, room access, transcript retention and Slack delivery stay in TangWong. This service has no Slack credentials. It reads audio into memory, returns drafts and never writes recordings or transcript content to its application logs. The gateway passes numbered utterances to a local Pathumma service. The words themselves may contain personal information even with numeric labels.
+The private speech Worker calls one authenticated gateway. Existing application permissions, speaker identity, room access, transcript retention and Slack delivery stay in TangWong. This service has no Slack credentials. It reads audio into memory, returns drafts and never writes recordings or transcript content to its application logs. The gateway passes numbered utterances to a local Pathumma service. The words themselves may contain personal information even with numeric labels. A request for changes to a task board also carries display names and card titles.
 
 ## Components
 
-| Service            | Loopback port | Responsibilities                                                                                                                                               |
-| ------------------ | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tangwong-asr`     | 8775          | One CUDA process for Pruksa v3 Offline (beam 6) and Pruksa-Stream v3 (greedy previews every 560 ms). Final decoding uses the whole utterance.                  |
-| `tangwong-gateway` | 8776          | Check a dedicated bearer before reading bodies, enforce capacity and route only the three paths below.                                                         |
-| Existing LiteLLM   | 4000          | Use `pathumma-4.1-35b` with thinking off to summarize each speaker’s work. The key permits only chat completions, two concurrent requests and 30 requests/min. |
+| Service            | Loopback port | Responsibilities                                                                                                                                                                                      |
+| ------------------ | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tangwong-asr`     | 8775          | One CUDA process for Pruksa v3 Offline (beam 6) and Pruksa-Stream v3 (greedy previews every 560 ms). Final decoding uses the whole utterance.                                                         |
+| `tangwong-gateway` | 8776          | Check a dedicated bearer before reading bodies, enforce capacity and route only the three paths below.                                                                                                |
+| Existing LiteLLM   | 4000          | Use `pathumma-4.1-35b` with thinking off to summarize each speaker’s work and to propose changes to a task board. The key permits only chat completions, two concurrent requests and 30 requests/min. |
 
 The gateway path prefix is `/internal/tangwong/v1`. The private Worker sends `Authorization: Bearer <secret>` and `User-Agent: TangWong-Speech/1.0`. The gateway never passes its bearer or client headers to either backend.
 
@@ -36,6 +36,60 @@ Each of up to 48 points cites 1–6 distinct passage IDs from a single speaker. 
 The Worker batches at most 48 passages and 8,000 UTF-16 units at a time. For matching [vocabulary](../../packages/meeting/vocabulary.json) and context, the model can select numbered substitutions before drafting. A separate model pass checks the draft against its sources. The gateway shares a 32-second deadline across these stages per batch. Optional `edits` list the `clip`, `alias` and `term` applied only to the draft. Stored transcripts stay intact. Optional `skipped` lists the passage IDs the gateway excluded before inference. These do not count toward processed coverage and cannot be cited. Use only public, non-personal project and technical terminology in this file. Update it on both the VM and the Worker and rerun the [comparison](benchmarks/README.md).
 
 Omitting `format` preserves the previous response, for example `{"points":[{"clip":1,"kind":"next","text":"พรุ่งนี้จะทดสอบ"}]}`. This mode returns up to 48 verbatim excerpts of at most 180 units in the first five categories.
+
+### Changes for a task board
+
+`"format":"tasks"` reads a meeting for the task board its room is linked to ([ADR 0051](../../docs/adr/0051-meeting-to-boards.en.md)). Besides `clips` it takes `people` (1–64, display names of up to 40 units) and `cards` (up to 60, titles of up to 100 units). All three are numbered from 1 without gaps, and every `speaker` and `who` is the number of a person. A card's `stage` is the purpose of its column: `backlog`, `todo`, `doing`, `review`, `done` or empty.
+
+```json
+{
+  "format": "tasks",
+  "people": [{ "id": 1, "name": "ต้น" }, { "id": 2, "name": "แพรว" }],
+  "cards": [{ "id": 1, "title": "แก้หน้าค้นหา", "who": [1], "stage": "doing", "due": "" }],
+  "clips": [
+    { "id": 1, "speaker": 1, "text": "หน้าค้นหาแก้เสร็จแล้วครับ แพรวทำป้ายให้หน่อยภายในวันศุกร์" },
+    { "id": 2, "speaker": 2, "text": "ได้ค่ะ" }
+  ]
+}
+```
+
+```json
+{
+  "tasks": [
+    {
+      "clips": [1],
+      "op": "done",
+      "card": 1,
+      "name": "",
+      "who": [],
+      "title": "",
+      "text": "แก้หน้าค้นหาเสร็จแล้ว",
+      "due": "",
+      "stage": "done",
+      "verdict": "ok"
+    },
+    {
+      "clips": [1, 2],
+      "op": "new",
+      "card": 0,
+      "name": "แพรว",
+      "who": [2],
+      "title": "ทำป้าย",
+      "text": "แพรวทำป้าย",
+      "due": "ภายในวันศุกร์",
+      "stage": "todo",
+      "verdict": "ok"
+    }
+  ],
+  "partial": false
+}
+```
+
+- Up to 40 proposals, each citing 1–6 passages. `op` is `new`, `done`, `progress`, `blocked`, `help`, `due`, `assign`, `reopen` or `cancel`. `card` is 0 only for `new`.
+- `name` is what the meeting called the person and `who` the numbers it may mean. `due` repeats the words for a date as they were spoken. The caller works out the day.
+- `verdict` is the second pass over the draft: `ok`, `maybe` or `no`. It is an opinion, not a permission. The application Worker checks every proposal against the words it cites before a card changes.
+- The stages share 52 seconds per request, so the unit waits up to 60 seconds for open requests when it stops. A meeting of the [test set](benchmarks/README.md) took 2.4 seconds (median).
+- A gateway without this format answers 400, and TangWong says that the assistant is not ready.
 
 ## Deploy to a fresh host
 
@@ -72,9 +126,9 @@ cd /srv/tangwong-asr
 runuser -u tangwong-asr -- .venv/bin/python benchmark.py < /path/to/synthetic.wav
 ```
 
-For this change update the VM gateway first, then the private speech Worker. Run the [GPU and summary probe](../../docs/DEPLOY.en.md#thai-speech-on-a-gpu-and-pathumma-summaries) before deploying the application Worker. Earlier callers can continue using the excerpt format. To roll back, revert the application Worker first.
+For a new format update the VM gateway first, then the private speech Worker. Run the [GPU and summary probe](../../docs/DEPLOY.en.md#thai-speech-on-a-gpu-and-pathumma-summaries) before deploying the application Worker. Earlier callers can continue using the excerpt and recap formats. To roll back, revert the application Worker first.
 
-For updates back up the affected root-owned scripts and service units first. Copy `engine.py`, `server.py`, `benchmark.py` to `/srv/tangwong-asr`, and `gateway.py`, `summary.py`, `../../packages/meeting/vocabulary.json` to `/srv/tangwong-asr-gateway`. Check for zero active requests, restart only changed services and repeat health and synthetic checks. Roll back by restoring those scripts or disabling GPU routing in the private Worker and retaining the Paxa path. Restore the saved tunnel rules with the same replica procedure before retiring the gateway. Revoke the dedicated `tangwong-summary` virtual key when decommissioning the installation.
+For updates back up the affected root-owned scripts and service units first. Copy `engine.py`, `server.py`, `benchmark.py` to `/srv/tangwong-asr`, and `gateway.py`, `summary.py`, `tasks.py`, `../../packages/meeting/vocabulary.json` to `/srv/tangwong-asr-gateway`. A changed unit goes to `/etc/systemd/system`, followed by `systemctl daemon-reload`. Check for zero active requests, restart only changed services and repeat health and synthetic checks. Roll back by restoring those scripts or disabling GPU routing in the private Worker and retaining the Paxa path. Restore the saved tunnel rules with the same replica procedure before retiring the gateway. Revoke the dedicated `tangwong-summary` virtual key when decommissioning the installation.
 
 ## Models
 
