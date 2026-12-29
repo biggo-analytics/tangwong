@@ -35,6 +35,24 @@ async function painted(office: Locator) {
   }, png.toString('base64'));
 }
 
+/** How the sign of a room reads: whether its card is dark, and how the name stands out on it (WCAG contrast). */
+const sign = (p: Page) =>
+  p
+    .locator('.office-room')
+    .first()
+    .evaluate((el) => {
+      const light = (css: string) => {
+        const [r, g, b] = css.match(/[\d.]+/g)!.map((v) => {
+          const x = Number(v) / 255;
+          return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+      };
+      const { color, backgroundColor } = getComputedStyle(el);
+      const [name, card] = [light(color), light(backgroundColor)];
+      return { dark: card < name, contrast: (Math.max(name, card) + 0.05) / (Math.min(name, card) + 0.05) };
+    });
+
 test('3D office shares the map, people, room and media session with both other views', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'สตูดิโอตั้งวง', undefined, 'v2', true);
@@ -134,8 +152,15 @@ test('3D office paints a whole scene by day and by night, and hands over to the 
     }).toPass({ timeout: 30_000 });
     return now;
   };
+  /** The signs over the rooms follow the theme of the page, and stay easy to read. */
+  const signs = async (night: boolean) => {
+    const { dark, contrast } = await sign(a);
+    expect(dark).toBe(night);
+    expect(contrast).toBeGreaterThan(4.5);
+  };
   const first = await scene();
   const mode = await page.getAttribute('data-mode');
+  await signs(mode === 'night');
   await a.getByRole('button', { name: 'สลับกลางวันกลางคืน' }).click();
   await expect(page).toHaveAttribute('data-mode', mode === 'day' ? 'night' : 'day');
   await expect
@@ -148,6 +173,7 @@ test('3D office paints a whole scene by day and by night, and hands over to the 
     )
     .toBeGreaterThan(1.25);
   await scene();
+  await signs(mode === 'day');
 
   await office.evaluate((c: HTMLCanvasElement) =>
     c.getContext('webgl')!.getExtension('WEBGL_lose_context')!.loseContext(),

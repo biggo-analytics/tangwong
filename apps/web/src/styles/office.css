@@ -58,10 +58,12 @@
 .office-tags .talking {
   box-shadow: 0 0 0 3px #41dc87;
 }
+/* (a solid card in the colours of the theme, so that a lit room behind it never eats the text) */
 .office-tags .office-room {
-  color: #263752;
+  color: var(--ink);
+  border-color: var(--line);
   border-radius: 7px;
-  background: rgba(255, 253, 245, 0.92);
+  background: var(--card);
   font-size: 12px;
   padding: 3px 9px;
 }
