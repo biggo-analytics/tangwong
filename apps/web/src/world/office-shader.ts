@@ -282,31 +282,18 @@ precision highp float;
 varying vec3 at, own, normal;
 varying vec4 color, cells, grain, body, extra;
 uniform sampler2D tall, shade, open, pools, noise, sheet;
-uniform float pixel, texel;
+uniform float pixel;
 ${light}
 float dice(vec2 p) { return fract(sin(dot(p, vec2(41.31, 289.17))) * 4375.85); }
 
 #if Q > 0
 // The shadows of people. Their heights are drawn again whenever someone moves, and only looked up close to them.
 ${high('tall')}
-#if Q > 1
-// How much of the four points of the map around this one lie above z, weighted by how near they are.
-float shut(vec2 q, float z) {
-  vec2 t = q / texel - .5, f = fract(t), o = (floor(t) + .5) * texel;
-  vec4 s = step(vec4(z), vec4(high(o), high(o + vec2(texel, 0.)), high(o + vec2(0., texel)), high(o + texel)));
-  return mix(mix(s.x, s.y, f.x), mix(s.z, s.w, f.x), f.y);
-}
-#endif
 float peopled(vec2 q, float z) {
   z += .35;
   float unit = area.z * clamp(.5 + .05 * (high(q) - z), .5, 1.5);
-#if Q > 1
-  return 1. - (shut(q, z) + shut(q + unit * vec2(.9, .3), z) + shut(q + unit * vec2(-.3, .9), z)
-    + shut(q + unit * vec2(-.9, -.3), z) + shut(q + unit * vec2(.3, -.9), z)) / 5.;
-#else
   return 1. - (step(z, high(q)) + step(z, high(q + unit * vec2(.9, .3))) + step(z, high(q + unit * vec2(-.3, .9)))
     + step(z, high(q + unit * vec2(-.9, -.3))) + step(z, high(q + unit * vec2(.3, -.9)))) / 5.;
-#endif
 }
 #endif
 

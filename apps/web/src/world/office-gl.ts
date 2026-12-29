@@ -149,7 +149,10 @@ const SIDES = [
 const NAMES = ['pos', 'turn', 'tint', 'more'];
 
 export function officeGL(canvas: HTMLCanvasElement) {
-  const gl = canvas.getContext('webgl', { alpha: false, antialias: true, powerPreference: 'low-power' });
+  const wish = { alpha: false, powerPreference: 'low-power' } as const;
+  // Smooth edges take a processor that paints without a graphics card a third of its time: there they are left out.
+  const card = canvas.getContext('webgl', { ...wish, antialias: true, failIfMajorPerformanceCaveat: true });
+  const gl = card ?? canvas.getContext('webgl', { ...wish, antialias: false });
   if (!gl?.getExtension('OES_element_index_uint')) throw new Error('WebGL unavailable');
   const slopes = !!gl.getExtension('OES_standard_derivatives');
 
@@ -172,6 +175,8 @@ export function officeGL(canvas: HTMLCanvasElement) {
     const found = new Map<string, WebGLUniformLocation | null>();
     return {
       program,
+      /** The light it was last told about. */
+      told: null as unknown,
       get ready(): boolean {
         return !parallel || !!gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR);
       },
@@ -420,10 +425,13 @@ export function officeGL(canvas: HTMLCanvasElement) {
   };
 
   const common = (p: Program, frame: OfficeFrame, mood: Mood, sink: Float32Array) => {
-    const b = scene!.bounds;
     gl.uniformMatrix4fv(p.at('vp'), false, frame.matrix);
     gl.uniform1fv(p.at('sink'), sink);
     gl.uniform3fv(p.at('eye'), frame.eye);
+    // the rest stays until the house, the hour or the part of it in view changes
+    if (p.told === lit) return;
+    p.told = lit;
+    const b = scene!.bounds;
     gl.uniform3f(p.at('area'), lit!.x, lit!.y, 1 / lit!.size);
     gl.uniform3fv(p.at('sunlight'), mood.sun);
     gl.uniform3fv(p.at('skylight'), mood.sky);
@@ -457,6 +465,7 @@ export function officeGL(canvas: HTMLCanvasElement) {
     },
     /** The name of the graphics card, for the first guess. */
     renderer(): string {
+      if (!card) return 'software';
       const info = gl.getExtension('WEBGL_debug_renderer_info');
       return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
     },
@@ -502,7 +511,6 @@ export function officeGL(canvas: HTMLCanvasElement) {
       gl.useProgram(painter.program);
       common(painter, frame, mood, sink);
       gl.uniform1f(painter.at('pixel'), frame.pixel * (frame.height / canvas.height));
-      gl.uniform1f(painter.at('texel'), 1 / m.tall.size);
       solid(actors!);
       bind(batch);
       for (const [from, count] of inView(parts, frame.matrix))

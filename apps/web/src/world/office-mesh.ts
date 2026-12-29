@@ -269,8 +269,13 @@ export class Geometry {
       i8[n] = nx * c - ny * s;
       i8[n + 1] = nx * s + ny * c;
     }
-    for (let i = 0; i < solid.length; i++) this.solid[this.solids++] = solid[i]! + this.count;
-    for (let i = 0; i < clear.length; i++) this.clear[this.clears++] = clear[i]! + this.count;
+    const base = this.count;
+    const link = (to: Uint32Array, at: number, from: Uint32Array) => {
+      for (let i = 0; i < from.length; i++) to[at + i] = from[i]! + base;
+      return at + from.length;
+    };
+    this.solids = link(this.solid, this.solids, solid);
+    this.clears = link(this.clear, this.clears, clear);
     this.count += count;
   }
 

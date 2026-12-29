@@ -25,13 +25,14 @@ export function firstQuality(m: Machine): Quality {
 }
 
 /**
- * What each step costs in detail. `pixels` is the most a frame may paint; `map` (heights toward the sun), `shade` (the shadows
- * made from it) and `open` (light from the sky) are the sides of the light maps, `taps` how many points each spot of them looks at.
+ * What each step costs in detail. `most` is the most pixels a frame may paint, `pixels` how many of them may go into being
+ * sharper than one for each CSS pixel; `map` (heights toward the sun), `shade` (the shadows made from it) and `open` (light from
+ * the sky) are the sides of the light maps, `taps` how many points each spot of them looks at.
  */
 export const LEVELS = [
-  { pixels: 800_000, map: 1024, shade: 768, open: 384, taps: 12, people: false, detail: 0 },
-  { pixels: 1_700_000, map: 1536, shade: 1024, open: 640, taps: 18, people: true, detail: 1 },
-  { pixels: 2_200_000, map: 2048, shade: 2048, open: 1024, taps: 24, people: true, detail: 2 },
+  { most: 800_000, pixels: 800_000, map: 1024, shade: 768, open: 384, taps: 12, people: false, detail: 0 },
+  { most: 1_700_000, pixels: 1_300_000, map: 1536, shade: 1024, open: 640, taps: 18, people: true, detail: 1 },
+  { most: 3_200_000, pixels: 1_800_000, map: 2048, shade: 2048, open: 1024, taps: 24, people: true, detail: 2 },
 ] as const;
 
 /** Longest time (ms) a frame may take on each level before the next lighter one takes over. */
@@ -81,5 +82,8 @@ export class Pace {
 }
 
 /** The canvas pixels for each CSS pixel: as sharp as the screen, within what the engine and this level allow. */
-export const pixelRatio = (quality: Quality, w: number, h: number, cap: number, screen: number) =>
-  Math.min(cap, screen || 1, Math.sqrt(LEVELS[quality].pixels / (w * h)));
+export const pixelRatio = (quality: Quality, w: number, h: number, cap: number, screen: number) => {
+  const { most, pixels } = LEVELS[quality];
+  const fits = (n: number) => Math.sqrt(n / (w * h));
+  return Math.min(cap, screen || 1, Math.max(Math.min(1, fits(most)), fits(pixels)));
+};

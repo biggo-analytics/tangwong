@@ -71,14 +71,21 @@ describe('the pace of the first frames', () => {
 });
 
 it('paints as sharp as the screen, but never more pixels than the level allows', () => {
-  expect(pixelRatio(2, 800, 600, 2, 2)).toBe(2);
-  expect(pixelRatio(2, 800, 600, 2, 1)).toBe(1);
-  expect(pixelRatio(2, 800, 600, 1, 3)).toBe(1);
+  expect(pixelRatio(2, 640, 600, 2, 2)).toBe(2);
+  expect(pixelRatio(2, 640, 600, 2, 1)).toBe(1);
+  expect(pixelRatio(2, 640, 600, 1, 3)).toBe(1);
+  const painted = (quality: Quality, w: number, h: number, screen: number) =>
+    w * h * pixelRatio(quality, w, h, 2, screen) ** 2;
   for (const quality of [0, 1, 2] as Quality[]) {
-    const ratio = pixelRatio(quality, 2560, 1440, 3, 2);
-    expect(2560 * ratio * 1440 * ratio).toBeCloseTo(LEVELS[quality].pixels, -1);
+    // a window full of a dense screen is only as sharp as the budget for sharpness allows
+    expect(painted(quality, 1000, 800, 2)).toBeCloseTo(LEVELS[quality].pixels, -1);
+    // a very large window reaches the end of what a frame may paint, on any screen
+    for (const screen of [1, 1.5, 2])
+      expect(painted(quality, 2560, 1440, screen)).toBeCloseTo(LEVELS[quality].most, -1);
   }
+  // a large plain screen still gets a pixel of its own for each of its pixels
+  expect(pixelRatio(2, 2176, 1420, 2, 1)).toBe(1);
   // each step is heavier than the one before in everything it sets
-  for (const key of ['pixels', 'map', 'shade', 'open', 'taps', 'detail'] as const)
+  for (const key of ['most', 'pixels', 'map', 'shade', 'open', 'taps', 'detail'] as const)
     expect(LEVELS[0][key] < LEVELS[1][key] && LEVELS[1][key] < LEVELS[2][key]).toBe(true);
 });

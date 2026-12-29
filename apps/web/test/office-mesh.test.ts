@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { inView, lightArea, noisePixels, officeGL, poolCorners } from '../src/world/office-gl';
 import { as, blend, Geometry, M, paint, SINK, STRIDE, shade } from '../src/world/office-mesh';
+import { firstQuality } from '../src/world/office-quality';
 import { checkMesh } from './office-check';
 
 const grey = paint('#808080');
@@ -241,10 +242,18 @@ function fakeCanvas(lacks: string[] = []) {
       },
     },
   );
-  const canvas = { width: 300, height: 200, getContext: () => (lacks.includes('webgl') ? null : gl) };
+  const wishes: WebGLContextAttributes[] = [];
+  const canvas = {
+    width: 300,
+    height: 200,
+    getContext(_: string, wish: WebGLContextAttributes) {
+      wishes.push(wish);
+      return lacks.includes('webgl') || (lacks.includes('card') && wish.failIfMajorPerformanceCaveat) ? null : gl;
+    },
+  };
   /** What was asked since the last look. */
   const since = () => calls.splice(0);
-  return { canvas: canvas as unknown as HTMLCanvasElement, since, alive };
+  return { canvas: canvas as unknown as HTMLCanvasElement, since, alive, wishes };
 }
 
 describe('drawing with a graphics card', () => {
@@ -299,9 +308,13 @@ describe('drawing with a graphics card', () => {
     expect(count(moved, 'clear')).toBeGreaterThan(count(still, 'clear'));
     expect(count(still, 'bufferData')).toBe(0);
     expect(count(still, 'drawElements')).toBe(3);
+    // (the place of the camera, for what is solid and for the glass; not the colours of the light again)
+    expect(count(still, 'uniform3fv')).toBe(2);
     // the evening switches the lamps on, so the light is worked out again
     gl.paint(frame, people(4), true, sink, true);
-    expect(count(since(), 'clear')).toBe(count(first, 'clear'));
+    const evening = since();
+    expect(count(evening, 'clear')).toBe(count(first, 'clear'));
+    expect(count(evening, 'uniform3fv')).toBe(count(first, 'uniform3fv'));
   });
 
   it('draws people without shadows of their own on the lightest level', () => {
@@ -328,6 +341,17 @@ describe('drawing with a graphics card', () => {
     gl.dispose();
     expect(alive.made).toBeGreaterThan(20);
     expect(alive.gone).toBe(alive.made);
+  });
+
+  it('leaves smooth edges out where the browser says there is no graphics card', () => {
+    const { canvas, wishes } = fakeCanvas(['card']);
+    const gl = officeGL(canvas);
+    expect(wishes.map((w) => w.antialias)).toEqual([true, false]);
+    // a name the first guess knows as slow, whatever the browser calls it
+    expect(firstQuality({ renderer: gl.renderer(), touch: false, cores: 16, memory: 32 })).toBe(0);
+    const real = fakeCanvas();
+    officeGL(real.canvas);
+    expect(real.wishes).toHaveLength(1);
   });
 
   it('says what the card is called, and refuses a browser that cannot draw the office', () => {
