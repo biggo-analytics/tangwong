@@ -22,7 +22,7 @@ export const STARTER_WORDS: Record<Starter, StarterWords> = {
   },
   farmhouse: {
     name: ['บ้านไร่', 'Farmhouse'],
-    sub: ['บ้านไม้อบอุ่น มีเตาผิงและลานหน้าบ้าน', 'A warm wooden house with a fireplace and a front yard'],
+    sub: ['บ้านไม้อบอุ่น มีเตาผิงและห้องนั่งเล่น', 'A warm wooden house with a fireplace and a living room'],
     rooms: [
       'นั่งเล่น ครัว ห้องทำงาน 8 โต๊ะ ประชุม ส่วนตัว ห้องน้ำ',
       'A living room, a kitchen, an 8-desk office, a meeting room, a private room and a bathroom',

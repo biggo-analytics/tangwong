@@ -1201,6 +1201,7 @@ const V2_PLANS: readonly Plan[] = [
  */
 const BARE: Readonly<Record<string, Partial<Plan>>> = {
   'office-wing': {
+    sub: 'ด้านบนมีห้องประชุมและออฟฟิศ 8 ที่นั่ง ซ้ายเป็นแพนทรี ขวาเป็นห้องน้ำ ล้อมด้วยห้องส่วนตัว 8 ห้อง',
     land: [
       { x: 0, y: -4, w: 37, h: 4 },
       { x: 0, y: -18, w: 37, h: 14 },
@@ -1225,6 +1226,7 @@ const BARE: Readonly<Record<string, Partial<Plan>>> = {
     ],
   },
   'compact-c': {
+    sub: 'ห้องเล็กใช้ผนังร่วมกัน มีทางเดิน 2 เส้น กว้างเส้นละ 2 ช่อง',
     fuse: false,
     land: [
       { x: 0, y: -25, w: 29, h: 27 },
@@ -1236,6 +1238,7 @@ const BARE: Readonly<Record<string, Partial<Plan>>> = {
   },
   // only the building and its hallway, and a doorstep at the hallway's south end (no front yard, no strip above the rooms)
   farmhouse: {
+    sub: 'บ้านทั้งหลัง มีห้องนั่งเล่น ครัว ห้องน้ำ ห้องทำงาน 8 โต๊ะ ห้องประชุม และห้องส่วนตัว',
     land: [
       { x: 4, y: 33, w: 36, h: 27 },
       { x: 19, y: 60, w: 6, h: 2 },
