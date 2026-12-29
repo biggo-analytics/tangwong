@@ -303,6 +303,8 @@ export const api = {
       apps: { id: string; name: string; at: number; last: number; houses: { id: string; name: string }[] }[];
     }>('GET', '/api/me/mcp-apps').then((r) => r.apps),
   mcpDisconnect: (id: string) => req<{ ok: true }>('POST', `/api/me/mcp-apps/${id}/delete`, {}),
+  setHouseFight: (id: string, set: { on?: boolean; meet?: boolean; work?: boolean }) =>
+    req<{ ok: true }>('PATCH', `${h(id)}/fight`, set),
   setAiRead: (id: string, on: boolean) => req<{ ok: true }>('PATCH', `${h(id)}/ai-read`, { on }),
   aiAudit: (id: string) =>
     req<{ rows: { at: number; who: string; app: string; tool: string }[] }>('GET', `${h(id)}/ai-audit`).then(

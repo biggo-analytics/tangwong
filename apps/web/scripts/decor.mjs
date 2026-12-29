@@ -98,7 +98,10 @@ const items = DECOR.map((d) => {
 });
 
 // shelf packing (every picture, turns included), tallest first, with a 1px gap so neighbours never bleed
-const pics = items.flatMap((it) => [it, ...it.turns]);
+// A picture that grew after it shipped (`moved`) keeps its first slot, cut to its first height, so no other piece moves
+// and the atlas keeps its size (a web client left open still has the old positions). The whole picture goes in a free spot.
+const slots = items.map((it) => (it.d.moved ? { img: it.img, box: { ...it.box, h: it.d.moved.slotH } } : it));
+const pics = items.flatMap((it, i) => [slots[i], ...it.turns]);
 const W = 512;
 const order = [...pics].sort((a, b) => b.box.h - a.box.h || b.box.w - a.box.w);
 let x = 0;
@@ -116,7 +119,17 @@ for (const it of order) {
 }
 const H = y + shelf;
 const atlas = Buffer.alloc(W * H * 4);
-for (const it of pics)
+const moved = items.filter((it) => it.d.moved);
+for (const it of moved) {
+  const { x: mx, y: my } = it.d.moved;
+  const { w, h } = it.box;
+  const hit = pics.some(
+    (p) => mx <= p.at.x + p.box.w && p.at.x <= mx + w && my <= p.at.y + p.box.h && p.at.y <= my + h,
+  );
+  if (hit || mx + w > W || my + h > H) throw new Error(`${it.d.id}: no free room at ${mx},${my}`);
+  it.at = { x: mx, y: my };
+}
+for (const it of [...pics, ...moved])
   for (let j = 0; j < it.box.h; j++)
     it.img.px.copy(
       atlas,
@@ -132,15 +145,15 @@ const catalog = {
   source: 'LimeZu Modern Interiors (limezu.itch.io), 16×16 singles',
   atlas: '/decor/limezu-16.png',
   size: [W, H],
-  items: items.map(({ d, at, box, turns }) => ({
+  items: items.map(({ d, at, box, turns }, i) => ({
     id: d.id,
     th: d.th,
     en: d.en,
     cat: d.cat,
     kind: d.kind,
     // where it is in the atlas, and its size in pixels
-    x: at.x,
-    y: at.y,
+    x: (at ?? slots[i].at).x,
+    y: (at ?? slots[i].at).y,
     w: box.w,
     h: box.h,
     ...(d.stretch ? { stretch: true } : {}),
