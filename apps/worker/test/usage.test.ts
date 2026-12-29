@@ -137,16 +137,17 @@ describe('daily usage rows', () => {
       addUsage(sql, owner.uid, day + 1000, { online: 40, 'f.dm': 1 });
       addUsage(sql, owner.uid, day + DAY, { online: 7 });
       const usage = readUsage(sql, day - DAY);
-      expect(usage.people).toEqual([
-        {
+      // (people come in the order of their ids, and the owner's is random)
+      expect(Object.fromEntries(usage.people.map((p) => [p.uid, p]))).toEqual({
+        [owner.uid]: {
           uid: owner.uid,
           name: 'เจ้าของ',
           joined: expect.any(Number),
           days: [day, day + DAY],
           values: { online: 107, mic: 30, 'f.dm': 1 },
         },
-        { uid: 'left', name: null, joined: null, days: [day - DAY], values: { online: 5 } },
-      ]);
+        left: { uid: 'left', name: null, joined: null, days: [day - DAY], values: { online: 5 } },
+      });
       expect(usage.daily).toEqual([
         { day: day - DAY, values: { online: 5 } },
         { day, values: { online: 100, mic: 30, 'f.dm': 1 } },
