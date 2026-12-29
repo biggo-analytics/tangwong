@@ -1,5 +1,15 @@
 [
   {
+    "id": "pack-grass-lawn",
+    "day": null,
+    "kind": "improved",
+    "th": ["สนามหญ้ารอบบ้านเป็นหญ้า LimeZu พร้อมกอหญ้าเล็ก ๆ", "บ้านธีมดั้งเดิม รวมถึงบ้านไร่ เปลี่ยนให้ทันที ธีมอื่นยังใช้พื้นเดิม"],
+    "en": [
+      "The lawn is now LimeZu grass with small tufts",
+      "Houses with the default theme, farmhouses included, change right away. Other themes keep their own ground."
+    ]
+  },
+  {
     "id": "narrow-activity-button",
     "day": null,
     "kind": "fixed",
