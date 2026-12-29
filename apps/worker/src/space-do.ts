@@ -581,6 +581,12 @@ interface Peer extends PeerInfo, SocketCounters {
   fmag?: number;
   freload?: number;
 }
+interface FightPurchase {
+  key: string;
+  receipt: string;
+  item: FightItemId;
+  amount: number;
+}
 /** A round's players, kept until it ends so their game time can be written (usage, ADR 0028). */
 interface UsageRound {
   game: string;
@@ -1632,8 +1638,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.forgetPush(target, false);
     this.setKv(`dnd:${target}`, null);
     this.setKv(`fight:${target}`, null);
-    this.setKv(`fbag:${target}`, null);
-    this.setKv(`fpend:${target}`, null);
+    this.forgetFightBag(target);
     this.releaseRoomsOf(target);
     this.releaseDesksOf(target);
     this.leaveGroups(target);
@@ -1709,8 +1714,7 @@ export class SpaceDO extends DurableObject<Env> {
       this.forgetPush(uid, true);
       this.setKv(`dnd:${uid}`, null);
       this.setKv(`fight:${uid}`, null);
-      this.setKv(`fbag:${uid}`, null);
-      this.setKv(`fpend:${uid}`, null);
+      this.forgetFightBag(uid);
       // private messages: both directions, since the other person's half only makes sense beside theirs
       this.sql.exec('DELETE FROM dm WHERE a = ? OR b = ?', uid, uid);
       this.sql.exec('DELETE FROM dm_read WHERE uid = ? OR peer = ?', uid, uid);
@@ -3735,10 +3739,14 @@ export class SpaceDO extends DurableObject<Env> {
   /** My own switch, on every tab I have open. It is remembered until I turn it off. */
   private setFighting(uid: string, on: boolean, now: number) {
     this.setKv(`fight:${uid}`, on ? '1' : null);
+    const bag = on ? this.bagOf(uid) : null;
     for (const ws of this.sockets(uid)) {
       const p = ws.deserializeAttachment() as Peer;
-      if (on) p.fon = true;
-      else delete p.fon;
+      if (bag) {
+        p.fon = true;
+        this.wearBag(p, bag);
+        this.send(ws, { v: 1, t: 'fight.bag', bag });
+      } else delete p.fon;
       ws.serializeAttachment(p);
       this.broadcast({ v: 1, t: 'fight.peer', sid: p.sid, ...(on ? { fighter: fighterOf(p, now) } : {}) });
     }
@@ -3763,10 +3771,10 @@ export class SpaceDO extends DurableObject<Env> {
 
   // ---------- fight mode, part 2: the bag, the shop, guarding and what each use reaches ----------
 
-  /** A person's bag (their slots and the uses left); it is kept per person in the house, not per tab. */
-  /** Buys waiting for the bank right now. */
-  private buying = new Set<string>();
+  /** Requests from other tabs and recovery can wait for the same receipt. */
+  private buying = new Map<string, Promise<void>>();
 
+  /** Each person's slots and uses are shared by all their tabs in this house. */
   private bagOf(uid: string): FightBag {
     const raw = this.kv(`fbag:${uid}`);
     if (!raw) return freshBag();
@@ -3777,16 +3785,20 @@ export class SpaceDO extends DurableObject<Env> {
     }
   }
 
+  private wearBag(p: Peer, bag: FightBag) {
+    const item = heldItem(bag);
+    if (item === 'hand') delete p.fitem;
+    else p.fitem = item;
+    const gear = `${(bag.left.helmet ?? 0) > 0 ? 'h' : ''}${(bag.left.shield ?? 0) > 0 ? 's' : ''}`;
+    if (gear) p.fgear = gear;
+    else delete p.fgear;
+  }
+
   private saveBag(uid: string, bag: FightBag) {
     this.setKv(`fbag:${uid}`, JSON.stringify({ bag }));
-    const item = heldItem(bag);
     for (const ws of this.sockets(uid)) {
       const p = ws.deserializeAttachment() as Peer;
-      if (item === 'hand') delete p.fitem;
-      else p.fitem = item;
-      const gear = `${(bag.left.helmet ?? 0) > 0 ? 'h' : ''}${(bag.left.shield ?? 0) > 0 ? 's' : ''}`;
-      if (gear) p.fgear = gear;
-      else delete p.fgear;
+      this.wearBag(p, bag);
       ws.serializeAttachment(p);
     }
   }
@@ -3808,13 +3820,6 @@ export class SpaceDO extends DurableObject<Env> {
     this.announceBag(me.uid);
   }
 
-  /** The worn gear of a person's bag, as the peer field. */
-  private gearOf(uid: string): { fgear?: string } {
-    const left = this.bagOf(uid).left;
-    const gear = `${(left.helmet ?? 0) > 0 ? 'h' : ''}${(left.shield ?? 0) > 0 ? 's' : ''}`;
-    return gear ? { fgear: gear } : {};
-  }
-
   /** Is the person standing next to a piece of the house's shop? */
   private nearShop(p: Peer): boolean {
     const marks = FIGHT_SHOP_DECOR.map(() => '?').join(',');
@@ -3827,51 +3832,88 @@ export class SpaceDO extends DurableObject<Env> {
       .some((d) => Math.hypot(d.x - p.x, d.y - p.y) <= FIGHT_STALL_REACH);
   }
 
-  /** A buy: the price is the house's, the chips go through the bank once (the key), then the bag gets the item. */
-  private async fightBuy(
-    ws: WebSocket,
-    me: Peer,
-    m: { item: FightItemId; at: 'stall' | 'quick'; key: string },
-    _now: number,
-  ) {
-    if (!me.fon) return;
-    const price = fightPrice(m.item, m.at);
-    if (price === null) return this.send(ws, { v: 1, t: 'fight.bag', bag: this.bagOf(me.uid), error: 'not_sold' });
-    if (this.house()?.fight?.off) return;
-    if (m.at === 'stall' && !this.nearShop(me))
-      return this.send(ws, { v: 1, t: 'fight.bag', bag: this.bagOf(me.uid), error: 'far' });
+  /** Erasure leaves only a random receipt to reverse any debit whose item was never granted. */
+  private forgetFightBag(uid: string) {
+    this.setKv(`fbag:${uid}`, null);
+    const raw = this.kv(`fpend:${uid}`);
+    if (!raw) return;
+    this.setKv(`fpend:${uid}`, null);
+    const { receipt } = JSON.parse(raw) as FightPurchase;
+    this.setKv(`frefund:${receipt}`, '1');
+    this.ctx.waitUntil(
+      Promise.resolve().then(() => {
+        this.scheduleAlarm();
+        return this.refundFightBuy(receipt);
+      }),
+    );
+  }
+
+  private async refundFightBuy(receipt: string) {
     const house = this.house();
     if (!house) return;
-    // the bank key is bound to what is bought and where, so a key cannot be reused for a dearer item; a buy that is
-    // still waiting for the bank cannot be started twice, and a paid key is granted once (`fresh`), or once more after a
-    // crash between paying and giving (the pending note)
-    const bankKey = `fb:${me.uid}:${m.key}:${m.item}:${m.at}`;
-    if (this.buying.has(bankKey)) return;
-    this.buying.add(bankKey);
     try {
-      // a note left by an earlier attempt of this same buy (paid, but the grant never landed) is read before this attempt writes its own
-      const prev = this.kv(`fpend:${me.uid}`);
-      const recovering = !!prev && (JSON.parse(prev) as { bankKey: string }).bankKey === bankKey;
-      this.setKv(`fpend:${me.uid}`, JSON.stringify({ bankKey, item: m.item }));
-      const bank = this.env.BANK.get(this.env.BANK.idFromName(house.id));
-      const r = await bank.spend({ account: me.uid, amount: price, key: bankKey, memo: m.item });
-      if (!r.ok) {
-        this.setKv(`fpend:${me.uid}`, null);
-        return this.send(ws, {
-          v: 1,
-          t: 'fight.bag',
-          bag: this.bagOf(me.uid),
-          error: r.code === 'insufficient' ? 'chips' : 'failed',
-        });
-      }
-      // the bag may have changed while the bank answered: take it fresh; a paid key is given once, and the note goes with the grant
-      const granted = r.fresh || recovering;
-      if (granted) this.saveBag(me.uid, bagBuy(this.bagOf(me.uid), m.item));
-      this.setKv(`fpend:${me.uid}`, null);
-      this.announceBag(me.uid, granted ? { chips: r.balances[me.uid] } : {});
-    } finally {
-      this.buying.delete(bankKey);
+      await this.env.BANK.get(this.env.BANK.idFromName(house.id)).cancelSpend(receipt);
+      this.setKv(`frefund:${receipt}`, null);
+    } catch {
+      // The next alarm retries with the same receipt.
     }
+  }
+
+  /** A pending receipt survives both a lost bank reply and a restart between debit and grant. */
+  private async settleFightBuy(uid: string, raw: string) {
+    const active = this.buying.get(raw);
+    if (active) return active;
+    const attempt = this.applyFightBuy(uid, raw);
+    this.buying.set(raw, attempt);
+    try {
+      await attempt;
+    } finally {
+      this.buying.delete(raw);
+    }
+  }
+
+  private async applyFightBuy(uid: string, raw: string) {
+    const house = this.house();
+    if (!house || this.kv(`fpend:${uid}`) !== raw) return;
+    const { key, receipt, item, amount } = JSON.parse(raw) as FightPurchase;
+    const bank = this.env.BANK.get(this.env.BANK.idFromName(house.id));
+    // An unknown result is not a refusal. Leave the receipt for reconnect, the next buy or the alarm.
+    const r = await bank.spend({ account: uid, amount, key, receipt }).catch(() => null);
+    if (!r) return;
+    if (this.kv(`fpend:${uid}`) !== raw) return;
+    const row = this.memberRow(uid);
+    if (!row || row.banned) return this.forgetFightBag(uid);
+    this.ctx.storage.transactionSync(() => {
+      if (r.ok && r.grant) this.saveBag(uid, bagBuy(this.bagOf(uid), item));
+      this.setKv(`fpend:${uid}`, null);
+    });
+    if (!r.ok) this.announceBag(uid, { error: r.code === 'insufficient' ? 'chips' : 'failed' });
+    else this.announceBag(uid, r.grant ? { chips: r.balances[uid] } : {});
+  }
+
+  /** Serialize buys per member without holding up other members or the house's voice traffic. */
+  private async fightBuy(ws: WebSocket, me: Peer, m: { item: FightItemId; at: 'stall' | 'quick'; key: string }) {
+    const uid = me.uid;
+    if (!me.fon) return;
+    const key = `fb:${uid}:${m.key}:${m.item}:${m.at}`;
+    const pending = `fpend:${uid}`;
+    for (let prev = this.kv(pending); prev; prev = this.kv(pending)) {
+      await this.settleFightBuy(uid, prev);
+      if (this.gone.has(ws) || (JSON.parse(prev) as FightPurchase).key === key) return;
+      if (this.kv(pending) === prev)
+        return this.send(ws, { v: 1, t: 'fight.bag', bag: this.bagOf(uid), error: 'failed' });
+      me = ws.deserializeAttachment() as Peer;
+    }
+    const house = this.house();
+    if (!me.fon || !house || house.fight?.off) return;
+    const amount = fightPrice(m.item, m.at);
+    if (amount === null) return this.send(ws, { v: 1, t: 'fight.bag', bag: this.bagOf(uid), error: 'not_sold' });
+    if (m.at === 'stall' && !this.nearShop(me))
+      return this.send(ws, { v: 1, t: 'fight.bag', bag: this.bagOf(uid), error: 'far' });
+    const raw = JSON.stringify({ key, receipt: crypto.randomUUID(), item: m.item, amount } satisfies FightPurchase);
+    this.setKv(pending, raw);
+    this.scheduleAlarm();
+    return this.settleFightBuy(uid, raw);
   }
 
   /** Starts or ends a guard. The house keeps the time: a guard lasts FIGHT_GUARD_MS at most and then rests. */
@@ -3938,7 +3980,6 @@ export class SpaceDO extends DurableObject<Env> {
       this.broadcast({ v: 1, t: 'fight.swing', from: me.sid, item: id });
       this.saveBag(me.uid, bagUse(bag, id));
       this.announceBag(me.uid);
-      this.broadcast({ v: 1, t: 'fight.peer', sid: me.sid, fighter: fighterOf(me, now) });
       return;
     }
     const candidates: { x: number; y: number; ws: WebSocket; p: Peer }[] = [];
@@ -3972,15 +4013,10 @@ export class SpaceDO extends DurableObject<Env> {
       if (shield && front) worn = bagUse(worn, 'shield');
       if (worn !== theirs) {
         this.saveBag(t.p.uid, worn);
+        this.wearBag(t.p, worn);
         this.announceBag(t.p.uid);
       }
       this.broadcast({ v: 1, t: 'fight.hit', from: me.sid, to: t.p.sid, fighter: fighterOf(t.p, now), item: id, dmg });
-    }
-    // a near item is used up by a hit that lands, a far one by every shot
-    if (item.kind === 'far' || (item.kind === 'near' && landedAny)) {
-      bag = bagUse(bag, id);
-      this.saveBag(me.uid, bag);
-      this.announceBag(me.uid);
     }
     if (item.mag) {
       me.fmag = (me.fmag ?? 0) + 1;
@@ -3990,6 +4026,12 @@ export class SpaceDO extends DurableObject<Env> {
       }
     }
     ws.serializeAttachment(me);
+    // a near item is used up by a hit that lands, a far one by every shot
+    if (item.kind === 'far' || (item.kind === 'near' && landedAny)) {
+      bag = bagUse(bag, id);
+      this.saveBag(me.uid, bag);
+      this.announceBag(me.uid);
+    }
   }
 
   /** Refuse a ring or an invitation for someone who asked not to be disturbed: the caller hears until when. */
@@ -5821,6 +5863,8 @@ export class SpaceDO extends DurableObject<Env> {
     const expiry = auditDeadline(this.sql);
     if (expiry !== null) times.push(expiry);
     if (this.kv('dmpurge') || this.kv('grppurge')) times.push(now + 30_000);
+    if (this.sql.exec("SELECT 1 FROM kv WHERE k GLOB 'fpend:*' OR k GLOB 'frefund:*' LIMIT 1").toArray().length)
+      times.push(now + 30_000);
     const later = nextLaterDue(this.sql);
     if (later !== null) times.push(Math.max(now + 1, later));
     const work = this.nextWorkWake();
@@ -6494,6 +6538,12 @@ export class SpaceDO extends DurableObject<Env> {
     this.tasks().sweepFiles();
     await this.drainTaskFiles();
     await this.drainPurge();
+    for (const { k, v } of this.sql
+      .exec<{ k: string; v: string }>("SELECT k, v FROM kv WHERE k GLOB 'fpend:*' OR k GLOB 'frefund:*' LIMIT 16")
+      .toArray()) {
+      if (k.startsWith('fpend:')) this.ctx.waitUntil(this.settleFightBuy(k.slice(6), v));
+      else this.ctx.waitUntil(this.refundFightBuy(k.slice(8)));
+    }
     const wake = this.kv('activities:next');
     if (wake && Number(wake) <= now) this.saveActivity('social', tickSocial(this.activityState('social'), now), now);
     this.musicCheckpoint(now);
@@ -8453,8 +8503,6 @@ export class SpaceDO extends DurableObject<Env> {
       sipping: false,
       ...(dndUntil ? { dnd: dndUntil } : {}),
       ...(this.kv(`fight:${uid}`) ? { fon: true } : {}),
-      ...(this.kv(`fight:${uid}`) && heldItem(this.bagOf(uid)) !== 'hand' ? { fitem: heldItem(this.bagOf(uid)) } : {}),
-      ...(this.kv(`fight:${uid}`) ? this.gearOf(uid) : {}),
       win: Date.now(),
       count: 0,
       rwin: Date.now(),
@@ -8467,6 +8515,7 @@ export class SpaceDO extends DurableObject<Env> {
       ...(req.headers.get('x-tw-batch') === '1' ? { moveBatch: true } : {}),
       ...(this.tracking() ? { ua: joinedAt } : {}),
     };
+    if (peer.fon) this.wearBag(peer, this.bagOf(uid));
     // a person who comes back starts standing: their old seat (kept while they were away) is let go
     if (!connected.some(({ p }) => p.uid === uid && p.desk)) this.sql.exec('DELETE FROM desk_sit WHERE uid = ?', uid);
     this.purgeDesks(Date.now());
@@ -8544,6 +8593,8 @@ export class SpaceDO extends DurableObject<Env> {
       if (meetPass) this.send(server, this.zoned({ v: 1, t: 'mt.pass', ms: meetPass - Date.now() }, zone));
     }
     if (peer.fon) this.send(server, { v: 1, t: 'fight.bag', bag: this.bagOf(uid) });
+    const pendingBuy = this.kv(`fpend:${uid}`);
+    if (pendingBuy) this.ctx.waitUntil(this.settleFightBuy(uid, pendingBuy));
     this.broadcast({ v: 1, t: 'join', peer: info(peer) }, sid);
     this.ringWaiting(server, peer, calls.waiting);
     if (tab) this.scheduleAlarm();
@@ -11295,7 +11346,7 @@ export class SpaceDO extends DurableObject<Env> {
       case 'fight.equip':
         return this.fightBagChange(ws, me, (b) => bagEquip(b, m.item), now);
       case 'fight.buy':
-        return void this.fightBuy(ws, me, m, now);
+        return this.fightBuy(ws, me, m);
       case 'fight.block':
         return this.fightBlock(ws, me, m.on, now);
       case 'poke': {

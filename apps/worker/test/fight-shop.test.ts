@@ -1,7 +1,7 @@
-import { env } from 'cloudflare:test';
+import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { encodeMove, FIGHT_HP, type SpaceServerMsg } from '@tangwong/protocol';
 import { describe, expect, it } from 'vitest';
-import { type Client, connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
+import { type Client, connect, inviteAndJoin, newHouse, signup, sleep, waitFor } from './helpers';
 
 type M = SpaceServerMsg;
 const HOME = { x: 344, y: 404 };
@@ -20,7 +20,9 @@ async function pair() {
   cb.send({ t: 'fight.set', on: true });
   await ca.next('fight.peer', (m) => m.sid === sb);
   await cb.next('fight.peer', (m) => m.sid === sa);
-  return { a, b, house, ca, cb, sa, sb };
+  const stub = env.SPACE.get(env.SPACE.idFromName(house.id));
+  const bank = env.BANK.get(env.BANK.idFromName(house.id));
+  return { a, b, house, path, ca, cb, sa, sb, stub, bank };
 }
 const bags = (c: Client<M>) => c.msgs.filter((m) => m.t === 'fight.bag');
 const hits = (c: Client<M>) => c.msgs.filter((m) => m.t === 'fight.hit');
@@ -31,8 +33,20 @@ async function walk(c: Client<M>, ...points: [number, number][]) {
 async function buy(c: Client<M>, item: string, at: 'stall' | 'quick' = 'quick', k = key()) {
   const before = bags(c).length;
   c.send({ t: 'fight.buy', item, at, key: k });
-  await sleep(150);
-  return { reply: bags(c).slice(before).at(-1), key: k };
+  const reply = await waitFor(() => bags(c).slice(before).at(-1));
+  return { reply, key: k };
+}
+
+/** Simulate a crash after the durable purchase intent, with or without its bank debit. */
+async function interrupted(w: Awaited<ReturnType<typeof pair>>, paid = true, request = key()) {
+  const account = w.b.uid;
+  const pending = { key: `fb:${account}:${request}:bat:quick`, receipt: crypto.randomUUID(), item: 'bat', amount: 300 };
+  await runInDurableObject(w.stub, (_, ctx) => {
+    ctx.storage.sql.exec('INSERT INTO kv(k,v) VALUES (?,?)', `fpend:${account}`, JSON.stringify(pending));
+  });
+  const debit = { account, key: pending.key, amount: pending.amount, receipt: pending.receipt };
+  if (paid) expect(await w.bank.spend(debit)).toMatchObject({ ok: true, grant: true });
+  return { debit, request };
 }
 
 describe('fight shop', { timeout: 30_000 }, () => {
@@ -70,6 +84,82 @@ describe('fight shop', { timeout: 30_000 }, () => {
     expect(bag?.left.bat).toBe(25);
     const left = await env.BANK.get(env.BANK.idFromName(w.house.id)).balance(w.a.uid);
     expect(left).toBe(1000 - 300 - 100);
+  });
+
+  it('resumes a paid purchase on reconnect and a replay of that key cannot refill an item', async () => {
+    const w = await pair();
+    w.cb.ws.close();
+    await w.ca.next('leave', (m) => m.sid === w.sb);
+    const { request } = await interrupted(w);
+    const again = await connect<M>(`${w.path}/ws`, w.b.cookie);
+    const restored = await again.next('fight.bag', (m) => m.chips !== undefined);
+    expect(restored).toMatchObject({ chips: 700, bag: { left: { bat: 25 } } });
+    again.send({ t: 'fight.hit' });
+    await again.next('fight.bag', (m) => m.bag.left.bat === 24);
+    // Even a crash during a replay must not cause a new grant on recovery.
+    await interrupted(w, false, request);
+    again.send({ t: 'fight.buy', item: 'pillow', at: 'quick', key: key() });
+    const next = await again.next('fight.bag', (m) => m.chips === 600);
+    expect(next.bag.left).toEqual({ bat: 24, pillow: 30 });
+    expect(await w.bank.balance(w.b.uid)).toBe(600);
+  });
+
+  it('recovers a dropped reply from the house alarm even if the player does not reconnect', async () => {
+    const w = await pair();
+    await interrupted(w);
+    await runInDurableObject(w.stub, (_, ctx) => ctx.storage.setAlarm(Date.now() + 30_000));
+    await runDurableObjectAlarm(w.stub);
+    const result = await w.cb.next('fight.bag', (m) => m.chips === 700);
+    expect(result.bag.left.bat).toBe(25);
+    expect(await w.bank.balance(w.b.uid)).toBe(700);
+  });
+
+  it('serializes distinct purchases while a previous debit is still pending', async () => {
+    const w = await pair();
+    const first = await interrupted(w, false);
+    w.cb.send({ t: 'fight.buy', item: 'pillow', at: 'quick', key: key() });
+    w.cb.send({ t: 'fight.buy', item: 'helmet', at: 'quick', key: key() });
+    w.cb.send({ t: 'fight.buy', item: 'bat', at: 'quick', key: first.request });
+    const settled = await w.cb.next('fight.bag', (m) => m.chips === 400);
+    expect(settled.bag.left).toEqual({ bat: 25, pillow: 30, helmet: 40 });
+    expect(await w.bank.balance(w.b.uid)).toBe(400);
+    expect(await w.bank.audit()).toMatchObject({ sum: 0, negatives: 0 });
+  });
+
+  for (const action of ['kick', 'forget'] as const) {
+    it(`clears the bag on ${action} and reverses only the undelivered purchase, once`, async () => {
+      const w = await pair();
+      await buy(w.cb, 'helmet');
+      const { debit } = await interrupted(w);
+      expect(await w.bank.balance(w.b.uid)).toBe(500);
+      const removed = action === 'kick' ? await w.stub.remove(w.a.uid, w.b.uid, true) : await w.stub.forget(w.b.uid);
+      expect(removed.ok).toBe(true);
+      await waitFor(async () => (await w.bank.balance(w.b.uid)) === 800);
+      await w.bank.cancelSpend(debit.receipt);
+      expect(await w.bank.spend(debit)).toMatchObject({ ok: false, code: 'cancelled' });
+      expect(await w.bank.balance(w.b.uid)).toBe(800);
+      expect(await w.bank.audit()).toMatchObject({ sum: 0, negatives: 0 });
+      expect(
+        await runInDurableObject(w.stub, (_, ctx) =>
+          ctx.storage.sql
+            .exec(
+              "SELECT k FROM kv WHERE k IN (?, ?, ?) OR k GLOB 'frefund:*'",
+              `fight:${w.b.uid}`,
+              `fbag:${w.b.uid}`,
+              `fpend:${w.b.uid}`,
+            )
+            .toArray(),
+        ),
+      ).toEqual([]);
+    });
+  }
+
+  it('blocks a late debit when cancellation reached the bank before the purchase', async () => {
+    const bank = env.BANK.get(env.BANK.newUniqueId());
+    const debit = { account: 'test', key: 'fb:test:late:bat:quick', receipt: crypto.randomUUID(), amount: 300 };
+    await bank.cancelSpend(debit.receipt);
+    expect(await bank.spend(debit)).toMatchObject({ ok: false, code: 'cancelled' });
+    expect(await bank.balance(debit.account)).toBe(1000);
   });
 
   it('the shop piece in the house sells 20% cheaper and has the special items, to whoever stands next to it', async () => {
