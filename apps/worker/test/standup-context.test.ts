@@ -152,6 +152,17 @@ it('checks dictionary edits twice, retains verbatim evidence and never accepts a
   expect(reviewEvidence(rows.slice(1), result)).toEqual([]);
 });
 
+it('distinguishes a Thai time connective from a subject borrowed from another speaker', async () => {
+  const rows = [clip(1, 'เมื่อเช้าตรวจรายชื่อผู้สมัครเสร็จแล้ว'), clip(2, 'หลังจากได้รายชื่อแล้วจะตรวจข้อมูลซ้ำอีกรอบ', 'second')];
+  const text = 'เมื่อได้รายชื่อแล้วจะตรวจข้อมูลซ้ำอีกรอบ';
+  const { result } = await preview(rows, [
+    { clips: [2], kind: 'next', text },
+    { clips: [2], kind: 'next', text: 'จะตรวจรายชื่อผู้สมัครซ้ำอีกรอบ' },
+  ]);
+  expect(result.points.get('second')).toEqual([{ clips: [102], kind: 'next', text }]);
+  expect(result.partial).toBe(true);
+});
+
 it('removes an unrelated heading when a new action was reported on the same microphone', async () => {
   const { result } = await preview(
     [clip(1, 'ทำรายงานยอดขายเสร็จแล้ว'), clip(2, 'พรุ่งนี้จะส่งไฟล์ PDF ให้ทีมตรวจ')],
