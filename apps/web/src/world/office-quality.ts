@@ -29,7 +29,7 @@ export function firstQuality(m: Machine): Quality {
  * made from it) and `open` (light from the sky) are the sides of the light maps, `taps` how many points each spot of them looks at.
  */
 export const LEVELS = [
-  { pixels: 1_100_000, map: 1024, shade: 768, open: 384, taps: 12, people: false, detail: 0 },
+  { pixels: 800_000, map: 1024, shade: 768, open: 384, taps: 12, people: false, detail: 0 },
   { pixels: 1_700_000, map: 1536, shade: 1024, open: 640, taps: 18, people: true, detail: 1 },
   { pixels: 2_200_000, map: 2048, shade: 2048, open: 1024, taps: 24, people: true, detail: 2 },
 ] as const;

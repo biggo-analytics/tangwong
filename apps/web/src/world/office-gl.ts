@@ -327,7 +327,7 @@ export function officeGL(canvas: HTMLCanvasElement) {
   // the map is a mirror image of the usual axes (y runs toward the viewer), so front faces turn the other way
   gl.frontFace(gl.CW);
 
-  let scene: OfficeScene | undefined;
+  let scene: Pick<OfficeScene, 'pools' | 'bounds'> | undefined;
   let batch: Batch | undefined;
   let parts: Part[] = [];
   let actors: Batch | undefined;
@@ -461,7 +461,8 @@ export function officeGL(canvas: HTMLCanvasElement) {
       return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
     },
     build(next: OfficeScene) {
-      scene = next;
+      // (the numbers live on the graphics card from here on; only what a frame asks for stays)
+      scene = { pools: next.pools, bounds: next.bounds };
       batch = next.mesh.upload(gl, staticVertices, staticIndices, gl.STATIC_DRAW);
       parts = next.mesh.parts();
       lit = null;

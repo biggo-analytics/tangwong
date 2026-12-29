@@ -195,7 +195,9 @@ export function OfficeView(props: OfficeProps) {
         house.meet.peek()?.locked,
         ...Object.values(house.meets.peek()).map((m) => m.locked),
       ]);
-      if (!rebuild && state === lastState && !pace.timing) return;
+      // the first frames are timed, so they are drawn even when nothing moves
+      const timed = pace.timing && quality === pace.quality;
+      if (!rebuild && state === lastState && !timed) return;
       lastState = state;
       lastPaint = now;
       if (cv.width !== Math.round(w * ratio)) cv.width = Math.round(w * ratio);
@@ -308,7 +310,6 @@ export function OfficeView(props: OfficeProps) {
         if (marker) actors.ring(marker.x, marker.y, 0.9, 3.4, 1, TARGET);
       }
       cv.classList.add('ready');
-      const timed = pace.timing && quality === pace.quality;
       const began = performance.now();
       gl.paint(frame, actors, dark, wallSinks(cam.yaw, sink), still);
       if (timed) {
