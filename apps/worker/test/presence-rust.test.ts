@@ -1,6 +1,6 @@
 import { isPrivateZone, STALE_MS } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { emptyMeetings, presenceCounts, staleTabs } from '../src/presence-rust';
+import { emptyMeetings, nextStale, presenceCounts, staleTabs } from '../src/presence-rust';
 import { addSpan, addSpans } from '../src/usage';
 import { bytes } from '../src/wasm';
 
@@ -70,6 +70,64 @@ it('retains ties, lone sockets at the timeout and clients without pings while co
   expect(staleTabs([one], now, lone, () => Number.NaN)).toEqual([]);
   expect(() => staleTabs(Array(128).fill(one), now, lone, () => 1)).toThrow(RangeError);
   expect(staleTabs([one, { ...one, ws: 2 }], now, lone, () => now - lone)).toEqual([]);
+});
+
+it('names when a silent tab can next be let go: at most one look too late, and not over and over', () => {
+  const start = 1_000_000_000_000;
+  const lone = 900_000;
+  const again = 30_000;
+  let seed = 7;
+  const random = (n: number) => {
+    seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+    return (seed >>> 8) % n;
+  };
+  for (let round = 0; round < 300; round++) {
+    // whole steps, so that two tabs of a person are often heard from in the same millisecond
+    const heard = Array.from({ length: 1 + random(8) }, () => (random(4) ? start - random(20) * 50_000 : undefined));
+    const ping = (ws: number) => heard[ws];
+    let tabs = heard.map((_, ws) => ({
+      ws,
+      p: { uid: `u${random(4)}`, seen: start - random(20) * 50_000, ...(random(5) ? { tab: `tab-${ws}` } : {}) },
+    }));
+    let now = start;
+    const sweep = () => {
+      const gone = staleTabs(tabs, now, lone, ping);
+      tabs = tabs.filter((t) => !gone.includes(t.ws));
+    };
+    sweep();
+    let wakes = 0;
+    // nobody is heard from again: every tab that ever pinged goes
+    while (tabs.some((t) => ping(t.ws) !== undefined)) {
+      const next = nextStale(tabs, now, lone, again, ping);
+      expect(next).toBeGreaterThan(now);
+      expect(staleTabs(tabs, next - again - 1, lone, ping)).toEqual([]);
+      now = next;
+      sweep();
+      wakes++;
+    }
+    expect(wakes).toBeLessThan(60);
+  }
+  const at = (tabs: { uid: string; tab?: string }[], last?: number) =>
+    nextStale(
+      tabs.map((p, ws) => ({ ws, p })),
+      start,
+      lone,
+      again,
+      () => last,
+    ) - start;
+  // a live tab, two of one person, one that has not pinged yet, and an old client that never will
+  expect(at([{ uid: 'a', tab: '1' }], start - 20_000)).toBe(lone - 20_000 + 1);
+  expect(
+    at(
+      [
+        { uid: 'a', tab: '1' },
+        { uid: 'a', tab: '2' },
+      ],
+      start - 20_000,
+    ),
+  ).toBe(STALE_MS - 20_000 + 1);
+  expect(at([{ uid: 'a', tab: '1' }])).toBe(lone + 1);
+  expect(at([{ uid: 'a' }])).toBe(Number.POSITIVE_INFINITY);
 });
 
 it('keeps rounded half-open time slices across multiple 92-day batches', () => {

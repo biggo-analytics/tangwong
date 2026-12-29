@@ -392,7 +392,7 @@ import {
 } from './meeting-speech';
 import { type Counters, HISTORY_DAYS, monitoring, thaiDay } from './metrics';
 import { workerBooking } from './office-rust';
-import { emptyMeetings, presenceCounts, staleTabs } from './presence-rust';
+import { emptyMeetings, nextStale, presenceCounts, staleTabs } from './presence-rust';
 import { ITEM_PAGE, pollIndex } from './projections-rust';
 import {
   type BatchRow,
@@ -605,8 +605,8 @@ interface UsageRound {
 const ROUND_MAX_MS = 3 * 3_600_000;
 
 export const MAX_PEERS = 50;
-/** How often the house looks for dead sockets (the alarm; only while clients that keep alive are connected). */
-export const SWEEP_MS = 30_000;
+/** How soon the house looks again at a silent socket that is past its time but not replaced by another (see nextStale). */
+const SWEEP_MS = 30_000;
 /** A person's only socket that went silent is let go after this long (see sweepStale). */
 export const LONE_STALE_MS = 15 * 60_000;
 /** While the house music plays to somebody, where the song is gets saved this often (see musicCheckpoint). */
@@ -1172,8 +1172,9 @@ export class SpaceDO extends DurableObject<Env> {
         }
       }
     } catch {
-      // the rows stay: the alarm tries again
       console.error('task file copies');
+      // the rows stay: the alarm tries again
+      this.scheduleAlarm();
     } finally {
       this.copying = false;
     }
@@ -2647,9 +2648,8 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** Count something this socket did or carried, on the socket itself (the caller saves the attachment). */
   private tally(p: Peer, at: number, values: Record<string, number>) {
-    const day = thaiMidnight(at);
-    if (p.use && p.use.day !== day) this.countTotals(this.writeTally(p));
-    p.use ??= { day, n: {} };
+    if (p.use && thaiMidnight(p.use.at) !== thaiMidnight(at)) this.countTotals(this.writeTally(p));
+    p.use ??= { at, n: {} };
     addTally(p.use, values);
   }
 
@@ -2658,7 +2658,7 @@ export class SpaceDO extends DurableObject<Env> {
     const use = p.use;
     delete p.use;
     if (!use || !this.memberRow(p.uid)) return null;
-    addUsage(this.sql, p.uid, use.day, use.n);
+    addUsage(this.sql, p.uid, use.at, use.n);
     return houseTotals(use.n);
   }
 
@@ -2697,15 +2697,21 @@ export class SpaceDO extends DurableObject<Env> {
     if (this.tracking()) addUsage(this.sql, uid, now, { [`f.${key}`]: 1 });
   }
 
+  /** When these sockets' open spans and tallies have to be written: USAGE_FLUSH_MS after the first of them began. */
+  private usageDue(tabs: readonly { p: Peer }[]) {
+    let first = Number.POSITIVE_INFINITY;
+    for (const { p } of tabs) first = Math.min(first, p.ua ?? first, p.use?.at ?? first);
+    return first + USAGE_FLUSH_MS;
+  }
+
   /**
-   * Write every open span and tally (the alarm, at most every USAGE_FLUSH_MS; `force` before a reading). Also drops days
+   * Write every open span and tally when they are due (the alarm), or now (`force`, before a reading). Also drops days
    * past the 90 kept, once a day.
    */
   private usageFlush(now: number, force = false) {
     if (!this.tracking()) return;
-    if (!force && now - Number(this.kv('usageFlush') ?? 0) < USAGE_FLUSH_MS) return;
-    this.setKv('usageFlush', String(now));
     const tabs = this.peers();
+    if (!force && this.usageDue(tabs) > now) return;
     const spans: UsageSpan[] = [];
     const tallies: ({ uid: string } & Tally)[] = [];
     const people = new Set<string>();
@@ -5916,7 +5922,8 @@ export class SpaceDO extends DurableObject<Env> {
 
   /**
    * One alarm serves draw & guess timers, reminders (LINE and push), desks, music and pushes waiting for their
-   * batch window or for their turn: wake at whichever comes first.
+   * batch window or for their turn: wake at whichever comes first. Nothing else wakes the house, so whatever `alarm()`
+   * does needs its time here.
    */
   private scheduleAlarm() {
     const now = Date.now();
@@ -5978,8 +5985,13 @@ export class SpaceDO extends DurableObject<Env> {
     if (this.musicRunning()) times.push(now + MUSIC_SAVE_MS);
     const overrun = musicOverrunAt(this.music(), this.musicWho().length > 0);
     if (overrun !== null) times.push(Math.max(now + 1000, overrun));
-    // only while a client that keeps alive is connected, so an empty house can sleep
-    if (this.peers().some(({ p }) => p.tab)) times.push(now + SWEEP_MS);
+    // only while a client that keeps alive is connected, so an empty house can sleep; and only when a socket can have
+    // gone silent or the usage counts are due, so a house where nothing happens sleeps in between
+    const tabs = this.peers();
+    if (tabs.some(({ p }) => p.tab)) {
+      times.push(nextStale(tabs, now, LONE_STALE_MS, SWEEP_MS, (ws) => this.pingedAt(ws)));
+      if (this.tracking()) times.push(Math.max(now + 1000, this.usageDue(tabs)));
+    }
     if (times.length) void this.ctx.storage.setAlarm(Math.min(...times));
     else void this.ctx.storage.deleteAlarm();
   }
@@ -6653,10 +6665,12 @@ export class SpaceDO extends DurableObject<Env> {
    * A socket that never pinged is an old client and is left alone.
    */
   private sweepStale(now: number) {
-    const expired = staleTabs(this.peers(), now, LONE_STALE_MS, (ws) =>
-      this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime(),
-    );
-    for (const ws of expired) this.drop(ws, 1000);
+    for (const ws of staleTabs(this.peers(), now, LONE_STALE_MS, (ws) => this.pingedAt(ws))) this.drop(ws, 1000);
+  }
+
+  /** The last ping the runtime answered on this socket. */
+  private pingedAt(ws: WebSocket) {
+    return this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime();
   }
 
   private dgMessage(
@@ -11678,7 +11692,7 @@ export class SpaceDO extends DurableObject<Env> {
       this.notePresence(this.peers().length > 0);
       // a socket that went silent (swept) stops counting at its last sign of life
       const now = Date.now();
-      const ping = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime();
+      const ping = this.pingedAt(ws);
       const last = Math.max(ping ?? 0, me.seen ?? 0);
       const end = ping && now - last > 120_000 ? last : now;
       this.usageSpan(me, now, end);

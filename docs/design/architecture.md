@@ -460,7 +460,7 @@ Worker ลบข้อมูลใน `SpaceDO` ไฟล์ใน `FileDO` แ�
 
 - **เกมเป็นโมดูล pure** ใน `packages/game-<id>`: reducer รับ `(state, action, {rng, now})` แล้วคืน state ใหม่หรือ reject โฮสต์ตัวเดียว (`TableDO`) รันได้ทุกเกม ดู [ADR 0015](../adr/0015-game-modules.md)
 - **client เห็นเฉพาะ view ของตัวเอง**: `view(state, playerId)` ของเกมคือสิ่งเดียวที่ส่งออกจากโต๊ะ มี test ยืนยันว่าไพ่ของคนอื่น ลำดับสำรับ และ salt ไม่หลุด
-- **DO ทำงานตาม event เท่านั้น**: ใช้ WebSocket Hibernation และ alarm ไม่ใช้ `setInterval` หรือ tick loop DO จึงพักเมื่อไม่มีงาน `SpaceDO` ใช้ alarm ตัวเดียวสำหรับวาดทายคำ เตือนนัด Web Push โต๊ะทำงาน บันทึกตำแหน่งเพลง และตรวจ socket ที่ค้าง
+- **DO ทำงานตาม event เท่านั้น**: ใช้ WebSocket Hibernation และ alarm ไม่ใช้ `setInterval` หรือ tick loop DO จึงพักเมื่อไม่มีงาน `SpaceDO` ใช้ alarm ตัวเดียวสำหรับวาดทายคำ เตือนนัด Web Push โต๊ะทำงาน บันทึกตำแหน่งเพลง เขียนยอดการใช้งาน และตรวจ socket ที่ค้าง alarm ตั้งตามงานที่ถึงเวลาก่อน ไม่ได้ตั้งเป็นช่วงคงที่ งานทุกอย่างจึงต้องระบุเวลาของตัวเองใน `scheduleAlarm()`
 - **ตรวจข้อความขาเข้า** ฝั่งเซิร์ฟเวอร์จำกัดขนาดและความถี่ ใช้ Valibot ตรวจ JSON และข้อความของโต๊ะที่ถอดรหัสแล้ว ส่วน[ตัวอ่านไบนารี](../../apps/worker/src/wire.ts) ตรวจรูปแบบเฟรมของบ้าน
 - **ตัวตนมาจาก Worker เท่านั้น**: DO ใช้ uid จาก header ที่ Worker ตั้ง ไม่ใช้ id ที่อยู่ในข้อความ
 - **ชิปทุกการเคลื่อนไหวเป็น ledger แบบ double-entry** ที่มี idempotency key และไม่มีมูลค่าเป็นเงิน ดู [ADR 0004](../adr/0004-chip-escrow.md)

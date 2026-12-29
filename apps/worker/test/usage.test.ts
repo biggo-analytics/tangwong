@@ -156,9 +156,9 @@ describe('daily usage rows', () => {
       { uid: 'a', from: now - 20_000, keys: ['z.yard'], flags: 0 },
     ];
     const tallies: ({ uid: string } & Tally)[] = [
-      { uid: 'a', day, n: { mic: 5, 'f.chat': 2 } },
-      { uid: 'a', day: day - DAY, n: { 'f.chat': 7 } },
-      { uid: 'b', day, n: { 'f.chat': 1 } },
+      { uid: 'a', at: now - 60_000, n: { mic: 5, 'f.chat': 2 } },
+      { uid: 'a', at: now - DAY, n: { 'f.chat': 7 } },
+      { uid: 'b', at: now, n: { 'f.chat': 1 } },
     ];
     // (the media seconds returned are those of the open spans; the caller adds the tallied ones)
     expect(addSpans(sql, spans, now, tallies)).toEqual({ micSec: 10, camSec: 0, shareSec: 0 });
@@ -295,13 +295,16 @@ describe('a house that keeps usage', () => {
       say(1);
       await counted(id, guest.uid, 'f.chat', 3);
       expect(await chats()).toBe(0);
-      // the alarm writes both tabs, and a second one finds nothing more
-      for (let i = 0; i < 2; i++) {
-        await runInDurableObject(house(id), (_o: SpaceDO, state) => {
-          state.storage.sql.exec("DELETE FROM kv WHERE k = 'usageFlush'");
-          return state.storage.setAlarm(Date.now() + 60_000);
-        });
+      const alarm = async () => {
+        await runInDurableObject(house(id), (_o: SpaceDO, state) => state.storage.setAlarm(Date.now() + 60_000));
         await runDurableObjectAlarm(house(id));
+      };
+      // an alarm for something else leaves them; one when they are due writes both tabs, and the next finds no more
+      await alarm();
+      expect(await chats()).toBe(0);
+      for (let i = 0; i < 2; i++) {
+        await rewind(id, USAGE_FLUSH_MS);
+        await alarm();
         expect(await chats()).toBe(3);
         expect((await kept(id, guest.uid)).map((p) => p.use)).toEqual([undefined, undefined]);
       }
@@ -313,13 +316,13 @@ describe('a house that keeps usage', () => {
       await runInDurableObject(house(id), (_o: SpaceDO, state) => {
         for (const ws of state.getWebSockets()) {
           const p = ws.deserializeAttachment() as Kept;
-          if (p.use) p.use.day -= DAY;
+          if (p.use) p.use.at -= DAY;
           ws.serializeAttachment(p);
         }
       });
       say(0);
       await waitFor(async () => ((await chats()) === 4 ? true : undefined));
-      expect((await kept(id, guest.uid)).flatMap((p) => p.use ?? [])).toEqual([{ day: today, n: { 'f.chat': 1 } }]);
+      expect((await kept(id, guest.uid)).flatMap((p) => (p.use ? [p.use.n] : []))).toEqual([{ 'f.chat': 1 }]);
       // and an open span that began yesterday is a row for each day
       await rewind(id, DAY);
       const state = { status: 'free', sit: false, lock: false, call: false, label: '', ring: 112, pair: 0 };
@@ -331,7 +334,7 @@ describe('a house that keeps usage', () => {
           .toArray()
           .map((r) => r.day),
       );
-      expect(days).toEqual([today - DAY, today]);
+      expect([...new Set(days)]).toEqual([today - DAY, today]);
 
       // removed by the owner: what they did today still counts, once
       const url = `/api/houses/${id}/members/${guest.uid}/kick`;

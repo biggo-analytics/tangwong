@@ -15,7 +15,7 @@ export const USAGE_KEEP_DAYS = 90;
 const DAY = 86_400_000;
 /** A person who comes back this soon after their last tab closed continues the same visit (a reload, a network blip). */
 export const RESUME_MS = 2 * 60_000;
-/** Open spans and tallies are written out this often by the house alarm, so a restart loses at most this much. */
+/** The house alarm writes open spans and tallies out when the first of them is this old: a restart loses no more. */
 export const USAGE_FLUSH_MS = 5 * 60_000;
 
 export const USAGE_SCHEMA = `CREATE TABLE IF NOT EXISTS usage_days(uid TEXT NOT NULL, day INTEGER NOT NULL, key TEXT NOT NULL, value INTEGER NOT NULL, PRIMARY KEY(uid,day,key)) WITHOUT ROWID;
@@ -79,9 +79,10 @@ export function addUsage(sql: SqlStorage, uid: string, at: number, values: Recor
   }
 }
 
-/** What a socket has counted and not written yet: counts, seconds and bytes by key, all of one Thai day. */
+/** What a socket has counted and not written yet: counts, seconds and bytes by key, all on the Thai day of the first. */
 export interface Tally {
-  day: number;
+  /** When the first of it began. */
+  at: number;
   n: Record<string, number>;
 }
 
@@ -142,7 +143,10 @@ export function addSpans(sql: SqlStorage, spans: UsageSpan[], now: number, talli
     else rows.set(id, [uid, day, key, value]);
   };
   const media = splitSpans(sql, spans, now, add);
-  for (const { uid, day, n } of tallies) for (const [key, value] of Object.entries(n)) add(uid, day, key, value);
+  for (const { uid, at, n } of tallies) {
+    const day = thaiMidnight(at);
+    for (const [key, value] of Object.entries(n)) add(uid, day, key, value);
+  }
   for (const row of rows.values()) increment(sql, ...row);
   return media;
 }
