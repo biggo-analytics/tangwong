@@ -28,7 +28,7 @@
 
 - [เพิ่มโมดูลเว็บ](modules.md) พร้อมสไตล์และเทส
 - [ภาษา ธีม การติดตั้ง และการเข้าถึง](accessibility.md)
-- [การประหยัดแบตเตอรี่และปริมาณข้อมูล](performance.md)
+- [การประหยัดแบตเตอรี่ ปริมาณข้อมูล และผลวัดประสิทธิภาพ](performance.md)
 
 - **คู่มือร่วมพัฒนา (Contributing guide)**: [ไทย](../CONTRIBUTING.md) · [English](../CONTRIBUTING.en.md) การตั้งเครื่อง การเปิด pull request และสิ่งที่ผู้รีวิวตรวจ
 - **จากไอเดียถึง production (From idea to production)**: [ไทย](workflow.th.md) · [English](workflow.en.md) ขั้นตอนตั้งแต่เปิด issue จนถึง deploy
