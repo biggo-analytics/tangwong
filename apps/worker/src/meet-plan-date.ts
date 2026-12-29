@@ -75,7 +75,8 @@ const tidy = (s: string) =>
 /** The ways a day is named in the middle of other words. "วันศุกร์" needs its "วัน": a person may be called Chan. */
 const NAMED_DAY = new RegExp(
   `(?:ก่อน(?:ถึง)?|ภายใน|ไม่เกิน)?(?:มะเรื่อง|มะรืน(?:นี้)?|พรุ่งนี้|เสาร์อาทิตย์(?:นี้|หน้า)?|` +
-    `วัน(?:จันทร์|อังคาร|พุธ|พฤหัส(?:บดี)?|ศุกร์|เสาร์|อาทิตย์)(?:นี้|หน้า)?(?:ที่${COUNT})?|(?:อาทิตย์|สัปดาห์)(?:นี้|หน้า)|` +
+    `วัน(?:จันทร์|อังคาร|พุธ|พฤหัส(?:บดี)?|ศุกร์|เสาร์|อาทิตย์)(?:นี้|หน้า)?(?:ที่${COUNT})?|` +
+    `(?:ต้น|กลาง|ปลาย|สิ้น)(?:อาทิตย์|สัปดาห์)(?:นี้|หน้า)?|(?:อาทิตย์|สัปดาห์)(?:นี้|หน้า)|` +
     `(?:วันที่|ที่)?${COUNT}(?:มกรา|กุมภา|มีนา|เมษา|พฤษภา|มิถุนา|กรกฎา|สิงหา|กันยา|ตุลา|พฤศจิกา|ธันวา)|` +
     `วันที่${COUNT}(?:เดือนหน้า)?|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?|(?:อีก|ภายใน)${COUNT}(?:วัน|อาทิตย์|สัปดาห์|เดือน)|` +
     `(?:สิ้น|ต้น|กลาง|ปลาย)เดือน(?:นี้|หน้า|มกรา|กุมภา|มีนา|เมษา|พฤษภา|มิถุนา|กรกฎา|สิงหา|กันยา|ตุลา|พฤศจิกา|ธันวา)?|` +
@@ -179,6 +180,11 @@ function read(s: string, today: string): SaidDay | null {
   // a week: work is due on its Friday, or at its end once Friday is over
   if (/อาทิตย์|สัปดาห์|วีค/.test(s)) {
     const start = plusDays(monday(today), /หน้า/.test(s) ? 7 : 0);
+    // its beginning or its middle is no day in particular
+    if (/ต้น|กลาง/.test(s)) {
+      const day = plusDays(start, /ต้น/.test(s) ? 1 : 2);
+      return { day: day >= today ? day : plusDays(day, 7), rough: true };
+    }
     const friday = plusDays(start, 4);
     return { day: friday >= today ? friday : plusDays(start, 6) };
   }

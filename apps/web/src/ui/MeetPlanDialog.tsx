@@ -428,6 +428,8 @@ function Row(props: {
                       : WHY[w],
                 )
                 .join(' · ')}
+              {/* the break comes after both spaces, so a link on a line of its own starts at the edge */}
+              {'\u00a0 '}
               {item.like && (
                 <button type="button" onClick={() => props.onEdit({ card: item.like!.card })}>
                   ใช้การ์ด “{item.like.title}”

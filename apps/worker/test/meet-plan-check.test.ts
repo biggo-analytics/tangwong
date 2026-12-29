@@ -213,6 +213,9 @@ describe('one proposal against its words', () => {
     const two = due('เดี๋ยวผมสั่งหมึกพิมพ์วันพุธไม่ก็วันศุกร์', 'กลางอาทิตย์');
     expect(two).toMatchObject({ said: 'กลางอาทิตย์', why: ['due'] });
     expect(two!.due).toBeUndefined();
+    // the middle of a week is no day in particular: a fair guess, and a person looks at it
+    expect(due('เดี๋ยวผมสั่งหมึกพิมพ์ให้กลางอาทิตย์หน้า', 'กลางอาทิตย์หน้า')).toMatchObject({ due: '2027-01-06', why: ['due'] });
+    expect(due('เดี๋ยวผมสั่งหมึกพิมพ์ให้ช่วงกลางอาทิตย์หน้า', 'กลางสัปดาห์หน้า')).toMatchObject({ due: '2027-01-06', why: ['due'] });
     // the day it starts is not the day it is due
     const start = due('เดี๋ยวผมสั่งหมึกพิมพ์จะเริ่มหาร้านพรุ่งนี้', 'พรุ่งนี้');
     expect([start!.due, start!.why]).toEqual([undefined, []]);
@@ -349,6 +352,8 @@ it.each([
   ['2027-01-20', 'สามโมงเย็นวันนี้', '2027-01-20'],
   ['2027-01-20', 'เร็วๆนี้', null],
   ['2027-01-20', 'วันที่ 45', null],
+  ['2027-01-20', 'กลางอาทิตย์หน้า', '2027-01-27'],
+  ['2027-01-21', 'ต้นสัปดาห์หน้า', '2027-01-26'],
   // no such day in the calendar
   ['2027-01-20', 'วันที่ 30 กุมภา', null],
   ['2027-01-20', '31/4', null],
