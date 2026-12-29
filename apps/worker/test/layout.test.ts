@@ -1,5 +1,5 @@
 import { env, runInDurableObject } from 'cloudflare:test';
-import { LEGACY_BY, type PeerInfo, type SpaceServerMsg } from '@tangwong/protocol';
+import { LEGACY_BY, type PeerInfo, type SpaceServerMsg, STYLE_MAX } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { canHear, type SpaceDO } from '../src/space-do';
 import {
@@ -413,4 +413,18 @@ it('a house from before interior walls gets the table by migration and keeps wha
   const w = await cb.next('layout', (m) => m.did === 'wall');
   expect(w.layout.rooms).toHaveLength(1);
   expect(w.layout.walls).toHaveLength(1);
+});
+
+it('keeps a floor or wall style past the old limit of 31, and refuses one past the limit', async () => {
+  const { ca, cb } = await twoInHouse();
+  ca.send({ t: 'land.add', x: 59, y: 0, w: 30, h: 20 });
+  await cb.next('layout');
+  ca.send({ t: 'room.add', x: 60, y: 1, w: 8, h: 8, floor: 40, wall: 33 });
+  const made = await cb.next('layout', (m) => m.did === 'room');
+  expect(made.layout.rooms[0]).toMatchObject({ floor: 40, wall: 33 });
+  ca.send({ t: 'room.edit', id: 1, x: 60, y: 1, w: 8, h: 8, floor: STYLE_MAX, wall: STYLE_MAX });
+  const edited = await cb.next('layout', (m) => m.layout.rooms[0]?.floor === STYLE_MAX);
+  expect(edited.layout.rooms[0]?.wall).toBe(STYLE_MAX);
+  ca.send({ t: 'room.add', x: 70, y: 1, w: 8, h: 8, floor: STYLE_MAX + 1 });
+  expect((await ca.next('error')).code).toBe('bad_message');
 });
