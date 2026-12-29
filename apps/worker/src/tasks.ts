@@ -1,4 +1,5 @@
 import {
+  isTkDay,
   type MeetLink,
   type MeetTarget,
   type SpaceClientMsg,
@@ -37,6 +38,7 @@ import {
   type TkNotice,
   type TkNoticeKind,
   type TkRole,
+  type TkRule,
   type TkStage,
 } from '@tangwong/protocol';
 import { dueAt, reminderMinutes, TK_KIT_INFO } from '@tangwong/protocol/task-logic';
@@ -258,14 +260,8 @@ export class TaskBoards {
       .exec<{ board: number }>('SELECT board FROM tk_members WHERE uid = ?', uid)
       .toArray()
       .map((r) => r.board);
-    const cards = this.sql
-      .exec<{ card: number }>(
-        `SELECT card FROM tk_card_members WHERE uid = ?1 UNION SELECT card FROM tk_items WHERE who = ?1
-         UNION SELECT card FROM tk_watch WHERE uid = ?1 UNION SELECT card FROM tk_votes WHERE uid = ?1`,
-        uid,
-      )
-      .toArray()
-      .map((r) => r.card);
+    const cards = this.cardsWith(uid);
+    const rules = new Map(boards.map((b) => [b, rulesOf(this, b)]));
     const touched = new Set<number>(boards);
     this.h.tx(() => {
       for (const board of boards) this.dropMember(board, uid);
@@ -303,12 +299,8 @@ export class TaskBoards {
     // the screens still showing what is gone
     for (const board of touched) {
       if (!this.board(board)) continue;
-      this.tell(board, { v: 1, t: 'tk.members', board, members: this.members(board) });
-      const ids = cards.filter(
-        (id) => this.sql.exec('SELECT 1 FROM tk_cards WHERE id = ? AND board = ?', id, board).toArray().length,
-      );
-      for (const card of this.faces(ids)) this.tell(board, { v: 1, t: 'tk.card', card });
-      for (const id of ids) this.tellDetail(id);
+      const there = cards.filter((id) => this.cardBoard(id) === board);
+      this.tellWithout(board, there, rules.get(board) ?? []);
     }
     // boards that went with their last member may have held the last of what this person wrote
     this.pruneFormer();
@@ -984,10 +976,17 @@ export class TaskBoards {
    */
   act(board: number, actor: string, change: (o: Batch) => void): Batch {
     const o = newBatch(board, actor);
-    this.h.tx(() => {
-      change(o);
-      runRules(this, o);
-    });
+    const had = this.pendingNotices.length;
+    try {
+      this.h.tx(() => {
+        change(o);
+        runRules(this, o);
+      });
+    } catch (e) {
+      // rolled back: nobody hears of it
+      this.pendingNotices.length = had;
+      throw e;
+    }
     this.publish(o);
     return o;
   }
@@ -1248,6 +1247,7 @@ export class TaskBoards {
 
   /** Tell people about what is due soon or late, once per card or item and due value, and run the rules of the clock. */
   scanDue() {
+    this.pendingNotices.length = 0;
     this.pruneFormer();
     const ran = this.h.tx(() => {
       const ran = timedRules(this, true).ran;
@@ -1377,6 +1377,8 @@ export class TaskBoards {
   // ── the handlers ────────────────────────────────────────────────────────────────────────────────────────────
 
   handle(ws: WebSocket, uid: string, m: Msg) {
+    // left by a change that failed half way: it was rolled back, so nobody hears of it
+    this.pendingNotices.length = 0;
     if (!this.h.isMember(uid)) return this.err(ws, 'tk_not_allowed');
     switch (m.t) {
       case 'tk.boards':
@@ -1719,6 +1721,8 @@ export class TaskBoards {
   /** `uid` goes from the board (alone, or removed by an admin). The board goes when nobody is left. */
   leaveBoard(board: number, uid: string, by = uid) {
     const open = this.h.peers().filter((p) => p.uid === uid && p.tkb.includes(board));
+    const cards = this.cardsWith(uid, board);
+    const rules = rulesOf(this, board);
     const empty = this.h.tx(() => {
       this.dropMember(board, uid);
       this.log(board, null, by, by === uid ? 'member.leave' : 'member.remove', by === uid ? {} : { uid });
@@ -1737,9 +1741,36 @@ export class TaskBoards {
       if (b.vis === 'members') for (const p of open) this.dropOpen(p, board);
       for (const p of open)
         if (b.vis === 'members') this.h.send(p.ws, { v: 1, t: 'tk.gone', kind: 'board', id: board });
-      this.tell(board, { v: 1, t: 'tk.members', board, members: this.members(board) });
+      this.tellWithout(board, cards, rules);
     }
     this.refreshLists();
+  }
+
+  /** The cards that show a person: on the card, on an item of it, watching it or with their vote. */
+  cardsWith(uid: string, board?: number): number[] {
+    const on = board === undefined ? '' : ' AND card IN (SELECT id FROM tk_cards WHERE board = ?2)';
+    return this.sql
+      .exec<{ card: number }>(
+        `SELECT card FROM tk_card_members WHERE uid = ?1${on} UNION SELECT card FROM tk_items WHERE who = ?1${on}
+         UNION SELECT card FROM tk_watch WHERE uid = ?1${on} UNION SELECT card FROM tk_votes WHERE uid = ?1${on}`,
+        uid,
+        ...(board === undefined ? [] : [board]),
+      )
+      .toArray()
+      .map((r) => r.card);
+  }
+
+  /** The screens that still show somebody who left the board: its people, their cards and, as they were, its rules. */
+  tellWithout(board: number, cards: number[], rules: TkRule[]) {
+    this.tell(board, { v: 1, t: 'tk.members', board, members: this.members(board) });
+    for (const card of this.faces(cards)) if (!card.arch) this.tell(board, { v: 1, t: 'tk.card', card });
+    for (const id of cards) this.tellDetail(id);
+    const left = new Map(rulesOf(this, board).map((r) => [r.id, r]));
+    for (const { id, acts } of rules) {
+      const rule = left.get(id);
+      if (!rule) this.tell(board, { v: 1, t: 'tk.rule.gone', board, id });
+      else if (rule.acts.length < acts.length) this.tell(board, { v: 1, t: 'tk.rule', rule });
+    }
   }
 
   /** The person's place on the board and on its cards (assignments, watch). The last admin's role passes on. */
@@ -2288,7 +2319,9 @@ export class TaskBoards {
     )
       return this.err(ws, 'tk_limit');
     const pos = this.place('tk_lists', 'board', to.id, undefined);
+    const newest = this.count('SELECT COALESCE(MAX(id), 0) AS n FROM tk_labels');
     this.tell(from.id, { v: 1, t: 'tk.gone', kind: 'list', id: row.id, board: from.id });
+    for (const { id } of cards) this.tell(from.id, { v: 1, t: 'tk.gone', kind: 'card', id, board: from.id });
     const o = newBatch(to.id, uid);
     this.h.tx(() => {
       this.sql.exec('UPDATE tk_lists SET board = ?, pos = ? WHERE id = ?', to.id, pos, row.id);
@@ -2310,8 +2343,12 @@ export class TaskBoards {
     });
     o.lists = true;
     o.wake = true;
-    // the column before its cards, so that a screen has somewhere to put them
+    // the column and the labels that came with it before the cards, so that a screen has somewhere to put them
     this.sendList(row.id, to.id, pos.length > POS_REBALANCE);
+    const made = this.sql
+      .exec<{ id: number }>('SELECT id FROM tk_labels WHERE board = ? AND id > ? ORDER BY id', to.id, newest)
+      .toArray();
+    for (const l of made) this.sendLabel(l.id);
     this.publish(o);
   }
 
@@ -2392,7 +2429,7 @@ export class TaskBoards {
         (f.type === 'text' && typeof val === 'string') ||
         (f.type === 'number' && typeof val === 'number' && Number.isFinite(val)) ||
         (f.type === 'check' && typeof val === 'boolean') ||
-        (f.type === 'date' && typeof val === 'string' && /^\d{4}-\d\d-\d\d$/.test(val)) ||
+        (f.type === 'date' && typeof val === 'string' && isTkDay(val)) ||
         (f.type === 'drop' && typeof val === 'string' && parse<string[]>(f.opts, []).includes(val));
       if (!ok) return this.err(ws, 'tk_bad_field');
       this.h.tx(() => {
@@ -2494,6 +2531,7 @@ export class TaskBoards {
         if (this.role(b.id, uid) !== 'admin' && c.by !== uid) return this.err(ws, 'tk_not_allowed');
         this.h.tx(() => this.deleteCardRows(c.id));
         this.tell(b.id, { v: 1, t: 'tk.gone', kind: 'card', id: c.id, board: b.id });
+        if (c.sprint) sendSprint(this, c.sprint);
         this.refreshLists();
         this.h.wake();
         return;

@@ -105,6 +105,14 @@ describe('task board messages (ADR 0038)', () => {
     expect(TK_MAX_FIELDS).toBe(50);
   });
 
+  it('takes only days that exist', () => {
+    for (const due of ['', '2030-01-31', '2028-02-29', '2030-12-01'])
+      expect(ok({ t: 'tk.card.edit', id: 1, due }), due).toBe(true);
+    for (const due of ['2030-13-01', '2030-00-10', '2030-02-30', '2030-02-29', '2030-04-31', '2030-01-00', '30-01-01'])
+      expect(ok({ t: 'tk.card.edit', id: 1, due }), due).toBe(false);
+    expect(ok({ t: 'tk.sprint.add', board: 1, start: '2030-02-01', end: '2030-02-31' })).toBe(false);
+  });
+
   it('keeps old message types working beside the new ones', () => {
     expect(ok({ t: 'ch.add', name: 'ห้อง', members: [] })).toBe(true);
   });

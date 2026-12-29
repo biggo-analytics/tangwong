@@ -98,6 +98,13 @@ const put = <T extends { id: number }>(xs: T[], x: T): T[] => {
   return i < 0 ? [...xs, x] : xs.map((y, j) => (j === i ? x : y));
 };
 
+/** The card without the sprint that is gone. */
+const outOf = (c: TkCard, sprint: number): TkCard => {
+  if (c.sprint !== sprint) return c;
+  const { sprint: _, ...rest } = c;
+  return rest;
+};
+
 export class TaskStore {
   readonly boards = signal<TkBoardSummary[] | null>(null);
   readonly projects = signal<TkProject[]>([]);
@@ -126,6 +133,8 @@ export class TaskStore {
   readonly myItems = signal<TkMyItem[] | null>(null);
   /** Checklist items waiting for the card's checklist to exist (one checklist per card in the screen for now). */
   private pendingItems = new Map<number, string[]>();
+  /** What the screen has open. A question asked without a connection is lost, so `reset` goes by this. */
+  private shown: { boards: Set<number>; card: number | null } = { boards: new Set(), card: null };
   private readonly out: TkSend;
 
   constructor(out: TkSend, inbox?: TaskInbox) {
@@ -147,16 +156,19 @@ export class TaskStore {
     this.goto.value = { board, card };
   }
 
-  /** Drop everything (the socket reconnected: ask again for what is on screen). */
+  /** Drop everything and ask again for what is on screen: the socket connected, perhaps after the screen opened. */
   reset() {
-    const ids = Object.keys(this.open.value).map(Number);
-    const card = this.detail.value?.card;
+    const had = Object.entries(this.open.value);
+    const ids = new Set([...had.map(([b]) => Number(b)), ...this.shown.boards]);
+    const archives = had.filter(([, s]) => s.archived).map(([b]) => Number(b));
+    const card = this.shown.card ?? this.detail.value?.card;
     this.wantNew.clear();
     this.pendingItems.clear();
     this.open.value = {};
     this.detail.value = null;
     this.send({ t: 'tk.boards' });
     for (const b of ids) this.send({ t: 'tk.open', board: b });
+    for (const b of archives) this.loadArchive(b);
     if (card) this.send({ t: 'tk.card.open', id: card });
   }
 
@@ -193,7 +205,13 @@ export class TaskStore {
         this.patch(msg.sprint.board, (s) => ({ ...s, sprints: put(s.sprints, msg.sprint) }));
         break;
       case 'tk.sprint.gone':
-        this.patch(msg.board, (s) => ({ ...s, sprints: s.sprints.filter((x) => x.id !== msg.id) }));
+        // its cards go back to being in no sprint
+        this.patch(msg.board, (s) => ({
+          ...s,
+          sprints: s.sprints.filter((x) => x.id !== msg.id),
+          cards: s.cards.map((c) => outOf(c, msg.id)),
+          templates: s.templates.map((c) => outOf(c, msg.id)),
+        }));
         break;
       case 'tk.rule':
         this.patch(msg.rule.board, (s) => ({ ...s, rules: put(s.rules, msg.rule) }));
@@ -249,23 +267,26 @@ export class TaskStore {
         this.patch(this.boardOf(msg), (s) => ({ ...s, members: msg.members }));
         break;
       case 'tk.list':
-        this.patch(msg.list.board, (s) => ({
-          ...s,
-          lists: put(s.lists, msg.list),
-          ...(s.archived && !msg.list.arch
-            ? { archived: { ...s.archived, lists: s.archived.lists.filter((x) => x.id !== msg.list.id) } }
-            : {}),
-        }));
+        // one that somebody renamed while it was being put away stays in the archive
+        this.patch(msg.list.board, (s) => {
+          const l = msg.list;
+          const keep = (xs: TkList[], here: boolean) => (here ? put(xs, l) : xs.filter((x) => x.id !== l.id));
+          return {
+            ...s,
+            lists: keep(s.lists, !l.arch),
+            archived: s.archived && { ...s.archived, lists: keep(s.archived.lists, !!l.arch) },
+          };
+        });
         break;
       case 'tk.card': {
+        // in one of three places: on the board, among the templates or in the archive
         const c = msg.card;
+        const keep = (xs: TkCard[], here: boolean) => (here ? put(xs, c) : xs.filter((x) => x.id !== c.id));
         this.patch(c.board, (s) => ({
-          ...(c.tpl
-            ? { ...s, templates: put(s.templates, c), cards: s.cards.filter((x) => x.id !== c.id) }
-            : { ...s, cards: put(s.cards, c), templates: s.templates.filter((x) => x.id !== c.id) }),
-          ...(s.archived && !c.arch
-            ? { archived: { ...s.archived, cards: s.archived.cards.filter((x) => x.id !== c.id) } }
-            : {}),
+          ...s,
+          cards: keep(s.cards, !c.arch && !c.tpl),
+          templates: keep(s.templates, !c.arch && c.tpl),
+          archived: s.archived && { ...s.archived, cards: keep(s.archived.cards, !!c.arch) },
         }));
         break;
       }
@@ -299,6 +320,7 @@ export class TaskStore {
           links: msg.links ?? [],
           votes: msg.votes ?? [],
         };
+        this.mark(msg.card, msg.watching);
         break;
       }
       case 'tk.file': {
@@ -321,25 +343,42 @@ export class TaskStore {
     return true;
   }
 
+  /** My "watching" mark on a card's face: the server sends it with the board and with an open card only. */
+  private mark(card: number, on: boolean) {
+    for (const [board, s] of Object.entries(this.open.value))
+      if (s.watching.includes(card) !== on && [...s.cards, ...s.templates].some((c) => c.id === card))
+        this.patch(Number(board), (x) => ({
+          ...x,
+          watching: on ? [...x.watching, card] : x.watching.filter((c) => c !== card),
+        }));
+  }
+
   private gone(kind: string, id: number, board?: number) {
     if (kind === 'board') {
+      this.shown.boards.delete(id);
       const { [id]: _, ...rest } = this.open.value;
       this.open.value = rest;
       if (this.boards.value) this.boards.value = this.boards.value.filter((b) => b.id !== id);
       return;
     }
-    const drop = (s: TkBoardState): TkBoardState => ({
-      ...s,
-      lists: kind === 'list' ? s.lists.filter((x) => x.id !== id) : s.lists,
-      cards: kind === 'card' ? s.cards.filter((x) => x.id !== id) : s.cards,
-      templates: kind === 'card' ? s.templates.filter((x) => x.id !== id) : s.templates,
-      labels: kind === 'label' ? s.labels.filter((x) => x.id !== id) : s.labels,
-      fields: kind === 'field' ? s.fields.filter((x) => x.id !== id) : s.fields,
-      archived: s.archived && {
-        lists: kind === 'list' ? s.archived.lists.filter((x) => x.id !== id) : s.archived.lists,
-        cards: kind === 'card' ? s.archived.cards.filter((x) => x.id !== id) : s.archived.cards,
-      },
-    });
+    const drop = (s: TkBoardState): TkBoardState => {
+      // A column that was on the board went to the archive: somebody may have one of its cards open, so they stay (no view
+      // shows them). One that was not on it any more was deleted, with its cards.
+      const deleted = kind === 'list' && !s.lists.some((x) => x.id === id);
+      const stays = (c: TkCard) => !(kind === 'card' && c.id === id) && !(deleted && c.list === id);
+      return {
+        ...s,
+        lists: kind === 'list' ? s.lists.filter((x) => x.id !== id) : s.lists,
+        cards: s.cards.filter(stays),
+        templates: s.templates.filter(stays),
+        labels: kind === 'label' ? s.labels.filter((x) => x.id !== id) : s.labels,
+        fields: kind === 'field' ? s.fields.filter((x) => x.id !== id) : s.fields,
+        archived: s.archived && {
+          lists: kind === 'list' ? s.archived.lists.filter((x) => x.id !== id) : s.archived.lists,
+          cards: s.archived.cards.filter(stays),
+        },
+      };
+    };
     if (board !== undefined) this.patch(board, drop);
     else for (const b of Object.keys(this.open.value)) this.patch(Number(b), drop);
     if (kind === 'card' && this.detail.value?.card === id) this.detail.value = null;
@@ -360,9 +399,11 @@ export class TaskStore {
     this.send({ t: 'tk.boards' });
   }
   openBoard(board: number) {
+    this.shown.boards.add(board);
     this.send({ t: 'tk.open', board });
   }
   closeBoard(board: number) {
+    this.shown.boards.delete(board);
     const { [board]: _, ...rest } = this.open.value;
     this.open.value = rest;
     this.send({ t: 'tk.close', board });
@@ -370,10 +411,17 @@ export class TaskStore {
   loadArchive(board: number) {
     this.send({ t: 'tk.archive', board });
   }
+  /** Follow a card. The server answers only while the card is open, so its face gets the mark here. */
+  watchCard(id: number, on: boolean) {
+    this.send({ t: 'tk.watch', card: id, on });
+    this.mark(id, on);
+  }
   openCard(id: number) {
+    this.shown.card = id;
     this.send({ t: 'tk.card.open', id });
   }
   closeCard() {
+    this.shown.card = null;
     this.detail.value = null;
     this.send({ t: 'tk.card.close' });
   }

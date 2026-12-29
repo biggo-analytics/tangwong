@@ -1,5 +1,28 @@
 [
   {
+    "id": "board-card-link-opens",
+    "day": null,
+    "kind": "fixed",
+    "th": ["ลิงก์การ์ดงานเปิดได้ทุกครั้ง", "เปิดลิงก์ของการ์ด หรือกดแจ้งเตือนจากบอร์ดงาน แล้วการ์ดจะขึ้นมาเลย ไม่ค้างอยู่ที่หน้า “กำลังโหลด” อีก"],
+    "en": [
+      "A card's link opens every time",
+      "Opening the link of a card, or a notice from a task board, shows the card and no longer hangs on “Loading”."
+    ]
+  },
+  {
+    "id": "board-screens-keep-up",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "บอร์ดงานที่เปิดค้างไว้ตามทันทุกการเปลี่ยนแปลง",
+      "เมื่อเพื่อนเก็บหรือลบคอลัมน์ ลบ Sprint เอาคนออกจากบอร์ด หรือย้ายคอลัมน์ไปบอร์ดอื่น ทุกหน้าจอที่เปิดบอร์ดอยู่จะเปลี่ยนตามทันที ไม่ต้องโหลดใหม่"
+    ],
+    "en": [
+      "Open task boards keep up with every change",
+      "When a friend archives or deletes a column, deletes a sprint, takes somebody off the board or moves a column to another board, every open screen follows at once, without a reload."
+    ]
+  },
+  {
     "id": "agile-sprint-boards",
     "day": null,
     "kind": "new",

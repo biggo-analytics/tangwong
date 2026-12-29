@@ -7,7 +7,7 @@ import { Ask, Empty, edits, first, Hues, IconButton, manages, n, Pick, Tool } fr
 
 /* What the cards of a board can carry: its labels and its fields. */
 
-const cardsOf = (b: Board) => [...b.cards, ...b.templates];
+const cardsOf = (b: Board) => [...b.cards, ...b.away, ...b.templates];
 /** A name for who may only read it. */
 const Name = (p: { children: string; sub?: string }) => (
   <span class="tkt-said">

@@ -56,6 +56,30 @@ test('a new board is ready for sprints, and cards move by mouse for everyone', a
   expect(errors).toEqual([]);
 });
 
+test('a link to a card opens it on a fresh page, every time', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านลิงก์การ์ด');
+  await openTasks(a);
+  await newBoard(a, 'งานด่วน', 'แพรว');
+  await addCards(column(a, 'รอทำ'), 'โทรหาลูกค้า');
+  await titles(column(a, 'รอทำ')).first().click();
+  await a.evaluate(() => {
+    navigator.clipboard.writeText = async (text) => void document.body.setAttribute('data-copied', text);
+  });
+  await a.locator('.tk-card').getByRole('button', { name: 'เมนูการ์ด' }).click();
+  await a.getByRole('menuitem', { name: 'แชร์ลิงก์' }).click();
+  await expect(a.locator('body')).toHaveAttribute('data-copied', /\?task=\d+\.\d+$/);
+  const link = (await a.locator('body').getAttribute('data-copied'))!;
+  // the first page still has to fetch the boards' code; on the next ones the boards are there before the house answers
+  for (let i = 0; i < 3; i++) {
+    await b.goto(link);
+    await expect(b.locator('.tk-card h3')).toHaveText('โทรหาลูกค้า');
+  }
+  await b.keyboard.press('Escape');
+  await expect(titles(column(b, 'รอทำ'))).toHaveText(['โทรหาลูกค้า']);
+  expect(errors).toEqual([]);
+});
+
 test('a card changes from the quick menu and the keyboard, and what was archived comes back', async ({ browser }) => {
   const errors: string[] = [];
   const { a } = await twoInHouse(browser, errors, 'บ้านปุ่มลัด');

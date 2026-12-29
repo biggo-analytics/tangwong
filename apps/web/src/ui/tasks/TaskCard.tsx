@@ -322,11 +322,7 @@ function CardMenu({ b, k, close }: { b: Board; k: Card; close: () => void }) {
         );
         return (
           <>
-            <MenuItem
-              icon={<Icon name="eye" />}
-              on={!!k.watch}
-              onPick={() => tk().send({ t: 'tk.watch', card: n(k.id), on: !k.watch })}
-            >
+            <MenuItem icon={<Icon name="eye" />} on={!!k.watch} onPick={() => tk().watchCard(n(k.id), !k.watch)}>
               ติดตามการ์ดนี้
             </MenuItem>
             {row('link', 'แชร์ลิงก์', () => copyLink(b, k))}
@@ -417,7 +413,7 @@ export function TaskCard({ b, k }: { b: Board; k: Card }) {
             <div class="tk-where">
               {k.tpl ? (
                 <>
-                  <Icon name="cards" /> เทมเพลตการ์ด ใช้สร้างการ์ดใหม่ที่ท้ายคอลัมน์
+                  <Icon name="cards" /> <span class="tk-istpl">เทมเพลตการ์ด ใช้สร้างการ์ดใหม่ที่ท้ายคอลัมน์</span>
                 </>
               ) : (
                 <>

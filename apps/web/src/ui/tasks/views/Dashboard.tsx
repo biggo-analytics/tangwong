@@ -12,6 +12,7 @@ import {
   type Filter,
   filterCount,
   fmt,
+  inSprint,
   memberIds,
   nameOf,
   sprintNow,
@@ -473,7 +474,7 @@ function SprintBox({ b, now }: { b: Board; now: string }) {
         )}
       </section>
     );
-  const cards = b.cards.filter((k) => k.sprint === s.id);
+  const cards = inSprint(b, s.id);
   const done = cards.filter((k) => k.done).length + (s.past?.length ?? 0);
   const all = cards.length + (s.past?.length ?? 0);
   const on = s.state === 'on';
