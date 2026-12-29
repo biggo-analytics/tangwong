@@ -62,6 +62,7 @@ import {
   canDelegateRole,
   canGrant,
   checkLand,
+  cleanBag,
   DECOR_UNDO_MS,
   DEFAULT_LOOK,
   DESK_MAX_ITEMS,
@@ -3725,7 +3726,7 @@ export class SpaceDO extends DurableObject<Env> {
     const raw = this.kv(`fbag:${uid}`);
     if (!raw) return freshBag();
     try {
-      return (JSON.parse(raw) as { bag: FightBag }).bag;
+      return cleanBag((JSON.parse(raw) as { bag: FightBag }).bag);
     } catch {
       return freshBag();
     }

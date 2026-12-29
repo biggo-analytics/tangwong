@@ -4,6 +4,7 @@ import {
   bagBuy,
   bagEquip,
   bagUse,
+  cleanBag,
   FIGHT_ITEM_IDS,
   FIGHT_ITEMS,
   fightPrice,
@@ -12,6 +13,7 @@ import {
   fromFront,
   heldItem,
   hitDamage,
+  isFightItem,
   SpaceClientSchema,
   selectSlot,
 } from '../src/index';
@@ -127,5 +129,15 @@ describe('the new messages', () => {
     expect(ok({ t: 'fight.block', on: true })).toBe(true);
     expect(ok({ t: 'fight.hit' })).toBe(true);
     expect(ok({ t: 'fight.hit', target: 5 })).toBe(false);
+  });
+
+  it('cleanBag drops what the table no longer knows', () => {
+    const bag = cleanBag({
+      sel: 1,
+      slots: ['boom' as never, 'bat'],
+      left: { boom: 5, bat: 3, constructor: 9 } as never,
+    });
+    expect(bag).toEqual({ sel: 0, slots: [null, 'bat'], left: { bat: 3 } });
+    expect(isFightItem('constructor')).toBe(false);
   });
 });

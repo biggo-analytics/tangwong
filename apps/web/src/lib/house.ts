@@ -8,6 +8,7 @@ import {
   CLOSE_BUSY,
   CLOSE_DISPLACED,
   CO_OWNER_ROLE_ID,
+  cleanBag,
   type Decor,
   type Desk,
   type DeskNote,
@@ -40,6 +41,7 @@ import {
   initialLife,
   initialOffice,
   initialSocial,
+  isFightItem,
   isMeetRoomZone,
   type Layout,
   type LoanNotice,
@@ -157,7 +159,7 @@ export interface FightExtra {
 export const fightExtraOf = (v: FightView | undefined, now: number): FightExtra | undefined =>
   v
     ? {
-        ...(v.item ? { item: v.item } : {}),
+        ...(isFightItem(v.item) ? { item: v.item } : {}),
         guardUntil: v.guard ? now + v.guard : 0,
         restUntil: v.rest ? now + v.rest : 0,
         ...(v.hat ? { hat: true } : {}),
@@ -1810,7 +1812,7 @@ export class HouseSession {
         this.onFightSwing?.(m.from, m.item);
         return;
       case 'fight.bag':
-        this.fightBag.value = m.bag;
+        this.fightBag.value = cleanBag(m.bag);
         if (m.chips !== undefined) this.fightChips.value = m.chips;
         this.fightBuyError.value = m.error ?? null;
         return;

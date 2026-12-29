@@ -177,7 +177,7 @@ export const FIGHT_BOOST_MS = 10_000;
 export const FIGHT_BOOST_X = 1.5;
 
 export const FIGHT_ITEM_IDS = Object.keys(FIGHT_ITEMS) as FightItemId[];
-export const isFightItem = (id: unknown): id is FightItemId => typeof id === 'string' && id in FIGHT_ITEMS;
+export const isFightItem = (id: unknown): id is FightItemId => typeof id === 'string' && Object.hasOwn(FIGHT_ITEMS, id);
 /** Helmet and shield: they are worn at once and do not take a slot. */
 export const isWorn = (id: FightItemId): boolean => FIGHT_ITEMS[id].kind === 'worn';
 
@@ -202,6 +202,17 @@ export interface FightBag {
 }
 
 export const freshBag = (): FightBag => ({ sel: 0, slots: [null, null], left: {} });
+
+/** A bag with every thing the table does not know (a thing taken out of the shop since it was saved) left out. */
+export function cleanBag(bag: FightBag): FightBag {
+  const known = (id: unknown): id is FightItemId => isFightItem(id) && id !== 'hand';
+  const left: FightBag['left'] = {};
+  for (const [k, v] of Object.entries(bag.left ?? {})) if (known(k) && typeof v === 'number') left[k] = v;
+  const slots = (bag.slots ?? []).slice(0, 2).map((id) => (known(id) && (left[id] ?? 0) > 0 ? id : null));
+  const pair: FightBag['slots'] = [slots[0] ?? null, slots[1] ?? null];
+  const sel = bag.sel === 1 || bag.sel === 2 ? (pair[bag.sel - 1] ? bag.sel : 0) : 0;
+  return { sel, slots: pair, left };
+}
 
 /** What is in the hand: the selected slot, or bare hands when it is empty. */
 export function heldItem(bag: FightBag): FightItemId {

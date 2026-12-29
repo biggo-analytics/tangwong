@@ -31,6 +31,7 @@ import {
   hasWing,
   heldItem,
   isDeskItem,
+  isFightItem,
   isMeetRoomZone,
   isOfficeChair,
   isPrivateZone,
@@ -1045,7 +1046,7 @@ export class World {
     };
     c.house.onThrow = (from, to, item) => this.launch(item, from, to === c.house.sid.value ? 0 : to);
     c.house.onFightHit = (from, to, item, dmg) => this.fightJolt(from, to, dmg, item);
-    c.house.onFightSwing = (from, item) => this.fightSwing(from, item as FightItemId);
+    c.house.onFightSwing = (from, item) => this.fightSwing(from, isFightItem(item) ? item : 'hand');
     // anything the house says may change the picture (someone walks, sits, talks): an idle loop looks at once
     c.house.onTraffic = () => this.wake();
   }
