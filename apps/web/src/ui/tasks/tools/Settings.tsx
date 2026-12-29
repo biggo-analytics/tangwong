@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { Icon } from '../../common';
 import { type Board, canAdmin, canEdit, isMember, ME, projects, tk, useRev } from '../data';
 import { type Dialog, SavedText, SwitchRow, say, ui } from '../parts';
-import { Ask, close, focus, go, Hues, Named, n, Part, Pick, Seg, Switches, Tool } from './kit';
+import { Ask, appear, close, go, Hues, Named, n, Part, Pick, Seg, Switches, Tool } from './kit';
 
 /** The other windows of the board, from its settings. */
 const Doors = ({ b }: { b: Board }) => {
@@ -163,6 +163,7 @@ export function Settings({ b }: { b: Board }) {
         {copy ? (
           <form
             class="tkt-box"
+            ref={appear}
             onSubmit={(e) => {
               e.preventDefault();
               if (!copy.name.trim()) return;
@@ -176,7 +177,6 @@ export function Settings({ b }: { b: Board }) {
                 class="tk-in"
                 maxLength={TK_NAME_MAX}
                 value={copy.name}
-                ref={focus}
                 onInput={(e) => setCopy({ ...copy, name: e.currentTarget.value })}
               />
             </Named>

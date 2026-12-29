@@ -173,6 +173,9 @@
 .tkt-rows > li.off .tkt-said {
   opacity: 0.62;
 }
+.tkt-rows + .tk-row {
+  margin-top: 8px;
+}
 .tkt-rows.idea > li {
   background: color-mix(in srgb, var(--card) 55%, var(--bg));
 }
@@ -696,6 +699,10 @@ button.tkt-dot:not(:disabled) {
     flex-basis: 120px;
   }
   .tkt-line > textarea.tk-in:not(.tkt-num) {
+    flex-basis: 100%;
+  }
+  /* the two answers stay side by side, under the question */
+  .tkt-ask > span {
     flex-basis: 100%;
   }
   /* what a board's button does needs the whole width: the button goes under it */

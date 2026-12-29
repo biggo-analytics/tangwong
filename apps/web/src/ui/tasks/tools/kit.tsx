@@ -156,14 +156,17 @@ export const Switches = (p: { label: string; children: ComponentChildren }) => (
   </fieldset>
 );
 
-/** As a `ref`: what appears has the focus. */
-export const focus = (el: HTMLElement | null) => el?.focus();
+/** As a `ref`: what has just appeared is in sight as a whole, and its first control has the focus. */
+export const appear = (el: HTMLElement | null) => {
+  el?.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true });
+  el?.scrollIntoView({ block: 'nearest' });
+};
 
 /** The question before something that cannot be taken back; it has the focus, on the way out. */
 export const Ask = (p: { text: ComponentChildren; yes: string; onYes: () => void; onNo: () => void }) => (
-  <div class="tk-confirm tkt-ask" role="alertdialog" aria-label={p.yes}>
+  <div class="tk-confirm tkt-ask" role="alertdialog" aria-label={p.yes} ref={appear}>
     <span>{p.text}</span>
-    <button type="button" class="btn sm" ref={focus} onClick={p.onNo}>
+    <button type="button" class="btn sm" onClick={p.onNo}>
       ยกเลิก
     </button>
     <button type="button" class="btn sm danger" onClick={p.onYes}>
