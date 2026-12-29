@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Icon, Modal } from '../../common';
 import { type Board, COLORS, canAdmin, canEdit } from '../data';
 import { type Dialog, ui } from '../parts';
@@ -23,46 +23,52 @@ export function go(d: Dialog) {
 
 const buttons = (row: Element) => [...row.querySelectorAll<HTMLButtonElement>('button:enabled')];
 /**
- * A pressed button can go away with its row, its menu or its question. The focus stays in the list then, on the same
- * button of the row that is at that place now, and else in the window: never on the page behind it.
+ * A pressed button can go away with its menu, its question or its row. The focus stays near then: on the button of the
+ * menu, or on the same button of the row that is at that place now, and else in the window; never on the page behind.
  */
 function useKeepFocus() {
   const box = useRef<HTMLDivElement>(null);
-  const was = useRef<{ el: Element; list: Element | null; row: number; at: number } | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = box.current!;
+    let was: { el: Element; menu: Element | null; list: Element | null; row: number; at: number } | null = null;
     const note = (e: Event) => {
       const at = e.target as HTMLButtonElement;
       const row = at.closest('li');
       const list = row?.parentElement ?? null;
-      const passing = at.closest('.tk-pmenu, [role="alertdialog"]');
-      was.current = {
+      const menu = at.closest('.tk-pmenu')?.parentElement ?? null;
+      was = {
         el: at,
+        menu,
         list,
         row: list ? [...list.children].indexOf(row!) : 0,
-        at: row && !passing ? buttons(row).indexOf(at) : 99,
+        // a menu and a question belong to the last button of their row
+        at: row && !menu && !at.closest('[role="alertdialog"]') ? buttons(row).indexOf(at) : 99,
       };
     };
     // whoever leaves by themselves (a phone's keyboard that is put away) is not called back
     const left = () =>
       setTimeout(() => {
-        if (was.current?.el.isConnected && !el.contains(document.activeElement)) was.current = null;
+        if (was?.el.isConnected && !el.contains(document.activeElement)) was = null;
       });
+    const gone = new MutationObserver(() => {
+      if (!was || was.el.isConnected || document.activeElement !== document.body) return;
+      const rows = was.list?.isConnected ? [...was.list.children].slice(0, was.row + 1).reverse() : [];
+      const near = rows.map(buttons).find((x) => x.length);
+      const next =
+        (was.menu?.isConnected && was.menu.querySelector<HTMLElement>('button:enabled')) ||
+        near?.[Math.min(was.at, near.length - 1)] ||
+        el.closest<HTMLElement>('.modal');
+      next?.focus({ preventScroll: true });
+    });
     el.addEventListener('focusin', note);
     el.addEventListener('focusout', left);
+    gone.observe(el, { childList: true, subtree: true });
     return () => {
       el.removeEventListener('focusin', note);
       el.removeEventListener('focusout', left);
+      gone.disconnect();
     };
   }, []);
-  useLayoutEffect(() => {
-    const w = was.current;
-    if (!w || w.el.isConnected || document.activeElement !== document.body) return;
-    const rows = w.list?.isConnected ? [...w.list.children].slice(0, w.row + 1).reverse() : [];
-    const near = rows.map(buttons).find((x) => x.length);
-    const next = near?.[Math.min(w.at, near.length - 1)] ?? box.current?.closest<HTMLElement>('.modal');
-    next?.focus({ preventScroll: true });
-  });
   return box;
 }
 
@@ -150,11 +156,17 @@ export const Switches = (p: { label: string; children: ComponentChildren }) => (
   </fieldset>
 );
 
+/** As a `ref`: what has just appeared is in sight as a whole, and its first control has the focus. */
+export const appear = (el: HTMLElement | null) => {
+  el?.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true });
+  el?.scrollIntoView({ block: 'nearest' });
+};
+
 /** The question before something that cannot be taken back; it has the focus, on the way out. */
 export const Ask = (p: { text: ComponentChildren; yes: string; onYes: () => void; onNo: () => void }) => (
-  <div class="tk-confirm tkt-ask" role="alertdialog" aria-label={p.yes}>
+  <div class="tk-confirm tkt-ask" role="alertdialog" aria-label={p.yes} ref={appear}>
     <span>{p.text}</span>
-    <button type="button" class="btn sm" ref={focus} onClick={p.onNo}>
+    <button type="button" class="btn sm" onClick={p.onNo}>
       ยกเลิก
     </button>
     <button type="button" class="btn sm danger" onClick={p.onYes}>
@@ -162,8 +174,6 @@ export const Ask = (p: { text: ComponentChildren; yes: string; onYes: () => void
     </button>
   </div>
 );
-const focus = (el: HTMLElement | null) => el?.focus();
-
 /** An icon that is a button. */
 export const IconButton = (p: {
   icon: string;

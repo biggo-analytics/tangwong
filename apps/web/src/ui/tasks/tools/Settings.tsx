@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { Icon } from '../../common';
 import { type Board, canAdmin, canEdit, isMember, ME, projects, tk, useRev } from '../data';
 import { type Dialog, SavedText, SwitchRow, say, ui } from '../parts';
-import { Ask, close, go, Hues, Named, n, Part, Pick, Seg, Switches, Tool } from './kit';
+import { Ask, appear, close, go, Hues, Named, n, Part, Pick, Seg, Switches, Tool } from './kit';
 
 /** The other windows of the board, from its settings. */
 const Doors = ({ b }: { b: Board }) => {
@@ -45,7 +45,16 @@ export function Settings({ b }: { b: Board }) {
 
   if (b.closed)
     return (
-      <Tool title="บอร์ดนี้ปิดอยู่" sub={b.name} icon="lock">
+      <Tool
+        title="บอร์ดนี้ปิดอยู่"
+        sub={b.name}
+        icon="lock"
+        foot={
+          <button type="button" class="btn" onClick={close}>
+            เสร็จ
+          </button>
+        }
+      >
         <p class="tk-hint">ไม่มีใครแก้อะไรได้จนกว่าจะเปิดอีกครั้ง การ์ดและประวัติยังอยู่ครบ คำสั่งอัตโนมัติและการเตือนหยุดไว้</p>
         <Doors b={b} />
         {admin &&
@@ -154,6 +163,7 @@ export function Settings({ b }: { b: Board }) {
         {copy ? (
           <form
             class="tkt-box"
+            ref={appear}
             onSubmit={(e) => {
               e.preventDefault();
               if (!copy.name.trim()) return;
@@ -167,9 +177,6 @@ export function Settings({ b }: { b: Board }) {
                 class="tk-in"
                 maxLength={TK_NAME_MAX}
                 value={copy.name}
-                ref={(el) => {
-                  if (el && document.activeElement?.tagName !== 'INPUT') el.focus();
-                }}
                 onInput={(e) => setCopy({ ...copy, name: e.currentTarget.value })}
               />
             </Named>
