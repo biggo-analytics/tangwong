@@ -5638,6 +5638,12 @@ export class SpaceDO extends DurableObject<Env> {
     return to.length;
   }
 
+  /** The bank moved these people's chips: their open pages ask for the balance now (they poll it only as a check). */
+  async chipsChanged(uids: string[]): Promise<void> {
+    const text = JSON.stringify({ v: 1, t: 'chips' } satisfies SpaceServerMsg);
+    for (const uid of uids) for (const ws of this.sockets(uid)) this.sendRaw(ws, text);
+  }
+
   /** Ids of private-chat files whose messages are gone but whose bytes are not yet deleted from FileDO. */
   private pendingPurge(): string[] {
     const raw = this.kv('dmpurge');
@@ -8640,6 +8646,8 @@ export class SpaceDO extends DurableObject<Env> {
       ...(calls.missed.length ? { calls: calls.missed } : {}),
       ...(speechAvailable(this.env) ? { speech: true as const } : {}),
       ...(monitoring(this.env) ? { quality: true as const, net: true as const } : {}),
+      // (the bank finds this house by the same kind of name: without one it cannot tell)
+      ...(this.ctx.id.name ? { chips: true as const } : {}),
       ...(peer.bin ? { bin: true as const } : {}),
       ...(peer.dnd ? { dnd: peer.dnd } : {}),
       ...(peer.fon ? { fighter: fighterOf(peer, joinedAt) } : {}),

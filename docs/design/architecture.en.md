@@ -464,5 +464,6 @@ The Worker erases their data in `SpaceDO`, their files in `FileDO`, their league
 - **Check inbound messages**. The host enforces size and rate limits. Valibot checks JSON and decoded table messages. The [binary codecs](../../apps/worker/src/wire.ts) enforce the house frame formats.
 - **Identity comes only from the Worker**: a DO uses the uid from the headers the Worker set, never an id inside a message.
 - **Every chip movement is a double-entry ledger entry** with an idempotency key, and chips have no monetary value. See [ADR 0004](../adr/0004-chip-escrow.md).
+- **A page asks for its chips when they change**: after a ledger entry, `BankDO` tells the house which people it moved chips for, and `SpaceDO` sends their open pages a `chips` message without the amount. A visible page still asks every 5 minutes in case a message was lost, and every 30 seconds while the house WebSocket is down or the server is an older one.
 - **The client keeps logic apart from UI**: `lib/` and `world/` are covered by unit tests (with a fake WebSocket), `ui/` by Playwright.
 - **Deploys are safe**: older data in a DO must stay readable (the `SpaceDO` migrations are append-only), and an old client left open must not break when the server sends a new message.

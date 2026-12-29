@@ -89,6 +89,8 @@ const LOAN_COLUMNS: [string, string][] = [
  */
 export class BankDO extends DurableObject<Env> {
   private sql: SqlStorage;
+  /** Whose balance changed since the house was last told. */
+  private moved = new Set<string>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -174,7 +176,30 @@ export class BankDO extends DurableObject<Env> {
     if (seen) return JSON.parse(seen.result) as PostResult;
     const now = Date.now();
     for (const l of legs) this.ensure(l.account, now);
-    return this.apply(key, kind, memo, legs);
+    const result = this.apply(key, kind, memo, legs);
+    if (result.ok) this.tellHouse(legs);
+    return result;
+  }
+
+  /**
+   * Tell the house whose chips changed, so that their open pages ask for the balance instead of polling it. It leaves
+   * after the transaction, and nobody waits for it: a page that missed it still checks every few minutes.
+   */
+  private tellHouse(legs: Leg[]) {
+    const house = this.ctx.id.name;
+    if (!house) return;
+    const waiting = this.moved.size > 0;
+    for (const { account } of legs) if (kindOf(account) === 'user') this.moved.add(account);
+    if (waiting || !this.moved.size) return;
+    this.ctx.waitUntil(
+      Promise.resolve()
+        .then(() => {
+          const uids = [...this.moved];
+          this.moved.clear();
+          return this.env.SPACE.get(this.env.SPACE.idFromName(house)).chipsChanged(uids);
+        })
+        .catch(() => undefined),
+    );
   }
 
   async open(account: string): Promise<number> {

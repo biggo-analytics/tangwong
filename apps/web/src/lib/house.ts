@@ -120,6 +120,7 @@ import {
 } from './notices';
 import { eraseKept, eraseKeptAlong, forgetKept, type KeptInk, keepSharers, keepStroke } from './pen-kept';
 import { ChatDrafts } from './pending';
+import { pollNow, tellPolls } from './poll';
 import { sendQuality } from './quality';
 import { toast } from './store';
 import { TaskInbox } from './task-inbox';
@@ -805,6 +806,7 @@ export class HouseSession {
       this.onSfu?.({ v: 1, t: 'sfu.room', room: null });
       if (this.pinger !== null) clearInterval(this.pinger);
       this.pinger = null;
+      tellPolls(false);
       for (const answer of this.asks.values()) answer(null);
       this.asks.clear();
       for (const answer of this.aroundWaiters.values()) answer(false);
@@ -1434,6 +1436,7 @@ export class HouseSession {
         trackEvent('house_enter');
         this.quality = !!m.quality;
         this.net = !!m.net;
+        tellPolls(!!m.chips);
         if (this.quality)
           sendQuality({
             kind: 'ready',
@@ -2288,6 +2291,9 @@ export class HouseSession {
         this.onLoan?.(n);
         return;
       }
+      case 'chips':
+        pollNow();
+        return;
       case 'error':
         this.lastError.value = m.code;
         if (m.code.startsWith('lv_')) this.lvError.value = { code: m.code, n: Date.now() };

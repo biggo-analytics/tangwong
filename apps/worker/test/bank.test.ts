@@ -1,6 +1,8 @@
 import { env, runInDurableObject } from 'cloudflare:test';
+import type { SpaceServerMsg } from '@tangwong/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import { type BankDO, DAILY_SALARY, kindOf, START_GRANT } from '../src/bank-do';
+import { api, connect, inviteAndJoin, newHouse, signup, waitFor } from './helpers';
 
 const bank = (name: string) => env.BANK.get(env.BANK.idFromName(name));
 
@@ -46,6 +48,30 @@ describe('BankDO ledger', () => {
     expect((await b.cashOut({ table: 't1', account: 'u-a', amount: 601, key: 'k4' })).ok).toBe(false);
     expect((await b.buyIn({ table: 't1', account: 'bot:hard-1', amount: 1000, key: 'k5' })).chips).toBe(1000);
     expect(await b.audit()).toMatchObject({ sum: 0, negatives: 0 });
+  });
+
+  it('tells the open pages of the people whose chips moved, and nobody else', async () => {
+    const people = await Promise.all([signup('ต้น'), signup('แพรว'), signup('เจ')]);
+    const [a, b, c] = people;
+    const { id } = await newHouse(a.cookie);
+    for (const guest of [b, c]) await inviteAndJoin(a.cookie, guest.cookie, id);
+    const pages = await Promise.all(people.map((p) => connect<SpaceServerMsg>(`/api/houses/${id}/ws`, p.cookie)));
+    for (const page of pages) expect(await page.next('welcome')).toMatchObject({ chips: true });
+    const told = () => pages.map((page) => page.msgs.filter((m) => m.t === 'chips').length).join();
+    const reach = (wanted: string) => waitFor(() => (told() === wanted ? true : undefined));
+
+    const pay = () =>
+      api(`/api/houses/${id}/bank/transfer`, { body: { to: b.uid, amount: 5, key: 'told-once' }, cookie: a.cookie });
+    expect((await pay()).status).toBe(200);
+    await reach('1,1,0');
+    // the same payment again, and a look at the wallet, move nothing
+    expect((await pay()).status).toBe(200);
+    expect((await api(`/api/houses/${id}/bank?view=balance`, { cookie: c.cookie })).status).toBe(200);
+    // chips that go to a table and come back
+    await bank(id).buyIn({ table: 't1', account: c.uid, amount: 100, key: 'told-in' });
+    await reach('1,1,1');
+    await bank(id).cashOut({ table: 't1', account: c.uid, amount: 40, key: 'told-out' });
+    await reach('1,1,2');
   });
 
   it('is idempotent: the same key never posts twice', async () => {
