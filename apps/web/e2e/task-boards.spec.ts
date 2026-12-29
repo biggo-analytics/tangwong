@@ -51,7 +51,7 @@ test('a new board is ready for sprints, and cards move by mouse for everyone', a
   await carry(a, column(a, 'Sprint นี้').locator('.tk-kc', { hasText: 'หน้าค้นหา' }), column(a, 'เสร็จแล้ว'));
   await expect(column(b, 'เสร็จแล้ว').locator('.tk-kc.isdone')).toHaveText(/หน้าค้นหา/);
   // a column is carried by its name
-  await carry(a, column(a, 'รอตรวจ').locator('.tk-count'), column(a, 'Sprint นี้').locator('.tk-count'));
+  await carry(a, column(a, 'รอตรวจ').locator('h4'), column(a, 'Sprint นี้').locator('h4'));
   await expect(b.locator('section.tk-col h4')).toHaveText(['Backlog', 'รอตรวจ', 'Sprint นี้', 'กำลังทำ', /เสร็จแล้ว/]);
   expect(errors).toEqual([]);
 });
@@ -179,8 +179,11 @@ test.describe('on a phone', () => {
     for (let i = 1; i <= 5; i++) await touch('touchMove', x - i * 24, y);
     await expect(a.locator('.tk-ghost')).toHaveCount(0);
     await touch('touchEnd');
+    // it rolls on to a column by itself, and a press on a name brings that one back
+    const left = () => a.locator('.tk-cols').evaluate((el) => el.scrollLeft);
+    await expect.poll(left).toBeGreaterThan(100);
     await a.locator('.tk-jump').getByRole('button', { name: /^รอทำ/ }).click();
-    await expect.poll(() => a.locator('.tk-cols').evaluate((el) => el.scrollLeft)).toBeLessThan(20);
+    await expect.poll(left).toBeLessThan(20);
     // held still for a moment it comes along; the board scrolls under it at the edge
     await touch('touchStart', x, y);
     await expect(a.locator('.tk-ghost')).toHaveCount(1);

@@ -82,7 +82,7 @@ function Body({ open, onClose }: { open: boolean; onClose: () => void }) {
   useRev();
   const narrow = useUpTo(720);
   // the controls leave the thin bar for a row of their own well before a phone: a tablet or a small window has no room
-  const row = useUpTo(1240);
+  const row = useUpTo(1280);
   const t = tk();
   const bid = ui.board.value;
   const cid = ui.open.value;

@@ -210,6 +210,10 @@
   flex: 0 1 240px;
   min-width: 130px;
 }
+/* and it gives way before the board's name does */
+.p-bar .tk-search {
+  flex-shrink: 99;
+}
 .tk-search:focus-within {
   border-color: var(--accent);
   outline: 2px solid var(--accent);
@@ -779,7 +783,7 @@ button.tk-t2 {
   opacity: 0.2;
 }
 .p-bar .tk-ttl {
-  min-width: 0;
+  min-width: 72px;
   max-width: 30ch;
   font-size: 16px;
   overflow: hidden;
@@ -1860,7 +1864,8 @@ form.tk-newcol {
     min-height: 44px;
   }
 }
-@media (max-width: 720px) {
+/* the room goes to the board's name: a button with an icon can do without its word */
+@media (max-width: 1500px) {
   .p-bar .tk-lbl {
     display: none;
   }
