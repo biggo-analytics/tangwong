@@ -11951,9 +11951,12 @@ function poseState(p: {
   return { pose, sipping, grabbing };
 }
 
-/** What everybody else hears about a socket: what PeerInfo declares and nothing more, as a socket also holds private things. */
+/**
+ * What everybody else hears about a socket: what PeerInfo declares and nothing more, as a socket also holds private things.
+ * The type asks for the optional fields too, so that a new one cannot be forgotten here (JSON leaves out an undefined one).
+ */
 function info(p: Peer): PeerInfo {
-  return {
+  const all: { [K in keyof Required<PeerInfo>]: PeerInfo[K] } = {
     sid: p.sid,
     uid: p.uid,
     name: p.name,
@@ -11977,10 +11980,11 @@ function info(p: Peer): PeerInfo {
     ...poseState(p),
     carry: p.carry ?? '',
     hold: p.hold ?? '',
-    ...(p.fx ? { fx: p.fx } : {}),
-    ...(p.dnd ? { dnd: p.dnd } : {}),
-    ...(p.fon ? { fighter: fighterOf(p, Date.now()) } : {}),
+    fx: p.fx || undefined,
+    dnd: p.dnd || undefined,
+    fighter: p.fon ? fighterOf(p, Date.now()) : undefined,
   };
+  return all;
 }
 
 function parseLook(raw: string): Look {
