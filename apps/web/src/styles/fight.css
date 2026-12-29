@@ -229,8 +229,8 @@
   line-height: 1;
 }
 .world > .fight-guard.on {
-  background: var(--accent);
-  color: #fff;
+  background: var(--accent-fill);
+  color: var(--accent-ink);
 }
 .world > .fight-guard:disabled {
   color: var(--hud-ink-2);
@@ -277,8 +277,8 @@
     height: 40px;
   }
   .world > .fight-guard.on {
-    background: var(--accent);
-    color: #fff;
+    background: var(--accent-fill);
+    color: var(--accent-ink);
   }
   .world > .fight-guard:disabled {
     color: var(--hud-ink-2);
@@ -436,8 +436,8 @@
   box-shadow: 0 0 0 1px var(--line, rgba(0, 0, 0, 0.14));
 }
 .fshop .btn.pri {
-  background: var(--accent);
-  color: #fff;
+  background: var(--accent-fill);
+  color: var(--accent-ink);
   box-shadow: none;
 }
 .fshop .btn:disabled {
