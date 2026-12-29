@@ -7,7 +7,7 @@ import {
   facingVector,
   settleFight,
 } from '@tangwong/protocol';
-import { drawGripped, drawItem, GRIP, isUpright } from '../art/fight-items';
+import { drawGripped, drawItem, GRIP, isUpright, itemImage } from '../art/fight-items';
 import { DIR_INDEX } from '../art/poses';
 import { dirOfFacing, HIT_HAND, HIT_PHI, isGunItem, restHand, STAB_EFFECT, swingMove, swingMs } from './fight-pose';
 
@@ -139,6 +139,8 @@ export interface Swing {
   item: FightItemId;
   /** The count of this person's swings, so bare hands alternate a punch and a slap. */
   n: number;
+  /** Set when the house said this shot hit someone: where their body is from the shooter's feet. */
+  hit?: { dx: number; dy: number };
 }
 
 const OUTLINE = '#3A3A50';
@@ -208,9 +210,9 @@ export function drawHeld(
     }
     g.restore();
   }
-  if (swing && playing && FIGHT_ITEMS[swing.item].kind === 'far') {
+  if (swing && FIGHT_ITEMS[swing.item].kind === 'far' && now - swing.at < SHOT_SHOWN_MS) {
     const [mx, my] = (isGunItem(swing.item) ? MUZZLE : RELEASE)[dir];
-    drawShot(g, swing.item, v, Math.round(x - 8 + mx), Math.round(y - 31 + my), p);
+    drawShot(g, swing.item, v, Math.round(x - 8 + mx), Math.round(y - 31 + my), x, y, swing, now);
   }
 }
 
@@ -233,56 +235,108 @@ const RELEASE: Record<'right' | 'up' | 'left' | 'down', [number, number]> = {
   down: [8, 22],
 };
 
+/** Pixels per ms a far thing flies at, and how long after the swing starts it leaves the hand or the muzzle. */
+const SHOT_SPEED: Partial<Record<FightItemId, number>> = {
+  gun: 1.2,
+  wgun: 0.7,
+  popper: 0.5,
+  balloon: 0.32,
+  flour: 0.32,
+};
+/** A shot is drawn (flight and splash) for at most this long after the swing began. */
+export const SHOT_SHOWN_MS = 1800;
+const isThrown = (id: FightItemId) => id === 'balloon' || id === 'flour';
+const shotLead = (id: FightItemId) => (isThrown(id) ? swingMs(id) * 0.4 : 90);
+
+/** When a shot of `id` over `dist` px leaves (ms after the swing began) and how long it flies. */
+export function shotPlan(id: FightItemId, dist: number): { lead: number; flight: number } {
+  const speed = SHOT_SPEED[id] ?? 0.5;
+  return { lead: shotLead(id), flight: Math.max(120, Math.min(900, dist / speed)) };
+}
+
+/** The middle of a body above its feet (the aim of a shot). */
+export const BODY_MID = 14;
+
 /**
- * The thing that flies off from a throw or a shot, drawn big enough to see: a water balloon, a puff of flour, drops of
- * water, a tracer, confetti. `p` is the progress of the whole move; a throw lets go in the middle of the arm's swing.
+ * The thing that flies off from a throw or a shot, drawn big enough to see. It leaves (ox, oy) (the muzzle or the hand)
+ * and flies to the body it hits, stopping there in a splash; with no hit it flies its whole range along the way
+ * facing and falls to the floor (feet at x, y). A thrown thing goes up in an arc whose top is half way and comes down
+ * on the target.
  */
 function drawShot(
   g: CanvasRenderingContext2D,
   id: FightItemId,
   v: { x: number; y: number },
+  ox: number,
+  oy: number,
   x: number,
   y: number,
-  p: number,
+  swing: Swing,
+  now: number,
 ) {
-  const thrown = id === 'balloon' || id === 'flour';
-  const q = thrown ? (p - 0.4) / 0.6 : p;
-  if (q < 0) return;
-  const d = Math.min(FIGHT_ITEMS[id].range, 2 + FIGHT_ITEMS[id].range * q);
-  const arc = thrown ? Math.sin(q * Math.PI) * 10 : 0;
-  // x, y is where it leaves (the muzzle or the hand)
-  const sx = Math.round(x + v.x * d);
-  const sy = Math.round(y + v.y * d * 0.6 - arc);
+  const thrown = isThrown(id);
+  const hit = swing.hit;
+  const R = FIGHT_ITEMS[id].range;
+  const ex = hit ? x + hit.dx : x + v.x * R;
+  const ey = hit ? y + hit.dy : y + v.y * R - (thrown ? 0 : 18);
+  const dist = Math.hypot(ex - ox, ey - oy);
+  const { lead, flight } = shotPlan(id, dist);
+  const t = now - swing.at - lead;
+  // the target is told by the house a moment after the press: wait for it a moment before the shot is shown
+  if (t < 0 || (!hit && t < 60)) return;
+  const since = t - flight;
+  const q = Math.min(1, t / flight);
+  const top = thrown ? Math.min(26, dist * 0.3) : 0;
+  const px0 = ox + (ex - ox) * q;
+  const py0 = oy + (ey - oy) * q - 4 * top * q * (1 - q);
   g.save();
-  g.globalAlpha = Math.min(1, (1 - q) * 4);
-  const px = (c: string, dx: number, dy: number, w = 1, h = 1) => {
+  const dot = (c: string, dx: number, dy: number, w = 1, h = 1, cx = px0, cy = py0) => {
     g.fillStyle = c;
-    g.fillRect(sx + dx, sy + dy, w, h);
+    g.fillRect(Math.round(cx + dx), Math.round(cy + dy), w, h);
   };
-  if (id === 'balloon') {
-    px(OUTLINE, -3, -4, 6, 8);
-    px('#4FC3F7', -2, -3, 4, 6);
-    px('#1E88C8', -2, 1, 4, 2);
-    px('#E8F8FF', -2, -3, 1, 2);
-  } else if (id === 'flour') {
-    px('#8C8A99', -5, -4, 10, 8);
-    px('#FFFFFF', -4, -5, 8, 10);
-    px('#F5F0E6', -5, -3, 10, 6);
-    px('#D9D2C3', -2, 1, 3, 2);
-  } else if (id === 'wgun') {
-    for (let i = 0; i < 4; i++) {
-      const o = Math.round(v.x * -i * 3);
-      const oy = Math.round(v.y * -i * 3);
-      px(i % 2 ? '#B8E6FB' : '#4FC3F7', -1 + o, -1 + oy, 3, 3);
+  if (since < 0) {
+    const pic = id === 'balloon' ? itemImage('balloon') : null;
+    if (pic) {
+      g.drawImage(pic, Math.round(px0 - pic.width / 2), Math.round(py0 - pic.height / 2));
+    } else if (id === 'balloon') {
+      dot(OUTLINE, -3, -4, 6, 8);
+      dot('#4FC3F7', -2, -3, 4, 6);
+      dot('#1E88C8', -2, 1, 4, 2);
+      dot('#E8F8FF', -2, -3, 1, 2);
+    } else if (id === 'flour') {
+      dot('#8C8A99', -4, -3, 8, 6);
+      dot('#FFFFFF', -3, -4, 6, 8);
+      dot('#F5F0E6', -4, -2, 8, 4);
+    } else if (id === 'wgun') {
+      for (let i = 0; i < 4; i++)
+        dot(i % 2 ? '#B8E6FB' : '#4FC3F7', -1 - Math.round(v.x * i * 3), -1 - Math.round(v.y * i * 3), 3, 3);
+    } else if (id === 'gun') {
+      dot(OUTLINE, -4, -1, 9, 3);
+      dot('#FFD23F', -3, 0, 7, 1);
+    } else {
+      for (let i = 0; i < 4; i++)
+        dot(['#E5484D', '#2FB36B', '#FFD23F', '#4FC3F7'][i]!, -4 + i * 2, -1 + (i % 2) * 2, 2, 2);
     }
-  } else if (id === 'gun') {
-    px(OUTLINE, -4, -1, 9, 3);
-    px('#FFD23F', -3, 0, 7, 1);
-  } else {
-    // confetti
-    const cols = ['#E5484D', '#2FB36B', '#FFD23F', '#4FC3F7'];
-    for (let i = 0; i < 6; i++)
-      px(cols[i % 4]!, Math.round(Math.cos(i * 2.1 + q * 6) * 6) - 1, Math.round(Math.sin(i * 1.7) * 5) - 1, 2, 2);
+  } else if (since < 320) {
+    // it arrived: a splash where it landed (on the body, or on the floor when it missed)
+    const k = since / 320;
+    g.globalAlpha = 1 - k;
+    const r = 2 + Math.round(k * 6);
+    const cols: Record<string, string[]> = {
+      balloon: ['#4FC3F7', '#B8E6FB', '#1E88C8'],
+      wgun: ['#4FC3F7', '#B8E6FB'],
+      flour: ['#FFFFFF', '#F5F0E6', '#D9D2C3'],
+      popper: ['#E5484D', '#2FB36B', '#FFD23F', '#4FC3F7'],
+      gun: ['#FFD23F', '#FFFFFF'],
+    };
+    const cs = cols[id] ?? ['#FFFFFF'];
+    const n = id === 'gun' ? 4 : 8;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + 0.4;
+      const rr = id === 'flour' ? r * 0.8 : r;
+      dot(cs[i % cs.length]!, Math.round(Math.cos(a) * rr), Math.round(Math.sin(a) * rr * 0.8), 2, 2, ex, ey);
+    }
+    if (id === 'flour') dot('#FFFFFF', -3, -2, 6, 4, ex, ey);
   }
   g.restore();
 }

@@ -673,6 +673,8 @@ export class HouseSession {
   readonly fightMe = signal<FightState | null>(null);
   /** A hit landed, on me or on someone I can see. */
   onFightHit?: (from: number, to: number, item?: string, dmg?: number) => void;
+  /** ms from now until a shot that hit is felt (the thing has to fly there); 0 = at once. */
+  fightHitDelay?: (from: number, to: number, item?: string) => number;
   /** Someone used a thing (also when it missed): draw the swing or the flight. */
   onFightSwing?: (from: number, item: string) => void;
   /** My bag (slots and uses left), my chips after the last buy, and why the last buy was refused. */
@@ -1817,11 +1819,17 @@ export class HouseSession {
         this.fightBuyError.value = m.error ?? null;
         return;
       case 'fight.hit': {
-        this.setFight(m.to, m.fighter);
-        this.onFightHit?.(m.from, m.to, m.item, m.dmg);
-        // only the fall is worth words, and only to the two it is between
-        if (m.fighter.down && m.to === this.sid.peek()) toast(`${this.ents.get(m.from)?.name ?? 'มีคน'}ทำคุณล้ม`);
-        else if (m.fighter.down && m.from === this.sid.peek()) toast(`คุณทำ${this.ents.get(m.to)?.name ?? 'เพื่อน'}ล้ม`);
+        const felt = () => {
+          this.setFight(m.to, m.fighter);
+          this.onFightHit?.(m.from, m.to, m.item, m.dmg);
+          // only the fall is worth words, and only to the two it is between
+          if (m.fighter.down && m.to === this.sid.peek()) toast(`${this.ents.get(m.from)?.name ?? 'มีคน'}ทำคุณล้ม`);
+          else if (m.fighter.down && m.from === this.sid.peek()) toast(`คุณทำ${this.ents.get(m.to)?.name ?? 'เพื่อน'}ล้ม`);
+        };
+        // a thing that was thrown or shot only hurts when it gets there, the same moment for everybody
+        const wait = this.fightHitDelay?.(m.from, m.to, m.item) ?? 0;
+        if (wait > 0) setTimeout(felt, wait);
+        else felt();
         return;
       }
       case 'talk':

@@ -115,6 +115,7 @@ import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
 import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import {
   BAR_HOT_MS,
+  BODY_MID,
   DIZZY_MS,
   drawDown,
   drawGuard,
@@ -134,7 +135,9 @@ import {
   powerNow,
   redden,
   reducedMotion,
+  SHOT_SHOWN_MS,
   type Swing,
+  shotPlan,
 } from './fight';
 import { fightPoseFrame, hurtFrame, isGunItem } from './fight-pose';
 import { FrameBudget } from './frame-budget';
@@ -1049,6 +1052,7 @@ export class World {
     };
     c.house.onThrow = (from, to, item) => this.launch(item, from, to === c.house.sid.value ? 0 : to);
     c.house.onFightHit = (from, to, item, dmg) => this.fightJolt(from, to, dmg, item);
+    c.house.fightHitDelay = (from, to, item) => this.fightHitDelay(from, to, item);
     c.house.onFightSwing = (from, item) => this.fightSwing(from, isFightItem(item) ? item : 'hand');
     // anything the house says may change the picture (someone walks, sits, talks): an idle loop looks at once
     c.house.onTraffic = () => this.wake();
@@ -5213,6 +5217,26 @@ export class World {
     this.wake();
   }
 
+  /**
+   * The house judges a shot or a throw at once, but the blow is only felt when the thing arrives. Note where the body
+   * is on the swing (so the picture flies to it) and say how many ms from now the hurt is shown.
+   */
+  private fightHitDelay(from: number, to: number, item?: string): number {
+    if (!item || !isFightItem(item) || FIGHT_ITEMS[item].kind !== 'far') return 0;
+    const house = this.c.house;
+    const mine = house.sid.peek();
+    const at = (sid: number) => (sid === mine ? this.self : house.ents.get(sid));
+    const a = at(from);
+    const b = at(to);
+    const swing = this.swings.get(from);
+    if (!a || !b || !swing || swing.item !== item) return 0;
+    const dx = b.x - a.x;
+    const dy = b.y - BODY_MID - a.y;
+    swing.hit = { dx, dy: b.y - a.y - BODY_MID };
+    const { lead, flight } = shotPlan(item, Math.hypot(dx, dy));
+    return Math.max(0, swing.at + lead + flight - performance.now());
+  }
+
   private fightJolt(from: number, to: number, _dmg?: number, item?: string) {
     const house = this.c.house;
     const mine = house.sid.peek();
@@ -5299,7 +5323,8 @@ export class World {
   /** Is any part of the fight moving (a jolt, or stars over someone on the ground)? */
   private fightMoving(now: number): boolean {
     for (const j of this.jolts.values()) if (now - j.at < JOLT_MS) return true;
-    for (const w of this.swings.values()) if (now - w.at < 900) return true;
+    for (const w of this.swings.values())
+      if (now - w.at < (FIGHT_ITEMS[w.item].kind === 'far' ? SHOT_SHOWN_MS : 900)) return true;
     if (now - this.pickAt < 800 || isGunItem(this.heldNow())) return true;
     for (const h of this.hot.values()) if (Date.now() - h < BAR_HOT_MS) return true;
     for (const [, u] of this.dizzy) if (u > now) return true;
