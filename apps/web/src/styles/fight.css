@@ -200,7 +200,7 @@
   margin-left: auto;
   font-size: 12px;
 }
-.fight-guard .ring {
+.fight-guard .gring {
   position: relative;
   width: 34px;
   height: 34px;
@@ -217,7 +217,7 @@
   fill: none;
   stroke-width: 3.5;
 }
-.fight-guard .ring b {
+.fight-guard .gring b {
   font-size: 16px;
   line-height: 1;
 }
@@ -264,6 +264,10 @@
   }
   .fight-guard kbd {
     display: none;
+  }
+  .fight-guard .gring {
+    width: 40px;
+    height: 40px;
   }
   .world > .fight-guard.on {
     background: var(--accent);
@@ -481,7 +485,7 @@
 @media (max-width: 900px), (max-height: 520px) {
   .world > .fight-shop-hint {
     bottom: auto;
-    top: 66px;
+    top: 112px;
     max-width: calc(100% - 24px);
   }
 }

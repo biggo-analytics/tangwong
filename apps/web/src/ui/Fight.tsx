@@ -275,7 +275,7 @@ function GuardButton({ world, house }: { world: World; house: HouseSession }) {
       onPointerCancel={() => world.guard(false)}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <span class="ring" aria-hidden="true">
+      <span class="gring" aria-hidden="true">
         <svg class="rg" viewBox="0 0 36 36" aria-hidden="true">
           <circle cx="18" cy="18" r="16" pathLength="100" stroke="currentColor" opacity=".25" />
           <circle

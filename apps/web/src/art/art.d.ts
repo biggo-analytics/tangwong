@@ -73,6 +73,7 @@ export interface Sfx {
   whoosh(): void;
   splat(): void;
   bonk(): void;
+  hit(kind: 'soft' | 'hard' | 'zap' | 'guard'): void;
   pop(): void;
   ting(): void;
   knock(): void;

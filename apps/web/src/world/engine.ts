@@ -5216,6 +5216,16 @@ export class World {
     const j = joltAlong(a, b, now, true);
     this.jolts.set(to, blocked ? { ...j, guard: true } : j);
     this.hot.set(to, t);
+    const id0 = (item ?? 'hand') as FightItemId;
+    A.SFX.hit(
+      blocked
+        ? 'guard'
+        : ['gun', 'popper', 'flour', 'wgun', 'boom', 'balloon'].includes(id0)
+          ? 'zap'
+          : ['bat', 'mallet', 'pan', 'knife', 'fish'].includes(id0)
+            ? 'hard'
+            : 'soft',
+    );
     this.hot.set(from, t);
     if (blocked && dmg !== undefined) this.floaters.push({ sid: to, text: `กันได้ -${dmg}`, at: now });
     else if (!blocked) {
@@ -5767,7 +5777,12 @@ export class World {
     // the HUD's strips in map px: the camera may go that far past the map, and follows us in what is left
     const k = dpr / S;
     const top = this.hud.top * k;
-    const bottom = this.hud.bottom * k;
+    // on a phone the slots, guard and hit buttons stack over the lower part of the map: the person stands higher up the screen
+    const fightPad =
+      this.c.house.fightMe.peek() && (innerWidth <= 900 || innerHeight <= 520) && !this.c.house.house.peek()?.fight?.off
+        ? 150
+        : 0;
+    const bottom = (this.hud.bottom + fightPad) * k;
     const left = this.hud.left * k;
     const right = this.hud.right * k;
     const tx = cameraAt(bd.x0, bd.x1, vw, left, right, free ? this.panCx - vw / 2 : centredOn(me.x, vw, left, right));

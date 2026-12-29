@@ -66,8 +66,11 @@ export function drawDown(g: CanvasRenderingContext2D, sprite: HTMLCanvasElement,
     const sx = Math.round(hx + Math.cos(a) * 9);
     const sy = Math.round(y - 20 + Math.sin(a) * 3);
     g.fillStyle = '#FFD23F';
-    g.fillRect(sx - 1, sy - 2, 2, 4);
-    g.fillRect(sx - 2, sy - 1, 4, 2);
+    g.fillStyle = '#39304f';
+    g.fillRect(sx - 3, sy - 3, 6, 6);
+    g.fillStyle = '#FFD23F';
+    g.fillRect(sx - 1, sy - 3, 2, 6);
+    g.fillRect(sx - 3, sy - 1, 6, 2);
   }
 }
 
@@ -241,8 +244,11 @@ export function drawStars(g: CanvasRenderingContext2D, x: number, y: number, now
     const a = now / 180 + (i * Math.PI * 2) / 3;
     const sx = Math.round(x + Math.cos(a) * 9);
     const sy = Math.round(y + Math.sin(a) * 3);
-    g.fillRect(sx - 1, sy - 2, 2, 4);
-    g.fillRect(sx - 2, sy - 1, 4, 2);
+    g.fillStyle = '#39304f';
+    g.fillRect(sx - 3, sy - 3, 6, 6);
+    g.fillStyle = '#FFD23F';
+    g.fillRect(sx - 1, sy - 3, 2, 6);
+    g.fillRect(sx - 3, sy - 1, 6, 2);
   }
 }
 
