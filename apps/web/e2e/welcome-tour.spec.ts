@@ -91,3 +91,88 @@ test('the tour stays away from a person who has seen it', async ({ context }) =>
   await page.waitForTimeout(2500);
   await expect(page.getByRole('dialog', { name: 'ทัวร์แนะนำบ้าน' })).toHaveCount(0);
 });
+
+for (const [name, width, height, touch] of [
+  ['desktop', 1280, 800, false],
+  ['phone', 390, 844, true],
+] as const)
+  test(`each tour step lights what its words are about on a ${name}, also after a resize`, async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport: { width, height },
+      hasTouch: touch,
+      isMobile: touch,
+      baseURL: test.info().project.use.baseURL,
+    });
+    const errors: string[] = [];
+    const page = await person(context, errors);
+    await page.addInitScript(() => localStorage.removeItem('tw-tour-seen'));
+    await firstHouse(page, 'บ้านวัดกรอบ');
+    const tour = page.getByRole('dialog', { name: 'ทัวร์แนะนำบ้าน' });
+    await expect(tour.getByRole('heading', { name: 'ยินดีต้อนรับสู่บ้าน' })).toBeVisible();
+    await tour.getByRole('button', { name: 'ต่อไป' }).click();
+    await expect(tour.getByRole('heading', { name: 'ห้องต่าง ๆ' })).toBeVisible();
+
+    // a wide screen lights the whole room list with the card beside it; a phone lights the ☰ that opens the list
+    const measure = () =>
+      page.evaluate(() => {
+        const rect = (e: Element) => e.getBoundingClientRect();
+        const holds = (a: DOMRect, b: DOMRect) =>
+          a.left <= b.left + 1 && a.top <= b.top + 1 && a.right >= b.right - 1 && a.bottom >= b.bottom - 1;
+        const spot = rect(document.querySelector('.tour-spot')!);
+        const tip = rect(document.querySelector('.tour-tip')!);
+        const menu = rect(document.querySelector('.menu-btn')!);
+        const list = menu.width
+          ? [menu]
+          : [...document.querySelectorAll('.side-h, .side-scroll .room-block[data-room]')].map(rect);
+        return {
+          holdsAll: list.every((r) => holds(spot, r)),
+          // no looser than the frame's own margin
+          tight: spot.height <= Math.max(...list.map((r) => r.bottom)) - Math.min(...list.map((r) => r.top)) + 16,
+          clearOfCard: tip.left >= spot.right || tip.top >= spot.bottom || tip.bottom <= spot.top,
+          tipOnScreen: tip.top >= 0 && tip.bottom <= innerHeight && tip.left >= 0 && tip.right <= innerWidth,
+          rooms: list.length,
+        };
+      });
+    // polled as one: the frame slides from the last step's box to this one
+    const fits = async (words: string) => {
+      await expect(tour.locator('.tour-tip p')).toContainText(words);
+      await expect.poll(measure).toMatchObject({ holdsAll: true, tight: true, clearOfCard: true, tipOnScreen: true });
+    };
+    const list = touch ? 'แตะ ☰' : 'ห้องในบ้านอยู่ตรงนี้';
+    await fits(list);
+    if (!touch) expect((await measure()).rooms).toBeGreaterThan(2);
+    await page.setViewportSize({ width: width - 60, height: height - 40 });
+    await fits(list);
+    if (!touch) {
+      // narrowed past the rail, then wide again: the frame and its words follow
+      await page.setViewportSize({ width: 800, height });
+      await fits('คลิก ☰');
+      await page.setViewportSize({ width, height });
+      await fits(list);
+    }
+
+    // the other steps ring the controls they name
+    for (const [heading, selector] of [
+      ['ไมค์และกล้อง', '.dock [aria-label^="ไมค์"]'],
+      ['แชทและกระดิ่ง', '.dock [aria-label^="แชท"]'],
+      ['กิจกรรมในบ้าน', touch ? '.small-activities' : '.rail [data-tour="activities"]'],
+    ] as const) {
+      await tour.getByRole('button', { name: 'ต่อไป' }).click();
+      await expect(tour.getByRole('heading', { name: heading })).toBeVisible();
+      await expect
+        .poll(() =>
+          page.evaluate((s) => {
+            const spot = document.querySelector('.tour-spot')!.getBoundingClientRect();
+            const el = document.querySelector(s)!.getBoundingClientRect();
+            return (
+              spot.left <= el.left + 1 &&
+              spot.top <= el.top + 1 &&
+              spot.right >= el.right - 1 &&
+              spot.bottom >= el.bottom - 1
+            );
+          }, selector),
+        )
+        .toBe(true);
+    }
+    expect(errors).toEqual([]);
+  });

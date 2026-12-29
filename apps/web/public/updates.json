@@ -521,6 +521,19 @@
     ]
   },
   {
+    "id": "tour-map-highlight",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ทัวร์แนะนำขั้นห้องต่าง ๆ ชี้ถูกที่",
+      "ขั้น \"ห้องต่าง ๆ\" เคยครอบกรอบผิดที่ และบนมือถือถูกข้ามไป ตอนนี้บนคอมครอบรายชื่อห้องในแผงข้าง บนมือถือครอบปุ่ม ☰ ที่เปิดรายชื่อห้อง และบนจอสัมผัสมีกรอบรอบปุ่มเดินด้วย"
+    ],
+    "en": [
+      "The welcome tour's rooms step points at the rooms",
+      "The rooms step framed the wrong spot and was skipped on phones. It now frames the room list in the side panel on a wide screen and the ☰ button that opens it on a phone. On touch screens the walking stick is ringed too."
+    ]
+  },
+  {
     "id": "image-viewer-fit",
     "day": null,
     "kind": "fixed",
