@@ -291,6 +291,9 @@ the person takes notifications. A pair rings devices at most once a minute and 5
   number per person (`dnd:<uid>` in `kv`), shows it to the house as part of presence, refuses rings, talk and game
   invitations to that person and sends them no push until it ends. It is compared with the house's clock when needed,
   so there is no timer, and it is deleted when the person leaves, is removed or erases their data.
+- Fight mode: each person's own switch is kept as one flag (`fight:<uid>` in `kv`) and deleted like the one above. A
+  client only says "I hit": the house picks the person hit and the damage from the positions and walking it has seen.
+  Power lives only on the open connection. The house-wide and per-room settings take the owner or a co-owner.
 
 **House music (YouTube)**
 
@@ -584,6 +587,7 @@ deleted only when its owner deletes it (by typing its name) or when an operator 
 - ความคิดเห็นในโน้ตหรือการตอบกลับความคิดเห็น ส่งถึงเจ้าของโน้ตหรือเจ้าของความคิดเห็นตอนไม่ได้อยู่ในบ้าน (หนึ่งแจ้งเตือนต่อโน้ตต่อคนทุก 3 นาที รวมเป็น "มีความคิดเห็นใหม่ N") มีบิตของตัวเองในตัวเลือกการแจ้งเตือน และตรวจสิทธิ์อีกครั้งตอนส่งที่รวมไว้ ทิ้งถ้าโน้ตหายหรือถูกนำออกจากบ้าน
 - **แอป Android (FCM)** แอป Android รับแจ้งเตือนผ่าน Firebase Cloud Messaging ที่ Worker ส่งด้วย FCM HTTP v1 API: Worker ลงลายเซ็น RS256 ด้วยกุญแจ service account (secret `FCM_SERVICE_ACCOUNT` ใช้ WebCrypto ไม่ใช้ library และไม่ใช้ legacy server key) แล้วแลกเป็นโทเค็นอายุสั้นที่ที่อยู่โทเค็นของ Google ซึ่งตายตัว ปิดอยู่จนกว่าจะตั้ง secret นี้ โทเค็นลงทะเบียนของเครื่องเก็บแบบเดียวกับ push subscription (`push_subs` endpoint `fcm:<token>`) จึงอยู่ใต้ขีดจำกัด ตัวเลือกปิดเสียง ปุ่มทดสอบ การลบ และการลบข้อมูลของฉันเดียวกัน (ออกและลบข้อมูลของฉัน ลบโทเค็นด้วย) และถูกแทนเมื่อคนอื่นใช้โทเค็นเดียวกัน ข้อความเป็น data อย่างเดียว มีชื่อบ้าน ประโยคทั่วไป (ไม่มีตัวอย่างข้อความ ผู้ส่ง หรือรหัส session) แท็กที่เป็นค่าแฮชแบบมีกุญแจ และเส้นทางของบ้าน (มีเลขห้องเว้นแต่ผู้ใช้ซ่อนตัวอย่าง) Google เห็นสิ่งเหล่านี้และโทเค็น ระบบลบเครื่องเมื่อ FCM ตอบ UNREGISTERED เท่านั้น เมื่อออกจากระบบหรือลบข้อมูล แอปจะลบโทเค็นของตัวเอง โทเค็นเดิมจึงใช้ไม่ได้ ในแอป หน้าเว็บเข้าถึงโทเค็นผ่าน WebView message listener ที่จำกัดเฉพาะเฟรมหลักของเว็บนี้เท่านั้น และการแตะแจ้งเตือนเปิดได้เฉพาะหน้าบ้านที่มีเลข `ch` หรือ `note` อย่างมากหนึ่งตัว (`Site.notice`) และถ้าลบโทเค็นไม่สำเร็จ จะปิดการแจ้งเตือนไว้จนกว่าจะลบได้
 - ห้ามรบกวน: แต่ละคนตั้งเวลาสิ้นสุดได้ (ไม่เกิน 48 ชั่วโมง หรือจนกว่าจะปิดเอง) บ้านเก็บตัวเลขเดียวต่อคน (`dnd:<uid>` ใน `kv`) แสดงให้คนในบ้านเห็นเป็นส่วนของสถานะ ปฏิเสธการเรียก ชวนคุย และชวนเล่นเกมถึงคนนั้น และไม่ส่ง push ให้จนกว่าจะหมดเวลา ใช้เทียบกับนาฬิกาของบ้านตอนตัดสินใจ จึงไม่ต้องมี timer และลบเมื่อออกจากบ้าน ถูกนำออก หรือลบข้อมูลของฉัน
+- โหมดต่อสู้: บ้านเก็บสวิตช์ของแต่ละคนเป็นค่าเดียว (`fight:<uid>` ใน `kv`) และลบพร้อมกับข้อมูลข้างบน ฝั่งผู้เล่นบอกได้แค่ว่า "ฉันตี" บ้านเป็นคนตัดสินว่าโดนใครและเสียพลังเท่าไรจากตำแหน่งและการเดินที่บ้านเห็นเอง พลังอยู่กับการเชื่อมต่อที่เปิดอยู่เท่านั้น การตั้งค่าทั้งบ้านและรายห้องทำได้เฉพาะเจ้าของบ้านกับเจ้าของร่วม
 
 **เพลงในบ้าน (YouTube)**
 
