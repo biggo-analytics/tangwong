@@ -1,4 +1,5 @@
 import {
+  isTkDay,
   type MeetLink,
   type MeetTarget,
   type SpaceClientMsg,
@@ -1239,6 +1240,7 @@ export class TaskBoards {
 
   /** Tell people about what is due soon or late, once per card or item and due value, and run the rules of the clock. */
   scanDue() {
+    this.pendingNotices.length = 0;
     this.pruneFormer();
     const ran = this.h.tx(() => {
       const ran = timedRules(this, true).ran;
@@ -1368,6 +1370,8 @@ export class TaskBoards {
   // ── the handlers ────────────────────────────────────────────────────────────────────────────────────────────
 
   handle(ws: WebSocket, uid: string, m: Msg) {
+    // left by a change that failed half way: it was rolled back, so nobody hears of it
+    this.pendingNotices.length = 0;
     if (!this.h.isMember(uid)) return this.err(ws, 'tk_not_allowed');
     switch (m.t) {
       case 'tk.boards':
@@ -2418,7 +2422,7 @@ export class TaskBoards {
         (f.type === 'text' && typeof val === 'string') ||
         (f.type === 'number' && typeof val === 'number' && Number.isFinite(val)) ||
         (f.type === 'check' && typeof val === 'boolean') ||
-        (f.type === 'date' && typeof val === 'string' && /^\d{4}-\d\d-\d\d$/.test(val)) ||
+        (f.type === 'date' && typeof val === 'string' && isTkDay(val)) ||
         (f.type === 'drop' && typeof val === 'string' && parse<string[]>(f.opts, []).includes(val));
       if (!ok) return this.err(ws, 'tk_bad_field');
       this.h.tx(() => {

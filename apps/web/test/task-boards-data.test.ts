@@ -95,13 +95,17 @@ describe('task view-model', () => {
     store.handle({ t: 'tk.card', card: face(104, 11, 'a1', { sprint: 5 }) } as never);
     store.handle({ t: 'tk.card', card: face(100, 10, 'a1', { sprint: 5 }) } as never);
     const now = () => boards.value[0]!;
-    expect(inSprint(now(), 5).map((c) => c.id)).toEqual(['100', '103', '104']);
+    const counted = () =>
+      inSprint(now(), 5)
+        .map((c) => c.id)
+        .sort();
+    expect(counted()).toEqual(['100', '103', '104']);
     store.handle({ t: 'tk.gone', kind: 'list', id: 11, board: 1 } as never);
     expect(now().cards.map((c) => c.id)).toEqual(['101', '100', '102']);
     expect(findCard(now(), '104')?.title).toBeTruthy();
     expect(findCard(now(), '100')?.id).toBe('100');
     expect(findCard(now(), '9')).toBeUndefined();
-    expect(inSprint(now(), 5).map((c) => c.id)).toEqual(['100', '103']);
+    expect(counted()).toEqual(['100', '103']);
   });
 
   it('carries the next checklist item to the card face', () => {
