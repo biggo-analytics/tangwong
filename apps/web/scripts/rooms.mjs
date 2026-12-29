@@ -1,5 +1,5 @@
 // Builds the room builder's atlas from the LimeZu "Modern Interiors" Room Builder sheets (bought; not in this repo).
-//   LIMEZU_DIR=/path/to/moderninteriors-win node scripts/rooms.mjs
+//   LIMEZU_DIR=/path/to/moderninteriors-win LIMEZU_EXTERIORS_DIR=/path/to/modernexteriors-win node scripts/rooms.mjs
 // Reads Room_Builder_subfiles/Room_Builder_Floors_16x16.png and Room_Builder_Walls_16x16.png and writes:
 //   public/rooms/limezu-rooms-16.png  one packed image (the game loads this)
 //   src/art/rooms.json                where every floor style and wall piece sits in the atlas
@@ -18,7 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodePng, encodePng } from './icons.mjs';
-import { FLOORS, WALLS } from './rooms-catalog.mjs';
+import { FLOORS, GROUND_FLOORS, WALLS } from './rooms-catalog.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = process.env.LIMEZU_DIR ?? path.join(os.homedir(), 'claude/office/Tileset/moderninteriors-win');
@@ -27,13 +27,25 @@ if (!fs.existsSync(sub)) {
   console.error(`LimeZu pack not found at ${root} (set LIMEZU_DIR)`);
   process.exit(1);
 }
+const exteriors = path.join(
+  process.env.LIMEZU_EXTERIORS_DIR ?? path.join(os.homedir(), 'claude/office/Tileset/modernexteriors-win'),
+  'Modern_Exteriors_16x16',
+);
+if (!fs.existsSync(exteriors)) {
+  console.error(`LimeZu exteriors pack not found at ${exteriors} (set LIMEZU_EXTERIORS_DIR)`);
+  process.exit(1);
+}
+const autotiles = decodePng(fs.readFileSync(path.join(exteriors, 'Autotiles_16x16/Godot_Autotiles_16x16.png')));
+const city = decodePng(fs.readFileSync(path.join(exteriors, 'ME_Theme_Sorter_16x16/2_City_Terrains_16x16.png')));
 const floors = decodePng(fs.readFileSync(path.join(sub, 'Room_Builder_Floors_16x16.png')));
 const walls = decodePng(fs.readFileSync(path.join(sub, 'Room_Builder_Walls_16x16.png')));
 
 const W = 256;
 const T = 16;
 const FLOOR_ROWS = Math.ceil(FLOORS.length / 5);
-const H = FLOOR_ROWS * 32 + WALLS.length * 48;
+// the ground floors go under the walls, so nothing already in the atlas moves (a client left open keeps its offsets)
+const GROUND_Y = FLOOR_ROWS * 32 + WALLS.length * 48;
+const H = GROUND_Y + Math.ceil(GROUND_FLOORS.length / 5) * 32;
 const atlas = Buffer.alloc(W * H * 4);
 
 /** Copy a w × h rectangle of a sheet into the atlas. */
@@ -80,11 +92,8 @@ function flattenStripes(x, y) {
   for (let j = 0; j < 16; j++) fillRow(x + 1, y + j, 14, mode);
 }
 
-FLOORS.forEach((f, i) => {
-  const x = (i % 5) * 48;
-  const y = Math.floor(i / 5) * 32;
-  put(floors, f.g * 64, (2 + 2 * f.r) * T, 48, 32, x, y);
-  // the average colour, for builds without the pack
+/** A floor's entry: its place and its average colour, for builds without the pack. */
+function addFloor(f, x, y) {
   let r = 0;
   let g = 0;
   let b = 0;
@@ -103,6 +112,35 @@ FLOORS.forEach((f, i) => {
     y,
     flat: hex([Math.round(r / n), Math.round(g / n), Math.round(b / n)]),
   });
+}
+
+FLOORS.forEach((f, i) => {
+  const x = (i % 5) * 48;
+  const y = Math.floor(i / 5) * 32;
+  put(floors, f.g * 64, (2 + 2 * f.r) * T, 48, 32, x, y);
+  addFloor(f, x, y);
+});
+
+/**
+ * A ground floor is one tile. Lay it over the block and shade it as the room sheet shades its own floors: under the
+ * wall above (7 rows of the first tile row) and beside the wall on the left (6 columns of the first tile column).
+ */
+GROUND_FLOORS.forEach((f, i) => {
+  const x = (i % 5) * 48;
+  const y = GROUND_Y + Math.floor(i / 5) * 32;
+  const [src, sx, sy] = f.city ? [city, ...f.city] : [autotiles, 144, f.auto * 64 + 32];
+  for (let j = 0; j < 32; j += T) for (let k = 0; k < 48; k += T) put(src, sx, sy, T, T, x + k, y + j);
+  for (let j = 0; j < 32; j++)
+    for (let k = 0; k < 48; k++) {
+      const [r, g, b, a] = px(x + k, y + j);
+      if (a !== 255) throw new Error(`floor ${f.id} has a hole at ${k},${j}`);
+      if (j < 7 || k < 6)
+        atlas.set(
+          [r, g, b].map((v) => Math.round(v * 0.885)),
+          ((y + j) * W + x + k) * 4,
+        );
+    }
+  addFloor(f, x, y);
 });
 
 WALLS.forEach((w, j) => {

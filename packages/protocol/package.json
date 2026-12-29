@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./festival": "./src/festival.ts",
+    "./pack-sizes": "./src/pack-sizes.ts",
     "./layout-wasm": "./src/layout-wasm.ts",
     "./plans": "./src/plans.ts",
     "./team": "./src/team.ts"

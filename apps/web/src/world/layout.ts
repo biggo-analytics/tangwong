@@ -1,15 +1,7 @@
 // The room builder on the map: the atlas of LimeZu floors and walls, and the painting of land, floors, walls and
 // doors into one small canvas per land plot (so a big estate never needs one huge canvas). The rules and the
 // geometry come from @tangwong/protocol (layout.ts); this file only draws.
-import {
-  type Derived,
-  FACE_ROWS,
-  type Layout,
-  type Plot,
-  TILE,
-  type TileRect,
-  type WallTile,
-} from '@tangwong/protocol';
+import { type Derived, type Layout, type Plot, TILE, type TileRect, type WallTile } from '@tangwong/protocol';
 import * as A from '../art/art.js';
 import catalog from '../art/rooms.json';
 
@@ -216,7 +208,9 @@ function paintPlot(plot: Plot, layout: Layout, geo: Derived, img: HTMLImageEleme
     }
   };
   for (const w of geo.walls) if (w.part === 'n0' || w.part === 'n1') north(w);
-  // the tall outside face under each room's south wall: the room's own north-wall pieces, 2 rows, cap on top
+  // the tall outside face under each room's south wall, one wall with the bottom row above it: that row keeps the only
+  // cap, its lower half and the first face row are the plain body of the north piece (its lower 8 px, repeated), and the
+  // second face row is the lower north piece
   if (faces)
     for (const f of geo.faces) {
       const st = wallStyle(wallOf.get(f.room) ?? 0);
@@ -225,12 +219,23 @@ function paintPlot(plot: Plot, layout: Layout, geo: Derived, img: HTMLImageEleme
         f.tiles ?? Array.from({ length: f.rect.w }, (_, i) => ({ tx: f.rect.x + i }));
       for (const { tx, end: shared } of cols) {
         const end = shared ?? (tx === f.rect.x ? 'L' : tx === f.rect.x + f.rect.w - 1 ? 'R' : 'M');
-        for (let r = 0; r < FACE_ROWS; r++) {
-          const ty = f.rect.y + r;
-          if (!inPlot(tx, ty)) continue;
-          if (img) g.drawImage(img, st.x + END_X[end], st.y + r * 16, TILE, TILE, tx * TILE, ty * TILE, TILE, TILE);
-          else flatWall(R, st, { tx, ty, part: r === 0 ? 'n0' : 'n1', end, room: f.room }, tx * TILE, ty * TILE);
+        const ty = f.rect.y;
+        const dx = tx * TILE;
+        const dy = ty * TILE;
+        // (a doorway cut through the bottom row keeps its floor)
+        const join = wallAtTile.get(`${tx},${ty - 1}`)?.part === 'bot';
+        const body: WallTile = { tx, ty, part: 'n1', end, room: f.room };
+        if (inPlot(tx, ty)) {
+          if (!img) {
+            if (join) flatWall(R, st, body, dx, dy - TILE / 2);
+            flatWall(R, st, body, dx, dy);
+          } else
+            for (const up of join ? [-8, 0, 8] : [0, 8])
+              g.drawImage(img, st.x + END_X[end], st.y + 8, TILE, 8, dx, dy + up, TILE, 8);
         }
+        if (!inPlot(tx, ty + 1)) continue;
+        if (!img) flatWall(R, st, body, dx, dy + TILE);
+        else g.drawImage(img, st.x + END_X[end], st.y + TILE, TILE, TILE, dx, dy + TILE, TILE, TILE);
       }
     }
   return { id: plot.id, x: plot.x * TILE, y: plot.y * TILE, cv };
@@ -251,8 +256,9 @@ function flatWall(
     R(x, y + 7, TILE, 1, st.outline);
   }
   if (w.part === 'bot' || w.part === 'ih') {
-    if (w.part === 'ih') R(x, y + 1, TILE, 5, st.cap);
+    R(x, y + 1, TILE, 4, st.cap);
     R(x, y, TILE, 1, st.outline);
+    R(x, y + 5, TILE, 1, st.outline);
     R(x, y + TILE - 1, TILE, 1, st.outline);
   }
   const side = w.part === 'side' || w.part === 'iv';

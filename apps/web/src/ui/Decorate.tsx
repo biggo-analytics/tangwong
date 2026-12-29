@@ -11,6 +11,7 @@ import {
   decorStyle,
   decorUse,
   decorViews,
+  ensurePacks,
   GROW_STAGES,
   growStage,
   loadDecor,
@@ -62,6 +63,7 @@ export function DecorPanel({
   // phones: the first screen is the category grid until a category, "all" or a search is chosen
   const [home, setHome] = useState(true);
   const [recentIds, setRecentIds] = useState(recentDecor);
+  const [, setPackTick] = useState(0);
   const [atlas, setAtlas] = useState<'loading' | 'ok' | 'missing'>('loading');
   const [placing, setPlacing] = useState<string | null>(null);
   const [shown, setShown] = useState(PAGE);
@@ -75,6 +77,10 @@ export function DecorPanel({
       () => alive && setAtlas('ok'),
       () => alive && setAtlas('missing'),
     );
+    // the pack pieces (farm and more) load as lists of their own; they join the list when they arrive
+    ensurePacks()
+      .then(() => alive && setPackTick((n) => n + 1))
+      .catch(() => {});
     return () => {
       alive = false;
       world.setDecorMode(false);

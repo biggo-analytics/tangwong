@@ -1,12 +1,16 @@
+import '@tangwong/protocol/pack-sizes';
 import { ITEM_SIZES, itemSize, itemSolids, TABLE_BACK_ROWS, UNDER_SOLIDS } from '@tangwong/protocol';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import * as A from '../src/art/art.js';
-import { DECOR, decorPic, decorSolids, decorTurns } from '../src/art/decor';
+import { DECOR, decorPic, decorSolids, decorTurns, ensurePacks } from '../src/art/decor';
 
 // The house server judges furniture by its footprint without the catalog (packages/protocol/src/item-sizes.ts). Its table must say
 // what the catalog says: when this fails, a catalog item was added or changed, and the table's line for it needs the same numbers.
 
 describe('the shared item sizes are the catalog', () => {
+  // the pack pieces join the catalog (and the size table) when their lists load
+  beforeAll(() => ensurePacks());
+
   it('has exactly the catalog items', () => {
     expect(Object.keys(ITEM_SIZES).sort()).toEqual(DECOR.map((d) => d.id).sort());
   });
