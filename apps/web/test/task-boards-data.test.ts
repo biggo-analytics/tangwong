@@ -106,6 +106,20 @@ describe('task view-model', () => {
     expect(b && canEdit(b)).toBe(false);
   });
 
+  it('an open board follows the list: joining it, a star and closing it show at once', () => {
+    const line = { id: 1, name: 'B', color: '', vis: 'house', tpl: false, members: 1, cards: 3, watch: false };
+    open('member');
+    const list = (more: object) => store.handle({ t: 'tk.boards', boards: [{ ...line, ...more }] } as never);
+    list({ role: null });
+    expect(boards.value[0]).toMatchObject({ loaded: true, role: null, star: false });
+    expect(boards.value[0] && canEdit(boards.value[0])).toBe(false);
+    list({ role: 'member', star: true });
+    expect(boards.value[0]).toMatchObject({ role: 'member', star: true });
+    expect(boards.value[0] && canEdit(boards.value[0])).toBe(true);
+    list({ role: 'admin', closed: 5 });
+    expect(boards.value[0] && canEdit(boards.value[0])).toBe(false);
+  });
+
   it('roles: members edit, admins manage, delete-forever for admins and the card creator', () => {
     open('member');
     let b = boards.value[0];

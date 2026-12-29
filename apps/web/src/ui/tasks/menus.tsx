@@ -188,15 +188,31 @@ export function DateMenu({ k, close }: { k: Card; close: () => void }) {
       <div class="tk-two">
         <label class="tk-field">
           วันเริ่ม
-          <input class="tk-in" type="date" value={s} onInput={(e) => setS(e.currentTarget.value)} />
+          <input
+            class={`tk-in${s ? '' : ' none'}`}
+            type="date"
+            value={s}
+            onInput={(e) => setS(e.currentTarget.value)}
+          />
         </label>
         <label class="tk-field">
           วันส่ง
-          <input class="tk-in" type="date" value={d} onInput={(e) => setD(e.currentTarget.value)} />
+          <input
+            class={`tk-in${d ? '' : ' none'}`}
+            type="date"
+            value={d}
+            onInput={(e) => setD(e.currentTarget.value)}
+          />
         </label>
         <label class="tk-field">
           เวลา (เว้นว่างได้)
-          <input class="tk-in" type="time" value={tm} disabled={!d} onInput={(e) => setTm(e.currentTarget.value)} />
+          <input
+            class={`tk-in${tm ? '' : ' none'}`}
+            type="time"
+            value={tm}
+            disabled={!d}
+            onInput={(e) => setTm(e.currentTarget.value)}
+          />
         </label>
         <div class="tk-field">
           เตือน

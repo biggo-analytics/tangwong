@@ -152,6 +152,8 @@ test.describe('on a phone', () => {
     await newBoard(a, 'บอร์ดพกพา');
     await addCards(column(a, 'รอทำ'), 'ชิมชา');
     await a.setViewportSize({ width: 390, height: 780 });
+    // the board of a phone has a row to jump between columns: the card is at its place once that is there
+    await expect(a.locator('.tk-jump')).toBeVisible();
     const cdp = await a.context().newCDPSession(a);
     const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) =>
       cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });

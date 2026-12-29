@@ -29,11 +29,12 @@ function Dialogs({ b }: { b: Board | undefined }) {
   return b && sprint ? <SprintDialog b={b} sprint={sprint} step={d.step} /> : null;
 }
 
-/** True on a phone-width screen, where the controls leave the thin bar for a row of their own. */
-function useNarrow() {
-  const [on, set] = useState(() => matchMedia('(max-width: 720px)').matches);
+/** True on a screen up to this wide. */
+function useUpTo(width: number) {
+  const query = `(max-width: ${width}px)`;
+  const [on, set] = useState(() => matchMedia(query).matches);
   useEffect(() => {
-    const m = matchMedia('(max-width: 720px)');
+    const m = matchMedia(query);
     const h = () => set(m.matches);
     h();
     m.addEventListener('change', h);
@@ -79,7 +80,9 @@ function Toast() {
 
 function Body({ open, onClose }: { open: boolean; onClose: () => void }) {
   useRev();
-  const narrow = useNarrow();
+  const narrow = useUpTo(720);
+  // the controls leave the thin bar for a row of their own well before a phone: a tablet or a small window has no room
+  const row = useUpTo(1240);
   const t = tk();
   const bid = ui.board.value;
   const cid = ui.open.value;
@@ -156,7 +159,7 @@ function Body({ open, onClose }: { open: boolean; onClose: () => void }) {
       title="งาน"
       sub="บอร์ดงานของทีม"
       barStart={onBoard && b ? <BoardHead b={b} /> : undefined}
-      barEnd={onBoard && b && !narrow ? <Tools b={b} narrow={false} /> : undefined}
+      barEnd={onBoard && b && !row ? <Tools b={b} narrow={false} /> : undefined}
     >
       <div class="tk">
         {ui.gq.value ? (
@@ -169,7 +172,7 @@ function Body({ open, onClose }: { open: boolean; onClose: () => void }) {
             <Results />
           </div>
         ) : b ? (
-          <BoardView b={b} narrow={narrow} />
+          <BoardView b={b} narrow={narrow} row={row} />
         ) : (
           <Home narrow={narrow} />
         )}

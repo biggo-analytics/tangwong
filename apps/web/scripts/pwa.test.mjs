@@ -80,7 +80,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   let ownerTools = 0;
   let githubTools = 0;
   let onceOnly = 0;
-  let taskBoards = 0;
+  const taskBoards = { Boards: 0, Card: 0, Views: 0, Tools: 0 };
   let androidPush = 0;
   let leaveForms = 0;
   // the lists of the pack pieces are src/art/pack/<group>.json, so their chunks are named after the groups
@@ -134,10 +134,12 @@ test('the first page, player client, owner tools, house festivals, optional team
       onceOnly += bytes;
       continue;
     }
-    // The task boards (ADR 0038) open from the rail button as a lazy chunk and are never in the shell or precached.
-    if (/^TaskBoards-[\w-]+\.(?:js|css)$/.test(name)) {
+    // The task boards (ADR 0038, 0050) open from the rail button and are never in the shell or precached. The open card,
+    // the calendar and the other views, and the windows that are seldom opened are each a chunk of their own.
+    const part = /^Task(Boards|Card|Views|Tools)-[\w-]+\.(?:js|css)$/.exec(name)?.[1];
+    if (part) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
-      taskBoards += bytes;
+      taskBoards[part] += bytes;
       continue;
     }
     // The Android app's notification code is loaded by import() only when the page runs inside that app, never on the
@@ -217,7 +219,11 @@ test('the first page, player client, owner tools, house festivals, optional team
   assert.ok(leaveForms <= 24 * 1024, `leave forms JS + CSS gzip: ${leaveForms} bytes`);
   assert.ok(accountPanel > 0 && accountPanel <= 4 * 1024, `account window JS + CSS gzip: ${accountPanel} bytes`);
   assert.ok(meetSend > 0 && meetSend <= 8 * 1024, `send to board + shared pick lists gzip: ${meetSend} bytes`);
-  assert.ok(taskBoards <= 40 * 1024, `task boards JS + CSS gzip: ${taskBoards} bytes`);
+  for (const [part, max] of Object.entries({ Boards: 36, Card: 24, Views: 24, Tools: 30 }))
+    assert.ok(
+      taskBoards[part] > 0 && taskBoards[part] <= max * 1024,
+      `task boards, ${part}: JS + CSS gzip: ${taskBoards[part]} bytes`,
+    );
   assert.ok(androidPush > 0 && androidPush <= 2 * 1024, `Android notification chunk gzip: ${androidPush} bytes`);
   assert.ok(githubTools <= 8 * 1024, `GitHub chat settings JS + CSS gzip: ${githubTools} bytes`);
   assert.ok(onceOnly <= 12 * 1024, `tour + away card JS + CSS gzip: ${onceOnly} bytes`);

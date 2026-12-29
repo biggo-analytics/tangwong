@@ -418,7 +418,7 @@ export const boards = computed<Board[]>(() => {
   const t = current.value;
   if (!t) return [];
   const open = t.open.value;
-  return (t.boards.value ?? []).map((s) => mapBoard(open[s.id]?.summary ?? s, open[s.id]));
+  return (t.boards.value ?? []).map((s) => mapBoard(s, open[s.id]));
 });
 export const projects = computed<TkProject[]>(() => current.value?.projects.value ?? []);
 /** The sprint on a board's bar: the one that runs, or else the next one planned. */

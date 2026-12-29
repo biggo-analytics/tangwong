@@ -49,7 +49,6 @@ export type TkSearchFilter = SearchKeys & { from?: string; to?: string; not?: Se
 export type TkSend = (msg: { t: string; [k: string]: unknown }) => void;
 
 export interface TkBoardState {
-  summary: TkBoardSummary;
   members: TkMember[];
   lists: TkList[];
   cards: TkCard[];
@@ -227,10 +226,12 @@ export class TaskStore {
         this.myItems.value = msg.items;
         break;
       case 'tk.board':
+        // the list holds the only copy of a board's own line (its name, my role, my star): this one is the newest
+        if (this.boards.value)
+          this.boards.value = this.boards.value.map((b) => (b.id === msg.board.id ? msg.board : b));
         this.open.value = {
           ...this.open.value,
           [msg.board.id]: {
-            summary: msg.board,
             members: msg.members,
             lists: msg.lists,
             cards: msg.cards,

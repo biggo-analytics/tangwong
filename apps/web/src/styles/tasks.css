@@ -223,6 +223,10 @@
   font: inherit;
   line-height: 1.4;
 }
+/* a day that is not set: browsers write a pattern there, and Safari today's date, which reads as one that is */
+.tk-in.none:not(:hover, :focus)::-webkit-datetime-edit {
+  opacity: 0;
+}
 .tk-in.sm {
   width: auto;
   padding: 4px 7px;
@@ -814,6 +818,26 @@ button.tk-t2 {
 .tk-people .pxi {
   width: 16px;
   height: 16px;
+}
+/* the controls in a row of their own, and a phone's row of columns to jump to: both scroll sideways */
+.tk-tools,
+.tk-jump {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tk-board > .tk-tools,
+.tk-board > .tk-jump {
+  margin: 0;
+  padding: 2px 14px;
+}
+:is(.tk-tools, .tk-jump) > * {
+  flex: none;
+}
+.tk-tools .tk-search {
+  width: 200px;
 }
 .tk-note {
   display: flex;
@@ -1766,9 +1790,6 @@ form.tk-newcol {
 #root .tk-table .tk-in:is(:hover, :focus) {
   border-color: var(--line);
 }
-.tk-table .tk-in.none:not(:hover, :focus)::-webkit-datetime-edit {
-  color: transparent;
-}
 /* a finished row steps back by its ink, which stays readable, and not by fading everything in it */
 .tk-table tr.isdone :is(td, .tk-in, .tk-lnk) {
   color: var(--ink-2);
@@ -1842,7 +1863,7 @@ form.tk-newcol {
     min-height: 44px;
   }
 }
-@media (max-width: 1180px) {
+@media (max-width: 720px) {
   .p-bar .tk-lbl {
     display: none;
   }
@@ -1880,25 +1901,12 @@ form.tk-newcol {
   .tk-board > :where(:not(.modal-wrap, .tk-quickbox)) {
     margin-inline: 10px;
   }
-  .tk-tools,
-  .tk-jump {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
   .tk-board > .tk-tools,
   .tk-board > .tk-jump {
-    margin: 0;
     padding: 2px 10px;
   }
-  .tk-tools > *,
-  .tk-jump > * {
-    flex: none;
-  }
-  .tk-tools .tk-search {
-    width: 200px;
+  .tk-jump {
+    display: flex;
   }
   .tk-jump button {
     min-height: 30px;
@@ -1931,6 +1939,39 @@ form.tk-newcol {
   .tk-spr > .btn {
     margin-left: auto;
   }
+  .tk-sprm {
+    height: 28px;
+  }
+  .tk-sprm[aria-expanded="true"] .pxi {
+    transform: rotate(180deg);
+  }
+  .tk-spr:not(.slim) > .tk-sprm {
+    margin-left: auto;
+  }
+  .tk-spr:not(.slim) > .btn {
+    order: 8;
+  }
+  /* one line, with how far it is along its lower edge */
+  .tk-spr.slim {
+    flex-wrap: nowrap;
+    padding-block: 5px;
+    overflow: hidden;
+  }
+  .tk-spr.slim .tk-sprp {
+    flex: 1;
+    order: 0;
+    justify-content: flex-end;
+  }
+  .tk-spr.slim .tk-pbar {
+    position: absolute;
+    inset: auto 0 0;
+    max-width: none;
+    height: 4px;
+    border-radius: 0;
+  }
+  .tk-spr.slim :is(.tk-sprn, .tk-m) {
+    white-space: nowrap;
+  }
   .tk-board > .tk-cols {
     gap: 10px;
     padding: 0 10px calc(10px + var(--safe-bottom));
@@ -1960,6 +2001,17 @@ form.tk-newcol {
   .p-bar:has(.tk-ttl) .p-gap {
     display: none;
   }
+  /* the switch beside it says the same word: the room goes to the board's name */
+  .p-bar:has(.tk-ttl) h2:has(+ .p-seg) {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  .p-bar:has(.tk-ttl) {
+    padding-left: 10px;
+  }
   /* menus come up from the bottom, where the thumb is, and never hide under the edge of a row that scrolls */
   :is(.tk-pmenu, .tk-pmenu.right, .tk-quickbox, .tk-quickbox[data-step="dates"]) {
     position: fixed;
@@ -1978,6 +2030,19 @@ form.tk-newcol {
   }
   :is(.tk-pmenu, .tk-quickbox) .tk-pscroll {
     max-height: none;
+  }
+}
+/* a phone on its side: what is above the columns scrolls away, and they fill the screen */
+@media (max-height: 480px) {
+  .tk-board {
+    overflow-y: auto;
+  }
+  .tk-board > :is(.tk-cols, .tk-table-w) {
+    flex: none;
+    height: max(230px, calc(100dvh - 70px));
+  }
+  .tk-jump {
+    display: none;
   }
 }
 @media (forced-colors: active) {

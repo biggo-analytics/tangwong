@@ -60,11 +60,6 @@ export function BoardHead({ b }: { b: Board }) {
         <b class="tk-ttl">{b.name}</b>
       )}
       <Star b={b} />
-      {b.role === null && (
-        <button type="button" class="tk-chip hot" onClick={() => tk().send({ t: 'tk.board.join', board: n(b.id) })}>
-          เข้าร่วมบอร์ด
-        </button>
-      )}
     </>
   );
 }
@@ -250,8 +245,11 @@ function sums(b: Board, id: number) {
 }
 
 /** The sprint on a board that works in rounds: its goal, how far it is, and the next thing to do with it. */
-function SprintBar({ b, f }: { b: Board; f: Filter }) {
+function SprintBar({ b, f, narrow }: { b: Board; f: Filter; narrow: boolean }) {
   const s = sprintNow(b);
+  // on a phone it is one line until it is asked for: the cards need the room
+  const [more, setMore] = useState(false);
+  const full = !narrow || more;
   const edit = canEdit(b);
   if (!s)
     return (
@@ -288,62 +286,76 @@ function SprintBar({ b, f }: { b: Board; f: Filter }) {
           ? 'วันสุดท้าย'
           : `เลยมา ${-left} วัน`;
   return (
-    <section class={`tk-spr${on ? ' on' : ''}`} aria-label="Sprint">
+    <section class={`tk-spr${on ? ' on' : ''}${full ? '' : ' slim'}`} aria-label="Sprint">
       <Icon name="flag" />
       <button type="button" class="tk-sprn" disabled={!edit} title="ดูและแก้ Sprint" onClick={() => plan(s.id)}>
         {s.name}
       </button>
-      {time && (
+      {time && (full || on) && (
         <span class={`tk-m${on && left !== null ? (left < 0 ? ' due late' : left < 2 ? ' due soon' : ' due') : ''}`}>
           {time}
         </span>
       )}
-      {s.goal && (
+      {full && s.goal && (
         <span class="tk-sprg" title={s.goal}>
           {s.goal}
         </span>
       )}
       <span class="tk-sprp">
         <Bar done={sum.pts ? sum.donePts : sum.done} all={sum.pts || sum.cards} unit={sum.pts ? 'แต้ม' : 'การ์ด'} />
-        <small>
-          {sum.pts > 0 && `${sum.donePts}/${sum.pts} แต้ม · `}
-          {sum.done}/{sum.cards} การ์ด
-        </small>
+        {(full || on) && (
+          <small>
+            {sum.pts > 0 && `${sum.donePts}/${sum.pts} แต้ม`}
+            {full && sum.pts > 0 && ' · '}
+            {(full || !sum.pts) && `${sum.done}/${sum.cards} การ์ด`}
+          </small>
+        )}
       </span>
-      <fieldset class="tk-seg sm" aria-label="การ์ดที่แสดง">
-        {(
-          [
-            ['', 'ทั้งหมด'],
-            ['in', 'ใน Sprint'],
-            ['out', 'นอก Sprint'],
-          ] as const
-        ).map(([v, t]) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={f.sprint === v}
-            onClick={() => (ui.f.value = { ...ui.f.value, sprint: v })}
-          >
-            {t}
-          </button>
-        ))}
-      </fieldset>
+      {full && (
+        <fieldset class="tk-seg sm" aria-label="การ์ดที่แสดง">
+          {(
+            [
+              ['', 'ทั้งหมด'],
+              ['in', 'ใน Sprint'],
+              ['out', 'นอก Sprint'],
+            ] as const
+          ).map(([v, t]) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={f.sprint === v}
+              onClick={() => (ui.f.value = { ...ui.f.value, sprint: v })}
+            >
+              {t}
+            </button>
+          ))}
+        </fieldset>
+      )}
       {edit && !on && (
         <button type="button" class="btn sm primary" onClick={() => plan(s.id)}>
           วางแผน Sprint
         </button>
       )}
-      {edit && on && (
-        <>
-          <button type="button" class="btn sm" onClick={() => open({ kind: 'sprint', id: s.id, step: 'end' })}>
-            จบ Sprint
-          </button>
-          {next && (
-            <button type="button" class="tk-lnk" onClick={() => plan(next.id)}>
-              วางแผนรอบถัดไป
-            </button>
-          )}
-        </>
+      {edit && on && (full || (left !== null && left <= 0)) && (
+        <button type="button" class="btn sm" onClick={() => open({ kind: 'sprint', id: s.id, step: 'end' })}>
+          จบ Sprint
+        </button>
+      )}
+      {edit && on && full && next && (
+        <button type="button" class="tk-lnk" onClick={() => plan(next.id)}>
+          วางแผนรอบถัดไป
+        </button>
+      )}
+      {narrow && (
+        <button
+          type="button"
+          class="tk-ib tk-sprm"
+          aria-label="รายละเอียด Sprint"
+          aria-expanded={more}
+          onClick={() => setMore(!more)}
+        >
+          <Icon name="down" />
+        </button>
       )}
     </section>
   );
@@ -394,7 +406,7 @@ function Columns({ b, f, narrow }: { b: Board; f: Filter; narrow: boolean }) {
   );
 }
 
-export function BoardView({ b, narrow }: { b: Board; narrow: boolean }) {
+export function BoardView({ b, narrow, row }: { b: Board; narrow: boolean; row: boolean }) {
   const f = ui.f.value;
   const n2 = filterCount(f);
   const seen = n2 ? b.cards.filter((k) => shown(b, k, f)).length : b.cards.length;
@@ -403,9 +415,9 @@ export function BoardView({ b, narrow }: { b: Board; narrow: boolean }) {
   return (
     <div class="tk-board">
       <i class="tk-wash" style={{ background: b.color || bg }} aria-hidden="true" />
-      {narrow && (
+      {row && (
         <div class="tk-tools">
-          <Tools b={b} narrow />
+          <Tools b={b} narrow={narrow} />
         </div>
       )}
       {b.closed ? (
@@ -422,9 +434,20 @@ export function BoardView({ b, narrow }: { b: Board; narrow: boolean }) {
           )}
         </p>
       ) : (
-        b.role === null && <p class="tk-note">ทุกคนในบ้านดูบอร์ดนี้ได้ กด “เข้าร่วมบอร์ด” เพื่อแก้ไข</p>
+        b.role === null && (
+          <p class="tk-note">
+            ทุกคนในบ้านดูบอร์ดนี้ได้ เข้าร่วมก่อนจึงแก้ไขได้
+            <button
+              type="button"
+              class="btn primary sm"
+              onClick={() => tk().send({ t: 'tk.board.join', board: n(b.id) })}
+            >
+              เข้าร่วมบอร์ด
+            </button>
+          </p>
+        )
       )}
-      {b.loaded && b.agile && b.view !== 'dash' && <SprintBar b={b} f={f} />}
+      {b.loaded && b.agile && b.view !== 'dash' && <SprintBar b={b} f={f} narrow={narrow} />}
       {ui.filterOpen.value &&
         (narrow ? (
           <Sheet
