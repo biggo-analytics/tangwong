@@ -1,5 +1,64 @@
 [
   {
+    "id": "character-exteriors-outfits",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ชุดและหมวดใหม่สำหรับตัวละคร 17 ชิ้น",
+      "เพิ่มชุดดับเพลิง นายพล บุรุษไปรษณีย์ สเกาต์ ทหาร หมวกนิรภัย เสื้อคนงาน หัวฟักทอง หมวกทรงสูง หมวกทหารและนายพล และร่างผี 2 สี เลือกได้ในหน้าแต่งตัวละคร ใช้ได้ทุกท่าทาง"
+    ],
+    "en": [
+      "17 new outfits and hats for your character",
+      "Added firefighter, general, postman, scout and soldier outfits, a worker helmet and jacket, a pumpkin head, a top hat, soldier and general hats, and two ghost bodies. Pick them in the character editor; they work in every pose."
+    ]
+  },
+  {
+    "id": "narrow-activity-button",
+    "day": null,
+    "kind": "fixed",
+    "th": ["ปุ่มกิจกรรมไม่ทับแถบบนบนจอแคบ", "บนมือถือจอแคบ ปุ่มกิจกรรมย้ายลงมาอยู่ใต้กระดิ่งและยอดชิป จึงกดและอ่านได้ครบทั้งสองอย่าง"],
+    "en": [
+      "The activity button no longer covers the top bar",
+      "On narrow phones the activity button now sits below the bell and chip balance, so all of them stay readable and tappable."
+    ]
+  },
+  {
+    "id": "ground-floors",
+    "day": null,
+    "kind": "new",
+    "th": ["พื้นห้องและทางเดินมีให้เลือกเพิ่ม 13 แบบ", "หญ้า ดิน ทราย น้ำ ลานอิฐ ทางเท้า และยางมะตอย เลือกได้ในโหมดสร้างห้อง"],
+    "en": [
+      "13 more floors for rooms and hallways",
+      "Grass, earth, sand, water, brick paving, pavements and asphalt, in the room builder."
+    ]
+  },
+  {
+    "id": "call-native-desktop",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แอป Mac และ Windows เตือนเมื่อมีคนเรียกหรือโทร",
+      "ตอนหน้าต่างอยู่ข้างหลัง แอปรุ่นที่รองรับจะขึ้นการแจ้งเตือนของเครื่องและดึงหน้าต่างขึ้นมา"
+    ],
+    "en": [
+      "The Mac and Windows apps alert you to calls",
+      "While the window is behind others, app versions that support it raise a system notification and bring the window forward."
+    ]
+  },
+  {
+    "id": "call-answered-elsewhere",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "รับสายที่เครื่องหนึ่งแล้ว เครื่องอื่นหยุดเรียก",
+      "แจ้งเตือนสายบนเครื่องอื่นจะถูกถอนหรือเปลี่ยนเป็นข้อความเงียบ และการเคาะประตูห้องกระซิบไม่รบกวนคนที่ตั้งห้ามรบกวนแล้ว"
+    ],
+    "en": [
+      "Answer on one device and the others stop ringing",
+      "The call notification on your other devices is removed or replaced quietly. Knocking on a whisper room now respects do not disturb."
+    ]
+  },
+  {
     "id": "seesaw-and-spring-horse",
     "day": null,
     "kind": "new",

@@ -31,3 +31,23 @@ export const WALLS = [
   { id: 'slate', name: 'เทาน้ำเงิน', g: 2, r: 3 },
   { id: 'tan', name: 'ครีมเข้ม (ขอบไม้)', g: 0, r: 11 },
 ];
+
+// Ground floors from the LimeZu "Modern Exteriors" pack, one 16 px tile each, checked by eye to repeat without a seam.
+// `auto` = the fully surrounded tile of that terrain block in Autotiles_16x16/Godot_Autotiles_16x16.png (blocks are
+// 64 px tall); `city` = a tile of 2_City_Terrains_16x16.png. They follow FLOORS in the catalog, so their ids must stay
+// in this order: rooms are saved with the index.
+export const GROUND_FLOORS = [
+  { id: 'grass', name: 'หญ้า', auto: 11 },
+  { id: 'dirt', name: 'ดิน', auto: 0 },
+  { id: 'clay', name: 'ดินส้ม', auto: 1 },
+  { id: 'gravel', name: 'ดินเทา', auto: 3 },
+  { id: 'ripple-sand', name: 'ทรายลายคลื่น', auto: 6 },
+  { id: 'deep-water', name: 'น้ำลึก', auto: 15 },
+  { id: 'pool', name: 'สระน้ำ', auto: 17 },
+  { id: 'terracotta', name: 'ลานอิฐส้ม', auto: 10 },
+  { id: 'paving-white', name: 'ทางเท้าขาว', city: [144, 0] },
+  { id: 'paving-grey', name: 'ทางเท้าเทา', city: [624, 0] },
+  { id: 'paving-beige', name: 'ทางเท้าเบจ', city: [144, 368] },
+  { id: 'paving-blue', name: 'ทางเท้าฟ้าเทา', city: [624, 368] },
+  { id: 'asphalt', name: 'ยางมะตอย', city: [0, 64] },
+];
