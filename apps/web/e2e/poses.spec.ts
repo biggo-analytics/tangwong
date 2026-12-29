@@ -5,7 +5,7 @@ import { closePeople, DEFAULT_MAP, houseTool, lineUp, me, settledView, standUp, 
 test.afterEach(closePeople);
 
 // the menu has the poses of everyday life; the farming and eating poses are played by E on things
-const POSES = ALL_POSES.filter((p) => !['water', 'dig', 'chop', 'harvest', 'fish', 'sip'].includes(p));
+const POSES = ALL_POSES.filter((p) => !['sip', 'grab'].includes(p));
 
 // pictures of every pose in the game (look at them after changing the poses)
 
