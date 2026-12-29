@@ -25,6 +25,17 @@ describe('fight poses of the character sheet', () => {
     expect(fightPoseFrame({ ...o, now: 1000 + 361 })).toBeNull();
   });
 
+  it('holds the arms-up frame of the lift row in every direction while a guard is up', () => {
+    const o = { item: 'bat', moving: false, heldAt: 0, guard: true, now: 5000 } as const;
+    // 14 frames a direction: right, up, left, down
+    expect(fightPoseFrame({ ...o, dir: 'right' })).toEqual({ row: 11, col: 7 });
+    expect(fightPoseFrame({ ...o, dir: 'up' })).toEqual({ row: 11, col: 21 });
+    expect(fightPoseFrame({ ...o, dir: 'left' })).toEqual({ row: 11, col: 35 });
+    expect(fightPoseFrame({ ...o, dir: 'down' })).toEqual({ row: 11, col: 49 });
+    // walking under a guard keeps it, and it beats a swing that is still playing
+    expect(fightPoseFrame({ ...o, dir: 'down', moving: true, swing: { at: 4900, item: 'bat' } })?.row).toBe(11);
+  });
+
   it('a stab keeps its knife on the cells 24 columns on', () => {
     const f = fightPoseFrame({
       item: 'knife',

@@ -371,7 +371,7 @@ let stallPic: HTMLImageElement | null = null;
  * edge. It only draws; the footprint of the table is unchanged.
  */
 export const STALL_W = 48;
-export const STALL_H = 60;
+export const STALL_H = 58;
 export function drawStallTop(g: CanvasRenderingContext2D, x: number, y: number) {
   if (typeof Image === 'undefined') return;
   if (!stallPic) {
