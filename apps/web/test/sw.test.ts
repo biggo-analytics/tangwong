@@ -381,3 +381,30 @@ describe('service worker: a call pushed while the house is connected', () => {
     expect(w.shown[1]!.options).toMatchObject({ renotify: true });
   });
 });
+
+describe('service worker: a call answered on another device', () => {
+  const done = JSON.stringify({
+    v: 1,
+    title: 't',
+    body: 'b',
+    tag: 'abc:c:u1',
+    url: '/h/abcdefghij',
+    live: true,
+    done: true,
+  });
+
+  it('takes the ringing notification away where the house is on screen', async () => {
+    const w = worker([`${ORIGIN}/h/abcdefghij#seen`]);
+    await w.push(JSON.stringify({ v: 1, title: 'x', body: 'y', tag: 'abc:c:u1', url: '/h/abcdefghij', wait: true }));
+    await w.push(done);
+    expect(w.shown).toHaveLength(1);
+    expect(w.closedTags).toEqual(['abc:c:u1']);
+  });
+
+  it('quietly replaces it elsewhere', async () => {
+    const w = worker([]);
+    await w.push(done);
+    expect(w.shown[0]!.options).toMatchObject({ silent: true, tag: 'abc:c:u1' });
+    expect(w.shown[0]!.options).not.toHaveProperty('requireInteraction');
+  });
+});

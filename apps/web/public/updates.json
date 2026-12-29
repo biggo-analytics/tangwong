@@ -13,6 +13,26 @@
     ]
   },
   {
+    "id": "narrow-activity-button",
+    "day": null,
+    "kind": "fixed",
+    "th": ["ปุ่มกิจกรรมไม่ทับแถบบนบนจอแคบ", "บนมือถือจอแคบ ปุ่มกิจกรรมย้ายลงมาอยู่ใต้กระดิ่งและยอดชิป จึงกดและอ่านได้ครบทั้งสองอย่าง"],
+    "en": [
+      "The activity button no longer covers the top bar",
+      "On narrow phones the activity button now sits below the bell and chip balance, so all of them stay readable and tappable."
+    ]
+  },
+  {
+    "id": "ground-floors",
+    "day": null,
+    "kind": "new",
+    "th": ["พื้นห้องและทางเดินมีให้เลือกเพิ่ม 13 แบบ", "หญ้า ดิน ทราย น้ำ ลานอิฐ ทางเท้า และยางมะตอย เลือกได้ในโหมดสร้างห้อง"],
+    "en": [
+      "13 more floors for rooms and hallways",
+      "Grass, earth, sand, water, brick paving, pavements and asphalt, in the room builder."
+    ]
+  },
+  {
     "id": "one-layer-south-wall",
     "day": null,
     "kind": "fixed",
@@ -49,6 +69,19 @@
     "en": [
       "A menu on your picture and name, and a My account window",
       "Tap your picture and name on the home page for a menu: Profile, My account, Sign out. My account shows the accounts you linked, lets you link or unlink them, explains how to change your email, and signs out every device."
+    ]
+  },
+  {
+    "id": "mac-app-call-notice",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แอป Mac เด้งแจ้งเตือนเมื่อมีคนโทรหา",
+      "ในแอปตั้งวงบน Mac รุ่นใหม่ เมื่อมีคนโทรหา เรียก หรือเคาะประตูตอนคุณใช้แอปอื่นอยู่ จะขึ้นแจ้งเตือนพร้อมเสียงและไอคอนเด้งที่ Dock กดแจ้งเตือนเพื่อกลับไปที่หน้าต่างตั้งวง"
+    ],
+    "en": [
+      "The Mac app alerts you when someone calls",
+      "In the new TangWong Mac app, a call, poke or knock while you use another app shows a notification with sound and bounces the Dock icon. Select the notification to bring TangWong back."
     ]
   },
   {
@@ -189,6 +222,32 @@
     "en": [
       "Go back to your house list from a phone",
       "Open the ☰ menu and tap the first row, กลับหน้าแรก · สลับบ้าน (home, switch house). You stay a member of the house."
+    ]
+  },
+  {
+    "id": "call-native-desktop",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "แอป Mac และ Windows เตือนเมื่อมีคนเรียกหรือโทร",
+      "ตอนหน้าต่างอยู่ข้างหลัง แอปรุ่นที่รองรับจะขึ้นการแจ้งเตือนของเครื่องและดึงหน้าต่างขึ้นมา"
+    ],
+    "en": [
+      "The Mac and Windows apps alert you to calls",
+      "While the window is behind others, app versions that support it raise a system notification and bring the window forward."
+    ]
+  },
+  {
+    "id": "call-answered-elsewhere",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "รับสายที่เครื่องหนึ่งแล้ว เครื่องอื่นหยุดเรียก",
+      "แจ้งเตือนสายบนเครื่องอื่นจะถูกถอนหรือเปลี่ยนเป็นข้อความเงียบ และการเคาะประตูห้องกระซิบไม่รบกวนคนที่ตั้งห้ามรบกวนแล้ว"
+    ],
+    "en": [
+      "Answer on one device and the others stop ringing",
+      "The call notification on your other devices is removed or replaced quietly. Knocking on a whisper room now respects do not disturb."
     ]
   },
   {

@@ -169,3 +169,12 @@
     border-radius: 16px 16px 12px 12px;
   }
 }
+/* the activity button has the third row of a narrow map (see .small-activities) */
+@container stage (max-width: 499px) {
+  .world .pmap.pmap {
+    top: 156px;
+  }
+  .world:has(.floor-controls) .pmap.pmap {
+    top: 204px;
+  }
+}
