@@ -20,7 +20,6 @@ export type FightItemId =
   | 'balloon'
   | 'flour'
   | 'wgun'
-  | 'boom'
   | 'gun'
   | 'helmet'
   | 'shield'
@@ -120,7 +119,6 @@ export const FIGHT_ITEMS: Record<FightItemId, FightItem> = {
   balloon: far('balloon', 'ลูกโป่งน้ำ', 50, 6, 180, 900, 3),
   flour: far('flour', 'ระเบิดแป้ง', 80, 12, 140, 1200, 2, { area: 62 }),
   wgun: far('wgun', 'ปืนฉีดน้ำ', 60, 6, 140, 550, 12),
-  boom: far('boom', 'บูมเมอแรง', 350, 12, 170, 1400, 20),
   gun: far('gun', 'ปืน', 600, 10, 290, 800, 30, { mag: 6 }),
   helmet: {
     id: 'helmet',

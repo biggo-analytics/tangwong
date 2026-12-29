@@ -94,6 +94,7 @@ import {
   STRETCH_MIN,
 } from '../art/decor';
 import { gameHit, gameNear, gameSeats, type PieceSeat } from '../art/game-set';
+import { fightSprite } from '../art/pose-sprite';
 import { BOX, carryMode, POSE_DEFS } from '../art/poses';
 import { spySeats } from '../art/spy-set';
 import { dndOn } from '../lib/dnd';
@@ -137,6 +138,7 @@ import {
   SLAP_SAY,
   type Swing,
 } from './fight';
+import { fightPoseFrame, hurtFrame } from './fight-pose';
 import { FrameBudget } from './frame-budget';
 import { nearestGrid, nearestRadial } from './free-spot';
 import { capWanted, hearsByPlace, throwIsMine, voiceCircles, voiceGain } from './hearing';
@@ -736,6 +738,8 @@ export class World {
   /** Fight mode, part 2: swings in flight, words floating over people, whether a shop piece is next to me, the shop window. */
   private swings = new Map<number, Swing>();
   private swingCount = new Map<number, number>();
+  /** What each fighter holds and since when (for the moment of grabbing a gun). */
+  private heldAt = new Map<number, { item: FightItemId; at: number }>();
   private dizzy = new Map<number, number>();
   /** The last blow given or taken by each person (Date.now), for how long a full bar stays up. */
   private hot = new Map<number, number>();
@@ -5223,7 +5227,7 @@ export class World {
     A.SFX.hit(
       blocked
         ? 'guard'
-        : ['gun', 'popper', 'flour', 'wgun', 'boom', 'balloon'].includes(id0)
+        : ['gun', 'popper', 'flour', 'wgun', 'balloon'].includes(id0)
           ? 'zap'
           : ['bat', 'mallet', 'pan', 'knife', 'fish'].includes(id0)
             ? 'hard'
@@ -5241,6 +5245,14 @@ export class World {
     this.wake();
   }
 
+  /** What a fighter holds now; it is noted when it changes. */
+  private fightHeld(e: Ent | typeof this.self, own: boolean, sid: number, now: number): FightItemId {
+    const item = (own ? this.heldNow() : ((e as Ent).fgx?.item ?? 'hand')) as FightItemId;
+    const k = this.heldAt.get(sid);
+    if (!k || k.item !== item) this.heldAt.set(sid, { item, at: now });
+    return item;
+  }
+
   /** What a person holds and their guard, drawn over their picture; and the words a guard saved. */
   private drawFightExtras(
     g: CanvasRenderingContext2D,
@@ -5251,6 +5263,7 @@ export class World {
     sid: number,
     jolt: Jolt | undefined,
     now: number,
+    stance = false,
   ) {
     const house = this.c.house;
     const fx = own ? house.fightMeX.value : (e as Ent).fgx;
@@ -5261,7 +5274,7 @@ export class World {
     if (fx?.hat) drawHat(g, x, y);
     if (fx?.shd) drawShield(g, x, y, facing);
     if (guard) drawGuard(g, x, y, !!jolt && now - jolt.at < JOLT_MS);
-    else drawHeld(g, own ? this.heldNow() : item, facing, x, y, this.swings.get(sid), now);
+    else drawHeld(g, own ? this.heldNow() : item, facing, x, y, this.swings.get(sid), now, stance);
   }
 
   private drawFloaters(g: CanvasRenderingContext2D, now: number) {
@@ -5305,7 +5318,7 @@ export class World {
   /** Is any part of the fight moving (a jolt, or stars over someone on the ground)? */
   private fightMoving(now: number): boolean {
     for (const j of this.jolts.values()) if (now - j.at < JOLT_MS) return true;
-    for (const w of this.swings.values()) if (now - w.at < 300) return true;
+    for (const w of this.swings.values()) if (now - w.at < 460) return true;
     for (const h of this.hot.values()) if (Date.now() - h < BAR_HOT_MS) return true;
     for (const [, u] of this.dizzy) if (u > now) return true;
     for (const e of this.c.house.ents.values()) if (e.fight && e.fight.safeUntil > Date.now()) return true;
@@ -6014,10 +6027,34 @@ export class World {
       }
       // the red flash is over before a pose or a seat matters: the plain sprite, washed red
       if (flashing(jolt, now)) {
-        const hurt = redden(A.spriteAnim(it.pid!, e.dir, e.moving, e.walk, e.sit, now, false), this.tinted);
-        g.drawImage(hurt, x - 9, y - (hurt.height - (e.sit ? 6 : 2)));
-        if (power) this.drawFightExtras(g, e, own, x, y, sid, jolt, now);
+        // the pack's own hurt frames (they flash red and white by themselves); the washed picture when the sheet is not in yet
+        const hf = jolt && !e.sit ? hurtFrame(e.dir, now - jolt.at, JOLT_MS) : null;
+        const hs = hf ? fightSprite(it.pid!, hf.row, hf.col) : null;
+        if (hs) g.drawImage(hs.c, x + hs.ox, y + hs.oy);
+        else {
+          const hurt = redden(A.spriteAnim(it.pid!, e.dir, e.moving, e.walk, e.sit, now, false), this.tinted);
+          g.drawImage(hurt, x - 9, y - (hurt.height - (e.sit ? 6 : 2)));
+        }
+        if (power) this.drawFightExtras(g, e, own, x, y, sid, jolt, now, !!hs);
         continue;
+      }
+      // a fight move of the sheet (a swing, a gun held): drawn in place of the plain picture
+      if (power && !e.sit && !pn && A.lzReady(it.pid!)) {
+        const held = this.fightHeld(e, own, sid, now);
+        const ff = fightPoseFrame({
+          item: held,
+          dir: e.dir,
+          moving: e.moving,
+          now,
+          swing: this.swings.get(sid),
+          heldAt: this.heldAt.get(sid)?.at ?? 0,
+        });
+        const fs = ff ? fightSprite(it.pid!, ff.row, ff.col, ff.eff) : null;
+        if (fs) {
+          g.drawImage(fs.c, x + fs.ox, y + fs.oy);
+          this.drawFightExtras(g, e, own, x, y, sid, jolt, now, true);
+          continue;
+        }
       }
       const bed = e.sit ? this.beds.find((b) => Math.abs(x - b.x) <= 2 && Math.abs(y - b.y) <= 2) : undefined;
       const soft = !bed && this.softSeatUnder(e);

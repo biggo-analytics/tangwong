@@ -7,7 +7,8 @@ import {
   facingVector,
   settleFight,
 } from '@tangwong/protocol';
-import { drawFist, drawItem, isUpright } from '../art/fight-items';
+import { drawItem, isUpright } from '../art/fight-items';
+import { isGunItem, swingMs } from './fight-pose';
 
 /** A short push the picture makes: the one hit bounces away and flashes red, the one hitting lunges forward. */
 export interface Jolt {
@@ -157,7 +158,6 @@ export const SAY: Record<FightItemId, string> = {
   balloon: 'โป๊ะ!',
   flour: 'ปุ้ง!',
   wgun: 'ซ่า!',
-  boom: 'ฟิ้ว!',
   gun: 'ปุ!',
   helmet: '',
   shield: '',
@@ -178,31 +178,30 @@ export function drawHeld(
   y: number,
   swing: Swing | undefined,
   now: number,
+  /** The sheet's own gun stance is showing (the gun is in the picture). */
+  stance = false,
 ) {
   const it = FIGHT_ITEMS[item];
   const v = facingVector(facing);
   const side = v.x < -0.3 ? -1 : 1;
-  const p = swing ? (now - swing.at) / SWING_MS : 1;
+  const p = swing ? (now - swing.at) / swingMs(swing.item) : 1;
   const playing = !!swing && p >= 0 && p < 1;
   const hx = Math.round(x + (v.x > 0.3 || v.x < -0.3 ? v.x * 8 : side * 6));
   const hy = Math.round(y - 12 + (v.y > 0.3 ? 2 : v.y < -0.3 ? -3 : 0));
-  if (item === 'hand' && playing && swing) {
-    // a fist thrown the way they face; every second swing is a slap that sweeps across instead of going straight
-    const e = Math.sin(p * Math.PI);
-    const slap = swing.n % 2 === 1;
-    const sx = slap ? -v.y * 10 * (p - 0.5) * 2 + v.x * 10 * e : v.x * 14 * e;
-    const sy = slap ? v.x * 10 * (p - 0.5) * 2 + v.y * 10 * e : v.y * 14 * e;
-    const fx = Math.round(x + v.x * 8 + sx);
-    const fy = Math.round(y - 12 + v.y * 6 + sy);
-    drawFist(g, fx, fy);
-  } else if (item !== 'hand' || playing) {
+  // the fists, the knife of a stab, a gun in its stance and a thing that is being thrown are in the sheet's pictures
+  const inSheet =
+    item === 'hand' ||
+    item === 'gun' ||
+    (isGunItem(item) && stance) ||
+    (playing && (item === 'knife' || it.kind === 'far'));
+  if (!inSheet) {
     g.save();
     g.translate(hx, hy);
     // upright things (a bat) rest tilted out from the hand and sweep through the swing; flat ones are held as they are
     const upright = isUpright(item);
-    if (it.kind === 'near' && playing) g.rotate(side * (-1.1 + 2.2 * p));
+    if (it.kind === 'near' && item !== 'knife' && playing) g.rotate(side * (-1.1 + 2.2 * p));
     else if (upright) g.rotate(side * 0.45);
-    if (item !== 'hand') drawItem(g, item, side < 0 && !upright);
+    drawItem(g, item, side < 0 && !upright);
     g.restore();
   }
   if (it.kind === 'far' && playing) {

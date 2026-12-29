@@ -175,7 +175,6 @@ const ACT: Record<FightItemId, string> = {
   balloon: t('ปา', 'Throw'),
   flour: t('โยน', 'Toss'),
   wgun: t('ฉีด', 'Squirt'),
-  boom: t('ขว้าง', 'Throw'),
   gun: t('ยิง', 'Shoot'),
   helmet: t('สวมอยู่', 'Worn'),
   shield: t('สวมอยู่', 'Worn'),

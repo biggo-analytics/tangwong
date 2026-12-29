@@ -174,21 +174,6 @@ export const ITEM_PICS: Record<FightItemId, ItemPic> = {
     ],
     pal: { X, b: '#4FC3F7', h: '#1E88E5', c: '#B3E5FC' },
   },
-  boom: {
-    rows: [
-      '..........',
-      '.XX.......',
-      'XyyX......',
-      'XyyyX.....',
-      '.XyyyX....',
-      '..XyyyXXX.',
-      '...XyyyyyX',
-      '....XXXXXX',
-      '..........',
-      '..........',
-    ],
-    pal: { X, y: '#E0A030' },
-  },
   gun: {
     rows: [
       '..........',
