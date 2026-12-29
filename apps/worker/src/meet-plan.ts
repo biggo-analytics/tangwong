@@ -18,6 +18,7 @@ import { dayOf, stageOf } from '@tangwong/protocol/task-logic';
 import { type Line, putLine, takeBack, type Undo } from './meet-plan-apply';
 import { agree, type Found, gather, judge, known, type PlanCard, type PlanPerson } from './meet-plan-check';
 import { ask, batchOf, type Clip, MAX_CARDS, passagesOf, pickCards, pickPeople } from './meet-plan-run';
+import { doneReading } from './meet-plan-words';
 import { roomFor } from './task-ops';
 import { type BoardRow, parse, type TaskBoards } from './tasks';
 
@@ -128,6 +129,18 @@ export class MeetPlans {
 
   /** From the house's alarm. */
   tick(now: number) {
+    try {
+      this.due(now);
+    } catch {
+      // whatever is wrong with a meeting must not silence the rest of the house: it is looked at again in a while
+      console.error(JSON.stringify({ msg: 'meet_plan_tick_failed' }));
+      const later = now + 600_000;
+      this.sql.exec("UPDATE meet_plans SET next = ? WHERE state IN ('wait', 'run') AND next <= ?", later, now);
+      this.sql.exec('UPDATE meet_links SET due = ? WHERE due > 0 AND due <= ?', later, now);
+    }
+  }
+
+  private due(now: number) {
     this.sql.exec('DELETE FROM meet_plans WHERE at <= ?', now - MEET_PLAN_KEEP_MS);
     for (const l of this.sql.exec<LinkRow>('SELECT * FROM meet_links WHERE due > 0 AND due <= ?', now).toArray())
       this.start(l);
@@ -148,7 +161,8 @@ export class MeetPlans {
   /** Somebody left the room; `empty` when nobody is in it any more. */
   left(room: string, uid: string, empty: boolean) {
     const l = this.link(room);
-    if (!l) return;
+    // nobody spoke since the last plan: whoever was here then has no part in the next meeting
+    if (!l || !this.unread(l).n) return;
     const seen = parse<string[]>(l.seen, []);
     // somebody who leaves the house, or asked to be forgotten, leaves the room last: they are not written down again
     if (!seen.includes(uid) && this.h.people().some((x) => x.uid === uid))
@@ -217,19 +231,35 @@ export class MeetPlans {
 
   // ── making a plan ────────────────────────────────────────────────────────────────────────────────────────────
 
-  /** A plan of the speech since the last one. Null when nothing new was said. */
+  /** A plan of the speech since the last one. Null when nothing new was said and nothing is left to try again. */
   private start(l: LinkRow): number | null {
     const now = this.h.now();
-    this.sql.exec('UPDATE meet_links SET due = 0 WHERE room = ?', l.room);
+    this.sql.exec("UPDATE meet_links SET due = 0, seen = '[]' WHERE room = ?", l.room);
     const b = this.h.boards().board(l.board);
     if (!b || b.closed) return null;
+    const mode = this.modeOf(l, b);
+    // what the assistant could not read last time comes first, as the plan it was: other people may have been there
+    const again = this.sql
+      .exec<{ id: number }>(
+        "SELECT id FROM meet_plans WHERE room = ? AND board = ? AND state = 'fail' AND until > ? ORDER BY id LIMIT 1",
+        l.room,
+        l.board,
+        now - WINDOW_MS,
+      )
+      .toArray()[0]?.id;
+    if (again !== undefined) {
+      this.sql.exec(
+        `UPDATE meet_plans SET state = 'wait', mode = ?, items = '[]', pos = 0, tries = 0, partial = 0, at = ?, next = ?
+         WHERE id = ?`,
+        mode,
+        now,
+        now,
+        again,
+      );
+      this.changed(this.row(again)!);
+    }
     const u = this.unread(l);
-    // what the assistant could not read last time goes with it
-    const failed = this.sql
-      .exec<PlanRow>('SELECT * FROM meet_plans WHERE room = ? AND board = ? ORDER BY id DESC LIMIT 1', l.room, l.board)
-      .toArray()[0];
-    const again = failed?.state === 'fail' && failed.until > now - WINDOW_MS ? failed : undefined;
-    if (!u.n && !again) return null;
+    if (!u.n) return again ?? null;
     const speakers = this.sql
       .exec<{ uid: string }>(
         'SELECT DISTINCT uid FROM meeting_speech WHERE room = ? AND id > ? AND at > ?',
@@ -239,37 +269,29 @@ export class MeetPlans {
       )
       .toArray()
       .map((r) => r.uid);
-    const people = [
-      ...new Set([
-        ...parse<string[]>(l.seen, []),
-        ...speakers,
-        ...this.h.inRoom(l.room),
-        ...parse<string[]>(again?.people ?? '', []),
-      ]),
-    ];
+    const people = [...new Set([...parse<string[]>(l.seen, []), ...speakers, ...this.h.inRoom(l.room)])];
     const id = this.h.tx(() => {
-      if (again) this.sql.exec('DELETE FROM meet_plans WHERE id = ?', again.id);
       const made = this.sql
         .exec<{ id: number }>(
           `INSERT INTO meet_plans(room, board, mode, state, first, last, since, until, at, next, people)
            VALUES (?, ?, ?, 'wait', ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
           l.room,
           l.board,
-          this.modeOf(l, b),
-          again ? Math.min(again.first, u.first ?? again.first) : u.first!,
-          u.last ?? again!.last,
-          again ? Math.min(again.since, u.since ?? again.since) : u.since!,
-          u.until ?? again!.until,
+          mode,
+          u.first!,
+          u.last!,
+          u.since!,
+          u.until!,
           now,
           now,
           JSON.stringify(people),
         )
         .one().id;
-      this.sql.exec("UPDATE meet_links SET upto = MAX(upto, ?), seen = '[]' WHERE room = ?", u.last ?? 0, l.room);
+      this.sql.exec('UPDATE meet_links SET upto = MAX(upto, ?) WHERE room = ?', u.last!, l.room);
       return made;
     });
     this.changed(this.row(id)!);
-    return id;
+    return again ?? id;
   }
 
   /** By itself only while the person who asked for it still runs the board. */
@@ -286,6 +308,8 @@ export class MeetPlans {
   }
 
   private running = false;
+  /** Goes up whenever somebody leaves the house or asks to be forgotten. */
+  private partings = 0;
 
   /** Read on in the background. */
   private go(id: number) {
@@ -293,6 +317,12 @@ export class MeetPlans {
     const free = this.running ? null : this.h.turn();
     if (!free) {
       this.sql.exec("UPDATE meet_plans SET next = ? WHERE id = ? AND state IN ('wait', 'run')", now + 20_000, id);
+      return this.h.wake();
+    }
+    if (this.row(id)?.state === 'run') {
+      // its last step was lost with the house's memory. That counts as a try: one that never survives must end too
+      free();
+      this.again(id);
       return this.h.wake();
     }
     this.running = true;
@@ -304,6 +334,7 @@ export class MeetPlans {
         .catch(() => this.again(id))
         .finally(() => {
           this.running = false;
+          doneReading();
           free();
           this.h.wake();
         }),
@@ -360,10 +391,16 @@ export class MeetPlans {
       const people = pickPeople(everyone, batch.clips, cards);
       const heard = { clips: batch.clips, cards, people };
       const service = this.h.service();
+      const partings = this.partings;
       const reply = service ? await ask(service, batch.clips, people, cards, dayOf(p.until)) : 'down';
       // the house went on while the assistant was reading
       const now = this.row(id);
-      if (now?.state !== 'run' || now.pos !== p.pos) return;
+      if (now?.state !== 'run') return;
+      if (partings !== this.partings) {
+        // the answer may be about somebody who is gone, or in their words: this part is read again without them
+        this.sql.exec('UPDATE meet_plans SET next = ? WHERE id = ?', this.h.now() + LEASE_MS, id);
+        continue;
+      }
       if (typeof reply === 'string') return this.again(id, reply === 'busy');
       const list = parse<Found[]>(now.items, []);
       for (const proposal of reply.tasks) {
@@ -393,14 +430,16 @@ export class MeetPlans {
         return this.finish(this.row(id)!);
       }
       this.sql.exec("UPDATE meet_plans SET state = 'fail', items = '[]', pos = 0, tries = 0 WHERE id = ?", id);
-    } else
+    } else {
+      // somebody else's turn is not a failure, but it ends too: then it waits as long as after one
+      const turn = busy && p.tries === 0 && this.h.now() - p.at < 600_000;
       this.sql.exec(
         "UPDATE meet_plans SET state = 'wait', tries = tries + ?, next = ? WHERE id = ?",
-        // somebody else's turn is not a failure, but it ends too
-        busy && p.tries === 0 && this.h.now() - p.at < 600_000 ? 0 : 1,
-        this.h.now() + (busy ? 20_000 : wait),
+        turn ? 0 : 1,
+        this.h.now() + (turn ? 20_000 : wait),
         id,
       );
+    }
     this.changed(this.row(id)!);
   }
 
@@ -421,7 +460,7 @@ export class MeetPlans {
       .exec<LinkRow>('SELECT * FROM meet_links WHERE room = ? AND board = ?', p.room, p.board)
       .toArray()[0];
     const b = this.h.boards().board(p.board);
-    if (p.mode === 'auto' && l && b && this.modeOf(l, b) === 'auto') {
+    if (p.mode === 'auto' && l && b && !b.closed && this.modeOf(l, b) === 'auto') {
       const sure = items.filter((i) => !i.why.length).map((i): MeetChoice => ({ n: i.n, on: true }));
       try {
         if (sure.length) this.apply(now, sure, '');
@@ -515,8 +554,9 @@ export class MeetPlans {
     if (!this.h.isHere(m.room, uid, m.sid)) return 'not_in_room';
     const boards = this.h.boards();
     const old = this.sql.exec<LinkRow>('SELECT * FROM meet_links WHERE room = ?', m.room).toArray()[0];
-    // somebody else's link is theirs to change, unless nobody of that board is left to do it
-    if (old && boards.board(old.board) && !boards.role(old.board, uid)) return 'not_board_member';
+    // somebody else's link is theirs to change, as long as its board is in use
+    const linked = old && boards.board(old.board);
+    if (linked && !linked.closed && !boards.role(linked.id, uid)) return 'not_board_member';
     if (m.action === 'unlink') {
       if (!old) return 'no_link';
       this.sql.exec('DELETE FROM meet_links WHERE room = ?', m.room);
@@ -681,11 +721,13 @@ export class MeetPlans {
         // a card the line itself made was nowhere before
         const from = i.op === 'new' ? undefined : (i.was ?? (i.card > 0 ? this.where(i.card, b.id) : undefined));
         const like = i.like ? boards.cardRow(i.like) : undefined;
+        // a card that went to another board keeps the title it had here
+        const card = i.op !== 'new' && i.card > 0 ? boards.cardRow(i.card) : undefined;
         return {
           n: i.n,
           op: i.op,
-          ...(i.card > 0 ? { card: i.card } : {}),
-          title: i.op === 'new' || i.card <= 0 ? i.title : (boards.cardRow(i.card)?.title ?? i.title),
+          ...(i.card > 0 && (i.op !== 'new' || i.state === 'on') ? { card: i.card } : {}),
+          title: card?.board === b.id ? card.title : i.title,
           text: i.text,
           uid: i.uid,
           who: i.who,
@@ -736,16 +778,19 @@ export class MeetPlans {
     const lines: [Item, Line][] = [];
     const joining = new Set<string>();
     for (const c of choices) {
-      const i = items[c.n - 1];
-      if (!i || i.state === 'on') continue;
+      const i = items.find((x) => x.n === c.n);
+      if (!i || i.state === 'on' || lines.some(([x]) => x === i)) continue;
       if (!c.on) {
         if (i.state === 'open') i.state = 'off';
         continue;
       }
       const who = [...new Set(c.who ?? i.who)].filter((u) => names.has(u));
       for (const u of who) if (!members.has(u)) joining.add(u);
-      const target = c.card ? boards.cardRow(c.card) : undefined;
-      if (c.card && (!target || target.arch || target.board !== p.board)) return 'no_plan';
+      // taken back, but its card stayed because somebody went on with it: the line is about that card then
+      const stayed = i.op === 'new' && i.card > 0 ? boards.cardRow(i.card) : undefined;
+      const here = (x: typeof stayed) => (x && !x.arch && x.board === p.board ? x : undefined);
+      const target = here(c.card ? boards.cardRow(c.card) : stayed);
+      if (c.card && !target) return 'no_plan';
       if (c.title && i.op === 'new') i.title = c.title;
       if (c.text) i.text = c.text;
       if (c.due !== undefined) {
@@ -854,7 +899,7 @@ export class MeetPlans {
         if (kept) i.kept = true;
         delete i.undo;
         delete i.was;
-        if (undo.made !== undefined) i.card = 0;
+        if (undo.made !== undefined && !kept) i.card = 0;
       }
       this.save(p, items);
     });
@@ -874,8 +919,9 @@ export class MeetPlans {
 
   /** Somebody left the house: no plan proposes work for them any more. */
   gone(uid: string) {
+    this.partings++;
     this.sql.exec("UPDATE meet_links SET by = '' WHERE by = ?", uid);
-    this.each(uid, (i) => {
+    this.each(uid, false, (i) => {
       if (!i.who.includes(uid)) return i;
       const who = i.who.filter((u) => u !== uid);
       return { ...i, who, why: who.length || i.why.includes('nobody') ? i.why : [...i.why, 'nobody'] };
@@ -884,6 +930,7 @@ export class MeetPlans {
 
   /** "Forget me": every line by or about this person, their part in the meeting, and the comments with their words. */
   forget(uid: string) {
+    this.partings++;
     this.sql.exec("UPDATE meet_links SET by = '' WHERE by = ?", uid);
     for (const l of this.sql.exec<LinkRow>('SELECT * FROM meet_links WHERE seen LIKE ?', `%"${uid}"%`).toArray())
       this.sql.exec(
@@ -891,7 +938,7 @@ export class MeetPlans {
         JSON.stringify(parse<string[]>(l.seen, []).filter((u) => u !== uid)),
         l.room,
       );
-    this.each(uid, (i) =>
+    this.each(uid, true, (i) =>
       i.uid === uid || i.who.includes(uid) || i.drop?.includes(uid) || i.was?.who.includes(uid) ? null : i,
     );
     const boards = this.h.boards();
@@ -913,26 +960,34 @@ export class MeetPlans {
     for (const card of new Set(said.map((c) => c.card))) boards.sendCard(card);
   }
 
-  private each(uid: string, change: (i: Item) => Item | null) {
+  /** `over`: their words go too, so a plan that is still being read starts at the beginning of what is left. */
+  private each(uid: string, over: boolean, change: (i: Item) => Item | null) {
     for (const p of this.sql
       .exec<PlanRow>('SELECT * FROM meet_plans WHERE items LIKE ?1 OR people LIKE ?1', `%"${uid}"%`)
       .toArray()) {
-      const items = parse<Item[]>(p.items, []).map(change);
-      const left = items.filter((i) => i !== null);
-      // the numbers of a plan that is still being read point at places in the list, so nothing moves there
-      const list =
-        p.state === 'wait' || p.state === 'run'
-          ? left.length === items.length
-            ? left
-            : []
-          : left.map((i, k) => ({ ...i, n: k + 1 }));
+      const reading = p.state === 'wait' || p.state === 'run';
+      const again = reading && over;
+      // a line keeps its number: whoever has the plan open chooses by it
+      const items = again
+        ? []
+        : parse<Item[]>(p.items, [])
+            .map(change)
+            .filter((i) => i !== null);
       this.sql.exec(
-        'UPDATE meet_plans SET items = ?, people = ?, pos = ? WHERE id = ?',
-        JSON.stringify(list),
+        'UPDATE meet_plans SET items = ?, people = ?, pos = ?, state = ? WHERE id = ?',
+        JSON.stringify(items),
         JSON.stringify(parse<string[]>(p.people, []).filter((u) => u !== uid)),
-        left.length === items.length ? p.pos : p.state === 'wait' || p.state === 'run' ? 0 : p.pos,
+        again ? 0 : p.pos,
+        reading || p.state === 'fail'
+          ? p.state
+          : !items.length
+            ? 'empty'
+            : items.some((i) => i.state === 'open')
+              ? 'ready'
+              : 'done',
         p.id,
       );
+      this.changed(this.row(p.id)!);
     }
   }
 

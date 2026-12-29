@@ -415,6 +415,8 @@ function weigh(p: Proposal, h: Heard): Found | null {
     out.stage = 'doing';
     if (!STUCK.test(words) && !/กลับมา|อีก|ใหม่/.test(words)) why.add('unsure');
   } else if (p.op === 'cancel') why.add('cancel');
+  // who may not write on the board cannot do it by talking either: one of its members has to say so too
+  if (!clips.some((c) => h.people.some((x) => x.uid === c.uid && x.member))) why.add('other');
   if (out.op === 'due' && card && out.due && out.due === card.due) return null;
   if (card && out.due === card.due) delete out.due;
   if (out.stage === undefined) delete out.stage;

@@ -33,7 +33,7 @@ interface Asked {
   cards: { id: number; title: string; who: number[]; stage: string; due: string }[];
 }
 /** What the assistant says to each request, by order. A number is a failure of the service. */
-let answers: (((r: Asked) => Task[]) | number)[] = [];
+let answers: (((r: Asked) => Task[] | Promise<Task[]>) | number)[] = [];
 let asked: Asked[] = [];
 beforeEach(() => {
   answers = [];
@@ -48,7 +48,7 @@ const assistant = {
     asked.push(request);
     const answer = answers.shift() ?? 503;
     if (typeof answer === 'number') return new Response(null, { status: answer });
-    const tasks = answer(request).map((t) => ({
+    const tasks = (await answer(request)).map((t) => ({
       card: 0,
       who: [],
       name: '',
@@ -66,7 +66,11 @@ const assistant = {
 async function meeting(over: Record<string, unknown> = {}) {
   const { people, house: id, cs } = await crew(3);
   const [ton, praew, boy] = people as [(typeof people)[0], (typeof people)[0], (typeof people)[0]];
-  await runInDurableObject(house(id), (o) => Reflect.set(o, 'env', { ...env, SPEECH: assistant }));
+  let self!: SpaceDO;
+  await runInDurableObject(house(id), (o: SpaceDO) => {
+    self = o;
+    Reflect.set(o, 'env', { ...env, SPEECH: assistant });
+  });
   const b = await kit(cs[0], 'งานทีม', { members: [praew.uid], vis: 'members', ...over });
   const [todo, doing, , done] = b.lists as [number, number, number, number];
   const login = await card(cs[0], doing, 'แก้หน้าเข้าสู่ระบบ', { who: [ton.uid] });
@@ -115,6 +119,8 @@ async function meeting(over: Record<string, unknown> = {}) {
   };
   return {
     id,
+    /** The house itself, for what happens inside it while the assistant is reading. */
+    self,
     cs,
     people,
     ton,
@@ -314,6 +320,16 @@ it('waits for a person when the room asks for it, applies only what was ticked, 
   const after = await json<MeetPlan>(m.ask(0, { action: 'apply', plan: plan.id, items }));
   expect(after.items.map((i) => i.state)).toEqual(['on', 'off', 'on', 'on']);
   expect(after.members.map((x) => x.uid)).toContain(m.boy.uid);
+  // the card of the first line goes to a board of his own under another name: the plan shows the title it had here
+  const own = await kit(m.cs[0], 'ของต้น', { vis: 'members' });
+  m.cs[0].send({ t: 'tk.card.move', id: m.login.id, list: own.lists[0]! });
+  await m.cs[0].next('tk.card', (x) => x.card.id === m.login.id && x.card.board === own.id);
+  m.cs[0].send({ t: 'tk.card.edit', id: m.login.id, title: 'เรื่องเงินเดือน' });
+  await m.cs[0].next('tk.card', (x) => x.card.title === 'เรื่องเงินเดือน');
+  expect((await m.plan(1, plan.id)).items[0]).toMatchObject({ card: m.login.id, title: 'แก้หน้าเข้าสู่ระบบ' });
+  m.cs[0].send({ t: 'tk.card.move', id: m.login.id, list: m.done });
+  await m.cs[0].next('tk.card', (x) => x.card.id === m.login.id && x.card.board === m.b.id);
+  expect((await m.plan(1, plan.id)).items[0]).toMatchObject({ title: 'เรื่องเงินเดือน' });
   // pointed at a card that is there: no second one, a comment on it
   expect(after.items[3]).toMatchObject({ card: m.mail.id, title: 'ทำระบบส่งอีเมล', op: 'progress' });
   expect(await comments(m.id, m.mail.id)).toEqual([expect.stringMatching(/^จองห้องประชุมใหญ่\n/)]);
@@ -327,6 +343,10 @@ it('waits for a person when the room asks for it, applies only what was ticked, 
   const back = await json<MeetPlan>(m.ask(0, { action: 'undo', plan: plan.id, n: 3 }));
   expect(back.items[2]).toMatchObject({ state: 'undone', kept: true });
   expect((await rows(m.id, made)).arch).toBeNull();
+  // the card that stayed is the one the line is about: ticking it again makes no second one
+  const once = await json<MeetPlan>(m.ask(0, { action: 'apply', plan: plan.id, items: [{ n: 3, on: true }] }));
+  expect(once.items[2]).toMatchObject({ state: 'on', card: made, title: 'ทำป้ายงานวิ่งสามผืน' });
+  expect(await sql(m.id, "SELECT id FROM tk_cards WHERE title LIKE 'ทำป้ายงานวิ่ง%'")).toEqual([{ id: made }]);
   const all = await json<MeetPlan>(m.ask(0, { action: 'undo', plan: plan.id }));
   expect(all.items[0]).toMatchObject({ state: 'undone', kept: true });
   expect(await rows(m.id, m.login.id)).toMatchObject({ list: m.todo });
@@ -393,27 +413,139 @@ it('tries again when the assistant is away, says so in the end, and never makes 
   };
   const state = async () =>
     (await sql<{ state: string; tries: number }>(m.id, 'SELECT state, tries FROM meet_plans'))[0]!;
-  answers.push(429, 503, () => [{ clips: [1], op: 'done', card: 99, text: 'x' }]);
+  answers.push(429, 429, 503, () => [{ clips: [1], op: 'done', card: 99, text: 'x' }]);
   await m.run();
   await waitFor(async () => (await state()).state === 'wait');
   // somebody else's turn does not count as a failure
   expect((await state()).tries).toBe(0);
   expect(await text(m.run())).toBe('plan_busy');
+  // … unless it goes on for long: then it counts, and waits as long as after one
+  await sql(m.id, 'UPDATE meet_plans SET at = at - 700000');
   for (let i = 1; i <= 5; i++) {
     await again();
     await waitFor(async () => (await state()).state === 'wait' && (await state()).tries === i);
+    if (i === 1)
+      expect((await sql<{ next: number }>(m.id, 'SELECT next FROM meet_plans'))[0]!.next).toBeGreaterThan(
+        Date.now() + 25_000,
+      );
   }
   await again();
   await waitFor(async () => (await state()).state === 'fail');
   expect(await rows(m.id, m.login.id)).toMatchObject({ list: m.doing, done: 0 });
   expect((await m.info(0)).plans).toMatchObject([{ state: 'fail', open: 0, on: 0 }]);
-  // the button reads the same meeting once more
-  answers.push(good);
+  // the button reads the same meeting once more; what was said since is a meeting of its own
+  await m.say(1, 'เดี๋ยวแพรวเช็กโดเมนอีกที');
+  answers.push(good, () => []);
+  await m.run();
+  expect(await m.settled()).toMatchObject({ state: 'empty' });
+  expect((await m.info(0)).plans).toMatchObject([{ state: 'empty' }, { on: 3, open: 1 }]);
+  expect(asked.at(-1)!.clips).toHaveLength(1);
+  expect(await text(m.run())).toBe('no_speech');
+});
+
+it('counts a step that was lost with the memory of the house, so that it ends too', async () => {
+  const m = await meeting();
+  await m.link(0, 'ask');
+  await talk(m);
+  await m.run();
+  await m.settled();
+  const lost = async (tries: number) => {
+    await sql(m.id, "UPDATE meet_plans SET state = 'run', items = '[]', pos = 0, next = 1, tries = ?", tries);
+    await runDurableObjectAlarm(house(m.id));
+    return (await sql<{ state: string; tries: number }>(m.id, 'SELECT state, tries FROM meet_plans'))[0]!;
+  };
+  const before = asked.length;
+  expect(await lost(0)).toEqual({ state: 'wait', tries: 1 });
+  expect((await lost(5)).state).toBe('fail');
+  expect(asked).toHaveLength(before);
+});
+
+it('does not use an answer about somebody who asked to be forgotten while it was on its way', async () => {
+  const m = await meeting();
+  await m.link(0, 'auto');
+  await m.say(1, 'ระบบส่งอีเมลติดปัญหาค่ะโดเมนโดนบล็อก');
+  await m.say(0, 'หน้าเข้าสู่ระบบแก้เสร็จแล้วครับ');
+  const done = (r: Asked): Task => ({
+    clips: [r.clips.find((c) => c.text.startsWith('หน้าเข้าสู่ระบบ'))!.id],
+    op: 'done',
+    card: number(r, 'แก้หน้าเข้าสู่ระบบ'),
+    text: 'แก้หน้าเข้าสู่ระบบเสร็จแล้ว',
+    stage: 'done',
+  });
+  answers.push(
+    async (r) => {
+      const lines: Task[] = [
+        { clips: [1], op: 'blocked', card: number(r, 'ทำระบบส่งอีเมล'), text: 'แพรวติดปัญหา โดเมนโดนบล็อก' },
+        done(r),
+      ];
+      expect(await m.self.forget(m.praew.uid)).toEqual({ ok: true });
+      return lines;
+    },
+    (r) => [done(r)],
+  );
   await m.run();
   const plan = await m.settled();
-  expect(plan).toMatchObject({ on: 3, open: 1 });
-  expect((await m.info(0)).plans).toHaveLength(1);
-  expect(await text(m.run())).toBe('no_speech');
+  // read again without her words and her name
+  expect(asked).toHaveLength(2);
+  expect(asked[1]!.clips.map((c) => c.text)).toEqual(['หน้าเข้าสู่ระบบแก้เสร็จแล้วครับ']);
+  expect(asked[1]!.people.map((p) => p.name)).not.toContain('แพรว');
+  expect(plan.items.map((i) => [i.op, i.state])).toEqual([['done', 'on']]);
+  expect(await comments(m.id, m.mail.id)).toEqual([]);
+  const stored = JSON.stringify([
+    await sql(m.id, 'SELECT * FROM meet_plans'),
+    await sql(m.id, 'SELECT * FROM meet_said'),
+    await sql(m.id, 'SELECT * FROM tk_meet_names'),
+  ]);
+  expect(stored).not.toContain(m.praew.uid);
+
+  // a plan that waits for its next part starts over: the parts it counted are not the same any more
+  await m.say(0, 'บอยเอาป้ายไปติดด้วยนะ');
+  answers.push(503);
+  await m.run();
+  await waitFor(async () => (await m.info(0)).plans[0]?.again);
+  await sql(m.id, "UPDATE meet_plans SET pos = 1 WHERE state = 'wait'");
+  expect((await api(`/api/houses/${m.id}/forget-me`, { body: {}, cookie: m.boy.cookie })).status).toBe(200);
+  expect(await sql(m.id, "SELECT pos, items FROM meet_plans WHERE state = 'wait'")).toEqual([{ pos: 0, items: '[]' }]);
+});
+
+it('changes nothing by itself on a board that was closed while the assistant was reading', async () => {
+  const m = await meeting();
+  await m.link(0, 'auto');
+  await m.say(0, 'หน้าเข้าสู่ระบบแก้เสร็จแล้วครับ');
+  answers.push((r) => {
+    (Reflect.get(m.self, 'sql') as SqlStorage).exec('UPDATE tk_boards SET closed = 1 WHERE id = ?', m.b.id);
+    return [{ clips: [1], op: 'done', card: number(r, 'แก้หน้าเข้าสู่ระบบ'), text: 'แก้หน้าเข้าสู่ระบบเสร็จแล้ว', stage: 'done' }];
+  });
+  await m.run();
+  await waitFor(async () => (await sql(m.id, "SELECT 1 FROM meet_plans WHERE state = 'ready'")).length > 0);
+  expect(await rows(m.id, m.login.id)).toMatchObject({ list: m.doing, done: 0 });
+  // nobody uses that link any more: somebody who was never on that board can link the room to their own
+  const own = await kit(m.cs[2], 'ของบอย');
+  expect((await m.link(2, 'ask', own.id)).status).toBe(200);
+  expect((await m.info(2)).link).toMatchObject({ board: { id: own.id }, mine: true });
+});
+
+it('is open to those who were there after its first words, not to who came by before', async () => {
+  const m = await meeting();
+  m.cs[0].send({ t: 'tk.board.member', board: m.b.id, uid: m.boy.uid, role: 'member' });
+  await m.cs[0].next('tk.members', (x) => x.members.some((k) => k.uid === m.boy.uid));
+  await m.link(0, 'ask');
+  const out = async (who: 1 | 2) => {
+    m.cs[who].send({ t: 'state', zone: 'under', ...SEATED, sit: false });
+    await m.cs[0].next('state', (x) => x.sid === m.sids[who] && x.zone === 'under');
+  };
+  await out(2);
+  await m.say(0, 'หน้าเข้าสู่ระบบแก้เสร็จแล้วครับ');
+  await out(1);
+  answers.push((r) => [
+    { clips: [1], op: 'done', card: number(r, 'แก้หน้าเข้าสู่ระบบ'), text: 'แก้หน้าเข้าสู่ระบบเสร็จแล้ว', stage: 'done' },
+  ]);
+  await m.run();
+  const plan = await m.settled();
+  // she only listened, and left before the end
+  expect((await m.plan(1, plan.id)).items).toHaveLength(1);
+  expect(await text(m.ask(2, { action: 'get', plan: plan.id }))).toBe('no_plan');
+  expect((await m.info(2)).plans).toEqual([]);
 });
 
 it('reads a long meeting in parts, and later words finish a card of an earlier part', async () => {
@@ -458,8 +590,21 @@ it('forgets a person, a room and a board, and stops acting for somebody who no l
   // her lines, her words on the cards and her part in the meeting are gone
   expect(await comments(m.id, m.mail.id)).toEqual([]);
   expect((await rows(m.id, made)).descr).not.toContain('ทำป้ายงานวิ่งให้ทันพรุ่งนี้');
+  // the lines that stay keep their numbers: a window that was open before chooses the same ones
   const left = await m.plan(0, plan.id);
-  expect(left.items.map((i) => i.title)).toEqual(['แก้หน้าเข้าสู่ระบบ', 'จองห้องประชุมใหญ่']);
+  expect(left.items.map((i) => [i.n, i.title])).toEqual([
+    [1, 'แก้หน้าเข้าสู่ระบบ'],
+    [4, 'จองห้องประชุมใหญ่'],
+  ]);
+  const chosen = [
+    { n: 2, on: true },
+    { n: 4, on: true },
+  ];
+  const after = await json<MeetPlan>(m.ask(0, { action: 'apply', plan: plan.id, items: chosen }));
+  expect(after.items.map((i) => [i.n, i.state])).toEqual([
+    [1, 'on'],
+    [4, 'on'],
+  ]);
   const stored = JSON.stringify([
     await sql(m.id, 'SELECT * FROM meet_plans'),
     await sql(m.id, 'SELECT * FROM meet_links'),
@@ -509,8 +654,10 @@ it('leaves the whole plan to a person when a change by itself fails half way', a
   expect((await rows(m.id, m.login.id)).done).toBe(0);
   expect(await comments(m.id, m.mail.id)).toEqual([]);
   await runInDurableObject(house(m.id), (o: SpaceDO) => void delete boards(o).log);
+  // through the real route, with much more text than the usual request may have
   const chosen = plan.items.filter((i) => i.sure).map((i) => ({ n: i.n, on: true }));
-  expect((await m.ask(0, { action: 'apply', plan: plan.id, items: chosen })).status).toBe(200);
+  const long = Array.from({ length: 60 }, (_, i) => ({ n: i + 20, on: true, text: 'ย'.repeat(300) }));
+  expect((await m.http(0, { action: 'apply', plan: plan.id, items: [...chosen, ...long] })).status).toBe(200);
   expect((await rows(m.id, m.login.id)).done).toBe(1);
   expect(await comments(m.id, m.mail.id)).toHaveLength(1);
 });

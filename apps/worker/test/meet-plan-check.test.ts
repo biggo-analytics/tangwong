@@ -200,6 +200,17 @@ describe('one proposal against its words', () => {
     });
   });
 
+  it('lets nobody change a board by talking who may not write on it', () => {
+    const free = [{ ...cards[0]!, who: [] }, ...cards.slice(1)];
+    const done = { op: 'done', card: 1, text: 'แก้หน้าเข้าสู่ระบบเสร็จแล้ว', stage: 'done' } as const;
+    expect(one(say(['c', 'หน้าเข้าสู่ระบบแก้เสร็จแล้วครับ']), done, free)!.why).toEqual(['other']);
+    expect(one(say(['a', 'หน้าเข้าสู่ระบบแก้เสร็จแล้วครับ']), done, free)!.why).toEqual([]);
+    const task = { op: 'new', card: 0, title: 'สั่งหมึกพิมพ์', text: 'สั่งหมึกพิมพ์', stage: 'todo', name: 'แพรว' } as const;
+    expect(one(say(['c', 'แพรวสั่งหมึกพิมพ์ด้วยนะ']), { ...task, who: [2] })!.why).toContain('other');
+    // she said yes herself
+    expect(one(say(['c', 'แพรวสั่งหมึกพิมพ์ด้วยนะ'], ['b', 'ได้ค่ะ']), { ...task, who: [2] })!.why).toEqual([]);
+  });
+
   it('takes the day from what was said, whatever the assistant made of it', () => {
     const task: Partial<Proposal> = {
       op: 'new',

@@ -1,5 +1,5 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
-import { PUSH_MUTE, type PushInfo, type PushPayload, type SpaceServerMsg } from '@tangwong/protocol';
+import { PUSH_MASK_MAX, PUSH_MUTE, type PushInfo, type PushPayload, type SpaceServerMsg } from '@tangwong/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fromB64url } from '../src/auth';
 import { PUSH_GAP_MS, pushCategory, sendPush, vapid } from '../src/push';
@@ -357,7 +357,7 @@ describe('Web Push: per-browser settings', () => {
   it('rejects invalid bits and removes old choices and queued messages after account changes', async () => {
     const { a, b, house } = await houseOfTwo();
     const sub = await subscriberKeys();
-    for (const muted of [-1, 1024, 2.5, '3'])
+    for (const muted of [-1, PUSH_MASK_MAX + 1, 2.5, '3'])
       expect((await subscribe(house.id, b.cookie, { ...sub.json, muted })).status).toBe(400);
     await subscribe(house.id, b.cookie, { ...sub.json, muted: PUSH_MUTE.direct });
     await rows(

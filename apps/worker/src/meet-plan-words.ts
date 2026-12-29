@@ -6,6 +6,29 @@
 
 const segments = new Intl.Segmenter('th', { granularity: 'word' });
 
+/*
+ * One stretch of a meeting is compared with every card and every name, and each card with every stretch. What depends on
+ * one text alone is worked out once: without this, a board of 600 cards kept the house busy for half a second at a time.
+ */
+const remembered: Map<string, unknown>[] = [];
+function once<T>(max: number, work: (s: string) => T): (s: string) => T {
+  const had = new Map<string, T>();
+  remembered.push(had);
+  return (s) => {
+    if (had.has(s)) return had.get(s)!;
+    if (had.size >= max) had.clear();
+    const made = work(s);
+    had.set(s, made);
+    return made;
+  };
+}
+/** The meeting was read: nothing of what was said stays behind here. */
+export const doneReading = () => {
+  for (const had of remembered) had.clear();
+};
+const FEW = 32;
+const MANY = 2000;
+
 /** Without tone marks, silent letters, spaces and signs, in lower case. */
 export const plain = (s: string) =>
   s
@@ -76,13 +99,18 @@ const LETTERS: Record<string, string> = Object.fromEntries(
     .split(' ')
     .reduce<[string, string][]>((all, v, i, src) => (i % 2 ? all.concat([[src[i - 1]!, plain(v)]]) : all), []),
 );
+const lowerOf = once(FEW, (text) => text.toLowerCase());
+const plainOf = once(FEW, plain);
+const plainWords = once(FEW, (text) => Array.from(segments.segment(text), (s) => plain(s.segment)));
+const sounds = once(FEW, (text) => Array.from(segments.segment(text), (s) => sound(s.segment)));
+
 /** Thai speech for a Latin word: spelt out, or by its consonants somewhere in the text. */
 function spoken(term: string, text: string): boolean {
   const t = term.toLowerCase();
-  if (t.length <= 5 && plain(text).includes([...t].map((c) => LETTERS[c] ?? c).join(''))) return true;
+  if (t.length <= 5 && plainOf(text).includes([...t].map((c) => LETTERS[c] ?? c).join(''))) return true;
   const want = sound(t);
   if (want.length < 2) return false;
-  const list = Array.from(segments.segment(text), (s) => sound(s.segment));
+  const list = sounds(text);
   for (let i = 0; i < list.length; i++) {
     let run = '';
     for (let j = i; j < list.length && j < i + 5 && run.length <= want.length; j++) {
@@ -97,7 +125,7 @@ function spoken(term: string, text: string): boolean {
 const EMPTY =
   /^(?:หน่อย|ครั้ง|เพื่อ|ต่อไป|ต้องการ|อย่าง|เวลา|เมื่อ|ตัว|งาน|แล้ว|ทำ|การ|อยู่|ต้อง|ช่วย|วันนี้|พรุ่งนี้|กำลัง|เสร็จ|สำเร็จ|เรียบร้อย|ยัง|ไม่|และ|เรื่อง|ด้วย|ครับ|ค่ะ|ของ|จาก|ปัญหา|ขอ|ต่อ|รอ|แต่|ให้|ได้|อีก|ก่อน|ใหม่|ร่วม|สำหรับ|หน้า|อันนี้|อันนั้น|กับ|ที่|ใน|เป็น|จะ|ไป|มา|คน|วัน|เดือน|ปี|นี้|นั้น|เดี๋ยว|ส่วน|เลย|นะ|คะ|ผม|พี่|หนู|เรา|เขา|ไหม|มี|ว่า|ถึง|the|a|an|and|or|of|to|for|in|on|with|new)$/u;
 /** The words of a title that tell it from others. */
-export function keys(title: string): string[] {
+export const keys: (title: string) => readonly string[] = once(MANY, (title) => {
   const out: string[] = [];
   for (const { segment, isWordLike } of segments.segment(title.toLowerCase())) {
     const w = segment.trim();
@@ -105,13 +133,13 @@ export function keys(title: string): string[] {
     if (/[a-z]/.test(w) ? w.length >= 2 : /\p{N}/u.test(w) ? true : plain(w).length >= 2) out.push(w);
   }
   return out;
-}
+});
 
 /** Whether a word of a title was said. */
 export function said(key: string, text: string): boolean {
-  if (text.toLowerCase().includes(key)) return true;
+  if (lowerOf(text).includes(key)) return true;
   const k = plain(key);
-  if (k.length >= 3 && plain(text).includes(k)) return true;
+  if (k.length >= 3 && plainOf(text).includes(k)) return true;
   if (/[a-z]/.test(key)) return spoken(key, text);
   if (/\p{N}/u.test(key)) return numbers(text).has(Number(key));
   return false;
@@ -134,7 +162,7 @@ export interface Overlap {
 export function overlap(title: string, text: string): Overlap {
   const all = keys(title);
   const found = all.filter((k) => said(k, text));
-  const size = (list: string[]) => list.reduce((n, k) => n + plain(k).length * (VERB.test(k) ? 0.25 : 1), 0);
+  const size = (list: readonly string[]) => list.reduce((n, k) => n + plain(k).length * (VERB.test(k) ? 0.25 : 1), 0);
   const share = all.length ? size(found) / size(all) : 0;
   return {
     hit: size(found),
@@ -144,16 +172,16 @@ export function overlap(title: string, text: string): Overlap {
   };
 }
 
+const pieces = once(MANY, (title): ReadonlySet<string> => {
+  const p = keys(title)
+    .map((k) => plain(k))
+    .join('');
+  return new Set(p.length < 3 ? [p] : Array.from({ length: p.length - 2 }, (_, i) => p.slice(i, i + 3)));
+});
 /** How alike two titles are, 0 to 1: shared pieces of three letters. */
 export function alike(a: string, b: string): number {
-  const cut = (s: string) => {
-    const p = keys(s)
-      .map((k) => plain(k))
-      .join('');
-    return new Set(p.length < 3 ? [p] : Array.from({ length: p.length - 2 }, (_, i) => p.slice(i, i + 3)));
-  };
-  const x = cut(a);
-  const y = cut(b);
+  const x = pieces(a);
+  const y = pieces(b);
   let both = 0;
   for (const g of x) if (y.has(g)) both++;
   return x.size + y.size ? (2 * both) / (x.size + y.size) : 0;
@@ -184,13 +212,13 @@ export function same(spokenName: string, name: string): 0 | 1 | 2 {
 
 /** Whether a name was called in the text, as words of its own ("มด" is not in "ทั้งหมด"). */
 export function called(name: string, text: string): boolean {
-  const list = Array.from(segments.segment(text), (s) => s.segment);
+  const list = plainWords(text);
   for (const call of calls(name)) {
     const c = plain(call);
     for (let i = 0; i < list.length; i++) {
       let run = '';
       for (let j = i; j < list.length && j < i + 4 && run.length <= c.length + 1; j++) {
-        run += plain(list[j]!);
+        run += list[j]!;
         if (run && (run === c || near(run, c))) return true;
       }
     }
@@ -217,7 +245,7 @@ const WORDS = new RegExp(`(?:ยี่(?=สิบ)|${[...Object.keys(ONES), ...
 const TOKEN = new RegExp(`ยี่|${[...Object.keys(ONES), ...Object.keys(PLACES)].join('|')}`, 'gu');
 
 /** Every number in the text, in digits or in Thai words, and the parts it is made of. */
-export function numbers(text: string): Set<number> {
+export const numbers: (text: string) => ReadonlySet<number> = once(FEW, (text) => {
   const out = new Set<number>();
   const s = text.replace(/[๐-๙]/g, (d) => String(d.charCodeAt(0) - 0x0e50));
   for (const m of s.matchAll(/\d+(?:,\d{3})*(?:\.\d+)?/g)) {
@@ -252,7 +280,7 @@ export function numbers(text: string): Set<number> {
   for (const n of [...out])
     if (n >= 1 && n <= 11 && /โมง|บ่าย|ทุ่ม|เย็น/.test(s)) for (const add of [12, 18]) out.add(n + add);
   return out;
-}
+});
 
 /** Numbers and foreign words of `text` that nobody said (nor stand in `known`, the titles and names of the board). */
 export function invented(text: string, source: string, known: string): { number: boolean; word: boolean } {

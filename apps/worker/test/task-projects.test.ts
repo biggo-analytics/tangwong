@@ -64,7 +64,8 @@ it('shows a project to those who see one of its boards, with progress from the b
   await sql(
     house,
     `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 30)
-     INSERT INTO tk_projects(name, at) SELECT 'x', 1 FROM n`,
+     INSERT INTO tk_projects(name, by, at) SELECT 'x', ?, 1 FROM n`,
+    people[1]!.uid,
   );
   a.send({ t: 'tk.project.add', name: 'เกิน' });
   expect(await code(a)).toBe('tk_limit');

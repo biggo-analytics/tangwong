@@ -38,7 +38,8 @@ to four hours and 12,000 clips, in parts when it is long. The house's one alarm 
 house that sleeps in between carries on (`apps/worker/src/meet-plan.ts`).
 
 If the assistant is busy or away, the alarm tries again five times within about 45 minutes. After that the page says that
-it is not ready and offers to try again. There is no result without the model: keyword matching is good enough for a
+it is not ready and offers to try again. A meeting that could not be read is read as a plan of its own, never together with
+the next one, because other people may have been there. There is no result without the model: keyword matching is good enough for a
 draft that a person reads, not for changes to a board.
 
 ### The model proposes, the Worker decides
@@ -59,6 +60,7 @@ Nothing of that is trusted (`meet-plan-check.ts`, `meet-plan-words.ts`, `meet-pl
   mentioned does not replace the card's own without a person. Loose words ("the middle of next week") give a fair guess
   that a person looks at, and never choose between days that were named.
 - Work that already has a card becomes a change of that card. Two lines about one thing are put together.
+- What only people outside the board said waits for a person. Somebody who may not write on it cannot do so by talking.
 
 A line that passes every rule is **certain**. Any other keeps its reasons, and the page shows them. The rules were tuned
 until no recorded answer of the model put a wrong line among the certain ones, then measured on meetings they had not
@@ -76,13 +78,15 @@ Every line keeps what it changed. One line or the whole plan can be taken back, 
 
 ### The words stay with the meeting
 
-A plan can be opened by members of the board who took part in that meeting or are in its room. It stores the numbers of
+A plan can be opened by members of the board who took part in that meeting (in the room after its first words) or are in
+the room now. It stores the numbers of
 the clips, not their text: the quotes come from the transcript when somebody looks, and are gone when it is. The card gets
 only the assistant's own sentence, who said it and when.
 
 Plans are deleted after 30 days. Leaving the house removes a person from the lines that gave them work. **Forget me**
 removes every line they said and those that give them work or take it from them, with the assistant's comments that carry
-their words (`meet_said`). A sentence about somebody else's work that only mentions their name stays. Deleting the room or
+their words (`meet_said`). A sentence about somebody else's work that only mentions their name stays. A plan that is being
+read at that moment starts over without their words, and an answer that was on its way is not used. Deleting the room or
 the board deletes its links and plans.
 
 ### HTTP for the plan, the socket for the news
