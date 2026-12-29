@@ -210,12 +210,10 @@ function ExitReport() {
   const [state, set] = useState<'ready' | 'sending' | 'sent' | 'failed'>('ready');
   if (state === 'ready' && !clientErrors.available(code)) return null;
   return (
-    <details>
+    <details class="exit-report">
       <summary>แจ้งว่าแอปปิดเองครั้งก่อน</summary>
       <p>หากแอปปิดเอง คุณเลือกส่งรายงานให้ทีมดูแลได้ ข้อมูลด้านล่างเป็นรุ่นที่เปิดอยู่ตอนนี้ ไม่มีประวัติการใช้งานหรือรายละเอียดจากเครื่อง</p>
-      <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-        {JSON.stringify(clientErrors.payload(code), null, 2)}
-      </pre>
+      <pre>{JSON.stringify(clientErrors.payload(code), null, 2)}</pre>
       {state === 'ready' ? (
         <button
           class="btn"

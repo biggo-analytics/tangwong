@@ -97,6 +97,7 @@ test('a phone with no house cache can erase its account but cannot orphan an own
 });
 
 test('diagnostics are anonymous, deduplicated and previewed before a manual report', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
   const endpoint = '/api/client-errors';
   const requests: string[] = [];
   page.on('request', (r) => {
@@ -105,6 +106,10 @@ test('diagnostics are anonymous, deduplicated and previewed before a manual repo
   await page.goto('/privacy?test=private');
   const details = page.locator('details').filter({ hasText: 'แจ้งว่าแอปปิดเองครั้งก่อน' });
   await details.locator('summary').click();
+  expect(await details.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  expect(await details.getByRole('button').evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(
+    40,
+  );
   const preview = await details.locator('pre').innerText();
   expect(JSON.parse(preview)).toEqual({
     source: 'manual',
