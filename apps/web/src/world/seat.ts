@@ -38,6 +38,18 @@ const LOW_SEAT = 17;
 /** Sitting height on a side chair: the baseline row 29 of the sprite sits SIDE_SEAT_ROW under the chair's top. */
 const sideY = (base: number, h: number) => (h <= LOW_SEAT ? base : Math.min(base, base - h + SIDE_SEAT_ROW));
 
+/** The places on a piece that seats `n` people side by side (n = 1: just its seatPose). */
+export function seatSlots(
+  piece: { x: number; y: number },
+  pic: { w: number; h: number },
+  face: SeatFace,
+  n: number,
+): SeatPose[] {
+  const one = seatPose(piece, pic, face);
+  if (n < 2) return [one];
+  return [-1, 1].map((s) => ({ ...one, x: one.x + (s * pic.w) / 4 }));
+}
+
 export function seatPose(piece: { x: number; y: number }, pic: { w: number; h: number }, face: SeatFace): SeatPose {
   const cx = piece.x + pic.w / 2;
   const base = piece.y;

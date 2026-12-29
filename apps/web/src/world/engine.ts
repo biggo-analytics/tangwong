@@ -112,7 +112,7 @@ import { pickPiece } from './pick';
 import { drawPosed } from './pose-draw';
 import { type PoseNow, PoseTracker } from './pose-track';
 import { planRoomArt, prefabArt } from './prefab-art';
-import { seatDepth, seatPose, showsLegs } from './seat';
+import { seatDepth, seatPose, seatSlots, showsLegs } from './seat';
 import { indexFeet } from './table-top';
 import { fitTag } from './tag-fit';
 import { overTops, type TopPiece } from './top-order';
@@ -1309,6 +1309,15 @@ export class World {
     return v.x1 >= 495 + A.TVX && v.x0 <= 560 + A.TVX && v.y1 >= 44 && v.y0 <= 90;
   }
 
+  /** The view of an animated piece now: a swing keeps still until someone sits on it. */
+  private frameOf(d: DecorItem, x: number, base: number, now: number): number {
+    if (!d.swing) return decorFrame(d, now);
+    const w = decorPic(d, 0).w;
+    const on = (e: { x: number; y: number; sit?: boolean }) =>
+      !!e.sit && e.x >= x - 2 && e.x <= x + w + 2 && e.y <= base + 2 && e.y >= base - 40;
+    return on(this.self) || [...this.c.house.ents.values()].some(on) ? decorFrame(d, now) : 0;
+  }
+
   /** The frame of every stepwise animation that is (or may be) in view, as one string. */
   private idleFramesKey(now: number): string {
     const v = this.view;
@@ -1318,8 +1327,7 @@ export class World {
     // the TV's idle screen: a scan line that moves a row every 70 ms, and a few slow dots
     if (this.tvInView()) k += `t${A.tvKey(now)}`;
     for (const { p, d, w, h } of this.index().anim) {
-      if (p.x + w >= v.x0 && p.x <= v.x1 && p.y >= v.y0 && p.y - h <= v.y1)
-        k += `f${Math.floor(now / d.anim!.ms) % d.anim!.frames}`;
+      if (p.x + w >= v.x0 && p.x <= v.x1 && p.y >= v.y0 && p.y - h <= v.y1) k += `f${this.frameOf(d, p.x, p.y, now)}`;
     }
     return k;
   }
@@ -2576,10 +2584,12 @@ export class World {
         if (d.boardSet || d.gameSet) ix.sets.push(q);
       }
       if (decorUse(d) === 'sit') {
-        const pose = seatPose(p, decorPic(d, p.turn), decorFacing(d, p.turn ?? 0, !!p.flip));
-        const sit = { x: pose.x, y: pose.y, depth: seatDepth(p.y, pose.order), legs: showsLegs(pose.dir) };
-        ix.sits.push(sit);
-        seats.push({ q, sit, order: pose.order, cx: pose.x });
+        const slots = seatSlots(p, decorPic(d, p.turn), decorFacing(d, p.turn ?? 0, !!p.flip), d.swing ?? 1);
+        for (const pose of slots) {
+          const sit = { x: pose.x, y: pose.y, depth: seatDepth(p.y, pose.order), legs: showsLegs(pose.dir) };
+          ix.sits.push(sit);
+          seats.push({ q, sit, order: pose.order, cx: pose.x });
+        }
       }
     }
     // a seat in front of a desk is drawn over the small pieces on that desk (and its sitter between the two), so the
@@ -4876,8 +4886,10 @@ export class World {
       this.pose.value = 'sleep';
       return true;
     }
-    const pose = seatPose(p, pic, decorFacing(d, p.turn ?? 0, !!p.flip));
-    if (this.takenBy(pose.x, pose.y)) return false;
+    const pose = seatSlots(p, pic, decorFacing(d, p.turn ?? 0, !!p.flip), d.swing ?? 1).find(
+      (s) => !this.takenBy(s.x, s.y),
+    );
+    if (!pose) return false;
     this.sitAt(pose.x, pose.y, pose.dir);
     return true;
   }
@@ -5679,7 +5691,7 @@ export class World {
           it.dec.w,
           it.dec.h,
           it.dec.live,
-          decorFrame(it.dec.d, now),
+          this.frameOf(it.dec.d, it.dec.x, it.y, now),
         );
         if (it.dec.d.id === 'legacy-stove') drawSteam(g, now, it.dec.x, it.y);
         continue;

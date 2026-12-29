@@ -84,3 +84,26 @@ test('E at a tree chops firewood with the farm pose, and the friend sees the pos
   await expect(b.locator('#wc')).toHaveAttribute('data-poses', /chop/);
   expect(errors).toEqual([]);
 });
+
+test('a seesaw seats two and moves only while someone sits on it', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a } = await twoInHouse(browser, errors, 'บ้านกระดานหก');
+  await houseTool(a, 'แต่งบ้าน');
+  await a.getByLabel('ค้นหาของแต่งบ้าน').fill('กระดานหก 1');
+  await a.locator('.decor-tile').first().click();
+  const cv = a.locator('#wc');
+  await placeDecorOnce(a, { top: 0.5 });
+  await a.getByRole('button', { name: 'เสร็จ' }).click();
+  await settledView(cv);
+  const m = /:(-?\d+),(-?\d+)/.exec((await cv.getAttribute('data-decor-screen')) ?? '')!;
+  for (let i = 0; i < 5 && (await cv.getAttribute('data-near-use')) !== 'นั่ง'; i++) {
+    await a.mouse.click(Number(m[1]), Number(m[2]) + 30);
+    await a.waitForTimeout(1500);
+    await settledView(cv);
+  }
+  await expect(cv).toHaveAttribute('data-near-use', 'นั่ง');
+  await expect(cv).toHaveAttribute('data-sitting', '0');
+  await a.keyboard.press('KeyE');
+  await expect(cv).toHaveAttribute('data-sitting', '1');
+  expect(errors).toEqual([]);
+});

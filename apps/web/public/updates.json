@@ -1,5 +1,18 @@
 [
   {
+    "id": "seesaw-and-spring-horse",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "กระดานหกกับม้าสปริง นั่งแล้วโยกจริง",
+      "กระดานหกนั่งได้สองคน ม้าสปริงนั่งได้หนึ่งคน กด E ที่ตัวมันแล้วมันจะโยกตอนมีคนนั่ง ค้นหาในแผงแต่งบ้านได้"
+    ],
+    "en": [
+      "Seesaw and spring horse that really rock",
+      "The seesaw seats two and the spring horse one. Press E at it and it rocks while someone sits. Find them in the decorate panel."
+    ]
+  },
+  {
     "id": "pack-animated-props",
     "day": null,
     "kind": "new",

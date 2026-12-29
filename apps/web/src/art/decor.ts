@@ -95,6 +95,8 @@ export interface DecorItem {
   gameSet?: GameSetDef;
   /** A piece that is animated: its picture file holds `frames` views side by side, one shown every `ms`. */
   anim?: { frames: number; ms: number };
+  /** A swing: it moves only while someone sits on it, and seats this many people side by side. */
+  swing?: number;
   /** A tree that grows in real time (pictures in src/art/trees, not the atlas). x/y are unused for these. */
   grow?: GrowKind;
   /** On a growing item looked up for a placed piece: its stage now (1..4) and that stage's picture. */
@@ -806,6 +808,12 @@ function loadPack(gid: string): Promise<void> {
           kw: g.theme ? `${g.theme[0]} ${g.theme[1]}` : PACK_KW[gid],
         };
         if (fl === 'n') d.feet = [];
+        if (/^ap-(park|spring)-swing-/.test(id)) {
+          // eight frames side by side; the park swing seats two, the spring horse one
+          d.anim = { frames: 8, ms: 110 };
+          d.swing = id.startsWith('ap-park') ? 2 : 1;
+          d.use = 'sit';
+        }
         if (views?.length) d.turns = views.map(([vx, vy, vw, vh]) => ({ x: vx, y: vy, w: vw, h: vh }));
         DECOR.push(d);
         DECOR_BY_ID.set(id, d);
