@@ -128,11 +128,15 @@ it('counts what was put away in a sprint only when it was finished', async () =>
   await card(a, todo, 'อยู่ต่อ', { pts: 1 });
   await card(a, doing, 'พับไว้', { pts: 2 });
   await card(a, done, 'เสร็จแล้ว', { pts: 4 });
+  const tpl = await card(a, todo, 'แม่แบบ');
+  a.send({ t: 'tk.card.edit', id: tpl.id, tpl: true, sprint: id });
+  await a.next('tk.card', (m) => m.card.id === tpl.id && m.card.tpl && m.card.sprint === id);
   for (const list of [doing, done]) {
     a.send({ t: 'tk.list.archive', id: list });
     await a.next('tk.gone', (m) => m.kind === 'list' && m.id === list);
   }
   a.send({ t: 'tk.sprint.end', id, rest: 'backlog' });
+  await a.next('tk.card', (m) => m.card.id === tpl.id && m.card.sprint === undefined);
   const over = (await a.next('tk.sprint', (m) => m.sprint.state === 'done')).sprint;
   expect(over.stat).toMatchObject({ cards: 2, done: 1, pts: 5, donePts: 4 });
   await settle(a);

@@ -271,6 +271,9 @@ describe('TaskStore', () => {
     expect(store.lists(1)).toEqual([]);
     // somebody may have one of them open
     expect(now().cards.map((c) => c.id)).toEqual([100, 101]);
+    // renamed by somebody else just after it was put away: it stays away
+    ws.receive({ v: 1, t: 'tk.list', list: { id: 10, board: 1, name: 'ชื่อใหม่', pos: 'a0', arch: 5 } });
+    expect(store.lists(1)).toEqual([]);
     ws.receive({ v: 1, t: 'tk.archived', board: 1, lists: [], cards: [card(9, 10, 'z', { arch: 3 })] });
     ws.receive({ v: 1, t: 'tk.gone', kind: 'list', id: 10, board: 1 });
     expect(now()).toMatchObject({ cards: [], templates: [], archived: { cards: [] } });

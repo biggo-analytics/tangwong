@@ -262,13 +262,16 @@ export class TaskStore {
         this.patch(this.boardOf(msg), (s) => ({ ...s, members: msg.members }));
         break;
       case 'tk.list':
-        this.patch(msg.list.board, (s) => ({
-          ...s,
-          lists: put(s.lists, msg.list),
-          ...(s.archived && !msg.list.arch
-            ? { archived: { ...s.archived, lists: s.archived.lists.filter((x) => x.id !== msg.list.id) } }
-            : {}),
-        }));
+        // one that somebody renamed while it was being put away stays in the archive
+        this.patch(msg.list.board, (s) => {
+          const l = msg.list;
+          const keep = (xs: TkList[], here: boolean) => (here ? put(xs, l) : xs.filter((x) => x.id !== l.id));
+          return {
+            ...s,
+            lists: keep(s.lists, !l.arch),
+            archived: s.archived && { ...s.archived, lists: keep(s.archived.lists, !!l.arch) },
+          };
+        });
         break;
       case 'tk.card': {
         // in one of three places: on the board, among the templates or in the archive
