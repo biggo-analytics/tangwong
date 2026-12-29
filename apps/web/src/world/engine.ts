@@ -5750,6 +5750,7 @@ export class World {
     const now = Date.now();
     const down = mine ? Math.ceil(Math.max(0, mine.downUntil - now) / 1000) : 0;
     this.fightDown.value = house.house.peek()?.fight?.off ? 0 : down;
+    if (this.shopOpen.peek() && (!mine || house.house.peek()?.fight?.off)) this.openShop('');
     const zone = this.zone.value.id;
     this.canHit.value =
       !!mine &&
@@ -5811,10 +5812,12 @@ export class World {
 
   /** Hold the guard key or button (true) or let go (false). The house times the guard; this only asks. */
   guard(on: boolean) {
+    const requested = this.guardHeld && this.guardLatch;
     this.guardHeld = on;
     if (!on) {
       this.guardLatch = false;
-      if (this.guarding()) this.c.house.send({ t: 'fight.block', on: false });
+      // A quick tap can end before the server acknowledges the start.
+      if (requested || this.guarding()) this.c.house.send({ t: 'fight.block', on: false });
       return;
     }
     if (!this.canHit.peek() || this.fightDown.peek() || this.shopOpen.peek()) return;
@@ -5837,7 +5840,15 @@ export class World {
 
   /** The slot keys, B (the shop at hand) and G (guard): only while my fight mode is on. */
   private fightKey(e: KeyboardEvent): boolean {
-    if (!this.c.house.fightMe.peek() || this.decorMode || this.buildMode || e.ctrlKey || e.metaKey || e.altKey)
+    if (
+      !this.c.house.fightMe.peek() ||
+      this.c.house.house.peek()?.fight?.off ||
+      this.decorMode ||
+      this.buildMode ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey
+    )
       return false;
     if (e.repeat) return e.code === 'KeyG' || e.code === 'KeyB' || e.code === 'KeyQ' || /^Digit[1-3]$/.test(e.code);
     const digit = /^Digit([1-3])$/.exec(e.code);

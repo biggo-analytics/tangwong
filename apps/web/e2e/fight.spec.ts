@@ -45,6 +45,8 @@ test('fight mode: both switch on, A hits B with F, do not disturb pauses it and 
   await a.waitForTimeout(600);
   await expect(b.locator('#wc')).toHaveAttribute('data-fight', /me:95,up/);
 
+  await b.keyboard.press('b');
+  await expect(b.locator('.fshop')).toBeVisible();
   // the owner turns fighting off for the house: the button and the bars go for everyone
   await a.getByRole('button', { name: 'สมาชิก' }).click();
   await a.getByRole('tab', { name: 'ตั้งค่าบ้าน' }).click();
@@ -53,5 +55,8 @@ test('fight mode: both switch on, A hits B with F, do not disturb pauses it and 
   await expect(punch(a)).toHaveCount(0);
   await expect(a.locator('#wc')).toHaveAttribute('data-fight', '');
   await expect(b.locator('#wc')).toHaveAttribute('data-fight', '');
+  await expect(b.locator('.fshop')).toHaveCount(0);
+  await b.keyboard.press('b');
+  await expect(b.locator('.fshop')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

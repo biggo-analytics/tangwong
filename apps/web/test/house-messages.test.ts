@@ -704,7 +704,10 @@ describe('HouseSession: pens, whiteboard and talk', () => {
     expect(kept(3)).toEqual([2, 4]);
     ws.receive({ v: 1, t: 'pen.clear', sid: 2, at: 3 });
     expect(kept(3)).toEqual([4]);
+    const sink = vi.fn();
+    h.penSubs.add(sink);
     ws.receive({ v: 1, t: 'leave', sid: 4 });
+    expect(sink).toHaveBeenCalledWith({ kind: 'clear', sid: 4, at: 3 });
     expect(kept(3)).toEqual([]);
     // an eraser path cuts its drawer's own lines; the sharer's cuts anyone's
     stay(2, 9, 1);
@@ -725,6 +728,7 @@ describe('HouseSession: pens, whiteboard and talk', () => {
     stay(2, 3, 3);
     ws.receive({ v: 1, t: 'leave', sid: 3 });
     expect(h.penKept.has(3)).toBe(false);
+    expect(sink).toHaveBeenCalledWith({ kind: 'clear', sid: 3, at: 3, all: true });
   });
 
   it('remembers which sharers closed the pen and whose ink is already in the picture', () => {

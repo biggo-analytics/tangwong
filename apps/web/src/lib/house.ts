@@ -27,6 +27,7 @@ import {
   encodeMove,
   encodePen,
   encodeThrow,
+  FIGHT_GUARD_REST_MS,
   type FightBag,
   type FightState,
   type FightView,
@@ -176,7 +177,7 @@ export const fightExtraOf = (v: FightView | undefined, now: number): FightExtra 
     ? {
         ...(isFightItem(v.item) ? { item: v.item } : {}),
         guardUntil: v.guard ? now + v.guard : 0,
-        restUntil: v.rest ? now + v.rest : 0,
+        restUntil: v.guard ? now + v.guard + FIGHT_GUARD_REST_MS : v.rest ? now + v.rest : 0,
         ...(v.hat ? { hat: true } : {}),
         ...(v.shd ? { shd: true } : {}),
         ...(v.fast ? { fastUntil: now + v.fast } : {}),
@@ -1534,6 +1535,12 @@ export class HouseSession {
       case 'leave':
         this.ents.delete(m.sid);
         // their share is gone, and lines they left on other shares could never be erased by anyone
+        // Mounted canvases keep a separate copy of the ink for playback.
+        for (const [at, lines] of this.penKept) {
+          if (at === m.sid || lines.some((stroke) => stroke.sid === m.sid))
+            for (const sub of this.penSubs)
+              sub({ kind: 'clear', sid: m.sid, at, ...(at === m.sid ? { all: true } : {}) });
+        }
         forgetKept(this.penKept, m.sid);
         this.syncRoster();
         this.onLeave?.(m.sid);

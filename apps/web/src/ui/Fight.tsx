@@ -341,6 +341,7 @@ export function ShopWindow({ world, house }: { world: World | null; house: House
   const [chips, setChips] = useState<number | null>(null);
   useEffect(() => {
     if (!at) return;
+    if (at === 'quick') setCat((current) => (current === 'only' ? 'near' : current));
     void api
       .bank(house.id)
       .then((b) => setChips(b.balance))
@@ -357,7 +358,7 @@ export function ShopWindow({ world, house }: { world: World | null; house: House
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   }, [at]);
-  if (!world || !at) return null;
+  if (!world || !at || !house.fightMe.value || house.house.value?.fight?.off) return null;
   const bag = house.fightBag.value;
   const items = FIGHT_ITEM_IDS.filter((id) => FIGHT_ITEMS[id].cat === cat && fightPrice(id, at) !== null);
   const cats = CATS.filter(([c]) => at === 'stall' || c !== 'only');

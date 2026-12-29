@@ -13,7 +13,7 @@ import {
 } from '@tangwong/protocol';
 import { DEFAULT_FEED } from '@tangwong/protocol/team';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deviceId, HouseSession, takeOverNext } from '../src/lib/house';
+import { deviceId, fightExtraOf, HouseSession, takeOverNext } from '../src/lib/house';
 import { GameConnection } from '../src/lib/table';
 import { FakeWebSocket } from './fake-ws';
 
@@ -1089,6 +1089,17 @@ it('keeps a stable clip ID across a lost response and an upstream timeout', asyn
   expect(send).toHaveBeenCalledTimes(3);
   expect(new Set(send.mock.calls.map(([, req]) => req.headers['X-Meeting-Clip'])).size).toBe(1);
   h.close();
+});
+
+it('shows the rest after a guard expires without another peer event', () => {
+  expect(fightExtraOf({ hp: 100, hurt: 0, down: 0, safe: 0, guard: 300 }, 500)).toMatchObject({
+    guardUntil: 800,
+    restUntil: 2800,
+  });
+  expect(fightExtraOf({ hp: 100, hurt: 0, down: 0, safe: 0, rest: 200 }, 500)).toMatchObject({
+    guardUntil: 0,
+    restUntil: 700,
+  });
 });
 
 describe('HouseSession a blow in the air', () => {

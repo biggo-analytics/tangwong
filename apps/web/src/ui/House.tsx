@@ -2537,6 +2537,14 @@ function HouseShell({ view }: { view: HouseView }) {
   };
 
   const prompt = zone.act ? A.PROMPTS[zone.act] : null;
+  const carAction = !!world?.car.value && (world.car.value.inside || (!zone.act && !world.nearShop.value));
+  const itemAction =
+    world &&
+    !carAction &&
+    !world.nearShop.value &&
+    !decorOpen &&
+    !buildOpen &&
+    (world.holding.value ? (world.holding.value === 'coffee' ? 'ดื่มกาแฟ' : 'กินของว่าง') : world.nearUse.value?.label);
   const promptText =
     zone.act === 'whisper'
       ? locked.value
@@ -3183,16 +3191,16 @@ function HouseShell({ view }: { view: HouseView }) {
         )}
         {!simple && (
           <>
-            {world?.nearUse.value && !table.value && !inMeeting && (
+            {world && itemAction && !table.value && !inMeeting && (
               <div class="prompt px">
                 <kbd>E</kbd>
                 <span>ของที่ใช้ได้ตรงนี้</span>
                 <button type="button" class="btn sm primary" onClick={() => world.useNearby()}>
-                  {world.nearUse.value.label}
+                  {itemAction}
                 </button>
               </div>
             )}
-            {prompt && !world?.nearUse.value && !table.value && !inMeeting && (
+            {prompt && !carAction && !itemAction && !world?.nearShop.value && !table.value && !inMeeting && (
               <div class="prompt px">
                 <kbd>E</kbd>
                 <span>{zone.act === 'knock' && whisperLocker ? 'ห้องกระซิบล็อกอยู่ · เคาะเรียกคนข้างใน' : prompt[0]}</span>
@@ -3201,7 +3209,7 @@ function HouseShell({ view }: { view: HouseView }) {
                 </button>
               </div>
             )}
-            {world && !table.value && !inMeeting && (world.car.value?.inside || !prompt) && (
+            {world && carAction && !table.value && !inMeeting && (
               <CarHud world={world} keys={!matchMedia('(pointer: coarse)').matches} />
             )}
             {inMeeting && meetMode.value === 'room' && !boardOpen.value && world?.nearSpot.value === 'meetboard' && (

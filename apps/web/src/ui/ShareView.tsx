@@ -345,8 +345,8 @@ export function ShareView(props: {
   }, [eff.w, eff.h, eff.full]);
 
   // the lines that stay were drawn before this view appeared: bring them back
+  const full = !mine && house.penFull.value.has(sharer);
   useEffect(() => {
-    const full = !mine && house.penFull.value.has(sharer);
     inks.current = (house.penKept.get(sharer) ?? [])
       // (the sharer's page covered in ink is already in the video)
       .filter((k) => !full || k.sid === house.sid.value)
@@ -359,7 +359,7 @@ export function ShareView(props: {
       }));
     setCounts((n) => ({ ...n, live: inks.current.length }));
     kick();
-  }, [house, sharer]);
+  }, [house, sharer, full, closed]);
 
   /** Cut an eraser path drawn by `sid` out of what is on the picture: the person sharing erases anyone's. */
   const rub = (sid: number, eraser: Eraser) => {
