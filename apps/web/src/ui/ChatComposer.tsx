@@ -277,7 +277,10 @@ export function Composer(props: {
     // where files cannot be attached (the nearby view), staged ones are never sent
     const staged = props.attach ? files : [];
     if ((!t && !staged.length) || sending || props.blocked) return;
+    const outgoing = tokens(t);
+    let edited = false;
     if (staged.length) {
+      const submitted = drafts.get(props.draftKey);
       // the files go up first (each is announced), then the words
       setSending(true);
       const current = () => drafts.get(props.draftKey)?.files === files;
@@ -285,10 +288,13 @@ export function Composer(props: {
       setSending(false);
       // Leaving the house or losing access while uploading must not recreate the old draft.
       if (!current()) return;
+      // Each edit replaces the draft. Capture this before removing the uploaded files, which also saves a draft.
+      edited = drafts.get(props.draftKey) !== submitted;
       keepFiles(failed);
       if (failed.length) return;
     }
-    if (t) props.onSend(tokens(t));
+    if (outgoing) props.onSend(outgoing);
+    if (edited) return;
     set('');
     picked.current.clear();
     setMention(null);

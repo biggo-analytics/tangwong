@@ -100,6 +100,40 @@ it('retries just the failed file in the original thread before sending the capti
   expect(house.drafts.get('room:1')).toBeUndefined();
 });
 
+it.each(['', 'caption'])(
+  'keeps the next message typed while a file with caption "%s" is uploading',
+  async (caption) => {
+    const house = new HouseSession('one', 'alice');
+    const ok = { name: 'f', id: 'f', by: 'alice', uid: 'alice', at: 1, size: 1, type: 'text/plain' };
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const upload = vi.spyOn(api, 'upload').mockImplementation(async () => {
+      await gate;
+      return ok;
+    });
+    mount(house);
+    write(caption);
+    act(() => ref.current!.stage([attachment]));
+    await submit();
+    expect(upload).toHaveBeenCalledOnce();
+    write('next message');
+    await act(async () => {
+      finish();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(send.mock.calls).toEqual(caption ? [[caption]] : []);
+    expect(text().value).toBe('next message');
+    expect(house.drafts.get('room:1')).toEqual({ text: 'next message', files: [] });
+    await submit();
+    expect(send.mock.calls).toEqual(caption ? [[caption], ['next message']] : [['next message']]);
+    expect(upload).toHaveBeenCalledOnce();
+    expect(house.drafts.get('room:1')).toBeUndefined();
+  },
+);
+
 it('does not start the next file or resurrect a failed upload after the session closes', async () => {
   const house = new HouseSession('one', 'alice');
   const upload = vi.spyOn(api, 'upload').mockImplementation(async () => {
