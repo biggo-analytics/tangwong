@@ -26,8 +26,8 @@ only the plan that was picked, with none of the under-house or its things. Plans
   transaction before the plan is placed. `legacySet('v3')` is empty, so a migration added later cannot bring the
   furniture back.
 - v3 has its own list of the ready-made plans (`plansOf('v3')`), the same five as v2. `farmhouse`, `compact-a` and
-  `compact-b` already had land of their own. `compact-c` is no longer joined to the under-house (no `fuse`) and gets a doorstep, 6
-  wide and 2 deep, in front of the office's south door, where people arrive. `farmhouse` keeps only its building and a doorstep
+  `compact-b` already had land of their own. `compact-c` is no longer joined to the under-house (no `fuse`) and gets a walkway, 21
+  wide and 3 deep, under the block in front of the office's south door, where people arrive. It reaches the foot of both corridors, so every corridor can be reached without crossing the office (its desks leave only thin lanes); `compact-b` arrives in the middle of its hall. `farmhouse` keeps only its building and a doorstep
   (no front yard). `office-wing` cuts the side corridors, which used to run down to the old yard, at the pantry and the bath. The tests in
   `starter.test.ts` and `map-version.test.ts` check, for every plan, that every room can be walked to from the entrance.
 - No grass: the land of a v3 house that no room or corridor covers is drawn as plain walkway floor (`paintPlot`), and the
@@ -63,3 +63,5 @@ What a new house does not have (older houses keep all of it):
 
 The code can be rolled back, and a v3 house made meanwhile keeps its layout and furniture as the same kind of data, but the
 earlier code reads `map = 'v3'` as v1 and shows the wrong map.
+
+`apps/web/test/plan-walk.test.ts` walks from the arrival of every plan with the engine's own feet box (with the plan's desks and chairs, every door open). Every room and corridor must be reachable, and every corridor without crossing a room. Away from a doorway there must be room to really walk (22 wide, 12 tall px), not only a lane the feet just fit.

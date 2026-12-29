@@ -1413,8 +1413,8 @@ const V2_PLANS: readonly Plan[] = [
  * The same plans for a map v3 house (ADR 0047), which has no under-house, lawn or yard to lean on: every tile a plan needs is its own
  * land. Most plans already were (their blocks are on land of their own); three lean on the first house and change here:
  * the office wing's side corridors stop where the pantry and the bath end (they ran down to the yard) and compact-c, which was
- * built into the under-house's back wall, is no longer fused: its block gets a two-row doorstep in front of the office's south door,
- * where people arrive. The farmhouse keeps only its building and a doorstep (no front yard). A house with no first house has no lawn at all: land that
+ * built into the under-house's back wall, is no longer fused: its block gets a three-row walkway under it, in front of the office's south door,
+ * where people arrive, that reaches the foot of both corridors. The farmhouse keeps only its building and a doorstep (no front yard). A house with no first house has no lawn at all: land that
  * no room or corridor covers is drawn as plain walkway floor.
  */
 const BARE: Readonly<Record<string, Partial<Plan>>> = {
@@ -1449,10 +1449,15 @@ const BARE: Readonly<Record<string, Partial<Plan>>> = {
     land: [
       { x: 0, y: -25, w: 29, h: 27 },
       { x: 29, y: -19, w: 8, h: 21 },
-      // the doorstep: two rows in front of the office's south door
-      { x: 21, y: 2, w: 6, h: 2 },
+      // the walkway under the block: three rows in front of the office's south door that reach the foot of both corridors, so the
+      // way to every corridor never goes through the office (its desks leave only thin lanes)
+      { x: 8, y: 2, w: 21, h: 3 },
     ],
     spawn: { x: 380, y: 48 },
+  },
+  // (the template's arrival stands too close to the front of the rooms for a person to move about: the middle of the hall)
+  'compact-b': {
+    spawn: { x: 336, y: -16 },
   },
   // only the building and its hallway, and a doorstep at the hallway's south end (no front yard, no strip above the rooms)
   farmhouse: {
