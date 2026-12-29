@@ -6,10 +6,26 @@
   width: 100%;
   height: 100%;
 }
+/* the colours of the land and the haze above it, until the first picture is ready */
+.office-stage {
+  background: linear-gradient(#c3d3dc, #a9c596 45%);
+}
+[data-mode="night"] .office-stage {
+  background: linear-gradient(#232c44, #1d3a33 45%);
+}
 .office-stage canvas {
   cursor: grab;
   touch-action: none;
   outline-offset: -3px;
+  opacity: 0;
+}
+.office-stage canvas.ready {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .office-stage canvas {
+    transition: opacity 0.25s;
+  }
 }
 .office-stage canvas:active {
   cursor: grabbing;

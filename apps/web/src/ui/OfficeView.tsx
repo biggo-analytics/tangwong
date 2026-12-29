@@ -1,6 +1,7 @@
-import { plateText, roomZone, TILE } from '@tangwong/protocol';
+import { type Look, plateText, roomZone, TILE } from '@tangwong/protocol';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import * as A from '../art/art.js';
+import { DECOR_BY_ID, loadDecor } from '../art/decor';
 import { traitsVersion } from '../art/lz-traits';
 import type { HouseSession } from '../lib/house';
 import type { LocalMedia } from '../lib/media';
@@ -8,10 +9,13 @@ import type { Mesh } from '../lib/rtc';
 import { me, mode, toast } from '../lib/store';
 import type { World } from '../world/engine';
 import { isLevel } from '../world/levels';
-import { avatarBatch, drawAvatar } from '../world/office-avatar';
+import { avatarBatch, type Figure } from '../world/office-avatar';
 import { OfficeCamera, type OfficeFrame, type PickBox, pickOffice } from '../world/office-camera';
 import { Geometry, officeGL } from '../world/office-gl';
-import { buildOffice, drawOfficeDoors } from '../world/office-model';
+import { M, paint } from '../world/office-mesh';
+import { buildOffice, drawOfficeDoors, wallSinks } from '../world/office-model';
+import { Pictures } from '../world/office-picture';
+import { firstQuality, LEVELS, Pace, pixelRatio, type Quality } from '../world/office-quality';
 import { chooseDisplay } from './ViewPicker';
 import '../styles/office.css';
 
@@ -23,6 +27,12 @@ interface OfficeProps {
   onRoom: (id: string) => void;
   onPerson: (sid: number, at: { x: number; y: number }) => void;
 }
+
+/** The level this machine settled on, kept while the page is open. */
+let settled: Quality | null = null;
+const TARGET = paint('#574dea', M.ring);
+/** Least time between two pictures (ms): a fast screen shows every other frame, which halves the work on it. */
+const BEAT = 10;
 
 function unavailable() {
   chooseDisplay('map');
@@ -47,8 +57,21 @@ export function OfficeView(props: OfficeProps) {
       return;
     }
     const labels = labelHost.current!;
+    const machine = navigator as Navigator & { deviceMemory?: number };
+    const pace = new Pace(
+      settled ??
+        firstQuality({
+          renderer: gl.renderer(),
+          touch: matchMedia('(pointer: coarse)').matches,
+          cores: machine.hardwareConcurrency,
+          memory: machine.deviceMemory,
+        }),
+      settled !== null,
+    );
+    gl.quality = pace.quality;
+    const sink = wallSinks(camera.current.yaw);
     const actors = new Geometry();
-    const cachedAvatar = avatarBatch();
+    const drawPerson = avatarBatch();
     let picks: PickBox[] = [];
     let lastX = world.self.x,
       lastY = world.self.y;
@@ -58,10 +81,25 @@ export function OfficeView(props: OfficeProps) {
     let lastDecor: typeof house.decor.value | undefined;
     let lastMap = '';
     let lastState = '';
+    let lastPaint = 0;
+    let built = false;
+    /** The people, doors and marks of the last picture: while they stay, turning the camera builds nothing. */
+    let lastCrowd = '';
+    // the map's own pictures give the furniture its colours and hang on the walls
+    let atlas: HTMLImageElement | null = null;
+    let pictures: Pictures | null = null;
+    let pieces = 0;
+    void loadDecor()
+      .then((img) => {
+        atlas = img;
+        built = false;
+      })
+      .catch(() => {});
     let failed = false;
     let drag: { id: number; x: number; y: number; moved: boolean; pan: boolean } | null = null;
     let marker: { x: number; y: number; until: number } | null = null;
     const roomPins: { x: number; y: number; id: string; name: string }[] = [];
+    const crowd: { figure: Figure; look: Look; uid: string; mine: boolean; talking: boolean }[] = [];
     const drawn = new Set<string>();
     const hits: { x: number; y: number; k: number; sid: number }[] = [];
     const placed: { x: number; y: number }[] = [];
@@ -101,8 +139,17 @@ export function OfficeView(props: OfficeProps) {
       const self = me.peek();
       const w = cv.clientWidth,
         h = cv.clientHeight;
-      if (!self || !w || !h) return;
+      if (!self || !w || !h || now - lastPaint < BEAT) return;
+      // in power saver, or once the page itself found frames slow, never the heaviest level
+      const quality = cap > 1 || !pace.quality ? pace.quality : 1;
+      if (quality !== gl.quality) {
+        gl.quality = quality;
+        built = false;
+      }
+      // the shaders of a level take a moment; the page goes on, and the last picture stays until they are ready
+      if (!gl.ready) return;
       const cam = camera.current;
+      cam.step(now);
       // Jumping to another room ends an exploratory pan. Keep the chosen zoom and viewing angle.
       if (Math.hypot(lastX - world.self.x, lastY - world.self.y) > 30) cam.panX = cam.panY = 0;
       lastX = world.self.x;
@@ -111,8 +158,14 @@ export function OfficeView(props: OfficeProps) {
       const layout = house.layout.peek(),
         decor = house.decor.peek();
       const map = `${A.MAP.ver}-${dark}`;
-      const rebuild = lastLayout !== layout || lastDecor !== decor || map !== lastMap;
-      const ratio = Math.min(cap, window.devicePixelRatio || 1, Math.sqrt(3200000 / (w * h)));
+      const rebuild =
+        !built ||
+        lastLayout !== layout ||
+        lastDecor !== decor ||
+        map !== lastMap ||
+        pieces !== DECOR_BY_ID.size ||
+        !!pictures?.arrived(now);
+      const ratio = pixelRatio(quality, w, h, cap, window.devicePixelRatio);
       const speaking = mesh.speaking.peek();
       const people = [...house.ents.values()].filter((p) => !isLevel(p.zone));
       const actorState = (a: World['self']) => [
@@ -142,15 +195,21 @@ export function OfficeView(props: OfficeProps) {
         house.meet.peek()?.locked,
         ...Object.values(house.meets.peek()).map((m) => m.locked),
       ]);
-      if (!rebuild && state === lastState) return;
+      if (!rebuild && state === lastState && !pace.timing) return;
       lastState = state;
+      lastPaint = now;
       if (cv.width !== Math.round(w * ratio)) cv.width = Math.round(w * ratio);
       if (cv.height !== Math.round(h * ratio)) cv.height = Math.round(h * ratio);
       if (rebuild) {
-        const scene = new Geometry();
-        buildOffice(scene, layout, decor, dark);
-        gl.build(scene);
-        picks = scene.picks.filter((p) => Number.isFinite(p.min[0]));
+        built = true;
+        const mesh = new Geometry();
+        mesh.detail = LEVELS[quality].detail;
+        pictures = Pictures.from(atlas);
+        pieces = DECOR_BY_ID.size;
+        const { pools, bounds } = buildOffice(mesh, layout, decor, dark, pictures);
+        gl.build({ mesh, pools, bounds, sheet: pictures?.canvas ?? null });
+        lastCrowd = '';
+        picks = mesh.picks.filter((p) => Number.isFinite(p.min[0]));
         lastLayout = layout;
         lastDecor = decor;
         lastMap = map;
@@ -171,8 +230,7 @@ export function OfficeView(props: OfficeProps) {
       hits.length = 0;
       placed.length = 0;
       drawn.clear();
-      actors.reset();
-      drawOfficeDoors(actors, world.officeDoors);
+      crowd.length = 0;
       let sharedSpawn = 0;
       const person = (
         actor: World['self'],
@@ -194,11 +252,8 @@ export function OfficeView(props: OfficeProps) {
         if (!pos) return;
         const hit = frame!.project(figure.x, figure.y, 14);
         if (sid && hit) hits.push({ ...hit, sid });
-        if (frame!.avatarVisible(figure.x, figure.y)) {
-          // Spread-out silhouettes are ephemeral camera-space copies.
-          const paint = offset ? drawAvatar : cachedAvatar;
-          paint(actors, figure, user.look, user.uid, !sid, talking);
-        }
+        if (frame!.avatarVisible(figure.x, figure.y))
+          crowd.push({ figure, look: user.look, uid: user.uid, mine: !sid, talking });
         const line = actor.say && actor.say.until > now ? actor.say.text : user.name;
         show(
           sid ? String(sid) : 'self',
@@ -224,8 +279,44 @@ export function OfficeView(props: OfficeProps) {
           tag.remove();
           tags.delete(key);
         }
-      if (marker) actors.cylinder(marker.x, marker.y, 0.6, 3, 0.65, '#574dea');
-      gl.paint(frame, actors, dark);
+      // fewer corners on people who are only a few pixels high
+      const detail = Math.min(LEVELS[quality].detail, cam.distance > 700 ? 0 : cam.distance > 270 ? 1 : 2) as Quality;
+      const same = JSON.stringify([
+        detail,
+        marker,
+        traitsVersion(),
+        world.officeDoors.map((d) => d.f),
+        ...crowd.map((c) => [
+          c.figure.x,
+          c.figure.y,
+          c.figure.dir,
+          c.figure.sit,
+          c.figure.moving && c.figure.walk,
+          c.uid,
+          c.look,
+          c.mine,
+          c.talking,
+        ]),
+      ]);
+      const still = same === lastCrowd;
+      if (!still) {
+        lastCrowd = same;
+        actors.reset();
+        actors.detail = detail;
+        drawOfficeDoors(actors, world.officeDoors);
+        for (const c of crowd) drawPerson(actors, c.figure, c.look, c.uid, c.mine, c.talking);
+        if (marker) actors.ring(marker.x, marker.y, 0.9, 3.4, 1, TARGET);
+      }
+      cv.classList.add('ready');
+      const timed = pace.timing && quality === pace.quality;
+      const began = performance.now();
+      gl.paint(frame, actors, dark, wallSinks(cam.yaw, sink), still);
+      if (timed) {
+        gl.finish();
+        // (a lighter level is drawn at once, on the next frame)
+        if (pace.took(performance.now() - began)) lastState = '';
+        if (!pace.timing) settled = pace.quality;
+      }
     };
 
     world.office = {
@@ -318,6 +409,12 @@ export function OfficeView(props: OfficeProps) {
     };
   }, [world, house, media, mesh]);
 
+  const turn = (way: 1 | -1) =>
+    camera.current.turn(
+      (way * Math.PI) / 6,
+      performance.now(),
+      !matchMedia('(prefers-reduced-motion: reduce)').matches,
+    );
   return (
     <div class="office-stage">
       <canvas
@@ -330,7 +427,7 @@ export function OfficeView(props: OfficeProps) {
       <div class="office-tags" ref={labelHost} />
       <div class="office-nav px">
         <span id="office-help">WASD เดิน · ลากเพื่อหมุน · Shift + ลากเพื่อเลื่อน · เลื่อนล้อเพื่อซูม</span>
-        <button type="button" aria-label="หมุนกล้องซ้าย" onClick={() => (camera.current.yaw -= Math.PI / 6)}>
+        <button type="button" aria-label="หมุนกล้องซ้าย" onClick={() => turn(-1)}>
           <svg
             aria-hidden="true"
             width="22"
@@ -344,7 +441,7 @@ export function OfficeView(props: OfficeProps) {
             <path d="M3 11a9 9 0 1 1 3 8M3 4v7h7" />
           </svg>
         </button>
-        <button type="button" aria-label="หมุนกล้องขวา" onClick={() => (camera.current.yaw += Math.PI / 6)}>
+        <button type="button" aria-label="หมุนกล้องขวา" onClick={() => turn(1)}>
           <svg
             aria-hidden="true"
             width="22"
