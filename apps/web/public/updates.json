@@ -13,6 +13,19 @@
     ]
   },
   {
+    "id": "fight-mode-fists",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "โหมดต่อสู้: ต่อยกันเล่นในบ้าน",
+      "เปิด \"โหมดต่อสู้\" ที่เมนูสถานะ แล้วเดินเข้าหาเพื่อนที่เปิดไว้เหมือนกัน กด F หรือปุ่มต่อยบนมือถือ พลังหมดแล้วล้ม และลุกเองใน 4 วินาที ห้องประชุมกับห้องทำงานตีไม่ได้จนกว่าเจ้าของบ้านจะเปิดใน \"ตั้งค่าบ้าน\""
+    ],
+    "en": [
+      "Fight mode: play fighting in the house",
+      "Turn on \"Fight mode\" in the status menu, walk up to a friend who has it on too, and press F or the punch button on a phone. Run out of power and you fall, then get up by yourself in 4 seconds. Meeting and work rooms are off until the owner allows them in the house settings."
+    ]
+  },
+  {
     "id": "character-exteriors-outfits",
     "day": null,
     "kind": "new",

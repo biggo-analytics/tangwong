@@ -78,6 +78,9 @@ of other appointees. See [ADR 0032](../../docs/adr/0032-house-co-owners.en.md) f
   hide the controls when the field is absent. The client may send `journal.thank` (target uid only) or
   `journal.pin` (an earned badge id or null). Only `welcome.memberBadges` and server `journal.pin` messages
   share a member's choice with the house. The server supplies the acting identity and day.
+- `src/fight.ts` holds the fight mode rules. A client sends only `fight.set` (its own switch) and `fight.hit` (no
+  target and no damage). `welcome.fighter`, `peers[].fighter`, `fight.peer` and `fight.hit` carry power as times from
+  the moment of sending, and `house.fight` holds the house's settings.
 
 - `src/sfu.ts` defines `sfu`, `sfu.room` and `sfu.result` in v1. A socket in an eligible call may send a larger
   negotiation frame (up to `SFU_FRAME`, 256 KiB). The compact JSON prefix must start with `{"v":1,"t":"sfu",`.

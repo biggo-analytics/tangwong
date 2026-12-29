@@ -5,6 +5,7 @@ import '../styles/status-pop.css';
 import { STATUS_HEX, STATUS_TEXT } from '../world/engine';
 import { Icon, useOutsideClose } from './common';
 import { DndMenu } from './Dnd';
+import { FightSwitch } from './Fight';
 
 const STATUS_MENU: Status[] = ['free', 'work', 'focus', 'lunch', 'meeting', 'away'];
 
@@ -90,6 +91,7 @@ export function StatusPop(p: {
       )}
       <div class="sp-sep" />
       <DndMenu house={p.house} onDone={p.onClose} />
+      <FightSwitch house={p.house} />
       <div class="sp-sep" />
       <form
         class="labelform"
