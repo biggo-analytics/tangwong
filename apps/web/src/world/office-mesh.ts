@@ -323,6 +323,7 @@ export class Geometry {
 
   /** A flat rectangle lying on the floor (or a table), seen from above. */
   flat(x: number, y: number, z: number, w: number, d: number, p: Paint, r?: SheetRect) {
+    if (w <= 0 || d <= 0) return;
     this.roomFor(4, 6);
     const [u0, v0, u1, v1] = corners(r, this.a, this.b);
     const i = this.put(x - w / 2, y - d / 2, z, 0, 0, 1, p, u0, v0);
@@ -349,6 +350,7 @@ export class Geometry {
 
   /** An upright rectangle that faces the front (+y, or -y when `back`), standing on z. */
   front(x: number, y: number, z: number, w: number, h: number, p: Paint, r?: SheetRect, back = false) {
+    if (w <= 0 || h <= 0) return;
     this.roomFor(4, 6);
     const k = back ? -1 : 1;
     const [u0, v0, u1, v1] = corners(r, this.a, this.b);
@@ -543,12 +545,13 @@ export class Geometry {
       for (let j = 0; j < ring; j++) {
         const a = first + k * ring + j,
           b = first + k * ring + ((j + 1) % ring);
-        this.tri(a, b + ring, a + ring);
+        // (at the top the points of a corner have come together in one)
+        if (k < rows - 2 || j % (steps + 1) === steps) this.tri(a, b + ring, a + ring);
         this.tri(a, b, b + ring);
       }
     this.grain(w * Math.abs(ca) + d * Math.abs(sa), d * Math.abs(ca) + w * Math.abs(sa));
     const last = first + (rows - 1) * ring;
-    for (let j = 1; j < ring - 1; j++) this.tri(last, last + j, last + j + 1);
+    for (const j of [steps + 1, 2 * (steps + 1)]) this.tri(last, last + j, last + j + steps + 1);
     this.b = 0;
   }
 
@@ -889,6 +892,7 @@ export class Geometry {
 
   /** A pane you can look through, `w` wide and `h` high, seen from both sides. */
   pane(x: number, y: number, z: number, w: number, h: number, p: Paint) {
+    if (w <= 0 || h <= 0) return;
     this.roomFor(4, 0, 6);
     const i = this.put(x - w / 2, y, z, 0, 1, 0, p);
     this.put(x - w / 2, y, z + h, 0, 1, 0, p);

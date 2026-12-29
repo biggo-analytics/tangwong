@@ -428,6 +428,7 @@ export function furnish(
       tree(m, x, y - 3, Math.min(64, h * 0.92), p.id, id);
       return;
     }
+    if (/xmas-tree|christmas-tree/.test(id)) return festive(id, x, y - Math.min(w * 0.34, 9), h * 0.9, p.id, tone);
     if (d.gameSet || d.boardSet) return games(d, p, w, h);
     if (d.kind === 'wall') return hang(d, p, w, h, tone);
     if (decorUse(d) === 'sit' && !d.swing) {
@@ -435,7 +436,7 @@ export function furnish(
       seat(id, s, w, h, tone);
       return;
     }
-    if (d.kind === 'floor') {
+    if (d.kind === 'floor' && !/slipper/.test(id)) {
       if (h < 9 && w < 20) return void m.box(x, y - h / 2, 0, w * 0.8, h * 0.7, 0.8, as(tone.front, M.cloth), 0, 0.3);
       const rect = pictures?.sprite(d, turn, p.flip, w, h);
       m.box(x, y - h / 2, 0.12, w, h, 0.55, as(tone.front, M.cloth));
@@ -738,11 +739,47 @@ export function furnish(
     }
   }
 
+  /** A pine with baubles, small lights and a star. */
+  function festive(id: string, x: number, y: number, size: number, seed: number, tone: Tones) {
+    tree(m, x, y, size, seed, 'pine');
+    if (/plain/.test(id)) return;
+    const gold = paint('#ffcf5c', M.glow);
+    const top = size * 1.02;
+    for (let i = 0; i < 5; i++) {
+      const a = Math.PI * (0.4 * i + 0.5);
+      m.limb(x, y, top, x + Math.cos(a) * 2.6, y, top + Math.sin(a) * 2.6, 0.85, 0.12, gold, 4);
+    }
+    const own = /-(gold|blue|white|red)\b/.exec(id)?.[1];
+    const word = { gold: '#e7b33f', blue: '#4f7fd6', white: '#f4f1ea', red: '#d5403a' }[own ?? 'red']!;
+    const colors = own
+      ? [paint(word, M.gloss)]
+      : [paint(word, M.gloss), paint('#e7b33f', M.gloss), as(tone.accent, M.gloss)];
+    const n = m.detail ? 34 : 14;
+    for (let i = 0; i < n; i++) {
+      // up the tree in a spiral, a little outside its needles
+      const t = (i + 0.5) / n;
+      const a = i * 2.39996;
+      const r = size * (0.27 - 0.23 * t);
+      const lamp = i % 3 === 0;
+      const k = lamp ? 0.5 : 1;
+      m.ball(
+        x + Math.cos(a) * r,
+        y + Math.sin(a) * r,
+        size * (0.17 + 0.72 * t),
+        k,
+        k,
+        k,
+        lamp ? paint('#ffe2a0', M.glow) : colors[i % colors.length]!,
+        6,
+      );
+    }
+  }
+
   // ---- lamps -------------------------------------------------------------------------------------------------------------------------
 
   function lamp(id: string, x: number, y: number, z: number, w: number, h: number, tone: Tones, on: boolean) {
     m.at();
-    const shadeColor = light(tone.top) || on ? blend(tone.top, paint('#fff1d2'), on ? 0.45 : 0) : tone.top;
+    const shadeColor = light(tone.top) || on ? blend(tone.top, paint('#fff1d2'), on ? 0.2 : 0) : tone.top;
     const lit = as(shadeColor, on ? M.glow : M.cloth);
     if (/string|fairy|garland/.test(id)) {
       const n = Math.max(4, Math.round(w / 6));
@@ -1430,10 +1467,11 @@ export function furnish(
       [/fireplace|hearth/, (c) => hearth(c)],
       [/^car-/, (c) => car(c)],
       [
-        /legacy-cooler|cool-box/,
+        /legacy-cooler|cool-box|^cooler-/,
         (c) => {
           m.box(0, 0, 0, c.w - 1, 8, 8, as(c.tone.front, M.gloss), 0, 1);
-          m.box(0, 0, 8, c.w - 0.4, 8.6, 2.2, enamel, 0, 0.8);
+          m.box(0, 0, 8, c.w - 0.4, 8.6, 2.2, as(c.tone.top, M.gloss), 0, 0.8);
+          m.limb(-c.w * 0.3, 4.6, 7, c.w * 0.3, 4.6, 7, 0.4, 0.4, enamel, 5);
         },
       ],
       [
@@ -1471,7 +1509,18 @@ export function furnish(
       ],
       [
         /nightstand|bedside/,
-        (c) => cabinet(c.w, c.D, Math.min(c.H, 11), c.tone, { drawers: 2, feet: 1.6, knob: true }),
+        (c) => {
+          const high = Math.min(c.H, 11);
+          const bloom = BLOOMS.find(([name]) => c.id.includes(`-${name}`))?.[1];
+          cabinet(c.w, c.D, high, bloom ? { ...c.tone, top: c.tone.front } : c.tone, {
+            drawers: 2,
+            feet: 1.6,
+            knob: true,
+          });
+          if (!bloom) return;
+          m.at();
+          flowers(c.p.x + c.w / 2, c.p.y - c.D / 2, high + 0.8, 8, { ...c.tone, front: clay, accent: paint(bloom) });
+        },
       ],
       [
         /^drawer|dresser|filing|chest/,
@@ -1710,7 +1759,7 @@ export function furnish(
       m.disc(x, y + 1.5, 6.2, 3.2, paint('#b5d3de', M.water), 14, 1.2);
     }
     function hearth(c: Ctx) {
-      const brick = paint('#9c5444', M.brick);
+      const brick = light(c.tone.front) ? as(c.tone.front, M.stone) : paint('#9c5444', M.brick);
       m.box(0, 0, 0, c.w - 1, Math.max(c.D, 11), Math.min(c.H, 24), brick, 0, 0.3);
       const f = Math.max(c.D, 11) / 2;
       m.front(0, f + 0.06, 1.6, c.w * 0.5, 9, paint('#1c1412'));
@@ -1852,6 +1901,16 @@ export const brown = (c: Paint) => {
 const light = (c: Paint) => Math.min(...channel(c)) > 165;
 const potOf = (t: Tones) =>
   brown(t.accent) && !light(t.accent) ? clay : light(t.front) || dist(t.accent, 0x9aa0b8) < 90 ? enamel : clay;
+
+/** The flowers on a bedside table, by the word at the end of its name. */
+const BLOOMS = [
+  ['sunflower', '#f0b02e'],
+  ['pink', '#ee9dbb'],
+  ['red', '#d5463e'],
+  ['blue', '#6d98dd'],
+  ['green', '#7fb56c'],
+  ['white', '#f4f1ea'],
+] as const;
 
 /** Colours from a piece's name, for the moment before its picture has loaded. */
 export function named(d: Pick<DecorItem, 'id' | 'w' | 'h'>): Tones {

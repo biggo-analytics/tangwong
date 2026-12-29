@@ -37,10 +37,12 @@ export const LEVELS = [
 /** Longest time (ms) a frame may take on each level before the next lighter one takes over. */
 const LIMIT = [Number.POSITIVE_INFINITY, 24, 15];
 const TIMED = 5;
+/** A first frame may take this long (ms) for the shaders and the uploads; beyond it there is no graphics card behind it. */
+const START = 2500;
 
 /**
  * Times the first frames of a level and says when it is too heavy. Reading a frame back makes the GPU finish it, which holds up
- * the page, so only a few are timed. The very first does not count: it also pays for the shaders and the uploads.
+ * the page, so only a few are timed. The very first hardly counts: it also pays for the shaders and the uploads.
  */
 export class Pace {
   private seen = 0;
@@ -59,7 +61,7 @@ export class Pace {
   /** A timed frame took this long. True: the level just went down, draw again with the new one. */
   took(ms: number): boolean {
     const limit = LIMIT[this.quality]!;
-    if (!this.seen++) return false;
+    if (!this.seen++) return ms > START && this.to(0);
     this.best = Math.min(this.best, ms);
     // hopeless: do not try the level between, nor time more of these
     if (ms > limit * 8) return this.to(0);

@@ -1,16 +1,44 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { OfficeCamera } from '../src/world/office-camera';
 import { closePeople, lineUp, me, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
 const view = (p: Page) => p.getByRole('combobox', { name: 'มุมมองบ้าน' });
+const hasWebGL = (p: Page) => p.evaluate(() => !!document.createElement('canvas').getContext('webgl'));
+
+/**
+ * What the 3D view itself shows, without the names and buttons over it: how many colours, how much of it is the most common
+ * one, and how light it is. The picture stays in memory (the furniture in it is not ours to hand out).
+ */
+async function painted(office: Locator) {
+  const png = await office.screenshot({
+    style: 'body * { visibility: hidden !important } .office-stage canvas { visibility: visible !important }',
+  });
+  return office.evaluate(async (_, data) => {
+    const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]));
+    const cv = document.createElement('canvas');
+    const [w, h] = [160, 100];
+    cv.width = w;
+    cv.height = h;
+    const g = cv.getContext('2d')!;
+    g.drawImage(picture, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h).data;
+    const seen = new Map<number, number>();
+    let light = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const color = ((px[i]! >> 4) << 8) | ((px[i + 1]! >> 4) << 4) | (px[i + 2]! >> 4);
+      seen.set(color, (seen.get(color) ?? 0) + 1);
+      light += px[i]! + px[i + 1]! + px[i + 2]!;
+    }
+    return { colors: seen.size, most: Math.max(...seen.values()) / (w * h), light: light / (w * h * 3) };
+  }, png.toString('base64'));
+}
 
 test('3D office shares the map, people, room and media session with both other views', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'สตูดิโอตั้งวง', undefined, 'v2', true);
-  const supported = await a.evaluate(() => !!document.createElement('canvas').getContext('webgl'));
-  test.skip(!supported, 'This browser has no WebGL context. The fallback is checked separately.');
+  test.skip(!(await hasWebGL(a)), 'This browser has no WebGL context. The fallback is checked separately.');
   const map = a.locator('#wc');
   const office = a.locator('.office-stage canvas');
   await expect(map).toHaveAttribute('data-me', /^-?\d+,-?\d+$/);
@@ -83,6 +111,53 @@ test('3D office shares the map, people, room and media session with both other v
   await expect(b.locator('.loc b')).toContainText('ห้องประชุม');
   await expect(b.locator('.office-stage canvas')).toBeVisible();
   await expect(a.locator('.simple-person')).toContainText('ห้องประชุม');
+  expect(errors).toEqual([]);
+});
+
+test('3D office paints a whole scene by day and by night, and hands over to the map when the graphics card is lost', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a } = await twoInHouse(browser, errors, 'บ้านสามมิติ', undefined, 'v2', true);
+  test.skip(!(await hasWebGL(a)), 'This browser has no WebGL context. The fallback is checked separately.');
+  const office = a.locator('.office-stage canvas');
+  const page = a.locator('html');
+  await view(a).selectOption('office');
+  await expect(office).toHaveClass(/ready/, { timeout: 30_000 });
+  /** Waits for a picture with rooms, floors and furniture in it instead of one flat colour. */
+  const scene = async () => {
+    let now = await painted(office);
+    await expect(async () => {
+      now = await painted(office);
+      expect(now.colors).toBeGreaterThan(100);
+      expect(now.most).toBeLessThan(0.6);
+    }).toPass({ timeout: 30_000 });
+    return now;
+  };
+  const first = await scene();
+  const mode = await page.getAttribute('data-mode');
+  await a.getByRole('button', { name: 'สลับกลางวันกลางคืน' }).click();
+  await expect(page).toHaveAttribute('data-mode', mode === 'day' ? 'night' : 'day');
+  await expect
+    .poll(
+      async () => {
+        const { light } = await painted(office);
+        return mode === 'day' ? first.light / light : light / first.light;
+      },
+      { timeout: 30_000 },
+    )
+    .toBeGreaterThan(1.25);
+  await scene();
+
+  await office.evaluate((c: HTMLCanvasElement) =>
+    c.getContext('webgl')!.getExtension('WEBGL_lose_context')!.loseContext(),
+  );
+  await expect(a.getByText(/เครื่องนี้แสดงออฟฟิศ 3D ไม่ได้/)).toBeVisible();
+  await expect(view(a)).toHaveValue('map');
+  await expect(a.locator('#wc')).toBeVisible();
+  // the next try gets a new drawing surface
+  await view(a).selectOption('office');
+  await expect(office).toHaveClass(/ready/, { timeout: 30_000 });
   expect(errors).toEqual([]);
 });
 
