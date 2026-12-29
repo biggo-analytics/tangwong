@@ -206,7 +206,14 @@ export function sprintMsg(
           o.cards.add(c.id);
           if (next === null && backlog && c.list !== backlog.id) moveCard(t, o, c.id, backlog);
         }
-        t.sql.exec('UPDATE tk_cards SET sprint = NULL WHERE sprint = ? AND done = 0', row.id);
+        // templates, and open cards that were put away
+        const out = t.sql
+          .exec<{ id: number; arch: number | null }>(
+            'UPDATE tk_cards SET sprint = NULL WHERE sprint = ? AND done = 0 RETURNING id, arch',
+            row.id,
+          )
+          .toArray();
+        for (const c of out) if (c.arch === null) o.cards.add(c.id);
         o.sprints.add(row.id);
         if (next !== null) o.sprints.add(next);
       });

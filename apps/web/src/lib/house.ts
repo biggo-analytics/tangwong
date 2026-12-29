@@ -1448,7 +1448,7 @@ export class HouseSession {
           this.nearChat.value = [];
           this.nearTo.value = [];
         }
-        if (this.joined) this.tasks.reset();
+        this.tasks.reset();
         this.tasks.loadNotices();
         this.send({ t: 'lv', action: { op: 'badge' } });
         this.joined = true;

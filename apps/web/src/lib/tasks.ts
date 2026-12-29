@@ -133,6 +133,8 @@ export class TaskStore {
   readonly myItems = signal<TkMyItem[] | null>(null);
   /** Checklist items waiting for the card's checklist to exist (one checklist per card in the screen for now). */
   private pendingItems = new Map<number, string[]>();
+  /** What the screen has open. A question asked without a connection is lost, so `reset` goes by this. */
+  private shown: { boards: Set<number>; card: number | null } = { boards: new Set(), card: null };
   private readonly out: TkSend;
 
   constructor(out: TkSend, inbox?: TaskInbox) {
@@ -154,16 +156,19 @@ export class TaskStore {
     this.goto.value = { board, card };
   }
 
-  /** Drop everything (the socket reconnected: ask again for what is on screen). */
+  /** Drop everything and ask again for what is on screen: the socket connected, perhaps after the screen opened. */
   reset() {
-    const ids = Object.keys(this.open.value).map(Number);
-    const card = this.detail.value?.card;
+    const had = Object.entries(this.open.value);
+    const ids = new Set([...had.map(([b]) => Number(b)), ...this.shown.boards]);
+    const archives = had.filter(([, s]) => s.archived).map(([b]) => Number(b));
+    const card = this.shown.card ?? this.detail.value?.card;
     this.wantNew.clear();
     this.pendingItems.clear();
     this.open.value = {};
     this.detail.value = null;
     this.send({ t: 'tk.boards' });
     for (const b of ids) this.send({ t: 'tk.open', board: b });
+    for (const b of archives) this.loadArchive(b);
     if (card) this.send({ t: 'tk.card.open', id: card });
   }
 
@@ -262,13 +267,16 @@ export class TaskStore {
         this.patch(this.boardOf(msg), (s) => ({ ...s, members: msg.members }));
         break;
       case 'tk.list':
-        this.patch(msg.list.board, (s) => ({
-          ...s,
-          lists: put(s.lists, msg.list),
-          ...(s.archived && !msg.list.arch
-            ? { archived: { ...s.archived, lists: s.archived.lists.filter((x) => x.id !== msg.list.id) } }
-            : {}),
-        }));
+        // one that somebody renamed while it was being put away stays in the archive
+        this.patch(msg.list.board, (s) => {
+          const l = msg.list;
+          const keep = (xs: TkList[], here: boolean) => (here ? put(xs, l) : xs.filter((x) => x.id !== l.id));
+          return {
+            ...s,
+            lists: keep(s.lists, !l.arch),
+            archived: s.archived && { ...s.archived, lists: keep(s.archived.lists, !!l.arch) },
+          };
+        });
         break;
       case 'tk.card': {
         // in one of three places: on the board, among the templates or in the archive
@@ -347,6 +355,7 @@ export class TaskStore {
 
   private gone(kind: string, id: number, board?: number) {
     if (kind === 'board') {
+      this.shown.boards.delete(id);
       const { [id]: _, ...rest } = this.open.value;
       this.open.value = rest;
       if (this.boards.value) this.boards.value = this.boards.value.filter((b) => b.id !== id);
@@ -390,9 +399,11 @@ export class TaskStore {
     this.send({ t: 'tk.boards' });
   }
   openBoard(board: number) {
+    this.shown.boards.add(board);
     this.send({ t: 'tk.open', board });
   }
   closeBoard(board: number) {
+    this.shown.boards.delete(board);
     const { [board]: _, ...rest } = this.open.value;
     this.open.value = rest;
     this.send({ t: 'tk.close', board });
@@ -406,9 +417,11 @@ export class TaskStore {
     this.mark(id, on);
   }
   openCard(id: number) {
+    this.shown.card = id;
     this.send({ t: 'tk.card.open', id });
   }
   closeCard() {
+    this.shown.card = null;
     this.detail.value = null;
     this.send({ t: 'tk.card.close' });
   }
