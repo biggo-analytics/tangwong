@@ -128,7 +128,6 @@ import {
   BODY_MID,
   DIZZY_MS,
   drawDown,
-  drawGuard,
   drawHat,
   drawHeld,
   drawPillow,
@@ -6005,7 +6004,7 @@ export class World {
     x: number,
     y: number,
     sid: number,
-    jolt: Jolt | undefined,
+    _jolt: Jolt | undefined,
     now: number,
     stance = false,
     pid?: string,
@@ -6018,8 +6017,8 @@ export class World {
     const guard = (fx?.guardUntil ?? 0) > Date.now();
     if (fx?.hat) drawHat(g, x, y);
     if (fx?.shd) drawShield(g, x, y, facing);
-    if (guard) drawGuard(g, x, y, !!jolt && now - jolt.at < JOLT_MS);
-    else {
+    // a guard is the sheet's arms-up pose (see fightPoseFrame), no longer a circle
+    if (!guard) {
       // what is held is drawn after everybody, so a swing is never hidden behind the one it hits
       const held = own ? this.heldNow() : item;
       const sw = this.swings.get(sid);
@@ -6830,6 +6829,7 @@ export class World {
           swing: this.swings.get(sid),
           heldAt: this.heldAt.get(sid)?.at ?? 0,
           pickAt: own ? this.pickAt : 0,
+          guard: ((own ? house.fightMeX.value : (e as Ent).fgx)?.guardUntil ?? 0) > Date.now(),
         });
         // the swim shorts (outfit 31) have no pictures in the phone row: they would vanish while drinking
         const noDrink = ff?.row === 6 && A.lzKey(it.pid!).includes('Outfit_31');

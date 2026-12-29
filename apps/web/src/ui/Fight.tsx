@@ -253,11 +253,16 @@ function GuardButton({ world, house }: { world: World; house: HouseSession }) {
   const now = Date.now();
   const on = (x?.guardUntil ?? 0) > now;
   const wait = !on && (x?.restUntil ?? 0) > now;
+  // redraw until the guard and its rest are over; keyed on the times themselves so a new guard always restarts it
+  const end = Math.max(x?.guardUntil ?? 0, x?.restUntil ?? 0);
   useEffect(() => {
-    if (!on && !wait) return;
-    const id = setInterval(() => tick((n) => n + 1), 80);
+    if (end <= Date.now()) return;
+    const id = setInterval(() => {
+      tick((n) => n + 1);
+      if (Date.now() > end) clearInterval(id);
+    }, 80);
     return () => clearInterval(id);
-  }, [on, wait]);
+  }, [end]);
   const frac = on
     ? Math.max(0, ((x?.guardUntil ?? 0) - now) / FIGHT_GUARD_MS)
     : wait
@@ -268,6 +273,7 @@ function GuardButton({ world, house }: { world: World; house: HouseSession }) {
     <button
       type="button"
       class={`fight-guard px ${on ? 'on' : ''} ${wait ? 'wait' : ''}`}
+      aria-disabled={wait}
       aria-pressed={on}
       aria-label={t('ป้องกัน', 'Guard')}
       disabled={down}
@@ -296,8 +302,13 @@ function GuardButton({ world, house }: { world: World; house: HouseSession }) {
         </svg>
         {wait ? <b>{Math.ceil(((x?.restUntil ?? 0) - now) / 1000)}</b> : <Icon name="shield" />}
       </span>
-      <span class="lb">{wait ? t('พัก', 'Rest') : t('ป้องกัน', 'Guard')}</span>
+      <span class="lb">
+        {wait
+          ? `${t('พัก', 'Rest')} ${(Math.max(0, (x?.restUntil ?? 0) - now) / 1000).toFixed(1)}`
+          : t('ป้องกัน', 'Guard')}
+      </span>
       <kbd>G</kbd>
+      {(on || wait) && <i class="gbar" style={{ width: `${Math.round(frac * 100)}%` }} aria-hidden="true" />}
     </button>
   );
 }
