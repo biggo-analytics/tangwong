@@ -240,6 +240,20 @@ export class BankDO extends DurableObject<Env> {
     );
   }
 
+  /** Chips paid to the house's shops (fight mode): they leave the person for good. Idempotent by `key`. */
+  async spend(p: { account: string; amount: number; key: string; memo?: string }): Promise<PostResult> {
+    if (!isAmount(p.amount) || kindOf(p.account) !== 'user') return { ok: false, code: 'bad_request' };
+    return this.post(
+      p.key,
+      'spend',
+      [
+        { account: p.account, amount: -p.amount },
+        { account: 'sys:shop', amount: p.amount },
+      ],
+      p.memo?.slice(0, 120) ?? null,
+    );
+  }
+
   /** Daily salary: at most once per account per day (the day string is the idempotency key). */
   async salary(p: { account: string; day: string }): Promise<PostResult> {
     if (kindOf(p.account) !== 'user' || !/^\d{4}-\d{2}-\d{2}$/.test(p.day)) return { ok: false, code: 'bad_request' };

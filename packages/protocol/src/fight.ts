@@ -154,6 +154,10 @@ export interface FightView {
   hurt: number;
   down: number;
   safe: number;
+  /** What they hold (an item id; left out for bare hands), how long they still guard and how long until they may guard again. */
+  item?: string;
+  guard?: number;
+  rest?: number;
 }
 
 export function fightView(s: FightState, now: number): FightView {

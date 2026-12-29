@@ -45,6 +45,9 @@ import {
   applyOffice,
   applySocial,
   badgeProgress,
+  bagBuy,
+  bagEquip,
+  bagUse,
   boardSetGame,
   type CallWhat,
   type Channel,
@@ -89,15 +92,27 @@ import {
   eraseSocial,
   extractLinks,
   FIGHT_GAP_SLACK_MS,
-  FIGHT_HAND,
+  FIGHT_GUARD_MS,
+  FIGHT_GUARD_REST_MS,
+  FIGHT_HP,
+  FIGHT_ITEMS,
+  FIGHT_RELOAD_MS,
+  FIGHT_SHOP_DECOR,
+  FIGHT_STALL_REACH,
+  type FightBag,
+  type FightItemId,
   type FightPlace,
   type FightState,
   type FileItem,
   FUSED_RECT,
   facingOf,
   fightPaused,
+  fightPrice,
+  fightReach,
   fightView,
+  freshBag,
   freshFight,
+  fromFront,
   GAME_LABELS,
   GH_CARDS_KEPT,
   GH_HOUSE_MAX,
@@ -117,10 +132,11 @@ import {
   type HouseJournal,
   type HouseTheme,
   type HouseView,
+  heldItem,
+  hitDamage,
   houseDay,
   INVITE_GAP_MS,
   INVITE_TTL_MS,
-  inFistReach,
   initialLife,
   initialOffice,
   initialSocial,
@@ -261,6 +277,7 @@ import {
   type StandupPreview,
   type StandupReviewRequest,
   type Stroke,
+  selectSlot,
   settleFight,
   sharedRects,
   sharedWall,
@@ -537,6 +554,11 @@ interface Peer extends PeerInfo, SocketCounters {
   face?: number;
   fs?: FightState;
   hitAt?: number;
+  /** What I hold (an item id, left out for bare hands); the end of my last guard (it may be ahead); shots in the gun; when it is loaded again. */
+  fitem?: string;
+  fgUntil?: number;
+  fmag?: number;
+  freload?: number;
 }
 /** A round's players, kept until it ends so their game time can be written (usage, ADR 0028). */
 interface UsageRound {
@@ -1558,6 +1580,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.forgetPush(target, false);
     this.setKv(`dnd:${target}`, null);
     this.setKv(`fight:${target}`, null);
+    this.setKv(`fbag:${target}`, null);
     this.releaseRoomsOf(target);
     this.releaseDesksOf(target);
     this.leaveGroups(target);
@@ -1633,6 +1656,7 @@ export class SpaceDO extends DurableObject<Env> {
       this.forgetPush(uid, true);
       this.setKv(`dnd:${uid}`, null);
       this.setKv(`fight:${uid}`, null);
+      this.setKv(`fbag:${uid}`, null);
       // private messages: both directions, since the other person's half only makes sense beside theirs
       this.sql.exec('DELETE FROM dm WHERE a = ? OR b = ?', uid, uid);
       this.sql.exec('DELETE FROM dm_read WHERE uid = ? OR peer = ?', uid, uid);
@@ -3686,10 +3710,118 @@ export class SpaceDO extends DurableObject<Env> {
     return { ok: true };
   }
 
-  /** Lands my bare-handed hit on the nearest person in front of me who plays too, if there is one. */
+  // ---------- fight mode, part 2: the bag, the shop, guarding and what each use reaches ----------
+
+  /** A person's bag (their slots and the uses left); it is kept per person in the house, not per tab. */
+  private bagOf(uid: string): FightBag {
+    const raw = this.kv(`fbag:${uid}`);
+    if (!raw) return freshBag();
+    try {
+      return (JSON.parse(raw) as { bag: FightBag }).bag;
+    } catch {
+      return freshBag();
+    }
+  }
+
+  private saveBag(uid: string, bag: FightBag, keys: string[] = this.buyKeys(uid)) {
+    this.setKv(`fbag:${uid}`, JSON.stringify({ bag, keys }));
+    const item = heldItem(bag);
+    for (const ws of this.sockets(uid)) {
+      const p = ws.deserializeAttachment() as Peer;
+      if (item === 'hand') delete p.fitem;
+      else p.fitem = item;
+      ws.serializeAttachment(p);
+    }
+  }
+
+  /** The last few buy keys, so a buy that arrives twice is paid and given once. */
+  private buyKeys(uid: string): string[] {
+    const raw = this.kv(`fbag:${uid}`);
+    try {
+      return raw ? ((JSON.parse(raw) as { keys?: string[] }).keys ?? []) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** Tell a person's tabs their bag, and everybody what they now hold. */
+  private announceBag(uid: string, extra: { chips?: number; error?: string } = {}) {
+    const bag = this.bagOf(uid);
+    const now = Date.now();
+    for (const ws of this.sockets(uid)) {
+      const p = ws.deserializeAttachment() as Peer;
+      this.send(ws, { v: 1, t: 'fight.bag', bag, ...extra });
+      if (p.fon) this.broadcast({ v: 1, t: 'fight.peer', sid: p.sid, fighter: fighterOf(p, now) });
+    }
+  }
+
+  private fightBagChange(_ws: WebSocket, me: Peer, change: (b: FightBag) => FightBag, _now: number) {
+    if (!me.fon) return;
+    this.saveBag(me.uid, change(this.bagOf(me.uid)));
+    this.announceBag(me.uid);
+  }
+
+  /** Is the person standing next to a piece of the house's shop? */
+  private nearShop(p: Peer): boolean {
+    const marks = FIGHT_SHOP_DECOR.map(() => '?').join(',');
+    return this.sql
+      .exec<{ x: number; y: number }>(
+        `SELECT x, y FROM decor WHERE gone_with IS NULL AND item IN (${marks})`,
+        ...FIGHT_SHOP_DECOR,
+      )
+      .toArray()
+      .some((d) => Math.hypot(d.x - p.x, d.y - p.y) <= FIGHT_STALL_REACH);
+  }
+
+  /** A buy: the price is the house's, the chips go through the bank once (the key), then the bag gets the item. */
+  private async fightBuy(
+    ws: WebSocket,
+    me: Peer,
+    m: { item: FightItemId; at: 'stall' | 'quick'; key: string },
+    _now: number,
+  ) {
+    if (!me.fon) return;
+    const price = fightPrice(m.item, m.at);
+    if (price === null) return this.send(ws, { v: 1, t: 'fight.bag', bag: this.bagOf(me.uid), error: 'not_sold' });
+    if (m.at === 'stall' && !this.nearShop(me))
+      return this.send(ws, { v: 1, t: 'fight.bag', bag: this.bagOf(me.uid), error: 'far' });
+    const keys = this.buyKeys(me.uid);
+    if (keys.includes(m.key)) return this.announceBag(me.uid);
+    const house = this.house();
+    if (!house) return;
+    const bank = this.env.BANK.get(this.env.BANK.idFromName(house.id));
+    const r = await bank.spend({ account: me.uid, amount: price, key: `fb:${me.uid}:${m.key}`, memo: m.item });
+    if (!r.ok) {
+      return this.send(ws, {
+        v: 1,
+        t: 'fight.bag',
+        bag: this.bagOf(me.uid),
+        error: r.code === 'insufficient' ? 'chips' : 'failed',
+      });
+    }
+    // the bag may have changed while the bank answered: take it fresh, and remember the key with it
+    this.saveBag(me.uid, bagBuy(this.bagOf(me.uid), m.item), [...this.buyKeys(me.uid), m.key].slice(-20));
+    this.announceBag(me.uid, { chips: r.balances[me.uid] });
+  }
+
+  /** Starts or ends a guard. The house keeps the time: a guard lasts FIGHT_GUARD_MS at most and then rests. */
+  private fightBlock(ws: WebSocket, me: Peer, on: boolean, now: number) {
+    if (!me.fon) return;
+    const until = me.fgUntil ?? 0;
+    if (on) {
+      // not while a guard is on, still resting, or lying down
+      if (until > now || now < until + FIGHT_GUARD_REST_MS || (me.fs && isDown(me.fs, now))) return;
+      me.fgUntil = now + FIGHT_GUARD_MS;
+    } else if (until > now) me.fgUntil = now;
+    else return;
+    ws.serializeAttachment(me);
+    this.broadcast({ v: 1, t: 'fight.peer', sid: me.sid, fighter: fighterOf(me, now) });
+  }
+
+  /** One use of what I hold, judged here: who is in reach, how much it takes, what it costs the bag. */
   private fightHit(ws: WebSocket, me: Peer, now: number) {
     const rules = this.house()?.fight;
-    if (!me.fon || (me.hitAt && now - me.hitAt < FIGHT_HAND.gapMs - FIGHT_GAP_SLACK_MS)) return;
+    if (!me.fon) return;
     const meetings = new Set(this.meetZones());
     let work: Set<string> | undefined;
     const placeOf = (zone: string): FightPlace => {
@@ -3713,25 +3845,74 @@ export class SpaceDO extends DurableObject<Env> {
         house: rules,
         place: placeOf(p.zone),
       }) !== null;
-    if (paused(me) || (me.fs && isDown(me.fs, now))) return;
+    if (paused(me) || (me.fs && isDown(me.fs, now)) || (me.fgUntil ?? 0) > now) return;
+    let bag = this.bagOf(me.uid);
+    const id = heldItem(bag);
+    const item = FIGHT_ITEMS[id];
+    if (item.kind === 'worn') return;
+    if (me.hitAt && now - me.hitAt < item.gapMs - FIGHT_GAP_SLACK_MS) return;
+    if (me.freload && now < me.freload) return;
     me.hitAt = now;
-    ws.serializeAttachment(me);
-    let hit: { ws: WebSocket; p: Peer; d: number } | undefined;
-    for (const other of this.peers()) {
-      const { p } = other;
+    if (item.kind === 'use') {
+      // a potion: power back, once
+      const cur = settleFight(me.fs ?? freshFight(), now);
+      if (cur.hp >= FIGHT_HP) return;
+      me.fs = { ...cur, hp: Math.min(FIGHT_HP, cur.hp + (item.heal ?? 0)) };
+      ws.serializeAttachment(me);
+      this.saveBag(me.uid, bagUse(bag, id));
+      this.announceBag(me.uid);
+      this.broadcast({ v: 1, t: 'fight.peer', sid: me.sid, fighter: fighterOf(me, now) });
+      return;
+    }
+    const candidates: { x: number; y: number; ws: WebSocket; p: Peer }[] = [];
+    for (const { ws: ows, p } of this.peers()) {
       if (p.uid === me.uid || !p.fon || (p.fs && isSafe(settleFight(p.fs, now), now))) continue;
       // a private zone has walls: nobody is hit through them
       if (p.zone !== me.zone && (isPrivateZone(p.zone) || isPrivateZone(me.zone))) continue;
-      if (!inFistReach(me, me.face ?? FACING_DOWN, p) || paused(p)) continue;
-      const d = Math.hypot(p.x - me.x, p.y - me.y);
-      if (!hit || d < hit.d) hit = { ...other, d };
+      if (paused(p)) continue;
+      candidates.push({ x: p.x, y: p.y, ws: ows, p });
     }
-    if (!hit) return;
-    const { state, landed } = takeHit(hit.p.fs ?? freshFight(), FIGHT_HAND.dmg, now);
-    if (!landed) return;
-    hit.p.fs = state;
-    hit.ws.serializeAttachment(hit.p);
-    this.broadcast({ v: 1, t: 'fight.hit', from: me.sid, to: hit.p.sid, fighter: fightView(state, now) });
+    const reached = fightReach(item, me, me.face ?? FACING_DOWN, candidates);
+    if (id !== 'hand') this.broadcast({ v: 1, t: 'fight.swing', from: me.sid, item: id });
+    let landedAny = false;
+    const seen = new Set<string>();
+    for (const t of reached) {
+      if (seen.has(t.p.uid)) continue;
+      seen.add(t.p.uid);
+      const theirs = this.bagOf(t.p.uid);
+      const helmet = (theirs.left.helmet ?? 0) > 0;
+      const shield = (theirs.left.shield ?? 0) > 0;
+      const front = fromFront(t.p, t.p.face ?? FACING_DOWN, me);
+      const dmg = hitDamage(item.dmg, { helmet, shield, front, guard: (t.p.fgUntil ?? 0) > now });
+      const { state, landed } = takeHit(t.p.fs ?? freshFight(), dmg, now);
+      if (!landed) continue;
+      landedAny = true;
+      t.p.fs = state;
+      t.ws.serializeAttachment(t.p);
+      // what they wore took the blow
+      let worn = theirs;
+      if (helmet) worn = bagUse(worn, 'helmet');
+      if (shield && front) worn = bagUse(worn, 'shield');
+      if (worn !== theirs) {
+        this.saveBag(t.p.uid, worn);
+        this.announceBag(t.p.uid);
+      }
+      this.broadcast({ v: 1, t: 'fight.hit', from: me.sid, to: t.p.sid, fighter: fighterOf(t.p, now), item: id, dmg });
+    }
+    // a near item is used up by a hit that lands, a far one by every shot
+    if (item.kind === 'far' || (item.kind === 'near' && landedAny)) {
+      bag = bagUse(bag, id);
+      this.saveBag(me.uid, bag);
+      this.announceBag(me.uid);
+    }
+    if (item.mag) {
+      me.fmag = (me.fmag ?? 0) + 1;
+      if (me.fmag >= item.mag) {
+        me.fmag = 0;
+        me.freload = now + FIGHT_RELOAD_MS;
+      }
+    }
+    ws.serializeAttachment(me);
   }
 
   /** Refuse a ring or an invitation for someone who asked not to be disturbed: the caller hears until when. */
@@ -8026,6 +8207,7 @@ export class SpaceDO extends DurableObject<Env> {
       carry: '',
       ...(dndUntil ? { dnd: dndUntil } : {}),
       ...(this.kv(`fight:${uid}`) ? { fon: true } : {}),
+      ...(this.kv(`fight:${uid}`) && heldItem(this.bagOf(uid)) !== 'hand' ? { fitem: heldItem(this.bagOf(uid)) } : {}),
       win: Date.now(),
       count: 0,
       rwin: Date.now(),
@@ -8113,6 +8295,7 @@ export class SpaceDO extends DurableObject<Env> {
       const meetPass = this.meetPasses(Date.now(), zone).get(uid);
       if (meetPass) this.send(server, this.zoned({ v: 1, t: 'mt.pass', ms: meetPass - Date.now() }, zone));
     }
+    if (peer.fon) this.send(server, { v: 1, t: 'fight.bag', bag: this.bagOf(uid) });
     this.broadcast({ v: 1, t: 'join', peer: info(peer) }, sid);
     this.ringWaiting(server, peer, calls.waiting);
     if (tab) this.scheduleAlarm();
@@ -10810,6 +10993,14 @@ export class SpaceDO extends DurableObject<Env> {
         return this.setFighting(me.uid, m.on, now);
       case 'fight.hit':
         return this.fightHit(ws, me, now);
+      case 'fight.slot':
+        return this.fightBagChange(ws, me, (b) => selectSlot(b, m.i), now);
+      case 'fight.equip':
+        return this.fightBagChange(ws, me, (b) => bagEquip(b, m.item), now);
+      case 'fight.buy':
+        return void this.fightBuy(ws, me, m, now);
+      case 'fight.block':
+        return this.fightBlock(ws, me, m.on, now);
       case 'poke': {
         const target = this.socketFor(m.to);
         if (!target || m.to === me.sid) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
@@ -11265,7 +11456,13 @@ function inParts<T, Id extends number | string>(ids: readonly Id[], run: (part: 
 /** Which way a person faces before their first step. */
 const FACING_DOWN = 2;
 
-const fighterOf = (p: Peer, now: number) => fightView(p.fs ?? freshFight(), now);
+const fighterOf = (p: Peer, now: number) => {
+  const view = fightView(p.fs ?? freshFight(), now);
+  const until = p.fgUntil ?? 0;
+  const guard = Math.max(0, until - now);
+  const rest = guard ? 0 : Math.max(0, until + FIGHT_GUARD_REST_MS - now);
+  return { ...view, ...(p.fitem ? { item: p.fitem } : {}), ...(guard ? { guard } : {}), ...(rest ? { rest } : {}) };
+};
 
 function info(p: Peer): PeerInfo {
   const {
@@ -11289,6 +11486,10 @@ function info(p: Peer): PeerInfo {
     face: _face,
     fs: _fs,
     hitAt: _hit,
+    fitem: _fitem,
+    fgUntil: _fgu,
+    fmag: _fmag,
+    freload: _frl,
     ...rest
   } = p;
   // sockets attached before labels existed have none
