@@ -1797,6 +1797,15 @@ form.tk-newcol {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/* the link stays beside a name of several lines */
+.tk-tname > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tk-tname .tk-lnk {
+  flex: none;
+}
 .tk-table select.tk-in {
   min-width: 108px;
 }
