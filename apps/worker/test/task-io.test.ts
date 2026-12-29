@@ -1,5 +1,5 @@
 import { SELF } from 'cloudflare:test';
-import type { TkBoardSummary } from '@tangwong/protocol';
+import { TK_MAX_BOARDS_PER_PERSON, type TkBoardSummary } from '@tangwong/protocol';
 import { dayOf, plusDays } from '@tangwong/protocol/task-logic';
 import { expect, it } from 'vitest';
 import { csvCell, IMPORT_BYTES } from '../src/task-io';
@@ -131,6 +131,7 @@ it('makes a whole board of a file, and the same file of the board', async () => 
       links: [{ url: 'https://example.com/a', name: 'อ้างอิง' }],
       comments: ['**คนเดิม** · 1 ต.ค. 2569\nเห็นด้วย'],
       at,
+      last: at + 5000,
     },
     { list: 1, title: 'ใบที่สอง', at },
     { list: 3, title: 'เสร็จไปแล้ว', at },
@@ -213,6 +214,7 @@ it('makes a whole board of a file, and the same file of the board', async () => 
     com: 1,
     links: 1,
     created: at,
+    active: at + 5000,
     by: ann.uid,
     done: false,
   });
@@ -329,9 +331,12 @@ it('takes a board whole or not at all, within the limits of a board', async () =
   expect(await refused(bring(house, me, small({ cards: [{ ...one, list: 2 }] })))).toEqual([403, 'tk_bad_target']);
   expect(await refused(bring(house, me, small({ project: 77 })))).toEqual([403, 'tk_bad_target']);
   // more open cards than a board holds, and more rows than one request may write
-  expect(await refused(bring(house, me, small({ cards: many(2001) })))).toEqual([409, 'tk_limit']);
+  expect(await refused(bring(house, me, small({ cards: many(2001) })))).toEqual([413, 'board_too_large']);
   const said = Array.from({ length: 450 }, () => 'ก');
-  expect(await refused(bring(house, me, small({ cards: many(90, { comments: said }) })))).toEqual([409, 'tk_limit']);
+  expect(await refused(bring(house, me, small({ cards: many(90, { comments: said }) })))).toEqual([
+    413,
+    'board_too_large',
+  ]);
   expect(await sql(house, 'SELECT id FROM tk_boards')).toEqual([]);
   expect(await sql(house, 'SELECT id FROM tk_cards')).toEqual([]);
 
@@ -344,4 +349,8 @@ it('takes a board whole or not at all, within the limits of a board', async () =
   expect(got.board).toMatchObject({ project, vis: 'house', role: null });
   expect(got.cards).toHaveLength(120);
   expect(new Set(got.cards.map((c) => c.pos)).size).toBe(120);
+
+  // as many boards as anybody can have open, and not one more
+  for (let i = 1; i < TK_MAX_BOARDS_PER_PERSON; i++) expect((await bring(house, me, small())).status).toBe(201);
+  expect(await refused(bring(house, me, small()))).toEqual([409, 'tk_boards_full']);
 });

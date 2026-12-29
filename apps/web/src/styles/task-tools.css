@@ -66,6 +66,11 @@
   color: var(--danger-ink);
   font-size: 13px;
 }
+/* why it did not work stands over the button that was pressed */
+.tkt-why {
+  flex: 1 1 100%;
+  margin: 0;
+}
 .tkt-about {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
