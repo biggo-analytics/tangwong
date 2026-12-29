@@ -817,5 +817,36 @@ const PANTS=['#3A3F4C','#2F3A5C','#4B5A3A','#33384A'];
 function setPerson(pid,name,c){const prev=PEOPLE[pid];const p={name,skin:c.skin,hair:c.hair,hairStyle:c.style,shirt:c.shirt,shirt2:shade(c.shirt,.78),pants:PANTS[hashStr(pid)%4],pattern:c.pattern==='none'?undefined:c.pattern,bg:shade(c.shirt,.9)};
   const same=prev&&prev.skin===p.skin&&prev.hair===p.hair&&prev.hairStyle===p.hairStyle&&prev.shirt===p.shirt&&prev.pattern===p.pattern;
   PEOPLE[pid]=p;if(!same){for(const k of [...spriteCache.keys()])if(k.startsWith(pid+'|'))spriteCache.delete(k);delete porCache[pid]}return p}
+/* one icon per decor-catalog category (the key is dc-<DecorCat>) */
+Object.assign(STROKE,{
+ 'dc-boardgame':'<rect x="4" y="7" width="11" height="14" rx="2"/><path d="M9 3.5h8.5a2 2 0 0 1 2 2V17"/>',
+ 'dc-furniture':'<path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3M3.5 13a1.5 1.5 0 0 1 3 0v2h11v-2a1.5 1.5 0 0 1 3 0v4h-17zM6 20v-1M18 20v-1"/>',
+ 'dc-seat':'<path d="M7 3.5v9.5h11v-3M7 13l-1.5 7.5M18 13l1.5 7.5M7 8.5h6"/>',
+ 'dc-light':'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.7.6 1 1.2 1 2.1h5c0-.9.3-1.5 1-2.1A6 6 0 0 0 12 3z"/>',
+ 'dc-plant':'<path d="M5 19c0-8 5-13 15-14 0 10-5 15-13 15M5 19c2-5 5-8 9-10"/>',
+ 'dc-rug':'<rect x="3.5" y="6.5" width="17" height="11" rx="2"/><path d="M7 10h10M7 14h10"/>',
+ 'dc-wall':'<rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-8 8"/>',
+ 'dc-deco':'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
+ 'dc-bedroom':'<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+ 'dc-bath':'<path d="M3.5 12h17v2a5 5 0 0 1-5 5h-7a5 5 0 0 1-5-5zM6 12V6a2 2 0 0 1 4 0M7 19l-1 2M17 19l1 2"/>',
+ 'dc-kitchen':'<path d="M5 10h14v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM3 10h18M9 6c0-1.5 1-1.5 1-3M14 6c0-1.5 1-1.5 1-3"/>',
+ 'dc-office':'<rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M9 7.5v-2h6v2M3.5 13h17"/>',
+ 'dc-school':'<path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5zM12 6v13"/>',
+ 'dc-music':'<path d="M9 18V5l10-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+ 'dc-sport':'<path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/>',
+ 'dc-art':'<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.5 0 2-1 1.5-2s0-2 1.5-2h2a3 3 0 0 0 3-3c0-5-3.5-10-8-10z"/><circle cx="8" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16" cy="10" r="1"/>',
+ 'dc-festival':'<path d="M4 20L9 7l8 8z"/><path d="M14 4c1 1 1 2 0 3M19 9c1 0 2 0 3-1"/>',
+ 'dc-shop':'<path d="M5 8h14l-1 12H6zM9 8V6.5a3 3 0 0 1 6 0V8"/>',
+ 'dc-medical':'<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M12 8v8M8 12h8"/>',
+ 'dc-studio':'<rect x="3" y="6" width="13" height="12" rx="3"/><path d="M16 10.5l5-3v9l-5-3"/>',
+ 'dc-museum':'<path d="M3.5 9L12 4l8.5 5zM6 10v7M10 10v7M14 10v7M18 10v7M3.5 20.5h17"/>',
+ 'dc-toy':'<rect x="3" y="8" width="18" height="10" rx="4"/><path d="M8 11v4M6 13h4M15.5 12h.01M18 14h.01"/>',
+ 'dc-jail':'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>',
+ 'dc-farm':'<path d="M3.5 20.5V10L12 4l8.5 6v10.5zM9 20.5v-6h6v6M9 14.5l6 6M15 14.5l-6 6"/>',
+ 'dc-crop':'<path d="M12 21V8M12 8c-2.5 0-4-1.5-4-4 2.5 0 4 1.5 4 4zM12 8c2.5 0 4-1.5 4-4-2.5 0-4 1.5-4 4zM12 14c-2.5 0-4-1.5-4-4 2.5 0 4 1.5 4 4zM12 14c2.5 0 4-1.5 4-4-2.5 0-4 1.5-4 4z"/>',
+ 'dc-craft':'<path d="M14 4l6 6-2.5 2.5-6-6zM12 9l-8.5 8.5a1.8 1.8 0 0 0 2.5 2.5L14.5 11.5"/>',
+ 'dc-pet':'<circle cx="6.5" cy="11" r="1.8"/><circle cx="10" cy="6.5" r="1.8"/><circle cx="15" cy="6.5" r="1.8"/><circle cx="18" cy="11" r="1.8"/><path d="M12.5 12c-3 0-5.5 3-5.5 5.5 0 1.8 1.5 2.5 3 2.2 1-.2 1.6-.5 2.5-.5s1.6.3 2.5.5c1.5.3 3-.4 3-2.2 0-2.5-2.5-5.5-5.5-5.5z"/>',
+ 'dc-fence':'<path d="M4 20V8l2-2 2 2v12M10 20V8l2-2 2 2v12M16 20V8l2-2 2 2v12M3 12h18M3 16h18"/>',
+});
 export {INK,STROKE,BM,svgRows,icon,SV,SUIT_SVG,mk,rectFn,grass,disc,outline,sprite2,mulberry32,PEOPLE,sprite,spriteAnim,setPersonLz,lzReady,lzKey,lzFull,lzTrim,onLz,porSrc,portrait,DOG,setPerson,shade,hashStr,
   TV,TVX,tvKey,tvPic,WW,WH,FX0,FY0,FX1,FY1,MAP,useMap,STATIC,PROPS,SOLIDS,ZONES,GAME_AREAS,UNDER,YARD,LABELS,BULBS,LIGHTS,PROMPTS,SFX,SOUND_IDS,Radio,MEET_SEATS,MEET_EXIT,SPOTS};
