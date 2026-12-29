@@ -256,7 +256,6 @@ export const POSES = [
   'chop',
   'harvest',
   'fish',
-  'sip',
 ] as const;
 export type Pose = (typeof POSES)[number];
 /** Voice changer effects (the "เปลี่ยนเสียง" setting); '' for the plain voice. Applied on the speaker's side, the state only labels it. */
@@ -923,6 +922,8 @@ export const SpaceClientSchema = v.variant('t', [
     carry: v.optional(v.pipe(v.string(), v.regex(/^[a-z0-9-]{0,40}$/)), ''),
     /** The food or drink I hold in a hand while I walk (an icon id such as 'carrot' or 'coffee'; '' for none); older clients don't send it. */
     hold: v.optional(v.pipe(v.string(), v.regex(/^[a-z0-9-]{0,24}$/)), ''),
+    // Older clients index their animation tables by pose. Send the new gesture separately.
+    sipping: v.optional(v.boolean(), false),
     /** The voice effect I speak with ('' for none); older clients don't send it. */
     fx: v.optional(v.picklist(['', ...VOICE_FX]), ''),
     /**
@@ -1394,6 +1395,8 @@ export interface PeerInfo {
   carry: string;
   /** What they hold in a hand ('' or missing for nothing); older clients ignore it. */
   hold?: string;
+  /** Eating or drinking what is in the hand. The regular pose stays empty for older clients. */
+  sipping?: boolean;
   /** The voice effect they speak with ('' or missing for none); the badge next to their name. */
   fx?: '' | VoiceFx;
   /** When do-not-disturb ends (ms since the epoch); missing or in the past means off. Old clients ignore it. */
@@ -1841,6 +1844,7 @@ export type SpaceServerMsg =
       | 'pose'
       | 'carry'
       | 'hold'
+      | 'sipping'
       | 'fx'
       | 'dnd'
     >)

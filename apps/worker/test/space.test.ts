@@ -211,6 +211,10 @@ it('shows the pose and carried piece to everyone, and to a person who joins late
 
   ca.send({ ...base, pose: 'phone', carry: 'plant-small' });
   expect(await cb.next('state', (m) => m.sid === wa.sid)).toMatchObject({ pose: 'phone', carry: 'plant-small' });
+  // The sip gesture must keep the legacy pose key empty on the live update and the join snapshot.
+  cb.send({ ...base, pose: '', hold: 'coffee', sipping: true });
+  const drinking = await ca.next('state', (m) => m.sipping === true);
+  expect(drinking).toMatchObject({ pose: '', hold: 'coffee', sipping: true });
   // the welcome of someone who comes later lists everyone with their pose
   const cc = await connect<M>(`/api/houses/${house.id}/ws`, c.cookie);
   const hello = await cc.next('welcome');
@@ -218,6 +222,13 @@ it('shows the pose and carried piece to everyone, and to a person who joins late
     pose: 'phone',
     carry: 'plant-small',
   });
+  expect(hello.peers.find((p: { sid: number }) => p.sid === drinking.sid)).toMatchObject({
+    pose: '',
+    hold: 'coffee',
+    sipping: true,
+  });
+  cb.send(base);
+  expect(await ca.next('state', (m) => m.sid === drinking.sid)).toMatchObject({ pose: '', hold: '', sipping: false });
   // an unknown pose is refused; a client that sends none means "no pose"
   ca.send({ ...base, pose: 'punch' });
   expect((await ca.next('error')).code).toBeDefined();

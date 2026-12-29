@@ -13,8 +13,17 @@ import {
   seatView,
   sleepLayout,
 } from '../src/art/poses';
+import { displayPose, wirePose } from '../src/world/pose-track';
 
 describe('pose frames', () => {
+  it('keeps the wire pose safe for old clients and restores the sip animation on new ones', () => {
+    const sip = wirePose('sip');
+    expect(sip).toEqual({ pose: '', sipping: true });
+    expect(displayPose(sip)).toBe('sip');
+    expect(displayPose({ pose: 'phone' })).toBe('phone');
+    expect(wirePose('phone')).toEqual({ pose: 'phone', sipping: false });
+    expect(displayPose(wirePose(''))).toBe('');
+  });
   it('has a row, frames and a loop for every pose the protocol knows', () => {
     for (const k of POSES) {
       const d = POSE_DEFS[k];

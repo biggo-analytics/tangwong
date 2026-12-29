@@ -1,6 +1,9 @@
 // Pose data and frame selection (no canvas here, so it is easy to test). The sheet rows are LimeZu's full character
 // sheets (public/chars/full: 16 x 32 frames, 56 x 20 of them); art/pose-sprite.ts draws the frames this file picks.
-import type { Pose } from '@tangwong/protocol';
+import type { Pose as WirePose } from '@tangwong/protocol';
+
+/** The sip animation is local to the renderer and travels as an optional flag on the wire. */
+export type Pose = WirePose | 'sip';
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
 /** Direction order inside a 4-direction strip of the sheet. */

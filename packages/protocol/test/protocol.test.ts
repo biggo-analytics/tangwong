@@ -66,11 +66,14 @@ describe('JSON messages', () => {
     expect(withPose({ carry: 'Bad Id!' }).ok).toBe(false);
     // what is held in a hand is optional too, and is an icon id
     expect(withPose({ hold: 'carrot' }).ok).toBe(true);
+    expect(withPose({ pose: 'sip' }).ok).toBe(false);
+    expect(withPose({ hold: 'coffee', sipping: true }).ok).toBe(true);
+    expect(withPose({ sipping: 'yes' }).ok).toBe(false);
     expect(withPose({ hold: '' }).ok).toBe(true);
     expect(withPose({ hold: 'Bad Id!' }).ok).toBe(false);
     expect(withPose({ hold: 'a'.repeat(25) }).ok).toBe(false);
     const parsed = withPose({});
-    expect(parsed.ok && parsed.msg).toMatchObject({ pose: '', carry: '', hold: '' });
+    expect(parsed.ok && parsed.msg).toMatchObject({ pose: '', carry: '', hold: '', sipping: false });
     const stroke = { v: 1, t: 'wb.stroke', stroke: { c: 1, w: 4, e: false, p: [0, 0, 500, 1000] } };
     expect(parseMessage(SpaceClientSchema, JSON.stringify(stroke)).ok).toBe(true);
   });

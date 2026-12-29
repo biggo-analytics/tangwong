@@ -55,7 +55,6 @@ import {
   NEAR_CHAT_RADIUS,
   nearChatReaches,
   onDeskTop,
-  type Pose,
   planBounds,
   planById,
   planOffset,
@@ -107,7 +106,7 @@ import {
 import { drawStallTop, itemImage } from '../art/fight-items';
 import { gameHit, gameNear, gameSeats, type PieceSeat } from '../art/game-set';
 import { fightSprite } from '../art/pose-sprite';
-import { BOX, carryMode, POSE_DEFS } from '../art/poses';
+import { BOX, carryMode, POSE_DEFS, type Pose } from '../art/poses';
 import { spySeats } from '../art/spy-set';
 import { dndOn } from '../lib/dnd';
 import type { Ent, HouseSession } from '../lib/house';
@@ -163,7 +162,7 @@ import { LightBrushes } from './lights';
 import { ensurePerson, pidOf } from './people';
 import { pickPiece } from './pick';
 import { drawPosed } from './pose-draw';
-import { type PoseNow, PoseTracker } from './pose-track';
+import { displayPose, type PoseNow, PoseTracker, wirePose } from './pose-track';
 import { planRoomArt, prefabArt } from './prefab-art';
 import { seatDepth, seatPose, seatSlots, showsLegs } from './seat';
 import { indexFeet } from './table-top';
@@ -1340,7 +1339,7 @@ export class World {
         e.y,
         e.dir,
         e.sit,
-        (e as { pose?: string }).pose,
+        displayPose(e),
         (e as { carry?: string }).carry,
         (e as { hold?: string }).hold,
         e.say,
@@ -1401,7 +1400,7 @@ export class World {
     };
     if (lies(me) || speaker === this.c.me.uid || (me.emote && me.emote.until > now)) return true;
     for (const e of house.ents.values()) {
-      if (lies(e) || e.cam || (e as { pose?: string }).pose || (e as { carry?: string }).carry) return true;
+      if (lies(e) || e.cam || displayPose(e) || (e as { carry?: string }).carry) return true;
       if (e.emote && e.emote.until > now) return true;
       if (speaker && e.uid === speaker) return true;
     }
@@ -1991,8 +1990,10 @@ export class World {
     this.hook('pose', this.pose.value);
     this.hook('carry', this.carry ? `${this.carry.d.id}:${this.carry.phase}` : '');
     let others = '';
-    for (const e of this.c.house.ents.values())
-      if (e.pose) others += `${others ? ',' : ''}${e.name}:${e.pose}${e.carry ? `+${e.carry}` : ''}`;
+    for (const e of this.c.house.ents.values()) {
+      const pose = displayPose(e);
+      if (pose) others += `${others ? ',' : ''}${e.name}:${pose}${e.carry ? `+${e.carry}` : ''}`;
+    }
     this.hook('poses', others);
     if (!this.carry) this.hook('carryGhost', '');
     // ms until the next desk phone break, in whole seconds (a value that changed on every frame was written on every frame)
@@ -6167,7 +6168,7 @@ export class World {
       sit: me.sit,
       lock: this.c.locked() && this.zone.value.id === 'whisper',
       call: this.c.inCall(),
-      pose: this.pose.value,
+      ...wirePose(this.pose.value),
       carry: this.carrying.value,
       hold: this.holding.value,
       fx: m.fx.value,
@@ -6562,8 +6563,7 @@ export class World {
       if (e.x + CULL_BODY_X >= vx0 && e.x - CULL_BODY_X <= vx1 && e.y + 16 >= vy0 && e.y - CULL_BODY_UP <= vy1)
         list.push(it);
       // an unseen one still keeps its pose clock, so the pose is where it would be when they come into view
-      else
-        this.poseTracker.see(e, e === me ? this.pose.value : ((e as { pose?: '' | Pose }).pose ?? ''), now, !e.moving);
+      else this.poseTracker.see(e, e === me ? this.pose.value : displayPose(e as Ent), now, !e.moving);
     }
     const dog = dogAt(house, this.c.me.uid, me, now);
     const lead = house.life?.value.dog.walk;
@@ -6630,12 +6630,7 @@ export class World {
       }
       // a held pose (mine from my own state, others' from theirs); a phone or book put away still plays out
       const own = e === me;
-      const pn: PoseNow | null = this.poseTracker.see(
-        e,
-        own ? this.pose.value : ((e as { pose?: '' | Pose }).pose ?? ''),
-        now,
-        !e.moving,
-      );
+      const pn: PoseNow | null = this.poseTracker.see(e, own ? this.pose.value : displayPose(e as Ent), now, !e.moving);
       if (!e.sit && pn?.pose !== 'sleep') {
         g.fillStyle = 'rgba(0,0,0,.22)';
         g.fillRect(x - 5, y - 1, 10, 2);
@@ -6737,8 +6732,10 @@ export class World {
       for (const it of list) {
         const e = it.e;
         const held = e ? (e === this.self ? this.holding.value : ((e as { hold?: string }).hold ?? '')) : '';
-        const pose = e === this.self ? this.pose.value : ((e as { pose?: string } | undefined)?.pose ?? '');
-        if (e && held) holders.push({ x: e.x, y: e.y, dir: e.dir, held, pose });
+        if (e && held) {
+          const pose = e === this.self ? this.pose.value : displayPose(e as Ent);
+          holders.push({ x: e.x, y: e.y, dir: e.dir, held, pose });
+        }
       }
       this.hook('holds', this.usable.drawHolds(g, holders));
     }

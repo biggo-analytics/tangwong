@@ -4025,7 +4025,7 @@ export class SpaceDO extends DurableObject<Env> {
       label: p.label ?? '',
       ring: p.ring ?? 112,
       pair: p.pair ?? 0,
-      pose: p.pose ?? '',
+      ...poseState(p),
       carry: p.carry ?? '',
       hold: p.hold ?? '',
       fx: p.fx ?? '',
@@ -8429,6 +8429,7 @@ export class SpaceDO extends DurableObject<Env> {
       pose: '',
       carry: '',
       hold: '',
+      sipping: false,
       ...(dndUntil ? { dnd: dndUntil } : {}),
       ...(this.kv(`fight:${uid}`) ? { fon: true } : {}),
       ...(this.kv(`fight:${uid}`) && heldItem(this.bagOf(uid)) !== 'hand' ? { fitem: heldItem(this.bagOf(uid)) } : {}),
@@ -11755,6 +11756,12 @@ const fighterOf = (p: Peer, now: number) => {
   };
 };
 
+/** Normalize both live updates and snapshots, including sockets hibernated with the experimental sip pose. */
+function poseState(p: { pose?: PeerInfo['pose'] | 'sip'; hold?: string; sipping?: boolean }) {
+  const pose = p.pose === 'sip' ? '' : (p.pose ?? '');
+  return { pose, sipping: !pose && !!p.hold && (p.sipping === true || p.pose === 'sip') };
+}
+
 function info(p: Peer): PeerInfo {
   const {
     sfu: _sfu,
@@ -11791,7 +11798,7 @@ function info(p: Peer): PeerInfo {
     label: rest.label ?? '',
     ring: rest.ring ?? 112,
     pair: rest.pair ?? 0,
-    pose: rest.pose ?? '',
+    ...poseState(rest),
     carry: rest.carry ?? '',
     hold: rest.hold ?? '',
     ...(fon ? { fighter: fighterOf(p, Date.now()) } : {}),
