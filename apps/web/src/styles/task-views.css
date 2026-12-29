@@ -16,6 +16,10 @@
   --tkv-1: #6f74f2;
   --tkv-late: #e5595e;
 }
+/* the row of the board's tools keeps its height over a view that is longer than the window */
+.tk:has(> .tkv) > :not(.tkv) {
+  flex: none;
+}
 .tkv-sr {
   position: absolute;
   width: 1px;
@@ -279,7 +283,7 @@
   gap: 5px;
   min-width: 0;
 }
-.tkv-bart > span {
+.tkv-bart > span:last-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -288,12 +292,15 @@
   flex: none;
   font-weight: 600;
 }
-:is(.tkv-bart, .tkv-rowt, .tkv-name, .tkv-pt) > .pxi {
-  width: 13px;
-  height: 13px;
+:is(.tkv-bart, .tkv-rowt, .tkv-name, .tkv-pt) .pxi {
+  width: 14px;
+  height: 14px;
   color: var(--hud-on-ink);
 }
-:is(.tkv-bar, .tkv-tb, .tkv-row).done :is(.tkv-bart > span, .tkv-tbt, .tkv-rowt) {
+.tkv .flip .pxi {
+  scale: -1 1;
+}
+:is(.tkv-bar, .tkv-tb, .tkv-row).done :is(.tkv-bart, .tkv-tbt, .tkv-rowt) {
   color: var(--ink-2);
 }
 .tkv-plus {
@@ -325,23 +332,27 @@
   line-height: 28px;
 }
 .tkv-weeks.big .tkv-bar {
+  align-self: start;
   height: auto;
   margin-bottom: 5px;
   padding: 6px 8px 6px 12px;
   line-height: 1.4;
 }
 .tkv-weeks.big .tkv-bart {
-  align-items: flex-start;
-  flex-wrap: wrap;
+  display: block;
   font-weight: 600;
-}
-.tkv-weeks.big .tkv-bart > span {
-  flex: 1 1 60px;
-  white-space: normal;
   overflow-wrap: anywhere;
 }
-.tkv-weeks.big .tkv-bart > .pxi {
-  margin-top: 2px;
+.tkv-weeks.big .tkv-bart > span:last-child {
+  white-space: normal;
+}
+.tkv-weeks.big .tkv-bart time {
+  margin-right: 6px;
+}
+:is(.tkv-weeks.big .tkv-bart, .tkv-pt) .ico {
+  display: inline-block;
+  margin-right: 5px;
+  vertical-align: -2px;
 }
 .tkv-barm {
   display: flex;
@@ -390,10 +401,6 @@
   padding: 2px 8px 10px;
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-/* the menu of a card near the bottom must be able to leave the list */
-.tkv-trayb:has(.tk-pmenu) {
-  overflow: visible;
 }
 .tkv-row {
   flex: none;
@@ -446,6 +453,28 @@
   font: 600 12px / 20px var(--f-body);
   text-align: center;
 }
+.tkv-menu {
+  position: fixed;
+  z-index: 40;
+  inset: 0 auto auto 0;
+  min-width: 220px;
+  margin: 0;
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.tkv-menu small {
+  margin-left: 16px;
+}
+.tkv-other {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 6px 4px 10px;
+}
+.tkv-other .tk-in {
+  width: 140px;
+}
 .tkv-pop {
   position: absolute;
   z-index: 20;
@@ -471,8 +500,20 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 2px 12px 12px;
+  padding: 2px 12px 8px;
   overflow-y: auto;
+}
+.tkv-popb:empty {
+  display: none;
+}
+.tkv-pop > .tkv-add {
+  padding: 8px 12px 12px;
+}
+.tkv-popb:not(:empty) + .tkv-add {
+  border-top: 1px solid var(--line);
+}
+#root .tkv-add select.tk-in {
+  border: 1px solid var(--line);
 }
 .tkv-add {
   flex: none;
@@ -821,9 +862,6 @@ section + section > .tkv-gh {
   left: calc(var(--names) + 6px);
   z-index: 3;
   align-self: center;
-}
-.tkv-line:has(.tk-pmenu) {
-  z-index: 4;
 }
 .tkv-far {
   position: sticky;
@@ -1430,8 +1468,12 @@ g.on > .tkv-colm {
 }
 .tkv-ptin.tk-in {
   flex: none;
-  width: 58px;
+  width: 52px;
   text-align: center;
+  appearance: textfield;
+}
+.tkv-ptin::-webkit-inner-spin-button {
+  display: none;
 }
 .tkv-endl summary {
   display: flex;
@@ -1470,9 +1512,21 @@ g.on > .tkv-colm {
   .tkv-seg button {
     padding: 2px 10px;
   }
+  /* a narrow column of names: two lines each */
   .tkv-name {
     padding: 0 6px 0 8px;
-    font-size: 12.5px;
+    font-size: 12px;
+    line-height: 15px;
+  }
+  .tkv-line:not(.none) .tkv-name > span:last-child {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .none .tkv-name.in {
+    padding-left: 14px;
   }
   .tkv-corner {
     padding: 6px 8px;

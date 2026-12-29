@@ -87,7 +87,10 @@ function Plan({ b, sprint }: { b: Board; sprint: TkSprint }) {
   const set = (k: Card, d: Draft) => setDrafts({ ...drafts, [k.id]: d });
 
   const kind = new Map(b.cols.map((c) => [c.id, c.kind]));
-  const mine = b.cards.filter((k) => k.sprint === sprint.id);
+  const place = new Map(b.cols.map((c, i) => [c.id, i]));
+  const mine = b.cards
+    .filter((k) => k.sprint === sprint.id)
+    .sort((x, y) => Number(x.done) - Number(y.done) || (place.get(x.col) ?? 0) - (place.get(y.col) ?? 0));
   const free = b.cards.filter((k) => k.sprint === undefined && !k.done && kind.get(k.col) !== 'done');
   const found = (list: Card[]) => list.filter((k) => !q || k.title.toLowerCase().includes(q.toLowerCase()));
   const backlog = free.filter((k) => kind.get(k.col) === 'backlog');
@@ -270,7 +273,7 @@ function Plan({ b, sprint }: { b: Board; sprint: TkSprint }) {
               </span>
               <span>
                 {tooMuch
-                  ? `มากกว่าที่ทีมทำได้เฉลี่ย ${num(speed.pts)} แต้ม อยู่ ${num(pts - speed.pts)} แต้ม`
+                  ? `ทีมทำได้เฉลี่ย ${num(speed.pts)} แต้มต่อรอบ แผนนี้เกินมา ${num(pts - speed.pts)} แต้ม`
                   : `ทีมทำได้เฉลี่ย ${num(speed.pts)} แต้มต่อรอบ`}
               </span>
             </>

@@ -19,14 +19,14 @@ import {
   weekday,
   ZOOM,
 } from './dates';
-import { drag } from './drag';
+import { drag, useCarry } from './drag';
 import {
   arrowMoves,
   cardLabel,
   colColor,
+  DateMenu,
   datesOf,
   datesText,
-  GiveDates,
   look,
   mayEdit,
   openCard,
@@ -91,6 +91,8 @@ const Line = memo(function Line(p: {
   if (!span) return null;
   const box = barBox(span, p.from, p.px, p.days);
   const n = lengthOf(span);
+  // a bar of a few pixels can only be moved: its ends would leave no room to take hold of it
+  const grips = p.edit && box.width > 22;
   return (
     <div class={`tkv-line${p.live ? ' live' : ''}`}>
       <button type="button" class="tkv-name" tabIndex={-1} title={k.title} onClick={() => openCard(k)}>
@@ -122,9 +124,9 @@ const Line = memo(function Line(p: {
         }}
         onPointerDown={p.edit ? (e) => p.onGrab(e, k) : undefined}
       >
-        {p.edit && <i class="tkv-h l" data-grip="start" />}
+        {grips && <i class="tkv-h l" data-grip="start" />}
         <span class="tkv-tbt">{k.title}</span>
-        {p.edit && <i class="tkv-h r" data-grip="end" />}
+        {grips && <i class="tkv-h r" data-grip="end" />}
       </button>
       <span class="tkv-when" style={{ left: `${box.left + box.width + 8}px` }} aria-hidden="true">
         {datesText(d)}
@@ -204,6 +206,7 @@ export function Timeline({ b, cards, narrow }: ViewProps) {
   const edit = mayEdit(b);
   useHeld(cards);
   const box = useRef<HTMLDivElement>(null);
+  useCarry(box);
   const [shut, setShut] = useState<Record<string, boolean>>({});
   const [loose, setLoose] = useState<Record<string, boolean>>({});
   /** The first and the last day in sight, a little more on both sides, in steps of some days. */
@@ -430,7 +433,7 @@ export function Timeline({ b, cards, narrow }: ViewProps) {
                             </button>
                             {edit && (
                               <span class="tkv-give">
-                                <GiveDates b={b} k={k} />
+                                <DateMenu b={b} k={k} />
                               </span>
                             )}
                           </div>

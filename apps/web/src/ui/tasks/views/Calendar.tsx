@@ -22,12 +22,12 @@ import {
   weekday,
   weekOf,
 } from './dates';
-import { drag, under } from './drag';
+import { drag, under, useCarry } from './drag';
 import {
   arrowMoves,
   cardLabel,
+  DateMenu,
   datesOf,
-  GiveDates,
   look,
   mayEdit,
   openCard,
@@ -113,8 +113,8 @@ const daySub = (b: Board, { item: k, span }: Dated, day: string) =>
     .join(' · ');
 
 type Grab = (e: PointerEvent, k: Card, day?: string) => void;
-/** What is on one day, and a line to add to it. */
-function DayCards(p: { b: Board; day: string; dated: Dated[]; add?: boolean; onGrab?: Grab | undefined }) {
+/** What is on one day. */
+function DayCards(p: { b: Board; day: string; dated: Dated[]; onGrab?: Grab | undefined }) {
   const list = onDay(p.dated, p.day);
   return (
     <>
@@ -125,13 +125,10 @@ function DayCards(p: { b: Board; day: string; dated: Dated[]; add?: boolean; onG
           k={x.item}
           sub={daySub(p.b, x, p.day)}
           onGrab={p.onGrab && ((e, k) => p.onGrab?.(e, k, p.day))}
+          tail={mayEdit(p.b) && <DateMenu b={p.b} k={x.item} />}
         />
       ))}
-      {mayEdit(p.b) ? (
-        <AddCard b={p.b} day={p.day} focus={!!p.add} />
-      ) : (
-        !list.length && <p class="tkv-none">ไม่มีการ์ดในวันนี้</p>
-      )}
+      {!list.length && !mayEdit(p.b) && <p class="tkv-none">ไม่มีการ์ดในวันนี้</p>}
     </>
   );
 }
@@ -185,8 +182,9 @@ function DayWindow(p: {
         </button>
       </div>
       <div class="tkv-popb">
-        <DayCards b={p.b} day={p.day} dated={p.dated} add={p.add} />
+        <DayCards b={p.b} day={p.day} dated={p.dated} />
       </div>
+      {mayEdit(p.b) && <AddCard b={p.b} day={p.day} focus={p.add} />}
     </div>
   );
 }
@@ -214,13 +212,7 @@ function Tray(p: {
       </div>
       <div class="tkv-trayb">
         {p.cards.map((k) => (
-          <Row
-            key={k.id}
-            b={p.b}
-            k={k}
-            onGrab={p.onGrab}
-            tail={edit && <GiveDates b={p.b} k={k} day={p.day} right />}
-          />
+          <Row key={k.id} b={p.b} k={k} onGrab={p.onGrab} tail={edit && <DateMenu b={p.b} k={k} day={p.day} />} />
         ))}
         {(edit || !p.cards.length) && (
           <p class="tkv-none">
@@ -297,7 +289,8 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
   useHeld(cards);
 
   const wrap = useRef<HTMLDivElement>(null);
-  const [grid, size] = useSize<HTMLDivElement>();
+  const [grid, size] = useSize<HTMLDivElement>(narrow);
+  useCarry(wrap, narrow);
   const [pop, setPop] = useState<{ day: string; add: boolean } | null>(null);
   const [pick, setPick] = useState('');
   /** The days a dragged card would take if it was let go now; 'tray' = none. */
@@ -315,6 +308,10 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
     refocus.current = false;
     wrap.current?.querySelector<HTMLElement>(`[data-day="${cur}"]`)?.focus();
   });
+  // a window too low for the whole month begins at the week of today
+  useLayoutEffect(() => {
+    if (month && !at.value) grid.current?.querySelector('.today')?.scrollIntoView?.({ block: 'nearest' });
+  }, [month, at.value, size.h > 0]);
   const go = (n: number) => {
     const to = month ? firstOfMonth(day, n) : plusDays(day, 7 * n);
     at.value = to.slice(0, 7) === now.slice(0, 7) && month ? '' : to;
@@ -412,8 +409,8 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
   const bar = (
     <div class="tkv-tools">
       <div class="tkv-nav">
-        <button type="button" class="tk-ib" aria-label={month ? 'เดือนก่อน' : 'สัปดาห์ก่อน'} onClick={() => go(-1)}>
-          <Icon name="left" />
+        <button type="button" class="tk-ib flip" aria-label={month ? 'เดือนก่อน' : 'สัปดาห์ก่อน'} onClick={() => go(-1)}>
+          <Icon name="chev" />
         </button>
         <button
           type="button"
@@ -426,7 +423,7 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
           วันนี้
         </button>
         <button type="button" class="tk-ib" aria-label={month ? 'เดือนถัดไป' : 'สัปดาห์ถัดไป'} onClick={() => go(1)}>
-          <Icon name="right" />
+          <Icon name="chev" />
         </button>
         <h3 aria-live="polite">
           {month ? monthTitle(day) : `${fmt(weeks[0]?.[0] as string)} – ${fmt(weeks[0]?.[6] as string)}`}
@@ -502,6 +499,7 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
               {marks.has(d) && <small>{marks.get(d)}</small>}
             </h4>
             <DayCards b={b} day={d} dated={dated} onGrab={grab} />
+            {edit && <AddCard b={b} day={d} />}
           </section>
         ))}
         <Tray b={b} cards={loose} over={aim === 'tray'} day={cur} onGrab={grab} />

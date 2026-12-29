@@ -139,7 +139,7 @@ function Burndown({
   s,
   cards,
   past,
-  unit,
+  unit: want,
 }: {
   s: TkSprint;
   cards: Card[];
@@ -153,6 +153,9 @@ function Burndown({
     ...cards.map((k) => ({ pts: k.pts, doneAt: k.done ? (k.doneAt ?? Date.now()) : null })),
     ...past.map(([pts, doneAt]) => ({ pts, doneAt })),
   ];
+  // nobody gave points: count the cards
+  const pointed = all.some((k) => k.pts);
+  const unit = pointed ? want : 'cards';
   const c = burndown(sprintStat(all, s.start, later(now, s.start)), s, unit);
   const last = c.left.length - 1;
   const n = c.days.length;
@@ -174,23 +177,21 @@ function Burndown({
       title="งานที่เหลือใน Sprint"
       wide
       tools={
-        <Seg
-          label="หน่วยของกราฟ"
-          value={unit}
-          options={[
-            ['pts', 'แต้ม'],
-            ['cards', 'การ์ด'],
-          ]}
-          onPick={(v) => setLook({ unit: v })}
-        />
+        pointed && (
+          <Seg
+            label="หน่วยของกราฟ"
+            value={unit}
+            options={[
+              ['pts', 'แต้ม'],
+              ['cards', 'การ์ด'],
+            ]}
+            onPick={(v) => setLook({ unit: v })}
+          />
+        )
       }
       says={
         c.total === 0 ? (
-          unit === 'pts' && all.length ? (
-            'การ์ดใน Sprint นี้ยังไม่มีแต้ม ใส่แต้มในการ์ด หรือกดดูแบบจำนวนการ์ด'
-          ) : (
-            'ยังไม่มีการ์ดใน Sprint นี้'
-          )
+          'ยังไม่มีการ์ดใน Sprint นี้'
         ) : (
           <>
             เหลือ{' '}
@@ -286,6 +287,11 @@ function Burndown({
 }
 
 type Col = { key: string | number; name: string; long: string; v: number; note: string };
+/** "Sprint 12" as "S12" where there is no room for it. */
+const short = (name: string, room: number) => {
+  const s = room < name.length * 8 ? name.replace(/^Sprint /, 'S') : name;
+  return s.length * 7 > Math.max(room, 54) ? `${s.slice(0, Math.max(Math.floor(room / 7) - 1, 3))}…` : s;
+};
 /** Columns of one thing over time, with the average as a line across. */
 function Columns(p: { cols: Col[]; unit: string; label: string; mean?: number | undefined }) {
   const [box, { w }] = useSize<HTMLDivElement>();
@@ -347,7 +353,7 @@ function Columns(p: { cols: Col[]; unit: string; label: string; mean?: number | 
                   </text>
                   {(n - 1 - i) % every === 0 && (
                     <text class="tkv-axis" x={x(i)} y={H - 6} text-anchor="middle">
-                      {c.name}
+                      {short(c.name, band * every)}
                     </text>
                   )}
                 </g>
@@ -540,13 +546,14 @@ function Weekly({ cards, now }: { cards: Card[]; now: string }) {
   );
 }
 
-function Speed({ b, unit }: { b: Board; unit: 'pts' | 'cards' }) {
+function Speed({ b, unit: want }: { b: Board; unit: 'pts' | 'cards' }) {
   const list = finished(b.sprints);
+  const unit = list.some((s) => s.stat.pts) ? want : 'cards';
   const mean = velocity(b.sprints)?.[unit];
   const u = UNIT[unit];
   const cols = list.map((s) => ({
     key: s.id,
-    name: s.name.replace(/^Sprint /, 'S'),
+    name: s.name,
     long: s.name,
     v: unit === 'pts' ? s.stat.donePts : s.stat.done,
     note: `วางไว้ ${num(unit === 'pts' ? s.stat.pts : s.stat.cards)} ${u}`,
@@ -592,6 +599,8 @@ export function Dashboard({ b, cards, f }: ViewProps & { f: Filter }) {
   // the finished cards in the archive are only numbers: with a filter on, nobody can tell whose they were
   const past = filterCount(f) ? [] : (running?.past ?? []);
   const sum = (list: Card[]) => list.reduce((n, k) => n + (k.pts ?? 0), 0);
+  const todo = inIt.filter((k) => !k.done);
+  const points = sum(inIt) + past.reduce((n, [p]) => n + p, 0);
   const meter = (list: Card[]) => ({
     n: list.length,
     late: list.filter((k) => late.includes(k)).length,
@@ -652,9 +661,9 @@ export function Dashboard({ b, cards, f }: ViewProps & { f: Filter }) {
         />
         {running && (
           <Tile
-            label="แต้มที่เหลือใน Sprint"
-            value={num(sum(inIt.filter((k) => !k.done)))}
-            sub={`จาก ${num(sum(inIt) + past.reduce((n, [p]) => n + p, 0))} แต้ม`}
+            label={points ? 'แต้มที่เหลือใน Sprint' : 'การ์ดที่เหลือใน Sprint'}
+            value={num(points ? sum(todo) : todo.length)}
+            sub={`จาก ${num(points || inIt.length + past.length)} ${points ? 'แต้ม' : 'การ์ด'}`}
           />
         )}
       </div>
@@ -667,7 +676,7 @@ export function Dashboard({ b, cards, f }: ViewProps & { f: Filter }) {
       <Meters title="งานค้างในแต่ละคอลัมน์" unit="คอลัมน์" rows={byCol} />
       <Meters title="งานค้างของแต่ละคน" unit="คน" rows={byWho} />
       <Meters title="งานค้างตามป้าย" unit="ป้าย" rows={byLabel} />
-      <Box title="งานที่เลยกำหนด">
+      <Box title="งานที่เลยกำหนด" wide>
         {late.length ? (
           <div class="tkv-late">
             {late.map((k) => (

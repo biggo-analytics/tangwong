@@ -2,6 +2,8 @@
  * Press and drag with a mouse, a pen or a finger. A mouse picks up after a few pixels. A finger has to rest on the thing
  * first, so the same place can still be scrolled with it. (The browser's own drag and drop does not work with a finger.)
  */
+import { useEffect } from 'preact/hooks';
+
 export interface Drag {
   /** Picked up: from here on the pointer belongs to the drag. */
   start: () => void;
@@ -11,6 +13,8 @@ export interface Drag {
   /** Always the last call after `start`, also when it was given up (Escape, a second finger, a phone call). */
   stop: () => void;
 }
+/** Something is being carried. */
+let carried = false;
 const HOLD_MS = 260;
 const EDGE = 44;
 
@@ -39,6 +43,7 @@ export function drag(e: PointerEvent, to: Drag, pane?: HTMLElement | null) {
   };
   const begin = () => {
     on = true;
+    carried = true;
     if (finger) navigator.vibrate?.(8);
     to.start();
     to.move(at.x, at.y);
@@ -50,6 +55,7 @@ export function drag(e: PointerEvent, to: Drag, pane?: HTMLElement | null) {
     cancelAnimationFrame(frame);
     off.abort();
     if (!on) return;
+    carried = false;
     // the click that follows the release is the end of the drag, not a press on what is under it
     const eat = (c: Event) => {
       c.preventDefault();
@@ -85,9 +91,22 @@ export function drag(e: PointerEvent, to: Drag, pane?: HTMLElement | null) {
     },
     { capture: true, ...o },
   );
-  // once it is picked up, the finger moves the thing and not the page; no menu comes from the long press
-  addEventListener('touchmove', (t) => on && t.cancelable && t.preventDefault(), { passive: false, ...o });
+  // no menu comes from the long press
   addEventListener('contextmenu', (c) => finger && c.preventDefault(), o);
+}
+/**
+ * The finger that carries something must not scroll what is under it. The browser looks for this listener when the finger
+ * comes down, before anybody knows that it will be a drag, so it is there all the time (on the view, not on the page).
+ */
+export function useCarry(view: { current: HTMLElement | null }, key?: unknown) {
+  useEffect(() => {
+    const el = view.current;
+    const still = (e: TouchEvent) => {
+      if (carried && e.cancelable) e.preventDefault();
+    };
+    el?.addEventListener('touchmove', still, { passive: false });
+    return () => el?.removeEventListener('touchmove', still);
+  }, [key]);
 }
 
 /** The element under a point that carries this data attribute, looking through the thing that is dragged. */

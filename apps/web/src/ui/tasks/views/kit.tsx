@@ -19,7 +19,7 @@ import {
   tk,
   visible,
 } from '../data';
-import { Av, Menu, MenuItem, say, ui } from '../parts';
+import { Av, MenuItem, say, ui } from '../parts';
 import { type Grip, monday, shifted, spanOf } from './dates';
 
 export type ViewProps = { b: Board; cards: Card[]; narrow: boolean };
@@ -233,48 +233,124 @@ export function Row(p: {
   );
 }
 
-/** Gives a card without a date one: the days people pick most, instead of dragging it to a day. */
-export function GiveDates({ b, k, day, right }: { b: Board; k: Card; day?: string | undefined; right?: boolean }) {
+/** The days people pick most, for a card without a date or to move one that has: the way without dragging. */
+export function DateMenu({ b, k, day }: { b: Board; k: Card; day?: string | undefined }) {
+  const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const d = datesOf(k);
+  const span = spanOf(d);
   const now = today();
   const friday = plusDays(monday(now), 4);
   const sprint = b.agile ? sprintNow(b) : undefined;
   const picks: [string, string][] = [
-    ...(day && day !== now ? [[fmt(day), day] as [string, string]] : []),
     ['วันนี้', now],
     ['พรุ่งนี้', plusDays(now, 1)],
     ...(daysBetween(now, friday) > 1 ? [['ศุกร์นี้', friday] as [string, string]] : []),
     ['อีก 1 สัปดาห์', plusDays(now, 7)],
     ...(sprint && sprint.end > now ? [[`วันจบ ${sprint.name}`, sprint.end] as [string, string]] : []),
   ];
-  return (
-    <Menu
-      label={<Icon name="calendar" />}
-      title={`ใส่วันที่ให้ ${k.title}`}
-      class="tk-ib"
-      {...(right ? { right: true } : {})}
-    >
-      {(close) =>
-        picks.map(([name, d]) => (
-          <MenuItem
-            key={name}
-            tail={<small>{fmt(d)}</small>}
-            onPick={() => {
-              close();
-              setDates(k, { start: k.start, due: d });
-              say(`ให้ “${k.title}” ครบกำหนด ${fmt(d)}`);
-            }}
-          >
-            {name}
-          </MenuItem>
-        ))
+  if (day && !picks.some((x) => x[1] === day)) picks.unshift([fmt(day), day]);
+  const close = (back = true) => {
+    setOpen(false);
+    if (back) btn.current?.focus({ preventScroll: true });
+  };
+  const give = (to: string) => {
+    close();
+    setDates(k, span ? shifted(d, 'move', daysBetween(span.to, to)) : { start: '', due: to });
+    say(`ให้ “${k.title}” ครบ ${fmt(to)}`);
+  };
+  useLayoutEffect(() => {
+    const el = pop.current;
+    const at = btn.current?.getBoundingClientRect();
+    if (!open || !el || !at) return;
+    // in the top layer nothing cuts it off or covers it: its row is in a list that scrolls, beside names that stay put
+    el.showPopover?.();
+    // without that layer it is measured from the panel (which blurs what is behind it), so its corner is taken off
+    const zero = el.getBoundingClientRect();
+    const up = at.bottom + zero.height + 12 > innerHeight && at.top - zero.height > 12;
+    el.style.left = `${Math.max(Math.min(at.right - zero.width, innerWidth - zero.width - 8), 8) - zero.left}px`;
+    el.style.top = `${Math.max(up ? at.top - zero.height - 4 : Math.min(at.bottom + 4, innerHeight - zero.height - 8), 8) - zero.top}px`;
+    el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    const away = (e: Event) => {
+      if (!el.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) close(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        return close();
       }
-    </Menu>
+      const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+      const rows = [...el.querySelectorAll<HTMLElement>('button')];
+      const i = rows.indexOf(document.activeElement as HTMLElement);
+      if (!step || i < 0) return;
+      e.preventDefault();
+      rows[(i + step + rows.length) % rows.length]?.focus();
+    };
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('scroll', away, true);
+    document.addEventListener('keydown', key, true);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      document.removeEventListener('scroll', away, true);
+      document.removeEventListener('keydown', key, true);
+    };
+  }, [open]);
+  const name = `${span ? 'เลื่อนวันของ' : 'ใส่วันที่ให้'} ${k.title}`;
+  return (
+    <>
+      <button
+        ref={btn}
+        type="button"
+        class="tk-ib"
+        aria-label={name}
+        title={span ? 'เลื่อนวัน' : 'ใส่วันที่'}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => (open ? close() : setOpen(true))}
+      >
+        <Icon name="calendar" />
+      </button>
+      {open && (
+        <div class="tk-pmenu tkv-menu" ref={pop} popover="manual" role="menu" aria-label={name}>
+          {picks.map(([t, to]) => (
+            <MenuItem key={t} tail={t !== fmt(to) && <small>{fmt(to)}</small>} onPick={() => give(to)}>
+              {t}
+            </MenuItem>
+          ))}
+          <label class="tkv-other">
+            วันอื่น
+            <input
+              class="tk-in sm"
+              type="date"
+              value={span?.to ?? ''}
+              onChange={(e) => {
+                const v = e.currentTarget.value;
+                if (/^20\d\d-/.test(v) && v !== span?.to) give(v);
+              }}
+            />
+          </label>
+          {span && (
+            <MenuItem
+              onPick={() => {
+                close();
+                setDates(k, { start: '', due: '' });
+                say(`เอาวันที่ของ “${k.title}” ออกแล้ว`);
+              }}
+            >
+              เอาวันที่ออก
+            </MenuItem>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 export const mayEdit = canEdit;
 
-/** The size of an element, kept up to date. */
-export function useSize<T extends HTMLElement>() {
+/** The size of an element, kept up to date. `key` changes when another element takes its place. */
+export function useSize<T extends HTMLElement>(key?: unknown) {
   const ref = useRef<T>(null);
   const [size, set] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
@@ -289,7 +365,7 @@ export function useSize<T extends HTMLElement>() {
     const see = new ResizeObserver(read);
     see.observe(el);
     return () => see.disconnect();
-  }, []);
+  }, [key]);
   return [ref, size] as const;
 }
 
