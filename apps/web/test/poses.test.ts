@@ -13,8 +13,24 @@ import {
   seatView,
   sleepLayout,
 } from '../src/art/poses';
+import { displayPose, wirePose } from '../src/world/pose-track';
 
 describe('pose frames', () => {
+  it('keeps the wire pose safe for old clients and restores the sip and grab animations on new ones', () => {
+    const sip = wirePose('sip');
+    expect(sip).toEqual({ pose: '', sipping: true, grabbing: false });
+    const grab = wirePose('grab');
+    expect(grab).toEqual({ pose: '', sipping: false, grabbing: true });
+    expect(displayPose(grab)).toBe('grab');
+    expect(displayPose(sip)).toBe('sip');
+    expect(displayPose({ pose: 'phone' })).toBe('phone');
+    expect(wirePose('phone')).toEqual({ pose: 'phone', sipping: false, grabbing: false });
+    expect(displayPose(wirePose(''))).toBe('');
+  });
+  it('reaches out toward an appliance while facing up before picking up the item', () => {
+    expect(poseFrame('grab', 'up', 0)).toEqual({ row: 14, col: 7 });
+    expect(POSE_DEFS.grab.auto).toBe(true);
+  });
   it('has a row, frames and a loop for every pose the protocol knows', () => {
     for (const k of POSES) {
       const d = POSE_DEFS[k];
@@ -24,19 +40,30 @@ describe('pose frames', () => {
       for (const i of d.outro) expect(i).toBeLessThan(d.farm?.outro?.per ?? d.per);
     }
   });
-  it('the farming poses read the Farmer sheet: tool frames of 48 (or 80 for the rod) in the way the person faces', () => {
-    const f = poseFrame('chop', 'up', 0);
-    expect(f).toEqual({ row: 6, col: 10, farm: { fw: 48, tool: 'axe', ty: 96 } });
-    expect(poseFrame('harvest', 'down', 0)).toEqual({ row: 3, col: 27, farm: { fw: 48 } });
-    expect(poseFrame('water', 'left', 0).col).toBe(28);
+  it("the farming poses play rows of the person's own sheet (pick up 9, hit 13, idle 1) with a tool in the hand", () => {
+    expect(poseFrame('chop', 'up', 0)).toEqual({ row: 13, col: 6, farm: { tool: 'axe', rot: -5 } });
+    expect(poseFrame('harvest', 'down', 0)).toEqual({ row: 9, col: 36, farm: {} });
+    expect(poseFrame('water', 'left', 0)).toEqual({ row: 9, col: 24, farm: { tool: 'can', rot: -10 } });
     expect(poseFrame('dig', 'right', 0).farm?.tool).toBe('shovel');
   });
-  it('fishing throws the hook (row 7), then waits with the line out (row 8)', () => {
+  it('fishing swings the rod out (hit row), then waits with it in the hand (idle row)', () => {
     const d = POSE_DEFS.fish;
-    expect(poseFrame('fish', 'right', 0)).toEqual({ row: 7, col: 0, farm: { fw: 80, tool: 'rod', ty: 96 } });
-    expect(poseFrame('fish', 'down', 0).col).toBe(27);
+    expect(poseFrame('fish', 'right', 0)).toEqual({ row: 13, col: 0, farm: { tool: 'rod', rot: -60 } });
+    expect(poseFrame('fish', 'down', 0).col).toBe(18);
     const after = poseFrame('fish', 'down', d.intro.length * d.ms);
-    expect(after).toEqual({ row: 8, col: 18, farm: { fw: 80, tool: 'rod', ty: 176 } });
+    expect(after).toEqual({ row: 1, col: 18, farm: { tool: 'rod' } });
+  });
+  it('the axe is raised for two frames, comes down in one and rests at the end of the swing', () => {
+    const swing = POSE_DEFS.chop.swing!;
+    expect(swing).toHaveLength(POSE_DEFS.chop.per);
+    expect(swing[0]).toBeLessThan(0);
+    expect(swing[1]).toBeLessThan(0);
+    expect(swing[2]).toBeGreaterThan(60);
+    expect(swing[3]).toBeGreaterThanOrEqual(swing[2]!);
+  });
+  it('sip plays the phone frames with no phone, for the food or drink held at the mouth', () => {
+    expect(poseFrame('sip', 'down', 0)).toEqual({ row: 6, col: 0 });
+    expect(POSE_DEFS.sip.sip).toBe(true);
   });
   it('phone: takes out (0-2), loops (3-8) and puts away (9-11), facing the camera, with the phone on top', () => {
     expect(poseFrame('phone', 'left', 0)).toEqual({ row: 6, col: 0, overlay: 'phone' });

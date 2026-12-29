@@ -1,6 +1,17 @@
 // Follows the pose of people over the frames (no canvas here, so it is easy to test).
-import type { Pose } from '@tangwong/protocol';
-import { outroMs } from '../art/poses';
+import type { PeerInfo } from '@tangwong/protocol';
+import { outroMs, type Pose } from '../art/poses';
+
+type WirePose = Pick<PeerInfo, 'pose' | 'sipping' | 'grabbing'>;
+
+/** Never put a new pose key into the animation table lookup of an older, still-open PWA. */
+export function wirePose(pose: '' | Pose): WirePose {
+  return { pose: pose === 'sip' || pose === 'grab' ? '' : pose, sipping: pose === 'sip', grabbing: pose === 'grab' };
+}
+
+export function displayPose(peer: WirePose): '' | Pose {
+  return peer.sipping ? 'sip' : peer.grabbing ? 'grab' : (peer.pose ?? '');
+}
 
 /** One person's pose this frame: which pose, how long it has run, and (while it plays out) how long the outro has run. */
 export interface PoseNow {

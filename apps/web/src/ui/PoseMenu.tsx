@@ -1,7 +1,7 @@
 // The "ท่าทาง" row under the emotions: eleven poses (phone, book, lift, pick up, gift, sleep and the five farm ones) held until you walk.
 import { POSES, type Pose } from '@tangwong/protocol';
 import * as A from '../art/art.js';
-import { POSE_DEFS, POSE_ICONS } from '../art/poses';
+import { type Pose as DisplayPose, POSE_DEFS, POSE_ICONS } from '../art/poses';
 
 /** The short Thai names under the icons (the full names are in the tooltip). */
 const SHORT: Record<Pose, string> = {
@@ -18,12 +18,12 @@ const SHORT: Record<Pose, string> = {
   fish: 'ตกปลา',
 };
 
-export function PoseRow({ cur, onPick }: { cur: '' | Pose; onPick: (p: Pose) => void }) {
+export function PoseRow({ cur, onPick }: { cur: '' | DisplayPose; onPick: (p: Pose) => void }) {
   return (
     <>
       <h3 class="pose-h">ท่าทาง</h3>
       <div class="line pose-row">
-        {POSES.map((p) => (
+        {POSES.filter((p) => !POSE_DEFS[p].auto).map((p) => (
           <button
             type="button"
             key={p}

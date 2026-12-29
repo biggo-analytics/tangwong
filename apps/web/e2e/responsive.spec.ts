@@ -11,6 +11,7 @@ async function enter(page: Page) {
   await page.goto('/');
   await onboard(page, 'ต้นทดสอบ');
   await page.getByLabel('ชื่อบ้าน').fill('บ้านทดสอบหลายขนาดหน้าจอ');
+  await page.getByRole('button', { name: 'ต่อไป', exact: true }).tap();
   await page.getByRole('button', { name: 'สร้างบ้าน' }).tap();
   await expect(page.locator('.loc b')).toBeVisible();
 }

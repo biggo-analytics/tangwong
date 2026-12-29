@@ -62,6 +62,7 @@ test('repeated visits release the house socket, map and chat without retaining l
   await onboard(page, 'ต้น');
   const name = 'บ้านทดสอบหน่วยความจำ';
   await page.getByLabel('ชื่อบ้าน').fill(name);
+  await page.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await page.getByRole('button', { name: 'สร้างบ้าน' }).click();
 
   const home = page.getByRole('button', { name });

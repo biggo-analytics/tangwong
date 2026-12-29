@@ -1,4 +1,5 @@
 import type { FightView, HouseFight } from './fight';
+import { FIGHT_ITEM_IDS, type FightBag } from './fight-items';
 import { GhActionSchema, type GhChatCard, type GhMeet, type GhState } from './gh-chat';
 import { LvActionSchema, type LvAway, type LvCard, type LvNotice, type LvState } from './leave';
 import { SocialActionSchema, type SocialView } from './social';
@@ -18,6 +19,7 @@ export * from './activity';
 export * from './chat-notify';
 export * from './dnd';
 export * from './fight';
+export * from './fight-items';
 export * from './office';
 
 import { type BotStyle, BotStyleSchema, type RulesShape, type ThrowItem, ThrowItemSchema } from '@tangwong/game-sdk';
@@ -39,13 +41,13 @@ import { CAR_DIR_COUNT, CAR_SEATS_MAX, type CarState } from './car';
 import type { RoomNotify } from './chat-notify';
 import type { FestivalState } from './festival';
 import { HOUSE_BADGES, type HouseBadge, type HouseJournal } from './journal';
-import { type Layout, PLATE_MAX, ROOM_NAME_MAX, STYLE_MAX } from './layout';
+import { type Layout, MAX_PAINT_CELLS, PLATE_MAX, ROOM_NAME_MAX, STYLE_MAX } from './layout';
 import type { LoanNotice } from './loan';
 import type { Look, SignInProvider } from './look';
 import type { MapVersion } from './map';
 import type { Dir } from './move';
 import { MUSIC_ADD_MANY_MAX, MUSIC_CHANNEL_MAX, MUSIC_TITLE_MAX, type MusicView, VIDEO_ID } from './music';
-import { PEN_MAX, PEN_MAX_COORDS } from './pen';
+import { PEN_ERASE_MAX, PEN_ERASE_MIN, PEN_MAX, PEN_MAX_COORDS } from './pen';
 import { PREFAB_ID } from './prefab';
 import type { RoleDef } from './roles';
 import { type SfuMessage, SfuRequest } from './sfu';
@@ -92,6 +94,7 @@ export * from './prefab';
 export * from './push';
 export * from './roles';
 export * from './sfu';
+export * from './starter';
 export type * from './team';
 export * from './under-house';
 export * from './wire';
@@ -768,6 +771,13 @@ export const SpaceClientSchema = v.variant('t', [
   }),
   /** Room builder (decorators): all sizes and positions in tiles; the house checks them with layout.ts. */
   v.object({ v: V, t: v.literal('land.add'), x: tilePos, y: tilePos, w: intIn(1, 64), h: intIn(1, 64) }),
+  /** Land painted with the brush: tiles to add and tiles to take away, checked tile by tile (checkLandPaint, ADR 0049). */
+  v.object({
+    v: V,
+    t: v.literal('land.paint'),
+    add: v.optional(v.pipe(v.array(v.tuple([tilePos, tilePos])), v.maxLength(MAX_PAINT_CELLS))),
+    del: v.optional(v.pipe(v.array(v.tuple([tilePos, tilePos])), v.maxLength(MAX_PAINT_CELLS))),
+  }),
   v.object({
     v: V,
     t: v.literal('room.add'),
@@ -801,9 +811,22 @@ export const SpaceClientSchema = v.variant('t', [
     y: tilePos,
   }),
   /** A whole plan (see prefab.ts PLANS): its land, corridors, rooms, doors and furniture, placed in one step or not at all. */
-  v.object({ v: V, t: v.literal('room.plan'), plan: v.pipe(v.string(), v.regex(PREFAB_ID)) }),
+  v.object({
+    v: V,
+    t: v.literal('room.plan'),
+    plan: v.pipe(v.string(), v.regex(PREFAB_ID)),
+    /** Map v3 only (a house with no first house): where the plan goes, as tiles from the place it is drawn at. Left out: 0. */
+    dx: v.optional(tilePos),
+    dy: v.optional(tilePos),
+  }),
   /** Take a plan back: its rooms (kept for the usual undo window), corridors and land, where nothing else was built. */
-  v.object({ v: V, t: v.literal('room.unplan'), plan: v.pipe(v.string(), v.regex(PREFAB_ID)) }),
+  v.object({
+    v: V,
+    t: v.literal('room.unplan'),
+    plan: v.pipe(v.string(), v.regex(PREFAB_ID)),
+    dx: v.optional(tilePos),
+    dy: v.optional(tilePos),
+  }),
   /** Move a whole room (and the furniture in it) so its top-left tile is here. */
   v.object({ v: V, t: v.literal('room.move'), id: intIn(1, Number.MAX_SAFE_INTEGER), x: tilePos, y: tilePos }),
   v.object({ v: V, t: v.literal('land.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
@@ -904,6 +927,11 @@ export const SpaceClientSchema = v.variant('t', [
     pose: v.optional(v.picklist(['', ...POSES]), ''),
     /** The catalog id of the piece I carry over my head while decorating ('' for none). */
     carry: v.optional(v.pipe(v.string(), v.regex(/^[a-z0-9-]{0,40}$/)), ''),
+    /** The food or drink I hold in a hand while I walk (an icon id such as 'carrot' or 'coffee'; '' for none); older clients don't send it. */
+    hold: v.optional(v.pipe(v.string(), v.regex(/^[a-z0-9-]{0,24}$/)), ''),
+    // Older clients index their animation tables by pose. Send new gestures separately.
+    sipping: v.optional(v.boolean(), false),
+    grabbing: v.optional(v.boolean(), false),
     /** The voice effect I speak with ('' for none); older clients don't send it. */
     fx: v.optional(v.picklist(['', ...VOICE_FX]), ''),
     /**
@@ -926,15 +954,37 @@ export const SpaceClientSchema = v.variant('t', [
       v.maxLength(PEN_MAX_COORDS),
       v.check((a) => a.length % 2 === 0, 'x,y pairs'),
     ),
-    /** Pen mode (ink stays ~5 s after the pen lifts); left out = laser pointer (the trail fades as you draw). */
+    /** Pen mode (ink fades ~10 s after the pen lifts); left out = laser pointer (the trail fades as you draw). */
     keep: v.optional(v.boolean()),
+    /**
+     * The line stays until its drawer erases it. Sent with `keep`, so that a client that does not know this field
+     * shows an ordinary fading pen line. Only in the JSON form: the binary pen frame has no room for it.
+     */
+    stay: v.optional(v.boolean()),
     /** The pen was lifted: the stroke starts to fade. */
     end: v.optional(v.boolean()),
     /** The colour the drawer picked (index into the pen palette); left out = their own colour. */
     col: v.optional(intIn(0, 7)),
   }),
-  /** Remove my drawings over the share of `at`. */
-  v.object({ v: V, t: v.literal('pen.clear'), at: sid }),
+  /** Remove my drawings over the share of `at`; with `all`, everyone's (only the sharer may). */
+  v.object({ v: V, t: v.literal('pen.clear'), at: sid, all: v.optional(v.boolean()) }),
+  /**
+   * The eraser: cut what lies under this path (x,y pairs; rx, ry: half its size) out of the strokes over the share of
+   * `at`. The person sharing erases anyone's, everyone else only their own (clients tell by the sid the house adds).
+   */
+  v.object({
+    v: V,
+    t: v.literal('pen.erase'),
+    at: sid,
+    c: v.pipe(
+      v.array(intIn(0, PEN_MAX)),
+      v.minLength(2),
+      v.maxLength(PEN_MAX_COORDS),
+      v.check((a) => a.length % 2 === 0, 'x,y pairs'),
+    ),
+    rx: intIn(PEN_ERASE_MIN, PEN_ERASE_MAX),
+    ry: intIn(PEN_ERASE_MIN, PEN_ERASE_MAX),
+  }),
   /** The sharer lets other people draw on their share (default) or not. */
   v.object({
     v: V,
@@ -973,6 +1023,24 @@ export const SpaceClientSchema = v.variant('t', [
    */
   v.strictObject({ v: V, t: v.literal('fight.set'), on: v.boolean() }),
   v.strictObject({ v: V, t: v.literal('fight.hit') }),
+  /**
+   * Fight mode, part 2. All the house needs to hear: which slot I hold (0 is bare hands), what I buy and where (`key`
+   * makes a repeat of the same buy free), which owned item I put back in a slot, and when I start or stop guarding.
+   */
+  v.strictObject({
+    v: V,
+    t: v.literal('fight.slot'),
+    i: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2)),
+  }),
+  v.strictObject({
+    v: V,
+    t: v.literal('fight.buy'),
+    item: v.picklist(FIGHT_ITEM_IDS),
+    at: v.picklist(['stall', 'quick']),
+    key: v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{8,64}$/)),
+  }),
+  v.strictObject({ v: V, t: v.literal('fight.equip'), item: v.picklist(FIGHT_ITEM_IDS) }),
+  v.strictObject({ v: V, t: v.literal('fight.block'), on: v.boolean() }),
   /** The quiet answer to a poke: `ack` means "got it" (รับทราบ); without it "เดี๋ยวก่อน" (not now, older screens). Only passed on if that person poked me lately. */
   v.object({ v: V, t: v.literal('poke.reply'), to: sid, ack: v.optional(v.boolean()) }),
   /** One-to-one talk: ask someone, answer yes or no, or hang up. The house only passes it on. */
@@ -1333,6 +1401,12 @@ export interface PeerInfo {
   /** The pose they hold ('' for none) and the piece they carry over their head ('' for none). */
   pose: '' | Pose;
   carry: string;
+  /** What they hold in a hand ('' or missing for nothing); older clients ignore it. */
+  hold?: string;
+  /** Eating or drinking what is in the hand. The regular pose stays empty for older clients. */
+  sipping?: boolean;
+  /** Reaching for an item before holding it. The regular pose stays empty for older clients. */
+  grabbing?: boolean;
   /** The voice effect they speak with ('' or missing for none); the badge next to their name. */
   fx?: '' | VoiceFx;
   /** When do-not-disturb ends (ms since the epoch); missing or in the past means off. Old clients ignore it. */
@@ -1779,20 +1853,40 @@ export type SpaceServerMsg =
       | 'pair'
       | 'pose'
       | 'carry'
+      | 'hold'
+      | 'sipping'
+      | 'grabbing'
       | 'fx'
       | 'dnd'
     >)
   | { v: 1; t: 'throw'; from: number; to: number; item: ThrowItem }
   | { v: 1; t: 'emote'; sid: number; e: Emote }
   /** Pen strokes over the share of `at`, drawn by `sid`. */
-  | { v: 1; t: 'pen'; sid: number; at: number; id: number; c: number[]; end?: boolean; keep?: boolean; col?: number }
-  | { v: 1; t: 'pen.clear'; sid: number; at: number }
+  | {
+      v: 1;
+      t: 'pen';
+      sid: number;
+      at: number;
+      id: number;
+      c: number[];
+      end?: boolean;
+      keep?: boolean;
+      /** Stays until erased (always sent as JSON). */
+      stay?: boolean;
+      col?: number;
+    }
+  | { v: 1; t: 'pen.clear'; sid: number; at: number; all?: boolean }
+  | { v: 1; t: 'pen.erase'; sid: number; at: number; c: number[]; rx: number; ry: number }
   /** Whether the sharer `sid` lets others draw. */
   | { v: 1; t: 'pen.cfg'; sid: number; open: boolean; full?: boolean }
   /** `sid` turned fight mode on (with their power) or off (`fighter` left out). Sent to everyone, also to `sid`. */
   | { v: 1; t: 'fight.peer'; sid: number; fighter?: FightView }
   /** A hit of `from` landed on `to`, who now has this power. */
-  | { v: 1; t: 'fight.hit'; from: number; to: number; fighter: FightView }
+  | { v: 1; t: 'fight.hit'; from: number; to: number; fighter: FightView; item?: string; dmg?: number }
+  /** `from` used `item` (also when it missed): the others draw the swing or the flight. */
+  | { v: 1; t: 'fight.swing'; from: number; item: string }
+  /** My own bag (only to me): after every change, and when I join. `chips` is what is left after a buy. */
+  | { v: 1; t: 'fight.bag'; bag: FightBag; chips?: number; error?: string }
   | { v: 1; t: 'knock'; from: number }
   | { v: 1; t: 'poke'; from: number }
   | { v: 1; t: 'poke.reply'; from: number; ack?: boolean }

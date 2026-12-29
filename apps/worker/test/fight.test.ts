@@ -91,6 +91,11 @@ describe('fight mode', { timeout: 20_000 }, () => {
     // facing again but too far
     await walk(w.ca, [x - 80, y], [x - 70, y]);
     expect(await swing(w.ca)).toBe(false);
+    // a tile and a half short is still too far; right next to the friend is a hit
+    await walk(w.ca, [x - 40, y], [x - 24, y]);
+    expect(await swing(w.ca)).toBe(false);
+    await walk(w.ca, [x - 18, y], [x - 16, y]);
+    expect(await swing(w.ca)).toBe(true);
   });
 
   it('keeps the gap between two hits and takes no target or damage from the message', async () => {
@@ -199,6 +204,56 @@ describe('fight mode', { timeout: 20_000 }, () => {
     expect(welcome.fighter).toMatchObject({ hp: FIGHT_HP });
     const back = await w.ca.next('join', (m) => m.peer.sid === welcome.sid);
     expect(back.peer.fighter).toMatchObject({ hp: FIGHT_HP });
+  });
+
+  it('restores the slots and gear on switching back on after joining with fighting off', async () => {
+    const w = await pair();
+    w.cb.send({ t: 'fight.buy', item: 'bat', at: 'quick', key: 'first_bat' });
+    await w.cb.next('fight.bag', (m) => m.bag.left.bat === 25);
+    w.cb.send({ t: 'fight.buy', item: 'helmet', at: 'quick', key: 'first_helmet' });
+    await w.cb.next('fight.bag', (m) => m.bag.left.helmet === 40);
+    w.cb.send({ t: 'fight.set', on: false });
+    await w.ca.next('fight.peer', (m) => m.sid === w.sb && !m.fighter);
+    w.cb.ws.close();
+    await w.ca.next('leave', (m) => m.sid === w.sb);
+    const again = await connect<M>(`${w.path}/ws`, w.b.cookie);
+    const welcome = await again.next('welcome');
+    expect(welcome.fighter).toBeUndefined();
+    again.send({ t: 'fight.set', on: true });
+    const bag = await again.next('fight.bag');
+    expect(bag.bag).toMatchObject({ slots: ['bat', null], sel: 1, left: { bat: 25, helmet: 40 } });
+    const back = await w.ca.next('fight.peer', (m) => m.sid === welcome.sid);
+    expect(back.fighter).toMatchObject({ item: 'bat', hat: 1 });
+  });
+
+  it('the last shot and the last helmet use leave no stale equipment in a hit or a subsequent welcome', async () => {
+    const w = await pair();
+    await runInDurableObject(w.stub, (_, ctx) => {
+      const bag = { sel: 1, slots: ['balloon', null], left: { balloon: 1 } };
+      const armour = { sel: 0, slots: [null, null], left: { helmet: 1 } };
+      ctx.storage.sql.exec(
+        'INSERT INTO kv(k,v) VALUES (?,?),(?,?)',
+        `fbag:${w.a.uid}`,
+        JSON.stringify({ bag }),
+        `fbag:${w.b.uid}`,
+        JSON.stringify({ bag: armour }),
+      );
+    });
+    w.ca.send({ t: 'fight.set', on: true });
+    w.cb.send({ t: 'fight.set', on: true });
+    await w.ca.next('fight.peer', (m) => m.sid === w.sb && m.fighter?.hat === 1);
+    await w.cb.next('fight.peer', (m) => m.sid === w.sa && m.fighter?.item === 'balloon');
+    await walk(w.ca, [HOME.x - 40, HOME.y], [HOME.x - 20, HOME.y]);
+    w.ca.send({ t: 'fight.hit' });
+    const hit = await w.cb.next('fight.hit');
+    expect(hit.fighter.hat).toBeUndefined();
+    const third = await signup('ไผ่');
+    await inviteAndJoin(w.a.cookie, third.cookie, w.house.id);
+    const visitor = await connect<M>(`${w.path}/ws`, third.cookie);
+    const welcome = await visitor.next('welcome');
+    const attacker = welcome.peers.find((p) => p.sid === w.sa);
+    expect(attacker?.fighter).toBeTruthy();
+    expect(attacker?.fighter?.item).toBeUndefined();
   });
 
   it('forgets the switch when the person leaves the house', async () => {

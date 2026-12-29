@@ -17,6 +17,7 @@ test('two friends meet in a house: invite, presence, chat, board, schedule, voic
   await onboard(a, 'ต้น');
   await expect(a.getByRole('heading', { name: 'สร้างบ้านใหม่' })).toBeVisible();
   await a.getByLabel('ชื่อบ้าน').fill('บ้านก๊วนทดสอบ');
+  await a.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await a.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(a).toHaveURL(/\/h\/[a-z0-9]{10}$/);
   await expect(a.getByText('เชื่อมต่อแล้ว')).toBeVisible();

@@ -11,6 +11,7 @@ test('chat downloads only on demand and a missing chunk leaves the room open', a
   await page.goto('/');
   await onboard(page, 'นิด');
   await page.getByLabel('ชื่อบ้าน').fill('ลองโหลดแชท');
+  await page.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await page.getByRole('button', { name: 'สร้างบ้าน' }).click();
   const canvas = page.locator('#wc');
   await expect(canvas).toBeVisible();

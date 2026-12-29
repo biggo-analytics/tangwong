@@ -1027,6 +1027,8 @@ apps/web/public/chars/thumbs/hair.png 320 240
 apps/web/public/chars/thumbs/outfit.png 320 168
 apps/web/public/decor/limezu-16.png 512 1792
 apps/web/public/doors/animated_door_condominium_2.png 672 32
+apps/web/public/fight/fx/confetti.png 16 16
+apps/web/public/fight/fx/glitter.png 128 16
 apps/web/public/fight/items/balloon.png 11 29
 apps/web/public/fight/items/bat.png 11 23
 apps/web/public/fight/items/fish.png 14 14
@@ -1037,6 +1039,7 @@ apps/web/public/fight/items/pillow.png 13 13
 apps/web/public/fight/items/popper.png 13 7
 apps/web/public/fight/items/potion.png 9 10
 apps/web/public/fight/items/wgun.png 14 12
+apps/web/public/fight/stall/stall.png 48 60
 apps/web/public/rooms/limezu-grass-16.png 192 16
 apps/web/public/rooms/limezu-rooms-16.png 256 784
 apps/web/src/art/cars/cars.png 944 518
@@ -1121,7 +1124,7 @@ apps/web/src/art/pack/camping.png 1024 513
 apps/web/src/art/pack/city-props.png 1024 995
 apps/web/src/art/pack/farm-crops.png 1024 106
 apps/web/src/art/pack/farm-fences.png 1024 16
-apps/web/src/art/pack/farm-props.png 1024 588
+apps/web/src/art/pack/farm-props.png 1024 589
 apps/web/src/art/pack/fire-station.png 1024 229
 apps/web/src/art/pack/garage-sales.png 1024 282
 apps/web/src/art/pack/garden.png 1024 859
@@ -1137,6 +1140,7 @@ apps/web/src/art/pack/post-office.png 1024 229
 apps/web/src/art/pack/school.png 1024 923
 apps/web/src/art/pack/shopping.png 1024 618
 apps/web/src/art/pack/station.png 1024 194
+apps/web/src/art/pack/tools.png 64 16
 apps/web/src/art/pack/vehicles.png 1024 704
 apps/web/src/art/pack/villas.png 1024 349
 apps/web/src/art/pack/worksite.png 1024 192

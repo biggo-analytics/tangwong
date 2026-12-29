@@ -36,9 +36,11 @@ beforeEach(() => {
   bar.setAttribute('data-tour-test', '');
   document.body.append(bar);
   for (const b of document.querySelectorAll('button[aria-label]')) bar.append(b);
-  const cv = document.createElement('canvas');
+  // a phone: the room list is behind the ☰
+  const cv = document.createElement('button');
+  cv.className = 'menu-btn';
   cv.setAttribute('data-tour-test', '');
-  cv.getBoundingClientRect = () => new DOMRect(0, 0, 390, 700);
+  cv.getBoundingClientRect = () => rect(14, 14);
   document.body.append(cv);
 });
 afterEach(() => {
@@ -64,8 +66,8 @@ it('remembers that it was seen, replays, and words the touch steps with taps and
   expect(desktop).toHaveLength(5);
   expect(phone).toHaveLength(5);
   expect(phone[0]?.text).not.toBe(desktop[0]?.text);
-  expect(phone[1]?.text).toContain('นิ้วเดียว');
-  expect(desktop[1]?.text).toContain('เมาส์');
+  expect(phone[1]?.closed?.menu).toContain('แตะ ☰');
+  expect(desktop[1]?.text).toContain('คลิกห้อง');
 });
 
 it('starts by itself on a first visit, walks the five steps and is never shown again', () => {

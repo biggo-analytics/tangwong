@@ -74,7 +74,7 @@ test('poses: pick one in the emotion menu, everyone sees it, a late joiner too, 
   await walk(b, 'ArrowRight', (x) => x >= 420, 6000);
   await expect(cv).toHaveAttribute('data-pose', '');
 
-  // the "ท่าทาง" row has the six poses, named in Thai
+  // the "ท่าทาง" row has the everyday and farming poses, named in Thai
   await openPoses(a);
   await expect(a.locator('.pose-row button').first()).toHaveAttribute('aria-label', 'เล่นมือถือ');
   await a.keyboard.press('Escape');

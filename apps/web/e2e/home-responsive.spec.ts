@@ -155,6 +155,7 @@ for (const width of [320, 360, 390]) {
     await page.goto('/');
     await onboard(page, 'ต้น');
     await page.getByLabel('ชื่อบ้าน').fill('บ้านจอแคบ');
+    await page.getByRole('button', { name: 'ต่อไป', exact: true }).tap();
     await page.getByRole('button', { name: 'สร้างบ้าน' }).tap();
     const activity = page.getByRole('button', { name: 'กิจกรรมในบ้าน', exact: true });
     // The house itself loads lazily, which can be slow on a busy runner.

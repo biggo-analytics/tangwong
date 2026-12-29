@@ -693,6 +693,44 @@ describe('HouseSession: pens, whiteboard and talk', () => {
     ]);
   });
 
+  it('keeps the lines that stay until their drawer erases them, leaves, or the share ends', () => {
+    const { h, ws } = open();
+    const stay = (sid: number, at: number, id: number) =>
+      ws.receive({ v: 1, t: 'pen', sid, at, id, c: [1, 2], keep: true, stay: true, end: true });
+    const kept = (at: number) => (h.penKept.get(at) ?? []).map((k) => k.sid);
+    stay(2, 3, 1);
+    stay(4, 3, 1);
+    ws.receive({ v: 1, t: 'pen', sid: 2, at: 3, id: 2, c: [1, 2], keep: true });
+    expect(kept(3)).toEqual([2, 4]);
+    ws.receive({ v: 1, t: 'pen.clear', sid: 2, at: 3 });
+    expect(kept(3)).toEqual([4]);
+    const sink = vi.fn();
+    h.penSubs.add(sink);
+    ws.receive({ v: 1, t: 'leave', sid: 4 });
+    expect(sink).toHaveBeenCalledWith({ kind: 'clear', sid: 4, at: 3 });
+    expect(kept(3)).toEqual([]);
+    // an eraser path cuts its drawer's own lines; the sharer's cuts anyone's
+    stay(2, 9, 1);
+    ws.receive({ v: 1, t: 'pen.erase', sid: 4, at: 9, c: [1, 2], rx: 5, ry: 5 });
+    expect(kept(9)).toEqual([2]);
+    ws.receive({ v: 1, t: 'pen.erase', sid: 9, at: 9, c: [1, 2], rx: 5, ry: 5 });
+    expect(kept(9)).toEqual([]);
+    // only the person sharing can erase everyone's
+    stay(2, 3, 4);
+    stay(3, 3, 1);
+    ws.receive({ v: 1, t: 'pen.clear', sid: 2, at: 3, all: true });
+    expect(kept(3)).toEqual([3]);
+    stay(2, 3, 5);
+    ws.receive({ v: 1, t: 'pen.cfg', sid: 3, open: false });
+    expect(kept(3)).toEqual([3]);
+    ws.receive({ v: 1, t: 'pen.clear', sid: 3, at: 3, all: true });
+    expect(kept(3)).toEqual([]);
+    stay(2, 3, 3);
+    ws.receive({ v: 1, t: 'leave', sid: 3 });
+    expect(h.penKept.has(3)).toBe(false);
+    expect(sink).toHaveBeenCalledWith({ kind: 'clear', sid: 3, at: 3, all: true });
+  });
+
   it('remembers which sharers closed the pen and whose ink is already in the picture', () => {
     const { h, ws } = open({ penClosed: [4], penFull: [] });
     ws.receive({ v: 1, t: 'pen.cfg', sid: 2, open: false, full: true });

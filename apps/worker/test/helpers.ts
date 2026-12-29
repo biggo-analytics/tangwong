@@ -1,5 +1,5 @@
 import { env, runInDurableObject, SELF } from 'cloudflare:test';
-import { DEFAULT_ROLES, type HouseView, type Look, type Perm } from '@tangwong/protocol';
+import { DEFAULT_ROLES, DEFAULT_STARTER, type HouseView, type Look, type Perm } from '@tangwong/protocol';
 
 export const ORIGIN = 'https://tangwong.test';
 export const LOOK: Look = { skin: 1, hair: 2, style: 'bob', shirt: 3, pattern: 'stripe' };
@@ -50,10 +50,13 @@ export async function signup(name: string): Promise<{ cookie: string; uid: strin
 
 /**
  * A new house. The tests were written for the first house's old map (the built-in meeting room beside it, the old furniture
- * and 59 x 28 tiles of land), so a house here is a map v1 house unless the test says `'v2'`: what a real new house gets.
+ * and 59 x 28 tiles of land), so the default here is v1. A v2 house has the office wing, v3 gets the picker's default.
  */
-export async function newHouse(cookie: string, name = 'บ้านทดสอบ', map: 'v1' | 'v2' = 'v1'): Promise<HouseView> {
-  const res = await api('/api/houses', { body: map === 'v1' ? { name, map } : { name }, cookie });
+export async function newHouse(cookie: string, name = 'บ้านทดสอบ', map: 'v1' | 'v2' | 'v3' = 'v1'): Promise<HouseView> {
+  const res = await api('/api/houses', {
+    body: map === 'v3' ? { name, starter: DEFAULT_STARTER } : { name, map },
+    cookie,
+  });
   if (res.status !== 201) throw new Error(`create house failed: ${res.status} ${await res.text()}`);
   return ((await res.json()) as { house: HouseView }).house;
 }

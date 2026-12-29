@@ -1,0 +1,225 @@
+/* the new-house picker: ready-made plans as equal cards (HousePicker.tsx) */
+.modal:has(> .hp) {
+  width: min(848px, 100%);
+}
+.modal:has(> .hp) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.m-head .m-back {
+  margin-left: 0;
+}
+.hp {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  padding: 0 var(--inset) var(--inset);
+}
+.hp-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 3px;
+  margin: 0 -3px;
+}
+.hp-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.hp-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.hp-card.on {
+  box-shadow: 0 0 0 3px var(--accent);
+  border-color: transparent;
+}
+.hp-pick {
+  display: block;
+  flex: 1;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.hp-pick:focus-visible,
+.hp-lk:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.hp-pick canvas {
+  display: block;
+  width: 100%;
+  height: 104px;
+  border-radius: 11px 11px 0 0;
+}
+.hp-tx {
+  display: block;
+  padding: 7px 10px 2px 12px;
+}
+.hp-tx b {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 600 15.5px / 1.4 var(--f-display);
+}
+.hp-tx small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.hp-ck {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 2px var(--ink-3);
+  color: transparent;
+}
+.hp-ck .pxi {
+  width: 15px;
+  height: 15px;
+}
+.hp-card.on .hp-ck {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--accent-ink);
+}
+.hp-ft {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 6px 6px 12px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.hp-ft span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.hp-ft .pxi {
+  width: 16px;
+  height: 16px;
+}
+.hp-lk {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.hp-lk:hover {
+  background: var(--card-2);
+}
+.hp-big {
+  position: relative;
+  height: 446px;
+  overflow: hidden;
+  border-radius: 12px;
+}
+.hp-big canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.hp-meta {
+  padding: 8px 4px 0;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.hp footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+}
+.hp footer p {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.hp footer .btn {
+  min-width: 130px;
+  white-space: nowrap;
+}
+.hp footer .hp-err {
+  color: #b3352b;
+}
+:root[data-mode="night"] .hp footer .hp-err {
+  color: #ff9c92;
+}
+.hp-spin {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  vertical-align: -3px;
+  border: 2.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: hp-spin 0.8s linear infinite;
+}
+@keyframes hp-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hp-spin {
+    animation-duration: 3s;
+  }
+}
+@media (max-width: 640px) {
+  .hp-cards {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .hp-pick canvas {
+    height: 132px;
+  }
+  .hp-big {
+    height: 380px;
+  }
+  .hp footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+}
+.home-card .field-error {
+  margin: -4px 2px 0;
+  font-size: 13.5px;
+  color: #b3352b;
+}
+:root[data-mode="night"] .home-card .field-error {
+  color: #ff9c92;
+}

@@ -5,9 +5,10 @@ import {
   CAR_REACH,
   type CarState,
   type Check,
+  CROPS,
   carSeats,
   carZone,
-  checkLand,
+  checkLandPaint,
   DESK_MAX_ITEMS,
   type Derived,
   type Dir,
@@ -21,23 +22,31 @@ import {
   dndActive,
   EMPTY_LAYOUT,
   type Emote,
-  FIGHT_HAND,
+  FIGHT_BOOST_X,
+  FIGHT_HP,
+  FIGHT_ITEMS,
+  FIGHT_SHOP_DECOR,
+  FIGHT_STALL_REACH,
+  type FightItemId,
   type FightState,
   facingOf,
   facingVector,
   fightPaused,
+  GARDEN_SIZE,
   type HouseTheme,
   hasWing,
+  heldItem,
   isDeskItem,
+  isFightItem,
   isMeetRoomZone,
   isOfficeChair,
   isPrivateZone,
   isRoomZone,
-  LAND_TAP,
   LAYOUT_REASON_TH,
   type Layout,
   type LayoutReason,
   LEGACY_BY,
+  type LifeAction,
   type Look,
   MAX_DECOR,
   mapOf,
@@ -45,17 +54,19 @@ import {
   NEAR_CHAT_RADIUS,
   nearChatReaches,
   onDeskTop,
-  type Pose,
   planBounds,
   planById,
+  planOffset,
   planRoom,
   plateText,
+  plotStep,
   prefabById,
   type Room,
   roomFloor,
   roomVoice,
   roomZone,
   type Status,
+  shiftPlan,
   spawnOf,
   type TableSummary,
   type ThrowItem,
@@ -91,8 +102,11 @@ import {
   STRETCH_MAX,
   STRETCH_MIN,
 } from '../art/decor';
+import { drawSeatedRod } from '../art/farm-pose';
+import { drawStallTop, itemImage } from '../art/fight-items';
 import { gameHit, gameNear, gameSeats, type PieceSeat } from '../art/game-set';
-import { BOX, carryMode, POSE_DEFS } from '../art/poses';
+import { fightSprite } from '../art/pose-sprite';
+import { BOX, carryMode, POSE_DEFS, type Pose } from '../art/poses';
 import { spySeats } from '../art/spy-set';
 import { dndOn } from '../lib/dnd';
 import type { Ent, HouseSession } from '../lib/house';
@@ -110,9 +124,18 @@ import { deskNoteMarks } from './desk-notes';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
 import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import {
+  BAR_HOT_MS,
+  BODY_MID,
+  DIZZY_MS,
   drawDown,
+  drawGuard,
+  drawHat,
+  drawHeld,
   drawPillow,
   drawPower,
+  drawShield,
+  drawStars,
+  facingOfDir,
   flashing,
   JOLT_MS,
   type Jolt,
@@ -121,22 +144,27 @@ import {
   PILLOW_W,
   powerNow,
   redden,
+  reducedMotion,
+  SHOT_SHOWN_MS,
+  type Swing,
+  shotPlan,
 } from './fight';
+import { fightPoseFrame, hurtFrame, isGunItem } from './fight-pose';
 import { FrameBudget } from './frame-budget';
 import { nearestGrid, nearestRadial } from './free-spot';
 import { capWanted, hearsByPlace, throwIsMine, voiceCircles, voiceGain } from './hearing';
 import { cameraAt, centredOn, hudInsets, NO_INSETS } from './hud-room';
 import { aimedAwayFromMap } from './input-target';
-import { litAreas, loadRooms, outlineOf, type PlotArt, paintOpening, paintPlots } from './layout';
+import { floorStyle, litAreas, loadRooms, outlineOf, type PlotArt, paintOpening, paintPlots } from './layout';
 import { canWalk, drawLevel, isLevel, type Level, levelAction, levelBounds, levelZone } from './levels';
-import { dogAt, drawHouseDog, openAppliance } from './life-scene';
+import { applianceOf, dogAt, drawHouseDog, openAppliance } from './life-scene';
 import { LightBrushes } from './lights';
 import { ensurePerson, pidOf } from './people';
 import { pickPiece } from './pick';
 import { drawPosed } from './pose-draw';
-import { type PoseNow, PoseTracker } from './pose-track';
+import { displayPose, type PoseNow, PoseTracker, wirePose } from './pose-track';
 import { planRoomArt, prefabArt } from './prefab-art';
-import { seatDepth, seatPose, showsLegs } from './seat';
+import { seatDepth, seatPose, seatSlots, showsLegs } from './seat';
 import { indexFeet } from './table-top';
 import { fitTag } from './tag-fit';
 import { overTops, type TopPiece } from './top-order';
@@ -185,6 +213,8 @@ export const PRIVATE_ZONES = new Set(['whisper', 'meet']);
 /** Budget for starting direct links. Incoming voices always have a slot. */
 export const MAX_MEDIA_LINKS = 8;
 /** After a pause with nobody moving, check for visual changes less frequently. */
+/** How long a snack or a cup stays in a hand before it is eaten or drunk. */
+const HOLD_MS = 20_000;
 const IDLE_AFTER_MS = 2500;
 /** Under a full-screen view nobody sees the map. Refresh it occasionally to stay current. */
 const COVERED_GAP_MS = 1000;
@@ -235,6 +265,9 @@ const CHAIRS = (() => {
     return list!;
   };
 })();
+
+/** Where a new arrival stands: the entrance of the plan the house has (every v3 house has a place even if its plan is gone), else the map's. */
+const entranceOf = (layout: Layout) => (hasWing(layout) || mapOf(layout.map) === 'v3' ? spawnOf(layout) : A.MAP.spawn);
 
 /** Where "นอนเล่นในเปลญวน" puts you (House.tsx sits you here); anyone sitting here is drawn lying down. */
 export const HAMMOCK = { x: 306, y: 214 } as const;
@@ -635,6 +668,8 @@ export interface OfficeSurface {
   zoom(delta: number): void;
 }
 
+const FARM_POSES = new Set<string>(['water', 'dig', 'chop', 'harvest', 'fish']);
+
 export class World {
   private display: 'map' | 'simple' | 'office' = 'map';
   office: OfficeSurface | null = null;
@@ -682,7 +717,7 @@ export class World {
       Object.assign(this.self, { x: 94 + (this.c.house.sid.value % 6) * 14, y: 104, dir: 'down' });
       this.zone.value = levelZone(level);
     } else {
-      if (!this.goToZone('under')) Object.assign(this.self, A.MAP.spawn);
+      if (!this.goToZone('under')) Object.assign(this.self, entranceOf(this.layout));
       this.zone.value = this.zoneAt(this.self.x, this.self.y);
     }
     this.sync(performance.now(), true);
@@ -695,6 +730,16 @@ export class World {
   audience: number[] = [];
   /** The clickable spot (A.SPOTS) we stand right next to, if any: lets E open it too. */
   readonly nearSpot = signal<string | null>(null);
+  /** The nearest placed piece that can be used with E (a seat, a bed, a lamp, an appliance, a board...), and what E does there. */
+  readonly nearUse = signal<{ id: number; label: string } | null>(null);
+  private nearUseAt = 0;
+  /** The E-use and held-item code, a lazy chunk loaded when the house opens (see usable.ts). */
+  private usable: typeof import('./usable') | null = null;
+  /** The food or drink icon (see art/held.ts) I hold in a hand, and when I eat or drink it. */
+  readonly holding = signal('');
+  private holdUntil = 0;
+  /** What I held before a farm pose took my hands. */
+  private heldBack: { id: string; until: number } | null = null;
   /** The car I stand by or sit in (CarHud shows it), and what the car has to say. */
   readonly car = signal<CarView | null>(null);
   readonly carSay = signal<{ text: string } | null>(null);
@@ -732,6 +777,26 @@ export class World {
   readonly fightDown = signal(0);
   private facing = 2;
   private hitAt = 0;
+  /** Fight mode, part 2: swings in flight, words floating over people, whether a shop piece is next to me, the shop window. */
+  private swings = new Map<number, Swing>();
+  private swingCount = new Map<number, number>();
+  private heldDraws: Array<() => void> = [];
+  /** When I last bought something at the stall's table (the pick-up pose). */
+  private pickAt = -1e9;
+  bought() {
+    this.pickAt = performance.now();
+    this.wake();
+  }
+  /** What each fighter holds and since when (for the moment of grabbing a gun). */
+  private heldAt = new Map<number, { item: FightItemId; at: number }>();
+  private dizzy = new Map<number, number>();
+  /** The last blow given or taken by each person (Date.now), for how long a full bar stays up. */
+  private hot = new Map<number, number>();
+  readonly nearShop = signal(false);
+  readonly shopOpen = signal<'' | 'stall' | 'quick'>('');
+  /** The guard key or button is held, and whether holding it may start a guard (not after a guard ran its three seconds). */
+  private guardHeld = false;
+  private guardLatch = false;
   private jolts = new Map<number, Jolt>();
   private tinted = A.mk(1, 1);
   private workRooms?: { layout: Layout; decor: PlacedDecor[]; zones: Set<string> };
@@ -812,12 +877,21 @@ export class World {
   readonly buildTool = signal<BuildTool>('hand');
   /** The กำแพง tool: erase instead of draw. */
   readonly wallErase = signal(false);
+  /** The land brush (ADR 0049): how many tiles wide, and whether it erases. */
+  readonly brushSize = signal<1 | 2 | 3>(1);
+  readonly landErase = signal(false);
+  /** Tiles painted (add) or marked for erasing (del) and not yet confirmed, as "x,y". */
+  private paint = { add: new Set<string>(), del: new Set<string>() };
+  /** How many tiles the current stroke set holds (the panel shows it). */
+  readonly paintCount = signal(0);
   /** The room, land or corridor being drawn (nothing is sent until it is confirmed). */
   readonly ghost = signal<BuildGhost | null>(null);
   /** The ready-made room picked in the build panel (its ghost follows the pointer). */
   readonly prefabPick = signal<string | null>(null);
   /** The whole plan picked in the build panel: its ghost sits at the plan's own place on the map. */
   readonly planPick = signal<string | null>(null);
+  /** Where the picked plan goes, in tiles from where it is drawn (a map v3 house puts it beside what it has; else 0, 0). */
+  planShift = { dx: 0, dy: 0 };
   /** What the delete tool picked, waiting for a confirmation. */
   readonly delPick = signal<{
     kind: 'room' | 'corridor' | 'land';
@@ -844,6 +918,8 @@ export class World {
     handle?: 'l' | 'r' | 't' | 'b';
     room?: number;
     base?: TileRect;
+    /** The brush: the tile the last stamp was made on. */
+    lastTile?: { x: number; y: number };
   } | null = null;
   private growCheckedAt = 0;
   private growClock = 0;
@@ -990,6 +1066,9 @@ export class World {
     private cv: HTMLCanvasElement,
     private c: Ctx,
   ) {
+    void import('./usable').then((m) => {
+      this.usable = m;
+    });
     this.zoomLevel.value = matchMedia('(max-width: 640px)').matches ? 2 : 2.5;
     this.videoHost = document.createElement('div');
     this.videoHost.className = 'rtc-video';
@@ -1020,14 +1099,16 @@ export class World {
       if (!this.arrived) {
         this.arrived = true;
         if (this.self.x === this.spawnedAt.x && this.self.y === this.spawnedAt.y)
-          Object.assign(this.self, hasWing(c.house.layout.value) ? spawnOf(c.house.layout.value) : A.MAP.spawn);
+          Object.assign(this.self, entranceOf(c.house.layout.value));
       }
       this.lastSig = '';
       this.lastState = '';
       this.pushState();
     };
     c.house.onThrow = (from, to, item) => this.launch(item, from, to === c.house.sid.value ? 0 : to);
-    c.house.onFightHit = (from, to) => this.fightJolt(from, to);
+    c.house.onFightHit = (from, to, item, dmg) => this.fightJolt(from, to, dmg, item);
+    c.house.fightHitDelay = (from, to, item) => this.fightHitDelay(from, to, item);
+    c.house.onFightSwing = (from, item) => this.fightSwing(from, isFightItem(item) ? item : 'hand');
     // anything the house says may change the picture (someone walks, sits, talks): an idle loop looks at once
     c.house.onTraffic = () => this.wake();
   }
@@ -1267,8 +1348,9 @@ export class World {
         e.y,
         e.dir,
         e.sit,
-        (e as { pose?: string }).pose,
+        displayPose(e),
         (e as { carry?: string }).carry,
+        (e as { hold?: string }).hold,
         e.say,
         !!e.say && e.say.until > now,
         e.emote,
@@ -1327,7 +1409,7 @@ export class World {
     };
     if (lies(me) || speaker === this.c.me.uid || (me.emote && me.emote.until > now)) return true;
     for (const e of house.ents.values()) {
-      if (lies(e) || e.cam || (e as { pose?: string }).pose || (e as { carry?: string }).carry) return true;
+      if (lies(e) || e.cam || displayPose(e) || (e as { carry?: string }).carry) return true;
       if (e.emote && e.emote.until > now) return true;
       if (speaker && e.uid === speaker) return true;
     }
@@ -1344,6 +1426,15 @@ export class World {
     return v.x1 >= 495 + A.TVX && v.x0 <= 560 + A.TVX && v.y1 >= 44 && v.y0 <= 90;
   }
 
+  /** The view of an animated piece now: a swing keeps still until someone sits on it. */
+  private frameOf(d: DecorItem, x: number, base: number, now: number): number {
+    if (!d.swing) return decorFrame(d, now);
+    const w = decorPic(d, 0).w;
+    const on = (e: { x: number; y: number; sit?: boolean }) =>
+      !!e.sit && e.x >= x - 2 && e.x <= x + w + 2 && e.y <= base + 2 && e.y >= base - 40;
+    return on(this.self) || [...this.c.house.ents.values()].some(on) ? decorFrame(d, now) : 0;
+  }
+
   /** The frame of every stepwise animation that is (or may be) in view, as one string. */
   private idleFramesKey(now: number): string {
     const v = this.view;
@@ -1353,8 +1444,7 @@ export class World {
     // the TV's idle screen: a scan line that moves a row every 70 ms, and a few slow dots
     if (this.tvInView()) k += `t${A.tvKey(now)}`;
     for (const { p, d, w, h } of this.index().anim) {
-      if (p.x + w >= v.x0 && p.x <= v.x1 && p.y >= v.y0 && p.y - h <= v.y1)
-        k += `f${Math.floor(now / d.anim!.ms) % d.anim!.frames}`;
+      if (p.x + w >= v.x0 && p.x <= v.x1 && p.y >= v.y0 && p.y - h <= v.y1) k += `f${this.frameOf(d, p.x, p.y, now)}`;
     }
     return k;
   }
@@ -1406,11 +1496,23 @@ export class World {
     };
   }
 
+  /** กลับมาที่ตัวฉัน: the camera glides back to me and zooms in close. */
   recenter() {
     if (this.office) return this.office.recenter();
     this.endLook();
-    this.first = true;
+    // where the view is now, so that it glides from here while the zoom grows
+    if (this.S)
+      this.locateFrom = { x: this.camX + this.cv.width / this.S / 2, y: this.camY + this.cv.height / this.S / 2 };
+    // while decorating or building the camera is free: move it, without leaving the mode
+    this.panCx = this.self.x;
+    this.panCy = this.self.y - 12;
+    this.zoomGlide(ZOOM_MAX);
+    this.wake();
   }
+
+  private locateFrom: { x: number; y: number } | null = null;
+  /** What is left of that glide: how far the view's centre still is from where it belongs (map px). */
+  private locateOff: { x: number; y: number } | null = null;
 
   /**
    * Step straight into a room (the room list in the side panel): the free spot nearest its middle.
@@ -1421,7 +1523,13 @@ export class World {
     const r: A.Rect | undefined =
       A.ZONES.find((z) => z.id === id)?.r ??
       this.geoZones.get(id)?.r ??
-      (id === 'yard' ? (A.MAP.fused ? undefined : [300, 370, 90, 40]) : id === 'under' ? A.MAP.under : undefined);
+      (id === 'yard'
+        ? A.MAP.fused || !A.MAP.base
+          ? undefined
+          : [300, 370, 90, 40]
+        : id === 'under'
+          ? (A.MAP.under ?? undefined)
+          : undefined);
     if (!r) return false;
     const lockedByOther = [...this.c.house.ents.values()].some((e) => e.zone === 'whisper' && e.lock);
     if (id === 'whisper' && lockedByOther && this.zone.value.id !== 'whisper') return false;
@@ -1632,11 +1740,19 @@ export class World {
       return;
     }
     const me = this.self;
-    // only the phone, the book and sleeping go with sitting; the other poses are done standing
-    if (me.sit && p !== 'phone' && p !== 'read' && p !== 'sleep') me.sit = false;
+    // only the phone, the book, fishing and sleeping go with sitting; the other poses are done standing
+    if (me.sit && p !== 'phone' && p !== 'read' && p !== 'sleep' && p !== 'fish') me.sit = false;
     if (me.sit && p === 'sleep' && !this.bedAt(me.x, me.y)) me.sit = false;
     this.target = null;
     this.pose.value = p;
+    if (FARM_POSES.has(p)) {
+      // the hands are busy: put what I hold away (it comes back after the pose, if its time is not up) and never turn my back
+      if (this.holding.value) {
+        this.heldBack = { id: this.holding.value, until: this.holdUntil };
+        this.hold('');
+      }
+      if (me.dir === 'up' && !me.sit) me.dir = 'down';
+    }
   }
 
   private bedAt(x: number, y: number) {
@@ -1883,8 +1999,10 @@ export class World {
     this.hook('pose', this.pose.value);
     this.hook('carry', this.carry ? `${this.carry.d.id}:${this.carry.phase}` : '');
     let others = '';
-    for (const e of this.c.house.ents.values())
-      if (e.pose) others += `${others ? ',' : ''}${e.name}:${e.pose}${e.carry ? `+${e.carry}` : ''}`;
+    for (const e of this.c.house.ents.values()) {
+      const pose = displayPose(e);
+      if (pose) others += `${others ? ',' : ''}${e.name}:${pose}${e.carry ? `+${e.carry}` : ''}`;
+    }
     this.hook('poses', others);
     if (!this.carry) this.hook('carryGhost', '');
     // ms until the next desk phone break, in whole seconds (a value that changed on every frame was written on every frame)
@@ -2110,6 +2228,10 @@ export class World {
       if (this.c.blocked?.()) return;
       if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.decorMode && !this.buildMode)
         return this.hit();
+      if (this.fightKey(e)) {
+        e.preventDefault();
+        return;
+      }
       const k = KEYMAP[e.code];
       if (k) {
         if (k !== 'shift') this.endLook();
@@ -2120,10 +2242,12 @@ export class World {
     const up = (e: KeyboardEvent) => {
       const k = KEYMAP[e.code];
       if (k) this.keys.delete(k);
+      if (e.code === 'KeyG') this.guard(false);
       if (e.code === 'Space') this.c.media.talk(false);
     };
     const blur = () => {
       this.keys.clear();
+      this.guard(false);
       // A keyup in another tab will not reach us.
       this.c.media.talk(false);
     };
@@ -2618,10 +2742,12 @@ export class World {
         if (d.boardSet || d.gameSet) ix.sets.push(q);
       }
       if (decorUse(d) === 'sit') {
-        const pose = seatPose(p, decorPic(d, p.turn), decorFacing(d, p.turn ?? 0, !!p.flip));
-        const sit = { x: pose.x, y: pose.y, depth: seatDepth(p.y, pose.order), legs: showsLegs(pose.dir) };
-        ix.sits.push(sit);
-        seats.push({ q, sit, order: pose.order, cx: pose.x });
+        const slots = seatSlots(p, decorPic(d, p.turn), decorFacing(d, p.turn ?? 0, !!p.flip), d.swing ?? 1);
+        for (const pose of slots) {
+          const sit = { x: pose.x, y: pose.y, depth: seatDepth(p.y, pose.order), legs: showsLegs(pose.dir) };
+          ix.sits.push(sit);
+          seats.push({ q, sit, order: pose.order, cx: pose.x });
+        }
       }
     }
     // a seat in front of a desk is drawn over the small pieces on that desk (and its sitter between the two), so the
@@ -2766,6 +2892,7 @@ export class World {
     if (!this.level) this.unstick();
     if (this.awaiting) {
       this.awaiting = false;
+      this.clearPaint();
       this.setGhost(null);
     } else this.refreshGhost();
     this.delPick.value = null;
@@ -3018,6 +3145,8 @@ export class World {
 
   /** The nearest free spot when the layout changes under someone standing in a wall (or off the land). */
   private unstick() {
+    // (before the house has answered I stand where the engine began, not yet anywhere in this house: its welcome puts me at the entrance)
+    if (!this.arrived) return;
     const me = this.self;
     const stuck = (x: number, y: number) => {
       const l = x - 5;
@@ -3038,7 +3167,7 @@ export class World {
       return;
     }
     // nowhere near is free (left on the lawn that a fused plan took away): back at the house's arrival point
-    Object.assign(me, hasWing(this.layout) ? spawnOf(this.layout) : A.MAP.spawn, { sit: false, moving: false });
+    Object.assign(me, entranceOf(this.layout), { sit: false, moving: false });
     this.target = null;
     this.lastSig = '';
   }
@@ -3061,6 +3190,75 @@ export class World {
       this.panCx = this.camX + this.cv.width / this.S / 2;
       this.panCy = this.camY + this.cv.height / this.S / 2;
     }
+  }
+
+  /** The ที่ดิน tool: paint (false) or erase (true). Switching drops what was drawn and not yet confirmed. */
+  setLandErase(on: boolean) {
+    this.landErase.value = on;
+    this.setBrushSize(this.brushSize.value);
+  }
+
+  setBrushSize(n: 1 | 2 | 3) {
+    this.brushSize.value = n;
+    this.clearPaint();
+    this.buildGesture = null;
+    this.setGhost(null);
+    this.awaiting = false;
+  }
+
+  private clearPaint() {
+    this.paint.add.clear();
+    this.paint.del.clear();
+    this.paintCount.value = 0;
+  }
+
+  /** Stamp the brush on a tile: its cells go into the paint set (or the erase set). */
+  private stamp(t: { x: number; y: number }) {
+    const n = this.brushSize.value;
+    const lo = Math.floor((n - 1) / 2);
+    const erase = this.landErase.value;
+    const own = new Set<string>();
+    for (const p of this.layout.land)
+      for (let y = p.y; y < p.y + p.h; y++) for (let x = p.x; x < p.x + p.w; x++) own.add(`${x},${y}`);
+    for (let dy = 0; dy < n; dy++)
+      for (let dx = 0; dx < n; dx++) {
+        const k = `${t.x - lo + dx},${t.y - lo + dy}`;
+        if (erase) {
+          if (own.has(k)) this.paint.del.add(k);
+        } else if (!own.has(k)) this.paint.add.add(k);
+      }
+    this.paintCount.value = this.paint.add.size + this.paint.del.size;
+  }
+
+  /** Every tile on the straight line between two tiles (a fast drag skips tiles). */
+  private stampLine(a: { x: number; y: number }, b: { x: number; y: number }) {
+    const steps = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y), 1);
+    for (let i = 0; i <= steps; i++)
+      this.stamp({ x: Math.round(a.x + ((b.x - a.x) * i) / steps), y: Math.round(a.y + ((b.y - a.y) * i) / steps) });
+  }
+
+  private cellsOf(set: Set<string>): [number, number][] {
+    return [...set].map((k) => k.split(',').map(Number) as [number, number]);
+  }
+
+  /** The brush ghost: the painted tiles, checked as a whole by the same rule the house runs. */
+  private paintGhost(pinned: boolean): BuildGhost | null {
+    const cells = [...this.cellsOf(this.paint.add), ...this.cellsOf(this.paint.del)];
+    if (!cells.length) return null;
+    const xs = cells.map((c) => c[0]);
+    const ys = cells.map((c) => c[1]);
+    const x = Math.min(...xs);
+    const y = Math.min(...ys);
+    const rect = { x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 };
+    const c = checkLandPaint(this.layout, this.cellsOf(this.paint.add), this.cellsOf(this.paint.del), this.anchors());
+    return {
+      tool: 'land',
+      rect,
+      ok: c.ok,
+      action: this.landErase.value ? 'remove' : 'add',
+      ...(c.ok ? {} : { reason: c.reason }),
+      pinned,
+    };
   }
 
   /** The กำแพง tool: draw (false) or erase (true). */
@@ -3099,7 +3297,13 @@ export class World {
     this.buildGesture = null;
     this.delPick.value = null;
     this.awaiting = false;
-    const b = planBounds(plan);
+    // a house with no first house puts the plan beside what it has, where it fits (the real check is the server's)
+    const found =
+      mapOf(A.MAP.ver) === 'v3'
+        ? planOffset(this.layout, this.anchors(), plan, MAX_DECOR, builderRules().checkPlan)
+        : { dx: 0, dy: 0 };
+    this.planShift = found ?? { dx: 0, dy: 0 };
+    const b = planBounds(shiftPlan(plan, this.planShift.dx, this.planShift.dy));
     this.setGhost(this.makeGhost('plan', b, true));
     this.panCx = (b.x + b.w / 2) * TILE;
     this.panCy = (b.y + b.h / 2) * TILE;
@@ -3123,6 +3327,8 @@ export class World {
 
   setBuildTool(t: BuildTool) {
     this.buildTool.value = t;
+    this.clearPaint();
+    this.landErase.value = false;
     this.planPick.value = null;
     this.wallErase.value = false;
     this.editSel.value = null;
@@ -3167,10 +3373,12 @@ export class World {
     if (tool === 'plan') {
       const plan = planById(this.planPick.value ?? '', mapOf(A.MAP.ver));
       if (!plan) return { tool, rect, ok: false, reason: 'bad_prefab', pinned };
-      let c: Check = rules.checkPlan(this.layout, this.anchors(), { t: 'room.plan', plan: plan.id }, MAX_DECOR);
+      const { dx, dy } = this.planShift;
+      let c: Check = rules.checkPlan(this.layout, this.anchors(), { t: 'room.plan', plan: plan.id, dx, dy }, MAX_DECOR);
       // furniture of the house standing in any room or corridor of the plan (its feet, not only its anchor)
       if (c.ok) {
-        const spots = [...plan.corridors, ...plan.rooms.map((r) => planRoom(r)!.rect)];
+        const at = shiftPlan(plan, dx, dy);
+        const spots = [...at.corridors, ...at.rooms.map((r) => planRoom(r)!.rect)];
         const feet = this.decorFeet();
         if (spots.some((r) => feet.some((f) => overlap(f, [r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE]))))
           c = { ok: false, reason: 'has_decor' };
@@ -3192,50 +3400,38 @@ export class World {
       if (c.ok && this.decorFeet().some((f) => overlap(f, px))) c = { ok: false, reason: 'has_decor' };
       return { tool, rect, prefab: p.id, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
     }
+    if (tool === 'land') return this.paintGhost(pinned) ?? { tool, rect, ok: false, reason: 'bad_size', pinned };
     const c =
-      tool === 'land'
-        ? checkLand(this.layout, rect)
-        : tool === 'room'
-          ? rules.checkRoom(this.layout, rect, this.anchors())
-          : rules.checkCorridor(this.layout, rect, this.anchors());
+      tool === 'room'
+        ? rules.checkRoom(this.layout, rect, this.anchors())
+        : rules.checkCorridor(this.layout, rect, this.anchors());
     return { tool, rect, ok: c.ok, ...(c.ok ? {} : { reason: c.reason }), pinned };
+  }
+
+  /** One tile of real floor (what bare v3 land is painted with) at a tile; false when the floor art is not there. */
+  private paintTile(g: CanvasRenderingContext2D, floor: number, tx: number, ty: number): boolean {
+    const img = this.roomsImg;
+    if (!img) return false;
+    const f = floorStyle(floor);
+    g.drawImage(img, f.x + 16, f.y + 16, TILE, TILE, tx * TILE, ty * TILE, TILE, TILE);
+    return true;
   }
 
   private setGhost(g: BuildGhost | null) {
     const cur = this.ghost.value;
     const key = (x: BuildGhost | null) =>
       x
-        ? `${x.tool}${x.action === 'remove' ? '-' : ''}:${x.rect.x},${x.rect.y},${x.rect.w},${x.rect.h}:${x.ok ? 'ok' : x.reason}:${x.pinned ? 1 : 0}`
+        ? `${x.tool}${x.action === 'remove' ? '-' : ''}:${x.rect.x},${x.rect.y},${x.rect.w},${x.rect.h}:${x.ok ? 'ok' : x.reason}:${x.pinned ? 1 : 0}${x.tool === 'land' ? `:${this.paintCount.value}` : ''}`
         : '';
     if (key(cur) === key(g)) return;
     this.ghost.value = g;
-    this.cv.dataset.ghost = key(g);
+    // the page's hook leaves the count of painted tiles out: it says where the land is, not how it was drawn
+    this.cv.dataset.ghost = key(g).replace(/^(land[^:]*:[^:]*:[^:]*:[^:]*):\d+$/, '$1');
   }
 
   private refreshGhost() {
     const g = this.ghost.value;
     if (g) this.setGhost(this.makeGhost(g.tool, g.rect, g.pinned, g.room));
-  }
-
-  /** Where a tapped plot (8 × 8) goes: under the pointer, nudged to touch land that is already there. */
-  private landGhost(wx: number, wy: number): TileRect {
-    const { w, h } = LAND_TAP;
-    const want = { x: Math.round(wx / TILE - w / 2), y: Math.round(wy / TILE - h / 2), w, h };
-    let best: { r: TileRect; d: number; ok: boolean } | null = null;
-    const consider = (r: TileRect) => {
-      const ok = checkLand(this.layout, r).ok;
-      const d = Math.hypot(r.x - want.x, r.y - want.y);
-      if (!best || (ok && !best.ok) || (ok === best.ok && d < best.d)) best = { r, d, ok };
-    };
-    consider(want);
-    for (const o of [{ x: 0, y: 0, w: 59, h: 28 }, ...this.layout.land]) {
-      const along = (lo: number, hi: number, v: number) => clamp(v, lo, hi);
-      consider({ x: o.x + o.w, y: along(o.y - h + 4, o.y + o.h - 4, want.y), w, h });
-      consider({ x: o.x - w, y: along(o.y - h + 4, o.y + o.h - 4, want.y), w, h });
-      consider({ x: along(o.x - w + 4, o.x + o.w - 4, want.x), y: o.y + o.h, w, h });
-      consider({ x: along(o.x - w + 4, o.x + o.w - 4, want.x), y: o.y - h, w, h });
-    }
-    return (best as { r: TileRect } | null)?.r ?? want;
   }
 
   /** The rectangle dragged from one tile to another: a room's footprint, or a straight 2-wide corridor. */
@@ -3312,7 +3508,11 @@ export class World {
     try {
       this.cv.setPointerCapture(e.pointerId);
     } catch {}
-    if (tool === 'land' || tool === 'room' || tool === 'corridor')
+    if (tool === 'land') {
+      // the brush: a new stroke starts from what was painted before (confirm sends it all at once)
+      this.stamp(tile);
+      this.setGhost(this.makeGhost('land', this.ghostRect0, false));
+    } else if (tool === 'room' || tool === 'corridor')
       this.setGhost(this.makeGhost(tool, this.dragRect(tool, tile, tile), false));
     else if (tool === 'prefab') {
       if (this.prefabPick.value) this.setGhost(this.makeGhost('prefab', this.prefabRectAt(tile), false));
@@ -3339,6 +3539,8 @@ export class World {
       }
     }
   }
+
+  private readonly ghostRect0: TileRect = { x: 0, y: 0, w: 1, h: 1 };
 
   private inRect(r: TileRect, t: { x: number; y: number }) {
     return t.x >= r.x && t.x < r.x + r.w && t.y >= r.y && t.y < r.y + r.h;
@@ -3372,15 +3574,7 @@ export class World {
     const w = this.ptrWorld();
     if (!g) {
       // a mouse hovering with the land tool: the plot follows it until it is placed
-      if (tool === 'land' && w && e.pointerType === 'mouse' && !this.ghost.value?.pinned)
-        this.setGhost(this.makeGhost('land', this.landGhost(w.x, w.y), false));
-      else if (
-        tool === 'prefab' &&
-        w &&
-        this.prefabPick.value &&
-        e.pointerType === 'mouse' &&
-        !this.ghost.value?.pinned
-      )
+      if (tool === 'prefab' && w && this.prefabPick.value && e.pointerType === 'mouse' && !this.ghost.value?.pinned)
         this.setGhost(this.makeGhost('prefab', this.prefabRectAt(this.tileAt(w.x, w.y)), false));
       else if (tool === 'door' && w && e.pointerType === 'mouse' && !this.ghost.value?.pinned) {
         const t = this.tileAt(w.x, w.y);
@@ -3401,7 +3595,12 @@ export class World {
       return;
     }
     if (!w) return;
-    if (tool === 'land' || tool === 'room' || tool === 'corridor')
+    if (tool === 'land') {
+      const at = this.tileAt(w.x, w.y);
+      this.stampLine(g.lastTile ?? g.tile, at);
+      g.lastTile = at;
+      this.setGhost(this.makeGhost('land', this.ghostRect0, false));
+    } else if (tool === 'room' || tool === 'corridor')
       this.setGhost(this.makeGhost(tool, this.dragRect(tool, g.tile, this.tileAt(w.x, w.y)), false));
     else if (tool === 'prefab') {
       if (this.prefabPick.value)
@@ -3466,17 +3665,19 @@ export class World {
       this.setGhost(this.makeGhost('prefab', this.prefabRectAt(w ? this.tileAt(w.x, w.y) : g.tile), true));
       return;
     }
-    if (tool !== 'land' && tool !== 'room' && tool !== 'corridor') return;
+    if (tool === 'land') {
+      // the stroke ends; more strokes can follow before the one confirm
+      this.setGhost(this.makeGhost('land', this.ghostRect0, true));
+      return;
+    }
+    if (tool !== 'room' && tool !== 'corridor') return;
     // a tap makes a plot, room or corridor of a usual size around it; a drag keeps what was drawn
     const tile = g.tile;
-    const w = this.ptrWorld();
     const rect = g.moved
       ? (this.ghost.value?.rect ?? this.dragRect(tool, tile, tile))
-      : tool === 'land'
-        ? this.landGhost(w?.x ?? tile.x * TILE, w?.y ?? tile.y * TILE)
-        : tool === 'room'
-          ? { x: tile.x - Math.floor(TAP_ROOM.w / 2), y: tile.y - Math.floor(TAP_ROOM.h / 2), ...TAP_ROOM }
-          : { x: tile.x, y: tile.y, ...TAP_CORRIDOR };
+      : tool === 'room'
+        ? { x: tile.x - Math.floor(TAP_ROOM.w / 2), y: tile.y - Math.floor(TAP_ROOM.h / 2), ...TAP_ROOM }
+        : { x: tile.x, y: tile.y, ...TAP_CORRIDOR };
     this.setGhost(this.makeGhost(tool, rect, true));
   }
 
@@ -3512,8 +3713,11 @@ export class World {
     if (!gh?.ok || !gh.pinned || this.awaiting) return false;
     const { x, y, w, h } = gh.rect;
     const st = this.buildStyle;
-    if (gh.tool === 'land') this.c.house.send({ t: 'land.add', x, y, w, h });
-    else if (gh.tool === 'room')
+    if (gh.tool === 'land') {
+      const add = this.cellsOf(this.paint.add);
+      const del = this.cellsOf(this.paint.del);
+      this.c.house.send({ t: 'land.paint', ...(add.length ? { add } : {}), ...(del.length ? { del } : {}) });
+    } else if (gh.tool === 'room')
       this.c.house.send({
         t: 'room.add',
         x,
@@ -3524,7 +3728,12 @@ export class World {
         wall: st.wall,
         ...(st.name.trim() ? { name: st.name.trim() } : {}),
       });
-    else if (gh.tool === 'plan' && gh.plan) this.c.house.send({ t: 'room.plan', plan: gh.plan });
+    else if (gh.tool === 'plan' && gh.plan)
+      this.c.house.send({
+        t: 'room.plan',
+        plan: gh.plan,
+        ...(this.planShift.dx || this.planShift.dy ? { dx: this.planShift.dx, dy: this.planShift.dy } : {}),
+      });
     else if (gh.tool === 'prefab' && gh.prefab) this.c.house.send({ t: 'room.prefab', prefab: gh.prefab, x, y });
     else if (gh.tool === 'door') this.c.house.send({ t: 'door.toggle', x, y });
     else if (gh.tool === 'wall') this.c.house.send({ t: gh.action === 'remove' ? 'wall.del' : 'wall.add', x, y, w, h });
@@ -3565,6 +3774,7 @@ export class World {
   }
 
   cancelGhost() {
+    this.clearPaint();
     this.setGhost(null);
     this.delPick.value = null;
     this.awaiting = false;
@@ -3610,7 +3820,8 @@ export class World {
       g.strokeRect(r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE);
     };
     const gh = this.ghost.value;
-    const planned = gh?.tool === 'plan' ? planById(gh.plan ?? '', mapOf(A.MAP.ver)) : undefined;
+    const planned0 = gh?.tool === 'plan' ? planById(gh.plan ?? '', mapOf(A.MAP.ver)) : undefined;
+    const planned = planned0 && shiftPlan(planned0, this.planShift.dx, this.planShift.dy);
     if (gh && planned) {
       // the whole plan as it will look: land, the corridors and every room with its door and furniture
       const col = gh.ok ? '61,220,132' : '229,72,77';
@@ -3636,7 +3847,27 @@ export class World {
         g.globalAlpha = 1;
       }
     }
-    if (gh && !planned) {
+    if (gh?.tool === 'land') {
+      // the painted tiles as real floor, see-through (red when the house would refuse them, amber when erasing)
+      const erase = gh.action === 'remove';
+      const col = gh.ok ? (erase ? '242,185,46' : '61,220,132') : '229,72,77';
+      const keys = erase ? this.paint.del : this.paint.add;
+      const floor = this.layout.corridors[0]?.floor ?? 0;
+      g.globalAlpha = 0.6;
+      for (const k of keys) {
+        const [tx, ty] = k.split(',').map(Number) as [number, number];
+        if (!erase && gh.ok && this.paintTile(g, floor, tx, ty)) continue;
+        g.fillStyle = `rgba(${col},.45)`;
+        g.fillRect(tx * TILE, ty * TILE, TILE, TILE);
+      }
+      g.globalAlpha = 1;
+      g.fillStyle = `rgba(${col},${erase ? 0.45 : 0.18})`;
+      for (const k of keys) {
+        const [tx, ty] = k.split(',').map(Number) as [number, number];
+        g.fillRect(tx * TILE, ty * TILE, TILE, TILE);
+      }
+      if (!gh.ok && gh.reason) this.drawReason(g, gh.rect, LAYOUT_REASON_TH[gh.reason] ?? 'ทำไม่ได้ตรงนี้');
+    } else if (gh && !planned) {
       const col = gh.ok ? (gh.action === 'remove' ? '242,185,46' : '61,220,132') : '229,72,77';
       rect(gh.rect, `rgba(${col},.32)`, `rgba(${col},${gh.pinned ? 1 : 0.7})`);
       // red: say why, right under the preview (the build panel shows the same words)
@@ -4872,6 +5103,167 @@ export class World {
   }
 
   /** Double click on a seat or futon: sit (facing as the piece is turned) or lie down, unless someone is there. */
+
+  private updateNearUse(me: { x: number; y: number; sit: boolean }, now: number) {
+    if (now - this.nearUseAt < 120) return;
+    this.nearUseAt = now;
+    const hit =
+      this.level || this.decorating || this.buildMode || me.sit || this.c.blocked?.()
+        ? null
+        : (this.usable?.nearestUse(this.index().pieces, me, (p) => this.plotLabel(p)) ?? null);
+    this.hook('nearUse', hit ? hit.label : '');
+    const cur = this.nearUse.value;
+    if (!hit) {
+      if (cur) this.nearUse.value = null;
+    } else if (!cur || cur.id !== hit.p.id || cur.label !== hit.label)
+      this.nearUse.value = { id: hit.p.id, label: hit.label };
+  }
+
+  /** Hold a food or drink in a hand for a while (the others see it too); '' puts it away. */
+  hold(id: string, ms = HOLD_MS) {
+    this.holding.value = id;
+    this.holdUntil = id ? performance.now() + ms : 0;
+  }
+
+  /** E: use the nearest usable piece, the same as a double click on it. False when none is within reach. */
+  useNearby(): boolean {
+    if (this.level || this.decorating || this.buildMode) return false;
+    // an action is playing out (a pose that ends by itself): E waits for it
+    if (this.later) return true;
+    // holding a food or a drink: E eats or drinks it (the pose lasts a moment, then it is gone)
+    if (this.holding.value && !this.c.blocked?.()) {
+      this.sip();
+      return true;
+    }
+    const hit = this.usable?.nearestUse(this.index().pieces, this.self, (p) => this.plotLabel(p));
+    if (!hit) return false;
+    const { p, d, kind } = hit;
+    if (kind === 'lamp') this.c.house.send({ t: 'decor.set', id: p.id, on: !p.on });
+    else if (kind === 'grab') this.grab(p, d);
+    else if (kind === 'plot') this.tendPlot(p);
+    else if (kind === 'appliance') {
+      this.faceFront(p, d);
+      return openAppliance(this.c.house, d.id);
+    } else if (kind === 'fish') {
+      // sit on the fishing chair, then fish from it with the rod in the hand
+      if (!this.useDecorSeat(p, d, 'sit')) return false;
+      this.pose.value = '';
+      this.setPose('fish');
+    } else if (kind === 'chop') {
+      this.faceFront(p, d);
+      if (this.pose.value !== kind) this.setPose(kind);
+      this.say('🪵 ได้ฟืน 1 ท่อน');
+    } else if (kind === 'board') return !!this.c.onSpot?.('board');
+    else if (kind === 'eat') {
+      const pic = decorPic(d, p.turn);
+      if (this.warpTo(p.x + pic.w / 2, p.y + 6)) this.startActivity('eat');
+    } else return this.useDecorSeat(p, d, kind);
+    return true;
+  }
+
+  /** Something that happens a moment from now (the end of a pose): cleared when it runs. */
+  private later: { at: number; run: () => void } | null = null;
+
+  /** Eat or drink what I hold: the phone frames with the food or drink at the mouth, then it is gone for everyone. */
+  private sip() {
+    const id = this.holding.value;
+    if (this.pose.value !== 'sip') this.setPose('sip');
+    const ms = POSE_DEFS.sip.ms * 12;
+    this.holdUntil = performance.now() + ms + 400;
+    this.later = {
+      at: performance.now() + ms,
+      run: () => {
+        if (this.pose.value === 'sip') this.pose.value = '';
+        if (this.holding.value === id) this.hold('');
+      },
+    };
+  }
+
+  /** The fridge and the coffee machine: face it, reach out at chest height and pull back, then hold what was taken (no window). */
+  private grab(p: PlacedDecor, d: DecorItem) {
+    const pic = decorPic(d, p.turn);
+    this.warpTo(p.x + pic.w / 2, p.y + 6);
+    this.self.dir = 'up';
+    const coffee = applianceOf(d.id) === 'coffee';
+    const snacks = ['corn', 'carrot', 'tomato', 'apple', 'banana', 'orange', 'strawberry'];
+    const id = coffee ? 'coffee' : snacks[Math.floor(Math.random() * snacks.length)]!;
+    this.pose.value = '';
+    this.setPose('grab');
+    this.later = {
+      at: performance.now() + POSE_DEFS.grab.ms * 6,
+      run: () => {
+        if (this.pose.value !== 'grab') return;
+        this.pose.value = '';
+        this.hold(id);
+      },
+    };
+  }
+
+  /** The garden plot a placed veg-plot piece stands for: the pieces in the order they were placed take the plots in order. */
+  private plotIndex(p: PlacedDecor): number {
+    const soil = this.index()
+      .pieces.filter((q) => q.d.id.startsWith('fm-soil'))
+      .map((q) => q.p.id)
+      .sort((a, b) => a - b);
+    const i = soil.indexOf(p.id);
+    return i < GARDEN_SIZE ? i : -1;
+  }
+
+  /** The prompt at a veg plot: what E does there, by the state of its soil (null for a piece with no plot). */
+  private plotLabel(p: PlacedDecor): string | null {
+    const i = this.plotIndex(p);
+    const life = this.c.house.life?.value;
+    if (i < 0 || !life) return null;
+    const plot = life.plots[i];
+    if (!plot) return 'ขุดดินและปลูกผัก';
+    const now = this.c.house.serverNow?.() ?? Date.now();
+    const step = plotStep(plot, now);
+    return step === 'water'
+      ? 'รดน้ำ'
+      : step === 'harvest'
+        ? 'เก็บผัก'
+        : `ผักกำลังโต อีก ${Math.ceil((plot.ready - now) / 1000)} วิ`;
+  }
+
+  /** E at a veg plot: dig and plant in empty soil, water a dry one, pick a grown crop; the pose is picked by the soil. */
+  private tendPlot(p: PlacedDecor) {
+    const i = this.plotIndex(p);
+    const life = this.c.house.life?.value;
+    if (i < 0 || !life) return;
+    const plot = life.plots[i];
+    const now = this.c.house.serverNow?.() ?? Date.now();
+    const pic = decorPic(DECOR_BY_ID.get(p.item)!, p.turn);
+    this.warpTo(p.x + pic.w / 2, p.y + 6);
+    this.self.dir = 'down';
+    const step = plot ? plotStep(plot, now) : 'plant';
+    if (step === 'grow') return;
+    const pose = step === 'plant' ? 'dig' : step === 'water' ? 'water' : 'harvest';
+    const crop = CROPS[i % CROPS.length]!;
+    this.pose.value = '';
+    this.setPose(pose);
+    this.later = {
+      at: performance.now() + (step === 'plant' ? 1800 : POSE_DEFS[pose].ms * 12),
+      run: () => {
+        if (this.pose.value !== pose) return;
+        this.pose.value = '';
+        const send = (action: LifeAction) => this.c.house.send({ t: 'life', action });
+        if (step === 'plant') send({ kind: 'plant', plot: i, crop });
+        else if (step === 'water') send({ kind: 'water', plot: i });
+        else {
+          send({ kind: 'harvest', plot: i });
+          if (plot) this.hold(plot.crop);
+        }
+      },
+    };
+  }
+
+  /** Step to the front of a piece and look at it, so a tall piece never hides me while I use it. */
+  private faceFront(p: PlacedDecor, d: DecorItem) {
+    const pic = decorPic(d, p.turn);
+    this.warpTo(p.x + pic.w / 2, p.y + 6);
+    this.self.dir = 'down';
+  }
+
   private useDecorSeat(p: PlacedDecor, d: DecorItem, use: 'sit' | 'sleep'): boolean {
     const pic = decorPic(d, p.turn);
     if (use === 'sleep') {
@@ -4883,8 +5275,10 @@ export class World {
       this.pose.value = 'sleep';
       return true;
     }
-    const pose = seatPose(p, pic, decorFacing(d, p.turn ?? 0, !!p.flip));
-    if (this.takenBy(pose.x, pose.y)) return false;
+    const pose = seatSlots(p, pic, decorFacing(d, p.turn ?? 0, !!p.flip), d.swing ?? 1).find(
+      (s) => !this.takenBy(s.x, s.y),
+    );
+    if (!pose) return false;
     this.sitAt(pose.x, pose.y, pose.dir);
     return true;
   }
@@ -5046,7 +5440,8 @@ export class World {
     )
       return CORRIDOR_ZONE;
     // (a fused building has no yard: the doorway between the block and the under-house belongs to the under-house)
-    return A.MAP.fused ? A.UNDER : A.YARD;
+    // (a v3 house has no yard either: what is outside its rooms is walkway)
+    return A.MAP.fused ? A.UNDER : A.MAP.base ? A.YARD : CORRIDOR_ZONE;
   }
 
   // ---------- cars ----------
@@ -5363,6 +5758,7 @@ export class World {
     const now = Date.now();
     const down = mine ? Math.ceil(Math.max(0, mine.downUntil - now) / 1000) : 0;
     this.fightDown.value = house.house.peek()?.fight?.off ? 0 : down;
+    if (this.shopOpen.peek() && (!mine || house.house.peek()?.fight?.off)) this.openShop('');
     const zone = this.zone.value.id;
     this.canHit.value =
       !!mine &&
@@ -5374,21 +5770,156 @@ export class World {
         house: house.house.peek()?.fight,
         place: this.isMeetZone(zone) ? 'meet' : this.workRoom(zone) ? 'work' : 'other',
       }) === null;
+    // a shop piece of the house within reach (E opens it), and the guard key held
+    const me = this.self;
+    this.nearShop.value =
+      !!mine &&
+      this.canHit.peek() &&
+      this.decor.some(
+        (p) => FIGHT_SHOP_DECOR.includes(p.item) && Math.hypot(p.x - me.x, p.y - me.y) <= FIGHT_STALL_REACH,
+      );
+    const guarding = this.guarding(now);
+    if (this.wasGuarding && !guarding && this.guardHeld) this.guardLatch = false;
+    this.wasGuarding = guarding;
+    if (!this.canHit.peek() && (this.guardHeld || guarding)) this.guard(false);
+    this.tickGuard();
+  }
+  private wasGuarding = false;
+
+  /** What I hold (reads the bag signal, so a screen that calls it follows the bag). */
+  get held(): FightItemId {
+    return heldItem(this.c.house.fightBag.value);
   }
 
-  /** The F key or the hit button: at most one swing each gap, and only the house says whether it lands. */
+  /** What I hold now (the bag says; bare hands when nothing). */
+  private heldNow(): FightItemId {
+    return heldItem(this.c.house.fightBag.peek());
+  }
+
+  /** Am I guarding at `t` (ms, Date.now)? The house keeps the time; this is only its answer on this clock. */
+  guarding(t = Date.now()): boolean {
+    return (this.c.house.fightMeX.peek()?.guardUntil ?? 0) > t;
+  }
+
+  /** The F key or the hit button: at most one use each gap of what I hold, and only the house says whether it lands. */
   hit() {
     const now = performance.now();
-    if (!this.canHit.peek() || this.fightDown.peek() || now - this.hitAt < FIGHT_HAND.gapMs) return;
+    const held = FIGHT_ITEMS[this.heldNow()];
+    if (held.kind === 'worn') return;
+    if (!this.canHit.peek() || this.fightDown.peek() || this.guarding() || now - this.hitAt < held.gapMs) return;
     this.hitAt = now;
     this.sync(now, true);
     this.c.house.send({ t: 'fight.hit' });
     const to = facingVector(this.facing);
-    this.jolts.set(this.c.house.sid.peek(), joltAlong({ x: 0, y: 0 }, to, now, false));
+    const sid = this.c.house.sid.peek();
+    this.jolts.set(sid, joltAlong({ x: 0, y: 0 }, to, now, false));
+    this.swings.set(sid, this.nextSwing(sid, now, held.id));
+    this.hot.set(sid, Date.now());
     this.wake();
   }
 
-  private fightJolt(from: number, to: number) {
+  /** Hold the guard key or button (true) or let go (false). The house times the guard; this only asks. */
+  guard(on: boolean) {
+    const requested = this.guardHeld && this.guardLatch;
+    this.guardHeld = on;
+    if (!on) {
+      this.guardLatch = false;
+      // A quick tap can end before the server acknowledges the start.
+      if (requested || this.guarding()) this.c.house.send({ t: 'fight.block', on: false });
+      return;
+    }
+    if (!this.canHit.peek() || this.fightDown.peek() || this.shopOpen.peek()) return;
+    this.guardLatch = true;
+    this.tickGuard();
+  }
+
+  /** While the guard is held: ask for it as soon as the rest is over (once; a guard that ran its time needs a new press). */
+  private tickGuard() {
+    if (!this.guardHeld || !this.guardLatch) return;
+    const x = this.c.house.fightMeX.peek();
+    const t = Date.now();
+    if ((x?.guardUntil ?? 0) > t) return;
+    if ((x?.restUntil ?? 0) > t) return;
+    if (this.guardAsked && t - this.guardAsked < 400) return;
+    this.guardAsked = t;
+    this.c.house.send({ t: 'fight.block', on: true });
+  }
+  private guardAsked = 0;
+
+  /** The slot keys, B (the shop at hand) and G (guard): only while my fight mode is on. */
+  private fightKey(e: KeyboardEvent): boolean {
+    if (
+      !this.c.house.fightMe.peek() ||
+      this.c.house.house.peek()?.fight?.off ||
+      this.decorMode ||
+      this.buildMode ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey
+    )
+      return false;
+    if (e.repeat) return e.code === 'KeyG' || e.code === 'KeyB' || e.code === 'KeyQ' || /^Digit[1-3]$/.test(e.code);
+    const digit = /^Digit([1-3])$/.exec(e.code);
+    if (digit) {
+      this.c.house.send({ t: 'fight.slot', i: Number(digit[1]) - 1 });
+      return true;
+    }
+    if (e.code === 'KeyQ') {
+      const bag = this.c.house.fightBag.peek();
+      const next = [1, 2, 0].map((d) => (bag.sel + d) % 3).find((i) => i === 0 || bag.slots[i - 1]) ?? 0;
+      this.c.house.send({ t: 'fight.slot', i: next });
+      return true;
+    }
+    if (e.code === 'KeyB') {
+      this.openShop(this.shopOpen.peek() ? '' : 'quick');
+      return true;
+    }
+    if (e.code === 'KeyG') {
+      this.guard(true);
+      return true;
+    }
+    return false;
+  }
+
+  openShop(at: '' | 'stall' | 'quick') {
+    if (at && this.guardHeld) this.guard(false);
+    else if (at && this.guarding()) this.c.house.send({ t: 'fight.block', on: false });
+    this.shopOpen.value = at;
+  }
+
+  private nextSwing(sid: number, now: number, item: FightItemId): Swing {
+    const n = (this.swingCount.get(sid) ?? 0) + 1;
+    this.swingCount.set(sid, n);
+    return { at: now, item, n };
+  }
+
+  private fightSwing(from: number, item: FightItemId) {
+    this.hot.set(from, Date.now());
+    if (from !== this.c.house.sid.peek()) this.swings.set(from, this.nextSwing(from, performance.now(), item));
+    this.wake();
+  }
+
+  /**
+   * The house judges a shot or a throw at once, but the blow is only felt when the thing arrives. Note where the body
+   * is on the swing (so the picture flies to it) and say how many ms from now the hurt is shown.
+   */
+  private fightHitDelay(from: number, to: number, item?: string): number {
+    if (!item || !isFightItem(item) || FIGHT_ITEMS[item].kind !== 'far') return 0;
+    const house = this.c.house;
+    const mine = house.sid.peek();
+    const at = (sid: number) => (sid === mine ? this.self : house.ents.get(sid));
+    const a = at(from);
+    const b = at(to);
+    const swing = this.swings.get(from);
+    if (!a || !b || !swing || swing.item !== item) return 0;
+    const dx = b.x - a.x;
+    const dy = b.y - BODY_MID - a.y;
+    swing.hit = { dx, dy: b.y - a.y - BODY_MID };
+    const { lead, flight } = shotPlan(item, Math.hypot(dx, dy));
+    return Math.max(0, swing.at + lead + flight - performance.now());
+  }
+
+  private fightJolt(from: number, to: number, _dmg?: number, item?: string) {
     const house = this.c.house;
     const mine = house.sid.peek();
     const at = (sid: number) => (sid === mine ? this.self : house.ents.get(sid));
@@ -5396,14 +5927,92 @@ export class World {
     const b = at(to);
     if (!a || !b) return;
     const now = performance.now();
-    this.jolts.set(to, joltAlong(a, b, now, true));
+    const t = Date.now();
+    const guarded = (to === mine ? house.fightMeX.peek() : house.ents.get(to)?.fgx)?.guardUntil ?? 0;
+    const blocked = guarded > t - 300;
+    const j = joltAlong(a, b, now, true);
+    this.jolts.set(to, blocked ? { ...j, guard: true } : j);
+    this.hot.set(to, t);
+    const id0 = (item ?? 'hand') as FightItemId;
+    A.SFX.hit(
+      blocked
+        ? 'guard'
+        : ['gun', 'popper', 'flour', 'wgun', 'balloon'].includes(id0)
+          ? 'zap'
+          : ['bat', 'mallet', 'pan', 'knife', 'fish'].includes(id0)
+            ? 'hard'
+            : 'soft',
+    );
+    this.hot.set(from, t);
+    if (!blocked) this.dizzy.set(to, now + DIZZY_MS);
     if (from !== mine) this.jolts.set(from, joltAlong(a, b, now, false));
     this.wake();
+  }
+
+  /** What a fighter holds now; it is noted when it changes. */
+  private fightHeld(e: Ent | typeof this.self, own: boolean, sid: number, now: number): FightItemId {
+    const item = (own ? this.heldNow() : ((e as Ent).fgx?.item ?? 'hand')) as FightItemId;
+    const k = this.heldAt.get(sid);
+    if (!k || k.item !== item) this.heldAt.set(sid, { item, at: now });
+    return item;
+  }
+
+  /** What a person holds and their guard, drawn over their picture; and the words a guard saved. */
+  private drawFightExtras(
+    g: CanvasRenderingContext2D,
+    e: Ent | typeof this.self,
+    own: boolean,
+    x: number,
+    y: number,
+    sid: number,
+    jolt: Jolt | undefined,
+    now: number,
+    stance = false,
+    pid?: string,
+  ) {
+    const house = this.c.house;
+    const fx = own ? house.fightMeX.value : (e as Ent).fgx;
+    // drawn the way the picture looks, as the walk's last step leaves it
+    const facing = own && e.moving ? this.facing : facingOfDir(e.dir);
+    const item = (fx?.item ?? (own ? this.heldNow() : 'hand')) as FightItemId;
+    const guard = (fx?.guardUntil ?? 0) > Date.now();
+    if (fx?.hat) drawHat(g, x, y);
+    if (fx?.shd) drawShield(g, x, y, facing);
+    if (guard) drawGuard(g, x, y, !!jolt && now - jolt.at < JOLT_MS);
+    else {
+      // what is held is drawn after everybody, so a swing is never hidden behind the one it hits
+      const held = own ? this.heldNow() : item;
+      const sw = this.swings.get(sid);
+      const full = pid ? A.lzFull(pid) : null;
+      this.heldDraws.push(() => drawHeld(g, held, facing, x, y, sw, now, stance, full));
+    }
+  }
+
+  private drawDizzy(g: CanvasRenderingContext2D, now: number) {
+    if (!this.dizzy.size || reducedMotion()) return;
+    const house = this.c.house;
+    const mine = house.sid.peek();
+    for (const [sid, until] of this.dizzy) {
+      if (until <= now) {
+        this.dizzy.delete(sid);
+        continue;
+      }
+      const e = sid === mine ? this.self : house.ents.get(sid);
+      if (e) drawStars(g, Math.round(e.x), Math.round(e.y - 33), now);
+    }
   }
 
   /** Is any part of the fight moving (a jolt, or stars over someone on the ground)? */
   private fightMoving(now: number): boolean {
     for (const j of this.jolts.values()) if (now - j.at < JOLT_MS) return true;
+    for (const w of this.swings.values())
+      if (now - w.at < (FIGHT_ITEMS[w.item].kind === 'far' ? SHOT_SHOWN_MS : 900)) return true;
+    if (now - this.pickAt < 800 || isGunItem(this.heldNow())) return true;
+    for (const h of this.hot.values()) if (Date.now() - h < BAR_HOT_MS) return true;
+    for (const [, u] of this.dizzy) if (u > now) return true;
+    for (const e of this.c.house.ents.values()) if (e.fight && e.fight.safeUntil > Date.now()) return true;
+    if (this.guarding(Date.now())) return true;
+    for (const e of this.c.house.ents.values()) if ((e.fgx?.guardUntil ?? 0) > Date.now()) return true;
     const t = Date.now();
     if ((this.c.house.fightMe.peek()?.downUntil ?? 0) > t) return true;
     for (const e of this.c.house.ents.values()) if ((e.fight?.downUntil ?? 0) > t) return true;
@@ -5513,7 +6122,8 @@ export class World {
       vx /= len;
       vy /= len;
       const run = this.keys.has('shift') || push > 0.92;
-      const sp = (run ? 122 : 74) * dt;
+      const fast = (this.c.house.fightMeX.peek()?.fastUntil ?? 0) > Date.now() ? FIGHT_BOOST_X : 1;
+      const sp = (run ? 122 : 74) * dt * (this.guarding() ? 0.5 : 1) * fast;
       const bx = me.x;
       const by = me.y;
       this.tryMove(vx * sp, 0);
@@ -5600,6 +6210,17 @@ export class World {
     const spot = this.level ? undefined : (A.SPOTS.find(beside) ?? this.meetSpots.find(beside));
     if ((spot?.id ?? null) !== this.nearSpot.value) this.nearSpot.value = spot?.id ?? null;
     if (!this.level) this.checkNearSet(me);
+    this.updateNearUse(me, now);
+    if (this.holdUntil && now > this.holdUntil) this.hold('');
+    if (this.later && now >= this.later.at) {
+      const l = this.later;
+      this.later = null;
+      l.run();
+    }
+    if (this.heldBack && !FARM_POSES.has(this.pose.value)) {
+      if (this.heldBack.until > now) this.hold(this.heldBack.id, this.heldBack.until - now);
+      this.heldBack = null;
+    }
     this.sync(now, false);
     if (now - this.lastVoice > 400) {
       this.lastVoice = now;
@@ -5663,8 +6284,9 @@ export class World {
       sit: me.sit,
       lock: this.c.locked() && this.zone.value.id === 'whisper',
       call: this.c.inCall(),
-      pose: this.pose.value,
+      ...wirePose(this.pose.value),
       carry: this.carrying.value,
+      hold: this.holding.value,
       fx: m.fx.value,
     };
     const key = JSON.stringify(st);
@@ -5879,7 +6501,12 @@ export class World {
     // the HUD's strips in map px: the camera may go that far past the map, and follows us in what is left
     const k = dpr / S;
     const top = this.hud.top * k;
-    const bottom = this.hud.bottom * k;
+    // on a phone the slots, guard and hit buttons stack over the lower part of the map: the person stands higher up the screen
+    const fightPad =
+      this.c.house.fightMe.peek() && (innerWidth <= 900 || innerHeight <= 520) && !this.c.house.house.peek()?.fight?.off
+        ? 150
+        : 0;
+    const bottom = (this.hud.bottom + fightPad) * k;
     const left = this.hud.left * k;
     const right = this.hud.right * k;
     const tx = cameraAt(bd.x0, bd.x1, vw, left, right, free ? this.panCx - vw / 2 : centredOn(me.x, vw, left, right));
@@ -5895,7 +6522,20 @@ export class World {
       this.panCx = tx + vw / 2;
       this.panCy = ty + vh / 2;
     }
-    if (this.first || zooming || free) {
+    if (this.locateFrom) {
+      this.locateOff = { x: this.locateFrom.x - (tx + vw / 2), y: this.locateFrom.y - (ty + vh / 2) };
+      this.locateFrom = null;
+    }
+    const off = this.locateOff;
+    if (off) {
+      const k = 0.84 ** (1 + Math.min(this.coverSkips, 200));
+      off.x *= k;
+      off.y *= k;
+      if (Math.abs(off.x) < 0.3 && Math.abs(off.y) < 0.3) this.locateOff = null;
+      this.camX = tx + off.x;
+      this.camY = ty + off.y;
+      this.first = false;
+    } else if (this.first || zooming || free) {
       // while zooming, keep the view centred on us so the map grows and shrinks around the character
       this.camX = tx;
       this.camY = ty;
@@ -5923,7 +6563,7 @@ export class World {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.imageSmoothingEnabled = false;
     // A fused office sits directly on its backdrop. Other maps keep the lawn or the edge of the estate.
-    const backdrop = A.MAP.fused ? A.finish.fusedOutside?.[lighting] : undefined;
+    const backdrop = A.MAP.fused || !A.MAP.base ? A.finish.fusedOutside?.[lighting] : undefined;
     g.fillStyle = backdrop ?? (this.plots.length ? A.finish.outside : A.lawnColor());
     g.fillRect(0, 0, cw, ch);
     g.setTransform(S, 0, 0, S, -ox, -oy);
@@ -6039,8 +6679,7 @@ export class World {
       if (e.x + CULL_BODY_X >= vx0 && e.x - CULL_BODY_X <= vx1 && e.y + 16 >= vy0 && e.y - CULL_BODY_UP <= vy1)
         list.push(it);
       // an unseen one still keeps its pose clock, so the pose is where it would be when they come into view
-      else
-        this.poseTracker.see(e, e === me ? this.pose.value : ((e as { pose?: '' | Pose }).pose ?? ''), now, !e.moving);
+      else this.poseTracker.see(e, e === me ? this.pose.value : displayPose(e as Ent), now, !e.moving);
     }
     const dog = dogAt(house, this.c.me.uid, me, now);
     const lead = house.life?.value.dog.walk;
@@ -6050,7 +6689,8 @@ export class World {
           ? this.zone.value.id
           : house.roster.value.find((p) => p.uid === lead.uid)?.zone
         : undefined;
-    if (this.visiblePeer(dogZone ?? 'yard')) list.push({ y: dog.y, o: dog.y, pid: 'dog' });
+    // (the dog sleeps under the old house; a v3 house has none, so it only shows when someone takes it for a walk)
+    if ((A.MAP.base || dogZone) && this.visiblePeer(dogZone ?? 'yard')) list.push({ y: dog.y, o: dog.y, pid: 'dog' });
     list.sort((a, b) => a.o - b.o);
     const marks = this.c.marks?.() ?? null;
     const speakerPid = marks?.speaker ? (marks.speaker === this.c.me.uid ? myPid : pidOf(marks.speaker)) : null;
@@ -6060,20 +6700,30 @@ export class World {
         continue;
       }
       if (it.dec) {
+        // the tree I chop shivers a little at the end of each swing
+        const shake =
+          it.dec.d.grow && this.pose.value === 'chop' && Math.hypot(it.dec.x - me.x, it.y - me.y) < 40
+            ? Math.floor(now / 120) % 6 === 3 || Math.floor(now / 120) % 6 === 4
+              ? Math.floor(now / 60) % 2 === 0
+                ? 1
+                : -1
+              : 0
+            : 0;
         drawDecor(
           g,
           img!,
           it.dec.d,
-          it.dec.x,
+          it.dec.x + shake,
           it.y,
           it.dec.turn,
           it.dec.flip,
           it.dec.w,
           it.dec.h,
           it.dec.live,
-          decorFrame(it.dec.d, now),
+          this.frameOf(it.dec.d, it.dec.x, it.y, now),
         );
         if (it.dec.d.id === 'legacy-stove') drawSteam(g, now, it.dec.x, it.y);
+        if (FIGHT_SHOP_DECOR.includes(it.dec.d.id)) drawStallTop(g, it.dec.x + (it.dec.w ?? 32) / 2, it.y);
         continue;
       }
       if (it.pid === 'dog') {
@@ -6096,12 +6746,7 @@ export class World {
       }
       // a held pose (mine from my own state, others' from theirs); a phone or book put away still plays out
       const own = e === me;
-      const pn: PoseNow | null = this.poseTracker.see(
-        e,
-        own ? this.pose.value : ((e as { pose?: '' | Pose }).pose ?? ''),
-        now,
-        !e.moving,
-      );
+      const pn: PoseNow | null = this.poseTracker.see(e, own ? this.pose.value : displayPose(e as Ent), now, !e.moving);
       if (!e.sit && pn?.pose !== 'sleep') {
         g.fillStyle = 'rgba(0,0,0,.22)';
         g.fillRect(x - 5, y - 1, 10, 2);
@@ -6111,16 +6756,52 @@ export class World {
         drawInHammock(g, A.sprite(it.pid!, 'down', 0, false), now);
         continue;
       }
-      const power = house.house.value?.fight?.off ? undefined : e === me ? house.fightMe.value : (e as Ent).fight;
+      const power = house.house.value?.fight?.off
+        ? undefined
+        : house.shownFight(e === me ? house.sid.peek() : (e as Ent).sid);
+      // the three safe seconds after getting up: the person blinks (not under reduced motion)
+      g.globalAlpha = power && power.safeUntil > Date.now() && !reducedMotion() && Math.floor(now / 140) % 2 ? 0.45 : 1;
       if (power && power.downUntil > Date.now()) {
         drawDown(g, A.sprite(it.pid!, 'down', 0, false), x, y, now);
         continue;
       }
       // the red flash is over before a pose or a seat matters: the plain sprite, washed red
       if (flashing(jolt, now)) {
-        const hurt = redden(A.spriteAnim(it.pid!, e.dir, e.moving, e.walk, e.sit, now, false), this.tinted);
-        g.drawImage(hurt, x - 9, y - (hurt.height - (e.sit ? 6 : 2)));
+        // the pack's own hurt frames (they flash red and white by themselves); the washed picture when the sheet is not in yet
+        const hf = jolt && !e.sit ? hurtFrame(e.dir, now - jolt.at, JOLT_MS) : null;
+        const hs = hf ? fightSprite(it.pid!, hf.row, hf.col) : null;
+        if (hs) g.drawImage(hs.c, x + hs.ox, y + hs.oy);
+        else {
+          const hurt = redden(A.spriteAnim(it.pid!, e.dir, e.moving, e.walk, e.sit, now, false), this.tinted);
+          g.drawImage(hurt, x - 9, y - (hurt.height - (e.sit ? 6 : 2)));
+        }
+        if (power) this.drawFightExtras(g, e, own, x, y, sid, jolt, now, !!hs, it.pid);
         continue;
+      }
+      // a fight move of the sheet (a swing, a gun held): drawn in place of the plain picture
+      if (power && !e.sit && !pn && A.lzReady(it.pid!)) {
+        const held = this.fightHeld(e, own, sid, now);
+        const ff = fightPoseFrame({
+          item: held,
+          dir: e.dir,
+          moving: e.moving,
+          now,
+          swing: this.swings.get(sid),
+          heldAt: this.heldAt.get(sid)?.at ?? 0,
+          pickAt: own ? this.pickAt : 0,
+        });
+        // the swim shorts (outfit 31) have no pictures in the phone row: they would vanish while drinking
+        const noDrink = ff?.row === 6 && A.lzKey(it.pid!).includes('Outfit_31');
+        const bimg = ff?.bottle && !noDrink ? itemImage('potion') : null;
+        const fs =
+          ff && !noDrink && (!ff.bottle || bimg)
+            ? fightSprite(it.pid!, ff.row, ff.col, ff.eff, ff.bottle && bimg ? { img: bimg, ...ff.bottle } : undefined)
+            : null;
+        if (fs) {
+          g.drawImage(fs.c, x + fs.ox, y + fs.oy);
+          this.drawFightExtras(g, e, own, x, y, sid, jolt, now, true, it.pid);
+          continue;
+        }
       }
       const bed = e.sit ? this.beds.find((b) => Math.abs(x - b.x) <= 2 && Math.abs(y - b.y) <= 2) : undefined;
       const soft = !bed && this.softSeatUnder(e);
@@ -6138,6 +6819,7 @@ export class World {
             walk: e.walk,
             now: pn,
             carry: own ? (car?.d.id ?? '') : ((e as { carry?: string }).carry ?? ''),
+            hold: own ? this.holding.value : ((e as { hold?: string }).hold ?? ''),
             ...(car && car.phase !== 'hold' ? { anim: { kind: car.phase, t: now - car.t0 } } : {}),
             ...(bed
               ? {
@@ -6159,7 +6841,26 @@ export class World {
       // feet sit 2 rows above the bottom standing (6 when sitting); new-style sprites are taller on top
       const spr = A.spriteAnim(it.pid!, e.dir, e.moving, e.walk, e.sit, now, soft);
       g.drawImage(spr, x - 9, y - (spr.height - (e.sit ? 6 : 2)));
+      if (power && !e.sit) this.drawFightExtras(g, e, own, x, y, sid, jolt, now, false, it.pid);
+      if (pn?.pose === 'fish' && e.sit) drawSeatedRod(g, x, y, e.dir, now);
     }
+    // what people hold in a hand (test hook: who holds what)
+    if (this.usable) {
+      const holders: { x: number; y: number; dir: string; held: string; pose?: string }[] = [];
+      for (const it of list) {
+        const e = it.e;
+        const held = e ? (e === this.self ? this.holding.value : ((e as { hold?: string }).hold ?? '')) : '';
+        if (e && held) {
+          const pose = e === this.self ? this.pose.value : displayPose(e as Ent);
+          holders.push({ x: e.x, y: e.y, dir: e.dir, held, pose });
+        }
+      }
+      this.hook('holds', this.usable.drawHolds(g, holders));
+    }
+    for (const draw of this.heldDraws) draw();
+    this.heldDraws.length = 0;
+    g.globalAlpha = 1;
+    this.drawDizzy(g, now);
     // the wall above a doorway goes back over anyone standing in it
     if (!this.level && this.doors.length)
       this.doorArt.drawOverlay(g, this.doors, this.plots, [me, ...house.ents.values()]);
@@ -6500,7 +7201,7 @@ export class World {
         label: this.c.label(),
         dnd: dndOn(),
         grp: grpOf(house.sid.value),
-        power: fights ? house.fightMe.value : null,
+        power: fights ? (house.shownFight(house.sid.value) ?? null) : null,
       });
     for (const e of house.ents.values()) {
       if (!this.visiblePeer(e.zone) || riding.has(e.sid)) continue;
@@ -6519,7 +7220,7 @@ export class World {
         label: e.label ?? '',
         dnd: dndActive(e.dnd, Date.now()) > 0,
         grp: grpOf(e.sid),
-        power: fights ? e.fight : null,
+        power: fights ? (house.shownFight(e.sid) ?? null) : null,
       });
     }
     this.drawCarTags(g, d, S, ox, oy);
@@ -6668,8 +7369,12 @@ export class World {
       if (p.power) {
         const now = Date.now();
         const hp = powerNow(p.power, now);
-        head = drawPower(g, hp, cx, head - 2 * d, d);
-        bars.push(`${p.you ? 'me' : p.key}:${hp},${p.power.downUntil > now ? 'down' : 'up'}`);
+        // up only while power is not full, someone is down or safe, or a blow was just given or taken
+        const hotAt = this.hot.get(p.you ? this.c.house.sid.peek() : Number(p.key)) ?? 0;
+        if (hp < FIGHT_HP || p.power.downUntil > now || p.power.safeUntil > now || now - hotAt < BAR_HOT_MS) {
+          head = drawPower(g, hp, cx, head - 2 * d, d);
+          bars.push(`${p.you ? 'me' : p.key}:${hp},${p.power.downUntil > now ? 'down' : 'up'}`);
+        }
       }
       {
         const badges: { text: string; bg: string; ink: string; edge?: string }[] = [];

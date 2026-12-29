@@ -75,7 +75,7 @@ import { DecorUndoBar, MoveBar } from './DecorBars';
 import { DeskInbox, DeskNote } from './DeskNote';
 import { DeskCard, DeskEditPanel, DeskToolbar } from './Desks';
 import { DndBar } from './Dnd';
-import { FightButton } from './Fight';
+import { FightButton, FightSlots, ShopWindow } from './Fight';
 import { FxBadge } from './FxBadge';
 import { GameInviteLayer } from './GameInvite';
 import { GamesModal } from './Games';
@@ -306,8 +306,12 @@ const UNDER_SPOTS = new Set(['pok', 'dummy', 'checkers', 'tv', 'hammock', 'kitch
 /** The places the room list of the side panel shows for the first house's map (a v2 house has no built-in meeting room). */
 const PANEL_ROOMS = ['meet', 'whisper', 'under', 'yard'];
 /** The ones this house's map has: a v2 house has no built-in meeting room and no hammock. */
-const roomsOfMap = () => ROOMS.filter((z) => (z !== 'meet' || A.MAP.meet) && (z !== 'hammock' || A.MAP.hammock));
-const panelRoomsOfMap = () => PANEL_ROOMS.filter((z) => z !== 'meet' || A.MAP.meet);
+const roomsOfMap = () =>
+  ROOMS.filter(
+    (z) => (z !== 'meet' || A.MAP.meet) && (z !== 'hammock' || A.MAP.hammock) && (A.MAP.base || z === 'yard'),
+  );
+// (a v3 house has no first house: its places are only the rooms it built, and what is between them)
+const panelRoomsOfMap = () => PANEL_ROOMS.filter((z) => (z !== 'meet' || A.MAP.meet) && (A.MAP.base || z === 'yard'));
 const roomOf = (zone: string) => (UNDER_SPOTS.has(zone) ? 'under' : zone);
 /** The corner a person stands in, when the panel lists them under ใต้ถุน (the TV corner, the kitchen, the stairs). */
 const spotOf = (zone: string) =>
@@ -318,7 +322,9 @@ const roomName = (zone: string) =>
   isLevel(zone)
     ? FLOOR_NAMES[zone]
     : zone === 'yard'
-      ? A.YARD.name
+      ? A.MAP.base
+        ? A.YARD.name
+        : 'ทางเดิน'
       : zone === 'under'
         ? A.UNDER.name
         : ([...A.ZONES, ...A.GAME_AREAS].find((z) => z.id === zone)?.name ??
@@ -2430,10 +2436,12 @@ function HouseShell({ view }: { view: HouseView }) {
       // while decorating, E picks up and puts down pieces (the world handles it): it does not open the spot here
       if (e.code === 'KeyE' && !worldRef.current?.decorating) {
         const w = worldRef.current;
+        if (e.repeat) return;
         if (w?.isMeetZone(w.zone.value.id) && w.nearSpot.value === 'meetboard') boardOpen.value = true;
-        // in a car E gets out; beside one it gets in, where the spot I stand on has nothing of its own
-        else if (w?.car.value && (w.car.value.inside || !w.zone.value.act) && !e.repeat) w.carKey();
-        else act(w?.zone.value.act ?? null);
+        else if (w?.car.value?.inside) w.carKey();
+        else if (w?.nearShop.value) w.openShop('stall');
+        else if (w?.car.value && !w.zone.value.act) w.carKey();
+        else if (!w?.useNearby()) act(w?.zone.value.act ?? null);
       }
       if (e.code === 'Enter') {
         chatOpen.value = true;
@@ -2529,6 +2537,14 @@ function HouseShell({ view }: { view: HouseView }) {
   };
 
   const prompt = zone.act ? A.PROMPTS[zone.act] : null;
+  const carAction = !!world?.car.value && (world.car.value.inside || (!zone.act && !world.nearShop.value));
+  const itemAction =
+    world &&
+    !carAction &&
+    !world.nearShop.value &&
+    !decorOpen &&
+    !buildOpen &&
+    (world.holding.value ? (world.holding.value === 'coffee' ? 'ดื่มกาแฟ' : 'กินของว่าง') : world.nearUse.value?.label);
   const promptText =
     zone.act === 'whisper'
       ? locked.value
@@ -2964,7 +2980,7 @@ function HouseShell({ view }: { view: HouseView }) {
             media={media}
             mesh={mesh}
             rooms={[...sharedZones, ...privZones]
-              .filter((id) => id !== 'yard' || !A.MAP.fused || zone.id === 'yard')
+              .filter((id) => id !== 'yard' || !(A.MAP.fused || !A.MAP.base) || zone.id === 'yard')
               .map((id) => {
                 const room = layoutNow.rooms.find((r) => roomZone(r.id) === id);
                 const meeting = id === MEET_ZONE || !!room?.meet;
@@ -2975,7 +2991,7 @@ function HouseShell({ view }: { view: HouseView }) {
                     room?.priv && room.owner
                       ? plateText(room)
                       : id === 'yard' && layoutNow.corridors.length
-                        ? A.MAP.fused
+                        ? A.MAP.fused || !A.MAP.base
                           ? 'ทางเดิน'
                           : 'ทางเดินและลานหน้าบ้าน'
                         : roomName(id),
@@ -3026,6 +3042,8 @@ function HouseShell({ view }: { view: HouseView }) {
             </button>
             <Joystick world={world} />
             {display === 'map' && !decorOpen && !buildOpen && <FightButton world={world} />}
+            {display === 'map' && !decorOpen && !buildOpen && <FightSlots world={world} house={house} />}
+            <ShopWindow world={world} house={house} />
             {display === 'map' && world?.looking.value && !decorOpen && !buildOpen && world.deskEdit.value == null && (
               <button type="button" class="lookback px" onClick={() => world.endLook()}>
                 <Icon name="pin" />
@@ -3096,7 +3114,13 @@ function HouseShell({ view }: { view: HouseView }) {
                 >
                   <Icon name={mode.value === 'night' ? 'sun' : 'moon'} />
                 </button>
-                <button type="button" class="icon-btn" aria-label="กลับไปที่ตัวเอง" onClick={() => world?.recenter()}>
+                <button
+                  type="button"
+                  class="icon-btn"
+                  aria-label="กลับมาที่ตัวฉัน"
+                  title="กลับมาที่ตัวฉัน"
+                  onClick={() => world?.recenter()}
+                >
                   <Icon name="target" />
                 </button>
                 <button type="button" class="icon-btn" aria-label="ซูมออก" onClick={() => world?.zoom(-0.5)}>
@@ -3167,7 +3191,16 @@ function HouseShell({ view }: { view: HouseView }) {
         )}
         {!simple && (
           <>
-            {prompt && !table.value && !inMeeting && (
+            {world && itemAction && !table.value && !inMeeting && (
+              <div class="prompt px">
+                <kbd>E</kbd>
+                <span>ของที่ใช้ได้ตรงนี้</span>
+                <button type="button" class="btn sm primary" onClick={() => world.useNearby()}>
+                  {itemAction}
+                </button>
+              </div>
+            )}
+            {prompt && !carAction && !itemAction && !world?.nearShop.value && !table.value && !inMeeting && (
               <div class="prompt px">
                 <kbd>E</kbd>
                 <span>{zone.act === 'knock' && whisperLocker ? 'ห้องกระซิบล็อกอยู่ · เคาะเรียกคนข้างใน' : prompt[0]}</span>
@@ -3176,7 +3209,7 @@ function HouseShell({ view }: { view: HouseView }) {
                 </button>
               </div>
             )}
-            {world && !table.value && !inMeeting && (world.car.value?.inside || !prompt) && (
+            {world && carAction && !table.value && !inMeeting && (
               <CarHud world={world} keys={!matchMedia('(pointer: coarse)').matches} />
             )}
             {inMeeting && meetMode.value === 'room' && !boardOpen.value && world?.nearSpot.value === 'meetboard' && (

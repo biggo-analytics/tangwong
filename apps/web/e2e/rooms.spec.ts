@@ -29,6 +29,10 @@ async function dragTiles(page: Page, cv: Locator, a: [number, number], b: [numbe
   await page.mouse.move(q.x, q.y, { steps: 4 });
   await page.mouse.up();
 }
+/** Paint a block of land with the one-tile brush: one drag along every row (each drag keeps what was painted before). */
+async function paintLand(page: Page, cv: Locator, a: [number, number], b: [number, number]) {
+  for (let y = a[1]; y <= b[1]; y++) await dragTiles(page, cv, [a[0], y], [b[0], y]);
+}
 /** Parse "tool:x,y,w,h:ok|reason:pinned". */
 const parseGhost = (s: string) => {
   const [tool, rect, status, pinned] = s.split(':') as [string, string, string, string];
@@ -71,31 +75,40 @@ test('room builder: land on the left and top, a room, a corridor with a door, fu
     );
   };
   await panel.getByRole('button', { name: 'เพิ่มที่ดิน' }).click();
-  await dragTiles(a, cv, [-16, 7], [-1, 22]);
+  await paintLand(a, cv, [-16, 7], [-1, 22]);
   await expect(cv).toHaveAttribute('data-ghost', 'land:-16,7,16,16:ok:1');
-  await expect(panel.getByRole('status')).toContainText('16 × 16 ช่อง · เหลือ 7936 ช่อง');
+  await expect(panel.getByRole('status')).toContainText('ทา 256 ช่อง · เหลือ 7936 ช่อง');
   const plot = parseGhost((await cv.getAttribute('data-ghost'))!);
   await panel.getByRole('button', { name: 'ยืนยัน', exact: true }).click();
-  await expect(cv).toHaveAttribute('data-land', '1');
-  await expect(cvB).toHaveAttribute('data-land', '1');
+  await expect(cv).toHaveAttribute('data-land', /^[1-9]/);
+  await expect(cvB).toHaveAttribute('data-land', /^[1-9]/);
   await expect(cv).toHaveAttribute('data-bounds', /^-256,0,/);
   await stillBuilding('เพิ่มที่ดิน');
-  // an odd size above the house (negative y): 13 × 3
-  await dragTiles(a, cv, [2, -3], [14, -1]);
+  // an odd shape above the house (negative y): 13 × 3
+  await paintLand(a, cv, [2, -3], [14, -1]);
   await expect(cv).toHaveAttribute('data-ghost', 'land:2,-3,13,3:ok:1');
   await panel.getByRole('button', { name: 'ยืนยัน', exact: true }).click();
-  await expect(cv).toHaveAttribute('data-land', '2');
+  await expect(cv).toHaveAttribute('data-land', /^[2-9]/);
   await expect(cvB).toHaveAttribute('data-bounds', /^-256,-48,/);
   await stillBuilding('เพิ่มที่ดิน');
-  // too small and not touching land are red, with the reason
-  await dragTiles(a, cv, [4, 30], [4, 31]);
-  await expect(cv).toHaveAttribute('data-ghost', /^land:4,30,1,2:too_small:1$/);
-  await dragTiles(a, cv, [4, 31], [10, 36]);
-  await expect(cv).toHaveAttribute('data-ghost', /^land:4,31,7,6:not_connected:1$/);
-  // a tap makes the default 8 × 8, snapped to the house's edge
-  const tap = await tilePt(cv, 4, 31);
-  await a.mouse.click(tap.x, tap.y);
-  await expect(cv).toHaveAttribute('data-ghost', /^land:-?\d+,28,8,8:ok:1$/);
+  // a stroke that touches no land is red, with the reason, and the erase mode takes tiles of empty land away
+  await dragTiles(a, cv, [4, 31], [10, 31]);
+  await expect(cv).toHaveAttribute('data-ghost', /^land:4,31,7,1:not_connected:1$/);
+  await panel.getByRole('button', { name: 'ยกเลิก' }).click();
+  await expect(cv).toHaveAttribute('data-ghost', '');
+
+  // erase mode: one column off the end of the plot goes, nothing else; the three-tile brush paints a 3 × 3 block in one tap
+  await panel.getByRole('button', { name: 'ลบที่ดิน', exact: true }).click();
+  await dragTiles(a, cv, [14, -3], [14, -1]);
+  await expect(cv).toHaveAttribute('data-ghost', 'land-:14,-3,1,3:ok:1');
+  await panel.getByRole('button', { name: 'ยืนยัน', exact: true }).click();
+  await expect(cv).toHaveAttribute('data-ghost', '');
+  await panel.getByRole('button', { name: 'ทาที่ดิน', exact: true }).click();
+  await panel.getByRole('button', { name: 'แปรง 3 ช่อง', exact: true }).click();
+  const brushAt = await tilePt(cv, 15, -2);
+  await a.mouse.click(brushAt.x, brushAt.y);
+  await expect(cv).toHaveAttribute('data-ghost', 'land:14,-3,3,3:ok:1');
+  await expect(panel.getByRole('status')).toContainText('ทา 9 ช่อง');
   await panel.getByRole('button', { name: 'ยกเลิก' }).click();
   await expect(cv).toHaveAttribute('data-ghost', '');
 
@@ -212,10 +225,10 @@ test('doors open on the first try wherever a corridor meets a wall; the ปร�
   await panTo(a, cv, -18, 14);
 
   await panel.getByRole('button', { name: 'เพิ่มที่ดิน', exact: true }).click();
-  await dragTiles(a, cv, [-18, 7], [-1, 27]);
+  await paintLand(a, cv, [-18, 7], [-1, 27]);
   await expect(cv).toHaveAttribute('data-ghost', 'land:-18,7,18,21:ok:1');
   await ok().click();
-  await expect(cv).toHaveAttribute('data-land', '1');
+  await expect(cv).toHaveAttribute('data-land', /^[1-9]/);
 
   // two rooms side by side, 4 tiles apart
   await panel.getByRole('button', { name: 'สร้างห้อง', exact: true }).click();
@@ -301,15 +314,15 @@ test('phase 2: resize a room, move it with its furniture, delete an empty plot b
 
   // land: one big plot with the room on it, and a small empty one beside it
   await tool('เพิ่มที่ดิน').click();
-  await dragTiles(a, cv, [-18, 7], [-1, 27]);
+  await paintLand(a, cv, [-18, 7], [-1, 27]);
   await expect(cv).toHaveAttribute('data-ghost', 'land:-18,7,18,21:ok:1');
   await ok().click();
-  await expect(cv).toHaveAttribute('data-land', '1');
+  await expect(cv).toHaveAttribute('data-land', /^[1-9]/);
   await panTo(a, cv, -26, 14);
-  await dragTiles(a, cv, [-26, 10], [-19, 17]);
+  await paintLand(a, cv, [-26, 10], [-19, 17]);
   await expect(cv).toHaveAttribute('data-ghost', 'land:-26,10,8,8:ok:1');
   await ok().click();
-  await expect(cv).toHaveAttribute('data-land', '2');
+  await expect(cv).toHaveAttribute('data-land', /^[2-9]/);
   await tool('สร้างห้อง').click();
   await dragTiles(a, cv, [-18, 8], [-9, 15]);
   await expect(cv).toHaveAttribute('data-ghost', 'room:-18,8,10,8:ok:1');
@@ -417,7 +430,7 @@ test('interior walls: an L-shaped partition inside a room, solid for walking, a 
 
   // land, a 14 × 12 room (floor x -17..-6, y 10..18) and a corridor in from the house
   await tool('เพิ่มที่ดิน').click();
-  await dragTiles(a, cv, [-18, 7], [-1, 27]);
+  await paintLand(a, cv, [-18, 7], [-1, 27]);
   await ok().click();
   await expect(cv).toHaveAttribute('data-land', '1');
   await tool('สร้างห้อง').click();

@@ -198,7 +198,22 @@ describe('api calls', () => {
     [() => api.links(), 'GET', '/api/me/links', undefined, { links: [{ id: 'l1' }] }, [{ id: 'l1' }]],
     [() => api.unlink('l1'), 'POST', '/api/me/links/l1/delete', {}, { ok: true, left: 1 }, { ok: true, left: 1 }],
     [() => api.about(), 'GET', '/api/about', undefined, { app: 'x', contact: null }, { app: 'x', contact: null }],
-    [() => api.createHouse('บ้าน'), 'POST', '/api/houses', { name: 'บ้าน' }, { house: { id: 'h' } }, { id: 'h' }],
+    [
+      () => api.createHouse('บ้าน'),
+      'POST',
+      '/api/houses',
+      { name: 'บ้าน', starter: 'compact-c' },
+      { house: { id: 'h' } },
+      { id: 'h' },
+    ],
+    [
+      () => api.createHouse('บ้าน', 'office-wing'),
+      'POST',
+      '/api/houses',
+      { name: 'บ้าน', starter: 'office-wing' },
+      { house: { id: 'h' } },
+      { id: 'h' },
+    ],
     [
       () => api.setHouseTheme('h', 'coast'),
       'PATCH',

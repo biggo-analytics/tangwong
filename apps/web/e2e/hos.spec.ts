@@ -10,6 +10,7 @@ test('the owner opens a ฮอส table, makes a move and the bot replies', asyn
   await p.goto('/');
   await onboard(p, 'ต้น');
   await p.getByLabel('ชื่อบ้าน').fill('บ้านหมากฮอส');
+  await p.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
 
@@ -68,6 +69,7 @@ test('the OX spot offers a choice of games and opens a ฮอส table', async (
   await p.goto('/');
   await onboard(p, 'ต้น');
   await p.getByLabel('ชื่อบ้าน').fill('บ้านเลือกเกม');
+  await p.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(p.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   await gamesTab(p);

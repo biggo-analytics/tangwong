@@ -64,6 +64,7 @@ const STROKE={
  link:'<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
  pin:'<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
  lock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+ shop:'<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9a2.7 2.7 0 005.3 0 2.7 2.7 0 005.4 0A2.7 2.7 0 0020 9"/><path d="M5.5 12v8h13v-8"/><path d="M10 20v-4h4v4"/>',
  shield:'<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
  speaker:'<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>',
  list:'<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
@@ -377,7 +378,7 @@ let WW=944,WH=448,FX1=624,FY1=352;
 /** The current map's own numbers and lists (one of MAPS, set by useMap). */
 let M=null;
 /** What the UI and the engine ask about the current map (see MAPS for the values). */
-const MAP={ver:'',fused:false,meet:true,hammock:true,gap:null,under:[380,190,80,60],spawn:{x:344,y:386},whisperDoor:[528,300,6,22],meetDoor:[732,224,4,44]};
+const MAP={ver:'',fused:false,base:true,meet:true,hammock:true,gap:null,under:[380,190,80,60],spawn:{x:344,y:386},whisperDoor:[528,300,6,22],meetDoor:[732,224,4,44]};
 /** Lawn in the LimeZu manner: flat green, loose groups of small "v" tufts, and oval clumps of upright blades. */
 // LimeZu-like lawn: flat base, tall dark grass patches with blade-tip edges and upright blades, yellow-green sprigs at their edges
 export let finish=FINISHES.classic;
@@ -501,6 +502,8 @@ function houseShell(g){
 function buildStatic(){
   const NEW=houseReady(),F=M.fused;
   const c=mk(WW,WH),g=c.getContext('2d'),R=rectFn(g),rnd=mulberry32(11);
+  // (map v3 has no first house: the picture stays blank)
+  if(M.base===false)return c;
   // (a fused building has no lawn, path or shadow round it: outside its walls is the plain ground the engine paints)
   if(!F){
   lawn(g,rnd,0,0,WW,WH);
@@ -720,6 +723,12 @@ const MAPS={
    labels:v.labels.filter(l=>l[2]!=='บันไดขึ้นบ้าน'&&l[2]!==yardLabel[2]).map(l=>l[2]==='บอร์ดใต้ถุน'?[l[0],84,l[2]]:l),
    prompts:Object.fromEntries(Object.entries(v.prompts).filter(([k])=>k!=='stairs'))};
 }
+/* Map v3 (a new house, ADR 0048): there is no first house at all, so nothing of the base is here: no floor, walls, TV corner, whisper room,
+   board, kitchen, stairs, lawn, fence or trees, no zones and no solids. The static picture is a blank 16 px square (the plan's land and
+   rooms are drawn by the engine, as for every plot). FX1 = FX0 makes the floor rectangle empty, so only a room's own floor takes furniture. */
+MAPS.v3={ww:16,wh:16,fx1:FX0,fy1:FY0,gap:null,meet:false,hammock:false,base:false,pillars:[],tvx:0,dirtX:0,fo:0,boardX:0,stairsX:0,
+ whisper:[0,0],spawn:{x:0,y:0},whisperDoor:[-100000,-100000,1,1],meetDoor:null,under:null,trees:[],solids:[],solidsAfter:[],zones:[],
+ gameAreas:[],labels:[],bulbs:[],lights:[],prompts:{},seats:[],spots:[]};
 const UNDER={id:'under',name:'ใต้ถุน',act:null},YARD={id:'yard',name:'ลานหน้าบ้าน',act:null};
 // the lists everyone reads: filled (in place) from the current map by useMap
 const SOLIDS=[],ZONES=[],GAME_AREAS=[],LABELS=[],BULBS=[],LIGHTS=[],PROMPTS={};
@@ -728,9 +737,9 @@ const fillList=(list,items)=>{list.length=0;list.push(...items)};
 function fillProps(){
   PROPS.length=0;
   for(const [tx,ty] of M.pillars)dualProp(ty*16+16,drawLz(HI.pillar,tx*16+2,ty*16+16),oldProp(PILLAR,tx*16,ty*16+16));
-  dualProp(86,lzTv,makeOldTv());
+  if(M.base!==false)dualProp(86,lzTv,makeOldTv());
   if(M.meet)PROPS.push(...MEET_PROPS);
-  if(!M.fused)dualProp(244,drawLz(HI.stairs,M.stairsX,244),oldProp(STAIRS,M.stairsX-1,244));
+  if(!M.fused&&M.base!==false)dualProp(244,drawLz(HI.stairs,M.stairsX,244),oldProp(STAIRS,M.stairsX-1,244));
   for(const [k,cx,base] of M.trees){
     const im=treeOf(k);
     PROPS.push({y:base,draw(g){if(im.complete&&im.naturalWidth)g.drawImage(im,cx-(im.naturalWidth>>1),base-im.naturalHeight+1)}});
@@ -749,7 +758,7 @@ function useMap(ver,fuse){
   if(MAP.ver===v&&MAP.fused===fused)return;
   M=fused?MAPS.v2f:MAPS[v];
   WW=M.ww;WH=M.wh;FX1=M.fx1;FY1=M.fy1;TVX=M.tvx;
-  Object.assign(MAP,{ver:v,fused,meet:M.meet,hammock:M.hammock,gap:M.gap,under:M.under,spawn:M.spawn,whisperDoor:M.whisperDoor,meetDoor:M.meetDoor});
+  Object.assign(MAP,{ver:v,fused,base:M.base!==false,meet:M.meet,hammock:M.hammock,gap:M.gap,under:M.under,spawn:M.spawn,whisperDoor:M.whisperDoor,meetDoor:M.meetDoor});
   fillList(SOLIDS,[...M.solids,...M.trees.map(([,cx,base])=>[cx-6,base-4,12,4]),...M.pillars.map(([tx,ty])=>[tx*16+1,ty*16+10,14,6]),...M.solidsAfter]);
   fillList(ZONES,M.zones);fillList(GAME_AREAS,M.gameAreas);fillList(LABELS,M.labels);fillList(BULBS,M.bulbs);fillList(LIGHTS,M.lights);
   fillList(MEET_SEATS,M.seats);fillList(SPOTS,M.spots);
@@ -836,7 +845,9 @@ const SFX=(()=>{let ac=null,lim=null,buses={},on=true,ringT,ringE,ringEl=null,ri
     tap(delay=0){noise(.04,{hp:150,lp:900,gain:.8,delay});tone(120,.07,{type:'sine',slide:-30,gain:.18,delay})},
     win(){[523,659,784,1047].forEach((f,i)=>tone(f,.14,{delay:i*.08,gain:.1}))},lose(){tone(330,.18,{slide:-120,gain:.08});tone(247,.25,{slide:-80,gain:.08,delay:.16})},
     whoosh(){noise(.22,{hp:400,lp:2500,gain:.16})},splat(){noise(.16,{hp:80,lp:900,gain:.5});tone(200,.14,{type:'sine',slide:-140,gain:.18})},
-    bonk(){noise(.07,{hp:200,lp:1600,gain:.6});tone(160,.1,{slide:-70,gain:.14})},pop(){tone(700,.08,{type:'sine',slide:500,gain:.12})},ting(){tone(1320,.12,{type:'sine',gain:.05,kind:'strong'});tone(1760,.08,{type:'sine',gain:.025,delay:.02,kind:'strong'})},knock(){noise(.035,{hp:300,lp:1800,gain:.55});tone(190,.05,{type:'sine',gain:.16})},ring(maxMs=12000,bus='ring',quietAfter=0){SFX.stopRing();ringBus=bus==='invite'?'invite':'ring';const burst=()=>{/* a context that is not running (no touch yet, or the tab was in the background) would hold the notes back and play them all at once later: ring from a file meanwhile, and try again at the next burst */const a=ctx();if(!a||a.state!=='running'){ringFile();return}ringFileStop();play(pickOf[ringBus],ringBus)};burst();document.body.dataset.ringing='1';ringT=setInterval(burst,1800);ringE=maxMs?setTimeout(()=>SFX.stopRing(),maxMs):undefined;if(quietAfter)ringQ=setTimeout(()=>{duck=.3;level()},quietAfter)},stopRing(only){if(only&&only!==ringBus)return;clearInterval(ringT);clearTimeout(ringE);clearTimeout(ringQ);ringT=ringE=ringQ=undefined;if(duck!==1){duck=1;level()}ringFileStop();delete document.body.dataset.ringing},get ringing(){return ringT!==undefined},chatPop(){play(pickOf.house,'house')},chatChime(){play(pickOf.alert,'alert')},chime(){tone(659,.14,{type:'sine',gain:.13,bus:'alert'});tone(880,.14,{type:'sine',gain:.13,bus:'alert',delay:.13});tone(1175,.3,{type:'sine',gain:.1,bus:'alert',delay:.26})}}})();
+    bonk(){noise(.07,{hp:200,lp:1600,gain:.6});tone(160,.1,{slide:-70,gain:.14})},
+    /* fight mode: a blow landing. soft = fists and pillows, hard = bats, pans and blades, zap = shots, guard = a blow stopped */
+    hit(kind){if(kind==='hard'){noise(.06,{hp:300,lp:2600,gain:.7});tone(130,.12,{slide:-60,gain:.2})}else if(kind==='zap'){noise(.05,{hp:1500,lp:5000,gain:.35});tone(620,.09,{type:'square',slide:-420,gain:.07})}else if(kind==='guard'){noise(.04,{hp:900,lp:2400,gain:.3});tone(300,.06,{type:'triangle',gain:.1})}else{noise(.05,{hp:150,lp:900,gain:.55});tone(190,.08,{type:'sine',slide:-80,gain:.16})}},pop(){tone(700,.08,{type:'sine',slide:500,gain:.12})},ting(){tone(1320,.12,{type:'sine',gain:.05,kind:'strong'});tone(1760,.08,{type:'sine',gain:.025,delay:.02,kind:'strong'})},knock(){noise(.035,{hp:300,lp:1800,gain:.55});tone(190,.05,{type:'sine',gain:.16})},ring(maxMs=12000,bus='ring',quietAfter=0){SFX.stopRing();ringBus=bus==='invite'?'invite':'ring';const burst=()=>{/* a context that is not running (no touch yet, or the tab was in the background) would hold the notes back and play them all at once later: ring from a file meanwhile, and try again at the next burst */const a=ctx();if(!a||a.state!=='running'){ringFile();return}ringFileStop();play(pickOf[ringBus],ringBus)};burst();document.body.dataset.ringing='1';ringT=setInterval(burst,1800);ringE=maxMs?setTimeout(()=>SFX.stopRing(),maxMs):undefined;if(quietAfter)ringQ=setTimeout(()=>{duck=.3;level()},quietAfter)},stopRing(only){if(only&&only!==ringBus)return;clearInterval(ringT);clearTimeout(ringE);clearTimeout(ringQ);ringT=ringE=ringQ=undefined;if(duck!==1){duck=1;level()}ringFileStop();delete document.body.dataset.ringing},get ringing(){return ringT!==undefined},chatPop(){play(pickOf.house,'house')},chatChime(){play(pickOf.alert,'alert')},chime(){tone(659,.14,{type:'sine',gain:.13,bus:'alert'});tone(880,.14,{type:'sine',gain:.13,bus:'alert',delay:.13});tone(1175,.3,{type:'sine',gain:.1,bus:'alert',delay:.26})}}})();
 const Radio=(()=>{const N={A4:440,C5:523.25,D5:587.33,E5:659.25,G5:783.99,A5:880,C3:130.81,D3:146.83,E3:164.81,G2:98,G3:196,A2:110};
   const mel=['E5','G5','A5','G5','E5','D5','C5','D5','E5',0,'G5','E5','D5','C5','A4',0,'C5','D5','E5','G5','A5','G5','E5','D5','E5','G5','E5','D5','C5',0,'C5',0];
   const bass=['C3','G3','A2','E3','C3','G3','G2','D3'];let timer=null,i=0;
@@ -880,6 +891,15 @@ Object.assign(STROKE,{
  'dc-craft':'<path d="M14 4l6 6-2.5 2.5-6-6zM12 9l-8.5 8.5a1.8 1.8 0 0 0 2.5 2.5L14.5 11.5"/>',
  'dc-vehicle':'<path d="M5 16.5H3.5V12l2-5h13l2 5v4.5H19M5 12h14M9 16.5h6"/><circle cx="7" cy="16.5" r="2"/><circle cx="17" cy="16.5" r="2"/>',
 'dc-pet':'<circle cx="6.5" cy="11" r="1.8"/><circle cx="10" cy="6.5" r="1.8"/><circle cx="15" cy="6.5" r="1.8"/><circle cx="18" cy="11" r="1.8"/><path d="M12.5 12c-3 0-5.5 3-5.5 5.5 0 1.8 1.5 2.5 3 2.2 1-.2 1.6-.5 2.5-.5s1.6.3 2.5.5c1.5.3 3-.4 3-2.2 0-2.5-2.5-5.5-5.5-5.5z"/>',
+'dc-city':'<path d="M4 20V9h6v11M10 20V4h6v16M16 20v-8h4v8M3 20h18M12.5 8h1M12.5 12h1"/>',
+'dc-camp':'<path d="M3 19.5L12 5l9 14.5zM12 5v14.5M9 19.5l3-5 3 5"/>',
+'dc-beach':'<path d="M12 21V9M4 9a8 8 0 0 1 16 0zM3 21h18"/>',
+'dc-grave':'<path d="M7 20V9a5 5 0 0 1 10 0v11zM12 8v6M9.5 10.5h5M4 20h16"/>',
+'dc-station':'<rect x="6" y="4" width="12" height="12" rx="3"/><path d="M6 11h12M9 20l2-4M15 20l-2-4M9.5 13.5h.01M14.5 13.5h.01"/>',
+'dc-military':'<path d="M12 3l2.5 5.5 6 .8-4.4 4.1 1.1 6-5.2-2.9-5.2 2.9 1.1-6L3.5 9.3l6-.8z"/>',
+'dc-building':'<path d="M3.5 20.5V11L12 4l8.5 7v9.5zM9.5 20.5v-6h5v6M12 9.5h.01"/>',
+'dc-garden':'<path d="M12 21v-9M12 12c-3 0-5-2-5-5 3 0 5 2 5 5zM12 12c3 0 5-2 5-5-3 0-5 2-5 5zM6 21h12"/>',
+'dc-animal':'<circle cx="6.5" cy="11" r="1.8"/><circle cx="10" cy="6.5" r="1.8"/><circle cx="15" cy="6.5" r="1.8"/><circle cx="18" cy="11" r="1.8"/><path d="M12.5 12c-3 0-5.5 3-5.5 5.5 0 1.8 1.5 2.5 3 2.2 1-.2 1.6-.5 2.5-.5s1.6.3 2.5.5c1.5.3 3-.4 3-2.2 0-2.5-2.5-5.5-5.5-5.5z"/>',
  'dc-fence':'<path d="M4 20V8l2-2 2 2v12M10 20V8l2-2 2 2v12M16 20V8l2-2 2 2v12M3 12h18M3 16h18"/>',
 });
 export {INK,STROKE,BM,svgRows,icon,SV,SUIT_SVG,mk,rectFn,grass,disc,outline,sprite2,mulberry32,PEOPLE,sprite,spriteAnim,setPersonLz,lzReady,lzKey,lzFull,lzTrim,onLz,porSrc,portrait,DOG,setPerson,shade,hashStr,

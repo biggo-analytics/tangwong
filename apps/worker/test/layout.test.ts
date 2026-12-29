@@ -1,5 +1,5 @@
 import { env, runInDurableObject } from 'cloudflare:test';
-import { LEGACY_BY, type PeerInfo, type SpaceServerMsg } from '@tangwong/protocol';
+import { LEGACY_BY, type PeerInfo, type SpaceServerMsg, STYLE_MAX } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { canHear, type SpaceDO } from '../src/space-do';
 import {
@@ -413,4 +413,79 @@ it('a house from before interior walls gets the table by migration and keeps wha
   const w = await cb.next('layout', (m) => m.did === 'wall');
   expect(w.layout.rooms).toHaveLength(1);
   expect(w.layout.walls).toHaveLength(1);
+});
+
+it('keeps a floor or wall style past the old limit of 31, and refuses one past the limit', async () => {
+  const { ca, cb } = await twoInHouse();
+  ca.send({ t: 'land.add', x: 59, y: 0, w: 30, h: 20 });
+  await cb.next('layout');
+  ca.send({ t: 'room.add', x: 60, y: 1, w: 8, h: 8, floor: 40, wall: 33 });
+  const made = await cb.next('layout', (m) => m.did === 'room');
+  expect(made.layout.rooms[0]).toMatchObject({ floor: 40, wall: 33 });
+  ca.send({ t: 'room.edit', id: 1, x: 60, y: 1, w: 8, h: 8, floor: STYLE_MAX, wall: STYLE_MAX });
+  const edited = await cb.next('layout', (m) => m.layout.rooms[0]?.floor === STYLE_MAX);
+  expect(edited.layout.rooms[0]?.wall).toBe(STYLE_MAX);
+  ca.send({ t: 'room.add', x: 70, y: 1, w: 8, h: 8, floor: STYLE_MAX + 1 });
+  expect((await ca.next('error')).code).toBe('bad_message');
+});
+
+it('paints and erases land with the brush: stored as rectangles, checked tile by tile, one change for everyone', async () => {
+  const { ca, cb } = await twoInHouse();
+  ca.send({ t: 'land.add', x: -8, y: 0, w: 8, h: 8 });
+  await cb.next('layout', (m) => m.layout.land.length === 1);
+  // paint a one-tile strip and a block that continue the first plot: they join it where they line up
+  ca.send({
+    t: 'land.paint',
+    add: [
+      [-9, 0],
+      [-9, 1],
+      [-9, 2],
+      [-10, 0],
+      [-10, 1],
+      [-10, 2],
+    ],
+  });
+  const painted = await cb.next('layout', (m) => m.did === 'land' && m.layout.land.length > 1);
+  const tiles = painted.layout.land.reduce((n, p) => n + p.w * p.h, 0);
+  expect(tiles).toBe(64 + 6);
+  // tiles that touch nothing are refused whole, and nothing was stored
+  ca.send({ t: 'land.paint', add: [[-30, 0]] });
+  expect(await reason(ca)).toBe('not_connected');
+  // erasing a tile that cuts the land in two is refused
+  ca.send({
+    t: 'land.paint',
+    del: [
+      [-4, 0],
+      [-4, 1],
+      [-4, 2],
+      [-4, 3],
+      [-4, 4],
+      [-4, 5],
+      [-4, 6],
+      [-4, 7],
+    ],
+  });
+  expect(await reason(ca)).toBe('would_split');
+  // a room on the land keeps its tiles
+  ca.send({ t: 'room.add', x: -8, y: 0, w: 8, h: 6 });
+  await cb.next('layout', (m) => m.did === 'room');
+  ca.send({ t: 'land.paint', del: [[-5, 3]] });
+  expect(await reason(ca)).toBe('plot_busy');
+  // erasing the painted tiles gives the 64 back
+  ca.send({
+    t: 'land.paint',
+    del: [
+      [-9, 0],
+      [-9, 1],
+      [-9, 2],
+      [-10, 0],
+      [-10, 1],
+      [-10, 2],
+    ],
+  });
+  const erased = await cb.next(
+    'layout',
+    (m) => m.did === 'land' && m.layout.land.reduce((n, p) => n + p.w * p.h, 0) === 64,
+  );
+  expect(erased.layout.land.length).toBe(1);
 });

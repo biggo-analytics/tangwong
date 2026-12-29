@@ -15,6 +15,7 @@ test('a missing table chunk leaves the house connected and lets the player retur
   await page.goto('/');
   await onboard(page, 'ต้น');
   await page.getByLabel('ชื่อบ้าน').fill('บ้านทดสอบโหลดเกม');
+  await page.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await page.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   expect(tableRequests).toBe(0);

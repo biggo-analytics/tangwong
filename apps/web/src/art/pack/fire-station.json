@@ -1,0 +1,29 @@
+{
+  "sheet": [1024, 229],
+  "theme": ["สถานีดับเพลิง", "Fire station"],
+  "items": [
+    ["fs-building", 0, 0, 251, 229, "s", "อาคาร", "Building", "city"],
+    ["fs-fire-big-bubble-1-vers-1", 687, 0, 26, 17, "s", "ไฟ ใหญ่ ฟอง 1 แบบ 1", "Fire Big Bubble 1 Vers 1", "city"],
+    ["fs-fire-big-bubble-1-vers-2", 715, 0, 26, 17, "s", "ไฟ ใหญ่ ฟอง 1 แบบ 2", "Fire Big Bubble 1 Vers 2", "city"],
+    ["fs-fire-big-bubble-2-vers-1", 808, 0, 14, 10, "n", "ไฟ ใหญ่ ฟอง 2 แบบ 1", "Fire Big Bubble 2 Vers 1", "city"],
+    ["fs-fire-big-bubble-2-vers-2", 824, 0, 14, 10, "n", "ไฟ ใหญ่ ฟอง 2 แบบ 2", "Fire Big Bubble 2 Vers 2", "city"],
+    ["fs-fire-big-bubble-3-vers-1", 743, 0, 26, 15, "n", "ไฟ ใหญ่ ฟอง 3 แบบ 1", "Fire Big Bubble 3 Vers 1", "city"],
+    ["fs-fire-big-bubble-3-vers-2", 771, 0, 26, 15, "n", "ไฟ ใหญ่ ฟอง 3 แบบ 2", "Fire Big Bubble 3 Vers 2", "city"],
+    ["fs-fire-hydrant", 667, 0, 18, 26, "s", "ไฟ หัวดับเพลิง", "Fire Hydrant", "city"],
+    ["fs-fire-hydrant-tube-1", 625, 0, 40, 31, "s", "ไฟ หัวดับเพลิง ท่อ 1", "Fire Hydrant Tube 1", "city"],
+    ["fs-fire-hydrant-tube-2", 583, 0, 40, 53, "s", "ไฟ หัวดับเพลิง ท่อ 2", "Fire Hydrant Tube 2", "city"],
+    ["fs-fire-small-bubble-1-vers-1", 840, 0, 8, 9, "n", "ไฟ เล็ก ฟอง 1 แบบ 1", "Fire Small Bubble 1 Vers 1", "city"],
+    ["fs-fire-small-bubble-1-vers-2", 880, 0, 5, 4, "n", "ไฟ เล็ก ฟอง 1 แบบ 2", "Fire Small Bubble 1 Vers 2", "city"],
+    ["fs-fire-small-bubble-2-vers-1", 850, 0, 6, 5, "n", "ไฟ เล็ก ฟอง 2 แบบ 1", "Fire Small Bubble 2 Vers 1", "city"],
+    ["fs-fire-small-bubble-2-vers-2", 858, 0, 6, 5, "n", "ไฟ เล็ก ฟอง 2 แบบ 2", "Fire Small Bubble 2 Vers 2", "city"],
+    ["fs-fire-small-bubble-3-vers-1", 866, 0, 5, 5, "n", "ไฟ เล็ก ฟอง 3 แบบ 1", "Fire Small Bubble 3 Vers 1", "city"],
+    ["fs-fire-small-bubble-3-vers-2", 873, 0, 5, 5, "n", "ไฟ เล็ก ฟอง 3 แบบ 2", "Fire Small Bubble 3 Vers 2", "city"],
+    ["fs-fire-truck-down", 363, 0, 53, 145, "s", "ไฟ รถบรรทุก ลง", "Fire Truck Down", "city"],
+    ["fs-fire-truck-ladder-1-down", 308, 0, 53, 153, "s", "ไฟ รถบรรทุก บันได 1 ลง", "Fire Truck Ladder 1 Down", "city"],
+    ["fs-fire-truck-ladder-1-up", 418, 0, 53, 145, "s", "ไฟ รถบรรทุก บันได 1 ขึ้น", "Fire Truck Ladder 1 Up", "city"],
+    ["fs-fire-truck-ladder-2-down", 253, 0, 53, 154, "s", "ไฟ รถบรรทุก บันได 2 ลง", "Fire Truck Ladder 2 Down", "city"],
+    ["fs-fire-truck-ladder-2-up", 473, 0, 53, 145, "s", "ไฟ รถบรรทุก บันได 2 ขึ้น", "Fire Truck Ladder 2 Up", "city"],
+    ["fs-fire-truck-up", 528, 0, 53, 145, "s", "ไฟ รถบรรทุก ขึ้น", "Fire Truck Up", "city"],
+    ["fs-tube-mouth", 799, 0, 7, 14, "n", "ท่อ ปาก", "Tube Mouth", "city"]
+  ]
+}

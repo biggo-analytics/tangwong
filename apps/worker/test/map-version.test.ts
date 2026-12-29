@@ -1,13 +1,25 @@
 import { env, runInDurableObject } from 'cloudflare:test';
 import {
+  checkPlan,
+  DEFAULT_STARTER,
+  derive,
+  EMPTY_LAYOUT,
+  HOUSE_RECT,
+  type HouseView,
   hasWing,
   LEGACY_ALL,
   LEGACY_BY,
   legacySet,
   MAP_SPAWN,
+  MAX_DECOR,
   planById,
+  planOffset,
   planRoom,
+  plotsJoined,
   type SpaceServerMsg,
+  STARTERS,
+  starterPlan,
+  TILE,
   WING_SPAWN,
 } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
@@ -45,10 +57,12 @@ async function twoIn(house: { id: string }, a: { cookie: string }, b: { cookie: 
   return { ca, cb, wa, wb };
 }
 
-it('a house made now has map v2: the view, the welcome and the layout say so, and it has the v2 furniture and every game table', async () => {
+it('an older client posting only a name still gets the v2 office wing, entrance, furniture and game tables', async () => {
   const a = await signup('เจ้าของ');
   const b = await signup('เพื่อน');
-  const house = await newHouse(a.cookie, 'บ้านใหม่', 'v2');
+  const res = await api('/api/houses', { body: { name: 'บ้านใหม่' }, cookie: a.cookie });
+  expect(res.status).toBe(201);
+  const { house } = (await res.json()) as { house: HouseView };
   expect(house.map).toBe('v2');
   expect(await kvMap(house)).toBe('v2');
   await inviteAndJoin(a.cookie, b.cookie, house.id);
@@ -70,7 +84,7 @@ it('a house made now has map v2: the view, the welcome and the layout say so, an
     ['board-makruk', 'mkr-1'],
     ['board-chess', 'chs-1'],
   ]);
-  // a new house has the office wing already placed (as if its owner had placed the plan), so people arrive at its junction
+  // the house has the office wing already placed (as if its owner had placed the plan), so people arrive at its junction
   expect(wb.peers.find((p) => p.name === 'เจ้าของ')).toMatchObject(WING_SPAWN);
   expect(WING_SPAWN).toEqual({ x: 336, y: -24 });
   expect(hasWing(wa.layout!)).toBe(true);
@@ -87,6 +101,140 @@ it('a house made now has map v2: the view, the welcome and the layout say so, an
   // the map's own spawn stays inside the entrance (a house without the wing)
   expect(MAP_SPAWN.v2.x).toBeGreaterThanOrEqual(336);
   expect(MAP_SPAWN.v2.x).toBeLessThan(384);
+});
+
+/** The three things that stood in a house before its owner chose anything: pieces, game tables, and the under-house's own land. */
+const baseOf = async (
+  house: { id: string },
+  w: { layout?: { land: { x: number; y: number; w: number; h: number }[] } },
+) => ({
+  pieces: (await furniture(house)).length,
+  tables: await tablesOf(house),
+  landInBase: (w.layout?.land ?? []).some(
+    (p) => p.x < HOUSE_RECT.v2.w && p.x + p.w > 0 && p.y < HOUSE_RECT.v2.h && p.y + p.h > 0,
+  ),
+});
+
+it('accepting the picker default explicitly creates a v3 compact plan without the under-house or its tables', async () => {
+  const a = await signup('เจ้าของ');
+  const b = await signup('เพื่อน');
+  const res = await api('/api/houses', { body: { name: 'บ้านใหม่', starter: DEFAULT_STARTER }, cookie: a.cookie });
+  expect(res.status).toBe(201);
+  const { house } = (await res.json()) as { house: HouseView };
+  expect(house.map).toBe('v3');
+  expect(await kvMap(house)).toBe('v3');
+  await inviteAndJoin(a.cookie, b.cookie, house.id);
+  const { wa: w, wb } = await twoIn(house, a, b);
+  const plan = planById('compact-c', 'v3')!;
+  expect(w.map).toBe('v3');
+  expect(w.layout?.map).toBe('v3');
+  expect(w.layout?.fuse).toBeUndefined();
+  expect(w.layout?.rooms.map((r) => [r.x, r.y, r.w, r.h])).toEqual(
+    plan.rooms.map((pr) => {
+      const q = planRoom(pr)!.rect;
+      return [q.x, q.y, q.w, q.h];
+    }),
+  );
+  expect(w.layout?.corridors).toHaveLength(plan.corridors.length);
+  expect(w.layout?.rooms.every((r) => !r.owner)).toBe(true);
+  expect(wb.peers.find((p) => p.name === 'เจ้าของ')).toMatchObject(plan.spawn!);
+  // nothing of the base: no piece of the 26 the under-house had, no game table, and the plan's land is the whole map
+  const pieces = plan.rooms.reduce((n, pr) => n + planRoom(pr)!.pieces.length, 0);
+  expect(w.decor).toHaveLength(pieces);
+  expect(w.decor?.some((d) => d.by === LEGACY_BY)).toBe(false);
+  expect(await furniture(house)).toEqual([]);
+  // (the plan's own rooms may hold a game set; the under-house's seven tables are not there)
+  expect((await tablesOf(house)) ?? []).toEqual([]);
+  expect(derive(w.layout!).bounds).toEqual({
+    x0: Math.min(...plan.land.map((r) => r.x)) * TILE,
+    y0: Math.min(...plan.land.map((r) => r.y)) * TILE,
+    x1: Math.max(...plan.land.map((r) => r.x + r.w)) * TILE,
+    y1: Math.max(...plan.land.map((r) => r.y + r.h)) * TILE,
+  });
+});
+
+it('a new house keeps its map v3 and gets none of the base back when the migrations run again', async () => {
+  const a = await signup('เจ้าของ');
+  const house = await newHouse(a.cookie, 'บ้านใหม่', 'v3');
+  expect(await kvMap(house)).toBe('v3');
+  await sqlOf(house, (sql, o) => {
+    setSchemaBefore(sql, 'mapVersion');
+    (o as unknown as { migrate(): void }).migrate();
+  });
+  expect(await kvMap(house)).toBe('v3');
+  expect(await furniture(house)).toEqual([]);
+  expect(await tablesOf(house)).toBeNull();
+});
+
+for (const id of STARTERS) {
+  it(`a house that starts with ${id}: the plan is placed whole, and people arrive on land, in front of its entrance`, async () => {
+    const a = await signup('เจ้าของ');
+    const b = await signup('เพื่อน');
+    const res = await api('/api/houses', { body: { name: 'บ้านใหม่', starter: id }, cookie: a.cookie });
+    expect(res.status).toBe(201);
+    const { house } = (await res.json()) as { house: HouseView };
+    await inviteAndJoin(a.cookie, b.cookie, house.id);
+    const { wa: w, wb } = await twoIn(house, a, b);
+    const plan = starterPlan(id);
+    expect(plan.map).toBe('v3');
+    expect(house.map).toBe('v3');
+    // the plan fits a bare house (the same check as when an owner places it) and the house has all of it
+    expect(checkPlan({ ...EMPTY_LAYOUT, map: 'v3' }, [], { t: 'room.plan', plan: id }, MAX_DECOR)).toEqual({
+      ok: true,
+    });
+    expect(w.layout?.rooms.map((r) => [r.x, r.y, r.w, r.h])).toEqual(
+      plan.rooms.map((pr) => {
+        const q = planRoom(pr)!.rect;
+        return [q.x, q.y, q.w, q.h];
+      }),
+    );
+    expect(w.layout?.corridors).toHaveLength(plan.corridors.length);
+    expect(w.layout?.fuse).toBeUndefined();
+    const pieces = plan.rooms.reduce((n, pr) => n + planRoom(pr)!.pieces.length, 0);
+    // only what the plan brought: none of the under-house's pieces, and no land of the under-house's own unless the plan has it
+    expect(w.decor).toHaveLength(pieces);
+    expect(w.decor?.some((d) => d.by === LEGACY_BY)).toBe(false);
+    const base = await baseOf(house, w);
+    expect(base.pieces).toBe(0);
+    expect(base.landInBase).toBe(plan.land.some((r) => r.x < 37 && r.x + r.w > 0 && r.y < 28 && r.y + r.h > 0));
+    // every room can be walked to from the entrance (the plan's land and doors only)
+    const reach = new Set<string>();
+    const todo = [[Math.floor(plan.spawn!.x / TILE), Math.floor(plan.spawn!.y / TILE)]] as [number, number][];
+    const dd = derive(w.layout!);
+    const solid = (tx: number, ty: number) =>
+      dd.solids.some(
+        ([x, y, sw, sh]) => tx * TILE < x + sw && (tx + 1) * TILE > x && ty * TILE < y + sh && (ty + 1) * TILE > y,
+      );
+    while (todo.length) {
+      const [tx, ty] = todo.pop()!;
+      const k = `${tx},${ty}`;
+      if (reach.has(k) || !dd.isLand(tx, ty) || solid(tx, ty)) continue;
+      reach.add(k);
+      todo.push([tx + 1, ty], [tx - 1, ty], [tx, ty + 1], [tx, ty - 1]);
+    }
+    for (const r of w.layout!.rooms)
+      expect(
+        [...reach].some((k) => {
+          const [tx, ty] = k.split(',').map(Number) as [number, number];
+          return tx > r.x && tx < r.x + r.w - 1 && ty > r.y && ty < r.y + r.h - 1;
+        }),
+        `${id}: ${r.name}`,
+      ).toBe(true);
+    // the arrival stands where the plan says, on land and not inside a wall
+    const at = wb.peers.find((p) => p.name === 'เจ้าของ')!;
+    expect(at).toMatchObject(plan.spawn!);
+    const d = derive(w.layout!);
+    expect(d.isLand(Math.floor(at.x / TILE), Math.floor(at.y / TILE))).toBe(true);
+    expect(d.solids.some(([x, y, sw, sh]) => at.x >= x && at.x < x + sw && at.y >= y && at.y < y + sh)).toBe(false);
+  });
+}
+
+it('a house cannot ask for a plan that is not offered', async () => {
+  const a = await signup('เจ้าของ');
+  for (const starter of ['space-office', 'compact-z', 3, null, '']) {
+    const res = await api('/api/houses', { body: { name: 'บ้านใหม่', starter }, cookie: a.cookie });
+    expect(res.status).toBe(400);
+  }
 });
 
 it('an old house (map v1) still has the old furniture, tables and spawn, and its layout and welcome carry no new field the old client does not know', async () => {
@@ -170,4 +318,39 @@ it('a v2 house builds land on the 37 x 28 tiles of its smaller house: a plot may
   await c1.next('welcome');
   c1.send(plot);
   expect(await c1.next('error', (m) => m.code === 'layout_invalid')).toMatchObject({ reason: 'overlap' });
+});
+
+it('a second whole plan joins a house with no first house, beside the first and clear of it, and can be taken back', async () => {
+  const a = await signup('เจ้าของ');
+  const house = await newHouse(a.cookie, 'บ้านใหม่', 'v3');
+  const ca = await connect<M>(`/api/houses/${house.id}/ws`, a.cookie);
+  const w = await ca.next('welcome');
+  const first = w.layout!;
+  expect(first.map).toBe('v3');
+  const reset = () =>
+    sqlOf(house, (_sql, o) => {
+      (o as unknown as { layoutRate: Map<string, unknown> }).layoutRate.clear();
+    });
+  const plan = planById('farmhouse', 'v3')!;
+  // where it was drawn it would stand on the first plan: refused
+  await reset();
+  ca.send({ t: 'room.plan', plan: 'farmhouse' });
+  expect((await ca.next('error', (m) => m.code === 'layout_invalid')).reason).toBeDefined();
+  // the client finds a place for it; the server checks the same rule
+  const at = planOffset(first, [], plan, MAX_DECOR)!;
+  expect(at).toBeDefined();
+  await reset();
+  ca.send({ t: 'room.plan', plan: 'farmhouse', dx: at.dx, dy: at.dy });
+  const placed = await ca.next('layout', (m) => m.did === 'prefab');
+  const own = planById('compact-c', 'v3')!;
+  expect(placed.layout.rooms).toHaveLength(own.rooms.length + plan.rooms.length);
+  expect(placed.layout.rooms.some((r) => r.x === planRoom(plan.rooms[0]!)!.rect.x + at.dx)).toBe(true);
+  // one house still: every plot touches the others
+  expect(plotsJoined(placed.layout).size).toBe(placed.layout.land.length);
+  // the move is not something a client can use to put a plan on a map v2 house's fixed place
+  await reset();
+  ca.send({ t: 'room.unplan', plan: 'farmhouse', dx: at.dx, dy: at.dy });
+  const gone = await ca.next('layout', (m) => m.did === 'room.del');
+  expect(gone.layout.rooms).toHaveLength(own.rooms.length);
+  expect(gone.layout.land).toEqual(first.land);
 });

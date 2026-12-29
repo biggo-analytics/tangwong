@@ -117,6 +117,7 @@ test('choosing audio devices cannot trigger a house shortcut or close the voice 
   await page.goto('/');
   await onboard(page, 'ผู้ทดสอบ');
   await page.getByLabel('ชื่อบ้าน').fill('บ้านทดสอบเสียง');
+  await page.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await page.getByRole('button', { name: 'สร้างบ้าน', exact: true }).click();
   await expect(page.getByText('เชื่อมต่อแล้ว', { exact: true })).toBeVisible();
   const mic = page.getByRole('button', { name: 'ไมค์', exact: true });

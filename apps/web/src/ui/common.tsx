@@ -152,6 +152,8 @@ export function Modal(props: {
   onClose: () => void;
   /** The tile before the title. Left out, the header is the title over the picture. */
   icon?: string;
+  /** A back arrow before the tile: the step before this one (a dialog that is one step of several). */
+  back?: () => void;
   title: string;
   sub?: string;
   size?: 'sm' | 'md' | '';
@@ -250,6 +252,17 @@ export function Modal(props: {
               height={220}
               alt=""
             />
+            {props.back && (
+              <button
+                type="button"
+                class="icon-btn m-back"
+                lang={language.value}
+                aria-label={t('ย้อนกลับ', 'Back')}
+                onClick={props.back}
+              >
+                <Icon name="back" />
+              </button>
+            )}
             {props.icon && (
               <span class="m-ico">
                 <Icon name={props.icon} />

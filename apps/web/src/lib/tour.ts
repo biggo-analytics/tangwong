@@ -15,10 +15,18 @@ export const replayTour = () => {
   tourOpen.value = true;
 };
 
-export type TourStep = { title: string; text: string; target: 'me' | 'map' | 'mic' | 'chat' | 'activities' };
+export type TourStep = {
+  title: string;
+  text: string;
+  target: 'me' | 'rooms' | 'mic' | 'chat' | 'activities';
+  /** The rooms step when its list is not on screen: a phone's ☰ opens it, or the rail's ห้อง once the panel is folded. */
+  closed?: { menu: string; rail: string };
+};
 
 /** The five steps. Phones get the touch wording: a tap and a drag instead of arrow keys. */
 export function tourSteps(touch: boolean): TourStep[] {
+  const press = touch ? 'แตะ' : 'คลิก';
+  const across = 'คอลและโต๊ะเกมคุยข้ามห้องได้';
   return [
     {
       title: 'ยินดีต้อนรับสู่บ้าน',
@@ -27,8 +35,12 @@ export function tourSteps(touch: boolean): TourStep[] {
     },
     {
       title: 'ห้องต่าง ๆ',
-      text: touch ? 'ลากพื้นด้วยนิ้วเดียวเพื่อดูห้องอื่น คอลและโต๊ะเกมคุยข้ามห้องได้' : 'ใช้เมาส์ลากพื้นเพื่อดูห้องอื่น คอลและโต๊ะเกมคุยข้ามห้องได้',
-      target: 'map',
+      text: `ห้องในบ้านอยู่ตรงนี้ ${press}ห้องเพื่อไปที่นั่น ${across}`,
+      target: 'rooms',
+      closed: {
+        menu: `${press} ☰ เพื่อดูห้องในบ้าน ${across}`,
+        rail: `${press}ปุ่ม ห้อง เพื่อดูห้องในบ้าน ${across}`,
+      },
     },
     {
       title: 'ไมค์และกล้อง',

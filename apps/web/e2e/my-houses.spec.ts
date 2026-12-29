@@ -5,6 +5,7 @@ test('a second device sees the same houses with no local history or invitation',
   await page.goto('/');
   await onboard(page, 'เจ้าของบ้าน');
   await page.getByLabel('ชื่อบ้าน').fill('บ้านข้ามเครื่อง');
+  await page.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await page.getByRole('button', { name: 'สร้างบ้าน', exact: true }).click();
   await expect(page.locator('#wc')).toBeVisible();
   const path = new URL(page.url()).pathname;
@@ -43,6 +44,7 @@ test('returning to an older house puts its entrance first on the same phone', as
   for (const name of ['บ้านริมคลอง', 'บ้านสวน']) {
     if (name === 'บ้านสวน') await page.getByRole('button', { name: 'สร้างบ้านใหม่', exact: true }).click();
     await page.getByLabel('ชื่อบ้าน').fill(name);
+    await page.getByRole('button', { name: 'ต่อไป', exact: true }).click();
     await page.getByRole('button', { name: 'สร้างบ้าน', exact: true }).click();
     await expect(connected).toBeAttached();
     await page.goto('/');

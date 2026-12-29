@@ -248,27 +248,27 @@ export function BuildPanel({
   const [undo, setUndo] = useState<{ id: number; name: string } | null>(null);
   const undoTimer = useRef(0);
   // a whole plan: sent (waiting for the house) and placed (the bar offers to take it back)
-  const planSent = useRef('');
-  const [planUndo, setPlanUndo] = useState<string | null>(null);
+  const planSent = useRef<{ id: string; dx: number; dy: number } | null>(null);
+  const [planUndo, setPlanUndo] = useState<{ id: string; dx: number; dy: number } | null>(null);
 
   // the world reads these when it sends
   world.buildStyle = { floor, wall, name };
   world.editStyle = { floor: eFloor, wall: eWall, name: eName };
   useEffect(() => {
     house.onLayoutError = (reason) => {
-      planSent.current = '';
+      planSent.current = null;
       world.layoutRefused();
       toast(`สร้างไม่ได้: ${reasonText(reason)}`);
     };
     house.onLayout = (m) => {
       if (m.did === 'room.undo') toast('กู้ห้องคืนแล้ว');
       if (m.did === 'prefab' && planSent.current) {
-        const id = planSent.current;
-        planSent.current = '';
-        setPlanUndo(id);
+        const { id, dx, dy } = planSent.current;
+        planSent.current = null;
+        setPlanUndo({ id, dx, dy });
         clearTimeout(undoTimer.current);
         undoTimer.current = window.setTimeout(() => setPlanUndo(null), UNDO_BAR_MS);
-        toast(`วาง${planById(id)?.name ?? 'ผัง'}แล้ว`);
+        toast(`วาง${planById(id, house.map.value)?.name ?? 'ผัง'}แล้ว`);
       }
     };
     return () => {
@@ -295,6 +295,9 @@ export function BuildPanel({
   const area = layout.land.reduce((n, p) => n + p.w * p.h, 0);
   const g = ghost;
   const erase = world.wallErase.value;
+  const landErase = world.landErase.value;
+  const brush = world.brushSize.value;
+  const painted = world.paintCount.value;
   const inner = g?.tool === 'room' ? roomFloor(g.rect) : null;
 
   const remove = () => {
@@ -342,9 +345,41 @@ export function BuildPanel({
       case 'land':
         return (
           <>
-            {status}
+            <div class="build-modes">
+              <button type="button" class="btn xs" aria-pressed={!landErase} onClick={() => world.setLandErase(false)}>
+                ทาที่ดิน
+              </button>
+              <button type="button" class="btn xs" aria-pressed={landErase} onClick={() => world.setLandErase(true)}>
+                ลบที่ดิน
+              </button>
+            </div>
+            <div class="build-modes" title="ขนาดแปรง">
+              {([1, 2, 3] as const).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  class="btn xs"
+                  aria-pressed={brush === n}
+                  data-brush={n}
+                  onClick={() => world.setBrushSize(n)}
+                >
+                  แปรง {n} ช่อง
+                </button>
+              ))}
+            </div>
+            {g && g.tool === 'land' && (
+              <div class="build-status" role="status" data-ok={g.ok ? '1' : '0'}>
+                <b>
+                  {landErase ? 'ลบ' : 'ทา'} {painted} ช่อง
+                  {!landErase && ` · เหลือ ${Math.max(0, MAX_LAND_TILES - area - painted)} ช่อง`}
+                </b>
+                <span>{g.ok ? (g.pinned ? 'ยืนยันได้ ✓' : 'ลากต่อได้เลย') : reasonText(g.reason)}</span>
+              </div>
+            )}
             <small>
-              ที่ดินใหม่ใช้ไป {area} / {MAX_LAND_TILES} ช่อง
+              {landErase
+                ? 'ลากทับที่ดินที่จะเอาออก (ช่องที่มีห้องหรือของอยู่ลบไม่ได้) แล้วกดยืนยันครั้งเดียว'
+                : `ลากระบายต่อจากขอบที่ดินเดิม ที่ดินใหม่ใช้ไป ${area} / ${MAX_LAND_TILES} ช่อง แล้วกดยืนยันครั้งเดียว`}
             </small>
           </>
         );
@@ -515,13 +550,17 @@ export function BuildPanel({
         )}
         {planUndo && (
           <div class="build-undo" role="status">
-            <span>วาง{planById(planUndo)?.name ?? 'ผัง'}แล้ว</span>
+            <span>วาง{planById(planUndo.id, house.map.value)?.name ?? 'ผัง'}แล้ว</span>
             <button
               type="button"
               class="btn xs"
               data-plan-undo
               onClick={() => {
-                house.send({ t: 'room.unplan', plan: planUndo });
+                house.send({
+                  t: 'room.unplan',
+                  plan: planUndo.id,
+                  ...(planUndo.dx || planUndo.dy ? { dx: planUndo.dx, dy: planUndo.dy } : {}),
+                });
                 setPlanUndo(null);
               }}
             >
@@ -552,7 +591,7 @@ export function BuildPanel({
               if (pick) return setSure(true);
               if (tool === 'edit') return world.confirmEdit();
               const plan = g?.tool === 'plan' ? g.plan : '';
-              if (world.confirmGhost() && plan) planSent.current = plan;
+              if (world.confirmGhost() && plan) planSent.current = { id: plan, ...world.planShift };
             }}
           >
             ยืนยัน

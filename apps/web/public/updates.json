@@ -1,5 +1,181 @@
 [
   {
+    "id": "land-brush",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ทาที่ดินด้วยแปรง",
+      "เพิ่มที่ดินด้วยการลากระบายทีละช่อง เลือกแปรง 1 2 หรือ 3 ช่อง ทาต่อจากขอบที่ดินเดิม เงาตอนลากเป็นลายพื้นจริง มีโหมดลบที่ดินที่ว่างอยู่ แล้วกดยืนยันครั้งเดียว บ้านที่ไม่มีที่ดินให้ต่อจะทาไม่ได้"
+    ],
+    "en": [
+      "Paint land with a brush",
+      "Add land by dragging a brush over it, tile by tile, with a brush of 1, 2 or 3 tiles. New land continues the edge of the old land, the preview shows the real floor, there is an erase mode for empty land, and one confirm sends it all."
+    ]
+  },
+  {
+    "id": "fight-shop-bag",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "โหมดต่อสู้: ร้านค้า ของในมือ และป้องกัน",
+      "ซื้อหมอน ไม้เบสบอล ปืนฉีดน้ำและของอื่นด้วยชิป ถือสองชิ้นสลับด้วยปุ่ม 1 2 3 กด B เปิดร้าน หรือยืนใกล้โต๊ะโชว์ในบ้านลด 20% กดค้าง G เพื่อป้องกัน"
+    ],
+    "en": [
+      "Fight mode: shop, items in hand and guarding",
+      "Buy a pillow, bat, water gun and more with chips, hold two and switch with 1 2 3. Press B for the shop, or stand by a display table in the house for 20% off. Hold G to guard."
+    ]
+  },
+  {
+    "id": "share-pen-stay",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "วาดบนจอที่แชร์: เส้นชั่วคราว เส้นถาวร และยางลบ",
+      "เลเซอร์หายเกือบทันที เส้นชั่วคราวหายเองใน 10 วิ เส้นถาวรอยู่จนกว่าจะลบ ยางลบลบเฉพาะส่วนที่ลากผ่าน ปุ่มลบทั้งหมดลบเส้นของตัวเอง ส่วนคนแชร์ลบได้ทุกคน"
+    ],
+    "en": [
+      "Screen-share drawing: fading lines, permanent lines and an eraser",
+      "Laser vanishes almost at once, temporary lines last 10 seconds, permanent lines stay. The eraser removes only what you drag over. Clear all removes your lines, or everyone's if you are the one sharing."
+    ]
+  },
+  {
+    "id": "locate-me-ring",
+    "day": null,
+    "kind": "improved",
+    "th": ["ปุ่มกลับมาที่ตัวฉันซูมเข้าใกล้ตัวคุณ", "กล้องเลื่อนกลับมาหาตัวคุณและซูมเข้าใกล้ กดเมื่อไรก็เห็นผล"],
+    "en": ["The locate-me button zooms in on you", "The camera glides back to your character and zooms in close."]
+  },
+  {
+    "id": "new-house-no-base",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "บ้านใหม่มีเฉพาะแบบที่เลือก",
+      "บ้านที่สร้างใหม่เป็นแบบที่เลือกบนที่ดินเปล่า ไม่มีใต้ถุน ห้องกระซิบ หญ้า และเฟอร์นิเจอร์ที่เคยติดมา วางผังอื่นเพิ่มต่อจากที่ดินเดิมได้ ซื้อที่ดินและแต่งเพิ่มได้ตามเดิม บ้านที่สร้างไว้แล้วไม่เปลี่ยน"
+    ],
+    "en": [
+      "New houses are only the plan you pick",
+      "A new house is just the plan you chose on bare land: no under-house, whisper room, grass or built-in furniture. You can add other plans beside it, buy land and decorate. Existing houses do not change."
+    ]
+  },
+  {
+    "id": "pick-a-house-plan",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เลือกแบบบ้านตอนสร้างบ้านใหม่",
+      "ตั้งชื่อบ้านแล้วกด \"ต่อไป\" เลือกแบบสำเร็จรูปจากการ์ดที่มีภาพผัง ที่นั่ง และปุ่ม \"ดูผัง\" ได้ทั้งออฟฟิศกะทัดรัด บ้านไร่ อวกาศ และออฟฟิศอีกสามแบบ แล้วเข้าบ้านไปยืนที่ทางเข้าของแบบนั้น"
+    ],
+    "en": [
+      "Pick a house plan when you create a house",
+      "Name the house, press Next, and choose a ready-made plan from cards with a plan picture, seats and a See plan button: compact office, farmhouse, space station or three other offices. You then arrive at that plan's entrance."
+    ]
+  },
+  {
+    "id": "farm-poses-own-clothes",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ท่าฟาร์มใช้ชุดของคุณเอง และเครื่องมืออยู่ในมือ",
+      "ตอนฟันไม้ ขุดดิน รดน้ำ เก็บผัก และตกปลา ตัวละครไม่เปลี่ยนชุดอีกแล้ว ขวาน พลั่ว บัวรดน้ำ และเบ็ดอยู่ในกำมือทุกเฟรมและทุกทิศ"
+    ],
+    "en": [
+      "Farm poses keep your own clothes, with the tool in your hand",
+      "Chopping, digging, watering, picking and fishing no longer change what your character wears. The axe, shovel, watering can and rod sit in the hand in every frame and direction."
+    ]
+  },
+  {
+    "id": "seesaw-and-spring-horse",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "กระดานหกกับม้าสปริง นั่งแล้วโยกจริง",
+      "กระดานหกนั่งได้สองคน ม้าสปริงนั่งได้หนึ่งคน กด E ที่ตัวมันแล้วมันจะโยกตอนมีคนนั่ง ค้นหาในแผงแต่งบ้านได้"
+    ],
+    "en": [
+      "Seesaw and spring horse that really rock",
+      "The seesaw seats two and the spring horse one. Press E at it and it rocks while someone sits. Find them in the decorate panel."
+    ]
+  },
+  {
+    "id": "pack-animated-props",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ของแต่งที่เคยขยับ มาเป็นของวางนิ่งในแผงแต่งบ้าน",
+      "เสาไฟ น้ำพุ กองไฟ โคมแคมป์ ห่วงยาง ม้าโยก กังหันลม ถังขยะ ธง และนกตัวเล็ก รวม 80 ชิ้น ค้นหาได้ในแผงแต่งบ้าน"
+    ],
+    "en": [
+      "Decor that once moved, now as still pieces in the decorate panel",
+      "Street lamps, fountains, campfires, camp lanterns, pool floats, swings, a wind turbine, dumpsters, flags and small birds: 80 pieces, searchable in the decorate panel."
+    ]
+  },
+  {
+    "id": "pack-exteriors",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ของแต่งนอกบ้านชุดใหญ่ในแผงแต่งบ้าน",
+      "ร้านค้าและแผงลอย รถ สวนและวิลล่า แคมป์ ชายหาด สุสาน สถานี ฐานทัพ โรงเรียน โรงพยาบาลและอื่น ๆ รวมกว่า 2,000 ชิ้น ค้นหาได้ในแผงแต่งบ้าน"
+    ],
+    "en": [
+      "A big set of outdoor decor in the decorate panel",
+      "Shops and stalls, cars, gardens and villas, camping, beach, graveyard, station, military base, school, hospital and more: over two thousand pieces, searchable in the decorate panel."
+    ]
+  },
+  {
+    "id": "pack-animals",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "สัตว์ฟาร์มและสัตว์เลี้ยงในแผงแต่งบ้าน",
+      "แมว สุนัข ไก่ วัว ลา เป็ด แพะ หมู กระต่าย แกะ กว่า 80 ตัว วางได้และหมุนได้ 4 ทิศ ค้นหาได้ในหมวดสัตว์และของสัตว์เลี้ยง"
+    ],
+    "en": [
+      "Farm animals and pets in the decorate panel",
+      "Cats, dogs, chickens, cows, donkeys, ducks, goats, pigs, rabbits and sheep, nearly ninety of them. Place them and turn them four ways; find them under Animals and Pets."
+    ]
+  },
+  {
+    "id": "farm-poses-in-use",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ท่าฟาร์มตอนใช้ของจริง",
+      "เดินไปที่แปลงผักแล้วกด E ตัวละครจะขุดดินปลูกผัก รดน้ำ หรือเก็บผักตามสภาพดิน กด E ที่ต้นไม้เพื่อฟันไม้ และกด E ที่เก้าอี้ตกปลาเพื่อตกปลา ขวาน พลั่ว และบัวรดน้ำแกว่งตามจังหวะ"
+    ],
+    "en": [
+      "Farm poses while you really use things",
+      "Walk up to a veg plot and press E: your character digs and plants, waters or picks the crop, by the state of the soil. E at a tree chops it and E at a fishing chair fishes. The axe, shovel and can swing in time."
+    ]
+  },
+  {
+    "id": "hold-snack-and-coffee",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "หยิบของกินและแก้วกาแฟถือเดิน",
+      "กด E ที่ตู้เย็นหรือเครื่องชงกาแฟ ตัวละครก้มหยิบของมาถือไว้ในมือ ไม่ต้องเปิดหน้าต่าง เพื่อนเห็นด้วย กด E อีกครั้งเพื่อกินหรือดื่มจนหมด"
+    ],
+    "en": [
+      "Pick up a snack or a cup of coffee",
+      "Press E at the fridge or the coffee machine and your character bends down and holds the food or cup in a hand, with no window. Friends see it. Press E again to eat or drink it."
+    ]
+  },
+  {
+    "id": "use-nearest-with-e",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "กด E ใช้ของที่ใกล้ที่สุด",
+      "เดินไปใกล้เก้าอี้ เตียง โคมไฟ ตู้เย็น ทีวี หรือกาแฟ จะมีป้ายขึ้น กด E (หรือกดปุ่มบนป้าย) เพื่อใช้ชิ้นที่ใกล้ที่สุดได้เลย"
+    ],
+    "en": [
+      "Press E to use the nearest thing",
+      "Walk up to a chair, bed, lamp, fridge, TV or coffee machine and a hint appears. Press E, or the button on it, to use the nearest one."
+    ]
+  },
+  {
     "id": "meeting-recap-speaker-review",
     "day": null,
     "kind": "improved",
@@ -414,6 +590,19 @@
     "en": [
       "The More menu now fits the screen with no scrolling",
       "Rows are more compact and shrink with the window height. House festivals, Plan and usage, and Replay the tour moved behind a \"More\" row. Owners now have a single entry to the plan."
+    ]
+  },
+  {
+    "id": "tour-map-highlight",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ทัวร์แนะนำขั้นห้องต่าง ๆ ชี้ถูกที่",
+      "ขั้น \"ห้องต่าง ๆ\" เคยครอบกรอบผิดที่ และบนมือถือถูกข้ามไป ตอนนี้บนคอมครอบรายชื่อห้องในแผงข้าง บนมือถือครอบปุ่ม ☰ ที่เปิดรายชื่อห้อง และบนจอสัมผัสมีกรอบรอบปุ่มเดินด้วย"
+    ],
+    "en": [
+      "The welcome tour's rooms step points at the rooms",
+      "The rooms step framed the wrong spot and was skipped on phones. It now frames the room list in the side panel on a wide screen and the ☰ button that opens it on a phone. On touch screens the walking stick is ringed too."
     ]
   },
   {

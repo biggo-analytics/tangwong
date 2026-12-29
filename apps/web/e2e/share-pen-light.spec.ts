@@ -14,7 +14,7 @@ test('the pen button on a shared screen in a light-mode meeting keeps its colour
   const roomA = a.getByRole('region', { name: 'ห้องประชุม', exact: true });
   const room = b.getByRole('region', { name: 'ห้องประชุม', exact: true });
   await roomA.getByRole('button', { name: 'แชร์จอ', exact: true }).click();
-  const pen = room.locator('.stage').getByRole('button', { name: 'ปากกา' });
+  const pen = room.locator('.stage').getByRole('button', { name: 'วาดบนจอ' });
   await expect(pen).toBeEnabled({ timeout: 60_000 });
   // a pen that is white on white cannot be read: its fill must differ from its text, and from the card white
   const colours = () =>

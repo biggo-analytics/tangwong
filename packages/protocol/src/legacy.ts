@@ -155,6 +155,8 @@ export function legacySet(map: MapVersion | string | undefined): {
   games: readonly LegacyPiece[];
   all: readonly LegacyPiece[];
 } {
+  // map v3 has none of the first house's furniture, and no later migration may bring it back
+  if (mapOf(map) === 'v3') return { first: [], games: [], all: [] };
   const v2 = mapOf(map) === 'v2';
   const first = v2 ? LEGACY_MAP2_V1 : LEGACY_V1;
   const games = v2 ? LEGACY_MAP2_V2 : LEGACY_V2;

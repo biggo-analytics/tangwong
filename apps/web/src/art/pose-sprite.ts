@@ -6,7 +6,9 @@
 // Every sprite comes with the offset to draw it at from the person's (x, y): standing sprites hang from y - 31, seated
 // ones from y - 29 (the same baseline as the sit sprites of art.js).
 import * as A from './art.js';
-import { farmLook, farmSheets, idsFromKey } from './farm-pose';
+import { facesLeft, facesUp, handAt, TOOLS, toolSheet } from './farm-pose';
+import { drawHeldCentered, heldReady } from './held';
+import mask from './phone-mask.json';
 import {
   BOX,
   BOX_PAL,
@@ -14,6 +16,7 @@ import {
   CARRY_SPLIT,
   DIR_INDEX,
   type Dir,
+  type FarmTool,
   type Overlay,
   type Phase,
   POSE_DEFS,
@@ -24,6 +27,12 @@ import {
   SIDE_PHONE,
   seatPhoneFrame,
 } from './poses';
+
+/** The turn of a tool that has none set: held a little more upright than drawn, so its head stays near the body. */
+const REST_ROT = -25;
+/** The point of each tool icon that sits in the hand (the end of the handle; the can's own handle), and the tip of the can's spout. */
+const PIVOT: Record<FarmTool, [number, number]> = { axe: [1, 15], shovel: [1, 15], can: [2, 2], rod: [1, 15] };
+const CAN_TIP: [number, number] = [14, 14];
 
 export interface PoseSprite {
   c: HTMLCanvasElement;
@@ -85,37 +94,113 @@ function overlay(g: CanvasRenderingContext2D, kind: Overlay | undefined, col: nu
   if (im) g.drawImage(im, col * 16, OVERLAY_Y[kind], 16, cut, x, y, 16, cut);
 }
 
-/**
- * A farming pose frame: the person's matching farm pieces (see farm-pose.ts) with the tool over them. The 16 x 32 body
- * cell sits at 16, 8 in a 48 frame and 32, 32 in an 80 frame (found against the pack's own tool frames).
- */
-function farmSprite(pid: string, frame: PoseFrame): PoseSprite | null {
-  const fm = frame.farm!;
-  const look = farmLook(idsFromKey(A.lzKey(pid)));
-  const ims = farmSheets(look, fm.tool);
-  if (!ims) return null;
-  return cached(pid, `f${frame.row}.${frame.col}.${fm.tool ?? ''}.${fm.ty ?? 0}`, () => {
-    const fw = fm.fw;
-    const cx = (fw - 16) / 2;
-    const cy = fw === 48 ? 8 : 32;
-    const { c, g } = make(fw, fw);
-    for (let k = 0; k < 4; k++) g.drawImage(ims[k]!, frame.col * 16, frame.row * 32, 16, 32, cx, cy, 16, 32);
-    if (fm.tool) g.drawImage(ims[4]!, frame.col * fw, fm.ty ?? 0, fw, fw, 0, 0, fw, fw);
-    return { c, ox: -8 - cx, oy: -31 - cy };
-  });
-}
-
 /** Standing pose frame (the person's pose row of the sheet, the phone or book on top). */
 export function standingSprite(pid: string, frame: PoseFrame): PoseSprite | null {
-  if (frame.farm) return farmSprite(pid, frame);
   const full = A.lzFull(pid);
   if (!full) return null;
   const ov = frame.overlay && !prop(frame.overlay) ? 'wait' : '';
   if (ov) return null;
+  if (frame.hold !== undefined) {
+    // eating or drinking: the phone row with the phone covered by the skin next to it, and the food or drink in its place
+    const ready = heldReady();
+    return cached(pid, `m${frame.col}.${frame.hold}.${ready ? 1 : 0}`, () => {
+      const { c, g } = make(18, 33);
+      cell(g, full, 6, frame.col, 1, 0);
+      const pts = (mask as unknown as [number, number][][])[frame.col] ?? [];
+      const img = g.getImageData(1, 0, 16, 32);
+      const at = (x: number, y: number) => (y * 16 + x) * 4;
+      const covered = new Set(pts.map(([x, y]) => y * 16 + x));
+      for (const [x, y] of pts) {
+        let from = -1;
+        for (let d = 1; d <= 4 && from < 0; d++)
+          for (const nx of [x - d, x + d])
+            if (from < 0 && nx >= 0 && nx < 16 && !covered.has(y * 16 + nx) && img.data[at(nx, y) + 3])
+              from = at(nx, y);
+        const to = at(x, y);
+        if (from >= 0) for (let k = 0; k < 4; k++) img.data[to + k] = img.data[from + k]!;
+        else img.data[to + 3] = 0;
+      }
+      g.putImageData(img, 1, 0);
+      const n = pts.length;
+      const cx = n ? pts.reduce((a, [x]) => a + x, 0) / n : 8;
+      const cy = n ? pts.reduce((a, [, y]) => a + y, 0) / n : 22;
+      if (frame.hold) drawHeldCentered(g, frame.hold, cx + 1, cy);
+      return { c, ox: -9, oy: -31 };
+    });
+  }
+  const tool = frame.farm?.tool;
+  if (tool) {
+    // the person's own cell with the tool in the hand: the icon's handle (bottom left corner) in the fist, turned over facing left.
+    // The canvas is wide and tall enough for the icon to stick out on every side; the cell sits at 16, 8.
+    const icons = toolSheet();
+    if (!icons) return null;
+    const rot = frame.farm?.rot ?? REST_ROT;
+    return cached(pid, `t${frame.row}.${frame.col}.${tool}.${rot}`, () => {
+      const { c, g } = make(48, 48);
+      const [hx, hy] = handAt(frame.row, frame.col);
+      const i = TOOLS.indexOf(tool);
+      const [pvx, pvy] = PIVOT[tool] as [number, number];
+      const left = facesLeft(frame.row, frame.col);
+      const drawTool = () => {
+        // the grip of the icon (the end of a handle, the can's handle) sits in the fist and the icon turns about it; turned over facing left
+        g.save();
+        g.translate(16 + hx + (left ? 1 : 0), 8 + hy);
+        if (left) g.scale(-1, 1);
+        g.rotate((rot * Math.PI) / 180);
+        g.drawImage(icons, i * 16, 0, 16, 16, -pvx, -pvy, 16, 16);
+        g.restore();
+        // the can pours: drops fall from the tip of its spout while it is tipped down
+        if (tool === 'can' && rot >= 20) {
+          const r = (rot * Math.PI) / 180;
+          const [tx, ty] = [CAN_TIP[0] - pvx, CAN_TIP[1] - pvy];
+          const dx = tx * Math.cos(r) - ty * Math.sin(r);
+          const dy = tx * Math.sin(r) + ty * Math.cos(r);
+          const tipX = 16 + hx + (left ? 1 - dx : dx);
+          const tipY = 8 + hy + dy;
+          g.fillStyle = '#6DBBC9';
+          for (const [ox, oy] of [
+            [0, 1],
+            [1, 4],
+            [-1, 7],
+          ] as const)
+            g.fillRect(Math.round(tipX) + ox, Math.round(tipY) + oy, 1, 2);
+        }
+      };
+      // facing away, the tool is behind the body
+      if (facesUp(frame.row, frame.col)) {
+        drawTool();
+        cell(g, full, frame.row, frame.col, 16, 8);
+      } else {
+        cell(g, full, frame.row, frame.col, 16, 8);
+        drawTool();
+      }
+      return { c, ox: -24, oy: -39 };
+    });
+  }
   return cached(pid, `s${frame.row}.${frame.col}`, () => {
     const { c, g } = make(18, 33);
     cell(g, full, frame.row, frame.col, 1, 0);
     overlay(g, frame.overlay, frame.col, 1, 0);
+    return { c, ox: -9, oy: -31 };
+  });
+}
+
+/** One frame of a fight row of the full sheet (and the cell drawn over it), for the fight poses. */
+export function fightSprite(
+  pid: string,
+  row: number,
+  col: number,
+  eff?: number,
+  /** A picture drawn over the cell (the bottle that covers the phone), at its top-left in the cell. */
+  over?: { img: HTMLImageElement; x: number; y: number },
+): PoseSprite | null {
+  const full = A.lzFull(pid);
+  if (!full) return null;
+  return cached(pid, `f${row}.${col}.${eff ?? ''}.${over ? `${over.x},${over.y}` : ''}`, () => {
+    const { c, g } = make(18, 33);
+    cell(g, full, row, col, 1, 0);
+    if (eff !== undefined) cell(g, full, row, eff, 1, 0);
+    if (over) g.drawImage(over.img, 1 + over.x, over.y);
     return { c, ox: -9, oy: -31 };
   });
 }

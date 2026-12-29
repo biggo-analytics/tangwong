@@ -121,3 +121,378 @@
 .fight-rows [aria-checked="true"] > i::after {
   left: 19px;
 }
+
+/* fight mode, part 2: slots, guard, shop */
+.world > .fight-slots {
+  position: absolute;
+  right: 14px;
+  bottom: 196px;
+  z-index: 6;
+  display: flex;
+  gap: 5px;
+}
+.fight-slots .slot {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 10px;
+  background: var(--hud-bg);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.fight-slots .slot.emp {
+  opacity: 0.72;
+}
+.fight-slots .slot.cur {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+.fight-slots .slot.get {
+  color: var(--accent);
+}
+.fight-slots .slot em {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  font: 600 12px / 1.3 var(--f-body);
+  font-style: normal;
+}
+.fight-slots .slot em.low {
+  color: #c2410c;
+}
+.fight-slots .slot u {
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  font:
+    600 11px / 1.3 ui-monospace,
+    Menlo,
+    monospace;
+  text-decoration: none;
+  color: var(--ink-3);
+}
+.item-ic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.item-ic,
+.item-ic svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+.world > .fight-guard {
+  position: absolute;
+  right: 14px;
+  bottom: 144px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 132px;
+  min-height: 44px;
+  padding: 4px 12px 4px 8px;
+  border-radius: 10px;
+  font-weight: 600;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.fight-guard kbd {
+  margin-left: auto;
+  font-size: 12px;
+}
+.fight-guard .gring {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.fight-guard .rg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke-width: 3.5;
+}
+.fight-guard .gring b {
+  font-size: 16px;
+  line-height: 1;
+}
+.world > .fight-guard.on {
+  background: var(--accent);
+  color: #fff;
+}
+.world > .fight-guard:disabled {
+  color: var(--hud-ink-2);
+}
+.world > .fight-shop-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+@media (max-width: 900px), (max-height: 520px) {
+  .world > .fight-slots {
+    right: 18px;
+    bottom: 206px;
+  }
+  .world > .fight-guard {
+    right: 114px;
+    bottom: 100px;
+    background: var(--hud-bg);
+    color: var(--ink);
+    width: 72px;
+    height: 72px;
+    min-width: 0;
+    padding: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .fight-guard kbd {
+    display: none;
+  }
+  .fight-guard .gring {
+    width: 40px;
+    height: 40px;
+  }
+  .world > .fight-guard.on {
+    background: var(--accent);
+    color: #fff;
+  }
+  .world > .fight-guard:disabled {
+    color: var(--hud-ink-2);
+  }
+  .world > .fight-shop-hint kbd {
+    display: none;
+  }
+}
+
+.fshop-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: rgba(20, 22, 40, 0.45);
+  padding: 12px;
+}
+.fshop {
+  width: min(690px, 100%);
+  max-height: min(640px, 100%);
+  overflow: auto;
+  border-radius: 16px;
+  background: var(--card, #fff);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  padding: 14px 16px 12px;
+}
+.fshop header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fshop header > div {
+  flex: 1;
+}
+.fshop h3 {
+  margin: 0;
+  font: 700 17px var(--f-body);
+}
+.fshop small {
+  color: var(--ink-3);
+}
+.fshop .sale {
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 12px;
+}
+.fshop .x {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+}
+.fshop-b {
+  display: grid;
+  grid-template-columns: 158px 1fr;
+  gap: 12px;
+  height: 356px;
+  margin-top: 10px;
+}
+.fshop .cats {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fshop .cat {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  text-align: left;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.fshop .cat .ico {
+  color: var(--accent);
+}
+.fshop .cat em {
+  margin-left: auto;
+  font-style: normal;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.fshop .cat[aria-selected="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.fshop .goods {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1px 1px 6px;
+}
+.fshop .good {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  border: 1px solid var(--line, rgba(0, 0, 0, 0.12));
+  border-radius: 10px;
+  padding: 8px 7px 7px;
+  background: var(--card-2, rgba(0, 0, 0, 0.04));
+  line-height: 1.35;
+}
+.fshop .good.own {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.fshop .good .item-ic,
+.fshop .good .item-ic svg {
+  width: 48px;
+  height: 44px;
+}
+.fshop .good b {
+  font-weight: 600;
+  margin-top: 3px;
+}
+.fshop .good small {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.fshop .good .tagl {
+  font-size: 12px;
+  font-weight: 600;
+  color: #17703b;
+}
+.fshop .good .acts {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  margin-top: auto;
+  padding-top: 6px;
+}
+.fshop .btn {
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 6px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--card, #fff);
+  box-shadow: 0 0 0 1px var(--line, rgba(0, 0, 0, 0.14));
+}
+.fshop .btn.pri {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: none;
+}
+.fshop .btn:disabled {
+  opacity: 1;
+  color: var(--ink-3);
+}
+.fshop .btn.pri:disabled {
+  background: var(--card, #fff);
+  box-shadow: 0 0 0 1px var(--line, rgba(0, 0, 0, 0.14));
+}
+.fshop .err {
+  color: #c2410c;
+  margin: 8px 0 0;
+}
+.fshop .note2 {
+  margin: 0;
+  padding: 8px 4px 0;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.fshop .sale {
+  color: #17703b;
+  background: #def5e7;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 4px 10px;
+}
+@media (max-width: 560px) {
+  .fshop-b {
+    grid-template-columns: 92px 1fr;
+    gap: 8px;
+    height: 396px;
+  }
+  .fshop .goods {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .fshop .cat {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    text-align: center;
+    min-height: 70px;
+    padding: 6px 4px;
+    font-size: 13px;
+  }
+  .fshop .cat em {
+    display: none;
+  }
+}
+@media (max-width: 900px), (max-height: 520px) {
+  .world > .fight-shop-hint {
+    bottom: auto;
+    top: 112px;
+    max-width: calc(100% - 24px);
+  }
+}

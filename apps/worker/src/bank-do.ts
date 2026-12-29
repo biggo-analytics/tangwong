@@ -240,6 +240,57 @@ export class BankDO extends DurableObject<Env> {
     );
   }
 
+  /**
+   * The request key deduplicates the debit. The receipt belongs to one durable attempt in SpaceDO. Only
+   * that attempt can grant the item, including when the first RPC reply was lost after the ledger committed.
+   */
+  async spend(p: {
+    account: string;
+    amount: number;
+    key: string;
+    receipt: string;
+  }): Promise<PostResult & { grant: boolean }> {
+    if (!isAmount(p.amount) || kindOf(p.account) !== 'user') return { ok: false, code: 'bad_request', grant: false };
+    return this.ctx.storage.transactionSync(() => {
+      if (this.sql.exec('SELECT 1 FROM recorded WHERE key = ?', `fc:${p.receipt}`).toArray().length)
+        return { ok: false, code: 'cancelled', grant: false };
+      const r = this.postIn(
+        p.key,
+        'spend',
+        [
+          { account: p.account, amount: -p.amount },
+          { account: 'sys:shop', amount: p.amount },
+        ],
+        p.receipt,
+      );
+      if (!r.ok) return { ...r, grant: false };
+      const grant =
+        this.sql.exec<{ memo: string }>('SELECT memo FROM txs WHERE key = ?', p.key).one().memo === p.receipt;
+      return { ...r, grant };
+    });
+  }
+
+  /** A member left before receiving an item. Block a late debit or reverse the exact posted legs, once. */
+  async cancelSpend(receipt: string): Promise<void> {
+    this.ctx.storage.transactionSync(() => {
+      const key = `fc:${receipt}`;
+      if (this.sql.exec('SELECT 1 FROM recorded WHERE key = ?', key).toArray().length) return;
+      this.sql.exec('INSERT INTO recorded(key, at) VALUES (?, ?)', key, Date.now());
+      const debit = this.sql
+        .exec<{ account: string; amount: number }>(
+          "SELECT e.account, e.amount FROM entries e JOIN txs t ON e.tx = t.key WHERE t.kind = 'spend' AND t.memo = ? AND e.amount < 0 LIMIT 1",
+          receipt,
+        )
+        .toArray()[0];
+      if (!debit) return;
+      const refund = this.postIn(key, 'refund', [
+        { account: 'sys:shop', amount: debit.amount },
+        { account: debit.account, amount: -debit.amount },
+      ]);
+      if (!refund.ok) throw new Error('Could not reverse a cancelled purchase');
+    });
+  }
+
   /** Daily salary: at most once per account per day (the day string is the idempotency key). */
   async salary(p: { account: string; day: string }): Promise<PostResult> {
     if (kindOf(p.account) !== 'user' || !/^\d{4}-\d{2}-\d{2}$/.test(p.day)) return { ok: false, code: 'bad_request' };

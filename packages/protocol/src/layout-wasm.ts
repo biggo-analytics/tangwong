@@ -29,6 +29,7 @@ import {
   WALL_MIN,
   type WallPlan,
 } from './index';
+import { mapOf } from './map';
 /** Both hosts provide a synchronous 64 KiB scratch area. Keep storage, loading and Wasm lifetimes in the host. */
 export interface LayoutRuntime {
   bytes(): Uint8Array;
@@ -196,7 +197,7 @@ export function layoutRules({ bytes, scratchView, wasm }: LayoutRuntime) {
       view.setInt16(start + 2, tile(Math.floor(y / TILE)), true);
       view.setUint32(start + 4, 0, true);
     }
-    const edge = layout.map === 'v2' ? SHARE_MIN : 0;
+    const edge = mapOf(layout.map) !== 'v1' ? SHARE_MIN : 0;
     const code = wasm.layout_check(ops[op], plots, rooms, walls.length, row - firstFoot, edge, FACE_ROWS);
     if (code === 0) return { ok: true };
     const reason = refusals[code - 1];

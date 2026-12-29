@@ -73,6 +73,7 @@ export interface Sfx {
   whoosh(): void;
   splat(): void;
   bonk(): void;
+  hit(kind: 'soft' | 'hard' | 'zap' | 'guard'): void;
   pop(): void;
   ting(): void;
   knock(): void;
@@ -171,7 +172,7 @@ export const FX1: number;
 export const FY1: number;
 /** The first house's map, current version (see useMap): what differs between the versions, as the UI and the engine ask about it. */
 export const MAP: {
-  /** 'v1' (every house made before map versions) or 'v2' (the smaller under-house of a new house). */
+  /** 'v1' (every house made before map versions), 'v2' (the smaller under-house) or 'v3' (a new house: no first house at all). */
   readonly ver: string;
   /** A v2 house with a fused plan: the under-house is one building with the room block (no lawn, yard, fence, trees or stairs). */
   readonly fused: boolean;
@@ -183,10 +184,12 @@ export const MAP: {
   readonly gap: readonly [number, number] | null;
   /** Where the engine puts you until the house says otherwise. */
   readonly spawn: { readonly x: number; readonly y: number };
+  /** A first house with its floor, walls and furniture spots (false on a v3 house, which has none: only the plan's land and rooms). */
+  readonly base: boolean;
   /** The whisper room's door and the built-in meeting room's door (null: none), shut to people outside while locked. */
   readonly whisperDoor: Rect;
   /** A spot of open floor in the middle of the under-house (the side panel's ใต้ถุน row steps there). */
-  readonly under: Rect;
+  readonly under: Rect | null;
   readonly meetDoor: Rect | null;
 };
 /**
