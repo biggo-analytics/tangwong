@@ -45,7 +45,7 @@ if [[ "$mode" != internal ]]; then
   fi
   swift scripts/macos/update-key.swift verify "$SPARKLE_KEY_FILE"
 fi
-"$py" scripts/macos/bundle.py "$work"
+"$py" scripts/macos/bundle.py "$work" "$mode"
 app="$work/volume/TangWong.app"
 info="$app/Contents/Info.plist"
 version=$(plutil -extract CFBundleShortVersionString raw "$info")
@@ -74,15 +74,29 @@ verify_app() {
   fi
   test "$(plutil -extract TangWongHost raw "$1/Contents/Info.plist")" = tangwong.biggo-analytics.dev
   codesign -d --entitlements - --xml "$1" >"$work/signed.plist" 2>/dev/null
-  "$py" - "$work/signed.plist" "$work/mac.entitlements" <<'PY'
+  "$py" - "$work/signed.plist" "$work/mac.entitlements" "$1/Contents/Info.plist" "$mode" <<'PY'
 import plistlib, sys
 from pathlib import Path
-actual, expected = (plistlib.loads(Path(file).read_bytes()) for file in sys.argv[1:])
+actual, expected, info = (plistlib.loads(Path(file).read_bytes()) for file in sys.argv[1:4])
 if actual != expected:
     raise SystemExit("Unexpected signed entitlements")
+if sys.argv[4] != "internal":
+    # Sparkle refuses to start with a signed feed unless it also verifies the archive before extraction.
+    for key in ("SURequireSignedFeed", "SUVerifyUpdateBeforeExtraction"):
+        if info.get(key) is not True:
+            raise SystemExit(f"Sparkle requires {key} = true in the packaged Info.plist")
 PY
 }
 verify_app "$app"
+if [[ "$mode" == rehearsal ]]; then
+  "$py" - "$app/Contents/MacOS/TangWong" <<'PY'
+import subprocess, sys
+result = subprocess.run([sys.argv[1]], timeout=45, stdout=subprocess.PIPE, text=True)
+if result.returncode or "TangWong Sparkle startup passed" not in result.stdout.splitlines():
+    sys.exit("Sparkle failed to start in the signed rehearsal app")
+print("TangWong Sparkle startup passed")
+PY
+fi
 mkdir "$work/output"
 name="TangWong-$version-$mode.dmg"
 if [[ "$mode" == release ]]; then
