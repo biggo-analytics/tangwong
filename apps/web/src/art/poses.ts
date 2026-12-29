@@ -172,7 +172,7 @@ export const POSE_DEFS: Record<Pose, PoseDef> = {
     farm: {},
     tool: 'axe',
     // two frames raised over the shoulder, one fast swing down, and a rest at the end of it
-    swing: [-70, -80, 75, 85, 85, 40],
+    swing: [-5, -20, 75, 85, 85, 40],
   },
   harvest: {
     key: 'harvest',

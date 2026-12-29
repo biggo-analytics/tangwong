@@ -25,7 +25,7 @@ describe('pose frames', () => {
     }
   });
   it("the farming poses play rows of the person's own sheet (pick up 9, hit 13, idle 1) with a tool in the hand", () => {
-    expect(poseFrame('chop', 'up', 0)).toEqual({ row: 13, col: 6, farm: { tool: 'axe', rot: -70 } });
+    expect(poseFrame('chop', 'up', 0)).toEqual({ row: 13, col: 6, farm: { tool: 'axe', rot: -5 } });
     expect(poseFrame('harvest', 'down', 0)).toEqual({ row: 9, col: 36, farm: {} });
     expect(poseFrame('water', 'left', 0)).toEqual({ row: 9, col: 24, farm: { tool: 'can', rot: -10 } });
     expect(poseFrame('dig', 'right', 0).farm?.tool).toBe('shovel');

@@ -15,15 +15,31 @@ const HANDS = hands as unknown as Record<string, ([number, number] | null)[]>;
 /** Where a hand rests when a frame shows none. */
 const REST: [number, number] = [8, 26];
 
-/** The working hand in frame `col` of sheet row `row`: (x, y) of the 16 x 32 cell. Frames that hide it take the nearest one before them in the same direction. */
+/**
+ * The working hand in frame `col` of sheet row `row`: (x, y) of the 16 x 32 cell. Frames that hide it take the nearest one before
+ * them in the same direction. Facing sideways, a hand that is found over the middle of the body (hidden behind it) is brought to
+ * the front edge of the body, where the fist would hold the tool.
+ */
 export function handAt(row: number, col: number): [number, number] {
   const per = PER[row];
   const list = HANDS[row];
   if (!per || !list) return REST;
   const first = Math.floor(col / per) * per;
-  for (let c = col; c >= first; c--) if (list[c]) return list[c]!;
-  for (let c = col + 1; c < first + per; c++) if (list[c]) return list[c]!;
-  return REST;
+  let h: [number, number] = REST;
+  for (let c = col; c >= first; c--)
+    if (list[c]) {
+      h = list[c]!;
+      break;
+    }
+  if (h === REST)
+    for (let c = col + 1; c < first + per; c++)
+      if (list[c]) {
+        h = list[c]!;
+        break;
+      }
+  const dir = Math.floor(col / per);
+  if ((dir === 0 || dir === 2) && h[0] > 4 && h[0] < 12) return [dir === 0 ? 11 : 4, Math.min(h[1], 25)];
+  return h;
 }
 
 /** Whether the frame faces left (the tool is turned over to match). */
