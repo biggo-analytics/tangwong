@@ -98,8 +98,10 @@
     animation-duration: 6s;
   }
 }
+/* its words start where the lines above start */
 .mp-strip > .mp-run {
   align-self: flex-start;
+  margin: -2px 0 -4px -10px;
 }
 .mp-old summary {
   cursor: pointer;

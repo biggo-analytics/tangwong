@@ -57,6 +57,20 @@
   font-size: 13px;
   color: var(--ink-2);
 }
+.mp .mp-did {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 11px;
+  background: var(--leaf-soft);
+  color: var(--success-ink);
+  font-weight: 600;
+}
+.mp-did .pxi {
+  width: 17px;
+  height: 17px;
+}
 .mp-kinds {
   display: flex;
   flex-wrap: wrap;
@@ -150,6 +164,10 @@
 }
 .mp-row > .tg {
   margin-top: 6px;
+}
+/* what a line opens to: under its words, and on a phone the whole width of the row */
+.mp-row > :is(.mp-heard, .mp-edit) {
+  grid-column: 2 / -1;
 }
 .mp-ic {
   display: grid;
@@ -451,6 +469,9 @@ label.mp-field {
   }
   .mp-edit {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .mp-row > :is(.mp-heard, .mp-edit) {
+    grid-column: 1 / -1;
   }
   .mp-eg li {
     grid-template-columns: minmax(0, 1fr);

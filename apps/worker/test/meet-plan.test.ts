@@ -36,6 +36,7 @@ beforeEach(() => {
 });
 
 const house = (id: string) => env.SPACE.get(env.SPACE.idFromName(id));
+const SEATED = { status: 'free', mic: false, cam: false, share: false, sit: true, lock: false, call: false } as const;
 const assistant = {
   async fetch(_url: RequestInfo, init?: RequestInit) {
     const request = JSON.parse(String(init!.body)) as Asked;
@@ -66,10 +67,10 @@ async function meeting(over: Record<string, unknown> = {}) {
   const login = await card(cs[0], doing, 'แก้หน้าเข้าสู่ระบบ', { who: [ton.uid] });
   const mail = await card(cs[0], doing, 'ทำระบบส่งอีเมล', { who: [praew.uid] });
   const sids: number[] = [];
-  for (const [k, c] of cs.entries()) {
-    c.send({ t: 'state', zone: 'meet', status: 'free', mic: false, cam: false, share: false, sit: true, lock: false });
-    // nobody hears of their own place: the next person tells whose connection just sat down
-    sids.push((await cs[(k + 1) % cs.length]!.next('state', (m) => m.zone === 'meet' && !sids.includes(m.sid))).sid);
+  for (const c of cs) {
+    c.send({ t: 'state', zone: 'meet', ...SEATED });
+    // one person sits down at a time, so the next new connection in the room is theirs
+    sids.push((await c.next('state', (m) => m.zone === 'meet' && !sids.includes(m.sid))).sid);
   }
   const http = (who: number, body: Record<string, unknown>) =>
     api(`/api/houses/${id}/meet-plan`, { cookie: people[who]!.cookie, body });
@@ -354,17 +355,7 @@ it('starts by itself after a round and after the last person left, and not for s
   await m.cs[1].next('mt.plan');
 
   // nothing new was said: leaving starts nothing
-  const out = (c: Client) =>
-    c.send({
-      t: 'state',
-      zone: 'under',
-      status: 'free',
-      mic: false,
-      cam: false,
-      share: false,
-      sit: false,
-      lock: false,
-    });
+  const out = (c: Client) => c.send({ t: 'state', zone: 'under', ...SEATED, sit: false });
   await m.say(1, 'เดี๋ยวแพรวเช็กโดเมนอีกที');
   out(m.cs[0]);
   out(m.cs[1]);

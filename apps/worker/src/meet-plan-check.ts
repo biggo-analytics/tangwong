@@ -93,6 +93,10 @@ const REVIEW = /ตรวจ|รีวิว|พีอาร์|\bpr\b|ทดส
 const PARKED =
   /พัก|เลื่อน|ไว้ก่อน|ไว้สปรินต์|สปรินต์หน้า|รอบหน้า|รอบนี้|ยังไม่ทำ|ไว้ทีหลัง|เดือนหน้า|อาทิตย์หน้า|สัปดาห์หน้า|ไม่ด่วน|อย่าเพิ่ง|ยังไม่ต้อง|ค่อยทำ/;
 const REFUSED = /ไม่ว่าง|ไม่สะดวก|ไม่ไหว|ไม่ทัน|ขอผ่าน|ไม่ได้(?:ครับ|ค่ะ|คะ|เลย)|ทำไม่ได้|ไปไม่ได้|ติดประชุม|ไม่ต้อง(?!ห่วง|กังวล)/;
+/** "ใครก็ได้ช่วยจองห้องหน่อย": whoever asks for anybody has not taken it, unless they add that they will. */
+const ANYONE =
+  /ใคร(?:ก็ได้|ก้ได้|ว่าง|พอ|จะ|ช่วย|สะดวก|อยาก|รับ|สนใจ|ทำ|ไป|มีเวลา|ไหว|ถนัด)|มีใคร|หาคน|ขอคน|ขออาสา|\b(?:anyone|anybody|somebody|someone)\b/i;
+const TAKEN = /เอง|เดี๋ยว|(?:ผม|หนู|พี่|เรา|ฉัน)(?:จะ)?(?:ทำ|จัดการ|รับ|ดู|ไป)|รับ(?:ไว้|ไป)|\bi'?ll\b/i;
 const HANDED =
   /แทน|ฝาก|รับไป|รับต่อ|รับช่วง|ทำต่อ|ส่งต่อ|โอน|เปลี่ยนให้|เปลี่ยนเป็น|ย้ายให้|ยกให้|ให้.{1,20}(?:ทำ|จัดการ|ดูแล|รับ)|รับ(?:ครับ|ค่ะ|เอง|ไว้)|เอาเอง|ทำเอง/;
 const MAYBE = /น่าจะ|คิดว่า|อาจ|คง|ประมาณ|ราวๆ|ราว ๆ|ถ้าทัน/;
@@ -246,6 +250,10 @@ export function judge(p: Proposal, h: Heard): Found | null {
     }
     for (const person of people) {
       const speaks = clips.filter((c) => c.uid === person.uid);
+      if (speaks.length && speaks.some((c) => ANYONE.test(c.text)) && !speaks.some((c) => TAKEN.test(c.text))) {
+        why.add('nobody');
+        continue;
+      }
       const other = clips.filter((c) => c.uid !== person.uid);
       const named = !self && called(p.name, words) ? same(p.name, person.name) : called(person.name, words) ? 1 : 0;
       const rival = !self && h.people.some((x) => x !== person && same(p.name, x.name) > named);

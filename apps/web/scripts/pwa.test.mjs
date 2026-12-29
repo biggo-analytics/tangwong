@@ -97,6 +97,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   let transcriptDownload = 0;
   let accountPanel = 0;
   let meetSend = 0;
+  const meetPlan = { Strip: 0, Dialog: 0 };
   for (const name of fs.readdirSync(path.join(dist, 'assets'))) {
     if (!/\.(js|css)$/.test(name)) continue;
     const bytes = gzipSync(read(`assets/${name}`)).length;
@@ -189,6 +190,13 @@ test('the first page, player client, owner tools, house festivals, optional team
       meetSend += bytes;
       continue;
     }
+    // From a meeting to the task board (ADR 0051): the lines in the meeting panel load when a meeting opens in a house
+    // with speech, and the window to check and apply a plan when somebody opens one. Never in the shell.
+    if (/^MeetPlan(?:Dialog)?-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      meetPlan[name.startsWith('MeetPlanDialog-') ? 'Dialog' : 'Strip'] += bytes;
+      continue;
+    }
     // Public pricing and owner billing are independent screens. Opening a house must never fetch them.
     if (/^(?:Pricing|Subscription|plan-copy)-[\w-]+\.(?:js|css)$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
@@ -219,6 +227,11 @@ test('the first page, player client, owner tools, house festivals, optional team
   assert.ok(leaveForms <= 24 * 1024, `leave forms JS + CSS gzip: ${leaveForms} bytes`);
   assert.ok(accountPanel > 0 && accountPanel <= 4 * 1024, `account window JS + CSS gzip: ${accountPanel} bytes`);
   assert.ok(meetSend > 0 && meetSend <= 8 * 1024, `send to board + shared pick lists gzip: ${meetSend} bytes`);
+  for (const [part, max] of Object.entries({ Strip: 5, Dialog: 10 }))
+    assert.ok(
+      meetPlan[part] > 0 && meetPlan[part] <= max * 1024,
+      `meeting to board, ${part}: JS + CSS gzip: ${meetPlan[part]} bytes`,
+    );
   for (const [part, max] of Object.entries({ Boards: 36, Card: 24, Views: 30, Tools: 30 }))
     assert.ok(
       taskBoards[part] > 0 && taskBoards[part] <= max * 1024,

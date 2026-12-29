@@ -69,6 +69,21 @@ describe('api requests', () => {
     expect(patch).toMatchObject({ method: 'PATCH', url: '/api/houses/abc', body: { name: 'บ้านใหม่' } });
   });
 
+  it('asks what a meeting means for the task board, and passes on why it was refused', async () => {
+    const info = { on: true, link: null, boards: [], plans: [] };
+    f.answer(json(info), json({ error: 'not_board_admin' }, 403));
+    expect(await api.meetPlan('h', { action: 'info', room: 'meet' })).toEqual(info);
+    expect(f.calls[0]).toMatchObject({
+      method: 'POST',
+      url: '/api/houses/h/meet-plan',
+      body: { action: 'info', room: 'meet' },
+    });
+    await expect(api.meetPlan('h', { action: 'undo', plan: 4 })).rejects.toMatchObject({
+      status: 403,
+      code: 'not_board_admin',
+    });
+  });
+
   it('sends an empty object for a POST without a body', async () => {
     await api.logout();
     expect(f.calls[0]).toMatchObject({ method: 'POST', url: '/api/logout', body: {} });

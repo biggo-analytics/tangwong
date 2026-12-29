@@ -668,7 +668,8 @@ export class MeetPlans {
         .slice(0, 300)
         .map(({ id, title }) => ({ id, title })),
       items: items.map((i): MeetPlanItem => {
-        const from = i.was ?? (i.card > 0 ? this.where(i.card, b.id) : undefined);
+        // a card the line itself made was nowhere before
+        const from = i.op === 'new' ? undefined : (i.was ?? (i.card > 0 ? this.where(i.card, b.id) : undefined));
         const like = i.like ? boards.cardRow(i.like) : undefined;
         return {
           n: i.n,

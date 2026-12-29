@@ -171,6 +171,14 @@ describe('one proposal against its words', () => {
     );
     expect(one(say(['a', 'สมชายสั่งหมึกพิมพ์นะ']), { ...task, name: 'สมชาย' })).toMatchObject({ who: [], call: 'สมชาย' });
     expect(one(say(['a', 'ใครก็ได้สั่งหมึกพิมพ์']), task)!.why).toContain('nobody');
+    // asking for anybody is not taking it, whatever the assistant made of it; taking it in the same breath is
+    const open = { ...task, name: 'ตัวเอง', who: [1] };
+    for (const words of ['ใครก็ได้ช่วยสั่งหมึกพิมพ์หน่อยครับ', 'ใครว่างสั่งหมึกพิมพ์ให้ทีครับ'])
+      expect(one(say(['a', words]), open), words).toMatchObject({ who: [], why: ['nobody'] });
+    expect(one(say(['a', 'ใครจะสั่งหมึกพิมพ์ งั้นเดี๋ยวผมสั่งเอง']), open)).toMatchObject({ who: ['a'], why: [] });
+    expect(
+      one(say(['a', 'ใครว่างสั่งหมึกพิมพ์บ้างครับ'], ['b', 'แพรวสั่งให้ค่ะ']), { ...task, name: 'แพรว', who: [2] }),
+    ).toMatchObject({ who: ['b'], why: [] });
     // a date nobody can put on a calendar
     expect(
       one(say(['a', 'แพรวสั่งหมึกพิมพ์เร็วๆนี้นะ'], ['b', 'ได้ค่ะ']), { ...task, name: 'แพรว', who: [2], due: 'เร็วๆนี้' }),

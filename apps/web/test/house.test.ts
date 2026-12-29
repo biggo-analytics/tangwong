@@ -265,6 +265,11 @@ describe('HouseSession', () => {
     expect(h.meetLinks.value).toEqual({ zone: 'rm3', links: [] });
     ws.receive({ v: 1, t: 'mt.links.stale' });
     expect(h.meetStale.value).toBe(1);
+    // the assistant has something new for the board: only that, and for which room
+    expect(h.meetPlanned.value).toBeNull();
+    ws.receive({ v: 1, t: 'mt.plan' });
+    ws.receive({ v: 1, t: 'mt.plan', zone: 'rm3' });
+    expect(h.meetPlanned.value).toEqual({ zone: 'rm3', n: 2 });
 
     // the meeting chat: history, live messages, unread count and erasure
     const msg = (id: number, uid: string, text: string) => ({ id, uid, name: uid, text, at: id });

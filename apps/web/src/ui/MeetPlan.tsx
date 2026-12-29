@@ -43,12 +43,13 @@ export function heardAt(p: { since: number; until: number }, now: number): strin
 const rooms = signal<Readonly<Record<string, MeetPlanInfo>>>({});
 /** The room whose strip is on the screen. */
 const onStrip = signal('');
+const keyOf = (house: HouseSession, of: string | number) => `${house.id}:${of}`;
 /** Plans this person has already seen or put away here. */
-const told = signal<readonly number[]>([]);
-const tell = (id: number) => {
-  if (!told.peek().includes(id)) told.value = [...told.peek(), id];
+const told = signal<readonly string[]>([]);
+const tell = (house: HouseSession, plan: number) => {
+  const key = keyOf(house, plan);
+  if (!told.peek().includes(key)) told.value = [...told.peek(), key];
 };
-const keyOf = (house: HouseSession, room: string) => `${house.id}:${room}`;
 
 /** Asked when it is first shown, after a reconnect, and whenever the house says something changed. */
 function useRoom(house: HouseSession, room: string): [MeetPlanInfo | undefined, (info: MeetPlanInfo) => void] {
@@ -92,8 +93,9 @@ export function MeetPlanStrip({ house }: { house: HouseSession }) {
     };
   }, [key]);
   useEffect(() => {
-    if (plan && shown(plan)) tell(plan.id);
-  }, [plan?.id, plan?.state]);
+    // what stands on the strip was told, also when a stand-up takes its place
+    for (const p of info?.plans.filter(shown) ?? []) tell(house, p.id);
+  }, [info]);
   if (!info?.on) return null;
   const { link } = info;
   const older = info.plans.slice(1).filter(shown);
@@ -289,12 +291,10 @@ export function MeetPlanNotice({ house }: { house: HouseSession }) {
   const hidden = onStrip.value === keyOf(house, room) || house.openPlan.value !== null;
   const [info] = useRoom(house, hidden ? '' : room);
   const seen = told.value;
-  const plan = hidden
-    ? undefined
-    : info?.plans.find(
-        (p) => shown(p) && p.on + p.open > 0 && house.serverNow() - p.at < FRESH_MS && !seen.includes(p.id),
-      );
-  if (!plan) return null;
+  // only the newest: an older one was told when it was new
+  const plan = hidden ? undefined : info?.plans.find(shown);
+  if (!plan || !(plan.on + plan.open) || house.serverNow() - plan.at > FRESH_MS) return null;
+  if (seen.includes(keyOf(house, plan.id))) return null;
   return (
     <div class="social-notice mp-notice" role="status">
       <span>
@@ -305,13 +305,13 @@ export function MeetPlanNotice({ house }: { house: HouseSession }) {
         type="button"
         class="btn sm primary"
         onClick={() => {
-          tell(plan.id);
+          tell(house, plan.id);
           house.openPlan.value = plan.id;
         }}
       >
         {plan.open ? 'ตรวจ' : 'ดู'}
       </button>
-      <button type="button" aria-label="ปิดการแจ้งงานจากประชุม" onClick={() => tell(plan.id)}>
+      <button type="button" aria-label="ปิดการแจ้งงานจากประชุม" onClick={() => tell(house, plan.id)}>
         ×
       </button>
     </div>

@@ -28,6 +28,22 @@ export function useUp(open: boolean, box: { current: HTMLElement | null }) {
   return up;
 }
 
+/** Escape puts an open list away, and leaves the window behind it as it is. */
+function useEscape(open: boolean, box: { current: HTMLElement | null }, close: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      close();
+      box.current?.querySelector<HTMLElement>('.lvdd')?.focus();
+    };
+    // while the key travels down, so before the window hears it
+    addEventListener('keydown', key, true);
+    return () => removeEventListener('keydown', key, true);
+  }, [open]);
+}
+
 /** A row that opens a popover list under it (not a native select). `search` adds a find box; `multi` keeps it open. */
 export function Pick(props: {
   label: string;
@@ -47,6 +63,7 @@ export function Pick(props: {
   const [q, setQ] = useState('');
   const box = useRef<HTMLDivElement>(null);
   useOutsideClose(open, () => setOpen(false), box);
+  useEscape(open, box, () => setOpen(false));
   const flip = useUp(open, box);
   const shown = props.items.filter((i) => i.text.includes(q));
   return (
@@ -125,6 +142,7 @@ export function DatePick(props: {
   const [mo, setMo] = useState(() => Number(at().slice(5, 7)) - 1);
   const box = useRef<HTMLDivElement>(null);
   useOutsideClose(open, () => setOpen(false), box);
+  useEscape(open, box, () => setOpen(false));
   const flip = useUp(open, box);
   const lead = new Date(Date.UTC(yr, mo, 1)).getUTCDay();
   const count = new Date(Date.UTC(yr, mo + 1, 0)).getUTCDate();

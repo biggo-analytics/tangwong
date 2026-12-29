@@ -1,4 +1,4 @@
-import { dayKey, thaiDay } from '@tangwong/meeting';
+import { thaiDay } from '@tangwong/meeting';
 import { DEFAULT_LOOK, type Member, TK_STAGES, TK_TITLE_MAX, type TkStage } from '@tangwong/protocol';
 import {
   listFor,
@@ -56,9 +56,16 @@ const WHY: Record<MeetWhy, string> = {
 };
 /** Reasons a person settles by choosing somebody, a card or a day. */
 const FIX: MeetWhy[] = ['who', 'nobody', 'member', 'card', 'due'];
+/** Changes that say who does the work. */
+const TAKES: MeetOp[] = ['new', 'assign', 'help'];
 
 type Edit = Omit<MeetChoice, 'n' | 'on'>;
 type Tab = 'open' | 'on' | 'off';
+const TABS: [Tab, string][] = [
+  ['open', 'รอตรวจ'],
+  ['on', 'ลงบอร์ดแล้ว'],
+  ['off', 'ไม่ลงบอร์ด'],
+];
 const tabOf = (i: MeetPlanItem): Tab => (i.state === 'undone' ? 'off' : i.state);
 
 /** A line with what the person changed in it, as the server will take it. */
@@ -87,6 +94,14 @@ export function byPerson(items: MeetPlanItem[], self: string): [string, MeetPlan
   const rank = (uid: string) => (uid === self ? 0 : uid ? 1 : 2);
   return [...groups].sort(([a], [b]) => rank(a) - rank(b));
 }
+
+/** What a person chose and put right but has not sent: closing the window loses none of it. */
+interface Draft {
+  picks: Record<number, boolean>;
+  edits: Record<number, Edit>;
+}
+const drafts = new Map<string, Draft>();
+const FRESH: Draft = { picks: {}, edits: {} };
 
 const app = () => document.getElementById('app') ?? document.body;
 
@@ -117,16 +132,24 @@ function PlanWindow({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab | null>(null);
-  const [picks, setPicks] = useState<Record<number, boolean>>({});
-  const [edits, setEdits] = useState<Record<number, Edit>>({});
-  const [undone, setUndone] = useState(false);
+  const own = `${house.id}:${id}`;
+  const [{ picks, edits }, setDraft] = useState(() => drafts.get(own) ?? FRESH);
+  const draft = (next: Draft) => {
+    if (next === FRESH) drafts.delete(own);
+    else drafts.set(own, next);
+    setDraft(next);
+  };
+  /** What the last press here did, said once above the list. */
+  const [did, setDid] = useState<{ tab: Tab; text: string } | null>(null);
   const top = useRef<HTMLDivElement>(null);
+  const sending = useRef(false);
   const planned = house.meetPlanned.value;
   const turn = !plan || planned?.zone === plan.room ? planned?.n : undefined;
   const online = house.status.value === 'open';
 
   useEffect(() => {
-    if (!online) return;
+    // the answer to a press here already holds what the house is telling everybody about
+    if (!online || sending.current) return;
     let live = true;
     api.meetPlan(house.id, { action: 'get', plan: id }).then(
       (p) => {
@@ -135,7 +158,8 @@ function PlanWindow({
         setError('');
       },
       (e) => {
-        if (live) setError(planError(e));
+        // a plan that is on the screen stays there: only reading it again failed
+        if (live && !plan) setError(planError(e));
       },
     );
     return () => {
@@ -157,22 +181,30 @@ function PlanWindow({
   const items = plan?.items ?? [];
   const count = (t: Tab) => items.filter((i) => tabOf(i) === t).length;
   const now: Tab = tab ?? (count('open') ? 'open' : count('on') ? 'on' : 'off');
+  const tabs = TABS.filter(([k]) => count(k) || k === now);
   const rows = items.filter((i) => tabOf(i) === now);
   const isOn = (i: MeetPlanItem) => picks[i.n] ?? (i.state === 'open' && i.sure);
   const chosen = rows.filter(isOn);
 
   const send = async (m: Extract<MeetPlanRequest, { action: 'apply' | 'undo' }>, then: Tab | null) => {
-    if (busy) return;
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setError('');
     try {
       const next = await api.meetPlan(house.id, m);
       setPlan(next);
-      setPicks({});
-      setEdits({});
+      draft(FRESH);
       setTab(then);
-      setUndone(m.action === 'undo');
-      top.current?.scrollIntoView?.({ block: 'nearest' });
+      const added = next.on - (plan?.on ?? 0);
+      setDid(
+        m.action === 'undo'
+          ? { tab: 'off', text: 'เลิกทำแล้ว การ์ดกลับไปเหมือนก่อนประชุม' }
+          : added > 0
+            ? { tab: 'on', text: `ลงบอร์ดแล้ว ${added} รายการ และแจ้งคนที่เกี่ยวข้องแล้ว` }
+            : null,
+      );
+      if (then) top.current?.closest('.modal')?.scrollTo?.({ top: 0 });
     } catch (e) {
       setError(
         e instanceof ApiError && e.code === 'not_board_admin'
@@ -180,6 +212,7 @@ function PlanWindow({
           : planError(e),
       );
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -197,11 +230,9 @@ function PlanWindow({
       },
       chosen.length ? 'on' : null,
     );
-  const change = (n: number, e: Edit) => {
-    setEdits({ ...edits, [n]: { ...edits[n], ...e } });
-    // whoever puts a line right wants it on the board
-    setPicks({ ...picks, [n]: true });
-  };
+  // whoever puts a line right wants it on the board
+  const change = (n: number, e: Edit) =>
+    draft({ picks: { ...picks, [n]: true }, edits: { ...edits, [n]: { ...edits[n], ...e } } });
   const toCard = (card: number) => {
     onClose();
     if (plan) onOpenCard(plan.board, card);
@@ -230,26 +261,25 @@ function PlanWindow({
           <>
             <Kinds items={items} />
             {plan.partial && <p class="mp-note">มีบางช่วงของประชุมที่ผู้ช่วยอ่านไม่ได้ อาจมีงานตกหล่น</p>}
-            <div class="tabs mp-tabs" role="tablist" aria-label="รายการจากประชุม">
-              {(
-                [
-                  ['open', 'รอตรวจ'],
-                  ['on', 'ลงบอร์ดแล้ว'],
-                  ['off', 'ไม่ลงบอร์ด'],
-                ] as const
-              )
-                .filter(([k]) => count(k) || k === now)
-                .map(([k, label]) => (
+            {tabs.length > 1 && (
+              <div class="tabs mp-tabs" role="tablist" aria-label="รายการจากประชุม">
+                {tabs.map(([k, label]) => (
                   <button key={k} type="button" role="tab" aria-selected={k === now} onClick={() => setTab(k)}>
                     {label}
                     <span>{count(k)}</span>
                   </button>
                 ))}
-            </div>
+              </div>
+            )}
             {now === 'open' && plan.mode === 'auto' && plan.on > 0 && (
               <p class="mp-note">ลงบอร์ดให้แล้ว {plan.on} รายการ ที่เหลือผู้ช่วยยังไม่แน่ใจ เลยรอคุณดูก่อน</p>
             )}
-            {undone && now === 'off' && <p class="mp-note">เลิกทำแล้ว การ์ดกลับไปเหมือนก่อนประชุม</p>}
+            {did?.tab === now && (
+              <p class="mp-did" role="status">
+                <Icon name={now === 'on' ? 'check' : 'restart'} />
+                {did.text}
+              </p>
+            )}
             {rows.length === 0 && <p class="mp-empty">ไม่มีรายการ</p>}
             {byPerson(rows, house.uid).map(([uid, mine]) => (
               <section key={uid} class="mp-person" aria-label={uid ? nameOf(uid) : 'ยังไม่มีคนทำ'}>
@@ -263,15 +293,15 @@ function PlanWindow({
                     <Row
                       key={i.n}
                       item={i}
-                      line={edited(i, edits[i.n], plan)}
+                      line={i.state === 'on' ? i : edited(i, edits[i.n], plan)}
                       fixed={!!edits[i.n]}
                       plan={plan}
                       on={isOn(i)}
                       busy={busy}
-                      today={dayKey(house.serverNow())}
+                      self={house.uid}
                       people={members}
                       nameOf={nameOf}
-                      onPick={(on) => setPicks({ ...picks, [i.n]: on })}
+                      onPick={(on) => draft({ picks: { ...picks, [i.n]: on }, edits })}
                       onEdit={(e) => change(i.n, e)}
                       onUndo={() => void send({ action: 'undo', plan: id, n: i.n }, null)}
                       onCard={toCard}
@@ -302,22 +332,31 @@ function PlanWindow({
               ) : (
                 <>
                   <small>
-                    {chosen.length > 0 && chosen.length < rows.length && now === 'open'
-                      ? `อีก ${rows.length - chosen.length} รายการจะไม่ลงบอร์ด`
-                      : 'ลงบอร์ดแล้วเลิกทำได้'}
+                    {!chosen.length
+                      ? 'เปิดสวิตช์ของรายการที่จะลงบอร์ด'
+                      : chosen.length < rows.length && now === 'open'
+                        ? `อีก ${rows.length - chosen.length} รายการจะไม่ลงบอร์ด`
+                        : 'ลงบอร์ดแล้วเลิกทำได้'}
                   </small>
-                  <button
-                    type="button"
-                    class="btn primary"
-                    disabled={busy || !online || !rows.length || (now === 'off' && !chosen.length)}
-                    onClick={() => void apply()}
-                  >
-                    {busy
-                      ? 'กำลังลงบอร์ด…'
-                      : chosen.length || now === 'off'
-                        ? `ลงบอร์ด ${chosen.length} รายการ`
-                        : `ไม่ลงบอร์ดทั้ง ${rows.length} รายการ`}
-                  </button>
+                  {chosen.length || now === 'off' ? (
+                    <button
+                      type="button"
+                      class="btn primary"
+                      disabled={busy || !online || !chosen.length}
+                      onClick={() => void apply()}
+                    >
+                      {busy ? 'กำลังลงบอร์ด…' : chosen.length ? `ลงบอร์ด ${chosen.length} รายการ` : 'ลงบอร์ด'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      class="btn"
+                      disabled={busy || !online || !rows.length}
+                      onClick={() => void apply()}
+                    >
+                      {rows.length > 1 ? `ไม่ลงบอร์ดทั้ง ${rows.length} รายการ` : 'ไม่ลงบอร์ด'}
+                    </button>
+                  )}
                 </>
               )}
             </footer>
@@ -352,7 +391,7 @@ function Row(props: {
   plan: MeetPlan;
   on: boolean;
   busy: boolean;
-  today: string;
+  self: string;
   people: Member[];
   nameOf: (uid: string) => string;
   onPick: (on: boolean) => void;
@@ -394,6 +433,11 @@ function Row(props: {
                   ใช้การ์ด “{item.like.title}”
                 </button>
               )}
+              {TAKES.includes(line.op) && why.some((w) => w === 'nobody' || w === 'who') && (
+                <button type="button" onClick={() => props.onEdit({ who: [props.self] })}>
+                  ฉันรับเอง
+                </button>
+              )}
               {why.some((w) => FIX.includes(w)) && open !== 'edit' && (
                 <button type="button" onClick={() => setOpen('edit')}>
                   เลือกเอง
@@ -428,26 +472,6 @@ function Row(props: {
             </button>
           )}
         </div>
-        {open === 'heard' && (
-          <ul class="mp-heard" aria-label="คำพูดในประชุม">
-            {item.heard.length ? (
-              item.heard.map((h, k) => (
-                <li key={k}>
-                  <time dateTime={new Date(h.at).toISOString()}>{clock(h.at)}</time>
-                  <span>
-                    <b>{nameOf(h.uid)}</b>
-                    <q>{h.text}</q>
-                  </span>
-                </li>
-              ))
-            ) : (
-              <li>บทถอดเสียงของช่วงนี้ถูกลบไปแล้ว</li>
-            )}
-          </ul>
-        )}
-        {open === 'edit' && !applied && (
-          <Editor item={item} line={line} plan={plan} people={props.people} nameOf={nameOf} onEdit={props.onEdit} />
-        )}
       </div>
       {applied ? (
         <span class="mp-ok">ลงแล้ว</span>
@@ -460,6 +484,26 @@ function Row(props: {
           disabled={props.busy}
           onChange={(e) => props.onPick((e.target as HTMLInputElement).checked)}
         />
+      )}
+      {open === 'heard' && (
+        <ul class="mp-heard" aria-label="คำพูดในประชุม">
+          {item.heard.length ? (
+            item.heard.map((h, k) => (
+              <li key={k}>
+                <time dateTime={new Date(h.at).toISOString()}>{clock(h.at)}</time>
+                <span>
+                  <b>{nameOf(h.uid)}</b>
+                  <q>{h.text}</q>
+                </span>
+              </li>
+            ))
+          ) : (
+            <li>บทถอดเสียงของช่วงนี้ถูกลบไปแล้ว</li>
+          )}
+        </ul>
+      )}
+      {open === 'edit' && !applied && (
+        <Editor item={item} line={line} plan={plan} people={props.people} nameOf={nameOf} onEdit={props.onEdit} />
       )}
     </li>
   );
@@ -523,6 +567,26 @@ function Change({ line, plan, nameOf }: { line: MeetPlanItem; plan: MeetPlan; na
   return <p class="mp-change">{parts}</p>;
 }
 
+/** One line of text, kept as it is typed. Left empty it is what the assistant wrote. */
+function Words(props: { label: string; value: string; first: string; max: number; onEdit: (value: string) => void }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <label class="mp-field">
+      {props.label}
+      <input
+        type="text"
+        maxLength={props.max}
+        value={typed ?? props.value}
+        onInput={(e) => {
+          setTyped(e.currentTarget.value);
+          props.onEdit(e.currentTarget.value.trim() || props.first);
+        }}
+        onBlur={() => setTyped(null)}
+      />
+    </label>
+  );
+}
+
 /** Everything a person can put right in a line before it goes to the board. */
 function Editor(props: {
   item: MeetPlanItem;
@@ -541,26 +605,25 @@ function Editor(props: {
   const stages = TK_STAGES.filter((s) => s && plan.lists.some((l) => l.stage === s));
   const moves = isNew || line.op === 'progress' || line.op === 'reopen';
   const stage = line.stage || (isNew ? 'todo' : '');
-  const text = (key: 'title' | 'text', label: string, value: string, max: number) => (
-    <label class="mp-field">
-      {label}
-      <input
-        type="text"
-        maxLength={max}
-        value={value}
-        onChange={(e) => {
-          const next = (e.target as HTMLInputElement).value.trim();
-          if (next && next !== value) onEdit({ [key]: next });
-          else (e.target as HTMLInputElement).value = value;
-        }}
-      />
-    </label>
-  );
   return (
     <div class="mp-edit">
-      {isNew && text('title', 'ชื่อการ์ด', line.title, TK_TITLE_MAX)}
-      {text('text', isNew ? 'รายละเอียด' : 'ข้อความในการ์ด', line.text, MEET_TEXT_MAX)}
-      {(isNew || line.op === 'assign' || line.op === 'help') && (
+      {isNew && (
+        <Words
+          label="ชื่อการ์ด"
+          value={line.title}
+          first={item.title}
+          max={TK_TITLE_MAX}
+          onEdit={(title) => onEdit({ title })}
+        />
+      )}
+      <Words
+        label={isNew ? 'รายละเอียด' : 'ข้อความในการ์ด'}
+        value={line.text}
+        first={item.text}
+        max={MEET_TEXT_MAX}
+        onEdit={(text) => onEdit({ text })}
+      />
+      {TAKES.includes(line.op) && (
         <div class="mp-field">
           {line.op === 'help' ? 'คนช่วย' : 'คนทำ'}
           <Pick

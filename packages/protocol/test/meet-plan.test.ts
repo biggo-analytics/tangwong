@@ -1,6 +1,7 @@
 import * as v from 'valibot';
 import { expect, it } from 'vitest';
-import { MEET_OPS, MEET_PLAN_ITEMS, MEET_WHY, MeetPlanSchema } from '../src/meet-plan';
+import { listFor, MEET_OPS, MEET_PLAN_ITEMS, MEET_WHY, MeetPlanSchema } from '../src/meet-plan';
+import type { TkStage } from '../src/tasks';
 
 const ok = (x: unknown) => v.safeParse(MeetPlanSchema, x).success;
 const at = { room: 'meet', sid: 7 };
@@ -66,4 +67,24 @@ it('refuses other rooms, wrong numbers, control characters and anything extra', 
 it('names every kind of change and every reason once', () => {
   expect(new Set(MEET_OPS).size).toBe(MEET_OPS.length);
   expect(new Set(MEET_WHY).size).toBe(MEET_WHY.length);
+});
+
+it('finds the column a purpose means, or the nearest one there is', () => {
+  const at = (stage: TkStage, ...stages: TkStage[]) =>
+    listFor(
+      stages.map((s) => ({ stage: s })),
+      stage,
+    )?.stage;
+  const stages = ['backlog', 'todo', 'doing', 'review', 'done'] as const;
+  for (const stage of stages) expect(at(stage, ...stages)).toBe(stage);
+  // no column for checking: the card stays where work is done
+  expect(at('review', 'todo', 'doing', 'done')).toBe('doing');
+  // nowhere to move to
+  expect(at('doing', 'todo', 'done')).toBeUndefined();
+  expect(at('todo')).toBeUndefined();
+  // new work never starts in the last column when there is another
+  expect(at('todo', '', 'done')).toBe('');
+  expect(at('todo', 'done', 'backlog', 'doing')).toBe('backlog');
+  expect(at('', 'done', 'doing')).toBe('doing');
+  expect(at('todo', 'done')).toBe('done');
 });
