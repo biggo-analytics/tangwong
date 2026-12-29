@@ -47,6 +47,18 @@
   gap: 8px;
   margin-inline-start: auto;
 }
+/* the smallest phones have room for one letter of the name beside the buttons: it gets a line of its own */
+@media (max-width: 359px) {
+  .simple-head {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .simple-head h1 {
+    order: -1;
+    flex: 1 0 100%;
+    font-size: 16px;
+  }
+}
 .simple-body {
   display: flex;
   flex-direction: column;
@@ -100,6 +112,9 @@
   font-size: 13px;
   text-align: center;
   background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.simple-tabs button[aria-pressed="true"] > span:not(.ico) {
+  background: rgb(0 0 0 / 20%);
 }
 .simple-lists {
   display: grid;

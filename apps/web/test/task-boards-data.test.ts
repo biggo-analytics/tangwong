@@ -13,6 +13,8 @@ import {
   hits,
   NO_FILTER,
   placeCard,
+  shown,
+  sprintNow,
   toWire,
   visible,
   withDetail,
@@ -106,6 +108,20 @@ describe('task view-model', () => {
     expect(b && canEdit(b)).toBe(false);
   });
 
+  it('an open board follows the list: joining it, a star and closing it show at once', () => {
+    const line = { id: 1, name: 'B', color: '', vis: 'house', tpl: false, members: 1, cards: 3, watch: false };
+    open('member');
+    const list = (more: object) => store.handle({ t: 'tk.boards', boards: [{ ...line, ...more }] } as never);
+    list({ role: null });
+    expect(boards.value[0]).toMatchObject({ loaded: true, role: null, star: false });
+    expect(boards.value[0] && canEdit(boards.value[0])).toBe(false);
+    list({ role: 'member', star: true });
+    expect(boards.value[0]).toMatchObject({ role: 'member', star: true });
+    expect(boards.value[0] && canEdit(boards.value[0])).toBe(true);
+    list({ role: 'admin', closed: 5 });
+    expect(boards.value[0] && canEdit(boards.value[0])).toBe(false);
+  });
+
   it('roles: members edit, admins manage, delete-forever for admins and the card creator', () => {
     open('member');
     let b = boards.value[0];
@@ -121,29 +137,34 @@ describe('task view-model', () => {
     expect(b && theirs && canDelete(b, theirs)).toBe(true);
   });
 
-  it('puts the detail on the open card: one checklist, comments and history', () => {
+  it('puts the detail on the open card: its checklists in order, links, votes, comments and history', () => {
     open();
     store.handle({
       t: 'tk.detail',
       card: 100,
       desc: 'hello',
       checks: [
-        { id: 3, card: 100, title: 'c', pos: 'a' },
-        { id: 4, card: 100, title: 'd', pos: 'b' },
+        { id: 3, card: 100, title: 'c', pos: 'b' },
+        { id: 4, card: 100, title: 'd', pos: 'a' },
       ],
       items: [
         { id: 30, check: 3, text: 'one', done: true, pos: 'a' },
         { id: 40, check: 4, text: 'other list', done: false, pos: 'a' },
       ],
       comments: [{ id: 9, card: 100, uid: 'u2', text: 'hi <@me>', att: [], at: 5, rx: { '👍': ['me'] } }],
-      comTotal: 1,
+      comTotal: 12,
       log: [{ id: 1, board: 1, card: 100, uid: 'me', kind: 'card.rename', data: {}, at: 4 }],
       watching: false,
+      links: [{ id: 6, url: 'https://example.com', name: '', uid: 'me', at: 1 }],
+      votes: ['u2'],
     } as never);
     const k = withDetail(boards.value[0]?.cards.find((c) => c.id === '100') as never, store.detail.value);
     expect(k.desc).toBe('hello');
-    expect(k.check).toBe('3');
-    expect(k.ck.map((i) => i.t)).toEqual(['one']);
+    expect(k.checks.map((c) => [c.id, c.items.map((i) => i.t)])).toEqual([
+      ['4', ['other list']],
+      ['3', ['one']],
+    ]);
+    expect(k).toMatchObject({ comTotal: 12, voters: ['u2'], links: [{ id: 6, url: 'https://example.com' }] });
     expect(k.com[0]?.rx).toEqual([{ uid: 'me', emoji: '👍' }]);
     expect(k.watch).toBe(false);
     // another card gets no detail
@@ -172,6 +193,36 @@ describe('task view-model', () => {
     expect(h.map((x) => x.c.id)).toEqual(['100', '101']);
     const f = { ...NO_FILTER, who: ['u2'] };
     expect(h.filter((x) => visible(x.c, f)).map((x) => x.c.id)).toEqual(['100']);
+  });
+
+  it('the filter matches every word typed, small or capital, and knows the sprint on the bar', () => {
+    open();
+    store.handle({ t: 'tk.card', card: face(100, 10, 'a1', { title: 'จ่ายเงินด้วย QR', sprint: 8 }) } as never);
+    store.handle({ t: 'tk.card', card: face(102, 10, 'a2', { title: 'จ่ายเงินสด', sprint: 7 }) } as never);
+    const ids = (f: Partial<typeof NO_FILTER>) => {
+      const b = boards.value[0]!;
+      return b.cards.filter((k) => shown(b, k, { ...NO_FILTER, ...f })).map((k) => k.id);
+    };
+    expect(ids({ q: 'จ่าย' })).toEqual(['100', '102']);
+    expect(ids({ q: 'qr จ่าย ' })).toEqual(['100']);
+    // no sprint yet: nothing is in it
+    expect(ids({ sprint: 'in' })).toEqual([]);
+    expect(ids({ sprint: 'out' })).toEqual(['101']);
+    const sprint = (id: number, state: string, start: string) =>
+      store.handle({
+        t: 'tk.sprint',
+        sprint: { id, board: 1, name: `S${id}`, goal: '', start, end: '', state },
+      } as never);
+    sprint(9, 'plan', '2027-02-01');
+    sprint(8, 'plan', '2027-01-15');
+    expect(sprintNow(boards.value[0]!)?.id).toBe(8); // the next one planned
+    expect(ids({ sprint: 'in' })).toEqual(['100']);
+    sprint(7, 'on', '2027-01-01');
+    expect(sprintNow(boards.value[0]!)?.id).toBe(7); // the one that runs
+    expect(ids({ sprint: 'in' })).toEqual(['102']);
+    // "my cards" is me alone, also when the rest matches any of several
+    store.handle({ t: 'tk.card', card: face(101, 10, 'a0', { who: ['me', 'u2'] }) } as never);
+    expect(ids({ who: ['me'], noWho: true })).toEqual(['101']);
   });
 
   it('mentions are <@uid> on the wire and @name on screen', () => {

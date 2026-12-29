@@ -228,8 +228,23 @@ async function uploadTaskFile(id: string, board: number, body: Blob, name: strin
   return data.file;
 }
 
+/** Make a board out of what the page read from a file. Raw bytes, as uploads are: it is longer than a JSON call may be. */
+async function importBoard(id: string, board: string): Promise<number> {
+  const { data, status } = await request<{ board: number }>(
+    `${h(id)}/task-files?import`,
+    { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: board },
+    UPLOAD_TIMEOUT_MS,
+  );
+  if (!Number.isSafeInteger(data.board)) throw new ApiError(status, 'invalid_response');
+  return data.board;
+}
+
 export const api = {
   uploadTaskFile,
+  importBoard,
+  /** A board as a file: a spreadsheet (csv), or everything a new board can be made from (json). */
+  boardExportUrl: (id: string, board: number, format: 'csv' | 'json') =>
+    `${h(id)}/tasks/boards/${board}/export?format=${format}`,
   taskFileUsage: (id: string) =>
     req<{ used: number; quota: number; warn: boolean }>('GET', `${h(id)}/task-files/usage`),
   taskFileUrl: (id: string, fid: string, download = false) =>

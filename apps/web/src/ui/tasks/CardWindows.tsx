@@ -249,7 +249,7 @@ export function MoveWindow({ b: from, k }: { b: Board; k: Card }) {
             />
           </div>
         </div>
-        <p class="tk-hint">ลากการ์ดขึ้นลงในคอลัมน์ได้ เส้นสีม่วงบอกตำแหน่งวาง</p>
+        <p class="tk-hint">ลากการ์ดบนบอร์ดก็ได้ บนมือถือให้กดค้างแล้วลาก</p>
       </div>
       <Foot go={go} label="ย้าย" disabled={!t.cur} />
     </Modal>

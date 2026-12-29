@@ -1,0 +1,780 @@
+/* the boards' tools (ui/tasks/tools): settings, people, labels, fields, rules, history, archive, projects, files */
+.tkt {
+  gap: 14px;
+}
+.tkt h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font: 600 14px / 1.35 var(--f-display);
+  color: var(--ink);
+}
+.tkt-part {
+  min-width: 0;
+}
+/* the way back stands at the start of the head, not in its middle */
+.m-head:has(+ .tkt) .m-back {
+  margin-left: 0;
+}
+.tkt :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.tkt-line,
+.tkt-two {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.tkt-line > .tk-in:not(.tkt-pick, .tkt-num) {
+  flex: 1 1 200px;
+  width: auto;
+  min-width: 0;
+}
+.tkt-line > textarea.tk-in {
+  flex-basis: 100%;
+}
+.tkt-two > .tk-field {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.tkt .tkt-pick {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+/* a long name goes on in a second line: where the page draws the box itself, it would push the arrow out */
+#root .tkt select.tkt-pick {
+  white-space: normal;
+}
+.tk-field > .tkt-pick {
+  align-self: flex-start;
+}
+.tkt .tkt-num {
+  width: 74px;
+}
+.tkt-seg {
+  align-self: flex-start;
+  max-width: 100%;
+}
+.tkt .tkt-more {
+  align-self: center;
+}
+.tkt-bad {
+  color: var(--danger-ink);
+  font-size: 13px;
+}
+.tkt-about {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+.tkt-ask {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.tkt-ask > span {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tkt-ib {
+  flex: none;
+}
+.tkt-ib.danger:hover:not(:disabled) {
+  color: var(--danger-ink);
+}
+.tkt-ib .pxi {
+  width: 16px;
+  height: 16px;
+}
+.tkt-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 18px 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r);
+  color: var(--ink-2);
+  text-align: center;
+  text-wrap: balance;
+}
+.tkt-empty .pxi {
+  width: 28px;
+  height: 28px;
+  opacity: 0.7;
+}
+
+/* rows: a picture, what it is in two lines, what can be done with it */
+.tkt-rows {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--line);
+  list-style: none;
+}
+.tkt-rows > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 50px;
+  padding: 7px 8px 7px 12px;
+  background: var(--card);
+}
+/* the menu of a row hangs over the rows below it */
+.tkt-rows:has(.tk-pmenu) {
+  overflow: visible;
+}
+.tkt-rows > li:first-child {
+  border-radius: calc(var(--r) - 1px) calc(var(--r) - 1px) 0 0;
+}
+.tkt-rows > li:last-child {
+  border-radius: 0 0 calc(var(--r) - 1px) calc(var(--r) - 1px);
+}
+.tkt-rows > li:only-child {
+  border-radius: calc(var(--r) - 1px);
+}
+.tkt-rows > li.wrap {
+  flex-wrap: wrap;
+}
+.tkt-rows > li.wrap > .tk-in {
+  flex: 1 1 120px;
+  width: auto;
+  min-width: 0;
+  border-color: transparent;
+  background: none;
+  font-weight: 600;
+}
+.tkt-rows > li.wrap > .tk-in:not(:disabled):hover,
+.tkt-rows > li.wrap > .tk-in:focus {
+  border-color: var(--line);
+  background: var(--card);
+}
+.tkt-rows > li.off .tkt-tile,
+.tkt-rows > li.off .tkt-said {
+  opacity: 0.62;
+}
+.tkt-rows.idea > li {
+  background: color-mix(in srgb, var(--card) 55%, var(--bg));
+}
+.tkt-tile,
+.tkt-dot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.tkt-tile .pxi,
+.tkt-dot .pxi {
+  width: 16px;
+  height: 16px;
+}
+button.tkt-dot:not(:disabled) {
+  cursor: pointer;
+}
+.tkt-paint {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+.tkt-said {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.tkt-said b {
+  font-weight: 600;
+  line-height: 1.4;
+}
+.tkt-said small {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.tkt-main {
+  flex: 1 1 0;
+  display: flex;
+  min-width: 0;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.tkt-main:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tkt-count {
+  flex: none;
+  white-space: nowrap;
+}
+.tkt-lbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+.tkt-top {
+  justify-content: space-between;
+}
+/* the box of the house grows along a row; here it stands in a column, or fills what is left of its line */
+.tkt .tkt-find {
+  flex: none;
+}
+.tkt .tkt-top > .tkt-find {
+  flex: 0 1 240px;
+}
+.tkt-switches {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tkt-switches:empty {
+  display: none;
+}
+.tkt-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+.tkt-hues {
+  flex: 1 1 100%;
+}
+.tkt-hues .tk-sw {
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.tkt-hues .tk-sw .pxi {
+  width: 14px;
+  height: 14px;
+  filter: drop-shadow(0 1px 1px #0008);
+}
+
+/* settings: doors to the other windows */
+.tkt-doors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.tkt-doors button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.tkt-doors button:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.tkt-doors .pxi {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.tkt-doors span {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+.tkt-doors em {
+  color: var(--ink-2);
+  font-size: 12px;
+  font-style: normal;
+}
+
+/* fields: the choices of one, and whether it shows on the card */
+.tkt-front {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 8px;
+  padding-left: 42px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.tkt-opts {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0 0 4px 42px;
+  list-style: none;
+}
+small.tkt-opts {
+  display: block;
+}
+.tkt-opts li {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* rules: the editor */
+.tkt-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.tkt-step {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+.tkt-step legend {
+  float: left;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  font: 600 14px / 1.35 var(--f-display);
+}
+.tkt-step legend i {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent-fill);
+  color: var(--accent-ink);
+  font: 700 12px / 1 var(--f-body);
+}
+.tkt-acts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: act;
+}
+.tkt-acts > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.tkt-acts > li + li {
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+.tkt-acts > li > .tkt-line {
+  flex: 1;
+  min-width: 0;
+}
+.tkt-move {
+  display: flex;
+  flex: none;
+}
+.tkt-step .tkt-more {
+  align-self: flex-start;
+}
+.tkt-at {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.tkt-at .tk-in {
+  width: auto;
+}
+.tkt-week {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tkt-week button {
+  min-width: 42px;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+}
+.tkt-week button[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--accent-fill);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.tkt-read {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  background: var(--accent-soft);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.tkt-read .pxi {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+}
+.tkt-read span {
+  min-width: 0;
+}
+
+/* history */
+.tkt-day h3 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 4px 0;
+  background: color-mix(in srgb, var(--card) 45%, var(--bg));
+}
+.tkt-day ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tkt-day li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.tkt-day li > div {
+  flex: 1;
+  min-width: 0;
+}
+.tkt-day p {
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.tkt-day time {
+  flex: none;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.tkt-cards {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding-top: 3px;
+}
+.tkt-card {
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.tkt-card:hover {
+  border-color: var(--accent);
+}
+
+/* a project */
+.tkt-prog {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.tkt-prog b {
+  font: 600 26px / 1.2 var(--f-display);
+}
+.tkt-prog span {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.tkt-prog .tk-pbar {
+  grid-column: 1 / -1;
+  height: 8px;
+  margin: 4px 0 0;
+  background: var(--line);
+}
+.tkt-ticks {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tkt-ticks legend {
+  padding: 0 0 4px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.tkt-ticks label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.tkt-ticks input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+/* files in and out */
+.tkt-drop {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 22px 14px;
+  border: 2px dashed var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+  text-align: center;
+  cursor: pointer;
+}
+.tkt-drop .pxi {
+  width: 26px;
+  height: 26px;
+}
+.tkt-drop:hover,
+.tkt-drop.over,
+.tkt-drop:focus-within {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.tkt-how {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.tkt-how summary {
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.tkt-how ol {
+  margin: 6px 0;
+  padding-left: 22px;
+}
+.tkt-how p {
+  color: var(--ink-2);
+}
+.tkt-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+}
+.tkt-facts b {
+  color: var(--ink);
+  font: 600 20px / 1.3 var(--f-display);
+}
+/* the columns of the board to come, side by side as they will be */
+.tkt-lanes {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 2px 0 6px;
+  overflow-x: auto;
+  list-style: none;
+}
+.tkt-lanes li {
+  display: flex;
+  flex: 1 0 104px;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 180px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+.tkt-lanes span {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tkt-lanes em {
+  color: var(--ink-2);
+  font: 600 16px / 1.2 var(--f-display);
+}
+.tkt-match {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tkt-match li {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) auto minmax(0, 3fr);
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.tkt-match i {
+  color: var(--ink-2);
+  font-style: normal;
+}
+.tkt .tkt-match .tkt-pick {
+  width: 100%;
+}
+.tkt-notes {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 12px 10px 28px;
+  border-radius: var(--r);
+  background: var(--hud-focus-bg);
+  color: var(--hud-focus-ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 560px) {
+  .tkt-line > .tk-in:not(.tkt-pick, .tkt-num) {
+    flex-basis: 120px;
+  }
+  /* what a board's button does needs the whole width: the button goes under it */
+  .tkt-rows > li:has(> .tkt-run) {
+    flex-wrap: wrap;
+  }
+  .tkt-rows > li > .tkt-run {
+    order: 1;
+    margin-left: 42px;
+  }
+  .tkt-acts > li {
+    position: relative;
+  }
+  .tkt-acts .tkt-line > .tkt-pick:first-child {
+    flex: 1 1 100%;
+  }
+  .tkt-acts > li:has(> .tkt-move) .tkt-pick:first-child {
+    flex: 0 0 calc(100% - 124px);
+    margin-right: 116px;
+  }
+  .tkt-acts > li > .tkt-move {
+    position: absolute;
+    right: 0;
+  }
+  .tkt-front,
+  .tkt-opts {
+    padding-left: 0;
+  }
+  .tkt .tkt-top > .tkt-find {
+    flex: 1 1 100%;
+  }
+}
+@media (pointer: coarse) {
+  .tkt .tk-ib,
+  .tkt-week button {
+    min-width: 40px;
+    height: 40px;
+  }
+  .tkt .tk-in,
+  .tkt .btn.sm,
+  .tkt .tk-seg button {
+    min-height: 40px;
+  }
+}
+
+/* on paper: only the list of the board, black on white */
+.tkt-print {
+  display: none;
+}
+@media print {
+  html:has(> body > .tkt-print),
+  body:has(> .tkt-print) {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+  body:has(> .tkt-print) > :not(.tkt-print) {
+    display: none !important;
+  }
+  .tkt-print {
+    display: block;
+    color: #000;
+    font: 11pt / 1.45 var(--f-body);
+  }
+  .tkt-print h1 {
+    font: 600 18pt / 1.3 var(--f-display);
+  }
+  .tkt-print h2 {
+    margin: 14pt 0 4pt;
+    border-bottom: 1pt solid #000;
+    font: 600 13pt / 1.4 var(--f-display);
+    break-after: avoid;
+  }
+  .tkt-print ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .tkt-print li {
+    display: flex;
+    gap: 6pt;
+    padding: 3pt 0;
+    border-bottom: 0.5pt solid #ccc;
+    break-inside: avoid;
+  }
+  .tkt-print i {
+    font-style: normal;
+  }
+  .tkt-print small {
+    display: block;
+    color: #444;
+    font-size: 9pt;
+  }
+}

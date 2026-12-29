@@ -1,20 +1,8 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { closePeople, twoInHouse } from './helpers';
+import { addCards, newBoard, openTasks } from './task-helpers';
 
 test.afterEach(closePeople);
-
-async function openTasks(p: Page) {
-  await p.locator('.rail-btn', { hasText: 'งาน' }).first().click();
-  await expect(p.locator('.tk')).toBeVisible();
-}
-
-async function newBoard(p: Page, name: string, member?: string) {
-  await p.getByRole('button', { name: '+ สร้างบอร์ดใหม่' }).click();
-  await p.getByLabel('ชื่อบอร์ด').fill(name);
-  if (member) await p.locator('.tk-sheet .tk-pitem', { hasText: member }).first().locator('.tk-pmain').click();
-  await p.getByRole('button', { name: 'สร้าง', exact: true }).click();
-  await expect(p.locator('.tk-ttl', { hasText: name })).toBeVisible();
-}
 
 test('two people share a board: add, assign, move, and a members-only board stays hidden', async ({ browser }) => {
   const errors: string[] = [];
@@ -31,9 +19,7 @@ test('two people share a board: add, assign, move, and a members-only board stay
 
   // a card added by one shows up for the other
   const todoA = a.getByRole('region', { name: 'รอทำ' });
-  await todoA.getByRole('button', { name: '+ เพิ่มการ์ด' }).click();
-  await todoA.getByLabel('ชื่อการ์ด').fill('ทาสีกล่อง');
-  await todoA.getByLabel('ชื่อการ์ด').press('Enter');
+  await addCards(todoA, 'ทาสีกล่อง');
   await expect(b.getByRole('region', { name: 'รอทำ' }).getByText('ทาสีกล่อง')).toBeVisible();
 
   // assigning the other person tells them in the bell
@@ -80,9 +66,7 @@ test('a card takes a file, a picture cover and a picture in a comment', async ({
   await openTasks(a);
   await newBoard(a, 'บอร์ดไฟล์');
   const todo = a.getByRole('region', { name: 'รอทำ' });
-  await todo.getByRole('button', { name: '+ เพิ่มการ์ด' }).click();
-  await todo.getByLabel('ชื่อการ์ด').fill('ใบสั่งงาน');
-  await todo.getByLabel('ชื่อการ์ด').press('Enter');
+  await addCards(todo, 'ใบสั่งงาน');
   await todo.getByRole('button', { name: 'ใบสั่งงาน' }).click();
   const card = a.locator('.tk-card');
 
@@ -131,15 +115,11 @@ test('lists sort and copy, my checklist items, a card moves to another board, an
   await openTasks(a);
   await newBoard(a, 'บอร์ดหนึ่ง');
   const todo = a.getByRole('region', { name: 'รอทำ', exact: true });
-  for (const t of ['ข้าว', 'กุ้ง']) {
-    await todo.getByRole('button', { name: '+ เพิ่มการ์ด' }).click();
-    await todo.getByLabel('ชื่อการ์ด').fill(t);
-    await todo.getByLabel('ชื่อการ์ด').press('Enter');
-    await expect(todo.getByText(t, { exact: true })).toBeVisible();
-  }
+  await addCards(todo, 'ข้าว', 'กุ้ง');
 
   // sort the list by title: กุ้ง comes before ข้าว
   await a.getByRole('button', { name: 'เมนูคอลัมน์ รอทำ' }).click();
+  await a.getByRole('menuitem', { name: 'เรียงการ์ด' }).click();
   await a.getByRole('menuitem', { name: /เรียงตามชื่อ ก → ฮ/ }).click();
   await expect(todo.locator('.tk-open').first()).toHaveText('กุ้ง');
 
@@ -191,9 +171,7 @@ test('typing in a description keeps the focus and the text, and keeps it when th
   await openTasks(a);
   await newBoard(a, 'บอร์ดพิมพ์');
   const todo = a.getByRole('region', { name: 'รอทำ' });
-  await todo.getByRole('button', { name: '+ เพิ่มการ์ด' }).click();
-  await todo.getByLabel('ชื่อการ์ด').fill('ทาสีกล่อง');
-  await todo.getByLabel('ชื่อการ์ด').press('Enter');
+  await addCards(todo, 'ทาสีกล่อง');
   // an add-card box left open behind the card must not take the focus back when the board redraws
   await a.getByRole('region', { name: 'กำลังทำ' }).getByRole('button', { name: '+ เพิ่มการ์ด' }).click();
   await todo.getByRole('button', { name: 'ทาสีกล่อง' }).click();
@@ -216,9 +194,7 @@ test('a pasted picture becomes a file of the card, and a copy takes the files an
   await openTasks(a);
   await newBoard(a, 'บอร์ดคัดลอก');
   const todo = a.getByRole('region', { name: 'รอทำ' });
-  await todo.getByRole('button', { name: '+ เพิ่มการ์ด' }).click();
-  await todo.getByLabel('ชื่อการ์ด').fill('ต้นฉบับ');
-  await todo.getByLabel('ชื่อการ์ด').press('Enter');
+  await addCards(todo, 'ต้นฉบับ');
   await todo.getByRole('button', { name: 'ต้นฉบับ' }).click();
   const card = a.locator('.tk-card');
 
@@ -270,14 +246,7 @@ test('a long column scrolls instead of flattening its cards, and moves whole to 
   await openTasks(a);
   await newBoard(a, 'บอร์ดยาว', 'แพรว');
   const todo = a.getByRole('region', { name: 'รอทำ' });
-  await todo.getByRole('button', { name: '+ เพิ่มการ์ด' }).click();
-  const box = todo.getByLabel('ชื่อการ์ด');
-  for (let i = 1; i <= 12; i++) {
-    await box.fill(`งานที่ ${i}`);
-    await box.press('Enter');
-    await expect(todo.getByText(`งานที่ ${i}`, { exact: true })).toBeVisible();
-  }
-  await box.press('Escape');
+  await addCards(todo, ...Array.from({ length: 12 }, (_, i) => `งานที่ ${i + 1}`));
   await a.setViewportSize({ width: 1360, height: 480 });
   // each card is as tall as what is in it
   const pressed = () =>

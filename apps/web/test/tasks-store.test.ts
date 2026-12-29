@@ -108,6 +108,8 @@ describe('TaskStore', () => {
       watching: false,
       former: {},
       files: [file],
+      links: [],
+      votes: [],
     };
     ws.receive({ v: 1, t: 'tk.file', card: 100, file: { ...file, name: 'new.png' } });
     expect(store.detail.value?.files[0]?.name).toBe('new.png');
@@ -272,9 +274,10 @@ describe('TaskStore', () => {
 
   it('opens only the board I asked for, matched by my ref, never one someone else made', () => {
     ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1)] });
-    store.addBoard('Mine', {}, ['A', 'B']);
+    store.addBoard('Mine', { kit: 'agile', project: 3 });
     const ref = sent().at(-1).ref;
     expect(ref).toMatch(/^r/);
+    expect(sent()).toEqual([{ v: 1, t: 'tk.board.add', name: 'Mine', ref, kit: 'agile', project: 3 }]);
     ws.sent = [];
     // someone else's new board: only the broadcast list arrives, and a created message carrying another ref is ignored
     ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1), { ...sum(2), name: 'Mine' }] });
@@ -283,31 +286,62 @@ describe('TaskStore', () => {
     expect(sent()).toEqual([]);
     expect(store.created.value).toBeNull();
     ws.receive({ v: 1, t: 'tk.board.created', board: 4, ref });
-    expect(sent()).toEqual([
-      { v: 1, t: 'tk.open', board: 4 },
-      { v: 1, t: 'tk.list.add', board: 4, name: 'A' },
-      { v: 1, t: 'tk.list.add', board: 4, name: 'B' },
-    ]);
+    // the screen opens it
+    expect(sent()).toEqual([]);
     expect(store.created.value).toBe(4);
   });
 
-  it('sends the four starting columns in one frame and never duplicates acknowledged columns', () => {
-    const initialLists = ['รอทำ', 'กำลังทำ', 'รอตรวจ', 'เสร็จแล้ว'];
-    store.addBoard('Board', {}, initialLists);
-    const ref = sent()[0].ref;
-    expect(sent()).toEqual([{ v: 1, t: 'tk.board.add', name: 'Board', ref, initialLists }]);
-    ws.receive({ v: 1, t: 'tk.board.created', board: 7, ref, listsCreated: true });
-    expect(store.created.value).toBe(7);
-    expect(sent()).toHaveLength(1);
+  it('keeps projects, sprints, rules and watched columns as the server sends them', () => {
+    const project = { id: 3, name: 'P', desc: '', color: '', start: '', due: '', mine: true };
+    ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1)], projects: [project] });
+    expect(store.projects.value).toEqual([project]);
+    const ref = store.addProject({ name: 'Q' });
+    ws.receive({ v: 1, t: 'tk.project.created', id: 9, ref });
+    expect(store.projectMade.value).toEqual({ id: 9, ref });
+    const sprint = { id: 5, board: 1, name: 'Sprint 1', goal: '', start: '', end: '', state: 'plan' };
+    const rule = { id: 6, board: 1, name: 'R', trig: { on: 'button' }, acts: [{ do: 'archive' }] };
+    ws.receive({ ...board(), sprints: [sprint], listWatch: [10] });
+    const now = () => store.open.value[1]!;
+    expect(now()).toMatchObject({ sprints: [sprint], rules: [], listWatch: [10] });
+    ws.receive({ v: 1, t: 'tk.sprint', sprint: { ...sprint, state: 'on' } });
+    ws.receive({ v: 1, t: 'tk.rule', rule });
+    ws.receive({ v: 1, t: 'tk.list.watching', board: 1, ids: [] });
+    expect(now()).toMatchObject({ sprints: [{ state: 'on' }], rules: [rule], listWatch: [] });
+    ws.receive({ v: 1, t: 'tk.sprint.gone', board: 1, id: 5 });
+    ws.receive({ v: 1, t: 'tk.rule.gone', board: 1, id: 6 });
+    expect(now()).toMatchObject({ sprints: [], rules: [] });
+    // an older server says nothing about projects
+    ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1)] });
+    expect(store.projects.value).toEqual([]);
+  });
+
+  it('adds an older page of the history under what is shown, and starts again for a fresh one', () => {
+    const line = (id: number) => ({ id, board: 1, uid: 'u1', kind: 'card.add', data: {}, at: id });
+    store.loadActivity(1);
+    ws.receive({ v: 1, t: 'tk.activity', board: 1, log: [line(9), line(8)], cards: { 1: 'A' }, more: true });
+    store.loadActivity(1, 8);
+    expect(sent()).toEqual([
+      { v: 1, t: 'tk.activity', board: 1 },
+      { v: 1, t: 'tk.activity', board: 1, before: 8 },
+    ]);
+    const older = { v: 1, t: 'tk.activity', board: 1, log: [line(7)], cards: { 2: 'B' }, more: false, older: true };
+    ws.receive({ ...older, former: { u9: 'Old' } });
+    expect(store.activity.value).toMatchObject({ cards: { 1: 'A', 2: 'B' }, former: { u9: 'Old' }, more: false });
+    expect(store.activity.value?.log.map((l) => l.id)).toEqual([9, 8, 7]);
+    ws.receive({ v: 1, t: 'tk.activity', board: 1, log: [line(10)], cards: {}, more: true });
+    expect(store.activity.value?.log.map((l) => l.id)).toEqual([10]);
+    // another board's history does not show the last one's while it loads
+    store.loadActivity(2);
+    expect(store.activity.value).toBeNull();
   });
 
   it('forgets the board it was waiting for after an error or a reconnect', () => {
-    store.addBoard('Mine', {}, ['A']);
+    store.addBoard('Mine');
     const r1 = sent().at(-1).ref;
     ws.receive({ v: 1, t: 'error', code: 'tk_limit' });
     ws.sent = [];
     ws.receive({ v: 1, t: 'tk.board.created', board: 9, ref: r1 });
-    store.addBoard('Again', {});
+    store.addBoard('Again');
     const r2 = sent().at(-1).ref;
     store.reset();
     ws.sent = [];

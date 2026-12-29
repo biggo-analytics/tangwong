@@ -2,9 +2,23 @@ import { signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon, Modal } from '../common';
-import { type Board, chipStyle, type Filter, NO_FILTER, nameOf, whoColor } from './data';
+import { type Board, chipStyle, type Filter, isHelper, NO_FILTER, nameOf, whoColor } from './data';
+import type { QuickStep } from './Quick';
 
-/** What the preview screens share: where I am, what is open and the filter (kept like the real one will be). */
+/** The window over the boards. */
+export type Dialog =
+  /** A new board, in a project when one is given; the keyboard help. */
+  | { kind: 'new'; project?: number }
+  | { kind: 'keys' }
+  /** In TaskTools.tsx: about the board on screen… */
+  | { kind: 'settings' | 'members' | 'archive' | 'fields' | 'labels' | 'rules' | 'activity' }
+  /** …import and export (on the list of boards: import), and a project to make or change. */
+  | { kind: 'io' }
+  | { kind: 'project'; id?: number }
+  /** In TaskViews.tsx: plan or finish a sprint. */
+  | { kind: 'sprint'; id: number; step: 'plan' | 'end' };
+
+/** What the screens share: where I am, what is open and the filter. */
 export const ui = {
   board: signal<string | null>(null),
   open: signal<string | null>(null),
@@ -17,34 +31,65 @@ export const ui = {
   sfOpen: signal(false),
   /** The panel of checklist items given to me, on the list of boards. */
   myItems: signal(false),
-  dialog: signal<{ kind: 'new' | 'members' | 'archive' | 'fields' | 'tpl' } | null>(null),
+  dialog: signal<Dialog | null>(null),
   editing: signal<string | null>(null),
-  toast: signal(''),
+  toast: signal<Toast | null>(null),
+  /** The quick menu of a card on the board, and where it opens. */
+  quick: signal<{ id: string; step: QuickStep; x: number; y: number; from?: 'menu' } | null>(null),
+  /** The column whose add-card box is open, and whether the card goes on top. */
+  adding: signal<{ col: string; top: boolean } | null>(null),
   /** The inline picker open inside the card detail. */
   pick: signal<string | null>(null),
   /** The custom field row being edited inline. */
   field: signal<string | null>(null),
 };
-export const say = (t: string) => {
-  ui.toast.value = t;
+/** A message at the bottom of the screen, with one thing to do about it. */
+export interface Toast {
+  text: string;
+  act?: { label: string; run: () => void };
+}
+export const say = (text: string, act?: Toast['act']) => {
+  ui.toast.value = text ? { text, ...(act ? { act } : {}) } : null;
 };
 
 /** A person's round avatar, from the uid (the name comes from the house roster). */
 export function Av({ name, size }: { name: string; size?: 'sm' }) {
   const n = nameOf(name);
+  // something the house did by itself
+  if (isHelper(name))
+    return (
+      <span class={`tk-av bot${size ? ` ${size}` : ''}`} title={n}>
+        <Icon name="sparkle" />
+      </span>
+    );
   return (
     <span class={`tk-av${size ? ` ${size}` : ''}`} style={{ background: whoColor(name) }} title={n}>
       {n.slice(0, 1)}
     </span>
   );
 }
-export const Avs = ({ names }: { names: string[] }) => (
-  <span class="tk-avs">
-    {names.map((n) => (
-      <Av key={n} name={n} size="sm" />
-    ))}
-  </span>
-);
+/** A few people side by side; with `max`, the rest are a number. */
+export const Avs = ({ names, max = 99 }: { names: string[]; max?: number }) => {
+  const rest = names.length - max;
+  return (
+    <span class="tk-avs">
+      {names.slice(0, rest > 0 ? max - 1 : max).map((n) => (
+        <Av key={n} name={n} size="sm" />
+      ))}
+      {rest > 0 && (
+        <span
+          class="tk-av sm more"
+          title={names
+            .slice(max - 1)
+            .map(nameOf)
+            .join(', ')}
+        >
+          +{rest + 1}
+        </span>
+      )}
+    </span>
+  );
+};
 
 export const Lb = ({ name, color }: { name: string; color: string }) => (
   <span class="tk-lb" style={chipStyle(color)}>
@@ -126,7 +171,9 @@ export function Inline(props: {
         aria-label="เปลี่ยนชื่อ"
         onKeyDown={(e) => {
           if (e.key === 'Enter') done(true);
-          if (e.key === 'Escape') done(false);
+          if (e.key !== 'Escape') return;
+          e.preventDefault(); // it leaves the box, and not the window around it
+          done(false);
         }}
         onBlur={() => done(true)}
       />
@@ -148,12 +195,13 @@ export function Sheet(props: {
   /** The board or the column it is about, under the title. */
   sub?: string;
   icon: string;
+  size?: 'sm' | 'md' | '';
   onClose: () => void;
   children: ComponentChildren;
   foot?: ComponentChildren;
 }) {
   return (
-    <Modal open onClose={props.onClose} icon={props.icon} title={props.title} sub={props.sub} size="sm">
+    <Modal open onClose={props.onClose} icon={props.icon} title={props.title} sub={props.sub} size={props.size ?? 'sm'}>
       <div class="tk-sheet">{props.children}</div>
       {props.foot && <div class="modal-foot">{props.foot}</div>}
     </Modal>
@@ -165,7 +213,8 @@ function useInside(open: boolean) {
   const pop = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = pop.current;
-    if (!open || !el) return;
+    // on a phone it is a sheet at the bottom of the screen, which has its place already
+    if (!open || !el || matchMedia('(max-width: 720px)').matches) return;
     const pane = el.closest('.tk-card-l, .tk-card-r, .tk-table-w')?.getBoundingClientRect();
     const left = Math.max(pane?.left ?? 0, 0) + 8;
     const right = Math.min(pane?.right ?? innerWidth, innerWidth) - 8;
@@ -278,7 +327,8 @@ export function Menu(props: {
     props.onOpen?.(v);
   };
   const box = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
+  // before the paint: a key pressed right after it opened is for it already
+  useLayoutEffect(() => {
     if (!open) return;
     const down = (e: Event) => {
       if (!box.current?.contains(e.target as Node)) set(false);

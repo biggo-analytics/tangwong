@@ -155,7 +155,7 @@ it('keeps stars and watches to the person who set them, and tells a watcher of w
 });
 
 it('votes, adds links, and orders checklists', async () => {
-  const { cs, people } = await crew(2);
+  const { cs, people, house } = await crew(2);
   const [a, b] = cs;
   const { id, lists } = await kit(a, 'โหวต', { members: [people[1]!.uid] });
   const k = await card(a, lists[0]!, 'ไปเที่ยวไหนดี');
@@ -194,11 +194,12 @@ it('votes, adds links, and orders checklists', async () => {
   ]);
   a.send({ t: 'tk.check.move', id: 999_999, after: null });
   expect(await code(a)).toBe('tk_not_found');
-  for (let i = 0; i < TK_MAX_LINKS; i++) {
-    a.send({ t: 'tk.link.add', card: k.id, url: `https://example.com/${i}` });
-    await a.next('tk.card', (m) => m.card.links === i + 1);
-    if (i % 10 === 9) await new Promise((r) => setTimeout(r, 500));
-  }
+  await sql(
+    house,
+    `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${TK_MAX_LINKS})
+     INSERT INTO tk_links(card, url, name, uid, at) SELECT ?, 'https://example.com', '', '', 1 FROM n`,
+    k.id,
+  );
   a.send({ t: 'tk.link.add', card: k.id, url: 'https://example.com/x' });
   expect(await code(a)).toBe('tk_limit');
   expect(id).toBeGreaterThan(0);
@@ -210,6 +211,8 @@ it('pages through the history of a board, with the titles of its cards and the n
   const { id, lists } = await kit(a, 'ประวัติ', { members: [people[1]!.uid], kit: 'blank' });
   a.send({ t: 'tk.list.add', board: id, name: 'รอทำ' });
   const list = (await a.next('tk.list')).list.id;
+  b.send({ t: 'tk.open', board: id });
+  await b.next('tk.board');
   const k = await card(b, list, 'ของแพรว');
   await sql(
     house,

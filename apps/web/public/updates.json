@@ -13,6 +13,84 @@
     ]
   },
   {
+    "id": "agile-sprint-boards",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "บอร์ดงานแบบ Agile Sprint พร้อมใช้ทันที",
+      "เปิด งาน แล้วกดสร้างบอร์ด จะได้ Backlog, Sprint นี้, กำลังทำ, รอตรวจ และเสร็จแล้ว ใส่เป้าหมาย แต้ม และวันจบของแต่ละรอบ ดูความคืบหน้าบนแถบ Sprint จบรอบแล้วเลือกส่งงานที่เหลือไปรอบถัดไป หรือเลือกแบบอื่นอีก 7 แบบได้"
+    ],
+    "en": [
+      "Task boards that start as an agile sprint",
+      "Open Tasks and make a board: Backlog, this sprint, doing, review and done are ready. Give each round a goal, points and an end date, follow it on the sprint bar, and send what is left to the next round. Seven other kinds are there too."
+    ]
+  },
+  {
+    "id": "board-projects-and-rules",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "รวมบอร์ดเป็นโปรเจกต์ และให้บอร์ดทำงานซ้ำๆ แทน",
+      "สร้างโปรเจกต์เพื่อดูหลายบอร์ดในที่เดียว ตั้งคำสั่งอัตโนมัติหรือปุ่มบนการ์ดได้ เช่น ย้ายการ์ดเมื่อเช็กลิสต์ครบ หรือเพิ่มการ์ดทุกวันจันทร์ แอดมินบอร์ดตั้งได้ที่ ⋯ → คำสั่งอัตโนมัติ"
+    ],
+    "en": [
+      "Projects, and boards that do the repeated work",
+      "Put several boards in one project to see them together. Board admins can set rules and card buttons under ⋯ on the board: move a card when its checklists are done, or add one every Monday."
+    ]
+  },
+  {
+    "id": "board-calendar-timeline-summary",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ดูงานเป็นปฏิทิน ไทม์ไลน์ และหน้าสรุป",
+      "สลับมุมมองที่แถบบนของบอร์ด ลากการ์ดในปฏิทินหรือไทม์ไลน์เพื่อเลื่อนวัน หน้าสรุปบอกงานที่ช้า งานของแต่ละคน และกราฟงานคงเหลือของ Sprint"
+    ],
+    "en": [
+      "See the work as a calendar, a timeline or a summary",
+      "Change the view at the top of a board. Drag a card in the calendar or the timeline to change its dates. The summary shows what is late, who has what, and the burndown of the sprint."
+    ]
+  },
+  {
+    "id": "board-import-from-trello",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ย้ายบอร์ดจาก Trello เข้ามาได้",
+      "ส่งออกบอร์ดจาก Trello เป็นไฟล์ JSON แล้วเลือก นำเข้า ในหน้างาน คอลัมน์ การ์ด ป้าย เช็กลิสต์ และวันส่งจะตามมาด้วย ส่งออกบอร์ดเป็นไฟล์สำรองหรือตาราง CSV และพิมพ์ได้"
+    ],
+    "en": [
+      "Bring your boards over from Trello",
+      "Export a board from Trello as JSON, then choose Import on the Tasks page. Columns, cards, labels, checklists and dates come along. Boards can also be saved as a backup file or a CSV table, or printed."
+    ]
+  },
+  {
+    "id": "board-drag-by-finger-and-keys",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ลากการ์ดด้วยนิ้ว และใช้ปุ่มลัดบนบอร์ดงาน",
+      "บนมือถือกดการ์ดค้างแล้วลากไปคอลัมน์อื่นได้ บนคอมพิวเตอร์ชี้การ์ดแล้วกดปุ่มลัดแบบ Trello เช่น E แก้เร็ว D ใส่วันที่ กด ? เพื่อดูทั้งหมด ใช้ได้แม้แป้นเป็นภาษาไทย"
+    ],
+    "en": [
+      "Carry cards with a finger, and keyboard shortcuts on boards",
+      "On a phone, hold a card and drag it to another column. On a computer, point at a card and use the shortcuts known from Trello, such as E for a quick edit or D for dates. Press ? to see them all."
+    ]
+  },
+  {
+    "id": "board-reminders-and-repeats-work",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "เตือนก่อนครบกำหนดตามเวลาที่เลือก และงานประจำทำซ้ำได้จริง",
+      "การ์ดเตือนตามเวลาที่ตั้งไว้ เลือกไม่เตือนก็จะไม่ส่ง การ์ดที่ตั้งให้ทำซ้ำจะสร้างใบถัดไปเมื่อติ๊กเสร็จ และเมื่อกดเข้าร่วมบอร์ด จะแก้ไขได้ทันทีโดยไม่ต้องเปิดใหม่"
+    ],
+    "en": [
+      "Reminders come when you chose, and repeating cards repeat",
+      "A card reminds you at the time you set, and not at all if you turned it off. A repeating card makes the next one when it is done. After joining a board you can edit it at once, without opening it again."
+    ]
+  },
+  {
     "id": "one-look-everywhere",
     "day": null,
     "kind": "improved",
@@ -36,6 +114,19 @@
     "en": [
       "Move a whole column without losing a card",
       "On a task board, open ⋯ on a column to move or archive all its cards at once. Paste dozens of checklist lines and every one is kept. Cards keep their height when a column is taller than the screen."
+    ]
+  },
+  {
+    "id": "fight-round3-shop-guard",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "โหมดต่อสู้: ตีถี่ขึ้น ป้องกันด้วยท่ายกแขน และโต๊ะร้านเป็นแผง",
+      "อาวุธระยะใกล้ตีซ้ำได้เร็วขึ้นราวสองเท่า ปุ่มป้องกันแสดงเวลาพักและจางลงระหว่างพัก ตอนป้องกันตัวละครยกแขนบังหน้า และโต๊ะโชว์ในบ้านมีกันสาด ชั้นวาง และของวางขาย"
+    ],
+    "en": [
+      "Fight mode: faster swings, an arms-up guard and a market stall",
+      "Close weapons can be swung about twice as often. The guard button shows its rest time and fades while resting, your character raises their arms when guarding, and the display table in the house has an awning, a shelf and goods for sale."
     ]
   },
   {
