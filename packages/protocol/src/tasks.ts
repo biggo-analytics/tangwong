@@ -1,7 +1,8 @@
 /*
  * Task boards (ADR 0038): a Trello-style board with lists, cards, checklists, comments and custom fields, kept in the
- * house. Every message here is new and additive; old clients ignore a `t` they do not know. Server messages are types
- * only, client messages have Valibot schemas.
+ * house. Projects, sprints, automation, votes, links and views came with ADR 0050. Every message here is new and
+ * additive; old clients ignore a `t` they do not know. Server messages are types only, client messages have Valibot
+ * schemas.
  */
 import * as v from 'valibot';
 import { isEmoji } from './index';
@@ -28,6 +29,39 @@ export const TK_ATT_MAX = 20;
 export const TK_DETAIL_COMMENTS = 100;
 /** How many boards one socket may keep open at once. */
 export const TK_MAX_OPEN = 5;
+/** Closed boards do not count against {@link TK_MAX_BOARDS}, but there is an end to them too (open and closed together). */
+export const TK_MAX_BOARDS_ALL = 80;
+export const TK_MAX_PROJECTS = 30;
+/** Per board. */
+export const TK_MAX_SPRINTS = 100;
+export const TK_MAX_RULES = 40;
+/** What one rule or button does, in order. */
+export const TK_MAX_ACTS = 8;
+/** Per card. */
+export const TK_MAX_LINKS = 20;
+export const TK_URL_MAX = 2000;
+/** A board's or project's own description, and a sprint's goal. */
+export const TK_ABOUT_MAX = 2000;
+export const TK_GOAL_MAX = 300;
+/** Titles sent with one `tk.card.add` (several pasted lines become several cards). */
+export const TK_MORE_CARDS = 50;
+export const TK_PTS_MAX = 100;
+export const TK_ACTIVITY_PAGE = 50;
+/** Who did something for a meeting or a schedule: never the id of a member (their ids have no colon). */
+export const TK_MEET_UID = 'sys:meet';
+export const TK_RULE_UID = 'sys:rule';
+
+/**
+ * What a column is for. The owner says it in the column's menu (templates come with it); '' = not said. A card that
+ * enters a `done` column is done, one that goes back is not; on a board with sprints a card that leaves the `backlog`
+ * joins the sprint.
+ */
+export const TK_STAGES = ['', 'backlog', 'todo', 'doing', 'review', 'done'] as const;
+export type TkStage = (typeof TK_STAGES)[number];
+
+/** Ready-made boards for `tk.board.add` (the Worker holds what is in them); the first one is what a new board starts from. */
+export const TK_KITS = ['agile', 'kanban', 'bugs', 'retro', 'roadmap', 'event', 'week', 'blank'] as const;
+export type TkKit = (typeof TK_KITS)[number];
 
 export const TK_FIELD_TYPES = ['text', 'number', 'date', 'check', 'drop'] as const;
 export type TkFieldType = (typeof TK_FIELD_TYPES)[number];
@@ -89,6 +123,70 @@ const emoji = v.pipe(
 );
 const value = v.nullable(v.union([v.pipe(v.string(), v.maxLength(TK_VALUE_MAX)), v.number(), v.boolean()]));
 const vis = v.picklist(['members', 'house']);
+const listColour = v.pipe(v.string(), v.regex(/^(?:#[0-9a-fA-F]{6})?$/));
+const stage = v.picklist(TK_STAGES);
+/** Story points: whole or half, null = none. */
+const pts = v.nullable(v.pipe(v.number(), v.minValue(0), v.maxValue(TK_PTS_MAX), v.multipleOf(0.5)));
+/** A web address a card points at. Only http and https: the screen makes it a link. */
+const link = v.pipe(
+  v.string(),
+  v.trim(),
+  v.maxLength(TK_URL_MAX),
+  v.regex(/^https?:\/\/[^\s\p{Cc}]+$/iu),
+  v.check((s) => URL.canParse(s)),
+);
+/** Who an automatic step is about: a member, or 'me' for the person whose action started it. */
+const ruleWho = v.union([v.literal('me'), uid]);
+/** When a rule runs. `button` is on every card, `board` in the board's own menu; the others run by themselves. */
+const trigger = v.variant('on', [
+  v.object({ on: v.literal('button') }),
+  v.object({ on: v.literal('board') }),
+  v.object({ on: v.literal('add'), list: v.optional(id) }),
+  v.object({ on: v.literal('move'), list: v.optional(id) }),
+  v.object({ on: v.literal('done') }),
+  v.object({ on: v.literal('undone') }),
+  v.object({ on: v.literal('label'), label: id }),
+  v.object({ on: v.literal('who') }),
+  /** Every checklist item of the card is ticked. */
+  v.object({ on: v.literal('checks') }),
+  /** Minutes before the due time (0 = when it is due, below 0 = that long after). */
+  v.object({ on: v.literal('due'), mins: v.pipe(v.number(), v.integer(), v.minValue(-43_200), v.maxValue(43_200)) }),
+  /** On a clock, Bangkok time: these weekdays (0 = Sunday), or a day of the month. */
+  v.object({
+    on: v.literal('time'),
+    time: v.pipe(v.string(), v.regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)),
+    wd: v.optional(
+      v.pipe(v.array(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(6))), v.minLength(1), v.maxLength(7)),
+    ),
+    md: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(31))),
+  }),
+]);
+/** What a rule does to the card (or, for `add`, `sort` and `clear`, on the board). */
+const act = v.variant('do', [
+  v.object({ do: v.literal('move'), list: id, top: v.optional(v.boolean()) }),
+  v.object({ do: v.literal('done'), on: v.boolean() }),
+  v.object({ do: v.literal('label'), label: id, on: v.boolean() }),
+  v.object({ do: v.literal('who'), uid: ruleWho, on: v.boolean() }),
+  /** Due this many days from today, or no due date. */
+  v.object({
+    do: v.literal('due'),
+    days: v.nullable(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(365))),
+  }),
+  v.object({
+    do: v.literal('check'),
+    title: text(TK_NAME_MAX),
+    items: v.pipe(v.array(text(TK_TITLE_MAX)), v.maxLength(20)),
+  }),
+  v.object({ do: v.literal('comment'), text: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(500)) }),
+  v.object({ do: v.literal('archive') }),
+  v.object({ do: v.literal('add'), list: id, title: text(TK_TITLE_MAX) }),
+  v.object({ do: v.literal('sort'), list: id, by: v.picklist(['title', 'due']) }),
+  /** Every card of a list: to another list, or to the archive. */
+  v.object({ do: v.literal('clear'), list: id, to: v.optional(id) }),
+]);
+const acts = v.pipe(v.array(act), v.minLength(1), v.maxLength(TK_MAX_ACTS));
+export type TkTrigger = v.InferOutput<typeof trigger>;
+export type TkAct = v.InferOutput<typeof act>;
 export const TK_SEARCH_MAX = 100;
 const searchKeys = {
   who: v.optional(v.pipe(v.array(uid), v.maxLength(20))),
@@ -150,6 +248,10 @@ export const TaskClientSchema = v.variant('t', [
     members: v.optional(v.pipe(v.array(uid), v.maxLength(200))),
     /** Optional starting columns from the board picker, committed together with the board. */
     initialLists: v.optional(v.pipe(v.array(text(TK_NAME_MAX)), v.maxLength(4))),
+    /** A ready-made board: columns, labels, fields, template cards, rules and a first sprint. Wins over `initialLists`. */
+    kit: v.optional(v.picklist(TK_KITS)),
+    /** The project it belongs to. */
+    project: v.optional(id),
     /** Echoed back in `tk.board.created` so the screen can tell which board is the new one. */
     ref: v.optional(text(40)),
   }),
@@ -161,7 +263,14 @@ export const TaskClientSchema = v.variant('t', [
     color: v.optional(colour),
     vis: v.optional(vis),
     tpl: v.optional(v.boolean()),
+    desc: v.optional(body(TK_ABOUT_MAX)),
+    project: v.optional(v.nullable(id)),
+    /** Work in sprints: the sprint bar, the backlog and the burndown. */
+    agile: v.optional(v.boolean()),
   }),
+  /** Close a board (it leaves the list and cannot be changed) or open it again. */
+  v.object({ v: V, t: v.literal('tk.board.close'), board: id, on: v.boolean() }),
+  v.object({ v: V, t: v.literal('tk.board.star'), board: id, on: v.boolean() }),
   v.object({ v: V, t: v.literal('tk.board.del'), board: id }),
   v.object({
     v: V,
@@ -169,6 +278,7 @@ export const TaskClientSchema = v.variant('t', [
     from: id,
     name: text(TK_NAME_MAX),
     cards: v.optional(v.boolean()),
+    project: v.optional(id),
     ref: v.optional(text(40)),
   }),
   v.object({ v: V, t: v.literal('tk.board.join'), board: id }),
@@ -181,9 +291,97 @@ export const TaskClientSchema = v.variant('t', [
     role: v.picklist(['admin', 'member', 'none']),
   }),
   v.object({ v: V, t: v.literal('tk.board.watch'), board: id, on: v.boolean() }),
+  /** What happened on a board, newest first; `before` is the oldest entry already shown. */
+  v.object({ v: V, t: v.literal('tk.activity'), board: id, before: v.optional(id) }),
+  // projects: boards kept together, with dates and progress
+  v.object({
+    v: V,
+    t: v.literal('tk.project.add'),
+    name: text(TK_NAME_MAX),
+    desc: v.optional(body(TK_ABOUT_MAX)),
+    color: v.optional(colour),
+    start: v.optional(day),
+    due: v.optional(day),
+    ref: v.optional(text(40)),
+  }),
+  v.object({
+    v: V,
+    t: v.literal('tk.project.edit'),
+    id,
+    name: v.optional(text(TK_NAME_MAX)),
+    desc: v.optional(body(TK_ABOUT_MAX)),
+    color: v.optional(colour),
+    start: v.optional(day),
+    due: v.optional(day),
+    closed: v.optional(v.boolean()),
+  }),
+  /** Its boards stay, without a project. */
+  v.object({ v: V, t: v.literal('tk.project.del'), id }),
+  // sprints
+  v.object({
+    v: V,
+    t: v.literal('tk.sprint.add'),
+    board: id,
+    name: v.optional(text(TK_NAME_MAX)),
+    goal: v.optional(body(TK_GOAL_MAX)),
+    start: v.optional(day),
+    end: v.optional(day),
+  }),
+  v.object({
+    v: V,
+    t: v.literal('tk.sprint.edit'),
+    id,
+    name: v.optional(text(TK_NAME_MAX)),
+    goal: v.optional(body(TK_GOAL_MAX)),
+    start: v.optional(day),
+    end: v.optional(day),
+  }),
+  /** Start it with these cards added to it (cards from the backlog go to the first working column). */
+  v.object({
+    v: V,
+    t: v.literal('tk.sprint.start'),
+    id,
+    cards: v.optional(v.pipe(v.array(id), v.maxLength(200))),
+  }),
+  /** Finish it: what is not done goes to the next sprint (made when there is none) or back to the backlog. */
+  v.object({
+    v: V,
+    t: v.literal('tk.sprint.end'),
+    id,
+    rest: v.picklist(['next', 'backlog']),
+    /** Put the finished cards in the archive. */
+    archive: v.optional(v.boolean()),
+  }),
+  v.object({ v: V, t: v.literal('tk.sprint.del'), id }),
+  // rules and buttons
+  v.object({ v: V, t: v.literal('tk.rule.add'), board: id, name: text(TK_NAME_MAX), trig: trigger, acts }),
+  v.object({
+    v: V,
+    t: v.literal('tk.rule.edit'),
+    id,
+    name: v.optional(text(TK_NAME_MAX)),
+    trig: v.optional(trigger),
+    acts: v.optional(acts),
+    off: v.optional(v.boolean()),
+  }),
+  v.object({ v: V, t: v.literal('tk.rule.del'), id }),
+  /** Press a button: on a card, or on the board. */
+  v.object({ v: V, t: v.literal('tk.rule.run'), id, card: v.optional(id) }),
   // lists
   v.object({ v: V, t: v.literal('tk.list.add'), board: id, name: text(TK_NAME_MAX), after }),
-  v.object({ v: V, t: v.literal('tk.list.edit'), id, name: text(TK_NAME_MAX) }),
+  v.object({
+    v: V,
+    t: v.literal('tk.list.edit'),
+    id,
+    name: v.optional(text(TK_NAME_MAX)),
+    color: v.optional(listColour),
+    /** The most cards that should be in it (0 = no limit). Passing it only shows: nothing is refused. */
+    lim: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(999))),
+    stage: v.optional(stage),
+  }),
+  v.object({ v: V, t: v.literal('tk.list.watch'), id, on: v.boolean() }),
+  /** The list with its cards to another board I am on (its end). Labels and fields go by name. */
+  v.object({ v: V, t: v.literal('tk.list.send'), id, board: id }),
   v.object({ v: V, t: v.literal('tk.list.move'), id, after }),
   /** A copy of a list with its live cards (not the archived ones), placed after `after` (default: right after the original). */
   v.object({ v: V, t: v.literal('tk.list.copy'), id, name: v.optional(text(TK_NAME_MAX)), after }),
@@ -213,6 +411,10 @@ export const TaskClientSchema = v.variant('t', [
     who: v.optional(v.pipe(v.array(uid), v.maxLength(50))),
     due: v.optional(day),
     dueTime: v.optional(clock),
+    lbs: v.optional(v.pipe(v.array(id), v.maxLength(TK_MAX_LABELS))),
+    pts: v.optional(pts),
+    /** The other lines of a paste: one card each, under this one. Never with `from`. */
+    more: v.optional(v.pipe(v.array(text(TK_TITLE_MAX)), v.maxLength(TK_MORE_CARDS - 1))),
   }),
   v.object({
     v: V,
@@ -231,7 +433,10 @@ export const TaskClientSchema = v.variant('t', [
     tpl: v.optional(v.boolean()),
     who: v.optional(v.pipe(v.array(uid), v.maxLength(50))),
     lbs: v.optional(v.pipe(v.array(id), v.maxLength(TK_MAX_LABELS))),
+    pts: v.optional(pts),
+    sprint: v.optional(v.nullable(id)),
   }),
+  v.object({ v: V, t: v.literal('tk.card.vote'), id, on: v.boolean() }),
   v.object({ v: V, t: v.literal('tk.card.move'), id, list: id, after }),
   v.object({
     v: V,
@@ -280,6 +485,7 @@ export const TaskClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('tk.check.add'), card: id, title: text(TK_NAME_MAX) }),
   v.object({ v: V, t: v.literal('tk.check.edit'), id, title: text(TK_NAME_MAX) }),
   v.object({ v: V, t: v.literal('tk.check.del'), id }),
+  v.object({ v: V, t: v.literal('tk.check.move'), id, after }),
   v.object({
     v: V,
     t: v.literal('tk.item.add'),
@@ -337,6 +543,10 @@ export const TaskClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('tk.field.del'), id }),
   v.object({ v: V, t: v.literal('tk.val.set'), card: id, field: id, value }),
   v.object({ v: V, t: v.literal('tk.watch'), card: id, on: v.boolean() }),
+  // links on a card
+  v.object({ v: V, t: v.literal('tk.link.add'), card: id, url: link, name: v.optional(text(TK_TITLE_MAX)) }),
+  v.object({ v: V, t: v.literal('tk.link.edit'), id, name: text(TK_TITLE_MAX) }),
+  v.object({ v: V, t: v.literal('tk.link.del'), id }),
 ]);
 
 export type TkFieldValue = string | number | boolean;
@@ -354,6 +564,65 @@ export interface TkBoardSummary {
   members: number;
   cards: number;
   watch: boolean;
+  /** Cards done, of `cards`. */
+  done?: number;
+  desc?: string;
+  /** Closed (time): off the list, and nothing on it can be changed. */
+  closed?: number;
+  project?: number;
+  agile?: boolean;
+  star?: boolean;
+}
+/** A project as one person sees it: its numbers count only the boards they may see. */
+export interface TkProject {
+  id: number;
+  name: string;
+  desc: string;
+  color: string;
+  start: string;
+  due: string;
+  closed?: number;
+  /** I may change it: I made it, or I run the house or one of its boards. */
+  mine: boolean;
+}
+export type TkSprintState = 'plan' | 'on' | 'done';
+export interface TkSprint {
+  id: number;
+  board: number;
+  name: string;
+  goal: string;
+  start: string;
+  end: string;
+  state: TkSprintState;
+  /** When it was finished, and how it went. */
+  ended?: number;
+  stat?: TkSprintStat;
+  /** The running one: finished cards of it that are in the archive already, [points, finished at] each. */
+  past?: [number, number][];
+}
+/** Numbers kept when a sprint is finished, so they stay true when its cards move on or are archived. */
+export interface TkSprintStat {
+  cards: number;
+  done: number;
+  pts: number;
+  donePts: number;
+  /** Left at the end of each day: [day, points, cards]. */
+  days: [string, number, number][];
+}
+export interface TkRule {
+  id: number;
+  board: number;
+  name: string;
+  trig: TkTrigger;
+  acts: TkAct[];
+  off?: boolean;
+}
+export interface TkLink {
+  id: number;
+  url: string;
+  name: string;
+  uid: string;
+  at: number;
 }
 export type TkMember = {
   uid: string;
@@ -366,6 +635,10 @@ export interface TkList {
   pos: string;
   /** Set (time) while archived. */
   arch?: number;
+  color?: string;
+  /** The most cards it should hold. */
+  lim?: number;
+  stage?: TkStage;
 }
 export type TkLabel = {
   id: number;
@@ -412,6 +685,13 @@ export interface TkCard {
   created: number;
   active: number;
   vals: Record<string, TkFieldValue>;
+  /** Story points. */
+  pts?: number;
+  sprint?: number;
+  doneAt?: number;
+  /** How many people voted for it, and how many links it has. */
+  votes?: number;
+  links?: number;
 }
 export interface TkItem {
   id: number;
@@ -460,11 +740,15 @@ export interface TkNotice {
   actor: string;
   at: number;
   read: boolean;
+  /** What happened, for `update` and for what a meeting did: 'new', 'move', 'comment', 'due', 'done', 'meet'. */
+  ev?: string;
 }
 
 /** SpaceDO to client. */
 export type TaskServerMsg =
-  | { v: 1; t: 'tk.boards'; boards: TkBoardSummary[] }
+  | { v: 1; t: 'tk.boards'; boards: TkBoardSummary[]; projects?: TkProject[] }
+  /** To the person who made a project alone. */
+  | { v: 1; t: 'tk.project.created'; id: number; ref?: string }
   /** To the person who made a board (`tk.board.add` or `tk.board.copy`) alone: its id, with their `ref` when they sent one. */
   | { v: 1; t: 'tk.board.created'; board: number; ref?: string; listsCreated?: boolean }
   | {
@@ -480,6 +764,28 @@ export type TaskServerMsg =
       watching: number[];
       /** Templates on this board (cards with `tpl`), kept apart from the lists. */
       templates: TkCard[];
+      sprints?: TkSprint[];
+      rules?: TkRule[];
+      /** List ids I watch on this board. */
+      listWatch?: number[];
+    }
+  | { v: 1; t: 'tk.sprint'; sprint: TkSprint }
+  | { v: 1; t: 'tk.sprint.gone'; board: number; id: number }
+  | { v: 1; t: 'tk.rule'; rule: TkRule }
+  | { v: 1; t: 'tk.rule.gone'; board: number; id: number }
+  | { v: 1; t: 'tk.list.watching'; board: number; ids: number[] }
+  | {
+      v: 1;
+      t: 'tk.activity';
+      board: number;
+      log: TkLogEntry[];
+      /** The titles of the cards named in `log` that are still there. */
+      cards: Record<string, string>;
+      former?: Record<string, string>;
+      /** Older entries follow. */
+      more: boolean;
+      /** This answers a request with `before`: add it under what is shown. */
+      older?: boolean;
     }
   | { v: 1; t: 'tk.members'; board: number; members: TkMember[] }
   | { v: 1; t: 'tk.list'; list: TkList }
@@ -502,6 +808,9 @@ export type TaskServerMsg =
       former?: Record<string, string>;
       /** The files the card and its comments name. */
       files?: TkFile[];
+      links?: TkLink[];
+      /** Who voted for it. */
+      votes?: string[];
       watching: boolean;
     }
   | { v: 1; t: 'tk.archived'; board: number; lists: TkList[]; cards: TkCard[] }
@@ -523,4 +832,5 @@ export const TK_ERRORS = [
   'tk_bad_target',
   'tk_not_member',
   'tk_bad_field',
+  'tk_closed',
 ] as const;

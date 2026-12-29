@@ -3,10 +3,10 @@ import { Icon } from '../common';
 import {
   type Board,
   type Card,
-  COLORS,
   canAdmin,
   canEdit,
   dueState,
+  dueText,
   type Field,
   fmt,
   type Item,
@@ -16,7 +16,9 @@ import {
   nameOf,
   tk,
 } from './data';
-import { Av, Lb, Menu, MenuItem, Select, ui } from './parts';
+import { DateMenu, LabelMenu, PointsMenu, SprintMenu, WhoMenu } from './menus';
+import { Av, Lb, Menu, MenuItem, ui } from './parts';
+import { valueText } from './values';
 
 const n = (id: string) => Number(id);
 
@@ -48,14 +50,6 @@ function useHidden(board: string): [string[], (key: string) => void] {
   ];
 }
 
-export function valueText(f: Field, k: Card): string {
-  const v = k.fields[f.id];
-  if (v === undefined || v === '' || v === false) return '';
-  if (f.type === 'check') return '✓';
-  if (f.type === 'date') return fmt(String(v));
-  return String(v);
-}
-
 const none = (text: string, icon?: string) => (
   <span class="tk-nopill">
     {icon && <Icon name={icon} />}
@@ -63,185 +57,6 @@ const none = (text: string, icon?: string) => (
   </span>
 );
 
-function WhoMenu({ b, k }: { b: Board; k: Card }) {
-  const set = (who: string[]) => tk().editCard(n(k.id), { who });
-  return (
-    <>
-      <div class="tk-pgrp">เลือกได้หลายคน</div>
-      <div class="tk-pscroll">
-        {memberIds(b).map((m) => {
-          const on = k.who.includes(m);
-          return (
-            <MenuItem
-              key={m}
-              role="option"
-              checked={on}
-              icon={<Av name={m} size="sm" />}
-              onPick={() => set(on ? k.who.filter((w) => w !== m) : [...k.who, m])}
-            >
-              {nameOf(m)}
-            </MenuItem>
-          );
-        })}
-      </div>
-    </>
-  );
-}
-
-/** Make a label, or change or delete one, inside the labels popover. */
-function LabelForm({ b, id, back }: { b: Board; id: string; back: () => void }) {
-  const cur = id === 'new' ? undefined : labelOf(b, id);
-  const [name, setName] = useState(cur?.name ?? '');
-  const [color, setColor] = useState(cur?.color ?? COLORS[0] ?? '');
-  return (
-    <div class="tk-pform">
-      <label class="tk-field">
-        ชื่อป้าย
-        <input
-          class="tk-in"
-          value={name}
-          placeholder="ชื่อป้าย (เว้นว่างได้)"
-          onInput={(e) => setName(e.currentTarget.value)}
-        />
-      </label>
-      <fieldset class="tk-swatches">
-        <legend class="tk-faint">สี</legend>
-        {COLORS.map((c) => (
-          <button
-            key={c}
-            type="button"
-            class={`tk-sw${c === color ? ' on' : ''}`}
-            style={{ background: c }}
-            aria-label={`สี ${c}`}
-            aria-pressed={c === color}
-            onClick={() => setColor(c)}
-          />
-        ))}
-      </fieldset>
-      <div class="tk-pfoot">
-        {cur && (
-          <button
-            type="button"
-            class="btn sm ghost"
-            onClick={() => {
-              tk().send({ t: 'tk.label.del', id: n(cur.id) });
-              back();
-            }}
-          >
-            <Icon name="trash" /> ลบป้ายจากทุกการ์ด
-          </button>
-        )}
-        <span class="tk-sp" />
-        <button type="button" class="btn sm" onClick={back}>
-          กลับ
-        </button>
-        <button
-          type="button"
-          class="btn sm primary"
-          onClick={() => {
-            if (cur) tk().send({ t: 'tk.label.edit', id: n(cur.id), name: name.trim(), color });
-            else tk().send({ t: 'tk.label.add', board: n(b.id), name: name.trim(), color });
-            back();
-          }}
-        >
-          บันทึก
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function LabelMenu({ b, k }: { b: Board; k: Card }) {
-  const [edit, setEdit] = useState<string | null>(null);
-  if (edit) return <LabelForm b={b} id={edit} back={() => setEdit(null)} />;
-  const toggle = (id: string) =>
-    tk().editCard(n(k.id), {
-      lbs: (k.lbs.includes(id) ? k.lbs.filter((i) => i !== id) : [...k.lbs, id]).map(Number),
-    });
-  return (
-    <>
-      <div class="tk-pgrp">เลือกได้หลายป้าย</div>
-      <div class="tk-pscroll">
-        {b.labels.map((l) => (
-          <div key={l.id} class="tk-lrow">
-            <MenuItem role="option" checked={k.lbs.includes(l.id)} onPick={() => toggle(l.id)}>
-              <Lb name={l.name || '(ไม่มีชื่อ)'} color={l.color} />
-            </MenuItem>
-            <button type="button" class="tk-ib" aria-label={`แก้ป้าย ${l.name}`} onClick={() => setEdit(l.id)}>
-              <Icon name="pencil" />
-            </button>
-          </div>
-        ))}
-      </div>
-      <hr />
-      <MenuItem icon={<Icon name="plus" />} onPick={() => setEdit('new')}>
-        สร้างป้ายใหม่
-      </MenuItem>
-    </>
-  );
-}
-
-const REMINDERS = ['ไม่เตือน', 'ตอนครบกำหนด', 'ก่อน 1 ชม.', 'ก่อน 1 วัน', 'ก่อน 2 วัน'];
-const REPEATS = ['ไม่ทำซ้ำ', 'ทุกวัน', 'ทุกสัปดาห์', 'ทุกเดือน'];
-
-function DateMenu({ k, close }: { k: Card; close: () => void }) {
-  const [s, setS] = useState(k.start);
-  const [d, setD] = useState(k.due);
-  const [tm, setTm] = useState(k.dueTime ?? '18:00');
-  const [rem, setRem] = useState(k.rem ?? 'ก่อน 1 วัน');
-  const [rep, setRep] = useState(k.rep ?? 'ไม่ทำซ้ำ');
-  return (
-    <div class="tk-pform">
-      <div class="tk-two">
-        <label class="tk-field">
-          วันเริ่ม
-          <input class="tk-in" type="date" value={s} onInput={(e) => setS(e.currentTarget.value)} />
-        </label>
-        <label class="tk-field">
-          วันส่ง
-          <input class="tk-in" type="date" value={d} onInput={(e) => setD(e.currentTarget.value)} />
-        </label>
-        <label class="tk-field">
-          เวลา
-          <input class="tk-in" type="time" value={tm} onInput={(e) => setTm(e.currentTarget.value)} />
-        </label>
-        <div class="tk-field">
-          เตือน
-          <Select label="เตือน" value={rem} options={REMINDERS} onPick={setRem} />
-        </div>
-      </div>
-      <div class="tk-field">
-        ทำซ้ำ
-        <Select label="ทำซ้ำ" value={rep} options={REPEATS} onPick={setRep} />
-      </div>
-      <div class="tk-pfoot">
-        <button
-          type="button"
-          class="btn sm ghost"
-          onClick={() => {
-            tk().editCard(n(k.id), { start: '', due: '' });
-            close();
-          }}
-        >
-          <Icon name="trash" /> ไม่มีวันที่
-        </button>
-        <span class="tk-sp" />
-        <button
-          type="button"
-          class="btn sm primary"
-          onClick={() => {
-            tk().editCard(n(k.id), { start: s, due: d, dueTime: tm, rem, rep });
-            close();
-          }}
-        >
-          ตกลง
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/** One custom field's editor: a choice list, or a box with OK and clear. */
 /** The person on one checklist item: the same list as the card's people, but one at a time. */
 export function ItemWho({ b, it, edit }: { b: Board; it: Item; edit: boolean }) {
   const set = (who: string | null) => tk().send({ t: 'tk.item.edit', id: n(it.id), who });
@@ -333,6 +148,7 @@ export function ItemDate({ it, edit }: { it: Item; edit: boolean }) {
   );
 }
 
+/** One custom field's editor: a choice list, or a box with OK and clear. */
 function FieldMenu({ f, k, close }: { f: Field; k: Card; close: () => void }) {
   const cur = String(k.fields[f.id] ?? '');
   const [draft, setDraft] = useState(cur);
@@ -468,7 +284,8 @@ export function FieldRow({ b, k }: { b: Board; k: Card }) {
         k.start || k.due ? (
           <span class={`tk-dv ${ds}`}>
             {k.start ? `${fmt(k.start)} – ` : ''}
-            {k.due ? `${fmt(k.due)}${k.dueTime ? ` ${k.dueTime}` : ''}` : ''}
+            {k.due ? dueText(k.due, k.dueTime) : k.start ? 'ไม่มีวันส่ง' : ''}
+            {k.rep ? ` · ${k.rep}` : ''}
             {ds === 'late' ? ' · เลยกำหนด' : ds === 'soon' ? ' · ใกล้ครบ' : ''}
           </span>
         ) : (
@@ -479,6 +296,26 @@ export function FieldRow({ b, k }: { b: Board; k: Card }) {
         ),
         true,
       )}
+      {(b.agile || k.pts !== undefined) &&
+        pill(
+          'pts',
+          'แต้ม',
+          k.pts === undefined ? none('ยังไม่ให้แต้ม') : <span class="tk-pts">{k.pts}</span>,
+          (close) => <PointsMenu k={k} close={close} />,
+          true,
+        )}
+      {b.agile &&
+        !k.tpl &&
+        pill(
+          'sprint',
+          'Sprint',
+          k.sprint === undefined ? (
+            none('ยังไม่อยู่ในรอบ')
+          ) : (
+            <span>{b.sprints.find((s) => s.id === k.sprint)?.name ?? '…'}</span>
+          ),
+          (close) => <SprintMenu b={b} k={k} close={close} />,
+        )}
       {customs.map((f) =>
         f.type === 'check' ? (
           <button
@@ -522,6 +359,12 @@ export function FieldRow({ b, k }: { b: Board; k: Card }) {
                   ['who', 'คนรับผิดชอบ', 'friends'],
                   ['lbs', 'ป้าย', 'tag'],
                   ['dates', 'วันที่', 'calendar'],
+                  ...(b.agile
+                    ? ([
+                        ['pts', 'แต้ม', 'trophy'],
+                        ['sprint', 'Sprint', 'flag'],
+                      ] as const)
+                    : []),
                   ...b.fields.map((f) => [f.id, f.name, 'flag'] as const),
                 ] as const
               ).map(([key, name, icon]) => (

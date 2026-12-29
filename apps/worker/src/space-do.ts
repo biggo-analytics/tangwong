@@ -458,6 +458,7 @@ import {
   subscription,
   subscriptionDeadline,
 } from './subscriptions';
+import { type BoardFormat, type BoardImport, exportBoard, importBoard } from './task-io';
 import { TaskBoards, type TaskMsg } from './tasks';
 import {
   type ConnectReply,
@@ -1111,6 +1112,16 @@ export class SpaceDO extends DurableObject<Env> {
 
   async taskFileUsage(): Promise<number> {
     return this.tasks().filesUsed();
+  }
+
+  /** A board as a file (ADR 0050), or null for someone who may not see it. */
+  async taskExport(uid: string, board: number, format: BoardFormat) {
+    return exportBoard(this.tasks(), uid, board, format);
+  }
+
+  /** A new board from a file that the page read and the Worker checked. */
+  async taskImport(uid: string, board: BoardImport) {
+    return importBoard(this.tasks(), uid, board);
   }
 
   /** Remove from FileDO what has left the boards. A failure keeps the ids for the next alarm. */
@@ -7945,7 +7956,12 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** A task change that can move, rename, hide or delete a card some action item points at. */
   private meetLinksStale(t: TaskMsg['t']) {
-    if (!/^tk\.(card\.(move|archive|restore|del)|list\.(clear|edit|archive|restore|del)|board\.)/.test(t)) return;
+    if (
+      !/^tk\.(card\.(move|archive|restore|del)|list\.(clear|edit|send|archive|restore|del)|board\.|sprint\.(start|end)|rule\.run)/.test(
+        t,
+      )
+    )
+      return;
     if (this.meetZones().some((z) => this.meet(z).todo.some((i) => i.card)))
       this.broadcast({ v: 1, t: 'mt.links.stale' });
   }

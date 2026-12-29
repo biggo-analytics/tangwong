@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0038-task-boards.md)
 
-Status: proposed · 2026-12-25
+Status: proposed · 2026-12-25 · Extended by [ADR 0050](0050-agile-boards.en.md)
 
 ## Context
 

@@ -1,5 +1,5 @@
 /*
- * Client store for the task boards (ADR 0038): holds what the server sent as signals and turns UI actions into
+ * Client store for the task boards (ADR 0038, 0050): holds what the server sent as signals and turns UI actions into
  * `tk.*` messages. It knows nothing about the socket: `HouseSession` hands every `tk.*` server message to `handle()`
  * and gives the store a `send`. Updates are applied from the server's replies only (no optimistic state), so the
  * screen always shows what the server accepted.
@@ -14,12 +14,17 @@ import type {
   TkField,
   TkFile,
   TkItem,
+  TkKit,
   TkLabel,
+  TkLink,
   TkList,
   TkLogEntry,
   TkMember,
   TkNotice,
   TkNoticeKind,
+  TkProject,
+  TkRule,
+  TkSprint,
 } from '@tangwong/protocol';
 import { TK_MAX_ITEMS } from '@tangwong/protocol';
 import type { TaskInbox } from './task-inbox';
@@ -44,7 +49,6 @@ export type TkSearchFilter = SearchKeys & { from?: string; to?: string; not?: Se
 export type TkSend = (msg: { t: string; [k: string]: unknown }) => void;
 
 export interface TkBoardState {
-  summary: TkBoardSummary;
   members: TkMember[];
   lists: TkList[];
   cards: TkCard[];
@@ -52,6 +56,10 @@ export interface TkBoardState {
   labels: TkLabel[];
   fields: TkField[];
   watching: number[];
+  sprints: TkSprint[];
+  rules: TkRule[];
+  /** The columns I watch. */
+  listWatch: number[];
   archived?: { lists: TkList[]; cards: TkCard[] };
 }
 export interface TkDetail {
@@ -66,6 +74,19 @@ export interface TkDetail {
   /** Names of people who left the house but whose comments and history stay. */
   former: Record<string, string>;
   files: TkFile[];
+  links: TkLink[];
+  /** Who voted for it. */
+  votes: string[];
+}
+/** What happened on a board, newest first, as far as it was asked for. */
+export interface TkActivity {
+  board: number;
+  log: TkLogEntry[];
+  /** The titles of the cards the entries are about. */
+  cards: Record<string, string>;
+  former: Record<string, string>;
+  /** There are older entries to ask for. */
+  more: boolean;
 }
 
 /** Order by the fractional `pos` (plain string compare, as the server makes them). */
@@ -79,6 +100,10 @@ const put = <T extends { id: number }>(xs: T[], x: T): T[] => {
 
 export class TaskStore {
   readonly boards = signal<TkBoardSummary[] | null>(null);
+  readonly projects = signal<TkProject[]>([]);
+  /** A project I just made: its id and the `ref` I sent, so a dialog can go on with it. */
+  readonly projectMade = signal<{ id: number; ref: string } | null>(null);
+  readonly activity = signal<TkActivity | null>(null);
   /** Boards I have open, by id. */
   readonly open = signal<Record<number, TkBoardState>>({});
   readonly detail = signal<TkDetail | null>(null);
@@ -95,8 +120,8 @@ export class TaskStore {
   /** The newest `tk_*` error code, for a toast. */
   readonly error = signal<string | null>(null);
 
-  /** Boards I asked for, by the `ref` the server echoes in `tk.board.created`, with the lists to make in each. */
-  private wantNew = new Map<string, string[]>();
+  /** Boards I asked for, by the `ref` the server echoes in `tk.board.created`. */
+  private wantNew = new Set<string>();
   /** The checklist items given to me, across boards (`tk.items.mine`). */
   readonly myItems = signal<TkMyItem[] | null>(null);
   /** Checklist items waiting for the card's checklist to exist (one checklist per card in the screen for now). */
@@ -159,28 +184,54 @@ export class TaskStore {
     switch (msg.t) {
       case 'tk.boards':
         this.boards.value = msg.boards;
+        this.projects.value = msg.projects ?? [];
         break;
+      case 'tk.project.created':
+        if (msg.ref) this.projectMade.value = { id: msg.id, ref: msg.ref };
+        break;
+      case 'tk.sprint':
+        this.patch(msg.sprint.board, (s) => ({ ...s, sprints: put(s.sprints, msg.sprint) }));
+        break;
+      case 'tk.sprint.gone':
+        this.patch(msg.board, (s) => ({ ...s, sprints: s.sprints.filter((x) => x.id !== msg.id) }));
+        break;
+      case 'tk.rule':
+        this.patch(msg.rule.board, (s) => ({ ...s, rules: put(s.rules, msg.rule) }));
+        break;
+      case 'tk.rule.gone':
+        this.patch(msg.board, (s) => ({ ...s, rules: s.rules.filter((x) => x.id !== msg.id) }));
+        break;
+      case 'tk.list.watching':
+        this.patch(msg.board, (s) => ({ ...s, listWatch: msg.ids }));
+        break;
+      case 'tk.activity': {
+        // an older page goes under what is shown; anything else starts again from the top
+        const was = msg.older ? this.activity.value : null;
+        const under = was?.board === msg.board ? was : null;
+        this.activity.value = {
+          board: msg.board,
+          log: [...(under?.log ?? []), ...msg.log],
+          cards: { ...under?.cards, ...msg.cards },
+          former: { ...under?.former, ...msg.former },
+          more: msg.more,
+        };
+        break;
+      }
       case 'tk.board.created': {
         // only a board I asked for (my own `ref`) is opened: a broadcast of someone else's board never is
-        const lists = msg.ref ? this.wantNew.get(msg.ref) : undefined;
-        if (!lists) break;
-        this.wantNew.delete(msg.ref as string);
-        // The screen opens the board. Only a previous Worker needs individual list messages.
-        if (!msg.listsCreated && lists.length) {
-          this.openBoard(msg.board);
-          for (const name of lists) this.addList(msg.board, name);
-        }
-        this.created.value = msg.board;
+        if (msg.ref && this.wantNew.delete(msg.ref)) this.created.value = msg.board;
         break;
       }
       case 'tk.myitems':
         this.myItems.value = msg.items;
         break;
       case 'tk.board':
+        // the list holds the only copy of a board's own line (its name, my role, my star): this one is the newest
+        if (this.boards.value)
+          this.boards.value = this.boards.value.map((b) => (b.id === msg.board.id ? msg.board : b));
         this.open.value = {
           ...this.open.value,
           [msg.board.id]: {
-            summary: msg.board,
             members: msg.members,
             lists: msg.lists,
             cards: msg.cards,
@@ -188,6 +239,9 @@ export class TaskStore {
             labels: msg.labels,
             fields: msg.fields,
             watching: msg.watching,
+            sprints: msg.sprints ?? [],
+            rules: msg.rules ?? [],
+            listWatch: msg.listWatch ?? [],
           },
         };
         break;
@@ -242,6 +296,8 @@ export class TaskStore {
           watching: msg.watching,
           former: msg.former ?? {},
           files: msg.files ?? [],
+          links: msg.links ?? [],
+          votes: msg.votes ?? [],
         };
         break;
       }
@@ -357,20 +413,37 @@ export class TaskStore {
   clearList(id: number, to?: number) {
     this.send({ t: 'tk.list.clear', id, ...(to === undefined ? {} : { to }) });
   }
-  /** Request the board and its starting columns together. Retain the names for older Workers. */
+  /** A new board from a ready-made one; the server fills it in the same step. */
   addBoard(
     name: string,
-    extra: { color?: string; vis?: 'members' | 'house'; members?: string[] } = {},
-    lists: string[] = [],
+    extra: { kit?: TkKit; color?: string; vis?: 'members' | 'house'; members?: string[]; project?: number } = {},
   ) {
     const ref = this.ref();
-    this.wantNew.set(ref, lists);
-    this.send({ t: 'tk.board.add', name, ref, ...extra, ...(lists.length ? { initialLists: lists } : {}) });
+    this.wantNew.add(ref);
+    this.send({ t: 'tk.board.add', name, ref, ...extra });
   }
-  copyBoard(from: number, name: string, cards?: boolean) {
+  copyBoard(from: number, name: string, cards?: boolean, project?: number) {
     const ref = this.ref();
-    this.wantNew.set(ref, []);
-    this.send({ t: 'tk.board.copy', from, name, ref, ...(cards === undefined ? {} : { cards }) });
+    this.wantNew.add(ref);
+    this.send({
+      t: 'tk.board.copy',
+      from,
+      name,
+      ref,
+      ...(cards === undefined ? {} : { cards }),
+      ...(project === undefined ? {} : { project }),
+    });
+  }
+  /** Returns the `ref` that comes back in `projectMade`. */
+  addProject(p: { name: string; desc?: string; color?: string; start?: string; due?: string }): string {
+    const ref = this.ref();
+    this.send({ t: 'tk.project.add', ref, ...p });
+    return ref;
+  }
+  /** The newest entries of a board's history, or the ones before `before`. */
+  loadActivity(board: number, before?: number) {
+    if (this.activity.value?.board !== board) this.activity.value = null;
+    this.send({ t: 'tk.activity', board, ...(before === undefined ? {} : { before }) });
   }
   private refN = 0;
   private ref() {
@@ -387,7 +460,7 @@ export class TaskStore {
     title: string,
     after?: number | null,
     from?: number,
-    extra: { who?: string[]; due?: string; dueTime?: string } = {},
+    extra: { who?: string[]; due?: string; dueTime?: string; lbs?: number[]; pts?: number; more?: string[] } = {},
   ) {
     this.send({
       t: 'tk.card.add',
