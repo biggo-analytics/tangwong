@@ -143,7 +143,8 @@ test('a Trello file becomes a board of the house, and the board goes out as a ta
   expect(table.headers()['content-disposition']).toContain('attachment');
   const [head, ...rows] = (await table.text()).trimEnd().split('\r\n');
   expect(head).toContain('คอลัมน์,การ์ด,รายละเอียด');
-  expect(rows).toHaveLength(4);
+  // the card that was archived in Trello stayed there
+  expect(rows).toHaveLength(3);
   expect(rows[0]).toContain('To Do,หาทำเล,ใกล้รถไฟฟ้า,ด่วน,แพรว');
   expect(errors).toEqual([]);
 });
