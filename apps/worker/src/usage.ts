@@ -7,14 +7,15 @@ export { thaiHour, thaiMidnight };
 
 /**
  * Per-person daily usage in one house, for the operator's monitor (ADR 0028). The house writes to its own SQLite only,
- * synchronously and without any call out: one small upsert per event or state change, so a busy house pays microseconds.
+ * synchronously and without any call out. What a socket does is counted on the socket itself (a Tally) and written every
+ * USAGE_FLUSH_MS, when the socket goes and before a reading: rows written are what storage costs, not rows kept.
  * Values are counts, seconds or bytes by Thai day; no text, positions or who-talked-to-whom.
  */
 export const USAGE_KEEP_DAYS = 90;
 const DAY = 86_400_000;
 /** A person who comes back this soon after their last tab closed continues the same visit (a reload, a network blip). */
 export const RESUME_MS = 2 * 60_000;
-/** Open spans are written out this often by the house alarm, so a restart loses at most this much time. */
+/** Open spans and tallies are written out this often by the house alarm, so a restart loses at most this much. */
 export const USAGE_FLUSH_MS = 5 * 60_000;
 
 export const USAGE_SCHEMA = `CREATE TABLE IF NOT EXISTS usage_days(uid TEXT NOT NULL, day INTEGER NOT NULL, key TEXT NOT NULL, value INTEGER NOT NULL, PRIMARY KEY(uid,day,key)) WITHOUT ROWID;
@@ -78,6 +79,34 @@ export function addUsage(sql: SqlStorage, uid: string, at: number, values: Recor
   }
 }
 
+/** What a socket has counted and not written yet: counts, seconds and bytes by key, all of one Thai day. */
+export interface Tally {
+  day: number;
+  n: Record<string, number>;
+}
+
+/** Add the values that are positive whole numbers. */
+export function addTally(tally: Tally, values: Record<string, number>) {
+  for (const [key, value] of Object.entries(values))
+    if (Number.isSafeInteger(value) && value > 0) tally.n[key] = (tally.n[key] ?? 0) + value;
+}
+
+/** Add one person's values to the house-wide counters: seconds of media, and traffic by path. */
+export function houseTotals(
+  values: Record<string, number>,
+  totals = { micSec: 0, camSec: 0, shareSec: 0, netP2p: 0, netTurn: 0, netSfu: 0 },
+) {
+  for (const [key, value] of Object.entries(values)) {
+    if (key === 'mic') totals.micSec += value;
+    else if (key === 'cam') totals.camSec += value;
+    else if (key === 'share') totals.shareSec += value;
+    else if (key.startsWith('n.p2p.')) totals.netP2p += value;
+    else if (key.startsWith('n.turn.')) totals.netTurn += value;
+    else if (key.startsWith('n.sfu.')) totals.netSfu += value;
+  }
+  return totals;
+}
+
 /** Split into Thai days once per span. The synchronous SQLite upserts never re-enter Wasm. */
 export function addSpan(sql: SqlStorage, uid: string, from: number, to: number, keys: string[]) {
   if (!keys.length) return;
@@ -99,8 +128,31 @@ export function addSpan(sql: SqlStorage, uid: string, from: number, to: number, 
 
 export type UsageSpan = { uid: string; from: number; keys: string[]; flags: number };
 
-/** Split a synchronous flush once for the entire house. The keys come from usageKeys and are unique. */
-export function addSpans(sql: SqlStorage, spans: UsageSpan[], now: number) {
+/**
+ * Write a whole house at once: every open span, split into Thai days, and what the sockets tallied. One row for each
+ * person, day and key, however many of a person's tabs, spans and counts it adds up. The keys of a span come from
+ * usageKeys and are unique.
+ */
+export function addSpans(sql: SqlStorage, spans: UsageSpan[], now: number, tallies: ({ uid: string } & Tally)[] = []) {
+  const rows = new Map<string, [uid: string, day: number, key: string, value: number]>();
+  const add = (uid: string, day: number, key: string, value: number) => {
+    const id = `${day} ${key} ${uid}`;
+    const row = rows.get(id);
+    if (row) row[3] += value;
+    else rows.set(id, [uid, day, key, value]);
+  };
+  const media = splitSpans(sql, spans, now, add);
+  for (const { uid, day, n } of tallies) for (const [key, value] of Object.entries(n)) add(uid, day, key, value);
+  for (const row of rows.values()) increment(sql, ...row);
+  return media;
+}
+
+function splitSpans(
+  sql: SqlStorage,
+  spans: UsageSpan[],
+  now: number,
+  add: (uid: string, day: number, key: string, value: number) => void,
+) {
   const n = spans.length;
   if (!n) return { micSec: 0, camSec: 0, shareSec: 0 };
   const view = scratchView();
@@ -113,13 +165,13 @@ export function addSpans(sql: SqlStorage, spans: UsageSpan[], now: number) {
     if (wasm.usage_batch(n, now) === 0) {
       const tail = n * 8;
       const day = view.getFloat64(tail, true);
-      // Only synchronous SQL inside this loop. No Wasm calls until all results have been consumed.
+      // No Wasm calls until all results have been consumed.
       for (let i = 0; i < n; i++) {
         const { uid, keys } = spans[i]!;
         const previous = view.getUint32(i * 8, true);
         const today = view.getUint32(i * 8 + 4, true);
-        if (previous) for (const key of keys) increment(sql, uid, day - DAY, key, previous);
-        if (today) for (const key of keys) increment(sql, uid, day, key, today);
+        if (previous) for (const key of keys) add(uid, day - DAY, key, previous);
+        if (today) for (const key of keys) add(uid, day, key, today);
       }
       return {
         micSec: view.getUint32(tail + 8, true),
@@ -141,10 +193,9 @@ export function addSpans(sql: SqlStorage, spans: UsageSpan[], now: number) {
   return media;
 }
 
-/** Per-person keys for a traffic report, and the totals by path for the house-wide counters. */
+/** Per-person keys for a traffic report. */
 export function netValues(report: NetReport) {
   const values: Record<string, number> = {};
-  const totals = { netP2p: 0, netTurn: 0, netSfu: 0 };
   for (const path of NET_PATHS)
     for (const kind of NET_KINDS) {
       const pair = report[path]?.[kind];
@@ -152,9 +203,8 @@ export function netValues(report: NetReport) {
       const [up, down] = pair;
       if (up) values[`n.${path}.${kind}.u`] = up;
       if (down) values[`n.${path}.${kind}.d`] = down;
-      totals[path === 'p2p' ? 'netP2p' : path === 'turn' ? 'netTurn' : 'netSfu'] += up + down;
     }
-  return { values, totals };
+  return values;
 }
 
 /**

@@ -106,8 +106,17 @@ it('opens only empty locks on reconnect, including repeated tabs and a full set 
   }
 });
 
-it('batches active media while keeping per-day rounding and restored sessions identical to single writes', () => {
+it('batches active media with the sums of single writes, per day and for restored sessions', () => {
   const day = 86_400_000;
+  /** What a list of writes adds up to for each person, day and key. */
+  const sums = (writes: unknown[][]) => {
+    const all: Record<string, number> = {};
+    for (const [uid, at, key, value] of writes) {
+      const id = `${uid} ${at} ${key}`;
+      all[id] = (all[id] ?? 0) + (value as number);
+    }
+    return all;
+  };
   const midnight = Date.UTC(2026, 11, 23, 17);
   const rows: unknown[][] = [];
   const sql = {
@@ -132,9 +141,12 @@ it('batches active media while keeping per-day rounding and restored sessions id
         if (span.flags & 2) expected.camSec += sec;
         if (span.flags & 4) expected.shareSec += sec;
       }
-      const wanted = rows.splice(0);
+      const wanted = sums(rows.splice(0));
       expect(addSpans(sql, spans, now)).toEqual(expected);
-      expect(rows.splice(0)).toEqual(wanted);
+      const written = rows.splice(0);
+      expect(sums(written)).toEqual(wanted);
+      // one write for a person's day and key, however many tabs (a batch the kernel refuses writes span by span)
+      if (count <= 127 && age <= day) expect(written).toHaveLength(Object.keys(wanted).length);
     }
   }
 });

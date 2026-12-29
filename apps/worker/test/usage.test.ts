@@ -1,4 +1,4 @@
-import { env, runInDurableObject } from 'cloudflare:test';
+import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import type { SpaceServerMsg, TableReport } from '@tangwong/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cloudUsage, resetCloudCache } from '../src/cloud';
@@ -6,14 +6,17 @@ import { mergePeople } from '../src/people';
 import type { SpaceDO } from '../src/space-do';
 import {
   addSpan,
+  addSpans,
   addUsage,
   eraseUsage,
+  houseTotals,
   netValues,
   personIn,
   personTime,
   pruneUsage,
   RESUME_MS,
   readUsage,
+  type Tally,
   thaiHour,
   thaiMidnight,
   USAGE_FLUSH_MS,
@@ -40,6 +43,21 @@ const rows = (id: string, uid: string) =>
         .map((r) => [r.key, r.total]),
     ),
   );
+type Kept = { uid: string; mic: boolean; ua?: number; use?: Tally };
+/** What the house keeps on a person's sockets: counts that are not in its tables yet. */
+const kept = (id: string, uid: string) =>
+  runInDurableObject(house(id), (_o: SpaceDO, state) =>
+    state
+      .getWebSockets()
+      .map((ws) => ws.deserializeAttachment() as Kept)
+      .filter((p) => p.uid === uid),
+  );
+/** Wait until a person's sockets have counted a key. */
+const counted = (id: string, uid: string, key: string, value = 1) =>
+  waitFor(async () => {
+    const n = (await kept(id, uid)).reduce((sum, p) => sum + (p.use?.n[key] ?? 0), 0);
+    return n >= value ? n : undefined;
+  });
 /** Move the open spans of every socket and person back, so the next write counts that much time. */
 const rewind = (id: string, ms: number) =>
   runInDurableObject(house(id), (_o: SpaceDO, state) => {
@@ -103,24 +121,53 @@ describe('daily usage rows', () => {
     });
   });
 
-  it('turns a traffic report into per-person keys and house-wide totals', () => {
-    expect(
-      netValues({
-        p2p: { audio: [10, 20], screen: [0, 5] },
-        turn: { video: [100, 0] },
-        sfu: { audio: [1, 1] },
-      }),
-    ).toEqual({
-      values: {
-        'n.p2p.audio.u': 10,
-        'n.p2p.audio.d': 20,
-        'n.p2p.screen.d': 5,
-        'n.turn.video.u': 100,
-        'n.sfu.audio.u': 1,
-        'n.sfu.audio.d': 1,
-      },
-      totals: { netP2p: 35, netTurn: 100, netSfu: 2 },
+  it('turns a traffic report into per-person keys, and those with media time into house-wide totals', () => {
+    const values = netValues({
+      p2p: { audio: [10, 20], screen: [0, 5] },
+      turn: { video: [100, 0] },
+      sfu: { audio: [1, 1] },
     });
+    expect(values).toEqual({
+      'n.p2p.audio.u': 10,
+      'n.p2p.audio.d': 20,
+      'n.p2p.screen.d': 5,
+      'n.turn.video.u': 100,
+      'n.sfu.audio.u': 1,
+      'n.sfu.audio.d': 1,
+    });
+    expect(houseTotals({ ...values, mic: 30, cam: 20, share: 10, 'z.yard': 60, 'f.chat': 2 })).toEqual({
+      micSec: 30,
+      camSec: 20,
+      shareSec: 10,
+      netP2p: 35,
+      netTurn: 100,
+      netSfu: 2,
+    });
+  });
+
+  it('writes open spans and tallies of all tabs as one row for each person, day and key', () => {
+    const now = thaiMidnight(Date.UTC(2026, 11, 10, 12)) + 9 * 3_600_000;
+    const day = thaiMidnight(now);
+    const written: unknown[][] = [];
+    const sql = { exec: (_q: string, ...row: unknown[]) => written.push(row) } as unknown as SqlStorage;
+    const spans = [
+      { uid: 'a', from: now - 10_000, keys: ['z.yard', 'mic'], flags: 1 },
+      { uid: 'a', from: now - 20_000, keys: ['z.yard'], flags: 0 },
+    ];
+    const tallies: ({ uid: string } & Tally)[] = [
+      { uid: 'a', day, n: { mic: 5, 'f.chat': 2 } },
+      { uid: 'a', day: day - DAY, n: { 'f.chat': 7 } },
+      { uid: 'b', day, n: { 'f.chat': 1 } },
+    ];
+    // (the media seconds returned are those of the open spans; the caller adds the tallied ones)
+    expect(addSpans(sql, spans, now, tallies)).toEqual({ micSec: 10, camSec: 0, shareSec: 0 });
+    expect(written).toEqual([
+      ['a', day, 'z.yard', 30],
+      ['a', day, 'mic', 15],
+      ['a', day, 'f.chat', 2],
+      ['a', day - DAY, 'f.chat', 7],
+      ['b', day, 'f.chat', 1],
+    ]);
   });
 
   it('merges people across houses by account, without their ids', () => {
@@ -163,14 +210,16 @@ describe('a house that keeps usage', () => {
     try {
       await rewind(id, 60_000);
       s.send({ t: 'state', ...state, zone: 'yard', mic: true, cam: false, share: false });
-      await waitFor(async () => ((await rows(id, guest.uid))['z.yard'] ? true : undefined));
+      expect(await counted(id, guest.uid, 'z.yard')).toBeGreaterThanOrEqual(60);
+      // kept on the socket until the next flush
+      expect(await rows(id, guest.uid)).not.toHaveProperty('z.yard');
       await rewind(id, 30_000);
       s.send({ t: 'state', ...state, zone: 'yard', mic: false, cam: false, share: true });
       s.send({ t: 'chat', text: 'สวัสดี', scope: 'all' });
       s.send({ t: 'net', p2p: { audio: [1000, 2000] }, turn: { screen: [5000, 0] } });
       // a second report within the minute is ignored
       s.send({ t: 'net', p2p: { audio: [9, 9] } });
-      await waitFor(async () => ((await rows(id, guest.uid))['n.p2p.audio.u'] ? true : undefined));
+      expect(await counted(id, guest.uid, 'n.p2p.audio.u')).toBe(1000);
       await rewind(id, 20_000);
       const report: TableReport = {
         table: 'pok-1',
@@ -224,6 +273,92 @@ describe('a house that keeps usage', () => {
 
     expect((await api(`/api/houses/${id}/forget-me`, { body: {}, cookie: guest.cookie })).status).toBe(200);
     expect(await rows(id, guest.uid)).toEqual({});
+  });
+
+  it('writes what the sockets counted once: with the flush, over midnight, and when a person is removed', async () => {
+    const owner = await signup('เจ้าของ');
+    const guest = await signup('แขก');
+    const { id } = await newHouse(owner.cookie);
+    await inviteAndJoin(owner.cookie, guest.cookie, id);
+    await track(id);
+    const tabs = [
+      await connect<SpaceServerMsg>(`/api/houses/${id}/ws`, guest.cookie),
+      await connect<SpaceServerMsg>(`/api/houses/${id}/ws`, guest.cookie),
+    ];
+    const chats = async () => (await rows(id, guest.uid))['f.chat'] ?? 0;
+    const say = (tab: number) => tabs[tab]!.send({ t: 'chat', text: 'สวัสดี', scope: 'all' });
+    try {
+      for (const tab of tabs) await tab.next('welcome');
+      say(0);
+      say(1);
+      say(1);
+      await counted(id, guest.uid, 'f.chat', 3);
+      expect(await chats()).toBe(0);
+      // the alarm writes both tabs, and a second one finds nothing more
+      for (let i = 0; i < 2; i++) {
+        await runInDurableObject(house(id), (_o: SpaceDO, state) => {
+          state.storage.sql.exec("DELETE FROM kv WHERE k = 'usageFlush'");
+          return state.storage.setAlarm(Date.now() + 60_000);
+        });
+        await runDurableObjectAlarm(house(id));
+        expect(await chats()).toBe(3);
+        expect((await kept(id, guest.uid)).map((p) => p.use)).toEqual([undefined, undefined]);
+      }
+
+      // what was counted yesterday is written as yesterday by the first count of today
+      say(0);
+      await counted(id, guest.uid, 'f.chat');
+      const today = thaiMidnight(Date.now());
+      await runInDurableObject(house(id), (_o: SpaceDO, state) => {
+        for (const ws of state.getWebSockets()) {
+          const p = ws.deserializeAttachment() as Kept;
+          if (p.use) p.use.day -= DAY;
+          ws.serializeAttachment(p);
+        }
+      });
+      say(0);
+      await waitFor(async () => ((await chats()) === 4 ? true : undefined));
+      expect((await kept(id, guest.uid)).flatMap((p) => p.use ?? [])).toEqual([{ day: today, n: { 'f.chat': 1 } }]);
+      // and an open span that began yesterday is a row for each day
+      await rewind(id, DAY);
+      const state = { status: 'free', sit: false, lock: false, call: false, label: '', ring: 112, pair: 0 };
+      tabs[0]!.send({ t: 'state', ...state, zone: 'yard', mic: true, cam: false, share: false });
+      await waitFor(async () => ((await kept(id, guest.uid)).some((p) => p.mic) ? true : undefined));
+      const days = await runInDurableObject(house(id), (_o: SpaceDO, s) =>
+        s.storage.sql
+          .exec<{ day: number }>("SELECT day FROM usage_days WHERE uid=? AND key GLOB 'z.*' ORDER BY day", guest.uid)
+          .toArray()
+          .map((r) => r.day),
+      );
+      expect(days).toEqual([today - DAY, today]);
+
+      // removed by the owner: what they did today still counts, once
+      const url = `/api/houses/${id}/members/${guest.uid}/kick`;
+      expect((await api(url, { body: {}, cookie: owner.cookie })).status).toBe(200);
+      await waitFor(async () => ((await kept(id, guest.uid)).length ? undefined : true));
+      expect(await chats()).toBe(5);
+    } finally {
+      for (const tab of tabs) tab.ws.close();
+    }
+  });
+
+  it('forgets what an open tab has counted together with the rest', async () => {
+    const owner = await signup('เจ้าของ');
+    const guest = await signup('แขก');
+    const { id } = await newHouse(owner.cookie);
+    await inviteAndJoin(owner.cookie, guest.cookie, id);
+    await track(id);
+    const s = await connect<SpaceServerMsg>(`/api/houses/${id}/ws`, guest.cookie);
+    try {
+      await s.next('welcome');
+      s.send({ t: 'chat', text: 'สวัสดี', scope: 'all' });
+      await counted(id, guest.uid, 'f.chat');
+      expect((await api(`/api/houses/${id}/forget-me`, { body: {}, cookie: guest.cookie })).status).toBe(200);
+      await waitFor(async () => ((await kept(id, guest.uid)).length ? undefined : true));
+      expect(await rows(id, guest.uid)).toEqual({});
+    } finally {
+      s.ws.close();
+    }
   });
 
   it('keeps nothing where the monitor is off', async () => {
