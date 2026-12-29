@@ -1,15 +1,15 @@
 [
   {
-    "id": "client-diagnostics",
+    "id": "farm-poses",
     "day": null,
-    "kind": "improved",
+    "kind": "new",
     "th": [
-      "แจ้งปัญหาเมื่อแอปปิดเอง",
-      "เว็บและแอปส่งรหัสปัญหาและรุ่นเพื่อช่วยทีมแก้ข้อผิดพลาด โดยไม่แนบข้อความ แชท เสียง หรือลิงก์ หากแอปปิดเอง เปิดหน้านโยบายความเป็นส่วนตัวเพื่อดูข้อมูลก่อนเลือกส่งรายงานเพิ่มได้"
+      "ท่าทางใหม่ 5 ท่า: รดน้ำ ขุดดิน ฟันไม้ เก็บผัก ตกปลา",
+      "เลือกได้ในแถว \"ท่าทาง\" ของเมนูความรู้สึก ตอนทำท่าตัวละครจะใส่ชุดและผมแบบฟาร์มที่ใกล้เคียงกับของคุณ แล้วกลับเป็นชุดเดิมเมื่อเดินไป"
     ],
     "en": [
-      "Report an unexpected app exit",
-      "The web and native apps report error categories and versions without chat, audio, links or exception text. If the app closed unexpectedly, you can review and send a separate report from the privacy page."
+      "5 new poses: watering, digging, chopping, harvesting and fishing",
+      "Pick them in the \"ท่าทาง\" row of the emotion menu. While you hold one, your character wears the farm outfit and hair closest to yours, and goes back to your own look when you walk."
     ]
   },
   {
@@ -134,6 +134,19 @@
     "en": [
       "A menu on your picture and name, and a My account window",
       "Tap your picture and name on the home page for a menu: Profile, My account, Sign out. My account shows the accounts you linked, lets you link or unlink them, explains how to change your email, and signs out every device."
+    ]
+  },
+  {
+    "id": "client-diagnostics",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "แจ้งปัญหาเมื่อแอปปิดเอง",
+      "เว็บและแอปส่งรหัสปัญหาและรุ่นเพื่อช่วยทีมแก้ข้อผิดพลาด โดยไม่แนบข้อความ แชท เสียง หรือลิงก์ หากแอปปิดเอง เปิดหน้านโยบายความเป็นส่วนตัวเพื่อดูข้อมูลก่อนเลือกส่งรายงานเพิ่มได้"
+    ],
+    "en": [
+      "Report an unexpected app exit",
+      "The web and native apps report error categories and versions without chat, audio, links or exception text. If the app closed unexpectedly, you can review and send a separate report from the privacy page."
     ]
   },
   {
