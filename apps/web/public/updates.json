@@ -111,6 +111,19 @@
     ]
   },
   {
+    "id": "mac-updater-start",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "แก้ปัญหาตรวจหาอัปเดตบน Mac",
+      "ถ้าใช้ตั้งวง 0.4.0 ให้รอรุ่น 0.4.1 หรือใหม่กว่า แล้วดาวน์โหลดไฟล์ DMG ปิดแอปด้วย ⌘Q และลากแอปใหม่ไปแทนที่ใน Applications หนึ่งครั้ง หลังจากนั้นตรวจหาอัปเดตจากเมนูแอปได้ตามปกติ"
+    ],
+    "en": [
+      "Fix update checks on Mac",
+      "If you use 0.4.0, download the DMG for 0.4.1 or later once available. Quit TangWong with ⌘Q and replace it in Applications. After this one manual install, you can check for updates from the app menu."
+    ]
+  },
+  {
     "id": "mac-app-call-notice",
     "day": null,
     "kind": "new",
