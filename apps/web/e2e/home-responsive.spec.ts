@@ -1,6 +1,6 @@
 import { expect, type Locator, test } from '@playwright/test';
 import { DEFAULT_LOOK } from '@tangwong/protocol';
-import { reserveSignup } from './helpers';
+import { onboard, reserveSignup } from './helpers';
 
 // Keep the simulated external account and privacy contact under Playwright routing on reload.
 test.use({ isMobile: true, hasTouch: true, locale: 'th-TH', serviceWorkers: 'block' });
@@ -145,5 +145,30 @@ for (const viewport of [
     await page.getByRole('button', { name: 'สร้างบ้านใหม่', exact: true }).tap();
     await expect(dialog.getByLabel('ชื่อบ้าน')).toBeFocused();
     await fitsPhone(dialog);
+  });
+}
+
+// The bell and the chips wrap onto a second row on a narrow map, so the activity button may not share it.
+for (const width of [320, 360, 390]) {
+  test(`the activity button clears the top bar on a ${width}px map`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 640 });
+    await page.goto('/');
+    await onboard(page, 'ต้น');
+    await page.getByLabel('ชื่อบ้าน').fill('บ้านจอแคบ');
+    await page.getByRole('button', { name: 'สร้างบ้าน' }).tap();
+    const activity = page.getByRole('button', { name: 'กิจกรรมในบ้าน', exact: true });
+    // The house itself loads lazily, which can be slow on a busy runner.
+    await expect(activity).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('.chip-pill b')).toHaveText(/\d/);
+    // The widest balance the pill can show: it then reaches furthest to the left.
+    await page.locator('.chip-pill b').evaluate((el) => {
+      el.textContent = '999,999,999';
+    });
+    const a = (await activity.boundingBox())!;
+    for (const selector of ['.menu-btn', '.loc', '.bellwrap', '.chip-pill', '.mapctl']) {
+      const b = (await page.locator(selector).boundingBox())!;
+      const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+      expect(apart, `${selector} overlaps the activity button`).toBe(true);
+    }
   });
 }

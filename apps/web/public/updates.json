@@ -13,6 +13,16 @@
     ]
   },
   {
+    "id": "narrow-activity-button",
+    "day": null,
+    "kind": "fixed",
+    "th": ["ปุ่มกิจกรรมไม่ทับแถบบนบนจอแคบ", "บนมือถือจอแคบ ปุ่มกิจกรรมย้ายลงมาอยู่ใต้กระดิ่งและยอดชิป จึงกดและอ่านได้ครบทั้งสองอย่าง"],
+    "en": [
+      "The activity button no longer covers the top bar",
+      "On narrow phones the activity button now sits below the bell and chip balance, so all of them stay readable and tappable."
+    ]
+  },
+  {
     "id": "ground-floors",
     "day": null,
     "kind": "new",
