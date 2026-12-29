@@ -38,7 +38,7 @@
   translate: 0 60px;
 }
 /* what the person just opened stays readable: the notice waits behind it */
-.world:has(> :is(.vpop, .pop, .bellpop)) .social-notice {
+.world:has(> :is(.vpop, .pop, .bellpop, .chat)) .social-notice {
   z-index: 6;
 }
 .social-notice > button {

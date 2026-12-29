@@ -120,7 +120,7 @@ test('on the smallest phones names, buttons and lists are whole', async ({ brows
     await group(a, 'เล่น');
     await pickSection(a, 'ลีก');
     const table = a.locator('.ltable');
-    await expect(table).toContainText('ต้น');
+    await expect(table).toContainText('แพรว');
     expect(
       await table.evaluate((t) => {
         const wide = t.getBoundingClientRect().right - innerWidth;

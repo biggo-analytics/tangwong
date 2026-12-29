@@ -537,8 +537,12 @@
   min-width: 0;
   text-align: left;
 }
-.people.dim {
-  opacity: 0.6;
+/* who is away: the picture fades, the name stays readable */
+.people.dim canvas {
+  opacity: 0.5;
+}
+.people.dim b {
+  color: var(--ink-2);
 }
 .nextev {
   display: flex;
@@ -1401,24 +1405,6 @@ video.mirror {
 }
 .t-stage.aiming .seat:not(.me) .bubble {
   cursor: crosshair;
-}
-.seat .kick {
-  position: absolute;
-  right: -8px;
-  top: -8px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #fff;
-  color: #252a47;
-  display: grid;
-  place-items: center;
-  z-index: 4;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
-}
-.seat .kick .pxi {
-  width: 12px;
-  height: 12px;
 }
 .seat .hit {
   position: absolute;
@@ -4026,6 +4012,12 @@ form.danger .btn {
   }
   .app:has(> .decor) .world > .pop {
     left: clamp(var(--edge), var(--anchor, 50%), 100% - var(--tool) - var(--edge));
+  }
+  .app:has(> .decor) .social-notice {
+    left: auto;
+    right: calc(var(--tool) + 22px);
+    max-width: calc(100vw - var(--tool) - 40px);
+    transform: none;
   }
   .app:has(> .decor)
     :is(.dock .dk small, .status .stxt, .dock-extra, .dsep, .dk-caret, .locnear, .loc .sep, .chip-pill) {
@@ -6735,6 +6727,7 @@ fieldset.prefab-list {
   gap: 8px;
   padding: 0;
   margin: 0;
+  border: 0;
   color: var(--ink-3);
   font-size: 12px;
   background: none;
@@ -8026,35 +8019,6 @@ body.pen-page .dock {
   font-size: 12px;
   color: var(--ink-2);
 }
-.dn-pin input[type="checkbox"] {
-  appearance: none;
-  width: 34px;
-  height: 20px;
-  border-radius: 10px;
-  background: #c9c8d3;
-  position: relative;
-  margin: 0;
-  flex: none;
-  cursor: pointer;
-}
-.dn-pin input[type="checkbox"]::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #fff;
-  transition: left 0.15s;
-}
-.dn-pin input[type="checkbox"]:checked {
-  background: #2f8f5b;
-}
-.dn-pin input[type="checkbox"]:checked::after {
-  left: 16px;
-}
-
 /* a newer version of the app exists: a small pill at the top centre (never reloads by itself) */
 .stale-bar {
   position: fixed;

@@ -96,7 +96,21 @@ test('game cards reflow without horizontal scrolling and launch draw & guess on 
   await expect(gallery).toBeHidden();
   const board = page.getByRole('dialog', { name: 'บอร์ดใต้ถุน' });
   await expect(board.getByRole('tab', { name: 'วาดทายคำ' })).toHaveAttribute('aria-selected', 'true');
-  await expect(board.getByRole('button', { name: 'เข้าวง' })).toBeVisible();
+  await board.getByRole('button', { name: 'เข้าวง' }).click();
+  await expect(board.getByRole('button', { name: 'ออกจากวง' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(board).toBeHidden();
+  // now someone plays: the count stands beside the section's name, and the switch stays one row of equal tabs
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const sections = (await gamesTab(page)).getByRole('tablist', { name: 'เล่น' }).getByRole('tab');
+  await expect(sections.first()).toHaveText(/1$/);
+  const tops = await sections.evaluateAll((all) =>
+    all.map((tab) => {
+      const { top, height } = tab.getBoundingClientRect();
+      return `${Math.round(top)} ${Math.round(height)}`;
+    }),
+  );
+  expect(new Set(tops).size, tops.join(', ')).toBe(1);
   expect(errors).toEqual([]);
 });
 

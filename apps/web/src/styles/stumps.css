@@ -338,6 +338,9 @@
 .stp-hist {
   flex-wrap: wrap;
 }
+.stp-hist[hidden] {
+  display: none;
+}
 .stp-hist > * {
   width: 100%;
 }
