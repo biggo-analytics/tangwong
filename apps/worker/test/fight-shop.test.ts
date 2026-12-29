@@ -70,9 +70,22 @@ describe('fight shop', { timeout: 30_000 }, () => {
     expect((await buy(w.ca, 'pan')).reply).toMatchObject({ error: 'not_sold' });
     expect((await buy(w.ca, 'bat', 'stall')).reply).toMatchObject({ error: 'far' });
     expect((await buy(w.ca, 'hand')).reply).toMatchObject({ error: 'not_sold' });
-    let last: unknown;
-    for (let i = 0; i < 12; i++) last = (await buy(w.ca, 'gun')).reply;
-    expect(last).toMatchObject({ error: 'chips' });
+    expect((await buy(w.ca, 'gun')).reply).toMatchObject({ chips: 400 });
+    expect((await buy(w.ca, 'bat')).reply).toMatchObject({ chips: 100 });
+    expect((await buy(w.ca, 'helmet')).reply).toMatchObject({ error: 'chips' });
+  });
+
+  it('charges once for two rapid clicks with different keys and allows a refill after use', async () => {
+    const w = await pair();
+    const count = bags(w.ca).length;
+    for (const k of ['first_click', 'second_click']) w.ca.send({ t: 'fight.buy', item: 'bat', at: 'quick', key: k });
+    await waitFor(() => bags(w.ca).length >= count + 2);
+    expect(bags(w.ca).at(-1)).toMatchObject({ bag: { left: { bat: 25 } } });
+    expect(await w.bank.balance(w.a.uid)).toBe(700);
+    w.ca.send({ t: 'fight.hit' });
+    await w.ca.next('fight.bag', (m) => m.bag.left.bat === 24);
+    expect((await buy(w.ca, 'bat')).reply).toMatchObject({ chips: 400, bag: { left: { bat: 25 } } });
+    expect(await w.bank.balance(w.a.uid)).toBe(400);
   });
 
   it('a buy sent again with the same key is neither paid nor given twice, even after other buys', async () => {

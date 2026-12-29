@@ -342,11 +342,18 @@ export function ShopWindow({ world, house }: { world: World | null; house: House
   useEffect(() => {
     if (!at) return;
     if (at === 'quick') setCat((current) => (current === 'only' ? 'near' : current));
+    let active = true;
+    const before = house.fightChips.peek();
     void api
       .bank(house.id)
-      .then((b) => setChips(b.balance))
+      .then((b) => {
+        if (active && house.fightChips.peek() === before) setChips(b.balance);
+      })
       .catch(() => {});
-  }, [at]);
+    return () => {
+      active = false;
+    };
+  }, [at, house]);
   useEffect(() => {
     if (house.fightChips.value !== null) setChips(house.fightChips.value);
   }, [house.fightChips.value]);
@@ -399,6 +406,7 @@ export function ShopWindow({ world, house }: { world: World | null; house: House
               const have = bag.left[id] ?? 0;
               const held = bag.slots.includes(id);
               const worn = isWorn(id);
+              const full = have >= it.uses;
               const poor = chips !== null && chips < price;
               return (
                 <div class={`good ${have ? 'own' : ''}`} key={id}>
@@ -421,19 +429,21 @@ export function ShopWindow({ world, house }: { world: World | null; house: House
                     )}
                     <button
                       type="button"
-                      class={`btn ${poor ? '' : 'pri'}`}
-                      disabled={poor}
+                      class={`btn ${full || poor ? '' : 'pri'}`}
+                      disabled={full || poor}
                       onClick={() => {
                         const key = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
                         house.send({ t: 'fight.buy', item: id, at, key });
                         if (at === 'stall') world?.bought();
                       }}
                     >
-                      {poor
-                        ? t(`${price} ชิป ไม่พอ`, `${price} chips, not enough`)
-                        : have
-                          ? t(`เติม ${price} ชิป`, `Refill ${price} chips`)
-                          : t(`ซื้อ ${price} ชิป`, `Buy ${price} chips`)}
+                      {full
+                        ? t('เต็มแล้ว', 'Full')
+                        : poor
+                          ? t(`${price} ชิป ไม่พอ`, `${price} chips, not enough`)
+                          : have
+                            ? t(`เติม ${price} ชิป`, `Refill ${price} chips`)
+                            : t(`ซื้อ ${price} ชิป`, `Buy ${price} chips`)}
                     </button>
                   </div>
                 </div>

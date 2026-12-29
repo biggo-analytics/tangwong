@@ -3910,6 +3910,9 @@ export class SpaceDO extends DurableObject<Env> {
     if (amount === null) return this.send(ws, { v: 1, t: 'fight.bag', bag: this.bagOf(uid), error: 'not_sold' });
     if (m.at === 'stall' && !this.nearShop(me))
       return this.send(ws, { v: 1, t: 'fight.bag', bag: this.bagOf(uid), error: 'far' });
+    // Two clicks can have different keys. Check after settling the first purchase, before any new debit.
+    const bag = this.bagOf(uid);
+    if ((bag.left[m.item] ?? 0) >= FIGHT_ITEMS[m.item].uses) return this.send(ws, { v: 1, t: 'fight.bag', bag });
     const raw = JSON.stringify({ key, receipt: crypto.randomUUID(), item: m.item, amount } satisfies FightPurchase);
     this.setKv(pending, raw);
     this.scheduleAlarm();

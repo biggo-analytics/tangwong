@@ -23,6 +23,7 @@ test('fight shop: buy with B, switch slots, hit with the bat, guard cuts the los
   await expect(a.getByText('ร้านค้าในบ้านลด 20%')).toBeVisible();
   await a.getByRole('button', { name: /^ซื้อ 300 ชิป/ }).click();
   await expect(slots.getByRole('button', { name: /ไม้เบสบอล เหลือ 25/ })).toBeVisible();
+  await expect(a.getByRole('button', { name: 'เต็มแล้ว', exact: true })).toBeDisabled();
   await a.keyboard.press('Escape');
   await expect(a.locator('.fshop')).toHaveCount(0);
 
