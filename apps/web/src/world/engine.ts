@@ -17,13 +17,17 @@ import {
   dndActive,
   EMPTY_LAYOUT,
   type Emote,
-  FIGHT_HAND,
+  FIGHT_ITEMS,
+  FIGHT_SHOP_DECOR,
+  FIGHT_STALL_REACH,
+  type FightItemId,
   type FightState,
   facingOf,
   facingVector,
   fightPaused,
   type HouseTheme,
   hasWing,
+  heldItem,
   isDeskItem,
   isMeetRoomZone,
   isOfficeChair,
@@ -106,8 +110,13 @@ import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
 import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import {
   drawDown,
+  drawGuard,
+  drawHeld,
   drawPillow,
   drawPower,
+  FLOAT_MS,
+  type Floater,
+  facingOfDir,
   flashing,
   JOLT_MS,
   type Jolt,
@@ -116,6 +125,7 @@ import {
   PILLOW_W,
   powerNow,
   redden,
+  type Swing,
 } from './fight';
 import { FrameBudget } from './frame-budget';
 import { nearestGrid, nearestRadial } from './free-spot';
@@ -713,6 +723,14 @@ export class World {
   readonly fightDown = signal(0);
   private facing = 2;
   private hitAt = 0;
+  /** Fight mode, part 2: swings in flight, words floating over people, whether a shop piece is next to me, the shop window. */
+  private swings = new Map<number, Swing>();
+  private floaters: Floater[] = [];
+  readonly nearShop = signal(false);
+  readonly shopOpen = signal<'' | 'stall' | 'quick'>('');
+  /** The guard key or button is held, and whether holding it may start a guard (not after a guard ran its three seconds). */
+  private guardHeld = false;
+  private guardLatch = false;
   private jolts = new Map<number, Jolt>();
   private tinted = A.mk(1, 1);
   private workRooms?: { layout: Layout; decor: PlacedDecor[]; zones: Set<string> };
@@ -1008,7 +1026,8 @@ export class World {
       this.pushState();
     };
     c.house.onThrow = (from, to, item) => this.launch(item, from, to === c.house.sid.value ? 0 : to);
-    c.house.onFightHit = (from, to) => this.fightJolt(from, to);
+    c.house.onFightHit = (from, to, _item, dmg) => this.fightJolt(from, to, dmg);
+    c.house.onFightSwing = (from, item) => this.fightSwing(from, item as FightItemId);
     // anything the house says may change the picture (someone walks, sits, talks): an idle loop looks at once
     c.house.onTraffic = () => this.wake();
   }
@@ -2091,6 +2110,10 @@ export class World {
       if (this.c.blocked?.()) return;
       if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.decorMode && !this.buildMode)
         return this.hit();
+      if (this.fightKey(e)) {
+        e.preventDefault();
+        return;
+      }
       const k = KEYMAP[e.code];
       if (k) {
         if (k !== 'shift') this.endLook();
@@ -2101,10 +2124,12 @@ export class World {
     const up = (e: KeyboardEvent) => {
       const k = KEYMAP[e.code];
       if (k) this.keys.delete(k);
+      if (e.code === 'KeyG') this.guard(false);
       if (e.code === 'Space') this.c.media.talk(false);
     };
     const blur = () => {
       this.keys.clear();
+      this.guard(false);
       // A keyup in another tab will not reach us.
       this.c.media.talk(false);
     };
@@ -5047,21 +5072,118 @@ export class World {
         house: house.house.peek()?.fight,
         place: this.isMeetZone(zone) ? 'meet' : this.workRoom(zone) ? 'work' : 'other',
       }) === null;
+    // a shop piece of the house within reach (E opens it), and the guard key held
+    const me = this.self;
+    this.nearShop.value =
+      !!mine &&
+      this.canHit.peek() &&
+      this.decor.some(
+        (p) => FIGHT_SHOP_DECOR.includes(p.item) && Math.hypot(p.x - me.x, p.y - me.y) <= FIGHT_STALL_REACH,
+      );
+    const guarding = this.guarding(now);
+    if (this.wasGuarding && !guarding && this.guardHeld) this.guardLatch = false;
+    this.wasGuarding = guarding;
+    if (!this.canHit.peek() && (this.guardHeld || guarding)) this.guard(false);
+    this.tickGuard();
+  }
+  private wasGuarding = false;
+
+  /** What I hold (reads the bag signal, so a screen that calls it follows the bag). */
+  get held(): FightItemId {
+    return heldItem(this.c.house.fightBag.value);
   }
 
-  /** The F key or the hit button: at most one swing each gap, and only the house says whether it lands. */
+  /** What I hold now (the bag says; bare hands when nothing). */
+  private heldNow(): FightItemId {
+    return heldItem(this.c.house.fightBag.peek());
+  }
+
+  /** Am I guarding at `t` (ms, Date.now)? The house keeps the time; this is only its answer on this clock. */
+  guarding(t = Date.now()): boolean {
+    return (this.c.house.fightMeX.peek()?.guardUntil ?? 0) > t;
+  }
+
+  /** The F key or the hit button: at most one use each gap of what I hold, and only the house says whether it lands. */
   hit() {
     const now = performance.now();
-    if (!this.canHit.peek() || this.fightDown.peek() || now - this.hitAt < FIGHT_HAND.gapMs) return;
+    const held = FIGHT_ITEMS[this.heldNow()];
+    if (held.kind === 'worn') return;
+    if (!this.canHit.peek() || this.fightDown.peek() || this.guarding() || now - this.hitAt < held.gapMs) return;
     this.hitAt = now;
     this.sync(now, true);
     this.c.house.send({ t: 'fight.hit' });
     const to = facingVector(this.facing);
-    this.jolts.set(this.c.house.sid.peek(), joltAlong({ x: 0, y: 0 }, to, now, false));
+    const sid = this.c.house.sid.peek();
+    this.jolts.set(sid, joltAlong({ x: 0, y: 0 }, to, now, false));
+    this.swings.set(sid, { at: now, item: held.id });
     this.wake();
   }
 
-  private fightJolt(from: number, to: number) {
+  /** Hold the guard key or button (true) or let go (false). The house times the guard; this only asks. */
+  guard(on: boolean) {
+    this.guardHeld = on;
+    if (!on) {
+      this.guardLatch = false;
+      if (this.guarding()) this.c.house.send({ t: 'fight.block', on: false });
+      return;
+    }
+    if (!this.canHit.peek() || this.fightDown.peek() || this.shopOpen.peek()) return;
+    this.guardLatch = true;
+    this.tickGuard();
+  }
+
+  /** While the guard is held: ask for it as soon as the rest is over (once; a guard that ran its time needs a new press). */
+  private tickGuard() {
+    if (!this.guardHeld || !this.guardLatch) return;
+    const x = this.c.house.fightMeX.peek();
+    const t = Date.now();
+    if ((x?.guardUntil ?? 0) > t) return;
+    if ((x?.restUntil ?? 0) > t) return;
+    if (this.guardAsked && t - this.guardAsked < 400) return;
+    this.guardAsked = t;
+    this.c.house.send({ t: 'fight.block', on: true });
+  }
+  private guardAsked = 0;
+
+  /** The slot keys, B (the shop at hand) and G (guard): only while my fight mode is on. */
+  private fightKey(e: KeyboardEvent): boolean {
+    if (!this.c.house.fightMe.peek() || this.decorMode || this.buildMode || e.ctrlKey || e.metaKey || e.altKey)
+      return false;
+    if (e.repeat) return e.code === 'KeyG' || e.code === 'KeyB' || e.code === 'KeyQ' || /^Digit[1-3]$/.test(e.code);
+    const digit = /^Digit([1-3])$/.exec(e.code);
+    if (digit) {
+      this.c.house.send({ t: 'fight.slot', i: Number(digit[1]) - 1 });
+      return true;
+    }
+    if (e.code === 'KeyQ') {
+      const bag = this.c.house.fightBag.peek();
+      const next = [1, 2, 0].map((d) => (bag.sel + d) % 3).find((i) => i === 0 || bag.slots[i - 1]) ?? 0;
+      this.c.house.send({ t: 'fight.slot', i: next });
+      return true;
+    }
+    if (e.code === 'KeyB') {
+      this.openShop(this.shopOpen.peek() ? '' : 'quick');
+      return true;
+    }
+    if (e.code === 'KeyG') {
+      this.guard(true);
+      return true;
+    }
+    return false;
+  }
+
+  openShop(at: '' | 'stall' | 'quick') {
+    if (at && this.guardHeld) this.guard(false);
+    else if (at && this.guarding()) this.c.house.send({ t: 'fight.block', on: false });
+    this.shopOpen.value = at;
+  }
+
+  private fightSwing(from: number, item: FightItemId) {
+    if (from !== this.c.house.sid.peek()) this.swings.set(from, { at: performance.now(), item });
+    this.wake();
+  }
+
+  private fightJolt(from: number, to: number, dmg?: number) {
     const house = this.c.house;
     const mine = house.sid.peek();
     const at = (sid: number) => (sid === mine ? this.self : house.ents.get(sid));
@@ -5069,14 +5191,63 @@ export class World {
     const b = at(to);
     if (!a || !b) return;
     const now = performance.now();
-    this.jolts.set(to, joltAlong(a, b, now, true));
+    const t = Date.now();
+    const guarded = (to === mine ? house.fightMeX.peek() : house.ents.get(to)?.fgx)?.guardUntil ?? 0;
+    const blocked = guarded > t - 300;
+    const j = joltAlong(a, b, now, true);
+    this.jolts.set(to, blocked ? { ...j, guard: true } : j);
+    if (blocked && dmg !== undefined) this.floaters.push({ sid: to, text: `กันได้ -${dmg}`, at: now });
     if (from !== mine) this.jolts.set(from, joltAlong(a, b, now, false));
     this.wake();
+  }
+
+  /** What a person holds and their guard, drawn over their picture; and the words a guard saved. */
+  private drawFightExtras(
+    g: CanvasRenderingContext2D,
+    e: Ent | typeof this.self,
+    own: boolean,
+    x: number,
+    y: number,
+    sid: number,
+    jolt: Jolt | undefined,
+    now: number,
+  ) {
+    const house = this.c.house;
+    const fx = own ? house.fightMeX.value : (e as Ent).fgx;
+    const facing = own ? this.facing : facingOfDir(e.dir);
+    const item = (fx?.item ?? (own ? this.heldNow() : 'hand')) as FightItemId;
+    const guard = (fx?.guardUntil ?? 0) > Date.now();
+    if (guard) drawGuard(g, x, y, !!jolt && now - jolt.at < JOLT_MS);
+    else drawHeld(g, own ? this.heldNow() : item, facing, x, y, this.swings.get(sid), now);
+  }
+
+  private drawFloaters(g: CanvasRenderingContext2D, now: number) {
+    if (!this.floaters.length) return;
+    const house = this.c.house;
+    const mine = house.sid.peek();
+    this.floaters = this.floaters.filter((f) => now - f.at < FLOAT_MS);
+    for (const f of this.floaters) {
+      const e = f.sid === mine ? this.self : house.ents.get(f.sid);
+      if (!e) continue;
+      const p = (now - f.at) / FLOAT_MS;
+      g.save();
+      g.globalAlpha = 1 - p * p;
+      g.font = '700 8px Anuphan, "Noto Sans Thai", sans-serif';
+      g.textAlign = 'center';
+      g.fillStyle = '#1d3a5f';
+      g.fillText(f.text, Math.round(e.x) + 0.5, Math.round(e.y - 38 - p * 12) + 0.5);
+      g.fillStyle = '#e4f6ff';
+      g.fillText(f.text, Math.round(e.x), Math.round(e.y - 38 - p * 12));
+      g.restore();
+    }
   }
 
   /** Is any part of the fight moving (a jolt, or stars over someone on the ground)? */
   private fightMoving(now: number): boolean {
     for (const j of this.jolts.values()) if (now - j.at < JOLT_MS) return true;
+    for (const w of this.swings.values()) if (now - w.at < 300) return true;
+    if (this.floaters.length || this.guarding(Date.now())) return true;
+    for (const e of this.c.house.ents.values()) if ((e.fgx?.guardUntil ?? 0) > Date.now()) return true;
     const t = Date.now();
     if ((this.c.house.fightMe.peek()?.downUntil ?? 0) > t) return true;
     for (const e of this.c.house.ents.values()) if ((e.fight?.downUntil ?? 0) > t) return true;
@@ -5184,7 +5355,7 @@ export class World {
       vx /= len;
       vy /= len;
       const run = this.keys.has('shift') || push > 0.92;
-      const sp = (run ? 122 : 74) * dt;
+      const sp = (run ? 122 : 74) * dt * (this.guarding() ? 0.5 : 1);
       const bx = me.x;
       const by = me.y;
       this.tryMove(vx * sp, 0);
@@ -5774,6 +5945,7 @@ export class World {
       if (flashing(jolt, now)) {
         const hurt = redden(A.spriteAnim(it.pid!, e.dir, e.moving, e.walk, e.sit, now, false), this.tinted);
         g.drawImage(hurt, x - 9, y - (hurt.height - (e.sit ? 6 : 2)));
+        if (power) this.drawFightExtras(g, e, own, x, y, sid, jolt, now);
         continue;
       }
       const bed = e.sit ? this.beds.find((b) => Math.abs(x - b.x) <= 2 && Math.abs(y - b.y) <= 2) : undefined;
@@ -5813,7 +5985,9 @@ export class World {
       // feet sit 2 rows above the bottom standing (6 when sitting); new-style sprites are taller on top
       const spr = A.spriteAnim(it.pid!, e.dir, e.moving, e.walk, e.sit, now, soft);
       g.drawImage(spr, x - 9, y - (spr.height - (e.sit ? 6 : 2)));
+      if (power && !e.sit) this.drawFightExtras(g, e, own, x, y, sid, jolt, now);
     }
+    this.drawFloaters(g, now);
     // the wall above a doorway goes back over anyone standing in it
     if (!this.level && this.doors.length)
       this.doorArt.drawOverlay(g, this.doors, this.plots, [me, ...house.ents.values()]);

@@ -25,9 +25,11 @@ import {
   encodeMove,
   encodePen,
   encodeThrow,
+  type FightBag,
   type FightState,
   type FightView,
   fightFromView,
+  freshBag,
   type GhMeet,
   type GhState,
   HIST_PAGE,
@@ -138,7 +140,24 @@ export interface Ent extends PeerInfo {
   emote?: { e: Emote; until: number };
   /** Their power while they have fight mode on, on this device's clock. */
   fight?: FightState;
+  /** What they hold, and until when they guard and rest from guarding, on this device's clock. */
+  fgx?: FightExtra;
 }
+
+/** The parts of a fight view that are not power: the item in hand and the guard. */
+export interface FightExtra {
+  item?: string;
+  guardUntil: number;
+  restUntil: number;
+}
+export const fightExtraOf = (v: FightView | undefined, now: number): FightExtra | undefined =>
+  v
+    ? {
+        ...(v.item ? { item: v.item } : {}),
+        guardUntil: v.guard ? now + v.guard : 0,
+        restUntil: v.rest ? now + v.rest : 0,
+      }
+    : undefined;
 
 export type { Notice };
 
@@ -644,7 +663,15 @@ export class HouseSession {
   /** My power while my fight mode is on (null while it is off), on this device's clock. */
   readonly fightMe = signal<FightState | null>(null);
   /** A hit landed, on me or on someone I can see. */
-  onFightHit?: (from: number, to: number) => void;
+  onFightHit?: (from: number, to: number, item?: string, dmg?: number) => void;
+  /** Someone used a thing (also when it missed): draw the swing or the flight. */
+  onFightSwing?: (from: number, item: string) => void;
+  /** My bag (slots and uses left), my chips after the last buy, and why the last buy was refused. */
+  readonly fightBag = signal<FightBag>(freshBag());
+  readonly fightChips = signal<number | null>(null);
+  readonly fightBuyError = signal<string | null>(null);
+  /** What I hold and how I guard, from my own view. */
+  readonly fightMeX = signal<FightExtra | undefined>(undefined);
   /** Views of a shared screen listen here for other people's pen strokes. */
   readonly penSubs = new Set<(e: PenEvent) => void>();
   /** Sharers (sid) who turned drawing off for others; a sharer not listed allows it. */
@@ -1257,15 +1284,29 @@ export class HouseSession {
 
   private addEnt(p: PeerInfo) {
     const fight = p.fighter && fightFromView(p.fighter, Date.now());
-    this.ents.set(p.sid, { ...p, tx: p.x, ty: p.y, walk: 0, moving: false, fight });
+    this.ents.set(p.sid, {
+      ...p,
+      tx: p.x,
+      ty: p.y,
+      walk: 0,
+      moving: false,
+      fight,
+      fgx: fightExtraOf(p.fighter, Date.now()),
+    });
   }
 
   private setFight(sid: number, view: FightView | undefined) {
     const state = view ? fightFromView(view, Date.now()) : undefined;
-    if (sid === this.sid.peek()) this.fightMe.value = state ?? null;
-    else {
+    const extra = fightExtraOf(view, Date.now());
+    if (sid === this.sid.peek()) {
+      this.fightMe.value = state ?? null;
+      this.fightMeX.value = extra;
+    } else {
       const e = this.ents.get(sid);
-      if (e) e.fight = state;
+      if (e) {
+        e.fight = state;
+        e.fgx = extra;
+      }
     }
   }
 
@@ -1339,6 +1380,7 @@ export class HouseSession {
           this.ents.clear();
           for (const p of m.peers) this.addEnt(p);
           this.fightMe.value = m.fighter ? fightFromView(m.fighter, Date.now()) : null;
+          this.fightMeX.value = fightExtraOf(m.fighter, Date.now());
           this.speechEnabled.value = !!m.speech;
           this.sid.value = m.sid;
           voiceLog('ws-ok', m.sid, prevSid);
@@ -1757,9 +1799,17 @@ export class HouseSession {
       case 'fight.peer':
         this.setFight(m.sid, m.fighter);
         return;
+      case 'fight.swing':
+        this.onFightSwing?.(m.from, m.item);
+        return;
+      case 'fight.bag':
+        this.fightBag.value = m.bag;
+        if (m.chips !== undefined) this.fightChips.value = m.chips;
+        this.fightBuyError.value = m.error ?? null;
+        return;
       case 'fight.hit': {
         this.setFight(m.to, m.fighter);
-        this.onFightHit?.(m.from, m.to);
+        this.onFightHit?.(m.from, m.to, m.item, m.dmg);
         // only the fall is worth words, and only to the two it is between
         if (m.fighter.down && m.to === this.sid.peek()) toast(`${this.ents.get(m.from)?.name ?? 'มีคน'}ทำคุณล้ม`);
         else if (m.fighter.down && m.from === this.sid.peek()) toast(`คุณทำ${this.ents.get(m.to)?.name ?? 'เพื่อน'}ล้ม`);

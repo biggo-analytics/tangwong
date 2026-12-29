@@ -121,3 +121,288 @@
 .fight-rows [aria-checked="true"] > i::after {
   left: 19px;
 }
+
+/* fight mode, part 2: slots, guard, shop */
+.world > .fight-slots {
+  position: absolute;
+  right: 14px;
+  bottom: 196px;
+  z-index: 6;
+  display: flex;
+  gap: 5px;
+}
+.fight-slots .slot {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 10px;
+  background: var(--hud-bg);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.fight-slots .slot.emp {
+  opacity: 0.72;
+}
+.fight-slots .slot.cur {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+.fight-slots .slot.get {
+  color: var(--accent);
+}
+.fight-slots .slot em {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  font: 600 12px / 1.3 var(--f-body);
+  font-style: normal;
+}
+.fight-slots .slot em.low {
+  color: #c2410c;
+}
+.fight-slots .slot u {
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  font:
+    600 11px / 1.3 ui-monospace,
+    Menlo,
+    monospace;
+  text-decoration: none;
+  color: var(--ink-3);
+}
+.item-ic,
+.item-ic svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+.world > .fight-guard {
+  position: absolute;
+  right: 14px;
+  bottom: 144px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 132px;
+  min-height: 44px;
+  padding: 4px 12px 4px 8px;
+  border-radius: 10px;
+  font-weight: 600;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.fight-guard kbd {
+  margin-left: auto;
+  font-size: 12px;
+}
+.fight-guard .ring {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.fight-guard .rg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke-width: 3.5;
+}
+.fight-guard .ring b {
+  font-size: 16px;
+  line-height: 1;
+}
+.world > .fight-guard.on {
+  background: var(--accent);
+  color: #fff;
+}
+.world > .fight-guard:disabled {
+  color: var(--hud-ink-2);
+}
+.world > .fight-shop-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+@media (max-width: 900px), (max-height: 520px) {
+  .world > .fight-slots {
+    right: 18px;
+    bottom: 206px;
+  }
+  .world > .fight-guard {
+    right: 114px;
+    bottom: 100px;
+    width: 72px;
+    height: 72px;
+    min-width: 0;
+    padding: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .fight-guard kbd {
+    display: none;
+  }
+  .world > .fight-shop-hint kbd {
+    display: none;
+  }
+}
+
+.fshop-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: rgba(20, 22, 40, 0.45);
+  padding: 12px;
+}
+.fshop {
+  width: min(690px, 100%);
+  max-height: min(640px, 100%);
+  overflow: auto;
+  border-radius: 16px;
+  background: var(--card, #fff);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  padding: 14px 16px 12px;
+}
+.fshop header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fshop header > div {
+  flex: 1;
+}
+.fshop h3 {
+  margin: 0;
+  font: 700 17px var(--f-body);
+}
+.fshop small {
+  color: var(--ink-3);
+}
+.fshop .sale {
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 12px;
+}
+.fshop .x {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+}
+.fshop-b {
+  display: grid;
+  grid-template-columns: 132px 1fr;
+  gap: 12px;
+  margin-top: 10px;
+}
+.fshop .cats {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fshop .cat {
+  text-align: left;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.fshop .cat[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.fshop .goods {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fshop .good {
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  grid-template-areas: "ic name acts" "ic d1 acts" "ic d2 acts";
+  column-gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--card-2, rgba(0, 0, 0, 0.04));
+}
+.fshop .good .item-ic {
+  grid-area: ic;
+}
+.fshop .good b {
+  grid-area: name;
+}
+.fshop .good small:nth-of-type(1) {
+  grid-area: d1;
+}
+.fshop .good small:nth-of-type(2) {
+  grid-area: d2;
+}
+.fshop .good .acts {
+  grid-area: acts;
+  display: flex;
+  gap: 6px;
+}
+.fshop .btn {
+  min-height: 38px;
+  padding: 4px 12px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.fshop .btn.pri {
+  background: var(--accent);
+  color: #fff;
+}
+.fshop .btn:disabled {
+  opacity: 0.55;
+}
+.fshop .err {
+  color: #c2410c;
+  margin: 8px 0 0;
+}
+.fshop .note2 {
+  margin: 8px 0 0;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+@media (max-width: 560px) {
+  .fshop-b {
+    grid-template-columns: 1fr;
+  }
+  .fshop .cats {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .fshop .good {
+    grid-template-columns: 34px 1fr;
+    grid-template-areas: "ic name" "ic d1" "ic d2" "acts acts";
+  }
+}

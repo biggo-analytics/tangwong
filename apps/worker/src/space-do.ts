@@ -1581,6 +1581,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.setKv(`dnd:${target}`, null);
     this.setKv(`fight:${target}`, null);
     this.setKv(`fbag:${target}`, null);
+    this.setKv(`fpend:${target}`, null);
     this.releaseRoomsOf(target);
     this.releaseDesksOf(target);
     this.leaveGroups(target);
@@ -1657,6 +1658,7 @@ export class SpaceDO extends DurableObject<Env> {
       this.setKv(`dnd:${uid}`, null);
       this.setKv(`fight:${uid}`, null);
       this.setKv(`fbag:${uid}`, null);
+      this.setKv(`fpend:${uid}`, null);
       // private messages: both directions, since the other person's half only makes sense beside theirs
       this.sql.exec('DELETE FROM dm WHERE a = ? OR b = ?', uid, uid);
       this.sql.exec('DELETE FROM dm_read WHERE uid = ? OR peer = ?', uid, uid);
@@ -3713,6 +3715,9 @@ export class SpaceDO extends DurableObject<Env> {
   // ---------- fight mode, part 2: the bag, the shop, guarding and what each use reaches ----------
 
   /** A person's bag (their slots and the uses left); it is kept per person in the house, not per tab. */
+  /** Buys waiting for the bank right now. */
+  private buying = new Set<string>();
+
   private bagOf(uid: string): FightBag {
     const raw = this.kv(`fbag:${uid}`);
     if (!raw) return freshBag();
@@ -3723,24 +3728,14 @@ export class SpaceDO extends DurableObject<Env> {
     }
   }
 
-  private saveBag(uid: string, bag: FightBag, keys: string[] = this.buyKeys(uid)) {
-    this.setKv(`fbag:${uid}`, JSON.stringify({ bag, keys }));
+  private saveBag(uid: string, bag: FightBag) {
+    this.setKv(`fbag:${uid}`, JSON.stringify({ bag }));
     const item = heldItem(bag);
     for (const ws of this.sockets(uid)) {
       const p = ws.deserializeAttachment() as Peer;
       if (item === 'hand') delete p.fitem;
       else p.fitem = item;
       ws.serializeAttachment(p);
-    }
-  }
-
-  /** The last few buy keys, so a buy that arrives twice is paid and given once. */
-  private buyKeys(uid: string): string[] {
-    const raw = this.kv(`fbag:${uid}`);
-    try {
-      return raw ? ((JSON.parse(raw) as { keys?: string[] }).keys ?? []) : [];
-    } catch {
-      return [];
     }
   }
 
@@ -3785,23 +3780,36 @@ export class SpaceDO extends DurableObject<Env> {
     if (price === null) return this.send(ws, { v: 1, t: 'fight.bag', bag: this.bagOf(me.uid), error: 'not_sold' });
     if (m.at === 'stall' && !this.nearShop(me))
       return this.send(ws, { v: 1, t: 'fight.bag', bag: this.bagOf(me.uid), error: 'far' });
-    const keys = this.buyKeys(me.uid);
-    if (keys.includes(m.key)) return this.announceBag(me.uid);
     const house = this.house();
     if (!house) return;
-    const bank = this.env.BANK.get(this.env.BANK.idFromName(house.id));
-    const r = await bank.spend({ account: me.uid, amount: price, key: `fb:${me.uid}:${m.key}`, memo: m.item });
-    if (!r.ok) {
-      return this.send(ws, {
-        v: 1,
-        t: 'fight.bag',
-        bag: this.bagOf(me.uid),
-        error: r.code === 'insufficient' ? 'chips' : 'failed',
-      });
+    // the bank key is bound to what is bought and where, so a key cannot be reused for a dearer item; a buy that is
+    // still waiting for the bank cannot be started twice, and a paid key is granted once (`fresh`), or once more after a
+    // crash between paying and giving (the pending note)
+    const bankKey = `fb:${me.uid}:${m.key}:${m.item}:${m.at}`;
+    if (this.buying.has(bankKey)) return;
+    this.buying.add(bankKey);
+    try {
+      this.setKv(`fpend:${me.uid}`, JSON.stringify({ bankKey, item: m.item }));
+      const bank = this.env.BANK.get(this.env.BANK.idFromName(house.id));
+      const r = await bank.spend({ account: me.uid, amount: price, key: bankKey, memo: m.item });
+      if (!r.ok) {
+        this.setKv(`fpend:${me.uid}`, null);
+        return this.send(ws, {
+          v: 1,
+          t: 'fight.bag',
+          bag: this.bagOf(me.uid),
+          error: r.code === 'insufficient' ? 'chips' : 'failed',
+        });
+      }
+      const pend = this.kv(`fpend:${me.uid}`);
+      const owed = r.fresh || (pend && (JSON.parse(pend) as { bankKey: string }).bankKey === bankKey);
+      this.setKv(`fpend:${me.uid}`, null);
+      // the bag may have changed while the bank answered: take it fresh
+      if (owed) this.saveBag(me.uid, bagBuy(this.bagOf(me.uid), m.item));
+      this.announceBag(me.uid, { chips: r.balances[me.uid] });
+    } finally {
+      this.buying.delete(bankKey);
     }
-    // the bag may have changed while the bank answered: take it fresh, and remember the key with it
-    this.saveBag(me.uid, bagBuy(this.bagOf(me.uid), m.item), [...this.buyKeys(me.uid), m.key].slice(-20));
-    this.announceBag(me.uid, { chips: r.balances[me.uid] });
   }
 
   /** Starts or ends a guard. The house keeps the time: a guard lasts FIGHT_GUARD_MS at most and then rests. */

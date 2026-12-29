@@ -240,18 +240,30 @@ export class BankDO extends DurableObject<Env> {
     );
   }
 
-  /** Chips paid to the house's shops (fight mode): they leave the person for good. Idempotent by `key`. */
-  async spend(p: { account: string; amount: number; key: string; memo?: string }): Promise<PostResult> {
-    if (!isAmount(p.amount) || kindOf(p.account) !== 'user') return { ok: false, code: 'bad_request' };
-    return this.post(
-      p.key,
-      'spend',
-      [
-        { account: p.account, amount: -p.amount },
-        { account: 'sys:shop', amount: p.amount },
-      ],
-      p.memo?.slice(0, 120) ?? null,
-    );
+  /**
+   * Chips paid to the house's shops (fight mode): they leave the person for good. Idempotent by `key`; `fresh` says whether
+   * this call paid (a repeat of a paid key answers the first result with `fresh` false, so a caller grants only once).
+   */
+  async spend(p: {
+    account: string;
+    amount: number;
+    key: string;
+    memo?: string;
+  }): Promise<PostResult & { fresh: boolean }> {
+    if (!isAmount(p.amount) || kindOf(p.account) !== 'user') return { ok: false, code: 'bad_request', fresh: false };
+    return this.ctx.storage.transactionSync(() => {
+      const fresh = !this.sql.exec('SELECT 1 FROM txs WHERE key = ?', p.key).toArray().length;
+      const r = this.postIn(
+        p.key,
+        'spend',
+        [
+          { account: p.account, amount: -p.amount },
+          { account: 'sys:shop', amount: p.amount },
+        ],
+        p.memo?.slice(0, 120) ?? null,
+      );
+      return { ...r, fresh: fresh && r.ok };
+    });
   }
 
   /** Daily salary: at most once per account per day (the day string is the idempotency key). */

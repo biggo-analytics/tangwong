@@ -73,7 +73,7 @@ import { DecorUndoBar, MoveBar } from './DecorBars';
 import { DeskInbox, DeskNote } from './DeskNote';
 import { DeskCard, DeskEditPanel, DeskToolbar } from './Desks';
 import { DndBar } from './Dnd';
-import { FightButton } from './Fight';
+import { FightButton, FightSlots, ShopWindow } from './Fight';
 import { FxBadge } from './FxBadge';
 import { GameInviteLayer } from './GameInvite';
 import { GamesModal } from './Games';
@@ -2423,7 +2423,8 @@ function HouseShell({ view }: { view: HouseView }) {
       // while decorating, E picks up and puts down pieces (the world handles it): it does not open the spot here
       if (e.code === 'KeyE' && !worldRef.current?.decorating) {
         const w = worldRef.current;
-        if (w?.isMeetZone(w.zone.value.id) && w.nearSpot.value === 'meetboard') boardOpen.value = true;
+        if (w?.nearShop.value) w.openShop('stall');
+        else if (w?.isMeetZone(w.zone.value.id) && w.nearSpot.value === 'meetboard') boardOpen.value = true;
         else act(w?.zone.value.act ?? null);
       }
       if (e.code === 'Enter') {
@@ -3017,6 +3018,8 @@ function HouseShell({ view }: { view: HouseView }) {
             </button>
             <Joystick world={world} />
             {display === 'map' && !decorOpen && !buildOpen && <FightButton world={world} />}
+            {display === 'map' && !decorOpen && !buildOpen && <FightSlots world={world} house={house} />}
+            <ShopWindow world={world} house={house} />
             {display === 'map' && world?.looking.value && !decorOpen && !buildOpen && world.deskEdit.value == null && (
               <button type="button" class="lookback px" onClick={() => world.endLook()}>
                 <Icon name="pin" />

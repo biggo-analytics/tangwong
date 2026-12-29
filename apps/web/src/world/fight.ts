@@ -1,5 +1,13 @@
 /** Fight mode as the map shows it: how a person is drawn when hit or down, their power bar and the pillow mark. */
-import { FIGHT_HP, type FightState, facingVector, settleFight } from '@tangwong/protocol';
+import {
+  FIGHT_HP,
+  FIGHT_ITEMS,
+  type FightItemId,
+  type FightState,
+  facingVector,
+  settleFight,
+} from '@tangwong/protocol';
+import { drawItem } from '../art/fight-items';
 
 /** A short push the picture makes: the one hit bounces away and flashes red, the one hitting lunges forward. */
 export interface Jolt {
@@ -8,6 +16,8 @@ export interface Jolt {
   dy: number;
   /** Hit (red, bouncing away) rather than hitting. */
   hurt: boolean;
+  /** Hit while guarding: bounces away but is not washed red. */
+  guard?: boolean;
 }
 
 export const JOLT_MS = 260;
@@ -27,7 +37,7 @@ export function joltOffset(j: Jolt | undefined, now: number): { x: number; y: nu
   return { x: Math.round(j.dx * far), y: Math.round(j.dy * far) };
 }
 
-export const flashing = (j: Jolt | undefined, now: number): boolean => !!j?.hurt && now - j.at < JOLT_MS;
+export const flashing = (j: Jolt | undefined, now: number): boolean => !!j?.hurt && !j.guard && now - j.at < JOLT_MS;
 
 /** A copy of a sprite washed red. */
 export function redden(sprite: HTMLCanvasElement, out: HTMLCanvasElement): HTMLCanvasElement {
@@ -116,3 +126,74 @@ export function drawPillow(g: CanvasRenderingContext2D, x: number, cy: number, d
   for (const at of [0.28, 0.6]) g.fillRect(x + w * at, y + 0.9 * d, 1.3 * d, h - 1.8 * d);
   g.restore();
 }
+
+/** The eight facings as the four ways a picture faces (clockwise from right, y down). */
+export const facingOfDir = (dir: 'up' | 'down' | 'left' | 'right'): number =>
+  dir === 'right' ? 0 : dir === 'down' ? 2 : dir === 'left' ? 4 : 6;
+
+/** How long a swing or a flight is drawn, in ms. */
+export const SWING_MS = 260;
+
+export interface Swing {
+  at: number;
+  item: FightItemId;
+}
+
+/**
+ * What a person holds, drawn on the side they face: still at the hip, swung through an arc while a swing plays (near items
+ * and bare fists), and a small shot flying along the way they face (far items).
+ */
+export function drawHeld(
+  g: CanvasRenderingContext2D,
+  item: FightItemId,
+  facing: number,
+  x: number,
+  y: number,
+  swing: Swing | undefined,
+  now: number,
+) {
+  const it = FIGHT_ITEMS[item];
+  const v = facingVector(facing);
+  const side = v.x < -0.3 ? -1 : 1;
+  const p = swing ? (now - swing.at) / SWING_MS : 1;
+  const playing = !!swing && p >= 0 && p < 1;
+  const hx = Math.round(x + (v.x > 0.3 || v.x < -0.3 ? v.x * 8 : side * 6));
+  const hy = Math.round(y - 12 + (v.y > 0.3 ? 2 : v.y < -0.3 ? -3 : 0));
+  if (item !== 'hand' || playing) {
+    g.save();
+    g.translate(hx, hy);
+    if (it.kind === 'near' && playing) g.rotate(side * (-1.1 + 2.2 * p));
+    if (item !== 'hand') drawItem(g, item, -5, -8, 1, side < 0);
+    g.restore();
+  }
+  if (it.kind === 'far' && playing) {
+    const d = it.range * p;
+    g.fillStyle = item === 'gun' ? '#FFD23F' : item === 'flour' ? '#F5F0E6' : item === 'popper' ? '#E5484D' : '#4FC3F7';
+    const fx = Math.round(x + v.x * d);
+    const fy = Math.round(y - 12 + v.y * d);
+    g.fillRect(fx - 1, fy - 1, 3, 3);
+  }
+}
+
+/** A guard: a faint bubble round the body (everybody sees it), and two arms crossed in front. */
+export function drawGuard(g: CanvasRenderingContext2D, x: number, y: number, hit: boolean) {
+  g.save();
+  g.beginPath();
+  g.ellipse(x, y - 14, 13, 17, 0, 0, Math.PI * 2);
+  g.fillStyle = hit ? 'rgba(191,233,255,.30)' : 'rgba(191,233,255,.16)';
+  g.fill();
+  g.lineWidth = 1.5;
+  g.strokeStyle = hit ? '#ffffff' : 'rgba(228,246,255,.85)';
+  g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.7)';
+  g.fillRect(x - 9, y - 26, 2, 4);
+  g.restore();
+}
+
+/** A word floating up from a person (the power a guard saved): where it is at `p` (0..1), in px above the head. */
+export interface Floater {
+  sid: number;
+  text: string;
+  at: number;
+}
+export const FLOAT_MS = 900;
