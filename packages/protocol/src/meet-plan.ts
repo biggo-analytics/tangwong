@@ -86,7 +86,7 @@ export interface MeetPlanItem {
   state: 'open' | 'on' | 'off' | 'undone';
   /** Applied, but somebody changed the card since, so taking it back leaves that part. */
   kept?: boolean;
-  /** When it was said, and by whom; the words only for people in the room, who can read its transcript too. */
+  /** When it was said, by whom, and the words, as long as the transcript of the room still has them. */
   heard: { at: number; uid: string; text?: string }[];
 }
 

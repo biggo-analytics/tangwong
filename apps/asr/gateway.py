@@ -284,6 +284,6 @@ if __name__ == "__main__":
         host="127.0.0.1",
         port=8776,
         access_log=None,
-        shutdown_timeout=34,
+        shutdown_timeout=TASKS_BUDGET + 2,
         print=None,
     )

@@ -131,7 +131,7 @@ export class MeetPlans {
     const plan = this.sql
       .exec<{ id: number }>(
         "SELECT id FROM meet_plans WHERE state IN ('wait', 'run') AND next <= ? ORDER BY id LIMIT 1",
-        now,
+        this.h.now(),
       )
       .toArray()[0];
     if (plan) this.go(plan.id);
@@ -190,26 +190,25 @@ export class MeetPlans {
       .one();
   }
 
-  /** The last clip before the meeting that is going on: a new link reads this meeting, not last week's. */
-  private before(room: string): number {
+  /**
+   * The last clip before the meeting that is going on: a new link reads this meeting, not last week's. One that ended a
+   * while ago counts only for somebody who spoke in it.
+   */
+  private before(room: string, uid: string): number {
+    const now = this.h.now();
     const rows = this.sql
-      .exec<{ id: number; at: number }>(
-        'SELECT id, at FROM meeting_speech WHERE room = ? AND at > ? ORDER BY at DESC, id DESC LIMIT ?',
+      .exec<{ id: number; uid: string; at: number }>(
+        'SELECT id, uid, at FROM meeting_speech WHERE room = ? AND at > ? ORDER BY at DESC, id DESC LIMIT ?',
         room,
-        this.h.now() - WINDOW_MS,
+        now - WINDOW_MS,
         MAX_CLIPS,
       )
       .toArray();
-    let last = this.h.now();
-    let id = 0;
-    for (const r of rows) {
-      if (last - r.at > SILENCE_MS) return r.id;
-      last = r.at;
-      id = r.id - 1;
-    }
-    return rows.length
-      ? id
-      : this.sql.exec<{ n: number }>('SELECT COALESCE(MAX(id), 0) AS n FROM meeting_speech').one().n;
+    const last = rows.findIndex((r, i) => i > 0 && rows[i - 1]!.at - r.at > SILENCE_MS);
+    const meeting = last < 0 ? rows : rows.slice(0, last);
+    if (meeting.length && (now - meeting[0]!.at <= SILENCE_MS || meeting.some((r) => r.uid === uid)))
+      return Math.min(...meeting.map((r) => r.id)) - 1;
+    return this.sql.exec<{ n: number }>('SELECT COALESCE(MAX(id), 0) AS n FROM meeting_speech').one().n;
   }
 
   // ── making a plan ────────────────────────────────────────────────────────────────────────────────────────────
@@ -528,7 +527,7 @@ export class MeetPlans {
         this.h.now(),
         // a room that was linked before does not hear the same meeting twice on the same board
         Math.max(
-          old ? 0 : this.before(m.room),
+          old ? 0 : this.before(m.room, uid),
           this.sql
             .exec<{ n: number }>(
               "SELECT COALESCE(MAX(last), 0) AS n FROM meet_plans WHERE room = ? AND board = ? AND state != 'fail'",
@@ -744,7 +743,10 @@ export class MeetPlans {
       i.who = who;
       if (target) {
         // "this is about that card": a new task becomes work on the card that is there
-        if (i.op === 'new') i.op = who.length ? 'assign' : i.due && i.due !== target.due ? 'due' : 'progress';
+        if (i.op === 'new') {
+          i.op = who.length ? 'assign' : i.due && i.due !== target.due ? 'due' : 'progress';
+          if (!c.stage) delete i.stage;
+        }
         i.card = target.id;
         i.title = target.title;
         delete i.drop;
@@ -860,7 +862,11 @@ export class MeetPlans {
   /** Somebody left the house: no plan proposes work for them any more. */
   gone(uid: string) {
     this.sql.exec("UPDATE meet_links SET by = '' WHERE by = ?", uid);
-    this.each(uid, (i) => ({ ...i, who: i.who.filter((u) => u !== uid) }));
+    this.each(uid, (i) => {
+      if (!i.who.includes(uid)) return i;
+      const who = i.who.filter((u) => u !== uid);
+      return { ...i, who, why: who.length || i.why.includes('nobody') ? i.why : [...i.why, 'nobody'] };
+    });
   }
 
   /** "Forget me": every line by or about this person, their part in the meeting, and the comments with their words. */
