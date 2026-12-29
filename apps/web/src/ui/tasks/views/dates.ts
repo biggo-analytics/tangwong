@@ -5,22 +5,13 @@
 import type { TkSprint, TkSprintStat } from '@tangwong/protocol';
 import { daysBetween, plusDays } from '@tangwong/protocol/task-logic';
 
-export const MONTHS = [
-  'มกราคม',
-  'กุมภาพันธ์',
-  'มีนาคม',
-  'เมษายน',
-  'พฤษภาคม',
-  'มิถุนายน',
-  'กรกฎาคม',
-  'สิงหาคม',
-  'กันยายน',
-  'ตุลาคม',
-  'พฤศจิกายน',
-  'ธันวาคม',
-];
-export const WEEKDAYS = ['จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์', 'อาทิตย์'];
-export const WEEKDAYS_SHORT = ['จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.', 'อา.'];
+// the browser knows the Thai names; 4 January 2027 is a Monday
+const names = (n: number, as: Intl.DateTimeFormatOptions, at: (i: number) => number) =>
+  Array.from({ length: n }, (_, i) => new Date(at(i)).toLocaleDateString('th-TH', { ...as, timeZone: 'UTC' }));
+const inWeek = (i: number) => Date.UTC(2027, 0, 4 + i);
+export const MONTHS = names(12, { month: 'long' }, (i) => Date.UTC(2027, i));
+export const WEEKDAYS = names(7, { weekday: 'long' }, inWeek).map((x) => x.replace('วัน', ''));
+export const WEEKDAYS_SHORT = names(7, { weekday: 'short' }, inWeek);
 
 /** 0 = Monday … 6 = Sunday. */
 export const weekday = (day: string) => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
@@ -74,8 +65,8 @@ export type Placed<T> = {
   head: boolean;
   tail: boolean;
 };
-/** Places the cards of one week in rows so that none covers another: the earliest first, then the longest, `low` ones last. */
-export function packWeek<T>(items: { item: T; span: Span; low?: boolean }[], week: string[]): Placed<T>[] {
+/** Places the cards of one week in rows so that none covers another: by rank, then the earliest, then the longest. */
+export function packWeek<T>(items: { item: T; span: Span; rank?: number }[], week: string[]): Placed<T>[] {
   const first = week[0] as string;
   const last = week[6] as string;
   /** The days of each lane that are taken. */
@@ -83,12 +74,7 @@ export function packWeek<T>(items: { item: T; span: Span; low?: boolean }[], wee
   const order = (a: string, z: string) => (a < z ? -1 : a > z ? 1 : 0);
   return items
     .filter((x) => x.span.from <= last && x.span.to >= first)
-    .sort(
-      (x, y) =>
-        Number(x.low ?? false) - Number(y.low ?? false) ||
-        order(x.span.from, y.span.from) ||
-        order(y.span.to, x.span.to),
-    )
+    .sort((x, y) => (x.rank ?? 1) - (y.rank ?? 1) || order(x.span.from, y.span.from) || order(y.span.to, x.span.to))
     .map(({ item, span }) => {
       const head = span.from >= first;
       const tail = span.to <= last;
@@ -100,15 +86,32 @@ export function packWeek<T>(items: { item: T; span: Span; low?: boolean }[], wee
       return { item, a, z, lane, head, tail };
     });
 }
-/** With room for `rows` rows: how many are drawn, and how many cards each day keeps behind its "+N". */
-export function foldWeek(placed: Placed<unknown>[], rows: number): { shown: number; more: number[] } {
+/**
+ * With room for `rows` rows: the bars to draw, in how many rows, and how many cards each day keeps behind its "+N". A
+ * card without a row that is free on all its days is drawn on the longest stretch of them that is.
+ */
+export function foldWeek<T>(placed: Placed<T>[], rows: number): { shown: number; more: number[]; bars: Placed<T>[] } {
   const lanes = placed.reduce((n, p) => Math.max(n, p.lane + 1), 0);
   const shown = lanes > rows ? Math.max(rows - 1, 0) : lanes;
-  const more = Array.from(
-    { length: 7 },
-    (_, d) => placed.filter((p) => p.lane >= shown && p.a <= d && p.z >= d).length,
-  );
-  return { shown, more };
+  const more = [0, 0, 0, 0, 0, 0, 0];
+  const bars = placed.filter((p) => p.lane < shown);
+  const free = (lane: number, d: number) => !bars.some((p) => p.lane === lane && p.a <= d && p.z >= d);
+  for (const p of placed) {
+    if (p.lane < shown) continue;
+    let best: Placed<T> | undefined;
+    for (let lane = 0; lane < shown; lane++) {
+      for (let a = p.a; a <= p.z; a++) {
+        let z = a - 1;
+        while (z < p.z && free(lane, z + 1)) z++;
+        if (z - a > (best ? best.z - best.a : -1)) {
+          best = { ...p, lane, a, z, head: p.head && a === p.a, tail: p.tail && z === p.z };
+        }
+      }
+    }
+    if (best) bars.push(best);
+    for (let d = p.a; d <= p.z; d++) if (!best || d < best.a || d > best.z) more[d] = (more[d] ?? 0) + 1;
+  }
+  return { shown, more, bars };
 }
 
 export type Grip = 'move' | 'start' | 'end';

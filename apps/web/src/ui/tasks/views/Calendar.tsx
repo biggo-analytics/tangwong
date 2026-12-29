@@ -43,6 +43,7 @@ import {
   useGhost,
   useHeld,
   useSize,
+  useStay,
   type ViewProps,
 } from './kit';
 
@@ -102,7 +103,7 @@ function AddCard({ b, day, focus }: { b: Board; day: string; focus?: boolean }) 
   );
 }
 
-type Dated = { item: Card; span: Span; low: boolean };
+type Dated = { item: Card; span: Span; rank: number };
 const onDay = (dated: Dated[], day: string) => dated.filter((x) => x.span.from <= day && x.span.to >= day);
 const daySub = (b: Board, { item: k, span }: Dated, day: string) =>
   [
@@ -261,11 +262,11 @@ function Bar(p: {
   big: boolean;
   dim: boolean;
   onGrab?: Grab | undefined;
+  onKeys?: ((e: KeyboardEvent, k: Card) => void) | undefined;
   first: string;
 }) {
   const { b, x } = p;
   const k = x.item;
-  const edit = mayEdit(b);
   return (
     <button
       type="button"
@@ -273,10 +274,10 @@ function Bar(p: {
       style={{ ...tinted(tint(b, k)), gridColumn: `${x.a + 1} / ${x.z + 2}`, gridRow: p.row }}
       title={k.title}
       aria-label={cardLabel(b, k, datesOf(k))}
-      aria-describedby={edit ? 'tkv-keys' : undefined}
+      aria-describedby={p.onKeys ? 'tkv-keys' : undefined}
       data-k={k.id}
       onClick={() => openCard(k)}
-      onKeyDown={(e) => edit && arrowMoves(e, k, 7)}
+      onKeyDown={(e) => p.onKeys?.(e, k)}
       onPointerDown={
         p.onGrab &&
         ((e) => {
@@ -310,12 +311,14 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
   const edit = mayEdit(b);
   const month = mode === 'month';
   const weeks = month ? monthGrid(day) : [weekOf(day)];
+  /** The card that I moved last: it stays in sight on a full day. */
+  const [lead, setLead] = useState('');
   // what is finished gives way to what is not, and the cards of a day follow the hours
   const dated: Dated[] = [...cards]
     .sort((x, y) => Number(x.done) - Number(y.done) || (x.dueTime ?? '').localeCompare(y.dueTime ?? ''))
     .flatMap((item) => {
       const span = spanOf(datesOf(item));
-      return span ? [{ item, span, low: item.done }] : [];
+      return span ? [{ item, span, rank: item.id === lead ? 0 : item.done ? 2 : 1 }] : [];
     });
   const loose = cards.filter((k) => !k.done && !spanOf(datesOf(k)));
   useHeld(cards);
@@ -323,6 +326,7 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const [grid, size] = useSize<HTMLDivElement>(narrow);
   useCarry(wrap, narrow);
+  const stay = useStay(wrap);
   const [pop, setPop] = useState<{ day: string; add: boolean } | null>(null);
   const [pick, setPick] = useState('');
   /** The days a dragged card would take if it was let go now; 'tray' = none. */
@@ -367,6 +371,15 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
     refocus.current = true;
   };
 
+  const keys = edit
+    ? (e: KeyboardEvent, k: Card) => {
+        if (!arrowMoves(e, k, 7)) return;
+        setLead(k.id);
+        // the calendar goes along with a card that leaves it
+        const to = spanOf(datesOf(k))?.to;
+        if (to && !shown(to)) at.value = to;
+      }
+    : undefined;
   const grab: Grab | undefined = edit
     ? (e, k, from) => {
         const span = spanOf(datesOf(k));
@@ -400,7 +413,10 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
             drop: (x, y) => {
               const to = target(x, y);
               if (to === 'tray') setDates(k, { start: '', due: '' });
-              else if (to) setDates(k, datesAt(to));
+              else if (to) {
+                setLead(k.id);
+                setDates(k, datesAt(to));
+              }
             },
             stop: () => {
               ghost.hide();
@@ -485,7 +501,7 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
 
   if (narrow)
     return (
-      <div class="tkv tkv-small" ref={wrap}>
+      <div class="tkv tkv-small" ref={wrap} onFocusIn={stay}>
         {bar}
         <div class="tkv-dots">
           <div class="tkv-wd" aria-hidden="true">
@@ -535,7 +551,7 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
   const lane = matchMedia('(pointer: coarse)').matches ? 32 : 24;
   const room = Math.max(Math.floor((Math.max((size.h - 29) / weeks.length, 34 + 3 * lane) - 34) / lane), 2);
   return (
-    <div class="tkv" ref={wrap}>
+    <div class="tkv" ref={wrap} onFocusIn={stay}>
       {bar}
       <div class="tkv-split">
         <div
@@ -550,9 +566,11 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
           </div>
           {weeks.map((w) => {
             const placed = packWeek(dated, w);
-            const { shown: lanes, more } = month
-              ? foldWeek(placed, room)
-              : { shown: placed.length, more: [] as number[] };
+            const {
+              shown: lanes,
+              more,
+              bars,
+            } = month ? foldWeek(placed, room) : { shown: placed.length, more: [] as number[], bars: placed };
             return (
               <div key={w[0]} class="tkv-week" data-week={w[0]}>
                 {w.map((d, i) => (
@@ -580,20 +598,19 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
                     </span>
                   </button>
                 ))}
-                {placed
-                  .filter((x) => x.lane < lanes)
-                  .map((x) => (
-                    <Bar
-                      key={x.item.id}
-                      b={b}
-                      x={x}
-                      row={x.lane + 2}
-                      big={!month}
-                      dim={held === x.item.id}
-                      first={w[0] as string}
-                      onGrab={grab}
-                    />
-                  ))}
+                {bars.map((x) => (
+                  <Bar
+                    key={x.item.id}
+                    b={b}
+                    x={x}
+                    row={x.lane + 2}
+                    big={!month}
+                    dim={held === x.item.id}
+                    first={w[0] as string}
+                    onGrab={grab}
+                    onKeys={keys}
+                  />
+                ))}
                 {more.map(
                   (n, i) =>
                     n > 0 && (

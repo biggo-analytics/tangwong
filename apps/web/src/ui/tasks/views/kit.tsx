@@ -150,6 +150,32 @@ export function arrowMoves(e: KeyboardEvent, k: Card, up = 0): boolean {
   return true;
 }
 
+/**
+ * Keeps the focus in a view when the button that had it goes: a bar that is drawn anew in another week has it again, and
+ * a card that leaves a list hands it to the next one. Returns what the view does on `focusin`.
+ */
+export function useStay(view: { current: HTMLElement | null }) {
+  const had = useRef<HTMLElement | null>(null);
+  const at = useRef(0);
+  const peers = ({ classList, dataset: { k } }: HTMLElement) => [
+    ...(view.current?.querySelectorAll<HTMLElement>(k ? `.${classList[0]}[data-k="${k}"]` : MENUS) ?? []),
+  ];
+  useLayoutEffect(() => {
+    const el = had.current;
+    if (!el || el.isConnected || document.activeElement !== document.body) return;
+    const all = peers(el);
+    (all[Math.min(at.current, all.length - 1)] ?? view.current?.querySelector('button'))?.focus({
+      preventScroll: true,
+    });
+  });
+  return (e: FocusEvent) => {
+    const el = e.target as HTMLElement;
+    had.current = el.matches(`.tkv-bar, ${MENUS}`) ? el : null;
+    at.current = peers(el).indexOf(el);
+  };
+}
+const MENUS = '.tk-ib[aria-haspopup]';
+
 /** "5 ม.ค.", "5 – 8 ม.ค." or "30 ม.ค. – 2 ก.พ.". */
 export function datesText(k: Dates): string {
   const s = spanOf(k);
