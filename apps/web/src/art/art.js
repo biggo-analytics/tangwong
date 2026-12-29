@@ -595,8 +595,9 @@ let TVX=0; // how far left of v1 the TV corner stands
 let tvT=0;
 /* What the TV's idle screen is drawn from at time t: the scan line's row, each dot's x, then the white dot's offsets (the old TV has 4 rows
    of dots on a 24 x 15 screen, the LimeZu one 3 on 25 x 11). The same numbers give the same picture, so the map's idle loop repaints the
-   screen only when tvKey changes (the scan line moves a row every 70 ms) instead of on every frame. */
-const tvPic=(t,old)=>{const x=(old?515:514)+TVX,k=t/900,n=old?4:3,o=[(t/70|0)%(old?15:11)];
+   screen only when tvKey changes. Everything moves on the scan line's beat, a row every 70 ms: with the dots each on a beat of their own
+   there was a new picture about 40 times a second. */
+const tvPic=(now,old)=>{const t=now-now%70,x=(old?515:514)+TVX,k=t/900,n=old?4:3,o=[(t/70|0)%(old?15:11)];
   for(let i=0;i<n;i++)o.push(x+3+((i*5+Math.sin(k+i)*3+30)%(old?9:8))|0,x+13+((i*4+Math.cos(k*1.2+i)*3+30)%8)|0);
   o.push(Math.round(Math.sin(k*1.7)*7),Math.round(Math.cos(k*1.3)*(old?4:3)));return o};
 /** Changes exactly when the TV's idle screen does; null while it shows a shared screen (a moving picture). */
