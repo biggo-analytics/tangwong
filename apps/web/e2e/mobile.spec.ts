@@ -38,6 +38,7 @@ async function phoneHouse(browser: Browser, errors: string[]) {
   await onboard(p, 'ต้น');
   await noSideScroll(p);
   await p.getByLabel('ชื่อบ้าน').fill('บ้านมือถือ');
+  await p.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(p.locator('.loc b')).toHaveText(DEFAULT_MAP === 'v2' ? 'ทางเดิน' : 'ลานหน้าบ้าน');
   return p;

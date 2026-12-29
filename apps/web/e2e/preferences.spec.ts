@@ -99,6 +99,7 @@ test('signing out closes the other tab and a different profile does not inherit 
   await reserveSignup();
   await page.getByRole('button', { name: 'เข้าบ้าน', exact: true }).click();
   await page.getByLabel('ชื่อบ้าน').fill('บ้านบัญชีแรก');
+  await page.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await page.getByRole('button', { name: 'สร้างบ้าน', exact: true }).click();
   await expect(page.locator('#wc')).toBeVisible();
   const other = await context.newPage();

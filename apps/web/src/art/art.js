@@ -377,7 +377,7 @@ let WW=944,WH=448,FX1=624,FY1=352;
 /** The current map's own numbers and lists (one of MAPS, set by useMap). */
 let M=null;
 /** What the UI and the engine ask about the current map (see MAPS for the values). */
-const MAP={ver:'',fused:false,meet:true,hammock:true,gap:null,under:[380,190,80,60],spawn:{x:344,y:386},whisperDoor:[528,300,6,22],meetDoor:[732,224,4,44]};
+const MAP={ver:'',fused:false,base:true,meet:true,hammock:true,gap:null,under:[380,190,80,60],spawn:{x:344,y:386},whisperDoor:[528,300,6,22],meetDoor:[732,224,4,44]};
 /** Lawn in the LimeZu manner: flat green, loose groups of small "v" tufts, and oval clumps of upright blades. */
 // LimeZu-like lawn: flat base, tall dark grass patches with blade-tip edges and upright blades, yellow-green sprigs at their edges
 export let finish=FINISHES.classic;
@@ -501,6 +501,8 @@ function houseShell(g){
 function buildStatic(){
   const NEW=houseReady(),F=M.fused;
   const c=mk(WW,WH),g=c.getContext('2d'),R=rectFn(g),rnd=mulberry32(11);
+  // (map v3 has no first house: the picture stays blank)
+  if(M.base===false)return c;
   // (a fused building has no lawn, path or shadow round it: outside its walls is the plain ground the engine paints)
   if(!F){
   lawn(g,rnd,0,0,WW,WH);
@@ -720,6 +722,12 @@ const MAPS={
    labels:v.labels.filter(l=>l[2]!=='บันไดขึ้นบ้าน'&&l[2]!==yardLabel[2]).map(l=>l[2]==='บอร์ดใต้ถุน'?[l[0],84,l[2]]:l),
    prompts:Object.fromEntries(Object.entries(v.prompts).filter(([k])=>k!=='stairs'))};
 }
+/* Map v3 (a new house, ADR 0048): there is no first house at all, so nothing of the base is here: no floor, walls, TV corner, whisper room,
+   board, kitchen, stairs, lawn, fence or trees, no zones and no solids. The static picture is a blank 16 px square (the plan's land and
+   rooms are drawn by the engine, as for every plot). FX1 = FX0 makes the floor rectangle empty, so only a room's own floor takes furniture. */
+MAPS.v3={ww:16,wh:16,fx1:FX0,fy1:FY0,gap:null,meet:false,hammock:false,base:false,pillars:[],tvx:0,dirtX:0,fo:0,boardX:0,stairsX:0,
+ whisper:[0,0],spawn:{x:0,y:0},whisperDoor:[-100000,-100000,1,1],meetDoor:null,under:null,trees:[],solids:[],solidsAfter:[],zones:[],
+ gameAreas:[],labels:[],bulbs:[],lights:[],prompts:{},seats:[],spots:[]};
 const UNDER={id:'under',name:'ใต้ถุน',act:null},YARD={id:'yard',name:'ลานหน้าบ้าน',act:null};
 // the lists everyone reads: filled (in place) from the current map by useMap
 const SOLIDS=[],ZONES=[],GAME_AREAS=[],LABELS=[],BULBS=[],LIGHTS=[],PROMPTS={};
@@ -728,9 +736,9 @@ const fillList=(list,items)=>{list.length=0;list.push(...items)};
 function fillProps(){
   PROPS.length=0;
   for(const [tx,ty] of M.pillars)dualProp(ty*16+16,drawLz(HI.pillar,tx*16+2,ty*16+16),oldProp(PILLAR,tx*16,ty*16+16));
-  dualProp(86,lzTv,makeOldTv());
+  if(M.base!==false)dualProp(86,lzTv,makeOldTv());
   if(M.meet)PROPS.push(...MEET_PROPS);
-  if(!M.fused)dualProp(244,drawLz(HI.stairs,M.stairsX,244),oldProp(STAIRS,M.stairsX-1,244));
+  if(!M.fused&&M.base!==false)dualProp(244,drawLz(HI.stairs,M.stairsX,244),oldProp(STAIRS,M.stairsX-1,244));
   for(const [k,cx,base] of M.trees){
     const im=treeOf(k);
     PROPS.push({y:base,draw(g){if(im.complete&&im.naturalWidth)g.drawImage(im,cx-(im.naturalWidth>>1),base-im.naturalHeight+1)}});
@@ -749,7 +757,7 @@ function useMap(ver,fuse){
   if(MAP.ver===v&&MAP.fused===fused)return;
   M=fused?MAPS.v2f:MAPS[v];
   WW=M.ww;WH=M.wh;FX1=M.fx1;FY1=M.fy1;TVX=M.tvx;
-  Object.assign(MAP,{ver:v,fused,meet:M.meet,hammock:M.hammock,gap:M.gap,under:M.under,spawn:M.spawn,whisperDoor:M.whisperDoor,meetDoor:M.meetDoor});
+  Object.assign(MAP,{ver:v,fused,base:M.base!==false,meet:M.meet,hammock:M.hammock,gap:M.gap,under:M.under,spawn:M.spawn,whisperDoor:M.whisperDoor,meetDoor:M.meetDoor});
   fillList(SOLIDS,[...M.solids,...M.trees.map(([,cx,base])=>[cx-6,base-4,12,4]),...M.pillars.map(([tx,ty])=>[tx*16+1,ty*16+10,14,6]),...M.solidsAfter]);
   fillList(ZONES,M.zones);fillList(GAME_AREAS,M.gameAreas);fillList(LABELS,M.labels);fillList(BULBS,M.bulbs);fillList(LIGHTS,M.lights);
   fillList(MEET_SEATS,M.seats);fillList(SPOTS,M.spots);

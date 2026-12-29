@@ -8,7 +8,12 @@ export const TILE = 16;
 /** The first house's map as every house made before map v2 has it (944 × 448 px): fixed, never built over. */
 export const LEGACY: TileRect = { x: 0, y: 0, w: 59, h: 28 };
 /** The first house's map in each map version (see map.ts): v2 has no built-in meeting room, so it is 592 × 448 px. */
-export const HOUSE_RECT: Readonly<Record<MapVersion, TileRect>> = { v1: LEGACY, v2: { x: 0, y: 0, w: 37, h: 28 } };
+export const HOUSE_RECT: Readonly<Record<MapVersion, TileRect>> = {
+  v1: LEGACY,
+  v2: { x: 0, y: 0, w: 37, h: 28 },
+  // map v3 has no first house: an empty rectangle, so every tile of land is a plot of the plan
+  v3: { x: 0, y: 0, w: 0, h: 0 },
+};
 /**
  * The first house of a map v2 house that has a fused plan placed (compact-c): the under-house is one building with the room block
  * above it, and the lawn, yard, fence and stairs are gone. Only the building is the first house's map now: its floor (24 × 15 tiles,
@@ -18,6 +23,10 @@ export const FUSED_RECT: TileRect = { x: 4, y: 2, w: 26, h: 18 };
 /** The first house's map of this layout's house (a layout without `map` belongs to a v1 house). */
 export const houseRect = (layout: Pick<Layout, 'map' | 'fuse'>): TileRect =>
   layout.fuse && mapOf(layout.map) === 'v2' ? FUSED_RECT : HOUSE_RECT[mapOf(layout.map)];
+
+/** The pieces of land that make a house hang together: with the first house, or (map v3, which has none) just the plots. */
+export const landRows = (layout: Pick<Layout, 'map' | 'fuse' | 'land'>): TileRect[] =>
+  mapOf(layout.map) === 'v3' ? [...layout.land] : [houseRect(layout), ...layout.land];
 
 export interface TileRect {
   x: number;
@@ -80,7 +89,7 @@ export interface Layout {
   land: Plot[];
   rooms: Room[];
   corridors: Corridor[];
-  /** The map version of this house, 'v2' only (absent = 'v1': the map every house made before v2 has). See map.ts. */
+  /** The map version of this house: 'v2' or 'v3' (absent = 'v1': the map every house made before v2 has). See map.ts. */
   map?: MapVersion;
   /**
    * Map v2 only: a fused plan is placed (see FUSED_RECT), so the first house is only the under-house building (absent: the whole
@@ -296,7 +305,8 @@ export function checkLand(layout: Layout, r: TileRect): Check {
   if (overlaps(r, houseRect(layout)) || layout.land.some((p) => overlaps(r, p))) return no('overlap');
   // one shared edge of LAND_TOUCH_MIN tiles with a single piece of land: the same rule checkLandDel keeps, so a plot
   // held on by two 1-tile corners cannot make every later deletion fail as would_split
-  if (![houseRect(layout), ...layout.land].some((p) => sharedEdge(r, p) >= LAND_TOUCH_MIN)) return no('not_connected');
+  const rows = landRows(layout);
+  if (rows.length && !rows.some((p) => sharedEdge(r, p) >= LAND_TOUCH_MIN)) return no('not_connected');
   return OK;
 }
 
@@ -306,7 +316,7 @@ export const FACE_ROWS = 2;
 export const faceOf = (r: TileRect): TileRect => ({ x: r.x, y: r.y + r.h, w: r.w, h: FACE_ROWS });
 
 /** Rooms of a map v2 house may share one wall (see sharedWall). Every other house keeps rooms strictly apart. */
-const canShare = (layout: Pick<Layout, 'map'>) => mapOf(layout.map) === 'v2';
+const canShare = (layout: Pick<Layout, 'map'>) => mapOf(layout.map) !== 'v1';
 /** Fewest tiles of a shared wall line: the two corners and a doorway between them. */
 export const SHARE_MIN = 4;
 
@@ -491,9 +501,10 @@ export function connectedPlots(rest: readonly TileRect[]): Set<number> {
 
 /** The plots of the layout that hang together with the first house (edge to edge, LAND_TOUCH_MIN tiles), by id. */
 export function plotsJoined(layout: Layout, connected = connectedPlots): Set<number> {
-  const rest: TileRect[] = [houseRect(layout), ...layout.land];
+  const rest = landRows(layout);
   const seen = connected(rest);
-  return new Set(layout.land.filter((_, i) => seen.has(i + 1)).map((p) => p.id));
+  const skip = rest.length - layout.land.length;
+  return new Set(layout.land.filter((_, i) => seen.has(i + skip)).map((p) => p.id));
 }
 
 /** Can this plot go? Nothing may stand on it, and the land that is left must still hang together with the first house. */
@@ -506,7 +517,7 @@ export function checkLandDel(layout: Layout, id: number, decor: readonly Anchor[
     decor.some((d) => anchorIn(d, plot))
   )
     return no('plot_busy');
-  const rest = [houseRect(layout), ...layout.land.filter((p) => p.id !== id)];
+  const rest = landRows({ ...layout, land: layout.land.filter((p) => p.id !== id) });
   const seen = connected(rest);
   return seen.size === rest.length ? OK : no('would_split');
 }
@@ -1033,7 +1044,11 @@ function runs(
 export function derive(layout: Layout, opts: DeriveOptions = {}): Derived {
   const plotKeys = new Set<string>();
   const house = houseRect(layout);
-  const b = legacyBounds(house);
+  // (map v3 has no first house, so its bounds are only its land's)
+  const b =
+    mapOf(layout.map) === 'v3' && layout.land.length
+      ? { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
+      : legacyBounds(house);
   for (const p of layout.land) {
     b.x0 = Math.min(b.x0, p.x * TILE);
     b.y0 = Math.min(b.y0, p.y * TILE);

@@ -35,6 +35,7 @@ async function joinTen(browser: Browser, errors: string[]) {
     await onboard(page, `เสียง${i + 1}`);
     if (!i) {
       await page.getByLabel('ชื่อบ้าน').fill('บ้านกลุ่มสิบคน');
+      await page.getByRole('button', { name: 'ต่อไป', exact: true }).click();
       await page.getByRole('button', { name: 'สร้างบ้าน' }).click();
     }
     await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible({ timeout: 30_000 });

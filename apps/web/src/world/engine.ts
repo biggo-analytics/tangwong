@@ -51,6 +51,7 @@ import {
   type Pose,
   planBounds,
   planById,
+  planOffset,
   planRoom,
   plateText,
   plotStep,
@@ -60,6 +61,7 @@ import {
   roomVoice,
   roomZone,
   type Status,
+  shiftPlan,
   spawnOf,
   type TableSummary,
   type ThrowItem,
@@ -241,6 +243,9 @@ const CHAIRS = (() => {
     return list!;
   };
 })();
+
+/** Where a new arrival stands: the entrance of the plan the house has (every v3 house has a place even if its plan is gone), else the map's. */
+const entranceOf = (layout: Layout) => (hasWing(layout) || mapOf(layout.map) === 'v3' ? spawnOf(layout) : A.MAP.spawn);
 
 /** Where "นอนเล่นในเปลญวน" puts you (House.tsx sits you here); anyone sitting here is drawn lying down. */
 export const HAMMOCK = { x: 306, y: 214 } as const;
@@ -690,7 +695,7 @@ export class World {
       Object.assign(this.self, { x: 94 + (this.c.house.sid.value % 6) * 14, y: 104, dir: 'down' });
       this.zone.value = levelZone(level);
     } else {
-      if (!this.goToZone('under')) Object.assign(this.self, A.MAP.spawn);
+      if (!this.goToZone('under')) Object.assign(this.self, entranceOf(this.layout));
       this.zone.value = this.zoneAt(this.self.x, this.self.y);
     }
     this.sync(performance.now(), true);
@@ -836,6 +841,8 @@ export class World {
   readonly prefabPick = signal<string | null>(null);
   /** The whole plan picked in the build panel: its ghost sits at the plan's own place on the map. */
   readonly planPick = signal<string | null>(null);
+  /** Where the picked plan goes, in tiles from where it is drawn (a map v3 house puts it beside what it has; else 0, 0). */
+  planShift = { dx: 0, dy: 0 };
   /** What the delete tool picked, waiting for a confirmation. */
   readonly delPick = signal<{
     kind: 'room' | 'corridor' | 'land';
@@ -1041,7 +1048,7 @@ export class World {
       if (!this.arrived) {
         this.arrived = true;
         if (this.self.x === this.spawnedAt.x && this.self.y === this.spawnedAt.y)
-          Object.assign(this.self, hasWing(c.house.layout.value) ? spawnOf(c.house.layout.value) : A.MAP.spawn);
+          Object.assign(this.self, entranceOf(c.house.layout.value));
       }
       this.lastSig = '';
       this.lastState = '';
@@ -1451,7 +1458,13 @@ export class World {
     const r: A.Rect | undefined =
       A.ZONES.find((z) => z.id === id)?.r ??
       this.geoZones.get(id)?.r ??
-      (id === 'yard' ? (A.MAP.fused ? undefined : [300, 370, 90, 40]) : id === 'under' ? A.MAP.under : undefined);
+      (id === 'yard'
+        ? A.MAP.fused || !A.MAP.base
+          ? undefined
+          : [300, 370, 90, 40]
+        : id === 'under'
+          ? (A.MAP.under ?? undefined)
+          : undefined);
     if (!r) return false;
     const lockedByOther = [...this.c.house.ents.values()].some((e) => e.zone === 'whisper' && e.lock);
     if (id === 'whisper' && lockedByOther && this.zone.value.id !== 'whisper') return false;
@@ -3058,6 +3071,8 @@ export class World {
 
   /** The nearest free spot when the layout changes under someone standing in a wall (or off the land). */
   private unstick() {
+    // (before the house has answered I stand where the engine began, not yet anywhere in this house: its welcome puts me at the entrance)
+    if (!this.arrived) return;
     const me = this.self;
     const stuck = (x: number, y: number) => {
       const l = x - 5;
@@ -3078,7 +3093,7 @@ export class World {
       return;
     }
     // nowhere near is free (left on the lawn that a fused plan took away): back at the house's arrival point
-    Object.assign(me, hasWing(this.layout) ? spawnOf(this.layout) : A.MAP.spawn, { sit: false, moving: false });
+    Object.assign(me, entranceOf(this.layout), { sit: false, moving: false });
     this.target = null;
     this.lastSig = '';
   }
@@ -3139,7 +3154,13 @@ export class World {
     this.buildGesture = null;
     this.delPick.value = null;
     this.awaiting = false;
-    const b = planBounds(plan);
+    // a house with no first house puts the plan beside what it has, where it fits (the real check is the server's)
+    const found =
+      mapOf(A.MAP.ver) === 'v3'
+        ? planOffset(this.layout, this.anchors(), plan, MAX_DECOR, builderRules().checkPlan)
+        : { dx: 0, dy: 0 };
+    this.planShift = found ?? { dx: 0, dy: 0 };
+    const b = planBounds(shiftPlan(plan, this.planShift.dx, this.planShift.dy));
     this.setGhost(this.makeGhost('plan', b, true));
     this.panCx = (b.x + b.w / 2) * TILE;
     this.panCy = (b.y + b.h / 2) * TILE;
@@ -3207,10 +3228,12 @@ export class World {
     if (tool === 'plan') {
       const plan = planById(this.planPick.value ?? '', mapOf(A.MAP.ver));
       if (!plan) return { tool, rect, ok: false, reason: 'bad_prefab', pinned };
-      let c: Check = rules.checkPlan(this.layout, this.anchors(), { t: 'room.plan', plan: plan.id }, MAX_DECOR);
+      const { dx, dy } = this.planShift;
+      let c: Check = rules.checkPlan(this.layout, this.anchors(), { t: 'room.plan', plan: plan.id, dx, dy }, MAX_DECOR);
       // furniture of the house standing in any room or corridor of the plan (its feet, not only its anchor)
       if (c.ok) {
-        const spots = [...plan.corridors, ...plan.rooms.map((r) => planRoom(r)!.rect)];
+        const at = shiftPlan(plan, dx, dy);
+        const spots = [...at.corridors, ...at.rooms.map((r) => planRoom(r)!.rect)];
         const feet = this.decorFeet();
         if (spots.some((r) => feet.some((f) => overlap(f, [r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE]))))
           c = { ok: false, reason: 'has_decor' };
@@ -3564,7 +3587,12 @@ export class World {
         wall: st.wall,
         ...(st.name.trim() ? { name: st.name.trim() } : {}),
       });
-    else if (gh.tool === 'plan' && gh.plan) this.c.house.send({ t: 'room.plan', plan: gh.plan });
+    else if (gh.tool === 'plan' && gh.plan)
+      this.c.house.send({
+        t: 'room.plan',
+        plan: gh.plan,
+        ...(this.planShift.dx || this.planShift.dy ? { dx: this.planShift.dx, dy: this.planShift.dy } : {}),
+      });
     else if (gh.tool === 'prefab' && gh.prefab) this.c.house.send({ t: 'room.prefab', prefab: gh.prefab, x, y });
     else if (gh.tool === 'door') this.c.house.send({ t: 'door.toggle', x, y });
     else if (gh.tool === 'wall') this.c.house.send({ t: gh.action === 'remove' ? 'wall.del' : 'wall.add', x, y, w, h });
@@ -3650,7 +3678,8 @@ export class World {
       g.strokeRect(r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE);
     };
     const gh = this.ghost.value;
-    const planned = gh?.tool === 'plan' ? planById(gh.plan ?? '', mapOf(A.MAP.ver)) : undefined;
+    const planned0 = gh?.tool === 'plan' ? planById(gh.plan ?? '', mapOf(A.MAP.ver)) : undefined;
+    const planned = planned0 && shiftPlan(planned0, this.planShift.dx, this.planShift.dy);
     if (gh && planned) {
       // the whole plan as it will look: land, the corridors and every room with its door and furniture
       const col = gh.ok ? '61,220,132' : '229,72,77';
@@ -5242,7 +5271,8 @@ export class World {
     )
       return CORRIDOR_ZONE;
     // (a fused building has no yard: the doorway between the block and the under-house belongs to the under-house)
-    return A.MAP.fused ? A.UNDER : A.YARD;
+    // (a v3 house has no yard either: what is outside its rooms is walkway)
+    return A.MAP.fused ? A.UNDER : A.MAP.base ? A.YARD : CORRIDOR_ZONE;
   }
 
   // ---------- cars ----------
@@ -6131,7 +6161,7 @@ export class World {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.imageSmoothingEnabled = false;
     // A fused office sits directly on its backdrop. Other maps keep the lawn or the edge of the estate.
-    const backdrop = A.MAP.fused ? A.finish.fusedOutside?.[lighting] : undefined;
+    const backdrop = A.MAP.fused || !A.MAP.base ? A.finish.fusedOutside?.[lighting] : undefined;
     g.fillStyle = backdrop ?? (this.plots.length ? A.finish.outside : A.lawnColor());
     g.fillRect(0, 0, cw, ch);
     g.setTransform(S, 0, 0, S, -ox, -oy);
@@ -6258,7 +6288,8 @@ export class World {
           ? this.zone.value.id
           : house.roster.value.find((p) => p.uid === lead.uid)?.zone
         : undefined;
-    if (this.visiblePeer(dogZone ?? 'yard')) list.push({ y: dog.y, o: dog.y, pid: 'dog' });
+    // (the dog sleeps under the old house; a v3 house has none, so it only shows when someone takes it for a walk)
+    if ((A.MAP.base || dogZone) && this.visiblePeer(dogZone ?? 'yard')) list.push({ y: dog.y, o: dog.y, pid: 'dog' });
     list.sort((a, b) => a.o - b.o);
     const marks = this.c.marks?.() ?? null;
     const speakerPid = marks?.speaker ? (marks.speaker === this.c.me.uid ? myPid : pidOf(marks.speaker)) : null;

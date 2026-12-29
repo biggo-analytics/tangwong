@@ -117,5 +117,7 @@ ADR เป็นบันทึกทางประวัติศาสตร�
 | [0044](0044-gpu-speech.md)                                  | ถอดเสียงด้วย GPU และคัดหลักฐานด้วย Pathumma ([English](0044-gpu-speech.en.md))          | เสนอ · แทนที่บางส่วนโดย ADR 0046                                 | 2026-12-28 |
 | [0045](0045-calls-to-people-away.md)                        | โทรหาคนที่ไม่ได้อยู่ในบ้าน ([English](0045-calls-to-people-away.en.md))                   | เสนอ                                                          |
 | [0046](0046-speaker-recaps.md)                              | ใช้ Pathumma เรียบเรียงสรุปประชุมแยกตามผู้พูด ([English](0046-speaker-recaps.en.md))       | เสนอ                                                          | 2026-12-29 |
+| [0047](0047-new-house-plan.md)                              | บ้านใหม่เริ่มด้วยแบบบ้านที่ผู้สร้างเลือก ([English](0047-new-house-plan.en.md))                | เสนอ                                                          | 2026-12-29 |
+| [0048](0048-houses-without-base.md)                         | บ้านใหม่ไม่มีใต้ถุนและของในแผนที่เดิม (แผนที่ v3) ([English](0048-houses-without-base.en.md)) | เสนอ                                                          | 2026-12-29 |
 
 การออกแบบที่ยังไม่ได้เป็น ADR อยู่ใน [`docs/design/`](../design/architecture.md) และ [`docs/ROOM_BUILDER_PLAN.md`](../ROOM_BUILDER_PLAN.md) ส่วนสถานะงานที่วางแผนไว้อยู่ใน [`docs/plan/ROADMAP.md`](../plan/ROADMAP.md)

@@ -118,6 +118,7 @@ if (process.env.TW_LOCAL_SFU === '1')
             await onboard(p, name);
             if (!invite) {
               await p.getByLabel('ชื่อบ้าน').fill('บ้านทดสอบคอล');
+              await p.getByRole('button', { name: 'ต่อไป', exact: true }).click();
               await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
             }
             // The ninth person arrives while eight pages already decode seven voices each. Give a cold page room.

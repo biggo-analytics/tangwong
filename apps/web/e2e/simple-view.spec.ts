@@ -25,6 +25,7 @@ test('phone: enter a new house in simple view, rotate, join rooms muted and retu
   await simple(p);
   await onboard(p, 'ต้น');
   await p.getByLabel('ชื่อบ้าน').fill('บ้านมือถือ');
+  await button(p, 'ต่อไป').click();
   await button(p, 'สร้างบ้าน').click();
   await expect(p.locator('.simple-view')).toBeVisible();
   await p.reload();

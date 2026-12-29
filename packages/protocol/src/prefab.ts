@@ -15,12 +15,16 @@ import {
   checkWall,
   type connectedPlots,
   doorwayProbe,
+  faceOf,
+  LAND_TOUCH_MIN,
   type Layout,
   type LayoutReason,
   MAX_DOORS,
   orphanDoors,
+  overlaps,
   plotsJoined,
   type Room,
+  sharedEdge,
   TILE,
   type TileRect,
   toggleDoor,
@@ -317,7 +321,7 @@ export const PREFABS: readonly Prefab[] = [
       { item: 'plant-office-small', dx: 20, dy: 110, w: 12, h: 26, kind: 'stand' },
     ],
   },
-  // MOCKUP (not for merge): smaller variants of the ready-made rooms for the shared-wall plan 'compact-c'. Same
+  // Smaller variants of the ready-made rooms for the shared-wall plan 'compact-c'. Same
   // furniture, set closer; each footprint (walls included) is noted with its floor (tiles inside the walls). Every
   // default (south) door keeps its clear 2-tile lane; the plan's own doors (on the side walls, or in a shared wall) are
   // in the plan, and the furniture also stays clear of those.
@@ -1067,7 +1071,7 @@ export interface Plan {
   map?: MapVersion;
   /** The floor style of the plan's corridors (absent: 0, the first floor style). */
   floor?: number;
-  /** Where new arrivals stand once the plan's office is placed (map px; absent: WING_SPAWN, the office wing's). */
+  /** Where new arrivals stand once the plan's office is placed (map px; every map v2 plan has one: its entrance). */
   spawn?: { x: number; y: number };
   /**
    * Map v2: the plan joins the under-house into one building with it (the house's layout gets `fuse`, see FUSED_RECT): the lawn, yard,
@@ -1088,7 +1092,7 @@ const PRIVATE_X = [110, 131, 152, 173];
 const NORTH_DOOR: TileRect[] = [{ x: 4, y: 0, w: 2, h: 2 }];
 // map v2's plan (below): the 6 work rooms of the top row (11 wide each, side by side)
 const TOP_X = [-15, -4, 7, 18, 29, 40];
-export const PLANS: readonly Plan[] = [
+const V2_PLANS: readonly Plan[] = [
   {
     id: 'office-wing',
     name: 'ผังออฟฟิศทั้งชุด',
@@ -1135,6 +1139,8 @@ export const PLANS: readonly Plan[] = [
     map: 'v2',
     name: 'ผังออฟฟิศทั้งชุด',
     sub: 'ด้านบนมีห้องประชุมและออฟฟิศ 8 ที่นั่ง ซ้ายเป็นแพนทรี ขวาเป็นห้องน้ำ ล้อมด้วยห้องส่วนตัว 8 ห้อง ใต้ถุนอยู่ล่างสุด',
+    // the junction of the corridor between the meeting room and the office and the one on the house's top edge
+    spawn: { x: 336, y: -24 },
     land: [
       { x: 0, y: -4, w: 37, h: 4 },
       { x: 0, y: -18, w: 37, h: 14 },
@@ -1174,13 +1180,15 @@ export const PLANS: readonly Plan[] = [
       { prefab: 'private-work', x: 41, y: -18, name: 'ห้องส่วนตัว 8', doors: NORTH_DOOR, without: ['window-wood'] },
     ],
   },
-  // MOCKUP (not for merge): compact idea ก. One block north of the house, 46 wide, 4 levels of rooms side by side. One
-  // central lane (x 20..22) runs from the spawn up through two 4-deep cross corridors (2 rows of tall face + 2 to walk).
+  // Compact idea ก. One block north of the house, 46 wide, 4 levels of rooms side by side. One central lane (x 20..22) runs
+  // from the spawn up through two 4-deep cross corridors (2 rows of tall face + 2 to walk).
   {
     id: 'compact-a',
     map: 'v2',
     name: 'ผังกระชับ ก',
     sub: 'ห้องเรียงชิดกันเป็นแถว มีทางเดินกลางเส้นเดียว',
+    // the foot of the central lane, on the house-edge walkway
+    spawn: { x: 336, y: -24 },
     land: [{ x: -2, y: -60, w: 46, h: 60 }],
     corridors: [
       // the house-edge walkway (the spawn), the central lane, and the two cross corridors
@@ -1208,14 +1216,15 @@ export const PLANS: readonly Plan[] = [
       { prefab: 'private-work', x: 22, y: -60, name: 'ห้องส่วนตัว 8' },
     ],
   },
-  // MOCKUP (not for merge): compact idea ข. Rooms touch and the public ones have doors straight through the shared
-  // walls; no painted corridor at all (the rows are 4 apart: 2 of tall face + 2 of bare land to walk on, and a strip
-  // of bare land on the east joins them).
+  // Compact idea ข. Rooms touch and the public ones have doors straight through the shared walls; no painted corridor at
+  // all (the rows are 4 apart: 2 of tall face + 2 of bare land to walk on, and a strip of bare land on the east joins them).
   {
     id: 'compact-b',
     map: 'v2',
     name: 'ผังกระชับ ข',
     sub: 'ห้องติดกันเปิดประตูถึงกันได้ ไม่มีทางเดินปู',
+    // on the bare land between the house and the first row of rooms, between the two doors of the office and the meeting room
+    spawn: { x: 336, y: -24 },
     land: [{ x: 0, y: -60, w: 48, h: 60 }],
     corridors: [],
     rooms: [
@@ -1265,7 +1274,7 @@ export const PLANS: readonly Plan[] = [
       { prefab: 'private-work', x: 23, y: -60, name: 'ห้องส่วนตัว 8' },
     ],
   },
-  // MOCKUP (not for merge): compact idea ค. Rooms share walls (see sharedWall in layout.ts): one block 37 wide north of
+  // What a new map v2 house starts with (ADR 0047). Rooms share walls (see sharedWall in layout.ts): one block 37 wide north of
   // the house, fused with the under-house into one building (`fuse`, see FUSED_RECT in layout.ts). Three columns: 4 small
   // private rooms (8 wide), a 2-wide hallway, a middle column (office, then meeting room and a private room, then pantry and
   // bath, 17 wide), a 2-wide hallway, 3 more private rooms. The lowest rooms' tall south face (rows 0 and 1) rests on the
@@ -1400,6 +1409,79 @@ export const PLANS: readonly Plan[] = [
     ],
   },
 ];
+/**
+ * The same plans for a map v3 house (ADR 0048), which has no under-house, lawn or yard to lean on: every tile a plan needs is its own
+ * land. Most plans already were (their blocks are on land of their own); three lean on the first house and change here:
+ * the office wing's side corridors stop where the pantry and the bath end (they ran down to the yard) and compact-c, which was
+ * built into the under-house's back wall, is no longer fused: its block gets a three-row walkway under it, in front of the office's south door,
+ * where people arrive, that reaches the foot of both corridors. The farmhouse keeps only its building and a doorstep (no front yard). A house with no first house has no lawn at all: land that
+ * no room or corridor covers is drawn as plain walkway floor.
+ */
+const BARE: Readonly<Record<string, Partial<Plan>>> = {
+  'office-wing': {
+    sub: 'ด้านบนมีห้องประชุมและออฟฟิศ 8 ที่นั่ง ซ้ายเป็นแพนทรี ขวาเป็นห้องน้ำ ล้อมด้วยห้องส่วนตัว 8 ห้อง',
+    land: [
+      { x: 0, y: -4, w: 37, h: 4 },
+      { x: 0, y: -18, w: 37, h: 14 },
+      { x: 0, y: -32, w: 37, h: 14 },
+      { x: -4, y: -32, w: 4, h: 46 },
+      { x: 37, y: -32, w: 4, h: 44 },
+      { x: -15, y: -32, w: 11, h: 46 },
+      { x: 41, y: -32, w: 11, h: 44 },
+      { x: -18, y: 2, w: 3, h: 12 },
+    ],
+    corridors: [
+      { x: -4, y: -18, w: 4, h: 18 },
+      { x: -4, y: 0, w: 4, h: 14 },
+      { x: 37, y: -18, w: 4, h: 18 },
+      { x: 37, y: 0, w: 4, h: 12 },
+      { x: -15, y: -22, w: 26, h: 4 },
+      { x: 11, y: -22, w: 30, h: 4 },
+      { x: 41, y: -22, w: 11, h: 4 },
+      { x: 20, y: -18, w: 2, h: 14 },
+      { x: 0, y: -4, w: 19, h: 4 },
+      { x: 19, y: -4, w: 18, h: 4 },
+    ],
+  },
+  'compact-c': {
+    sub: 'ห้องเล็กใช้ผนังร่วมกัน มีทางเดิน 2 เส้น กว้างเส้นละ 2 ช่อง',
+    fuse: false,
+    land: [
+      { x: 0, y: -25, w: 29, h: 27 },
+      { x: 29, y: -19, w: 8, h: 21 },
+      // the walkway under the block: three rows in front of the office's south door that reach the foot of both corridors, so the
+      // way to every corridor never goes through the office (its desks leave only thin lanes)
+      { x: 8, y: 2, w: 21, h: 3 },
+    ],
+    spawn: { x: 380, y: 48 },
+  },
+  // (the template's arrival stands too close to the front of the rooms for a person to move about: the middle of the hall)
+  'compact-b': {
+    spawn: { x: 336, y: -16 },
+  },
+  // only the building and its hallway, and a doorstep at the hallway's south end (no front yard, no strip above the rooms)
+  farmhouse: {
+    sub: 'บ้านทั้งหลัง มีห้องนั่งเล่น ครัว ห้องน้ำ ห้องทำงาน 8 โต๊ะ ห้องประชุม และห้องส่วนตัว',
+    land: [
+      { x: 4, y: 33, w: 36, h: 27 },
+      { x: 19, y: 60, w: 6, h: 2 },
+    ],
+    spawn: { x: 352, y: 984 },
+  },
+  // the same ground and hallway as the farmhouse, so the same doorstep
+  space: {
+    sub: 'บ้านทั้งหลัง มีห้องพักลูกเรือ ครัว ห้องน้ำ ห้องควบคุมยาน 6 โต๊ะ ห้องประชุม ห้องส่วนตัว และทางเดินกลาง',
+    land: [
+      { x: 4, y: 33, w: 36, h: 27 },
+      { x: 19, y: 60, w: 6, h: 2 },
+    ],
+    spawn: { x: 352, y: 984 },
+  },
+};
+export const PLANS: readonly Plan[] = [
+  ...V2_PLANS,
+  ...V2_PLANS.filter((p) => p.map === 'v2').map((p): Plan => ({ ...p, ...BARE[p.id], map: 'v3' })),
+];
 /** The plan of this id for a house of this map version (v1 unless said otherwise: the plan every house had before map v2). */
 export const planById = (id: string, map: MapVersion = 'v1'): Plan | undefined =>
   PLANS.find((p) => p.id === id && (p.map ?? 'v1') === map);
@@ -1407,21 +1489,40 @@ export const planById = (id: string, map: MapVersion = 'v1'): Plan | undefined =
 export const plansOf = (map: MapVersion): Plan[] => PLANS.filter((p) => (p.map ?? 'v1') === map);
 /** Where new arrivals stand in a map v2 house that has the office wing (the junction of the spawn corridor and the top-edge corridor). */
 export const WING_SPAWN = { x: 336, y: -24 } as const;
-/** The v2 plan whose office a house has (the office wing's first; a plan with its own spawn after it), if any. */
+/**
+ * The v2 plan whose office a house has (the first in PLANS order with its office standing), if any. Plans that share that office
+ * (the wing and the two compact ones) are told apart by how many of their rooms stand.
+ */
 function wingPlanOf(layout: Pick<Layout, 'map' | 'rooms'>): Plan | undefined {
-  if (mapOf(layout.map) !== 'v2') return undefined;
-  return plansOf('v2').find((p) => {
-    if (p.id !== 'office-wing' && !p.spawn) return false;
-    const office = planRoom(p.rooms[0]!)!.rect;
-    return layout.rooms.some((r) => r.x === office.x && r.y === office.y && r.w === office.w && r.h === office.h);
+  if (mapOf(layout.map) === 'v1') return undefined;
+  const stands = (r: PlanRoom) => {
+    const q = planRoom(r)!.rect;
+    return layout.rooms.some((x) => x.x === q.x && x.y === q.y && x.w === q.w && x.h === q.h);
+  };
+  const plans = plansOf(mapOf(layout.map)).filter((p) => p.spawn);
+  const first = plans.find((p) => stands(p.rooms[0]!));
+  if (!first) return undefined;
+  const office = planRoom(first.rooms[0]!)!.rect;
+  const same = plans.filter((p) => {
+    const q = planRoom(p.rooms[0]!)!.rect;
+    return q.x === office.x && q.y === office.y && q.w === office.w && q.h === office.h;
   });
+  let best = first;
+  for (const p of same) if (p.rooms.filter(stands).length > best.rooms.filter(stands).length) best = p;
+  return best;
 }
-/** Is the office wing of a v2 house placed (its office stands where the plan puts it)? Any other house: false. */
+/** Is a plan with an entrance of a v2 house placed (its office stands where the plan puts it)? Any other house: false. */
 export const hasWing = (layout: Pick<Layout, 'map' | 'rooms'>): boolean => !!wingPlanOf(layout);
-/** Where a new arrival of this house stands: the wing's junction when the wing is placed, else the map's own spawn. */
-export const spawnOf = (layout: Pick<Layout, 'map' | 'rooms'>): { x: number; y: number } => {
+/** Where a new arrival of this house stands: the entrance of the plan whose office is placed, else the map's own spawn. */
+export const spawnOf = (
+  layout: Pick<Layout, 'map' | 'rooms'> & { land?: readonly TileRect[] },
+): { x: number; y: number } => {
   const plan = wingPlanOf(layout);
-  return plan ? { ...(plan.spawn ?? WING_SPAWN) } : { ...MAP_SPAWN[mapOf(layout.map)] };
+  if (plan) return { ...plan.spawn! };
+  // a map v3 house whose plan is gone: the middle of its first plot
+  const first = mapOf(layout.map) === 'v3' ? layout.land?.[0] : undefined;
+  if (first) return { x: (first.x + first.w / 2) * TILE, y: (first.y + first.h / 2) * TILE };
+  return { ...MAP_SPAWN[mapOf(layout.map)] };
 };
 
 /** One plan room made concrete: its template, footprint, name, doors, walls and furniture at their map positions. */
@@ -1498,10 +1599,26 @@ export const tilesNotCovered = uncovered;
  * plot that is already there adds nothing; one that is half there adds the rest. Land that overlaps is fine: only
  * rooms, corridors and furniture can be in the way.
  */
+/** The plots in an order where each touches land that is there or a plot before it (the order they are added in must keep that). */
+function joinOrder(existing: readonly TileRect[], land: readonly TileRect[]): TileRect[] {
+  const left = [...land];
+  const have = [...existing];
+  const out: TileRect[] = [];
+  while (left.length) {
+    const i = left.findIndex((r) => have.some((p) => overlaps(r, p) || sharedEdge(r, p) >= LAND_TOUCH_MIN));
+    const [r] = left.splice(Math.max(0, i), 1);
+    out.push(r!);
+    have.push(r!);
+  }
+  return out;
+}
+
 export function planLand(layout: Layout, plan: Plan, subtract = tilesNotCovered): TileRect[] {
   const covered: TileRect[] = [...layout.land];
   const out: TileRect[] = [];
-  for (const r of plan.land) {
+  // (a plan joining a map v3 house that has land already is added from the plot that touches it, outwards: any of its plots may be the one)
+  const plots = mapOf(layout.map) === 'v3' && layout.land.length ? joinOrder(layout.land, plan.land) : plan.land;
+  for (const r of plots) {
     const add = subtract(r, covered);
     out.push(...add);
     covered.push(...add);
@@ -1512,6 +1629,22 @@ export function planLand(layout: Layout, plan: Plan, subtract = tilesNotCovered)
 export interface PlanOp {
   t: 'room.plan';
   plan: string;
+  /** Tiles to move the plan from where it is drawn (map v3: a plan joins the house wherever there is room; absent: 0). */
+  dx?: number;
+  dy?: number;
+}
+
+/** The plan moved by (dx, dy) tiles: land, corridors, rooms and its entrance. A plan of a map v3 house is placed this way. */
+export function shiftPlan(plan: Plan, dx = 0, dy = 0): Plan {
+  if (!dx && !dy) return plan;
+  const mv = <T extends { x: number; y: number }>(r: T): T => ({ ...r, x: r.x + dx, y: r.y + dy });
+  return {
+    ...plan,
+    land: plan.land.map(mv),
+    corridors: plan.corridors.map(mv),
+    rooms: plan.rooms.map(mv),
+    ...(plan.spawn ? { spawn: { x: plan.spawn.x + dx * TILE, y: plan.spawn.y + dy * TILE } } : {}),
+  };
 }
 
 /** Can the whole plan go here? Land, corridors and rooms with their walls and doors, all or nothing. */
@@ -1522,8 +1655,11 @@ export function checkPlan(
   maxDecor: number,
   geometry?: { connected: typeof connectedPlots; subtract: typeof tilesNotCovered; rules?: typeof placement },
 ): Check {
-  const plan = planById(op.plan, mapOf(layout.map));
-  if (!plan) return { ok: false, reason: 'bad_prefab' };
+  const found = planById(op.plan, mapOf(layout.map));
+  if (!found) return { ok: false, reason: 'bad_prefab' };
+  // (only a house with no first house moves a plan: every other map has the one place the plan was drawn for)
+  const moved = mapOf(layout.map) === 'v3' && (op.dx || op.dy);
+  const plan = moved ? shiftPlan(found, op.dx, op.dy) : found;
   const seq = { n: 0 };
   const rules = geometry?.rules ?? placement;
   layout = withoutOrphanDoors(layout, rules.orphanDoors);
@@ -1571,4 +1707,63 @@ export function planBounds(plan: Plan): TileRect {
     w: Math.max(...all.map((r) => r.x + r.w)) - x0,
     h: Math.max(...all.map((r) => r.y + r.h)) - y0,
   };
+}
+
+/**
+ * Where a whole plan can join a map v3 house: the smallest move (in tiles) that puts its box edge to edge with the land the house has, with
+ * `check` (checkPlan, or the Wasm one) saying yes. The first plan of a house (no land yet) stays where it is drawn. Undefined when it fits
+ * nowhere around the house.
+ */
+export function planOffset(
+  layout: Layout,
+  decor: readonly Anchor[],
+  plan: Plan,
+  maxDecor: number,
+  check: typeof checkPlan = checkPlan,
+): { dx: number; dy: number } | undefined {
+  if (!layout.land.length) return { dx: 0, dy: 0 };
+  const x0 = Math.min(...layout.land.map((p) => p.x));
+  const y0 = Math.min(...layout.land.map((p) => p.y));
+  const x1 = Math.max(...layout.land.map((p) => p.x + p.w));
+  const y1 = Math.max(...layout.land.map((p) => p.y + p.h));
+  const b = planBounds(plan);
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  const tries: { dx: number; dy: number; d: number }[] = [];
+  const add = (dx: number, dy: number) => {
+    const d = Math.abs(b.x + dx + b.w / 2 - cx) + Math.abs(b.y + dy + b.h / 2 - cy);
+    tries.push({ dx, dy, d });
+  };
+  // Some plot of the plan must touch land that is there (that is how plots join): try every way a plot of the plan lies edge to edge with a
+  // plot of the house. A plan that lands on a room or corridor of the house is dropped before the full check.
+  const seen = new Set<string>();
+  const once = (dx: number, dy: number) => {
+    const k = `${dx},${dy}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      add(dx, dy);
+    }
+  };
+  for (const pl of layout.land)
+    for (const q of plan.land) {
+      for (let dy = pl.y - q.h - q.y + 1; dy <= pl.y + pl.h - q.y - 1; dy++) {
+        once(pl.x + pl.w - q.x, dy);
+        once(pl.x - q.w - q.x, dy);
+      }
+      for (let dx = pl.x - q.w - q.x + 1; dx <= pl.x + pl.w - q.x - 1; dx++) {
+        once(dx, pl.y + pl.h - q.y);
+        once(dx, pl.y - q.h - q.y);
+      }
+    }
+  const spots = [...layout.rooms, ...layout.rooms.map((r) => faceOf(r)), ...layout.corridors];
+  const mine = [...plan.corridors, ...plan.rooms.map((r) => planRoom(r)!.rect)];
+  const moved = (r: TileRect, t: { dx: number; dy: number }) => ({ ...r, x: r.x + t.dx, y: r.y + t.dy });
+  // (and its land lies beside the house's, not over it: taking the plan back later must not take land of the first one with it)
+  const clear = (t: { dx: number; dy: number }) =>
+    !mine.some((m) => spots.some((o) => overlaps(moved(m, t), o))) &&
+    !plan.land.some((m) => layout.land.some((o) => overlaps(moved(m, t), o)));
+  tries.sort((p, q) => p.d - q.d);
+  for (const t of tries)
+    if (clear(t) && check(layout, decor, { t: 'room.plan', plan: plan.id, dx: t.dx, dy: t.dy }, maxDecor).ok) return t;
+  return undefined;
 }

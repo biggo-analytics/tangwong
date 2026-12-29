@@ -220,8 +220,14 @@ it('keeps separate create and invite drafts when a returning member closes and r
   await click('Close');
   await click('Create a house');
   expect(host.querySelector<HTMLInputElement>(field)?.value).toBe('New team');
+  await click('Next');
+  await vi.waitFor(() => expect(button('Create house')).toBeDefined());
   await click('Create house');
-  expect(create).toHaveBeenCalledExactlyOnceWith('New team');
+  expect(create).toHaveBeenCalledExactlyOnceWith('New team', 'compact-c');
+  // the failure stays in the plan dialog with the plan that was chosen; Back returns to the name, still there
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
+  expect(host.querySelector('[role="radio"][aria-checked="true"]')?.getAttribute('data-starter')).toBe('compact-c');
+  await click('Back');
   expect(host.querySelector<HTMLInputElement>(field)?.value).toBe('New team');
   await click('Close');
   await click('Join with a link');
@@ -241,14 +247,20 @@ it('validates and trims the house name, preserving the draft and remembering onl
     members: [],
   });
   await mount(<Home />);
-  await click('Create house');
+  await click('Next');
   expect(create).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
   await change('input[maxlength="40"]', '  Team  ');
+  await click('Next');
+  await vi.waitFor(() => expect(button('Create house')).toBeDefined());
+  // another plan than the default, picked with the arrow keys
+  const first = host.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')!;
+  await act(() => void first.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })));
   await click('Create house');
-  expect(create).toHaveBeenCalledExactlyOnceWith('Team');
+  expect(create).toHaveBeenCalledExactlyOnceWith('Team', 'farmhouse');
   expect(knownHouses.value).toEqual([]);
-  expect(button('Create house')?.disabled).toBe(false);
-  await click('Create house');
+  expect(button('Try again')?.disabled).toBe(false);
+  await click('Try again');
   expect(route.value).toMatchObject({ name: 'house', id });
   expect(knownHouses.value).toMatchObject([{ id, name: 'Team', role: 'owner' }]);
   await act(() => navigate('/'));

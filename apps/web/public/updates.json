@@ -1,5 +1,31 @@
 [
   {
+    "id": "new-house-no-base",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "บ้านใหม่มีเฉพาะแบบที่เลือก",
+      "บ้านที่สร้างใหม่เป็นแบบที่เลือกบนที่ดินเปล่า ไม่มีใต้ถุน ห้องกระซิบ หญ้า และเฟอร์นิเจอร์ที่เคยติดมา วางผังอื่นเพิ่มต่อจากที่ดินเดิมได้ ซื้อที่ดินและแต่งเพิ่มได้ตามเดิม บ้านที่สร้างไว้แล้วไม่เปลี่ยน"
+    ],
+    "en": [
+      "New houses are only the plan you pick",
+      "A new house is just the plan you chose on bare land: no under-house, whisper room, grass or built-in furniture. You can add other plans beside it, buy land and decorate. Existing houses do not change."
+    ]
+  },
+  {
+    "id": "pick-a-house-plan",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เลือกแบบบ้านตอนสร้างบ้านใหม่",
+      "ตั้งชื่อบ้านแล้วกด \"ต่อไป\" เลือกแบบสำเร็จรูปจากการ์ดที่มีภาพผัง ที่นั่ง และปุ่ม \"ดูผัง\" ได้ทั้งออฟฟิศกะทัดรัด บ้านไร่ และออฟฟิศอีกสามแบบ แล้วเข้าบ้านไปยืนที่ทางเข้าของแบบนั้น"
+    ],
+    "en": [
+      "Pick a house plan when you create a house",
+      "Name the house, press Next, and choose a ready-made plan from cards with a plan picture, seats and a See plan button: compact office, farmhouse or three other offices. You then arrive at that plan's entrance."
+    ]
+  },
+  {
     "id": "farm-poses-own-clothes",
     "day": null,
     "kind": "fixed",

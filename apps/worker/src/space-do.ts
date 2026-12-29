@@ -66,6 +66,7 @@ import {
   checkLand,
   DECOR_UNDO_MS,
   DEFAULT_LOOK,
+  DEFAULT_STARTER,
   DESK_MAX_ITEMS,
   DESK_NOTE_MAX,
   DESK_NOTES_PER_PERSON,
@@ -266,11 +267,14 @@ import {
   type SpaceServerMsg,
   type StandupPreview,
   type StandupReviewRequest,
+  type Starter,
   type Stroke,
   settleFight,
   sharedRects,
   sharedWall,
+  shiftPlan,
   spawnOf,
+  starterPlan,
   TAB_ID_RE,
   TALK_GAP_MS,
   type TableConf,
@@ -1177,7 +1181,8 @@ export class SpaceDO extends DurableObject<Env> {
 
   /**
    * Put a whole plan in the house: land, corridors, every room with its walls, doors and furniture (the caller wraps it in a
-   * transaction and has checked it with checkPlan). Everything is made by this person. Returns the first room's id and the
+   * transaction and has checked it with checkPlan). A fused plan also takes the lawn, yard and stairs of the map away, and what
+   * stood there goes inside the under-house. Everything is made by this person. Returns the first room's id and the
    * new furniture's ids.
    */
   private insertPlan(plan: Plan, layout: Layout, uid: string, now: number): { first: number; placed: number[] } {
@@ -1240,6 +1245,10 @@ export class SpaceDO extends DurableObject<Env> {
             .one().id,
         );
     }
+    if (plan.fuse) {
+      this.setKv('fuse', '1');
+      movePieces(this.sql, planFuse, 'fuse_move');
+    }
     return { first, placed };
   }
 
@@ -1275,18 +1284,38 @@ export class SpaceDO extends DurableObject<Env> {
     });
   }
 
+  /**
+   * A new house has no first house at all (map v3, ADR 0048): the migrations just seeded the under-house's furniture and the game
+   * tables of the map v2 a new house starts with, and they are taken back, so the only things in the house are what its owner
+   * chose. The same two kv keys as makeV1 clears; nothing else of the base is stored (the whisper room and the board are pictures
+   * and zones of the client's map, not rows).
+   */
+  private makeBare() {
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec('DELETE FROM decor WHERE by = ?', LEGACY_BY);
+      this.sql.exec("DELETE FROM kv WHERE k = 'tables'");
+      this.sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('map', 'v3')");
+    });
+  }
+
   async create(p: {
     id: string;
     name: string;
     owner: EntryProfile;
-    /** Only 'v1' means something (the test seam above); a house gets the newest map otherwise. */
-    map?: MapVersion;
+    /**
+     * Test seams (the Worker passes them only where E2E_OLD_MAP is set, see index.ts): 'v1' makes an old-style house, 'v2' a house with the
+     * under-house the specs were written for. Left out, a house has no first house (map v3).
+     */
+    map?: 'v1' | 'v2';
+    /** The ready-made plan the house starts with (ADR 0047); left out: DEFAULT_STARTER. Map v1 houses have none. */
+    starter?: Starter;
   }): Promise<HouseView | null> {
     if (this.house()) return null;
     const managed = this.env.PLAN_ENROLLMENT === 'new';
     const introductory = managed && (await directory(this.env).takeIntroSlot());
     if (this.house()) return null;
     if (p.map === 'v1' && this.mapVer() !== 'v1') this.makeV1();
+    else if (!p.map && this.mapVer() === 'v2') this.makeBare();
     const house: HouseInfo = { id: p.id, name: p.name, owner: p.owner.uid, created: Date.now() };
     this.ctx.storage.transactionSync(() => {
       this.sql.exec("INSERT INTO kv(k, v) VALUES ('house', ?)", JSON.stringify(house));
@@ -1298,9 +1327,14 @@ export class SpaceDO extends DurableObject<Env> {
         JSON.stringify(p.owner.look),
         house.created,
       );
-      // a new map v2 house starts with the office wing already placed, as if its owner had placed the plan
-      if (this.mapVer() === 'v2')
-        this.insertPlan(planById('office-wing', 'v2')!, this.layout(), p.owner.uid, house.created);
+      // a new house starts with the plan its owner chose, already placed, as if they had placed it
+      if (this.mapVer() !== 'v1')
+        this.insertPlan(
+          starterPlan(p.starter ?? DEFAULT_STARTER, this.mapVer()),
+          this.layout(),
+          p.owner.uid,
+          house.created,
+        );
     });
     await this.touch(house.created, house);
     const result = await this.enter(p.owner);
@@ -2013,10 +2047,6 @@ export class SpaceDO extends DurableObject<Env> {
       decor: maxOf('decor'),
     };
     const { placed } = this.insertPlan(plan, after, 'house', now);
-    if (plan.fuse) {
-      this.setKv('fuse', '1');
-      movePieces(sql, planFuse, 'fuse_move');
-    }
     // the free desk spots: a chair of the new plan with a desk in front of it, in reading order
     const fresh = this.decorByIds(placed);
     const freshTables = deskTables(fresh);
@@ -4610,20 +4640,18 @@ export class SpaceDO extends DurableObject<Env> {
       }
       case 'room.plan': {
         this.forgetOldRooms(now);
-        const plan = planById(m.plan, this.mapVer());
+        const base = planById(m.plan, this.mapVer());
+        // (a map v3 house puts a plan wherever the client found room for it; the check below is the real one)
+        const plan = base && this.mapVer() === 'v3' ? shiftPlan(base, m.dx, m.dy) : base;
         const c = checkPlan(layout, this.anchors(), m, MAX_DECOR);
         if (!c.ok || !plan) return this.layoutError(ws, c.ok ? 'bad_prefab' : c.reason);
         // all in one transaction, or nothing
         let first = 0;
         let placed: number[] = [];
-        // a fused plan takes the lawn, yard and stairs of the map away: what stood there goes inside the under-house
+        // a fused plan moves furniture (see insertPlan): remember where it stood, to tell the clients what changed
         const before = plan.fuse ? new Map(this.decor().map((d) => [d.id, d])) : null;
         this.ctx.storage.transactionSync(() => {
           ({ first, placed } = this.insertPlan(plan, layout, me.uid, now));
-          if (plan.fuse) {
-            this.setKv('fuse', '1');
-            movePieces(this.sql, planFuse, 'fuse_move');
-          }
         });
         done('prefab', first);
         this.broadcast({ v: 1, t: 'decor.batch', decor: this.decorByIds(placed), gone: [] });
@@ -4642,7 +4670,8 @@ export class SpaceDO extends DurableObject<Env> {
         return;
       }
       case 'room.unplan': {
-        const plan = planById(m.plan, this.mapVer());
+        const base = planById(m.plan, this.mapVer());
+        const plan = base && this.mapVer() === 'v3' ? shiftPlan(base, m.dx, m.dy) : base;
         if (!plan) return this.layoutError(ws, 'bad_prefab');
         const spots = plan.rooms.map((pr) => planRoom(pr)!.rect);
         const mine = layout.rooms.filter((r) =>

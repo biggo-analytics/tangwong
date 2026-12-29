@@ -24,6 +24,7 @@ test('zoomed in, the top of the map pans out from under the buttons', async ({ c
   await page.goto('/');
   await onboard(page, 'ต้นทดสอบ');
   await page.getByLabel('ชื่อบ้าน').fill('บ้านทดสอบขอบแผนที่');
+  await page.getByRole('button', { name: 'ต่อไป', exact: true }).tap();
   await page.getByRole('button', { name: 'สร้างบ้าน' }).tap();
   await expect(page.locator('.loc b')).toBeVisible();
   const cv = page.locator('canvas[data-me]').first();

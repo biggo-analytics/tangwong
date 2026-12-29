@@ -24,6 +24,7 @@ test('dragging the map looks around, and the pill brings the view back to me', a
   await page.goto('/');
   await onboard(page, 'ต้นทดสอบ');
   await page.getByLabel('ชื่อบ้าน').fill('บ้านทดสอบมองรอบ');
+  await page.getByRole('button', { name: 'ต่อไป', exact: true }).tap();
   await page.getByRole('button', { name: 'สร้างบ้าน' }).tap();
   await expect(page.locator('.loc b')).toBeVisible();
   const cv = page.locator('canvas[data-me]').first();

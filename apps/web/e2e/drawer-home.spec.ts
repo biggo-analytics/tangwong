@@ -12,6 +12,7 @@ test('a phone goes back to the house list from the first row of its drawer; a wi
   await page.goto('/');
   await onboard(page, 'ต้น');
   await page.getByLabel('ชื่อบ้าน').fill('บ้านมีทางกลับ');
+  await page.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await page.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(page.getByText('เชื่อมต่อแล้ว')).toBeVisible();
 

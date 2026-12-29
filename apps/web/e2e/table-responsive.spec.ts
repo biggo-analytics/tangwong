@@ -13,6 +13,7 @@ async function openGames(context: BrowserContext, errors: string[]) {
   await page.goto('/');
   await onboard(page, 'ต้น');
   await page.getByLabel('ชื่อบ้าน').fill('บ้านเกมมือถือ');
+  await page.getByRole('button', { name: 'ต่อไป', exact: true }).tap();
   await page.getByRole('button', { name: 'สร้างบ้าน' }).tap();
   await page.getByRole('button', { name: /เมนูบ้าน/ }).tap();
   await gamesTab(page);

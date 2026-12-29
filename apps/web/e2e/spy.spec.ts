@@ -12,6 +12,7 @@ async function threeInHouse(browser: Browser, errors: string[]) {
   await a.goto('/');
   await onboard(a, NAMES[0]!);
   await a.getByLabel('ชื่อบ้าน').fill('บ้านหาสายลับ');
+  await a.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await a.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(a.getByText('เชื่อมต่อแล้ว')).toBeVisible();
   const invite = await a.evaluate(async () => {
@@ -205,6 +206,7 @@ test('one person with two bots: the bots vote when an accusation opens; the tabl
   await p.goto('/');
   await onboard(p, 'ต้น');
   await p.getByLabel('ชื่อบ้าน').fill('บ้านสายลับบอท');
+  await p.getByRole('button', { name: 'ต่อไป', exact: true }).click();
   await p.getByRole('button', { name: 'สร้างบ้าน' }).click();
   await expect(p.getByText('เชื่อมต่อแล้ว')).toBeAttached();
   await p.getByRole('button', { name: /เมนูบ้าน/ }).click();
