@@ -146,6 +146,26 @@ export function standingSprite(pid: string, frame: PoseFrame): PoseSprite | null
   });
 }
 
+/** One frame of a fight row of the full sheet (and the cell drawn over it), for the fight poses. */
+export function fightSprite(
+  pid: string,
+  row: number,
+  col: number,
+  eff?: number,
+  /** A picture drawn over the cell (the bottle that covers the phone), at its top-left in the cell. */
+  over?: { img: HTMLImageElement; x: number; y: number },
+): PoseSprite | null {
+  const full = A.lzFull(pid);
+  if (!full) return null;
+  return cached(pid, `f${row}.${col}.${eff ?? ''}.${over ? `${over.x},${over.y}` : ''}`, () => {
+    const { c, g } = make(18, 33);
+    cell(g, full, row, col, 1, 0);
+    if (eff !== undefined) cell(g, full, row, eff, 1, 0);
+    if (over) g.drawImage(over.img, 1 + over.x, over.y);
+    return { c, ox: -9, oy: -31 };
+  });
+}
+
 /** Carrying: the lift frame `hold` (arms up, never animated) and, when walking, the legs of the walk row. */
 export function carrySprite(pid: string, dir: Dir, walkIdx: number | null): PoseSprite | null {
   const full = A.lzFull(pid);

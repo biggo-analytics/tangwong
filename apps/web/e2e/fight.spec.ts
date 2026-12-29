@@ -20,12 +20,13 @@ test('fight mode: both switch on, A hits B with F, do not disturb pauses it and 
   // only A has it on: a button for A, nobody to hit
   await statusRow(a, 'เปิดโหมดต่อสู้');
   await expect(punch(a)).toBeVisible();
-  await expect(a.locator('#wc')).toHaveAttribute('data-fight', 'me:100,up');
+  // a full bar stays down until a blow is given or taken
+  await expect(a.locator('#wc')).toHaveAttribute('data-fight', '');
   await expect(punch(b)).toHaveCount(0);
 
   // B too: both arrived on the same spot, so B is within reach
   await statusRow(b, 'เปิดโหมดต่อสู้');
-  await expect(a.locator('#wc')).toHaveAttribute('data-fight', /\d+:100,up/);
+  await expect(a.locator('#wc')).toHaveAttribute('data-fight', '');
   await a.keyboard.press('f');
   await expect(b.locator('#wc')).toHaveAttribute('data-fight', /me:95,up/);
   await expect(a.locator('#wc')).toHaveAttribute('data-fight', /\d+:95,up/);

@@ -22,7 +22,12 @@ import {
   dndActive,
   EMPTY_LAYOUT,
   type Emote,
-  FIGHT_HAND,
+  FIGHT_BOOST_X,
+  FIGHT_HP,
+  FIGHT_ITEMS,
+  FIGHT_SHOP_DECOR,
+  FIGHT_STALL_REACH,
+  type FightItemId,
   type FightState,
   facingOf,
   facingVector,
@@ -30,7 +35,9 @@ import {
   GARDEN_SIZE,
   type HouseTheme,
   hasWing,
+  heldItem,
   isDeskItem,
+  isFightItem,
   isMeetRoomZone,
   isOfficeChair,
   isPrivateZone,
@@ -97,7 +104,9 @@ import {
   STRETCH_MAX,
   STRETCH_MIN,
 } from '../art/decor';
+import { drawStallTop, itemImage } from '../art/fight-items';
 import { gameHit, gameNear, gameSeats, type PieceSeat } from '../art/game-set';
+import { fightSprite } from '../art/pose-sprite';
 import { BOX, carryMode, POSE_DEFS } from '../art/poses';
 import { spySeats } from '../art/spy-set';
 import { dndOn } from '../lib/dnd';
@@ -116,9 +125,18 @@ import { deskNoteMarks } from './desk-notes';
 import { DESK_PUSH_MS, walksIntoChair } from './desk-walk';
 import { DOOR_SHEET, DoorArt, type SideInfo } from './door-art';
 import {
+  BAR_HOT_MS,
+  BODY_MID,
+  DIZZY_MS,
   drawDown,
+  drawGuard,
+  drawHat,
+  drawHeld,
   drawPillow,
   drawPower,
+  drawShield,
+  drawStars,
+  facingOfDir,
   flashing,
   JOLT_MS,
   type Jolt,
@@ -127,7 +145,12 @@ import {
   PILLOW_W,
   powerNow,
   redden,
+  reducedMotion,
+  SHOT_SHOWN_MS,
+  type Swing,
+  shotPlan,
 } from './fight';
+import { fightPoseFrame, hurtFrame, isGunItem } from './fight-pose';
 import { FrameBudget } from './frame-budget';
 import { nearestGrid, nearestRadial } from './free-spot';
 import { capWanted, hearsByPlace, throwIsMine, voiceCircles, voiceGain } from './hearing';
@@ -755,6 +778,26 @@ export class World {
   readonly fightDown = signal(0);
   private facing = 2;
   private hitAt = 0;
+  /** Fight mode, part 2: swings in flight, words floating over people, whether a shop piece is next to me, the shop window. */
+  private swings = new Map<number, Swing>();
+  private swingCount = new Map<number, number>();
+  private heldDraws: Array<() => void> = [];
+  /** When I last bought something at the stall's table (the pick-up pose). */
+  private pickAt = -1e9;
+  bought() {
+    this.pickAt = performance.now();
+    this.wake();
+  }
+  /** What each fighter holds and since when (for the moment of grabbing a gun). */
+  private heldAt = new Map<number, { item: FightItemId; at: number }>();
+  private dizzy = new Map<number, number>();
+  /** The last blow given or taken by each person (Date.now), for how long a full bar stays up. */
+  private hot = new Map<number, number>();
+  readonly nearShop = signal(false);
+  readonly shopOpen = signal<'' | 'stall' | 'quick'>('');
+  /** The guard key or button is held, and whether holding it may start a guard (not after a guard ran its three seconds). */
+  private guardHeld = false;
+  private guardLatch = false;
   private jolts = new Map<number, Jolt>();
   private tinted = A.mk(1, 1);
   private workRooms?: { layout: Layout; decor: PlacedDecor[]; zones: Set<string> };
@@ -1055,7 +1098,9 @@ export class World {
       this.pushState();
     };
     c.house.onThrow = (from, to, item) => this.launch(item, from, to === c.house.sid.value ? 0 : to);
-    c.house.onFightHit = (from, to) => this.fightJolt(from, to);
+    c.house.onFightHit = (from, to, item, dmg) => this.fightJolt(from, to, dmg, item);
+    c.house.fightHitDelay = (from, to, item) => this.fightHitDelay(from, to, item);
+    c.house.onFightSwing = (from, item) => this.fightSwing(from, isFightItem(item) ? item : 'hand');
     // anything the house says may change the picture (someone walks, sits, talks): an idle loop looks at once
     c.house.onTraffic = () => this.wake();
   }
@@ -2173,6 +2218,10 @@ export class World {
       if (this.c.blocked?.()) return;
       if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !this.decorMode && !this.buildMode)
         return this.hit();
+      if (this.fightKey(e)) {
+        e.preventDefault();
+        return;
+      }
       const k = KEYMAP[e.code];
       if (k) {
         if (k !== 'shift') this.endLook();
@@ -2183,10 +2232,12 @@ export class World {
     const up = (e: KeyboardEvent) => {
       const k = KEYMAP[e.code];
       if (k) this.keys.delete(k);
+      if (e.code === 'KeyG') this.guard(false);
       if (e.code === 'Space') this.c.media.talk(false);
     };
     const blur = () => {
       this.keys.clear();
+      this.guard(false);
       // A keyup in another tab will not reach us.
       this.c.media.talk(false);
     };
@@ -5612,21 +5663,146 @@ export class World {
         house: house.house.peek()?.fight,
         place: this.isMeetZone(zone) ? 'meet' : this.workRoom(zone) ? 'work' : 'other',
       }) === null;
+    // a shop piece of the house within reach (E opens it), and the guard key held
+    const me = this.self;
+    this.nearShop.value =
+      !!mine &&
+      this.canHit.peek() &&
+      this.decor.some(
+        (p) => FIGHT_SHOP_DECOR.includes(p.item) && Math.hypot(p.x - me.x, p.y - me.y) <= FIGHT_STALL_REACH,
+      );
+    const guarding = this.guarding(now);
+    if (this.wasGuarding && !guarding && this.guardHeld) this.guardLatch = false;
+    this.wasGuarding = guarding;
+    if (!this.canHit.peek() && (this.guardHeld || guarding)) this.guard(false);
+    this.tickGuard();
+  }
+  private wasGuarding = false;
+
+  /** What I hold (reads the bag signal, so a screen that calls it follows the bag). */
+  get held(): FightItemId {
+    return heldItem(this.c.house.fightBag.value);
   }
 
-  /** The F key or the hit button: at most one swing each gap, and only the house says whether it lands. */
+  /** What I hold now (the bag says; bare hands when nothing). */
+  private heldNow(): FightItemId {
+    return heldItem(this.c.house.fightBag.peek());
+  }
+
+  /** Am I guarding at `t` (ms, Date.now)? The house keeps the time; this is only its answer on this clock. */
+  guarding(t = Date.now()): boolean {
+    return (this.c.house.fightMeX.peek()?.guardUntil ?? 0) > t;
+  }
+
+  /** The F key or the hit button: at most one use each gap of what I hold, and only the house says whether it lands. */
   hit() {
     const now = performance.now();
-    if (!this.canHit.peek() || this.fightDown.peek() || now - this.hitAt < FIGHT_HAND.gapMs) return;
+    const held = FIGHT_ITEMS[this.heldNow()];
+    if (held.kind === 'worn') return;
+    if (!this.canHit.peek() || this.fightDown.peek() || this.guarding() || now - this.hitAt < held.gapMs) return;
     this.hitAt = now;
     this.sync(now, true);
     this.c.house.send({ t: 'fight.hit' });
     const to = facingVector(this.facing);
-    this.jolts.set(this.c.house.sid.peek(), joltAlong({ x: 0, y: 0 }, to, now, false));
+    const sid = this.c.house.sid.peek();
+    this.jolts.set(sid, joltAlong({ x: 0, y: 0 }, to, now, false));
+    this.swings.set(sid, this.nextSwing(sid, now, held.id));
+    this.hot.set(sid, Date.now());
     this.wake();
   }
 
-  private fightJolt(from: number, to: number) {
+  /** Hold the guard key or button (true) or let go (false). The house times the guard; this only asks. */
+  guard(on: boolean) {
+    this.guardHeld = on;
+    if (!on) {
+      this.guardLatch = false;
+      if (this.guarding()) this.c.house.send({ t: 'fight.block', on: false });
+      return;
+    }
+    if (!this.canHit.peek() || this.fightDown.peek() || this.shopOpen.peek()) return;
+    this.guardLatch = true;
+    this.tickGuard();
+  }
+
+  /** While the guard is held: ask for it as soon as the rest is over (once; a guard that ran its time needs a new press). */
+  private tickGuard() {
+    if (!this.guardHeld || !this.guardLatch) return;
+    const x = this.c.house.fightMeX.peek();
+    const t = Date.now();
+    if ((x?.guardUntil ?? 0) > t) return;
+    if ((x?.restUntil ?? 0) > t) return;
+    if (this.guardAsked && t - this.guardAsked < 400) return;
+    this.guardAsked = t;
+    this.c.house.send({ t: 'fight.block', on: true });
+  }
+  private guardAsked = 0;
+
+  /** The slot keys, B (the shop at hand) and G (guard): only while my fight mode is on. */
+  private fightKey(e: KeyboardEvent): boolean {
+    if (!this.c.house.fightMe.peek() || this.decorMode || this.buildMode || e.ctrlKey || e.metaKey || e.altKey)
+      return false;
+    if (e.repeat) return e.code === 'KeyG' || e.code === 'KeyB' || e.code === 'KeyQ' || /^Digit[1-3]$/.test(e.code);
+    const digit = /^Digit([1-3])$/.exec(e.code);
+    if (digit) {
+      this.c.house.send({ t: 'fight.slot', i: Number(digit[1]) - 1 });
+      return true;
+    }
+    if (e.code === 'KeyQ') {
+      const bag = this.c.house.fightBag.peek();
+      const next = [1, 2, 0].map((d) => (bag.sel + d) % 3).find((i) => i === 0 || bag.slots[i - 1]) ?? 0;
+      this.c.house.send({ t: 'fight.slot', i: next });
+      return true;
+    }
+    if (e.code === 'KeyB') {
+      this.openShop(this.shopOpen.peek() ? '' : 'quick');
+      return true;
+    }
+    if (e.code === 'KeyG') {
+      this.guard(true);
+      return true;
+    }
+    return false;
+  }
+
+  openShop(at: '' | 'stall' | 'quick') {
+    if (at && this.guardHeld) this.guard(false);
+    else if (at && this.guarding()) this.c.house.send({ t: 'fight.block', on: false });
+    this.shopOpen.value = at;
+  }
+
+  private nextSwing(sid: number, now: number, item: FightItemId): Swing {
+    const n = (this.swingCount.get(sid) ?? 0) + 1;
+    this.swingCount.set(sid, n);
+    return { at: now, item, n };
+  }
+
+  private fightSwing(from: number, item: FightItemId) {
+    this.hot.set(from, Date.now());
+    if (from !== this.c.house.sid.peek()) this.swings.set(from, this.nextSwing(from, performance.now(), item));
+    this.wake();
+  }
+
+  /**
+   * The house judges a shot or a throw at once, but the blow is only felt when the thing arrives. Note where the body
+   * is on the swing (so the picture flies to it) and say how many ms from now the hurt is shown.
+   */
+  private fightHitDelay(from: number, to: number, item?: string): number {
+    if (!item || !isFightItem(item) || FIGHT_ITEMS[item].kind !== 'far') return 0;
+    const house = this.c.house;
+    const mine = house.sid.peek();
+    const at = (sid: number) => (sid === mine ? this.self : house.ents.get(sid));
+    const a = at(from);
+    const b = at(to);
+    const swing = this.swings.get(from);
+    if (!a || !b || !swing || swing.item !== item) return 0;
+    const dx = b.x - a.x;
+    const dy = b.y - BODY_MID - a.y;
+    swing.hit = { dx, dy: b.y - a.y - BODY_MID };
+    const { lead, flight } = shotPlan(item, Math.hypot(dx, dy));
+    return Math.max(0, swing.at + lead + flight - performance.now());
+  }
+
+  private fightJolt(from: number, to: number, _dmg?: number, item?: string) {
     const house = this.c.house;
     const mine = house.sid.peek();
     const at = (sid: number) => (sid === mine ? this.self : house.ents.get(sid));
@@ -5634,14 +5810,92 @@ export class World {
     const b = at(to);
     if (!a || !b) return;
     const now = performance.now();
-    this.jolts.set(to, joltAlong(a, b, now, true));
+    const t = Date.now();
+    const guarded = (to === mine ? house.fightMeX.peek() : house.ents.get(to)?.fgx)?.guardUntil ?? 0;
+    const blocked = guarded > t - 300;
+    const j = joltAlong(a, b, now, true);
+    this.jolts.set(to, blocked ? { ...j, guard: true } : j);
+    this.hot.set(to, t);
+    const id0 = (item ?? 'hand') as FightItemId;
+    A.SFX.hit(
+      blocked
+        ? 'guard'
+        : ['gun', 'popper', 'flour', 'wgun', 'balloon'].includes(id0)
+          ? 'zap'
+          : ['bat', 'mallet', 'pan', 'knife', 'fish'].includes(id0)
+            ? 'hard'
+            : 'soft',
+    );
+    this.hot.set(from, t);
+    if (!blocked) this.dizzy.set(to, now + DIZZY_MS);
     if (from !== mine) this.jolts.set(from, joltAlong(a, b, now, false));
     this.wake();
+  }
+
+  /** What a fighter holds now; it is noted when it changes. */
+  private fightHeld(e: Ent | typeof this.self, own: boolean, sid: number, now: number): FightItemId {
+    const item = (own ? this.heldNow() : ((e as Ent).fgx?.item ?? 'hand')) as FightItemId;
+    const k = this.heldAt.get(sid);
+    if (!k || k.item !== item) this.heldAt.set(sid, { item, at: now });
+    return item;
+  }
+
+  /** What a person holds and their guard, drawn over their picture; and the words a guard saved. */
+  private drawFightExtras(
+    g: CanvasRenderingContext2D,
+    e: Ent | typeof this.self,
+    own: boolean,
+    x: number,
+    y: number,
+    sid: number,
+    jolt: Jolt | undefined,
+    now: number,
+    stance = false,
+    pid?: string,
+  ) {
+    const house = this.c.house;
+    const fx = own ? house.fightMeX.value : (e as Ent).fgx;
+    // drawn the way the picture looks, as the walk's last step leaves it
+    const facing = own && e.moving ? this.facing : facingOfDir(e.dir);
+    const item = (fx?.item ?? (own ? this.heldNow() : 'hand')) as FightItemId;
+    const guard = (fx?.guardUntil ?? 0) > Date.now();
+    if (fx?.hat) drawHat(g, x, y);
+    if (fx?.shd) drawShield(g, x, y, facing);
+    if (guard) drawGuard(g, x, y, !!jolt && now - jolt.at < JOLT_MS);
+    else {
+      // what is held is drawn after everybody, so a swing is never hidden behind the one it hits
+      const held = own ? this.heldNow() : item;
+      const sw = this.swings.get(sid);
+      const full = pid ? A.lzFull(pid) : null;
+      this.heldDraws.push(() => drawHeld(g, held, facing, x, y, sw, now, stance, full));
+    }
+  }
+
+  private drawDizzy(g: CanvasRenderingContext2D, now: number) {
+    if (!this.dizzy.size || reducedMotion()) return;
+    const house = this.c.house;
+    const mine = house.sid.peek();
+    for (const [sid, until] of this.dizzy) {
+      if (until <= now) {
+        this.dizzy.delete(sid);
+        continue;
+      }
+      const e = sid === mine ? this.self : house.ents.get(sid);
+      if (e) drawStars(g, Math.round(e.x), Math.round(e.y - 33), now);
+    }
   }
 
   /** Is any part of the fight moving (a jolt, or stars over someone on the ground)? */
   private fightMoving(now: number): boolean {
     for (const j of this.jolts.values()) if (now - j.at < JOLT_MS) return true;
+    for (const w of this.swings.values())
+      if (now - w.at < (FIGHT_ITEMS[w.item].kind === 'far' ? SHOT_SHOWN_MS : 900)) return true;
+    if (now - this.pickAt < 800 || isGunItem(this.heldNow())) return true;
+    for (const h of this.hot.values()) if (Date.now() - h < BAR_HOT_MS) return true;
+    for (const [, u] of this.dizzy) if (u > now) return true;
+    for (const e of this.c.house.ents.values()) if (e.fight && e.fight.safeUntil > Date.now()) return true;
+    if (this.guarding(Date.now())) return true;
+    for (const e of this.c.house.ents.values()) if ((e.fgx?.guardUntil ?? 0) > Date.now()) return true;
     const t = Date.now();
     if ((this.c.house.fightMe.peek()?.downUntil ?? 0) > t) return true;
     for (const e of this.c.house.ents.values()) if ((e.fight?.downUntil ?? 0) > t) return true;
@@ -5751,7 +6005,8 @@ export class World {
       vx /= len;
       vy /= len;
       const run = this.keys.has('shift') || push > 0.92;
-      const sp = (run ? 122 : 74) * dt;
+      const fast = (this.c.house.fightMeX.peek()?.fastUntil ?? 0) > Date.now() ? FIGHT_BOOST_X : 1;
+      const sp = (run ? 122 : 74) * dt * (this.guarding() ? 0.5 : 1) * fast;
       const bx = me.x;
       const by = me.y;
       this.tryMove(vx * sp, 0);
@@ -6129,7 +6384,12 @@ export class World {
     // the HUD's strips in map px: the camera may go that far past the map, and follows us in what is left
     const k = dpr / S;
     const top = this.hud.top * k;
-    const bottom = this.hud.bottom * k;
+    // on a phone the slots, guard and hit buttons stack over the lower part of the map: the person stands higher up the screen
+    const fightPad =
+      this.c.house.fightMe.peek() && (innerWidth <= 900 || innerHeight <= 520) && !this.c.house.house.peek()?.fight?.off
+        ? 150
+        : 0;
+    const bottom = (this.hud.bottom + fightPad) * k;
     const left = this.hud.left * k;
     const right = this.hud.right * k;
     const tx = cameraAt(bd.x0, bd.x1, vw, left, right, free ? this.panCx - vw / 2 : centredOn(me.x, vw, left, right));
@@ -6347,6 +6607,7 @@ export class World {
           this.frameOf(it.dec.d, it.dec.x, it.y, now),
         );
         if (it.dec.d.id === 'legacy-stove') drawSteam(g, now, it.dec.x, it.y);
+        if (FIGHT_SHOP_DECOR.includes(it.dec.d.id)) drawStallTop(g, it.dec.x + (it.dec.w ?? 32) / 2, it.y);
         continue;
       }
       if (it.pid === 'dog') {
@@ -6384,16 +6645,52 @@ export class World {
         drawInHammock(g, A.sprite(it.pid!, 'down', 0, false), now);
         continue;
       }
-      const power = house.house.value?.fight?.off ? undefined : e === me ? house.fightMe.value : (e as Ent).fight;
+      const power = house.house.value?.fight?.off
+        ? undefined
+        : house.shownFight(e === me ? house.sid.peek() : (e as Ent).sid);
+      // the three safe seconds after getting up: the person blinks (not under reduced motion)
+      g.globalAlpha = power && power.safeUntil > Date.now() && !reducedMotion() && Math.floor(now / 140) % 2 ? 0.45 : 1;
       if (power && power.downUntil > Date.now()) {
         drawDown(g, A.sprite(it.pid!, 'down', 0, false), x, y, now);
         continue;
       }
       // the red flash is over before a pose or a seat matters: the plain sprite, washed red
       if (flashing(jolt, now)) {
-        const hurt = redden(A.spriteAnim(it.pid!, e.dir, e.moving, e.walk, e.sit, now, false), this.tinted);
-        g.drawImage(hurt, x - 9, y - (hurt.height - (e.sit ? 6 : 2)));
+        // the pack's own hurt frames (they flash red and white by themselves); the washed picture when the sheet is not in yet
+        const hf = jolt && !e.sit ? hurtFrame(e.dir, now - jolt.at, JOLT_MS) : null;
+        const hs = hf ? fightSprite(it.pid!, hf.row, hf.col) : null;
+        if (hs) g.drawImage(hs.c, x + hs.ox, y + hs.oy);
+        else {
+          const hurt = redden(A.spriteAnim(it.pid!, e.dir, e.moving, e.walk, e.sit, now, false), this.tinted);
+          g.drawImage(hurt, x - 9, y - (hurt.height - (e.sit ? 6 : 2)));
+        }
+        if (power) this.drawFightExtras(g, e, own, x, y, sid, jolt, now, !!hs, it.pid);
         continue;
+      }
+      // a fight move of the sheet (a swing, a gun held): drawn in place of the plain picture
+      if (power && !e.sit && !pn && A.lzReady(it.pid!)) {
+        const held = this.fightHeld(e, own, sid, now);
+        const ff = fightPoseFrame({
+          item: held,
+          dir: e.dir,
+          moving: e.moving,
+          now,
+          swing: this.swings.get(sid),
+          heldAt: this.heldAt.get(sid)?.at ?? 0,
+          pickAt: own ? this.pickAt : 0,
+        });
+        // the swim shorts (outfit 31) have no pictures in the phone row: they would vanish while drinking
+        const noDrink = ff?.row === 6 && A.lzKey(it.pid!).includes('Outfit_31');
+        const bimg = ff?.bottle && !noDrink ? itemImage('potion') : null;
+        const fs =
+          ff && !noDrink && (!ff.bottle || bimg)
+            ? fightSprite(it.pid!, ff.row, ff.col, ff.eff, ff.bottle && bimg ? { img: bimg, ...ff.bottle } : undefined)
+            : null;
+        if (fs) {
+          g.drawImage(fs.c, x + fs.ox, y + fs.oy);
+          this.drawFightExtras(g, e, own, x, y, sid, jolt, now, true, it.pid);
+          continue;
+        }
       }
       const bed = e.sit ? this.beds.find((b) => Math.abs(x - b.x) <= 2 && Math.abs(y - b.y) <= 2) : undefined;
       const soft = !bed && this.softSeatUnder(e);
@@ -6432,6 +6729,7 @@ export class World {
       // feet sit 2 rows above the bottom standing (6 when sitting); new-style sprites are taller on top
       const spr = A.spriteAnim(it.pid!, e.dir, e.moving, e.walk, e.sit, now, soft);
       g.drawImage(spr, x - 9, y - (spr.height - (e.sit ? 6 : 2)));
+      if (power && !e.sit) this.drawFightExtras(g, e, own, x, y, sid, jolt, now, false, it.pid);
     }
     // what people hold in a hand (test hook: who holds what)
     if (this.usable) {
@@ -6444,6 +6742,10 @@ export class World {
       }
       this.hook('holds', this.usable.drawHolds(g, holders));
     }
+    for (const draw of this.heldDraws) draw();
+    this.heldDraws.length = 0;
+    g.globalAlpha = 1;
+    this.drawDizzy(g, now);
     // the wall above a doorway goes back over anyone standing in it
     if (!this.level && this.doors.length)
       this.doorArt.drawOverlay(g, this.doors, this.plots, [me, ...house.ents.values()]);
@@ -6784,7 +7086,7 @@ export class World {
         label: this.c.label(),
         dnd: dndOn(),
         grp: grpOf(house.sid.value),
-        power: fights ? house.fightMe.value : null,
+        power: fights ? (house.shownFight(house.sid.value) ?? null) : null,
       });
     for (const e of house.ents.values()) {
       if (!this.visiblePeer(e.zone) || riding.has(e.sid)) continue;
@@ -6803,7 +7105,7 @@ export class World {
         label: e.label ?? '',
         dnd: dndActive(e.dnd, Date.now()) > 0,
         grp: grpOf(e.sid),
-        power: fights ? e.fight : null,
+        power: fights ? (house.shownFight(e.sid) ?? null) : null,
       });
     }
     this.drawCarTags(g, d, S, ox, oy);
@@ -6952,8 +7254,12 @@ export class World {
       if (p.power) {
         const now = Date.now();
         const hp = powerNow(p.power, now);
-        head = drawPower(g, hp, cx, head - 2 * d, d);
-        bars.push(`${p.you ? 'me' : p.key}:${hp},${p.power.downUntil > now ? 'down' : 'up'}`);
+        // up only while power is not full, someone is down or safe, or a blow was just given or taken
+        const hotAt = this.hot.get(p.you ? this.c.house.sid.peek() : Number(p.key)) ?? 0;
+        if (hp < FIGHT_HP || p.power.downUntil > now || p.power.safeUntil > now || now - hotAt < BAR_HOT_MS) {
+          head = drawPower(g, hp, cx, head - 2 * d, d);
+          bars.push(`${p.you ? 'me' : p.key}:${hp},${p.power.downUntil > now ? 'down' : 'up'}`);
+        }
       }
       {
         const badges: { text: string; bg: string; ink: string; edge?: string }[] = [];

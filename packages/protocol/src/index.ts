@@ -1,4 +1,5 @@
 import type { FightView, HouseFight } from './fight';
+import { FIGHT_ITEM_IDS, type FightBag } from './fight-items';
 import { GhActionSchema, type GhChatCard, type GhMeet, type GhState } from './gh-chat';
 import { LvActionSchema, type LvAway, type LvCard, type LvNotice, type LvState } from './leave';
 import { SocialActionSchema, type SocialView } from './social';
@@ -18,6 +19,7 @@ export * from './activity';
 export * from './chat-notify';
 export * from './dnd';
 export * from './fight';
+export * from './fight-items';
 export * from './office';
 
 import { type BotStyle, BotStyleSchema, type RulesShape, type ThrowItem, ThrowItemSchema } from '@tangwong/game-sdk';
@@ -1012,6 +1014,24 @@ export const SpaceClientSchema = v.variant('t', [
    */
   v.strictObject({ v: V, t: v.literal('fight.set'), on: v.boolean() }),
   v.strictObject({ v: V, t: v.literal('fight.hit') }),
+  /**
+   * Fight mode, part 2. All the house needs to hear: which slot I hold (0 is bare hands), what I buy and where (`key`
+   * makes a repeat of the same buy free), which owned item I put back in a slot, and when I start or stop guarding.
+   */
+  v.strictObject({
+    v: V,
+    t: v.literal('fight.slot'),
+    i: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(2)),
+  }),
+  v.strictObject({
+    v: V,
+    t: v.literal('fight.buy'),
+    item: v.picklist(FIGHT_ITEM_IDS),
+    at: v.picklist(['stall', 'quick']),
+    key: v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{8,64}$/)),
+  }),
+  v.strictObject({ v: V, t: v.literal('fight.equip'), item: v.picklist(FIGHT_ITEM_IDS) }),
+  v.strictObject({ v: V, t: v.literal('fight.block'), on: v.boolean() }),
   /** The quiet answer to a poke: `ack` means "got it" (รับทราบ); without it "เดี๋ยวก่อน" (not now, older screens). Only passed on if that person poked me lately. */
   v.object({ v: V, t: v.literal('poke.reply'), to: sid, ack: v.optional(v.boolean()) }),
   /** One-to-one talk: ask someone, answer yes or no, or hang up. The house only passes it on. */
@@ -1847,7 +1867,11 @@ export type SpaceServerMsg =
   /** `sid` turned fight mode on (with their power) or off (`fighter` left out). Sent to everyone, also to `sid`. */
   | { v: 1; t: 'fight.peer'; sid: number; fighter?: FightView }
   /** A hit of `from` landed on `to`, who now has this power. */
-  | { v: 1; t: 'fight.hit'; from: number; to: number; fighter: FightView }
+  | { v: 1; t: 'fight.hit'; from: number; to: number; fighter: FightView; item?: string; dmg?: number }
+  /** `from` used `item` (also when it missed): the others draw the swing or the flight. */
+  | { v: 1; t: 'fight.swing'; from: number; item: string }
+  /** My own bag (only to me): after every change, and when I join. `chips` is what is left after a buy. */
+  | { v: 1; t: 'fight.bag'; bag: FightBag; chips?: number; error?: string }
   | { v: 1; t: 'knock'; from: number }
   | { v: 1; t: 'poke'; from: number }
   | { v: 1; t: 'poke.reply'; from: number; ack?: boolean }

@@ -18,7 +18,7 @@ export const FIGHT_REGEN_AFTER_MS = 8000;
 /** ...and then by this much each second. */
 export const FIGHT_REGEN_PER_SEC = 5;
 /** Bare hands about twice a second. Holding the button down gains nothing. */
-export const FIGHT_HAND = { dmg: 5, range: 50, halfArc: Math.PI * (50 / 180), push: 80, gapMs: 500 } as const;
+export const FIGHT_HAND = { dmg: 5, range: 22, halfArc: Math.PI * (50 / 180), push: 80, gapMs: 500 } as const;
 
 /** Eight directions, clockwise from "right" (screen y grows downwards). */
 export const FACINGS = 8;
@@ -154,6 +154,14 @@ export interface FightView {
   hurt: number;
   down: number;
   safe: number;
+  /** What they hold (an item id; left out for bare hands), how long they still guard and how long until they may guard again. */
+  item?: string;
+  guard?: number;
+  rest?: number;
+  /** A helmet and a shield worn (1), and how long the running shoes still last (ms). */
+  hat?: 1;
+  shd?: 1;
+  fast?: number;
 }
 
 export function fightView(s: FightState, now: number): FightView {

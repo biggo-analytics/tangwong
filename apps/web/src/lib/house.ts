@@ -9,6 +9,7 @@ import {
   CLOSE_BUSY,
   CLOSE_DISPLACED,
   CO_OWNER_ROLE_ID,
+  cleanBag,
   type Decor,
   type Desk,
   type DeskNote,
@@ -26,9 +27,11 @@ import {
   encodeMove,
   encodePen,
   encodeThrow,
+  type FightBag,
   type FightState,
   type FightView,
   fightFromView,
+  freshBag,
   type GhMeet,
   type GhState,
   HIST_PAGE,
@@ -39,6 +42,7 @@ import {
   initialLife,
   initialOffice,
   initialSocial,
+  isFightItem,
   isMeetRoomZone,
   type Layout,
   type LoanNotice,
@@ -82,6 +86,7 @@ import {
   type SpaceServerMsg,
   STALE_MS,
   type Stroke,
+  settleFight,
   type TableSummary,
   type ThreadItem,
   type ThreadSummary,
@@ -152,7 +157,31 @@ export interface Ent extends PeerInfo {
   emote?: { e: Emote; until: number };
   /** Their power while they have fight mode on, on this device's clock. */
   fight?: FightState;
+  /** What they hold, and until when they guard and rest from guarding, on this device's clock. */
+  fgx?: FightExtra;
 }
+
+/** The parts of a fight view that are not power: the item in hand and the guard. */
+export interface FightExtra {
+  item?: string;
+  guardUntil: number;
+  restUntil: number;
+  /** A helmet and a shield worn, and when the running shoes run out. */
+  hat?: boolean;
+  shd?: boolean;
+  fastUntil?: number;
+}
+export const fightExtraOf = (v: FightView | undefined, now: number): FightExtra | undefined =>
+  v
+    ? {
+        ...(isFightItem(v.item) ? { item: v.item } : {}),
+        guardUntil: v.guard ? now + v.guard : 0,
+        restUntil: v.rest ? now + v.rest : 0,
+        ...(v.hat ? { hat: true } : {}),
+        ...(v.shd ? { shd: true } : {}),
+        ...(v.fast ? { fastUntil: now + v.fast } : {}),
+      }
+    : undefined;
 
 export type { Notice };
 
@@ -281,6 +310,8 @@ const ALL_PERMS: ReadonlySet<Perm> = new Set(PERMS);
  */
 /** A meeting room nobody has acted in yet. */
 const FRESH_MEET: MeetView = meetView(meetInitial(), Date.now());
+
+const powerOf = (s: FightState, now: number): number => settleFight(s, now).hp;
 
 export class HouseSession {
   readonly social = signal(viewSocial(initialSocial(), '', Date.now()));
@@ -658,7 +689,17 @@ export class HouseSession {
   /** My power while my fight mode is on (null while it is off), on this device's clock. */
   readonly fightMe = signal<FightState | null>(null);
   /** A hit landed, on me or on someone I can see. */
-  onFightHit?: (from: number, to: number) => void;
+  onFightHit?: (from: number, to: number, item?: string, dmg?: number) => void;
+  /** ms from now until a shot that hit is felt (the thing has to fly there); 0 = at once. */
+  fightHitDelay?: (from: number, to: number, item?: string) => number;
+  /** Someone used a thing (also when it missed): draw the swing or the flight. */
+  onFightSwing?: (from: number, item: string) => void;
+  /** My bag (slots and uses left), my chips after the last buy, and why the last buy was refused. */
+  readonly fightBag = signal<FightBag>(freshBag());
+  readonly fightChips = signal<number | null>(null);
+  readonly fightBuyError = signal<string | null>(null);
+  /** What I hold and how I guard, from my own view. */
+  readonly fightMeX = signal<FightExtra | undefined>(undefined);
   /** Views of a shared screen listen here for other people's pen strokes. */
   readonly penSubs = new Set<(e: PenEvent) => void>();
   /** The lines that stay, per sharer: kept here so that switching views does not lose them. */
@@ -1290,15 +1331,57 @@ export class HouseSession {
 
   private addEnt(p: PeerInfo) {
     const fight = p.fighter && fightFromView(p.fighter, Date.now());
-    this.ents.set(p.sid, { ...p, tx: p.x, ty: p.y, walk: 0, moving: false, fight });
+    this.ents.set(p.sid, {
+      ...p,
+      tx: p.x,
+      ty: p.y,
+      walk: 0,
+      moving: false,
+      fight,
+      fgx: fightExtraOf(p.fighter, Date.now()),
+    });
+  }
+
+  /**
+   * A blow that was thrown or shot is already in the state (the latest the house said, never overwritten), but the loss
+   * of power is only shown when the thing arrives: until then the bar keeps the state from before the blow.
+   */
+  private readonly hurtHold = new Map<number, { until: number; state: FightState }>();
+
+  /** The state of power to draw for `sid` at `now` (Date.now): the latest, but a blow still in the air is not shown yet. */
+  shownFight(sid: number, now = Date.now()): FightState | undefined {
+    const cur = sid === this.sid.peek() ? (this.fightMe.peek() ?? undefined) : this.ents.get(sid)?.fight;
+    const hold = this.hurtHold.get(sid);
+    if (!hold) return cur;
+    if (hold.until <= now) {
+      this.hurtHold.delete(sid);
+      return cur;
+    }
+    // only a loss is held back; a heal or a newer value that is not lower shows at once
+    return cur && powerOf(cur, now) >= powerOf(hold.state, now) ? cur : hold.state;
+  }
+
+  private holdHurt(sid: number, prev: FightState | undefined, ms: number) {
+    if (!prev || ms <= 0) return;
+    const now = Date.now();
+    const old = this.hurtHold.get(sid);
+    // a second blow while the first is still in the air keeps the oldest state to show, and the later arrival
+    const state = old && old.until > now ? old.state : prev;
+    this.hurtHold.set(sid, { until: Math.max(now + ms, old?.until ?? 0), state });
   }
 
   private setFight(sid: number, view: FightView | undefined) {
     const state = view ? fightFromView(view, Date.now()) : undefined;
-    if (sid === this.sid.peek()) this.fightMe.value = state ?? null;
-    else {
+    const extra = fightExtraOf(view, Date.now());
+    if (sid === this.sid.peek()) {
+      this.fightMe.value = state ?? null;
+      this.fightMeX.value = extra;
+    } else {
       const e = this.ents.get(sid);
-      if (e) e.fight = state;
+      if (e) {
+        e.fight = state;
+        e.fgx = extra;
+      }
     }
   }
 
@@ -1373,6 +1456,7 @@ export class HouseSession {
           this.penKept.clear();
           for (const p of m.peers) this.addEnt(p);
           this.fightMe.value = m.fighter ? fightFromView(m.fighter, Date.now()) : null;
+          this.fightMeX.value = fightExtraOf(m.fighter, Date.now());
           this.speechEnabled.value = !!m.speech;
           this.sid.value = m.sid;
           voiceLog('ws-ok', m.sid, prevSid);
@@ -1810,12 +1894,28 @@ export class HouseSession {
       case 'fight.peer':
         this.setFight(m.sid, m.fighter);
         return;
+      case 'fight.swing':
+        this.onFightSwing?.(m.from, m.item);
+        return;
+      case 'fight.bag':
+        this.fightBag.value = cleanBag(m.bag);
+        if (m.chips !== undefined) this.fightChips.value = m.chips;
+        this.fightBuyError.value = m.error ?? null;
+        return;
       case 'fight.hit': {
+        // the state is the house's latest word and is taken at once, in order; only its picture waits for the arrival
+        const wait = this.fightHitDelay?.(m.from, m.to, m.item) ?? 0;
+        this.holdHurt(m.to, this.shownFight(m.to), wait);
         this.setFight(m.to, m.fighter);
-        this.onFightHit?.(m.from, m.to);
-        // only the fall is worth words, and only to the two it is between
-        if (m.fighter.down && m.to === this.sid.peek()) toast(`${this.ents.get(m.from)?.name ?? 'มีคน'}ทำคุณล้ม`);
-        else if (m.fighter.down && m.from === this.sid.peek()) toast(`คุณทำ${this.ents.get(m.to)?.name ?? 'เพื่อน'}ล้ม`);
+        const felt = () => {
+          this.onFightHit?.(m.from, m.to, m.item, m.dmg);
+          // only the fall is worth words, and only to the two it is between
+          if (m.fighter.down && m.to === this.sid.peek()) toast(`${this.ents.get(m.from)?.name ?? 'มีคน'}ทำคุณล้ม`);
+          else if (m.fighter.down && m.from === this.sid.peek()) toast(`คุณทำ${this.ents.get(m.to)?.name ?? 'เพื่อน'}ล้ม`);
+        };
+        // a thing that was thrown or shot only hurts when it gets there, the same moment for everybody
+        if (wait > 0) setTimeout(felt, wait);
+        else felt();
         return;
       }
       case 'talk':
