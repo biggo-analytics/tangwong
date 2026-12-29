@@ -18,7 +18,7 @@ const SEND_MAX = 6 * 1024 * 1024;
 const FILE_MAX = 80 * 1024 * 1024;
 const thai = (x: number) => x.toLocaleString('th-TH');
 const WHY: Record<string, string> = {
-  tk_boards_full: `คุณสร้างบอร์ดครบ ${TK_MAX_BOARDS_PER_PERSON} บอร์ด หรือบ้านนี้มีครบ ${TK_MAX_BOARDS} บอร์ดแล้ว ปิดบอร์ดที่ไม่ใช้ก่อน`,
+  tk_boards_full: `คุณสร้างบอร์ดครบ ${TK_MAX_BOARDS_PER_PERSON} บอร์ด หรือบ้านนี้มีครบ ${TK_MAX_BOARDS} บอร์ดแล้ว ปิดหรือลบบอร์ดที่ไม่ใช้ก่อน`,
   tk_limit: 'การ์ดในบ้านนี้เต็มแล้ว ลบบอร์ดเก่าหรือการ์ดในคลังก่อน',
   board_too_large: 'บอร์ดนี้ใหญ่เกินไป ลองไม่เอาความคิดเห็นหรือของในคลังมา',
   bad_board: 'มีบางอย่างในไฟล์นี้ที่ตั้งวงรับไม่ได้',
@@ -48,6 +48,21 @@ export function InOut({ b }: { b: Board | undefined }) {
     if (got) setPlan(got);
     else setError(`อ่าน “${file.name}” ไม่ได้ ใช้ไฟล์ JSON ที่ส่งออกจาก Trello หรือตั้งวง หรือไฟล์ CSV`);
   };
+  // a file may land anywhere while this window is open: the browser would show it in the place of the page
+  useEffect(() => {
+    const drag = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes('Files') || (e.type === 'dragleave' && e.relatedTarget)) return;
+      e.preventDefault();
+      if (plan) return;
+      setOver(e.type === 'dragover');
+      if (e.type === 'drop') open(e.dataTransfer.files[0]);
+    };
+    const kinds = ['dragover', 'dragleave', 'drop'] as const;
+    for (const k of kinds) addEventListener(k, drag);
+    return () => {
+      for (const k of kinds) removeEventListener(k, drag);
+    };
+  });
   if (plan) return <Preview plan={plan} onBack={() => setPlan(null)} />;
   const way = (icon: string, title: string, about: string, go: ComponentChildren) => (
     <li>
@@ -90,19 +105,7 @@ export function InOut({ b }: { b: Board | undefined }) {
         </Part>
       )}
       <Part title={b ? 'นำเข้าเป็นบอร์ดใหม่' : 'เลือกไฟล์'}>
-        <label
-          class={`tkt-drop${over ? ' over' : ''}`}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setOver(true);
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setOver(false);
-            open(e.dataTransfer?.files[0]);
-          }}
-        >
+        <label class={`tkt-drop${over ? ' over' : ''}`}>
           <input
             type="file"
             class="sr-only"
@@ -114,7 +117,15 @@ export function InOut({ b }: { b: Board | undefined }) {
             }}
           />
           <Icon name="folder" />
-          <b>{busy ? 'กำลังอ่านไฟล์…' : 'เลือกไฟล์ หรือลากมาวางที่นี่'}</b>
+          <b>
+            {busy ? (
+              'กำลังอ่านไฟล์…'
+            ) : (
+              <>
+                เลือกไฟล์<span> หรือลากมาวางที่นี่</span>
+              </>
+            )}
+          </b>
           <small>JSON จาก Trello หรือตั้งวง หรือตาราง CSV</small>
         </label>
         {error && (
