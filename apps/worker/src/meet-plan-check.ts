@@ -479,28 +479,43 @@ export function known(f: Found, cards: PlanCard[]): Found | null {
 const PERSON: MeetWhy[] = ['nobody', 'who', 'member', 'open'];
 const about = (f: Found, part: 'who' | 'due' | 'all') =>
   f.why.filter((w) => w !== 'finished' && part === (PERSON.includes(w) ? 'who' : w === 'due' ? 'due' : 'all'));
+const firm = (f: Found) => !about(f, 'all').length;
 
 /**
- * What a person has to look at when `from` adds to the card of `to`, which then has this day and these people. A day and
- * a person are as certain as the line that brings them: what is certain by itself takes nothing along that nobody was
- * sure of, or that was said by somebody who may not write on the board.
+ * What a person has to look at when `from` adds to the card of `to`, which then has this day and these people. The day
+ * and each person are as certain as the better of the lines that say them: a card that is certain takes nothing along
+ * that nobody was sure of, or that was said by somebody who may not write on the board.
  */
 function doubts(to: Found, from: Found, day: string | undefined, who: string[]): MeetWhy[] {
-  const out = about(to, 'all');
-  if (out.length || (day && day !== to.due) || who.some((u) => !to.who.includes(u))) out.push(...about(from, 'all'));
+  const lines = [to, from];
+  const out = new Set(about(to, 'all'));
+  const add = (more: MeetWhy[]) => {
+    for (const w of more) out.add(w);
+  };
+  // the same new card, and neither of the two is sure of it
+  if (out.size && from.op === 'new') add(about(from, 'all'));
+  if (from.why.includes('conflict')) add(['conflict']);
+  const part = (kind: 'who' | 'due', said: Found[]) => {
+    if (!said.some((x) => firm(x) && !about(x, kind).length))
+      for (const x of said) add([...about(x, 'all'), ...about(x, kind)]);
+  };
+  if (day)
+    part(
+      'due',
+      lines.filter((x) => x.due === day),
+    );
   // no day at all: one that was said and could not be read still has to be put in
-  const vague = (x: Found) => about(x, 'due').length > 0;
-  if (day ? [to, from].every((x) => x.due !== day || vague(x)) : vague(to) || vague(from)) out.push('due');
-  if (!who.length) out.push(...about(to, 'who'), ...about(from, 'who'));
-  for (const u of who) {
-    const by = [to, from].filter((x) => x.who.includes(u)).map((x) => about(x, 'who'));
-    if (by.every((x) => x.length)) out.push(...by.flat());
-  }
-  return [...new Set(out)];
+  else for (const x of lines) add(about(x, 'due'));
+  for (const u of who)
+    part(
+      'who',
+      lines.filter((x) => x.who.includes(u)),
+    );
+  if (!who.length) for (const x of lines) add(about(x, 'who'));
+  return [...out];
 }
 /** Words nobody was sure of stay off a card that is certain. They are still among what was heard. */
-const words = (to: Found, from: Found) =>
-  about(from, 'all').length && !to.why.length ? to.text : join(to.text, from.text);
+const words = (to: Found, from: Found) => (firm(to) && !firm(from) ? to.text : join(to.text, from.text));
 
 /** One more thing about a card, put together with what the plan already has. */
 export function gather(list: Found[], f: Found): void {
@@ -559,9 +574,10 @@ export function gather(list: Found[], f: Found): void {
     return;
   }
   // Said twice, a card is as certain as the better of the two, which also names it.
-  const [to, from] = about(twin, 'all').length && !about(f, 'all').length ? [f, twin] : [twin, f];
+  const [to, from] = !firm(twin) && firm(f) ? [f, twin] : [twin, f];
   const who = both(to.who, from.who);
-  const stage = later.stage === 'done' || later === to || to.why.length ? (later.stage ?? to.stage) : to.stage;
+  const kept = later === from && firm(to) && !firm(from) && from.stage !== 'done';
+  const stage = (kept ? undefined : later.stage) ?? to.stage;
   list[i] = {
     ...to,
     text: words(to, from),

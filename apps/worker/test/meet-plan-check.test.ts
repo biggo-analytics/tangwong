@@ -373,6 +373,9 @@ describe('putting lines together', () => {
     }
     // two that are both in doubt do not settle each other
     expect(together({ why: ['unsure'] }, { why: ['other'] }).why).toEqual(['unsure', 'other']);
+    expect(together({ due: day, why: ['due'] }, { due: day, why: ['other'] }).why).toEqual(['due', 'other']);
+    expect(together({ why: ['open'] }, { why: ['other'] }).why).toEqual(['open', 'other']);
+    expect(together({}, { op: 'cancel', card: -1, who: [], why: ['cancel'] }, {}).why).toEqual(['conflict']);
     // … but what one of them leaves open, the other one can say
     expect(together({ who: [], why: ['nobody'] }, {})).toMatchObject({ who: ['a'], uid: 'a', why: [] });
     expect(together({ why: ['open'] }, {}).why).toEqual([]);
