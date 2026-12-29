@@ -141,7 +141,8 @@ const nameless = (s: string, names: string[]) =>
 /** A title as a card has it: no person in front, no polite word at the end. */
 function tidyTitle(title: string, names: string[]): string {
   const t = nameless(title.replace(/^[-•*\s]+/, '').trim(), names).replace(/^(?:ช่วย|รบกวน|เดี๋ยว|จะ|ต้อง)(?=\S{4})/u, '');
-  return t.replace(/(?:ให้หน่อย|หน่อย|ด้วย|นะครับ|นะคะ|ครับ|ค่ะ|คะ|นะ)+$/u, '').trim() || title;
+  // each ending once: with "นะคะ" beside "นะ" and "คะ" a model that repeats itself would keep this busy for a minute
+  return t.replace(/(?:(?:ให้)?หน่อย|ด้วย|ครับ|ค่ะ|คะ|นะ)+$/u, '').trim() || title;
 }
 
 /**

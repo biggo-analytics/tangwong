@@ -156,6 +156,16 @@ describe('one proposal against its words', () => {
     expect(one(words, { ...p, text: 'แก้หน้าเข้าสู่ระบบไปครึ่งหนึ่ง', verdict: 'no' })!.why).toEqual(['unsure']);
   });
 
+  it('takes polite endings off a title, and does not stop at an assistant that repeats itself', () => {
+    const words = say(['a', 'แพรวสั่งหมึกพิมพ์ให้หน่อยนะคะ'], ['b', 'ได้ค่ะ']);
+    const titled = (title: string) =>
+      one(words, { op: 'new', card: 0, title, text: 'สั่งหมึกพิมพ์', stage: 'todo', name: 'แพรว', who: [2] })!.title;
+    for (const end of ['นะคะ', 'ให้หน่อยนะครับ', 'ด้วยค่ะ', 'นะคะ'.repeat(26)])
+      expect(titled(`สั่งหมึกพิมพ์${end}`), end).toBe('สั่งหมึกพิมพ์');
+    // every way to split these endings was tried when something else came last: about a minute for this one
+    expect(titled(`สั่งหมึกพิมพ์${'นะคะ'.repeat(26)}น`)).toContain('สั่งหมึกพิมพ์');
+  });
+
   it('gives work to the person who was called or who promised', () => {
     const task = { op: 'new', card: 0, title: 'สั่งหมึกพิมพ์', text: 'สั่งหมึกพิมพ์', stage: 'todo' } as const;
     const told = say(['a', 'แพรวสั่งหมึกพิมพ์ให้หน่อยภายในพรุ่งนี้นะ'], ['b', 'ได้ค่ะ']);
