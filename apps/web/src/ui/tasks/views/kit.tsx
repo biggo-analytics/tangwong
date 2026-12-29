@@ -1,0 +1,317 @@
+import { signal } from '@preact/signals';
+import { dayOf, daysBetween, plusDays } from '@tangwong/protocol/task-logic';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { Icon } from '../../common';
+import {
+  type Board,
+  type Card,
+  canEdit,
+  colName,
+  dueState,
+  type Filter,
+  fmt,
+  isMine,
+  labelOf,
+  ME,
+  nameOf,
+  sprintNow,
+  tk,
+  visible,
+} from '../data';
+import { Av, Menu, MenuItem, say, ui } from '../parts';
+import { type Grip, monday, shifted, spanOf } from './dates';
+
+export type ViewProps = { b: Board; cards: Card[]; narrow: boolean };
+export const today = () => dayOf(Date.now());
+
+/** How I like to look at the views, kept on this device. */
+type Look = {
+  cal: 'month' | 'week';
+  tint: 'col' | 'label';
+  tray: boolean;
+  zoom: 'week' | 'month' | 'quarter';
+  by: 'col' | 'who' | 'label';
+  unit: 'pts' | 'cards';
+};
+const LOOK: Look = { cal: 'month', tint: 'col', tray: true, zoom: 'month', by: 'col', unit: 'pts' };
+const readLook = (): Look => {
+  try {
+    const was = JSON.parse(localStorage.getItem('tk-look') ?? '{}') as Partial<Look>;
+    const ok = (k: keyof Look, all: unknown[]) => (all.includes(was[k]) ? { [k]: was[k] } : {});
+    return {
+      ...LOOK,
+      ...ok('cal', ['month', 'week']),
+      ...ok('tint', ['col', 'label']),
+      ...ok('tray', [true, false]),
+      ...ok('zoom', ['week', 'month', 'quarter']),
+      ...ok('by', ['col', 'who', 'label']),
+      ...ok('unit', ['pts', 'cards']),
+    };
+  } catch {
+    return LOOK;
+  }
+};
+export const look = signal<Look>(readLook());
+export const setLook = (v: Partial<Look>) => {
+  look.value = { ...look.value, ...v };
+  try {
+    localStorage.setItem('tk-look', JSON.stringify(look.value));
+  } catch {
+    // storage may be off: the choice lasts until the page closes
+  }
+};
+
+/** The cards that pass the filter, as the board's columns count them ("only me" means that I am on the card). */
+export function passing(b: Board, f: Filter): Card[] {
+  const sprint = sprintNow(b)?.id;
+  const onlyMe = f.who.length === 1 && f.who[0] === ME;
+  const cols = new Set(b.cols.map((c) => c.id));
+  return b.cards.filter((k) => cols.has(k.col) && visible(k, f, sprint) && (!onlyMe || isMine(k)));
+}
+
+const KIND_COLOR = {
+  '': '#5b6472',
+  backlog: '#5b6472',
+  todo: '#3a8fd8',
+  doing: '#e9a23b',
+  review: '#9a62d6',
+  done: '#2c9d6a',
+};
+export const colColor = (b: Board, id: string) => {
+  const c = b.cols.find((x) => x.id === id);
+  return c?.color || KIND_COLOR[c?.kind ?? ''];
+};
+/** The colour of a card in the views: its column's, or its first label's when the views are coloured by label. */
+export const tint = (b: Board, k: Card) =>
+  look.value.tint === 'col' ? colColor(b, k.col) : (labelOf(b, k.lbs[0] ?? '')?.color ?? KIND_COLOR['']);
+export const tinted = (color: string) => ({ '--c': color });
+
+/** Said to people who do not see the bars move. */
+export const spoken = signal('');
+
+type Dates = { start: string; due: string };
+/**
+ * A bar that was just moved stays where it was put until the server's answer is here. It is only the last position on
+ * the screen: the card itself changes when the server says so, and a refused move goes back.
+ */
+export const held = signal<Record<string, Dates>>({});
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const same = (a: Dates, b: Dates) => a.start === b.start && a.due === b.due;
+const letGo = (id: string) => {
+  clearTimeout(timers.get(id));
+  timers.delete(id);
+  const { [id]: _, ...rest } = held.value;
+  held.value = rest;
+};
+export const datesOf = (k: Card): Dates => held.value[k.id] ?? { start: k.start, due: k.due };
+/** Give a card other dates. Keys pressed quickly one after the other go out as one change (`wait`). */
+export function setDates(k: Card, to: Dates, wait = 0) {
+  clearTimeout(timers.get(k.id));
+  if (same(to, k)) return letGo(k.id);
+  held.value = { ...held.value, [k.id]: to };
+  spoken.value = `${k.title}: ${datesText(to)}`;
+  const send = () => {
+    tk().editCard(Number(k.id), {
+      ...(to.start === k.start ? {} : { start: to.start }),
+      ...(to.due === k.due ? {} : { due: to.due }),
+    });
+    timers.set(
+      k.id,
+      setTimeout(() => letGo(k.id), 2500),
+    );
+  };
+  if (wait) timers.set(k.id, setTimeout(send, wait));
+  else send();
+}
+/** The answer is here: what was held is let go, so the next change by anybody shows. */
+export function useHeld(cards: Card[]) {
+  useLayoutEffect(() => {
+    for (const k of cards) {
+      const h = held.peek()[k.id];
+      if (h && same(h, k)) letGo(k.id);
+    }
+  }, [cards]);
+}
+/** The arrow keys on a bar: a day at a time, with Shift only its end. Returns whether the key was one of them. */
+export function arrowMoves(e: KeyboardEvent, k: Card, up = 0): boolean {
+  if (e.altKey || e.ctrlKey || e.metaKey) return false;
+  const n = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -up, ArrowDown: up }[e.key];
+  if (!n) return false;
+  e.preventDefault();
+  const grip: Grip = e.shiftKey ? 'end' : 'move';
+  setDates(k, shifted(datesOf(k), grip, n), 420);
+  return true;
+}
+
+/** "5 ม.ค.", "5 – 8 ม.ค." or "30 ม.ค. – 2 ก.พ.". */
+export function datesText(k: Dates): string {
+  const s = spanOf(k);
+  if (!s) return 'ไม่มีวันที่';
+  if (s.from === s.to) return fmt(s.to);
+  return s.from.slice(0, 7) === s.to.slice(0, 7)
+    ? `${Number(s.from.slice(8))} – ${fmt(s.to)}`
+    : `${fmt(s.from)} – ${fmt(s.to)}`;
+}
+/** Everything about a card in one line, for its button's name. */
+export function cardLabel(b: Board, k: Card, d: Dates = k): string {
+  const state = dueState({ ...k, due: d.due });
+  return [
+    k.title,
+    spanOf(d) && `${datesText(d)}${k.dueTime ? ` ${k.dueTime}` : ''}`,
+    colName(b, k.col),
+    k.who.map(nameOf).join(' '),
+    k.done ? 'เสร็จแล้ว' : state === 'late' ? 'เลยกำหนด' : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+export const openCard = (k: Card) => {
+  ui.open.value = k.id;
+};
+
+export function Seg<T extends string>(p: {
+  label: string;
+  value: T;
+  options: readonly (readonly [T, string])[];
+  onPick: (v: T) => void;
+}) {
+  return (
+    <fieldset class="tk-seg tkv-seg" aria-label={p.label}>
+      {p.options.map(([v, t]) => (
+        <button key={v} type="button" aria-pressed={p.value === v} onClick={() => p.onPick(v)}>
+          {t}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+export const TintSeg = () => (
+  <Seg
+    label="สีของการ์ด"
+    value={look.value.tint}
+    options={[
+      ['col', 'สีคอลัมน์'],
+      ['label', 'สีป้าย'],
+    ]}
+    onPick={(v) => setLook({ tint: v })}
+  />
+);
+
+/** A card as one row: in the list of a day, among the cards without a date, and in the list of late cards. */
+export function Row(p: {
+  b: Board;
+  k: Card;
+  /** The words under the title; its column when left out. */
+  sub?: ComponentChildren;
+  tail?: ComponentChildren;
+  onGrab?: ((e: PointerEvent, k: Card) => void) | undefined;
+}) {
+  const { b, k } = p;
+  return (
+    <div class={`tkv-row${k.done ? ' done' : ''}`} style={tinted(tint(b, k))}>
+      <button
+        type="button"
+        class="tkv-rowb"
+        data-k={k.id}
+        aria-label={cardLabel(b, k)}
+        onClick={() => openCard(k)}
+        onPointerDown={p.onGrab && ((e) => p.onGrab?.(e, k))}
+      >
+        <span class="tkv-rowt">
+          {k.done && <Icon name="check" />}
+          {k.title}
+        </span>
+        <span class="tkv-rows">{p.sub ?? colName(b, k.col)}</span>
+      </button>
+      {k.pts !== undefined && <span class="tkv-pts">{k.pts}</span>}
+      {k.who.slice(0, 2).map((u) => (
+        <Av key={u} name={u} size="sm" />
+      ))}
+      {p.tail}
+    </div>
+  );
+}
+
+/** Gives a card without a date one: the days people pick most, instead of dragging it to a day. */
+export function GiveDates({ b, k, day, right }: { b: Board; k: Card; day?: string | undefined; right?: boolean }) {
+  const now = today();
+  const friday = plusDays(monday(now), 4);
+  const sprint = b.agile ? sprintNow(b) : undefined;
+  const picks: [string, string][] = [
+    ...(day && day !== now ? [[fmt(day), day] as [string, string]] : []),
+    ['วันนี้', now],
+    ['พรุ่งนี้', plusDays(now, 1)],
+    ...(daysBetween(now, friday) > 1 ? [['ศุกร์นี้', friday] as [string, string]] : []),
+    ['อีก 1 สัปดาห์', plusDays(now, 7)],
+    ...(sprint && sprint.end > now ? [[`วันจบ ${sprint.name}`, sprint.end] as [string, string]] : []),
+  ];
+  return (
+    <Menu
+      label={<Icon name="calendar" />}
+      title={`ใส่วันที่ให้ ${k.title}`}
+      class="tk-ib"
+      {...(right ? { right: true } : {})}
+    >
+      {(close) =>
+        picks.map(([name, d]) => (
+          <MenuItem
+            key={name}
+            tail={<small>{fmt(d)}</small>}
+            onPick={() => {
+              close();
+              setDates(k, { start: k.start, due: d });
+              say(`ให้ “${k.title}” ครบกำหนด ${fmt(d)}`);
+            }}
+          >
+            {name}
+          </MenuItem>
+        ))
+      }
+    </Menu>
+  );
+}
+export const mayEdit = canEdit;
+
+/** The size of an element, kept up to date. */
+export function useSize<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [size, set] = useState({ w: 0, h: 0 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const read = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      set((s) => (s.w === w && s.h === h ? s : { w, h }));
+    };
+    read();
+    const see = new ResizeObserver(read);
+    see.observe(el);
+    return () => see.disconnect();
+  }, []);
+  return [ref, size] as const;
+}
+
+/** The little card under the pointer while one is dragged. It is moved past Preact: a drag draws many times a second. */
+export function useGhost() {
+  const el = useRef<HTMLDivElement | null>(null);
+  useEffect(() => () => el.current?.remove(), []);
+  return {
+    show(text: string, color: string) {
+      const g = document.createElement('div');
+      g.className = 'tkv-ghost';
+      g.textContent = text;
+      g.style.setProperty('--c', color);
+      document.body.append(g);
+      el.current = g;
+    },
+    move(x: number, y: number) {
+      if (el.current) el.current.style.translate = `${Math.round(x + 10)}px ${Math.round(y + 12)}px`;
+    },
+    hide() {
+      el.current?.remove();
+      el.current = null;
+    },
+  };
+}

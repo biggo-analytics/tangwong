@@ -1,15 +1,40 @@
 import type { TkSprint } from '@tangwong/protocol';
-import type { Board, Filter } from './data';
+import '../../styles/task-views.css';
+import { type Board, canEdit, type Filter, useRev } from './data';
+import { Calendar } from './views/Calendar';
+import { Dashboard } from './views/Dashboard';
+import { passing, spoken } from './views/kit';
+import { SprintWindow } from './views/Sprint';
+import { Timeline } from './views/Timeline';
 
 /* The other ways to look at a board (calendar, timeline, numbers) and the windows of a sprint, loaded when first used. */
 
 export function TaskViews({ b, f, narrow }: { b: Board; f: Filter; narrow: boolean }) {
-  void [f, narrow];
-  return <p class="tk-empty">{b.name}</p>;
+  useRev();
+  const p = { b, cards: passing(b, f), narrow };
+  return (
+    <>
+      {b.view === 'calendar' ? (
+        <Calendar {...p} />
+      ) : b.view === 'timeline' ? (
+        <Timeline {...p} />
+      ) : (
+        <Dashboard {...p} f={f} />
+      )}
+      {canEdit(b) && b.view !== 'dash' && (
+        <p id="tkv-keys" class="tkv-sr">
+          กดลูกศรซ้ายขวาเพื่อเลื่อนวัน กด Shift กับลูกศรเพื่อเปลี่ยนวันสิ้นสุด กด Enter เพื่อเปิดการ์ด
+        </p>
+      )}
+      <p class="tkv-sr" role="status">
+        {spoken.value}
+      </p>
+    </>
+  );
 }
 
 /** Plan a sprint (its name, goal, dates and cards), or finish it. */
-export function SprintDialog({ b, sprint, step }: { b: Board; sprint: TkSprint; step: 'plan' | 'end' }) {
-  void [b, sprint, step];
-  return null;
+export function SprintDialog(p: { b: Board; sprint: TkSprint; step: 'plan' | 'end' }) {
+  useRev();
+  return <SprintWindow {...p} />;
 }

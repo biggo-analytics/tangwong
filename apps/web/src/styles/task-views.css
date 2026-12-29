@@ -1,0 +1,1529 @@
+/* The other views of a task board (calendar, timeline, summary) and the sprint windows; loaded with them */
+.tkv {
+  /* two marks that are told apart by day and by night, also without red and green: a series, and what is late */
+  --tkv-1: #4a4fe0;
+  --tkv-late: #e5484d;
+  --tkv-red: var(--hud-off-ink);
+  position: relative;
+  flex: 1 1 0;
+  min-height: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+}
+:root[data-mode="night"] .tkv {
+  --tkv-1: #6f74f2;
+  --tkv-late: #e5595e;
+}
+.tkv-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.tkv-tools {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.tkv-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.tkv-nav h3 {
+  margin: 0 0 0 8px;
+  font: 600 17px / 1.3 var(--f-display);
+}
+.tkv-seg {
+  flex: none;
+}
+.tkv-seg button {
+  white-space: nowrap;
+}
+.tkv-n {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: var(--card-2);
+  color: var(--ink-2);
+  font: 600 12px / 20px var(--f-body);
+  text-align: center;
+}
+.tkv-none {
+  margin: 0;
+  padding: 6px 4px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.tkv-key {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--c);
+}
+
+/* a card as a bar or a row: washed in its colour, with the full colour on its left edge */
+.tkv-bar,
+.tkv-tb,
+.tkv-row,
+.tkv-ghost {
+  background: linear-gradient(90deg, var(--c) 3px, transparent 3px), color-mix(in srgb, var(--c) 17%, var(--card));
+  color: var(--ink);
+}
+:root[data-mode="night"] :is(.tkv-bar, .tkv-tb, .tkv-ghost) {
+  background: linear-gradient(90deg, var(--c) 3px, transparent 3px), color-mix(in srgb, var(--c) 26%, var(--card));
+}
+.tkv-bar,
+.tkv-tb,
+.tkv-rowb {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.tkv-bar:is(:hover, :focus-visible),
+.tkv-tb:is(:hover, :focus-visible) {
+  filter: brightness(0.96);
+}
+:root[data-mode="night"] :is(.tkv-bar, .tkv-tb):is(:hover, :focus-visible) {
+  filter: brightness(1.16);
+}
+.tkv :is(.tkv-bar, .tkv-tb, .tkv-day, .tkv-plus, .tkv-rowb, .tkv-name, .tkv-gh button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.tkv .pxi {
+  flex: none;
+}
+.tkv-ghost {
+  position: fixed;
+  z-index: 200;
+  top: 0;
+  left: 0;
+  max-width: 230px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  font: 600 13px / 1.4 var(--f-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---- calendar ---- */
+.tkv-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+}
+.tkv-weeks {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+.tkv-wd {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  font: 600 12px / 28px var(--f-body);
+  color: var(--ink-2);
+  text-align: center;
+}
+.tkv-weeks > .tkv-wd {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+.tkv-week {
+  position: relative;
+  flex: 1 0 112px;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: 30px;
+  grid-auto-rows: 24px;
+  padding-bottom: 4px;
+}
+.tkv-week + .tkv-week {
+  border-top: 1px solid var(--line);
+}
+.tkv-weeks .tkv-day {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--i) * 100% / 7);
+  width: calc(100% / 7);
+  display: flex;
+  align-items: flex-start;
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tkv-weeks .tkv-day + .tkv-day {
+  border-left: 1px solid var(--line);
+}
+.tkv-day.end {
+  background: color-mix(in srgb, var(--card-2) 55%, transparent);
+}
+.tkv-dayh {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tkv-dayh small {
+  min-width: 0;
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tkv-num {
+  flex: none;
+  min-width: 22px;
+  padding: 0 5px;
+  border-radius: 99px;
+  font: 600 12.5px / 22px var(--f-body);
+  text-align: center;
+}
+.tkv-day.out .tkv-num {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+.tkv-day.today .tkv-num {
+  background: var(--accent-fill);
+  color: var(--accent-ink);
+}
+/* the days of the running sprint */
+.tkv-day.run::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: color-mix(in srgb, var(--tkv-1) 55%, transparent);
+}
+@media (hover: hover) {
+  .tkv-weeks .tkv-day:hover {
+    background: color-mix(in srgb, var(--accent-soft) 60%, transparent);
+  }
+  .tkv-weeks.edit .tkv-day:hover .tkv-dayh::after {
+    content: "+";
+    margin-left: auto;
+    font: 600 16px / 20px var(--f-body);
+    color: var(--accent);
+  }
+  .tkv-weeks.edit .tkv-day:hover small {
+    display: none;
+  }
+}
+.tkv .tkv-day.aim {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.tkv-bar {
+  position: relative;
+  min-width: 0;
+  height: 22px;
+  margin: 0 5px;
+  padding: 0 7px 0 10px;
+  border: 0;
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: 22px;
+  text-align: left;
+  cursor: pointer;
+}
+.tkv-bar.cut-l {
+  margin-left: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  background: color-mix(in srgb, var(--c) 17%, var(--card));
+}
+:root[data-mode="night"] .tkv-bar.cut-l {
+  background: color-mix(in srgb, var(--c) 26%, var(--card));
+}
+.tkv-bar.cut-r {
+  margin-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.tkv-bar.dim {
+  opacity: 0.4;
+}
+.tkv-bart {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.tkv-bart > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tkv-bart time {
+  flex: none;
+  font-weight: 600;
+}
+:is(.tkv-bart, .tkv-rowt, .tkv-name, .tkv-pt) > .pxi {
+  width: 13px;
+  height: 13px;
+  color: var(--hud-on-ink);
+}
+:is(.tkv-bar, .tkv-tb, .tkv-row).done :is(.tkv-bart > span, .tkv-tbt, .tkv-rowt) {
+  color: var(--ink-2);
+}
+.tkv-plus {
+  position: relative;
+  justify-self: start;
+  height: 22px;
+  margin: 0 5px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-2);
+  font: 600 12px / 22px var(--f-body);
+  cursor: pointer;
+}
+.tkv-plus:hover {
+  background: var(--card-2);
+  color: var(--ink);
+}
+/* one week: the bars are taller and say more */
+.tkv-weeks.big .tkv-week {
+  grid-template-rows: 38px;
+  grid-auto-rows: minmax(46px, auto);
+  align-content: start;
+}
+.tkv-weeks.big .tkv-num {
+  min-width: 28px;
+  font-size: 15px;
+  line-height: 28px;
+}
+.tkv-weeks.big .tkv-bar {
+  height: auto;
+  margin-bottom: 5px;
+  padding: 6px 8px 6px 12px;
+  line-height: 1.4;
+}
+.tkv-weeks.big .tkv-bart {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  font-weight: 600;
+}
+.tkv-weeks.big .tkv-bart > span {
+  flex: 1 1 60px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tkv-weeks.big .tkv-bart > .pxi {
+  margin-top: 2px;
+}
+.tkv-barm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.tkv-tray {
+  flex: none;
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card-2);
+  min-height: 0;
+}
+.tkv-tray.over {
+  outline: 2px dashed var(--accent);
+  background: var(--accent-soft);
+}
+.tkv-trayh {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 2px 6px 2px 12px;
+}
+.tkv-trayh .tkv-n {
+  background: var(--card);
+}
+.tkv-trayh .tk-ib {
+  margin-left: auto;
+}
+.tkv-trayb {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 8px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* the menu of a card near the bottom must be able to leave the list */
+.tkv-trayb:has(.tk-pmenu) {
+  overflow: visible;
+}
+.tkv-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 42px;
+  padding: 4px 6px 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: linear-gradient(90deg, var(--c) 3px, transparent 3px), var(--card);
+}
+.tkv-rowb {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tkv-rowt {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.tkv-rows {
+  font-size: 12px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.tkv-red {
+  color: var(--tkv-red);
+  font-weight: 600;
+}
+.tkv-pts {
+  flex: none;
+  min-width: 22px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--card-2);
+  color: var(--ink-2);
+  font: 600 12px / 20px var(--f-body);
+  text-align: center;
+}
+.tkv-pop {
+  position: absolute;
+  z-index: 20;
+  width: min(310px, calc(100% - 16px));
+  max-height: min(440px, calc(100% - 16px));
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+.tkv-poph {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 6px 4px 14px;
+}
+.tkv-popb {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 12px 12px;
+  overflow-y: auto;
+}
+.tkv-add {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tkv-add .tk-in:first-child {
+  flex: 1 1 100%;
+}
+.tkv-add select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* ---- calendar on a phone: the month as dots, and the list of the day ---- */
+.tkv-small {
+  flex: none;
+  min-height: 0;
+  padding-bottom: 20px;
+}
+.tkv-small .tkv-nav h3 {
+  margin-left: 4px;
+  font-size: 16px;
+}
+.tkv-dots {
+  position: sticky;
+  z-index: 2;
+  top: 50px;
+  padding: 4px 6px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+.tkv-dotw {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.tkv-dotw .tkv-day {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.tkv-dotw .tkv-day.run::before {
+  inset: auto 0 0;
+  height: 2px;
+}
+.tkv-dotw .tkv-day[aria-pressed="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.tkv-dot3 {
+  display: flex;
+  gap: 3px;
+  height: 6px;
+}
+.tkv-dot3 i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--c);
+}
+.tkv-dot3 i.done {
+  opacity: 0.45;
+}
+.tkv-dayl {
+  display: grid;
+  gap: 6px;
+  scroll-margin-top: 170px;
+}
+.tkv-dayl h4 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 8px 0 0;
+  font: 600 14.5px var(--f-display);
+}
+.tkv-dayl h4.today {
+  color: var(--accent);
+}
+.tkv-small .tkv-tray {
+  width: auto;
+  margin-top: 6px;
+}
+.tkv-small .tkv-trayb {
+  overflow: visible;
+}
+
+/* ---- timeline ---- */
+.tkv-tl {
+  flex: 1;
+  min-height: 220px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+.tkv-in {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.tkv-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  flex: none;
+  display: flex;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+.tkv-corner {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+  width: var(--names);
+  display: flex;
+  align-items: flex-end;
+  padding: 6px 14px;
+  background: var(--card);
+  border-right: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.tkv-scale {
+  flex: 1;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.tkv-scale > div {
+  position: relative;
+}
+.tkv-scale span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.tkv-months {
+  height: 24px;
+}
+.tkv-months span {
+  border-left: 1px solid var(--line);
+}
+.tkv-months b {
+  position: sticky;
+  left: calc(var(--names) + 8px);
+  display: inline-block;
+  padding: 0 8px;
+  color: var(--ink);
+  font: 600 12.5px / 24px var(--f-body);
+  white-space: nowrap;
+}
+.tkv-days {
+  height: 24px;
+}
+.tkv-days span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.quarter .tkv-days span {
+  justify-content: flex-start;
+}
+.tkv-days small {
+  font-size: 11.5px;
+}
+.tkv-days em {
+  min-width: 20px;
+  padding: 0 3px;
+  border-radius: 99px;
+  font: 600 12px / 20px var(--f-body);
+  text-align: center;
+}
+.tkv-days .end em {
+  font-weight: 400;
+}
+.tkv-days .today em {
+  background: var(--accent-fill);
+  color: var(--accent-ink);
+}
+.tkv-sprints {
+  height: 24px;
+}
+.tkv-sprints span {
+  top: 2px;
+  bottom: 3px;
+  border-radius: 5px;
+  background: var(--card-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.tkv-sprints span.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+}
+.tkv-sprints b {
+  position: sticky;
+  left: calc(var(--names) + 4px);
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 8px;
+  overflow: hidden;
+  font: 600 12px / 19px var(--f-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* the weekends are washed in the background of the rows: no element per day */
+.tkv-body {
+  position: relative;
+  flex: 1;
+  background-image: linear-gradient(
+    90deg,
+    transparent calc(var(--px) * 5),
+    color-mix(in srgb, var(--card-2) 80%, transparent) 0
+  );
+  background-size: calc(var(--px) * 7) 100%;
+  background-position-x: var(--names);
+}
+.week .tkv-body {
+  background-image:
+    linear-gradient(90deg, var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, transparent calc(var(--px) * 5), color-mix(in srgb, var(--card-2) 80%, transparent) 0);
+  background-size:
+    var(--px) 100%,
+    calc(var(--px) * 7) 100%;
+}
+.tkv-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--tkv-1) 6%, transparent);
+  border-inline: 1px solid color-mix(in srgb, var(--tkv-1) 40%, transparent);
+  pointer-events: none;
+}
+.tkv-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.tkv-gh {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  background: var(--card-2);
+  border-bottom: 1px solid var(--line);
+}
+section + section > .tkv-gh {
+  border-top: 1px solid var(--line);
+}
+.tkv-gh button {
+  position: sticky;
+  left: 0;
+  max-width: min(420px, 90vw);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 2px 10px 2px 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 600 13px var(--f-display);
+  text-align: left;
+  cursor: pointer;
+}
+.tkv-gh button > span:not([class]) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tkv-gh .tkv-n {
+  background: var(--card);
+}
+.tkv-caret {
+  display: inline-grid;
+  transition: rotate 0.12s;
+}
+.tkv-caret .pxi {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-2);
+}
+[aria-expanded="true"] > .tkv-caret {
+  rotate: 90deg;
+}
+.tkv-line {
+  position: relative;
+  display: flex;
+  height: 34px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+.tkv-name {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  flex: none;
+  width: var(--names);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px 0 22px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.tkv-name > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tkv-name:hover,
+.tkv-line.live .tkv-name {
+  background: var(--accent-soft);
+}
+.none .tkv-name {
+  color: var(--ink-2);
+  padding-left: 8px;
+}
+.none .tkv-name.in {
+  padding-left: 32px;
+}
+.tkv-give {
+  position: sticky;
+  left: calc(var(--names) + 6px);
+  z-index: 3;
+  align-self: center;
+}
+.tkv-line:has(.tk-pmenu) {
+  z-index: 4;
+}
+.tkv-far {
+  position: sticky;
+  z-index: 2;
+  align-self: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--card);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tkv-far:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.tkv-far.l {
+  left: calc(var(--names) + 6px);
+}
+.tkv-far.r {
+  right: 6px;
+  margin-left: auto;
+}
+.tkv-tb {
+  position: absolute;
+  top: 5px;
+  height: 24px;
+  margin-left: var(--names);
+  padding: 0 8px 0 11px;
+  border: 0;
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: 24px;
+  text-align: left;
+  cursor: grab;
+}
+.tkv-tb.tiny {
+  padding: 0;
+}
+.tkv-tb.tiny .tkv-tbt {
+  display: none;
+}
+.tkv-tbt {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.live .tkv-tb {
+  z-index: 2;
+  cursor: grabbing;
+  box-shadow: var(--shadow-sm);
+}
+.tkv-h {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  cursor: ew-resize;
+}
+.tkv-h::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 4px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--ink-2);
+  opacity: 0;
+}
+.tkv-h.l {
+  left: 0;
+}
+.tkv-h.r {
+  right: 0;
+}
+/* a bar of a day or two keeps room to be moved: its ends reach out of it */
+.tiny .tkv-h.l {
+  left: -7px;
+}
+.tiny .tkv-h.r {
+  right: -7px;
+}
+.tkv-tb:is(:hover, :focus-visible) .tkv-h::after,
+.live .tkv-h::after {
+  opacity: 0.7;
+}
+@media (hover: none) {
+  .tkv-h {
+    width: 16px;
+  }
+  .tkv-tb:not(.tiny) .tkv-h::after {
+    opacity: 0.35;
+  }
+}
+.tkv-when {
+  position: absolute;
+  z-index: 1;
+  top: 7px;
+  margin-left: var(--names);
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--card);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+.live .tkv-when,
+.tkv-tb:is(:hover, :focus-visible) + .tkv-when {
+  opacity: 1;
+}
+.live .tkv-when {
+  color: var(--ink);
+  font-weight: 600;
+}
+.tkv-stick {
+  position: sticky;
+  left: 0;
+  width: min(100%, 90vw);
+}
+
+/* ---- summary ---- */
+.tkv-dash {
+  flex: none;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  grid-auto-flow: dense;
+  gap: 10px;
+  padding-bottom: 20px;
+}
+.tkv-box {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+@media (min-width: 760px) {
+  .tkv-box.wide {
+    grid-column: span 2;
+  }
+}
+.tkv-box.tkv-sp {
+  grid-column: 1 / -1;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.tkv-spt {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.tkv-box h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  font: 600 15px var(--f-display);
+}
+.tkv-boxh {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+}
+.tkv-boxh .tkv-seg button {
+  min-height: 26px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+.tkv-says,
+.tkv-goal {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.tkv-says b,
+.tkv-goal {
+  color: var(--ink);
+}
+.tkv-prog {
+  height: 8px;
+  margin-top: 8px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--leaf) 20%, var(--card));
+  overflow: hidden;
+}
+.tkv-prog i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--leaf);
+}
+.tkv-tiles {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 10px;
+}
+.tkv-tile {
+  display: grid;
+  gap: 1px;
+  align-content: start;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+.tkv-tile > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.tkv-tile > span .pxi {
+  width: 14px;
+  height: 14px;
+}
+.tkv-tile b {
+  font: 600 26px / 1.25 var(--f-body);
+}
+.tkv-tile b small {
+  font-size: 15px;
+  font-weight: 400;
+}
+.tkv-tile.bad :is(b, span) {
+  color: var(--tkv-red);
+}
+.tkv-legend {
+  display: flex;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.tkv-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tkv-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--tkv-1);
+}
+.tkv-legend i.late {
+  background: var(--tkv-late);
+}
+:is(.tkv-legend, .tkv-tip) i.line,
+:is(.tkv-legend, .tkv-tip) i.dash {
+  width: 16px;
+  height: 0;
+  border-top: 2px solid var(--tkv-1);
+  border-radius: 0;
+  background: none;
+}
+:is(.tkv-legend, .tkv-tip) i.dash {
+  border-top: 2px dashed var(--ink-2);
+}
+.tkv-chart {
+  min-width: 0;
+}
+.tkv-plot {
+  position: relative;
+  border-radius: 8px;
+}
+.tkv-plot svg {
+  display: block;
+}
+.tkv-plot > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.tkv-plot:has(> input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.tkv-grid {
+  stroke: var(--line);
+}
+.tkv-axis {
+  fill: var(--ink-2);
+  font: 12px var(--f-body);
+  font-variant-numeric: tabular-nums;
+}
+.tkv-val {
+  fill: var(--ink);
+  font: 600 12.5px var(--f-body);
+}
+.tkv-chart .tkv-plan {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+.tkv-real {
+  fill: none;
+  stroke: var(--tkv-1);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.tkv-wash {
+  fill: var(--tkv-1);
+  opacity: 0.1;
+}
+.tkv-dotm {
+  fill: var(--tkv-1);
+  stroke: var(--card);
+  stroke-width: 2;
+}
+.tkv-cross {
+  stroke: var(--ink-3);
+}
+.tkv-colm {
+  fill: var(--tkv-1);
+}
+g.on > .tkv-colm {
+  opacity: 0.8;
+}
+.tkv-tip {
+  position: absolute;
+  z-index: 2;
+  top: 6px;
+  translate: 12px 0;
+  display: grid;
+  gap: 2px;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+  font-size: 12.5px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.tkv-tip.left {
+  translate: calc(-100% - 12px) 0;
+}
+.tkv-tip span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+}
+.tkv-tip span b {
+  color: var(--ink);
+}
+.tkv-data {
+  margin-top: auto;
+  font-size: 12.5px;
+}
+.tkv-data summary {
+  width: fit-content;
+  padding: 4px 0;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.tkv-data > div {
+  max-height: 240px;
+  overflow: auto;
+}
+.tkv-data table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.tkv-data :is(th, td) {
+  padding: 4px 8px 4px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.tkv-meters {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tkv-meters li {
+  display: grid;
+  grid-template-columns: minmax(84px, 36%) minmax(40px, 1fr) minmax(34px, auto);
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+.tkv-mname {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+}
+.tkv-mname > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tkv-mbar {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 12px;
+}
+.tkv-mbar i {
+  min-width: 3px;
+  background: var(--tkv-1);
+}
+.tkv-mbar i.late {
+  background: var(--tkv-late);
+}
+.tkv-mbar i:last-of-type {
+  border-radius: 0 4px 4px 0;
+}
+/* the most a column should hold */
+.tkv-mbar em {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--card);
+}
+.tkv-mnum {
+  font-size: 13px;
+  color: var(--ink-2);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tkv-mnum b {
+  color: var(--ink);
+}
+.tkv-mnum.over,
+.tkv-mnum.over b {
+  color: var(--tkv-red);
+}
+.tkv-mnum small {
+  margin-left: 4px;
+  color: inherit;
+}
+.tkv-late {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+/* ---- the sprint windows ---- */
+.tkv-plan {
+  display: grid;
+  gap: 12px;
+}
+.tkv-when2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.tkv-when2 .tk-field {
+  flex: 1 1 130px;
+}
+.tkv-sum {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--card);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.tkv-sum b {
+  color: var(--ink);
+  font-size: 14px;
+}
+.tkv-sum.over {
+  background: var(--hud-focus-bg);
+  color: var(--hud-focus-ink);
+}
+:root[data-mode="night"] .tkv-sum.over {
+  background: color-mix(in srgb, #f08a24 22%, var(--card));
+}
+.tkv-load {
+  position: relative;
+  flex: 1 1 90px;
+  max-width: 180px;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--card-2);
+}
+.tkv-load i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--accent-fill);
+}
+.over .tkv-load i {
+  background: #d9822b;
+}
+.tkv-load em {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--ink);
+}
+.tkv-find {
+  max-width: 320px;
+}
+.tkv-pgroup {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tkv-pgroup legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0 0 6px;
+  font: 600 14px var(--f-display);
+}
+.tkv-pgroup legend .tk-lnk {
+  margin-left: auto;
+  font: 13px var(--f-body);
+}
+.tkv-prow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 3px 6px 3px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+.tkv-prow.on {
+  border-color: var(--accent);
+}
+.tkv-prow label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  cursor: pointer;
+}
+.tkv-prow input[type="checkbox"] {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent-fill);
+}
+.tkv-pt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+}
+.tkv-plb {
+  display: inline-block;
+  max-width: 120px;
+  margin-left: 6px;
+  padding: 0 7px;
+  overflow: hidden;
+  border-radius: 6px;
+  font: 600 11.5px / 18px var(--f-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.tkv-ptin.tk-in {
+  flex: none;
+  width: 58px;
+  text-align: center;
+}
+.tkv-endl summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tkv-endl ul {
+  display: grid;
+  gap: 2px;
+  max-height: 200px;
+  margin: 4px 0 0;
+  padding: 0 0 0 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+.tkv-endl li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.tkv-endl small {
+  flex: none;
+  color: var(--ink-2);
+}
+
+@media (max-width: 720px) {
+  .tkv-tools {
+    gap: 6px;
+  }
+  .tkv-seg button {
+    padding: 2px 10px;
+  }
+  .tkv-name {
+    padding: 0 6px 0 8px;
+    font-size: 12.5px;
+  }
+  .tkv-corner {
+    padding: 6px 8px;
+  }
+  .tkv-tile b {
+    font-size: 23px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tkv-caret {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .tkv-bar,
+  .tkv-tb,
+  .tkv-ghost,
+  .tkv-day.aim,
+  .tkv-tile,
+  .tkv-sprints span {
+    border: 1px solid CanvasText;
+  }
+  .tkv-key,
+  .tkv-dot3 i,
+  .tkv-legend i,
+  .tkv-prog i,
+  .tkv-load i,
+  .tkv-mbar i {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  :is(.tkv-legend i, .tkv-mbar i).late {
+    background: repeating-linear-gradient(45deg, CanvasText 0 2px, Canvas 2px 5px);
+  }
+  .tkv-now,
+  .tkv-mbar em,
+  .tkv-load em {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .tkv-real,
+  .tkv-chart .tkv-plan,
+  .tkv-cross {
+    stroke: CanvasText;
+  }
+  .tkv-dotm,
+  .tkv-colm,
+  .tkv-wash {
+    fill: CanvasText;
+  }
+  .tkv-grid {
+    stroke: GrayText;
+  }
+}
