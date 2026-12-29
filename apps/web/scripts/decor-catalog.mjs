@@ -368,8 +368,9 @@ const BASE = [
     kind: 'stand',
     top: true,
     kw: 'ซิงค์ อ่างล้างจาน',
-    // the top of the pack's white sink unit (tap and basin): drawn over a counter it reads as a sink set into it
-    src: sheet('12_Kitchen_16x16.png', 133, 113, 24, 10),
+    // the pack's whole white sink unit (tap and basin); it first shipped cut to its top 10 rows, see `moved`
+    src: sheet('12_Kitchen_16x16.png', 133, 113, 24, 14),
+    moved: { slotH: 10, x: 488, y: 1316 },
   },
   {
     id: 'toilet-stalls-3',
