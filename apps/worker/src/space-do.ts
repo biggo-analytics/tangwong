@@ -3060,7 +3060,6 @@ export class SpaceDO extends DurableObject<Env> {
         me.uid,
         false,
       );
-      this.flushPush();
     }
     this.notifyLine(
       `📅 ${me.name} นัดวง${GAME_LABELS[m.game]} ${whenText(m.at)}${m.note ? `\n${m.note}` : ''}\nตอบว่ามาไม่มาในบ้าน: ${this.houseUrl()}`,
@@ -5628,7 +5627,6 @@ export class SpaceDO extends DurableObject<Env> {
       // an offer is worth showing until it lapses; the rest like chat
       const ttl = notice.ev === 'offer' ? LOAN_OFFER_MS / 1000 : PUSH_TTL_CHAT_S;
       this.queuePush([uid], notice.uid, this.pushPayload(`loan:${notice.id}`, loanText(notice)), ttl);
-      this.flushPush();
     }
     return to.length;
   }
@@ -5714,7 +5712,6 @@ export class SpaceDO extends DurableObject<Env> {
     this.afterPost('d', { id: row.id, uid: file.uid, ch: -1, a, b, parent, text: file.name, at: now });
     if (!this.dmMuted(peer, file.uid, now))
       this.pushChat(peer, `d:${file.uid}`, file.uid, `${file.by} ${isPicture(file) ? 'ส่งรูปส่วนตัว' : 'ส่งไฟล์ส่วนตัว'}`);
-    this.flushPush();
     const text = JSON.stringify({ v: 1, t: 'dm', msg } satisfies SpaceServerMsg);
     for (const uid of [file.uid, peer]) for (const ws of this.sockets(uid)) this.sendRaw(ws, text);
     return true;
@@ -6135,6 +6132,9 @@ export class SpaceDO extends DurableObject<Env> {
     return status;
   }
 
+  /** Something was queued by the running handler, and is sent once that is done. */
+  private pushDue = false;
+
   /** Queue a notification to every browser of these people; people in the house now are left out unless `evenHere`. */
   private queuePush(uids: Iterable<string>, actor: string, payload: PushPayload, ttl: number, evenHere = false) {
     if (!pushConfigured(this.env)) return;
@@ -6159,6 +6159,13 @@ export class SpaceDO extends DurableObject<Env> {
       );
       return [];
     });
+    if (this.pushDue || !recipients.length) return;
+    this.pushDue = true;
+    this.ctx.waitUntil(
+      Promise.resolve().then(() => {
+        if (this.pushDue) this.flushPush();
+      }),
+    );
   }
 
   /** When each sender last asked, knocked or rang someone's devices, by key (in memory: a woken house starts clean). */
@@ -6208,7 +6215,6 @@ export class SpaceDO extends DurableObject<Env> {
               : 'มีคำชวนใหม่',
     };
     this.queuePush(to, from.uid, payload, PUSH_TTL_CALL_S, true);
-    this.flushPush();
     return true;
   }
 
@@ -6356,6 +6362,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** Send what is queued, at most PUSH_PER_RUN now; the alarm sends the rest a moment later. */
   private flushPush() {
+    this.pushDue = false;
     const now = Date.now();
     this.sql.exec(
       'DELETE FROM push_out WHERE at < ? OR NOT EXISTS (SELECT 1 FROM push_subs WHERE id = push_out.sub AND uid = push_out.uid)',
@@ -6381,7 +6388,7 @@ export class SpaceDO extends DurableObject<Env> {
   /**
    * A message for `uid`, who may be away (never pushed while they are in the house). Pushed at once when nothing went
    * out for this conversation (`key`) in the last PUSH_GAP_MS; otherwise counted, and the alarm sends one notification
-   * for all of them when the window ends. The caller flushes the queue.
+   * for all of them when the window ends.
    */
   private pushChat(uid: string, key: string, actor: string, line: string) {
     if (!pushConfigured(this.env) || this.online(uid) || this.dndOf(uid, Date.now())) return;
@@ -9347,7 +9354,6 @@ export class SpaceDO extends DurableObject<Env> {
           `${name} ${type === 'mention' ? (mentioned.has(uid) ? 'กล่าวถึงคุณ' : everyone.has(uid) ? 'กล่าวถึงทุกคน' : 'กล่าวถึงกลุ่มของคุณ') : 'ตอบในเธรดที่คุณติดตาม'}: ${text}`,
         );
       }
-      this.flushPush();
     }
   }
 
@@ -9491,7 +9497,6 @@ export class SpaceDO extends DurableObject<Env> {
       );
       if (gone.rowsWritten) this.pushActivity(uid);
     }
-    this.flushPush();
     this.tellConv(f, (peer) =>
       f.kind === 'd'
         ? { v: 1, t: 'msg.edited', dm: peer, id: f.msg.id, text, edited: now }
@@ -9663,7 +9668,6 @@ export class SpaceDO extends DurableObject<Env> {
     this.afterPost('d', { id: row.id, uid: me.uid, ch: -1, a, b, parent: m.parent, text: m.text, at: now });
     if (!this.dmMuted(m.to, me.uid, now))
       this.pushChat(m.to, `d:${me.uid}`, me.uid, `${me.name} ส่งข้อความส่วนตัว: ${this.pushPreview(m.text)}`);
-    this.flushPush();
     // only the two people, on every device they have open
     const out: SpaceServerMsg = { v: 1, t: 'dm', msg };
     const text = JSON.stringify(out);
@@ -10307,7 +10311,6 @@ export class SpaceDO extends DurableObject<Env> {
     };
     if (parent && !parent.gone) ping(parent.uid, 'ตอบกลับความคิดเห็นของคุณ');
     ping(note.uid, 'แสดงความคิดเห็นในโน้ตของคุณ');
-    this.flushPush();
   }
 
   private delNoteComment(ws: WebSocket, me: Peer, id: number) {
