@@ -79,10 +79,10 @@ export function drawDown(g: CanvasRenderingContext2D, sprite: HTMLCanvasElement,
 /** The power a bar shows at `now` (the power that came back is counted, the same way the house counts it). */
 export const powerNow = (s: FightState, now: number): number => settleFight(s, now).hp;
 
-export const BAR_W = 44;
-export const BAR_H = 12;
+export const BAR_W = 36;
+export const BAR_H = 8;
 
-/** A power bar with its number, centred on cx with its bottom at `bottom`; returns its top. `d` is screen px per CSS px. */
+/** A power bar (no number), centred on cx with its bottom at `bottom`; returns its top. `d` is screen px per CSS px. */
 export function drawPower(g: CanvasRenderingContext2D, hp: number, cx: number, bottom: number, d: number): number {
   const w = BAR_W * d;
   const h = BAR_H * d;
@@ -100,11 +100,6 @@ export function drawPower(g: CanvasRenderingContext2D, hp: number, cx: number, b
     g.roundRect(x + 1.5 * d, y + 1.5 * d, inner, h - 3 * d, 3 * d);
     g.fill();
   }
-  g.fillStyle = '#fff';
-  g.font = `700 ${Math.round(9.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(String(hp), x + w / 2, y + h / 2 + 0.5);
   g.restore();
   return y;
 }
@@ -213,8 +208,30 @@ export function drawHeld(
     }
     g.restore();
   }
-  if (swing && playing && FIGHT_ITEMS[swing.item].kind === 'far') drawShot(g, swing.item, v, x, y, p);
+  if (swing && playing && FIGHT_ITEMS[swing.item].kind === 'far') {
+    const [mx, my] = (isGunItem(swing.item) ? MUZZLE : RELEASE)[dir];
+    drawShot(g, swing.item, v, Math.round(x - 8 + mx), Math.round(y - 31 + my), p);
+  }
 }
+
+/**
+ * Where a shot leaves, in the cell of the sheet (16 x 32, cell top-left at x - 8, y - 31): the tip of the barrel in the
+ * shooting row (right (15,24) and left (0,24) from the flash pixels; down is the barrel pointing at us; up is hidden
+ * behind the body, so it leaves at the chest).
+ */
+const MUZZLE: Record<'right' | 'up' | 'left' | 'down', [number, number]> = {
+  right: [15, 24],
+  up: [8, 21],
+  left: [0, 24],
+  down: [7, 28],
+};
+/** Where a thrown thing leaves: the hand of the throwing row at the moment of release. */
+const RELEASE: Record<'right' | 'up' | 'left' | 'down', [number, number]> = {
+  right: [14, 20],
+  up: [8, 14],
+  left: [1, 20],
+  down: [8, 22],
+};
 
 /**
  * The thing that flies off from a throw or a shot, drawn big enough to see: a water balloon, a puff of flour, drops of
@@ -231,10 +248,11 @@ function drawShot(
   const thrown = id === 'balloon' || id === 'flour';
   const q = thrown ? (p - 0.4) / 0.6 : p;
   if (q < 0) return;
-  const d = Math.min(FIGHT_ITEMS[id].range, 8 + FIGHT_ITEMS[id].range * q);
+  const d = Math.min(FIGHT_ITEMS[id].range, 2 + FIGHT_ITEMS[id].range * q);
   const arc = thrown ? Math.sin(q * Math.PI) * 10 : 0;
+  // x, y is where it leaves (the muzzle or the hand)
   const sx = Math.round(x + v.x * d);
-  const sy = Math.round(y - 18 + v.y * d * 0.6 - arc);
+  const sy = Math.round(y + v.y * d * 0.6 - arc);
   g.save();
   g.globalAlpha = Math.min(1, (1 - q) * 4);
   const px = (c: string, dx: number, dy: number, w = 1, h = 1) => {
