@@ -7,8 +7,9 @@ import {
   facingVector,
   settleFight,
 } from '@tangwong/protocol';
-import { drawItem, isUpright } from '../art/fight-items';
-import { isGunItem, swingMs } from './fight-pose';
+import { drawGripped, drawItem, GRIP, isUpright } from '../art/fight-items';
+import { DIR_INDEX } from '../art/poses';
+import { dirOfFacing, HIT_HAND, HIT_PHI, isGunItem, restHand, STAB_EFFECT, swingMove, swingMs } from './fight-pose';
 
 /** A short push the picture makes: the one hit bounces away and flashes red, the one hitting lunges forward. */
 export interface Jolt {
@@ -145,6 +146,18 @@ export interface Swing {
   n: number;
 }
 
+const OUTLINE = '#3A3A50';
+
+/** How a held thing points when it is not being swung (facing right, degrees on the screen). */
+const REST_PHI: Partial<Record<FightItemId, number>> = {
+  bat: -70,
+  mallet: -70,
+  pan: -25,
+  fish: -50,
+  knife: -50,
+  pillow: 0,
+};
+
 /**
  * What a person holds, drawn on the side they face: still at the hip, swung through an arc while a swing plays (near items
  * and bare fists), and a small shot flying along the way they face (far items).
@@ -159,45 +172,101 @@ export function drawHeld(
   now: number,
   /** The sheet's own gun stance is showing (the gun is in the picture). */
   stance = false,
+  /** The person's whole sheet (the knife lies in its stab row, two sets of cells on). */
+  full: HTMLCanvasElement | null = null,
 ) {
   const it = FIGHT_ITEMS[item];
   const v = facingVector(facing);
-  const side = v.x < -0.3 ? -1 : 1;
+  const dir = dirOfFacing(facing);
   const p = swing ? (now - swing.at) / swingMs(swing.item) : 1;
   const playing = !!swing && p >= 0 && p < 1;
-  // the hand of the sheet's figure: out to the side it faces, low on the body (the head is the big part of the picture)
-  const hx = Math.round(x + (v.x > 0.3 ? 7 : v.x < -0.3 ? -7 : 6));
-  const hy = Math.round(y - 5);
+  // the swing's frame in the hit row, and the hand of the sheet's figure in it (rest: where the arm hangs)
+  const hitting = playing && swing && swingMove(swing.item)?.move === 'hit';
+  const f = hitting ? Math.min(5, Math.floor(p * 6)) : 0;
+  const [cx, cy] = hitting ? HIT_HAND[dir][f]! : restHand(dir);
+  const hx = Math.round(x - 8 + cx);
+  const hy = Math.round(y - 31 + cy);
   // the fists, the knife of a stab, a gun in its stance and a thing that is being thrown are in the sheet's pictures
   const inSheet =
     item === 'hand' ||
     item === 'gun' ||
     (isGunItem(item) && stance) ||
     (playing && (item === 'knife' || it.kind === 'far' || it.kind === 'use'));
-  if (!inSheet) {
+  if (item === 'knife' && !playing && full) {
+    // the knife of the sheet's own picture, in the hand, standing, walking or turning: the first cell of the stab row's knife set
+    g.drawImage(full, (STAB_EFFECT + DIR_INDEX[dir] * 6) * 16, 15 * 32, 16, 32, x - 8, y - 31, 16, 32);
+  } else if (!inSheet) {
     g.save();
     g.translate(hx, hy);
-    // upright things (a bat) rest tilted out from the hand and sweep through the swing; flat ones are held as they are
-    const upright = isUpright(item);
-    if (it.kind === 'near' && item !== 'knife' && playing) g.rotate(side * (-1.1 + 2.2 * p));
-    else if (upright) g.rotate(side * 0.45);
-    drawItem(g, item, side < 0 && !upright);
+    if (GRIP[item]) {
+      // gripped by the handle in the hand of the frame and turned along the arm; facing left is the picture mirrored
+      if (dir === 'left') g.scale(-1, 1);
+      const rest = REST_PHI[item] ?? -45;
+      const phi = hitting ? HIT_PHI[f]! : rest;
+      g.rotate((phi * Math.PI) / 180);
+      drawGripped(g, item);
+    } else {
+      // far things carried: held by the middle, upright ones tilted out
+      const side = dir === 'left' ? -1 : 1;
+      if (isUpright(item)) g.rotate(side * 0.45);
+      drawItem(g, item, side < 0 && !isUpright(item));
+    }
     g.restore();
   }
-  if (swing && playing && (swing.item === 'potion' || swing.item === 'speed') && p > 0.2 && p < 0.9) {
-    // drunk or put on: held up over the head for the middle of the lift
-    g.save();
-    g.translate(x, Math.round(y - 33 - 3 * Math.sin(p * Math.PI)));
-    drawItem(g, swing.item, false);
-    g.restore();
+  if (swing && playing && FIGHT_ITEMS[swing.item].kind === 'far') drawShot(g, swing.item, v, x, y, p);
+}
+
+/**
+ * The thing that flies off from a throw or a shot, drawn big enough to see: a water balloon, a puff of flour, drops of
+ * water, a tracer, confetti. `p` is the progress of the whole move; a throw lets go in the middle of the arm's swing.
+ */
+function drawShot(
+  g: CanvasRenderingContext2D,
+  id: FightItemId,
+  v: { x: number; y: number },
+  x: number,
+  y: number,
+  p: number,
+) {
+  const thrown = id === 'balloon' || id === 'flour';
+  const q = thrown ? (p - 0.4) / 0.6 : p;
+  if (q < 0) return;
+  const d = Math.min(FIGHT_ITEMS[id].range, 8 + FIGHT_ITEMS[id].range * q);
+  const arc = thrown ? Math.sin(q * Math.PI) * 10 : 0;
+  const sx = Math.round(x + v.x * d);
+  const sy = Math.round(y - 18 + v.y * d * 0.6 - arc);
+  g.save();
+  g.globalAlpha = Math.min(1, (1 - q) * 4);
+  const px = (c: string, dx: number, dy: number, w = 1, h = 1) => {
+    g.fillStyle = c;
+    g.fillRect(sx + dx, sy + dy, w, h);
+  };
+  if (id === 'balloon') {
+    px(OUTLINE, -3, -4, 6, 8);
+    px('#4FC3F7', -2, -3, 4, 6);
+    px('#1E88C8', -2, 1, 4, 2);
+    px('#E8F8FF', -2, -3, 1, 2);
+  } else if (id === 'flour') {
+    px('#8C8A99', -5, -4, 10, 8);
+    px('#FFFFFF', -4, -5, 8, 10);
+    px('#F5F0E6', -5, -3, 10, 6);
+    px('#D9D2C3', -2, 1, 3, 2);
+  } else if (id === 'wgun') {
+    for (let i = 0; i < 4; i++) {
+      const o = Math.round(v.x * -i * 3);
+      const oy = Math.round(v.y * -i * 3);
+      px(i % 2 ? '#B8E6FB' : '#4FC3F7', -1 + o, -1 + oy, 3, 3);
+    }
+  } else if (id === 'gun') {
+    px(OUTLINE, -4, -1, 9, 3);
+    px('#FFD23F', -3, 0, 7, 1);
+  } else {
+    // confetti
+    const cols = ['#E5484D', '#2FB36B', '#FFD23F', '#4FC3F7'];
+    for (let i = 0; i < 6; i++)
+      px(cols[i % 4]!, Math.round(Math.cos(i * 2.1 + q * 6) * 6) - 1, Math.round(Math.sin(i * 1.7) * 5) - 1, 2, 2);
   }
-  if (it.kind === 'far' && playing) {
-    const d = it.range * p;
-    g.fillStyle = item === 'gun' ? '#FFD23F' : item === 'flour' ? '#F5F0E6' : item === 'popper' ? '#E5484D' : '#4FC3F7';
-    const fx = Math.round(x + v.x * d);
-    const fy = Math.round(y - 12 + v.y * d);
-    g.fillRect(fx - 1, fy - 1, 3, 3);
-  }
+  g.restore();
 }
 
 /** The helmet worn on the head (the pack's hard hat). */
@@ -232,14 +301,6 @@ export function drawGuard(g: CanvasRenderingContext2D, x: number, y: number, hit
   g.fillRect(x - 9, y - 26, 2, 4);
   g.restore();
 }
-
-/** A word floating up from a person (the power a guard saved): where it is at `p` (0..1), in px above the head. */
-export interface Floater {
-  sid: number;
-  text: string;
-  at: number;
-}
-export const FLOAT_MS = 900;
 
 /** Three stars turning round the head of someone who was just hit. */
 export function drawStars(g: CanvasRenderingContext2D, x: number, y: number, now: number) {

@@ -1,6 +1,6 @@
 // Which frame of the character sheet a fighter shows: the pack's own fight rows (throw, hit, punch, stab, grab gun, gun
 // idle, shoot, hurt) of the full sheet. No canvas here, so it is easy to test; art/pose-sprite.ts draws the frame.
-import type { FightItemId } from '@tangwong/protocol';
+import { type FightItemId, facingVector } from '@tangwong/protocol';
 import { DIR_INDEX, type Dir } from '../art/poses';
 
 /** Rows of the full sheet (see Spritesheet_animations_GUIDE) and how many frames each direction has. */
@@ -14,6 +14,8 @@ export const FIGHT_ROWS = {
   shoot: { row: 18, per: 3 },
   hurt: { row: 19, per: 3 },
   lift: { row: 11, per: 14 },
+  /** Drinking: the phone row (one strip, facing the camera); the phone in its picture is covered by the bottle. */
+  drink: { row: 6, per: 12 },
   pick: { row: 9, per: 12 },
 } as const;
 /** The stab row keeps its knife and slash on a second set of cells this many columns to the right. */
@@ -29,7 +31,8 @@ export function swingMove(item: FightItemId): { move: FightMove; ms: number } | 
   if (item === 'knife') return { move: 'stab', ms: 420 };
   if (GUNS.has(item)) return { move: 'shoot', ms: 300 };
   if (item === 'balloon' || item === 'flour') return { move: 'throw', ms: 640 };
-  if (item === 'potion' || item === 'speed') return { move: 'lift', ms: 840 };
+  if (item === 'potion') return { move: 'drink', ms: 1300 };
+  if (item === 'speed') return { move: 'pick', ms: 840 };
   if (item === 'helmet' || item === 'shield') return null;
   return { move: 'hit', ms: 420 };
 }
@@ -43,10 +46,31 @@ export interface FightFrame {
   col: number;
   /** A second cell drawn over the first (the knife of a stab). */
   eff?: number;
+  /** Where the top-left of the potion bottle goes in the cell (it covers the phone of the drinking frames). */
+  bottle?: { x: number; y: number };
 }
+
+/** The bottle's place on each frame of the phone row (frames 0 and 11 have no phone in the hand). It covers every blue pixel of the phone and the outline around it, on every body. */
+export const BOTTLE_AT: Record<number, { x: number; y: number }> = {
+  1: { x: 0, y: 21 },
+  2: { x: 1, y: 20 },
+  3: { x: 3, y: 19 },
+  4: { x: 3, y: 19 },
+  5: { x: 3, y: 19 },
+  6: { x: 3, y: 19 },
+  7: { x: 3, y: 19 },
+  8: { x: 3, y: 19 },
+  9: { x: 1, y: 20 },
+  10: { x: 0, y: 21 },
+};
 
 const at = (move: FightMove, dir: Dir, i: number): FightFrame => {
   const { row, per } = FIGHT_ROWS[move];
+  if (move === 'drink') {
+    const col = Math.max(0, Math.min(per - 1, i));
+    const bottle = BOTTLE_AT[col];
+    return bottle ? { row, col, bottle } : { row, col };
+  }
   const col = DIR_INDEX[dir] * per + Math.max(0, Math.min(per - 1, i));
   return move === 'stab' ? { row, col, eff: STAB_EFFECT + col } : { row, col };
 };
@@ -85,3 +109,54 @@ export function fightPoseFrame(o: {
   }
   return null;
 }
+
+// ---------- where the hand is ----------
+
+/**
+ * The striking hand in each frame of the hit row (13), read off the sheet: cell coordinates (16 x 32, feet at the bottom),
+ * for the swing's six frames. A thing held for a swing is gripped here and turned by HIT_PHI. Left is right mirrored.
+ */
+export const HIT_HAND: Record<Dir, ReadonlyArray<readonly [number, number]>> = {
+  right: [
+    [11, 26],
+    [10, 26],
+    [9, 26],
+    [15, 25],
+    [15, 26],
+    [11, 26],
+  ],
+  left: [
+    [4, 26],
+    [5, 26],
+    [6, 26],
+    [0, 25],
+    [0, 26],
+    [4, 26],
+  ],
+  up: [
+    [14, 26],
+    [14, 26],
+    [15, 27],
+    [15, 23],
+    [15, 24],
+    [15, 27],
+  ],
+  down: [
+    [14, 27],
+    [15, 27],
+    [15, 27],
+    [13, 27],
+    [13, 27],
+    [14, 27],
+  ],
+};
+/** Where the business end of a held thing points in each frame of the swing (degrees on the screen, 0 = right, -90 = up), as seen facing right: wound up behind, brought down in front, drawn back. */
+export const HIT_PHI = [-80, -105, -130, -25, 35, -45] as const;
+/** The hand of someone who holds a thing and is not swinging it. */
+export const restHand = (dir: Dir): readonly [number, number] => HIT_HAND[dir][0]!;
+
+/** The way a facing (0..7) looks on the sheet. */
+export const dirOfFacing = (facing: number): Dir => {
+  const v = facingVector(facing);
+  return v.x > 0.5 ? 'right' : v.x < -0.5 ? 'left' : v.y > 0 ? 'down' : 'up';
+};

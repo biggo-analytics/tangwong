@@ -9,7 +9,8 @@ describe('fight poses of the character sheet', () => {
     expect(swingMove('knife')?.move).toBe('stab');
     expect(swingMove('wgun')?.move).toBe('shoot');
     expect(swingMove('balloon')?.move).toBe('throw');
-    expect(swingMove('potion')?.move).toBe('lift');
+    expect(swingMove('potion')?.move).toBe('drink');
+    expect(swingMove('speed')?.move).toBe('pick');
     expect(swingMove('shield')).toBeNull();
     expect(isGunItem('popper')).toBe(true);
   });
@@ -52,7 +53,8 @@ describe('fight poses of the character sheet', () => {
       ['knife', 15, 6],
       ['balloon', 12, 14],
       ['wgun', 18, 3],
-      ['potion', 11, 14],
+      ['potion', 6, 12],
+      ['speed', 9, 12],
     ] as const) {
       const ms = swingMove(item)!.ms;
       const cols = new Set<number>();

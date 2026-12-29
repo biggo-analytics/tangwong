@@ -94,6 +94,7 @@ import {
   STRETCH_MAX,
   STRETCH_MIN,
 } from '../art/decor';
+import { drawStallTop, itemImage } from '../art/fight-items';
 import { gameHit, gameNear, gameSeats, type PieceSeat } from '../art/game-set';
 import { fightSprite } from '../art/pose-sprite';
 import { BOX, carryMode, POSE_DEFS } from '../art/poses';
@@ -123,8 +124,6 @@ import {
   drawPower,
   drawShield,
   drawStars,
-  FLOAT_MS,
-  type Floater,
   facingOfDir,
   flashing,
   JOLT_MS,
@@ -737,6 +736,7 @@ export class World {
   /** Fight mode, part 2: swings in flight, words floating over people, whether a shop piece is next to me, the shop window. */
   private swings = new Map<number, Swing>();
   private swingCount = new Map<number, number>();
+  private heldDraws: Array<() => void> = [];
   /** When I last bought something at the stall's table (the pick-up pose). */
   private pickAt = -1e9;
   bought() {
@@ -748,7 +748,6 @@ export class World {
   private dizzy = new Map<number, number>();
   /** The last blow given or taken by each person (Date.now), for how long a full bar stays up. */
   private hot = new Map<number, number>();
-  private floaters: Floater[] = [];
   readonly nearShop = signal(false);
   readonly shopOpen = signal<'' | 'stall' | 'quick'>('');
   /** The guard key or button is held, and whether holding it may start a guard (not after a guard ran its three seconds). */
@@ -5214,7 +5213,7 @@ export class World {
     this.wake();
   }
 
-  private fightJolt(from: number, to: number, dmg?: number, item?: string) {
+  private fightJolt(from: number, to: number, _dmg?: number, item?: string) {
     const house = this.c.house;
     const mine = house.sid.peek();
     const at = (sid: number) => (sid === mine ? this.self : house.ents.get(sid));
@@ -5239,11 +5238,7 @@ export class World {
             : 'soft',
     );
     this.hot.set(from, t);
-    if (blocked && dmg !== undefined) this.floaters.push({ sid: to, text: `กันได้ -${dmg}`, at: now });
-    else if (!blocked) {
-      if (dmg !== undefined) this.floaters.push({ sid: to, text: `-${dmg}`, at: now });
-      this.dizzy.set(to, now + DIZZY_MS);
-    }
+    if (!blocked) this.dizzy.set(to, now + DIZZY_MS);
     if (from !== mine) this.jolts.set(from, joltAlong(a, b, now, false));
     this.wake();
   }
@@ -5267,6 +5262,7 @@ export class World {
     jolt: Jolt | undefined,
     now: number,
     stance = false,
+    pid?: string,
   ) {
     const house = this.c.house;
     const fx = own ? house.fightMeX.value : (e as Ent).fgx;
@@ -5277,30 +5273,12 @@ export class World {
     if (fx?.hat) drawHat(g, x, y);
     if (fx?.shd) drawShield(g, x, y, facing);
     if (guard) drawGuard(g, x, y, !!jolt && now - jolt.at < JOLT_MS);
-    else drawHeld(g, own ? this.heldNow() : item, facing, x, y, this.swings.get(sid), now, stance);
-  }
-
-  private drawFloaters(g: CanvasRenderingContext2D, now: number) {
-    if (!this.floaters.length) return;
-    const house = this.c.house;
-    const mine = house.sid.peek();
-    this.floaters = this.floaters.filter((f) => now - f.at < FLOAT_MS);
-    for (const f of this.floaters) {
-      const e = f.sid === mine ? this.self : house.ents.get(f.sid);
-      if (!e) continue;
-      const p = (now - f.at) / FLOAT_MS;
-      g.save();
-      g.globalAlpha = 1 - p * p;
-      g.font = `700 8px Anuphan, "Noto Sans Thai", sans-serif`;
-      g.textAlign = 'center';
-      g.lineJoin = 'round';
-      g.lineWidth = 3;
-      g.strokeStyle = '#1d3a5f';
-      const fy = Math.round(e.y - 38 - p * 12);
-      g.strokeText(f.text, Math.round(e.x), fy);
-      g.fillStyle = '#e4f6ff';
-      g.fillText(f.text, Math.round(e.x), fy);
-      g.restore();
+    else {
+      // what is held is drawn after everybody, so a swing is never hidden behind the one it hits
+      const held = own ? this.heldNow() : item;
+      const sw = this.swings.get(sid);
+      const full = pid ? A.lzFull(pid) : null;
+      this.heldDraws.push(() => drawHeld(g, held, facing, x, y, sw, now, stance, full));
     }
   }
 
@@ -5326,7 +5304,7 @@ export class World {
     for (const h of this.hot.values()) if (Date.now() - h < BAR_HOT_MS) return true;
     for (const [, u] of this.dizzy) if (u > now) return true;
     for (const e of this.c.house.ents.values()) if (e.fight && e.fight.safeUntil > Date.now()) return true;
-    if (this.floaters.length || this.guarding(Date.now())) return true;
+    if (this.guarding(Date.now())) return true;
     for (const e of this.c.house.ents.values()) if ((e.fgx?.guardUntil ?? 0) > Date.now()) return true;
     const t = Date.now();
     if ((this.c.house.fightMe.peek()?.downUntil ?? 0) > t) return true;
@@ -5985,6 +5963,7 @@ export class World {
           decorFrame(it.dec.d, now),
         );
         if (it.dec.d.id === 'legacy-stove') drawSteam(g, now, it.dec.x, it.y);
+        if (FIGHT_SHOP_DECOR.includes(it.dec.d.id)) drawStallTop(g, it.dec.x + (it.dec.w ?? 32) / 2, it.y);
         continue;
       }
       if (it.pid === 'dog') {
@@ -6039,7 +6018,7 @@ export class World {
           const hurt = redden(A.spriteAnim(it.pid!, e.dir, e.moving, e.walk, e.sit, now, false), this.tinted);
           g.drawImage(hurt, x - 9, y - (hurt.height - (e.sit ? 6 : 2)));
         }
-        if (power) this.drawFightExtras(g, e, own, x, y, sid, jolt, now, !!hs);
+        if (power) this.drawFightExtras(g, e, own, x, y, sid, jolt, now, !!hs, it.pid);
         continue;
       }
       // a fight move of the sheet (a swing, a gun held): drawn in place of the plain picture
@@ -6054,10 +6033,16 @@ export class World {
           heldAt: this.heldAt.get(sid)?.at ?? 0,
           pickAt: own ? this.pickAt : 0,
         });
-        const fs = ff ? fightSprite(it.pid!, ff.row, ff.col, ff.eff) : null;
+        // the swim shorts (outfit 31) have no pictures in the phone row: they would vanish while drinking
+        const noDrink = ff?.row === 6 && A.lzKey(it.pid!).includes('Outfit_31');
+        const bimg = ff?.bottle && !noDrink ? itemImage('potion') : null;
+        const fs =
+          ff && !noDrink && (!ff.bottle || bimg)
+            ? fightSprite(it.pid!, ff.row, ff.col, ff.eff, ff.bottle && bimg ? { img: bimg, ...ff.bottle } : undefined)
+            : null;
         if (fs) {
           g.drawImage(fs.c, x + fs.ox, y + fs.oy);
-          this.drawFightExtras(g, e, own, x, y, sid, jolt, now, true);
+          this.drawFightExtras(g, e, own, x, y, sid, jolt, now, true, it.pid);
           continue;
         }
       }
@@ -6098,11 +6083,12 @@ export class World {
       // feet sit 2 rows above the bottom standing (6 when sitting); new-style sprites are taller on top
       const spr = A.spriteAnim(it.pid!, e.dir, e.moving, e.walk, e.sit, now, soft);
       g.drawImage(spr, x - 9, y - (spr.height - (e.sit ? 6 : 2)));
-      if (power && !e.sit) this.drawFightExtras(g, e, own, x, y, sid, jolt, now);
+      if (power && !e.sit) this.drawFightExtras(g, e, own, x, y, sid, jolt, now, false, it.pid);
     }
+    for (const draw of this.heldDraws) draw();
+    this.heldDraws.length = 0;
     g.globalAlpha = 1;
     this.drawDizzy(g, now);
-    this.drawFloaters(g, now);
     // the wall above a doorway goes back over anyone standing in it
     if (!this.level && this.doors.length)
       this.doorArt.drawOverlay(g, this.doors, this.plots, [me, ...house.ents.values()]);

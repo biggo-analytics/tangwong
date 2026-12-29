@@ -1037,6 +1037,7 @@ apps/web/public/fight/items/pillow.png 13 13
 apps/web/public/fight/items/popper.png 13 7
 apps/web/public/fight/items/potion.png 9 10
 apps/web/public/fight/items/wgun.png 14 12
+apps/web/public/fight/stall/awning.png 32 24
 apps/web/public/rooms/limezu-rooms-16.png 256 784
 apps/web/src/art/cars/cars.png 944 518
 apps/web/src/art/chess/black-bishop.png 16 28

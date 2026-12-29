@@ -269,6 +269,8 @@ export const PACK_ITEMS: ReadonlySet<FightItemId> = new Set<FightItemId>([
 ]);
 export const packUrl = (id: FightItemId) => `/fight/items/${id}.png`;
 const packImages = new Map<FightItemId, HTMLImageElement>();
+/** The pack picture of an item once it is loaded (null before). */
+export const itemImage = (id: FightItemId): HTMLImageElement | null => packImage(id);
 function packImage(id: FightItemId): HTMLImageElement | null {
   if (!PACK_ITEMS.has(id) || typeof Image === 'undefined') return null;
   let im = packImages.get(id);
@@ -310,6 +312,61 @@ export function drawItem(g: CanvasRenderingContext2D, id: FightItemId, flip = fa
     });
   }
   g.restore();
+}
+
+/**
+ * Where a held thing is gripped (px from the top-left of its picture) and which way its business end points from there
+ * (degrees on the screen, 0 = right, -90 = up), so that one turn puts it along the arm of the swing.
+ */
+export const GRIP: Partial<Record<FightItemId, { gx: number; gy: number; base: number }>> = {
+  bat: { gx: 5.5, gy: 22, base: -90 },
+  mallet: { gx: 5, gy: 9, base: -90 },
+  pan: { gx: 17, gy: 4.5, base: 180 },
+  fish: { gx: 11, gy: 11, base: -135 },
+  knife: { gx: 9, gy: 7.5, base: -135 },
+  pillow: { gx: 3, gy: 6.5, base: 0 },
+};
+
+/** Draws a gripped thing with the grip at the origin and the business end pointing along +x (turn g first). */
+export function drawGripped(g: CanvasRenderingContext2D, id: FightItemId): boolean {
+  const gr = GRIP[id];
+  if (!gr) return false;
+  g.save();
+  g.rotate((-gr.base * Math.PI) / 180);
+  const im = packImage(id);
+  if (im) g.drawImage(im, Math.round(-gr.gx), Math.round(-gr.gy));
+  else {
+    const pic = ITEM_PICS[id];
+    pic.rows.forEach((row, j) => {
+      for (let i = 0; i < row.length; i++) {
+        const c = row[i];
+        const col = c && c !== '.' ? pic.pal[c] : undefined;
+        if (!col) continue;
+        g.fillStyle = col;
+        g.fillRect(Math.round(-gr.gx) + i, Math.round(-gr.gy) + j, 1, 1);
+      }
+    });
+  }
+  g.restore();
+  return true;
+}
+
+let awning: HTMLImageElement | null = null;
+/**
+ * What makes a shop table look like a shop: a striped awning over it and a few of the things it sells laid on top
+ * (all pictures from the packs), drawn on the table at (x, y) = the middle of its bottom edge (its width is the piece width).
+ */
+export function drawStallTop(g: CanvasRenderingContext2D, x: number, y: number) {
+  if (typeof Image === 'undefined') return;
+  if (!awning) {
+    awning = new Image();
+    awning.src = '/fight/stall/awning.png';
+  }
+  if (awning.complete && awning.naturalWidth) g.drawImage(awning, Math.round(x - 16), Math.round(y - 50));
+  const potion = packImage('potion');
+  const helmet = packImage('helmet');
+  if (potion) g.drawImage(potion, Math.round(x - 12), Math.round(y - 23));
+  if (helmet) g.drawImage(helmet, Math.round(x + 0), Math.round(y - 21));
 }
 
 /** The fist: small, with a purple-grey outline and the lines of the knuckles. */
