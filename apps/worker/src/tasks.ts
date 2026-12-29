@@ -127,6 +127,8 @@ const DAY_MS = 86_400_000;
 const FILE_PENDING_MS = DAY_MS;
 const DUE_AHEAD_MS = DAY_MS;
 const LOG_PER_CARD = 100;
+/** Up to this many cards changed at once are pushed one by one; more become one push that says how many. */
+const PUSH_EACH = 3;
 const LOG_PER_BOARD = 1000;
 const NOTICE_KEEP = 200;
 const SENT_KEEP_MS = 60 * DAY_MS;
@@ -908,23 +910,37 @@ export class TaskBoards {
   // ── history and notices ──────────────────────────────────────────────────────────────────────────────────────
 
   private log(board: number, card: number | null, uid: string, kind: string, data: Record<string, unknown> = {}) {
+    this.logCards(board, [card], uid, kind, data);
+  }
+
+  /** The same change to several cards: one line in each card's history, and the board's own history is cut once. */
+  private logCards(
+    board: number,
+    cards: (number | null)[],
+    uid: string,
+    kind: string,
+    data: Record<string, unknown> = {},
+  ) {
     const now = this.h.now();
-    this.sql.exec(
-      'INSERT INTO tk_log(board, card, uid, kind, data, at) VALUES (?, ?, ?, ?, ?, ?)',
-      board,
-      card,
-      uid,
-      kind,
-      JSON.stringify(data),
-      now,
-    );
-    if (card !== null)
+    const text = JSON.stringify(data);
+    for (const card of cards) {
       this.sql.exec(
-        'DELETE FROM tk_log WHERE card = ? AND id NOT IN (SELECT id FROM tk_log WHERE card = ? ORDER BY id DESC LIMIT ?)',
+        'INSERT INTO tk_log(board, card, uid, kind, data, at) VALUES (?, ?, ?, ?, ?, ?)',
+        board,
         card,
-        card,
-        LOG_PER_CARD,
+        uid,
+        kind,
+        text,
+        now,
       );
+      if (card !== null)
+        this.sql.exec(
+          'DELETE FROM tk_log WHERE card = ? AND id NOT IN (SELECT id FROM tk_log WHERE card = ? ORDER BY id DESC LIMIT ?)',
+          card,
+          card,
+          LOG_PER_CARD,
+        );
+    }
     this.sql.exec(
       'DELETE FROM tk_log WHERE board = ? AND id NOT IN (SELECT id FROM tk_log WHERE board = ? ORDER BY id DESC LIMIT ?)',
       board,
@@ -1012,8 +1028,19 @@ export class TaskBoards {
       due: 'ใกล้ครบกำหนด',
       update: 'มีการเปลี่ยนแปลง',
     };
-    for (const n of list)
-      this.h.push([n.uid], n.actor, `tk:${n.fresh.card}`, `${words[n.kind]}: ${n.title.slice(0, 60)}`);
+    // a whole column moved at once is one push to a person, not one for each card (the bell still lists them all)
+    const pushes = new Map<string, typeof list>();
+    for (const n of list) {
+      const key = `${n.uid} ${n.kind}`;
+      (pushes.get(key) ?? pushes.set(key, []).get(key)!).push(n);
+    }
+    for (const same of pushes.values()) {
+      const few = same.length <= PUSH_EACH ? same : same.slice(0, 1);
+      for (const n of few) {
+        const rest = same.length > PUSH_EACH ? ` และอีก ${same.length - 1} การ์ด` : '';
+        this.h.push([n.uid], n.actor, `tk:${n.fresh.card}`, `${words[n.kind]}: ${n.title.slice(0, 60)}${rest}`);
+      }
+    }
   }
 
   private noticesOf(uid: string): Extract<SpaceServerMsg, { t: 'tk.notices' }> {
@@ -1909,6 +1936,64 @@ export class TaskBoards {
         for (const card of this.faces(order.map((c) => c.id))) this.tell(b.id, { v: 1, t: 'tk.card', card });
         return;
       }
+      case 'tk.list.clear': {
+        const to = m.to === undefined ? null : m.to;
+        const target =
+          to !== null &&
+          this.sql
+            .exec<{ id: number }>('SELECT id FROM tk_lists WHERE id = ? AND board = ? AND arch IS NULL', to, b.id)
+            .toArray()[0];
+        if (row.arch || to === row.id || (to !== null && !target)) return this.err(ws, 'tk_bad_target');
+        const cards = this.sql
+          .exec<CardRow>('SELECT * FROM tk_cards WHERE list = ? AND arch IS NULL AND tpl = 0 ORDER BY pos, id', row.id)
+          .toArray();
+        if (!cards.length) return;
+        const now = this.h.now();
+        const ids = cards.map((c) => c.id);
+        const spreadAll = this.h.tx(() => {
+          if (to === null) {
+            for (const id of ids) this.sql.exec('UPDATE tk_cards SET arch = ? WHERE id = ?', now, id);
+            this.logCards(b.id, ids, uid, 'card.archive');
+            return false;
+          }
+          // keys under the last card of the target: every new key starts with that card's own key
+          const last =
+            this.sql
+              .exec<{ pos: string }>(
+                'SELECT pos FROM tk_cards WHERE list = ? AND arch IS NULL ORDER BY pos DESC LIMIT 1',
+                to,
+              )
+              .toArray()[0]?.pos ?? '';
+          for (const [i, key] of spread(ids.length).entries())
+            this.sql.exec(
+              'UPDATE tk_cards SET list = ?, pos = ?, active = ? WHERE id = ?',
+              to,
+              last + key,
+              now,
+              ids[i]!,
+            );
+          this.logCards(b.id, ids, uid, 'card.move', { from: row.id, to });
+          for (const c of cards) this.tellWatchers(c, uid);
+          const crowded = last.length + 3 > POS_REBALANCE;
+          if (crowded) this.respread('tk_cards', 'list', to);
+          return crowded;
+        });
+        if (to === null) {
+          for (const c of cards) this.tell(b.id, { v: 1, t: 'tk.gone', kind: 'card', id: c.id, board: b.id });
+          this.refreshLists();
+          this.h.wake();
+          return;
+        }
+        this.flushNotices();
+        const changed = spreadAll
+          ? this.sql
+              .exec<{ id: number }>('SELECT id FROM tk_cards WHERE list = ? AND arch IS NULL', to)
+              .toArray()
+              .map((r) => r.id)
+          : ids;
+        for (const card of this.faces(changed)) this.tell(b.id, { v: 1, t: 'tk.card', card });
+        return;
+      }
       case 'tk.list.archive':
         if (row.arch) return;
         this.h.tx(() => {
@@ -2708,14 +2793,32 @@ export class TaskBoards {
           .toArray()[0];
         const r = k && this.needCard(ws, uid, k.card);
         if (!k || !r) return k ? undefined : this.err(ws, 'tk_not_found');
-        if (this.count('SELECT COUNT(*) AS n FROM tk_items WHERE chk = ?', k.id) >= TK_MAX_ITEMS)
-          return this.err(ws, 'tk_limit');
-        const pos = this.place('tk_items', 'chk', k.id, m.after);
+        const room = TK_MAX_ITEMS - this.count('SELECT COUNT(*) AS n FROM tk_items WHERE chk = ?', k.id);
+        if (room <= 0) return this.err(ws, 'tk_limit');
+        const lines = [m.text, ...(m.more ?? [])];
         this.h.tx(() => {
-          this.sql.exec('INSERT INTO tk_items(chk, card, text, pos) VALUES (?, ?, ?, ?)', k.id, r.c.id, m.text, pos);
-          if (pos.length > POS_REBALANCE) this.respread('tk_items', 'chk', k.id);
+          let after = m.after;
+          let longest = 0;
+          for (const line of lines.slice(0, room)) {
+            const pos = this.place('tk_items', 'chk', k.id, after);
+            const made = this.sql
+              .exec<{ id: number }>(
+                'INSERT INTO tk_items(chk, card, text, pos) VALUES (?, ?, ?, ?) RETURNING id',
+                k.id,
+                r.c.id,
+                line,
+                pos,
+              )
+              .one().id;
+            // the next line goes right under this one
+            if (after !== undefined) after = made;
+            longest = Math.max(longest, pos.length);
+          }
+          if (longest > POS_REBALANCE) this.respread('tk_items', 'chk', k.id);
           this.touch(r.c.id);
         });
+        // what fitted is kept, and the person hears that the rest did not
+        if (lines.length > room) this.err(ws, 'tk_limit');
         return this.sendCard(r.c.id);
       }
       case 'tk.item.edit':

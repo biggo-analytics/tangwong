@@ -49,6 +49,10 @@
 .social-line:empty {
   display: none;
 }
+/* a button in a row of choices is as tall as they are */
+.social-line:has(> .social-option) > .btn {
+  align-self: stretch;
+}
 .social-line input,
 .social-option {
   flex: 1 1 auto;

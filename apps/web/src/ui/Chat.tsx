@@ -915,7 +915,7 @@ export function ChatPanel({
         </span>
         {label}
       </button>
-      {plus}
+      {plus && <span class="csec-acts">{plus}</span>}
     </div>
   );
   /** What a group is called: its own name, or the other people when it has none. */

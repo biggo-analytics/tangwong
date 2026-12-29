@@ -59,10 +59,11 @@
   border: 1px solid var(--line);
   border-radius: 16px;
   scrollbar-width: thin;
-  max-height: min(62vh, 620px);
 }
-.roster.long {
-  height: min(62vh, 620px);
+/* the section is a full screen: the list is as long as its people, and scrolls when they do not fit */
+.modal > .members.roster {
+  flex: 0 1 auto;
+  max-height: none;
 }
 .roster .mrow {
   display: grid;

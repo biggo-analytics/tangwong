@@ -3,12 +3,14 @@ import { useEffect, useState } from 'preact/hooks';
 import { forgetAnalytics } from '../lib/analytics';
 import { ApiError, api, errorText } from '../lib/api';
 import { clientErrors } from '../lib/client-errors';
-import { language, t } from '../lib/i18n';
+import { t } from '../lib/i18n';
 import { syncLegacyHouses } from '../lib/my-houses';
 import { endPush, pushHouses } from '../lib/push';
 import { finishSignOut } from '../lib/sign-out';
 import { knownHouses, me, navigate, toast } from '../lib/store';
 import { ConfirmButton, Icon } from './common';
+import { ThemeSelect } from './DisplayOptions';
+import { OutsideHead } from './OutsideHead';
 import rowsUrl from './privacy-rows.json?url';
 
 /** Date of the latest change to this notice. Update it whenever the text below changes. */
@@ -250,13 +252,14 @@ export function Privacy() {
   const updated = new Date(`${UPDATED}T12:00:00+07:00`).toLocaleDateString('th-TH', { dateStyle: 'long' });
 
   return (
-    <main class="home privacy">
-      <header class="home-head">
-        <button type="button" class="btn sm" lang={language.value} onClick={() => navigate('/')}>
+    <main class="outside lobby privacy">
+      <OutsideHead>
+        <button type="button" class="btn sm" onClick={() => navigate('/')}>
           <Icon name="back" /> {t('กลับหน้าแรก', 'Back to home')}
         </button>
-      </header>
-      <article class="px home-card policy">
+        <ThemeSelect />
+      </OutsideHead>
+      <article class="policy">
         <h1>นโยบายความเป็นส่วนตัว</h1>
         <p class="muted">ปรับปรุงล่าสุด {updated}</p>
         <p>

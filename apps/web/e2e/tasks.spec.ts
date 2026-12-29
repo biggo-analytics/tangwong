@@ -140,12 +140,12 @@ test('lists sort and copy, my checklist items, a card moves to another board, an
 
   // sort the list by title: กุ้ง comes before ข้าว
   await a.getByRole('button', { name: 'เมนูคอลัมน์ รอทำ' }).click();
-  await a.getByRole('button', { name: /เรียงตามชื่อ ก → ฮ/ }).click();
+  await a.getByRole('menuitem', { name: /เรียงตามชื่อ ก → ฮ/ }).click();
   await expect(todo.locator('.tk-open').first()).toHaveText('กุ้ง');
 
   // copy the list with its cards
   await a.getByRole('button', { name: 'เมนูคอลัมน์ รอทำ' }).click();
-  await a.getByRole('button', { name: /คัดลอกคอลัมน์/ }).click();
+  await a.getByRole('menuitem', { name: /คัดลอกคอลัมน์/ }).click();
   await expect(a.locator('section.tk-col')).toHaveCount(5);
 
   // a checklist item given to me shows as the next item on the card, and in my items
@@ -261,5 +261,37 @@ test('a pasted picture becomes a file of the card, and a copy takes the files an
   await expect
     .poll(() => card.locator('.tk-rich img').evaluate((i: HTMLImageElement) => i.naturalWidth))
     .toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+test('a long column scrolls instead of flattening its cards, and moves whole to another one', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านคอลัมน์ยาว');
+  await openTasks(a);
+  await newBoard(a, 'บอร์ดยาว', 'แพรว');
+  const todo = a.getByRole('region', { name: 'รอทำ' });
+  await todo.getByRole('button', { name: '+ เพิ่มการ์ด' }).click();
+  const box = todo.getByLabel('ชื่อการ์ด');
+  for (let i = 1; i <= 12; i++) {
+    await box.fill(`งานที่ ${i}`);
+    await box.press('Enter');
+    await expect(todo.getByText(`งานที่ ${i}`, { exact: true })).toBeVisible();
+  }
+  await box.press('Escape');
+  await a.setViewportSize({ width: 1360, height: 480 });
+  // each card is as tall as what is in it
+  const pressed = () =>
+    todo.locator('.tk-kc').evaluateAll((all) => all.filter((k) => k.scrollHeight - k.clientHeight > 1).length);
+  await expect.poll(pressed).toBe(0);
+  expect(await todo.locator('.tk-cbody').evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+
+  // the column's own menu moves every card at once, for everyone
+  await openTasks(b);
+  await b.locator('.tk-bcard', { hasText: 'บอร์ดยาว' }).click();
+  await a.getByRole('button', { name: 'เมนูคอลัมน์ รอทำ' }).click();
+  await a.getByRole('menuitem', { name: 'ย้ายการ์ดทั้งหมดไป…' }).click();
+  await a.getByRole('menuitem', { name: 'กำลังทำ' }).click();
+  await expect(b.getByRole('region', { name: 'กำลังทำ' }).locator('.tk-kc')).toHaveCount(12);
+  await expect(b.getByRole('region', { name: 'รอทำ' }).locator('.tk-kc')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

@@ -5,8 +5,9 @@
   --card: #ffffff;
   --card-2: #f5f4f0;
   --ink: #252a47;
-  --ink-2: #646a85;
-  --ink-3: #686d84;
+  /* both read at 4.5:1 or more on every day surface: the page, a card, --accent-soft and a washed chip on the page */
+  --ink-2: #5b617c;
+  --ink-3: #5e6480;
   --line: #e7e5df;
   --shadow: 0 1px 2px rgba(25, 28, 52, 0.06), 0 10px 30px rgba(25, 28, 52, 0.1);
   --shadow-sm: 0 1px 2px rgba(25, 28, 52, 0.08), 0 4px 12px rgba(25, 28, 52, 0.07);
@@ -3853,8 +3854,8 @@ kbd {
   color: var(--success-ink);
 }
 .ownb {
-  background: color-mix(in srgb, var(--turmeric) 20%, transparent);
-  color: color-mix(in srgb, var(--turmeric) 55%, var(--ink));
+  background: var(--hud-focus-bg);
+  color: var(--hud-focus-ink);
 }
 .nextev.px {
   box-shadow: none;

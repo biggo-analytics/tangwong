@@ -348,7 +348,7 @@ function Celebrations({ house }: Panel) {
 
 function AppliancePicture({ item }: { item: Appliance }) {
   const d = DECOR_BY_ID.get(FURNITURE[item][1]);
-  return d ? <i aria-hidden="true" style={decorStyle(d, Math.max(1, Math.floor(52 / Math.max(d.w, d.h))))} /> : null;
+  return d ? <i aria-hidden="true" style={decorStyle(d, Math.max(1, Math.floor(96 / Math.max(d.w, d.h))))} /> : null;
 }
 
 function Furniture({ house, close }: Panel) {

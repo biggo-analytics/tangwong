@@ -73,6 +73,10 @@
     display: block;
   }
 }
+/* The panel is a flex column: a row of tabs keeps its height however long the page under it is. */
+.modal-wrap.full > .modal > :is(.tabs, .member-tools, .journal-members) {
+  flex: none;
+}
 /* Sections keep a readable width; the task boards and the game gallery use it all. */
 .modal-wrap.full .modal-md > :not(.p-bar) {
   width: min(760px, 100%);

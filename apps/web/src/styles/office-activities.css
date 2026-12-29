@@ -48,6 +48,9 @@
 .seminar-form input {
   flex: 1 1 150px;
 }
+.oa-row > input + .btn {
+  align-self: stretch;
+}
 .oa-fields label {
   flex: 1 1 108px;
 }

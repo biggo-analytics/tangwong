@@ -92,19 +92,21 @@
 }
 
 /* one row: the item, who, the wanted-by date, add */
+/* the task has a line of its own; who, when and the button share the next */
 .ml-add.mtk-add {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
 }
 .ml-add.mtk-add input {
-  flex: 1 1 0;
-  width: 0;
+  flex: 1 1 100%;
 }
 .ml-add.mtk-add input[list] {
-  flex: 0 0 86px;
+  flex: 1 1 86px;
+  width: 0;
 }
 .ml-add.mtk-add > small {
-  display: none;
+  order: 1;
+  flex-basis: 100%;
 }
 .mtk-add .btn {
   flex: none;

@@ -7939,7 +7939,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** A task change that can move, rename, hide or delete a card some action item points at. */
   private meetLinksStale(t: TaskMsg['t']) {
-    if (!/^tk\.(card\.(move|archive|restore|del)|list\.(edit|archive|restore|del)|board\.)/.test(t)) return;
+    if (!/^tk\.(card\.(move|archive|restore|del)|list\.(clear|edit|archive|restore|del)|board\.)/.test(t)) return;
     if (this.meetZones().some((z) => this.meet(z).todo.some((i) => i.card)))
       this.broadcast({ v: 1, t: 'mt.links.stale' });
   }

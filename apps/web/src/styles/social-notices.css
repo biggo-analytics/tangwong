@@ -18,6 +18,10 @@
   padding: 8px 12px;
   overflow-wrap: anywhere;
 }
+/* what the person just opened stays readable: the notice waits behind it */
+.world:has(> :is(.vpop, .pop, .bellpop)) .social-notice {
+  z-index: 6;
+}
 .social-notice > button {
   min-width: 30px;
   flex: none;

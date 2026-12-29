@@ -1,4 +1,4 @@
-import { GAME_LABELS, GAMES, type GameKind, type HouseEvent, type Rsvp } from '@tangwong/protocol';
+import { GAME_LABELS, GAMES, type GameKind, type HouseEvent, type Member, type Rsvp } from '@tangwong/protocol';
 import { useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { me, toast } from '../lib/store';
@@ -41,13 +41,24 @@ function toLocalInput(at: number) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function ScheduleModal({ open, house, onClose }: { open: boolean; house: HouseSession; onClose: () => void }) {
+export function ScheduleModal({
+  open,
+  house,
+  members,
+  onClose,
+}: {
+  open: boolean;
+  house: HouseSession;
+  members: Member[];
+  onClose: () => void;
+}) {
   const self = me.value!;
   const [game, setGame] = useState<GameKind>('pokdeng');
   const [at, setAt] = useState(() => toLocalInput(Date.now() + 3 * 3_600_000));
   const [note, setNote] = useState('');
   const staff = house.can('board');
-  const names = new Map(house.roster.value.map((p) => [p.uid, p.name]));
+  // the house's list first (whoever is away has a name too), then who is here now
+  const names = new Map([...members, ...house.roster.value].map((p) => [p.uid, p.name]));
   names.set(self.uid, 'คุณ');
   const houseName = house.house.value?.name ?? 'บ้าน';
 
@@ -106,7 +117,7 @@ export function ScheduleModal({ open, house, onClose }: { open: boolean; house: 
                 <p class="who-comes">
                   {Object.entries(ev.rsvp)
                     .filter(([, r]) => r === 'yes')
-                    .map(([uid]) => names.get(uid) ?? 'สมาชิก')
+                    .map(([uid]) => names.get(uid) ?? 'อดีตสมาชิก')
                     .join(', ') || 'ยังไม่มีใครตอบรับ'}
                 </p>
                 <div class="ev-acts">

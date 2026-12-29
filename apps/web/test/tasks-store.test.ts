@@ -132,6 +132,46 @@ describe('TaskStore', () => {
     expect(store.myItems.value?.length).toBe(1);
   });
 
+  it('moves or archives a whole column with one message', () => {
+    store.clearList(10, 12);
+    store.clearList(10);
+    expect(sent()).toEqual([
+      { v: 1, t: 'tk.list.clear', id: 10, to: 12 },
+      { v: 1, t: 'tk.list.clear', id: 10 },
+    ]);
+  });
+
+  it('sends pasted checklist lines in as few messages as fit, also when the checklist is made first', () => {
+    const lines = Array.from({ length: 40 }, (_, i) => `line ${i}`);
+    store.addItems(100, lines, 5);
+    expect(sent()).toEqual([{ v: 1, t: 'tk.item.add', check: 5, text: 'line 0', more: lines.slice(1) }]);
+    ws.sent = [];
+    // long lines are split over messages, none over the size the server takes, and none is lost
+    const long = Array.from({ length: 60 }, (_, i) => `${i} ${'ก'.repeat(190)}`);
+    store.addItems(100, long, 5);
+    const parts = sent() as { text: string; more?: string[] }[];
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.flatMap((m) => [m.text, ...(m.more ?? [])])).toEqual(long);
+    expect(Math.max(...ws.sent.map((m) => String(m).length))).toBeLessThan(8000);
+    ws.sent = [];
+    // a card with no checklist: the lines wait for it
+    store.addItems(100, ['one', 'two']);
+    expect(sent()).toEqual([{ v: 1, t: 'tk.check.add', card: 100, title: 'เช็กลิสต์' }]);
+    ws.receive({
+      v: 1,
+      t: 'tk.detail',
+      card: 100,
+      desc: '',
+      checks: [{ id: 7, card: 100, title: 'เช็กลิสต์', pos: 'V' }],
+      items: [],
+      comments: [],
+      comTotal: 0,
+      log: [],
+      watching: false,
+    });
+    expect(sent().at(-1)).toEqual({ v: 1, t: 'tk.item.add', check: 7, text: 'one', more: ['two'] });
+  });
+
   it('keeps boards, a board snapshot and orders lists and cards by pos', () => {
     ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1), sum(2)] });
     ws.receive(board());

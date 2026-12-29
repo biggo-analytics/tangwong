@@ -15,7 +15,7 @@ import {
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { t } from '../lib/i18n';
 import { mode } from '../lib/store';
-import { LanguagePicker, ThemeSelect } from './DisplayOptions';
+import { OutsideHead } from './OutsideHead';
 import { addonDescription, addonName, baht, offerName, period } from './plan-copy';
 import '../styles/pricing.css';
 
@@ -278,18 +278,7 @@ export function Pricing() {
   const included = toolIds.filter((id) => form[id] || requiredByRules(id));
   return (
     <main class="pricing lobby">
-      <header>
-        <div class="price-wrap price-row">
-          <a class="welcome-brand" href="/" aria-label={t('กลับหน้าแรก', 'Back to home')}>
-            <img width={40} height={40} src="/icons/welcome-house.png" alt="" />
-            {t('ตั้งวง', 'TangWong')}
-          </a>
-          <div class="display-options">
-            <LanguagePicker />
-            <ThemeSelect />
-          </div>
-        </div>
-      </header>
+      <OutsideHead />
       <div class="price-wrap">
         <div class="price-hero">
           <img

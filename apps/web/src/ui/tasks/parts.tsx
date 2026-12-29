@@ -1,8 +1,8 @@
 import { signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { Icon } from '../common';
-import { type Board, type Filter, NO_FILTER, nameOf, whoColor } from './data';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { Icon, Modal } from '../common';
+import { type Board, chipStyle, type Filter, NO_FILTER, nameOf, whoColor } from './data';
 
 /** What the preview screens share: where I am, what is open and the filter (kept like the real one will be). */
 export const ui = {
@@ -17,9 +17,7 @@ export const ui = {
   sfOpen: signal(false),
   /** The panel of checklist items given to me, on the list of boards. */
   myItems: signal(false),
-  dialog: signal<{ kind: 'new' | 'members' | 'archive' | 'col' | 'fields' | 'tpl' | 'labels'; col?: string } | null>(
-    null,
-  ),
+  dialog: signal<{ kind: 'new' | 'members' | 'archive' | 'fields' | 'tpl' } | null>(null),
   editing: signal<string | null>(null),
   toast: signal(''),
   /** The inline picker open inside the card detail. */
@@ -49,7 +47,7 @@ export const Avs = ({ names }: { names: string[] }) => (
 );
 
 export const Lb = ({ name, color }: { name: string; color: string }) => (
-  <span class="tk-lb" style={{ background: color }}>
+  <span class="tk-lb" style={chipStyle(color)}>
     {name || '\u00a0'}
   </span>
 );
@@ -144,25 +142,38 @@ export function Inline(props: {
   );
 }
 
-/** A picker that opens in place (not a popup), with a title and a close button. */
+/** A box of the boards (settings, people, archive, …): the house's own dialog, over the board. */
 export function Sheet(props: {
   title: string;
+  /** The board or the column it is about, under the title. */
+  sub?: string;
+  icon: string;
   onClose: () => void;
   children: ComponentChildren;
   foot?: ComponentChildren;
 }) {
   return (
-    <section class="tk-sheet">
-      <div class="tk-sheet-h">
-        <b>{props.title}</b>
-        <button type="button" class="icon-btn" aria-label="ปิด" onClick={props.onClose}>
-          <Icon name="close" />
-        </button>
-      </div>
-      {props.children}
-      {props.foot && <div class="tk-foot">{props.foot}</div>}
-    </section>
+    <Modal open onClose={props.onClose} icon={props.icon} title={props.title} sub={props.sub} size="sm">
+      <div class="tk-sheet">{props.children}</div>
+      {props.foot && <div class="modal-foot">{props.foot}</div>}
+    </Modal>
   );
+}
+
+/** Moves an open popover sideways when it would leave the pane it is in (a card's column, or the window). */
+function useInside(open: boolean) {
+  const pop = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = pop.current;
+    if (!open || !el) return;
+    const pane = el.closest('.tk-card-l, .tk-card-r, .tk-table-w')?.getBoundingClientRect();
+    const left = Math.max(pane?.left ?? 0, 0) + 8;
+    const right = Math.min(pane?.right ?? innerWidth, innerWidth) - 8;
+    const box = el.getBoundingClientRect();
+    const move = box.right > right ? Math.max(right - box.right, left - box.left) : Math.max(left - box.left, 0);
+    if (move) el.style.translate = `${Math.round(move)}px`;
+  }, [open]);
+  return pop;
 }
 
 /** A searchable list of rows with a tick; `on` rows are ticked. */
@@ -215,12 +226,17 @@ export function Drop(props: { label: ComponentChildren; title: string; children:
     document.addEventListener('pointerdown', down, true);
     return () => document.removeEventListener('pointerdown', down, true);
   }, [open]);
+  const pop = useInside(open);
   return (
     <div class={`tk-drop ${props.class ?? ''}`} ref={box}>
       <button type="button" class="tk-cell" aria-expanded={open} title={props.title} onClick={() => setOpen(!open)}>
         {props.label}
       </button>
-      {open && <div class="tk-menu">{props.children}</div>}
+      {open && (
+        <div class="tk-menu" ref={pop}>
+          {props.children}
+        </div>
+      )}
     </div>
   );
 }
@@ -279,6 +295,7 @@ export function Menu(props: {
       document.removeEventListener('keydown', key, true);
     };
   }, [open]);
+  const pop = useInside(open);
   const hold = props.keepFocus ? (e: Event) => e.preventDefault() : undefined;
   return (
     <span class="tk-pm" ref={box}>
@@ -299,6 +316,7 @@ export function Menu(props: {
         // biome-ignore lint/a11y/noStaticElementInteractions: it only keeps the text box's focus while a row is pressed
         // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role is a prop
         <div
+          ref={pop}
           class={`tk-pmenu${props.right ? ' right' : ''}`}
           role={props.role ?? 'menu'}
           aria-label={props.title}
