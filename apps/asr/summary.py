@@ -64,7 +64,7 @@ def positive(value):
     return type(value) is int and 0 < value < 2**53
 
 
-def passages(payload):
+def passages(payload, unsafe=META):
     if not isinstance(payload, dict) or payload.keys() != {"clips"}:
         raise ValueError("Expected clips")
     clips = payload["clips"]
@@ -91,7 +91,7 @@ def passages(payload):
         size += units(text)
         if size > 12000:
             raise ValueError("Text limit")
-        if not META.search(text):
+        if not unsafe.search(text):
             items.append((cid, speaker, text))
     return items
 

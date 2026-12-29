@@ -3,7 +3,7 @@ import { daysBetween, dueAt, plusDays, sprintStat, velocity } from '@tangwong/pr
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../common';
 import { type Board, type Card, chipStyle, colName, fmt, inSprint, labelOf, tk } from '../data';
-import { Av, Check, Sheet, say, ui } from '../parts';
+import { Av, Check, Sheet, say, showColumn, ui } from '../parts';
 import { today } from './kit';
 
 const num = (n: number) => String(Math.round(n * 10) / 10);
@@ -88,6 +88,8 @@ function Plan({ b, sprint }: { b: Board; sprint: TkSprint }) {
 
   const kind = new Map(b.cols.map((c) => [c.id, c.kind]));
   const store = b.cols.find((c) => c.kind === 'backlog');
+  /** Where the work of a sprint begins. */
+  const todo = b.cols.find((c) => c.kind === 'todo') ?? b.cols.find((c) => c.kind !== 'backlog' && c.kind !== 'done');
   const shelf = store?.name ?? 'คลังงาน';
   const place = new Map(b.cols.map((c, i) => [c.id, i]));
   const mine = inSprint(b, sprint.id).sort(
@@ -116,7 +118,6 @@ function Plan({ b, sprint }: { b: Board; sprint: TkSprint }) {
       ...(over || end === sprint.end ? {} : { end }),
     };
     if (Object.keys(about).length) out.push({ t: 'tk.sprint.edit', id: sprint.id, ...about });
-    const todo = b.cols.find((c) => c.kind === 'todo') ?? b.cols.find((c) => c.kind !== 'backlog' && c.kind !== 'done');
     for (const k of [...mine, ...free]) {
       const d = get(k);
       const w = was(k);
@@ -158,6 +159,8 @@ function Plan({ b, sprint }: { b: Board; sprint: TkSprint }) {
     ]);
     close();
     say(`เริ่ม ${name.trim()} แล้ว`);
+    // the cards have just moved there: a phone shows one column at a time
+    if (todo) showColumn(todo.id);
   };
   const part = (title: string, list: Card[], none: string) => {
     const seen = found(list);

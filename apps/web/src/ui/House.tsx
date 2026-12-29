@@ -125,6 +125,8 @@ const Subscription = lazyOf(() => import('./Subscription').then((m) => m.Subscri
 import { parseTaskParam } from './tasks/link';
 
 const TaskBoards = lazyOf(() => import('./tasks/TaskBoards').then((m) => m.TaskBoards));
+const MeetPlanNotice = lazyOf(() => import('./MeetPlan').then((m) => m.MeetPlanNotice), null);
+const MeetPlanDialog = lazyOf(() => import('./MeetPlanDialog').then((m) => m.MeetPlanDialog), null);
 const LeaveForms = lazyOf(() => import('./LeaveForms').then((m) => m.LeaveForms));
 const FestivalPanel = lazyOf(() => import('./FestivalPanel').then((m) => m.FestivalPanel));
 const Activities = lazyOf(() => import('./Activities').then((m) => m.Activities));
@@ -686,6 +688,14 @@ function HouseShell({ view }: { view: HouseView }) {
       history.replaceState(null, '', u);
       house.tasks.goTo(task.board, task.card);
       modal.value = 'tasks';
+    }
+    // a push about what a meeting changed (?plan=) opens it to check or take back
+    const plan = /^\d{1,12}$/.test(params.get('plan') ?? '') ? Number(params.get('plan')) : null;
+    if (plan !== null) {
+      const u = new URL(location.href);
+      u.searchParams.delete('plan');
+      history.replaceState(null, '', u);
+      house.openPlan.value = plan;
     }
     const ref = parseMsgParam(params.get('m'), self.uid);
     if (!ref) return;
@@ -2907,6 +2917,7 @@ function HouseShell({ view }: { view: HouseView }) {
           openTab={openActivity}
         />
         <SocialNotices house={house} openTab={openActivity} enterTable={enterTable} />
+        {house.meetPlanned.value && <MeetPlanNotice house={house} />}
         {awayOpen.value && awayCard.value?.house === house.id && (
           <AwayCard
             rows={awayCard.value.rows}
@@ -4112,6 +4123,15 @@ function HouseShell({ view }: { view: HouseView }) {
         )}
         {modal.value === 'tasks' && (
           <TaskBoards open onClose={() => (modal.value = null)} house={house} members={members.value} />
+        )}
+        {house.openPlan.value !== null && (
+          <MeetPlanDialog
+            house={house}
+            plan={house.openPlan.value}
+            members={members.value}
+            onOpenCard={(board, card) => goNotice({ k: 'task', board, card })}
+            onClose={() => (house.openPlan.value = null)}
+          />
         )}
         <InviteModal
           open={modal.value === 'invite'}

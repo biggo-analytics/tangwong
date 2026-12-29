@@ -4,6 +4,10 @@ const JSON_TYPE = 'application/json';
 const JSON_LIMIT = 65536;
 const KINDS = ['work', 'done', 'pending', 'next', 'help'];
 const RECAP_KINDS = [...KINDS, 'important'];
+const OPS = ['new', 'done', 'progress', 'blocked', 'help', 'due', 'assign', 'reopen', 'cancel'];
+const STAGES = ['', 'backlog', 'todo', 'doing', 'review', 'done'];
+const VERDICTS = ['ok', 'maybe', 'no'];
+const FORMATS = [undefined, 'recap', 'tasks'];
 // Mirror the bridge's independent limits per Worker isolate. The bridge enforces the global caps.
 const MAX_AUDIO = 32;
 const MAX_SUMMARIES = 2;
@@ -49,20 +53,86 @@ function clipsOf(data) {
   return clips;
 }
 
+const phrase = (text, max, empty = false) =>
+  typeof text === 'string' &&
+  text.length <= max &&
+  (empty || !!text.trim()) &&
+  !/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(text);
+const ordinals = (ids, max, count) =>
+  Array.isArray(ids) &&
+  ids.length <= max &&
+  new Set(ids).size === ids.length &&
+  ids.every((id) => Number.isInteger(id) && id >= 1 && id <= count);
+
+// Changes to a task board need the first names of the people and the titles of the cards, both as numbers.
+// Every speaker is one of those people.
+function boardOf(data, clips) {
+  const { people, cards } = data;
+  if (!Array.isArray(people) || !people.length || people.length > 64 || !Array.isArray(cards) || cards.length > 60)
+    return null;
+  if (!people.every((p, i) => p?.id === i + 1 && phrase(p.name, 40))) return null;
+  if (!clips.every((c) => c.speaker <= people.length)) return null;
+  if (
+    !cards.every(
+      (c, i) =>
+        c?.id === i + 1 &&
+        phrase(c.title, 100) &&
+        ordinals(c.who, 8, people.length) &&
+        STAGES.includes(c.stage) &&
+        typeof c.due === 'string' &&
+        /^(\d{4}-\d\d-\d\d)?$/.test(c.due),
+    )
+  )
+    return null;
+  return {
+    people: people.map(({ id, name }) => ({ id, name })),
+    cards: cards.map(({ id, title, who, stage, due }) => ({ id, title, who, stage, due })),
+  };
+}
+
+const skippedOf = (result, clips) => {
+  const skipped = result.skipped === undefined ? [] : result.skipped;
+  return ordinals(skipped, clips.length, clips.length) && !(skipped.length && !result.partial) ? skipped : null;
+};
+
+// Proposals only. The application checks every one against the words it cites before a card changes.
+function tasksReply(result, clips, { people, cards }) {
+  if (!Array.isArray(result?.tasks) || result.tasks.length > 40 || typeof result.partial !== 'boolean')
+    return failure(503);
+  const skipped = skippedOf(result, clips);
+  if (!skipped) return failure(503);
+  const tasks = [];
+  for (const { clips: refs, op, card, name, who, title, text, due, stage, verdict } of result.tasks) {
+    if (
+      !ordinals(refs, 6, clips.length) ||
+      !refs.length ||
+      refs.some((id) => skipped.includes(id)) ||
+      !OPS.includes(op) ||
+      !Number.isInteger(card) ||
+      card < 0 ||
+      card > cards.length ||
+      (op === 'new') !== (card === 0) ||
+      !phrase(name, 40, true) ||
+      !ordinals(who, 4, people.length) ||
+      !phrase(title, 120, op !== 'new') ||
+      !phrase(text, 240) ||
+      !phrase(due, 60, true) ||
+      !STAGES.includes(stage) ||
+      !VERDICTS.includes(verdict)
+    )
+      return failure(503);
+    tasks.push({ clips: refs, op, card, name, who, title, text, due, stage, verdict });
+  }
+  return reply({ tasks, partial: result.partial, ...(skipped.length && { skipped }) });
+}
+
 // Recaps may paraphrase. Each point must cite one microphone in this request.
 // Only the application knows the member corresponding to that microphone.
 function recapReply(result, clips) {
   if (!Array.isArray(result?.recap) || result.recap.length > 48 || typeof result.partial !== 'boolean')
     return failure(503);
-  const skipped = result.skipped === undefined ? [] : result.skipped;
-  if (
-    !Array.isArray(skipped) ||
-    skipped.length > clips.length ||
-    skipped.some((id) => !Number.isInteger(id) || !clips[id - 1]) ||
-    new Set(skipped).size !== skipped.length ||
-    (skipped.length && !result.partial)
-  )
-    return failure(503);
+  const skipped = skippedOf(result, clips);
+  if (!skipped) return failure(503);
   const recap = [];
   for (const { clips: refs, kind, text } of result.recap) {
     if (
@@ -147,7 +217,14 @@ export function gateway(send = fetch) {
       try {
         const data = await readJson(request).catch(() => null);
         const clips = clipsOf(data);
-        if (!clips || (data.format !== undefined && data.format !== 'recap')) return failure(400);
+        if (!clips || !FORMATS.includes(data.format)) return failure(400);
+        if (data.format === 'tasks') {
+          const board = boardOf(data, clips);
+          if (!board) return failure(400);
+          // Nobody waits in front of this answer, and it is a longer one.
+          const result = await post(JSON.stringify({ clips, format: 'tasks', ...board }), JSON_TYPE, 57000);
+          return tasksReply(result, clips, board);
+        }
         const result = await post(JSON.stringify({ clips, format: data.format }), JSON_TYPE, 38000);
         if (data.format === 'recap') return recapReply(result, clips);
         if (!Array.isArray(result?.points) || result.points.length > 48) return failure(503);

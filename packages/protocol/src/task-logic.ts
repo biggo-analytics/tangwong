@@ -55,13 +55,16 @@ const REPEATS: Record<string, Step | null> = {
   ทุกปี: 'year',
 };
 export const TK_REPEATS: readonly string[] = Object.keys(REPEATS);
-/** The next due day of a repeating card finished on `today`: at least one step on, and never in the past. */
-export function nextRepeat(day: string, rep: string | undefined, today: string): string | null {
+/**
+ * The next due day of a repeating card finished on `today`: at least one step on, and never in the past. `dom` is the
+ * day of the month it was given at the start: after a shorter month the 31st is the 31st again.
+ */
+export function nextRepeat(day: string, rep: string | undefined, today: string, dom = 0): string | null {
   const step = rep && Object.hasOwn(REPEATS, rep) ? REPEATS[rep] : null;
   if (!step || dueAt(day) === null) return null;
   const months = (n: number) => {
     const d = new Date(`${day}T00:00:00Z`);
-    const want = d.getUTCDate();
+    const want = dom || d.getUTCDate();
     d.setUTCDate(1);
     d.setUTCMonth(d.getUTCMonth() + n);
     // the 31st becomes the last day of a shorter month

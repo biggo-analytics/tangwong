@@ -729,6 +729,9 @@ function MeetPanel(props: {
         ))}
       </div>
       <div class="meet-scroll">
+        {house.speechEnabled.value && meet && (tab === 'todo' || (tab === 'standup' && !meet.standup)) && (
+          <MeetPlanStrip house={house} />
+        )}
         {!meet ? (
           <p class="muted">กำลังโหลด…</p>
         ) : tab === 'standup' ? (
@@ -741,6 +744,7 @@ function MeetPanel(props: {
             inRoom={props.inRoom}
             staff={staff}
             pid={pidResolver(house, props.members)}
+            onOpenCard={props.onOpenCard}
           />
         ) : tab === 'stage' ? (
           <Seminar house={house} zone={house.meetAt.value} />
@@ -1354,6 +1358,7 @@ function StandupPanel(props: {
   inRoom: PeerInfo[];
   staff: boolean;
   pid: PidOf;
+  onOpenCard?: (board: number, card: number) => void;
 }) {
   const { house, meet, inRoom, staff, pid } = props;
   const self = me.value!;
@@ -1536,6 +1541,7 @@ function StandupPanel(props: {
           </div>
         </div>
       )}
+      {turn && house.speechEnabled.value && <SpeakerCards house={house} uid={turn.uid} onOpenCard={props.onOpenCard} />}
       {editor}
       <ol class="su-queue" aria-label="คิวพูด">
         {st.order.map((t, i) => (
@@ -1894,6 +1900,9 @@ function SummaryCard({
 }
 
 const DueDate = lazyOf(() => import('./MeetSend').then((m) => m.DueDate), null);
+// from the meeting to the task board (ADR 0051): loaded in houses with speech, when the panel is on the screen
+const MeetPlanStrip = lazyOf(() => import('./MeetPlan').then((m) => m.MeetPlanStrip), null);
+const SpeakerCards = lazyOf(() => import('./MeetPlan').then((m) => m.SpeakerCards), null);
 
 const LIST_TEXT: Record<ListName, { add: string; empty: string; label: string }> = {
   agenda: { add: 'เพิ่มวาระ เช่น สรุปงานสัปดาห์นี้', empty: 'ยังไม่มีวาระ เพิ่มเรื่องที่จะคุยได้เลย', label: 'วาระ' },

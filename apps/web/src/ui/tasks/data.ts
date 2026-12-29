@@ -21,7 +21,7 @@ import {
   type TkSprint,
   type TkStage,
 } from '@tangwong/protocol';
-import { dayOf, daysBetween, dueAt, stageOf } from '@tangwong/protocol/task-logic';
+import { dayOf, daysBetween, dueAt, stageOf, TK_REPEATS } from '@tangwong/protocol/task-logic';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../../lib/api';
 import type { TaskStore, TkBoardState, TkDetail } from '../../lib/tasks';
@@ -288,7 +288,8 @@ function mapCard(c: TkCard, st: TkBoardState | undefined): Card {
     due: c.due,
     ...(c.dueTime ? { dueTime: c.dueTime } : {}),
     ...(c.rem ? { rem: c.rem } : {}),
-    ...(c.rep ? { rep: c.rep } : {}),
+    // the first choice of the list is "does not repeat": nothing to say on a card
+    ...(c.rep && c.rep !== TK_REPEATS[0] ? { rep: c.rep } : {}),
     done: c.done,
     hasDesc: c.hasDesc,
     ckN: c.ck,

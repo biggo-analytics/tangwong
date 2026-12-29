@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0044-gpu-speech.md)
 
-Proposed · 2026-12-28 · Partially superseded by ADR 0046
+Proposed · 2026-12-28 · Partially superseded by ADR 0046 and ADR 0051
 
 ## Context
 
@@ -24,3 +24,7 @@ The operator must protect the gateway credentials and disable audio, prompt and 
 ## Update 2026-12-29
 
 [ADR 0046](0046-speaker-recaps.en.md) changes the requested AI draft to per-speaker paraphrases with numbered references. Transcription, retention and approval permissions stay the same.
+
+## Update 2026-12-30
+
+[ADR 0051](0051-meeting-to-boards.en.md) lets a meeting change the cards of the task board that its room is linked to. Drafts for Slack still change no task and still need approval.

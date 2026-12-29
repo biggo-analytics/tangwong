@@ -721,8 +721,7 @@ function fill(t: TaskBoards, uid: string, d: BoardImport): number {
       who: known,
     });
     if (!as) continue;
-    const rule = addRule(t, { board, name: r.name, ...as, by: uid });
-    if (r.off) t.sql.exec('UPDATE tk_rules SET off = 1 WHERE id = ?', rule);
+    addRule(t, { board, name: r.name, ...as, by: uid, ...(r.off ? { off: true } : {}) });
   }
   if (d.agile) ensureSprint(t, board);
   return board;

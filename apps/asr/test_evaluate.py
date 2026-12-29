@@ -8,6 +8,7 @@ import wave
 from pathlib import Path
 from unittest.mock import patch
 
+import evaluate_tasks
 import evaluate_wav
 from evaluate import asr_scores, evaluate, normalize, recap_scores, timing
 
@@ -134,3 +135,45 @@ class EvaluationTests(unittest.TestCase):
             self.assertEqual([run["asr"]["cer"] for run in results["results"]], [0, 1])
             self.assertEqual([call.args[0] for call in request.call_args_list], [8080, 8775, 8080, 8775])
             self.assertTrue(all(call.args[1] == bytes(3200) for call in request.call_args_list))
+
+
+class TaskEvaluationTests(unittest.TestCase):
+    def test_recorded_answers_belong_to_their_meetings_and_keep_their_quality(self):
+        meetings = json.loads(evaluate_tasks.SET.read_text(encoding="utf-8"))["meetings"]
+        self.assertEqual(len({m["id"] for m in meetings}), len(meetings))
+        for meeting in meetings:
+            for task in meeting["answer"]:
+                self.assertTrue(set(task["clips"]) <= set(range(1, len(meeting["clips"]) + 1)))
+                self.assertTrue(0 <= task["card"] <= len(meeting["cards"]))
+        unseen = evaluate_tasks.score([m for m in meetings if m["set"] == "unseen"])
+        self.assertGreater(unseen["found"] / unseen["expected"], 0.8)
+        self.assertGreater(unseen["clear_right"] / unseen["clear"], 0.9)
+
+    def test_a_wrong_person_card_or_stage_is_not_the_expected_change(self):
+        task = {"clips": [1], "op": "new", "card": 0, "title": "ทำแบนเนอร์", "who": [2], "stage": "todo", "verdict": "ok"}
+        task = {**evaluate_tasks.BLANK, **task}
+        expected = {"op": "new", "who": [2], "title": ["แบนเนอร์|ป้าย"]}
+        self.assertTrue(evaluate_tasks.fits(task, expected))
+        self.assertFalse(evaluate_tasks.fits({**task, "who": [1]}, expected))
+        self.assertFalse(evaluate_tasks.fits({**task, "title": "ทำโลโก้"}, expected))
+        self.assertFalse(evaluate_tasks.fits(task, {"op": "done|progress", "card": 1}))
+        moved = {**task, "op": "progress", "card": 3, "stage": "review"}
+        self.assertTrue(evaluate_tasks.fits(moved, {"op": "done|progress", "card": 3}))
+        self.assertFalse(evaluate_tasks.fits(moved, {"op": "progress", "card": 3, "stage": "doing"}))
+        self.assertFalse(evaluate_tasks.fits(moved, {"op": "progress", "card": 1}))
+
+    def test_a_new_run_sends_numbers_and_the_bearer_from_stdin(self):
+        meeting = json.loads(evaluate_tasks.SET.read_text(encoding="utf-8"))["meetings"][0]
+        with patch("urllib.request.urlopen") as call:
+            call.return_value.__enter__.return_value.read.return_value = b'{"tasks": [], "partial": false}'
+            self.assertEqual(evaluate_tasks.ask(meeting, 1234, "secret"), [])
+        request = call.call_args.args[0]
+        self.assertEqual(request.full_url, "http://127.0.0.1:1234/internal/tangwong/v1/summarize")
+        self.assertEqual(request.get_header("Authorization"), "Bearer secret")
+        body = json.loads(request.data)
+        self.assertEqual(sorted(body), ["cards", "clips", "format", "people"])
+        self.assertEqual(body["clips"][0], {"id": 1, **meeting["clips"][0]})
+
+
+if __name__ == "__main__":
+    unittest.main()

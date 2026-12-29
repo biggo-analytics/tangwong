@@ -81,6 +81,10 @@ The smoke test exercises the HTTP server and the real offline model. [The benchm
 
 Timings exclude model startup. There is no speed threshold. Synthetic inputs can yield empty text, so these comparisons establish output parity only for the fixtures. Thai recognition accuracy and live meeting latency need separate evaluation.
 
+### Bridge on the GPU host
+
+The same job runs the contract tests of the [authenticated gateway](../apps/asr/README.md) with stand-ins for its two backends, so they need no model, network or credentials. What the model proposes for a task board is measured apart from CI, on [made-up meetings](../apps/asr/benchmarks/README.md). The answers recorded there go through the Worker's rules in `apps/worker/test/meet-plan-check.test.ts`, which fails when a wrong change counts as certain.
+
 ### Phase 4 regression checks
 
 Use the same GitHub Actions jobs above. Compare binary and mixed-client strokes, SFU scope membership, standup capture boundaries, inactive tabs, duplicate sessions and Thai midnight. Compare multi-room layouts and multi-house reports with their reference results. Check game actions, visible state for each seat, rejected actions and bot scheduling. Exercise multiple provider rules on one refresh. Compare release timings with packing and output copying included. Check the result before interpreting any timing.
