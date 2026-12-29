@@ -328,6 +328,11 @@ export function Menu(props: {
     props.onOpen?.(v);
   };
   const box = useRef<HTMLSpanElement>(null);
+  /** Closed from inside: its button has the focus again, and a dialog that a row opens gives it back there. */
+  const shut = () => {
+    set(false);
+    if (!props.keepFocus) box.current?.querySelector('button')?.focus({ preventScroll: true });
+  };
   // before the paint: a key pressed right after it opened is for it already
   useLayoutEffect(() => {
     if (!open) return;
@@ -337,7 +342,7 @@ export function Menu(props: {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopImmediatePropagation();
-      set(false);
+      shut();
     };
     document.addEventListener('pointerdown', down, true);
     document.addEventListener('keydown', key, true);
@@ -373,7 +378,7 @@ export function Menu(props: {
           aria-label={props.title}
           onMouseDown={hold}
         >
-          {props.children(() => set(false))}
+          {props.children(shut)}
         </div>
       )}
     </span>
