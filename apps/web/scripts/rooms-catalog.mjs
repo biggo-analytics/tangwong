@@ -51,3 +51,18 @@ export const GROUND_FLOORS = [
   { id: 'paving-blue', name: 'ทางเท้าฟ้าเทา', city: [624, 368] },
   { id: 'asphalt', name: 'ยางมะตอย', city: [0, 64] },
 ];
+
+// Floors and walls of the space theme, from the same two "Room Builder" sheets. They come after GROUND_FLOORS in the
+// catalog and under them in the atlas, for the same reason: saved rooms hold the index.
+export const SPACE_FLOORS = [
+  { id: 'lz-dark-grid', name: 'ตารางเข้ม', g: 2, r: 13 },
+  { id: 'lz-navy', name: 'กรมท่า', g: 2, r: 14 },
+  { id: 'lz-panel', name: 'แผ่นยานสีอ่อน', g: 2, r: 15 },
+  { id: 'lz-circuit', name: 'ลายวงจร', g: 2, r: 10 },
+  { id: 'lz-purple', name: 'ม่วงเข้ม', g: 2, r: 8 },
+  { id: 'lz-steel', name: 'เหล็ก', g: 0, r: 17 },
+];
+export const SPACE_WALLS = [
+  { id: 'lz-metal', name: 'เหล็กยาน', g: 1, r: 15 },
+  { id: 'lz-check-blue', name: 'กระเบื้องฟ้าอ่อน', g: 2, r: 8 },
+];

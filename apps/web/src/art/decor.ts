@@ -23,6 +23,7 @@ import slippersUrl from './house/thai-slippers.png';
 import stoveUrl from './house/thai-stove.png';
 import xoUrl from './house/thai-xo.png';
 import zaisuUrl from './house/whisper-chairs.png';
+import spacePack from './space.json';
 import { SPY, SPY_FEET, SPY_TAG_UP, type SpyLayer, type SpyPieceId, spySetCanvas } from './spy-set';
 import treeSource from './trees.json';
 
@@ -360,6 +361,44 @@ const STATIC_TREES: DecorItem[] = treePack.statics.map((t) => ({
   kw: 'ต้นไม้ tree',
 }));
 
+// ---- the space theme's own furniture ------------------------------------------------------------------------
+// Drawn from scratch by tangwong-art/tools/own_space.py (no pack has these): one sheet, sizes and places in space.json.
+const SPACE_FILES = import.meta.glob('./space/own.png', { eager: true, query: '?url', import: 'default' }) as Record<
+  string,
+  string
+>;
+const SPACE_SHEET = { src: SPACE_FILES['./space/own.png'] ?? '', w: spacePack.sheet[0]!, h: spacePack.sheet[1]! };
+const SPACE_CATS: Record<string, DecorCat> = {
+  'space-window-space': 'wall',
+  'space-window-space-mid': 'wall',
+  'space-window-space-small': 'wall',
+  'space-porthole-planet': 'wall',
+  'space-porthole-ice': 'wall',
+  'space-bridge-console': 'office',
+  'space-holo-table': 'furniture',
+  'space-sleep-pod': 'bedroom',
+  'space-alien-plant': 'plant',
+  'space-rug-galaxy': 'rug',
+  'space-rug-galaxy-small': 'rug',
+  'space-pod-chair-pink': 'seat',
+  'space-pod-chair-teal': 'seat',
+  'space-pad-light': 'light',
+  'space-pad-light-teal': 'light',
+};
+const SPACE_ITEMS: DecorItem[] = spacePack.items.map((t) => ({
+  id: t.id,
+  th: t.th,
+  en: t.id.slice('space-'.length).replaceAll('-', ' '),
+  cat: SPACE_CATS[t.id] ?? 'deco',
+  kind: t.kind as DecorKind,
+  x: t.x,
+  y: t.y,
+  w: t.w,
+  h: t.h,
+  own: SPACE_SHEET,
+  kw: 'อวกาศ space',
+}));
+
 // ---- the first house's own furniture ------------------------------------------------------------------------
 // These pieces used to be drawn into the static map (art.js). Their pictures are the very same ones (files in
 // ./house: the Thai pieces made by scripts/thai-props.mjs, the pieces the old map drew with code, and the whisper room's
@@ -679,6 +718,7 @@ export const DECOR: DecorItem[] = [
   ...GROW_ITEMS,
   ...SIZED_ITEMS,
   ...STATIC_TREES,
+  ...SPACE_ITEMS,
   ...BOARD_ITEMS,
   SPY_ITEM,
   ...CATALOG,

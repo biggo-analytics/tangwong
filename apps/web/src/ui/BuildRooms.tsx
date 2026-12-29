@@ -950,9 +950,9 @@ function PlanThumb({ plan }: { plan: Plan }) {
         q.rect,
         q.p.private
           ? '#e4d6a6'
-          : q.p.id === 'office-8' || q.p.id === 'farm-office'
+          : q.p.id === 'office-8' || q.p.id === 'farm-office' || q.p.id === 'space-office'
             ? '#d3cfd6'
-            : q.p.id === 'pantry' || q.p.id === 'farm-kitchen'
+            : q.p.id === 'pantry' || q.p.id === 'farm-kitchen' || q.p.id === 'space-kitchen'
               ? '#cdb48f'
               : '#dcebf2',
       );
