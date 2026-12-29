@@ -340,7 +340,7 @@ app.post('/api/houses', async (c) => {
     starter: askedStarter,
   } = await body(
     c,
-    // `starter` is the ready-made plan the house starts with; an older client leaves it out and gets the default
+    // The picker always sends `starter`. Its absence keeps older clients on the v2 office wing.
     v.object({ name: HouseNameSchema, map: v.optional(v.picklist(['v1', 'v2'])), starter: v.optional(StarterSchema) }),
   );
   // the e2e pages ask by a header (a rewritten request body is ignored by WebKit), the worker tests by the body

@@ -70,7 +70,6 @@ import {
   cleanBag,
   DECOR_UNDO_MS,
   DEFAULT_LOOK,
-  DEFAULT_STARTER,
   DESK_MAX_ITEMS,
   DESK_NOTE_MAX,
   DESK_NOTES_PER_PERSON,
@@ -1334,10 +1333,10 @@ export class SpaceDO extends DurableObject<Env> {
     owner: EntryProfile;
     /**
      * Test seams (the Worker passes them only where E2E_OLD_MAP is set, see index.ts): 'v1' makes an old-style house, 'v2' a house with the
-     * under-house the specs were written for. Left out, a house has no first house (map v3).
+     * under-house the specs were written for. Otherwise the presence of a starter selects map v3.
      */
     map?: 'v1' | 'v2';
-    /** The ready-made plan the house starts with (ADR 0047); left out: DEFAULT_STARTER. Map v1 houses have none. */
+    /** Older clients omit this and expect the v2 office wing. Map v1 houses have no starter. */
     starter?: Starter;
   }): Promise<HouseView | null> {
     if (this.house()) return null;
@@ -1345,7 +1344,7 @@ export class SpaceDO extends DurableObject<Env> {
     const introductory = managed && (await directory(this.env).takeIntroSlot());
     if (this.house()) return null;
     if (p.map === 'v1' && this.mapVer() !== 'v1') this.makeV1();
-    else if (!p.map && this.mapVer() === 'v2') this.makeBare();
+    else if (!p.map && p.starter !== undefined && this.mapVer() === 'v2') this.makeBare();
     const house: HouseInfo = { id: p.id, name: p.name, owner: p.owner.uid, created: Date.now() };
     this.ctx.storage.transactionSync(() => {
       this.sql.exec("INSERT INTO kv(k, v) VALUES ('house', ?)", JSON.stringify(house));
@@ -1360,7 +1359,7 @@ export class SpaceDO extends DurableObject<Env> {
       // a new house starts with the plan its owner chose, already placed, as if they had placed it
       if (this.mapVer() !== 'v1')
         this.insertPlan(
-          starterPlan(p.starter ?? DEFAULT_STARTER, this.mapVer()),
+          starterPlan(p.starter ?? 'office-wing', this.mapVer()),
           this.layout(),
           p.owner.uid,
           house.created,

@@ -47,6 +47,14 @@ describe('map v3: a house with no first house (ADR 0048)', () => {
     expect(derive({ ...land, map: 'v2' }).isLand(0, 0)).toBe(true);
   });
 
+  it('lets a plot cross the origin unless it overlaps actual land', () => {
+    const across = { x: -2, y: -2, w: 4, h: 4 };
+    expect(checkLand(v3, across)).toEqual({ ok: true });
+    expect(checkLand({ ...v3, land: [plot(1, 2, -2, 4, 4)] }, across)).toEqual({ ok: true });
+    expect(checkLand({ ...v3, land: [plot(1, 1, -2, 4, 4)] }, across)).toEqual({ ok: false, reason: 'overlap' });
+    expect(checkLand({ ...v3, map: 'v2' }, across)).toEqual({ ok: false, reason: 'overlap' });
+  });
+
   it('lets the first plot go anywhere, and every other one must touch land that is there', () => {
     expect(checkLand(v3, { x: 40, y: -20, w: 4, h: 4 })).toEqual({ ok: true });
     const one = { ...v3, land: [plot(1, 40, -20, 4, 4)] };

@@ -302,10 +302,10 @@ export function checkLand(layout: Layout, r: TileRect): Check {
   if (layout.land.length >= MAX_LAND_PLOTS || landArea(layout) + r.w * r.h > MAX_LAND_TILES) return no('limit');
   if (r.x < LAND_LIMIT.min || r.y < LAND_LIMIT.min || r.x + r.w > LAND_LIMIT.max || r.y + r.h > LAND_LIMIT.max)
     return no('too_far');
-  if (overlaps(r, houseRect(layout)) || layout.land.some((p) => overlaps(r, p))) return no('overlap');
+  const rows = landRows(layout);
+  if (rows.some((p) => overlaps(r, p))) return no('overlap');
   // one shared edge of LAND_TOUCH_MIN tiles with a single piece of land: the same rule checkLandDel keeps, so a plot
   // held on by two 1-tile corners cannot make every later deletion fail as would_split
-  const rows = landRows(layout);
   if (rows.length && !rows.some((p) => sharedEdge(r, p) >= LAND_TOUCH_MIN)) return no('not_connected');
   return OK;
 }

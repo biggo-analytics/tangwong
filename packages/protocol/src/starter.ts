@@ -3,17 +3,17 @@ import type { MapVersion } from './map';
 import { type Plan, planById, planRoom } from './prefab';
 
 /**
- * The ready-made plans a new map v2 house can start with (ADR 0047), in the order the picker shows them. One list: the picker, the
+ * The ready-made plans a new house can start with (ADR 0047), in the order the picker shows them. One list: the picker, the
  * server's check of the request and the tests all read it, so a plan joins the choice by being added here (and given its words in
  * the web app's `lib/starters.ts`).
  */
 export const STARTERS = ['compact-c', 'farmhouse', 'office-wing', 'compact-a', 'compact-b'] as const;
 export type Starter = (typeof STARTERS)[number];
-/** What a house gets when its creator did not choose (an older client): the plan that was the only one before the picker. */
+/** The picker's initial selection. Clients predating the picker keep the v2 office wing. */
 export const DEFAULT_STARTER: Starter = 'compact-c';
 export const StarterSchema = v.picklist(STARTERS);
 
-/** The plan a starter stands for (always there: a test keeps every starter a map v2 plan). */
+/** Every starter exists for both the picker (v3) and the under-house (v2). */
 export const starterPlan = (id: Starter, map: MapVersion = 'v3'): Plan => planById(id, map)!;
 
 const SEAT = /chair|stool|sofa|loveseat|bench/;

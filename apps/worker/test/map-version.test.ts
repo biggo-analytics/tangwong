@@ -1,6 +1,7 @@
 import { env, runInDurableObject } from 'cloudflare:test';
 import {
   checkPlan,
+  DEFAULT_STARTER,
   derive,
   EMPTY_LAYOUT,
   HOUSE_RECT,
@@ -56,10 +57,12 @@ async function twoIn(house: { id: string }, a: { cookie: string }, b: { cookie: 
   return { ca, cb, wa, wb };
 }
 
-it('a map v2 house with the office wing: the view, the welcome and the layout say so, and it has the v2 furniture and every game table', async () => {
+it('an older client posting only a name still gets the v2 office wing, entrance, furniture and game tables', async () => {
   const a = await signup('เจ้าของ');
   const b = await signup('เพื่อน');
-  const house = await newHouse(a.cookie, 'บ้านใหม่', 'v2');
+  const res = await api('/api/houses', { body: { name: 'บ้านใหม่' }, cookie: a.cookie });
+  expect(res.status).toBe(201);
+  const { house } = (await res.json()) as { house: HouseView };
   expect(house.map).toBe('v2');
   expect(await kvMap(house)).toBe('v2');
   await inviteAndJoin(a.cookie, b.cookie, house.id);
@@ -112,11 +115,10 @@ const baseOf = async (
   ),
 });
 
-it('a house made now has no first house: map v3, only the compact plan, none of the under-house furniture or game tables', async () => {
+it('accepting the picker default explicitly creates a v3 compact plan without the under-house or its tables', async () => {
   const a = await signup('เจ้าของ');
   const b = await signup('เพื่อน');
-  // no `starter` asked for (an older client): what a real new house gets
-  const res = await api('/api/houses', { body: { name: 'บ้านใหม่' }, cookie: a.cookie });
+  const res = await api('/api/houses', { body: { name: 'บ้านใหม่', starter: DEFAULT_STARTER }, cookie: a.cookie });
   expect(res.status).toBe(201);
   const { house } = (await res.json()) as { house: HouseView };
   expect(house.map).toBe('v3');
@@ -227,14 +229,12 @@ for (const id of STARTERS) {
   });
 }
 
-it('a house cannot ask for a plan that is not offered, and an old client that sends none gets the default', async () => {
+it('a house cannot ask for a plan that is not offered', async () => {
   const a = await signup('เจ้าของ');
   for (const starter of ['space', 'compact-z', 3, null, '']) {
     const res = await api('/api/houses', { body: { name: 'บ้านใหม่', starter }, cookie: a.cookie });
     expect(res.status).toBe(400);
   }
-  const res = await api('/api/houses', { body: { name: 'บ้านใหม่' }, cookie: a.cookie });
-  expect(res.status).toBe(201);
 });
 
 it('an old house (map v1) still has the old furniture, tables and spawn, and its layout and welcome carry no new field the old client does not know', async () => {

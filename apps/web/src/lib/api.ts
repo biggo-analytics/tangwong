@@ -23,7 +23,7 @@ import type {
   TableSummary,
   TkFile,
 } from '@tangwong/protocol';
-import { LOAN_MAX_OPEN, LOAN_MAX_PAIR, ProfileSchema, type Starter } from '@tangwong/protocol';
+import { DEFAULT_STARTER, LOAN_MAX_OPEN, LOAN_MAX_PAIR, ProfileSchema, type Starter } from '@tangwong/protocol';
 import type { FestivalMode } from '@tangwong/protocol/festival';
 import type { SubscriptionRequest, SubscriptionView } from '@tangwong/protocol/plans';
 import { is } from 'valibot';
@@ -335,9 +335,9 @@ export const api = {
       body: JSON.stringify({ ids }),
       signal,
     }).then(({ data }) => data),
-  /** `starter`: the ready-made plan the house starts with (left out, the server's default). */
-  createHouse: (name: string, starter?: Starter) =>
-    req<{ house: HouseView }>('POST', '/api/houses', starter ? { name, starter } : { name }).then((r) => r.house),
+  /** The picker always sends a plan, including the default. Omission identifies an older client. */
+  createHouse: (name: string, starter: Starter = DEFAULT_STARTER) =>
+    req<{ house: HouseView }>('POST', '/api/houses', { name, starter }).then((r) => r.house),
   house: (id: string) => req<{ house: HouseView }>('GET', h(id)).then((r) => r.house),
   join: (id: string, invite: string) =>
     req<{ house: HouseView }>('POST', `${h(id)}/join`, { invite }).then((r) => r.house),
