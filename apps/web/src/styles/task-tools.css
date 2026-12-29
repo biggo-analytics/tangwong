@@ -13,6 +13,10 @@
 .tkt-part {
   min-width: 0;
 }
+/* the way back stands at the start of the head, not in its middle */
+.m-head:has(+ .tkt) .m-back {
+  margin-left: 0;
+}
 .tkt :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -29,15 +33,21 @@
   width: auto;
   min-width: 0;
 }
+.tkt-line > textarea.tk-in {
+  flex-basis: 100%;
+}
 .tkt-two > .tk-field {
-  flex: 1 1 200px;
+  flex: 1 1 140px;
   min-width: 0;
 }
 .tkt .tkt-pick {
   width: auto;
   max-width: 100%;
   min-width: 0;
-  text-overflow: ellipsis;
+}
+/* a long name goes on in a second line: where the page draws the box itself, it would push the arrow out */
+#root .tkt select.tkt-pick {
+  white-space: normal;
 }
 .tk-field > .tkt-pick {
   align-self: flex-start;
@@ -119,7 +129,7 @@
   background: var(--card);
 }
 /* the menu of a row hangs over the rows below it */
-.tkt-rows:has(.tk-menu) {
+.tkt-rows:has(.tk-pmenu) {
   overflow: visible;
 }
 .tkt-rows > li:first-child {
@@ -632,17 +642,16 @@ small.tkt-opts {
 }
 .tkt-match li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) auto minmax(0, 3fr);
   align-items: center;
   gap: 8px;
   overflow-wrap: anywhere;
 }
-.tkt-match .pxi {
-  width: 14px;
-  height: 14px;
-  color: var(--ink-3);
+.tkt-match i {
+  color: var(--ink-2);
+  font-style: normal;
 }
-.tkt-match .tkt-pick {
+.tkt .tkt-match .tkt-pick {
   width: 100%;
 }
 .tkt-notes {
@@ -658,24 +667,30 @@ small.tkt-opts {
 }
 
 @media (max-width: 560px) {
-  .tkt-rows > li {
+  .tkt-line > .tk-in:not(.tkt-pick, .tkt-num) {
+    flex-basis: 120px;
+  }
+  /* what a board's button does needs the whole width: the button goes under it */
+  .tkt-rows > li:has(> .tkt-run) {
     flex-wrap: wrap;
   }
-  .tkt-rows > li > .tkt-main,
-  .tkt-rows > li > .tkt-said {
-    flex-basis: calc(100% - 100px);
+  .tkt-rows > li > .tkt-run {
+    order: 1;
+    margin-left: 42px;
   }
   .tkt-acts > li {
-    flex-direction: column;
+    position: relative;
   }
-  .tkt-acts > li > .tkt-line {
-    width: 100%;
-  }
-  .tkt-acts .tkt-line > :is(.tkt-pick:first-child, textarea) {
+  .tkt-acts .tkt-line > .tkt-pick:first-child {
     flex: 1 1 100%;
   }
-  .tkt-move {
-    align-self: flex-end;
+  .tkt-acts > li:has(> .tkt-move) .tkt-pick:first-child {
+    flex: 0 0 calc(100% - 124px);
+    margin-right: 116px;
+  }
+  .tkt-acts > li > .tkt-move {
+    position: absolute;
+    right: 0;
   }
   .tkt-front,
   .tkt-opts {

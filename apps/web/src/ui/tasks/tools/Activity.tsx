@@ -26,10 +26,15 @@ export function foldLog(b: Board | undefined, log: TkLogEntry[]): Line[] {
   for (const e of log) {
     const text = logText(b, { by: e.uid, kind: e.kind, data: e.data, at: e.at });
     const l = out.at(-1);
-    const run = l && l.by === e.uid && l.kind === e.kind && l.from - e.at <= GAP && dayOf(l.at) === dayOf(e.at);
-    if (run && e.card !== undefined && l.text === text && l.n === 1 && l.cards.length && !l.cards.includes(e.card))
-      l.cards.push(e.card);
-    else if (run && l.cards.length < 2 && l.cards[0] === e.card && (e.card !== undefined || l.text === text)) l.n++;
+    const run =
+      l &&
+      l.by === e.uid &&
+      l.kind === e.kind &&
+      l.text === text &&
+      l.from - e.at <= GAP &&
+      dayOf(l.at) === dayOf(e.at);
+    if (run && e.card !== undefined && l.cards.length && l.n === 1 && !l.cards.includes(e.card)) l.cards.push(e.card);
+    else if (run && l.cards.length < 2 && l.cards[0] === e.card) l.n++;
     else {
       out.push({
         by: e.uid,

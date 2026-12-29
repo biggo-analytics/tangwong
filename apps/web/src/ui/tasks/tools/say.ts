@@ -5,8 +5,8 @@ import { type Board, nameOf } from '../data';
 
 type Trig = TkTrigger;
 type On = Trig['on'];
-/** A rule without a place on the server yet. */
-export type Draft = Pick<TkRule, 'trig' | 'acts'>;
+/** A rule without a place on the server yet; without a name it is called what it does. */
+export type Draft = Pick<TkRule, 'trig' | 'acts'> & { name?: string };
 
 export const WEEK = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
 const WEEKDAY = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสฯ', 'ศุกร์', 'เสาร์'];
@@ -156,13 +156,14 @@ export function ideas(b: Board): Draft[] {
     },
     !!done && { trig: { on: 'time', time: '18:00', wd: [5] }, acts: [{ do: 'clear', list: done }] },
     !!doing && {
+      name: 'รับงานนี้',
       trig: { on: 'button' },
       acts: [
         { do: 'move', list: doing, top: true },
         { do: 'who', uid: 'me', on: true },
       ],
     },
-    !!todo && { trig: { on: 'board' }, acts: [{ do: 'sort', list: todo, by: 'due' }] },
+    !!todo && { name: 'เรียงงานตามกำหนด', trig: { on: 'board' }, acts: [{ do: 'sort', list: todo, by: 'due' }] },
   ];
   const had = new Set(b.rules.map((r) => ruleText(b, r)));
   return all.filter((r): r is Draft => !!r && !had.has(ruleText(b, r)));

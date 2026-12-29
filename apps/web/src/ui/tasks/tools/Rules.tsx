@@ -40,7 +40,7 @@ export function Rules({ b }: { b: Board }) {
   if (edit) return <Editor b={b} from={edit} onDone={() => setEdit(null)} />;
   const full = b.rules.length >= TK_MAX_RULES;
   const more = admin && !full ? ideas(b).slice(0, 6) : [];
-  const add = (r: Draft) => tk().send({ t: 'tk.rule.add', board: n(b.id), name: autoName(b, r), ...r });
+  const add = (r: Draft) => tk().send({ t: 'tk.rule.add', board: n(b.id), ...r, name: r.name ?? autoName(b, r) });
   const row = (r: TkRule) =>
     ask === r.id ? (
       <Ask
@@ -68,7 +68,7 @@ export function Rules({ b }: { b: Board }) {
         {r.trig.on === 'board' && canEdit(b) && !r.off && (
           <button
             type="button"
-            class="btn sm"
+            class="btn sm tkt-run"
             onClick={() => {
               tk().send({ t: 'tk.rule.run', id: r.id });
               say(`สั่งงาน “${r.name}” แล้ว`);
@@ -160,7 +160,7 @@ export function Rules({ b }: { b: Board }) {
                   <Icon name={ICONS[r.trig.on]} />
                 </span>
                 <button type="button" class="tkt-main" title="ดูและปรับก่อนเพิ่ม" onClick={() => setEdit(r)}>
-                  <Said b={b} r={r} />
+                  <Said b={b} r={r} name={r.name ?? ''} />
                 </button>
                 <button type="button" class="btn sm" aria-label={`เพิ่ม: ${ruleText(b, r)}`} onClick={() => add(r)}>
                   <Icon name="plus" /> เพิ่ม
@@ -431,7 +431,7 @@ function When({ b, trig, set }: { b: Board; trig: Trig; set: (t: Trig) => void }
             onPick={(on) => set({ on })}
           />
           <p class="tk-hint">
-            {trig.on === 'board' ? 'กดจากหน้านี้หรือเมนูของบอร์ด ทำกับทั้งคอลัมน์ได้' : 'ปุ่มอยู่ในการ์ดที่เปิด ทำกับการ์ดใบนั้น'}
+            {trig.on === 'board' ? 'กดได้จากหน้าอัตโนมัติ ทำกับทั้งคอลัมน์ได้' : 'ปุ่มอยู่ในการ์ดที่เปิด ทำกับการ์ดใบนั้น'}
           </p>
         </>
       )}
@@ -599,7 +599,7 @@ function Editor({ b, from, onDone }: { b: Board; from: Draft | TkRule; onDone: (
   const first = from.acts.length ? from.acts : [blank(b, flat ? 'add' : 'move', from.trig.on)];
   const [onCard, setOnCard] = useState<TkAct[]>(flat ? [blank(b, 'move', 'done')] : first);
   const [onBoard, setOnBoard] = useState<TkAct[]>(flat ? first : [blank(b, 'add', 'time')]);
-  const [name, setName] = useState('id' in from ? ownName(from) : '');
+  const [name, setName] = useState('id' in from ? ownName(from) : (from.name ?? ''));
   const board = cardless(trig.on);
   const acts = board ? onBoard : onCard;
   const setActs = board ? setOnBoard : setOnCard;
@@ -727,12 +727,12 @@ function Editor({ b, from, onDone }: { b: Board; from: Draft | TkRule; onDone: (
             </button>
           )}
         </Step>
-        <Step no={3} title={button ? 'ชื่อบนปุ่ม' : 'ชื่อ (ไม่ใส่ก็ได้)'}>
+        <Step no={3} title={button ? 'ชื่อบนปุ่ม' : 'ชื่อ'}>
           <input
             class="tk-in"
             aria-label={button ? 'ชื่อบนปุ่ม' : 'ชื่อคำสั่ง'}
             maxLength={TK_NAME_MAX}
-            placeholder={autoName(b, draft)}
+            placeholder={button ? autoName(b, draft) : 'ไม่ใส่ก็ได้ จะใช้ประโยคด้านล่าง'}
             value={name}
             onInput={(e) => setName(e.currentTarget.value)}
           />

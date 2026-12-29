@@ -305,7 +305,7 @@ function Preview({ plan, onBack }: { plan: Plan; onBack: () => void }) {
             {plan.people.map((p) => (
               <li key={p}>
                 <span>{p}</span>
-                <Icon name="right" />
+                <i aria-hidden="true">→</i>
                 <Pick
                   label={`${p} คือใครในบ้าน`}
                   value={o.who[p] ?? ''}
