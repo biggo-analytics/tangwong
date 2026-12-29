@@ -240,6 +240,7 @@ function cardsPart(t: TaskBoards, ids: number[], p: Part): FileCard[] {
       links: links(c.id).map((l) => ({ url: l.url, ...(l.name ? { name: l.name } : {}) })),
       comments: said(c.id).map((m) => ({ by: p.name(m.uid), at: m.at, text: plain(m.text) })),
       files: files(c.id).map((f) => f.name),
+      last: c.active > c.created ? c.active : undefined,
       tpl: c.tpl,
       arch: c.arch !== undefined,
     };
@@ -512,7 +513,9 @@ export const BoardImportSchema = v.object({
         ),
         /** What was said, each with who said it and when in the text: it is the importer who puts it here. */
         comments: list(v.pipe(text(TK_COMMENT_MAX), v.trim(), v.minLength(1)), TK_MAX_COMMENTS),
+        /** When it was made, and when somebody last did something with it. */
         at: v.optional(time),
+        last: v.optional(time),
         tpl: flag,
         arch: flag,
       }),
@@ -534,7 +537,8 @@ const fits = (type: string, opts: string[], x: TkFieldValue) =>
 export function importBoard(t: TaskBoards, uid: string, d: BoardImport): { id: number } | { code: string } {
   // biome-ignore lint/complexity/useLiteralKeys: the check that `tk.board.add` makes, private to the class
   const full = t['noBoardRoom'](uid);
-  if (full) return { code: full };
+  // three limits, and something else to do about each of them: close a board, take less along, tidy up the house
+  if (full) return { code: full === 'tk_limit' ? 'tk_boards_full' : full };
   if (d.project !== undefined && !seesProject(t, uid, d.project)) return { code: 'tk_bad_target' };
   if (d.cards.some((c) => c.list > d.lists.length)) return { code: 'tk_bad_target' };
   const live = d.cards.filter((c) => !c.arch && !c.tpl).length;
@@ -550,12 +554,8 @@ export function importBoard(t: TaskBoards, uid: string, d: BoardImport): { id: n
       (c.checks ?? []).reduce((m, k) => m + 1 + k.items.length, 0),
     0,
   );
-  if (
-    live > TK_MAX_CARDS_ACTIVE ||
-    rows > IMPORT_ROWS ||
-    t.count('SELECT COUNT(*) AS n FROM tk_cards') + d.cards.length > TK_MAX_CARDS_HOUSE
-  )
-    return { code: 'tk_limit' };
+  if (live > TK_MAX_CARDS_ACTIVE || rows > IMPORT_ROWS) return { code: 'board_too_large' };
+  if (t.count('SELECT COUNT(*) AS n FROM tk_cards') + d.cards.length > TK_MAX_CARDS_HOUSE) return { code: 'tk_limit' };
   const id = t.h.tx(() => fill(t, uid, d));
   t.refreshLists();
   t.h.wake();
@@ -637,6 +637,7 @@ function fill(t: TaskBoards, uid: string, d: BoardImport): number {
   const known = (u: string | undefined) => (u && people.has(u) ? u : '');
   for (const c of d.cards) {
     const at = Math.min(c.at ?? now, now);
+    const last = Math.min(Math.max(c.last ?? at, at), now);
     const arch = c.arch && !c.tpl;
     const card = insert(
       `INSERT INTO tk_cards(board, list, title, descr, pos, start, due, due_time, rem, rep, done, done_at, cover, tpl, arch,
@@ -652,13 +653,13 @@ function fill(t: TaskBoards, uid: string, d: BoardImport): number {
       c.rem ?? '',
       c.rep ?? '',
       c.done ? 1 : 0,
-      c.done ? Math.min(c.doneAt ?? now, now) : null,
+      c.done ? Math.min(c.doneAt ?? last, now) : null,
       c.cover ? JSON.stringify({ type: 'color', ...c.cover }) : '',
       c.tpl ? 1 : 0,
       arch ? now : null,
       uid,
       at,
-      at,
+      last,
       c.pts ?? null,
       (!c.tpl && c.sprint && sprints[c.sprint - 1]) || null,
     );
@@ -760,13 +761,16 @@ export async function exportRoute(c: Context<App>) {
 /** Make a board from what the page read out of a file: JSON, in the raw body that uploads have (`?import`). */
 export async function importRoute(c: Context<App>) {
   const { s, id } = await member(c);
-  const tooLarge = () => new HTTPException(413, { message: 'board_too_large' });
-  if (Number(c.req.header('Content-Length') ?? 0) > IMPORT_BYTES) throw tooLarge();
+  const no = (code: string) =>
+    code === 'board_too_large'
+      ? new HTTPException(413, { message: code })
+      : fail(code === 'tk_limit' || code === 'tk_boards_full' ? 409 : 403, code);
+  if (Number(c.req.header('Content-Length') ?? 0) > IMPORT_BYTES) throw no('board_too_large');
   const bytes = await c.req.arrayBuffer();
-  if (bytes.byteLength > IMPORT_BYTES) throw tooLarge();
+  if (bytes.byteLength > IMPORT_BYTES) throw no('board_too_large');
   const d = v.safeParse(BoardImportSchema, parse<unknown>(new TextDecoder().decode(bytes), null));
   if (!d.success) throw fail(400, 'bad_board');
   const made = await space(c, id).taskImport(s.uid, d.output);
-  if ('code' in made) throw fail(made.code === 'tk_limit' ? 409 : 403, made.code);
+  if ('code' in made) throw no(made.code);
   return c.json({ board: made.id }, 201);
 }

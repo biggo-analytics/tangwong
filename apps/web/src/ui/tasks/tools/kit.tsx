@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { Icon, Modal } from '../../common';
 import { type Board, COLORS, canAdmin, canEdit } from '../data';
 import { type Dialog, ui } from '../parts';
@@ -20,6 +21,51 @@ export function go(d: Dialog) {
   ui.dialog.value = d;
 }
 
+const buttons = (row: Element) => [...row.querySelectorAll<HTMLButtonElement>('button:enabled')];
+/**
+ * A pressed button can go away with its row, its menu or its question. The focus stays in the list then, on the same
+ * button of the row that is at that place now, and else in the window: never on the page behind it.
+ */
+function useKeepFocus() {
+  const box = useRef<HTMLDivElement>(null);
+  const was = useRef<{ el: Element; list: Element | null; row: number; at: number } | null>(null);
+  useEffect(() => {
+    const el = box.current!;
+    const note = (e: Event) => {
+      const at = e.target as HTMLButtonElement;
+      const row = at.closest('li');
+      const list = row?.parentElement ?? null;
+      const passing = at.closest('.tk-pmenu, [role="alertdialog"]');
+      was.current = {
+        el: at,
+        list,
+        row: list ? [...list.children].indexOf(row!) : 0,
+        at: row && !passing ? buttons(row).indexOf(at) : 99,
+      };
+    };
+    // whoever leaves by themselves (a phone's keyboard that is put away) is not called back
+    const left = () =>
+      setTimeout(() => {
+        if (was.current?.el.isConnected && !el.contains(document.activeElement)) was.current = null;
+      });
+    el.addEventListener('focusin', note);
+    el.addEventListener('focusout', left);
+    return () => {
+      el.removeEventListener('focusin', note);
+      el.removeEventListener('focusout', left);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const w = was.current;
+    if (!w || w.el.isConnected || document.activeElement !== document.body) return;
+    const rows = w.list?.isConnected ? [...w.list.children].slice(0, w.row + 1).reverse() : [];
+    const near = rows.map(buttons).find((x) => x.length);
+    const next = near?.[Math.min(w.at, near.length - 1)] ?? box.current?.closest<HTMLElement>('.modal');
+    next?.focus({ preventScroll: true });
+  });
+  return box;
+}
+
 /** A tool's window: the house's own dialog, with the buttons at its foot always in reach. */
 export function Tool(props: {
   title: string;
@@ -32,6 +78,7 @@ export function Tool(props: {
   /** Instead of the one button that closes. */
   foot?: ComponentChildren;
 }) {
+  const box = useKeepFocus();
   const d = ui.dialog.value;
   const back = props.back ?? (d && inside.has(d) ? () => (ui.dialog.value = { kind: 'settings' }) : undefined);
   return (
@@ -44,7 +91,9 @@ export function Tool(props: {
       size={props.size ?? 'sm'}
       back={back}
     >
-      <div class="tk-sheet tkt">{props.children}</div>
+      <div class="tk-sheet tkt" ref={box}>
+        {props.children}
+      </div>
       <div class="modal-foot">
         {props.foot ?? (
           <button type="button" class="btn primary" onClick={close}>

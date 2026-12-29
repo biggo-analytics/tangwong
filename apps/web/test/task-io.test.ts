@@ -84,6 +84,7 @@ const TRELLO = {
       start: '2026-12-01T01:00:00.000Z',
       due: '2026-12-31T18:30:00.000Z',
       dueReminder: 60,
+      dateLastActivity: '2026-12-05T02:00:00.000Z',
       dueComplete: false,
       cover: { color: 'orange', size: 'normal' },
       attachments: [
@@ -190,6 +191,7 @@ describe('a Trello export', () => {
       ],
       // a card's id begins with the second it was made
       at: 0x6901a080 * 1000,
+      last: Date.UTC(2026, 11, 5, 2),
     });
     expect(c.done).toBeUndefined();
     expect(c.comments).toHaveLength(2);
@@ -254,6 +256,8 @@ describe('a Trello export', () => {
     expect(long!.checks!.map((k) => k.items.length)).toEqual([100, 30]);
     expect(p.cut).toBe(1);
     expect(bare).toMatchObject({ title: 'ไม่มีชื่อ', list: 1 });
+    // an id that is not one of Trello's says nothing about the day
+    expect(bare!.at).toBeUndefined();
   });
 });
 
