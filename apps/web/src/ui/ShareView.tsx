@@ -3,7 +3,7 @@ import { createPortal } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { type Eraser, eraseStrokes } from '../lib/pen-erase';
-import { addPoints, capKept, STROKE_POINTS } from '../lib/pen-kept';
+import { addPoints, capKept, STROKE_LIMITS, STROKE_POINTS } from '../lib/pen-kept';
 import { storeGet, storeSet } from '../lib/util';
 import { Icon, Video } from './common';
 import { observeShareSize } from './share-size';
@@ -363,12 +363,18 @@ export function ShareView(props: {
 
   /** Cut an eraser path drawn by `sid` out of what is on the picture: the person sharing erases anyone's. */
   const rub = (sid: number, eraser: Eraser) => {
-    inks.current = eraseStrokes(inks.current, sid === sharer ? null : sid, eraser, (k, p, open) => {
-      const t = p.from.map((i) => k.t[i]!);
-      // a fading line keeps fading with the rest of the stroke it was cut from
-      if (k.keep) t[t.length - 1] = k.t[k.t.length - 1]!;
-      return { ...k, c: p.c, t, ended: !open };
-    });
+    inks.current = eraseStrokes(
+      inks.current,
+      sid === sharer ? null : sid,
+      eraser,
+      (k, p, open) => {
+        const t = p.from.map((i) => k.t[i]!);
+        // a fading line keeps fading with the rest of the stroke it was cut from
+        if (k.keep) t[t.length - 1] = k.t[k.t.length - 1]!;
+        return { ...k, c: p.c, t, ended: !open };
+      },
+      STROKE_LIMITS,
+    );
     capKept(inks.current);
     // the stroke I am drawing was cut under my pen (the sharer's eraser): it ends here
     if (mineStroke.current && !inks.current.includes(mineStroke.current.ink)) stopStroke();

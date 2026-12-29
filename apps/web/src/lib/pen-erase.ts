@@ -75,8 +75,11 @@ function span(ax: number, ay: number, dx: number, dy: number, px: number, py: nu
 
 const radius = (r: number) => Math.min(PEN_ERASE_MAX, Math.max(PEN_ERASE_MIN, r || PEN_ERASE_MIN));
 
-/** What is left of one stroke, or null when the eraser did not touch it. */
-export function cutStroke(c: number[], eraser: Eraser): Piece[] | null {
+/**
+ * What is left of one stroke, or null when the eraser did not touch it. At most `max` pieces: once there are that many,
+ * the rest of the stroke goes (the same on every client, as they cut in the same order).
+ */
+export function cutStroke(c: number[], eraser: Eraser, max: number): Piece[] | null {
   const path = eraser.c;
   if (path.length < 2) return null;
   // whatever someone else sent, the eraser here is never smaller or larger than a real one
@@ -103,8 +106,13 @@ export function cutStroke(c: number[], eraser: Eraser): Piece[] | null {
   const pieces: Piece[] = [];
   let piece: Piece | null = null;
   let touched = false;
+  let full = false;
   const keep = (x: number, y: number, from: number) => {
     if (!piece) {
+      // a lone point between two cuts would show as a dot: it does not take a place
+      if (pieces.length && pieces[pieces.length - 1]!.c.length <= 2) pieces.pop();
+      full ||= pieces.length >= max;
+      if (full) return;
       piece = { c: [], from: [] };
       pieces.push(piece);
     }
@@ -123,7 +131,7 @@ export function cutStroke(c: number[], eraser: Eraser): Piece[] | null {
   let ay = c[1]! / ry;
   if (parts.some(([px, py, qx, qy]) => span(ax, ay, 0, 0, px!, py!, qx!, qy!))) lose();
   else keep(ax, ay, 0);
-  for (let i = 1; i < c.length / 2; i++) {
+  for (let i = 1; i < c.length / 2 && !full; i++) {
     const bx = c[i * 2]! / rx;
     const by = c[i * 2 + 1]! / ry;
     const dx = bx - ax;
@@ -156,27 +164,52 @@ export function cutStroke(c: number[], eraser: Eraser): Piece[] | null {
   return touched ? pieces : null;
 }
 
+/** How many strokes one drawer, and one share, may hold. */
+export interface StrokeLimits {
+  drawer: number;
+  share: number;
+}
+
 /**
  * Erase along a path from a list of strokes. `who`: only that drawer's strokes, or null for everyone's (the person
- * sharing). A part of an open stroke that still ends where the stroke did stays open, so later points join it.
+ * sharing). A part of an open stroke that still ends where the stroke did stays open, so later points join it. Cutting
+ * makes no more strokes than `limits` leaves room for; lines that stay and fading ink are counted apart.
  */
-export function eraseStrokes<T extends { sid: number; c: number[]; ended: boolean }>(
+export function eraseStrokes<T extends { sid: number; c: number[]; ended: boolean; stay?: boolean }>(
   list: T[],
   who: number | null,
   eraser: Eraser,
   part: (k: T, piece: Piece, open: boolean) => T,
+  limits: StrokeLimits,
 ): T[] {
-  return list.flatMap((k) => {
-    if (who !== null && k.sid !== who) return [k];
-    const pieces = cutStroke(k.c, eraser);
-    if (!pieces) return [k];
+  const key = (k: T) => `${!!k.stay}:${k.sid}`;
+  const held = new Map<string, number>();
+  const all = (k: T) => `${!!k.stay}`;
+  const count = (id: string, n: number) => held.set(id, (held.get(id) ?? 0) + n);
+  for (const k of list) {
+    count(key(k), 1);
+    count(all(k), 1);
+  }
+  const out: T[] = [];
+  for (const k of list) {
+    // the stroke being cut gives its own place to the first piece
+    const room = 1 + Math.max(0, Math.min(limits.drawer - held.get(key(k))!, limits.share - held.get(all(k))!));
+    const pieces = who !== null && k.sid !== who ? null : cutStroke(k.c, eraser, room);
+    if (!pieces) {
+      out.push(k);
+      continue;
+    }
     const last = k.c.length / 2 - 1;
-    return (
-      pieces
-        .map((p) => ({ p, open: !k.ended && p.from[p.from.length - 1] === last }))
-        // a lone point left behind would show as a dot
-        .filter(({ p, open }) => open || p.c.length > 2)
-        .map(({ p, open }) => part(k, p, open))
-    );
-  });
+    let made = 0;
+    for (const p of pieces) {
+      const open = !k.ended && p.from[p.from.length - 1] === last;
+      // a lone point left behind would show as a dot
+      if (!open && p.c.length <= 2) continue;
+      out.push(part(k, p, open));
+      made++;
+    }
+    count(key(k), made - 1);
+    count(all(k), made - 1);
+  }
+  return out;
 }

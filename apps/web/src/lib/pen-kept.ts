@@ -24,6 +24,7 @@ export const DRAWER_STROKES = 200;
 /** What one share holds in all; past it the heaviest drawer's oldest lines go. */
 export const SHARE_POINTS = 30_000;
 export const SHARE_STROKES = 600;
+export const STROKE_LIMITS = { drawer: DRAWER_STROKES, share: SHARE_STROKES };
 
 /** Add points to a stroke, up to its limit. Returns how many numbers (x and y) were taken. */
 export function addPoints(c: number[], more: number[]) {
@@ -35,40 +36,47 @@ export function addPoints(c: number[], more: number[]) {
 interface Capped {
   sid: number;
   c: number[];
-  /** Only lines that stay count: fading ink goes by itself. */
+  /** Lines that stay are held to points and strokes; fading ink (which goes by itself) to strokes only. */
   stay?: boolean;
 }
 
-/** Hold the lines that stay over one share to the limits, oldest first. */
+/** Hold the strokes over one share to the limits, oldest first: mark what goes, then take it out in one go. */
 export function capKept(list: Capped[]) {
-  const by = new Map<number, { points: number; strokes: number }>();
-  let points = 0;
-  let strokes = 0;
-  for (const k of list) {
-    if (!k.stay) continue;
-    const u = by.get(k.sid) ?? { points: 0, strokes: 0 };
-    by.set(k.sid, u);
-    u.points += k.c.length / 2;
-    u.strokes++;
-    points += k.c.length / 2;
-    strokes++;
+  const drop = new Set<Capped>();
+  for (const stay of [true, false]) {
+    const by = new Map<number, { of: Capped[]; next: number; points: number; strokes: number }>();
+    let points = 0;
+    let strokes = 0;
+    for (const k of list) {
+      if (!!k.stay !== stay) continue;
+      const u = by.get(k.sid) ?? { of: [], next: 0, points: 0, strokes: 0 };
+      by.set(k.sid, u);
+      u.of.push(k);
+      u.points += k.c.length / 2;
+      u.strokes++;
+      points += k.c.length / 2;
+      strokes++;
+    }
+    const evict = (u: { of: Capped[]; next: number; points: number; strokes: number }) => {
+      const k = u.of[u.next++]!;
+      drop.add(k);
+      u.points -= k.c.length / 2;
+      u.strokes--;
+      points -= k.c.length / 2;
+      strokes--;
+    };
+    const drawerPoints = stay ? PEN_STAY_POINTS : Infinity;
+    const sharePoints = stay ? SHARE_POINTS : Infinity;
+    for (const u of by.values()) while (u.points > drawerPoints || u.strokes > DRAWER_STROKES) evict(u);
+    while (points > sharePoints || strokes > SHARE_STROKES) {
+      const of = points > sharePoints ? 'points' : 'strokes';
+      evict([...by.values()].reduce((a, b) => (b[of] > a[of] ? b : a)));
+    }
   }
-  const evict = (sid: number) => {
-    const u = by.get(sid)!;
-    const [k] = list.splice(
-      list.findIndex((x) => x.stay && x.sid === sid),
-      1,
-    );
-    u.points -= k!.c.length / 2;
-    u.strokes--;
-    points -= k!.c.length / 2;
-    strokes--;
-  };
-  for (const [sid, u] of by) while (u.points > PEN_STAY_POINTS || u.strokes > DRAWER_STROKES) evict(sid);
-  while (points > SHARE_POINTS || strokes > SHARE_STROKES) {
-    const of = points > SHARE_POINTS ? 'points' : 'strokes';
-    evict([...by].reduce((a, b) => (b[1][of] > a[1][of] ? b : a))[0]);
-  }
+  if (!drop.size) return;
+  let n = 0;
+  for (const k of list) if (!drop.has(k)) list[n++] = k;
+  list.length = n;
 }
 
 /** A batch of points of a line that stays. */
@@ -92,7 +100,13 @@ export function keepStroke(
 export function eraseKeptAlong(map: KeptInk, at: number, sid: number, eraser: Eraser) {
   const list = map.get(at);
   if (!list) return;
-  const next = eraseStrokes(list, sid === at ? null : sid, eraser, (k, p, open) => ({ ...k, c: p.c, ended: !open }));
+  const next = eraseStrokes(
+    list,
+    sid === at ? null : sid,
+    eraser,
+    (k, p, open) => ({ ...k, c: p.c, ended: !open }),
+    STROKE_LIMITS,
+  );
   // cutting makes more strokes: the limits hold for those too
   capKept(next);
   map.set(at, next);
