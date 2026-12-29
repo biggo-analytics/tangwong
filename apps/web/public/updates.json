@@ -26,6 +26,19 @@
     ]
   },
   {
+    "id": "fight-round3-shop-guard",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "โหมดต่อสู้: ตีถี่ขึ้น ป้องกันด้วยท่ายกแขน และโต๊ะร้านเป็นแผง",
+      "อาวุธระยะใกล้ตีซ้ำได้เร็วขึ้นราวสองเท่า ปุ่มป้องกันแสดงเวลาพักและจางลงระหว่างพัก ตอนป้องกันตัวละครยกแขนบังหน้า และโต๊ะโชว์ในบ้านมีกันสาด ชั้นวาง และของวางขาย"
+    ],
+    "en": [
+      "Fight mode: faster swings, an arms-up guard and a market stall",
+      "Close weapons can be swung about twice as often. The guard button shows its rest time and fades while resting, your character raises their arms when guarding, and the display table in the house has an awning, a shelf and goods for sale."
+    ]
+  },
+  {
     "id": "chat-keep-draft-during-upload",
     "day": null,
     "kind": "fixed",

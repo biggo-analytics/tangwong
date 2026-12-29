@@ -1039,7 +1039,7 @@ apps/web/public/fight/items/pillow.png 13 13
 apps/web/public/fight/items/popper.png 13 7
 apps/web/public/fight/items/potion.png 9 10
 apps/web/public/fight/items/wgun.png 14 12
-apps/web/public/fight/stall/stall.png 48 60
+apps/web/public/fight/stall/stall.png 48 58
 apps/web/public/rooms/limezu-grass-16.png 192 16
 apps/web/public/rooms/limezu-rooms-16.png 256 784
 apps/web/src/art/cars/cars.png 944 518
