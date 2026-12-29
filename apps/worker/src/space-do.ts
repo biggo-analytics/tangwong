@@ -490,7 +490,6 @@ import {
 import { forgetProjects, pendingSources, readProject, teamWake } from './team-store';
 import {
   addSpan,
-  addSpans,
   addTally,
   addUsage,
   eraseUsage,
@@ -501,6 +500,7 @@ import {
   personTime,
   pruneUsage,
   readUsage,
+  sumUsage,
   type Tally,
   thaiMidnight,
   USAGE_FLUSH_MS,
@@ -2724,7 +2724,8 @@ export class SpaceDO extends DurableObject<Env> {
       const flags = Number(p.mic) | (Number(p.cam) << 1) | (Number(p.share) << 2);
       spans.push({ uid: p.uid, from: p.ua, keys: this.usageKeys(p, meetings), flags });
     }
-    const totals = { ...addSpans(this.sql, spans, now, tallies), netP2p: 0, netTurn: 0, netSfu: 0 };
+    const { people: counted, media } = sumUsage(spans, now, tallies);
+    const totals = { ...media, netP2p: 0, netTurn: 0, netSfu: 0 };
     for (const { n } of tallies) houseTotals(n, totals);
     this.countTotals(totals);
     for (const { ws, p } of tabs) {
@@ -2733,7 +2734,7 @@ export class SpaceDO extends DurableObject<Env> {
       delete p.use;
       ws.serializeAttachment(p);
     }
-    for (const uid of people) personTime(this.sql, uid, now, false);
+    for (const uid of people) personTime(this.sql, uid, now, false, counted.get(uid));
     const today = String(thaiMidnight(now));
     if (this.kv('usagePrune') !== today) {
       pruneUsage(this.sql, now);

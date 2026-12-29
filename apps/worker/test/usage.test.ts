@@ -7,7 +7,6 @@ import { mergePeople } from '../src/people';
 import type { SpaceDO } from '../src/space-do';
 import {
   addSpan,
-  addSpans,
   addUsage,
   eraseUsage,
   houseTotals,
@@ -17,6 +16,7 @@ import {
   pruneUsage,
   RESUME_MS,
   readUsage,
+  sumUsage,
   type Tally,
   thaiHour,
   thaiMidnight,
@@ -32,18 +32,20 @@ const track = (id: string) =>
     const self = o as unknown as { env: Env };
     self.env = { ...self.env, MONITOR_ACCESS_TEAM: 'team', MONITOR_ACCESS_AUD: 'aud' };
   });
+/** The rows written for a person: one for each day, oldest first. */
+const written = (sql: SqlStorage, uid: string) =>
+  sql
+    .exec<{ day: number; n: string }>('SELECT day, n FROM usage_sums WHERE uid=? ORDER BY day', uid)
+    .toArray()
+    .map(({ day, n }) => ({ day, values: JSON.parse(n) as Record<string, number> }));
+/** What is written of a person, all days together. */
 const rows = (id: string, uid: string) =>
-  runInDurableObject(house(id), (_o: SpaceDO, state) =>
-    Object.fromEntries(
-      state.storage.sql
-        .exec<{ key: string; total: number }>(
-          'SELECT key, SUM(value) total FROM usage_days WHERE uid=? GROUP BY key',
-          uid,
-        )
-        .toArray()
-        .map((r) => [r.key, r.total]),
-    ),
-  );
+  runInDurableObject(house(id), (_o: SpaceDO, state) => {
+    const all: Record<string, number> = {};
+    for (const { values } of written(state.storage.sql, uid))
+      for (const [key, value] of Object.entries(values)) all[key] = (all[key] ?? 0) + value;
+    return all;
+  });
 type Kept = { uid: string; mic: boolean; ua?: number; use?: Tally };
 /** What the house keeps on a person's sockets: counts that are not in its tables yet. */
 const kept = (id: string, uid: string) =>
@@ -83,15 +85,10 @@ describe('daily usage rows', () => {
       addUsage(sql, 'u1', midnight, { 'f.chat': 2, skipped: 0, bad: 1.5 });
       addUsage(sql, 'u1', midnight + 1000, { 'f.chat': 1 });
       addSpan(sql, 'u1', midnight, midnight, []);
-      const all = sql
-        .exec<{ day: number; key: string; value: number }>('SELECT day, key, value FROM usage_days ORDER BY day, key')
-        .toArray();
-      expect(all).toEqual([
-        { day: midnight - DAY, key: 'mic', value: 30 },
-        { day: midnight - DAY, key: 'online', value: 30 },
-        { day: midnight, key: 'f.chat', value: 3 },
-        { day: midnight, key: 'mic', value: 90 },
-        { day: midnight, key: 'online', value: 90 },
+      addUsage(sql, 'u1', midnight + DAY, { skipped: 0 });
+      expect(written(sql, 'u1')).toEqual([
+        { day: midnight - DAY, values: { online: 30, mic: 30 } },
+        { day: midnight, values: { online: 90, mic: 90, 'f.chat': 3 } },
       ]);
 
       // a visit, a reload inside RESUME_MS (same visit), a new visit after the gap
@@ -115,10 +112,52 @@ describe('daily usage rows', () => {
         online: 60 + 60 + USAGE_FLUSH_MS / 1000,
       });
 
-      pruneUsage(sql, midnight + 91 * DAY);
-      expect(sql.exec('SELECT COUNT(*) n FROM usage_days WHERE uid=?', 'u1').one().n).toBe(0);
+      pruneUsage(sql, midnight + 90 * DAY);
+      expect(written(sql, 'u1').map((r) => r.day)).toEqual([midnight]);
       eraseUsage(sql, 'u2');
+      expect(written(sql, 'u2')).toEqual([]);
       expect(sql.exec('SELECT COUNT(*) n FROM usage_live').one().n).toBe(0);
+    });
+  });
+
+  it('reads the days kept in the older form, a row for each key, together with the new ones', async () => {
+    const owner = await signup('เจ้าของ');
+    const { id } = await newHouse(owner.cookie);
+    await runInDurableObject(house(id), (_o: SpaceDO, state) => {
+      const sql = state.storage.sql;
+      const day = thaiMidnight(Date.UTC(2026, 11, 30, 12));
+      const old = (uid: string, at: number, values: Record<string, number>) => {
+        for (const [key, value] of Object.entries(values))
+          sql.exec('INSERT INTO usage_days VALUES (?,?,?,?)', uid, at, key, value);
+      };
+      old(owner.uid, day - 2 * DAY, { online: 600, 'f.chat': 2 });
+      old(owner.uid, day, { online: 60, mic: 30 });
+      old('left', day - DAY, { online: 5 });
+      // the day the form changed is in both
+      addUsage(sql, owner.uid, day + 1000, { online: 40, 'f.dm': 1 });
+      addUsage(sql, owner.uid, day + DAY, { online: 7 });
+      const usage = readUsage(sql, day - DAY);
+      expect(usage.people).toEqual([
+        {
+          uid: owner.uid,
+          name: 'เจ้าของ',
+          joined: expect.any(Number),
+          days: [day, day + DAY],
+          values: { online: 107, mic: 30, 'f.dm': 1 },
+        },
+        { uid: 'left', name: null, joined: null, days: [day - DAY], values: { online: 5 } },
+      ]);
+      expect(usage.daily).toEqual([
+        { day: day - DAY, values: { online: 5 } },
+        { day, values: { online: 100, mic: 30, 'f.dm': 1 } },
+        { day: day + DAY, values: { online: 7 } },
+      ]);
+      eraseUsage(sql, 'left');
+      pruneUsage(sql, day + 91 * DAY);
+      expect(readUsage(sql, 0)).toEqual({
+        people: [expect.objectContaining({ uid: owner.uid, days: [day + DAY] })],
+        daily: [{ day: day + DAY, values: { online: 7 } }],
+      });
     });
   });
 
@@ -146,11 +185,9 @@ describe('daily usage rows', () => {
     });
   });
 
-  it('writes open spans and tallies of all tabs as one row for each person, day and key', () => {
+  it('adds up open spans and tallies of all tabs by person and day', () => {
     const now = thaiMidnight(Date.UTC(2026, 11, 10, 12)) + 9 * 3_600_000;
     const day = thaiMidnight(now);
-    const written: unknown[][] = [];
-    const sql = { exec: (_q: string, ...row: unknown[]) => written.push(row) } as unknown as SqlStorage;
     const spans = [
       { uid: 'a', from: now - 10_000, keys: ['z.yard', 'mic'], flags: 1 },
       { uid: 'a', from: now - 20_000, keys: ['z.yard'], flags: 0 },
@@ -160,15 +197,54 @@ describe('daily usage rows', () => {
       { uid: 'a', at: now - DAY, n: { 'f.chat': 7 } },
       { uid: 'b', at: now, n: { 'f.chat': 1 } },
     ];
-    // (the media seconds returned are those of the open spans; the caller adds the tallied ones)
-    expect(addSpans(sql, spans, now, tallies)).toEqual({ micSec: 10, camSec: 0, shareSec: 0 });
-    expect(written).toEqual([
-      ['a', day, 'z.yard', 30],
-      ['a', day, 'mic', 15],
-      ['a', day, 'f.chat', 2],
-      ['a', day - DAY, 'f.chat', 7],
-      ['b', day, 'f.chat', 1],
-    ]);
+    const { people, media } = sumUsage(spans, now, tallies);
+    // (the media seconds are those of the open spans; the caller adds the tallied ones)
+    expect(media).toEqual({ micSec: 10, camSec: 0, shareSec: 0 });
+    expect(people).toEqual(
+      new Map([
+        [
+          'a',
+          new Map([
+            [day, { 'z.yard': 30, mic: 15, 'f.chat': 2 }],
+            [day - DAY, { 'f.chat': 7 }],
+          ]),
+        ],
+        ['b', new Map([[day, { 'f.chat': 1 }]])],
+      ]),
+    );
+  });
+
+  it('writes two rows for a person at a flush, whatever they did', async () => {
+    const { cookie } = await signup('เจ้าของ');
+    const { id } = await newHouse(cookie);
+    await runInDurableObject(house(id), (_o: SpaceDO, state) => {
+      let count = 0;
+      const sql = {
+        exec: (query: string, ...values: SqlStorageValue[]) => {
+          const cursor = state.storage.sql.exec(query, ...values);
+          const list = cursor.toArray();
+          count += cursor.rowsWritten;
+          return { toArray: () => list };
+        },
+      } as unknown as SqlStorage;
+      const start = thaiMidnight(Date.UTC(2026, 11, 10, 12)) + 9 * 3_600_000;
+      personIn(sql, 'u1', start, false);
+      for (let i = 1; i <= 3; i++) {
+        count = 0;
+        const now = start + i * USAGE_FLUSH_MS;
+        const did = {
+          mic: 300,
+          'z.yard': 200,
+          'z.common': 100,
+          'f.chat': 2,
+          'n.p2p.audio.u': 5000,
+          'n.p2p.audio.d': 9000,
+        };
+        personTime(sql, 'u1', now, false, new Map([[thaiMidnight(now), did]]));
+        expect(count).toBe(2);
+      }
+      expect(written(state.storage.sql, 'u1')[0]!.values).toMatchObject({ online: 900, mic: 900, 'f.chat': 6 });
+    });
   });
 
   it('merges people across houses by account, without their ids', () => {
@@ -329,12 +405,9 @@ describe('a house that keeps usage', () => {
       tabs[0]!.send({ t: 'state', ...state, zone: 'yard', mic: true, cam: false, share: false });
       await waitFor(async () => ((await kept(id, guest.uid)).some((p) => p.mic) ? true : undefined));
       const days = await runInDurableObject(house(id), (_o: SpaceDO, s) =>
-        s.storage.sql
-          .exec<{ day: number }>("SELECT day FROM usage_days WHERE uid=? AND key GLOB 'z.*' ORDER BY day", guest.uid)
-          .toArray()
-          .map((r) => r.day),
+        written(s.storage.sql, guest.uid).filter((r) => Object.keys(r.values).some((k) => k.startsWith('z.'))),
       );
-      expect([...new Set(days)]).toEqual([today - DAY, today]);
+      expect(days.map((r) => r.day)).toEqual([today - DAY, today]);
 
       // removed by the owner: what they did today still counts, once
       const url = `/api/houses/${id}/members/${guest.uid}/kick`;
