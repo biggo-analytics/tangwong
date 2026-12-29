@@ -608,6 +608,8 @@ const ROUND_MAX_MS = 3 * 3_600_000;
 export const MAX_PEERS = 50;
 /** How soon the house looks again at a silent socket that is past its time but not replaced by another (see nextStale). */
 const SWEEP_MS = 30_000;
+/** How soon after a change on the task boards their due dates are looked at again, at the latest (see boardsChanged). */
+const BOARD_LOOK_MS = 30_000;
 /** A person's only socket that went silent is let go after this long (see sweepStale). */
 export const LONE_STALE_MS = 15 * 60_000;
 /** While the house music plays to somebody, where the song is gets saved this often (see musicCheckpoint). */
@@ -800,6 +802,20 @@ type MeetMsg = Extract<SpaceClientMsg, { t: `mt.${string}` }>;
 const isMeetMsg = (m: SpaceClientMsg): m is MeetMsg => m.t.startsWith('mt.');
 type MusicMsg = Extract<SpaceClientMsg, { t: `music.${string}` }>;
 const isTaskMsg = (m: SpaceClientMsg): m is TaskMsg => m.t.startsWith('tk.');
+/** Board messages that only look something up. Any other one may change who has to hear of a due card (`boardsChanged`). */
+const BOARD_READS: ReadonlySet<string> = new Set<TaskMsg['t']>([
+  'tk.boards',
+  'tk.open',
+  'tk.close',
+  'tk.card.open',
+  'tk.card.close',
+  'tk.archive',
+  'tk.search',
+  'tk.activity',
+  'tk.items.mine',
+  'tk.notices',
+  'tk.notice.read',
+]);
 const isLeaveMsg = (m: SpaceClientMsg): m is LeaveMsg => m.t === 'lv';
 const isMusicMsg = (m: SpaceClientMsg): m is MusicMsg => m.t.startsWith('music.');
 type LayoutMsg = Extract<
@@ -5971,8 +5987,7 @@ export class SpaceDO extends DurableObject<Env> {
       .exec<{ at: number | null }>('SELECT MIN(at) AS at FROM tk_files WHERE card IS NULL')
       .one().at;
     if (pending !== null) times.push(Math.max(now + 1000, pending + 86_400_000));
-    const taskDue = this.kv('tk:wake');
-    if (taskDue) times.push(Math.max(now + 1, Number(taskDue)));
+    for (const at of [this.kv('tk:wake'), this.kv('tk:look')]) if (at) times.push(Math.max(now + 1, Number(at)));
     const dg = dgDeadline(this.dg());
     if (dg !== null) times.push(dg);
     const call = this.sql.exec<{ at: number | null }>('SELECT MIN(at) AS at FROM calls').one().at;
@@ -6647,6 +6662,7 @@ export class SpaceDO extends DurableObject<Env> {
         this.ctx.waitUntil(this.teamHost().then((host) => Promise.all(pending.map((row) => refreshSource(host, row)))));
     }
     this.expireWorkDue(now);
+    this.setKv('tk:look', null);
     this.tasks().scanDue();
     this.tasks().sweepFiles();
     await this.drainTaskFiles();
@@ -8047,6 +8063,17 @@ export class SpaceDO extends DurableObject<Env> {
         zone,
       ),
     );
+  }
+
+  /**
+   * Something changed on the task boards. They ask for the alarm when a date or a rule changes (`wake`), but a change can
+   * also bring in somebody who has not heard that a card is due, by starting to watch it, or take the card to a board with
+   * rules of its own. So the alarm looks at all dates again within half a minute, once for everything until then.
+   */
+  private boardsChanged(now: number) {
+    if (this.kv('tk:look')) return;
+    this.setKv('tk:look', String(now + BOARD_LOOK_MS));
+    this.scheduleAlarm();
   }
 
   /** A task change that can move, rename, hide or delete a card some action item points at. */
@@ -10827,6 +10854,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (m.t === 'work') return this.workMessage(ws, me, m, now);
     if (isTaskMsg(m)) {
       this.tasks().handle(ws, me.uid, m);
+      if (!BOARD_READS.has(m.t)) this.boardsChanged(now);
       return this.meetLinksStale(m.t);
     }
     if (isLeaveMsg(m)) return this.leave().handle(ws, me.uid, m);
