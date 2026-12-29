@@ -15,7 +15,7 @@ describe('the hand a farm tool is drawn in', () => {
   });
   it('takes the nearest earlier hand when a frame hides it, and rests when there is none', () => {
     const list = (hands as Record<string, (number[] | null)[]>)['9']!;
-    const i = list.findIndex((h) => h === null);
+    const i = list.indexOf(null);
     expect(i).toBeGreaterThan(0);
     expect(handAt(9, i)).toEqual(list[i - 1]);
     expect(handAt(5, 0)).toEqual([8, 26]);
