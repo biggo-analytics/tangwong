@@ -502,3 +502,14 @@ export function SwitchRow(props: {
 }
 
 export const boardOf = (id: string, list: Board[]) => list.find((b) => b.id === id);
+
+/** Brings a column into view. A swipe that is still rolling wins over it, so it is asked for once more after that. */
+export function showColumn(id: string) {
+  const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+  const go = () =>
+    document
+      .querySelector(`[data-col="${CSS.escape(id)}"]`)
+      ?.scrollIntoView({ inline: 'center', block: 'nearest', behavior });
+  go();
+  setTimeout(go, 450);
+}

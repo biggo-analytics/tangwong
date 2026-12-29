@@ -25,7 +25,7 @@ import {
 } from './data';
 import { held, reorder, sent, settle, spot } from './drag';
 import { Bar, Star } from './Home';
-import { Avs, type Dialog, Inline, Menu, MenuItem, Sheet, ui } from './parts';
+import { Avs, type Dialog, Inline, Menu, MenuItem, Sheet, showColumn, ui } from './parts';
 import { Quick } from './Quick';
 import { FilterPanel, SearchBox } from './Search';
 import { TableView } from './Table';
@@ -110,16 +110,6 @@ function BoardMenu({ b, narrow }: { b: Board; narrow: boolean }) {
       }}
     </Menu>
   );
-}
-
-/** Brings a column into view. A swipe that is still rolling wins over it, so it is asked for once more after that. */
-function jump(id: string) {
-  const go = () =>
-    document
-      .querySelector(`[data-col="${CSS.escape(id)}"]`)
-      ?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
-  go();
-  setTimeout(go, 450);
 }
 
 /** The commands of the board: its own buttons, and the way to make more. */
@@ -382,7 +372,7 @@ function Columns({ b, f, narrow }: { b: Board; f: Filter; narrow: boolean }) {
       {narrow && cols.length > 2 && (
         <nav class="tk-jump" aria-label="ไปที่คอลัมน์">
           {cols.map((c) => (
-            <button key={c.id} type="button" onClick={() => jump(c.id)}>
+            <button key={c.id} type="button" onClick={() => showColumn(c.id)}>
               {c.name} <small>{b.cards.filter((k) => k.col === c.id).length}</small>
             </button>
           ))}

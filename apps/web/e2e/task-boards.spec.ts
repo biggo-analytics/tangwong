@@ -218,4 +218,22 @@ test.describe('on a phone', () => {
     await expect(titles(column(a, 'รอทำ'))).toHaveCount(0);
     expect(errors).toEqual([]);
   });
+
+  test('starting a sprint shows the column its cards went to', async ({ browser }) => {
+    const errors: string[] = [];
+    const { a } = await twoInHouse(browser, errors, 'บ้านสปรินต์พกพา');
+    await openTasks(a);
+    await a.getByRole('button', { name: 'สร้างบอร์ด Agile Sprint' }).click();
+    await addCards(column(a, 'Backlog'), 'หน้าสมัคร');
+    await a.setViewportSize({ width: 390, height: 780 });
+    await expect(a.locator('.tk-jump')).toBeVisible();
+    await a.getByRole('button', { name: 'วางแผน Sprint' }).click();
+    const plan = a.getByRole('dialog', { name: 'วางแผน Sprint 1' });
+    await plan.getByRole('checkbox', { name: /หน้าสมัคร/ }).check();
+    await plan.getByRole('button', { name: 'เริ่ม Sprint' }).click();
+    // the backlog filled the screen; now the card stands in it, one column on
+    await expect(titles(column(a, 'Sprint นี้'))).toHaveText(['หน้าสมัคร']);
+    await expect(column(a, 'Sprint นี้').locator('.tk-kc')).toBeInViewport({ ratio: 0.9 });
+    expect(errors).toEqual([]);
+  });
 });

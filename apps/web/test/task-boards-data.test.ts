@@ -116,6 +116,15 @@ describe('task view-model', () => {
     expect(b?.cards.find((c) => c.id === '101')?.next).toBeUndefined();
   });
 
+  it('says that a card repeats only when it does', () => {
+    open();
+    store.handle({ t: 'tk.card', card: face(100, 10, 'a1', { due: '2027-01-08', rep: 'ไม่ทำซ้ำ' }) } as never);
+    store.handle({ t: 'tk.card', card: face(101, 10, 'a0', { due: '2027-01-08', rep: 'ทุกสัปดาห์' }) } as never);
+    const rep = (id: string) => boards.value[0]?.cards.find((c) => c.id === id)?.rep;
+    expect(rep('100')).toBeUndefined();
+    expect(rep('101')).toBe('ทุกสัปดาห์');
+  });
+
   it('a board seen only in the list is a summary until it is opened', () => {
     store.handle({
       t: 'tk.boards',
