@@ -193,11 +193,18 @@ export async function closePeople() {
  * beside the house, its spawn and furniture), which every existing house keeps, so a house made here is a map v1 house unless the test asks
  * for 'v2' (what a real new house gets): `person(ctx, errors, 'v2')`, `twoInHouse(..., 'v2')`, or `E2E_MAP=v2` for a whole run.
  * The e2e server (E2E_OLD_MAP) lets POST /api/houses ask for the old map; every request of the page carries the header `x-e2e-map: v1`.
+ * A v2 page asks the same way for the office wing (`x-e2e-plan`), which the v2 specs were written for; `newPlan` leaves it out, so
+ * that the houses the page makes are what a real new house is (ADR 0046).
  */
 export type E2EMap = 'v1' | 'v2';
 export const DEFAULT_MAP: E2EMap = process.env.E2E_MAP === 'v2' ? 'v2' : 'v1';
 
-export async function person(ctx: BrowserContext, errors: string[], map: E2EMap = DEFAULT_MAP): Promise<Page> {
+export async function person(
+  ctx: BrowserContext,
+  errors: string[],
+  map: E2EMap = DEFAULT_MAP,
+  newPlan = false,
+): Promise<Page> {
   open.add(ctx);
   // the welcome tour (tw-tour-seen) would cover a first visit's map: every test starts as someone who has seen it.
   // The tour's own spec removes the key again.
@@ -212,6 +219,7 @@ export async function person(ctx: BrowserContext, errors: string[], map: E2EMap 
   );
   // a header, not a rewritten body: WebKit ignores route.continue({ postData })
   if (map === 'v1') await ctx.setExtraHTTPHeaders({ 'x-e2e-map': 'v1' });
+  else if (!newPlan) await ctx.setExtraHTTPHeaders({ 'x-e2e-plan': 'office-wing' });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {

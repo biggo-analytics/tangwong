@@ -829,6 +829,8 @@ const PUSH_TTL_TEST_S = 120;
  * chat with history, WebRTC signalling, bulletin board, schedule with RSVPs, whiteboard and table summaries.
  * Event-driven only, so it hibernates when idle.
  */
+/** The ready-made plan a new map v2 house starts with, placed as if its owner had placed it (ADR 0046). */
+const NEW_HOUSE_PLAN = 'compact-c';
 /** The one house and plan of the one-off replace (autoReplan), and the kv flag that says it ran. */
 const REPLAN_HOUSE = 'ki9fxplvqa';
 const REPLAN_PLAN = 'compact-c';
@@ -1168,7 +1170,8 @@ export class SpaceDO extends DurableObject<Env> {
 
   /**
    * Put a whole plan in the house: land, corridors, every room with its walls, doors and furniture (the caller wraps it in a
-   * transaction and has checked it with checkPlan). Everything is made by this person. Returns the first room's id and the
+   * transaction and has checked it with checkPlan). A fused plan also takes the lawn, yard and stairs of the map away, and what
+   * stood there goes inside the under-house. Everything is made by this person. Returns the first room's id and the
    * new furniture's ids.
    */
   private insertPlan(plan: Plan, layout: Layout, uid: string, now: number): { first: number; placed: number[] } {
@@ -1231,6 +1234,10 @@ export class SpaceDO extends DurableObject<Env> {
             .one().id,
         );
     }
+    if (plan.fuse) {
+      this.setKv('fuse', '1');
+      movePieces(this.sql, planFuse, 'fuse_move');
+    }
     return { first, placed };
   }
 
@@ -1272,6 +1279,8 @@ export class SpaceDO extends DurableObject<Env> {
     owner: EntryProfile;
     /** Only 'v1' means something (the test seam above); a house gets the newest map otherwise. */
     map?: MapVersion;
+    /** Test seam (E2E_OLD_MAP, see index.ts): start with the office wing, as map v2 houses did before ADR 0046. */
+    plan?: 'office-wing';
   }): Promise<HouseView | null> {
     if (this.house()) return null;
     const managed = this.env.PLAN_ENROLLMENT === 'new';
@@ -1289,9 +1298,9 @@ export class SpaceDO extends DurableObject<Env> {
         JSON.stringify(p.owner.look),
         house.created,
       );
-      // a new map v2 house starts with the office wing already placed, as if its owner had placed the plan
+      // a new map v2 house starts with a plan already placed, as if its owner had placed it
       if (this.mapVer() === 'v2')
-        this.insertPlan(planById('office-wing', 'v2')!, this.layout(), p.owner.uid, house.created);
+        this.insertPlan(planById(p.plan ?? NEW_HOUSE_PLAN, 'v2')!, this.layout(), p.owner.uid, house.created);
     });
     await this.touch(house.created, house);
     const result = await this.enter(p.owner);
@@ -2004,10 +2013,6 @@ export class SpaceDO extends DurableObject<Env> {
       decor: maxOf('decor'),
     };
     const { placed } = this.insertPlan(plan, after, 'house', now);
-    if (plan.fuse) {
-      this.setKv('fuse', '1');
-      movePieces(sql, planFuse, 'fuse_move');
-    }
     // the free desk spots: a chair of the new plan with a desk in front of it, in reading order
     const fresh = this.decorByIds(placed);
     const freshTables = deskTables(fresh);
@@ -4604,14 +4609,10 @@ export class SpaceDO extends DurableObject<Env> {
         // all in one transaction, or nothing
         let first = 0;
         let placed: number[] = [];
-        // a fused plan takes the lawn, yard and stairs of the map away: what stood there goes inside the under-house
+        // a fused plan moves furniture (see insertPlan): remember where it stood, to tell the clients what changed
         const before = plan.fuse ? new Map(this.decor().map((d) => [d.id, d])) : null;
         this.ctx.storage.transactionSync(() => {
           ({ first, placed } = this.insertPlan(plan, layout, me.uid, now));
-          if (plan.fuse) {
-            this.setKv('fuse', '1');
-            movePieces(this.sql, planFuse, 'fuse_move');
-          }
         });
         done('prefab', first);
         this.broadcast({ v: 1, t: 'decor.batch', decor: this.decorByIds(placed), gone: [] });

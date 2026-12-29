@@ -317,7 +317,7 @@ export const PREFABS: readonly Prefab[] = [
       { item: 'plant-office-small', dx: 20, dy: 110, w: 12, h: 26, kind: 'stand' },
     ],
   },
-  // MOCKUP (not for merge): smaller variants of the ready-made rooms for the shared-wall plan 'compact-c'. Same
+  // Smaller variants of the ready-made rooms for the shared-wall plan 'compact-c'. Same
   // furniture, set closer; each footprint (walls included) is noted with its floor (tiles inside the walls). Every
   // default (south) door keeps its clear 2-tile lane; the plan's own doors (on the side walls, or in a shared wall) are
   // in the plan, and the furniture also stays clear of those.
@@ -1071,7 +1071,7 @@ export const PLANS: readonly Plan[] = [
       { prefab: 'private-work', x: 23, y: -60, name: 'ห้องส่วนตัว 8' },
     ],
   },
-  // MOCKUP (not for merge): compact idea ค. Rooms share walls (see sharedWall in layout.ts): one block 37 wide north of
+  // What a new map v2 house starts with (ADR 0046). Rooms share walls (see sharedWall in layout.ts): one block 37 wide north of
   // the house, fused with the under-house into one building (`fuse`, see FUSED_RECT in layout.ts). Three columns: 4 small
   // private rooms (8 wide), a 2-wide hallway, a middle column (office, then meeting room and a private room, then pantry and
   // bath, 17 wide), a 2-wide hallway, 3 more private rooms. The lowest rooms' tall south face (rows 0 and 1) rests on the

@@ -1,5 +1,7 @@
 import { env, runInDurableObject } from 'cloudflare:test';
 import {
+  FUSED_RECT,
+  type HouseView,
   hasWing,
   LEGACY_ALL,
   LEGACY_BY,
@@ -8,6 +10,7 @@ import {
   planById,
   planRoom,
   type SpaceServerMsg,
+  TILE,
   WING_SPAWN,
 } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
@@ -45,7 +48,7 @@ async function twoIn(house: { id: string }, a: { cookie: string }, b: { cookie: 
   return { ca, cb, wa, wb };
 }
 
-it('a house made now has map v2: the view, the welcome and the layout say so, and it has the v2 furniture and every game table', async () => {
+it('a map v2 house with the office wing: the view, the welcome and the layout say so, and it has the v2 furniture and every game table', async () => {
   const a = await signup('เจ้าของ');
   const b = await signup('เพื่อน');
   const house = await newHouse(a.cookie, 'บ้านใหม่', 'v2');
@@ -70,7 +73,7 @@ it('a house made now has map v2: the view, the welcome and the layout say so, an
     ['board-makruk', 'mkr-1'],
     ['board-chess', 'chs-1'],
   ]);
-  // a new house has the office wing already placed (as if its owner had placed the plan), so people arrive at its junction
+  // the house has the office wing already placed (as if its owner had placed the plan), so people arrive at its junction
   expect(wb.peers.find((p) => p.name === 'เจ้าของ')).toMatchObject(WING_SPAWN);
   expect(WING_SPAWN).toEqual({ x: 336, y: -24 });
   expect(hasWing(wa.layout!)).toBe(true);
@@ -87,6 +90,41 @@ it('a house made now has map v2: the view, the welcome and the layout say so, an
   // the map's own spawn stays inside the entrance (a house without the wing)
   expect(MAP_SPAWN.v2.x).toBeGreaterThanOrEqual(336);
   expect(MAP_SPAWN.v2.x).toBeLessThan(384);
+});
+
+it('a house made now starts with the compact plan, fused with the under-house, with every piece and game table still in it', async () => {
+  const a = await signup('เจ้าของ');
+  const b = await signup('เพื่อน');
+  // no `plan` asked for: what a real new house gets
+  const res = await api('/api/houses', { body: { name: 'บ้านใหม่' }, cookie: a.cookie });
+  expect(res.status).toBe(201);
+  const { house } = (await res.json()) as { house: HouseView };
+  await inviteAndJoin(a.cookie, b.cookie, house.id);
+  const { wa: w, wb } = await twoIn(house, a, b);
+  const plan = planById('compact-c', 'v2')!;
+  expect(w.map).toBe('v2');
+  expect(w.layout?.fuse).toBe(true);
+  expect(w.layout?.rooms.map((r) => [r.x, r.y, r.w, r.h])).toEqual(
+    plan.rooms.map((pr) => {
+      const q = planRoom(pr)!.rect;
+      return [q.x, q.y, q.w, q.h];
+    }),
+  );
+  expect(w.layout?.corridors).toHaveLength(plan.corridors.length);
+  expect(w.layout?.rooms.every((r) => !r.owner)).toBe(true);
+  expect(wb.peers.find((p) => p.name === 'เจ้าของ')).toMatchObject(plan.spawn!);
+  // nothing of the old yard or lawn is left outside, and nothing was lost moving it in
+  const set = legacySet('v2');
+  const pieces = plan.rooms.reduce((n, pr) => n + planRoom(pr)!.pieces.length, 0);
+  expect(w.decor).toHaveLength(set.all.length + pieces);
+  const { x, y, w: wide, h: high } = FUSED_RECT;
+  for (const d of await furniture(house)) {
+    expect(d.x).toBeGreaterThanOrEqual(x * TILE);
+    expect(d.x).toBeLessThan((x + wide) * TILE);
+    expect(d.y).toBeGreaterThanOrEqual(y * TILE);
+    expect(d.y).toBeLessThan((y + high) * TILE);
+  }
+  expect(await tablesOf(house)).toEqual(['chs-1', 'dum-1', 'hos-1', 'mkr-1', 'pok-1', 'spy-1', 'xo-1']);
 });
 
 it('an old house (map v1) still has the old furniture, tables and spawn, and its layout and welcome carry no new field the old client does not know', async () => {
