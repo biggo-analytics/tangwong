@@ -68,6 +68,8 @@ export function OfficeView(props: OfficeProps) {
         }),
       settled !== null,
     );
+    /** Stands in for it in power saver, or once the page itself found frames slow: never the heaviest level. */
+    const thrifty = new Pace(1);
     gl.quality = pace.quality;
     const sink = wallSinks(camera.current.yaw);
     const actors = new Geometry();
@@ -140,8 +142,8 @@ export function OfficeView(props: OfficeProps) {
       const w = cv.clientWidth,
         h = cv.clientHeight;
       if (!self || !w || !h || now - lastPaint < BEAT) return;
-      // in power saver, or once the page itself found frames slow, never the heaviest level
-      const quality = cap > 1 || !pace.quality ? pace.quality : 1;
+      const rate = cap > 1 || pace.quality < 2 ? pace : thrifty;
+      const quality = rate.quality;
       if (quality !== gl.quality) {
         gl.quality = quality;
         built = false;
@@ -196,7 +198,7 @@ export function OfficeView(props: OfficeProps) {
         ...Object.values(house.meets.peek()).map((m) => m.locked),
       ]);
       // the first frames are timed, so they are drawn even when nothing moves
-      const timed = pace.timing && quality === pace.quality;
+      const timed = rate.timing;
       if (!rebuild && state === lastState && !timed) return;
       lastState = state;
       lastPaint = now;
@@ -315,7 +317,7 @@ export function OfficeView(props: OfficeProps) {
       if (timed) {
         gl.finish();
         // (a lighter level is drawn at once, on the next frame)
-        if (pace.took(performance.now() - began)) lastState = '';
+        if (rate.took(performance.now() - began)) lastState = '';
         if (!pace.timing) settled = pace.quality;
       }
     };
