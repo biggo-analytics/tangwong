@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OfficeCamera, pickOffice } from '../src/world/office-camera';
+import { OfficeCamera, type PickBox, pickOffice } from '../src/world/office-camera';
 
 describe('Office camera', () => {
   it('picks the desk rather than the floor behind it, from every direction', () => {
@@ -18,6 +18,19 @@ describe('Office camera', () => {
       ).toBe(2);
       expect(pickOffice(frame, floor, [{ id: 4, min: [900, 900, 0], max: [999, 999, 100] }])).toBeNull();
     }
+  });
+  it('picks a board where its wall holds it, and not at all once that wall is down', () => {
+    const frame = new OfficeCamera().frame(36, 50, 1280, 720);
+    const boxes: PickBox[] = [{ id: 1, min: [20, 49, 14], max: [52, 51, 30], wall: 7 }];
+    const click = (z: number, down?: number) => {
+      const at = frame.project(36, 50, z)!;
+      const sinks = down === undefined ? undefined : Object.assign(new Float32Array(13), { 7: down });
+      return pickOffice(frame, frame.floor(at.x, at.y)!, boxes, sinks);
+    };
+    expect([click(22), click(22, 0)]).toEqual([1, 1]);
+    // halfway down it is found where it shows now
+    expect([click(26, 12), click(8, 12)]).toEqual([null, 1]);
+    expect([click(22, 40), click(4, 40)]).toEqual([null, null]);
   });
   it('picks the same map point as the GPU after a turn, pan, tilt or zoom', () => {
     for (const yaw of [0, Math.PI / 2, Math.PI, -1.245]) {

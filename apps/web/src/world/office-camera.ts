@@ -125,11 +125,18 @@ export class OfficeCamera {
 export type OfficeFrame = ReturnType<OfficeCamera['frame']>;
 
 type Vec = [number, number, number];
-export type PickBox = { id: number; min: Vec; max: Vec };
+/** The space a piece fills. `wall`: what it hangs on, as a place in `wallSinks` (0 or none: it stands on the floor). */
+export type PickBox = { id: number; min: Vec; max: Vec; wall?: number };
 
 /** Return the closest furnished piece hit by the eye-to-floor ray. A click on a monitor can
- * hit floor several desks away when the camera is low. The sprite rectangles aren't useful here. */
-export function pickOffice(frame: OfficeFrame, floor: { x: number; y: number }, boxes: readonly PickBox[]) {
+ * hit floor several desks away when the camera is low. The sprite rectangles aren't useful here.
+ * `sinks` says how far each wall is down: what hangs on a wall that made way for the camera cannot be hit where it was. */
+export function pickOffice(
+  frame: OfficeFrame,
+  floor: { x: number; y: number },
+  boxes: readonly PickBox[],
+  sinks?: ArrayLike<number>,
+) {
   const from = frame.eye;
   const delta: Vec = [floor.x - from[0], floor.y - from[1], -from[2]];
   let closest = 1;
@@ -137,16 +144,19 @@ export function pickOffice(frame: OfficeFrame, floor: { x: number; y: number }, 
   for (const box of boxes) {
     let enter = 0;
     let exit = closest;
+    const down = sinks?.[box.wall ?? 0] ?? 0;
     for (const i of [0, 1, 2] as const) {
+      const min = box.min[i] - (i === 2 ? down : 0);
+      const max = box.max[i] - (i === 2 ? down : 0);
       if (Math.abs(delta[i]) < 1e-8) {
-        if (from[i] < box.min[i] || from[i] > box.max[i]) {
+        if (from[i] < min || from[i] > max) {
           exit = -1;
           break;
         }
         continue;
       }
-      const a = (box.min[i] - from[i]) / delta[i];
-      const b = (box.max[i] - from[i]) / delta[i];
+      const a = (min - from[i]) / delta[i];
+      const b = (max - from[i]) / delta[i];
       enter = Math.max(enter, Math.min(a, b));
       exit = Math.min(exit, Math.max(a, b));
       if (enter > exit) break;

@@ -112,6 +112,8 @@ export class Geometry {
   private clears = 0;
 
   readonly picks: PickBox[] = [];
+  /** The box of the piece being built: every vertex makes it larger. */
+  private pick: PickBox | null = null;
   /** Where people are: the light looks for their shadows only around these places. */
   readonly spots: [x: number, y: number][] = [];
   /** Where the triangles of a new part begin: parts out of view are not drawn. */
@@ -130,10 +132,15 @@ export class Geometry {
   private a = 0;
   private b = 0;
 
-  /** Everything after this belongs to one placed piece, for picking with the pointer. */
+  /** Everything after this belongs to one placed piece, for picking with the pointer, until the next one or `pieceEnd`. */
   piece(id: number) {
     this.mark();
-    this.picks.push({ id, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] });
+    this.pick = { id, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+    this.picks.push(this.pick);
+  }
+  /** What comes next is the building again. Without this the last piece would take every click on it. */
+  pieceEnd() {
+    this.pick = null;
   }
 
   /** The shapes from here on may be drawn or left out on their own. Call it where the building goes on in another place. */
@@ -192,6 +199,7 @@ export class Geometry {
   /** Shapes from here on are part of this wall (`hung`: only hang on it). */
   on(side: Side = 'none', hung = false) {
     this.wall = side === 'none' ? 0 : SINK[side] + (hung ? HUNG : 0);
+    if (this.pick && this.wall) this.pick.wall = this.wall;
     return this;
   }
 
@@ -203,6 +211,7 @@ export class Geometry {
 
   reset() {
     this.picks.length = 0;
+    this.pick = null;
     this.spots.length = 0;
     this.marks.length = 0;
     this.count = 0;
@@ -301,9 +310,8 @@ export class Geometry {
     this.u8[n + 7] = p / 0x1000000;
     this.u16[n / 2 + 4] = a * 65535;
     this.u16[n / 2 + 5] = b * 65535;
-    const box = this.picks[this.picks.length - 1];
-    if (box) {
-      const { min, max } = box;
+    if (this.pick) {
+      const { min, max } = this.pick;
       if (px < min[0]) min[0] = px;
       if (py < min[1]) min[1] = py;
       if (pz < min[2]) min[2] = pz;

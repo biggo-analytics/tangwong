@@ -388,7 +388,7 @@ export function OfficeView(props: OfficeProps) {
       const point = frame.floor(x, y);
       if (point) {
         marker = { ...point, until: performance.now() + 680 };
-        world.activateAt(point.x, point.y, e, pickOffice(frame, point, picks));
+        world.activateAt(point.x, point.y, e, pickOffice(frame, point, picks, sink));
       }
     };
     const cancel = () => {
