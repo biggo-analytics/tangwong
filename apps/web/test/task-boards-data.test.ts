@@ -121,29 +121,34 @@ describe('task view-model', () => {
     expect(b && theirs && canDelete(b, theirs)).toBe(true);
   });
 
-  it('puts the detail on the open card: one checklist, comments and history', () => {
+  it('puts the detail on the open card: its checklists in order, links, votes, comments and history', () => {
     open();
     store.handle({
       t: 'tk.detail',
       card: 100,
       desc: 'hello',
       checks: [
-        { id: 3, card: 100, title: 'c', pos: 'a' },
-        { id: 4, card: 100, title: 'd', pos: 'b' },
+        { id: 3, card: 100, title: 'c', pos: 'b' },
+        { id: 4, card: 100, title: 'd', pos: 'a' },
       ],
       items: [
         { id: 30, check: 3, text: 'one', done: true, pos: 'a' },
         { id: 40, check: 4, text: 'other list', done: false, pos: 'a' },
       ],
       comments: [{ id: 9, card: 100, uid: 'u2', text: 'hi <@me>', att: [], at: 5, rx: { '👍': ['me'] } }],
-      comTotal: 1,
+      comTotal: 12,
       log: [{ id: 1, board: 1, card: 100, uid: 'me', kind: 'card.rename', data: {}, at: 4 }],
       watching: false,
+      links: [{ id: 6, url: 'https://example.com', name: '', uid: 'me', at: 1 }],
+      votes: ['u2'],
     } as never);
     const k = withDetail(boards.value[0]?.cards.find((c) => c.id === '100') as never, store.detail.value);
     expect(k.desc).toBe('hello');
-    expect(k.check).toBe('3');
-    expect(k.ck.map((i) => i.t)).toEqual(['one']);
+    expect(k.checks.map((c) => [c.id, c.items.map((i) => i.t)])).toEqual([
+      ['4', ['other list']],
+      ['3', ['one']],
+    ]);
+    expect(k).toMatchObject({ comTotal: 12, voters: ['u2'], links: [{ id: 6, url: 'https://example.com' }] });
     expect(k.com[0]?.rx).toEqual([{ uid: 'me', emoji: '👍' }]);
     expect(k.watch).toBe(false);
     // another card gets no detail

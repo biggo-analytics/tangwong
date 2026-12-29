@@ -4,7 +4,20 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon, Modal } from '../common';
 import { type Board, chipStyle, type Filter, NO_FILTER, nameOf, whoColor } from './data';
 
-/** What the preview screens share: where I am, what is open and the filter (kept like the real one will be). */
+/** The window over the boards. */
+export type Dialog =
+  /** A new board, in a project when one is given; the keyboard help. */
+  | { kind: 'new'; project?: number }
+  | { kind: 'keys' }
+  /** In TaskTools.tsx: about the board on screen… */
+  | { kind: 'settings' | 'members' | 'archive' | 'fields' | 'labels' | 'rules' | 'activity' }
+  /** …import and export (on the list of boards: import), and a project to make or change. */
+  | { kind: 'io' }
+  | { kind: 'project'; id?: number }
+  /** In TaskViews.tsx: plan or finish a sprint. */
+  | { kind: 'sprint'; id: number; step: 'plan' | 'end' };
+
+/** What the screens share: where I am, what is open and the filter. */
 export const ui = {
   board: signal<string | null>(null),
   open: signal<string | null>(null),
@@ -17,7 +30,7 @@ export const ui = {
   sfOpen: signal(false),
   /** The panel of checklist items given to me, on the list of boards. */
   myItems: signal(false),
-  dialog: signal<{ kind: 'new' | 'members' | 'archive' | 'fields' | 'tpl' } | null>(null),
+  dialog: signal<Dialog | null>(null),
   editing: signal<string | null>(null),
   toast: signal(''),
   /** The inline picker open inside the card detail. */
@@ -148,12 +161,13 @@ export function Sheet(props: {
   /** The board or the column it is about, under the title. */
   sub?: string;
   icon: string;
+  size?: 'sm' | 'md' | '';
   onClose: () => void;
   children: ComponentChildren;
   foot?: ComponentChildren;
 }) {
   return (
-    <Modal open onClose={props.onClose} icon={props.icon} title={props.title} sub={props.sub} size="sm">
+    <Modal open onClose={props.onClose} icon={props.icon} title={props.title} sub={props.sub} size={props.size ?? 'sm'}>
       <div class="tk-sheet">{props.children}</div>
       {props.foot && <div class="modal-foot">{props.foot}</div>}
     </Modal>

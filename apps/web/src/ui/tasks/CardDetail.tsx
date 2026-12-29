@@ -2,6 +2,7 @@ import { TK_ATT_MAX, type TkFile } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../common';
 import { AttachList, CopyWindow, CoverWindow, MoveWindow } from './CardWindows';
+import { Checklists } from './Checks';
 import {
   type Board,
   type Card,
@@ -24,7 +25,7 @@ import {
   toWire,
   useRev,
 } from './data';
-import { FieldRow, ItemDate, ItemWho } from './Fields';
+import { FieldRow } from './Fields';
 import { cardLink } from './link';
 import { Av, Inline, Menu, MenuItem, SavedText, say, ui } from './parts';
 import { RichBox, RichDesc, RichView } from './Rich';
@@ -82,108 +83,6 @@ export function fieldText(f: Field, k: Card): string {
   if (f.type === 'check') return `${f.name} ✓`;
   if (f.type === 'date') return `${f.name}: ${fmt(String(v))}`;
   return `${f.name}: ${v}`;
-}
-
-function Checklist({ b, k }: { b: Board; k: Card }) {
-  const [text, setText] = useState('');
-  const [split, setSplit] = useState<number | null>(null);
-  const [hide, setHide] = useState(false);
-  const edit = canEdit(b);
-  const item = (id: string, p: Record<string, unknown>) => tk().send({ t: 'tk.item.edit', id: n(id), ...p });
-  const add = (raw: string) => {
-    const lines = raw
-      .split('\n')
-      .map((x) => x.trim().slice(0, 200))
-      .filter(Boolean);
-    if (!lines.length) return;
-    tk().addItems(n(k.id), lines, k.check ? n(k.check) : undefined);
-    setText('');
-  };
-  return (
-    <div class="tk-cklist">
-      {k.ck.map((it, i) => {
-        if (hide && it.d) return null;
-        return (
-          <div key={it.id} class={`tk-ck${it.d ? ' done' : ''}`}>
-            <input
-              type="checkbox"
-              class="tk-cb"
-              aria-label={it.t}
-              checked={it.d}
-              disabled={!edit}
-              onChange={(e) => item(it.id, { done: e.currentTarget.checked })}
-            />
-            <span class="tk-ck-t">{it.t}</span>
-            <ItemWho b={b} it={it} edit={edit} />
-            <ItemDate it={it} edit={edit} />
-            {edit && (
-              <button
-                type="button"
-                class="tk-ib sm tk-split"
-                title="แยกเป็นการ์ด"
-                aria-label={`แยกเป็นการ์ด ${it.t}`}
-                onClick={() => setSplit(split === i ? null : i)}
-              >
-                <Icon name="cards" />
-              </button>
-            )}
-            {split === i && (
-              <div class="tk-confirm" role="alert">
-                แยก “{it.t}” เป็นการ์ดใหม่ไหม? ผู้รับผิดชอบและกำหนดส่งจะย้ายไปด้วย รายการนี้จะหายจากเช็กลิสต์
-                <button
-                  type="button"
-                  class="btn sm primary"
-                  onClick={() => {
-                    tk().addCard(n(k.col), it.t.slice(0, 200), n(k.id), undefined, {
-                      ...(it.who ? { who: [it.who] } : {}),
-                      ...(it.due ? { due: it.due } : {}),
-                    });
-                    tk().send({ t: 'tk.item.del', id: n(it.id) });
-                    setSplit(null);
-                  }}
-                >
-                  แยก
-                </button>
-                <button type="button" class="btn sm" onClick={() => setSplit(null)}>
-                  ยกเลิก
-                </button>
-              </div>
-            )}
-          </div>
-        );
-      })}
-      {edit && (
-        <input
-          class="tk-in tk-addrow"
-          type="text"
-          placeholder="+ เพิ่มรายการ"
-          aria-label="รายการเช็กลิสต์ใหม่"
-          value={text}
-          onInput={(e) => setText(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.isComposing) {
-              e.preventDefault();
-              add(text);
-            }
-          }}
-          onPaste={(e) => {
-            // several lines pasted at once become one item each
-            const t = e.clipboardData?.getData('text') ?? '';
-            if (!t.includes('\n')) return;
-            e.preventDefault();
-            add(t);
-          }}
-        />
-      )}
-      {k.ck.some((x) => x.d) && (
-        <div class="tk-row">
-          <button type="button" class="btn sm" onClick={() => setHide(!hide)}>
-            {hide ? 'แสดงที่ทำแล้ว' : 'ซ่อนที่ทำแล้ว'}
-          </button>
-        </div>
-      )}
-    </div>
-  );
 }
 
 function Comments({ b, k }: { b: Board; k: Card }) {
@@ -528,21 +427,7 @@ export function CardDetail({ b, k }: { b: Board; k: Card }) {
               />
             </section>
             <AttachList b={b} k={k} />
-            <section>
-              <h6>
-                <Icon name="checkbox" /> เช็กลิสต์ {k.ck.length ? `${k.ck.filter((x) => x.d).length}/${k.ck.length}` : ''}
-                {k.ck.length > 0 && (
-                  <span
-                    class="tk-pbar inl"
-                    role="img"
-                    aria-label={`ทำแล้ว ${k.ck.filter((x) => x.d).length} จาก ${k.ck.length}`}
-                  >
-                    <i style={{ width: `${Math.round((k.ck.filter((x) => x.d).length / k.ck.length) * 100)}%` }} />
-                  </span>
-                )}
-              </h6>
-              <Checklist b={b} k={k} />
-            </section>
+            <Checklists b={b} k={k} />
           </div>
           <aside class="tk-card-r">
             <h6>ความคิดเห็น</h6>
