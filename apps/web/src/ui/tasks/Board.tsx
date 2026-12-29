@@ -11,6 +11,7 @@ import {
   type Filter,
   filterCount,
   fmt,
+  inSprint,
   labelNames,
   ME,
   memberIds,
@@ -236,7 +237,7 @@ export function Tools({ b, narrow }: { b: Board; narrow: boolean }) {
 /** Points and cards of the sprint, finished ones that were archived meanwhile included. */
 function sums(b: Board, id: number) {
   const s = b.sprints.find((x) => x.id === id);
-  const inIt = b.cards.filter((k) => k.sprint === id);
+  const inIt = inSprint(b, id);
   const past = s?.past ?? [];
   const add = (xs: Card[]) => Math.round(xs.reduce((x, k) => x + (k.pts ?? 0), 0) * 10) / 10;
   const old = past.reduce((x, [p]) => x + p, 0);

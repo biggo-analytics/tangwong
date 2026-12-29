@@ -1,7 +1,7 @@
 import { TK_MAX_LINKS, TK_TITLE_MAX, TK_URL_MAX, type TkLink } from '@tangwong/protocol';
 import { useState } from 'preact/hooks';
 import { focusNow, Icon } from '../common';
-import { type Board, type Card, canAdmin, canEdit, findBoard, ME, tk } from './data';
+import { type Board, type Card, canAdmin, canEdit, findBoard, findCard, ME, tk } from './data';
 import { parseTaskParam } from './link';
 import { Menu, MenuItem, say, ui } from './parts';
 
@@ -37,7 +37,7 @@ function Row({ b, l }: { b: Board; l: TkLink }) {
     u && u.origin === location.origin && u.pathname === location.pathname
       ? parseTaskParam(u.searchParams.get('task'))
       : null;
-  const card = to && findBoard(String(to.board))?.cards.find((k) => k.id === String(to.card));
+  const card = to && findCard(findBoard(String(to.board)), String(to.card));
   const title = l.name || card?.title || plain(u, l.url);
   if (name !== null)
     return (

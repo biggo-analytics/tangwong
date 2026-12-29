@@ -265,9 +265,13 @@ it('moves a column with its cards, labels and matching fields to another board',
   expect(await code(a)).toBe('tk_bad_target');
   a.send({ t: 'tk.list.send', id: todo, board: to.id });
   await a.next('tk.gone', (m) => m.kind === 'list' && m.id === todo);
+  await a.next('tk.gone', (m) => m.kind === 'card' && m.id === k.id && m.board === from.id);
   expect((await a.next('tk.list', (m) => m.list.id === todo)).list).toMatchObject({ board: to.id, stage: 'todo' });
+  // the label made for it there comes first, so that the card can show it
+  const label = (await a.next('tk.label', (m) => m.label.board === to.id)).label;
   const moved = (await a.next('tk.card', (m) => m.card.id === k.id && m.card.board === to.id)).card;
   expect(moved).toMatchObject({ who: [], pts: 3 });
+  expect(moved.lbs).toContain(label.id);
   expect(moved.sprint).toBeUndefined();
   const names = await sql<{ name: string; board: number }>(
     house,

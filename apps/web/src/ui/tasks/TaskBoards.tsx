@@ -6,7 +6,7 @@ import { TaskStore } from '../../lib/tasks';
 import { Icon, Modal } from '../common';
 import '../../styles/tasks.css';
 import { BoardHead, BoardView, Tools } from './Board';
-import { type Board, bind, findBoard, NO_FILTER, tk, useRev, withDetail } from './data';
+import { type Board, bind, findBoard, findCard, NO_FILTER, tk, useRev, withDetail } from './data';
 import { sent } from './drag';
 import { Home } from './Home';
 import { KeysHelp, useKeys } from './Keys';
@@ -148,7 +148,7 @@ function Body({ open, onClose }: { open: boolean; onClose: () => void }) {
       }),
     [t],
   );
-  const k0 = b?.cards.find((x) => x.id === cid) ?? b?.templates.find((x) => x.id === cid);
+  const k0 = findCard(b, cid);
   const k = k0 && withDetail(k0, t.detail.value);
   return (
     <Modal

@@ -174,8 +174,13 @@ export function sprintMsg(
     case 'tk.sprint.end': {
       if (row.state !== 'on') return t.err(ws, 'tk_bad_target');
       const now = t.h.now();
+      // finished cards count wherever they are; an open one that was put away, alone or with its column, is out of it
       const cards = t.sql
-        .exec<CardRow>('SELECT * FROM tk_cards WHERE sprint = ? AND tpl = 0 AND (arch IS NULL OR done = 1)', row.id)
+        .exec<CardRow>(
+          `SELECT * FROM tk_cards WHERE sprint = ? AND tpl = 0 AND (done = 1
+             OR (arch IS NULL AND list NOT IN (SELECT id FROM tk_lists WHERE arch IS NOT NULL)))`,
+          row.id,
+        )
         .toArray();
       const stat = sprintStat(
         cards.map((c) => ({ pts: c.pts ?? 0, doneAt: c.done ? (c.done_at ?? now) : null })),
@@ -201,6 +206,7 @@ export function sprintMsg(
           o.cards.add(c.id);
           if (next === null && backlog && c.list !== backlog.id) moveCard(t, o, c.id, backlog);
         }
+        t.sql.exec('UPDATE tk_cards SET sprint = NULL WHERE sprint = ? AND done = 0', row.id);
         o.sprints.add(row.id);
         if (next !== null) o.sprints.add(next);
       });

@@ -56,6 +56,10 @@
   width: 14px;
   height: 14px;
 }
+.tk-istpl {
+  flex: 1;
+  min-width: 0;
+}
 .tk-wheresel {
   display: inline-flex;
   align-items: center;
@@ -597,9 +601,12 @@ fieldset.tk-emojis {
 .tk-rview:hover {
   border-color: var(--line);
 }
+/* the text keeps in line with the rest of the pane; its box, seen under the mouse, reaches a little further out */
 .tk-rview:has(.tk-rich) {
+  width: calc(100% + 18px);
+  margin-inline: -9px;
+  padding-inline: 8px;
   background: none;
-  padding-inline: 0;
 }
 .tk-redit {
   display: inline-flex;

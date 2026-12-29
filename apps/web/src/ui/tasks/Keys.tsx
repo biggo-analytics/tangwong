@@ -116,7 +116,7 @@ export function useKeys(b: Board | undefined) {
         KeyD: edit && k && (() => openQuick(k.id, 'dates')),
         KeyP: edit && k && (() => openQuick(k.id, 'pts')),
         KeyC: edit && k && (() => archive(k)),
-        KeyS: k && (() => tk().send({ t: 'tk.watch', card: n, on: !k.watch })),
+        KeyS: k && (() => tk().watchCard(n, !k.watch)),
         Space:
           edit && k && (() => change({ who: k.who.includes(ME) ? k.who.filter((w) => w !== ME) : [...k.who, ME] })),
         Comma: edit && k && (() => step(-1)),

@@ -264,6 +264,55 @@ describe('TaskStore', () => {
     expect(store.boards.value).toEqual([]);
   });
 
+  it('keeps the cards of a column that was put away, and drops them when it is deleted', () => {
+    ws.receive({ ...board(), templates: [card(102, 10, 'a2', { tpl: true })] });
+    ws.receive({ v: 1, t: 'tk.gone', kind: 'list', id: 10, board: 1 });
+    const now = () => store.open.value[1]!;
+    expect(store.lists(1)).toEqual([]);
+    // somebody may have one of them open
+    expect(now().cards.map((c) => c.id)).toEqual([100, 101]);
+    ws.receive({ v: 1, t: 'tk.archived', board: 1, lists: [], cards: [card(9, 10, 'z', { arch: 3 })] });
+    ws.receive({ v: 1, t: 'tk.gone', kind: 'list', id: 10, board: 1 });
+    expect(now()).toMatchObject({ cards: [], templates: [], archived: { cards: [] } });
+  });
+
+  it('keeps a card in one place: on the board, among the templates or in the archive', () => {
+    ws.receive(board());
+    ws.receive({ v: 1, t: 'tk.archived', board: 1, lists: [], cards: [] });
+    const now = () => store.open.value[1]!;
+    const where = () => [now().cards, now().templates, now().archived!.cards].map((xs) => xs.map((c) => c.id));
+    ws.receive({ v: 1, t: 'tk.card', card: card(100, 10, 'a1', { arch: 7 }) });
+    expect(where()).toEqual([[101], [], [100]]);
+    ws.receive({ v: 1, t: 'tk.card', card: card(100, 10, 'a1', { tpl: true }) });
+    expect(where()).toEqual([[101], [100], []]);
+    ws.receive({ v: 1, t: 'tk.card', card: card(100, 10, 'a1') });
+    expect(where()).toEqual([[101, 100], [], []]);
+  });
+
+  it('marks a card I follow at once, also when it is not open, and goes by what an open card says', () => {
+    ws.receive(board());
+    ws.receive({ ...board(), board: sum(2), cards: [card(200, 20, 'a0')] });
+    const marks = () => [store.open.value[1]!.watching, store.open.value[2]!.watching];
+    store.watchCard(100, true);
+    expect(sent()).toEqual([{ v: 1, t: 'tk.watch', card: 100, on: true }]);
+    expect(marks()).toEqual([[100], []]);
+    store.watchCard(100, false);
+    expect(marks()).toEqual([[], []]);
+    ws.receive({
+      v: 1,
+      t: 'tk.detail',
+      card: 101,
+      desc: '',
+      checks: [],
+      items: [],
+      comments: [],
+      comTotal: 0,
+      log: [],
+      watching: true,
+    });
+    expect(marks()).toEqual([[101], []]);
+  });
+
   it('stores archive, search hits, notices and tk_ errors; ignores other messages', () => {
     ws.receive(board());
     ws.receive({ v: 1, t: 'tk.archived', board: 1, lists: [], cards: [card(9, 10, 'z', { arch: 3 })] });
@@ -352,9 +401,13 @@ describe('TaskStore', () => {
     ws.receive({ v: 1, t: 'tk.rule', rule });
     ws.receive({ v: 1, t: 'tk.list.watching', board: 1, ids: [] });
     expect(now()).toMatchObject({ sprints: [{ state: 'on' }], rules: [rule], listWatch: [] });
+    ws.receive({ v: 1, t: 'tk.card', card: card(100, 10, 'a1', { sprint: 5 }) });
+    ws.receive({ v: 1, t: 'tk.card', card: card(101, 10, 'a0', { sprint: 4 }) });
     ws.receive({ v: 1, t: 'tk.sprint.gone', board: 1, id: 5 });
     ws.receive({ v: 1, t: 'tk.rule.gone', board: 1, id: 6 });
     expect(now()).toMatchObject({ sprints: [], rules: [] });
+    // its cards are in no sprint again, so the next one can take them
+    expect(now().cards.map((c) => c.sprint)).toEqual([undefined, 4]);
     // an older server says nothing about projects
     ws.receive({ v: 1, t: 'tk.boards', boards: [sum(1)] });
     expect(store.projects.value).toEqual([]);

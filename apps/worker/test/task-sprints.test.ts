@@ -111,6 +111,37 @@ it('finishes a sprint: its numbers stay, the rest goes to the next one or the ba
   expect(id).toBeGreaterThan(0);
 });
 
+it('counts what was put away in a sprint only when it was finished', async () => {
+  const { cs, house } = await crew(1);
+  const [a] = cs;
+  const { lists, snap } = await kit(a, 'เก็บคอลัมน์', { kit: 'agile' });
+  const [, todo, doing, , done] = lists as [number, number, number, number, number];
+  const id = snap.sprints![0]!.id;
+  a.send({ t: 'tk.sprint.start', id });
+  await a.next('tk.sprint', (m) => m.sprint.state === 'on');
+  // a finished card in the archive counts until it is deleted
+  const wrong = await card(a, done, 'ลบทิ้ง', { pts: 3 });
+  a.send({ t: 'tk.card.archive', id: wrong.id });
+  await a.next('tk.sprint', (m) => !!m.sprint.past);
+  a.send({ t: 'tk.card.del', id: wrong.id });
+  await a.next('tk.sprint', (m) => !m.sprint.past);
+  await card(a, todo, 'อยู่ต่อ', { pts: 1 });
+  await card(a, doing, 'พับไว้', { pts: 2 });
+  await card(a, done, 'เสร็จแล้ว', { pts: 4 });
+  for (const list of [doing, done]) {
+    a.send({ t: 'tk.list.archive', id: list });
+    await a.next('tk.gone', (m) => m.kind === 'list' && m.id === list);
+  }
+  a.send({ t: 'tk.sprint.end', id, rest: 'backlog' });
+  const over = (await a.next('tk.sprint', (m) => m.sprint.state === 'done')).sprint;
+  expect(over.stat).toMatchObject({ cards: 2, done: 1, pts: 5, donePts: 4 });
+  await settle(a);
+  // the open one stays in its column in the archive, and is free for a later sprint
+  expect(await sql(house, "SELECT list, sprint FROM tk_cards WHERE title = 'พับไว้'")).toEqual([
+    { list: doing, sprint: null },
+  ]);
+});
+
 it('turns sprints on for an ordinary board, and keeps finished ones from members who are not admins', async () => {
   const { cs, people, house } = await crew(2);
   const [a, b] = cs;

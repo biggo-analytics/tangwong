@@ -74,7 +74,16 @@ const text = (max: number) => v.pipe(v.string(), v.trim(), v.minLength(1), v.max
 const body = (max: number) => v.pipe(v.string(), v.maxLength(max), v.regex(/^(?:[^\p{Cc}]|[\n\r\t])*$/u));
 const uid = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
 const colour = v.pipe(v.string(), v.maxLength(120), v.regex(/^[#a-zA-Z0-9(),.%\s-]*$/));
-const day = v.pipe(v.string(), v.regex(/^(?:\d{4}-\d\d-\d\d)?$/));
+/** A day of the calendar: 31 February is read as one of March, so it has to come back as it went in. */
+export const isTkDay = (s: string) => {
+  const at = /^\d{4}-\d\d-\d\d$/.test(s) ? Date.parse(`${s}T00:00:00Z`) : Number.NaN;
+  return Number.isFinite(at) && new Date(at).toISOString().startsWith(s);
+};
+/** A day, or '' for none. */
+const day = v.pipe(
+  v.string(),
+  v.check((s) => !s || isTkDay(s)),
+);
 const clock = v.pipe(v.string(), v.regex(/^(?:(?:[01]\d|2[0-3]):[0-5]\d)?$/));
 /** An attachment id, made by the upload endpoint (`POST /api/houses/:id/task-files`, ADR 0041). */
 export const TK_ATT_ID = /^[a-z0-9_-]{8,64}$/;
