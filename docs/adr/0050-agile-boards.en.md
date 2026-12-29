@@ -81,6 +81,20 @@ Deleting for good stays where it was.
 Links (up to 20, `http` and `https` only, opened with `noopener noreferrer`), votes, several checklists with order, and
 finished time. A link to another card of the same house opens that card.
 
+### A board as a file
+
+Whoever may see a board can take it out as CSV (one row a card) or JSON (everything a new board can be made from), or
+print it. A new board can be made from our JSON, from the JSON that Trello exports, or from a CSV
+(`apps/worker/src/task-io.ts`, `apps/web/src/ui/tasks/tools/read.ts`).
+
+- The page reads the file on the person's own device and sends only what a board can hold. The Worker checks it against
+  a schema and the ordinary limits, and makes the board whole or not at all. Nothing is fetched from anywhere: an
+  attachment in Trello becomes a link.
+- In a file, people are names and never ids. The person who imports chooses who is who among the members of the house.
+  Comments come in under the name of the person who imports, with the first author and the day in the text.
+- A cell that a spreadsheet would run as a formula gets a quote mark in front.
+- A reminder that was already due does not ring after an import.
+
 ### The page
 
 - Cards and columns are carried with pointer events, because HTML drag and drop does not exist for fingers. A mouse
