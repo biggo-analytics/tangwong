@@ -49,6 +49,8 @@ export interface PoseDef {
   swing?: number[];
   /** The held food or drink is drawn at the mouth (the eating and drinking pose). */
   sip?: true;
+  /** Played by E on something, never picked from the menu. */
+  auto?: true;
 }
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
@@ -126,6 +128,21 @@ export const POSE_DEFS: Record<Pose, PoseDef> = {
     loop: range(3, 8),
     outro: range(9, 11),
     sip: true,
+    auto: true,
+  },
+  // reach out in front at chest height and pull the hand back (the punch row, its first frames): taking something off a shelf
+  grab: {
+    key: 'grab',
+    th: 'เอื้อมหยิบ',
+    row: 14,
+    dirs: 4,
+    per: 6,
+    ms: 120,
+    intro: [],
+    loop: [1, 2, 3, 3, 4, 5],
+    outro: [],
+    once: true,
+    auto: true,
   },
   sleep: { key: 'sleep', th: 'นอน', row: 3, dirs: 1, per: 6, ms: 420, intro: [], loop: range(0, 5), outro: [] },
   // the farming poses, in the person's own layers: 9 pick up (bend down), 13 hit, 1 idle; a tool icon is drawn in the hand
@@ -213,6 +230,8 @@ export interface PoseFrame {
   overlay?: Overlay;
   /** A farming pose's frame: set for every frame of one, with the tool in the hand when it has one. */
   farm?: { tool?: FarmTool; rot?: number };
+  /** The eating and drinking pose: the food or drink held (the phone of the phone row is covered and this is drawn in its place). */
+  hold?: string;
 }
 
 /** The strip (row, frames per direction, tool) a stage of a pose plays from. */
@@ -514,4 +533,5 @@ export const POSE_ICONS: Record<Pose, { rows: string[]; pal: Record<string, stri
   },
   // never in the menu (it is only played by E on something held): the same as the phone's
   sip: { rows: [], pal: {} },
+  grab: { rows: [], pal: {} },
 };

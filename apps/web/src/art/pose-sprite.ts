@@ -7,6 +7,8 @@
 // ones from y - 29 (the same baseline as the sit sprites of art.js).
 import * as A from './art.js';
 import { facesLeft, facesUp, handAt, TOOLS, toolSheet } from './farm-pose';
+import { drawHeldCentered, heldReady } from './held';
+import mask from './phone-mask.json';
 import {
   BOX,
   BOX_PAL,
@@ -98,6 +100,34 @@ export function standingSprite(pid: string, frame: PoseFrame): PoseSprite | null
   if (!full) return null;
   const ov = frame.overlay && !prop(frame.overlay) ? 'wait' : '';
   if (ov) return null;
+  if (frame.hold !== undefined) {
+    // eating or drinking: the phone row with the phone covered by the skin next to it, and the food or drink in its place
+    const ready = heldReady();
+    return cached(pid, `m${frame.col}.${frame.hold}.${ready ? 1 : 0}`, () => {
+      const { c, g } = make(18, 33);
+      cell(g, full, 6, frame.col, 1, 0);
+      const pts = (mask as unknown as [number, number][][])[frame.col] ?? [];
+      const img = g.getImageData(1, 0, 16, 32);
+      const at = (x: number, y: number) => (y * 16 + x) * 4;
+      const covered = new Set(pts.map(([x, y]) => y * 16 + x));
+      for (const [x, y] of pts) {
+        let from = -1;
+        for (let d = 1; d <= 4 && from < 0; d++)
+          for (const nx of [x - d, x + d])
+            if (from < 0 && nx >= 0 && nx < 16 && !covered.has(y * 16 + nx) && img.data[at(nx, y) + 3])
+              from = at(nx, y);
+        const to = at(x, y);
+        if (from >= 0) for (let k = 0; k < 4; k++) img.data[to + k] = img.data[from + k]!;
+        else img.data[to + 3] = 0;
+      }
+      g.putImageData(img, 1, 0);
+      const n = pts.length;
+      const cx = n ? pts.reduce((a, [x]) => a + x, 0) / n : 8;
+      const cy = n ? pts.reduce((a, [, y]) => a + y, 0) / n : 22;
+      if (frame.hold) drawHeldCentered(g, frame.hold, cx + 1, cy);
+      return { c, ox: -9, oy: -31 };
+    });
+  }
   const tool = frame.farm?.tool;
   if (tool) {
     // the person's own cell with the tool in the hand: the icon's handle (bottom left corner) in the fist, turned over facing left.

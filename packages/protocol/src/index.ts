@@ -254,6 +254,7 @@ export const POSES = [
   'harvest',
   'fish',
   'sip',
+  'grab',
 ] as const;
 export type Pose = (typeof POSES)[number];
 /** Voice changer effects (the "เปลี่ยนเสียง" setting); '' for the plain voice. Applied on the speaker's side, the state only labels it. */

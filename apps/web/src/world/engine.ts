@@ -95,6 +95,7 @@ import {
   STRETCH_MAX,
   STRETCH_MIN,
 } from '../art/decor';
+import { drawSeatedRod } from '../art/farm-pose';
 import { gameHit, gameNear, gameSeats, type PieceSeat } from '../art/game-set';
 import { BOX, carryMode, POSE_DEFS } from '../art/poses';
 import { spySeats } from '../art/spy-set';
@@ -1663,7 +1664,7 @@ export class World {
     }
     const me = this.self;
     // only the phone, the book and sleeping go with sitting; the other poses are done standing
-    if (me.sit && p !== 'phone' && p !== 'read' && p !== 'sleep') me.sit = false;
+    if (me.sit && p !== 'phone' && p !== 'read' && p !== 'sleep' && p !== 'fish') me.sit = false;
     if (me.sit && p === 'sleep' && !this.bedAt(me.x, me.y)) me.sit = false;
     this.target = null;
     this.pose.value = p;
@@ -1673,7 +1674,7 @@ export class World {
         this.heldBack = { id: this.holding.value, until: this.holdUntil };
         this.hold('');
       }
-      if (me.dir === 'up') me.dir = 'down';
+      if (me.dir === 'up' && !me.sit) me.dir = 'down';
     }
   }
 
@@ -4953,10 +4954,15 @@ export class World {
     else if (kind === 'appliance') {
       this.faceFront(p, d);
       return openAppliance(this.c.house, d.id);
-    } else if (kind === 'chop' || kind === 'fish') {
+    } else if (kind === 'fish') {
+      // sit on the fishing chair, then fish from it with the rod in the hand
+      if (!this.useDecorSeat(p, d, 'sit')) return false;
+      this.pose.value = '';
+      this.setPose('fish');
+    } else if (kind === 'chop') {
       this.faceFront(p, d);
       if (this.pose.value !== kind) this.setPose(kind);
-      if (kind === 'chop') this.say('🪵 ได้ฟืน 1 ท่อน');
+      this.say('🪵 ได้ฟืน 1 ท่อน');
     } else if (kind === 'board') return !!this.c.onSpot?.('board');
     else if (kind === 'eat') {
       const pic = decorPic(d, p.turn);
@@ -4983,18 +4989,20 @@ export class World {
     };
   }
 
-  /** The fridge and the coffee machine: bend down to pick something up, then hold it (no window). */
+  /** The fridge and the coffee machine: face it, reach out at chest height and pull back, then hold what was taken (no window). */
   private grab(p: PlacedDecor, d: DecorItem) {
-    this.faceFront(p, d);
+    const pic = decorPic(d, p.turn);
+    this.warpTo(p.x + pic.w / 2, p.y + 6);
+    this.self.dir = 'up';
     const coffee = applianceOf(d.id) === 'coffee';
     const snacks = ['corn', 'carrot', 'tomato', 'apple', 'banana', 'orange', 'strawberry'];
     const id = coffee ? 'coffee' : snacks[Math.floor(Math.random() * snacks.length)]!;
     this.pose.value = '';
-    this.setPose('pickup');
+    this.setPose('grab');
     this.later = {
-      at: performance.now() + POSE_DEFS.pickup.ms * 12,
+      at: performance.now() + POSE_DEFS.grab.ms * 6,
       run: () => {
-        if (this.pose.value !== 'pickup') return;
+        if (this.pose.value !== 'grab') return;
         this.pose.value = '';
         this.hold(id);
       },
@@ -6355,6 +6363,7 @@ export class World {
             walk: e.walk,
             now: pn,
             carry: own ? (car?.d.id ?? '') : ((e as { carry?: string }).carry ?? ''),
+            hold: own ? this.holding.value : ((e as { hold?: string }).hold ?? ''),
             ...(car && car.phase !== 'hold' ? { anim: { kind: car.phase, t: now - car.t0 } } : {}),
             ...(bed
               ? {
@@ -6376,6 +6385,7 @@ export class World {
       // feet sit 2 rows above the bottom standing (6 when sitting); new-style sprites are taller on top
       const spr = A.spriteAnim(it.pid!, e.dir, e.moving, e.walk, e.sit, now, soft);
       g.drawImage(spr, x - 9, y - (spr.height - (e.sit ? 6 : 2)));
+      if (pn?.pose === 'fish' && e.sit) drawSeatedRod(g, x, y, e.dir, now);
     }
     // what people hold in a hand (test hook: who holds what)
     if (this.usable) {

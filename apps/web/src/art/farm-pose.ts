@@ -57,3 +57,18 @@ export function toolSheet(): HTMLImageElement | null {
   }
   return sheet.complete && sheet.naturalWidth ? sheet : null;
 }
+
+/** The rod in the hand of someone fishing from a chair: held out in front with a slow bob. (x, y) are the feet. */
+export function drawSeatedRod(g: CanvasRenderingContext2D, x: number, y: number, dir: string, now: number) {
+  const icons = toolSheet();
+  // facing away the hand is behind the body: nothing to show
+  if (!icons || dir === 'up') return;
+  const left = dir === 'left';
+  const bob = Math.sin(now / 700) * 4;
+  g.save();
+  g.translate(Math.round(x) + (dir === 'down' ? 6 : left ? -6 : 6), Math.round(y) - 9);
+  if (left) g.scale(-1, 1);
+  g.rotate(((-15 + bob) * Math.PI) / 180);
+  g.drawImage(icons, TOOLS.indexOf('rod') * 16, 0, 16, 16, -1, -15, 16, 16);
+  g.restore();
+}

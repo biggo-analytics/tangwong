@@ -17,6 +17,7 @@ const SHORT: Record<Pose, string> = {
   harvest: 'เก็บผัก',
   fish: 'ตกปลา',
   sip: 'กิน',
+  grab: 'เอื้อม',
 };
 
 export function PoseRow({ cur, onPick }: { cur: '' | Pose; onPick: (p: Pose) => void }) {
@@ -24,7 +25,7 @@ export function PoseRow({ cur, onPick }: { cur: '' | Pose; onPick: (p: Pose) => 
     <>
       <h3 class="pose-h">ท่าทาง</h3>
       <div class="line pose-row">
-        {POSES.filter((p) => !POSE_DEFS[p].farm && !POSE_DEFS[p].sip).map((p) => (
+        {POSES.filter((p) => !POSE_DEFS[p].auto).map((p) => (
           <button
             type="button"
             key={p}
