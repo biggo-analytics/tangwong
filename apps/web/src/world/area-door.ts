@@ -32,72 +32,80 @@ export const inDoorway = (d: Door, x: number, y: number) => {
 type Box = { x0: number; y0: number; x1: number; y1: number };
 const STEP = 8;
 
+/** What the search for a door knows of a map. */
+export interface Ground {
+  bounds: Box;
+  /** Is there land under the feet of somebody standing here? */
+  land(x: number, y: number): boolean;
+  /** What stands in the way: x, y, width and height, in map px. */
+  solids: readonly (readonly [number, number, number, number])[];
+  /** Is this point over a room or its walls? */
+  walled(x: number, y: number): boolean;
+}
+
 /**
  * The threshold nearest the wanted side of a map. It can be walked to from `from`, its whole opening and the way in from
- * it are free to stand on, and no part of it is over a room or its walls (`walled`).
+ * it are free to stand on, and no part of it is over a room or its walls.
  */
 export function findDoor(
-  b: Box,
+  { bounds: b, land, solids, walled }: Ground,
   side: Door['side'],
   from: { x: number; y: number },
-  free: (x: number, y: number) => boolean,
-  walled: (x: number, y: number) => boolean,
 ): { x: number; y: number } | null {
   const cols = Math.floor((b.x1 - b.x0) / STEP) + 1;
-  const at = (i: number) => ({ x: b.x0 + (i % cols) * STEP, y: b.y0 + Math.floor(i / cols) * STEP });
   const rows = Math.floor((b.y1 - b.y0) / STEP) + 1;
-  const open = new Uint8Array(cols * rows);
-  for (let i = 0; i < open.length; i++) {
-    const p = at(i);
-    open[i] = free(p.x, p.y) ? 1 : 0;
+  const at = (i: number) => ({ x: b.x0 + (i % cols) * STEP, y: b.y0 + Math.floor(i / cols) * STEP });
+  // feet are 10 px wide and 4 deep, over (x, y): each solid takes the grid points where they would meet it
+  const shut = new Uint8Array(cols * rows);
+  for (const [x, y, w, h] of solids) {
+    const c1 = Math.min(cols, Math.ceil((x + w + 5 - b.x0) / STEP));
+    const r1 = Math.min(rows, Math.ceil((y + h + 4 - b.y0) / STEP));
+    for (let r = Math.max(0, Math.floor((y - b.y0) / STEP) + 1); r < r1; r++)
+      for (let c = Math.max(0, Math.floor((x - 5 - b.x0) / STEP) + 1); c < c1; c++) shut[r * cols + c] = 1;
   }
-  // flood from where people stand when they come in
-  const reached = new Uint8Array(open.length);
+  // flood from where people stand when they come in; every point is looked at once
+  const queue: number[] = [];
+  const reach = (i: number) => {
+    if (shut[i]) return;
+    shut[i] = 1;
+    const p = at(i);
+    if (land(p.x, p.y)) queue.push(i);
+  };
   const sc = Math.round((from.x - b.x0) / STEP);
   const sr = Math.round((from.y - b.y0) / STEP);
-  const queue: number[] = [];
-  for (let dr = -2; dr <= 2; dr++)
-    for (let dc = -2; dc <= 2; dc++) {
-      const i = (sr + dr) * cols + sc + dc;
-      if (sc + dc >= 0 && sc + dc < cols && open[i] && !reached[i]) {
-        reached[i] = 1;
-        queue.push(i);
-      }
-    }
-  for (let h = 0; h < queue.length; h++) {
-    const i = queue[h]!;
-    for (const j of [i - cols, i + cols, i % cols ? i - 1 : -1, i % cols < cols - 1 ? i + 1 : -1])
-      if (j >= 0 && open[j] && !reached[j]) {
-        reached[j] = 1;
-        queue.push(j);
-      }
+  for (let r = Math.max(0, sr - 2); r <= Math.min(rows - 1, sr + 2); r++)
+    for (let c = Math.max(0, sc - 2); c <= Math.min(cols - 1, sc + 2); c++) reach(r * cols + c);
+  for (const i of queue) {
+    if (i >= cols) reach(i - cols);
+    if (i < cols * (rows - 1)) reach(i + cols);
+    if (i % cols) reach(i - 1);
+    if (i % cols < cols - 1) reach(i + 1);
   }
+  const free = (x: number, y: number) =>
+    land(x, y) &&
+    !walled(x, y) &&
+    !solids.some(([sx, sy, w, h]) => x - 5 < sx + w && x + 5 > sx && y - 4 < sy + h && y > sy);
   const [ux, uy] = INWARD[side];
-  const clear = (x: number, y: number) => {
+  const clear = ({ x, y }: { x: number; y: number }) => {
     for (let along = -4; along <= DOOR_AGAIN + 4; along += 4)
       // the middle half of the opening is enough: a path two tiles wide must be able to hold a door
-      for (let across = -DOOR_HALF / 2; across <= DOOR_HALF / 2; across += 7) {
-        const px = x + ux * along + Math.abs(uy) * across;
-        const py = y + uy * along + Math.abs(ux) * across;
-        if (!free(px, py) || walled(px, py)) return false;
-      }
+      for (let across = -DOOR_HALF / 2; across <= DOOR_HALF / 2; across += 7)
+        if (!free(x + ux * along + Math.abs(uy) * across, y + uy * along + Math.abs(ux) * across)) return false;
     return true;
   };
-  let best: { x: number; y: number } | null = null;
-  let score = Number.POSITIVE_INFINITY;
-  for (const i of queue) {
+  const score = (i: number) => {
     const p = at(i);
     // nearest the wanted edge first, then its middle
     const depth = side === 'n' ? p.y - b.y0 : side === 's' ? b.y1 - p.y : side === 'w' ? p.x - b.x0 : b.x1 - p.x;
     const off = side === 'n' || side === 's' ? Math.abs(p.x - (b.x0 + b.x1) / 2) : Math.abs(p.y - (b.y0 + b.y1) / 2);
-    const away = Math.hypot(p.x - from.x, p.y - from.y) < 48 ? 10_000 : 0;
-    const s = depth * 3 + off + away;
-    if (s < score && clear(p.x, p.y)) {
-      score = s;
-      best = p;
-    }
-  }
-  return best;
+    return depth * 3 + off + (Math.hypot(p.x - from.x, p.y - from.y) < 48 ? 10_000 : 0);
+  };
+  // best first, so the ground around it is looked at for a few of them only. A score (in halves) and its point are one
+  // number: thousands of plain numbers are put in order several times faster than with a function that compares
+  const all = shut.length;
+  const order = Float64Array.from(queue, (i) => Math.round(score(i) * 2) * all + i).sort();
+  const found = order.find((v) => clear(at(v % all)));
+  return found === undefined ? null : at(found % all);
 }
 
 /** The pack's fence post: a door is a gap in a short run of fence. */

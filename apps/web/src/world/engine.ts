@@ -795,11 +795,16 @@ export class World {
     if (now.some((v, i) => v !== this.doorsFor[i])) {
       this.doorsFor = now;
       this.doorList = [];
-      const free = (x: number, y: number) => !this.hits(x, y, true);
+      // what never moves by itself: a passing car or a locked room must not put the door elsewhere for some of us
+      const solids = [...A.SOLIDS, ...this.geo.solids];
+      for (const q of this.index().pieces) solids.push(...q.solids);
+      const land = (x: number, y: number) => boxOnLand(this.geo, x - 5, y - 4, 10, 4);
+      const ground = { bounds: this.geo.bounds, land, solids, walled: this.walledAt };
+      const from = entranceOf(this.layout);
       for (const a of areas) {
         if (here && a.id !== here) continue;
         const side = here ? gates.OPPOSITE[a.door] : a.door;
-        const at = gates.findDoor(this.geo.bounds, side, entranceOf(this.layout), free, this.walledAt);
+        const at = gates.findDoor(ground, side, from);
         const to = here ? 0 : a.id;
         if (at) this.doorList.push({ ...at, side, area: to });
       }
@@ -2942,7 +2947,7 @@ export class World {
     );
   }
 
-  private hits(x: number, y: number, doorsOpen = false): boolean {
+  private hits(x: number, y: number): boolean {
     const l = x - 5;
     const t = y - 4;
     const w = 10;
@@ -2955,8 +2960,7 @@ export class World {
       const c = this.carPlace(id);
       if (c && blocked(carBox(c.item, c.pose))) return true;
     }
-    // room doors open as one comes near: looking for a way somewhere, they do not count
-    if (!doorsOpen) for (const d of this.doors) if (doorSolids(d).some(blocked)) return true;
+    for (const d of this.doors) if (doorSolids(d).some(blocked)) return true;
     if (this.decorBlocks(this.carry?.piece.id, [l, t, w, h], false)) return true;
     if (this.barrier(l, t, w, h)) return true;
     const meetDoor = A.MAP.meetDoor;
