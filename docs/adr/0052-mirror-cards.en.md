@@ -38,8 +38,9 @@ When the card goes to the archive its mirrors stay and say so. When it is delete
 
 Whoever sees a card may show it on a board they work on. For each person the server looks again at whether they may see the
 card's own board. Everybody else gets a mirror without a title, a name or a number (`mirror: {}`), drawn as a lock. The
-history of the board says that a mirror was added and to which column, never of what. They can still move it and take
-it off, because the place belongs to their board.
+history of the board says that a mirror was added and to which column, never of what. They are not told when the card
+changes, and a column that they sort puts it last, because its place among names of their own choosing would give the
+title away. They can still move it and take it off, because the place belongs to their board.
 
 ### It counts on its own board only
 

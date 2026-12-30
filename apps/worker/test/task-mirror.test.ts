@@ -146,17 +146,20 @@ it('keeps a card from people who may not see its board, and lets them do with th
     vals: {},
     mirror: {},
   };
-  // told at once, told again after a change, and read from the start: never a word of it
+  // told at once and read from the start: never a word of it, and not even that it changed
   expect(await shownAs(b, (x) => x.id === m.id)).toEqual(nothing);
   a.send({ t: 'tk.card.edit', id: k.id, desc: 'ลับมาก', title: 'ขึ้นเงินเดือนแพรว 10%' });
   await shownAs(a, (x) => x.id === m.id && x.title.endsWith('10%'));
-  expect(await shownAs(b, (x) => x.id === m.id)).toEqual(nothing);
+  a.send({ t: 'tk.list.edit', id: secret.lists[0], name: 'รออนุมัติ' });
+  await shownAs(a, (x) => x.id === m.id && x.mirror?.in === 'รออนุมัติ');
+  await settle(b);
+  expect(cardsSeen(b)).toEqual([]);
   expect((await opened(b, team.id)).cards).toEqual([nothing]);
   b.send({ t: 'tk.activity', board: team.id });
   const log = await b.next('tk.activity', (x) => x.board === team.id);
   expect(log.log.find((l) => l.kind === 'mirror.add')).toMatchObject({ data: { list: team.lists[0] } });
   expect(JSON.stringify([log, b.msgs])).not.toContain('เงินเดือน');
-  expect(cardsSeen(c).filter((x) => x.id === m.id)).toEqual([nothing, nothing]);
+  expect(cardsSeen(c)).toEqual([nothing]);
 
   // nothing of the card can be read or changed through it
   for (const msg of [
@@ -170,6 +173,20 @@ it('keeps a card from people who may not see its board, and lets them do with th
     b.send(msg);
     expect(await code(b)).toBe('tk_not_found');
   }
+  // nor guessed from where it lands among cards with names of one's own
+  const sorted = async (who: Client, by: 'title' | 'due') => {
+    who.send({ t: 'tk.list.sort', id: team.lists[0], by });
+    await settle(who);
+    const { cards } = await opened(who, team.id);
+    return cards.sort((x, y) => (x.pos < y.pos ? -1 : 1)).map((x) => x.id);
+  };
+  const low = await card(b, team.lists[0]!, 'กก', { due: '2089-01-01' });
+  const high = await card(b, team.lists[0]!, 'ฮฮ', { due: '2091-01-01' });
+  for (const by of ['title', 'due'] as const) expect(await sorted(b, by)).toEqual([low.id, high.id, m.id]);
+  for (const by of ['title', 'due'] as const) expect(await sorted(a, by)).toEqual([low.id, m.id, high.id]);
+  for (const x of [low, high]) b.send({ t: 'tk.card.archive', id: x.id });
+  await settle(b);
+  for (const x of cs) x.msgs.length = 0;
   // its place is the board's: a member moves it and takes it off, somebody who only looks on may not
   b.send({ t: 'tk.card.move', id: m.id, list: team.lists[3] });
   expect(await shownAs(b, (x) => x.list === team.lists[3])).toEqual({ ...nothing, list: team.lists[3] });

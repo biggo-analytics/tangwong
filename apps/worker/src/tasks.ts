@@ -944,7 +944,8 @@ export class TaskBoards {
   // ── telling people ──────────────────────────────────────────────────────────────────────────────────────────
 
   /** Everyone with this board open who may still see it. */
-  tell(board: number, msg: SpaceServerMsg) {
+  /** To the screens that have a board open. `veiled` = false: a mirror only to who may see the card it shows. */
+  tell(board: number, msg: SpaceServerMsg, veiled = true) {
     const b = this.board(board);
     if (!b) return;
     const made = new Map<string, SpaceServerMsg | null>();
@@ -952,7 +953,11 @@ export class TaskBoards {
       if (!p.tkb.includes(board)) continue;
       let mine = made.get(p.uid);
       if (mine === undefined) {
-        mine = !this.sees(b, p.uid) ? null : msg.t === 'tk.card' ? { ...msg, card: this.asSeen(msg.card, p.uid) } : msg;
+        mine = this.sees(b, p.uid) ? msg : null;
+        if (mine?.t === 'tk.card') {
+          const card = this.asSeen(mine.card, p.uid);
+          if (card !== mine.card) mine = veiled ? { ...mine, card } : null;
+        }
         made.set(p.uid, mine);
       }
       if (mine) this.h.send(p.ws, mine);
@@ -972,15 +977,18 @@ export class TaskBoards {
     return ok ? card : veiled(card);
   }
 
-  /** Cards as they are now, wherever they are shown; and the mirrors of cards that left their board for the archive. */
+  /**
+   * Cards as they are now, wherever they are shown; and the mirrors of cards that left their board for the archive.
+   * Who sees only a lock is told of what happens to the lock, and not that the card behind it changed.
+   */
   tellCards(ids: Iterable<number>, gone: Iterable<number> = []) {
-    const own = [...new Set(ids)];
+    const own = new Set(ids);
     const all = new Set([...own, ...mirrorsOf(this, [...own, ...gone]).map((m) => m.id)]);
-    for (const card of this.faces([...all])) this.tell(card.board, { v: 1, t: 'tk.card', card });
+    for (const card of this.faces([...all])) this.tell(card.board, { v: 1, t: 'tk.card', card }, own.has(card.id));
   }
 
-  /** The name of a board or of something on it changed, or who may see it: what shows its cards elsewhere hears of it. */
-  tellMirrors(board: number) {
+  /** The name of something on a board changed, or (`rights`) who may see it: what shows its cards elsewhere hears of it. */
+  tellMirrors(board: number, rights = false) {
     const ids = this.sql
       .exec<{ id: number }>(
         `SELECT m.id FROM tk_cards m JOIN tk_cards c ON c.id = m.mirror
@@ -988,7 +996,7 @@ export class TaskBoards {
         board,
       )
       .toArray();
-    for (const card of this.faces(ids.map((r) => r.id))) this.tell(card.board, { v: 1, t: 'tk.card', card });
+    for (const card of this.faces(ids.map((r) => r.id))) this.tell(card.board, { v: 1, t: 'tk.card', card }, rights);
   }
 
   /** Delete cards for good (`run`, one transaction), and take them off the other boards that show them. */
@@ -1658,7 +1666,7 @@ export class TaskBoards {
         for (const p of this.h.peers()) if (p.tkb.includes(b.id) && !this.sees(after, p.uid)) this.dropOpen(p, b.id);
         this.refreshLists();
         this.resend(b.id);
-        return this.tellMirrors(b.id);
+        return this.tellMirrors(b.id, true);
       }
       case 'tk.board.close': {
         const b = this.board(m.board);
@@ -1761,7 +1769,7 @@ export class TaskBoards {
         });
         this.tell(b.id, { v: 1, t: 'tk.members', board: b.id, members: this.members(b.id) });
         this.refreshLists();
-        if (!had) this.tellMirrors(b.id);
+        if (!had) this.tellMirrors(b.id, true);
         return;
       }
       case 'tk.board.watch': {
@@ -1803,7 +1811,7 @@ export class TaskBoards {
       for (const p of open)
         if (b.vis === 'members') this.h.send(p.ws, { v: 1, t: 'tk.gone', kind: 'board', id: board });
       this.tellWithout(board, cards, rules);
-      this.tellMirrors(board);
+      this.tellMirrors(board, true);
     }
     this.refreshLists();
   }
@@ -2285,7 +2293,7 @@ export class TaskBoards {
         const dir = m.dir ?? 1;
         const ids = this.h.tx(() => {
           this.log(b.id, null, uid, 'list.sort', { list: row.id, by: m.by, dir });
-          return this.sortList(row.id, m.by, dir);
+          return this.sortList(row.id, m.by, uid, dir);
         });
         this.tellCards(ids);
         return;
@@ -2358,12 +2366,18 @@ export class TaskBoards {
    * Put the cards of a column in order of title or due date; returns their ids, or none when they are in order already
    * (a rule sorts after every card that comes in). A card with no date goes last.
    */
-  sortList(list: number, by: 'title' | 'due', dir: 1 | -1 = 1): number[] {
-    const key = (c: CardRow) => (by === 'title' ? c.title : dueAt(c.due, c.due_time));
+  sortList(list: number, by: 'title' | 'due', uid: string, dir: 1 | -1 = 1): number[] {
+    const key = (row: CardRow) => {
+      const c = row.mirror ? this.cardRow(row.mirror) : row;
+      const from = row.mirror ? this.board(c?.board ?? 0) : undefined;
+      // where a card may not be seen its mirror goes last: its place among the others would say what is on it
+      if (!c || (row.mirror && !(from && this.sees(from, uid)))) return null;
+      return by === 'title' ? c.title : dueAt(c.due, c.due_time);
+    };
     const sorted = this.sql
       .exec<CardRow>('SELECT * FROM tk_cards WHERE list = ? AND arch IS NULL ORDER BY pos, id', list)
       .toArray()
-      .map((c, i) => ({ c, i, key: key((c.mirror && this.cardRow(c.mirror)) || c) }))
+      .map((c, i) => ({ c, i, key: key(c) }))
       .sort((x, y) => {
         const a = x.key;
         const z = y.key;

@@ -182,7 +182,7 @@ function apply(t: TaskBoards, o: Batch, rule: TkRule, card: number | null, start
     if ('list' in a && !list) continue;
     if (a.do === 'add') {
       if (roomFor(t, o.board)) addCard(t, r, list!, { title: a.title });
-    } else if (a.do === 'sort') for (const id of t.sortList(list!.id, a.by)) r.cards.add(id);
+    } else if (a.do === 'sort') for (const id of t.sortList(list!.id, a.by, starter)) r.cards.add(id);
     else if (a.do === 'clear') {
       const to = a.to === undefined ? null : live(a.to);
       if (to !== undefined) clearList(t, r, list!, to);
