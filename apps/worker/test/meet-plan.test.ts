@@ -5,7 +5,7 @@ import {
   type MeetPlanInfo,
   type MeetPlanRequest,
 } from '@tangwong/protocol/meet-plan';
-import { plusDays } from '@tangwong/protocol/task-logic';
+import { dayOf, plusDays } from '@tangwong/protocol/task-logic';
 import { beforeEach, expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
 import { migrateHouse } from '../src/space-schema';
@@ -104,6 +104,7 @@ async function meeting(over: Record<string, unknown> = {}) {
     return plan(who, newest);
   };
   let clock = Date.now() - 1_200_000;
+  /** Somebody says something. Answers with the day after it, in Thailand: what "tomorrow" means in those words. */
   const say = async (who: number, text: string, room = 'meet') => {
     clock += 20_000;
     await sql(
@@ -116,6 +117,7 @@ async function meeting(over: Record<string, unknown> = {}) {
       clock,
       crypto.randomUUID(),
     );
+    return plusDays(dayOf(clock), 1);
   };
   return {
     id,
@@ -166,12 +168,15 @@ const number = (r: Asked, title: string) => r.cards.find((c) => c.title === titl
 const person = (r: Asked, name: string) => r.people.find((p) => p.name === name)!.id;
 const text = async (r: Response | Promise<Response>) => ((await (await r).json()) as { error: string }).error;
 
-/** A meeting with a finished card, a problem, new work with a date, and something that is only a question. */
+/**
+ * A meeting with a finished card, a problem, new work with a date, and something that is only a question. Answers with
+ * the date. It was said some minutes ago, so right after midnight its "tomorrow" is today.
+ */
 async function talk(m: Awaited<ReturnType<typeof meeting>>) {
   await m.say(0, 'หน้าเข้าสู่ระบบแก้เสร็จแล้วครับ');
   await m.say(1, 'ระบบส่งอีเมลติดปัญหาค่ะโดเมนโดนบล็อก');
   await m.say(0, 'แพรวทำป้ายงานวิ่งด้วยนะภายในพรุ่งนี้');
-  await m.say(1, 'ได้ค่ะ');
+  const tomorrow = await m.say(1, 'ได้ค่ะ');
   await m.say(0, 'แล้วใครจะจองห้องประชุมใหญ่ดี');
   answers.push((r) => [
     { clips: [1], op: 'done', card: number(r, 'แก้หน้าเข้าสู่ระบบ'), text: 'แก้หน้าเข้าสู่ระบบเสร็จแล้ว', stage: 'done' },
@@ -188,8 +193,8 @@ async function talk(m: Awaited<ReturnType<typeof meeting>>) {
     },
     { clips: [5], op: 'new', title: 'จองห้องประชุมใหญ่', text: 'จองห้องประชุมใหญ่', stage: 'todo' },
   ]);
+  return tomorrow;
 }
-const tomorrow = () => plusDays(new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10), 1);
 
 it('links a room only for members of the board in the room, and by itself only for its admins', async () => {
   const m = await meeting();
@@ -238,7 +243,7 @@ it('links a room only for members of the board in the room, and by itself only f
 it('puts the certain changes on the board by itself, leaves the rest for a person, and takes everything back', async () => {
   const m = await meeting();
   expect((await m.link(0, 'auto')).status).toBe(200);
-  await talk(m);
+  const tomorrow = await talk(m);
   expect((await m.run()).status).toBe(200);
   const plan = await m.settled();
   expect(asked[0]).toMatchObject({ format: 'tasks' });
@@ -270,7 +275,7 @@ it('puts the certain changes on the board by itself, leaves the rest for a perso
   expect(said).toMatch(/^ระบบส่งอีเมลติดปัญหา โดเมนโดนบล็อก\nจากประชุม ห้องประชุม · .+ น\. · แพรว$/);
   // new work for the person who was asked, with a date and where it came from, but nobody's exact words
   const made = plan.items[2]!.card!;
-  expect(await rows(m.id, made)).toMatchObject({ title: 'ทำป้ายงานวิ่ง', due: tomorrow(), list: m.todo });
+  expect(await rows(m.id, made)).toMatchObject({ title: 'ทำป้ายงานวิ่ง', due: tomorrow, list: m.todo });
   expect((await rows(m.id, made)).descr).toMatch(/^ทำป้ายงานวิ่งให้ทันพรุ่งนี้\nจากประชุม ห้องประชุม · /);
   expect(await who(m.id, made)).toEqual([m.praew.uid]);
   // she hears about her new card from the assistant
@@ -585,7 +590,7 @@ it('reads a long meeting in parts, and later words finish a card of an earlier p
   await m.say(0, 'แพรวสั่งหมึกพิมพ์ด้วยนะ');
   await m.say(1, 'ได้ค่ะ');
   for (let i = 0; i < 50; i++) await m.say(i % 2, `เรื่องที่ ${i} คุยกันไปเรื่อยๆ`);
-  await m.say(0, 'หมึกพิมพ์ขอภายในพรุ่งนี้นะ');
+  const tomorrow = await m.say(0, 'หมึกพิมพ์ขอภายในพรุ่งนี้นะ');
   answers.push(
     (r) => [
       {
@@ -606,7 +611,7 @@ it('reads a long meeting in parts, and later words finish a card of an earlier p
   expect(asked[0]!.clips).toHaveLength(48);
   expect(asked[1]!.cards.at(-1)).toMatchObject({ title: 'สั่งหมึกพิมพ์', stage: 'todo' });
   expect(plan.items).toHaveLength(1);
-  expect(plan.items[0]).toMatchObject({ op: 'new', due: tomorrow(), state: 'on' });
+  expect(plan.items[0]).toMatchObject({ op: 'new', due: tomorrow, state: 'on' });
 });
 
 it('forgets a person, a room and a board, and stops acting for somebody who no longer runs the board', async () => {

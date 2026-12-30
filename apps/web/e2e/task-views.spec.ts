@@ -3,6 +3,13 @@ import { closePeople, twoInHouse } from './helpers';
 
 /* The calendar, the timeline, the summary and the sprint windows of a task board. */
 
+/** The tests below ask several times what day it is: near the end of a day in Thailand they wait for the next one. */
+test.beforeEach(async () => {
+  const left = 86_400_000 - ((Date.now() + 7 * 3_600_000) % 86_400_000);
+  if (left > 60_000) return;
+  test.setTimeout(150_000);
+  await new Promise((ok) => setTimeout(ok, left + 1000));
+});
 test.afterEach(closePeople);
 
 const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
