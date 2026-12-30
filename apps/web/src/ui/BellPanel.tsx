@@ -167,6 +167,13 @@ export function BellPanel(props: {
                 house.roomNotices.value = on;
               }}
             />
+            <SettingRow
+              icon="userplus"
+              label="แจ้งเมื่อมีคนเข้าบ้าน"
+              hint="ปิดไว้ถ้าไม่อยากรู้ว่าใครเข้ามา"
+              checked={house.joinNotices.value}
+              onChange={(on) => house.setJoinNotices(on)}
+            />
           </SettingGroup>
         </div>
       </div>

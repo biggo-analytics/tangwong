@@ -102,8 +102,10 @@ export function loadNotices(house: string, uid: string, now = Date.now()): Notic
   const fresh = saved
     .filter((n) => valid(n) && persistable(n) && n.at <= now && now - n.at < NOTICE_MAX_AGE)
     .slice(0, NOTICE_MAX);
-  if (fresh.length !== saved.length) saveNotices(house, uid, fresh);
-  return fresh;
+  // a tab opened before the switch went off may have saved a join notice again
+  const kept = readJoinNotices(house, uid) ? fresh : withoutJoins(fresh);
+  if (kept.length !== saved.length) saveNotices(house, uid, kept);
+  return kept;
 }
 
 export function saveNotices(house: string, uid: string, list: readonly Notice[]) {
@@ -214,3 +216,12 @@ export const noticeIsAbout = (n: Notice, conv: { ch?: number; dm?: string }) =>
 const ROOMS_KEY = 'tw-notice-rooms';
 export const readRoomNotices = (): boolean => storeGet<boolean>(ROOMS_KEY, true) !== false;
 export const writeRoomNotices = (on: boolean) => storeSet(ROOMS_KEY, on);
+
+// the "แจ้งเมื่อมีคนเข้าบ้าน" choice, one per account and house like the list itself
+export const joinNoticesKey = (house: string, uid: string) => `tw-notice-joins-${uid}-${house}`;
+export const readJoinNotices = (house: string, uid: string): boolean =>
+  storeGet<boolean>(joinNoticesKey(house, uid), true) !== false;
+export const writeJoinNotices = (house: string, uid: string, on: boolean) => storeSet(joinNoticesKey(house, uid), on);
+
+/** The notices without the "someone came into the house" ones. */
+export const withoutJoins = (list: readonly Notice[]): Notice[] => list.filter((n) => n.kind !== 'join');
