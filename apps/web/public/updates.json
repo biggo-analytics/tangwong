@@ -1,5 +1,18 @@
 [
   {
+    "id": "monitor-report-link",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ศูนย์ติดตามระบบกดไปอ่านเรื่องแจ้งเข้ามาได้เลย",
+      "ผู้ดูแลระบบกดจากการ์ดเรื่องแจ้งเข้ามารอตรวจ ไปยังส่วนรายงานจากผู้ใช้เพื่ออ่านและปิดเรื่องได้ทันที"
+    ],
+    "en": [
+      "The monitor page now takes you straight to user reports",
+      "Admins can jump from the waiting reports card to the user reports section to read and close them."
+    ]
+  },
+  {
     "id": "boards-new-look",
     "day": null,
     "kind": "improved",
