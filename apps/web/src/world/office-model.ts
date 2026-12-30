@@ -3,17 +3,7 @@
 //
 // Walls are as thin as walls are. The ones between the camera and their room sink into the floor (wallSinks), so a room
 // always shows its far walls at full height and never hides behind its near ones.
-import {
-  AREA_FLOOR_STYLES,
-  AREA_PATCHES,
-  type Derived,
-  derive,
-  houseRect,
-  type Layout,
-  patchTiles,
-  TILE,
-  type TileRect,
-} from '@tangwong/protocol';
+import { type Derived, derive, type GroundRect, houseRect, type Layout, TILE, type TileRect } from '@tangwong/protocol';
 import * as A from '../art/art.js';
 import { DECOR_BY_ID, decorAs, decorSize } from '../art/decor';
 import type { Door } from './area-door';
@@ -443,30 +433,25 @@ export function buildOffice(
   }
 
   // ---- the ground, last: nearly all of it is hidden ---------------------------------------------------------------
-  const ground = layout.corridors[0]?.floor ?? 0;
   layout.corridors.forEach((c, i) => {
     tiles(c, c.floor, 0.02 + 0.01 * (i % 5));
     ceiling({ x0: c.x * TILE, y0: c.y * TILE, x1: (c.x + c.w) * TILE, y1: (c.y + c.h) * TILE }, 0.55);
   });
   const plots = v3 ? [...layout.land] : [houseRect(layout), ...layout.land];
-  // an area has ground of its own, with paths or a pond on it
-  const own = layout.ground;
-  for (const plot of plots) {
-    if (own ? own.floor === 'grass' : !v3)
-      m.flat((plot.x + plot.w / 2) * TILE, (plot.y + plot.h / 2) * TILE, 0, plot.w * TILE, plot.h * TILE, lawn);
-    else tiles(plot, own && own.floor !== 'grass' ? AREA_FLOOR_STYLES[own.floor] : ground, 0);
-    for (const p of (own && AREA_PATCHES[own.kind]) ?? []) {
-      const r = patchTiles(p, plot);
-      tiles(r, p.style, 0.06);
-      if (!p.solid) continue;
-      // the stones around a pond
-      const [x, y, w, d] = [r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE];
-      for (const k of [0, 1]) {
-        m.box(x + w / 2, y + d * k, 0, w + 4, 4, 1.8, kerb, 0, 0.5);
-        m.box(x + w * k, y + d / 2, 0, 4, d + 4, 1.8, kerb, 0, 0.5);
-      }
+  // (an area has ground of its own, with paths or a pond on it: these lie a little higher)
+  const whole = v3 ? (layout.corridors[0]?.floor ?? 0) : null;
+  const ground: GroundRect[] = layout.ground ?? plots.map((p) => ({ ...p, style: whole }));
+  ground.forEach((r, i) => {
+    const [x, y, w, d] = [r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE];
+    if (r.style === null) m.flat(x + w / 2, y + d / 2, 0, w, d, lawn);
+    else tiles(r, r.style, layout.ground && i ? 0.06 : 0);
+    if (!r.solid) return;
+    // the stones around a pond
+    for (const k of [0, 1]) {
+      m.box(x + w / 2, y + d * k, 0, w + 4, 4, 1.8, kerb, 0, 0.5);
+      m.box(x + w * k, y + d / 2, 0, 4, d + 4, 1.8, kerb, 0, 0.5);
     }
-  }
+  });
   edge(m, geo, plots);
   const bounds = { ...geo.bounds };
   outside(m, geo, bounds, random);

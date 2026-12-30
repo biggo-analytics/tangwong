@@ -4,10 +4,8 @@ import {
   AREA_FLOORS,
   AREA_ICONS,
   AREA_KINDS,
-  AREA_PATCHES,
   AREA_SIZES,
   type AreaSize,
-  areaLayout,
   areaOfZone,
   areaZone,
   type Box,
@@ -18,10 +16,10 @@ import {
   itemPicture,
   itemSize,
   itemSolids,
-  patchTiles,
   roomZone,
   TILE,
 } from '../src';
+import { areaLayout } from '../src/area-ground';
 import { AREA_STARTS, startPieces } from '../src/area-starts';
 import { ITEM_SIZES } from '../src/item-sizes';
 import '../src/pack-sizes';
@@ -43,8 +41,8 @@ describe('areas of a house', () => {
   it('is bare land of its size with its own ground', () => {
     for (const size of Object.keys(AREA_SIZES) as AreaSize[]) {
       const [w, h] = AREA_SIZES[size];
-      const layout = areaLayout({ size, floor: 'sand', kind: 'park' });
-      expect(layout).toMatchObject({ map: 'v3', rooms: [], corridors: [], ground: { floor: 'sand', kind: 'park' } });
+      const layout = areaLayout({ size, floor: 'sand', kind: 'empty' });
+      expect(layout).toMatchObject({ map: 'v3', rooms: [], corridors: [], ground: [{ x: 0, y: 0, w, h, style: 16 }] });
       const geo = derive(layout);
       expect(geo.solids).toEqual([]);
       expect([geo.isLand(0, 0), geo.isLand(w - 1, h - 1), geo.isLand(w, 0), geo.isLand(0, h)]).toEqual([
@@ -56,17 +54,24 @@ describe('areas of a house', () => {
     }
   });
 
-  it('covers whole tiles of the land with each patch, at least one', () => {
-    expect(patchTiles({ style: 1, x: 0.46, y: 0, w: 0.08, h: 1 }, { w: 48, h: 36 })).toEqual({
-      x: 22,
-      y: 0,
-      w: 4,
-      h: 36,
-    });
-    expect(patchTiles({ style: 1, x: 0.5, y: 0.5, w: 0.001, h: 0.001 }, { w: 32, h: 24 })).toMatchObject({
-      w: 1,
-      h: 1,
-    });
+  it('has paths and a pond on whole tiles of its land', () => {
+    const [grass, down, across] = areaLayout({ size: 'm', floor: 'grass', kind: 'veg' }).ground!;
+    expect(grass).toEqual({ x: 0, y: 0, w: 48, h: 36, style: null });
+    expect([down, across]).toMatchObject([
+      { x: 22, y: 0, w: 4, h: 36, style: 13 },
+      { x: 0, y: 17, w: 48, h: 3, style: 13 },
+    ]);
+    for (const kind of AREA_KINDS)
+      for (const size of Object.keys(AREA_SIZES) as AreaSize[]) {
+        const [w, h] = AREA_SIZES[size];
+        const { ground = [] } = areaLayout({ size, floor: 'brick', kind });
+        for (const r of ground) {
+          expect([r.x, r.y, r.w, r.h].every(Number.isInteger)).toBe(true);
+          expect(r.w > 0 && r.h > 0 && r.x >= 0 && r.y >= 0 && r.x + r.w <= w && r.y + r.h <= h).toBe(true);
+        }
+        // only the park has water
+        expect(ground.filter((r) => r.solid)).toHaveLength(kind === 'park' ? 1 : 0);
+      }
   });
 });
 
@@ -79,9 +84,8 @@ describe('the ways to start an area', () => {
         // a door may be in the middle of any edge: its opening and the first steps in from it
         const doors = [box(w / 2 - 24, 0, 48, 56), box(w / 2 - 24, h - 56, 48, 56), box(0, h / 2 - 24, 56, 48)];
         doors.push(box(w - 56, h / 2 - 24, 56, 48));
-        const water = (AREA_PATCHES[kind] ?? [])
-          .filter((p) => p.solid)
-          .map((p) => patchTiles(p, { w: w / TILE, h: h / TILE }))
+        const water = areaLayout({ size, floor: 'grass', kind })
+          .ground!.filter((r) => r.solid)
           .map((r) => box(r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE));
         const pieces = startPieces(kind, size, 5 * DAY);
         expect(pieces.length).toBeLessThanOrEqual(AREA_DECOR_MAX);

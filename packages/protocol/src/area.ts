@@ -1,6 +1,6 @@
 // A house's areas (ADR 0053): the house itself (area 0) and pages of land of its own that the owner adds, each one a map
-// with its own furniture. Walking through a door goes from one to the other. Both sides build an area's map from here.
-import { EMPTY_LAYOUT, type Layout, type TileRect } from './layout';
+// with its own furniture. Walking through a door goes from one to the other. The map of an area is made in area-ground.ts,
+// what stands on a new one in area-starts.ts.
 
 /** Areas a house may add beside itself. */
 export const AREA_MAX = 1;
@@ -41,47 +41,6 @@ export interface Area {
   kind: AreaKind;
 }
 
-/** A floor style of the room builder (rooms.json) for each floor; grass is the lawn of the first house's map. */
-export const AREA_FLOOR_STYLES: Record<Exclude<AreaFloor, 'grass'>, number> = {
-  road: 24,
-  soil: 13,
-  brick: 19,
-  sand: 16,
-  wood: 1,
-};
-
-/** A rectangle of another ground on an area, as fractions of its width and height. */
-export interface AreaPatch {
-  style: number;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  /** Nobody walks on it (water). */
-  solid?: boolean;
-}
-export const AREA_PATCHES: Partial<Record<AreaKind, AreaPatch[]>> = {
-  // paths between the vegetable beds
-  veg: [
-    { style: 13, x: 0.46, y: 0, w: 0.08, h: 1 },
-    { style: 13, x: 0, y: 0.47, w: 1, h: 0.08 },
-  ],
-  // a paved cross that meets a door on any side
-  front: [
-    { style: 22, x: 0.47, y: 0, w: 0.06, h: 1 },
-    { style: 22, x: 0, y: 0.6, w: 1, h: 0.08 },
-  ],
-  park: [{ style: 18, x: 0.56, y: 0.14, w: 0.2, h: 0.2, solid: true }],
-};
-
-/** The tiles a patch covers on an area of this size (its land starts at 0, 0). */
-export const patchTiles = (p: AreaPatch, land: { w: number; h: number }): TileRect => ({
-  x: Math.round(p.x * land.w),
-  y: Math.round(p.y * land.h),
-  w: Math.max(1, Math.round(p.w * land.w)),
-  h: Math.max(1, Math.round(p.h * land.h)),
-});
-
 /** A deleted area that can still be brought back. */
 export interface GoneArea {
   id: number;
@@ -103,9 +62,3 @@ export const areaOfZone = (zone: string): number => {
   const n = zone.length === 11 && /^rm\d+$/.test(zone) ? Number(zone.slice(2)) : 0;
   return n > AREA_ZONE_BASE && n < AREA_ZONE_END ? n - AREA_ZONE_BASE : 0;
 };
-
-/** The map of an area: bare land of its size, with no first house on it, and what its ground is made of. */
-export function areaLayout({ size, floor, kind }: Pick<Area, 'size' | 'floor' | 'kind'>): Layout {
-  const [w, h] = AREA_SIZES[size];
-  return { ...EMPTY_LAYOUT, map: 'v3', land: [{ id: 1, x: 0, y: 0, w, h }], ground: { floor, kind } };
-}

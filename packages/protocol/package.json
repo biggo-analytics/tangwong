@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./area-ground": "./src/area-ground.ts",
     "./area-starts": "./src/area-starts.ts",
     "./festival": "./src/festival.ts",
     "./pack-sizes": "./src/pack-sizes.ts",

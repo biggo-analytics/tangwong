@@ -778,6 +778,10 @@ export class HouseSession {
   /** Deleted areas that can still be brought back, and the owner's name for the house's own area. */
   readonly areasGone = signal<GoneArea[]>([]);
   readonly homeName = signal('');
+  /** What an area is called (0 = the house). */
+  areaName(id: number): string {
+    return id ? (this.areas.value.find((a) => a.id === id)?.name ?? 'พื้นที่อื่น') : this.homeName.value || 'ในบ้าน';
+  }
   /** Which area the writer of a chat message was in when it came in, where that was not mine (message id → name). */
   readonly chatArea = new Map<number, string>();
   /** Someone invited me to a talk group. */
@@ -1822,12 +1826,8 @@ export class HouseSession {
       case 'chat': {
         // label a message whose writer is on another map (ADR 0053); not stored, so only what arrives while I am here
         const writer = [...this.ents.values()].find((x) => x.uid === m.msg.uid);
-        const theirs = writer ? areaOfZone(writer.zone) : null;
-        if (theirs !== null && theirs !== this.area.peek())
-          this.chatArea.set(
-            m.msg.id,
-            this.areas.peek().find((a) => a.id === theirs)?.name ?? (this.homeName.peek() || 'ในบ้าน'),
-          );
+        const theirs = writer ? areaOfZone(writer.zone) : this.area.peek();
+        if (theirs !== this.area.peek()) this.chatArea.set(m.msg.id, this.areaName(theirs));
         if (m.msg.scope === 'near') {
           this.nearChat.value = [...this.nearChat.value, m.msg].slice(-MAX_LOADED);
           const e = [...this.ents.values()].find((x) => x.uid === m.msg.uid);

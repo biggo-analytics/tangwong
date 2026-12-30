@@ -34,6 +34,13 @@ export interface TileRect {
   w: number;
   h: number;
 }
+/** A floor on the land of an area (ADR 0053). */
+export interface GroundRect extends TileRect {
+  /** A floor style of the room builder (rooms.json); null is the lawn of the first house's map. */
+  style: number | null;
+  /** Nobody walks on it (water). */
+  solid?: boolean | undefined;
+}
 /** How people inside a built room hear each other: the whole room, or only those near them. */
 export type RoomVoice = 'room' | 'near';
 export interface Plot extends TileRect {
@@ -89,8 +96,8 @@ export interface Layout {
   land: Plot[];
   rooms: Room[];
   corridors: Corridor[];
-  /** Set by areaLayout only, on the page: the ground of an area (ADR 0053). */
-  ground?: { floor: import('./area').AreaFloor; kind: import('./area').AreaKind };
+  /** Set by areaLayout only, on the page: the ground of an area (ADR 0053), each floor over the ones before it. */
+  ground?: GroundRect[];
   /** The map version of this house: 'v2' or 'v3' (absent = 'v1': the map every house made before v2 has). See map.ts. */
   map?: MapVersion;
   /**

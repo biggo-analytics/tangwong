@@ -2,7 +2,6 @@ import {
   AREA_FLOORS,
   AREA_KINDS,
   AREA_SIZES,
-  areaLayout,
   EMPTY_LAYOUT,
   type Layout,
   legacySet,
@@ -11,6 +10,7 @@ import {
   planRoom,
   TILE,
 } from '@tangwong/protocol';
+import { areaLayout } from '@tangwong/protocol/area-ground';
 import { startPieces } from '@tangwong/protocol/area-starts';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as A from '../src/art/art.js';

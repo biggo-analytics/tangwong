@@ -1,5 +1,6 @@
 // The pictures of a house's areas for their window (ADR 0053): the real ground, first house and furniture, painted once.
-import { type AreaFloor, areaLayout, type Decor, derive, type Layout } from '@tangwong/protocol';
+import { type AreaFloor, type Decor, derive, type Layout } from '@tangwong/protocol';
+import { areaLayout } from '@tangwong/protocol/area-ground';
 import * as A from '../art/art.js';
 import {
   DECOR_BY_ID,
@@ -147,7 +148,7 @@ export function showPicture(el: HTMLCanvasElement, pic: Picture, o: { fill?: boo
   if (!o.sign || !pic.door) return;
   const px = S * pic.k;
   const view = { x0: pic.x, y0: pic.y, x1: pic.x + w / px, y1: pic.y + h / px };
-  const sign = { icon: 'home', name: o.sign, people: 0, note: '' } as const;
+  const sign = { icon: 'house', name: o.sign, people: 0, note: '' } as const;
   drawSign(g, pic.door, sign, { S: px, ox: pic.x * px - x, oy: pic.y * px - y, k: r, view, walled: () => false });
 }
 

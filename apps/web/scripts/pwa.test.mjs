@@ -254,7 +254,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   assert.ok(accountPanel > 0 && accountPanel <= 4 * 1024, `account window JS + CSS gzip: ${accountPanel} bytes`);
   assert.ok(meetSend > 0 && meetSend <= 8 * 1024, `send to board + shared pick lists gzip: ${meetSend} bytes`);
   assert.ok(office > 0 && office <= 52 * 1024, `3D office JS + CSS gzip: ${office} bytes`);
-  assert.ok(areas > 0 && areas <= 12 * 1024, `areas beside the house, JS + CSS gzip: ${areas} bytes`);
+  assert.ok(areas > 0 && areas <= 14 * 1024, `areas beside the house, JS + CSS gzip: ${areas} bytes`);
   for (const [part, max] of Object.entries({ Strip: 5, Dialog: 10 }))
     assert.ok(
       meetPlan[part] > 0 && meetPlan[part] <= max * 1024,

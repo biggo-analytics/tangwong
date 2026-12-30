@@ -177,6 +177,12 @@ Object.assign(STROKE,{
  brush:'<path d="M4 20c3 0 4-1 4-3a3 3 0 0 1 3-3l8-8a2 2 0 0 0-3-3l-8 8a3 3 0 0 1-3 3c-2 0-3 1-3 6z"/>',
  bed:'<path d="M3 18V6M3 14h18v4M21 14v-3a3 3 0 0 0-3-3h-7v6"/>',
  house:'<path d="M3.5 11.5L12 4l8.5 7.5M6 10v10h12V10M10 20v-5.5h4V20"/>',
+ // an area of a house also shows its icon on the map (ADR 0053): such an icon is one path
+ sprout:'<path d="M12 21v-9M12 12C12 8 9 6 4 6c0 4 3 6 8 6M12 12c0-5 3-8 8-8 0 5-3 8-8 8"/>',
+ car:'<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16M6 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0M14 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/>',
+ sword:'<path d="M14 4h6v6L9 21l-3-3zM6 14l4 4M3 21l3-3"/>',
+ ball:'<path d="M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M3 12h18M12 3c4 4 4 14 0 18M12 3c-4 4-4 14 0 18"/>',
+ tree:'<path d="M12 3L6 12h3l-4 6h14l-4-6h3zM12 18v3"/>',
  squeeze:'<path d="M6 3.5h9a2 2 0 0 1 2 2V14l-6 6.5H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z"/><path d="M17 14h-4a2 2 0 0 0-2 2v4.5"/>',
 });
 /* ---------- pixel helpers ---------- */

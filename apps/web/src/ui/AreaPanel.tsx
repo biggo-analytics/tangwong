@@ -1,8 +1,5 @@
 // The window of the house's areas (ADR 0053): a card for each with its picture and who is there, and the owner's forms.
 import {
-  AREA_DOORS,
-  AREA_FLOORS,
-  AREA_ICONS,
   AREA_MAX,
   AREA_NAME_MAX,
   AREA_SIZES,
@@ -12,10 +9,10 @@ import {
   type AreaIcon,
   type AreaKind,
   type AreaSize,
-  areaLayout,
   areaOfZone,
   type Look,
 } from '@tangwong/protocol';
+import { areaLayout } from '@tangwong/protocol/area-ground';
 import { AREA_STARTS, startPieces } from '@tangwong/protocol/area-starts';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -23,7 +20,6 @@ import type { HouseSession } from '../lib/house';
 import { OPPOSITE } from '../world/area-door';
 import type { World } from '../world/engine';
 import { ensurePerson } from '../world/people';
-import { AreaMark, homeOf } from './Areas';
 import { floorScene, type Picture, paintScene, type Scene, showPicture } from './area-art';
 import { Icon, Modal, Portrait } from './common';
 import '../styles/area-panel.css';
@@ -61,7 +57,12 @@ const START_WORDS: Record<AreaKind, [name: string, note: string]> = {
   park: ['ลานสวน', 'ดอกไม้ พุ่มไม้ บ่อน้ำ และโต๊ะนั่ง'],
   empty: ['ที่โล่ง', 'มีแต่พื้น แต่งเองทั้งหมด'],
 };
-/** The order they are offered in, the one chosen at first in front. */
+/** What each choice offers, in the order of its words. */
+const SIZES = Object.keys(SIZE_WORDS) as AreaSize[];
+const DOORS = Object.keys(DOOR_WORDS) as AreaDoor[];
+const ICONS = Object.keys(ICON_WORDS) as AreaIcon[];
+const FLOORS = Object.keys(FLOOR_WORDS) as AreaFloor[];
+/** (the one chosen at first in front) */
 const STARTS = Object.keys(START_WORDS) as AreaKind[];
 const sizeText = (size: AreaSize) => `${AREA_SIZES[size].join(' × ')} ช่อง`;
 
@@ -171,17 +172,17 @@ const IconField = (props: { value: AreaIcon; set: (v: AreaIcon) => void }) => (
     legend="ไอคอน"
     name="area-icon"
     class="ar-icons"
-    all={AREA_ICONS}
+    all={ICONS}
     value={props.value}
     set={props.set}
     label={(v) => ICON_WORDS[v]}
-    show={(v) => <AreaMark icon={v} />}
+    show={(v) => <Icon name={v} />}
   />
 );
 
 function Card(props: {
   name: string;
-  icon: AreaIcon | 'home';
+  icon: AreaIcon | 'house';
   size?: string;
   scene: Scene | null;
   here: boolean;
@@ -201,7 +202,7 @@ function Card(props: {
         </span>
       )}
       <div class="ar-row">
-        <AreaMark icon={props.icon} />
+        <Icon name={props.icon} />
         <span class="ar-tx">
           <b>{name}</b>
           {props.size && <small>{props.size}</small>}
@@ -228,7 +229,7 @@ function Card(props: {
         <small>{people.length ? `${people.length} คน` : 'ยังไม่มีใครอยู่'}</small>
         {!props.here && (
           <button type="button" class="btn primary" onClick={props.onGo}>
-            {props.icon === 'home' ? 'กลับบ้าน' : 'ไป'}
+            {props.icon === 'house' ? 'กลับบ้าน' : 'ไป'}
           </button>
         )}
       </div>
@@ -247,10 +248,12 @@ export function AreaPanel(props: {
 }) {
   const { house, owner } = props;
   const [view, setView] = useState<View>({ at: 'list' });
+  // (in a house with no area yet: the words for what the house may refuse are there)
+  useEffect(() => void props.world?.loadGates(), [props.world]);
   const areas = house.areas.value;
   const here = house.area.value;
   const gone = house.areasGone.value;
-  const home = homeOf(house);
+  const home = house.areaName(0);
   const full = areas.length >= AREA_MAX;
   const list = () => setView({ at: 'list' });
   const names = [home, ...areas.map((a) => a.name)];
@@ -355,7 +358,7 @@ export function AreaPanel(props: {
           <ul class="ar-list">
             <Card
               name={home}
-              icon="home"
+              icon="house"
               scene={homeScene}
               here={!here}
               people={inside(0)}
@@ -394,7 +397,7 @@ export function AreaPanel(props: {
               <ul>
                 {gone.map((g) => (
                   <li key={g.id} class="ar-row">
-                    <AreaMark icon={g.icon} />
+                    <Icon name={g.icon} />
                     <span class="ar-tx">
                       <b>{g.name}</b>
                       <small>กู้คืนได้อีก {Math.max(1, Math.ceil((g.until - house.serverNow()) / 86_400_000))} วัน</small>
@@ -432,7 +435,7 @@ function AddForm({ house, home, areas, used }: { house: HouseSession; home: stri
   const [floor, setFloor] = useState<AreaFloor>(AREA_STARTS.veg.floor);
   const [size, setSize] = useState<AreaSize>('m');
   const taken = (d: AreaDoor) => areas.some((a) => a.door === d);
-  const [door, setDoor] = useState<AreaDoor>(() => AREA_DOORS.find((d) => !taken(d)) ?? 's');
+  const [door, setDoor] = useState<AreaDoor>(() => DOORS.find((d) => !taken(d)) ?? 's');
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const opened = useMemo(() => house.serverNow(), [house]);
@@ -455,7 +458,7 @@ function AddForm({ house, home, areas, used }: { house: HouseSession; home: stri
       ),
     [opened],
   );
-  const floors = useMemo(() => new Map<AreaFloor, Scene>(AREA_FLOORS.map((f) => [f, floorScene(f)])), []);
+  const floors = useMemo(() => new Map<AreaFloor, Scene>(FLOORS.map((f) => [f, floorScene(f)])), []);
   const scene = useMemo<Scene>(
     () => ({
       layout: areaLayout({ size, floor, kind }),
@@ -487,7 +490,7 @@ function AddForm({ house, home, areas, used }: { house: HouseSession; home: stri
           <div>
             <Shot scene={scene} sign={home} />
             <div class="ar-row">
-              <AreaMark icon={icon} />
+              <Icon name={icon} />
               <span class="ar-tx">
                 <b>{clean || 'ยังไม่มีชื่อ'}</b>
                 <small>{START_WORDS[kind][1]}</small>
@@ -518,7 +521,7 @@ function AddForm({ house, home, areas, used }: { house: HouseSession; home: stri
             legend="ขนาด"
             name="area-size"
             class="ar-seg"
-            all={Object.keys(AREA_SIZES) as AreaSize[]}
+            all={SIZES}
             value={size}
             set={setSize}
             label={(v) => `${SIZE_WORDS[v][0]} ${sizeText(v)}`}
@@ -534,7 +537,7 @@ function AddForm({ house, home, areas, used }: { house: HouseSession; home: stri
             legend="พื้น"
             name="area-floor"
             class="ar-floors"
-            all={AREA_FLOORS}
+            all={FLOORS}
             value={floor}
             set={setFloor}
             label={(v) => FLOOR_WORDS[v]}
@@ -549,7 +552,7 @@ function AddForm({ house, home, areas, used }: { house: HouseSession; home: stri
             legend="ประตูอยู่ด้านไหนของบ้าน"
             name="area-door"
             class="ar-seg"
-            all={AREA_DOORS}
+            all={DOORS}
             value={door}
             set={setDoor}
             off={taken}

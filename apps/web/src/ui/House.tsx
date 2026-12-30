@@ -67,7 +67,7 @@ import { clearDecorUndo, decorResultToast } from '../world/decor-tools';
 import { type Activity, EMOJI, HAMMOCK, ITEMS, type MeetMarks, STATUS_HEX, STATUS_TEXT, World } from '../world/engine';
 import { FLOOR_NAMES, isLevel } from '../world/levels';
 import { ensurePerson, pidOf } from '../world/people';
-import { AreaButton, AreaFade, AreaMark } from './Areas';
+import { AreaButton } from './Areas';
 import { BellPanel } from './BellPanel';
 import { BoardModal } from './Board';
 import { BoardSetCard } from './BoardSetCard';
@@ -329,10 +329,8 @@ const spotOf = (zone: string) =>
   UNDER_SPOTS.has(zone) && zone !== 'under' ? home.zones.find((z) => z.id === zone)?.name : undefined;
 /** Rooms built with สร้างห้อง (zone ids rm<id>), kept here so the room list can name them. */
 let builtRooms: readonly { id: number; name: string }[] = [];
-/** The areas beside the house (ADR 0053), kept here like the built rooms. */
-let houseAreas: readonly { id: number; name: string }[] = [];
-let houseHome = '';
-const areaTitle = (id: number) => (id ? (houseAreas.find((a) => a.id === id)?.name ?? 'พื้นที่อื่น') : houseHome || 'ในบ้าน');
+/** What the areas beside the house (ADR 0053) are called, kept here like the built rooms. */
+let areaTitle = (_id: number) => '';
 const roomName = (zone: string) =>
   areaOfZone(zone)
     ? areaTitle(areaOfZone(zone))
@@ -412,13 +410,6 @@ const HOUSE_ERRORS: Record<string, string> = {
   mt_bad_time: 'เวลาไม่ถูกต้อง',
   mt_bad_secs: 'เวลาต่อคนไม่ถูกต้อง',
   music_full: 'คิวเพลงเต็มแล้ว (100 เพลง) ลบบางเพลงออกก่อน',
-  no_area: 'ไม่พบพื้นที่นี้แล้ว',
-  area_full: 'มีพื้นที่ครบแล้ว',
-  area_gone_full: 'มีพื้นที่ที่ลบไว้มากเกินไป กู้คืนหรือรอให้ครบ 7 วันก่อน',
-  area_name: 'มีพื้นที่ชื่อนี้แล้ว ลองชื่ออื่น',
-  area_door: 'ประตูด้านนี้มีพื้นที่อื่นใช้อยู่',
-  area_item: 'ของชิ้นนี้วางได้เฉพาะในบ้าน',
-  area_gone: 'พื้นที่นั้นถูกลบแล้ว พากลับเข้าบ้าน',
 };
 
 /** Whatever game the table belongs to, drawn by that game's own screen. */
@@ -1217,7 +1208,8 @@ function HouseShell({ view }: { view: HouseView }) {
     const room = roomOf(e.zone);
     const area = areaOfZone(e.zone);
     // on another map: go there first; in an area I arrive next to them
-    if (area !== house.area.peek()) return w.goToArea(area, () => (area && w.standBeside(sid)) || walkToCaller(sid));
+    if (area !== house.area.peek())
+      return w.goToArea(area, () => (area && w.gates?.standBeside(sid)) || walkToCaller(sid));
     if (roomOf(w.placeId()) !== room) {
       // a meeting room seats me at its table in "room" mode, which never turns the microphone on (a call from someone
       // else must not open my mic the way the saved online mode would); nothing to walk to after that
@@ -1608,7 +1600,7 @@ function HouseShell({ view }: { view: HouseView }) {
     const code = house.lastError.value;
     if (!code) return;
     house.lastError.value = null;
-    const text = HOUSE_ERRORS[code];
+    const text = HOUSE_ERRORS[code] ?? world?.gates?.errors[code];
     if (text) toast(text);
     // a delete the house turned down: the "ลบแล้ว เลิกทำ" bar must not stay
     if (code === 'set_playing') clearDecorUndo();
@@ -1711,8 +1703,9 @@ function HouseShell({ view }: { view: HouseView }) {
   }, [world, buildOpen]);
   const layoutNow = house.layout.value;
   builtRooms = layoutNow.rooms;
-  houseAreas = house.areas.value;
-  houseHome = house.homeName.value;
+  areaTitle = (id) => house.areaName(id);
+  /** The map from which I am called. */
+  const pokeArea = areaOfZone(house.ents.get(poke.value)?.zone ?? '');
   /** Where the rail's ประชุม goes: the built-in room, else the house's first meeting room (a ห้องประชุม ready-made room); null: none. */
   const firstMeet = (() => {
     if (home.meet) return MEET_ZONE;
@@ -2413,7 +2406,7 @@ function HouseShell({ view }: { view: HouseView }) {
                   area && game ? (here.length > 1 && act ? openSpot(act) : openGame(game.module.id)) : goRoom(zid)
                 }
               >
-                {beside ? <AreaMark icon={beside.icon} /> : <Icon name={zid === 'whisper' ? 'door' : 'house'} />}
+                <Icon name={beside?.icon ?? (zid === 'whisper' ? 'door' : 'house')} />
                 <b>{roomName(zid)}</b>
                 {zid === 'whisper' && whisperLocker && <Icon name="lock" />}
               </button>
@@ -3221,7 +3214,6 @@ function HouseShell({ view }: { view: HouseView }) {
             </div>
           </>
         )}
-        <AreaFade world={world} />
         {modal.value === 'areas' && (
           <AreaPanel
             house={house}
@@ -3428,12 +3420,10 @@ function HouseShell({ view }: { view: HouseView }) {
               <i class="gd" />
               <span>
                 {nameOf(poke.value)} เรียกคุณ
-                {areaOfZone(house.ents.get(poke.value)?.zone ?? '') !== house.area.value && (
-                  <small>จาก{areaTitle(areaOfZone(house.ents.get(poke.value)?.zone ?? ''))}</small>
-                )}
+                {pokeArea !== house.area.value && <small>จาก{areaTitle(pokeArea)}</small>}
               </span>
               <button type="button" class="btn sm primary" onClick={() => answerPoke(true)}>
-                {areaOfZone(house.ents.get(poke.value)?.zone ?? '') === house.area.value ? 'เดินไปหา' : 'ไปหา'}
+                {pokeArea === house.area.value ? 'เดินไปหา' : 'ไปหา'}
               </button>
               <button type="button" class="btn sm" onClick={() => answerPoke(false)}>
                 รับทราบ

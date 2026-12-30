@@ -7,6 +7,7 @@ import type { HouseSession } from '../lib/house';
 import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { me, mode, toast } from '../lib/store';
+import type { Door } from '../world/area-door';
 import type { World } from '../world/engine';
 import { avatarBatch, type Figure } from '../world/office-avatar';
 import { OfficeCamera, type OfficeFrame, type PickBox, pickOffice } from '../world/office-camera';
@@ -39,6 +40,9 @@ function unavailable() {
 }
 
 const HUD = '.menu-btn, .loc, .topr > *, .small-activities, .office-nav';
+
+/** A house without areas has no doors to others: one list, so that nothing is built again for it. */
+const NO_GATES: readonly Door[] = [];
 
 export function OfficeView(props: OfficeProps) {
   const { world, house, media, mesh } = props;
@@ -82,7 +86,7 @@ export function OfficeView(props: OfficeProps) {
     let frame: OfficeFrame | undefined;
     let lastLayout: typeof house.layout.value | undefined;
     let lastDecor: typeof house.decor.value | undefined;
-    let lastGates: World['officeGates'] | undefined;
+    let lastGates: readonly Door[] | undefined;
     let lastMap = '';
     let lastState = '';
     let lastPaint = 0;
@@ -178,9 +182,9 @@ export function OfficeView(props: OfficeProps) {
       lastY = world.self.y;
       const dark = mode.peek() === 'night';
       const area = house.area.peek();
-      const layout = area ? world.officeLayout : house.layout.peek(),
+      const layout = area ? world.layout : house.layout.peek(),
         decor = house.decor.peek(),
-        gates = world.officeGates;
+        gates = world.gates?.list() ?? NO_GATES;
       const map = `${A.MAP.ver}-${dark}-${area}`;
       const rebuild =
         !built ||
@@ -192,7 +196,7 @@ export function OfficeView(props: OfficeProps) {
         !!pictures?.arrived(now);
       const ratio = pixelRatio(quality, w, h, cap, window.devicePixelRatio);
       const speaking = mesh.speaking.peek();
-      const people = world.officePeople;
+      const people = world.around();
       const actorState = (a: World['self']) => [
         a.x,
         a.y,
@@ -260,7 +264,7 @@ export function OfficeView(props: OfficeProps) {
           roomPins.push({
             ...g,
             id: `gate${g.area}`,
-            name: g.area ? `ไป${world.areaName(g.area)}` : 'กลับบ้าน',
+            name: g.area ? `ไป${house.areaName(g.area)}` : 'กลับบ้าน',
           });
       }
       frame = cam.frame(world.self.x, world.self.y, w, h);
