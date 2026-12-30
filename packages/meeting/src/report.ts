@@ -41,6 +41,8 @@ export type ReportPart =
 /** A longer lead is a sentence with a dash in it and not the title of a point. */
 const TITLE_MAX = 80;
 const marks = Object.values(REPORT_MARKS);
+/** People type a dash or a star where the draft has a dot. */
+const BULLETS = '•*–-';
 /** Some keyboards and programs drop the invisible sign that asks for the coloured form of a mark. */
 const bare = (text: string) => text.replaceAll('\uFE0F', '');
 
@@ -59,9 +61,8 @@ export function reportParts(paragraph: string): ReportPart[] {
     if (!text) continue;
     const last = parts.at(-1);
     const list = last?.kind === 'list' ? last : undefined;
-    // People type a dash or a star where the draft has a dot.
-    const bullet = /^[•*–-]\s+(.+)$/u.exec(text)?.[1];
-    if (list && /^\s{2}/u.test(line)) list.points.at(-1)!.details.push(bullet ?? text);
+    const bullet = BULLETS.includes(text[0]!) && /\s/u.test(text[1] ?? '') && text.slice(2).trimStart();
+    if (list && /^\s{2}/u.test(line)) list.points.at(-1)!.details.push(bullet || text);
     else if (list && bullet) list.points.push(point(bullet));
     else if (bullet) parts.push({ kind: 'list', points: [point(bullet)] });
     else {
@@ -78,10 +79,12 @@ export function reportParts(paragraph: string): ReportPart[] {
   return parts;
 }
 
+const DOT = ' · ';
+
 /** "สรุปสแตนด์อัปรอบเช้า · 2 ม.ค. 2027 · 09:00–09:12 น." has a title with its day, and the time as small print. */
 export function reportTitle(header: string): { title: string; note: string } {
-  const match = /^(.+? · .+?) · (.+)$/u.exec(header);
-  return match ? { title: match[1]!, note: match[2]! } : { title: header, note: '' };
+  const [name, day, ...note] = header.split(DOT);
+  return note.length ? { title: name + DOT + day, note: note.join(DOT) } : { title: header, note: '' };
 }
 
 /** The whole message as a reader sees it. */
@@ -91,7 +94,7 @@ export function readReport(header: string, text: string) {
   const written = lines.filter((line) => line.trim() !== REPORT_AI_NOTE);
   return {
     title,
-    note: [note, written.length < lines.length && REPORT_AI_NOTE].filter(Boolean).join(' · '),
+    note: [note, written.length < lines.length && REPORT_AI_NOTE].filter(Boolean).join(DOT),
     paragraphs: written
       .join('\n')
       .split(/\n\s*\n/u)

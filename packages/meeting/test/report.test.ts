@@ -109,6 +109,14 @@ describe('the layout of a summary', () => {
     });
   });
 
+  it('reads a line of thousands of tabs or dots as fast as any other', () => {
+    const start = performance.now();
+    const line = `*${'\t'.repeat(60_000)}x\u2028x`;
+    expect(reportParts(line)).toEqual([{ kind: 'list', points: [{ title: '', text: 'x\u2028x', details: [] }] }]);
+    expect(reportTitle(`${'a · '.repeat(60_000)}\u2028`).title).toBe('a · a');
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it('copies names in bold and points as lists', () => {
     expect(reportHtml(header, text)).toBe(
       [
