@@ -81,7 +81,7 @@ export const AREA_STARTS: Record<AreaKind, { name: string; icon: AreaIcon; floor
       ['bench-wood-long', 0.25, 0.6],
       ...row('fm-grass-tufts-flowers-6', 0.75, 0.14, 0.2, 0.26, 0.7, 0.76, 0.82),
       ...row('fm-grass-tufts-flowers-7', 0.82, 0.17, 0.23, 0.73, 0.79),
-      ...row('bush-pot', 0.2, 0.3, 0.68),
+      ...row('bush-pot', 0.2, 0.3, 0.79),
       ['bush-pots-three', 0.62, 0.62],
     ],
   },

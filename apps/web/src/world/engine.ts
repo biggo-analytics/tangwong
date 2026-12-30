@@ -757,7 +757,7 @@ export class World {
   readonly areaFade = signal<{ name: string; going: boolean } | null>(null);
   private crossing = false;
 
-  private areaName(id: number): string {
+  areaName(id: number): string {
     return this.c.house.areas.value.find((a) => a.id === id)?.name ?? (this.c.house.homeName.value || 'ในบ้าน');
   }
 
@@ -1070,6 +1070,16 @@ export class World {
   private doors: DoorState[] = [];
   get officeDoors(): readonly DoorState[] {
     return this.doors;
+  }
+  /** The map I am on for the 3D view: its layout, its ways to other areas and the people on it. */
+  get officeLayout(): Layout {
+    return this.layout;
+  }
+  get officeGates(): readonly AreaDoorSpot[] {
+    return this.areaDoors();
+  }
+  get officePeople(): Ent[] {
+    return this.around();
   }
   private doorArt = new DoorArt();
   private doorSheet = false;

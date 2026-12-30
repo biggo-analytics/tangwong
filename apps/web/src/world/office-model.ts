@@ -3,12 +3,23 @@
 //
 // Walls are as thin as walls are. The ones between the camera and their room sink into the floor (wallSinks), so a room
 // always shows its far walls at full height and never hides behind its near ones.
-import { type Derived, derive, houseRect, type Layout, TILE, type TileRect } from '@tangwong/protocol';
+import {
+  AREA_FLOOR_STYLES,
+  AREA_PATCHES,
+  type Derived,
+  derive,
+  houseRect,
+  type Layout,
+  TILE,
+  type TileRect,
+} from '@tangwong/protocol';
 import * as A from '../art/art.js';
 import { DECOR_BY_ID, decorAs, decorSize } from '../art/decor';
+import type { Door } from './area-door';
 import type { DoorState } from './auto-door';
 import { OPEN_LAST } from './auto-door';
 import type { PlacedDecor } from './engine';
+import { patchTiles } from './layout';
 import { artwork, bed, furnish, planter, tree } from './office-furniture';
 import type { Bounds, Pool } from './office-gl';
 import { type Geometry, HUNG, M, type Paint, paint, SINK, type Side, shade } from './office-mesh';
@@ -139,6 +150,7 @@ export function buildOffice(
   decor: readonly PlacedDecor[],
   night: boolean,
   pictures: Pictures | null = null,
+  gates: readonly Door[] = [],
 ): { pools: Pool[]; bounds: Bounds } {
   const geo = derive(layout);
   const pools: Pool[] = [];
@@ -424,6 +436,12 @@ export function buildOffice(
 
   if (A.SOLIDS.length) classic();
 
+  // the ways to the other areas of the house (ADR 0053), each with a lamp at night
+  for (const g of gates) {
+    gate(m, g);
+    pools.push({ x: g.x, y: g.y, rx: 44, ry: 40, color: 0xffcf94, power: 0.4, dusk: true });
+  }
+
   // ---- the ground, last: nearly all of it is hidden ---------------------------------------------------------------
   const ground = layout.corridors[0]?.floor ?? 0;
   layout.corridors.forEach((c, i) => {
@@ -431,9 +449,23 @@ export function buildOffice(
     ceiling({ x0: c.x * TILE, y0: c.y * TILE, x1: (c.x + c.w) * TILE, y1: (c.y + c.h) * TILE }, 0.55);
   });
   const plots = v3 ? [...layout.land] : [houseRect(layout), ...layout.land];
+  // an area has ground of its own, with paths or a pond on it
+  const own = layout.ground;
   for (const plot of plots) {
-    if (v3) tiles(plot, ground, 0);
-    else m.flat((plot.x + plot.w / 2) * TILE, (plot.y + plot.h / 2) * TILE, 0, plot.w * TILE, plot.h * TILE, lawn);
+    if (own ? own.floor === 'grass' : !v3)
+      m.flat((plot.x + plot.w / 2) * TILE, (plot.y + plot.h / 2) * TILE, 0, plot.w * TILE, plot.h * TILE, lawn);
+    else tiles(plot, own && own.floor !== 'grass' ? AREA_FLOOR_STYLES[own.floor] : ground, 0);
+    for (const p of (own && AREA_PATCHES[own.kind]) ?? []) {
+      const r = patchTiles(p, plot);
+      tiles(r, p.style, 0.06);
+      if (!p.solid) continue;
+      // the stones around a pond
+      const [x, y, w, d] = [r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE];
+      for (const k of [0, 1]) {
+        m.box(x + w / 2, y + d * k, 0, w + 4, 4, 1.8, kerb, 0, 0.5);
+        m.box(x + w * k, y + d / 2, 0, 4, d + 4, 1.8, kerb, 0, 0.5);
+      }
+    }
   }
   edge(m, geo, plots);
   const bounds = { ...geo.bounds };
@@ -568,6 +600,21 @@ export function buildOffice(
       );
     }
   }
+}
+
+/** A way to another area: two posts and a beam over a stone step, with a short run of fence on either side. */
+function gate(m: Geometry, g: Door) {
+  m.at(g.x, g.y, 0, g.side === 'n' || g.side === 's' ? 0 : -Math.PI / 2);
+  m.box(0, 0, 0, 33, 14, 0.5, paving, 0, 0.3);
+  for (const k of [-1, 1]) {
+    m.box(k * 18, 0, 0, 3.6, 3.6, DOOR, timber, 0, 0.5);
+    m.box(k * 18, 0, DOOR, 4.8, 4.8, 1.4, white, 0, 0.5);
+    for (const post of [30, 42]) m.box(k * post, 0, 0, 2.6, 2.6, 13, timber, 0, 0.5);
+    for (const z of [4, 9]) m.box(k * 31, 0, z, 24, 1.2, 2, oak);
+  }
+  m.box(0, 0, DOOR - 5, 34, 2, 3, timber, 0, 0.4);
+  m.box(0, 0, DOOR - 1, 34, 2.6, 2.4, timber, 0, 0.5);
+  m.at();
 }
 
 const lawn = paint('#5f8c4a', M.grass);

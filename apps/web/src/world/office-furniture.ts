@@ -437,6 +437,17 @@ export function furnish(
       seat(id, s, w, h, tone);
       return;
     }
+    // grass and flowers that grow out of the ground
+    if (d.kind === 'floor' && d.cat === 'plant') {
+      const random = A.mulberry32(p.id);
+      for (let i = 0; i < 3; i++) {
+        const px = x + (i - 1) * w * 0.3,
+          py = y - h * (0.2 + 0.6 * random());
+        tuft(m, px, py, 0, 4 + random() * 2, greens[i]!, random);
+        m.ball(px + 0.6, py + 0.8, 3 + random() * 1.4, 1, 1, 0.8, as(tone.accent, M.leaf), 7);
+      }
+      return;
+    }
     if (d.kind === 'floor' && !/slipper/.test(id)) {
       if (h < 9 && w < 20) return void m.box(x, y - h / 2, 0, w * 0.8, h * 0.7, 0.8, as(tone.front, M.cloth), 0, 0.3);
       const rect = pictures?.sprite(d, turn, p.flip, w, h);

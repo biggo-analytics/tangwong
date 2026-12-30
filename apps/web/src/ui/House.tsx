@@ -2980,6 +2980,7 @@ function HouseShell({ view }: { view: HouseView }) {
             focus={focus.value}
             covered={mapBusy}
             simple={simple}
+            away={house.area.value > 0}
           />
         )}
         <SocialNotices house={house} openTab={openActivity} enterTable={enterTable} />
