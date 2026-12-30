@@ -13,6 +13,19 @@
     ]
   },
   {
+    "id": "search-every-board",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ค้นด้วยชื่อคอลัมน์และป้ายได้ทุกบอร์ด",
+      "พิมพ์ list:กำลังทำ หรือ #ด่วน ในช่องค้นหาแล้วเจอการ์ดจากทุกบอร์ดที่คุณอยู่ เดิมเจอเฉพาะบอร์ดที่เพิ่งเปิด ผลค้นหาบอกชื่อคอลัมน์และป้ายของการ์ดด้วย"
+    ],
+    "en": [
+      "Search by column and label on every board",
+      "Type list: with a column's name or # with a label in the search box and it finds cards on all your boards. It used to find only those on boards you had just opened. The results name the column and the labels of each card too."
+    ]
+  },
+  {
     "id": "boards-new-look",
     "day": null,
     "kind": "improved",

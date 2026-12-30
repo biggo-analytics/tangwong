@@ -41,6 +41,9 @@ type SearchKeys = {
   label?: number[];
   board?: number[];
   list?: number[];
+  /** By a part of the name: the ids are known only for the boards that are open here. */
+  listName?: string[];
+  labelName?: string[];
   has?: ('due' | 'desc' | 'att' | 'check' | 'who' | 'label' | 'comment' | 'cover')[];
   is?: ('done' | 'open' | 'overdue' | 'archived' | 'tpl')[];
 };
@@ -115,7 +118,7 @@ export class TaskStore {
   /** Boards I have open, by id. */
   readonly open = signal<Record<number, TkBoardState>>({});
   readonly detail = signal<TkDetail | null>(null);
-  readonly found = signal<{ q: string; hits: TkCard[] } | null>(null);
+  readonly found = signal<{ q: string; hits: TkCard[]; lists: TkList[]; labels: TkLabel[] } | null>(null);
   readonly notices = signal<{ items: TkNotice[]; unread: number; off: TkNoticeKind[] }>({
     items: [],
     unread: 0,
@@ -345,7 +348,7 @@ export class TaskStore {
         this.patch(msg.board, (s) => ({ ...s, archived: { lists: msg.lists, cards: msg.cards } }));
         break;
       case 'tk.found':
-        this.found.value = { q: msg.q, hits: msg.hits };
+        this.found.value = { q: msg.q, hits: msg.hits, lists: msg.lists ?? [], labels: msg.labels ?? [] };
         break;
       case 'tk.notices':
         this.notices.value = { items: msg.items, unread: msg.unread, off: msg.off };

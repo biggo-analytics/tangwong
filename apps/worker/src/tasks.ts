@@ -3324,8 +3324,10 @@ export class TaskBoards {
       "c.board IN (SELECT id FROM tk_boards WHERE closed IS NULL AND (vis = 'house' OR id IN (SELECT board FROM tk_members WHERE uid = ?)))",
     );
     args.push(uid);
+    const part = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const named = (col: string, xs: readonly unknown[]) => xs.map(() => `${col} LIKE ? ESCAPE '\\'`).join(' OR ');
     if (m.q) {
-      const like = `%${m.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+      const like = part(m.q);
       where.push(
         `(c.title LIKE ? ESCAPE '\\' OR c.descr LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM tk_card_labels cl JOIN tk_labels l ON l.id = cl.label WHERE cl.card = c.id AND l.name LIKE ? ESCAPE '\\'))`,
       );
@@ -3349,6 +3351,16 @@ export class TaskBoards {
       if (k.list?.length) {
         wrap(`c.list IN (${marks(k.list)})`);
         args.push(...k.list);
+      }
+      if (k.listName?.length) {
+        wrap(`c.list IN (SELECT id FROM tk_lists WHERE ${named('name', k.listName)})`);
+        args.push(...k.listName.map(part));
+      }
+      if (k.labelName?.length) {
+        wrap(
+          `EXISTS (SELECT 1 FROM tk_card_labels x JOIN tk_labels l ON l.id = x.label WHERE x.card = c.id AND (${named('l.name', k.labelName)}))`,
+        );
+        args.push(...k.labelName.map(part));
       }
       // each `has` and `is` value is its own condition: a card must have all of them (or, negated, none of them)
       for (const h of k.has ?? [])
@@ -3408,6 +3420,18 @@ export class TaskBoards {
       .map((r) => r.id);
     const rank = new Map(ids.map((id, i) => [id, i]));
     const hits = this.faces(ids).sort((x, y) => rank.get(x.id)! - rank.get(y.id)!);
-    this.h.send(ws, { v: 1, t: 'tk.found', q: m.q ?? '', hits });
+    // what the page needs to name them: most of these boards are not open there
+    const inLists = [...new Set(hits.map((h) => h.list))];
+    const lists = this.sql
+      .exec<ListRow>(`SELECT * FROM tk_lists WHERE id IN (${marks(inLists)})`, ...inLists)
+      .toArray()
+      .map((r) => this.listRow(r));
+    const labels = this.sql
+      .exec<TkLabel>(
+        `SELECT id, board, name, color FROM tk_labels WHERE id IN (SELECT label FROM tk_card_labels WHERE card IN (${marks(ids)}))`,
+        ...ids,
+      )
+      .toArray();
+    this.h.send(ws, { v: 1, t: 'tk.found', q: m.q ?? '', hits, lists, labels });
   }
 }

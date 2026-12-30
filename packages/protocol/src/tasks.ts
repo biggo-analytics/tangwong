@@ -204,6 +204,9 @@ const searchKeys = {
   label: v.optional(v.pipe(v.array(id), v.maxLength(20))),
   board: v.optional(v.pipe(v.array(id), v.maxLength(20))),
   list: v.optional(v.pipe(v.array(id), v.maxLength(20))),
+  /** Columns and labels by a part of their name, on every board: a page knows the ids only of the boards it has open. */
+  listName: v.optional(v.pipe(v.array(text(TK_NAME_MAX)), v.maxLength(5))),
+  labelName: v.optional(v.pipe(v.array(text(TK_NAME_MAX)), v.maxLength(5))),
   has: v.optional(
     v.pipe(v.array(v.picklist(['due', 'desc', 'att', 'check', 'who', 'label', 'comment', 'cover'])), v.maxLength(8)),
   ),
@@ -850,7 +853,8 @@ export type TaskServerMsg =
       watching: boolean;
     }
   | { v: 1; t: 'tk.archived'; board: number; lists: TkList[]; cards: TkCard[] }
-  | { v: 1; t: 'tk.found'; q: string; hits: TkCard[] }
+  /** `lists` and `labels`: the columns the hits are in and the labels on them, for the boards that are not open. */
+  | { v: 1; t: 'tk.found'; q: string; hits: TkCard[]; lists?: TkList[]; labels?: TkLabel[] }
   | {
       v: 1;
       t: 'tk.myitems';

@@ -813,13 +813,23 @@ export const shown = (b: Board, k: Card, f: Filter) =>
   visible(k, f, f.sprint ? sprintNow(b)?.id : undefined) && (f.who.length !== 1 || f.who[0] !== ME || isMine(k));
 
 export type Hit = { bb: Board; c: Card };
-/** The cards the server found for the last search, with the board each belongs to. */
+/**
+ * The cards the server found for the last search, with the board each belongs to. Of a board that is not open here,
+ * only the columns and labels that came with the answer are known.
+ */
 export function hits(): Hit[] {
   const f = tk().found.value;
   if (!f) return [];
-  const bs = boards.value;
+  const bs = new Map(
+    boards.value.map((b) => {
+      if (b.loaded) return [b.id, b];
+      const mine = (x: { board: number }) => sid(x.board) === b.id;
+      const cols = f.lists.filter(mine).map((l) => mapList(l));
+      return [b.id, { ...b, cols, labels: f.labels.filter(mine).map(mapLabel) }];
+    }),
+  );
   return f.hits.flatMap((c) => {
-    const bb = bs.find((x) => x.id === sid(c.board));
+    const bb = bs.get(sid(c.board));
     return bb ? [{ bb, c: mapCard(c, tk().open.value[c.board]) }] : [];
   });
 }
