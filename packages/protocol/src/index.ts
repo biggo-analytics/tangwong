@@ -235,6 +235,8 @@ export interface StandupPreview {
     label: string;
     text: string;
     sources: { at: number; text: string; corrections?: string[] }[];
+    /** What others said just before, when the point takes its subject from there. */
+    asked?: { name: string; text: string }[];
   }[];
   /** General meeting windows only. Daily approval remains with the round starter. */
   canSend?: boolean;

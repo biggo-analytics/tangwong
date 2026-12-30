@@ -532,6 +532,7 @@ it.each([true, false])(
               },
               { at: Date.parse('2027-01-01T17:00:01Z'), text: 'เรียบร้อยแล้วครับ' },
             ],
+            asked: [{ name: 'คนถาม', text: 'ระบบ <i>ค้นหา</i> ทดสอบหรือยัง' }],
           },
         ],
         text: 'ทดสอบงานเสร็จแล้ว',
@@ -573,8 +574,11 @@ it.each([true, false])(
     expect(evidence.querySelector('summary')!.textContent).toContain('ตรวจคำพูดต้นฉบับ · 1 ข้อ');
     const point = evidence.querySelector('details')!;
     expect(point.querySelector('summary')!.textContent).toContain('คนแรก · ทำแล้ว · ทดสอบงานเสร็จแล้ว');
+    expect(point.querySelector('small')!.textContent).toBe('คนถาม พูดก่อนหน้า');
+    expect(point.textContent).toContain('ระบบ <i>ค้นหา</i> ทดสอบหรือยัง');
+    expect(point.querySelector('i')).toBeNull();
     expect([...point.querySelectorAll('time')].map((time) => time.textContent)).toEqual(['23:59:59 น.', '00:00:01 น.']);
-    expect(point.querySelector('p')!.textContent).toBe('ทดสอบ เอพีไอ <b>ชื่อระบบ</b>');
+    expect(point.querySelectorAll('p')[1]!.textContent).toBe('ทดสอบ เอพีไอ <b>ชื่อระบบ</b>');
     expect(point.querySelector('p b')).toBeNull();
     expect(point.textContent).toContain('คำที่ปรับก่อนสรุป · เอพีไอ → API');
     expect(evidence.textContent).not.toContain('แก้ไขข้อความแล้ว');

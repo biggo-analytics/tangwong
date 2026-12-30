@@ -535,6 +535,37 @@ it('never replays a local hard-cut tail on unmute or as a standalone clip on sto
   expect(r.done).toHaveBeenCalledOnce();
 });
 
+/** Syllables too soft to be sent, with the room between them. */
+const softly = (r: ReturnType<typeof tap>, seconds: number, room = 0.0004) => {
+  for (let i = 0; i < seconds * 2; i++) {
+    r.frames(1, 0.0025);
+    r.frames(1, 0.0014);
+    r.frames(1, 0.003);
+    r.frames(2, room);
+  }
+};
+
+it('does not tell somebody who only listens to come closer', async () => {
+  const r = tap();
+  await tick();
+  // a quiet room, then a fan that starts, with a cough and a chair in between
+  for (const room of [0.0004, 0.0018, 0.0009]) {
+    r.frames(100, room);
+    r.frames(4, 0.0032);
+    r.frames(100, room);
+  }
+  // a whole turn at a normal strength, and then listening again
+  r.frames(40, 0.05);
+  r.frames(100, 0.0004);
+  expect(r.health).not.toHaveBeenCalled();
+  // the hint comes while somebody speaks too softly, and goes away when they stop
+  softly(r, 5);
+  expect(r.health.mock.calls).toEqual([['low']]);
+  r.frames(60, 0.0004);
+  expect(r.health.mock.calls).toEqual([['low'], ['ok']]);
+  r.discard();
+});
+
 it('reports sustained microphone problems locally without logging or reacting to a muted input', async () => {
   const log = vi.spyOn(console, 'info').mockImplementation(() => {});
   try {
@@ -546,14 +577,14 @@ it('reports sustained microphone problems locally without logging or reacting to
     r.frames(29, 0);
     expect(r.health).not.toHaveBeenCalled();
     r.frames(60, 0);
-    r.frames(50, 0.002);
+    softly(r, 5);
     r.frames(2, 1);
-    expect(r.health.mock.calls).toEqual([['no-signal'], ['low']]);
+    expect(r.health.mock.calls).toEqual([['no-signal'], ['ok'], ['low']]);
     r.frames(3, 0.1);
     r.frames(5, 1);
     r.track.muted = true;
     r.frames(3, 1);
-    expect(r.health.mock.calls).toEqual([['no-signal'], ['low'], ['ok'], ['clipping'], ['ok']]);
+    expect(r.health.mock.calls).toEqual([['no-signal'], ['ok'], ['low'], ['ok'], ['clipping'], ['ok']]);
     r.discard();
     expect(r.submit).not.toHaveBeenCalled();
     expect(log).not.toHaveBeenCalled();

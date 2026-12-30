@@ -84,7 +84,7 @@ const DraftEvidence = memo(function DraftEvidence({
       </summary>
       <small>เวลาไทย · เฉพาะผู้ขอร่าง ไม่แนบเมื่อคัดลอกหรือส่งไป Slack</small>
       <div class="su-sources">
-        {evidence.map(({ name, label, text, sources }, i) => (
+        {evidence.map(({ name, label, text, sources, asked }, i) => (
           <details key={i}>
             <summary>
               <b>
@@ -92,6 +92,12 @@ const DraftEvidence = memo(function DraftEvidence({
               </b>{' '}
               · {text}
             </summary>
+            {asked?.map((q, j) => (
+              <div key={`q${j}`}>
+                <small>{q.name} พูดก่อนหน้า</small>
+                <p>{q.text}</p>
+              </div>
+            ))}
             {sources.map(({ at, text: original, corrections }, j) => (
               <div key={j}>
                 <time dateTime={new Date(at).toISOString()}>{bangkokISO(at).slice(11, 19)} น.</time>

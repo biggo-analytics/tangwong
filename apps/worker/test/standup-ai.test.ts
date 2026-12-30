@@ -185,14 +185,17 @@ it('packs adjacent fragments by speaker, then reads every batch within request l
       ...Array.from({ length: 300 }, (_, i) => clip(i + 2, `งาน${'ท'.repeat(length)}${i}`)),
     ];
     const sent: { text: string; speaker: number }[] = [];
+    const asked = new Set<string>();
     const result = await assistDraft(
       {
         fetch: async (_url, init) => {
           const batch = JSON.parse(String(init?.body)).clips;
-          const first = !sent.length;
+          const first = !sent.length || JSON.stringify(batch[0]) === JSON.stringify(sent[0]);
           expect(batch.length).toBeLessThanOrEqual(96);
           expect(batch.reduce((n: number, x: { text: string }) => n + x.text.length, 0)).toBeLessThanOrEqual(12000);
-          sent.push(...batch);
+          // a thin answer is asked for once more, with the same passages
+          if (!asked.has(String(init?.body))) sent.push(...batch);
+          asked.add(String(init?.body));
           return Response.json({
             partial: false,
             recap: first ? [{ clips: [1], kind: 'work', text: 'ตรวจเอกสาร' }] : [],
