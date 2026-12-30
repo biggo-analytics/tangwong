@@ -211,6 +211,37 @@ function sameSense(text: string, part: string, source = part) {
   if (uncertain.test(part) && !uncertain.test(text) && !reported.test(text) && !asks) return false;
   return denied.test(text) === denied.test(part) || (asks && denied.test(text) && denied.test(source));
 }
+/** Words that say nothing by themselves about what is done or not done. */
+const helper =
+  /^(?:ได้|ให้|ไม่|ยัง|แล้ว|ต้อง|เป็น|ว่า|ที่|และ|หรือ|กับ|ของ|ไว้|อยู่|เลย|ด้วย|กัน|ก่อน|หลัง|อีก|นะ|ครับ|ค่ะ|คะ|แต่|เพราะ|จาก|โดย|เพื่อ|เมื่อ|ถ้า|น่า|เคย|ควร|อยาก|ผม|ฉัน|เขา|เรา|พี่|น้อง|คุณ|วันนี้|พรุ่งนี้|ตอนนี้|เรื่อง|งาน|เสร็จ|เรียบร้อย|สำเร็จ|ปัญหา)$/u;
+const deniedBefore = /(?:(?<!หรือ)ไม่|มิได้|อย่า(?!ง)|ห้าม|งด|เลิก)(?:ได้|เคย|ค่อย|ต้อง|อยาก|ควร|สามารถ|จำเป็น|น่า|จะ|มี|ช่วย|\s)*$/;
+const planBefore = /(?:เดี๋ยว|จะ|ช่วย|ฝาก|รบกวน|พรุ่งนี้|งั้น|(?<!ไม่)ต้อง|ขอ(?!ง|บ))\S{0,24}$/;
+const doneAfter = /^(?:(?!จะ|เดี๋ยว|ยัง|เหลือ|แต่|[\n]).){0,60}?(?:แล้ว(?!ก็|กัน|ค่อย|จะ)|เสร็จ|เรียบร้อย|สำเร็จ)/;
+/** Where `word` stands in `text`. */
+function* places(text: string, word: string) {
+  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + word.length)) yield at;
+}
+/** "เด้ง" where only "ไม่เด้ง" was said, or "คอนเฟิร์มแล้ว" where only "เดี๋ยวคอนเฟิร์ม" was. */
+function contradicts(text: string, source: string) {
+  const own = text.toLowerCase();
+  const said = source.toLowerCase();
+  const is = (all: string, at: number) => deniedBefore.test(all.slice(Math.max(0, at - 28), at));
+  let left = 3;
+  for (const { segment: word, isWordLike } of words.segment(own)) {
+    if (!isWordLike || word.length < 3 || helper.test(word) || /^\d/.test(word)) continue;
+    const heard = [...places(said, word)];
+    if (!heard.length) continue;
+    const here = [...places(own, word)];
+    if (!here.some((at) => heard.some((then) => is(own, at) === is(said, then)))) return true;
+    // the first words that were said at all carry the claim: "จองช่างติดป้ายแล้ว" is about the booking
+    if (left-- <= 0) continue;
+    const done = (all: string, at: number) => doneAfter.test(all.slice(at + word.length));
+    const plan = (all: string, at: number) => planBefore.test(all.slice(Math.max(0, at - 30), at));
+    if (here.every((at) => done(own, at) && !plan(own, at)) && heard.every((at) => plan(said, at) && !done(said, at)))
+      return true;
+  }
+  return false;
+}
 const finishing = /เสร็จ|เรียบร้อย|สำเร็จ|ทัน/;
 /** Claims that are not in the words: finished work, a deadline for it, or somebody else having said it. */
 function overstated(text: string, source: string) {
@@ -246,7 +277,7 @@ function supported(kind: Kind, text: string, source: string, asked = ''): Kind |
   const names = text.toLowerCase().match(/[a-z]+(?: +[a-z]+)+/g);
   if (names?.some((term) => term.split(/ +/).every((word) => original.includes(word)) && !original.includes(term)))
     return;
-  if (overstated(text, source)) return;
+  if (overstated(text, source) || (!reported.test(text) && contradicts(text, source))) return;
   const keys = anchors(text);
   const matches = (part: string) => keys.some((key) => part.toLowerCase().includes(key));
   const parts = clauses(source);

@@ -77,6 +77,38 @@ it('never makes a promise, a plan or a condition into finished work', async () =
   ]);
 });
 
+it('never turns a meaning around', async () => {
+  for (const [source, text] of [
+    ['ระบบแจ้งเตือนบนไอโฟนไม่เด้งครับ', 'ระบบแจ้งเตือนบนไอโฟนเด้ง'],
+    ['เดี๋ยวผมร่างอีเมลให้ลูกค้าครับ', 'ไม่ต้องร่างอีเมลให้ลูกค้า'],
+    ['ราคานี้ไม่รวมค่าติดตั้งนะครับ', 'ราคารวมค่าติดตั้ง'],
+    ['ผมว่าที่จอดรถยังไม่จำเป็นครับ', 'เห็นว่าที่จอดรถจำเป็น'],
+  ] as const)
+    for (const kind of ['work', 'pending', 'next', 'important'] as const)
+      expect(await one(source, kind, text), `${kind} ${source}`).toEqual([]);
+  // said both ways, or asked one way and answered the other
+  expect(await one('ถ้วยรางวัลยังไม่ได้สั่งครับ ผมจะสั่งวันนี้', 'pending', 'ยังไม่ได้สั่งถ้วยรางวัล จะสั่งวันนี้')).toHaveLength(1);
+  expect(
+    await points(
+      [
+        ['พิม', 'เก็บเงินค่าเสื้อครบหรือยัง'],
+        ['ก้อง', 'ยังครับ เหลือห้องเดียว'],
+      ],
+      [{ clips: [2], kind: 'pending', text: 'เก็บเงินค่าเสื้อยังไม่ครบ เหลือห้องเดียว' }],
+    ),
+  ).toEqual(['pending: เก็บเงินค่าเสื้อยังไม่ครบ เหลือห้องเดียว']);
+});
+
+it('does not lend the "แล้ว" of one task to a promise in the same breath', async () => {
+  const lines: Line[] = [
+    ['ก้อง', 'ผมติดต่อร้านป้ายไว้แล้วครับ'],
+    ['ก้อง', 'เดี๋ยวผมคอนเฟิร์มร้านวันนี้'],
+  ];
+  for (const kind of ['done', 'work'])
+    expect(await points(lines, [{ clips: [1, 2], kind, text: 'คอนเฟิร์มร้านป้ายวันนี้แล้ว' }]), kind).toEqual([]);
+  expect(await points(lines, [{ clips: [1, 2], kind: 'work', text: 'ติดต่อร้านป้ายแล้ว จะคอนเฟิร์มวันนี้' }])).toHaveLength(1);
+});
+
 it('keeps finished work with what follows from it, as progress', async () => {
   expect(await one('จองรถแล้วครับ เขาจะมารับวันพุธ', 'done', 'จองรถแล้ว จะมารับวันพุธ')).toEqual(['work: จองรถแล้ว จะมารับวันพุธ']);
   expect(await one('เขาจะมารับวันพุธครับ', 'done', 'จองรถแล้ว จะมารับวันพุธ')).toEqual([]);
