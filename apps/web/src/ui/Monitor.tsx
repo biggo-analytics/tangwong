@@ -225,8 +225,8 @@ function System({
   const share = data.musicLimit ? data.musicUnits / data.musicLimit : 0;
   const music: Level = share >= 0.95 ? 'bad' : share >= 0.8 ? 'warn' : 'ok';
   const pending = data.queue.reduce((n, r) => n + r.count, 0);
-  const row = (label: string, value: ComponentChildren, key = label) => (
-    <div class="mon-metric" key={key}>
+  const row = (label: ComponentChildren, value: ComponentChildren, key?: string) => (
+    <div class="mon-metric" key={key ?? String(label)}>
       <span>{label}</span>
       <b>{value}</b>
     </div>
@@ -271,9 +271,18 @@ function System({
           </div>
           {Object.entries(categories).map(([k, label]) => {
             const r = data.queue.find((q) => q.category === k);
-            return row(label, r ? `${num(r.count)} · เก่าสุด ${ago(r.oldest, now)}` : '0', k);
+            return row(
+              data.operator && r?.count ? <a href="#reports">{label}</a> : label,
+              r ? `${num(r.count)} · เก่าสุด ${ago(r.oldest, now)}` : '0',
+              k,
+            );
           })}
-          <p class="mon-note">แสดงเฉพาะจำนวน อ่านเนื้อหาได้ในเครื่องมือผู้ดูแล</p>
+          {!data.operator && <p class="mon-note">แสดงเฉพาะจำนวน ผู้ดูแลระบบเท่านั้นที่อ่านเนื้อหาได้</p>}
+          {data.operator && pending > 0 && (
+            <p class="mon-note">
+              <a href="#reports">อ่านและปิดเรื่องที่ส่วนรายงานจากผู้ใช้</a>
+            </p>
+          )}
         </div>
       </div>
       <Cloud data={cloud} />
