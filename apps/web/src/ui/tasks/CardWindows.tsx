@@ -19,11 +19,11 @@ import {
   tk,
   uploaded,
 } from './data';
-import { Dropdown, Menu, MenuItem, SwitchRow, say, ui } from './parts';
+import { Dropdown, Menu, MenuItem, SwitchRow, say, ui, useAside } from './parts';
 
 const n = (id: string) => Number(id);
 
-/* The small windows a card opens: copy, move, cover, and the file list's pieces. */
+/* The small windows a card opens: copy, move, show in one more place, cover, and the file list's pieces. */
 
 const FILE_ACCEPT = `image/*,${TK_VIDEO_TYPES.join(',')},application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip`;
 export const sizeText = (b: number) =>
@@ -76,18 +76,15 @@ const Foot = (p: { go: () => void; label: string; disabled?: boolean }) => (
   </div>
 );
 
-/** Boards I can put a card on, and the columns of the one chosen (it is opened when it is not yet). */
-function useTarget(from: Board, startCol: string) {
-  const [bid, setBid] = useState(from.id);
+/** Boards I can put a card on, and the columns of the one chosen. With `away` it starts at another board. */
+function useTarget(from: Board, startCol: string, away = false) {
+  const all = boards.value.filter((x) => canEdit(x) || (x.id === from.id && !away));
+  const [bid, setBid] = useState((away && all.find((x) => x.id !== from.id)?.id) || from.id);
   const [cid, setCid] = useState(startCol);
   const b = findBoard(bid) ?? from;
-  useEffect(() => {
-    if (!b.loaded) tk().openBoard(n(b.id));
-  }, [b.id, b.loaded]);
+  useAside(b.id);
   const cur = b.cols.some((c) => c.id === cid) ? cid : b.id === from.id ? startCol : (b.cols[0]?.id ?? '');
-  const boardOptions = boards.value
-    .filter((x) => x.role !== null || x.id === from.id)
-    .map((x) => ({ v: x.id, t: x.name }));
+  const boardOptions = all.map((x) => ({ v: x.id, t: x.name }));
   return {
     b,
     cur,
@@ -185,6 +182,75 @@ export function CopyWindow({ b: from, k }: { b: Board; k: Card }) {
         </fieldset>
       </div>
       <Foot go={go} label="คัดลอก" disabled={!t.cur} />
+    </Modal>
+  );
+}
+
+/** Show the card in one more place, on this board or another one. */
+export function MirrorWindow({ b: from, k }: { b: Board; k: Card }) {
+  const t = useTarget(from, k.col, true);
+  const [at, setAt] = useState('end');
+  const ready = t.boardOptions.length > 0 && !!t.cur;
+  const go = () => {
+    if (!ready) return;
+    tk().mirrorCard(n(k.id), n(t.cur), at === 'top');
+    close();
+    const to = t.b;
+    say(
+      `“${k.title}” แสดงในคอลัมน์ ${to.cols.find((c) => c.id === t.cur)?.name ?? ''}${t.same ? '' : ` ของบอร์ด “${to.name}”`} แล้ว`,
+      t.same || ui.board.value === to.id
+        ? undefined
+        : {
+            label: 'ไปดู',
+            run: () => {
+              ui.open.value = null;
+              ui.board.value = to.id;
+            },
+          },
+    );
+  };
+  return (
+    <Modal open onClose={close} icon="mirror" title="ทำการ์ดเงา" size="sm">
+      <div class="tk-win">
+        <p class="tk-hint">
+          การ์ดใบเดียวกัน แสดงได้มากกว่าหนึ่งที่ แก้จากที่ไหนก็เปลี่ยนพร้อมกันทุกที่ คนที่ไม่มีสิทธิ์ดูบอร์ด “{from.name}” จะเห็นแค่ว่ามีการ์ดล็อกอยู่
+        </p>
+        {t.boardOptions.length > 0 ? (
+          <>
+            <div class="tk-field">
+              บอร์ด
+              <Dropdown
+                label="บอร์ดที่จะแสดง"
+                value={t.b.id}
+                options={t.boardOptions}
+                onPick={t.pickBoard}
+                icon={<Icon name="folder" />}
+              />
+            </div>
+            <div class="tk-two">
+              <div class="tk-field">
+                คอลัมน์
+                <Dropdown label="คอลัมน์ที่จะแสดง" value={t.cur} options={t.colOptions} onPick={t.pickCol} />
+              </div>
+              <div class="tk-field">
+                ตำแหน่ง
+                <Dropdown
+                  label="ตำแหน่งในคอลัมน์"
+                  value={at}
+                  options={[
+                    { v: 'end', t: 'ล่างสุด' },
+                    { v: 'top', t: 'บนสุด' },
+                  ]}
+                  onPick={setAt}
+                />
+              </div>
+            </div>
+          </>
+        ) : (
+          <p class="tk-empty">ยังไม่มีบอร์ดที่คุณแก้ได้</p>
+        )}
+      </div>
+      <Foot go={go} label="แสดงการ์ด" disabled={!ready} />
     </Modal>
   );
 }

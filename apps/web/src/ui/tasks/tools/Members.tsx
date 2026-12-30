@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { Icon } from '../../common';
-import { type Board, isAdmin, isMember, ME, nameOf, people, tk, useRev } from '../data';
+import { type Board, isAdmin, isMember, ME, nameOf, ownCards, people, tk, useRev } from '../data';
 import { Av, Menu, MenuItem } from '../parts';
 import { Ask, Empty, Find, manages, n, Part, Tool } from './kit';
 
@@ -24,7 +24,7 @@ export function Members({ b }: { b: Board }) {
     .filter((u) => !isMember(b, u) && found(u))
     .sort((x, y) => nameOf(x).localeCompare(nameOf(y), 'th'));
   const lone = b.members.filter((m) => m.role === 'admin').length < 2;
-  const cards = (uid: string) => b.cards.filter((c) => c.who.includes(uid) && !c.done).length;
+  const cards = (uid: string) => ownCards(b).filter((c) => c.who.includes(uid) && !c.done).length;
   const row = (uid: string) => {
     const boss = isAdmin(b, uid);
     const busy = cards(uid);

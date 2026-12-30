@@ -2,7 +2,7 @@ import { TK_ATT_MAX, type TkFile } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon, useDialog } from '../common';
 import '../../styles/task-card.css';
-import { AttachList, CopyWindow, CoverWindow, MoveWindow } from './CardWindows';
+import { AttachList, CopyWindow, CoverWindow, MirrorWindow, MoveWindow } from './CardWindows';
 import { Checklists } from './Checks';
 import {
   type Board,
@@ -13,6 +13,7 @@ import {
   coverUrl,
   fileInfo,
   fileUrl,
+  findBoard,
   fromWire,
   groupLog,
   logText,
@@ -307,7 +308,7 @@ function Tools({ b, k }: { b: Board; k: Card }) {
   );
 }
 
-function CardMenu({ b, k, close }: { b: Board; k: Card; close: () => void }) {
+function CardMenu({ b, k, via, close }: { b: Board; k: Card; via: Card | undefined; close: () => void }) {
   const edit = canEdit(b);
   return (
     <Menu label={<Icon name="more" />} title="เมนูการ์ด" class="tk-ib" right>
@@ -329,6 +330,13 @@ function CardMenu({ b, k, close }: { b: Board; k: Card; close: () => void }) {
               ติดตามการ์ดนี้
             </MenuItem>
             {row('link', 'แชร์ลิงก์', () => copyLink(b, k))}
+            {!k.tpl && row('mirror', 'ทำการ์ดเงาในอีกที่', () => (ui.pick.value = 'mirror'))}
+            {via &&
+              canEdit(findBoard(ui.board.value) ?? b) &&
+              row('close', 'เอาการ์ดเงาออกจากบอร์ดนี้', () => {
+                archive(via);
+                close();
+              })}
             {edit && (
               <>
                 {row('copy', 'คัดลอก', () => (ui.pick.value = 'copy'))}
@@ -348,7 +356,7 @@ function CardMenu({ b, k, close }: { b: Board; k: Card; close: () => void }) {
                         close();
                       }}
                     >
-                      เก็บเข้าคลัง
+                      {via ? 'เก็บการ์ดต้นทางเข้าคลัง' : 'เก็บเข้าคลัง'}
                     </MenuItem>
                   </>
                 )}
@@ -361,8 +369,11 @@ function CardMenu({ b, k, close }: { b: Board; k: Card; close: () => void }) {
   );
 }
 
-/** The open card: its place and name, its fields, what it says, its files and checklists, and its talk on the right. */
-export function TaskCard({ b, k }: { b: Board; k: Card }) {
+/**
+ * The open card: its place and name, its fields, what it says, its files and checklists, and its talk on the right.
+ * `via` is the mirror it was opened from; the board is the one that the card itself is on.
+ */
+export function TaskCard({ b, k, via }: { b: Board; k: Card; via?: Card | undefined }) {
   const pk = ui.pick.value;
   const edit = canEdit(b);
   const close = () => {
@@ -439,11 +450,29 @@ export function TaskCard({ b, k }: { b: Board; k: Card }) {
               )}
             </div>
           </div>
-          <CardMenu b={b} k={k} close={close} />
+          <CardMenu b={b} k={k} via={via} close={close} />
           <button type="button" class="tk-ib" aria-label="ปิดการ์ด" onClick={close}>
             <Icon name="close" />
           </button>
         </header>
+        {b.id !== ui.board.value && (
+          <p class="tk-via">
+            <Icon name="mirror" />
+            <span>
+              การ์ดนี้อยู่ที่บอร์ด <b>{b.name}</b> แก้ที่นี่แล้วที่นั่นเปลี่ยนด้วย
+            </span>
+            <button
+              type="button"
+              class="tk-lnk"
+              onClick={() => {
+                close();
+                ui.board.value = b.id;
+              }}
+            >
+              ไปที่บอร์ด
+            </button>
+          </p>
+        )}
         <div class="tk-ccols">
           <div class="tk-card-l">
             {cover && (
@@ -494,6 +523,7 @@ export function TaskCard({ b, k }: { b: Board; k: Card }) {
         {pk === 'cover' && <CoverWindow b={b} k={k} />}
         {pk === 'move' && <MoveWindow b={b} k={k} />}
         {pk === 'copy' && <CopyWindow b={b} k={k} />}
+        {pk === 'mirror' && <MirrorWindow b={b} k={k} />}
       </div>
     </div>
   );

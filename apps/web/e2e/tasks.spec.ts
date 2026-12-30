@@ -159,7 +159,8 @@ test('lists sort and copy, my checklist items, a card moves to another board, an
   // search with operators across boards (the server does it): the moved card is in the second board's list
   await a.getByRole('button', { name: '‹ บอร์ดทั้งหมด' }).click();
   await a.getByLabel('ค้นทุกการ์ดทุกบอร์ด').fill('board:สอง list:กำลัง');
-  await expect(a.locator('.tk-gres .tk-gitem', { hasText: 'กุ้ง' })).toBeVisible();
+  // that board is closed here: the answer brings the name of the column along
+  await expect(a.locator('.tk-gres .tk-gitem', { hasText: 'กุ้ง' })).toContainText('บอร์ดสอง · กำลังทำ');
   await a.getByLabel('ค้นทุกการ์ดทุกบอร์ด').fill('board:หนึ่ง is:done');
   await expect(a.locator('.tk-gres')).toContainText('ไม่พบการ์ด');
   expect(errors).toEqual([]);

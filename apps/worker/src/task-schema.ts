@@ -128,3 +128,10 @@ export function taskMoreSchema(sql: SqlStorage) {
   sql.exec('UPDATE tk_cards SET done_at = active WHERE done = 1 AND done_at IS NULL');
   sql.exec('CREATE INDEX IF NOT EXISTS tk_cards_sprint ON tk_cards(sprint) WHERE sprint IS NOT NULL');
 }
+
+/** Mirror cards (ADR 0052): a card that shows another one names it here. Running it twice changes nothing. */
+export function taskMirrorSchema(sql: SqlStorage) {
+  if (!sql.exec("SELECT 1 FROM pragma_table_info('tk_cards') WHERE name = 'mirror'").toArray().length)
+    sql.exec('ALTER TABLE tk_cards ADD COLUMN mirror INTEGER');
+  sql.exec('CREATE INDEX IF NOT EXISTS tk_cards_mirror ON tk_cards(mirror) WHERE mirror IS NOT NULL');
+}

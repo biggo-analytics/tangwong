@@ -49,6 +49,7 @@
 - **บอร์ดงาน (แบบ Trello) ในบ้าน** [ไทย](adr/0038-task-boards.md) · [English](adr/0038-task-boards.en.md)
 - **บอร์ดแบบ Agile: Sprint โปรเจกต์ และคำสั่งอัตโนมัติ** [ไทย](adr/0050-agile-boards.md) · [English](adr/0050-agile-boards.en.md)
 - **จากประชุมถึงการ์ดงาน (From a meeting to task cards)** [ไทย](adr/0051-meeting-to-boards.md) · [English](adr/0051-meeting-to-boards.en.md)
+- **การ์ดเงา การ์ดใบเดียวที่แสดงได้หลายที่ (Mirror cards)** [ไทย](adr/0052-mirror-cards.md) · [English](adr/0052-mirror-cards.en.md)
 - **โมดูลผังบ้านและเสียงบนเว็บ** [ไทย](adr/0039-browser-wasm.md) · [English](adr/0039-browser-wasm.en.md)
 - **ไฟล์แนบของบอร์ดงาน** [ไทย](adr/0041-task-attachments.md) · [English](adr/0041-task-attachments.en.md)
 - **Tech stack**: [ไทย](design/tech-stack.md) · [English](design/tech-stack.en.md) เครื่องมือและไลบรารีที่ใช้ พร้อมเหตุผล
