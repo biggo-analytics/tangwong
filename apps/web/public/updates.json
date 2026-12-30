@@ -1,5 +1,18 @@
 [
   {
+    "id": "mute-join-notices",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ปิดแจ้งเตือนคนเข้าบ้านได้",
+      "ถ้าไม่อยากรู้ว่าใครเข้ามา ปิด “แจ้งเมื่อมีคนเข้าบ้าน” ได้ในตั้งค่าแจ้งเตือน รายการเดิมในกระดิ่งจะหายไปด้วย"
+    ],
+    "en": [
+      "You can turn off notices about people coming in",
+      "If you do not need to know who came in, switch it off in the bell settings. The ones already in the bell go too."
+    ]
+  },
+  {
     "id": "meeting-summary-facts",
     "day": null,
     "kind": "fixed",
@@ -23,19 +36,6 @@
     "en": [
       "Listening quietly no longer counts as a quiet voice",
       "In a meeting, the transcription badge said “เสียงเบา ลองเข้าใกล้ไมค์” (too quiet, come closer) whenever you were silent for 3 seconds. Now it appears only while you speak too softly to be transcribed."
-    ]
-  },
-  {
-    "id": "mute-join-notices",
-    "day": null,
-    "kind": "new",
-    "th": [
-      "ปิดแจ้งเตือนคนเข้าบ้านได้",
-      "ถ้าไม่อยากรู้ว่าใครเข้ามา ปิด “แจ้งเมื่อมีคนเข้าบ้าน” ได้ในตั้งค่าแจ้งเตือน รายการเดิมในกระดิ่งจะหายไปด้วย"
-    ],
-    "en": [
-      "You can turn off notices about people coming in",
-      "If you do not need to know who came in, switch it off in the bell settings. The ones already in the bell go too."
     ]
   },
   {
