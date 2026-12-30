@@ -23,6 +23,7 @@ import {
   TASK_FILECOPY_SCHEMA,
   TASK_MEET_NAMES_SCHEMA,
   TASK_SCHEMA,
+  taskMirrorSchema,
   taskMoreSchema,
 } from './task-schema';
 import { TEAM_SCHEMA } from './team-store';
@@ -550,6 +551,8 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
    CREATE INDEX chat_fid ON chat(fid) WHERE fid IS NOT NULL;`,
   // meeting rooms linked to a task board, and the plans made from what was said there (ADR 0051)
   MEET_PLAN_SCHEMA,
+  // cards that show a card of another list or board (ADR 0052)
+  taskMirrorSchema,
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);

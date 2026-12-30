@@ -39,6 +39,8 @@ export const TK_MAX_RULES = 40;
 export const TK_MAX_ACTS = 8;
 /** Per card. */
 export const TK_MAX_LINKS = 20;
+/** Every change to a card goes to each place that shows it, so there is an end to them. */
+export const TK_MAX_MIRRORS = 20;
 export const TK_URL_MAX = 2000;
 /** A board's or project's own description, and a sprint's goal. */
 export const TK_ABOUT_MAX = 2000;
@@ -469,6 +471,11 @@ export const TaskClientSchema = v.variant('t', [
       }),
     ),
   }),
+  /**
+   * Show the card in one more place (ADR 0052): a list of its own board or of another one. `move`, `archive`, `restore`
+   * and `del` with the id of that mirror are about the place alone; anything else is done to the card it shows.
+   */
+  v.object({ v: V, t: v.literal('tk.card.mirror'), id, list: id, after }),
   /** Rename an attachment (its extension stays). */
   v.object({ v: V, t: v.literal('tk.file.rename'), id: v.pipe(v.string(), v.regex(TK_ATT_ID)), name: fileName }),
   v.object({ v: V, t: v.literal('tk.card.archive'), id }),
@@ -664,6 +671,22 @@ export interface TkField {
   front: boolean;
   pos: string;
 }
+/**
+ * What makes a card a mirror (ADR 0052): its id and its place are its own, the rest of its face is the card it shows.
+ * Empty for somebody who may not see the board of that card; the rest of the face is empty then too.
+ */
+export interface TkMirror {
+  card?: number;
+  board?: number;
+  /** The names of that board and of the list the card is in there. */
+  on?: string;
+  in?: string;
+  /** Its labels and the fields it shows, which are the other board's (left out on the board that has them). */
+  labels?: TkLabel[];
+  fields?: TkField[];
+  /** The card is in the archive of its board. */
+  arch?: boolean;
+}
 /** A card as drawn on a board (its face): everything but the long parts. */
 export interface TkCard {
   id: number;
@@ -701,6 +724,7 @@ export interface TkCard {
   /** How many people voted for it, and how many links it has. */
   votes?: number;
   links?: number;
+  mirror?: TkMirror;
 }
 export interface TkItem {
   id: number;

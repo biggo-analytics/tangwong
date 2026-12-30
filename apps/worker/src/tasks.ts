@@ -45,6 +45,7 @@ import { dueAt, reminderMinutes, TK_KIT_INFO } from '@tangwong/protocol/task-log
 import { BANGKOK } from './bangkok';
 import { activity, dropWatches, linkMsg, listWatch, star, vote, watchedLists } from './task-extra';
 import { buildKit } from './task-kits';
+import { addMirror, mirrorFaces, mirrorsOf, placeMirror, putMirror, veiled } from './task-mirror';
 import {
   addCard,
   addComment,
@@ -191,6 +192,8 @@ export type CardRow = {
   pts: number | null;
   sprint: number | null;
   done_at: number | null;
+  /** The card this one only shows (ADR 0052): then it has a place of its own and no content. */
+  mirror: number | null;
 };
 
 /** Which parts of a card a copy takes (`tk.card.copy` with). */
@@ -215,7 +218,7 @@ export const parse = <T>(s: string, fallback: T): T => {
 const COUNTED = `SELECT b.id, b.name, b.color, b.vis, b.tpl, substr(b.descr, 1, 160) AS descr, b.closed, b.project, b.agile,
     (SELECT COUNT(*) FROM tk_members WHERE board = b.id) AS members, COALESCE(c.n, 0) AS cards, COALESCE(c.d, 0) AS done
   FROM tk_boards b LEFT JOIN (SELECT board, COUNT(*) AS n, SUM(done) AS d FROM tk_cards WHERE arch IS NULL AND tpl = 0
-    AND list NOT IN (SELECT id FROM tk_lists WHERE arch IS NOT NULL) GROUP BY board) c ON c.board = b.id`;
+    AND mirror IS NULL AND list NOT IN (SELECT id FROM tk_lists WHERE arch IS NOT NULL) GROUP BY board) c ON c.board = b.id`;
 type Counts = Omit<BoardRow, 'by'> & { members: number; cards: number; done: number };
 
 const boardFace = (b: Counts, role: TkRole | null, watch: boolean, starred: boolean): TkBoardSummary => ({
@@ -372,7 +375,7 @@ export class TaskBoards {
       const ids = cards.filter(
         (id) => this.sql.exec('SELECT 1 FROM tk_cards WHERE id = ? AND board = ?', id, board).toArray().length,
       );
-      for (const card of this.faces(ids)) this.tell(board, { v: 1, t: 'tk.card', card });
+      this.tellCards(ids);
       for (const id of ids) this.tellDetail(id);
     }
     this.refreshLists();
@@ -697,10 +700,16 @@ export class TaskBoards {
        UNION ALL SELECT 'votes', card, COUNT(*) FROM tk_votes WHERE card IN (${scope}) GROUP BY card
        UNION ALL SELECT 'links', card, COUNT(*) FROM tk_links WHERE card IN (${scope}) GROUP BY card`,
     );
-    return this.sql
+    const rows = this.sql
       .exec<CardRow>(`SELECT * FROM tk_cards WHERE id IN (${scope}) ORDER BY list, pos`, ...args)
-      .toArray()
+      .toArray();
+    const mirrors = rows.filter((r) => r.mirror);
+    const shown = mirrors.length ? mirrorFaces(this, mirrors) : undefined;
+    return rows
+      .filter((r) => !r.mirror || shown?.has(r.id))
       .map((r) => {
+        const mirror = shown?.get(r.id);
+        if (mirror) return mirror;
         const todo = items.get(r.id) ?? [];
         const next = todo.find((i) => !i.done);
         const values: Record<string, TkFieldValue> = {};
@@ -752,6 +761,25 @@ export class TaskBoards {
     return this.sql.exec<CardRow>('SELECT * FROM tk_cards WHERE id = ?', id).toArray()[0];
   }
 
+  /** The card an id is about: for a mirror the one it shows. */
+  cardOf(id: number): CardRow | undefined {
+    const c = this.cardRow(id);
+    return c?.mirror ? this.cardRow(c.mirror) : c;
+  }
+
+  labels(board: number): TkLabel[] {
+    return this.sql
+      .exec<TkLabel>('SELECT id, board, name, color FROM tk_labels WHERE board = ? ORDER BY id', board)
+      .toArray();
+  }
+
+  fields(board: number): TkField[] {
+    return this.sql
+      .exec<Parameters<TaskBoards['fieldRow']>[0]>('SELECT * FROM tk_fields WHERE board = ? ORDER BY pos', board)
+      .toArray()
+      .map((r) => this.fieldRow(r));
+  }
+
   fieldRow(r: {
     id: number;
     board: number;
@@ -773,7 +801,8 @@ export class TaskBoards {
   }
 
   snapshot(b: BoardRow, uid: string): SpaceServerMsg {
-    const cards = this.boardFaces(b.id);
+    const may = new Map<number, boolean>();
+    const cards = this.boardFaces(b.id).map((c) => this.asSeen(c, uid, may));
     const sprints = sprintsOf(this, b.id);
     const rules = rulesOf(this, b.id);
     const listWatch = watchedLists(this, b.id, uid);
@@ -785,21 +814,8 @@ export class TaskBoards {
       lists: this.lists(b.id).map((r) => this.listRow(r)),
       cards: cards.filter((c) => !c.tpl),
       templates: cards.filter((c) => c.tpl),
-      labels: this.sql
-        .exec<TkLabel>('SELECT id, board, name, color FROM tk_labels WHERE board = ? ORDER BY id', b.id)
-        .toArray(),
-      fields: this.sql
-        .exec<{
-          id: number;
-          board: number;
-          name: string;
-          type: TkField['type'];
-          opts: string;
-          front: number;
-          pos: string;
-        }>('SELECT * FROM tk_fields WHERE board = ? ORDER BY pos', b.id)
-        .toArray()
-        .map((r) => this.fieldRow(r)),
+      labels: this.labels(b.id),
+      fields: this.fields(b.id),
       watching: this.sql
         .exec<{ card: number }>(
           'SELECT w.card FROM tk_watch w JOIN tk_cards c ON c.id = w.card WHERE w.uid = ? AND c.board = ?',
@@ -814,7 +830,7 @@ export class TaskBoards {
     };
   }
 
-  detail(card: CardRow, uid: string): SpaceServerMsg {
+  detail(card: CardRow, uid: string, as = card.id): SpaceServerMsg {
     const checks = this.sql
       .exec<TkChecklist>('SELECT id, card, title, pos FROM tk_checks WHERE card = ? ORDER BY pos', card.id)
       .toArray();
@@ -887,7 +903,7 @@ export class TaskBoards {
     return {
       v: 1,
       t: 'tk.detail',
-      card: card.id,
+      card: as,
       desc: card.descr,
       checks,
       items,
@@ -931,16 +947,55 @@ export class TaskBoards {
   tell(board: number, msg: SpaceServerMsg) {
     const b = this.board(board);
     if (!b) return;
-    const text = new Map<string, boolean>();
+    const made = new Map<string, SpaceServerMsg | null>();
     for (const p of this.h.peers()) {
       if (!p.tkb.includes(board)) continue;
-      let ok = text.get(p.uid);
-      if (ok === undefined) {
-        ok = this.sees(b, p.uid);
-        text.set(p.uid, ok);
+      let mine = made.get(p.uid);
+      if (mine === undefined) {
+        mine = !this.sees(b, p.uid) ? null : msg.t === 'tk.card' ? { ...msg, card: this.asSeen(msg.card, p.uid) } : msg;
+        made.set(p.uid, mine);
       }
-      if (ok) this.h.send(p.ws, msg);
+      if (mine) this.h.send(p.ws, mine);
     }
+  }
+
+  /** A card as this person may see it: a mirror of a card on a board that is closed to them says nothing about it. */
+  private asSeen(card: TkCard, uid: string, may = new Map<number, boolean>()): TkCard {
+    const from = card.mirror?.board;
+    if (from === undefined || from === card.board) return card;
+    let ok = may.get(from);
+    if (ok === undefined) {
+      const b = this.board(from);
+      ok = !!b && this.sees(b, uid);
+      may.set(from, ok);
+    }
+    return ok ? card : veiled(card);
+  }
+
+  /** Cards as they are now, wherever they are shown; and the mirrors of cards that left their board for the archive. */
+  tellCards(ids: Iterable<number>, gone: Iterable<number> = []) {
+    const own = [...new Set(ids)];
+    const all = new Set([...own, ...mirrorsOf(this, [...own, ...gone]).map((m) => m.id)]);
+    for (const card of this.faces([...all])) this.tell(card.board, { v: 1, t: 'tk.card', card });
+  }
+
+  /** The name of a board or of something on it changed, or who may see it: what shows its cards elsewhere hears of it. */
+  tellMirrors(board: number) {
+    const ids = this.sql
+      .exec<{ id: number }>(
+        `SELECT m.id FROM tk_cards m JOIN tk_cards c ON c.id = m.mirror
+         WHERE m.mirror IS NOT NULL AND m.arch IS NULL AND c.board = ?`,
+        board,
+      )
+      .toArray();
+    for (const card of this.faces(ids.map((r) => r.id))) this.tell(card.board, { v: 1, t: 'tk.card', card });
+  }
+
+  /** Delete cards for good (`run`, one transaction), and take them off the other boards that show them. */
+  dropCards(ids: number[], run: () => void) {
+    const shown = mirrorsOf(this, ids);
+    this.h.tx(run);
+    for (const { id, board } of shown) this.tell(board, { v: 1, t: 'tk.gone', kind: 'card', id, board });
   }
 
   /** The open card's detail again, for every screen that shows it. */
@@ -1005,7 +1060,7 @@ export class TaskBoards {
         cards.add(r.id);
     }
     for (const id of o.gone) cards.delete(id);
-    for (const card of this.faces([...cards])) this.tell(card.board, { v: 1, t: 'tk.card', card });
+    this.tellCards(cards, o.gone);
     for (const id of o.cards) if (!o.gone.has(id)) this.tellDetail(id);
     for (const id of o.sprints) sendSprint(this, id);
     if (o.lists) this.refreshLists();
@@ -1420,13 +1475,14 @@ export class TaskBoards {
         });
       }
       case 'tk.card.open': {
-        const card = this.cardRow(m.id);
+        const card = this.cardOf(m.id);
         const b = card && this.board(card.board);
         if (!card || !b || !this.sees(b, uid)) return this.err(ws, 'tk_not_found');
         const mine = this.h.peers().find((p) => p.ws === ws);
         const open = mine?.tkb.includes(card.board) ? mine.tkb : [...(mine?.tkb ?? []), card.board].slice(-TK_MAX_OPEN);
         this.h.setOpen(ws, { tkb: open, tkc: card.id });
-        return this.h.send(ws, this.detail(card, uid));
+        // (a page from before there were mirrors opens one by its own id, and waits for an answer about that id)
+        return this.h.send(ws, this.detail(card, uid, m.id));
       }
       case 'tk.card.close': {
         const mine = this.h.peers().find((p) => p.ws === ws);
@@ -1482,7 +1538,7 @@ export class TaskBoards {
   }
 
   needCard(ws: WebSocket, uid: string, id: number, admin = false): { b: BoardRow; c: CardRow } | null {
-    const c = this.cardRow(id);
+    const c = this.cardOf(id);
     if (!c) {
       this.err(ws, 'tk_not_found');
       return null;
@@ -1601,7 +1657,8 @@ export class TaskBoards {
         const after = this.board(b.id)!;
         for (const p of this.h.peers()) if (p.tkb.includes(b.id) && !this.sees(after, p.uid)) this.dropOpen(p, b.id);
         this.refreshLists();
-        return this.resend(b.id);
+        this.resend(b.id);
+        return this.tellMirrors(b.id);
       }
       case 'tk.board.close': {
         const b = this.board(m.board);
@@ -1704,6 +1761,7 @@ export class TaskBoards {
         });
         this.tell(b.id, { v: 1, t: 'tk.members', board: b.id, members: this.members(b.id) });
         this.refreshLists();
+        if (!had) this.tellMirrors(b.id);
         return;
       }
       case 'tk.board.watch': {
@@ -1745,6 +1803,7 @@ export class TaskBoards {
       for (const p of open)
         if (b.vis === 'members') this.h.send(p.ws, { v: 1, t: 'tk.gone', kind: 'board', id: board });
       this.tellWithout(board, cards, rules);
+      this.tellMirrors(board);
     }
     this.refreshLists();
   }
@@ -1766,7 +1825,7 @@ export class TaskBoards {
   /** The screens that still show somebody who left the board: its people, their cards and, as they were, its rules. */
   tellWithout(board: number, cards: number[], rules: TkRule[]) {
     this.tell(board, { v: 1, t: 'tk.members', board, members: this.members(board) });
-    for (const card of this.faces(cards)) if (!card.arch) this.tell(board, { v: 1, t: 'tk.card', card });
+    this.tellCards(cards.filter((id) => !this.cardRow(id)?.arch));
     for (const id of cards) this.tellDetail(id);
     const left = new Map(rulesOf(this, board).map((r) => [r.id, r]));
     for (const { id, acts } of rules) {
@@ -1809,11 +1868,11 @@ export class TaskBoards {
   }
 
   deleteBoard(board: number) {
-    this.h.tx(() => {
-      const cards = this.sql
-        .exec<{ id: number }>('SELECT id FROM tk_cards WHERE board = ?', board)
-        .toArray()
-        .map((r) => r.id);
+    const cards = this.sql
+      .exec<{ id: number }>('SELECT id FROM tk_cards WHERE board = ?', board)
+      .toArray()
+      .map((r) => r.id);
+    this.dropCards(cards, () => {
       for (const id of cards) this.deleteCardRows(id);
       // files on cards went with their cards; what is left here are uploads nothing named
       this.releaseAttachments(this.fileIds('board = ? AND card IS NULL', board));
@@ -1834,7 +1893,7 @@ export class TaskBoards {
     });
   }
 
-  /** A card and everything under it (the attachment hook is told which ids go). */
+  /** A card, everything under it and its mirrors (the attachment hook is told which ids go). */
   deleteCardRows(id: number) {
     const card = this.cardRow(id);
     if (card) this.releaseAttachments(parse<string[]>(card.att, []));
@@ -1856,7 +1915,7 @@ export class TaskBoards {
       this.sql.exec(`DELETE FROM ${t} WHERE card = ?`, id);
     this.sql.exec('DELETE FROM tk_log WHERE card = ?', id);
     this.sql.exec('DELETE FROM tk_notice WHERE card = ?', id);
-    this.sql.exec('DELETE FROM tk_cards WHERE id = ?', id);
+    this.sql.exec('DELETE FROM tk_cards WHERE id = ?1 OR mirror = ?1', id);
   }
 
   copyBoard(from: BoardRow, uid: string, name: string, withCards: boolean, project?: number): number {
@@ -1919,10 +1978,14 @@ export class TaskBoards {
         from.id,
       )
       .toArray();
-    for (const c of cards) {
+    // mirrors last: where the board shows a card of its own twice, the copy shows its own copy twice
+    const made = new Map<number, number>();
+    for (const c of [...cards.filter((x) => !x.mirror), ...cards.filter((x) => x.mirror)]) {
       const list = listMap.get(c.list);
       if (list === undefined) continue;
-      this.copyCardInto(c, { board: id, list, pos: c.pos, uid, title: c.title, keepTpl: true, labelMap, fieldMap });
+      const to = { board: id, list, pos: c.pos, uid, title: c.title, keepTpl: true, labelMap, fieldMap };
+      const mirror = c.mirror && (made.get(c.mirror) ?? c.mirror);
+      made.set(c.id, this.copyCardInto({ ...c, mirror }, to));
     }
     this.finishIn(listMap.values());
     copyRules(this, from.id, id, uid, listMap, labelMap);
@@ -1939,7 +2002,8 @@ export class TaskBoards {
     for (const list of lists)
       if (this.list(list)?.stage === 'done')
         this.sql.exec(
-          'UPDATE tk_cards SET done = 1, done_at = active WHERE list = ? AND done = 0 AND tpl = 0 AND arch IS NULL',
+          `UPDATE tk_cards SET done = 1, done_at = active
+           WHERE list = ? AND done = 0 AND tpl = 0 AND arch IS NULL AND mirror IS NULL`,
           list,
         );
   }
@@ -1975,6 +2039,8 @@ export class TaskBoards {
       with?: CopyWith;
     },
   ): number {
+    // the copy of a mirror shows the same card
+    if (c.mirror) return putMirror(this, c.mirror, to);
     const now = this.h.now();
     const w = to.with;
     // files: a new row each, named by the new card; the bytes are copied after (`tk_filecopy`)
@@ -2172,9 +2238,9 @@ export class TaskBoards {
         });
         this.sendList(row.id, b.id);
         if (stage === 'done' && row.stage !== 'done') {
-          for (const card of this.faces(this.cardIds(row.id))) this.tell(b.id, { v: 1, t: 'tk.card', card });
+          this.tellCards(this.cardIds(row.id));
           this.refreshLists();
-        }
+        } else if (m.name !== undefined && m.name !== row.name) this.tellMirrors(b.id);
         return;
       }
       case 'tk.list.move': {
@@ -2212,7 +2278,7 @@ export class TaskBoards {
         });
         this.sendList(made.id, b.id, pos.length > POS_REBALANCE);
         if (mine) this.refreshLists();
-        for (const card of this.faces(made.ids)) this.tell(b.id, { v: 1, t: 'tk.card', card });
+        this.tellCards(made.ids);
         return;
       }
       case 'tk.list.sort': {
@@ -2221,7 +2287,7 @@ export class TaskBoards {
           this.log(b.id, null, uid, 'list.sort', { list: row.id, by: m.by, dir });
           return this.sortList(row.id, m.by, dir);
         });
-        for (const card of this.faces(ids)) this.tell(b.id, { v: 1, t: 'tk.card', card });
+        this.tellCards(ids);
         return;
       }
       case 'tk.list.clear': {
@@ -2240,6 +2306,7 @@ export class TaskBoards {
           this.log(b.id, null, uid, 'list.archive', { list: row.id });
         });
         this.tell(b.id, { v: 1, t: 'tk.gone', kind: 'list', id: row.id, board: b.id });
+        this.tellMirrors(b.id);
         this.refreshLists();
         this.h.wake();
         return;
@@ -2252,7 +2319,7 @@ export class TaskBoards {
         });
         this.sendList(row.id, b.id);
         // its cards come back with it
-        for (const card of this.faces(this.cardIds(row.id))) this.tell(b.id, { v: 1, t: 'tk.card', card });
+        this.tellCards(this.cardIds(row.id));
         this.refreshLists();
         this.h.wake();
         return;
@@ -2261,12 +2328,13 @@ export class TaskBoards {
         // permanent delete: only from the archive, by an admin
         if (!row.arch) return this.err(ws, 'tk_bad_target');
         if (this.role(b.id, uid) !== 'admin') return this.err(ws, 'tk_not_allowed');
-        this.h.tx(() => {
-          // only the board's own: an archived card stays on its board when its column is sent to this one
-          for (const r of this.sql
-            .exec<{ id: number }>('SELECT id FROM tk_cards WHERE list = ? AND board = ?', row.id, b.id)
-            .toArray())
-            this.deleteCardRows(r.id);
+        // only the board's own: an archived card stays on its board when its column is sent to this one
+        const cards = this.sql
+          .exec<{ id: number }>('SELECT id FROM tk_cards WHERE list = ? AND board = ?', row.id, b.id)
+          .toArray()
+          .map((r) => r.id);
+        this.dropCards(cards, () => {
+          for (const id of cards) this.deleteCardRows(id);
           this.sql.exec('DELETE FROM tk_list_watch WHERE list = ?', row.id);
           this.sql.exec('DELETE FROM tk_lists WHERE id = ?', row.id);
           this.log(b.id, null, uid, 'list.del');
@@ -2295,10 +2363,10 @@ export class TaskBoards {
     const sorted = this.sql
       .exec<CardRow>('SELECT * FROM tk_cards WHERE list = ? AND arch IS NULL ORDER BY pos, id', list)
       .toArray()
-      .map((c, i) => ({ c, i }))
+      .map((c, i) => ({ c, i, key: key((c.mirror && this.cardRow(c.mirror)) || c) }))
       .sort((x, y) => {
-        const a = key(x.c);
-        const z = key(y.c);
+        const a = x.key;
+        const z = y.key;
         if (a === null || z === null) return a === z ? x.i - y.i : a === null ? 1 : -1;
         return a === z ? x.i - y.i : (a < z ? -1 : 1) * dir;
       });
@@ -2369,20 +2437,8 @@ export class TaskBoards {
 
   // cards
 
-  sendCard(id: number, crowdedList = 0) {
-    const c = this.cardRow(id);
-    if (!c) return;
-    if (crowdedList) {
-      this.h.tx(() => this.respread('tk_cards', 'list', crowdedList));
-      const ids = this.sql
-        .exec<{ id: number }>('SELECT id FROM tk_cards WHERE list = ? AND arch IS NULL', crowdedList)
-        .toArray()
-        .map((r) => r.id);
-      for (const card of this.faces(ids)) this.tell(c.board, { v: 1, t: 'tk.card', card });
-    } else {
-      const card = this.face(id);
-      if (card) this.tell(c.board, { v: 1, t: 'tk.card', card });
-    }
+  sendCard(id: number) {
+    this.tellCards([id]);
     this.tellDetail(id);
   }
 
@@ -2460,6 +2516,11 @@ export class TaskBoards {
         this.log(r.b.id, r.c.id, uid, 'card.field', { field: f.id });
       });
       return this.sendCard(r.c.id);
+    }
+    if (m.t === 'tk.card.mirror') return addMirror(this, ws, uid, m);
+    if (m.t === 'tk.card.move' || m.t === 'tk.card.archive' || m.t === 'tk.card.restore' || m.t === 'tk.card.del') {
+      const own = this.cardRow(m.id);
+      if (own?.mirror) return placeMirror(this, ws, uid, own, m);
     }
     const r = this.needCard(ws, uid, m.id);
     if (!r) return;
@@ -2544,7 +2605,7 @@ export class TaskBoards {
         // permanent: from the archive, by an admin or the person who made the card
         if (!c.arch) return this.err(ws, 'tk_bad_target');
         if (this.role(b.id, uid) !== 'admin' && c.by !== uid) return this.err(ws, 'tk_not_allowed');
-        this.h.tx(() => this.deleteCardRows(c.id));
+        this.dropCards([c.id], () => this.deleteCardRows(c.id));
         this.tell(b.id, { v: 1, t: 'tk.gone', kind: 'card', id: c.id, board: b.id });
         if (c.sprint) sendSprint(this, c.sprint);
         this.refreshLists();
@@ -2902,7 +2963,8 @@ export class TaskBoards {
             m.color ?? l.color,
             l.id,
           );
-          return this.sendLabel(l.id);
+          this.sendLabel(l.id);
+          return this.tellMirrors(b.id);
         }
         const cards = this.sql
           .exec<{ card: number }>(
@@ -2917,7 +2979,7 @@ export class TaskBoards {
           this.sql.exec('DELETE FROM tk_labels WHERE id = ?', l.id);
         });
         this.tell(b.id, { v: 1, t: 'tk.gone', kind: 'label', id: l.id, board: b.id });
-        for (const card of this.faces(cards)) this.tell(b.id, { v: 1, t: 'tk.card', card });
+        this.tellCards(cards);
         return;
       }
       case 'tk.field.add': {
@@ -2978,6 +3040,7 @@ export class TaskBoards {
           });
           this.sendField(f.id);
           if (f.type === 'drop' && m.opts) this.resendCards(b.id);
+          else this.tellMirrors(b.id);
           return;
         }
         this.h.tx(() => {
@@ -2992,11 +3055,8 @@ export class TaskBoards {
   }
 
   resendCards(board: number) {
-    const ids = this.sql
-      .exec<{ id: number }>('SELECT id FROM tk_cards WHERE board = ? AND arch IS NULL', board)
-      .toArray()
-      .map((r) => r.id);
-    for (const card of this.faces(ids)) this.tell(board, { v: 1, t: 'tk.card', card });
+    const ids = this.sql.exec<{ id: number }>('SELECT id FROM tk_cards WHERE board = ? AND arch IS NULL', board);
+    this.tellCards([...ids].map((r) => r.id));
   }
 
   sendLabel(id: number) {
@@ -3226,7 +3286,7 @@ export class TaskBoards {
       .map((r) => this.listRow(r));
     const ids = this.sql
       .exec<{ id: number }>(
-        'SELECT id FROM tk_cards WHERE board = ? AND arch IS NOT NULL ORDER BY arch DESC LIMIT 500',
+        'SELECT id FROM tk_cards WHERE board = ? AND arch IS NOT NULL AND mirror IS NULL ORDER BY arch DESC LIMIT 500',
         board,
       )
       .toArray()
@@ -3241,7 +3301,7 @@ export class TaskBoards {
    */
   search(ws: WebSocket, uid: string, m: Extract<Msg, { t: 'tk.search' }>) {
     const args: (string | number)[] = [];
-    const where: string[] = [];
+    const where: string[] = ['c.mirror IS NULL'];
     const marks = (xs: readonly unknown[]) => xs.map(() => '?').join(',');
     const today = new Date(this.h.now() + BANGKOK).toISOString().slice(0, 10);
     // the boards I can see, decided in one query: members, or a house board

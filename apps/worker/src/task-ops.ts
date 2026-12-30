@@ -160,7 +160,8 @@ export function joinSprint(t: TaskBoards, board: number, lists: Iterable<number>
   for (const id of lists)
     if (['todo', 'doing', 'review'].includes(t.list(id)?.stage ?? ''))
       t.sql.exec(
-        'UPDATE tk_cards SET sprint = ? WHERE list = ? AND sprint IS NULL AND done = 0 AND tpl = 0 AND arch IS NULL',
+        `UPDATE tk_cards SET sprint = ?
+         WHERE list = ? AND sprint IS NULL AND done = 0 AND tpl = 0 AND arch IS NULL AND mirror IS NULL`,
         sprint,
         id,
       );
@@ -323,10 +324,16 @@ export function addChecklist(t: TaskBoards, o: Batch, id: number, title: string,
 export function archiveCard(t: TaskBoards, o: Batch, id: number, quietly = false) {
   const c = t.cardRow(id);
   if (!c || c.arch) return;
-  t.sql.exec('UPDATE tk_cards SET arch = ? WHERE id = ?', t.h.now(), id);
-  if (!quietly) t.log(o.board, id, o.actor, 'card.archive');
+  const now = t.h.now();
+  t.sql.exec('UPDATE tk_cards SET arch = ? WHERE id = ?', now, id);
   o.gone.add(id);
   o.cards.delete(id);
+  if (c.mirror) {
+    // a place that was given up: kept for a day so that it can be taken back, and in no archive
+    t.sql.exec('DELETE FROM tk_cards WHERE mirror IS NOT NULL AND arch < ?', now - 86_400_000);
+    return;
+  }
+  if (!quietly) t.log(o.board, id, o.actor, 'card.archive');
   if (!c.tpl) o.lists = true;
   if (c.sprint) o.sprints.add(c.sprint);
   o.wake = true;
@@ -339,9 +346,10 @@ export function clearList(t: TaskBoards, o: Batch, list: ListRow, to: ListRow | 
     .toArray();
   if (!cards.length) return;
   const ids = cards.map((c) => c.id);
+  const own = cards.filter((c) => !c.mirror).map((c) => c.id);
   if (!to) {
     for (const id of ids) archiveCard(t, o, id, true);
-    t.logCards(o.board, ids, o.actor, 'card.archive');
+    t.logCards(o.board, own, o.actor, 'card.archive');
     return;
   }
   // keys under the last card of the target: every new key starts with that card's own key
@@ -355,10 +363,10 @@ export function clearList(t: TaskBoards, o: Batch, list: ListRow, to: ListRow | 
   const now = t.h.now();
   for (const [i, key] of spread(ids.length).entries())
     t.sql.exec('UPDATE tk_cards SET list = ?, pos = ?, active = ? WHERE id = ?', to.id, last + key, now, ids[i]!);
-  t.logCards(o.board, ids, o.actor, 'card.move', { from: list.id, to: to.id });
+  t.logCards(o.board, own, o.actor, 'card.move', { from: list.id, to: to.id });
   if (last.length + 3 > POS_REBALANCE) o.crowded.add(to.id);
   for (const c of cards) {
     o.cards.add(c.id);
-    moved(t, o, c, to, true);
+    if (!c.mirror) moved(t, o, c, to, true);
   }
 }
