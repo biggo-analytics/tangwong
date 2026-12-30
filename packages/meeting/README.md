@@ -27,7 +27,7 @@
 - `summaryText`, `summaryPeriod`, `minutesText`, `daysText`, `thaiDay`, `bangkokClock`, `mmss`: ข้อความสรุปสแตนด์อัป บันทึกประชุม และการแสดงวันและเวลาตามเวลาไทย
 - `cardPerson(item, members)`: สมาชิกคนใดของบอร์ดคือคนทำงานชิ้นนี้ ใช้ตอนส่งงานจากห้องประชุมไปบอร์ดงาน
 - `MeetingCalculations` และ `meetingCalculations`: ส่วนคำนวณที่ Worker เปลี่ยนไปใช้ Rust ได้ ([`meeting-rust.ts`](../../apps/worker/src/meeting-rust.ts)) โดยผลต้องเหมือนกัน
-- ค่าคงที่: `MEET_ZONE` (`meet`), `MEET_SEATS` (8), `TURN_CHOICES` (60, 90, 120 และ 180 วินาที), `DEFAULT_TURN_SECS` (90), ขีดจำกัดของรายการและข้อความ (`MAX_LIST`, `UPDATE_TEXT_MAX`, `ITEM_TEXT_MAX`, `WHO_MAX`, `CHAT_TEXT_MAX`, `MEET_CHAT_PAGE`, `MAX_WB_STROKES`), `KEEP_HISTORY` และ `STALE_STANDUP_MS` (สแตนด์อัปที่ค้างเกิน 3 ชั่วโมงเริ่มรอบใหม่ทับได้)
+- ค่าคงที่: `MEET_ZONE` (`meet`), `MEET_SEATS` (8), `TURN_CHOICES` (60, 90, 120 และ 180 วินาที), `DEFAULT_TURN_SECS` (90), ขีดจำกัดของรายการและข้อความ (`MAX_LIST`, `UPDATE_TEXT_MAX`, `ITEM_TEXT_MAX`, `WHO_MAX`, `CHAT_TEXT_MAX`, `MEET_CHAT_PAGE`, `MAX_WB_STROKES`), `MAX_TURNS` (คนหนึ่งอยู่ในคิวพูดได้ 10 ครั้งต่อรอบ), `KEEP_HISTORY` และ `STALE_STANDUP_MS` (สแตนด์อัปที่ค้างเกิน 3 ชั่วโมงเริ่มรอบใหม่ทับได้)
 
 ## รายงานการประชุม (`src/report.ts`)
 

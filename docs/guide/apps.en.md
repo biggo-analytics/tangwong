@@ -77,7 +77,8 @@ In Chrome, open **⋮ → เพิ่มลงในหน้าจอหลั
 
 1. On the home page, go to **ติดตั้งแอปตั้งวง** and press **ดาวน์โหลดสำหรับ Mac** (download for Mac).
 2. Open the file, drag **TangWong** to **Applications**, and open it from there.
-3. Sign in with your linked account.
+3. Sign in with your linked account. A page of TangWong opens first and asks whether you started this in the app. Press
+   **ไปต่อกับ …** (go on with …).
 
 - You can minimize the window and go on talking. Closing the window ends the app.
 - When somebody calls you, calls you over, knocks or invites you while another program is in front, you get a
@@ -95,8 +96,8 @@ In Chrome, open **⋮ → เพิ่มลงในหน้าจอหลั
 1. On the home page, go to **ติดตั้งแอปตั้งวง** and press **ดาวน์โหลด EXE** (download EXE) in the box of Windows.
 2. Open the file, then start TangWong from the Start menu. It is installed for you alone and does not need an
    administrator.
-3. Sign in with your linked account. Your normal browser opens for this and brings you back. Finish within 10 minutes
-   and leave the app open.
+3. Sign in with your linked account. Your normal browser opens for this. Press **ไปต่อกับ …** (go on with …) on the page of
+   TangWong, and the browser brings you back afterwards. Finish within 10 minutes and leave the app open.
 
 - The installer does not have the signature of a publisher yet. If Windows or your company blocks it, use the web page.
 - You can minimize the window and go on talking. If you close it in a house, the app asks first.
@@ -108,7 +109,8 @@ In Chrome, open **⋮ → เพิ่มลงในหน้าจอหลั
 1. Open the home page in the browser of your phone, go to **ติดตั้งแอปตั้งวง**, and press **ดาวน์โหลด APK** (download
    APK) in the box of Android. Open the file to install it.
 2. Open the app. The first time, it asks for the microphone, the camera and, on Android 13 or later, notifications.
-3. Sign in with your linked account. A browser tab opens for this and brings you back. Finish within 10 minutes.
+3. Sign in with your linked account. A browser tab opens for this. Press **ไปต่อกับ …** (go on with …) on the page of
+   TangWong, and the tab brings you back afterwards. Finish within 10 minutes.
 4. In a house, press the bell and [turn on notifications](talk-and-chat.en.md#get-them-with-the-house-closed).
    **ส่งทดสอบ** (send a test) shows whether they arrive.
 
@@ -117,6 +119,11 @@ In Chrome, open **⋮ → เพิ่มลงในหน้าจอหลั
 - Keep the app on the screen while you talk. The talk can stop when you lock the phone or change to another app.
 - The app blocks screenshots and recordings of the screen.
 - To update, download the newest file and install it over the old one.
+
+## Sign in only from the app
+
+The page **เข้าสู่ระบบแอปตั้งวง** (sign in to the TangWong app) opens when an app on your device wants to sign in with your
+account. If you did not just press a sign-in button in the app, close the page. Nothing happens then.
 
 ## Open a link in an app
 
@@ -196,7 +203,8 @@ coming. The assistant must be able to use an MCP server (Model Context Protocol)
 2. In your assistant, add an MCP server with the address `https://tangwong.biggo-analytics.dev/mcp`. Each assistant has
    its own place for this.
 3. The assistant opens the page **เชื่อมต่อผู้ช่วย AI** (connect an AI assistant) in your browser. If you are not signed
-   in there, sign in with your account first. Check that the name and the address on the page belong to your assistant.
+   in there, sign in with your account first. The page shows the address that your permission goes to. Check that it
+   belongs to your assistant, because an app chooses its own name.
 4. Tick the houses that it may read, up to 20. You see only houses that allow it, and none is ticked at first.
 5. Press **อนุญาต** (allow), then ask the assistant about your house. **ไม่อนุญาต** (deny) stops here.
 
@@ -232,7 +240,8 @@ is not an order for the assistant.
   data, or when nothing uses it for 30 days. When you leave a house or are removed from it, that house drops out of the
   connection.
 
-One connection can read 60 times a minute and 2,000 times a day. A text over 2,000 characters is cut.
+You can have 10 connected apps. One more ends the connection that you have used least recently. One connection can read 60
+times a minute and 2,000 times a day. A text over 2,000 characters is cut.
 
 ## When something does not work
 

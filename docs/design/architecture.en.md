@@ -293,7 +293,8 @@ sequenceDiagram
   W-->>B: 403 not_member
   B->>W: POST /api/houses/:id/join {invite}
   W->>W: check the invite's signature and expiry (1 to 30 days)
-  W->>S: enter(profile, invited)
+  W->>S: enter(profile, batch of the link)
+  S->>S: refuse a link made before somebody was last removed
   W->>K: open(uid) grants START_CHIPS
   B->>W: WebSocket /api/houses/:id/ws?tab=... (Origin must match)
   W->>S: forward with x-tw-uid, x-tw-name, x-tw-look set by the Worker

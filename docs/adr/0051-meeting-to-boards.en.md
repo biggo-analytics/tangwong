@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0051-meeting-to-boards.md)
 
-- Status: Accepted · 2026-12-30 · Extends [ADR 0050](0050-agile-boards.en.md) · Partially supersedes [ADR 0044](0044-gpu-speech.en.md) and [ADR 0046](0046-speaker-recaps.en.md)
+- Status: Accepted · 2026-12-30 · Extends [ADR 0050](0050-agile-boards.en.md) · Partially supersedes [ADR 0044](0044-gpu-speech.en.md) and [ADR 0046](0046-speaker-recaps.en.md) · Changed 2026-12-31
 
 ## Context
 
@@ -114,3 +114,9 @@ the meeting panel and the window are two chunks outside the shell.
 - People who share a microphone are credited to its owner, here as in the transcript.
 - The gateway on the GPU host must be updated before the first plan. An older one answers that it does not know the format,
   and the page says that the assistant is not ready.
+
+## Changed 2026-12-31
+
+- A plan rests for 30 seconds after ten parts, so that the one model serves other houses too. It ends after 80 parts and says
+  that something was not read (`apps/worker/src/meet-plan.ts`).
+- What people outside the board said becomes certain only when a member of the board says so too (`meet-plan-check.ts`).

@@ -52,8 +52,8 @@ A friend opens the link, types a nickname and is in the house. No account is nee
 friend's own list **บ้านของฉัน** (my houses).
 
 - Every member may invite, not only the owner.
-- One link lets in everybody who has it, until its time is over. It cannot be cancelled earlier, so send it only to
-  people you know, and choose 1 day when that is enough.
+- One link lets in everybody who has it, until its time is over. Send it only to people you know, and choose 1 day when
+  that is enough. All links end earlier when [somebody is removed](#remove-somebody) from the house.
 - When a link has ended, people who already came in stay members.
 - A visitor with an old link reads “ลิงก์ชวนใช้ไม่ได้หรือหมดอายุ ขอลิงก์ใหม่จากคนในบ้าน” (ask for a new link).
 - At most 50 people can be in one house at the same time. A house on a plan can also have a limit on its number of
@@ -78,9 +78,10 @@ person.
 Press **จัดการ → เชิญออก** (ask to leave), then **ยืนยัน** (confirm). The same choice is in the menu that opens when you
 press the person on the map.
 
-- The person is out at once, on every device, and the account cannot come back with any link. The app has no button to
-  let a removed account in again.
-- A new account can still use a link that has not ended. Remember this when you send links that work for a long time.
+- The person is out at once, on every device and at every game table, and the account cannot come back with any link. The
+  app has no button to let a removed account in again.
+- Every invitation link made before that stops working, because a new account costs nothing. Make a new link for people who
+  have not come in yet.
 - What the person did in chat, on the boards and in files stays. Their private room and desk become vacant. Their leave
   requests and their time records in every room are deleted, also the approved ones, so the cost totals of the team
   space change.
@@ -282,7 +283,7 @@ Some services work only after the operator of the site has set them up. Until th
 
 | Service                             | What it does in the house                                                                                               | Who sets it up, and where                                                                                                                                           | Needs the operator |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| LINE group                          | Posts new plans in the group and reminds it 30 minutes before                                                           | The owner, in **นัด → นัดวง**. See the steps below                                                                                                                    | Yes                |
+| LINE group                          | Posts new plans in the group and reminds it 30 minutes before, up to 40 messages a day                                  | The owner, in **นัด → นัดวง**. See the steps below                                                                                                                    | Yes                |
 | GitHub in chat rooms                | Cards for pull requests, CI runs and deploys. See [Talk and chat](talk-and-chat.en.md#cards-from-github)                | The owner adds repositories in **ตั้งค่าบ้าน → GitHub**, up to 30. People who look after a chat room choose up to 10 for that room                                      | Yes                |
 | GitHub and Trello in the team space | The whole team of a meeting room reads pull requests, issues and cards. Read only                                       | An admin of that room, in **กิจกรรม → ออฟฟิศ → พื้นที่ทีม → ตั้งค่าห้อง** (activities, office, team space, room settings). See [Team integrations](../team-integrations.en.md) | Yes                |
 | Summary of a standup in Slack       | A person checks the summary, then sends it to the channel. See [Meetings](meetings.en.md#check-the-summary-and-send-it) | Nobody in the house: the operator chooses the house, the room and the channel                                                                                       | Yes                |
@@ -308,6 +309,10 @@ Files that people share in chat and in **งาน → บอร์ด → ไ�
 house, or the space of its plan. A file can have up to 10 MB, and 5 can go up at once. Nothing is deleted by itself:
 when the space is full, new files are refused until somebody deletes old ones. Everybody deletes their own files. People
 with **ดูแลบอร์ด โน้ต ไฟล์** can delete those of others.
+
+The free site is shared, so there is a limit for each day too: 500 MB for one person, and 1 GB for everybody on one network
+together. The files of the task boards count as well. “วันนี้ใช้ครบจำนวนแล้ว ลองใหม่พรุ่งนี้” means that the limit is reached.
+The new day starts at 7 in the morning, Thai time.
 
 Files on the cards of the task boards have a space of their own. See the
 [limits of the task boards](task-boards.en.md#limits).
@@ -358,14 +363,15 @@ The page **ความเป็นส่วนตัว** lists what the app ke
 | ------------------------------------- | -------------------------------------------------------------------------------------- |
 | Name of the house                     | 40 characters                                                                          |
 | People in the house at the same time  | 50                                                                                     |
-| Life of an invitation link            | 1, 7 or 30 days                                                                        |
+| New houses of one person              | 25 a day, and 200 a day from one network                                               |
+| Life of an invitation link            | 1, 7 or 30 days, or until somebody is removed                                          |
 | Roles                                 | 20, each with a name of up to 24 characters                                            |
 | Leave types, teams, steps of approval | 20, 30, 4                                                                              |
 | Requests of one person that wait      | 30                                                                                     |
 | Length of one leave request           | 366 days                                                                               |
 | First day of a leave request          | From 30 days ago (for types without a rule about asking ahead) to the end of next year |
 | GitHub repositories                   | 30 for the house, 10 for a chat room                                                   |
-| Shared files                          | 10 GB for the house, or as in the plan                                                 |
+| Shared files                          | 10 GB for the house, or as in the plan. 500 MB a day for one person                    |
 | Security history                      | 100 entries, 30 days                                                                   |
 
 ## Read more

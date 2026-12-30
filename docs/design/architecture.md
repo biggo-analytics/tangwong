@@ -293,7 +293,8 @@ sequenceDiagram
   W-->>B: 403 not_member
   B->>W: POST /api/houses/:id/join {invite}
   W->>W: ตรวจลายเซ็นและวันหมดอายุของ invite (1 ถึง 30 วัน)
-  W->>S: enter(profile, invited)
+  W->>S: enter(profile, เลขชุดของลิงก์)
+  S->>S: ไม่รับลิงก์ที่สร้างก่อนการเชิญออกครั้งล่าสุด
   W->>K: open(uid) ได้ชิปเริ่มต้น START_CHIPS
   B->>W: WebSocket /api/houses/:id/ws?tab=... (Origin ต้องตรง)
   W->>S: ส่งต่อพร้อม x-tw-uid, x-tw-name, x-tw-look ที่ Worker ตั้งเอง

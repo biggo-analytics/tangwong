@@ -160,11 +160,11 @@ npx wrangler secret put SFU_APP_SECRET
    npx wrangler secret put YOUTUBE_API_KEY
    ```
 
-โควตาเริ่มต้นของ Google คือ 10,000 หน่วยต่อวัน การค้นหาหนึ่งครั้งใช้ 101 หน่วย เว็บนับการใช้เองต่อวัน (UTC) ใน `DirectoryDO` และหยุดที่ 9,000 หน่วยทั้งระบบ หรือประมาณ 89 ครั้งต่อวัน แต่ละคนค้นหาได้ 20 ครั้งต่อวัน และแต่ละ IP ได้ 40 ครั้งต่อวัน การอ่านเพลย์ลิสต์หนึ่งครั้งนับ 5 หน่วย และแต่ละคนอ่านได้ 60 ครั้งต่อวัน
+โควตาเริ่มต้นของ Google คือ 10,000 หน่วยต่อวัน การค้นหาหนึ่งครั้งใช้ 101 หน่วย เว็บนับการใช้เองต่อวัน (UTC) ใน `DirectoryDO` และหยุดที่ 9,000 หน่วยทั้งระบบ หรือประมาณ 89 ครั้งต่อวัน แต่ละคนค้นหาได้ 20 ครั้งต่อวัน และแต่ละเครือข่ายได้ 40 ครั้งต่อวัน การอ่านเพลย์ลิสต์หนึ่งครั้งนับ 5 หน่วย แต่ละคนอ่านได้ 60 ครั้งต่อวัน แต่ละเครือข่ายได้ 240 ครั้ง และรวมทั้งเว็บใช้ได้ไม่เกิน 2,000 หน่วย
 
-เมื่อเปิด **เล่นเพลงคล้ายกันต่อเมื่อหมดคิว** บ้านจะค้นหาเองด้วย ไม่เกิน 20 ครั้งต่อวัน และนับรวมในโควตาของคนที่ทำให้คิวหมดด้วย
+เมื่อเปิด **เล่นเพลงคล้ายกันต่อเมื่อหมดคิว** บ้านจะค้นหาเองด้วย ไม่เกิน 20 ครั้งต่อวัน และนับรวมในโควตาของคนที่ทำให้คิวหมดด้วย ทุกบ้านรวมกันใช้เรื่องนี้ได้ไม่เกิน 6,000 หน่วย จึงเหลือไว้ให้คนที่ค้นหาเองเสมอ
 
-เมื่อเกินขีดจำกัด การค้นหาและการอ่านเพลย์ลิสต์จะได้ HTTP 429 พร้อม `music_quota` การวางลิงก์วิดีโอรายการเดียวไม่ใช้ key จึงไม่นับโควตา ค่าทั้งหมดอยู่ใน [`apps/worker/src/directory-do.ts`](../apps/worker/src/directory-do.ts)
+เมื่อเกินขีดจำกัด การค้นหาและการอ่านเพลย์ลิสต์จะได้ HTTP 429 พร้อม `music_quota` การวางลิงก์วิดีโอรายการเดียวไม่ใช้ key จึงไม่นับโควตา เครือข่ายหมายถึง IPv4 หนึ่งที่อยู่ หรือ /64 ของ IPv6 ค่าทั้งหมดอยู่ใน [`directory-do.ts`](../apps/worker/src/directory-do.ts) และ [`shares.ts`](../apps/worker/src/shares.ts)
 
 ### เข้าสู่ระบบด้วยบัญชีของผู้ให้บริการ
 
@@ -403,7 +403,7 @@ TANGWONG_URL=https://<host> pnpm admin dashboard                   # สวิ�
 
 งาน production ทำงานบน `main` หลังผลตรวจผ่าน รวมถึง [staging](delivery.md) หากเปิดไว้
 
-1. ค้นหาตัวติดตั้งสำหรับ Mac, Android และ Windows ที่เผยแพร่แล้ว เพื่อแสดงปุ่มดาวน์โหลดบนหน้าแรก ถ้า checksum ไม่ตรง งานจะหยุด
+1. ค้นหาตัวติดตั้งสำหรับ Mac, Android และ Windows ตามรุ่นที่ระบุใน [`apps/downloads.json`](../apps/downloads.json) เพื่อแสดงปุ่มดาวน์โหลดบนหน้าแรก ถ้า checksum ไม่ตรง งานจะหยุด
 2. รัน `pnpm run build:release` เตรียมข่าวอัปเดตและรับรองที่มาของไฟล์ใน `apps/web/dist` หากไม่มี `CLOUDFLARE_API_TOKEN` ระบบจะแจ้งเตือนและข้ามการเผยแพร่ข่าว การ deploy และ smoke
 3. สร้างโมดูล PCM ส่วนตัวใหม่แล้ว deploy บริการถอดเสียงจาก `apps/worker` จากนั้นทดสอบผ่าน binding ชั่วคราวที่ส่ง PCM สังเคราะห์ไปยังบริการจริง ต้องได้รับผลสำเร็จและฟิลด์ `text` ชนิดสตริง หากไม่ผ่านจะหยุดก่อน deploy แอป
 
@@ -427,15 +427,15 @@ deploy `main` ซ้ำได้ที่ Actions → CI → Run workflow อย
 
 | สิ่งที่ต้องตั้ง                     | ที่ตั้ง                                                                                              | ใช้ทำอะไร                                                                                    |
 | ---------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`       | GitHub Actions secret                                                                            | ให้ wrangler deploy และสร้าง preview                                                          |
-| `CLOUDFLARE_ACCOUNT_ID`      | GitHub Actions secret                                                                            | บัญชี Cloudflare ที่ deploy (ดูได้จาก `npx wrangler whoami`)                                      |
+| `CLOUDFLARE_API_TOKEN`       | secret ของ environment `production` และ `preview` บน GitHub คนละ token                           | ให้ wrangler deploy และสร้าง preview                                                          |
+| `CLOUDFLARE_ACCOUNT_ID`      | secret ของ environment `production` และ `preview` บน GitHub                                      | บัญชี Cloudflare ที่ deploy (ดูได้จาก `npx wrangler whoami`)                                      |
 | `ART_DEPLOY_KEY`             | GitHub Actions secret และ Dependabot secret                                                      | อ่านภาพจาก `tangwong-art` จำเป็นสำหรับงานที่ใช้ภาพจริง                                             |
 | `TANGWONG_CI_SLACK_WEBHOOK`  | GitHub Actions secret ไม่บังคับ                                                                     | ส่งข้อความของ `ci-slack.yml` ไปช่อง Slack ([วิธีตั้ง](MAINTAINING.md#slack-ci-alerts))             |
 | `SESSION_SECRET` ของ preview | Preview base config บน Cloudflare (`npx wrangler preview base-config secret put SESSION_SECRET`) | preview ไม่สืบทอด secret จาก production ต้องตั้งก่อนมี pull request แรก และใช้ค่าคนละค่ากับ production |
 
 staging และการออกรุ่นของแอป Mac มีค่าของตัวเอง ดูรายการใน [`configuration.md`](configuration.md#github-actions)
 
-[`scripts/github-setup.sh`](../scripts/github-setup.sh) ตั้งค่า repository, ruleset ของ `main`, environment `production` และ `preview` และพิมพ์รายชื่อ secret ที่จำเป็นแต่ยังขาด สคริปต์ไม่แตะ secret วิธีสร้าง Cloudflare API token และขั้นตอนทั้งหมดอยู่ใน [`MAINTAINING.md`](MAINTAINING.md)
+[`scripts/github-setup.sh`](../scripts/github-setup.sh) ตั้งค่า repository, ruleset ของ `main` และ environment (`production`, `staging` และ `mac-distribution` ใช้ได้จาก `main` เท่านั้น และ `preview`) แล้วพิมพ์รายชื่อ secret ที่จำเป็นแต่ยังขาด สคริปต์ไม่แตะ secret วิธีสร้าง Cloudflare API token และขั้นตอนทั้งหมดอยู่ใน [`MAINTAINING.md`](MAINTAINING.md)
 
 ### การใช้กับ fork หรือ repository ของตนเอง
 
@@ -444,7 +444,7 @@ workflow ของโครงการนี้ผูกกับ production �
 - `routes` ใน `apps/worker/wrangler.jsonc` (ดูหัวข้อ "Deploy ครั้งแรก")
 - `environment.url`, `PRODUCTION_URL` และ `WORKER_URL` ของ job `deploy` ใน `.github/workflows/ci.yml` ตรวจปลายทางใน[งานติดตามระบบ](../.github/workflows/monitor.yml), `scripts/updates.mjs` และ `scripts/delivery.mjs` ก่อนเปิดใช้งานอัตโนมัติ
 - `.github/actions/art/action.yml` ซึ่ง checkout `biggo-analytics/tangwong-art` ต้องชี้ไปที่ repository ภาพส่วนตัวของตนเอง ใส่ commit ของ repository นั้นใน `art.lock` และตั้ง `ART_DEPLOY_KEY` เป็น deploy key ของ repository นั้น (ดู [`art.md`](art.md))
-- `scripts/app-releases.sh` ซึ่งอ่าน release ของ `biggo-analytics/tangwong` เสมอ แอปที่เผยแพร่แล้วเปิดเว็บของโครงการนี้ ให้ลบขั้นตอนนี้ออกจาก `ci.yml` และ `preview.yml` ไม่เช่นนั้นหน้าแรกของตนเองจะเสนอแอปที่เปิดเว็บอื่น
+- `scripts/app-downloads.mjs` ซึ่งอ่าน release ของ `biggo-analytics/tangwong` เสมอ แอปที่เผยแพร่แล้วเปิดเว็บของโครงการนี้ ให้ทำ `apps/downloads.json` ให้ว่าง (`{}`) ไม่เช่นนั้นหน้าแรกของตนเองจะเสนอแอปที่เปิดเว็บอื่น
 - `monitor.yml`, `ci-slack.yml` และ `mac-release.yml` ทำงานเฉพาะใน `biggo-analytics/tangwong` ถ้าต้องการใช้ ให้แก้ชื่อ repository ใน `if:` ของไฟล์เหล่านั้น
 - `scripts/github-setup.sh` รับชื่อ repository เป็นอาร์กิวเมนต์ (`scripts/github-setup.sh <owner>/<repo>`) แต่ตั้งคำอธิบาย เว็บไซต์ และ topics ของตั้งวงด้วย ควรอ่านสคริปต์ก่อนรัน
 

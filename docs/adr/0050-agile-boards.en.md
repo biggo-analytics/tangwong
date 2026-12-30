@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0050-agile-boards.md)
 
-- Status: Accepted · 2026-12-30 · Extends [ADR 0038](0038-task-boards.en.md) · Extended by [ADR 0051](0051-meeting-to-boards.en.md) and [ADR 0052](0052-mirror-cards.en.md)
+- Status: Accepted · 2026-12-30 · Extends [ADR 0038](0038-task-boards.en.md) · Extended by [ADR 0051](0051-meeting-to-boards.en.md) and [ADR 0052](0052-mirror-cards.en.md) · Changed 2026-12-31
 
 ## Context
 
@@ -136,3 +136,10 @@ The Durable Object keeps its class, so no `wrangler.jsonc` migration is needed.
   the board and lose the name of the person who made them. See `SECURITY.md` and the privacy page.
 - `done_at` of cards that were finished before this change is the day they were last changed, which is the nearest known
   day. The first burndown of an old board can therefore be a little off.
+
+## Changed 2026-12-31
+
+- A project is changed, closed and opened again by its maker, the owner and co-owners of the house, and the admins of a board
+  in it that the same person made (of any board in it once the maker has left the house) (`apps/worker/src/task-projects.ts`).
+- One person makes at most 10 of the open boards, 20 with the closed ones, and 20 of the projects. Work on boards has a budget
+  for each member ([ADR 0054](0054-shares-and-budgets.en.md)).

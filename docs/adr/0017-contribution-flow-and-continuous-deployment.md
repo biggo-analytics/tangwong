@@ -51,3 +51,5 @@
 - PR จาก fork ผ่าน `check` และ `e2e` ได้ด้วยภาพตัวแทน ([ADR 0022](0022-placeholder-art.md)) ข้อความในหัวข้อปรับ 2026-12-10 ที่ว่าไม่ผ่านเสมอจึงไม่ใช้แล้ว
 - job `deploy` ส่งบริการถอดเสียงส่วนตัวขึ้นระบบและทดสอบให้ผ่านก่อน แล้วจึง deploy แอป
 - staging ปิดอยู่จนกว่าจะตั้งตัวแปร `ENABLE_STAGING` ของ repository เป็น `true` และปิดการย้อนรุ่นอัตโนมัติได้ด้วยตัวแปร `DISABLE_AUTO_ROLLBACK`
+- `CLOUDFLARE_API_TOKEN` และ `CLOUDFLARE_ACCOUNT_ID` เป็น secret ของ environment แยกกันคนละ token แทน secret ระดับ repository `production` อ่านได้จาก `main` เท่านั้น ส่วน `preview` อ่านได้จาก workflow ของทุก branch จึงควรเป็น token ของอีกบัญชี Cloudflare ถ้าใช้บัญชีเดียวกัน ผู้ที่มีสิทธิ์ write ยังใช้ token ของ preview แก้ production ได้ ([วิธีตั้ง](../MAINTAINING.md#2-secret-ของ-ci))
+- job ที่ลบ preview ใช้โค้ดของ `main` และหน้าแรกลิงก์ไปยังตัวติดตั้งแอปตามรุ่นและ checksum ใน `apps/downloads.json` ซึ่งเปลี่ยนได้ผ่าน PR เท่านั้น

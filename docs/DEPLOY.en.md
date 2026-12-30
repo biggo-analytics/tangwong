@@ -194,14 +194,16 @@ Without it, people can still paste links to single videos, but cannot search by 
 
 Google's default quota is 10,000 units a day, and one search costs 101 units. The site counts its own use per UTC day in
 `DirectoryDO` and stops at 9,000 units for the whole site, about 89 searches a day. Each person may search 20 times a
-day, and each IP address 40 times. Reading a playlist counts as 5 units, and each person may read 60 a day.
+day, and each network 40 times. Reading a playlist counts as 5 units. Each person may read 60 a day, each network 240, and
+all of them together use at most 2,000 units.
 
 With **เล่นเพลงคล้ายกันต่อเมื่อหมดคิว** ("Play similar songs when the queue ends") on, a house also searches by itself,
-at most 20 times a day. Each of these searches also counts for the person whose action ran the queue out.
+at most 20 times a day. Each of these searches also counts for the person whose action ran the queue out. All houses together
+use at most 6,000 units for this, so there is always something left for the people who search.
 
 Beyond a limit, a search or a playlist answers HTTP 429 with `music_quota`. Pasting a link to one video does not use the
-key, so it does not count. All of these numbers are in
-[`apps/worker/src/directory-do.ts`](../apps/worker/src/directory-do.ts).
+key, so it does not count. A network is an IPv4 address or the /64 of an IPv6 address. All of these numbers are in
+[`directory-do.ts`](../apps/worker/src/directory-do.ts) and [`shares.ts`](../apps/worker/src/shares.ts).
 
 ### Signing in with a provider's account
 
@@ -495,7 +497,7 @@ The `kernels` job runs `pnpm run wasm:test`, compares results in workerd, measur
 
 The production job runs on `main` after those checks and any enabled [staging deployment](delivery.md).
 
-1. Look up the published installers for Mac, Android and Windows, so that the home page offers them. A checksum that does not match stops the job.
+1. Look up the published installers named in [`apps/downloads.json`](../apps/downloads.json) for Mac, Android and Windows, so that the home page offers them. A checksum that does not match stops the job.
 2. Run `pnpm run build:release`, prepare the public updates and attest the files in `apps/web/dist`. Without `CLOUDFLARE_API_TOKEN`, CI skips publishing, deployment and smoke with a warning.
 3. Rebuild the private PCM module and deploy the speech service from `apps/worker`. A temporary remote binding sends synthetic PCM to the deployed service. The probe requires a successful response with a string `text` field. Failure stops the application rollout.
 
@@ -523,8 +525,8 @@ and deploys its own older commit.
 
 | Setting                     | Where                                                                                            | Purpose                                                                                                                  |
 | --------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `CLOUDFLARE_API_TOKEN`      | GitHub Actions secret                                                                            | Lets wrangler deploy and create previews                                                                                 |
-| `CLOUDFLARE_ACCOUNT_ID`     | GitHub Actions secret                                                                            | The Cloudflare account to deploy to (shown by `npx wrangler whoami`)                                                     |
+| `CLOUDFLARE_API_TOKEN`      | Secret of the GitHub environments `production` and `preview`, a different token in each          | Lets wrangler deploy and create previews                                                                                 |
+| `CLOUDFLARE_ACCOUNT_ID`     | Secret of the GitHub environments `production` and `preview`                                     | The Cloudflare account to deploy to (shown by `npx wrangler whoami`)                                                     |
 | `ART_DEPLOY_KEY`            | GitHub Actions secret and Dependabot secret                                                      | Reads the images from `tangwong-art`. Required for builds using real images                                              |
 | `TANGWONG_CI_SLACK_WEBHOOK` | GitHub Actions secret, optional                                                                  | Sends the messages of `ci-slack.yml` to a Slack channel ([setup](MAINTAINING.en.md#slack-ci-alerts))                     |
 | Preview `SESSION_SECRET`    | Preview base config on Cloudflare (`npx wrangler preview base-config secret put SESSION_SECRET`) | Previews do not inherit production secrets. Set it before the first pull request, with a value different from production |
@@ -533,7 +535,8 @@ Staging and the release of the Mac app have settings of their own, listed in
 [`configuration.en.md`](configuration.en.md#github-actions).
 
 [`scripts/github-setup.sh`](../scripts/github-setup.sh) applies the repository settings, the `main` ruleset and the
-`production` and `preview` environments, and lists the required secrets that are still missing. It never touches secrets.
+environments (`production`, `staging` and `mac-distribution` for `main` only, and `preview`), and lists the required secrets
+that are still missing. It never touches secrets.
 How to create the Cloudflare API token, and every other step, is in [`MAINTAINING.en.md`](MAINTAINING.en.md).
 
 ### Using a fork or your own repository
@@ -546,8 +549,8 @@ repository, change the following:
 - `.github/actions/art/action.yml`, which checks out `biggo-analytics/tangwong-art`. Point it at your own private art
   repository, put a commit of that repository in `art.lock`, and set `ART_DEPLOY_KEY` to a deploy key of that
   repository (see [`art.en.md`](art.en.md)).
-- `scripts/app-releases.sh`, which always reads the releases of `biggo-analytics/tangwong`. The published apps open this
-  project's site, so remove its step from `ci.yml` and `preview.yml`, or your home page offers apps that open another site.
+- `scripts/app-downloads.mjs`, which always reads the releases of `biggo-analytics/tangwong`. The published apps open this
+  project's site, so empty `apps/downloads.json` (`{}`), or your home page offers apps that open another site.
 - `monitor.yml`, `ci-slack.yml` and `mac-release.yml` run only in `biggo-analytics/tangwong`. Change the repository name in
   their `if:` if you want to use them.
 - `scripts/github-setup.sh` takes the repository as an argument (`scripts/github-setup.sh <owner>/<repo>`), but it also
