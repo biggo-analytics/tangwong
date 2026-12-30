@@ -18,6 +18,10 @@ const dir = () => directory(env);
 const options = () => ({ ...env, MONITOR_ACCESS_TEAM: crypto.randomUUID(), MONITOR_ACCESS_AUD: aud });
 afterEach(() => vi.restoreAllMocks());
 beforeEach(async () => {
+  // Counters lie in windows of five minutes by the wall clock. A test that runs over the end of one would find the
+  // window that was still open when it began among the finished ones, so start early in the next one instead.
+  const left = WINDOW - (Date.now() % WINDOW);
+  if (left < 3_000) await new Promise((done) => setTimeout(done, left));
   await runInDurableObject(dir(), (_o: DirectoryDO, state) => {
     for (const table of [
       'houses',

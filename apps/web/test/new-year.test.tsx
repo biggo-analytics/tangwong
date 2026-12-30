@@ -211,7 +211,8 @@ it('paints the board and the count for any size and moment without a gap', () =>
 });
 
 describe('in the house', () => {
-  const host = document.createElement('div');
+  const host = document.createElement('main');
+  host.className = 'world';
   const info: HouseInfo = { id: 'h1', name: 'บ้าน', owner: 'o', created: 0 };
   const state = signal<HouseInfo>(info);
   const send = vi.fn();
@@ -409,6 +410,37 @@ describe('in the house', () => {
     expect(find('.ny-sky')).toBeNull();
     act(() => render(null, host));
     expect(house.onSky).toBeUndefined();
+  });
+
+  it('keeps the darkness of a firework off the board, its buttons and the small button', () => {
+    const cut: number[][] = [];
+    const plain = document.createElement('canvas').getContext('2d')!;
+    const paper = new Proxy(plain, {
+      get: (c, key) => (key === 'roundRect' ? (...box: number[]) => cut.push(box) : Reflect.get(c, key)),
+    });
+    const spies = [
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(paper as never),
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        return this.matches('.ny-sky') ? new DOMRect(10, 0, 1, 1) : new DOMRect(30, 62, 380, 200);
+      }),
+    ];
+    show(MIDNIGHT - 20 * HOUR);
+    act(() => house.onSky!(7, 'heart' as Emote));
+    pass(150);
+    // the sign and its two buttons, where they lie on the canvas
+    expect(cut).toEqual(Array(3).fill([20, 62, 380, 200, 10]));
+    press('ย่อกระดานนับถอยหลัง');
+    cut.length = 0;
+    pass(100);
+    expect(cut).toHaveLength(1);
+    // the show at midnight darkens the whole house on purpose
+    show(MIDNIGHT + 5_000);
+    pass(1_010);
+    expect(find('.ny-moment')!.dataset.phase).toBe('show');
+    cut.length = 0;
+    pass(500);
+    expect(cut).toEqual([]);
+    for (const spy of spies) spy.mockRestore();
   });
 
   it('leaves the house alone when it breaks', () => {

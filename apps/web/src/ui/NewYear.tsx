@@ -264,6 +264,21 @@ function beat(n: number) {
 const boom = (size: number) =>
   A.SFX.tone(74 + Math.random() * 46, 0.5, { type: 'sine', slide: -42, gain: 0.08 + size * 0.24 });
 
+/** Takes that night off the board, its buttons and the small button again: they are dark already and have to stay readable. */
+function keepReadable(cv: HTMLCanvasElement, c: CanvasRenderingContext2D) {
+  const box = cv.getBoundingClientRect();
+  const px = box.width / cv.width || 1;
+  c.globalCompositeOperation = 'destination-out';
+  c.fillStyle = '#000';
+  c.beginPath();
+  for (const el of cv.closest('.world')?.querySelectorAll('.ny-sign, .ny-acts button, .ny-pill') ?? []) {
+    const r = el.getBoundingClientRect();
+    c.roundRect((r.left - box.left) / px, (r.top - box.top) / px, r.width / px, r.height / px, 10 / px);
+  }
+  c.fill();
+  c.globalCompositeOperation = 'source-over';
+}
+
 /** The canvas over the whole stage: the last seconds, the show, and the fireworks people light themselves. */
 function Sky(p: {
   house: HouseSession;
@@ -309,6 +324,7 @@ function Sky(p: {
       if (age > 0 && rest > 0)
         glow(c, s.x * w, s.y * h, s.size * h * 1.7, '#0d0a30', 1.6 * Math.min(1, age / 160, rest / 600));
     }
+    if (!moment) keepReadable(canvas.current!, c);
     drawShells(c, live, now, w, h);
     for (const s of live) if (s.at > last.at && s.at <= now) bursts.push(s.size);
     if (loud && bursts.length && now - last.boom > 130) {
