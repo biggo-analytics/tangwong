@@ -41,6 +41,17 @@ type RuleRow = {
  * a second); without an end a column moved past forty rules would stop the house. Cards beyond it are counted (`left`).
  */
 export const MAX_ACTS = 8000;
+const REST_MS = 30_000;
+/** What an action costs: a whole column is as much work as its cards. */
+const weight = (t: TaskBoards, a: TkAct): number =>
+  a.do === 'sort' || a.do === 'clear'
+    ? 1 +
+      Math.ceil(
+        t.count('SELECT COUNT(*) AS n FROM tk_cards WHERE list = ? AND arch IS NULL', a.list) /
+          (a.do === 'sort' ? 10 : 1),
+      )
+    : 1;
+const cost = (t: TaskBoards, r: TkRule) => r.acts.reduce((n, a) => n + weight(t, a), 0);
 /** Actions that need no card: the only ones a board button or a clock may do. */
 const ON_BOARD: TkAct['do'][] = ['add', 'sort', 'clear'];
 
@@ -227,9 +238,12 @@ export function runRules(t: TaskBoards, o: Batch) {
       ran.add(key);
       const c = t.cardRow(e.card);
       if (!c || c.tpl) continue;
-      acts += r.acts.length;
+      acts += cost(t, r);
       if (acts > MAX_ACTS) o.left.add(e.card);
-      else apply(t, o, r, e.card, o.actor);
+      else {
+        o.spent = acts;
+        apply(t, o, r, e.card, o.actor);
+      }
     }
 }
 
@@ -237,13 +251,30 @@ export function runRules(t: TaskBoards, o: Batch) {
  * The rules of the clock: with `run` do what is due now (once for each card and due date) and return what it did;
  * without it only say when the next one is. A board that is closed waits.
  */
-export function timedRules(t: TaskBoards, run: boolean): { next: number | null; ran: Batch[] } {
+export function timedRules(t: TaskBoards, asked: boolean): { next: number | null; ran: Batch[] } {
   const now = t.h.now();
+  // after a run that used up its budget the house has some time for everything else
+  const rest = Number(t.sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'tk:rest'").toArray()[0]?.v ?? 0);
+  const run = asked && now >= rest;
   // together for each board, so that a rule for hundreds of cards tells the screens once
   const ran = new Map<number, Batch>();
   let next: number | null = null;
   const soon = (at: number | null) => {
     if (at !== null && (next === null || at < next)) next = at;
+  };
+  // One budget for a run, shared between the boards so that one of them cannot keep the others waiting. What does not fit is
+  // not marked as done, and a later run goes on with it.
+  const share = MAX_ACTS / Math.max(1, t.count('SELECT COUNT(DISTINCT board) AS n FROM tk_rules WHERE off = 0'));
+  const spent = new Map<number, number>();
+  const fits = (rule: TkRule) => {
+    const had = spent.get(rule.board) ?? 0;
+    const n = cost(t, rule);
+    if (had && had + n > share) {
+      t.sql.exec("INSERT OR REPLACE INTO kv(k, v) VALUES ('tk:rest', ?)", String(now + REST_MS));
+      return false;
+    }
+    spent.set(rule.board, had + n);
+    return true;
   };
   const go = (rule: TkRule, card: number | null) => {
     const o = newBatch(rule.board, TK_RULE_UID);
@@ -270,7 +301,11 @@ export function timedRules(t: TaskBoards, run: boolean): { next: number | null; 
     const rule = face(row);
     if (row.next !== null) {
       if (row.next > now || !run) {
-        soon(Math.max(row.next, now));
+        soon(Math.max(row.next, now, rest));
+        continue;
+      }
+      if (!fits(rule)) {
+        soon(now + REST_MS);
         continue;
       }
       // late or not it runs once, and then at its next time from now
@@ -281,9 +316,11 @@ export function timedRules(t: TaskBoards, run: boolean): { next: number | null; 
     } else if (rule.trig.on === 'due') {
       const cards = t.sql
         .exec<{ id: number; due: string; due_time: string }>(
-          `SELECT id, due, due_time FROM tk_cards WHERE board = ? AND due != '' AND done = 0 AND tpl = 0 AND arch IS NULL
-           AND list NOT IN (SELECT id FROM tk_lists WHERE arch IS NOT NULL)`,
+          `SELECT id, due, due_time FROM tk_cards c WHERE board = ? AND due != '' AND done = 0 AND tpl = 0 AND arch IS NULL
+           AND list NOT IN (SELECT id FROM tk_lists WHERE arch IS NOT NULL)
+           AND NOT EXISTS (SELECT 1 FROM tk_sent WHERE key = ? || c.id || ':' || c.due || c.due_time)`,
           row.board,
+          `${TK_RULE_UID}:${row.id}:`,
         )
         .toArray();
       for (const c of cards) {
@@ -292,10 +329,14 @@ export function timedRules(t: TaskBoards, run: boolean): { next: number | null; 
         // what was due before the rule was made is not made up for
         if (at > now || at < row.at) continue;
         const key = `${TK_RULE_UID}:${row.id}:${c.id}:${c.due}${c.due_time}`;
-        if (t.sql.exec('SELECT 1 FROM tk_sent WHERE key = ?', key).toArray().length) continue;
+        // the first one that waits says when to come back
         if (!run) {
-          soon(now);
-          continue;
+          soon(Math.max(now, rest));
+          break;
+        }
+        if (!fits(rule)) {
+          soon(now + REST_MS);
+          break;
         }
         t.sql.exec('INSERT INTO tk_sent(key, at) VALUES (?, ?)', key, now);
         go(rule, c.id);

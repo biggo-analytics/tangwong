@@ -9,6 +9,7 @@ import {
   ERASED_NAME,
   KEEP_HISTORY,
   MAX_LIST,
+  MAX_TURNS,
   type MeetAction,
   type MeetCtx,
   type MeetState,
@@ -83,6 +84,19 @@ describe('standup', () => {
       ['แพรว', 30, false],
     ]);
     expect(sum).toMatchObject({ by: A, startedAt: T0, endedAt: T0 + 230_000, turnSecs: 90, day: '2026-11-23' });
+  });
+
+  it('lets one person speak a limited number of times, so the queue has an end', () => {
+    let s = run(meetInitial(), { t: 'start', by: A, present: [A, B], shuffle: false, secs: 60 });
+    for (let turn = 1; turn < MAX_TURNS; turn++) {
+      // the one who has just finished queues again while the other speaks
+      s = run(run(s, { t: 'next', by: A }), { t: 'join', by: A });
+      s = run(run(s, { t: 'next', by: A }), { t: 'join', by: B });
+    }
+    s = run(s, { t: 'next', by: A });
+    expect(s.standup?.order).toHaveLength(2 * MAX_TURNS);
+    expect(code(s, { t: 'join', by: A })).toBe('queue_full');
+    expect(code(s, { t: 'join', by: C })).toBe('ok');
   });
 
   it('includes the starter even when the house did not list them, without duplicates', () => {

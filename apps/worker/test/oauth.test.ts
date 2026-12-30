@@ -242,6 +242,24 @@ describe('sign in with Google or LINE', () => {
     expect(me.me.provider).toBeUndefined();
   });
 
+  it('starts only from this site or the address bar, never because another site sent the browser here', async () => {
+    const go = (site?: string) =>
+      SELF.fetch(`${ORIGIN}/api/auth/google/start?next=%2F`, {
+        headers: site ? { 'Sec-Fetch-Site': site } : {},
+        redirect: 'manual',
+      });
+    const refused = await go('cross-site');
+    expect(refused.status).toBe(302);
+    expect(refused.headers.get('Location')).toBe('/');
+    expect(refused.headers.has('Set-Cookie')).toBe(false);
+    // older browsers send no such header, and a typed address says "none"
+    for (const site of ['same-origin', 'none', undefined]) {
+      const res = await go(site);
+      expect(res.headers.get('Location')).toMatch(/^https:\/\/accounts\.google\.com\//);
+      expect(res.headers.get('Set-Cookie')).toMatch(/^tw_oauth=/);
+    }
+  });
+
   it('returns 404 for unknown providers', async () => {
     expect((await api('/api/auth/facebook/start')).status).toBe(404);
   });

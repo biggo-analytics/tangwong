@@ -11,6 +11,7 @@ import {
   type ChatMsg,
   CLOSE_BUSY,
   CLOSE_DISPLACED,
+  CLOSE_SIGNED_OUT,
   CO_OWNER_ROLE_ID,
   cleanBag,
   type Decor,
@@ -206,7 +207,9 @@ export type ConnStatus =
   /** The account is inside from another device and this one has not been let in (it is asked whether to take over). */
   | 'busy'
   /** The account moved to another device: this one was let go. */
-  | 'displaced';
+  | 'displaced'
+  /** This login was signed out from elsewhere (every device, or this browser in another tab). */
+  | 'signedout';
 
 /**
  * This device's id: random, made once and kept in localStorage (never a fingerprint). The house uses it to tell two
@@ -435,6 +438,8 @@ export class HouseSession {
   onRoomKnock?: (who: { uid: string; name: string }, meet: boolean) => void;
   /** I walked into a locked room without a pass and the house sent me back. */
   onRoomDenied?: (room: number) => void;
+  /** Somebody inside had just locked the whisper room and the house sent me back. */
+  onZoneDenied?: (zone: string) => void;
   /** Any message from the house was handled (the map's idle frame loop looks at once instead of at its next turn). */
   onTraffic?: () => void;
   /** The house said no to an ownership change or a knock: the code (and seconds to wait). */
@@ -859,6 +864,10 @@ export class HouseSession {
         this.status.value = code === CLOSE_BUSY ? 'busy' : 'displaced';
         return false;
       }
+      if (code === CLOSE_SIGNED_OUT) {
+        this.status.value = 'signedout';
+        return false;
+      }
       this.status.value = 'retrying';
       return true;
     },
@@ -934,7 +943,8 @@ export class HouseSession {
       this.status.value === 'kicked' ||
       this.status.value === 'deleted' ||
       this.status.value === 'busy' ||
-      this.status.value === 'displaced'
+      this.status.value === 'displaced' ||
+      this.status.value === 'signedout'
     )
       return;
     const skip = (this.link.connecting || this.open) && (awayMs < 20_000 || !frozen);
@@ -1800,6 +1810,9 @@ export class HouseSession {
       case 'room.denied':
         this.spendPass(m.id);
         this.onRoomDenied?.(m.id);
+        return;
+      case 'zone.denied':
+        this.onZoneDenied?.(m.zone);
         return;
       case 'room.given':
         if (m.offer) this.offers.value = [...this.offers.value.filter((o) => o.id !== m.id), { id: m.id, by: m.by }];

@@ -41,6 +41,7 @@ test('an owner allows AI reading, a member connects an assistant and later disco
   await b.goto(`/oauth/authorize?${query}`);
   await expect(b.getByRole('heading', { name: 'เชื่อมต่อผู้ช่วย AI' })).toBeVisible();
   await expect(b.getByText('ผู้ช่วยทดสอบ')).toBeVisible();
+  await expect(b.getByText('127.0.0.1:31125', { exact: true })).toBeVisible();
   await expect(b.getByText('ส่งข้อความหรือแก้ไขข้อมูลไม่ได้ อ่านแชทส่วนตัว กลุ่มส่วนตัว และไฟล์ไม่ได้')).toBeVisible();
   await expect(b.getByLabel('บ้านผู้ช่วย')).not.toBeChecked();
   await expect(b.getByRole('button', { name: 'อนุญาต' })).toBeDisabled();

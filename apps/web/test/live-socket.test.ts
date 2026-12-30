@@ -1,3 +1,4 @@
+import { CLOSE_SIGNED_OUT } from '@tangwong/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HouseSession } from '../src/lib/house';
 import { GameConnection } from '../src/lib/table';
@@ -207,6 +208,7 @@ describe('house and table socket recovery', () => {
   it.each([
     [4003, 'kicked'],
     [4004, 'deleted'],
+    [CLOSE_SIGNED_OUT, 'signedout'],
   ] as const)('stops for house code %i with no final message', (code, status) => {
     const h = house();
     h.connect();

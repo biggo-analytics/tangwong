@@ -7,6 +7,7 @@ import {
   gameOfTable,
   type Result,
   restartState,
+  type SeatSummary,
   seededRng,
   splitRules,
   type TableMessage,
@@ -15,6 +16,8 @@ import {
   tableMessageSchema,
 } from '@tangwong/games';
 import {
+  CLOSE_DISPLACED,
+  CLOSE_SIGNED_OUT,
   MAX_TABLE_WATCHERS,
   parseMessage,
   parseValue,
@@ -27,9 +30,10 @@ import {
   type TableServerMsg,
 } from '@tangwong/protocol';
 import * as v from 'valibot';
-import { UID_RE } from './auth';
+import { endsLogin, UID_RE } from './auth';
 import { rustGame, type ServerGame } from './games-rust';
 import { setKv } from './kv';
+import { givesWay } from './space-rate';
 import { wipeStorage } from './wipe';
 import { decodeTable } from './wire';
 
@@ -40,6 +44,8 @@ interface Conn {
   count: number;
   /** When my last table-chat lines were sent (for the chat rate limit). */
   chat?: number[];
+  /** The login this socket was opened with (see signOut); a socket from before it was kept has none. */
+  login?: string;
 }
 
 export const BOT_NAMES: Record<BotStyle, string> = { easy: 'ไอ้ด่าง', bold: 'พี่หมู', hard: 'ป้าแจ่ม' };
@@ -68,6 +74,11 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NUL
 /** Game state is opaque to the host: only the module reads it. */
 type State = unknown;
 type Fail = { ok: false; code: string };
+/** Chips that are off the table and not yet confirmed by the bank of `house`. */
+type Owed = { key: string; house: string; table: string; account: string; amount: number };
+const OWED_RETRY_MS = 10_000;
+/** Buy-ins one person may ask for in a minute, bots included: the bank keeps every one of them for good. */
+const BUY_INS_PER_MIN = 40;
 
 /**
  * The table host: one Durable Object per table, for every game. The game itself is a pure module from the
@@ -89,11 +100,22 @@ export class TableDO extends DurableObject<Env> {
   private lastBoard = '';
   private lastSentAt = 0;
   private boardTimer = false;
+  /** Goes up whenever the table is emptied: a buy-in the bank answers after that goes back to its owner. */
+  private emptied = 0;
+  /** What the bank still has to pay (`owed` in kv). It is stored in the same step that takes the seat away. */
+  private owed: Owed[] = [];
+  /** When each person's last buy-ins were (in memory: only a table that is never quiet for long has to count). */
+  private readonly buyIns = new Map<string, number[]>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec(SCHEMA);
+    // A socket the table has closed stays listed, and may go on sending, until the other end answers the close: one that
+    // never does must not count as somebody at the table once this object has slept.
+    for (const ws of ctx.getWebSockets()) if (ws.readyState !== WebSocket.OPEN) this.closing.add(ws);
+    const owed = this.kv('owed');
+    if (owed) this.owed = JSON.parse(owed);
     const meta = this.kv('meta');
     if (meta) {
       const m = JSON.parse(meta) as { space: string; table: string };
@@ -165,10 +187,60 @@ export class TableDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM chat WHERE uid = ?', uid);
   }
 
+  /**
+   * The house let this person go (kicked, or they left): their sockets close now. Between rounds their seat goes too and
+   * its chips return to the bank. In a round the seat plays on as someone away, and is given back before the next one.
+   */
+  async letGo(uid: string): Promise<void> {
+    this.hangUp(4003, 'left', (c) => c.pid === uid);
+    if (this.game && !this.status().live) {
+      const chips = this.seats().find((x) => x?.id === uid)?.chips;
+      if (chips !== undefined && this.act({ t: 'leave', id: uid }, null)) await this.refund(uid, chips);
+      await this.botsLeaveIfAlone();
+    }
+    this.report();
+  }
+
+  /** This account signed out (see endsLogin): the screens it has open here close now. Its seat stays. */
+  async signOut(uid: string, out: string | number): Promise<void> {
+    if (this.hangUp(CLOSE_SIGNED_OUT, 'signed out', (c) => c.pid === uid && endsLogin(out, c.login))) this.report();
+  }
+
+  /** Close the sockets `which` picks; true when there was one. */
+  private hangUp(code: number, reason: string, which: (c: Conn, ws: WebSocket) => boolean): boolean {
+    const going = this.people().filter(({ ws, c }) => which(c, ws));
+    for (const { ws } of going) {
+      this.closing.add(ws);
+      try {
+        ws.close(code, reason);
+      } catch {
+        // already closed
+      }
+    }
+    return going.length > 0;
+  }
+
+  /** Everyone who has the table open, once per socket. */
+  private people(): { ws: WebSocket; c: Conn }[] {
+    return this.ctx
+      .getWebSockets()
+      .filter((ws) => !this.closing.has(ws))
+      .map((ws) => ({ ws, c: ws.deserializeAttachment() as Conn }));
+  }
+
   /** The house was deleted: end the game and forget the table. Chips go with the house bank. */
   async wipe(): Promise<void> {
+    await this.empty([]);
+  }
+
+  /** Forget everything but `owed`. */
+  private async empty(owed: Owed[]) {
+    // a client that never answers the close must not be somebody at the next table with this id
+    for (const ws of this.ctx.getWebSockets()) this.closing.add(ws);
+    this.emptied += 1;
     await wipeStorage(this.ctx, () => {
       this.sql.exec(SCHEMA);
+      this.owe(owed);
       this.s = this.game ? this.game.setup(this.game.rules.defaults) : null;
       this.space = 'default';
       this.lastSummary = '';
@@ -212,16 +284,28 @@ export class TableDO extends DurableObject<Env> {
 
   /** The house removed this table. Only between rounds; everyone seated gets their chips back. */
   async close(): Promise<{ ok: true } | Fail> {
-    if (this.game && this.status().live) return { ok: false, code: 'in_round' };
+    if (this.game && this.status().live && !this.abandoned()) return { ok: false, code: 'in_round' };
     this.broadcast({ v: 1, t: 'closed' });
     await this.reset();
     return { ok: true };
   }
 
-  /** Pay every seat its chips back (chips only move when a round settles, so this is the whole stack), then forget all. */
+  /**
+   * Forget all, then pay every seat the chips it had. In this order: whatever arrives while the bank is asked must not
+   * find a seat that is being paid (its "leave" would pay it a second time, out of somebody else's stack).
+   */
   private async reset() {
-    if (this.chips) for (const seat of this.seats()) if (seat) await this.refund(seat.id, seat.chips);
-    await this.wipe();
+    const due = this.chips ? this.seats().filter((x) => x !== null) : [];
+    await this.empty([...this.owed, ...due.map((x) => this.payOut(x.id, x.chips))]);
+    await this.settleUp();
+  }
+
+  /** A round without a time limit that nobody is left to play: everyone seated has been away for CLAIM_AFTER_MS. */
+  private abandoned(): boolean {
+    if (this.chips || this.status().deadline !== null) return false;
+    const away = this.syncAway();
+    const long = Date.now() - CLAIM_AFTER_MS;
+    return this.seats().every((x) => !x || x.bot || (away[x.id] ?? Number.POSITIVE_INFINITY) <= long);
   }
 
   /** Recent finished rounds for replays (games that keep history). */
@@ -253,10 +337,18 @@ export class TableDO extends DurableObject<Env> {
     const table = req.headers.get('x-tw-table');
     if (space && table) this.setMeta(space, table);
     if (!this.game) return new Response('no such table', { status: 404 });
-    if (this.ctx.getWebSockets().length >= MAX_CONNECTIONS) return new Response('table is full', { status: 503 });
     // Identity is set by the Worker after it verified the session cookie and house membership.
     const pid = req.headers.get('x-tw-uid') ?? '';
     if (!UID_RE.test(pid)) return new Response('unauthenticated', { status: 401 });
+    const people = this.people();
+    if (people.length >= MAX_CONNECTIONS) {
+      const extra = givesWay(
+        people.map(({ ws, c }) => ({ ws, uid: c.pid, seen: c.win })),
+        pid,
+      );
+      if (!extra) return new Response('table is full', { status: 503 });
+      this.hangUp(CLOSE_DISPLACED, 'displaced', (_c, ws) => ws === extra.ws);
+    }
     let name = 'เพื่อนในก๊วน';
     try {
       name = decodeURIComponent(req.headers.get('x-tw-name') ?? '').slice(0, 24) || name;
@@ -265,9 +357,18 @@ export class TableDO extends DurableObject<Env> {
     }
     // bots left sitting on their own (from before this rule, or after a timeout) are cleared before anyone looks
     await this.botsLeaveIfAlone();
+    // and pay-outs a restart cut short
+    await this.settleUp();
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1]);
-    pair[1].serializeAttachment({ pid, name, win: Date.now(), count: 0 } satisfies Conn);
+    const login = req.headers.get('x-tw-login');
+    pair[1].serializeAttachment({
+      pid,
+      name,
+      win: Date.now(),
+      count: 0,
+      ...(login ? { login } : {}),
+    } satisfies Conn);
     // bytes only for a client that asked (`?bin=1`): an older client never sends them, and would not read them
     const bin = req.headers.get('x-tw-bin') === '1';
     this.send(pair[1], { v: 1, t: 'welcome', you: pid, ...(bin ? { bin: true as const } : {}) });
@@ -280,6 +381,7 @@ export class TableDO extends DurableObject<Env> {
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    if (this.closing.has(ws)) return;
     const conn = ws.deserializeAttachment() as Conn;
     const now = Date.now();
     if (now - conn.win > 1000) Object.assign(conn, { win: now, count: 0 });
@@ -339,7 +441,7 @@ export class TableDO extends DurableObject<Env> {
       case 'reset': {
         // spectators have no say: only people seated here ask or answer
         if (me < 0) return this.fail(ws, 'not_seated', 'ต้องนั่งที่วงก่อน');
-        return this.resetVote(conn, (m.op as 'ask' | 'yes' | 'no' | 'end' | undefined) ?? 'ask');
+        return this.resetVote(ws, conn, (m.op as 'ask' | 'yes' | 'no' | 'end' | undefined) ?? 'ask');
       }
       case 'addBot': {
         if (!this.tableRules().bots) return this.fail(ws, 'bots_off', 'วงนี้เล่นกับคนเท่านั้น เพิ่มบอทไม่ได้');
@@ -358,6 +460,8 @@ export class TableDO extends DurableObject<Env> {
         return;
       }
       case 'start': {
+        // before anybody loses their seat for being away
+        if (me < 0) return this.fail(ws, 'not_seated', 'ต้องนั่งที่วงก่อน');
         await this.dropAbsent();
         const ctx = this.gameCtx();
         // bots get ready first (Pok Deng: they bet); nothing is kept unless the round really starts
@@ -379,8 +483,8 @@ export class TableDO extends DurableObject<Env> {
 
   /**
    * "เริ่มใหม่": a fresh game under the rules that apply next, with everybody back in the seat they had (bots too).
-   * Chips games keep each seat's escrow as it is: chips only move when a round settles, so the stakes of the round
-   * that was cut short stay with their owners. Nothing is recorded as a finished round.
+   * Chips games keep each seat's escrow as it is, so the stakes of a round that was cut short before the deal stay with
+   * their owners (after the deal it has to be played out, see `mustFinish`). Nothing is recorded as a finished round.
    */
   private restart(by: string) {
     const offset = Number(this.kv('round-offset') ?? 0) + this.status().round;
@@ -417,8 +521,11 @@ export class TableDO extends DurableObject<Env> {
    * again while it is open counts as a yes. Any no, the asker withdrawing, the time running out or a change of who is
    * seated drops it (see `checkReset`).
    */
-  private resetVote(conn: Conn, op: 'ask' | 'yes' | 'no' | 'end') {
+  private resetVote(ws: WebSocket, conn: Conn, op: 'ask' | 'yes' | 'no' | 'end') {
     const open = this.resetReq();
+    // whoever has seen a bad hand would only have to start over to get the stake back
+    if ((op === 'ask' || op === 'yes') && this.game?.mustFinish?.(this.s))
+      return this.fail(ws, 'in_round', 'แจกไพ่แล้ว รอจบตานี้ก่อนค่อยเริ่มใหม่');
     if (op === 'end') {
       if (open && open.by === conn.pid) this.setResetReq(null, { reason: 'cancel', name: conn.name });
       return;
@@ -496,28 +603,37 @@ export class TableDO extends DurableObject<Env> {
 
   /** Seat a person or a bot, taking the buy-in into escrow first in chips games (and returning it if refused). */
   private async seat(ws: WebSocket, seat: number, id: string, name: string, bot: BotStyle | null) {
+    const { bank, space, table, emptied } = this;
     let chips = 0;
     if (this.chips) {
-      const buy = await this.bank.buyIn({
-        table: this.table,
-        account: id,
-        amount: this.game!.buyIn!(this.status().rules),
-        key: `buyin:${crypto.randomUUID()}`,
-      });
+      const amount = this.game!.buyIn!(this.status().rules);
+      // a seat the game would refuse never reaches the ledger
+      const may = this.game!.apply(this.s, { t: 'sit', seat, id, name, chips: amount, bot }, this.gameCtx());
+      if (!may.ok) return this.fail(ws, may.code, may.message);
+      if (!this.mayBuyIn((ws.deserializeAttachment() as Conn).pid))
+        return this.fail(ws, 'rate_limited', 'เปลี่ยนที่นั่งบ่อยเกินไป รอสักครู่');
+      const buy = await bank.buyIn({ table, account: id, amount, key: `buyin:${crypto.randomUUID()}` });
       if (!buy.ok) return this.fail(ws, buy.code ?? 'no_chips', 'ชิปไม่พอ ลองรับเงินเดือนรายวันก่อน');
       chips = buy.chips;
     }
-    if (!this.act({ t: 'sit', seat, id, name, chips, bot }, ws)) await this.refund(id, chips);
+    // the table may have closed, or this person gone, while the bank was asked
+    if (emptied !== this.emptied || this.closing.has(ws) || !this.act({ t: 'sit', seat, id, name, chips, bot }, ws))
+      await this.refund(id, chips, space, table);
+  }
+
+  private mayBuyIn(pid: string): boolean {
+    const now = Date.now();
+    const recent = (this.buyIns.get(pid) ?? []).filter((t) => now - t < 60_000);
+    if (recent.length >= BUY_INS_PER_MIN) return false;
+    if (this.buyIns.size > 200) this.buyIns.clear();
+    this.buyIns.set(pid, [...recent, now]);
+    return true;
   }
 
   override async webSocketClose(ws: WebSocket, code: number): Promise<void> {
     // the house hears at once that this person is no longer looking at the table (their seat stays mid-round)
     this.closing.add(ws);
-    try {
-      this.report();
-    } finally {
-      this.closing.delete(ws);
-    }
+    this.report();
     try {
       ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye');
     } catch {
@@ -541,28 +657,19 @@ export class TableDO extends DurableObject<Env> {
     return next;
   }
 
-  /** Sockets that are being closed: they no longer count as someone being at the table. */
+  /** Sockets that are being closed, by either end: they no longer count as someone being at the table. */
   private readonly closing = new WeakSet<WebSocket>();
 
   /** The people who have the table open right now. */
   private online(): Set<string> {
-    return new Set(
-      this.ctx
-        .getWebSockets()
-        .filter((ws) => !this.closing.has(ws))
-        .map((ws) => (ws.deserializeAttachment() as Conn).pid),
-    );
+    return new Set(this.people().map(({ c }) => c.pid));
   }
 
   /** The people with the table open and no seat, once each (a second tab does not count twice), the first MAX_TABLE_WATCHERS. */
   private watchers(seats: ReturnType<TableDO['seats']>): { uid: string; name: string }[] {
     const seated = new Set(seats.flatMap((x) => (x && !x.bot ? [x.id] : [])));
     const seen = new Map<string, string>();
-    for (const ws of this.ctx.getWebSockets()) {
-      if (this.closing.has(ws)) continue;
-      const c = ws.deserializeAttachment() as Conn;
-      if (!seated.has(c.pid) && !seen.has(c.pid)) seen.set(c.pid, c.name);
-    }
+    for (const { c } of this.people()) if (!seated.has(c.pid) && !seen.has(c.pid)) seen.set(c.pid, c.name);
     return [...seen].slice(0, MAX_TABLE_WATCHERS).map(([uid, name]) => ({ uid, name }));
   }
 
@@ -570,10 +677,7 @@ export class TableDO extends DurableObject<Env> {
   private async dropAbsent() {
     if (!this.game || this.status().live) return;
     const online = this.online();
-    for (const seat of this.seats()) {
-      if (!seat || seat.bot || online.has(seat.id)) continue;
-      if (this.act({ t: 'leave', id: seat.id }, null)) await this.refund(seat.id, seat.chips);
-    }
+    await this.getUp((x) => !x.bot && !online.has(x.id));
     await this.botsLeaveIfAlone();
   }
 
@@ -583,16 +687,23 @@ export class TableDO extends DurableObject<Env> {
    */
   private async botsLeaveIfAlone() {
     if (!this.game || this.status().live) return;
-    const seats = this.seats();
-    if (seats.some((x) => x && !x.bot)) return;
-    for (const bot of seats) {
-      if (!bot?.bot) continue;
-      if (this.act({ t: 'leave', id: bot.id }, null)) await this.refund(bot.id, bot.chips);
-    }
+    if (this.seats().some((x) => x && !x.bot)) return;
+    await this.getUp((x) => !!x.bot);
+  }
+
+  /** Everyone `who` picks leaves their seat in one step and is paid after it: a stack can change while the bank is asked. */
+  private async getUp(who: (seat: SeatSummary) => boolean) {
+    const due = this.seats().filter((x) => x !== null && who(x) && this.act({ t: 'leave', id: x.id }, null));
+    if (this.chips) this.owe([...this.owed, ...due.map((x) => this.payOut(x!.id, x!.chips))]);
+    await this.settleUp();
   }
 
   /** Bots act and turn timers expire here. */
   override async alarm(): Promise<void> {
+    if (this.owed.length) {
+      await this.settleUp();
+      this.schedule();
+    }
     if (!this.game) return;
     this.checkReset();
     const ctx = this.gameCtx();
@@ -652,12 +763,10 @@ export class TableDO extends DurableObject<Env> {
         );
     }
     this.report(prev);
-    const sockets = this.ctx.getWebSockets();
-    const project = sockets.length > 1 ? g.prepareViews?.(next) : undefined;
-    for (const ws of sockets) {
-      const conn = ws.deserializeAttachment() as Conn;
-      this.send(ws, { v: 1, t: 'state', view: project ? project(conn.pid) : g.view(next, conn.pid) });
-    }
+    const people = this.people();
+    const project = people.length > 1 ? g.prepareViews?.(next) : undefined;
+    for (const { ws, c } of people)
+      this.send(ws, { v: 1, t: 'state', view: project ? project(c.pid) : g.view(next, c.pid) });
     this.checkReset();
     this.schedule();
   }
@@ -735,8 +844,12 @@ export class TableDO extends DurableObject<Env> {
   }
 
   private schedule() {
-    if (!this.game) return;
     const now = Date.now();
+    const retry = this.owed.length ? now + OWED_RETRY_MS : null;
+    if (!this.game) {
+      if (retry !== null) void this.ctx.storage.setAlarm(retry);
+      return;
+    }
     // A search bot only needs to solve its position when the alarm actually fires.
     const bot = this.game.bot;
     const due = bot?.due ? bot.due(this.s) : bot?.step(this.s, { rng: seededRng(0), now });
@@ -745,13 +858,39 @@ export class TableDO extends DurableObject<Env> {
     if (deadline !== null) at = at === null ? deadline : Math.min(at, deadline);
     const ask = this.resetReq()?.until;
     if (ask !== undefined) at = at === null ? ask : Math.min(at, ask);
+    if (retry !== null) at = at === null ? retry : Math.min(at, retry);
     if (at === null) void this.ctx.storage.deleteAlarm();
     else void this.ctx.storage.setAlarm(at);
   }
 
-  private async refund(account: string, chips: number) {
-    if (this.chips && chips > 0)
-      await this.bank.cashOut({ table: this.table, account, amount: chips, key: `cashout:${crypto.randomUUID()}` });
+  /** Give chips that just came off the table back to their owner. Call it in the same step that took the seat away. */
+  private async refund(account: string, chips: number, house = this.space, table = this.table) {
+    if (this.chips) this.owe([...this.owed, this.payOut(account, chips, house, table)]);
+    await this.settleUp();
+  }
+
+  private payOut(account: string, amount: number, house = this.space, table = this.table): Owed {
+    return { key: `cashout:${crypto.randomUUID()}`, house, table, account, amount };
+  }
+
+  private owe(list: Owed[]) {
+    const next = list.filter((x) => x.amount > 0);
+    if (!next.length && !this.owed.length) return;
+    this.owed = next;
+    setKv(this.sql, 'owed', next.length ? JSON.stringify(next) : null);
+  }
+
+  /** Every pay-out keeps its key, so one that is asked for again (no answer, a restart in between) pays once. */
+  private async settleUp() {
+    for (const { house, ...p } of this.owed) {
+      const paid = await this.env.BANK.get(this.env.BANK.idFromName(house))
+        .cashOut(p)
+        .catch(() => null);
+      // no answer: the alarm asks again
+      if (!paid) return this.schedule();
+      if (!paid.ok) console.error(JSON.stringify({ msg: 'cash-out refused', code: paid.code }));
+      this.owe(this.owed.filter((x) => x.key !== p.key));
+    }
   }
 
   private send(ws: WebSocket, msg: TableServerMsg) {

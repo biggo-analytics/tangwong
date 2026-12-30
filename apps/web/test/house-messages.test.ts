@@ -658,6 +658,12 @@ describe('HouseSession: rooms of my own', () => {
     ws.receive({ v: 1, t: 'room.denied', id: 6 });
     expect(h.hasPass(6)).toBe(false);
     expect(denied).toEqual([6]);
+    // the whisper room has no pass: only the news that it was shut
+    const shut: string[] = [];
+    ws.receive({ v: 1, t: 'zone.denied', zone: 'whisper' });
+    h.onZoneDenied = (zone) => shut.push(zone);
+    ws.receive({ v: 1, t: 'zone.denied', zone: 'whisper' });
+    expect(shut).toEqual(['whisper']);
   });
 
   it('keeps rooms offered to me, and says when one was simply given', () => {

@@ -155,6 +155,34 @@ it('keeps the day of the month of a repeating card, and never makes one that is 
   ]);
 });
 
+it('finishes a repeating card on the last day of the calendar, by hand and by a clock rule, without a next one', async () => {
+  const { cs, house } = await crew(1);
+  const [a] = cs;
+  const { id, lists } = await kit(a, 'สิ้นปฏิทิน');
+  const last = { due: '9999-12-31', rep: 'ทุกวันทำงาน' };
+  const byHand = await card(a, lists[1]!, 'ปิดเอง');
+  a.send({ t: 'tk.card.edit', id: byHand.id, ...last, done: true });
+  expect((await a.next('tk.card', (m) => m.card.id === byHand.id && m.card.done)).card).toMatchObject(last);
+
+  // the same from the alarm of the house: a rule by the clock empties the column into the last one
+  const byRule = await card(a, lists[0]!, 'กฎปิดให้');
+  a.send({ t: 'tk.card.edit', id: byRule.id, ...last });
+  await a.next('tk.card', (m) => m.card.id === byRule.id && m.card.rep === last.rep);
+  a.send({
+    t: 'tk.rule.add',
+    board: id,
+    name: 'เก็บทุกวัน',
+    trig: { on: 'time', time: '09:00' },
+    acts: [{ do: 'clear', list: lists[0], to: lists.at(-1) }],
+  });
+  await a.next('tk.rule', (m) => m.rule.name === 'เก็บทุกวัน');
+  await sql(house, "UPDATE tk_rules SET next = 5 WHERE name = 'เก็บทุกวัน'");
+  await scan(house);
+  await a.next('tk.card', (m) => m.card.id === byRule.id && m.card.done);
+  await settle(a);
+  expect(await sql(house, "SELECT id FROM tk_cards WHERE title IN ('ปิดเอง', 'กฎปิดให้')")).toHaveLength(2);
+});
+
 it('reminds when the card says to, and not at all when it says so', async () => {
   const { cs, people, house } = await crew(2);
   const [a, b] = cs;

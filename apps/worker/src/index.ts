@@ -36,11 +36,11 @@ import {
   clearCookie,
   issueInvite,
   issueSession,
+  loginMark,
   newUid,
   randomId,
   type Session,
   sessionCookie,
-  sign,
   UID_RE,
 } from './auth';
 import { bankRoutes } from './bank-routes';
@@ -62,14 +62,16 @@ import {
   LINE_HOOK,
   limit,
   me,
+  networkKey,
   revokeSessions,
+  takeShare,
 } from './http';
 import { iceServers } from './ice';
 import { allowLineLink, lineBotEnabled, lineLink, lineReply, verifyLineSignature } from './line';
 import { mcpRoutes } from './mcp';
 import { meetingSpeech } from './meeting-speech';
 import { monitor } from './monitor';
-import { clearHouses, myHouseRoutes, openMembership, rememberHouses } from './my-houses';
+import { clearHouses, closeScreens, myHouseRoutes, openMembership, rememberHouses } from './my-houses';
 import {
   begin,
   enabled,
@@ -122,7 +124,10 @@ app.get('/api/health', (c) => {
  * For the hourly production monitor: 0, or 1 and 2 once stored files pass 2.8 and 3.6 GB (ADR 0041). A level only, so
  * nothing about any house is public; a failed monitor run is what tells the operator.
  */
-app.get('/api/health/files', async (c) => c.json({ level: (await directory(c.env).fileSpace()).level }));
+app.get('/api/health/files', async (c) => {
+  await limit(c, 'health');
+  return c.json({ level: (await directory(c.env).fileSpace()).level });
+});
 
 /** What the privacy page needs: the service name and how to reach whoever runs this deployment. */
 app.get('/api/about', (c) =>
@@ -194,6 +199,8 @@ app.post('/api/apple/finish', async (c) => {
 app.post('/api/houses/:id/calendar', calendarStart);
 
 app.get('/api/auth/:provider/start', async (c) => {
+  // A sign-in replaces this browser's session, so only this site (or the person, by typing the address) starts one.
+  if (c.req.header('Sec-Fetch-Site') === 'cross-site') return c.redirect('/', 302);
   const p = provider(c);
   await limit(c, 'auth');
   const { url, cookie } = await begin(
@@ -298,7 +305,10 @@ function signedOut(c: Context<App>) {
 app.post('/api/logout', async (c) => {
   const session = c.get('session');
   const grant = c.get('grant');
-  if (session && grant) await revokeSessions(c.env, session.uid, grant);
+  if (session && grant) {
+    await revokeSessions(c.env, session.uid, grant);
+    c.executionCtx.waitUntil(closeScreens(c.env, session.uid, loginMark(grant)));
+  }
   return signedOut(c);
 });
 
@@ -307,6 +317,7 @@ app.post('/api/logout/all', async (c) => {
   await limit(c, 'me');
   await revokeSessions(c.env, uid);
   await accounts(c).mcpRevokeAll(uid);
+  c.executionCtx.waitUntil(closeScreens(c.env, uid, Date.now()));
   return signedOut(c);
 });
 
@@ -353,6 +364,7 @@ app.post('/api/houses', async (c) => {
     askedMap ?? (c.req.header('x-e2e-map') === 'v1' ? ('v1' as const) : e2eStarter ? ('v2' as const) : undefined);
   const starter = e2eStarter ?? askedStarter;
   if (!(await directory(c.env).enabled('newHouses'))) throw fail(503, 'feature_paused');
+  if (!(await takeShare(c, 'houses'))) throw fail(429, 'daily_limit');
   const id = randomId(10);
   // `map: 'v1'` (an old-style house) is a test seam, and so is the e2e header's plan (the e2e pages' houses start with the office
   // wing the specs were written for, whatever the page picked): they count only on the e2e server
@@ -440,25 +452,25 @@ app.post('/api/houses/:id/join', async (c) => {
   const id = houseId(c);
   await limit(c, 'join');
   const { invite } = await body(c, v.object({ invite: v.pipe(v.string(), v.maxLength(80)) }));
-  const invited = await checkInvite(c.env.SESSION_SECRET, id, invite);
+  const links = await checkInvite(c.env.SESSION_SECRET, id, invite);
   const house = await openMembership(
     c,
     id,
     async () => {
-      const r = await space(c, id).enter({ uid: s.uid, name: s.name, look: s.look }, invited);
+      const r = await space(c, id).enter({ uid: s.uid, name: s.name, look: s.look }, links);
       if (!r.ok) throw fail(r.code === 'no_house' ? 404 : 403, r.code === 'not_member' ? 'bad_invite' : r.code);
       return r.house;
     },
-    invited,
+    links > 0,
   );
   return c.json({ house });
 });
 
 app.post('/api/houses/:id/invite', async (c) => {
-  const { id } = await member(c);
+  const { id, links } = await member(c, { links: true });
   await limit(c, 'invite');
   const { days } = await body(c, v.object({ days: v.optional(v.pipe(v.number(), v.minValue(1), v.maxValue(30)), 7) }));
-  const invite = await issueInvite(c.env.SESSION_SECRET, id, days);
+  const invite = await issueInvite(c.env.SESSION_SECRET, id, days, links);
   return c.json({ invite, url: `${new URL(c.req.url).origin}/h/${id}?invite=${invite}` });
 });
 
@@ -595,6 +607,8 @@ app.post('/api/houses/:id/transfer', async (c) => {
   const { to } = await body(c, v.object({ to: v.pipe(v.string(), v.regex(UID_RE)) }));
   const r = await space(c, id).transfer(s.uid, to);
   if (!r.ok) throw fail(r.code === 'no_member' ? 404 : 403, r.code);
+  // a LINE code the former owner still holds would hand the house's events to a group of theirs
+  await accounts(c).cancelLineCode(id);
   await rememberHouses(c.env, to, [id]);
   return c.json({ ok: true });
 });
@@ -608,6 +622,7 @@ app.post('/api/houses/:id/delete', async (c) => {
   // the SpaceDO erases its tables, chips and files too, and drops the house from the directory
   const r = await space(c, id).destroy(s.uid, name);
   if (!r.ok) throw fail(r.code === 'name_mismatch' ? 400 : 403, r.code);
+  await accounts(c).cancelLineCode(id);
   return c.json({ ok: true });
 });
 
@@ -617,6 +632,12 @@ app.get('/api/houses/:id/ice', async (c) => {
   await limit(c, 'ice');
   return c.json({ iceServers: await iceServers(c.env) });
 });
+
+/** Which login opens a socket, so that signing it out closes the socket too. */
+function loginOf(c: Context<App>): Record<string, string> {
+  const grant = c.get('grant');
+  return grant ? { 'x-tw-login': loginMark(grant) } : {};
+}
 
 /** Bound upgrade attempts per signed-in user before the first house RPC, separately from in-game actions. */
 async function socketMember(c: Context<App>, bucket: 'house-ws' | 'table-ws') {
@@ -660,6 +681,7 @@ app.get('/api/houses/:id/ws', async (c) => {
       'x-tw-name': encodeURIComponent(who.name),
       'x-tw-look': JSON.stringify(who.look),
       'x-tw-origin': new URL(c.req.url).origin,
+      ...loginOf(c),
       ...(TAB_ID_RE.test(tab) ? { 'x-tw-tab': tab } : {}),
       // the device id and "use this device instead" are optional too (an old client sends neither)
       ...(DEVICE_ID_RE.test(c.req.query('dev') ?? '') ? { 'x-tw-dev': c.req.query('dev') as string } : {}),
@@ -702,7 +724,8 @@ app.get('/api/houses/:id/music/playlist', async (c) => {
   const now = Date.now();
   const hit = playlistCache.get(list);
   if (hit && now - hit.at < SEARCH_CACHE_MS) return c.json(hit.result);
-  if (!(await directory(c.env).musicPlaylist(me(c).uid))) throw fail(429, 'music_quota');
+  if (!(await takeShare(c, 'playlists')) || !(await directory(c.env).musicPlaylist(me(c).uid)))
+    throw fail(429, 'music_quota');
   const r = await playlistVideos(c.env, list);
   if (r === DOWN) throw new HTTPException(502, { message: 'music_lookup_failed' });
   if (!r) throw fail(404, 'playlist_unavailable');
@@ -732,10 +755,7 @@ app.get('/api/houses/:id/music/search', async (c) => {
   const key = q.toLowerCase();
   const cached = searchCache.get(key);
   if (cached && now - cached.at < SEARCH_CACHE_MS) return c.json({ on, results: cached.results });
-  // the address is only counted, never kept: a keyed hash, cut short, stands in for it
-  const addr = c.req.header('CF-Connecting-IP');
-  const ip = addr ? (await sign(c.env.SESSION_SECRET, `music-ip:${addr}`)).slice(0, 16) : '';
-  if (!(await directory(c.env).musicSearch(me(c).uid, ip))) throw fail(429, 'music_quota');
+  if (!(await directory(c.env).musicSearch(me(c).uid, await networkKey(c)))) throw fail(429, 'music_quota');
   const results = await searchVideos(c.env, q);
   if (results === DOWN) throw new HTTPException(502, { message: 'music_search_failed' });
   if (searchCache.size > 200) searchCache.clear();
@@ -815,6 +835,7 @@ app.get('/api/houses/:id/tables/:table/ws', async (c) => {
       'x-tw-name': encodeURIComponent(s.name),
       'x-tw-space': id,
       'x-tw-table': table,
+      ...loginOf(c),
       ...(c.req.query('bin') === '1' ? { 'x-tw-bin': '1' } : {}),
     }),
   );
@@ -877,11 +898,12 @@ app.post(LINE_HOOK, async (c) => {
     if (!link || !(await allowLineLink(c.env, link.group))) continue;
     const { group, replyToken, code } = link;
     const house = await accounts(c).useLineCode(code);
-    if (!house) {
+    // a house that was deleted meanwhile takes no group
+    const name = house ? await space(c, house).setLineGroup(group) : null;
+    if (name === null) {
       c.executionCtx.waitUntil(lineReply(c.env, replyToken, 'รหัสไม่ถูกต้องหรือหมดอายุ ขอรหัสใหม่ในตั้งวง'));
       continue;
     }
-    const name = await space(c, house).setLineGroup(group);
     c.executionCtx.waitUntil(
       lineReply(c.env, replyToken, `ผูกกลุ่มกับบ้าน “${name}” แล้ว บอทจะแจ้งนัดใหม่และเตือนก่อนเริ่ม 30 นาที`),
     );

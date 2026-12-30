@@ -1,5 +1,12 @@
 import { signal } from '@preact/signals';
-import { encodeTable, type ResetEnd, type ResetRequest, type TableChat, type ThrowItem } from '@tangwong/protocol';
+import {
+  CLOSE_SIGNED_OUT,
+  encodeTable,
+  type ResetEnd,
+  type ResetRequest,
+  type TableChat,
+  type ThrowItem,
+} from '@tangwong/protocol';
 import { trackEvent } from './analytics';
 import { LiveSocket, readMessage } from './live-socket';
 
@@ -60,7 +67,8 @@ export class GameConnection<V, Out extends { t: string }> {
     onRelease: () => {
       this.online.value = false;
     },
-    retry: () => true,
+    // removed from the house, or signed out: the table would refuse, and the house's own connection says why
+    retry: (code) => code !== 4003 && code !== CLOSE_SIGNED_OUT,
   });
 
   constructor(

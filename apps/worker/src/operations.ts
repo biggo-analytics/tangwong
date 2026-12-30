@@ -4,7 +4,7 @@ import { HOUSE_ID, space } from './access';
 import { randomId, sign } from './auth';
 import { FEATURES, REPORT_IMAGE_BYTES } from './directory-do';
 import { directory } from './house-wipe';
-import { type App, body, fail, limit, me } from './http';
+import { type App, body, fail, limit, me, takeShare } from './http';
 import { rememberHouses } from './my-houses';
 import { closeReport, replyImage, reportImage } from './report-admin';
 
@@ -24,6 +24,7 @@ export function operations(app: Hono<App>, admin: (c: Context<App>) => Promise<v
     const user = me(c);
     await limit(c, 'support');
     const { category, message } = await body(c, report);
+    if (!(await takeShare(c, 'reports'))) throw fail(429, 'report_limit');
     const id = randomId(16);
     const result = await directory(c.env).report(
       id,

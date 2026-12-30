@@ -8,6 +8,7 @@ import {
   issueSession,
   newUid,
   readSession,
+  sign,
   UID_RE,
 } from '../src/auth';
 import { api, json, LOOK, newHouse, signup } from './helpers';
@@ -33,11 +34,24 @@ describe('tokens', () => {
 
   it('issues invites bound to one house that expire', async () => {
     const inv = await issueInvite(SECRET, 'abcdefghij', 2);
-    expect(await checkInvite(SECRET, 'abcdefghij', inv)).toBe(true);
-    expect(await checkInvite(SECRET, 'zzzzzzzzzz', inv)).toBe(false);
-    expect(await checkInvite(SECRET, 'abcdefghij', inv, Date.now() + 3 * 86_400_000)).toBe(false);
-    expect(await checkInvite(SECRET, 'abcdefghij', `${inv}x`)).toBe(false);
+    expect(await checkInvite(SECRET, 'abcdefghij', inv)).toBe(1);
+    expect(await checkInvite(SECRET, 'zzzzzzzzzz', inv)).toBe(0);
+    expect(await checkInvite(SECRET, 'abcdefghij', inv, Date.now() + 3 * 86_400_000)).toBe(0);
+    expect(await checkInvite(SECRET, 'abcdefghij', `${inv}x`)).toBe(0);
     expect(bangkokDay(Date.UTC(2026, 0, 1, 18))).toBe('2026-01-02');
+  });
+
+  it('signs the batch of an invite, and still reads the links made before there were batches', async () => {
+    const exp = Math.floor(Date.now() / 1000) + 86_400;
+    const old = `${exp}.${await sign(SECRET, `invite|abcdefghij|${exp}`)}`;
+    expect(old).toMatch(/^\d+\.[A-Za-z0-9_-]{43}$/);
+    expect(await checkInvite(SECRET, 'abcdefghij', old)).toBe(1);
+    const third = await issueInvite(SECRET, 'abcdefghij', 2, 3);
+    expect(await checkInvite(SECRET, 'abcdefghij', third)).toBe(3);
+    // neither a first link nor the third can be passed off as another batch
+    expect(await checkInvite(SECRET, 'abcdefghij', third.replace('.3.', '.4.'))).toBe(0);
+    expect(await checkInvite(SECRET, 'abcdefghij', third.replace('.3.', '.'))).toBe(0);
+    expect(await checkInvite(SECRET, 'abcdefghij', old.replace('.', '.2.'))).toBe(0);
   });
 });
 
@@ -142,6 +156,37 @@ describe('HTTP API', () => {
     expect((await api(`/api/houses/${house.id}/leave`, { body: {}, cookie: owner.cookie })).status).toBe(409);
     expect((await api(`/api/houses/${house.id}/audit`, { cookie: friend.cookie })).status).toBe(403);
     expect(await json(api(`/api/houses/${house.id}/audit`, { cookie: owner.cookie }))).toMatchObject({ sum: 0 });
+  });
+
+  it('ends every earlier link when somebody is kicked, so a fresh account does not bring them back', async () => {
+    const owner = await signup('เจ้าของ');
+    const friend = await signup('เพื่อน');
+    const pest = await signup('คนกวน');
+    const house = await newHouse(owner.cookie);
+    const path = `/api/houses/${house.id}`;
+    const link = async (cookie: string) =>
+      (await json<{ invite: string }>(api(`${path}/invite`, { body: { days: 30 }, cookie }))).invite;
+    const join = (invite: string, cookie: string) => api(`${path}/join`, { body: { invite }, cookie });
+    const first = await link(owner.cookie);
+    expect((await join(first, friend.cookie)).status).toBe(200);
+    expect((await join(first, pest.cookie)).status).toBe(200);
+    // they put a link of their own aside before they are kicked
+    const spare = await link(pest.cookie);
+    expect((await api(`${path}/members/${pest.uid}/kick`, { body: {}, cookie: owner.cookie })).status).toBe(200);
+    const again = await signup('ชื่อใหม่');
+    for (const invite of [first, spare]) {
+      const refused = await join(invite, again.cookie);
+      expect(refused.status).toBe(403);
+      expect(await refused.json()).toEqual({ error: 'bad_invite' });
+    }
+    // members come and go as before, and a new link works for whoever it is sent to
+    expect((await join(first, friend.cookie)).status).toBe(200);
+    const fresh = await link(friend.cookie);
+    expect(fresh).toMatch(/^\d+\.2\.[A-Za-z0-9_-]{43}$/);
+    expect((await join(fresh, (await signup('คนใหม่')).cookie)).status).toBe(200);
+    // leaving by oneself is no reason to end anybody's link
+    expect((await api(`${path}/leave`, { body: {}, cookie: friend.cookie })).status).toBe(200);
+    expect((await join(fresh, friend.cookie)).status).toBe(200);
   });
 
   it('admits concurrent tabs once, and never lets a stale invitation re-admit a member who left', async () => {

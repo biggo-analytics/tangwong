@@ -6,7 +6,7 @@ import {
   TK_MAX_ITEMS,
   type TkStage,
 } from '@tangwong/protocol';
-import { dayOf, daysBetween, dueAt, nextRepeat, plusDays } from '@tangwong/protocol/task-logic';
+import { dayOf, daysBetween, dueAt, laterDay, nextRepeat } from '@tangwong/protocol/task-logic';
 import { POS_REBALANCE, spread } from './task-pos';
 import { type CardRow, type ListRow, parse, type TaskBoards } from './tasks';
 
@@ -42,6 +42,8 @@ export interface Batch {
   wake: boolean;
   /** Cards that a rule was not run on any more, because one change may set off only so much. */
   left: Set<number>;
+  /** What the rules did for it, as work of whoever started it. */
+  spent: number;
 }
 
 export const newBatch = (board: number, actor: string): Batch => ({
@@ -56,6 +58,7 @@ export const newBatch = (board: number, actor: string): Batch => ({
   lists: false,
   wake: false,
   left: new Set(),
+  spent: 0,
 });
 
 /** What another change to the same board did, to be told together with this one. */
@@ -230,7 +233,7 @@ function again(t: TaskBoards, o: Batch, c: CardRow, home = c.list) {
   const all = { desc: true, dates: true, who: true, labels: true, checks: true, cover: true };
   const id = t.copyCardInto(c, { board: c.board, list: list.id, pos, uid: c.by, title: c.title, with: all });
   // a day that does not exist could be stored before the messages were checked for one
-  const start = dueAt(c.start) === null ? '' : plusDays(c.start, daysBetween(c.due, due));
+  const start = dueAt(c.start) === null ? '' : laterDay(c.start, daysBetween(c.due, due));
   t.sql.exec('UPDATE tk_cards SET due = ?, start = ? WHERE id = ?', due, start, id);
   // the finished one has had its turn: opening and finishing it again makes no second copy
   t.sql.exec("UPDATE tk_cards SET rep = '' WHERE id = ?", c.id);

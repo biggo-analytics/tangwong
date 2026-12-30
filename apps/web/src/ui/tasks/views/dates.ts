@@ -2,7 +2,7 @@
  * What the calendar, the timeline and the charts work out before anything is drawn: weeks, the place of a card in
  * them, the shape of a bar, and the lines of a burndown. Pure, and every day is a "YYYY-MM-DD" in Bangkok.
  */
-import type { TkSprint, TkSprintStat } from '@tangwong/protocol';
+import { TK_SPRINT_DAYS, type TkSprint, type TkSprintStat } from '@tangwong/protocol';
 import { daysBetween, plusDays } from '@tangwong/protocol/task-logic';
 
 // the browser knows the Thai names; 4 January 2027 is a Monday
@@ -36,7 +36,8 @@ export const weekOf = (day: string) => Array.from({ length: 7 }, (_, i) => plusD
 export function monthGrid(day: string): string[][] {
   const last = plusDays(firstOfMonth(day, 1), -1);
   const weeks: string[][] = [];
-  for (let d = monday(firstOfMonth(day)); d <= last; d = plusDays(d, 7)) weeks.push(weekOf(d));
+  // six weeks at most: counted, so that this ends on every day somebody can type
+  for (let d = monday(firstOfMonth(day)); d <= last && weeks.length < 6; d = plusDays(d, 7)) weeks.push(weekOf(d));
   return weeks;
 }
 
@@ -160,7 +161,8 @@ export function barBox(s: Span, from: string, px: number, days: number, least = 
 export function burndown(stat: TkSprintStat, s: { start: string; end: string }, unit: 'pts' | 'cards') {
   const total = unit === 'pts' ? stat.pts : stat.cards;
   const left = [total, ...stat.days.map((d) => (unit === 'pts' ? d[1] : d[2]))];
-  const planned = s.end && s.start ? Math.max(daysBetween(s.start, s.end) + 1, 1) : 1;
+  // every day is drawn, and a sprint made before there was a limit can have any two days
+  const planned = s.end && s.start ? Math.min(Math.max(daysBetween(s.start, s.end) + 1, 1), TK_SPRINT_DAYS) : 1;
   // a sprint that runs over its last day goes on with nothing planned
   const n = Math.max(planned, left.length - 1);
   const days = Array.from({ length: n + 1 }, (_, i) => plusDays(s.start, Math.max(i - 1, 0)));

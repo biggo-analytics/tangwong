@@ -15,7 +15,7 @@ import { files, member, space } from './access';
 import { randomId } from './auth';
 import { CHUNK, checkedType } from './file-do';
 import { directory, syncFileUsage } from './house-wipe';
-import { type App, fail, isUpload } from './http';
+import { type App, fail, isUpload, takeShare } from './http';
 import { importRoute } from './task-io';
 
 /* Task board attachments (ADR 0041). Bytes are in FileDO, who may see them is asked of the house on every request. */
@@ -50,6 +50,7 @@ taskFileRoutes.post('/', async (c) => {
   const type = videoType(asked.success ? asked.output : 'application/octet-stream', data);
   if (data.byteLength > (TK_VIDEO_TYPES.includes(type) ? TK_VIDEO_BYTES : MAX_FILE_BYTES)) throw tooLarge();
 
+  if (!(await takeShare(c, 'upload', data.byteLength))) throw fail(429, 'daily_limit');
   const fid = `t${randomId(20, ID_ALPHABET)}`;
   const house = space(c, id);
   const r = await house.taskFileReserve(s.uid, { id: fid, board, name: name.output, type, size: data.byteLength });

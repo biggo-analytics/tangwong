@@ -1,7 +1,7 @@
 import { TK_MAX_MIRRORS, type TkCard, type TkField, type TkLabel } from '@tangwong/protocol';
 import { archiveCard } from './task-ops';
 import { POS_REBALANCE } from './task-pos';
-import type { CardRow, ListRow, TaskBoards, TaskMsg } from './tasks';
+import type { CardRow, FaceRow, ListRow, TaskBoards, TaskMsg } from './tasks';
 
 /*
  * Mirror cards (ADR 0052). A mirror is a row of `tk_cards` that has a place and nothing else: what it shows is read from
@@ -31,7 +31,7 @@ export function mirrorsOf(t: TaskBoards, cards: Iterable<number>): { id: number;
 }
 
 /** The faces of mirrors: the card each one names as it is now, in the mirror's own place. */
-export function mirrorFaces(t: TaskBoards, rows: CardRow[]): Map<number, TkCard> {
+export function mirrorFaces(t: TaskBoards, rows: FaceRow[]): Map<number, TkCard> {
   const out = new Map<number, TkCard>();
   const cards = new Map(t.faces([...new Set(rows.flatMap((r) => r.mirror ?? []))]).map((c) => [c.id, c]));
   const boards = new Map<number, { name: string; labels: TkLabel[]; fields: TkField[] }>();

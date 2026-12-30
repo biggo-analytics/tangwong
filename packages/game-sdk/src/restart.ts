@@ -2,8 +2,8 @@ import type { AnyGameModule, GameCtx } from './module';
 
 /**
  * "เริ่มใหม่": a fresh game under the rules that apply next, with every seat back where it was (bots too, with the
- * chips each seat held). Board, scores and any round in progress are gone. Chips only move when a round settles, so the
- * escrow on a seat is the whole stack and the stakes of a round cut short simply stay with their owners.
+ * chips each seat held). Board, scores and any round in progress are gone; the stakes of a round cut short stay with their
+ * owners. A game in which that would undo a loss says so with `mustFinish`, and the host waits for the round to end.
  */
 export function restartState(game: AnyGameModule, state: unknown, ctx: GameCtx): unknown {
   const st = game.status(state);

@@ -182,6 +182,16 @@ describe('the summary', () => {
     expect(c.plan.slice(-3)).toEqual([0, 0, 0]);
     expect(behind(c)).toBe(3);
   });
+  test('a sprint from the first to the last day of the calendar is drawn for a year', () => {
+    const c = burndown(
+      sprintStat(cards, '0000-01-01', '2026-12-30'),
+      { start: '0000-01-01', end: '9999-12-31' },
+      'pts',
+    );
+    expect(c.planned).toBe(366);
+    expect(c.days).toHaveLength(367);
+    expect(c.plan).toHaveLength(367);
+  });
   test('it is on time between the plan of last night and of tonight', () => {
     const at = (left: number[]) => behind({ total: 8, left, plan: [8, 6, 4, 2, 0], days: [], planned: 4 });
     expect(at([8, 8, 7])).toBe(1);

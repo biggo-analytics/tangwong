@@ -101,6 +101,8 @@ const ANYONE =
 const TAKEN = /เอง|เดี๋ยว|(?:ผม|หนู|พี่|เรา|ฉัน)(?:จะ)?(?:ทำ|จัดการ|รับ|ดู|ไป)|รับ(?:ไว้|ไป)|\bi'?ll\b/i;
 const HANDED =
   /แทน|ฝาก|รับไป|รับต่อ|รับช่วง|ทำต่อ|ส่งต่อ|โอน|เปลี่ยนให้|เปลี่ยนเป็น|ย้ายให้|ยกให้|ให้.{1,20}(?:ทำ|จัดการ|ดูแล|รับ)|รับ(?:ครับ|ค่ะ|เอง|ไว้)|เอาเอง|ทำเอง/;
+/** An answer that agrees. */
+const YES = /^(?:ครับ|ค่ะ|คะ|อืม|เออ)|ได้(?:เลย|ครับ|ค่ะ|คะ|สิ|$)|โอเค|ตกลง|รับทราบ|จัดให้|\b(?:ok|okay|sure|yes|will do)\b/i;
 const MAYBE = /น่าจะ|คิดว่า|อาจ|คง|ประมาณ|ราวๆ|ราว ๆ|ถ้าทัน/;
 /** Words about when work is due. Without them a day is only mentioned ("สัญญาหมดสิ้นเดือน"), or due for a part of it. */
 const DEADLINE = /เลื่อน|ขยับ|กำหนด|เดดไลน์|เส้นตาย|ให้?เสร็จ|ไม่รอ|เปลี่ยนเป็นวัน/;
@@ -218,7 +220,7 @@ export function judge(proposal: Proposal, h: Heard): Found | null {
   return own?.due && !own.why.some((w) => w === 'unsure' || w === 'due') ? own : f;
 }
 
-function weigh(p: Proposal, h: Heard): Found | null {
+function weigh(p: Proposal, h: Heard, alone = false): Found | null {
   const cited = [...new Set(p.clips)].sort((a, b) => a - b).map((i) => h.clips[i - 1]);
   if (cited.some((c) => !c)) return null;
   const clips = cited as Passage[];
@@ -230,6 +232,7 @@ function weigh(p: Proposal, h: Heard): Found | null {
   const card = p.op === 'new' ? undefined : h.cards[p.card - 1];
   if (p.op !== 'new' && !card) return null;
   const why = new Set<MeetWhy>();
+  const onBoard = (uid: string) => h.people.some((x) => x.uid === uid && x.member);
 
   const known = `${h.cards.map((c) => c.title).join('\n')}\n${h.people.map((x) => x.name).join('\n')}`;
   const made = invented(`${p.title} ${p.text}`, around, known);
@@ -362,7 +365,12 @@ function weigh(p: Proposal, h: Heard): Found | null {
     const by = clips.filter((c) => DONE.test(c.text) && !ASKED.test(c.text));
     if (!finished(around, card, h.cards)) why.add('unsure');
     // somebody else's word is not enough, unless it closes the card ("ผ่านเลย ปิดการ์ดได้เลย")
-    if (card.who.length && !by.some((c) => card.who.includes(c.uid) || /ปิดการ์ด|ปิดได้|ปิดงาน|ผ่านเลย/.test(c.text)))
+    if (
+      !by.some(
+        (c) =>
+          onBoard(c.uid) && (!card.who.length || card.who.includes(c.uid) || /ปิดการ์ด|ปิดได้|ปิดงาน|ผ่านเลย/.test(c.text)),
+      )
+    )
       why.add('other');
   } else if (p.op === 'progress' && card) {
     if (card.stage === 'done') why.add('conflict');
@@ -416,7 +424,7 @@ function weigh(p: Proposal, h: Heard): Found | null {
     if (!STUCK.test(words) && !/กลับมา|อีก|ใหม่/.test(words)) why.add('unsure');
   } else if (p.op === 'cancel') why.add('cancel');
   // who may not write on the board cannot do it by talking either: one of its members has to say so too
-  if (!clips.some((c) => h.people.some((x) => x.uid === c.uid && x.member))) why.add('other');
+  if (!clips.some((c) => onBoard(c.uid))) why.add('other');
   if (out.op === 'due' && card && out.due && out.due === card.due) return null;
   if (card && out.due === card.due) delete out.due;
   if (out.stage === undefined) delete out.stage;
@@ -430,6 +438,22 @@ function weigh(p: Proposal, h: Heard): Found | null {
     const plainly = overlap(title, words).share >= 0.5;
     const person = !out.who.length || out.who.every((u) => clips.some((c) => c.uid === u));
     if (!plainly || !person) why.add('unsure');
+  }
+  // Saying so is a yes to what the others said, or words that are enough without theirs (of which only questions count).
+  // A question of a member, or a remark about something else, is neither.
+  const outside = clips.findIndex((c) => !onBoard(c.uid));
+  const yes = clips.some(
+    (c, i) =>
+      i > outside &&
+      onBoard(c.uid) &&
+      !ASKED.test(c.text) &&
+      !REFUSED.test(c.text) &&
+      (YES.test(c.text) || TAKEN.test(c.text)),
+  );
+  if (!alone && !why.size && outside >= 0 && !yes) {
+    const said = h.clips.map((c) => (onBoard(c.uid) || ASKED.test(c.text) ? c : { ...c, text: '' }));
+    const same = weigh(p, { ...h, clips: said }, true);
+    if (!same || same.why.length) why.add('other');
   }
   out.why = [...why];
   return out;

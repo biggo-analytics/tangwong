@@ -30,6 +30,12 @@ describe('ป๊อกเด้ง as a module', () => {
     });
   });
 
+  it('has to be played out once the cards are dealt', () => {
+    const phases: PokState['phase'][] = ['waiting', 'cut', 'deciding', 'dealer', 'settled'];
+    const s = pokdeng.setup(pokdeng.rules.defaults);
+    expect(phases.filter((phase) => pokdeng.mustFinish!({ ...s, phase }))).toEqual(['deciding', 'dealer']);
+  });
+
   it('describes itself for the host', () => {
     expect(pokdeng).toMatchObject({ id: 'pokdeng', prefix: 'pok', economy: 'chips', maxTables: 4, starter: true });
     expect(pokdeng.buyIn!(pokdeng.rules.defaults)).toBe(1000);

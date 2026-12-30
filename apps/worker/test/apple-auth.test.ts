@@ -32,10 +32,14 @@ async function start(cookie = '', next = invite) {
 const browser = (path: string, cookie = '') =>
   SELF.fetch(ORIGIN + path, { headers: { Cookie: cookie }, redirect: 'manual' });
 
+/** The page that asks before the provider: the person presses its only link. */
 async function authorize(path: string, browserCookie = '') {
   const res = await browser(path, browserCookie);
-  expect(res.status).toBe(302);
-  const url = new URL(res.headers.get('location')!);
+  expect(res.status).toBe(200);
+  expect(res.headers.has('location')).toBe(false);
+  const links = [...(await res.text()).matchAll(/href="([^"]+)"/g)].map((m) => m[1]!.replaceAll('&amp;', '&'));
+  expect(links).toHaveLength(1);
+  const url = new URL(links[0]!);
   expect(url.origin).toBe('https://github.com');
   expect(url.searchParams.get('redirect_uri')).toBe(`${ORIGIN}/api/auth/github/callback`);
   expect(url.searchParams.get('code_challenge')).not.toBe(await challenge());
@@ -104,6 +108,23 @@ describe('Apple app handoff to a separate system browser', () => {
     expect(await json(api('/api/me', { cookie: guest.cookie }))).toEqual({ me: null });
     expect(await json(api('/api/me', { cookie: safari.cookie }))).toMatchObject({ me: { uid: safari.uid } });
     expect(await accounts().links(safari.uid)).toEqual([]);
+  });
+
+  it('asks the person before handing their identity to an app, on a page that runs and embeds nothing', async () => {
+    // any app can open this address, and a provider that knows the person would answer without a question
+    const res = await browser(await start());
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/html; charset=UTF-8');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('x-frame-options')).toBe('DENY');
+    const csp = res.headers.get('content-security-policy')!;
+    for (const rule of ["default-src 'none'", "frame-ancestors 'none'", "form-action 'none'", "base-uri 'none'"])
+      expect(csp).toContain(rule);
+    expect(csp).not.toContain('script-src');
+    const page = await res.text();
+    expect(page).toContain('แอปตั้งวงในเครื่องนี้ขอเข้าสู่ระบบด้วยบัญชี GitHub ของคุณ');
+    expect(page).toContain('ให้ปิดหน้านี้');
+    expect(page).not.toMatch(/<script|http-equiv|\son\w+=/i);
   });
 
   it('signs in on another device without an existing app session, preserving only supported destinations', async () => {

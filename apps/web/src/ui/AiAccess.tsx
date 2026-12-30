@@ -70,8 +70,14 @@ export function ConnectPage() {
         ) : (
           <>
             <p>
-              <bdi>{info.client.name}</bdi> (<bdi>{info.client.host}</bdi>){' '}
-              {t('ขอสิทธิ์อ่านข้อมูลบ้านของคุณเท่านั้น', 'wants read-only access to your houses.')}
+              <bdi>{info.client.name}</bdi> {t('ขอสิทธิ์อ่านข้อมูลบ้านของคุณเท่านั้น', 'wants read-only access to your houses.')}
+            </p>
+            {/* Any app may call itself by a well-known name. Where its answer goes is the part it cannot make up. */}
+            <p>
+              {t('แอปตั้งชื่อนี้เอง สิทธิ์ที่คุณให้จะส่งไปที่', 'The app chose this name itself. Your permission goes to')}{' '}
+              <strong>
+                <bdi dir="ltr">{info.client.host}</bdi>
+              </strong>
             </p>
             <ul class="connect-can">
               <li>

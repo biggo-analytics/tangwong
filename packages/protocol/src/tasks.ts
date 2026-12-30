@@ -32,8 +32,11 @@ export const TK_MAX_OPEN = 5;
 /** Closed boards do not count against {@link TK_MAX_BOARDS}, but there is an end to them too (open and closed together). */
 export const TK_MAX_BOARDS_ALL = 80;
 export const TK_MAX_PROJECTS = 30;
+export const TK_MAX_PROJECTS_PER_PERSON = 20;
 /** Per board. */
 export const TK_MAX_SPRINTS = 100;
+/** The days of one sprint, the first and the last counted: its chart has a point and a row for each of them. */
+export const TK_SPRINT_DAYS = 366;
 export const TK_MAX_RULES = 40;
 /** What one rule or button does, in order. */
 export const TK_MAX_ACTS = 8;

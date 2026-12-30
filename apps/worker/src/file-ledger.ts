@@ -29,9 +29,16 @@ export function fileSpace(sql: SqlStorage, now: number) {
   return { used, held, stop: SITE_FILE_STOP, level: levelOf(used) };
 }
 
-export function reserveFile(sql: SqlStorage, hold: string, house: string, size: number, now: number): boolean {
+export function reserveFile(
+  sql: SqlStorage,
+  hold: string,
+  house: string,
+  size: number,
+  now: number,
+  stop: number = SITE_FILE_STOP,
+): boolean {
   const { used, held } = fileSpace(sql, now);
-  if (used + held + size > SITE_FILE_STOP) return false;
+  if (used + held + size > stop) return false;
   sql.exec('INSERT INTO file_holds(id, house, bytes, at) VALUES (?, ?, ?, ?)', hold, house, size, now);
   return true;
 }

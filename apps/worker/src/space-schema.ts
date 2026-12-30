@@ -557,6 +557,14 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   // the areas beside the house and their furniture (ADR 0053)
   AREA_SCHEMA,
   areaUndoSchema,
+  // the checklist lines that somebody has to be told about, so that no edit reads every line of the house to find them
+  "CREATE INDEX IF NOT EXISTS tk_items_due ON tk_items(due) WHERE due != '' AND done = 0 AND who != ''",
+  // a meeting room answered to more than one name ('rm7' and 'rm007'): what was kept under the others is nobody's any more
+  `DELETE FROM kv WHERE k GLOB 'meet:rm0*' OR k GLOB 'meetpass:rm0*' OR k GLOB 'feed:rm0*';
+   ${['meet_chat', 'meet_strokes', 'meeting_speech', 'meet_links', 'meet_plans']
+     .map((t) => `DELETE FROM ${t} WHERE room GLOB 'rm0*';`)
+     .join(' ')}
+   DELETE FROM gh_feed_pref WHERE zone GLOB 'rm0*';`,
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);

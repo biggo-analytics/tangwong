@@ -14,7 +14,7 @@ import { OutsideHead } from './OutsideHead';
 import rowsUrl from './privacy-rows.json?url';
 
 /** Date of the latest change to this notice. Update it whenever the text below changes. */
-const UPDATED = '2026-12-29';
+const UPDATED = '2026-12-31';
 const SOURCE = 'https://github.com/biggo-analytics/tangwong';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -100,7 +100,9 @@ function EraseAll({ uid }: { uid: string }) {
       }
       forgetAnalytics();
       try {
-        for (const k of Object.keys(localStorage)) if (k.startsWith('tw-')) localStorage.removeItem(k);
+        // everything the site keeps in the browser: `tw-…`, and `tk-…` of the task boards
+        for (const store of [localStorage, sessionStorage])
+          for (const k of Object.keys(store)) if (/^t[wk]-/.test(k)) store.removeItem(k);
       } catch {
         // storage disabled: nothing was kept there
       }

@@ -42,6 +42,8 @@ export type MakrukReason =
   | 'stalemate'
   | 'material'
   | 'repeat'
+  /** Nobody took a piece or moved a เบี้ย for MAKRUK_IDLE_PLIES moves. */
+  | 'idle'
   /** The count reached its limit without a mate. */
   | 'counted'
   /** The counting side mated while still counting: a draw by the counting rules. */
@@ -198,6 +200,12 @@ function endBoard(s: MakrukState, winner: 0 | 1 | null, reason: MakrukReason): M
   return ended.next ? { ...ended, rules: ended.next, next: null } : ended;
 }
 
+/**
+ * Moves (both sides together) without a capture or a เบี้ย move after which the board is a draw: more than twice what a
+ * full count takes. Without an end two people could move back and forth until the board is too big to save.
+ */
+export const MAKRUK_IDLE_PLIES = 300;
+
 /** The count after `mover` moved: the counter's move is counted, and a lone ขุน starts its own count. */
 function nextCount(
   count: MakrukCount | null,
@@ -250,6 +258,7 @@ function play(
   // the chasing side has had its last move after the count reached the limit
   if (count && count.by !== moverColor && count.n >= count.limit) return endBoard(counted, null, 'counted');
   if (keys.filter((k) => k === keys[keys.length - 1]).length >= 3) return endBoard(counted, null, 'repeat');
+  if (keys.length > MAKRUK_IDLE_PLIES) return endBoard(counted, null, 'idle');
   return { ...counted, turn: other(mover), deadline: makrukTurnDeadline(s.rules, now) };
 }
 

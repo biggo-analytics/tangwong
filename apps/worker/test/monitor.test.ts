@@ -41,7 +41,7 @@ beforeEach(async () => {
 let clientNumber = 0;
 
 async function fixture(operators?: string) {
-  const clientIp = `2001:db8:1::${(++clientNumber).toString(16)}`;
+  const clientIp = `2001:db8:1:${(++clientNumber).toString(16)}::1`;
   const bindings = { ...options(), MONITOR_OPERATOR_SUBS: operators };
   const iss = `https://${bindings.MONITOR_ACCESS_TEAM}.cloudflareaccess.com`;
   const pair = (await crypto.subtle.generateKey(

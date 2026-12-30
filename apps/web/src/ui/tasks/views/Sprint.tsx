@@ -1,4 +1,4 @@
-import type { TkSprint } from '@tangwong/protocol';
+import { TK_SPRINT_DAYS, type TkSprint } from '@tangwong/protocol';
 import { daysBetween, dueAt, plusDays, sprintStat, velocity } from '@tangwong/protocol/task-logic';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../common';
@@ -99,7 +99,9 @@ function Plan({ b, sprint }: { b: Board; sprint: TkSprint }) {
   const blank = picked.filter((k) => ptsOf(get(k).pts) === undefined).length;
   const speed = velocity(b.sprints);
   const tooMuch = !!speed && pts > speed.pts;
-  const bad = !name.trim() || dueAt(start) === null || dueAt(end) === null || end < start;
+  const order = dueAt(start) !== null && dueAt(end) !== null && end >= start;
+  const long = order && daysBetween(start, end) >= TK_SPRINT_DAYS;
+  const bad = !name.trim() || !order || long;
   const days = bad ? 0 : daysBetween(start, end) + 1;
 
   /** What the plan changes, as messages: only for what is not as it was. */
@@ -257,7 +259,7 @@ function Plan({ b, sprint }: { b: Board; sprint: TkSprint }) {
             </fieldset>
           </div>
         )}
-        {bad && name.trim() !== '' && <p class="tk-error">วันจบต้องไม่มาก่อนวันเริ่ม</p>}
+        {bad && name.trim() !== '' && <p class="tk-error">{long ? 'รอบหนึ่งยาวได้ไม่เกิน 1 ปี' : 'วันจบต้องไม่มาก่อนวันเริ่ม'}</p>}
         {other && !on && !over && <p class="tk-hint">{other.name} กำลังทำอยู่ วางแผนไว้ก่อนได้ แล้วเริ่มเมื่อจบรอบนั้น</p>}
         <div class={`tkv-sum${tooMuch ? ' over' : ''}`} role="status">
           <b>

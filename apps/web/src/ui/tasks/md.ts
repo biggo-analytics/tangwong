@@ -3,6 +3,7 @@
  * italic, strike, links, a picture of the card's own files and @mentions. Pure functions, so they are unit-tested;
  * the screen turns the result into elements (never into HTML).
  */
+import { linkWords, safeUrl } from '../../lib/markdown';
 
 export type Inline =
   | { k: 'text'; t: string }
@@ -19,7 +20,6 @@ export type Block =
   | { k: 'quote'; lines: Inline[][] }
   | { k: 'code'; t: string };
 
-const URL_OK = /^https?:\/\/[^\s<>"]+$/i;
 /** A picture the description names by the id of one of the card's files. */
 export const FILE_TOKEN = /^tkfile:([a-z0-9_-]{8,64})$/;
 export const fileToken = (id: string, alt = '') => `![${alt.replace(/[[\]\n]/g, '')}](tkfile:${id})`;
@@ -34,9 +34,12 @@ add(/^!\[([^\]\n]*)\]\(([^)\s]+)\)/, (m) => {
   const id = FILE_TOKEN.exec(m[2] as string)?.[1];
   return id ? { k: 'img', id, alt: m[1] as string } : { k: 'text', t: m[0] };
 });
-add(/^\[([^\]\n]+)\]\(([^)\s]+)\)/, (m) =>
-  URL_OK.test(m[2] as string) ? { k: 'a', href: m[2] as string, c: inlines(m[1] as string) } : { k: 'text', t: m[0] },
-);
+add(/^\[([^\]\n]+)\]\(([^)\s]+)\)/, (m) => {
+  const words = m[1] as string;
+  const href = safeUrl(m[2] as string);
+  if (!href) return { k: 'text', t: m[0] };
+  return { k: 'a', href, c: linkWords(words, href) === words ? inlines(words) : [{ k: 'text', t: href }] };
+});
 add(/^@\S+/, (m) => ({ k: 'mention', t: m[0] }));
 
 /** One line of text into pieces; what is not Markdown stays text. */

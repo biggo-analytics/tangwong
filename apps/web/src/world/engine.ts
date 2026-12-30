@@ -3100,6 +3100,18 @@ export class World {
     this.offerKnock(room);
   }
 
+  /** The house kept me out of the whisper room (someone inside had just locked it): stand at its door, where I can knock. */
+  pushOutOfWhisper() {
+    if (this.zone.value.id !== 'whisper') return;
+    if (!this.goToZone('wdoor')) {
+      const best = this.outsideZone(this.self.x, this.self.y, 'whisper');
+      if (best) Object.assign(this.self, { x: best.x, y: best.y, sit: false, moving: false });
+      this.target = null;
+    }
+    this.zone.value = this.zoneAt(this.self.x, this.self.y);
+    this.sync(performance.now(), true);
+  }
+
   /** Show the "ล็อกอยู่ · เคาะประตู" card for this room until I walk away from here. */
   offerKnock(room: number) {
     this.bumpAt = { x: this.self.x, y: this.self.y };

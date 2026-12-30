@@ -60,6 +60,7 @@ import {
   type ChatMsg,
   CLOSE_BUSY,
   CLOSE_DISPLACED,
+  CLOSE_SIGNED_OUT,
   CO_OWNER_ROLE_ID,
   type Corridor,
   callKey,
@@ -347,7 +348,7 @@ import {
 import * as v from 'valibot';
 import { officeFrames, voteIndex } from './activity-rust';
 import { attachmentPage } from './attachment-page';
-import { sign } from './auth';
+import { endsLogin, sign } from './auth';
 import { BANGKOK, nextDaily } from './bangkok';
 import { fcmOn, sendFcm } from './fcm';
 import { furnitureLinks, restoreSpots } from './furniture-rust';
@@ -394,6 +395,7 @@ import {
   type SpeechBudget,
   speechAvailable,
   speechDeadline,
+  TEXT_AS_BYTES,
   transcribeClip,
 } from './meeting-speech';
 import { type Counters, HISTORY_DAYS, monitoring, thaiDay } from './metrics';
@@ -425,7 +427,7 @@ import {
 } from './push';
 import { remainingTracks, voteCounts } from './selection-rust';
 import { SfuRooms, type SfuState } from './sfu';
-import { acceptFrame, MemberLimiter, SIGNAL_PER_SECOND, type SocketCounters } from './space-rate';
+import { acceptFrame, givesWay, MemberLimiter, SIGNAL_PER_SECOND, type SocketCounters } from './space-rate';
 import {
   DEFAULT_TABLES,
   type DecorRow,
@@ -451,6 +453,7 @@ import {
   relayFlags,
   seesShare,
 } from './spatial';
+import { contains } from './sql-text';
 import type { Selection } from './standup-ai';
 import { standupFollowup } from './standup-followup';
 import { assistDraft, meetingDraft, reviewEvidence, standupDraft } from './standup-report';
@@ -514,6 +517,7 @@ import {
   type UsageSpan,
 } from './usage';
 import { wasm } from './wasm';
+import { mayWhisper, WHISPER, type WhisperList, whisperList } from './whisper';
 import { wipeStorage } from './wipe';
 import {
   decodeEmote,
@@ -541,6 +545,8 @@ interface Peer extends PeerInfo, SocketCounters {
   tkc?: number;
   /** The device this socket came from (a random id kept in the browser's localStorage); an old client has none. */
   dev?: string;
+  /** The login this socket was opened with (see signOut); a socket from before it was kept has none. */
+  login?: string;
   speechMutedAt?: number;
   /** The car I sit in and my seat there (0 drives); `at` is where I have driven it, until it halts. */
   car?: { id: number; seat: number; at?: { x: number; y: number; turn: number } };
@@ -642,8 +648,10 @@ interface Group {
 
 export { admitMove, canHear, INTEREST_RADIUS, NEAR_RADIUS, seesShare } from './spatial';
 /** People inside a private zone hear (and near-chat with) only each other: the whisper room and the meeting room. */
-export const PRIVATE_ZONES = new Set(['whisper', MEET_ZONE]);
+export const PRIVATE_ZONES = new Set([WHISPER, MEET_ZONE]);
 // built rooms (zone ids rm<id>) are private too: see isPrivateZone in the protocol
+/** The house sends the table list at most this often while tables keep reporting (the latest one wins). */
+const TABLES_GAP_MS = 250;
 const KEEP_NOTES = 60;
 const NOTE_COLUMNS = 'id, uid, name, text, color, at, pics, pinned';
 type NoteRow = Omit<Note, 'pics' | 'pinned' | 'hearts' | 'comments'> & { pics: string; pinned: number };
@@ -686,6 +694,18 @@ function toComment(r: CommentRow): NoteComment {
 }
 const KEEP_STROKES = 800;
 const MAX_EVENTS = 30;
+/** An event may still be put down this long after it began, and counts until then. */
+const EVENT_LATE_MS = 3_600_000;
+/** How many new events of one person the house announces (push and LINE) in ten minutes. */
+const EVENT_NEWS = 5;
+const EVENT_NEWS_MS = 600_000;
+/** LINE counts the bot's messages for the whole site: what one house may send a day, new events and reminders together. */
+const LINE_NEWS_PER_DAY = 20;
+const LINE_PER_DAY = 40;
+/** One person can ask another into their group three times in this long. */
+const GROUP_ASK_MS = 20_000;
+/** Threads that may ring one person in one batch window. More of them count as mentions of their writer in the room. */
+const THREAD_PUSHES = 5;
 const EVENT_HORIZON_MS = 60 * 86_400_000;
 
 /** What the house shows for a table nobody has opened yet: the game's own empty table. */
@@ -713,7 +733,7 @@ type Position = Pick<PeerInfo, 'x' | 'y'>;
 const movementOf = ({ sid, x, y, dir, moveBatch, area }: Peer) => ({ sid, x, y, dir, batch: moveBatch, area });
 /** Interfaces have no index signature; SqlStorage rows need one. */
 type Plain<T> = { [K in keyof T]: T[K] };
-export type HouseAccess = { files?: boolean; permission?: Perm; appearance?: boolean };
+export type HouseAccess = { files?: boolean; permission?: Perm; appearance?: boolean; links?: boolean };
 type EntryProfile = { uid: string; name: string; look: Look };
 type FileTarget = { ch?: number; parent?: number };
 const isPicture = (f: { type: string }) => f.type.startsWith('image/');
@@ -796,6 +816,8 @@ const toDm = (r: DmRow): DmMsg => ({
 /** A message belongs in the main list unless it is a reply that was not also sent to the room. */
 const MAIN = '(parent IS NULL OR also = 1)';
 const MENTION = /<@([A-Za-z0-9_]{1,64})>/g;
+/** How much of their activity feed (mentions, replies, reactions, reminders) a person sees. */
+const ACTIVITY_SHOWN = 100;
 /** The pair key of a private conversation: the smaller uid first. */
 const pairOf = (x: string, y: string): [string, string] => (x < y ? [x, y] : [y, x]);
 type ChannelRow = Omit<Channel, 'members' | 'open' | 'about' | 'group'> & {
@@ -954,9 +976,12 @@ export class SpaceDO extends DurableObject<Env> {
       await this.autoReplan();
       await this.autoFix();
     });
+    // A socket the house has closed stays listed, and may go on sending, until the other end answers the close. A client
+    // that never does (somebody kicked, with a program of their own) must not count as inside once the house has slept.
+    for (const ws of ctx.getWebSockets()) if (ws.readyState !== WebSocket.OPEN) this.gone.add(ws);
     // A house waking up with pre-tag sockets needs the attachment lookup until its next wake.
     this.hasUntaggedSockets = ctx.getWebSockets().some((ws) => ctx.getTags(ws).length === 0);
-    if (monitoring(env) && ctx.getWebSockets().length) this.notePresence(true);
+    if (monitoring(env) && ctx.getWebSockets().some((ws) => !this.gone.has(ws))) this.notePresence(true);
     // a client's keep-alive is answered without waking the house; the time of the last one tells a dead socket from a quiet one
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
@@ -1037,8 +1062,12 @@ export class SpaceDO extends DurableObject<Env> {
         else p.tkc = open.tkc;
         ws.serializeAttachment(p);
       },
-      send: (ws, msg) => this.send(ws, msg),
-      push: (uids, actor, key, body) => this.queuePush(uids, actor, this.pushPayload(key, body), PUSH_TTL_CHAT_S),
+      send: (ws, msg) => {
+        const text = JSON.stringify(msg);
+        this.sendRaw(ws, text);
+        this.tasks().spend(text.length / 10_000);
+      },
+      push: (uids, actor, key, body) => this.nudge(uids, actor, this.pushPayload(key, body)),
       wake: () => {
         this.tasks().refreshWake();
         this.scheduleAlarm();
@@ -1138,7 +1167,7 @@ export class SpaceDO extends DurableObject<Env> {
         ws.serializeAttachment(p);
       },
       send: (ws, msg) => this.send(ws, msg),
-      push: (uids, actor, key, body) => this.queuePush(uids, actor, this.pushPayload(key, body), PUSH_TTL_CHAT_S),
+      push: (uids, actor, key, body) => this.nudge(uids, actor, this.pushPayload(key, body)),
       roomOk: (ch, uid) => {
         const room = this.channel(ch);
         return !!room && !room.group && (uid === undefined || this.canRead(room, uid));
@@ -1264,7 +1293,7 @@ export class SpaceDO extends DurableObject<Env> {
             this.sql.exec('DELETE FROM tk_filecopy WHERE id = ?', r.id);
             continue;
           }
-          const held = await directory(this.env).reserveFileSpace(r.id, house, row.size);
+          const held = await directory(this.env).reserveFileSpace(r.id, house, row.size, true);
           const done = held && (await store.taskCopy(r.src, r.id));
           this.sql.exec('DELETE FROM tk_filecopy WHERE id = ?', r.id);
           // no room, or the source is gone; or the copy was deleted while its bytes were being made
@@ -1515,7 +1544,7 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   /** One authorization RPC, without building an avatar/profile or looking up permissions per room. */
-  async access(uid: string, { files, permission, appearance }: HouseAccess = {}) {
+  async access(uid: string, { files, permission, appearance, links }: HouseAccess = {}) {
     const r = this.activeMember(uid);
     if (!r.ok) return r;
     if (appearance && !this.canChangeAppearance(r.house, r.row)) return { ok: false, code: 'owner_only' } as const;
@@ -1540,8 +1569,14 @@ export class SpaceDO extends DurableObject<Env> {
       role: r.row.role,
       rooms,
       ...(storageMB && { quota: storageMB * 1_000_000 }),
+      ...(links && { links: this.inviteBatch() }),
       staff: perms?.has('board') ?? false,
     };
+  }
+
+  /** The batch of invite links that works now (see issueInvite). Kicking somebody starts the next one. */
+  private inviteBatch(): number {
+    return Number(this.kv('links') ?? 1);
   }
 
   /** The owner or a co-owner allows or stops read-only AI connections to this house (ADR 0036). */
@@ -1695,9 +1730,9 @@ export class SpaceDO extends DurableObject<Env> {
       .map((r) => this.toMember(r, known));
   }
 
-  /** Read or join in one RPC. Only the Worker can grant an invitation after verifying its signature. */
-  async enter(profile: EntryProfile, invited = false) {
-    const r = this.activeMember(profile.uid, invited ? profile : undefined);
+  /** Read or join in one RPC. `links`: the batch of the invite, which only the Worker passes after verifying its signature. */
+  async enter(profile: EntryProfile, links = 0) {
+    const r = this.activeMember(profile.uid, links === this.inviteBatch() ? profile : undefined);
     if (!r.ok) return r;
     const look = JSON.stringify(profile.look);
     if (profile.name !== r.row.name || look !== r.row.look)
@@ -1742,6 +1777,8 @@ export class SpaceDO extends DurableObject<Env> {
     if (ban) {
       this.audited({ action: 'member.kick', actor: by, target }, () => {
         this.sql.exec("UPDATE members SET banned = 1, role = 'member', decor = 0, roles = '[]' WHERE uid = ?", target);
+        // a new account costs nothing, so the ban also ends every link they may still have
+        this.setKv('links', String(this.inviteBatch() + 1));
       });
     } else this.sql.exec('DELETE FROM members WHERE uid = ?', target);
     if (this.isCoOwner(victim)) this.broadcast({ v: 1, t: 'mroles', uid: target, roles: [] });
@@ -1765,7 +1802,25 @@ export class SpaceDO extends DurableObject<Env> {
       this.send(ws, { v: 1, t: 'kicked' });
       this.drop(ws, 4003, ban ? 'kicked' : 'left');
     }
+    this.whisperMoved(Date.now(), { left: target });
+    // the card tables have sockets and seats of their own
+    this.ctx.waitUntil(this.atTables((table) => table.letGo(target)));
     return { ok: true };
+  }
+
+  /** This account signed out of every device, or of one login (see endsLogin): the screens it has open here close now. */
+  async signOut(uid: string, out: string | number): Promise<void> {
+    for (const ws of this.sockets(uid))
+      if (endsLogin(out, (ws.deserializeAttachment() as Peer).login)) this.drop(ws, CLOSE_SIGNED_OUT, 'signed out');
+    await this.atTables((table) => table.signOut(uid, out));
+  }
+
+  /** Tell every table the house runs. One that does not answer keeps nothing from the rest. */
+  private async atTables(tell: (table: ReturnType<typeof tableStub>) => Promise<void>) {
+    const house = this.house();
+    if (!house) return;
+    const told = await Promise.allSettled(this.tableConfs().map((c) => tell(tableStub(this.env, house.id, c.table))));
+    if (told.some((r) => r.status === 'rejected')) console.error(JSON.stringify({ msg: 'table not told' }));
   }
 
   /**
@@ -1788,6 +1843,7 @@ export class SpaceDO extends DurableObject<Env> {
   /** Chat, notes, events and replies to other events written by `uid`. */
   private eraseContent(uid: string) {
     this.memberLimiter.forget(uid);
+    this.lookups.forget(uid);
     // counted on their sockets and not written yet: never written
     for (const ws of this.sockets(uid)) {
       const p = ws.deserializeAttachment() as Peer;
@@ -3143,8 +3199,10 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private addEvent(me: Peer, m: Extract<SpaceClientMsg, { t: 'event.add' }>, now: number): string | null {
-    if (m.at < now - 3_600_000 || m.at > now + EVENT_HORIZON_MS) return 'bad_time';
-    const upcoming = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM events WHERE at >= ?', now).one().n;
+    if (m.at < now - EVENT_LATE_MS || m.at > now + EVENT_HORIZON_MS) return 'bad_time';
+    const upcoming = this.sql
+      .exec<{ n: number }>('SELECT COUNT(*) AS n FROM events WHERE at >= ?', now - EVENT_LATE_MS)
+      .one().n;
     if (upcoming >= MAX_EVENTS) return 'too_many_events';
     const row = this.sql
       .exec<{ id: number }>(
@@ -3164,6 +3222,13 @@ export class SpaceDO extends DurableObject<Env> {
     const event = this.event(row.id);
     if (m.at >= now) this.markDay(me.uid, 'active', now);
     if (event) this.broadcast({ v: 1, t: 'event', event });
+    // one that is over already, or one of many in a row, is put down without calling anybody
+    const news = (this.eventNews.get(me.uid) ?? []).filter((t) => t > now - EVENT_NEWS_MS);
+    if (m.at < now - 120_000 || news.length >= EVENT_NEWS) {
+      this.scheduleAlarm();
+      return null;
+    }
+    this.eventNews.set(me.uid, [...news, now]);
     if (event && soon && this.pushWanted()) {
       const mins = Math.max(1, Math.round((m.at - now) / 60_000));
       // people in the house see the new event (and a notice) already
@@ -3176,6 +3241,7 @@ export class SpaceDO extends DurableObject<Env> {
     }
     this.notifyLine(
       `📅 ${me.name} นัดวง${GAME_LABELS[m.game]} ${whenText(m.at)}${m.note ? `\n${m.note}` : ''}\nตอบว่ามาไม่มาในบ้าน: ${this.houseUrl()}`,
+      LINE_NEWS_PER_DAY,
     );
     this.scheduleAlarm();
     return null;
@@ -3529,11 +3595,39 @@ export class SpaceDO extends DurableObject<Env> {
     );
   }
 
+  /** When the table list last went out, and whether the latest one still has to. */
+  private tablesAt = 0;
+  private tablesDue = false;
+
+  /**
+   * A table reported a change. The list goes out at once, and then at most once per TABLES_GAP_MS with the latest state:
+   * somebody who sits down and gets up without a break must not have the whole list sent to everyone each time.
+   */
+  private tablesChanged() {
+    if (this.tablesDue) return;
+    const wait = this.tablesAt + TABLES_GAP_MS - Date.now();
+    if (wait <= 0) {
+      this.tablesAt = Date.now();
+      return this.broadcastTables();
+    }
+    this.tablesDue = true;
+    this.ctx.waitUntil(
+      new Promise<void>((done) =>
+        setTimeout(() => {
+          this.tablesDue = false;
+          this.tablesAt = Date.now();
+          this.broadcastTables();
+          done();
+        }, wait),
+      ),
+    );
+  }
+
   /** Table DOs report who is seated and their rules so the house can list its tables. */
   async tableUpdate(report: TableReport, started?: number): Promise<void> {
     this.saveReport(report.table, report);
     if (!this.tableConfs().some((c) => c.table === report.table)) return;
-    this.broadcastTables();
+    this.tablesChanged();
     this.usageRound(report, started, Date.now());
     if (started !== undefined && report.live) {
       this.count({ [`game.${report.game}`]: 1 });
@@ -5752,7 +5846,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (to.length === 0 && this.pushWanted()) {
       // an offer is worth showing until it lapses; the rest like chat
       const ttl = notice.ev === 'offer' ? LOAN_OFFER_MS / 1000 : PUSH_TTL_CHAT_S;
-      this.queuePush([uid], notice.uid, this.pushPayload(`loan:${notice.id}`, loanText(notice)), ttl);
+      this.nudge([uid], notice.uid, this.pushPayload(`loan:${notice.id}`, loanText(notice)), ttl);
     }
     return to.length;
   }
@@ -5994,11 +6088,13 @@ export class SpaceDO extends DurableObject<Env> {
     return { linked: this.kv('line') !== null, name: this.house()?.name ?? '' };
   }
 
-  /** Link (group id) or unlink (null) the house's LINE group. */
-  async setLineGroup(group: string | null): Promise<string> {
+  /** Link (group id) or unlink (null) the house's LINE group; null when there is no house (any more) to link. */
+  async setLineGroup(group: string | null): Promise<string | null> {
+    const house = this.house();
+    if (!house) return null;
     this.setKv('line', group);
     this.scheduleAlarm();
-    return this.house()?.name ?? '';
+    return house.name;
   }
 
   private houseUrl(): string {
@@ -6007,9 +6103,14 @@ export class SpaceDO extends DurableObject<Env> {
     return origin && house ? `${origin}/h/${house.id}` : '';
   }
 
-  private notifyLine(text: string) {
+  private notifyLine(text: string, max = LINE_PER_DAY) {
     const group = this.kv('line');
     if (!group || !lineBotEnabled(this.env)) return;
+    const today = dayKey(Date.now());
+    const [day, n] = (this.kv('line:sent') ?? '').split('|');
+    const sent = day === today ? Number(n) : 0;
+    if (sent >= max) return;
+    this.setKv('line:sent', `${today}|${sent + 1}`);
     this.ctx.waitUntil(linePush(this.env, group, text));
   }
 
@@ -6310,6 +6411,19 @@ export class SpaceDO extends DurableObject<Env> {
     );
   }
 
+  private readonly nudges = MemberLimiter.nudges();
+
+  /**
+   * What someone did on a board, with a day off or with a loan, for these people's devices. Doing it over and over does
+   * not keep a phone ringing: after a number of them in a row only one now and then does, and the app lists them all.
+   */
+  private nudge(uids: Iterable<string>, actor: string, payload: PushPayload, ttl = PUSH_TTL_CHAT_S) {
+    const now = Date.now();
+    const away = [...new Set(uids)].filter((uid) => !this.online(uid));
+    const to = actor ? away.filter((uid) => this.nudges.accept(`${actor}>${uid}`, now)) : away;
+    this.queuePush(to, actor, payload, ttl);
+  }
+
   /** When each sender last asked, knocked or rang someone's devices, by key (in memory: a woken house starts clean). */
   private asked = new Map<string, number>();
 
@@ -6319,6 +6433,12 @@ export class SpaceDO extends DurableObject<Env> {
     if (this.asked.size > 1000) for (const [k, at] of this.asked) if (now - at > POKE_GAP_MS) this.asked.delete(k);
     this.asked.set(key, now);
     return false;
+  }
+
+  /** `tooSoon` with room for a few in a row: whether `key` was used `times` times in the last `gap`. */
+  private tooOften(key: string, times: number, gap: number): boolean {
+    for (let n = 0; n < times; n++) if (!this.tooSoon(`${key}#${n}`, gap)) return false;
+    return true;
   }
 
   /**
@@ -6592,6 +6712,23 @@ export class SpaceDO extends DurableObject<Env> {
     return this.roomLoudness(ch, now).get(uid) !== 'mute';
   }
 
+  /**
+   * A message was taken back or changed: its words must not reach a lock screen any more. What waits for the conversation
+   * keeps its count and goes out without the text of whoever wrote the message.
+   */
+  private unsay(key: string, author: string) {
+    this.sql.exec("UPDATE push_batch SET line = '' WHERE key = ? AND actor = ? AND pending > 0", key, author);
+  }
+
+  /** `authors`: who else wrote what went with it (the replies of a deleted message). */
+  private unsayMessage(f: { kind: 'c' | 'd'; ch: number; msg: QuotedMsg }, authors: string[] = []) {
+    for (const uid of new Set([f.msg.uid, ...authors]))
+      if (f.kind === 'd') this.unsay(`d:${uid}`, uid);
+      else
+        for (const key of [`r:${f.ch}`, `m:${f.ch}:${uid}`, `g:${f.ch}`, `t:${f.msg.parent || f.msg.id}`])
+          this.unsay(key, uid);
+  }
+
   /** The text of a counted notification: notes say how many comments are new, chats how many messages. */
   private batchBody(key: string, line: string, total: number): string {
     const id = /^n:(\d{1,12})$/.exec(key)?.[1];
@@ -6624,7 +6761,7 @@ export class SpaceDO extends DurableObject<Env> {
       this.queuePush(
         [b.uid],
         b.actor,
-        this.pushPayload(b.key, this.batchBody(b.key, b.line, b.total)),
+        this.pushPayload(b.key, this.batchBody(b.key, b.line || 'มีข้อความใหม่', b.total)),
         PUSH_TTL_CHAT_S,
       );
     }
@@ -8004,6 +8141,29 @@ export class SpaceDO extends DurableObject<Env> {
     return true;
   }
 
+  // ---------- the whisper room's lock (whisper.ts) ----------
+
+  private whisperers(): WhisperList {
+    const raw = this.kv(WHISPER);
+    return raw ? (JSON.parse(raw) as WhisperList) : {};
+  }
+
+  private mayWhisper(uid: string, now: number): boolean {
+    return mayWhisper(
+      this.whisperers(),
+      this.peers().map(({ p }) => p),
+      uid,
+      now,
+    );
+  }
+
+  /** Somebody came into the whisper room, turned its lock or went (see whisperList). */
+  private whisperMoved(now: number, change: Parameters<typeof whisperList>[3] = {}) {
+    const people = this.peers().map(({ p }) => p);
+    const list = whisperList(this.whisperers(), people, now, change);
+    this.setKv(WHISPER, list && JSON.stringify(list));
+  }
+
   private meetKnock(zone: string, ws: WebSocket, me: Peer, now: number) {
     const fail = (code: string, reason?: string) =>
       this.send(ws, { v: 1, t: 'error', code: `mt_${code}`, ...(reason ? { reason } : {}) });
@@ -8071,7 +8231,7 @@ export class SpaceDO extends DurableObject<Env> {
   /** Speech is never part of a house-wide view. Validate the live tab before inference and again before storing. */
   private readonly speechMeter = new SpeechMeter();
   private readonly speechBusy = new Set<string>();
-  private readonly speechBudget = new WeakMap<WebSocket, SpeechBudget>();
+  private readonly speechBudget = new Map<string, SpeechBudget>();
   async meetingSpeech(uid: string, header: ClipHeader, payload: ArrayBuffer | string): Promise<number> {
     if (!speechAvailable(this.env)) return 503;
     const { sid, room, clip, age } = header;
@@ -8089,13 +8249,18 @@ export class SpaceDO extends DurableObject<Env> {
     const { p, ws } = tab;
     // Permit a final, already captured utterance to flush on mute.
     if (!p.mic && !wasm.speech_after_mute(now, at, p.speechMutedAt ?? 0)) return 403;
-    let budget = this.speechBudget.get(ws);
+    // one budget for each person: a reconnect does not start a new one
+    let budget = this.speechBudget.get(uid);
     if (!budget) {
+      if (this.speechBudget.size > 200)
+        for (const [u, b] of this.speechBudget) if (now - b.since > 60_000) this.speechBudget.delete(u);
       budget = { since: now, clips: 0, bytes: 0 };
-      this.speechBudget.set(ws, budget);
+      this.speechBudget.set(uid, budget);
     }
     const size = typeof payload === 'string' ? 0 : payload.byteLength;
-    if (!chargeSpeech(budget, now, size) || this.speechBusy.has(uid)) return 429;
+    // words recognised on the device count like the sound of them, several times faster than anybody talks
+    if (!chargeSpeech(budget, now, size || (payload as string).length * TEXT_AS_BYTES) || this.speechBusy.has(uid))
+      return 429;
     if (this.sql.exec('SELECT 1 FROM meeting_speech WHERE uid=? AND clip=?', uid, clip).toArray().length) return 200;
     const finish = this.speechMeter.reserve(this.sql, now, size);
     if (finish === false) return 409;
@@ -8567,6 +8732,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.carLeave(ws, me);
     const zone = id ? areaZone(id) : 'yard';
     const wasMeet = this.isMeetZone(me.zone) ? me.zone : null;
+    const wasWhisper = me.zone === WHISPER;
     // the same as walking out with `state`: the time so far counts under the old place, the stage view follows me
     this.zoneLeaving(ws, me, { ...me, zone, sit: false }, wasMeet, now);
     me.sit = false;
@@ -8591,6 +8757,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.syncSfu();
     // and the meeting room I left loses me, and its lock when it is empty
     if (wasMeet) this.leftMeeting(wasMeet, me.uid, null);
+    if (wasWhisper) this.whisperMoved(now, { left: me.uid });
   }
 
   /** Before a person's zone or state changes: count the media time under the old one, and resend the stage view. */
@@ -8826,10 +8993,21 @@ export class SpaceDO extends DurableObject<Env> {
       }
     }
     // Keep the join synchronous so the capacity check and welcome describe the same set of peers.
-    const connected = this.peers();
+    let connected = this.peers();
     if (connected.length >= MAX_PEERS) {
-      this.count({ full: 1 });
-      return new Response('house is full', { status: 503 });
+      const seen = connected.map(({ ws, p }) => ({
+        ws,
+        uid: p.uid,
+        seen: Math.max(this.pingedAt(ws) ?? 0, p.seen ?? 0),
+      }));
+      const extra = givesWay(seen, uid);
+      if (!extra) {
+        this.count({ full: 1 });
+        return new Response('house is full', { status: 503 });
+      }
+      this.send(extra.ws, { v: 1, t: 'displaced' });
+      this.drop(extra.ws, CLOSE_DISPLACED, 'displaced');
+      connected = this.peers();
     }
     const origin = req.headers.get('x-tw-origin');
     if (origin && /^https?:\/\/[^/]+$/.test(origin) && origin !== this.kv('origin')) this.setKv('origin', origin);
@@ -8847,6 +9025,8 @@ export class SpaceDO extends DurableObject<Env> {
     const sid = this.nextSid(others);
     const firstTab = !connected.some(({ p }) => p.uid === uid);
     const joinedAt = Date.now();
+    // nobody was connected: whoever a restart dropped out of the locked whisper room may walk back in from now on
+    if (!connected.length) this.whisperMoved(joinedAt);
     const dndUntil = this.dndOf(uid, joinedAt);
     const layout = this.layout();
     const peer: Peer = {
@@ -8883,6 +9063,7 @@ export class SpaceDO extends DurableObject<Env> {
       seen: Date.now(),
       ...(tab ? { tab } : {}),
       ...(dev ? { dev } : {}),
+      ...(req.headers.get('x-tw-login') ? { login: req.headers.get('x-tw-login')! } : {}),
       ...(req.headers.get('x-tw-bin') === '1' ? { bin: true } : {}),
       ...(req.headers.get('x-tw-batch') === '1' ? { moveBatch: true } : {}),
       ...(this.tracking() ? { ua: joinedAt } : {}),
@@ -9231,7 +9412,8 @@ export class SpaceDO extends DurableObject<Env> {
     const dw = this.dmWhere(sc, uid, 'd.');
     const fts = [...m.q].length >= 3;
     const phrase = `"${m.q.replace(/"/g, '""')}"`;
-    const like = `%${m.q.replace(/[\\%_]/g, '\\$&')}%`;
+    const inChat = contains('c.text', m.q);
+    const inDm = contains('d.text', m.q);
     type Row = {
       id: number;
       uid: string;
@@ -9246,15 +9428,15 @@ export class SpaceDO extends DurableObject<Env> {
     if (sc.rooms.length) {
       const sql = fts
         ? `SELECT c.id, c.uid, c.name, c.text, c.at, c.file, c.ch, c.parent FROM chat_fts JOIN chat c ON c.id = chat_fts.rowid WHERE chat_fts MATCH ? AND c.scope = 'all' AND ${rooms} ORDER BY c.id DESC LIMIT ${LIMIT + 1}`
-        : `SELECT c.id, c.uid, c.name, c.text, c.at, c.file, c.ch, c.parent FROM chat c WHERE c.text LIKE ? ESCAPE '\\' AND c.scope = 'all' AND ${rooms} ORDER BY c.id DESC LIMIT ${LIMIT + 1}`;
-      for (const r of this.sql.exec<Row>(sql, fts ? phrase : like, JSON.stringify(sc.rooms)).toArray())
+        : `SELECT c.id, c.uid, c.name, c.text, c.at, c.file, c.ch, c.parent FROM chat c WHERE ${inChat.where} AND c.scope = 'all' AND ${rooms} ORDER BY c.id DESC LIMIT ${LIMIT + 1}`;
+      for (const r of this.sql.exec<Row>(sql, fts ? phrase : inChat.arg, JSON.stringify(sc.rooms)).toArray())
         hits.push({ ch: r.ch, msg: this.quoted(r), _at: r.at, _id: r.id });
     }
     if (dw) {
       const sql = fts
         ? `SELECT d.id, d.a, d.b, d.uid, d.text, d.at, d.parent FROM dm_fts JOIN dm d ON d.id = dm_fts.rowid WHERE dm_fts MATCH ? AND ${dw.sql} ORDER BY d.id DESC LIMIT ${LIMIT + 1}`
-        : `SELECT d.id, d.a, d.b, d.uid, d.text, d.at, d.parent FROM dm d WHERE d.text LIKE ? ESCAPE '\\' AND ${dw.sql} ORDER BY d.id DESC LIMIT ${LIMIT + 1}`;
-      for (const r of this.sql.exec<DmRow>(sql, fts ? phrase : like, ...dw.args).toArray())
+        : `SELECT d.id, d.a, d.b, d.uid, d.text, d.at, d.parent FROM dm d WHERE ${inDm.where} AND ${dw.sql} ORDER BY d.id DESC LIMIT ${LIMIT + 1}`;
+      for (const r of this.sql.exec<DmRow>(sql, fts ? phrase : inDm.arg, ...dw.args).toArray())
         hits.push({ with: r.a === uid ? r.b : r.a, msg: this.quoted(r), _at: r.at, _id: r.id });
     }
     hits.sort((x, y) => y._at - x._at || y._id - x._id);
@@ -9429,8 +9611,9 @@ export class SpaceDO extends DurableObject<Env> {
         at: number;
         read: number;
       }>(
-        'SELECT id, type, kind, mid, actor, emoji, at, read FROM activity WHERE uid = ? ORDER BY id DESC LIMIT 100',
+        'SELECT id, type, kind, mid, actor, emoji, at, read FROM activity WHERE uid = ? ORDER BY id DESC LIMIT ?',
         uid,
+        ACTIVITY_SHOWN,
       )
       .toArray()) {
       const it = this.actItem(uid, r);
@@ -9448,7 +9631,7 @@ export class SpaceDO extends DurableObject<Env> {
     emoji: string,
     at: number,
   ): number {
-    return this.sql
+    const id = this.sql
       .exec<{ id: number }>(
         'INSERT INTO activity(uid, type, kind, mid, actor, emoji, at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',
         uid,
@@ -9460,6 +9643,14 @@ export class SpaceDO extends DurableObject<Env> {
         at,
       )
       .one().id;
+    // Nobody sees what is older than the feed shows, so it goes now and then: a few hundred rows at a time.
+    if (id % 20 === 0)
+      this.sql.exec(
+        'DELETE FROM activity WHERE id IN (SELECT id FROM activity WHERE uid = ? ORDER BY id DESC LIMIT 500 OFFSET ?)',
+        uid,
+        ACTIVITY_SHOWN,
+      );
+    return id;
   }
 
   /** Tell one person's screens about their activity; `fresh` are the ids that just arrived. */
@@ -9640,12 +9831,26 @@ export class SpaceDO extends DurableObject<Env> {
         if (loud.get(uid) === 'mute') continue;
         this.pushChat(
           uid,
-          key,
+          p.parent && this.threadsRang(uid, p.parent, p.at) ? `m:${p.ch}:${p.uid}` : key,
           p.uid,
           `${name} ${type === 'mention' ? (mentioned.has(uid) ? 'กล่าวถึงคุณ' : everyone.has(uid) ? 'กล่าวถึงทุกคน' : 'กล่าวถึงกลุ่มของคุณ') : 'ตอบในเธรดที่คุณติดตาม'}: ${text}`,
         );
       }
     }
+  }
+
+  /** Have THREAD_PUSHES other threads rung this person in the last window? Then this one does not get a ring of its own. */
+  private threadsRang(uid: string, thread: number, now: number): boolean {
+    return (
+      this.sql
+        .exec<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM push_batch WHERE uid = ? AND key LIKE 't:%' AND key <> ? AND last > ?",
+          uid,
+          `t:${thread}`,
+          now - PUSH_GAP_MS,
+        )
+        .one().n >= THREAD_PUSHES
+    );
   }
 
   private pushPreview(text: string): string {
@@ -9764,6 +9969,7 @@ export class SpaceDO extends DurableObject<Env> {
       this.sql.exec('INSERT OR REPLACE INTO msg_edit(kind, id, at) VALUES (?, ?, ?)', f.kind, f.msg.id, now);
       this.sql.exec('DELETE FROM links WHERE kind = ? AND id = ?', f.kind, f.msg.id);
       this.saveLinks(f.kind, f.msg.id, where.ch, f.a, f.b, text, f.msg.at);
+      this.unsayMessage(f);
     });
     // a tag that was added tells that person once; a tag that was taken away withdraws the unread notice
     const name = this.memberRow(me.uid)?.name ?? '';
@@ -10309,7 +10515,8 @@ export class SpaceDO extends DurableObject<Env> {
           if (f.msg.uid !== me.uid && this.mayView(f.msg.uid, { ch: f.kind === 'c' ? f.ch : -1, a: f.a, b: f.b })) {
             const seen = this.sql
               .exec<{ n: number }>(
-                "SELECT COUNT(*) AS n FROM activity WHERE type = 'rx' AND kind = ? AND mid = ? AND actor = ? AND emoji = ?",
+                "SELECT COUNT(*) AS n FROM activity WHERE uid = ? AND type = 'rx' AND kind = ? AND mid = ? AND actor = ? AND emoji = ?",
+                f.msg.uid,
                 f.kind,
                 f.msg.id,
                 me.uid,
@@ -10430,13 +10637,16 @@ export class SpaceDO extends DurableObject<Env> {
         this.ctx.storage.transactionSync(() => {
           // a deleted message takes its thread with it
           const kids = this.sql
-            .exec<{ id: number }>(`SELECT id FROM ${tbl} WHERE parent = ?`, f.msg.id)
-            .toArray()
-            .map((r) => r.id);
-          this.dropMeta(f.kind, [f.msg.id, ...kids]);
+            .exec<{ id: number; uid: string }>(`SELECT id, uid FROM ${tbl} WHERE parent = ?`, f.msg.id)
+            .toArray();
+          this.dropMeta(f.kind, [f.msg.id, ...kids.map((r) => r.id)]);
           this.sql.exec(`DELETE FROM ${tbl} WHERE parent = ?`, f.msg.id);
           this.sql.exec(`DELETE FROM ${tbl} WHERE id = ?`, f.msg.id);
           this.sql.exec('DELETE FROM follows WHERE kind = ? AND id = ?', f.kind, f.msg.id);
+          this.unsayMessage(
+            f,
+            kids.map((r) => r.uid),
+          );
           // written in the same step as the rows, so the files cannot be forgotten if the purge below fails
           if (dmFiles.length) this.setKv('dmpurge', JSON.stringify([...this.pendingPurge(), ...dmFiles]));
         });
@@ -10615,6 +10825,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (c.uid !== me.uid && note?.uid !== me.uid && !this.can(me.uid, 'board'))
       return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
     const replies = this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM note_comments WHERE reply = ?', id).one().n;
+    this.unsay(`n:${c.note}`, c.uid);
     if (replies > 0) {
       this.sql.exec("UPDATE note_comments SET gone = 1, uid = '', name = '', text = '', pic = '' WHERE id = ?", id);
       this.broadcast({ v: 1, t: 'note.comment.del', note: c.note, id, gone: true });
@@ -10680,13 +10891,17 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private events(): HouseEvent[] {
+    const now = Date.now();
+    // what is still to come is taken first: events that are over never push a plan off the list
     return this.sql
       .exec<Omit<HouseEvent, 'rsvp'> & { rsvp: string }>(
-        'SELECT id, uid, name, game, at, note, rsvp FROM events WHERE at >= ? ORDER BY at LIMIT ?',
-        Date.now() - 6 * 3_600_000,
+        'SELECT id, uid, name, game, at, note, rsvp FROM events WHERE at >= ? ORDER BY at < ?, at LIMIT ?',
+        now - 6 * 3_600_000,
+        now,
         MAX_EVENTS,
       )
       .toArray()
+      .sort((a, b) => a.at - b.at)
       .map((r) => ({ ...r, rsvp: JSON.parse(r.rsvp) as Record<string, Rsvp> }));
   }
 
@@ -11008,7 +11223,10 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private readonly memberLimiter = new MemberLimiter();
+  private readonly lookups = MemberLimiter.lookups();
   private readonly commentSends = new Map<string, number[]>();
+  /** When each person's new events were announced (in memory, like the comments above). */
+  private readonly eventNews = new Map<string, number[]>();
 
   private acceptMessage(ws: WebSocket, me: Peer, media: boolean, now: number, signal = false) {
     if (!acceptFrame(me, media, now, signal ? SIGNAL_PER_SECOND : undefined)) return false;
@@ -11556,12 +11774,11 @@ export class SpaceDO extends DurableObject<Env> {
         const page = this.histPage(me.uid, m);
         return this.send(ws, page ?? { v: 1, t: 'error', code: 'not_allowed' });
       }
-      case 'items': {
-        const r = this.itemsPage(me.uid, m);
-        return this.send(ws, r ?? { v: 1, t: 'error', code: 'not_allowed' });
-      }
+      case 'items':
       case 'search': {
-        const r = this.searchHits(me.uid, m);
+        // both may go through everything ever written here
+        if (!this.lookups.accept(me.uid, now)) return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
+        const r = m.t === 'items' ? this.itemsPage(me.uid, m) : this.searchHits(me.uid, m);
         return this.send(ws, r ?? { v: 1, t: 'error', code: 'not_allowed' });
       }
       case 'thr':
@@ -11621,6 +11838,10 @@ export class SpaceDO extends DurableObject<Env> {
           meetRefused = st.zone;
           st.zone = me.zone;
         }
+        // so does the whisper room, where the lock is the flag of someone inside
+        const { zone: from, lock: hadLock } = me;
+        const whisperRefused = st.zone === WHISPER && from !== WHISPER && !this.mayWhisper(me.uid, now);
+        if (whisperRefused) st.zone = from;
         // a car's own zone takes only the people sitting in it
         if (carOfZone(st.zone) && me.car?.id !== carOfZone(st.zone)) st.zone = me.zone === st.zone ? 'yard' : me.zone;
         this.zoneLeaving(ws, me, { ...me, ...st }, wasMeetZone, now);
@@ -11644,9 +11865,11 @@ export class SpaceDO extends DurableObject<Env> {
         }
         ws.serializeAttachment(me);
         const { zone } = me;
+        if ((from === WHISPER || zone === WHISPER) && (from !== zone || hadLock !== me.lock))
+          this.whisperMoved(now, zone === WHISPER ? { opened: from === WHISPER && !me.lock } : { left: me.uid });
         this.broadcastState(me);
         // A denied transition may already have stopped the old browser PC. Reissue a fresh audience.
-        if ((refused || meetRefused) && me.sfu) {
+        if ((refused || meetRefused || whisperRefused) && me.sfu) {
           this.sfu.drop(me.sfu);
           delete me.sfu;
           ws.serializeAttachment(me);
@@ -11658,6 +11881,7 @@ export class SpaceDO extends DurableObject<Env> {
         }
         if (refused) this.send(ws, { v: 1, t: 'room.denied', id: refused });
         if (meetRefused) this.send(ws, this.zoned({ v: 1, t: 'mt.denied' }, meetRefused));
+        if (whisperRefused) this.send(ws, { v: 1, t: 'zone.denied', zone: WHISPER });
         if (penReopens) this.broadcast({ v: 1, t: 'pen.cfg', sid: me.sid, open: true });
         if (wasMeetZone && zone !== wasMeetZone) this.leftMeeting(wasMeetZone, me.uid, null);
         return;
@@ -11805,14 +12029,17 @@ export class SpaceDO extends DurableObject<Env> {
           if (this.dndRefuses(ws, target, now)) return;
           if (!this.tableList().some((t) => t.table === m.table))
             return this.send(ws, { v: 1, t: 'error', code: 'no_table' });
-          const key = `${me.sid}>${m.to}`;
-          const wait = (this.invites.get(key)?.at ?? 0) + INVITE_GAP_MS - now;
-          if (wait > 0)
+          // between two people, not two connections: another tab or a reload does not start a new wait
+          const { uid } = target.deserializeAttachment() as Peer;
+          const pair = `invite:${me.uid}>${uid}`;
+          if (this.tooSoon(pair, INVITE_GAP_MS, now)) {
+            const wait = (this.asked.get(pair) ?? now) + INVITE_GAP_MS - now;
             return this.send(ws, { v: 1, t: 'error', code: 'invite_wait', reason: String(Math.ceil(wait / 1000)) });
+          }
           if (this.invites.size > 500)
             for (const [k, i] of this.invites) if (now - i.at > INVITE_TTL_MS) this.invites.delete(k);
-          this.invites.set(key, { at: now, table: m.table, open: true });
-          this.pushCall([(target.deserializeAttachment() as Peer).uid], me, 'game');
+          this.invites.set(`${me.sid}>${m.to}`, { at: now, table: m.table, open: true });
+          this.pushCall([uid], me, 'game');
         } else {
           // an answer only goes to someone who asked me lately (once), and a withdrawal only to someone I asked
           const key = m.op === 'end' ? `${me.sid}>${m.to}` : `${m.to}>${me.sid}`;
@@ -12007,6 +12234,7 @@ export class SpaceDO extends DurableObject<Env> {
       if (code !== 4003 && this.meetLock(me.zone, ws)) this.giveMeetPass(me.uid, Date.now(), me.zone);
       this.leftMeeting(me.zone, me.uid, ws);
     }
+    if (me.zone === WHISPER) this.whisperMoved(Date.now());
     if (me.listen) this.musicListeners(ws, Date.now(), { gone: me });
     if (me.dgLook) this.dgWatchSync();
     // Leave draw & guess once the member has no other open connection.
@@ -12090,10 +12318,14 @@ export class SpaceDO extends DurableObject<Env> {
       asked.add(target.p.sid);
     }
     let g = me.grp ? this.groups().get(me.grp) : undefined;
-    const fresh = [...asked].filter((s) => !g?.members.includes(s) && !g?.invited.includes(s));
+    let fresh = [...asked].filter((s) => !g?.members.includes(s) && !g?.invited.includes(s));
     if (fresh.length === 0) return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
     if ((g ? g.members.length + g.invited.length : 1) + fresh.length > MAX_GROUP)
       return this.send(ws, { v: 1, t: 'error', code: 'group_full' });
+    // leaving the group and asking again would ring the same person as often as messages may be sent
+    const uidOf = (sid: number) => all.find(({ p }) => p.sid === sid)?.p.uid;
+    fresh = fresh.filter((sid) => !this.tooOften(`grp:${me.uid}>${uidOf(sid)}`, 3, GROUP_ASK_MS));
+    if (fresh.length === 0) return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
     if (!g) {
       g = { id: this.nextGrp++, members: [me.sid], invited: [], shown: false };
       this.groups().set(g.id, g);

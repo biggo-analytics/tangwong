@@ -2,6 +2,7 @@ import { safeParse } from 'valibot';
 import { describe, expect, it } from 'vitest';
 import {
   isMeetRoomZone,
+  isRoomZone,
   type Layout,
   meetRoomZones,
   PREFABS,
@@ -107,6 +108,12 @@ describe('meeting messages name their room', () => {
   it('refuse a room that is not a zone id', () => {
     for (const room of ['yard', 'whisper', 'rm', 'rmx', 'rm1;', '', 'MEET', 7])
       expect(parse({ t: 'mt.chat', text: 'hi', room }).ok, String(room)).toBe(false);
+  });
+  it('refuse a second way to write a room: its lock and pass are kept under its one name', () => {
+    for (const room of ['rm0', 'rm01', 'rm007', `rm${'9'.repeat(16)}`]) {
+      expect(parse({ t: 'mt.chat', text: 'hi', room }).ok, room).toBe(false);
+      expect(isRoomZone(room), room).toBe(false);
+    }
   });
 });
 

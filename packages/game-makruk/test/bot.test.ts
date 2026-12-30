@@ -176,7 +176,7 @@ describe('the bot at the table', () => {
         t += 500;
       }
       expect(s.phase).not.toBe('play');
-      expect(['mate', 'counted', 'repeat', 'agreed', 'stalemate', 'material', 'countmate']).toContain(s.reason);
+      expect(['mate', 'counted', 'repeat', 'idle', 'agreed', 'stalemate', 'material', 'countmate']).toContain(s.reason);
     }
   }, 60_000);
 });

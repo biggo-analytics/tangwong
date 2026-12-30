@@ -7,6 +7,12 @@ const MEDIA_PER_SECOND = 80;
 export const SIGNAL_PER_SECOND = 240;
 const MEMBER_BURST = 30;
 const TRACKED_MEMBERS = 256;
+/** Looking through the whole history of a house takes far longer than an ordinary message. */
+const LOOKUPS_PER_SECOND = 3;
+const LOOKUP_BURST = 30;
+/** Notices to somebody's devices for what one member did: this many in a row, and then one in 20 seconds. */
+const NUDGES_PER_SECOND = 1 / 20;
+const NUDGE_BURST = 20;
 
 /** Preserve these keys in hibernating socket attachments across releases. */
 export interface SocketCounters {
@@ -33,11 +39,24 @@ export function acceptFrame(p: SocketCounters, media: boolean, now: number, medi
 export class MemberLimiter {
   private readonly recent = new Map<string, { at: number; remaining: number }>();
 
+  constructor(
+    private readonly perSecond = FRAMES_PER_SECOND,
+    private readonly burst = MEMBER_BURST,
+  ) {}
+
+  static lookups() {
+    return new MemberLimiter(LOOKUPS_PER_SECOND, LOOKUP_BURST);
+  }
+
+  static nudges() {
+    return new MemberLimiter(NUDGES_PER_SECOND, NUDGE_BURST);
+  }
+
   accept(uid: string, now: number): boolean {
     const last = this.recent.get(uid);
     const remaining = last
-      ? wasm.token_balance(now - last.at, last.remaining, FRAMES_PER_SECOND, MEMBER_BURST)
-      : MEMBER_BURST - 1;
+      ? wasm.token_balance(now - last.at, last.remaining, this.perSecond, this.burst)
+      : this.burst - 1;
     if (remaining < 0) return false;
     if (last) this.recent.delete(uid);
     else if (this.recent.size >= TRACKED_MEMBERS) this.recent.delete(this.recent.keys().next().value!);
@@ -48,4 +67,20 @@ export class MemberLimiter {
   forget(uid: string) {
     this.recent.delete(uid);
   }
+}
+
+/**
+ * A full house or table still has a place for somebody who is not in it yet, while someone inside holds more than one: the
+ * quietest connection of whoever holds the most gives way. So one person's connections never shut the others out, and
+ * nobody loses their only one.
+ */
+export function givesWay<T extends { uid: string; seen: number }>(
+  inside: readonly T[],
+  newcomer: string,
+): T | undefined {
+  const held = new Map<string, number>();
+  for (const { uid } of inside) held.set(uid, (held.get(uid) ?? 0) + 1);
+  const most = Math.max(0, ...held.values());
+  if (most < 2 || held.has(newcomer)) return undefined;
+  return inside.filter((p) => held.get(p.uid) === most).reduce((a, b) => (b.seen < a.seen ? b : a));
 }

@@ -1,3 +1,5 @@
+import { safeUrl } from './markdown';
+
 /** Deep links to a chat message, and the text of a forwarded copy. */
 
 export type MsgPlace = { ch: number; dm?: undefined } | { dm: string; ch?: undefined };
@@ -31,12 +33,13 @@ export function forwardText(from: string, text: string, link: string, max = 300)
   return `${head}${cut}${tail}`;
 }
 
-/** Split text into plain pieces and http(s) links. */
+/** Split text into plain pieces and http(s) links. An address with a name in front of its host stays text (`safeUrl`). */
 export function linkify(text: string): (string | { url: string })[] {
   const out: (string | { url: string })[] = [];
   let last = 0;
   for (const m of text.matchAll(/https?:\/\/[^\s<>"“”]+/g)) {
     const url = m[0].replace(/[).,!?]+$/, '');
+    if (!safeUrl(url)) continue;
     if (m.index > last) out.push(text.slice(last, m.index));
     out.push({ url });
     last = m.index + url.length;

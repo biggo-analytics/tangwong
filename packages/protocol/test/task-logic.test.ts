@@ -4,6 +4,7 @@ import {
   dayOf,
   daysBetween,
   dueAt,
+  laterDay,
   nextRepeat,
   plusDays,
   reminderMinutes,
@@ -64,6 +65,21 @@ describe('task board logic (ADR 0050)', () => {
     expect(series('ทุกเดือน', '2030-01-31', 31, 4)).toEqual(['2030-02-28', '2030-03-31', '2030-04-30', '2030-05-31']);
     expect(series('ทุกปี', '2032-02-29', 29, 4)).toEqual(['2033-02-28', '2034-02-28', '2035-02-28', '2036-02-29']);
     expect(next('ทุกเดือน', '2030-02-28')).toBe('2030-03-28');
+  });
+
+  it('ends for every day that can be typed: where the calendar stops there is no next one', () => {
+    const today = '2030-01-15';
+    for (const rep of TK_REPEATS) {
+      for (const day of ['0000-01-01', '0002-12-31', '9999-12-24', '9999-12-30', '9999-12-31']) {
+        const next = nextRepeat(day, rep, today, 31);
+        if (next !== null) expect([rep, day, dueAt(next) !== null && next > day]).toEqual([rep, day, true]);
+      }
+      expect([rep, nextRepeat('9999-12-31', rep, today)]).toEqual([rep, null]);
+    }
+    // the last working day but one still has one after it
+    expect(nextRepeat('9999-12-30', 'ทุกวันทำงาน', today)).toBe('9999-12-31');
+    expect(laterDay('9999-12-31', 1)).toBe('');
+    expect(laterDay('2030-12-31', 1)).toBe('2031-01-01');
   });
 
   it('takes the purpose of a column from its owner, and guesses the rest from the name', () => {

@@ -428,15 +428,20 @@ test('service worker is versioned, caches the shell and never caches the API', (
   assert.ok(house, 'house code must remain a lazy chunk');
   assert.ok(!html.includes(house) && !sw.includes(house), 'do not fetch the house during onboarding');
   assert.match(sw, /"\/assets\/index-[\w-]+\.js"/, 'precaches the hashed bundle');
-  assert.ok(read('offline.html').toString().includes('ออฟไลน์'));
+  const offline = read('offline.html').toString();
+  assert.ok(offline.includes('ออฟไลน์'));
+  // the policy below blocks inline handlers, so a button that has one does nothing
+  for (const page of [html, offline]) assert.doesNotMatch(page, /<[^>]+\son\w+\s*=|javascript:/i);
+  assert.match(offline, /<a href="">ลองใหม่<\/a>/);
   pngSize(read('icons/apple-touch-icon.png'));
   const headers = read('_headers').toString();
-  // our own scripts only, plus Google Analytics gtag.js (loaded only when the Worker has a Measurement ID, ADR 0029),
+  // our own scripts only, plus Google Analytics gtag.js (loaded only when the Worker has a Measurement ID, ADR 0029; its
+  // folder only, because the same host also serves everybody's Tag Manager containers, which are scripts of their own),
   // Cloudflare Web Analytics (cookieless; the zone injects it, with SRI) and the YouTube IFrame Player API that only a
   // house music listener loads
   assert.match(
     headers,
-    /Content-Security-Policy: default-src 'self'; script-src 'self' https:\/\/www\.googletagmanager\.com https:\/\/static\.cloudflareinsights\.com https:\/\/www\.youtube\.com\/iframe_api https:\/\/www\.youtube\.com\/s\/player\/ 'wasm-unsafe-eval';/,
+    /Content-Security-Policy: default-src 'self'; script-src 'self' https:\/\/www\.googletagmanager\.com\/gtag\/ https:\/\/static\.cloudflareinsights\.com https:\/\/www\.youtube\.com\/iframe_api https:\/\/www\.youtube\.com\/s\/player\/ 'wasm-unsafe-eval';/,
   );
   // WebAssembly SIMD is the CPU fallback. No blob scripts or JavaScript eval for microphone capture.
   assert.doesNotMatch(headers, /script-src[^;]*(?:blob:|'unsafe-eval')/);

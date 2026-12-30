@@ -137,6 +137,8 @@ export const DEVICE_ID_RE = TAB_ID_RE;
 /** Close codes of the house socket for one-device-per-account: refused (another device is in) and replaced by another. */
 export const CLOSE_BUSY = 4009;
 export const CLOSE_DISPLACED = 4010;
+/** The account signed out of this login (or of every device): its open screens close too. An older client only retries. */
+export const CLOSE_SIGNED_OUT = 4011;
 
 /** Most characters of a note on a desk. */
 export const DESK_NOTE_MAX = 200;
@@ -196,7 +198,7 @@ export type NetPath = (typeof NET_PATHS)[number];
 export type NetKind = (typeof NET_KINDS)[number];
 export type NetReport = Partial<Record<NetPath, Partial<Record<NetKind, [number, number]>>>>;
 /** The meeting room a meeting message is for: the built-in one ("meet") or a built room's zone (rm<id>). */
-const MeetRoomId = v.pipe(v.string(), v.regex(/^(meet|rm\d+)$/));
+const MeetRoomId = v.pipe(v.string(), v.regex(/^(meet|rm[1-9]\d{0,14})$/));
 const MT = { room: v.optional(MeetRoomId) };
 /** A chat message: Markdown text, several lines allowed. */
 export const MAX_MSG_CHARS = 4000;
@@ -2087,6 +2089,8 @@ export type SpaceServerMsg =
   | { v: 1; t: 'room.reply'; id: number; result: 'allow' | 'deny' | 'away' | 'busy'; name: string; ms?: number }
   /** The house refused my way into a locked room (I walked in without a pass): step back out. */
   | { v: 1; t: 'room.denied'; id: number }
+  /** The house refused my way into this zone: the whisper room, locked by someone inside. Older clients ignore it. */
+  | { v: 1; t: 'zone.denied'; zone: string }
   /** A room was given to me, or is offered to me (`offer`: answer accept or decline), by `by`. */
   | { v: 1; t: 'room.given'; id: number; by: string; offer?: boolean }
   /** Rooms I may walk into now (sent on connecting): id and milliseconds left. */

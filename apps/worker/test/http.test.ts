@@ -3,7 +3,7 @@ import { DEFAULT_LOOK } from '@tangwong/protocol';
 import { Hono } from 'hono';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { issueSession, newUid, SESSION_COOKIE } from '../src/auth';
-import { type App, forward, installHttp, limit } from '../src/http';
+import { type App, forward, installHttp, limit, limitNetwork } from '../src/http';
 
 const origin = 'https://app.example';
 const secret = 's'.repeat(32);
@@ -21,6 +21,10 @@ installHttp(app);
 app.all('/api/check/:id', (c) => c.json({ ok: true }));
 app.post('/api/protected/:id', async (c) => {
   await limit(c, 'protected');
+  return c.json({ ok: true });
+});
+app.post('/api/shared/:id', async (c) => {
+  await limitNetwork(c, 'shared');
   return c.json({ ok: true });
 });
 app.get('/api/socket/:id', (c) => {
@@ -60,6 +64,7 @@ describe('environment guards', () => {
       { SESSION_SECRET: ` test-secret-${secret} ` },
       { E2E_FAKE_YOUTUBE: '1' },
       { E2E_FAKE_PUSH: '1' },
+      { E2E_FAKE_TEAM: '1' },
       { E2E_OLD_MAP: '1' },
     ]) {
       const res = await app.request(check, {}, bindings(env));
@@ -176,6 +181,24 @@ describe('rate limits and operational errors', () => {
       assertHeaders(res);
     }
     expect(consume.mock.calls).toEqual([[{ key: `protected:${uid}` }], [{ key: `protected:${ip}` }]]);
+  });
+
+  it('gives a whole IPv6 /64 one budget, and accounts no budget of their own where a place is shared', async () => {
+    const consume = vi.fn(async () => ({ success: true }));
+    const env = bindings({ LIMITER: { limit: consume }, ACCOUNTS: testEnv.ACCOUNTS });
+    const token = await issueSession(secret, { uid: newUid(), name: 'ทดสอบ', look: DEFAULT_LOOK });
+    for (const ip of ['2001:db8:1:2::9', '2001:db8:1:2:ffff:ffff:ffff:ffff'])
+      await app.request(protectedUrl, write({ 'CF-Connecting-IP': ip }), env);
+    await app.request(
+      `${origin}/api/shared/x`,
+      write({ 'CF-Connecting-IP': '2001:db8:1:2::9', Cookie: `${SESSION_COOKIE}=${token}` }),
+      env,
+    );
+    expect(consume.mock.calls).toEqual([
+      [{ key: 'protected:2001:db8:1:2::/64' }],
+      [{ key: 'protected:2001:db8:1:2::/64' }],
+      [{ key: 'shared:2001:db8:1:2::/64' }],
+    ]);
   });
 
   it.each([

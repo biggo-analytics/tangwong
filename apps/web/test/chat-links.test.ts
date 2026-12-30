@@ -33,6 +33,10 @@ describe('links in text', () => {
   it('finds http links and leaves trailing punctuation out', () => {
     expect(linkify('ดู https://a.b/c?m=1-2, แล้ว')).toEqual(['ดู ', { url: 'https://a.b/c?m=1-2' }, ', แล้ว']);
     expect(linkify('ไม่มีลิงก์')).toEqual(['ไม่มีลิงก์']);
+    expect(linkify('ดู https://bank.example@a.b/c และ https://a.b')).toEqual([
+      'ดู https://bank.example@a.b/c และ ',
+      { url: 'https://a.b' },
+    ]);
   });
 });
 
