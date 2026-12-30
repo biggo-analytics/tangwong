@@ -4,6 +4,8 @@ import {
   type Item,
   type MeetChat,
   type MeetPerson,
+  REPORT_AI_NOTE,
+  REPORT_MARKS,
   type Summary,
   thaiDay,
   type Update,
@@ -11,6 +13,7 @@ import {
 } from '@tangwong/meeting';
 import { clipsInRound, type Highlight, highlightGroups, type RoundNote, reportRound } from './reports-rust';
 import { type Assistance, assist, type Selection } from './standup-ai';
+import { substantive } from './standup-followup';
 
 const date = (day: string) => `${thaiDay(day)} ${day.slice(0, 4)}`;
 const morning = (at: number) => bangkokClock(at) < '12:00';
@@ -22,7 +25,7 @@ type Round = Pick<Summary, 'day' | 'startedAt' | 'endedAt' | 'turns' | 'blockers
 function taskLines(item: WorkItem, summary: Round, evening: boolean, closed: boolean) {
   const time = item.dueTime ? ` ${item.dueTime} น.` : '';
   const due = item.due ? `กำหนดส่ง ${date(item.due)}${time}` : 'ยังไม่ระบุกำหนดส่ง';
-  const title = `• ${item.incident ? 'เหตุขัดข้อง · ' : ''}${plain(item.title)} · ${due}`;
+  const title = `• ${item.incident ? 'เหตุขัดข้อง · ' : ''}${plain(item.title)} — ${due}`;
   if (closed && item.closedAt !== undefined) {
     const seconds = new Date(item.closedAt).toISOString().slice(17, 19);
     const result = item.result ? ` · ผลงาน ${plain(item.result)}` : '';
@@ -143,6 +146,45 @@ const labels = {
   important: 'ประเด็นสำคัญ',
 };
 
+type Points = NonNullable<ReturnType<Selection['get']>>;
+const heading = (mark: keyof typeof REPORT_MARKS, text: string) => `${REPORT_MARKS[mark]} ${text}`;
+
+/** An answer from the form. Several lines stay several lines. */
+function answer(label: string, text: string) {
+  const rows = text.split('\n').flatMap((row) => plain(row).replace(/^[•*–-] /u, '') || []);
+  return rows.length > 1 ? [`• ${label}`, ...rows.map((row) => `  ${row}`)] : [`• ${label} — ${rows[0]}`];
+}
+
+/** Each kind once, with its points below. The label is not repeated in the lines. */
+function recapLines(points: Points) {
+  return (Object.keys(labels) as (keyof typeof labels)[]).flatMap((kind) => {
+    const lines = points.filter((p) => p.kind === kind).map((p) => `• ${p.text}`);
+    return lines.length ? [heading(kind, labels[kind]), ...lines] : [];
+  });
+}
+
+/** Where the team should look first. Only names here: what was said stands once, below, with the person. */
+function teamLines(people: Map<string, PersonReport>, points: Selection, evening: boolean) {
+  const names = (needs: (row: PersonReport, said: Points) => boolean) =>
+    Array.from(people)
+      .filter(([uid, row]) => needs(row, points.get(uid) ?? []))
+      .map(([, row]) => plain(row.name))
+      .join(', ');
+  const stuck = names(({ note, blocker, items }, said) => {
+    // A morning form says nothing about the evening. Without a form the closed round kept its own copy.
+    const written = note ? (evening && note.morning ? '' : note.latest.blockers) : (blocker ?? '');
+    return substantive(written) || items.some((i) => i.status === 'blocked') || said.some((p) => p.kind === 'pending');
+  });
+  const asking = names(
+    ({ items }, said) =>
+      items.some((i) => i.help && !i.helper && i.status !== 'done') || said.some((p) => p.kind === 'help'),
+  );
+  return [
+    ...(stuck ? [heading('pending', `${labels.pending} · ${stuck}`)] : []),
+    ...(asking ? [heading('help', `${labels.help} · ${asking}`)] : []),
+  ];
+}
+
 /** Private evidence accompanies the original draft only. Raw clips never enter the Slack body. */
 export function reviewEvidence(speech: MeetChat[], assistance: Assistance) {
   const rows = new Map(speech.map((row) => [row.id, row]));
@@ -172,48 +214,14 @@ export function reviewEvidence(speech: MeetChat[], assistance: Assistance) {
   ).flat();
 }
 
-// A compact team view assembled from verified bullets. Keep attribution, one
-// example per category, and the full list of tasks under each person's name.
-function teamLines(points: Selection, people: Map<string, PersonReport>) {
-  if (points.size < 3) return [];
-  const lines: string[] = [];
-  for (const kind of ['help', 'pending', 'important', 'done', 'next'] as const) {
-    for (const [uid, row] of people) {
-      const point = points.get(uid)?.find((p) => p.kind === kind);
-      if (!point) continue;
-      lines.push(`• ${labels[kind]} · ${plain(row.name)} — ${point.text}`);
-      break;
-    }
-  }
-  return lines.length ? ['', 'ภาพรวมทีม · ประเด็นเด่น', ...lines] : [];
-}
-
-// Keep each task's status, blocker and next step together. Repeat the task
-// title only when the subject changes.
-function recapLines(evidence: NonNullable<ReturnType<Selection['get']>>) {
-  const topics = new Map<string, string[]>();
-  for (const [kind, label] of Object.entries(labels)) {
-    for (const point of evidence) {
-      if (point.kind !== kind) continue;
-      const split = point.text.indexOf(' — ');
-      const title = split > 0 ? point.text.slice(0, split) : '';
-      const group = topics.get(title) ?? [];
-      const detail = title && group.length ? point.text.slice(split + 3) : point.text;
-      group.push(`• ${label} · ${detail}`);
-      topics.set(title, group);
-    }
-  }
-  return Array.from(topics.values()).flat();
-}
-
 function highlights(picked: Highlight[]) {
   return picked.map(
-    ({ at, text, topic }) =>
-      `จากเสียง ${bangkokClock(at)} น. · ${excerpt(text, topic < 0 ? 0 : text.search(topics[topic]!))}`,
+    ({ at, text, topic }) => `• ${bangkokClock(at)} น. · ${excerpt(text, topic < 0 ? 0 : text.search(topics[topic]!))}`,
   );
 }
 
-/** Editable preview. The caller supplies work and speech from the configured meeting room only. */
+/** Editable preview. The caller supplies work and speech from the configured meeting room only. The text follows the
+ * layout of `reportParts`, which Slack, the confirmation and the clipboard read back from it. */
 export function standupDraft(
   summary: Round,
   updates: Update[],
@@ -221,6 +229,7 @@ export function standupDraft(
   speech: MeetChat[],
   points?: Selection,
   followup?: Map<string, string[]>,
+  added: string[] = [],
 ) {
   const { day, startedAt, endedAt } = summary;
   const evening = !morning(startedAt);
@@ -229,11 +238,8 @@ export function standupDraft(
   const header = `สรุปสแตนด์อัปรอบ${evening ? 'เย็น' : 'เช้า'} · ${date(day)} · ${bangkokClock(startedAt)}–${end} น. (เวลาไทย)`;
   const lines: string[] = [];
   const { notes, confirmed, count } = reportRound(updates, items, day, endedAt);
-  if (items.length) {
-    lines.push(`ปิดแล้ว ${count} งาน · ยังไม่ปิด ${items.length - count} งาน`);
-  }
-
-  if (points?.size) lines.push('AI สรุปจากคำพูดในที่ประชุม');
+  if (points?.size) lines.push(REPORT_AI_NOTE);
+  if (items.length) lines.push(heading('tasks', `ปิดแล้ว ${count} งาน · ยังไม่ปิด ${items.length - count} งาน`));
 
   // Preserve turn order. Include people who wrote an update or own work even if they missed the meeting.
   const people = new Map<string, PersonReport>();
@@ -248,10 +254,12 @@ export function standupDraft(
   for (const turn of summary.turns) person(turn);
   for (const clip of clipsInRound(speech, startedAt, endedAt)) person(clip).speech.push(clip);
   for (const note of notes) person(note.first).note = note;
-  for (const blocker of summary.blockers) person(blocker).blocker = blocker.text;
+  for (const blocker of summary.blockers) if (substantive(blocker.text)) person(blocker).blocker = blocker.text;
   for (const item of items) person(item.owner).items.push(item);
 
-  if (points) lines.push(...teamLines(points, people));
+  // With one or two people everything is in sight anyway.
+  if (points && points.size >= 3) lines.push(...teamLines(people, points, evening));
+  if (added.length) lines.push(...(lines.length ? [''] : []), ...added);
   const unresolvedSpeakers: string[] = [];
   let speakers = 0;
   let clips = 0;
@@ -269,20 +277,21 @@ export function standupDraft(
     if (quotes.length) {
       speakers++;
       clips += points ? new Set(evidence.flatMap((p) => p.clips)).size : quotes.length;
-      if (!points) lines.push(...quotes);
+      if (!points) lines.push(heading('voice', 'จากเสียง'), ...quotes);
     }
     if (u) {
       const stale = evening && row.note?.morning;
       if (stale) {
         const label = row.note?.allClosed ? 'ดูผลปิดงานด้านล่าง' : 'ยังไม่มีอัปเดตรอบเย็นในแบบฟอร์มสแตนด์อัป';
-        lines.push(`อัปเดตช่วงเช้า ${bangkokClock(u.at)} น. · ${label}`);
-      } else lines.push(`อัปเดต ${bangkokClock(u.at)} น.`);
-      if (u.yesterday) lines.push(`  แจ้งว่าทำแล้ว · ${plain(u.yesterday)}`);
-      if (u.today) lines.push(`  แผนวันนี้ · ${plain(u.today)}`);
-      if (u.blockers) lines.push(`  ${stale ? 'ปัญหาที่แจ้งช่วงเช้า' : 'ติดอยู่'} · ${plain(u.blockers)}`);
-    } else if (row.blocker) lines.push(`ปัญหาที่แจ้งไว้ · ${plain(row.blocker)}`);
+        lines.push(heading('note', `อัปเดตช่วงเช้า ${bangkokClock(u.at)} น. · ${label}`));
+      } else lines.push(heading('note', `อัปเดต ${bangkokClock(u.at)} น.`));
+      if (u.yesterday) lines.push(...answer('แจ้งว่าทำแล้ว', u.yesterday));
+      if (u.today) lines.push(...answer('แผนวันนี้', u.today));
+      if (substantive(u.blockers)) lines.push(...answer(stale ? 'ปัญหาที่แจ้งช่วงเช้า' : 'ติดอยู่', u.blockers));
+    } else if (row.blocker) lines.push(heading('pending', 'ปัญหาที่แจ้งไว้'), `• ${plain(row.blocker)}`);
+    if (row.items.length) lines.push(heading('tasks', 'รายการงาน'));
     for (const item of row.items) lines.push(...taskLines(item, summary, evening, confirmed.has(item)));
-    lines.push(...changes);
+    if (changes.length) lines.push(heading('before', 'เทียบกับรอบก่อน'), ...changes);
     if (points) lines.push(...quotes);
   }
   return { header, text: lines.join('\n'), speakers, clips, ...(unresolvedSpeakers.length && { unresolvedSpeakers }) };
@@ -299,7 +308,6 @@ export function meetingDraft(
 ) {
   const day = dayKey(startedAt);
   const round = { day, startedAt, endedAt, turns: [], blockers: [] };
-  const draft = standupDraft(round, [], [], speech, points);
   const end = dayKey(endedAt);
   const until = `${day === end ? '' : `${date(end)} `}${bangkokClock(endedAt)}`;
   const header = `สรุปการประชุม · ${date(day)} · ${bangkokClock(startedAt)}–${until} น. (เวลาไทย)`;
@@ -307,8 +315,8 @@ export function meetingDraft(
     .filter((t) => t.at >= startedAt && t.at < endedAt)
     .map((t) => {
       const owner = plain(t.who) || 'ยังไม่ระบุผู้รับผิดชอบ';
-      return `• ${owner} · ${plain(t.text)} · ${t.done ? 'ทำแล้ว' : 'ยังไม่เสร็จ'} · เพิ่มเมื่อ ${bangkokClock(t.at)} น.`;
+      return `• ${owner} — ${plain(t.text)} · ${t.done ? 'ทำแล้ว' : 'ยังไม่เสร็จ'} · เพิ่มเมื่อ ${bangkokClock(t.at)} น.`;
     });
-  const list = tasks.length ? ['งานที่เพิ่มในที่ประชุม (สถานะปัจจุบัน)', ...tasks].join('\n') : '';
-  return { ...draft, header, text: [list, draft.text].filter(Boolean).join('\n\n') };
+  if (tasks.length) tasks.unshift(heading('tasks', 'งานที่เพิ่มในที่ประชุม (สถานะปัจจุบัน)'));
+  return { ...standupDraft(round, [], [], speech, points, undefined, tasks), header };
 }

@@ -1,5 +1,5 @@
 import { env, runInDurableObject } from 'cloudflare:test';
-import { STALE_STANDUP_MS, type Summary } from '@tangwong/meeting';
+import { REPORT_AI_NOTE, REPORT_MARKS, STALE_STANDUP_MS, type Summary } from '@tangwong/meeting';
 import { roomZone, type SpaceServerMsg, STANDUP_REVIEW_MAX, type StandupPreview } from '@tangwong/protocol';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
@@ -28,13 +28,14 @@ it('requires an explicit single-house, single-room bot route', () => {
   expect(slackRoute(JSON.stringify(route))).toEqual(route);
 });
 
-it('makes each name and bullet structural, leaving reviewer text inert in blocks and notifications', async () => {
+it('lays out title, people, marks, points and details, leaving reviewer text inert in blocks and notifications', async () => {
   const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => receipt());
   const report = [
-    'สรุปสแตนด์อัปรอบเย็น',
-    'AI สรุปจากเสียง',
-    'ต้น <@U123>\n• ทำแล้ว · ตรวจระบบ\n• ต้องทำ · แก้ *หน้ารายงาน*',
-    'เมฆ\n  • รอ · A & B\n  ปัญหา · <!channel>\n• ขอให้ช่วย · ตรวจสิทธิ์',
+    'สรุปสแตนด์อัปรอบเย็น · 2 ม.ค. 2027 · 17:30–17:55 น. (เวลาไทย)',
+    `${REPORT_AI_NOTE}\n⚠️ งานค้างหรือปัญหา · เมฆ\n🙋 ขอความช่วยเหลือ · เมฆ`,
+    'ต้น <@U123>\n✅ ทำแล้ว\n• ตรวจระบบ — แก้ *หน้ารายงาน* :tada:\n• ส่งไฟล์ <https://other.invalid|ดู>',
+    'เมฆ\n📋 รายการงาน\n• A & B — กำหนดส่ง 3 ม.ค. 2027\n  ปัญหา · <!channel>\n  ทำต่อ\n• ตรวจสิทธิ์\n🎉 จบ',
+    'แก้โดยผู้ตรวจ',
   ].join('\n\n');
   expect(await postStandup(route, report)).toBe(true);
   expect(request).toHaveBeenCalledTimes(1);
@@ -47,37 +48,141 @@ it('makes each name and bullet structural, leaving reviewer text inert in blocks
     unfurl_links: false,
     text: report
       .replace('<@U123>', '&lt;@U123&gt;')
+      .replace('<https://other.invalid|ดู>', '&lt;https://other.invalid|ดู&gt;')
       .replace('& B', '&amp; B')
       .replace('<!channel>', '&lt;!channel&gt;'),
   });
-  const item = (text: string, bold = false) => ({
-    type: 'rich_text_section',
-    elements: [{ type: 'text', text, ...(bold && { style: { bold: true } }) }],
+  const plain = (text: string) => ({ type: 'plain_text', text, emoji: false });
+  const text = (text: string, bold = false) => ({ type: 'text', text, ...(bold && { style: { bold } }) });
+  const emoji = (name: string) => ({ type: 'emoji', name });
+  const line = (...elements: object[]) => ({ type: 'rich_text_section', elements });
+  const list = (indent: number, ...elements: object[]) => ({
+    type: 'rich_text_list',
+    style: 'bullet',
+    indent,
+    elements,
   });
   expect(body.blocks).toEqual([
-    { type: 'header', text: { type: 'plain_text', text: 'สรุปสแตนด์อัปรอบเย็น', emoji: false } },
-    { type: 'section', text: { type: 'plain_text', text: 'AI สรุปจากเสียง\n\n', emoji: false } },
+    { type: 'header', text: plain('สรุปสแตนด์อัปรอบเย็น · 2 ม.ค. 2027') },
+    { type: 'context', elements: [plain(`17:30–17:55 น. (เวลาไทย) · ${REPORT_AI_NOTE}`)] },
     {
       type: 'rich_text',
       elements: [
-        item('ต้น <@U123>', true),
-        {
-          type: 'rich_text_list',
-          style: 'bullet',
-          elements: [item('ทำแล้ว · ตรวจระบบ'), item('ต้องทำ · แก้ *หน้ารายงาน*')],
-        },
+        line(
+          emoji('warning'),
+          text(' งานค้างหรือปัญหา · เมฆ'),
+          text('\n'),
+          emoji('raising_hand'),
+          text(' ขอความช่วยเหลือ · เมฆ'),
+        ),
       ],
     },
+    { type: 'divider' },
     {
       type: 'rich_text',
       elements: [
-        item('เมฆ', true),
-        { type: 'rich_text_list', style: 'bullet', elements: [item('รอ · A & B')] },
-        item('  ปัญหา · <!channel>'),
-        { type: 'rich_text_list', style: 'bullet', elements: [item('ขอให้ช่วย · ตรวจสิทธิ์')] },
+        line(text('ต้น <@U123>', true), text('\n'), emoji('white_check_mark'), text(' ทำแล้ว')),
+        list(
+          0,
+          line(text('ตรวจระบบ', true), text(' แก้ *หน้ารายงาน* :tada:')),
+          line(text('ส่งไฟล์ <https://other.invalid|ดู>')),
+        ),
       ],
     },
+    { type: 'divider' },
+    {
+      type: 'rich_text',
+      elements: [
+        line(text('เมฆ', true), text('\n'), emoji('clipboard'), text(' รายการงาน')),
+        list(0, line(text('A & B', true), text(' กำหนดส่ง 3 ม.ค. 2027'))),
+        list(1, line(text('ปัญหา · <!channel>')), line(text('ทำต่อ'))),
+        list(0, line(text('ตรวจสิทธิ์'))),
+        line(text('🎉 จบ')),
+      ],
+    },
+    { type: 'section', text: plain('แก้โดยผู้ตรวจ') },
   ]);
+});
+
+it('knows the Slack name of every mark', async () => {
+  const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => receipt());
+  const marks = Object.values(REPORT_MARKS);
+  expect(await postStandup(route, marks.map((mark) => `${mark} หัวข้อ`).join('\n'))).toBe(true);
+  const [block] = JSON.parse(String(request.mock.calls[0]?.[1]?.body)).blocks;
+  const names = block.elements[0].elements.flatMap((e: { type: string; name?: string }) =>
+    e.type === 'emoji' ? [e.name] : [],
+  );
+  expect(names).toEqual([
+    'white_check_mark',
+    'arrows_counterclockwise',
+    'warning',
+    'arrow_right',
+    'raising_hand',
+    'pushpin',
+    'memo',
+    'clipboard',
+    'repeat',
+    'studio_microphone',
+  ]);
+  expect(names).toHaveLength(marks.length);
+});
+
+it('starts no page with a line and no page part with a name, however long one person talks', async () => {
+  const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => receipt());
+  const said = `✅ ทำแล้ว\n${`• ${'ตรวจ'.repeat(24)}\n`.repeat(80)}`;
+  const report = ['สรุป', ...Array.from({ length: 5 }, (_, i) => `คนที่ ${i + 1}\n${said}`)].join('\n\n');
+  expect(await postStandup(route, report)).toBe(true);
+  const pages = request.mock.calls.map(([, opts]) => JSON.parse(String(opts?.body)).blocks);
+  expect(pages.length).toBeGreaterThan(1);
+  for (const blocks of pages) expect(blocks[0].type).not.toBe('divider');
+  const blocks = pages.flat();
+  const bold = JSON.stringify(blocks).match(/"text":"[^"]+","style":\{"bold":true\}/g);
+  expect(bold).toEqual([1, 2, 3, 4, 5].map((n) => `"text":"คนที่ ${n}","style":{"bold":true}`));
+  const words = JSON.stringify(blocks).match(/(?:ตรวจ){24}/g);
+  expect(words).toHaveLength(400);
+});
+
+it('posts a page once more as plain text only when Slack refused its layout', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(scheduler, 'wait').mockResolvedValue(undefined);
+  const refuse = (error: string) => async () => Response.json({ ok: false, error });
+  const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => receipt());
+  const sent = () => request.mock.calls.map(([, opts]) => JSON.parse(String(opts?.body)));
+  const report = 'สรุป\n\nต้น\n✅ ทำแล้ว\n• ตรวจระบบ';
+  for (const error of ['invalid_blocks', 'invalid_blocks_format', 'msg_blocks_too_long']) {
+    request.mockClear().mockImplementationOnce(refuse(error));
+    expect(await postStandup(route, report)).toBe(true);
+    const [first, second, ...more] = sent();
+    expect(more).toEqual([]);
+    expect(first.blocks.map((b: { type: string }) => b.type)).toEqual(['header', 'divider', 'rich_text']);
+    expect(second).toEqual({
+      ...first,
+      blocks: [
+        { type: 'section', text: { type: 'plain_text', text: 'สรุป\n\nต้น\n✅ ทำแล้ว\n• ตรวจระบบ', emoji: false } },
+      ],
+    });
+    expect(log.mock.calls.at(-1)![0]).toBe(JSON.stringify({ msg: 'standup_slack_failed', code: error }));
+  }
+  // never a third time, and never after an answer that leaves open whether it was posted
+  request.mockClear().mockImplementationOnce(refuse('invalid_blocks')).mockImplementationOnce(refuse('invalid_blocks'));
+  expect(await postStandup(route, report)).toBe(false);
+  expect(request).toHaveBeenCalledTimes(2);
+  for (const response of [new Response(null, { status: 500 }), new Response('invalid_blocks')]) {
+    request.mockClear().mockImplementationOnce(async () => response);
+    expect(await postStandup(route, report)).toBe(false);
+    expect(request).toHaveBeenCalledTimes(1);
+  }
+  // a later page is repeated in its thread, not the pages before it
+  const long = ['สรุป', ...Array.from({ length: 60 }, (_, i) => `คนที่ ${i + 1}\n• สรุปงาน`)].join('\n\n');
+  request
+    .mockClear()
+    .mockImplementationOnce(async () => receipt())
+    .mockImplementationOnce(refuse('invalid_blocks'));
+  expect(await postStandup(route, long)).toBe(true);
+  const pages = sent();
+  expect(pages.map((p) => p.thread_ts)).toEqual([undefined, '100.123', '100.123']);
+  expect(pages[2].text).toBe(pages[1].text);
+  expect(pages[0].text + pages[2].text).toBe(long);
 });
 
 it('threads whole groups after 50 blocks without dropping approved edits', async () => {
@@ -96,13 +201,16 @@ it('threads whole groups after 50 blocks without dropping approved edits', async
 
 it('bounds Slack requests for pasted paragraphs and never posts an empty block', async () => {
   const request = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => receipt());
-  const report = `สรุป\n\n${'แก้ไข\n\n'.repeat(500)}ตรวจแล้ว`;
-  expect(await postStandup(route, report)).toBe(true);
-  expect(request).toHaveBeenCalledTimes(1);
-  const body = JSON.parse(String(request.mock.calls[0]?.[1]?.body));
-  expect(body.text).toBe(report);
-  expect(body.blocks).toHaveLength(2);
-  expect(body.blocks.map((b: { text: { text: string } }) => b.text.text).join('')).toBe(report);
+  for (const line of ['แก้ไข', '• ข้อ']) {
+    const report = `สรุป\n\n${`${line}\n\n`.repeat(500)}ตรวจแล้ว`;
+    request.mockClear();
+    expect(await postStandup(route, report)).toBe(true);
+    expect(request).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(request.mock.calls[0]?.[1]?.body));
+    expect(body.text).toBe(report);
+    expect(body.blocks).toHaveLength(2);
+    expect(body.blocks.map((b: { text: { text: string } }) => b.text.text).join('')).toBe(report);
+  }
   expect(await postStandup(route, '   \n    ')).toBe(false);
   expect(request).toHaveBeenCalledTimes(1);
 });
@@ -313,9 +421,10 @@ it('previews only this round, invalidates late speech and posts exactly the appr
   expect(request.mock.calls[0]?.[0]).toBe('https://slack.com/api/chat.postMessage');
   const body = JSON.parse(String(request.mock.calls[0]?.[1]?.body));
   expect(body.channel).toBe(route.channel);
-  expect(body.blocks).toHaveLength(2);
-  expect(body.blocks[0].text.text).toBe(updated.header);
-  expect(body.blocks[1].text.text).toBe('ตรวจแล้ว');
+  const [title, time, message, ...more] = body.blocks;
+  expect(more).toEqual([]);
+  expect(`${title.text.text} · ${time.elements[0].text}`).toBe(updated.header);
+  expect(message.text.text).toBe('ตรวจแล้ว');
   expect(body.text).toBe(`${updated.header}\n\nตรวจแล้ว`);
 });
 
@@ -466,7 +575,7 @@ it('runs an explicitly requested Daily summary only for the starter, binding app
     },
   ]);
   expect(plain.evidence).toBeUndefined();
-  expect(ai.text).toContain('• ทำแล้ว · ทดสอบระบบเสร็จแล้ว');
+  expect(ai.text).toContain('✅ ทำแล้ว\n• ทดสอบระบบเสร็จแล้ว');
   expect(ai.text).toContain('ยังรอข้อมูล');
   expect(ai.text).not.toMatch(/อีกห้อง|นอกเวลา/);
   expect(ai.revision).not.toBe(plain.revision);
@@ -556,8 +665,9 @@ it('allows a bounded in-room meeting preview but only the owner can approve one 
   expect(await responses.find((r) => r.ok)!.json()).toEqual({ ok: true, sent: true });
   const body = JSON.parse(String(request.mock.calls[0]?.[1]?.body));
   expect(body.channel).toBe(route.channel);
-  expect(body.blocks[0].text).toMatchObject({ type: 'plain_text', text: draft.header });
-  expect(body.blocks[1].text).toMatchObject({ type: 'plain_text', text: send.text });
+  const [title, time, message] = body.blocks;
+  expect(`${title.text.text} · ${time.elements[0].text}`).toBe(draft.header);
+  expect(message.text).toMatchObject({ type: 'plain_text', text: send.text });
   expect(body.text).toBe(`${draft.header}\n\nอนุมัติแล้ว &lt;!channel&gt;`);
   expect((await preview({ startedAt: start - 1 })).canSend).toBe(false);
   expect((await preview({ startedAt: start - 10 })).canSend).toBe(true);

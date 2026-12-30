@@ -26,6 +26,19 @@
     ]
   },
   {
+    "id": "meeting-summary-layout",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "สรุปประชุมใน Slack อ่านง่ายขึ้น",
+      "แยกเป็นคน ๆ แล้วจัดกลุ่มว่าอะไรทำแล้ว ค้างอยู่ หรือจะทำต่อ ชื่องานเป็นตัวหนา ด้านบนบอกว่าใครมีงานค้างหรือขอความช่วยเหลือ ก่อนส่งจะเห็นหน้าตาจริง และคัดลอกไปวางที่อื่นก็ยังเป็นระเบียบ"
+    ],
+    "en": [
+      "Meeting summaries are easier to read in Slack",
+      "Each person has their own part, grouped into what is done, open or next, with the task in bold. The top names who has something open or asks for help. You see the message as it will look before you send it, and a copy keeps its layout."
+    ]
+  },
+  {
     "id": "meeting-summary-facts",
     "day": null,
     "kind": "fixed",
