@@ -122,5 +122,6 @@ ADR เป็นบันทึกทางประวัติศาสตร�
 | [0049](0049-land-brush.md)                                  | ทาที่ดินด้วยแปรง ([English](0049-land-brush.en.md))                                               | เสนอ                                                          | 2026-12-29 |
 | [0050](0050-agile-boards.md)                                | บอร์ดแบบ Agile: Sprint โปรเจกต์ หน้าที่ของคอลัมน์ และคำสั่งอัตโนมัติ ([English](0050-agile-boards.en.md)) | เสนอ                                                          | 2026-12-30 |
 | [0051](0051-meeting-to-boards.md)                           | จากประชุมถึงการ์ดงาน ([English](0051-meeting-to-boards.en.md))                                   | เสนอ                                                          | 2026-12-30 |
+| [0052](0052-mirror-cards.md)                                | การ์ดเงา การ์ดใบเดียวที่แสดงได้หลายที่ ([English](0052-mirror-cards.en.md))                           | เสนอ                                                          | 2026-12-30 |
 
 การออกแบบที่ยังไม่ได้เป็น ADR อยู่ใน [`docs/design/`](../design/architecture.md) และ [`docs/ROOM_BUILDER_PLAN.md`](../ROOM_BUILDER_PLAN.md) ส่วนสถานะงานที่วางแผนไว้อยู่ใน [`docs/plan/ROADMAP.md`](../plan/ROADMAP.md)

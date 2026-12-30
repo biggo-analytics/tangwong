@@ -52,6 +52,12 @@ export interface Sfx {
   setPick(bus: string, id: string): void;
   /** Play a library sound on a bus (`fx`, `alert`, `house`, `ring`, `invite`), at that bus's level. */
   play(id: string, bus?: string): void;
+  /** One plain note, for a sound that is not in the library: `slide` Hz up or down, `delay` seconds from now. */
+  tone(
+    hz: number,
+    seconds: number,
+    how?: { type?: OscillatorType; gain?: number; slide?: number; delay?: number },
+  ): void;
   /** a card sliding across felt and landing */
   card(delay?: number): void;
   /** a card snapped over */

@@ -571,4 +571,17 @@ it('searches with filters over every board the person can see, not only the open
   expect(await find(ca, { f: { not: { who: [b.uid] } }, sort: 'title', dir: 1, limit: 2 })).toHaveLength(2);
   // someone else's board is never reached by naming it
   expect(await find(cb, { f: { board: [made.secret.id] } })).toEqual([]);
+  // columns and labels by a part of their name, on every board I can see and on no other
+  const col = 'ล';
+  expect(await find(ca, { f: { listName: [col] }, sort: 'title' })).toEqual(['จ่ายบิล', 'ซื้อของ', 'ซื้อลับ']);
+  expect(await find(cb, { f: { listName: [col] }, sort: 'title' })).toEqual(['จ่ายบิล', 'ซื้อของ']);
+  expect(await find(ca, { f: { listName: ['%'] } })).toEqual([]);
+  expect(await find(ca, { f: { labelName: ['ไม่มี', 'ด่ว'] } })).toEqual(['ซื้อของ']);
+  expect(await find(ca, { f: { not: { labelName: ['ด่วน'] } }, sort: 'title' })).toEqual(['จ่ายบิล', 'ซื้อลับ']);
+  expect(await find(ca, { f: { listName: [col], not: { listName: [col] } } })).toEqual([]);
+  // the answer names the columns and labels of its cards: those boards may not be open on the page
+  cb.send({ t: 'tk.search', q: 'ซื้อ' });
+  const { hits, lists, labels } = await cb.next('tk.found');
+  expect(lists?.map((l) => [l.id, l.board, l.name])).toEqual([[hits[0]?.list, made.shared.id, col]]);
+  expect(labels).toEqual([{ id: made.label, board: made.shared.id, name: 'ด่วน', color: '#f00' }]);
 });

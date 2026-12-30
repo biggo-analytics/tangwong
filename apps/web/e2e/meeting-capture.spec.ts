@@ -63,7 +63,7 @@ test('the Daily starter reviews the room summary and confirms only the edited te
   const { page, errors, sid } = await speechHouse(browser, true);
   const draft: StandupPreview = {
     header: 'สรุปสแตนด์อัปรอบเย็น · 2 ม.ค. 2027 · 16:29–16:47 น. (เวลาไทย)',
-    text: 'ทีมหนึ่ง\nจากเสียง 16:30 น. · แก้หน้าจอแล้ว\n\nทีมสอง\nจากเสียง 16:35 น. · รอตรวจข้อมูลภายใน',
+    text: 'ทีมหนึ่ง\n🎙️ จากเสียง\n• 16:30 น. · แก้หน้าจอแล้ว\n\nทีมสอง\n🎙️ จากเสียง\n• 16:35 น. · รอตรวจข้อมูลภายใน',
     revision: 'a'.repeat(43),
     speakers: 2,
     clips: 2,
@@ -90,14 +90,20 @@ test('the Daily starter reviews the room summary and confirms only the edited te
   expect(calls).toEqual([
     { action: 'preview', sid, room: 'meet', id: expect.any(Number), startedAt: expect.any(Number) },
   ]);
-  const text = 'ทีมหนึ่งแก้หน้าจอแล้ว\nทีมสองจะทดสอบพรุ่งนี้';
+  const text = 'ทีมหนึ่ง\n✅ ทำแล้ว\n• หน้าจอ — แก้แล้ว\n  รอทดสอบบนมือถือ\n\nทีมสองจะทดสอบพรุ่งนี้';
   await editor.fill(text);
   const send = dialog.getByRole('button', { name: 'ส่งไป Slack', exact: true });
   await expect(send).toBeInViewport();
   await send.click();
   const confirm = dialog.getByRole('button', { name: 'ยืนยันส่งไป Slack', exact: true });
   await expect(confirm).toBeVisible();
-  await expect(dialog.locator('pre')).toHaveText(text);
+  const view = dialog.locator('.su-view');
+  await expect(view.locator('.su-view-title')).toHaveText('สรุปสแตนด์อัปรอบเย็น · 2 ม.ค. 2027');
+  await expect(view.locator('.head')).toHaveText('ทีมหนึ่ง');
+  await expect(view.locator('.mark')).toHaveText('✅ทำแล้ว');
+  await expect(view.locator('li b')).toHaveText('หน้าจอ');
+  await expect(view.locator('li li')).toHaveText('รอทดสอบบนมือถือ');
+  await expect(view).toContainText('ทีมสองจะทดสอบพรุ่งนี้');
   await expect(dialog).not.toContainText('รอตรวจข้อมูลภายใน');
   expect(calls).toHaveLength(1);
   const response = page.waitForResponse('**/standup-review');
@@ -226,7 +232,7 @@ test('a room member selects an interval, requests AI explicitly and reviews evid
   };
   const assisted: StandupPreview = {
     ...draft,
-    text: 'AI สรุปจากคำพูดในที่ประชุม\n\nผู้รายงาน\n• ทำแล้ว · ตรวจแก้หน้าจอ\n• ทำต่อ · ทดสอบการประชุม',
+    text: 'AI สรุปจากคำพูดในที่ประชุม\n\nผู้รายงาน\n✅ ทำแล้ว\n• ตรวจแก้หน้าจอ\n➡️ ทำต่อ\n• ทดสอบการประชุม',
     unresolvedSpeakers: ['ผู้ร่วมประชุม'],
     coverage: { total: 8, eligible: 7, processed: 6 },
     partial: true,
@@ -287,7 +293,7 @@ test('a room member selects an interval, requests AI explicitly and reviews evid
   await editor.fill(edit);
   await expect(evidence.getByText(/อ้างอิงร่างเดิมจาก AI เท่านั้น/)).toBeVisible();
   await dialog.getByRole('button', { name: 'ส่งไป Slack', exact: true }).click();
-  await expect(dialog.locator('pre')).toHaveText(edit);
+  await expect(dialog.locator('.su-view .text')).toHaveText(edit);
   await expect(dialog).not.toContainText('ผู้ร่วมประชุม');
   await expect(dialog).not.toContainText('หน้า จอ');
   await expect(evidence).toHaveCount(0);

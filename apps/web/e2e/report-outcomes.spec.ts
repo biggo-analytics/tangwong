@@ -34,7 +34,8 @@ test('an operator reads the waiting reports, opens a picture, pages on and close
   const closed: { id: string; body: unknown; origin: string | undefined }[] = [];
   const asked: string[] = [];
   let waiting = [report('aaaaaaaaaaaaaaa1', 2), report('aaaaaaaaaaaaaaa2', 0)];
-  await page.route('**/api/monitor/overview?*', (route) => route.fulfill({ json: overview }));
+  const queue: MonitorOverview['queue'] = [{ category: 'privacy', count: 3, oldest: Date.now() - 3600_000 }];
+  await page.route('**/api/monitor/overview?*', (route) => route.fulfill({ json: { ...overview, queue } }));
   await page.route('**/api/monitor/reports?*', (route) => route.fulfill({ status: 404, json: {} }));
   await page.route(/\/api\/monitor\/reports(\?.*)?$/, (route) => {
     const after = new URL(route.request().url()).searchParams.get('after') ?? '';
@@ -60,6 +61,9 @@ test('an operator reads the waiting reports, opens a picture, pages on and close
   await page.goto('/admin');
   const section = page.locator('#reports');
   await expect(section.getByRole('heading', { name: 'รายงานจากผู้ใช้' })).toBeVisible();
+  await expect(page.locator('#system').getByRole('link', { name: 'ความเป็นส่วนตัว' })).toHaveAttribute('href', '#reports');
+  await page.getByRole('link', { name: 'อ่านและปิดเรื่องที่ส่วนรายงานจากผู้ใช้' }).click();
+  await expect(section).toBeInViewport();
   const first = section.getByRole('article', { name: 'รายงาน aaaaaaaaaaaaaaa1' });
   await expect(first).toContainText('ความเป็นส่วนตัว');
   await expect(first).toContainText('ข้อความตัวอย่าง aaaaaaaaaaaaaaa1');

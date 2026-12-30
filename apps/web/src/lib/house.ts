@@ -113,10 +113,13 @@ import {
   type Notice,
   type NoticeAbout,
   noticeIsAbout,
+  readJoinNotices,
   readRoomNotices,
   saveNotices,
   unreadCount,
+  withoutJoins,
   withoutPerson,
+  writeJoinNotices,
 } from './notices';
 import { eraseKept, eraseKeptAlong, forgetKept, type KeptInk, keepSharers, keepStroke } from './pen-kept';
 import { ChatDrafts } from './pending';
@@ -509,6 +512,8 @@ export class HouseSession {
   );
   /** Rooms left on their default put their messages in the bell too (a choice in the bell's settings). */
   readonly roomNotices = signal(readRoomNotices());
+  /** Whether someone coming into the house goes in the bell (a choice in the bell's settings). */
+  readonly joinNotices = signal(true);
   readonly strokeRev = signal(0);
   strokes: Stroke[] = [];
   /** Draw & guess: the game as this member may see it, its guesses, and the current drawing. */
@@ -691,6 +696,8 @@ export class HouseSession {
   readonly meetUnread = signal(0);
   meetChatOpen = false;
   onEmote?: (sid: number, e: Emote) => void;
+  /** Around New Year: every reaction in the house, mine too, sends up a firework. */
+  onSky?: (sid: number, e: Emote) => void;
   /** My power while my fight mode is on (null while it is off), on this device's clock. */
   readonly fightMe = signal<FightState | null>(null);
   /** A hit landed, on me or on someone I can see. */
@@ -841,6 +848,7 @@ export class HouseSession {
     map?: MapVersion,
   ) {
     this.map.value = mapOf(map);
+    this.joinNotices.value = readJoinNotices(id, uid);
     this.notices.value = loadNotices(id, uid);
     this.noticeId = this.notices.value.reduce((m, n) => Math.max(m, n.id), 0);
     // Drop room-only data before the new room's chat and drawing history arrive.
@@ -1258,6 +1266,13 @@ export class HouseSession {
     return id;
   }
 
+  /** Turning join notices off also takes the ones already listed out of the bell. */
+  setJoinNotices(on: boolean) {
+    writeJoinNotices(this.id, this.uid, on);
+    this.joinNotices.value = on;
+    if (!on) this.setNotices(withoutJoins(this.notices.peek()));
+  }
+
   private setNotices(list: Notice[]) {
     const fresh = Date.now() - NOTICE_MAX_AGE;
     this.notices.value = list.filter((n) => n.at > fresh).slice(0, NOTICE_MAX);
@@ -1536,7 +1551,9 @@ export class HouseSession {
       case 'join':
         this.addEnt(m.peer);
         this.syncRoster();
-        this.notify(`${m.peer.name} เข้าบ้านแล้ว`, 'join', { who: m.peer.name, uid: m.peer.uid });
+        // read from the device, so a choice made in another tab holds here too
+        if (readJoinNotices(this.id, this.uid))
+          this.notify(`${m.peer.name} เข้าบ้านแล้ว`, 'join', { who: m.peer.name, uid: m.peer.uid });
         return;
       case 'leave':
         this.ents.delete(m.sid);
@@ -1856,6 +1873,7 @@ export class HouseSession {
         const e = this.ents.get(m.sid);
         if (e) e.emote = { e: m.e, until: performance.now() + 2600 };
         this.onEmote?.(m.sid, m.e);
+        this.onSky?.(m.sid, m.e);
         return;
       }
       case 'pen': {

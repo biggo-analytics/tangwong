@@ -11,7 +11,7 @@ import { createPortal } from 'preact/compat';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { ApiError, api, errorText } from '../../../lib/api';
 import { Icon } from '../../common';
-import { type Board, fmt, houseId, nameOf, projects, roster, tk } from '../data';
+import { type Board, fmt, houseId, isLocked, labelsOf, nameOf, projects, roster, tk } from '../data';
 import { SwitchRow, say } from '../parts';
 import { close, Named, n, Part, Pick, Seg, Switches, Tool } from './kit';
 import { type Choice, matchPeople, type Plan, readBoard, rulesFor, textOf, toImport } from './read';
@@ -361,7 +361,7 @@ function Preview({ plan, onBack }: { plan: Plan; onBack: () => void }) {
 /** The board on paper: every column with its cards, what a printed page can say. Only printing shows it. */
 function Paper({ b }: { b: Board }) {
   // a board knows the cards of its archived columns too
-  const cards = b.cards.filter((x) => b.cols.some((c) => c.id === x.col));
+  const cards = b.cards.filter((x) => !isLocked(x) && b.cols.some((c) => c.id === x.col));
   return (
     <article class="tkt-print">
       <h1>{b.name}</h1>
@@ -385,7 +385,9 @@ function Paper({ b }: { b: Board }) {
                     {k.title}
                     <small>
                       {[
-                        k.lbs.flatMap((l) => b.labels.find((x) => x.id === l)?.name || []).join(', '),
+                        labelsOf(b, k)
+                          .flatMap((l) => l.name || [])
+                          .join(', '),
                         k.who.map(nameOf).join(', '),
                         k.due && `ครบ ${fmt(k.due)}${k.dueTime ? ` ${k.dueTime}` : ''}`,
                         k.pts !== undefined && `${k.pts} แต้ม`,

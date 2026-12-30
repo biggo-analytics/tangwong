@@ -1,0 +1,510 @@
+/* The New Year countdown (NewYear.tsx): a sign of lamps that hangs over the map, its small button, and the show at
+   midnight. Clicks go through everything here except the buttons, so the map below stays usable. */
+.ny-board {
+  position: absolute;
+  z-index: 2;
+  top: 62px;
+  left: 50%;
+  width: min(380px, calc(100% - 28px));
+  margin-left: calc(min(380px, 100% - 28px) / -2);
+  pointer-events: none;
+  transform-origin: 50% -80px;
+  animation: ny-drop 0.9s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+}
+@keyframes ny-drop {
+  from {
+    transform: translateY(-300px) rotate(-7deg);
+  }
+  60% {
+    transform: rotate(1.6deg);
+  }
+}
+/* the two chains it hangs on */
+.ny-board::before,
+.ny-board::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  bottom: calc(100% - 3px);
+  width: 6px;
+  height: 64px;
+  background: repeating-linear-gradient(#ffd976 0 4px, #c07f22 4px 6px, #7a4524 6px 8px);
+  mask:
+    conic-gradient(black 0 0) center / 2px 100% no-repeat,
+    linear-gradient(black 50%, transparent 0) 0 0 / 6px 8px;
+}
+.ny-board::before {
+  left: 16%;
+}
+.ny-board::after {
+  right: 16%;
+}
+.ny-sign {
+  position: relative;
+  height: 200px;
+  color: #fffbe9;
+  text-align: center;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 2px #3a1c4a,
+    0 0 26px rgba(255, 196, 84, 0.42),
+    0 14px 30px rgba(20, 10, 50, 0.45);
+}
+.ny-sign canvas,
+.ny-sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.ny-sign canvas {
+  border-radius: 4px;
+}
+.ny-sign h2 {
+  position: relative;
+  margin: 0;
+  padding: 17px 42px 0;
+  font: 600 16px / 1.35 var(--f-display);
+  text-shadow:
+    0 2px 0 #2a1444,
+    0 0 12px rgba(255, 208, 92, 0.75);
+}
+.ny-clock {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 9px;
+}
+.ny-unit {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.ny-unit small {
+  font: 600 12px / 1.2 var(--f-body);
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: rgba(16, 11, 44, 0.72);
+}
+.ny-flip {
+  --h: 54px;
+  position: relative;
+  display: block;
+  width: 70px;
+  height: var(--h);
+  font: 700 44px / var(--h) var(--f-pixel);
+  letter-spacing: 1px;
+  perspective: 240px;
+  filter: drop-shadow(0 3px 0 #120a2e);
+}
+[data-parts="3"] .ny-flip {
+  width: 86px;
+  font-size: 50px;
+}
+[data-parts="2"] .ny-flip {
+  width: 112px;
+  font-size: 56px;
+}
+.ny-top,
+.ny-low {
+  position: absolute;
+  inset-inline: 0;
+  height: calc(var(--h) / 2);
+  overflow: hidden;
+  backface-visibility: hidden;
+}
+.ny-top {
+  top: 0;
+  border-radius: 7px 7px 0 0;
+  background: linear-gradient(#4a3b96, #34287a);
+  box-shadow: inset 0 2px 0 #8c7be0;
+}
+.ny-low {
+  bottom: 0;
+  border-radius: 0 0 7px 7px;
+  background: linear-gradient(#241a5c, #2d2170);
+  box-shadow: inset 0 1px 0 #150e3d;
+}
+.ny-top b,
+.ny-low b {
+  display: block;
+  height: var(--h);
+  font-weight: 700;
+  color: #ffeab0;
+  text-shadow: 0 0 14px rgba(255, 190, 80, 0.6);
+}
+.ny-low b {
+  margin-top: calc(var(--h) / -2);
+  color: #ffd977;
+}
+.ny-turn,
+.ny-turn > * {
+  display: block;
+}
+.ny-turn .fall {
+  transform-origin: bottom;
+  animation: ny-fall 0.26s ease-in forwards;
+}
+.ny-turn .rise {
+  transform-origin: top;
+  animation: ny-rise 0.3s 0.24s cubic-bezier(0.3, 1.6, 0.6, 1) backwards;
+}
+@keyframes ny-fall {
+  to {
+    transform: rotateX(-92deg);
+    filter: brightness(0.5);
+  }
+}
+@keyframes ny-rise {
+  from {
+    transform: rotateX(92deg);
+    filter: brightness(1.7);
+  }
+}
+.ny-plain {
+  display: block;
+  border-radius: 7px;
+  background: #34287a;
+  color: #ffeab0;
+}
+.ny-wish {
+  position: relative;
+  margin: 26px 34px 0;
+  font: 600 20px / 1.45 var(--f-display);
+  text-wrap: balance;
+  text-shadow:
+    0 2px 0 #2a1444,
+    0 0 16px rgba(255, 150, 190, 0.8);
+}
+.ny-fold {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: #fff3c9;
+  font: 700 20px / 1 var(--f-body);
+  pointer-events: auto;
+}
+.ny-fold:hover {
+  background: rgba(255, 233, 170, 0.2);
+}
+.ny-acts {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: -16px;
+}
+.ny-acts button,
+.ny-skip {
+  min-height: 34px;
+  padding: 4px 14px;
+  border-radius: 10px;
+  font: 600 13.5px / 1.3 var(--f-body);
+  color: #fff3c9;
+  background: #34287a;
+  box-shadow:
+    inset 0 -3px 0 #1f1656,
+    0 0 0 2px #150e3d,
+    0 4px 10px rgba(16, 8, 40, 0.4);
+  pointer-events: auto;
+}
+.ny-acts button:hover,
+.ny-skip:hover {
+  background: #463797;
+}
+.ny-acts button:active {
+  translate: 0 1px;
+}
+.ny-acts .ny-go {
+  color: #3b1d08;
+  background: linear-gradient(#ffe08a, #f7b733);
+  box-shadow:
+    inset 0 -3px 0 #c97a17,
+    0 0 0 2px #3a1c4a,
+    0 4px 10px rgba(16, 8, 40, 0.4);
+}
+.ny-acts .ny-go:hover {
+  background: linear-gradient(#ffeaa8, #ffc549);
+}
+.ny-acts .ny-go:disabled {
+  opacity: 1;
+  filter: saturate(0.5) brightness(0.86);
+}
+.ny-pill {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  left: 50%;
+  translate: -50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px 0 10px;
+  border-radius: 12px;
+  color: #fff3c9;
+  font: 600 13px / 1 var(--f-body);
+  white-space: nowrap;
+  background:
+    radial-gradient(circle at 14% 30%, #fff 0 1px, transparent 1.5px),
+    radial-gradient(circle at 47% 18%, #ffe3b8 0 1px, transparent 1.5px),
+    radial-gradient(circle at 72% 76%, #fff 0 1px, transparent 1.5px),
+    radial-gradient(circle at 90% 24%, #ffd05c 0 1px, transparent 1.5px), linear-gradient(#171140, #43246b);
+  box-shadow:
+    0 0 0 2px #f2b92e,
+    0 0 0 4px #3a1c4a,
+    0 0 18px rgba(255, 196, 84, 0.45);
+}
+.ny-pill:hover {
+  filter: brightness(1.15);
+}
+.ny-pill b {
+  font: 700 18px / 1 var(--f-pixel);
+  color: #ffdf86;
+}
+/* a tiny firework that opens again and again */
+.ny-spark {
+  width: 22px;
+  height: 22px;
+  background:
+    linear-gradient(#ffd05c 0 0) 50% 0 / 2px 5px,
+    linear-gradient(#ffd05c 0 0) 50% 100% / 2px 5px,
+    linear-gradient(#ff7fae 0 0) 0 50% / 5px 2px,
+    linear-gradient(#ff7fae 0 0) 100% 50% / 5px 2px,
+    linear-gradient(#6fd6ff 0 0) 15% 15% / 3px 3px,
+    linear-gradient(#6fd6ff 0 0) 85% 15% / 3px 3px,
+    linear-gradient(#7df0b4 0 0) 15% 85% / 3px 3px,
+    linear-gradient(#7df0b4 0 0) 85% 85% / 3px 3px,
+    linear-gradient(#fff 0 0) 50% 50% / 4px 4px;
+  background-repeat: no-repeat;
+  animation: ny-spark 1.6s steps(5) infinite;
+}
+@keyframes ny-spark {
+  0% {
+    scale: 0.2;
+  }
+  55% {
+    scale: 1;
+    opacity: 1;
+  }
+  100% {
+    scale: 1.15;
+    opacity: 0;
+  }
+}
+/* the big ornament of the house festival hangs in the same place */
+.world:has(> .ny-board, > .ny-pill) .fest-charm {
+  display: none;
+}
+
+.ny-moment {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  overflow: hidden;
+  pointer-events: none;
+  color: #fffbe9;
+  text-align: center;
+}
+/* the night comes down over the house: dark above, the people below stay visible */
+.ny-moment::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(rgba(8, 6, 32, 0.94), rgba(14, 9, 48, 0.8) 45%, rgba(20, 12, 58, 0.42));
+  transition: opacity 1.4s;
+}
+.ny-moment[data-phase="minute"]::before {
+  opacity: 0.55;
+}
+.ny-moment[data-phase="ten"]::before {
+  opacity: 0.94;
+}
+.ny-moment[data-phase="show"]::before {
+  opacity: 1;
+}
+.ny-moment[data-quiet]::before {
+  opacity: 0.3;
+}
+.ny-soon {
+  position: absolute;
+  inset-inline: 0;
+  top: 66%;
+  margin: 0;
+  font: 600 clamp(20px, 3cqw, 30px) / 1.4 var(--f-display);
+  text-shadow:
+    0 2px 0 #2a1444,
+    0 0 18px rgba(160, 130, 255, 0.9);
+  animation: ny-breathe 1s ease-in-out infinite alternate;
+}
+@keyframes ny-breathe {
+  to {
+    transform: scale(1.05);
+  }
+}
+.ny-hello {
+  position: absolute;
+  inset-inline: 12px;
+  top: 47%;
+  animation: ny-leave 0.4s backwards reverse;
+}
+.ny-hello p {
+  margin: 0;
+  font: 700 clamp(44px, 10cqw, 104px) / 1.35 var(--f-display);
+  white-space: nowrap;
+}
+.ny-hello p span {
+  display: inline-block;
+  white-space: pre;
+  color: transparent;
+  background: linear-gradient(#fffdf0 25%, #ffe07a 52%, #ff9f43 82%);
+  background-clip: text;
+  filter: drop-shadow(0 3px 0 #5a2150) drop-shadow(0 0 16px rgba(255, 180, 70, 0.75));
+  animation:
+    ny-pop 0.7s calc(0.35s + var(--i) * 0.16s) cubic-bezier(0.25, 1.7, 0.45, 1) backwards,
+    ny-bob 1.8s calc(1.4s + var(--i) * 0.16s) ease-in-out infinite alternate;
+}
+@keyframes ny-pop {
+  from {
+    transform: translateY(60px) scale(0.1) rotate(-14deg);
+    opacity: 0;
+  }
+}
+@keyframes ny-bob {
+  to {
+    transform: translateY(-7px);
+  }
+}
+.ny-hello small {
+  display: block;
+  font: 600 clamp(16px, 2.4cqw, 24px) / 1.5 var(--f-display);
+  text-shadow:
+    0 2px 0 #2a1444,
+    0 0 14px rgba(255, 127, 174, 0.9);
+  animation: ny-rise-in 0.8s 1.3s backwards;
+}
+@keyframes ny-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+.ny-skip {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
+/* a narrower map: the two rows at the top need its whole width, so the chains get short and the button moves down */
+@container stage (max-width: 860px) {
+  .ny-board::before,
+  .ny-board::after {
+    height: 8px;
+  }
+  .ny-pill {
+    top: 64px;
+  }
+}
+@container stage (max-width: 499px) {
+  .ny-board {
+    top: 160px;
+  }
+  .ny-sign {
+    height: 186px;
+  }
+  .ny-flip {
+    --h: 48px;
+    width: 62px;
+    font-size: 38px;
+  }
+  .ny-clock {
+    gap: 7px;
+  }
+  /* beside the activities button */
+  .ny-pill {
+    top: 112px;
+    left: auto;
+    right: 14px;
+    translate: none;
+  }
+  .ny-hello {
+    top: 42%;
+  }
+}
+/* The vote card comes first: the board moves to the free side, and on a map too narrow for both it waits until the
+   card is folded. */
+@container stage (max-width: 989px) {
+  .world:has(> .pmap.r:not(.mini)) > .ny-board {
+    left: calc(50% - 152px);
+  }
+  .world:has(> .pmap.l:not(.mini)) > .ny-board {
+    left: calc(50% + 152px);
+  }
+  /* there the long chains would run over the top row */
+  .world:has(> .pmap:not(.mini)) > .ny-board::before,
+  .world:has(> .pmap:not(.mini)) > .ny-board::after {
+    height: 8px;
+  }
+}
+@container stage (max-width: 860px) {
+  .world:has(> .pmap:not(.mini)) > .ny-board {
+    display: none;
+  }
+}
+@container stage (min-width: 500px) and (max-width: 860px) {
+  .world:has(> .pmap:not(.mini)) > .ny-pill {
+    display: none;
+  }
+  .world:has(> .pmap.mini) > .ny-pill {
+    top: 156px;
+  }
+}
+@container stage (max-width: 499px) {
+  .world:has(> .pmap.mini) > .ny-board {
+    top: 208px;
+  }
+}
+/* the simple view fills its whole space with controls, so it moves down for a band of night with the time on it */
+.ny-pill.band {
+  top: 0;
+  right: 0;
+  left: 0;
+  translate: none;
+  justify-content: center;
+  border-radius: 0;
+  background:
+    radial-gradient(circle at 20% 34%, #fff 0 1px, transparent 1.5px) 0 0 / 97px 40px,
+    radial-gradient(circle at 70% 70%, #ffd05c 0 1px, transparent 1.5px) 0 0 / 139px 40px,
+    linear-gradient(90deg, #171140, #43246b 50%, #171140);
+  box-shadow: inset 0 -2px #f2b92e;
+}
+.world:has(> .ny-board, > .ny-pill) > .simple-view {
+  border-top: 40px solid #171140;
+}
+/* a low screen needs every line for the rooms */
+@media (max-height: 480px) {
+  .ny-pill.band {
+    display: none;
+  }
+  .world:has(> .ny-pill) > .simple-view {
+    border-top: 0;
+  }
+}
+.ny-board.still,
+.still .ny-spark {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ny-board,
+  .ny-spark {
+    animation: none;
+  }
+}

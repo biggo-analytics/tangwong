@@ -39,6 +39,8 @@ export const TK_MAX_RULES = 40;
 export const TK_MAX_ACTS = 8;
 /** Per card. */
 export const TK_MAX_LINKS = 20;
+/** Every change to a card goes to each place that shows it, so there is an end to them. */
+export const TK_MAX_MIRRORS = 20;
 export const TK_URL_MAX = 2000;
 /** A board's or project's own description, and a sprint's goal. */
 export const TK_ABOUT_MAX = 2000;
@@ -202,6 +204,9 @@ const searchKeys = {
   label: v.optional(v.pipe(v.array(id), v.maxLength(20))),
   board: v.optional(v.pipe(v.array(id), v.maxLength(20))),
   list: v.optional(v.pipe(v.array(id), v.maxLength(20))),
+  /** Columns and labels by a part of their name, on every board: a page knows the ids only of the boards it has open. */
+  listName: v.optional(v.pipe(v.array(text(TK_NAME_MAX)), v.maxLength(5))),
+  labelName: v.optional(v.pipe(v.array(text(TK_NAME_MAX)), v.maxLength(5))),
   has: v.optional(
     v.pipe(v.array(v.picklist(['due', 'desc', 'att', 'check', 'who', 'label', 'comment', 'cover'])), v.maxLength(8)),
   ),
@@ -469,6 +474,11 @@ export const TaskClientSchema = v.variant('t', [
       }),
     ),
   }),
+  /**
+   * Show the card in one more place (ADR 0052): a list of its own board or of another one. `move`, `archive`, `restore`
+   * and `del` with the id of that mirror are about the place alone; anything else is done to the card it shows.
+   */
+  v.object({ v: V, t: v.literal('tk.card.mirror'), id, list: id, after }),
   /** Rename an attachment (its extension stays). */
   v.object({ v: V, t: v.literal('tk.file.rename'), id: v.pipe(v.string(), v.regex(TK_ATT_ID)), name: fileName }),
   v.object({ v: V, t: v.literal('tk.card.archive'), id }),
@@ -664,6 +674,23 @@ export interface TkField {
   front: boolean;
   pos: string;
 }
+/**
+ * What makes a card a mirror (ADR 0052): its id and its place are its own, the rest of its face is the card it shows.
+ * Empty for somebody who may not see the board of that card; the rest of the face is empty then too.
+ */
+export interface TkMirror {
+  card?: number;
+  board?: number;
+  /** The list it is in there, and the names of that board and of that list. */
+  list?: number;
+  on?: string;
+  in?: string;
+  /** Its labels and the fields it shows, which are the other board's (left out on the board that has them). */
+  labels?: TkLabel[];
+  fields?: TkField[];
+  /** The card is in the archive of its board. */
+  arch?: boolean;
+}
 /** A card as drawn on a board (its face): everything but the long parts. */
 export interface TkCard {
   id: number;
@@ -701,6 +728,7 @@ export interface TkCard {
   /** How many people voted for it, and how many links it has. */
   votes?: number;
   links?: number;
+  mirror?: TkMirror;
 }
 export interface TkItem {
   id: number;
@@ -825,7 +853,8 @@ export type TaskServerMsg =
       watching: boolean;
     }
   | { v: 1; t: 'tk.archived'; board: number; lists: TkList[]; cards: TkCard[] }
-  | { v: 1; t: 'tk.found'; q: string; hits: TkCard[] }
+  /** `lists` and `labels`: the columns the hits are in and the labels on them, for the boards that are not open. */
+  | { v: 1; t: 'tk.found'; q: string; hits: TkCard[]; lists?: TkList[]; labels?: TkLabel[] }
   | {
       v: 1;
       t: 'tk.myitems';

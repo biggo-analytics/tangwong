@@ -186,6 +186,7 @@ const IS_ALIAS: Record<string, string> = {
 /**
  * What the server can do for a query: the words become `q`, and each operator that has a server twin goes into the
  * filter (`-op` into `not`). A key given twice, or a name that matches nothing the client knows, stays in `rest`.
+ * Columns and labels go by name, for the client knows them only of the boards it has open.
  */
 export function toServer(
   p: Query,
@@ -196,7 +197,7 @@ export function toServer(
   const rest: Op[] = [];
   const now = world.now ?? Date.now();
   const used = new Set<string>();
-  const push = <K extends 'who' | 'label' | 'board' | 'list' | 'has' | 'is'>(
+  const push = <K extends 'who' | 'labelName' | 'board' | 'listName' | 'has' | 'is'>(
     neg: boolean,
     key: K,
     vals: NonNullable<Keys[K]>,
@@ -204,12 +205,6 @@ export function toServer(
     const t = (neg ? not : f) as Record<string, unknown[]>;
     t[key] = [...(t[key] ?? []), ...vals];
   };
-  const ids = (pick: (b: Board) => { id: string; name: string }[], v: string) =>
-    world.boards.flatMap((b) =>
-      pick(b)
-        .filter((x) => has(x.name, v))
-        .map((x) => Number(x.id)),
-    );
   for (const op of p.ops) {
     const v = op.val;
     const w = v.toLowerCase();
@@ -225,17 +220,14 @@ export function toServer(
       if (u.length && once('who')) push(op.neg, 'who', u);
       else done = false;
     } else if (op.key === 'who' && ME_WORDS.has(w) && once('who')) push(op.neg, 'who', [world.me]);
-    else if (op.key === 'label') {
-      const i = ids((b) => b.labels, v);
-      if (i.length && once('label')) push(op.neg, 'label', i);
+    else if (op.key === 'label' || op.key === 'list') {
+      const key = op.key === 'list' ? 'listName' : 'labelName';
+      // the server takes 5 names of 100 letters
+      if (v.length <= 100 && (not[key]?.length ?? 0) < 5 && once(op.key)) push(op.neg, key, [v]);
       else done = false;
     } else if (op.key === 'board') {
       const i = world.boards.filter((b) => has(b.name, v)).map((b) => Number(b.id));
       if (i.length && once('board')) push(op.neg, 'board', i);
-      else done = false;
-    } else if (op.key === 'list') {
-      const i = ids((b) => b.cols, v);
-      if (i.length && once('list')) push(op.neg, 'list', i);
       else done = false;
     } else if (op.key === 'has' && (HAS.has(w) || HAS_ALIAS[v]) && once(`has${HAS_ALIAS[v] ?? w}`)) {
       push(op.neg, 'has', [(HAS_ALIAS[v] ?? w) as 'due']);

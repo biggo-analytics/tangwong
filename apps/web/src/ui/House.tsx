@@ -5,6 +5,7 @@ import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwo
 import {
   carOfZone,
   EMOTES,
+  houseDayStart,
   houseTheme,
   isMeetRoomZone,
   isRoomZone,
@@ -46,6 +47,7 @@ import { CAN_SHARE_SCREEN, LocalMedia } from '../lib/media';
 import { MediaPrivacy } from '../lib/media-privacy';
 import { bindSfx } from '../lib/mixer';
 import { MusicPlayer } from '../lib/music';
+import { newYearNow } from '../lib/new-year';
 import { pollWhileVisible } from '../lib/poll';
 import { pollCardHidden } from '../lib/poll-map';
 import { loadReportNews } from '../lib/report-news';
@@ -81,7 +83,7 @@ import { GameInviteLayer } from './GameInvite';
 import { GamesModal } from './Games';
 import { BreakModal, HelpModal } from './HouseHelp';
 import { HouseTitle, ManageMenu } from './HouseTools';
-import { JournalModal } from './Journal';
+import { JournalModal, useHouseDay } from './Journal';
 import { LeagueModal } from './League';
 import { LeaveConfirm } from './LeaveConfirm';
 import { LifeScene } from './LifeScene';
@@ -129,6 +131,8 @@ const MeetPlanNotice = lazyOf(() => import('./MeetPlan').then((m) => m.MeetPlanN
 const MeetPlanDialog = lazyOf(() => import('./MeetPlanDialog').then((m) => m.MeetPlanDialog), null);
 const LeaveForms = lazyOf(() => import('./LeaveForms').then((m) => m.LeaveForms));
 const FestivalPanel = lazyOf(() => import('./FestivalPanel').then((m) => m.FestivalPanel));
+// the countdown over the map: fetched only from 29 December to 2 January
+const NewYear = lazyOf(() => import('./NewYear').then((m) => m.NewYear), null);
 const Activities = lazyOf(() => import('./Activities').then((m) => m.Activities));
 const GameGallery = lazyScreen(
   'วงเกม',
@@ -2041,6 +2045,8 @@ function HouseShell({ view }: { view: HouseView }) {
     };
   }, [liveSession]);
   const quiet = inMeeting || focus.value || callBig || inCall.value || status.value === 'meeting';
+  const mapBusy = tableOpen || decorOpen || buildOpen || world?.deskEdit.value != null;
+  const coming = newYearNow(houseDayStart(useHouseDay(house, true)));
   useEffect(() => {
     const over =
       (tableOpen || callBig || meetingOpen) && !!document.querySelector('.tview, .screen-loading, .world > .call');
@@ -2908,14 +2914,18 @@ function HouseShell({ view }: { view: HouseView }) {
           room={meetZ}
           privateCall={!!(pair.value || myGrpId || inCall.value)}
         />
-        <LifeScene
-          quiet={quiet}
-          covered={tableOpen || decorOpen || buildOpen || world?.deskEdit.value != null}
-          house={house}
-          world={world}
-          music={music}
-          openTab={openActivity}
-        />
+        <LifeScene quiet={quiet} covered={mapBusy} house={house} world={world} music={music} openTab={openActivity} />
+        {coming && (
+          <NewYear
+            house={house}
+            world={world}
+            coming={coming}
+            quiet={quiet}
+            focus={focus.value}
+            covered={mapBusy}
+            simple={simple}
+          />
+        )}
         <SocialNotices house={house} openTab={openActivity} enterTable={enterTable} />
         {house.meetPlanned.value && <MeetPlanNotice house={house} />}
         {awayOpen.value && awayCard.value?.house === house.id && (

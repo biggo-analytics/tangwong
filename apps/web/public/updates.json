@@ -1,10 +1,137 @@
 [
   {
+    "id": "summary-questions-no-news",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "สรุปประชุมไม่เอาคำถามมาปนกับความคืบหน้าแล้ว",
+      "บรรทัดที่เป็นแค่การถามกันในห้อง เช่น “ถามความคืบหน้าตู้แช่” ไม่ขึ้นใต้ความคืบหน้าอีก เหลือแต่คำตอบใต้ชื่อคนที่ตอบ และคำตอบสั้น ๆ มีชื่อเรื่องกำกับบ่อยขึ้น"
+    ],
+    "en": [
+      "Questions no longer pass for progress in a meeting summary",
+      "A line that only repeats a question somebody asked in the room is left out. The answer stays under the name of whoever gave it, and short answers name their subject more often."
+    ]
+  },
+  {
+    "id": "new-year-countdown",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "นับถอยหลังปีใหม่ 2570 ด้วยกันทั้งบ้าน",
+      "มีกระดานนับถอยหลังบนแผนที่ตั้งแต่ตอนนี้ กด “จุดพลุ” แล้วทุกคนในบ้านเห็นพร้อมกัน พอถึงเที่ยงคืนนับ 10 ถึง 1 เต็มจอแล้วพลุขึ้นเอง ลองก่อนได้ที่ “ดูตัวอย่างเที่ยงคืน” ถ้าเกะกะกด – เพื่อย่อเป็นปุ่มเล็ก"
+    ],
+    "en": [
+      "Count down to 2027 with everyone in your house",
+      "A countdown now hangs over the map. Light a firework and everyone in the house sees it. At midnight in Thailand the last ten seconds fill the screen and the fireworks start by themselves. Try it first with the midnight preview, or press – to fold the board away."
+    ]
+  },
+  {
     "id": "sharper-screen-share",
     "day": null,
     "kind": "fixed",
     "th": ["แชร์จอคมชัดขึ้น", "แชร์จอคมชัดขึ้น ตัวหนังสือและภาพพิกเซลไม่เบลอ"],
     "en": ["Sharper screen sharing", "Shared screens look clearer: text and pixel art are much less blurry."]
+  },
+  {
+    "id": "new-year-board-readable",
+    "day": null,
+    "kind": "fixed",
+    "th": ["กระดานนับถอยหลังอ่านออกแม้พลุแตกทับ", "เงามืดรอบพลุไม่บังตัวเลขกับปุ่มบนกระดาน และไม่บังปุ่มเล็กแล้ว"],
+    "en": [
+      "The countdown stays readable under a firework",
+      "The dark sky around a firework no longer covers the numbers and buttons of the board, nor the small button."
+    ]
+  },
+  {
+    "id": "monitor-report-link",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ศูนย์ติดตามระบบกดไปอ่านเรื่องแจ้งเข้ามาได้เลย",
+      "ผู้ดูแลระบบกดจากการ์ดเรื่องแจ้งเข้ามารอตรวจ ไปยังส่วนรายงานจากผู้ใช้เพื่ออ่านและปิดเรื่องได้ทันที"
+    ],
+    "en": [
+      "The monitor page now takes you straight to user reports",
+      "Admins can jump from the waiting reports card to the user reports section to read and close them."
+    ]
+  },
+  {
+    "id": "mute-join-notices",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ปิดแจ้งเตือนคนเข้าบ้านได้",
+      "ถ้าไม่อยากรู้ว่าใครเข้ามา ปิด “แจ้งเมื่อมีคนเข้าบ้าน” ได้ในตั้งค่าแจ้งเตือน รายการเดิมในกระดิ่งจะหายไปด้วย"
+    ],
+    "en": [
+      "You can turn off notices about people coming in",
+      "If you do not need to know who came in, switch it off in the bell settings. The ones already in the bell go too."
+    ]
+  },
+  {
+    "id": "meeting-summary-layout",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "สรุปประชุมใน Slack อ่านง่ายขึ้น",
+      "แยกเป็นคน ๆ แล้วจัดกลุ่มว่าอะไรทำแล้ว ค้างอยู่ หรือจะทำต่อ ชื่องานเป็นตัวหนา ด้านบนบอกว่าใครมีงานค้างหรือขอความช่วยเหลือ ก่อนส่งจะเห็นหน้าตาจริง และคัดลอกไปวางที่อื่นก็ยังเป็นระเบียบ"
+    ],
+    "en": [
+      "Meeting summaries are easier to read in Slack",
+      "Each person has their own part, grouped into what is done, open or next, with the task in bold. The top names who has something open or asks for help. You see the message as it will look before you send it, and a copy keeps its layout."
+    ]
+  },
+  {
+    "id": "meeting-summary-facts",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "สรุปประชุมด้วย AI เก็บเรื่องสำคัญได้ครบขึ้นมาก",
+      "เดิมตัวตรวจตัดข้อที่ถูกทิ้งเกินครึ่ง เช่น ข้อที่มีตัวเลข คำอังกฤษ หรือคำตอบสั้น ๆ ในประชุมทดสอบที่แต่งขึ้น 4 ประชุม เก็บได้ 73 จาก 90 เรื่อง จากเดิม 32 และตอนตรวจคำพูดต้นฉบับจะเห็นคำถามก่อนหน้าด้วย"
+    ],
+    "en": [
+      "AI meeting summaries keep far more of what was said",
+      "Our checks used to throw away more than half of the right points, such as those with numbers, English words or short answers. In four made-up test meetings they now keep 73 of 90 facts instead of 32. The words behind a point also show the question before it."
+    ]
+  },
+  {
+    "id": "listening-is-not-quiet",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "นั่งฟังเงียบ ๆ ไม่โดนทักว่าเสียงเบาแล้ว",
+      "ในห้องประชุม แถบถอดเสียงเคยขึ้นว่า “เสียงเบา ลองเข้าใกล้ไมค์” ทุกครั้งที่คุณเงียบเกิน 3 วินาที ตอนนี้จะขึ้นเฉพาะตอนที่คุณพูดเบาจนระบบถอดไม่ได้"
+    ],
+    "en": [
+      "Listening quietly no longer counts as a quiet voice",
+      "In a meeting, the transcription badge said “เสียงเบา ลองเข้าใกล้ไมค์” (too quiet, come closer) whenever you were silent for 3 seconds. Now it appears only while you speak too softly to be transcribed."
+    ]
+  },
+  {
+    "id": "mirror-cards",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "การ์ดเงา: การ์ดใบเดียว เห็นได้หลายบอร์ด",
+      "งานที่เกี่ยวกับหลายทีมไม่ต้องทำสำเนาแล้ว เปิดเมนูของการ์ดแล้วเลือก “ทำการ์ดเงาในอีกที่” หรือวางลิงก์ของการ์ดเป็นชื่อการ์ดใหม่ แก้หรือติ๊กเสร็จจากบอร์ดไหนก็เปลี่ยนพร้อมกันทุกที่ คนที่ไม่มีสิทธิ์ดูบอร์ดต้นทางเห็นแค่รูปล็อก"
+    ],
+    "en": [
+      "Mirror cards: one card on several boards",
+      "Work that matters to more than one team no longer needs a copy. Choose “ทำการ์ดเงาในอีกที่” in a card's menu, or paste a card's link as the name of a new card. A change or a tick on any board shows on all of them. People who may not see the card's own board see only a lock."
+    ]
+  },
+  {
+    "id": "search-every-board",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ค้นด้วยชื่อคอลัมน์และป้ายได้ทุกบอร์ด",
+      "พิมพ์ list:กำลังทำ หรือ #ด่วน ในช่องค้นหาแล้วเจอการ์ดจากทุกบอร์ดที่คุณอยู่ เดิมเจอเฉพาะบอร์ดที่เพิ่งเปิด ผลค้นหาบอกชื่อคอลัมน์และป้ายของการ์ดด้วย"
+    ],
+    "en": [
+      "Search by column and label on every board",
+      "Type list: with a column's name or # with a label in the search box and it finds cards on all your boards. It used to find only those on boards you had just opened. The results name the column and the labels of each card too."
+    ]
   },
   {
     "id": "boards-new-look",

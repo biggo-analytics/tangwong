@@ -6,11 +6,11 @@ import { TaskStore } from '../../lib/tasks';
 import { Icon, Modal } from '../common';
 import '../../styles/tasks.css';
 import { BoardHead, BoardView, Tools } from './Board';
-import { type Board, bind, findBoard, findCard, NO_FILTER, tk, useRev, withDetail } from './data';
+import { type Board, bind, findBoard, findCard, NO_FILTER, tk, useRev, whyShut, withDetail } from './data';
 import { sent } from './drag';
 import { Home } from './Home';
 import { KeysHelp, useKeys } from './Keys';
-import { say, ui } from './parts';
+import { say, ui, useAside } from './parts';
 import { Results, SearchBox } from './Search';
 
 /* What opens over a board loads on its own: the card, the rarely used windows and the sprint's. */
@@ -108,11 +108,25 @@ function Body({ open, onClose }: { open: boolean; onClose: () => void }) {
       t.closeBoard(Number(bid));
     };
   }, [t, bid]);
+  // what is open may be a mirror: its window shows the card itself, from a board that is opened behind this one
+  const face = findCard(b, cid);
+  const m = face?.mirror;
+  const home = m?.card && m.board !== bid ? findBoard(m.board) : undefined;
+  useAside(home?.id);
+  const real = m?.card ? findCard(home ?? b, m.card) : m ? undefined : face;
+  const id = m ? m.card : cid;
   useEffect(() => {
-    if (!cid) return;
-    t.openCard(Number(cid));
+    if (!id) return;
+    t.openCard(Number(id));
     return () => t.closeCard();
-  }, [t, cid]);
+  }, [t, id]);
+  const coming = !!home && !home.loaded;
+  const shut = face?.mirror && !real && !coming ? whyShut(face) || 'เปิดการ์ดต้นทางไม่ได้ในตอนนี้' : '';
+  useEffect(() => {
+    if (!shut) return;
+    ui.open.value = null;
+    say(shut);
+  }, [shut]);
   // a board I just made or copied
   useEffect(
     () =>
@@ -158,8 +172,7 @@ function Body({ open, onClose }: { open: boolean; onClose: () => void }) {
       }),
     [t],
   );
-  const k0 = findCard(b, cid);
-  const k = k0 && withDetail(k0, t.detail.value);
+  const k = real && withDetail(real, t.detail.value);
   return (
     <Modal
       panel
@@ -186,7 +199,12 @@ function Body({ open, onClose }: { open: boolean; onClose: () => void }) {
         ) : (
           <Home narrow={narrow} />
         )}
-        {b && k && <TaskCard b={b} k={k} />}
+        {b && k && <TaskCard b={home ?? b} k={k} via={m && face} />}
+        {coming && (
+          <p class="tk-opening" role="status">
+            กำลังเปิดการ์ดจากบอร์ด “{home.name}”
+          </p>
+        )}
         <Dialogs b={b} />
         <Toast />
       </div>

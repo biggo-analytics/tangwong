@@ -93,8 +93,8 @@ describe('task search plan for the server', () => {
     expect(plan.q).toBe('สี');
     expect(plan.f).toEqual({
       who: ['u2'],
-      label: [5],
-      list: [10],
+      labelName: ['หน้าจอ'],
+      listName: ['รอ'],
       has: ['desc'],
       from: '2027-01-05',
       to: '2027-01-12',
@@ -105,9 +105,22 @@ describe('task search plan for the server', () => {
     expect(plan.dir).toBe(-1);
     expect(plan.rest.map((o) => o.val)).toEqual(['ไม่มีใคร']);
   });
-  it('keeps a name that matches nothing, and a second positive key, on the client', () => {
-    const plan = toServer(parseQuery('#ไม่มี @แพรว @แพรว is:mine'), world);
-    expect(plan.rest.map((o) => `${o.key}:${o.val}`)).toEqual(['label:ไม่มี', 'who:แพรว', 'is:mine']);
+  it('keeps a person or board that nobody knows, and a second positive key, on the client', () => {
+    const plan = toServer(parseQuery('board:ไม่มี @แพรว @แพรว is:mine'), world);
+    expect(plan.rest.map((o) => `${o.key}:${o.val}`)).toEqual(['board:ไม่มี', 'who:แพรว', 'is:mine']);
     expect(plan.f).toEqual({ who: ['u2'] });
+  });
+  it('asks for columns and labels by name, also those of boards that are not open here', () => {
+    const plan = toServer(parseQuery('list:กำลังทำ #ด่วน #บั๊ก -list:เสร็จ -#รอ'), { ...world, boards: [] });
+    expect(plan.f).toEqual({
+      listName: ['กำลังทำ'],
+      labelName: ['ด่วน'],
+      not: { listName: ['เสร็จ'], labelName: ['รอ'] },
+    });
+    // both labels have to be on the card: the server looks for the first, the page for the second
+    expect(plan.rest.map((o) => o.val)).toEqual(['บั๊ก']);
+    const many = toServer(parseQuery(`${'-#ก '.repeat(6)}list:${'ย'.repeat(101)}`), world);
+    expect(many.f).toEqual({ not: { labelName: ['ก', 'ก', 'ก', 'ก', 'ก'] } });
+    expect(many.rest).toHaveLength(2);
   });
 });

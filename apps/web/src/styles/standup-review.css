@@ -18,7 +18,7 @@
   font-weight: 600;
 }
 .su-review textarea,
-.su-review pre {
+.su-view {
   margin: 0;
   width: 100%;
   min-width: 0;
@@ -35,6 +35,41 @@
 .su-review textarea {
   resize: vertical;
   min-height: 120px;
+}
+/* The confirmed message, laid out as the channel shows it. */
+.su-view {
+  white-space: normal;
+  max-height: 60dvh;
+}
+.su-view > small {
+  display: block;
+}
+.su-view-title {
+  font-size: 18px;
+}
+.su-view section {
+  margin-top: 10px;
+}
+.su-view section:has(> .head) {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.su-view p,
+.su-view ul {
+  margin: 0;
+}
+.su-view .head {
+  font-weight: 700;
+}
+.su-view .mark {
+  display: flex;
+  gap: 6px;
+}
+.su-view ul {
+  padding-inline-start: 24px;
+}
+.su-view ul ul {
+  color: var(--ink-2);
 }
 .su-review small {
   color: var(--ink-2);
