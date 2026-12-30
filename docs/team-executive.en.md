@@ -6,9 +6,9 @@ Use the overview to find projects that need support, check how long work has bee
 
 ## Enable and use the overview
 
-1. As house owner or room admin, open **กิจกรรมในบ้าน → พื้นที่ทีม**, select a meeting room and open **ตั้งค่าห้อง**.
+1. As house owner or room admin, open **กิจกรรม → ออฟฟิศ → พื้นที่ทีม** (activities, office, team space), select a meeting room and open **ตั้งค่าห้อง** (room settings).
 2. Under **วางแผนและวิเคราะห์**, select **ภาพรวมผู้บริหาร**. The form also selects **งานของฉัน**. Click **บันทึกการตั้งค่า**. Repeat in each project to include.
-3. Choose **ภาพรวมผู้บริหาร** from the sidebar or the mobile **เลือกเครื่องมือทีม** menu. Check the project count before reading totals. Use **อัปเดตภาพรวม** for fresh counts and timings.
+3. Choose **ภาพรวมผู้บริหาร** from the sidebar. On a phone, use the menu below the project name. Check the project count before reading totals. Use **อัปเดตภาพรวม** for fresh counts and timings.
 4. Choose **แสดงโครงการ → ติดปัญหา** to find blocked projects. Select **ดูโครงการ** to switch rooms and **งานของฉัน → ทั้งทีม** to investigate and agree on next steps. The filter affects only the project list below the totals.
 5. When the team resolves a blocker, the task owner or admin uses **รายงานผล** to change the status, for example to **รอตรวจ** or **เสร็จแล้ว**. This ends the current blocked interval.
 
@@ -31,4 +31,4 @@ When a status changes, [the Worker](../apps/worker/src/team-project.ts) passes s
 - Counts use current status and the latest completion. Reopening removes a task from its previous delivery period until it closes again. Editing a result while the task remains closed keeps the original completion date. Deleting a task removes it from the totals. Older records use the latest report time if completion time is absent. Only recorded blocked intervals contribute to durations.
 - House owners see all active meeting rooms with both features enabled. Delegated admins see only rooms they administer. Regular members can use **ภาพรวมทีม** where enabled. That dashboard alone never enrolls a room in the executive overview.
 - The server checks each room separately and returns project names, room identifiers, the reporting date and aggregates. Task descriptions, assignees, linked sources and blocker details stay in their respective project views. Review roles carefully, especially for single-person projects where totals may identify individual activity.
-- If a project is missing, check its meeting status, both feature flags, admin access and the **ทั้งหมด** filter. Turning off **ภาพรวมผู้บริหาร** removes the room from the overview and keeps its tasks intact.
+- If a project is missing, check its meeting status, both feature flags, admin access and the **ทั้งหมด** filter. In a house with a [plan](subscriptions.en.md), also check that the plan covers the tool and the room. Turning off **ภาพรวมผู้บริหาร** removes the room from the overview and keeps its tasks intact.

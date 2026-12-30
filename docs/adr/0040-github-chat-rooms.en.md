@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0040-github-chat-rooms.md)
 
-Proposed · 2026-12-25
+- Status: Accepted · 2026-12-25
 
 ## Context
 

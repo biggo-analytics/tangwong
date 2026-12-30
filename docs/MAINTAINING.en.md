@@ -55,6 +55,10 @@ in the web UI, so that the change has a history in git.
 | Repository page          | Description, website and topics · Discussions on · Wiki off (documentation lives in `docs/`).                                                                                                                                                                                                                                                                                      |
 | Releases                 | Immutable: once published, the tag and attached files cannot change.                                                                                                                                                                                                                                                                                                               |
 
+The script does not create the environments `staging`, for an [optional staging Worker](delivery.md) (Thai), and
+`mac-distribution`, for [releasing the Mac app](../apps/apple/README.md) (Thai). Create them by hand when you need them,
+and limit both to `main`.
+
 Rerunning setup keeps the account exception only on the original repository. If the name matches but the repository
 ID differs, setup stops before writing. Run `bash scripts/github-setup.test.sh` offline with `jq` to test this.
 To inspect the live ruleset without changing it, sign in as `chaiyaphum` and check for `pull_requests_only` and
@@ -72,13 +76,16 @@ image files.
 
 ### 2. CI secrets
 
-| Secret                  | Stored as                                | Used for                                                                    | If it is missing                                                                  |
-| ----------------------- | ---------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`  | repository Actions secret                | deploying production, creating and deleting previews                        | CI still runs every check but skips deploy and preview, with a warning in the run |
-| `CLOUDFLARE_ACCOUNT_ID` | repository Actions secret                | telling wrangler which Cloudflare account to use                            | as above                                                                          |
-| `ART_DEPLOY_KEY`        | Actions secret **and** Dependabot secret | read-only deploy key of `biggo-analytics/tangwong-art`, to fetch the images | jobs requiring real images fail (see "Art pipeline")                              |
+| Secret                      | Stored as                                | Used for                                                                    | If it is missing                                                                  |
+| --------------------------- | ---------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`      | repository Actions secret                | deploying production, creating and deleting previews                        | CI still runs every check but skips deploy and preview, with a warning in the run |
+| `CLOUDFLARE_ACCOUNT_ID`     | repository Actions secret                | telling wrangler which Cloudflare account to use                            | as above                                                                          |
+| `ART_DEPLOY_KEY`            | Actions secret **and** Dependabot secret | read-only deploy key of `biggo-analytics/tangwong-art`, to fetch the images | jobs requiring real images fail (see "Art pipeline")                              |
+| `TANGWONG_CI_SLACK_WEBHOOK` | repository Actions secret                | messages about deploys and failures in Slack (see "Slack CI alerts")        | no messages, and a warning in the alert run                                       |
 
-At the end, `scripts/github-setup.sh` reports whether each secret is set (names only, never values).
+At the end, `scripts/github-setup.sh` reports whether each of the first three is set (names only, never values). The
+secrets of staging and of the Mac release live in their own environments. Every name is in the
+[configuration reference](configuration.en.md#github-actions).
 
 **Cloudflare token**
 
@@ -118,7 +125,18 @@ rm art_deploy_key art_deploy_key.pub
 1. Create a dedicated Slack Incoming Webhook for **#tangwong-ci-cd**. In the GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret**. Save its URL as `TANGWONG_CI_SLACK_WEBHOOK`. Keep it separate from standup credentials. Never paste the URL into code, commands, logs or chat. If exposed, revoke it and replace the secret.
 2. Once the workflow is on `main`, open **Actions → Slack CI alerts → Run workflow**, select `main` and run it. Confirm the marked test message in **#tangwong-ci-cd**. This sends a message only. **CI → Run workflow** on `main` can deploy production.
 
-Automatic alerts cover deployment outcomes on `main` (including failures, rollbacks and skipped deployments), failed CI for same-repository PRs and the merge queue, failed Apple runs on `main`, and production monitoring failures and recoveries. Repeated scheduled failures, successful PRs and cancelled PR runs stay quiet.
+Automatic alerts cover every finished CI run on `main` (deployed, skipped, failed, rolled back or cancelled), failed CI for same-repository PRs and the merge queue, failed Apple runs on `main`, and [production monitoring](#hourly-checks-of-production) (failures, recoveries and a failed dependency audit). Repeated scheduled failures, successful PRs and cancelled PR runs stay quiet. A message holds the start of the commit SHA, the names of the failed jobs and a link to the run. It never contains logs, branch names or PR text.
+
+The messages are in Thai. These are the ones about `main`:
+
+| Message                                                   | Meaning                                                                                                                    | What to do                                                                                             |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Deploy ขึ้น Production สำเร็จและผ่าน smoke test               | The new version is live and passed the smoke test.                                                                         | Nothing.                                                                                               |
+| CI ผ่าน แต่ข้ามการ deploy หรือยังยืนยันผล Production ไม่ได้        | CI passed, but nothing proves a deploy, for example because the Cloudflare token is missing.                               | Open the `deploy` job of the run.                                                                      |
+| ยกเลิกงาน Production บน main โปรดตรวจรุ่นที่ใช้งานอยู่            | A run on `main` was cancelled. This can also mean that a newer merge replaced a waiting run (see [Deploying](#deploying)). | Look for a newer run on `main`. It contains this commit too. If there is none, run CI on `main` again. |
+| CI บน main ไม่ผ่าน ยังไม่ได้ยืนยันการ deploy ขึ้น Production       | A check or a test failed, so the `deploy` job did not run.                                                                 | See [When e2e or the smoke test fails](#when-e2e-or-the-smoke-test-fails).                             |
+| ขั้นตอน Production ไม่ผ่าน โปรดตรวจรุ่นที่ใช้งานอยู่                 | The `deploy` job failed, and nothing was rolled back.                                                                      | Find the failed step and open `/api/health`.                                                           |
+| Deploy ขึ้น Production ไม่ผ่าน ระบบย้อนรุ่น Worker และตรวจสอบแล้ว | The previous version is live again and passed the smoke test. With "แต่ยืนยันผลไม่ได้" at the end, that last check failed.      | Check the live version, then revert or fix the commit before the next merge.                           |
 
 If a message is missing, check the source run against this policy, then inspect **Actions → Slack CI alerts**. A missing webhook produces a warning. Check the repository secret name and confirm the webhook is active and bound to the expected channel. Repeat the manual test after correcting it.
 
@@ -164,8 +182,8 @@ image files. Full details are in [`art.en.md`](art.en.md) and [`ASSET_LICENSES.m
 
 Safeguards that keep the images from becoming public:
 
-- `.gitignore` excludes every image extension, and the "No images are committed" step of `check` fails on any tracked
-  image that is not listed in `.github/allowed-images.txt`.
+- `.gitignore` excludes every image extension, and the "No images are committed" step of `check` and of every browser
+  shard fails on any tracked image that is not listed in `.github/allowed-images.txt`.
 - The "Remove the art from the traces" step of e2e removes the images from Playwright traces before the artifact is
   uploaded (`scripts/strip-traces.mjs`). If that fails, nothing is uploaded.
 - The images of the pilot pages (`public/_pilot`) are removed from the build (`apps/web/vite.config.ts`) and listed in
@@ -210,6 +228,19 @@ Consequences:
 **How to comment**: be clear and polite, and give reasons · prefix optional points with `nit:` · if a change is too
 large, suggest splitting the PR · when you finish, choose "Approve" or "Request changes" clearly.
 
+### Size budgets
+
+The [PWA test](../apps/web/scripts/pwa.test.mjs) measures the JS and CSS of each part of the web app after gzip and fails
+when a part is over its limit. It runs in `check`, and again with every release build, so a part that is too large stops
+the preview and the deploy as well. The limits are listed in [`testing.en.md`](testing.en.md#size-budgets).
+
+- **Measure with Node 22**, the version CI uses ([`.github/actions/setup`](../.github/actions/setup/action.yml)). The test
+  compresses with the zlib built into Node, so another version can report a different size for the same files.
+- Look first at what the PR adds to the part that grew. Code that a person needs only after opening something belongs in a
+  chunk that loads at that moment.
+- When a limit has to go up, change it in the same PR and write the reason and the day next to the number, as the test
+  does for earlier changes.
+
 ### PRs from forks
 
 CI for a PR from a fork receives no secrets, so `check` and `e2e` build and test with placeholder art
@@ -242,9 +273,10 @@ approved + CI passes ─► Merge when ready ─► merge queue: check + kernels
   latest `main` (including the PRs ahead of it in the queue), runs `check`, `kernels` and `e2e` again, and merges it once they
   pass. You can press it before the PR's own CI has finished; the PR joins the queue when it is ready.
 - The PR title becomes the commit title (squash). Make it English, imperative mood, **before** it joins the queue.
-- The queue merges one PR at a time, so each PR is deployed on its own · if a check fails in the queue, the PR is
-  removed from the queue and the reason appears in the PR timeline; after the fix, add it to the queue again · see the
-  queue at https://github.com/biggo-analytics/tangwong/queue/main.
+- The queue merges one PR at a time, and each merge starts its own run on `main`. PRs that land while a run is still in
+  progress can reach production together (see [Deploying](#deploying)).
+- If a check fails in the queue, the PR is removed from the queue and the reason appears in the PR timeline. After the
+  fix, add it to the queue again. See the queue at https://github.com/biggo-analytics/tangwong/queue/main.
 - A merge deploys straight away. The time from merge to production depends on the length of the queue and on how long
   e2e takes, so merge when you can stay until the `deploy` job has passed.
 
@@ -284,18 +316,37 @@ else can review it. They must wait for CI unless repairing the pipeline itself a
 push to main ─► check + kernels + 16 shards ─► e2e ─► optional staging ─► production ─► smoke and update checks
 ```
 
-- `pnpm run build:release` rebuilds Wasm and the web client. CI prepares the public update history and attests `apps/web/dist`.
-  It deploys and probes [private speech](adr/0030-meeting-speech.md) before running `wrangler deploy --tag <commit> --message <commit title>` for the app.
+The `deploy` job works in this order:
+
+1. It looks up the installers that the home page offers. The Mac button appears when the GitHub release marked **Latest**
+   is `mac-v<version>` and holds all three files. For Android and Windows,
+   [`scripts/app-releases.sh`](../scripts/app-releases.sh) takes the newest complete `android-v<version>` and
+   `windows-v<version>` release. If the published checksum file does not match the checksum GitHub calculated, the job
+   stops. An app without a complete release gets no button (see [Releases of the apps](#releases-of-the-apps)).
+2. `pnpm run build:release` rebuilds Wasm and the web client and checks the [size budgets](#size-budgets).
+3. CI gives new entries of the [public update history](updates.en.md) today's date in Bangkok and keeps the dates that
+   production already shows. Then it attests `apps/web/dist`.
+4. It deploys the [private speech Worker](configuration.en.md#the-private-speech-worker) with the same commit tag and sends
+   it synthetic audio, trying up to 10 times while the new version spreads. This tests Paxa only, not the optional GPU. If
+   it fails, the app is not deployed.
+5. It runs `wrangler deploy --tag <commit> --message <commit title>` for the app, then the smoke test.
+6. After smoke passes, it compares `/updates.json` on production with this release. It looks up to six times over about a
+   minute, because a release needs time to spread. If they still differ, the job turns red and the new version stays live.
+
+What to know about it:
+
 - `scripts/smoke.mjs` waits until `/api/health` reports both the commit tag and the version ID from Wrangler.
   It checks the page, matching assets, security headers and read-only API routes. The smoke test creates no data in
   production. It checks the Worker at `https://tangwong.biggo-analytics-tech.workers.dev`, because Bot Fight Mode on the zone challenges
   GitHub's runners (HTTP 403), and `tangwong.biggo-analytics.dev` only has to answer (`--edge`). Keep `workers_dev`
   on in `wrangler.jsonc`.
-- After smoke passes, CI verifies the [published updates](updates.en.md) against this release.
-- Only one production deploy runs at a time (concurrency group `deploy-production`), and runs on `main` are never
-  cancelled half way.
+- **Runs on `main` go one after another.** A run in progress is never cancelled, so a deploy never stops half way. GitHub
+  keeps only one more run waiting: when another PR is merged, its run replaces the waiting one, which then shows as
+  cancelled. Nothing is lost, because the newest run contains every earlier commit and deploys them together. The
+  `deploy` job also has a lock of its own (`deploy-production`).
 - History: Actions → CI, or Environments → production · the version that is live: `https://tangwong.biggo-analytics.dev/api/health`.
-- **Deploy `main` again**: Actions → CI → Run workflow (choose `main`).
+- **Deploy `main` again**: Actions → CI → Run workflow (choose `main`). Do not re-run an older run of `main` when a newer
+  one exists. It builds its own commit, and nothing stops it from replacing the newer version.
 - Use the production smoke command below to verify the live version.
 - **Pause automatic deploys**: Settings → Environments → production → add Required reviewers. Every deploy then waits
   for someone to approve it (remove them when you are done).
@@ -305,12 +356,14 @@ push to main ─► check + kernels + 16 shards ─► e2e ─► optional stagi
 
 Check the current version and the CI summary first. Automatic rollback is limited to [verified client regressions](delivery.md). A maintainer handles the other cases below.
 
-| Where it failed               | State of production                       | What to do                                                                                                                                                                                     |
-| ----------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `e2e` on a PR or in the queue | unchanged                                 | Read the log and traces of the failed shard (below). Fix it in the PR, or re-run if the runner was at fault.                                                                                   |
-| `e2e` on `main`               | unchanged (the `deploy` job does not run) | Check whether `main` is really broken. If it is, revert the PR or fix forward with a new PR. If the runner was at fault, re-run.                                                               |
-| Smoke test after a deploy     | **check the current live version**        | Find the failed check in the log and open `/api/health`. For a confirmed regression, check rollback compatibility below. If the new version only had not spread yet, run the smoke test again. |
-| Smoke test of a preview       | production is not affected                | If `/api/health` reports `server_misconfigured`, set the preview `SESSION_SECRET` (see "First-time setup"), then close and reopen the PR. This check is not required.                          |
+| Where it failed                         | State of production                                                             | What to do                                                                                                                                                                                     |
+| --------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `e2e` on a PR or in the queue           | unchanged                                                                       | Read the log and traces of the failed shard (below). Fix it in the PR, or re-run if the runner was at fault.                                                                                   |
+| `e2e` on `main`                         | unchanged (the `deploy` job does not run)                                       | Check whether `main` is really broken. If it is, revert the PR or fix forward with a new PR. If a flaky test or the runner was at fault, see "When a flaky test stops a deploy" below.         |
+| `deploy`, before "Deploy to Cloudflare" | the app is unchanged · the private speech Worker may already be the new version | Read the failed step and see "When the deploy job stops early" below.                                                                                                                          |
+| Smoke test after a deploy               | **check the current live version**                                              | Find the failed check in the log and open `/api/health`. For a confirmed regression, check rollback compatibility below. If the new version only had not spread yet, run the smoke test again. |
+| "Verify the published update history"   | the new version is live                                                         | Open `/updates.json` on production. If it shows the new entries, the release only spread slowly and there is nothing to fix. If not, run CI on `main` again.                                   |
+| Smoke test of a preview                 | production is not affected                                                      | If `/api/health` reports `server_misconfigured`, set the preview `SESSION_SECRET` (see "First-time setup"), then close and reopen the PR. This check is not required.                          |
 
 **Investigating a failed e2e run**
 
@@ -324,6 +377,27 @@ Check the current version and the CI summary first. Automatic rollback is limite
 - If a shard hangs until its time limit (45 minutes) with no failed test, for example while installing WebKit, re-run
   only the failed jobs: the "Re-run failed jobs" button or `gh run rerun <run-id> --failed`.
 - For a test that passed only on the retry (flaky), open an issue to fix it. Do not rely on the retry.
+
+**When a flaky test stops a deploy**
+
+CI retries a failed browser test once. When it fails twice on `main` and the code is fine, production stays on the version
+before.
+
+1. Open Actions → CI and filter by the branch `main`. If a newer run is in progress or waiting, leave the failed one
+   alone. The newer run contains the same commits and deploys them.
+2. If the failed run is the newest, re-run only its failed jobs with the button or with
+   `gh run rerun <run-id> --failed`. The jobs that passed are not repeated, and `deploy` starts when `e2e` passes.
+3. Fix the test in a PR of its own, or open an issue with the name of the test, the browser and a link to the run. The next
+   deploy can stop at the same place.
+
+**When the `deploy` job stops early**
+
+- **The installer step**: a published checksum file does not match its installer. Previews stop at the same step. The files
+  of a published release cannot be changed, so publish a new version of that app.
+- **The step that dates the updates**: `/build.json` and `/updates.json` on production could not be read, or came from two
+  different builds. Open both, then re-run the failed job.
+- **The speech step**: the last line of the log names the part that did not answer (`binding` or `Paxa`). If only the container was slow to
+  start, re-run the failed job. Otherwise fix `apps/speech` in a PR.
 
 **Running the production smoke test yourself**
 
@@ -340,14 +414,35 @@ pnpm smoke https://tangwong.biggo-analytics-tech.workers.dev \
 2. For Worker or Wasm changes follow [ADR 0034’s manual rollback commands](adr/0034-rust-wasm.en.md#manual-worker-rollback). Restore the previous healthy **Worker version ID** and verify both ID and tag with smoke. That version contains its own Wasm. Current Durable Object data and the separate speech service stay in place.
 3. With test accounts, check house reconnection, meeting audio and a bot turn. Revert or fix through a PR before the next release.
 
+## Hourly checks of production
+
+[Production monitoring](../.github/workflows/monitor.yml) runs at minute 17 of every hour. To run it at any time, use
+Actions → Production monitoring → Run workflow on `main`. It only reads, uses no secrets and deploys nothing.
+
+| Check                                             | When                                                | What a failure means                                                                                                                                             |
+| ------------------------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Smoke test, repeated after 30 seconds if it fails | every hour                                          | The site did not answer as expected twice. Look at `/api/health` and the Cloudflare dashboard, then follow "When e2e or the smoke test fails".                   |
+| Space for stored files, from `/api/health/files`  | every hour                                          | Files of all houses together passed 2.8 GB (level 1) or 3.6 GB (level 2). At 4 GB, uploads stop on the whole site ([ADR 0041](adr/0041-task-attachments.en.md)). |
+| `pnpm audit --prod --audit-level=high`            | every day at 03:17 UTC, and in runs started by hand | A package that reaches production has a known vulnerability of high severity or worse, or the registry did not answer.                                           |
+
+- A failure sends one message to [Slack](#slack-ci-alerts), and one more when the check passes again. The hourly failures
+  in between stay quiet.
+- The space check is part of the same job as the smoke test. **While the space warning is on, the job is red every hour, so
+  a real outage sends no new message to Slack.** Make space soon, and watch the site in another way until then.
+- GitHub also sends its own notification about a failed scheduled run to the person who last edited the schedule, if their
+  account has Actions notifications turned on.
+
 ## Releases
 
 The deploy history is already under Environments. A release summarises changes for outside readers from time to time,
 for example after a new game or a large feature. It is not needed for every deploy.
 
 ```bash
-gh release create v2026.12.10 --target main --generate-notes      # tag by date · a second release on the same day: v2026.12.10.2
+gh release create v2026.12.10 --target main --generate-notes --latest=false      # tag by date · a second release on the same day: v2026.12.10.2
 ```
+
+**Keep `--latest=false`.** The release marked Latest must stay the newest Mac release. Installed Mac apps look for updates
+there, the download button for Mac comes from it, and the next Mac release stops when Latest is something else.
 
 - Release notes are grouped by PR label ([`.github/release.yml`](../.github/release.yml)): เกมใหม่ (`new game`),
   ฟีเจอร์ (`enhancement`), แก้ปัญหา (`bug`), เอกสาร (`documentation`), Dependencies (`dependencies`) and อื่น ๆ
@@ -358,6 +453,18 @@ gh release create v2026.12.10 --target main --generate-notes      # tag by date 
   game.
 - Releases are immutable: once published, the tag and attached files cannot change (the text can). Use `--draft`
   first if you are unsure.
+
+### Releases of the apps
+
+The native apps have their own version numbers and releases. The steps are in the guide of each app (in Thai).
+
+| App                                  | How to release                                                                                                                                                                                                                              | Tag and files                                                                                  |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [Mac](../apps/apple/README.md)       | Actions → **Release Mac app** on `main`: first with `publish` off to test the file, then with it on. It signs with the secrets of the `mac-distribution` environment, and after publishing it starts CI on `main`, which deploys production | `mac-v<version>`, marked Latest: `TangWong.dmg`, `TangWong.dmg.sha256`, `mac-appcast.xml`      |
+| [Android](../apps/android/README.md) | By hand, on the machine of the person who holds the signing key                                                                                                                                                                             | `android-v<version>`, with `--latest=false`: `TangWong.apk`, `TangWong.apk.sha256`             |
+| [Windows](../apps/windows/README.md) | By hand, with the two files that the Windows workflow built on `main`                                                                                                                                                                       | `windows-v<version>`, with `--latest=false`: `TangWong-Setup.exe`, `TangWong-Setup.exe.sha256` |
+
+The home page offers a new Android or Windows version after the next deploy of `main`. There is no download for iPhone yet.
 
 ## Checking that production files came from CI
 
@@ -378,6 +485,7 @@ machine. All attestations are listed under Actions → Attestations.
   this repository, runs the smoke test and posts the link in a PR comment.
 - Each preview has its own Durable Objects, starts empty and never touches production data. Closing the PR deletes the
   preview and its data.
+- A preview has no private speech Worker, so automatic transcription of meetings is off there.
 - PRs from forks and Dependabot PRs get no preview, because they receive no secrets.
 - Cloudflare limits the number of previews per Worker (see the Cloudflare Worker Previews documentation). To delete a
   preview yourself: `cd apps/worker && npx wrangler preview delete --name pr-<number> --skip-confirmation`.
@@ -393,6 +501,8 @@ machine. All attestations are listed under Actions → Attestations.
 - A question or an unclear idea opened as an issue → "Convert to discussion" · an idea in Discussions that has been
   agreed → "Create issue from discussion".
 - Questions in the Discussions Q&A category: press "Mark as answer" on the answer so that others can find it.
+- Reports that people send from inside the app do not become issues. An operator reads and closes them at `/admin`
+  ([`operations.md`](operations.md), in Thai).
 - Vulnerability reports arrive under Security → Advisories (private) or by email to `info@biggo-analytics.com`.
   Acknowledge them within a few days, fix the issue in the advisory's private fork, and disclose it after the fix is
   deployed.
@@ -405,19 +515,22 @@ machine. All attestations are listed under Actions → Attestations.
 The configuration is in [`.github/dependabot.yml`](../.github/dependabot.yml). It checks monthly (time zone
 Asia/Bangkok) and groups the PRs:
 
-| Group            | Covers                                                                            |
-| ---------------- | --------------------------------------------------------------------------------- |
-| `github-actions` | All GitHub Actions in one PR.                                                     |
-| `vitest`         | `vitest` and `@vitest/*`, every update including majors (they must always match). |
-| `tooling`        | Development dependencies, minor and patch releases.                               |
-| `runtime`        | Production dependencies, minor and patch releases.                                |
+| Group              | Covers                                                                            |
+| ------------------ | --------------------------------------------------------------------------------- |
+| `github-actions`   | All GitHub Actions in one PR.                                                     |
+| `vitest`           | `vitest` and `@vitest/*`, every update including majors (they must always match). |
+| `tooling`          | Development dependencies, minor and patch releases.                               |
+| `runtime`          | Production dependencies, minor and patch releases.                                |
+| no group (`cargo`) | The Rust crates of the Wasm kernels in `apps/worker/rust`, one PR for each.       |
 
-- Other major versions arrive as separate PRs and may need code changes · at most 5 npm PRs are open at a time.
+- Other major versions arrive as separate PRs and may need code changes · at most 5 npm PRs and 3 cargo PRs are open at a
+  time.
 - Security updates arrive as separate PRs as soon as an advisory is published.
 - Dependabot labels its own PRs (`dependencies` plus an ecosystem label), so the `label` workflow skips them.
 - CI runs in full, as for any PR (the Dependabot secret `ART_DEPLOY_KEY` is required), but there is no preview · a
   merge deploys straight away, so read the changelogs of dependencies that reach production first: `hono` and
-  `valibot` (Worker), and `preact`, `@preact/signals` and `valibot` (web client).
+  `valibot` (Worker), and `preact`, `@preact/signals`, `valibot`, `@paxalabs/poopeyasr` and
+  `@sapphi-red/web-noise-suppressor` (web client).
 - A failed `dependency-review` means an added dependency has a vulnerability of moderate severity or higher, or a GPL
   or AGPL licence. See the job summary. To make an exception for one package, add `allow-ghsas` or
   `allow-dependencies-licenses` in `ci.yml`, with the reason.

@@ -15,9 +15,11 @@
 
 The `kernels` job builds the release module with `pnpm run wasm:build`, then runs rustfmt, native tests and Clippy with `pnpm run wasm:test`. The Worker suite runs the compiled module inside `workerd`. The commands above help reproduce individual failures. The Worker test script and the root `pnpm e2e` command build Wasm automatically. Direct Vitest runs in the Worker need a fresh Wasm build.
 
-- [Game parity](../../apps/worker/test/games-rust.test.ts) compares actions and the exact sequence of random draw bounds against the shared module. Cover first and last moves, ties, timeouts, hidden information and restored states. Check that `apply` accepts the bot's action even when both implementations agree. Dummy's four-player regression distinguishes a permitted first meld from a prohibited early layoff.
+- [Bot parity](../../apps/worker/test/games-rust.test.ts) compares actions and the exact sequence of random draw bounds against the shared module. Cover first and last moves, ties, timeouts, hidden information and restored states. Check that `apply` accepts the bot's action even when both implementations agree. Dummy's four-player regression distinguishes a permitted first meld from a prohibited early layoff.
+- [Rules parity](../../apps/worker/test/gameplay-rust.test.ts) plays both the shared module and the server version and compares the results: every legal move from a set of chess and Makruk positions, Dummy melds, lay-offs, knocks and scores, every two- and three-card Pok Deng hand, and whole games of stumps. [End rules](../../apps/worker/test/rules-rust.test.ts) does the same for the end of a chess or Makruk board and for Dummy discard penalties.
 - [Thai checkers](../../apps/worker/test/hos.test.ts) also compares ordered capture paths, promotions, views and seeded games. [Makruk](../../apps/worker/test/makruk.test.ts) checks alarms on restored positions without legal moves in the full Worker suite.
-- [Timing](../../apps/worker/scripts/benchmark.test.ts) runs separately in Node. It measures a hard checkers turn and movement decoding plus relay encoding, including adapter work. Correctness comes from the parity tests. A runner's timing does not predict production latency.
+- [The Dummy hint](../../apps/web/test/dummy-hint.test.ts) compares the browser module with the shared `findKnock`.
+- Timing runs separately in Node. [One file](../../apps/worker/scripts/benchmark.test.ts) measures a hard checkers turn and movement decoding plus relay encoding, and [another](../../apps/worker/scripts/gameplay.benchmark.test.ts) the rules of the other games. Both include adapter work. Correctness comes from the parity tests. A runner's timing does not predict production latency.
 
 Worker and game tests do not require the licensed images. Fork pull requests use [placeholders](../art.en.md) for web and browser tests.
 
@@ -35,7 +37,7 @@ Worker and game tests do not require the licensed images. Fork pull requests use
 ```ts
 import { checkGameModule } from '@tangwong/game-sdk/testing';
 
-it('follows the module contract with bots dealing and betting', () => {
+it('follows the module contract with bots', () => {
   const r = checkGameModule(pokdeng, {
     players: 4, // bots to seat (default: every seat, at most 4)
     rounds: 4, // rounds to play to the end (default 3)
@@ -73,10 +75,12 @@ The check has its own tests, which build broken modules one fault at a time, in 
 Copy [`apps/worker/test/xo.test.ts`](../../apps/worker/test/xo.test.ts) and change the game. The tests run in `workerd` through `@cloudflare/vitest-plugin`, so they get real Durable Objects, SQLite and alarms. The helpers are in `apps/worker/test/helpers.ts`.
 
 - Open a table with `POST /api/houses/:id/tables` and the body `{ game, name, rules }`, then connect with `connect<TableServerMsg<View>>('/api/houses/<id>/tables/<prefix>-1/ws', cookie)`.
-- A new house already has the starting map's game sets, which open some tables, such as `xo-1`. Use `clearLegacy(house)` and close that table first if the test needs to start from no table (see `xo.test.ts`).
+- `newHouse(cookie)` makes a house with the oldest map (v1). Its game sets have already opened some tables, such as `xo-1`. Use `clearLegacy(house)` and close that table first if the test needs to start from no table (see `xo.test.ts`). `newHouse(cookie, name, 'v3')` makes a house like the ones people create today, without game sets.
 - Read the full state with `stub().debugState()` (tests only), and fire the alarm for a bot or a timeout with `runDurableObjectAlarm(stub())`.
 - Check that a message that fails the schema gets `bad_message`, that the chips at `/api/houses/:id/bank` change as they should (points games must not change them), the table report in the house's `tables` message, and `/rounds` (404 for a game without `finished`).
 - In chip games, check that `bank().audit()` gives `{ sum: 0, negatives: 0 }` after playing and after standing up (see `apps/worker/test/table.test.ts`).
+
+What the host does for every game is already tested, so a new game does not need to repeat it: starting over (`table-reset.test.ts`, `table-reset-vote.test.ts`), bots per table and people who watch (`table-bots.test.ts`), the table chat (`table-chat.test.ts`) and claiming a win (`hos.test.ts`, `stumps.test.ts`). `packages/games/test/restart.test.ts` runs starting over on every installed module.
 
 Worker coverage is measured with istanbul, with thresholds in `apps/worker/vitest.config.ts`.
 
@@ -89,7 +93,7 @@ Copy [`apps/web/e2e/xo.spec.ts`](../../apps/web/e2e/xo.spec.ts). This layer need
 - Play at least one round to the end against a bot, and check the result that the player sees.
 - WebKit on CI is very slow. Do not rely on exact timings. Use `expect(...).toContainText(...)`, which waits on its own, and avoid buttons that time out quickly.
 - Every file calls `test.afterEach(closePeople)` to close old pages. Otherwise old pages pile up until WebKit slows down.
-- A game with a complex screen should have a phone-size test that checks there is no horizontal scrolling. Examples are "the table editor fits a phone screen" in `tables.spec.ts`, "card tables fit a phone" in `mobile.spec.ts`, and the `scrollWidth` checks in `makruk.spec.ts` and `spy.spec.ts`.
+- A game with a complex screen should have a phone-size test that checks there is no horizontal scrolling. Examples are "the table editor fits a phone screen" in `tables.spec.ts`, "card tables fit a phone" in `mobile.spec.ts`, and the `scrollWidth` checks in `makruk.spec.ts` and `spy.spec.ts`. `table-responsive.spec.ts` turns a small phone in the middle of a game.
 
 ## After a deploy
 

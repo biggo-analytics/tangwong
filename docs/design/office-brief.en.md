@@ -10,10 +10,10 @@ Choose **นั่งในห้อง** (map) or **ประชุมออน
 
 1. **Morning.** Click **+ เพิ่มแผนเช้า** once per task. Enter the deliverable, any agreed deadline and initial blocker. You can reuse text from **วันนี้จะทำอะไร**. Choose **ยืนยันแผนเช้า** to take ownership. The limits are 140 characters for the title and 300 per detail field.
 2. **Evening.** On the same card, click **อัปเดตรอบเย็น**. Select **กำลังทำ** (working) or **ติดปัญหา** (blocked). Record progress, remaining work and blockers, such as “Android passed. iOS needs renewed access.” Click **บันทึกผล**. Choosing **เสร็จแล้ว** requires an outcome and closes help and handover requests.
-3. **Ask for help.** Choose **ขอคนช่วย**, select a member or **ใครก็ได้ในบ้าน** (anyone in the house), describe the need and click **ส่งคำขอช่วย**. A teammate can open **กิจกรรมในบ้าน → ขอความช่วยเหลือ** and choose **รับช่วย**. The owner stays responsible. Helpers can withdraw and owners can close requests.
+3. **Ask for help.** Choose **ขอคนช่วย**, select a member or **ใครก็ได้ในบ้าน** (anyone in the house), describe the need and click **ส่งคำขอช่วย**. A teammate can open **กิจกรรม → ออฟฟิศ → ขอความช่วยเหลือ** (activities, office, ask for help) and choose **รับช่วย**. The owner stays responsible. Helpers can withdraw and owners can close requests.
 4. **Tomorrow.** **ทำต่อพรุ่งนี้** moves work to tomorrow in Bangkok time. It keeps the history and deadline. Reschedule separately in **อัปเดตรอบเย็น**. Compare with the original plan via **ดูประวัติ** or reopen a task with **เปิดงานอีกครั้ง**.
 
-Outside the room, open **กิจกรรมในบ้าน → งานของฉัน** for work involving you across rooms. Filter by **ทั้งทีม** (team), **รอคนช่วย** (help requests), **เหตุขัดข้อง** (incidents) or **ปิดแล้ว** (closed). **คัดลอกสรุป** copies the filtered list, including rows beyond the first page. **ยังไม่อัปเดตวันนี้** means there is no progress report today. Check with the owner before drawing conclusions.
+Outside the room, open **กิจกรรม → ออฟฟิศ → งานของฉัน** (my work) for work involving you across rooms. Filter by **ทั้งทีม** (team), **รอคนช่วย** (help requests), **เหตุขัดข้อง** (incidents) or **ปิดแล้ว** (closed). **คัดลอกสรุป** copies the filtered list, including rows beyond the first page. **ยังไม่อัปเดตวันนี้** means there is no progress report today. Check with the owner before drawing conclusions.
 
 ## Meeting transcripts
 
@@ -71,11 +71,11 @@ The [separate interactive pilot](../../apps/web/office-brief-pilot.html) uses fi
 
 Link the meeting room to a board once, and everybody's cards are brought up to date after each meeting. This needs automatic transcription and a board in **งาน** that you are a member of. The design is [ADR 0051](../adr/0051-meeting-to-boards.en.md).
 
-1. In the room, open **สแตนด์อัป** or **งานที่ต้องทำ** and choose **เชื่อมบอร์ด**. Pick the board and what happens after a meeting:
+1. In the room, open the tab **สแตนด์อัป** or **งาน** and choose **เชื่อมบอร์ด**. Pick the board and what happens after a meeting:
    - **ลงบอร์ดให้เลย** puts what is clear on the board at once and leaves the rest for you to check. Only an admin of the board can choose it.
    - **ให้ฉันตรวจก่อน** changes nothing until somebody presses **ลงบอร์ด**.
 2. Talk as usual. Say who does what and by when, what is finished and what is stuck, and call the work what its card is called. During a Daily the open cards of whoever is speaking stand under the clock.
-3. The assistant reads the meeting about a minute after a Daily ends, two minutes after the room becomes empty, or when you press **อัปเดตบอร์ดจากประชุมนี้**. A strip in the room says how far it is. Whoever linked the room and the board's admins who were in the meeting are notified.
+3. The assistant reads the meeting 45 seconds after a Daily ends, two minutes after the room becomes empty, or when you press **อัปเดตบอร์ดจากประชุมนี้**. A strip in the room says how far it is. Whoever linked the room and the board's admins are notified, if they were in the meeting.
 4. Open the list. Every line stands under the person it belongs to and shows the change, such as “กำลังทำ → เสร็จแล้ว”. A line marked **ควรตรวจ** says why. **ดูคำพูด** shows what was said, **แก้ไข** changes the title, person, date, column or card, and the switch leaves a line out. Then press **ลงบอร์ด**.
 5. **เลิกทำ** takes one line back and **เลิกทำทั้งหมด** all of them. What somebody changed on a card afterwards stays.
 
@@ -100,7 +100,7 @@ After a Daily ends, return to the same room, open **สแตนด์อัป*
 
 Open **บทถอดเสียงรอบนี้** to read clips that started during that round. Use **ดูคำพูดก่อนหน้า** to load earlier entries and **คัดลอกส่วนที่โหลดแล้ว** to copy the loaded lines for that round. The separate **คัดลอกสรุป** button copies times, turns and recorded blockers.
 
-After setting a due date, optionally set **เวลาส่ง (ไทย)**, for example 16:30. Actual closure uses the time the server accepted the completed result. **รอผลรอบเย็น** filters open work without a progress report since noon today. Help acceptance and carry-over do not count as progress reports.
+After setting a due date, optionally set **เวลาส่ง (เวลาไทย)**, for example 16:30. Actual closure uses the time the server accepted the completed result. **รอผลรอบเย็น** filters open work without a progress report since noon today. Help acceptance and carry-over do not count as progress reports.
 
 ### Review the room summary before sending
 
@@ -125,7 +125,7 @@ Review and edit before selecting **คัดลอกสรุป**. Pasted into
 
 Both reviews start with saved information and keyword selection. Selecting **ให้ AI ช่วยร่าง** sends substantive transcript clips in batches from that room and time window to the TangWong inference service. The request uses temporary speaker numbers and omits account details and Slack destinations. Spoken words may themselves contain private information.
 
-Pathumma runs on the transcription VM and groups Thai bullet points by microphone owner and task, retaining causes, impact, dependencies and deadlines when stated. The recap covers progress, reported results, open issues, next steps, requests for help and other important points. For example, if someone fixed the search page but still needs a file to test it, check that the recap distinguishes the completed fix from the pending test. In these drafts a spoken claim never closes a task. Only a room [linked to a task board](#put-the-result-of-a-meeting-on-a-task-board) changes cards.
+Pathumma runs on the private GPU server that also transcribes. It groups Thai bullet points by microphone owner and task, retaining causes, impact, dependencies and deadlines when stated. The recap covers progress, reported results, open issues, next steps, requests for help and other important points. For example, if someone fixed the search page but still needs a file to test it, check that the recap distinguishes the completed fix from the pending test. In these drafts a spoken claim never closes a task. Only a room [linked to a task board](#put-the-result-of-a-meeting-on-a-task-board) changes cards.
 
 Keyword selection covers the first 3,000 clips. AI can read up to 12,000 clips, skip acknowledgments and adjacent echoes, combine consecutive fragments from the same microphone and process batches of up to 48 passages or 8,000 UTF-16 code units. Check the processed count and partial warning if limits are reached, a batch fails or the 105-second deadline expires. When the answer is far too short for what was said, the Worker asks once more and keeps the fuller one. Full input coverage does not guarantee that every task is represented.
 

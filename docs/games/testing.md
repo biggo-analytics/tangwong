@@ -15,9 +15,11 @@
 
 งาน `kernels` สร้างโมดูลรุ่น release ด้วย `pnpm run wasm:build` แล้วรัน rustfmt, เทส native และ Clippy ด้วย `pnpm run wasm:test` ชุดทดสอบ Worker เรียกโมดูลจริงใน `workerd` คำสั่งในตารางใช้เมื่อต้องการทำซ้ำเฉพาะส่วนที่ไม่ผ่าน สคริปต์ทดสอบ Worker และ `pnpm e2e` ที่รากโครงการสร้าง Wasm ให้อัตโนมัติ ถ้าเรียก Vitest ใน Worker โดยตรงต้องสร้าง Wasm ให้ตรงกับซอร์สก่อน
 
-- [การเทียบผลเกม](../../apps/worker/test/games-rust.test.ts) ตรวจทั้ง action และลำดับขอบเขตการสุ่มทุกครั้งเทียบกับโมดูลกลาง ให้ครอบคลุมตาแรกและตาสุดท้าย คะแนนเท่ากัน การหมดเวลา ข้อมูลลับ และสถานะที่โหลดกลับมา แม้ผลตรงกันก็ต้องตรวจว่า `apply` รับ action นั้นด้วย ตัวอย่างดัมมี่สี่คนแยกกรณีลงชุดแรกจากมือได้กับกรณีห้ามฝากก่อนเกิด
+- [การเทียบผลบอท](../../apps/worker/test/games-rust.test.ts) ตรวจทั้ง action และลำดับขอบเขตการสุ่มทุกครั้งเทียบกับโมดูลกลาง ให้ครอบคลุมตาแรกและตาสุดท้าย คะแนนเท่ากัน การหมดเวลา ข้อมูลลับ และสถานะที่โหลดกลับมา แม้ผลตรงกันก็ต้องตรวจว่า `apply` รับ action นั้นด้วย ตัวอย่างดัมมี่สี่คนแยกกรณีลงชุดแรกจากมือได้กับกรณีห้ามฝากก่อนเกิด
+- [การเทียบผลกติกา](../../apps/worker/test/gameplay-rust.test.ts) เล่นทั้งโมดูลกลางและรุ่นของเซิร์ฟเวอร์แล้วเทียบผล ได้แก่ ทุกตาเดินที่ถูกกติกาจากกระดานตัวอย่างของหมากรุกสากลและหมากรุกไทย การลงชุด ฝาก น็อค และคิดแต้มของดัมมี่ ไพ่ป๊อกเด้งสองใบและสามใบทุกแบบ และเกมตอไม้กลางป่าทั้งเกม ส่วน[ผลตอนจบ](../../apps/worker/test/rules-rust.test.ts) เทียบการจบกระดานของหมากรุกทั้งสองแบบและค่าปรับของไพ่ที่ทิ้งในดัมมี่
 - [หมากฮอส](../../apps/worker/test/hos.test.ts) เทียบลำดับเส้นทางกิน การเลื่อนขั้น view และเกมที่กำหนด seed ส่วน[หมากรุกไทย](../../apps/worker/test/makruk.test.ts) ตรวจ alarm เมื่อโหลดกระดานที่เดินต่อไม่ได้ในชุดทดสอบ Worker เต็ม
-- [การวัดเวลา](../../apps/worker/scripts/benchmark.test.ts) แยกไปรันใน Node วัดตาเดินหมากฮอสระดับเซียนและการถอดเฟรมเดินแล้วเข้ารหัสส่งต่อ รวมเวลาของตัวเชื่อม ใช้ชุดเทียบผลตรวจความถูกต้อง เวลาบนเครื่อง CI ใช้ทำนายเวลาตอบสนองใน production ไม่ได้
+- [คำใบ้ดัมมี่](../../apps/web/test/dummy-hint.test.ts) เทียบโมดูลในเบราว์เซอร์กับ `findKnock` ของโมดูลกลาง
+- การวัดเวลาแยกไปรันใน Node [ไฟล์หนึ่ง](../../apps/worker/scripts/benchmark.test.ts) วัดตาเดินหมากฮอสระดับเซียนและการถอดเฟรมเดินแล้วเข้ารหัสส่งต่อ [อีกไฟล์](../../apps/worker/scripts/gameplay.benchmark.test.ts) วัดกติกาของเกมอื่น ทั้งสองรวมเวลาของตัวเชื่อม ใช้ชุดเทียบผลตรวจความถูกต้อง เวลาบนเครื่อง CI ใช้ทำนายเวลาตอบสนองใน production ไม่ได้
 
 เทส Worker และแพ็กเกจเกมไม่ต้องใช้ภาพลิขสิทธิ์ ส่วน pull request จาก fork ใช้[ภาพแทน](../art.md) กับเทสเว็บและเบราว์เซอร์
 
@@ -35,7 +37,7 @@
 ```ts
 import { checkGameModule } from '@tangwong/game-sdk/testing';
 
-it('follows the module contract with bots dealing and betting', () => {
+it('follows the module contract with bots', () => {
   const r = checkGameModule(pokdeng, {
     players: 4, // จำนวนบอทที่นั่ง (ค่าเริ่มต้น: ทุกที่นั่ง แต่ไม่เกิน 4)
     rounds: 4, // จำนวนตาที่ต้องเล่นจนจบ (ค่าเริ่มต้น 3)
@@ -73,10 +75,12 @@ it('waits for the round to end before new rules apply', () => {
 คัดลอก [`apps/worker/test/xo.test.ts`](../../apps/worker/test/xo.test.ts) แล้วเปลี่ยนเกม เทสรันใน `workerd` ผ่าน `@cloudflare/vitest-plugin` จึงได้ Durable Object, SQLite และ alarm จริง helper อยู่ใน `apps/worker/test/helpers.ts`
 
 - เปิดวงด้วย `POST /api/houses/:id/tables` และ body `{ game, name, rules }` แล้วเชื่อมต่อด้วย `connect<TableServerMsg<View>>('/api/houses/<id>/tables/<prefix>-1/ws', cookie)`
-- บ้านใหม่มีชุดโต๊ะจากแผนที่เริ่มต้นซึ่งเปิดวงบางวงไว้แล้ว เช่น `xo-1` ใช้ `clearLegacy(house)` แล้วปิดวงนั้นก่อน ถ้าเทสต้องการเริ่มจากวงว่าง (ดูตัวอย่างใน `xo.test.ts`)
+- `newHouse(cookie)` สร้างบ้านที่ใช้แผนที่รุ่นแรก (v1) ซึ่งชุดโต๊ะเกมเปิดวงบางวงไว้แล้ว เช่น `xo-1` ใช้ `clearLegacy(house)` แล้วปิดวงนั้นก่อน ถ้าเทสต้องการเริ่มจากไม่มีวง (ดูตัวอย่างใน `xo.test.ts`) ส่วน `newHouse(cookie, name, 'v3')` สร้างบ้านแบบที่คนสร้างกันตอนนี้ ซึ่งไม่มีชุดโต๊ะเกม
 - อ่าน state เต็มด้วย `stub().debugState()` (ใช้ในเทสเท่านั้น) และปลุก alarm ของบอทหรือเวลาหมดด้วย `runDurableObjectAlarm(stub())`
 - ตรวจว่าข้อความที่ผิด schema ได้ `bad_message` ชิปใน `/api/houses/:id/bank` เปลี่ยนตามที่ควร (เกมแต้มต้องไม่เปลี่ยน) รายงานวงในข้อความ `tables` ของบ้าน และ `/rounds` (ตอบ 404 สำหรับเกมที่ไม่มี `finished`)
 - เกมชิปให้ตรวจ `bank().audit()` ว่าได้ `{ sum: 0, negatives: 0 }` ทั้งหลังเล่นและหลังลุก (ดู `apps/worker/test/table.test.ts`)
+
+สิ่งที่ host ทำให้ทุกเกมมีเทสอยู่แล้ว เกมใหม่ไม่ต้องทดสอบซ้ำ ได้แก่ การเริ่มใหม่ (`table-reset.test.ts`, `table-reset-vote.test.ts`) การเปิดปิดบอทรายวงและผู้ที่กำลังดู (`table-bots.test.ts`) แชตของวง (`table-chat.test.ts`) และการขอชนะ (`hos.test.ts`, `stumps.test.ts`) ส่วน `packages/games/test/restart.test.ts` ลองเริ่มใหม่กับทุกโมดูลที่ติดตั้ง
 
 coverage ของ Worker วัดด้วย istanbul และมีเกณฑ์ใน `apps/worker/vitest.config.ts`
 
@@ -89,7 +93,7 @@ coverage ของ Worker วัดด้วย istanbul และมีเก�
 - เล่นกับบอทให้จบอย่างน้อยหนึ่งตา แล้วตรวจผลที่ผู้เล่นเห็น
 - WebKit บน CI ช้ามาก อย่าใช้เวลาที่ตายตัว ให้ใช้ `expect(...).toContainText(...)` ซึ่งรอเอง และหลีกเลี่ยงปุ่มที่หมดเวลาเร็ว
 - ทุกไฟล์เรียก `test.afterEach(closePeople)` เพื่อปิดหน้าเก่า มิฉะนั้นหน้าเก่าจะค้างจน WebKit ช้า
-- เกมที่มีหน้าจอซับซ้อนควรมีเทสบนจอโทรศัพท์ที่ตรวจว่าไม่มี scroll แนวนอน ตัวอย่างคือ "the table editor fits a phone screen" ใน `tables.spec.ts` "card tables fit a phone" ใน `mobile.spec.ts` และการตรวจ `scrollWidth` ใน `makruk.spec.ts` และ `spy.spec.ts`
+- เกมที่มีหน้าจอซับซ้อนควรมีเทสบนจอโทรศัพท์ที่ตรวจว่าไม่มี scroll แนวนอน ตัวอย่างคือ "the table editor fits a phone screen" ใน `tables.spec.ts` "card tables fit a phone" ใน `mobile.spec.ts` และการตรวจ `scrollWidth` ใน `makruk.spec.ts` และ `spy.spec.ts` ส่วน `table-responsive.spec.ts` หมุนจอโทรศัพท์ขนาดเล็กระหว่างเล่น
 
 ## หลัง deploy
 

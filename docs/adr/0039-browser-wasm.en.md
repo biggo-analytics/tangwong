@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0039-browser-wasm.md)
 
-Proposed · 2026-12-25
+- Status: Accepted · 2026-12-25 · Extended by [ADR 0042](0042-dummy-hints.en.md)
 
 ## Context
 

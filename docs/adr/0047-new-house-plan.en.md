@@ -1,7 +1,6 @@
 # 0047: New houses start with the plan their creator picks
 
-- Status: Proposed
-- Date: 2026-12-29
+- Status: Accepted · 2026-12-29
 
 [ภาษาไทย](0047-new-house-plan.md)
 

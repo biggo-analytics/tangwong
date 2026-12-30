@@ -6,9 +6,9 @@ This page starts from a copy of **XO** ([`packages/game-xo`](../../packages/game
 
 ## 0. Before you start
 
-- **Open an issue first.** A new game is a large change. Open an issue with the "เสนอเกมใหม่" (propose a new game) form (`.github/ISSUE_TEMPLATE/game.yml`) to agree on the rules and the scope first ([`CONTRIBUTING.md`](../../CONTRIBUTING.md)). The project does not accept gambling games, such as Hi-Lo, Tua, Fish-Prawn-Crab, baccarat and slots, and does not use casino vocabulary on screen.
+- **Open an issue first.** A new game is a large change. Open an issue with the "เสนอเกมใหม่" (propose a new game) form (`.github/ISSUE_TEMPLATE/game.yml`) to agree on the rules and the scope first ([`CONTRIBUTING.en.md`](../../CONTRIBUTING.en.md)). The project does not accept gambling games, such as Hi-Lo, Tua, Fish-Prawn-Crab, baccarat and slots, and does not use casino vocabulary on screen.
 - **Choose the `id` and the `prefix`.** Neither can change once the game is in production. The `id` is 2–16 lowercase letters or digits and starts with a letter. The `prefix` is 2–5 lowercase letters and must not clash with the prefixes in use: `pok`, `dum`, `xo`, `hos`, `chs`, `mkr`, `spy` and `stp`.
-- **Chips or points.** A game where betting is part of the rules, such as Pok Deng, uses the house's chips, which have no money value. Skill games and board games use points.
+- **Chips or points.** A game whose rules have players put down chips every round, such as Pok Deng, uses the house's chips, which have no money value. Skill games and board games use points.
 - **Hidden information.** If there are face-down cards or a deck, decide who sees what and when (see `viewPok` in `packages/game-pokdeng/src/game.ts` and `viewDummy` in `packages/game-dummy/src/game.ts`).
 - **Randomness.** If you shuffle cards, use `shuffle(freshDeck(), ctx.rng)`, and consider commit–reveal (`commitDeck`, `verifyDeal`) so that players can check fairness.
 - **House rules.** Points where houses play differently become house rules fields, with the default that most people play. For a Thai game with several schools of rules, research the rules and record your sources in `docs/design/games/<id>.md`, as was done for [Pok Deng](../design/games/pokdeng.md), [Dummy](../design/games/dummy.md) and [Thai chess](../design/games/makruk.md).
@@ -66,7 +66,7 @@ Start from `createXo`, `restoreXo`, `applyXo` and `viewXo`, and change them to y
 - The reducer is a `switch (a.t)` that covers the five core actions (`sit`, `leave`, `start`, `rules`, `timeout`), the game's actions, and a `default` case that rejects with `unknown_action`.
 - Every player action must check whether the player is seated, whether it is their turn, and whether the data follows the rules. If not, return `reject(code, 'a Thai message')`.
 - When a round ends and `next` is set, apply the new rules (see `endGame` in `packages/game-xo/src/game.ts`).
-- `timeout` plays for the player whose time ran out. XO marks the first free cell.
+- `timeout` plays for the player whose time ran out. XO marks the first free cell. If the rules offer no time limit, the reducer also needs `resign` (see [module-contract.en.md](module-contract.en.md#when-a-person-has-gone-from-an-untimed-table-resign)).
 - `view` includes `you` (the viewer's seat) and `seats`, and leaves out hidden information.
 
 ## 4. Bots (`src/bot.ts`)
@@ -228,17 +228,21 @@ export const SCREENS: readonly ClientGame[] = [
 ];
 ```
 
+The game gallery lists the new game by itself. Give its card a text in `GAME_INFO` in `apps/web/src/ui/Games.tsx`, a short line in `taglines` in `apps/web/src/ui/GameGallery.tsx` and a cover drawn in code in `apps/web/src/ui/GameCover.tsx`. Without them the card shows only the name and a general picture.
+
+`apps/web/test/game-forms.test.ts` checks the settings form of every installed screen: it must show the defaults, and the schema must accept each choice it offers.
+
 Run `pnpm art --placeholders` to build and test without the private artwork. Use licensed art for visual review and deployment.
 
 ## 9. Reaching the table from the map (optional)
 
-Players can always join from the table list in the side panel. Beyond that, there are three options:
+Players can always join from the game gallery (**เล่น → วงเกม**). Beyond that, there are three options:
 
-1. **No spot on the map.** Use `spot: null`, as find the spy does. This is the recommended choice for a new game.
-2. **Share the XO lawn.** For a two-player board game, set `spot: null, shareSpot: 'checkers'` in its screen definition. Players then choose the game from a small menu at that spot.
+1. **No spot on the map.** Use `spot: null`, as stumps does. This is the recommended choice for a new game.
+2. **Share the XO lawn.** For a two-player board game, set `spot: null, shareSpot: 'checkers'` in its screen definition, as Thai checkers, chess and Makruk do. Players then choose the game from a small menu at that spot. Only older houses (map v1 and v2) have this lawn. A house created today has none ([ADR 0048](../adr/0048-houses-without-base.en.md)).
 3. **A game set of its own.** Add the item id to `BOARD_SET_GAMES` in `packages/protocol/src/index.ts`, add the picture and the seat positions in `apps/web/src/art/` (for a two-player board game, start from `board-set.ts`), and add a catalog entry in `apps/web/src/art/decor.ts`. Set pictures use licensed art, so agree on this with a maintainer in the issue before you start.
 
-A `spot` that is not null needs an `act` that matches a game area in `GAME_AREAS` in `apps/web/src/art/art.js`. Today there are only `sit-pok`, `sit-dummy` and `checkers`, which belong to existing games.
+A `spot` that is not null needs an `act` that matches a game area in `GAME_AREAS` in `apps/web/src/art/art.js`. Today there are only `sit-pok`, `sit-dummy` and `checkers`, which belong to existing games and to the maps of older houses.
 
 ## 10. Pull request checklist
 
@@ -250,6 +254,7 @@ A `spot` that is not null needs an `act` that matches a game area in `GAME_AREAS
 - [ ] The table screen has no horizontal scrolling on a 390 px wide screen, and works in both day and night mode.
 - [ ] `packages/game-gomoku/README.md` describes the short rules, the files and how to test.
 - [ ] A row is added to the "Installed games" table in [README.md](README.md) and [README.en.md](README.en.md).
+- [ ] `apps/web/public/updates.json` has a new entry in Thai and English ([how to write one](../updates.en.md)). CI requires it for `feat/` and `fix/` branches.
 - [ ] The pull request describes the change (`DEVLOG.md` is written by maintainers).
 - [ ] Every text that players see is in Thai, never refers to real money, and does not use casino vocabulary.
 

@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0038-task-boards.md)
 
-Status: proposed · 2026-12-25 · Extended by [ADR 0050](0050-agile-boards.en.md)
+- Status: Accepted · 2026-12-25 · Extended by [ADR 0041](0041-task-attachments.en.md) and [ADR 0050](0050-agile-boards.en.md) · Changed 2026-12-31
 
 ## Context
 
@@ -165,3 +165,12 @@ is notified of their own action.
 - Attachments and the UI are separate pieces of work; the server contract above is what they build on.
 - Not in v1: automation rules, calendar or timeline views, mirror cards, CSV export (all possible later as new
   messages).
+
+## Changed 2026-12-31
+
+- Everything that was not in v1 exists since 2026-12-30. Rules, the calendar, the timeline and the CSV export are in
+  ADR 0050, mirror cards in [ADR 0052](0052-mirror-cards.en.md).
+- The limit of 30 boards a house counts open boards only. Closed boards can stay as well, up to 80 boards in all
+  (`TK_MAX_BOARDS` and `TK_MAX_BOARDS_ALL` in `packages/protocol/src/tasks.ts`).
+- A meeting room that is linked to a board can make and change its cards from the result of a meeting
+  ([ADR 0051](0051-meeting-to-boards.en.md)).

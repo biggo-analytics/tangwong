@@ -1,51 +1,124 @@
 # @tangwong/worker: the Cloudflare Worker
 
-`@tangwong/worker` is the server of TangWong. It is one Cloudflare Worker that does three jobs:
+`@tangwong/worker` is the server of TangWong. It is one Cloudflare Worker that does four jobs:
 
 - It serves the built web client from `../web/dist` as static assets. Unknown paths get `index.html`, because the
   client is a single-page app.
-- It answers the HTTP API under `/api/*` with [Hono](https://hono.dev). The Worker runs first for `/api/*` only
-  (`assets.run_worker_first` in [`wrangler.jsonc`](wrangler.jsonc)).
+- It answers the HTTP API under `/api/*` with [Hono](https://hono.dev).
+- It is a read-only MCP server for AI assistants at `/mcp`, with the sign-in for them under `/oauth/*` and
+  `/.well-known/*` ([ADR 0036](../../docs/adr/0036-mcp-read-only.en.md)). A house is readable only after its owner or a
+  co-owner turns this on.
 - It hands each house, table, bank and file store to a Durable Object, which keeps the state and the WebSockets.
+
+The Worker runs first only for `/api/*`, `/mcp`, `/oauth/*` and `/.well-known/*` (`assets.run_worker_first` in
+[`wrangler.jsonc`](wrangler.jsonc)). Every other path is a static asset.
 
 How the parts fit together is described in [`docs/design/architecture.en.md`](../../docs/design/architecture.en.md).
 
 ## Source layout
 
-| File                                       | What it holds                                                                                                                 |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `rust/src/`                                | Rust calculations for binary frames, geometry, games, speech timing, team tools and numeric rules                             |
-| `src/wire.ts`, `src/spatial.ts`            | Frame validation and conversion, proximity, room geometry and movement recipients                                             |
-| `src/games-rust.ts`, `src/hos.ts`          | Worker bots, board engines and Dummy timeout discards                                                                         |
-| `src/bangkok.ts`, `src/meeting-speech.ts`  | Calendar calculations, clip admission, retention and calls to the speech service                                              |
-| `src/wasm.ts`                              | Loads the Wasm module and exposes its scratch buffer                                                                          |
-| `scripts/build-wasm.mjs`                   | Builds the module and generates TypeScript declarations from the compiled exports                                             |
-| `src/index.ts`                             | Hono app, route registration, operator tools and Durable Object exports                                                       |
-| `src/http.ts`, `src/access.ts`             | HTTP policy, request validation, error handling, session and house permissions                                                |
-| `src/bank-routes.ts`, `src/file-routes.ts` | House subrouters for wallets, loans, league and files                                                                         |
-| `src/sfu.ts`                               | Realtime SFU sessions, per-room subscriptions and track cleanup for large calls                                               |
-| `src/upstream.ts`                          | Provider fetches with a 5 second deadline, redirects disabled and a 128 KiB JSON limit                                        |
-| `src/auth.ts`                              | Session cookie, signed invite links, HMAC helpers                                                                             |
-| `src/oauth.ts`                             | Optional sign-in with LINE, Google, Facebook, Discord, Microsoft or GitHub (OpenID Connect or OAuth 2.0)                      |
-| `src/space-do.ts`                          | `SpaceDO`: a house                                                                                                            |
-| `src/table-do.ts`                          | `TableDO`: the host of a game table for every game                                                                            |
-| `src/dummy-do.ts`                          | `DummyDO`: the old namespace of Dummy tables                                                                                  |
-| `src/bank-do.ts`                           | `BankDO`: chips, the ledger, the league and loans                                                                             |
-| `src/file-do.ts`                           | `FileDO`: shared files                                                                                                        |
-| `src/account-do.ts`                        | `AccountDO`: linked sign-ins, saved profiles and LINE link codes                                                              |
-| `src/directory-do.ts`                      | `DirectoryDO`: the list of houses for the operator tools, and the music search quota                                          |
-| `src/house-wipe.ts`                        | Helpers shared by the routes and the house: the Durable Object of a table, the directory, and erasing one person's table chat |
-| `src/wipe.ts`                              | Erasing a Durable Object's storage when its house is deleted                                                                  |
-| `src/push.ts`                              | Web Push (RFC 8291 and RFC 8292) with WebCrypto                                                                               |
-| `src/line.ts`                              | LINE Messaging API: webhook signature, reply and push                                                                         |
-| `src/ice.ts`                               | STUN and TURN servers for WebRTC                                                                                              |
-| `src/youtube.ts`                           | Song titles (oEmbed) and song search (YouTube Data API v3)                                                                    |
-| `src/env.d.ts`                             | Types of the optional secrets                                                                                                 |
-| `worker-configuration.d.ts`                | Types generated by `wrangler types` from `wrangler.jsonc` (do not edit by hand)                                               |
+| Folder or file              | What it holds                                                                                                                            |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/`                      | The Worker in TypeScript, in one flat folder. The tables below go through it by subject                                                  |
+| `rust/`                     | The Rust crate behind the Wasm module of the Worker and the three modules of the browser                                                 |
+| `test/`                     | The Worker tests. They run inside `workerd`                                                                                              |
+| `scripts/`                  | The Wasm build, the operator CLI (`admin.mjs`), the load test (`load.mjs`), the recovery drill (`recovery-drill.mjs`) and the benchmarks |
+| `probe-speech.mjs`          | The check of the private speech service that the deploy job runs                                                                         |
+| `wrangler.jsonc`            | Bindings, migrations, routes and settings                                                                                                |
+| `.dev.vars.example`         | Example settings for a developer's machine                                                                                               |
+| `worker-configuration.d.ts` | Types generated by `wrangler types` from `wrangler.jsonc` (do not edit by hand)                                                          |
+
+Requests, accounts and services outside:
+
+| File in `src/`                                                                                        | What it holds                                                                                                                                                                                      |
+| ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `index.ts`                                                                                            | Hono app, the routes of profiles, houses, tables, music, LINE and push, the operator tools and the Durable Object exports                                                                          |
+| `http.ts`, `access.ts`                                                                                | HTTP policy, request validation, error handling and rate limits; session and house permissions                                                                                                     |
+| `auth.ts`                                                                                             | Session cookie, signed invite links, HMAC helpers                                                                                                                                                  |
+| `oauth.ts`, `apple-auth.ts`                                                                           | Optional sign-in with LINE, Google, Facebook, Discord, Microsoft or GitHub (OpenID Connect or OAuth 2.0); the same sign-in for the apps for Apple, Android and Windows, through the system browser |
+| `my-houses.ts`, `erase-houses.ts`                                                                     | The list of a person's houses on every device; erasing a person's data house by house                                                                                                              |
+| `bank-routes.ts`, `file-routes.ts`, `task-file-routes.ts`, `team-routes.ts`, `subscription-routes.ts` | Routes for chips, loans and league; shared files; attachments of task boards; team rooms and their connections; subscription plans                                                                 |
+| `mcp.ts`, `mcp-store.ts`                                                                              | The MCP server and its OAuth routes; its apps, tokens and audit, stored in `AccountDO`                                                                                                             |
+| `calendar.ts`                                                                                         | Adding one booking to one's own Google Calendar                                                                                                                                                    |
+| `client-errors.ts`                                                                                    | Error reports from the web page and the native apps, without an account                                                                                                                            |
+| `operations.ts`, `report-admin.ts`                                                                    | Reports from users, feature switches and the operator overview; closing a report with a reply                                                                                                      |
+| `monitor.ts`, `monitor-operations.ts`, `metrics.ts`, `people.ts`, `cloud.ts`                          | The admin monitor behind Cloudflare Access, its incidents, counters, people figures and Cloudflare traffic                                                                                         |
+| `upstream.ts`                                                                                         | Provider fetches with a 5 second deadline, redirects disabled and a 128 KiB JSON limit                                                                                                             |
+| `push.ts`, `fcm.ts`                                                                                   | Web Push (RFC 8291 and RFC 8292) with WebCrypto; push to the Android app through Firebase Cloud Messaging                                                                                          |
+| `line.ts`                                                                                             | LINE Messaging API: webhook signature, reply and push                                                                                                                                              |
+| `ice.ts`, `sfu.ts`                                                                                    | STUN and TURN servers for WebRTC; Realtime SFU sessions, per-room subscriptions and track cleanup for large calls                                                                                  |
+| `youtube.ts`                                                                                          | Song titles (oEmbed), playlists and song search (YouTube Data API v3)                                                                                                                              |
+| `analytics.ts`                                                                                        | Settings of the optional Google Analytics for the client                                                                                                                                           |
+| `env.d.ts`                                                                                            | Types of the optional secrets                                                                                                                                                                      |
+
+The house, `SpaceDO`:
+
+| File in `src/`                                                                                            | What it holds                                                                                                                                                              |
+| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `space-do.ts`                                                                                             | `SpaceDO`: a house. By far the largest file. Each part starts with a line `// ---------- name ----------`                                                                  |
+| `space-schema.ts`                                                                                         | The tables of a house: `MIGRATIONS` (append-only) and `migrateHouse()`                                                                                                     |
+| `space-rate.ts`                                                                                           | Message limits per socket and per member                                                                                                                                   |
+| `wire.ts`, `spatial.ts`                                                                                   | Frame validation and conversion; proximity, room geometry and movement recipients                                                                                          |
+| `areas.ts`                                                                                                | Areas beside a house: their list and their furniture                                                                                                                       |
+| `leave.ts`, `leave-schema.ts`                                                                             | Leave requests                                                                                                                                                             |
+| `tasks.ts`                                                                                                | Task boards: boards, columns, cards, comments and who may do what                                                                                                          |
+| `task-ops.ts`                                                                                             | What can happen to a card, used by people, rules and the meeting assistant alike                                                                                           |
+| `task-rules.ts`, `task-sprints.ts`, `task-projects.ts`, `task-mirror.ts`, `task-kits.ts`, `task-extra.ts` | Rules and buttons; sprints; projects; mirror cards; ready-made boards; stars, votes and links                                                                              |
+| `task-io.ts`, `task-pos.ts`, `task-order.ts`, `task-schema.ts`                                            | Import and export; sort keys; the order of confirmed daily work; tables                                                                                                    |
+| `meet-plan.ts`, `meet-plan-*.ts`                                                                          | From a meeting to the task board: `run` asks the assistant, `check`, `words` and `date` judge every line of its answer, `apply` puts a line on the board and takes it back |
+| `meeting-speech.ts`, `standup-ai.ts`, `standup-report.ts`, `standup-followup.ts`, `standup-slack.ts`      | Clip admission, retention and calls to the speech service; speaker recaps; the daily report, its follow-up and the post to Slack                                           |
+| `work-store.ts`                                                                                           | Confirmed daily work of a room                                                                                                                                             |
+| `team-*.ts`                                                                                               | Team rooms: projects, automation, availability, and the connections to GitHub, Trello and Slack                                                                            |
+| `attachment-page.ts`, `later.ts`, `house-audit.ts`, `usage.ts`, `subscriptions.ts`                        | Lists of files and links; things a person set for later; the owner's security log; daily usage counts; the subscription plan of a house                                    |
+
+The other Durable Objects and the Wasm module:
+
+| File in `src/`                      | What it holds                                                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `table-do.ts`, `dummy-do.ts`        | `TableDO`: the host of a game table for every game; `DummyDO`: the old namespace of Dummy tables                               |
+| `bank-do.ts`                        | `BankDO`: chips, the ledger, the league and loans                                                                              |
+| `file-do.ts`                        | `FileDO`: shared files and attachments of task boards                                                                          |
+| `account-do.ts`                     | `AccountDO`: linked sign-ins, saved profiles, codes, connected AI apps, signed-out sessions and the index of a person's houses |
+| `directory-do.ts`, `file-ledger.ts` | `DirectoryDO`: the list of houses, quotas and counters of the whole site; its count of stored file bytes                       |
+| `house-wipe.ts`, `wipe.ts`, `kv.ts` | The Durable Object of a table, the directory and erasing a house; erasing a Durable Object's storage; small values             |
+| `wasm.ts`                           | Loads the Wasm module and exposes its scratch buffer                                                                           |
+| `*-rust.ts`, `hos.ts`, `bangkok.ts` | Adapters that pack numbers for the Wasm module: games and bots, layout, presence, votes, reports, bookings, calendar days      |
+
+## Where each feature lives
+
+Server files without a folder are in `src/`, tests are in `test/`, and client paths start at `apps/web/src/`. The
+[web README](../web/README.md#where-each-feature-lives) has the client part in more detail and the browser tests.
+
+| Feature                                                                                                                                                     | Server part                                                                                                                                           | Tests                                                                                 | Client part                                                                       |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Task boards ([0038](../../docs/adr/0038-task-boards.en.md), [0050](../../docs/adr/0050-agile-boards.en.md), [0052](../../docs/adr/0052-mirror-cards.en.md)) | `tasks.ts`, `task-*.ts`; messages `tk.*` in `packages/protocol/src/tasks.ts`                                                                          | `task-*.test.ts`, `boards-alarm.test.ts`                                              | `ui/tasks/`, `lib/tasks.ts`                                                       |
+| Attachments of cards ([0041](../../docs/adr/0041-task-attachments.en.md))                                                                                   | `task-file-routes.ts`, `file-do.ts`, `file-ledger.ts`                                                                                                 | `task-files.test.ts`                                                                  | `lib/task-files.ts`                                                               |
+| Meetings that become cards ([0051](../../docs/adr/0051-meeting-to-boards.en.md))                                                                            | `meet-plan.ts`, `meet-plan-*.ts`; requests in `packages/protocol/src/meet-plan.ts`                                                                    | `meet-plan.test.ts`, `meet-plan-check.test.ts`, `meet-to-board.test.ts`               | `ui/MeetPlan.tsx`, `ui/MeetPlanDialog.tsx`, `ui/MeetSend.tsx`, `ui/MeetTasks.tsx` |
+| Transcripts, speaker recaps and the report for Slack ([0044](../../docs/adr/0044-gpu-speech.en.md), [0046](../../docs/adr/0046-speaker-recaps.en.md))       | `meeting-speech.ts`, `standup-*.ts`, `packages/meeting/src/report.ts`, the services `apps/speech` and `apps/asr`                                      | `meeting-speech.test.ts`, `standup-*.test.ts`                                         | `ui/MeetingCapture.tsx`, `ui/MeetingTools.tsx`, `ui/StandupReview.tsx`            |
+| Leave requests ([0043](../../docs/adr/0043-leave-requests.en.md))                                                                                           | `leave.ts`; message `lv` in `packages/protocol/src/leave.ts`                                                                                          | `leave.test.ts`                                                                       | `ui/LeaveForms.tsx`, `ui/LeaveMore.tsx`, `ui/LeaveKit.tsx`                        |
+| Calls to people away ([0045](../../docs/adr/0045-calls-to-people-away.en.md)) and push ([0019](../../docs/adr/0019-web-push.md))                            | `callMember()` in `space-do.ts`, `push.ts`, `fcm.ts`                                                                                                  | `call-offline.test.ts`, `call-push.test.ts`, `push*.test.ts`, `fcm.test.ts`           | `ui/CallerCard.tsx`, `ui/Push.tsx`, `lib/push.ts`                                 |
+| Areas beside a house ([0053](../../docs/adr/0053-house-areas.en.md))                                                                                        | `areas.ts`; `areaGo()`, `areaChange()` and `areaFurnish()` in `space-do.ts`                                                                           | `areas.test.ts`                                                                       | `ui/Areas.tsx`, `ui/AreaPanel.tsx`, `world/area-door.ts`                          |
+| House plans and map v3 ([0047](../../docs/adr/0047-new-house-plan.en.md), [0048](../../docs/adr/0048-houses-without-base.en.md))                            | `create()`, `makeBare()` and `insertPlan()` in `space-do.ts`; `packages/protocol/src/prefab.ts` and `starter.ts`                                      | `map-version.test.ts`, `prefab.test.ts`, `replan.test.ts`, `under-house-move.test.ts` | `ui/HousePicker.tsx`, `ui/BuildRooms.tsx`                                         |
+| Room builder and land brush ([0049](../../docs/adr/0049-land-brush.en.md))                                                                                  | `layoutMessage()` in `space-do.ts`, `layout-rust.ts`; `packages/protocol/src/layout.ts`                                                               | `layout.test.ts`, `layout-rust.test.ts`                                               | `ui/BuildRooms.tsx`, `world/builder-rules.ts`                                     |
+| Fight mode and its shop                                                                                                                                     | the two fight parts of `space-do.ts`; `packages/protocol/src/fight.ts` and `fight-items.ts`                                                           | `fight.test.ts`, `fight-shop.test.ts`                                                 | `ui/Fight.tsx`, `world/fight.ts`                                                  |
+| Cars                                                                                                                                                        | the part `cars` of `space-do.ts`; `packages/protocol/src/car.ts`                                                                                      | `cars.test.ts`                                                                        | `ui/CarHud.tsx`, `world/car.ts`                                                   |
+| Things to use with the key E (lamps, fridge, coffee, garden, fishing)                                                                                       | no file of their own: `state` passes on the pose and what a hand holds, `decor.set` switches a lamp, the garden is in `packages/protocol/src/life.ts` | `space.test.ts`, `life.test.ts`                                                       | `world/usable.ts`                                                                 |
+| 3D office view, New Year countdown                                                                                                                          | none, they run in the browser only                                                                                                                    | none here                                                                             | `ui/OfficeView.tsx`, `ui/NewYear.tsx`                                             |
+| AI access over MCP ([0036](../../docs/adr/0036-mcp-read-only.en.md))                                                                                        | `mcp.ts`, `mcp-store.ts`                                                                                                                              | `mcp.test.ts`                                                                         | `ui/AiAccess.tsx`                                                                 |
+| Team rooms and their connections ([0031](../../docs/adr/0031-team-hub.md), [0037](../../docs/adr/0037-team-connections.en.md))                              | `team-*.ts`                                                                                                                                           | `team-*.test.ts`                                                                      | `ui/team/`                                                                        |
+| GitHub cards in chat rooms ([0040](../../docs/adr/0040-github-chat-rooms.en.md))                                                                            | the part `GitHub in the chat rooms` of `space-do.ts`, `team-github.ts`                                                                                | `gh-chat.test.ts`, `github-feed.test.ts`, `github-feed-access.test.ts`                | `ui/GithubRooms.tsx`, `ui/FeedCard.tsx`                                           |
+| Voice, video and screen sharing ([0007](../../docs/adr/0007-webrtc-mesh.md), [0024](../../docs/adr/0024-realtime-sfu.md))                                   | the signalling in `space-do.ts`, `sfu.ts`, `ice.ts`, `spatial.ts`                                                                                     | `sfu.test.ts`, `ice.test.ts`, `rtc-quota.test.ts`, `room-voice.test.ts`               | `lib/rtc.ts`, `lib/sfu.ts`, `world/hearing.ts`                                    |
+| Game tables, chips and loans ([0015](../../docs/adr/0015-game-modules.md), [0020](../../docs/adr/0020-chip-loans.md))                                       | `table-do.ts`, `bank-do.ts`, `games-rust.ts`, `packages/game-*`                                                                                       | `table*.test.ts`, `bank.test.ts`, `loans.test.ts` and one file per game               | `games/`, `ui/Tables.tsx`, `ui/Loans.tsx`                                         |
+| Festivals                                                                                                                                                   | `setFestival()` and `addFestivalItem()` in `space-do.ts`, `packages/protocol/src/festival.ts`                                                         | `festival.test.ts`                                                                    | `ui/FestivalPanel.tsx`, `ui/FestivalLayer.tsx`                                    |
+| Subscription plans, off by default ([guide](../../docs/subscriptions.en.md))                                                                                | `subscriptions.ts`, `subscription-routes.ts`, `packages/protocol/src/plans.ts`                                                                        | `subscriptions.test.ts`, `subscription-api.test.ts`                                   | `ui/Pricing.tsx`, `ui/Subscription.tsx`                                           |
+| First-party error reports                                                                                                                                   | `client-errors.ts` ([guide](../../docs/client-errors.md))                                                                                             | `client-errors.test.ts`                                                               | `lib/client-errors.ts`                                                            |
+| Reports from users                                                                                                                                          | `operations.ts`, `report-admin.ts`                                                                                                                    | `operations.test.ts`, `report-images.test.ts`, `report-reply-images.test.ts`          | `modules/support/`                                                                |
+| Admin monitor ([0027](../../docs/adr/0027-admin-monitor.md), [0028](../../docs/adr/0028-usage-by-person.md))                                                | `monitor.ts`, `monitor-operations.ts`, `metrics.ts`, `people.ts`, `cloud.ts`, `usage.ts`                                                              | `monitor.test.ts`, `metrics-rust.test.ts`, `usage.test.ts`                            | `ui/Monitor*.tsx`                                                                 |
 
 ## Routes
 
-The tables below cover selected routes. See [`src/index.ts`](src/index.ts) for the full registration list.
+The tables below list every route. Most are registered in [`src/index.ts`](src/index.ts), and the text above a table
+names the other file. `:id` is a house, `:uid` a person.
 
 Mount new house features as `Hono<App>` subrouters in [`src/index.ts`](src/index.ts). Use `member` (with an optional permission) or
 `ownerOnly` from [`src/access.ts`](src/access.ts) for house permissions and `limit` for sensitive routes.
@@ -55,69 +128,153 @@ All `/api/*` requests pass through [`src/http.ts`](src/http.ts).
    hosts and use a random signing key as described in [configuration](../../docs/configuration.en.md).
 2. WebSocket upgrades require an exact same-site origin or an exact origin listed in `ALLOWED_ORIGINS`. Writes
    check any supplied origin. Signed webhooks and CLI requests can omit it. Cross-site writes without one fail.
-3. Most writes use `application/json`. Files and PCM clips use `application/octet-stream`, report images use `image/jpeg`, and the team shortcut accepts form data.
-4. The default body limit is 8 KiB. [HTTP middleware](src/http.ts) allows 64 KiB for LINE and team webhooks, 320,000 bytes for PCM clips and standup reviews, 600,000 bytes for report images and `MAX_FILE_BYTES` for file uploads.
-5. Missing `LIMITER` blocks protected routes. A bucket limit returns 429 with `Retry-After: 60`. Temporary
+3. Most writes use `application/json`. Files, attachments and PCM clips use `application/octet-stream`, report images use `image/jpeg`, closing a report with pictures uses `multipart/form-data`, and the Slack shortcut accepts form data.
+4. The session cookie is checked on every request that may use one, together with a list of signed-out sessions.
+   A session that was signed out counts as none.
+5. The body limits are in [the HTTP middleware](src/http.ts):
+
+   | Request                                             | Limit                                                      |
+   | --------------------------------------------------- | ---------------------------------------------------------- |
+   | Everything not listed here                          | 8 KiB                                                      |
+   | `/api/client-errors`                                | 1 KiB                                                      |
+   | LINE webhook, team webhooks, Slack shortcut, `/mcp` | 64 KiB                                                     |
+   | PCM clips, `standup-review`, `meet-plan`            | 320,000 bytes                                              |
+   | One picture of a report                             | 600,000 bytes                                              |
+   | Closing a report with pictures                      | 1,220,000 bytes                                            |
+   | Shared files (`MAX_FILE_BYTES`)                     | 10 MiB                                                     |
+   | Attachments of task boards                          | 25 MiB for a video (`TK_VIDEO_BYTES`), 10 MiB for the rest |
+   | A file that becomes a task board (`IMPORT_BYTES`)   | 6 MiB                                                      |
+
+6. Missing `LIMITER` blocks protected routes. A bucket limit returns 429 with `Retry-After: 60`. Temporary
    Durable Object errors and full sockets return 503 with `Retry-After: 5`. Confirm the outcome of a write
    before retrying. A failed connection does not prove the operation was rolled back.
-6. Answers get `Cache-Control: no-store` (unless they set their own), `X-Content-Type-Options: nosniff` and a
+7. Answers get `Cache-Control: no-store` (unless they set their own), `X-Content-Type-Options: nosniff` and a
    `Referrer-Policy`.
 
-The access levels in the table below mean:
+The access levels in the tables below mean:
 
 - **Anyone**: no session needed.
 - **Session**: the `tw_session` cookie of a guest or a signed-in person.
 - **Member**: a session that is a member of the house and is not banned.
-- **Permission `x`**: the owner, or a member holding a role with permission `x` (one of `decor`, `build`, `tables`,
-  `desk`, `chat`, `board`, `seeall`, `kick` and `assign`; [ADR 0023](../../docs/adr/0023-house-roles-and-permissions.md)).
-- **Owner**: the owner of the house.
+- **Permission `x`**: the owner, or a member holding a role with permission `x`. There are thirteen: `decor`, `build`,
+  `tables`, `desk`, `chat`, `channels.private`, `board`, `forms`, `leave.approve`, `leave.all`, `seeall`, `kick` and
+  `assign` ([`roles.ts`](../../packages/protocol/src/roles.ts),
+  [ADR 0023](../../docs/adr/0023-house-roles-and-permissions.md)).
+- **Owner**: the owner of the house. **Owner or co-owner**: also a member the owner made a co-owner
+  ([ADR 0032](../../docs/adr/0032-house-co-owners.en.md)).
 - **Operator**: the header `Authorization: Bearer <ADMIN_TOKEN>`. Without `ADMIN_TOKEN` these routes answer 404.
+- **Monitor**: a person signed in through Cloudflare Access. Without `MONITOR_ACCESS_TEAM` and `MONITOR_ACCESS_AUD`
+  these routes answer 404. **Monitor operator**: a person who is also on the list `MONITOR_OPERATOR_SUBS`.
 
 The Worker checks the access level. The Durable Object then makes the finer checks, for example who may kick whom,
 which roles someone may give, or who may delete a file.
 
+### Status and error reports
+
+| Method | Path                 | Access                          | Purpose                                                                                                                         |
+| ------ | -------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/health`        | Anyone                          | Liveness, and the id and tag of the Worker version that answers                                                                 |
+| GET    | `/api/health/files`  | Anyone                          | How full the file space of the whole site is, as a level: 0, 1 (from 2.8 GB) or 2 (from 3.6 GB)                                 |
+| GET    | `/api/about`         | Anyone                          | App name and privacy contact, for the privacy page                                                                              |
+| POST   | `/api/client-errors` | Anyone, with an `Origin` header | One error report from the web page or a native app, in a fixed vocabulary. 410 when `CLIENT_ERRORS_DISABLED` names the platform |
+| POST   | `/api/quality`       | Session                         | Samples of connection and voice quality. 404 while the monitor is off                                                           |
+
 ### Profile and sign-in
 
-| Method | Path                           | Access  | Purpose                                                         |
-| ------ | ------------------------------ | ------- | --------------------------------------------------------------- |
-| GET    | `/api/health`                  | Anyone  | Liveness, and the id and tag of the Worker version that answers |
-| GET    | `/api/about`                   | Anyone  | App name and privacy contact, for the privacy page              |
-| GET    | `/api/me`                      | Anyone  | The current profile, or `null`                                  |
-| POST   | `/api/me`                      | Anyone  | Create a guest profile, or change the name and look             |
-| POST   | `/api/me/delete`               | Session | Erase linked sign-ins and the saved profile, then sign out      |
-| POST   | `/api/logout`                  | Anyone  | Clear the session cookie                                        |
-| GET    | `/api/auth/providers`          | Anyone  | Which sign-in providers are turned on                           |
-| GET    | `/api/auth/:provider/start`    | Anyone  | Start sign-in with one of the providers that are turned on      |
-| GET    | `/api/auth/:provider/callback` | Anyone  | Finish sign-in, then redirect back to the app                   |
-| GET    | `/api/me/links`                | Session | The sign-ins linked to this account                             |
-| POST   | `/api/me/links/:id/delete`     | Session | Unlink one sign-in                                              |
+`apple-auth.ts` has the routes of the native apps and `my-houses.ts` those of the house list.
+
+| Method | Path                           | Access                            | Purpose                                                                                                               |
+| ------ | ------------------------------ | --------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/me`                      | Anyone                            | The current profile, or `null`                                                                                        |
+| POST   | `/api/me`                      | Anyone                            | Create a guest profile, or change the name and look                                                                   |
+| GET    | `/api/me/houses`               | Session                           | The houses this person is a member of, 20 at a time                                                                   |
+| POST   | `/api/me/houses/sync`          | Session                           | Add the houses this device remembers (at most 20) after checking the membership of each                               |
+| POST   | `/api/me/erase-houses`         | Session                           | Leave the next house on the list and erase one's data there. One house for each call                                  |
+| POST   | `/api/me/delete`               | Session                           | Erase linked sign-ins, the saved profile and one's reports, then sign out. 409 `houses_pending` while a house is left |
+| POST   | `/api/logout`                  | Anyone                            | End this session and clear its cookie                                                                                 |
+| POST   | `/api/logout/all`              | Session                           | End every session of the account and disconnect its AI apps                                                           |
+| GET    | `/api/auth/providers`          | Anyone                            | Which sign-in providers are turned on                                                                                 |
+| GET    | `/api/auth/:provider/start`    | Anyone                            | Start sign-in with one of the providers that are turned on                                                            |
+| GET    | `/api/auth/:provider/callback` | Anyone                            | Finish sign-in, then redirect back to the app                                                                         |
+| POST   | `/api/apple/start`             | A native app                      | Start sign-in from the app for Apple, Android or Windows. Answers a one-time path for the system browser              |
+| GET    | `/api/apple/authorize`         | The system browser with that path | Go on to the provider                                                                                                 |
+| POST   | `/api/apple/finish`            | The app that started              | Exchange the returned code for the session cookie                                                                     |
+| GET    | `/api/me/links`                | Session                           | The sign-ins linked to this account                                                                                   |
+| POST   | `/api/me/links/:id/delete`     | Session                           | Unlink one sign-in                                                                                                    |
+
+### AI assistants over MCP
+
+These routes are in `mcp.ts`. The tools only read: `list_houses`, `house_overview`, `read_chat`, `read_board`,
+`list_events` and `list_team_tasks`.
+
+| Method | Path                                                                                                             | Access                     | Purpose                                                                |
+| ------ | ---------------------------------------------------------------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------------- |
+| GET    | `/.well-known/oauth-protected-resource` (also with `/mcp` at the end), `/.well-known/oauth-authorization-server` | Anyone                     | Where and how to sign in                                               |
+| POST   | `/oauth/register`                                                                                                | Anyone                     | Register an AI app and its redirect addresses                          |
+| GET    | `/oauth/authorize`                                                                                               | Anyone                     | Check the request, then go to the page `/connect`                      |
+| POST   | `/oauth/token`                                                                                                   | The AI app                 | Exchange a code or a refresh token for new tokens                      |
+| GET    | `/api/mcp/consent`                                                                                               | Session                    | What `/connect` shows: the app, and one's houses that allow AI reading |
+| POST   | `/api/mcp/authorize`                                                                                             | Session                    | Let the app read the chosen houses                                     |
+| GET    | `/api/me/mcp-apps`                                                                                               | Session                    | One's connected AI apps                                                |
+| POST   | `/api/me/mcp-apps/:id/delete`                                                                                    | Session                    | Disconnect one of them                                                 |
+| PATCH  | `/api/houses/:id/ai-read`                                                                                        | Owner or co-owner          | Allow or stop AI reading in this house. Off at first                   |
+| GET    | `/api/houses/:id/ai-audit`                                                                                       | Owner or co-owner          | Who connected which app and which tool ran, never what was read        |
+| POST   | `/mcp`                                                                                                           | A token of a connected app | The MCP endpoint. `GET` answers 405                                    |
 
 ### Houses
 
-| Method | Path                                 | Access                                              | Purpose                                                                   |
-| ------ | ------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------- |
-| POST   | `/api/houses`                        | Session                                             | Create a house                                                            |
-| GET    | `/api/houses/:id`                    | Member                                              | The house                                                                 |
-| PATCH  | `/api/houses/:id`                    | Owner                                               | Rename the house                                                          |
-| POST   | `/api/houses/:id/join`               | Session with a valid invite (none needed to rejoin) | Join a house                                                              |
-| POST   | `/api/houses/:id/invite`             | Member                                              | Make an invite link (1 to 30 days, 7 by default)                          |
-| POST   | `/api/houses/:id/leave`              | Member, not the owner                               | Leave the house                                                           |
-| POST   | `/api/houses/:id/forget-me`          | Member, not the owner                               | Leave and erase one's own data in the house                               |
-| POST   | `/api/houses/:id/members/:uid/kick`  | Member (the house checks permission `kick`)         | Remove a member                                                           |
-| POST   | `/api/houses/:id/members/:uid/roles` | Member (the house checks permission `assign`)       | Give a role to a member or take it off (`{ role, on }`)                   |
-| POST   | `/api/houses/:id/members/:uid/role`  | Owner (the house checks)                            | The old call: `mod` gives the ผู้ช่วยดูแล role, `member` takes every role off |
-| POST   | `/api/houses/:id/roles`              | Owner                                               | Make a role (name, colour, permissions)                                   |
-| POST   | `/api/houses/:id/roles/:rid`         | Owner                                               | Change a role                                                             |
-| POST   | `/api/houses/:id/roles/:rid/delete`  | Owner                                               | Delete a role                                                             |
-| POST   | `/api/houses/:id/transfer`           | Owner                                               | Give the house to another member                                          |
-| POST   | `/api/houses/:id/delete`             | Owner                                               | Delete the house for good (the name must match)                           |
-| GET    | `/api/houses/:id/ice`                | Member                                              | STUN and TURN servers for WebRTC                                          |
-| GET    | `/api/houses/:id/ws`                 | Member                                              | The house WebSocket, forwarded to `SpaceDO`                               |
-| POST   | `/api/houses/:id/meeting-speech`     | Member in the meeting                               | Submit a PCM clip or locally transcribed text for the current room        |
-| GET    | `/api/houses/:id/music/lookup`       | Member                                              | Title of a pasted YouTube link                                            |
-| GET    | `/api/houses/:id/music/search`       | Member                                              | Search YouTube by words (needs `YOUTUBE_API_KEY`; has a daily quota)      |
+| Method    | Path                                    | Access                                              | Purpose                                                                                         |
+| --------- | --------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| POST      | `/api/houses`                           | Session                                             | Create a house from a name and a plan (`starter`). 503 while the operator has paused new houses |
+| GET       | `/api/houses/:id`                       | Member                                              | The house                                                                                       |
+| PATCH     | `/api/houses/:id`                       | Owner                                               | Rename the house                                                                                |
+| PATCH     | `/api/houses/:id/theme`                 | Owner or co-owner                                   | Change the colours of the house                                                                 |
+| PATCH     | `/api/houses/:id/fight`                 | Owner or co-owner                                   | Turn fight mode on or off, for the house and for its meeting and work rooms                     |
+| PATCH     | `/api/houses/:id/festival`              | Owner or co-owner                                   | Choose the festival decorations: off, by the calendar, or one festival                          |
+| POST      | `/api/houses/:id/festival`              | Member                                              | Add an item to the festival scene                                                               |
+| POST      | `/api/houses/:id/join`                  | Session with a valid invite (none needed to rejoin) | Join a house                                                                                    |
+| POST      | `/api/houses/:id/invite`                | Member                                              | Make an invite link (1 to 30 days, 7 by default)                                                |
+| POST      | `/api/houses/:id/leave`                 | Member, not the owner                               | Leave the house                                                                                 |
+| POST      | `/api/houses/:id/forget-me`             | Member, not the owner                               | Leave and erase one's own data in the house                                                     |
+| POST      | `/api/houses/:id/members/:uid/kick`     | Member (the house checks permission `kick`)         | Remove a member                                                                                 |
+| POST      | `/api/houses/:id/members/:uid/co-owner` | Owner                                               | Make a member a co-owner, or take it back                                                       |
+| POST      | `/api/houses/:id/members/:uid/roles`    | Member (the house checks permission `assign`)       | Give a role to a member or take it off (`{ role, on }`)                                         |
+| POST      | `/api/houses/:id/members/:uid/role`     | Owner (the house checks)                            | The old call: `mod` gives the ผู้ช่วยดูแล role, `member` takes every role off                       |
+| POST      | `/api/houses/:id/roles`                 | Owner                                               | Make a role (name, colour, permissions)                                                         |
+| POST      | `/api/houses/:id/roles/:rid`            | Owner                                               | Change a role                                                                                   |
+| POST      | `/api/houses/:id/roles/:rid/delete`     | Owner                                               | Delete a role                                                                                   |
+| GET       | `/api/houses/:id/security-log`          | Owner                                               | Changes of roles, members and ownership in the last 30 days, at most 100                        |
+| POST      | `/api/houses/:id/transfer`              | Owner                                               | Give the house to another member                                                                |
+| POST      | `/api/houses/:id/delete`                | Owner                                               | Delete the house for good (the name must match)                                                 |
+| GET       | `/api/houses/:id/ice`                   | Member                                              | STUN and TURN servers for WebRTC                                                                |
+| GET       | `/api/houses/:id/ws`                    | Member                                              | The house WebSocket, forwarded to `SpaceDO`                                                     |
+| POST      | `/api/houses/:id/calendar`              | Member (a booking of one's own)                     | Start adding one booking to one's own Google Calendar. Needs Google sign-in                     |
+| GET, POST | `/api/houses/:id/subscription`          | Owner                                               | The plan of the house and its usage; ask for a trial or a plan (`subscription-routes.ts`)       |
 
-### Tables, chips and loans
+### Meetings and team rooms
+
+The team routes are in `team-routes.ts`. `:zone` is a meeting room: `meet` or `rm<id>`.
+
+| Method    | Path                                                                | Access                                                     | Purpose                                                                                                                   |
+| --------- | ------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| POST      | `/api/houses/:id/meeting-speech`                                    | Member in the meeting                                      | Submit a PCM clip or locally transcribed text for the current room. Works only when the speech service is bound           |
+| POST      | `/api/houses/:id/standup-review`                                    | Member in the meeting room (the house checks who may send) | Prepare the report of a stand-up round or of a stretch of a meeting, and send it to Slack once a person approved the text |
+| POST      | `/api/houses/:id/meet-plan`                                         | Member (the house checks room and board)                   | Link a room to a task board, read the meeting now, and look at, apply or take back a plan                                 |
+| GET, POST | `/api/houses/:id/team/:zone`                                        | Member (the room's team; the house checks)                 | Read a team room, or change it                                                                                            |
+| POST      | `/api/houses/:id/team/:zone/availability`                           | Member (the same check)                                    | Share one's free time from Google Calendar with the room                                                                  |
+| POST      | `/api/houses/:id/team/:zone/connect`                                | Admin of the team room (the house checks)                  | Connect GitHub or Trello, choose a repository or board, or disconnect                                                     |
+| GET       | `/api/houses/:id/team-overview`, `/api/houses/:id/team-executive`   | Member                                                     | Figures across one's team rooms                                                                                           |
+| POST      | `/api/houses/:id/github/start`                                      | Owner (the house checks)                                   | Connect GitHub for cards in the chat rooms                                                                                |
+| GET       | `/api/team/connect/github/callback`                                 | The person who started                                     | GitHub returns here                                                                                                       |
+| POST      | `/api/team/connect/trello`                                          | The person who started                                     | The page `/trello-connect.html` hands over the Trello token                                                               |
+| GET       | `/api/team/availability/shared`, `/api/team/availability/cancelled` | Anyone                                                     | The short text after sharing free time                                                                                    |
+| POST      | `/api/team/hooks/github-app`                                        | GitHub (signature checked)                                 | One webhook for the whole GitHub App                                                                                      |
+| POST      | `/api/team/hooks/:provider/:house/:zone`                            | The provider (signature checked)                           | Webhook of a room that the operator connected                                                                             |
+| POST      | `/api/team/slack/shortcut`                                          | Slack (signature checked)                                  | Send a Slack message to a team room                                                                                       |
+
+### Tables, chips, loans and music
+
+The routes for chips and loans are in `bank-routes.ts`.
 
 | Method | Path                                   | Access                      | Purpose                                                                         |
 | ------ | -------------------------------------- | --------------------------- | ------------------------------------------------------------------------------- |
@@ -138,75 +295,115 @@ which roles someone may give, or who may delete a file.
 | POST   | `/api/houses/:id/loans/:loan/repay`    | Member (the borrower)       | Pay back part or all of a loan                                                  |
 | POST   | `/api/houses/:id/loans/:loan/nudge`    | Member (the lender)         | Remind the borrower, at most once a day per loan                                |
 | POST   | `/api/houses/:id/loans/:loan/forgive`  | Member (the lender)         | Let the rest of a loan go                                                       |
+| GET    | `/api/houses/:id/music/lookup`         | Member                      | Title of a pasted YouTube link                                                  |
+| GET    | `/api/houses/:id/music/playlist`       | Member                      | The first 100 songs of a YouTube playlist (needs `YOUTUBE_API_KEY`)             |
+| GET    | `/api/houses/:id/music/search`         | Member                      | Search YouTube by words (needs `YOUTUBE_API_KEY`; has a daily quota)            |
 
 The limits of loans (amounts, terms, how many at once) are in `packages/protocol/src/loan.ts`, and `BankDO` applies
 them.
 
 ### Files, notifications and LINE
 
-| Method | Path                                | Access                                                              | Purpose                                             |
-| ------ | ----------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------- |
-| POST   | `/api/houses/:id/files`             | Member                                                              | Upload a file (binary body, at most 10 MB)          |
-| GET    | `/api/houses/:id/files`             | Member                                                              | List files                                          |
-| GET    | `/api/houses/:id/files/:fid`        | Member                                                              | Download a file                                     |
-| POST   | `/api/houses/:id/files/:fid/delete` | Member (the uploader, or permission `board`; the file store checks) | Delete a file                                       |
-| GET    | `/api/houses/:id/push`              | Member                                                              | Whether Web Push is on, and the public key          |
-| POST   | `/api/houses/:id/push`              | Member                                                              | Subscribe this browser to the house's notifications |
-| POST   | `/api/houses/:id/push/delete`       | Member                                                              | Unsubscribe this browser                            |
-| POST   | `/api/houses/:id/push/test`         | Member                                                              | Send a test notification to this browser            |
-| GET    | `/api/houses/:id/line`              | Member                                                              | Whether the LINE bot is on and the house is linked  |
-| POST   | `/api/houses/:id/line/link`         | Owner                                                               | Make a code to link a LINE group                    |
-| POST   | `/api/houses/:id/line/unlink`       | Owner                                                               | Unlink the LINE group                               |
-| POST   | `/api/line/webhook`                 | LINE (signature checked)                                            | Webhook of the LINE bot. 404 when the bot is off    |
+| Method | Path                                         | Access                                                              | Purpose                                                                                |
+| ------ | -------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| POST   | `/api/houses/:id/files`                      | Member                                                              | Upload a file (binary body, at most 10 MB) to the house, a chat room or a private chat |
+| GET    | `/api/houses/:id/files`                      | Member                                                              | List files                                                                             |
+| GET    | `/api/houses/:id/files/:fid`                 | Member                                                              | Download a file                                                                        |
+| POST   | `/api/houses/:id/files/:fid/delete`          | Member (the uploader, or permission `board`; the file store checks) | Delete a file                                                                          |
+| POST   | `/api/houses/:id/task-files`                 | Member (the board decides)                                          | Upload an attachment of a task board, or make a board from a file with `?import`       |
+| GET    | `/api/houses/:id/task-files/usage`           | Member                                                              | How full the 2 GB for attachments is                                                   |
+| GET    | `/api/houses/:id/task-files/:fid`            | Member (the board decides)                                          | Download an attachment. A video can be read in parts with `Range`                      |
+| GET    | `/api/houses/:id/tasks/boards/:board/export` | Member (the board decides)                                          | The board as a JSON or CSV file (`?format=json` or `csv`)                              |
+| GET    | `/api/houses/:id/push`                       | Member                                                              | Whether push is on for browsers (with the public key) and for the Android app          |
+| POST   | `/api/houses/:id/push`                       | Member                                                              | Subscribe this browser or Android app to the house's notifications                     |
+| POST   | `/api/houses/:id/push/delete`                | Member                                                              | Unsubscribe this device                                                                |
+| POST   | `/api/houses/:id/push/test`                  | Member                                                              | Send a test notification to this device                                                |
+| GET    | `/api/houses/:id/line`                       | Member                                                              | Whether the LINE bot is on and the house is linked                                     |
+| POST   | `/api/houses/:id/line/link`                  | Owner                                                               | Make a code to link a LINE group                                                       |
+| POST   | `/api/houses/:id/line/unlink`                | Owner                                                               | Unlink the LINE group                                                                  |
+| POST   | `/api/line/webhook`                          | LINE (signature checked)                                            | Webhook of the LINE bot. 404 when the bot is off                                       |
 
 Both `GET` and `HEAD` on a file recheck membership and room visibility before returning its bytes or validating
 an ETag. A matching tag returns 304 without loading file chunks. An invalid room or thread never falls back to
 the whole-house chat. FileDO creates its indexes and initializes the usage counter from existing rows on first
 access. SQLite triggers maintain the total across insertions, deletions and rollbacks to the previous writer.
 
-### Operator tools and test routes
+An upload first reserves its size in `DirectoryDO`, because the files of all houses together stop at 4 GB
+([ADR 0041](../../docs/adr/0041-task-attachments.en.md)). It answers `409 site_full` when no room is left there.
+When the house itself is full it answers `409 quota_full` for a file and `409 tk_quota_full` for an attachment.
 
-| Method    | Path                                        | Access                           | Purpose                                              |
-| --------- | ------------------------------------------- | -------------------------------- | ---------------------------------------------------- |
-| GET       | `/api/admin/houses`                         | Operator                         | Every house, least recently active first             |
-| GET       | `/api/admin/houses/:id`                     | Operator                         | One house, without chat or member names              |
-| POST      | `/api/admin/houses/:id/delete`              | Operator                         | Erase a house with its tables, chips and files       |
-| POST      | `/api/admin/houses/:id/members/:uid/forget` | Operator                         | Erase one person's data in one house                 |
-| POST      | `/api/admin/accounts/:uid/forget`           | Operator                         | Erase an account's linked sign-ins and saved profile |
-| POST, GET | `/api/e2e/push/:box`                        | Only when `E2E_FAKE_PUSH` is set | A fake push service for the e2e tests                |
+### Reports from users
+
+These routes are in `operations.ts` and `report-admin.ts`.
+
+| Method | Path                                   | Access               | Purpose                                    |
+| ------ | -------------------------------------- | -------------------- | ------------------------------------------ |
+| POST   | `/api/reports`                         | Session              | Send a report or an idea                   |
+| PUT    | `/api/reports/:report/images`          | Session (the sender) | Add one picture to it, at most three       |
+| GET    | `/api/reports/mine`                    | Session              | One's own reports and how they were closed |
+| GET    | `/api/reports/:report/reply-images/:n` | Session (the sender) | A picture from the answer                  |
+
+### Operator, monitor and test routes
+
+The monitor routes are in `monitor.ts`.
+
+| Method    | Path                                                                                              | Access                           | Purpose                                                                  |
+| --------- | ------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------ |
+| GET       | `/api/admin/houses`                                                                               | Operator                         | Every house, least recently active first                                 |
+| GET       | `/api/admin/houses/:id`                                                                           | Operator                         | One house, without chat or member names                                  |
+| POST      | `/api/admin/houses/:id/delete`                                                                    | Operator                         | Erase a house with its tables, chips and files                           |
+| POST      | `/api/admin/houses/:id/members/:uid/forget`                                                       | Operator                         | Erase one person's data in one house                                     |
+| POST      | `/api/admin/accounts/:uid/forget`                                                                 | Operator                         | Erase an account's linked sign-ins and saved profile                     |
+| GET       | `/api/admin/overview`                                                                             | Operator                         | A page of house figures, feature switches and waiting reports            |
+| POST      | `/api/admin/features`                                                                             | Operator                         | Turn `newHouses`, `musicSearch` or `reports` on or off                   |
+| POST      | `/api/admin/index-houses`                                                                         | Operator                         | Index memberships from before the house list existed, up to 20 at a time |
+| GET       | `/api/admin/reports/:report/images/:n`                                                            | Operator                         | A picture of a report                                                    |
+| POST      | `/api/admin/reports/:report/close`                                                                | Operator                         | Close a report, with an answer if there is one                           |
+| GET, POST | `/api/admin/houses/:id/subscription`                                                              | Operator                         | Read or decide the plan of a house                                       |
+| GET       | `/api/monitor/live`, `overview`, `analytics`, `history`, `people`, `cloud`, `files`, `houses/:id` | Monitor                          | The figures of the page `/admin`                                         |
+| GET       | `/api/monitor/reports`, `/api/monitor/reports/:report/images/:n`                                  | Monitor operator                 | Waiting reports and their pictures                                       |
+| POST      | `/api/monitor/reports/:report/close`, `/api/monitor/actions`                                      | Monitor operator                 | Close a report; change a feature switch or an incident                   |
+| GET, POST | `/api/monitor/houses/:id/subscription`                                                            | Monitor operator                 | Read or decide the plan of a house                                       |
+| POST, GET | `/api/e2e/push/:box`                                                                              | Only when `E2E_FAKE_PUSH` is set | A fake push service for the e2e tests                                    |
+| POST      | `/api/e2e/under/:id/:op`                                                                          | Only when `E2E_OLD_MAP` is `1`   | Give a house an old map for the e2e tests                                |
 
 An unregistered `/api/*` path answers `404 {"error":"not_found"}`.
 
 ## Durable Objects
 
-| Binding     | Class         | One object per            | Holds                                                                                                                                             |
-| ----------- | ------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SPACE`     | `SpaceDO`     | House                     | Members and roles, the house WebSocket, chat and direct messages, board, events, map, rooms and decor, the list of tables, Web Push subscriptions |
-| `TABLE`     | `TableDO`     | Table (`<house>:<table>`) | One game table and its WebSockets                                                                                                                 |
-| `DUMMY`     | `DummyDO`     | Dummy table (`dum-*`)     | The same host as `TableDO`, kept as a separate namespace for older Dummy tables                                                                   |
-| `BANK`      | `BankDO`      | House                     | Chips (double-entry ledger), league and loans                                                                                                     |
-| `FILES`     | `FileDO`      | House                     | Shared files, in 1 MB rows of SQLite                                                                                                              |
-| `ACCOUNTS`  | `AccountDO`   | One object (`accounts`)   | Linked sign-ins, saved profiles, LINE link codes                                                                                                  |
-| `DIRECTORY` | `DirectoryDO` | One object (`directory`)  | The list of houses for the operator tools, and the music search quota                                                                             |
+| Binding     | Class         | One object per                                                           | Holds                                                                                                                                                                                                                        |
+| ----------- | ------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SPACE`     | `SpaceDO`     | House                                                                    | Members and roles, the house WebSocket, chat and direct messages, board, events, map, rooms, decor and areas, meeting rooms and transcripts, task boards, leave requests, team rooms, the list of tables, push subscriptions |
+| `TABLE`     | `TableDO`     | Table (`<house>:<table>`)                                                | One game table and its WebSockets                                                                                                                                                                                            |
+| `DUMMY`     | `DummyDO`     | Dummy table (`dum-*`)                                                    | The same host as `TableDO`, kept as a separate namespace for older Dummy tables                                                                                                                                              |
+| `BANK`      | `BankDO`      | House                                                                    | Chips (double-entry ledger), league and loans                                                                                                                                                                                |
+| `FILES`     | `FileDO`      | House                                                                    | Shared files and attachments of task boards, in 1 MB rows of SQLite                                                                                                                                                          |
+| `ACCOUNTS`  | `AccountDO`   | One object (`accounts`), and small ones named `sessions:*` and `homes:*` | Linked sign-ins, saved profiles, LINE link codes and connected AI apps; signed-out sessions; the index of a person's houses                                                                                                  |
+| `DIRECTORY` | `DirectoryDO` | One object (`directory`)                                                 | The list of houses, feature switches, reports from users, monitor counters, the music search quota and the count of stored file bytes                                                                                        |
+
+The house and its tables, bank and files are named by the house id. `sessions:*` and `homes:*` spread these two lists
+over up to 4,096 objects each, so that checking a session does not go through the one identity object.
 
 All classes use SQLite storage. The migrations in `wrangler.jsonc` are `v1` (`SpaceDO`, `TableDO`, `BankDO`), `v2`
 (`FileDO`, `DummyDO`, `AccountDO`) and `v3` (`DirectoryDO`). A new class needs a new migration tag; never change or
-remove an old one.
+remove an old one. New tables of a house are appended to `MIGRATIONS` in [`src/space-schema.ts`](src/space-schema.ts).
 
 ## Bindings and settings
 
 The [Wrangler configuration](wrangler.jsonc) includes the following bindings and settings.
 
-- the seven Durable Object bindings above and the production `SPEECH` service binding for private transcription
+- the seven Durable Object bindings above and the production `SPEECH` service binding for transcripts, recaps and the meeting assistant
 - `LIMITER` for Workers Rate Limiting, 30 requests per 60 seconds per key
 - `CF_VERSION_METADATA` for the version ID and tag reported by `/api/health`
 - `vars` including `APP_NAME` and `ALLOWED_ORIGINS`
 - static assets, the production custom domain, `workers_dev` and `preview_urls`
 - `observability` and `upload_source_maps`
+- a `previews` block that repeats the bindings for the preview of a pull request, with Durable Objects of its own and without `SPEECH`
 
-`SESSION_SECRET` is the only required secret. The optional secrets (sign-in, LINE bot, TURN, YouTube, Web Push,
-operator token, privacy contact) are typed in [`src/env.d.ts`](src/env.d.ts) and listed in
-[`.dev.vars.example`](.dev.vars.example). A feature whose secret is not set is turned off.
+`SESSION_SECRET` is the only required secret. The optional ones (sign-in, LINE bot, TURN, SFU, YouTube, browser and
+Android push, team connections, Slack report, monitor, operator token, privacy contact) are typed in
+[`src/env.d.ts`](src/env.d.ts), and [`.dev.vars.example`](.dev.vars.example) lists most of them. A feature whose
+secret is not set is turned off.
 
 The full list of variables, secrets and bindings, with what each one does, is in
 [`docs/configuration.en.md`](../../docs/configuration.en.md).
@@ -221,8 +418,8 @@ pnpm run wasm:build
 pnpm run wasm:test
 ```
 
-The build produces `src/generated/kernels.wasm` and `src/generated/kernels.d.ts`. Both are generated locally and in CI.
-The Worker’s `dev`, `typecheck` and `test` scripts build them automatically. When using Vitest or Wrangler directly,
+`pnpm run wasm:build` builds the crate four times, each time with another Cargo feature. The Worker module goes to `src/generated/kernels.wasm` with its types in `src/generated/kernels.d.ts`. The browser gets three small modules (`world`, `audio` and `hint`) in `../web/src/lib/generated/` ([ADR 0039](../../docs/adr/0039-browser-wasm.en.md)). All of them are generated locally and in CI.
+The Worker’s `dev`, `typecheck` and `test` scripts build the Worker module automatically. When using Vitest or Wrangler directly,
 run `pnpm run wasm:build` first and repeat after Rust edits. `pnpm run wasm:test` runs rustfmt checks, native tests
 and Clippy. The Worker tests compare the compiled module with the TypeScript reference inside `workerd`.
 
@@ -288,14 +485,16 @@ pnpm --filter @tangwong/worker test
 
 - The tests run inside workerd, the Workers runtime, with `@cloudflare/vitest-plugin`. The plugin reads
   `wrangler.jsonc`, so the tests use the configured Durable Objects, rate limiter and SPA routing.
-- [`vitest.config.ts`](vitest.config.ts) sets test-only secrets as Miniflare bindings. It makes a new Web Push key for
-  every run, so no private key is ever written down.
-- Test files are `test/**/*.test.ts`. Shared helpers are in `test/helpers.ts` and `test/push-helpers.ts`.
+- [`vitest.config.ts`](vitest.config.ts) sets test-only secrets as Miniflare bindings. It makes a new Web Push key and
+  a new Firebase service account key for every run, so no private key is ever written down. `SPEECH` is a small stand-in there.
+- Test files are `test/**/*.test.ts`. Shared helpers are in `test/helpers.ts`, `test/push-helpers.ts` and
+  `test/task-helpers.ts`. A file named `*-rust.test.ts` compares the Wasm module with the TypeScript rules.
+  `test/e2e-monitor.ts` and `test/e2e-sfu.ts` are not tests: they are the local servers of two browser tests.
 - Coverage uses `@vitest/coverage-istanbul`, because V8 coverage cannot be collected inside workerd. The minimums are
   in the `coverage.thresholds` of `vitest.config.ts`. Raise them when coverage goes up.
 - Miniflare serves [a small test shell](test/assets/index.html) so Worker tests can run independently of the web build and art.
 
-[GitHub Actions](../../.github/workflows/ci.yml) runs the full Worker suite in `check`. The parallel `kernels` job builds the release module, runs native tests, checks selected Worker cases against TypeScript and exercises batched and legacy movement in isolated houses. The [Node benchmark](scripts/benchmark.test.ts) measures a hard checkers turn and the movement codec including the adapter. The [meeting](scripts/meeting.benchmark.test.ts) and [layout](scripts/geometry.benchmark.test.ts) cases also include packing and copying. Only the task and dashboard comparisons include in-memory SQLite. The private speech benchmark adds loopback HTTP and inference in a separate run. See [testing](../../docs/testing.en.md) for coverage and browser checks.
+[GitHub Actions](../../.github/workflows/ci.yml) runs the full Worker suite and the recovery drill in `check`. The parallel `kernels` job builds the release module, runs native tests, checks selected Worker cases against TypeScript and exercises batched and legacy movement in isolated houses. The [Node benchmark](scripts/benchmark.test.ts) measures a hard checkers turn and the movement codec including the adapter. The [meeting](scripts/meeting.benchmark.test.ts) and [layout](scripts/geometry.benchmark.test.ts) cases also include packing and copying. Only the task and dashboard comparisons include in-memory SQLite. The private speech benchmark adds loopback HTTP and inference in a separate run. See [testing](../../docs/testing.en.md) for coverage and browser checks.
 
 ## Operator tools
 
@@ -304,9 +503,13 @@ pnpm --filter @tangwong/worker test
 ```bash
 pnpm admin houses                       # every house, least recently active first
 pnpm admin house <id>                   # one house (no chat, no member names)
+pnpm admin dashboard [cursor] [--html]  # one page of figures, feature switches and waiting reports
+pnpm admin feature <name> on|off --yes  # turn newHouses, musicSearch or reports on or off
+pnpm admin close-report <id> --yes      # close a report that is dealt with
 pnpm admin delete <id> --yes            # erase a house with its tables, chips and files
-pnpm admin forget <house> <uid> --yes   # erasure request for one person in one house
+pnpm admin forget <house> <uid> --yes   # erasure request for one person in one house (also if removed)
 pnpm admin forget-account <uid> --yes   # erase linked sign-ins and the saved profile
+pnpm admin index-houses --yes [--all]   # add memberships from before the house list existed to it
 ```
 
 - The token comes from `TANGWONG_ADMIN_TOKEN`, or from the file `~/.tangwong-admin-token`. It must match the Worker

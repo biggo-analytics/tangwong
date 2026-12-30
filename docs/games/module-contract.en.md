@@ -18,7 +18,7 @@ defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, s
 4. **Never throw an error**: an invalid action returns `reject(code, message)` with a message in Thai. This includes unknown actions (the `default:` branch of the switch).
 5. **Secrets live only in the state**: `view(state, viewer)` is the only thing that reaches a player. It must not contain other players' cards, the deck or the salt.
 6. **The player id comes from the host**: every action has an `id` that the host fills in from the authenticated connection. Message schemas have no `id` field. Never trust an id that comes with a message.
-7. **Chips are never created or lost** (chip games): while players are seated, the total of the chips on all seats stays the same. Chips only move between seats.
+7. **Chips are never created or lost** (chip games): while players are seated, the total of the chips on all seats stays the same. Chips only move between seats, and only when hands are settled. The host relies on this when a game starts over in the middle of a round: everyone keeps the chips that `seats()` reports.
 8. **Never change `id` or `prefix`** once the game is in production. The `id` is stored in the house's table list, and each table's Durable Object is named `<house>:<prefix>-<n>`.
 9. **Whether a bot is due must depend only on the state**. The host uses the optional `bot.due(state)` to schedule an alarm. Without it, the host checks `bot.step(state, { rng: seededRng(0), now })`. Both checks must agree with whether `step` will return an action when the alarm runs with the real RNG.
 
@@ -46,7 +46,7 @@ defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, s
 
 ### Messages
 
-- The shared messages that the host handles for every game (`CORE_MESSAGES` in `packages/game-sdk/src/messages.ts`) are `sit`, `leave`, `start`, `addBot`, `kickBot`, `say`, `throw`, `chat` and `claimWin`. A game must not reuse these names.
+- The shared messages that the host handles for every game (`CORE_MESSAGES` in `packages/game-sdk/src/messages.ts`) are `sit`, `leave`, `start`, `addBot`, `kickBot`, `say`, `throw`, `chat`, `claimWin` and `reset`. A game must not reuse these names.
 - A game's own messages can carry any field that Valibot can check. Keep number ranges as narrow as possible (e.g. `intIn(0, 8)`), and give every list a maximum length (e.g. `cardList(1, 9)` or `v.maxLength`).
 - Both JSON and binary table messages use the same schema, version and limit of 20 messages per second per connection. `MAX_MESSAGE_BYTES` is 4096. `parseMessage` checks the length of the raw string, while `parseValue` checks the JSON length of the decoded object including `v: 1`. The module still checks turn order, card ownership and other game rules.
 
@@ -64,12 +64,12 @@ defineGame<State, Action, View, Rules>({ id, prefix, name, maxTables, economy, s
 | `buyIn(rules)`                | The chips needed to sit down (chip games only)                                                                                                                                                                                                                               |
 | `bot.due(state)`              | Optional. Return whether a bot action is due without searching for the move.                                                                                                                                                                                                 |
 | `bot.step(state, ctx)`        | Returns one action or `null`. The host tries it when the alarm fires. See rule 9 and the timing below.                                                                                                                                                                       |
-| `bot.beforeStart(state, ctx)` | Bot actions before a round starts (Pok Deng: bots place their bets). The host skips actions that are rejected, and throws them all away if `start` fails                                                                                                                     |
+| `bot.beforeStart(state, ctx)` | Bot actions before a round starts (Pok Deng: bots put down their chips). The host skips actions that are rejected, and throws them all away if `start` fails                                                                                                                 |
 | `finished(prev, next, table)` | The round that just ended, `{ key, round, record, results }`, or null. The host keeps `record` for replay, and in chip games sends `results` to the league. The module must leave bots out of `results` itself (Pok Deng does this in `packages/game-pokdeng/src/module.ts`) |
 
 ### Bot scheduling in the Worker
 
-[`TableDO`](../../apps/worker/src/table-do.ts) takes the earlier of the next bot move (`now + 800 ms`) and the turn deadline. A `null` deadline disables the turn timer. Bots still act on untimed tables. On an alarm the host tries the bot first. A successful action goes through the normal reducer and schedules from the new state.
+[`TableDO`](../../apps/worker/src/table-do.ts) takes the earliest of the next bot move (`now + 800 ms`), the turn deadline and the end of an open request to start over. A `null` deadline disables the turn timer. Bots still act on untimed tables. On an alarm the host tries the bot first. A successful action goes through the normal reducer and schedules from the new state.
 
 If `step` returns `null` on an unchanged position, the host keeps only a future deadline or tries `timeout` if it has expired. A rejected timeout clears the alarm. This avoids polling a restored board with no legal move. Keep `due` consistent with `step` for playable positions, including draw offers addressed to a bot outside its turn.
 
@@ -83,6 +83,15 @@ If `step` returns `null` on an unchanged position, the host keeps only a future 
 | `{ t: 'rules', rules }`                    | The house owner or a member with the `tables` permission saves the rules                                                                                     | Between rounds (`live === false`), apply them at once. In the middle of a round, keep them in `next` and apply them when the round ends. If the rules sent equal the current rules, set `next` to null. If the number of seats goes down, move the seated players together, or reject with `too_many_seated` when more people are seated than the new number of seats |
 | `{ t: 'timeout' }`                         | `status().deadline` is reached                                                                                                                               | Play for the slow player (for example, draw and discard for them, or mark the first free cell). Reject with `not_due` if the time has not come yet                                                                                                                                                                                                                    |
 
+### When a person has gone from an untimed table (`resign`)
+
+A person who closes the screen in the middle of a round keeps the seat. At a table without a time limit (`deadline` is `null` while `live` is true) nothing would then move the game on. So a game that offers no time limit must also accept `{ t: 'resign', id }` in `apply`. When the person has had no connection for 5 minutes (`CLAIM_AFTER_MS`), a seated player can send `claimWin`. The host checks the seat, the live round without a deadline and the time away, and then applies `resign` for the person who has gone.
+
+- Thai checkers and Makruk end the board and the other side wins. In both, players can also resign themselves, so `resign` is one of the game's own messages.
+- Stumps has no single opponent to win, so it starts the 15-second clock for the rest of that game. Players cannot send `resign`: it is not in the game's `messages`.
+
+The button is `ClaimWin` in `apps/web/src/games/board/ClaimWin.tsx`.
+
 ## What the host does for you (the module does not write this)
 
 - The WebSocket, identity and the house membership check. A table accepts at most 24 connections, and 20 messages per second per connection.
@@ -91,7 +100,8 @@ If `step` returns `null` on an unchanged position, the host keeps only a future 
 - Bots: their names (picked from a list per style, such as ไอ้ด่าง, พี่หมู and ป้าแจ่ม), ids and alarms, and turning off adding bots per table (`bots`).
 - People who have closed their screen are made to stand up before a new round starts (`leave` and a chip refund). When no person is left at the table, the bots stand up too.
 - Storing the state in the Durable Object's SQLite, and keeping the last 200 rounds of history, which can be read at `GET /api/houses/:id/tables/:table/rounds` (at most 50 rounds per request, only for games with `finished`).
-- Reporting the table to the house (`TableReport` in `packages/protocol`: who is seated, which round it is, whether a round is being played, the rules, and `board` from `position`), sent whenever something changes. A change of the board position alone is sent at most once every 600 milliseconds.
+- Starting over (`reset`, the button **เริ่มใหม่**). A seated person asks, and every other seated person has 30 seconds to answer. Bots agree by themselves. A no, a withdrawal, the end of the time or a change of who is seated drops the request. When everyone agrees, `restartState` in `packages/game-sdk/src/restart.ts` builds a new state with `setup` and `sit`: the same seats and chips, and the rules that apply next. The round that was cut short is not recorded, and the numbers of stored rounds go on, so earlier replays stay.
+- Reporting the table to the house (`TableReport` in `packages/protocol`: who is seated and since when a person has been away, who is watching (at most 30 people), which round it is, whether a round is being played, the rules, and `board` from `position`), sent whenever something changes. A change of the board position alone is sent at most once every 600 milliseconds.
 - Rule changes, as described under House rules.
 - Closing a table: it rejects with `in_round` if `live` is true. Otherwise it tells every connection (`closed`), refunds the chips on every seat directly, and clears the table's data. The host does not send `leave` to the module in this case.
 
@@ -101,4 +111,4 @@ Use English snake_case codes, with a short Thai message that players understand 
 
 Codes already shared by games: `in_round`, `bad_seat`, `seat_taken`, `already_seated`, `not_seated`, `need_players`, `not_playing`, `not_your_turn`, `not_due`, `bad_rules`, `too_many_seated`, `unknown_action`. (Dummy uses `in_progress` instead of `in_round` when someone sits or leaves during a hand.)
 
-Codes the host sends itself: `rate_limited`, `bad_frame`, `no_table`, `bad_message`, `bad_target`, `not_a_bot`, `bots_off`, `no_chips`, and `in_round` (closing a table during a round).
+Codes the host sends itself: `rate_limited`, `bad_frame`, `no_table`, `bad_message`, `not_seated`, `already_seated`, `seat_taken`, `bad_target`, `not_a_bot`, `bots_off`, `insufficient` or `no_chips` (not enough chips to sit down), `cannot_claim` and `not_away` (claiming a win), and `in_round` (closing a table during a round).

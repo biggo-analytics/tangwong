@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0042-dummy-hints.md)
 
-Proposed · 2026-12-26
+- Status: Accepted · 2026-12-26
 
 ## Context
 

@@ -1,7 +1,6 @@
 # 0048: New houses have no under-house or old map furniture (map v3)
 
-- Status: Proposed
-- Date: 2026-12-29
+- Status: Accepted · 2026-12-29
 
 [ภาษาไทย](0048-houses-without-base.md)
 

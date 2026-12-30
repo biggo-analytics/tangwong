@@ -1,7 +1,6 @@
 # 0045: Calling someone who is not in the house
 
-- Status: Proposed
-- Date: 2026-12-28
+- Status: Accepted · 2026-12-29
 
 [ภาษาไทย](0045-calls-to-people-away.md)
 

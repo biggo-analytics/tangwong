@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0043-leave-requests.md)
 
-Proposed · 2026-12-28
+- Status: Accepted · 2026-12-28
 
 ## Context
 
@@ -13,7 +13,7 @@ deferred. It adds no Durable Object class and no `wrangler.jsonc` migration.
 
 What the survey of the house found:
 
-- **Roles** ([ADR 0023](0023-house-roles.md)): ten permissions in `PERMS`, roles made by the owner, a member may hold
+- **Roles** ([ADR 0023](0023-house-roles-and-permissions.md)): ten permissions in `PERMS`, roles made by the owner, a member may hold
   several, permissions are checked in the Worker and again in `SpaceDO.can()`. There is **no team, department or
   "reports to" anywhere** in the house, so a team lead does not exist yet.
 - **Bell**: the `activity` table is tied to chat messages (`kind` c/d plus `mid`). Task boards ([ADR 0038](0038-task-boards.md))
