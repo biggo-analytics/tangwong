@@ -13,6 +13,16 @@
     ]
   },
   {
+    "id": "new-year-board-readable",
+    "day": null,
+    "kind": "fixed",
+    "th": ["กระดานนับถอยหลังอ่านออกแม้พลุแตกทับ", "เงามืดรอบพลุไม่บังตัวเลขกับปุ่มบนกระดาน และไม่บังปุ่มเล็กแล้ว"],
+    "en": [
+      "The countdown stays readable under a firework",
+      "The dark sky around a firework no longer covers the numbers and buttons of the board, nor the small button."
+    ]
+  },
+  {
     "id": "monitor-report-link",
     "day": null,
     "kind": "improved",
