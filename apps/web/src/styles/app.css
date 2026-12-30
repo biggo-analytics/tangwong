@@ -1197,6 +1197,10 @@ kbd {
   background: var(--card);
   color: var(--ink);
 }
+/* the way back stands at the start of the head */
+.m-head .m-back {
+  margin-left: 0;
+}
 .m-head .icon-btn:hover {
   background: var(--accent-soft);
 }

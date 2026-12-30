@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 import { addArea, closePeople, openAreas, twoInHouse, walk } from './helpers';
 
 test.afterEach(closePeople);
@@ -55,4 +55,19 @@ test('the 3D view goes through the gate too, and shows the people on my map only
   await expect(a.locator('.loc b')).not.toHaveText('ลานสวน');
   await expect(friend).toHaveText('แพรว');
   expect(errors).toEqual([]);
+});
+
+test('the way back stands at the start of a window also for somebody who did not just make the house', async ({
+  browser,
+}) => {
+  const { a } = await twoInHouse(browser, []);
+  // (making a house loads styles of its own)
+  await a.reload();
+  await (await openAreas(a)).getByRole('button', { name: 'เพิ่มพื้นที่ใหม่' }).click();
+  const head = a.getByRole('dialog', { name: 'เพิ่มพื้นที่ใหม่' }).locator('.m-head');
+  const left = async (l: Locator) => (await l.boundingBox())!.x;
+  const back = head.getByRole('button', { name: 'ย้อนกลับ' });
+  await expect(back).toBeVisible();
+  expect((await left(back)) - (await left(head))).toBeLessThan(40);
+  expect((await left(head.getByRole('heading'))) - (await left(back))).toBeLessThan(80);
 });

@@ -1,4 +1,4 @@
-import { type Browser, expect, test } from '@playwright/test';
+import { type Browser, type BrowserContextOptions, expect, test } from '@playwright/test';
 import {
   addArea,
   closePeople,
@@ -17,10 +17,10 @@ const KEY = { s: 'ArrowDown', w: 'ArrowLeft', e: 'ArrowRight' } as const;
 const BACK = { s: 'ArrowUp', w: 'ArrowRight', e: 'ArrowLeft' } as const;
 
 /** One person in a new house; `plan` = a real new house (map v3, a ready-made plan on bare land). */
-async function alone(browser: Browser, errors: string[], name: string, plan?: string) {
+async function alone(browser: Browser, errors: string[], name: string, plan?: string, options?: BrowserContextOptions) {
   const a = await (plan
-    ? person(await browser.newContext(), errors, 'v2', true)
-    : person(await browser.newContext(), errors));
+    ? person(await browser.newContext(options), errors, 'v2', true)
+    : person(await browser.newContext(options), errors));
   await a.goto('/');
   await onboard(a, 'ต้น');
   await a.getByLabel('ชื่อบ้าน').fill(name);
@@ -126,4 +126,26 @@ test('the vegetable garden has soil that is planted, watered and picked', async 
   await work('harvest');
   await expect.poll(near, { timeout: 15_000 }).toBe('ขุดดินและปลูกผัก');
   expect(errors).toEqual([]);
+});
+
+test('on a slow line the picture of an area shows its ground first, and its pieces when they come', async ({
+  browser,
+}) => {
+  // (WebKit cannot hold back a request that goes through the service worker)
+  const { a } = await alone(browser, [], 'บ้านเน็ตช้า', undefined, { serviceWorkers: 'block' });
+  let come = () => {};
+  const line = new Promise<void>((ok) => {
+    come = ok;
+  });
+  await a.route(/\/assets\/farm-props-[\w-]+\.png/, async (r) => {
+    await line;
+    await r.continue();
+  });
+  await (await openAreas(a)).getByRole('button', { name: 'เพิ่มพื้นที่ใหม่' }).click();
+  const picture = a.getByRole('dialog', { name: 'เพิ่มพื้นที่ใหม่' }).locator('.ar-pic canvas').first();
+  await expect(picture).toHaveClass('on');
+  const look = () => picture.evaluate((c: HTMLCanvasElement) => c.toDataURL());
+  const bare = await look();
+  come();
+  await expect.poll(look).not.toBe(bare);
 });

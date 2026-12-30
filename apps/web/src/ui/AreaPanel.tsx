@@ -73,10 +73,10 @@ function Shot({ scene, fill, sign }: { scene: Scene | null; fill?: boolean; sign
   useEffect(() => {
     let on = true;
     if (scene)
-      paintScene(scene).then(
-        (p) => on && setPic(p),
-        () => {}, // no picture: the card still says it in words
-      );
+      paintScene(scene, (p) => {
+        if (on) setPic(p);
+        return on;
+      }).catch(() => {}); // no picture: the card still says it in words
     return () => {
       on = false;
     };
