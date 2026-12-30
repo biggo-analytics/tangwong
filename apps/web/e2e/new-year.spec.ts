@@ -9,9 +9,10 @@ const HOUR = 3_600_000;
 
 /**
  * The house's clock follows the page's own clock from the moment the house has answered, so moving that one moves the
- * countdown, on any day of the year. The clock goes on from there.
+ * countdown, on any day of the year. The clock goes on from there. A time set before that answer would be lost with it.
  */
 async function setClock(page: Page, when: number) {
+  await expect(page.getByText('เชื่อมต่อแล้ว')).toBeAttached();
   await page.evaluate((ms) => {
     const w = window as unknown as { RealDate?: DateConstructor };
     w.RealDate ??= Date;
