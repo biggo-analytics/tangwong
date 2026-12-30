@@ -74,6 +74,8 @@ export interface Plan {
   files: number;
   cut: number;
   old: boolean;
+  /** A board has no room for every column of the file: the cards of those that do not fit, and where they go instead. */
+  over?: { into: string; cards: { list: number; arch: boolean }[] };
 }
 /** Anything out of a file: nothing about it is known yet. */
 type Raw = Record<string, unknown>;
@@ -139,14 +141,35 @@ function tidy(f: Found): Plan {
   };
   const day = (x: unknown) => realDay(str(x));
   const hue = (x: unknown) => (/^#[0-9a-f]{6}$/i.test(str(x)) ? str(x) : '');
-  const lists = f.lists.slice(0, TK_MAX_LISTS).map((l) => ({
-    name: short(l.name, TK_NAME_MAX, 'ไม่มีชื่อ'),
-    color: hue(l.color),
-    lim: Math.min(999, Math.max(0, Math.round(num(l.lim) ?? 0))),
-    stage: TK_STAGES.find((x) => x === l.stage) ?? '',
-    arch: l.arch === true,
-  }));
+  const within = (x: unknown, n: number) => {
+    const at = num(x);
+    return at !== undefined && Number.isInteger(at) && at >= 1 && at <= n ? at : 0;
+  };
+  /** The column of a card, by its place in the file. */
+  const from = (c: Raw) => within(c.list, f.lists.length) || 1;
+  // a board that was used for years has more columns than fit: those in use first, then the archive, empty ones last
+  const used = new Set(f.cards.map(from));
+  const last = (n: number) => (f.lists[n - 1]?.arch !== true ? 0 : used.has(n) ? 1 : 2);
+  const kept = f.lists
+    .map((_, i) => i + 1)
+    .sort((a, b) => last(a) - last(b) || a - b)
+    .slice(0, TK_MAX_LISTS)
+    .sort((a, b) => a - b);
+  const lists = kept
+    .map((n) => f.lists[n - 1]!)
+    .map((l) => ({
+      name: short(l.name, TK_NAME_MAX, 'ไม่มีชื่อ'),
+      color: hue(l.color),
+      lim: Math.min(999, Math.max(0, Math.round(num(l.lim) ?? 0))),
+      stage: TK_STAGES.find((x) => x === l.stage) ?? '',
+      arch: l.arch === true,
+    }));
   if (!lists.length) lists.push({ name: 'รอทำ', color: '', lim: 0, stage: '' as const, arch: false });
+  const place = new Map(kept.map((n, i) => [n, i + 1]));
+  // a card without a column here goes to the last one that is open, and out of sight when its own was in the archive
+  const spare = lists.map((l) => l.arch).lastIndexOf(false) + 1 || lists.length;
+  const away = (c: Raw) => f.lists.length > 0 && !place.has(from(c));
+  const stored = (c: Raw) => c.arch === true || (away(c) && f.lists[from(c) - 1]?.arch === true);
   const labels = arr(f.labels)
     .slice(0, TK_MAX_LABELS)
     .map((l) => ({ name: short(l.name, TK_NAME_MAX), color: hue(l.color) || '#5b6472' }));
@@ -184,10 +207,6 @@ function tidy(f: Found): Plan {
         ...([cards, done, pts, donePts].every((x) => num(x) !== undefined) && stat.days.length <= 120 ? { stat } : {}),
       };
     });
-  const within = (x: unknown, n: number) => {
-    const at = num(x);
-    return at !== undefined && Number.isInteger(at) && at >= 1 && at <= n ? at : 0;
-  };
 
   const card = (c: Raw): PlanCard => {
     const more: string[] = [];
@@ -246,7 +265,7 @@ function tidy(f: Found): Plan {
     const at = num(c.at);
     const sprint = within(c.sprint, sprints.length);
     return {
-      list: Math.min(within(c.list, Number.MAX_SAFE_INTEGER) || 1, lists.length),
+      list: place.get(from(c)) ?? spare,
       title: title.length > TK_TITLE_MAX ? `${first(title, TK_TITLE_MAX - 1)}…` : title,
       ...(head ? { desc: head } : {}),
       labels: [
@@ -272,16 +291,21 @@ function tidy(f: Found): Plan {
       ...(at === undefined ? {} : { at: Math.max(0, Math.round(at)) }),
       ...(num(c.last) === undefined ? {} : { last: Math.max(0, Math.round(num(c.last)!)) }),
       ...(c.tpl === true ? { tpl: true } : {}),
-      ...(c.arch === true ? { arch: true } : {}),
+      ...(stored(c) ? { arch: true } : {}),
     };
   };
   const cards = f.cards.map(card);
+  const placed = (x: Raw): Raw => ({
+    ...x,
+    ...('list' in x ? { list: place.get(Number(x.list)) } : {}),
+    ...('to' in x ? { to: place.get(Number(x.to)) } : {}),
+  });
   const rules = arr(f.rules)
     .slice(0, TK_MAX_RULES)
     .map((r) => ({
       name: short(r.name, TK_NAME_MAX, 'คำสั่ง'),
-      trig: obj(r.trig),
-      acts: arr(r.acts),
+      trig: placed(obj(r.trig)),
+      acts: arr(r.acts).map(placed),
       off: r.off === true,
     }));
   // whoever a rule gives cards to is matched with the house like everyone else
@@ -302,6 +326,14 @@ function tidy(f: Found): Plan {
     files,
     cut,
     old: f.old === true,
+    ...(f.cards.some(away)
+      ? {
+          over: {
+            into: lists[spare - 1]!.name,
+            cards: f.cards.filter(away).map((c) => ({ list: from(c), arch: stored(c) })),
+          },
+        }
+      : {}),
   };
 }
 
@@ -406,8 +438,11 @@ function trello(b: Raw): Found {
             due: clock(i.due).day,
           })),
         })),
-        // the file stays in Trello: what comes along is where it is, for who may open it there
-        links: files.map((a) => ({ url: a.url, name: a.name })),
+        // a card that is only an address is a link in Trello too; a file stays there, and what comes along is where it is
+        links: [
+          ...(/^https?:\/\/\S+$/i.test(str(c.name).trim()) ? [{ url: c.name }] : []),
+          ...files.map((a) => ({ url: a.url, name: a.name })),
+        ],
         files: files.filter((a) => a.isUpload === true),
         comments: (said.get(c.id) ?? []).map((a) => ({
           by: obj(a.memberCreator).fullName || obj(a.memberCreator).username,
@@ -665,12 +700,42 @@ export interface Choice {
   finish: boolean;
 }
 
+/** The columns that come along, by their place in the plan. One that stays behind keeps its cards there. */
+const coming = (p: Plan, o: Choice) => p.lists.flatMap((l, i) => (l.arch && !o.archived ? [] : [i + 1]));
+const uidOf = (o: Choice, name: string) => (Object.hasOwn(o.who, name) ? o.who[name] : '') ?? '';
+
+/**
+ * The rules of the plan for the new board. One loses what it does with a column, a label or a person that stays behind,
+ * and goes when nothing is left of it. `lost` and `less` say how many went and how many do less than they did.
+ */
+export function rulesFor(p: Plan, o: Choice) {
+  const kept = coming(p, o);
+  const place = (n: unknown) => kept.indexOf(n as number) + 1;
+  const there = (x: Raw) =>
+    !['list', 'to', 'uid'].some((k) => k in x && !x[k]) && (!('label' in x) || !!p.labels[Number(x.label) - 1]);
+  let less = 0;
+  const rules = p.rules.flatMap((r) => {
+    const trig = 'list' in r.trig ? { ...r.trig, list: place(r.trig.list) } : r.trig;
+    const acts = r.acts
+      .map((a) => ({
+        ...a,
+        ...('list' in a ? { list: place(a.list) } : {}),
+        ...('to' in a ? { to: place(a.to) } : {}),
+        ...(str(a.uid).startsWith('@') ? { uid: uidOf(o, str(a.uid).slice(1)) } : {}),
+      }))
+      .filter(there);
+    if (!there(trig) || !acts.length) return [];
+    if (acts.length < r.acts.length) less++;
+    return [{ name: r.name, trig, acts, ...(r.off ? { off: true } : {}) }];
+  });
+  return { rules, lost: p.rules.length - rules.length, less };
+}
+
 /** What is sent for a new board: the plan as the person wants it. */
 export function toImport(p: Plan, o: Choice) {
-  const uid = (name: string) => (Object.hasOwn(o.who, name) ? o.who[name] : '') ?? '';
+  const uid = (name: string) => uidOf(o, name);
   const some = <T>(xs: T[] | undefined, key: string) => (xs?.length ? { [key]: xs } : {});
-  // columns that stay behind take their cards along
-  const kept = p.lists.flatMap((l, i) => (l.arch && !o.archived ? [] : [i + 1]));
+  const kept = coming(p, o);
   const lists = kept.map((n) => {
     const l = p.lists[n - 1]!;
     const stage = l.stage || (o.finish && stageOf(l) === 'done' ? 'done' : '');
@@ -701,20 +766,6 @@ export function toImport(p: Plan, o: Choice) {
         'checks',
       ),
     }));
-  // a rule loses what it does with a column or a person who stays behind, and goes when nothing is left of it
-  const there = (x: Raw) => !['list', 'to', 'uid'].some((k) => k in x && !x[k]);
-  const rules = p.rules.flatMap((r) => {
-    const trig = 'list' in r.trig ? { ...r.trig, list: place(r.trig.list) } : r.trig;
-    const acts = r.acts
-      .map((a) => ({
-        ...a,
-        ...('list' in a ? { list: place(a.list) } : {}),
-        ...('to' in a ? { to: place(a.to) } : {}),
-        ...(str(a.uid).startsWith('@') ? { uid: uid(str(a.uid).slice(1)) } : {}),
-      }))
-      .filter(there);
-    return there(trig) && acts.length ? [{ name: r.name, trig, acts, ...(r.off ? { off: true } : {}) }] : [];
-  });
   return {
     from: p.from,
     name: o.name.trim() || p.name,
@@ -728,7 +779,7 @@ export function toImport(p: Plan, o: Choice) {
     ...some(p.labels, 'labels'),
     ...some(p.fields, 'fields'),
     ...some(p.sprints, 'sprints'),
-    ...some(rules, 'rules'),
+    ...some(rulesFor(p, o).rules, 'rules'),
     cards,
   };
 }

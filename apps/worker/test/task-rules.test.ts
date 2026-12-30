@@ -288,6 +288,44 @@ it('sorts a column by a rule only when it is out of order', async () => {
   expect((await order()).slice(0, 3).map((r) => r.pos)).toEqual(['A', 'B', 'C']);
 });
 
+it('runs for every card of a big column, and says how many cards one change did not get to', async () => {
+  const { cs, house } = await crew(1);
+  const [a] = cs;
+  const { id, lists, snap } = await kit(a, 'คอลัมน์ใหญ่', { kit: 'kanban' });
+  const [todo, doing, review] = lists as [number, number, number];
+  const label = snap.labels[0]!.id;
+  const N = 1500;
+  await sql(
+    house,
+    `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${N})
+     INSERT INTO tk_cards(board, list, title, descr, pos, by, created, active)
+     SELECT ?, ?, 'งาน ' || i, '', printf('%05d5', i), '', 1, 1 FROM n`,
+    id,
+    todo,
+  );
+  const count = async (from: string) => (await sql<{ n: number }>(house, `SELECT COUNT(*) AS n FROM ${from}`))[0]!.n;
+  await rule(a, id, 'ป้าย', { on: 'move', list: doing }, [{ do: 'label', label, on: true }]);
+  a.send({ t: 'tk.list.clear', id: todo, to: doing });
+  await settle(a);
+  expect(await count('tk_card_labels')).toBe(N);
+  expect(a.msgs.some((m) => m.t === 'tk.rule.left')).toBe(false);
+
+  // 9,000 actions are more than one change may set off: the first 1,333 cards get all six of theirs
+  await rule(a, id, 'หกอย่าง', { on: 'move', list: review }, [
+    { do: 'label', label, on: false },
+    { do: 'due', days: 1 },
+    { do: 'due', days: 2 },
+    { do: 'due', days: 3 },
+    { do: 'due', days: 4 },
+    { do: 'due', days: 5 },
+  ]);
+  a.send({ t: 'tk.list.clear', id: doing, to: review });
+  expect(await a.next('tk.rule.left')).toMatchObject({ board: id, cards: N - 1333 });
+  expect(await count(`tk_cards WHERE list = ${review}`)).toBe(N);
+  expect(await count(`tk_cards WHERE due = '${plusDays(today, 5)}'`)).toBe(1333);
+  expect(await count('tk_card_labels')).toBe(N - 1333);
+});
+
 it('finds the next time of a schedule in Bangkok (pure)', () => {
   // 2030-01-31 is a Thursday
   const now = Date.parse('2030-01-31T09:00:00+07:00');

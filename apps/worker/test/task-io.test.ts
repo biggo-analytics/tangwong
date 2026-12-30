@@ -223,11 +223,13 @@ it('makes a whole board of a file, and the same file of the board', async () => 
   // what lies in the column for finished work is finished
   expect(finished!.done).toBe(true);
   expect(got.templates.map((c) => c.title)).toEqual(['แบบการ์ด']);
-  // one sprint runs at a time; rules about what is not there stay behind, whole or in part
+  // one sprint runs at a time; rules about what is not there stay behind, whole or in part. One about a column in the
+  // archive waits for it
   expect(got.sprints!.map((s) => s.state)).toEqual(['done', 'on', 'plan']);
   expect(got.rules!.map((r) => [r.name, r.acts.length, !!r.off])).toEqual([
     ['ปิดงาน', 1, false],
     ['ส่งต่อ', 2, true],
+    ['คอลัมน์ในคลัง', 1, false],
   ]);
   a.send({ t: 'tk.activity', board: id });
   expect((await a.next('tk.activity')).log.at(-1)).toMatchObject({
@@ -260,6 +262,7 @@ it('makes a whole board of a file, and the same file of the board', async () => 
     ],
     off: true,
   });
+  expect(out.rules[2]).toMatchObject({ name: 'คอลัมน์ในคลัง', trig: { on: 'add', list: 4 } });
   const { vals, comments, ...given } = cards[0]!;
   const mine = out.cards.find((c) => c.title === 'มีครบ')!;
   expect(mine).toMatchObject({

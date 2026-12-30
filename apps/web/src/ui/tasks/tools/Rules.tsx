@@ -64,7 +64,7 @@ export function Rules({ b }: { b: Board }) {
         ) : (
           <Said b={b} r={r} name={ownName(r)} />
         )}
-        {broken(b, r) && <span class="tkt-bad">มีบางอย่างถูกลบไปแล้ว</span>}
+        {broken(b, r) && <span class="tkt-bad">มีบางอย่างไม่อยู่บนบอร์ดแล้ว</span>}
         {r.trig.on === 'board' && edits(b) && !r.off && (
           <button
             type="button"

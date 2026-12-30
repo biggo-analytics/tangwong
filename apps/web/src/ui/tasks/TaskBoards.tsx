@@ -148,6 +148,16 @@ function Body({ open, onClose }: { open: boolean; onClose: () => void }) {
       }),
     [t],
   );
+  useEffect(
+    () =>
+      effect(() => {
+        const cards = t.unruled.value;
+        if (!cards) return;
+        t.unruled.value = 0;
+        say(`การ์ดเยอะเกินไปสำหรับครั้งเดียว คำสั่งอัตโนมัติยังไม่ได้ทำกับอีก ${cards} การ์ด`);
+      }),
+    [t],
+  );
   const k0 = findCard(b, cid);
   const k = k0 && withDetail(k0, t.detail.value);
   return (

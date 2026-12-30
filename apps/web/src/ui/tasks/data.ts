@@ -760,12 +760,7 @@ export function placeCard(b: Board, id: string, col: string, target: string | nu
   if (id === target) return;
   const inCol = b.cards.filter((c) => c.col === col);
   const a = afterOf(inCol, id, target, after);
-  tk().send({
-    t: 'tk.card.move',
-    id: Number(id),
-    list: Number(col),
-    ...(a === undefined ? {} : { after: a === null ? null : Number(a) }),
-  });
+  tk().moveCard(Number(id), Number(col), typeof a === 'string' ? Number(a) : a);
 }
 
 /** A mention is `<@uid>` on the wire and `@name` on the screen. */

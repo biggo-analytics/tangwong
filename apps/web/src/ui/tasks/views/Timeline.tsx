@@ -30,9 +30,9 @@ import {
   look,
   mayEdit,
   openCard,
+  putDates,
   Seg,
   Sign,
-  setDates,
   setLook,
   TintSeg,
   tint,
@@ -285,7 +285,7 @@ export function Timeline({ b, cards, narrow }: ViewProps) {
           setPull({ id: k.id, grip, n });
         },
         drop: () => {
-          if (n) setDates(k, shifted(datesOf(k), grip, n));
+          if (n) putDates(k, shifted(datesOf(k), grip, n));
         },
         stop: () => setPull(null),
       },

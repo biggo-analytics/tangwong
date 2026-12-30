@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import { dayOf, daysBetween, plusDays } from '@tangwong/protocol/task-logic';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { UndoStep } from '../../../lib/task-undo';
 import { Icon } from '../../common';
 import {
   type Board,
@@ -19,8 +20,8 @@ import {
   tk,
   visible,
 } from '../data';
-import { Av, MenuItem, say, ui } from '../parts';
-import { type Grip, monday, shifted, spanOf } from './dates';
+import { Av, MenuItem, say, ui, wayBack } from '../parts';
+import { monday, shifted, spanOf } from './dates';
 import { eatClick } from './drag';
 
 export type ViewProps = { b: Board; cards: Card[]; narrow: boolean };
@@ -110,14 +111,16 @@ const letGo = (id: string) => {
 };
 export const datesOf = (k: Card): Dates => held.value[k.id] ?? { start: k.start, due: k.due };
 /** Give a card other dates. Keys pressed quickly one after the other go out as one change (`wait`). */
-export function setDates(k: Card, to: Dates, wait = 0) {
+function setDates(k: Card, to: Dates, wait = 0): UndoStep | undefined {
   clearTimeout(timers.get(k.id));
   const was = told.get(k.id) ?? k;
-  if (same(to, k) && same(to, was)) return letGo(k.id);
+  if (same(to, k) && same(to, was)) {
+    letGo(k.id);
+    return;
+  }
   held.value = { ...held.value, [k.id]: to };
-  spoken.value = `${k.title}: ${datesText(to)}`;
   const send = () => {
-    tk().editCard(Number(k.id), {
+    const step = tk().editCard(Number(k.id), {
       ...(to.start === was.start ? {} : { start: to.start }),
       ...(to.due === was.due ? {} : { due: to.due }),
     });
@@ -126,9 +129,19 @@ export function setDates(k: Card, to: Dates, wait = 0) {
       k.id,
       setTimeout(() => letGo(k.id), 2500),
     );
+    return step;
   };
-  if (wait) timers.set(k.id, setTimeout(send, wait));
-  else send();
+  if (!wait) return send();
+  timers.set(k.id, setTimeout(send, wait));
+}
+/** A card was put on other days by hand, where a slip is easily made: do it, say it, and offer the way back. */
+export function putDates(k: Card, to: Dates) {
+  if (same(datesOf(k), to)) return;
+  const step = setDates(k, to);
+  say(
+    spanOf(to) ? `วันที่ของ “${k.title}” เป็น ${datesText(to)} แล้ว` : `เอาวันที่ของ “${k.title}” ออกแล้ว`,
+    wayBack(step, () => letGo(k.id)),
+  );
 }
 /** The answer is here: what was held is let go, so the next change by anybody shows. */
 export function useHeld(cards: Card[]) {
@@ -145,8 +158,9 @@ export function arrowMoves(e: KeyboardEvent, k: Card, up = 0): boolean {
   const n = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -up, ArrowDown: up }[e.key];
   if (!n) return false;
   e.preventDefault();
-  const grip: Grip = e.shiftKey ? 'end' : 'move';
-  setDates(k, shifted(datesOf(k), grip, n), 420);
+  const to = shifted(datesOf(k), e.shiftKey ? 'end' : 'move', n);
+  spoken.value = `${k.title}: ${datesText(to)}`;
+  setDates(k, to, 420);
   return true;
 }
 
@@ -298,8 +312,7 @@ export function DateMenu({ b, k, day }: { b: Board; k: Card; day?: string | unde
   };
   const give = (to: string) => {
     close();
-    setDates(k, span ? shifted(d, 'move', daysBetween(span.to, to)) : { start: '', due: to });
-    say(`ให้ “${k.title}” ครบ ${fmt(to)}`);
+    putDates(k, span ? shifted(d, 'move', daysBetween(span.to, to)) : { start: '', due: to });
   };
   useLayoutEffect(() => {
     const el = pop.current;
@@ -372,8 +385,7 @@ export function DateMenu({ b, k, day }: { b: Board; k: Card; day?: string | unde
               <MenuItem
                 onPick={() => {
                   close();
-                  setDates(k, { start: '', due: '' });
-                  say(`เอาวันที่ของ “${k.title}” ออกแล้ว`);
+                  putDates(k, { start: '', due: '' });
                 }}
               >
                 เอาวันที่ออก

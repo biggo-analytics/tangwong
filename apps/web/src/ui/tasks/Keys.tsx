@@ -1,6 +1,7 @@
 import { useEffect } from 'preact/hooks';
+import type { UndoKind } from '../../lib/task-undo';
 import { type Board, canEdit, type Filter, ME, NO_FILTER, sprintNow, tk } from './data';
-import { Sheet, ui } from './parts';
+import { Sheet, say, ui } from './parts';
 import { archive, openQuick, toColumn } from './Quick';
 
 /*
@@ -23,6 +24,8 @@ const HELP: [string, string][] = [
   ['S', 'ติดตามการ์ด'],
   [', และ .', 'ย้ายไปคอลัมน์ซ้าย / ขวา'],
   ['C', 'เก็บเข้าคลัง'],
+  ['Z', 'เลิกทำสิ่งที่เพิ่งทำกับการ์ด'],
+  ['Shift + Z', 'ทำสิ่งที่เลิกทำอีกครั้ง'],
   ['Q', 'ดูเฉพาะงานของฉัน'],
   ['F', 'เปิดตัวกรอง'],
   ['Shift + X', 'ล้างตัวกรอง'],
@@ -47,6 +50,26 @@ export function KeysHelp() {
   );
 }
 
+const DID: Record<UndoKind, string> = {
+  move: 'ย้ายการ์ด',
+  archive: 'เก็บเข้าคลัง',
+  title: 'เปลี่ยนชื่อ',
+  desc: 'แก้รายละเอียด',
+  done: 'ติ๊กเสร็จ',
+  who: 'เปลี่ยนคนรับผิดชอบ',
+  lbs: 'เปลี่ยนป้าย',
+  dates: 'เปลี่ยนวันที่',
+  pts: 'เปลี่ยนแต้ม',
+  sprint: 'เปลี่ยน Sprint',
+  cover: 'เปลี่ยนหน้าปก',
+};
+/** Take back the last thing I did to a card, or do it once more, and say what it was. */
+function undo(again: boolean) {
+  const step = again ? tk().undos.redo() : tk().undos.undo();
+  if (step) say(`${again ? 'ทำอีกครั้งแล้ว' : 'เลิกทำแล้ว'}: ${DID[step.kind]} “${step.title}”`);
+  else say(again ? 'ไม่มีอะไรให้ทำอีกครั้ง' : 'ไม่มีอะไรให้เลิกทำ');
+}
+
 const cardAt = (el: Element | null | undefined) => el?.closest<HTMLElement>('[data-card]')?.dataset.card;
 const focusCard = (id: string | undefined) => {
   if (!id) return;
@@ -64,7 +87,8 @@ export function useKeys(b: Board | undefined) {
   useEffect(() => {
     if (!b) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.defaultPrevented) return;
+      // Z also with Ctrl or Cmd, as everywhere else
+      if (((e.ctrlKey || e.metaKey) && e.code !== 'KeyZ') || e.altKey || e.isComposing || e.defaultPrevented) return;
       if (ui.open.peek() || ui.dialog.peek() || ui.quick.peek() || ui.pick.peek() || ui.editing.peek()) return;
       const on = document.activeElement;
       if (on?.matches('input, textarea, select, [contenteditable]')) return;
@@ -116,6 +140,7 @@ export function useKeys(b: Board | undefined) {
         KeyD: edit && k && (() => openQuick(k.id, 'dates')),
         KeyP: edit && k && (() => openQuick(k.id, 'pts')),
         KeyC: edit && k && (() => archive(k)),
+        KeyZ: edit && (() => undo(e.shiftKey)),
         KeyS: k && (() => tk().watchCard(n, !k.watch)),
         Space:
           edit && k && (() => change({ who: k.who.includes(ME) ? k.who.filter((w) => w !== ME) : [...k.who, ME] })),
@@ -127,7 +152,7 @@ export function useKeys(b: Board | undefined) {
         if (k && to) toColumn(b, k, to.id);
       };
       const run = keys[e.code];
-      if (!run || (e.shiftKey && !['KeyX', 'Slash', 'Comma', 'Period'].includes(e.code))) return;
+      if (!run || (e.shiftKey && !['KeyX', 'KeyZ', 'Slash', 'Comma', 'Period'].includes(e.code))) return;
       // a button reached with the keyboard keeps its own Space; one that the mouse left behind does not
       if (e.code === 'Space' && on?.matches('button:focus-visible:not(.tk-open)')) return;
       e.preventDefault();

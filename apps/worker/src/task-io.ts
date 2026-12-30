@@ -716,7 +716,8 @@ function fill(t: TaskBoards, uid: string, d: BoardImport): number {
     const asked = v.safeParse(TaskClientSchema, { v: 1, t: 'tk.rule.add', board, ...r });
     if (!asked.success || asked.output.t !== 'tk.rule.add') continue;
     const as = changed(asked.output, {
-      list: (n) => (d.lists[n - 1]?.arch ? 0 : (lists[n - 1] ?? 0)),
+      // one about a column in the archive comes along and waits for it, as it did where it came from
+      list: (n) => lists[n - 1] ?? 0,
       label: (n) => labels[n - 1] ?? 0,
       who: known,
     });

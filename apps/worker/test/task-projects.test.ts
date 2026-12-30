@@ -273,7 +273,8 @@ it('moves a column with its cards, labels and matching fields to another board',
   const moved = (await a.next('tk.card', (m) => m.card.id === k.id && m.card.board === to.id)).card;
   expect(moved).toMatchObject({ who: [], pts: 3 });
   expect(moved.lbs).toContain(label.id);
-  expect(moved.sprint).toBeUndefined();
+  // work in hand there too: it joins the sprint of that board
+  expect(moved.sprint).toBe(to.snap.sprints![0]!.id);
   const names = await sql<{ name: string; board: number }>(
     house,
     'SELECT l.name, l.board FROM tk_card_labels x JOIN tk_labels l ON l.id = x.label WHERE x.card = ? ORDER BY l.id',

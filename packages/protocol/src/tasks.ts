@@ -782,6 +782,8 @@ export type TaskServerMsg =
   | { v: 1; t: 'tk.sprint.gone'; board: number; id: number }
   | { v: 1; t: 'tk.rule'; rule: TkRule }
   | { v: 1; t: 'tk.rule.gone'; board: number; id: number }
+  /** To who made the change: it set off more than rules may do at once, and they did not get to this many cards. */
+  | { v: 1; t: 'tk.rule.left'; board: number; cards: number }
   | { v: 1; t: 'tk.list.watching'; board: number; ids: number[] }
   | {
       v: 1;

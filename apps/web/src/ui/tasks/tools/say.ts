@@ -12,10 +12,11 @@ export type Draft = Pick<TkRule, 'trig' | 'acts'> & { name?: string };
 
 export const WEEK = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
 const WEEKDAY = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสฯ', 'ศุกร์', 'เสาร์'];
-/** Stands in a sentence for a column or a label that was deleted. */
+/** Stand in a sentence for a column that was deleted or is in the archive, and for a label that was deleted. */
+const AWAY = '(ไม่อยู่บนบอร์ดแล้ว)';
 const GONE = '(ถูกลบแล้ว)';
 
-const list = (b: Board, id: number) => b.cols.find((c) => c.id === String(id))?.name ?? GONE;
+const list = (b: Board, id: number) => b.cols.find((c) => c.id === String(id))?.name ?? AWAY;
 const label = (b: Board, id: number) => {
   const l = b.labels.find((x) => x.id === String(id));
   return l ? l.name || 'ไม่มีชื่อ' : GONE;
@@ -125,7 +126,7 @@ export function autoName(b: Board, r: Draft): string {
 export const ownName = (r: TkRule) => (pressed(r.trig.on) || !r.name.includes(' → ') ? r.name : '');
 
 /** It names a column or a label that is not there any more, so it does less than it says. */
-export const broken = (b: Board, r: Draft) => ruleText(b, r).includes(GONE);
+export const broken = (b: Board, r: Draft) => [AWAY, GONE].some((x) => ruleText(b, r).includes(x));
 
 /** Ready-made rules for this board, from the columns and labels it has, without the ones it already has. */
 export function ideas(b: Board): Draft[] {

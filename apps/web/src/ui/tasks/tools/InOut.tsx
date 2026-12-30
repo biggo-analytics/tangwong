@@ -1,4 +1,10 @@
-import { TK_MAX_BOARDS, TK_MAX_BOARDS_PER_PERSON, TK_MAX_CARDS_ACTIVE, TK_NAME_MAX } from '@tangwong/protocol';
+import {
+  TK_MAX_BOARDS,
+  TK_MAX_BOARDS_PER_PERSON,
+  TK_MAX_CARDS_ACTIVE,
+  TK_MAX_LISTS,
+  TK_NAME_MAX,
+} from '@tangwong/protocol';
 import { stageOf } from '@tangwong/protocol/task-logic';
 import type { ComponentChildren } from 'preact';
 import { createPortal } from 'preact/compat';
@@ -8,7 +14,7 @@ import { Icon } from '../../common';
 import { type Board, fmt, houseId, nameOf, projects, roster, tk } from '../data';
 import { SwitchRow, say } from '../parts';
 import { close, Named, n, Part, Pick, Seg, Switches, Tool } from './kit';
-import { type Choice, matchPeople, type Plan, readBoard, textOf, toImport } from './read';
+import { type Choice, matchPeople, type Plan, readBoard, rulesFor, textOf, toImport } from './read';
 
 /* A board as a file, and a file as a new board. The file is read here, on this device: only what the board needs is sent. */
 
@@ -162,6 +168,8 @@ function Preview({ plan, onBack }: { plan: Plan; onBack: () => void }) {
   const [error, setError] = useState('');
   const set = (v: Partial<Choice>) => setO({ ...o, ...v });
   const out = useMemo(() => toImport(plan, o), [plan, o]);
+  const { lost: rulesLost, less: rulesLess } = useMemo(() => rulesFor(plan, o), [plan, o]);
+  const noRoom = plan.over?.cards.filter((c) => o.archived || !c.arch) ?? [];
   const sum = (f: (c: (typeof out.cards)[number]) => number) => out.cards.reduce((s, c) => s + f(c), 0);
   const old = plan.lists.filter((l) => l.arch).length;
   const stored = plan.cards.filter((c) => c.arch || plan.lists[c.list - 1]?.arch).length;
@@ -182,6 +190,10 @@ function Preview({ plan, onBack }: { plan: Plan; onBack: () => void }) {
     ['rules' in out ? (out.rules as unknown[]).length : 0, 'คำสั่งอัตโนมัติ'],
   ];
   const notes = [
+    noRoom.length > 0 &&
+      `บอร์ดหนึ่งมีได้ ${TK_MAX_LISTS} คอลัมน์ การ์ด ${thai(noRoom.length)} ใบจากอีก ${thai(new Set(noRoom.map((c) => c.list)).size)} คอลัมน์จะไปรวมอยู่ใน “${plan.over!.into}”`,
+    rulesLost > 0 && `คำสั่งอัตโนมัติ ${thai(rulesLost)} ข้อไม่ได้มาด้วย เพราะใช้คอลัมน์หรือคนที่ไม่ได้เอามา`,
+    rulesLess > 0 && `คำสั่งอัตโนมัติ ${thai(rulesLess)} ข้อจะทำได้ไม่ครบเหมือนเดิม เพราะบางส่วนใช้คอลัมน์หรือคนที่ไม่ได้เอามา`,
     plan.files > 0 &&
       (plan.from === 'trello'
         ? `ไฟล์แนบ ${thai(plan.files)} ไฟล์ไม่ได้มาด้วย การ์ดมีลิงก์ไปไฟล์ใน Trello แทน`

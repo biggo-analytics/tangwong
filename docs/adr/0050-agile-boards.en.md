@@ -31,7 +31,8 @@ something, and it is data, not a name, so renaming a column changes nothing:
 
 - a card that enters a `done` column is finished, and one that leaves it is open again;
 - on an agile board a card that enters the backlog leaves its sprint, and one that enters a working column joins the
-  sprint of the moment.
+  sprint of the moment. So do the cards that come with a whole column (a copied column, a copied board, a column sent
+  to another board), except the finished ones.
 
 A column can also have a limit (a warning, never a refusal: a team that must exceed it should see that it does), a colour
 and people who watch it.
@@ -62,7 +63,9 @@ comment, archive, add a card, sort a column, clear a column.
 
 - A rule acts in the name `sys:rule`, inside the **same transaction** as what set it off. A failure undoes both.
 - A rule never sets off another rule. That is less than Trello offers, and it means that no pair of rules can run for
-  ever and that the cost of a message has a ceiling.
+  ever and that the cost of a message has a ceiling: 8,000 actions. A full board moved at once with four actions for
+  every card fits, in less than a second. Beyond that, whoever made the change is told how many cards are left
+  (`tk.rule.left`).
 - Rules by the clock use the Durable Object's alarm. A house with no such rule is not woken for them. One that fails is
   undone by itself, so the other rules and the reminders of the house still run.
 - Only the admins of a board change its rules; every member of the board can press its buttons.
@@ -96,6 +99,9 @@ print it. A new board can be made from our JSON, from the JSON that Trello expor
   Comments come in under the name of the person who imports, with the first author and the day in the text.
 - A cell that a spreadsheet would run as a formula gets a quote mark in front.
 - A reminder that was already due does not ring after an import.
+- A board has room for 50 columns. Of a file with more, the open ones come first, and the cards of those that do not fit
+  go to the last open column. A rule about a column, a label or a person that stays behind does what is left of it, or
+  stays behind too. The import window says all of this before the board is made.
 
 ### The page
 
@@ -103,6 +109,10 @@ print it. A new board can be made from our JSON, from the JSON that Trello expor
   lifts after a few pixels, a finger after a short press, so a swipe still scrolls. The board shows the card where it
   was dropped until the server answers, and puts it back when the server refuses.
 - Trello's keyboard shortcuts work by the place of the key and not its letter, so they work with a Thai layout.
+- Z takes back what the person did to cards of the open board (the last 50 things), and Shift + Z does it again. The page
+  remembers what a card had and sends an ordinary change of the card, so the server knows nothing of undoing. What a rule
+  did because of it stays, with one exception: a card whose tick had sent it to the column for finished work goes back to
+  where it lay (`apps/web/src/lib/task-undo.ts`).
 - The open card, the calendar with the timeline and the summary, and the seldom used windows are chunks of their own.
   Opening a board downloads only the board.
 
