@@ -1,5 +1,18 @@
 [
   {
+    "id": "farm-pieces-picture",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ของแต่งฟาร์มกลับมาเป็นรูปที่ถูกต้อง",
+      "ของแต่งฟาร์มราว 100 ชิ้น เช่น ชามอาหารแมว แปรง และเครื่องมือบนโต๊ะงาน เคยขึ้นเป็นรูปของชิ้นอื่นหรือรูปขาดครึ่ง ตอนนี้ถูกทุกชิ้น และมีบัวรดน้ำเพิ่มอีก 4 สี"
+    ],
+    "en": [
+      "Farm pieces show the right picture again",
+      "About 100 farm pieces, such as cat bowls, brushes and the tools on work tables, showed part of another piece. They are right again, and there are four new watering cans."
+    ]
+  },
+  {
     "id": "summary-questions-no-news",
     "day": null,
     "kind": "fixed",
@@ -10,6 +23,16 @@
     "en": [
       "Questions no longer pass for progress in a meeting summary",
       "A line that only repeats a question somebody asked in the room is left out. The answer stays under the name of whoever gave it, and short answers name their subject more often."
+    ]
+  },
+  {
+    "id": "pip-ring-round",
+    "day": null,
+    "kind": "fixed",
+    "th": ["วงเขียวรอบคนที่กำลังพูดในหน้าต่างลอยกลมแล้ว", "ก่อนหน้านี้วงรอบรูปคนพูดในหน้าต่างลอยเป็นรูปไข่ ตอนนี้เป็นวงกลมพอดีรูป"],
+    "en": [
+      "The green ring around whoever is speaking in the floating window is round again",
+      "The ring around a speaker's face in the floating window was stretched into an oval. It now fits the face."
     ]
   },
   {

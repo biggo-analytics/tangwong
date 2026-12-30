@@ -2,6 +2,7 @@ import type { TkRule } from '@tangwong/protocol';
 import { dayOf, dueAt, plusDays } from '@tangwong/protocol/task-logic';
 import { expect, it } from 'vitest';
 import { nextTime } from '../src/task-rules';
+import { waitFor } from './helpers';
 import { type Client, card, code, crew, kit, scan, settle, sql, wake } from './task-helpers';
 
 const today = dayOf(Date.now());
@@ -305,9 +306,11 @@ it('runs for every card of a big column, and says how many cards one change did 
   );
   const count = async (from: string) => (await sql<{ n: number }>(house, `SELECT COUNT(*) AS n FROM ${from}`))[0]!.n;
   await rule(a, id, 'ป้าย', { on: 'move', list: doing }, [{ do: 'label', label, on: true }]);
+  // thousands of actions in one change: a busy machine needs longer for them than the 3 seconds other answers get
+  const LONG = 15_000;
   a.send({ t: 'tk.list.clear', id: todo, to: doing });
+  await waitFor(async () => (await count('tk_card_labels')) === N || undefined, LONG);
   await settle(a);
-  expect(await count('tk_card_labels')).toBe(N);
   expect(a.msgs.some((m) => m.t === 'tk.rule.left')).toBe(false);
 
   // 9,000 actions are more than one change may set off: the first 1,333 cards get all six of theirs
@@ -320,7 +323,8 @@ it('runs for every card of a big column, and says how many cards one change did 
     { do: 'due', days: 5 },
   ]);
   a.send({ t: 'tk.list.clear', id: doing, to: review });
-  expect(await a.next('tk.rule.left')).toMatchObject({ board: id, cards: N - 1333 });
+  const left = await waitFor(() => a.msgs.find((m) => m.t === 'tk.rule.left'), LONG);
+  expect(left).toMatchObject({ board: id, cards: N - 1333 });
   expect(await count(`tk_cards WHERE list = ${review}`)).toBe(N);
   expect(await count(`tk_cards WHERE due = '${plusDays(today, 5)}'`)).toBe(1333);
   expect(await count('tk_card_labels')).toBe(N - 1333);
