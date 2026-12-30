@@ -99,6 +99,54 @@ test('an operator reads the waiting reports, opens a picture, pages on and close
   });
 });
 
+// a 1x1 PNG: the page redraws any picture as a JPEG before it is sent
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test('an operator attaches up to two pictures to the reply and they go with the closing in one request', async ({
+  page,
+}) => {
+  let sent: { type: string; body: string } | null = null;
+  await page.route('**/api/monitor/overview?*', (route) => route.fulfill({ json: overview }));
+  await page.route(/\/api\/monitor\/reports(\?.*)?$/, (route) =>
+    route.fulfill({ json: { reports: [report('cccccccccccccc01', 0)], next: null, pending: 1 } }),
+  );
+  await page.route('**/api/monitor/reports/*/close', async (route) => {
+    const req = route.request();
+    sent = {
+      type: (await req.headerValue('content-type')) ?? '',
+      body: req.postDataBuffer()?.toString('latin1') ?? '',
+    };
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/admin');
+  await page.locator('#reports').getByRole('button', { name: 'แก้แล้ว / ปิดเรื่อง' }).click();
+  const confirm = page.getByRole('dialog', { name: /ปิดเรื่อง cccccccccccccc01/ });
+  await expect(confirm.getByText('แนบแล้ว 0 / 2 รูป')).toBeVisible();
+  await confirm.locator('input[type=file]').setInputFiles([
+    { name: 'a.png', mimeType: 'image/png', buffer: png },
+    { name: 'b.png', mimeType: 'image/png', buffer: png },
+    { name: 'c.png', mimeType: 'image/png', buffer: png },
+  ]);
+  await expect(confirm.getByText('แนบแล้ว 2 / 2 รูป')).toBeVisible(); // the third is left out
+  await expect(confirm.locator('.mon-thumb')).toHaveCount(2);
+  await expect(confirm.getByRole('button', { name: 'แนบรูป' })).toBeDisabled();
+  await confirm.getByRole('button', { name: 'ลบรูป' }).first().click();
+  await expect(confirm.getByText('แนบแล้ว 1 / 2 รูป')).toBeVisible();
+  await expect(confirm.getByRole('button', { name: 'แนบรูป' })).toBeEnabled();
+  await confirm.getByRole('textbox', { name: /ข้อความถึงผู้แจ้ง/ }).fill('ดูรูปประกอบ');
+  await confirm.getByRole('button', { name: 'ปิดเรื่องและลบข้อความ' }).click();
+  await expect(page.locator('#reports').getByRole('status')).toContainText('ปิดเรื่อง cccccccccccccc01 แล้ว');
+  expect(sent).not.toBeNull();
+  const { type, body } = sent as unknown as { type: string; body: string };
+  expect(type).toContain('multipart/form-data');
+  expect(body).toContain('name="meta"');
+  expect(body.match(/name="image"/g)).toHaveLength(1);
+  expect(body).toContain('image/jpeg');
+});
+
 test.describe('the reporter side', () => {
   test.use({ serviceWorkers: 'block' });
   const mine = (...reports: Partial<MyReport>[]) =>
@@ -165,6 +213,29 @@ test.describe('the reporter side', () => {
     await page.reload();
     await expect(open).toBeVisible();
     await expect(open.locator('.support-dot')).toHaveCount(0);
+  });
+
+  test('pictures the team attached to the reply show under it and open in a new tab', async ({ page }) => {
+    const id = 'bbbbbbbbbbbbbbb0';
+    await page.route('**/api/reports/mine', (route) =>
+      route.fulfill({
+        json: { reports: mine({ status: 'fixed', reply: 'ดูรูป', closed: Date.now() - 600_000, replyImages: 2 }) },
+      }),
+    );
+    await page.route('**/api/reports/*/reply-images/*', (route) =>
+      route.fulfill({ contentType: 'image/svg+xml', body: svg(route.request().url().slice(-1)) }),
+    );
+    await page.goto('/');
+    await onboardAtHome(page, 'ผู้แจ้งรูป');
+    await page.getByRole('button', { name: /^แจ้งปัญหาหรือเสนอไอเดีย/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'แจ้งปัญหาหรือเสนอไอเดีย' });
+    await dialog.getByRole('tab', { name: /^เรื่องที่ฉันแจ้ง/ }).click();
+    const links = dialog.locator('.support-replyshots a');
+    await expect(links).toHaveCount(2);
+    await expect(links.first()).toHaveAttribute('href', `/api/reports/${id}/reply-images/0`);
+    await expect(links.first()).toHaveAttribute('target', '_blank');
+    await expect(links.first().locator('img')).toHaveAttribute('src', `/api/reports/${id}/reply-images/0`);
+    await expect(dialog).toContainText('รูปจากทีมงาน 2 รูป');
   });
 
   test('a report sent from the form is listed as waiting, without its text', async ({ page }) => {

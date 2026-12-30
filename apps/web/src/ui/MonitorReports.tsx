@@ -1,5 +1,6 @@
 import type { MonitorReportPage } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { REPORT_IMAGE_BYTES, shrinkImage } from '../lib/shrink-image';
 import { Head, Pending, stamp, useReading } from './MonitorKit';
 
 const categories: Record<string, string> = {
@@ -10,6 +11,9 @@ const categories: Record<string, string> = {
   idea: 'ขอปรับปรุง',
 };
 export const REPLY_LIMIT = 300;
+/** Most pictures on a reply. */
+export const REPLY_IMAGES = 2;
+type Shot = { blob: Blob; url: string };
 type Pick = { id: string; n: number; count: number } | null;
 
 /** The reports waiting for an operator: read them, open their pictures, and close each with a result and a short reply. */
@@ -175,28 +179,69 @@ function Closer({ id, done, denied }: { id: string | null; done: (notice: string
   const [reply, setReply] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [shots, setShots] = useState<Shot[]>([]);
+  const [working, setWorking] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
   const dialog = useDialog(!!id, () => done(''));
+  const drop = (list: Shot[]) => {
+    for (const s of list) URL.revokeObjectURL(s.url);
+  };
+  // the previews are object URLs: let go of them when the dialog changes report or closes
+  const kept = useRef<Shot[]>([]);
+  kept.current = shots;
   useEffect(() => {
+    drop(kept.current);
+    setShots([]);
     if (id) {
       setStatus('fixed');
       setReply('');
       setError('');
     }
   }, [id]);
+  useEffect(() => () => drop(kept.current), []);
+  const pick = async (files: FileList | null) => {
+    const room = REPLY_IMAGES - shots.length;
+    const chosen = Array.from(files ?? []).slice(0, room);
+    if (!chosen.length) return;
+    setWorking(true);
+    setError('');
+    const added: Shot[] = [];
+    try {
+      for (const f of chosen) {
+        const blob = await shrinkImage(f);
+        if (blob.size > REPORT_IMAGE_BYTES) throw new Error('image_too_large');
+        added.push({ blob, url: URL.createObjectURL(blob) });
+      }
+      setShots((now) => [...now, ...added]);
+    } catch {
+      drop(added);
+      setError('แนบรูปนี้ไม่ได้ ลองรูปอื่น (รองรับไฟล์รูปทั่วไป)');
+    } finally {
+      setWorking(false);
+      if (picker.current) picker.current.value = '';
+    }
+  };
   const close = async () => {
     if (!id || busy) return;
     setBusy(true);
     setError('');
     try {
-      const r = await fetch(`/api/monitor/reports/${id}/close`, {
-        method: 'POST',
-        redirect: 'manual',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, reply: reply.trim() }),
-      });
+      const meta = JSON.stringify({ status, reply: reply.trim() });
+      // with pictures it is one multipart request, so a failure leaves the report open and the operator can retry
+      let init: RequestInit;
+      if (shots.length) {
+        const form = new FormData();
+        form.set('meta', meta);
+        for (const [n, s] of shots.entries()) form.append('image', s.blob, `reply-${n + 1}.jpg`);
+        init = { method: 'POST', redirect: 'manual', body: form };
+      } else {
+        init = { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/json' }, body: meta };
+      }
+      const r = await fetch(`/api/monitor/reports/${id}/close`, init);
       if ([0, 401, 403].includes(r.status)) return denied();
       if (r.ok) return done(`ปิดเรื่อง ${id} แล้ว`);
       if (r.status === 404) return done(`ไม่พบเรื่อง ${id} อาจถูกปิดไปแล้ว`);
+      if (r.status === 429) return setError('พื้นที่เก็บรูปเต็ม ลองปิดโดยไม่แนบรูป หรือลองใหม่ภายหลัง');
       setError('ปิดเรื่องไม่สำเร็จ ตรวจรายการแล้วลองใหม่');
     } catch {
       setError('ยังยืนยันผลไม่ได้ โหลดรายการใหม่ก่อนสั่งซ้ำ');
@@ -245,7 +290,55 @@ function Closer({ id, done, denied }: { id: string | null; done: (notice: string
           <p class="mon-note-inline mon-count">
             {reply.length} / {REPLY_LIMIT}
           </p>
-          <p class="mon-note">ระบบจะลบข้อความและรูปทันที กู้คืนไม่ได้ ผู้แจ้งจะเห็นสถานะและคำตอบนี้ อย่าใส่ข้อมูลส่วนตัว</p>
+          <div class="mon-attach">
+            <div class="mon-attach-row">
+              <input
+                ref={picker}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={(e) => void pick(e.currentTarget.files)}
+              />
+              <button
+                type="button"
+                class="mon-btn is-quiet"
+                disabled={busy || working || shots.length >= REPLY_IMAGES}
+                onClick={() => picker.current?.click()}
+              >
+                แนบรูป
+              </button>
+              <span class="mon-note-inline">
+                แนบแล้ว {shots.length} / {REPLY_IMAGES} รูป
+              </span>
+            </div>
+            {shots.length > 0 && (
+              <ul class="mon-thumbs">
+                {shots.map((s, n) => (
+                  <li key={s.url} class="mon-thumb">
+                    <img src={s.url} alt={`รูปที่ ${n + 1}`} />
+                    <button
+                      type="button"
+                      aria-label="ลบรูป"
+                      disabled={busy}
+                      onClick={() => {
+                        URL.revokeObjectURL(s.url);
+                        setShots(shots.filter((x) => x !== s));
+                      }}
+                    >
+                      <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
+                        <path d="M2 2l8 8M10 2l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" />
+                      </svg>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <p class="mon-note">
+            ระบบจะลบข้อความและรูปของผู้แจ้งทันที กู้คืนไม่ได้ ผู้แจ้งจะเห็นสถานะ คำตอบ และรูปที่แนบนี้จนครบ 30 วันนับจากวันที่แจ้ง
+            อย่าใส่ข้อมูลส่วนตัวในข้อความหรือในรูป
+          </p>
           {error && (
             <p role="alert" class="mon-alert is-warn">
               {error}
@@ -255,7 +348,7 @@ function Closer({ id, done, denied }: { id: string | null; done: (notice: string
             <button type="button" class="mon-btn is-quiet" onClick={() => done('')}>
               ยกเลิก
             </button>
-            <button type="button" class="mon-btn is-danger" disabled={busy} onClick={close}>
+            <button type="button" class="mon-btn is-danger" disabled={busy || working} onClick={close}>
               {busy ? 'กำลังปิด…' : 'ปิดเรื่องและลบข้อความ'}
             </button>
           </div>

@@ -6,7 +6,7 @@ import { FEATURES, REPORT_IMAGE_BYTES } from './directory-do';
 import { directory } from './house-wipe';
 import { type App, body, fail, limit, me } from './http';
 import { rememberHouses } from './my-houses';
-import { closeReport, reportImage } from './report-admin';
+import { closeReport, replyImage, reportImage } from './report-admin';
 
 const report = v.strictObject({
   category: v.picklist(['bug', 'abuse', 'privacy', 'idea', 'feature']),
@@ -120,5 +120,11 @@ export function operations(app: Hono<App>, admin: (c: Context<App>) => Promise<v
     await limit(c, 'support-mine');
     const reports = await directory(c.env).myReports(await sender(c.env, user.uid));
     return c.json({ reports }, 200, { 'Cache-Control': 'private, no-store' });
+  });
+
+  // A picture the team attached to the reply: only for the person who made the report.
+  app.get('/api/reports/:report/reply-images/:n', async (c) => {
+    const user = me(c);
+    return replyImage(c, await sender(c.env, user.uid));
   });
 }

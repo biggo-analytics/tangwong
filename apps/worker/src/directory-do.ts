@@ -44,6 +44,8 @@ const RETENTION = 30 * DAY;
 /** Most pictures on one report, the largest one (bytes, after the browser shrank it), and all of them together. */
 export const REPORT_IMAGES = 3;
 export const REPORT_IMAGE_BYTES = 600_000;
+/** Most pictures an operator may attach to the reply of one closed report. */
+export const REPLY_IMAGES = 2;
 const REPORT_IMAGES_TOTAL = 200_000_000;
 
 export interface DirectoryEntry {
@@ -101,6 +103,12 @@ export class DirectoryDO extends DurableObject<Env> {
     );
     this.sql.exec('CREATE INDEX IF NOT EXISTS outcomes_sender ON report_outcomes(sender, created)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS outcomes_age ON report_outcomes(created)');
+    // up to REPLY_IMAGES JPEGs the operator attached when closing a report: they belong to its outcome, keep the
+    // report's own time and leave with it (see alarm, clearReports)
+    this.sql.exec(
+      'CREATE TABLE IF NOT EXISTS report_reply_images(report_id TEXT NOT NULL, n INTEGER NOT NULL, bytes BLOB NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(report_id, n))',
+    );
+    this.sql.exec('CREATE INDEX IF NOT EXISTS reply_images_age ON report_reply_images(created)');
   }
 
   /** Only new, enrolled houses participate. Retain a bounded count, never a customer list. */
@@ -256,6 +264,7 @@ export class DirectoryDO extends DurableObject<Env> {
     // a picture is newer than its report: none may outlive it
     this.sql.exec('DELETE FROM report_images WHERE report_id NOT IN (SELECT id FROM reports)');
     this.sql.exec('DELETE FROM report_outcomes WHERE created <= ?', now - RETENTION);
+    this.sql.exec('DELETE FROM report_reply_images WHERE created <= ?', now - RETENTION);
     this.sql.exec('DELETE FROM report_erasure WHERE expires <= ?', now);
     await this.recountFiles(now);
     // (a picture is never older than its report, so the report's time covers it too: SQLite takes five terms here)
@@ -349,15 +358,21 @@ export class DirectoryDO extends DurableObject<Env> {
       this.sql.exec('INSERT OR REPLACE INTO report_erasure VALUES (?,?)', sender, expires);
       this.sql.exec('DELETE FROM report_images WHERE report_id IN (SELECT id FROM reports WHERE sender = ?)', sender);
       this.sql.exec('DELETE FROM reports WHERE sender = ?', sender);
+      this.sql.exec(
+        'DELETE FROM report_reply_images WHERE report_id IN (SELECT id FROM report_outcomes WHERE sender = ?)',
+        sender,
+      );
       this.sql.exec('DELETE FROM report_outcomes WHERE sender = ?', sender);
     });
   }
 
   /**
    * Close a report: its message and pictures go now, and only the result (status and the operator's short reply) stays
-   * for the reporter, until the report is 30 days old. False when there is no such report.
+   * for the reporter, until the report is 30 days old, with up to REPLY_IMAGES pictures of the operator's (kept and
+   * erased with the result). False when there is no such report, 'full' when the site's picture space is used up;
+   * nothing is closed then.
    */
-  async closeReport(id: string, status: 'fixed' | 'wontfix' = 'fixed', reply = '') {
+  async closeReport(id: string, status: 'fixed' | 'wontfix' = 'fixed', reply = '', images: ArrayBuffer[] = []) {
     const now = Date.now();
     const row = this.sql
       .exec<{ sender: string; category: string; created: number }>(
@@ -366,6 +381,16 @@ export class DirectoryDO extends DurableObject<Env> {
       )
       .toArray()[0];
     if (!row) return false;
+    if (images.length) {
+      const total = this.sql.exec<{ n: number | null }>('SELECT SUM(length(bytes)) n FROM report_images').one().n ?? 0;
+      const reply_ =
+        this.sql.exec<{ n: number | null }>('SELECT SUM(length(bytes)) n FROM report_reply_images').one().n ?? 0;
+      if (
+        images.length > REPLY_IMAGES ||
+        total + reply_ + images.reduce((a, b) => a + b.byteLength, 0) > REPORT_IMAGES_TOTAL
+      )
+        return 'full';
+    }
     await this.scheduleCleanup(row.created + RETENTION);
     this.ctx.storage.transactionSync(() => {
       this.sql.exec(
@@ -379,9 +404,26 @@ export class DirectoryDO extends DurableObject<Env> {
         now,
       );
       this.sql.exec('DELETE FROM report_images WHERE report_id = ?', id);
+      this.sql.exec('DELETE FROM report_reply_images WHERE report_id = ?', id);
+      for (const [n, bytes] of images.entries())
+        this.sql.exec('INSERT INTO report_reply_images VALUES (?, ?, ?, ?)', id, n, bytes, row.created);
       this.sql.exec('DELETE FROM reports WHERE id = ?', id);
     });
     return true;
+  }
+
+  /** One picture of the operator's reply, only for the reporter who made the report. */
+  async replyImage(id: string, sender: string, n: number) {
+    const row = this.sql
+      .exec<{ bytes: ArrayBuffer }>(
+        'SELECT i.bytes FROM report_reply_images i JOIN report_outcomes o ON o.id = i.report_id WHERE i.report_id = ? AND o.sender = ? AND i.n = ? AND o.created > ?',
+        id,
+        sender,
+        n,
+        Date.now() - RETENTION,
+      )
+      .toArray()[0];
+    return row?.bytes ?? null;
   }
 
   /** The reports of one reporter, newest first: waiting ones (no text) and closed ones with their result. */
@@ -395,8 +437,9 @@ export class DirectoryDO extends DurableObject<Env> {
         reply: string;
         created: number;
         closed: number | null;
+        replyImages: number;
       }>(
-        "SELECT id, category, 'open' AS status, '' AS reply, created, NULL AS closed FROM reports WHERE sender = ? AND created > ? UNION ALL SELECT id, category, status, reply, created, closed FROM report_outcomes WHERE sender = ? AND created > ? ORDER BY created DESC, id LIMIT ?",
+        "SELECT id, category, 'open' AS status, '' AS reply, created, NULL AS closed, 0 AS replyImages FROM reports WHERE sender = ? AND created > ? UNION ALL SELECT id, category, status, reply, created, closed, (SELECT COUNT(*) FROM report_reply_images WHERE report_id = report_outcomes.id) AS replyImages FROM report_outcomes WHERE sender = ? AND created > ? ORDER BY created DESC, id LIMIT ?",
         sender,
         since,
         sender,

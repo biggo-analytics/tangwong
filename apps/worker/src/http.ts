@@ -27,6 +27,12 @@ const meetingBody = bodyLimit({ maxSize: 320000, onError: (c) => c.json({ error:
 /** One shrunk picture for a report (PUT, image/jpeg): the only binary body besides files and speech. */
 const REPORT_IMAGE_PATH = /^\/api\/reports\/[a-z0-9]{16}\/images$/;
 const imageBody = bodyLimit({ maxSize: 600_000, onError: (c) => c.json({ error: 'image_too_large' }, 413) });
+/** Closing a report may send its reply pictures with it: multipart, at most two JPEGs and the JSON (see report-admin). */
+const REPORT_CLOSE_PATH = /^\/api\/(?:monitor|admin)\/reports\/[a-z0-9]{16}\/close$/;
+const closeBody = bodyLimit({
+  maxSize: 2 * 600_000 + 20_000,
+  onError: (c) => c.json({ error: 'image_too_large' }, 413),
+});
 const FAKE_PUSH_PATH = /^\/api\/e2e\/push\/[A-Za-z0-9_-]{1,64}$/;
 const isTaskUpload = (c: Context<App>) => c.req.method === 'POST' && TASK_UPLOAD_PATH.test(c.req.path);
 export const isUpload = (c: Context<App>) =>
@@ -161,6 +167,7 @@ export function installHttp(app: Hono<App>) {
     const review = c.req.method === 'POST' && REVIEW_PATH.test(c.req.path);
     const plan = c.req.method === 'POST' && PLAN_PATH.test(c.req.path);
     const image = c.req.method === 'PUT' && REPORT_IMAGE_PATH.test(c.req.path);
+    const closing = c.req.method === 'POST' && REPORT_CLOSE_PATH.test(c.req.path);
     if (write && !isFakePush(c)) {
       const type = c.req.header('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
       if (
@@ -170,7 +177,9 @@ export function installHttp(app: Hono<App>) {
             ? type !== 'application/x-www-form-urlencoded'
             : image
               ? type !== 'image/jpeg'
-              : type !== 'application/json' && !(speech && type === 'application/octet-stream')
+              : type !== 'application/json' &&
+                !(speech && type === 'application/octet-stream') &&
+                !(closing && type === 'multipart/form-data')
       )
         throw fail(400, upload || image ? 'binary_required' : 'json_required');
     }
@@ -199,13 +208,15 @@ export function installHttp(app: Hono<App>) {
         ? meetingBody
         : image
           ? imageBody
-          : upload
-            ? isTaskUpload(c)
-              ? taskFileBody
-              : fileBody
-            : c.req.path === LINE_HOOK || teamHook(c.req.path)
-              ? hookBody
-              : smallBody;
+          : closing && c.req.header('Content-Type')?.toLowerCase().startsWith('multipart/form-data')
+            ? closeBody
+            : upload
+              ? isTaskUpload(c)
+                ? taskFileBody
+                : fileBody
+              : c.req.path === LINE_HOOK || teamHook(c.req.path)
+                ? hookBody
+                : smallBody;
     return checkSize(c, next);
   });
 }

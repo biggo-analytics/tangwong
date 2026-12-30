@@ -238,4 +238,6 @@ export interface MyReport {
   reply: string;
   created: number;
   closed: number | null;
+  /** How many pictures the team attached to the reply (read at `/api/reports/:id/reply-images/:n`). Absent on old servers. */
+  replyImages?: number;
 }
