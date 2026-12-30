@@ -404,6 +404,8 @@ function saysAll(text: string, last: string, all: string) {
 /** "ใบปลิวล่ะ" is no news. The answer to it stands under the name of whoever gave it. */
 const roundCall =
   /^(?:.{1,45} — )?(?:สอบ|มีคำ)?ถาม(?:ถึง|เรื่อง|ว่า)?.{0,40}(?:คืบหน้า|สถานะ|ถึงไหน|หรือยัง|กำหนดการ|เป็นอย่างไร|เป็นยังไง)/;
+/** "ถามวันติดตั้งเครื่องคิดเงิน" is no progress either. */
+const asking = /^(?:.{1,45} — )?(?:สอบ|มีคำ)?ถาม/;
 
 export async function assist(
   service: Pick<Fetcher, 'fetch'> | undefined,
@@ -501,7 +503,12 @@ export async function assist(
         const [first, second] = clauses(wording);
         if (first && second && subjects.done.test(first) && subjects.next.test(second)) wording = first;
       }
-      if (point.kind !== 'help' && roundCall.test(wording) && entries.every((e) => question.test(e.text))) continue;
+      const progress = point.kind === 'work' || point.kind === 'done';
+      if (
+        ((point.kind !== 'help' && roundCall.test(wording)) || (progress && asking.test(wording))) &&
+        entries.every((e) => question.test(e.text))
+      )
+        continue;
       const questions = [...new Set(entries.flatMap((entry) => askedBefore(source, entry)))];
       const asked = questions.map((row) => row.text).join('\n');
       const original = separateTopic({ ...point, text: wording }, entries, asked);

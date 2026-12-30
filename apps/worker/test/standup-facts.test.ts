@@ -144,6 +144,9 @@ it('leaves out rounds of "how is it going" without calling the summary incomplet
   );
   expect(result.partial).toBe(false);
   expect([...result.points.values()].flat().map((p) => p.text)).toEqual(['แผ่นพับ — ยังรอรูปจากช่างภาพ']);
+  // any other plain question is no progress, but it may be worth a line of its own
+  expect(await one('ร้านป้ายจะมาติดตั้งเมื่อไหร่', 'work', 'ถามวันติดตั้งป้าย')).toEqual([]);
+  expect(await one('ร้านป้ายจะมาติดตั้งเมื่อไหร่', 'important', 'ถามวันติดตั้งป้าย')).toHaveLength(1);
 });
 
 it('drops a heading that is not in the words and keeps the sentence under it', async () => {
