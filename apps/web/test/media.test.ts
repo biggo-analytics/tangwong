@@ -305,7 +305,7 @@ describe('LocalMedia: camera and screen', () => {
     const m = new LocalMedia();
     await m.setShare(true);
     expect(d.asked[0]).toEqual({
-      video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { ideal: 10, max: 15 } },
+      video: { width: { max: 1920 }, height: { max: 1920 }, frameRate: { ideal: 10, max: 15 } },
       audio: false,
     });
     const track = d.opened[0]!;
@@ -451,7 +451,7 @@ describe('LocalMedia: mobile connectivity and pending permissions', () => {
     await m.setMic(true);
     expect(d.asked[0]).toMatchObject({ video: { width: { ideal: 240 }, frameRate: { ideal: 8 } } });
     expect(d.asked[1]).toMatchObject({
-      video: { width: { max: 1280 }, height: { max: 720 }, frameRate: { ideal: 5 } },
+      video: { width: { max: 1280 }, height: { max: 1280 }, frameRate: { ideal: 5 } },
     });
     connection.effectiveType = '4g';
     connection.dispatchEvent(new Event('change'));
@@ -460,14 +460,14 @@ describe('LocalMedia: mobile connectivity and pending permissions', () => {
     expect(d.opened[0]!.applyConstraints).toHaveBeenCalledWith(expect.objectContaining({ width: { ideal: 320 } }));
     expect(d.opened[1]!.applyConstraints).toHaveBeenCalledWith({
       width: { max: 1920 },
-      height: { max: 1080 },
+      height: { max: 1920 },
       frameRate: { ideal: 10, max: 15 },
     });
     connection.saveData = true;
     connection.dispatchEvent(new Event('change'));
     expect(d.opened[1]!.applyConstraints).toHaveBeenLastCalledWith({
       width: { max: 1280 },
-      height: { max: 720 },
+      height: { max: 1280 },
       frameRate: { ideal: 5, max: 8 },
     });
     expect(d.opened[2]!.applyConstraints).not.toHaveBeenCalled();
