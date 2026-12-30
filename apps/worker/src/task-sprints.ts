@@ -161,7 +161,7 @@ export function sprintMsg(
         t.log(b.id, null, uid, 'sprint.start', { sprint: row.id });
         for (const id of new Set(m.cards ?? [])) {
           const c = t.cardRow(id);
-          if (c?.board !== b.id || c.arch || c.tpl) continue;
+          if (c?.board !== b.id || c.arch || c.tpl || c.mirror) continue;
           t.sql.exec('UPDATE tk_cards SET sprint = ? WHERE id = ?', row.id, c.id);
           o.cards.add(c.id);
           if (first && t.list(c.list)?.stage === 'backlog') moveCard(t, o, c.id, first);

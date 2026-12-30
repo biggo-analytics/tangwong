@@ -13,6 +13,7 @@ import {
   groupLog,
   hits,
   inSprint,
+  labelsOf,
   NO_FILTER,
   placeCard,
   shown,
@@ -224,6 +225,28 @@ describe('task view-model', () => {
     expect(h.map((x) => x.c.id)).toEqual(['100', '101']);
     const f = { ...NO_FILTER, who: ['u2'] };
     expect(h.filter((x) => visible(x.c, f)).map((x) => x.c.id)).toEqual(['100']);
+  });
+
+  it('names the column and the labels of a card found on a board that is not open', () => {
+    open();
+    store.closeBoard(1);
+    store.handle({
+      t: 'tk.found',
+      q: '',
+      hits: [face(100, 10, 'a1', { lbs: [5] })],
+      lists: [
+        { id: 10, board: 1, name: 'กำลังทำ', pos: 'a' },
+        { id: 20, board: 2, name: 'ของบอร์ดอื่น', pos: 'a' },
+      ],
+      labels: [{ id: 5, board: 1, name: 'ด่วน', color: '#f00' }],
+    } as never);
+    const [h] = hits();
+    expect(h?.bb.loaded).toBe(false);
+    expect(h?.bb.cols.map((c) => c.name)).toEqual(['กำลังทำ']);
+    expect(h && labelsOf(h.bb, h.c).map((l) => l.name)).toEqual(['ด่วน']);
+    // an answer without the names (an older server) still shows its cards
+    store.handle({ t: 'tk.found', q: '', hits: [face(100, 10, 'a1')] } as never);
+    expect(hits()[0]?.bb.cols).toEqual([]);
   });
 
   it('the filter matches every word typed, small or capital, and knows the sprint on the bar', () => {

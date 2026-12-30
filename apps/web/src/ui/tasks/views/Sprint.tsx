@@ -2,7 +2,7 @@ import type { TkSprint } from '@tangwong/protocol';
 import { daysBetween, dueAt, plusDays, sprintStat, velocity } from '@tangwong/protocol/task-logic';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../common';
-import { type Board, type Card, colName, fmt, inSprint, labelOf, tk } from '../data';
+import { type Board, type Card, colName, fmt, inSprint, labelOf, ownCards, tk } from '../data';
 import { Av, Check, Lb, Sheet, say, showColumn, ui } from '../parts';
 import { today } from './kit';
 
@@ -89,7 +89,7 @@ function Plan({ b, sprint }: { b: Board; sprint: TkSprint }) {
   const mine = inSprint(b, sprint.id).sort(
     (x, y) => Number(x.done) - Number(y.done) || (place.get(x.col) ?? 0) - (place.get(y.col) ?? 0),
   );
-  const free = b.cards.filter((k) => k.sprint === undefined && !k.done && kind.get(k.col) !== 'done');
+  const free = ownCards(b).filter((k) => k.sprint === undefined && !k.done && kind.get(k.col) !== 'done');
   const found = (list: Card[]) => list.filter((k) => !q || k.title.toLowerCase().includes(q.toLowerCase()));
   const backlog = free.filter((k) => kind.get(k.col) === 'backlog');
   const rest = free.filter((k) => kind.get(k.col) !== 'backlog');

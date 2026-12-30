@@ -19,7 +19,7 @@ export function TaskViews({ b, f, narrow }: { b: Board; f: Filter; narrow: boole
       ) : b.view === 'timeline' ? (
         <Timeline {...p} />
       ) : (
-        <Dashboard {...p} f={f} />
+        <Dashboard {...p} cards={p.cards.filter((k) => !k.mirror)} f={f} />
       )}
       {canEdit(b) && b.view !== 'dash' && (
         <p id="tkv-keys" class="sr-only">

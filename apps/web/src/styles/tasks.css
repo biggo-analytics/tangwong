@@ -1411,6 +1411,78 @@ form.tk-newcol {
 .tk-covc {
   height: 34px;
 }
+/* a mirror: a card that lives somewhere else, under a strip of the view from there */
+.tk-kc.mirror {
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--accent) 42%, transparent),
+    var(--lift);
+}
+.tk-from {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  margin: -10px -11px 1px;
+  padding: 0 6px;
+  overflow: hidden;
+}
+.tk-from + :is(.tk-cov, .tk-covc) {
+  margin-top: -8px;
+}
+.tk-from > span {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 0 8px 0 6px;
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--ink-2);
+}
+.tk-from b {
+  overflow: hidden;
+  font: 600 11.5px / 20px var(--f-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tk-from .pxi,
+.tk-tname .pxi,
+.locked .tk-open .pxi {
+  width: 14px;
+  height: 14px;
+}
+.tk-kc.locked {
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.tk-kc.locked .tk-open {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+/* the card of a mirror, on its way from its own board: said only when that takes a moment */
+.tk-opening {
+  position: absolute;
+  z-index: 60;
+  inset: auto 0 42%;
+  width: fit-content;
+  max-width: 86%;
+  margin: 0 auto;
+  padding: 10px 18px;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--float);
+  animation: tk-late 0.2s 0.35s both;
+}
+@keyframes tk-late {
+  from {
+    opacity: 0;
+  }
+}
 .tk-kc .tk-lbs {
   position: relative;
   z-index: 1;
@@ -1674,6 +1746,9 @@ form.tk-newcol {
   width: 350px;
   max-height: none;
   overflow: visible;
+}
+.tk-quickbox > .tk-hint {
+  padding: 7px 10px 9px;
 }
 .tk-qhead {
   display: flex;

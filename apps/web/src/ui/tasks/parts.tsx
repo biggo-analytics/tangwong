@@ -19,6 +19,17 @@ export type Dialog =
   /** In TaskViews.tsx: plan or finish a sprint. */
   | { kind: 'sprint'; id: number; step: 'plan' | 'end' };
 
+/** Keep a board open beside the one on screen, for as long as something on the screen needs it. */
+export function useAside(id: string | undefined) {
+  const t = tk();
+  useEffect(() => {
+    if (!id) return;
+    t.openBoard(Number(id));
+    // a moment later: it may be the board that comes on screen next, and is not loaded twice then
+    return () => void setTimeout(() => t.leaveBoard(Number(id)));
+  }, [t, id]);
+}
+
 /** What the screens share: where I am, what is open and the filter. */
 export const ui = {
   board: signal<string | null>(null),
@@ -219,7 +230,7 @@ export function Sheet(props: {
   );
 }
 
-/** Moves an open popover sideways when it would leave the pane it is in (a card's column, or the window). */
+/** Keeps an open popover in the pane it is in (a card's column, or the window): moved sideways, or over its button. */
 function useInside(open: boolean) {
   const pop = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -232,6 +243,11 @@ function useInside(open: boolean) {
     const box = el.getBoundingClientRect();
     const move = box.right > right ? Math.max(right - box.right, left - box.left) : Math.max(left - box.left, 0);
     if (move) el.style.translate = `${Math.round(move)}px`;
+    const above = (el.parentElement as HTMLElement).getBoundingClientRect().top - Math.max(pane?.top ?? 0, 0);
+    if (box.bottom > Math.min(pane?.bottom ?? innerHeight, innerHeight) - 8 && above > box.height + 12) {
+      el.style.top = 'auto';
+      el.style.bottom = 'calc(100% + 4px)';
+    }
   }, [open]);
   return pop;
 }

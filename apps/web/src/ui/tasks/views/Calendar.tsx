@@ -2,7 +2,7 @@ import { signal } from '@preact/signals';
 import { daysBetween, plusDays } from '@tangwong/protocol/task-logic';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../common';
-import { type Board, type Card, colName, fmt, tk } from '../data';
+import { type Board, type Card, colName, fmt, mayEditCard, tk } from '../data';
 import { Avs } from '../parts';
 import {
   dayNumber,
@@ -29,6 +29,7 @@ import {
   DateMenu,
   datesOf,
   look,
+  Mark,
   mayEdit,
   openCard,
   putDates,
@@ -127,7 +128,7 @@ function DayCards(p: { b: Board; day: string; dated: Dated[]; onGrab?: Grab | un
           k={x.item}
           sub={daySub(p.b, x, p.day)}
           onGrab={p.onGrab && ((e, k) => p.onGrab?.(e, k, p.day))}
-          tail={mayEdit(p.b) && <DateMenu b={p.b} k={x.item} />}
+          tail={mayEditCard(p.b, x.item) && <DateMenu b={p.b} k={x.item} />}
         />
       ))}
       {!list.length && <p class="tkv-none">ไม่มีการ์ดในวันนี้</p>}
@@ -242,7 +243,13 @@ function Tray(p: {
       </div>
       <div class="tkv-trayb">
         {p.cards.map((k) => (
-          <Row key={k.id} b={p.b} k={k} onGrab={p.onGrab} tail={edit && <DateMenu b={p.b} k={k} day={p.day} />} />
+          <Row
+            key={k.id}
+            b={p.b}
+            k={k}
+            onGrab={p.onGrab}
+            tail={mayEditCard(p.b, k) && <DateMenu b={p.b} k={k} day={p.day} />}
+          />
         ))}
         {(edit || !p.cards.length) && (
           <p class="tkv-none">
@@ -267,6 +274,7 @@ function Bar(p: {
 }) {
   const { b, x } = p;
   const k = x.item;
+  const mine = mayEditCard(b, k);
   return (
     <button
       type="button"
@@ -274,22 +282,24 @@ function Bar(p: {
       style={{ ...tinted(tint(b, k)), gridColumn: `${x.a + 1} / ${x.z + 2}`, gridRow: p.row }}
       title={k.title}
       aria-label={cardLabel(b, k, datesOf(k))}
-      aria-describedby={p.onKeys ? 'tkv-keys' : undefined}
+      aria-describedby={p.onKeys && mine ? 'tkv-keys' : undefined}
       data-k={k.id}
       onClick={() => openCard(k)}
-      onKeyDown={(e) => p.onKeys?.(e, k)}
+      onKeyDown={mine ? (e) => p.onKeys?.(e, k) : undefined}
       onPointerDown={
-        p.onGrab &&
-        ((e) => {
-          // the day under the pointer is the one that is carried, so a long bar does not jump
-          const r = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
-          const col = Math.min(Math.max(Math.floor(((e.clientX - r.left) / r.width) * 7), x.a), x.z);
-          p.onGrab?.(e, k, plusDays(p.first, col));
-        })
+        p.onGrab && mine
+          ? (e) => {
+              // the day under the pointer is the one that is carried, so a long bar does not jump
+              const r = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
+              const col = Math.min(Math.max(Math.floor(((e.clientX - r.left) / r.width) * 7), x.a), x.z);
+              p.onGrab?.(e, k, plusDays(p.first, col));
+            }
+          : undefined
       }
     >
       <span class="tkv-bart">
         <Sign k={k} d={datesOf(k)} />
+        <Mark k={k} />
         {k.dueTime && x.tail && <time>{k.dueTime}</time>}
         <span>{k.title}</span>
       </span>
