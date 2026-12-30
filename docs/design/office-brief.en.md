@@ -108,8 +108,8 @@ In a Slack-linked room, only the person who selected **เริ่ม Daily sta
 
 1. In the same room, open a round awaiting review and select **ตรวจสรุปก่อนส่ง Slack**. Only you can see this draft.
 2. Check names and wording against **บทถอดเสียงรอบนี้**. The first draft uses keywords to select up to three excerpts per speaker. For a bulleted recap by person, choose **ให้ AI ช่วยร่าง**. Check whether a microphone picked up another speaker. If a transcript arrives late or the source changes, choose **โหลดร่างใหม่** and review again.
-3. Correct the text, remove private details or write a summary if the draft is empty. People outside the house may see the Slack channel. You can close without sending. Edits are not saved for later.
-4. Choose **ส่งไป Slack → ยืนยันส่งไป Slack**. The configured channel receives the round header with its date and times and the text you confirmed. Check delivery on the round card.
+3. Correct the text, remove private details or write a summary if the draft is empty. People outside the house may see the Slack channel. You can close without sending. Edits are not saved for later. If you add lines yourself, leave an empty line before a person’s name, start each point with `• ` and put `—` with a space on each side after the task to make it bold. A line that starts with two spaces is a detail of the point above it.
+4. Choose **ส่งไป Slack** to see the message as the channel will show it, then **ยืนยันส่งไป Slack**. The configured channel receives the round header with its date and times and the text you confirmed. Check delivery on the round card.
 
 The draft groups available information by person. It includes saved updates for the day the round began, even from absent authors, and this room’s outstanding work and work closed that day. Items edited after the round ended may be missing from the draft. Check deadlines, results, closure times, blockers, next steps, helpers and handover notes before confirming.
 
@@ -119,7 +119,7 @@ The app does not attach audio, the full transcript, chat, desk messages, private
 
 While in the room, open **เครื่องมือประชุม → ตามให้ทัน → สรุปประชุมตามช่วงเวลา**. Select up to four hours within the last 90 days in Bangkok time. Leave the end blank to use the instant you select **เปิดร่างสรุปประชุม**. The draft includes excerpts and action items created at or after the start and before the end. Action items show their current checkbox state. The author may differ from the assignee.
 
-Review and edit before selecting **คัดลอกสรุป**. Only the house owner present in the configured room can approve a Slack post for a window containing evidence. If it overlaps a current or retained Daily round, ask the starter to use the Daily card. The house retains the last 128 opaque evidence fingerprints to prevent repeat submissions. They contain no draft text. If delivery is uncertain, check Slack before sharing another copy.
+Review and edit before selecting **คัดลอกสรุป**. Pasted into Slack or a document, names stay bold and points stay lists. Only the house owner present in the configured room can approve a Slack post for a window containing evidence. If it overlaps a current or retained Daily round, ask the starter to use the Daily card. The house retains the last 128 opaque evidence fingerprints to prevent repeat submissions. They contain no draft text. If delivery is uncertain, check Slack before sharing another copy.
 
 ### Request AI assistance
 
@@ -127,9 +127,9 @@ Both reviews start with saved information and keyword selection. Selecting **ใ
 
 Pathumma runs on the transcription VM and groups Thai bullet points by microphone owner and task, retaining causes, impact, dependencies and deadlines when stated. The recap covers progress, reported results, open issues, next steps, requests for help and other important points. For example, if someone fixed the search page but still needs a file to test it, check that the recap distinguishes the completed fix from the pending test. In these drafts a spoken claim never closes a task. Only a room [linked to a task board](#put-the-result-of-a-meeting-on-a-task-board) changes cards.
 
-Keyword selection covers the first 3,000 clips. AI can read up to 12,000 clips, skip acknowledgments and adjacent echoes, combine consecutive fragments from the same microphone and process batches of up to 48 passages or 8,000 UTF-16 code units. Check the processed count and partial warning if limits are reached, a batch fails or the 105-second deadline expires. Full input coverage does not guarantee that every task is represented.
+Keyword selection covers the first 3,000 clips. AI can read up to 12,000 clips, skip acknowledgments and adjacent echoes, combine consecutive fragments from the same microphone and process batches of up to 48 passages or 8,000 UTF-16 code units. Check the processed count and partial warning if limits are reached, a batch fails or the 105-second deadline expires. When the answer is far too short for what was said, the Worker asks once more and keeps the fuller one. Full input coverage does not guarantee that every task is represented.
 
-Open **ตรวจคำพูดต้นฉบับ** and expand a point to see Thai capture times, original words and dictionary edits. Evidence refers to the original generated draft and stays out of clipboard copies and Slack. With at least three speakers summarized, the report highlights team issues above individual details.
+Open **ตรวจคำพูดต้นฉบับ** and expand a point to see Thai capture times, original words and dictionary edits. For a short answer it also shows what somebody else asked just before. Evidence refers to the original generated draft and stays out of clipboard copies and Slack. Each person’s points are grouped by status, such as ✅ ทำแล้ว (done) or ⚠️ งานค้างหรือปัญหา (open or stuck). With at least three speakers summarized, the top names who has something open or asks for help.
 
 Daily compares retained forms and work events from the same room against the previous Bangkok day end and the last completed morning round, falling back to just before noon. It checks up to 100 tasks with open work first, skipping gaps and owner changes. A missing form or task report does not establish that a task is unfinished.
 
@@ -145,4 +145,4 @@ Names of speakers with substantive clips but no usable AI points appear outside 
 { "house": "abcdefgh12", "room": "rm2", "channel": "C0000000000", "token": "<bot-token>" }
 ```
 
-An absent or malformed secret disables delivery. Look for the export notice in the configured room and check the delivery status on the round summary. Long reports continue in a thread. The Worker retries once for an explicit rate limit of up to five seconds. If delivery is unconfirmed, inspect the channel before copying a report manually. Removing the secret disables future exports. Deleting data in TangWong does not remove Slack copies.
+An absent or malformed secret disables delivery. Look for the export notice in the configured room and check the delivery status on the round summary. Long reports continue in a thread. The Worker retries once for an explicit rate limit of up to five seconds. If Slack refuses the layout of a message, the Worker sends that part once more as plain text. If delivery is unconfirmed, inspect the channel before copying a report manually. Removing the secret disables future exports. Deleting data in TangWong does not remove Slack copies.

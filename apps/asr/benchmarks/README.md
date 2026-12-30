@@ -60,6 +60,22 @@ Whole meetings are harder. These four are made up too, six to ten minutes long, 
 - One of the 61 short meetings took 2.4 s (median), 5.7 s at most. Only 6 of their answers were word for word those of an earlier run, and the counts moved by a few lines.
 - The meetings are written text, by the same author as the rules. Recognition errors, a shared microphone and people talking over each other are not in them. Look at the first plans of a real team before trusting them. The four long ones are not in the repository.
 
+## Recaps of whole spoken meetings on 2026-12-30
+
+Seven made-up Thai meetings of about three minutes (34–44 lines, 3–4 people, 15–24 facts each), spoken by one synthetic voice, cut into clips as the page does and transcribed by Pruksa on the VM. The facts were written before anybody saw an answer. Both rows use the same recorded answers of Pathumma, so only the checks of the [application Worker](../../worker/src/standup-ai.ts) differ:
+
+| Meetings                            | Facts | In the model's answer | Kept by the checks before | Kept by the checks now |
+| ----------------------------------- | ----- | --------------------- | ------------------------- | ---------------------- |
+| Three used to fix the checks        | 49    | 44                    | 14 (29%)                  | 42 (86%)               |
+| Four others, on their first reading | 90    | 85                    | 32 (36%)                  | 73 (81%)               |
+
+- The old checks took “อย่าง” for “อย่า” (don't), did not match “สิบสอง” with 12 or “เอพีไอ” with API, and dropped every short answer whose subject was in the question before it.
+- Of the 79 points kept in the four others, 73 are right and 6 are partly wrong when read against the words: mostly a misheard word, or a day or subject from the talk around it. None is wrong altogether.
+- The checks still have to catch the model when it is wrong. We spoiled the points they keep and counted what got past. A name nobody said: 1 of 268 (before: 0 of 114). Another speaker's passage: 1 of 268 (7 of 114). A plan told as finished: 1 of 63 (0 of 27), or only with “แล้ว”: 9 of 63 (27 of 27). A denial added: 4 of 89 (34 of 34). A denial taken out: 20 of 58 (22 of 26). A number changed: 4 of 50. Read the words behind a point before acting on a yes or no.
+- The model does not give the same answer twice: one meeting got 5 points the first time and 25 to 31 after that. The Worker now asks once more when an answer has fewer points than a third of the passages.
+- Character errors were 1.1–4.2% in six of the meetings and 13.5% in the one full of English words, which come out in Thai letters. On 120 recordings of real speakers (47 minutes of [TVSpeech](https://huggingface.co/datasets/typhoon-ai/TVSpeech), CC BY) they were 6.8%, and word errors 11.2%.
+- One clean voice, no shared microphone and nobody talking over anybody else: expect less from a real room. The meetings are not in the repository.
+
 ## Run the comparison
 
 ```sh

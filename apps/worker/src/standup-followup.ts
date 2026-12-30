@@ -13,7 +13,8 @@ type Snapshot = {
 
 const dayMs = 86_400_000;
 const plain = (value: string) => value.replace(/\s+/gu, ' ').trim();
-const substantive = (text: string) => !/^(?:[-–—.]+|ไม่มี(?:ครับ|ค่ะ|ปัญหา)?|ไม่ติด|none|n\/a)?$/iu.test(plain(text));
+/** "ไม่มี", "-" and the like say that nothing is in the way. */
+export const substantive = (text: string) => !/^(?:[-–—.]+|ไม่มี(?:ครับ|ค่ะ|ปัญหา)?|ไม่ติด|none|n\/a)?$/iu.test(plain(text));
 const labels = { planned: 'อยู่ในแผน', working: 'กำลังทำ', blocked: 'ติดปัญหา', done: 'ปิดแล้ว' };
 
 // A task retains the creation event plus the last 30 revisions. Read only the
@@ -127,7 +128,7 @@ export function standupFollowup(
       if (prior) steps.push(`เมื่อวาน${prior === am ? 'และเช้า' : ''} ${labels[prior]}`);
       if (am && am !== prior) steps.push(`เช้า${am === item.status ? 'และเย็น' : ''} ${labels[am]}`);
       if (item.status !== am) steps.push(`${evening ? 'เย็น' : 'เช้า'} ${labels[item.status]}`);
-      add(uid, `เทียบสถานะ · ${title} — ${steps.join(' → ')}`);
+      add(uid, `${title} — ${steps.join(' → ')}`);
     } else if (item.status !== 'done') {
       const period = evening ? noon : start;
       const reported =
@@ -138,9 +139,9 @@ export function standupFollowup(
       if (!reported && !(item.reportDay === day && item.reportedAt === undefined))
         add(
           uid,
-          `${prior ? 'ต่อจากเมื่อวาน' : 'ตามแผนเช้า'} · ${title} — ไม่พบรายงาน${evening ? 'รอบเย็น' : 'เช้านี้'}ในรายการงาน`,
+          `${title} — ${prior ? 'ต่อจากเมื่อวาน' : 'ตามแผนเช้า'} · ไม่พบรายงาน${evening ? 'รอบเย็น' : 'เช้านี้'}ในรายการงาน`,
         );
-      else if (prior) add(uid, `ต่อจากเมื่อวาน · ${title} — ${labels[item.status]}`);
+      else if (prior) add(uid, `${title} — ต่อจากเมื่อวาน · ${labels[item.status]}`);
     }
   }
 
@@ -175,7 +176,7 @@ export function standupFollowup(
       if (blocker || substantive(note.today))
         add(
           uid,
-          `ติดตาม${blocker ? 'ปัญหา' : 'แผน'}เมื่อวาน · ${plain(blocker ? note.blockers : note.today)} — ไม่พบอัปเดต Daily วันนี้`,
+          `ติดตาม${blocker ? 'ปัญหา' : 'แผน'}เมื่อวาน — ${plain(blocker ? note.blockers : note.today)} · ไม่พบอัปเดต Daily วันนี้`,
         );
     }
   }

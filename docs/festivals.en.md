@@ -47,6 +47,19 @@ These are TangWong event windows. Hints may appear up to three days early and a 
 
 Lunar New Year and Mid-Autumn use the Hong Kong Observatory tables for [2026](https://www.hko.gov.hk/en/gts/time/calendar/pdf/files/2026e.pdf), [2027](https://www.hko.gov.hk/en/gts/time/calendar/pdf/files/2027e.pdf) and [2028](https://www.hko.gov.hk/en/gts/time/calendar/pdf/files/2028e.pdf). The 2028 [Loy Krathong date](https://date2thai.com/loy-krathong-2026/) is provisional. Maintainers should review and extend the [shared calendar](../packages/protocol/src/festival.ts) annually. The owner and co-owners can select an event manually when dates are unavailable.
 
+## Countdown to New Year
+
+From 29 December to 2 January every house has a countdown over its map. No festival has to be switched on for it, and every device counts to the same midnight in Thailand.
+
+- **The board** counts days, hours, minutes and seconds above Bangkok by night. The nearer midnight is, the more windows, paper lanterns and fireworks there are. **–** folds it into a small button, and the small button opens it again. Phones and the simple view start with the small button. Clicks go through the board to the map.
+- **จุดพลุ (Light a firework)** sends one reaction to the house, and a firework goes up over the sender on everybody's screen. During these days the ordinary reactions do the same: a heart gives a heart, a laugh gives a smiling face.
+- **ดูตัวอย่างเที่ยงคืน (Preview midnight)** plays the count from ten and a short show on this device only. **ปิดตัวอย่าง (Close the preview)** or Esc stops it.
+- **In the last minute** the numbers fill the map, the last ten seconds have a beat, and the fireworks last a minute and a half in the colours the house picked for its New Year theme. **ข้าม (Skip)** ends them. After that the board wishes everyone a happy new year and offers the show again until the end of 2 January.
+- People in a meeting or a call see only the last ten seconds and the opening of the show, without sound. Focus mode shows nothing.
+- Hide it on this device under **เทศกาลของบ้าน → นับถอยหลังปีใหม่บนแผนที่** (House festivals → Countdown on the map). With **Still**, or with reduced motion on the device, the time and the wish appear without moving pictures. When the owner ends the festivals for the whole house, the board disappears for everyone.
+
+Each device works out the figures and the fireworks from the house's clock, so they match without any extra traffic, and nothing records who lit a firework.
+
 ## Personal display
 
 - Choose **Animated**, **Still** or **Hidden** in this browser. System reduced motion applies as well.

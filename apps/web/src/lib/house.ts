@@ -696,6 +696,8 @@ export class HouseSession {
   readonly meetUnread = signal(0);
   meetChatOpen = false;
   onEmote?: (sid: number, e: Emote) => void;
+  /** Around New Year: every reaction in the house, mine too, sends up a firework. */
+  onSky?: (sid: number, e: Emote) => void;
   /** My power while my fight mode is on (null while it is off), on this device's clock. */
   readonly fightMe = signal<FightState | null>(null);
   /** A hit landed, on me or on someone I can see. */
@@ -1871,6 +1873,7 @@ export class HouseSession {
         const e = this.ents.get(m.sid);
         if (e) e.emote = { e: m.e, until: performance.now() + 2600 };
         this.onEmote?.(m.sid, m.e);
+        this.onSky?.(m.sid, m.e);
         return;
       }
       case 'pen': {

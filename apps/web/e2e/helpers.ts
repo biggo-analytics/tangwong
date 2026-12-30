@@ -208,9 +208,12 @@ export async function person(
   open.add(ctx);
   // the welcome tour (tw-tour-seen) would cover a first visit's map: every test starts as someone who has seen it.
   // The tour's own spec removes the key again.
+  // The same goes for the New Year countdown, which every house shows from 29 December to 2 January: a test must not
+  // depend on the day it runs. Its own spec turns it on again.
   await ctx.addInitScript(() => {
     try {
       localStorage.setItem('tw-tour-seen', 'true');
+      localStorage.setItem('tw-new-year', '"off"');
     } catch {}
   });
   await ctx.addInitScript(
