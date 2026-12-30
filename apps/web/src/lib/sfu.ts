@@ -13,6 +13,7 @@ import {
 } from '@tangwong/protocol';
 import type { HouseSession } from './house';
 import type { LocalMedia } from './media';
+import { screenBitrate, tuneScreenSender } from './screen-send';
 import type { TrafficPart } from './traffic';
 
 /** Stable camera selection. Never sacrifice a microphone to fit a picture. */
@@ -352,6 +353,7 @@ export class SfuClient {
         const sender = this.senders.get(kind)!;
         const track = tracks.get(kind)!;
         if (sender.track !== track) await sender.replaceTrack(track);
+        if (kind === 'screen') await tuneScreenSender(sender, screenBitrate(media.reducedVideo));
         if (run !== this.run) return;
       }
     }
@@ -393,9 +395,10 @@ export class SfuClient {
           const pc = this.tx;
           const added = [...tracks].filter(([kind]) => !this.senders.has(kind));
           const outgoing = added.map(([kind, track]) => {
-            const maxBitrate = kind === 'mic' ? 64000 : kind === 'cam' ? 500000 : 1500000;
+            const maxBitrate = kind === 'mic' ? 64000 : kind === 'cam' ? 500000 : screenBitrate(media.reducedVideo);
             const tr = pc.addTransceiver(track, { direction: 'sendonly', sendEncodings: [{ maxBitrate }] });
             this.senders.set(kind, tr.sender);
+            if (kind === 'screen') void tuneScreenSender(tr.sender, maxBitrate);
             return { kind, tr };
           });
           const sdp = await localSdp(pc);

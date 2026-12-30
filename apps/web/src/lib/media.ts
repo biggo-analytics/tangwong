@@ -54,7 +54,12 @@ type NetworkHint = EventTarget & { saveData?: boolean; effectiveType?: string };
 
 /** Prefer readable screen text to high frame rates. Keep speech at the browser's native rate. */
 function videoConstraints(screen: boolean, reduced: boolean): MediaTrackConstraints {
-  if (screen) return { frameRate: reduced ? { ideal: 5, max: 8 } : { ideal: 10, max: 15 } };
+  // Only a ceiling, or a 4K or 5K screen would be too big for the bitrate. Letters blur as soon as the picture is
+  // scaled, so it leaves a 2560 × 1440 screen and a tall window alone and takes little from a Retina laptop.
+  if (screen) {
+    const side = { max: reduced ? 1280 : 2560 };
+    return { width: side, height: side, frameRate: reduced ? { ideal: 5, max: 8 } : { ideal: 10, max: 15 } };
+  }
   return {
     width: { ideal: reduced ? 240 : 320 },
     height: { ideal: reduced ? 180 : 240 },
@@ -141,6 +146,11 @@ export class LocalMedia {
   private micNextAt = 0;
   private onDevices = () => void this.checkMic();
 
+  /** Whether video is being held back to save data or suit a slow network. */
+  get reducedVideo() {
+    return this.reduced;
+  }
+
   private reduceVideo() {
     const c = this.connection;
     return this.saveData.peek() || !!c?.saveData || ['slow-2g', '2g', '3g'].includes(c?.effectiveType ?? '');
@@ -157,6 +167,8 @@ export class LocalMedia {
     this.reduced = next;
     this.tune(this.camTrack, false);
     this.tune(this.screenTrack, true);
+    // The screen's senders follow too.
+    if (this.screenTrack) this.onTracks?.();
   };
 
   constructor() {

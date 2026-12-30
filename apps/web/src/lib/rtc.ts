@@ -5,6 +5,7 @@ import type { LocalMedia } from './media';
 import { friendsVolume } from './mixer';
 import { personGain, personRev } from './person-volume';
 import { sampleVoice, sendVoiceCoverage } from './quality';
+import { screenBitrate, tuneScreenSender } from './screen-send';
 import { SfuClient, type SfuMedia } from './sfu';
 import { meshKinds, trafficSince } from './traffic';
 import { voiceStats } from './voice-stats';
@@ -959,6 +960,8 @@ export class Mesh {
     const tracks = [this.media.micTrack, this.media.camTrack, this.media.screenTrack];
     tx.forEach((t, i) => {
       if (i < 3 && t.sender.track !== tracks[i]) void t.sender.replaceTrack(tracks[i] ?? null).catch(() => undefined);
+      // Also run by the regular look-over, so it lands once the answering side's sender can take it.
+      if (i === 2 && tracks[i]) void tuneScreenSender(t.sender, screenBitrate(this.media.reducedVideo));
     });
   }
 
