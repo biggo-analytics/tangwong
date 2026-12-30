@@ -1103,9 +1103,11 @@ kbd {
   inset: var(--app-top) 0 auto;
   height: var(--app-height);
   background: var(--scrim);
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  place-items: center;
+  /* not a grid: WebKit keeps a grid item where it was when its window grows, with its buttons off the screen */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   padding: max(var(--gutter), var(--safe-top)) max(var(--gutter), var(--safe-right))
     max(var(--gutter), var(--safe-bottom)) max(var(--gutter), var(--safe-left));
   z-index: 60;

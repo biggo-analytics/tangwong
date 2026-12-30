@@ -1,9 +1,3 @@
-/* WebKit can retain the short loading panel's grid offset when the editor arrives. */
-.modal-wrap:has(> .modal > .su-review) {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
 .su-review {
   display: grid;
   gap: 12px;
