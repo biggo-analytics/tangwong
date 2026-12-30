@@ -86,6 +86,10 @@ it('never turns a meaning around', async () => {
   ] as const)
     for (const kind of ['work', 'pending', 'next', 'important'] as const)
       expect(await one(source, kind, text), `${kind} ${source}`).toEqual([]);
+  // not done yet is still to do
+  expect(await one('ใบเสนอราคายังไม่ได้ส่งครับ เดี๋ยวจัดการให้วันศุกร์', 'next', 'จะส่งใบเสนอราคาวันศุกร์')).toHaveLength(1);
+  expect(await one('ที่เหลือติดตรงร้านยังไม่ส่งรหัสมาให้ครับ', 'pending', 'รอร้านส่งรหัส')).toHaveLength(1);
+  expect(await one('ใบเสนอราคายังไม่ได้ส่งครับ', 'work', 'ส่งใบเสนอราคาแล้ว')).toEqual([]);
   // said both ways, or asked one way and answered the other
   expect(await one('ถ้วยรางวัลยังไม่ได้สั่งครับ ผมจะสั่งวันนี้', 'pending', 'ยังไม่ได้สั่งถ้วยรางวัล จะสั่งวันนี้')).toHaveLength(1);
   expect(

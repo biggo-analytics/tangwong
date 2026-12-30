@@ -216,6 +216,9 @@ const helper =
   /^(?:ได้|ให้|ไม่|ยัง|แล้ว|ต้อง|เป็น|ว่า|ที่|และ|หรือ|กับ|ของ|ไว้|อยู่|เลย|ด้วย|กัน|ก่อน|หลัง|อีก|นะ|ครับ|ค่ะ|คะ|แต่|เพราะ|จาก|โดย|เพื่อ|เมื่อ|ถ้า|น่า|เคย|ควร|อยาก|ผม|ฉัน|เขา|เรา|พี่|น้อง|คุณ|วันนี้|พรุ่งนี้|ตอนนี้|เรื่อง|งาน|เสร็จ|เรียบร้อย|สำเร็จ|ปัญหา)$/u;
 const deniedBefore = /(?:(?<!หรือ)ไม่|มิได้|อย่า(?!ง)|ห้าม|งด|เลิก)(?:ได้|เคย|ค่อย|ต้อง|อยาก|ควร|สามารถ|จำเป็น|น่า|จะ|มี|ช่วย|\s)*$/;
 const planBefore = /(?:เดี๋ยว|จะ|ช่วย|ฝาก|รบกวน|พรุ่งนี้|งั้น|(?<!ไม่)ต้อง|ขอ(?!ง|บ))\S{0,24}$/;
+/** Not done yet: the same thing as still to do. */
+const yetBefore = /ยังไม่(?:ได้)?\s*$/;
+const openBefore = /(?:เดี๋ยว|จะ|ช่วย|ฝาก|รบกวน|พรุ่งนี้|งั้น|(?<!ไม่)ต้อง|ขอ(?!ง|บ)|รอ|เหลือ|ค้าง)\S{0,24}$/;
 const doneAfter = /^(?:(?!จะ|เดี๋ยว|ยัง|เหลือ|แต่|[\n]).){0,60}?(?:แล้ว(?!ก็|กัน|ค่อย|จะ)|เสร็จ|เรียบร้อย|สำเร็จ)/;
 /** Where `word` stands in `text`. */
 function* places(text: string, word: string) {
@@ -225,18 +228,24 @@ function* places(text: string, word: string) {
 function contradicts(text: string, source: string) {
   const own = text.toLowerCase();
   const said = source.toLowerCase();
-  const is = (all: string, at: number) => deniedBefore.test(all.slice(Math.max(0, at - 28), at));
+  const before = (rule: RegExp, all: string, at: number) => rule.test(all.slice(Math.max(0, at - 30), at));
+  const is = (all: string, at: number) => before(deniedBefore, all, at);
+  // "ยังไม่ได้ส่ง" and "จะส่ง" say the same
+  const same = (a: string, i: number, b: string, j: number) =>
+    is(a, i) === is(b, j) ||
+    (before(yetBefore, a, i) && before(openBefore, b, j)) ||
+    (before(yetBefore, b, j) && before(openBefore, a, i));
   let left = 3;
   for (const { segment: word, isWordLike } of words.segment(own)) {
     if (!isWordLike || word.length < 3 || helper.test(word) || /^\d/.test(word)) continue;
     const heard = [...places(said, word)];
     if (!heard.length) continue;
     const here = [...places(own, word)];
-    if (!here.some((at) => heard.some((then) => is(own, at) === is(said, then)))) return true;
+    if (!here.some((at) => heard.some((then) => same(own, at, said, then)))) return true;
     // the first words that were said at all carry the claim: "จองช่างติดป้ายแล้ว" is about the booking
     if (left-- <= 0) continue;
     const done = (all: string, at: number) => doneAfter.test(all.slice(at + word.length));
-    const plan = (all: string, at: number) => planBefore.test(all.slice(Math.max(0, at - 30), at));
+    const plan = (all: string, at: number) => before(planBefore, all, at);
     if (here.every((at) => done(own, at) && !plan(own, at)) && heard.every((at) => plan(said, at) && !done(said, at)))
       return true;
   }
