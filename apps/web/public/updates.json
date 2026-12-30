@@ -1,15 +1,15 @@
 [
   {
-    "id": "window-back-button",
+    "id": "area-window-polish",
     "day": null,
     "kind": "fixed",
     "th": [
-      "หัวข้อของหน้าต่างที่มีปุ่มย้อนกลับชิดซ้ายเสมอ",
-      "หน้าต่างเพิ่ม แก้ชื่อ และลบพื้นที่ของบ้าน เคยมีปุ่มย้อนกลับกับหัวข้อเลื่อนไปอยู่กลางหน้าต่าง ตอนนี้ชิดซ้ายทุกครั้งแล้ว"
+      "หน้าต่างพื้นที่ของบ้านเรียบร้อยขึ้น",
+      "ปุ่มย้อนกลับกับหัวข้อชิดซ้ายเสมอ จากเดิมที่เลื่อนไปอยู่กลางหน้าต่าง และถ้าเน็ตช้า รูปตัวอย่างจะขึ้นพื้นให้เห็นก่อน แล้วเติมของตามมา ไม่ต้องมองช่องว่าง"
     ],
     "en": [
-      "The heading next to a back button stays at the left",
-      "In the windows that add, rename or delete an area of the house, the back button and the heading had slid to the middle. They now always start at the left."
+      "A tidier window for the areas of a house",
+      "The back button and the heading always start at the left; they had slid to the middle. On a slow line a picture shows its ground first and its pieces as they arrive, instead of an empty box."
     ]
   },
   {

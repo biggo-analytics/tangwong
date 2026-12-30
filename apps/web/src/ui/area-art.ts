@@ -45,19 +45,16 @@ export interface Picture {
 const MOST = 6e6;
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
-/** Until every picture these pieces are drawn from is in, or a few seconds: then what is there is drawn. */
-async function loaded(puts: readonly Put[]) {
-  for (let i = 0; i < 40; i++) {
-    // (asking for one starts its load, so all are asked)
-    if (puts.filter(({ d, p }) => !decorLoaded(d, p.turn, p.w, p.h)).length === 0) return;
-    await wait(100);
-  }
-}
+/** How many of these pieces still wait for their picture. (Asking for one starts its load, so all are asked.) */
+const missing = (puts: readonly Put[]) => puts.filter(({ d, p }) => !decorLoaded(d, p.turn, p.w, p.h)).length;
 
 let line: Promise<unknown> = Promise.resolve();
 
-/** Paint a scene at map size. Several asked for at once are painted one by one, with a breath in between. */
-export async function paintScene(s: Scene): Promise<Picture> {
+/**
+ * Paint a scene at map size, for `show`, until that says no. On a slow line it gets the ground with what is there first,
+ * and the scene again as more of its pieces come. Several asked for at once are painted one by one, with a breath in between.
+ */
+export async function paintScene(s: Scene, show: (pic: Picture) => boolean): Promise<void> {
   const [rooms, atlas] = await Promise.all([
     loadRooms().catch(() => null),
     loadDecor().catch(() => null),
@@ -69,10 +66,23 @@ export async function paintScene(s: Scene): Promise<Picture> {
     return d ? [{ p, d: decorAs(d, p.at) }] : [];
   });
   const post = s.gate && DECOR_BY_ID.get(DOOR_POST);
-  await loaded(post ? [...puts, { d: post, p: { item: post.id, x: 0, y: 0 } }] : puts);
-  const mine = line.then(() => wait(0)).then(() => paint(s, puts, rooms, atlas));
-  line = mine.catch(() => {});
-  return mine;
+  const all = post ? [...puts, { d: post, p: { item: post.id, x: 0, y: 0 } }] : puts;
+  let left = missing(all);
+  for (let i = 0; left && i < 4; i++) {
+    await wait(100);
+    left = missing(all);
+  }
+  for (let tries = 0; ; ) {
+    const mine = line.then(() => wait(0)).then(() => paint(s, puts, rooms, atlas));
+    line = mine.catch(() => {});
+    if (!show(await mine) || !left) return;
+    const before = left;
+    while (left === before) {
+      if (++tries > 150) return;
+      await wait(200);
+      left = missing(all);
+    }
+  }
 }
 
 function paint(s: Scene, puts: readonly Put[], rooms: HTMLImageElement | null, atlas: HTMLImageElement | null) {
