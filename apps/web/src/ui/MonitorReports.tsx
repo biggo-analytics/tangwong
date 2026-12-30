@@ -1,6 +1,6 @@
 import type { MonitorReportPage } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { imagesFrom, pasteKey } from '../lib/paste-images';
+import { imagesFrom, pasteKey, touchOnly } from '../lib/paste-images';
 import { REPORT_IMAGE_BYTES, shrinkImage } from '../lib/shrink-image';
 import { Head, Pending, stamp, useReading } from './MonitorKit';
 
@@ -337,7 +337,7 @@ function Closer({ id, done, denied }: { id: string | null; done: (notice: string
                 แนบแล้ว {shots.length} / {REPLY_IMAGES} รูป
               </span>
             </div>
-            <p class="mon-note-inline">หรือวางรูปด้วย {pasteKey()}V</p>
+            {!touchOnly() && <p class="mon-note-inline">หรือวางรูปด้วย {pasteKey()}V</p>}
             {shots.length > 0 && (
               <ul class="mon-thumbs">
                 {shots.map((s, n) => (

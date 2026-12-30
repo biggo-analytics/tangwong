@@ -299,6 +299,8 @@ test.describe('the reporter side', () => {
     await expect(links.first()).toHaveAttribute('target', '_blank');
     await expect(links.first().locator('img')).toHaveAttribute('src', `/api/reports/${id}/reply-images/0`);
     await expect(dialog).toContainText('รูปจากทีมงาน 2 รูป');
+    const [one, two] = await links.evaluateAll((l) => l.map((a) => a.getBoundingClientRect().toJSON()));
+    expect(two.top).toBe(one.top); // side by side, not one above the other
   });
 
   test('a report sent from the form is listed as waiting, without its text', async ({ page }) => {
