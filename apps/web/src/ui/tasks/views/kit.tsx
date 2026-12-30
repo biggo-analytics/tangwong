@@ -13,9 +13,11 @@ import {
   dueState,
   type Filter,
   fmt,
+  isLocked,
   isMine,
-  labelOf,
+  labelsOf,
   ME,
+  mayEditCard,
   nameOf,
   sprintNow,
   tk,
@@ -70,14 +72,14 @@ export function passing(b: Board, f: Filter): Card[] {
   const sprint = sprintNow(b)?.id;
   const onlyMe = f.who.length === 1 && f.who[0] === ME;
   const cols = new Set(b.cols.map((c) => c.id));
-  return b.cards.filter((k) => cols.has(k.col) && visible(k, f, sprint) && (!onlyMe || isMine(k)));
+  return b.cards.filter((k) => cols.has(k.col) && !isLocked(k) && visible(k, f, sprint) && (!onlyMe || isMine(k)));
 }
 
 /** The colour of a card in the views: its column's, or its first label's when the views are coloured by label. */
 export const tint = (b: Board, k: Card) =>
   look.value.tint === 'col'
     ? colColor(b.cols.find((c) => c.id === k.col))
-    : (labelOf(b, k.lbs[0] ?? '')?.color ?? colColor(undefined));
+    : (labelsOf(b, k)[0]?.color ?? colColor(undefined));
 export const tinted = (color: string) => ({ '--c': color });
 
 /** Said to people who do not see the bars move. */
@@ -200,12 +202,15 @@ export const Sign = ({ k, d }: { k: Card; d?: Dates }) =>
       <Icon name="clock" />
     </i>
   ) : null;
+/** The sign of a card that is shown here and lives somewhere else. */
+export const Mark = ({ k }: { k: Card }) => (k.mirror ? <Icon name="mirror" /> : null);
 /** Everything about a card in one line, for its button's name. */
 export function cardLabel(b: Board, k: Card, d: Dates = k): string {
   return [
     k.title,
     spanOf(d) && `${datesText(d)}${k.dueTime ? ` ${k.dueTime}` : ''}`,
     colName(b, k.col),
+    k.mirror && `การ์ดเงาจาก ${k.mirror.on}`,
     k.who.map(nameOf).join(' '),
     k.done ? 'เสร็จแล้ว' : isLate(k, d) ? 'เลยกำหนด' : '',
   ]
@@ -262,10 +267,11 @@ export function Row(p: {
         data-k={k.id}
         aria-label={cardLabel(b, k)}
         onClick={() => openCard(k)}
-        onPointerDown={p.onGrab && ((e) => p.onGrab?.(e, k))}
+        onPointerDown={p.onGrab && mayEditCard(b, k) ? (e) => p.onGrab?.(e, k) : undefined}
       >
         <span class="tkv-rowt">
           <Sign k={k} />
+          <Mark k={k} />
           {k.title}
         </span>
         <span class="tkv-rows">{p.sub ?? colName(b, k.col)}</span>

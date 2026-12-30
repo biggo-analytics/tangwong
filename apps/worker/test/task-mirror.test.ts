@@ -62,6 +62,7 @@ it('shows a card on another board as it is there, and a change through either of
     mirror: {
       card: k.id,
       board: from.id,
+      list: k.list,
       on: 'สปรินต์',
       in: 'Sprint นี้',
       labels: [label],
@@ -102,7 +103,7 @@ it('shows a card on another board as it is there, and a change through either of
   await shownAs(a, (c) => c.id === m.id && c.mirror?.in === 'รอตรวจ');
   a.send({ t: 'tk.card.move', id: k.id, list: to.lists[0] });
   const here = await shownAs(a, (c) => c.id === m.id && c.mirror?.board === to.id);
-  expect(here.mirror).toEqual({ card: k.id, board: to.id, on: 'ภาพรวม', in: 'รอทำ' });
+  expect(here.mirror).toEqual({ card: k.id, board: to.id, list: to.lists[0], on: 'ภาพรวม', in: 'รอทำ' });
   a.send({ t: 'tk.label.del', id: label.id });
   a.send({ t: 'tk.field.del', id: field.id });
   await settle(a);
@@ -327,6 +328,7 @@ it('counts a mirror in no number, starts no rule with it and leaves it out of fi
   expect((await shownAs(a, (x) => x.id === m.id && x.board === from.id)).mirror).toEqual({
     card: k.id,
     board: from.id,
+    list: from.lists[0],
     on: 'ต้นทาง',
     in: 'รอทำ',
   });

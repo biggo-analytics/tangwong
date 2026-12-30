@@ -11,9 +11,11 @@ import {
   type TkComment,
   type TkField,
   type TkFile,
+  type TkLabel,
   type TkLink,
   type TkList,
   type TkLogEntry,
+  type TkMirror,
   type TkProject,
   type TkRule,
   type TkSprint,
@@ -166,6 +168,20 @@ export type Field = {
   pos: string;
 };
 export type FieldValue = string | number | boolean;
+/** What makes a card a mirror (ADR 0052): the card it shows, and where that one is. */
+export type Mirror = {
+  /** '' when I may not see it. */
+  card: string;
+  board: string;
+  /** The names of that board and of its column. */
+  on: string;
+  in: string;
+  /** Its labels and the fields on its face, when they are another board's. */
+  labels?: Label[];
+  fields?: Field[];
+  /** It is in the archive. */
+  arch: boolean;
+};
 export type Card = {
   id: string;
   /** The list it is in. */
@@ -210,6 +226,7 @@ export type Card = {
   tpl?: boolean;
   watch?: boolean;
   fields: Record<string, FieldValue>;
+  mirror?: Mirror;
 };
 export type Label = { id: string; name: string; color: string };
 export type Col = {
@@ -294,6 +311,16 @@ export const NO_FILTER: Filter = {
 
 // ---- mapping ----
 const sid = (n: number) => String(n);
+const mapLabel = (l: TkLabel): Label => ({ id: sid(l.id), name: l.name, color: l.color });
+const mapMirror = (m: TkMirror): Mirror => ({
+  card: m.card ? sid(m.card) : '',
+  board: m.board ? sid(m.board) : '',
+  on: m.on ?? '',
+  in: m.in ?? '',
+  ...(m.labels ? { labels: m.labels.map(mapLabel) } : {}),
+  ...(m.fields ? { fields: byPos(m.fields).map(mapField) } : {}),
+  arch: !!m.arch,
+});
 function mapCard(c: TkCard, st: TkBoardState | undefined): Card {
   return {
     id: sid(c.id),
@@ -332,8 +359,9 @@ function mapCard(c: TkCard, st: TkBoardState | undefined): Card {
     activeAt: c.active,
     ...(c.arch ? { archivedAt: c.arch } : {}),
     ...(c.tpl ? { tpl: true } : {}),
-    watch: !!st?.watching.includes(c.id),
+    watch: !!st?.watching.includes(c.mirror?.card ?? c.id),
     fields: c.vals,
+    ...(c.mirror ? { mirror: mapMirror(c.mirror) } : {}),
   };
 }
 const mapField = (f: TkField): Field => ({
@@ -405,7 +433,7 @@ function mapBoard(sum: TkBoardSummary, st: TkBoardState | undefined): Board {
     members: st?.members ?? [],
     role: sum.role,
     tpl: sum.tpl,
-    labels: (st?.labels ?? []).map((l) => ({ id: sid(l.id), name: l.name, color: l.color })),
+    labels: (st?.labels ?? []).map(mapLabel),
     cols: byPos(st?.lists ?? []).map((l) => ({
       ...mapList(l, st),
       ...(folded.value.includes(sid(l.id)) ? { collapsed: true } : {}),
@@ -483,12 +511,31 @@ export const findBoard = (id: string | null) => boards.value.find((b) => b.id ==
 export const findCard = (b: Board | undefined, id: string | null): Card | undefined =>
   b && [b.cards, b.templates, b.away].flatMap((xs) => xs.find((k) => k.id === id) ?? [])[0];
 export const labelOf = (b: Board, id: string) => b.labels.find((l) => l.id === id);
+/** The labels of a card and the fields its face shows. A mirror brings the ones of another board along. */
+export const labelsOf = (b: Board, k: Card): Label[] => k.mirror?.labels ?? k.lbs.flatMap((id) => labelOf(b, id) ?? []);
+export const frontOf = (b: Board, k: Card): Field[] => (k.mirror?.fields ?? b.fields).filter((f) => f.front);
+/** A mirror of a card that I may not see. */
+export const isLocked = (k: Card) => !!k.mirror && !k.mirror.card;
+/** Why the card of a mirror cannot be opened; '' when it can. */
+export const whyShut = (k: Card) =>
+  isLocked(k)
+    ? 'การ์ดนี้อยู่ในบอร์ดที่คุณยังไม่ได้เข้า ให้คนในบอร์ดนั้นเชิญคุณก่อนจึงจะเปิดได้'
+    : k.mirror?.arch
+      ? `การ์ดต้นทางอยู่ในคลังของบอร์ด “${k.mirror.on}” นำกลับมาก่อนจึงจะเปิดได้`
+      : '';
+/** The cards of the board itself: its numbers are about these, and not about what it only shows. */
+export const ownCards = (b: Board) => b.cards.filter((k) => !k.mirror);
 export const colName = (b: Board, id: string) => b.cols.find((c) => c.id === id)?.name ?? '';
 export const memberIds = (b: Board) => b.members.map((m) => m.uid);
 export const isMember = (b: Board, uid: string) => b.members.some((m) => m.uid === uid);
 export const isAdmin = (b: Board, uid: string) => b.members.some((m) => m.uid === uid && m.role === 'admin');
 /** Who may change what (the server checks again): members edit, admins also manage the board itself. */
 export const canEdit = (b: Board) => b.role !== null && !b.closed;
+/** What a card says is changed by the people of its own board, wherever it is shown. */
+export const mayEditCard = (b: Board, k: Card) => {
+  const home = k.mirror ? findBoard(k.mirror.board) : b;
+  return !!home && canEdit(home);
+};
 export const canAdmin = (b: Board) => b.role === 'admin';
 export const canDelete = (b: Board, k: Card) => canAdmin(b) || k.createdBy === ME;
 
@@ -602,6 +649,8 @@ export function logText(b: Board | undefined, e: LogEntry): string {
       return 'สร้างบอร์ดจากสำเนา';
     case 'board.edit':
       return d.name ? `เปลี่ยนชื่อบอร์ดเป็น “${d.name}”` : 'แก้การตั้งค่าบอร์ด';
+    case 'mirror.add':
+      return `แสดงการ์ดเงาในคอลัมน์ ${col(d.list)}`;
     case 'card.out':
       return `ย้ายการ์ด${d.title ? ` “${d.title}”` : ''} ไปบอร์ดอื่น`;
     case 'board.close':
@@ -713,6 +762,8 @@ export function filterCount(f: Filter): number {
 
 /** The 6 categories of the filter: words, people, labels, due date, status, activity; "any" or "all" matching. */
 export function visible(k: Card, f: Filter, sprint?: number): boolean {
+  // nothing is known of a card that I may not see: it is no answer to any question
+  if (isLocked(k)) return !filterCount(f);
   const all = f.mode === 'all';
   const pass = (hits: boolean[]) => (all ? hits.every(Boolean) : hits.some(Boolean));
   // every word typed narrows it further, whichever way the letters are written
@@ -742,8 +793,9 @@ export function visible(k: Card, f: Filter, sprint?: number): boolean {
     };
     if (!pass(f.due.map((x) => !!m[x]))) return false;
   }
-  if (f.sprint === 'in' && (sprint === undefined || k.sprint !== sprint)) return false;
-  if (f.sprint === 'out' && k.sprint !== undefined) return false;
+  // a mirror is planned on its card's own board: here it is work to look at, and none to put in a sprint
+  if (f.sprint === 'in' && !k.mirror && (sprint === undefined || k.sprint !== sprint)) return false;
+  if (f.sprint === 'out' && (k.mirror || k.sprint !== undefined)) return false;
   if (f.status === 'done' && !k.done) return false;
   if (f.status === 'open' && k.done) return false;
   if (f.act) {

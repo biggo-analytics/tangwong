@@ -678,7 +678,8 @@ export interface TkField {
 export interface TkMirror {
   card?: number;
   board?: number;
-  /** The names of that board and of the list the card is in there. */
+  /** The list it is in there, and the names of that board and of that list. */
+  list?: number;
   on?: string;
   in?: string;
   /** Its labels and the fields it shows, which are the other board's (left out on the board that has them). */

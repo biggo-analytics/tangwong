@@ -138,8 +138,11 @@ export class TaskStore {
   readonly myItems = signal<TkMyItem[] | null>(null);
   /** Checklist items waiting for the card's checklist to exist (one checklist per card in the screen for now). */
   private pendingItems = new Map<number, string[]>();
-  /** What the screen has open. A question asked without a connection is lost, so `reset` goes by this. */
-  private shown: { boards: Set<number>; card: number | null } = { boards: new Set(), card: null };
+  /**
+   * What the screen has open: the boards, with how many parts of the screen need each, and the card. A question asked
+   * without a connection is lost, so `reset` goes by this.
+   */
+  private shown: { boards: Map<number, number>; card: number | null } = { boards: new Map(), card: null };
   private readonly out: TkSend;
 
   constructor(out: TkSend, inbox?: TaskInbox) {
@@ -164,7 +167,7 @@ export class TaskStore {
   /** Drop everything and ask again for what is on screen: the socket connected, perhaps after the screen opened. */
   reset() {
     const had = Object.entries(this.open.value);
-    const ids = new Set([...had.map(([b]) => Number(b)), ...this.shown.boards]);
+    const ids = new Set([...had.map(([b]) => Number(b)), ...this.shown.boards.keys()]);
     const archives = had.filter(([, s]) => s.archived).map(([b]) => Number(b));
     const card = this.shown.card ?? this.detail.value?.card;
     this.wantNew.clear();
@@ -414,13 +417,23 @@ export class TaskStore {
     this.send({ t: 'tk.boards' });
   }
   openBoard(board: number) {
-    this.shown.boards.add(board);
-    this.send({ t: 'tk.open', board });
+    const parts = this.shown.boards.get(board) ?? 0;
+    this.shown.boards.set(board, parts + 1);
+    if (!parts || !this.open.value[board]) this.send({ t: 'tk.open', board });
   }
+  /** The board on screen is closed: nobody sees any more what would be taken back. */
   closeBoard(board: number) {
-    this.shown.boards.delete(board);
-    // nobody sees any more what would be taken back
     this.undos.clear();
+    this.leaveBoard(board);
+  }
+  /** One part of the screen does not need this board any more. The last one closes it. */
+  leaveBoard(board: number) {
+    const parts = (this.shown.boards.get(board) ?? 1) - 1;
+    if (parts > 0) {
+      this.shown.boards.set(board, parts);
+      return;
+    }
+    this.shown.boards.delete(board);
     const { [board]: _, ...rest } = this.open.value;
     this.open.value = rest;
     this.send({ t: 'tk.close', board });
@@ -542,6 +555,9 @@ export class TaskStore {
    */
   editCard(id: number, fields: Record<string, unknown>, had?: Record<string, unknown>): UndoStep | undefined {
     const c = this.card(id);
+    const m = c?.mirror;
+    // through a mirror the card itself is changed: with its own board open too, all there is to give back is known
+    if (m?.card && this.card(m.card)) return this.editCard(m.card, fields, had);
     const open = this.detail.value;
     const desc = open?.card === id ? open.desc : (had?.desc as string | undefined);
     const x = c && undoing({ ...c, desc }, fields);
@@ -549,12 +565,14 @@ export class TaskStore {
     this.send({ t: 'tk.card.edit', id, ...fields });
     if (!x) return;
     const back = () => {
-      const at = this.card(id)?.list;
-      this.editCard(id, this.still(c.board, x.was), fields);
+      const now = this.card(id);
+      const at = now?.list;
+      this.editCard(id, this.still(m?.board ?? c.board, x.was), fields);
       // the tick had sent it to the column for finished work: open again, it goes back to where it lay
       const over = this.open.value[c.board]?.lists.find((l) => l.id === at)?.stage === 'done';
-      if (x.was.done === false && at !== c.list && over)
-        this.send({ t: 'tk.card.move', id, list: c.list, after: above });
+      if (x.was.done !== false) return;
+      if (m?.card && m.list && now?.mirror?.list !== m.list) this.send({ t: 'tk.card.move', id: m.card, list: m.list });
+      else if (!m && at !== c.list && over) this.send({ t: 'tk.card.move', id, list: c.list, after: above });
     };
     return this.undos.add({ kind: x.kind, title: c.title, back });
   }
@@ -582,10 +600,14 @@ export class TaskStore {
     if (!c || (list === c.list && after === above)) return;
     return this.undos.add({ kind: 'move', title: c.title, back: () => this.moveCard(id, c.list, above) });
   }
-  /** Off the board and into the archive, or back again. */
-  archiveCard(id: number, title: string, on = true): UndoStep {
+  /** Off the board and into the archive, or back again. A mirror only goes: the card it shows is not touched. */
+  archiveCard(id: number, title: string, on = true, kind: 'archive' | 'mirror' = 'archive'): UndoStep {
     this.send({ t: on ? 'tk.card.archive' : 'tk.card.restore', id });
-    return this.undos.add({ kind: 'archive', title, back: () => this.archiveCard(id, title, !on) });
+    return this.undos.add({ kind, title, back: () => this.archiveCard(id, title, !on, kind) });
+  }
+  /** Show a card in one more place: in this list, on top or at the end. */
+  mirrorCard(id: number, list: number, top = false) {
+    this.send({ t: 'tk.card.mirror', id, list, ...(top ? { after: null } : {}) });
   }
   setValue(card: number, field: number, value: string | number | boolean | null) {
     this.send({ t: 'tk.val.set', card, field, value });

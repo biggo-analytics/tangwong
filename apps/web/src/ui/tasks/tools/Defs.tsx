@@ -1,13 +1,13 @@
 import { TK_MAX_FIELDS, TK_MAX_LABELS, TK_MAX_OPTIONS, TK_NAME_MAX, type TkFieldType } from '@tangwong/protocol';
 import { useRef, useState } from 'preact/hooks';
 import { Icon } from '../../common';
-import { type Board, COLORS, chipStyle, type Field, type Label, tk, useRev } from '../data';
+import { type Board, COLORS, chipStyle, type Field, type Label, ownCards, tk, useRev } from '../data';
 import { SavedText } from '../parts';
 import { Ask, Empty, edits, first, Hues, IconButton, manages, n, Pick, Tool } from './kit';
 
 /* What the cards of a board can carry: its labels and its fields. */
 
-const cardsOf = (b: Board) => [...b.cards, ...b.away, ...b.templates];
+const cardsOf = (b: Board) => [...ownCards(b), ...b.away, ...b.templates];
 /** A name for who may only read it. */
 const Name = (p: { children: string; sub?: string }) => (
   <span class="tkt-said">

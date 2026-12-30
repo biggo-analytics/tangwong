@@ -59,6 +59,7 @@ export function mirrorFaces(t: TaskBoards, rows: CardRow[]): Map<number, TkCard>
       mirror: {
         card: c.id,
         board: c.board,
+        list: c.list,
         on: from.name,
         in: list?.name ?? '',
         ...(c.board === r.board

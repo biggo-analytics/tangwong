@@ -7,7 +7,7 @@ import type { TkCard } from '@tangwong/protocol';
 
 /** What a step was about: what happened to the whole card, or which part of it changed. */
 export type UndoKind =
-  'move' | 'archive' | 'title' | 'desc' | 'done' | 'who' | 'lbs' | 'dates' | 'pts' | 'sprint' | 'cover';
+  'move' | 'archive' | 'mirror' | 'title' | 'desc' | 'done' | 'who' | 'lbs' | 'dates' | 'pts' | 'sprint' | 'cover';
 export interface UndoStep {
   kind: UndoKind;
   title: string;

@@ -14,18 +14,27 @@ import {
   dueState,
   dueText,
   type Filter,
+  findBoard,
   fmt,
   fold,
+  frontOf,
+  isLocked,
   labelNames,
   labelOf,
+  labelsOf,
+  type Mirror,
+  mayEditCard,
   placeCard,
   setLabelNames,
   shown,
   tk,
+  whyShut,
 } from './data';
 import { grab, held, reorder, send, sent, settle, spot } from './drag';
+import { linkedCard } from './link';
 import { Avs, Inline, Lb, Menu, MenuItem, Sheet, say, ui } from './parts';
 import { openQuick } from './Quick';
+import { Scene } from './Scene';
 import { fieldText } from './values';
 
 const n = (id: string) => Number(id);
@@ -44,11 +53,31 @@ const Badge = (p: { icon: string; about: string; text?: string | number; kind?: 
   </span>
 );
 
+/** Over a mirror: where its card is, in front of the view of that board. */
+function From({ b, m }: { b: Board; m: Mirror }) {
+  const home = findBoard(m.board);
+  const place = [m.board === b.id ? '' : m.on, m.arch ? 'อยู่ในคลัง' : m.in].filter(Boolean).join(' · ');
+  return (
+    <span class="tk-from" title={`การ์ดเงา แก้แล้วการ์ดต้นทางเปลี่ยนด้วย: ${place}`}>
+      {home && <Scene color={home.color} seed={home.id} px={2} />}
+      <span>
+        <Icon name="mirror" />
+        <span class="sr-only">การ์ดเงาจาก </span>
+        <b>{place}</b>
+      </span>
+    </span>
+  );
+}
+
 /** A card as it sits in a column: cover, labels, done circle, badges, the next checklist item, people. */
 function CardFront({ b, k }: { b: Board; k: Card }) {
   const edit = canEdit(b);
   const lifted = held.value?.kind === 'card' && held.value.id === k.id;
-  const open = () => (ui.open.value = k.id);
+  // what cannot be opened still has a place: a tap asks what to do with that
+  const open = () => {
+    if (edit && whyShut(k)) openQuick(k.id);
+    else ui.open.value = k.id;
+  };
   const own = {
     'data-card': k.id,
     ...(edit
@@ -67,6 +96,27 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
         }
       : {}),
   };
+  const pencil = edit && (
+    <button
+      type="button"
+      class="tk-qe"
+      aria-label="แก้ไขด่วน"
+      title="แก้ไขด่วน (E)"
+      data-still
+      onClick={() => openQuick(k.id)}
+    >
+      <Icon name="pencil" />
+    </button>
+  );
+  if (isLocked(k))
+    return (
+      <div class={`tk-kc mirror locked${lifted ? ' lifted' : ''}`} {...own}>
+        <button type="button" class="tk-open" onClick={open}>
+          <Icon name="lock" /> การ์ดของบอร์ดที่คุณยังไม่ได้เข้า
+        </button>
+        {pencil}
+      </div>
+    );
   const line = LINE.exec(k.title);
   if (line)
     return (
@@ -79,11 +129,11 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
   const ds = dueState(k);
   const [done, total] = k.ckN;
   const full = k.cover?.size === 'full';
-  const front = b.fields.filter((f) => f.front && fieldText(f, k));
+  const front = frontOf(b, k).filter((f) => fieldText(f, k));
   const nd = k.next?.due ? dueState({ due: k.next.due, done: false }) : '';
   const files = k.att.length + k.linkN;
   const names = labelNames.value;
-  const labels = k.lbs.flatMap((id) => labelOf(b, id) ?? []);
+  const labels = labelsOf(b, k);
   const later = k.start && !k.done && k.start > dayOf(Date.now());
   const facts = [
     k.watch && <Badge key="eye" icon="eye" about="คุณติดตามการ์ดนี้" />,
@@ -107,7 +157,7 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
   ].filter(Boolean);
   return (
     <div
-      class={`tk-kc${k.done ? ' isdone' : ''}${lifted ? ' lifted' : ''}${full ? ' full' : ''}`}
+      class={`tk-kc${k.mirror ? ' mirror' : ''}${k.done ? ' isdone' : ''}${lifted ? ' lifted' : ''}${full ? ' full' : ''}`}
       style={
         !full || !k.cover
           ? undefined
@@ -117,6 +167,7 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
       }
       {...own}
     >
+      {k.mirror && <From b={b} m={k.mirror} />}
       {!full &&
         k.cover &&
         (k.cover.type === 'img' ? (
@@ -152,7 +203,7 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
             type="button"
             class={`tk-cbx${k.done ? ' on' : ''}`}
             aria-label={k.done ? 'ทำเครื่องหมายว่ายังไม่เสร็จ' : 'ทำเครื่องหมายว่าเสร็จ'}
-            disabled={!edit}
+            disabled={!mayEditCard(b, k)}
             onClick={() => tk().editCard(n(k.id), { done: !k.done })}
           >
             {k.done && <Icon name="check" />}
@@ -186,18 +237,7 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
           <Avs names={k.who} max={4} />
         </span>
       )}
-      {edit && (
-        <button
-          type="button"
-          class="tk-qe"
-          aria-label="แก้ไขด่วน"
-          title="แก้ไขด่วน (E)"
-          data-still
-          onClick={() => openQuick(k.id)}
-        >
-          <Icon name="pencil" />
-        </button>
-      )}
+      {pencil}
     </div>
   );
 }
@@ -246,7 +286,10 @@ function TemplateMenu({ b, col, close }: { b: Board; col: string; close: () => v
   );
 }
 
-/** The add-card box: Enter keeps it open for the next one; several lines are several cards unless told otherwise. */
+/**
+ * The add-card box: Enter keeps it open for the next one; several lines are several cards unless told otherwise, and the
+ * link of a card shows that card here.
+ */
 function AddCard({ c, top, f }: { c: Col; top: boolean; f: Filter }) {
   const [text, setText] = useState('');
   const [one, setOne] = useState(false);
@@ -255,10 +298,15 @@ function AddCard({ c, top, f }: { c: Col; top: boolean; f: Filter }) {
     .map((x) => x.trim())
     .filter(Boolean);
   const many = lines.length > 1 && !one;
+  const linked = lines.length === 1 ? linkedCard(lines[0] as string) : null;
   const close = () => {
     ui.adding.value = null;
   };
   const go = () => {
+    if (linked) {
+      tk().mirrorCard(linked.card, n(c.id), top);
+      return setText('');
+    }
     const [first, ...rest] = many ? lines.map((x) => x.slice(0, 200)) : [lines.join(' ').slice(0, 200)];
     if (!first) return close();
     const more = rest.slice(0, TK_MORE_CARDS - 1);
@@ -306,9 +354,10 @@ function AddCard({ c, top, f }: { c: Col; top: boolean; f: Filter }) {
           รวม {lines.length} บรรทัดเป็นการ์ดเดียว
         </label>
       )}
+      {linked && <p class="tk-hint">ลิงก์ของการ์ดในบ้านนี้: จะได้การ์ดเงาที่เปลี่ยนไปพร้อมกับต้นทาง</p>}
       <span class="tk-row">
         <button type="submit" class="btn sm primary">
-          {many ? `เพิ่ม ${lines.length} การ์ด` : 'เพิ่ม'}
+          {linked ? 'เพิ่มการ์ดเงา' : many ? `เพิ่ม ${lines.length} การ์ด` : 'เพิ่ม'}
         </button>
         <button type="button" class="tk-ib" aria-label="ปิดช่องเพิ่มการ์ด" onClick={close}>
           <Icon name="close" />

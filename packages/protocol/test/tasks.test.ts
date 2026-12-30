@@ -33,6 +33,8 @@ describe('task board messages (ADR 0038)', () => {
         att: ['abcdefgh12'],
       },
       { t: 'tk.card.move', id: 1, list: 2, after: null },
+      { t: 'tk.card.mirror', id: 1, list: 2 },
+      { t: 'tk.card.mirror', id: 1, list: 2, after: 4 },
       { t: 'tk.item.edit', id: 1, who: null, due: null, done: true },
       { t: 'tk.com.add', card: 1, text: 'ความเห็น <@u2>' },
       { t: 'tk.field.add', board: 1, name: 'ระดับ', type: 'drop', opts: ['ต่ำ', 'สูง'] },

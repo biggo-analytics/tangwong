@@ -1,8 +1,8 @@
 import { useEffect } from 'preact/hooks';
 import type { UndoKind } from '../../lib/task-undo';
-import { type Board, canEdit, type Filter, ME, NO_FILTER, sprintNow, tk } from './data';
+import { type Board, canEdit, type Filter, ME, mayEditCard, NO_FILTER, sprintNow, tk } from './data';
 import { Sheet, say, ui } from './parts';
-import { archive, openQuick, toColumn } from './Quick';
+import { archive, openQuick, type QuickStep, toColumn } from './Quick';
 
 /*
  * The keyboard on a board, with Trello's letters. The card is the one under the mouse, or else the focused one. Letters
@@ -23,7 +23,7 @@ const HELP: [string, string][] = [
   ['X', 'ติ๊กเสร็จ'],
   ['S', 'ติดตามการ์ด'],
   [', และ .', 'ย้ายไปคอลัมน์ซ้าย / ขวา'],
-  ['C', 'เก็บเข้าคลัง'],
+  ['C', 'เก็บเข้าคลัง หรือเอาการ์ดเงาออก'],
   ['Z', 'เลิกทำสิ่งที่เพิ่งทำกับการ์ด'],
   ['Shift + Z', 'ทำสิ่งที่เลิกทำอีกครั้ง'],
   ['Q', 'ดูเฉพาะงานของฉัน'],
@@ -53,6 +53,7 @@ export function KeysHelp() {
 const DID: Record<UndoKind, string> = {
   move: 'ย้ายการ์ด',
   archive: 'เก็บเข้าคลัง',
+  mirror: 'เอาการ์ดเงาออก',
   title: 'เปลี่ยนชื่อ',
   desc: 'แก้รายละเอียด',
   done: 'ติ๊กเสร็จ',
@@ -102,6 +103,9 @@ export function useKeys(b: Board | undefined) {
       const set = (p: Partial<Filter>) => (ui.f.value = { ...f, ...p });
       const n = k ? Number(k.id) : 0;
       const change = (p: Record<string, unknown>) => tk().editCard(n, p);
+      // what a mirror says is changed in the window of the card it shows
+      const inside = (run: () => unknown) => k && (k.mirror ? () => (ui.open.value = k.id) : run);
+      const quick = (at: QuickStep) => edit && k && inside(() => openQuick(k.id, at));
       const steer = (dx: number, dy: number) => {
         const all = rows();
         const from = cardAt(on) ?? id;
@@ -125,7 +129,7 @@ export function useKeys(b: Board | undefined) {
         },
         KeyX: e.shiftKey
           ? () => (ui.f.value = { ...NO_FILTER, mode: f.mode })
-          : edit && k && (() => change({ done: !k.done })),
+          : k && mayEditCard(b, k) && (() => change({ done: !k.done })),
         KeyN:
           edit &&
           (() => {
@@ -134,16 +138,18 @@ export function useKeys(b: Board | undefined) {
           }),
         KeyO: k && (() => (ui.open.value = k.id)),
         KeyE: edit && k && (() => openQuick(k.id)),
-        KeyT: edit && k && (() => openQuick(k.id, 'title')),
-        KeyL: edit && k && (() => openQuick(k.id, 'lbs')),
-        KeyM: edit && k && (() => openQuick(k.id, 'who')),
-        KeyD: edit && k && (() => openQuick(k.id, 'dates')),
-        KeyP: edit && k && (() => openQuick(k.id, 'pts')),
+        KeyT: quick('title'),
+        KeyL: quick('lbs'),
+        KeyM: quick('who'),
+        KeyD: quick('dates'),
+        KeyP: quick('pts'),
         KeyC: edit && k && (() => archive(k)),
         KeyZ: edit && (() => undo(e.shiftKey)),
-        KeyS: k && (() => tk().watchCard(n, !k.watch)),
+        KeyS: k && inside(() => tk().watchCard(n, !k.watch)),
         Space:
-          edit && k && (() => change({ who: k.who.includes(ME) ? k.who.filter((w) => w !== ME) : [...k.who, ME] })),
+          edit &&
+          k &&
+          inside(() => change({ who: k.who.includes(ME) ? k.who.filter((w) => w !== ME) : [...k.who, ME] })),
         Comma: edit && k && (() => step(-1)),
         Period: edit && k && (() => step(1)),
       };

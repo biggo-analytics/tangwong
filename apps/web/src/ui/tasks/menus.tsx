@@ -2,7 +2,7 @@ import { TK_PTS_MAX } from '@tangwong/protocol';
 import { dayOf, plusDays, TK_REMIND_DEFAULT, TK_REMINDERS, TK_REPEATS } from '@tangwong/protocol/task-logic';
 import { useState } from 'preact/hooks';
 import { Icon } from '../common';
-import { type Board, type Card, COLORS, labelOf, ME, memberIds, nameOf, tk } from './data';
+import { type Board, type Card, COLORS, labelOf, ME, memberIds, nameOf, ownCards, tk } from './data';
 import { Av, Lb, MenuItem, Select } from './parts';
 
 /*
@@ -44,7 +44,7 @@ function LabelForm({ b, k, id, back }: { b: Board; k: Card; id: string; back: ()
   const [name, setName] = useState(cur?.name ?? '');
   const [color, setColor] = useState(cur?.color ?? COLORS[b.labels.length % COLORS.length] ?? '');
   const [ask, setAsk] = useState(false);
-  const used = cur ? [...b.cards, ...b.away].filter((c) => c.lbs.includes(cur.id)).length : 0;
+  const used = cur ? [...ownCards(b), ...b.away].filter((c) => c.lbs.includes(cur.id)).length : 0;
   return (
     <div class="tk-pform" data-card-label={k.id}>
       <label class="tk-field">
