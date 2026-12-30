@@ -150,6 +150,8 @@ function Board(p: {
   small: boolean;
   /** The simple view has no free corner: there the small button is a band above it. */
   band: boolean;
+  /** Out in an area: the small button keeps clear of the door. */
+  away: boolean;
   fold: (small: boolean) => void;
   light: () => void;
   lit: boolean;
@@ -181,7 +183,7 @@ function Board(p: {
     return (
       <button
         type="button"
-        class={`ny-pill${p.band ? ' band' : ''}${still ? ' still' : ''}`}
+        class={`ny-pill${p.band ? ' band' : ''}${p.away ? ' away' : ''}${still ? ' still' : ''}`}
         aria-label={begun ? title : `${title} ${t('เหลือ', '')} ${rest}`}
         title={t('เปิดกระดานนับถอยหลัง', 'Open the countdown')}
         onClick={() => p.fold(false)}
@@ -467,6 +469,7 @@ function Countdown({ house, world, coming, quiet, focus, covered, simple, away }
           still={still}
           small={tight ? !peek : newYearView.value === 'small'}
           band={simple}
+          away={away}
           fold={(small) => (tight ? setPeek(!small) : setNewYearView(small ? 'small' : 'open'))}
           lit={lit}
           light={() => {

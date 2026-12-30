@@ -36,6 +36,27 @@ const show = (page: Page) =>
     if (localStorage.getItem('tw-new-year') === '"off"') localStorage.removeItem('tw-new-year');
   });
 
+/** The names of the page's own buttons that this part of the countdown lies over. */
+const covers = (page: Page, what: string) =>
+  page.evaluate((selector) => {
+    const mine = document.querySelector(selector)!.getBoundingClientRect();
+    return [...document.querySelectorAll('.world button, .world select, .side-tab')]
+      .filter(
+        (el) => !el.closest('.ny-board, .ny-pill') && (el as HTMLElement).checkVisibility({ visibilityProperty: true }),
+      )
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        return (
+          r.width &&
+          r.left < mine.right - 1 &&
+          r.right > mine.left + 1 &&
+          r.top < mine.bottom - 1 &&
+          r.bottom > mine.top + 1
+        );
+      })
+      .map((el) => el.getAttribute('aria-label') ?? el.textContent);
+  }, what);
+
 test('two people count down together, light fireworks for each other and see midnight at the same moment', async ({
   browser,
 }) => {
@@ -71,6 +92,12 @@ test('two people count down together, light fireworks for each other and see mid
   await board(b).getByRole('button', { name: 'ย่อกระดานนับถอยหลัง' }).click();
   await expect(b.locator('.ny-pill')).toContainText('ปีใหม่ 2570');
   await expect(board(a)).toBeVisible();
+  // the owner has one button more in the top row: it stays in reach beside either of them
+  expect(await covers(a, '.ny-sign')).toEqual([]);
+  await board(a).getByRole('button', { name: 'ย่อกระดานนับถอยหลัง' }).click();
+  await expect(a.locator('.ny-pill')).toBeVisible();
+  expect(await covers(a, '.ny-pill')).toEqual([]);
+  await a.locator('.ny-pill').click();
 
   // a preview stays on this screen
   await board(a).getByRole('button', { name: 'ดูตัวอย่างเที่ยงคืน' }).click();
@@ -109,31 +136,11 @@ test('on a phone the countdown leaves every other button free', async ({ browser
   await setClock(b, MIDNIGHT - 5 * HOUR);
   const pill = b.locator('.ny-pill');
   await expect(pill).toBeVisible();
-  const covers = (what: string) =>
-    b.evaluate((selector) => {
-      const mine = document.querySelector(selector)!.getBoundingClientRect();
-      return [...document.querySelectorAll('.world button, .world select, .side-tab')]
-        .filter(
-          (el) =>
-            !el.closest('.ny-board, .ny-pill') && (el as HTMLElement).checkVisibility({ visibilityProperty: true }),
-        )
-        .filter((el) => {
-          const r = el.getBoundingClientRect();
-          return (
-            r.width &&
-            r.left < mine.right - 1 &&
-            r.right > mine.left + 1 &&
-            r.top < mine.bottom - 1 &&
-            r.bottom > mine.top + 1
-          );
-        })
-        .map((el) => el.getAttribute('aria-label') ?? el.textContent);
-    }, what);
-  expect(await covers('.ny-pill')).toEqual([]);
+  expect(await covers(b, '.ny-pill')).toEqual([]);
   await pill.click();
   await expect(board(b)).toBeVisible();
   await board(b).evaluate((el) => Promise.all(el.getAnimations().map((x) => x.finished)));
-  expect(await covers('.ny-sign')).toEqual([]);
+  expect(await covers(b, '.ny-sign')).toEqual([]);
   const box = (await board(b).boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);
@@ -145,6 +152,6 @@ test('on a phone the countdown leaves every other button free', async ({ browser
   await b.getByLabel('มุมมองบ้าน').selectOption('simple');
   await expect(b.locator('.simple-view')).toBeVisible();
   await expect(pill).toContainText('ปีใหม่ 2570');
-  expect(await covers('.ny-pill')).toEqual([]);
+  expect(await covers(b, '.ny-pill')).toEqual([]);
   expect(errors).toEqual([]);
 });

@@ -403,8 +403,9 @@
   right: 14px;
 }
 
-/* a narrower map: the two rows at the top need its whole width, so the chains get short and the button moves down */
-@container stage (max-width: 860px) {
+/* The row at the top needs its whole width on all but the widest maps (the name of an area is in it too), so the chains
+   are short and the button is below it. */
+@container stage (max-width: 1250px) {
   .ny-board::before,
   .ny-board::after {
     height: 8px;
@@ -448,11 +449,6 @@
   .world:has(> .pmap.l:not(.mini)) > .ny-board {
     left: calc(50% + 152px);
   }
-  /* there the long chains would run over the top row */
-  .world:has(> .pmap:not(.mini)) > .ny-board::before,
-  .world:has(> .pmap:not(.mini)) > .ny-board::after {
-    height: 8px;
-  }
 }
 @container stage (max-width: 860px) {
   .world:has(> .pmap:not(.mini)) > .ny-board {
@@ -470,6 +466,22 @@
 @container stage (max-width: 499px) {
   .world:has(> .pmap.mini) > .ny-board {
     top: 208px;
+  }
+}
+/* Out in an area the door home is often right below the middle of the top row: there the button keeps to its left. */
+@container stage (min-width: 500px) and (max-width: 1250px) {
+  .ny-pill.away {
+    left: calc(50% - 260px);
+  }
+  .world:has(> .pmap.l) > .ny-pill.away {
+    left: 50%;
+  }
+}
+@container stage (min-width: 500px) and (max-width: 860px) {
+  .ny-pill.away {
+    top: 112px;
+    left: 14px;
+    translate: none;
   }
 }
 /* the simple view fills its whole space with controls, so it moves down for a band of night with the time on it */
