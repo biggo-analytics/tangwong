@@ -166,7 +166,7 @@ const common =
 
 // People answer in half sentences: "ช่างนัดวันศุกร์บ่ายครับ" says what for only with the question before it.
 const question =
-  /[?？]|ไหม|มั้ย|หรือยัง|หรือเปล่า|ล่ะ|เหรอ|ใคร|เมื่อไ|เท่าไ|ยังไง|อย่างไร|ถึงไหน|กี่|อะไร|ทำไม|บ้าง|หน่อย|ฝาก|ช่วย|\b(who|when|what|how|status)\b/i;
+  /[?？]|ไหม|มั้ย|หรือยัง|หรือเปล่า|ล่ะ|ละ(?:คะ|ครับ|จ๊ะ|จ้ะ)?\s*$|เหรอ|วันไหน|ใคร|เมื่อไ|เท่าไ|ยังไง|อย่างไร|ถึงไหน|กี่|อะไร|ทำไม|บ้าง|หน่อย|ฝาก|ช่วย|\b(who|when|what|how|status)\b/i;
 const answering =
   /^(?:ได้|ครับ|ค่ะ|คะ|โห|เออ|โอเค|ตกลง|อ๋อ|อ้าว|จริง|งั้น|จ้ะ|จ้า|ใช่|รับทราบ)|เดี๋ยว.*ให้|ให้(?:ครับ|ค่ะ|คะ|นะ|เอง|เลย|พี่|$)/;
 const lookBack = 30_000;
@@ -408,6 +408,8 @@ const roundCall =
 const planned = /^(?:[^—]{1,45} — )?(?:(?:วันนี้|พรุ่งนี้|เช้านี้|บ่ายนี้|เย็นนี้|คืนนี้|สัปดาห์หน้า|เดี๋ยว)\s*)*จะ/;
 /** "ถามวันติดตั้งเครื่องคิดเงิน" is no progress either. */
 const asking = /^(?:.{1,45} — )?(?:สอบ|มีคำ)?ถาม/;
+/** "เดี๋ยวโทรถามวัดให้" tells of a question somewhere else, and that is news. */
+const asksElsewhere = /ถาม|โทร|ติดต่อ|คุยกับ|เช็[กค]/;
 
 export async function assist(
   service: Pick<Fetcher, 'fetch'> | undefined,
@@ -508,7 +510,7 @@ export async function assist(
       const progress = point.kind === 'work' || point.kind === 'done';
       if (
         ((point.kind !== 'help' && roundCall.test(wording)) || (progress && asking.test(wording))) &&
-        entries.every((e) => question.test(e.text))
+        entries.every((e) => question.test(e.text) || !asksElsewhere.test(e.text))
       )
         continue;
       const questions = [...new Set(entries.flatMap((entry) => askedBefore(source, entry)))];

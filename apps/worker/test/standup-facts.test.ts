@@ -166,6 +166,30 @@ it('leaves out rounds of "how is it going" without calling the summary incomplet
   expect(await one('ร้านป้ายจะมาติดตั้งเมื่อไหร่', 'important', 'ถามวันติดตั้งป้าย')).toHaveLength(1);
 });
 
+it('gives no news from a question that was only asked in the meeting', async () => {
+  for (const [source, text] of [
+    // the transcriber often writes "ล่ะ" as "ละ"
+    ['ดีมาก แล้วตู้แช่เค้กละ', 'ถามความคืบหน้าตู้แช่เค้กกับทีม'],
+    ['พี่พิมครับ ป้ายหน้าร้านใช้ป้ายเดิม หรือทำใหม่', 'ป้ายหน้าร้าน — ถามพี่พิมว่าจะใช้ป้ายเดิมหรือทำใหม่'],
+    ['แล้ววันเปิดร้านคือวันไหนคะ จะได้บอกลูกค้า', 'ถามวันเปิดร้านเพื่อจะได้บอกลูกค้า'],
+  ] as const)
+    expect(await one(source, 'work', text), source).toEqual([]);
+  // a question to somebody outside is work, with its answer
+  expect(await one('เมื่อเช้าโทรถามโรงพิมพ์แล้วครับ เขาขอเวลาอีกสองวัน', 'work', 'ถามโรงพิมพ์แล้ว เขาขอเวลาอีก 2 วัน')).toHaveLength(
+    1,
+  );
+  // "which day" is a question too: the answer to it keeps the title that says of what
+  expect(
+    await points(
+      [
+        ['พิม', 'งานเลี้ยงปีใหม่วันไหนคะ'],
+        ['ก้อง', 'วันอาทิตย์ที่สิบครับ ต้องจองร้านก่อนเจ็ดวัน'],
+      ],
+      [{ clips: [2], kind: 'important', text: 'งานเลี้ยงปีใหม่ — วันอาทิตย์ที่ 10 ต้องจองร้านก่อน 7 วัน' }],
+    ),
+  ).toEqual(['important: งานเลี้ยงปีใหม่ — วันอาทิตย์ที่ 10 ต้องจองร้านก่อน 7 วัน']);
+});
+
 it('drops a heading that is not in the words and keeps the sentence under it', async () => {
   const lines: Line[] = [
     ['พิม', 'โปสเตอร์กับแผ่นพับใช้กระดาษเดิม'],
