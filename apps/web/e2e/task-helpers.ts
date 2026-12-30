@@ -8,7 +8,7 @@ export async function openTasks(p: Page) {
 
 /** A new board. The plain Kanban one unless another ready-made board is asked for (`null` keeps what is chosen already). */
 export async function newBoard(p: Page, name: string, member?: string, kit: string | null = 'Kanban') {
-  await p.getByRole('button', { name: '+ สร้างบอร์ดใหม่' }).click();
+  await p.getByRole('button', { name: 'สร้างบอร์ดใหม่' }).click();
   await p.getByLabel('ชื่อบอร์ด').fill(name);
   if (kit) await p.locator('.tk-kit', { hasText: kit }).click();
   if (member) {

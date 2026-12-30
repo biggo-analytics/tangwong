@@ -5,6 +5,7 @@ import { useEffect } from 'preact/hooks';
 import { Icon } from '../common';
 import { type Board, boards, dueState, findBoard, fmt, projects, tk, useRev } from './data';
 import { ui } from './parts';
+import { Scene } from './Scene';
 import { find, SearchBox } from './Search';
 
 /* The first screen: every board I can see, the starred ones first, then by project. */
@@ -31,36 +32,44 @@ export const Bar = ({ done, all, unit }: { done: number; all: number; unit: stri
   </span>
 );
 
-function Tile({ b }: { b: Board }) {
+const part = (done: number, all: number) => (all ? Math.round((done / all) * 100) : 0);
+
+/** A board under its own view; a small one is only the way there. */
+function Tile({ b, small }: { b: Board; small?: boolean | undefined }) {
   return (
-    <div class="tk-tile">
+    <div class={`tk-tile${small ? ' small' : ''}`}>
       <button type="button" class="tk-bcard" onClick={() => (ui.board.value = b.id)}>
-        <i class="tk-band" style={{ background: b.color }} aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </i>
-        <span class="tk-bname">{b.name}</span>
-        <small>
-          {b.count} การ์ด · {b.nMembers} คน{b.role === null ? ' · ดูอย่างเดียว' : ''}
-        </small>
-        <Bar done={b.doneN} all={b.count} unit="การ์ด" />
-        {(b.agile || b.tpl) && (
-          <span class="tk-flags">
-            {b.agile && <em>Sprint</em>}
-            {b.tpl && <em>เทมเพลต</em>}
-          </span>
-        )}
+        <span class="tk-cover">
+          <Scene color={b.color} seed={b.id} px={2} />
+          {(b.agile || b.tpl) && !small && (
+            <span class="tk-flags">
+              {b.agile && <em>Sprint</em>}
+              {b.tpl && <em>เทมเพลต</em>}
+            </span>
+          )}
+        </span>
+        <span class="tk-binfo">
+          <span class="tk-bname">{b.name}</span>
+          <small>
+            {b.count} การ์ด · {b.nMembers} คน{b.role === null ? ' · ดูอย่างเดียว' : ''}
+          </small>
+          {!small && (
+            <span class="tk-bprog">
+              <Bar done={b.doneN} all={b.count} unit="การ์ด" />
+              <small>{part(b.doneN, b.count)}%</small>
+            </span>
+          )}
+        </span>
       </button>
       {!b.closed && <Star b={b} />}
     </div>
   );
 }
 
-const Grid = ({ list, children }: { list: Board[]; children?: ComponentChildren }) => (
-  <div class="tk-blist">
+const Grid = ({ list, small, children }: { list: Board[]; small?: boolean; children?: ComponentChildren }) => (
+  <div class={`tk-blist${small ? ' small' : ''}`}>
     {list.map((b) => (
-      <Tile key={b.id} b={b} />
+      <Tile key={b.id} b={b} small={small} />
     ))}
     {children}
   </div>
@@ -71,12 +80,17 @@ function Project({ p, list }: { p: TkProject; list: Board[] }) {
   const done = list.reduce((x, b) => x + b.doneN, 0);
   const late = p.due && dueState({ due: p.due, done: false }) === 'late';
   return (
-    <section class="tk-proj" aria-label={`โปรเจกต์ ${p.name}`}>
+    <section class="tk-proj box" aria-label={`โปรเจกต์ ${p.name}`}>
       <header>
-        <i class="tk-pdot" style={{ background: p.color || 'var(--accent)' }} />
-        <h3>{p.name}</h3>
+        <span class="tk-pdot" style={{ background: p.color || 'var(--accent)' }}>
+          <Icon name="folder" />
+        </span>
+        <span class="tk-projn">
+          <h3>{p.name}</h3>
+          {p.desc && <p class="tk-hint">{p.desc}</p>}
+        </span>
         {(p.start || p.due) && (
-          <span class={`tk-m${late ? ' due late' : ''}`}>
+          <span class={`tk-m due${late ? ' late' : ''}`}>
             <Icon name="calendar" />
             {p.start ? fmt(p.start) : ''}
             {p.start && p.due ? ' – ' : ''}
@@ -101,7 +115,6 @@ function Project({ p, list }: { p: TkProject; list: Board[] }) {
           </button>
         )}
       </header>
-      {p.desc && <p class="tk-hint">{p.desc}</p>}
       <Grid list={list}>
         <button
           type="button"
@@ -173,12 +186,15 @@ function First() {
   const kit = TK_KIT_INFO.agile;
   return (
     <div class="tk-first">
-      <span class="tk-flow" aria-hidden="true">
-        {kit.lists.map((x, i) => (
-          <span key={x} style={{ '--n': [3, 2, 2, 1, 1][i] }}>
-            <b>{x}</b>
-          </span>
-        ))}
+      <span class="tk-fview" aria-hidden="true">
+        <Scene color={kit.color} seed="first" px={3} />
+        <span class="tk-flow">
+          {kit.lists.map((x, i) => (
+            <span key={x} style={{ '--n': [3, 2, 2, 1, 1][i] }}>
+              <b>{x}</b>
+            </span>
+          ))}
+        </span>
       </span>
       <h3>เริ่มบอร์ดแรกของบ้าน</h3>
       <p>
@@ -219,12 +235,16 @@ export function Home({ narrow }: { narrow: boolean }) {
   return (
     <div class="tk-home">
       <div class="tk-bar">
-        <b class="tk-ttl">บอร์ดงาน</b>
-        {!narrow && <small>บอร์ดของคุณ และบอร์ดที่เปิดให้ทั้งบ้านดู</small>}
-        <span class="tk-sp" />
+        <span class="tk-hi1">
+          <b class="tk-ttl">บอร์ดงาน</b>
+          {!narrow && <small>บอร์ดของคุณ และบอร์ดที่เปิดให้ทั้งบ้านดู</small>}
+        </span>
         <SearchBox />
+        <button type="button" class="btn primary" onClick={() => (ui.dialog.value = { kind: 'new' })}>
+          <Icon name="plus" /> สร้างบอร์ดใหม่
+        </button>
       </div>
-      <div class="tk-row">
+      <div class="tk-row tk-homet">
         <button type="button" class="tk-chip" onClick={() => find('@ฉัน is:open sort:due')}>
           <Icon name="friends" /> การ์ดของฉัน
         </button>
@@ -256,13 +276,13 @@ export function Home({ narrow }: { narrow: boolean }) {
                 <Icon name="star" />
                 <h3>ติดดาว</h3>
               </header>
-              <Grid list={star} />
+              <Grid list={star} small />
             </section>
           )}
           {now.map((p) => (
             <Project key={p.id} p={p} list={of(p)} />
           ))}
-          {(rest.length > 0 || now.length > 0 || !live.length) && (
+          {rest.length > 0 && (
             <section class="tk-proj" aria-label="บอร์ด">
               {(now.length > 0 || star.length > 0) && (
                 <header>
@@ -270,11 +290,7 @@ export function Home({ narrow }: { narrow: boolean }) {
                   <h3>{now.length ? 'บอร์ดอื่น' : 'บอร์ดทั้งหมด'}</h3>
                 </header>
               )}
-              <Grid list={sort(rest)}>
-                <button type="button" class="tk-bnew" onClick={() => (ui.dialog.value = { kind: 'new' })}>
-                  + สร้างบอร์ดใหม่
-                </button>
-              </Grid>
+              <Grid list={sort(rest)} />
             </section>
           )}
           {closed.length + past.length > 0 && (

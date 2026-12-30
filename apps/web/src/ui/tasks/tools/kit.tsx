@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import { Icon, Modal } from '../../common';
 import { type Board, COLORS, canAdmin, canEdit } from '../data';
 import { type Dialog, ui } from '../parts';
+import { Scene } from '../Scene';
 
 /* What the windows of the boards' tools are made of. */
 
@@ -239,39 +240,51 @@ export function Pick(p: {
 }
 
 const HUE_NAMES = ['ฟ้า', 'ม่วง', 'แดง', 'เหลืองทอง', 'เขียว', 'ส้มอิฐ', 'เทา', 'ชมพู', 'เขียวน้ำทะเล'];
-/** Backgrounds of a board and a project: calm colours that carry white text, and some that change across. */
+/**
+ * Backgrounds of a board and a project: calm colours that carry white text, some that change across, and the view that
+ * a board gets with each (art/board-view.ts).
+ */
 export const GROUNDS = [
-  ['#2f6f5e', 'เขียวใบไม้'],
-  ['#3f6fb5', 'น้ำเงิน'],
-  ['#a5483c', 'แดงดินเผา'],
-  ['#7a5aa8', 'ม่วง'],
-  ['#b0762a', 'ทอง'],
-  ['#3b7f8c', 'เขียวน้ำทะเล'],
-  ['#5d6470', 'เทา'],
-  ['linear-gradient(135deg,#e9a23b,#e0745a)', 'เหลืองไปส้ม'],
-  ['linear-gradient(135deg,#3a8fd8,#9a62d6)', 'ฟ้าไปม่วง'],
-  ['linear-gradient(135deg,#2c9d6a,#14a3a3)', 'เขียวไปน้ำทะเล'],
-  ['linear-gradient(135deg,#d6458f,#9a62d6)', 'ชมพูไปม่วง'],
-  ['linear-gradient(135deg,#5b6472,#3a8fd8)', 'เทาไปฟ้า'],
+  ['#2f6f5e', 'เขียวใบไม้', 'นาขั้นบันได'],
+  ['#3f6fb5', 'น้ำเงิน', 'ทะเลกับเกาะ'],
+  ['#a5483c', 'แดงดินเผา', 'วัดยามเย็น'],
+  ['#7a5aa8', 'ม่วง', 'คืนลอยโคม'],
+  ['#b0762a', 'ทอง', 'ทุ่งตาล'],
+  ['#3b7f8c', 'เขียวน้ำทะเล', 'ทะเลสาบ'],
+  ['#5d6470', 'เทา', 'ในเมือง'],
+  ['linear-gradient(135deg,#e9a23b,#e0745a)', 'เหลืองไปส้ม', 'ทุ่งตาลตอนเย็น'],
+  ['linear-gradient(135deg,#3a8fd8,#9a62d6)', 'ฟ้าไปม่วง', 'ทะเลตอนค่ำ'],
+  ['linear-gradient(135deg,#2c9d6a,#14a3a3)', 'เขียวไปน้ำทะเล', 'นาหน้าฝน'],
+  ['linear-gradient(135deg,#d6458f,#9a62d6)', 'ชมพูไปม่วง', 'ดงดอกไม้'],
+  ['linear-gradient(135deg,#5b6472,#3a8fd8)', 'เทาไปฟ้า', 'เมืองตอนเช้า'],
 ] as const;
 
-/** Colours to pick one of. */
-export const Hues = (p: { label: string; value: string; grounds?: boolean; onPick: (color: string) => void }) => (
-  <fieldset class="tk-swatches tkt-hues" aria-label={p.label}>
-    {(p.grounds ? GROUNDS : COLORS.map((c, i) => [c, HUE_NAMES[i] ?? c] as const)).map(([c, name]) => (
-      <button
-        key={c}
-        type="button"
-        class={`tk-sw${p.value === c ? ' on' : ''}`}
-        style={{ background: c }}
-        aria-label={name}
-        title={name}
-        aria-pressed={p.value === c}
-        onClick={() => p.onPick(c)}
-      >
-        {p.value === c && <Icon name="check" />}
-      </button>
-    ))}
+/** Colours to pick one of. With the number of a board: the view it would have in each. */
+export const Hues = (p: {
+  label: string;
+  value: string;
+  grounds?: boolean;
+  view?: string;
+  onPick: (color: string) => void;
+}) => (
+  <fieldset class={`tk-swatches tkt-hues${p.view ? ' views' : ''}`} aria-label={p.label}>
+    {(p.grounds || p.view ? GROUNDS : COLORS.map((c, i) => [c, HUE_NAMES[i] ?? c, ''] as const)).map(
+      ([c, hue, place]) => (
+        <button
+          key={c}
+          type="button"
+          class={`tk-sw${p.value === c ? ' on' : ''}`}
+          style={{ background: c }}
+          aria-label={p.view ? `${place} ${hue}` : hue}
+          title={p.view ? place : hue}
+          aria-pressed={p.value === c}
+          onClick={() => p.onPick(c)}
+        >
+          {p.view && <Scene color={c} seed={p.view} px={1.5} />}
+          {p.value === c && <Icon name="check" />}
+        </button>
+      ),
+    )}
   </fieldset>
 );
 

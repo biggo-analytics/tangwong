@@ -8,6 +8,7 @@ import {
   type Board,
   type Card,
   canEdit,
+  colColor,
   colName,
   dueState,
   type Filter,
@@ -72,21 +73,11 @@ export function passing(b: Board, f: Filter): Card[] {
   return b.cards.filter((k) => cols.has(k.col) && visible(k, f, sprint) && (!onlyMe || isMine(k)));
 }
 
-const KIND_COLOR = {
-  '': '#5b6472',
-  backlog: '#5b6472',
-  todo: '#3a8fd8',
-  doing: '#e9a23b',
-  review: '#9a62d6',
-  done: '#2c9d6a',
-};
-export const colColor = (b: Board, id: string) => {
-  const c = b.cols.find((x) => x.id === id);
-  return c?.color || KIND_COLOR[c?.kind ?? ''];
-};
 /** The colour of a card in the views: its column's, or its first label's when the views are coloured by label. */
 export const tint = (b: Board, k: Card) =>
-  look.value.tint === 'col' ? colColor(b, k.col) : (labelOf(b, k.lbs[0] ?? '')?.color ?? KIND_COLOR['']);
+  look.value.tint === 'col'
+    ? colColor(b.cols.find((c) => c.id === k.col))
+    : (labelOf(b, k.lbs[0] ?? '')?.color ?? colColor(undefined));
 export const tinted = (color: string) => ({ '--c': color });
 
 /** Said to people who do not see the bars move. */

@@ -1,5 +1,18 @@
 [
   {
+    "id": "boards-new-look",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "บอร์ดงานหน้าตาใหม่ มีวิวพิกเซลเป็นของตัวเอง",
+      "แต่ละบอร์ดมีวิวของตัวเอง เช่น ทุ่งนา ทะเล วัด หรือเมือง และเปลี่ยนเป็นกลางคืนตามโหมดของเครื่อง การ์ด คอลัมน์ ตาราง ปฏิทิน และไทม์ไลน์อ่านง่ายขึ้น และหน้าแรกเห็นว่าแต่ละบอร์ดเสร็จไปแค่ไหน"
+    ],
+    "en": [
+      "Task boards have a new look, each with a pixel view of its own",
+      "Every board has its own view, such as rice fields, the sea, a temple or a city, and it turns to night with your theme. Cards, columns, the table, the calendar and the timeline are easier to read, and the first page shows how far each board is."
+    ]
+  },
+  {
     "id": "board-undo",
     "day": null,
     "kind": "new",
