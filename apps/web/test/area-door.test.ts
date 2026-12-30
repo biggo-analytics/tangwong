@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrivalAt, DOOR_AGAIN, DOOR_HALF, type Door, findDoor, inDoorway } from '../src/world/area-door';
+import { arrivalAt, DOOR_AGAIN, DOOR_HALF, type Door, findDoor, inDoorway, signPlace } from '../src/world/area-door';
 
 const bounds = { x0: 0, y0: 0, x1: 320, y1: 240 };
 const onMap = (x: number, y: number) => x >= 4 && y >= 4 && x <= 316 && y <= 236;
@@ -71,10 +71,43 @@ describe('where an area door goes', () => {
   });
 
   it('is walked through anywhere across its opening, and one arrives clear of it', () => {
-    const d: Door = { x: 160, y: 232, side: 's', area: 1, name: 'สวน', people: 0 };
+    const d: Door = { x: 160, y: 232, side: 's', area: 1 };
     expect(inDoorway(d, 160 + DOOR_HALF, 232)).toBe(true);
     expect(inDoorway(d, 160, 232 - DOOR_AGAIN)).toBe(false);
     const at = arrivalAt(d);
     expect(inDoorway(d, at.x, at.y)).toBe(false);
+  });
+});
+
+describe('where the sign of a door goes', () => {
+  const view = { x0: 0, y0: 0, x1: 320, y1: 240 };
+  const nowhere = () => false;
+  /** The sign's box, clear of the way through the gate and wholly in view. */
+  const fits = (d: Door, w: number, h: number, at: { x: number; y: number }) => {
+    const inView = at.x - w / 2 >= 0 && at.x + w / 2 <= 320 && at.y - h / 2 >= 0 && at.y + h / 2 <= 240;
+    const onWay = Math.abs(at.x - d.x) < w / 2 + DOOR_HALF && Math.abs(at.y - d.y) < h / 2 + DOOR_HALF;
+    return inView && !onWay;
+  };
+
+  for (const [side, x, y] of [
+    ['n', 160, 8],
+    ['s', 160, 232],
+    ['w', 8, 120],
+    ['e', 312, 120],
+  ] as const)
+    it(`is beside a door on the ${side} side, in view and off the way through`, () => {
+      const d: Door = { x, y, side, area: 1 };
+      expect(fits(d, 90, 14, signPlace(d, 90, 14, view, nowhere)!)).toBe(true);
+    });
+
+  it('goes to the other side of the gate when the first one is out of view or over a room', () => {
+    const nearEdge: Door = { x: 270, y: 232, side: 's', area: 1 };
+    expect(signPlace(nearEdge, 90, 14, view, nowhere)!.x).toBeLessThan(270 - DOOR_HALF);
+    const d: Door = { x: 160, y: 232, side: 's', area: 1 };
+    expect(signPlace(d, 90, 14, view, (px) => px > 200)!.x).toBeLessThan(160 - DOOR_HALF);
+  });
+
+  it('is not drawn for a door out of view', () => {
+    expect(signPlace({ x: 160, y: 400, side: 's', area: 1 }, 90, 14, view, nowhere)).toBeNull();
   });
 });

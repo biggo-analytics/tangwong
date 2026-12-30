@@ -1,0 +1,523 @@
+/* the window of the house's areas (AreaPanel.tsx): a card for each, and the form that makes one */
+.modal:has(> .ar) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal:not(.modal-sm):has(> .ar) {
+  width: min(848px, 100%);
+}
+.ar {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 var(--inset) var(--inset);
+}
+.ar-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* (room for the rings around what is chosen) */
+  margin: 0 -4px;
+  padding: 4px;
+}
+.ar small {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.ar footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 12px;
+}
+.ar footer p {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.ar footer .btn {
+  min-width: 120px;
+  min-height: 44px;
+}
+
+/* a picture: its map, painted into the box; until then the box alone */
+.ar-pic {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: var(--card-2);
+}
+.ar-pic canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.ar-pic canvas.on {
+  opacity: 1;
+}
+:root[data-mode="night"] .ar-pic canvas {
+  filter: brightness(0.82);
+}
+.ar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ar-row > .ico {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ar-row > .ico .pxi {
+  width: 19px;
+  height: 19px;
+}
+.ar-tx {
+  flex: 1;
+  min-width: 0;
+}
+.ar-tx b {
+  display: block;
+  overflow: hidden;
+  font: 600 16px / 1.35 var(--f-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ar-tx small {
+  display: block;
+}
+
+/* the cards */
+.ar-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ar-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.ar-card.here {
+  border-color: transparent;
+  box-shadow: 0 0 0 3px var(--accent);
+}
+.ar-card > .ar-row {
+  padding: 10px 8px 0 12px;
+}
+.ar-card > .ar-ft {
+  min-height: 60px;
+  padding: 6px 12px 12px;
+}
+.ar-ft small {
+  flex: 1;
+}
+.ar-ft .btn {
+  min-width: 84px;
+  min-height: 42px;
+}
+.ar-here {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px 4px 8px;
+  border-radius: 99px;
+  background: var(--accent-fill);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+.ar-here .pxi {
+  width: 14px;
+  height: 14px;
+}
+.ar-faces {
+  display: flex;
+  flex: none;
+}
+.ar-faces .por {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--card);
+}
+.ar-faces .por + .por {
+  margin-left: -9px;
+}
+.ar-new button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  min-height: 190px;
+  padding: 16px;
+  border: 2px dashed color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 14px;
+  color: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.ar-new button:hover {
+  background: var(--accent-soft);
+}
+.ar-new i {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 6px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ar-new button:hover i {
+  background: var(--card);
+}
+.ar-new .pxi {
+  width: 24px;
+  height: 24px;
+}
+.ar-new b {
+  font: 600 16px / 1.35 var(--f-display);
+}
+.ar-new button:focus-visible,
+.ar-opt:has(:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.ar-gone {
+  margin-top: 16px;
+}
+.ar-gone h3 {
+  margin: 0 0 6px;
+  color: var(--ink-2);
+  font: 600 13px var(--f-body);
+}
+.ar-gone ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ar-gone li {
+  padding: 8px 8px 8px 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.ar-gone .ico {
+  background: var(--card-2);
+  color: var(--ink-2);
+}
+.ar-note {
+  margin: 12px 0 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+/* the form: how it will look on the left, always in sight, and the choices */
+.ar-add .ar-body {
+  display: grid;
+  /* (as tall as what is in them: the window is lower than the form, and a row would give way to it) */
+  grid-auto-rows: max-content;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: start;
+  gap: 18px;
+}
+/* (the box around the card is there to hide what passes under it on a phone) */
+.ar-live {
+  position: sticky;
+  top: -4px;
+  z-index: 2;
+  margin: -4px;
+  padding: 4px;
+  background: color-mix(in srgb, var(--card) 45%, var(--bg));
+}
+.ar-live > div {
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.ar-live .ar-row {
+  padding: 10px 12px;
+}
+.ar-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.ar-field {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-weight: 600;
+  font-size: 14px;
+}
+.ar-field legend {
+  padding: 0;
+}
+.ar-field > small {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}
+.ar-field > div,
+.ar-name {
+  margin-top: 6px;
+}
+.ar-name {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+}
+.ar-name:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+}
+.ar-error {
+  display: block;
+  margin-top: 4px;
+  color: var(--danger-ink);
+  font-size: 13px;
+  font-style: normal;
+}
+.ar-opt {
+  position: relative;
+  min-width: 0;
+  background: var(--card);
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  text-align: center;
+  cursor: pointer;
+}
+/* the whole box is the choice: its radio button is there for the keyboard and for screen readers */
+.ar-opt input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.ar-opt:has(:checked) {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+.ar-opt:has(:disabled) {
+  opacity: 0.45;
+  cursor: default;
+}
+.ar-starts,
+.ar-floors {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.ar-starts .ar-pic {
+  aspect-ratio: 16 / 10;
+}
+.ar-opt .ar-pic {
+  border-radius: 12px 12px 0 0;
+}
+.ar-starts b {
+  display: block;
+  padding: 5px 4px 7px;
+  font: 600 14px / 1.35 var(--f-display);
+}
+.ar-floors {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.ar-floors .ar-opt {
+  padding-bottom: 4px;
+  font-size: 13px;
+}
+.ar-floors .ar-pic {
+  margin-bottom: 3px;
+}
+.ar-icons {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 46px));
+  gap: 7px;
+}
+.ar-icons .ar-opt {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+}
+.ar-icons .pxi {
+  width: 21px;
+  height: 21px;
+}
+.ar-icons .ar-opt:has(:checked) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ar-seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: var(--card-2);
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.ar-seg .ar-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 4px;
+  background: none;
+  border-radius: 10px;
+  box-shadow: none;
+}
+.ar-seg .ar-opt:has(:checked) {
+  background: var(--card);
+  color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.ar-seg small {
+  font-weight: 400;
+}
+.ar-seg span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.ar-seg .pxi {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+/* one arrow, turned towards the side of the house the door is on */
+.to-s .ico {
+  rotate: -90deg;
+}
+.to-e .ico {
+  rotate: 180deg;
+}
+
+/* the question before an area goes */
+.ar-del {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+.ar-del .ar-pic {
+  border-radius: 12px;
+}
+.ar-del p + p {
+  margin-top: 8px;
+}
+
+@media (max-width: 640px) {
+  .ar-card .ar-pic {
+    aspect-ratio: 16 / 9;
+  }
+  .ar-add .ar-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  /* the picture keeps the top of the form while the choices pass under it, so it is low */
+  .ar-live {
+    box-shadow: 0 10px 10px -8px rgb(20 22 40 / 35%);
+  }
+  .ar-live > div {
+    display: grid;
+    grid-template-columns: 54% minmax(0, 1fr);
+    align-items: center;
+  }
+  .ar-live .ar-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .ar-live .ar-tx {
+    flex: none;
+    max-width: 100%;
+  }
+  .ar-del {
+    grid-template-columns: 120px minmax(0, 1fr);
+  }
+  .ar-add footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ar footer .btn {
+    flex: 1;
+  }
+  .ar-floors {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ar-floors .ar-pic {
+    aspect-ratio: 5 / 2;
+  }
+}
+@media (max-height: 520px) {
+  .ar-card .ar-pic {
+    aspect-ratio: 8 / 3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ar-pic canvas,
+  .ar-new button {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .ar-opt {
+    border: 1px solid CanvasText;
+  }
+  .ar-opt:has(:checked) {
+    outline: 3px solid Highlight;
+  }
+}

@@ -19,9 +19,9 @@ import {
   type GoneArea,
   isDeskItem,
   type SpaceClientMsg,
-  startPieces,
   TILE,
 } from '@tangwong/protocol';
+import { startPieces } from '@tangwong/protocol/area-starts';
 
 export const AREA_SCHEMA = `CREATE TABLE IF NOT EXISTS areas(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, icon TEXT NOT NULL, size TEXT NOT NULL, door TEXT NOT NULL, floor TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL, gone_at INTEGER);
   CREATE TABLE IF NOT EXISTS area_decor(id INTEGER PRIMARY KEY AUTOINCREMENT, area INTEGER NOT NULL, item TEXT NOT NULL, x INTEGER NOT NULL, y INTEGER NOT NULL, turn INTEGER NOT NULL DEFAULT 0, flip INTEGER NOT NULL DEFAULT 0, on_ INTEGER NOT NULL DEFAULT 0, w INTEGER, h INTEGER, layer INTEGER NOT NULL DEFAULT 0, by TEXT NOT NULL, at INTEGER NOT NULL);

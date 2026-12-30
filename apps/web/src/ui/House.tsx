@@ -4,6 +4,7 @@ import { currentTurn, MEET_ZONE, type MeetView, nextDaily } from '@tangwong/meet
 import type { HouseView, Member, Status, TableSummary, ThrowItem } from '@tangwong/protocol';
 import {
   areaOfZone,
+  areaZone,
   carOfZone,
   EMOTES,
   houseDayStart,
@@ -66,7 +67,7 @@ import { clearDecorUndo, decorResultToast } from '../world/decor-tools';
 import { type Activity, EMOJI, HAMMOCK, ITEMS, type MeetMarks, STATUS_HEX, STATUS_TEXT, World } from '../world/engine';
 import { FLOOR_NAMES, isLevel } from '../world/levels';
 import { ensurePerson, pidOf } from '../world/people';
-import { AreaButton, AreaFade, AreaPanel } from './Areas';
+import { AreaButton, AreaFade, AreaMark } from './Areas';
 import { BellPanel } from './BellPanel';
 import { BoardModal } from './Board';
 import { BoardSetCard } from './BoardSetCard';
@@ -133,6 +134,7 @@ const MeetPlanNotice = lazyOf(() => import('./MeetPlan').then((m) => m.MeetPlanN
 const MeetPlanDialog = lazyOf(() => import('./MeetPlanDialog').then((m) => m.MeetPlanDialog), null);
 const LeaveForms = lazyOf(() => import('./LeaveForms').then((m) => m.LeaveForms));
 const FestivalPanel = lazyOf(() => import('./FestivalPanel').then((m) => m.FestivalPanel));
+const AreaPanel = lazyOf(() => import('./AreaPanel').then((m) => m.AreaPanel), null);
 // the countdown over the map: fetched only from 29 December to 2 January
 const NewYear = lazyOf(() => import('./NewYear').then((m) => m.NewYear), null);
 const Activities = lazyOf(() => import('./Activities').then((m) => m.Activities));
@@ -410,6 +412,13 @@ const HOUSE_ERRORS: Record<string, string> = {
   mt_bad_time: 'เวลาไม่ถูกต้อง',
   mt_bad_secs: 'เวลาต่อคนไม่ถูกต้อง',
   music_full: 'คิวเพลงเต็มแล้ว (100 เพลง) ลบบางเพลงออกก่อน',
+  no_area: 'ไม่พบพื้นที่นี้แล้ว',
+  area_full: 'มีพื้นที่ครบแล้ว',
+  area_gone_full: 'มีพื้นที่ที่ลบไว้มากเกินไป กู้คืนหรือรอให้ครบ 7 วันก่อน',
+  area_name: 'มีพื้นที่ชื่อนี้แล้ว ลองชื่ออื่น',
+  area_door: 'ประตูด้านนี้มีพื้นที่อื่นใช้อยู่',
+  area_item: 'ของชิ้นนี้วางได้เฉพาะในบ้าน',
+  area_gone: 'พื้นที่นั้นถูกลบแล้ว พากลับเข้าบ้าน',
 };
 
 /** Whatever game the table belongs to, drawn by that game's own screen. */
@@ -1746,7 +1755,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const rooms = [
     ...panelRoomsOfMap(),
     ...built,
-    ...[...byRoom.keys()].filter((z) => !ROOMS.includes(z) && !built.includes(z)),
+    ...[...byRoom.keys()].filter((z) => !ROOMS.includes(z) && !built.includes(z) && !areaOfZone(z)),
   ];
   // the games dialog keeps every game spot of the map (each has its own table list), the room list shows them as one place
   const gameRooms = [...roomsOfMap(), ...built];
@@ -1770,9 +1779,7 @@ function HouseShell({ view }: { view: HouseView }) {
    * house's own game spots (the XO easel, the pok deng mat, the dummy cot) are not among them: their tables stay in the
    * lists of games and sit down at the piece when entered.
    */
-  const setTableIds = new Set(
-    homeList.flatMap((d) => (d.table && DECOR_BY_ID.get(d.item)?.boardSet ? [d.table] : [])),
-  );
+  const setTableIds = new Set(homeList.flatMap((d) => (d.table && DECOR_BY_ID.get(d.item)?.boardSet ? [d.table] : [])));
   const lawnTables = house.tables.value.filter((t) => !setTableIds.has(t.table));
 
   /**
@@ -2392,6 +2399,7 @@ function HouseShell({ view }: { view: HouseView }) {
     // the game tables of a room are listed in the วงเกม dialog; here the room is only its name and who is in it (ใต้ถุน, ห้องกระซิบ)
     const { area, act, game, here } = gameAt(zid);
     const n = (people?.length ?? 0) + (roomOf(zone.id) === zid ? 1 : 0);
+    const beside = house.areas.value.find((a) => areaZone(a.id) === zid);
     return (
       <div class="room-block" key={zid} data-room={zid}>
         <section class="prow shared" data-place={zid}>
@@ -2405,13 +2413,15 @@ function HouseShell({ view }: { view: HouseView }) {
                   area && game ? (here.length > 1 && act ? openSpot(act) : openGame(game.module.id)) : goRoom(zid)
                 }
               >
-                <Icon name={zid === 'whisper' ? 'door' : 'house'} />
+                {beside ? <AreaMark icon={beside.icon} /> : <Icon name={zid === 'whisper' ? 'door' : 'house'} />}
                 <b>{roomName(zid)}</b>
                 {zid === 'whisper' && whisperLocker && <Icon name="lock" />}
               </button>
             </span>
           </div>
-          <div class="prow-d">{n ? `ตอนนี้มี ${n} คนอยู่ใน${carOfZone(zid) ? 'รถ' : 'ห้อง'}` : 'ตอนนี้ไม่มีใครอยู่'}</div>
+          <div class="prow-d">
+            {n ? `ตอนนี้มี ${n} คนอยู่${beside ? 'ที่นี่' : carOfZone(zid) ? 'ในรถ' : 'ในห้อง'}` : 'ตอนนี้ไม่มีใครอยู่'}
+          </div>
           {list}
         </section>
       </div>
@@ -2428,12 +2438,12 @@ function HouseShell({ view }: { view: HouseView }) {
     ...rooms.filter((z) => z !== MEET_ZONE && !isBuiltShared(z) && !isPriv(z)),
   ];
   const privZones = rooms.filter(isPriv);
-  const sections = layoutNow.rooms.length
-    ? [
-        { key: 'shared', title: 'ห้องรวม', zones: sharedZones },
-        ...(privZones.length ? [{ key: 'priv', title: 'ห้องส่วนตัว', zones: privZones }] : []),
-      ]
-    : [{ key: 'all', title: '', zones: rooms }];
+  const some = layoutNow.rooms.length > 0;
+  const sections = [
+    { key: 'shared', title: some ? 'ห้องรวม' : '', zones: some ? sharedZones : rooms },
+    { key: 'areas', title: 'พื้นที่ข้างบ้าน', zones: house.areas.value.map((a) => areaZone(a.id)) },
+    { key: 'priv', title: 'ห้องส่วนตัว', zones: some ? privZones : [] },
+  ].filter((sec) => sec.key === 'shared' || sec.zones.length);
 
   // a click anywhere on a room's row or card (not on its own buttons) goes to that room
   const sideRef = useRef<HTMLDivElement>(null);
@@ -2868,7 +2878,7 @@ function HouseShell({ view }: { view: HouseView }) {
                   acts={[
                     canFurnish && {
                       icon: 'star',
-                      label: 'แต่งบ้าน',
+                      label: inArea ? 'แต่งพื้นที่นี้' : 'แต่งบ้าน',
                       hint: 'วางของ ย้ายของ',
                       run: () => {
                         // on phones the side drawer covers the map: close it so there is floor to place on
@@ -3212,7 +3222,13 @@ function HouseShell({ view }: { view: HouseView }) {
         )}
         <AreaFade world={world} />
         {modal.value === 'areas' && (
-          <AreaPanel house={house} world={world} owner={role === 'owner'} onClose={() => (modal.value = null)} />
+          <AreaPanel
+            house={house}
+            world={world}
+            owner={role === 'owner'}
+            self={self}
+            onClose={() => (modal.value = null)}
+          />
         )}
         {elsewhere && (
           <Modal
@@ -4135,7 +4151,12 @@ function HouseShell({ view }: { view: HouseView }) {
         )}
         {decorOpen && world && (
           <>
-            <DecorPanel world={world} hooks={decorHooks} onClose={() => setDecorOpen(false)} />
+            <DecorPanel
+              world={world}
+              hooks={decorHooks}
+              area={inArea ? areaTitle(house.area.value) : undefined}
+              onClose={() => setDecorOpen(false)}
+            />
             <DecorToolbar house={house} world={world} />
           </>
         )}

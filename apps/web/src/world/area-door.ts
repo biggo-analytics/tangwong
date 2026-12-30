@@ -185,7 +185,8 @@ export function signPlace(
   const placed = spots.map((s) => {
     const at = { x: into(s.x, w / 2, view.x0, view.x1), y: into(s.y, h / 2, view.y0, view.y1) };
     // (a sign may slide along its edge of the map to stay in view, but not onto the way through)
-    const slid = Math.abs(across ? at.y - s.y : at.x - s.x) > (across ? h : w) || Math.hypot(at.x - s.x, at.y - s.y) > w;
+    const slid =
+      Math.abs(across ? at.y - s.y : at.x - s.x) > (across ? h : w) || Math.hypot(at.x - s.x, at.y - s.y) > w;
     const onWay = Math.abs(at.x - d.x) < w / 2 + 14 && Math.abs(at.y - d.y) < h / 2 + 14;
     let over = false;
     for (const i of [-1, -0.5, 0, 0.5, 1])

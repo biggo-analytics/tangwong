@@ -3,7 +3,6 @@ import {
   AREA_DECOR_MAX,
   AREA_GONE_MAX,
   AREA_KEEP_MS,
-  AREA_STARTS,
   areaOfZone,
   areaZone,
   encodeMove,
@@ -12,6 +11,7 @@ import {
   type SpaceServerMsg,
   TILE,
 } from '@tangwong/protocol';
+import { AREA_STARTS } from '@tangwong/protocol/area-starts';
 import { describe, expect, it } from 'vitest';
 import { migrateHouse } from '../src/space-schema';
 import { connect, inviteAndJoin, newHouse, setSchemaBefore, signup, sleep } from './helpers';

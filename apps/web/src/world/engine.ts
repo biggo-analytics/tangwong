@@ -104,6 +104,7 @@ import {
   GROW_STAGES,
   growsUntil,
   loadDecor,
+  ownImage,
   packsMissing,
   type SetLive,
   STRETCH_MAX,
@@ -122,19 +123,7 @@ import type { Mesh } from '../lib/rtc';
 import { markStale } from '../lib/stale-build';
 import { mode, toast } from '../lib/store';
 import { clamp, storeGet, storeSet } from '../lib/util';
-import {
-  type Door as AreaDoorSpot,
-  arrivalAt,
-  DOOR_AGAIN,
-  DOOR_NEAR,
-  DOOR_POST,
-  type DoorPost,
-  drawGate,
-  drawSign,
-  findDoor,
-  inDoorway,
-  OPPOSITE,
-} from './area-door';
+import type { Door as AreaDoorSpot, DoorPost } from './area-door';
 import { type Actor, type DoorState, doorKey, doorRooms, doorSolids, liveDoors, nudgeX, stepDoors } from './auto-door';
 import { type Box, type BoxPiece, boxOf, pickInBox } from './boxselect';
 import { builderRules } from './builder-rules';
@@ -772,32 +761,43 @@ export class World {
     return this.c.house.areas.value.find((a) => a.id === id)?.name ?? (this.c.house.homeName.value || 'ในบ้าน');
   }
 
+  /** The doors' own code (area-door.ts), fetched only by a house that has an area: there are no doors until it is here. */
+  private gates: typeof import('./area-door') | null = null;
+  private gatesJob: Promise<void> | null = null;
   /** The fence piece the doors are made of; null until its pack has come (the door is then drawn in code). */
   private doorPost: DoorPost | null = null;
-  private doorPostAsked = false;
-  private loadDoorPost() {
-    if (this.doorPostAsked) return;
-    this.doorPostAsked = true;
-    void ensurePacks([DOOR_POST])
-      .then(() => {
-        const d = DECOR_BY_ID.get(DOOR_POST);
-        if (!d?.own) return;
-        const img = new Image();
-        img.onload = () => {
-          this.doorPost = { img, x: d.x, y: d.y, w: d.w, h: d.h };
-          this.resumeMap();
-        };
-        img.src = d.own.src;
-      })
-      .catch(() => {
-        this.doorPostAsked = false;
-      });
+  private loadGates(): Promise<void> {
+    this.gatesJob ??= import('./area-door').then((m) => {
+      this.gates = m;
+      this.doorsFor = [];
+      this.resumeMap();
+      ensurePacks([m.DOOR_POST]).then(
+        () => {
+          const d = DECOR_BY_ID.get(m.DOOR_POST);
+          const img = d && ownImage(d);
+          if (!img) return;
+          const ready = () => {
+            this.doorPost = { img, x: d.x, y: d.y, w: d.w, h: d.h };
+            this.resumeMap();
+          };
+          if (img.complete) ready();
+          else img.addEventListener('load', ready, { once: true });
+        },
+        () => {},
+      );
+    }, markStale);
+    return this.gatesJob;
   }
 
   /** The doors on the map I am on (none in a house without areas). */
   private areaDoors(): AreaDoorSpot[] {
     const areas = this.c.house.areas.value;
     const here = this.c.house.area.value;
+    const { gates } = this;
+    if (!gates) {
+      if (areas.length) void this.loadGates();
+      return this.doorList;
+    }
     // furniture moved, or newly arrived, may stand in the way
     const now = [areas, here, this.layout, this.decor];
     if (now.some((v, i) => v !== this.doorsFor[i])) {
@@ -806,8 +806,8 @@ export class World {
       const free = (x: number, y: number) => !this.hits(x, y, true);
       for (const a of areas) {
         if (here && a.id !== here) continue;
-        const side = here ? OPPOSITE[a.door] : a.door;
-        const at = findDoor(this.geo.bounds, side, entranceOf(this.layout), free, this.walledAt);
+        const side = here ? gates.OPPOSITE[a.door] : a.door;
+        const at = gates.findDoor(this.geo.bounds, side, entranceOf(this.layout), free, this.walledAt);
         const to = here ? 0 : a.id;
         if (at) this.doorList.push({ ...at, side, area: to });
       }
@@ -816,7 +816,7 @@ export class World {
   }
 
   /** The signs at the doors: what is behind each, and how voices go when I am about to walk through. */
-  private drawSigns(g: CanvasRenderingContext2D, k: number) {
+  private drawSigns(g: CanvasRenderingContext2D, k: number, gates: typeof import('./area-door')) {
     const { house } = this.c;
     const { S, ox, oy, hud } = this;
     const pad = 10 * k;
@@ -829,8 +829,8 @@ export class World {
     };
     const grouped = house.groupBySid.value.has(house.sid.value);
     for (const d of this.doorList) {
-      const near = Math.hypot(d.x - this.self.x, d.y - this.self.y) < DOOR_NEAR;
-      drawSign(
+      const near = Math.hypot(d.x - this.self.x, d.y - this.self.y) < gates.DOOR_NEAR;
+      gates.drawSign(
         g,
         d,
         {
@@ -872,7 +872,7 @@ export class World {
     this.target = null;
     this.areaFade.value = { name: this.areaName(id), going: true };
     const dark = new Promise((done) => setTimeout(done, FADE_MS));
-    void dark
+    void Promise.all([dark, this.loadGates()])
       .then(() => house.goArea(id))
       .then((there) => {
         this.crossing = false;
@@ -898,7 +898,7 @@ export class World {
     this.setDecor(house.decor.peek());
     const doors = this.areaDoors();
     const door = doors.find((d) => d.area === from) ?? doors[0];
-    Object.assign(me, door ? arrivalAt(door) : entranceOf(this.layout));
+    Object.assign(me, door ? this.gates!.arrivalAt(door) : entranceOf(this.layout));
     if (door) me.dir = door.side === 'n' ? 'down' : door.side === 's' ? 'up' : door.side === 'w' ? 'right' : 'left';
     this.doorArmed = false;
     this.endLook();
@@ -917,8 +917,8 @@ export class World {
     let near: AreaDoorSpot | undefined;
     let close = false;
     for (const d of this.areaDoors()) {
-      if (inDoorway(d, me.x, me.y)) near = d;
-      if (Math.hypot(d.x - me.x, d.y - me.y) < DOOR_AGAIN - 4) close = true;
+      if (this.gates!.inDoorway(d, me.x, me.y)) near = d;
+      if (Math.hypot(d.x - me.x, d.y - me.y) < this.gates!.DOOR_AGAIN - 4) close = true;
     }
     if (!close) this.doorArmed = true;
     else if (near && this.doorArmed) {
@@ -6968,8 +6968,7 @@ export class World {
     }
     if (!this.level) this.doorArt.drawLayer(g, this.doors, this.plots, this.decorImg);
     if (!this.level) {
-      if (this.areaDoors().length) this.loadDoorPost();
-      for (const d of this.doorList) drawGate(g, d, this.doorPost, this.walledAt);
+      for (const d of this.areaDoors()) this.gates!.drawGate(g, d, this.doorPost, this.walledAt);
     }
     this.hook('doors', this.doorList.map((d) => `${d.area}:${d.x},${d.y}`).join(';'));
     this.hook('area', String(house.area.value));
@@ -7236,8 +7235,7 @@ export class World {
     g.globalAlpha = 1;
     this.drawDizzy(g, now);
     // the wall above a doorway goes back over anyone standing in it
-    if (!this.level && this.doors.length)
-      this.doorArt.drawOverlay(g, this.doors, this.plots, [me, ...this.around()]);
+    if (!this.level && this.doors.length) this.doorArt.drawOverlay(g, this.doors, this.plots, [me, ...this.around()]);
     // the reach of my voice: only a yellow line (3 px, whatever the zoom), no tint inside and no dimming outside. It is drawn over
     // the walls, furniture and people (so nothing hides it), under the night, the name tags and the screen's own parts.
     if (this.c.media.mic.value || this.c.media.cam.value) {
@@ -7343,7 +7341,7 @@ export class World {
         g.fillText(txt, sx + 8 * d + (ic ? ic + 4 * d : 0), sy - h / 2 + 0.5);
       }
 
-      if (this.doorList.length) this.drawSigns(g, d);
+      if (this.gates && this.doorList.length) this.drawSigns(g, d, this.gates);
 
       // the small tag over each board-game set that has people at its table
       for (const { p, d: dd } of ix.sets) {
