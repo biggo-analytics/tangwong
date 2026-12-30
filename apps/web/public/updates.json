@@ -1,5 +1,18 @@
 [
   {
+    "id": "farm-pieces-picture",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ของแต่งฟาร์มกลับมาเป็นรูปที่ถูกต้อง",
+      "ของแต่งฟาร์มราว 100 ชิ้น เช่น ชามอาหารแมว แปรง และเครื่องมือบนโต๊ะงาน เคยขึ้นเป็นรูปของชิ้นอื่นหรือรูปขาดครึ่ง ตอนนี้ถูกทุกชิ้น และมีบัวรดน้ำเพิ่มอีก 4 สี"
+    ],
+    "en": [
+      "Farm pieces show the right picture again",
+      "About 100 farm pieces, such as cat bowls, brushes and the tools on work tables, showed part of another piece. They are right again, and there are four new watering cans."
+    ]
+  },
+  {
     "id": "summary-questions-no-news",
     "day": null,
     "kind": "fixed",
