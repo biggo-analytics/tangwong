@@ -203,7 +203,12 @@ export const Sign = ({ k, d }: { k: Card; d?: Dates }) =>
     </i>
   ) : null;
 /** The sign of a card that is shown here and lives somewhere else. */
-export const Mark = ({ k }: { k: Card }) => (k.mirror ? <Icon name="mirror" /> : null);
+export const Mark = ({ k }: { k: Card }) =>
+  k.mirror ? (
+    <i class="tkv-mk">
+      <Icon name="mirror" />
+    </i>
+  ) : null;
 /** Everything about a card in one line, for its button's name. */
 export function cardLabel(b: Board, k: Card, d: Dates = k): string {
   return [

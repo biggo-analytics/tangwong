@@ -1,5 +1,18 @@
 [
   {
+    "id": "mirror-cards",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "การ์ดเงา: การ์ดใบเดียว เห็นได้หลายบอร์ด",
+      "งานที่เกี่ยวกับหลายทีมไม่ต้องทำสำเนาแล้ว เปิดเมนูของการ์ดแล้วเลือก “ทำการ์ดเงาในอีกที่” หรือวางลิงก์ของการ์ดเป็นชื่อการ์ดใหม่ แก้หรือติ๊กเสร็จจากบอร์ดไหนก็เปลี่ยนพร้อมกันทุกที่ คนที่ไม่มีสิทธิ์ดูบอร์ดต้นทางเห็นแค่รูปล็อก"
+    ],
+    "en": [
+      "Mirror cards: one card on several boards",
+      "Work that matters to more than one team no longer needs a copy. Choose “ทำการ์ดเงาในอีกที่” in a card's menu, or paste a card's link as the name of a new card. A change or a tick on any board shows on all of them. People who may not see the card's own board see only a lock."
+    ]
+  },
+  {
     "id": "boards-new-look",
     "day": null,
     "kind": "improved",

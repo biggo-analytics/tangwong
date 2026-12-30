@@ -295,8 +295,11 @@
   height: 14px;
   color: var(--hud-on-ink);
 }
-.tkv .tkv-red .pxi {
+.tkv :is(.tkv-red, .tkv-mk) .pxi {
   color: inherit;
+}
+.tkv-mk {
+  color: var(--ink-2);
 }
 .tkv .flip .pxi {
   scale: -1 1;
