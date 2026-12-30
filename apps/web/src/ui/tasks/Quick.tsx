@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../common';
-import { type Board, type Card, placeCard, sprintNow, tk } from './data';
+import { type Board, type Card, type Mirror, placeCard, sprintNow, tk, whyShut } from './data';
 import { cardLink } from './link';
 import { DateMenu, LabelMenu, PointsMenu, WhoMenu } from './menus';
 import { MenuItem, say, ui, wayBack } from './parts';
@@ -23,15 +23,20 @@ const TITLES: Record<QuickStep, string> = {
 };
 
 export function copyLink(b: Board, k: Card) {
-  const url = cardLink(b.id, k.id);
+  const url = cardLink(k.mirror?.board ?? b.id, k.mirror?.card ?? k.id);
   const done = () => say('คัดลอกลิงก์แล้ว สมาชิกบ้านที่มีสิทธิ์ดูบอร์ดจะเปิดการ์ดนี้ได้');
   if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, () => say(url));
   else say(url);
 }
-/** Off the board and into the archive, with a way back in the message. */
+/** Off the board and into the archive, with a way back in the message. Of a mirror only the place goes. */
 export function archive(k: Card) {
-  const step = tk().archiveCard(n(k.id), k.title);
-  say(`เก็บ “${k.title}” เข้าคลังแล้ว`, wayBack(step));
+  const step = tk().archiveCard(n(k.id), k.title, true, k.mirror ? 'mirror' : 'archive');
+  say(k.mirror ? 'เอาการ์ดเงาออกแล้ว การ์ดต้นทางยังอยู่ที่เดิม' : `เก็บ “${k.title}” เข้าคลังแล้ว`, wayBack(step));
+}
+/** To the board where the card of a mirror is. */
+export function toHome(m: Mirror, card = false) {
+  ui.board.value = m.board;
+  ui.open.value = card ? m.card : null;
 }
 /** To the end of another column. */
 export function toColumn(b: Board, k: Card, col: string) {
@@ -91,16 +96,33 @@ function Rows({ b, k, go, close }: { b: Board; k: Card; go: (s: QuickStep) => vo
       {text}
     </MenuItem>
   );
+  const open = row('maximize', 'เปิดการ์ด', '↵', () => (ui.open.value = k.id));
+  const move = row('swap', 'ย้ายไปคอลัมน์…', '', () => go('move'), true);
+  const link = row('link', 'คัดลอกลิงก์', '', () => copyLink(b, k));
+  // a mirror has a place here and nothing else: what it says is changed in the card's window
+  const m = k.mirror;
+  const shut = whyShut(k);
+  if (m)
+    return (
+      <>
+        {shut ? <p class="tk-hint">{shut}</p> : open}
+        {move}
+        {m.card && m.board !== b.id && row('kanban', `ไปที่บอร์ด “${m.on}”`, '', () => toHome(m, !shut))}
+        {m.card && link}
+        <hr />
+        {row('close', 'เอาออกจากบอร์ดนี้', 'C', () => archive(k))}
+      </>
+    );
   return (
     <>
-      {row('maximize', 'เปิดการ์ด', '↵', () => (ui.open.value = k.id))}
+      {open}
       {row('pencil', 'เปลี่ยนชื่อ', 'T', () => go('title'), true)}
       {row('tag', 'ป้าย', 'L', () => go('lbs'), true)}
       {row('friends', 'คนรับผิดชอบ', 'M', () => go('who'), true)}
       {row('calendar', 'วันที่', 'D', () => go('dates'), true)}
       {row('trophy', 'แต้มงาน', 'P', () => go('pts'), true)}
       <hr />
-      {row('swap', 'ย้ายไปคอลัมน์…', '', () => go('move'), true)}
+      {move}
       {sprint &&
         (k.sprint === sprint.id
           ? row('flag', `เอาออกจาก ${sprint.name}`, '', () => tk().editCard(n(k.id), { sprint: null }))
@@ -111,7 +133,11 @@ function Rows({ b, k, go, close }: { b: Board; k: Card; go: (s: QuickStep) => vo
         });
         say('ทำสำเนาการ์ดแล้ว');
       })}
-      {row('link', 'คัดลอกลิงก์', '', () => copyLink(b, k))}
+      {row('mirror', 'ทำการ์ดเงาในอีกที่…', '', () => {
+        ui.open.value = k.id;
+        ui.pick.value = 'mirror';
+      })}
+      {link}
       <hr />
       {row('pack', 'เก็บเข้าคลัง', 'C', () => archive(k))}
     </>

@@ -2,7 +2,7 @@ import { daysBetween, dueAt, plusDays } from '@tangwong/protocol/task-logic';
 import { memo } from 'preact/compat';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../common';
-import { type Board, type Card, colColor, fmt, memberIds, nameOf } from '../data';
+import { type Board, type Card, colColor, fmt, labelOf, mayEditCard, memberIds, nameOf } from '../data';
 import { Av } from '../parts';
 import {
   barBox,
@@ -27,6 +27,7 @@ import {
   datesOf,
   datesText,
   look,
+  Mark,
   mayEdit,
   openCard,
   putDates,
@@ -64,7 +65,8 @@ function groupsOf(b: Board, cards: Card[], by: 'col' | 'who' | 'label'): Group[]
       color: l.color,
       cards: cards.filter((k) => k.lbs.includes(l.id)),
     })),
-    { id: '-', name: 'ไม่มีป้าย', cards: cards.filter((k) => !k.lbs.length) },
+    // (the labels of a mirror are another board's)
+    { id: '-', name: 'ไม่มีป้าย', cards: cards.filter((k) => !k.lbs.some((id) => labelOf(b, id))) },
   ].filter(some);
 }
 
@@ -98,6 +100,7 @@ const Line = memo(function Line(p: {
     <div class={`tkv-line${p.live ? ' live' : ''}`}>
       <button type="button" class="tkv-name" tabIndex={-1} title={k.title} onClick={() => openCard(k)}>
         <Sign k={k} d={d} />
+        <Mark k={k} />
         <span>{k.title}</span>
       </button>
       {p.side && (
@@ -407,7 +410,7 @@ export function Timeline({ b, cards, narrow }: ViewProps) {
                             px={px}
                             from={from}
                             days={days}
-                            edit={edit}
+                            edit={edit && mayEditCard(b, k)}
                             side={side}
                             live={pull?.id === k.id}
                             onGrab={onGrab}
@@ -436,7 +439,7 @@ export function Timeline({ b, cards, narrow }: ViewProps) {
                             <button type="button" class="tkv-name in" title={k.title} onClick={() => openCard(k)}>
                               <span>{k.title}</span>
                             </button>
-                            {edit && (
+                            {edit && mayEditCard(b, k) && (
                               <span class="tkv-give">
                                 <DateMenu b={b} k={k} />
                               </span>

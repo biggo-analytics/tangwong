@@ -505,7 +505,8 @@ export class MeetPlans {
     return this.sql
       .exec<{ id: number; list: number; title: string; due: string; done: number; active: number }>(
         `SELECT id, list, title, due, done, active FROM tk_cards
-         WHERE board = ? AND arch IS NULL AND tpl = 0 AND (done = 0 OR active > ?) ORDER BY active DESC LIMIT 600`,
+         WHERE board = ? AND arch IS NULL AND tpl = 0 AND mirror IS NULL AND (done = 0 OR active > ?)
+         ORDER BY active DESC LIMIT 600`,
         board,
         this.h.now() - 45 * 86_400_000,
       )

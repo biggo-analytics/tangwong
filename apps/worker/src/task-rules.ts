@@ -137,7 +137,7 @@ export function ruleMsg(t: TaskBoards, ws: WebSocket, uid: string, m: Extract<Ta
   if (m.t === 'tk.rule.run') {
     const c = m.card === undefined ? undefined : t.cardRow(m.card);
     const card = rule.trig.on === 'button';
-    if (rule.off || (!card && rule.trig.on !== 'board') || (card && (c?.board !== b.id || c.arch)))
+    if (rule.off || (!card && rule.trig.on !== 'board') || (card && (c?.board !== b.id || c.arch || c.mirror)))
       return t.err(ws, 'tk_bad_target');
     t.act(b.id, uid, (o) => apply(t, o, rule, card ? c!.id : null, uid));
     return;
@@ -182,7 +182,7 @@ function apply(t: TaskBoards, o: Batch, rule: TkRule, card: number | null, start
     if ('list' in a && !list) continue;
     if (a.do === 'add') {
       if (roomFor(t, o.board)) addCard(t, r, list!, { title: a.title });
-    } else if (a.do === 'sort') for (const id of t.sortList(list!.id, a.by)) r.cards.add(id);
+    } else if (a.do === 'sort') for (const id of t.sortList(list!.id, a.by, starter)) r.cards.add(id);
     else if (a.do === 'clear') {
       const to = a.to === undefined ? null : live(a.to);
       if (to !== undefined) clearList(t, r, list!, to);

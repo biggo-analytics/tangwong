@@ -116,8 +116,8 @@ Switching views keeps you in the same room and call.
 - **Tasks (งาน).** Boards in the style of Trello. A new board starts as an agile sprint (backlog, this sprint, doing,
   review, done) or as one of seven other kinds. Drag cards with a mouse or a finger; give them a description, dates,
   points, people, checklists, links, files and comments; see them as columns, a table, a calendar, a timeline or a
-  summary. Put boards together in a project, let rules do the repeated work, and import a board from Trello
-  ([ADR 0050](docs/adr/0050-agile-boards.en.md)).
+  summary. Show one card on several boards, put boards together in a project, let rules do the repeated work, and import
+  a board from Trello ([ADR 0050](docs/adr/0050-agile-boards.en.md)).
 - **House journal (สมุดประจำบ้าน).** Open your portrait or the member list for a personal history in this house.
   Five levels count days you take part, with no streak to maintain. Eight badges mark shared activities, thanks
   and your 100th day. Choose one badge to show beside your name or keep all of them private. You can thank one

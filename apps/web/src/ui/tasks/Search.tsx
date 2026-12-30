@@ -173,7 +173,8 @@ function leave() {
 const lbKey = (l: Label) => `${l.name}|${l.color}`;
 function globalLabels(): Label[] {
   const seen = new Map<string, Label>();
-  for (const bb of boards.value)
+  // of a board that is not open here, the labels on the cards found are known
+  for (const bb of [...boards.value, ...hits().map((h) => h.bb)])
     for (const l of bb.labels) if (!seen.has(lbKey(l))) seen.set(lbKey(l), { ...l, id: lbKey(l) });
   return [...seen.values()];
 }
@@ -185,8 +186,9 @@ function forBoard(f: Filter, bb: Board, key: boolean): Filter {
 }
 
 function SearchFilter() {
-  const one = findBoard(ui.sboard.value);
-  const members = one ? memberIds(one) : people();
+  const picked = findBoard(ui.sboard.value);
+  const one = picked && (hits().find((h) => h.bb.id === picked.id)?.bb ?? picked);
+  const members = one?.loaded ? memberIds(one) : people();
   const labels = one ? one.labels : globalLabels();
   return (
     <div class="tk-sfilter">

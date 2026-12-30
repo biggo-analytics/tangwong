@@ -320,8 +320,8 @@ export function* boardFile(t: TaskBoards, b: BoardRow, format: BoardFormat): Gen
   // template cards are for making cards, not work: only a file to make a board from has them
   const ids = t.sql
     .exec<{ id: number }>(
-      `SELECT c.id FROM tk_cards c JOIN tk_lists l ON l.id = c.list WHERE c.board = ? ${format === 'csv' ? 'AND c.tpl = 0' : ''}
-       ORDER BY l.arch IS NOT NULL, l.pos, c.arch IS NOT NULL, c.pos, c.id`,
+      `SELECT c.id FROM tk_cards c JOIN tk_lists l ON l.id = c.list
+       WHERE c.board = ? AND c.mirror IS NULL ${format === 'csv' ? 'AND c.tpl = 0' : ''} ORDER BY l.arch IS NOT NULL, l.pos, c.arch IS NOT NULL, c.pos, c.id`,
       b.id,
     )
     .toArray()
