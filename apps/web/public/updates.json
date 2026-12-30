@@ -1,5 +1,18 @@
 [
   {
+    "id": "window-back-button",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "หัวข้อของหน้าต่างที่มีปุ่มย้อนกลับชิดซ้ายเสมอ",
+      "หน้าต่างเพิ่ม แก้ชื่อ และลบพื้นที่ของบ้าน เคยมีปุ่มย้อนกลับกับหัวข้อเลื่อนไปอยู่กลางหน้าต่าง ตอนนี้ชิดซ้ายทุกครั้งแล้ว"
+    ],
+    "en": [
+      "The heading next to a back button stays at the left",
+      "In the windows that add, rename or delete an area of the house, the back button and the heading had slid to the middle. They now always start at the left."
+    ]
+  },
+  {
     "id": "farm-pieces-picture",
     "day": null,
     "kind": "fixed",

@@ -7,9 +7,6 @@
   flex-direction: column;
   overflow: hidden;
 }
-.m-head .m-back {
-  margin-left: 0;
-}
 .hp {
   display: flex;
   flex-direction: column;

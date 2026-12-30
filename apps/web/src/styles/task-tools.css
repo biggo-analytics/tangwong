@@ -17,10 +17,6 @@
 .modal:has(> .tkt) {
   scroll-padding: 14px 0 84px;
 }
-/* the way back stands at the start of the head, not in its middle */
-.m-head:has(+ .tkt) .m-back {
-  margin-left: 0;
-}
 .tkt :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
