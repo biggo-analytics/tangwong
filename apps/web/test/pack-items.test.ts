@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import manifest from '../../../art.manifest?raw';
 import { DECOR, DECOR_BY_ID, ensurePacks } from '../src/art/decor';
 
 // The pack pieces (src/art/pack/<group>.json, written by tangwong-art/tools/pack_items.py, pack_animals.py and pack_exteriors.py) read
@@ -25,6 +26,9 @@ const SERVER = load(import.meta.glob('../../../packages/protocol/src/pack/*.json
   unknown
 >;
 const GROUPS = Object.entries(WEB).filter(([name]) => name !== 'crop-growth');
+/** The size of a group's picture at the commit in art.lock. */
+const pictureSize = (name: string) =>
+  new RegExp(`^apps/web/src/art/pack/${name}\\.png (\\d+) (\\d+)$`, 'm').exec(manifest)?.slice(1).map(Number);
 
 describe('the pack pieces', () => {
   beforeAll(() => ensurePacks());
@@ -51,6 +55,11 @@ describe('the pack pieces', () => {
           ]),
         ),
       );
+    });
+
+    // A new picture comes with art.lock and its list with the code: one without the other draws the wrong pieces.
+    it(`${name}: the list was written for the picture that art.lock brings`, () => {
+      expect(g.sheet).toEqual(pictureSize(name));
     });
 
     it(`${name}: every piece is on its sheet, apart from the others, with a Thai and an English name`, () => {
