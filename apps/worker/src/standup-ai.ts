@@ -404,6 +404,8 @@ function saysAll(text: string, last: string, all: string) {
 /** "ใบปลิวล่ะ" is no news. The answer to it stands under the name of whoever gave it. */
 const roundCall =
   /^(?:.{1,45} — )?(?:สอบ|มีคำ)?ถาม(?:ถึง|เรื่อง|ว่า)?.{0,40}(?:คืบหน้า|สถานะ|ถึงไหน|หรือยัง|กำหนดการ|เป็นอย่างไร|เป็นยังไง)/;
+/** "วันนี้จะเริ่มตั้งค่าเซิร์ฟเวอร์": the whole point is a plan, also when the model calls it progress. */
+const planned = /^(?:[^—]{1,45} — )?(?:(?:วันนี้|พรุ่งนี้|เช้านี้|บ่ายนี้|เย็นนี้|คืนนี้|สัปดาห์หน้า|เดี๋ยว)\s*)*จะ/;
 /** "ถามวันติดตั้งเครื่องคิดเงิน" is no progress either. */
 const asking = /^(?:.{1,45} — )?(?:สอบ|มีคำ)?ถาม/;
 
@@ -540,6 +542,7 @@ export async function assist(
         partial = true;
         continue;
       }
+      if (kind === 'work' && planned.test(text) && supported('next', text, cited, asked) === 'next') kind = 'next';
       if (original !== wording || (original.includes(' — ') && !text.includes(' — '))) partial = true;
       const said = cited.toLowerCase();
       const from = questions.filter((row) =>

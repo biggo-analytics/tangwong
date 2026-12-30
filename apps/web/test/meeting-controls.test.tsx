@@ -607,9 +607,8 @@ it.each([true, false])(
       expect(document.querySelector('.su-review')).toBeNull();
     } else {
       expect(control('ส่งไป Slack')).toBeUndefined();
-      const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
       press('คัดลอกสรุป');
-      expect(write).toHaveBeenCalledExactlyOnceWith('ประชุมทั่วไป\nทดสอบผ่านแล้ว');
+      expect(await navigator.clipboard.readText()).toBe('ประชุมทั่วไป\n\nทดสอบผ่านแล้ว');
       act(() => {
         house.meetAt.value = 'rm3';
       });
@@ -618,6 +617,68 @@ it.each([true, false])(
     }
   },
 );
+
+it('shows the message the way the channel will, and copies it with its layout where the browser can', async () => {
+  house.speechEnabled.value = true;
+  house.status.value = 'open';
+  house.sid.value = 3;
+  const header = 'สรุปการประชุม · 4 ม.ค. 2027 · 09:00–09:12 น. (เวลาไทย)';
+  const text = [
+    'AI สรุปจากคำพูดในที่ประชุม',
+    '⚠️ งานค้างหรือปัญหา · เมฆ',
+    '',
+    'เมฆ <i>',
+    '⚠️ งานค้างหรือปัญหา',
+    '• หน้าค้นหา — ติด <img src=x> อยู่',
+    '  รอไฟล์',
+    '• ส่งรายงานไม่ทัน',
+    '',
+    'เจอกันพรุ่งนี้',
+  ].join('\n');
+  const draft = { header, text, clips: 2, speakers: 1, partial: false, revision: 'x'.repeat(43), canSend: true };
+  vi.spyOn(api, 'previewStandup').mockResolvedValue(draft);
+  hud('standup');
+  click('เครื่องมือประชุม');
+  await act(() => vi.dynamicImportSettled());
+  click('เปิดร่างสรุปประชุม');
+  await act(() => Promise.resolve());
+  const dialog = document.querySelector<HTMLElement>('.su-review')!;
+  const press = (name: string) =>
+    act(() => [...dialog.querySelectorAll('button')].find((b) => b.textContent === name)!.click());
+
+  const write = vi.spyOn(navigator.clipboard, 'write').mockResolvedValueOnce();
+  const plain = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  press('คัดลอกสรุป');
+  await act(() => Promise.resolve());
+  const [item] = write.mock.calls[0]![0];
+  const copied = async (kind: string) => (await item!.getType(kind)).text();
+  expect(item!.types).toEqual(['text/plain', 'text/html']);
+  expect(await copied('text/plain')).toBe(`${header}\n\n${text}`);
+  const html = await copied('text/html');
+  expect(html).toContain('<b>เมฆ &lt;i&gt;</b>');
+  expect(html).toContain('<li><b>หน้าค้นหา</b> ติด &lt;img src=x&gt; อยู่<ul><li>รอไฟล์</li></ul></li>');
+  expect(plain).not.toHaveBeenCalled();
+  // a browser that refuses the layout still copies the words
+  write.mockRejectedValueOnce(new Error('NotAllowedError'));
+  press('คัดลอกสรุป');
+  await act(() => Promise.resolve());
+  expect(plain).toHaveBeenCalledExactlyOnceWith(`${header}\n\n${text}`);
+
+  expect(dialog.querySelector('.su-view')).toBeNull();
+  press('ส่งไป Slack');
+  const view = dialog.querySelector('.su-view')!;
+  const all = (selector: string) => [...view.querySelectorAll(selector)].map((el) => el.textContent!.trim());
+  expect(all('.su-view-title')).toEqual(['สรุปการประชุม · 4 ม.ค. 2027']);
+  expect(all('small')).toEqual(['09:00–09:12 น. (เวลาไทย) · AI สรุปจากคำพูดในที่ประชุม']);
+  expect(dialog.textContent!.split('สรุปการประชุม')).toHaveLength(2);
+  expect(all('.head')).toEqual(['เมฆ <i>']);
+  expect(all('.mark')).toEqual(['⚠️งานค้างหรือปัญหา · เมฆ', '⚠️งานค้างหรือปัญหา']);
+  expect(all('section > ul > li')).toEqual(['หน้าค้นหา ติด <img src=x> อยู่รอไฟล์', 'ส่งรายงานไม่ทัน']);
+  expect(all('li > b')).toEqual(['หน้าค้นหา']);
+  expect(all('ul ul > li')).toEqual(['รอไฟล์']);
+  expect(all('.text')).toEqual(['เจอกันพรุ่งนี้']);
+  expect(view.querySelector('img, i')).toBeNull();
+});
 
 it('distinguishes complete processing with no reliable points from an unavailable AI', async () => {
   house.speechEnabled.value = true;

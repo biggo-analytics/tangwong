@@ -118,6 +118,23 @@ it('keeps finished work with what follows from it, as progress', async () => {
   expect(await one('เขาจะมารับวันพุธครับ', 'done', 'จองรถแล้ว จะมารับวันพุธ')).toEqual([]);
 });
 
+it('puts a point that is only a plan under the next steps, also when the model calls it progress', async () => {
+  expect(await one('วันนี้จะเริ่มจัดชั้นวางของในคลังครับ', 'work', 'วันนี้จะเริ่มจัดชั้นวางของในคลัง')).toEqual([
+    'next: วันนี้จะเริ่มจัดชั้นวางของในคลัง',
+  ]);
+  expect(await one('เดี๋ยวผมขอราคาจากโรงพิมพ์ก่อนครับ', 'work', 'ใบปลิว — จะขอราคาจากโรงพิมพ์')).toEqual([
+    'next: จะขอราคาจากโรงพิมพ์',
+  ]);
+  // progress with a plan behind it, somebody else's plan, a decision, and a plan that nobody spoke of
+  for (const [source, kind, text] of [
+    ['จัดชั้นวางของไปครึ่งหนึ่งแล้ว พรุ่งนี้จะทำต่อครับ', 'work', 'จัดชั้นวางของไปครึ่งหนึ่งแล้ว พรุ่งนี้จะทำต่อ'],
+    ['ช่างจะมาจัดชั้นวางของพรุ่งนี้ครับ', 'work', 'ช่างจะมาจัดชั้นวางของพรุ่งนี้'],
+    ['พรุ่งนี้จะปิดคลังนับของครับ', 'important', 'พรุ่งนี้จะปิดคลังนับของ'],
+  ] as const)
+    expect(await one(source, kind, text)).toEqual([`${kind}: ${text}`]);
+  expect(await one('ผมจัดชั้นวางของอยู่ครับ', 'work', 'จะจัดชั้นวางของ')).not.toContain('next: จะจัดชั้นวางของ');
+});
+
 it('cuts deadlines and reported speech that nobody said', async () => {
   expect(await one('วันศุกร์ต้องมีคนอยู่คลังนะ', 'important', 'ต้องจัดคลังให้เสร็จก่อนวันศุกร์')).toEqual([]);
   expect(await one('วันพุธมันหลังวันเปิดแล้วนะ', 'important', 'พิมแจ้งว่าวันพุธอยู่หลังวันเปิด')).toEqual([]);

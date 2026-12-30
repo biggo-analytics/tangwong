@@ -1,4 +1,4 @@
-import type { Summary } from '@tangwong/meeting';
+import { readReport, reportHtml, type Summary } from '@tangwong/meeting';
 import { STANDUP_REVIEW_MAX, type StandupPreview } from '@tangwong/protocol';
 import { createPortal, memo } from 'preact/compat';
 import { useEffect, useState } from 'preact/hooks';
@@ -112,6 +112,58 @@ const DraftEvidence = memo(function DraftEvidence({
   );
 });
 
+/** The message as the channel will see it. The Worker reads the same layout from the same text when it posts. */
+function ReportView({ header, text }: { header: string; text: string }) {
+  const { title, note, paragraphs } = readReport(header, text);
+  return (
+    <div class="su-view">
+      <b class="su-view-title">{title}</b>
+      {note && <small>{note}</small>}
+      {paragraphs.map((parts, i) => (
+        <section key={i}>
+          {parts.map((part, j) =>
+            part.kind === 'list' ? (
+              <ul key={j}>
+                {part.points.map((point, k) => (
+                  <li key={k}>
+                    {point.title && <b>{point.title}</b>} {point.text}
+                    {point.details.length > 0 && (
+                      <ul>
+                        {point.details.map((detail, n) => (
+                          <li key={n}>{detail}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p key={j} class={part.kind}>
+                {part.kind === 'mark' && <span aria-hidden="true">{part.mark}</span>}
+                {part.text}
+              </p>
+            ),
+          )}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** With its layout where the browser allows it, so that a paste into Slack keeps the names bold and the points in
+ * lists. Other programs take the plain text. */
+async function copyReport(header: string, text: string) {
+  const plain = `${header}\n\n${text}`;
+  try {
+    const as = (type: string, value: string) => ({ [type]: new Blob([value], { type }) });
+    await navigator.clipboard.write([
+      new ClipboardItem({ ...as('text/plain', plain), ...as('text/html', reportHtml(header, text)) }),
+    ]);
+  } catch {
+    await navigator.clipboard.writeText(plain);
+  }
+}
+
 function ReviewDialog({ house, sum, interval, close }: Props) {
   const [ai, setAi] = useState(false);
   const [draft, setDraft] = useState<StandupPreview | null>(null);
@@ -158,7 +210,7 @@ function ReviewDialog({ house, sum, interval, close }: Props) {
   async function copy() {
     if (!draft) return;
     try {
-      await navigator.clipboard.writeText([draft.header, body].join('\n'));
+      await copyReport(draft.header, body);
       toast('คัดลอกสรุปแล้ว');
     } catch {
       toast('คัดลอกไม่ได้');
@@ -209,11 +261,11 @@ function ReviewDialog({ house, sum, interval, close }: Props) {
       <div class="su-review">
         {draft && (
           <>
-            <b>{draft.header}</b>
             {confirm ? (
-              <pre>{body}</pre>
+              <ReportView header={draft.header} text={body} />
             ) : (
               <>
+                <b>{draft.header}</b>
                 <small role="status">
                   {draft.ai === 'ready'
                     ? `ร่างจาก AI · อ้างอิง ${draft.clips} ช่วงจาก ${draft.speakers} คน ตรวจผู้พูดและสถานะก่อนส่ง`

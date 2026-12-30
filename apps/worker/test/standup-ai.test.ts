@@ -1,5 +1,6 @@
-import type { Item, MeetChat, Summary, WorkItem } from '@tangwong/meeting';
+import type { Item, MeetChat, MeetPerson, Summary, Update, WorkItem } from '@tangwong/meeting';
 import { expect, it, vi } from 'vitest';
+import type { Selection } from '../src/standup-ai';
 import { assistDraft, meetingDraft, standupDraft } from '../src/standup-report';
 
 const day = '2027-01-02';
@@ -50,11 +51,91 @@ it('scopes ordinary meetings to the selected window and labels current task stat
     ],
   );
   expect(draft.header).toContain('สรุปการประชุม');
-  expect(draft.text).toContain('ยังไม่ระบุผู้รับผิดชอบ · ตรวจเอกสาร · ทำแล้ว');
-  expect(draft.text).toContain('ทีมงาน · งานถัดไป · ยังไม่เสร็จ');
-  expect(draft.text).toContain('รอไฟล์');
-  expect(draft.text).not.toMatch(/ก่อนประชุม|หลังประชุม/);
+  expect(draft.text).toBe(
+    [
+      '📋 งานที่เพิ่มในที่ประชุม (สถานะปัจจุบัน)',
+      '• ยังไม่ระบุผู้รับผิดชอบ — ตรวจเอกสาร · ทำแล้ว · เพิ่มเมื่อ 09:00 น.',
+      '• ทีมงาน — งานถัดไป · ยังไม่เสร็จ · เพิ่มเมื่อ 09:00 น.',
+      '',
+      'คนแรก',
+      '🎙️ จากเสียง',
+      '• 09:00 น. · รอไฟล์',
+    ].join('\n'),
+  );
+  const points: Selection = new Map([[owner.uid, [{ clips: [1], kind: 'pending', text: 'รอไฟล์' }]]]);
+  expect(meetingDraft(startedAt, round.endedAt, [clip(1, 'รอไฟล์')], [task], points).text).toBe(
+    [
+      'AI สรุปจากคำพูดในที่ประชุม',
+      '',
+      '📋 งานที่เพิ่มในที่ประชุม (สถานะปัจจุบัน)',
+      '• ยังไม่ระบุผู้รับผิดชอบ — ตรวจเอกสาร · ทำแล้ว · เพิ่มเมื่อ 09:00 น.',
+      '',
+      'คนแรก',
+      '⚠️ งานค้างหรือปัญหา',
+      '• รอไฟล์',
+    ].join('\n'),
+  );
   expect(meetingDraft(startedAt, startedAt + 86400000, [], []).header).toContain('3 ม.ค. 2027');
+});
+
+it('names at the top everybody with an open problem or a request, from speech, forms and tasks alike', () => {
+  const [kong, pim, may, oat, fon] = ['ก้อง', 'พิม', 'เมย์', 'โอ๊ต', 'ฝน'].map((name, i) => ({ name, uid: `p${i}` })) as [
+    MeetPerson,
+    MeetPerson,
+    MeetPerson,
+    MeetPerson,
+    MeetPerson,
+  ];
+  const rows = [kong, pim, may].map((by, i) => clip(i, 'ตรวจเอกสาร', by));
+  const points: Selection = new Map([
+    [
+      kong.uid,
+      [
+        { clips: [100], kind: 'pending', text: 'รอไฟล์จากลูกค้า' },
+        { clips: [100], kind: 'pending', text: 'รอสิทธิ์เข้าระบบ' },
+      ],
+    ],
+    [pim.uid, [{ clips: [101], kind: 'done', text: 'ตรวจเอกสารแล้ว' }]],
+    [may.uid, [{ clips: [102], kind: 'help', text: 'ขอคนช่วยถ่ายรูป' }]],
+  ]);
+  const form = (by: MeetPerson, blockers: string): Update => ({
+    ...by,
+    day,
+    at: startedAt - 1000,
+    yesterday: 'ตรวจบัญชี',
+    today: '',
+    blockers,
+  });
+  const updates = [form(pim, 'ไม่มี'), form(oat, 'เครื่องพิมพ์เสีย')];
+  const items = [{ ...task, owner: fon }];
+  const { text } = standupDraft(round, updates, items, rows, points);
+  expect(text.split('\n\n')[0]).toBe(
+    [
+      'AI สรุปจากคำพูดในที่ประชุม',
+      '📋 ปิดแล้ว 0 งาน · ยังไม่ปิด 1 งาน',
+      '⚠️ งานค้างหรือปัญหา · ก้อง, โอ๊ต, ฝน',
+      '🙋 ขอความช่วยเหลือ · เมย์, ฝน',
+    ].join('\n'),
+  );
+  for (const said of ['รอไฟล์จากลูกค้า', 'รอสิทธิ์เข้าระบบ', 'ตรวจเอกสารแล้ว', 'ขอคนช่วยถ่ายรูป', 'เครื่องพิมพ์เสีย', 'รอข้อมูล'])
+    expect(text.split(said)).toHaveLength(2);
+
+  // in the evening a problem from the morning is history, and a request somebody took up or that is closed is none
+  const evening = { ...round, startedAt: startedAt + 8 * 3_600_000, endedAt: startedAt + 9 * 3_600_000 };
+  const settled: WorkItem[] = [
+    { ...task, status: 'working', helper: peer },
+    { ...task, status: 'done', closedAt: startedAt + 60_000 },
+  ];
+  const later = rows.map((row) => ({ ...row, at: row.at + 8 * 3_600_000 }));
+  const top = (some: Selection) => standupDraft(evening, updates, settled, later, some).text.split('\n\n')[0];
+  expect(top(points)).toBe(
+    ['AI สรุปจากคำพูดในที่ประชุม', '📋 ปิดแล้ว 1 งาน · ยังไม่ปิด 1 งาน', '⚠️ งานค้างหรือปัญหา · ก้อง', '🙋 ขอความช่วยเหลือ · เมย์'].join(
+      '\n',
+    ),
+  );
+  // two people are in sight without it
+  points.delete(may.uid);
+  expect(top(points)).not.toMatch(/ก้อง|⚠️/u);
 });
 
 const mock = (recap: unknown, partial = false) => ({ fetch: vi.fn(async () => Response.json({ recap, partial })) });
@@ -105,18 +186,23 @@ it('summarizes across clips, with opaque microphone indices and several tasks pe
       'AI สรุปจากคำพูดในที่ประชุม',
       '',
       'คนแรก',
-      '• ทำแล้ว · จัดทำรายงานส่งมอบ',
-      '• ทำแล้ว · ตรวจเอกสาร',
-      '• งานค้างหรือปัญหา · ยังไม่ได้สอบถามต้นทาง',
-      '• ทำต่อ · ตรวจหน้าเว็บอีกครั้ง',
+      '✅ ทำแล้ว',
+      '• จัดทำรายงานส่งมอบ',
+      '• ตรวจเอกสาร',
+      '⚠️ งานค้างหรือปัญหา',
+      '• ยังไม่ได้สอบถามต้นทาง',
+      '➡️ ทำต่อ',
+      '• ตรวจหน้าเว็บอีกครั้ง',
       '',
       'คนถัดไป',
-      '• ขอความช่วยเหลือ · ขอให้ช่วยทดสอบระบบ',
-      '• ประเด็นสำคัญ · ตกลงใช้ไฟล์ CSV',
+      '🙋 ขอความช่วยเหลือ',
+      '• ขอให้ช่วยทดสอบระบบ',
+      '📌 ประเด็นสำคัญ',
+      '• ตกลงใช้ไฟล์ CSV',
     ].join('\n'),
   );
   const withTasks = standupDraft(round, [], [task], rows, result.points);
-  expect(withTasks.text).toContain('ปิดแล้ว 0 งาน · ยังไม่ปิด 1 งาน');
+  expect(withTasks.text).toContain('AI สรุปจากคำพูดในที่ประชุม\n📋 ปิดแล้ว 0 งาน · ยังไม่ปิด 1 งาน\n\nคนแรก');
   expect(withTasks.text).toContain('รอ คนถัดไป ตอบรับ · ตรวจซ้ำ');
   expect(withTasks.text).not.toMatch(/user1|user2|เอ่อ|ปิดงานแล้ว|จากเสียง|ยังไม่ได้ตรวจยืนยัน/);
 });
@@ -140,7 +226,7 @@ it('drops cross-microphone, invented, misleading and ungrounded claims without m
   expect(standupDraft(round, [], [], rows, result.points).unresolvedSpeakers).toEqual([peer.name]);
   expect(result.partial).toBe(true);
   expect(standupDraft(round, [], [], rows, result.points).text).toBe(
-    'AI สรุปจากคำพูดในที่ประชุม\n\nคนแรก\n• งานค้างหรือปัญหา · รอสิทธิ์ใช้ API',
+    'AI สรุปจากคำพูดในที่ประชุม\n\nคนแรก\n⚠️ งานค้างหรือปัญหา\n• รอสิทธิ์ใช้ API',
   );
 });
 
@@ -250,7 +336,7 @@ it('never presents excerpts as a generated summary on busy, malformed, old or em
   }
 });
 
-it('keeps task context across status and follow-up bullets without repeating long titles', async () => {
+it('writes each status once and keeps the task with every point below it', async () => {
   const rows = [
     clip(1, 'ปรับหน้าค้นหาผลงานเสร็จแล้ว'),
     clip(2, 'แต่ยังทดสอบภาษาอังกฤษไม่ได้ เพราะรอไฟล์ตัวอย่างจากฝ่ายข้อมูล'),
@@ -269,10 +355,14 @@ it('keeps task context across status and follow-up bullets without repeating lon
   const draft = standupDraft(round, [], [], rows, result.points);
   expect(draft.text).toContain(
     [
-      '• ทำแล้ว · หน้าค้นหาผลงาน — ปรับการค้นหาเสร็จแล้ว',
-      '• งานค้างหรือปัญหา · ยังทดสอบภาษาอังกฤษไม่ได้ เพราะรอไฟล์ตัวอย่างจากฝ่ายข้อมูล',
-      '• ทำต่อ · พรุ่งนี้จะนัดฝ่ายข้อมูลทดสอบอีกครั้ง',
-      '• ขอความช่วยเหลือ · ขอให้ทีม QA เตรียมชื่อที่มีขีดกลาง',
+      '✅ ทำแล้ว',
+      '• หน้าค้นหาผลงาน — ปรับการค้นหาเสร็จแล้ว',
+      '⚠️ งานค้างหรือปัญหา',
+      '• หน้าค้นหาผลงาน — ยังทดสอบภาษาอังกฤษไม่ได้ เพราะรอไฟล์ตัวอย่างจากฝ่ายข้อมูล',
+      '➡️ ทำต่อ',
+      '• พรุ่งนี้จะนัดฝ่ายข้อมูลทดสอบอีกครั้ง',
+      '🙋 ขอความช่วยเหลือ',
+      '• ขอให้ทีม QA เตรียมชื่อที่มีขีดกลาง',
     ].join('\n'),
   );
 });

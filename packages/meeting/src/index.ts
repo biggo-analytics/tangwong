@@ -1,5 +1,6 @@
 import { type Reject, type Rng, reject } from '@tangwong/game-sdk';
 
+export * from './report';
 export * from './work';
 
 /**
