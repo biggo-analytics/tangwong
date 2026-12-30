@@ -2,8 +2,7 @@
 
 [ภาษาไทย](0051-meeting-to-boards.md)
 
-Status: proposed · 2026-12-30 · Extends [ADR 0050](0050-agile-boards.en.md) · Partially supersedes
-[ADR 0044](0044-gpu-speech.en.md) and [ADR 0046](0046-speaker-recaps.en.md)
+- Status: Accepted · 2026-12-30 · Extends [ADR 0050](0050-agile-boards.en.md) · Partially supersedes [ADR 0044](0044-gpu-speech.en.md) and [ADR 0046](0046-speaker-recaps.en.md)
 
 ## Context
 

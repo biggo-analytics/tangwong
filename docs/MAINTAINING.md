@@ -49,6 +49,8 @@ scripts/github-setup.sh        # ต้อง login gh เป็น admin ขอ
 | หน้า repository           | description, website และ topics · เปิด Discussions · ปิด Wiki (เอกสารอยู่ใน `docs/`)                                                                                                                                                                                                                               |
 | Releases                 | immutable: เมื่อเผยแพร่แล้วแก้ tag และไฟล์แนบไม่ได้                                                                                                                                                                                                                                                                    |
 
+สคริปต์ไม่ได้สร้าง environment `staging` สำหรับ [Worker ทดสอบที่เลือกเปิดได้](delivery.md) และ `mac-distribution` สำหรับ[การออกรุ่นแอป Mac](../apps/apple/README.md) ให้สร้างเองเมื่อต้องใช้ และจำกัดทั้งสองให้ใช้ได้จาก `main` เท่านั้น
+
 เมื่อรันสคริปต์ซ้ำ สิทธิ์เฉพาะบัญชีนี้จะคงอยู่เฉพาะใน repository ต้นทาง หากชื่อตรงแต่ ID ของ repository ไม่ตรง สคริปต์จะหยุดก่อนเปลี่ยนค่า ทดสอบแบบออฟไลน์ด้วย `bash scripts/github-setup.test.sh` (ต้องมี `jq`)
 
 ตรวจ ruleset จริงโดยไม่เปลี่ยนค่าด้วยบัญชี `chaiyaphum` ผลควรแสดง `pull_requests_only` และทั้งสองรายการในตารางควรมี `bypass_mode` เป็น `pull_request`
@@ -63,13 +65,14 @@ gh api --hostname github.com "repos/$repo/rulesets/${id:?}" --jq '{current_user_
 
 ### 2. Secret ของ CI
 
-| Secret                  | ที่เก็บ                                     | ใช้ทำอะไร                                                               | หากไม่มี                                                      |
-| ----------------------- | ---------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`  | Actions secret ของ repository            | deploy production และสร้าง/ลบ preview                                   | CI ยังรันทุก check แต่ข้ามขั้น deploy และ preview พร้อมคำเตือนใน run |
-| `CLOUDFLARE_ACCOUNT_ID` | Actions secret ของ repository            | ระบุบัญชี Cloudflare ให้ wrangler                                          | เช่นเดียวกับข้างบน                                              |
-| `ART_DEPLOY_KEY`        | Actions secret **และ** Dependabot secret | deploy key แบบอ่านอย่างเดียวของ `biggo-analytics/tangwong-art` สำหรับดึงภาพ | งานที่ต้องใช้ภาพจริงจะไม่ผ่าน (ดู "Pipeline ของภาพ")                |
+| Secret                      | ที่เก็บ                                     | ใช้ทำอะไร                                                               | หากไม่มี                                                      |
+| --------------------------- | ---------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`      | Actions secret ของ repository            | deploy production และสร้าง/ลบ preview                                   | CI ยังรันทุก check แต่ข้ามขั้น deploy และ preview พร้อมคำเตือนใน run |
+| `CLOUDFLARE_ACCOUNT_ID`     | Actions secret ของ repository            | ระบุบัญชี Cloudflare ให้ wrangler                                          | เช่นเดียวกับข้างบน                                              |
+| `ART_DEPLOY_KEY`            | Actions secret **และ** Dependabot secret | deploy key แบบอ่านอย่างเดียวของ `biggo-analytics/tangwong-art` สำหรับดึงภาพ | งานที่ต้องใช้ภาพจริงจะไม่ผ่าน (ดู "Pipeline ของภาพ")                |
+| `TANGWONG_CI_SLACK_WEBHOOK` | Actions secret ของ repository            | ส่งผล deploy และความล้มเหลวไป Slack (ดู "Slack CI alerts")                | ไม่มีข้อความ และงานแจ้งเตือนแสดงคำเตือน                           |
 
-ตอนท้าย `scripts/github-setup.sh` แสดงว่า secret แต่ละตัวตั้งไว้แล้วหรือยัง (แสดงเฉพาะชื่อ ไม่แสดงค่า)
+ตอนท้าย `scripts/github-setup.sh` แสดงว่าสามตัวแรกตั้งไว้แล้วหรือยัง (แสดงเฉพาะชื่อ ไม่แสดงค่า) secret ของ staging และของการออกรุ่น Mac อยู่ใน environment ของตัวเอง ชื่อทั้งหมดอยู่ใน[เอกสารการตั้งค่า](configuration.md#github-actions)
 
 **Cloudflare token**
 
@@ -106,7 +109,18 @@ rm art_deploy_key art_deploy_key.pub
 1. สร้าง Slack Incoming Webhook ใหม่สำหรับช่อง **#tangwong-ci-cd** โดยเฉพาะ ใน repository บน GitHub เปิด **Settings → Secrets and variables → Actions → New repository secret** เก็บ URL ในชื่อ `TANGWONG_CI_SLACK_WEBHOOK` ห้ามใช้ token หรือ webhook ของสแตนด์อัปร่วมกัน ห้ามใส่ URL ในโค้ด คำสั่ง log หรือแชท หากรั่วไหลให้เพิกถอนแล้วเปลี่ยนค่า secret
 2. เมื่อ workflow อยู่บน `main` แล้ว เปิด **Actions → Slack CI alerts → Run workflow** เลือก `main` แล้วสั่งรัน ตรวจใน **#tangwong-ci-cd** ว่าได้รับข้อความที่ระบุว่าเป็นการทดสอบ คำสั่งนี้ส่งข้อความอย่างเดียว ส่วน **CI → Run workflow** บน `main` อาจ deploy ขึ้น production
 
-ระบบแจ้งผล deploy บน `main` รวมถึงเมื่อเกิดข้อผิดพลาด ย้อนรุ่น หรือข้ามการ deploy แจ้งเมื่อ CI ของ PR จาก repository เดียวกันหรือคิว merge ล้มเหลว เมื่อ Apple บน `main` ล้มเหลว และเมื่อการตรวจ production ล้มเหลวหรือกลับมาผ่าน ระบบงดแจ้งซ้ำเมื่องานตามเวลาล้มเหลวต่อเนื่อง รวมถึงงดแจ้ง PR ที่ผ่านและรอบตรวจ PR ที่ถูกยกเลิก
+ระบบแจ้งทุกครั้งที่ CI บน `main` จบ ไม่ว่าจะ deploy สำเร็จ ข้าม ล้มเหลว ย้อนรุ่น หรือถูกยกเลิก แจ้งเมื่อ CI ของ PR จาก repository เดียวกันหรือคิว merge ล้มเหลว เมื่อ Apple บน `main` ล้มเหลว และแจ้งผล[การตรวจ production](#การตรวจ-production-ทุกชั่วโมง) เมื่อล้มเหลว กลับมาผ่าน หรือเมื่อการตรวจ dependency ไม่ผ่าน ระบบงดแจ้งซ้ำเมื่องานตามเวลาล้มเหลวต่อเนื่อง รวมถึงงดแจ้ง PR ที่ผ่านและรอบตรวจ PR ที่ถูกยกเลิก ข้อความมีส่วนต้นของ SHA ของ commit ชื่อ job ที่ไม่ผ่าน และลิงก์ไปยังงาน ไม่มี log ชื่อ branch หรือเนื้อหาของ PR
+
+ข้อความเกี่ยวกับ `main` มีดังนี้
+
+| ข้อความ                                                    | ความหมาย                                                                                        | สิ่งที่ต้องทำ                                                                     |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Deploy ขึ้น Production สำเร็จและผ่าน smoke test               | รุ่นใหม่ให้บริการแล้วและผ่าน smoke test                                                                | ไม่ต้องทำอะไร                                                                  |
+| CI ผ่าน แต่ข้ามการ deploy หรือยังยืนยันผล Production ไม่ได้        | CI ผ่าน แต่ไม่มีหลักฐานว่า deploy แล้ว เช่น ไม่มี token ของ Cloudflare                                    | เปิด job `deploy` ของงานนั้น                                                    |
+| ยกเลิกงาน Production บน main โปรดตรวจรุ่นที่ใช้งานอยู่            | งานบน `main` ถูกยกเลิก อาจเป็นเพราะ merge ครั้งใหม่กว่าเข้ามาแทนงานที่รออยู่ (ดู [Deploy](#deploy))          | หางานที่ใหม่กว่าบน `main` งานนั้นมี commit นี้รวมอยู่แล้ว หากไม่มี ให้รัน CI บน `main` อีกครั้ง |
+| CI บน main ไม่ผ่าน ยังไม่ได้ยืนยันการ deploy ขึ้น Production       | การตรวจหรือการทดสอบไม่ผ่าน job `deploy` จึงไม่ทำงาน                                                  | ดู[เมื่อ e2e หรือ smoke test ไม่ผ่าน](#เมื่อ-e2e-หรือ-smoke-test-ไม่ผ่าน)               |
+| ขั้นตอน Production ไม่ผ่าน โปรดตรวจรุ่นที่ใช้งานอยู่                 | job `deploy` ล้มเหลวและไม่ได้ย้อนรุ่น                                                                 | ดูว่าขั้นใดไม่ผ่านและเปิด `/api/health`                                             |
+| Deploy ขึ้น Production ไม่ผ่าน ระบบย้อนรุ่น Worker และตรวจสอบแล้ว | รุ่นก่อนหน้ากลับมาให้บริการและผ่าน smoke test หากข้อความลงท้ายว่า "แต่ยืนยันผลไม่ได้" แปลว่าการตรวจครั้งสุดท้ายไม่ผ่าน | ตรวจรุ่นที่ให้บริการอยู่ แล้ว revert หรือแก้ commit ก่อน merge ครั้งถัดไป                   |
 
 หากไม่ได้รับข้อความ ให้ตรวจว่างานต้นทางเข้าเกณฑ์ข้างต้น แล้วเปิด **Actions → Slack CI alerts** หากไม่มี webhook จะมีคำเตือน ตรวจชื่อ repository secret และดูว่า webhook ยังใช้งานได้และผูกกับช่องที่ถูกต้อง จากนั้นส่งข้อความทดสอบอีกครั้ง
 
@@ -148,7 +162,7 @@ preview ไม่ต้องตั้ง TURN การเข้าสู่ร
 
 มาตรการที่ป้องกันไม่ให้ภาพหลุดออกสู่สาธารณะ
 
-- `.gitignore` กันไฟล์ภาพทุกนามสกุล และขั้น "No images are committed" ของ `check` ไม่ผ่านหากพบภาพที่ git ติดตามซึ่งไม่อยู่ใน `.github/allowed-images.txt`
+- `.gitignore` กันไฟล์ภาพทุกนามสกุล และขั้น "No images are committed" ของ `check` และของ shard เบราว์เซอร์ทุกชุดไม่ผ่านหากพบภาพที่ git ติดตามซึ่งไม่อยู่ใน `.github/allowed-images.txt`
 - ขั้น "Remove the art from the traces" ใน e2e ลบภาพออกจาก Playwright trace ก่อนอัปโหลด artifact (`scripts/strip-traces.mjs`) หากไม่สำเร็จจะไม่อัปโหลด
 - ภาพของหน้า pilot (`public/_pilot`) ถูกลบออกจาก build (`apps/web/vite.config.ts`) และอยู่ใน `apps/web/public/.assetsignore` ส่วน `scripts/pwa.test.mjs` และ smoke test ตรวจซ้ำ
 
@@ -181,6 +195,14 @@ preview ไม่ต้องตั้ง TURN การเข้าสู่ร
 
 **วิธีให้ความเห็น**: เขียนให้ชัดเจนและสุภาพ พร้อมเหตุผล · ขึ้นต้นด้วย `nit:` หากไม่บังคับแก้ · หากการเปลี่ยนแปลงใหญ่เกินไป ให้เสนอแบ่ง PR · เมื่อรีวิวเสร็จ ให้เลือก "Approve" หรือ "Request changes" ให้ชัดเจน
 
+### งบขนาดไฟล์
+
+[เทสต์ PWA](../apps/web/scripts/pwa.test.mjs) วัด JS และ CSS ของแต่ละส่วนของเว็บหลัง gzip และไม่ผ่านเมื่อส่วนใดเกินขีดจำกัด เทสต์นี้รันใน `check` และรันอีกครั้งทุกครั้งที่ build รุ่นจริง ส่วนที่ใหญ่เกินไปจึงหยุดทั้ง preview และ deploy ขีดจำกัดทั้งหมดอยู่ใน [`testing.md`](testing.md#งบขนาดไฟล์)
+
+- **วัดด้วย Node 22** ซึ่งเป็นรุ่นที่ CI ใช้ ([`.github/actions/setup`](../.github/actions/setup/action.yml)) เทสต์บีบอัดด้วย zlib ที่มากับ Node รุ่นอื่นจึงอาจได้ขนาดต่างไปจากไฟล์ชุดเดียวกัน
+- เริ่มจากดูว่า PR เพิ่มอะไรในส่วนที่โตขึ้น โค้ดที่ใช้หลังผู้ใช้เปิดบางอย่างเท่านั้นควรอยู่ในไฟล์ที่โหลดตอนนั้น
+- หากต้องเพิ่มขีดจำกัด ให้แก้ใน PR เดียวกัน พร้อมเขียนเหตุผลและวันที่ไว้ข้างตัวเลข ตามแบบที่เทสต์บันทึกการแก้ครั้งก่อน ๆ
+
 ### PR จาก fork
 
 CI ของ PR จาก fork ไม่ได้รับ secret job `check` และ `e2e` จึง build และ test ด้วยภาพตัวแทน ([`docs/art.md`](art.md#ผู้ที่ไม่มีสิทธิ์เข้าถึงภาพ)) และไม่มี preview ผลจึงบอกว่าโค้ดทำงานถูก แต่ไม่ได้บอกว่าหน้าตาถูก
@@ -208,7 +230,8 @@ gh pr create --fill --head <ประเภท>/<เรื่อง>       # ร
 
 - กด **Merge when ready** (หรือ `gh pr merge <หมายเลข> --squash`) PR จะเข้าคิว GitHub วาง PR บน `main` ล่าสุด (รวม PR ที่อยู่ก่อนหน้าในคิว) แล้วรัน `check`, `kernels` และ `e2e` อีกครั้ง เมื่อผ่านจึง merge กดได้ตั้งแต่ CI ของ PR ยังไม่จบ PR จะเข้าคิวเองเมื่อพร้อม
 - ชื่อ PR จะกลายเป็นชื่อ commit (squash) ให้แก้ชื่อเป็นภาษาอังกฤษรูปประโยคคำสั่ง **ก่อน** เข้าคิว
-- คิว merge ทีละ PR จึง deploy ทีละ PR · หาก check ในคิวไม่ผ่าน PR จะถูกนำออกจากคิวพร้อมเหตุผลใน timeline ของ PR เมื่อแก้แล้วให้นำเข้าคิวใหม่ · ดูคิวได้ที่ https://github.com/biggo-analytics/tangwong/queue/main
+- คิว merge ทีละ PR และทุก merge เริ่มงานใหม่บน `main` PR ที่เข้ามาระหว่างที่งานก่อนหน้ายังไม่จบอาจขึ้น production พร้อมกัน (ดู [Deploy](#deploy))
+- หาก check ในคิวไม่ผ่าน PR จะถูกนำออกจากคิวพร้อมเหตุผลใน timeline ของ PR เมื่อแก้แล้วให้นำเข้าคิวใหม่ · ดูคิวได้ที่ https://github.com/biggo-analytics/tangwong/queue/main
 - merge แล้วจะ deploy ต่อทันที เวลาตั้งแต่ merge จนขึ้น production ขึ้นกับความยาวของคิวและเวลาที่ e2e ใช้ จึงควร merge ในช่วงที่อยู่ติดตามผลได้จนกว่า job `deploy` จะผ่าน
 
 ### การ merge PR โดยข้ามกฎ
@@ -238,12 +261,21 @@ node scripts/merge-own-pr.mjs "${PR:?}" "${TESTED_SHA:?}" --merge
 push เข้า main ─► check + kernels + 16 shard ─► e2e ─► staging ถ้าเปิดไว้ ─► production ─► smoke และตรวจข่าวอัปเดต
 ```
 
-- `pnpm run build:release` สร้าง Wasm และหน้าเว็บใหม่ CI เตรียมข่าวอัปเดตและรับรองที่มาของไฟล์ใน `apps/web/dist` แล้ว deploy และตรวจ[บริการถอดเสียงส่วนตัว](adr/0030-meeting-speech.md) ก่อนรัน `wrangler deploy --tag <commit> --message <ชื่อ commit>` สำหรับแอป
+job `deploy` ทำงานตามลำดับนี้
+
+1. ค้นหาตัวติดตั้งที่หน้าแรกจะแสดง ปุ่ม Mac แสดงเมื่อ GitHub release ที่เป็น **Latest** คือ `mac-v<รุ่น>` และมีไฟล์ครบทั้งสาม ส่วน Android และ Windows ใช้ [`scripts/app-releases.sh`](../scripts/app-releases.sh) เลือก release `android-v<รุ่น>` และ `windows-v<รุ่น>` ล่าสุดที่ไฟล์ครบ หากไฟล์ checksum ที่เผยแพร่ไม่ตรงกับค่าที่ GitHub คำนวณ job จะหยุด แอปที่ไม่มี release ครบจะไม่มีปุ่ม (ดู[การออกรุ่นของแอป](#การออกรุ่นของแอป))
+2. `pnpm run build:release` สร้าง Wasm และหน้าเว็บใหม่ แล้วตรวจ[งบขนาดไฟล์](#งบขนาดไฟล์)
+3. CI ใส่วันที่ตามเวลาไทยให้รายการใหม่ใน[ข่าวอัปเดต](updates.md) และคงวันที่ที่ production แสดงอยู่แล้ว จากนั้นรับรองที่มาของไฟล์ใน `apps/web/dist`
+4. deploy [Worker ถอดเสียงส่วนตัว](configuration.md#worker-ถอดเสียงส่วนตัว)ด้วย tag ของ commit เดียวกัน แล้วส่งเสียงสังเคราะห์ไปทดสอบ โดยลองได้ถึง 10 ครั้งระหว่างที่รุ่นใหม่กระจาย ขั้นนี้ทดสอบเฉพาะ Paxa ไม่ได้ทดสอบ GPU ที่เลือกเปิดได้ หากไม่ผ่านจะไม่ deploy แอป
+5. รัน `wrangler deploy --tag <commit> --message <ชื่อ commit>` สำหรับแอป แล้วตามด้วย smoke test
+6. เมื่อ smoke ผ่าน CI เทียบ `/updates.json` บน production กับรุ่นนี้ โดยตรวจได้ถึงหกครั้งในเวลาประมาณหนึ่งนาที เพราะรุ่นใหม่ต้องใช้เวลากระจาย หากยังไม่ตรง job จะเป็นสีแดงแต่รุ่นใหม่ยังให้บริการอยู่
+
+สิ่งที่ควรทราบ
+
 - `scripts/smoke.mjs` รอจน `/api/health` รายงาน tag ของ commit และ ID รุ่นตรงกับที่ Wrangler ส่งกลับ แล้วตรวจหน้าเว็บ assets ชุดเดียวกับที่ build, security header และ API ที่อ่านอย่างเดียว smoke test ไม่สร้างข้อมูลใน production โดยตรวจ Worker ที่ `https://tangwong.biggo-analytics-tech.workers.dev` เพราะ Bot Fight Mode ของโซนตอบเครื่องของ GitHub ด้วย challenge (HTTP 403) ส่วน `tangwong.biggo-analytics.dev` ต้องตอบได้ (`--edge`) จึงห้ามปิด `workers_dev` ใน `wrangler.jsonc`
-- เมื่อ smoke ผ่าน CI จะเทียบ[ข่าวอัปเดตที่เผยแพร่](updates.md) กับรุ่นนี้
-- deploy production ทำทีละครั้ง (concurrency group `deploy-production`) และ run บน `main` ไม่ถูกยกเลิกกลางทาง
+- **งานบน `main` ทำทีละงาน** งานที่กำลังทำอยู่ไม่ถูกยกเลิก การ deploy จึงไม่หยุดกลางทาง GitHub เก็บงานที่รอไว้เพียงงานเดียว เมื่อมี PR อื่น merge เข้ามา งานใหม่จะแทนงานที่รออยู่ และงานเดิมแสดงว่าถูกยกเลิก ไม่มีสิ่งใดหายไป เพราะงานล่าสุดมี commit ก่อนหน้าครบและ deploy พร้อมกัน นอกจากนี้ job `deploy` มีตัวล็อกของตัวเองด้วย (`deploy-production`)
 - ดูประวัติ: Actions → CI หรือหน้า Environments → production · ดูเวอร์ชันที่ทำงานอยู่: `https://tangwong.biggo-analytics.dev/api/health`
-- **deploy `main` ซ้ำ**: Actions → CI → Run workflow (เลือก `main`)
+- **deploy `main` ซ้ำ**: Actions → CI → Run workflow (เลือก `main`) อย่ารันงานเก่าของ `main` ซ้ำเมื่อมีงานที่ใหม่กว่า เพราะงานนั้น build จาก commit ของตัวเอง และไม่มีสิ่งใดกันไม่ให้แทนที่รุ่นที่ใหม่กว่า
 - ใช้คำสั่ง smoke ด้านล่างเพื่อตรวจรุ่นที่ให้บริการอยู่
 - **หยุด deploy อัตโนมัติชั่วคราว**: Settings → Environments → production → เพิ่ม Required reviewers ทุก deploy จะรอให้มีผู้อนุมัติ (นำออกเมื่อเลิกใช้)
 - กรณีฉุกเฉิน `pnpm run deploy` ต้องมี rustup และภาพจริง คำสั่งนี้ไม่มี tag ของ commit และไม่ได้ส่งหรือตรวจบริการถอดเสียง จึงไม่เปิดการถอดเสียงอัตโนมัติ ควรใช้ CI บน `main` ซ้ำเมื่อทำได้ ดู[คู่มือ deploy](DEPLOY.md)
@@ -252,12 +284,14 @@ push เข้า main ─► check + kernels + 16 shard ─► e2e ─► stagi
 
 ตรวจผลการคืนรุ่นใน CI ก่อนเสมอ การย้อนรุ่นอัตโนมัติจำกัดเฉพาะกรณีเว็บที่ผ่าน[เงื่อนไขตรวจสอบ](delivery.md) กรณีอื่น maintainer ตัดสินใจตามตารางนี้
 
-| เกิดที่                   | สถานะของ production            | สิ่งที่ต้องทำ                                                                                                                                 |
-| ---------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `e2e` ของ PR หรือในคิว   | ไม่เปลี่ยน                        | อ่าน log ของ shard ที่ไม่ผ่านและ trace (ด้านล่าง) แก้ใน PR หรือ run ซ้ำหากเป็นปัญหาของ runner                                                        |
-| `e2e` บน `main`        | ไม่เปลี่ยน (job `deploy` ไม่ทำงาน) | ตรวจว่า `main` เสียจริงหรือไม่ หากเสีย ให้ revert PR หรือแก้ไปข้างหน้าด้วย PR ใหม่ หากเป็นปัญหาของ runner ให้ run ซ้ำ                                     |
-| smoke test หลัง deploy  | **ตรวจรุ่นที่ให้บริการอยู่ก่อน**        | ดูว่า check ใดไม่ผ่านใน log และเปิด `/api/health` หากยืนยันปัญหาได้ ให้ตรวจเงื่อนไขย้อนรุ่นด้านล่าง หากเป็นเพียงการรอเวอร์ชันใหม่กระจายไม่ทัน ให้รัน smoke test ซ้ำ |
-| smoke test ของ preview | ไม่กระทบ production             | หาก `/api/health` รายงาน `server_misconfigured` ให้ตั้ง `SESSION_SECRET` ของ preview (หัวข้อ "ตั้งค่าครั้งแรก") แล้วปิดและเปิด PR ใหม่ check นี้ไม่บังคับ   |
+| เกิดที่                                     | สถานะของ production                            | สิ่งที่ต้องทำ                                                                                                                                                   |
+| ---------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `e2e` ของ PR หรือในคิว                     | ไม่เปลี่ยน                                        | อ่าน log ของ shard ที่ไม่ผ่านและ trace (ด้านล่าง) แก้ใน PR หรือ run ซ้ำหากเป็นปัญหาของ runner                                                                          |
+| `e2e` บน `main`                          | ไม่เปลี่ยน (job `deploy` ไม่ทำงาน)                 | ตรวจว่า `main` เสียจริงหรือไม่ หากเสีย ให้ revert PR หรือแก้ไปข้างหน้าด้วย PR ใหม่ หากเป็นเทสต์ที่ผลไม่คงที่ (flaky) หรือปัญหาของ runner ดู "เมื่อเทสต์ที่ผลไม่คงที่หยุดการ deploy" ด้านล่าง |
+| `deploy` ก่อนขั้น "Deploy to Cloudflare"    | แอปไม่เปลี่ยน · Worker ถอดเสียงส่วนตัวอาจเป็นรุ่นใหม่แล้ว | อ่านขั้นที่ไม่ผ่าน และดู "เมื่อ job deploy หยุดก่อนถึงแอป" ด้านล่าง                                                                                                       |
+| smoke test หลัง deploy                    | **ตรวจรุ่นที่ให้บริการอยู่ก่อน**                        | ดูว่า check ใดไม่ผ่านใน log และเปิด `/api/health` หากยืนยันปัญหาได้ ให้ตรวจเงื่อนไขย้อนรุ่นด้านล่าง หากเป็นเพียงการรอเวอร์ชันใหม่กระจายไม่ทัน ให้รัน smoke test ซ้ำ                   |
+| ขั้น "Verify the published update history" | รุ่นใหม่ให้บริการแล้ว                                | เปิด `/updates.json` บน production หากเห็นรายการใหม่แล้ว แปลว่ารุ่นเพียงกระจายช้า ไม่ต้องแก้อะไร หากยังไม่เห็น ให้รัน CI บน `main` อีกครั้ง                                    |
+| smoke test ของ preview                   | ไม่กระทบ production                             | หาก `/api/health` รายงาน `server_misconfigured` ให้ตั้ง `SESSION_SECRET` ของ preview (หัวข้อ "ตั้งค่าครั้งแรก") แล้วปิดและเปิด PR ใหม่ check นี้ไม่บังคับ                     |
 
 **ตรวจ e2e ที่ไม่ผ่าน**
 
@@ -267,6 +301,20 @@ push เข้า main ─► check + kernels + 16 shard ─► e2e ─► stagi
 
 - หาก shard ค้างจนหมดเวลา (45 นาที) โดยไม่มี test ใดไม่ผ่าน เช่น ค้างระหว่างติดตั้ง WebKit ให้ run ซ้ำเฉพาะ job ที่ไม่ผ่าน: ปุ่ม "Re-run failed jobs" หรือ `gh run rerun <run-id> --failed`
 - test ที่ผ่านเฉพาะในรอบลองซ้ำ (flaky) ให้เปิด issue เพื่อแก้ ไม่ควรพึ่งการลองซ้ำ
+
+**เมื่อเทสต์ที่ผลไม่คงที่หยุดการ deploy**
+
+CI ลองเทสต์เบราว์เซอร์ที่ไม่ผ่านซ้ำหนึ่งครั้ง หากไม่ผ่านทั้งสองครั้งบน `main` ทั้งที่โค้ดไม่ผิด production จะอยู่ที่รุ่นก่อนหน้า
+
+1. เปิด Actions → CI แล้วกรองเฉพาะ branch `main` หากมีงานที่ใหม่กว่ากำลังทำหรือรออยู่ ให้ปล่อยงานที่ไม่ผ่านไว้ งานที่ใหม่กว่ามี commit ชุดเดียวกันและจะ deploy ให้
+2. หากงานที่ไม่ผ่านเป็นงานล่าสุด ให้รันซ้ำเฉพาะ job ที่ไม่ผ่านด้วยปุ่มเดิมหรือ `gh run rerun <run-id> --failed` job ที่ผ่านแล้วจะไม่รันซ้ำ และ `deploy` เริ่มเมื่อ `e2e` ผ่าน
+3. แก้เทสต์ใน PR แยก หรือเปิด issue ที่บอกชื่อเทสต์ เบราว์เซอร์ และลิงก์ไปยังงานนั้น เพราะการ deploy ครั้งถัดไปอาจหยุดที่จุดเดิม
+
+**เมื่อ job `deploy` หยุดก่อนถึงแอป**
+
+- **ขั้นค้นหาตัวติดตั้ง**: ไฟล์ checksum ที่เผยแพร่ไม่ตรงกับตัวติดตั้ง preview จะหยุดที่ขั้นเดียวกัน ไฟล์ของ release ที่เผยแพร่แล้วแก้ไม่ได้ ให้เผยแพร่แอปรุ่นใหม่
+- **ขั้นใส่วันที่ของข่าวอัปเดต**: อ่าน `/build.json` และ `/updates.json` บน production ไม่ได้ หรือสองไฟล์มาจากคนละ build ให้เปิดดูทั้งสองไฟล์ แล้วรัน job ที่ไม่ผ่านซ้ำ
+- **ขั้นบริการถอดเสียง**: บรรทัดท้ายของ log บอกส่วนที่ไม่ตอบ (`binding` หรือ `Paxa`) หากเป็นเพียง container เริ่มช้า ให้รัน job ที่ไม่ผ่านซ้ำ มิฉะนั้นให้แก้ `apps/speech` ใน PR
 
 **ตรวจ smoke test ของ production เอง**
 
@@ -283,17 +331,45 @@ pnpm smoke https://tangwong.biggo-analytics-tech.workers.dev \
 2. หากแก้ Worker หรือ Wasm ให้ใช้[คำสั่งย้อนรุ่นใน ADR 0034](adr/0034-rust-wasm.md#ย้อนรุ่น-worker-ด้วยตนเอง) ระบุ **ID ของ Worker รุ่นก่อนหน้าที่ทำงานปกติ** แล้วตรวจทั้ง ID และ tag ด้วย smoke รุ่นนั้นมี Wasm ของตนเอง ข้อมูลปัจจุบันใน Durable Objects และบริการถอดเสียงแยกยังคงเดิม
 3. ใช้บัญชีทดสอบตรวจการกลับเข้าบ้าน เสียงประชุม และการเดินของบอต แล้ว revert หรือแก้ผ่าน PR ก่อนเผยแพร่อีกครั้ง
 
+## การตรวจ production ทุกชั่วโมง
+
+[Production monitoring](../.github/workflows/monitor.yml) ทำงานทุกชั่วโมงที่นาที 17 หากต้องการตรวจทันที ให้ใช้ Actions → Production monitoring → Run workflow บน `main` งานนี้อ่านอย่างเดียว ไม่ใช้ secret และไม่ deploy
+
+| สิ่งที่ตรวจ                                 | เมื่อใด                            | ความหมายเมื่อไม่ผ่าน                                                                                                                   |
+| --------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| smoke test โดยตรวจซ้ำหลัง 30 วินาทีหากไม่ผ่าน | ทุกชั่วโมง                          | เว็บไม่ตอบตามที่ควรสองครั้ง ให้ดู `/api/health` และหน้า Cloudflare แล้วทำตาม "เมื่อ e2e หรือ smoke test ไม่ผ่าน"                                  |
+| พื้นที่เก็บไฟล์ จาก `/api/health/files`       | ทุกชั่วโมง                          | ไฟล์ของบ้านทุกหลังรวมกันเกิน 2.8 GB (ระดับ 1) หรือ 3.6 GB (ระดับ 2) เมื่อถึง 4 GB จะอัปโหลดไม่ได้ทั้งเว็บ ([ADR 0041](adr/0041-task-attachments.md)) |
+| `pnpm audit --prod --audit-level=high`  | ทุกวันเวลา 03:17 UTC และเมื่อสั่งรันเอง | package ที่ขึ้น production มีช่องโหว่ที่รู้จักระดับ high ขึ้นไป หรือ registry ไม่ตอบ                                                                |
+
+- เมื่อไม่ผ่านจะมีข้อความไป [Slack](#slack-ci-alerts) หนึ่งครั้ง และอีกครั้งเมื่อกลับมาผ่าน ความล้มเหลวของชั่วโมงระหว่างนั้นไม่แจ้งซ้ำ
+- การตรวจพื้นที่อยู่ใน job เดียวกับ smoke test **ระหว่างที่คำเตือนเรื่องพื้นที่ยังอยู่ job จะเป็นสีแดงทุกชั่วโมง เหตุขัดข้องจริงจึงไม่มีข้อความใหม่ใน Slack** ให้เพิ่มพื้นที่ว่างโดยเร็ว และติดตามเว็บด้วยวิธีอื่นไปก่อน
+- GitHub ส่งการแจ้งเตือนของตัวเองเมื่องานตามเวลาไม่ผ่าน ให้ผู้ที่แก้ตารางเวลาล่าสุด หากบัญชีนั้นเปิดการแจ้งเตือนของ Actions ไว้
+
 ## Release
 
 ประวัติ deploy อยู่ใน Environments แล้ว release มีไว้สรุปการเปลี่ยนแปลงให้ผู้อ่านภายนอกเป็นรอบ ๆ เช่น หลังเพิ่มเกมใหม่หรือฟีเจอร์ใหญ่ ไม่จำเป็นต้องทำทุก deploy
 
 ```bash
-gh release create v2026.12.10 --target main --generate-notes      # tag ตามวันที่ · หากมีหลาย release ในวันเดียวกันใช้ v2026.12.10.2
+gh release create v2026.12.10 --target main --generate-notes --latest=false      # tag ตามวันที่ · หากมีหลาย release ในวันเดียวกันใช้ v2026.12.10.2
 ```
+
+**ต้องมี `--latest=false`** release ที่เป็น Latest ต้องเป็นแอป Mac รุ่นล่าสุดเสมอ เพราะแอป Mac ที่ติดตั้งแล้วค้นหาอัปเดตจากที่นั่น ปุ่มดาวน์โหลดสำหรับ Mac อ่านจากที่นั่น และการออกรุ่น Mac ครั้งถัดไปจะหยุดหาก Latest เป็นอย่างอื่น
 
 - release notes แบ่งหมวดตาม label ของ PR ([`.github/release.yml`](../.github/release.yml)): เกมใหม่ (`new game`), ฟีเจอร์ (`enhancement`), แก้ปัญหา (`bug`), เอกสาร (`documentation`), Dependencies (`dependencies`) และอื่น ๆ PR หนึ่งรายการอยู่ในหมวดแรกที่ตรงกับ label ของมัน PR ที่ไม่มี label อยู่ในหมวด "อื่น ๆ"
 - หากชื่อ branch ไม่ตรงรูปแบบ หรือ PR มาจาก fork (workflow `label` ติด label ให้ PR จาก fork ไม่ได้ เพราะได้ token อ่านอย่างเดียว) ให้ติด label เองก่อน merge และติด `new game` เองสำหรับเกมใหม่
 - release เป็น immutable: เมื่อเผยแพร่แล้วแก้ tag หรือไฟล์แนบไม่ได้ (แก้ข้อความได้) หากยังไม่แน่ใจให้ใช้ `--draft` ก่อน
+
+### การออกรุ่นของแอป
+
+แอปแต่ละตัวมีเลขรุ่นและ release ของตัวเอง ขั้นตอนอยู่ในคู่มือของแอปนั้น
+
+| แอป                                  | วิธีออกรุ่น                                                                                                                                                                                                | tag และไฟล์                                                                             |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| [Mac](../apps/apple/README.md)       | Actions → **Release Mac app** บน `main` รันครั้งแรกโดยปิด `publish` เพื่อทดสอบไฟล์ แล้วรันอีกครั้งโดยเปิด งานนี้ลงนามด้วย secret ของ environment `mac-distribution` หลังเผยแพร่จะสั่ง CI บน `main` ซึ่ง deploy ขึ้น production | `mac-v<รุ่น>` เป็น Latest: `TangWong.dmg`, `TangWong.dmg.sha256`, `mac-appcast.xml`       |
+| [Android](../apps/android/README.md) | ทำเองบนเครื่องของผู้ที่ถือกุญแจลงนาม                                                                                                                                                                           | `android-v<รุ่น>` ใช้ `--latest=false`: `TangWong.apk`, `TangWong.apk.sha256`             |
+| [Windows](../apps/windows/README.md) | ทำเอง โดยใช้สองไฟล์ที่ workflow ของ Windows สร้างบน `main`                                                                                                                                                  | `windows-v<รุ่น>` ใช้ `--latest=false`: `TangWong-Setup.exe`, `TangWong-Setup.exe.sha256` |
+
+หน้าแรกแสดงรุ่นใหม่ของ Android หรือ Windows หลัง deploy `main` ครั้งถัดไป ส่วน iPhone ยังไม่มีไฟล์ให้ดาวน์โหลด
 
 ## ตรวจว่าไฟล์บน production มาจาก CI
 
@@ -310,6 +386,7 @@ gh attestation verify <ไฟล์>.js --repo biggo-analytics/tangwong    # แ
 
 - workflow `Preview` สร้าง Cloudflare Worker Preview ชื่อ `pr-<หมายเลข>` ทุกครั้งที่ push เข้า PR จาก branch ใน repository นี้ แล้วรัน smoke test และแสดงลิงก์ในความเห็นของ PR
 - preview แต่ละรายการมี Durable Objects ของตนเอง เริ่มต้นว่าง และไม่แตะข้อมูล production เมื่อปิด PR จะลบทั้ง preview และข้อมูล
+- preview ไม่มี Worker ถอดเสียงส่วนตัว จึงไม่ถอดเสียงประชุมอัตโนมัติ
 - ไม่มี preview สำหรับ PR จาก fork และ PR ของ Dependabot เพราะไม่ได้รับ secret
 - Cloudflare จำกัดจำนวน preview ต่อ Worker (ดูเอกสารของ Cloudflare Worker Previews) หากต้องการลบ preview เอง: `cd apps/worker && npx wrangler preview delete --name pr-<หมายเลข> --skip-confirmation`
 
@@ -320,6 +397,7 @@ gh attestation verify <ไฟล์>.js --repo biggo-analytics/tangwong    # แ
 - งานเล็กที่อธิบายครบ → `good first issue` · งานที่ต้องการผู้ช่วย → `help wanted` (issue ที่มีสอง label นี้ทำให้ repository ปรากฏในหน้า contribute ของ GitHub)
 - คำถามหรือไอเดียที่ยังไม่ชัดเจนที่เปิดเป็น issue → "Convert to discussion" · ไอเดียใน Discussions ที่ตกลงกันแล้ว → "Create issue from discussion"
 - คำถามในหมวด Q&A ของ Discussions: กด "Mark as answer" ที่คำตอบ เพื่อให้ผู้อื่นค้นหาได้
+- เรื่องที่ผู้ใช้แจ้งจากในแอปไม่ได้กลายเป็น issue ผู้ดูแลระบบอ่านและปิดเรื่องที่ `/admin` ([`operations.md`](operations.md))
 - รายงานช่องโหว่มาทาง Security → Advisories (ส่วนตัว) หรืออีเมล `info@biggo-analytics.com` ตอบรับภายในไม่กี่วัน แก้ไขใน private fork ของ advisory แล้วจึงเปิดเผยหลัง deploy การแก้ไข
   - ก่อนเผยแพร่ advisory ให้ใส่ชื่อผู้รายงานใน Credits (หากผู้รายงานต้องการ) และกด **Request CVE** หากช่องโหว่กระทบผู้ใช้จริง (GitHub เป็น CNA และออกหมายเลข CVE ให้โดยไม่มีค่าใช้จ่าย)
 - รายงานเรื่องจรรยาบรรณให้ดำเนินการตาม [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md)
@@ -328,17 +406,18 @@ gh attestation verify <ไฟล์>.js --repo biggo-analytics/tangwong    # แ
 
 ค่าอยู่ใน [`.github/dependabot.yml`](../.github/dependabot.yml) ตรวจทุกเดือน (เขตเวลา Asia/Bangkok) และรวม PR เป็นกลุ่ม
 
-| กลุ่ม              | ครอบคลุม                                                                |
-| ---------------- | ---------------------------------------------------------------------- |
-| `github-actions` | GitHub Actions ทั้งหมดใน PR เดียว                                         |
-| `vitest`         | `vitest` และ `@vitest/*` ทุกการอัปเดต รวม major (ต้องเป็นเวอร์ชันเดียวกันเสมอ) |
-| `tooling`        | dev dependency รุ่น minor และ patch                                      |
-| `runtime`        | production dependency รุ่น minor และ patch                               |
+| กลุ่ม                | ครอบคลุม                                                                |
+| ------------------ | ---------------------------------------------------------------------- |
+| `github-actions`   | GitHub Actions ทั้งหมดใน PR เดียว                                         |
+| `vitest`           | `vitest` และ `@vitest/*` ทุกการอัปเดต รวม major (ต้องเป็นเวอร์ชันเดียวกันเสมอ) |
+| `tooling`          | dev dependency รุ่น minor และ patch                                      |
+| `runtime`          | production dependency รุ่น minor และ patch                               |
+| ไม่รวมกลุ่ม (`cargo`) | crate ของ Rust สำหรับ Wasm ใน `apps/worker/rust` ตัวละหนึ่ง PR             |
 
-- major version อื่นมาเป็น PR เดี่ยว และอาจต้องแก้โค้ดตาม · PR ของ npm เปิดค้างได้ไม่เกิน 5 รายการ
+- major version อื่นมาเป็น PR เดี่ยว และอาจต้องแก้โค้ดตาม · PR ของ npm เปิดค้างได้ไม่เกิน 5 รายการ และของ cargo ไม่เกิน 3 รายการ
 - security update มาเป็น PR แยกทันทีที่มี advisory
 - Dependabot ติด label ให้ PR ของตนเอง (`dependencies` และ label ของ ecosystem) workflow `label` จึงข้าม PR เหล่านี้
-- CI รันครบเหมือน PR อื่น (ต้องมี Dependabot secret `ART_DEPLOY_KEY`) แต่ไม่มี preview · merge แล้วจะ deploy ทันที จึงควรอ่าน changelog ของ dependency ที่ขึ้น production ก่อน ได้แก่ `hono` และ `valibot` (Worker) และ `preact`, `@preact/signals` และ `valibot` (หน้าเว็บ)
+- CI รันครบเหมือน PR อื่น (ต้องมี Dependabot secret `ART_DEPLOY_KEY`) แต่ไม่มี preview · merge แล้วจะ deploy ทันที จึงควรอ่าน changelog ของ dependency ที่ขึ้น production ก่อน ได้แก่ `hono` และ `valibot` (Worker) และ `preact`, `@preact/signals`, `valibot`, `@paxalabs/poopeyasr` และ `@sapphi-red/web-noise-suppressor` (หน้าเว็บ)
 - `dependency-review` ไม่ผ่าน หมายถึง dependency ที่เพิ่มมีช่องโหว่ระดับ moderate ขึ้นไป หรือใช้สัญญาอนุญาต GPL หรือ AGPL ดูรายละเอียดใน summary ของ job หากต้องยกเว้นราย package ให้เพิ่ม `allow-ghsas` หรือ `allow-dependencies-licenses` ใน `ci.yml` พร้อมเหตุผล
 - `dependency-review` รันเฉพาะ event `pull_request` และเฉพาะเมื่อ repository เป็นสาธารณะ ใน merge queue และบน `main` job นี้ถูกข้าม ซึ่ง GitHub นับเป็นผ่านสำหรับ check ที่บังคับ
 - PR ของ Dependabot ที่เปิดไว้ก่อนมี check บังคับตัวใหม่: แสดงความเห็น `@dependabot rebase`

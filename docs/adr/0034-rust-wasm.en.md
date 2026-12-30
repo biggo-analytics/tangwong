@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0034-rust-wasm.md)
 
-Accepted · 2026-12-24
+- Status: Accepted · 2026-12-24 · Extended by [ADR 0039](0039-browser-wasm.en.md)
 
 ## Context
 

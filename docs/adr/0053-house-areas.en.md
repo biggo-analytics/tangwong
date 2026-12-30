@@ -1,7 +1,6 @@
 # 0053: A house has areas
 
-- Status: Proposed
-- Date: 2026-12-29, revised 2026-12-30
+- Status: Accepted · 2026-12-30 · Changed 2026-12-31
 
 [ภาษาไทย](0053-house-areas.md)
 
@@ -61,3 +60,7 @@ driving ground, with their own size and furniture, reached by walking through a 
   cars' range (1,000,000,000 and up).
 - An older page still draws a person who left for an area at their last position until it is reloaded.
 - A rollback is safe: older code does not read the new tables.
+
+## Changed 2026-12-31
+
+- Map v3, which the context mentions, was decided in [ADR 0048](0048-houses-without-base.en.md). [ADR 0047](0047-new-house-plan.en.md) is about picking a plan. The code did not change.

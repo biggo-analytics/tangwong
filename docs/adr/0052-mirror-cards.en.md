@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0052-mirror-cards.md)
 
-Status: proposed · 2026-12-30 · Extends [ADR 0050](0050-agile-boards.en.md)
+- Status: Accepted · 2026-12-30 · Extends [ADR 0050](0050-agile-boards.en.md)
 
 ## Context
 

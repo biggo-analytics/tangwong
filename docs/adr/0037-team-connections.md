@@ -2,7 +2,7 @@
 
 [English](0037-team-connections.en.md)
 
-เสนอ · 2026-12-25
+- สถานะ: ยอมรับ · 2026-12-25 · ขยายโดย [ADR 0040](0040-github-chat-rooms.md)
 
 ## บริบท
 

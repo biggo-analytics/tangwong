@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0050-agile-boards.md)
 
-Status: proposed · 2026-12-30 · Extends [ADR 0038](0038-task-boards.en.md)
+- Status: Accepted · 2026-12-30 · Extends [ADR 0038](0038-task-boards.en.md) · Extended by [ADR 0051](0051-meeting-to-boards.en.md) and [ADR 0052](0052-mirror-cards.en.md)
 
 ## Context
 

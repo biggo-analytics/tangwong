@@ -1,0 +1,377 @@
+# For house owners
+
+[ไทย](house-owner.md) · [All guides](README.en.md)
+
+This guide is for the person who makes a house and looks after it. It goes through making the house, inviting people,
+giving rights, the settings, leave requests and the services that connect to the house. It ends with handing the house
+over, deleting it and erasing your own data.
+
+The app is in Thai, so this guide gives each label as you see it, with a short explanation.
+
+## Who is who
+
+| Person                    | What they may do                                                                                                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **เจ้าของบ้าน** (owner)     | Everything. A house has one owner. Only the owner makes roles, appoints co-owners, renames the house, links the LINE group and GitHub, hands the house over and deletes it |
+| **เจ้าของร่วม** (co-owner)  | Looks after the house from day to day. See [Co-owners](#co-owners)                                                                                                         |
+| A member who holds a role | What the role allows. See [Roles](#roles)                                                                                                                                  |
+| **สมาชิก** (member)        | Talk, chat, play, use the boards, claim a private room and a desk, and invite friends                                                                                      |
+
+The task boards and the team space have their own admins for each board and each room. See
+[who sees a board](task-boards.en.md#who-sees-a-board-and-who-may-do-what) and [Team space](../team-hub.en.md).
+
+## Make a house
+
+1. On the home page press **สร้างบ้านใหม่** (create a house). If you have no house yet, the form is already on the page.
+2. Type a name in **ชื่อบ้าน**, up to 40 characters, and press **ต่อไป** (next).
+3. Choose a plan in **เลือกแบบบ้าน** (choose a house plan). **ดูผัง** shows it larger, with the names of the rooms.
+4. Press **สร้างบ้าน** (create). You go straight into the house, and you are its owner.
+
+| Plan                                              | What is in it                                                                                       |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| **ออฟฟิศกะทัดรัด** (compact office), chosen at first | A shared office with 8 desks, 8 private rooms, a meeting room, a pantry and a bathroom              |
+| **บ้านไร่** (farmhouse)                             | A living room, a kitchen, an 8-desk office, a meeting room, a private room and a bathroom           |
+| **ออฟฟิศใหญ่** (large office)                       | The rooms of the compact office, with the private rooms all around and wide corridors               |
+| **ออฟฟิศทางเดินกลาง** (office with a central lane)  | The same rooms in rows, with one lane to every room                                                 |
+| **ออฟฟิศห้องติดกัน** (office with joined rooms)       | The same rooms with doors through the shared walls                                                  |
+| **อวกาศ** (space station)                         | A control room with 6 desks, a crew lounge, a meeting room, a private room, a galley and a bathroom |
+
+The plan is only a start. You can decorate, move things, add rooms and place other ready-made plans later. See
+[Build rooms](house.en.md#build-rooms).
+
+To change the name, press the pencil (**เปลี่ยนชื่อบ้าน**) beside the name in the side panel, then **บันทึก** (save).
+Only the owner sees the pencil.
+
+## Invite people
+
+1. Press **ชวน** (invite) in the side panel, or open **อื่น ๆ → ชวนเพื่อนเข้าบ้าน** (more, invite friends).
+2. Choose in **ใช้ได้นาน** how long the link works: 1, 7 or 30 days. It starts at 7.
+3. Press **คัดลอกลิงก์** (copy the link), **ส่งทาง LINE** (send with LINE) or **แชร์** (share).
+
+A friend opens the link, types a nickname and is in the house. No account is needed. From then on the house is in the
+friend's own list **บ้านของฉัน** (my houses).
+
+- Every member may invite, not only the owner.
+- One link lets in everybody who has it, until its time is over. It cannot be cancelled earlier, so send it only to
+  people you know, and choose 1 day when that is enough.
+- When a link has ended, people who already came in stay members.
+- A visitor with an old link reads “ลิงก์ชวนใช้ไม่ได้หรือหมดอายุ ขอลิงก์ใหม่จากคนในบ้าน” (ask for a new link).
+- At most 50 people can be in one house at the same time. A house on a plan can also have a limit on its number of
+  members.
+
+## The member list
+
+Press **สมาชิก** (members) in the main menu. The window says how many members there are and how many are online.
+
+- Type in **ค้นหาชื่อหรือบทบาท** to find a name or a role. **ออนไลน์** shows only the people who are here now.
+- The phone button calls a member, also when they do not have the house open. Press the name of somebody who is offline
+  to call or to write to them.
+- Two people with the same name show their **รหัสสมาชิก** (member code), so you can tell them apart.
+- **ขอบคุณ** thanks one person a day. They do not see who it was.
+
+The coloured chips are the roles of a person. **+ บทบาท** adds one and **×** takes it off. **จัดการ** (manage, or
+**•••** on a phone) opens what you may do with that person: appoint a co-owner, hand the house over, or remove the
+person.
+
+### Remove somebody
+
+Press **จัดการ → เชิญออก** (ask to leave), then **ยืนยัน** (confirm). The same choice is in the menu that opens when you
+press the person on the map.
+
+- The person is out at once, on every device, and the account cannot come back with any link. The app has no button to
+  let a removed account in again.
+- A new account can still use a link that has not ended. Remember this when you send links that work for a long time.
+- What the person did in chat, on the boards and in files stays. Their private room and desk become vacant. Their leave
+  requests and their time records in every room are deleted, also the approved ones, so the cost totals of the team
+  space change.
+
+The owner can remove anybody. Other people need the right **เชิญคนออก**, and they cannot remove the owner, a co-owner,
+anybody else who can remove people or give roles, or anybody with a right that they do not have themselves.
+
+## Roles
+
+A role is a name, a colour and a set of rights. Only the owner makes and changes roles, in **สมาชิก → บทบาท** (members,
+roles).
+
+1. Press **+ บทบาทใหม่** (new role). A house can have 20 roles.
+2. Type a name, up to 24 characters, and choose a colour.
+3. Turn on **ให้ทุกคน @กล่าวถึงบทบาทนี้ได้** if everybody may call the whole role with @ in chat.
+4. Turn on the rights that the role gives, then press **บันทึก** (save).
+5. Go to the tab **สมาชิก** and press **+ บทบาท** beside a person.
+
+A person can hold several roles and has all their rights together. **ตารางรวม** (one table) shows every role and right
+side by side. **ลบบทบาทนี้** deletes a role and takes it off everybody who had it.
+
+A new house starts with two roles, and you can change or delete both:
+
+- **ผู้ช่วยดูแล** (helper) has nine of the rights below. It lacks **จัดการฟอร์ม**, **อนุมัติการลา**,
+  **ดูการลาทั้งหมด** and **ติดบทบาทให้คนอื่น**. At first, only the owner has those four.
+- **ช่างตกแต่ง** (decorator) has only **แต่งบ้าน**.
+
+### The thirteen rights
+
+The editor puts the rights in three groups: **ทั่วไป** (general) can be undone, **ดูแล** (look after) touches what
+others made, and **ต้องไว้ใจ** (needs trust) is about people and privacy.
+
+| Group       | Right                                              | What it allows                                                                                                |
+| ----------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| **ทั่วไป**    | **แต่งบ้าน** (decorate)                              | Place, move and delete things in the house                                                                    |
+| **ทั่วไป**    | **สร้างและปรับห้อง** (build and change rooms)         | Make, resize and delete rooms, and give rooms to people                                                       |
+| **ทั่วไป**    | **จัดวงเกม** (game tables)                          | Add and close tables, and set their rules                                                                     |
+| **ดูแล**     | **ดูแลโต๊ะทำงาน** (look after desks)                 | Give the desk of a member to somebody else, or take it back                                                   |
+| **ดูแล**     | **ดูแลแชท** (look after chat)                       | Change or delete chat rooms, delete messages and unpin messages of others                                     |
+| **ดูแล**     | **สร้างห้องแชทส่วนตัว** (private chat rooms)           | Make a chat room and choose who is in it. People who may see every private chat room see it too               |
+| **ดูแล**     | **ดูแลบอร์ด โน้ต ไฟล์** (board, notes, files)          | Delete what others posted there                                                                               |
+| **ดูแล**     | **จัดการฟอร์ม** (manage forms)                       | Set the leave types, the approvers, the teams and the room for the cards. It does not show anybody's requests |
+| **ดูแล**     | **อนุมัติการลา** (approve leave)                      | Can be chosen as an approver of leave                                                                         |
+| **ดูแล**     | **ดูการลาทั้งหมด** (see all leave)                    | See who is on leave on which day in the whole house, without the reasons                                      |
+| **ต้องไว้ใจ** | **เห็นห้องแชทลับทุกห้อง** (see every private chat room) | Read private chat rooms without being in them. Private messages and private groups stay closed                |
+| **ต้องไว้ใจ** | **เชิญคนออก** (remove people)                       | Remove a member, whose account then cannot come back                                                          |
+| **ต้องไว้ใจ** | **ติดบทบาทให้คนอื่น** (give roles)                     | Give and take off roles, but only roles with no more rights than one's own                                    |
+
+Only the owner can do these: make and change roles, appoint co-owners, rename the house, link a LINE group, add GitHub
+repositories, add an area beside the house, read the security history, choose a plan, hand the house over and delete it.
+
+### Co-owners
+
+A co-owner helps the owner without being the owner. To appoint one, press **จัดการ → ตั้งเจ้าของร่วม** beside the
+person, read what it allows, tick **ตรวจสอบสมาชิกและขอบเขตสิทธิ์แล้ว** (I checked the person and the rights) and press
+**ยืนยันแต่งตั้ง** (confirm). **ถอดเจ้าของร่วม** takes it back at once, and the person keeps their other roles.
+
+| A co-owner may                                                                                           | A co-owner may not                                                                                                        |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Change the theme, the festivals and the rules of play fighting                                           | Read private chat rooms they are not in, look after chat, notes and files, or handle leave, unless another role allows it |
+| Allow or stop reading by AI, and see the history of it                                                   | Make or change roles, or appoint co-owners                                                                                |
+| Decorate, build rooms, set up game tables and look after desks                                           | Give roles that hold any other right than these four                                                                      |
+| Remove members, except those who can remove people or give roles, and unlock a meeting room from outside | Choose a plan, see the security history, rename the house, hand it over or delete it                                      |
+
+When the house gets a new owner, every co-owner loses the appointment.
+
+## House settings
+
+**สมาชิก → ตั้งค่าบ้าน** (members, house settings) is open to the owner and to co-owners.
+
+| Part                                               | What it does                                                                                                                                                                     | At first                   |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| **ธีมบ้าน** (theme)                                  | One of four looks for the whole house. See [Theme, day and night, and weather](house.en.md#theme-day-and-night-and-weather)                                                      | **ดั้งเดิม** (original)       |
+| **ให้ตีกันเล่นในบ้านนี้** (play fighting)                 | Lets friends hit each other for fun. Each person still turns it on for themselves. Two more switches allow it in **ห้องประชุม** (meeting rooms) and **ห้องทำงาน** (work rooms)      | On, but off in those rooms |
+| **อนุญาตให้ AI อ่าน** (let AI read)                   | Members may let their own AI assistant read this house. See [the apps guide](apps.en.md)                                                                                         | Off                        |
+| **GitHub** (owner only)                            | The repositories that chat rooms may show. See [Connections](#connections)                                                                                                       | None                       |
+| **ประวัติความปลอดภัย** (security history, owner only) | Who changed roles, removed people, renamed the house, appointed co-owners or handed the house over: the newest 100 entries of the last 30 days. Press **รีเฟรช** to load it again | Always kept                |
+| **ลบบ้านนี้ถาวร** (delete this house, owner only)     | See [Delete the house](#delete-the-house)                                                                                                                                        |                            |
+
+Festivals are in **อื่น ๆ → เพิ่มเติม → เทศกาลของบ้าน** (more, festivals of the house). They are off until the owner or
+a co-owner chooses them. See [Festivals](../festivals.en.md).
+
+### Game tables
+
+People with the right **จัดวงเกม** press **จัดการ → จัดวง** beside the heading **ห้อง** in the side panel. The window
+lists the tables of every game.
+
+- **เพิ่มวง** (add a table) and the name of the game makes one. Give it a name, choose the rules, allow bots with
+  **ให้เติมบอทได้**, and press **เปิดวง** (open).
+- **แก้กติกา** (change the rules) of a table that is in play counts from the next round.
+- **ปิดวง** (close) works only when nobody plays, and the last table of the house cannot be closed. Chips on the table
+  go back to the people who sit there. Chips are for play only and have no value in money.
+
+The games and their rules are in [Play together](play.en.md).
+
+## Leave requests
+
+The house can take leave requests, pass them to the right people and count the days. The form is off until you turn it
+on. The window **ลางาน** (leave) opens from **อื่น ๆ → ฟอร์มและคำขอ** (forms and requests), from the bell, or with `/ลา`
+in chat.
+
+### Turn it on
+
+The owner, or a person with **จัดการฟอร์ม**, does this:
+
+1. Open the tab **กฎวันลา** (leave rules) and turn on **เปิดใช้ฟอร์มลาในบ้านนี้** (use the leave form in this house).
+2. Check the types. A type has a name, days for each year, how many days ahead people must ask, and whether it needs
+   approval. **ลาเป็นชั่วโมงได้** allows leave by the hour. **เพิ่มประเภทการลา** adds a type, up to 20.
+3. Press **บันทึกกฎวันลา** (save the rules).
+4. Open the tab **ผู้อนุมัติ** (approvers), set the steps and the teams, and press **บันทึกผู้อนุมัติ** (save).
+
+These types are there at first:
+
+| Type                         | Days a year | Approval                         | Ask ahead | By the hour |
+| ---------------------------- | ----------- | -------------------------------- | --------- | ----------- |
+| **ลาพักร้อน** (annual leave)   | 6           | **ต้องอนุมัติ** (needs approval)     | 3 days    | No          |
+| **ลาป่วย** (sick leave)       | 30          | **ลาได้เลย** (no approval needed) | No        | Yes         |
+| **ลากิจ** (personal business) | 3           | **ต้องอนุมัติ**                      | 1 day     | Yes         |
+
+These are starting values to change, not legal advice.
+
+### Choose who approves
+
+The chain **สายอนุมัติ** has up to 4 steps, and one approval is enough for each step. A step can be the head of the
+person who asks (**หัวหน้าของคนขอ**, the choice at first), a role, a named person or the owner of the house.
+
+- Everybody who approves needs the right **อนุมัติการลา** from a role, also the heads of teams. Only the owner needs no
+  role. Give the heads such a role first, or their step is skipped.
+- **ทีมและหัวหน้าทีม** (teams and heads) says who is whose head. A house can have 30 teams, a team can have several
+  heads, and a person is in one team only.
+- A step with nobody in it is skipped. If no step is left, the owner approves.
+- The leave of a head goes to the other heads of the team, or the step is skipped. A request of the owner that only the
+  owner could approve is approved at once.
+- **ลงการ์ดคำขอที่ห้อง** posts a card in a chat room with the name, the type, the days and the state, never the reason.
+  Choose a private chat room if not everybody should see it, or **ไม่ลงห้อง** (no room).
+
+### The year, holidays and adjustments
+
+These pages open from the tab **กฎวันลา**.
+
+- **ปีเริ่มนับ** (start of the year): 1 January or 1 October. As soon as you save, the days already used are counted in
+  the new year, so choose it before people start to ask. **ยกไปปีหน้า** (carry over) lets unused days go to the next
+  year, up to a number that you set from 1 to 60. It is off at first, and days carry over once only.
+- **วันหยุดบริษัท** (company holidays) are not counted as leave. Add them one at a time with **เพิ่มวันหยุด**, or bring
+  in up to 200 rows with **นำเข้าจาก CSV**: one line for each day, with the date and the name, for example `2027-04-13`
+  or `13/04/2570`. You see the rows before they are saved. A house holds up to 400 holidays.
+- **ปรับวันลารายคน** (adjust the days of one person) adds or takes away up to 60 days of a type for this year. A reason
+  is required, and the person can read it.
+- **ส่งออก CSV** (export) needs the right **ดูการลาทั้งหมด**. The file has the name, the team, the type, the dates, the
+  number of days, the state and the approver, never the reason.
+
+### Ask for leave
+
+1. Open the tab **ขอลา** (ask). The days that are left stand at the top.
+2. Choose the type, the first and the last day, and the part of the day: whole days, only the afternoon of the first
+   day, only the morning of the last day, or hours between 08:00 and 18:00.
+3. Write the reason. It is required, with up to 300 characters.
+4. Read the counted days and the names of the people who will approve. Weekends and company holidays do not count, 8
+   hours are one day and the lunch hour from 12:00 to 13:00 is left out.
+5. Press **ส่งคำขอ** (send), or **แจ้งลา** (report) for a type that needs no approval.
+
+**คำขอของฉัน** (my requests) lists the newest 100. **ยกเลิกคำขอ** (cancel) works while a request waits.
+
+### Approve
+
+Approvers get a notice in the bell and find the requests in **รออนุมัติ** (waiting). Each one shows the reason and the
+days that are left. Press **อนุมัติ** (approve), or **ไม่อนุมัติ** (reject) with a note if you like, then
+**ยืนยันไม่อนุมัติ** (confirm). The person who asked gets a notice of the answer. When somebody reports leave that needs
+no approval, the heads of their team get a notice. Notices never carry the reason for the leave.
+
+**ใครลาบ้าง** (who is away) shows the approved leave month by month. The owner and people with **ดูการลาทั้งหมด** see
+the whole house, and approvers see the people whose requests come to them. Press a name to see the whole year of that
+person.
+
+### Who sees what
+
+| Person                                  | Dates, type and state | Reason                         | Days used and left       |
+| --------------------------------------- | --------------------- | ------------------------------ | ------------------------ |
+| The person who asks                     | Their own             | Their own                      | Their own                |
+| An approver in the chain                | Those requests        | Those requests                 | For the types they asked |
+| A person with **ดูการลาทั้งหมด**           | The whole house       | No                             | The whole house          |
+| A person with only **จัดการฟอร์ม**        | No                    | No                             | Only the adjustments     |
+| Readers of the chat room with the cards | The cards             | No                             | No                       |
+| The owner                               | The whole house       | Only when they are an approver | The whole house          |
+
+When a person leaves the house or is removed, their requests, adjustments, cards and place in a team are deleted.
+Requests that waited for them go to the next approver or to the owner.
+
+## Plan and usage
+
+The owner opens **อื่น ๆ → เพิ่มเติม → แพ็กเกจและการใช้งาน** (more, plan and usage) to see the plan, what is used and
+what is left. A house that shows “สิทธิ์เดิม · Full Option” is outside the trial of the plans: it has every tool and
+nothing to buy or renew. [Plans and usage](../subscriptions.en.md) has the plans, the prices and what happens at the end
+of a term. Other members find the prices in **อื่น ๆ → แพ็กเกจและราคา**.
+
+## Connections
+
+Some services work only after the operator of the site has set them up. Until then their buttons do not show.
+
+| Service                             | What it does in the house                                                                                               | Who sets it up, and where                                                                                                                                           | Needs the operator |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| LINE group                          | Posts new plans in the group and reminds it 30 minutes before                                                           | The owner, in **นัด → นัดวง**. See the steps below                                                                                                                    | Yes                |
+| GitHub in chat rooms                | Cards for pull requests, CI runs and deploys. See [Talk and chat](talk-and-chat.en.md#cards-from-github)                | The owner adds repositories in **ตั้งค่าบ้าน → GitHub**, up to 30. People who look after a chat room choose up to 10 for that room                                      | Yes                |
+| GitHub and Trello in the team space | The whole team of a meeting room reads pull requests, issues and cards. Read only                                       | An admin of that room, in **กิจกรรม → ออฟฟิศ → พื้นที่ทีม → ตั้งค่าห้อง** (activities, office, team space, room settings). See [Team integrations](../team-integrations.en.md) | Yes                |
+| Summary of a standup in Slack       | A person checks the summary, then sends it to the channel. See [Meetings](meetings.en.md#check-the-summary-and-send-it) | Nobody in the house: the operator chooses the house, the room and the channel                                                                                       | Yes                |
+| Boards from Trello                  | Copies a board from a file. See [Task boards](task-boards.en.md#bring-a-board-in-and-take-it-out)                       | Anybody who makes a board                                                                                                                                           | No                 |
+| AI assistants                       | Members read the house through their own assistant                                                                      | The owner or a co-owner allows it with **อนุญาตให้ AI อ่าน**. Then each member connects for themselves. See [the apps guide](apps.en.md)                               | No                 |
+
+To link a LINE group:
+
+1. Open **นัด → นัดวง**, look for **แจ้งเตือนเข้ากลุ่ม LINE** (send notices to a LINE group) and press **ผูกกลุ่ม LINE**
+   (link).
+2. Add the LINE account of TangWong to the group.
+3. Type `ตั้งวง`, a space and the 6-character code from the window in the group. The code works once, for 30 minutes.
+4. Press **เช็กสถานะ** (check). **เลิกผูก** ends the link.
+
+To add a GitHub repository, press **เพิ่ม repo** in **ตั้งค่าบ้าน → GitHub**, allow it in the GitHub tab that opens,
+come back, tick the repositories and press **เพิ่มที่เลือก** (add the chosen ones). If one is missing, press
+**ติดตั้งแอปให้ repo** (install the app for the repository), then **โหลดรายการใหม่** (load the list again). The badge
+**ขาดการเชื่อม** means that GitHub no longer gives access. A new owner has to add the repositories again.
+
+## Files and space
+
+Files that people share in chat and in **งาน → บอร์ด → ไฟล์** (tasks, board, files) are in one space of 10 GB for the
+house, or the space of its plan. A file can have up to 10 MB, and 5 can go up at once. Nothing is deleted by itself:
+when the space is full, new files are refused until somebody deletes old ones. Everybody deletes their own files. People
+with **ดูแลบอร์ด โน้ต ไฟล์** can delete those of others.
+
+Files on the cards of the task boards have a space of their own. See the
+[limits of the task boards](task-boards.en.md#limits).
+
+## Hand over, leave, delete
+
+### Hand the house over
+
+1. Open **สมาชิก** and press **จัดการ** beside the person who will be the owner. They must already be a member.
+2. Press **ให้เป็นเจ้าของ** (make owner), then **ยืนยันให้** (confirm) with the name.
+
+This works at once, and only the new owner can hand the house back. You become **ผู้ช่วยดูแล** if the house still has
+that role. Every co-owner loses the appointment, your rights and time records in the team rooms are deleted, a plan
+request that waits is cancelled, and the GitHub repositories that you added are removed. The new owner can open every
+project of the team space.
+
+### Leave the house
+
+Open **อื่น ๆ** and scroll to the end. **ออกจากบ้านนี้ (ต้องใช้ลิงก์ใหม่เพื่อกลับมา)** takes you out, and you need a new
+link to come back. What you wrote stays. The owner does not see this button: hand the house over or delete it first.
+
+Going back to the home page is not leaving. You stay a member.
+
+### Delete the house
+
+Only the owner can do this, in **สมาชิก → ตั้งค่าบ้าน → ลบบ้านนี้ถาวร**. Type the name of the house exactly and press
+**ลบบ้านถาวร** (delete for good). Everybody is out at once. Members, chat, private messages, boards, plans, tables,
+chips and files are deleted, and nobody can bring them back. A house is never deleted because nobody uses it.
+
+### Erase your data
+
+| What you want to erase               | Where                                                                                                   |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| Your data in one house, and leave it | **อื่น ๆ → ออกและลบข้อมูลของฉัน** (leave and erase my data), at the end of the menu                          |
+| Your data in every house             | **อื่น ๆ → ความเป็นส่วนตัว** (privacy), then **ลบข้อมูลของฉันทั้งหมด** (erase all my data) at the end of the page |
+
+- In one house this erases your chat, your private messages for both sides, notes, plans and answers, meeting chat and
+  transcripts, files, league results and game records, and your comments, votes and files on the task boards. Cards and
+  boards that you made stay without your name. Furniture, rooms and strokes on the whiteboard stay too.
+- Erasing everything also covers houses that you left. It unlinks your sign-ins, clears this device and signs you out
+  everywhere. If it stops halfway, press it again and it goes on. Hand over or delete your own houses first.
+
+The page **ความเป็นส่วนตัว** lists what the app keeps and for how long.
+
+## Limits
+
+| What                                  | Limit                                                                                  |
+| ------------------------------------- | -------------------------------------------------------------------------------------- |
+| Name of the house                     | 40 characters                                                                          |
+| People in the house at the same time  | 50                                                                                     |
+| Life of an invitation link            | 1, 7 or 30 days                                                                        |
+| Roles                                 | 20, each with a name of up to 24 characters                                            |
+| Leave types, teams, steps of approval | 20, 30, 4                                                                              |
+| Requests of one person that wait      | 30                                                                                     |
+| Length of one leave request           | 366 days                                                                               |
+| First day of a leave request          | From 30 days ago (for types without a rule about asking ahead) to the end of next year |
+| GitHub repositories                   | 30 for the house, 10 for a chat room                                                   |
+| Shared files                          | 10 GB for the house, or as in the plan                                                 |
+| Security history                      | 100 entries, 30 days                                                                   |
+
+## Read more
+
+- [The house and its rooms](house.en.md): private rooms, desks, building and decorating
+- [Talk and chat](talk-and-chat.en.md): chat rooms and who can read them
+- [Meetings](meetings.en.md) and [Task boards](task-boards.en.md)
+- [Plans and usage](../subscriptions.en.md)
+- [Safety of a house](../house-security.md) (Thai): what the security history keeps and the limits of connections

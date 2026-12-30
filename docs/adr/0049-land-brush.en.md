@@ -1,7 +1,6 @@
 # 0049: Land is painted with a brush
 
-- Status: Proposed
-- Date: 2026-12-29
+- Status: Accepted · 2026-12-29
 
 [ภาษาไทย](0049-land-brush.md)
 

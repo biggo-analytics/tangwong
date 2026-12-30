@@ -8,22 +8,24 @@
 
 | Approach                                     | Best use                                                                                                     | What to validate                                                                                                                                                         |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Add the website to the Home Screen in Safari | Immediate access while enrollment is pending                                                                 | The OS controls suspension during screen lock. Home Screen apps on iOS 16.4 and later support [Web Push](https://webkit.org/blog/13878/) when configured and authorized. |
+| Add the website to the Home Screen in Safari | Immediate access while no iPhone app is published                                                            | The OS controls suspension during screen lock. Home Screen apps on iOS 16.4 and later support [Web Push](https://webkit.org/blog/13878/) when configured and authorized. |
 | SwiftUI with WKWebView                       | Recommended for the beta. Reuse houses, maps, boards, chat and games. Add iOS meeting and device controls.   | Test how the app transfers audio and state between the web and native layers. A thin web wrapper carries review risk.                                                    |
 | Rebuild the entire UI in Swift               | Consider if the prototype reveals layout, performance or accessibility problems the shared UI cannot resolve | Maintaining two sets of screens, games and protocol integrations increases delivery time for each feature.                                                               |
 
 ## What already exists
 
-- The [Apple project](../../apps/apple/README.md) targets iOS 16.4 or later. It has SwiftUI, WKWebView, house-only capture permissions, a file exporter and a privacy cover when the iPhone app enters the background.
+- The [Apple project](../../apps/apple/README.md) targets iOS 16.4 or later. It has SwiftUI, WKWebView, house-only capture permissions, a file exporter and a privacy cover when the iPhone app enters the background. A pasted link opens a house, an invitation, a message or a task.
 - [AppleLogin.swift](../../apps/apple/TangWong/AppleLogin.swift) opens configured providers using ASWebAuthenticationSession and redeems a one-time code with the [Worker](../../apps/worker/src/apple-auth.ts). This flow connects the Apple client to existing accounts. Adding Sign in with Apple is separate work. Guests should link their profile on the original device before moving.
-- [House.tsx](../../apps/web/src/ui/House.tsx) and [rtc.ts](../../apps/web/src/lib/rtc.ts) restore connectivity, the microphone and audio players when the page returns. Recovery on return leaves continuous audio during lock unverified. [push.ts](../../apps/web/src/lib/push.ts) disables Web Push in the Apple client, so plan on APNs for the TestFlight app.
+- [House.tsx](../../apps/web/src/ui/House.tsx) and [rtc.ts](../../apps/web/src/lib/rtc.ts) restore connectivity, the microphone and audio players when the page returns. The iPhone app also asks an open house to check its audio after headphones connect or disconnect, and after a phone call when iOS allows playback to resume. Recovery on return leaves continuous audio during lock unverified. [push.ts](../../apps/web/src/lib/push.ts) disables Web Push in the Apple client, so plan on APNs for the TestFlight app.
+- [CI](../../.github/workflows/apple.yml) archives and inspects an unsigned iPhone Release. It also opens an offline page and the public pages in an iPhone Simulator, with playback and capture off. It covers no sign-in, no call and no physical iPhone.
+- The Mac app is published with a Developer ID signature and notarization, which need a membership in the Apple Developer Program. No workflow signs an iOS build yet.
 - Retain the Worker, Durable Objects, memberships, permissions and existing data. Enable new capabilities by client version and preserve the existing web and Mac protocols.
 
 ## Proposed sequence
 
-### 1. Validate on hardware while enrollment is pending
+### 1. Validate on hardware
 
-Use a Mac with full Xcode and the iOS SDK. Check layout in Simulator and use an Xcode [Personal Team](https://developer.apple.com/support/compare-memberships/) for device testing within free provisioning limits. Use an HTTPS staging server and test accounts. Check invitations, canceled sign-in, returning to existing houses, file transfers, rotation, Thai keyboard input and iPhone to Mac calls.
+Use a Mac with full Xcode and the iOS SDK. Check layout in Simulator. For device testing, sign with the organization team or with a free [Personal Team](https://developer.apple.com/support/compare-memberships/) within its limits. Use an HTTPS staging server and test accounts. Check invitations, canceled sign-in, returning to existing houses, file transfers, rotation, Thai keyboard input and iPhone to Mac calls.
 
 Use WKWebView as the baseline. Measure two-way audio during app switching and screen lock using WebRTC statistics and listening tests on dedicated devices. If the call only recovers after returning, label the beta as foreground-only until the next phase passes.
 
@@ -37,7 +39,7 @@ Use WKWebView as the baseline. Measure two-way audio during app switching and sc
 
 ### 3. Distribute the beta and assess App Store readiness
 
-Once the organization membership is active, sign the iOS build with the organization team, create the app in App Store Connect and distribute it through [TestFlight](https://developer.apple.com/testflight/). Start with internal testers. Invite friends using an external group after the first beta review. Developer ID and DMG packaging serve Mac distribution only.
+Sign the iOS build with the organization team, create the app in App Store Connect and distribute it through [TestFlight](https://developer.apple.com/testflight/). Start with internal testers. Invite friends using an external group after the first beta review. Developer ID and DMG packaging serve Mac distribution only.
 
 Review the [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) before submission.
 

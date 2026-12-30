@@ -4,10 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-TangWong (ตั้งวง) is a pixel-art virtual house for a group of friends: proximity voice and video over WebRTC, chat, a
-room builder, a meeting room, and Thai card and board games played with chips that have no money value. It is a pnpm +
-Turborepo monorepo that runs entirely on Cloudflare: one Worker with Durable Objects (`apps/worker`), a Preact PWA
-(`apps/web`) and shared TypeScript packages (`packages/*`).
+TangWong (ตั้งวง) is a pixel-art virtual house and office for a team or a group of friends: proximity voice and video over
+WebRTC, chat, a room builder, meeting rooms with Thai transcripts, task boards, leave requests, and Thai card and board
+games played with chips that have no money value. It is a pnpm + Turborepo monorepo that runs on Cloudflare: one Worker
+with Durable Objects (`apps/worker`), a Preact PWA (`apps/web`) and shared TypeScript packages (`packages/*`). Optional
+parts live beside it: a private transcription Worker (`apps/speech`), speech and summary services for a GPU host
+(`apps/asr`), and thin native apps around the web app (`apps/apple`, `apps/windows`, `apps/android`).
+
+What every feature does for a user, with the Thai labels, is in the guides under `docs/guide`.
 
 ## Commands
 
@@ -57,7 +61,10 @@ Easy to get wrong:
 - Biome formats Markdown as well (tables must be aligned). After editing a `.md` file run
   `pnpm exec biome format --write <file>`.
 - Coverage minimums are in each package's `vitest.config.ts` (`apps/web/vite.config.ts` for the web app). Falling below
-  them fails `pnpm test`. CI also enforces a bundle budget: app JS + CSS at most 550 KiB gzip.
+  them fails `pnpm test`.
+- Size is a budget: 180 KiB gzip for the first page and 720 KiB for a house, with a limit for most windows
+  (`apps/web/scripts/pwa.test.mjs`). The house budget is nearly used up, so load a new screen on demand. Measure with
+  Node 22, as CI does: another Node version compresses differently.
 - After changing `apps/worker/wrangler.jsonc`, run `pnpm --filter @tangwong/worker types` and commit
   `worker-configuration.d.ts`. CI checks it with the key names of `.dev.vars.example`, so generate it while `.dev.vars`
   has the same keys.
@@ -76,7 +83,7 @@ Easy to get wrong:
 - **Every merge to `main` deploys to production by itself** (https://tangwong.biggo-analytics.dev): check + kernels + 16 shards → e2e →
   `wrangler deploy` → `scripts/smoke.mjs`. Treat a merge as a production deploy.
 - Because a merge is a deploy:
-  - Data already stored in a Durable Object must stay readable. `MIGRATIONS` in `space-do.ts` is append-only.
+  - Data already stored in a Durable Object must stay readable. `MIGRATIONS` in `space-schema.ts` is append-only.
   - Old clients left open (it is a PWA) must keep working. Add new message types and optional fields; never change or
     remove a field, and never bump `PROTOCOL_VERSION`. The rules are in `packages/protocol/README.md`.
   - A new Durable Object class or `migrations` entry in `wrangler.jsonc` needs an ADR: a rollback cannot cross a
@@ -95,26 +102,35 @@ Easy to get wrong:
 
 ### Worker and Durable Objects (`apps/worker/src`)
 
-`index.ts` is the Hono app. It runs only for `/api/*`; every other path is a static asset from `apps/web/dist` with an
-SPA fallback. All state lives in SQLite-backed Durable Objects:
+`index.ts` is the Hono app. It runs first for `/api/*` and for the read-only MCP server (`/mcp`, `/oauth/*`,
+`/.well-known/*`, ADR 0036); every other path is a static asset from `apps/web/dist` with an SPA fallback. All state lives
+in SQLite-backed Durable Objects:
 
-| Class                      | One per                        | Holds                                                                                                                                                         |
-| -------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SpaceDO`                  | house                          | members and roles, presence and movement relay, chat, board, schedule, room layout and decor, meeting rooms, music, draw & guess, WebRTC signalling, Web Push |
-| `TableDO` / `DummyDO`      | table (`<house>:<prefix>-<n>`) | the one host for every game. `DummyDO` is the same host, kept as the old namespace of `dum-*` tables; `tableStub()` in `house-wipe.ts` picks the namespace    |
-| `BankDO`                   | house                          | double-entry chip ledger with idempotency keys, table escrow, daily allowance, league, loans                                                                  |
-| `FileDO`                   | house                          | shared files in 1 MB SQLite rows                                                                                                                              |
-| `AccountDO`, `DirectoryDO` | whole site                     | linked sign-in identities (stored as HMACs) · the list of houses for the operator tools                                                                       |
+| Class                      | One per                        | Holds                                                                                                                                                                                                                        |
+| -------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SpaceDO`                  | house                          | members and roles, presence and movement relay, chat, board, schedule, room layout, decor and areas, meeting rooms and transcripts, task boards, leave, team projects, music, draw & guess, WebRTC signalling, notifications |
+| `TableDO` / `DummyDO`      | table (`<house>:<prefix>-<n>`) | the one host for every game. `DummyDO` is the same host, kept as the old namespace of `dum-*` tables; `tableStub()` in `house-wipe.ts` picks the namespace                                                                   |
+| `BankDO`                   | house                          | double-entry chip ledger with idempotency keys, table escrow, daily allowance, league, loans                                                                                                                                 |
+| `FileDO`                   | house                          | shared files and files on task cards in 1 MB SQLite rows                                                                                                                                                                     |
+| `AccountDO`, `DirectoryDO` | whole site                     | linked sign-in identities (stored as HMACs), a person's houses, grants of AI assistants · the list of houses, user reports and monitor counts for operators                                                                  |
 
-`space-do.ts` is by far the largest file (about 6,000 lines); most house features end up there.
+`space-do.ts` is by far the largest file (over 12,000 lines) and holds the sockets and the alarm; the tables of a house
+and its `MIGRATIONS` are in `space-schema.ts`. Newer house features keep their logic in files of their own that
+`space-do.ts` calls: `tasks.ts` and `task-*.ts` (boards, ADR 0038 and 0050), `meet-plan*.ts` (from a meeting to cards, ADR
+0051), `leave.ts` (ADR 0043), `team-*.ts` (ADR 0031), `areas.ts` (ADR 0053). Do the same for a new one.
+
+Hot calculations run in Rust compiled to Wasm (`rust/src`, called through the `*-rust.ts` files). The tests
+`apps/worker/test/*-rust.test.ts` compare them with a TypeScript reference, so a new rule goes into both
+(`docs/rust-wasm.en.md`).
 
 Rules that hold across all of them:
 
 - **Identity comes only from the Worker.** It verifies the signed `tw_session` cookie, strips any `x-tw-*` header the
   browser sent, sets its own, and forwards the WebSocket to the Durable Object. Durable Objects and game modules never
   trust an id inside a message.
-- **Permissions are checked twice.** The Worker makes the coarse check (`member()`, `needs(c, perm)`, `ownerOnly()`);
-  the Durable Object makes the fine one (`can(uid, perm)`). House roles are made by the owner from nine permissions
+- **Permissions are checked twice.** For HTTP the Worker makes the coarse check (`member()`, with `{ permission }` on the
+  table routes, and `ownerOnly()`, all in `access.ts`); the Durable Object makes the fine one (`can(uid, perm)`), and it is
+  the only one for messages on the socket. House roles are made by the owner from 13 permissions
   (`packages/protocol/src/roles.ts`, ADR 0023).
 - **Durable Objects are event-driven only**: WebSocket Hibernation and alarms, never `setInterval` or a tick loop.
 - **Every inbound message passes a Valibot schema, a size limit and a rate limit.** JSON messages carry `v: 1` and a
@@ -127,7 +143,8 @@ Rules that hold across all of them:
 No build step: each package exports its TypeScript source, and Vite and Wrangler compile it with the app.
 
 - `protocol`: the house message schemas (`SpaceClientSchema`), server message types, HTTP API shapes, shared limits,
-  and pure rule functions that both sides run (room builder in `layout.ts` and `prefab.ts`, the music queue, loans).
+  and pure rule functions that both sides run (room builder in `layout.ts` and `prefab.ts`, areas in `area.ts`, task
+  boards in `tasks.ts`, leave, the music queue, loans).
   The server uses them for the real check and the client for its preview, so the two always agree.
 - `game-sdk`: the `GameModule` contract (`defineGame`), the core table messages, cards, RNG, commit–reveal, and the
   conformance kit `checkGameModule` (`@tangwong/game-sdk/testing`).
@@ -154,11 +171,13 @@ reference game to copy.
 
 - `lib/` is logic without UI: `api.ts` (HTTP), `store.ts` (app state as signals), `house.ts` and `table.ts` (the two
   WebSockets), `rtc.ts` (WebRTC mesh). It is unit-tested against a fake WebSocket (`test/fake-ws.ts`).
-- `world/` is the Canvas 2D map engine. `ui/` holds the Preact screens, which Playwright covers rather than unit
-  tests. `games/` holds the game screens and their shared kit; `art/` the art catalogs and the parts drawn in code.
-- Voice, video and screen sharing are a peer-to-peer WebRTC mesh with no media server. Signalling travels as `rtc`
-  messages on the house WebSocket. Who hears whom is decided in `world/hearing.ts`; the server's rule for near chat is
-  `canHear` in `space-do.ts`.
+- `world/` is the Canvas 2D map engine and the 3D office (WebGL). `ui/` holds the Preact screens, which Playwright covers
+  more than unit tests do. `games/` holds the game screens and their shared kit; `modules/` small panels made with
+  `pnpm run module <name>`; `art/` the art catalogs and the parts drawn in code. `pnpm architecture` checks which folder may
+  import which.
+- Voice, video and screen sharing are a peer-to-peer WebRTC mesh. From nine people on, a call can use the optional
+  Cloudflare Realtime SFU (ADR 0024). Signalling travels as `rtc` messages on the house WebSocket. Who hears whom is decided
+  in `world/hearing.ts`; the server's rule for near chat is `canHear` in `space-do.ts`.
 - The page runs under a strict CSP (`script-src 'self'`, in `apps/web/public/_headers`): no inline scripts, and never
   `innerHTML` with user data.
 - The `*-pilot.html` pages are design mockups. They are never built or deployed.
@@ -169,6 +188,8 @@ reference game to copy.
 | ---------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | A new game                   | `packages/game-<id>` + its screen (`docs/games`)                                               | the package (`checkGameModule`) + worker + e2e    |
 | A house feature or a message | schema in `packages/protocol`, logic in `apps/worker/src/space-do.ts`, UI in `apps/web/src/ui` | `packages/protocol/test`, `apps/worker/test`, e2e |
+| Task boards                  | `packages/protocol/src/tasks.ts`, `apps/worker/src/task*.ts`, `apps/web/src/ui/tasks`          | the same three                                    |
+| Transcripts and summaries    | `meeting-speech.ts`, `standup-*.ts`, `meet-plan*.ts`; the model behind them in `apps/asr`      | worker tests, `apps/asr/test_*.py`                |
 | The meeting room             | `packages/meeting` (pure), `SpaceDO`, `Meeting.tsx`                                            | `packages/meeting/test`, worker, e2e              |
 | An HTTP endpoint             | `apps/worker/src/index.ts`                                                                     | `apps/worker/test`                                |
 | Only the UI                  | `apps/web/src/ui`, `apps/web/src/styles`                                                       | `apps/web/test`, e2e                              |
@@ -183,6 +204,8 @@ reference game to copy.
   waits, call `settledView()` before clicking map coordinates, and use `lineUp()` to stand in a doorway or at a chair
   rather than walking for a fixed time.
 - CI retries a failed e2e test once. A test that passes only on the retry is flaky and needs fixing.
+- A test must pass at any time of the day and on any date. Days in the app are Bangkok days, and CI runs around midnight and
+  over the New Year too: set the clock in the test, or take dates from the same helper as the code.
 
 ## Documentation and language
 
@@ -192,6 +215,7 @@ reference game to copy.
 - `README.md` is English with the Thai twin `README.th.md`. Other bilingual documents are `name.md` (Thai) with
   `name.en.md`; change both together.
 - A design decision is a new ADR in `docs/adr` with the next number (index and template in `docs/adr/README.md`).
+- A change to what people see also changes its guide in `docs/guide`, in Thai and in English.
 - `docs/README.md` indexes every document. The most useful: `docs/design/architecture.en.md`, `docs/testing.en.md`,
   `docs/configuration.en.md`, `docs/games/README.en.md`, `docs/workflow.en.md`, `docs/MAINTAINING.en.md` and
   `packages/protocol/README.md`. `DEVLOG.md` is the maintainers' working log (Thai), and `CHANGELOG.md` lists notable

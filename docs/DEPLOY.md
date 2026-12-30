@@ -6,7 +6,7 @@
 
 ## ภาพรวม
 
-- [Worker สาธารณะ `tangwong`](../apps/worker/wrangler.jsonc) ให้บริการ `/api/*` และไฟล์เว็บจาก `apps/web/dist` โดย Wrangler ส่งโค้ด TypeScript และ Rust ที่คอมไพล์เป็น WebAssembly ขึ้นระบบใน Worker รุ่นเดียวกัน
+- [Worker สาธารณะ `tangwong`](../apps/worker/wrangler.jsonc) ตอบ `/api/*` และเส้นทางสำหรับเชื่อมผู้ช่วย AI (`/mcp`, `/oauth/*` และ `/.well-known/*`) พร้อมให้บริการไฟล์เว็บจาก `apps/web/dist` โดย Wrangler ส่งโค้ด TypeScript และ Rust ที่คอมไพล์เป็น WebAssembly ขึ้นระบบใน Worker รุ่นเดียวกัน
 - ข้อมูลแอปอยู่ใน Durable Objects แบบ SQLite ส่วน [Worker ส่วนตัว `tangwong-speech`](../apps/speech/wrangler.jsonc) ใช้ Paxa ใน container และเลือกส่งเสียงแต่ละช่วงให้บริการ GPU ส่วนตัวถอดเสียงได้ การเปิดใช้ต้องมี binding `SPEECH` และ tag ของรุ่นแอปใน production ส่วน preview และ staging ไม่ผูกบริการนี้ ดู [ADR 0030](adr/0030-meeting-speech.md)
 
 ## ก่อนเริ่ม
@@ -14,7 +14,7 @@
 - บัญชี Cloudflare ที่เปิดใช้ Containers สำหรับบริการถอดเสียงตามการตั้งค่า production
 - เปิด Docker ให้พร้อมสำหรับสร้างและทดสอบอิมเมจของบริการถอดเสียงส่วนตัว
 - [rustup](https://rustup.rs/) โดย [`apps/worker/rust/rust-toolchain.toml`](../apps/worker/rust/rust-toolchain.toml) กำหนดรุ่น Rust และ target `wasm32-unknown-unknown`
-- Node.js 22 ขึ้นไป และ pnpm ตามเวอร์ชันที่ระบุใน `packageManager` ของ [`package.json`](../package.json) (เปิดด้วย `corepack enable`)
+- Node.js 22.12 ขึ้นไป และ pnpm ตามเวอร์ชันที่ระบุใน `packageManager` ของ [`package.json`](../package.json) (เปิดด้วย `corepack enable`)
 - ภาพ pixel art ของเกม
 
 > **สำคัญ:** web client ต้องใช้ภาพจาก repository ส่วนตัว `biggo-analytics/tangwong-art` ตอน build หากไม่มีสิทธิ์อ่าน ให้ใช้ `pnpm art --placeholders` เพื่อพัฒนาในเครื่อง การเผยแพร่ต้องใช้ภาพจริงตาม [`art.md`](art.md)
@@ -31,6 +31,7 @@
 2. แก้ไฟล์ `apps/worker/wrangler.jsonc`
    - `routes` ชี้ไปที่ `tangwong.biggo-analytics.dev` ซึ่งเป็นโดเมนของโครงการนี้ ให้ลบ `routes` ออก หรือเปลี่ยนเป็นโดเมนของตนเอง (ดูหัวข้อ "โดเมนของตนเอง")
    - ถ้าต้องการชื่อ Worker อื่น ให้แก้ `name`
+   - ถ้าไม่ได้เปิดใช้ Containers ให้ลบ `services` แอปจะทำงานโดยไม่มีการถอดเสียงเหมือน preview และข้ามการเตรียม Worker ถอดเสียงในขั้นถัดไปได้
 
 3. login เข้าบัญชี Cloudflare คำสั่งนี้เปิดเบราว์เซอร์ให้ยืนยันตัวตน
 
@@ -103,7 +104,7 @@
 
    คำสั่งนี้ตรวจ Paxa ตรวจว่าผลถอดเสียงจาก GPU มาถึงโดยตรง และตรวจว่า Pathumma คืนผลแบบ `recap` จากข้อความภาษาไทยสมมติ หากระบบสลับไปใช้ตัวสำรองแทน GPU การตรวจจะไม่ผ่าน ชุดตรวจนี้ไม่ส่งข้อความไป Slack ให้ตั้งค่า[การส่งไป Slack](design/office-brief.md#ตั้งค่าสำหรับผู้ดูแลระบบ) แยกที่ Worker หลัก
 
-ให้คง container ของ Paxa ไว้ เมื่อลบ secret ของเกตเวย์ ระบบจะกลับมาใช้ Paxa ร่างแรกจากคำสำคัญยังใช้ได้ตามเดิม หากขอให้ AI ช่วยร่างตอนที่เกตเวย์ไม่พร้อม ร่างจะเหลือเฉพาะข้อมูลที่บันทึกไว้ ดู [ADR 0044](adr/0044-gpu-speech.md) และ [ADR 0046](adr/0046-speaker-recaps.md)
+ให้คง container ของ Paxa ไว้ เมื่อลบ secret ของเกตเวย์ ระบบจะกลับมาใช้ Paxa ร่างแรกจากคำสำคัญยังใช้ได้ตามเดิม หากขอให้ AI ช่วยร่างตอนที่เกตเวย์ไม่พร้อม ร่างจะเหลือเฉพาะข้อมูลที่บันทึกไว้ การนำผลประชุมขึ้นบอร์ดงาน ([ADR 0051](adr/0051-meeting-to-boards.md)) ต้องใช้เกตเวย์เช่นกัน ถ้าไม่มี บอร์ดจะไม่เปลี่ยนและหน้าเว็บจะแจ้งว่าผู้ช่วยยังไม่พร้อม ชุดตรวจข้างต้นไม่ได้ตรวจส่วนนี้ ดู [ADR 0044](adr/0044-gpu-speech.md) และ [ADR 0046](adr/0046-speaker-recaps.md)
 
 ### โดเมนของตนเอง
 
@@ -150,7 +151,7 @@ npx wrangler secret put SFU_APP_SECRET
 
 ### ค้นหาเพลงในบ้าน (YouTube)
 
-ถ้าไม่ตั้ง ผู้ใช้ยังวางลิงก์ YouTube ได้ แต่ค้นหาด้วยคำไม่ได้
+ถ้าไม่ตั้ง ผู้ใช้ยังวางลิงก์วิดีโอทีละรายการได้ แต่ค้นหาด้วยคำหรือเพิ่มทั้งเพลย์ลิสต์ไม่ได้
 
 1. ใน Google Cloud Console เปิดใช้ YouTube Data API v3 แล้วสร้าง API key ที่ Credentials และจำกัดให้ key ใช้ได้กับ YouTube Data API v3 เท่านั้น
 2. ตั้ง secret
@@ -159,7 +160,11 @@ npx wrangler secret put SFU_APP_SECRET
    npx wrangler secret put YOUTUBE_API_KEY
    ```
 
-โควตาเริ่มต้นของ Google คือ 10,000 หน่วยต่อวัน การค้นหาหนึ่งครั้งใช้ 101 หน่วย เว็บนับการใช้เองต่อวัน (UTC) ใน `DirectoryDO` และหยุดที่ 9,000 หน่วยทั้งระบบ หรือประมาณ 89 ครั้งต่อวัน แต่ละคนค้นหาได้ 20 ครั้งต่อวัน และแต่ละ IP ได้ 40 ครั้งต่อวัน เมื่อเกินจะได้ HTTP 429 พร้อม `music_quota` การวางลิงก์ไม่ใช้ key จึงไม่นับโควตา ค่าทั้งหมดอยู่ใน [`apps/worker/src/directory-do.ts`](../apps/worker/src/directory-do.ts)
+โควตาเริ่มต้นของ Google คือ 10,000 หน่วยต่อวัน การค้นหาหนึ่งครั้งใช้ 101 หน่วย เว็บนับการใช้เองต่อวัน (UTC) ใน `DirectoryDO` และหยุดที่ 9,000 หน่วยทั้งระบบ หรือประมาณ 89 ครั้งต่อวัน แต่ละคนค้นหาได้ 20 ครั้งต่อวัน และแต่ละ IP ได้ 40 ครั้งต่อวัน การอ่านเพลย์ลิสต์หนึ่งครั้งนับ 5 หน่วย และแต่ละคนอ่านได้ 60 ครั้งต่อวัน
+
+เมื่อเปิด **เล่นเพลงคล้ายกันต่อเมื่อหมดคิว** บ้านจะค้นหาเองด้วย ไม่เกิน 20 ครั้งต่อวัน และนับรวมในโควตาของคนที่ทำให้คิวหมดด้วย
+
+เมื่อเกินขีดจำกัด การค้นหาและการอ่านเพลย์ลิสต์จะได้ HTTP 429 พร้อม `music_quota` การวางลิงก์วิดีโอรายการเดียวไม่ใช้ key จึงไม่นับโควตา ค่าทั้งหมดอยู่ใน [`apps/worker/src/directory-do.ts`](../apps/worker/src/directory-do.ts)
 
 ### เข้าสู่ระบบด้วยบัญชีของผู้ให้บริการ
 
@@ -193,6 +198,15 @@ Facebook, Discord และ GitHub ให้ access token แทน ID token Wor
    npx wrangler secret put GOOGLE_CLIENT_ID
    npx wrangler secret put GOOGLE_CLIENT_SECRET
    ```
+
+client เดียวกันนี้ใช้กับ Google Calendar ด้วย โดยใช้ redirect URI เดิม การเข้าสู่ระบบไม่ขอ scope ต่อไปนี้ ระบบขอแยกทีละอย่างเมื่อผู้ใช้เลือกใช้ฟีเจอร์นั้น
+
+| scope                   | ใช้ทำอะไร                                                                                      |
+| ----------------------- | --------------------------------------------------------------------------------------------- |
+| `calendar.events.owned` | **เพิ่มลง Google Calendar** เพิ่มการจองห้องหนึ่งรายการลงปฏิทินหลักของผู้ใช้                                |
+| `calendar.freebusy`     | อ่านช่วงที่ผู้ใช้ไม่ว่างหนึ่งครั้ง เพื่อหาเวลาที่ตรงกันในพื้นที่ทีม ([ขั้นตอน](team-hub.md#นัดหมายจาก-google-calendar)) |
+
+หากใช้สองอย่างนี้ ให้เปิด Google Calendar API ในโครงการเดียวกัน และเพิ่มทั้งสอง scope ในหน้าขอความยินยอม (consent screen) Worker ไม่เก็บโทเคนไว้
 
 ### เข้าสู่ระบบด้วย LINE
 
@@ -296,6 +310,34 @@ pnpm vapid     # รันที่โฟลเดอร์รากของ re
 - preview ของ pull request ใช้ secret จาก Preview base config ซึ่ง `pnpm vapid` ไม่ได้ตั้งให้ preview จึงไม่มี Web Push
 - การส่งผ่านบริการแจ้งเตือนของเบราว์เซอร์ไม่ต้องสมัครบัญชีเพิ่ม บน iPhone และ iPad ผู้ใช้ต้องเพิ่มเว็บลงหน้าจอโฮมก่อน (iOS 16.4 ขึ้นไป)
 
+### การแจ้งเตือนในแอป Android (FCM)
+
+[แอป Android](../apps/android/README.md) ใช้ Web Push ไม่ได้ จึงรับแจ้งเตือนผ่าน Firebase Cloud Messaging ถ้าไม่ตั้ง secret นี้ แอปจะซ่อนสวิตช์แจ้งเตือน ส่วน Web Push ยังทำงานตามเดิม
+
+1. ใน Firebase console สร้างโปรเจกต์และเพิ่มแอป Android สองตัว คือ `dev.biggoanalytics.tangwong` และ `dev.biggoanalytics.tangwong.testing` เปิด Firebase Cloud Messaging API (V1) แล้วดาวน์โหลด `google-services.json`
+2. ในโปรเจกต์เดียวกัน สร้าง service account ที่มีบทบาท Firebase Cloud Messaging API Admin แล้วดาวน์โหลดกุญแจเป็นไฟล์ JSON เก็บทั้งสองไฟล์ไว้นอก repository
+3. ตั้งไฟล์กุญแจทั้งไฟล์เป็น secret
+
+   ```bash
+   npx wrangler secret put FCM_SERVICE_ACCOUNT < /path/to/service-account.json
+   ```
+
+4. build แอปพร้อม `google-services.json` ตามคู่มือของแอป และตั้ง secret ก่อนปล่อยแอปรุ่นนั้น แอปที่ CI สร้างไม่มีค่าของ Firebase จึงรับแจ้งเตือนไม่ได้
+
+Google เห็นหัวข้อ เช่น ชื่อบ้าน ประโยคทั่วไป แท็กที่เป็นแฮช และเส้นทางในเว็บ แต่ไม่ได้รับชื่อคนหรือเนื้อหาข้อความ ([ADR 0019](adr/0019-web-push.md))
+
+### ฟีเจอร์อื่นที่มีคู่มือแยก
+
+| ฟีเจอร์                                                             | ค่าที่ตั้ง                                                                                                                                           | คู่มือ                                                                  |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| ส่งสรุปประชุมไปช่อง Slack หนึ่งช่องหลังมีคนอนุมัติ                            | `SLACK_STANDUP`                                                                                                                                 | [ตั้งค่าสำหรับผู้ดูแลระบบ](design/office-brief.md#ตั้งค่าสำหรับผู้ดูแลระบบ)        |
+| GitHub และ Trello ในพื้นที่ทีม และการ์ดจาก GitHub ในห้องแชท              | `TEAM_GITHUB_APP_ID`, `TEAM_GITHUB_PRIVATE_KEY`, `TEAM_GITHUB_CLIENT_SECRET`, `TEAM_GITHUB_WEBHOOK_SECRET`, `TEAM_TRELLO_KEY`, `TEAM_TOKEN_KEY` | [ให้ผู้ดูแลห้องเชื่อมเอง](team-integrations.md#ให้ผู้ดูแลห้องเชื่อมเอง)            |
+| การเชื่อมต่อของพื้นที่ทีมด้วยบัญชีที่ผู้ดูแลระบบเลือก                              | `TEAM_INTEGRATIONS`                                                                                                                             | [ตั้งค่า Worker](team-integrations.md#ตั้งค่า-worker)                      |
+| หน้าติดตามระบบ `/admin` พร้อมรายงานจากผู้ใช้และ traffic ที่ Cloudflare นับ | `MONITOR_ACCESS_TEAM`, `MONITOR_ACCESS_AUD`, `MONITOR_OPERATOR_SUBS`, `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN`                                     | [operations.md](operations.md)                                       |
+| Google Analytics                                                  | `GA_MEASUREMENT_ID`                                                                                                                             | [operations.md](operations.md#google-analytics)                      |
+| แพ็กเกจของบ้านพร้อมขีดจำกัด สำหรับบ้านที่สร้างใหม่                           | `PLAN_ENROLLMENT`                                                                                                                               | [แพ็กเกจของบ้าน](subscriptions.md#ผู้ดูแลระบบ)                            |
+| พักการรับรายงานข้อผิดพลาดแบบไม่ระบุตัวตนจากเบราว์เซอร์และแอป ซึ่งเปิดอยู่ตั้งแต่ต้น | `CLIENT_ERRORS_DISABLED`                                                                                                                        | [client-errors.md](client-errors.md#controls-and-triage) (ภาษาอังกฤษ) |
+
 ### ช่องทางติดต่อเรื่องข้อมูลส่วนบุคคล
 
 ควรตั้งก่อนเปิดให้บุคคลภายนอกใช้งาน
@@ -330,9 +372,12 @@ TANGWONG_URL=https://<host> pnpm admin house <id>                  # ข้อ�
 TANGWONG_URL=https://<host> pnpm admin delete <id> --yes           # ลบบ้าน พร้อมโต๊ะ ชิป และไฟล์
 TANGWONG_URL=https://<host> pnpm admin forget <บ้าน> <uid> --yes   # คำขอลบข้อมูลของบุคคลหนึ่งในบ้านหนึ่ง
 TANGWONG_URL=https://<host> pnpm admin forget-account <uid> --yes  # ลบการผูกบัญชีและโปรไฟล์ที่บันทึกไว้
+TANGWONG_URL=https://<host> pnpm admin dashboard                   # สวิตช์ฟีเจอร์ รายงานที่รออยู่ และรายการบ้านหนึ่งหน้า
 ```
 
-เมื่ออัปเกรดเป็นรุ่นที่ซิงก์รายการบ้านข้ามอุปกรณ์ ให้ทำตาม[ขั้นตอนย้ายรายการบ้านเดิมและตรวจคำขอลบบัญชี](operations.md) บน staging ก่อน production
+`pnpm admin` ยังปิดการสร้างบ้านใหม่ การค้นหาเพลง หรือการรับรายงานชั่วคราว (`feature`) ปิดรายงาน (`close-report`) และนำสมาชิกเดิมเข้ารายการบ้านที่ใช้ร่วมกันทุกอุปกรณ์ (`index-houses`) ได้ วิธีใช้อยู่ใน [operations.md](operations.md)
+
+เมื่ออัปเกรดจากรุ่นที่เก็บรายการบ้านไว้เฉพาะในแต่ละเครื่อง ให้ทำตาม[ขั้นตอนย้ายรายการบ้านเดิมและตรวจคำขอลบบัญชี](operations.md#ย้ายรายการบ้านเดิมให้ใช้ได้ข้ามอุปกรณ์) บน staging ก่อน production
 
 ระบบไม่ลบบ้านอัตโนมัติเมื่อไม่มีคนเข้า บ้านถูกลบโดยเจ้าของบ้านหรือผู้ดูแลระบบเท่านั้น ([ADR 0013](adr/0013-operator-tools-and-idle-houses.md))
 
@@ -342,20 +387,25 @@ TANGWONG_URL=https://<host> pnpm admin forget-account <uid> --yes  # ลบก�
 
 ### สิ่งที่ workflow ทำ
 
-| เหตุการณ์                                 | ลำดับงาน                                                               | ไฟล์                                               |
-| --------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------- |
-| เปิดหรือ push เข้า pull request            | `check` + `kernels` + 16 shard + `dependency-review` → `e2e`          | [`ci.yml`](../.github/workflows/ci.yml)           |
-| pull request เข้า merge queue            | `check` + `kernels` + 16 shard → `e2e` บน `main` ล่าสุด                 | [`ci.yml`](../.github/workflows/ci.yml)           |
-| push หรือสั่ง CI เองบน `main`              | `check` + `kernels` + 16 shard → `e2e` → staging ถ้ามี → deploy + smoke | [`ci.yml`](../.github/workflows/ci.yml)           |
-| pull request จาก branch ใน repository นี้ | build → `wrangler preview --name pr-<เลข>` → smoke test → comment ลิงก์ | [`preview.yml`](../.github/workflows/preview.yml) |
-| ปิด pull request                         | ลบ preview และข้อมูลของ preview                                         | [`preview.yml`](../.github/workflows/preview.yml) |
+| เหตุการณ์                                 | ลำดับงาน                                                                               | ไฟล์                                                                                                                                                 |
+| --------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| เปิดหรือ push เข้า pull request            | `check` + `kernels` + 16 shard + `dependency-review` → `e2e`                          | [`ci.yml`](../.github/workflows/ci.yml)                                                                                                             |
+| pull request เข้า merge queue            | `check` + `kernels` + 16 shard → `e2e` บน `main` ล่าสุด                                 | [`ci.yml`](../.github/workflows/ci.yml)                                                                                                             |
+| push หรือสั่ง CI เองบน `main`              | `check` + `kernels` + 16 shard → `e2e` → staging ถ้ามี → deploy + smoke                 | [`ci.yml`](../.github/workflows/ci.yml)                                                                                                             |
+| pull request จาก branch ใน repository นี้ | build → `wrangler preview --name pr-<เลข>` → smoke test → comment ลิงก์                 | [`preview.yml`](../.github/workflows/preview.yml)                                                                                                   |
+| ปิด pull request                         | ลบ preview และข้อมูลของ preview                                                         | [`preview.yml`](../.github/workflows/preview.yml)                                                                                                   |
+| ทุกชั่วโมง นาทีที่ 17                         | smoke test ของ production และตรวจพื้นที่เก็บไฟล์ พร้อมตรวจ dependency ของ production วันละครั้ง | [`monitor.yml`](../.github/workflows/monitor.yml)                                                                                                   |
+| งานของ CI, monitoring หรือ Apple จบ      | ส่งข้อความเข้า Slack เรื่องการ deploy ความล้มเหลว และการกลับมาปกติ                            | [`ci-slack.yml`](../.github/workflows/ci-slack.yml)                                                                                                 |
+| pull request หรือการ merge แก้แอปบนเครื่อง  | build และทดสอบแอปนั้น                                                                   | [`apple.yml`](../.github/workflows/apple.yml), [`android.yml`](../.github/workflows/android.yml), [`windows.yml`](../.github/workflows/windows.yml) |
+| maintainer สั่งบน `main`                  | build ลงนาม และเผยแพร่แอป Mac                                                          | [`mac-release.yml`](../.github/workflows/mac-release.yml)                                                                                           |
 
 งาน `kernels` รัน `pnpm run wasm:test` เทียบผลใน workerd วัดเวลาใน Node และทดสอบการส่งตำแหน่งเมื่อมีโหลด ทั้ง 16 shard รันพร้อมกับ `check` และ `kernels` งานบังคับ `e2e` ตรวจว่าทั้งหมดผ่าน รวมถึง `dependency-review` เมื่อมีการตรวจนี้ ดู[คู่มือทดสอบ](testing.md)
 
 งาน production ทำงานบน `main` หลังผลตรวจผ่าน รวมถึง [staging](delivery.md) หากเปิดไว้
 
-1. รัน `pnpm run build:release` เตรียมข่าวอัปเดตและรับรองที่มาของไฟล์ใน `apps/web/dist` หากไม่มี `CLOUDFLARE_API_TOKEN` ระบบจะแจ้งเตือนและข้ามการเผยแพร่ข่าว การ deploy และ smoke
-2. สร้างโมดูล PCM ส่วนตัวใหม่แล้ว deploy บริการถอดเสียงจาก `apps/worker` จากนั้นทดสอบผ่าน binding ชั่วคราวที่ส่ง PCM สังเคราะห์ไปยังบริการจริง ต้องได้รับผลสำเร็จและฟิลด์ `text` ชนิดสตริง หากไม่ผ่านจะหยุดก่อน deploy แอป
+1. ค้นหาตัวติดตั้งสำหรับ Mac, Android และ Windows ที่เผยแพร่แล้ว เพื่อแสดงปุ่มดาวน์โหลดบนหน้าแรก ถ้า checksum ไม่ตรง งานจะหยุด
+2. รัน `pnpm run build:release` เตรียมข่าวอัปเดตและรับรองที่มาของไฟล์ใน `apps/web/dist` หากไม่มี `CLOUDFLARE_API_TOKEN` ระบบจะแจ้งเตือนและข้ามการเผยแพร่ข่าว การ deploy และ smoke
+3. สร้างโมดูล PCM ส่วนตัวใหม่แล้ว deploy บริการถอดเสียงจาก `apps/worker` จากนั้นทดสอบผ่าน binding ชั่วคราวที่ส่ง PCM สังเคราะห์ไปยังบริการจริง ต้องได้รับผลสำเร็จและฟิลด์ `text` ชนิดสตริง หากไม่ผ่านจะหยุดก่อน deploy แอป
 
    ```bash
    node ../speech/build-pcm.mjs
@@ -363,12 +413,15 @@ TANGWONG_URL=https://<host> pnpm admin forget-account <uid> --yes  # ลบก�
    node probe-speech.mjs
    ```
 
-3. ตรวจรุ่นเดิมเพื่อใช้ย้อนกลับเมื่อเข้าเงื่อนไข แล้วรัน `wrangler deploy --tag <commit> --message <ชื่อ commit>`
-4. เทียบ ID รุ่นและ tag ของ commit กับ `/api/health` ตรวจไฟล์เว็บกับ `apps/web/dist` และตรวจข่าวอัปเดตที่เผยแพร่จริง smoke ตรวจผ่าน workers.dev และใช้ `--edge` ตรวจว่าโดเมนสาธารณะตอบได้แยกต่างหาก เพราะโซนอาจส่ง challenge ให้ runner
+4. ตรวจรุ่นเดิมเพื่อใช้ย้อนกลับเมื่อเข้าเงื่อนไข แล้วรัน `wrangler deploy --tag <commit> --message <ชื่อ commit>`
+5. เทียบ ID รุ่นและ tag ของ commit กับ `/api/health` และตรวจไฟล์เว็บกับ `apps/web/dist` smoke ตรวจผ่าน workers.dev และใช้ `--edge` ตรวจว่าโดเมนสาธารณะตอบได้แยกต่างหาก เพราะโซนอาจส่ง challenge ให้ runner
+6. เทียบข่าวอัปเดตที่เผยแพร่บน production กับรุ่นนี้
+
+งานบน `main` ต่อคิวกันทีละงาน และเก็บเฉพาะงานที่รออยู่ล่าสุด การ deploy ครั้งหนึ่งจึงอาจมีหลาย pull request รายละเอียดของแต่ละขั้นและวิธีรับมือเมื่อล้มเหลวอยู่ใน[หัวข้อ Deploy](MAINTAINING.md#deploy) และ[หัวข้อเมื่อ e2e หรือ smoke test ไม่ผ่าน](MAINTAINING.md#เมื่อ-e2e-หรือ-smoke-test-ไม่ผ่าน)
 
 preview ของแต่ละ pull request มี Durable Objects ของตนเองซึ่งเริ่มว่าง จึงไม่แตะข้อมูล production pull request จาก fork และของ Dependabot ไม่ได้รับ secret จึงไม่มี preview
 
-deploy `main` ซ้ำได้ที่ Actions → CI → Run workflow
+deploy `main` ซ้ำได้ที่ Actions → CI → Run workflow อย่ารันงานเก่าซ้ำเมื่อมีงานที่ใหม่กว่า เพราะงานนั้น build และ deploy commit เก่าของตัวเอง
 
 ### การตั้งค่าสำหรับ repository นี้
 
@@ -377,9 +430,12 @@ deploy `main` ซ้ำได้ที่ Actions → CI → Run workflow
 | `CLOUDFLARE_API_TOKEN`       | GitHub Actions secret                                                                            | ให้ wrangler deploy และสร้าง preview                                                          |
 | `CLOUDFLARE_ACCOUNT_ID`      | GitHub Actions secret                                                                            | บัญชี Cloudflare ที่ deploy (ดูได้จาก `npx wrangler whoami`)                                      |
 | `ART_DEPLOY_KEY`             | GitHub Actions secret และ Dependabot secret                                                      | อ่านภาพจาก `tangwong-art` จำเป็นสำหรับงานที่ใช้ภาพจริง                                             |
+| `TANGWONG_CI_SLACK_WEBHOOK`  | GitHub Actions secret ไม่บังคับ                                                                     | ส่งข้อความของ `ci-slack.yml` ไปช่อง Slack ([วิธีตั้ง](MAINTAINING.md#slack-ci-alerts))             |
 | `SESSION_SECRET` ของ preview | Preview base config บน Cloudflare (`npx wrangler preview base-config secret put SESSION_SECRET`) | preview ไม่สืบทอด secret จาก production ต้องตั้งก่อนมี pull request แรก และใช้ค่าคนละค่ากับ production |
 
-[`scripts/github-setup.sh`](../scripts/github-setup.sh) ตั้งค่า repository, ruleset ของ `main`, environment `production` และ `preview` และพิมพ์รายชื่อ secret ที่ยังขาด สคริปต์ไม่แตะ secret วิธีสร้าง Cloudflare API token และขั้นตอนทั้งหมดอยู่ใน [`MAINTAINING.md`](MAINTAINING.md)
+staging และการออกรุ่นของแอป Mac มีค่าของตัวเอง ดูรายการใน [`configuration.md`](configuration.md#github-actions)
+
+[`scripts/github-setup.sh`](../scripts/github-setup.sh) ตั้งค่า repository, ruleset ของ `main`, environment `production` และ `preview` และพิมพ์รายชื่อ secret ที่จำเป็นแต่ยังขาด สคริปต์ไม่แตะ secret วิธีสร้าง Cloudflare API token และขั้นตอนทั้งหมดอยู่ใน [`MAINTAINING.md`](MAINTAINING.md)
 
 ### การใช้กับ fork หรือ repository ของตนเอง
 
@@ -388,6 +444,8 @@ workflow ของโครงการนี้ผูกกับ production �
 - `routes` ใน `apps/worker/wrangler.jsonc` (ดูหัวข้อ "Deploy ครั้งแรก")
 - `environment.url`, `PRODUCTION_URL` และ `WORKER_URL` ของ job `deploy` ใน `.github/workflows/ci.yml` ตรวจปลายทางใน[งานติดตามระบบ](../.github/workflows/monitor.yml), `scripts/updates.mjs` และ `scripts/delivery.mjs` ก่อนเปิดใช้งานอัตโนมัติ
 - `.github/actions/art/action.yml` ซึ่ง checkout `biggo-analytics/tangwong-art` ต้องชี้ไปที่ repository ภาพส่วนตัวของตนเอง ใส่ commit ของ repository นั้นใน `art.lock` และตั้ง `ART_DEPLOY_KEY` เป็น deploy key ของ repository นั้น (ดู [`art.md`](art.md))
+- `scripts/app-releases.sh` ซึ่งอ่าน release ของ `biggo-analytics/tangwong` เสมอ แอปที่เผยแพร่แล้วเปิดเว็บของโครงการนี้ ให้ลบขั้นตอนนี้ออกจาก `ci.yml` และ `preview.yml` ไม่เช่นนั้นหน้าแรกของตนเองจะเสนอแอปที่เปิดเว็บอื่น
+- `monitor.yml`, `ci-slack.yml` และ `mac-release.yml` ทำงานเฉพาะใน `biggo-analytics/tangwong` ถ้าต้องการใช้ ให้แก้ชื่อ repository ใน `if:` ของไฟล์เหล่านั้น
 - `scripts/github-setup.sh` รับชื่อ repository เป็นอาร์กิวเมนต์ (`scripts/github-setup.sh <owner>/<repo>`) แต่ตั้งคำอธิบาย เว็บไซต์ และ topics ของตั้งวงด้วย ควรอ่านสคริปต์ก่อนรัน
 
 PR จาก fork ทดสอบด้วยภาพตัวแทนได้ ส่วน release และ preview ต้องใช้ภาพจริง
@@ -397,7 +455,7 @@ PR จาก fork ทดสอบด้วยภาพตัวแทนได�
 1. รัน `pnpm smoke https://<host>` ทุกข้อต้องผ่าน สคริปต์ส่งเฉพาะคำขอ GET และไม่สร้างข้อมูล รายการที่ตรวจอยู่ใน [`testing.md`](testing.md)
 2. เปิด `https://<host>/api/health` ค่า `version.tag` คือ commit ที่ deploy เมื่อ deploy จาก CI และเปิด `https://<host>/api/auth/providers` เพื่อดูว่าเปิดการเข้าสู่ระบบแบบใดบ้าง
 3. เปิดหน้าเว็บ ตั้งชื่อ สร้างบ้าน ส่งลิงก์เชิญไปอีกเครื่องหนึ่ง แล้วใช้บัญชีทดสอบลองกลับเข้าบ้าน ตรวจว่าได้ยินเสียงประชุมทั้งสองฝั่ง และเล่นกับบอตหนึ่งตา
-4. ตรวจ Workers Logs ใน Cloudflare dashboard ว่าไม่มี error (`observability` เปิดอยู่ใน `wrangler.jsonc`)
+4. ตรวจ Workers Logs และ Issues ใน Cloudflare dashboard ว่าไม่มี error (`observability` เปิดอยู่ใน `wrangler.jsonc`)
 
 ## การย้อนเวอร์ชัน (rollback)
 

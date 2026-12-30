@@ -38,6 +38,9 @@ body:
         - แชท ข้อความส่วนตัว และไฟล์ (Chat, private messages, files)
         - เสียง วิดีโอ และการแชร์หน้าจอ (Voice, video, screen sharing)
         - ห้องประชุม โน้ต และไวท์บอร์ด (Meeting room, notes, whiteboard)
+        - บทถอดเสียงและสรุปประชุม (Transcripts and meeting summaries)
+        - บอร์ดงาน (Task boards)
+        - พื้นที่ทีม และการลา (Team workspace, leave)
         - เพลงในบ้าน (House music)
         - ป๊อกเด้ง (Pok Deng)
         - ดัมมี่ (Dummy)
@@ -47,6 +50,7 @@ body:
         - นัดวง LINE และการแจ้งเตือน (Events, LINE, notifications)
         - เข้าสู่ระบบ ลิงก์เชิญ และการลบข้อมูล (Sign-in, invite links, erasing data)
         - การติดตั้งแอป (PWA) และมือถือ (Installed app (PWA), mobile)
+        - แอปบน Mac, Windows หรือ Android (Mac, Windows or Android app)
         - อื่น ๆ (Other)
     validations:
       required: true

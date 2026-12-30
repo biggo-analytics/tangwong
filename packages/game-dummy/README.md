@@ -41,7 +41,13 @@ schema ของดัมมี่อยู่ใน `DummyRulesSchema` ขอ�
 
 ## ฝั่ง Worker
 
-[Rust](../../apps/worker/rust/src/games/dummy.rs) หาแผนน็อค เลือกเก็บ ลงชุด ฝาก และเลือกไพ่ทิ้งให้บอทหรือเมื่อหมดเวลา ข้อมูลไพ่ที่ส่งเข้า Wasm มีเฉพาะมือผู้เล่นที่ถึงตา กองกลาง และชุดบนโต๊ะ `applyDummy` ตรวจ action อีกครั้งก่อนบันทึก ดู[ตัวเชื่อม TypeScript](../../apps/worker/src/games-rust.ts) และ[ชุดเทียบผลใน workerd](../../apps/worker/test/games-rust.test.ts) ที่ GitHub Actions รันควบคู่กับเทสแพ็กเกจ
+[Rust](../../apps/worker/rust/src/games/dummy.rs) หาแผนน็อค เลือกเก็บ ลงชุด ฝาก และเลือกไพ่ทิ้งให้บอทหรือเมื่อหมดเวลา การตัดสินใจเหล่านี้ได้รับเฉพาะมือผู้เล่นที่ถึงตา กองกลาง และชุดบนโต๊ะ ผ่าน[ตัวเชื่อมของบอท](../../apps/worker/src/games-rust.ts) แล้ว `applyDummy` ตรวจ action อีกครั้งก่อนบันทึก
+
+Rust ยังตรวจการวางไพ่ ตรวจการน็อคทั้งชุด บอกว่าใบที่ทิ้งทำให้เสียค่าปรับหรือไม่ และคิดแต้มเมื่อจบตา ผ่าน [`dummy-rust.ts`](../../apps/worker/src/dummy-rust.ts) การคิดแต้มต้องใช้ไพ่ที่เหลือของทุกคน จึงล้างข้อมูลที่ส่งเข้าไปทันทีหลังคำนวณเสร็จ ชุดเทียบผลใน workerd แยกเป็น[บอท](../../apps/worker/test/games-rust.test.ts) [การวาง น็อค และคิดแต้ม](../../apps/worker/test/gameplay-rust.test.ts) และ[ค่าปรับของใบที่ทิ้ง](../../apps/worker/test/rules-rust.test.ts) GitHub Actions รันทั้งหมดควบคู่กับเทสแพ็กเกจ
+
+## คำใบ้น็อคในเบราว์เซอร์
+
+หน้าจอหาแผนน็อคจากไพ่ในมือของผู้เล่นคนนั้นเอง ([ADR 0042](../../docs/adr/0042-dummy-hints.md)) เมื่อผู้เล่นนั่งลง [`hint.ts`](../../apps/web/src/games/dummy/hint.ts) จะโหลดโมดูล Rust ขนาดเล็กที่แยกจากของ Worker ระหว่างรอหรือเมื่อโหลดไม่สำเร็จ หน้าจอใช้ `findKnock` ของแพ็กเกจนี้แทน [เทส](../../apps/web/test/dummy-hint.test.ts)เทียบว่าทั้งสองทางให้แผนเดียวกัน
 
 ## เทส
 

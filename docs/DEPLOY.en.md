@@ -8,7 +8,7 @@ Every setting (secrets, bindings and variables) is described in [`configuration.
 
 ## Overview
 
-- The public [`tangwong` Worker](../apps/worker/wrangler.jsonc) serves `/api/*` and static files from `apps/web/dist`. Wrangler ships its TypeScript entry point and Rust WebAssembly together in one Worker version.
+- The public [`tangwong` Worker](../apps/worker/wrangler.jsonc) answers `/api/*` and the routes that connect AI assistants (`/mcp`, `/oauth/*` and `/.well-known/*`), and serves static files from `apps/web/dist`. Wrangler ships its TypeScript entry point and Rust WebAssembly together in one Worker version.
 - SQLite-backed Durable Objects hold application state. A private [`tangwong-speech` Worker](../apps/speech/wrangler.jsonc) uses a Paxa container and can route completed clips to a private GPU service. The `SPEECH` binding and a tagged app version enable it in production. Preview and staging omit this binding. See [ADR 0030](adr/0030-meeting-speech.md).
 
 ## Before you start
@@ -16,7 +16,7 @@ Every setting (secrets, bindings and variables) is described in [`configuration.
 - A Cloudflare account with Containers enabled for the production speech service as configured.
 - A running Docker engine to build and test the private speech image.
 - [rustup](https://rustup.rs/). [`apps/worker/rust/rust-toolchain.toml`](../apps/worker/rust/rust-toolchain.toml) pins Rust and the `wasm32-unknown-unknown` target.
-- Node.js 22 or later, and pnpm at the version in `packageManager` of [`package.json`](../package.json) (turn it on with
+- Node.js 22.12 or later, and pnpm at the version in `packageManager` of [`package.json`](../package.json) (turn it on with
   `corepack enable`).
 - The game's pixel art.
 
@@ -37,6 +37,8 @@ Every setting (secrets, bindings and variables) is described in [`configuration.
    - `routes` points at `tangwong.biggo-analytics.dev`, this project's domain. Remove `routes`, or change it to your own
      domain (see "Your own domain").
    - To use another Worker name, change `name`.
+   - Without Containers, remove `services`. The app then runs without transcription, like the previews, and you can skip
+     the speech Worker in the next step.
 
 3. Sign in to your Cloudflare account. The command opens a browser.
 
@@ -119,7 +121,7 @@ Update the VM gateway first, then the private speech Worker. Run the GPU probe b
 
    This checks Paxa, verifies that GPU transcription returned directly and checks that Pathumma returns a `recap` for synthetic Thai text. A silent fallback fails this check. The probe sends nothing to Slack. Configure [Slack delivery](design/office-brief.en.md#operator-setup) separately on the application Worker.
 
-Keep the Paxa container available. Removing the gateway secrets restores Paxa. The default keyword draft remains available. An AI request without a working gateway returns only saved information. See [ADR 0044](adr/0044-gpu-speech.en.md) and [ADR 0046](adr/0046-speaker-recaps.en.md).
+Keep the Paxa container available. Removing the gateway secrets restores Paxa. The default keyword draft remains available. An AI request without a working gateway returns only saved information. Putting the result of a meeting on a task board ([ADR 0051](adr/0051-meeting-to-boards.en.md)) also needs the gateway: without it, the board stays as it is and the page says that the assistant is not ready. The probe does not test this part. See [ADR 0044](adr/0044-gpu-speech.en.md) and [ADR 0046](adr/0046-speaker-recaps.en.md).
 
 ### Your own domain
 
@@ -180,7 +182,7 @@ To revert, remove both settings in that environment and reconnect participants. 
 
 ### Music search in the house (YouTube)
 
-Without it, people can still paste YouTube links, but cannot search by words.
+Without it, people can still paste links to single videos, but cannot search by words or add a whole playlist.
 
 1. In Google Cloud Console, enable the YouTube Data API v3, create an API key under Credentials, and restrict the key to
    the YouTube Data API v3.
@@ -192,8 +194,13 @@ Without it, people can still paste YouTube links, but cannot search by words.
 
 Google's default quota is 10,000 units a day, and one search costs 101 units. The site counts its own use per UTC day in
 `DirectoryDO` and stops at 9,000 units for the whole site, about 89 searches a day. Each person may search 20 times a
-day, and each IP address 40 times. Beyond that, the API answers HTTP 429 with `music_quota`. Pasting a link does not
-use the key, so it does not count. All of these numbers are in
+day, and each IP address 40 times. Reading a playlist counts as 5 units, and each person may read 60 a day.
+
+With **เล่นเพลงคล้ายกันต่อเมื่อหมดคิว** ("Play similar songs when the queue ends") on, a house also searches by itself,
+at most 20 times a day. Each of these searches also counts for the person whose action ran the queue out.
+
+Beyond a limit, a search or a playlist answers HTTP 429 with `music_quota`. Pasting a link to one video does not use the
+key, so it does not count. All of these numbers are in
 [`apps/worker/src/directory-do.ts`](../apps/worker/src/directory-do.ts).
 
 ### Signing in with a provider's account
@@ -237,6 +244,17 @@ and name, then drops it. It is never stored.
    npx wrangler secret put GOOGLE_CLIENT_ID
    npx wrangler secret put GOOGLE_CLIENT_SECRET
    ```
+
+The same client also reaches Google Calendar, with the same redirect URI. Signing in never asks for these scopes. Each is
+requested on its own, at the moment a person chooses the feature.
+
+| Scope                   | What it does                                                                                                                                   |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `calendar.events.owned` | **เพิ่มลง Google Calendar** ("Add to Google Calendar") adds one room booking to the person's main calendar                                       |
+| `calendar.freebusy`     | Reads when the person is busy, once, to find a common time in a team workspace ([steps](team-hub.en.md#find-common-time-with-google-calendar)) |
+
+For these two, turn on the Google Calendar API in the same project and add both scopes to the consent screen. The Worker
+stores no token.
 
 ### Sign in with LINE
 
@@ -370,6 +388,40 @@ pnpm vapid     # run at the repository root
 - Delivery goes through the browsers' own push services and needs no extra account. On iPhone and iPad, people must
   first add the site to the Home Screen (iOS 16.4 or later).
 
+### Notifications in the Android app (FCM)
+
+The [Android app](../apps/android/README.md) (guide in Thai) cannot use Web Push, so it gets notifications through Firebase
+Cloud Messaging. Without the secret, the app hides its notification switch and Web Push keeps working.
+
+1. In the Firebase console, create a project and add two Android apps, `dev.biggoanalytics.tangwong` and
+   `dev.biggoanalytics.tangwong.testing`. Turn on the Firebase Cloud Messaging API (V1) and download
+   `google-services.json`.
+2. In the same project, create a service account with the role Firebase Cloud Messaging API Admin and download its key as a
+   JSON file. Keep both files out of the repository.
+3. Set the whole key file as the secret.
+
+   ```bash
+   npx wrangler secret put FCM_SERVICE_ACCOUNT < /path/to/service-account.json
+   ```
+
+4. Build the app with `google-services.json`, as the app's guide describes. Set the secret before you publish that build.
+   The app that CI builds has no Firebase settings and receives no notifications.
+
+Google sees a title such as the name of the house, a general sentence, a hashed tag and a path in the site. It never gets a
+person's name or the text of a message ([ADR 0019](adr/0019-web-push.md)).
+
+### More features with a guide of their own
+
+| Feature                                                                                 | Settings                                                                                                                                        | Guide                                                                                          |
+| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Summaries of a meeting, sent to one Slack channel after a person approves them          | `SLACK_STANDUP`                                                                                                                                 | [Operator setup](design/office-brief.en.md#operator-setup)                                     |
+| GitHub and Trello in team workspaces, and cards from GitHub in chat rooms               | `TEAM_GITHUB_APP_ID`, `TEAM_GITHUB_PRIVATE_KEY`, `TEAM_GITHUB_CLIENT_SECRET`, `TEAM_GITHUB_WEBHOOK_SECRET`, `TEAM_TRELLO_KEY`, `TEAM_TOKEN_KEY` | [Room admins connect by themselves](team-integrations.en.md#room-admins-connect-by-themselves) |
+| Connections of a team workspace with credentials that the operator chooses              | `TEAM_INTEGRATIONS`                                                                                                                             | [Configure the Worker](team-integrations.en.md#configure-the-worker)                           |
+| The admin monitor at `/admin`, with user reports and the traffic that Cloudflare counts | `MONITOR_ACCESS_TEAM`, `MONITOR_ACCESS_AUD`, `MONITOR_OPERATOR_SUBS`, `CF_ACCOUNT_ID`, `CF_ANALYTICS_TOKEN`                                     | [operations.md](operations.md) (in Thai)                                                       |
+| Google Analytics                                                                        | `GA_MEASUREMENT_ID`                                                                                                                             | [operations.md](operations.md#google-analytics) (in Thai)                                      |
+| House plans with limits, for newly created houses                                       | `PLAN_ENROLLMENT`                                                                                                                               | [House plans](subscriptions.en.md#operators)                                                   |
+| Pausing the anonymous error reports of browsers and apps, which are on by default       | `CLIENT_ERRORS_DISABLED`                                                                                                                        | [Client error reports](client-errors.md#controls-and-triage)                                   |
+
 ### Contact for personal-data requests
 
 Set this before you open the site to people outside your group.
@@ -406,7 +458,16 @@ TANGWONG_URL=https://<host> pnpm admin house <id>                   # a summary 
 TANGWONG_URL=https://<host> pnpm admin delete <id> --yes            # erase a house with its tables, chips and files
 TANGWONG_URL=https://<host> pnpm admin forget <house> <uid> --yes   # erasure request for one person in one house
 TANGWONG_URL=https://<host> pnpm admin forget-account <uid> --yes   # erase linked sign-ins and the saved profile
+TANGWONG_URL=https://<host> pnpm admin dashboard                    # feature switches, waiting reports and a page of houses
 ```
+
+`pnpm admin` also turns off new houses, music search or reports for a while (`feature`), closes a report (`close-report`)
+and copies old memberships into the list of houses that every device shares (`index-houses`). [operations.md](operations.md)
+(in Thai) explains them.
+
+When you upgrade from a version that kept this list only on each device, follow the
+[steps to move the old lists and to check account erasure requests](operations.md#ย้ายรายการบ้านเดิมให้ใช้ได้ข้ามอุปกรณ์)
+(in Thai) on staging before production.
 
 Houses are never erased automatically for being idle. Only the house owner or the operator erases a house
 ([ADR 0013](adr/0013-operator-tools-and-idle-houses.md)).
@@ -418,20 +479,25 @@ The design is in [ADR 0017](adr/0017-contribution-flow-and-continuous-deployment
 
 ### What the workflows do
 
-| Event                                           | Jobs                                                                               | File                                              |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------- |
-| A pull request is opened or pushed to           | `check` + `kernels` + 16 shards + `dependency-review` → `e2e`                      | [`ci.yml`](../.github/workflows/ci.yml)           |
-| A pull request enters the merge queue           | `check` + `kernels` + 16 shards → `e2e` on the latest `main`                       | [`ci.yml`](../.github/workflows/ci.yml)           |
-| Push or manual CI run on `main`                 | `check` + `kernels` + 16 shards → `e2e` → optional staging → `deploy` and smoke    | [`ci.yml`](../.github/workflows/ci.yml)           |
-| A pull request from a branch of this repository | build → `wrangler preview --name pr-<number>` → smoke test → comment with the link | [`preview.yml`](../.github/workflows/preview.yml) |
-| A pull request is closed                        | Delete the preview and its data                                                    | [`preview.yml`](../.github/workflows/preview.yml) |
+| Event                                           | Jobs                                                                                                               | File                                                                                                                                                |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A pull request is opened or pushed to           | `check` + `kernels` + 16 shards + `dependency-review` → `e2e`                                                      | [`ci.yml`](../.github/workflows/ci.yml)                                                                                                             |
+| A pull request enters the merge queue           | `check` + `kernels` + 16 shards → `e2e` on the latest `main`                                                       | [`ci.yml`](../.github/workflows/ci.yml)                                                                                                             |
+| Push or manual CI run on `main`                 | `check` + `kernels` + 16 shards → `e2e` → optional staging → `deploy` and smoke                                    | [`ci.yml`](../.github/workflows/ci.yml)                                                                                                             |
+| A pull request from a branch of this repository | build → `wrangler preview --name pr-<number>` → smoke test → comment with the link                                 | [`preview.yml`](../.github/workflows/preview.yml)                                                                                                   |
+| A pull request is closed                        | Delete the preview and its data                                                                                    | [`preview.yml`](../.github/workflows/preview.yml)                                                                                                   |
+| Every hour, at minute 17                        | Smoke test of production and a look at the space for stored files. Once a day, an audit of the production packages | [`monitor.yml`](../.github/workflows/monitor.yml)                                                                                                   |
+| A run of CI, monitoring or the Apple build ends | A Slack message about a deploy, a failure or a recovery                                                            | [`ci-slack.yml`](../.github/workflows/ci-slack.yml)                                                                                                 |
+| A pull request or a merge changes a native app  | Build and test that app                                                                                            | [`apple.yml`](../.github/workflows/apple.yml), [`android.yml`](../.github/workflows/android.yml), [`windows.yml`](../.github/workflows/windows.yml) |
+| A maintainer starts it on `main`                | Build, sign and publish the Mac app                                                                                | [`mac-release.yml`](../.github/workflows/mac-release.yml)                                                                                           |
 
 The `kernels` job runs `pnpm run wasm:test`, compares results in workerd, measures timings in Node and tests movement delivery. The 16 browser shards run alongside `check` and `kernels`. The required `e2e` check verifies all their results and `dependency-review` when applicable. See [testing](testing.en.md).
 
 The production job runs on `main` after those checks and any enabled [staging deployment](delivery.md).
 
-1. Run `pnpm run build:release`, prepare the public updates and attest the files in `apps/web/dist`. Without `CLOUDFLARE_API_TOKEN`, CI skips publishing, deployment and smoke with a warning.
-2. Rebuild the private PCM module and deploy the speech service from `apps/worker`. A temporary remote binding sends synthetic PCM to the deployed service. The probe requires a successful response with a string `text` field. Failure stops the application rollout.
+1. Look up the published installers for Mac, Android and Windows, so that the home page offers them. A checksum that does not match stops the job.
+2. Run `pnpm run build:release`, prepare the public updates and attest the files in `apps/web/dist`. Without `CLOUDFLARE_API_TOKEN`, CI skips publishing, deployment and smoke with a warning.
+3. Rebuild the private PCM module and deploy the speech service from `apps/worker`. A temporary remote binding sends synthetic PCM to the deployed service. The probe requires a successful response with a string `text` field. Failure stops the application rollout.
 
    ```bash
    node ../speech/build-pcm.mjs
@@ -439,26 +505,36 @@ The production job runs on `main` after those checks and any enabled [staging de
    node probe-speech.mjs
    ```
 
-3. Check the live baseline for eligible rollback, then run `wrangler deploy --tag <commit> --message <commit subject>`.
-4. Match the deployed version ID and commit tag against `/api/health`, compare the assets with `apps/web/dist` and verify the public update history. Smoke checks workers.dev directly and checks the public domain separately with `--edge` because the zone can challenge runners.
+4. Check the live baseline for eligible rollback, then run `wrangler deploy --tag <commit> --message <commit subject>`.
+5. Match the deployed version ID and commit tag against `/api/health` and compare the assets with `apps/web/dist`. Smoke checks workers.dev directly and checks the public domain separately with `--edge` because the zone can challenge runners.
+6. Compare the public update history on production with this release.
+
+Runs on `main` go one after another, and only the newest waiting run is kept, so one deploy can carry several pull requests.
+What each step does, and what to do when one fails, is in [Deploying](MAINTAINING.en.md#deploying) and
+[When e2e or the smoke test fails](MAINTAINING.en.md#when-e2e-or-the-smoke-test-fails).
 
 Each pull request preview has its own Durable Objects, which start empty, so production data is never touched. Pull
 requests from forks and from Dependabot receive no Cloudflare secrets, so they get no preview.
 
-To deploy `main` again, use Actions → CI → Run workflow.
+To deploy `main` again, use Actions → CI → Run workflow. Do not re-run an old run when a newer one exists, because it builds
+and deploys its own older commit.
 
 ### Settings for this repository
 
-| Setting                  | Where                                                                                            | Purpose                                                                                                                  |
-| ------------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `CLOUDFLARE_API_TOKEN`   | GitHub Actions secret                                                                            | Lets wrangler deploy and create previews                                                                                 |
-| `CLOUDFLARE_ACCOUNT_ID`  | GitHub Actions secret                                                                            | The Cloudflare account to deploy to (shown by `npx wrangler whoami`)                                                     |
-| `ART_DEPLOY_KEY`         | GitHub Actions secret and Dependabot secret                                                      | Reads the images from `tangwong-art`. Required for builds using real images                                              |
-| Preview `SESSION_SECRET` | Preview base config on Cloudflare (`npx wrangler preview base-config secret put SESSION_SECRET`) | Previews do not inherit production secrets. Set it before the first pull request, with a value different from production |
+| Setting                     | Where                                                                                            | Purpose                                                                                                                  |
+| --------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `CLOUDFLARE_API_TOKEN`      | GitHub Actions secret                                                                            | Lets wrangler deploy and create previews                                                                                 |
+| `CLOUDFLARE_ACCOUNT_ID`     | GitHub Actions secret                                                                            | The Cloudflare account to deploy to (shown by `npx wrangler whoami`)                                                     |
+| `ART_DEPLOY_KEY`            | GitHub Actions secret and Dependabot secret                                                      | Reads the images from `tangwong-art`. Required for builds using real images                                              |
+| `TANGWONG_CI_SLACK_WEBHOOK` | GitHub Actions secret, optional                                                                  | Sends the messages of `ci-slack.yml` to a Slack channel ([setup](MAINTAINING.en.md#slack-ci-alerts))                     |
+| Preview `SESSION_SECRET`    | Preview base config on Cloudflare (`npx wrangler preview base-config secret put SESSION_SECRET`) | Previews do not inherit production secrets. Set it before the first pull request, with a value different from production |
+
+Staging and the release of the Mac app have settings of their own, listed in
+[`configuration.en.md`](configuration.en.md#github-actions).
 
 [`scripts/github-setup.sh`](../scripts/github-setup.sh) applies the repository settings, the `main` ruleset and the
-`production` and `preview` environments, and lists the secrets that are still missing. It never touches secrets. How to
-create the Cloudflare API token, and every other step, is in [`MAINTAINING.en.md`](MAINTAINING.en.md).
+`production` and `preview` environments, and lists the required secrets that are still missing. It never touches secrets.
+How to create the Cloudflare API token, and every other step, is in [`MAINTAINING.en.md`](MAINTAINING.en.md).
 
 ### Using a fork or your own repository
 
@@ -470,6 +546,10 @@ repository, change the following:
 - `.github/actions/art/action.yml`, which checks out `biggo-analytics/tangwong-art`. Point it at your own private art
   repository, put a commit of that repository in `art.lock`, and set `ART_DEPLOY_KEY` to a deploy key of that
   repository (see [`art.en.md`](art.en.md)).
+- `scripts/app-releases.sh`, which always reads the releases of `biggo-analytics/tangwong`. The published apps open this
+  project's site, so remove its step from `ci.yml` and `preview.yml`, or your home page offers apps that open another site.
+- `monitor.yml`, `ci-slack.yml` and `mac-release.yml` run only in `biggo-analytics/tangwong`. Change the repository name in
+  their `if:` if you want to use them.
 - `scripts/github-setup.sh` takes the repository as an argument (`scripts/github-setup.sh <owner>/<repo>`), but it also
   sets TangWong's description, website and topics. Read the script before you run it.
 
@@ -482,7 +562,7 @@ Fork PRs can test with placeholders. Releases and previews require real images.
 2. Open `https://<host>/api/health`: `version.tag` is the deployed commit when CI deployed it. Open
    `https://<host>/api/auth/providers` to see which sign-in methods are on.
 3. Open the site, choose a name, create a house, send an invite link to another device, then test reconnection, two-way meeting audio and a bot turn with test accounts.
-4. Check Workers Logs in the Cloudflare dashboard for errors (`observability` is on in `wrangler.jsonc`).
+4. Check Workers Logs and Issues in the Cloudflare dashboard for errors (`observability` is on in `wrangler.jsonc`).
 
 ## Rolling back
 

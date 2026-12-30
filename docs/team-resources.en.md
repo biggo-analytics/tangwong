@@ -2,7 +2,7 @@
 
 [ภาษาไทย](team-resources.md) · [Team Hub](team-hub.en.md) · [Leave, overtime and check-in](team-modules.en.md)
 
-Open **พื้นที่ทีม → select the room → ตั้งค่าห้อง → วางแผนและวิเคราะห์**. Enable **ภาระงาน** (workload) and **เวลาและต้นทุน** (time and cost) independently, then choose **บันทึกการตั้งค่า**. Both use the **งานของฉัน** board. Settings also enables the board when either feature is selected. Turning off a feature or its board hides the affected data and stops writes. Re-enabling restores retained records.
+Open **กิจกรรม → ออฟฟิศ → พื้นที่ทีม** (activities, office, team space), select the room and open **ตั้งค่าห้อง → วางแผนและวิเคราะห์** (room settings, planning and analysis). Enable **ภาระงาน** (workload) and **เวลาและต้นทุน** (time and cost) independently, then choose **บันทึกการตั้งค่า**. Both use the **งานของฉัน** board. Settings also enables the board when either feature is selected. Turning off a feature or its board hides the affected data and stops writes. Re-enabling restores retained records.
 
 | Role                      | Workload                                                   | Time and cost                                                          |
 | ------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------- |

@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0036-mcp-read-only.md)
 
-Proposed · 2026-12-25
+- Status: Accepted · 2026-12-25
 
 ## Context
 

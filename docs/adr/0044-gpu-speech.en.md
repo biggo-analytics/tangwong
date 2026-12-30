@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0044-gpu-speech.md)
 
-Proposed · 2026-12-28 · Partially superseded by ADR 0046 and ADR 0051
+- Status: Accepted · 2026-12-29 · Partially superseded by ADR 0046 and ADR 0051 · Changed 2026-12-29 and 2026-12-30
 
 ## Context
 
@@ -21,10 +21,10 @@ The operator must protect the gateway credentials and disable audio, prompt and 
 
 [Deploy](../DEPLOY.en.md) and [test the GPU service](../../apps/asr/README.md) separately. Removing the gateway secrets restores Paxa and keyword drafting without migrating room data or changing the client protocol.
 
-## Update 2026-12-29
+## Changed 2026-12-29
 
 [ADR 0046](0046-speaker-recaps.en.md) changes the requested AI draft to per-speaker paraphrases with numbered references. Transcription, retention and approval permissions stay the same.
 
-## Update 2026-12-30
+## Changed 2026-12-30
 
 [ADR 0051](0051-meeting-to-boards.en.md) lets a meeting change the cards of the task board that its room is linked to. Drafts for Slack still change no task and still need approval.

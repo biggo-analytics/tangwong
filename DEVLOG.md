@@ -635,3 +635,55 @@
 - รวมปุ่มปรับเสียงเข้ากับรายชื่อในมุมมองแบบง่าย เก็บระดับเสียงแยกตามบัญชีบนเครื่องและคงการปิดเสียงตอนสลับ SFU กับ mesh
 - ตรวจการเลือกหลายคนและเวลารอก่อนชวนซ้ำ รวมถึงการล้างข้อมูลเมื่อเลิกใช้บัญชี
 - ใน GitHub Actions ให้รอผลตอบกลับก่อนส่งข้อความชุดถัดไป รอแผนที่วาดพิกัดจริง และตรวจภาพแบบฟอร์มหลังหมุนจอกลับโดยใช้เกณฑ์พิกเซลเดิม
+
+## 2026-12-25 ถึง 12-29 · สรุปงานที่รวมเข้า `main`
+
+ช่วงนี้มีหลายคนทำงานพร้อมกันและ merge กว่าร้อย PR รายการทั้งหมดแยกตามวันอยู่ใน [`CHANGELOG.md`](CHANGELOG.md) เรื่องหลักมีดังนี้
+
+- **งานของทีม**: บอร์ดงานในบ้าน ([#156](https://github.com/biggo-analytics/tangwong/pull/156), [#157](https://github.com/biggo-analytics/tangwong/pull/157), [#158](https://github.com/biggo-analytics/tangwong/pull/158), ADR 0038 และ 0041), การลา ([#201](https://github.com/biggo-analytics/tangwong/pull/201), [#206](https://github.com/biggo-analytics/tangwong/pull/206), ADR 0043), การ์ด GitHub ในห้องแชท ([#169](https://github.com/biggo-analytics/tangwong/pull/169), ADR 0040) และการให้ผู้ช่วย AI อ่านบ้านแบบอ่านอย่างเดียว ([#160](https://github.com/biggo-analytics/tangwong/pull/160), ADR 0036)
+- **แอปของแต่ละระบบ**: Mac ([#183](https://github.com/biggo-analytics/tangwong/pull/183)), Windows ([#186](https://github.com/biggo-analytics/tangwong/pull/186)) และการแจ้งเตือนบน Android ([#199](https://github.com/biggo-analytics/tangwong/pull/199), [#205](https://github.com/biggo-analytics/tangwong/pull/205))
+- **การโทรและการแจ้งเตือน**: โทรหาคนที่ไม่ได้อยู่ในบ้าน ([#227](https://github.com/biggo-analytics/tangwong/pull/227), ADR 0045) และแจ้งสายเมื่อหน้าเว็บอยู่หลังแท็บอื่นหรือถูกพับไว้ ([#225](https://github.com/biggo-analytics/tangwong/pull/225), [#226](https://github.com/biggo-analytics/tangwong/pull/226))
+- **โลกของบ้าน**: แบบบ้านบนที่ดินเปล่า ([#255](https://github.com/biggo-analytics/tangwong/pull/255), ADR 0047 ถึง 0049), ธีมบ้านไร่และอวกาศ ([#231](https://github.com/biggo-analytics/tangwong/pull/231), [#234](https://github.com/biggo-analytics/tangwong/pull/234)), รถ ([#240](https://github.com/biggo-analytics/tangwong/pull/240)), โหมดต่อสู้ ([#241](https://github.com/biggo-analytics/tangwong/pull/241)) และของแต่งบ้านอีกหลายพันชิ้น ([#229](https://github.com/biggo-analytics/tangwong/pull/229), [#230](https://github.com/biggo-analytics/tangwong/pull/230), [#255](https://github.com/biggo-analytics/tangwong/pull/255))
+- **ถอดเสียงและสรุป**: ถอดเสียงไทยบน GPU ([#207](https://github.com/biggo-analytics/tangwong/pull/207), ADR 0044) และสรุปแยกตามผู้พูดที่คนตรวจก่อนส่ง Slack ([#253](https://github.com/biggo-analytics/tangwong/pull/253), ADR 0046)
+
+## 2026-12-30 · บอร์ดงาน จากประชุมถึงการ์ด ภาพ 3D และความเร็ว
+
+**ทำแล้ว**
+
+- บอร์ดงานเริ่มจาก Agile Sprint มีโปรเจกต์ คำสั่ง ปฏิทิน ไทม์ไลน์ สรุป และการนำเข้าจาก Trello ([#263](https://github.com/biggo-analytics/tangwong/pull/263), ADR 0050) ย้อนการเปลี่ยนแปลงด้วย Z ([#266](https://github.com/biggo-analytics/tangwong/pull/266)) หน้าตาใหม่พร้อมวิวพิกเซลของแต่ละบอร์ด ([#267](https://github.com/biggo-analytics/tangwong/pull/267)) และการ์ดเงา ([#268](https://github.com/biggo-analytics/tangwong/pull/268), ADR 0052)
+- ผู้ช่วยอ่านบทถอดเสียงหลังประชุมแล้วสร้างหรือแก้การ์ดบนบอร์ดที่เชื่อมไว้ ([#260](https://github.com/biggo-analytics/tangwong/pull/260), [#265](https://github.com/biggo-analytics/tangwong/pull/265), ADR 0051)
+- ทุกหน้าจอใช้ธีมเดียวกัน ([#257](https://github.com/biggo-analytics/tangwong/pull/257)) ออฟฟิศ 3D มีแสง เงา และผิววัสดุ ([#262](https://github.com/biggo-analytics/tangwong/pull/262))
+- บ้านที่เปิดทิ้งไว้ใช้เครื่องและ Worker น้อยลง ([#258](https://github.com/biggo-analytics/tangwong/pull/258)) บ้านใหม่ที่ไม่มีใครขยับวาดแผนที่ราว 3 ครั้งต่อวินาทีจากเดิม 27 แบบจำลองบ้าน 8 คนหนึ่งเย็นเขียนข้อมูลลดลง 70% ดู[ผลวัด](docs/performance.md)
+- สรุปประชุมเก็บเรื่องที่พูดได้มากขึ้น ([#272](https://github.com/biggo-analytics/tangwong/pull/272)) จัดหน้าให้อ่านง่ายใน Slack ([#274](https://github.com/biggo-analytics/tangwong/pull/274)) และไม่นับคำถามเป็นความคืบหน้า ([#276](https://github.com/biggo-analytics/tangwong/pull/276))
+- นับถอยหลังปีใหม่บนแผนที่ ([#275](https://github.com/biggo-analytics/tangwong/pull/275), [#277](https://github.com/biggo-analytics/tangwong/pull/277)) พื้นที่ข้างบ้าน ([#261](https://github.com/biggo-analytics/tangwong/pull/261), ADR 0053) จอแชร์ที่คมขึ้น ([#269](https://github.com/biggo-analytics/tangwong/pull/269)) และรูปในคำตอบของเรื่องที่แจ้ง ([#273](https://github.com/biggo-analytics/tangwong/pull/273))
+
+**ตัดสินใจ**
+
+- สิ่งที่ผู้ช่วยมั่นใจขึ้นบอร์ดได้เอง ส่วนเรื่องที่ไม่ชัด วันที่หรือชื่อคนที่มาจากผู้ไม่ได้อยู่ในบอร์ดต้องรอคนตรวจ และย้อนได้ทุกข้อ
+- การ์ดเงาเป็นการ์ดใบเดิม ไม่ใช่สำเนาที่ต้องคอยปรับให้ตรงกัน
+- งบโค้ดในบ้านคงไว้ที่ 720 KiB หน้าจอใหม่จึงโหลดเมื่อเปิดใช้
+
+**วัดผลสรุปประชุม** ใช้ประชุมที่แต่งขึ้นเท่านั้น ไม่ใช้บทถอดเสียงจริง
+
+- ประชุมตัวอย่างสี่ชุดเก็บข้อเท็จจริงได้ 73 จาก 90 ข้อ เดิม 32 ข้อ
+- ตัวตรวจเดิมตัดประโยคที่ถูกต้องทิ้งกว่าครึ่ง โดยเฉพาะประโยคที่มีตัวเลข คำอังกฤษ หรือคำตอบสั้น จึงควรวัดทั้งข้อที่เกินมาและข้อที่หายไปทุกครั้งที่แก้ตัวตรวจ
+
+## 2026-12-31 · เทสต์ที่ขึ้นกับเวลา และเอกสารทั้งชุด
+
+**ทำแล้ว**
+
+- แก้หน้าต่างพื้นที่ของบ้านที่หัวเรื่องเลื่อนไปกลางจอ และให้ภาพขึ้นเร็วขึ้นเมื่อเน็ตช้า ([#281](https://github.com/biggo-analytics/tangwong/pull/281))
+- แก้เทสต์คอล 9 คนที่ล้มเป็นบางครั้ง ([#280](https://github.com/biggo-analytics/tangwong/pull/280)) สาเหตุคือ `pc.close()` ค้างหน้าเว็บได้นานกว่าเวลา 8 วินาทีที่ Worker รอ บริการจำลองจึงต้องตอบก่อนแล้วค่อยปิดสาย
+- แก้เทสต์สามชุดที่ผ่านหรือล้มตามเวลาที่รัน ([#282](https://github.com/biggo-analytics/tangwong/pull/282)) หนึ่งในนั้นหยุดการ deploy ของ `main` เพราะรันตอน 00:09 น. แล้วคำพูดเมื่อ 20 นาทีก่อนกลายเป็นของเมื่อวาน
+- เขียนคู่มือผู้ใช้สองภาษาใน [`docs/guide`](docs/guide/README.md) เขียน README ใหม่ และปรับเอกสารทั้ง repository ให้ตรงกับโค้ด
+
+**บทเรียน**
+
+- เทสต์เกี่ยวกับวันต้องผ่านได้ทุกเวลา ลองล่วงหน้าได้โดยตั้งนาฬิกาของเครื่อง GitHub Actions ใน workflow ชั่วคราว: หยุดตัวปรับเวลา สั่ง `sudo date -u -s "<เวลา>"` แล้วรันเทสต์ ต้องติดตั้งฟอนต์ไทยเหมือน CI ไม่อย่างนั้นเทสต์วัดหน้าจอจะล้ม ครั้งนี้ลองเวลาเที่ยงคืนสิ้นปี เช้าวันที่ 1 มกราคม และ 15 มกราคม
+- ตัวเลขและป้ายปุ่มในเอกสารให้คัดจากโค้ดทุกครั้ง หลายจุดในเอกสารเดิมล้าสมัยเพราะคัดต่อกันมา
+
+**ค้าง / ถัดไป**
+
+- ยังไม่ได้ลองบนมือถือจริง การแชร์จอจริงระหว่างสองเครื่อง และหลายคนในพื้นที่ข้างบ้านพร้อมกัน
+- งบโค้ดในบ้านเหลือน้อยกว่า 1 KiB ต้องแยกโหลดก่อนเพิ่มความสามารถใหม่
+- งานถัดไปทั้งหมดอยู่ใน [`docs/plan/ROADMAP.md`](docs/plan/ROADMAP.md)

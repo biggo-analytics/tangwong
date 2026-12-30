@@ -1,6 +1,6 @@
 # ADR 0018: ใช้ฟีเจอร์ฟรีของ GitHub สำหรับ repo สาธารณะ
 
-- สถานะ: ยอมรับ · 2026-11-23 · ปรับ 2026-12-10 · ขยายโดย [ADR 0025](0025-pr-merge-permission.md)
+- สถานะ: ยอมรับ · 2026-11-23 · ปรับ 2026-12-10 · ขยายโดย [ADR 0025](0025-pr-merge-permission.md) · ปรับ 2026-12-31
 - บริบท:
   - repo เป็นสาธารณะและเปิดรับคนนอกแล้ว (ADR 0017) GitHub ให้ repo สาธารณะใช้หลายอย่างฟรีที่ repo ส่วนตัวต้องจ่าย ผู้ใช้ขอให้เปิดใช้ส่วนที่เหมาะกับโปรเจกต์
   - ADR 0017 ยังไม่ทำ merge queue และ release notes อัตโนมัติ · ไม่ใช้ strict status checks เพราะ e2e นาน จึงยังมีโอกาสที่ PR สองอันผ่าน CI ตอนแยกกัน แต่พังเมื่อรวมกันบน `main` แล้ว deploy ทันที
@@ -46,3 +46,9 @@
 - `label.yml` เปลี่ยนจาก `pull_request_target` เป็น `pull_request` เพราะตั้งแต่ 2026-12-02 GitHub บล็อก `pull_request_target` ใน repository สาธารณะเป็นค่าเริ่มต้น ทุก run จึงจบที่ `startup_failure` โดยไม่มี job ใดเริ่ม
   - ไม่ขอให้เปิด `pull_request_target` กลับ (ตั้ง event policy ใน Settings) เพราะ trigger นี้ได้ token ที่เขียนได้ขณะทำงานกับ PR ของคนนอก ข้อยกเว้นข้างบนจึงไม่มีแล้ว และ ADR 0017 ("ไม่ใช้ `pull_request_target`") ใช้ได้โดยไม่มีข้อยกเว้น
   - PR จาก fork ได้ token อ่านอย่างเดียว job จึงข้าม PR เหล่านั้น maintainer ติด label เองก่อน merge ([`docs/MAINTAINING.md`](../MAINTAINING.md))
+
+## ปรับ 2026-12-31
+
+- ลายเซ็นของไฟล์เว็บแบ่งทำเป็นสองขั้นตั้งแต่ 2026-12-19 เพราะหนึ่งขั้นรับได้ไม่เกิน 1,024 ไฟล์ (`.github/workflows/ci.yml`) วิธีตรวจด้วย `gh attestation verify` ยังเหมือนเดิม
+- `dependency-review` มีข้อยกเว้นเรื่อง license หนึ่งแพ็กเกจ คือ `text-unidecode` 1.3 ที่ `apps/asr/requirements.txt` ใช้บนเครื่อง GPU และไม่ได้ส่งไปที่เบราว์เซอร์ เหตุผลอยู่ใน [`NOTICE.md`](../../NOTICE.md)
+- แอปที่ติดตั้งบนเครื่องมี release ของตัวเองที่ใช้ tag ตามเลขรุ่น เช่น `mac-v<เลขรุ่น>` (`.github/workflows/mac-release.yml`)

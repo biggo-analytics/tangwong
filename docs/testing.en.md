@@ -10,20 +10,23 @@ tests of a game module is in [`games/testing.en.md`](games/testing.en.md).
 
 Run every command at the repository root.
 
-| Kind                       | Command            | What it does                                                                           | Needs the art              |
-| -------------------------- | ------------------ | -------------------------------------------------------------------------------------- | -------------------------- |
-| Lint and code style        | `pnpm lint`        | `biome check .` checks lint rules and formatting across the repository                 | No                         |
-| Format the code            | `pnpm format`      | `biome format --write .`                                                               | No                         |
-| Type check                 | `pnpm typecheck`   | `tsc --noEmit` in every package, through turbo                                         | No                         |
-| Unit and integration tests | `pnpm test`        | The `test` script of every package, through turbo, including coverage and the PWA test | Yes (for `apps/web` only)¹ |
-| End-to-end                 | `pnpm e2e`         | Playwright in Chrome and WebKit against a real Worker                                  | Yes¹                       |
-| Smoke test                 | `pnpm smoke <url>` | Read-only checks of a deployed site                                                    | No                         |
-| Project checks             | `pnpm check`       | Architecture, lint, types, tests, recovery drill and e2e                               | Yes¹                       |
+| Kind                       | Command             | What it does                                                                                                                          | Needs the art              |
+| -------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Lint and code style        | `pnpm lint`         | `biome check --error-on-warnings .` checks lint rules and formatting across the repository. A warning fails too                       | No                         |
+| Format the code            | `pnpm format`       | `biome format --write .`                                                                                                              | No                         |
+| Import boundaries          | `pnpm architecture` | Checks which folder may import which, and finds source files that nothing uses                                                        | No                         |
+| Type check                 | `pnpm typecheck`    | `tsc --noEmit` in every package, through turbo                                                                                        | No                         |
+| Unit and integration tests | `pnpm test`         | The tests of the repository's own scripts, then the `test` script of every package through turbo, including coverage and the PWA test | Yes (for `apps/web` only)¹ |
+| End-to-end                 | `pnpm e2e`          | Playwright in Chrome and WebKit against a real Worker                                                                                 | Yes¹                       |
+| Smoke test                 | `pnpm smoke <url>`  | Read-only checks of a deployed site                                                                                                   | No                         |
+| Project checks             | `pnpm check`        | Architecture, lint, types, tests, recovery drill and e2e                                                                              | Yes¹                       |
 
 ¹ Placeholder images are enough: `pnpm art --placeholders` ([Which tests need the art](#which-tests-need-the-art)).
 
 Turbo may replay a cached result when no file changed. To run everything again, add `--force`, for example
 `pnpm test --force`.
+
+Rust, the private speech container, the load tests and the native apps have commands of their own in the sections below.
 
 ## Rust and WebAssembly tests
 
@@ -31,9 +34,11 @@ Install [rustup](https://rustup.rs/). The [Worker toolchain file](../apps/worker
 `rustfmt`, Clippy and the `wasm32-unknown-unknown` target. The first run may need to download these tools.
 
 - `pnpm run wasm:test` checks formatting, runs native Rust tests and runs Clippy separately from `pnpm test`.
-- `pnpm run wasm:build` generates the Wasm module and TypeScript declarations in `apps/worker/src/generated/` for `workerd`.
+- `pnpm run wasm:build` generates the Wasm modules and TypeScript declarations for `workerd` in `apps/worker/src/generated/`
+  and for the browser in `apps/web/src/lib/generated/`. Git ignores both folders.
 - The Worker’s `dev`, `test` and `typecheck` scripts build Wasm automatically. So do `pnpm e2e`, `pnpm load`,
   `pnpm run recovery:drill` and `pnpm run build:release` at the repository root.
+- The web client’s `dev`, `build`, `test` and `typecheck` scripts build the modules of the browser only.
 
 When calling Vitest directly, build first to pick up the latest Rust changes. This comparison against the TypeScript
 reference needs no art. See the [backend guide](rust-wasm.en.md) and [ADR 0034](adr/0034-rust-wasm.en.md).
@@ -51,6 +56,8 @@ pnpm run wasm:test
 ```
 
 The [`kernels` job](../.github/workflows/ci.yml) runs the two Vitest commands in separate steps after a successful Wasm build, even if native checks fail, unless the run is cancelled. The `workerd` tests compare behavior. For example, [audience tests](../apps/worker/test/audience-rust.test.ts) check recipient order, private conversations, near-chat echo, exclusion of the person drawing, and transitions into and out of SFU mode as room membership changes.
+
+[`rust-platforms.yml`](../.github/workflows/rust-platforms.yml) runs the native tests and compiles the modules on Windows, Ubuntu on Arm and macOS. It starts when a pull request or `main` changes the Rust code or its build script, every Sunday at 04:17 Bangkok time, and by hand. It is not required before a merge.
 
 ### Reading the Node benchmarks
 
@@ -100,6 +107,9 @@ milliseconds per operation. These are local CPU timings on the runner. Keep SQL 
   `pnpm exec biome check --write .`.
 - `pnpm typecheck` runs `tsc --noEmit -p .` in every package. To check one package, run for example
   `pnpm --filter @tangwong/worker typecheck`.
+- `pnpm architecture` reads every import. A package never imports an app, the web client and the Worker never import each
+  other, `apps/web/src/lib` imports no screen, and other code reaches a module in `apps/web/src/modules` only through its
+  `index.tsx`. A source file that no entry point reaches is an error as well ([`modules.md`](modules.md), Thai).
 - The types of the Worker's bindings are in `apps/worker/worker-configuration.d.ts`, which `wrangler types` generates
   from `wrangler.jsonc`. After you change `wrangler.jsonc`, run `pnpm --filter @tangwong/worker types` and commit that
   file. CI checks it with `wrangler types --check` (see [`configuration.en.md`](configuration.en.md) about the key names
@@ -121,11 +131,15 @@ Notes per package:
 
 - **Worker:** [`apps/worker/vitest.config.ts`](../apps/worker/vitest.config.ts) reads `wrangler.jsonc` and sets the
   secrets to test values. Miniflare uses `apps/worker/test/assets` as its SPA root so it can run while Vite rebuilds
-  `apps/web/dist`. Playwright and smoke tests exercise the real build.
-- **Web:** the `test` script of `apps/web` runs three steps in order: `vitest run --coverage`, `vite build`, and
-  `node --test scripts/pwa.test.mjs`.
+  `apps/web/dist`. Playwright and smoke tests exercise the real build. Speech recognition is a stand-in inside `workerd`.
+- **Web:** the `test` script of `apps/web` builds the browser’s Wasm modules, then runs three steps in order:
+  `vitest run --coverage`, `vite build`, and `node --test` on `scripts/pwa.test.mjs` and `scripts/audio-worklet.test.mjs`.
+  The last one compares the microphone processor in the build with the reference filter.
+- **Time limits:** one test may take 5 seconds in `apps/web` (the Vitest default), 20 seconds in `apps/worker` and
+  30 seconds in `packages/*`. A busy CI runner is many times slower than a laptop, so give a component test little to draw.
 
-The root command also runs `node --test scripts/*.test.mjs`. The art tests use disposable Git repositories.
+The root command first runs `node --test scripts/*.test.mjs`, the tests of the repository's own scripts (art, app news,
+shards, merges, backups and others). The art tests use disposable Git repositories.
 The Worker capacity test uses five members with ten tabs each in local workerd. It verifies a full house, the
 response to one more connection, and recovery after a peer leaves. This measures correctness at the configured
 limit. Use a staging environment and representative traffic for throughput and latency measurements.
@@ -133,7 +147,7 @@ limit. Use a staging environment and representative traffic for throughput and l
 ### Coverage thresholds
 
 The minimums are in each package's config file. If coverage falls below them, `test` fails. The values below are those
-of 2026-12-24; the config files are the source of truth.
+of 2026-12-31; the config files are the source of truth.
 
 | Package                        | File                                                                       | lines | functions | statements | branches |
 | ------------------------------ | -------------------------------------------------------------------------- | ----- | --------- | ---------- | -------- |
@@ -154,9 +168,11 @@ pnpm --filter @tangwong/protocol test                                  # a whole
 pnpm --filter @tangwong/game-xo exec vitest run test/xo.test.ts        # one file, without coverage
 pnpm --filter @tangwong/game-xo exec vitest run -t "<test name>"       # only tests whose name matches
 pnpm --filter @tangwong/protocol exec vitest                           # watch mode: rerun when files change
+mkdir -p apps/web/dist && pnpm --filter @tangwong/worker exec vitest run test/auth.test.ts   # one file of the Worker
 ```
 
 - Running through `exec vitest` does not turn on coverage, so it never fails on the thresholds.
+- The Worker's settings name `apps/web/dist`, so make sure that the folder exists. It may be empty.
 
 ### PWA test
 
@@ -165,9 +181,14 @@ pnpm --filter @tangwong/protocol exec vitest                           # watch m
 
 - The manifest meets Chrome's installability requirements, and the icon sizes match what it declares.
 - `index.html` links the manifest, loads the bundle that registers the service worker, and has no inline script.
-- The service worker is versioned, caches the app shell, and never caches `/api/`.
+- The service worker is versioned, caches the app shell, and never caches `/api/`. Its version is the number in
+  `build.json`, which the running app compares to notice a newer build.
 - `_headers` has the expected Content Security Policy and forbids framing the page (`frame-ancestors 'none'`).
-- The build has no `_pilot` folder, and `.assetsignore` lists `_pilot` ([`art.en.md`](art.en.md)).
+- Every part stays within its [size budget](#size-budgets), and parts that load on demand appear neither in `index.html`
+  nor in the service worker's list.
+- Opening a house link asks for the files of the house early, each of them once.
+- The packed catalogues of characters and furniture restore every original value.
+- The build has no source maps and no `_pilot` folder, and `.assetsignore` lists `_pilot` ([`art.en.md`](art.en.md)).
 
 To rerun it after a build: `node --test apps/web/scripts/pwa.test.mjs`.
 
@@ -194,9 +215,13 @@ If Google Chrome is already installed, you can install WebKit only:
 | `webkit` | Playwright's WebKit (Safari's engine) at 1x scale. Phone tests switch to an iPhone profile                |
 
 - Locally, Playwright builds the web client, then starts `wrangler dev` on `127.0.0.1` port 8788
-  (change it with `E2E_PORT`) with the test variables (`E2E_FAKE_YOUTUBE`, `E2E_FAKE_PUSH`, `E2E_OLD_MAP`), keeping its
-  data in `.wrangler/e2e` ([`configuration.en.md`](configuration.en.md)).
+  (change it with `E2E_PORT`). It keeps its data in `.wrangler/e2e`, or in `.wrangler/e2e-<port>` on another port.
+- Test variables put fixed answers in place of YouTube (`E2E_FAKE_YOUTUBE`), the push service (`E2E_FAKE_PUSH`) and
+  GitHub and Trello (`E2E_FAKE_TEAM`), and allow houses with the first map (`E2E_OLD_MAP`). The keys for Web Push and the
+  GitHub App are made for each run ([`configuration.en.md`](configuration.en.md)).
 - Playwright never reuses a server that is already running, so the port must be free.
+- Both projects use a window of 1360×820 and the Thai locale. Chrome plays no sound. `PW_CHANNEL` picks another installed
+  Chrome, for example `PW_CHANNEL=chrome-beta`.
 - Tests run one at a time (a single worker). Each test may take 90 seconds, and each `expect` waits up to 10 seconds.
 - In CI, a failed test is retried once. Playwright reports a test that passed only on retry as flaky; fix such tests
   rather than relying on the retry.
@@ -209,9 +234,57 @@ pnpm e2e --project=chrome                        # one project
 pnpm e2e e2e/xo.spec.ts --project=chrome         # one spec
 pnpm e2e -g "<test name>"                        # only tests whose name matches
 pnpm e2e --shard=2/8                             # Playwright's local split, independent of CI
-E2E_PORT=8790 pnpm e2e                           # another port, for example to run two suites at once
+E2E_PORT=8790 pnpm e2e                           # another port, for example for a second worktree
 E2E_MAP=v2 pnpm e2e                              # every house in this run uses the newest map
 ```
+
+Run e2e on its own. Beside the unit tests WebKit becomes slow enough to run out of time.
+
+### Helpers
+
+The helpers are in [`apps/web/e2e/helpers.ts`](../apps/web/e2e/helpers.ts), and those for the task boards in
+[`task-helpers.ts`](../apps/web/e2e/task-helpers.ts).
+
+| Helper                                                                                        | Use                                                                                                                                           |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `twoInHouse(browser, errors, houseName)`                                                      | Two people in one new house: the first owns it, the second came through an invite link. Both are connected when it returns                    |
+| `person(ctx, errors, map)`                                                                    | A page for one more person. It marks the welcome tour as seen, switches the New Year countdown off and collects the page's errors in `errors` |
+| `onboard`, `onboardAtHome`                                                                    | Type a name and enter as a guest. They wait for a free place under the Worker's limit of new guests per minute                                |
+| `closePeople`                                                                                 | Closes the browsers of a test. Every file that uses `person` or `twoInHouse` needs `test.afterEach(closePeople)`                              |
+| `settledView(cv)`                                                                             | Waits until the camera of the map stands still. Call it before you click map coordinates                                                      |
+| `lineUp(page, cv, lo, hi, axis)`                                                              | Stands within a few pixels, in front of a doorway or a chair                                                                                  |
+| `walk`, `standUp`, `upThroughEntrance`                                                        | Walk towards a place, leave a seat, come up from the rooms under the house                                                                    |
+| `openSection`, `pickSection`, `openActivity`, `gamesTab`, `houseTool`, `openAreas`, `addArea` | Open a part of the house from its menus                                                                                                       |
+| `openRoomMenu`, `pickRoomItem`, `joinMeeting`                                                 | The ⋯ menu of a room, and the way into the meeting                                                                                            |
+| `placeDecorOnce`                                                                              | Places one piece of furniture and waits for the server                                                                                        |
+| `openTasks`, `newBoard`, `addCards`, `column`, `titles`, `carry`                              | Task boards. `carry` drags with the mouse                                                                                                     |
+| `skipScreenShareOnLinuxWebkit`                                                                | Skips a test that shares a screen where WebKit cannot capture one (Linux)                                                                     |
+
+A house made in a test has the **first map (v1)**, which older houses keep. A real new house has v2: ask for it with
+`person(ctx, errors, 'v2')` or `twoInHouse(…, 'v2')`, or for a whole run with `E2E_MAP=v2`. `twoInHouse` takes the ready-made
+office wing of a v2 house away first, unless the test asks to keep it.
+
+### Tests that pass every time
+
+Each of these rules comes from something that went wrong once and was hard to find.
+
+- **Wait for what the person sees.** Use assertions that wait by themselves, such as `toBeVisible`, `toContainText` and
+  `expect.poll`, and no fixed pauses. WebKit on CI paints only some frames.
+- **Do not depend on the day or the hour.** Midnight in Thailand is 17:00 UTC, so a runner's day and the house's day differ
+  for seven hours. Take the date from the moment that the test itself made, for example from the message it sent, and not
+  from a second look at the clock.
+- **Stay within one window of the clock.** Rate limits and counters use windows of one or five minutes. A test that starts at
+  the end of a window finishes in the next one. Wait for the next window first when little time is left, as
+  [`monitor.test.ts`](../apps/worker/test/monitor.test.ts) does.
+- **Set the page's clock only after the house has answered.** Wait for **เชื่อมต่อแล้ว** (Connected), then change the clock. When
+  the house answers, the page notes how far its own clock is from the house's, so an earlier change has no effect
+  ([`new-year.spec.ts`](../apps/web/e2e/new-year.spec.ts)).
+- **Look at a window after a reload.** Each screen fetches its own stylesheet. A rule that several windows need belongs in
+  [`apps/web/src/styles/app.css`](../apps/web/src/styles/app.css). Otherwise the window looks right only for somebody who opened
+  the other screen earlier in the same visit.
+- **A pretend service answers first and tidies up afterwards.** Closing connections can hold a busy runner for seconds, and
+  the Worker stops waiting for the media service after 8 seconds ([`fake-sfu.ts`](../apps/web/e2e/fake-sfu.ts)).
+- **Give a component test few frames.** A minute and a half of drawn animation takes longer than the 5 seconds one test has.
 
 ### Small screens, rotation and on-screen keyboards
 
@@ -231,17 +304,25 @@ E2E_MAP=v2 pnpm e2e '(mobile|responsive)\.spec\.ts$'
    pnpm --filter @tangwong/web exec playwright show-trace test-results/<test>/trace.zip
    ```
 
-   The trace shows every action, the console, the network list and screenshots over time.
+   The trace shows every action, the console, the network list and screenshots over time. A test that passes leaves none.
 2. **Watch the browser:** add `--headed` to show the browser window, `--debug` to step through, or `--ui` for
    Playwright's UI mode, for example `pnpm e2e e2e/xo.spec.ts --project=chrome --headed`.
-3. **In CI:** when a shard fails, CI uploads an artifact named `playwright-traces-<shard>`, kept for 7 days. Download it
-   from the run's summary page and open it with `show-trace` in the same way.
+3. **In CI:** the failed assertion appears as a note on the pull request and in the log of the shard. The log also says
+   whether the second try passed (`flaky`) or failed as well (`failed`).
+4. **The trace from CI:** when a shard fails, CI uploads an artifact named `playwright-traces-<shard>`, kept for 7 days.
+   Download it from the run's summary page and open it with `show-trace` in the same way.
+   - The trace is of the **second** try. CI records nothing during the first one, because recording every frame of the map
+     slows WebKit down. When a test passes on the second try and the rest of the shard passes too, there is no artifact.
    - Before the upload, [`scripts/strip-traces.mjs`](../scripts/strip-traces.mjs) removes the image files from the
      traces, because LimeZu art may not be redistributed (see [`art.en.md`](art.en.md)). The screencast frames stay, so
      the screenshots over time are still there, but images are missing from the DOM snapshots.
    - If removing the images fails, CI uploads no artifact at all. In that case, run the same test locally.
-4. If a test fails only on WebKit in CI, the cause is often timing. Use assertions that wait by themselves, such as
-   `toContainText`, instead of fixed waits (see [`games/testing.en.md`](games/testing.en.md)).
+5. The nine-browser and ten-person voice tests record no trace. The nine-browser one prints the step it stopped at
+   (`sfu-local step …`), the last commands of each browser and the counters of its pretend service.
+6. If a test fails only on WebKit in CI, the cause is often timing. See [Tests that pass every time](#tests-that-pass-every-time)
+   and [`games/testing.en.md`](games/testing.en.md).
+7. If the same commit fails in a shard that has nothing to do with the change, compare the test with
+   [Tests that pass every time](#tests-that-pass-every-time) before you run it again. A second run hides the cause.
 
 ## Large calls, house themes, load and phones
 
@@ -252,11 +333,22 @@ pnpm e2e e2e/house-theme.spec.ts e2e/mobile-network.spec.ts
 pnpm e2e e2e/sfu.spec.ts --project=chrome
 TW_LARGE_VOICE=1 pnpm e2e e2e/voice-large.spec.ts --project=chrome
 pnpm e2e:sfu
+TW_LOCAL_MONITOR=1 E2E_PORT=8796 pnpm e2e e2e/monitor.spec.ts e2e/voice-boundaries.spec.ts --project=chrome
+E2E_MAP=v2 pnpm e2e e2e/plan.spec.ts --grep 'office wing'
 pnpm load:test
 ```
 
+The suites behind `TW_LARGE_VOICE`, `TW_LOCAL_SFU` (set by `pnpm e2e:sfu`) and `TW_LOCAL_MONITOR` do not run without their
+switch. CI runs each of them on a port of its own ([What CI runs](#what-ci-runs)).
+
 - The ten-person mesh test checks both distant speakers and all eight listeners in a shared room and a meeting. With four microphones it checks 36 paths, then 32 after a listener leaves, then 16 after two speakers mute. The SFU test also requires all 81 audio tracks to stay allocated and bytes and energy to rise on all 72 incoming paths after each camera or screen toggle.
 - The theme tests cover owner permissions, immediate updates for other members, reloads and phone layout.
+- The local monitor suite starts the Worker with a stand-in for Cloudflare Access. It checks what the `/admin` page shows, the
+  switches of an operator, and that a voice link which never connects is reported as missing sound.
+- The `office wing` tests with map v2 check the ready-made office of a new house and the place where people arrive.
+- `node apps/web/scripts/audio-benchmark.mjs --mobile` compares the browser's microphone processing with the reference
+  filter in a slowed-down Chrome. Run `pnpm run wasm:build` first. It uses made-up samples and no microphone, and says
+  nothing about the battery or the sound of a real phone.
 - The single-browser SFU test exchanges real WebRTC media with two loopback peers and replaces the signalling service.
   `pnpm e2e:sfu` exercises the full Worker and nine independent Chrome profiles with fake microphones. It reserves
   ports 8792 and 8793 (`pnpm e2e:sfu` sets `E2E_PORT=8792`). A test-only entry point redirects the provider
@@ -304,12 +396,14 @@ pnpm smoke https://tangwong.biggo-analytics.dev
 node scripts/smoke.mjs <url> --expect-tag <commit> --dist apps/web/dist --wait 120
 ```
 
-| Option                  | Meaning                                                                                                   |
-| ----------------------- | --------------------------------------------------------------------------------------------------------- |
-| `--expect-tag <commit>` | Wait until `/api/health` reports this commit as the version tag                                           |
-| `--dist <folder>`       | The page must reference the same assets as this local build (it waits while an older build still answers) |
-| `--wait <seconds>`      | The longest wait. The default is 120                                                                      |
-| `--edge <url>`          | The public address must answer too: the site itself, or a Cloudflare bot challenge in front of it         |
+| Option                  | Meaning                                                                                                                           |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `--expect-tag <commit>` | Wait until `/api/health` reports this commit as the version tag                                                                   |
+| `--expect-id <id>`      | Wait until `/api/health` reports this Worker version                                                                              |
+| `--dist <folder>`       | The page must reference the same assets as this local build (it waits while an older build still answers)                         |
+| `--wait <seconds>`      | The longest wait. The default is 120                                                                                              |
+| `--edge <url>`          | The public address must answer too: the site itself, or a Cloudflare bot challenge in front of it                                 |
+| `--report <file>`       | Write the version, the number of failed checks and the faults of the page itself to a JSON file. CI decides on a rollback with it |
 
 What it checks:
 
@@ -340,34 +434,128 @@ Exit code 0 means every check passed, 1 means at least one failed, and 2 means t
 
 The main workflow is [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). It runs for pull requests, for pull
 requests in the merge queue, for pushes to `main`, and by hand (Run workflow). The checks required before a merge are
-`check`, `e2e` and `dependency-review`.
+`check`, `e2e` and `dependency-review`. A new push to a pull request cancels its older run. Runs on `main` wait for each
+other.
 
-| Job                         | When                                                           | Steps                                                                                                                                                                       |
-| --------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kernels`                   | Always                                                         | Build Wasm, run native checks and `workerd` parity tests, time Node benchmarks, then run `load:test` and the [five load scenarios](load-test.en.md)                         |
-| `check`                     | Always                                                         | Check tracked files and code → `pnpm run wasm:build` → test speech → check Worker bindings and package types → `pnpm test` → verify bundles and budgets → rehearse recovery |
-| `dependency-review`         | Pull requests only (while the repository is public)            | Rejects new dependencies with a known vulnerability of moderate severity or higher, or a GPL or AGPL licence                                                                |
-| `e2e shard 1/16` to `16/16` | Alongside `check`, `kernels` and any `dependency-review`       | Shards 1–3 also test nine-way SFU to mesh, a ten-person mesh, and local Access with missing audio respectively. Shard 7 tests v2 office arrivals in both browsers.          |
-| `e2e`                       | After the checks and all 16 shards finish                      | Requires success from `check`, `kernels` and every shard. `dependency-review` must pass for public pull requests and be skipped otherwise.                                  |
-| `deploy`                    | Push or manual run on `main` after checks and optional staging | Build → attest provenance → `wrangler deploy` → smoke test against production ([`DEPLOY.en.md`](DEPLOY.en.md))                                                              |
+| Job                         | When                                                                      | Steps                                                                                                                                               |
+| --------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kernels`                   | Always                                                                    | Build Wasm, run native checks and `workerd` parity tests, time Node benchmarks, then run `load:test` and the [five load scenarios](load-test.en.md) |
+| `check`                     | Always                                                                    | The [steps below](#the-check-job), up to 20 minutes                                                                                                 |
+| `dependency-review`         | Pull requests only (while the repository is public)                       | Rejects new dependencies with a known vulnerability of moderate severity or higher, or a GPL-2.0, GPL-3.0 or AGPL-3.0 licence                       |
+| `e2e shard 1/16` to `16/16` | Alongside `check`, `kernels` and any `dependency-review`                  | The browser files assigned to the shard, after the [extra suites](#the-browser-shards) of some shards. Up to 45 minutes                             |
+| `e2e`                       | After the checks and all 16 shards finish                                 | Requires success from `check`, `kernels` and every shard. `dependency-review` must pass for public pull requests and be skipped otherwise           |
+| `staging`                   | On `main` after `e2e`, only with the repository variable `ENABLE_STAGING` | Deploys a separate Worker with data of its own and runs the smoke test on it ([`delivery.md`](delivery.md), Thai)                                   |
+| `deploy`                    | Push or manual run on `main` after checks and optional staging            | Build → attest provenance → `wrangler deploy` → smoke test against production → check the published app news ([`DEPLOY.en.md`](DEPLOY.en.md))       |
+
+### The check job
+
+1. Look for credentials and unapproved images among the tracked files, then fetch the art. Forks use placeholders.
+2. `node scripts/updates.mjs check`: the news file is valid, and a `feat/` or `fix/` branch adds an entry
+   ([`updates.en.md`](updates.en.md)).
+3. `pnpm audit --prod --audit-level=high`, `node scripts/architecture.mjs` and `pnpm lint`.
+4. `pnpm run wasm:build`, then the tests of the [private speech container](#private-speech-container) and of the
+   [bridge on the GPU host](#bridge-on-the-gpu-host).
+5. `wrangler types --check` with the key names of `.dev.vars.example`, then `pnpm typecheck`.
+6. `pnpm test`, which includes the coverage thresholds and the [size budgets](#size-budgets).
+7. A dry run of `wrangler deploy` with the web client that step 6 built.
+8. `pnpm run recovery:drill`: back up and restore made-up data ([`recovery.md`](recovery.md), Thai).
+
+### The browser shards
 
 Each browser runner checks tracked files for credentials and unapproved images before fetching art. Forks use placeholders.
 Playwright reserves up to 26 guest signups per rolling minute from the same loopback address, even across worker replacements. Only timestamps are stored in the run output directory. The Worker limit and HTTP assertions stay in place.
 The runner builds Wasm and the web client once. Playwright honors `TW_E2E_PREBUILT=1` only on GitHub Actions.
 Extra runs reuse that build with separate Worker ports and storage. Browser jobs never share private art or builds.
 
+| Shard | Extra suite before the assigned files                                               | Port          |
+| ----- | ----------------------------------------------------------------------------------- | ------------- |
+| 1     | Nine-way SFU, down to a mesh at eight and back (`sfu-local.spec.ts`)                | 8792 and 8793 |
+| 2     | Ten-person mesh (`voice-large.spec.ts`)                                             | 8794          |
+| 3     | Local Access and missing audio (`monitor.spec.ts`, `voice-boundaries.spec.ts`)      | 8796          |
+| 4     | Microphone processing against the reference filter (`audio-benchmark.mjs --mobile`) | None          |
+| 7     | The office of a new house on map v2, in both browsers (`plan.spec.ts`)              | 8798          |
+
 `node scripts/e2e-shards.mjs <index>` runs one standard shard (1–16). The [scheduler](../scripts/e2e-shards.mjs)
 assigns each file once per browser using [past durations](../scripts/e2e-durations.json) and reserves time for the extra
-checks. It uses the browser median for new files. Shards 1–6 run Chrome only. Shards 7–16 install and run WebKit. On hosted runners with the Azure mirror list, APT tries the Ubuntu archive first and keeps the original mirrors as fallbacks.
+checks. It uses the browser median for new and renamed files. Shards 1–6 run Chrome only. Shards 7–16 install and run WebKit. On hosted runners with the Azure mirror list, APT tries the Ubuntu archive first and keeps the original mirrors as fallbacks.
 Local `pnpm e2e` still builds and runs both browsers by default.
 
 Running all 16 shards at once requires 16 available runners in addition to the other CI jobs. Each shard repeats setup
 and build work, which can increase total runner minutes. If capacity is limited, some shards wait in the queue.
 
-The [PWA test](../apps/web/scripts/pwa.test.mjs) enforces gzip budgets for JS and CSS of 180 KiB for the initial page, 720 KiB for all player chunks combined, 48 KiB for the optional team workspace loaded on demand, and 32 KiB for the `/admin` monitor (the `Monitor-*` files, which players never load). The `check` job reuses this build for `wrangler deploy --dry-run --outdir dist`. The side door and furniture migration specs explicitly create v2 houses so the default browser suite covers them too. The base team workspace also counts toward the player budget. Only the four management chunks loaded on demand have an additional allowance of 18 KiB combined. Owner tools have a 5 KiB limit, house festivals have 22 KiB and the 3D office has 52 KiB (the `OfficeView-*` files, loaded when someone picks that view). Pricing, subscription and their shared catalogue have a separate 16 KiB combined limit. They must stay out of the initial HTML and the service worker precache.
+### Size budgets
+
+The [PWA test](../apps/web/scripts/pwa.test.mjs) adds up the JS and CSS of each part after gzip and fails when a part is over
+its limit. Measure with **Node 22**, as CI does: the test uses the zlib built into Node, and another version can give another
+size for the same files. These are the limits of 2026-12-31. The test is the source of truth.
+
+| Part of the web client                                    | Limit (KiB, gzip) |
+| --------------------------------------------------------- | ----------------- |
+| First page                                                | 180               |
+| Everything a player may download, without the parts below | 720               |
+| Lists of the furniture packs                              | 120               |
+| 3D office                                                 | 52                |
+| Team workspace                                            | 48                |
+| Management tools of the team workspace, together          | 18                |
+| Task boards: board                                        | 36                |
+| Task boards: open card                                    | 24                |
+| Task boards: other views                                  | 30                |
+| Task boards: windows that are seldom opened               | 30                |
+| Task boards: drawing behind a board                       | 5                 |
+| From a meeting to a board: lines in the meeting panel     | 5                 |
+| From a meeting to a board: window to check the plan       | 10                |
+| Sending items to a board, with the pick lists it shares   | 8                 |
+| Meeting summary                                           | 5                 |
+| Transcript export                                         | 2                 |
+| Leave requests                                            | 24                |
+| House festivals                                           | 22                |
+| New Year countdown                                        | 14                |
+| Areas beside the house                                    | 14                |
+| Welcome tour and the card after being away                | 12                |
+| GitHub settings of the chat                               | 8                 |
+| Owner tools (roles, co-owner)                             | 5                 |
+| Account window                                            | 4                 |
+| Things people use with E, food and drink in the hand      | 4                 |
+| Notifications of the Android app                          | 2                 |
+| Prices and subscription                                   | 16                |
+| Operator monitor (`/admin`)                               | 32                |
+
+Some files have a limit of their own:
+
+| File                        | Limit                                                             |
+| --------------------------- | ----------------------------------------------------------------- |
+| Table of furniture          | 40 KiB, gzip                                                      |
+| Table of the privacy page   | 12 KiB, gzip                                                      |
+| Catalogue of reactions      | 6 KiB, gzip                                                       |
+| Sheet of the spy game       | 16 KiB                                                            |
+| Wasm modules of the browser | 48 KiB for the world, 40 KiB for audio, 48 KiB for the dummy hint |
+| Microphone processor        | Under 4,096 bytes                                                 |
+
+- The team workspace itself also counts towards the 720 KiB. Only its four management parts have the extra 18 KiB.
+- Every part except the first page and the player's total must stay out of the first HTML and of the list that the service
+  worker loads in advance.
+- When a limit has to go up, change it in the same pull request and write the reason and the day beside the number
+  ([`MAINTAINING.en.md`](MAINTAINING.en.md#size-budgets)).
+
+The `check` job reuses this build for `wrangler deploy --dry-run --outdir dist`. The side door and furniture migration specs
+explicitly create v2 houses so the default browser suite covers them too.
+
+### Other workflows
 
 [`.github/workflows/preview.yml`](../.github/workflows/preview.yml) creates a preview for each pull request from a
-branch of this repository, then runs the smoke test against it with `--dist apps/web/dist`.
+branch of this repository, then runs the smoke test against it with `--dist apps/web/dist` and checks that the preview takes
+anonymous problem reports and refuses faulty ones. The list of all workflows is in [`workflow.en.md`](workflow.en.md#all-workflows).
+
+## Native apps
+
+The tests of a native app run only when that app, its workflow or one of the web files it relies on changes. They are not
+required before a merge, so look at the result yourself. The steps and the commands for a computer of your own are in the README of each app (Thai).
+
+| App                                                | Workflow                                          | What it checks                                                                                                                          |
+| -------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Mac and iPhone ([README](../apps/apple/README.md)) | [`apple.yml`](../.github/workflows/apple.yml)     | XCTest, the installer, a rehearsal of the updater, an unsigned iPhone archive, and public pages in the Mac app and the iPhone Simulator |
+| Android ([README](../apps/android/README.md))      | [`android.yml`](../.github/workflows/android.yml) | JVM tests, the APK, an emulator and Android lint                                                                                        |
+| Windows ([README](../apps/windows/README.md))      | [`windows.yml`](../.github/workflows/windows.yml) | Builds the installer, installs the app, checks its rules for links and the public pages in it, and removes it                           |
 
 ## Which tests need the art
 
@@ -377,6 +565,8 @@ branch of this repository, then runs the smoke test against it with `--dist apps
 | `pnpm e2e`                                                       | `pnpm typecheck`                         |
 | `pnpm dev`, `pnpm start`                                         | The tests of the packages in `packages/` |
 |                                                                  | The `apps/worker` tests                  |
+|                                                                  | `pnpm run wasm:test`, `pnpm load:test`   |
+|                                                                  | The native apps                          |
 |                                                                  | `pnpm smoke` against a deployed site     |
 
 Without access to the art repository, draw placeholder images first. Every test then runs, including `pnpm e2e`:

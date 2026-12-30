@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0037-team-connections.md)
 
-Proposed · 2026-12-25
+- Status: Accepted · 2026-12-25 · Extended by [ADR 0040](0040-github-chat-rooms.en.md)
 
 ## Context
 

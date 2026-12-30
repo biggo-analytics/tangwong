@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0035-private-pcm.md)
 
-Proposed · 2026-12-24
+- Status: Accepted · 2026-12-24
 
 ## Context
 

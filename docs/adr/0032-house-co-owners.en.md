@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0032-house-co-owners.md)
 
-- Status Proposed · 2026-12-20
+- Status: Accepted · 2026-12-20 · Changed 2026-12-31
 
 ## Context
 
@@ -22,3 +22,8 @@ Appointment grants no additional access to private chat rooms, other people's di
 Revocation takes effect immediately and preserves independent roles. A house transfer ends all appointments in the same transaction. The recipient becomes the owner and the other former co-owners keep their ordinary roles. The new owner may appoint them again.
 
 The server sends the marker in `welcome.memberRoles` and live `mroles` updates to connected tabs. It reads current permissions when handling commands. Older clients can ignore the unknown ID, and clearing ordinary roles through the legacy API preserves it. The design uses protocol v1 and the existing tables without a data migration.
+
+## Changed 2026-12-31
+
+- A house now has 13 permissions instead of nine. Co-owners still get the same six (`CO_OWNER_PERMS` in `packages/protocol/src/roles.ts`).
+- Besides the theme and the festivals, co-owners change the settings of fight mode, allow AI connections to read the house ([ADR 0036](0036-mcp-read-only.en.md)) and look after task boards that the whole house can see ([ADR 0038](0038-task-boards.en.md)). For a members-only board they still have to be a member of it.
