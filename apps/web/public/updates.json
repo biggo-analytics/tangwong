@@ -1,5 +1,15 @@
 [
   {
+    "id": "pip-ring-round",
+    "day": null,
+    "kind": "fixed",
+    "th": ["วงเขียวรอบคนที่กำลังพูดในหน้าต่างลอยกลมแล้ว", "ก่อนหน้านี้วงรอบรูปคนพูดในหน้าต่างลอยเป็นรูปไข่ ตอนนี้เป็นวงกลมพอดีรูป"],
+    "en": [
+      "The green ring around whoever is speaking in the floating window is round again",
+      "The ring around a speaker's face in the floating window was stretched into an oval. It now fits the face."
+    ]
+  },
+  {
     "id": "summary-questions-no-news",
     "day": null,
     "kind": "fixed",
