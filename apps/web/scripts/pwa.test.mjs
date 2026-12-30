@@ -78,6 +78,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   let optional = 0;
   let plans = 0;
   let festivals = 0;
+  let newYear = 0;
   let ownerTools = 0;
   let githubTools = 0;
   let onceOnly = 0;
@@ -127,6 +128,12 @@ test('the first page, player client, owner tools, house festivals, optional team
     if (/^(?:FestivalPanel|FestivalLayer|festival-state)-[\w-]+\.(?:js|css)$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
       festivals += bytes;
+      continue;
+    }
+    // The countdown to New Year is fetched only from 29 December to 2 January.
+    if (/^NewYear-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      newYear += bytes;
       continue;
     }
     // The welcome tour (once per person, ever) and the away card (once per visit, only when something happened) load
@@ -258,6 +265,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   assert.ok(optional > 0 && optional <= 18 * 1024, `on-demand management tools gzip: ${optional} bytes`);
   assert.ok(ownerTools > 0 && ownerTools <= 5 * 1024, `on-demand owner tools gzip: ${ownerTools} bytes`);
   assert.ok(festivals > 0 && festivals <= 22 * 1024, `on-demand house festivals gzip: ${festivals} bytes`);
+  assert.ok(newYear > 0 && newYear <= 14 * 1024, `New Year countdown JS + CSS gzip: ${newYear} bytes`);
   assert.ok(plans > 0 && plans <= 16 * 1024, `on-demand pricing and subscription gzip: ${plans} bytes`);
   assert.ok(monitor > 0 && monitor <= 32 * 1024, `admin monitor JS + CSS gzip: ${monitor} bytes`);
 });
