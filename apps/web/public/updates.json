@@ -1,18 +1,5 @@
 [
   {
-    "id": "house-areas",
-    "day": null,
-    "kind": "new",
-    "th": [
-      "เพิ่มพื้นที่ให้บ้าน",
-      "เจ้าของบ้านกดปุ่มพื้นที่ที่แถบบน แล้วเพิ่มได้หนึ่งพื้นที่ มีแบบเริ่มต้นและพื้นให้เลือก แก้ชื่อ ลบ และกู้คืนได้ใน 7 วัน ทุกคนเดินผ่านประตูข้ามไปมาได้ ได้ยินกันเฉพาะในพื้นที่เดียวกัน ยกเว้นคุยกลุ่ม"
-    ],
-    "en": [
-      "Add an area to your house",
-      "The owner can add one area from the button in the top bar, with a starting layout and floor, rename it, delete it and restore it within 7 days. Everyone walks through its door, and hears only that area, except in a group talk."
-    ]
-  },
-  {
     "id": "summary-questions-no-news",
     "day": null,
     "kind": "fixed",
@@ -72,6 +59,19 @@
     "en": [
       "You can turn off notices about people coming in",
       "If you do not need to know who came in, switch it off in the bell settings. The ones already in the bell go too."
+    ]
+  },
+  {
+    "id": "house-areas",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เพิ่มพื้นที่ให้บ้าน",
+      "เจ้าของบ้านกดปุ่มรูปบ้านที่แถบบน เลือกแบบสำเร็จจากรูป เช่น สวนผัก สนามขับรถ หรือลานเล่น แล้วเพิ่มได้หนึ่งพื้นที่ แต่งของเองได้เหมือนในบ้าน ทุกคนเดินผ่านประตูข้ามไปมาได้ทั้งแผนที่ 2 มิติและ 3 มิติ ได้ยินกันเฉพาะในพื้นที่เดียวกัน ยกเว้นคุยกลุ่ม ลบแล้วกู้คืนได้ใน 7 วัน"
+    ],
+    "en": [
+      "Add an area to your house",
+      "The owner presses the house button in the top bar, picks a ready-made start from its picture (a vegetable garden, a driving ground, a playground and more) and can add one area, furnished like the house. Everyone walks through its door in the 2D map and the 3D view, and hears only that area, except in a group talk. A deleted area can be restored for 7 days."
     ]
   },
   {

@@ -1,7 +1,10 @@
-import { isPrivateZone, type PeerInfo, STALE_MS } from '@tangwong/protocol';
+import { areaOfZone, isPrivateZone, type PeerInfo, STALE_MS } from '@tangwong/protocol';
 import { bytes, scratchView, wasm } from './wasm';
 
 type Seat = Pick<PeerInfo, 'zone' | 'mic' | 'cam' | 'share'>;
+
+/** Out in the open: the yard, or an area beside the house (an older page reads the zone of an area as a room). */
+export const inTheOpen = (zone: string) => zone === 'yard' || areaOfZone(zone) > 0;
 
 /** Per connection, including a second tab. Consumers deduplicate user IDs separately. */
 export function presenceCounts(peers: readonly { p: Seat }[], meetingZones: readonly string[]) {
@@ -12,7 +15,7 @@ export function presenceCounts(peers: readonly { p: Seat }[], meetingZones: read
   const buf = bytes();
   for (let i = 0; i < peers.length; i++) {
     const { zone, mic, cam, share } = peers[i]!.p;
-    buf[i * 2] = zones.get(zone) ?? (zone === 'yard' ? 0 : isPrivateZone(zone) ? 1 : 2);
+    buf[i * 2] = zones.get(zone) ?? (inTheOpen(zone) ? 0 : isPrivateZone(zone) ? 1 : 2);
     buf[i * 2 + 1] = Number(mic) | (Number(cam) << 1) | (Number(share) << 2);
   }
   const rooms = wasm.presence_counts(peers.length);

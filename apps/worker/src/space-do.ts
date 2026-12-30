@@ -398,7 +398,7 @@ import {
 } from './meeting-speech';
 import { type Counters, HISTORY_DAYS, monitoring, thaiDay } from './metrics';
 import { workerBooking } from './office-rust';
-import { emptyMeetings, nextStale, presenceCounts, staleTabs } from './presence-rust';
+import { emptyMeetings, inTheOpen, nextStale, presenceCounts, staleTabs } from './presence-rust';
 import { ITEM_PAGE, pollIndex } from './projections-rust';
 import {
   type BatchRow,
@@ -2733,7 +2733,8 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private zoneKind(zone: string, meetings = new Set(this.meetZones())) {
-    return meetings.has(zone) ? 'meeting' : isPrivateZone(zone) ? 'private' : zone === 'yard' ? 'yard' : 'common';
+    if (inTheOpen(zone)) return 'yard';
+    return meetings.has(zone) ? 'meeting' : isPrivateZone(zone) ? 'private' : 'common';
   }
 
   /** What a socket's time counts as right now. */

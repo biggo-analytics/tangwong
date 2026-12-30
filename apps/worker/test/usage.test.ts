@@ -275,6 +275,27 @@ describe('daily usage rows', () => {
 });
 
 describe('a house that keeps usage', () => {
+  it('counts time in an area beside the house as time in the yard, not in a private room', async () => {
+    const owner = await signup('เจ้าของ');
+    const { id } = await newHouse(owner.cookie);
+    await track(id);
+    const s = await connect<SpaceServerMsg>(`/api/houses/${id}/ws`, owner.cookie);
+    await s.next('welcome');
+    try {
+      s.send({ t: 'area.add', name: 'สวน', icon: 'tree', size: 's', door: 's', floor: 'grass' });
+      await s.next('areas');
+      s.send({ t: 'area.go', id: 1 });
+      await s.next('area.in');
+      await rewind(id, 60_000);
+      const state = { status: 'free', sit: false, lock: false, call: false, label: '', ring: 112, pair: 0 };
+      s.send({ t: 'state', ...state, zone: 'yard', mic: true, cam: false, share: false });
+      expect(await counted(id, owner.uid, 'z.yard')).toBeGreaterThanOrEqual(60);
+      for (const p of await kept(id, owner.uid)) expect(p.use?.n ?? {}).not.toHaveProperty('z.private');
+    } finally {
+      s.ws.close();
+    }
+  });
+
   it('counts visits, zones, media, features, traffic and games per person, and forgets them on request', async () => {
     const owner = await signup('เจ้าของ');
     const guest = await signup('แขก');
