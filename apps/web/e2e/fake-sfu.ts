@@ -31,6 +31,16 @@ function provider() {
   type Session = { pc: RTCPeerConnection; publications: Map<string, string>; links: Map<string, Link> };
   const sessions = new Map<string, Session>();
   let audioAllocations = 0;
+  // What a call leaves to stop: done after its answer, one piece at a time. Stopping a track waits for the media threads of
+  // this page, which took up to 3 s on a busy runner, and the Worker gives a whole call 8 s.
+  const tidy: (() => void)[] = [];
+  const next = () => {
+    tidy.shift()!();
+    if (tidy.length) setTimeout(next);
+  };
+  const after = (step: () => void) => {
+    if (tidy.push(step) === 1) setTimeout(next);
+  };
 
   async function local(pc: RTCPeerConnection) {
     await pc.setLocalDescription();
@@ -98,21 +108,22 @@ function provider() {
         for (const [name, published] of session.publications) {
           if (published === mid) session.publications.delete(name);
         }
-        if (link.sink) link.sink.srcObject = null;
-        link.track.stop();
+        after(() => {
+          if (link.sink) link.sink.srcObject = null;
+          link.track.stop();
+        });
         // A publication can feed several subscribers. Stop their copies as soon as it goes away.
         if (!link.source) {
           for (const peer of sessions.values())
-            for (const copy of peer.links.values()) if (copy.source === link.track) copy.track.stop();
+            for (const copy of peer.links.values()) if (copy.source === link.track) after(() => copy.track.stop());
         }
         return { mid };
       });
       const reply = { tracks: results, requiresImmediateRenegotiation: false };
       if (force) {
-        if (session && !session.links.size) {
-          session.pc.close();
-          sessions.delete(call.id);
-        }
+        // The finished connection goes with this page. Closing one here held the page for 12 s on a busy runner, so that
+        // every other call ran out of time.
+        if (session && !session.links.size) sessions.delete(call.id);
         return reply;
       }
       if (!session || sessionDescription?.type !== 'offer') throw new Error('Invalid trim');
