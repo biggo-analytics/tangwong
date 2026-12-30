@@ -147,6 +147,36 @@ test('an operator attaches up to two pictures to the reply and they go with the 
   expect(body).toContain('image/jpeg');
 });
 
+test('a picture still being shrunk never lands in the reply to another report', async ({ page }) => {
+  // hold the shrinking back until the other report is open
+  await page.addInitScript(() => {
+    const real = window.createImageBitmap;
+    const held = new Promise<void>((go) => Object.assign(window, { letGo: go }));
+    window.createImageBitmap = ((file: Blob) => held.then(() => real(file))) as typeof real;
+  });
+  await page.route('**/api/monitor/overview?*', (route) => route.fulfill({ json: overview }));
+  await page.route(/\/api\/monitor\/reports(\?.*)?$/, (route) =>
+    route.fulfill({
+      json: { reports: [report('cccccccccccccc01', 0), report('cccccccccccccc02', 0)], next: null, pending: 2 },
+    }),
+  );
+  await page.goto('/admin');
+  const section = page.locator('#reports');
+  const open = (id: string) =>
+    section.getByRole('article', { name: `รายงาน ${id}` }).getByRole('button', { name: 'แก้แล้ว / ปิดเรื่อง' });
+  await open('cccccccccccccc01').click();
+  const first = page.getByRole('dialog', { name: /ปิดเรื่อง cccccccccccccc01/ });
+  await first.locator('input[type=file]').setInputFiles([{ name: 'a.png', mimeType: 'image/png', buffer: png }]);
+  await expect(first.getByRole('button', { name: 'แนบรูป' })).toBeDisabled(); // at work on it
+  await first.getByRole('button', { name: 'ยกเลิก' }).click();
+  await open('cccccccccccccc02').click();
+  const second = page.getByRole('dialog', { name: /ปิดเรื่อง cccccccccccccc02/ });
+  await page.evaluate(() => (window as unknown as { letGo: () => void }).letGo());
+  await expect(second.getByRole('button', { name: 'แนบรูป' })).toBeEnabled();
+  await expect(second.getByText('แนบแล้ว 0 / 2 รูป')).toBeVisible();
+  await expect(second.locator('.mon-thumb')).toHaveCount(0);
+});
+
 test('an operator pastes pictures into the closing dialog; plain text still pastes normally', async ({ page }) => {
   await page.route('**/api/monitor/overview?*', (route) => route.fulfill({ json: overview }));
   await page.route(/\/api\/monitor\/reports(\?.*)?$/, (route) =>

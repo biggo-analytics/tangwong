@@ -190,6 +190,9 @@ function Closer({ id, done, denied }: { id: string | null; done: (notice: string
   // the previews are object URLs: let go of them when the dialog changes report or closes
   const kept = useRef<Shot[]>([]);
   kept.current = shots;
+  // the report on screen now: a picture still being shrunk when the operator opens another report must not land there
+  const shown = useRef(id);
+  shown.current = id;
   useEffect(() => {
     drop(kept.current);
     setShots([]);
@@ -204,6 +207,7 @@ function Closer({ id, done, denied }: { id: string | null; done: (notice: string
     const room = REPLY_IMAGES - kept.current.length;
     const chosen = Array.from(files ?? []).slice(0, room);
     if (!chosen.length) return;
+    const report = shown.current;
     setWorking(true);
     setError('');
     const added: Shot[] = [];
@@ -213,10 +217,11 @@ function Closer({ id, done, denied }: { id: string | null; done: (notice: string
         if (blob.size > REPORT_IMAGE_BYTES) throw new Error('image_too_large');
         added.push({ blob, url: URL.createObjectURL(blob) });
       }
+      if (shown.current !== report) return drop(added);
       setShots((now) => [...now, ...added]);
     } catch {
       drop(added);
-      setError('แนบรูปนี้ไม่ได้ ลองรูปอื่น (รองรับไฟล์รูปทั่วไป)');
+      if (shown.current === report) setError('แนบรูปนี้ไม่ได้ ลองรูปอื่น (รองรับไฟล์รูปทั่วไป)');
     } finally {
       setWorking(false);
       if (picker.current) picker.current.value = '';

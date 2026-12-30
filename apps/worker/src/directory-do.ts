@@ -227,6 +227,15 @@ export class DirectoryDO extends DurableObject<Env> {
     return 'created';
   }
 
+  /** How much room every kept picture takes: those of the reports and those of the replies share one limit. */
+  private pictureBytes() {
+    return this.sql
+      .exec<{ n: number }>(
+        'SELECT COALESCE((SELECT SUM(length(bytes)) FROM report_images), 0) + COALESCE((SELECT SUM(length(bytes)) FROM report_reply_images), 0) n',
+      )
+      .one().n;
+  }
+
   /**
    * Attach one picture (a JPEG the browser shrank) to a report of the same sender. Refused when the report is gone or is
    * somebody else's, already has its pictures, or the site's picture space is used up. Pictures leave with the report.
@@ -241,8 +250,7 @@ export class DirectoryDO extends DurableObject<Env> {
       .one();
     if (!own.n) return 'no_report';
     const kept = this.sql.exec<{ n: number }>('SELECT COUNT(*) n FROM report_images WHERE report_id = ?', id).one().n;
-    const total = this.sql.exec<{ n: number | null }>('SELECT SUM(length(bytes)) n FROM report_images').one().n ?? 0;
-    if (kept >= REPORT_IMAGES || total + bytes.byteLength > REPORT_IMAGES_TOTAL) return 'full';
+    if (kept >= REPORT_IMAGES || this.pictureBytes() + bytes.byteLength > REPORT_IMAGES_TOTAL) return 'full';
     this.sql.exec('INSERT INTO report_images VALUES (?, ?, ?, ?)', id, kept, bytes, now);
     return 'created';
   }
@@ -381,16 +389,8 @@ export class DirectoryDO extends DurableObject<Env> {
       )
       .toArray()[0];
     if (!row) return false;
-    if (images.length) {
-      const total = this.sql.exec<{ n: number | null }>('SELECT SUM(length(bytes)) n FROM report_images').one().n ?? 0;
-      const reply_ =
-        this.sql.exec<{ n: number | null }>('SELECT SUM(length(bytes)) n FROM report_reply_images').one().n ?? 0;
-      if (
-        images.length > REPLY_IMAGES ||
-        total + reply_ + images.reduce((a, b) => a + b.byteLength, 0) > REPORT_IMAGES_TOTAL
-      )
-        return 'full';
-    }
+    const added = images.reduce((sum, bytes) => sum + bytes.byteLength, 0);
+    if (added && (images.length > REPLY_IMAGES || this.pictureBytes() + added > REPORT_IMAGES_TOTAL)) return 'full';
     await this.scheduleCleanup(row.created + RETENTION);
     this.ctx.storage.transactionSync(() => {
       this.sql.exec(
