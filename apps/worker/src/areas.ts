@@ -1,4 +1,4 @@
-// The areas beside a house (ADR 0050): their list and their furniture, in tables of their own, so that nothing that works
+// The areas beside a house (ADR 0053): their list and their furniture, in tables of their own, so that nothing that works
 // on the house's furniture (rooms, desks, tables, undo) ever meets a piece that stands somewhere else.
 import {
   AREA_DECOR_MAX,

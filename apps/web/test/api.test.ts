@@ -47,6 +47,17 @@ describe('api requests', () => {
     await expect(api.uploadTaskFile('h', 3, body, file.name)).rejects.toMatchObject({ code: 'invalid_response' });
   });
 
+  it('makes a board of a file that the page has read, and knows where a board is saved from', async () => {
+    const file = { name: 'เว็บ', from: 'trello', lists: [{ name: 'ไอเดีย' }], cards: [] };
+    f.answer(json({ board: 12 }, 201), json({ board: 'x' }, 201));
+    expect(await api.importBoard('h', JSON.stringify(file))).toBe(12);
+    // raw bytes: a JSON call may not be this long
+    expect(f.calls[0]).toMatchObject({ method: 'POST', url: '/api/houses/h/task-files?import', body: file });
+    expect(f.calls[0]!.init.headers).toEqual({ 'Content-Type': 'application/octet-stream' });
+    await expect(api.importBoard('h', '{}')).rejects.toMatchObject({ code: 'invalid_response' });
+    expect(api.boardExportUrl('h', 12, 'csv')).toBe('/api/houses/h/tasks/boards/12/export?format=csv');
+  });
+
   it('sends GETs without a body and other methods as JSON, with the session cookie', async () => {
     f.answer(json({ me: null }), json({ me: { id: 'u1' } }), json({ house: { id: 'h' } }));
     expect(await api.me()).toBeNull();
@@ -67,6 +78,21 @@ describe('api requests', () => {
     expect(post).toMatchObject({ method: 'POST', url: '/api/me', body: { name: 'ต้น', look } });
     expect(post!.init.headers).toEqual({ 'Content-Type': 'application/json' });
     expect(patch).toMatchObject({ method: 'PATCH', url: '/api/houses/abc', body: { name: 'บ้านใหม่' } });
+  });
+
+  it('asks what a meeting means for the task board, and passes on why it was refused', async () => {
+    const info = { on: true, link: null, boards: [], plans: [] };
+    f.answer(json(info), json({ error: 'not_board_admin' }, 403));
+    expect(await api.meetPlan('h', { action: 'info', room: 'meet' })).toEqual(info);
+    expect(f.calls[0]).toMatchObject({
+      method: 'POST',
+      url: '/api/houses/h/meet-plan',
+      body: { action: 'info', room: 'meet' },
+    });
+    await expect(api.meetPlan('h', { action: 'undo', plan: 4 })).rejects.toMatchObject({
+      status: 403,
+      code: 'not_board_admin',
+    });
   });
 
   it('sends an empty object for a POST without a body', async () => {

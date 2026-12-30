@@ -67,7 +67,7 @@ it('compares Bangkok yesterday, the last completed morning round and evening wit
     save(sql, evening.endedAt, report(3, 'done'));
     const unchanged = () => sql.exec('SELECT * FROM work_events ORDER BY revision').toArray();
     const before = unchanged();
-    expect(compare(sql).get(owner.uid)).toEqual(['• เทียบสถานะ · ตรวจระบบ — เมื่อวาน ติดปัญหา → เช้า กำลังทำ → เย็น ปิดแล้ว']);
+    expect(compare(sql).get(owner.uid)).toEqual(['• ตรวจระบบ — เมื่อวาน ติดปัญหา → เช้า กำลังทำ → เย็น ปิดแล้ว']);
     expect(compare(sql, morning).size).toBe(0);
     const items = dailyItems(sql, 'meet', day);
     const stale = { ...morning, endedAt: at('11:50'), startedAt: at('08:00') };
@@ -87,7 +87,7 @@ it('uses noon as a strict boundary without a saved morning round and excludes mi
     const read = (items: WorkItem[]) =>
       standupFollowup(sql, 'meet', { ...evening, startedAt: noon }, { history: [], updates: [] }, items);
     const items = dailyItems(sql, 'meet', day);
-    expect(read(items).get(owner.uid)).toEqual(['• เทียบสถานะ · ตรวจระบบ — เช้า อยู่ในแผน → เย็น ปิดแล้ว']);
+    expect(read(items).get(owner.uid)).toEqual(['• ตรวจระบบ — เช้า อยู่ในแผน → เย็น ปิดแล้ว']);
     const done = items.find((item) => item.status === 'done')!;
     for (const closedAt of [undefined, midnight - 1, noon - 1, evening.endedAt + 1]) {
       expect(read([{ ...done, closedAt }]).size).toBe(0);
@@ -100,30 +100,30 @@ it('checks the owner’s actual progress time and carries open tasks across the 
     save(sql, midnight - 3, plan());
     save(sql, midnight - 2, report(1, 'working'));
     save(sql, midnight - 1, { kind: 'carry', id: 'test-id', revision: 2 });
-    expect(compare(sql, morning).get(owner.uid)).toEqual(['• ต่อจากเมื่อวาน · ตรวจระบบ — ไม่พบรายงานเช้านี้ในรายการงาน']);
+    expect(compare(sql, morning).get(owner.uid)).toEqual(['• ตรวจระบบ — ต่อจากเมื่อวาน · ไม่พบรายงานเช้านี้ในรายการงาน']);
     save(sql, morning.startedAt, report(3, 'working'));
     save(sql, at('11:00'), { kind: 'ask', id: 'test-id', revision: 4, help: 'test-help' });
     save(sql, at('16:00'), { kind: 'accept', id: 'test-id', revision: 5 }, peer);
-    expect(compare(sql).get(owner.uid)).toEqual(['• ต่อจากเมื่อวาน · ตรวจระบบ — ไม่พบรายงานรอบเย็นในรายการงาน']);
+    expect(compare(sql).get(owner.uid)).toEqual(['• ตรวจระบบ — ต่อจากเมื่อวาน · ไม่พบรายงานรอบเย็นในรายการงาน']);
     const item = dailyItems(sql, 'meet', day)[0]!;
     expect(compare(sql, evening, [{ ...item, reportedAt: undefined }]).get(owner.uid)).toEqual([
-      '• ต่อจากเมื่อวาน · ตรวจระบบ — กำลังทำ',
+      '• ตรวจระบบ — ต่อจากเมื่อวาน · กำลังทำ',
     ]);
     save(sql, at('16:05'), report(6, 'working'));
-    expect(compare(sql).get(owner.uid)).toEqual(['• ต่อจากเมื่อวาน · ตรวจระบบ — กำลังทำ']);
+    expect(compare(sql).get(owner.uid)).toEqual(['• ตรวจระบบ — ต่อจากเมื่อวาน · กำลังทำ']);
   }));
 
 it('shows changes already made by morning, re-openings and unreported morning plans', () =>
   withRoom((sql) => {
     save(sql, midnight - 1, plan());
     save(sql, midnight, report(1, 'done'));
-    expect(compare(sql, morning).get(owner.uid)).toEqual(['• เทียบสถานะ · ตรวจระบบ — เมื่อวาน อยู่ในแผน → เช้า ปิดแล้ว']);
-    expect(compare(sql).get(owner.uid)).toEqual(['• เทียบสถานะ · ตรวจระบบ — เมื่อวาน อยู่ในแผน → เช้าและเย็น ปิดแล้ว']);
+    expect(compare(sql, morning).get(owner.uid)).toEqual(['• ตรวจระบบ — เมื่อวาน อยู่ในแผน → เช้า ปิดแล้ว']);
+    expect(compare(sql).get(owner.uid)).toEqual(['• ตรวจระบบ — เมื่อวาน อยู่ในแผน → เช้าและเย็น ปิดแล้ว']);
     save(sql, at('14:30'), { kind: 'reopen', id: 'test-id', revision: 2 });
     save(sql, at('08:11'), plan('other', 'meet', 'จัดเอกสาร'));
     expect(compare(sql).get(owner.uid)).toEqual([
-      '• เทียบสถานะ · ตรวจระบบ — เมื่อวาน อยู่ในแผน → เช้า ปิดแล้ว → เย็น กำลังทำ',
-      '• ตามแผนเช้า · จัดเอกสาร — ไม่พบรายงานรอบเย็นในรายการงาน',
+      '• ตรวจระบบ — เมื่อวาน อยู่ในแผน → เช้า ปิดแล้ว → เย็น กำลังทำ',
+      '• จัดเอกสาร — ตามแผนเช้า · ไม่พบรายงานรอบเย็นในรายการงาน',
     ]);
   }));
 
@@ -149,10 +149,8 @@ it('limits even a mixed input list to the verified room and actual task IDs', ()
     save(sql, at('14:00'), report(1, 'blocked'));
     const items = [...dailyItems(sql, 'meet', day), ...dailyItems(sql, 'rm1', day)];
     const existing = standupFollowup(sql, 'rm1', evening, state, items);
-    expect(existing.get(owner.uid)).toEqual(['• ต่อจากเมื่อวาน · ตรวจบัญชี — ไม่พบรายงานรอบเย็นในรายการงาน']);
-    expect(compare(sql, evening, items).get(owner.uid)).toEqual([
-      '• เทียบสถานะ · ตรวจระบบ — เมื่อวานและเช้า อยู่ในแผน → เย็น ติดปัญหา',
-    ]);
+    expect(existing.get(owner.uid)).toEqual(['• ตรวจบัญชี — ต่อจากเมื่อวาน · ไม่พบรายงานรอบเย็นในรายการงาน']);
+    expect(compare(sql, evening, items).get(owner.uid)).toEqual(['• ตรวจระบบ — เมื่อวานและเช้า อยู่ในแผน → เย็น ติดปัญหา']);
     expect(compare(sql, evening, [{ ...items[1]!, zone: 'meet' }]).size).toBe(0);
     for (const zone of ['yard', 'rm01', 'rm0', 'rm2'])
       expect(standupFollowup(sql, zone, evening, state, items).size).toBe(0);
@@ -177,8 +175,8 @@ it('compares only retained Daily fields, without inventing a task or leaking a s
     expect(notes([blocker, { ...current, blockers: 'รอไฟล์' }]).get(owner.uid)).toEqual([
       '• แจ้งปัญหาเดียวกับเมื่อวานในแบบฟอร์ม Daily',
     ]);
-    expect(notes([earlier]).get(owner.uid)).toEqual(['• ติดตามแผนเมื่อวาน · ตรวจ ระบบ — ไม่พบอัปเดต Daily วันนี้']);
-    expect(notes([blocker]).get(owner.uid)).toEqual(['• ติดตามปัญหาเมื่อวาน · รอไฟล์ — ไม่พบอัปเดต Daily วันนี้']);
+    expect(notes([earlier]).get(owner.uid)).toEqual(['• ติดตามแผนเมื่อวาน — ตรวจ ระบบ · ไม่พบอัปเดต Daily วันนี้']);
+    expect(notes([blocker]).get(owner.uid)).toEqual(['• ติดตามปัญหาเมื่อวาน — รอไฟล์ · ไม่พบอัปเดต Daily วันนี้']);
     expect(notes([earlier, { ...current, at: evening.endedAt + 1 }]).size).toBe(0);
     expect(
       notes([

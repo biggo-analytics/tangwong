@@ -1,0 +1,185 @@
+/* From a meeting to the task board (ADR 0051): the strip in the meeting panel, the speaker's cards, and the note for
+   those who left. The strip lives inside .meet and takes the meeting's colours. */
+.mp-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
+  background: var(--m-panel-2);
+  font-size: 13px;
+}
+.meet-scroll > .mp-strip {
+  margin-bottom: 12px;
+}
+.mp-link,
+.mp-link > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.mp-link > span:not(.ico) {
+  flex: 1;
+  flex-wrap: wrap;
+  column-gap: 7px;
+  row-gap: 0;
+  color: var(--m-text);
+}
+.mp-link .pxi {
+  width: 16px;
+  height: 16px;
+  color: var(--m-hi);
+}
+.mp-link b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--m-strong);
+}
+.mp-link .icon-btn {
+  width: 32px;
+  height: 32px;
+  margin: -4px -4px -4px 0;
+  flex: none;
+}
+.mp-strip small {
+  color: var(--m-ink-2);
+  font-size: 12px;
+}
+.mp-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgb(var(--m-wash, 0 0 0) / 25%);
+}
+.mp-now {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.mp-now p {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  color: var(--m-text);
+}
+.mp-now .btn {
+  flex: none;
+}
+.mp-now .mp-busy {
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+}
+.mp-busy > span {
+  display: flex;
+  flex-direction: column;
+}
+.mp-spin {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid rgb(var(--m-wash) / 18%);
+  border-top-color: var(--m-hi);
+  border-radius: 50%;
+  animation: mp-spin 0.9s linear infinite;
+}
+@keyframes mp-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mp-spin {
+    animation-duration: 6s;
+  }
+}
+/* its words start where the lines above start */
+.mp-strip > .mp-run {
+  align-self: flex-start;
+  margin: -2px 0 -4px -10px;
+}
+.mp-old summary {
+  cursor: pointer;
+  color: var(--m-ink-2);
+  font-size: 12.5px;
+}
+.mp-old button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 2px;
+  border-top: 1px solid var(--m-line);
+  color: var(--m-text);
+  text-align: left;
+}
+.mp-old summary + button {
+  margin-top: 6px;
+}
+.mp-old small {
+  flex: 1;
+  text-align: right;
+}
+.mp-old .pxi {
+  width: 14px;
+  height: 14px;
+}
+
+/* the cards of whoever is speaking, under the clock */
+.mp-mine h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 2px 6px;
+  font-size: 12.5px;
+  color: var(--m-ink-2);
+}
+.mp-mine h4 .pxi {
+  width: 14px;
+  height: 14px;
+}
+.mp-mine ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mp-mine button {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--m-line);
+  border-radius: 10px;
+  background: var(--m-panel-2);
+  color: var(--m-text);
+  text-align: left;
+  font-weight: 500;
+}
+.mp-mine button:hover {
+  border-color: var(--m-hi);
+}
+.mp-mine small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: var(--m-ink-2);
+  font-size: 12px;
+}
+.mp-mine .late {
+  color: var(--m-bad);
+  font-weight: 600;
+}
+
+/* somebody's invitation keeps the first place under the top bar */
+.social-notice:not(.mp-notice) ~ .mp-notice {
+  top: calc(138px + var(--safe-top));
+}

@@ -47,6 +47,28 @@ it('relays a move exactly at the interest radius, excluding the sender and farth
   }
 });
 
+it('tells the others what a person shows and nothing else a socket holds', async () => {
+  const a = await signup('แพรว');
+  const b = await signup('บอย');
+  const house = await newHouse(a.cookie);
+  await inviteAndJoin(a.cookie, b.cookie, house.id);
+  const path = `/api/houses/${house.id}/ws`;
+  const ca = await connect<M>(`${path}?tab=private-tab-01&dev=private-dev-01`, a.cookie);
+  await ca.next('welcome');
+  // asking somebody for a private talk is between the two of them
+  ca.send({ t: 'call', uid: b.uid, op: 'ask' });
+  await ca.next('call.state');
+  const cb = await connect<M>(`${path}?tab=private-tab-02&dev=private-dev-02`, b.cookie);
+  const shown = [
+    ...['call', 'cam', 'carry', 'dir', 'grabbing', 'hold', 'label', 'lock', 'look', 'mic', 'name', 'pair', 'pose'],
+    ...['ring', 'role', 'share', 'sid', 'sipping', 'sit', 'status', 'uid', 'x', 'y', 'zone'],
+  ];
+  const [there] = (await cb.next('welcome')).peers;
+  expect(Object.keys(there!).sort()).toEqual(shown);
+  expect(Object.keys((await ca.next('join')).peer).sort()).toEqual(shown);
+  for (const c of [ca, cb]) c.ws.close();
+});
+
 it('relays presence, movement, chat, signalling, board, schedule and whiteboard between members', async () => {
   const a = await signup('แพรว');
   const b = await signup('บอย');

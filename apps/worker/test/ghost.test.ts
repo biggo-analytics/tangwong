@@ -1,8 +1,9 @@
-import { env, runInDurableObject } from 'cloudflare:test';
-import type { Look, SpaceServerMsg } from '@tangwong/protocol';
+import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
+import { type Look, type SpaceServerMsg, STALE_MS } from '@tangwong/protocol';
 import { describe, expect, it } from 'vitest';
 import { issueSession, SESSION_COOKIE } from '../src/auth';
 import { LONE_STALE_MS, type SpaceDO } from '../src/space-do';
+import { USAGE_FLUSH_MS } from '../src/usage';
 import { api, connect, inviteAndJoin, json, LOOK, newHouse, signup, sleep, waitFor } from './helpers';
 
 type M = SpaceServerMsg;
@@ -126,6 +127,48 @@ describe('the same person twice (ghost)', () => {
     expect(await alarm()).not.toBeNull();
     old.ws.close();
     c.ws.close();
+  });
+
+  it('sleeps until a socket can have gone silent, or the usage counts are due', async () => {
+    const a = await signup('แพรว');
+    const house = await newHouse(a.cookie);
+    const stub = env.SPACE.get(env.SPACE.idFromName(house.id));
+    /** Run the alarm now; how long until the next one? */
+    const wake = async () => {
+      await runDurableObjectAlarm(stub);
+      return runInDurableObject(stub, async (_o: SpaceDO, state) => (await state.storage.getAlarm())! - Date.now());
+    };
+    const open = async (tab: string) => {
+      const c = await connect<M>(`/api/houses/${house.id}/ws?tab=${tab}`, a.cookie);
+      await c.next('welcome');
+      c.ws.send('ping');
+      await waitFor(() => c.pongs > 0 || undefined);
+      return c;
+    };
+    const near = (ms: number) => ({ min: ms - 5000, max: ms + 1000 });
+    const between = (n: number, { min, max }: { min: number; max: number }) => {
+      expect(n).toBeGreaterThan(min);
+      expect(n).toBeLessThan(max);
+    };
+    const laptop = await open('laptop-tab-01');
+    between(await wake(), near(LONE_STALE_MS));
+    // a second device of the same person: the first may be a ghost in a minute and a half
+    const phone = await open('phone-tab-001');
+    between(await wake(), near(STALE_MS));
+    // where the monitor is on, the counts are written every five minutes
+    phone.ws.close();
+    await waitFor(async () =>
+      runInDurableObject(stub, (o: SpaceDO) => {
+        const self = o as unknown as { env: Env; peers(): { ws: WebSocket; p: { ua?: number } }[] };
+        if (self.peers().length !== 1) return undefined;
+        self.env = { ...self.env, MONITOR_ACCESS_TEAM: 'team', MONITOR_ACCESS_AUD: 'aud' };
+        const { ws, p } = self.peers()[0]!;
+        ws.serializeAttachment({ ...p, ua: Date.now() });
+        return true;
+      }),
+    );
+    between(await wake(), near(USAGE_FLUSH_MS));
+    laptop.ws.close();
   });
 });
 

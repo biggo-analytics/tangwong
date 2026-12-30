@@ -6,6 +6,7 @@ import type { HouseSession } from '../lib/house';
 import { clock, day } from '../lib/util';
 import { IMAGE_TYPES, imagesOf, isPlainClick, openViewer } from '../lib/viewer';
 import { Ico } from './ChatActions';
+import { focusNow } from './common';
 import { FileCard } from './Files';
 
 export type Scope = { ch: number } | { dm: string } | null;
@@ -119,8 +120,7 @@ export function SearchPane(props: {
       <div class="csearch">
         <Ico n="search" />
         <input
-          // biome-ignore lint/a11y/noAutofocus: opened by the search button
-          autoFocus
+          ref={focusNow}
           aria-label="ค้นหาในการสนทนานี้"
           placeholder="ค้นหาในการสนทนานี้"
           value={s.q}

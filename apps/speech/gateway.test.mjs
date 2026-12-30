@@ -383,3 +383,147 @@ test('recap never cites a passage excluded by the VM', async () => {
   for (const skipped of [0, [0], [2], [1, 1], ['1']]) assert.equal((await call(skipped)).status, 503);
   assert.equal((await call([1], [{ clips: [1], kind: 'work', text: 'ตรวจระบบ' }])).status, 503);
 });
+
+const people = [
+  { id: 1, name: 'ต้น' },
+  { id: 2, name: 'ฟ้า' },
+];
+const cards = [{ id: 1, title: 'แก้หน้าเข้าสู่ระบบ', who: [1], stage: 'doing', due: '2026-12-31' }];
+const change = {
+  clips: [1],
+  op: 'done',
+  card: 1,
+  name: '',
+  who: [],
+  title: '',
+  text: 'แก้หน้าเข้าสู่ระบบเสร็จแล้ว',
+  due: '',
+  stage: 'done',
+  verdict: 'ok',
+};
+const board = (extra) =>
+  request('/summarize', JSON.stringify({ format: 'tasks', clips: [clip], people, cards, ...extra }), json);
+
+test('board changes forward names, card titles and passages as numbers and nothing else', async () => {
+  const { cpu, env } = environment();
+  let sent;
+  const route = gateway((_url, opts) => {
+    sent = JSON.parse(opts.body);
+    return reply({ tasks: [{ ...change, uid: 'private' }], partial: false, prompt: 'private' });
+  });
+  const response = await route(
+    board({
+      room: 'private',
+      people: people.map((p) => ({ ...p, uid: 'private' })),
+      cards: cards.map((c) => ({ ...c, desc: 'private' })),
+    }),
+    env,
+  );
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(sent, { clips: [clip], format: 'tasks', people, cards });
+  assert.deepEqual(await response.json(), { tasks: [change], partial: false });
+  // An empty board and the longest allowed answer.
+  const fresh = {
+    ...change,
+    op: 'new',
+    card: 0,
+    name: 'ก'.repeat(40),
+    who: [2, 1],
+    title: 'ก'.repeat(120),
+    text: 'ก'.repeat(240),
+    due: 'ก'.repeat(60),
+    stage: 'todo',
+    verdict: 'maybe',
+  };
+  const full = { tasks: Array(40).fill(fresh), partial: true };
+  assert.deepEqual(await (await gateway(() => reply(full))(board({ cards: [] }), env)).json(), full);
+  assert.equal(cpu.length, 0);
+});
+
+test('board changes check people and cards before any model call', async () => {
+  const { cpu, env } = environment();
+  let calls = 0;
+  const route = gateway(() => {
+    calls++;
+    return reply({ tasks: [], partial: false });
+  });
+  const [person] = people;
+  const [card] = cards;
+  for (const extra of [
+    { people: undefined },
+    { people: [] },
+    { people: [{ ...person, id: 2 }] },
+    { people: [person, person] },
+    { people: [{ ...person, name: ' ' }] },
+    { people: [{ ...person, name: 'ก'.repeat(41) }] },
+    { people: [{ ...person, name: 'ต้น\nระบบ' }] },
+    { people: Array.from({ length: 65 }, (_, i) => ({ ...person, id: i + 1 })) },
+    { clips: [{ ...clip, speaker: 3 }] },
+    { cards: undefined },
+    { cards: [null] },
+    { cards: Array.from({ length: 61 }, (_, i) => ({ ...card, id: i + 1 })) },
+    ...[
+      { id: 2 },
+      { title: '' },
+      { title: 'ก'.repeat(101) },
+      { who: 1 },
+      { who: [3] },
+      { who: [1, 1] },
+      { stage: 'later' },
+      { due: '31/12/2026' },
+      { due: undefined },
+    ].map((bad) => ({ cards: [{ ...card, ...bad }] })),
+  ])
+    assert.equal((await route(board(extra), env)).status, 400, JSON.stringify(extra).slice(0, 90));
+  assert.equal(calls, 0);
+  const many = {
+    people: Array.from({ length: 64 }, (_, i) => ({ id: i + 1, name: `คนที่ ${i + 1}` })),
+    cards: Array.from({ length: 60 }, (_, i) => ({ ...card, id: i + 1, who: [64], due: '' })),
+  };
+  assert.equal((await route(board(many), env)).status, 200);
+  assert.equal(calls, 1);
+  assert.equal(cpu.length, 0);
+});
+
+test('board changes with a wrong number, word or shape are refused as a whole', async () => {
+  const { env } = environment();
+  const answer = (result) => gateway(() => reply(result))(board(), env);
+  for (const result of [
+    { recap: [], partial: false },
+    { tasks: [change] },
+    { tasks: Array(41).fill(change), partial: false },
+    { tasks: [change], partial: true, skipped: [1] },
+    { tasks: [], partial: false, skipped: [1] },
+    ...[
+      null,
+      { ...change, clips: [] },
+      { ...change, clips: [2] },
+      { ...change, clips: [1, 1] },
+      { ...change, op: 'delete' },
+      { ...change, card: 0 },
+      { ...change, card: 2 },
+      { ...change, card: 1.5 },
+      { ...change, op: 'new' },
+      { ...change, op: 'new', card: 0 },
+      { ...change, who: [3] },
+      { ...change, who: [1, 1] },
+      { ...change, name: 'ก'.repeat(41) },
+      { ...change, title: 'ก'.repeat(121) },
+      { ...change, text: '' },
+      { ...change, text: 'เสร็จ\u202eแล้ว' },
+      { ...change, text: 'ก'.repeat(241) },
+      { ...change, due: 'ก'.repeat(61) },
+      { ...change, stage: 'later' },
+      { ...change, verdict: 'yes' },
+    ].map((row) => ({ tasks: [change, row], partial: false })),
+  ]) {
+    const response = await answer(result);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { ok: false });
+  }
+  assert.deepEqual(await (await answer({ tasks: [], partial: true, skipped: [1] })).json(), {
+    tasks: [],
+    partial: true,
+    skipped: [1],
+  });
+});

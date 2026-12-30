@@ -59,10 +59,11 @@
   border: 1px solid var(--line);
   border-radius: 16px;
   scrollbar-width: thin;
-  max-height: min(62vh, 620px);
 }
-.roster.long {
-  height: min(62vh, 620px);
+/* the section is a full screen: the list is as long as its people, and scrolls when they do not fit */
+.modal > .members.roster {
+  flex: 0 1 auto;
+  max-height: none;
 }
 .roster .mrow {
   display: grid;
@@ -151,7 +152,7 @@ button.rchip:hover,
 }
 .member-actions {
   justify-content: flex-end;
-  max-width: 218px;
+  max-width: 280px;
 }
 .member-actions .btn {
   min-height: 36px;
@@ -255,10 +256,9 @@ button.rchip:hover,
     max-width: 118px;
   }
 }
+/* a short screen has no room for a list of its own: the whole section scrolls */
 @media (max-height: 530px) {
-  .members.roster {
+  .modal > .members.roster {
     flex-shrink: 0;
-    max-height: none;
-    height: auto;
   }
 }

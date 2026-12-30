@@ -81,6 +81,10 @@ The smoke test exercises the HTTP server and the real offline model. [The benchm
 
 Timings exclude model startup. There is no speed threshold. Synthetic inputs can yield empty text, so these comparisons establish output parity only for the fixtures. Thai recognition accuracy and live meeting latency need separate evaluation.
 
+### Bridge on the GPU host
+
+The same job runs the contract tests of the [authenticated gateway](../apps/asr/README.md) with stand-ins for its two backends, so they need no model, network or credentials. What the model proposes for a task board is measured apart from CI, on [made-up meetings](../apps/asr/benchmarks/README.md). The answers recorded there go through the Worker's rules in `apps/worker/test/meet-plan-check.test.ts`, which fails when a wrong change counts as certain.
+
 ### Phase 4 regression checks
 
 Use the same GitHub Actions jobs above. Compare binary and mixed-client strokes, SFU scope membership, standup capture boundaries, inactive tabs, duplicate sessions and Thai midnight. Compare multi-room layouts and multi-house reports with their reference results. Check game actions, visible state for each seat, rejected actions and bot scheduling. Exercise multiple provider rules on one refresh. Compare release timings with packing and output copying included. Check the result before interpreting any timing.
@@ -360,7 +364,7 @@ Local `pnpm e2e` still builds and runs both browsers by default.
 Running all 16 shards at once requires 16 available runners in addition to the other CI jobs. Each shard repeats setup
 and build work, which can increase total runner minutes. If capacity is limited, some shards wait in the queue.
 
-The [PWA test](../apps/web/scripts/pwa.test.mjs) enforces gzip budgets for JS and CSS of 180 KiB for the initial page, 720 KiB for all player chunks combined, 48 KiB for the optional team workspace loaded on demand, and 32 KiB for the `/admin` monitor (the `Monitor-*` files, which players never load). The `check` job reuses this build for `wrangler deploy --dry-run --outdir dist`. The side door and furniture migration specs explicitly create v2 houses so the default browser suite covers them too. The base team workspace also counts toward the player budget. Only the four management chunks loaded on demand have an additional allowance of 18 KiB combined. Owner tools have a 5 KiB limit and house festivals have 22 KiB. Pricing, subscription and their shared catalogue have a separate 16 KiB combined limit. They must stay out of the initial HTML and the service worker precache.
+The [PWA test](../apps/web/scripts/pwa.test.mjs) enforces gzip budgets for JS and CSS of 180 KiB for the initial page, 720 KiB for all player chunks combined, 48 KiB for the optional team workspace loaded on demand, and 32 KiB for the `/admin` monitor (the `Monitor-*` files, which players never load). The `check` job reuses this build for `wrangler deploy --dry-run --outdir dist`. The side door and furniture migration specs explicitly create v2 houses so the default browser suite covers them too. The base team workspace also counts toward the player budget. Only the four management chunks loaded on demand have an additional allowance of 18 KiB combined. Owner tools have a 5 KiB limit, house festivals have 22 KiB and the 3D office has 52 KiB (the `OfficeView-*` files, loaded when someone picks that view). Pricing, subscription and their shared catalogue have a separate 16 KiB combined limit. They must stay out of the initial HTML and the service worker precache.
 
 [`.github/workflows/preview.yml`](../.github/workflows/preview.yml) creates a preview for each pull request from a
 branch of this repository, then runs the smoke test against it with `--dist apps/web/dist`.

@@ -6,6 +6,7 @@ import {
   areaOfZone,
   carOfZone,
   EMOTES,
+  houseDayStart,
   houseTheme,
   isMeetRoomZone,
   isRoomZone,
@@ -47,6 +48,7 @@ import { CAN_SHARE_SCREEN, LocalMedia } from '../lib/media';
 import { MediaPrivacy } from '../lib/media-privacy';
 import { bindSfx } from '../lib/mixer';
 import { MusicPlayer } from '../lib/music';
+import { newYearNow } from '../lib/new-year';
 import { pollWhileVisible } from '../lib/poll';
 import { pollCardHidden } from '../lib/poll-map';
 import { loadReportNews } from '../lib/report-news';
@@ -83,7 +85,7 @@ import { GameInviteLayer } from './GameInvite';
 import { GamesModal } from './Games';
 import { BreakModal, HelpModal } from './HouseHelp';
 import { HouseTitle, ManageMenu } from './HouseTools';
-import { JournalModal } from './Journal';
+import { JournalModal, useHouseDay } from './Journal';
 import { LeagueModal } from './League';
 import { LeaveConfirm } from './LeaveConfirm';
 import { LifeScene } from './LifeScene';
@@ -127,8 +129,12 @@ const Subscription = lazyOf(() => import('./Subscription').then((m) => m.Subscri
 import { parseTaskParam } from './tasks/link';
 
 const TaskBoards = lazyOf(() => import('./tasks/TaskBoards').then((m) => m.TaskBoards));
+const MeetPlanNotice = lazyOf(() => import('./MeetPlan').then((m) => m.MeetPlanNotice), null);
+const MeetPlanDialog = lazyOf(() => import('./MeetPlanDialog').then((m) => m.MeetPlanDialog), null);
 const LeaveForms = lazyOf(() => import('./LeaveForms').then((m) => m.LeaveForms));
 const FestivalPanel = lazyOf(() => import('./FestivalPanel').then((m) => m.FestivalPanel));
+// the countdown over the map: fetched only from 29 December to 2 January
+const NewYear = lazyOf(() => import('./NewYear').then((m) => m.NewYear), null);
 const Activities = lazyOf(() => import('./Activities').then((m) => m.Activities));
 const GameGallery = lazyScreen(
   'วงเกม',
@@ -321,7 +327,7 @@ const spotOf = (zone: string) =>
   UNDER_SPOTS.has(zone) && zone !== 'under' ? A.ZONES.find((z) => z.id === zone)?.name : undefined;
 /** Rooms built with สร้างห้อง (zone ids rm<id>), kept here so the room list can name them. */
 let builtRooms: readonly { id: number; name: string }[] = [];
-/** The areas beside the house (ADR 0050), kept here like the built rooms. */
+/** The areas beside the house (ADR 0053), kept here like the built rooms. */
 let houseAreas: readonly { id: number; name: string }[] = [];
 let houseHome = '';
 const areaTitle = (id: number) => (id ? (houseAreas.find((a) => a.id === id)?.name ?? 'พื้นที่อื่น') : houseHome || 'ในบ้าน');
@@ -457,7 +463,7 @@ function HouseShell({ view }: { view: HouseView }) {
     media.stopBroadcast();
   };
   // the house's map version picks the art and geometry everything below reads (A.ZONES, A.PROMPTS …); a no-op when it is current
-  // in an area (ADR 0050) the engine has set its bare v3 land: leave that in place
+  // in an area (ADR 0053) the engine has set its bare v3 land: leave that in place
   A.useMap(house.area.value ? 'v3' : house.map.value, house.area.value ? undefined : house.layout.value.fuse);
   const status = useSignal<Status>('free');
   /** I am talking to someone right now (the same test as the green ring on my own map tile). */
@@ -698,6 +704,14 @@ function HouseShell({ view }: { view: HouseView }) {
       history.replaceState(null, '', u);
       house.tasks.goTo(task.board, task.card);
       modal.value = 'tasks';
+    }
+    // a push about what a meeting changed (?plan=) opens it to check or take back
+    const plan = /^\d{1,12}$/.test(params.get('plan') ?? '') ? Number(params.get('plan')) : null;
+    if (plan !== null) {
+      const u = new URL(location.href);
+      u.searchParams.delete('plan');
+      history.replaceState(null, '', u);
+      house.openPlan.value = plan;
     }
     const ref = parseMsgParam(params.get('m'), self.uid);
     if (!ref) return;
@@ -979,6 +993,11 @@ function HouseShell({ view }: { view: HouseView }) {
       meetMode.value = 'room';
     }
   }, [world, display]);
+  // a panel or dialog takes the screen: the song list closes (it floats above everything), the music plays on
+  const covering = modal.value !== null || !!activityTab.value;
+  useEffect(() => {
+    if (covering) music.panelOpen.value = false;
+  }, [covering]);
 
   // the label above my name clears itself after 8 hours
   useEffect(() => {
@@ -1631,7 +1650,7 @@ function HouseShell({ view }: { view: HouseView }) {
 
   // furniture the house holds, drawn by the map; the panel closes if staff rights are lost
   const decorList = house.decor.value;
-  // an area (ADR 0050) is furnished by the owner alone, and has no rooms to build: the room builder would edit the house
+  // an area (ADR 0053) is furnished by the owner alone, and has no rooms to build: the room builder would edit the house
   const inArea = house.area.value > 0;
   const areaOwner = inArea && house.role.value === 'owner';
   const canDecorate = inArea ? areaOwner : house.can('decor');
@@ -2045,6 +2064,8 @@ function HouseShell({ view }: { view: HouseView }) {
     };
   }, [liveSession]);
   const quiet = inMeeting || focus.value || callBig || inCall.value || status.value === 'meeting';
+  const mapBusy = tableOpen || decorOpen || buildOpen || world?.deskEdit.value != null;
+  const coming = newYearNow(houseDayStart(useHouseDay(house, true)));
   useEffect(() => {
     const over =
       (tableOpen || callBig || meetingOpen) && !!document.querySelector('.tview, .screen-loading, .world > .call');
@@ -2504,6 +2525,8 @@ function HouseShell({ view }: { view: HouseView }) {
     const b = button.getBoundingClientRect();
     const host = button.closest('.world')?.getBoundingClientRect();
     popX.value = host?.width ? `${((b.left + b.width / 2 - host.left) / host.width) * 100}%` : null;
+    // a friend's card would lie over the menu on a phone
+    person.value = null;
     pop.value = name;
   };
   const popStyle = { '--anchor': popX.value ?? '50%' };
@@ -2913,15 +2936,20 @@ function HouseShell({ view }: { view: HouseView }) {
           room={meetZ}
           privateCall={!!(pair.value || myGrpId || inCall.value)}
         />
-        <LifeScene
-          quiet={quiet}
-          covered={tableOpen || decorOpen || buildOpen || world?.deskEdit.value != null}
-          house={house}
-          world={world}
-          music={music}
-          openTab={openActivity}
-        />
+        <LifeScene quiet={quiet} covered={mapBusy} house={house} world={world} music={music} openTab={openActivity} />
+        {coming && (
+          <NewYear
+            house={house}
+            world={world}
+            coming={coming}
+            quiet={quiet}
+            focus={focus.value}
+            covered={mapBusy}
+            simple={simple}
+          />
+        )}
         <SocialNotices house={house} openTab={openActivity} enterTable={enterTable} />
+        {house.meetPlanned.value && <MeetPlanNotice house={house} />}
         {awayOpen.value && awayCard.value?.house === house.id && (
           <AwayCard
             rows={awayCard.value.rows}
@@ -4034,7 +4062,6 @@ function HouseShell({ view }: { view: HouseView }) {
           open={modal.value === 'games'}
           onClose={() => (modal.value = null)}
           tables={tablesLive}
-          decor={decorList}
           drawers={drawers}
           onPlay={openGame}
           onBoard={() => (modal.value = 'board')}
@@ -4064,7 +4091,12 @@ function HouseShell({ view }: { view: HouseView }) {
             />
           )
         )}
-        <ScheduleModal open={modal.value === 'sched'} house={house} onClose={() => (modal.value = null)} />
+        <ScheduleModal
+          open={modal.value === 'sched'}
+          house={house}
+          members={members.value}
+          onClose={() => (modal.value = null)}
+        />
         {buildOpen && world && (
           <BuildPanel
             world={world}
@@ -4135,6 +4167,15 @@ function HouseShell({ view }: { view: HouseView }) {
         )}
         {modal.value === 'tasks' && (
           <TaskBoards open onClose={() => (modal.value = null)} house={house} members={members.value} />
+        )}
+        {house.openPlan.value !== null && (
+          <MeetPlanDialog
+            house={house}
+            plan={house.openPlan.value}
+            members={members.value}
+            onOpenCard={(board, card) => goNotice({ k: 'task', board, card })}
+            onClose={() => (house.openPlan.value = null)}
+          />
         )}
         <InviteModal
           open={modal.value === 'invite'}

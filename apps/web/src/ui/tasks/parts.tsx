@@ -1,10 +1,36 @@
 import { signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { Icon } from '../common';
-import { type Board, type Filter, NO_FILTER, nameOf, whoColor } from './data';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { UndoStep } from '../../lib/task-undo';
+import { Icon, Modal } from '../common';
+import { type Board, type Filter, isHelper, labelStyle, NO_FILTER, nameOf, tk, whoColor } from './data';
+import type { QuickStep } from './Quick';
 
-/** What the preview screens share: where I am, what is open and the filter (kept like the real one will be). */
+/** The window over the boards. */
+export type Dialog =
+  /** A new board, in a project when one is given; the keyboard help. */
+  | { kind: 'new'; project?: number }
+  | { kind: 'keys' }
+  /** In TaskTools.tsx: about the board on screen… */
+  | { kind: 'settings' | 'members' | 'archive' | 'fields' | 'labels' | 'rules' | 'activity' }
+  /** …import and export (on the list of boards: import), and a project to make or change. */
+  | { kind: 'io' }
+  | { kind: 'project'; id?: number }
+  /** In TaskViews.tsx: plan or finish a sprint. */
+  | { kind: 'sprint'; id: number; step: 'plan' | 'end' };
+
+/** Keep a board open beside the one on screen, for as long as something on the screen needs it. */
+export function useAside(id: string | undefined) {
+  const t = tk();
+  useEffect(() => {
+    if (!id) return;
+    t.openBoard(Number(id));
+    // a moment later: it may be the board that comes on screen next, and is not loaded twice then
+    return () => void setTimeout(() => t.leaveBoard(Number(id)));
+  }, [t, id]);
+}
+
+/** What the screens share: where I am, what is open and the filter. */
 export const ui = {
   board: signal<string | null>(null),
   open: signal<string | null>(null),
@@ -17,39 +43,77 @@ export const ui = {
   sfOpen: signal(false),
   /** The panel of checklist items given to me, on the list of boards. */
   myItems: signal(false),
-  dialog: signal<{ kind: 'new' | 'members' | 'archive' | 'col' | 'fields' | 'tpl' | 'labels'; col?: string } | null>(
-    null,
-  ),
+  dialog: signal<Dialog | null>(null),
   editing: signal<string | null>(null),
-  toast: signal(''),
+  toast: signal<Toast | null>(null),
+  /** The quick menu of a card on the board, and where it opens. */
+  quick: signal<{ id: string; step: QuickStep; x: number; y: number; from?: 'menu' } | null>(null),
+  /** The column whose add-card box is open, and whether the card goes on top. */
+  adding: signal<{ col: string; top: boolean } | null>(null),
   /** The inline picker open inside the card detail. */
   pick: signal<string | null>(null),
   /** The custom field row being edited inline. */
   field: signal<string | null>(null),
 };
-export const say = (t: string) => {
-  ui.toast.value = t;
+/** A message at the bottom of the screen, with one thing to do about it. */
+export interface Toast {
+  text: string;
+  act?: { label: string; run: () => void };
+}
+export const say = (text: string, act?: Toast['act']) => {
+  ui.toast.value = text ? { text, ...(act ? { act } : {}) } : null;
 };
+/** The button of a message that takes back what the message says. */
+export const wayBack = (step: UndoStep | undefined, first?: () => void): Toast['act'] =>
+  step && {
+    label: 'เลิกทำ',
+    run: () => {
+      first?.();
+      tk().undos.undo(step);
+    },
+  };
 
 /** A person's round avatar, from the uid (the name comes from the house roster). */
 export function Av({ name, size }: { name: string; size?: 'sm' }) {
   const n = nameOf(name);
+  // something the house did by itself
+  if (isHelper(name))
+    return (
+      <span class={`tk-av bot${size ? ` ${size}` : ''}`} title={n}>
+        <Icon name="sparkle" />
+      </span>
+    );
   return (
     <span class={`tk-av${size ? ` ${size}` : ''}`} style={{ background: whoColor(name) }} title={n}>
       {n.slice(0, 1)}
     </span>
   );
 }
-export const Avs = ({ names }: { names: string[] }) => (
-  <span class="tk-avs">
-    {names.map((n) => (
-      <Av key={n} name={n} size="sm" />
-    ))}
-  </span>
-);
+/** A few people side by side; with `max`, the rest are a number. */
+export const Avs = ({ names, max = 99 }: { names: string[]; max?: number }) => {
+  const rest = names.length - max;
+  return (
+    <span class="tk-avs">
+      {names.slice(0, rest > 0 ? max - 1 : max).map((n) => (
+        <Av key={n} name={n} size="sm" />
+      ))}
+      {rest > 0 && (
+        <span
+          class="tk-av sm more"
+          title={names
+            .slice(max - 1)
+            .map(nameOf)
+            .join(', ')}
+        >
+          +{rest + 1}
+        </span>
+      )}
+    </span>
+  );
+};
 
 export const Lb = ({ name, color }: { name: string; color: string }) => (
-  <span class="tk-lb" style={{ background: color }}>
+  <span class="tk-lb" style={labelStyle(color)}>
     {name || '\u00a0'}
   </span>
 );
@@ -109,8 +173,11 @@ export function Inline(props: {
 }) {
   const on = ui.editing.value === props.id;
   const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (on) ref.current?.select();
+  // it replaces the text that was just pressed
+  useLayoutEffect(() => {
+    if (!on) return;
+    ref.current?.focus();
+    ref.current?.select();
   }, [on]);
   if (on) {
     const done = (save: boolean) => {
@@ -123,12 +190,12 @@ export function Inline(props: {
         ref={ref}
         class={`tk-inl ${props.class ?? ''}`}
         value={props.value}
-        // biome-ignore lint/a11y/noAutofocus: it replaces the text just clicked
-        autoFocus
         aria-label="เปลี่ยนชื่อ"
         onKeyDown={(e) => {
           if (e.key === 'Enter') done(true);
-          if (e.key === 'Escape') done(false);
+          if (e.key !== 'Escape') return;
+          e.preventDefault(); // it leaves the box, and not the window around it
+          done(false);
         }}
         onBlur={() => done(true)}
       />
@@ -144,25 +211,45 @@ export function Inline(props: {
   );
 }
 
-/** A picker that opens in place (not a popup), with a title and a close button. */
+/** A box of the boards (settings, people, archive, …): the house's own dialog, over the board. */
 export function Sheet(props: {
   title: string;
+  /** The board or the column it is about, under the title. */
+  sub?: string;
+  icon: string;
+  size?: 'sm' | 'md' | '';
   onClose: () => void;
   children: ComponentChildren;
   foot?: ComponentChildren;
 }) {
   return (
-    <section class="tk-sheet">
-      <div class="tk-sheet-h">
-        <b>{props.title}</b>
-        <button type="button" class="icon-btn" aria-label="ปิด" onClick={props.onClose}>
-          <Icon name="close" />
-        </button>
-      </div>
-      {props.children}
-      {props.foot && <div class="tk-foot">{props.foot}</div>}
-    </section>
+    <Modal open onClose={props.onClose} icon={props.icon} title={props.title} sub={props.sub} size={props.size ?? 'sm'}>
+      <div class="tk-sheet">{props.children}</div>
+      {props.foot && <div class="modal-foot">{props.foot}</div>}
+    </Modal>
   );
+}
+
+/** Keeps an open popover in the pane it is in (a card's column, or the window): moved sideways, or over its button. */
+function useInside(open: boolean) {
+  const pop = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = pop.current;
+    // on a phone it is a sheet at the bottom of the screen, which has its place already
+    if (!open || !el || matchMedia('(max-width: 720px)').matches) return;
+    const pane = el.closest('.tk-card-l, .tk-card-r, .tk-table-w')?.getBoundingClientRect();
+    const left = Math.max(pane?.left ?? 0, 0) + 8;
+    const right = Math.min(pane?.right ?? innerWidth, innerWidth) - 8;
+    const box = el.getBoundingClientRect();
+    const move = box.right > right ? Math.max(right - box.right, left - box.left) : Math.max(left - box.left, 0);
+    if (move) el.style.translate = `${Math.round(move)}px`;
+    const above = (el.parentElement as HTMLElement).getBoundingClientRect().top - Math.max(pane?.top ?? 0, 0);
+    if (box.bottom > Math.min(pane?.bottom ?? innerHeight, innerHeight) - 8 && above > box.height + 12) {
+      el.style.top = 'auto';
+      el.style.bottom = 'calc(100% + 4px)';
+    }
+  }, [open]);
+  return pop;
 }
 
 /** A searchable list of rows with a tick; `on` rows are ticked. */
@@ -215,12 +302,17 @@ export function Drop(props: { label: ComponentChildren; title: string; children:
     document.addEventListener('pointerdown', down, true);
     return () => document.removeEventListener('pointerdown', down, true);
   }, [open]);
+  const pop = useInside(open);
   return (
     <div class={`tk-drop ${props.class ?? ''}`} ref={box}>
       <button type="button" class="tk-cell" aria-expanded={open} title={props.title} onClick={() => setOpen(!open)}>
         {props.label}
       </button>
-      {open && <div class="tk-menu">{props.children}</div>}
+      {open && (
+        <div class="tk-menu" ref={pop}>
+          {props.children}
+        </div>
+      )}
     </div>
   );
 }
@@ -262,7 +354,13 @@ export function Menu(props: {
     props.onOpen?.(v);
   };
   const box = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
+  /** Closed from inside: its button has the focus again, and a dialog that a row opens gives it back there. */
+  const shut = () => {
+    set(false);
+    if (!props.keepFocus) box.current?.querySelector('button')?.focus({ preventScroll: true });
+  };
+  // before the paint: a key pressed right after it opened is for it already
+  useLayoutEffect(() => {
     if (!open) return;
     const down = (e: Event) => {
       if (!box.current?.contains(e.target as Node)) set(false);
@@ -270,7 +368,7 @@ export function Menu(props: {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopImmediatePropagation();
-      set(false);
+      shut();
     };
     document.addEventListener('pointerdown', down, true);
     document.addEventListener('keydown', key, true);
@@ -279,6 +377,7 @@ export function Menu(props: {
       document.removeEventListener('keydown', key, true);
     };
   }, [open]);
+  const pop = useInside(open);
   const hold = props.keepFocus ? (e: Event) => e.preventDefault() : undefined;
   return (
     <span class="tk-pm" ref={box}>
@@ -299,12 +398,13 @@ export function Menu(props: {
         // biome-ignore lint/a11y/noStaticElementInteractions: it only keeps the text box's focus while a row is pressed
         // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the role is a prop
         <div
+          ref={pop}
           class={`tk-pmenu${props.right ? ' right' : ''}`}
           role={props.role ?? 'menu'}
           aria-label={props.title}
           onMouseDown={hold}
         >
-          {props.children(() => set(false))}
+          {props.children(shut)}
         </div>
       )}
     </span>
@@ -428,3 +528,14 @@ export function SwitchRow(props: {
 }
 
 export const boardOf = (id: string, list: Board[]) => list.find((b) => b.id === id);
+
+/** Brings a column into view. A swipe that is still rolling wins over it, so it is asked for once more after that. */
+export function showColumn(id: string) {
+  const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+  const go = () =>
+    document
+      .querySelector(`[data-col="${CSS.escape(id)}"]`)
+      ?.scrollIntoView({ inline: 'center', block: 'nearest', behavior });
+  go();
+  setTimeout(go, 450);
+}

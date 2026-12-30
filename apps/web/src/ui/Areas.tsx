@@ -1,4 +1,4 @@
-// The house's areas (ADR 0050): the button in the top bar, the window that lists them, and the fade between maps.
+// The house's areas (ADR 0053): the button in the top bar, the window that lists them, and the fade between maps.
 import {
   AREA_DOORS,
   AREA_FLOOR_STYLES,

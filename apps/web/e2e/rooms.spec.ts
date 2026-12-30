@@ -8,12 +8,16 @@ async function tilePt(cv: Locator, tx: number, ty: number) {
   const [left, top, sc] = (await settledView(cv)).split(',').map(Number) as [number, number, number];
   return { x: left + (tx + 0.5) * 16 * sc, y: top + (ty + 0.5) * 16 * sc };
 }
-/** Pan the free camera (arrow keys) until a map tile sits well inside the canvas, clear of the side panel. */
+/**
+ * Pan the free camera (arrow keys) until a map tile sits well inside the canvas, clear of the side panel and of the bell and
+ * the zoom, which stand at the top beside an open tool.
+ */
 async function panTo(page: Page, cv: Locator, tx: number, ty: number) {
   const box = (await cv.boundingBox())!;
   for (let i = 0; i < 20; i++) {
     const p = await tilePt(cv, tx, ty);
-    const key = p.x < box.x + 80 ? 'ArrowLeft' : p.x > box.x + box.width - 380 ? 'ArrowRight' : null;
+    const across = p.x < box.x + 80 ? 'ArrowLeft' : p.x > box.x + box.width - 380 ? 'ArrowRight' : null;
+    const key = across ?? (p.y < box.y + 90 ? 'ArrowUp' : null);
     if (!key) return;
     await page.keyboard.down(key);
     await page.waitForTimeout(250);
@@ -84,7 +88,8 @@ test('room builder: land on the left and top, a room, a corridor with a door, fu
   await expect(cvB).toHaveAttribute('data-land', /^[1-9]/);
   await expect(cv).toHaveAttribute('data-bounds', /^-256,0,/);
   await stillBuilding('เพิ่มที่ดิน');
-  // an odd shape above the house (negative y): 13 × 3
+  // an odd shape above the house (negative y): 13 × 3; the ground there starts under the zoom, so bring it down first
+  await panTo(a, cv, 14, -3);
   await paintLand(a, cv, [2, -3], [14, -1]);
   await expect(cv).toHaveAttribute('data-ghost', 'land:2,-3,13,3:ok:1');
   await panel.getByRole('button', { name: 'ยืนยัน', exact: true }).click();

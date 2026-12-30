@@ -62,6 +62,7 @@ const STROKE={
  target:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
  pushpin:'<path d="M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.8a2 2 0 0 0-1.1-1.8l-1.8-.9A2 2 0 0 1 15 10.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
  link:'<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
+ mirror:'<rect x="3" y="5" width="6" height="14" rx="1.6"/><path d="M12 3v18"/><path d="M15 5h4.4A1.6 1.6 0 0 1 21 6.6v10.8a1.6 1.6 0 0 1-1.6 1.6H15" stroke-dasharray="2.6 2.6"/>',
  pin:'<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
  lock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
  shop:'<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9a2.7 2.7 0 005.3 0 2.7 2.7 0 005.4 0A2.7 2.7 0 0020 9"/><path d="M5.5 12v8h13v-8"/><path d="M10 20v-4h4v4"/>',
@@ -110,6 +111,10 @@ Object.assign(STROKE,{
  at:'<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
  reply:'<path d="M9 17l-5-5 5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>',
  chev:'<path d="M9 6l6 6-6 6"/>',
+ up:'<path d="M12 20V5"/><path d="M6 11l6-6 6 6"/>',
+ left:'<path d="M20 12H5"/><path d="M11 6l-6 6 6 6"/>',
+ right:'<path d="M4 12h15"/><path d="M13 6l6 6-6 6"/>',
+ download:'<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/>',
  sliders:'<path d="M5 4v16M12 4v16M19 4v16"/><circle cx="5" cy="14" r="2.2" fill="currentColor"/><circle cx="12" cy="8" r="2.2" fill="currentColor"/><circle cx="19" cy="15" r="2.2" fill="currentColor"/>',
  pip:'<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/>',
  pack:'<path d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5L12 12l8.5-4.5M12 12v9"/>',
@@ -595,8 +600,9 @@ let TVX=0; // how far left of v1 the TV corner stands
 let tvT=0;
 /* What the TV's idle screen is drawn from at time t: the scan line's row, each dot's x, then the white dot's offsets (the old TV has 4 rows
    of dots on a 24 x 15 screen, the LimeZu one 3 on 25 x 11). The same numbers give the same picture, so the map's idle loop repaints the
-   screen only when tvKey changes (the scan line moves a row every 70 ms) instead of on every frame. */
-const tvPic=(t,old)=>{const x=(old?515:514)+TVX,k=t/900,n=old?4:3,o=[(t/70|0)%(old?15:11)];
+   screen only when tvKey changes. Everything moves on the scan line's beat, a row every 70 ms: with the dots each on a beat of their own
+   there was a new picture about 40 times a second. */
+const tvPic=(now,old)=>{const t=now-now%70,x=(old?515:514)+TVX,k=t/900,n=old?4:3,o=[(t/70|0)%(old?15:11)];
   for(let i=0;i<n;i++)o.push(x+3+((i*5+Math.sin(k+i)*3+30)%(old?9:8))|0,x+13+((i*4+Math.cos(k*1.2+i)*3+30)%8)|0);
   o.push(Math.round(Math.sin(k*1.7)*7),Math.round(Math.cos(k*1.3)*(old?4:3)));return o};
 /** Changes exactly when the TV's idle screen does; null while it shows a shared screen (a moving picture). */

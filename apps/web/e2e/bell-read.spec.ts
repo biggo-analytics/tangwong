@@ -47,3 +47,27 @@ test('the bell keeps its filters whole with a long list, and opening it clears t
   await expect(pop.locator('.bp-dot')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('join notices can be switched off, which also clears the ones in the list', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านเงียบๆ');
+  const bell = a.getByRole('button', { name: 'แจ้งเตือน', exact: true });
+  const pop = a.locator('.bellpop');
+  const joins = pop.locator('.bp-item', { hasText: 'เข้าบ้านแล้ว' });
+  await bell.click();
+  await expect(joins).toHaveCount(1);
+  await pop.getByRole('button', { name: 'ตั้งค่าแจ้งเตือน' }).click();
+  const row = pop.locator('label', { hasText: 'แจ้งเมื่อมีคนเข้าบ้าน' });
+  await expect(row.locator('input')).toBeChecked();
+  await row.click();
+  await expect(row.locator('input')).not.toBeChecked();
+  await pop.getByRole('button', { name: 'กลับไปรายการแจ้งเตือน' }).click();
+  await expect(joins).toHaveCount(0);
+  await bell.click();
+  await b.reload();
+  await expect(b.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  await expect(a.locator('.bell').locator('xpath=..').locator('.nbadge')).toHaveCount(0);
+  await bell.click();
+  await expect(joins).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

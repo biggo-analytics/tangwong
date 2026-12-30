@@ -13,6 +13,390 @@
     ]
   },
   {
+    "id": "summary-questions-no-news",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "สรุปประชุมไม่เอาคำถามมาปนกับความคืบหน้าแล้ว",
+      "บรรทัดที่เป็นแค่การถามกันในห้อง เช่น “ถามความคืบหน้าตู้แช่” ไม่ขึ้นใต้ความคืบหน้าอีก เหลือแต่คำตอบใต้ชื่อคนที่ตอบ และคำตอบสั้น ๆ มีชื่อเรื่องกำกับบ่อยขึ้น"
+    ],
+    "en": [
+      "Questions no longer pass for progress in a meeting summary",
+      "A line that only repeats a question somebody asked in the room is left out. The answer stays under the name of whoever gave it, and short answers name their subject more often."
+    ]
+  },
+  {
+    "id": "new-year-countdown",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "นับถอยหลังปีใหม่ 2570 ด้วยกันทั้งบ้าน",
+      "มีกระดานนับถอยหลังบนแผนที่ตั้งแต่ตอนนี้ กด “จุดพลุ” แล้วทุกคนในบ้านเห็นพร้อมกัน พอถึงเที่ยงคืนนับ 10 ถึง 1 เต็มจอแล้วพลุขึ้นเอง ลองก่อนได้ที่ “ดูตัวอย่างเที่ยงคืน” ถ้าเกะกะกด – เพื่อย่อเป็นปุ่มเล็ก"
+    ],
+    "en": [
+      "Count down to 2027 with everyone in your house",
+      "A countdown now hangs over the map. Light a firework and everyone in the house sees it. At midnight in Thailand the last ten seconds fill the screen and the fireworks start by themselves. Try it first with the midnight preview, or press – to fold the board away."
+    ]
+  },
+  {
+    "id": "monitor-report-link",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ศูนย์ติดตามระบบกดไปอ่านเรื่องแจ้งเข้ามาได้เลย",
+      "ผู้ดูแลระบบกดจากการ์ดเรื่องแจ้งเข้ามารอตรวจ ไปยังส่วนรายงานจากผู้ใช้เพื่ออ่านและปิดเรื่องได้ทันที"
+    ],
+    "en": [
+      "The monitor page now takes you straight to user reports",
+      "Admins can jump from the waiting reports card to the user reports section to read and close them."
+    ]
+  },
+  {
+    "id": "mute-join-notices",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ปิดแจ้งเตือนคนเข้าบ้านได้",
+      "ถ้าไม่อยากรู้ว่าใครเข้ามา ปิด “แจ้งเมื่อมีคนเข้าบ้าน” ได้ในตั้งค่าแจ้งเตือน รายการเดิมในกระดิ่งจะหายไปด้วย"
+    ],
+    "en": [
+      "You can turn off notices about people coming in",
+      "If you do not need to know who came in, switch it off in the bell settings. The ones already in the bell go too."
+    ]
+  },
+  {
+    "id": "meeting-summary-layout",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "สรุปประชุมใน Slack อ่านง่ายขึ้น",
+      "แยกเป็นคน ๆ แล้วจัดกลุ่มว่าอะไรทำแล้ว ค้างอยู่ หรือจะทำต่อ ชื่องานเป็นตัวหนา ด้านบนบอกว่าใครมีงานค้างหรือขอความช่วยเหลือ ก่อนส่งจะเห็นหน้าตาจริง และคัดลอกไปวางที่อื่นก็ยังเป็นระเบียบ"
+    ],
+    "en": [
+      "Meeting summaries are easier to read in Slack",
+      "Each person has their own part, grouped into what is done, open or next, with the task in bold. The top names who has something open or asks for help. You see the message as it will look before you send it, and a copy keeps its layout."
+    ]
+  },
+  {
+    "id": "meeting-summary-facts",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "สรุปประชุมด้วย AI เก็บเรื่องสำคัญได้ครบขึ้นมาก",
+      "เดิมตัวตรวจตัดข้อที่ถูกทิ้งเกินครึ่ง เช่น ข้อที่มีตัวเลข คำอังกฤษ หรือคำตอบสั้น ๆ ในประชุมทดสอบที่แต่งขึ้น 4 ประชุม เก็บได้ 73 จาก 90 เรื่อง จากเดิม 32 และตอนตรวจคำพูดต้นฉบับจะเห็นคำถามก่อนหน้าด้วย"
+    ],
+    "en": [
+      "AI meeting summaries keep far more of what was said",
+      "Our checks used to throw away more than half of the right points, such as those with numbers, English words or short answers. In four made-up test meetings they now keep 73 of 90 facts instead of 32. The words behind a point also show the question before it."
+    ]
+  },
+  {
+    "id": "listening-is-not-quiet",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "นั่งฟังเงียบ ๆ ไม่โดนทักว่าเสียงเบาแล้ว",
+      "ในห้องประชุม แถบถอดเสียงเคยขึ้นว่า “เสียงเบา ลองเข้าใกล้ไมค์” ทุกครั้งที่คุณเงียบเกิน 3 วินาที ตอนนี้จะขึ้นเฉพาะตอนที่คุณพูดเบาจนระบบถอดไม่ได้"
+    ],
+    "en": [
+      "Listening quietly no longer counts as a quiet voice",
+      "In a meeting, the transcription badge said “เสียงเบา ลองเข้าใกล้ไมค์” (too quiet, come closer) whenever you were silent for 3 seconds. Now it appears only while you speak too softly to be transcribed."
+    ]
+  },
+  {
+    "id": "mirror-cards",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "การ์ดเงา: การ์ดใบเดียว เห็นได้หลายบอร์ด",
+      "งานที่เกี่ยวกับหลายทีมไม่ต้องทำสำเนาแล้ว เปิดเมนูของการ์ดแล้วเลือก “ทำการ์ดเงาในอีกที่” หรือวางลิงก์ของการ์ดเป็นชื่อการ์ดใหม่ แก้หรือติ๊กเสร็จจากบอร์ดไหนก็เปลี่ยนพร้อมกันทุกที่ คนที่ไม่มีสิทธิ์ดูบอร์ดต้นทางเห็นแค่รูปล็อก"
+    ],
+    "en": [
+      "Mirror cards: one card on several boards",
+      "Work that matters to more than one team no longer needs a copy. Choose “ทำการ์ดเงาในอีกที่” in a card's menu, or paste a card's link as the name of a new card. A change or a tick on any board shows on all of them. People who may not see the card's own board see only a lock."
+    ]
+  },
+  {
+    "id": "search-every-board",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ค้นด้วยชื่อคอลัมน์และป้ายได้ทุกบอร์ด",
+      "พิมพ์ list:กำลังทำ หรือ #ด่วน ในช่องค้นหาแล้วเจอการ์ดจากทุกบอร์ดที่คุณอยู่ เดิมเจอเฉพาะบอร์ดที่เพิ่งเปิด ผลค้นหาบอกชื่อคอลัมน์และป้ายของการ์ดด้วย"
+    ],
+    "en": [
+      "Search by column and label on every board",
+      "Type list: with a column's name or # with a label in the search box and it finds cards on all your boards. It used to find only those on boards you had just opened. The results name the column and the labels of each card too."
+    ]
+  },
+  {
+    "id": "boards-new-look",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "บอร์ดงานหน้าตาใหม่ มีวิวพิกเซลเป็นของตัวเอง",
+      "แต่ละบอร์ดมีวิวของตัวเอง เช่น ทุ่งนา ทะเล วัด หรือเมือง และเปลี่ยนเป็นกลางคืนตามโหมดของเครื่อง การ์ด คอลัมน์ ตาราง ปฏิทิน และไทม์ไลน์อ่านง่ายขึ้น และหน้าแรกเห็นว่าแต่ละบอร์ดเสร็จไปแค่ไหน"
+    ],
+    "en": [
+      "Task boards have a new look, each with a pixel view of its own",
+      "Every board has its own view, such as rice fields, the sea, a temple or a city, and it turns to night with your theme. Cards, columns, the table, the calendar and the timeline are easier to read, and the first page shows how far each board is."
+    ]
+  },
+  {
+    "id": "board-undo",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "กด Z เพื่อเลิกทำบนบอร์ดงาน",
+      "ย้ายผิดคอลัมน์ ติ๊กผิดใบ หรือลากวันพลาด กด Z แล้วการ์ดกลับเป็นเหมือนเดิม กด Shift + Z เพื่อทำอีกครั้ง ในปฏิทินและไทม์ไลน์มีปุ่ม “เลิกทำ” ขึ้นมาให้กดด้วย"
+    ],
+    "en": [
+      "Press Z to undo on the task boards",
+      "Moved a card to the wrong column, ticked the wrong one or dropped it on the wrong day? Press Z and it is as it was. Shift + Z does it again. The calendar and the timeline also show an Undo button."
+    ]
+  },
+  {
+    "id": "big-boards-whole",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "บอร์ดใหญ่ย้ายมาจาก Trello ได้ครบ",
+      "บอร์ดที่มีเกิน 50 คอลัมน์จะเก็บคอลัมน์ที่ใช้อยู่ก่อน และบอกก่อนสร้างว่าการ์ดที่เหลือไปอยู่ไหน คำสั่งอัตโนมัติทำงานครบแม้ย้ายการ์ดทีละหลายร้อยใบ และคอลัมน์ที่คัดลอกหรือย้ายข้ามบอร์ดจะเข้า Sprint ให้เลย"
+    ],
+    "en": [
+      "Big boards come over from Trello whole",
+      "A board with more than 50 columns keeps the ones in use first and says where the other cards go before it is made. Automation reaches every card even when hundreds move at once, and a copied or moved column joins the sprint."
+    ]
+  },
+  {
+    "id": "opens-by-itself-after-update",
+    "day": null,
+    "kind": "fixed",
+    "th": ["เปิดตั้งวงได้เองหลังอัปเดต", "ถ้าเปิดหน้าเว็บตอนที่ตั้งวงกำลังอัปเดตพอดี หน้าเว็บจะลองเปิดให้ใหม่เองในไม่กี่วินาที ไม่ต้องกดลองอีกครั้ง"],
+    "en": [
+      "TangWong opens by itself after an update",
+      "If you open the page at the very moment of an update, it now tries again by itself within seconds. There is no need to press retry."
+    ]
+  },
+  {
+    "id": "meeting-cards-only-by-members",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "งานจากประชุมแน่นอนกว่าเดิม",
+      "วันส่งหรือชื่อคนทำที่คนนอกบอร์ดพูดในประชุมจะรอให้คุณตรวจก่อน ไม่ขึ้นบอร์ดเอง และถ้าผู้ช่วยไม่พร้อมไปหลายประชุม กดลองใหม่ครั้งเดียวก็อ่านให้ครบทุกประชุมใน 4 ชั่วโมงหลัง กระดิ่งก็บอกแล้วว่าการ์ดมาจากผู้ช่วยประชุม"
+    ],
+    "en": [
+      "Cards from meetings are surer",
+      "A date or a person named by somebody who is not on the board now waits for you instead of going on the board. If the assistant was away for several meetings, one retry reads every meeting of the last four hours. The bell now says when a card came from the assistant."
+    ]
+  },
+  {
+    "id": "office-3d-signs-clear",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ป้ายชื่อห้องในออฟฟิศ 3D ไม่ซ้อนใต้ปุ่มบนมือถือ",
+      "บนจอเล็ก ป้ายของห้องที่หมุนไปอยู่ใต้ปุ่มจะซ่อนไว้ก่อน แล้วขึ้นมาใหม่เมื่อมีที่ว่าง จึงอ่านง่ายและกดไม่พลาด"
+    ],
+    "en": [
+      "Room signs in the 3D office stay clear of the buttons",
+      "On a small screen, the sign of a room that turns under a button is hidden until there is space for it, so signs are easy to read and to press."
+    ]
+  },
+  {
+    "id": "meeting-to-boards",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "จบประชุมแล้วงานขึ้นบอร์ดให้เอง",
+      "เชื่อมห้องประชุมกับบอร์ดงาน ผู้ช่วยจะฟังจากบทถอดเสียงแล้วสร้างการ์ดให้คนที่รับงาน ย้ายงานที่เสร็จหรือคืบหน้า จดปัญหาและคนที่มาช่วย เรื่องที่ไม่ชัดรอให้คุณตรวจก่อน และเลิกทำได้ทุกรายการ"
+    ],
+    "en": [
+      "Meetings turn into cards by themselves",
+      "Link a meeting room to a task board. The assistant reads the transcript, makes cards for whoever took the work, moves what is done or in progress, and notes problems and helpers. Unclear items wait for you, and every change can be undone."
+    ]
+  },
+  {
+    "id": "board-notices-own-switch",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เปิดปิดการแจ้งเตือนของบอร์ดงานแยกได้",
+      "ในกระดิ่งมีสวิตช์ “บอร์ดงาน” ของตัวเอง ปิดแล้วเรื่องงานจะไม่เด้งเตือนบนเครื่องนี้ แต่ยังดูย้อนหลังในกระดิ่งได้ และข้อความหรือสายเรียกยังเตือนตามปกติ"
+    ],
+    "en": [
+      "Task board notifications have their own switch",
+      "The bell now has a “Task boards” switch. With it off, work no longer pops up on this device; you can still read it in the bell, and messages and calls notify you as before."
+    ]
+  },
+  {
+    "id": "board-repeats-on-the-day",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "งานที่ทำซ้ำตรงวันกว่าเดิม",
+      "งานสิ้นเดือนยังเป็นวันสุดท้ายของทุกเดือน งานที่ทำเสร็จช้าจะไม่สร้างใบใหม่ที่เลยกำหนดตั้งแต่แรก กฎที่ปิดไว้ยังปิดอยู่ในบอร์ดที่คัดลอก และการ์ดที่เก็บเข้าคลังไม่หายเมื่อย้ายคอลัมน์ไปบอร์ดอื่น"
+    ],
+    "en": [
+      "Repeating work lands on the right day",
+      "Work for the 31st stays at the end of every month, and finishing late no longer makes a next card that is already late. A rule that is off stays off in a copied board, and archived cards stay safe when their column moves to another board."
+    ]
+  },
+  {
+    "id": "board-card-link-opens",
+    "day": null,
+    "kind": "fixed",
+    "th": ["ลิงก์การ์ดงานเปิดได้ทุกครั้ง", "เปิดลิงก์ของการ์ด หรือกดแจ้งเตือนจากบอร์ดงาน แล้วการ์ดจะขึ้นมาเลย ไม่ค้างอยู่ที่หน้า “กำลังโหลด” อีก"],
+    "en": [
+      "A card's link opens every time",
+      "Opening the link of a card, or a notice from a task board, shows the card and no longer hangs on “Loading”."
+    ]
+  },
+  {
+    "id": "board-screens-keep-up",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "บอร์ดงานที่เปิดค้างไว้ตามทันทุกการเปลี่ยนแปลง",
+      "เมื่อเพื่อนเก็บหรือลบคอลัมน์ ลบ Sprint เอาคนออกจากบอร์ด หรือย้ายคอลัมน์ไปบอร์ดอื่น ทุกหน้าจอที่เปิดบอร์ดอยู่จะเปลี่ยนตามทันที ไม่ต้องโหลดใหม่"
+    ],
+    "en": [
+      "Open task boards keep up with every change",
+      "When a friend archives or deletes a column, deletes a sprint, takes somebody off the board or moves a column to another board, every open screen follows at once, without a reload."
+    ]
+  },
+  {
+    "id": "agile-sprint-boards",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "บอร์ดงานแบบ Agile Sprint พร้อมใช้ทันที",
+      "เปิด งาน แล้วกดสร้างบอร์ด จะได้ Backlog, Sprint นี้, กำลังทำ, รอตรวจ และเสร็จแล้ว ใส่เป้าหมาย แต้ม และวันจบของแต่ละรอบ ดูความคืบหน้าบนแถบ Sprint จบรอบแล้วเลือกส่งงานที่เหลือไปรอบถัดไป หรือเลือกแบบอื่นอีก 7 แบบได้"
+    ],
+    "en": [
+      "Task boards that start as an agile sprint",
+      "Open Tasks and make a board: Backlog, this sprint, doing, review and done are ready. Give each round a goal, points and an end date, follow it on the sprint bar, and send what is left to the next round. Seven other kinds are there too."
+    ]
+  },
+  {
+    "id": "board-projects-and-rules",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "รวมบอร์ดเป็นโปรเจกต์ และให้บอร์ดทำงานซ้ำๆ แทน",
+      "สร้างโปรเจกต์เพื่อดูหลายบอร์ดในที่เดียว ตั้งคำสั่งอัตโนมัติหรือปุ่มบนการ์ดได้ เช่น ย้ายการ์ดเมื่อเช็กลิสต์ครบ หรือเพิ่มการ์ดทุกวันจันทร์ แอดมินบอร์ดตั้งได้ที่ ⋯ → คำสั่งอัตโนมัติ"
+    ],
+    "en": [
+      "Projects, and boards that do the repeated work",
+      "Put several boards in one project to see them together. Board admins can set rules and card buttons under ⋯ on the board: move a card when its checklists are done, or add one every Monday."
+    ]
+  },
+  {
+    "id": "board-calendar-timeline-summary",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ดูงานเป็นปฏิทิน ไทม์ไลน์ และหน้าสรุป",
+      "สลับมุมมองที่แถบบนของบอร์ด ลากการ์ดในปฏิทินหรือไทม์ไลน์เพื่อเลื่อนวัน หน้าสรุปบอกงานที่ช้า งานของแต่ละคน และกราฟงานคงเหลือของ Sprint"
+    ],
+    "en": [
+      "See the work as a calendar, a timeline or a summary",
+      "Change the view at the top of a board. Drag a card in the calendar or the timeline to change its dates. The summary shows what is late, who has what, and the burndown of the sprint."
+    ]
+  },
+  {
+    "id": "board-import-from-trello",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ย้ายบอร์ดจาก Trello เข้ามาได้",
+      "ส่งออกบอร์ดจาก Trello เป็นไฟล์ JSON แล้วเลือก นำเข้า ในหน้างาน คอลัมน์ การ์ด ป้าย เช็กลิสต์ และวันส่งจะตามมาด้วย ส่งออกบอร์ดเป็นไฟล์สำรองหรือตาราง CSV และพิมพ์ได้"
+    ],
+    "en": [
+      "Bring your boards over from Trello",
+      "Export a board from Trello as JSON, then choose Import on the Tasks page. Columns, cards, labels, checklists and dates come along. Boards can also be saved as a backup file or a CSV table, or printed."
+    ]
+  },
+  {
+    "id": "office-3d-lifelike",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ออฟฟิศ 3D สวยและสมจริงขึ้น",
+      "มีแดดกับเงานุ่ม แสงโคมไฟและจอตอนกลางคืน พื้น ผนัง และผ้ามีพื้นผิว เฟอร์นิเจอร์กับต้นไม้มีรูปทรงจริงขึ้น คนมีสัดส่วนเป็นธรรมชาติและยังหน้าตาเหมือนตัวละครของคุณ เครื่องที่ช้ากว่าจะลดรายละเอียดให้เอง"
+    ],
+    "en": [
+      "The 3D office looks more lifelike",
+      "Sunlight with soft shadows, lamps and glowing screens at night, textured floors, walls and fabrics, fuller furniture and trees, and people with natural proportions who still look like your character. Slower devices get a lighter picture on their own."
+    ]
+  },
+  {
+    "id": "board-drag-by-finger-and-keys",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ลากการ์ดด้วยนิ้ว และใช้ปุ่มลัดบนบอร์ดงาน",
+      "บนมือถือกดการ์ดค้างแล้วลากไปคอลัมน์อื่นได้ บนคอมพิวเตอร์ชี้การ์ดแล้วกดปุ่มลัดแบบ Trello เช่น E แก้เร็ว D ใส่วันที่ กด ? เพื่อดูทั้งหมด ใช้ได้แม้แป้นเป็นภาษาไทย"
+    ],
+    "en": [
+      "Carry cards with a finger, and keyboard shortcuts on boards",
+      "On a phone, hold a card and drag it to another column. On a computer, point at a card and use the shortcuts known from Trello, such as E for a quick edit or D for dates. Press ? to see them all."
+    ]
+  },
+  {
+    "id": "board-reminders-and-repeats-work",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "เตือนก่อนครบกำหนดตามเวลาที่เลือก และงานประจำทำซ้ำได้จริง",
+      "การ์ดเตือนตามเวลาที่ตั้งไว้ เลือกไม่เตือนก็จะไม่ส่ง การ์ดที่ตั้งให้ทำซ้ำจะสร้างใบถัดไปเมื่อติ๊กเสร็จ และเมื่อกดเข้าร่วมบอร์ด จะแก้ไขได้ทันทีโดยไม่ต้องเปิดใหม่"
+    ],
+    "en": [
+      "Reminders come when you chose, and repeating cards repeat",
+      "A card reminds you at the time you set, and not at all if you turned it off. A repeating card makes the next one when it is done. After joining a board you can edit it at once, without opening it again."
+    ]
+  },
+  {
+    "id": "house-lighter-faster",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เปิดบ้านเร็วขึ้น เครื่องทำงานเบาลง",
+      "เปิดลิงก์บ้านที่เคยเข้าแล้วเห็นแผนที่เร็วขึ้น และเวลาที่ไม่มีอะไรขยับในจอ แผนที่จะวาดใหม่น้อยลงมาก เครื่องจึงทำงานเบาลงเมื่อเปิดบ้านทิ้งไว้ ยอดชิปในแถบด้านบนเปลี่ยนทันทีเมื่อเพื่อนโอนให้"
+    ],
+    "en": [
+      "Houses open sooner and work your device less",
+      "A house link you have used before shows the map sooner. While nothing moves on your screen the map repaints far less often, so a house left open is lighter on your device. Your chips in the top bar change as soon as a friend sends you some."
+    ]
+  },
+  {
+    "id": "one-look-everywhere",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ทุกหน้าหน้าตาเดียวกันและอ่านง่ายขึ้น",
+      "หน้าคำเชิญ ความเป็นส่วนตัว และเชื่อมต่อผู้ช่วย AI ใช้ธีมเดียวกับหน้าแรก หน้าต่างเกม กิจกรรม สมาชิก ลางาน และแชทจัดวางใหม่ให้พอดีทั้งจอเล็กและจอใหญ่ ตัวอักษรสีเข้มขึ้นในโหมดกลางวัน"
+    ],
+    "en": [
+      "One look on every screen, and easier to read",
+      "The invitation, privacy and AI connection pages now match the home page. Games, activities, members, leave forms and chat fit small and large screens, and text is darker in day mode."
+    ]
+  },
+  {
+    "id": "board-whole-column",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ย้ายการ์ดทั้งคอลัมน์ได้ครบทุกใบ",
+      "ในบอร์ดงาน กด ⋯ ที่หัวคอลัมน์เพื่อย้ายหรือเก็บการ์ดทั้งหมดในครั้งเดียว และวางเช็กลิสต์หลายสิบบรรทัดได้โดยไม่มีรายการหาย การ์ดไม่ถูกบีบเมื่อคอลัมน์ยาวกว่าจอ"
+    ],
+    "en": [
+      "Move a whole column without losing a card",
+      "On a task board, open ⋯ on a column to move or archive all its cards at once. Paste dozens of checklist lines and every one is kept. Cards keep their height when a column is taller than the screen."
+    ]
+  },
+  {
     "id": "fight-round3-shop-guard",
     "day": null,
     "kind": "fixed",

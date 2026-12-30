@@ -116,13 +116,17 @@ import {
   type Notice,
   type NoticeAbout,
   noticeIsAbout,
+  readJoinNotices,
   readRoomNotices,
   saveNotices,
   unreadCount,
+  withoutJoins,
   withoutPerson,
+  writeJoinNotices,
 } from './notices';
 import { eraseKept, eraseKeptAlong, forgetKept, type KeptInk, keepSharers, keepStroke } from './pen-kept';
 import { ChatDrafts } from './pending';
+import { pollNow, tellPolls } from './poll';
 import { sendQuality } from './quality';
 import { toast } from './store';
 import { TaskInbox } from './task-inbox';
@@ -511,6 +515,8 @@ export class HouseSession {
   );
   /** Rooms left on their default put their messages in the bell too (a choice in the bell's settings). */
   readonly roomNotices = signal(readRoomNotices());
+  /** Whether someone coming into the house goes in the bell (a choice in the bell's settings). */
+  readonly joinNotices = signal(true);
   readonly strokeRev = signal(0);
   strokes: Stroke[] = [];
   /** Draw & guess: the game as this member may see it, its guesses, and the current drawing. */
@@ -533,6 +539,9 @@ export class HouseSession {
   readonly meetTargets = signal<MeetTarget[] | null>(null);
   readonly meetLinks = signal<{ zone: string; links: MeetLink[] } | null>(null);
   readonly meetStale = signal(0);
+  /** The room whose plans for the task board changed last (counted, so the same room twice is seen), and the open one. */
+  readonly meetPlanned = signal<{ zone: string; n: number } | null>(null);
+  readonly openPlan = signal<number | null>(null);
   /** One meeting room's state: the built-in room ("meet") or a built one. */
   viewOf(zone: string): MeetView | null {
     if (zone === MEET_ZONE) return this.meet.value;
@@ -690,6 +699,8 @@ export class HouseSession {
   readonly meetUnread = signal(0);
   meetChatOpen = false;
   onEmote?: (sid: number, e: Emote) => void;
+  /** Around New Year: every reaction in the house, mine too, sends up a firework. */
+  onSky?: (sid: number, e: Emote) => void;
   /** My power while my fight mode is on (null while it is off), on this device's clock. */
   readonly fightMe = signal<FightState | null>(null);
   /** A hit landed, on me or on someone I can see. */
@@ -750,7 +761,7 @@ export class HouseSession {
   readonly cars = signal<ReadonlyMap<number, CarState>>(new Map());
   /** The house did not take where I drove: the car is here (a new object each time). */
   readonly carBack = signal<{ id: number; x: number; y: number; turn: number } | null>(null);
-  /** The areas beside the house (ADR 0050), and the one I am in (0 = the house). */
+  /** The areas beside the house (ADR 0053), and the one I am in (0 = the house). */
   readonly areas = signal<Area[]>([]);
   readonly area = signal(0);
   /** Deleted areas that can still be brought back, and the owner's name for the house's own area. */
@@ -816,6 +827,7 @@ export class HouseSession {
       this.onSfu?.({ v: 1, t: 'sfu.room', room: null });
       if (this.pinger !== null) clearInterval(this.pinger);
       this.pinger = null;
+      tellPolls(false);
       for (const answer of this.asks.values()) answer(null);
       this.asks.clear();
       for (const answer of this.aroundWaiters.values()) answer(false);
@@ -847,6 +859,7 @@ export class HouseSession {
     map?: MapVersion,
   ) {
     this.map.value = mapOf(map);
+    this.joinNotices.value = readJoinNotices(id, uid);
     this.notices.value = loadNotices(id, uid);
     this.noticeId = this.notices.value.reduce((m, n) => Math.max(m, n.id), 0);
     // Drop room-only data before the new room's chat and drawing history arrive.
@@ -1264,6 +1277,13 @@ export class HouseSession {
     return id;
   }
 
+  /** Turning join notices off also takes the ones already listed out of the bell. */
+  setJoinNotices(on: boolean) {
+    writeJoinNotices(this.id, this.uid, on);
+    this.joinNotices.value = on;
+    if (!on) this.setNotices(withoutJoins(this.notices.peek()));
+  }
+
   private setNotices(list: Notice[]) {
     const fresh = Date.now() - NOTICE_MAX_AGE;
     this.notices.value = list.filter((n) => n.at > fresh).slice(0, NOTICE_MAX);
@@ -1445,6 +1465,7 @@ export class HouseSession {
         trackEvent('house_enter');
         this.quality = !!m.quality;
         this.net = !!m.net;
+        tellPolls(!!m.chips);
         if (this.quality)
           sendQuality({
             kind: 'ready',
@@ -1456,7 +1477,7 @@ export class HouseSession {
           this.nearChat.value = [];
           this.nearTo.value = [];
         }
-        if (this.joined) this.tasks.reset();
+        this.tasks.reset();
         this.tasks.loadNotices();
         this.send({ t: 'lv', action: { op: 'badge' } });
         this.joined = true;
@@ -1545,7 +1566,9 @@ export class HouseSession {
       case 'join':
         this.addEnt(m.peer);
         this.syncRoster();
-        this.notify(`${m.peer.name} เข้าบ้านแล้ว`, 'join', { who: m.peer.name, uid: m.peer.uid });
+        // read from the device, so a choice made in another tab holds here too
+        if (readJoinNotices(this.id, this.uid))
+          this.notify(`${m.peer.name} เข้าบ้านแล้ว`, 'join', { who: m.peer.name, uid: m.peer.uid });
         return;
       case 'leave':
         this.ents.delete(m.sid);
@@ -1749,7 +1772,7 @@ export class HouseSession {
         this.asks.delete(m.req);
         return;
       case 'chat': {
-        // label a message whose writer is on another map (ADR 0050); not stored, so only what arrives while I am here
+        // label a message whose writer is on another map (ADR 0053); not stored, so only what arrives while I am here
         const writer = [...this.ents.values()].find((x) => x.uid === m.msg.uid);
         const theirs = writer ? areaOfZone(writer.zone) : null;
         if (theirs !== null && theirs !== this.area.peek())
@@ -1873,6 +1896,7 @@ export class HouseSession {
         const e = this.ents.get(m.sid);
         if (e) e.emote = { e: m.e, until: performance.now() + 2600 };
         this.onEmote?.(m.sid, m.e);
+        this.onSky?.(m.sid, m.e);
         return;
       }
       case 'pen': {
@@ -2147,6 +2171,9 @@ export class HouseSession {
       case 'mt.links.stale':
         this.meetStale.value++;
         return;
+      case 'mt.plan':
+        this.meetPlanned.value = { zone: m.zone ?? MEET_ZONE, n: (this.meetPlanned.peek()?.n ?? 0) + 1 };
+        return;
       case 'mt.stroke':
         if (!this.forMyMeeting(m.zone)) return;
         this.meetStrokes.push(m.stroke);
@@ -2328,6 +2355,9 @@ export class HouseSession {
         this.onLoan?.(n);
         return;
       }
+      case 'chips':
+        pollNow();
+        return;
       case 'error':
         this.lastError.value = m.code;
         if (m.code.startsWith('lv_')) this.lvError.value = { code: m.code, n: Date.now() };

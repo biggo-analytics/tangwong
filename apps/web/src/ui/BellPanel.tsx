@@ -95,6 +95,11 @@ export function BellPanel(props: {
   useEffect(() => {
     house.tasks.loadNotices();
   }, []);
+  // each line about a task ends with its board, whose name is not known before "งาน" was opened once
+  const nameless = tk.items.length > 0 && !boards;
+  useEffect(() => {
+    if (nameless) house.tasks.loadBoards();
+  }, [nameless]);
   useEffect(() => {
     if (lv.unread && !settings) house.send({ t: 'lv', action: { op: 'read' } });
   }, [lv.unread, settings]);
@@ -161,6 +166,13 @@ export function BellPanel(props: {
                 writeRoomNotices(on);
                 house.roomNotices.value = on;
               }}
+            />
+            <SettingRow
+              icon="userplus"
+              label="แจ้งเมื่อมีคนเข้าบ้าน"
+              hint="ปิดไว้ถ้าไม่อยากรู้ว่าใครเข้ามา"
+              checked={house.joinNotices.value}
+              onChange={(on) => house.setJoinNotices(on)}
             />
           </SettingGroup>
         </div>

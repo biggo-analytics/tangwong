@@ -19,6 +19,10 @@ it('writes a bold name and what happened, with the board last', () => {
   expect(taskNoticeLines(n({ item: 5 }), 'ตุ่น', undefined)).toEqual(['ตุ่น', 'มอบหมายรายการเช็กลิสต์ให้คุณ']);
   expect(taskNoticeLines(n({ kind: 'mention' }), 'ตุ่น', 'บ')).toEqual(['ตุ่น', 'กล่าวถึงคุณในความคิดเห็น · บ']);
   expect(taskNoticeLines(n({ kind: 'update' }), undefined, undefined)).toEqual(['มีคน', 'อัปเดตการ์ดที่คุณติดตาม']);
+  // the assistant of a meeting and a rule are not members, and are named all the same
+  const meet = taskNoticeLines(n({ actor: 'sys:meet' }), undefined, 'งานทีม');
+  expect(meet).toEqual(['ผู้ช่วยประชุม', 'มอบหมายงานให้คุณ · งานทีม']);
+  expect(taskNoticeLines(n({ actor: 'sys:rule' }), undefined, undefined)[0]).toBe('ระบบอัตโนมัติ');
   // a due notice is the system's: one bold line, the board under it
   expect(taskNoticeLines(n({ kind: 'due', actor: '' }), undefined, 'งานทีม')).toEqual(['งานของคุณใกล้ครบกำหนด', 'งานทีม']);
 });

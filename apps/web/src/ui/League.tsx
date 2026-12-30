@@ -146,28 +146,34 @@ export function LeagueModal(props: {
                 <th>#</th>
                 <th>ชื่อ</th>
                 <th>ชิป</th>
-                <th>ตา</th>
-                <th>ชนะ</th>
+                <th class="lt-wide">ตา</th>
+                <th class="lt-wide">ชนะ</th>
                 <th>ได้เสียรวม</th>
-                <th>มือเด็ด</th>
+                <th class="lt-wide">มือเด็ด</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((r, i) => (
                 <tr key={r.uid} class={r.uid === self.uid ? 'me' : ''}>
                   <td class="lt-rank">{i + 1}</td>
-                  <td class="lt-who">
-                    <Portrait pid={ensurePerson(r.uid, r.name, r.look ?? self.look)} />
-                    <span>
-                      {r.uid === self.uid ? 'คุณ' : r.name}
-                      <small>{title(r)}</small>
-                    </span>
+                  <td>
+                    <div class="lt-who">
+                      <Portrait pid={ensurePerson(r.uid, r.name, r.look ?? self.look)} />
+                      <span>
+                        {r.uid === self.uid ? 'คุณ' : r.name}
+                        <small>{title(r)}</small>
+                        <small class="lt-sum">
+                          {r.rounds} ตา · ชนะ {r.wins}
+                          {r.bestLabel ? ` · ${r.bestLabel}` : ''}
+                        </small>
+                      </span>
+                    </div>
                   </td>
                   <td class="num">{fmt(r.balance)}</td>
-                  <td class="num">{r.rounds}</td>
-                  <td class="num">{r.wins}</td>
+                  <td class="num lt-wide">{r.rounds}</td>
+                  <td class="num lt-wide">{r.wins}</td>
                   <td class={`num ${r.net > 0 ? 'pos' : r.net < 0 ? 'neg' : ''}`}>{signed(r.net)}</td>
-                  <td>{r.bestLabel ? `${r.bestLabel} (${signed(r.best)})` : '–'}</td>
+                  <td class="lt-wide">{r.bestLabel ? `${r.bestLabel} (${signed(r.best)})` : '–'}</td>
                 </tr>
               ))}
             </tbody>

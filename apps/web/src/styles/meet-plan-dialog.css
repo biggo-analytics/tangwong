@@ -1,0 +1,497 @@
+/* From a meeting to the task board (ADR 0051): the window with what the meeting changes, and the one that links a room
+   to a board. */
+.mp {
+  --k: var(--accent);
+  --k-soft: var(--accent-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 var(--inset);
+  overflow-wrap: anywhere;
+}
+.k-done {
+  --k: var(--success-ink);
+  --k-soft: var(--leaf-soft);
+}
+.k-progress,
+.k-due {
+  --k: #1c63a6;
+  --k-soft: var(--sky);
+}
+.k-blocked {
+  --k: var(--danger-ink);
+  --k-soft: var(--hud-off-bg);
+}
+.k-help,
+.k-assign {
+  --k: #6a3fc0;
+  --k-soft: var(--lav);
+}
+.k-reopen {
+  --k: #94500a;
+  --k-soft: var(--peach);
+}
+.k-cancel {
+  --k: var(--ink-2);
+  --k-soft: var(--card-2);
+}
+:root[data-mode="night"] :is(.k-progress, .k-due) {
+  --k: #8fc6ff;
+}
+:root[data-mode="night"] :is(.k-help, .k-assign) {
+  --k: #c5abff;
+}
+:root[data-mode="night"] .k-reopen {
+  --k: #ffb98a;
+}
+.mp p {
+  margin: 0;
+}
+.mp-empty {
+  padding: 26px 8px 34px;
+  text-align: center;
+  color: var(--ink-2);
+  text-wrap: balance;
+}
+.mp-note {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.mp .mp-did {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 11px;
+  background: var(--leaf-soft);
+  color: var(--success-ink);
+  font-weight: 600;
+}
+.mp-did .pxi {
+  width: 17px;
+  height: 17px;
+}
+.mp-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mp-kinds li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px 4px 7px;
+  border-radius: 999px;
+  background: var(--k-soft);
+  color: var(--ink);
+  font-size: 13px;
+}
+.mp-kinds .pxi {
+  width: 14px;
+  height: 14px;
+  color: var(--k);
+}
+.tabs.mp-tabs {
+  align-self: flex-start;
+  display: flex;
+  max-width: 100%;
+  gap: 3px;
+  padding: 3px;
+  overflow-x: auto;
+  border-radius: 10px;
+  background: var(--card-2);
+}
+.mp-tabs button {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* one person, with everything the meeting changes for them */
+.mp-person h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 8px;
+  font-size: 15px;
+}
+.mp-person h3 small {
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11.5px;
+}
+.mp-person h3 .por {
+  width: 30px;
+  height: 30px;
+}
+.mp-person h3 > .ico {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--card-2);
+  color: var(--ink-2);
+}
+.mp-person h3 .pxi {
+  width: 16px;
+  height: 16px;
+}
+.mp-person > ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mp-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 0 11px;
+  align-items: start;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+.mp-row.check {
+  border-color: color-mix(in srgb, var(--turmeric) 70%, var(--line));
+}
+.mp-row > .tg {
+  margin-top: 6px;
+}
+/* what a line opens to: under its words, and on a phone the whole width of the row */
+.mp-row > :is(.mp-heard, .mp-edit) {
+  grid-column: 2 / -1;
+}
+.mp-ic {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--k-soft);
+  color: var(--k);
+}
+.mp-ic .pxi {
+  width: 18px;
+  height: 18px;
+}
+.mp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.mp-kind {
+  color: var(--k);
+  font-size: 12px;
+  font-weight: 600;
+}
+.mp-title {
+  font-size: 15px;
+  line-height: 1.35;
+}
+/* a line that is not going to the board steps back, but stays easy to read */
+.mp-row:not(.on) .mp-title {
+  font-weight: 500;
+}
+.mp-row:not(.on) .mp-ic {
+  background: var(--card-2);
+  color: var(--ink-2);
+}
+.mp-change {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 14px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.mp-change b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.mp-to {
+  color: var(--ink-3);
+}
+.mp-text {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.mp-why {
+  display: flex;
+  gap: 7px;
+  margin-top: 5px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--turmeric) 16%, var(--card));
+  font-size: 13px;
+}
+.mp-why .pxi {
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+}
+.mp-why button,
+.mp-acts button {
+  color: var(--accent);
+  font-weight: 600;
+}
+.mp-why button {
+  position: relative;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mp-why button:not(:last-child) {
+  margin-right: 10px;
+}
+/* room for a finger without making the note taller */
+.mp-why button::after {
+  position: absolute;
+  inset: -7px -5px;
+  content: "";
+}
+.mp-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin-top: 3px;
+}
+.mp-acts button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  font-size: 13px;
+}
+.mp-acts .pxi {
+  width: 14px;
+  height: 14px;
+}
+.mp-ok {
+  margin-top: 6px;
+  color: var(--success-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.mp-heard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--card-2);
+  list-style: none;
+  font-size: 13px;
+}
+.mp-heard li {
+  display: flex;
+  gap: 9px;
+}
+.mp-heard time {
+  flex: none;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.mp-heard b {
+  margin-right: 6px;
+}
+.mp-edit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin-top: 6px;
+  padding: 10px 12px 12px;
+  border-radius: 10px;
+  background: var(--card-2);
+}
+.mp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+label.mp-field {
+  grid-column: 1 / -1;
+}
+.mp-field input[type="text"],
+.mp-field .lvdd {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+.mp-field .lvdd {
+  justify-content: space-between;
+}
+.mp-field .lvdd b {
+  font-weight: 500;
+}
+.mp-field .lvdd .pxi {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-2);
+}
+/* the window clips what hangs out of it: its lists open over the middle of the screen */
+.mp-field .lvpop,
+.mp-field .lvpop.up {
+  position: fixed;
+  top: 50%;
+  bottom: auto;
+  left: 50%;
+  right: auto;
+  max-height: 70vh;
+  transform: translate(-50%, -50%);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+/* what happens next, always in reach */
+.mp-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0 calc(-1 * var(--inset));
+  padding: 11px var(--inset) 13px;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 45%, var(--bg));
+}
+.mp-foot small {
+  flex: 1 1 130px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.mp-foot [role="alert"] {
+  flex: 1 1 100%;
+  color: var(--danger-ink);
+  font-size: 13px;
+}
+.mp-foot .btn {
+  min-height: 42px;
+}
+
+/* linking a room: what it does, which board, how much by itself */
+.mp-eg {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  list-style: none;
+  font-size: 13px;
+}
+.mp-eg li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: center;
+}
+.mp-eg q {
+  color: var(--ink-2);
+}
+.mp-pick {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.mp-pick legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.mp-pick label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  cursor: pointer;
+}
+.mp-pick > label + label {
+  margin-top: 6px;
+}
+.mp-pick label.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.mp-pick label:has(:disabled) {
+  cursor: default;
+  color: var(--ink-2);
+}
+.mp-pick input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent-fill);
+}
+.mp-pick label > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.mp-pick small {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.mp-boards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
+  gap: 6px;
+  max-height: 200px;
+  padding: 1px;
+  overflow-y: auto;
+}
+@media (max-width: 520px) {
+  .mp-row {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    gap: 0 9px;
+    padding: 10px;
+  }
+  .mp-ic {
+    width: 28px;
+    height: 28px;
+  }
+  .mp-edit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mp-row > :is(.mp-heard, .mp-edit) {
+    grid-column: 1 / -1;
+  }
+  .mp-eg li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .mp-foot .btn.primary {
+    flex: 1 1 auto;
+  }
+}
+@media (forced-colors: active) {
+  .mp-row.on {
+    border-width: 2px;
+  }
+}

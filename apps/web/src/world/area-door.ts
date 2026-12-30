@@ -1,4 +1,4 @@
-// The door between the house and an area: where it stands on a map, and its picture (ADR 0050).
+// The door between the house and an area: where it stands on a map, and its picture (ADR 0053).
 import type { AreaDoor } from '@tangwong/protocol';
 
 export interface Door {

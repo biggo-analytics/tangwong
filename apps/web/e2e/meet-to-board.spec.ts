@@ -15,7 +15,7 @@ test('action items go from the meeting to a board and open there', async ({ brow
   const { a, b } = await twoInHouse(browser, errors, 'บ้านส่งงาน');
 
   await a.locator('.rail-btn', { hasText: 'งาน' }).first().click();
-  await a.getByRole('button', { name: '+ สร้างบอร์ดใหม่' }).click();
+  await a.getByRole('button', { name: 'สร้างบอร์ดใหม่' }).click();
   await a.getByLabel('ชื่อบอร์ด').fill('บอร์ดประชุม');
   await a.getByRole('button', { name: 'สร้าง', exact: true }).click();
   await expect(a.locator('.tk-ttl', { hasText: 'บอร์ดประชุม' })).toBeVisible();

@@ -12,7 +12,9 @@ async function preview(rows: MeetChat[], recap: unknown[] = []) {
   const result = await assistDraft(
     {
       fetch: async (_url, init) => {
-        batches.push(JSON.parse(String(init?.body)).clips);
+        // a thin answer is asked for once more, with the same passages
+        const clips = JSON.parse(String(init?.body)).clips;
+        if (!batches.some((b) => JSON.stringify(b) === JSON.stringify(clips))) batches.push(clips);
         return Response.json({ partial: false, recap });
       },
     },
@@ -171,7 +173,7 @@ it('removes an unrelated heading when a new action was reported on the same micr
   expect(result.points.get('first')).toEqual([{ clips: [102], kind: 'next', text: 'พรุ่งนี้จะส่งไฟล์ PDF ให้ทีมตรวจ' }]);
 });
 
-it('builds an attributed team overview and keeps follow-ups without a current update', async () => {
+it('puts the team overview first and keeps follow-ups without a current update', async () => {
   const rows = [
     clip(1, 'ทำรายงานยอดขายเสร็จแล้ว'),
     clip(2, 'ยังรอสิทธิ์เข้าฐานข้อมูล', 'second'),
@@ -196,8 +198,29 @@ it('builds an attributed team overview and keeps follow-ups without a current up
     result.points,
     new Map([['fourth', ['• ติดตามแผนเมื่อวาน']]]),
   );
-  expect(draft.text).toContain('ภาพรวมทีม · ประเด็นเด่น\n• ขอความช่วยเหลือ · third — ขอคนช่วยตรวจเอกสาร');
-  expect(draft.text).toContain('fourth\n• ติดตามแผนเมื่อวาน');
+  expect(draft.text).toBe(
+    [
+      'AI สรุปจากคำพูดในที่ประชุม',
+      '⚠️ งานค้างหรือปัญหา · second',
+      '🙋 ขอความช่วยเหลือ · third',
+      '',
+      'fourth',
+      '🔁 เทียบกับรอบก่อน',
+      '• ติดตามแผนเมื่อวาน',
+      '',
+      'first',
+      '✅ ทำแล้ว',
+      '• ทำรายงานยอดขายเสร็จแล้ว',
+      '',
+      'second',
+      '⚠️ งานค้างหรือปัญหา',
+      '• ยังรอสิทธิ์เข้าฐานข้อมูล',
+      '',
+      'third',
+      '🙋 ขอความช่วยเหลือ',
+      '• ขอคนช่วยตรวจเอกสาร',
+    ].join('\n'),
+  );
   expect(draft.speakers).toBe(3);
   expect(draft.clips).toBe(3);
 });

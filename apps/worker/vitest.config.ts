@@ -81,6 +81,8 @@ export default defineConfig({
   ],
   test: {
     include: ['test/**/*.test.ts'],
+    // a test here takes well under a second, but a busy CI runner has needed ten times that to start its first one
+    testTimeout: 20_000,
     coverage: {
       // The tests run inside workerd, where V8 coverage cannot be collected; istanbul instruments the code instead.
       provider: 'istanbul',

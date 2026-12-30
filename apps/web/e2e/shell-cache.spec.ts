@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { onboardAtHome } from './helpers';
 
 test('a normal reload repairs HTML cached as the entry script and stylesheet without signing out', async ({ page }) => {
@@ -62,45 +62,73 @@ test.describe('first visit without a service worker', () => {
     const requests: string[] = [];
     await page.route(/\/assets\/index-[\w-]+\.css(?:\?.*)?$/, (route) => {
       requests.push(route.request().url());
-      return requests.length === 1 ? route.fulfill(html) : route.continue();
+      return requests.length <= 2 ? route.fulfill(html) : route.continue();
     });
     await page.goto('/');
     await expect(page.locator('main.welcome')).toBeVisible();
     await expect(page.locator('#root')).toHaveCSS('position', 'fixed');
-    expect(requests).toHaveLength(2);
-    expect(requests[1]).toMatch(/\?retry=/);
+    expect(requests).toHaveLength(3);
+    expect(requests[2]).toMatch(/\.css\?retry=\d+$/);
   });
 
-  test('stops after one automatic reload even when only the probe succeeds', async ({ page }) => {
+  test('opens by itself when the files of an update arrive a few seconds later', async ({ page }) => {
+    let asked = 0;
+    await page.route(/\/assets\/index-[\w-]+\.js$/, (route) => (++asked > 3 ? route.continue() : route.fulfill(html)));
+    await page.goto('/pricing');
+    await expect(page.locator('#startup [role="status"]')).toContainText('ตั้งวงอาจกำลังอัปเดตอยู่');
+    await expect(page.locator('main.pricing')).toBeVisible();
+    // the page's script, two early tries, the try that found it and the page again
+    expect(asked).toBe(5);
+    expect(await page.evaluate(() => sessionStorage.getItem('tw-startup-retry'))).toBeNull();
+  });
+
+  /** Let the waits between the tries pass at once, until the page gives up. */
+  const giveUp = async (page: Page) => {
+    await expect(async () => {
+      await page.clock.fastForward(20_000);
+      await expect(page.locator('#startup [role="status"]')).toContainText('เปิดตั้งวงไม่ได้', { timeout: 500 });
+    }).toPass({ timeout: 30_000 });
+  };
+
+  test('comes to an end when the page never starts although every try finds its files', async ({ page }) => {
     let scripts = 0;
     await page.route(/\/assets\/index-[\w-]+\.js$/, (route) => {
       if (route.request().resourceType() !== 'script') return route.continue();
       scripts++;
       return route.fulfill(html);
     });
+    await page.clock.install();
     await page.goto('/');
-    await expect(page.locator('#startup [role="status"]')).toContainText('เปิดตั้งวงไม่ได้');
-    expect(scripts).toBe(2);
+    await giveUp(page);
+    // the page as it came and at most once for each of the six tries (a try that takes too long ends without a reload)
+    const tried = scripts;
+    expect(tried).toBeGreaterThan(1);
+    expect(tried).toBeLessThanOrEqual(7);
+    // and it stays there
+    await page.clock.fastForward(60_000);
+    await page.waitForTimeout(300);
+    expect(scripts).toBe(tried);
   });
 
   test('keeps a manual retry available when the entry script still returns HTML', async ({ page }) => {
-    let attempts = 0;
+    let scripts = 0;
     let recovered = false;
     await page.route(/\/assets\/index-[\w-]+\.js(?:\?.*)?$/, (route) => {
-      attempts++;
+      if (route.request().resourceType() === 'script') scripts++;
       return recovered ? route.continue() : route.fulfill(html);
     });
+    await page.clock.install();
     await page.goto('/');
-    await expect.poll(() => attempts).toBe(2);
+    await giveUp(page);
     const startup = page.locator('#startup');
     const retry = startup.getByRole('link', { name: 'ลองอีกครั้ง' });
     await expect(startup).toBeVisible();
     await expect(retry).toBeVisible();
-    expect(attempts).toBe(2);
+    expect(scripts, 'no reload while a file is missing').toBe(1);
     recovered = true;
     await retry.click();
     await expect(page.locator('main.welcome')).toBeVisible();
     await expect(startup).toBeHidden();
-    expect(attempts).toBe(3);
+    expect(scripts).toBe(2);
   });
 });

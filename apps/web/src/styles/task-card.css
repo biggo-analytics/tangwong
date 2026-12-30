@@ -1,0 +1,897 @@
+/* The open card of a task board and its small windows. Loaded with TaskCard.tsx. */
+.tk-over {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: calc(clamp(6px, 3vh, 32px) + var(--safe-top)) clamp(6px, 2vw, 24px)
+    calc(clamp(6px, 3vh, 32px) + var(--safe-bottom));
+  background: var(--scrim);
+  overflow: hidden;
+}
+.tk-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(1120px, 100%);
+  max-height: calc(100% - 5px);
+  border: 2px solid var(--edge);
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow:
+    0 5px var(--edge),
+    var(--shadow);
+  overflow: hidden;
+}
+:root[data-mode="night"] .tk-card {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--edge));
+}
+.tk-chead {
+  position: relative;
+  /* its menus open over what is under it */
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  flex: none;
+  min-height: 78px;
+  padding: 12px 14px 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+/* the view of the board it is on comes in from the side where nothing is written */
+.tk-chview {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 48%;
+  mask-image: linear-gradient(90deg, transparent, #000 58%);
+  overflow: hidden;
+}
+/* opened from a mirror: whose card this is */
+.tk-via {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  flex: none;
+  margin: 0;
+  padding: 7px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-soft);
+  font-size: 13px;
+}
+.tk-via .pxi {
+  width: 15px;
+  height: 15px;
+}
+.tk-via .tk-lnk {
+  margin-left: auto;
+}
+.tk-chead > .tk-ib,
+.tk-chead > .tk-pm > .tk-ib {
+  min-width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--glass);
+  box-shadow: var(--lift);
+  color: var(--ink);
+}
+.tk-chead > .tk-ib:hover,
+.tk-chead > .tk-pm > .tk-ib:hover {
+  background: var(--card);
+}
+.tk-ctitle {
+  flex: 1;
+  min-width: 0;
+}
+.tk-ctitle h3 {
+  margin: 0;
+  font: 600 21px / 1.32 var(--f-display);
+  overflow-wrap: anywhere;
+}
+.tk-ctitle .tk-edit {
+  display: block;
+  margin-left: -4px;
+}
+.tk-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  margin-top: 3px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.tk-where > .ico .pxi {
+  width: 14px;
+  height: 14px;
+}
+.tk-istpl {
+  flex: 1;
+  min-width: 0;
+}
+.tk-wheresel {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 1px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  cursor: pointer;
+}
+.tk button.tk-wheresel {
+  font-weight: 600;
+}
+.tk-ccols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 372px;
+  flex: 1;
+  min-height: 0;
+}
+.tk-card-l,
+.tk-card-r {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-y: auto;
+}
+/* the panes scroll, so nothing in them may be pressed flat */
+:is(.tk-card-l, .tk-card-r) > * {
+  flex: none;
+}
+.tk-card-l {
+  gap: 22px;
+  padding: 18px 20px 26px;
+}
+.tk-card-r {
+  gap: 12px;
+  padding: 18px 16px 24px;
+  border-left: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card-2) 70%, var(--card));
+}
+.tk-mcov {
+  height: 168px;
+  border-radius: var(--r);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.tk-mcov.color {
+  height: 48px;
+}
+.tk :is(.tk-card-l, .tk-card-r) h6 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 15px / 1.4 var(--f-display);
+  color: var(--ink);
+}
+.tk-card-l h6 > .ico .pxi {
+  width: 17px;
+  height: 17px;
+  color: var(--ink-2);
+}
+.tk :is(.tk-card-l, .tk-card-r) h6 :is(.tk-lnk, .btn) {
+  font: 600 12.5px var(--f-body);
+}
+.tk-card-l h6 .tk-faint {
+  font: 500 12.5px var(--f-body);
+}
+
+/* the fields: a name over what it holds, side by side, and the tools under them */
+.tk-frow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--r);
+  background: var(--card-2);
+}
+.tk-hi {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  max-width: 100%;
+  padding: 6px 11px 7px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  transition: background 0.15s;
+  cursor: pointer;
+}
+.tk-hi > :not(.tk-hk) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+.tk-hi:hover:not(:disabled),
+.tk-hi[aria-expanded="true"] {
+  background: var(--card);
+  box-shadow: var(--lift);
+}
+.tk-hi:disabled {
+  cursor: default;
+}
+.tk-hk {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.tk-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.tk-noav {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px dashed var(--ink-3);
+  border-radius: 50%;
+  color: var(--ink-2);
+}
+.tk-noav .pxi {
+  width: 14px;
+  height: 14px;
+}
+.tk-nopill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.tk-nopill .pxi {
+  width: 14px;
+  height: 14px;
+}
+.tk-dv.late {
+  color: var(--danger-ink);
+}
+.tk-dv.soon {
+  color: var(--hud-focus-ink);
+}
+.tk-dv.done {
+  color: var(--hud-on-ink);
+}
+.tk-fedit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 2px 9px;
+}
+.tk-frow > .tk-pm:last-child {
+  margin-left: auto;
+}
+.tk-fedit .pxi {
+  width: 14px;
+  height: 14px;
+}
+.tk-ctools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: -12px;
+}
+.tk-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 11px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  transition: background 0.15s;
+  cursor: pointer;
+}
+.tk-tool:hover {
+  background: var(--card-2);
+}
+.tk-tool .pxi {
+  width: 16px;
+  height: 16px;
+  color: var(--ink-2);
+}
+.tk-tool.cmd,
+.tk-tool[aria-pressed="true"],
+.tk-tool:is(.cmd, [aria-pressed="true"]) .pxi {
+  background: var(--accent-soft);
+  box-shadow: none;
+  color: var(--accent);
+}
+
+/* checklists */
+.tk-cklist {
+  display: flex;
+  flex-direction: column;
+}
+.tk-cklist .tk-pbar {
+  margin: 2px 0 7px;
+}
+.tk-h6row .btn {
+  margin-block: -4px;
+}
+.tk-ck {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  margin-inline: -8px;
+  padding: 3px 4px 3px 8px;
+  border-radius: 9px;
+}
+.tk-ck:hover {
+  background: var(--card-2);
+}
+/* what is not set shows under the pointer and with the keyboard; a finger has it always */
+@media (hover: hover) {
+  .tk-ck:not(:hover, :focus-within) :is(.tk-noav, .tk-dchip .pxi, .tk-ib > .ico > .pxi) {
+    opacity: 0;
+  }
+}
+.tk .tk-cb {
+  width: 19px;
+  height: 19px;
+}
+.tk-ck-t {
+  flex: 1 1 80px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tk-ck.done .tk-ck-t {
+  color: var(--ink-2);
+  text-decoration: line-through;
+}
+.tk-dchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.tk-dchip:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.tk-dchip.late {
+  background: var(--hud-off-bg);
+  color: var(--hud-off-ink);
+}
+.tk-dchip.soon {
+  background: var(--hud-focus-bg);
+  color: var(--hud-focus-ink);
+}
+.tk-dchip .pxi {
+  width: 15px;
+  height: 15px;
+}
+.tk input.tk-addrow {
+  margin-top: 4px;
+  padding: 7px 10px;
+  border-color: transparent;
+  background: var(--card-2);
+}
+.tk input.tk-addrow:focus {
+  border-color: var(--line);
+  background: var(--card);
+}
+.tk-newck {
+  align-self: flex-start;
+  margin-top: -12px;
+}
+
+/* files and links */
+.tk-flist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tk-fitem {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 6px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.tk-fth {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  background: var(--card-2);
+  color: var(--ink-2);
+  overflow: hidden;
+}
+.tk-fth img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tk-fname {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.tk-fname > :is(b, a, .tk-lnk) {
+  max-width: 100%;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tk-fname a {
+  color: var(--accent);
+  text-decoration: none;
+}
+.tk-fname a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tk-fren {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+.tk-linkadd {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+/* what was said and what happened */
+.tk-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.tk-composer.slim :is(.tk-rtb, .tk-between) {
+  display: none;
+}
+#root .tk .tk-composer.slim .tk-rta {
+  min-height: 0;
+  height: 42px;
+  resize: none;
+}
+.tk-card-r .tk-seg {
+  align-self: flex-start;
+}
+.tk-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.tk-act {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+/* what is said hangs under the name; the pictures of the people stand in one line at the left */
+.tk-act > :not(:first-child) {
+  margin-left: 29px;
+}
+.tk-act .tk-rich {
+  width: fit-content;
+  max-width: 100%;
+  padding: 7px 12px;
+  border-radius: 4px 14px 14px;
+  background: var(--card);
+  box-shadow: var(--lift);
+}
+.tk-hl {
+  display: flex;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.tk-hl b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.tk-hsub {
+  display: block;
+}
+.tk-attimg {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  border-radius: var(--r-sm);
+}
+.tk-emojis {
+  display: grid;
+  grid-template-columns: repeat(6, 36px);
+  gap: 2px;
+}
+fieldset.tk-emojis {
+  margin: 0;
+  padding: 6px;
+  border: 0;
+}
+.tk-emo {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-size: 19px;
+  cursor: pointer;
+}
+.tk button.tk-emo {
+  font-size: 19px;
+}
+.tk-emo:hover {
+  background: var(--card-2);
+}
+
+/* text with marks: how it reads, and the box it is written in */
+.tk-rich {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.tk-rich :is(h4, h5, h6) {
+  display: block;
+  margin: 8px 0 4px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.tk-rich h4 {
+  font-size: 17px;
+}
+.tk-rich h5 {
+  font-size: 15px;
+}
+.tk-rich p {
+  margin: 4px 0;
+}
+.tk-rich :is(ul, ol) {
+  margin: 4px 0;
+  padding-left: 22px;
+}
+.tk-rich a {
+  color: var(--accent);
+}
+.tk-rich blockquote {
+  margin: 4px 0;
+  padding: 2px 10px;
+  border-left: 3px solid var(--line);
+  color: var(--ink-2);
+}
+.tk-rich pre {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--card-2);
+  overflow-x: auto;
+}
+.tk-rich code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--card-2);
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.92em;
+}
+.tk-rich pre code {
+  padding: 0;
+  background: none;
+}
+.tk-rimg {
+  display: inline-block;
+  margin: 4px 0;
+}
+.tk-rimg img {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 8px;
+}
+.tk-mention {
+  color: var(--accent);
+  font-weight: 600;
+}
+.tk-rbox {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  transition: border-color 0.15s;
+}
+.tk-rbox:focus-within {
+  outline: 2px solid var(--accent);
+}
+.tk-rtb {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tk-rtb .tk-pmenu {
+  position: fixed;
+  top: auto;
+  left: auto;
+}
+.tk-tb {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.tk-tb:is(:hover, [aria-expanded="true"]) {
+  background: var(--card-2);
+  color: var(--ink);
+}
+.tk-tb[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tk-tbsep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--line);
+}
+.tk button .tk-tt {
+  font-size: 14px;
+  font-weight: 700;
+}
+.tk-mdbtn {
+  font-size: 12px;
+  font-weight: 700;
+}
+#root .tk .tk-rta {
+  width: 100%;
+  min-height: 84px;
+  border: 0;
+  border-radius: 0 0 12px 12px;
+  outline: none;
+  background: none;
+  resize: vertical;
+}
+.tk-rpreview {
+  min-height: 84px;
+  padding: 8px 12px;
+}
+.tk-rview {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: var(--card-2);
+  color: var(--ink);
+  text-align: left;
+  cursor: text;
+}
+.tk-rview:hover {
+  border-color: var(--line);
+}
+/* the text keeps in line with the rest of the pane; its box, seen under the mouse, reaches a little further out */
+.tk-rview:has(.tk-rich) {
+  width: calc(100% + 18px);
+  margin-inline: -9px;
+  padding-inline: 8px;
+  background: none;
+}
+.tk-rview:not(:has(.tk-rich)) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 10px;
+  min-height: 46px;
+}
+.tk-redit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.tk-rich + .tk-redit {
+  margin: 6px 0 0 -4px;
+}
+.tk-redit-foot {
+  margin-top: 8px;
+}
+.tk-num {
+  width: 18px;
+  text-align: center;
+  color: var(--ink-2);
+}
+.tk-hd1 {
+  font-size: 17px;
+}
+.tk-hd2 {
+  font-size: 15px;
+}
+.tk-pt2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.tk-help {
+  width: 290px;
+  max-width: 100%;
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.tk-help div {
+  display: flex;
+  flex-direction: column;
+  padding: 3px 0;
+}
+.tk-help dt {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.tk-help dd {
+  margin: 0;
+}
+
+/* the small windows: copy, move, cover */
+.tk-win {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 6px var(--inset) 14px;
+}
+.tk-win .tk-two {
+  grid-template-columns: 1fr 1fr;
+}
+.tk-swlist {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.tk-cgrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+}
+.tk-cthumb {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: var(--card-2);
+  overflow: hidden;
+  cursor: pointer;
+}
+.tk-cthumb[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.tk-cthumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tk-ctick {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent-fill);
+  color: var(--accent-ink);
+}
+.tk-ctick .pxi {
+  width: 13px;
+  height: 13px;
+}
+.tk-cname {
+  position: absolute;
+  inset: auto 4px 4px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: rgb(0 0 0 / 62%);
+  color: #fff;
+  font-size: 11px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 860px) {
+  .tk-over {
+    padding: 0;
+  }
+  .tk-card {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .tk-chead {
+    min-height: 0;
+    padding: calc(9px + var(--safe-top)) 10px 9px 13px;
+    gap: 10px;
+  }
+  .tk-ctitle h3 {
+    font-size: 18px;
+  }
+  /* a name may need the whole width: the view is only a light behind it */
+  .tk-chview {
+    left: 30%;
+    opacity: 0.22;
+  }
+  .tk-ccols {
+    display: block;
+    overflow-y: auto;
+    padding-bottom: var(--safe-bottom);
+  }
+  .tk-card-l,
+  .tk-card-r {
+    overflow: visible;
+  }
+  .tk-card-l {
+    padding: 12px 14px 18px;
+  }
+  .tk-card-r {
+    padding: 14px;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+  .tk-cgrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .tk-frow > .tk-pm:last-child {
+    margin-left: 0;
+  }
+}
+@media (max-width: 720px) {
+  .tk-rtb .tk-pmenu {
+    left: 0;
+  }
+}
+@media (forced-colors: active) {
+  .tk-card,
+  .tk-mcov {
+    border: 1px solid CanvasText;
+  }
+}

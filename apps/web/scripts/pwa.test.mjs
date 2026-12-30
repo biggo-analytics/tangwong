@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import vm from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import { catalogModule } from './catalogs.mjs';
 import { decodePng } from './icons.mjs';
@@ -77,10 +78,11 @@ test('the first page, player client, owner tools, house festivals, optional team
   let optional = 0;
   let plans = 0;
   let festivals = 0;
+  let newYear = 0;
   let ownerTools = 0;
   let githubTools = 0;
   let onceOnly = 0;
-  let taskBoards = 0;
+  const taskBoards = { Boards: 0, Card: 0, Views: 0, Tools: 0, view: 0 };
   let androidPush = 0;
   let leaveForms = 0;
   // the lists of the pack pieces are src/art/pack/<group>.json, so their chunks are named after the groups
@@ -97,6 +99,8 @@ test('the first page, player client, owner tools, house festivals, optional team
   let transcriptDownload = 0;
   let accountPanel = 0;
   let meetSend = 0;
+  let office = 0;
+  const meetPlan = { Strip: 0, Dialog: 0 };
   for (const name of fs.readdirSync(path.join(dist, 'assets'))) {
     if (!/\.(js|css)$/.test(name)) continue;
     const bytes = gzipSync(read(`assets/${name}`)).length;
@@ -126,6 +130,12 @@ test('the first page, player client, owner tools, house festivals, optional team
       festivals += bytes;
       continue;
     }
+    // The countdown to New Year is fetched only from 29 December to 2 January.
+    if (/^NewYear-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      newYear += bytes;
+      continue;
+    }
     // The welcome tour (once per person, ever) and the away card (once per visit, only when something happened) load
     // with their own CSS at the moment they are about to show, so most visits never fetch them and the service
     // worker never precaches them. They have their own budget below instead of eating into the main one.
@@ -134,10 +144,13 @@ test('the first page, player client, owner tools, house festivals, optional team
       onceOnly += bytes;
       continue;
     }
-    // The task boards (ADR 0038) open from the rail button as a lazy chunk and are never in the shell or precached.
-    if (/^TaskBoards-[\w-]+\.(?:js|css)$/.test(name)) {
+    // The task boards (ADR 0038, 0050) open from the rail button and are never in the shell or precached. The open card,
+    // the calendar and the other views, and the windows that are seldom opened are each a chunk of their own.
+    // So is the drawing of the view behind a board.
+    const part = /^(?:Task(?=[BCVT])|board-)(Boards|Card|Views|Tools|view)-[\w-]+\.(?:js|css)$/.exec(name)?.[1];
+    if (part) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
-      taskBoards += bytes;
+      taskBoards[part] += bytes;
       continue;
     }
     // The Android app's notification code is loaded by import() only when the page runs inside that app, never on the
@@ -159,6 +172,13 @@ test('the first page, player client, owner tools, house festivals, optional team
     if (/^usable-[\w-]+\.js$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
       usable += bytes;
+      continue;
+    }
+    // The 3D office (its shapes, shaders and light) loads when someone picks that view of the house, never in the shell or
+    // precached. It has its own budget instead of the player total: people who stay on the map never download it.
+    if (/^OfficeView-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      office += bytes;
       continue;
     }
     // ADR 0044: meeting summaries and transcript export load only when their respective panels open.
@@ -187,6 +207,13 @@ test('the first page, player client, owner tools, house festivals, optional team
       meetSend += bytes;
       continue;
     }
+    // From a meeting to the task board (ADR 0051): the lines in the meeting panel load when a meeting opens in a house
+    // with speech, and the window to check and apply a plan when somebody opens one. Never in the shell.
+    if (/^MeetPlan(?:Dialog)?-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      meetPlan[name.startsWith('MeetPlanDialog-') ? 'Dialog' : 'Strip'] += bytes;
+      continue;
+    }
     // Public pricing and owner billing are independent screens. Opening a house must never fetch them.
     if (/^(?:Pricing|Subscription|plan-copy)-[\w-]+\.(?:js|css)$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
@@ -208,7 +235,8 @@ test('the first page, player client, owner tools, house festivals, optional team
   }
   assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
   assert.ok(packLists <= 120 * 1024, `pack lists JS gzip: ${packLists} bytes`);
-  assert.ok(meetingReview > 0 && meetingReview <= 4 * 1024, `meeting review JS + CSS gzip: ${meetingReview} bytes`);
+  // 5 KiB: the review shows the message as Slack will lay it out, and copies it with that layout (2026-12-30)
+  assert.ok(meetingReview > 0 && meetingReview <= 5 * 1024, `meeting review JS + CSS gzip: ${meetingReview} bytes`);
   assert.ok(
     transcriptDownload > 0 && transcriptDownload <= 2 * 1024,
     `transcript export JS + CSS gzip: ${transcriptDownload} bytes`,
@@ -217,7 +245,17 @@ test('the first page, player client, owner tools, house festivals, optional team
   assert.ok(leaveForms <= 24 * 1024, `leave forms JS + CSS gzip: ${leaveForms} bytes`);
   assert.ok(accountPanel > 0 && accountPanel <= 4 * 1024, `account window JS + CSS gzip: ${accountPanel} bytes`);
   assert.ok(meetSend > 0 && meetSend <= 8 * 1024, `send to board + shared pick lists gzip: ${meetSend} bytes`);
-  assert.ok(taskBoards <= 40 * 1024, `task boards JS + CSS gzip: ${taskBoards} bytes`);
+  assert.ok(office > 0 && office <= 52 * 1024, `3D office JS + CSS gzip: ${office} bytes`);
+  for (const [part, max] of Object.entries({ Strip: 5, Dialog: 10 }))
+    assert.ok(
+      meetPlan[part] > 0 && meetPlan[part] <= max * 1024,
+      `meeting to board, ${part}: JS + CSS gzip: ${meetPlan[part]} bytes`,
+    );
+  for (const [part, max] of Object.entries({ Boards: 36, Card: 24, Views: 30, Tools: 30, view: 5 }))
+    assert.ok(
+      taskBoards[part] > 0 && taskBoards[part] <= max * 1024,
+      `task boards, ${part}: JS + CSS gzip: ${taskBoards[part]} bytes`,
+    );
   assert.ok(androidPush > 0 && androidPush <= 2 * 1024, `Android notification chunk gzip: ${androidPush} bytes`);
   assert.ok(githubTools <= 8 * 1024, `GitHub chat settings JS + CSS gzip: ${githubTools} bytes`);
   assert.ok(onceOnly <= 12 * 1024, `tour + away card JS + CSS gzip: ${onceOnly} bytes`);
@@ -227,6 +265,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   assert.ok(optional > 0 && optional <= 18 * 1024, `on-demand management tools gzip: ${optional} bytes`);
   assert.ok(ownerTools > 0 && ownerTools <= 5 * 1024, `on-demand owner tools gzip: ${ownerTools} bytes`);
   assert.ok(festivals > 0 && festivals <= 22 * 1024, `on-demand house festivals gzip: ${festivals} bytes`);
+  assert.ok(newYear > 0 && newYear <= 14 * 1024, `New Year countdown JS + CSS gzip: ${newYear} bytes`);
   assert.ok(plans > 0 && plans <= 16 * 1024, `on-demand pricing and subscription gzip: ${plans} bytes`);
   assert.ok(monitor > 0 && monitor <= 32 * 1024, `admin monitor JS + CSS gzip: ${monitor} bytes`);
 });
@@ -408,6 +447,62 @@ test('service worker is versioned, caches the shell and never caches the API', (
     'no inline scripts allowed',
   );
   assert.match(headers, /frame-ancestors 'none'/);
+});
+
+test("opening a house link asks for the house's files side by side, but only where someone has been in a house", () => {
+  const page = read('index.html')
+    .toString()
+    .match(/src="(\/assets\/index-[\w-]+\.js)"/)[1];
+  /** What startup.js asks for on a page, before and after the page's own script has run. */
+  const visit = ({ path: pathname, device = 'a-device', entry = page, ran = false }) => {
+    const links = [];
+    let run;
+    vm.runInNewContext(read('startup.js').toString(), {
+      addEventListener: () => undefined,
+      location: { pathname },
+      localStorage: { getItem: (key) => (key === 'tw-device' ? device : null) },
+      document: {
+        querySelector: (css) => {
+          if (css === '#root:not(:empty)') return ran ? {} : null;
+          return css === `script[src="${entry}"]` ? { addEventListener: (_, ask) => (run = ask) } : null;
+        },
+        createElement: () => ({}),
+        head: { append: (link) => links.push(link) },
+      },
+    });
+    const early = links.length;
+    run?.();
+    return { early, links };
+  };
+  const { early, links } = visit({ path: '/h/abcdefghij' });
+  assert.equal(early, 0, "the page's own code comes first");
+  const names = () => links.map(({ href, as }) => `${as} ${href.replace(/-[\w-]{8}\./, '.')}`);
+  const code = [
+    'fetch /assets/decor.json',
+    'style /assets/House.css',
+    'script /assets/rolldown-runtime.js',
+    'script /assets/House.js',
+  ];
+  assert.deepEqual(names(), code);
+  links.at(-1).onload();
+  assert.deepEqual(names(), [...code, 'image /decor/limezu-16.png'], 'the picture waits for the code');
+  for (const link of links) {
+    assert.ok(read(link.href).length > 0, link.href);
+    assert.deepEqual([link.rel, link.fetchPriority], ['preload', 'low']);
+    // a mode other than the one the page uses later would fetch the file twice
+    assert.equal(link.crossOrigin, link.as === 'image' ? undefined : 'anonymous');
+  }
+  // every script the house imports, so none is found only after the house has arrived
+  const house = read(links[3].href).toString();
+  for (const [, file] of house.matchAll(/(?:from|import)\s*"\.\/([\w-]+\.js)"/g))
+    assert.ok(page.endsWith(file) || links.some((link) => link.href === `/assets/${file}`), file);
+  assert.equal(visit({ path: '/h/abcdefghij/', ran: true }).early, 4, 'at once when the page was faster');
+  const nothing = (page, why) => assert.equal(visit(page).links.length, 0, why);
+  nothing({ path: '/' }, 'not on the home page');
+  nothing({ path: '/privacy' });
+  nothing({ path: '/h/abcdefghij', device: null }, 'not during onboarding');
+  nothing({ path: '/h/abcdefghij', entry: '/assets/index-newer.js' }, 'not for another release');
+  nothing({ path: '/h/abcdefghij', entry: '/assets/index-newer.js', ran: true });
 });
 
 test('the build holds no pilot images (LimeZu sheets as bought), and the deploy would skip them anyway', () => {

@@ -3,12 +3,14 @@ import { useEffect, useState } from 'preact/hooks';
 import { forgetAnalytics } from '../lib/analytics';
 import { ApiError, api, errorText } from '../lib/api';
 import { clientErrors } from '../lib/client-errors';
-import { language, t } from '../lib/i18n';
+import { t } from '../lib/i18n';
 import { syncLegacyHouses } from '../lib/my-houses';
 import { endPush, pushHouses } from '../lib/push';
 import { finishSignOut } from '../lib/sign-out';
 import { knownHouses, me, navigate, toast } from '../lib/store';
 import { ConfirmButton, Icon } from './common';
+import { ThemeSelect } from './DisplayOptions';
+import { OutsideHead } from './OutsideHead';
 import rowsUrl from './privacy-rows.json?url';
 
 /** Date of the latest change to this notice. Update it whenever the text below changes. */
@@ -250,13 +252,14 @@ export function Privacy() {
   const updated = new Date(`${UPDATED}T12:00:00+07:00`).toLocaleDateString('th-TH', { dateStyle: 'long' });
 
   return (
-    <main class="home privacy">
-      <header class="home-head">
-        <button type="button" class="btn sm" lang={language.value} onClick={() => navigate('/')}>
+    <main class="outside lobby privacy">
+      <OutsideHead>
+        <button type="button" class="btn sm" onClick={() => navigate('/')}>
           <Icon name="back" /> {t('กลับหน้าแรก', 'Back to home')}
         </button>
-      </header>
-      <article class="px home-card policy">
+        <ThemeSelect />
+      </OutsideHead>
+      <article class="policy">
         <h1>นโยบายความเป็นส่วนตัว</h1>
         <p class="muted">ปรับปรุงล่าสุด {updated}</p>
         <p>
@@ -387,6 +390,11 @@ export function Privacy() {
             ตัดคำรับสั้น ๆ และข้อความซ้ำติดกันออก แล้วส่งทุกช่วงที่มีเนื้อหาให้ Pathumma บนเครื่อง GPU ที่ตั้งวงเชื่อมไว้ ระบบอาจปรับคำเฉพาะก่อนสรุป
             ผู้ขอร่างตรวจคำพูดต้นฉบับ เวลา และคำที่ปรับได้ในหน้าตรวจร่าง ข้อมูลอ้างอิงส่วนนี้จะไม่ถูกแนบเมื่อคัดลอกหรือส่งสรุปไป Slack
             ร่างอาจคลาดเคลื่อน ควรตรวจสอบก่อนแชร์
+          </li>
+          <li>
+            <b>ห้องประชุมที่เชื่อมบอร์ดงาน</b> หลังประชุม ระบบส่งบทถอดเสียงของประชุมนั้น ชื่อที่แสดงของคนในประชุมและในบอร์ด
+            กับชื่อการ์ดของบอร์ดให้ Pathumma บนเครื่องเดียวกันโดยอัตโนมัติ แล้วนำผลไปอัปเดตการ์ดหรือให้คนตรวจก่อนตามที่ห้องตั้งไว้
+            แถบในห้องประชุมบอกว่าห้องเชื่อมบอร์ดอยู่ สมาชิกบอร์ดเลิกเชื่อมได้ทุกเมื่อ
           </li>
           <li>
             <b>Slack</b> ในห้องที่เชื่อม Slack ผู้เริ่ม Daily ตรวจ แก้ไข และยืนยันส่งสรุปของทั้งห้องได้หลังจบรอบ

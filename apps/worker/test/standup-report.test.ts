@@ -64,11 +64,9 @@ it('groups confirmed plans and the latest same-day update by person, including a
   ]);
   expect(text).toContain('สรุปสแตนด์อัปรอบเช้า · 2 ม.ค. 2027 · 08:45–09:05 น. (เวลาไทย)');
   expect(text.match(/ข้าว/g)).toHaveLength(1);
-  expect(text).toContain('แจ้งว่าทำแล้ว · เตรียมข้อมูล');
-  expect(text).toContain('แผนวันนี้ · ลองนำเข้า');
-  expect(text).toContain('ติดอยู่ · ไฟล์ไม่ครบ');
-  expect(text).toContain('ตรวจรายการ · กำหนดส่ง 9 ม.ค. 2027');
-  expect(text).toContain('ฟ้า\n• ทดสอบ รายงาน · ยังไม่ระบุกำหนดส่ง');
+  expect(text).toContain('📝 อัปเดต 08:40 น.\n• แจ้งว่าทำแล้ว — เตรียมข้อมูล\n• แผนวันนี้ — ลองนำเข้า\n• ติดอยู่ — ไฟล์ไม่ครบ\n');
+  expect(text).toContain('📋 รายการงาน\n• ตรวจรายการ — กำหนดส่ง 9 ม.ค. 2027');
+  expect(text).toContain('ฟ้า\n📋 รายการงาน\n• ทดสอบ รายงาน — ยังไม่ระบุกำหนดส่ง');
   expect(text).not.toMatch(/hidden|12345|รอบเย็น/);
 });
 
@@ -103,9 +101,9 @@ it('uses actual closure times separately from deadlines, while flagging unconfir
     ],
   );
   expect(text).toContain('สรุปสแตนด์อัปรอบเย็น · 2 ม.ค. 2027 · 17:30–17:55');
-  expect(text).toContain('ปิดแล้ว 1 งาน · ยังไม่ปิด 1 งาน');
-  expect(text).toContain('อัปเดตช่วงเช้า 08:40 น. · ยังไม่มีอัปเดตรอบเย็น');
-  expect(text).toContain('ตรวจรายการ · กำหนดส่ง 9 ม.ค. 2027\n  ปิดงานแล้ว 15:08:07 น. · ผลงาน ตรวจครบ');
+  expect(text).toContain('📋 ปิดแล้ว 1 งาน · ยังไม่ปิด 1 งาน');
+  expect(text).toContain('📝 อัปเดตช่วงเช้า 08:40 น. · ยังไม่มีอัปเดตรอบเย็น');
+  expect(text).toContain('• ตรวจรายการ — กำหนดส่ง 9 ม.ค. 2027\n  ปิดงานแล้ว 15:08:07 น. · ผลงาน ตรวจครบ');
   expect(text).toContain('ยังไม่ปิด · ติดปัญหา · ผลล่าสุด แก้ได้ครึ่งหนึ่ง');
   expect(text).toContain('ปัญหา · ข้อมูลหาย');
   expect(text).toContain('ทำต่อ 3 ม.ค. 2027 · ขอต้นฉบับใหม่');
@@ -172,7 +170,7 @@ it('retains a morning blocker as history when the owner has since closed every i
     [note],
     [{ ...work, status: 'done', closedAt: at('17:42'), result: 'ได้ไฟล์ครบแล้ว' }],
   );
-  expect(text).toContain('ปัญหาที่แจ้งช่วงเช้า · ไฟล์ไม่ครบ');
+  expect(text).toContain('• ปัญหาที่แจ้งช่วงเช้า — ไฟล์ไม่ครบ');
   expect(text).toContain('ปิดงานแล้ว 17:42:00 น. · ผลงาน ได้ไฟล์ครบแล้ว');
   expect(text).not.toMatch(/ติดอยู่|ยังไม่มีอัปเดตรอบเย็น/);
 });
@@ -197,7 +195,7 @@ it('matches the full fallback draft across midnight with late, tied and absent w
   expect(draft.text.indexOf(peer.name)).toBeLessThan(draft.text.indexOf(owner.name));
   expect(draft.text.indexOf(owner.name)).toBeLessThan(draft.text.indexOf('ลม'));
   expect(draft.text).toContain('ดูผลปิดงานด้านล่าง');
-  expect(draft.text).toContain('แผนวันนี้ · ล่าสุด');
+  expect(draft.text).toContain('• แผนวันนี้ — ล่าสุด');
   expect(draft.text).not.toMatch(/late|changed|tie/);
 });
 
@@ -267,14 +265,17 @@ it('groups excerpts by UID in turn order, including same names, skipped turns an
     header: 'สรุปสแตนด์อัปรอบเช้า · 2 ม.ค. 2027 · 08:45–09:05 น. (เวลาไทย)',
     text: [
       'ข้าว',
-      'จากเสียง 08:46 น. · ตรวจข้อมูล ครบแล้ว',
-      'จากเสียง 08:48 น. · พรุ่งนี้จะส่งรายงาน',
+      '🎙️ จากเสียง',
+      '• 08:46 น. · ตรวจข้อมูล ครบแล้ว',
+      '• 08:48 น. · พรุ่งนี้จะส่งรายงาน',
       '',
       'ข้าว',
-      'จากเสียง 08:45 น. · ยังติดปัญหาสิทธิ์',
+      '🎙️ จากเสียง',
+      '• 08:45 น. · ยังติดปัญหาสิทธิ์',
       '',
       'สาย ลม',
-      'จากเสียง 09:04 น. · ทดสอบในมือถือแล้ว',
+      '🎙️ จากเสียง',
+      '• 09:04 น. · ทดสอบในมือถือแล้ว',
     ].join('\n'),
     speakers: 3,
     clips: 4,
@@ -295,13 +296,41 @@ it('keeps saved details beside the excerpt, including work and blocker-only cont
     [work, { ...work, owner: assigned }],
     [clip(owner, at('08:53'), 'ได้ไฟล์เพิ่มแล้ว')],
   );
-  expect(draft.text).toContain('ข้าว\nจากเสียง 08:53 น. · ได้ไฟล์เพิ่มแล้ว\nอัปเดต 08:40 น.');
-  expect(draft.text).toContain('ติดอยู่ · ไฟล์ไม่ครบ\n• ตรวจรายการ');
-  expect(draft.text).toContain('ฟ้า\nอัปเดต 08:40 น.');
-  expect(draft.text).toContain('ลม\nปัญหาที่แจ้งไว้ · รออนุมัติ');
-  expect(draft.text).toContain('ฝน\n• ตรวจรายการ');
+  expect(draft.text).toContain('ข้าว\n🎙️ จากเสียง\n• 08:53 น. · ได้ไฟล์เพิ่มแล้ว\n📝 อัปเดต 08:40 น.');
+  expect(draft.text).toContain('• ติดอยู่ — ไฟล์ไม่ครบ\n📋 รายการงาน\n• ตรวจรายการ');
+  expect(draft.text).toContain('ฟ้า\n📝 อัปเดต 08:40 น.');
+  expect(draft.text).toContain('ลม\n⚠️ ปัญหาที่แจ้งไว้\n• รออนุมัติ');
+  expect(draft.text).toContain('ฝน\n📋 รายการงาน\n• ตรวจรายการ');
   expect(draft.text).not.toMatch(/hidden|ยังไม่มีอัปเดตวันนี้|รายชื่อในคิว/);
   expect(draft).toMatchObject({ speakers: 1, clips: 1 });
+});
+
+it('keeps the lines of a written answer apart and does not report the absence of a problem', () => {
+  const written = {
+    ...note,
+    yesterday: '- เตรียมข้อมูล\n\n• ตรวจ  ภาพ\n✅ ส่งแล้ว',
+    today: ' ลองนำเข้า\n',
+    blockers: 'ไม่มีครับ',
+  };
+  const blockers = [
+    { ...peer, text: '-' },
+    { uid: 'hidden-third', name: 'ลม', text: 'รอ\nอนุมัติ' },
+  ];
+  expect(standupDraft({ ...summary, blockers }, [written], [], []).text).toBe(
+    [
+      'ข้าว',
+      '📝 อัปเดต 08:40 น.',
+      '• แจ้งว่าทำแล้ว',
+      '  เตรียมข้อมูล',
+      '  ตรวจ ภาพ',
+      '  ✅ ส่งแล้ว',
+      '• แผนวันนี้ — ลองนำเข้า',
+      '',
+      'ลม',
+      '⚠️ ปัญหาที่แจ้งไว้',
+      '• รอ อนุมัติ',
+    ].join('\n'),
+  );
 });
 
 it('selects up to three distinct highlights per speaker and keeps questions, negation and chronological order', () => {
@@ -322,12 +351,14 @@ it('selects up to three distinct highlights per speaker and keeps questions, neg
   expect(draft.text).toBe(
     [
       'ข้าว',
-      'จากเสียง 08:48 น. · พรุ่งนี้จะส่งไฟล์ไหม?',
-      'จากเสียง 08:49 น. · ต้องรอเอกสาร',
-      'จากเสียง 08:51 น. · ยังไม่ตกลงวันส่ง',
+      '🎙️ จากเสียง',
+      '• 08:48 น. · พรุ่งนี้จะส่งไฟล์ไหม?',
+      '• 08:49 น. · ต้องรอเอกสาร',
+      '• 08:51 น. · ยังไม่ตกลงวันส่ง',
       '',
       'ฟ้า',
-      'จากเสียง 08:52 น. · ต้องรอเอกสาร',
+      '🎙️ จากเสียง',
+      '• 08:52 น. · ต้องรอเอกสาร',
     ].join('\n'),
   );
   expect(draft).toMatchObject({ speakers: 2, clips: 4 });
@@ -355,7 +386,7 @@ it('keeps one substantial excerpt when no keyword matches and leaves out filler-
       clip(owner, at('08:49'), 'เปิดระบบใหม่วันจันทร์ช่วงบ่าย'),
     ],
   );
-  expect(draft.text).toBe('ข้าว\nจากเสียง 08:49 น. · เปิดระบบใหม่วันจันทร์ช่วงบ่าย');
+  expect(draft.text).toBe('ข้าว\n🎙️ จากเสียง\n• 08:49 น. · เปิดระบบใหม่วันจันทร์ช่วงบ่าย');
   expect(draft).toMatchObject({ speakers: 1, clips: 1 });
 });
 
@@ -408,10 +439,12 @@ it('keeps capture order, exact end boundaries and duplicate filtering per speake
   expect(result).toMatchObject({ speakers: 2, clips: 3 });
   expect(result.text.split('\n')).toEqual([
     owner.name,
-    'จากเสียง 08:45 น. · ตรวจงานแล้ว',
+    '🎙️ จากเสียง',
+    '• 08:45 น. · ตรวจงานแล้ว',
     '',
     peer.name,
-    'จากเสียง 08:45 น. · ติดปัญหา',
-    'จากเสียง 08:45 น. · ตรวจงานแล้ว',
+    '🎙️ จากเสียง',
+    '• 08:45 น. · ติดปัญหา',
+    '• 08:45 น. · ตรวจงานแล้ว',
   ]);
 });

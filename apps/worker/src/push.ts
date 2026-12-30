@@ -36,6 +36,8 @@ export function pushCategory(key: string): number {
       return PUSH_MUTE.calls;
     case 'i':
       return PUSH_MUTE.invites;
+    case 'tk':
+      return PUSH_MUTE.tasks;
     default:
       return 0;
   }

@@ -23,7 +23,7 @@ async function setup() {
   return { owner, friend, house, join };
 }
 
-describe('areas (ADR 0050)', () => {
+describe('areas (ADR 0053)', () => {
   it('lets only the owner add one area, and keeps its furniture out of the house', async () => {
     const h = await setup();
     const owner = await h.join(h.owner);

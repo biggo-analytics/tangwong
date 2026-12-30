@@ -102,6 +102,7 @@ function privacyRows(): Plugin {
 /** PWA: pixel icons, a versioned service worker that precaches the built shell. */
 function pwa(): Plugin {
   let swPath: string;
+  let decorAtlas: string;
   const version = Date.now();
   return {
     name: 'tangwong-pwa',
@@ -109,6 +110,7 @@ function pwa(): Plugin {
     config: () => ({ define: { 'import.meta.env.TW_BUILD': String(version) } }),
     configResolved(c) {
       swPath = path.join(c.publicDir, 'sw.js');
+      decorAtlas = JSON.parse(fs.readFileSync(path.join(c.root, 'src/art/decor.json'), 'utf8')).atlas;
     },
     // Only a successful build has an index. Running on close would hide the original error on a failed build.
     writeBundle({ dir: outDir }) {
@@ -131,6 +133,30 @@ function pwa(): Plugin {
           .filter((name) => /^privacy-rows-[\w-]+\.txt$/.test(name))
           .map((name) => `/assets/${name}`),
       ];
+      // What opening a house fetches after the page, for startup.js to ask for early.
+      const built = fs.readdirSync(path.join(outDir, 'assets'));
+      const one = (name: RegExp) => {
+        const [file, ...more] = built.filter((f) => name.test(f));
+        if (!file || more.length) this.error(`Expected one file like ${name} in the build`);
+        return `/assets/${file}`;
+      };
+      const house = one(/^House-[\w-]+\.js$/);
+      const imports = Array.from(
+        fs.readFileSync(path.join(outDir, house), 'utf8').matchAll(/(?:from|import)\s*"\.\/([\w-]+\.js)"/g),
+        (m) => `/assets/${m[1]!}`,
+      ).filter((f) => !assets.includes(f));
+      const startup = path.join(outDir, 'startup.js');
+      const files = [
+        assets.find((f) => f.endsWith('.js')),
+        [
+          [one(/^decor-[\w-]+\.json$/), 'fetch'],
+          [one(/^House-[\w-]+\.css$/), 'style'],
+          ...[...new Set(imports)].map((f) => [f, 'script']),
+          [house, 'script'],
+        ],
+        decorAtlas,
+      ];
+      fs.writeFileSync(startup, fs.readFileSync(startup, 'utf8').replace("['__HOUSE_FILES__']", JSON.stringify(files)));
       // One release ID for the page, its uncached update check and the service worker.
       fs.writeFileSync(path.join(outDir, 'build.json'), JSON.stringify({ build: version }));
       const sw = fs

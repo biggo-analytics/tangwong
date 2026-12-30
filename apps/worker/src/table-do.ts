@@ -29,6 +29,7 @@ import {
 import * as v from 'valibot';
 import { UID_RE } from './auth';
 import { rustGame, type ServerGame } from './games-rust';
+import { setKv } from './kv';
 import { wipeStorage } from './wipe';
 import { decodeTable } from './wire';
 
@@ -124,7 +125,7 @@ export class TableDO extends DurableObject<Env> {
     this.space = space;
     this.table = table;
     this.bind(table);
-    this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', 'meta', JSON.stringify({ space, table }));
+    setKv(this.sql, 'meta', JSON.stringify({ space, table }));
   }
 
   private get bank() {
@@ -204,7 +205,7 @@ export class TableDO extends DurableObject<Env> {
     // changes the host's rules never shows "new rules next round"
     const r = g.apply(this.s, { t: 'rules', rules: parsed.output }, this.gameCtx());
     if (!r.ok) return { ok: false, code: r.code };
-    this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', 'table-rules', JSON.stringify(host.output));
+    setKv(this.sql, 'table-rules', JSON.stringify(host.output));
     this.commit(r.state);
     return { ok: true, pending: this.status().next !== null, report: this.summary() };
   }
@@ -383,7 +384,7 @@ export class TableDO extends DurableObject<Env> {
    */
   private restart(by: string) {
     const offset = Number(this.kv('round-offset') ?? 0) + this.status().round;
-    this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', 'round-offset', String(offset));
+    setKv(this.sql, 'round-offset', String(offset));
     const next = restartState(this.game!, this.s, this.gameCtx()) as State;
     if (this.resetReq()) this.setResetReq(null);
     // the fresh state is also "before" for `finished`, so cutting a round short never settles or records anything
@@ -399,8 +400,7 @@ export class TableDO extends DurableObject<Env> {
   }
 
   private setResetReq(req: ResetRequest | null, ended?: { reason: ResetEnd; name: string }) {
-    if (req) this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', 'reset-req', JSON.stringify(req));
-    else this.sql.exec('DELETE FROM kv WHERE k = ?', 'reset-req');
+    setKv(this.sql, 'reset-req', req && JSON.stringify(req));
     this.broadcast({ v: 1, t: 'resetreq', req, ...(ended ? { ended } : {}) });
     this.schedule();
   }
@@ -537,8 +537,7 @@ export class TableDO extends DurableObject<Env> {
     const now = Date.now();
     const next: Record<string, number> = {};
     for (const x of this.seats()) if (x && !x.bot && !online.has(x.id)) next[x.id] = before[x.id] ?? now;
-    if (JSON.stringify(next) !== JSON.stringify(before))
-      this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', 'away', JSON.stringify(next));
+    if (JSON.stringify(next) !== JSON.stringify(before)) setKv(this.sql, 'away', JSON.stringify(next));
     return next;
   }
 
@@ -633,7 +632,7 @@ export class TableDO extends DurableObject<Env> {
     const g = this.game!;
     const prev = this.s;
     this.s = next;
-    this.sql.exec('INSERT OR REPLACE INTO kv(k, v) VALUES (?, ?)', 'state', JSON.stringify(next));
+    setKv(this.sql, 'state', JSON.stringify(next));
     const done = g.finished?.(prev, next, this.table) ?? null;
     if (done) {
       // a restart starts the game's own count again; the stored number goes on, so no earlier replay is overwritten

@@ -3,8 +3,11 @@
  * so this turns one into the bold name and the line under it, using the house's member names and the board's name
  * when the screen knows them.
  */
-import type { TkNotice, TkNoticeKind } from '@tangwong/protocol';
+import { TK_MEET_UID, TK_RULE_UID, type TkNotice, type TkNoticeKind } from '@tangwong/protocol';
 import type { NoticeTarget } from './notices';
+
+/** What did something without a person: its name in the history, the comments and the bell. */
+export const TASK_HELPERS: Record<string, string> = { [TK_MEET_UID]: 'ผู้ช่วยประชุม', [TK_RULE_UID]: 'ระบบอัตโนมัติ' };
 
 /** The icon and the tile colour of each kind, in the bell's vocabulary. */
 export const TASK_LOOK: Record<TkNoticeKind, [icon: string, tone: string]> = {
@@ -30,14 +33,14 @@ const WHAT: Record<TkNoticeKind, string> = {
 };
 
 /**
- * Bold line first, then the line under it. A notice with a known person starts with their name; the board's name
- * (when known) ends the second line. A checklist item says so.
+ * Bold line first, then the line under it. A notice with a known person or helper starts with the name; the board's
+ * name (when known) ends the second line. A checklist item says so.
  */
 export function taskNoticeLines(n: TkNotice, who: string | undefined, board: string | undefined): [string, string] {
   const rest = n.kind === 'assign' && n.item !== undefined ? 'มอบหมายรายการเช็กลิสต์ให้คุณ' : WHAT[n.kind];
   // a due notice is the system's, not a person's: one bold line
   if (n.kind === 'due') return [rest, board ?? ''];
-  const name = who ?? 'มีคน';
+  const name = who ?? TASK_HELPERS[n.actor] ?? 'มีคน';
   return [name, board ? `${rest} · ${board}` : rest];
 }
 

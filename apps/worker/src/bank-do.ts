@@ -47,6 +47,8 @@ type LoanRow = {
   done: number;
 };
 const DAY_MS = 86_400_000;
+/** How long the key of a round (or of a purchase in the fight shop) is known, so that a repeat is not counted twice. */
+const RECORDED_KEEP_MS = 30 * DAY_MS;
 const OPEN = "state IN ('offer', 'active')";
 const no = (code: string): LoanResult => ({ ok: false, code });
 
@@ -87,6 +89,8 @@ const LOAN_COLUMNS: [string, string][] = [
  */
 export class BankDO extends DurableObject<Env> {
   private sql: SqlStorage;
+  /** Whose balance changed since the house was last told. */
+  private moved = new Set<string>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -172,7 +176,30 @@ export class BankDO extends DurableObject<Env> {
     if (seen) return JSON.parse(seen.result) as PostResult;
     const now = Date.now();
     for (const l of legs) this.ensure(l.account, now);
-    return this.apply(key, kind, memo, legs);
+    const result = this.apply(key, kind, memo, legs);
+    if (result.ok) this.tellHouse(legs);
+    return result;
+  }
+
+  /**
+   * Tell the house whose chips changed, so that their open pages ask for the balance instead of polling it. It leaves
+   * after the transaction, and nobody waits for it: a page that missed it still checks every few minutes.
+   */
+  private tellHouse(legs: Leg[]) {
+    const house = this.ctx.id.name;
+    if (!house) return;
+    const waiting = this.moved.size > 0;
+    for (const { account } of legs) if (kindOf(account) === 'user') this.moved.add(account);
+    if (waiting || !this.moved.size) return;
+    this.ctx.waitUntil(
+      Promise.resolve()
+        .then(() => {
+          const uids = [...this.moved];
+          this.moved.clear();
+          return this.env.SPACE.get(this.env.SPACE.idFromName(house)).chipsChanged(uids);
+        })
+        .catch(() => undefined),
+    );
   }
 
   async open(account: string): Promise<number> {
@@ -587,7 +614,12 @@ export class BankDO extends DurableObject<Env> {
           r.delta,
         );
       }
-      this.sql.exec('DELETE FROM recorded WHERE at < ?', now - 30 * 86_400_000);
+      // keys are added in the order of their time, so the old ones are the first rows, up to the first that is not old
+      // (at the latest the one added above): no need to read every round of a month to find them
+      this.sql.exec(
+        'DELETE FROM recorded WHERE rowid < (SELECT rowid FROM recorded WHERE at >= ? ORDER BY rowid LIMIT 1)',
+        now - RECORDED_KEEP_MS,
+      );
       this.sql.exec('DELETE FROM daily WHERE day < ?', new Date(now - 60 * 86_400_000).toISOString().slice(0, 10));
       return true;
     });

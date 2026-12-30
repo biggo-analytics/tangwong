@@ -11,6 +11,9 @@ export function Icon({ name }: { name: string }) {
   return <span class="ico" aria-hidden="true" dangerouslySetInnerHTML={{ __html: A.icon(name) }} />;
 }
 
+/** The `ref` of a box somebody has just asked for. Safari heeds `autofocus` only for what a page opens with. */
+export const focusNow = (el: HTMLElement | null) => el?.focus();
+
 /**
  * Call `onClose` on a press outside `keep` (a ref'd element, or a selector for several) while `active`.
  * Registered a tick later so the press that opened the popup does not close it.
@@ -147,35 +150,14 @@ function PanelSwitch({ panel }: { panel: Panel }) {
   );
 }
 
-export function Modal(props: {
-  open: boolean;
-  onClose: () => void;
-  /** The tile before the title. Left out, the header is the title over the picture. */
-  icon?: string;
-  /** A back arrow before the tile: the step before this one (a dialog that is one step of several). */
-  back?: () => void;
-  title: string;
-  sub?: string;
-  size?: 'sm' | 'md' | '';
-  /** On phones the dialog rises from the bottom edge like a sheet. */
-  sheet?: boolean;
-  children: ComponentChildren;
-  label?: string;
-  /** A section of a nav group: full screen under the group's bar when a PanelContext is around. */
-  panel?: boolean;
-  /** Extra controls in the panel's bar: after the switch, and before the close button. */
-  barStart?: ComponentChildren;
-  barEnd?: ComponentChildren;
-}) {
-  const group = useContext(PanelContext);
-  const panel = props.panel ? group : null;
-  const dialog = useRef<HTMLDivElement>(null);
-  const close = useRef(props.onClose);
-  close.current = props.onClose;
+/** What every dialog does: it takes the focus, keeps Tab inside, closes on Escape and gives the focus back. */
+export function useDialog(dialog: { current: HTMLElement | null }, open: boolean, onClose: () => void) {
+  const close = useRef(onClose);
+  close.current = onClose;
   // Only the topmost dialog handles keys. Restore the previous dialog's focus on return.
   useLayoutEffect(() => {
     const el = dialog.current;
-    if (!props.open || !el) return;
+    if (!open || !el) return;
     const back = document.activeElement as HTMLElement | null;
     openDialogs.push(el);
     (el.querySelector<HTMLElement>('[data-initial-focus]') ?? el).focus({ preventScroll: true });
@@ -206,7 +188,33 @@ export function Modal(props: {
       openDialogs.splice(openDialogs.indexOf(el), 1);
       if (top && back?.isConnected) back.focus?.({ preventScroll: true });
     };
-  }, [props.open]);
+  }, [open]);
+}
+
+export function Modal(props: {
+  open: boolean;
+  onClose: () => void;
+  /** The tile before the title. Left out, the header is the title over the picture. */
+  icon?: string;
+  /** A back arrow before the tile: the step before this one (a dialog that is one step of several). */
+  back?: () => void;
+  title: string;
+  sub?: string;
+  size?: 'sm' | 'md' | '';
+  /** On phones the dialog rises from the bottom edge like a sheet. */
+  sheet?: boolean;
+  children: ComponentChildren;
+  label?: string;
+  /** A section of a nav group: full screen under the group's bar when a PanelContext is around. */
+  panel?: boolean;
+  /** Extra controls in the panel's bar: after the switch, and before the close button. */
+  barStart?: ComponentChildren;
+  barEnd?: ComponentChildren;
+}) {
+  const group = useContext(PanelContext);
+  const panel = props.panel ? group : null;
+  const dialog = useRef<HTMLDivElement>(null);
+  useDialog(dialog, props.open, props.onClose);
   if (!props.open) return null;
   return (
     // Clicking the dimmed backdrop closes the dialog; Escape does the same for keyboard users (see effect above).

@@ -120,6 +120,22 @@ async function readHistory() {
   return published();
 }
 
+/**
+ * Wait until Production shows this release. Right after a deploy an edge can still serve both files of the one before,
+ * which agree with each other as well, so a single look says nothing.
+ */
+export async function released(notes, read = readHistory, pause = wait) {
+  const expected = JSON.stringify(notes);
+  for (const delay of [2000, 5000, 10_000, 20_000, 30_000]) {
+    const live = await read().catch(() => null);
+    if (JSON.stringify(live) === expected) return live;
+    await pause(delay);
+  }
+  const live = await read();
+  assert.ok(JSON.stringify(live) === expected, 'Production updates differ from the release');
+  return live;
+}
+
 // GitHub can rebuild the PR merge while a run is queued. Check the base in the
 // actual checkout and reject a checkout for any other PR revision.
 export function testedBase(parents, head) {
@@ -153,12 +169,8 @@ async function main(command) {
     return;
   }
   if (command === 'verify') {
-    const actual = await readHistory();
+    const actual = await released(JSON.parse(readFileSync(feed, 'utf8')));
     assert.ok(actual.length && actual.every((item) => dateOk(item.day)), 'Unpublished updates on Production');
-    assert.ok(
-      JSON.stringify(actual) === JSON.stringify(JSON.parse(readFileSync(feed, 'utf8'))),
-      'Production updates differ from the release',
-    );
     return;
   }
   assert.ok(command === 'publish' || command === 'preview', 'Expected check, preview, publish or verify');

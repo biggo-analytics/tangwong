@@ -3,7 +3,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 4px 2px 16px;
+  padding: 4px var(--inset) 16px;
   min-width: 0;
 }
 .lv h6 {
@@ -767,7 +767,6 @@ li.lvroomcard.wait {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 0 12px;
 }
 .lvp2 .nscard {
   border-radius: 14px;

@@ -1,4 +1,4 @@
-// A house's areas (ADR 0050): the house itself (area 0) and pages of land of its own that the owner adds, each one a map
+// A house's areas (ADR 0053): the house itself (area 0) and pages of land of its own that the owner adds, each one a map
 // with its own furniture. Walking through a door goes from one to the other. Both sides build an area's map from here.
 import { EMPTY_LAYOUT, type Layout } from './layout';
 

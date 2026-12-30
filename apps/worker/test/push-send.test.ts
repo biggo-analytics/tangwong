@@ -1,5 +1,5 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
-import { PUSH_MUTE, type PushInfo, type SpaceServerMsg } from '@tangwong/protocol';
+import { PUSH_MASK_MAX, PUSH_MUTE, type PushInfo, type PushPayload, type SpaceServerMsg } from '@tangwong/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fromB64url } from '../src/auth';
 import { PUSH_GAP_MS, pushCategory, sendPush, vapid } from '../src/push';
@@ -93,6 +93,28 @@ describe('Web Push: what gets pushed', () => {
     await sleep(100);
     expect(calls).toEqual([]);
     expect(await rows(house.id, 'SELECT * FROM push_batch')).toEqual([]);
+  });
+
+  it('sends whatever a handler queued once it is done, with no alarm and in one go', async () => {
+    const { b, house } = await houseOfTwo();
+    const calls = fakePushService();
+    const sub = await subscriberKeys();
+    await subscribe(house.id, b.cookie, sub);
+    await runInDurableObject(stub(house.id), (o: SpaceDO, state) => {
+      const host = o as unknown as {
+        queuePush(uids: string[], actor: string, payload: PushPayload, ttl: number): void;
+        flushPush(): void;
+      };
+      const flush = vi.spyOn(host, 'flushPush');
+      const payload: PushPayload = { v: 1, title: 'บ้าน', body: 'งานใหม่', tag: `${house.id}:tk:1`, url: '/' };
+      host.queuePush([b.uid], '', payload, 60);
+      host.queuePush([b.uid], '', { ...payload, tag: `${house.id}:tk:2` }, 60);
+      expect(flush).not.toHaveBeenCalled();
+      expect(state.storage.sql.exec('SELECT 1 FROM push_out').toArray()).toHaveLength(2);
+      return Promise.resolve().then(() => expect(flush).toHaveBeenCalledTimes(1));
+    });
+    await waitFor(() => forSub(calls, sub).length === 2);
+    expect(await rows(house.id, 'SELECT * FROM push_out')).toEqual([]);
   });
 
   it('batches: one push per sender per window, then one more that counts the rest; coming back clears it', async () => {
@@ -299,6 +321,8 @@ it('does not repeat a failed delivery or log the endpoint from a network excepti
 describe('Web Push: per-browser settings', () => {
   it('classifies current notification keys including batched replies', () => {
     expect(['c:u1', 'i:u1'].map(pushCategory)).toEqual([PUSH_MUTE.calls, PUSH_MUTE.invites]);
+    // a card, and what a meeting put on a board
+    expect(['tk:7', 'tk:plan:3'].map(pushCategory)).toEqual([PUSH_MUTE.tasks, PUSH_MUTE.tasks]);
     expect(['d:u1', 'm:1:u1', 't:9', 'ev:4', 'daily', 'loan:3', 'test'].map(pushCategory)).toEqual([
       PUSH_MUTE.direct,
       PUSH_MUTE.activity,
@@ -333,7 +357,7 @@ describe('Web Push: per-browser settings', () => {
   it('rejects invalid bits and removes old choices and queued messages after account changes', async () => {
     const { a, b, house } = await houseOfTwo();
     const sub = await subscriberKeys();
-    for (const muted of [-1, 1024, 2.5, '3'])
+    for (const muted of [-1, PUSH_MASK_MAX + 1, 2.5, '3'])
       expect((await subscribe(house.id, b.cookie, { ...sub.json, muted })).status).toBe(400);
     await subscribe(house.id, b.cookie, { ...sub.json, muted: PUSH_MUTE.direct });
     await rows(

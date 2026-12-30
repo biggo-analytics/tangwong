@@ -248,6 +248,8 @@ export interface StandupPreview {
     label: string;
     text: string;
     sources: { at: number; text: string; corrections?: string[] }[];
+    /** What others said just before, when the point takes its subject from there. */
+    asked?: { name: string; text: string }[];
   }[];
   /** General meeting windows only. Daily approval remains with the round starter. */
   canSend?: boolean;
@@ -707,7 +709,7 @@ export const SpaceClientSchema = v.variant('t', [
     dm: v.optional(DmUid),
   }),
   /** Decorate mode: people with the decor permission place, move and remove furniture. (x, y) = bottom-left of the picture in map pixels. */
-  /** The owner adds an area beside the house (ADR 0050). */
+  /** The owner adds an area beside the house (ADR 0053). */
   v.object({
     v: V,
     t: v.literal('area.add'),
@@ -1809,6 +1811,8 @@ export type SpaceServerMsg =
       quality?: true;
       /** This server takes `net` traffic reports (left out by older servers and deployments without the monitor). */
       net?: true;
+      /** This server says when my chips change (`chips`): no need to ask every half minute. Older servers leave it out. */
+      chips?: true;
       /** This server understands the binary pen frames (pen.ts); older servers leave it out. */
       bin?: true;
       /** When this person's do-not-disturb ends (left out when it is off). */
@@ -1868,7 +1872,7 @@ export type SpaceServerMsg =
       groups?: TalkGroup[];
       /** Cars that people sit in. */
       cars?: CarState[];
-      /** Areas beside the house (ADR 0050). Everyone arrives in the house. */
+      /** Areas beside the house (ADR 0053). Everyone arrives in the house. */
       areas?: Area[];
       areasGone?: GoneArea[];
       /** The owner's name for the house's own area, when changed. */
@@ -2151,6 +2155,8 @@ export type SpaceServerMsg =
   | { v: 1; t: 'mt.links'; links: MeetLink[]; zone?: string }
   /** A linked card moved, was renamed or went away: ask `mt.links` again. */
   | { v: 1; t: 'mt.links.stale' }
+  /** Something about this room's plans for the task board changed: ask `POST …/meet-plan` again (ADR 0051). */
+  | { v: 1; t: 'mt.plan'; zone?: string }
   | { v: 1; t: 'role'; uid: string; role: Role }
   /** The name, shared finish or festival changed. */
   | { v: 1; t: 'house'; house: HouseInfo }
@@ -2162,6 +2168,8 @@ export type SpaceServerMsg =
   | { v: 1; t: 'journal.pin'; uid: string; badge: HouseBadge | null }
   /** Something happened to a chip loan this person is part of (ADR 0020). Older clients ignore it. */
   | ({ v: 1; t: 'loan' } & LoanNotice)
+  /** My chips changed: ask for the balance. Older clients ignore it and ask every half minute. */
+  | { v: 1; t: 'chips' }
   /** A member left and erased their messages, notes, events and replies. */
   | { v: 1; t: 'purge'; uid: string }
   | { v: 1; t: 'kicked' }

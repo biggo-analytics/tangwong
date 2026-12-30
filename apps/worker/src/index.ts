@@ -23,6 +23,7 @@ import {
   VIDEO_ID,
 } from '@tangwong/protocol';
 import { FESTIVAL_IDS } from '@tangwong/protocol/festival';
+import { MeetPlanSchema } from '@tangwong/protocol/meet-plan';
 import { type Context, Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { HTTPException } from 'hono/http-exception';
@@ -86,6 +87,7 @@ import { forgetReports, operations } from './operations';
 import { vapid } from './push';
 import { subscriptionRoutes } from './subscription-routes';
 import { taskFileRoutes } from './task-file-routes';
+import { exportRoute } from './task-io';
 import { teamRoutes } from './team-routes';
 import { DOWN, lookupVideo, playlistVideos, searchEnabled, searchVideos } from './youtube';
 
@@ -635,6 +637,17 @@ app.post('/api/houses/:id/standup-review', async (c) => {
   return c.json(result);
 });
 
+/** Meeting rooms linked to a task board, and the plans made from what was said there (ADR 0051). */
+app.post('/api/houses/:id/meet-plan', async (c) => {
+  const { s, id } = await member(c);
+  const request = await body(c, MeetPlanSchema);
+  // looking is asked after every change of the room's plans, so it does not use up what a person may do
+  await limit(c, request.action === 'info' || request.action === 'get' ? 'meet-plan-read' : 'meet-plan');
+  const result = await space(c, id).meetPlan(s.uid, request);
+  if (typeof result === 'string') throw fail(/^not_/.test(result) ? 403 : 409, result);
+  return c.json(result);
+});
+
 app.get('/api/houses/:id/ws', async (c) => {
   const { s, id } = await socketMember(c, 'house-ws');
   // a signed-in account's saved profile is the truth: another device may have changed it since this cookie was made
@@ -821,6 +834,7 @@ app.get('/api/houses/:id/tables/:table/rounds', async (c) => {
 app.route('/api/houses/:id', bankRoutes);
 app.route('/api/houses/:id/files', fileRoutes);
 app.route('/api/houses/:id/task-files', taskFileRoutes);
+app.get('/api/houses/:id/tasks/boards/:board/export', exportRoute);
 
 // ---------- LINE group reminders ----------
 app.get('/api/houses/:id/line', async (c) => {

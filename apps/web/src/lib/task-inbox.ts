@@ -25,6 +25,7 @@ export class TaskInbox {
     return this.store;
   }
 
+  /** The house is connected, for the first time or again. The board screen may have opened before it. */
   reset() {
     if (this.store) this.store.reset();
     else if (this.boards.peek()) this.send({ t: 'tk.boards' });
@@ -54,6 +55,10 @@ export class TaskInbox {
     this.goto.value = { board, card };
   }
 
+  /** Ask for the boards I may see (the answer fills `boards`): the bell writes their names. */
+  loadBoards() {
+    this.send({ t: 'tk.boards' });
+  }
   /** Ask for my notices (the answer fills `notices`). */
   loadNotices() {
     this.send({ t: 'tk.notices' });

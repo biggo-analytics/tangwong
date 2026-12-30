@@ -94,6 +94,13 @@ jobs:
           docker run --rm --network none --memory 2g --cpus 1 tangwong-speech-ci node main.mjs --smoke
           docker run --rm --network none --memory 2g --cpus 1 tangwong-speech-ci node benchmark.mjs
           pnpm --filter @tangwong/worker exec wrangler deploy --config ../speech/wrangler.jsonc --dry-run --containers-rollout none
+      # The bridge on the GPU host, with stand-ins for its two backends: no model, network or credentials.
+      - name: Test the speech and meeting bridge for the GPU host
+        working-directory: apps/asr
+        run: |
+          python3 -m venv "$RUNNER_TEMP/asr"
+          "$RUNNER_TEMP/asr/bin/pip" install --quiet --disable-pip-version-check -r gateway-requirements.txt
+          "$RUNNER_TEMP/asr/bin/python" -B -m unittest -v
       # Types are generated with the secrets named in .dev.vars, so the check uses the example file's names.
       - name: Worker types match wrangler.jsonc (run `pnpm --filter @tangwong/worker types` after changing it)
         working-directory: apps/worker

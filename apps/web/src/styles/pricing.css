@@ -13,9 +13,6 @@
   flex-wrap: wrap;
   gap: 12px;
 }
-.pricing header .price-row {
-  padding-block: 14px;
-}
 .pricing .welcome-brand {
   color: inherit;
   text-decoration: none;

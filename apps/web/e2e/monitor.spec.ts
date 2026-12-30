@@ -92,6 +92,9 @@ test('monitor uses scoped totals, preserves incomplete pages, supports search an
   await page.goto('/admin');
   await expect(page.getByText('บ้านริมคลอง')).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('missing001');
+  // A reader without operator rights gets the counts only, with no way into the reports.
+  await expect(page.locator('#system')).toContainText('ผู้ดูแลระบบเท่านั้นที่อ่านเนื้อหาได้');
+  await expect(page.locator('#system a[href="#reports"]')).toHaveCount(0);
   await expect(page.locator('.mon-status')).toContainText('มีจุดที่ควรเฝ้าระวัง');
   await expect(page.locator('#houses').getByText('เต็ม', { exact: true })).toBeVisible();
   await expect(page.locator('#system')).toContainText('26 · เก่าสุด');

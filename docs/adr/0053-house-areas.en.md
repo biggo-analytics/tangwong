@@ -1,9 +1,9 @@
-# 0050: A house has areas
+# 0053: A house has areas
 
 - Status: Proposed
 - Date: 2026-12-29
 
-[ภาษาไทย](0050-house-areas.md)
+[ภาษาไทย](0053-house-areas.md)
 
 ## Context
 

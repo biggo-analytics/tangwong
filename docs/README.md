@@ -28,7 +28,7 @@
 
 - [เพิ่มโมดูลเว็บ](modules.md) พร้อมสไตล์และเทส
 - [ภาษา ธีม การติดตั้ง และการเข้าถึง](accessibility.md)
-- [การประหยัดแบตเตอรี่และปริมาณข้อมูล](performance.md)
+- [การประหยัดแบตเตอรี่ ปริมาณข้อมูล และผลวัดประสิทธิภาพ](performance.md)
 
 - **คู่มือร่วมพัฒนา (Contributing guide)**: [ไทย](../CONTRIBUTING.md) · [English](../CONTRIBUTING.en.md) การตั้งเครื่อง การเปิด pull request และสิ่งที่ผู้รีวิวตรวจ
 - **จากไอเดียถึง production (From idea to production)**: [ไทย](workflow.th.md) · [English](workflow.en.md) ขั้นตอนตั้งแต่เปิด issue จนถึง deploy
@@ -47,6 +47,9 @@
 - **การแปลง PCM ในคอนเทนเนอร์ถอดเสียงส่วนตัว** [ไทย](adr/0035-private-pcm.md) · [English](adr/0035-private-pcm.en.md)
 - **เซิร์ฟเวอร์ MCP แบบอ่านอย่างเดียวสำหรับผู้ช่วย AI** [ไทย](adr/0036-mcp-read-only.md) · [English](adr/0036-mcp-read-only.en.md)
 - **บอร์ดงาน (แบบ Trello) ในบ้าน** [ไทย](adr/0038-task-boards.md) · [English](adr/0038-task-boards.en.md)
+- **บอร์ดแบบ Agile: Sprint โปรเจกต์ และคำสั่งอัตโนมัติ** [ไทย](adr/0050-agile-boards.md) · [English](adr/0050-agile-boards.en.md)
+- **จากประชุมถึงการ์ดงาน (From a meeting to task cards)** [ไทย](adr/0051-meeting-to-boards.md) · [English](adr/0051-meeting-to-boards.en.md)
+- **การ์ดเงา การ์ดใบเดียวที่แสดงได้หลายที่ (Mirror cards)** [ไทย](adr/0052-mirror-cards.md) · [English](adr/0052-mirror-cards.en.md)
 - **โมดูลผังบ้านและเสียงบนเว็บ** [ไทย](adr/0039-browser-wasm.md) · [English](adr/0039-browser-wasm.en.md)
 - **ไฟล์แนบของบอร์ดงาน** [ไทย](adr/0041-task-attachments.md) · [English](adr/0041-task-attachments.en.md)
 - **Tech stack**: [ไทย](design/tech-stack.md) · [English](design/tech-stack.en.md) เครื่องมือและไลบรารีที่ใช้ พร้อมเหตุผล
@@ -78,7 +81,7 @@
 - **คู่มือ maintainer (Maintainer guide)**: [ไทย](MAINTAINING.md) · [English](MAINTAINING.en.md) การรีวิว การ merge การ deploy secret และการแก้ปัญหาเมื่อ production พัง
 - **การ deploy (Deploying)**: [ไทย](DEPLOY.md) · [English](DEPLOY.en.md) การตั้งบัญชี Cloudflare secret และฟีเจอร์ที่ไม่บังคับ
 - **บริการถอดเสียงไทยบน GPU และร่างสรุปด้วย Pathumma (Thai speech and meeting summaries)** [ไทย](../apps/asr/README.th.md) · [English](../apps/asr/README.md) · [ADR 0044](adr/0044-gpu-speech.md) · [English ADR](adr/0044-gpu-speech.en.md) · [ADR 0046 สรุปแยกตามผู้พูด](adr/0046-speaker-recaps.md) · [Speaker recaps](adr/0046-speaker-recaps.en.md)
-- **เปรียบเทียบการถอดเสียงและสรุปงานภาษาไทย (Thai speech and recap benchmarks)** [ไทย](../apps/asr/benchmarks/README.th.md) · [English](../apps/asr/benchmarks/README.md)
+- **เปรียบเทียบการถอดเสียง สรุปงาน และการแก้บอร์ดงานภาษาไทย (Thai speech, recap and task change benchmarks)** [ไทย](../apps/asr/benchmarks/README.th.md) · [English](../apps/asr/benchmarks/README.md)
 - **การบริหารโครงการ (Governance)**: [`GOVERNANCE.md`](../GOVERNANCE.md) (ไทยและอังกฤษในไฟล์เดียว) บทบาท การตัดสินใจ และการเป็น maintainer
 - **นโยบายความปลอดภัย (Security policy)**: [`SECURITY.md`](../SECURITY.md) (ไทยและอังกฤษในไฟล์เดียว) วิธีแจ้งช่องโหว่และเวอร์ชันที่ได้รับการแก้ไข
 - **สัญญาอนุญาตของ asset (Asset licences)**: [`ASSET_LICENSES.md`](ASSET_LICENSES.md) (ไทย สรุปภาษาอังกฤษอยู่ใน [`NOTICE.md`](../NOTICE.md)) สัญญาอนุญาตของภาพ ฟอนต์ และ asset อื่น
