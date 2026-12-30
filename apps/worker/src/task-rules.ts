@@ -36,8 +36,11 @@ type RuleRow = {
   next: number | null;
 };
 
-/** Rules run by one change, so a whole column moved at once cannot set off thousands. */
-const MAX_RUNS = 200;
+/**
+ * What rules may do after one change, in actions. A full board moved at once with four actions for every card fits (under
+ * a second); without an end a column moved past forty rules would stop the house. Cards beyond it are counted (`left`).
+ */
+export const MAX_ACTS = 8000;
 /** Actions that need no card: the only ones a board button or a clock may do. */
 const ON_BOARD: TkAct['do'][] = ['add', 'sort', 'clear'];
 
@@ -216,13 +219,17 @@ export function runRules(t: TaskBoards, o: Batch) {
   const rules = rulesOf(t, o.board).filter((r) => !r.off);
   if (!rules.length) return;
   const ran = new Set<string>();
+  let acts = 0;
   for (const e of o.events)
     for (const r of rules) {
       const key = `${r.id} ${e.card}`;
-      if (!matches(r.trig, e) || ran.has(key) || ran.size >= MAX_RUNS) continue;
+      if (!matches(r.trig, e) || ran.has(key)) continue;
       ran.add(key);
       const c = t.cardRow(e.card);
-      if (c && !c.tpl) apply(t, o, r, e.card, o.actor);
+      if (!c || c.tpl) continue;
+      acts += r.acts.length;
+      if (acts > MAX_ACTS) o.left.add(e.card);
+      else apply(t, o, r, e.card, o.actor);
     }
 }
 

@@ -37,22 +37,64 @@
   }
 }
 
+// In the seconds after an update some servers still have the release before it. Asked for a file they do not know, they
+// answer with the page. So a page can arrive without its code or its styles: try again for about half a minute, with a
+// longer wait (in seconds) before each try.
+const WAITS = [0, 1, 2, 4, 8, 15];
+const RETRY = 'tw-startup-retry';
+
+/** Whether a fresh copy of the page and every file it names are there. Also puts them in the browser's cache. */
+async function ready() {
+  const get = (url) => fetch(url, { cache: 'reload', redirect: 'error', signal: AbortSignal.timeout(8000) });
+  const html = await (await get('/')).text();
+  const files = Array.from(html.matchAll(/(?:src|href)="(\/assets\/index-[\w-]+\.(js|css))"/g));
+  const there = await Promise.all(
+    files.map(async ([, url, kind]) => {
+      const res = await get(url);
+      const type = kind === 'js' ? /^(text|application)\/javascript(;|$)/i : /^text\/css(;|$)/i;
+      return res.ok && type.test(res.headers.get('content-type') || '') && !!(await res.arrayBuffer());
+    }),
+  );
+  return there.length > 0 && there.every(Boolean);
+}
+
+/** The page is empty. A script that failed stays failed for this document, so load it anew once everything is there. */
+async function reopen(status) {
+  // The count stays in the tab over the reloads, so that a page that can never start comes to an end.
+  for (let n = Number(sessionStorage.getItem(RETRY)); navigator.onLine !== false && n < WAITS.length; ) {
+    if (n) status.textContent = 'ตั้งวงอาจกำลังอัปเดตอยู่ กำลังลองเปิดให้อีกครั้ง…';
+    await new Promise((done) => setTimeout(done, WAITS[n] * 1000));
+    sessionStorage.setItem(RETRY, String(++n));
+    const there = await ready().catch(() => false);
+    if (!document.querySelector('#root:empty')) return true;
+    if (!there) continue;
+    location.reload();
+    return true;
+  }
+  return false;
+}
+
+/** The app runs without its styles. (A stylesheet that failed can look like an empty one: ask for a style of the app.) */
+function restyle(n) {
+  if (n >= WAITS.length || getComputedStyle(document.documentElement).getPropertyValue('--f-body')) return;
+  for (const link of document.querySelectorAll('link[rel="stylesheet"][href^="/assets/index-"]')) {
+    link.onload = link.onerror = () => setTimeout(restyle, WAITS[n] * 1000, n + 1);
+    link.setAttribute('href', `${link.getAttribute('href').split('?')[0]}?retry=${Date.now()}`);
+  }
+}
+
 addEventListener('load', async () => {
-  const entry = document.querySelector('script[type="module"][src^="/assets/index-"]');
-  if (!entry) return;
-  const key = 'tw-startup-retry';
-  if (!document.querySelector('#root:empty')) {
-    // A failed stylesheet can leave an empty or unreadable CSSStyleSheet. Check the app's base style instead.
-    if (!getComputedStyle(document.documentElement).getPropertyValue('--f-body')) {
-      for (const link of document.querySelectorAll('link[rel="stylesheet"][href^="/assets/index-"]')) {
-        link.href += `?retry=${Date.now()}`;
-      }
-    }
+  if (!document.querySelector('script[type="module"][src^="/assets/index-"]')) return;
+  const done = () => {
     try {
-      sessionStorage.removeItem(key);
+      sessionStorage.removeItem(RETRY);
     } catch {
       // Storage may be disabled.
     }
+  };
+  if (!document.querySelector('#root:empty')) {
+    restyle(0);
+    done();
     return;
   }
 
@@ -63,21 +105,8 @@ addEventListener('load', async () => {
     event.preventDefault();
     location.reload();
   });
-  try {
-    if (!sessionStorage.getItem(key) && navigator.onLine !== false) {
-      // A failed module URL stays failed for this document. Refresh its HTTP cache and start a new
-      // document once, keeping the canonical URL that lazy screens also import.
-      const res = await fetch(entry.src, { cache: 'reload', redirect: 'error', signal: AbortSignal.timeout(8000) });
-      if (res.ok && /^(text|application)\/javascript(;|$)/i.test(res.headers.get('content-type') || '')) {
-        await res.arrayBuffer();
-        if (!document.querySelector('#root:empty')) return;
-        sessionStorage.setItem(key, '1');
-        location.reload();
-        return;
-      }
-    }
-  } catch {
-    // No storage, offline or still receiving a mismatched release. Keep the manual retry available.
-  }
+  // (without storage nothing would count the reloads: then only by hand)
+  if (await reopen(status).catch(() => false)) return;
+  done();
   status.textContent = 'เปิดตั้งวงไม่ได้ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง';
 });

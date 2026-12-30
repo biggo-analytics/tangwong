@@ -106,6 +106,11 @@ test('a card is added on a day of the calendar, dragged to another day and given
   // letting go is not a press: no card has opened; and the other person sees the new day
   await expect(a.locator('.tkv-ghost')).toHaveCount(0);
   await expect(bar(b)).toHaveAttribute('aria-label', new RegExp(`, ${fmt(to)}, `));
+  // the message about it has the way back
+  const toast = a.locator('.tk-toast');
+  await expect(toast).toContainText(`วันที่ของ “ส่งใบเสนอราคา” เป็น ${fmt(to)} แล้ว`);
+  await toast.getByRole('button', { name: 'เลิกทำ' }).click();
+  for (const p of [a, b]) await expect(bar(p)).toHaveAttribute('aria-label', new RegExp(`, ${fmt(day(0))}, `));
 
   // a card without a date waits in the tray; its menu gives it one without dragging
   const tray = a.locator('[data-tray]');

@@ -52,6 +52,7 @@ import {
   type Batch,
   clearList,
   entered,
+  joinSprint,
   moveCard,
   newBatch,
   roomFor,
@@ -634,9 +635,8 @@ export class TaskBoards {
     return { v: 1, t: 'tk.boards', boards: lists.get(uid) ?? [], ...(mine.length ? { projects: mine } : {}) };
   }
 
-  /** The same to every screen of one person: what changed is theirs alone (a star, a watch). */
-  tellMine(uid: string) {
-    const msg = this.boardsMsg(uid);
+  /** To every screen of one person: their list again when what changed is theirs alone (a star, a watch), or `msg`. */
+  tellMine(uid: string, msg = this.boardsMsg(uid)) {
     for (const p of this.h.peers()) if (p.uid === uid) this.h.send(p.ws, msg);
   }
 
@@ -989,6 +989,8 @@ export class TaskBoards {
       throw e;
     }
     this.publish(o);
+    // whoever set the rules off has to know that they did not get to every card
+    if (o.left.size) this.tellMine(actor, { v: 1, t: 'tk.rule.left', board, cards: o.left.size });
     return o;
   }
 
@@ -1924,7 +1926,10 @@ export class TaskBoards {
     }
     this.finishIn(listMap.values());
     copyRules(this, from.id, id, uid, listMap, labelMap);
-    if (from.agile) ensureSprint(this, id);
+    if (from.agile) {
+      ensureSprint(this, id);
+      joinSprint(this, id, listMap.values());
+    }
     this.log(id, null, uid, 'board.copy', { from: from.id });
     return id;
   }
@@ -2201,6 +2206,7 @@ export class TaskBoards {
             this.copyCardInto(c, { board: b.id, list: id, pos: c.pos, uid, title: c.title, keepTpl: true }),
           );
           this.finishIn([id]);
+          joinSprint(this, b.id, [id]);
           this.log(b.id, null, uid, 'list.add', { list: id, from: row.id });
           return { id, ids };
         });
@@ -2346,6 +2352,7 @@ export class TaskBoards {
         this.changeBoard(c, to, true);
         o.cards.add(c.id);
       }
+      joinSprint(this, to.id, [row.id]);
       this.log(to.id, null, uid, 'list.add', { list: row.id, board: from.id });
       this.log(from.id, null, uid, 'list.out', { name: row.name, to: to.id });
     });

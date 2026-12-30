@@ -111,6 +111,19 @@ test('a card changes from the quick menu and the keyboard, and what was archived
   await expect(card('ซื้อของ').locator('.tk-av')).toHaveCount(1);
   await a.keyboard.press('Period');
   await expect(titles(doing)).toHaveText(['ซื้อของ']);
+  // Z takes that back, to the place it had, and Shift + Z does it again
+  await a.keyboard.press('KeyZ');
+  await expect(titles(todo)).toHaveText(['ซื้อของ', 'ล้างจาน', 'รดน้ำ']);
+  await expect(a.locator('.tk-toast')).toContainText('เลิกทำแล้ว: ย้ายการ์ด “ซื้อของ”');
+  await a.keyboard.press('Shift+KeyZ');
+  await expect(titles(doing)).toHaveText(['ซื้อของ']);
+  // a tick sends the card to the last column: without the tick it comes back from there
+  await card('ล้างจาน').hover();
+  await a.keyboard.press('KeyX');
+  await expect(column(a, 'เสร็จแล้ว').locator('.tk-kc.isdone')).toHaveText(/ล้างจาน/);
+  await a.keyboard.press('KeyZ');
+  await expect(titles(todo)).toHaveText(['ล้างจาน', 'รดน้ำ']);
+  await expect(a.locator('.tk-kc.isdone')).toHaveCount(0);
   await card('รดน้ำ').hover();
   await a.keyboard.press('KeyT');
   await a.locator('.tk-quickbox').getByRole('textbox').fill('รดน้ำต้นไม้');

@@ -1,8 +1,9 @@
 import { signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { UndoStep } from '../../lib/task-undo';
 import { Icon, Modal } from '../common';
-import { type Board, chipStyle, type Filter, isHelper, NO_FILTER, nameOf, whoColor } from './data';
+import { type Board, chipStyle, type Filter, isHelper, NO_FILTER, nameOf, tk, whoColor } from './data';
 import type { QuickStep } from './Quick';
 
 /** The window over the boards. */
@@ -51,6 +52,15 @@ export interface Toast {
 export const say = (text: string, act?: Toast['act']) => {
   ui.toast.value = text ? { text, ...(act ? { act } : {}) } : null;
 };
+/** The button of a message that takes back what the message says. */
+export const wayBack = (step: UndoStep | undefined, first?: () => void): Toast['act'] =>
+  step && {
+    label: 'เลิกทำ',
+    run: () => {
+      first?.();
+      tk().undos.undo(step);
+    },
+  };
 
 /** A person's round avatar, from the uid (the name comes from the house roster). */
 export function Av({ name, size }: { name: string; size?: 'sm' }) {

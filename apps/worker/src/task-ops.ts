@@ -40,6 +40,8 @@ export interface Batch {
   /** The numbers on the list of boards changed; a due date did. */
   lists: boolean;
   wake: boolean;
+  /** Cards that a rule was not run on any more, because one change may set off only so much. */
+  left: Set<number>;
 }
 
 export const newBatch = (board: number, actor: string): Batch => ({
@@ -53,6 +55,7 @@ export const newBatch = (board: number, actor: string): Batch => ({
   sprints: new Set(),
   lists: false,
   wake: false,
+  left: new Set(),
 });
 
 /** What another change to the same board did, to be told together with this one. */
@@ -145,6 +148,22 @@ export function entered(t: TaskBoards, o: Batch, c: CardRow, from: TkStage, list
   if (list.stage === 'backlog') sprint = null;
   else if (!old || (old.state === 'done' && list.stage !== 'done')) sprint = t.currentSprint(list.board);
   if (sprint !== c.sprint) t.sql.exec('UPDATE tk_cards SET sprint = ? WHERE id = ?', sprint, c.id);
+}
+
+/**
+ * Whole columns that came to a board with their cards: open cards in a working column join the sprint, as if each had
+ * been put there. Finished ones do not: they are no work of this sprint.
+ */
+export function joinSprint(t: TaskBoards, board: number, lists: Iterable<number>) {
+  const sprint = t.board(board)?.agile ? t.currentSprint(board) : null;
+  if (sprint === null) return;
+  for (const id of lists)
+    if (['todo', 'doing', 'review'].includes(t.list(id)?.stage ?? ''))
+      t.sql.exec(
+        'UPDATE tk_cards SET sprint = ? WHERE list = ? AND sprint IS NULL AND done = 0 AND tpl = 0 AND arch IS NULL',
+        sprint,
+        id,
+      );
 }
 
 export function moveCard(t: TaskBoards, o: Batch, id: number, list: ListRow, after?: number | null) {

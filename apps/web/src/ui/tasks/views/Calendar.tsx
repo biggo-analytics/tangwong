@@ -31,10 +31,10 @@ import {
   look,
   mayEdit,
   openCard,
+  putDates,
   Row,
   Seg,
   Sign,
-  setDates,
   setLook,
   TintSeg,
   tint,
@@ -412,10 +412,10 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
             },
             drop: (x, y) => {
               const to = target(x, y);
-              if (to === 'tray') setDates(k, { start: '', due: '' });
+              if (to === 'tray') putDates(k, { start: '', due: '' });
               else if (to) {
                 setLead(k.id);
-                setDates(k, datesAt(to));
+                putDates(k, datesAt(to));
               }
             },
             stop: () => {

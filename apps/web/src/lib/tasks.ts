@@ -28,6 +28,7 @@ import type {
 } from '@tangwong/protocol';
 import { TK_MAX_ITEMS } from '@tangwong/protocol';
 import type { TaskInbox } from './task-inbox';
+import { UndoStack, type UndoStep, undoing } from './task-undo';
 
 /** Characters of checklist text in one message: well under what the server takes (MAX_SPACE_MESSAGE_BYTES), escapes included. */
 const ITEMS_PER_MESSAGE = 7000;
@@ -126,6 +127,10 @@ export class TaskStore {
   readonly goto = signal<{ board: number; card: number } | null>(null);
   /** The newest `tk_*` error code, for a toast. */
   readonly error = signal<string | null>(null);
+  /** The rules of the board did not get to this many cards of my last change, for a toast. */
+  readonly unruled = signal(0);
+  /** What I did to the cards of the open board, and the way back. */
+  readonly undos = new UndoStack();
 
   /** Boards I asked for, by the `ref` the server echoes in `tk.board.created`. */
   private wantNew = new Set<string>();
@@ -218,6 +223,9 @@ export class TaskStore {
         break;
       case 'tk.rule.gone':
         this.patch(msg.board, (s) => ({ ...s, rules: s.rules.filter((x) => x.id !== msg.id) }));
+        break;
+      case 'tk.rule.left':
+        this.unruled.value = msg.cards;
         break;
       case 'tk.list.watching':
         this.patch(msg.board, (s) => ({ ...s, listWatch: msg.ids }));
@@ -385,6 +393,13 @@ export class TaskStore {
   }
 
   // ---- reads ----
+  private card(id: number): TkCard | undefined {
+    for (const s of Object.values(this.open.value)) {
+      const c = s.cards.find((x) => x.id === id);
+      if (c) return c;
+    }
+    return undefined;
+  }
   lists(board: number) {
     const s = this.open.value[board];
     return s ? byPos(s.lists.filter((l) => !l.arch)) : [];
@@ -404,6 +419,8 @@ export class TaskStore {
   }
   closeBoard(board: number) {
     this.shown.boards.delete(board);
+    // nobody sees any more what would be taken back
+    this.undos.clear();
     const { [board]: _, ...rest } = this.open.value;
     this.open.value = rest;
     this.send({ t: 'tk.close', board });
@@ -519,11 +536,56 @@ export class TaskStore {
       ...extra,
     });
   }
-  editCard(id: number, fields: Record<string, unknown>) {
+  /**
+   * Change fields of a card. Returns the way back, when there is one. `had` is what a change that is taken back now had
+   * put there, for what a card does not say of itself.
+   */
+  editCard(id: number, fields: Record<string, unknown>, had?: Record<string, unknown>): UndoStep | undefined {
+    const c = this.card(id);
+    const open = this.detail.value;
+    const desc = open?.card === id ? open.desc : (had?.desc as string | undefined);
+    const x = c && undoing({ ...c, desc }, fields);
+    const above = c && this.above(c);
     this.send({ t: 'tk.card.edit', id, ...fields });
+    if (!x) return;
+    const back = () => {
+      const at = this.card(id)?.list;
+      this.editCard(id, this.still(c.board, x.was), fields);
+      // the tick had sent it to the column for finished work: open again, it goes back to where it lay
+      const over = this.open.value[c.board]?.lists.find((l) => l.id === at)?.stage === 'done';
+      if (x.was.done === false && at !== c.list && over)
+        this.send({ t: 'tk.card.move', id, list: c.list, after: above });
+    };
+    return this.undos.add({ kind: x.kind, title: c.title, back });
   }
-  moveCard(id: number, list: number, after: number | null) {
-    this.send({ t: 'tk.card.move', id, list, after });
+  /** Without the people, the labels and the sprint that left the board since: the server would refuse all of it. */
+  private still(board: number, was: Record<string, unknown>) {
+    const s = this.open.value[board];
+    if (!s) return was;
+    const next = { ...was };
+    if (Array.isArray(was.who)) next.who = was.who.filter((u) => s.members.some((m) => m.uid === u));
+    if (Array.isArray(was.lbs)) next.lbs = was.lbs.filter((l) => s.labels.some((x) => x.id === l));
+    if (was.sprint && !s.sprints.some((x) => x.id === was.sprint)) next.sprint = null;
+    return next;
+  }
+  /** The card above this one in its column, or null for the first. */
+  private above(c: TkCard): number | null {
+    const col = this.cards(c.board, c.list);
+    return col[col.findIndex((x) => x.id === c.id) - 1]?.id ?? null;
+  }
+  /** Put a card into a list, after another card of it (null = first, left out = last). */
+  moveCard(id: number, list: number, after?: number | null): UndoStep | undefined {
+    const c = this.card(id);
+    const above = c ? this.above(c) : null;
+    this.send({ t: 'tk.card.move', id, list, ...(after === undefined ? {} : { after }) });
+    // (let go where it was picked up)
+    if (!c || (list === c.list && after === above)) return;
+    return this.undos.add({ kind: 'move', title: c.title, back: () => this.moveCard(id, c.list, above) });
+  }
+  /** Off the board and into the archive, or back again. */
+  archiveCard(id: number, title: string, on = true): UndoStep {
+    this.send({ t: on ? 'tk.card.archive' : 'tk.card.restore', id });
+    return this.undos.add({ kind: 'archive', title, back: () => this.archiveCard(id, title, !on) });
   }
   setValue(card: number, field: number, value: string | number | boolean | null) {
     this.send({ t: 'tk.val.set', card, field, value });

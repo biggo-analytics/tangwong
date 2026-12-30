@@ -146,6 +146,60 @@ it('counts what was put away in a sprint only when it was finished', async () =>
   ]);
 });
 
+it('puts the open cards of a copied column, a copied board and a column from elsewhere into the sprint', async () => {
+  const { cs, house } = await crew(1);
+  const [a] = cs;
+  const { id, lists, snap } = await kit(a, 'ต้นทาง', { kit: 'agile' });
+  const [backlog, todo] = lists as [number, number];
+  const now = snap.sprints![0]!.id;
+  // (a finished card would go to the last column by itself)
+  a.send({ t: 'tk.rule.edit', id: snap.rules![0]!.id, off: true });
+  await a.next('tk.rule', (m) => m.rule.off === true);
+  await card(a, backlog, 'ไอเดีย');
+  await card(a, todo, 'ทำต่อ');
+  const ticked = await card(a, todo, 'ติ๊กแล้ว');
+  a.send({ t: 'tk.card.edit', id: ticked.id, done: true });
+  await a.next('tk.card', (m) => m.card.id === ticked.id && m.card.done);
+  const inList = (list: number) =>
+    sql<{ title: string; sprint: number | null }>(
+      house,
+      'SELECT title, sprint FROM tk_cards WHERE list = ? ORDER BY pos',
+      list,
+    );
+
+  a.send({ t: 'tk.list.copy', id: todo, name: 'สำเนา' });
+  const copied = (await a.next('tk.list', (m) => m.list.name === 'สำเนา')).list.id;
+  await settle(a);
+  // (the copy of a finished card is an open one)
+  expect(await inList(copied)).toEqual([
+    { title: 'ทำต่อ', sprint: now },
+    { title: 'ติ๊กแล้ว', sprint: now },
+  ]);
+  a.send({ t: 'tk.list.copy', id: backlog, name: 'สำเนาคลัง' });
+  const later = (await a.next('tk.list', (m) => m.list.name === 'สำเนาคลัง')).list.id;
+  await settle(a);
+  expect(await inList(later)).toContainEqual({ title: 'ไอเดีย', sprint: null });
+
+  // the copy of a board has a sprint of its own
+  a.send({ t: 'tk.board.copy', from: id, name: 'บอร์ดใหม่', cards: true, ref: 'copy' });
+  const { board } = await a.next('tk.board.created', (m) => m.ref === 'copy');
+  a.send({ t: 'tk.open', board });
+  const other = await a.next('tk.board', (m) => m.board.id === board);
+  const theirs = other.sprints![0]!.id;
+  expect(theirs).not.toBe(now);
+  const sprintOf = (title: string) => other.cards.filter((c) => c.title === title).map((c) => c.sprint);
+  expect(sprintOf('ไอเดีย')).toEqual([undefined, undefined]);
+  expect(sprintOf('ทำต่อ')).toEqual([theirs, theirs]);
+
+  // a whole column sent over there: the card that is finished already is no work of that sprint
+  a.send({ t: 'tk.list.send', id: todo, board });
+  await settle(a);
+  expect(await inList(todo)).toEqual([
+    { title: 'ทำต่อ', sprint: theirs },
+    { title: 'ติ๊กแล้ว', sprint: null },
+  ]);
+});
+
 it('turns sprints on for an ordinary board, and keeps finished ones from members who are not admins', async () => {
   const { cs, people, house } = await crew(2);
   const [a, b] = cs;

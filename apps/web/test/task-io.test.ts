@@ -9,6 +9,7 @@ import {
   matchPeople,
   type Plan,
   readBoard,
+  rulesFor,
   textOf,
   toImport,
 } from '../src/ui/tasks/tools/read';
@@ -259,6 +260,51 @@ describe('a Trello export', () => {
     // an id that is not one of Trello's says nothing about the day
     expect(bare!.at).toBeUndefined();
   });
+
+  it('makes a link of a card that is only an address', () => {
+    const cards = [
+      { id: 'a', name: ' https://example.com/spec ', idList: 'l1', pos: 1, attachments: [] },
+      { id: 'b', name: 'ดู https://example.com/spec', idList: 'l1', pos: 2 },
+    ];
+    const [link, plain] = read({ ...TRELLO, cards }).cards;
+    expect(link).toMatchObject({ title: 'https://example.com/spec', links: [{ url: 'https://example.com/spec' }] });
+    expect(plain!.links).toEqual([]);
+  });
+
+  it('keeps the columns in use when there are more than fit, and says where the other cards went', () => {
+    // an old board: sixty columns of every other release in the archive, and the ones in use at the end
+    const old = Array.from({ length: 60 }, (_, i) => ({ id: `o${i}`, name: `รอบ ${i}`, pos: i, closed: true }));
+    const now = ['รอทำ', 'กำลังทำ', 'เสร็จแล้ว'].map((name, i) => ({ id: `n${i}`, name, pos: 100 + i, closed: false }));
+    const cards = [
+      { id: 'c1', name: 'ใบใหม่', idList: 'n0', pos: 1 },
+      { id: 'c2', name: 'ใบเก่า', idList: 'o59', pos: 2 },
+      ...Array.from({ length: 59 }, (_, i) => ({ id: `d${i}`, name: `งาน ${i}`, idList: `o${i}`, pos: 3 + i })),
+    ];
+    const p = read({ ...TRELLO, lists: [...old, ...now], cards });
+    expect(p.lists).toHaveLength(50);
+    // the open ones all come, and the rest of the room goes to the archive in its order
+    expect(p.lists.filter((l) => !l.arch).map((l) => l.name)).toEqual(['รอทำ', 'กำลังทำ', 'เสร็จแล้ว']);
+    expect(p.lists[0]!.name).toBe('รอบ 0');
+    const column = (title: string) => p.lists[p.cards.find((c) => c.title === title)!.list - 1]!.name;
+    expect([column('ใบใหม่'), column('งาน 0'), column('งาน 46')]).toEqual(['รอทำ', 'รอบ 0', 'รอบ 46']);
+    // the cards of the others are not lost: with the archive they lie in the last open column, still put away
+    expect(column('งาน 47')).toBe('เสร็จแล้ว');
+    expect(p.over).toMatchObject({ into: 'เสร็จแล้ว' });
+    expect(p.over!.cards).toHaveLength(13);
+    expect(p.over!.cards.every((c) => c.arch)).toBe(true);
+    expect(toImport(p, choice()).cards.map((c) => c.title)).toEqual(['ใบใหม่']);
+    expect(toImport(p, choice({ archived: true })).cards).toHaveLength(61);
+
+    // too many open ones: what does not fit goes into the last one, in sight
+    const many = Array.from({ length: 52 }, (_, i) => ({ id: `m${i}`, name: `คอลัมน์ ${i}`, pos: i }));
+    const q = read({ ...TRELLO, lists: many, cards: [{ id: 'z', name: 'ท้ายสุด', idList: 'm51', pos: 1 }] });
+    expect(q.lists).toHaveLength(50);
+    expect(q.cards[0]).toMatchObject({ title: 'ท้ายสุด', list: 50 });
+    expect(q.cards[0]!.arch).toBeUndefined();
+    expect(q.over).toEqual({ into: 'คอลัมน์ 49', cards: [{ list: 52, arch: false }] });
+    // an old column with nothing in it is no loss
+    expect(read({ ...TRELLO, lists: [...now, ...old], cards: cards.slice(0, 1) }).over).toBeUndefined();
+  });
 });
 
 it('reads our own file back, and drops only what it cannot know', () => {
@@ -318,8 +364,15 @@ it('reads our own file back, and drops only what it cannot know', () => {
       ],
     },
   ]);
+  // the third is about a column that stays behind, the first does one thing less without it
+  expect(rulesFor(p, choice({ who: { บอย: 'u2' } }))).toMatchObject({ lost: 1, less: 1 });
   const alone = toImport(p, choice()) as { rules?: { acts: unknown[] }[] };
   expect(alone.rules![1]!.acts).toEqual([{ do: 'who', uid: 'me', on: true }]);
+  expect(rulesFor(p, choice())).toMatchObject({ lost: 1, less: 2 });
+  // with the archive everything has its place
+  const whole = rulesFor(p, choice({ who: { บอย: 'u2' }, archived: true }));
+  expect([whole.rules.length, whole.lost, whole.less]).toEqual([3, 0, 0]);
+  expect(whole.rules[2]).toMatchObject({ name: 'ค', trig: { on: 'add', list: 3 } });
 });
 
 describe('a table', () => {
@@ -538,6 +591,8 @@ describe('a rule in words', () => {
     expect(broken(b, r)).toBe(false);
     expect(broken(b, { ...r, acts: [{ do: 'move', list: 99 }] })).toBe(true);
     expect(broken(b, { ...r, trig: { on: 'label', label: 99 } })).toBe(true);
+    // a column may only be in the archive
+    expect(ruleText(b, { ...r, acts: [{ do: 'move', list: 99 }] })).toBe('เมื่อติ๊กเสร็จ → ย้ายไปท้ายของ (ไม่อยู่บนบอร์ดแล้ว)');
   });
 
   it('is suggested from the columns and labels that are there, once', () => {

@@ -3,7 +3,7 @@ import { Icon } from '../common';
 import { type Board, type Card, placeCard, sprintNow, tk } from './data';
 import { cardLink } from './link';
 import { DateMenu, LabelMenu, PointsMenu, WhoMenu } from './menus';
-import { MenuItem, say, ui } from './parts';
+import { MenuItem, say, ui, wayBack } from './parts';
 
 /*
  * The quick menu of a card on the board (its pencil, a right click, or a key): change it without opening it. It floats
@@ -30,11 +30,8 @@ export function copyLink(b: Board, k: Card) {
 }
 /** Off the board and into the archive, with a way back in the message. */
 export function archive(k: Card) {
-  tk().send({ t: 'tk.card.archive', id: n(k.id) });
-  say(`เก็บ “${k.title}” เข้าคลังแล้ว`, {
-    label: 'เลิกทำ',
-    run: () => tk().send({ t: 'tk.card.restore', id: n(k.id) }),
-  });
+  const step = tk().archiveCard(n(k.id), k.title);
+  say(`เก็บ “${k.title}” เข้าคลังแล้ว`, wayBack(step));
 }
 /** To the end of another column. */
 export function toColumn(b: Board, k: Card, col: string) {

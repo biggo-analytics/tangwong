@@ -1,5 +1,41 @@
 [
   {
+    "id": "board-undo",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "กด Z เพื่อเลิกทำบนบอร์ดงาน",
+      "ย้ายผิดคอลัมน์ ติ๊กผิดใบ หรือลากวันพลาด กด Z แล้วการ์ดกลับเป็นเหมือนเดิม กด Shift + Z เพื่อทำอีกครั้ง ในปฏิทินและไทม์ไลน์มีปุ่ม “เลิกทำ” ขึ้นมาให้กดด้วย"
+    ],
+    "en": [
+      "Press Z to undo on the task boards",
+      "Moved a card to the wrong column, ticked the wrong one or dropped it on the wrong day? Press Z and it is as it was. Shift + Z does it again. The calendar and the timeline also show an Undo button."
+    ]
+  },
+  {
+    "id": "big-boards-whole",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "บอร์ดใหญ่ย้ายมาจาก Trello ได้ครบ",
+      "บอร์ดที่มีเกิน 50 คอลัมน์จะเก็บคอลัมน์ที่ใช้อยู่ก่อน และบอกก่อนสร้างว่าการ์ดที่เหลือไปอยู่ไหน คำสั่งอัตโนมัติทำงานครบแม้ย้ายการ์ดทีละหลายร้อยใบ และคอลัมน์ที่คัดลอกหรือย้ายข้ามบอร์ดจะเข้า Sprint ให้เลย"
+    ],
+    "en": [
+      "Big boards come over from Trello whole",
+      "A board with more than 50 columns keeps the ones in use first and says where the other cards go before it is made. Automation reaches every card even when hundreds move at once, and a copied or moved column joins the sprint."
+    ]
+  },
+  {
+    "id": "opens-by-itself-after-update",
+    "day": null,
+    "kind": "fixed",
+    "th": ["เปิดตั้งวงได้เองหลังอัปเดต", "ถ้าเปิดหน้าเว็บตอนที่ตั้งวงกำลังอัปเดตพอดี หน้าเว็บจะลองเปิดให้ใหม่เองในไม่กี่วินาที ไม่ต้องกดลองอีกครั้ง"],
+    "en": [
+      "TangWong opens by itself after an update",
+      "If you open the page at the very moment of an update, it now tries again by itself within seconds. There is no need to press retry."
+    ]
+  },
+  {
     "id": "meeting-cards-only-by-members",
     "day": null,
     "kind": "fixed",
