@@ -40,19 +40,27 @@ function inputDiagnostics(report?: (health: MicHealth) => void) {
   let previous = '';
   let streak = 0;
   let reported: MicHealth = 'ok';
+  let last = 0;
+  let soft = 0;
   return (data: Float32Array, level: number, muted: boolean) => {
+    // Somebody who only listens is not a soft speaker: a voice rises and falls all the time, the sound of a room does not.
+    const top = Math.max(level, last);
+    const moved = top > 0.0006 && Math.abs(level - last) > top * 0.25;
+    last = level;
+    if (muted || level >= 0.0035) soft = 0;
+    else soft = moved ? Math.min(18, soft + 1) : Math.max(0, soft - 0.2);
     const state = muted
       ? 'ok'
       : level === 0
         ? 'no-signal'
-        : level < 0.0035
+        : soft >= 10
           ? 'low'
           : data.some((v) => Math.abs(v) >= 0.995)
             ? 'clipping'
             : 'ok';
     streak = previous === state ? streak + 1 : 1;
     previous = state;
-    const hold = state === 'no-signal' ? 80 : state === 'low' ? 30 : 3;
+    const hold = state === 'no-signal' ? 80 : state === 'low' ? 1 : 3;
     if (state === reported || (!muted && streak < hold)) return;
     reported = state;
     voiceLog('speech-input', state);
