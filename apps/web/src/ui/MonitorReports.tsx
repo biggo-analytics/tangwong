@@ -1,5 +1,6 @@
 import type { MonitorReportPage } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { imagesFrom, pasteKey } from '../lib/paste-images';
 import { REPORT_IMAGE_BYTES, shrinkImage } from '../lib/shrink-image';
 import { Head, Pending, stamp, useReading } from './MonitorKit';
 
@@ -199,8 +200,8 @@ function Closer({ id, done, denied }: { id: string | null; done: (notice: string
     }
   }, [id]);
   useEffect(() => () => drop(kept.current), []);
-  const pick = async (files: FileList | null) => {
-    const room = REPLY_IMAGES - shots.length;
+  const pick = async (files: ArrayLike<File> | null) => {
+    const room = REPLY_IMAGES - kept.current.length;
     const chosen = Array.from(files ?? []).slice(0, room);
     if (!chosen.length) return;
     setWorking(true);
@@ -221,6 +222,25 @@ function Closer({ id, done, denied }: { id: string | null; done: (notice: string
       if (picker.current) picker.current.value = '';
     }
   };
+  // Ctrl+V / ⌘V anywhere in the open dialog (the text box included) attaches pictures from the clipboard; plain text is left alone
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  const locked = useRef(false);
+  locked.current = busy || working;
+  useEffect(() => {
+    if (!id) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const any = imagesFrom(e.clipboardData, REPLY_IMAGES);
+      if (any.length === 0) return;
+      e.preventDefault();
+      if (locked.current) return;
+      const room = REPLY_IMAGES - kept.current.length;
+      if (room <= 0) return setError('แนบได้ไม่เกิน 2 รูป');
+      void pickRef.current(any.slice(0, room));
+    };
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
+  }, [id]);
   const close = async () => {
     if (!id || busy) return;
     setBusy(true);
@@ -312,6 +332,7 @@ function Closer({ id, done, denied }: { id: string | null; done: (notice: string
                 แนบแล้ว {shots.length} / {REPLY_IMAGES} รูป
               </span>
             </div>
+            <p class="mon-note-inline">หรือวางรูปด้วย {pasteKey()}V</p>
             {shots.length > 0 && (
               <ul class="mon-thumbs">
                 {shots.map((s, n) => (

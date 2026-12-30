@@ -147,6 +147,39 @@ test('an operator attaches up to two pictures to the reply and they go with the 
   expect(body).toContain('image/jpeg');
 });
 
+test('an operator pastes pictures into the closing dialog; plain text still pastes normally', async ({ page }) => {
+  await page.route('**/api/monitor/overview?*', (route) => route.fulfill({ json: overview }));
+  await page.route(/\/api\/monitor\/reports(\?.*)?$/, (route) =>
+    route.fulfill({ json: { reports: [report('cccccccccccccc01', 0)], next: null, pending: 1 } }),
+  );
+  await page.goto('/admin');
+  await page.locator('#reports').getByRole('button', { name: 'แก้แล้ว / ปิดเรื่อง' }).click();
+  const confirm = page.getByRole('dialog', { name: /ปิดเรื่อง cccccccccccccc01/ });
+  await expect(confirm.getByText(/หรือวางรูปด้วย (⌘|Ctrl)V/)).toBeVisible();
+  const paste = (target: string, kind: 'image' | 'text') =>
+    confirm.locator(target).evaluate(
+      (el, [what, b64]) => {
+        const dt = new DataTransfer();
+        if (what === 'image') {
+          const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+          dt.items.add(new File([bytes], 'shot.png', { type: 'image/png' }));
+        } else dt.setData('text/plain', 'hello');
+        const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+        el.dispatchEvent(ev);
+        return ev.defaultPrevented;
+      },
+      [kind, png.toString('base64')] as const,
+    );
+  expect(await paste('textarea', 'text')).toBe(false); // text is not intercepted
+  expect(await paste('textarea', 'image')).toBe(true); // while typing in the box
+  await expect(confirm.getByText('แนบแล้ว 1 / 2 รูป')).toBeVisible();
+  expect(await paste('fieldset', 'image')).toBe(true); // elsewhere in the dialog
+  await expect(confirm.getByText('แนบแล้ว 2 / 2 รูป')).toBeVisible();
+  await paste('textarea', 'image');
+  await expect(confirm.getByText('แนบได้ไม่เกิน 2 รูป')).toBeVisible();
+  await expect(confirm.locator('.mon-thumb')).toHaveCount(2);
+});
+
 test.describe('the reporter side', () => {
   test.use({ serviceWorkers: 'block' });
   const mine = (...reports: Partial<MyReport>[]) =>
