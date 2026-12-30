@@ -2,8 +2,8 @@ import type { TkSprint } from '@tangwong/protocol';
 import { daysBetween, dueAt, plusDays, sprintStat, velocity } from '@tangwong/protocol/task-logic';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../common';
-import { type Board, type Card, chipStyle, colName, fmt, inSprint, labelOf, tk } from '../data';
-import { Av, Check, Sheet, say, showColumn, ui } from '../parts';
+import { type Board, type Card, colName, fmt, inSprint, labelOf, tk } from '../data';
+import { Av, Check, Lb, Sheet, say, showColumn, ui } from '../parts';
 import { today } from './kit';
 
 const num = (n: number) => String(Math.round(n * 10) / 10);
@@ -40,13 +40,7 @@ function CardRow(p: { b: Board; k: Card; d: Draft; onChange: (d: Draft) => void 
           {k.title}
           {k.lbs.slice(0, 3).map((l) => {
             const lb = labelOf(b, l);
-            return (
-              lb && (
-                <i key={l} class="tkv-plb" style={chipStyle(lb.color)}>
-                  {lb.name}
-                </i>
-              )
-            );
+            return lb && <Lb key={l} name={lb.name} color={lb.color} />;
           })}
         </span>
       </label>

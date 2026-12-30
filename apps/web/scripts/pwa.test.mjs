@@ -81,7 +81,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   let ownerTools = 0;
   let githubTools = 0;
   let onceOnly = 0;
-  const taskBoards = { Boards: 0, Card: 0, Views: 0, Tools: 0 };
+  const taskBoards = { Boards: 0, Card: 0, Views: 0, Tools: 0, view: 0 };
   let androidPush = 0;
   let leaveForms = 0;
   // the lists of the pack pieces are src/art/pack/<group>.json, so their chunks are named after the groups
@@ -139,7 +139,8 @@ test('the first page, player client, owner tools, house festivals, optional team
     }
     // The task boards (ADR 0038, 0050) open from the rail button and are never in the shell or precached. The open card,
     // the calendar and the other views, and the windows that are seldom opened are each a chunk of their own.
-    const part = /^Task(Boards|Card|Views|Tools)-[\w-]+\.(?:js|css)$/.exec(name)?.[1];
+    // So is the drawing of the view behind a board.
+    const part = /^(?:Task(?=[BCVT])|board-)(Boards|Card|Views|Tools|view)-[\w-]+\.(?:js|css)$/.exec(name)?.[1];
     if (part) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
       taskBoards[part] += bytes;
@@ -242,7 +243,7 @@ test('the first page, player client, owner tools, house festivals, optional team
       meetPlan[part] > 0 && meetPlan[part] <= max * 1024,
       `meeting to board, ${part}: JS + CSS gzip: ${meetPlan[part]} bytes`,
     );
-  for (const [part, max] of Object.entries({ Boards: 36, Card: 24, Views: 30, Tools: 30 }))
+  for (const [part, max] of Object.entries({ Boards: 36, Card: 24, Views: 30, Tools: 30, view: 5 }))
     assert.ok(
       taskBoards[part] > 0 && taskBoards[part] <= max * 1024,
       `task boards, ${part}: JS + CSS gzip: ${taskBoards[part]} bytes`,

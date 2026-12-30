@@ -6,6 +6,7 @@ import { Icon } from '../../common';
 import {
   type Board,
   type Card,
+  colColor,
   colName,
   DAY,
   dueState,
@@ -20,7 +21,7 @@ import {
 } from '../data';
 import { Av, ui } from '../parts';
 import { behind, burndown, finished, later, monday, ticks } from './dates';
-import { colColor, look, mayEdit, Row, Seg, setLook, tinted, today, useSize, type ViewProps } from './kit';
+import { look, mayEdit, Row, Seg, setLook, tinted, today, useSize, type ViewProps } from './kit';
 
 const num = (n: number) => String(Math.round(n * 10) / 10);
 const UNIT = { pts: 'แต้ม', cards: 'การ์ด' };
@@ -613,7 +614,7 @@ export function Dashboard({ b, cards, f }: ViewProps & { f: Filter }) {
     .map((c) => ({
       key: c.id,
       name: c.name,
-      lead: <i class="tkv-key" style={tinted(colColor(b, c.id))} />,
+      lead: <i class="tkv-key" style={tinted(colColor(c))} />,
       lim: c.lim,
       ...meter(open.filter((k) => k.col === c.id)),
     }));

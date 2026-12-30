@@ -8,6 +8,31 @@
   padding: 0;
   font-size: 14px;
 }
+/* what floats over a board's view: glass, a hair of an edge, and a soft shadow that grows under the pointer */
+:is(.tk, .tk-sheet) {
+  --glass: color-mix(in srgb, var(--card) 93%, transparent);
+  --hair: 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent);
+  --lift: var(--hair), 0 1px 2px rgb(20 22 40 / 9%);
+  --float: var(--hair), 0 2px 4px rgb(20 22 40 / 6%), 0 10px 24px rgb(20 22 40 / 13%);
+}
+:root[data-mode="night"] :is(.tk, .tk-sheet) {
+  --hair: 0 0 0 1px color-mix(in srgb, var(--ink) 11%, transparent);
+  --lift: var(--hair), 0 1px 3px rgb(0 0 0 / 35%);
+  --float: var(--hair), 0 10px 26px rgb(0 0 0 / 42%);
+}
+.tk-view {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  translate: -50% 0;
+  image-rendering: pixelated;
+}
+/* not drawn yet: the board's plain colour */
+.tk-view:not([style*="width"]) {
+  width: 100%;
+  height: 100%;
+  opacity: 0.4;
+}
 .tk button {
   font: inherit;
 }
@@ -66,12 +91,19 @@
 .tk-lnk {
   padding: 2px 4px;
   border: 0;
+  border-radius: 6px;
   background: none;
   color: var(--accent);
   font-size: 12.5px;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  font-weight: 600;
+  text-underline-offset: 3px;
   cursor: pointer;
+}
+.tk button.tk-lnk {
+  font-weight: 600;
+}
+.tk-lnk:hover {
+  text-decoration: underline;
 }
 .tk-lnk.danger {
   color: var(--danger-ink);
@@ -82,18 +114,22 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 34px;
+  min-height: 36px;
   padding: 4px 12px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-sm);
   background: var(--card);
   color: var(--ink);
   white-space: nowrap;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
   cursor: pointer;
 }
 .tk-chip.sm {
   min-height: 28px;
-  padding: 1px 10px;
+  padding: 1px 9px;
+  border-radius: 8px;
   font-size: 12.5px;
 }
 .tk-chip:hover:not(:disabled) {
@@ -115,32 +151,47 @@
   flex: none;
   min-width: 0;
   margin: 0;
-  padding: 2px;
+  padding: 3px;
   gap: 2px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card);
+  border: 0;
+  border-radius: 11px;
+  background: var(--card-2);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .tk-seg button {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-height: 28px;
   padding: 1px 11px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 8px;
   background: none;
   color: var(--ink-2);
   white-space: nowrap;
+  transition:
+    background 0.15s,
+    color 0.15s;
   cursor: pointer;
 }
+.tk .tk-seg button {
+  font-weight: 500;
+}
 .tk-seg button:hover {
-  background: var(--card-2);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
   color: var(--ink);
 }
 .tk-seg button[aria-pressed="true"] {
-  background: var(--accent-fill);
-  color: var(--accent-ink);
+  background: var(--card);
+  color: var(--accent);
+  box-shadow: 0 1px 4px rgb(23 23 62 / 18%);
+}
+.tk .tk-seg button[aria-pressed="true"] {
+  font-weight: 600;
+}
+:root[data-mode="night"] .tk-seg button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--ink);
 }
 .tk-seg.sm button {
   min-height: 24px;
@@ -182,11 +233,11 @@
 .tk-search {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 34px;
+  gap: 7px;
+  min-height: 36px;
   padding: 0 4px 0 11px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-sm);
   background: var(--card);
   color: var(--ink-2);
 }
@@ -351,6 +402,9 @@
 .tk-avs {
   display: inline-flex;
 }
+.tk-avs:empty {
+  display: none;
+}
 .tk-avs .tk-av {
   box-shadow: 0 0 0 2px var(--card);
 }
@@ -362,13 +416,22 @@
   min-width: 34px;
   max-width: 100%;
   padding: 1px 8px;
-  border-radius: 6px;
+  border-radius: 7px;
+  background: var(--lb-day);
+  color: var(--lb-ink);
   font-size: 12px;
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1.6;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.tk .tk-lb {
+  font-style: normal;
+}
+:root[data-mode="night"] .tk-lb {
+  background: var(--lb-night);
+  color: var(--lb-lit);
 }
 .tk-lbs {
   display: flex;
@@ -379,17 +442,21 @@
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 19px;
+  height: 19px;
   padding: 0;
-  border: 2px solid var(--ink-3);
+  border: 1.5px solid color-mix(in srgb, var(--ink-3) 72%, var(--card));
   border-radius: 50%;
   background: var(--card);
   color: #fff;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
   cursor: pointer;
 }
 .tk-cbx:hover:not(:disabled) {
   border-color: var(--leaf-deep);
+  background: var(--leaf-soft);
 }
 .tk-cbx.on {
   border-color: var(--leaf-deep);
@@ -411,7 +478,7 @@
   display: block;
   height: 6px;
   border-radius: 99px;
-  background: color-mix(in srgb, var(--ink) 11%, transparent);
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
   overflow: hidden;
 }
 .tk-pbar i {
@@ -430,14 +497,16 @@
 .tk-pts {
   display: inline-grid;
   place-items: center;
+  flex: none;
   min-width: 22px;
   height: 20px;
   padding: 0 6px;
-  border-radius: 99px;
+  border-radius: 7px;
   background: var(--accent-soft);
   color: var(--accent);
   font-size: 12px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .tk-m {
   display: inline-flex;
@@ -478,10 +547,10 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
   width: min(1240px, 100%);
   margin-inline: auto;
-  padding: 14px var(--inset) calc(24px + var(--safe-bottom));
+  padding: 20px var(--inset) calc(28px + var(--safe-bottom));
   overflow-y: auto;
 }
 .tk-home > * {
@@ -491,7 +560,25 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: 10px;
+}
+.tk-hi1 {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+.tk-hi1 small {
+  font-size: 13px;
+}
+.tk-home > .tk-bar .tk-ttl {
+  font-size: 24px;
+  line-height: 1.3;
+}
+.tk-home > .tk-bar .btn {
+  min-height: 38px;
+}
+.tk-homet {
+  margin-top: -6px;
 }
 .tk-ttl {
   font: 600 19px var(--f-display);
@@ -499,24 +586,46 @@
 .tk-proj {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+}
+/* a project holds its boards */
+.tk-proj.box {
+  padding: 14px 16px 16px;
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .tk-proj > header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: 6px 12px;
+}
+.tk-proj > header > .ico .pxi {
+  color: var(--ink-2);
+}
+.tk-proj > header > .tk-m {
+  font-size: 12.5px;
+}
+.tk-projn {
+  flex: 1 1 200px;
+  min-width: 0;
 }
 .tk-proj h3 {
   min-width: 0;
   margin: 0;
-  font: 600 16px var(--f-display);
+  font: 600 17px / 1.35 var(--f-display);
   overflow-wrap: anywhere;
 }
 .tk-pdot {
-  width: 12px;
-  height: 12px;
-  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  box-shadow: inset 0 -3px rgb(0 0 0 / 13%);
+  color: #fff;
 }
 .tk-projp {
   display: inline-flex;
@@ -524,12 +633,16 @@
   gap: 8px;
 }
 .tk-projp .tk-pbar {
-  width: 96px;
+  width: 130px;
 }
 .tk-blist {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(224px, 1fr));
+  gap: 16px;
+}
+.tk-blist.small {
   grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
-  gap: 12px;
+  gap: 10px;
 }
 .tk-tile {
   position: relative;
@@ -538,69 +651,104 @@
 .tk-bcard {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  min-height: 138px;
-  padding: 0 13px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
+  min-width: 0;
+  padding: 0;
+  border: 2px solid var(--edge);
+  border-radius: 16px;
   background: var(--card);
+  box-shadow: 0 3px var(--edge);
   color: var(--ink);
   text-align: left;
   overflow: hidden;
-  box-shadow: var(--shadow-sm);
   transition:
-    transform 0.12s,
-    box-shadow 0.12s;
+    translate 0.15s,
+    box-shadow 0.15s,
+    border-color 0.15s;
   cursor: pointer;
 }
 .tk-bcard:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow);
+  translate: 0 -2px;
+  border-color: var(--accent);
+  box-shadow: 0 5px var(--accent);
 }
-.tk-band {
+.tk-bcard:active {
+  translate: 0 2px;
+  box-shadow: 0 1px var(--accent);
+}
+.tk-cover {
+  position: relative;
+  height: 92px;
+  border-bottom: 2px solid var(--edge);
+  overflow: hidden;
+}
+.tk-binfo {
+  flex: 1;
   display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  height: 50px;
-  margin: 0 -13px 6px;
-  padding: 10px 13px 0;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 11px 13px 12px;
 }
-.tk-band i {
-  width: 24px;
-  height: 100%;
-  border-radius: 5px 5px 0 0;
-  background: rgb(255 255 255 / 55%);
+.tk-bprog {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: auto;
+  padding-top: 9px;
 }
-.tk-band i:nth-child(2) {
-  height: 65%;
-  align-self: flex-end;
+.tk-bprog small {
+  min-width: 30px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
-.tk-band i:nth-child(3) {
-  height: 82%;
-  align-self: flex-end;
+/* the way to a starred board: its view and its name in one line */
+.small .tk-bcard {
+  flex-direction: row;
+  align-items: stretch;
+  border-width: 1px;
+  border-color: var(--line);
+  border-radius: 13px;
+  box-shadow: var(--shadow-sm);
+}
+.small .tk-bcard:hover {
+  border-color: var(--accent);
+}
+.small .tk-cover {
+  flex: none;
+  width: 72px;
+  height: auto;
+  min-height: 54px;
+  border: 0;
+}
+.small .tk-binfo {
+  justify-content: center;
+  padding: 7px 38px 7px 11px;
+}
+.small .tk-bname {
+  font-size: 14.5px;
 }
 .tk-bname {
-  font: 600 15.5px / 1.35 var(--f-display);
+  font: 600 16px / 1.35 var(--f-display);
   overflow-wrap: anywhere;
 }
 .tk-bcard .tk-pbar {
-  width: 100%;
-  margin-top: auto;
+  flex: 1;
 }
 .tk-flags {
   position: absolute;
-  top: 12px;
-  right: 46px;
+  bottom: 8px;
+  left: 8px;
   display: flex;
   gap: 4px;
 }
 .tk-flags em,
 .tk-kitt em {
   padding: 1px 8px;
-  border-radius: 99px;
-  background: rgb(20 22 40 / 62%);
+  border-radius: 7px;
+  background: rgb(20 22 40 / 74%);
   color: #fff;
-  font: 600 11px / 1.6 var(--f-body);
+  font: 600 11px / 1.7 var(--f-body);
 }
 .tk-star {
   display: grid;
@@ -624,15 +772,28 @@
 }
 .tk-tile .tk-star {
   position: absolute;
-  top: 7px;
-  right: 7px;
-  border-radius: 50%;
-  background: rgb(20 22 40 / 42%);
+  top: 9px;
+  right: 9px;
+  border-radius: 10px;
+  background: rgb(20 22 40 / 58%);
   color: #fff;
 }
 .tk-tile .tk-star[aria-pressed="true"] {
   background: rgb(20 22 40 / 72%);
   color: #ffd257;
+}
+.small .tk-star,
+.small .tk-star[aria-pressed="true"] {
+  top: 50%;
+  right: 5px;
+  translate: 0 -50%;
+  background: none;
+}
+.small .tk-star[aria-pressed="true"] {
+  color: var(--turmeric);
+}
+.tk-star[aria-pressed="true"] .pxi path {
+  fill: currentColor;
 }
 .tk-bnew {
   display: flex;
@@ -709,14 +870,28 @@ button.tk-t2 {
   cursor: pointer;
 }
 .tk-first {
+  position: relative;
   display: grid;
   justify-items: center;
   gap: 12px;
-  padding: 28px 18px 30px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
+  padding: 0 18px 30px;
+  border: 2px solid var(--edge);
+  border-radius: 20px;
+  box-shadow: 0 4px var(--edge);
   background: var(--card);
   text-align: center;
+  overflow: hidden;
+}
+.tk-fview {
+  position: relative;
+  display: grid;
+  place-items: end;
+  width: calc(100% + 36px);
+  height: 212px;
+  margin-inline: -18px;
+  padding-inline: 18px 7%;
+  border-bottom: 2px solid var(--edge);
+  overflow: hidden;
 }
 .tk-first h3 {
   margin: 6px 0 0;
@@ -732,28 +907,29 @@ button.tk-t2 {
   justify-content: center;
 }
 .tk-flow {
+  position: relative;
   display: flex;
-  gap: 8px;
+  gap: 10px;
   max-width: 100%;
+  height: 158px;
   overflow: hidden;
 }
 .tk-flow span {
-  width: 96px;
-  height: 118px;
-  padding: 7px 8px;
-  border-radius: 10px;
+  flex: none;
+  width: 112px;
+  padding: 9px 9px 0;
+  border-radius: 12px 12px 0 0;
   background:
-    repeating-linear-gradient(var(--card) 0 18px, transparent 18px 25px) 8px 30px / calc(100% - 16px)
-    calc(var(--n) * 25px - 7px) no-repeat,
-    var(--card-2);
+    repeating-linear-gradient(var(--card) 0 28px, transparent 28px 34px) 9px 36px / calc(100% - 18px)
+    calc(var(--n) * 34px - 6px) no-repeat,
+    color-mix(in srgb, var(--card-2) 95%, transparent);
+  box-shadow: var(--float);
+  text-align: left;
 }
 .tk-flow b {
   display: block;
-  font: 600 11.5px var(--f-body);
+  font: 600 13px var(--f-display);
   white-space: nowrap;
-}
-.tk-flow span:last-child {
-  background-color: var(--leaf-soft);
 }
 
 /* the board: a wash of its own colour, the bar of its sprint, and the columns */
@@ -762,9 +938,9 @@ button.tk-t2 {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-height: 0;
-  padding-top: 10px;
+  padding-top: 12px;
 }
 /* the windows and menus opened from it are fixed to the screen, and keep their own place */
 .tk-board > :where(:not(.modal-wrap, .tk-quickbox)) {
@@ -776,11 +952,8 @@ button.tk-t2 {
   position: absolute;
   inset: 0;
   margin: 0;
-  opacity: 0.16;
+  overflow: hidden;
   pointer-events: none;
-}
-:root[data-mode="night"] .tk-wash {
-  opacity: 0.2;
 }
 .p-bar .tk-ttl {
   min-width: 72px;
@@ -796,19 +969,35 @@ button.tk-t2 {
   text-overflow: ellipsis;
 }
 .p-bar :is(.tk-chip, .tk-search) {
-  min-height: 32px;
+  min-height: 34px;
+}
+/* in the bar only what is on stands out: the rest is text on the bar's own white */
+.p-bar .tk-chip:not(.hot, [aria-pressed="true"], [aria-expanded="true"]) {
+  border-color: transparent;
+}
+.p-bar .tk-chip[aria-label] {
+  padding-inline: 10px;
+  font-size: 17px;
+}
+.p-bar .tk-search {
+  border-color: transparent;
+  background: var(--card-2);
 }
 .tk-people {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 2px 9px 2px 4px;
-  border: 1px solid var(--line);
-  border-radius: 99px;
-  background: var(--card);
+  gap: 7px;
+  min-height: 34px;
+  padding: 2px 8px 2px 5px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
   color: var(--ink-2);
   cursor: pointer;
+}
+.tk-tools .tk-people {
+  background: var(--glass);
+  box-shadow: var(--lift);
 }
 .tk-people:hover {
   background: var(--card-2);
@@ -842,46 +1031,72 @@ button.tk-t2 {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  align-self: flex-start;
+  gap: 6px 10px;
   margin-block: 0;
+  padding: 7px 12px;
+  border-radius: 11px;
+  background: var(--glass);
+  box-shadow: var(--lift);
   color: var(--ink-2);
-  font-size: 12.5px;
+  font-size: 13px;
 }
+/* the sprint: a card that floats over the view, like the bars over the map of the house */
 .tk-spr {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
-  padding: 7px 8px 7px 13px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--card);
+  gap: 8px 14px;
+  padding: 9px 11px;
+  border-radius: 16px;
+  background: var(--glass);
+  box-shadow: var(--float);
 }
-.tk-spr > .ico .pxi {
-  color: var(--ink-3);
+.tk-spri {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--card-2);
+  color: var(--ink-2);
 }
-.tk-spr.on > .ico .pxi {
-  color: var(--accent);
+.tk-spr.on .tk-spri {
+  background: var(--accent-fill);
+  box-shadow: inset 0 -3px rgb(0 0 0 / 14%);
+  color: var(--accent-ink);
+}
+.tk-sprh {
+  flex: 0 1 auto;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  justify-items: start;
+  gap: 0 9px;
+  min-width: 0;
+  max-width: 420px;
 }
 .tk-sprn {
   padding: 0;
   border: 0;
   background: none;
   color: var(--ink);
-  font: 600 15px var(--f-display);
+}
+.tk .tk-sprn {
+  font: 600 16px / 1.35 var(--f-display);
 }
 button.tk-sprn {
-  font: 600 15px var(--f-display);
   cursor: pointer;
 }
 button.tk-sprn:hover:not(:disabled) {
-  text-decoration: underline;
+  color: var(--accent);
 }
 .tk-sprg {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 40ch;
+  grid-column: 1 / -1;
+  max-width: 100%;
   color: var(--ink-2);
+  font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -890,14 +1105,30 @@ button.tk-sprn:hover:not(:disabled) {
   flex: 1 1 200px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
-.tk-sprp .tk-pbar {
+.tk-sprb {
+  position: relative;
   flex: 1;
   min-width: 60px;
-  max-width: 260px;
+  max-width: 420px;
+}
+.tk-sprb .tk-pbar {
+  height: 9px;
+}
+/* where the work would be if it went with the time */
+.tk-sprb > i {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 3px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--card);
 }
 .tk-sprp small {
+  font-weight: 500;
   white-space: nowrap;
 }
 .tk-board > .tk-cols {
@@ -907,7 +1138,7 @@ button.tk-sprn:hover:not(:disabled) {
   gap: 12px;
   min-height: 0;
   margin: 0;
-  padding: 0 14px 14px;
+  padding: 1px 14px 16px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
 }
@@ -916,64 +1147,80 @@ button.tk-sprn:hover:not(:disabled) {
   flex: none;
   display: flex;
   flex-direction: column;
-  width: 292px;
+  width: 288px;
   max-height: 100%;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--card-2);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--card-2) 95%, transparent);
+  box-shadow: var(--float);
 }
-.tk-col[style*="--tkc"]::before {
-  content: "";
-  position: absolute;
-  top: -1px;
-  left: 14px;
-  right: 14px;
-  height: 4px;
-  border-radius: 0 0 4px 4px;
+/* a column somebody gave a colour is washed in it */
+.tk-col.own {
+  background: color-mix(in srgb, color-mix(in srgb, var(--tkc) 20%, var(--card-2)) 95%, transparent);
+}
+.own :is(.tk-add, .tk-addrow .tk-ib, .tk-cbody > .tk-hint) {
+  color: var(--ink);
+}
+/* the colour of its stage, the same one as in the calendar, the timeline and the summary */
+.tk-stage {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 4px;
   background: var(--tkc);
+  color: #fff;
+}
+.tk-stage:has(.ico) {
+  width: 17px;
+  height: 17px;
+  border-radius: 6px;
+}
+.tk-stage .pxi {
+  width: 12px;
+  height: 12px;
 }
 .tk-colh {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   flex: none;
-  padding: 8px 6px 4px 12px;
+  padding: 10px 8px 6px 14px;
   user-select: none;
 }
 .tk-colh:has(.tk-edit) {
   cursor: grab;
 }
 .tk-colh h4 {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
   margin: 0;
-  font: 600 14.5px / 1.35 var(--f-display);
+  font: 600 15px / 1.35 var(--f-display);
   overflow-wrap: anywhere;
 }
-.tk-colh h4 > .ico .pxi {
-  width: 15px;
-  height: 15px;
-  color: var(--leaf-deep);
-}
-:root[data-mode="night"] .tk-colh h4 > .ico .pxi {
-  color: var(--leaf);
+.tk-colh h4:has(input) {
+  flex: 1;
 }
 .tk-count {
   min-width: 22px;
+  margin-right: auto;
   padding: 0 7px;
-  border-radius: 99px;
-  background: color-mix(in srgb, var(--ink) 9%, transparent);
-  color: var(--ink-2);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
   font-size: 12px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   line-height: 20px;
   text-align: center;
 }
 .tk-col.toomany {
-  border-color: var(--hud-focus-ink);
+  box-shadow:
+    0 0 0 2px var(--hud-focus-ink),
+    0 10px 24px rgb(20 22 40 / 13%);
 }
 .tk-col.toomany .tk-count {
   background: var(--hud-focus-bg);
@@ -984,7 +1231,7 @@ button.tk-sprn:hover:not(:disabled) {
   flex-direction: column;
   gap: 8px;
   min-height: 12px;
-  padding: 4px 8px 6px;
+  padding: 3px 9px 6px;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
@@ -993,7 +1240,7 @@ button.tk-sprn:hover:not(:disabled) {
   flex: none;
 }
 .tk-col.collapsed {
-  width: 44px;
+  width: 46px;
   max-height: min(100%, 420px);
 }
 .tk-fold {
@@ -1026,7 +1273,7 @@ button.tk-sprn:hover:not(:disabled) {
   align-items: center;
   gap: 4px;
   flex: none;
-  padding: 2px 6px 7px;
+  padding: 2px 8px 9px;
 }
 .tk-add {
   flex: 1;
@@ -1056,24 +1303,65 @@ button.tk-sprn:hover:not(:disabled) {
 .tk-newcol {
   flex: none;
   width: 260px;
-  min-height: 46px;
-  padding: 8px;
-  border: 2px dashed color-mix(in srgb, var(--ink) 22%, transparent);
-  border-radius: var(--r);
-  background: color-mix(in srgb, var(--card) 55%, transparent);
-  color: var(--ink-2);
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--card) 78%, transparent);
+  box-shadow: var(--hair);
+  color: var(--ink);
   font-weight: 600;
+  text-align: left;
+  transition: background 0.15s;
   cursor: pointer;
 }
 button.tk-newcol:hover {
-  border-color: var(--accent);
+  background: var(--card);
+  box-shadow: var(--float);
   color: var(--accent);
 }
 form.tk-newcol {
   gap: 8px;
-  border: 1px solid var(--line);
+  padding: 10px;
   background: var(--card-2);
   cursor: default;
+}
+
+/* the board before its cards are here */
+.tk-wait {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  overflow: hidden;
+}
+.tk-wait span {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 288px;
+  padding: 10px 9px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--card-2) 95%, transparent);
+  box-shadow: var(--float);
+}
+.tk-wait i {
+  height: 74px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--lift);
+  animation: tk-wait 1.3s ease-in-out infinite alternate;
+}
+.tk-wait i:first-child {
+  width: 46%;
+  height: 18px;
+  margin: 2px 5px 4px;
+  border-radius: 7px;
+}
+@keyframes tk-wait {
+  to {
+    opacity: 0.45;
+  }
 }
 
 /* a card */
@@ -1081,20 +1369,29 @@ form.tk-newcol {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 9px 10px 8px;
-  border: 1px solid var(--line);
-  border-radius: 11px;
+  gap: 7px;
+  padding: 10px 11px;
+  border-radius: 12px;
   background: var(--card);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--lift);
   overflow: hidden;
+  transition:
+    translate 0.15s,
+    box-shadow 0.15s;
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
 .tk-kc:hover {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, transparent),
+    0 8px 18px rgb(20 22 40 / 15%);
+}
+@media (hover: hover) {
+  .tk-kc:hover {
+    translate: 0 -1px;
+  }
 }
 .tk-kc:has(.tk-open:focus-visible) {
   outline: 2px solid var(--accent);
@@ -1106,9 +1403,9 @@ form.tk-newcol {
 .tk-cov,
 .tk-covc {
   display: block;
-  width: calc(100% + 20px);
-  max-height: 130px;
-  margin: -9px -10px 2px;
+  width: calc(100% + 22px);
+  max-height: 136px;
+  margin: -10px -11px 2px;
   object-fit: cover;
 }
 .tk-covc {
@@ -1129,6 +1426,7 @@ form.tk-newcol {
   height: 8px;
   padding: 0;
   border-radius: 99px;
+  background: var(--lb);
 }
 .tk-krow {
   display: flex;
@@ -1138,6 +1436,7 @@ form.tk-newcol {
 .tk-krow .tk-cbx {
   position: relative;
   z-index: 1;
+  margin-top: 0.5px;
 }
 .tk-open {
   flex: 1;
@@ -1169,17 +1468,30 @@ form.tk-newcol {
   gap: 4px;
 }
 .tk-fchip {
-  padding: 0 7px;
-  border-radius: 6px;
+  padding: 1px 8px;
+  border-radius: 7px;
   background: var(--card-2);
   color: var(--ink-2);
   font-size: 12px;
-  line-height: 20px;
+  line-height: 1.6;
 }
 .tk-next {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
   font-size: 12.5px;
   color: var(--ink-2);
-  overflow-wrap: anywhere;
+}
+.tk-next > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tk-next .tk-pbar {
+  height: 4px;
+}
+.tk-next .tk-pbar i {
+  background: var(--leaf);
 }
 .tk-next.late {
   color: var(--danger-ink);
@@ -1189,30 +1501,41 @@ form.tk-newcol {
 }
 .tk-meta {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 9px;
+  align-items: flex-end;
+  gap: 6px;
   color: var(--ink-2);
   font-size: 12px;
 }
-.tk-meta:not(:has(> :not(.tk-sp, .tk-avs:empty))) {
-  display: none;
+/* the small facts wrap among themselves: the points and the people keep their corner */
+.tk-facts {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 9px;
+  min-width: 0;
+}
+.tk-meta > .tk-pts,
+.tk-meta .tk-av {
+  margin-block: 0;
 }
 .tk-qe {
   position: absolute;
   z-index: 2;
-  top: 6px;
-  right: 6px;
+  top: 7px;
+  right: 7px;
   display: grid;
   place-items: center;
   width: 28px;
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: var(--card);
+  box-shadow: var(--lift);
   color: var(--ink-2);
   opacity: 0;
+  transition: opacity 0.12s;
   cursor: pointer;
 }
 .tk-qe .pxi {
@@ -1275,12 +1598,12 @@ form.tk-newcol {
 .tk-colgap {
   flex: none;
   border: 2px dashed color-mix(in srgb, var(--accent) 60%, transparent);
-  border-radius: 11px;
+  border-radius: 12px;
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 .tk-colgap {
   max-height: 100%;
-  border-radius: var(--r);
+  border-radius: 16px;
 }
 .tk.tk-ghost {
   position: fixed;
@@ -1293,7 +1616,7 @@ form.tk-newcol {
 .tk-ghost > * {
   width: 100%;
   height: 100%;
-  box-shadow: 0 14px 34px rgb(20 22 40 / 32%);
+  box-shadow: 0 16px 38px rgb(20 22 40 / 34%);
 }
 .tk-cols.dragging,
 .tk-cols.dragging * {
@@ -1458,7 +1781,7 @@ form.tk-newcol {
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   margin: 0;
   border: 0;
 }
@@ -1466,15 +1789,18 @@ form.tk-newcol {
   padding: 0;
 }
 .tk-sw {
-  width: 30px;
-  height: 30px;
-  border: 2px solid transparent;
-  border-radius: 8px;
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 10%);
+  overflow: hidden;
   cursor: pointer;
 }
 .tk-sw.on {
-  border-color: var(--card);
-  box-shadow: 0 0 0 2px var(--ink);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .tk-select {
   display: inline-flex;
@@ -1740,9 +2066,9 @@ form.tk-newcol {
   margin-bottom: 14px;
 }
 .tk-table-w {
-  border: 1px solid var(--line);
-  border-radius: var(--r);
+  border-radius: 16px;
   background: var(--card);
+  box-shadow: var(--float);
   overflow: auto;
 }
 .tk-table {
@@ -1753,14 +2079,47 @@ form.tk-newcol {
 }
 .tk-table :is(th, td) {
   padding: 6px 8px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   text-align: left;
   white-space: nowrap;
+}
+.tk-table :is(th, td):first-child {
+  padding-left: 16px;
+}
+.tk-table tbody tr:hover {
+  background: color-mix(in srgb, var(--card-2) 60%, transparent);
+}
+.tk-tcol {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.tk-table td > .tk-cbx {
+  display: grid;
+}
+/* arrows and links are quiet, and with a pointer they show in the row it is on */
+#root .tk-table select::picker-icon {
+  color: var(--ink-2);
+}
+.tk-table input[type="date"]::-webkit-calendar-picker-indicator {
+  opacity: 0.6;
+}
+@media (hover: hover) {
+  #root .tk-table tr:not(:hover, :focus-within) select::picker-icon {
+    color: transparent;
+  }
+  .tk-table tr:not(:hover, :focus-within) input[type="date"]::-webkit-calendar-picker-indicator {
+    opacity: 0;
+  }
+  .tk-table tr:not(:hover, :focus-within) :is(.tk-tname .tk-lnk, .tk-drop .tk-faint) {
+    opacity: 0;
+  }
 }
 .tk-table th {
   position: sticky;
   z-index: 3;
   top: 0;
+  height: 38px;
   background: var(--card-2);
   font: 600 12.5px var(--f-body);
   color: var(--ink-2);
@@ -1794,6 +2153,8 @@ form.tk-newcol {
 .tk-table .tk-tname {
   min-width: 220px;
   max-width: 420px;
+  font-size: 13.5px;
+  font-weight: 500;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -1885,22 +2246,42 @@ form.tk-newcol {
   }
   .tk-home .tk-search {
     flex: 1 1 100%;
+    order: 1;
+  }
+  /* one row that goes on to the side */
+  .tk-homet {
+    flex-wrap: nowrap;
+    margin: -8px -12px;
+    padding: 2px 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tk-homet > * {
+    flex: none;
+  }
+  .tk-proj.box {
+    margin-inline: -4px;
+    padding: 12px;
   }
   .tk-blist {
     grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
     gap: 10px;
   }
-  .tk-flags {
-    right: auto;
-    left: 12px;
+  .tk-fview {
+    justify-items: center;
+    height: 156px;
+    padding-inline: 12px;
   }
-  .tk-band i {
-    display: none;
+  .tk-flow {
+    gap: 6px;
+    height: 104px;
   }
   .tk-flow span {
     width: 62px;
-    height: 84px;
-    padding: 5px;
+    padding: 6px 6px 0;
+    border-radius: 9px 9px 0 0;
+    background-position: 6px 26px;
+    background-size: calc(100% - 12px) calc(var(--n) * 34px - 6px);
   }
   .tk-flow b {
     font-size: 9.5px;
@@ -1920,21 +2301,30 @@ form.tk-newcol {
     display: flex;
   }
   .tk-jump button {
-    min-height: 30px;
-    padding: 0 9px;
+    min-height: 32px;
+    padding: 0 10px;
     border: 0;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--card) 70%, transparent);
-    color: var(--ink-2);
+    border-radius: 9px;
+    background: var(--glass);
+    box-shadow: var(--lift);
+    color: var(--ink);
     font-size: 13px;
     white-space: nowrap;
   }
   .tk-spr {
-    gap: 5px 10px;
-    padding: 8px 10px;
+    gap: 8px 10px;
+    padding: 7px 8px;
+  }
+  .tk-spri {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+  .tk-spr:not(.slim) .tk-sprh {
+    flex: 1;
   }
   .tk-sprg {
-    display: none;
+    white-space: normal;
   }
   .tk-sprp {
     flex-basis: 100%;
@@ -1965,7 +2355,7 @@ form.tk-newcol {
   /* one line, with how far it is along its lower edge */
   .tk-spr.slim {
     flex-wrap: nowrap;
-    padding-block: 5px;
+    padding-block: 5px 8px;
     overflow: hidden;
   }
   .tk-spr.slim .tk-sprp {
@@ -1973,10 +2363,15 @@ form.tk-newcol {
     order: 0;
     justify-content: flex-end;
   }
-  .tk-spr.slim .tk-pbar {
+  .tk-spr.slim .tk-sprb {
     position: absolute;
     inset: auto 0 0;
     max-width: none;
+  }
+  .tk-spr.slim .tk-sprb > i {
+    display: none;
+  }
+  .tk-spr.slim .tk-pbar {
     height: 4px;
     border-radius: 0;
   }
@@ -2059,19 +2454,30 @@ form.tk-newcol {
 @media (forced-colors: active) {
   .tk-kc,
   .tk-col,
+  .tk-spr,
+  .tk-note,
+  .tk-table-w,
+  .tk-proj.box,
   .tk-pmenu,
   .tk-quickbox {
     border: 1px solid CanvasText;
   }
   .tk-lb,
-  .tk-pbar i,
-  .tk-band {
+  .tk-stage,
+  .tk-pbar i {
     forced-color-adjust: none;
+  }
+  .tk-wash {
+    display: none;
+  }
+  .tk-sprb > i {
+    background: Highlight;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .tk *,
   .tk *::after {
     transition: none !important;
+    animation: none !important;
   }
 }

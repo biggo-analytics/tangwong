@@ -285,9 +285,34 @@ button.tkt-dot:not(:disabled) {
   color: #fff;
 }
 .tkt-hues .tk-sw .pxi {
+  position: relative;
   width: 14px;
   height: 14px;
   filter: drop-shadow(0 1px 1px #0008);
+}
+/* a board's views */
+.tkt-hues.views {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+}
+.views .tk-sw {
+  width: auto;
+  height: 56px;
+  border-radius: 11px;
+}
+.views .tk-sw .ico {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent-fill);
+  box-shadow: 0 0 0 2px var(--card);
+  color: var(--accent-ink);
+}
+.tkt-hues.views .pxi {
+  filter: none;
 }
 
 /* settings: doors to the other windows */

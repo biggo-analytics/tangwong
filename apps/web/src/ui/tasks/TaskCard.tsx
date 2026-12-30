@@ -28,6 +28,7 @@ import { Links } from './Links';
 import { Av, Dropdown, Inline, Menu, MenuItem, say, ui } from './parts';
 import { archive, copyLink } from './Quick';
 import { RichBox, RichDesc, RichView } from './Rich';
+import { Scene } from './Scene';
 
 /* The open card. It loads on its own the first time a card is opened (and quietly before that, see TaskBoards.tsx). */
 
@@ -153,8 +154,10 @@ function OneComment({ b, c }: { b: Board; c: Comment }) {
 function Composer({ b, k }: { b: Board; k: Card }) {
   const [text, setText] = useState('');
   const [pic, setPic] = useState<TkFile | null>(null);
+  // one line until somebody writes in it; then it keeps its size, so no button moves away from under the pointer
+  const [open, setOpen] = useState(false);
   return (
-    <div class="tk-composer">
+    <div class={`tk-composer${open || pic ? '' : ' slim'}`} onFocusIn={() => setOpen(true)}>
       <RichBox
         value={text}
         onValue={setText}
@@ -395,6 +398,9 @@ export function TaskCard({ b, k }: { b: Board; k: Card }) {
         }}
       >
         <header class="tk-chead">
+          <span class="tk-chview" aria-hidden="true">
+            <Scene color={b.color} seed={b.id} px={2} />
+          </span>
           <button
             type="button"
             class={`tk-cbx big${k.done ? ' on' : ''}`}

@@ -77,30 +77,51 @@ const lum = (c: readonly number[]) => {
   const [r = 0, g = 0, b = 0] = c.map((v) => (v <= 10 ? v / 3294 : ((v / 255 + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-const chips = new Map<string, { background: string; color: string }>();
-/**
- * The colours of a label or a board with text on it. A person may pick any colour, so the text is dark where dark reads
- * at 4.5:1; anywhere else it is white and the colour is deepened until white does.
- */
-export const chipStyle = (color: string) => {
-  let s = chips.get(color);
-  if (!s) {
-    const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color)?.[1];
-    s = { background: color, color: '#fff' };
-    if (hex) {
-      const full = hex.length === 3 ? hex.replace(/./g, '$&$&') : hex;
-      let rgb = [0, 2, 4].map((i) => Number.parseInt(full.slice(i, i + 2), 16));
-      const dark = [30, 33, 54];
-      if ((lum(rgb) + 0.05) / (lum(dark) + 0.05) >= 4.5) s.color = '#1e2136';
-      else {
-        while (1.05 / (lum(rgb) + 0.05) < 4.5) rgb = rgb.map((v) => v * 0.96);
-        s.background = `rgb(${rgb.map(Math.round).join(' ')})`;
-      }
-    }
-    chips.set(color, s);
-  }
-  return s;
+const contrast = (a: readonly number[], b: readonly number[]) => {
+  const [x, y] = [lum(a) + 0.05, lum(b) + 0.05];
+  return Math.max(x, y) / Math.min(x, y);
 };
+const toward = (a: readonly number[], b: readonly number[], t: number) => a.map((v, i) => v + ((b[i] ?? 0) - v) * t);
+const css = (c: readonly number[]) => `rgb(${c.map(Math.round).join(' ')})`;
+const hexOf = (color: string) => {
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color)?.[1];
+  const full = hex?.length === 3 ? hex.replace(/./g, '$&$&') : hex;
+  return full ? [0, 2, 4].map((i) => Number.parseInt(full.slice(i, i + 2), 16)) : null;
+};
+const once = <T>(make: (color: string) => T) => {
+  const all = new Map<string, T>();
+  return (color: string): T => {
+    if (!all.has(color)) all.set(color, make(color));
+    return all.get(color) as T;
+  };
+};
+/**
+ * The colours of a spot of a label's or a board's colour with something on it. A person may pick any colour, so the sign
+ * is dark where dark reads at 4.5:1; anywhere else it is white and the colour is deepened until white does.
+ */
+export const chipStyle = once((color) => {
+  let rgb = hexOf(color);
+  if (!rgb) return { background: color, color: '#fff' };
+  if (contrast(rgb, [30, 33, 54]) >= 4.5) return { background: color, color: '#1e2136' };
+  while (contrast(rgb, [255, 255, 255]) < 4.5) rgb = rgb.map((v) => v * 0.96);
+  return { background: css(rgb), color: '#fff' };
+});
+/**
+ * A label: a wash of its colour with its name in the same colour, which is mixed with the ink until it reads at 4.5:1.
+ * By night both are other colours; the styles take the pair they need.
+ */
+export const labelStyle = once((color) => {
+  const rgb = hexOf(color) ?? [91, 100, 114];
+  const pair = (paper: number[], ink: number[], wash: number) => {
+    const ground = toward(paper, rgb, wash);
+    let text: number[] = rgb;
+    while (contrast(text, ground) < 4.6) text = toward(text, ink, 0.08);
+    return [css(ground), css(text)];
+  };
+  const [day, dayInk] = pair([255, 255, 255], [30, 33, 54], 0.17);
+  const [night, nightInk] = pair([28, 30, 44], [255, 255, 255], 0.3);
+  return { '--lb': color, '--lb-day': day, '--lb-ink': dayInk, '--lb-night': night, '--lb-lit': nightInk };
+});
 export const whoColor = (uid: string) => {
   let h = 0;
   for (const c of uid) h = (h * 31 + c.charCodeAt(0)) >>> 0;
@@ -424,6 +445,16 @@ export const boards = computed<Board[]>(() => {
   return (t.boards.value ?? []).map((s) => mapBoard(s, open[s.id]));
 });
 export const projects = computed<TkProject[]>(() => current.value?.projects.value ?? []);
+const STAGE_COLOR = {
+  '': '#5b6472',
+  backlog: '#5b6472',
+  todo: '#3a8fd8',
+  doing: '#e9a23b',
+  review: '#9a62d6',
+  done: '#2c9d6a',
+};
+/** The colour that stands for a column on every screen: its own, or the one of its stage. */
+export const colColor = (c: Col | undefined) => c?.color || STAGE_COLOR[c?.kind ?? ''];
 /** The sprint on a board's bar: the one that runs, or else the next one planned. */
 export const sprintNow = (b: Board): TkSprint | undefined =>
   b.sprints.find((s) => s.state === 'on') ??

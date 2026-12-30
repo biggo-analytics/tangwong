@@ -27,6 +27,7 @@ import { held, reorder, sent, settle, spot } from './drag';
 import { Bar, Star } from './Home';
 import { Avs, type Dialog, Inline, Menu, MenuItem, Sheet, showColumn, ui } from './parts';
 import { Quick } from './Quick';
+import { Scene } from './Scene';
 import { FilterPanel, SearchBox } from './Search';
 import { TableView } from './Table';
 
@@ -240,6 +241,10 @@ function sums(b: Board, id: number) {
   };
 }
 
+/** How much of the sprint's time is over, in percent. */
+const spent = (start: string, end: string, today: string) =>
+  Math.min(100, Math.max(0, Math.round(((daysBetween(start, today) + 1) / (daysBetween(start, end) + 1)) * 100)));
+
 /** The sprint on a board that works in rounds: its goal, how far it is, and the next thing to do with it. */
 function SprintBar({ b, f, narrow }: { b: Board; f: Filter; narrow: boolean }) {
   const s = sprintNow(b);
@@ -250,7 +255,9 @@ function SprintBar({ b, f, narrow }: { b: Board; f: Filter; narrow: boolean }) {
   if (!s)
     return (
       <div class="tk-spr">
-        <Icon name="flag" />
+        <span class="tk-spri">
+          <Icon name="flag" />
+        </span>
         <span class="tk-sprn">ยังไม่มี Sprint</span>
         <span class="tk-sp" />
         {edit && (
@@ -281,24 +288,32 @@ function SprintBar({ b, f, narrow }: { b: Board; f: Filter; narrow: boolean }) {
         : left === 0
           ? 'วันสุดท้าย'
           : `เลยมา ${-left} วัน`;
+  const gone = on && s.start && s.end ? spent(s.start, s.end, today) : null;
   return (
     <section class={`tk-spr${on ? ' on' : ''}${full ? '' : ' slim'}`} aria-label="Sprint">
-      <Icon name="flag" />
-      <button type="button" class="tk-sprn" disabled={!edit} title="ดูและแก้ Sprint" onClick={() => plan(s.id)}>
-        {s.name}
-      </button>
-      {time && (full || on) && (
-        <span class={`tk-m${on && left !== null ? (left < 0 ? ' due late' : left < 2 ? ' due soon' : ' due') : ''}`}>
-          {time}
-        </span>
-      )}
-      {full && s.goal && (
-        <span class="tk-sprg" title={s.goal}>
-          {s.goal}
-        </span>
-      )}
+      <span class="tk-spri">
+        <Icon name="flag" />
+      </span>
+      <span class="tk-sprh">
+        <button type="button" class="tk-sprn" disabled={!edit} title="ดูและแก้ Sprint" onClick={() => plan(s.id)}>
+          {s.name}
+        </button>
+        {time && (full || on) && (
+          <span class={`tk-m${on && left !== null ? (left < 0 ? ' due late' : left < 2 ? ' due soon' : ' due') : ''}`}>
+            {time}
+          </span>
+        )}
+        {full && s.goal && (
+          <span class="tk-sprg" title={s.goal}>
+            {s.goal}
+          </span>
+        )}
+      </span>
       <span class="tk-sprp">
-        <Bar done={sum.pts ? sum.donePts : sum.done} all={sum.pts || sum.cards} unit={sum.pts ? 'แต้ม' : 'การ์ด'} />
+        <span class="tk-sprb">
+          <Bar done={sum.pts ? sum.donePts : sum.done} all={sum.pts || sum.cards} unit={sum.pts ? 'แต้ม' : 'การ์ด'} />
+          {gone !== null && <i style={{ left: `${gone}%` }} title={`เวลาของ Sprint ผ่านไปแล้ว ${gone}%`} />}
+        </span>
         {(full || on) && (
           <small>
             {sum.pts > 0 && `${sum.donePts}/${sum.pts} แต้ม`}
@@ -394,15 +409,29 @@ function Columns({ b, f, narrow }: { b: Board; f: Filter; narrow: boolean }) {
   );
 }
 
+/** The board before its cards are here: columns and cards without words. */
+const Loading = () => (
+  <div class="tk-wait" role="status" aria-label="กำลังโหลดบอร์ด">
+    {[3, 2, 4, 1].map((cards, i) => (
+      <span key={i}>
+        {Array.from({ length: cards + 1 }, (_, k) => (
+          <i key={k} />
+        ))}
+      </span>
+    ))}
+  </div>
+);
+
 export function BoardView({ b, narrow, row }: { b: Board; narrow: boolean; row: boolean }) {
   const f = ui.f.value;
   const n2 = filterCount(f);
   const seen = n2 ? b.cards.filter((k) => shown(b, k, f)).length : b.cards.length;
   const panel = <FilterPanel f={f} onChange={(v) => (ui.f.value = v)} members={memberIds(b)} labels={b.labels} />;
-  const [bg] = useState(b.color);
   return (
     <div class="tk-board">
-      <i class="tk-wash" style={{ background: b.color || bg }} aria-hidden="true" />
+      <span class="tk-wash" aria-hidden="true">
+        <Scene color={b.color} seed={b.id} px={3} />
+      </span>
       {row && (
         <div class="tk-tools">
           <Tools b={b} narrow={narrow} />
@@ -478,7 +507,7 @@ export function BoardView({ b, narrow, row }: { b: Board; narrow: boolean; row: 
         </p>
       )}
       {!b.loaded ? (
-        <p class="tk-empty">กำลังโหลดบอร์ด…</p>
+        <Loading />
       ) : b.view === 'table' ? (
         <TableView b={b} f={f} />
       ) : b.view === 'board' ? (

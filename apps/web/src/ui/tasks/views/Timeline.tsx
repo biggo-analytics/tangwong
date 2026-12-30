@@ -2,7 +2,7 @@ import { daysBetween, dueAt, plusDays } from '@tangwong/protocol/task-logic';
 import { memo } from 'preact/compat';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from '../../common';
-import { type Board, type Card, fmt, memberIds, nameOf } from '../data';
+import { type Board, type Card, colColor, fmt, memberIds, nameOf } from '../data';
 import { Av } from '../parts';
 import {
   barBox,
@@ -23,7 +23,6 @@ import { drag, useCarry } from './drag';
 import {
   arrowMoves,
   cardLabel,
-  colColor,
   DateMenu,
   datesOf,
   datesText,
@@ -49,7 +48,7 @@ function groupsOf(b: Board, cards: Card[], by: 'col' | 'who' | 'label'): Group[]
   const some = (g: Group) => g.cards.length > 0;
   if (by === 'col')
     return b.cols
-      .map((c) => ({ id: c.id, name: c.name, color: colColor(b, c.id), cards: cards.filter((k) => k.col === c.id) }))
+      .map((c) => ({ id: c.id, name: c.name, color: colColor(c), cards: cards.filter((k) => k.col === c.id) }))
       .filter(some);
   if (by === 'who') {
     const ids = [...new Set([...memberIds(b), ...cards.flatMap((k) => k.who)])];

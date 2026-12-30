@@ -9,6 +9,7 @@ import {
   COLORS,
   type Col,
   canEdit,
+  colColor,
   coverUrl,
   dueState,
   dueText,
@@ -30,6 +31,8 @@ import { fieldText } from './values';
 const n = (id: string) => Number(id);
 /** Focus a box when it appears. It is not written inline: a new function would take the focus on every redraw. */
 const focusOnce = (el: HTMLElement | null) => el?.focus();
+/** The whole of it, with its button: the focus brings only the line that is typed in. */
+const inSight = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' });
 /** A card named --- is a line between groups of cards, with the text after it on the line. */
 const LINE = /^(?:-{3,}|_{3,}|\*{3,}|—+)\s*(.*?)\s*[-_*—]*$/;
 
@@ -82,6 +85,26 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
   const names = labelNames.value;
   const labels = k.lbs.flatMap((id) => labelOf(b, id) ?? []);
   const later = k.start && !k.done && k.start > dayOf(Date.now());
+  const facts = [
+    k.watch && <Badge key="eye" icon="eye" about="คุณติดตามการ์ดนี้" />,
+    later && !k.due && <Badge key="start" icon="clock" about="วันเริ่ม" text={`เริ่ม ${fmt(k.start)}`} />,
+    k.due && (
+      <Badge
+        key="due"
+        icon="calendar"
+        about="วันส่ง"
+        kind={`due ${ds}`}
+        text={`${later ? `${fmt(k.start)} – ` : ''}${dueText(k.due, k.dueTime)}`}
+      />
+    ),
+    k.hasDesc && <Badge key="desc" icon="note" about="มีรายละเอียด" />,
+    total > 0 && (
+      <Badge key="ck" icon="checkbox" about="เช็กลิสต์" kind={done === total ? 'ok' : ''} text={`${done}/${total}`} />
+    ),
+    k.comN > 0 && <Badge key="com" icon="chat" about="ความคิดเห็น" text={k.comN} />,
+    files > 0 && <Badge key="files" icon="clip" about="ไฟล์และลิงก์" text={files} />,
+    k.voteN > 0 && <Badge key="vote" icon="like" about="คะแนนโหวต" text={k.voteN} />,
+  ].filter(Boolean);
   return (
     <div
       class={`tk-kc${k.done ? ' isdone' : ''}${lifted ? ' lifted' : ''}${full ? ' full' : ''}`}
@@ -101,18 +124,27 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
         ) : (
           <span class="tk-covc" style={{ backgroundColor: k.cover.val }} />
         ))}
-      {!full && labels.length > 0 && (
-        <button
-          type="button"
-          class={`tk-lbs${names ? '' : ' bars'}`}
-          title={names ? 'ซ่อนชื่อป้าย' : 'แสดงชื่อป้าย'}
-          aria-label={`ป้าย ${labels.map((l) => l.name || 'ไม่มีชื่อ').join(', ')}`}
-          onClick={() => setLabelNames(!names)}
-        >
-          {labels.map((l) => (
-            <Lb key={l.id} name={names ? l.name : ''} color={l.color} />
+      {!full && labels.length + front.length > 0 && (
+        <span class="tk-ffront">
+          {labels.length > 0 && (
+            <button
+              type="button"
+              class={`tk-lbs${names ? '' : ' bars'}`}
+              title={names ? 'ซ่อนชื่อป้าย' : 'แสดงชื่อป้าย'}
+              aria-label={`ป้าย ${labels.map((l) => l.name || 'ไม่มีชื่อ').join(', ')}`}
+              onClick={() => setLabelNames(!names)}
+            >
+              {labels.map((l) => (
+                <Lb key={l.id} name={names ? l.name : ''} color={l.color} />
+              ))}
+            </button>
+          )}
+          {front.map((f) => (
+            <span key={f.id} class="tk-fchip">
+              {fieldText(f, k)}
+            </span>
           ))}
-        </button>
+        </span>
       )}
       <span class="tk-krow">
         {!full && (
@@ -130,47 +162,30 @@ function CardFront({ b, k }: { b: Board; k: Card }) {
           {k.title}
         </button>
       </span>
-      {!full && front.length > 0 && (
-        <span class="tk-ffront">
-          {front.map((f) => (
-            <span key={f.id} class="tk-fchip">
-              {fieldText(f, k)}
-            </span>
-          ))}
-        </span>
-      )}
       {!full && k.next && (
-        <span class={`tk-next ${nd}`}>
-          ถัดไป: {k.next.t}
-          {k.next.due ? ` · ${fmt(k.next.due)}` : ''}
+        <span class={`tk-next ${nd}`} title={k.next.t}>
+          {done > 0 && (
+            <i class="tk-pbar" aria-hidden="true">
+              <i style={{ width: `${(done / total) * 100}%` }} />
+            </i>
+          )}
+          <span>
+            ถัดไป: {k.next.t}
+            {k.next.due ? ` · ${fmt(k.next.due)}` : ''}
+          </span>
         </span>
       )}
-      <span class="tk-meta">
-        {k.watch && <Badge icon="eye" about="คุณติดตามการ์ดนี้" />}
-        {later && !k.due && <Badge icon="clock" about="วันเริ่ม" text={`เริ่ม ${fmt(k.start)}`} />}
-        {k.due && (
-          <Badge
-            icon="calendar"
-            about="วันส่ง"
-            kind={`due ${ds}`}
-            text={`${later ? `${fmt(k.start)} – ` : ''}${dueText(k.due, k.dueTime)}`}
-          />
-        )}
-        {k.hasDesc && <Badge icon="note" about="มีรายละเอียด" />}
-        {total > 0 && (
-          <Badge icon="checkbox" about="เช็กลิสต์" kind={done === total ? 'ok' : ''} text={`${done}/${total}`} />
-        )}
-        {k.comN > 0 && <Badge icon="chat" about="ความคิดเห็น" text={k.comN} />}
-        {files > 0 && <Badge icon="clip" about="ไฟล์และลิงก์" text={files} />}
-        {k.voteN > 0 && <Badge icon="like" about="คะแนนโหวต" text={k.voteN} />}
-        {k.pts !== undefined && (
-          <span class="tk-pts" title={`${k.pts} แต้ม`}>
-            {k.pts}
-          </span>
-        )}
-        <span class="tk-sp" />
-        <Avs names={k.who} max={4} />
-      </span>
+      {(facts.length > 0 || k.pts !== undefined || k.who.length > 0) && (
+        <span class="tk-meta">
+          <span class="tk-facts">{facts}</span>
+          {k.pts !== undefined && (
+            <span class="tk-pts" title={`${k.pts} แต้ม`}>
+              {k.pts}
+            </span>
+          )}
+          <Avs names={k.who} max={4} />
+        </span>
+      )}
       {edit && (
         <button
           type="button"
@@ -260,6 +275,7 @@ function AddCard({ c, top, f }: { c: Col; top: boolean; f: Filter }) {
   return (
     <form
       class="tk-addform"
+      ref={inSight}
       onSubmit={(e) => {
         e.preventDefault();
         go();
@@ -340,17 +356,19 @@ export function Column({ b, c, f }: { b: Board; c: Col; f: Filter }) {
           tk().send({ t: 'tk.list.move', id: n(c.id), after: prev ? n(prev.id) : null });
         })
     : undefined;
-  const color = c.color ? { '--tkc': c.color } : undefined;
+  const color = { '--tkc': colColor(c) };
+  const own = c.color ? ' own' : '';
   if (c.collapsed)
     return (
       <section
-        class={`tk-col collapsed${lifted ? ' lifted' : ''}${at ? ' over' : ''}`}
+        class={`tk-col collapsed${own}${lifted ? ' lifted' : ''}${at ? ' over' : ''}`}
         aria-label={c.name}
         data-col={c.id}
         style={color}
       >
         <button type="button" class="tk-fold" title="ขยายคอลัมน์" onPointerDown={drag} onClick={() => fold(c.id)}>
           <Icon name="maximize" />
+          <i class="tk-stage" />
           <b>{c.name}</b>
           <small>{list.length}</small>
         </button>
@@ -359,14 +377,14 @@ export function Column({ b, c, f }: { b: Board; c: Col; f: Filter }) {
   const add = adding && <AddCard key="add" c={c} top={adding.top} f={f} />;
   return (
     <section
-      class={`tk-col${over ? ' toomany' : ''}${lifted ? ' lifted' : ''}`}
+      class={`tk-col${own}${over ? ' toomany' : ''}${lifted ? ' lifted' : ''}`}
       aria-label={c.name}
       data-col={c.id}
       style={color}
     >
       <div class="tk-colh" onPointerDown={drag}>
         <h4>
-          {c.kind === 'done' && <Icon name="check" />}
+          <i class="tk-stage">{c.kind === 'done' && <Icon name="check" />}</i>
           {edit ? (
             <Inline
               id={`col:${c.id}`}

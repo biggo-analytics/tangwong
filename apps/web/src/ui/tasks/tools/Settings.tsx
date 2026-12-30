@@ -104,8 +104,8 @@ export function Settings({ b }: { b: Board }) {
             />
           </Named>
           <div class="tk-field">
-            สีของบอร์ด
-            <Hues label="สีของบอร์ด" grounds value={b.color} onPick={(color) => edit({ color })} />
+            วิวของบอร์ด
+            <Hues label="วิวของบอร์ด" view={b.id} value={b.color} onPick={(color) => edit({ color })} />
           </div>
           <div class="tk-field">
             โปรเจกต์

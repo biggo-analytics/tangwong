@@ -4,6 +4,7 @@ import {
   type Board,
   type Card,
   canEdit,
+  colColor,
   dueState,
   type Filter,
   labelOf,
@@ -98,19 +99,22 @@ export function TableView({ b, f }: { b: Board; f: Filter }) {
                 </div>
               </td>
               <td>
-                <select
-                  class="tk-in sm"
-                  aria-label="คอลัมน์"
-                  value={k.col}
-                  disabled={!edit}
-                  onChange={(e) => placeCard(b, k.id, e.currentTarget.value, null, true)}
-                >
-                  {b.cols.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                <span class="tk-tcol" style={{ '--tkc': colColor(b.cols.find((c) => c.id === k.col)) }}>
+                  <i class="tk-stage" />
+                  <select
+                    class="tk-in sm"
+                    aria-label="คอลัมน์"
+                    value={k.col}
+                    disabled={!edit}
+                    onChange={(e) => placeCard(b, k.id, e.currentTarget.value, null, true)}
+                  >
+                    {b.cols.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </span>
               </td>
               <td>
                 <Drop

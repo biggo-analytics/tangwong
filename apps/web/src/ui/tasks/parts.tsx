@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { UndoStep } from '../../lib/task-undo';
 import { Icon, Modal } from '../common';
-import { type Board, chipStyle, type Filter, isHelper, NO_FILTER, nameOf, tk, whoColor } from './data';
+import { type Board, type Filter, isHelper, labelStyle, NO_FILTER, nameOf, tk, whoColor } from './data';
 import type { QuickStep } from './Quick';
 
 /** The window over the boards. */
@@ -102,7 +102,7 @@ export const Avs = ({ names, max = 99 }: { names: string[]; max?: number }) => {
 };
 
 export const Lb = ({ name, color }: { name: string; color: string }) => (
-  <span class="tk-lb" style={chipStyle(color)}>
+  <span class="tk-lb" style={labelStyle(color)}>
     {name || '\u00a0'}
   </span>
 );

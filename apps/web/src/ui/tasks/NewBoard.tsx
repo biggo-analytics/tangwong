@@ -5,11 +5,13 @@ import { Icon } from '../common';
 import '../../styles/task-new.css';
 import { type Board, boards, ME, nameOf, people, projects, tk } from './data';
 import { Av, Check, PickList, Sheet, ui } from './parts';
+import { Scene } from './Scene';
 
-/** A tiny drawing of a board's columns, each with a few cards. */
-function Preview({ lists, color }: { lists: number; color: string }) {
+/** A tiny board: its columns over its view, each with a few cards. */
+function Preview({ lists, color, seed }: { lists: number; color: string; seed: string }) {
   return (
-    <span class="tk-kitp" style={{ '--tkc': color }} aria-hidden="true">
+    <span class="tk-kitp" aria-hidden="true">
+      <Scene color={color} seed={seed} px={2} />
       {Array.from({ length: Math.min(Math.max(lists, 1), 6) }, (_, i) => (
         <i key={i} style={{ '--n': lists ? [3, 2, 3, 1, 2, 1][i] : 0 }} />
       ))}
@@ -41,7 +43,7 @@ export function NewBoard({ project: start }: { project?: number | undefined }) {
   const option = (key: TkKit | `b${string}`, title: string, about: string, color: string, lists: number) => (
     <label key={key} class="tk-kit">
       <input type="radio" name="tk-kit" checked={from === key} onChange={() => setFrom(key)} />
-      <Preview lists={lists} color={color} />
+      <Preview lists={lists} color={color} seed={key.replace(/^b(?=\d)/, '')} />
       <span class="tk-kitt">
         <b>
           {title}
