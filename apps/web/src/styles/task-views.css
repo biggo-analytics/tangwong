@@ -658,7 +658,8 @@
 .tkv-head {
   position: sticky;
   top: 0;
-  z-index: 5;
+  /* over the rows (3), under the bar of the panel (5), whose menus open over it */
+  z-index: 4;
   flex: none;
   display: flex;
   background: var(--card);

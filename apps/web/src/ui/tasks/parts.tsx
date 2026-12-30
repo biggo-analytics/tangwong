@@ -230,7 +230,7 @@ export function Sheet(props: {
   );
 }
 
-/** Moves an open popover sideways when it would leave the pane it is in (a card's column, or the window). */
+/** Keeps an open popover in the pane it is in (a card's column, or the window): moved sideways, or over its button. */
 function useInside(open: boolean) {
   const pop = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -243,6 +243,11 @@ function useInside(open: boolean) {
     const box = el.getBoundingClientRect();
     const move = box.right > right ? Math.max(right - box.right, left - box.left) : Math.max(left - box.left, 0);
     if (move) el.style.translate = `${Math.round(move)}px`;
+    const above = (el.parentElement as HTMLElement).getBoundingClientRect().top - Math.max(pane?.top ?? 0, 0);
+    if (box.bottom > Math.min(pane?.bottom ?? innerHeight, innerHeight) - 8 && above > box.height + 12) {
+      el.style.top = 'auto';
+      el.style.bottom = 'calc(100% + 4px)';
+    }
   }, [open]);
   return pop;
 }

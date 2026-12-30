@@ -31,7 +31,8 @@
 }
 .tk-chead {
   position: relative;
-  isolation: isolate;
+  /* its menus open over what is under it */
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 13px;
