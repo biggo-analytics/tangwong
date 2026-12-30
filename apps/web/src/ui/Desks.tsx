@@ -25,7 +25,7 @@ import { chooseDisplay } from './ViewPicker';
 
 /** "โต๊ะที่ N": the place of this chair among the office chairs of its room (all of them when it is in no room). */
 export function deskNumber(house: HouseSession, chair: number): number {
-  const decor = house.decor.value;
+  const decor = house.homeDecor.value;
   const me = decor.find((d) => d.id === chair);
   if (!me) return 0;
   const tile = (d: { x: number; y: number }) => [Math.floor(d.x / 16), Math.floor((d.y - 1) / 16)] as const;
@@ -163,7 +163,7 @@ export function DeskCard(props: {
   const sittingHere = house.myDesk.value === chair;
   // a chair the offline owner left while sitting is free to anyone
   const taken = !!desk?.sit && desk.sit !== myUid && !(desk.sit === owner && !ownerOnline);
-  const piece = house.decor.value.find((d) => d.id === chair);
+  const piece = house.homeDecor.value.find((d) => d.id === chair);
   const inPrivate =
     !!piece &&
     house.layout.value.rooms.some((r) => {
@@ -178,7 +178,7 @@ export function DeskCard(props: {
   // "ลบของบนโต๊ะ": off unless pressed, so the things on the desk stay for whoever has it next
   const [wipe, setWipe] = useState(false);
   const [chosen, setChosen] = useState('');
-  const deco = house.decor.value;
+  const deco = house.homeDecor.value;
   const hasTable = !!piece && !!deskTable(piece, deco);
   const no = deskNumber(house, chair);
   const sit = () => {
@@ -442,7 +442,7 @@ export function DeskEditPanel(props: { house: HouseSession; world: World; onDone
       .catch(() => {});
   }, []);
   const pick = world.deskPick.value;
-  const sel = house.decor.value.find((d) => d.id === world.deskSel.value);
+  const sel = house.homeDecor.value.find((d) => d.id === world.deskSel.value);
   const list = DESK_TOP.filter(([, g]) => tab === 'all' || g === tab);
   const hint = sel
     ? `เลือก ${DECOR_BY_ID.get(sel.item)?.th ?? ''} · ลากหรือคลิกบนโต๊ะเพื่อย้าย`
@@ -493,7 +493,7 @@ export function DeskEditPanel(props: { house: HouseSession; world: World; onDone
 export function DeskToolbar(props: { house: HouseSession; world: World }) {
   const { house, world } = props;
   const box = world.deskBox.value;
-  const sel = house.decor.value.find((d) => d.id === world.deskSel.value);
+  const sel = house.homeDecor.value.find((d) => d.id === world.deskSel.value);
   if (!sel || !box) return null;
   const mine = world.canDeleteId(sel.id);
   return (

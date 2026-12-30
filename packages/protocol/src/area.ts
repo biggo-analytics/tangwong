@@ -1,6 +1,6 @@
 // A house's areas (ADR 0053): the house itself (area 0) and pages of land of its own that the owner adds, each one a map
 // with its own furniture. Walking through a door goes from one to the other. Both sides build an area's map from here.
-import { EMPTY_LAYOUT, type Layout } from './layout';
+import { EMPTY_LAYOUT, type Layout, TILE } from './layout';
 
 /** Areas a house may add beside itself. */
 export const AREA_MAX = 1;
@@ -166,6 +166,17 @@ export const AREA_STARTS: Record<AreaKind, { name: string; icon: AreaIcon; floor
   },
 };
 
+/** What a start puts down in an area of this size. The house stores exactly this, and the form shows it beforehand. */
+export function startPieces(kind: AreaKind, size: AreaSize, now: number) {
+  const [w, h] = AREA_SIZES[size];
+  return AREA_STARTS[kind].pieces.map(([item, x, y, dx = 0, dy = 0, days = 0]) => ({
+    item,
+    x: Math.round(x * w) * TILE + dx,
+    y: Math.round(y * h) * TILE + dy,
+    at: now - days * 86_400_000,
+  }));
+}
+
 /**
  * The zone of the people in an area: how every screen knows who is on which map. It is shaped like a room of its own
  * with an id no built room reaches, so a page from before areas treats them as in a private room and does not hear them.
@@ -174,8 +185,9 @@ export const AREA_ZONE_BASE = 500_000_000;
 /** Cars' zones start above this (car.ts). */
 const AREA_ZONE_END = 1_000_000_000;
 export const areaZone = (id: number): string => `rm${AREA_ZONE_BASE + id}`;
+/** The area a zone stands for, 0 for every place in the house. Asked for every person in every frame. */
 export const areaOfZone = (zone: string): number => {
-  const n = /^rm\d+$/.test(zone) ? Number(zone.slice(2)) : 0;
+  const n = zone.length === 11 && /^rm\d+$/.test(zone) ? Number(zone.slice(2)) : 0;
   return n > AREA_ZONE_BASE && n < AREA_ZONE_END ? n - AREA_ZONE_BASE : 0;
 };
 

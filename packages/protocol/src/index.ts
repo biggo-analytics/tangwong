@@ -708,7 +708,6 @@ export const SpaceClientSchema = v.variant('t', [
     ch: v.optional(intIn(0, Number.MAX_SAFE_INTEGER)),
     dm: v.optional(DmUid),
   }),
-  /** Decorate mode: people with the decor permission place, move and remove furniture. (x, y) = bottom-left of the picture in map pixels. */
   /** The owner adds an area beside the house (ADR 0053). */
   v.object({
     v: V,
@@ -721,7 +720,7 @@ export const SpaceClientSchema = v.variant('t', [
     /** What stands there to begin with (left out = nothing). */
     kind: v.optional(v.picklist(AREA_KINDS)),
   }),
-  /** The owner renames an area; id 0 is the house itself, which keeps its icon. */
+  /** The owner renames an area; id 0 is the house itself, which has no icon. Left out, the icon stays as it is. */
   v.object({
     v: V,
     t: v.literal('area.edit'),
@@ -732,8 +731,14 @@ export const SpaceClientSchema = v.variant('t', [
   /** The owner deletes an area, or brings a deleted one back. */
   v.object({ v: V, t: v.literal('area.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   v.object({ v: V, t: v.literal('area.restore'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  /** What stands in an area, for its picture in the list: asked for without going there. */
+  v.object({ v: V, t: v.literal('area.look'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   /** Walk into another area (0 = the house). */
   v.object({ v: V, t: v.literal('area.go'), id: intIn(0, Number.MAX_SAFE_INTEGER) }),
+  /**
+   * Decorate mode: people with the decor permission place, move and remove furniture. (x, y) = bottom-left of the picture
+   * in map pixels. Somebody in an area furnishes that area, which is the owner's alone.
+   */
   v.object({
     v: V,
     t: v.literal('decor.add'),
@@ -2032,6 +2037,8 @@ export type SpaceServerMsg =
   | { v: 1; t: 'car.at'; id: number; x: number; y: number; turn: number }
   /** The areas beside the house changed. */
   | { v: 1; t: 'areas'; areas: Area[]; gone: GoneArea[]; home: string }
+  /** The answer to `area.look`. */
+  | { v: 1; t: 'area.look'; id: number; decor: Decor[] }
   /** I am in this area now: its furniture, and where the people in it stand (others learn it from my zone). */
   | { v: 1; t: 'area.in'; id: number; decor: Decor[]; at: { sid: number; x: number; y: number; dir: Dir }[] }
 

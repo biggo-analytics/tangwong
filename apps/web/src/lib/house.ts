@@ -3,6 +3,7 @@ import type { DrawGuessView } from '@tangwong/games';
 import { MEET_ZONE, type MeetChat, type MeetView, meetInitial, meetView } from '@tangwong/meeting';
 import {
   type ActItem,
+  AREA_ID_BASE,
   type Area,
   areaOfZone,
   type CarState,
@@ -163,6 +164,8 @@ export interface Ent extends PeerInfo {
   sdir?: Dir;
   say?: { text: string; until: number };
   emote?: { e: Emote; until: number };
+  /** They just crossed to another map: until their first step there (or this time) nobody knows where on it they stand. */
+  landing?: number;
   /** Their power while they have fight mode on, on this device's clock. */
   fight?: FightState;
   /** What they hold, and until when they guard and rest from guarding, on this device's clock. */
@@ -239,6 +242,9 @@ function takeOverNow(houseId: string): boolean {
 
 /** Most messages of one conversation kept in memory (older pages loaded by scrolling up count too). */
 const MAX_LOADED = 3000;
+/** How long to wait for the house to let me into an area, and for somebody's first step on the map they crossed to. */
+const AREA_WAIT_MS = 6000;
+const LANDING_MS = 2000;
 /** Errors of the room ownership messages (the house screen words them). */
 const OWN_ERRORS = new Set([
   'desk_taken',
@@ -344,8 +350,16 @@ export class HouseSession {
   readonly channels = signal<Channel[]>([]);
   /** Every open room of the house, as last asked for (the list of all rooms). */
   readonly openRooms = signal<OpenRoom[] | null>(null);
-  /** Furniture placed in the house. */
-  readonly decor = signal<Decor[]>([]);
+  /** The areas beside the house (ADR 0053), and the one I am in (0 = the house). */
+  readonly areas = signal<Area[]>([]);
+  readonly area = signal(0);
+  /** The house's own furniture, also while I am out in an area: its desks and tables stand on it. */
+  readonly homeDecor = signal<Decor[]>([]);
+  private readonly areaDecor = signal<Decor[]>([]);
+  /** What stands in the areas I am not in, as last asked for (`area.look`): for their pictures only. */
+  readonly areaLooks = signal<Readonly<Record<number, Decor[]>>>({});
+  /** The furniture of the map I am on. */
+  readonly decor = computed(() => (this.area.value ? this.areaDecor : this.homeDecor).value);
   /** Land, rooms and corridors built on top of the first house. */
   readonly layout = signal<Layout>(EMPTY_LAYOUT);
   /** The first house's map version: from the house's own answer first (HouseView.map), then from the welcome. */
@@ -761,9 +775,6 @@ export class HouseSession {
   readonly cars = signal<ReadonlyMap<number, CarState>>(new Map());
   /** The house did not take where I drove: the car is here (a new object each time). */
   readonly carBack = signal<{ id: number; x: number; y: number; turn: number } | null>(null);
-  /** The areas beside the house (ADR 0053), and the one I am in (0 = the house). */
-  readonly areas = signal<Area[]>([]);
-  readonly area = signal(0);
   /** Deleted areas that can still be brought back, and the owner's name for the house's own area. */
   readonly areasGone = signal<GoneArea[]>([]);
   readonly homeName = signal('');
@@ -830,6 +841,7 @@ export class HouseSession {
       tellPolls(false);
       for (const answer of this.asks.values()) answer(null);
       this.asks.clear();
+      this.areaWait?.answer(false);
       for (const answer of this.aroundWaiters.values()) answer(false);
     },
     retry: (code) => {
@@ -951,6 +963,41 @@ export class HouseSession {
     else if (this.binPen && msg.t === 'throw') ws.send(encodeThrow(msg));
     else if (this.binPen && msg.t === 'emote') ws.send(encodeEmote(msg.e));
     else ws.send(JSON.stringify({ v: 1, ...msg }));
+  }
+
+  /**
+   * Go to an area (0 = the house). True once I am there: `area` and `decor` are then those of the new map. False when it is
+   * gone, or when the house does not answer (I stay where I am).
+   */
+  goArea(id: number): Promise<boolean> {
+    if (id === this.area.peek()) return Promise.resolve(true);
+    return this.open ? this.askArea(id) : Promise.resolve(false);
+  }
+
+  private areaWait: { id: number; answer: (there: boolean) => void } | null = null;
+  private askArea(id: number): Promise<boolean> {
+    this.areaWait?.answer(false);
+    return new Promise((done) => {
+      const wait = {
+        id,
+        answer: (there: boolean) => {
+          clearTimeout(late);
+          if (this.areaWait === wait) this.areaWait = null;
+          done(there);
+        },
+      };
+      const late = setTimeout(wait.answer, AREA_WAIT_MS, false);
+      this.areaWait = wait;
+      this.send({ t: 'area.go', id });
+    });
+  }
+
+  /** Furniture came, changed or went. Everybody hears of the house's; an area's pieces have ids of their own. */
+  private putDecor(come: Decor[], gone: number[]) {
+    const ids = new Set([...gone, ...come.map((d) => d.id)]);
+    if (!ids.size) return;
+    const list = [...ids].some((id) => id > AREA_ID_BASE) ? this.areaDecor : this.homeDecor;
+    list.value = [...list.value.filter((d) => !ids.has(d.id)), ...come].sort((a, b) => a.id - b.id);
   }
 
   /** What I send changes the lines that stay: my own strokes, my erasing, and the end of my share. */
@@ -1349,6 +1396,8 @@ export class HouseSession {
   private moved(r: Move & { sid: number }) {
     const e = this.ents.get(r.sid);
     if (!e) return;
+    // (they appear where they arrived, without gliding there from where they stood on the other map)
+    if (e.landing) Object.assign(e, { x: r.x, y: r.y, landing: 0 });
     e.tx = r.x;
     e.ty = r.y;
     e.dir = r.dir as Dir;
@@ -1357,7 +1406,7 @@ export class HouseSession {
 
   private syncRoster() {
     this.roster.value = [...this.ents.values()].map(
-      ({ tx: _x, ty: _y, walk: _w, moving: _m, sdir: _d, say: _s, emote: _e, ...p }) => p,
+      ({ tx: _x, ty: _y, walk: _w, moving: _m, sdir: _d, say: _s, emote: _e, landing: _l, ...p }) => p,
     );
   }
 
@@ -1484,6 +1533,8 @@ export class HouseSession {
         this.binPen = m.bin === true;
         dndUntil.value = m.dnd ?? 0;
         const prevSid = this.sid.peek();
+        // the house takes a new connection for somebody at home: out in an area, I ask to be let back in below
+        const stay = m.areas?.some((a) => a.id === this.area.peek()) ? this.area.peek() : 0;
         batch(() => {
           this.ents.clear();
           this.penKept.clear();
@@ -1501,11 +1552,11 @@ export class HouseSession {
           this.pruneRoomNotices();
           this.penClosed.value = new Set(m.penClosed ?? []);
           this.penFull.value = new Set(m.penFull ?? []);
-          this.decor.value = m.decor ?? [];
+          this.homeDecor.value = m.decor ?? [];
           this.areas.value = m.areas ?? [];
           this.areasGone.value = m.areasGone ?? [];
           this.homeName.value = m.homeName ?? '';
-          this.area.value = 0;
+          this.area.value = stay;
           this.roleDefs.value = m.roleDefs ?? [];
           this.memberRoles.value = m.memberRoles ?? {};
           this.office.value = m.office ?? viewOffice(initialOffice(), '', Date.now(), '');
@@ -1557,6 +1608,11 @@ export class HouseSession {
           this.syncRoster();
           this.status.value = 'open';
         });
+        if (stay)
+          void this.askArea(stay).then((there) => {
+            // it is gone (when it is the line that dropped again, the next welcome asks once more)
+            if (!there && this.open) this.area.value = 0;
+          });
         if (prevSid && prevSid !== m.sid) this.onReset?.();
         this.onStroke?.(null);
         this.onDgStroke?.(null);
@@ -1589,6 +1645,8 @@ export class HouseSession {
         if (m.dnd !== undefined && (m.sid === this.sid.peek() || e?.uid === this.uid)) dndUntil.value = m.dnd;
         if (!e) return;
         const { v: _v, t: _t, sid: _s, ...st } = m;
+        if (st.zone !== undefined && areaOfZone(st.zone) !== areaOfZone(e.zone))
+          e.landing = performance.now() + LANDING_MS;
         Object.assign(e, st);
         if (st.share !== undefined && !st.share) this.penKept.delete(m.sid);
         this.syncRoster();
@@ -1659,10 +1717,7 @@ export class HouseSession {
         return;
       }
       case 'decor':
-        this.decor.value = [...this.decor.value.filter((d) => d.id !== m.decor.id), m.decor].sort(
-          (a, b) => a.id - b.id,
-        );
-        return;
+        return this.putDecor([m.decor], []);
       case 'journal': {
         const previous = this.journal.value;
         this.journal.value = m.journal;
@@ -1686,19 +1741,12 @@ export class HouseSession {
         return;
       }
       case 'decor.gone':
-        this.decor.value = this.decor.value.filter((d) => d.id !== m.id);
-        return;
+        return this.putDecor([], [m.id]);
       case 'decor.result':
         this.onDecorResult?.(m);
         return;
-      case 'decor.batch': {
-        const gone = new Set(m.gone);
-        const back = new Set(m.decor.map((d) => d.id));
-        this.decor.value = [...this.decor.value.filter((d) => !gone.has(d.id) && !back.has(d.id)), ...m.decor].sort(
-          (a, b) => a.id - b.id,
-        );
-        return;
-      }
+      case 'decor.batch':
+        return this.putDecor(m.decor, m.gone);
       case 'layout':
         this.layout.value = m.layout;
         this.onLayout?.(m);
@@ -2011,17 +2059,24 @@ export class HouseSession {
           this.areas.value = m.areas;
           this.areasGone.value = m.gone;
           this.homeName.value = m.home;
+          // it was deleted while my line was down, so the house had nobody there to bring home
+          if (!m.areas.some((a) => a.id === this.area.peek())) this.area.value = 0;
         });
+        return;
+      case 'area.look':
+        this.areaLooks.value = { ...this.areaLooks.value, [m.id]: m.decor };
         return;
       case 'area.in':
         for (const p of m.at) {
           const e = this.ents.get(p.sid);
-          if (e) Object.assign(e, { x: p.x, y: p.y, tx: p.x, ty: p.y, dir: p.dir, moving: false });
+          if (e) Object.assign(e, { x: p.x, y: p.y, tx: p.x, ty: p.y, dir: p.dir, moving: false, landing: 0 });
         }
         batch(() => {
           this.area.value = m.id;
-          this.decor.value = m.decor;
+          this.areaDecor.value = m.id ? m.decor : [];
+          if (!m.id) this.homeDecor.value = m.decor;
         });
+        if (this.areaWait?.id === m.id) this.areaWait.answer(true);
         return;
       case 'grp':
         this.groups.value = new Map(this.groups.value).set(m.id, m.members);
@@ -2360,6 +2415,7 @@ export class HouseSession {
         return;
       case 'error':
         this.lastError.value = m.code;
+        if (m.code === 'no_area') this.areaWait?.answer(false);
         if (m.code.startsWith('lv_')) this.lvError.value = { code: m.code, n: Date.now() };
         if (m.code === 'too_many_reminds') toast('ตั้งเตือนครบ 50 รายการแล้ว ยกเลิกรายการเก่าที่กระดิ่ง', 3500);
         if (m.code === 'bad_remind_time') toast('เลือกเวลาในอนาคตไม่เกิน 30 วัน', 3500);

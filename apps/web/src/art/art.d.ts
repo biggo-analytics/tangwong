@@ -203,6 +203,16 @@ export const MAP: {
  * follow, in place. Safe to call again with the same version.
  */
 export function useMap(ver: string | undefined, fuse?: boolean): void;
+/** The places of a map version, whichever map is current: out in an area (ADR 0053) the page still lists those of the house. */
+export function placesOf(ver: string | undefined, fuse?: boolean): Places;
+export interface Places {
+  readonly fused: boolean;
+  readonly base: boolean;
+  readonly meet: boolean;
+  readonly hammock: boolean;
+  readonly zones: readonly Zone[];
+  readonly gameAreas: readonly { id: string; name: string; r: Rect; act: string }[];
+}
 export const STATIC: HTMLCanvasElement;
 export const PROPS: Prop[];
 export const SOLIDS: Rect[];

@@ -740,11 +740,17 @@ type PushSubRow = {
   muted: number;
   at: number;
 };
-/** Only non-default fields go on the wire, so old clients and small messages stay as they were. */
-/** The stored number of a layer: 1 in front, -1 behind, 0 by the base line. */
 type AreaChangeMsg = Extract<SpaceClientMsg, { t: 'area.add' | 'area.edit' | 'area.del' | 'area.restore' }>;
 type AreaDecorMsg = Extract<SpaceClientMsg, { t: `decor.${string}` }>;
+/**
+ * The server does not know the catalog, so lighting is open to every member (a lamp is a shared switch). Turning,
+ * mirroring and resizing change the place, and stay with whoever may furnish it.
+ */
+const onlySwitches = (m: Extract<SpaceClientMsg, { t: 'decor.set' }>) =>
+  [m.turn, m.flip, m.layer, m.w, m.h].every((x) => x === undefined);
+/** The stored number of a layer: 1 in front, -1 behind, 0 by the base line. */
 const layerNum = (l: 'front' | 'back' | 'auto'): number => (l === 'front' ? 1 : l === 'back' ? -1 : 0);
+/** Only non-default fields go on the wire, so old clients and small messages stay as they were. */
 const toDecor = (r: DecorRow): Decor => ({
   id: r.id,
   item: r.item,
@@ -3998,16 +4004,20 @@ export class SpaceDO extends DurableObject<Env> {
     this.announceBag(me.uid);
   }
 
-  /** Is the person standing next to a piece of the house's shop? */
+  /** Is the person standing next to a piece of the house's shop, on the map they are on? */
   private nearShop(p: Peer): boolean {
-    const marks = FIGHT_SHOP_DECOR.map(() => '?').join(',');
-    return this.sql
-      .exec<{ x: number; y: number }>(
-        `SELECT x, y FROM decor WHERE gone_with IS NULL AND item IN (${marks})`,
-        ...FIGHT_SHOP_DECOR,
-      )
-      .toArray()
-      .some((d) => Math.hypot(d.x - p.x, d.y - p.y) <= FIGHT_STALL_REACH);
+    const shop = `item IN (${FIGHT_SHOP_DECOR.map(() => '?').join(',')})`;
+    const pieces = p.area
+      ? this.sql.exec<{ x: number; y: number }>(
+          `SELECT x, y FROM area_decor WHERE area = ? AND gone_at IS NULL AND ${shop}`,
+          p.area,
+          ...FIGHT_SHOP_DECOR,
+        )
+      : this.sql.exec<{ x: number; y: number }>(
+          `SELECT x, y FROM decor WHERE gone_with IS NULL AND ${shop}`,
+          ...FIGHT_SHOP_DECOR,
+        );
+    return pieces.toArray().some((d) => Math.hypot(d.x - p.x, d.y - p.y) <= FIGHT_STALL_REACH);
   }
 
   /** Erasure leaves only a random receipt to reverse any debit whose item was never granted. */
@@ -4337,6 +4347,8 @@ export class SpaceDO extends DurableObject<Env> {
         if (owner !== me.uid && !ownerLeftIt) return fail('desk_busy', this.memberRow(sitter)?.name ?? '');
         this.standUid(sitter, owner === me.uid ? { out: me.name } : undefined);
       }
+      // desks stand in the house: somebody out in an area is brought home to it
+      if (me.area) this.areaGo(ws, me, 0, now);
       // one seat at a time: moving to another desk lets the first one go
       this.sql.exec('DELETE FROM desk_sit WHERE uid = ?', me.uid);
       this.sql.exec('INSERT OR REPLACE INTO desk_sit(chair, uid, off_since) VALUES (?, ?, NULL)', chair.id, me.uid);
@@ -8523,7 +8535,7 @@ export class SpaceDO extends DurableObject<Env> {
       out = addArea(this.sql, { name, icon, size, door, floor, kind: kind ?? 'empty' }, me.uid, now);
     } else if (m.t === 'area.edit') {
       if (!m.id) this.setKv('area_home', m.name);
-      else out = renameArea(this.sql, m.id, m.name, m.icon ?? 'tree');
+      else out = renameArea(this.sql, m.id, m.name, m.icon);
     } else if (m.t === 'area.restore') out = restoreArea(this.sql, m.id, now);
     else {
       out = dropArea(this.sql, m.id, now);
@@ -8544,8 +8556,13 @@ export class SpaceDO extends DurableObject<Env> {
       return this.send(ws, { v: 1, t: 'error', code: 'no_area' });
     // already there: nothing is crossed, so nothing changes
     if ((me.area ?? 0) === id) return;
-    // a desk and a car are left behind with the house
-    this.standSocket(ws, me);
+    // a desk and a car are left behind with the house, and free for the next one
+    if (me.desk) {
+      this.standSocket(ws, me);
+      this.standUid(me.uid);
+      this.send(ws, { v: 1, t: 'desk.me', id: 0 });
+      this.broadcastDesks();
+    }
     this.carLeave(ws, me);
     const zone = id ? areaZone(id) : 'yard';
     const wasMeet = this.isMeetZone(me.zone) ? me.zone : null;
@@ -8589,14 +8606,24 @@ export class SpaceDO extends DurableObject<Env> {
     }
   }
 
+  /** Furnishing an area is the owner's alone, except for its lamps. */
   private areaFurnish(ws: WebSocket, me: Peer, m: AreaDecorMsg, now: number) {
     const area = listAreas(this.sql).find((a) => a.id === me.area);
-    if (!area || this.house()?.owner !== me.uid) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
+    const may = this.house()?.owner === me.uid || (m.t === 'decor.set' && onlySwitches(m));
+    if (!area || !may) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
     const out = areaDecorMessage(this.sql, area, me.uid, m, now);
     if ('error' in out) return this.send(ws, { v: 1, t: 'error', code: out.error });
     const msg: SpaceServerMsg =
-      'decor' in out ? { v: 1, t: 'decor', decor: out.decor } : { v: 1, t: 'decor.batch', decor: [], gone: out.gone };
+      'decor' in out
+        ? { v: 1, t: 'decor', decor: out.decor }
+        : { v: 1, t: 'decor.batch', decor: out.back, gone: out.gone };
     for (const s of this.peers()) if (s.p.area === area.id) this.send(s.ws, msg);
+    if ('decor' in out) return;
+    const { skipped } = out;
+    if (m.t === 'decor.undo')
+      this.send(ws, { v: 1, t: 'decor.result', op: 'undo', done: out.back.map((d) => d.id), skipped });
+    else if (m.t === 'decor.delMany')
+      this.send(ws, { v: 1, t: 'decor.result', op: 'delMany', done: out.gone, skipped });
   }
 
   private peers(): { ws: WebSocket; p: Peer }[] {
@@ -11062,6 +11089,13 @@ export class SpaceDO extends DurableObject<Env> {
     if (m.t === 'area.add' || m.t === 'area.edit' || m.t === 'area.del' || m.t === 'area.restore')
       return this.areaChange(ws, me, m, now);
     if (m.t === 'area.go') return this.areaGo(ws, me, m.id, now);
+    if (m.t === 'area.look')
+      return this.send(
+        ws,
+        listAreas(this.sql).some((a) => a.id === m.id)
+          ? { v: 1, t: 'area.look', id: m.id, decor: areaDecor(this.sql, m.id) }
+          : { v: 1, t: 'error', code: 'no_area' },
+      );
     // furnishing where I am: an area's pieces live apart from the house's
     if (me.area && m.t.startsWith('decor.')) return this.areaFurnish(ws, me, m as AreaDecorMsg, now);
     this.used(ws, me, FEATURES[m.t] ?? (isLayoutMsg(m) ? 'build' : undefined), now);
@@ -11316,15 +11350,8 @@ export class SpaceDO extends DurableObject<Env> {
       case 'decor.set': {
         const before = this.decor().find((d) => d.id === m.id);
         if (!before) return this.send(ws, { v: 1, t: 'error', code: 'no_decor' });
-        // the server does not know the catalog, so lighting is open to every member (a lamp is a shared switch);
-        // turning and mirroring change the room and stay with decorators (on a desk owner's desk: with the owner)
-        if (
-          m.turn !== undefined ||
-          m.flip !== undefined ||
-          m.layer !== undefined ||
-          m.w !== undefined ||
-          m.h !== undefined
-        ) {
+        // anything but a switch stays with decorators (on a desk owner's desk: with the owner)
+        if (!onlySwitches(m)) {
           const dk = this.deskOfPiece(m.id, this.deskRows());
           if (dk?.owner) {
             if (dk.owner !== me.uid) return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });

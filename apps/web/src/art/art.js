@@ -758,11 +758,17 @@ export function useTheme(theme){
   if(finish===FINISHES[theme])return false;
   finish=FINISHES[theme];paintStatic();return true;
 }
+const versionOf=(ver,fuse)=>{const v=MAPS[ver]?ver:'v1',fused=!!fuse&&v==='v2';return{v,fused,m:fused?MAPS.v2f:MAPS[v]}};
+/** The places of a map version, whichever map is current: out in an area (ADR 0053) the page still names and lists those of the house. */
+function placesOf(ver,fuse){
+  const {fused,m}=versionOf(ver,fuse);
+  return{fused,base:m.base!==false,meet:m.meet,hammock:m.hammock,zones:m.zones,gameAreas:m.gameAreas};
+}
 /** Make this map version the current one ('v1' for anything else): the first house's map of the house you are in. Safe to call again. */
 function useMap(ver,fuse){
-  const v=MAPS[ver]?ver:'v1',fused=!!fuse&&v==='v2';
+  const {v,fused,m}=versionOf(ver,fuse);
   if(MAP.ver===v&&MAP.fused===fused)return;
-  M=fused?MAPS.v2f:MAPS[v];
+  M=m;
   WW=M.ww;WH=M.wh;FX1=M.fx1;FY1=M.fy1;TVX=M.tvx;
   Object.assign(MAP,{ver:v,fused,base:M.base!==false,meet:M.meet,hammock:M.hammock,gap:M.gap,under:M.under,spawn:M.spawn,whisperDoor:M.whisperDoor,meetDoor:M.meetDoor});
   fillList(SOLIDS,[...M.solids,...M.trees.map(([,cx,base])=>[cx-6,base-4,12,4]),...M.pillars.map(([tx,ty])=>[tx*16+1,ty*16+10,14,6]),...M.solidsAfter]);
@@ -909,4 +915,4 @@ Object.assign(STROKE,{
  'dc-fence':'<path d="M4 20V8l2-2 2 2v12M10 20V8l2-2 2 2v12M16 20V8l2-2 2 2v12M3 12h18M3 16h18"/>',
 });
 export {INK,STROKE,BM,svgRows,icon,SV,SUIT_SVG,mk,rectFn,grass,disc,outline,sprite2,mulberry32,PEOPLE,sprite,spriteAnim,setPersonLz,lzReady,lzKey,lzFull,lzTrim,onLz,porSrc,portrait,DOG,setPerson,shade,hashStr,
-  TV,TVX,tvKey,tvPic,WW,WH,FX0,FY0,FX1,FY1,MAP,useMap,STATIC,PROPS,SOLIDS,ZONES,GAME_AREAS,UNDER,YARD,LABELS,BULBS,LIGHTS,PROMPTS,SFX,SOUND_IDS,Radio,MEET_SEATS,MEET_EXIT,SPOTS};
+  TV,TVX,tvKey,tvPic,WW,WH,FX0,FY0,FX1,FY1,MAP,useMap,placesOf,STATIC,PROPS,SOLIDS,ZONES,GAME_AREAS,UNDER,YARD,LABELS,BULBS,LIGHTS,PROMPTS,SFX,SOUND_IDS,Radio,MEET_SEATS,MEET_EXIT,SPOTS};

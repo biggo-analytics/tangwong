@@ -7,7 +7,6 @@ import {
   AREA_KEEP_MS,
   AREA_MAX,
   AREA_SIZES,
-  AREA_STARTS,
   type Area,
   type AreaDoor,
   type AreaFloor,
@@ -15,16 +14,26 @@ import {
   type AreaKind,
   type AreaSize,
   boardSetGame,
+  DECOR_UNDO_MS,
   type Decor,
   type GoneArea,
   isDeskItem,
   type SpaceClientMsg,
+  startPieces,
   TILE,
 } from '@tangwong/protocol';
 
 export const AREA_SCHEMA = `CREATE TABLE IF NOT EXISTS areas(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, icon TEXT NOT NULL, size TEXT NOT NULL, door TEXT NOT NULL, floor TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL, gone_at INTEGER);
   CREATE TABLE IF NOT EXISTS area_decor(id INTEGER PRIMARY KEY AUTOINCREMENT, area INTEGER NOT NULL, item TEXT NOT NULL, x INTEGER NOT NULL, y INTEGER NOT NULL, turn INTEGER NOT NULL DEFAULT 0, flip INTEGER NOT NULL DEFAULT 0, on_ INTEGER NOT NULL DEFAULT 0, w INTEGER, h INTEGER, layer INTEGER NOT NULL DEFAULT 0, by TEXT NOT NULL, at INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS area_decor_area ON area_decor(area);`;
+/**
+ * A piece taken out stays for a while, marked, so that `decor.undo` brings back the very piece (a crop with its age).
+ * Running it twice changes nothing.
+ */
+export function areaUndoSchema(sql: SqlStorage) {
+  if (!sql.exec("SELECT 1 FROM pragma_table_info('area_decor') WHERE name = 'gone_at'").toArray().length)
+    sql.exec('ALTER TABLE area_decor ADD COLUMN gone_at INTEGER');
+}
 
 type Row = {
   id: number;
@@ -113,25 +122,16 @@ export function addArea(
       now,
     )
     .one();
-  const [w, h] = AREA_SIZES[a.size];
-  for (const [item, x, y, dx = 0, dy = 0, days = 0] of AREA_STARTS[a.kind].pieces)
-    sql.exec(
-      'INSERT INTO area_decor(area, item, x, y, by, at) VALUES (?, ?, ?, ?, ?, ?)',
-      id,
-      item,
-      Math.round(x * w) * TILE + dx,
-      Math.round(y * h) * TILE + dy,
-      uid,
-      now - days * 86_400_000,
-    );
+  for (const { item, x, y, at } of startPieces(a.kind, a.size, now))
+    sql.exec('INSERT INTO area_decor(area, item, x, y, by, at) VALUES (?, ?, ?, ?, ?, ?)', id, item, x, y, uid, at);
   return 'ok';
 }
 
-export function renameArea(sql: SqlStorage, id: number, name: string, icon: AreaIcon): 'ok' | 'no_area' | 'area_name' {
+export function renameArea(sql: SqlStorage, id: number, name: string, icon?: AreaIcon): 'ok' | 'no_area' | 'area_name' {
   const have = listAreas(sql);
   if (!have.some((a) => a.id === id)) return 'no_area';
   if (have.some((a) => a.id !== id && a.name === name)) return 'area_name';
-  sql.exec('UPDATE areas SET name = ?, icon = ? WHERE id = ?', name, icon, id);
+  sql.exec('UPDATE areas SET name = ?, icon = COALESCE(?, icon) WHERE id = ?', name, icon ?? null, id);
   return 'ok';
 }
 
@@ -153,24 +153,30 @@ export function restoreArea(sql: SqlStorage, id: number, now: number): 'ok' | 'n
 }
 
 export function areaDecor(sql: SqlStorage, area: number): Decor[] {
-  return sql.exec<Row>('SELECT * FROM area_decor WHERE area = ? ORDER BY id', area).toArray().map(toDecor);
+  return sql
+    .exec<Row>('SELECT * FROM area_decor WHERE area = ? AND gone_at IS NULL ORDER BY id', area)
+    .toArray()
+    .map(toDecor);
 }
 
 type DecorMsg = Extract<SpaceClientMsg, { t: `decor.${string}` }>;
-export type AreaDecorResult = { decor: Decor } | { gone: number[] } | { error: string };
+/** One piece as it is now, or several that came back or went (`skipped` did not go through), or the code of why not. */
+export type AreaDecorResult =
+  { decor: Decor } | { back: Decor[]; gone: number[]; skipped: number[] } | { error: string };
 
-/** Furnishing an area: place, move, turn and remove. Desks and board-game sets stay in the house. */
+/** Furnishing an area: place, move, turn, remove and take that back. Desks and board-game sets stay in the house. */
 export function areaDecorMessage(sql: SqlStorage, area: Area, uid: string, m: DecorMsg, now: number): AreaDecorResult {
   const [w, h] = AREA_SIZES[area.size];
   const inside = (x: number, y: number) => x >= 0 && y >= 0 && x <= w * TILE && y <= h * TILE;
   const one = (id: number) =>
-    sql.exec<Row>('SELECT * FROM area_decor WHERE id = ? AND area = ?', id - AREA_ID_BASE, area.id).toArray()[0];
+    sql
+      .exec<Row>('SELECT * FROM area_decor WHERE id = ? AND area = ? AND gone_at IS NULL', id - AREA_ID_BASE, area.id)
+      .toArray()[0];
   switch (m.t) {
     case 'decor.add': {
       if (m.desk !== undefined || isDeskItem(m.item) || boardSetGame(m.item)) return { error: 'area_item' };
       if (!inside(m.x, m.y)) return { error: 'not_allowed' };
-      const n = sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM area_decor WHERE area = ?', area.id).one().n;
-      if (n >= AREA_DECOR_MAX) return { error: 'too_many_decor' };
+      if (areaDecor(sql, area.id).length >= AREA_DECOR_MAX) return { error: 'too_many_decor' };
       const row = sql
         .exec<Row>(
           'INSERT INTO area_decor(area, item, x, y, turn, flip, w, h, layer, by, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *',
@@ -212,9 +218,36 @@ export function areaDecorMessage(sql: SqlStorage, area: Area, uid: string, m: De
     }
     case 'decor.del':
     case 'decor.delMany': {
-      const gone = (m.t === 'decor.del' ? [m.id] : m.ids).filter((id) => one(id));
-      for (const id of gone) sql.exec('DELETE FROM area_decor WHERE id = ?', id - AREA_ID_BASE);
-      return gone.length ? { gone } : { error: 'no_decor' };
+      const ids = [...new Set(m.t === 'decor.del' ? [m.id] : m.ids)];
+      const gone = ids.filter((id) => one(id));
+      if (!gone.length) return { error: 'no_decor' };
+      sql.exec('DELETE FROM area_decor WHERE gone_at < ?', now - DECOR_UNDO_MS);
+      // what goes together shares one moment, by which it comes back together
+      for (const id of gone) sql.exec('UPDATE area_decor SET gone_at = ? WHERE id = ?', now, id - AREA_ID_BASE);
+      return { back: [], gone, skipped: ids.filter((id) => !gone.includes(id)) };
+    }
+    case 'decor.undo': {
+      const last = sql
+        .exec<Row & { gone_at: number }>(
+          'SELECT * FROM area_decor WHERE area = ? AND gone_at >= ? ORDER BY gone_at DESC, id',
+          area.id,
+          now - DECOR_UNDO_MS,
+        )
+        .toArray()
+        .filter((r, _, all) => r.gone_at === all[0]!.gone_at);
+      if (!last.length) return { error: 'nothing_to_undo' };
+      const blocked = new Set(m.skip ?? []);
+      const spot = (d: Pick<Row, 'item' | 'x' | 'y'>) => `${d.item}:${d.x}:${d.y}`;
+      const live = areaDecor(sql, area.id);
+      const taken = new Set(live.map(spot));
+      const back = last
+        .filter((r) => !blocked.has(r.id + AREA_ID_BASE) && !taken.has(spot(r)))
+        .slice(0, Math.max(0, AREA_DECOR_MAX - live.length));
+      const out = last.filter((r) => !back.includes(r));
+      for (const r of back) sql.exec('UPDATE area_decor SET gone_at = NULL WHERE id = ?', r.id);
+      // what found no room is gone for good, as in the house: the next undo is for the delete before this one
+      for (const r of out) sql.exec('DELETE FROM area_decor WHERE id = ?', r.id);
+      return { back: back.map(toDecor), gone: [], skipped: out.map((r) => r.id + AREA_ID_BASE) };
     }
     default:
       return { error: 'not_allowed' };

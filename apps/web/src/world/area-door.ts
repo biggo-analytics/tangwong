@@ -1,5 +1,6 @@
 // The door between the house and an area: where it stands on a map, and its picture (ADR 0053).
-import type { AreaDoor } from '@tangwong/protocol';
+import type { AreaDoor, AreaIcon } from '@tangwong/protocol';
+import { AREA_STROKES } from '../art/area-icons';
 
 export interface Door {
   /** The middle of the threshold (map px): walking here goes through. */
@@ -7,8 +8,6 @@ export interface Door {
   y: number;
   side: AreaDoor | 'n';
   area: number;
-  name: string;
-  people: number;
 }
 export const OPPOSITE: Record<AreaDoor, AreaDoor | 'n'> = { s: 'n', w: 'e', e: 'w' };
 /** Half the width of the opening, and how deep from the threshold counts as going through. */
@@ -113,43 +112,26 @@ export interface DoorPost {
   h: number;
 }
 
-/** A name plate at the first of these places where it covers no room; none free: it is left out. */
-function label(
-  g: CanvasRenderingContext2D,
-  text: string,
-  places: [number, number][],
-  walled: (x: number, y: number) => boolean,
-) {
-  const w = Math.round(g.measureText(text).width + 8);
-  const spot = places.find(([x, y]) => {
-    for (let dx = -w / 2; ; dx = Math.min(dx + 8, w / 2)) {
-      if (walled(x + dx, y - 6) || walled(x + dx, y + 6)) return false;
-      if (dx >= w / 2) return true;
-    }
-  });
-  if (!spot) return undefined;
-  const [x, y] = spot;
-  g.fillStyle = 'rgba(255,255,255,.92)';
-  g.fillRect(Math.round(x - w / 2), y - 6, w, 12);
-  g.fillStyle = '#3A3F5C';
-  g.fillText(text, x, y + 0.5);
-  return spot;
-}
-
-export function drawDoor(
+/** What stands at a door: a gap in a short run of fence, and arrows on the ground that point the way out. */
+export function drawGate(
   g: CanvasRenderingContext2D,
   d: Door,
-  font: string,
   post: DoorPost | null,
-  warn: string,
   walled: (x: number, y: number) => boolean,
 ) {
   const x = Math.round(d.x);
   const y = Math.round(d.y);
-  // the threshold, and a run of fence on each side of it
   const across = d.side === 'n' || d.side === 's';
-  g.fillStyle = 'rgba(58,44,40,.28)';
-  g.fillRect(x - (across ? 16 : 8), y - (across ? 6 : 16), across ? 32 : 16, across ? 12 : 32);
+  g.fillStyle = 'rgba(58,44,40,.34)';
+  g.fillRect(x - (across ? 16 : 8), y - (across ? 7 : 16), across ? 32 : 16, across ? 14 : 32);
+  const [ix, iy] = INWARD[d.side];
+  g.fillStyle = 'rgba(255,255,255,.72)';
+  for (const from of [3, -3])
+    for (let i = -4; i <= 4; i++) {
+      // a chevron: the further from its middle, the further back
+      const out = from + Math.abs(i) - 2;
+      g.fillRect(x + ix * out + (across ? i : 0) - 1, y + iy * out + (across ? 0 : i) - 1, 2, 2);
+    }
   for (const s of [-1, 1])
     for (let i = 0; i < 3; i++) {
       const px = x + (across ? s * (20 + i * 12) : 0);
@@ -161,36 +143,110 @@ export function drawDoor(
         g.fillRect(px - 2, py - 12, 4, 12);
       }
     }
-  g.font = font;
-  g.textAlign = 'center';
+}
+
+export interface DoorSign {
+  icon: AreaIcon | 'home';
+  name: string;
+  people: number;
+  /** A word for whoever stands at the door ('' = nobody near). */
+  note: string;
+}
+
+/**
+ * Where a sign of this size (map px) goes: beside the gate, clear of the way through it, wholly in view and over no room when
+ * there is such a place; else pushed into view. Its middle, or null when the door is out of view.
+ */
+export function signPlace(
+  d: Door,
+  w: number,
+  h: number,
+  view: Box,
+  walled: (x: number, y: number) => boolean,
+): { x: number; y: number } | null {
+  if (d.x < view.x0 - 24 || d.x > view.x1 + 24 || d.y < view.y0 - 24 || d.y > view.y1 + 24) return null;
+  const across = d.side === 'n' || d.side === 's';
+  const [ix, iy] = INWARD[d.side];
+  // past the last post on either side; outside the gate; on the way in, as the last choice
+  const spots = across
+    ? [
+        { x: d.x + 54 + w / 2, y: d.y - 4 },
+        { x: d.x - 54 - w / 2, y: d.y - 4 },
+        { x: d.x, y: d.y - iy * (26 + h / 2) },
+        { x: d.x, y: d.y + iy * (40 + h / 2) },
+      ]
+    : [
+        { x: d.x, y: d.y - 64 - h / 2 },
+        { x: d.x, y: d.y + 52 + h / 2 },
+        { x: d.x + ix * (40 + w / 2), y: d.y },
+      ];
+  const into = (v: number, half: number, lo: number, hi: number) =>
+    hi - lo < half * 2 ? (lo + hi) / 2 : Math.min(hi - half, Math.max(lo + half, v));
+  const placed = spots.map((s) => {
+    const at = { x: into(s.x, w / 2, view.x0, view.x1), y: into(s.y, h / 2, view.y0, view.y1) };
+    // (a sign may slide along its edge of the map to stay in view, but not onto the way through)
+    const slid = Math.abs(across ? at.y - s.y : at.x - s.x) > (across ? h : w) || Math.hypot(at.x - s.x, at.y - s.y) > w;
+    const onWay = Math.abs(at.x - d.x) < w / 2 + 14 && Math.abs(at.y - d.y) < h / 2 + 14;
+    let over = false;
+    for (const i of [-1, -0.5, 0, 0.5, 1])
+      for (const j of [-1, 1]) if (walled(at.x + (i * w) / 2, at.y + (j * h) / 2)) over = true;
+    return { at, cost: (onWay ? 4 : 0) + (slid ? 2 : 0) + (over ? 1 : 0) };
+  });
+  return placed.reduce((a, b) => (b.cost < a.cost ? b : a)).at;
+}
+
+let strokes: Map<string, Path2D> | null = null;
+/** The sign itself, drawn in screen pixels so that its words are as sharp as every other name on the map. */
+export function drawSign(
+  g: CanvasRenderingContext2D,
+  d: Door,
+  sign: DoorSign,
+  o: { S: number; ox: number; oy: number; k: number; view: Box; walled: (x: number, y: number) => boolean },
+) {
+  const { S, k } = o;
+  const font = (weight: number, px: number) => {
+    g.font = `${weight} ${Math.round(px * k)}px Anuphan, "Noto Sans Thai", sans-serif`;
+  };
+  const people = sign.people ? `${sign.people} คน` : '';
+  font(500, 11);
+  const pw = people ? g.measureText(people).width + 8 * k : 0;
+  const nw = sign.note ? g.measureText(sign.note).width : 0;
+  font(600, 13);
+  const w = Math.max(34 * k + g.measureText(sign.name).width + pw, 12 * k + nw) + 12 * k;
+  const h = (sign.note ? 46 : 28) * k;
+  const at = signPlace(d, w / S, h / S, o.view, o.walled);
+  if (!at) return;
+  const x = Math.round(at.x * S - o.ox - w / 2);
+  const y = Math.round(at.y * S - o.oy - h / 2);
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,.34)';
+  g.shadowBlur = 6 * k;
+  g.shadowOffsetY = k;
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.roundRect(x, y, w, h, 14 * k);
+  g.fill();
+  g.restore();
+  // the picture of what is behind the door: green for an area, the house's own colour for home
+  g.fillStyle = sign.icon === 'home' ? '#4a4fe0' : '#2a8a4e';
+  g.beginPath();
+  g.arc(x + 15 * k, y + 14 * k, 10 * k, 0, Math.PI * 2);
+  g.fill();
+  strokes ??= new Map(Object.entries(AREA_STROKES).map(([name, path]) => [name, new Path2D(path)]));
+  g.save();
+  g.translate(x + 8.4 * k, y + 7.4 * k);
+  g.scale((13.2 * k) / 24, (13.2 * k) / 24);
+  g.strokeStyle = '#fff';
+  g.lineWidth = 2.5;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.stroke(strokes.get(sign.icon)!);
+  g.restore();
   g.textBaseline = 'middle';
-  const text = d.people ? `${d.name} · ${d.people} คน` : d.name;
-  // above the gate, or below it, or to one side: wherever no wall is under it
-  const places: [number, number][] = [
-    [x, y - 28],
-    [x, y + 18],
-    [x + 56, y],
-    [x - 56, y],
-    // a narrow path between rooms: further out, where the ground opens
-    [x, y + 52],
-    [x, y - 52],
-  ];
-  const named = label(g, text, d.side === 'n' ? [[x + 56, y + 14], ...places] : places, walled);
-  if (warn)
-    label(
-      g,
-      warn,
-      // (never on top of the name)
-      (
-        [
-          [x, y - 42],
-          [x, y + 52],
-          [x, y + 68],
-          [x + 84, y - 14],
-          [x - 84, y - 14],
-        ] as [number, number][]
-      ).filter(([px, py]) => !named || Math.abs(py - named[1]) >= 14 || Math.abs(px - named[0]) >= 120),
-      walled,
-    );
-  g.textAlign = 'left';
+  g.fillStyle = '#252a47';
+  g.fillText(sign.name, x + 31 * k, y + 14.5 * k);
+  font(500, 11);
+  g.fillStyle = '#5a6080';
+  if (people) g.fillText(people, x + w - pw - 4 * k, y + 14.5 * k);
+  if (sign.note) g.fillText(sign.note, x + 12 * k, y + 35 * k);
 }
