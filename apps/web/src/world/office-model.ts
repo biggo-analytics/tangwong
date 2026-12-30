@@ -10,6 +10,7 @@ import {
   derive,
   houseRect,
   type Layout,
+  patchTiles,
   TILE,
   type TileRect,
 } from '@tangwong/protocol';
@@ -19,7 +20,6 @@ import type { Door } from './area-door';
 import type { DoorState } from './auto-door';
 import { OPEN_LAST } from './auto-door';
 import type { PlacedDecor } from './engine';
-import { patchTiles } from './layout';
 import { artwork, bed, furnish, planter, tree } from './office-furniture';
 import type { Bounds, Pool } from './office-gl';
 import { type Geometry, HUNG, M, type Paint, paint, SINK, type Side, shade } from './office-mesh';

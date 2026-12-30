@@ -1,6 +1,6 @@
 // A house's areas (ADR 0053): the house itself (area 0) and pages of land of its own that the owner adds, each one a map
 // with its own furniture. Walking through a door goes from one to the other. Both sides build an area's map from here.
-import { EMPTY_LAYOUT, type Layout } from './layout';
+import { EMPTY_LAYOUT, type Layout, type TileRect } from './layout';
 
 /** Areas a house may add beside itself. */
 export const AREA_MAX = 1;
@@ -73,6 +73,14 @@ export const AREA_PATCHES: Partial<Record<AreaKind, AreaPatch[]>> = {
   ],
   park: [{ style: 18, x: 0.56, y: 0.14, w: 0.2, h: 0.2, solid: true }],
 };
+
+/** The tiles a patch covers on an area of this size (its land starts at 0, 0). */
+export const patchTiles = (p: AreaPatch, land: { w: number; h: number }): TileRect => ({
+  x: Math.round(p.x * land.w),
+  y: Math.round(p.y * land.h),
+  w: Math.max(1, Math.round(p.w * land.w)),
+  h: Math.max(1, Math.round(p.h * land.h)),
+});
 
 /** A deleted area that can still be brought back. */
 export interface GoneArea {

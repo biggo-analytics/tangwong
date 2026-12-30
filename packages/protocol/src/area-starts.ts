@@ -63,8 +63,8 @@ export const AREA_STARTS: Record<AreaKind, { name: string; icon: AreaIcon; floor
     floor: 'grass',
     pieces: [
       ...fence(0.93),
-      ['tree-round', 0.04, 0.3],
-      ['tree-pine', 0.86, 0.32],
+      ['tree-round', 0.04, 0.38],
+      ['tree-pine', 0.84, 0.38],
       ['tree-oak-teal', 0.05, 0.78],
       ['bench-white', 0.3, 0.45],
       ['bench-white', 0.66, 0.45],
@@ -75,8 +75,8 @@ export const AREA_STARTS: Record<AreaKind, { name: string; icon: AreaIcon; floor
     icon: 'tree',
     floor: 'grass',
     pieces: [
-      ['tree-birch-green', 0.06, 0.3],
-      ['tree-apple', 0.84, 0.3],
+      ['tree-birch-green', 0.06, 0.38],
+      ['tree-apple', 0.84, 0.38],
       ['parasol-white', 0.28, 0.5],
       ['bench-wood-long', 0.25, 0.6],
       ...row('fm-grass-tufts-flowers-6', 0.75, 0.14, 0.2, 0.26, 0.7, 0.76, 0.82),

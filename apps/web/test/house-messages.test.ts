@@ -1,8 +1,12 @@
 import { meetInitial, meetView } from '@tangwong/meeting';
 import {
+  type Area,
+  areaZone,
   type ChatMsg,
+  type Decor,
   type DmMsg,
   decodeMove,
+  encodeRelay,
   HIST_PAGE,
   type HouseEvent,
   type PeerInfo,
@@ -1029,26 +1033,148 @@ describe('cars', () => {
 });
 
 describe('areas', () => {
+  const veg: Area = { id: 1, name: 'สวนผัก', icon: 'sprout', size: 's', door: 's', floor: 'grass', kind: 'empty' };
+  const garden = areaZone(1);
+  const mine = { id: 1_000_000_001, item: 'amp', x: 16, y: 32, by: 'me', at: 1 };
+  const home = { id: 7, item: 'sofa', x: 200, y: 200, by: 'me', at: 1 };
+  const enter = (
+    id: number,
+    decor: Decor[],
+    at: Extract<SpaceServerMsg, { t: 'area.in' }>['at'] = [],
+  ): SpaceServerMsg => ({ v: 1, t: 'area.in', id, decor, at });
+  const inGarden = () => {
+    const o = open({ areas: [veg], decor: [home] });
+    o.ws.receive(enter(1, [mine]));
+    return o;
+  };
+  /** The line drops and comes back; the house answers with this. */
+  const again = (ws: FakeWebSocket, extra: Parameters<typeof welcome>[0]) => {
+    ws.close(1006);
+    vi.advanceTimersByTime(2000);
+    const next = FakeWebSocket.instances.at(-1)!;
+    next.open();
+    next.receive(welcome(extra));
+    return { ws: next, sent: next.sent.filter((s) => s !== 'ping').map((s) => JSON.parse(String(s))) };
+  };
+
   it('keeps the list of areas, and on arriving in one takes its furniture and where people stand there', () => {
-    const { h, ws } = open();
-    const area = {
-      id: 1,
-      name: 'สวนผัก',
-      icon: 'sprout' as const,
-      size: 's' as const,
-      door: 's' as const,
-      floor: 'grass' as const,
-      kind: 'empty' as const,
-    };
-    ws.receive({ v: 1, t: 'areas', areas: [area] });
-    expect(h.areas.value).toEqual([area]);
-    const piece = { id: 1_000_000_001, item: 'amp', x: 16, y: 32, by: 'me', at: 1 };
-    ws.receive({ v: 1, t: 'area.in', id: 1, decor: [piece], at: [{ sid: 2, x: 40, y: 50, dir: 'up' }] });
+    const { h, ws } = open({ decor: [home] });
+    ws.receive({ v: 1, t: 'areas', areas: [veg], gone: [], home: 'บ้านริมคลอง' });
+    expect(h.areas.value).toEqual([veg]);
+    expect(h.homeName.value).toBe('บ้านริมคลอง');
+    ws.receive(enter(1, [mine], [{ sid: 2, x: 40, y: 50, dir: 'up' }]));
     expect(h.area.value).toBe(1);
-    expect(h.decor.value).toEqual([piece]);
+    expect(h.decor.value).toEqual([mine]);
     expect(h.ents.get(2)).toMatchObject({ x: 40, y: 50, tx: 40, ty: 50, dir: 'up' });
-    // a fresh welcome puts me back in the house
-    ws.receive(welcome({ areas: [area] }));
-    expect(h.area.value).toBe(0);
+    // what is asked for from afar is kept beside it
+    ws.receive({ v: 1, t: 'area.look', id: 2, decor: [home] });
+    expect(h.areaLooks.value).toEqual({ 2: [home] });
+    ws.receive(enter(0, [home]));
+    expect(h.decor.value).toEqual([home]);
+    // the area I am in is deleted: back in the house
+    ws.receive(enter(1, [mine]));
+    ws.receive({ v: 1, t: 'areas', areas: [], gone: [], home: '' });
+    expect([h.area.value, h.decor.value]).toEqual([0, [home]]);
+  });
+
+  it('keeps the furniture of the house and of the area apart, wherever I am', () => {
+    const { h, ws } = inGarden();
+    // someone at home moves the sofa and puts a lamp beside it: nothing of it shows here
+    const moved = { ...home, x: 216 };
+    const lamp = { ...home, id: 8, item: 'lamp' };
+    ws.receive({ v: 1, t: 'decor', decor: moved });
+    ws.receive({ v: 1, t: 'decor.batch', decor: [lamp], gone: [] });
+    expect(h.decor.value).toEqual([mine]);
+    expect(h.homeDecor.value).toEqual([moved, lamp]);
+    // and a piece of the area is no piece of the house
+    const second = { ...mine, id: mine.id + 1 };
+    ws.receive({ v: 1, t: 'decor', decor: second });
+    ws.receive({ v: 1, t: 'decor.gone', id: mine.id });
+    expect(h.decor.value).toEqual([second]);
+    expect(h.homeDecor.value).toEqual([moved, lamp]);
+    // an empty change changes nothing
+    ws.receive({ v: 1, t: 'decor.batch', decor: [], gone: [] });
+    expect(h.decor.value).toEqual([second]);
+  });
+
+  it('asks the house before it goes, and stays when it is not let in or hears nothing', async () => {
+    const { h, ws, sent } = open({ areas: [veg] });
+    expect(await h.goArea(0)).toBe(true);
+    expect(sent()).toEqual([]);
+
+    let there = h.goArea(1);
+    expect(sent()).toEqual([{ v: 1, t: 'area.go', id: 1 }]);
+    ws.receive(enter(1, [mine]));
+    expect(await there).toBe(true);
+
+    // it was deleted a moment ago
+    there = h.goArea(0);
+    ws.receive({ v: 1, t: 'error', code: 'no_area' });
+    expect(await there).toBe(false);
+    expect(h.area.value).toBe(1);
+
+    // no answer at all
+    there = h.goArea(0);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(await there).toBe(false);
+
+    // the line drops while I wait, and asking without a line is refused at once
+    there = h.goArea(0);
+    ws.close(1006);
+    expect(await there).toBe(false);
+    expect(await h.goArea(0)).toBe(false);
+  });
+
+  it('is still in the area after a reconnect, unless it was deleted meanwhile', async () => {
+    const { h, ws } = inGarden();
+    // the house takes a new connection for somebody at home, so I ask to be let in again
+    const back = again(ws, { areas: [veg], decor: [home] });
+    expect(h.area.value).toBe(1);
+    expect(back.sent).toContainEqual({ v: 1, t: 'area.go', id: 1 });
+    const fresh = { ...mine, x: 48 };
+    back.ws.receive(enter(1, [fresh]));
+    expect([h.area.value, h.decor.value]).toEqual([1, [fresh]]);
+
+    // refused this time: it is gone, and I am at home
+    const refused = again(back.ws, { areas: [veg], decor: [home] });
+    refused.ws.receive({ v: 1, t: 'error', code: 'no_area' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect([h.area.value, h.decor.value]).toEqual([0, [home]]);
+
+    // the list already says so
+    refused.ws.receive(enter(1, [mine]));
+    const gone = again(refused.ws, { areas: [], decor: [home] });
+    expect([h.area.value, h.decor.value]).toEqual([0, [home]]);
+    expect(gone.sent.filter((m) => m.t === 'area.go')).toEqual([]);
+  });
+
+  it('shows someone who crossed to another map from their first step there, without gliding across it', () => {
+    const { h, ws } = open({ areas: [veg] });
+    const e = h.ents.get(2)!;
+    // another room of the same map: nothing special
+    ws.receive({ v: 1, t: 'state', sid: 2, zone: 'whisper' });
+    expect(e.landing).toBeFalsy();
+    ws.receive({ v: 1, t: 'state', sid: 2, zone: garden });
+    expect(e.landing).toBeGreaterThan(performance.now());
+    ws.receive(encodeRelay(2, { x: 300, y: 40, dir: 'down' }).buffer);
+    expect(e).toMatchObject({ x: 300, y: 40, tx: 300, ty: 40, landing: 0 });
+    // from here on they walk as everybody does
+    ws.receive(encodeRelay(2, { x: 316, y: 40, dir: 'right' }).buffer);
+    expect(e).toMatchObject({ x: 300, tx: 316 });
+  });
+
+  it('notes on a message where its writer was, when that was not my map', () => {
+    const { h, ws } = inGarden();
+    ws.receive({ v: 1, t: 'chat', msg: msg(1, uidOf(2)) });
+    expect(h.chatArea.get(1)).toBe('ในบ้าน');
+    ws.receive({ v: 1, t: 'areas', areas: [veg], gone: [], home: 'บ้านริมคลอง' });
+    ws.receive({ v: 1, t: 'chat', msg: msg(2, uidOf(2)) });
+    expect(h.chatArea.get(2)).toBe('บ้านริมคลอง');
+    ws.receive({ v: 1, t: 'state', sid: 2, zone: garden });
+    ws.receive({ v: 1, t: 'chat', msg: msg(3, uidOf(2)) });
+    expect(h.chatArea.has(3)).toBe(false);
+    ws.receive(enter(0, [home]));
+    ws.receive({ v: 1, t: 'chat', msg: msg(4, uidOf(2)) });
+    expect(h.chatArea.get(4)).toBe('สวนผัก');
   });
 });

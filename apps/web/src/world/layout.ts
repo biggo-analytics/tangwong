@@ -4,10 +4,10 @@
 import {
   AREA_FLOOR_STYLES,
   AREA_PATCHES,
-  type AreaPatch,
   type Derived,
   type Layout,
   type Plot,
+  patchTiles,
   TILE,
   type TileRect,
   type WallTile,
@@ -51,14 +51,6 @@ export interface PlotArt {
 }
 
 const END_X = { L: 0, M: 16, R: 32, S: 48 } as const;
-
-/** The tiles of one of an area's ground patches (the plot of an area starts at 0, 0). */
-export const patchTiles = (p: AreaPatch, plot: { w: number; h: number }): TileRect => ({
-  x: Math.round(p.x * plot.w),
-  y: Math.round(p.y * plot.h),
-  w: Math.max(1, Math.round(p.w * plot.w)),
-  h: Math.max(1, Math.round(p.h * plot.h)),
-});
 
 /** Paint every plot with its lawn, corridors, room floors, walls and door openings. */
 export function paintPlots(layout: Layout, geo: Derived, img: HTMLImageElement | null): PlotArt[] {

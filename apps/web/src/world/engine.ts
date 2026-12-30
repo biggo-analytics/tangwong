@@ -59,6 +59,7 @@ import {
   NEAR_CHAT_RADIUS,
   nearChatReaches,
   onDeskTop,
+  patchTiles,
   planBounds,
   planById,
   planOffset,
@@ -177,16 +178,7 @@ import {
   type View,
 } from './idle-view';
 import { aimedAwayFromMap } from './input-target';
-import {
-  floorStyle,
-  litAreas,
-  loadRooms,
-  outlineOf,
-  type PlotArt,
-  paintOpening,
-  paintPlots,
-  patchTiles,
-} from './layout';
+import { floorStyle, litAreas, loadRooms, outlineOf, type PlotArt, paintOpening, paintPlots } from './layout';
 import { canWalk, drawLevel, isLevel, type Level, levelAction, levelBounds, levelZone } from './levels';
 import { applianceOf, dogAt, drawHouseDog, openAppliance } from './life-scene';
 import { LightBrushes } from './lights';
