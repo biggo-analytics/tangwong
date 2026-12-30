@@ -6980,7 +6980,6 @@ export class World {
     if (!this.level) {
       for (const d of this.areaDoors()) this.gates!.drawGate(g, d, this.doorPost, this.walledAt);
     }
-    this.hook('doors', this.doorList.map((d) => `${d.area}:${d.x},${d.y}`).join(';'));
     this.hook('area', String(house.area.value));
     const meetLocked = !!house.meet.value?.locked;
     if (!this.level && meetLocked) drawMeetDoor(g);
