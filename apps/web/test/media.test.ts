@@ -305,7 +305,7 @@ describe('LocalMedia: camera and screen', () => {
     const m = new LocalMedia();
     await m.setShare(true);
     expect(d.asked[0]).toEqual({
-      video: { width: { max: 1920 }, height: { max: 1920 }, frameRate: { ideal: 10, max: 15 } },
+      video: { width: { max: 2560 }, height: { max: 2560 }, frameRate: { ideal: 10, max: 15 } },
       audio: false,
     });
     const track = d.opened[0]!;
@@ -459,8 +459,8 @@ describe('LocalMedia: mobile connectivity and pending permissions', () => {
     expect(d.opened[0]!.applyConstraints).toHaveBeenCalledOnce();
     expect(d.opened[0]!.applyConstraints).toHaveBeenCalledWith(expect.objectContaining({ width: { ideal: 320 } }));
     expect(d.opened[1]!.applyConstraints).toHaveBeenCalledWith({
-      width: { max: 1920 },
-      height: { max: 1920 },
+      width: { max: 2560 },
+      height: { max: 2560 },
       frameRate: { ideal: 10, max: 15 },
     });
     connection.saveData = true;

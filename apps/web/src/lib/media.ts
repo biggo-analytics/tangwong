@@ -54,10 +54,10 @@ type NetworkHint = EventTarget & { saveData?: boolean; effectiveType?: string };
 
 /** Prefer readable screen text to high frame rates. Keep speech at the browser's native rate. */
 function videoConstraints(screen: boolean, reduced: boolean): MediaTrackConstraints {
-  // Only a ceiling, or a Retina screen would be too big for the bitrate. The same for both sides, so a 16:10 screen
-  // and a tall window keep their own pixels: letters blur as soon as the picture is scaled.
+  // Only a ceiling, or a 4K or 5K screen would be too big for the bitrate. Letters blur as soon as the picture is
+  // scaled, so it leaves a 2560 × 1440 screen and a tall window alone and takes little from a Retina laptop.
   if (screen) {
-    const side = { max: reduced ? 1280 : 1920 };
+    const side = { max: reduced ? 1280 : 2560 };
     return { width: side, height: side, frameRate: reduced ? { ideal: 5, max: 8 } : { ideal: 10, max: 15 } };
   }
   return {
