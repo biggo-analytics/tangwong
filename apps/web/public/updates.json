@@ -1,5 +1,18 @@
 [
   {
+    "id": "summary-questions-no-news",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "สรุปประชุมไม่เอาคำถามมาปนกับความคืบหน้าแล้ว",
+      "บรรทัดที่เป็นแค่การถามกันในห้อง เช่น “ถามความคืบหน้าตู้แช่” ไม่ขึ้นใต้ความคืบหน้าอีก เหลือแต่คำตอบใต้ชื่อคนที่ตอบ และคำตอบสั้น ๆ มีชื่อเรื่องกำกับบ่อยขึ้น"
+    ],
+    "en": [
+      "Questions no longer pass for progress in a meeting summary",
+      "A line that only repeats a question somebody asked in the room is left out. The answer stays under the name of whoever gave it, and short answers name their subject more often."
+    ]
+  },
+  {
     "id": "new-year-countdown",
     "day": null,
     "kind": "new",
