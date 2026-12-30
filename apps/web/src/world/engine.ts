@@ -5546,7 +5546,10 @@ export class World {
         return;
       }
       const stage = plotStep(plot, now) === 'harvest' ? GROW_STAGES : 1 + plot.drops;
-      const d = decorAs(item, decorNow() - (stage - 1) * DAY_MS);
+      const grown = (days: number) => decorAs(item, decorNow() - days * DAY_MS);
+      const d = grown(stage - 1);
+      // the next picture is fetched while this one shows: the crop must not blink away when it grows
+      decorLoaded(grown(stage));
       list.push({ y: p.y, o: p.y + 0.1, dec: { d, x: p.x + Math.round((TILE - d.w) / 2), turn: 0 } });
     });
   }
@@ -5575,7 +5578,8 @@ export class World {
     const plot = life.plots[i];
     const now = this.c.house.serverNow?.() ?? Date.now();
     const pic = decorPic(DECOR_BY_ID.get(p.item)!, p.turn);
-    this.warpTo(p.x + pic.w / 2, p.y + 6);
+    // behind this soil, facing what grows there; from its front, the next E would be for the row in front of it
+    this.warpTo(p.x + pic.w / 2, p.y - 12);
     this.self.dir = 'down';
     const step = plot ? plotStep(plot, now) : 'plant';
     if (step === 'grow') return;
