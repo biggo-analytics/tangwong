@@ -67,8 +67,8 @@ A maintainer reads new issues, labels them and replies. There is no guaranteed r
   separately.
 - **The apps for Mac, Android and Windows**, offered on the home page under **ติดตั้งแอปตั้งวง** ("Get TangWong"). They open
   the production site, so most changes arrive without a new installation. Their own versions are the releases tagged
-  `mac-v…`, `android-v…` and `windows-v…`. They need macOS 14, Android 8, or Windows 10 or 11 (x64) with WebView2. On
-  iPhone, add the site to the Home Screen from Safari.
+  `mac-v…`, `android-v…` and `windows-v…`. They need macOS 14 or later, Android 8 or later, or x64 Windows 10 (build 19041
+  or later) or 11 with WebView2. On iPhone, add the site to the Home Screen from Safari.
 - **Running TangWong yourself** ([`docs/DEPLOY.en.md`](docs/DEPLOY.en.md)) is supported on a best-effort basis. Ask in
   Discussions, and say which commit of `main` you run. Note that the pixel art is not in this repository: building
   the full web client needs read access to the private art repository. Without it, `pnpm art --placeholders` installs grey
@@ -128,6 +128,6 @@ maintainer จะอ่าน issue ใหม่ ติด label และตอ
 ### สิ่งที่ได้รับการดูแล
 
 - **Production** ที่ https://tangwong.biggo-analytics.dev ทุกการ merge เข้า `main` จะ deploy ขึ้นที่นี่ และการแก้ปัญหาทำบน `main` เท่านั้น release บน GitHub ที่ติดแท็กตามวันที่เป็นสรุปการเปลี่ยนแปลงของ `main` ไม่ใช่เวอร์ชันที่ดูแลแยกต่างหาก
-- **แอปสำหรับ Mac, Android และ Windows** ดาวน์โหลดได้ที่หน้าแรก หัวข้อ **ติดตั้งแอปตั้งวง** แอปเปิดเว็บ production การเปลี่ยนแปลงส่วนใหญ่จึงมาถึงโดยไม่ต้องติดตั้งใหม่ รุ่นของตัวแอปคือ release ที่ติดแท็ก `mac-v…`, `android-v…` และ `windows-v…` ใช้ได้บน macOS 14 ขึ้นไป Android 8 ขึ้นไป และ Windows 10 หรือ 11 (x64) ที่มี WebView2 ส่วน iPhone ให้เพิ่มเว็บลงหน้าจอโฮมจาก Safari
+- **แอปสำหรับ Mac, Android และ Windows** ดาวน์โหลดได้ที่หน้าแรก หัวข้อ **ติดตั้งแอปตั้งวง** แอปเปิดเว็บ production การเปลี่ยนแปลงส่วนใหญ่จึงมาถึงโดยไม่ต้องติดตั้งใหม่ รุ่นของตัวแอปคือ release ที่ติดแท็ก `mac-v…`, `android-v…` และ `windows-v…` ใช้ได้บน macOS 14 ขึ้นไป Android 8 ขึ้นไป และ Windows 10 (build 19041 ขึ้นไป) หรือ 11 แบบ x64 ที่มี WebView2 ส่วน iPhone ให้เพิ่มเว็บลงหน้าจอโฮมจาก Safari
 - **การรันตั้งวงเอง** ([`docs/DEPLOY.md`](docs/DEPLOY.md)) ช่วยเหลือเท่าที่ทำได้ (best effort) โปรดถามใน Discussions และระบุ commit ของ `main` ที่ใช้ ทั้งนี้ภาพ pixel art ไม่ได้อยู่ใน repository นี้ การ build หน้าเว็บให้ครบต้องมีสิทธิ์อ่าน repository ภาพที่เก็บแบบส่วนตัว ถ้าไม่มีสิทธิ์ `pnpm art --placeholders` จะติดตั้งภาพตัวแทนสีเทาสำหรับการพัฒนาและการทดสอบ (ดู [`docs/art.md`](docs/art.md))
 - **Fork และสำเนาที่แก้ไขเอง** ไม่อยู่ในขอบเขตการดูแล แต่ถามใน Discussions ได้

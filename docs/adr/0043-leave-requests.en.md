@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0043-leave-requests.md)
 
-- Status: Accepted · 2026-12-28
+- Status: Accepted · 2026-12-28 · Changed 2026-12-31
 
 ## Context
 
@@ -199,3 +199,9 @@ away" page. The mockup is `mock-out/leave/phase2/index.html` (outside the reposi
   adjustment only by `forms`, with a reason; CSV without reasons, by `leave.all`; approvers see only their own people.
 - Everything is additive: new tables in `LEAVE_SCHEMA`, new optional fields and message types, no `MIGRATIONS` entry and
   no `PROTOCOL_VERSION` change.
+
+## Changed 2026-12-31
+
+- The code applies a new year start as soon as it is saved, not from the next period on as phase 2 says. Requests already
+  filed keep their dates and minutes, but the days they used are counted in the new period of their first day
+  (`yearStart()` in `apps/worker/src/leave.ts` and `lvPeriod()` in `packages/protocol/src/leave.ts`).

@@ -244,16 +244,17 @@ Guide: [For house owners](docs/guide/house-owner.en.md)
 
 Guide: [Get the app](docs/guide/apps.en.md)
 
-| Device       | How                                                                                                                      |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| Any browser  | Open the site. Chrome and Edge can install it as an app (PWA) with an offline page                                       |
-| Mac          | [App 0.4.1](https://github.com/biggo-analytics/tangwong/releases) for macOS 14 or newer, with its own updates            |
-| Windows      | [App 0.1.0](https://github.com/biggo-analytics/tangwong/releases) for Windows 10 and 11 x64. The installer is not signed |
-| Android      | [App 0.1.2](https://github.com/biggo-analytics/tangwong/releases) for Android 8 or newer, with notifications             |
-| iPhone, iPad | Safari → Share → Add to Home Screen, which also allows notifications (iOS 16.4 or newer)                                 |
+| Device       | How                                                                                                                                              |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Any browser  | Open the site. Chrome and Edge can install it as an app (PWA) with an offline page                                                               |
+| Mac          | [App 0.4.1](https://github.com/biggo-analytics/tangwong/releases) for macOS 14 or newer, with its own updates                                    |
+| Windows      | [App 0.1.0](https://github.com/biggo-analytics/tangwong/releases) for Windows 10 (build 19041 or later) and 11, x64. The installer is not signed |
+| Android      | [App 0.1.2](https://github.com/biggo-analytics/tangwong/releases) for Android 8 or newer, with notifications                                     |
+| iPhone, iPad | Safari → Share → Add to Home Screen, which also allows notifications (iOS 16.4 or newer)                                                         |
 
-The apps show the web app, so everything new arrives without an update of the app. They add notifications and calls in the
-system's own way. The layout fits phones: a slide-out menu, a narrow control dock and tables that re-lay out so hands never
+The apps show the web app, so everything new on the page arrives without an update of the app. On the Mac and on Android
+they also tell you in the system's own way when somebody calls. On Windows a call only plays a sound until the next version
+of the app. The layout fits phones: a slide-out menu, a narrow control dock and tables that re-lay out so hands never
 overlap. The interface supports the keyboard, focus management and ARIA labels ([accessibility](docs/accessibility.md)).
 
 ### For operators
