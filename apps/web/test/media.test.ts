@@ -304,7 +304,10 @@ describe('LocalMedia: camera and screen', () => {
     const d = devices();
     const m = new LocalMedia();
     await m.setShare(true);
-    expect(d.asked[0]).toEqual({ video: { frameRate: { ideal: 10, max: 15 } }, audio: false });
+    expect(d.asked[0]).toEqual({
+      video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { ideal: 10, max: 15 } },
+      audio: false,
+    });
     const track = d.opened[0]!;
     expect(track.contentHint).toBe('detail');
     expect(m.share.value).toBe(true);
@@ -447,16 +450,26 @@ describe('LocalMedia: mobile connectivity and pending permissions', () => {
     await m.setShare(true);
     await m.setMic(true);
     expect(d.asked[0]).toMatchObject({ video: { width: { ideal: 240 }, frameRate: { ideal: 8 } } });
-    expect(d.asked[1]).toMatchObject({ video: { frameRate: { ideal: 5 } } });
+    expect(d.asked[1]).toMatchObject({
+      video: { width: { max: 1280 }, height: { max: 720 }, frameRate: { ideal: 5 } },
+    });
     connection.effectiveType = '4g';
     connection.dispatchEvent(new Event('change'));
     connection.dispatchEvent(new Event('change'));
     expect(d.opened[0]!.applyConstraints).toHaveBeenCalledOnce();
     expect(d.opened[0]!.applyConstraints).toHaveBeenCalledWith(expect.objectContaining({ width: { ideal: 320 } }));
-    expect(d.opened[1]!.applyConstraints).toHaveBeenCalledWith({ frameRate: { ideal: 10, max: 15 } });
+    expect(d.opened[1]!.applyConstraints).toHaveBeenCalledWith({
+      width: { max: 1920 },
+      height: { max: 1080 },
+      frameRate: { ideal: 10, max: 15 },
+    });
     connection.saveData = true;
     connection.dispatchEvent(new Event('change'));
-    expect(d.opened[1]!.applyConstraints).toHaveBeenLastCalledWith({ frameRate: { ideal: 5, max: 8 } });
+    expect(d.opened[1]!.applyConstraints).toHaveBeenLastCalledWith({
+      width: { max: 1280 },
+      height: { max: 720 },
+      frameRate: { ideal: 5, max: 8 },
+    });
     expect(d.opened[2]!.applyConstraints).not.toHaveBeenCalled();
     expect(d.opened).toHaveLength(3);
     m.stopAll();

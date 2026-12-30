@@ -1,5 +1,12 @@
 [
   {
+    "id": "sharper-screen-share",
+    "day": null,
+    "kind": "fixed",
+    "th": ["แชร์จอคมชัดขึ้น", "แชร์จอคมชัดขึ้น ตัวหนังสือและภาพพิกเซลไม่เบลอ"],
+    "en": ["Sharper screen sharing", "Shared screens look clearer: text and pixel art are much less blurry."]
+  },
+  {
     "id": "boards-new-look",
     "day": null,
     "kind": "improved",
