@@ -1,5 +1,18 @@
 [
   {
+    "id": "new-year-countdown",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "นับถอยหลังปีใหม่ 2570 ด้วยกันทั้งบ้าน",
+      "มีกระดานนับถอยหลังบนแผนที่ตั้งแต่ตอนนี้ กด “จุดพลุ” แล้วทุกคนในบ้านเห็นพร้อมกัน พอถึงเที่ยงคืนนับ 10 ถึง 1 เต็มจอแล้วพลุขึ้นเอง ลองก่อนได้ที่ “ดูตัวอย่างเที่ยงคืน” ถ้าเกะกะกด – เพื่อย่อเป็นปุ่มเล็ก"
+    ],
+    "en": [
+      "Count down to 2027 with everyone in your house",
+      "A countdown now hangs over the map. Light a firework and everyone in the house sees it. At midnight in Thailand the last ten seconds fill the screen and the fireworks start by themselves. Try it first with the midnight preview, or press – to fold the board away."
+    ]
+  },
+  {
     "id": "monitor-report-link",
     "day": null,
     "kind": "improved",

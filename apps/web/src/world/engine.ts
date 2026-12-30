@@ -1540,6 +1540,17 @@ export class World {
     };
   }
 
+  /** Where somebody's head is on the flat map, as parts of its width and height (null: not here, or in 3D). */
+  placeOf(sid: number): { x: number; y: number } | null {
+    const { house } = this.c;
+    const who = sid === house.sid.peek() ? this.self : house.ents.get(sid);
+    if (!who || !this.S || this.office) return null;
+    return {
+      x: (who.x * this.S - this.ox) / this.cv.width,
+      y: ((who.y - 22) * this.S - this.oy) / this.cv.height,
+    };
+  }
+
   /** กลับมาที่ตัวฉัน: the camera glides back to me and zooms in close. */
   recenter() {
     if (this.office) return this.office.recenter();

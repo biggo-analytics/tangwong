@@ -10,6 +10,7 @@ import {
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { ApiError, api } from '../lib/api';
 import type { HouseSession } from '../lib/house';
+import { newYearNow, newYearView, setNewYearView } from '../lib/new-year';
 import { Modal } from './common';
 import { FestivalIcon, FestivalScene, festivals } from './festival-art';
 import { festivalDisplay } from './festival-state';
@@ -185,6 +186,17 @@ export function FestivalPanel({ house, close, quiet }: { house: HouseSession; cl
             />
           </div>
         </div>
+        {newYearNow(house.serverNow()) && (
+          <div class="fp-row">
+            <small>นับถอยหลังปีใหม่บนแผนที่</small>
+            <Choices
+              label="นับถอยหลังปีใหม่บนแผนที่"
+              options={{ open: 'กระดานใหญ่', small: 'ปุ่มเล็ก', off: 'ไม่แสดง' }}
+              value={newYearView.value}
+              select={setNewYearView}
+            />
+          </div>
+        )}
         <div ref={top} tabIndex={-1} class="fp-content">
           {quiet && <p class="fp-notice">พักกิจกรรมและภาพเคลื่อนไหวบนเครื่องนี้ระหว่างประชุม โฟกัส หรือคอลทั้งบ้าน</p>}
           {!online && <p role="status">รอเชื่อมต่อกับบ้านอีกครั้ง</p>}
