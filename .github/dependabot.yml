@@ -8,6 +8,9 @@ updates:
     schedule:
       interval: monthly
       timezone: Asia/Bangkok
+    # A release that somebody slipped something into is usually found within days. Security fixes do not wait.
+    cooldown:
+      default-days: 7
     groups:
       github-actions:
         patterns: ["*"]
@@ -19,6 +22,8 @@ updates:
       interval: monthly
       timezone: Asia/Bangkok
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     groups:
       # vitest and its coverage provider must be the same exact version, so every update to them (majors too)
       # comes as one pull request. A dependency goes to the first group that matches, so this one comes first.
@@ -39,3 +44,15 @@ updates:
       interval: monthly
       timezone: Asia/Bangkok
     open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+
+  # The base images, pinned by digest.
+  - package-ecosystem: docker
+    directories: [/apps/speech, /.devcontainer]
+    schedule:
+      interval: monthly
+      timezone: Asia/Bangkok
+    groups:
+      images:
+        patterns: ["*"]

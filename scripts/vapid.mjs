@@ -48,7 +48,8 @@ if (local) {
   }
   if (at >= 0) lines[at] = `${NAME}=${secret}`;
   else lines.splice(lines.at(-1) === '' ? -1 : lines.length, 0, `${NAME}=${secret}`);
-  writeFileSync(file, `${lines.join('\n').replace(/\n*$/, '')}\n`);
+  // A new file is private from the start. The mode of one that exists only changes with chmod.
+  writeFileSync(file, `${lines.join('\n').replace(/\n*$/, '')}\n`, { mode: 0o600 });
   chmodSync(file, 0o600);
   console.log(`${NAME} written to apps/worker/.dev.vars (its value was not shown).`);
 } else {

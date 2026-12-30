@@ -14,7 +14,7 @@ const rules = [
   ['registry token', /(?:_authToken\s*=\s*[\w-]{20,}|\bnpm_[A-Za-z0-9]{36,})/],
   [
     'secret value',
-    /\b(?:CLOUDFLARE_API_TOKEN|SESSION_SECRET|ADMIN_TOKEN|VAPID_PRIVATE_KEY|TURN_KEY_API_TOKEN|\w+_CLIENT_SECRET|LINE_\w+_SECRET)["']?\s*[:=]\s*["']?(?!replace-with-|e2e-only-|test-secret-|admin-test-token-)[\w/+.-]{24,}/,
+    /\b(?:CLOUDFLARE_API_TOKEN|STAGING_CLOUDFLARE_API_TOKEN|CF_ANALYTICS_TOKEN|SESSION_SECRET|ADMIN_TOKEN|TEAM_TOKEN_KEY|ASR_GATEWAY_TOKEN|LINE_BOT_ACCESS_TOKEN|TURN_KEY_API_TOKEN|SFU_APP_SECRET|FACEBOOK_APP_SECRET|YOUTUBE_API_KEY|(?:VAPID|SPARKLE)_PRIVATE_KEY|MAC_CERTIFICATE(?:_PASSWORD)?|\w+_CLIENT_SECRET|LINE_\w+_SECRET)["']?\s*[:=]\s*["']?(?!replace-with-|e2e-only-|test-secret-|admin-test-token-)[\w/+.-]{24,}/,
   ],
 ];
 

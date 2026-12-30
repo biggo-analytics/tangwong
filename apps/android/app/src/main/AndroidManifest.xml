@@ -14,9 +14,11 @@
         android:label="ตั้งวง"
         android:icon="@drawable/ic_tangwong"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <!-- No task affinity: before Android 11 another app could name ours and put its own screen on top of this one. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:taskAffinity=""
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTask">
