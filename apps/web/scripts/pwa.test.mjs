@@ -100,6 +100,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   let accountPanel = 0;
   let meetSend = 0;
   let office = 0;
+  let areas = 0;
   const meetPlan = { Strip: 0, Dialog: 0 };
   for (const name of fs.readdirSync(path.join(dist, 'assets'))) {
     if (!/\.(js|css)$/.test(name)) continue;
@@ -181,6 +182,13 @@ test('the first page, player client, owner tools, house festivals, optional team
       office += bytes;
       continue;
     }
+    // A house's areas (ADR 0053): their window with its pictures, fetched when it opens, and the doors between the maps, fetched
+    // only by a house that has an area. Never in the shell or precached.
+    if (/^(?:AreaPanel|area-door)-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      areas += bytes;
+      continue;
+    }
     // ADR 0044: meeting summaries and transcript export load only when their respective panels open.
     if (/^(?:StandupReview|TranscriptDownload)-[\w-]+\.(?:js|css)$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
@@ -246,6 +254,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   assert.ok(accountPanel > 0 && accountPanel <= 4 * 1024, `account window JS + CSS gzip: ${accountPanel} bytes`);
   assert.ok(meetSend > 0 && meetSend <= 8 * 1024, `send to board + shared pick lists gzip: ${meetSend} bytes`);
   assert.ok(office > 0 && office <= 52 * 1024, `3D office JS + CSS gzip: ${office} bytes`);
+  assert.ok(areas > 0 && areas <= 14 * 1024, `areas beside the house, JS + CSS gzip: ${areas} bytes`);
   for (const [part, max] of Object.entries({ Strip: 5, Dialog: 10 }))
     assert.ok(
       meetPlan[part] > 0 && meetPlan[part] <= max * 1024,

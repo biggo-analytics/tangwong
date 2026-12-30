@@ -85,6 +85,19 @@
     ]
   },
   {
+    "id": "house-areas",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เพิ่มพื้นที่ให้บ้าน",
+      "เจ้าของบ้านกดปุ่มรูปบ้านที่แถบบน เลือกแบบสำเร็จจากรูป เช่น สวนผัก สนามขับรถ หรือลานเล่น แล้วเพิ่มได้หนึ่งพื้นที่ แต่งของเองได้เหมือนในบ้าน ทุกคนเดินผ่านประตูข้ามไปมาได้ทั้งแผนที่ 2 มิติและ 3 มิติ ได้ยินกันเฉพาะในพื้นที่เดียวกัน ยกเว้นคุยกลุ่ม ลบแล้วกู้คืนได้ใน 7 วัน"
+    ],
+    "en": [
+      "Add an area to your house",
+      "The owner presses the house button in the top bar, picks a ready-made start from its picture, such as a vegetable garden or a driving ground, and furnishes it like the house. Everyone walks there through a door, in the 2D map or the 3D view. A deleted area can be restored for 7 days."
+    ]
+  },
+  {
     "id": "meeting-summary-layout",
     "day": null,
     "kind": "improved",

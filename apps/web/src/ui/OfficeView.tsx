@@ -7,8 +7,8 @@ import type { HouseSession } from '../lib/house';
 import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { me, mode, toast } from '../lib/store';
+import type { Door } from '../world/area-door';
 import type { World } from '../world/engine';
-import { isLevel } from '../world/levels';
 import { avatarBatch, type Figure } from '../world/office-avatar';
 import { OfficeCamera, type OfficeFrame, type PickBox, pickOffice } from '../world/office-camera';
 import { Geometry, officeGL } from '../world/office-gl';
@@ -40,6 +40,9 @@ function unavailable() {
 }
 
 const HUD = '.menu-btn, .loc, .topr > *, .small-activities, .office-nav';
+
+/** A house without areas has no doors to others: one list, so that nothing is built again for it. */
+const NO_GATES: readonly Door[] = [];
 
 export function OfficeView(props: OfficeProps) {
   const { world, house, media, mesh } = props;
@@ -83,6 +86,7 @@ export function OfficeView(props: OfficeProps) {
     let frame: OfficeFrame | undefined;
     let lastLayout: typeof house.layout.value | undefined;
     let lastDecor: typeof house.decor.value | undefined;
+    let lastGates: readonly Door[] | undefined;
     let lastMap = '';
     let lastState = '';
     let lastPaint = 0;
@@ -102,7 +106,8 @@ export function OfficeView(props: OfficeProps) {
     let failed = false;
     let drag: { id: number; x: number; y: number; moved: boolean; pan: boolean } | null = null;
     let marker: { x: number; y: number; until: number } | null = null;
-    const roomPins: { x: number; y: number; id: string; name: string }[] = [];
+    /** `area`: the sign of a gate, which leads to that area of the house (0 = the house itself). */
+    const roomPins: { x: number; y: number; id: string; name: string; area?: number }[] = [];
     const crowd: { figure: Figure; look: Look; uid: string; mine: boolean; talking: boolean }[] = [];
     const drawn = new Set<string>();
     const hits: { x: number; y: number; k: number; sid: number }[] = [];
@@ -139,7 +144,8 @@ export function OfficeView(props: OfficeProps) {
         if (tag instanceof HTMLButtonElement) {
           tag.type = 'button';
           tag.onclick = () => {
-            if (key.startsWith('r')) actions.current.onRoom(key.slice(1));
+            if (key.startsWith('rgate')) world.goToArea(Number(key.slice(5)));
+            else if (key.startsWith('r')) actions.current.onRoom(key.slice(1));
             else {
               const r = tag!.getBoundingClientRect();
               actions.current.onPerson(Number(key), { x: r.left + r.width / 2, y: r.top + r.height });
@@ -175,19 +181,22 @@ export function OfficeView(props: OfficeProps) {
       lastX = world.self.x;
       lastY = world.self.y;
       const dark = mode.peek() === 'night';
-      const layout = house.layout.peek(),
-        decor = house.decor.peek();
-      const map = `${A.MAP.ver}-${dark}`;
+      const area = house.area.peek();
+      const layout = area ? world.layout : house.layout.peek(),
+        decor = house.decor.peek(),
+        gates = world.gates?.list() ?? NO_GATES;
+      const map = `${A.MAP.ver}-${dark}-${area}`;
       const rebuild =
         !built ||
         lastLayout !== layout ||
         lastDecor !== decor ||
+        lastGates !== gates ||
         map !== lastMap ||
         pieces !== DECOR_BY_ID.size ||
         !!pictures?.arrived(now);
       const ratio = pixelRatio(quality, w, h, cap, window.devicePixelRatio);
       const speaking = mesh.speaking.peek();
-      const people = [...house.ents.values()].filter((p) => !isLevel(p.zone));
+      const people = world.around();
       const actorState = (a: World['self']) => [
         a.x,
         a.y,
@@ -231,12 +240,13 @@ export function OfficeView(props: OfficeProps) {
         mesh.detail = LEVELS[quality].detail;
         pictures = Pictures.from(atlas);
         pieces = DECOR_BY_ID.size;
-        const { pools, bounds } = buildOffice(mesh, layout, decor, dark, pictures);
+        const { pools, bounds } = buildOffice(mesh, layout, decor, dark, pictures, gates);
         gl.build({ mesh, pools, bounds, sheet: pictures?.canvas ?? null });
         lastCrowd = '';
         picks = mesh.picks.filter((p) => Number.isFinite(p.min[0]));
         lastLayout = layout;
         lastDecor = decor;
+        lastGates = gates;
         lastMap = map;
         roomPins.length = 0;
         for (const r of layout.rooms) {
@@ -250,6 +260,12 @@ export function OfficeView(props: OfficeProps) {
         for (const z of A.ZONES)
           if (z.id === 'whisper' || z.id === 'meet')
             roomPins.push({ id: z.id, x: z.r[0] + z.r[2] / 2, y: z.r[1], name: z.name });
+        for (const g of gates)
+          roomPins.push({
+            ...g,
+            id: `gate${g.area}`,
+            name: g.area ? `ไป${house.areaName(g.area)}` : 'กลับบ้าน',
+          });
       }
       frame = cam.frame(world.self.x, world.self.y, w, h);
       hits.length = 0;
@@ -291,7 +307,7 @@ export function OfficeView(props: OfficeProps) {
       person(world.self, self, 0, media.mic.peek() && media.loud.peek());
       for (const p of people) person(p, p, p.sid, speaking.has(p.sid));
       for (const pin of roomPins) {
-        const pos = frame.project(pin.x, pin.y, 22);
+        const pos = frame.project(pin.x, pin.y, pin.area === undefined ? 22 : 40);
         if (!pos || pos.k < 0.56) continue;
         const locked =
           pin.id === 'whisper'

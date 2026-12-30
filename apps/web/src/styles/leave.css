@@ -951,13 +951,3 @@ li.lvroomcard.wait {
   left: auto;
   right: 0;
 }
-/* WebKit can keep the old grid centre when a tab makes the leave dialog taller after it opened, pushing the bottom
-   (and the save button) off the screen with no way to scroll to it. Centre with flex instead, like phone sheets do. */
-@media (min-width: 641px) {
-  .modal-wrap.sheet:has(.lv) {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-  }
-}

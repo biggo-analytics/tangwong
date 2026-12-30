@@ -1,10 +1,12 @@
-import { DEFAULT_LOOK } from '@tangwong/protocol';
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { type Area, DEFAULT_LOOK } from '@tangwong/protocol';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as loader from '../src/lib/browser-wasm';
 import { HouseSession } from '../src/lib/house';
 import { LocalMedia } from '../src/lib/media';
 import { Mesh } from '../src/lib/rtc';
-import { mode } from '../src/lib/store';
+import { staleBuild } from '../src/lib/stale-build';
+import { mode, toasts } from '../src/lib/store';
+import { arrivalAt } from '../src/world/area-door';
 import { World } from '../src/world/engine';
 
 /** Exercise the real simulation and frame loop without a server or a wall clock. */
@@ -256,4 +258,83 @@ it('uses the same first matching talk group for the name tag as for voice, then 
   house.groups.value = new Map();
   frame();
   expect(canvas.dataset.grpMarks).toBe('');
+});
+
+describe('a house with an area beside it', () => {
+  const garden: Area = { id: 1, name: 'สวนผัก', icon: 'sprout', size: 'm', door: 's', floor: 'grass', kind: 'veg' };
+  const withGarden = async () => {
+    vi.stubGlobal('Path2D', class {});
+    const all = phone();
+    all.house.areas.value = [garden];
+    await all.world.loadGates();
+    all.frame();
+    return { ...all, gates: all.world.gates! };
+  };
+  const spot = ({ self }: World) => ({ x: self.x, y: self.y });
+
+  it('fetches the part about areas only when there is one, and puts its door on the map', async () => {
+    const { world, house, frame } = phone();
+    frame();
+    expect(world.gates).toBeNull();
+    house.areas.value = [garden];
+    await world.loadGates();
+    expect(world.gates?.list()).toMatchObject([{ side: 's', area: 1 }]);
+  });
+
+  it('tries again after that part could not be fetched', async () => {
+    onTestFinished(() => {
+      vi.doUnmock('../src/world/area-door');
+      staleBuild.value = false;
+    });
+    vi.doMock('../src/world/area-door', () => {
+      throw new Error('offline');
+    });
+    const { world } = phone();
+    await world.loadGates();
+    expect([world.gates, staleBuild.value]).toEqual([null, true]);
+    vi.doUnmock('../src/world/area-door');
+    await world.loadGates();
+    expect(world.gates).not.toBeNull();
+  });
+
+  it('goes there once, and comes back by walking through the door between the two', async () => {
+    const { world, house, gates, frame } = await withGarden();
+    const [out] = gates.list();
+    const ask = vi.spyOn(house, 'goArea').mockImplementation(async (id) => {
+      house.area.value = id;
+      return true;
+    });
+    const then = vi.fn();
+    world.goToArea(1, then);
+    world.goToArea(1);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(ask).toHaveBeenCalledOnce();
+    expect(then).toHaveBeenCalledOnce();
+    expect(world.zone.value.name).toBe('สวนผัก');
+    const [back] = gates.list();
+    expect(back).toMatchObject({ side: 'n', area: 0 });
+    expect(world.self).toMatchObject({ ...arrivalAt(back!), dir: 'down' });
+    // a step inside, then into the opening
+    frame();
+    Object.assign(world.self, { x: back!.x, y: back!.y });
+    frame();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(ask).toHaveBeenLastCalledWith(0);
+    expect(house.area.value).toBe(0);
+    expect(world.self).toMatchObject({ ...arrivalAt(out!), dir: 'up' });
+  });
+
+  it('stays where I am when the house does not let me in, and can be asked again', async () => {
+    const { world, house } = await withGarden();
+    const ask = vi.spyOn(house, 'goArea').mockResolvedValue(false);
+    const before = spot(world);
+    for (const times of [1, 2]) {
+      world.goToArea(1);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(ask).toHaveBeenCalledTimes(times);
+    }
+    expect(spot(world)).toEqual(before);
+    expect(world.zone.value.name).not.toBe('สวนผัก');
+    expect(toasts.value.map((t) => t.text)).toContain('ข้ามไปไม่ได้ตอนนี้ ลองอีกครั้ง');
+  });
 });

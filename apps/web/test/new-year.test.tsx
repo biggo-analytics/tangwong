@@ -224,7 +224,7 @@ describe('in the house', () => {
     serverNow: () => Date.now(),
     send,
   } as unknown as HouseSession;
-  const quietly = { quiet: false, focus: false, covered: false, simple: false };
+  const quietly = { quiet: false, focus: false, covered: false, simple: false, away: false };
 
   function show(at: number, props: Partial<typeof quietly> = {}) {
     vi.setSystemTime(at);
@@ -326,6 +326,32 @@ describe('in the house', () => {
     expect(find('.ny-board')).not.toBeNull();
     press('ย่อกระดานนับถอยหลัง');
     expect(find('.ny-pill')).not.toBeNull();
+    expect(newYearView.value).toBe('open');
+  });
+
+  it('starts as the small button where the board would cover the door or me, and is itself again in the house', () => {
+    show(MIDNIGHT - 30 * HOUR);
+    expect(find('.ny-board')).not.toBeNull();
+    // out in an area: small, open when asked, and small again the next time I come
+    show(Date.now(), { away: true });
+    expect(find('.ny-pill:not(.band)')).not.toBeNull();
+    act(() => find('.ny-pill')!.click());
+    expect(find('.ny-board')).not.toBeNull();
+    show(Date.now());
+    expect(find('.ny-board')).not.toBeNull();
+    show(Date.now(), { away: true });
+    expect(find('.ny-pill')).not.toBeNull();
+    // what this device remembers is the choice made in the house
+    expect(newYearView.value).toBe('open');
+    act(() => render(null, host));
+    // a phone on its side
+    vi.stubGlobal('matchMedia', (ask: string) => ({
+      matches: ask === '(max-height: 600px)',
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    show(Date.now());
+    expect(find('.ny-pill:not(.band)')).not.toBeNull();
     expect(newYearView.value).toBe('open');
   });
 

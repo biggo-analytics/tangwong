@@ -413,7 +413,7 @@ export function BuildPanel({
             <PrefabList world={world} map={house.map.value} />
             {status}
             <small>
-              {layout.rooms.length} / {MAX_ROOMS} ห้อง · {house.decor.value.length} / {MAX_DECOR} ชิ้นของแต่ง
+              {layout.rooms.length} / {MAX_ROOMS} ห้อง · {house.homeDecor.value.length} / {MAX_DECOR} ชิ้นของแต่ง
             </small>
           </>
         );

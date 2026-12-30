@@ -1,7 +1,15 @@
 // The room builder on the map: the atlas of LimeZu floors and walls, and the painting of land, floors, walls and
 // doors into one small canvas per land plot (so a big estate never needs one huge canvas). The rules and the
 // geometry come from @tangwong/protocol (layout.ts); this file only draws.
-import { type Derived, type Layout, type Plot, TILE, type TileRect, type WallTile } from '@tangwong/protocol';
+import {
+  type Derived,
+  type GroundRect,
+  type Layout,
+  type Plot,
+  TILE,
+  type TileRect,
+  type WallTile,
+} from '@tangwong/protocol';
 import * as A from '../art/art.js';
 import catalog from '../art/rooms.json';
 
@@ -67,8 +75,10 @@ function paintPlot(plot: Plot, layout: Layout, geo: Derived, img: HTMLImageEleme
   g.translate(-plot.x * TILE, -plot.y * TILE);
   const R = A.rectFn(g);
   // a house with no first house (map v3) has no lawn: land that no room or corridor covers is plain walkway floor
-  const bare = layout.map === 'v3';
-  if (!bare) A.lawn(g, A.mulberry32(plot.id * 7919 + 13), plot.x * TILE, plot.y * TILE, plot.w * TILE, plot.h * TILE);
+  const plain = layout.map === 'v3' ? (layout.corridors[0]?.floor ?? 0) : null;
+  const ground: GroundRect[] = layout.ground ?? [{ ...plot, style: plain }];
+  if (ground[0]?.style === null)
+    A.lawn(g, A.mulberry32(plot.id * 7919 + 13), plot.x * TILE, plot.y * TILE, plot.w * TILE, plot.h * TILE);
   const inPlot = (tx: number, ty: number) =>
     tx >= plot.x && tx < plot.x + plot.w && ty >= plot.y && ty < plot.y + plot.h;
   const each = (r: TileRect, fn: (tx: number, ty: number) => void) => {
@@ -87,10 +97,7 @@ function paintPlot(plot: Plot, layout: Layout, geo: Derived, img: HTMLImageEleme
     const sy = f.y + (top ? 0 : 16);
     g.drawImage(img, sx, sy, TILE, TILE, tx * TILE, ty * TILE, TILE, TILE);
   };
-  if (bare) {
-    const ground = layout.corridors[0]?.floor ?? 0;
-    each(plot, (tx, ty) => floor(ground, tx, ty, false, false));
-  }
+  for (const { style, ...at } of ground) if (style !== null) each(at, (tx, ty) => floor(style, tx, ty, false, false));
   for (const c of layout.corridors) each(c, (tx, ty) => floor(c.floor, tx, ty, false, false));
 
   // a door opened by a corridor shows its floor; one opened by hand (minus the room id) shows the room's

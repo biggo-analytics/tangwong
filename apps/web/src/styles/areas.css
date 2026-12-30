@@ -1,0 +1,33 @@
+.area-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  max-width: 140px;
+  padding: 0 10px;
+  background: var(--card);
+  color: inherit;
+  cursor: pointer;
+}
+.area-btn b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* the button is one more thing in the top row: the location chip gives it room on a tablet */
+@media (max-width: 900px), (max-height: 520px) {
+  @container stage (min-width: 640px) {
+    .world:has(.topr > .area-btn) .loc {
+      max-width: calc(100% - 486px);
+    }
+  }
+}
+/* a narrow map has no room for the name beside the chips: the icon alone, the name stays in the button's label */
+@container stage (max-width: 859px) {
+  .area-btn {
+    padding: 0 9px;
+  }
+  .area-btn b {
+    display: none;
+  }
+}

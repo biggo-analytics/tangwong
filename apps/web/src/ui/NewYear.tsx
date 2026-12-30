@@ -59,16 +59,16 @@ function useSeconds(house: HouseSession) {
   return now;
 }
 
-/** Still pictures for people who asked their device for less motion. */
-function useReducedMotion() {
-  const query = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
-  const [reduced, set] = useState(!!query?.matches);
+/** Whether the screen fits a media query, also after it changes. */
+function useMedia(ask: string) {
+  const query = globalThis.matchMedia?.(ask);
+  const [fits, set] = useState(!!query?.matches);
   useEffect(() => {
     const update = () => set(!!query?.matches);
     query?.addEventListener('change', update);
     return () => query?.removeEventListener('change', update);
   }, []);
-  return reduced;
+  return fits;
 }
 
 /** Calls `paint` for every frame, at most `fps` a second. A hidden tab asks for none. */
@@ -150,6 +150,8 @@ function Board(p: {
   small: boolean;
   /** The simple view has no free corner: there the small button is a band above it. */
   band: boolean;
+  /** Out in an area: the small button keeps clear of the door. */
+  away: boolean;
   fold: (small: boolean) => void;
   light: () => void;
   lit: boolean;
@@ -181,7 +183,7 @@ function Board(p: {
     return (
       <button
         type="button"
-        class={`ny-pill${p.band ? ' band' : ''}${still ? ' still' : ''}`}
+        class={`ny-pill${p.band ? ' band' : ''}${p.away ? ' away' : ''}${still ? ' still' : ''}`}
         aria-label={begun ? title : `${title} ${t('เหลือ', '')} ${rest}`}
         title={t('เปิดกระดานนับถอยหลัง', 'Open the countdown')}
         onClick={() => p.fold(false)}
@@ -367,6 +369,8 @@ interface NewYearProps {
   covered: boolean;
   /** The simple view is a list of rooms: the board would cover it, so there it opens only when asked. */
   simple: boolean;
+  /** Out in an area of the house (ADR 0053): people come in, and leave, at the door right under the board. */
+  away: boolean;
 }
 
 /**
@@ -379,14 +383,20 @@ export function NewYear(p: NewYearProps) {
   return broken ? null : <Countdown {...p} />;
 }
 
-function Countdown({ house, world, coming, quiet, focus, covered, simple }: NewYearProps) {
+function Countdown({ house, world, coming, quiet, focus, covered, simple, away }: NewYearProps) {
   const now = useSeconds(house);
-  const reduced = useReducedMotion();
+  // still pictures for people who asked their device for less motion
+  const reduced = useMedia('(prefers-reduced-motion: reduce)');
+  // on a low screen the board would hang over me, in the middle of the map
+  const low = useMedia('(max-height: 600px)');
   const [trial, setTrial] = useState(0);
   const [skipped, setSkipped] = useState(false);
   const [live, setLive] = useState<Shell[]>([]);
   const [lit, setLit] = useState(false);
+  // where the board is in the way it starts as the small button, and opens only when asked
+  const tight = simple || away || low;
   const [peek, setPeek] = useState(false);
+  useEffect(() => setPeek(false), [tight, away]);
   const turn = useRef(0);
   const festival = house.house.value?.festival;
   const display = festivalDisplay.value;
@@ -457,9 +467,10 @@ function Countdown({ house, world, coming, quiet, focus, covered, simple }: NewY
           now={now}
           mask={mask}
           still={still}
-          small={simple ? !peek : newYearView.value === 'small'}
+          small={tight ? !peek : newYearView.value === 'small'}
           band={simple}
-          fold={(small) => (simple ? setPeek(!small) : setNewYearView(small ? 'small' : 'open'))}
+          away={away}
+          fold={(small) => (tight ? setPeek(!small) : setNewYearView(small ? 'small' : 'open'))}
           lit={lit}
           light={() => {
             const e = LIGHTS[turn.current++ % LIGHTS.length]!;

@@ -1,6 +1,9 @@
 import { signal } from '@preact/signals';
 import {
+  AREA_DECOR_MAX,
   anchorIn,
+  areaOfZone,
+  areaZone,
   boxOnLand,
   CAR_REACH,
   type CarState,
@@ -115,6 +118,7 @@ import type { Mesh } from '../lib/rtc';
 import { markStale } from '../lib/stale-build';
 import { mode } from '../lib/store';
 import { clamp, storeGet, storeSet } from '../lib/util';
+import type { Gates } from './area-door';
 import { type Actor, type DoorState, doorKey, doorRooms, doorSolids, liveDoors, nudgeX, stepDoors } from './auto-door';
 import { type Box, type BoxPiece, boxOf, pickInBox } from './boxselect';
 import { builderRules } from './builder-rules';
@@ -404,6 +408,7 @@ export interface CarView {
   /** `pid` is the person's sprite, for their face on the card. */
   seats: ({ sid: number; pid: string; name: string; me: boolean } | null)[];
 }
+const NO_CARS: ReadonlyMap<number, CarState> = new Map();
 
 interface Ctx {
   house: HouseSession;
@@ -469,7 +474,7 @@ export interface PlacedDecor {
   by?: string;
 }
 /** One thing in a frame's depth-sorted draw list: a prop of the map, a placed piece, a person or the dog. */
-interface DrawItem {
+export interface DrawItem {
   y: number;
   /** The depth it sorts by: y, unless it differs (a plate on a table draws over the table, a sitter over the seat). */
   o: number;
@@ -704,30 +709,82 @@ export class World {
     this.resumeMap();
   }
 
-  private level: Level | null = null;
+  level: Level | null = null;
   private activityHits: { tab: string; uid?: string; x: number; y: number; w: number; h: number }[] = [];
   private visiblePeer(zone: string) {
-    return (isLevel(zone) ? zone : null) === this.level;
+    return areaOfZone(zone) === this.c.house.area.value && (isLevel(zone) ? zone : null) === this.level;
+  }
+
+  // ---------- areas (ADR 0053) ----------
+  /**
+   * The doors, their signs, the way through them and whatever else only an area has (area-door.ts), fetched only by a house
+   * that has one. Nobody gets into an area without it. It works on this engine: what it needs here is not private.
+   */
+  gates: Gates | null = null;
+  private gatesJob: Promise<void> | null = null;
+
+  loadGates(): Promise<void> {
+    this.gatesJob ??= import('./area-door').then(
+      (m) => {
+        this.gates = new m.Gates(this);
+        this.resumeMap();
+      },
+      () => {
+        // the line was down, or a newer build is out: the next one who needs it tries again
+        this.gatesJob = null;
+        markStale();
+      },
+    );
+    return this.gatesJob;
+  }
+
+  /** Go to an area (0 = the house); `then` runs on the new map. */
+  goToArea(id: number, then?: () => void) {
+    void this.loadGates().then(() => this.gates?.go(id, then));
+  }
+
+  /** Is this person on the map I am on? Whoever just crossed to it counts from their first step there. */
+  private onMyMap(e: Ent): boolean {
+    return areaOfZone(e.zone) === this.c.house.area.value && !(e.landing && e.landing > performance.now());
+  }
+
+  /** On my map and my floor: only of these people do x and y say where they stand to me. */
+  onMyFloor(e: Ent): boolean {
+    return this.onMyMap(e) && this.visiblePeer(e.zone);
+  }
+
+  around(): Ent[] {
+    return [...this.c.house.ents.values()].filter((e) => this.onMyFloor(e));
+  }
+
+  /** Where people come in on the map I am on. */
+  entrance() {
+    return entranceOf(this.layout);
+  }
+
+  /** I am somewhere else at once: nothing of what I was doing, or of the picture around me, goes along. */
+  leaveSpot() {
+    this.activityHits = [];
+    this.plateBoxes = [];
+    this.gameTagBoxes = [];
+    this.target = null;
+    this.pose.value = '';
+    this.self.sit = false;
+    this.self.moving = false;
+    this.first = true;
   }
 
   /** The map shares positions and proximity with the house. Floor changes also invalidate hit tests. */
   visitLevel(level: Level | null) {
     if (level === this.level) return;
     this.level = level;
-    this.activityHits = [];
-    this.plateBoxes = [];
-    this.gameTagBoxes = [];
-    this.target = null;
-    this.pose.value = '';
+    this.leaveSpot();
     this.keys.clear();
-    this.self.sit = false;
-    this.self.moving = false;
-    this.first = true;
     if (level) {
       Object.assign(this.self, { x: 94 + (this.c.house.sid.value % 6) * 14, y: 104, dir: 'down' });
       this.zone.value = levelZone(level);
     } else {
-      if (!this.goToZone('under')) Object.assign(this.self, entranceOf(this.layout));
+      if (!this.goToZone('under')) Object.assign(this.self, this.entrance());
       this.zone.value = this.zoneAt(this.self.x, this.self.y);
     }
     this.sync(performance.now(), true);
@@ -774,13 +831,13 @@ export class World {
   /** The catalog id of the piece I carry (empty when none); the toolbar reads it. */
   readonly carrying = signal('');
   private g: CanvasRenderingContext2D | null = null;
-  private S = 3;
-  private dpr = 1;
+  S = 3;
+  dpr = 1;
   private camX = 0;
   private camY = 0;
-  private ox = 0;
-  private oy = 0;
-  private first = true;
+  ox = 0;
+  oy = 0;
+  first = true;
   private keys = new Set<string>();
   // fight mode: whether I can hit now (the button shows only then), and the seconds left while I lie down
   readonly canHit = signal(false);
@@ -812,7 +869,7 @@ export class World {
   private workRooms?: { layout: Layout; decor: PlacedDecor[]; zones: Set<string> };
   /** Analog direction from the on-screen joystick, each axis -1..1. */
   private stick = { x: 0, y: 0 };
-  private target: { x: number; y: number } | null = null;
+  target: { x: number; y: number } | null = null;
   private raf = 0;
   private last = performance.now();
   private lastSent = 0;
@@ -829,9 +886,9 @@ export class World {
   private playerLight: A.Light = { x: 0, y: 0, r: 34, c: '255,255,255' };
   /** The draw-list entries of the map's own props (see render). */
   private propItems: DrawItem[] = [];
-  private decor: PlacedDecor[] = [];
+  decor: PlacedDecor[] = [];
   private decorImg: HTMLImageElement | null = null;
-  private decorMode = false;
+  decorMode = false;
   /** Desk-top editing: the desk (its chair id) I am dressing, the catalog piece I carry and the placed piece selected. */
   readonly deskEdit = signal<number | null>(null);
   readonly deskPick = signal<string | null>(null);
@@ -839,9 +896,9 @@ export class World {
   private deskDrag: { id: number; sx: number; sy: number; moved: boolean } | null = null;
   private deskZoom = 0;
   /** Room builder: land, rooms and corridors on top of the first house. */
-  private buildMode = false;
-  private layout: Layout = EMPTY_LAYOUT;
-  private geo: Derived = derive(EMPTY_LAYOUT);
+  buildMode = false;
+  layout: Layout = EMPTY_LAYOUT;
+  geo: Derived = derive(EMPTY_LAYOUT);
   /** The same layout with its north and south doorways shut: what the plots are painted from (the doors go on top). */
   private geoClosed: Derived = derive(EMPTY_LAYOUT, { closed: true });
   /** The automatic doors, with their frames. */
@@ -994,7 +1051,7 @@ export class World {
   private panCx = 0;
   private panCy = 0;
   /** What the HUD covers of the canvas, and when that was last read (reading it every frame would cost layout). */
-  private hud = NO_INSETS;
+  hud = NO_INSETS;
   private hudAt = -HUD_READ_MS;
   /** The selected placed piece, and where the floating toolbar goes (client px: top centre of the piece). */
   readonly selected = signal<number | null>(null);
@@ -1075,8 +1132,8 @@ export class World {
   private cleanup: (() => void)[] = [];
 
   constructor(
-    private cv: HTMLCanvasElement,
-    private c: Ctx,
+    readonly cv: HTMLCanvasElement,
+    readonly c: Ctx,
   ) {
     void import('./usable').then(
       (m) => {
@@ -1111,7 +1168,8 @@ export class World {
     c.house.onWelcome = () => {
       // the house's map (it is already current from the page, but a house that answers differently wins), and the first time in,
       // standing at its entrance: later welcomes (the connection came back) leave me where I am
-      A.useMap(c.house.map.value, c.house.layout.value.fuse);
+      // (out in an area I stay on its map)
+      if (!c.house.area.peek()) A.useMap(c.house.map.value, c.house.layout.value.fuse);
       if (!this.arrived) {
         this.arrived = true;
         if (this.self.x === this.spawnedAt.x && this.self.y === this.spawnedAt.y)
@@ -1121,6 +1179,13 @@ export class World {
       this.lastState = '';
       this.pushState();
     };
+    // as soon as the house says so, not with the next frame: whatever it says next is about the new map
+    this.cleanup.push(
+      c.house.area.subscribe(() => this.gates?.arrive()),
+      c.house.areas.subscribe((areas) => {
+        if (areas.length) void this.loadGates();
+      }),
+    );
     c.house.onThrow = (from, to, item) => this.launch(item, from, to === c.house.sid.value ? 0 : to);
     c.house.onFightHit = (from, to, item, dmg) => this.fightJolt(from, to, dmg, item);
     c.house.fightHitDelay = (from, to, item) => this.fightHitDelay(from, to, item);
@@ -1235,7 +1300,7 @@ export class World {
   }
 
   /** An idle loop that sleeps runs its next frame right away: something just happened (input, a throw, the map came back into view). */
-  private wake() {
+  wake() {
     if (!this.nap || !this.tick) return;
     clearTimeout(this.nap);
     this.nap = 0;
@@ -1264,7 +1329,7 @@ export class World {
   }
 
   /** Apply a rotation or pixel ratio change deferred while the map was out of sight. */
-  private resumeMap() {
+  resumeMap() {
     this.mustPaint = true;
     this.wake();
   }
@@ -1294,13 +1359,14 @@ export class World {
     )
       return 0;
     // (a friend who walks out of sight changes nothing on the map: who hears whom and the doors go by where they say they are)
-    for (const e of this.c.house.ents.values()) if (e.moving && (this.display !== 'map' || this.inSight(e))) return 0;
+    for (const e of this.c.house.ents.values())
+      if (e.moving && this.onMyMap(e) && (this.display !== 'map' || this.inSight(e))) return 0;
     return this.frames.idleGap(document.hasFocus(), this.covered);
   }
 
   /** Could the map painted last show anything of this person? */
   private inSight(e: Ent): boolean {
-    if (!this.visiblePeer(e.zone)) return false;
+    if (!this.onMyFloor(e)) return false;
     if (personInView(e, this.view, this.S, this.carriedHeight(e))) return true;
     // (a car is larger than the person in it)
     for (const c of this.c.house.cars.value.values()) if (c.seats.includes(e.sid)) return true;
@@ -1370,7 +1436,9 @@ export class World {
     ];
     for (const d of this.doors) if (doorInView(d, this.view)) tr.push(Math.floor(d.f));
     for (const e of house.ents.values()) {
+      // (the area: the signs at the doors say how many are behind them)
       sig.push(e.sid, e.mic, e.cam, e.status, e.label, e.name, dndActive(e.dnd, Date.now()) > 0, e.fight);
+      sig.push(areaOfZone(e.zone));
       if (!this.inSight(e)) continue;
       tr.push(
         e.sid,
@@ -1469,7 +1537,7 @@ export class World {
     const w = decorPic(d, 0).w;
     const on = (e: { x: number; y: number; sit?: boolean }) =>
       !!e.sit && e.x >= x - 2 && e.x <= x + w + 2 && e.y <= base + 2 && e.y >= base - 40;
-    return on(this.self) || [...this.c.house.ents.values()].some(on) ? decorFrame(d, now) : 0;
+    return on(this.self) || this.around().some(on) ? decorFrame(d, now) : 0;
   }
 
   /** The frame of every stepwise animation that is (or may be) in view, as one string. */
@@ -1543,7 +1611,8 @@ export class World {
   /** Where somebody's head is on the flat map, as parts of its width and height (null: not here, or in 3D). */
   placeOf(sid: number): { x: number; y: number } | null {
     const { house } = this.c;
-    const who = sid === house.sid.peek() ? this.self : house.ents.get(sid);
+    const peer = house.ents.get(sid);
+    const who = sid === house.sid.peek() ? this.self : peer && this.onMyMap(peer) ? peer : undefined;
     if (!who || !this.S || this.office) return null;
     return {
       x: (who.x * this.S - this.ox) / this.cv.width,
@@ -1608,7 +1677,7 @@ export class World {
 
   /** Someone else sits (or is heading to sit) right here. */
   private takenBy(x: number, y: number): boolean {
-    return [...this.c.house.ents.values()].some((e) => e.sit && Math.abs(e.tx - x) < 4 && Math.abs(e.ty - y) < 4);
+    return this.around().some((e) => e.sit && Math.abs(e.tx - x) < 4 && Math.abs(e.ty - y) < 4);
   }
 
   /** Jump to the free spot nearest (x, y): a double click on the floor. False when there is none close by. */
@@ -1679,7 +1748,7 @@ export class World {
       this.sitAt(mine[0], mine[1], mine[2]);
       return true;
     }
-    const others = [...this.c.house.ents.values()].map((e) => ({ x: e.tx, y: e.ty }));
+    const others = this.around().map((e) => ({ x: e.tx, y: e.ty }));
     const free = seats.find(([x, y]) => !others.some((o) => near(o, x, y)));
     if (free) {
       this.sitAt(free[0], free[1], free[2]);
@@ -1709,7 +1778,7 @@ export class World {
     const mine = seats.find(([x, y]) => near(me, x, y));
     if (!mine) return;
     const mySid = this.c.house.sid.value;
-    const others = [...this.c.house.ents.values()];
+    const others = this.around();
     if (!others.some((e) => e.sid < mySid && near({ x: e.tx, y: e.ty }, mine[0], mine[1]))) return;
     const free = seats.find(([x, y]) => !others.some((e) => near({ x: e.tx, y: e.ty }, x, y)) && !near(me, x, y));
     if (free) this.sitAt(free[0], free[1], free[2]);
@@ -2078,7 +2147,7 @@ export class World {
   private nearest(max: number) {
     let best: ReturnType<HouseSession['ents']['get']>;
     let bd = max;
-    for (const e of this.c.house.ents.values()) {
+    for (const e of this.around()) {
       const d = Math.hypot(e.x - this.self.x, e.y - this.self.y);
       if (d < bd) {
         bd = d;
@@ -2127,7 +2196,7 @@ export class World {
   /** Walk up to where a person stands now (like tapping the floor beside them); false when they are not here. */
   walkToPeer(sid: number): boolean {
     const e = this.c.house.ents.get(sid);
-    if (!e || this.c.blocked?.() || !this.visiblePeer(e.zone)) return false;
+    if (!e || this.c.blocked?.() || !this.onMyFloor(e)) return false;
     const me = this.self;
     const dx = e.x - me.x;
     const dy = e.y - me.y;
@@ -2141,6 +2210,8 @@ export class World {
 
   /** The zone (or floor) I stand in right now, without waiting for the next frame to update `zone`. */
   placeId(): string {
+    const area = this.c.house.area.peek();
+    if (area) return areaZone(area);
     return this.level ? this.zone.peek().id : this.zoneAt(this.self.x, this.self.y).id;
   }
 
@@ -2353,7 +2424,7 @@ export class World {
         }
       }
       for (const p of this.c.house.ents.values()) {
-        if (this.visiblePeer(p.zone) && Math.abs(p.x - wx) < 9 && wy > p.y - 24 && wy < p.y + 3) {
+        if (this.onMyFloor(p) && Math.abs(p.x - wx) < 9 && wy > p.y - 24 && wy < p.y + 3) {
           this.c.onPerson(p.sid, { x: e.clientX, y: e.clientY });
           return;
         }
@@ -2696,7 +2767,7 @@ export class World {
     );
   }
 
-  private hits(x: number, y: number): boolean {
+  hits(x: number, y: number): boolean {
     const l = x - 5;
     const t = y - 4;
     const w = 10;
@@ -2734,14 +2805,14 @@ export class World {
     return d && decorAs(d, p.at);
   }
 
-  private idx: DecorIndex | null = null;
+  idx: DecorIndex | null = null;
   /**
    * The placed pieces with what the frame loop reads about each: its item as it looks now, its size, what blocks walking,
    * its entry in the draw list. Worked out once and kept until the list is replaced (setDecor and the tools always put a
    * new array in place, never change one) or a tree reaches its next stage; the loop used to work all of it out again for
    * every piece, several times a frame.
    */
-  private index(): DecorIndex {
+  index(): DecorIndex {
     const now = decorNow();
     const old = this.idx;
     if (old && old.list === this.decor && now >= old.from && now < old.until) return old;
@@ -2913,13 +2984,18 @@ export class World {
   }
 
   /** The house's layout arrived or changed: new geometry and art, and anyone left inside a wall is moved out. */
-  setLayout(layout: Layout) {
+  setLayout(houseLayout: Layout) {
+    // in an area the map is the area's own bare land, whatever the house's layout does meanwhile
+    const layout = this.gates?.land() ?? houseLayout;
     // a fused plan (compact-c) makes the first house's map only the building: its art and geometry follow the layout
-    A.useMap(this.c.house.map.value, layout.fuse);
+    A.useMap(layout.map === 'v3' ? 'v3' : this.c.house.map.value, layout.fuse);
     this.layout = layout;
     this.syncAudience();
     this.geo = derive(layout);
     this.geoClosed = derive(layout, { closed: true });
+    // water in an area is not walked on
+    for (const q of layout.ground ?? [])
+      if (q.solid) this.geo.solids.push([q.x * TILE, q.y * TILE, q.w * TILE, q.h * TILE]);
     this.doors = liveDoors(this.geo.autoDoors, this.doors);
     this.doorWas = [];
     this.geoZones.clear();
@@ -2954,7 +3030,7 @@ export class World {
     if (this.editSel.value !== null && !layout.rooms.some((r) => r.id === this.editSel.value))
       this.editSel.value = null;
     // a zone may have vanished under our feet (the room was deleted)
-    const z = this.zoneAt(this.self.x, this.self.y);
+    const z = this.placeNow();
     if (z !== this.zone.value) this.zone.value = z;
   }
 
@@ -3222,7 +3298,7 @@ export class World {
       return;
     }
     // nowhere near is free (left on the lawn that a fused plan took away): back at the house's arrival point
-    Object.assign(me, entranceOf(this.layout), { sit: false, moving: false });
+    Object.assign(me, this.entrance(), { sit: false, moving: false });
     this.target = null;
     this.lastSig = '';
   }
@@ -4751,7 +4827,7 @@ export class World {
     const p = this.decor.find((q) => q.id === id);
     const d = p && this.itemOf(p);
     if (!p || !d) return 'denied';
-    if (this.decor.length >= MAX_DECOR) return 'full';
+    if (this.decor.length >= (this.c.house.area.value ? AREA_DECOR_MAX : MAX_DECOR)) return 'full';
     const pic = decorSize(d, p.turn, p.w, p.h);
     const send = (x: number, y: number, desk?: number) => {
       this.c.house.send({
@@ -4868,7 +4944,7 @@ export class World {
     const top = d.kind === 'wall' ? (A.MAP.fused ? 32 : 4) : A.FY0;
     const foot = decorSolid(d, x, y, turn, sw, sh);
     // trees may also be planted on the lawn: anywhere on land (the map and every plot), as long as the trunk is clear
-    if (d.grow || d.cat === 'vehicle') {
+    if (d.grow || d.cat === 'vehicle' || this.c.house.area.value) {
       const bd = this.geo.bounds;
       if (d.cat === 'vehicle' && foot && !this.outdoors(foot[0] + foot[2] / 2, foot[1] + foot[3] / 2)) return false;
       if (x < bd.x0 || x + pic.w > bd.x1 || y - pic.h < bd.y0 || y > bd.y1) return false;
@@ -5256,12 +5332,16 @@ export class World {
 
   /** The garden plot a placed veg-plot piece stands for: the pieces in the order they were placed take the plots in order. */
   private plotIndex(p: PlacedDecor): number {
-    const soil = this.index()
+    return this.plotSoil().findIndex((s) => s.id === p.id);
+  }
+
+  /** The soil pieces that are the garden's plots, in their order. */
+  plotSoil(): PlacedDecor[] {
+    return this.index()
       .pieces.filter((q) => q.d.id.startsWith('fm-soil'))
-      .map((q) => q.p.id)
-      .sort((a, b) => a - b);
-    const i = soil.indexOf(p.id);
-    return i < GARDEN_SIZE ? i : -1;
+      .map((q) => q.p)
+      .sort((a, b) => a.id - b.id)
+      .slice(0, GARDEN_SIZE);
   }
 
   /** The prompt at a veg plot: what E does there, by the state of its soil (null for a piece with no plot). */
@@ -5288,7 +5368,8 @@ export class World {
     const plot = life.plots[i];
     const now = this.c.house.serverNow?.() ?? Date.now();
     const pic = decorPic(DECOR_BY_ID.get(p.item)!, p.turn);
-    this.warpTo(p.x + pic.w / 2, p.y + 6);
+    // behind this soil, facing what grows there; from its front, the next E would be for the row in front of it
+    this.warpTo(p.x + pic.w / 2, p.y - 12);
     this.self.dir = 'down';
     const step = plot ? plotStep(plot, now) : 'plant';
     if (step === 'grow') return;
@@ -5512,9 +5593,14 @@ export class World {
   private carNext: number | null = null;
   private carZones = new Map<number, A.Zone>();
 
-  private myCar(): { id: number; seat: number } | null {
+  /** The cars in use where I am: cars are of the house, and an area (ADR 0053) has none that can be sat in. */
+  private carsHere(): ReadonlyMap<number, CarState> {
+    return this.c.house.area.value ? NO_CARS : this.c.house.cars.value;
+  }
+
+  myCar(): { id: number; seat: number } | null {
     const sid = this.c.house.sid.value;
-    for (const car of this.c.house.cars.value.values()) {
+    for (const car of this.carsHere().values()) {
       const seat = car.seats.indexOf(sid);
       if (seat >= 0) return { id: car.id, seat };
     }
@@ -5524,7 +5610,7 @@ export class World {
   /** The item of a placed car and where it is now; null when there is no such car. */
   private carPlace(id: number): { item: string; pose: CarPose } | null {
     const p = this.decor.find((d) => d.id === id);
-    if (!p || !carSeats(p.item)) return null;
+    if (this.c.house.area.value || !p || !carSeats(p.item)) return null;
     if (this.driving?.id === id) return { item: p.item, pose: this.driving };
     const at = this.c.house.cars.value.get(id)?.at;
     const pose = at ?? { x: p.x, y: p.y, turn: p.turn ?? 0 };
@@ -5570,8 +5656,8 @@ export class World {
     }
     const riders = new Set([...this.c.house.cars.value.values()].flatMap((c) => c.seats));
     const before = carBox(item, from);
-    for (const e of this.c.house.ents.values()) {
-      if (riders.has(e.sid) || isLevel(e.zone)) continue;
+    for (const e of this.around()) {
+      if (riders.has(e.sid)) continue;
       const feet: A.Rect = [e.tx - 5, e.ty - 4, 10, 4];
       // someone already under the car (they joined there) does not hold it for good
       if (overlap(box, feet) && !overlap(before, feet)) return 'person';
@@ -5581,7 +5667,7 @@ export class World {
 
   /** One frame of the cars: follow who sits where, and drive mine. True while I sit in one. */
   private updateCars(dt: number, now: number, vx: number, vy: number): boolean {
-    const cars = this.c.house.cars.value;
+    const cars = this.carsHere();
     if (cars !== this.carsSeen) {
       this.carsSeen = cars;
       const ids = [...cars.keys()];
@@ -5667,7 +5753,7 @@ export class World {
     const me = this.self;
     let id = this.myCar()?.id ?? 0;
     const inside = !!id;
-    if (!inside && !this.level && !this.decorMode && !this.buildMode) {
+    if (!inside && !this.level && !this.decorMode && !this.buildMode && !this.c.house.area.value) {
       let best = CAR_REACH;
       for (const p of this.decor) {
         if (!carSeats(p.item)) continue;
@@ -5744,7 +5830,7 @@ export class World {
     g.font = `600 ${Math.round(11.5 * d)}px Anuphan, "Noto Sans Thai", sans-serif`;
     g.textBaseline = 'middle';
     let hook = '';
-    for (const car of this.c.house.cars.value.values()) {
+    for (const car of this.carsHere().values()) {
       const c = this.carPlace(car.id);
       if (!c) continue;
       const size = carPicture(c.item, c.pose.turn);
@@ -5949,6 +6035,9 @@ export class World {
   }
 
   private fightSwing(from: number, item: FightItemId) {
+    // (the house tells everybody of every blow, also those on another map)
+    const who = this.c.house.ents.get(from);
+    if (who && !this.onMyMap(who)) return;
     this.hot.set(from, Date.now());
     if (from !== this.c.house.sid.peek()) this.swings.set(from, this.nextSwing(from, performance.now(), item));
     this.wake();
@@ -5980,7 +6069,7 @@ export class World {
     const at = (sid: number) => (sid === mine ? this.self : house.ents.get(sid));
     const a = at(from);
     const b = at(to);
-    if (!a || !b) return;
+    if (!a || !b || (b !== this.self && !this.onMyMap(b as Ent))) return;
     const now = performance.now();
     const t = Date.now();
     const guarded = (to === mine ? house.fightMeX.peek() : house.ents.get(to)?.fgx)?.guardUntil ?? 0;
@@ -6052,7 +6141,8 @@ export class World {
         this.dizzy.delete(sid);
         continue;
       }
-      const e = sid === mine ? this.self : house.ents.get(sid);
+      const peer = house.ents.get(sid);
+      const e = sid === mine ? this.self : peer && this.onMyFloor(peer) ? peer : undefined;
       if (e) drawStars(g, Math.round(e.x), Math.round(e.y - 33), now);
     }
   }
@@ -6065,13 +6155,11 @@ export class World {
     if (now - this.pickAt < 800 || isGunItem(this.heldNow())) return true;
     for (const h of this.hot.values()) if (Date.now() - h < BAR_HOT_MS) return true;
     for (const [, u] of this.dizzy) if (u > now) return true;
-    for (const e of this.c.house.ents.values()) if (e.fight && e.fight.safeUntil > Date.now()) return true;
-    if (this.guarding(Date.now())) return true;
-    for (const e of this.c.house.ents.values()) if ((e.fgx?.guardUntil ?? 0) > Date.now()) return true;
     const t = Date.now();
-    if ((this.c.house.fightMe.peek()?.downUntil ?? 0) > t) return true;
-    for (const e of this.c.house.ents.values()) if ((e.fight?.downUntil ?? 0) > t) return true;
-    return false;
+    if (this.guarding(t) || (this.c.house.fightMe.peek()?.downUntil ?? 0) > t) return true;
+    return this.around().some(
+      ({ fight, fgx }) => Math.max(fight?.safeUntil ?? 0, fight?.downUntil ?? 0, fgx?.guardUntil ?? 0) > t,
+    );
   }
 
   /** Touch joystick input; (0, 0) releases it. */
@@ -6109,6 +6197,7 @@ export class World {
       }
     }
     this.tickPose(now);
+    this.gates?.step();
     let vx = (this.keys.has('right') ? 1 : 0) - (this.keys.has('left') ? 1 : 0);
     let vy = (this.keys.has('down') ? 1 : 0) - (this.keys.has('up') ? 1 : 0);
     const push = Math.hypot(this.stick.x, this.stick.y);
@@ -6241,7 +6330,7 @@ export class World {
       };
       if (!this.level) put(me.x, me.y, this.c.me.uid);
       // others by where they last said they stood, so every client reads the same positions (the glide is only for looks)
-      for (const e of this.c.house.ents.values()) if (!isLevel(e.zone)) put(e.tx, e.ty, e.uid);
+      for (const e of this.c.house.ents.values()) if (!isLevel(e.zone) && this.onMyMap(e)) put(e.tx, e.ty, e.uid);
       people.length = n;
       stepDoors(this.doors, people, ms, this.doorRules);
       // test hook: every door's frame (written when a door reaches another frame, not on every step)
@@ -6290,17 +6379,22 @@ export class World {
       });
   }
 
-  private updateZone() {
-    const me = this.self;
+  /** The place I am in: the car I sit in, the area I am out in, or the room under my feet. */
+  private placeNow(): A.Zone {
     const mine = this.myCar();
-    const z = mine ? this.carZoneOf(mine.id) : this.zoneAt(me.x, me.y);
+    if (mine) return this.carZoneOf(mine.id);
+    return this.gates?.place() ?? this.zoneAt(this.self.x, this.self.y);
+  }
+
+  updateZone() {
+    const z = this.placeNow();
     if (z !== this.zone.value && z.id === this.zone.value.id)
       this.zone.value = z; // yard <-> corridor: only the chip's name differs
     else if (z.id !== this.zone.value.id) {
       this.zone.value = z;
       this.lastVoice = Number.NEGATIVE_INFINITY;
       // a pass is spent when I walk in: once I walk out I have to knock again
-      if (isRoomZone(z.id)) {
+      if (isRoomZone(z.id) && !areaOfZone(z.id)) {
         this.c.house.spendPass(Number(z.id.slice(2)));
         // a room that asks for it turns my mic off once as I walk in (I may turn it back on inside)
         if (this.layout.rooms.find((r) => roomZone(r.id) === z.id)?.autoMute && this.c.media.mic.value)
@@ -6316,7 +6410,7 @@ export class World {
   }
 
   /** Position at most 8 times a second, state only when it changes. */
-  private sync(now: number, force: boolean) {
+  sync(now: number, force: boolean) {
     const me = this.self;
     const sig = `${Math.round(me.x)},${Math.round(me.y)},${me.dir}`;
     if (force || (sig !== this.lastSig && now - this.lastSent >= 125)) {
@@ -6385,7 +6479,7 @@ export class World {
     const self = { sid: mySid, x: Math.round(me.x), y: Math.round(me.y), ring: this.radius };
     const candidates = [self];
     for (const e of this.c.house.ents.values()) {
-      if (e.pair || groups.has(e.sid) || !this.visiblePeer(e.zone)) continue;
+      if (e.pair || groups.has(e.sid) || !this.onMyFloor(e)) continue;
       if (e.zone !== myZone && (isPrivateZone(e.zone) || isPrivateZone(myZone))) continue;
       candidates.push({ sid: e.sid, x: e.tx, y: e.ty, ring: e.ring ?? 112 });
     }
@@ -6393,7 +6487,9 @@ export class World {
     const voices = new Set<number>();
     const myTable = this.playing.get(this.c.house.uid)?.table;
     // in a built room set to "near", the room's walls and my circle both count
-    const myNear = roomVoice(this.layout.rooms.find((r) => roomZone(r.id) === myZone)) === 'near';
+    // an area is as open as the yard: by the circle
+    const myNear =
+      areaOfZone(myZone) > 0 || roomVoice(this.layout.rooms.find((r) => roomZone(r.id) === myZone)) === 'near';
     for (const e of this.c.house.ents.values()) {
       if (myGroup || groups.has(e.sid)) {
         const same = !!myGroup?.includes(e.sid);
@@ -6418,6 +6514,7 @@ export class World {
         paired ||
         mate ||
         (!busy &&
+          this.onMyMap(e) &&
           hearsByPlace({
             myZone,
             theirZone: e.zone,
@@ -6456,9 +6553,11 @@ export class World {
     this.c.mesh.setTalkers(talkers);
     this.capped.value = this.c.mesh.expectVoices(voices);
     const reach: { uid: string; name: string; sid: number }[] = [];
-    const here = { x: Math.round(me.x), y: Math.round(me.y), zone: myZone };
+    // (within an area it goes by distance, as out in the open: the house does the same)
+    const open = (zone: string) => (areaOfZone(zone) ? 'yard' : zone);
+    const here = { x: Math.round(me.x), y: Math.round(me.y), zone: open(myZone) };
     for (const e of this.c.house.ents.values())
-      if (e.sid !== mySid && nearChatReaches(here, { x: e.tx, y: e.ty, zone: e.zone }))
+      if (e.sid !== mySid && this.onMyMap(e) && nearChatReaches(here, { x: e.tx, y: e.ty, zone: open(e.zone) }))
         reach.push({ uid: e.uid, name: e.name, sid: e.sid });
     const was = this.c.house.nearTo.value;
     if (was.length !== reach.length || was.some((p, i) => p.sid !== reach[i]!.sid)) this.c.house.nearTo.value = reach;
@@ -6657,6 +6756,8 @@ export class World {
       }
     }
     if (!this.level) this.doorArt.drawLayer(g, this.doors, this.plots, this.decorImg);
+    if (!this.level) this.gates?.draw(g);
+    this.hook('area', String(house.area.value));
     const meetLocked = !!house.meet.value?.locked;
     if (!this.level && meetLocked) drawMeetDoor(g);
     this.hook('meetlock', meetLocked ? '1' : '0');
@@ -6705,6 +6806,7 @@ export class World {
           });
         if (q.front) list.push(q.front);
       }
+      this.gates?.crops(list);
     }
     if (img)
       for (const id of this.liveCars) {
@@ -6726,7 +6828,7 @@ export class World {
     for (const c of house.cars.value.values()) for (const sid of c.seats) if (sid !== null) riding.add(sid);
     const who: DrawItem[] = riding.has(house.sid.value) ? [] : [{ y: me.y, o: keyOf(me), pid: myPid, e: me }];
     for (const e of house.ents.values())
-      if (this.visiblePeer(e.zone) && !riding.has(e.sid))
+      if (this.onMyFloor(e) && !riding.has(e.sid))
         who.push({ y: e.y, o: keyOf(e), pid: ensurePerson(e.uid, e.name, e.look), e });
     this.markLz(who);
     for (const it of who) {
@@ -6919,8 +7021,7 @@ export class World {
     g.globalAlpha = 1;
     this.drawDizzy(g, now);
     // the wall above a doorway goes back over anyone standing in it
-    if (!this.level && this.doors.length)
-      this.doorArt.drawOverlay(g, this.doors, this.plots, [me, ...house.ents.values()]);
+    if (!this.level && this.doors.length) this.doorArt.drawOverlay(g, this.doors, this.plots, [me, ...this.around()]);
     // the reach of my voice: only a yellow line (3 px, whatever the zoom), no tint inside and no dimming outside. It is drawn over
     // the walls, furniture and people (so nothing hides it), under the night, the name tags and the screen's own parts.
     if (this.c.media.mic.value || this.c.media.cam.value) {
@@ -7025,6 +7126,8 @@ export class World {
         g.fillStyle = '#3A3F5C';
         g.fillText(txt, sx + 8 * d + (ic ? ic + 4 * d : 0), sy - h / 2 + 0.5);
       }
+
+      this.gates?.signs(g, d);
 
       // the small tag over each board-game set that has people at its table
       for (const { p, d: dd } of ix.sets) {
@@ -7261,7 +7364,7 @@ export class World {
         power: fights ? (house.shownFight(house.sid.value) ?? null) : null,
       });
     for (const e of house.ents.values()) {
-      if (!this.visiblePeer(e.zone) || riding.has(e.sid)) continue;
+      if (!this.onMyFloor(e) || riding.has(e.sid)) continue;
       people.push({
         key: String(e.sid),
         uid: e.uid,

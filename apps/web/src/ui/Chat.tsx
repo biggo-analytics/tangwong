@@ -1229,6 +1229,7 @@ export function ChatPanel({
         <Portrait pid={pidOf(m.uid, name)} />
         <div>
           <b>{m.uid === self.uid ? 'คุณ' : name}</b>
+          {m.uid !== self.uid && house.chatArea.has(m.id) && <span class="chat-area">{house.chatArea.get(m.id)}</span>}
           <time>{clock(m.at)}</time>
           {m.scope === 'near' && 'to' in m && Array.isArray(m.to) && (
             <NearReach uid={m.uid} to={m.to} self={self.uid} nameOf={nameOf} />

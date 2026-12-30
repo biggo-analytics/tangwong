@@ -1,7 +1,20 @@
-import { EMPTY_LAYOUT, type Layout, legacySet, PLANS, planLand, planRoom, TILE } from '@tangwong/protocol';
+import {
+  AREA_FLOORS,
+  AREA_KINDS,
+  AREA_SIZES,
+  EMPTY_LAYOUT,
+  type Layout,
+  legacySet,
+  PLANS,
+  planLand,
+  planRoom,
+  TILE,
+} from '@tangwong/protocol';
+import { areaLayout } from '@tangwong/protocol/area-ground';
+import { startPieces } from '@tangwong/protocol/area-starts';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as A from '../src/art/art.js';
-import { DECOR, DECOR_BY_ID, decorFacing, decorPic, decorSize } from '../src/art/decor';
+import { DECOR, DECOR_BY_ID, decorFacing, decorPic, decorSize, ensurePacks } from '../src/art/decor';
 import { type DoorState, OPEN_LAST } from '../src/world/auto-door';
 import type { PlacedDecor } from '../src/world/engine';
 import { OfficeCamera, pickOffice } from '../src/world/office-camera';
@@ -99,6 +112,41 @@ describe('Office geometry', () => {
     const empty = m.picks.filter((p) => !Number.isFinite(p.min[0])).map((p) => decor[p.id - 1]!.item);
     expect(empty).toEqual([]);
     expect(m.picks).toHaveLength(decor.length);
+  });
+});
+
+describe('an area of the house in 3D', () => {
+  it('has its own ground and pieces for every way to start one, and a gate on any side', async () => {
+    A.useMap('v3');
+    const [w, h] = AREA_SIZES.s;
+    const gates = [
+      { side: 'n', x: (w * TILE) / 2, y: 12 },
+      { side: 's', x: (w * TILE) / 2, y: h * TILE - 12 },
+      { side: 'w', x: 12, y: (h * TILE) / 2 },
+      { side: 'e', x: w * TILE - 12, y: (h * TILE) / 2 },
+    ].map((g) => ({ ...g, side: g.side as 'n' | 's' | 'w' | 'e', area: 0 }));
+    for (const [i, kind] of AREA_KINDS.entries()) {
+      const pieces = startPieces(kind, 's', 0);
+      await ensurePacks(pieces.map((p) => p.item));
+      const layout = areaLayout({ size: 's', floor: AREA_FLOORS[i % AREA_FLOORS.length]!, kind });
+      const build = (doors: typeof gates) => {
+        const m = new Geometry();
+        const { pools, bounds } = buildOffice(m, layout, pieces.map(numbered), true, null, doors);
+        checkMesh(m);
+        // every piece has a shape of its own
+        expect(m.picks.filter((p) => !Number.isFinite(p.min[0]))).toEqual([]);
+        expect(m.picks).toHaveLength(pieces.length);
+        // nobody walks further than this
+        expect(bounds).toMatchObject({ x1: expect.any(Number), y1: expect.any(Number) });
+        expect(bounds.x1 - bounds.x0).toBeGreaterThan(w * TILE * 0.8);
+        return { size: m.triangles, lamps: pools.length };
+      };
+      const bare = build([]);
+      const open = build(gates);
+      expect(open.size).toBeGreaterThan(bare.size);
+      // light falls on each gate at night
+      expect(open.lamps).toBe(bare.lamps + gates.length);
+    }
   });
 });
 

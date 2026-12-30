@@ -16,6 +16,7 @@ import {
   type UnderPlan,
   type UnderRow,
 } from '@tangwong/protocol';
+import { AREA_SCHEMA, areaUndoSchema } from './areas';
 import { LEAVE_SCHEMA } from './leave-schema';
 import { MEET_PLAN_SCHEMA } from './meet-plan-schema';
 import {
@@ -553,6 +554,9 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
   MEET_PLAN_SCHEMA,
   // cards that show a card of another list or board (ADR 0052)
   taskMirrorSchema,
+  // the areas beside the house and their furniture (ADR 0053)
+  AREA_SCHEMA,
+  areaUndoSchema,
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);

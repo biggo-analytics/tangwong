@@ -1,11 +1,12 @@
-import { isPrivateZone, STALE_MS } from '@tangwong/protocol';
+import { areaZone, isPrivateZone, STALE_MS } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { emptyMeetings, nextStale, presenceCounts, staleTabs } from '../src/presence-rust';
 import { sumUsage } from '../src/usage';
 import { bytes } from '../src/wasm';
 
 const meetings = ['meet', 'rm1', 'rm3'];
-const zones = ['yard', 'whisper', 'common', ...meetings, 'rm2', 'rm3'];
+const outside = ['yard', areaZone(1)];
+const zones = [...outside, 'whisper', 'common', ...meetings, 'rm2', 'rm3'];
 const peers = Array.from({ length: 50 }, (_, i) => ({
   p: {
     zone: zones[i % zones.length]!,
@@ -24,8 +25,9 @@ it('counts occupied rooms, media and private zones on successive full, small and
       .filter(Boolean)
       .sort((a, b) => b - a);
     const meeting = sizes.reduce((a, b) => a + b, 0);
-    const yard = p.filter((x) => x.zone === 'yard').length;
-    const priv = p.filter((x) => !meetings.includes(x.zone) && isPrivateZone(x.zone)).length;
+    // an area beside the house is out in the open, as the yard is
+    const yard = p.filter((x) => outside.includes(x.zone)).length;
+    const priv = p.filter((x) => ![...meetings, ...outside].includes(x.zone) && isPrivateZone(x.zone)).length;
     const actual = presenceCounts(entries, meetings);
     bytes().fill(255, 0, 100);
     expect(actual).toEqual({

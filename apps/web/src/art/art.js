@@ -177,6 +177,12 @@ Object.assign(STROKE,{
  brush:'<path d="M4 20c3 0 4-1 4-3a3 3 0 0 1 3-3l8-8a2 2 0 0 0-3-3l-8 8a3 3 0 0 1-3 3c-2 0-3 1-3 6z"/>',
  bed:'<path d="M3 18V6M3 14h18v4M21 14v-3a3 3 0 0 0-3-3h-7v6"/>',
  house:'<path d="M3.5 11.5L12 4l8.5 7.5M6 10v10h12V10M10 20v-5.5h4V20"/>',
+ // an area of a house also shows its icon on the map (ADR 0053): such an icon is one path
+ sprout:'<path d="M12 21v-9M12 12C12 8 9 6 4 6c0 4 3 6 8 6M12 12c0-5 3-8 8-8 0 5-3 8-8 8"/>',
+ car:'<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16M6 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0M14 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/>',
+ sword:'<path d="M14 4h6v6L9 21l-3-3zM6 14l4 4M3 21l3-3"/>',
+ ball:'<path d="M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M3 12h18M12 3c4 4 4 14 0 18M12 3c-4 4-4 14 0 18"/>',
+ tree:'<path d="M12 3L6 12h3l-4 6h14l-4-6h3zM12 18v3"/>',
  squeeze:'<path d="M6 3.5h9a2 2 0 0 1 2 2V14l-6 6.5H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z"/><path d="M17 14h-4a2 2 0 0 0-2 2v4.5"/>',
 });
 /* ---------- pixel helpers ---------- */
@@ -758,11 +764,17 @@ export function useTheme(theme){
   if(finish===FINISHES[theme])return false;
   finish=FINISHES[theme];paintStatic();return true;
 }
+const versionOf=(ver,fuse)=>{const v=MAPS[ver]?ver:'v1',fused=!!fuse&&v==='v2';return{v,fused,m:fused?MAPS.v2f:MAPS[v]}};
+/** The places of a map version, whichever map is current: out in an area (ADR 0053) the page still names and lists those of the house. */
+function placesOf(ver,fuse){
+  const {fused,m}=versionOf(ver,fuse);
+  return{fused,base:m.base!==false,meet:m.meet,hammock:m.hammock,zones:m.zones,gameAreas:m.gameAreas};
+}
 /** Make this map version the current one ('v1' for anything else): the first house's map of the house you are in. Safe to call again. */
 function useMap(ver,fuse){
-  const v=MAPS[ver]?ver:'v1',fused=!!fuse&&v==='v2';
+  const {v,fused,m}=versionOf(ver,fuse);
   if(MAP.ver===v&&MAP.fused===fused)return;
-  M=fused?MAPS.v2f:MAPS[v];
+  M=m;
   WW=M.ww;WH=M.wh;FX1=M.fx1;FY1=M.fy1;TVX=M.tvx;
   Object.assign(MAP,{ver:v,fused,base:M.base!==false,meet:M.meet,hammock:M.hammock,gap:M.gap,under:M.under,spawn:M.spawn,whisperDoor:M.whisperDoor,meetDoor:M.meetDoor});
   fillList(SOLIDS,[...M.solids,...M.trees.map(([,cx,base])=>[cx-6,base-4,12,4]),...M.pillars.map(([tx,ty])=>[tx*16+1,ty*16+10,14,6]),...M.solidsAfter]);
@@ -909,4 +921,4 @@ Object.assign(STROKE,{
  'dc-fence':'<path d="M4 20V8l2-2 2 2v12M10 20V8l2-2 2 2v12M16 20V8l2-2 2 2v12M3 12h18M3 16h18"/>',
 });
 export {INK,STROKE,BM,svgRows,icon,SV,SUIT_SVG,mk,rectFn,grass,disc,outline,sprite2,mulberry32,PEOPLE,sprite,spriteAnim,setPersonLz,lzReady,lzKey,lzFull,lzTrim,onLz,porSrc,portrait,DOG,setPerson,shade,hashStr,
-  TV,TVX,tvKey,tvPic,WW,WH,FX0,FY0,FX1,FY1,MAP,useMap,STATIC,PROPS,SOLIDS,ZONES,GAME_AREAS,UNDER,YARD,LABELS,BULBS,LIGHTS,PROMPTS,SFX,SOUND_IDS,Radio,MEET_SEATS,MEET_EXIT,SPOTS};
+  TV,TVX,tvKey,tvPic,WW,WH,FX0,FY0,FX1,FY1,MAP,useMap,placesOf,STATIC,PROPS,SOLIDS,ZONES,GAME_AREAS,UNDER,YARD,LABELS,BULBS,LIGHTS,PROMPTS,SFX,SOUND_IDS,Radio,MEET_SEATS,MEET_EXIT,SPOTS};

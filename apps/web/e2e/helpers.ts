@@ -381,7 +381,7 @@ export async function placeDecorOnce(
  * Opens one of the owner's tools beside the "ห้อง" heading. Someone allowed more than one sees a "จัดการ ▾" menu;
  * someone allowed only one sees that tool as the button itself.
  */
-export async function houseTool(p: Page, name: 'แต่งบ้าน' | 'สร้างห้อง' | 'จัดวง') {
+export async function houseTool(p: Page, name: 'แต่งบ้าน' | 'แต่งพื้นที่นี้' | 'สร้างห้อง' | 'จัดวง') {
   // On desktop, the owner tools live in the room panel even when it is folded away.
   const rooms = p
     .getByRole('navigation', { name: 'เมนูบ้าน', exact: true })
@@ -394,6 +394,24 @@ export async function houseTool(p: Page, name: 'แต่งบ้าน' | 'ส
     await menu.click();
     await p.getByRole('menuitem', { name: new RegExp(`^${name}`) }).click();
   } else await direct.click();
+}
+
+/** The window of the areas beside the house (ADR 0053). */
+export async function openAreas(p: Page) {
+  await p.getByRole('button', { name: /^พื้นที่ของบ้าน/ }).click();
+  return p.getByRole('dialog', { name: 'พื้นที่ของบ้าน' });
+}
+
+/** The owner adds an area from one of the ready-made starts; the window is back at its list. */
+export async function addArea(p: Page, start: string, door?: string) {
+  const list = await openAreas(p);
+  await list.getByRole('button', { name: 'เพิ่มพื้นที่ใหม่' }).click();
+  const form = p.getByRole('dialog', { name: 'เพิ่มพื้นที่ใหม่' });
+  await form.getByRole('radio', { name: start, exact: true }).check();
+  if (door) await form.getByRole('radio', { name: door, exact: true }).check();
+  await form.getByRole('button', { name: 'สร้างพื้นที่' }).click();
+  await expect(list).toBeVisible();
+  return list;
 }
 
 /** The bottom position is also .me while empty. Wait for the seated player in the server view. */

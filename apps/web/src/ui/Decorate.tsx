@@ -1,3 +1,4 @@
+import { boardSetGame, isDeskItem } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   DECOR_BY_ID,
@@ -50,10 +51,13 @@ const PAGE = 96;
 export function DecorPanel({
   world,
   hooks,
+  area,
   onClose,
 }: {
   world: World;
   hooks: { current: DecorHooks | null };
+  /** The name of the area (ADR 0053) this furnishes, left out in the house. */
+  area?: string;
   onClose: () => void;
 }) {
   const [q, setQ] = useState('');
@@ -104,9 +108,12 @@ export function DecorPanel({
 
   hooks.current = { cancel: () => startPlacing(null) };
 
-  const hits = atlas === 'ok' ? searchDecor(q) : [];
+  // desks and board-game sets work only in the house: an area is not offered them
+  const offered = (words: string) =>
+    atlas === 'ok' ? searchDecor(words).filter((d) => !area || !(isDeskItem(d.id) || boardSetGame(d.id))) : [];
+  const hits = offered(q);
   // read on every render: pieces that arrive later (a pack loaded on demand) count and search at once
-  const everything = atlas === 'ok' ? searchDecor('') : [];
+  const everything = offered('');
   const counts = countByCat(everything);
   const recentItems = recentIds.flatMap((id) => {
     const d = DECOR_BY_ID.get(id);
@@ -149,9 +156,9 @@ export function DecorPanel({
   };
 
   return (
-    <aside class="decor cat" aria-label="แต่งบ้าน">
+    <aside class="decor cat" aria-label={area ? `แต่ง${area}` : 'แต่งบ้าน'}>
       <header>
-        <h2>แต่งบ้าน</h2>
+        <h2>{area ? `แต่ง${area}` : 'แต่งบ้าน'}</h2>
         <button type="button" class="btn sm primary" onClick={close}>
           เสร็จ
         </button>
