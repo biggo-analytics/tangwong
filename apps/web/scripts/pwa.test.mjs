@@ -228,7 +228,8 @@ test('the first page, player client, owner tools, house festivals, optional team
   }
   assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
   assert.ok(packLists <= 120 * 1024, `pack lists JS gzip: ${packLists} bytes`);
-  assert.ok(meetingReview > 0 && meetingReview <= 4 * 1024, `meeting review JS + CSS gzip: ${meetingReview} bytes`);
+  // 5 KiB: the review shows the message as Slack will lay it out, and copies it with that layout (2026-12-30)
+  assert.ok(meetingReview > 0 && meetingReview <= 5 * 1024, `meeting review JS + CSS gzip: ${meetingReview} bytes`);
   assert.ok(
     transcriptDownload > 0 && transcriptDownload <= 2 * 1024,
     `transcript export JS + CSS gzip: ${transcriptDownload} bytes`,
