@@ -155,7 +155,19 @@ export function reviewEvidence(speech: MeetChat[], assistance: Assistance) {
         return [{ at: row.at, text: row.text, ...(corrections?.length && { corrections }) }];
       });
       if (!sources.length || sources.length !== point.clips.length) return [];
-      return [{ name: rows.get(point.clips[0]!)!.name, label: labels[point.kind], text: point.text, sources }];
+      const asked = point.asked?.flatMap((id) => {
+        const row = rows.get(id);
+        return row ? [{ name: row.name, text: row.text }] : [];
+      });
+      return [
+        {
+          name: rows.get(point.clips[0]!)!.name,
+          label: labels[point.kind],
+          text: point.text,
+          sources,
+          ...(asked?.length && { asked }),
+        },
+      ];
     }),
   ).flat();
 }

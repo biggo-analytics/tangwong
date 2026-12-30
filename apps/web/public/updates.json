@@ -1,5 +1,18 @@
 [
   {
+    "id": "meeting-summary-facts",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "สรุปประชุมด้วย AI เก็บเรื่องสำคัญได้ครบขึ้นมาก",
+      "เดิมตัวตรวจตัดข้อที่ถูกทิ้งเกินครึ่ง เช่น ข้อที่มีตัวเลข คำอังกฤษ หรือคำตอบสั้น ๆ ในประชุมทดสอบที่แต่งขึ้น 4 ประชุม เก็บได้ 73 จาก 90 เรื่อง จากเดิม 32 และตอนตรวจคำพูดต้นฉบับจะเห็นคำถามก่อนหน้าด้วย"
+    ],
+    "en": [
+      "AI meeting summaries keep far more of what was said",
+      "Our checks used to throw away more than half of the right points, such as those with numbers, English words or short answers. In four made-up test meetings they now keep 73 of 90 facts instead of 32. The words behind a point also show the question before it."
+    ]
+  },
+  {
     "id": "mirror-cards",
     "day": null,
     "kind": "new",

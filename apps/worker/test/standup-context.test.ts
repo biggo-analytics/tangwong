@@ -12,7 +12,9 @@ async function preview(rows: MeetChat[], recap: unknown[] = []) {
   const result = await assistDraft(
     {
       fetch: async (_url, init) => {
-        batches.push(JSON.parse(String(init?.body)).clips);
+        // a thin answer is asked for once more, with the same passages
+        const clips = JSON.parse(String(init?.body)).clips;
+        if (!batches.some((b) => JSON.stringify(b) === JSON.stringify(clips))) batches.push(clips);
         return Response.json({ partial: false, recap });
       },
     },
