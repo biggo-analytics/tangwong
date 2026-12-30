@@ -1610,3 +1610,57 @@ h3 + .mon-metric {
     height: 64px;
   }
 }
+
+.mon-attach {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.mon-attach-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.mon-attach .mon-btn {
+  border-radius: 10px;
+}
+.mon-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mon-thumb {
+  position: relative;
+  width: 96px;
+  height: 72px;
+  overflow: hidden;
+  border: 1px solid var(--mon-line);
+  border-radius: var(--r-sm);
+  background: var(--mon-line-2);
+}
+.mon-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mon-thumb button {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--mon-line);
+  border-radius: 10px;
+  background: var(--mon-card);
+  color: var(--mon-ink);
+  cursor: pointer;
+}

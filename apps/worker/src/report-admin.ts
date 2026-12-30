@@ -1,5 +1,6 @@
 import type { Context } from 'hono';
 import * as v from 'valibot';
+import { REPLY_IMAGES, REPORT_IMAGE_BYTES } from './directory-do';
 import { directory } from './house-wipe';
 import { type App, body, fail } from './http';
 
@@ -14,21 +15,59 @@ const REPORT_ID = /^[a-z0-9]{16}$/;
 /** The cursor of the report list: `<created>.<id>`. */
 export const REPORT_CURSOR = /^\d{1,15}\.[a-z0-9]{0,16}$/;
 
+/** A closing with pictures is multipart: `meta` (the same JSON) and up to REPLY_IMAGES `image` files. */
+const MULTIPART_MAX = REPLY_IMAGES * REPORT_IMAGE_BYTES + 20_000;
+
+async function closingOf(
+  c: Context<App>,
+): Promise<{ status: 'fixed' | 'wontfix'; reply: string; images: ArrayBuffer[] }> {
+  if (!(c.req.header('Content-Type') ?? '').toLowerCase().startsWith('multipart/form-data')) {
+    return { ...(await body(c, closing)), images: [] };
+  }
+  if (Number(c.req.header('Content-Length') ?? 0) > MULTIPART_MAX) throw fail(400, 'image_too_large');
+  let form: FormData;
+  try {
+    form = await c.req.formData();
+  } catch {
+    throw fail(400, 'bad_form');
+  }
+  const meta = form.get('meta');
+  let raw: unknown;
+  try {
+    raw = JSON.parse(typeof meta === 'string' ? meta : '');
+  } catch {
+    throw fail(400, 'bad_json');
+  }
+  const parsed = v.safeParse(closing, raw);
+  if (!parsed.success) throw fail(400, parsed.issues[0]?.message ?? 'invalid');
+  const files = form.getAll('image');
+  if (files.length > REPLY_IMAGES) throw fail(400, 'too_many_images');
+  const images: ArrayBuffer[] = [];
+  let total = 0;
+  for (const f of files) {
+    if (typeof f === 'string' || f.type !== 'image/jpeg') throw fail(400, 'image_not_jpeg');
+    if (!f.size || f.size > REPORT_IMAGE_BYTES) throw fail(400, 'image_too_large');
+    const bytes = await f.arrayBuffer();
+    const head = new Uint8Array(bytes, 0, 3);
+    if (head[0] !== 0xff || head[1] !== 0xd8 || head[2] !== 0xff) throw fail(400, 'image_not_jpeg');
+    total += bytes.byteLength;
+    if (total > REPLY_IMAGES * REPORT_IMAGE_BYTES) throw fail(400, 'image_too_large');
+    images.push(bytes);
+  }
+  return { ...parsed.output, images };
+}
+
 export async function closeReport(c: Context<App>) {
   const id = c.req.param('report') ?? '';
-  const { status, reply } = await body(c, closing);
-  if (!REPORT_ID.test(id) || !(await directory(c.env).closeReport(id, status, reply))) throw fail(404, 'no_report');
-  console.log(JSON.stringify({ msg: 'report_closed', id, status }));
+  const { status, reply, images } = await closingOf(c);
+  const result = REPORT_ID.test(id) ? await directory(c.env).closeReport(id, status, reply, images) : false;
+  if (result === 'full') throw fail(429, 'report_limit');
+  if (!result) throw fail(404, 'no_report');
+  console.log(JSON.stringify({ msg: 'report_closed', id, status, images: images.length }));
   return c.json({ ok: true });
 }
 
-/** A picture of a report. Only for an operator: never cached, never run as a page, shown inline only when asked. */
-export async function reportImage(c: Context<App>, inline: boolean) {
-  const id = c.req.param('report') ?? '';
-  const n = Number(c.req.param('n'));
-  if (!REPORT_ID.test(id) || !Number.isInteger(n) || n < 0 || n > 2) throw fail(404, 'no_image');
-  const bytes = await directory(c.env).reportImage(id, n);
-  if (!bytes) throw fail(404, 'no_image');
+function jpegResponse(bytes: ArrayBuffer, id: string, n: number, inline: boolean) {
   return new Response(bytes, {
     headers: {
       'Content-Type': 'image/jpeg',
@@ -38,6 +77,26 @@ export async function reportImage(c: Context<App>, inline: boolean) {
       'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename="report-${id}-${n + 1}.jpg"`,
     },
   });
+}
+
+/** A picture the team attached to a closed report's reply. `owner` is the reporter's keyed sender code. */
+export async function replyImage(c: Context<App>, owner: string) {
+  const id = c.req.param('report') ?? '';
+  const n = Number(c.req.param('n'));
+  if (!REPORT_ID.test(id) || !Number.isInteger(n) || n < 0 || n >= REPLY_IMAGES) throw fail(404, 'no_image');
+  const bytes = await directory(c.env).replyImage(id, owner, n);
+  if (!bytes) throw fail(404, 'no_image');
+  return jpegResponse(bytes, id, n, true);
+}
+
+/** A picture of a report. Only for an operator: never cached, never run as a page, shown inline only when asked. */
+export async function reportImage(c: Context<App>, inline: boolean) {
+  const id = c.req.param('report') ?? '';
+  const n = Number(c.req.param('n'));
+  if (!REPORT_ID.test(id) || !Number.isInteger(n) || n < 0 || n > 2) throw fail(404, 'no_image');
+  const bytes = await directory(c.env).reportImage(id, n);
+  if (!bytes) throw fail(404, 'no_image');
+  return jpegResponse(bytes, id, n, inline);
 }
 
 export async function reportList(c: Context<App>) {

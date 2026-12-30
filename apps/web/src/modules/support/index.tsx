@@ -351,6 +351,30 @@ function Mine({ open }: { open: boolean }) {
                 {r.reply}
               </p>
             )}
+            {!!r.replyImages && (
+              <>
+                <ul class="support-replyshots">
+                  {Array.from({ length: r.replyImages }, (_, n) => (
+                    <li key={n}>
+                      <a
+                        href={`/api/reports/${r.id}/reply-images/${n}`}
+                        target="_blank"
+                        rel="noopener"
+                        aria-label={t(`เปิดรูปที่ ${n + 1} จากทีมงาน`, `Open picture ${n + 1} from the team`)}
+                      >
+                        <img src={`/api/reports/${r.id}/reply-images/${n}`} alt="" loading="lazy" />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                <div class="fine">
+                  {t(
+                    `รูปจากทีมงาน ${r.replyImages} รูป กดเพื่อดูขนาดเต็ม ลบพร้อมรายการเมื่อครบ 30 วัน`,
+                    `${r.replyImages} picture(s) from the team. Tap to open. Deleted with the entry after 30 days.`,
+                  )}
+                </div>
+              </>
+            )}
           </li>
         ))}
       </ul>

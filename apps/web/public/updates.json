@@ -66,6 +66,19 @@
     ]
   },
   {
+    "id": "report-reply-images",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ทีมงานแนบรูปในคำตอบรายงานได้",
+      "ตอนปิดเรื่อง ทีมงานแนบรูปประกอบคำตอบได้ไม่เกิน 2 รูป ผู้แจ้งเห็นรูปในแท็บ เรื่องที่ฉันแจ้ง จนครบ 30 วันนับจากวันที่แจ้ง"
+    ],
+    "en": [
+      "The team can attach pictures to a report reply",
+      "When closing a report, the team can add up to two pictures to the answer. You see them under your reports until 30 days after you sent it."
+    ]
+  },
+  {
     "id": "monitor-report-link",
     "day": null,
     "kind": "improved",
