@@ -572,6 +572,25 @@ describe('HouseSession', () => {
     expect(strokes).toEqual([{ c: 0, w: 2, e: false, p: [1, 2] }, null]);
   });
 
+  it('keeps a join out of the bell and its count while join notices are off, and still adds the person', () => {
+    localStorage.clear();
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive(welcome);
+    h.setJoinNotices(false);
+    ws.receive({ v: 1, t: 'join', peer: peer(3, 'บอย') });
+    expect(h.roster.value).toHaveLength(2);
+    expect(h.notices.value).toEqual([]);
+    expect(h.unseen.value).toBe(0);
+    h.setJoinNotices(true);
+    ws.receive({ v: 1, t: 'join', peer: peer(4, 'ฝน') });
+    expect(h.unseen.value).toBe(1);
+    h.close();
+    localStorage.clear();
+  });
+
   it('builds state from the welcome and keeps it current', () => {
     const h = new HouseSession('abcdefghij', 'me');
     h.connect();

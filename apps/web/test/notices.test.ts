@@ -13,7 +13,9 @@ import {
   noticesKey,
   saveNotices,
   unreadCount,
+  withoutJoins,
   withoutPerson,
+  writeJoinNotices,
 } from '../src/lib/notices';
 import { forgetHouse, me } from '../src/lib/store';
 
@@ -176,4 +178,29 @@ it('keeps a board note target, and drops a damaged one', () => {
   const bad = n(2, { kind: 'reply', who: 'บอย', uid: 'u2', target: { k: 'note', id: 'x' } as never });
   saveNotices('a', 'u1', [good, bad]);
   expect(loadNotices('a', 'u1')).toEqual([good]);
+});
+
+it('takes only the join notices out', () => {
+  const list = [n(1, { kind: 'join' }), n(2, { kind: 'knock' }), n(3, { kind: 'join', read: true }), n(4)];
+  expect(withoutJoins(list).map((x) => x.id)).toEqual([2, 4]);
+});
+
+it('keeps join notices out of the bell while they are switched off, per account and house', () => {
+  saveNotices('a', 'u1', [n(1, { kind: 'join' }), n(2)]);
+  const house = new HouseSession('a', 'u1');
+  expect(house.joinNotices.value).toBe(true);
+  house.setJoinNotices(false);
+  expect(house.notices.value.map((x) => x.id)).toEqual([2]);
+  expect(loadNotices('a', 'u1').map((x) => x.id)).toEqual([2]);
+  house.close();
+  expect(new HouseSession('a', 'u1').joinNotices.value).toBe(false);
+  expect(new HouseSession('b', 'u1').joinNotices.value).toBe(true);
+  expect(new HouseSession('a', 'u2').joinNotices.value).toBe(true);
+  // one saved again by an older tab does not come back
+  saveNotices('a', 'u1', [n(3, { kind: 'join' })]);
+  expect(loadNotices('a', 'u1')).toEqual([]);
+  me.value = { uid: 'u1', name: 'x' } as never;
+  writeJoinNotices('a', 'u1', false);
+  forgetHouse('a');
+  expect(new HouseSession('a', 'u1').joinNotices.value).toBe(true);
 });
