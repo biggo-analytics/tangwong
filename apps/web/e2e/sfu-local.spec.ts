@@ -207,9 +207,7 @@ if (process.env.TW_LOCAL_SFU === '1')
               pages.map(() => ({ receiving: 7, audible: 7, playing: 7, forwarded: 0, direct: 7, pcs: 7, mics: 7 })),
             );
           step = 'release all SFU links before rejoining';
-          // The Worker retries each revocation once, and every provider call may take 8s. On a slow shared runner the
-          // 16 closes after the ninth person leaves queue behind the fixture page, so 6.5s was shorter than the product's
-          // own bound. CI failures showed zero tracks left a moment after this wait gave up.
+          // The Worker retries each revocation once, and every provider call may take 8s: wait for longer than that.
           await expect.poll(service.remaining, { timeout: 25000 }).toBe(0);
           // Cross the threshold again with working direct links. A cold start alone cannot exercise this handoff.
           step = 'crossing the threshold again';
