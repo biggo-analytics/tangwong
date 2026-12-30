@@ -246,6 +246,9 @@ describe('in the house', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    // ten frames a second show every phase, and a slow machine still gets through the whole show in time
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => setTimeout(() => frame(Date.now()), 100));
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
     document.body.append(host);
     state.value = info;
     setNewYearView('open');
@@ -257,6 +260,7 @@ describe('in the house', () => {
     host.remove();
     festivalDisplay.value = 'full';
     lifeControls(house).effects.value = true;
+    vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 
