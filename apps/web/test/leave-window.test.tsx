@@ -105,6 +105,7 @@ beforeEach(() => {
   };
   house.lvBadge.value = { on: true, wait: 2, news: 0 };
   house.lv.value = state();
+  house.status.value = 'open';
 });
 afterEach(() => {
   act(() => render(null, host));
@@ -114,6 +115,26 @@ afterEach(() => {
 });
 
 describe('the leave window', () => {
+  it('asks once the house is there, and again after the connection was lost', () => {
+    const status = (now: 'connecting' | 'open' | 'retrying') =>
+      act(() => {
+        house.status.value = now;
+      });
+    house.lv.value = null;
+    house.status.value = 'connecting';
+    draw();
+    expect(sent).toEqual([]);
+    expect(document.body.textContent).toContain('กำลังโหลด');
+    status('open');
+    expect(sent).toEqual([{ op: 'state' }, { op: 'read' }]);
+    news(state());
+    expect(all('.lvopen')).toHaveLength(2);
+    status('retrying');
+    expect(sent).toHaveLength(2);
+    status('open');
+    expect(sent.slice(2)).toEqual([{ op: 'state' }, { op: 'read' }]);
+  });
+
   it('opens on what waits for me, and answers several requests at once', () => {
     draw();
     expect(button('รออนุมัติ 2').getAttribute('aria-selected')).toBe('true');

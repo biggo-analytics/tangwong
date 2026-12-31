@@ -53,10 +53,13 @@ export function LeaveForms(props: { house: HouseSession; members: Member[]; onCl
     open(null);
     setTabRaw(t);
   };
+  // a link from a mail can open the window before the house answers, and a new connection knows nothing of it
+  const online = house.status.value === 'open';
   useEffect(() => {
+    if (!online) return;
     house.send({ t: 'lv', action: { op: 'state' } });
     house.send({ t: 'lv', action: { op: 'read' } });
-  }, [house]);
+  }, [house, online]);
   // a notice, a push or a mail says what to show
   const goal = house.openLeave.value;
   useEffect(() => {
