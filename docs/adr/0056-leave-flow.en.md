@@ -86,7 +86,8 @@ compared it with the leave part of an ordinary HR system. The parts were there, 
 - Up to five for a request, 10 MB each, JPG, PNG, WebP or PDF. The Worker looks at the first bytes, so a page cannot pass as
   a picture. All documents of a house together may take 500 MB. The bytes are in `FileDO`, apart from the shared files.
 - **Whoever may read the reason may open the documents, and nobody else.** The house answers this again for every download. An
-  upload that no request uses is deleted after a day.
+  approver whose role was taken away reads neither, also not in requests that were decided long ago. An upload that no request uses
+  is deleted after a day.
 
 ### Who sees what: changes to ADR 0043
 
@@ -129,5 +130,5 @@ compare both. Permissions, storage, words and sending stay in TypeScript, as [AD
 - Requests from before have no number and a short history. Those that wait get reminders from the next working morning on.
 - The privacy notice, `SECURITY.md` and the erasure cover documents, history, stand-ins and the person who takes over the work. After
   an erasure, what the person did to requests of others stays as "former member", without their words.
-- The holidays of the next year have to be added once a year ([how](../configuration.en.md#public-holidays)).
+- The holidays of the next year have to be added once a year ([how](../MAINTAINING.en.md#public-holidays-of-the-next-year)).
 - The numbers of a type are the house's own. The app is not legal advice.

@@ -152,7 +152,7 @@ The Worker passes `locationHint: 'apac'` (asking for the DO to be created in the
 | `TableDO`     | `TABLE`     | `<house>:<table>`, for example `abc…:pok-1`                                             | game state, round history (replays), table chat                                                                                                                                                                                                                                                                                                                                                          | `table-do.ts`                                     |
 | `DummyDO`     | `DUMMY`     | `<house>:dum-<n>`                                                                       | the same as `TableDO` in every way; used only for Dummy tables, so that tables made before game modules stay in their original namespace                                                                                                                                                                                                                                                                 | `dummy-do.ts`                                     |
 | `BankDO`      | `BANK`      | the house id                                                                            | double-entry chip ledger, daily salary, transfers, table escrow, league stats, chip loans                                                                                                                                                                                                                                                                                                                | `bank-do.ts`                                      |
-| `FileDO`      | `FILES`     | the house id                                                                            | files shared in the house and attachments of task cards, stored in 1 MB chunks                                                                                                                                                                                                                                                                                                                           | `file-do.ts`                                      |
+| `FileDO`      | `FILES`     | the house id                                                                            | files shared in the house, attachments of task cards and documents of leave requests, stored in 1 MB chunks                                                                                                                                                                                                                                                                                              | `file-do.ts`                                      |
 | `AccountDO`   | `ACCOUNTS`  | `accounts` (single), `mail` (single), `sessions:<2 characters>`, `homes:<2 characters>` | `accounts`: linked sign-in identities (stored as HMACs), the latest profile of linked accounts, LINE group link codes, one-time tickets for signing in from a native app, connected AI apps with their log · `mail`: the address and the choices of everybody who takes notices by e-mail, and the queue · `sessions:*`: sessions that were signed out · `homes:*`: which houses a person is a member of | `account-do.ts`, `mcp-store.ts`, `mail-office.ts` |
 | `DirectoryDO` | `DIRECTORY` | `directory` (single)                                                                    | the list of every house (id, name, created, last used), the daily music search quota, feature switches, the stored bytes of the whole site, which house follows which GitHub repository, reports from users, the counters and incidents of the admin monitor                                                                                                                                             | `directory-do.ts` and its helpers                 |
 
@@ -445,6 +445,35 @@ The boards live in `SpaceDO` in tables that start with `tk_`, and they use the h
 4. A page that lost its connection opens the board again. There is no log to replay.
 
 Due dates, reminders, repeating cards and rules with a time run on the alarm of the house. Attachments are in `FileDO`, see [Sharing files](#sharing-files-adr-0009).
+
+### Leave requests ([ADR 0043](../adr/0043-leave-requests.en.md), [ADR 0056](../adr/0056-leave-flow.en.md))
+
+The tables start with `lv_`. Every action is the message `lv` with an `op`, and `SpaceDO` answers with the state that this one person may see.
+
+```mermaid
+stateDiagram-v2
+  state "waiting (a step at a time)" as wait
+  state "sent back" as back
+  state "asks to cancel" as undo
+  [*] --> wait: ask
+  [*] --> approved: a type without approval
+  wait --> wait: yes, next step
+  wait --> approved: yes, last step
+  wait --> refused: no
+  wait --> back: change this, please
+  back --> wait: changed, from the first step
+  wait --> cancelled: taken back
+  back --> cancelled: taken back
+  approved --> cancelled: taken back before it begins
+  approved --> undo: taken back after it began
+  undo --> cancelled: the last approver agrees
+  undo --> approved: kept
+```
+
+1. The form shows the counted days and the way of the request with the TypeScript rules in `packages/protocol/src/leave.ts`. `SpaceDO` counts and decides again with the same rules in Rust (`leave.rs`).
+2. Request, history (`lv_log`), bell notice and the next reminder are written in one transaction. The card in the chat room, push and the mail follow.
+3. The alarm of the house reminds whoever a request waits for on working mornings, and asks the owner too when the house wants that.
+4. A document is uploaded first and named by the request afterwards. For every download the Worker asks the house whether this person may read the reason.
 
 ### Team rooms and GitHub cards ([ADR 0037](../adr/0037-team-connections.en.md), [ADR 0040](../adr/0040-github-chat-rooms.en.md))
 
