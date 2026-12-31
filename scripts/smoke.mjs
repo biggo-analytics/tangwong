@@ -185,13 +185,17 @@ async function routes() {
     ['/api/about', (r, b) => r.status === 200 && typeof json(b)?.app === 'string', 'about'],
     ['/api/does-not-exist', (r) => r.status === 404, 'unknown API path is 404'],
     // LimeZu sheets as bought may not be handed out; the build drops them (apps/web/vite.config.ts).
-    [
-      '/_pilot/premade-01.png',
+    ...[
+      ['/_pilot/premade-01.png', 'pilot images not served'],
+      // Only after a deploy: releases before 2026-12-31 served them, and a rollback may bring one of those back.
+      ...(values.dist ? [['/chars/farm/body/Body_2.png', 'farmer sheets not served']] : []),
+    ].map(([path, name]) => [
+      path,
       (r, b) =>
         (r.status === 404 && !contentType(r).startsWith('image/')) ||
         (r.status === 200 && contentType(r) === 'text/html' && b.includes('<div id="root">') && b.search(ASSET) >= 0),
-      'pilot images not served',
-    ],
+      name,
+    ]),
   ];
   await checkResources(checks);
 }

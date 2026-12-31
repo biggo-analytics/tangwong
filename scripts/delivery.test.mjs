@@ -169,6 +169,8 @@ test('only a confirmed release with faulty content produces actionable web evide
     if (req.url === '/' || req.url === '/privacy') return res.end(html);
     if (req.url === '/_pilot/premade-01.png')
       return res.writeHead(pilot[0], { 'Content-Type': pilot[1] }).end(pilot[2]);
+    if (req.url === '/chars/farm/body/Body_2.png')
+      return res.writeHead(404, { 'Content-Type': 'text/plain' }).end('no');
     if (req.url === '/assets/lazy.js')
       return res.writeHead(lazy, { 'Content-Type': 'application/javascript' }).end('ok');
     if (req.url === '/api/does-not-exist') return res.writeHead(404).end();
@@ -243,7 +245,8 @@ test('a file not served yet is asked again, and a bot challenge on the public ad
     res.setHeader('Content-Security-Policy', "script-src 'self'; frame-ancestors 'none'");
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (req.url === '/' || req.url === '/privacy') return res.end(html);
-    if (req.url === '/_pilot/premade-01.png') return res.writeHead(404, { 'Content-Type': 'text/plain' }).end('no');
+    if (['/_pilot/premade-01.png', '/chars/farm/body/Body_2.png'].includes(req.url))
+      return res.writeHead(404, { 'Content-Type': 'text/plain' }).end('no');
     if (req.url === '/api/does-not-exist') return res.writeHead(404).end();
     if (req.url === '/assets/lazy.js' && fallbacks-- > 0)
       return res.writeHead(200, { 'Content-Type': 'text/html' }).end(html);

@@ -58,21 +58,22 @@ function devPilotFiles(): Plugin {
 }
 
 /**
- * The art from tangwong-art also puts copies of the pilot images in public/_pilot, and Vite copies all of public/ into
- * the build: that would deploy LimeZu sheets as bought, which may not be handed out (docs/ASSET_LICENSES.md). The dev
- * server serves them from pilot-assets/ instead (devPilotFiles), so the build drops the folder.
- * public/.assetsignore keeps it out of a deploy too, and scripts/pwa.test.mjs and scripts/smoke.mjs check both.
+ * Vite copies all of public/ into the build. Two folders there hold LimeZu sheets as bought, which may not be handed out
+ * (docs/ASSET_LICENSES.md), so the build drops them: _pilot, the copies of the pilot images that come with the art (the
+ * dev server serves them from pilot-assets/ instead, devPilotFiles), and chars/farm, farmer sheets that no page ever
+ * loaded. The art has left those out since 2026-12-31, but `pnpm art` deletes nothing, so an older checkout still has them.
+ * public/.assetsignore keeps both out of a deploy too, and scripts/pwa.test.mjs and scripts/smoke.mjs check it.
  */
-function noPilotFilesInBuild(): Plugin {
+function noSheetsInBuild(): Plugin {
   let outDir = 'dist';
   return {
-    name: 'tangwong-no-pilot-files',
+    name: 'tangwong-no-sheets',
     apply: 'build',
     configResolved(c) {
       outDir = path.resolve(c.root, c.build.outDir);
     },
     closeBundle() {
-      fs.rmSync(path.join(outDir, '_pilot'), { recursive: true, force: true });
+      for (const dir of ['_pilot', 'chars/farm']) fs.rmSync(path.join(outDir, dir), { recursive: true, force: true });
     },
   };
 }
@@ -307,7 +308,7 @@ export default defineConfig({
     privacyRows(),
     speechNotices(),
     compactCatalogs(),
-    noPilotFilesInBuild(),
+    noSheetsInBuild(),
     pwa(),
     spyAtlas(),
     devIcons(),

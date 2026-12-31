@@ -144,7 +144,9 @@ TANGWONG_ART_REPO=git@github.com:biggo-analytics/tangwong-art.git pnpm art
   Any other file in `tangwong-art`, such as a script or a `package.json`, is skipped. Write access to `tangwong-art`
   therefore cannot change the code that CI builds and deploys.
 - It never overwrites a file that git tracks in this repository with different content.
-- It does not delete old images that are no longer in `tangwong-art`.
+- It does not delete old images that are no longer in `tangwong-art`. Delete them yourself. A checkout set up before
+  2026-12-31 still has the folder `apps/web/public/chars/farm/`, farmer sheets that the game never loaded: the whole folder
+  can go.
 - Without read access to `tangwong-art`, it stops with `art: fetch failed. You need read access to
   biggo-analytics/tangwong-art` and exit code 1. `--check` needs the same access, because it reads the list of files
   from `tangwong-art`. `--placeholders` is the only mode that needs no access.
@@ -175,16 +177,17 @@ real art on their own machines.
 
 ## Safeguards against redistribution
 
-The images must not leave the private repository through a commit or a CI artifact, and the website must not serve the
-sheets of the design pages, some of which are as bought. Four safeguards, plus one check after each deploy, enforce this.
+The images must not leave the private repository through a commit or a CI artifact, and the website must not serve
+sheets as bought that the game does not use: those of the design pages and the farmer sheets. Four safeguards, plus one
+check after each deploy, enforce this.
 
-| #   | Safeguard                                                                                                                                                                                                                                                                   | Prevents                                                      | Files                                                                                                                                 |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `.gitignore` ignores every image type (`png`, `webp`, `jpg`, `jpeg`, `gif`, `ico`, `avif`, `bmp`) in every folder and letter case                                                                                                                                           | Committing an image by accident                               | [`.gitignore`](../.gitignore)                                                                                                         |
-| 2   | The step "No images are committed" in the `check` job and in every `e2e shard` fails on any image file that git tracks (also `tif` and `tiff`), except the paths in the allowlist. It runs before the art is fetched                                                        | Adding an image with `git add -f`                             | [`.github/actions/preflight`](../.github/actions/preflight/action.yml), [`.github/allowed-images.txt`](../.github/allowed-images.txt) |
-| 3   | [`scripts/strip-traces.mjs`](../scripts/strip-traces.mjs) removes images from Playwright traces before CI uploads them as artifacts. If that fails, or an image is left, CI deletes `test-results` and uploads nothing                                                      | Handing out images through artifacts that anyone can download | [`scripts/strip-traces.mjs`](../scripts/strip-traces.mjs), [`ci.yml`](../.github/workflows/ci.yml)                                    |
-| 4   | `vite build` removes the `_pilot/` folder from its output, and [`apps/web/public/.assetsignore`](../apps/web/public/.assetsignore) tells Wrangler not to upload `_pilot` as a second guard. [`apps/web/scripts/pwa.test.mjs`](../apps/web/scripts/pwa.test.mjs) checks both | Serving the sheets of the design pages on the website         | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts)                                                                               |
-| 5   | [`scripts/smoke.mjs`](../scripts/smoke.mjs) checks after every deploy and preview that `/_pilot/premade-01.png` is not served as an image                                                                                                                                   | Checks the live site again                                    | [`scripts/smoke.mjs`](../scripts/smoke.mjs)                                                                                           |
+| #   | Safeguard                                                                                                                                                                                                                                                                                  | Prevents                                                      | Files                                                                                                                                 |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `.gitignore` ignores every image type (`png`, `webp`, `jpg`, `jpeg`, `gif`, `ico`, `avif`, `bmp`) in every folder and letter case                                                                                                                                                          | Committing an image by accident                               | [`.gitignore`](../.gitignore)                                                                                                         |
+| 2   | The step "No images are committed" in the `check` job and in every `e2e shard` fails on any image file that git tracks (also `tif` and `tiff`), except the paths in the allowlist. It runs before the art is fetched                                                                       | Adding an image with `git add -f`                             | [`.github/actions/preflight`](../.github/actions/preflight/action.yml), [`.github/allowed-images.txt`](../.github/allowed-images.txt) |
+| 3   | [`scripts/strip-traces.mjs`](../scripts/strip-traces.mjs) removes images from Playwright traces before CI uploads them as artifacts. If that fails, or an image is left, CI deletes `test-results` and uploads nothing                                                                     | Handing out images through artifacts that anyone can download | [`scripts/strip-traces.mjs`](../scripts/strip-traces.mjs), [`ci.yml`](../.github/workflows/ci.yml)                                    |
+| 4   | `vite build` removes the folders `_pilot/` and `chars/farm/` from its output, and [`apps/web/public/.assetsignore`](../apps/web/public/.assetsignore) tells Wrangler not to upload them as a second guard. [`apps/web/scripts/pwa.test.mjs`](../apps/web/scripts/pwa.test.mjs) checks both | Serving sheets that the game does not use                     | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts)                                                                               |
+| 5   | [`scripts/smoke.mjs`](../scripts/smoke.mjs) checks after every deploy and preview that `/_pilot/premade-01.png` and `/chars/farm/body/Body_2.png` are not served as images                                                                                                                 | Checks the live site again                                    | [`scripts/smoke.mjs`](../scripts/smoke.mjs)                                                                                           |
 
 More about safeguard 3: a Playwright trace keeps every file the page loaded, including LimeZu art. The script deletes
 every image inside each trace `.zip`, except the screencast frames (`screencast/...`), which are pictures of the page as
@@ -241,17 +244,16 @@ always set the variables yourself.
 | `OFFICE_DIR`           | "Modern Office"                                       | `decor.mjs`, `house.mjs`                                             |
 | `LIMEZU_EXTERIORS_DIR` | "Modern Exteriors"                                    | `rooms.mjs`, `grass.mjs`                                             |
 | `LIMEZU_EXT_DIR`       | "Modern Exteriors" too, for its extra character parts | `chars.mjs`                                                          |
-| `LIMEZU_FARM_DIR`      | "Modern Farm"                                         | `grass.mjs`, `farm.mjs`                                              |
+| `LIMEZU_FARM_DIR`      | "Modern Farm"                                         | `grass.mjs`                                                          |
 
-| Script           | Output                                                                                     |
-| ---------------- | ------------------------------------------------------------------------------------------ |
-| `decor.mjs`      | `public/decor/limezu-16.png` and `src/art/decor.json`                                      |
-| `rooms.mjs`      | `public/rooms/limezu-rooms-16.png` and `src/art/rooms.json`                                |
-| `grass.mjs`      | The lawn, `public/rooms/limezu-grass-16.png`                                               |
-| `chars.mjs`      | `public/chars/` and `src/art/chars.json`                                                   |
-| `house.mjs`      | House pieces in `src/art/house/`                                                           |
-| `thai-props.mjs` | Proposed Thai props in `src/art/house/proposal/`                                           |
-| `farm.mjs`       | Farmer sheets in `public/chars/farm/` and `src/art/farm.json`. The game does not load them |
+| Script           | Output                                                      |
+| ---------------- | ----------------------------------------------------------- |
+| `decor.mjs`      | `public/decor/limezu-16.png` and `src/art/decor.json`       |
+| `rooms.mjs`      | `public/rooms/limezu-rooms-16.png` and `src/art/rooms.json` |
+| `grass.mjs`      | The lawn, `public/rooms/limezu-grass-16.png`                |
+| `chars.mjs`      | `public/chars/` and `src/art/chars.json`                    |
+| `house.mjs`      | House pieces in `src/art/house/`                            |
+| `thai-props.mjs` | Proposed Thai props in `src/art/house/proposal/`            |
 
 Example (run in `apps/web`):
 
