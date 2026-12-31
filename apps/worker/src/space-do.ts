@@ -5593,25 +5593,29 @@ export class SpaceDO extends DurableObject<Env> {
       case 'room.del': {
         const room = layout.rooms.find((q) => q.id === m.id);
         if (!room) return this.layoutError(ws, 'missing');
-        // the tables of the board-game sets in the room close with it; undoing the room opens them again
-        const code = await this.closeSetsInRooms([room]);
-        if (code) return this.send(ws, { v: 1, t: 'error', code });
-        layout = this.layout();
-        if (!layout.rooms.some((q) => q.id === room.id)) return this.layoutError(ws, 'missing');
-        // what stands on a wall line it shares with a neighbour belongs to the neighbour's wall too: it stays
+        // Reject the whole operation before closing a table or revoking any guest passes.
         if (this.neighbourDoorOwned(layout, room, me.uid))
           return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
+        // Sets on the shared wall stay with the neighbour, including their live tables.
         const hidden = this.decorIn(room, sharedRects(layout, room));
-        this.sql.exec('UPDATE rooms SET deleted_at = ? WHERE id = ?', now, room.id);
-        for (const s of wallsOfRoom(layout, room))
-          this.sql.exec('UPDATE walls SET gone_with = ? WHERE id = ?', room.id, s.id);
-        for (const id of hidden) this.sql.exec('UPDATE decor SET gone_with = ? WHERE id = ?', room.id, id);
-        // the doors that only stood in this room's walls go with it (a door that another room still uses stays), and so
-        // does every door in a wall it shared with a neighbour: the neighbour's wall is left whole
-        for (const d of doorsGoingWith(layout, room))
-          this.sql.exec('UPDATE doors SET gone_with = ? WHERE id = ?', room.id, d.id);
-        done('room.del', room.id);
-        if (hidden.length) this.broadcast({ v: 1, t: 'decor.batch', decor: [], gone: hidden });
+        const hide = () => {
+          this.sql.exec('UPDATE rooms SET deleted_at = ? WHERE id = ?', now, room.id);
+          for (const s of wallsOfRoom(layout, room))
+            this.sql.exec('UPDATE walls SET gone_with = ? WHERE id = ?', room.id, s.id);
+          for (const id of hidden) this.sql.exec('UPDATE decor SET gone_with = ? WHERE id = ?', room.id, id);
+          // the doors that only stood in this room's walls go with it (a door that another room still uses stays), and so
+          // does every door in a wall it shared with a neighbour: the neighbour's wall is left whole
+          for (const d of doorsGoingWith(layout, room))
+            this.sql.exec('UPDATE doors SET gone_with = ? WHERE id = ?', room.id, d.id);
+          done('room.del', room.id);
+          if (hidden.length) this.broadcast({ v: 1, t: 'decor.batch', decor: [], gone: hidden });
+        };
+        const open = this.openSetTablesOf(hidden);
+        if (!open.length) return hide();
+        // Finish inside the same input gate as the table RPCs. A door, owner or set cannot
+        // change between the permission check and hiding the room after the final await.
+        const code = await this.closeSetBatch(open, [], hide);
+        if (code) return this.send(ws, { v: 1, t: 'error', code });
         return;
       }
       case 'room.undo': {
@@ -6016,7 +6020,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** Undo and rollback open fresh, public tables. Check the entire group before closing any table.
    * A manager must explicitly clear its restrictions first. No copies of grants survive an erasure. */
-  private closeSetBatch(open: OpenSet[], closed: OpenSet[]): Promise<SetCloseError | null> {
+  private closeSetBatch(open: OpenSet[], closed: OpenSet[], onClosed?: () => void): Promise<SetCloseError | null> {
     return this.ctx.blockConcurrencyWhile(async () => {
       const restricted = this.tableConfs().some((c) => c.access && open.some((o) => o.tbl === c.table));
       let error: SetCloseError | null = restricted ? 'set_restricted' : null;
@@ -6029,7 +6033,9 @@ export class SpaceDO extends DurableObject<Env> {
           closed.push(o);
         }
       }
-      if (error) for (const c of closed) await this.openSetTable(c.item, c.tbl);
+      if (error) {
+        for (const c of closed) await this.openSetTable(c.item, c.tbl);
+      } else onClosed?.();
       return error;
     });
   }

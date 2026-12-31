@@ -1,5 +1,13 @@
 import { env, runInDurableObject } from 'cloudflare:test';
-import { derive, type Layout, planById, planRoom, type SpaceServerMsg, TILE } from '@tangwong/protocol';
+import {
+  derive,
+  type Layout,
+  planById,
+  planRoom,
+  type SpaceServerMsg,
+  TILE,
+  type VisitMessage,
+} from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
 import { type Client, clearLegacy, connect, grant, inviteAndJoin, newHouse, signup } from './helpers';
@@ -241,6 +249,48 @@ const own = (house: { id: string }, room: number, uid: string) =>
   sql(house, 'UPDATE rooms SET priv = 1, owner = ? WHERE id = ?', uid, room);
 const liveDoor = async (house: { id: string }) =>
   (await doors(house)).filter((d) => d.x === 9 && d.gone_with === null).length;
+
+it('a refused room deletion preserves the table, its chat and the guest lobby', async () => {
+  const { a, house, ca, cb, X, R } = await owned();
+  await own(house, R.id, a.uid);
+  const path = `/api/houses/${house.id}`;
+  ca.send({ t: 'decor.add', item: 'board-xo', x: 5 * TILE, y: -22 * TILE });
+  const set = (await ca.next('decor', (m) => m.decor.item === 'board-xo')).decor;
+  expect(set.table).toBeTruthy();
+  const table = `${path}/tables/${set.table}/ws`;
+  const player = await connect(table, a.cookie);
+  player.send({ t: 'chat', text: 'เก็บไว้' });
+  await player.next('chat');
+  const host = await connect<VisitMessage>(`${path}/visit?visit=new&table=${set.table}`, a.cookie);
+  const { code } = await host.next('visit');
+  const outside = await signup('ผู้มาเยือน');
+  const visitor = await connect<VisitMessage>(`${path}/visit?visit=${code}`, outside.cookie);
+  const { sid } = await visitor.next('visit');
+  host.send({ t: 'admit', to: sid });
+  await visitor.next('visit', (m) => !m.waiting);
+
+  cb.send({ t: 'room.del', id: X.id });
+  expect((await cb.next('error')).code).toBe('room_owned');
+  expect(await liveDoor(house)).toBe(1);
+  expect((await decorAt(house)).find((d) => d.id === set.id)?.gone_with).toBeNull();
+  const member = await connect(table, a.cookie);
+  expect(await member.next('chats')).toMatchObject({ msgs: [{ text: 'เก็บไว้' }] });
+  const approved = await connect(`${table}?visit=${code}`, outside.cookie);
+  await approved.next('welcome');
+  for (const c of [approved, visitor, host, member, player]) c.ws.close();
+});
+
+it('deleting a room keeps the table of a set standing on its shared wall', async () => {
+  const { a, house, ca, X } = await owned();
+  ca.send({ t: 'decor.add', item: 'board-xo', x: 9 * TILE + 4, y: -22 * TILE });
+  const set = (await ca.next('decor', (m) => m.decor.item === 'board-xo')).decor;
+  ca.send({ t: 'room.del', id: X.id });
+  await ca.next('layout', (m) => m.did === 'room.del');
+  expect((await decorAt(house)).find((d) => d.id === set.id)?.gone_with).toBeNull();
+  const member = await connect(`/api/houses/${house.id}/tables/${set.table}/ws`, a.cookie);
+  await member.next('welcome');
+  member.ws.close();
+});
 
 it('someone who may not act on a neighbour room cannot delete or move the room next to it and take its doorway; its owner and the staff can, and undo brings the doorway back', async () => {
   const { a, b, house, ca, cb, X, R } = await owned();

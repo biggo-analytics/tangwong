@@ -30,12 +30,13 @@ const Visit = lazyScreen('ห้องรอ', async () => {
   return (await import('./Visit')).Visit;
 });
 const HouseApp = lazyScreen('บ้าน', async () => {
-  // Start compilation in parallel with the furniture catalogue. Never gate navigation on it.
+  // Production can place browser-wasm in the House chunk. Either dynamic import can
+  // evaluate tree sprites immediately, even when a cached module outruns the catalogue.
+  await loadFurniture();
   void import('../lib/browser-wasm').then(
     (m) => m.worldWasm(),
     () => {},
   );
-  await loadFurniture();
   return (await import('./House')).HouseApp;
 });
 

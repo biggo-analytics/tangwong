@@ -43,6 +43,16 @@ test('a weekly LINE event opens the selected occurrence, promotes a waiting frie
 test('direct meeting and table links ask before entry, and missing destinations fail closed', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านทดสอบลิงก์', undefined, 'v1');
+  // A warm module cache can outrun the furniture catalogue on a second navigation.
+  // Delay delivery from fetch even if the service worker has already cached the file.
+  await b.addInitScript(() => {
+    const request = window.fetch.bind(window);
+    window.fetch = async (...args) => {
+      const response = await request(...args);
+      if (/\/assets\/decor-[^/]+\.json$/.test(response.url)) await new Promise((resolve) => setTimeout(resolve, 450));
+      return response;
+    };
+  });
   const url = a.url();
   await b.goto(`${url}?meet=meet`);
   await expect(b.getByRole('button', { name: /^เข้าห้อง · ห้องประชุม/ })).toBeVisible();
