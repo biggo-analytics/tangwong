@@ -13,13 +13,15 @@ const HOUR = 3_600_000;
  */
 async function setClock(page: Page, when: number) {
   await expect(page.getByText('เชื่อมต่อแล้ว')).toBeAttached();
-  // the countdown measures its clock against the server's, so that one moves along
-  const ahead = when - Date.now();
-  await page.unroute('**/api/time');
-  await page.route('**/api/time', (route) => route.fulfill({ json: { now: Date.now() + ahead } }));
   await page.evaluate((ms) => {
-    const w = window as unknown as { RealDate?: DateConstructor };
+    const w = window as unknown as { RealDate?: DateConstructor; realFetch?: typeof fetch };
     w.RealDate ??= Date;
+    // the countdown measures its clock against the server's, so that one tells the same time. Answered in the page:
+    // WebKit does not let a test route the requests of a page that a service worker controls
+    w.realFetch ??= window.fetch.bind(window);
+    const ask = w.realFetch;
+    window.fetch = (input, init) =>
+      input === '/api/time' ? Promise.resolve(Response.json({ now: Date.now() })) : ask(input, init);
     const Real = w.RealDate;
     const shift = ms - Real.now();
     window.Date = class extends Real {
