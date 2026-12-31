@@ -45,6 +45,7 @@ import {
 } from './auth';
 import { bankRoutes } from './bank-routes';
 import { calendarFinish, calendarStart } from './calendar';
+import { calendarRoutes } from './calendar-routes';
 import { clientError } from './client-errors';
 import { eraseHouseData, eraseMembership, eraseNextHouse } from './erase-houses';
 import { FcmSubscriptionSchema, fcmOn } from './fcm';
@@ -382,6 +383,7 @@ app.post('/api/me/delete', async (c) => {
 
 myHouseRoutes(app);
 mailRoutes(app);
+calendarRoutes(app);
 
 app.post('/api/houses', async (c) => {
   const s = me(c);

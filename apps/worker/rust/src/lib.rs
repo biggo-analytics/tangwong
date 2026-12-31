@@ -10,9 +10,11 @@ mod analytics;
 mod audience;
 #[cfg(feature = "audio")]
 mod audio;
+#[cfg(any(feature = "worker", feature = "agenda"))]
+mod calendar;
 #[cfg(any(feature = "worker", feature = "world"))]
 mod collaboration;
-#[cfg(feature = "worker")]
+#[cfg(any(feature = "worker", feature = "agenda"))]
 mod dates;
 #[cfg(feature = "world")]
 mod document;
@@ -69,21 +71,41 @@ mod work_inbox;
 #[cfg(feature = "world")]
 mod world;
 
-#[cfg(any(feature = "worker", feature = "world", feature = "hint"))]
+#[cfg(any(
+    feature = "worker",
+    feature = "world",
+    feature = "hint",
+    feature = "agenda"
+))]
 use std::cell::RefCell;
 
 // One stable allocation per isolate. The host must copy results before returning to the
 // event loop. Kernels consume only the bytes written for this invocation.
-#[cfg(any(feature = "worker", feature = "world", feature = "hint"))]
+#[cfg(any(
+    feature = "worker",
+    feature = "world",
+    feature = "hint",
+    feature = "agenda"
+))]
 thread_local! {
     static BUFFER: RefCell<[u8; 65536]> = const { RefCell::new([0; 65536]) };
 }
-#[cfg(any(feature = "worker", feature = "world", feature = "hint"))]
+#[cfg(any(
+    feature = "worker",
+    feature = "world",
+    feature = "hint",
+    feature = "agenda"
+))]
 fn with_buffer<T>(f: impl FnOnce(&mut [u8; 65536]) -> T) -> T {
     BUFFER.with_borrow_mut(|buf| f(buf))
 }
 
-#[cfg(any(feature = "worker", feature = "world", feature = "hint"))]
+#[cfg(any(
+    feature = "worker",
+    feature = "world",
+    feature = "hint",
+    feature = "agenda"
+))]
 #[no_mangle]
 pub extern "C" fn buffer_ptr() -> usize {
     with_buffer(|buf| buf.as_mut_ptr() as usize)

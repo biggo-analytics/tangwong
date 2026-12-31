@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./area-ground": "./src/area-ground.ts",
     "./area-starts": "./src/area-starts.ts",
+    "./calendar": "./src/calendar.ts",
     "./festival": "./src/festival.ts",
     "./pack-sizes": "./src/pack-sizes.ts",
     "./holidays": "./src/holidays.ts",

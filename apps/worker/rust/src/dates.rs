@@ -5,15 +5,41 @@ pub(super) fn weekday(day: i32) -> u32 {
     (day.rem_euclid(7) as u32 + 4) % 7
 }
 
-/// The year of a day number (the proleptic Gregorian calendar, after H. Hinnant's `civil_from_days`).
-pub(super) fn year(day: i32) -> i32 {
+/// Year, month (1 to 12) and day of a day number (the proleptic Gregorian calendar, after H. Hinnant's
+/// `civil_from_days`).
+pub(super) fn civil(day: i32) -> (i32, u32, u32) {
     let z = i64::from(day) + 719_468;
     let era = z.div_euclid(146_097);
     let of_era = z.rem_euclid(146_097);
     let years = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
     let of_year = of_era - (365 * years + years / 4 - years / 100);
     // the year of this count begins in March: the last two months of it are the next year's January and February
-    (years + era * 400 + i64::from(of_year >= 306)) as i32
+    let from_march = (5 * of_year + 2) / 153;
+    let date = of_year - (153 * from_march + 2) / 5 + 1;
+    let month = if from_march < 10 {
+        from_march + 3
+    } else {
+        from_march - 9
+    };
+    let year = years + era * 400 + i64::from(month <= 2);
+    (year as i32, month as u32, date as u32)
+}
+
+#[cfg(feature = "worker")]
+pub(super) fn year(day: i32) -> i32 {
+    civil(day).0
+}
+
+/// The day number of a date. A month outside 1 to 12 counts on into the years around it.
+pub(super) fn day_of(year: i32, month: i32, date: u32) -> i32 {
+    let months = i64::from(year) * 12 + i64::from(month) - 1;
+    let (year, month) = (months.div_euclid(12), months.rem_euclid(12) + 1);
+    let from_march = (month + 9) % 12;
+    let year = year - i64::from(month <= 2);
+    let of_era = year.rem_euclid(400);
+    let of_year = (153 * from_march + 2) / 5 + i64::from(date) - 1;
+    let days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
+    (year.div_euclid(400) * 146_097 + days - 719_468) as i32
 }
 
 /// The days a house works: one bit for each weekday (bit 0 is Sunday), and its holidays in order.
@@ -77,15 +103,36 @@ pub(super) mod tests {
         assert_eq!((year(11_016), year(11_017)), (2000, 2000));
         assert_eq!((year(0), year(-1)), (1970, 1969));
         assert_eq!((year(47_481), year(47_482)), (2099, 2100));
+        assert_eq!(civil(NEW_YEAR), (2027, 1, 1));
+        assert_eq!(civil(11_016), (2000, 2, 29));
+        assert_eq!(civil(-1), (1969, 12, 31));
         // every day of two hundred years against a plain count
         let mut day = 0;
         for y in 1970..2170 {
             let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-            for _ in 0..if leap { 366 } else { 365 } {
-                assert_eq!(year(day), y, "day {day}");
-                day += 1;
+            for month in 1..=12 {
+                let length = match month {
+                    4 | 6 | 9 | 11 => 30,
+                    2 if leap => 29,
+                    2 => 28,
+                    _ => 31,
+                };
+                for date in 1..=length {
+                    assert_eq!((year(day), civil(day)), (y, (y, month, date)), "day {day}");
+                    assert_eq!(day_of(y, month as i32, date), day);
+                    day += 1;
+                }
             }
         }
+    }
+
+    #[test]
+    fn months_count_on_into_other_years() {
+        assert_eq!(day_of(2026, 13, 1), NEW_YEAR);
+        assert_eq!(day_of(2028, -11, 1), NEW_YEAR);
+        assert_eq!(day_of(2027, 0, 31), NEW_YEAR - 1);
+        assert_eq!(civil(day_of(1600, 2, 29)), (1600, 2, 29));
+        assert_eq!(civil(i32::MAX).1, 7);
     }
 
     #[test]

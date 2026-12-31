@@ -11,6 +11,7 @@ worker = []
 world = []
 audio = []
 hint = []
+agenda = []
 
 [lib]
 crate-type = ["cdylib", "rlib"]
