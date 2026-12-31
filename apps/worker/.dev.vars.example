@@ -43,6 +43,10 @@ ALLOWED_ORIGINS=http://localhost:5173
 # VAPID_PRIVATE_KEY=
 # Optional: Android app notifications through FCM (service account key JSON as one line; unset = off)
 # FCM_SERVICE_ACCOUNT=
+# Optional: notices by e-mail (ADR 0055). A made-up domain and E2E_FAKE_MAIL=1 keep every mail on this computer, where
+# /api/e2e/mail?to=<address> shows it; without them mail is off
+# MAIL_DOMAIN=tangwong.test
+# E2E_FAKE_MAIL=1
 # Optional: Google Analytics 4 Measurement ID (G-...; ADR 0029). Unset = no analytics script
 # GA_MEASUREMENT_ID=
 

@@ -1,6 +1,7 @@
 import type { LvNotice } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
+import { lazyOf } from '../lib/lazy';
 import {
   type Notice,
   type NoticeFilter,
@@ -15,6 +16,8 @@ import { TASK_KINDS, TASK_LOOK, taskNoticeLines, taskNoticeTarget } from '../lib
 import { Icon } from './common';
 import { PushSwitch, SettingGroup, SettingRow } from './Push';
 import { RemindList } from './Remind';
+
+const MailSettings = lazyOf(() => import('./MailSettings').then((m) => m.MailSettings));
 
 const FILTERS: [NoticeFilter, string][] = [
   ['all', 'ทั้งหมด'],
@@ -143,6 +146,7 @@ export function BellPanel(props: {
         </div>
         <div class="bp-set">
           <PushSwitch house={house.id} />
+          <MailSettings house={house.id} />
           <SettingGroup title="งาน">
             {TASK_KINDS.map(([kind, label, hint]) => (
               <SettingRow

@@ -17,6 +17,7 @@ import {
   type UnderRow,
 } from '@tangwong/protocol';
 import { AREA_SCHEMA, areaUndoSchema } from './areas';
+import { HOUSE_MAIL_SCHEMA } from './house-mail';
 import { LEAVE_SCHEMA } from './leave-schema';
 import { MEET_PLAN_SCHEMA } from './meet-plan-schema';
 import {
@@ -602,6 +603,7 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NUL
       CREATE TABLE IF NOT EXISTS gh_chat_feeds(ch INTEGER NOT NULL, repo TEXT NOT NULL, cfg TEXT NOT NULL, PRIMARY KEY(ch, repo)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS gh_chat_cards(chat INTEGER PRIMARY KEY, ch INTEGER NOT NULL, repo TEXT NOT NULL, ref TEXT NOT NULL, card TEXT NOT NULL, UNIQUE(ch, repo, ref));
       ${LEAVE_SCHEMA}
+      ${HOUSE_MAIL_SCHEMA}
       ${TEAM_SCHEMA}
       ${WORK_SCHEMA}`;
 

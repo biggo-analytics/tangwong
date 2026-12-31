@@ -50,7 +50,7 @@ import { eraseHouseData, eraseMembership, eraseNextHouse } from './erase-houses'
 import { FcmSubscriptionSchema, fcmOn } from './fcm';
 import { fileRoutes } from './file-routes';
 import { ClubActionSchema, TableAccessSchema } from './game-club';
-import { directory, tableStub } from './house-wipe';
+import { directory, mailOffice, tableStub } from './house-wipe';
 import {
   type App,
   body,
@@ -69,6 +69,7 @@ import {
 } from './http';
 import { iceServers } from './ice';
 import { allowLineLink, lineBotEnabled, lineLink, lineReply, verifyLineSignature } from './line';
+import { mailRoutes, tellAccount } from './mail-routes';
 import { mcpRoutes } from './mcp';
 import { meetingSpeech } from './meeting-speech';
 import { monitor } from './monitor';
@@ -252,6 +253,16 @@ app.get('/api/auth/:provider/callback', async (c) => {
   return c.redirect(await signIn(c, login), 302);
 });
 
+const PROVIDER_NAMES: Record<Provider, string> = {
+  line: 'LINE',
+  google: 'Google',
+  facebook: 'Facebook',
+  discord: 'Discord',
+  microsoft: 'Microsoft',
+  github: 'GitHub',
+};
+const NOT_YOU = 'ถ้าไม่ใช่คุณ ให้เปิด “บัญชีของฉัน” แล้วกด “ลงชื่อออกทุกอุปกรณ์”';
+
 /** Resolve and rotate only in the cookie jar that initiated the login. */
 async function signIn(c: Context<App>, { key, provider, label, email, next }: Login) {
   const current = c.get('session');
@@ -267,6 +278,16 @@ async function signIn(c: Context<App>, { key, provider, label, email, next }: Lo
     fresh: { uid: newUid(), name: label ?? 'เพื่อนใหม่' },
   });
   if (current && grant) await revokeSessions(c.env, current.uid, grant);
+  if (account.how === 'linked') {
+    const name = PROVIDER_NAMES[provider];
+    tellAccount(c, account.uid, {
+      subject: `ผูกบัญชี ${name} แล้ว`,
+      title: `ผูกบัญชี ${name} กับ${c.env.APP_NAME}แล้ว`,
+      lines: [`ต่อไปใครที่เข้า ${name} บัญชีนั้นได้ จะเข้าบัญชี${c.env.APP_NAME}นี้ได้ด้วย`],
+      notes: [NOT_YOU],
+      action: { label: 'ดูบัญชีของฉัน', path: '/?account=1' },
+    });
+  }
   const session: Session = { uid: account.uid, name: account.name, look: account.look, provider };
   c.header('Set-Cookie', sessionCookie(await issueSession(c.env.SESSION_SECRET, session), secureCookie(c)), {
     append: true,
@@ -290,6 +311,15 @@ app.post('/api/me/links/:id/delete', async (c) => {
   if (!/^[A-Za-z0-9_-]{16}$/.test(id)) return c.json({ error: 'no_link' }, 404);
   const left = await accounts(c).unlink(s.uid, id);
   if (left < 0) return c.json({ error: 'no_link' }, 404);
+  tellAccount(c, s.uid, {
+    subject: 'ยกเลิกผูกบัญชีแล้ว',
+    title: 'มีการยกเลิกผูกบัญชีที่ใช้เข้าสู่ระบบ',
+    lines: [
+      left ? `ยังเข้า${c.env.APP_NAME}ได้ด้วยบัญชีอื่นที่ผูกไว้อีก ${left} บัญชี` : 'ไม่เหลือบัญชีที่ผูกไว้แล้ว ถ้าเปลี่ยนเครื่องจะเข้าบัญชีนี้ไม่ได้',
+    ],
+    notes: [NOT_YOU],
+    action: { label: 'ดูบัญชีของฉัน', path: '/?account=1' },
+  });
   if (left === 0) {
     const session: Session = { uid: s.uid, name: s.name, look: s.look };
     await refreshCookie(c, session);
@@ -319,12 +349,18 @@ app.post('/api/logout/all', async (c) => {
   await revokeSessions(c.env, uid);
   await accounts(c).mcpRevokeAll(uid);
   c.executionCtx.waitUntil(closeScreens(c.env, uid, Date.now()));
+  tellAccount(c, uid, {
+    subject: 'ลงชื่อออกทุกอุปกรณ์แล้ว',
+    title: 'บัญชีของคุณลงชื่อออกทุกอุปกรณ์แล้ว',
+    lines: ['การเชื่อมต่อกับผู้ช่วย AI ถูกตัดด้วย เข้าใหม่ได้ด้วยบัญชีที่ผูกไว้'],
+  });
   return signedOut(c);
 });
 
 async function forgetAccount(c: Context<App>, uid: string) {
   if (!(await clearHouses(c.env, uid))) throw fail(409, 'houses_pending');
   await forgetReports(c.env, uid);
+  await mailOffice(c.env).mailFarewell(uid);
   await accounts(c).forget(uid);
   await revokeSessions(c.env, uid);
 }
@@ -344,6 +380,7 @@ app.post('/api/me/delete', async (c) => {
 });
 
 myHouseRoutes(app);
+mailRoutes(app);
 
 app.post('/api/houses', async (c) => {
   const s = me(c);

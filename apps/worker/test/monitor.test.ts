@@ -1,4 +1,10 @@
-import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
+import {
+  createExecutionContext,
+  env,
+  runDurableObjectAlarm,
+  runInDurableObject,
+  waitOnExecutionContext,
+} from 'cloudflare:test';
 import type { MonitorHistory, MonitorOverview, SpaceServerMsg } from '@tangwong/protocol';
 import { sign } from 'hono/jwt';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -65,7 +71,8 @@ async function fixture(operators?: string) {
       { iss, aud: [aud], exp: Date.now() / 1000 + 50, sub: 'operator', type: 'app', ...extra },
       secret,
     );
-    return app.request(
+    const ctx = createExecutionContext();
+    const res = await app.request(
       ORIGIN + route + query,
       {
         method,
@@ -78,7 +85,10 @@ async function fixture(operators?: string) {
         },
       },
       bindings,
+      ctx,
     );
+    await waitOnExecutionContext(ctx);
+    return res;
   };
   return { request, fetch, iss };
 }
@@ -155,6 +165,17 @@ it('counts all reports, returns only aggregates and never grants a mutation', as
   } finally {
     ws.ws.close();
   }
+});
+it('shows how much mail went out today, in numbers only', async () => {
+  const { cookie } = await signup('ผู้รับอีเมล');
+  const { request } = await fixture();
+  const mail = async () => (await json<MonitorOverview>(request())).mail;
+  const before = (await mail())!;
+  expect(before).toMatchObject({ on: true, most: 300, waiting: 0, paused: null });
+  expect((await api('/api/me/email', { cookie, body: { address: 'monitor@example.test' } })).status).toBe(200);
+  const after = (await mail())!;
+  expect(after.sent).toBe(before.sent + 1);
+  expect(JSON.stringify(after)).not.toContain('example.test');
 });
 it('paginates past unreadable houses and bounds the lookup', async () => {
   for (let i = 10; i <= 30; i++) await dir().touch({ id: `abcdefgh${i}`, name: 'old', created: 1, active: 1 });

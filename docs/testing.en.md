@@ -217,9 +217,10 @@ If Google Chrome is already installed, you can install WebKit only:
 
 - Locally, Playwright builds the web client, then starts `wrangler dev` on `127.0.0.1` port 8788
   (change it with `E2E_PORT`). It keeps its data in `.wrangler/e2e`, or in `.wrangler/e2e-<port>` on another port.
-- Test variables put fixed answers in place of YouTube (`E2E_FAKE_YOUTUBE`), the push service (`E2E_FAKE_PUSH`) and
-  GitHub and Trello (`E2E_FAKE_TEAM`), and allow houses with the first map (`E2E_OLD_MAP`). The keys for Web Push and the
-  GitHub App are made for each run ([`configuration.en.md`](configuration.en.md)).
+- Test variables put fixed answers in place of YouTube (`E2E_FAKE_YOUTUBE`), the push service (`E2E_FAKE_PUSH`), GitHub and
+  Trello (`E2E_FAKE_TEAM`) and the sending of mail (`E2E_FAKE_MAIL`: `/api/e2e/mail?to=<address>` shows what would have been
+  sent), and allow houses with the first map (`E2E_OLD_MAP`). The keys for Web Push and the GitHub App are made for each run
+  ([`configuration.en.md`](configuration.en.md)).
 - Playwright never reuses a server that is already running, so the port must be free.
 - Both projects use a window of 1360×820 and the Thai locale. Chrome plays no sound. `PW_CHANNEL` picks another installed
   Chrome, for example `PW_CHANNEL=chrome-beta`.
@@ -490,12 +491,12 @@ and build work, which can increase total runner minutes. If capacity is limited,
 
 The [PWA test](../apps/web/scripts/pwa.test.mjs) adds up the JS and CSS of each part after gzip and fails when a part is over
 its limit. Measure with **Node 22**, as CI does: the test uses the zlib built into Node, and another version can give another
-size for the same files. These are the limits of 2026-12-31. The test is the source of truth.
+size for the same files. These are the limits of 2027-01-01. The test is the source of truth.
 
 | Part of the web client                                    | Limit (KiB, gzip) |
 | --------------------------------------------------------- | ----------------- |
 | First page                                                | 180               |
-| Everything a player may download, without the parts below | 720               |
+| Everything a player may download, without the parts below | 724               |
 | Lists of the furniture packs                              | 120               |
 | 3D office                                                 | 52                |
 | Team workspace                                            | 48                |
@@ -518,6 +519,9 @@ size for the same files. These are the limits of 2026-12-31. The test is the sou
 | GitHub settings of the chat                               | 8                 |
 | Owner tools (roles, co-owner)                             | 5                 |
 | Account window                                            | 4                 |
+| Settings of notices by e-mail                             | 4                 |
+| Plans to meet (นัดวง)                                      | 4                 |
+| List of deleted rooms                                     | 2                 |
 | Things people use with E, food and drink in the hand      | 4                 |
 | Notifications of the Android app                          | 2                 |
 | Prices and subscription                                   | 16                |
@@ -534,7 +538,7 @@ Some files have a limit of their own:
 | Wasm modules of the browser | 48 KiB for the world, 40 KiB for audio, 48 KiB for the dummy hint |
 | Microphone processor        | Under 4,096 bytes                                                 |
 
-- The team workspace itself also counts towards the 720 KiB. Only its four management parts have the extra 18 KiB.
+- The team workspace itself also counts towards the 724 KiB. Only its four management parts have the extra 18 KiB.
 - Every part except the first page and the player's total must stay out of the first HTML and of the list that the service
   worker loads in advance.
 - When a limit has to go up, change it in the same pull request and write the reason and the day beside the number

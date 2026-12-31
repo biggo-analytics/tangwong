@@ -31,6 +31,8 @@ mod hos;
 #[cfg(any(feature = "worker", feature = "world"))]
 mod layout;
 #[cfg(feature = "worker")]
+mod mail;
+#[cfg(feature = "worker")]
 mod meeting;
 #[cfg(feature = "worker")]
 mod numeric;
@@ -54,6 +56,8 @@ mod speech;
 mod task_order;
 #[cfg(feature = "worker")]
 mod team;
+#[cfg(feature = "worker")]
+mod text;
 #[cfg(feature = "worker")]
 mod wire;
 #[cfg(feature = "world")]

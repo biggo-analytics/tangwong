@@ -180,6 +180,16 @@ export function capacity(online: number, limit: number): { level: Level; text: s
   return online ? { level: 'ok', text: 'มีที่ว่าง' } : { level: 'info', text: 'ว่าง' };
 }
 
+/** Whether notices by e-mail go out, and how much of the day's limit is used. */
+export function mailHealth(mail: MonitorOverview['mail']): { level: Level; text: string; share: number } {
+  if (!mail) return { level: 'none', text: 'อ่านไม่ได้', share: 0 };
+  if (!mail.on) return { level: 'info', text: 'ยังไม่เปิดใช้', share: 0 };
+  const share = mail.most ? mail.sent / mail.most : 0;
+  if (mail.paused) return { level: 'bad', text: `หยุดส่งชั่วคราว ${mail.trouble?.code ?? ''}`.trim(), share };
+  if (share >= 0.8) return { level: share >= 0.95 ? 'bad' : 'warn', text: `ใช้โควตาวันนี้แล้ว ${percent(share)}`, share };
+  return { level: 'ok', text: 'ส่งได้', share };
+}
+
 export interface Snapshot {
   data: MonitorOverview;
   live: MonitorLive | null;
@@ -209,6 +219,8 @@ export function findings({ data, live, health }: Snapshot, now: number): Finding
   if (paused.length) add('warn', `พักฟีเจอร์ชั่วคราว: ${paused.map((k) => featureNames[k]).join(', ')}`, 'system');
   const share = data.musicLimit ? data.musicUnits / data.musicLimit : 0;
   if (share >= 0.8) add(share >= 0.95 ? 'bad' : 'warn', `ใช้โควตาค้นเพลงวันนี้แล้ว ${percent(share)}`, 'system');
+  const mail = mailHealth(data.mail);
+  if (mail.level === 'warn' || mail.level === 'bad') add(mail.level, `อีเมลแจ้งเตือน: ${mail.text}`, 'system');
   const pending = data.queue.reduce((n, r) => n + r.count, 0);
   if (pending) {
     const oldest = Math.min(...data.queue.map((r) => r.oldest));

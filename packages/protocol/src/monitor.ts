@@ -27,6 +27,25 @@ export interface MonitorOverview {
   houses: MonitorHouse[];
   unavailable: string[];
   next: string | null;
+  /** Notices by e-mail. Null when it could not be read. Added after the first release. */
+  mail?: MonitorMail | null;
+}
+
+/** What went out by e-mail today and what holds it up: numbers only, no address and no subject. */
+export interface MonitorMail {
+  /** Whether this site is set up to send mail. */
+  on: boolean;
+  /** Since midnight UTC, the day that the limit is counted by. */
+  sent: number;
+  failed: number;
+  most: number;
+  waiting: number;
+  /** Accounts with a confirmed address. */
+  people: number;
+  /** Sending stops until then, because the service refused the site itself. */
+  paused: number | null;
+  /** The last failure and the service's own code for it. */
+  trouble: { at: number; code: string } | null;
 }
 
 export interface MonitorLive {

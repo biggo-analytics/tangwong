@@ -431,6 +431,13 @@ export class DirectoryDO extends DurableObject<Env> {
     return true;
   }
 
+  /** The keyed code of whoever sent a waiting report, so that its answer can be mailed (see mail-office.ts). */
+  async reportSender(id: string): Promise<string | null> {
+    return (
+      this.sql.exec<{ sender: string }>('SELECT sender FROM reports WHERE id = ?', id).toArray()[0]?.sender ?? null
+    );
+  }
+
   /** One picture of the operator's reply, only for the reporter who made the report. */
   async replyImage(id: string, sender: string, n: number) {
     const row = this.sql

@@ -7,6 +7,7 @@ import { routePath } from 'hono/route';
 import * as v from 'valibot';
 import { type Grant, readSession, SESSION_COOKIE, type Session, sign } from './auth';
 import { directory } from './house-wipe';
+import { MAIL_OFF } from './mail';
 import { monitoring } from './metrics';
 import type { Share } from './shares';
 
@@ -58,6 +59,7 @@ function configured(env: Env, url: string): boolean {
     env.E2E_FAKE_PUSH ||
     env.E2E_FAKE_YOUTUBE ||
     env.E2E_FAKE_TEAM ||
+    env.E2E_FAKE_MAIL ||
     secret.startsWith('e2e-only-') ||
     secret.startsWith('test-secret-')
   ) {
@@ -91,7 +93,7 @@ export async function grantRevoked(env: Env, uid: string, grant: Grant) {
   return shard.revoked(owner, grant);
 }
 
-const publicPaths = new Set(['/api/health', '/api/about', '/api/auth/providers', CLIENT_ERRORS, LINE_HOOK]);
+const publicPaths = new Set(['/api/health', '/api/about', '/api/auth/providers', CLIENT_ERRORS, LINE_HOOK, MAIL_OFF]);
 
 async function authenticate(c: Context<App>) {
   if (
@@ -175,8 +177,10 @@ export function installHttp(app: Hono<App>) {
       if (
         upload
           ? type !== 'application/octet-stream'
-          : c.req.path === TEAM_SHORTCUT
-            ? type !== 'application/x-www-form-urlencoded'
+          : c.req.path === TEAM_SHORTCUT || c.req.path === MAIL_OFF
+            ? // a mail program stops a topic with one of the two form types (RFC 8058)
+              type !== 'application/x-www-form-urlencoded' &&
+              !(c.req.path === MAIL_OFF && type === 'multipart/form-data')
             : image
               ? type !== 'image/jpeg'
               : type !== 'application/json' &&

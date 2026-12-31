@@ -203,6 +203,8 @@
 - **เข้าสู่ระบบด้วย LINE, Google, Facebook, Discord, Microsoft หรือ GitHub** (ไม่บังคับ) เพื่อใช้บัญชีเดียวกันบนหลายอุปกรณ์
   ขอจากผู้ให้บริการเพียงรหัสผู้ใช้และชื่อที่แสดง ส่วน Google ขออีเมลด้วย ซึ่งแสดงให้เจ้าของบัญชีเห็นเท่านั้น
   ([ADR 0021](docs/adr/0021-more-sign-in-providers.md)) บัญชีหนึ่งอยู่ในบ้านได้ทีละเครื่อง และย้ายเครื่องได้ด้วยการกดครั้งเดียว
+- **แจ้งเตือนทางอีเมล** เมื่อเว็บเปิดใช้: ใส่อีเมล ยืนยันรหัส แล้วเลือกเรื่องที่อยากรู้ หยุดรับได้จากในอีเมลทุกฉบับ
+  ([ADR 0055](docs/adr/0055-notices-by-email.md))
 - **ลิงก์ชวน** ลงลายเซ็นด้วย HMAC และมีอายุ 1 ถึง 30 วัน เมื่อเชิญสมาชิกออก ลิงก์ทุกลิงก์ที่สร้างก่อนหน้านั้นจะใช้ไม่ได้อีก
   และบ้านกับวงเกมที่คนนั้นเปิดอยู่จะปิด
 - **บทบาท** ([ADR 0023](docs/adr/0023-house-roles-and-permissions.md)) เจ้าของบ้านสร้างบทบาทได้ แต่ละบทบาทมีชื่อ สี
@@ -249,20 +251,21 @@
 บ้าน แชท บอร์ด ไฟล์ ห้องประชุม เสียงสำหรับกลุ่มเล็ก และเกมทั้งหมดใช้ได้ด้วย Worker กับ `SESSION_SECRET` เท่านั้น ส่วนที่เหลือเปิดด้วย secret
 หรือบริการเพิ่ม และถ้าไม่ได้ตั้งค่า ระบบจะซ่อนเฉพาะความสามารถนั้น
 
-| ความสามารถ                                  | ต้องมี                                                             | ค่าที่ตั้ง                                                        |
-| ------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------ |
-| เสียงและวิดีโอบนเครือข่ายที่เข้มงวด                 | TURN ของ Cloudflare Realtime                                     | `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`                          |
-| คอลและประชุมตั้งแต่ 9 คน                        | SFU ของ Cloudflare Realtime                                      | `SFU_APP_ID`, `SFU_APP_SECRET`                               |
-| การเข้าสู่ระบบด้วยบัญชี                           | แอป OAuth ของผู้ให้บริการแต่ละราย                                     | `GOOGLE_*`, `LINE_LOGIN_*`, `FACEBOOK_*` และอื่น ๆ             |
-| การแจ้งเตือนในเบราว์เซอร์และบน iPhone           | key ของ Web Push (`pnpm vapid`)                                  | `VAPID_PRIVATE_KEY`                                          |
-| การแจ้งเตือนในแอป Android                     | Firebase Cloud Messaging                                         | `FCM_SERVICE_ACCOUNT`                                        |
-| นัดในกลุ่ม LINE                                | ช่องของ LINE Messaging API                                        | `LINE_BOT_*`                                                 |
-| การค้นหาเพลงด้วยคำ                            | YouTube Data API v3                                              | `YOUTUBE_API_KEY`                                            |
-| บทถอดเสียงประชุม                              | Worker `tangwong-speech` บน Cloudflare Containers (Workers Paid) | service binding `SPEECH`, [`docs/DEPLOY.md`](docs/DEPLOY.md) |
-| ถอดเสียงไทยแม่นขึ้น สรุปด้วย AI และจากประชุมถึงการ์ด | เครื่อง GPU ที่รันบริการใน [`apps/asr`](apps/asr/README.th.md)         | secret ของ `tangwong-speech`                                 |
-| สรุป standup ใน Slack                        | webhook ของ Slack หนึ่งช่อง                                         | `SLACK_STANDUP`                                              |
-| GitHub และ Trello ในบ้าน                     | GitHub App และ key ของ Trello                                    | `TEAM_*`, [คู่มือ](docs/team-integrations.md)                   |
-| หน้าติดตามระบบ                                | Cloudflare Access                                                | `MONITOR_*`                                                  |
+| ความสามารถ                                  | ต้องมี                                                             | ค่าที่ตั้ง                                                                                     |
+| ------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| เสียงและวิดีโอบนเครือข่ายที่เข้มงวด                 | TURN ของ Cloudflare Realtime                                     | `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`                                                       |
+| คอลและประชุมตั้งแต่ 9 คน                        | SFU ของ Cloudflare Realtime                                      | `SFU_APP_ID`, `SFU_APP_SECRET`                                                            |
+| การเข้าสู่ระบบด้วยบัญชี                           | แอป OAuth ของผู้ให้บริการแต่ละราย                                     | `GOOGLE_*`, `LINE_LOGIN_*`, `FACEBOOK_*` และอื่น ๆ                                          |
+| การแจ้งเตือนในเบราว์เซอร์และบน iPhone           | key ของ Web Push (`pnpm vapid`)                                  | `VAPID_PRIVATE_KEY`                                                                       |
+| การแจ้งเตือนในแอป Android                     | Firebase Cloud Messaging                                         | `FCM_SERVICE_ACCOUNT`                                                                     |
+| แจ้งเตือนทางอีเมล                              | Cloudflare Email Service และโดเมนของเว็บ (Workers Paid)           | `MAIL_DOMAIN`, [`docs/DEPLOY.md`](docs/DEPLOY.md#แจ้งเตือนทางอีเมล-cloudflare-email-service) |
+| นัดในกลุ่ม LINE                                | ช่องของ LINE Messaging API                                        | `LINE_BOT_*`                                                                              |
+| การค้นหาเพลงด้วยคำ                            | YouTube Data API v3                                              | `YOUTUBE_API_KEY`                                                                         |
+| บทถอดเสียงประชุม                              | Worker `tangwong-speech` บน Cloudflare Containers (Workers Paid) | service binding `SPEECH`, [`docs/DEPLOY.md`](docs/DEPLOY.md)                              |
+| ถอดเสียงไทยแม่นขึ้น สรุปด้วย AI และจากประชุมถึงการ์ด | เครื่อง GPU ที่รันบริการใน [`apps/asr`](apps/asr/README.th.md)         | secret ของ `tangwong-speech`                                                              |
+| สรุป standup ใน Slack                        | webhook ของ Slack หนึ่งช่อง                                         | `SLACK_STANDUP`                                                                           |
+| GitHub และ Trello ในบ้าน                     | GitHub App และ key ของ Trello                                    | `TEAM_*`, [คู่มือ](docs/team-integrations.md)                                                |
+| หน้าติดตามระบบ                                | Cloudflare Access                                                | `MONITOR_*`                                                                               |
 
 ---
 
@@ -283,7 +286,7 @@
 | การยืนยันตัวตน                    | คุกกี้ที่ลงลายเซ็นด้วย HMAC-SHA256 (Web Crypto), invite token ที่ลงลายเซ็น และ OpenID Connect กับ OAuth 2.0 (ไม่บังคับ) | ไม่มีรหัสผ่านและไม่มีฐานข้อมูลผู้ใช้                                                |
 | เสียง วิดีโอ และหน้าจอ             | WebRTC mesh, signalling ผ่าน Durable Object ของบ้าน, STUN ของ Cloudflare และตัวเลือก TURN กับ Realtime SFU     | ไม่ต้องมี media server สำหรับกลุ่มเล็ก                                          |
 | การถอดเสียง                     | Paxa PoopeyASR ในเบราว์เซอร์หรือใน Cloudflare Container ร่วมกับ Pruksa และ Pathumma บนเครื่อง GPU (ไม่บังคับ)       | บทถอดเสียงไทย สรุปแยกตามผู้พูด และการ์ดจากประชุม                                |
-| Front end                      | Vite 8.4, Preact 11.3 และ @preact/signals 2.12                                                            | bundle เล็ก (CI กำหนดงบหน้าแรก 180 KiB และในบ้าน 720 KiB หลัง gzip)          |
+| Front end                      | Vite 8.4, Preact 11.3 และ @preact/signals 2.12                                                            | bundle เล็ก (CI กำหนดงบหน้าแรก 180 KiB และในบ้าน 724 KiB หลัง gzip)          |
 | การวาดโลก                      | Canvas 2D สำหรับแผนที่และ WebGL สำหรับออฟฟิศ 3D ใช้ sprite ของ LimeZu ที่มีสัญญาอนุญาตร่วมกับภาพที่วาดด้วยโค้ด             | วาดพิกเซลได้ตรงทุกจุด และภาพที่มีสัญญาอนุญาตอยู่นอก repository                      |
 | เสียงเอฟเฟกต์                    | Web Audio สังเคราะห์ด้วยโค้ด และ RNNoise สำหรับการตัดเสียงรบกวนระดับแรง                                           | ไม่มีไฟล์เสียง                                                               |
 | PWA                            | Web App Manifest และ service worker                                                                       | ติดตั้งได้ เปิดเร็ว และมีหน้าออฟไลน์                                              |
@@ -333,7 +336,7 @@ flowchart LR
 | **DummyDO** (`dummy-do.ts`)                                       | table host ตัวเดียวกัน วงดัมมี่อยู่ใน namespace เดิมที่สร้างไว้ (ADR 0015)                                                                                                                                                               |
 | **BankDO** (`bank-do.ts`)                                         | ledger ชิปของบ้าน: บันทึกแบบ double-entry พร้อม idempotency key, escrow ของโต๊ะ, ชิปรายวัน, การโอน, การยืม และสถิติลีก                                                                                                                  |
 | **FileDO** (`file-do.ts`)                                         | ไฟล์ที่แชร์ในบ้านหนึ่งหลังและไฟล์บนการ์ดงาน เก็บเป็นชิ้นละ 1 MB ใน SQLite และมีโควตาแยกกัน (ไม่ใช้ R2 bucket)                                                                                                                                 |
-| **AccountDO** (`account-do.ts`)                                   | ตัวตนจากการเข้าสู่ระบบ (เก็บเป็น HMAC), โปรไฟล์ที่ผูกไว้, รายชื่อบ้านของแต่ละคน, สิทธิ์ที่ให้ผู้ช่วย AI และรหัสผูกกลุ่ม LINE แบบใช้ครั้งเดียว                                                                                                               |
+| **AccountDO** (`account-do.ts`)                                   | ตัวตนจากการเข้าสู่ระบบ (เก็บเป็น HMAC), โปรไฟล์ที่ผูกไว้, รายชื่อบ้านของแต่ละคน, สิทธิ์ที่ให้ผู้ช่วย AI รหัสผูกกลุ่ม LINE แบบใช้ครั้งเดียว และอีเมลรับแจ้งเตือนพร้อมคิวส่ง                                                                                         |
 | **DirectoryDO** (`directory-do.ts`)                               | รายชื่อบ้านสำหรับเครื่องมือผู้ดูแลระบบ, เรื่องที่ผู้ใช้แจ้งพร้อมคำตอบ, ตัวเลขของหน้าติดตามระบบ และโควตาการค้นหา YouTube รายวัน                                                                                                                      |
 | **`tangwong-speech`** ([`apps/speech`](apps/speech/README.th.md)) | Worker ส่วนตัวที่มีคอนเทนเนอร์หนึ่งตัวสำหรับแปลงเสียงพูดเป็นข้อความไทย ใช้เครื่อง GPU (`apps/asr`) สำหรับบทถอดเสียง สรุป และแผนงานจากประชุมได้                                                                                                    |
 | **Web client** (`apps/web`)                                       | Preact UI, แผนที่และออฟฟิศ 3D, WebSocket client, สื่อ, WebRTC mesh และ SFU และโครงของ PWA                                                                                                                                        |
@@ -544,6 +547,8 @@ Worker อ่านตัวแปรทั่วไปจาก `apps/worker/wr
 | `YOUTUBE_API_KEY`                                                         | secret            | ค้นหาเพลงด้วยคำในแผงเพลงของบ้าน                                                             |
 | `VAPID_PRIVATE_KEY`                                                       | secret            | การแจ้งเตือนผ่าน Web Push (ตั้งด้วย `pnpm vapid`)                                              |
 | `FCM_SERVICE_ACCOUNT`                                                     | secret            | การแจ้งเตือนของแอป Android                                                                 |
+| `MAIL_DOMAIN`                                                             | secret            | โดเมนที่ส่งแจ้งเตือนทางอีเมล หลังเตรียมให้ส่งได้แล้ว                                                 |
+| `MAIL_PER_DAY`                                                            | secret            | จำนวนอีเมลมากที่สุดต่อวันของทั้งเว็บ (300)                                                        |
 | `SLACK_STANDUP`                                                           | secret            | ช่อง Slack ที่รับสรุปของห้องประชุมหนึ่งห้อง                                                        |
 | `TEAM_INTEGRATIONS`, `TEAM_GITHUB_*`, `TEAM_TRELLO_KEY`, `TEAM_TOKEN_KEY` | secret            | GitHub และ Trello สำหรับห้องทีมและห้องแชท                                                    |
 | `ADMIN_TOKEN`                                                             | secret            | เปิด `/api/admin` และ `pnpm admin` (อย่างน้อย 32 อักขระ)                                     |
@@ -594,7 +599,7 @@ pnpm e2e                                                      # หรือ pnp
 เพราะเก็บ coverage แบบ V8 ภายใน `workerd` ไม่ได้ (96% ของบรรทัด) และ `apps/web` ใช้ V8 กับตรรกะ คอมโพเนนต์ และ canvas (96% ของบรรทัดใน
 `src/lib`) Playwright ทดสอบการใช้งานผ่านหน้าจอ ส่วน GitHub Actions รันเทสต์ Rust แบบ native แยกต่างหาก
 
-**ขนาดไฟล์มีงบเช่นกัน** การตรวจหลัง build จะล้มเมื่อหน้าแรกต้องใช้ JS และ CSS เกิน 180 KiB (หลัง gzip) หรือในบ้านเกิน 720 KiB
+**ขนาดไฟล์มีงบเช่นกัน** การตรวจหลัง build จะล้มเมื่อหน้าแรกต้องใช้ JS และ CSS เกิน 180 KiB (หลัง gzip) หรือในบ้านเกิน 724 KiB
 และหน้าต่างส่วนใหญ่มีขีดจำกัดของตัวเอง
 
 ชุด end-to-end ใช้อุปกรณ์สื่อจำลองในทั้งสองเบราว์เซอร์ จึงไม่ต้องมีกล้องหรือไมโครโฟน WebKit ในที่นี้เป็นรุ่นของ Playwright

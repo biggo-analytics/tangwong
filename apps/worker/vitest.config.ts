@@ -75,6 +75,9 @@ export default defineConfig({
           FCM_SERVICE_ACCOUNT,
           // a house may be asked for with the old map (the test seam of POST /api/houses)
           E2E_OLD_MAP: '1',
+          // mails are kept in the mail office, where /api/e2e/mail reads them (ADR 0055); none is sent
+          MAIL_DOMAIN: 'tangwong.test',
+          E2E_FAKE_MAIL: '1',
         },
       },
     }),

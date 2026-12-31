@@ -27,6 +27,15 @@ export function randomKey(len = 16): string {
   return Array.from(a, (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
 }
 
+/** Whether the page was opened with `?name`, and take it out of the address, so that a reload does not do it again. */
+export function takeParam(name: string): boolean {
+  const url = new URL(location.href);
+  if (!url.searchParams.has(name)) return false;
+  url.searchParams.delete(name);
+  history.replaceState(null, '', url.pathname + url.search + url.hash);
+  return true;
+}
+
 export function storeGet<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);

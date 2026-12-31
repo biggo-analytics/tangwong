@@ -126,7 +126,6 @@ import { VolumeMixer } from './VolumeMixer';
 
 // shown once per person (the tour) or once per visit (the away card): fetched, with their CSS, only when about to show
 // the voice settings panel and its look load when it is first opened
-const ScheduleModal = lazyOf(() => import('./Schedule').then((m) => m.ScheduleModal));
 const VoicePop = lazyOf(() => import('./Voice').then((m) => m.VoicePop), null);
 const HostVisit = lazyOf(() => import('./Visit').then((m) => m.Visit));
 const Tour = lazyOf(() => import('./Tour').then((m) => m.Tour), null);
@@ -140,6 +139,7 @@ const TaskBoards = lazyOf(() => import('./tasks/TaskBoards').then((m) => m.TaskB
 const MeetPlanNotice = lazyOf(() => import('./MeetPlan').then((m) => m.MeetPlanNotice), null);
 const MeetPlanDialog = lazyOf(() => import('./MeetPlanDialog').then((m) => m.MeetPlanDialog), null);
 const LeaveForms = lazyOf(() => import('./LeaveForms').then((m) => m.LeaveForms));
+const ScheduleModal = lazyOf(() => import('./Schedule').then((m) => m.ScheduleModal));
 const FestivalPanel = lazyOf(() => import('./FestivalPanel').then((m) => m.FestivalPanel));
 const AreaPanel = lazyOf(() => import('./AreaPanel').then((m) => m.AreaPanel), null);
 // the countdown over the map: fetched only from 29 December to 2 January

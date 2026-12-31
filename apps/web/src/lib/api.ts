@@ -191,7 +191,13 @@ async function request<T>(path: string, init: RequestInit, timeoutMs = REQUEST_T
   }
 }
 
-async function req<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown, timeoutMs?: number): Promise<T> {
+/** For the calls of a screen that loads by itself: they stay in its own chunk. */
+export async function req<T>(
+  method: 'GET' | 'POST' | 'PATCH',
+  path: string,
+  body?: unknown,
+  timeoutMs?: number,
+): Promise<T> {
   const { data } = await request<T>(
     path,
     {

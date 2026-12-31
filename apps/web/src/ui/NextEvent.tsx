@@ -3,6 +3,7 @@ import type { HouseSession } from '../lib/house';
 import { clock, day, until } from '../lib/util';
 import { useVisibleTick } from '../lib/visible-tick';
 
+/** Open the schedule with this occurrence first. */
 export function NextEvent({ house, onOpen }: { house: HouseSession; onOpen: (id: number) => void }) {
   const ev = house.events.value.find((e) => e.at > Date.now() - 30 * 60_000);
   useVisibleTick(ev ? 60_000 : null);

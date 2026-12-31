@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import '../styles/account-panel.css';
 import { t } from '../lib/i18n';
 import { ConfirmButton, Icon } from './common';
+import { MailSettings } from './MailSettings';
 import { linkedOn, offered, PRIVACY_NOTE, SettingGroup, useAccount } from './SignIn';
 
 /**
@@ -124,6 +125,7 @@ export function AccountPanel(p: { name: string; portrait: ComponentChildren; onE
           )}
         </SettingGroup>
       )}
+      <MailSettings />
       {!hidden && !!links?.length && (
         <SettingGroup title={t('ความปลอดภัย', 'Security')}>
           <div class="nsrow">

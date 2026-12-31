@@ -8,7 +8,7 @@ import { lazyScreen } from '../lib/lazy-screen';
 import { syncLegacyHouses } from '../lib/my-houses';
 import { finishSignOut } from '../lib/sign-out';
 import { cacheHouses, type KnownHouse, knownHouses, me, mode, navigate, rememberHouse, toast } from '../lib/store';
-import { storeGet } from '../lib/util';
+import { storeGet, takeParam } from '../lib/util';
 import { Support } from '../modules/support';
 import { ensurePerson } from '../world/people';
 import { AppDownloads, DownloadLink } from './AppDownloads';
@@ -37,7 +37,8 @@ const HousePicker = lazyOf(() => import('./HousePicker').then((m) => m.default))
 export function Home() {
   const [settings, setSettings] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [account, setAccount] = useState(false);
+  // a mail about the account opens this window (?account=1)
+  const [account, setAccount] = useState(() => takeParam('account'));
   const logout = async () => {
     try {
       await api.logout();

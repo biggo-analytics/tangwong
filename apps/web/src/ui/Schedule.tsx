@@ -9,14 +9,14 @@ import {
   type Rsvp,
   roomZone,
 } from '@tangwong/protocol';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
+import { api, errorText } from '../lib/api';
 import type { HouseSession } from '../lib/house';
 import { toLocalInput } from '../lib/sched';
 import { me, toast } from '../lib/store';
 import { clock, day, until } from '../lib/util';
 import { ConfirmButton, Icon, Modal } from './common';
 import { DestinationLinks, destinationUrl } from './DestinationLinks';
-import { LineGroupLink } from './SignIn';
 
 const RSVP_TEXT: Record<Rsvp, string> = { yes: 'มา', maybe: 'อาจจะ', no: 'ไม่มา' };
 type Destination = { key: string; game: GameKind; target: EventTargetRef; name: string };
@@ -316,5 +316,76 @@ export function ScheduleModal({ house, members, link, ready, onClose, onJoin }: 
       </div>
       {house.house.value && <LineGroupLink house={house.house.value.id} staff={house.role.value === 'owner'} />}
     </Modal>
+  );
+}
+
+/** Link the house to a LINE group for new-game posts and 30-minute reminders. */
+export function LineGroupLink({ house, staff }: { house: string; staff: boolean }) {
+  const [info, setInfo] = useState<{ enabled: boolean; linked: boolean } | null>(null);
+  const [code, setCode] = useState<string | null>(null);
+  const load = () =>
+    api
+      .line(house)
+      .then(setInfo)
+      .catch(() => setInfo(null));
+  useEffect(() => {
+    void load();
+  }, [house]);
+  if (!info?.enabled) return null;
+  return (
+    <section class="linegroup">
+      <h3>แจ้งเตือนเข้ากลุ่ม LINE</h3>
+      {info.linked ? (
+        <p>
+          ผูกกลุ่มแล้ว บอทจะแจ้งนัดใหม่และเตือนก่อนเริ่ม 30 นาที ผู้เริ่ม Daily หรือเจ้าของบ้านสำหรับประชุมอื่นเลือกตรวจและส่งสรุปเข้ากลุ่มได้{' '}
+          {staff && (
+            <ConfirmButton
+              class="btn sm ghost"
+              label="เลิกผูก"
+              confirm="เลิกผูกเลย?"
+              onConfirm={() =>
+                void api
+                  .lineUnlink(house)
+                  .then(load)
+                  .catch((e) => toast(errorText(e)))
+              }
+            />
+          )}
+        </p>
+      ) : staff ? (
+        code ? (
+          <ol>
+            <li>เพิ่มบัญชี LINE ทางการของตั้งวง (บอท) เข้ากลุ่มเพื่อน</li>
+            <li>
+              พิมพ์ในกลุ่ม: <b class="code">ตั้งวง {code}</b>
+            </li>
+            <li>รหัสใช้ได้ครั้งเดียว ภายใน 30 นาที</li>
+            <li>
+              <button type="button" class="btn sm" onClick={() => void load()}>
+                เช็กสถานะ
+              </button>
+            </li>
+          </ol>
+        ) : (
+          <p>
+            ให้บอทโพสต์นัดและเตือนเพื่อนในกลุ่ม LINE อัตโนมัติ และเปิดให้ผู้มีสิทธิ์ตรวจและยืนยันส่งสรุปเข้ากลุ่ม{' '}
+            <button
+              type="button"
+              class="btn sm primary"
+              onClick={() =>
+                void api
+                  .lineLink(house)
+                  .then((r) => setCode(r.code))
+                  .catch((e) => toast(errorText(e)))
+              }
+            >
+              ผูกกลุ่ม LINE
+            </button>
+          </p>
+        )
+      ) : (
+        <p class="muted">ให้เจ้าของบ้านหรือผู้ช่วยดูแลผูกกลุ่ม LINE เพื่อรับแจ้งเตือนนัด</p>
+      )}
+    </section>
   );
 }

@@ -1,7 +1,7 @@
 import type { Context, Hono } from 'hono';
 import * as v from 'valibot';
 import { HOUSE_ID, space } from './access';
-import { randomId, sign } from './auth';
+import { randomId, reportSender } from './auth';
 import { FEATURES, REPORT_IMAGE_BYTES } from './directory-do';
 import { directory } from './house-wipe';
 import { type App, body, fail, limit, me, takeShare } from './http';
@@ -14,7 +14,7 @@ const report = v.strictObject({
 });
 const flag = v.strictObject({ name: v.picklist(FEATURES), enabled: v.boolean() });
 
-const sender = (env: Env, uid: string) => sign(env.SESSION_SECRET, `support:${uid}`);
+const sender = (env: Env, uid: string) => reportSender(env.SESSION_SECRET, uid);
 export async function forgetReports(env: Env, uid: string) {
   await directory(env).clearReports(await sender(env, uid));
 }

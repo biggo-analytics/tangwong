@@ -12,6 +12,7 @@ import {
   gameMeasure,
   incidentSlots,
   MEASURES,
+  mailHealth,
   nice,
   overall,
   percent,
@@ -182,6 +183,22 @@ describe('findings', () => {
     const list = findings({ data: overview(), live: live(), health: 'abc' }, NOW);
     expect(list).toEqual([]);
     expect(overall(list)).toBe('ok');
+  });
+
+  it('watches the mail service only where it is on', () => {
+    const mail = { on: true, sent: 10, failed: 0, most: 300, waiting: 0, people: 3, paused: null, trouble: null };
+    const seen = (over: Partial<typeof mail> | null | undefined) =>
+      findings({ data: overview({ mail: over && { ...mail, ...over } }), live: live(), health: 'abc' }, NOW).map(
+        (f) => [f.level, f.section, f.text],
+      );
+    for (const quiet of [undefined, null, {}, { on: false, sent: 300 }]) expect(seen(quiet)).toEqual([]);
+    expect(seen({ sent: 250 })).toEqual([['warn', 'system', 'อีเมลแจ้งเตือน: ใช้โควตาวันนี้แล้ว 83%']]);
+    expect(seen({ sent: 290 })[0]![0]).toBe('bad');
+    expect(
+      seen({ paused: (NOW + 60_000) as never, trouble: { at: NOW, code: 'E_SENDER_NOT_VERIFIED' } as never }),
+    ).toEqual([['bad', 'system', 'อีเมลแจ้งเตือน: หยุดส่งชั่วคราว E_SENDER_NOT_VERIFIED']]);
+    expect(mailHealth(undefined)).toMatchObject({ level: 'none', share: 0 });
+    expect(mailHealth({ ...mail, most: 0 })).toMatchObject({ level: 'ok', share: 0 });
   });
 
   it('lists every problem with its section, most serious first', () => {

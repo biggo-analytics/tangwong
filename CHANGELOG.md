@@ -8,6 +8,15 @@ The repository was re-created on 2026-12-10 with rewritten history; pull request
 
 ## 2027-01-01
 
+### Added
+
+- Notices by e-mail, once the site has set its domain up for sending. People give an address under **บัญชีของฉัน** or in the settings of the bell, confirm it with a code and choose what they want mail about: their houses and rights, and answers to their reports. News about the safety of an account always goes out. Every mail has a link that stops its kind of mail without signing in. A house never learns who takes mail ([ADR 0055](docs/adr/0055-notices-by-email.en.md), [how to turn it on](docs/DEPLOY.en.md#notices-by-e-mail-cloudflare-email-service)).
+- The operator's page shows how many mails went out today, how many wait or failed, and whether sending is paused.
+
+### Changed
+
+- The window of plans to meet (**นัดวง**) loads when it opens, and proposes a time three hours from that moment. It used to propose a time from when the house was opened.
+
 ### Fixed
 
 - A deleted room can be brought back for the whole 24 hours that the question before deleting promises. The tool **ลบ** lists the deleted rooms with **กู้คืน**, how long that is still possible, and what stands in the way when a room cannot come back yet. The button **เลิกลบ** was gone after 30 seconds, and there was no other way.

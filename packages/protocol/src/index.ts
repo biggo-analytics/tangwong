@@ -91,6 +91,7 @@ export type {
   MonitorHouse,
   MonitorIncident,
   MonitorLive,
+  MonitorMail,
   MonitorOperations,
   MonitorOverview,
   MonitorPeople,

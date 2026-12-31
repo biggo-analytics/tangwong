@@ -51,6 +51,13 @@ interface Env {
   SFU_APP_ID?: string;
   SFU_APP_SECRET?: string;
   TURN_KEY_API_TOKEN?: string;
+  /**
+   * Notices by e-mail (ADR 0055): this site's own domain, once it is set up for sending in Cloudflare Email Service.
+   * Mail comes from noreply@<domain> and links to https://<domain>. Unset = no mail, and nothing about it is shown.
+   */
+  MAIL_DOMAIN?: string;
+  /** Optional: the most mails a day for the whole site (300 when unset). */
+  MAIL_PER_DAY?: string;
   /** Google sign-in (OAuth client of type "Web application"). */
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
@@ -95,6 +102,11 @@ interface Env {
    * unaffected). Set it with `wrangler secret put FCM_SERVICE_ACCOUNT`; never commit or print it.
    */
   FCM_SERVICE_ACCOUNT?: string;
+  /**
+   * Only the tests and the e2e server set this: mails are kept in the mail office, where /api/e2e/mail reads them, and
+   * none is sent. Never set it in production.
+   */
+  E2E_FAKE_MAIL?: string;
   /**
    * Only the e2e server sets this (playwright.config.ts): /api/e2e/push/:box is a fake push service on the site itself
    * that records what it receives, and the houses may send to it. Never set it in production.
