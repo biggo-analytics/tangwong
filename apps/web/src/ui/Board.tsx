@@ -1,24 +1,20 @@
 import type { Member, Stroke } from '@tangwong/protocol';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { secondsLeft } from '../games/kit/hooks';
-import { WatcherFaces } from '../games/kit/Watchers';
-import { useCountdown } from '../lib/countdown';
+import { BASIC_COLORS, ERASER_WIDTH, PALETTE, type Pen } from '../lib/draw-pen';
 import type { HouseSession } from '../lib/house';
-import { me } from '../lib/store';
 import { Notes } from './BoardCards';
-import { ConfirmButton, Icon, Modal } from './common';
+import { Icon, Modal } from './common';
 import { FilesPane } from './Files';
 
 export { Notes };
-export const PEN_COLORS = ['#252A47', '#E5484D', '#2D4BA0', '#2F9D57', '#E7B12F', '#7A55C0', '#F08A3C', '#FFFFFF'];
 
 function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
   const w = g.canvas.width;
   const h = g.canvas.height;
   g.save();
   g.globalCompositeOperation = s.e ? 'destination-out' : 'source-over';
-  g.strokeStyle = PEN_COLORS[s.c] ?? '#252A47';
+  g.strokeStyle = PALETTE[s.c] ?? PALETTE[0];
   g.lineWidth = s.w * (w / 1280);
   g.lineCap = 'round';
   g.lineJoin = 'round';
@@ -34,7 +30,7 @@ function drawStroke(g: CanvasRenderingContext2D, s: Stroke) {
   g.restore();
 }
 
-export type Pen = { color: number; width: number; erase: boolean };
+export type { Pen };
 
 /**
  * Shared drawing surface: replays `strokes()`, listens for remote strokes and, when `enabled`,
@@ -71,7 +67,7 @@ export function useSketch(
     };
     const flush = (final: boolean) => {
       if (!cur || cur.length < 2) return;
-      const s: Stroke = { c: color, w: erase ? 24 : width, e: erase, p: cur.slice(0, 400) };
+      const s: Stroke = { c: color, w: erase ? ERASER_WIDTH : width, e: erase, p: cur.slice(0, 400) };
       o.send(s);
       // continue a long line as a new stroke that starts where this one ended
       cur = final ? null : cur.slice(-2);
@@ -91,7 +87,7 @@ export function useSketch(
       const ly = cur[cur.length - 1]!;
       if (Math.abs(x - lx) + Math.abs(y - ly) < 3) return;
       cur.push(x, y);
-      drawStroke(g, { c: color, w: erase ? 24 : width, e: erase, p: [lx, ly, x, y] });
+      drawStroke(g, { c: color, w: erase ? ERASER_WIDTH : width, e: erase, p: [lx, ly, x, y] });
       if (cur.length >= 300) flush(false);
     };
     const up = () => flush(true);
@@ -99,12 +95,14 @@ export function useSketch(
     cv.addEventListener('pointermove', move);
     cv.addEventListener('pointerup', up);
     cv.addEventListener('pointercancel', up);
+    cv.addEventListener('lostpointercapture', up);
     return () => {
       unlisten();
       cv.removeEventListener('pointerdown', down);
       cv.removeEventListener('pointermove', move);
       cv.removeEventListener('pointerup', up);
       cv.removeEventListener('pointercancel', up);
+      cv.removeEventListener('lostpointercapture', up);
     };
   }, [color, width, erase, o.enabled]);
 }
@@ -120,7 +118,7 @@ export function PenTools({
 }) {
   return (
     <div class="wbtools">
-      {PEN_COLORS.map((c, i) => (
+      {BASIC_COLORS.map((c, i) => (
         <button
           type="button"
           key={c}
@@ -192,211 +190,10 @@ function Whiteboard({ house }: { house: HouseSession }) {
   );
 }
 
-function DrawGuess({ house }: { house: HouseSession }) {
-  const self = me.value!;
-  const game = house.dg.value;
-  const ref = useRef<HTMLCanvasElement>(null);
-  const logRef = useRef<HTMLOListElement>(null);
-  const [pen, setPen] = useState<Pen>({ color: 0, width: 4, erase: false });
-  const [guess, setGuess] = useState('');
-  const [laps, setLaps] = useState(1);
-  const drawing = game?.phase === 'draw';
-  const amDrawer = drawing && game?.drawer?.uid === self.uid;
-  const inGame = !!game?.players.some((p) => p.uid === self.uid && p.here);
-  const guessedIt = !!game?.players.find((p) => p.uid === self.uid)?.guessed;
-  const staff = house.can('tables');
-  const deadline = drawing || game?.phase === 'reveal' ? game?.endsAt : null;
-  const left = secondsLeft(deadline, useCountdown(deadline)) ?? 0;
-  const log = house.dgLog.value;
-  // tell the house this tab has the board open (again after a reconnect), so others see who is watching
-  const online = house.status.value === 'open';
-  useEffect(() => {
-    if (!online) return;
-    house.send({ t: 'dg.look', on: true });
-    return () => house.send({ t: 'dg.look', on: false });
-  }, [house, online]);
-
-  useSketch(ref, {
-    strokes: () => house.dgStrokes,
-    listen: (fn) => {
-      house.onDgStroke = fn;
-      return () => {
-        house.onDgStroke = undefined;
-      };
-    },
-    send: (s) => {
-      house.send({ t: 'dg.stroke', stroke: s });
-      house.dgStrokes.push(s);
-    },
-    enabled: !!amDrawer,
-    pen,
-  });
-  useEffect(() => {
-    logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
-  }, [log.length]);
-
-  const submit = (e: Event) => {
-    e.preventDefault();
-    const t = guess.trim();
-    if (!t) return;
-    house.send({ t: 'dg.guess', text: t });
-    setGuess('');
-  };
-
-  let headline: ComponentChildren = 'กดเข้าวง แล้วเริ่มเกมเมื่อมีเพื่อนอย่างน้อย 2 คน';
-  if (game?.phase === 'draw' && amDrawer)
-    headline = (
-      <span>
-        คำของคุณ: <b class="dgword">{game.word}</b>
-      </span>
-    );
-  else if (game?.phase === 'draw')
-    headline = (
-      <span>
-        {game.drawer?.name} กำลังวาด ·{' '}
-        {game.word ? (
-          <b class="dgword">{game.word}</b>
-        ) : (
-          <b class="dghint">
-            <span class="sr-only">คำมี {game.len} ตัว </span>
-            <span aria-hidden="true">
-              {game.hint}
-              {' _'.repeat(Math.max(0, game.len - (game.hint ? 1 : 0)))}
-            </span>
-          </b>
-        )}
-      </span>
-    );
-  else if (game?.phase === 'reveal')
-    headline = (
-      <span>
-        เฉลย: <b class="dgword">{game.last?.word}</b> · ทายถูก {game.last?.guessed ?? 0} คน
-      </span>
-    );
-  else if (game?.phase === 'over') headline = 'จบเกมแล้ว ดูคะแนนด้านขวา เริ่มใหม่ได้เลย';
-
-  const ranked = [...(game?.players ?? [])].sort((a, b) => b.score - a.score);
-
-  return (
-    <section class="bpane">
-      <div class="dg">
-        <div>
-          <div class="dg-top">
-            <span aria-live="polite">{headline}</span>
-            <WatcherFaces watchers={house.dgWatchers.value} />
-            {(drawing || game?.phase === 'reveal') && (
-              <span class="dgtime" role="timer" aria-label={`เหลือ ${left} วินาที`}>
-                {left}
-              </span>
-            )}
-          </div>
-          {amDrawer && (
-            <PenTools pen={pen} setPen={setPen}>
-              <button type="button" class="btn sm" onClick={() => house.send({ t: 'dg.clear' })}>
-                <Icon name="trash" />
-                ล้าง
-              </button>
-              <button type="button" class="btn sm" onClick={() => house.send({ t: 'dg.skip' })}>
-                เปลี่ยนคำ
-              </button>
-            </PenTools>
-          )}
-          <div class={`wbwrap${amDrawer ? '' : ' readonly'}`}>
-            <canvas
-              ref={ref}
-              width={1280}
-              height={720}
-              aria-label={amDrawer ? 'กระดานวาด วาดคำของคุณให้เพื่อนทาย' : 'ภาพที่เพื่อนกำลังวาด'}
-            />
-          </div>
-        </div>
-        <div class="dg-side">
-          <div class="dgscore">
-            <b>{game && game.rounds > 0 && game.phase !== 'idle' ? `ตาที่ ${game.round}/${game.rounds}` : 'คนในวง'}</b>
-            {ranked.length === 0 && <span class="muted">ยังไม่มีใครเข้าวง</span>}
-            {ranked.map((p) => (
-              <span key={p.uid} class={p.here ? '' : 'muted'}>
-                {p.guessed ? '✓ ' : ''}
-                {p.uid === self.uid ? 'คุณ' : p.name}
-                {game?.drawer?.uid === p.uid && drawing && (
-                  <>
-                    {' '}
-                    <Icon name="pencil" />
-                  </>
-                )}{' '}
-                · {p.score} แต้ม
-              </span>
-            ))}
-          </div>
-          <ol id="dgLog" ref={logRef} aria-live="polite">
-            {log.map((l) => (
-              <li key={l.id} class={l.ok ? 'ok' : ''}>
-                <b>{l.uid === self.uid ? 'คุณ' : l.name}</b>
-                {l.ok ? 'ทายถูก!' : l.text}
-              </li>
-            ))}
-          </ol>
-          <form id="dgForm" onSubmit={submit}>
-            <input
-              value={guess}
-              maxLength={40}
-              placeholder={amDrawer ? 'คุณเป็นคนวาด' : guessedIt ? 'ทายถูกแล้ว รอเพื่อน' : 'พิมพ์คำที่ทาย…'}
-              aria-label="คำที่ทาย"
-              autoComplete="off"
-              disabled={!drawing || amDrawer || guessedIt || !inGame}
-              onInput={(e) => setGuess((e.target as HTMLInputElement).value)}
-            />
-            <button class="btn sm primary" type="submit" disabled={!drawing || amDrawer || guessedIt || !inGame}>
-              ทาย
-            </button>
-          </form>
-          <div class="dgctl">
-            {inGame ? (
-              <button type="button" class="btn sm ghost" onClick={() => house.send({ t: 'dg.leave' })}>
-                ออกจากวง
-              </button>
-            ) : (
-              <button type="button" class="btn sm" onClick={() => house.send({ t: 'dg.join' })}>
-                เข้าวง
-              </button>
-            )}
-            {inGame && !drawing && game?.phase !== 'reveal' && (
-              <>
-                <select
-                  value={String(laps)}
-                  aria-label="จำนวนรอบ"
-                  onChange={(e) => setLaps(Number((e.target as HTMLSelectElement).value))}
-                >
-                  <option value="1">วาดคนละ 1 ครั้ง</option>
-                  <option value="2">วาดคนละ 2 ครั้ง</option>
-                  <option value="3">วาดคนละ 3 ครั้ง</option>
-                </select>
-                <button type="button" class="btn sm primary" onClick={() => house.send({ t: 'dg.start', laps })}>
-                  เริ่มเกม
-                </button>
-              </>
-            )}
-            {(drawing || game?.phase === 'reveal') && (game?.host === self.uid || staff) && (
-              <ConfirmButton
-                class="btn sm ghost"
-                label="จบเกม"
-                confirm="จบเลย?"
-                onConfirm={() => house.send({ t: 'dg.stop' })}
-              />
-            )}
-          </div>
-          <p class="muted wbnote">ยิ่งทายถูกเร็ว ยิ่งได้แต้มมาก ครึ่งเวลาจะใบ้อักษรแรก คนวาดได้ 5 แต้มต่อคนที่ทายถูก แต้มนี้ไม่ใช่ชิป</p>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-export type BoardTab = 'notes' | 'wb' | 'dg' | 'files';
+export type BoardTab = 'notes' | 'wb' | 'files';
 const TABS: [BoardTab, string][] = [
   ['notes', 'โน้ตบนบอร์ด'],
   ['wb', 'ไวท์บอร์ด'],
-  ['dg', 'วาดทายคำ'],
   ['files', 'ไฟล์'],
 ];
 
@@ -435,7 +232,6 @@ export function BoardModal({
       </div>
       {tab === 'notes' && <Notes house={house} members={members} />}
       {tab === 'wb' && <Whiteboard house={house} />}
-      {tab === 'dg' && <DrawGuess house={house} />}
       {tab === 'files' && <FilesPane house={house} />}
     </Modal>
   );

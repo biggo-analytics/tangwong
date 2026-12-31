@@ -56,10 +56,12 @@ test('share files in chat and on the board', async ({ browser }) => {
 test('play a round of draw & guess', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านวาดทายคำ');
+  // the game opens straight into the circle: no board, no tab, no join button
   for (const p of [a, b]) {
-    await openSection(p, 'งาน', 'บอร์ด');
-    await p.getByRole('tab', { name: 'วาดทายคำ' }).click();
-    await p.getByRole('dialog').getByRole('button', { name: 'เข้าวง' }).click();
+    const gallery = await gamesTab(p);
+    await gallery.locator('article[data-game="drawguess"]').getByRole('button', { name: 'เล่นวาดทายคำ' }).click();
+    await expect(p.getByRole('dialog', { name: 'วาดทายคำ' })).toBeVisible();
+    await expect(p.getByRole('tab')).toHaveCount(0);
   }
   await expect(a.locator('.dgscore')).toContainText('แพรว');
   await a.getByRole('dialog').getByRole('button', { name: 'เริ่มเกม' }).click();

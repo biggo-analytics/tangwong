@@ -1,0 +1,255 @@
+/* Draw & guess screen: full screen under the app's visible area (so the keyboard shrinks it), the picture as big as fits at 16:9. */
+.dgm .dgm-box {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.dgm-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 4px 8px 4px 14px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+.dgm-bar h2 {
+  font: 600 18px / 1.25 var(--f-display);
+  white-space: nowrap;
+}
+.dgm-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.dgm-main {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dgm-main .dg-top {
+  justify-content: flex-start;
+  margin: 0;
+  padding: 6px 14px;
+  font-size: 15px;
+}
+/* a phone held upright: the picture is the whole width, edge to edge */
+.dgm-stage {
+  width: 100%;
+}
+.dgm-pic {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 0;
+  box-shadow: none;
+}
+.dgm-pic canvas {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+}
+.dgm-start {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+  background: color-mix(in srgb, var(--card) 78%, transparent);
+}
+.dgm-laps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.dgm-laps,
+.dgm-palette,
+.dgm-sizes {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.dgm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.dgm-btn.sq {
+  width: 36px;
+  padding: 0;
+}
+.dgm-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.dgm-btn.primary {
+  border-color: transparent;
+  background: var(--accent-fill);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.dgm-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.dgm-btn:focus-visible,
+.dgm-sw:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.dgm-dot {
+  width: var(--d);
+  height: var(--d);
+  border-radius: 50%;
+  background: currentColor;
+}
+.dgm-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.dgm-palette {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 34px));
+  justify-content: space-between;
+  gap: 5px;
+}
+.dgm-sw {
+  aspect-ratio: 1;
+  max-height: 34px;
+  min-width: 0;
+  padding: 0;
+  border-radius: 10px;
+  border: 0;
+  background: var(--c);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+}
+.dgm-sw[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px var(--card),
+    0 0 0 4px var(--accent);
+}
+.dgm-row,
+.dgm-sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dgm-sizes {
+  flex-wrap: nowrap;
+}
+.dgm-side {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 12px 10px;
+  min-width: 0;
+}
+.dgm-side #dgLog {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+/* the guess box stays at the bottom of what is visible */
+.dgm-side #dgForm {
+  flex: none;
+}
+.dgm-side #dgForm input {
+  min-height: 40px;
+  font-size: 16px;
+}
+.dgm-ctl {
+  display: flex;
+  gap: 6px;
+}
+.dgm-note {
+  margin: 0;
+}
+/* on a phone the scores are one line, and the rest gives way to the picture when the keyboard shrinks the screen */
+@media (max-width: 760px) {
+  .dgm-side .dgscore {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+  }
+  .dgm-note {
+    display: none;
+  }
+  .dgm-palette {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+  .dgm-side .dgscore {
+    flex: none;
+  }
+}
+@media (max-height: 520px) and (max-width: 760px) {
+  .dgm-side .dgscore {
+    display: none;
+  }
+}
+/* wide screens and phones held sideways: the picture on the left takes all the height it can at 16:9, the side column on the right */
+@media (min-width: 761px), (orientation: landscape) and (max-height: 520px) {
+  .dgm-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(220px, 28vw, 300px);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 12px;
+    padding: 0 12px 8px;
+  }
+  .dgm-main {
+    min-height: 0;
+  }
+  .dgm-main .dg-top {
+    padding: 6px 2px;
+  }
+  .dgm-stage {
+    flex: 1;
+    min-height: 0;
+    container-type: size;
+    display: grid;
+    place-items: center;
+  }
+  .dgm-pic {
+    width: min(100cqw, 100cqh * 16 / 9);
+    height: auto;
+    border-radius: 14px;
+    box-shadow:
+      0 0 0 1px var(--line),
+      var(--shadow-sm);
+  }
+  .dgm-side {
+    padding: 0;
+  }
+  .dgm-tools {
+    padding: 8px 0 0;
+  }
+}

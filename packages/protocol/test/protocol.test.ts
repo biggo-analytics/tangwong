@@ -79,6 +79,10 @@ describe('JSON messages', () => {
     expect(parsed.ok && parsed.msg).toMatchObject({ pose: '', carry: '', hold: '', sipping: false, grabbing: false });
     const stroke = { v: 1, t: 'wb.stroke', stroke: { c: 1, w: 4, e: false, p: [0, 0, 500, 1000] } };
     expect(parseMessage(SpaceClientSchema, JSON.stringify(stroke)).ok).toBe(true);
+    // the drawing palette has 24 colours; a colour past it is refused
+    const colour = (c: number) => ({ v: 1, t: 'dg.stroke', stroke: { c, w: 4, e: false, p: [0, 0, 5, 5] } });
+    expect(parseMessage(SpaceClientSchema, JSON.stringify(colour(23))).ok).toBe(true);
+    expect(parseMessage(SpaceClientSchema, JSON.stringify(colour(24))).ok).toBe(false);
   });
 
   it('validates meeting room messages', () => {

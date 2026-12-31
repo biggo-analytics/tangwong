@@ -118,6 +118,7 @@ test('the first page, player client, owner tools, house festivals, optional team
     ProjectLinks: 2,
     Schedule: 4,
     DestinationLinks: 1,
+    DrawGuessModal: 6,
   };
   const lazySizes = new Map();
   const startup = read('startup.js').toString();

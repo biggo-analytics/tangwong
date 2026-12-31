@@ -1,5 +1,18 @@
 [
   {
+    "id": "draw-guess-screen",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "วาดทายคำเปิดตรงเข้าเกม ใหญ่ขึ้น สีเยอะขึ้น",
+      "กดวาดทายคำจากหน้าเกมแล้วเข้าเกมเต็มจอทันทีและเข้าวงให้เอง ภาพกว้างเต็มจอมือถือ พิมพ์ทายแล้วยังเห็นภาพ มี 24 สีกับเส้นสี่ขนาด และวาดต่อได้ทันทีหลังลบทั้งหมดหรือใช้ยางลบ"
+    ],
+    "en": [
+      "Draw and guess opens straight into the game",
+      "It opens full screen with you in the circle already. The picture is as wide as a phone and stays in view while you type a guess. There are 24 colours and four line sizes, and you can draw again at once after clear all or the eraser."
+    ]
+  },
+  {
     "id": "stumps-pick-at-once",
     "day": null,
     "kind": "improved",

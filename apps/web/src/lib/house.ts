@@ -2234,7 +2234,7 @@ export class HouseSession {
         this.dg.value = m.game;
         const mine = m.game.phase === 'draw' && m.game.drawer?.uid === this.uid;
         if (mine && (prev?.phase !== 'draw' || prev.drawer?.uid !== this.uid || prev.round !== m.game.round))
-          this.notify('ตาคุณวาดแล้ว เปิดบอร์ด → วาดทายคำ', 'info');
+          this.notify('ตาคุณวาดแล้ว เปิดเกมวาดทายคำ', 'info');
         if (m.game.phase === 'draw' && prev?.round !== m.game.round) this.dgLog.value = [];
         return;
       }

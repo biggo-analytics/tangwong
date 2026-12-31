@@ -5,7 +5,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { HouseSession } from '../src/lib/house';
 import { me } from '../src/lib/store';
-import { BoardModal } from '../src/ui/Board';
+import { DrawGuessModal } from '../src/ui/DrawGuessModal';
 import { FakeWebSocket } from './fake-ws';
 
 /* Draw & guess on the board: the tab tells the house it is open, and the faces of the others who watch show in it. */
@@ -63,7 +63,7 @@ async function board() {
   await act(() => {});
   ws.sent.length = 0;
   const sent = () => ws.sent.filter((s) => s !== 'ping').map((s) => JSON.parse(String(s)));
-  await act(() => render(h(BoardModal, { open: true, house, onClose() {}, initial: 'dg' }), root));
+  await act(() => render(h(DrawGuessModal, { house, onClose() {} }), root));
   return { house, ws, sent };
 }
 
