@@ -1,5 +1,57 @@
 [
   {
+    "id": "end-countdown-for-the-house",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ปิดนับถอยหลังปีใหม่ให้ทั้งบ้านได้ในครั้งเดียว",
+      "เจ้าของบ้านหรือเจ้าของร่วมกด “ปิดเทศกาลทั้งบ้าน” แล้วกระดานนับถอยหลังหายไปจากจอของทุกคน ก่อนหน้านี้บ้านที่ไม่เคยเลือกเทศกาลกดปุ่มนี้ไม่ได้"
+    ],
+    "en": [
+      "End the New Year countdown for the whole house in one step",
+      "The owner or a co-owner ends the festivals for the house, and the countdown leaves everyone's screen. A house that had never chosen a festival could not press that button before."
+    ]
+  },
+  {
+    "id": "save-chat-files-in-apps",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "บันทึกไฟล์จากแชทในแอป Android และ Windows ได้แล้ว",
+      "ก่อนหน้านี้กดดาวน์โหลดแล้วไม่มีอะไรเกิดขึ้น ตอนนี้ใช้ได้ในแอปที่ติดตั้งไว้แล้ว ไม่ต้องลงใหม่ ส่วนไฟล์ในการ์ดงานยังต้องเปิดจากเบราว์เซอร์"
+    ],
+    "en": [
+      "Save files from the chat in the Android and Windows apps",
+      "Nothing happened when you pressed download. It now works in the app you already have, with nothing to install. Files on task cards still need a browser."
+    ]
+  },
+  {
+    "id": "let-go-of-a-muted-microphone",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "บอกชัดว่าเมื่อไรไมค์หยุดทำงานจริง",
+      "ปุ่มไมค์ปิดแค่เสียง เบราว์เซอร์จึงยังขึ้นว่าใช้ไมค์อยู่ หน้า “ป้องกันลืมปิด” บอกเรื่องนี้แล้ว และมีปุ่ม “ปิดทั้งหมด” ให้หยุดใช้ไมค์ได้ แม้ปิดเสียงไว้ก่อน"
+    ],
+    "en": [
+      "Clear about when the microphone really stops",
+      "The microphone button only mutes, so the browser still shows it in use. The settings about forgotten devices now say so, and a button there turns everything off, also a microphone that you muted."
+    ]
+  },
+  {
+    "id": "leave-days-left-match",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ผู้อนุมัติเห็นวันลาที่เหลือตรงกับคนขอแล้ว",
+      "วันลาที่เหลือในใบที่รออนุมัตินับปีที่เริ่ม 1 ตุลาคม วันที่ปรับให้รายคน และวันที่ยกมาจากปีก่อนด้วย เหมือนที่คนขอเห็นในฟอร์มของตัวเอง"
+    ],
+    "en": [
+      "Approvers see the same days left as the person asking",
+      "The days left on a waiting leave request now count a year from 1 October, days added for one person and days carried over, just like the form of the person who asks."
+    ]
+  },
+  {
     "id": "area-window-polish",
     "day": null,
     "kind": "fixed",

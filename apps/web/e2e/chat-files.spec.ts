@@ -54,6 +54,18 @@ test('the files and links tab lists pictures, files and links with chips, search
   await chat.getByRole('button', { name: /^มีเดีย\d*$/ }).click();
   await expect(chat.locator('.mgrid .mthumb')).toHaveCount(1);
 
+  // a video has no player here: its tile saves it, like the chip in the chat, and a picture still opens
+  await chatA.locator('input[type=file]').setInputFiles({
+    name: 'คลิปทีม.mp4',
+    mimeType: 'video/mp4',
+    buffer: Buffer.from('not really a video'),
+  });
+  await chatA.getByRole('button', { name: 'ส่ง' }).click();
+  const video = chat.locator('.mgrid .mthumb', { hasText: 'คลิปทีม.mp4' });
+  const [saved] = await Promise.all([b.waitForEvent('download'), video.click()]);
+  expect(saved.suggestedFilename()).toBe('คลิปทีม.mp4');
+  await expect(chat.locator('.mgrid .mthumb', { has: b.locator('img') })).not.toHaveAttribute('download');
+
   // the overview row lists the same across every conversation
   await chat.getByRole('button', { name: /ไฟล์และลิงก์/ }).click();
   await expect(chat.locator('.cfiles2')).toBeVisible();

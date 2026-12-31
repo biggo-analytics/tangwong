@@ -19,6 +19,10 @@ The repository was re-created on 2026-12-10 with rewritten history; pull request
 
 ### Fixed
 
+- The owner of a house that never chose a festival can end the New Year countdown for everybody with **ปิดเทศกาลทั้งบ้าน** at once.
+- Files from the chat and the board can be saved in the Android and Windows apps that people already have.
+- The settings about forgotten devices say what the microphone button does, and have **ปิดทั้งหมด** to let go of a muted microphone.
+- Somebody who approves leave sees the right number of days left: a year from 1 October, days added to one person and days carried over now count.
 - The window for the areas of a house keeps its back button and heading at the left. On a slow line a picture shows its ground first and its pieces as they arrive ([#281](https://github.com/biggo-analytics/tangwong/pull/281)).
 - The nine-browser test of large calls no longer fails now and then: its pretend voice service answers before it does anything else ([#280](https://github.com/biggo-analytics/tangwong/pull/280)).
 

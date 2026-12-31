@@ -56,6 +56,21 @@ describe('house celebration', () => {
     },
   );
 
+  it('keeps "off" for a house that never chose, so its New Year countdown can be ended', async () => {
+    const { b, root, mode, read } = await setup();
+    const client = await connect<SpaceServerMsg>(`${root}/ws`, b.cookie);
+    expect((await client.next('welcome')).house.festival).toBeUndefined();
+    expect((await mode('off', b.cookie)).status).toBe(403);
+    expect(await json(mode('off'))).toEqual({ ok: true });
+    expect((await client.next('house')).house.festival).toEqual({ mode: 'off' });
+    expect(await read()).toEqual({ mode: 'off' });
+    // Switching it off again changes nothing, so the next message is the next real choice.
+    expect((await mode('off')).status).toBe(200);
+    expect((await mode('auto')).status).toBe(200);
+    expect((await client.next('house')).house.festival).toEqual({ mode: 'auto' });
+    client.ws.close();
+  });
+
   it('checks current ownership and membership in both the Worker and the object', async () => {
     const { a, b, house, stub, root, mode, key, add } = await setup();
     const outsider = await signup('ผู้มาเยือน');

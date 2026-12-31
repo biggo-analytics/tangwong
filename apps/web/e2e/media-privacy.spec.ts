@@ -75,13 +75,19 @@ test('one click releases every active device and the controls work again afterwa
   await dock.getByRole('button', { name: 'ไมค์', exact: true }).click();
   await expect.poll(() => live(a), { timeout: 25_000 }).toEqual(['audio']);
   // the mic chip only mutes, like the mic button, so turning it on again does not reopen the device
-  await bar.getByRole('button', { name: 'หยุดใช้ไมค์', exact: true }).click();
+  await bar.getByRole('button', { name: 'ปิดไมค์', exact: true }).click();
   await expect(controls[0]!).toHaveAttribute('aria-pressed', 'false');
   await expect.poll(() => live(a)).toEqual(['audio']);
   await controls[0]!.click();
   await expect(controls[0]!).toHaveAttribute('aria-pressed', 'true');
-  await bar.getByRole('button', { name: 'ปิดทั้งหมด', exact: true }).click();
+  // the bar goes away with the last open device, so a muted microphone is let go from the settings
+  await controls[0]!.click();
+  await expect(bar).toHaveCount(0);
+  const stop = (await settings(a)).getByRole('button', { name: 'ปิดทั้งหมด', exact: true });
+  await expect.poll(() => live(a)).toEqual(['audio']);
+  await stop.click();
   await expect.poll(() => live(a)).toEqual([]);
+  await expect(stop).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

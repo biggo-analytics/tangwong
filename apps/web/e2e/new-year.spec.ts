@@ -124,6 +124,18 @@ test('two people count down together, light fireworks for each other and see mid
   await expect(a.getByRole('region', { name: 'สวัสดีปีใหม่ 2570' })).toContainText('ขอให้ทุกคนในบ้านนี้มีแต่เรื่องดี ๆ');
   await setClock(a, Date.UTC(2027, 0, 2, 17, 1));
   await expect(a.locator('.ny-board, .ny-pill')).toHaveCount(0);
+
+  // the owner of a house that never chose a festival can end it for everybody at once
+  await Promise.all([a, b].map((page) => setClock(page, MIDNIGHT - 5 * HOUR)));
+  await expect(board(a)).toBeVisible();
+  await expect(b.locator('.ny-pill')).toBeVisible();
+  await a.getByRole('button', { name: 'อื่น ๆ', exact: true }).click();
+  await a.getByRole('button', { name: /^เพิ่มเติม/ }).click();
+  await a.getByRole('button', { name: /^เทศกาลของบ้าน/ }).click();
+  const panel = a.getByRole('dialog', { name: 'เทศกาลของบ้าน' });
+  await panel.getByRole('button', { name: 'ปิดเทศกาลทั้งบ้าน', exact: true }).click();
+  await expect(panel).toContainText('ปิดไว้ทั้งบ้าน');
+  await Promise.all([a, b].map((page) => expect(page.locator('.ny-board, .ny-pill')).toHaveCount(0)));
   expect(errors).toEqual([]);
 });
 

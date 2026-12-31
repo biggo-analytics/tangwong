@@ -20,13 +20,15 @@ const info = { id: 'a/b', name: 'บ้าน', owner: 'owner', created: Date.UT
 const state = signal<HouseInfo>(info);
 const status = signal('open');
 const appointed = signal(false);
+const DECEMBER = Date.UTC(2026, 11, 19);
+let today = DECEMBER;
 const house = {
   id: info.id,
   house: state,
   status,
   role: signal('member'),
   isCoOwner: () => appointed.value,
-  serverNow: () => Date.UTC(2026, 11, 19),
+  serverNow: () => today,
 };
 const close = vi.fn();
 
@@ -35,6 +37,7 @@ beforeEach(() => {
   status.value = 'open';
   house.role.value = 'member';
   appointed.value = false;
+  today = DECEMBER;
   vi.stubGlobal(
     'fetch',
     request.mockReset().mockImplementation(async () => Response.json({ ok: true })),
@@ -123,6 +126,31 @@ it('saves the owner’s selection only on an explicit house action and can resum
     await click('ปฏิทิน');
   }
   expect(request).toHaveBeenCalledTimes(3);
+});
+
+it('ends the New Year countdown for a house that never chose a festival', async () => {
+  today = Date.UTC(2026, 11, 31, 12);
+  house.role.value = 'owner';
+  mount();
+  const row = () => host.querySelector('.fp-row [aria-label="นับถอยหลังปีใหม่บนแผนที่"]');
+  expect(row()).toBeTruthy();
+  await click('ปฏิทิน');
+  expect(host.querySelector('.fp-owner')?.textContent).toContain('นับถอยหลังปีใหม่จะหายไปทั้งบ้านด้วย');
+  await click('ปิดเทศกาลทั้งบ้าน');
+  expect(request).toHaveBeenLastCalledWith(
+    '/api/houses/a%2Fb/festival',
+    expect.objectContaining({ method: 'PATCH', body: '{"mode":"off"}' }),
+  );
+  mount({ mode: 'off' });
+  await click('ปฏิทิน');
+  expect(button('ปิดเทศกาลทั้งบ้าน').disabled).toBe(true);
+  expect(row()).toBeNull();
+  expect(host.textContent).toContain('ปิดไว้ทั้งบ้าน');
+  // on any other day there is no countdown to speak of
+  today = DECEMBER;
+  mount({ mode: 'off' });
+  expect(host.textContent).not.toContain('ปิดไว้ทั้งบ้าน');
+  expect(host.textContent).not.toContain('นับถอยหลังปีใหม่');
 });
 
 it('submits one missing item and reveals the souvenir only from shared house progress', async () => {

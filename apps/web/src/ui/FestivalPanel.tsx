@@ -102,6 +102,8 @@ export function FestivalPanel({ house, close, quiet }: { house: HouseSession; cl
   const canManage = house.role.value === 'owner' || house.isCoOwner();
   const online = !!info && house.status.value === 'open';
   const mode = info?.festival?.mode ?? 'off';
+  // A house that never chose shows no scene but still counts down to New Year, so it can be switched off as well.
+  const ended = info?.festival?.mode === 'off';
   const progress = info?.festival?.progress ?? {};
   const active = info && activeFestival(mode, now, info.created);
   const scheduled = info && activeFestival('auto', now, info.created);
@@ -189,12 +191,16 @@ export function FestivalPanel({ house, close, quiet }: { house: HouseSession; cl
         {newYearNow(house.serverNow()) && (
           <div class="fp-row">
             <small>นับถอยหลังปีใหม่บนแผนที่</small>
-            <Choices
-              label="นับถอยหลังปีใหม่บนแผนที่"
-              options={{ open: 'กระดานใหญ่', small: 'ปุ่มเล็ก', off: 'ไม่แสดง' }}
-              value={newYearView.value}
-              select={setNewYearView}
-            />
+            {ended ? (
+              <small>ปิดไว้ทั้งบ้าน</small>
+            ) : (
+              <Choices
+                label="นับถอยหลังปีใหม่บนแผนที่"
+                options={{ open: 'กระดานใหญ่', small: 'ปุ่มเล็ก', off: 'ไม่แสดง' }}
+                value={newYearView.value}
+                select={setNewYearView}
+              />
+            )}
           </div>
         )}
         <div ref={top} tabIndex={-1} class="fp-content">
@@ -293,7 +299,10 @@ export function FestivalPanel({ house, close, quiet }: { house: HouseSession; cl
             <>
               {canManage && (
                 <section class="fp-owner" aria-label="ตั้งค่าสำหรับทั้งบ้าน">
-                  <small>เลือกธีมเองเพื่อใช้ทันทีจนกว่าจะเปลี่ยน หรือให้เปลี่ยนตามปฏิทินเวลาไทย</small>
+                  <small>
+                    เลือกธีมเองเพื่อใช้ทันทีจนกว่าจะเปลี่ยน หรือให้เปลี่ยนตามปฏิทินเวลาไทย
+                    {newYearNow(house.serverNow()) && ' ถ้าปิดเทศกาล นับถอยหลังปีใหม่จะหายไปทั้งบ้านด้วย'}
+                  </small>
                   <button
                     type="button"
                     class="btn primary"
@@ -313,7 +322,7 @@ export function FestivalPanel({ house, close, quiet }: { house: HouseSession; cl
                   <button
                     type="button"
                     class="btn"
-                    disabled={!online || busy.value || mode === 'off'}
+                    disabled={!online || busy.value || ended}
                     onClick={() => save('off')}
                   >
                     ปิดเทศกาลทั้งบ้าน
