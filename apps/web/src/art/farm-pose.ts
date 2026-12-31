@@ -8,11 +8,18 @@ import type { FarmTool } from './poses';
 
 /**
  * The hand-sized tools of the Modern Farm tool layer (tangwong-art tools/pack_held_tools.py): 48 x 48 frames, `per` frames for each of the
- * four directions in a row of pack/held-tools.png, drawn over the person's own cell (which sits at CELL_AT in the frame). Row 0 digs, 1 chops, 2 waters.
+ * four directions in a row of pack/held-tools.png (row 0 digs, 1 chops, 2 waters), drawn over the person's own cell, which sits one pixel lower
+ * in the person's canvas than in the layer's frame.
  */
-export const LAYER = { size: 48, cellX: 16, cellY: 7 } as const;
-/** How far down a tool frame is drawn: the layer was made for a shorter body than the Interiors sheet's, so the hands sit lower here. */
-export const LAYER_DROP = 4;
+/**
+ * Where a tool frame is drawn against the person's cell: down by 4 px, because the layer was made for a shorter body than the Interiors
+ * sheet's and the hands sit lower here. The watering can (row 2, 14 frames a direction: right, up, left, down) is held lower still: at the
+ * hip in side views (10 px), to the right of the body facing the camera (6 px over, 9 down) and behind the body, 14 down, facing away.
+ */
+export function layerPlace(row: number, idx: number): { dx: number; dy: number; behind: boolean } {
+  const dir = row === 2 ? Math.floor(idx / 14) : -1;
+  return { dx: dir === 3 ? 6 : 0, dy: dir < 0 ? 4 : dir === 1 ? 14 : dir === 3 ? 9 : 10, behind: dir === 1 };
+}
 
 /** The icons in the order of the cells of pack/tools.png (tangwong-art tools/pack_hands.py). */
 export const TOOLS: readonly FarmTool[] = ['axe', 'shovel', 'can', 'rod'];

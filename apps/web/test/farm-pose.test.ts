@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { facesLeft, handAt, LAYER, TOOLS } from '../src/art/farm-pose';
+import { facesLeft, handAt, layerPlace, TOOLS } from '../src/art/farm-pose';
 import hands from '../src/art/hand-points.json';
 import { POSE_DEFS, poseFrame } from '../src/art/poses';
 
@@ -44,8 +44,17 @@ describe('the hand a farm tool is drawn in', () => {
           expect(l).toBeDefined();
           expect(l!.row).toBeLessThan(3);
           expect(l!.idx).toBeLessThan(4 * d.layer!.per);
-          expect(l!.idx * LAYER.size).toBeLessThan(56 * LAYER.size);
         }
     }
+  });
+  it('holds the watering can low at the hip, to one side facing the camera and behind the body facing away', () => {
+    const dirs = [0, 14, 28, 42]; // the first frame of right, up, left, down
+    const [right, up, left, down] = dirs.map((idx) => layerPlace(2, idx));
+    expect(right!.dy).toBeGreaterThan(layerPlace(0, 0).dy);
+    expect(left!.dy).toBe(right!.dy);
+    expect(up!.behind).toBe(true);
+    expect(down!.dx).toBeGreaterThan(0);
+    expect(down!.behind).toBe(false);
+    expect(layerPlace(0, 0)).toEqual({ dx: 0, dy: 4, behind: false });
   });
 });
