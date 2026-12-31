@@ -241,6 +241,17 @@ export function lvMinutes(s: LvSpan, holidays?: ReadonlySet<string>, count: LvCo
   return Math.max(0, total);
 }
 
+/** The first day the house works after `date`, or undefined in a house that does not work within a year. */
+export function lvReturn(date: string, holidays?: ReadonlySet<string>, week = LV_WEEK): string | undefined {
+  const from = lvDayNumber(date);
+  if (from === undefined) return undefined;
+  for (let d = from + 1; d <= from + LV_RANGE_MAX_DAYS; d++) {
+    const day = new Date(d * 86_400_000).toISOString().slice(0, 10);
+    if (week.includes(weekday(d)) && !holidays?.has(day)) return day;
+  }
+  return undefined;
+}
+
 /** Whether two requests share any time. A morning ends at 12:00 and an afternoon begins at 13:00. */
 export function lvClash(a: LvSpan, b: LvSpan): boolean {
   const nr = (date: string) => lvDayNumber(date) ?? 0;
@@ -481,7 +492,7 @@ export interface LvReq {
   waits?: string[];
   /** What the last approver wrote with the approval. `note` is for a refusal only: older pages call it that. */
   said?: string;
-  /** Who looks after the work meanwhile, and who filed it when that was somebody else (names). */
+  /** Who looks after the work meanwhile (a member id), and who filed it when that was somebody else (a name). */
   cover?: string;
   filer?: string;
   /** How many documents it has (`full` view), and whether the type asks for one that is not there yet. */
@@ -613,7 +624,10 @@ export interface LvRoute {
 }
 export interface LvState {
   cfg: LvCfg;
-  /** Who a request from this person goes to, step by step (empty steps left out; the owner when none is left). */
+  /**
+   * Who a request from this person goes to, step by step (empty steps left out; the owner when none is left). Empty for
+   * an owner whom nobody approves.
+   */
   route?: LvRoute[];
   /** Who hears of leave that needs nobody's word, and may read it: the heads of the team, else the owner. */
   hears?: string[];

@@ -1,4 +1,13 @@
-import { LV_DAY_MINS, LV_PARTS, type LvSpan, lvClash, lvDayNumber, lvFiling, lvMinutes } from '@tangwong/protocol';
+import {
+  LV_DAY_MINS,
+  LV_PARTS,
+  type LvSpan,
+  lvClash,
+  lvDayNumber,
+  lvFiling,
+  lvMinutes,
+  lvReturn,
+} from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import {
   leaveBarrier,
@@ -116,6 +125,16 @@ it('reminds at nine on a working morning, and knows the first day back', () => {
   expect(leaveRemind(asked, 1, '2027-06-01', workDays([], []))).toBeNull();
   expect(leaveReturn('2027-01-08', days)).toBe('2027-01-12');
   expect(leaveReturn('2027-01-08', workDays([], []))).toBeNull();
+  // the form says the same day
+  const roll = dice(41);
+  for (let i = 0; i < 1000; i++) {
+    const week = [0, 1, 2, 3, 4, 5, 6].filter(() => roll(2) > 0);
+    const holidays = [...new Set(Array.from({ length: roll(20) }, () => date(START + roll(60))))].sort();
+    const last = date(START + roll(60));
+    expect(leaveReturn(last, workDays(week, holidays)), JSON.stringify({ last, week, holidays })).toBe(
+      lvReturn(last, new Set(holidays), week) ?? null,
+    );
+  }
 });
 
 it('goes only where a request can go', () => {

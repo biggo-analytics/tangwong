@@ -135,6 +135,8 @@ export function DatePick(props: {
   up?: boolean;
   /** The date may be left out: what the button says then, and the popover can clear it. */
   empty?: string;
+  /** Holidays by their day: marked in the grid, with their names. */
+  off?: ReadonlyMap<string, string>;
 }) {
   const [open, setOpen] = useState(false);
   const at = () => props.value || new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
@@ -195,13 +197,15 @@ export function DatePick(props: {
             {Array.from({ length: count }, (_, k) => {
               const iso = `${yr}-${pad(mo + 1)}-${pad(k + 1)}`;
               const wk = (lead + k) % 7 === 0 || (lead + k) % 7 === 6;
+              const off = props.off?.get(iso);
               return (
                 <button
                   type="button"
                   key={iso}
-                  class={`${iso === props.value ? 'on' : ''}${wk ? ' wk' : ''}`}
+                  class={`${iso === props.value ? 'on' : ''}${wk ? ' wk' : ''}${off ? ' hol' : ''}`}
+                  title={off}
                   aria-pressed={iso === props.value}
-                  aria-label={dayText(iso)}
+                  aria-label={off ? `${dayText(iso)} ${off}` : dayText(iso)}
                   onClick={() => {
                     props.onPick(iso);
                     setOpen(false);
@@ -212,6 +216,14 @@ export function DatePick(props: {
               );
             })}
           </div>
+          {props.off && (
+            <p class="lvfoot">
+              {[...props.off]
+                .filter(([d]) => d.startsWith(`${yr}-${pad(mo + 1)}`))
+                .map(([d, name]) => `${Number(d.slice(8))} ${name}`)
+                .join(' · ')}
+            </p>
+          )}
           {props.empty && props.value && (
             <button
               type="button"

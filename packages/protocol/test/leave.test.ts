@@ -14,6 +14,7 @@ import {
   lvParseHolidays,
   lvPeriod,
   lvPeriodRange,
+  lvReturn,
   PERMS,
   SpaceClientSchema,
 } from '../src';
@@ -215,6 +216,16 @@ describe('the rules of a house', () => {
     expect(lvMinutes(week, undefined, { week: [] })).toBe(0);
     // as the law counts maternity leave
     expect(lvMinutes(week, new Set(['2027-01-04']), { every: true })).toBe(7 * LV_DAY_MINS);
+  });
+  it('knows the first day back at work', () => {
+    expect(lvReturn('2027-01-06')).toBe('2027-01-07');
+    // over a weekend, and over a holiday on the Monday
+    expect(lvReturn('2027-01-08')).toBe('2027-01-11');
+    expect(lvReturn('2027-01-08', new Set(['2027-01-11']))).toBe('2027-01-12');
+    expect(lvReturn('2027-01-08', undefined, [6])).toBe('2027-01-09');
+    // a house that never works, and no date at all
+    expect(lvReturn('2027-01-08', undefined, [])).toBeUndefined();
+    expect(lvReturn('soon')).toBeUndefined();
   });
   it('sees two requests over the same hours', () => {
     const day = (from: string, to = from, part: 'full' | 'am' | 'pm' = 'full') => ({ from, to, part });

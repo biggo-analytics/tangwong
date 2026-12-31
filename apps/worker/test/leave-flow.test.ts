@@ -490,7 +490,7 @@ it('files for somebody else, shows who is left to ask, and holds to the rules of
   expect((await told(s.cm, 'auto', 'filed')).text).toContain('เจ้าของ ยื่น');
   await told(s.cb, 'wait');
   const mine = (await state(s.cm)).mine[0]!;
-  expect(mine).toMatchObject({ mine: true, filer: 'เจ้าของ', cover: 'ต้น', status: 'wait' });
+  expect(mine).toMatchObject({ mine: true, filer: 'เจ้าของ', cover: s.peer.uid, status: 'wait' });
   // the approver sees who else is away in those days, and not why
   await ask(s.cb, type(s, 'ลาป่วย').id, monday(), monday(), { reason: 'ปวดท้อง' });
   const { mates } = await detail(s.cb, mine.id);

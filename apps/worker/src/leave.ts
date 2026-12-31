@@ -568,7 +568,7 @@ export class LeaveForms {
       ...(r.undo ? { undo: ask(r.undo) } : {}),
       ...(waits ? { waits } : {}),
       ...(r.filer ? { filer: this.nameOf(r.filer) } : {}),
-      ...(full ? { ...(r.cover ? { cover: this.nameOf(r.cover) } : {}), ...this.papers(r) } : {}),
+      ...(full ? { ...(r.cover ? { cover: r.cover } : {}), ...this.papers(r) } : {}),
     };
   }
 
@@ -603,7 +603,7 @@ export class LeaveForms {
       at: r.at,
       mine: false,
       can: false,
-      cover: this.nameOf(uid),
+      cover: uid,
     };
   }
 
@@ -712,9 +712,9 @@ export class LeaveForms {
 
   /** Where a request from `uid` would go now. */
   private route(uid: string): LvRoute[] {
-    const { lists, kinds } = this.resolve(uid);
-    const out = lists.map((uids, i) => ({ kind: kinds[i] as LvStep['kind'], uids }));
-    return out.length ? out : [{ kind: 'owner', uids: [this.h.ownerUid()] }];
+    const steps = this.resolve(uid);
+    const { lists, kinds } = steps.lists.length ? steps : this.owners(uid);
+    return lists.map((uids, i) => ({ kind: kinds[i] as LvStep['kind'], uids }));
   }
   /** Who hears of leave that nobody had to approve. A request from before they were kept with it asks again. */
   private heard(r: ReqRow): string[] {

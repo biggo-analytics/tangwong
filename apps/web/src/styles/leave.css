@@ -254,6 +254,10 @@
 .lvgridc button.wk {
   color: var(--ink-3);
 }
+.lvgridc button.hol {
+  color: var(--chili);
+  font-weight: 700;
+}
 .lvgridc button:hover {
   background: var(--card-2);
 }
@@ -548,6 +552,9 @@ li.lvroomcard.wait {
 .lvsend:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+.lvfoot:empty {
+  display: none;
 }
 .lvfoot {
   margin: 4px 0 2px;

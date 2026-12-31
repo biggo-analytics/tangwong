@@ -85,6 +85,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   const taskBoards = { Boards: 0, Card: 0, Views: 0, Tools: 0, view: 0 };
   let androidPush = 0;
   let leaveForms = 0;
+  let uploads = 0;
   // the lists of the pack pieces are src/art/pack/<group>.json, so their chunks are named after the groups
   const packListName = new RegExp(
     `^(?:${fs
@@ -212,6 +213,13 @@ test('the first page, player client, owner tools, house festivals, optional team
       leaveForms += bytes;
       continue;
     }
+    // What a card on a board and a leave request (ADR 0056) share: making a photo smaller before it goes up. It comes with
+    // one of the two, never in the shell.
+    if (/^task-files-[\w-]+\.js$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      uploads += bytes;
+      continue;
+    }
     // The "My account" window opens from the name on the home page as a lazy chunk, never in the shell or precached.
     if (/^AccountPanel-[\w-]+\.(?:js|css)$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
@@ -272,7 +280,9 @@ test('the first page, player client, owner tools, house festivals, optional team
     `transcript export JS + CSS gzip: ${transcriptDownload} bytes`,
   );
   assert.ok(usable > 0 && usable <= 4 * 1024, `usable things JS gzip: ${usable} bytes`);
-  assert.ok(leaveForms <= 24 * 1024, `leave forms JS + CSS gzip: ${leaveForms} bytes`);
+  // the whole way of a request, its documents, stand-ins and the house's rules (ADR 0056): 23 kB at the time of writing
+  assert.ok(leaveForms > 0 && leaveForms <= 24 * 1024, `leave forms JS + CSS gzip: ${leaveForms} bytes`);
+  assert.ok(uploads <= 1024, `files for a card or a leave request, JS gzip: ${uploads} bytes`);
   assert.ok(accountPanel > 0 && accountPanel <= 4 * 1024, `account window JS + CSS gzip: ${accountPanel} bytes`);
   assert.ok(mailSettings > 0 && mailSettings <= 4 * 1024, `e-mail settings JS + CSS gzip: ${mailSettings} bytes`);
   assert.ok(plansToMeet > 0 && plansToMeet <= 4 * 1024, `plans to meet JS + CSS gzip: ${plansToMeet} bytes`);

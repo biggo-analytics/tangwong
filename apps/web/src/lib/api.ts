@@ -149,7 +149,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 /** Keep one deadline through the response body. Never replay a write whose result is unknown. */
-async function request<T>(path: string, init: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS) {
+export async function request<T>(path: string, init: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS) {
   if (init.signal?.aborted) throw new ApiError(0, 'cancelled');
   const controller = new AbortController();
   const abort = () => controller.abort();
