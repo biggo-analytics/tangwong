@@ -40,11 +40,30 @@ describe('pose frames', () => {
       for (const i of d.outro) expect(i).toBeLessThan(d.farm?.outro?.per ?? d.per);
     }
   });
-  it("the farming poses play rows of the person's own sheet (pick up 9, hit 13, idle 1) with a tool in the hand", () => {
-    expect(poseFrame('chop', 'up', 0)).toEqual({ row: 13, col: 6, farm: { tool: 'axe', rot: -5 } });
+  it("the farming poses play rows of the person's own sheet (pick up 9, idle 1) with a tool in the hand", () => {
     expect(poseFrame('harvest', 'down', 0)).toEqual({ row: 9, col: 36, farm: {} });
-    expect(poseFrame('water', 'left', 0)).toEqual({ row: 9, col: 24, farm: { tool: 'can', rot: -10 } });
     expect(poseFrame('dig', 'right', 0).farm?.tool).toBe('shovel');
+  });
+  it('watering, digging and chopping play the hand-sized tool layer over the idle frames of the way the person faces', () => {
+    // the idle row has six frames a direction (right, up, left, down); the layer has 14, 9 and 10, so the idle frames repeat
+    expect(poseFrame('water', 'left', 0)).toEqual({
+      row: 1,
+      col: 12,
+      farm: { tool: 'can', layer: { row: 2, idx: 28 } },
+    });
+    expect(poseFrame('dig', 'down', 7 * 150)).toEqual({
+      row: 1,
+      col: 18 + 1,
+      farm: { tool: 'shovel', layer: { row: 0, idx: 27 + 7 } },
+    });
+    expect(poseFrame('chop', 'up', 0)).toEqual({ row: 1, col: 6, farm: { tool: 'axe', layer: { row: 1, idx: 10 } } });
+    for (const k of ['water', 'dig', 'chop'] as const) {
+      const d = POSE_DEFS[k];
+      expect(d.row).toBe(1);
+      expect(d.layer!.per).toBe(d.per);
+      expect(d.loop).toHaveLength(d.per); // every frame of the layer is played
+      expect(d.swing).toBeUndefined(); // the tool is drawn in the pack's own frames, never turned about the hand
+    }
   });
   it('fishing swings the rod out (hit row), then waits with it in the hand (idle row)', () => {
     const d = POSE_DEFS.fish;
@@ -52,14 +71,6 @@ describe('pose frames', () => {
     expect(poseFrame('fish', 'down', 0).col).toBe(18);
     const after = poseFrame('fish', 'down', d.intro.length * d.ms);
     expect(after).toEqual({ row: 1, col: 18, farm: { tool: 'rod' } });
-  });
-  it('the axe is raised for two frames, comes down in one and rests at the end of the swing', () => {
-    const swing = POSE_DEFS.chop.swing!;
-    expect(swing).toHaveLength(POSE_DEFS.chop.per);
-    expect(swing[0]).toBeLessThan(0);
-    expect(swing[1]).toBeLessThan(0);
-    expect(swing[2]).toBeGreaterThan(60);
-    expect(swing[3]).toBeGreaterThanOrEqual(swing[2]!);
   });
   it('sip plays the phone frames with no phone, for the food or drink held at the mouth', () => {
     expect(poseFrame('sip', 'down', 0)).toEqual({ row: 6, col: 0 });

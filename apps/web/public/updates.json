@@ -10,6 +10,18 @@
     "en": [
       "Land: drag a whole box at once",
       "The land tool has three modes, chosen with icon buttons: brush, box and eraser. In box mode you drag a rectangle, see its outline while dragging, and on release every free tile in it is painted. The same limits as the brush apply."
+    ]  },
+  {
+    "id": "held-tools-hand-sized",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เครื่องมือทำสวนถือในมือพอดีตัว",
+      "บัวรดน้ำ จอบ และขวานเล็กลงให้พอดีมือ ถืออยู่ในมือทุกเฟรม ไม่จมใต้พื้นอีกแล้ว ท่าขุดดินเป็นการกดจอบลงดินและงัดขึ้นพร้อมดินกระเด็น ไม่ใช่การเหวี่ยงเหมือนไม้แบด"
+    ],
+    "en": [
+      "Garden tools fit in the hand",
+      "The watering can, shovel and axe are smaller and held in the hand in every frame, and nothing sinks below the ground any more. Digging now pushes the shovel into the soil and levers it up with flying dirt, instead of swinging it like a badminton racket."
     ]
   },
   {

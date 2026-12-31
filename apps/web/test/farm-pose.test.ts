@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { facesLeft, handAt, TOOLS } from '../src/art/farm-pose';
+import { facesLeft, handAt, LAYER, TOOLS } from '../src/art/farm-pose';
 import hands from '../src/art/hand-points.json';
-import { POSE_DEFS } from '../src/art/poses';
+import { POSE_DEFS, poseFrame } from '../src/art/poses';
 
 describe('the hand a farm tool is drawn in', () => {
   it('has an icon for every tool a pose uses', () => {
@@ -34,5 +34,18 @@ describe('the hand a farm tool is drawn in', () => {
     expect(facesLeft(13, 12)).toBe(true);
     expect(facesLeft(13, 0)).toBe(false);
     expect(facesLeft(13, 18)).toBe(false);
+  });
+  it('plays a frame of the tool layer sheet (3 rows of 48 px, up to 56 frames wide) for every frame of the poses that use it', () => {
+    for (const k of ['water', 'dig', 'chop'] as const) {
+      const d = POSE_DEFS[k];
+      for (const dir of ['right', 'up', 'left', 'down'] as const)
+        for (const i of d.loop) {
+          const l = poseFrame(k, dir, i * d.ms).farm?.layer;
+          expect(l).toBeDefined();
+          expect(l!.row).toBeLessThan(3);
+          expect(l!.idx).toBeLessThan(4 * d.layer!.per);
+          expect(l!.idx * LAYER.size).toBeLessThan(56 * LAYER.size);
+        }
+    }
   });
 });
