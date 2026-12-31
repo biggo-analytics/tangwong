@@ -94,7 +94,9 @@ export const touches = (e: CalEntry, day: string): boolean => e.day <= day && en
 export const isDue = (e: Pick<CalEntry, 'k'>): boolean => e.k === 'card' || e.k === 'check';
 /** When it is, in full; for a task, until when. */
 export const whenOf = (e: CalEntry): string =>
-  isDue(e) ? `ครบกำหนด${calWhen({ day: e.day })}${e.t1 === undefined ? '' : ` ก่อน ${calClock(e.t1)} น.`}` : calWhen(e);
+  isDue(e)
+    ? `ครบกำหนดวัน${calWhen({ day: e.day })}${e.t1 === undefined ? '' : ` ก่อน ${calClock(e.t1)} น.`}`
+    : calWhen(e);
 export const keyOf = (e: CalEntry): string => `${e.k} ${e.id} ${e.own ?? e.day}`;
 
 const ANSWER = { ask: 'ยังไม่ได้ตอบ', yes: 'คุณจะมา', maybe: 'คุณอาจจะมา', no: 'คุณไม่มา' };

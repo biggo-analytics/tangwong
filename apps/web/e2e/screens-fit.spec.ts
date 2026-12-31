@@ -52,7 +52,7 @@ test('every section keeps its × in the corner and its tabs whole, on a phone an
     for (const [name, sections] of [
       ['งาน', ['งาน', 'บอร์ด']],
       ['เล่น', ['วงเกม', 'ลีก', 'กิจกรรม']],
-      ['นัด', ['ประชุม', 'นัดวง']],
+      ['นัด', ['ปฏิทิน', 'ประชุม', 'นัดวง']],
       ['สมาชิก', []],
     ] as const) {
       await group(a, name);

@@ -1223,7 +1223,8 @@ export class HouseCalendar {
     }
     const wide = a.op === 'view' || a.op === 'free';
     if (wide && !this.h.mayLook(uid)) return this.h.send(ws, { v: 1, t: 'cal', req: m.req, ...no('busy') });
-    if (a.op === 'view') this.h.subscribe(ws);
+    // an open item too: it is asked for before the days are, and a change between the two must not be missed
+    if (a.op === 'view' || a.op === 'open') this.h.subscribe(ws);
     this.h.send(ws, { v: 1, t: 'cal', req: m.req, ...this.run(uid, a) });
   }
 

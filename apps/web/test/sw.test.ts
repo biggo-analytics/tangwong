@@ -345,6 +345,25 @@ describe('service worker: Web Push', () => {
     expect(standalone.posted).toEqual([]);
   });
 
+  it('brings a reminder of the calendar to the open tab, at the appointment or at today', async () => {
+    const house = '/h/abcdefghij';
+    const w = worker([ORIGIN + house]);
+    await w.click(`${house}?cal=12`);
+    // the list of the morning is about no single one
+    await w.click(`${house}?cal=today`);
+    expect(w.posted).toEqual([
+      { type: 'tw:cal', house: 'abcdefghij', id: 12 },
+      { type: 'tw:cal', house: 'abcdefghij', id: 0 },
+    ]);
+    for (const query of ['', '?cal=', '?cal=0', '?cal=x', '?cal=-1', '?cal=1.5', '?event=today'])
+      await w.click(house + query);
+    expect(w.posted).toHaveLength(2);
+    expect(w.focused).toHaveLength(9);
+    const closed = worker();
+    await closed.click(`${house}?cal=today`);
+    expect(closed.opened).toEqual([`${ORIGIN}${house}?cal=today`]);
+  });
+
   it('a tap brings forward the tab that has the house open, or opens it', async () => {
     const w = worker([`${ORIGIN}/`, `${ORIGIN}/h/abcdefghij?m=x`]);
     expect(await w.click('/h/abcdefghij')).toBe(true);

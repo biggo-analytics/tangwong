@@ -251,6 +251,41 @@ describe('HouseSession', () => {
     h.close();
   });
 
+  it('keeps what the calendar says and gives each answer to the one who asked', async () => {
+    const h = new HouseSession('abcdefghij', 'me');
+    h.connect();
+    const ws = FakeWebSocket.instances[0]!;
+    ws.open();
+    ws.receive(welcome);
+    const asks = () =>
+      ws.sent.flatMap((m) => {
+        const msg = typeof m === 'string' ? JSON.parse(m) : {};
+        return msg.t === 'cal' ? [msg] : [];
+      });
+    // what the bell has to say is asked for when the house opens
+    expect(asks()).toEqual([{ v: 1, t: 'cal', req: 0, action: { op: 'notices' } }]);
+    const item = { id: 1, kind: 'new', item: 7, text: 'มด ชวนคุณ ประชุมทีม', at: 1, read: false };
+    const before = h.unseen.value;
+    ws.receive({ v: 1, t: 'cal.notices', items: [item], unread: 1 });
+    expect(h.calNotices.value.items).toEqual([item]);
+    expect(h.unseen.value).toBe(before + 1);
+    ws.receive({ v: 1, t: 'cal.moved' });
+    expect(h.calMoved.value).toBe(1);
+    // the answers may come in another order than the questions
+    const first = h.ask<'cal'>({ t: 'cal', action: { op: 'open', id: 7 } });
+    const second = h.ask<'cal'>({ t: 'cal', action: { op: 'open', id: 8 } });
+    const [a, b] = asks()
+      .slice(1)
+      .map((m) => m.req);
+    ws.receive({ v: 1, t: 'cal', req: b, is: 'no', no: 'gone' });
+    ws.receive({ v: 1, t: 'cal', req: a, is: 'done', id: 7 });
+    expect(await first).toMatchObject({ is: 'done', id: 7 });
+    expect(await second).toMatchObject({ is: 'no', no: 'gone' });
+    h.close();
+    // without a line there is nothing to wait for
+    expect(await h.ask<'cal'>({ t: 'cal', action: { op: 'notices' } })).toBeNull();
+  });
+
   it('tells the map of every message the house sends (its idle frame loop looks at once), but not of a pong', () => {
     const h = new HouseSession('abcdefghij', 'me');
     let told = 0;

@@ -253,6 +253,11 @@ it('has settings of the house and of each person', async () => {
   expect(view.cut).toBeUndefined();
   await want(s.cm, 'me', cfg);
   await s.ct.next('cal.moved');
+  // one open appointment is enough to hear of the next change, before the days are asked for again
+  const id = await make(s.cm, { kind: 'meet', title: 'นัด', day: later(today(), 3), t1: 600 });
+  await open(s.ct, id);
+  await want(s.cm, 'me', cfg);
+  await s.ct.next('cal.moved');
   // the holidays of the coming year are there for the form
   lv(s.co, { op: 'hol', days: [{ day: later(today(), 30), name: 'วันหยุดของบ้าน' }], mode: 'skip' });
   await cal(s.co, { op: 'me' });

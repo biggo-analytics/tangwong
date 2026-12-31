@@ -573,7 +573,7 @@ function HouseShell({ view }: { view: HouseView }) {
         !(cal || data?.type === 'tw:event') ||
         data.house !== view.id ||
         !Number.isSafeInteger(data.id) ||
-        data.id < 1
+        data.id < (cal ? 0 : 1)
       )
         return;
       if (cal) {

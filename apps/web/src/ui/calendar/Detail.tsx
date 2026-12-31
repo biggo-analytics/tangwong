@@ -1,7 +1,7 @@
 import type { CalEntry, CalItem, CalReply, CalScope, Member } from '@tangwong/protocol';
 import { calRemindText, calRuleText, calWhen } from '@tangwong/protocol/calendar-words';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { linkify } from '../../lib/chat-links';
 import type { HouseSession } from '../../lib/house';
 import type { NoticeTarget } from '../../lib/notices';
@@ -26,6 +26,8 @@ const ANSWERS: [CalReply, string, string][] = [
 const SAID: Record<CalReply, string> = { yes: 'จะมา', maybe: 'อาจจะมา', no: 'ไม่มา' };
 /** Names that stand there before the rest folds away. */
 const NAMES = 6;
+/** Several changes in a row are one question here too, but a shorter pause: my own answer shows after it. */
+const AFTER_CHANGE = 80;
 
 const Line = (p: { icon: string; label: string; children: ComponentChildren }) => (
   <div class="cal-line">
@@ -177,18 +179,24 @@ export function Detail(
   const mineToKeep = e.k === 'meet' || e.k === 'day';
   const [item, setItem] = useState<CalItem | null>(null);
   const moved = house.calMoved.value;
+  const seen = useRef(moved);
+  const online = house.status.value === 'open';
   useEffect(() => {
-    if (!mineToKeep) return;
+    if (!mineToKeep || !online) return;
     let live = true;
-    void openItem(house, Number(e.id), e.own).then((got) => {
+    const load = async () => {
+      const got = await openItem(house, Number(e.id), e.own);
       if (!live) return;
       if (got) setItem(got);
       else p.onClose();
-    });
+    };
+    const timer = setTimeout(load, seen.current === moved ? 0 : AFTER_CHANGE);
+    seen.current = moved;
     return () => {
       live = false;
+      clearTimeout(timer);
     };
-  }, [moved]);
+  }, [moved, online]);
 
   const time = item?.one ?? item ?? e;
   const zone = time.zone;

@@ -208,3 +208,22 @@ it('opens the request a leave notice is about', () => {
   expect(onLeave).toHaveBeenCalledWith(7);
   expect(onClose).toHaveBeenCalled();
 });
+
+it('opens the appointment a notice of the calendar is about, at the time it names', () => {
+  const send = vi.spyOn(house, 'send').mockImplementation(() => undefined);
+  house.calNotices.value = {
+    items: [
+      { id: 3, kind: 'edit', item: 12, own: '2027-01-11', text: 'มด เลื่อนประชุมทีม', at: Date.now(), read: false },
+      { id: 2, kind: 'yes', item: 9, text: 'ต้น จะมา ทานข้าว', at: Date.now() - 1000, read: true },
+    ],
+    unread: 1,
+  };
+  expect(house.unseen.value).toBe(1);
+  show();
+  // shown is read, and the dot stays until the bell is closed
+  expect(send).toHaveBeenCalledWith({ t: 'cal', req: 0, action: { op: 'read' } });
+  expect(items().map((i) => !!i.querySelector('.bp-dot'))).toEqual([true, false]);
+  act(() => (items()[0] as HTMLElement).click());
+  expect(onGo).toHaveBeenCalledWith({ k: 'cal', id: 12, own: '2027-01-11' });
+  expect(onClose).toHaveBeenCalled();
+});
