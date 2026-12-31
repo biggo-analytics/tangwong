@@ -121,9 +121,9 @@ describe('the list', () => {
     ]);
     const text = [...root.querySelectorAll('li > span')].map((e) => e.textContent);
     expect(text).toEqual([
-      'ห้องของแพรวของข้างใน 12 ชิ้น · กู้คืนได้อีก 24 ชม.',
-      'ห้องที่ 2กู้คืนได้อีก 24 ชม.',
-      'ห้อง 3กู้คืนได้อีก 24 ชม.ตอนนี้ยังไม่ได้ ที่เดิมมีห้องอื่นแล้ว',
+      'ห้องของแพรวของข้างใน 12 ชิ้น · เหลือ 24 ชม.',
+      'ห้องที่ 2เหลือ 24 ชม.',
+      'ห้อง 3เหลือ 24 ชม.ตอนนี้ยังไม่ได้ ที่เดิมมีห้องอื่นแล้ว',
     ]);
     expect(button('กู้คืน ห้อง 3')!.disabled).toBe(true);
     act(() => button('กู้คืน ห้องที่ 2')!.click());
@@ -154,12 +154,12 @@ describe('the list', () => {
 
   it('counts down while it stays open, and lets a room go when its day is over', () => {
     show([room(1, 60, { until: NOW + 61 * 60_000 }), room(2, 70, { until: NOW + 60_000 })]);
-    expect(root.textContent).toContain('กู้คืนได้อีก 61 นาที');
+    expect(root.textContent).toContain('เหลือ 61 นาที');
     expect(root.querySelectorAll('li')).toHaveLength(2);
     act(() => {
       vi.advanceTimersByTime(60_000);
     });
-    expect(root.textContent).toContain('กู้คืนได้อีก 60 นาที');
+    expect(root.textContent).toContain('เหลือ 60 นาที');
     expect(root.querySelectorAll('li')).toHaveLength(1);
   });
 });

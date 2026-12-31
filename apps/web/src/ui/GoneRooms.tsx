@@ -7,7 +7,7 @@ import {
   plateText,
   type TileRect,
 } from '@tangwong/protocol';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { builderRules } from '../world/builder-rules';
 import '../styles/gone-rooms.css';
@@ -74,10 +74,13 @@ export function GoneRooms({ house, onBack }: { house: HouseSession; onBack: (id:
     const t = window.setInterval(() => tick((n) => n + 1), 60_000);
     return () => clearInterval(t);
   }, []);
+  // ลบ is the last card of the panel: opened with this list, it would stay below what can be seen
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => box.current?.closest('.build-row')?.scrollIntoView?.({ block: 'nearest' }), []);
   const rows = goneRows(house);
   if (!rows.length) return null;
   return (
-    <section class="build-gone" aria-label="ห้องที่ลบไปแล้ว">
+    <section ref={box} class="build-gone" aria-label="ห้องที่ลบไปแล้ว">
       <h3>ห้องที่ลบไปแล้ว</h3>
       <ul>
         {(all ? rows : rows.slice(0, SHORT)).map((r) => {
@@ -87,7 +90,12 @@ export function GoneRooms({ house, onBack }: { house: HouseSession; onBack: (id:
               <span>
                 <b>{name}</b>
                 <small>
-                  {r.pieces > 0 && `ของข้างใน ${r.pieces} ชิ้น · `}กู้คืนได้อีก {timeLeft(r.until - house.serverNow())}
+                  {r.pieces > 0 && (
+                    <>
+                      <span>ของข้างใน {r.pieces} ชิ้น</span> ·{' '}
+                    </>
+                  )}
+                  <span>เหลือ {timeLeft(r.until - house.serverNow())}</span>
                 </small>
                 {r.why && <small class="no">ตอนนี้ยังไม่ได้ {r.why}</small>}
               </span>

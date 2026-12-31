@@ -39,6 +39,9 @@
 .build-gone small {
   color: var(--ink-2);
 }
+.build-gone small span {
+  white-space: nowrap;
+}
 .build-gone small.no {
   color: var(--danger-ink);
 }

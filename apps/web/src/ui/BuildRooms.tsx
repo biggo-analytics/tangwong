@@ -349,6 +349,10 @@ export function BuildPanel({
   const editChanged =
     !!pickedRoom && (eName.trim() !== pickedRoom.name || eFloor !== pickedRoom.floor || eWall !== pickedRoom.wall);
   useEffect(() => setSure(false), [pick?.id, pick?.kind]);
+  // a phone shows a few lines of the panel: what the ลบ card says or asks comes into sight by itself
+  useEffect(() => {
+    document.querySelector('.build-status')?.scrollIntoView({ block: 'nearest' });
+  }, [pick, sure]);
   // changing the style of the room being drawn only matters at confirm time; changing the land size moves the ghost
   const choose = (t: BuildTool) => world.setBuildTool(t);
   const [shut, setShut] = useState<ReadonlySet<BuildTool>>(
