@@ -240,7 +240,7 @@ test('only a confirmed release with faulty content produces actionable web evide
   assert.throws(() => verifyEvidence({ ...evidence, first: mixed, second: mixed }), /Ambiguous/);
 });
 
-test('a file not served yet is asked again, and a bot challenge on the public address still counts as reachable', async (t) => {
+test('what is not ready yet is asked again, and a bot challenge on the public address still counts as reachable', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'tangwong-smoke-'));
   const report = join(dir, 'report.json');
   const smoke = fileURLToPath(new URL('./smoke.mjs', import.meta.url));
@@ -250,6 +250,8 @@ test('a file not served yet is asked again, and a bot challenge on the public ad
   writeFileSync(join(dir, 'assets/lazy.js'), 'ok');
   // The new lazy chunk answers with the SPA fallback until `fallbacks` requests have gone by.
   let fallbacks = 0;
+  // A Durable Object restarts with the new build, and fails `restarts` requests while it does.
+  let restarts = 0;
   const worker = createServer((req, res) => {
     res.setHeader('Content-Security-Policy', "script-src 'self'; frame-ancestors 'none'");
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -261,6 +263,7 @@ test('a file not served yet is asked again, and a bot challenge on the public ad
       return res.writeHead(200, { 'Content-Type': 'text/html' }).end(html);
     if (req.url === '/sw.js' || req.url.startsWith('/assets/'))
       return res.writeHead(200, { 'Content-Type': 'application/javascript' }).end('ok');
+    if (req.url === '/api/health/files' && restarts-- > 0) return res.writeHead(500).end('{}');
     res.end(
       JSON.stringify({ ok: true, version: { id, tag: sha }, me: null, name: 'TangWong', app: 'TangWong', level: 0 }),
     );
@@ -287,13 +290,17 @@ test('a file not served yet is asked again, and a bot challenge on the public ad
   };
 
   fallbacks = 1;
+  restarts = 1;
   const settled = await run(10, 0);
   assert.equal(settled.failed, 0);
-  assert.match(settled.stdout, /1 file\(s\) not served yet, asking again/);
+  assert.equal(settled.stdout.match(/1 address\(es\) not ready yet, asking again/g)?.length, 2);
   assert.match(settled.stdout, /✓ public address \(127\.0\.0\.1:\d+, behind a Cloudflare bot challenge\)/);
 
   // With --wait 0 the file is asked once: a lazy chunk is not an entry asset, so this is no evidence for a rollback.
   fallbacks = 1;
+  assert.deepEqual(await run(0, 1), { version: { id, tag: sha }, failed: 1, defects: [], stdout: '' });
+
+  restarts = 1;
   assert.deepEqual(await run(0, 1), { version: { id, tag: sha }, failed: 1, defects: [], stdout: '' });
 
   // A public address that fails for real is reported, but it is not a web defect either.
