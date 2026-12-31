@@ -325,6 +325,15 @@ export function BuildPanel({
   useEffect(() => setSure(false), [pick?.id, pick?.kind]);
   // changing the style of the room being drawn only matters at confirm time; changing the land size moves the ghost
   const choose = (t: BuildTool) => world.setBuildTool(t);
+  const [shut, setShut] = useState<ReadonlySet<BuildTool>>(
+    () => new Set(TOOLS.filter((t) => remembered(shutKey(t.id))).map((t) => t.id)),
+  );
+  const fold = (t: BuildTool) => {
+    const next = new Set(shut);
+    if (!next.delete(t)) next.add(t);
+    setShut(next);
+    remember(shutKey(t), next.has(t));
+  };
 
   const layout = house.layout.value;
   const area = layout.land.reduce((n, p) => n + p.w * p.h, 0);
@@ -438,8 +447,8 @@ export function BuildPanel({
       case 'room':
         return (
           <>
-            <Swatches label="พื้น" kind="floor" value={floor} onPick={setFloor} />
-            <Swatches label="ผนัง" kind="wall" value={wall} onPick={setWall} />
+            <Swatches key="room-floor" section="room-floor" label="พื้น" kind="floor" value={floor} onPick={setFloor} />
+            <Swatches key="room-wall" section="room-wall" label="ผนัง" kind="wall" value={wall} onPick={setWall} />
             <RoomPreview floor={floor} wall={wall} />
             <label class="build-name">
               ชื่อห้อง
@@ -470,7 +479,7 @@ export function BuildPanel({
       case 'corridor':
         return (
           <>
-            <Swatches label="พื้น" kind="floor" value={floor} onPick={setFloor} />
+            <Swatches key="path-floor" section="path-floor" label="พื้น" kind="floor" value={floor} onPick={setFloor} />
             {status}
             <small>
               {layout.corridors.length} / {MAX_CORRIDORS} ทางเดิน
@@ -513,8 +522,8 @@ export function BuildPanel({
                 onInput={(e) => setEName((e.target as HTMLInputElement).value)}
               />
             </label>
-            <Swatches label="พื้น" kind="floor" value={eFloor} onPick={setEFloor} />
-            <Swatches label="ผนัง" kind="wall" value={eWall} onPick={setEWall} />
+            <Swatches key="edit-floor" section="edit-floor" label="พื้น" kind="floor" value={eFloor} onPick={setEFloor} />
+            <Swatches key="edit-wall" section="edit-wall" label="ผนัง" kind="wall" value={eWall} onPick={setEWall} />
             <RoomPreview floor={eFloor} wall={eWall} />
             {status}
             <small>
@@ -565,22 +574,38 @@ export function BuildPanel({
         <div class="build-list">
           {TOOLS.map((t) => {
             const on = tool === t.id;
+            // the chosen tool's card folds to its header; it is remembered tool by tool
+            const body = on ? options(t.id) : null;
+            const open = !!body && !shut.has(t.id);
             return (
               <section class="build-row" key={t.id} data-on={on ? '1' : '0'}>
-                <button
-                  type="button"
-                  class="build-tool"
-                  aria-label={t.label}
-                  aria-pressed={on}
-                  onClick={() => choose(t.id)}
-                >
-                  <ToolIcon tool={t.id} />
-                  <span>
-                    <b>{t.label}</b>
-                    <small>{on ? meta(t) : t.sub}</small>
-                  </span>
-                </button>
-                {on && options(t.id) && <div class="build-body">{options(t.id)}</div>}
+                <div class="build-head">
+                  <button
+                    type="button"
+                    class="build-tool"
+                    aria-label={t.label}
+                    aria-pressed={on}
+                    onClick={() => (body ? fold(t.id) : choose(t.id))}
+                  >
+                    <ToolIcon tool={t.id} />
+                    <span>
+                      <b>{t.label}</b>
+                      <small>{on && (open || !body) ? meta(t) : t.sub}</small>
+                    </span>
+                  </button>
+                  {body && (
+                    <button
+                      type="button"
+                      class="build-fold"
+                      aria-label={`${open ? 'พับ' : 'กาง'}ตัวเลือก ${t.label}`}
+                      aria-expanded={open}
+                      onClick={() => fold(t.id)}
+                    >
+                      <Icon name="chev" />
+                    </button>
+                  )}
+                </div>
+                {open && <div class="build-body">{body}</div>}
               </section>
             );
           })}
@@ -882,37 +907,75 @@ const previewStyle = (kind: 'floor' | 'wall', i: number) => {
   };
 };
 
+/** A collapsed grid shows its first two rows of the narrow panel; a grid not much longer than that is left whole. */
+const SWATCHES_SHORT = 6;
+const SWATCHES_FOLD_OVER = 9;
+const openKey = (section: string) => `tw-build-open-${section}`;
+/** A tool card that was folded down to its header. */
+const shutKey = (tool: BuildTool) => `tw-build-shut-${tool}`;
+function remembered(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+function remember(key: string, on: boolean) {
+  try {
+    localStorage.setItem(key, on ? '1' : '0');
+  } catch {
+    // no storage: it stays as chosen until the panel closes
+  }
+}
+
 /** A row of tile previews for picking a floor or wall style: the real texture, crisp, with its Thai name. */
 export function Swatches({
   label,
   kind,
   value,
   onPick,
+  section,
 }: {
   label: string;
   kind: 'floor' | 'wall';
   value: number;
   onPick: (i: number) => void;
+  /** Where this grid is: a long one then folds, and this browser remembers whether it was left open. */
+  section?: string;
 }) {
   const items = kind === 'floor' ? ROOMS_CATALOG.floors : ROOMS_CATALOG.walls;
+  const folds = !!section && items.length > SWATCHES_FOLD_OVER;
+  const [open, setOpen] = useState(() => !!section && remembered(openKey(section)));
+  const toggle = () => {
+    setOpen(!open);
+    remember(openKey(section!), !open);
+  };
   return (
     <div class="build-sw">
       <span>{label}</span>
       <div class="build-sw-list">
-        {items.map((it, i) => (
-          <button
-            type="button"
-            key={it.id}
-            title={it.name}
-            aria-label={`${label} ${it.name}`}
-            aria-pressed={value === i}
-            onClick={() => onPick(i)}
-          >
-            <i class={`build-tile ${kind}`} style={previewStyle(kind, i)} />
-            <small>{it.name}</small>
-          </button>
-        ))}
+        {items.map((it, i) =>
+          folds && !open && i >= SWATCHES_SHORT && i !== value ? null : (
+            <button
+              type="button"
+              key={it.id}
+              title={it.name}
+              aria-label={`${label} ${it.name}`}
+              aria-pressed={value === i}
+              onClick={() => onPick(i)}
+            >
+              <i class={`build-tile ${kind}`} style={previewStyle(kind, i)} />
+              <small>{it.name}</small>
+            </button>
+          ),
+        )}
       </div>
+      {folds && (
+        <button type="button" class="build-sw-more" aria-expanded={open} onClick={toggle}>
+          {open ? 'ย่อ' : `ดูทั้งหมด (${items.length})`}
+          <Icon name="chev" />
+        </button>
+      )}
     </div>
   );
 }

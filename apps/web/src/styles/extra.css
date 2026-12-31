@@ -4776,7 +4776,34 @@ form.danger .btn {
   background: var(--accent-soft);
   border-color: var(--accent);
 }
+.build-head {
+  display: flex;
+  align-items: center;
+}
+.build-fold {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-right: 6px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.build-fold .ico {
+  display: inline-flex;
+  transform: rotate(90deg);
+}
+.build-fold[aria-expanded="true"] .ico {
+  transform: rotate(-90deg);
+}
 .build-tool {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -4858,6 +4885,24 @@ form.danger .btn {
   font-size: 10px;
   line-height: 1.2;
   color: var(--ink-2);
+}
+/* the row under a long grid that opens and folds it */
+.build-sw .build-sw-more {
+  flex-direction: row;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  border-radius: 10px;
+  border-width: 1px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.build-sw-more .ico {
+  display: inline-flex;
+  transform: rotate(90deg);
+}
+.build-sw-more[aria-expanded="true"] .ico {
+  transform: rotate(-90deg);
 }
 /* a real piece of the atlas: 3 × 2 tiles (48 × 32 px), crisp */
 .build-tile {

@@ -396,6 +396,12 @@ test('phase 2: resize a room, move it with its furniture, delete an empty plot b
   await panel.getByRole('button', { name: 'ยกเลิก' }).click();
   // rename and restyle from the same row
   await panel.getByLabel('ชื่อห้อง').fill('ห้องใหญ่');
+  // long grids start folded
+  const more = panel.getByRole('button', { name: /^ดูทั้งหมด/ });
+  await expect(more).toHaveCount(2);
+  await more.first().click();
+  // the first one now reads ย่อ, so the one left is the walls'
+  await more.click();
   await panel.getByRole('button', { name: 'พื้น ก้างปลา' }).click();
   await panel.getByRole('button', { name: 'ผนัง ส้มอิฐ' }).click();
   await ok().click();
