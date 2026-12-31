@@ -163,6 +163,7 @@ test('only a confirmed release with faulty content produces actionable web evide
   let asset = 200;
   let lazy = 200;
   let pilot = [404, 'text/plain', 'Not found'];
+  let level = 0;
   const server = createServer((req, res) => {
     res.setHeader('Content-Security-Policy', "script-src 'self'; frame-ancestors 'none'");
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -177,7 +178,9 @@ test('only a confirmed release with faulty content produces actionable web evide
     if (req.url === '/sw.js' || req.url === '/assets/app.js') {
       return res.writeHead(req.url === '/sw.js' ? 200 : asset, { 'Content-Type': 'application/javascript' }).end('ok');
     }
-    res.end(JSON.stringify({ ok: true, version: { id, tag: sha }, me: null, name: 'TangWong', app: 'TangWong' }));
+    res.end(
+      JSON.stringify({ ok: true, version: { id, tag: sha }, me: null, name: 'TangWong', app: 'TangWong', level }),
+    );
   });
   t.after(() => {
     server.close();
@@ -217,6 +220,12 @@ test('only a confirmed release with faulty content produces actionable web evide
   lazy = 200;
   pilot = [200, 'text/html; charset=utf-8', html];
   assert.equal((await run(id, 0)).failed, 0);
+  // Files that take a lot of room are no outage. No answer about them is one.
+  level = 2;
+  assert.equal((await run(id, 0)).failed, 0);
+  level = undefined;
+  assert.deepEqual(await run(id, 1), ambiguous);
+  level = 0;
   for (pilot of [
     [200, 'image/png', 'image'],
     [200, 'text/html', 'not a fallback page'],
@@ -252,7 +261,9 @@ test('a file not served yet is asked again, and a bot challenge on the public ad
       return res.writeHead(200, { 'Content-Type': 'text/html' }).end(html);
     if (req.url === '/sw.js' || req.url.startsWith('/assets/'))
       return res.writeHead(200, { 'Content-Type': 'application/javascript' }).end('ok');
-    res.end(JSON.stringify({ ok: true, version: { id, tag: sha }, me: null, name: 'TangWong', app: 'TangWong' }));
+    res.end(
+      JSON.stringify({ ok: true, version: { id, tag: sha }, me: null, name: 'TangWong', app: 'TangWong', level: 0 }),
+    );
   });
   // What Bot Fight Mode sends a datacenter, or an edge that is down.
   let edge = [403, { 'Content-Type': 'text/html', 'cf-mitigated': 'challenge' }];

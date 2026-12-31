@@ -14,6 +14,10 @@ const supported = new Map([
 const validId = (n) => Number.isSafeInteger(n) && n > 0;
 const runLink = (id) => `https://github.com/${repo}/actions/runs/${id}`;
 const passed = (job, step) => job?.steps?.some((s) => s.name === step && s.conclusion === 'success');
+const named = (jobs, name) => jobs?.find((j) => j.name === name);
+/** The step that says whether stored files passed the warning. Skipped when production gave no answer. */
+export const spaceStep = 'Stored files are below the warning (ADR 0041)';
+const spaceOf = (jobs) => named(jobs, 'file-space')?.steps?.find((s) => s.name === spaceStep)?.conclusion;
 
 function target(run) {
   if (!validId(run.id) || run.head_repository?.full_name !== repo || !supported.has(run.name)) return null;
@@ -50,7 +54,43 @@ function release(run, jobs) {
   return '❌ CI บน main ไม่ผ่าน ยังไม่ได้ยืนยันการ deploy ขึ้น Production';
 }
 
-function status(run, jobs, previous) {
+/** What to say about one hourly check, compared with its own result in the run before. */
+function change(now, before) {
+  const had = failures.has(before);
+  if (failures.has(now)) return had ? 'lasts' : 'began';
+  return had && now === 'success' ? 'ended' : null;
+}
+
+/**
+ * Three jobs that mean different things. A space warning or a failed audit can last for days, so neither may hide a new
+ * outage, and only the smoke job says that production is down. Hourly repeats stay quiet; a run by hand always answers.
+ */
+function monitored(run, jobs, before) {
+  const repeat = run.event === 'schedule' ? 'lasts' : null;
+  const smoke = named(jobs, 'smoke')?.conclusion;
+  const site = change(smoke, named(before, 'smoke')?.conclusion);
+  const outage = failures.has(smoke);
+  let main = null;
+  // Dependencies run only once a day. A passing hourly smoke check
+  // cannot clear an audit failure or conceal a new outage.
+  if (failures.has(named(jobs, 'dependencies')?.conclusion)) {
+    if (outage) main = '❌ การตรวจ Production และ dependencies ไม่ผ่าน';
+    else if (site === 'ended') main = '❌ Production กลับมาผ่านแล้ว แต่การตรวจ dependencies ไม่ผ่าน';
+    else main = '❌ การตรวจ dependencies ไม่ผ่าน';
+  } else if (outage) main = site === repeat ? null : '❌ การตรวจ Production ไม่ผ่าน';
+  else if (site === 'ended') main = '✅ การตรวจ Production กลับมาผ่านแล้ว';
+  // The run failed and its jobs could not be read.
+  else if (failures.has(run.conclusion) && smoke !== 'success') main = '❌ การตรวจ Production ไม่ผ่าน';
+
+  const files = change(spaceOf(jobs), spaceOf(before));
+  let space = null;
+  if (files === 'ended') space = '✅ พื้นที่เก็บไฟล์กลับมาต่ำกว่าระดับเตือนแล้ว';
+  else if (files && files !== repeat) space = '⚠️ พื้นที่เก็บไฟล์ของทั้งเว็บใกล้เต็ม';
+  return [main, space].filter(Boolean).join('\n') || null;
+}
+
+/** `before` holds the jobs of the hourly check before this one. */
+function status(run, jobs, before) {
   switch (target(run)) {
     case 'production':
       return release(run, jobs);
@@ -62,22 +102,8 @@ function status(run, jobs, previous) {
       return '❌ CI ในคิว merge ไม่ผ่าน';
     case 'apple':
       return failures.has(run.conclusion) ? '❌ การตรวจแอป Apple บน main ไม่ผ่าน' : null;
-    case 'monitor': {
-      // Dependencies run only once a day. A passing hourly smoke check
-      // cannot clear an audit failure or conceal a new outage.
-      const smoke = jobs.find((j) => j.name === 'smoke')?.conclusion;
-      const auditFailed = jobs.some((j) => j.name === 'dependencies' && failures.has(j.conclusion));
-      const outage = failures.has(smoke);
-      const recovered = smoke === 'success' && failures.has(previous);
-      if (auditFailed) {
-        if (outage) return '❌ การตรวจ Production และ dependencies ไม่ผ่าน';
-        if (recovered) return '❌ Production กลับมาผ่านแล้ว แต่การตรวจ dependencies ไม่ผ่าน';
-        return '❌ การตรวจ dependencies ไม่ผ่าน';
-      }
-      if (outage && run.event === 'schedule' && failures.has(previous)) return null;
-      if (failures.has(run.conclusion)) return '❌ การตรวจ Production ไม่ผ่าน';
-      return recovered ? '✅ การตรวจ Production กลับมาผ่านแล้ว' : null;
-    }
+    case 'monitor':
+      return monitored(run, jobs, before);
     default:
       return null;
   }
@@ -91,12 +117,13 @@ const names = [
   'staging',
   'deploy',
   'smoke',
+  'file-space',
   'dependencies',
   'apple',
 ];
 
-export function notification(run, jobs = [], previous) {
-  const summary = status(run, jobs, previous);
+export function notification(run, jobs = [], before = []) {
+  const summary = status(run, jobs, before);
   if (!summary) return null;
   const failed = names.filter((name) => jobs.some((j) => j.name === name && failures.has(j.conclusion)));
   const details = [
@@ -146,20 +173,18 @@ async function jobsOf(run, read) {
   return result.jobs;
 }
 
-async function previousSmoke(run, read) {
+async function previousJobs(run, read) {
   // A rerun keeps the same workflow ID and can recover an earlier attempt.
   if (validId(run.run_attempt) && run.run_attempt > 1) {
     const jobs = await jobsOf({ ...run, run_attempt: run.run_attempt - 1 }, read);
-    const last = jobs.find((j) => j.name === 'smoke')?.conclusion;
-    if (last === 'success' || failures.has(last)) return last;
+    const last = named(jobs, 'smoke')?.conclusion;
+    if (last === 'success' || failures.has(last)) return jobs;
   }
   const { workflow_runs: history } = await read('workflows/monitor.yml/runs?branch=main&status=completed&per_page=100');
   const last = history.find(
     (r) => validId(r.id) && r.id < run.id && (failures.has(r.conclusion) || r.conclusion === 'success'),
   );
-  if (!last) return;
-  const jobs = await jobsOf(last, read);
-  return jobs.find((j) => j.name === 'smoke')?.conclusion;
+  return last ? jobsOf(last, read) : [];
 }
 
 // Never treat a missing job list as proof that a release succeeded. A failure
@@ -168,16 +193,16 @@ export async function describe(run, read = github) {
   const kind = target(run);
   if (!kind) return null;
   let jobs = [];
-  let previous;
+  let before = [];
   try {
     if (kind === 'production' || kind === 'monitor' || failures.has(run.conclusion)) {
       jobs = await jobsOf(run, read);
     }
-    if (kind === 'monitor') previous = await previousSmoke(run, read);
+    if (kind === 'monitor') before = await previousJobs(run, read);
   } catch {
     console.warn('::warning::Could not read all CI details for the Slack notification');
   }
-  return notification(run, jobs, previous);
+  return notification(run, jobs, before);
 }
 
 async function main() {

@@ -340,15 +340,22 @@ export class LeaveForms {
       ...(r.auto ? { auto: true as const } : {}),
       mine: r.uid === uid,
       can: r.status === 'wait' && !!approvers[step]?.includes(uid),
-      ...(how === 'full' && r.uid !== uid ? { left: this.left(r) } : {}),
+      ...(how === 'full' && r.uid !== uid ? this.left(r) : {}),
     };
   }
 
-  /** What is left of the requester's days of this type in that year, in minutes, with this request counted. */
-  private left(r: ReqRow): number {
+  /**
+   * What is left of the requester's days of this type in the period the request starts in, in minutes, with this
+   * request counted: the same sum as on their own form (year start, adjustment and days carried over). Nothing for a
+   * type that has been removed.
+   */
+  private left(r: ReqRow): { left?: number } {
     const type = this.types().find((t) => t.id === r.type);
-    const spent = this.used(r.uid, Number(r.from_d.slice(0, 4)))[r.type];
-    return (type?.days ?? 0) * LV_DAY_MINS - (spent?.used ?? 0) - (spent?.wait ?? 0);
+    if (!type) return {};
+    const period = this.period(r.from_d);
+    const spent = this.used(r.uid, period)[type.id];
+    const total = type.days * LV_DAY_MINS + this.extra(r.uid, type, period);
+    return { left: total - (spent?.used ?? 0) - (spent?.wait ?? 0) };
   }
 
   /** Where a request from `uid` would go now. */

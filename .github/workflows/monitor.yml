@@ -33,19 +33,38 @@ jobs:
             sleep 30
             node scripts/smoke.mjs "$WORKER_URL" --edge "$URL" --wait 10
           fi
-      - name: Warn when stored files near the free allowance (ADR 0041)
-        if: success() || failure()
-        env:
-          WORKER_URL: https://tangwong.biggo-analytics-tech.workers.dev
-        run: |
-          level=$(curl -fsS --max-time 20 "$WORKER_URL/api/health/files" | node -pe 'JSON.parse(require("fs").readFileSync(0)).level')
-          if [ "$level" != "0" ]; then
-            echo "::error title=File space warning (level $level)::Stored files passed $([ "$level" = 2 ] && echo 3.6 || echo 2.8) GB of the 4 GB stop. See GET /api/monitor/files."
-            exit 1
-          fi
       - name: Flag a persistent outage in the workflow and notify subscribers
         if: failure()
         run: echo "::error title=Production smoke failed::Inspect the checks above and follow docs/delivery.md."
+
+  # A job of its own: this warning can last for days, and it must not keep the smoke job red meanwhile. Slack compares
+  # each job with its own last result (scripts/ci-slack.mjs).
+  file-space:
+    if: github.repository == 'biggo-analytics/tangwong' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read how full the stored files are
+        id: files
+        env:
+          WORKER_URL: https://tangwong.biggo-analytics-tech.workers.dev
+        run: |
+          level=$(curl -fsS --retry 2 --max-time 20 "$WORKER_URL/api/health/files" | jq -r '.level | numbers') || level=
+          echo "level=$level" >> "$GITHUB_OUTPUT"
+          if [ -z "$level" ]; then
+            echo "::warning title=File space unknown::/api/health/files gave no level. The smoke job reports an outage."
+          fi
+      # The notifier reads the result of this step. It is skipped without an answer, which is neither a warning nor
+      # an all-clear.
+      - name: Stored files are below the warning (ADR 0041)
+        if: steps.files.outputs.level != ''
+        env:
+          LEVEL: ${{ steps.files.outputs.level }}
+        run: |
+          if [ "$LEVEL" != "0" ]; then
+            echo "::error title=File space warning (level $LEVEL)::Stored files passed $([ "$LEVEL" = 2 ] && echo 3.6 || echo 2.8) GB of the 4 GB stop. See GET /api/monitor/files."
+            exit 1
+          fi
 
   dependencies:
     if: >-

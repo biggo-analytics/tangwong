@@ -435,6 +435,23 @@ describe('api calls', () => {
     expect(api.fileUrl('h', 'f1')).toBe('/api/houses/h/files/f1?v=2');
     expect(api.fileUrl('h', 'f1', true)).toBe('/api/houses/h/files/f1?v=2&dl=1');
   });
+
+  it('saves a file from a bare address in the Android and Windows apps, the only one the first releases accept', () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get');
+    const file = ['a1b2c3d4e5', 'fAbCdEfGh1234567'] as const;
+    const view = '/api/houses/a1b2c3d4e5/files/fAbCdEfGh1234567?v=2';
+    for (const app of ['TangWongAndroid/1', 'TangWongWindows/1']) {
+      agent.mockReturnValue(`Mozilla/5.0 ${app}`);
+      // Site.kt and WebSite.cs of the released apps
+      expect(api.fileUrl(...file, true)).toMatch(/^\/api\/houses\/[a-z0-9]{10}\/files\/f[A-Za-z0-9]{15}$/);
+      expect(api.fileUrl(...file)).toBe(view);
+    }
+    for (const other of ['Mozilla/5.0', 'Mozilla/5.0 TangWongApple/1']) {
+      agent.mockReturnValue(other);
+      expect(api.fileUrl(...file, true)).toBe(`${view}&dl=1`);
+    }
+    agent.mockRestore();
+  });
 });
 
 describe('api report pictures', () => {

@@ -135,7 +135,8 @@ drops camera metadata. PNG with transparency stays PNG when under 10 MiB; GIF is
 - A card moved to another board takes its files with it: they follow that board's access rule, and deleting the old
   board removes only the uploads there that no card holds.
 - Operator alert: `/api/health/files` gives a level and the hourly production monitor fails from 2.8 GB, which emails
-  its subscribers; `/api/monitor/files` gives the figures. No new binding or secret.
+  its subscribers; `/api/monitor/files` gives the figures. No new binding or secret. Since 2026-12-31 this is a job of its
+  own, `file-space`, so that a warning that lasts cannot hide an outage.
 - The owner and co-owners get a push when attachments pass 90% of the house's 2 GB.
 - Not changed: the chat file quota stays 9.5 GB a house, inside the 4 GB site stop (undecided).
 

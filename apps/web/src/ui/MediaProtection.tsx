@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { mediaDuration } from '../lib/media';
 import { mediaNotificationPermission, requestMediaNotification } from '../lib/media-notice';
 import { deviceNames, type GuardLevel, guardLevels, type MediaPrivacy } from '../lib/media-privacy';
+import { toast } from '../lib/store';
 import { Icon, Modal, Toggle } from './common';
 import '../styles/media-protection.css';
 
@@ -86,14 +87,33 @@ function ProtectionSettings({ privacy }: { privacy: MediaPrivacy }) {
                 : 'เตือนเมื่อออกจากหน้าตั้งวงครบ 3 นาทีหรือมีคำเตือนเรื่องอุปกรณ์ แสดงเฉพาะสถานะ ไม่แสดงชื่อ'}
           </p>
         </div>
-        <small>ปุ่มไมค์ปิดเฉพาะเสียง หากต้องการหยุดใช้อุปกรณ์ ให้กดไอคอนที่แถบด้านบนหรือ “ปิดทั้งหมด”</small>
+        <div class="guard-details">
+          <p>
+            ไอคอนกล้องและแชร์จอที่แถบด้านบนหยุดให้ทันที ส่วนปุ่มไมค์และไอคอนไมค์ปิดเฉพาะเสียง เบราว์เซอร์จึงยังแสดงว่าใช้ไมค์อยู่
+            หากต้องการหยุดใช้ไมค์ด้วย ให้กด “ปิดทั้งหมด”
+          </p>
+          {/* a muted microphone is still held, and the bar with this button is gone by then */}
+          {(privacy.active().length > 0 || privacy.media.micInput.value) && (
+            <button
+              type="button"
+              class="btn sm"
+              onClick={() => {
+                privacy.media.stopBroadcast();
+                toast('ปิดไมค์ กล้อง และหยุดแชร์จอแล้ว');
+              }}
+            >
+              ปิดทั้งหมด
+            </button>
+          )}
+        </div>
         <small>ทุกระดับเตือนเมื่อแชร์จอครบ 15 นาทีหรือเปิดกล้องครบ 30 นาที ถ้าเบราว์เซอร์พักการทำงาน ระบบอาจเตือนหรือปิดช้า</small>
       </div>
     </Modal>
   );
 }
 
-const labels = { mic: 'หยุดใช้ไมค์', cam: 'หยุดใช้กล้อง', share: 'หยุดแชร์จอ' };
+/** The microphone is only muted here (MediaPrivacy.off), so it says so, like the button in the floating window. */
+const labels = { mic: 'ปิดไมค์', cam: 'หยุดใช้กล้อง', share: 'หยุดแชร์จอ' };
 function DeviceButtons({ privacy }: { privacy: MediaPrivacy }) {
   const now = privacy.now.value;
   return (

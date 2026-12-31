@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { inspect } from 'node:util';
 import { finding } from './check-secrets.mjs';
-import { describe, notification, sendSlack } from './ci-slack.mjs';
+import { describe, notification, sendSlack, spaceStep } from './ci-slack.mjs';
 
 const repo = 'biggo-analytics/tangwong';
 const main = {
@@ -37,8 +38,14 @@ const deploy = (publish = 'success', first = 'success', retry = 'skipped') => ({
   ],
 });
 
-function message(run, jobs, marker, previous) {
-  const text = notification(run, jobs, previous);
+/** The job about stored files: without an answer from production its second step is skipped, and the job passes. */
+const files = (result) => ({
+  ...step('file-space', result === 'skipped' ? 'success' : result),
+  steps: [step('Read how full the stored files are'), step(spaceStep, result)],
+});
+
+function message(run, jobs, marker, before) {
+  const text = notification(run, jobs, before);
   assert.equal(typeof text, 'string');
   assert.ok(text.includes(marker), text);
   assert.match(text, /[ก-๙]/);
@@ -113,11 +120,74 @@ test('a failed deployment claims verified rollback only after verification succe
 test('scheduled monitoring reports the first failure and recovery without repeating hourly alerts', () => {
   const failed = { ...monitor, conclusion: 'failure' };
   const jobs = [step('smoke', 'failure'), step('dependencies', 'skipped')];
-  message(failed, jobs, '❌', 'success');
-  assert.equal(notification(failed, jobs, 'failure'), null);
-  assert.match(message(monitor, [step('smoke')], '✅', 'failure'), /กลับมา/);
-  assert.equal(notification(monitor, [step('smoke')], 'success'), null);
-  assert.equal(notification(monitor, [step('smoke')], null), null);
+  message(failed, jobs, '❌', [step('smoke')]);
+  assert.equal(notification(failed, jobs, jobs), null);
+  message({ ...failed, event: 'workflow_dispatch' }, jobs, '❌', jobs);
+  assert.match(message(monitor, [step('smoke')], '✅', jobs), /กลับมา/);
+  assert.equal(notification(monitor, [step('smoke')], [step('smoke')]), null);
+  assert.equal(notification(monitor, [step('smoke')], []), null);
+  // The run failed, but GitHub did not give its jobs.
+  message(failed, [], '❌', []);
+});
+
+test('a space warning is told once and never hides an outage', () => {
+  const failed = { ...monitor, conclusion: 'failure' };
+  const fine = [step('smoke'), files('success')];
+  const full = [step('smoke'), files('failure')];
+  const down = [step('smoke', 'failure'), files('failure')];
+  const silent = [step('smoke', 'failure'), files('skipped')];
+
+  const warning = message(failed, full, '⚠️', fine);
+  assert.match(warning, /พื้นที่เก็บไฟล์/);
+  assert.match(warning, /file-space/);
+  assert.doesNotMatch(warning, /❌|Production/);
+  // The first run after this job was added has nothing to compare with.
+  message(failed, full, '⚠️', [step('smoke')]);
+  assert.equal(notification(failed, full, full), null);
+  message({ ...failed, event: 'workflow_dispatch' }, full, '⚠️', full);
+
+  for (const jobs of [down, silent]) {
+    const outage = message(failed, jobs, '❌', full);
+    assert.match(outage, /การตรวจ Production ไม่ผ่าน/);
+    assert.doesNotMatch(outage, /พื้นที่/);
+    assert.equal(notification(failed, jobs, jobs), null);
+  }
+  const back = message(failed, full, '✅', down);
+  assert.match(back, /การตรวจ Production กลับมาผ่านแล้ว/);
+  assert.doesNotMatch(back, /พื้นที่/);
+
+  const room = message(monitor, fine, '✅', full);
+  assert.match(room, /พื้นที่เก็บไฟล์กลับมา/);
+  assert.doesNotMatch(room, /Production/);
+  assert.equal(notification(monitor, fine, fine), null);
+  // Two things in one run are two lines.
+  assert.match(message(failed, down, '❌', fine), /ไม่ผ่าน\n⚠️ พื้นที่/);
+  assert.match(message(failed, [...full, step('dependencies', 'failure')], '❌', fine), /dependencies ไม่ผ่าน\n⚠️/);
+});
+
+test('the hourly workflow keeps the space warning apart, with the names that the notifier reads', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/monitor.yml', import.meta.url), 'utf8');
+  const job = (id) => {
+    const start = workflow.indexOf(`\n  ${id}:\n`);
+    assert.ok(start > 0, id);
+    return workflow.slice(start + 1).split(/\n {2}[\w-]+:\n/)[0];
+  };
+  assert.match(job('smoke'), /node scripts\/smoke\.mjs/);
+  assert.doesNotMatch(job('smoke'), /health\/files/);
+  job('dependencies');
+  const [, last] = job('file-space').split(`- name: ${spaceStep}\n`);
+  assert.match(last, /if: steps\.files\.outputs\.level != ''/);
+  const run = (level) =>
+    spawnSync('bash', ['-e', '-c', last.split('run: |\n')[1]], { env: { PATH: process.env.PATH, LEVEL: level } });
+  assert.equal(run('0').status, 0);
+  for (const [level, size] of [
+    ['1', '2.8 GB'],
+    ['2', '3.6 GB'],
+  ]) {
+    const { status, stdout } = run(level);
+    assert.equal(status, 1);
+    assert.ok(String(stdout).includes(size), String(stdout));
+  }
 });
 
 test('Apple failures are limited to main pushes and manual runs on main', () => {
@@ -242,6 +312,9 @@ test('compares actual smoke jobs across hourly checks independently from daily a
   assert.equal(await describe(monitor, read(audit, passed)), null);
   assert.match(await describe(failed, read(audit, outage)), /❌/);
   assert.match(await describe(failed, read(passed, audit)), /dependencies/);
+  const full = [step('smoke'), files('failure')];
+  assert.equal(await describe(failed, read(full, full)), null);
+  assert.match(await describe(failed, read(full, [...outage, files('skipped')])), /❌/);
 });
 
 test('failed checks and rollback use only allowlisted labels and numeric identifiers', () => {
