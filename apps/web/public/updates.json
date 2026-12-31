@@ -1,5 +1,18 @@
 [
   {
+    "id": "build-swatches-fold",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ตารางพื้นและผนังในแผงสร้างห้องพับได้",
+      "เปิดมาเห็นสองแถวแรกกับแบบที่เลือกอยู่ กด \"ดูทั้งหมด\" เพื่อดูครบ และกด \"ย่อ\" เพื่อพับ เครื่องจำไว้ให้ว่าแต่ละส่วนเปิดหรือพับ"
+    ],
+    "en": [
+      "Floor and wall grids in the room builder fold",
+      "You first see two rows and the one in use. \"ดูทั้งหมด\" shows them all and \"ย่อ\" folds them again. This device remembers each section."
+    ]
+  },
+  {
     "id": "land-box-mode",
     "day": null,
     "kind": "new",

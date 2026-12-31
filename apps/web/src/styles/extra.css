@@ -4859,6 +4859,24 @@ form.danger .btn {
   line-height: 1.2;
   color: var(--ink-2);
 }
+/* the row under a long grid that opens and folds it */
+.build-sw .build-sw-more {
+  flex-direction: row;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  border-radius: 10px;
+  border-width: 1px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.build-sw-more .ico {
+  display: inline-flex;
+  transform: rotate(90deg);
+}
+.build-sw-more[aria-expanded="true"] .ico {
+  transform: rotate(-90deg);
+}
 /* a real piece of the atlas: 3 × 2 tiles (48 × 32 px), crisp */
 .build-tile {
   display: block;

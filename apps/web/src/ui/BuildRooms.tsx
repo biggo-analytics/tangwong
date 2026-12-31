@@ -438,8 +438,8 @@ export function BuildPanel({
       case 'room':
         return (
           <>
-            <Swatches label="พื้น" kind="floor" value={floor} onPick={setFloor} />
-            <Swatches label="ผนัง" kind="wall" value={wall} onPick={setWall} />
+            <Swatches key="room-floor" section="room-floor" label="พื้น" kind="floor" value={floor} onPick={setFloor} />
+            <Swatches key="room-wall" section="room-wall" label="ผนัง" kind="wall" value={wall} onPick={setWall} />
             <RoomPreview floor={floor} wall={wall} />
             <label class="build-name">
               ชื่อห้อง
@@ -470,7 +470,7 @@ export function BuildPanel({
       case 'corridor':
         return (
           <>
-            <Swatches label="พื้น" kind="floor" value={floor} onPick={setFloor} />
+            <Swatches key="path-floor" section="path-floor" label="พื้น" kind="floor" value={floor} onPick={setFloor} />
             {status}
             <small>
               {layout.corridors.length} / {MAX_CORRIDORS} ทางเดิน
@@ -513,8 +513,8 @@ export function BuildPanel({
                 onInput={(e) => setEName((e.target as HTMLInputElement).value)}
               />
             </label>
-            <Swatches label="พื้น" kind="floor" value={eFloor} onPick={setEFloor} />
-            <Swatches label="ผนัง" kind="wall" value={eWall} onPick={setEWall} />
+            <Swatches key="edit-floor" section="edit-floor" label="พื้น" kind="floor" value={eFloor} onPick={setEFloor} />
+            <Swatches key="edit-wall" section="edit-wall" label="ผนัง" kind="wall" value={eWall} onPick={setEWall} />
             <RoomPreview floor={eFloor} wall={eWall} />
             {status}
             <small>
@@ -882,37 +882,70 @@ const previewStyle = (kind: 'floor' | 'wall', i: number) => {
   };
 };
 
+/** A collapsed grid shows its first two rows of the narrow panel; a grid not much longer than that is left whole. */
+const SWATCHES_SHORT = 6;
+const SWATCHES_FOLD_OVER = 9;
+const foldKey = (section: string) => `tw-build-open-${section}`;
+function wasOpen(section: string | undefined): boolean {
+  try {
+    return !!section && localStorage.getItem(foldKey(section)) === '1';
+  } catch {
+    return false;
+  }
+}
+
 /** A row of tile previews for picking a floor or wall style: the real texture, crisp, with its Thai name. */
 export function Swatches({
   label,
   kind,
   value,
   onPick,
+  section,
 }: {
   label: string;
   kind: 'floor' | 'wall';
   value: number;
   onPick: (i: number) => void;
+  /** Where this grid is: a long one then folds, and this browser remembers whether it was left open. */
+  section?: string;
 }) {
   const items = kind === 'floor' ? ROOMS_CATALOG.floors : ROOMS_CATALOG.walls;
+  const folds = !!section && items.length > SWATCHES_FOLD_OVER;
+  const [open, setOpen] = useState(() => wasOpen(section));
+  const toggle = () => {
+    setOpen(!open);
+    try {
+      localStorage.setItem(foldKey(section!), open ? '0' : '1');
+    } catch {
+      // no storage: it stays as chosen until the panel closes
+    }
+  };
   return (
     <div class="build-sw">
       <span>{label}</span>
       <div class="build-sw-list">
-        {items.map((it, i) => (
-          <button
-            type="button"
-            key={it.id}
-            title={it.name}
-            aria-label={`${label} ${it.name}`}
-            aria-pressed={value === i}
-            onClick={() => onPick(i)}
-          >
-            <i class={`build-tile ${kind}`} style={previewStyle(kind, i)} />
-            <small>{it.name}</small>
-          </button>
-        ))}
+        {items.map((it, i) =>
+          folds && !open && i >= SWATCHES_SHORT && i !== value ? null : (
+            <button
+              type="button"
+              key={it.id}
+              title={it.name}
+              aria-label={`${label} ${it.name}`}
+              aria-pressed={value === i}
+              onClick={() => onPick(i)}
+            >
+              <i class={`build-tile ${kind}`} style={previewStyle(kind, i)} />
+              <small>{it.name}</small>
+            </button>
+          ),
+        )}
       </div>
+      {folds && (
+        <button type="button" class="build-sw-more" aria-expanded={open} onClick={toggle}>
+          {open ? 'ย่อ' : `ดูทั้งหมด (${items.length})`}
+          <Icon name="chev" />
+        </button>
+      )}
     </div>
   );
 }
