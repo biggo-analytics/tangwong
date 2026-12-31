@@ -65,8 +65,8 @@ function noticeLines(n: Notice): [string, string] {
 export function BellPanel(props: {
   house: HouseSession;
   onGo: (t: NoticeTarget) => void;
-  /** A leave notice opens the leave window. */
-  onLeave?: () => void;
+  /** A leave notice opens its request. */
+  onLeave?: (req: number) => void;
   onClose: () => void;
   /** The "ระหว่างที่คุณไม่อยู่" card of this visit, when there is one: a line at the top opens it again. */
   away?: { count: number; since: string } | null;
@@ -287,7 +287,7 @@ export function BellPanel(props: {
                 onClick={() => {
                   if (l) {
                     onClose();
-                    onLeave?.();
+                    onLeave?.(l.req);
                   } else if (t) openTask(t);
                   else open(r.local!);
                 }}

@@ -55,7 +55,9 @@ import {
   type Layout,
   type LoanNotice,
   type LvAway,
+  type LvDetail,
   type LvNotice,
+  type LvPerson,
   type LvState,
   type MapVersion,
   MEETING_GPU_CAPABILITY,
@@ -600,6 +602,10 @@ export class HouseSession {
   /** "Who is away" for the range last asked, and the CSV the Worker last made (`n` tells a new one). */
   readonly lvAway = signal<{ from: string; to: string; rows: LvAway[] } | null>(null);
   readonly lvCsv = signal<{ name: string; text: string; n: number } | null>(null);
+  /** One request with everything about it, the members I may file for, and what the leave window opens at (ADR 0056). */
+  readonly lvReq = signal<LvDetail | null>(null);
+  readonly lvPeople = signal<LvPerson[] | null>(null);
+  readonly openLeave = signal<number | 'inbox' | 'form' | null>(null);
   /** The first rows of the CSV the export page would make (see `lv.csvpeek`). */
   readonly lvPeek = signal<{ period: number; type?: number; uid?: string; rows: string[][] } | null>(null);
   /** The chat rooms each meeting room shows GitHub cards from (ADR 0040). */
@@ -1710,8 +1716,14 @@ export class HouseSession {
       case 'lv.state':
         this.lv.value = m.state;
         return;
+      case 'lv.req':
+        this.lvReq.value = m;
+        return;
+      case 'lv.people':
+        this.lvPeople.value = m.rows;
+        return;
       case 'lv.badge':
-        this.lvBadge.value = m;
+        this.lvBadge.value = { ...m, wait: m.wait + (m.undo ?? 0) };
         return;
       case 'lv.notices':
         this.lvNotices.value = m;

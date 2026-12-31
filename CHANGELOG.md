@@ -12,9 +12,17 @@ The repository was re-created on 2026-12-10 with rewritten history; pull request
 
 - Notices by e-mail, once the site has set its domain up for sending. People give an address under **บัญชีของฉัน** or in the settings of the bell, confirm it with a code and choose what they want mail about: their houses and rights, and answers to their reports. News about the safety of an account always goes out. Every mail has a link that stops its kind of mail without signing in. A house never learns who takes mail ([ADR 0055](docs/adr/0055-notices-by-email.en.md), [how to turn it on](docs/DEPLOY.en.md#notices-by-e-mail-cloudflare-email-service)).
 - The operator's page shows how many mails went out today, how many wait or failed, and whether sending is paused.
+- Leave requests go their whole way in the open ([ADR 0056](docs/adr/0056-leave-flow.en.md), [guide](docs/guide/house-owner.en.md#leave-requests)). A request has a number, shows every step with the people who answer, and keeps its history. It can hold documents such as a medical certificate, be changed and sent again, be brought up once a day, and be cancelled, also after it was approved.
+- Approvers can send a request back with a word, approve up to 30 at once, see who else is away on the same days, and name a stand-in. The house reminds whoever it waits for on working mornings, and asks the owner too when it is set to.
+- A colleague who is ill can be filed for, and a person can say who looks after the work meanwhile.
+- A type of leave can say whether it is paid, from how many days on a document is asked for, the longest leave at once, how far back it may start, and whether weekends count. Common types can be added from a list.
+- The house chooses the weekdays it works. The 18 public holidays of 2027 (B.E. 2570) that the Bank of Thailand announced are filled in for houses that have none for that year.
+- News about leave can come by e-mail, under the topic **ลางาน**, without the reason. People with **ดูการลาทั้งหมด** see how many days everybody has left.
 
 ### Changed
 
+- Leave that needs no approval, such as sick leave, can be read with its reason and documents by the heads of the team, or by the owner when there is no other head. Nobody could check it before. The form names them before the request is sent.
+- An approver whose right was taken away no longer opens requests that were decided before.
 - The window of plans to meet (**นัดวง**) loads when it opens, and proposes a time three hours from that moment. It used to propose a time from when the house was opened.
 
 ### Fixed

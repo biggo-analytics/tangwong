@@ -1,63 +1,9 @@
-import { env, runInDurableObject } from 'cloudflare:test';
-import { type LvState, lvPeriod, type SpaceServerMsg } from '@tangwong/protocol';
+import { runInDurableObject } from 'cloudflare:test';
+import { lvPeriod } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { migrateHouse } from '../src/space-schema';
-import { api, type Client, connect, grant, inviteAndJoin, newHouse, signup, sleep, waitFor } from './helpers';
-
-const open = (id: string, cookie: string) => connect<SpaceServerMsg>(`/api/houses/${id}/ws`, cookie);
-const stub = (id: string) => env.SPACE.get(env.SPACE.idFromName(id));
-const lv = (c: Client<SpaceServerMsg>, action: Record<string, unknown>) => c.send({ t: 'lv', action } as never);
-/** Take the states that have arrived out of the messages, and give the newest. */
-const states = (c: Client<SpaceServerMsg>): LvState | undefined => {
-  const all = c.msgs.filter((m): m is Extract<SpaceServerMsg, { t: 'lv.state' }> => m.t === 'lv.state');
-  c.msgs.splice(0, c.msgs.length, ...c.msgs.filter((m) => m.t !== 'lv.state'));
-  return all.at(-1)?.state;
-};
-/**
- * My state now. Changes also push the state to a socket that asked for it, so the newest one is the answer. On a busy
- * machine the first can take longer than any fixed wait; those that follow it come at once.
- */
-const state = async (c: Client<SpaceServerMsg>): Promise<LvState> => {
-  states(c);
-  lv(c, { op: 'state' });
-  const first = await waitFor(() => states(c));
-  await sleep(60);
-  return states(c) ?? first;
-};
-const err = async (c: Client<SpaceServerMsg>) => (await c.next('error')).code;
-
-/** A Monday two weeks or more ahead (Bangkok), as `YYYY-MM-DD`, plus `n` days. */
-function monday(n = 0): string {
-  const d = new Date(Date.now() + 7 * 3_600_000 + 15 * 86_400_000);
-  while (d.getUTCDay() !== 1) d.setUTCDate(d.getUTCDate() + 1);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
-async function setup() {
-  const owner = await signup('เจ้าของ');
-  const boss = await signup('ตุ่น');
-  const mod = await signup('มด');
-  const peer = await signup('ต้น');
-  const { id } = await newHouse(owner.cookie);
-  for (const x of [boss, mod, peer]) await inviteAndJoin(owner.cookie, x.cookie, id);
-  const bossRole = await grant(owner.cookie, id, boss.uid, ['leave.approve']);
-  const co = await open(id, owner.cookie);
-  await co.next('welcome');
-  const cb = await open(id, boss.cookie);
-  await cb.next('welcome');
-  const cm = await open(id, mod.cookie);
-  await cm.next('welcome');
-  const cp = await open(id, peer.cookie);
-  await cp.next('welcome');
-  co.send({ t: 'ch.add', name: 'ลางาน', members: [], open: true });
-  const room = (await co.next('ch')).channel.id;
-  lv(co, { op: 'group', name: 'ดีไซน์', head: boss.uid, members: [mod.uid, boss.uid] });
-  const first = await state(co);
-  lv(co, { op: 'cfg', on: true, types: first.cfg.types, steps: [{ kind: 'lead' }], room });
-  const st = await state(co);
-  return { owner, boss, mod, peer, id, co, cb, cm, cp, room, bossRole, types: st.cfg.types };
-}
+import { api, grant, newHouse, signup, sleep } from './helpers';
+import { err, lv, monday, setup, state, stub } from './leave-kit';
 
 async function phase2(s: Awaited<ReturnType<typeof setup>>) {
   const biz = s.types.find((t) => t.name === 'ลากิจ')!;
@@ -159,7 +105,7 @@ async function phase2(s: Awaited<ReturnType<typeof setup>>) {
   expect(peek.period).toBe(leaveYear);
   expect(peek.rows.length).toBeGreaterThan(0);
   expect(peek.rows.length).toBeLessThanOrEqual(3);
-  expect(peek.rows.every((r) => r.length === 8)).toBe(true);
+  expect(peek.rows.every((r) => r.length === 10)).toBe(true);
   expect(JSON.stringify(peek)).not.toContain('ธุระ');
   lv(s.cp, { op: 'csv', period: leaveYear, cols: ['name'], peek: true });
   expect(await err(s.cp)).toBe('lv_forbidden');
@@ -273,7 +219,7 @@ it('refuses with a reason, lets the person cancel a waiting request, and checks 
   expect(await err(s.cm)).toBe('lv_noworkday');
   ask(t('ลาพักร้อน').id, { part: 'hours', t1: '13:00', t2: '16:00', to: monday() });
   expect(await err(s.cm)).toBe('lv_hourly');
-  ask(biz.id, { part: 'hours', t1: '13:00', t2: '16:00' });
+  ask(biz.id, { from: monday(2), to: monday(2), part: 'hours', t1: '13:00', t2: '16:00' });
   await s.cb.next('lv.notices');
   expect((await state(s.cm)).mine[0]).toMatchObject({ mins: 180, part: 'hours', t1: '13:00' });
   // phase 2, in the same house: the signup limit allows only so many houses in one file
@@ -393,13 +339,14 @@ it('deletes what a person filed when they ask to be forgotten, with the card', a
   expect((await state(s.co)).inbox).toHaveLength(0);
   const left = await runInDurableObject(stub(s.id), (_i, st) => ({
     reqs: st.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM lv_reqs').one().n,
+    log: st.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM lv_log').one().n,
     leads: st.storage.sql
       .exec<{ n: number }>('SELECT COUNT(*) AS n FROM lv_group_members WHERE uid = ?', s.mod.uid)
       .one().n,
     cards: st.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM chat WHERE uid = 'sys:leave'").one().n,
     adj: st.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM lv_adj').one().n,
   }));
-  expect(left).toEqual({ reqs: 0, leads: 0, cards: 0, adj: 0 });
+  expect(left).toEqual({ reqs: 0, log: 0, leads: 0, cards: 0, adj: 0 });
 });
 
 it('gives an older house the leave tables when its object wakes', async () => {
@@ -416,6 +363,9 @@ it('gives an older house the leave tables when its object wakes', async () => {
       'lv_adj',
       'lv_reqs',
       'lv_notice',
+      'lv_log',
+      'lv_subs',
+      'lv_files',
     ])
       s.storage.sql.exec(`DROP TABLE ${t}`);
     migrateHouse(s.storage);
@@ -428,13 +378,16 @@ it('gives an older house the leave tables when its object wakes', async () => {
   });
   expect(names).toEqual([
     'lv_adj',
+    'lv_files',
     'lv_group_members',
     'lv_groups',
     'lv_heads',
     'lv_holidays',
+    'lv_log',
     'lv_notice',
     'lv_reqs',
     'lv_steps',
+    'lv_subs',
     'lv_types',
   ]);
   // a head kept in the old column moves to the heads table once, and waking again does not bring it back
@@ -449,6 +402,26 @@ it('gives an older house the leave tables when its object wakes', async () => {
     };
   });
   expect(moved).toEqual({ heads: 0, old: '' });
+  // a request from before the reminders: its columns come, and what waits is looked at by the next alarm
+  const kept = await runInDurableObject(stub(id), (_i, s) => {
+    const sql = s.storage.sql;
+    sql.exec('DROP TABLE lv_reqs');
+    sql.exec(
+      "CREATE TABLE lv_reqs(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, type INTEGER NOT NULL, from_d TEXT NOT NULL, to_d TEXT NOT NULL, part TEXT NOT NULL, t1 TEXT NOT NULL DEFAULT '', t2 TEXT NOT NULL DEFAULT '', mins INTEGER NOT NULL, reason TEXT NOT NULL, status TEXT NOT NULL, step INTEGER NOT NULL DEFAULT 0, approvers TEXT NOT NULL DEFAULT '[]', need TEXT NOT NULL DEFAULT '[]', by TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, decided INTEGER, auto INTEGER NOT NULL DEFAULT 0, ch INTEGER, chat INTEGER)",
+    );
+    for (const status of ['wait', 'ok'])
+      sql.exec(
+        "INSERT INTO lv_reqs(uid, type, from_d, to_d, part, mins, reason, status, at) VALUES ('u1', 1, '2027-01-04', '2027-01-04', 'full', 480, 'ธุระ', ?, 5)",
+        status,
+      );
+    migrateHouse(s.storage);
+    return sql.exec('SELECT status, no, back, undo, asked, nudged, remind FROM lv_reqs ORDER BY id').toArray();
+  });
+  const empty = { no: '', back: '', undo: '', asked: 0, nudged: 0 };
+  expect(kept).toEqual([
+    { status: 'wait', ...empty, remind: 5 },
+    { status: 'ok', ...empty, remind: null },
+  ]);
 });
 
 it('keeps "จัดการฟอร์ม" away from the requests: no head without the permission, no private room it cannot read', async () => {
@@ -494,7 +467,5 @@ it('stops asking a person who lost "อนุมัติการลา", and r
   while (d.getUTCDay() !== 1) d.setUTCDate(d.getUTCDate() + 1);
   const far = d.toISOString().slice(0, 10);
   lv(s.cm, { op: 'new', type: vac.id, from: far, to: far, part: 'full', reason: 'ไกล' });
-  expect(await err(s.cm)).toBe('lv_advance');
-
-  // a two-step line: the head first, then the owner
+  expect(await err(s.cm)).toBe('lv_far');
 });

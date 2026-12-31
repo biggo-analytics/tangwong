@@ -61,7 +61,7 @@ import { staleBusy } from '../lib/stale-build';
 import { chatRoom, forgetHouse, knownHouses, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
 import { callClock, callTag, closeTabNotice, type HeardCall, type HeardChat, showTabNotice } from '../lib/tab-notice';
 import { replayTour, tourOpen, tourSeen } from '../lib/tour';
-import { fmt, storeGet, storeSet } from '../lib/util';
+import { fmt, storeGet, storeSet, takeParam } from '../lib/util';
 import { keepVideoVisible } from '../lib/video-awake';
 import { mountVoiceCheck, voiceLog } from '../lib/voicecheck';
 import { NewDot, SupportDialog } from '../modules/support';
@@ -577,6 +577,10 @@ function HouseShell({ view }: { view: HouseView }) {
   // the leave form (ADR 0043): in the “อื่น ๆ” menu and as /ลา once the house uses it (or for who may set it up)
   const leaveBadge = house.lvBadge.value;
   const leaveOn = leaveBadge.on || house.can('forms');
+  const openLeave = (at: number | 'inbox' | 'form') => {
+    house.openLeave.value = at;
+    modal.value = 'leave';
+  };
   const activityTab = useSignal('');
   const panelSwitched = useRef(false);
   const openActivity = (tab: string) => {
@@ -748,9 +752,7 @@ function HouseShell({ view }: { view: HouseView }) {
     // a push about a room (?ch=) opens that room's chat
     const room = /^\d{1,9}$/.test(params.get('ch') ?? '') ? Number(params.get('ch')) : null;
     if (room !== null) {
-      const u = new URL(location.href);
-      u.searchParams.delete('ch');
-      history.replaceState(null, '', u);
+      takeParam('ch');
       chatRoom.value = room;
       chatOpen.value = true;
       house.chatOpen = true;
@@ -758,34 +760,32 @@ function HouseShell({ view }: { view: HouseView }) {
     // a push about a comment on a note (?note=) opens the board at that note
     const noteId = /^\d{1,12}$/.test(params.get('note') ?? '') ? Number(params.get('note')) : null;
     if (noteId !== null) {
-      const u = new URL(location.href);
-      u.searchParams.delete('note');
-      history.replaceState(null, '', u);
+      takeParam('note');
       house.openNote.value = noteId;
       modal.value = 'board';
     }
     // a link to a card (?task=board.card) opens the task boards on it
     const task = parseTaskParam(params.get('task'));
     if (task) {
-      const u = new URL(location.href);
-      u.searchParams.delete('task');
-      history.replaceState(null, '', u);
+      takeParam('task');
       house.tasks.goTo(task.board, task.card);
       modal.value = 'tasks';
     }
     // a push about what a meeting changed (?plan=) opens it to check or take back
     const plan = /^\d{1,12}$/.test(params.get('plan') ?? '') ? Number(params.get('plan')) : null;
     if (plan !== null) {
-      const u = new URL(location.href);
-      u.searchParams.delete('plan');
-      history.replaceState(null, '', u);
+      takeParam('plan');
       house.openPlan.value = plan;
+    }
+    // a notice about leave (?leave=) opens that request, or everything that waits for an answer
+    const leave = params.get('leave') ?? '';
+    if (/^(?:\d{1,12}|inbox)$/.test(leave)) {
+      takeParam('leave');
+      openLeave(leave === 'inbox' ? leave : Number(leave));
     }
     const ref = parseMsgParam(params.get('m'), self.uid);
     if (!ref) return;
-    const u = new URL(location.href);
-    u.searchParams.delete('m');
-    history.replaceState(null, '', u);
+    takeParam('m');
     house.jump.value = ref;
     chatOpen.value = true;
     house.chatOpen = true;
@@ -3697,7 +3697,7 @@ function HouseShell({ view }: { view: HouseView }) {
               house.chatOpen = false;
             }}
             onSent={(text) => worldRef.current?.say(text.slice(0, 60))}
-            onLeave={leaveOn ? () => (modal.value = 'leave') : undefined}
+            onLeave={leaveOn ? () => openLeave('form') : undefined}
           />
         )}
         {pop.value === 'emote' && (
@@ -4008,7 +4008,7 @@ function HouseShell({ view }: { view: HouseView }) {
             house={house}
             onClose={() => (pop.value = null)}
             onGo={goNotice}
-            onLeave={() => (modal.value = 'leave')}
+            onLeave={openLeave}
             nameOf={(uid) => members.value.find((m) => m.uid === uid)?.name}
             away={
               awayCard.value?.house === house.id

@@ -225,6 +225,15 @@ describe('HouseSession', () => {
     expect(ws.sent.some((m) => typeof m === 'string' && m.includes('"op":"badge"'))).toBe(true);
     ws.receive({ v: 1, t: 'lv.badge', on: true, wait: 2, news: 1 });
     expect(h.lvBadge.value).toMatchObject({ on: true, wait: 2, news: 1 });
+    // leave somebody wants taken back waits for an answer too
+    ws.receive({ v: 1, t: 'lv.badge', on: true, wait: 2, news: 1, undo: 1 });
+    expect(h.lvBadge.value.wait).toBe(3);
+    // one request with everything about it, and the members I may file for
+    const req = { id: 5, uid: 'other', name: 'มด', type: 1, status: 'wait' };
+    ws.receive({ v: 1, t: 'lv.req', req, log: [], way: [], files: [] });
+    expect(h.lvReq.value).toMatchObject({ req: { id: 5 }, log: [] });
+    ws.receive({ v: 1, t: 'lv.people', rows: [{ uid: 'other', file: true }] });
+    expect(h.lvPeople.value).toEqual([{ uid: 'other', file: true }]);
     const item = { id: 1, kind: 'wait', req: 5, actor: 'มด', text: 'มด ขอลา', at: 1, read: false };
     ws.receive({ v: 1, t: 'lv.notices', items: [item], unread: 1 });
     expect(h.lvNotices.value.items).toHaveLength(1);

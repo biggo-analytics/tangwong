@@ -10,6 +10,45 @@
     ]
   },
   {
+    "id": "leave-flow",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ตามเรื่องใบลาได้ตั้งแต่ยื่นจนจบ",
+      "เห็นทุกขั้นว่ารอใครและใครตอบว่าอะไร แนบใบรับรองแพทย์ แก้แล้วส่งใหม่ ยกเลิก หรือเตือนผู้อนุมัติได้ ผู้อนุมัติส่งกลับให้แก้ อนุมัติหลายใบพร้อมกัน และเลือกคนตอบแทนช่วงที่ไม่อยู่ได้ เปิดที่ อื่น ๆ แล้วเลือก ฟอร์มและคำขอ"
+    ],
+    "en": [
+      "Follow a leave request from start to end",
+      "See whom it waits for and what each person answered. Attach a medical certificate, change it and send it again, cancel it or remind the approvers. Approvers can send it back, approve several at once and name a stand-in."
+    ]
+  },
+  {
+    "id": "leave-readers",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "หัวหน้าอ่านใบลาที่ไม่ต้องอนุมัติได้",
+      "เดิมไม่มีใครตรวจใบลาป่วยได้ ตอนนี้หัวหน้าทีม หรือเจ้าของบ้านถ้าไม่มีหัวหน้า อ่านเหตุผลและเอกสารได้ ฟอร์มบอกชื่อคนเหล่านี้ก่อนส่ง คนอื่นไม่เห็น และแจ้งเตือนไม่มีเหตุผลการลา"
+    ],
+    "en": [
+      "Heads can read leave that needs no approval",
+      "Nobody could check sick leave before. Now the heads of the team, or the owner when there is none, read its reason and documents. The form names them before you send it. Nobody else sees them, and no notice holds the reason."
+    ]
+  },
+  {
+    "id": "leave-days-2027",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ระบบลามีวันหยุดปี 2570 และวันทำงานของบ้าน",
+      "บ้านที่ยังไม่มีวันหยุดของปีนี้ได้วันหยุด 18 วันตามประกาศของธนาคารแห่งประเทศไทย ลบวันที่บ้านทำงานออกได้ เลือกวันทำงานในสัปดาห์เองได้ และเพิ่มประเภทการลาที่ใช้บ่อยจากรายการสำเร็จรูปได้ ทั้งหมดอยู่ที่ กฎวันลา"
+    ],
+    "en": [
+      "Leave knows the holidays of 2027 and your working days",
+      "A house without holidays for this year gets the 18 days that the Bank of Thailand announced. Delete the days on which you work. You can also choose the days of the week that the house works and add common types of leave from a list."
+    ]
+  },
+  {
     "id": "office-live-work",
     "day": null,
     "kind": "new",

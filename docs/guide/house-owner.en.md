@@ -179,29 +179,43 @@ The games and their rules are in [Play together](play.en.md).
 
 ## Leave requests
 
-The house can take leave requests, pass them to the right people and count the days. The form is off until you turn it
-on. The window **ลางาน** (leave) opens from **อื่น ๆ → ฟอร์มและคำขอ** (forms and requests), from the bell, or with `/ลา`
-in chat.
+The house can take leave requests, pass them to the right people step by step, tell everybody the result and count the
+days. The form is off until you turn it on. The window **ลางาน** (leave) opens from **อื่น ๆ → ฟอร์มและคำขอ** (forms and
+requests), from the bell, or with `/ลา` in chat.
 
 ### Turn it on
 
 The owner, or a person with **จัดการฟอร์ม**, does this:
 
 1. Open the tab **กฎวันลา** (leave rules) and turn on **เปิดใช้ฟอร์มลาในบ้านนี้** (use the leave form in this house).
-2. Check the types. A type has a name, days for each year, how many days ahead people must ask, and whether it needs
-   approval. **ลาเป็นชั่วโมงได้** allows leave by the hour. **เพิ่มประเภทการลา** adds a type, up to 20.
+2. Check the types. Press **แก้รายละเอียด** (details) to set one. **เพิ่มประเภทการลา** adds an empty type, and
+   **เลือกประเภทสำเร็จรูป** (ready-made types) adds a common one that you can change. A house has up to 20 types.
 3. Press **บันทึกกฎวันลา** (save the rules).
 4. Open the tab **ผู้อนุมัติ** (approvers), set the steps and the teams, and press **บันทึกผู้อนุมัติ** (save).
 
 These types are there at first:
 
-| Type                         | Days a year | Approval                         | Ask ahead | By the hour |
-| ---------------------------- | ----------- | -------------------------------- | --------- | ----------- |
-| **ลาพักร้อน** (annual leave)   | 6           | **ต้องอนุมัติ** (needs approval)     | 3 days    | No          |
-| **ลาป่วย** (sick leave)       | 30          | **ลาได้เลย** (no approval needed) | No        | Yes         |
-| **ลากิจ** (personal business) | 3           | **ต้องอนุมัติ**                      | 1 day     | Yes         |
+| Type                         | Days a year | Approval                         | Ask ahead | By the hour | Document       |
+| ---------------------------- | ----------- | -------------------------------- | --------- | ----------- | -------------- |
+| **ลาพักร้อน** (annual leave)   | 6           | **ต้องอนุมัติ** (needs approval)     | 3 days    | No          | No             |
+| **ลาป่วย** (sick leave)       | 30          | **ลาได้เลย** (no approval needed) | No        | Yes         | From 3 days on |
+| **ลากิจ** (personal business) | 3           | **ต้องอนุมัติ**                      | 1 day     | Yes         | No             |
 
-These are starting values to change, not legal advice.
+The details of a type:
+
+| Setting                              | What it does                                                                              |
+| ------------------------------------ | ----------------------------------------------------------------------------------------- |
+| **วันต่อปี** (days a year)              | How many days each person has                                                             |
+| **ค่าจ้าง** (pay)                      | Paid, paid in part or not paid. People read it in the form. Nothing is calculated from it |
+| **การอนุมัติ** (approval)               | Wait for the approvers, or take it at once and only tell the head                         |
+| **ต้องยื่นก่อนวันลา** (ask ahead)         | The least number of days before the leave. A later request is not taken                   |
+| **ยื่นย้อนหลัง** (ask afterwards)        | How many days back a request may start, 30 unless you change it                           |
+| **ลาต่อครั้ง** (each time)              | The longest leave in one request                                                          |
+| **ขอเอกสาร** (document)              | From how many days on a document is asked for, such as a medical certificate              |
+| **ลาเป็นชั่วโมงได้** (by the hour)       | Leave of some hours of one day                                                            |
+| **นับทุกวันรวมวันหยุด** (count every day) | Weekends and holidays count too, for example for maternity leave                          |
+
+The numbers are starting values to change, not legal advice. The ready-made types say which of them come from the law.
 
 ### Choose who approves
 
@@ -215,60 +229,95 @@ person who asks (**หัวหน้าของคนขอ**, the choice at f
 - A step with nobody in it is skipped. If no step is left, the owner approves.
 - The leave of a head goes to the other heads of the team, or the step is skipped. A request of the owner that only the
   owner could approve is approved at once.
+- **เมื่อคำขอค้าง** (when a request gets no answer): approvers are reminded at 9 in the morning of a working day, first after
+  one working day and then every working day, five times at most. You can choose another number of days, or no reminder. With
+  **ให้เจ้าของบ้านช่วยตอบ** the owner is asked too after the days that you set.
 - **ลงการ์ดคำขอที่ห้อง** posts a card in a chat room with the name, the type, the days and the state, never the reason.
   Choose a private chat room if not everybody should see it, or **ไม่ลงห้อง** (no room).
 
-### The year, holidays and adjustments
+### Working days, the year, holidays and adjustments
 
 These pages open from the tab **กฎวันลา**.
 
+- **วันทำงานของบ้าน** (working days): the days of the week that the house works, Monday to Friday at first. Other days are
+  not counted as leave, and no reminder goes out on them. Requests that were already sent keep their number of days.
+- **วันหยุดบริษัท** (company holidays) are not counted as leave. For 2027 (B.E. 2570) the 18 holidays that the
+  [Bank of Thailand](https://www.bot.or.th/th/financial-institutions-holiday.html) announced are there already, if the house
+  had none for that year. Delete the days on which you work. Add others one at a time with **เพิ่มวันหยุด**, or bring in up to
+  200 rows with **นำเข้าจาก CSV**: one line for each day, with the date and the name, for example `2027-04-13` or
+  `13/04/2570`. You see the rows before they are saved. A house holds up to 400 holidays.
 - **ปีเริ่มนับ** (start of the year): 1 January or 1 October. As soon as you save, the days already used are counted in
   the new year, so choose it before people start to ask. **ยกไปปีหน้า** (carry over) lets unused days go to the next
   year, up to a number that you set from 1 to 60. It is off at first, and days carry over once only.
-- **วันหยุดบริษัท** (company holidays) are not counted as leave. Add them one at a time with **เพิ่มวันหยุด**, or bring
-  in up to 200 rows with **นำเข้าจาก CSV**: one line for each day, with the date and the name, for example `2027-04-13`
-  or `13/04/2570`. You see the rows before they are saved. A house holds up to 400 holidays.
 - **ปรับวันลารายคน** (adjust the days of one person) adds or takes away up to 60 days of a type for this year. A reason
   is required, and the person can read it.
-- **ส่งออก CSV** (export) needs the right **ดูการลาทั้งหมด**. The file has the name, the team, the type, the dates, the
-  number of days, the state and the approver, never the reason.
+- **ส่งออก CSV** (export) needs the right **ดูการลาทั้งหมด**. The file has the number, the name, the team, the type, the
+  dates, the number of days, the pay, the state and the approver, never the reason.
 
 ### Ask for leave
 
 1. Open the tab **ขอลา** (ask). The days that are left stand at the top.
 2. Choose the type, the first and the last day, and the part of the day: whole days, only the afternoon of the first
-   day, only the morning of the last day, or hours between 08:00 and 18:00.
+   day, only the morning of the last day, or hours between 08:00 and 18:00. Holidays are marked in the calendar.
 3. Write the reason. It is required, with up to 300 characters.
-4. Read the counted days and the names of the people who will approve. Weekends and company holidays do not count, 8
-   hours are one day and the lunch hour from 12:00 to 13:00 is left out.
-5. Press **ส่งคำขอ** (send), or **แจ้งลา** (report) for a type that needs no approval.
+4. If you like, choose who looks after your work in **ฝากงานไว้กับ**. That person learns on which days you are away, not the
+   type or the reason.
+5. Add documents if there are any: up to 5 files of 10 MB each, as JPG, PNG, WebP or PDF. You can also add them later.
+6. Read the box below: how many days are counted, what is left, when you are back at work, and who answers in which order. It
+   also says what still stands in the way. 8 hours are one day and the lunch hour from 12:00 to 13:00 is left out.
+7. Press **ส่งคำขอ** (send), or **แจ้งลา** (report) for a type that needs no approval.
 
-**คำขอของฉัน** (my requests) lists the newest 100. **ยกเลิกคำขอ** (cancel) works while a request waits.
+People with **จัดการฟอร์ม** and approvers can choose a colleague in **ผู้ลา** (who is on leave) and ask for them, for example
+when the colleague is ill. The colleague is told, and the history names who sent it.
+
+### Follow, change or cancel a request
+
+**คำขอของฉัน** (my requests) lists the newest 100. Press one to see its number, every step with the people who answer, what
+they wrote, and everything that happened to it.
+
+- **แก้ไขคำขอ** (change) works while nobody has approved yet, and after it was sent back to you. It then starts again at the
+  first step.
+- **เตือนผู้อนุมัติ** (remind the approvers) works once a day.
+- **ยกเลิกคำขอ** (cancel) takes back a request that waits, and **ยกเลิกวันลา** an approved leave that has not begun. When the
+  leave has begun already, the last approver is asked first. Until they answer you can press **ไม่ยกเลิกแล้ว** (keep it).
 
 ### Approve
 
-Approvers get a notice in the bell and find the requests in **รออนุมัติ** (waiting). Each one shows the reason and the
-days that are left. Press **อนุมัติ** (approve), or **ไม่อนุมัติ** (reject) with a note if you like, then
-**ยืนยันไม่อนุมัติ** (confirm). The person who asked gets a notice of the answer. When somebody reports leave that needs
-no approval, the heads of their team get a notice. Notices never carry the reason for the leave.
+Approvers find the requests in **รออนุมัติ** (waiting), each with the reason and the days that are left. Press a request to
+see its documents and who else is away on the same days. Then choose:
+
+- **อนุมัติ** (approve) or **ไม่อนุมัติ** (reject), with a word if you like.
+- **ส่งกลับให้แก้ไข** (send back) with what has to change. The person changes it and sends it again with the same number.
+- **อนุมัติหลายคำขอพร้อมกัน** (several at once): choose up to 30 in the list and approve them with one press.
+
+Below the list, **ผู้อนุมัติแทน** (stand-in) names somebody who answers for you on the days you are away. It has to be a
+person with the right **อนุมัติการลา** or the owner. You can still answer yourself.
+
+### Notices
+
+The bell and push tell approvers about new requests, and the person about every answer. When somebody reports leave that
+needs no approval, the heads of their team are told. Somebody who has turned on [notices by e-mail](talk-and-chat.en.md#get-them-by-e-mail)
+gets the same as a mail, under the topic **ลางาน** (leave). Notices and mails never carry the reason or the documents.
 
 **ใครลาบ้าง** (who is away) shows the approved leave month by month. The owner and people with **ดูการลาทั้งหมด** see
 the whole house, and approvers see the people whose requests come to them. Press a name to see the whole year of that
-person.
+person. With **ดูการลาทั้งหมด** there is also a page with the days that everybody has left.
 
 ### Who sees what
 
-| Person                                  | Dates, type and state | Reason                         | Days used and left       |
-| --------------------------------------- | --------------------- | ------------------------------ | ------------------------ |
-| The person who asks                     | Their own             | Their own                      | Their own                |
-| An approver in the chain                | Those requests        | Those requests                 | For the types they asked |
-| A person with **ดูการลาทั้งหมด**           | The whole house       | No                             | The whole house          |
-| A person with only **จัดการฟอร์ม**        | No                    | No                             | Only the adjustments     |
-| Readers of the chat room with the cards | The cards             | No                             | No                       |
-| The owner                               | The whole house       | Only when they are an approver | The whole house          |
+| Person                                      | Dates, type and state | Reason and documents                                                   | Days used and left       |
+| ------------------------------------------- | --------------------- | ---------------------------------------------------------------------- | ------------------------ |
+| The person who asks                         | Their own             | Their own                                                              | Their own                |
+| An approver in the chain                    | Those requests        | Those requests                                                         | For the types they asked |
+| The heads told about leave without approval | Those requests        | Those requests                                                         | For the types they asked |
+| Whoever looks after the work                | The dates only        | No                                                                     | No                       |
+| A person with **ดูการลาทั้งหมด**               | The whole house       | No                                                                     | The whole house          |
+| A person with only **จัดการฟอร์ม**            | No                    | No                                                                     | Only the adjustments     |
+| Readers of the chat room with the cards     | The cards             | No                                                                     | No                       |
+| The owner                                   | The whole house       | Only when they are an approver, or told because the person has no head | The whole house          |
 
-When a person leaves the house or is removed, their requests, adjustments, cards and place in a team are deleted.
-Requests that waited for them go to the next approver or to the owner.
+When a person leaves the house or is removed, their requests with the documents, adjustments, cards and place in a team are
+deleted. Requests that waited for them go to the next approver or to the owner.
 
 ## Plan and usage
 
@@ -361,20 +410,21 @@ The page **ความเป็นส่วนตัว** lists what the app ke
 
 ## Limits
 
-| What                                  | Limit                                                                                  |
-| ------------------------------------- | -------------------------------------------------------------------------------------- |
-| Name of the house                     | 40 characters                                                                          |
-| People in the house at the same time  | 50                                                                                     |
-| New houses of one person              | 25 a day, and 200 a day from one network                                               |
-| Life of an invitation link            | 1, 7 or 30 days, or until somebody is removed                                          |
-| Roles                                 | 20, each with a name of up to 24 characters                                            |
-| Leave types, teams, steps of approval | 20, 30, 4                                                                              |
-| Requests of one person that wait      | 30                                                                                     |
-| Length of one leave request           | 366 days                                                                               |
-| First day of a leave request          | From 30 days ago (for types without a rule about asking ahead) to the end of next year |
-| GitHub repositories                   | 30 for the house, 10 for a chat room                                                   |
-| Shared files                          | 10 GB for the house, or as in the plan. 500 MB a day for one person                    |
-| Security history                      | 100 entries, 30 days                                                                   |
+| What                                  | Limit                                                               |
+| ------------------------------------- | ------------------------------------------------------------------- |
+| Name of the house                     | 40 characters                                                       |
+| People in the house at the same time  | 50                                                                  |
+| New houses of one person              | 25 a day, and 200 a day from one network                            |
+| Life of an invitation link            | 1, 7 or 30 days, or until somebody is removed                       |
+| Roles                                 | 20, each with a name of up to 24 characters                         |
+| Leave types, teams, steps of approval | 20, 30, 4                                                           |
+| Requests of one person that wait      | 30                                                                  |
+| Length of one leave request           | 366 days                                                            |
+| First day of a leave request          | From 30 days ago, or as the type says, to the end of next year      |
+| Documents of a leave request          | 5 files of 10 MB each, and 500 MB for the house                     |
+| GitHub repositories                   | 30 for the house, 10 for a chat room                                |
+| Shared files                          | 10 GB for the house, or as in the plan. 500 MB a day for one person |
+| Security history                      | 100 entries, 30 days                                                |
 
 ## Read more
 

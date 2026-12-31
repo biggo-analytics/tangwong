@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0043-leave-requests.md)
 
-- Status: Accepted · 2026-12-28 · Changed 2026-12-31
+- Status: Accepted · 2026-12-28 · Changed 2026-12-31 and 2027-01-01 · Extended by ADR 0056
 
 ## Context
 
@@ -205,3 +205,16 @@ away" page. The mockup is `mock-out/leave/phase2/index.html` (outside the reposi
 - The code applies a new year start as soon as it is saved, not from the next period on as phase 2 says. Requests already
   filed keep their dates and minutes, but the days they used are counted in the new period of their first day
   (`yearStart()` in `apps/worker/src/leave.ts` and `lvPeriod()` in `packages/protocol/src/leave.ts`).
+
+## Changed 2027-01-01
+
+[ADR 0056](0056-leave-flow.en.md) adds the history of a request, sending back, changing, stand-ins, reminders, documents and mail.
+It changes three rules of this ADR:
+
+- Leave that needs no approval can now be read, with its reason, by the heads of the team, or by the owner when there is no other
+  head. Before, they got a notice only.
+- What was approved can be cancelled: at once before it begins, and with the word of the last approver afterwards.
+- The days that count are chosen by the house (Monday to Friday at first), and a type may count every day of the calendar.
+
+The code also re-checks the permission of an approver when they read a decided request. This ADR asked for that ("every read and
+every decision"), but the code did it only while a request waited.
