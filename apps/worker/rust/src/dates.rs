@@ -49,6 +49,7 @@ pub(super) struct Work<'a> {
 }
 
 /// Nobody has to look further than this for a day of work. It ends the search in a house that has none.
+#[cfg(feature = "worker")]
 const HORIZON: i32 = 1500;
 
 impl<'a> Work<'a> {
@@ -67,6 +68,7 @@ impl<'a> Work<'a> {
     }
 
     /// The `nth` working day after `day` (the first is 1).
+    #[cfg(feature = "worker")]
     pub(super) fn after(&self, day: i32, nth: u32) -> Option<i32> {
         (1..=HORIZON)
             .map_while(|n| day.checked_add(n))
@@ -75,6 +77,7 @@ impl<'a> Work<'a> {
     }
 
     /// The last working day before `day`.
+    #[cfg(feature = "worker")]
     pub(super) fn before(&self, day: i32) -> Option<i32> {
         (1..=HORIZON)
             .map_while(|n| day.checked_sub(n))
