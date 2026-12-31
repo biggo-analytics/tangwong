@@ -23,7 +23,8 @@
     flex-basis: 100%;
   }
   .start-goal .btn {
-    min-height: 36px;
+    min-height: 44px;
+    min-width: 44px;
     padding: 6px 10px;
     flex: 1 0 auto;
   }
