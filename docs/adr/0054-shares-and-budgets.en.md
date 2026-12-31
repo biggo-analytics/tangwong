@@ -1,6 +1,6 @@
 # 0054: A share for everyone and a budget for each member
 
-- Status: Proposed
+- Status: Accepted · 2026-12-31
 
 [ภาษาไทย](0054-shares-and-budgets.md)
 
