@@ -856,6 +856,57 @@ describe('HouseSession: music, schedule and tables', () => {
     expect(h.musicWho.value).toEqual(['me', 'ux']);
   });
 
+  it('measures the house clock, which a message read late does not set back', async () => {
+    const midnight = Date.UTC(2030, 11, 31, 17);
+    vi.setSystemTime(midnight - 60_000);
+    const { h, ws } = open();
+    const st = {
+      queue: [],
+      cur: null,
+      playing: false,
+      pos: 0,
+      at: 0,
+      shuffle: false,
+      repeat: false,
+      seq: 0,
+      done: [],
+    };
+    // written 8 seconds ago, read only now (a slow network, or a page that slept)
+    const late = () => ws.receive({ v: 1, t: 'music', st, now: Date.now() - 8_000 });
+    late();
+    expect(h.serverNow()).toBe(Date.now() - 8_000);
+    // this screen is 3 seconds slow, and the answer takes 400 ms
+    const answer = (trip: number) =>
+      vi.fn(async () => {
+        const now = Date.now() + trip / 2 + 3_000;
+        vi.advanceTimersByTime(trip);
+        return new Response(JSON.stringify({ now }));
+      });
+    vi.stubGlobal('fetch', answer(400));
+    expect(await h.syncClock()).toBe(true);
+    expect(h.serverNow()).toBe(Date.now() + 3_000);
+    late();
+    expect(h.serverNow()).toBe(Date.now() + 3_000);
+    // too slow an answer, none, or a strange one changes nothing
+    for (const fetch of [
+      answer(5_000),
+      vi.fn().mockRejectedValue(new Error('offline')),
+      vi.fn(async () => new Response('{}')),
+      vi.fn(async () => new Response('', { status: 404 })),
+    ]) {
+      vi.stubGlobal('fetch', fetch);
+      expect(await h.syncClock()).toBe(false);
+      expect(h.serverNow()).toBe(Date.now() + 3_000);
+    }
+    // an old measurement gives way again
+    const later = performance.now() + 11 * 60_000;
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(later);
+    late();
+    expect(h.serverNow()).toBe(Date.now() - 8_000);
+    clock.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
   it('keeps the schedule in time order and announces only new events by other people', () => {
     const ev = (id: number, uid: string, at: number): HouseEvent => ({
       id,

@@ -67,6 +67,15 @@ describe('HTTP API', () => {
     expect((await api('/api/nope')).status).toBe(404);
   });
 
+  it('tells the time, never from a cache', async () => {
+    const before = Date.now();
+    const res = await api('/api/time');
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    const { now } = (await res.json()) as { now: number };
+    expect(now).toBeGreaterThanOrEqual(before);
+    expect(now).toBeLessThanOrEqual(Date.now());
+  });
+
   it('matches the JSON media type exactly and protects rejected writes too', async () => {
     const post = (type: string) => api('/api/logout', { method: 'POST', headers: { 'Content-Type': type } });
     expect((await post('Application/JSON; charset=utf-8')).status).toBe(200);

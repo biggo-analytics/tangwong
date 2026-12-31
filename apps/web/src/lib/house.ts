@@ -335,6 +335,10 @@ const FRESH_MEET: MeetView = meetView(meetInitial(), Date.now());
 
 const powerOf = (s: FightState, now: number): number => settleFight(s, now).hp;
 
+/** A measured clock holds this long, and only an answer this quick is a measurement. */
+const CLOCK_TRUST_MS = 10 * 60_000;
+const CLOCK_TRIP_MS = 2_000;
+
 export class HouseSession {
   readonly social = signal(viewSocial(initialSocial(), '', Date.now()));
   readonly life = signal(viewLife(initialLife(), '', Date.now()));
@@ -519,8 +523,13 @@ export class HouseSession {
   /** The house's shared music queue (null until the house sends it) and who (uids) listens to it. */
   readonly music = signal<MusicView | null>(null);
   readonly musicWho = signal<string[]>([]);
-  /** Server time minus this screen's clock, from the latest music message (a few tenths of a second off at most). */
+  /**
+   * Server time minus this screen's clock. A music message gives a first estimate, which is behind by however long
+   * the message took to be read (a slow network, a busy or frozen page); `syncClock` measures it.
+   */
   musicOffset = 0;
+  /** `performance.now()` of the latest measurement: while it holds, messages do not move the clock. */
+  private clockAt = -Infinity;
   /** A song was dropped because it cannot be played outside YouTube. */
   onMusicSkip?: () => void;
   readonly events = signal<HouseEvent[]>([]);
@@ -1392,8 +1401,23 @@ export class HouseSession {
   }
 
   private setMusic(view: MusicView | null) {
-    if (view) this.musicOffset = view.now - Date.now();
+    if (view && performance.now() - this.clockAt > CLOCK_TRUST_MS) this.musicOffset = view.now - Date.now();
     this.music.value = view;
+  }
+
+  /** Asks the server for the time and sets the clock by it. False when no quick enough answer came. */
+  async syncClock(): Promise<boolean> {
+    const asked = Date.now();
+    const answer: unknown = await fetch('/api/time', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+    const back = Date.now();
+    const now = (answer as { now?: unknown } | null)?.now;
+    // the server read its clock somewhere between the two: a slow round trip says too little about where
+    if (typeof now !== 'number' || back < asked || back - asked > CLOCK_TRIP_MS) return false;
+    this.musicOffset = Math.round(now - (asked + back) / 2);
+    this.clockAt = performance.now();
+    return true;
   }
 
   /** The house's clock now, in ms. */

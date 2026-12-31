@@ -124,6 +124,9 @@ app.get('/api/health', (c) => {
   return c.json({ ok: true, app: c.env.APP_NAME, version: { id: v?.id ?? '', tag: v?.tag ?? '' } });
 });
 
+/** The server's clock, which a screen measures its own against (the New Year countdown). */
+app.get('/api/time', (c) => c.json({ now: Date.now() }));
+
 /**
  * For the hourly production monitor: 0, or 1 and 2 once stored files pass 2.8 and 3.6 GB (ADR 0041). A level only, so
  * nothing about any house is public; a failed monitor run is what tells the operator.

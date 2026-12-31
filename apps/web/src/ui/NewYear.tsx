@@ -39,21 +39,44 @@ const UNITS: Record<Unit, [string, string]> = {
 /** The reactions the "light a firework" button goes through: a different firework each time. */
 const LIGHTS: Emote[] = ['wow', 'heart', 'clap', 'laugh', 'fire', 'pray'];
 
-/** Now on the house's clock, drawn again at every full second. */
+/** How often the clock is measured again while the countdown is there, and how soon after a failed try. */
+const SYNC_MS = 5 * 60_000;
+const RETRY_MS = 15_000;
+
+/** Now on the house's clock, measured against the server and drawn again at every full second. */
 function useSeconds(house: HouseSession) {
   const [now, set] = useState(() => house.serverNow());
   useEffect(() => {
     let timer = 0;
+    let again = 0;
+    let gone = false;
     const tick = () => {
+      clearTimeout(timer);
       const at = house.serverNow();
       set(at);
       timer = window.setTimeout(tick, 1000 - (at % 1000) + 4);
     };
+    const sync = async () => {
+      clearTimeout(again);
+      const measured = await house.syncClock();
+      if (gone) return;
+      clearTimeout(again);
+      again = window.setTimeout(sync, measured ? SYNC_MS : RETRY_MS);
+      tick();
+    };
+    // a page that was away may have been told the time late, or had its clock changed
+    const back = () => {
+      tick();
+      if (!document.hidden) void sync();
+    };
     tick();
-    document.addEventListener('visibilitychange', tick);
+    void sync();
+    document.addEventListener('visibilitychange', back);
     return () => {
+      gone = true;
       clearTimeout(timer);
-      document.removeEventListener('visibilitychange', tick);
+      clearTimeout(again);
+      document.removeEventListener('visibilitychange', back);
     };
   }, [house]);
   return now;
