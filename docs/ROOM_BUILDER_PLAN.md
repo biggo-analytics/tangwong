@@ -22,9 +22,9 @@
 
 ส่วนที่ทำแล้ว
 
-- ที่ดิน ห้อง ทางเดิน ประตูที่เกิดเอง และการเปิดปิดประตู (`land.add`, `land.del`, `room.add`, `room.edit`, `room.move`, `room.del`, `room.undo`, `corridor.add`, `corridor.del`, `door.toggle`)
+- ที่ดิน ห้อง ทางเดิน ประตูที่เกิดเอง และการเปิดปิดประตู (`land.add`, `land.del`, `room.add`, `room.edit`, `room.move`, `room.del`, `room.undo`, `room.gone`, `corridor.add`, `corridor.del`, `door.toggle`)
 - กำแพงกั้นในห้อง (`wall.add`, `wall.del`) ตามภาคผนวกท้ายเอกสาร ใช้แทนห้องรูปตัว L
-- ลบห้องแล้วกู้คืนได้ภายใน 24 ชั่วโมง (`UNDO_MS`) และจำกัด 20 layout op ต่อนาทีต่อคน (`LAYOUT_OPS_PER_MIN` ใน `apps/worker/src/space-do.ts`) ตามแผน
+- ลบห้องแล้วกู้คืนได้ภายใน 24 ชั่วโมง (`UNDO_MS`) จากปุ่ม **เลิกลบ** 30 วินาทีแรก หรือจากรายการ **ห้องที่ลบไปแล้ว** ในเครื่องมือลบ (`room.gone`, `apps/web/src/ui/GoneRooms.tsx`) และจำกัด 20 layout op ต่อนาทีต่อคน (`LAYOUT_OPS_PER_MIN` ใน `apps/worker/src/space-do.ts`) ตามแผน
 - พื้น 31 แบบและกำแพง 11 แบบที่คัดมาจากชุดภาพ LimeZu (`apps/web/src/art/rooms.json`) ซึ่งน้อยกว่า "เกือบทั้งชุด" ที่แผน Phase 2 เสนอ
 
 ส่วนที่ต่างจากแผน

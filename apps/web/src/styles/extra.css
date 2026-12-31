@@ -5009,6 +5009,61 @@ form.danger .btn {
   border: 1px solid var(--line);
 }
 
+/* The rooms deleted in the last day, in the card of the ลบ tool. */
+.build-gone {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.build-gone h3 {
+  margin: 0;
+  color: var(--ink-2);
+  font: 600 12px var(--f-body);
+}
+.build-gone ul {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.build-gone li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--card);
+}
+.build-gone li > span {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+.build-gone b {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.build-gone small {
+  color: var(--ink-2);
+}
+.build-gone small.no {
+  color: var(--danger-ink);
+}
+.build-gone .btn {
+  flex: none;
+  min-height: 32px;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .build-gone .btn {
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+}
+
 /* Ready-made rooms (ห้องพร้อมใช้): a card per template with its picture. */
 .prefab-list {
   display: grid;

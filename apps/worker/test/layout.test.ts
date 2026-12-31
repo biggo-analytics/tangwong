@@ -1,5 +1,5 @@
 import { env, runInDurableObject } from 'cloudflare:test';
-import { LEGACY_BY, type PeerInfo, type SpaceServerMsg, STYLE_MAX } from '@tangwong/protocol';
+import { LEGACY_BY, MAX_DECOR, type PeerInfo, type SpaceServerMsg, STYLE_MAX, UNDO_MS } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { canHear, type SpaceDO } from '../src/space-do';
 import {
@@ -140,6 +140,81 @@ it('deletes a room with its furniture, undo brings both back; corridors stay', a
   });
   ca.send({ t: 'room.undo', id: room.id });
   expect(await reason(ca)).toBe('expired');
+});
+
+it('lists the deleted rooms that can still come back, for whoever may build', async () => {
+  const { ca, cb, house } = await twoInHouse();
+  const sql = <T>(q: string, ...args: number[]) =>
+    runInDurableObject(
+      env.SPACE.get(env.SPACE.idFromName(house.id)),
+      (_o: SpaceDO, state) => state.storage.sql.exec<Record<string, never>>(q, ...args).toArray() as T[],
+    );
+  const gone = async () => {
+    ca.send({ t: 'room.gone' });
+    return (await ca.next('rooms.gone')).rooms;
+  };
+  ca.send({ t: 'land.add', x: 59, y: 0, w: 32, h: 16 });
+  await cb.next('layout');
+  ca.send({ t: 'room.add', x: 60, y: 1, w: 8, h: 8, name: 'ห้องทำงาน' });
+  await cb.next('layout', (m) => m.did === 'room');
+  ca.send({ t: 'room.add', x: 72, y: 1, w: 8, h: 8 });
+  const [work, plain] = (await cb.next('layout', (m) => m.did === 'room')).layout.rooms;
+  ca.send({ t: 'decor.add', item: 'sofa-1', x: 62 * 16, y: 6 * 16 });
+  await cb.next('decor');
+  expect(await gone()).toEqual([]);
+
+  for (const r of [work!, plain!]) {
+    ca.send({ t: 'room.del', id: r.id });
+    await cb.next('layout', (m) => m.did === 'room.del');
+  }
+  // the last one first, each with the end of its day and the number of pieces that come with it
+  const rows = await sql<{ id: number; deleted_at: number }>('SELECT id, deleted_at FROM rooms');
+  const until = (id: number) => rows.find((r) => r.id === id)!.deleted_at + UNDO_MS;
+  expect(await gone()).toEqual([
+    { ...plain, pieces: 0, until: until(plain!.id) },
+    { ...work, pieces: 1, until: until(work!.id) },
+  ]);
+  cb.send({ t: 'room.gone' });
+  expect((await cb.next('error')).code).toBe('not_allowed');
+
+  // a minute past its day a room is off the list; a minute before the end it still comes back, furniture and all
+  await sql('UPDATE rooms SET deleted_at = deleted_at - ? WHERE id = ?', UNDO_MS + 60_000, plain!.id);
+  await sql('UPDATE rooms SET deleted_at = deleted_at - ? WHERE id = ?', UNDO_MS - 60_000, work!.id);
+  expect((await gone()).map((r) => r.id)).toEqual([work!.id]);
+  ca.send({ t: 'room.undo', id: work!.id });
+  expect((await cb.next('layout', (m) => m.did === 'room.undo')).layout.rooms).toEqual([work]);
+  expect((await cb.next('decor.batch', (m) => m.decor.length > 0)).decor.map((d) => d.item)).toEqual(['sofa-1']);
+  expect(await gone()).toEqual([]);
+});
+
+it('a deleted room stays out while the house has no room for its furniture', async () => {
+  const { ca, cb, house } = await twoInHouse();
+  const fill = (upTo: number) =>
+    runInDurableObject(env.SPACE.get(env.SPACE.idFromName(house.id)), (_o: SpaceDO, state) => {
+      const live = () =>
+        state.storage.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM decor WHERE gone_with IS NULL').one().n;
+      for (let n = live(); n < upTo; n++)
+        state.storage.sql.exec(
+          "INSERT INTO decor(item, x, y, turn, flip, by, at) VALUES ('plant-office', 0, 16, 0, 0, 'x', 1)",
+        );
+      for (let n = live(); n > upTo; n--)
+        state.storage.sql.exec("DELETE FROM decor WHERE id = (SELECT MAX(id) FROM decor WHERE by = 'x')");
+    });
+  ca.send({ t: 'land.add', x: 59, y: 0, w: 16, h: 16 });
+  await cb.next('layout');
+  ca.send({ t: 'room.add', x: 60, y: 1, w: 8, h: 8 });
+  const room = (await cb.next('layout', (m) => m.did === 'room')).layout.rooms[0]!;
+  ca.send({ t: 'decor.add', item: 'sofa-1', x: 62 * 16, y: 6 * 16 });
+  await cb.next('decor');
+  ca.send({ t: 'room.del', id: room.id });
+  await cb.next('layout', (m) => m.did === 'room.del');
+  // filled up meanwhile: the sofa would be one piece too many
+  await fill(MAX_DECOR);
+  ca.send({ t: 'room.undo', id: room.id });
+  expect(await reason(ca)).toBe('decor_limit');
+  await fill(MAX_DECOR - 1);
+  ca.send({ t: 'room.undo', id: room.id });
+  expect((await cb.next('layout', (m) => m.did === 'room.undo')).layout.rooms).toEqual([room]);
 });
 
 it('every built room is a private voice zone', () => {

@@ -92,7 +92,7 @@ Guide: [The house](docs/guide/house.en.md)
   first), a farmhouse, a space station or three other offices ([ADR 0048](docs/adr/0048-houses-without-base.en.md)).
   Older houses keep the map and the rooms they have.
 - **Build.** Paint land with a brush, add rooms, corridors, walls and automatic doors, or place one of 25 ready-made rooms
-  in the office, farmhouse and space styles. After you delete a room, a button to undo it stays for 30 seconds.
+  in the office, farmhouse and space styles. A deleted room can be brought back for 24 hours.
 - **Decorate** with more than 4,900 pieces: furniture, farm, animals, shops, streets, trees that grow a stage a day and
   crops you plant, water and pick. A list of categories, filters and a search help to find a piece. After you delete one,
   a button to undo it stays for 15 seconds.
