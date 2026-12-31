@@ -548,6 +548,9 @@ Asia/Bangkok) and groups the PRs:
 
 - A new version waits seven days before Dependabot proposes it, because a release that somebody tampered with is usually
   found within days. Security updates do not wait.
+- Node in the base images stays on the version that CI runs (`node-version` in `.github/actions/setup/action.yml`), so
+  Dependabot only proposes newer builds of the same tags, and does so without the seven days. To move to another
+  version of Node, change CI and the images in one PR.
 - Other major versions arrive as separate PRs and may need code changes · at most 5 npm PRs and 3 cargo PRs are open at a
   time.
 - Security updates arrive as separate PRs as soon as an advisory is published.
