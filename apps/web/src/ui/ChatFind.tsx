@@ -217,28 +217,34 @@ export function FilesLinks(props: {
       list.map((i) => i.msg),
       (m) => props.nameOf(m.uid),
     );
-  const thumb = (i: FileItem) => (
-    <a
-      key={i.msg.id}
-      class="mthumb"
-      href={api.fileUrl(props.house.id, i.msg.file!.id)}
-      target="_blank"
-      rel="noopener"
-      title={i.msg.file!.name}
-      onClick={(e) => {
-        if (!IMAGE_TYPES.has(i.msg.file!.type) || !isPlainClick(e)) return;
-        e.preventDefault();
-        const g = shots(media);
-        openViewer(g, i.msg.file!.id, g[0]!, e.currentTarget);
-      }}
-    >
-      {i.msg.file!.type.startsWith('image/') ? (
-        <img src={api.fileUrl(props.house.id, i.msg.file!.id)} alt={i.msg.file!.name} loading="lazy" decoding="async" />
-      ) : (
-        <span class="vthumb">▶ {i.msg.file!.name}</span>
-      )}
-    </a>
-  );
+  const thumb = (i: FileItem) => {
+    const file = i.msg.file!;
+    // like FileCard: a picture opens in the viewer, anything else (a video) is saved
+    const img = IMAGE_TYPES.has(file.type);
+    return (
+      <a
+        key={i.msg.id}
+        class="mthumb"
+        href={api.fileUrl(props.house.id, file.id, !img)}
+        target={img ? '_blank' : undefined}
+        rel="noopener"
+        download={img ? undefined : file.name}
+        title={file.name}
+        onClick={(e) => {
+          if (!img || !isPlainClick(e)) return;
+          e.preventDefault();
+          const g = shots(media);
+          openViewer(g, file.id, g[0]!, e.currentTarget);
+        }}
+      >
+        {file.type.startsWith('image/') ? (
+          <img src={api.fileUrl(props.house.id, file.id)} alt={file.name} loading="lazy" decoding="async" />
+        ) : (
+          <span class="vthumb">▶ {file.name}</span>
+        )}
+      </a>
+    );
+  };
   return (
     <div class="cfiles2">
       <div class="csearch">

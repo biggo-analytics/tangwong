@@ -149,7 +149,8 @@ Open **อื่น ๆ → ป้องกันลืมปิด** (do not fo
 - **แจ้งเตือนบนเครื่องเมื่อไปใช้แอปอื่น** (notify me when I use another app) reminds you outside the page after 3 minutes away.
 
 While a device is on, the bar “เปิดอยู่” (on) says for how long and how many people are in range. The microphone button only
-mutes. **ปิดทั้งหมด** (turn all off) really lets go of the microphone, the camera and the screen.
+mutes. **ปิดทั้งหมด** (turn all off) really lets go of the microphone, the camera and the screen. If the browser still shows
+the microphone in use after you muted it, open **อื่น ๆ → ป้องกันลืมปิด** and press **ปิดทั้งหมด** there.
 
 ### The floating window
 
