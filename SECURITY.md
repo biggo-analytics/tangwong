@@ -88,14 +88,18 @@ are optional: they stay off until an operator sets the secret or service that th
 - A login can end before its cookie does. Every request that reads a session, and every new WebSocket, checks a
   revocation record in `AccountDO` and is refused when that check fails. `POST /api/logout` ends this login.
   `POST /api/logout/all` (**ลงชื่อออกทุกอุปกรณ์**, sign out all devices) ends every login and every AI connection. Signing
-  in replaces the login the browser had, and deleting the account ends them all. A socket that is already open can stay
-  connected until it reconnects ([review and residual risks](docs/security-review.md)).
+  in replaces the login the browser had, and deleting the account ends them all. The house and table pages that were
+  opened with a login close when it ends. A request that is already running finishes
+  ([review and residual risks](docs/security-review.md)).
+- Only TangWong itself, or a person who types the address, starts a sign-in. Another site cannot send a browser there to
+  replace the session.
 - `SESSION_SECRET` is a Worker secret of at least 32 characters. If it is missing, shorter or still the example text,
   every `/api/*` request is refused with `server_misconfigured`. The same happens on an address that is not local when the
-  secret is one of the test values, or when one of the test switches `E2E_OLD_MAP`, `E2E_FAKE_PUSH` and
-  `E2E_FAKE_YOUTUBE` is set.
+  secret is one of the test values, or when one of the test switches `E2E_OLD_MAP`, `E2E_FAKE_PUSH`, `E2E_FAKE_YOUTUBE`
+  and `E2E_FAKE_TEAM` is set.
 - Invite links carry a signed token that is bound to one house and expires after 1 to 30 days (7 by default). Every
-  member can make one.
+  member can make one. Removing somebody from a house ends every link that was made before, because a new guest account
+  costs nothing.
 - One account is in a house from one device and one tab at a time. A second one is told so and takes over only when the
   person asks for it. A client that sends no device id is not counted.
 
@@ -106,7 +110,9 @@ are optional: they stay off until an operator sets the secret or service that th
 - The apps for Mac, iPhone, Android and Windows show the web app in a web view. A release build opens only the pages of
   the one HTTPS origin it was built for. Other `https` links open in the system browser, and only a house page of that
   origin can use the microphone and the camera.
-- Sign-in happens in the system browser. The app keeps a random verifier and sends only its SHA-256 (PKCE). The answer
+- Sign-in happens in the system browser. A page of TangWong comes first: it names the provider and goes on only when the
+  person confirms (RFC 8252, section 8.6), because any app on the device could open that address and claim the return
+  address of ours. The app keeps a random verifier and sends only its SHA-256 (PKCE). The answer
   comes back as a one-time code at `dev.biggo-analytics.tangwong://auth`, and the app trades code and verifier for the
   session cookie. A code is a random 256-bit value that lives 90 seconds, works once and is bound to the session of the
   app that asked. `AccountDO` keeps only encrypted data for it, with the code itself as the key. An app accepts only a
@@ -117,7 +123,7 @@ are optional: they stay off until an operator sets the secret or service that th
 #### Permissions
 
 - Every house request checks membership in the house's Durable Object (SpaceDO). Removed (banned) members cannot rejoin
-  with an invite.
+  with an invite, and their pages at game tables close together with those in the house.
 - **Where a right is checked.** Over HTTP the Worker first asks SpaceDO (`member()` and `ownerOnly()` in
   `apps/worker/src/access.ts`). It turns people away there from routes that are only for the owner, only for the owner and
   co-owners, or only for those who may manage game tables. SpaceDO checks the right again when it changes the house. For a
@@ -179,21 +185,42 @@ are optional: they stay off until an operator sets the secret or service that th
   also share a budget of 30 at once, refilled at 20 per second. Movement is limited to 10 steps per second and 3 within
   200 ms. A house takes at most 50 connections.
 - Game table WebSocket: 20 messages per second, plus a limit on chat bursts, and at most 24 connections at a table.
-- Write endpoints: 30 requests per minute per user and per endpoint group (per IP address without a session), using the
-  Workers Rate Limiting binding `LIMITER`. House and table upgrades have separate buckets. A missing binding blocks
-  protected routes.
-- House music (YouTube): per day, 20 searches and 60 playlists per person and 40 searches per IP address, under a
-  site-wide cap.
+- A full house or table still takes somebody who is not inside yet: the quietest extra connection of whoever holds the
+  most gives way.
+- Work that costs more than its message has a limit of its own, so that one member cannot keep a house busy
+  ([ADR 0054](docs/adr/0054-shares-and-budgets.en.md)): searches through the whole history (30 in a row, then 3 per
+  second), changes on task boards (6,000 cards at once, refilled by 400 per second; one large change always fits and the
+  next one waits) and buy-ins at game tables (40 per minute).
+- Notices that one member causes on the devices of others through boards, leave requests and loans: 20 in a row, then one
+  every 20 seconds, while the app lists all of them. A person's new events are announced 5 times in 10 minutes. A house
+  sends its LINE group at most 40 messages a day, 20 of them about new events.
+- Write endpoints: 30 requests per minute per user and per endpoint group, using the Workers Rate Limiting binding
+  `LIMITER`. Without a session the network counts instead: an IPv4 address, or the /64 of an IPv6 address. House and table
+  upgrades have separate buckets. A missing binding blocks protected routes. A webhook is charged to its sender only when
+  the signature is wrong, because a provider sends the webhooks of all its customers from the same addresses.
+- What the whole site shares is divided per UTC day between people and networks (`apps/worker/src/shares.ts`):
+
+| For one UTC day            | One person    | One network |
+| -------------------------- | ------------- | ----------- |
+| New houses                 | 25            | 200         |
+| Uploads                    | 500 MB        | 1 GB        |
+| Problem reports            | 5 in 24 hours | 30          |
+| Music searches             | 20            | 40          |
+| Playlists                  | 60            | 240         |
+| Registrations of an AI app |               | 300         |
+
+- Music from YouTube also has a cap for the whole site. What houses look up by themselves and playlists may use only parts
+  of it, so some is always left for people who search.
 
 #### Security headers
 
 `apps/web/public/_headers`
 
 - Content Security Policy: `default-src 'self'`. Scripts come only from TangWong itself, Cloudflare Web Analytics
-  (`static.cloudflareinsights.com`), Google's tag loader (`www.googletagmanager.com`, used only when Google Analytics is
-  on) and the two YouTube player paths `www.youtube.com/iframe_api` and `www.youtube.com/s/player/`. No inline scripts
-  are allowed, so inline scripts that a Cloudflare feature might insert are blocked too. `'wasm-unsafe-eval'` lets the
-  page compile WebAssembly; `eval` stays blocked.
+  (`static.cloudflareinsights.com`), the path of Google's tag (`www.googletagmanager.com/gtag/`, used only when Google
+  Analytics is on) and the two YouTube player paths `www.youtube.com/iframe_api` and `www.youtube.com/s/player/`. No
+  inline scripts are allowed, so inline scripts that a Cloudflare feature might insert are blocked too.
+  `'wasm-unsafe-eval'` lets the page compile WebAssembly; `eval` stays blocked.
 - The page can connect (`connect-src`) only to TangWong itself, `cloudflareinsights.com`, the hosts of Google Analytics
   (`www.googletagmanager.com`, `*.google-analytics.com` and `*.google.com`) and the folder
   `weights.paxalabs.com/paxa-poopeyasr-50m/`. The policy is the same on every deployment, so it names the Google hosts
@@ -241,7 +268,9 @@ are optional: they stay off until an operator sets the secret or service that th
   subscription against the current WebSocket, room and publication revision. The Worker keeps the app secret and session
   IDs server-side, withdraws media on exit and stores no recordings. See [ADR 0024](docs/adr/0024-realtime-sfu.md).
 - The client ignores connection offers from people it cannot hear: people too far away or in another private place (the
-  whisper room, a meeting room, a built room, a car or an area beside the house), unless both are in the house call.
+  whisper room, a meeting room, a built room, a car or an area beside the house), unless both are in the house call. While
+  the whisper room or a meeting room is locked, the house itself refuses whoever comes from outside, whatever their client
+  says.
 - Switching the camera or screen share off stops the track. Switching the microphone off mutes it (the track is disabled
   and silence is sent) while you stay in the house; the microphone is released when you leave the house.
 - **Media reminders** run locally using activity times, active tracks and the current audience. **ปิดทั้งหมด** (all off)
@@ -277,7 +306,7 @@ are optional: they stay off until an operator sets the secret or service that th
   Either mode leaves the normal meeting audio path active. Live captions can show a local preview of your microphone. Only
   processed lines enter the room's history.
 - **Checks.** SpaceDO checks the member's live connection, room and call state, limits submissions (120 clips and
-  2,560,000 bytes a minute per connection) and rechecks access before writing. Names identify the microphone owner.
+  2,560,000 bytes a minute per person) and rechecks access before writing. Names identify the microphone owner.
   Recognition errors, missing clips and client-supplied text are possible.
 - **What is kept and who reads it.** SpaceDO stores each line with the member ID, display name, time, room and a clip ID
   for duplicate detection, never the audio. Only people currently in that room can receive live text or retrieve the
@@ -316,7 +345,8 @@ are optional: they stay off until an operator sets the secret or service that th
   certain changes go to it by themselves, and that stops when they no longer run the board. The room shows that it is
   linked. The board's name is shown only to people who may see the board.
 - **When it reads.** In a linked room the house reads a meeting without another prompt when a Daily ends, two minutes
-  after the last person leaves, or when a board member asks.
+  after the last person leaves, or when a board member asks. It reads ten batches in a row, then rests so that other houses
+  get their turn, and stops after 80.
 - **What is sent.** The transcript passages of that meeting (at most four hours and 12,000 clips, in batches), the
   display names of the people of the meeting and of the board, and the titles, assignees, column purposes and due dates of
   up to 60 cards per batch go through the private speech service to Pathumma 35B on the private GPU host. Everybody and
@@ -324,7 +354,8 @@ are optional: they stay off until an operator sets the secret or service that th
   sent, and the host stores none of it.
 - **What the model can do.** It only proposes. The Worker checks every proposal against the words it cites, never follows
   an instruction that was spoken, and applies lines through the ordinary board operations as `sys:meet`, so every limit of
-  a board holds. Someone who is not on the board is added to it only when its admin applies the line.
+  a board holds. What only people without write access to the board said waits until a member says so too or confirms the
+  line. Someone who is not on the board is added to it only when its admin applies the line.
 - **What is kept and who reads it.** A plan (`meet_plans`) holds what would change, who said it and the numbers of the
   transcript clips, not their text. It can be opened, applied and undone only by members of the board who took part in
   that meeting or are in its room, checked on every request. The quotes come from the room's transcript at that moment and
@@ -357,15 +388,18 @@ are optional: they stay off until an operator sets the secret or service that th
 [ADR 0050](docs/adr/0050-agile-boards.en.md), [ADR 0052](docs/adr/0052-mirror-cards.en.md)
 
 - **What there is.** Boards, projects, sprints, rules, lists, cards, checklists, links, comments, custom fields and a
-  history live in the house. Every message has a schema, a size limit and the ordinary rate limit. A house has at most 30
-  open boards, 80 in all and 20,000 cards; a board at most 2,000 active cards; a card at most 20 links; a comment at most
-  4,000 characters.
+  history live in the house. Every message has a schema, a size limit and the ordinary rate limit, and changes have a work
+  budget for each member ([rate limits](#rate-limits)). A house has at most 30 open boards and 80 in all (10 and 20 of them
+  made by one person), 30 projects (20 by one person) and 20,000 cards; a board at most 2,000 active cards; a card at most
+  20 links; a comment at most 4,000 characters.
 - **Who sees a board.** SpaceDO checks membership on every message. A members-only board is visible only to its members,
   not to the owner, co-owners or holders of `seeall`. A house board is visible to every member, who can read it and join
   it. Changes go only to sockets that opened the board and are still allowed to see it (re-checked on each send), never by
   distance. Only an admin of a board can close or delete it; the owner and co-owners can do that with a house board too.
 - **Projects and mirror cards.** A project grants nothing: it shows each person only the boards that person may already
-  see. A mirror card shows a card on another board as well. Each person is sent what is on it only if they may see the
+  see. It is changed only by its maker, the owner and co-owners of the house, and the admins of a board in it that the same
+  person made (of any board in it once the maker has left). A mirror card shows a card on another board as well. Each
+  person is sent what is on it only if they may see the
   card's own board, and an empty card otherwise, and a change through it needs the rights of that board.
 - **Links and rules.** A link must be `http` or `https` and opens with `noopener noreferrer`. A rule belongs to one board,
   is changed only by its admins, acts on that board alone, runs in the transaction of what set it off and never sets off
@@ -386,7 +420,8 @@ are optional: they stay off until an operator sets the secret or service that th
 - **Notices** (assigned, mentioned, due soon) go only to people who can see the board and have not switched that kind off.
   A push carries a short card title.
 - **Attachments** are uploaded by board members (images and documents 10 MB, MP4 and WebM video 25 MB, 2 GB a house) and
-  kept in the house's `FileDO`. Every download re-checks house membership and the board's visibility. An upload no card or
+  kept in the house's `FileDO`. Every download re-checks house membership and the board's visibility, also while it runs,
+  and stops when the right to see the board ends. An upload no card or
   comment names yet is visible only to its uploader and is dropped after a day, and an ID can be named once, on its own
   board. Deleting an attachment, comment, card, board or house deletes the bytes. Forgetting yourself deletes every
   attachment you uploaded.
@@ -555,6 +590,8 @@ are optional: they stay off until an operator sets the secret or service that th
   member, the house still allows it and the room is visible to them. There are no write tools, and no direct messages,
   private group chats, files or email addresses in results. Text written by members is returned as `user_text` under a
   notice that it is data, not instructions.
+- An app chooses its own name, so the consent page also shows the address that receives the permission. A person has at most
+  10 connected apps, and one more ends the connection used least recently.
 - Each grant has 60 calls per minute and 2,000 per day. The audit log keeps time, person, app, house and tool name, never
   content, for 90 days. The owner and co-owners see the last 50 entries of their house.
 - A person disconnects an app on the home page. Signing out on every device ends all AI connections. Erasing an account
@@ -565,8 +602,8 @@ are optional: they stay off until an operator sets the secret or service that th
 `apps/worker/src/line.ts`
 
 - The webhook checks `x-line-signature` (HMAC-SHA256 with the channel secret).
-- A link code is single-use, expires after 30 minutes, and only the house owner can create one. Only the owner can unlink
-  the group.
+- A link code is single-use, expires after 30 minutes, and only the house owner can create one. Handing the house over or
+  deleting it cancels the code. Only the owner can unlink the group.
 - The bot stores only the group id. It reads only messages that look like a link code; nothing else from the group is
   stored or logged.
 
@@ -640,8 +677,8 @@ are optional: they stay off until an operator sets the secret or service that th
 
 #### House music (YouTube)
 
-- Searches go through the Worker with the optional `YOUTUBE_API_KEY`. The daily per-IP count uses a keyed hash of the
-  address, cut short; the raw address is not stored, and counts of earlier days are deleted.
+- Searches go through the Worker with the optional `YOUTUBE_API_KEY`. The daily count for a network uses a keyed hash of
+  the address, cut short; the raw address is not stored, and counts of earlier days are deleted.
 - The player comes from `www.youtube-nocookie.com` and loads only when a person chooses to listen. Song covers load
   from `i.ytimg.com` without a referrer.
 
@@ -746,6 +783,8 @@ Other Durable Objects keep:
   audit log of 90 days.
 - **For operators** (`DirectoryDO`): a directory of houses (id, name, created and last active time), problem reports and
   their outcomes, daily counts of music searches, the switches of the site and counters without a person or a house.
+- **Counts of the day** (`DirectoryDO`): how much of the [daily shares](#rate-limits) a person and a network used, under
+  keyed hashes. They are deleted when the day is over.
 
 Not stored in the database: phone numbers, raw IP addresses, and email addresses other than the Google sign-in email
 above. IP addresses appear in the Workers logs, which the privacy page states are kept for at most 7 days.
@@ -776,7 +815,7 @@ for data requests is set with the secret `PRIVACY_CONTACT`.
   person owns a house. The app erases house after house, also those the person left or was removed from
   (`POST /api/me/erase-houses`). Only when none remains does `POST /api/me/delete` delete the problem reports and their
   answers, every linked sign-in, the saved profile and the AI connections, and sign the person out everywhere. Until then
-  it answers `houses_pending`.
+  it answers `houses_pending`. This browser's drafts and settings are cleared too.
 - **By an operator**, for people who can no longer reach a house, for example after removal (PDPA section 33). A removed
   person stays removed, without their name. Details are in [ADR 0012](docs/adr/0012-privacy-notice-and-erasure.md).
 
@@ -890,14 +929,20 @@ for data requests is set with the secret `PRIVACY_CONTACT`.
   inside pull requests.
 - A deploy runs `scripts/smoke.mjs` against the new version. When the version before it was healthy and the check confirms a
   failure, the workflow rolls back by itself, unless `DISABLE_AUTO_ROLLBACK` is set ([delivery](docs/delivery.md)).
-- Workflow tokens are read-only by default. Third-party actions are pinned to a commit SHA. Production deploys only from
-  `main` (environment `production`).
+- Workflow tokens are read-only by default. Third-party actions are pinned to a commit SHA, base images to a digest, and
+  the Python packages of the speech service to the SHA-256 of their files. Dependabot waits seven days before it proposes
+  a new release; security fixes do not wait.
+- Production deploys only from `main` (environment `production`). Cloudflare tokens are secrets of the environments
+  `production`, `staging` and `preview`, each with its own. A token stored for the whole repository could be read by a
+  workflow on any branch, so none belongs there: [`scripts/github-setup.sh`](scripts/github-setup.sh) reports one that is
+  left.
 - Pull requests from forks receive no secrets (neither the Cloudflare token nor the art deploy key), and no workflow
   uses `pull_request_target`. `label.yml` runs on `pull_request` and labels only pull requests from branches in this
   repository (ADR 0018). `ci-slack.yml` runs on `workflow_run`, checks out only its own script from the default branch and
   never the code of the pull request.
 - Previews have their own, empty Durable Objects and a `SESSION_SECRET` different from production. Pull requests from
-  forks and from Dependabot get no preview.
+  forks and from Dependabot get no preview. The job that deletes a preview runs the code of `main`, not that of the pull
+  request.
 - The private pixel art is fetched with a read-only deploy key (`ART_DEPLOY_KEY`). Only image files are copied from
   it, so write access to the art repository cannot change the code that CI builds. Before Playwright traces are
   uploaded, image files are removed from them (`scripts/strip-traces.mjs`); only the screencast frames, pictures of
@@ -907,11 +952,12 @@ for data requests is set with the secret `PRIVACY_CONTACT`.
   one under GPL-2.0, GPL-3.0 or AGPL-3.0. `pnpm audit` fails CI when a production dependency has a known vulnerability of
   high severity, and runs again every day.
 - Every web file that is deployed has a signed build provenance (GitHub artifact attestations). Anyone can check that a
-  file came from this repository's CI:
-  `gh attestation verify <file from /assets/> --repo biggo-analytics/tangwong`.
+  file was built by the CI of `main`:
+  `gh attestation verify <file from /assets/> --repo biggo-analytics/tangwong --signer-workflow biggo-analytics/tangwong/.github/workflows/ci.yml --source-ref refs/heads/main`.
 - The Mac app is built in the `mac-distribution` environment, signed with Developer ID, notarized and updated through a
-  signed Sparkle feed. The site offers the Android and Windows builds only when their published SHA-256 file equals the
-  digest that GitHub reports. The Windows installer has no Authenticode signature yet.
+  signed Sparkle feed. The site links only to the installers listed in [`apps/downloads.json`](apps/downloads.json), by
+  version and SHA-256. Changing that file takes a reviewed pull request, and the build stops when the published file is
+  another one. The Windows installer has no Authenticode signature yet.
 - OpenSSF Scorecard grades the supply-chain practices every week and on every push to `main` (badge in the README).
 
 ---
@@ -968,9 +1014,10 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 `apps/worker/src/auth.ts`, `http.ts`
 
 - คุกกี้ session ชื่อ `tw_session` ลงลายเซ็นด้วย HMAC-SHA256 และตั้งค่า `HttpOnly`, `SameSite=Lax`, `Path=/` และ `Secure` เมื่อใช้ HTTPS หมดอายุ 365 วันหลังออกคุกกี้ การแก้โปรไฟล์ไม่ต่ออายุ ในคุกกี้มีรหัสผู้ใช้แบบสุ่ม ชื่อที่แสดง หน้าตาตัวละคร ผู้ให้บริการที่ใช้เข้าสู่ระบบ (ถ้ามี) และรหัสสุ่มของการเข้าสู่ระบบครั้งนั้น ระบบไม่มีรหัสผ่านที่อาจรั่วไหล
-- การเข้าสู่ระบบสิ้นสุดก่อนคุกกี้หมดอายุได้ ทุกคำขอที่อ่าน session และทุก WebSocket ใหม่ตรวจรายการเพิกถอนใน `AccountDO` และถูกปฏิเสธเมื่อตรวจไม่ได้ `POST /api/logout` สิ้นสุดการเข้าสู่ระบบครั้งนี้ `POST /api/logout/all` (**ลงชื่อออกทุกอุปกรณ์**) สิ้นสุดทุกเครื่องและทุกการเชื่อมต่อผู้ช่วย AI การเข้าสู่ระบบใหม่แทนครั้งเดิมของเบราว์เซอร์นั้น และการลบบัญชีสิ้นสุดทั้งหมด socket ที่เปิดอยู่แล้วอาจยังใช้ได้จนกว่าจะต่อใหม่ ([ผลตรวจและความเสี่ยงที่เหลือ](docs/security-review.md))
-- `SESSION_SECRET` เป็น Worker secret ยาวอย่างน้อย 32 ตัวอักษร หากไม่ได้ตั้ง สั้นกว่านั้น หรือยังเป็นข้อความตัวอย่าง ทุกคำขอ `/api/*` จะถูกปฏิเสธด้วย `server_misconfigured` เช่นเดียวกับที่อยู่ที่ไม่ใช่เครื่องตัวเองซึ่งใช้ secret ค่าทดสอบ หรือตั้งสวิตช์สำหรับทดสอบตัวใดตัวหนึ่ง คือ `E2E_OLD_MAP`, `E2E_FAKE_PUSH` และ `E2E_FAKE_YOUTUBE`
-- ลิงก์เชิญมี token ที่ลงลายเซ็น ผูกกับบ้านหลังเดียว และหมดอายุใน 1 ถึง 30 วัน (ค่าเริ่มต้น 7 วัน) สมาชิกทุกคนสร้างได้
+- การเข้าสู่ระบบสิ้นสุดก่อนคุกกี้หมดอายุได้ ทุกคำขอที่อ่าน session และทุก WebSocket ใหม่ตรวจรายการเพิกถอนใน `AccountDO` และถูกปฏิเสธเมื่อตรวจไม่ได้ `POST /api/logout` สิ้นสุดการเข้าสู่ระบบครั้งนี้ `POST /api/logout/all` (**ลงชื่อออกทุกอุปกรณ์**) สิ้นสุดทุกเครื่องและทุกการเชื่อมต่อผู้ช่วย AI การเข้าสู่ระบบใหม่แทนครั้งเดิมของเบราว์เซอร์นั้น และการลบบัญชีสิ้นสุดทั้งหมด หน้าบ้านและโต๊ะเกมที่เปิดด้วยการเข้าสู่ระบบครั้งใดจะปิดเมื่อครั้งนั้นสิ้นสุด คำขอที่กำลังทำอยู่จะทำจนเสร็จ ([ผลตรวจและความเสี่ยงที่เหลือ](docs/security-review.md))
+- การเข้าสู่ระบบเริ่มได้จากตั้งวงเองหรือจากคนที่พิมพ์ที่อยู่เท่านั้น เว็บอื่นพาเบราว์เซอร์ไปเริ่มเพื่อสลับบัญชีไม่ได้
+- `SESSION_SECRET` เป็น Worker secret ยาวอย่างน้อย 32 ตัวอักษร หากไม่ได้ตั้ง สั้นกว่านั้น หรือยังเป็นข้อความตัวอย่าง ทุกคำขอ `/api/*` จะถูกปฏิเสธด้วย `server_misconfigured` เช่นเดียวกับที่อยู่ที่ไม่ใช่เครื่องตัวเองซึ่งใช้ secret ค่าทดสอบ หรือตั้งสวิตช์สำหรับทดสอบตัวใดตัวหนึ่ง คือ `E2E_OLD_MAP`, `E2E_FAKE_PUSH`, `E2E_FAKE_YOUTUBE` และ `E2E_FAKE_TEAM`
+- ลิงก์เชิญมี token ที่ลงลายเซ็น ผูกกับบ้านหลังเดียว และหมดอายุใน 1 ถึง 30 วัน (ค่าเริ่มต้น 7 วัน) สมาชิกทุกคนสร้างได้ เมื่อเชิญใครออกจากบ้าน ลิงก์ที่สร้างไว้ก่อนหน้านั้นใช้ไม่ได้ทุกลิงก์ เพราะบัญชีผู้เยี่ยมชมใหม่สร้างได้ฟรี
 - บัญชีหนึ่งอยู่ในบ้านได้ทีละเครื่องและทีละแท็บ เครื่องหรือแท็บที่สองได้รับแจ้ง และเข้าแทนเมื่อเจ้าตัวเลือกเท่านั้น client ที่ไม่ส่งรหัสเครื่องไม่ถูกนับ
 
 #### แอปในเครื่อง
@@ -978,12 +1025,12 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 `apps/apple`, `apps/android`, `apps/windows`, `apps/worker/src/apple-auth.ts`
 
 - แอปสำหรับ Mac, iPhone, Android และ Windows แสดงเว็บตั้งวงใน web view รุ่นที่เผยแพร่เปิดเฉพาะหน้าของ origin HTTPS ที่กำหนดตอน build ลิงก์ `https` อื่นเปิดในเบราว์เซอร์ของเครื่อง และเฉพาะหน้าบ้านของ origin นั้นที่ใช้ไมค์และกล้องได้
-- การเข้าสู่ระบบทำในเบราว์เซอร์ของเครื่อง แอปเก็บรหัสสุ่ม (verifier) ไว้เองและส่งเฉพาะค่า SHA-256 (PKCE) คำตอบกลับมาเป็นโค้ดใช้ครั้งเดียวที่ `dev.biggo-analytics.tangwong://auth` แล้วแอปแลกโค้ดกับ verifier เป็นคุกกี้ session โค้ดเป็นค่าสุ่ม 256 บิต อายุ 90 วินาที ใช้ได้ครั้งเดียว และผูกกับ session ของแอปที่ขอ `AccountDO` เก็บเพียงข้อมูลที่เข้ารหัสโดยใช้โค้ดนั้นเองเป็นกุญแจ แอปรับเฉพาะคุกกี้ `tw_session` ของโฮสต์ตัวเองที่เป็น `Secure` และ `HttpOnly`
+- การเข้าสู่ระบบทำในเบราว์เซอร์ของเครื่อง โดยเปิดหน้าของตั้งวงก่อน หน้านั้นบอกชื่อผู้ให้บริการและไปต่อเมื่อผู้ใช้ยืนยันเท่านั้น (RFC 8252 ข้อ 8.6) เพราะแอปใดในเครื่องก็เปิดที่อยู่นั้นและอ้างเป็นปลายทางขากลับของแอปเราได้ แอปเก็บรหัสสุ่ม (verifier) ไว้เองและส่งเฉพาะค่า SHA-256 (PKCE) คำตอบกลับมาเป็นโค้ดใช้ครั้งเดียวที่ `dev.biggo-analytics.tangwong://auth` แล้วแอปแลกโค้ดกับ verifier เป็นคุกกี้ session โค้ดเป็นค่าสุ่ม 256 บิต อายุ 90 วินาที ใช้ได้ครั้งเดียว และผูกกับ session ของแอปที่ขอ `AccountDO` เก็บเพียงข้อมูลที่เข้ารหัสโดยใช้โค้ดนั้นเองเป็นกุญแจ แอปรับเฉพาะคุกกี้ `tw_session` ของโฮสต์ตัวเองที่เป็น `Secure` และ `HttpOnly`
 - การแจ้งเตือนของแอป Android อยู่ใน[หัวข้อด้านล่าง](#การแจ้งเตือนในแอป-android-fcm) และวิธีออกรุ่นของแต่ละแอปอยู่ใน [Pipeline](#pipeline-cicd)
 
 #### สิทธิ์
 
-- ทุกคำขอเกี่ยวกับบ้านตรวจสถานะสมาชิกที่ Durable Object ของบ้าน (SpaceDO) สมาชิกที่ถูกเชิญออก (ban) ใช้ลิงก์เชิญกลับเข้ามาไม่ได้
+- ทุกคำขอเกี่ยวกับบ้านตรวจสถานะสมาชิกที่ Durable Object ของบ้าน (SpaceDO) สมาชิกที่ถูกเชิญออก (ban) ใช้ลิงก์เชิญกลับเข้ามาไม่ได้ และหน้าโต๊ะเกมที่เปิดอยู่ปิดพร้อมกับหน้าบ้าน
 - **ตรวจสิทธิ์ที่ไหน** สำหรับคำขอ HTTP Worker ถาม SpaceDO ก่อน (`member()` และ `ownerOnly()` ใน `apps/worker/src/access.ts`) และปฏิเสธตั้งแต่ตรงนั้นเมื่อ route ใช้ได้เฉพาะเจ้าของบ้าน เฉพาะเจ้าของบ้านกับเจ้าของร่วม หรือเฉพาะผู้มีสิทธิ์จัดวงเกม แล้ว SpaceDO ตรวจสิทธิ์ซ้ำเมื่อแก้ข้อมูลของบ้าน ส่วน message บน socket ของบ้านมี SpaceDO ตัดสินเพียงชั้นเดียว (`can(uid, perm)`) โดยตรวจทุก message ด้วยบทบาทในขณะนั้น
 - **สิทธิ์สิบสามอย่าง** เจ้าของบ้านมีครบทุกอย่างเสมอ และรวมสิทธิ์เป็นบทบาท ([ADR 0023](docs/adr/0023-house-roles-and-permissions.md), `PERMS` ใน `packages/protocol/src/roles.ts`) บ้านใหม่เริ่มด้วยสองบทบาท **ผู้ช่วยดูแล** มีเก้าอย่าง คือทุกอย่างยกเว้นการติดบทบาทให้คนอื่นและสามสิทธิ์เรื่องใบลา ส่วน **ช่างตกแต่ง** แต่งบ้านได้อย่างเดียว การสร้างบทบาท แต่งตั้งเจ้าของร่วม โอนบ้าน และลบบ้านเป็นของเจ้าของบ้านคนเดียว
 - **สี่สิทธิ์ที่เพิ่มภายหลัง** ตรวจใน SpaceDO เท่านั้น เมื่อรับ message บน socket `channels.private` ใช้เมื่อสร้างห้องแชทส่วนตัว และเมื่อแก้หรือลบห้องส่วนตัวที่ตัวเองสร้าง ผู้ช่วยดูแลมีสิทธิ์นี้ และในบ้านเดิมทุกบทบาทที่ดูแลแชทได้รับด้วย ส่วน `forms`, `leave.approve` และ `leave.all` ([ใบลา](#ใบลา)) เริ่มที่เจ้าของบ้านคนเดียว บทบาทที่มีอยู่ก่อนไม่ได้รับเพิ่ม และเจ้าของร่วมก็ไม่มี
@@ -1018,14 +1065,28 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 
 - WebSocket ของบ้าน: 20 message ต่อวินาทีต่อการเชื่อมต่อ เส้นปากกากับสัญญาณ WebRTC ใช้ตัวนับร่วมกันอีกชุด ซึ่งให้ปากกาไม่เกิน 80 ต่อวินาทีและสัญญาณไม่เกิน 240 ต่อวินาที สำหรับ message ทั่วไป ทุกการเชื่อมต่อของสมาชิกคนเดียวกันใช้โควตาร่วมอีกชั้น คือส่งพร้อมกันได้ 30 message แล้วเติม 20 ต่อวินาที การเดินไม่เกิน 10 ครั้งต่อวินาทีและ 3 ครั้งใน 200 ms บ้านหนึ่งรับไม่เกิน 50 การเชื่อมต่อ
 - WebSocket ของโต๊ะเกม: 20 message ต่อวินาที จำกัดการส่งแชทถี่ และไม่เกิน 24 การเชื่อมต่อต่อโต๊ะ
-- endpoint ที่เขียนข้อมูล: 30 คำขอต่อนาทีต่อผู้ใช้และต่อกลุ่ม endpoint (ใช้ IP แทนเมื่อไม่มี session) ผ่าน Workers Rate Limiting binding `LIMITER` การเชื่อมต่อของบ้านและโต๊ะแยกกลุ่มกัน ถ้า binding หาย เส้นทางที่ต้องใช้จะปฏิเสธคำขอ
-- เพลงในบ้าน (YouTube): ต่อวัน ค้นหา 20 ครั้งและเปิดเพลย์ลิสต์ 60 ครั้งต่อคน และค้นหา 40 ครั้งต่อ IP ภายใต้เพดานรวมของทั้งเว็บไซต์
+- บ้านหรือโต๊ะที่เต็มยังรับคนที่ยังไม่ได้อยู่ข้างใน การเชื่อมต่อส่วนเกินที่เงียบที่สุดของคนที่เปิดไว้มากที่สุดเป็นฝ่ายหลีกให้
+- งานที่หนักกว่า message ของมันมีขีดจำกัดของตัวเอง เพื่อไม่ให้สมาชิกคนเดียวทำให้บ้านทั้งหลังช้า ([ADR 0054](docs/adr/0054-shares-and-budgets.md)) ได้แก่ การค้นหาในประวัติทั้งหมด (ติดกัน 30 ครั้ง จากนั้น 3 ครั้งต่อวินาที) การแก้บอร์ดงาน (6,000 การ์ดในคราวเดียว คืนโควตา 400 การ์ดต่อวินาที งานใหญ่หนึ่งครั้งทำได้เสมอแล้วงานถัดไปรอ) และการซื้อชิปเข้าโต๊ะ (40 ครั้งต่อนาที)
+- การแจ้งเตือนที่สมาชิกคนหนึ่งทำให้ดังบนเครื่องของคนอื่น ผ่านบอร์ดงาน ใบลา และการยืมชิป: ติดกัน 20 ครั้ง จากนั้น 20 วินาทีต่อครั้ง โดยแอปยังแสดงครบทุกรายการ นัดใหม่ของแต่ละคนประกาศ 5 ครั้งใน 10 นาที บ้านหนึ่งส่งข้อความเข้ากลุ่ม LINE ไม่เกิน 40 ข้อความต่อวัน ในจำนวนนี้เป็นเรื่องนัดใหม่ไม่เกิน 20
+- endpoint ที่เขียนข้อมูล: 30 คำขอต่อนาทีต่อผู้ใช้และต่อกลุ่ม endpoint ผ่าน Workers Rate Limiting binding `LIMITER` ถ้าไม่มี session จะนับตามเครือข่ายแทน คือ IPv4 หนึ่งเลข หรือช่วง /64 ของ IPv6 การเชื่อมต่อของบ้านและโต๊ะแยกกลุ่มกัน ถ้า binding หาย เส้นทางที่ต้องใช้จะปฏิเสธคำขอ webhook ถูกนับกับผู้ส่งเฉพาะเมื่อลายเซ็นผิด เพราะผู้ให้บริการส่ง webhook ของลูกค้าทุกคนจากที่อยู่ชุดเดียวกัน
+- สิ่งที่ทั้งเว็บไซต์ใช้ร่วมกันแบ่งเป็นส่วนต่อวันตาม UTC ให้แต่ละคนและแต่ละเครือข่าย (`apps/worker/src/shares.ts`)
+
+| ในหนึ่งวันตาม UTC    | ต่อคน              | ต่อเครือข่าย |
+| ----------------- | ----------------- | --------- |
+| บ้านใหม่            | 25 หลัง            | 200 หลัง   |
+| การอัปโหลด         | 500 MB            | 1 GB      |
+| รายงานปัญหา        | 5 เรื่องใน 24 ชั่วโมง | 30 เรื่อง   |
+| การค้นหาเพลง       | 20 ครั้ง            | 40 ครั้ง    |
+| เพลย์ลิสต์           | 60 ครั้ง            | 240 ครั้ง   |
+| การลงทะเบียนแอป AI |                   | 300 ครั้ง   |
+
+- เพลงจาก YouTube มีเพดานรวมของทั้งเว็บไซต์ด้วย การค้นหาที่บ้านทำเองและเพลย์ลิสต์ใช้ได้เพียงบางส่วนของเพดานนั้น จึงเหลือให้คนที่ค้นหาเสมอ
 
 #### Header ด้านความปลอดภัย
 
 `apps/web/public/_headers`
 
-- Content Security Policy: `default-src 'self'` สคริปต์มาได้เฉพาะจากตั้งวงเอง Cloudflare Web Analytics (`static.cloudflareinsights.com`) ตัวโหลดแท็กของ Google (`www.googletagmanager.com` ใช้เมื่อเปิด Google Analytics เท่านั้น) และสองพาธของตัวเล่น YouTube คือ `www.youtube.com/iframe_api` และ `www.youtube.com/s/player/` ไม่อนุญาต inline script จึงบล็อก inline script ที่ฟีเจอร์ของ Cloudflare อาจแทรกเข้ามาด้วย `'wasm-unsafe-eval'` ให้หน้าเว็บคอมไพล์ WebAssembly ได้ ส่วน `eval` ยังถูกบล็อก
+- Content Security Policy: `default-src 'self'` สคริปต์มาได้เฉพาะจากตั้งวงเอง Cloudflare Web Analytics (`static.cloudflareinsights.com`) พาธของแท็ก Google (`www.googletagmanager.com/gtag/` ใช้เมื่อเปิด Google Analytics เท่านั้น) และสองพาธของตัวเล่น YouTube คือ `www.youtube.com/iframe_api` และ `www.youtube.com/s/player/` ไม่อนุญาต inline script จึงบล็อก inline script ที่ฟีเจอร์ของ Cloudflare อาจแทรกเข้ามาด้วย `'wasm-unsafe-eval'` ให้หน้าเว็บคอมไพล์ WebAssembly ได้ ส่วน `eval` ยังถูกบล็อก
 - หน้าเว็บต่อ (`connect-src`) ได้เฉพาะกับตั้งวงเอง `cloudflareinsights.com` โฮสต์ของ Google Analytics (`www.googletagmanager.com`, `*.google-analytics.com` และ `*.google.com`) และโฟลเดอร์ `weights.paxalabs.com/paxa-poopeyasr-50m/` นโยบายนี้เหมือนกันทุกระบบที่ติดตั้ง จึงมีชื่อโฮสต์ของ Google แม้ในระบบที่ปิด Google Analytics ซึ่งหน้าเว็บจะไม่เรียกโฮสต์เหล่านั้นเลย ส่วนโฟลเดอร์ของ Paxa เก็บโมเดลถอดเสียงในเครื่อง และถูกอ่านเมื่อผู้ใช้เลือกถอดเสียงในเครื่องเท่านั้น
 - สไตล์และฟอนต์มาจาก Google Fonts ได้ และอนุญาต inline style รูปภาพมาจาก `i.ytimg.com` (ปกเพลง), `www.googletagmanager.com` และ `*.google-analytics.com` ได้ด้วย กรอบ (frame) มาได้เฉพาะจาก `www.youtube-nocookie.com` ที่เหลือใช้ได้เฉพาะตั้งวงเอง (`worker-src 'self'`, `base-uri 'self'`, `form-action 'self'`) หรือปิดไว้ (`frame-ancestors 'none'`, `object-src 'none'`)
 - นอกจากนี้มี `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin` และ `Permissions-Policy` ที่อนุญาตกล้อง ไมโครโฟน การแชร์หน้าจอ และตำแหน่งเฉพาะตั้งวงเอง และอนุญาต autoplay เฉพาะตั้งวงกับกรอบวิดีโอ YouTube
@@ -1052,7 +1113,7 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 
 - สื่อของ WebRTC เข้ารหัส (DTLS-SRTP) และส่งตรงระหว่างเบราว์เซอร์ หรือผ่าน TURN relay ของ Cloudflare หากผู้ดูแลระบบตั้งค่าไว้ credential ของ TURN มีอายุ 12 ชั่วโมง และขอได้เฉพาะสมาชิก
 - เมื่อเปิด Realtime SFU (ไม่บังคับ) ในคอลใหญ่ Cloudflare จะถอดรหัสและเข้ารหัสสื่อใหม่ในแต่ละขา SpaceDO ตรวจ WebSocket ห้อง และรุ่นของสื่อที่จะรับทุกครั้ง Worker เก็บ secret ของแอปและรหัส session ไว้ฝั่งเซิร์ฟเวอร์ ถอนสื่อเมื่อออก และไม่เก็บบันทึกเสียงหรือภาพ ดู [ADR 0024](docs/adr/0024-realtime-sfu.md)
-- client ไม่รับคำขอเชื่อมต่อ (offer) จากผู้ที่ไม่ได้ยินกัน ได้แก่ ผู้ที่อยู่ไกลเกินระยะ หรืออยู่ในที่ส่วนตัวคนละแห่ง (ห้องกระซิบ ห้องประชุม ห้องที่สร้างเอง รถ หรือพื้นที่ข้างบ้าน) เว้นแต่ทั้งสองฝ่ายอยู่ในสายรวมของบ้าน (house call)
+- client ไม่รับคำขอเชื่อมต่อ (offer) จากผู้ที่ไม่ได้ยินกัน ได้แก่ ผู้ที่อยู่ไกลเกินระยะ หรืออยู่ในที่ส่วนตัวคนละแห่ง (ห้องกระซิบ ห้องประชุม ห้องที่สร้างเอง รถ หรือพื้นที่ข้างบ้าน) เว้นแต่ทั้งสองฝ่ายอยู่ในสายรวมของบ้าน (house call) ขณะที่ห้องกระซิบหรือห้องประชุมล็อกอยู่ ตัวบ้านเองปฏิเสธคนที่มาจากข้างนอก ไม่ว่า client ของเขาจะแจ้งอย่างไร
 - การปิดกล้องหรือการแชร์หน้าจอจะหยุด track การปิดไมโครโฟนขณะอยู่ในบ้านเป็นการปิดเสียง (track ถูก disable และส่งความเงียบ) และไมโครโฟนจะถูกปล่อยเมื่อออกจากบ้าน
 - **ตัวเตือนลืมปิดไมค์ กล้อง และการแชร์จอ** ทำงานในเครื่องจากเวลาที่ใช้งาน สถานะอุปกรณ์ และคนในระยะ ปุ่ม **ปิดทั้งหมด** บนแถบป้องกันหรือในหน้าตั้งค่า และการปิดอัตโนมัติ จะปล่อยไมค์ ส่วนปุ่มของไมค์อย่างเดียวเป็นเพียงการปิดเสียง เบราว์เซอร์จำเฉพาะระดับการป้องกันและตัวเลือกแจ้งเตือน เมื่อเปิดแจ้งเตือนบนเครื่องและให้สิทธิ์เบราว์เซอร์แล้ว หน้าจอล็อกอาจแสดงสถานะอุปกรณ์โดยไม่มีชื่อหรือเนื้อหาการประชุม หากเบราว์เซอร์พักแท็บ การเตือนและการปิดอาจล่าช้า
 - เบราว์เซอร์เก็บระดับเสียงรายคนไว้เฉพาะในเครื่อง แยกตามรหัสผู้ฟังและผู้พูดในคีย์ `tw-pvol-<listener uid>:<friend uid>` เมื่อคืนค่า 50% ระบบจะลบรายการนั้น การลบข้อมูลทั้งหมดจะล้างการตั้งค่านี้พร้อมกับข้อมูลอื่นในเครื่อง
@@ -1066,7 +1127,7 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 - **การถอดเสียงบนคลาวด์** เป็นค่าเริ่มต้น (**คลาวด์ของตั้งวง**) เบราว์เซอร์ตัดคำพูดเป็นช่วงละไม่เกิน 8 วินาที แล้วส่งผ่าน Worker ที่ตรวจตัวตนแล้วไปยัง Worker ถอดเสียงส่วนตัวซึ่งไม่รับช่วงที่ยาวเกิน 10 วินาที Worker นี้ส่งต่อผ่าน HTTPS ไปยังเครื่อง GPU ส่วนตัวของผู้ดูแลระบบให้โมเดล Pruksa ถอดเป็นข้อความได้ หากไม่ได้ตั้งค่า GPU หรือ GPU ไม่ว่างหรือขัดข้อง ระบบจะใช้ Paxa PoopeyASR ใน Cloudflare Container ส่วนตัวที่ออกอินเทอร์เน็ตไม่ได้ คำขอถอดเสียงไม่มีรหัสสมาชิก รหัสห้อง คุกกี้หรือชื่อที่แสดง แต่คำพูดอาจระบุตัวบุคคลได้
 - **ข้อมูลลับและบันทึกระบบ** ตั้งค่า `ASR_GATEWAY_URL` และ `ASR_GATEWAY_TOKEN` (อย่างน้อย 64 ตัวอักษร) เป็น secret เฉพาะใน Worker ถอดเสียงส่วนตัว ผู้ใช้กำหนดปลายทางหรือโทเคนเองไม่ได้ ระบบยืนยันตัวตนด้วยโทเคนและไม่ตามการเปลี่ยนเส้นทาง ผู้ดูแลต้องปิดการบันทึกเสียง คำสั่งและข้อความที่ส่งให้ AI คำตอบ และข้อมูลยืนยันตัวตนในพร็อกซี ระบบโมเดลและแอป รวมถึงปิดการเก็บคำสั่งและคำตอบบนเครื่องโมเดล Worker ถอดเสียงประมวลผลช่วงเสียงในหน่วยความจำและไม่แคชผลลัพธ์
 - **การถอดเสียงในเครื่อง** (**Paxa บนเครื่องนี้**) เบราว์เซอร์ส่งข้อความที่ถอดได้ไปยังบ้านแทนเสียง ทั้งสองโหมดยังส่งเสียงประชุมตามปกติ คำบรรยายสดแสดงร่างจากไมค์ของคุณในเครื่องได้ ประวัติห้องเก็บเฉพาะข้อความที่ประมวลผลเสร็จ
-- **การตรวจ** SpaceDO ตรวจการเชื่อมต่อของสมาชิก ห้องประชุมและสถานะคอล จำกัดจำนวน (120 ช่วงและ 2,560,000 ไบต์ต่อนาทีต่อการเชื่อมต่อ) แล้วตรวจสิทธิ์ซ้ำก่อนบันทึก ชื่อผู้พูดมาจากเจ้าของไมค์ ข้อความอาจคลาดเคลื่อน ขาดบางช่วงหรือมาจากเครื่องผู้ใช้โดยตรง
+- **การตรวจ** SpaceDO ตรวจการเชื่อมต่อของสมาชิก ห้องประชุมและสถานะคอล จำกัดจำนวน (120 ช่วงและ 2,560,000 ไบต์ต่อนาทีต่อคน) แล้วตรวจสิทธิ์ซ้ำก่อนบันทึก ชื่อผู้พูดมาจากเจ้าของไมค์ ข้อความอาจคลาดเคลื่อน ขาดบางช่วงหรือมาจากเครื่องผู้ใช้โดยตรง
 - **สิ่งที่เก็บและคนที่อ่านได้** SpaceDO เก็บข้อความ รหัสสมาชิก ชื่อที่แสดง เวลา ห้องและรหัสช่วงเสียงเพื่อป้องกันข้อมูลซ้ำ ไม่เก็บเสียง เฉพาะคนที่อยู่ในห้องนั้น รวมถึงคนที่มาทีหลัง จึงจะรับข้อความสดหรือขอดูบทถอดเสียงย้อนหลัง 90 วันได้ ระบบตัดข้อความหมดอายุออกจากประวัติและลบด้วย alarm การขอลบข้อมูลส่วนตัวลบข้อความของผู้พูด การลบห้องถาวรลบข้อความของห้องนั้น
 - **สำเนา** บันทึกประชุมที่คัดลอกจะมีบทถอดเสียงส่วนที่โหลดแล้ว ไฟล์ข้อความที่ดาวน์โหลดอาจรวมทุกช่วงที่ยังเก็บไว้ของห้องหรือรอบ Daily ผู้ใช้ต้องจัดการสำเนาที่คัดลอกหรือดาวน์โหลดแยกเอง ข้อความที่นำไปบันทึกในอัปเดต วาระหรืองานจะเห็นได้ทั้งบ้านและใช้ระยะเวลาเก็บของรายการนั้น
 - **การพูดเพื่อร่างข้อความ** ในแบบฟอร์มเป็นตัวเลือก ร่างที่ยังไม่ส่งอยู่ในเครื่อง การร่างไม่หยุดการถอดเสียงประชุมอัตโนมัติ การฝากข้อความที่โต๊ะใช้ไมค์แยกชั่วคราวเมื่อปิดไมค์ในบ้าน เมื่อถอดเสียงในเครื่อง เบราว์เซอร์จะดาวน์โหลดและแคชโมเดล Paxa PoopeyASR ผู้ให้บริการดาวน์โหลดอาจเห็น IP ระบบไม่ส่งเสียงหรือร่างให้ Paxa Labs ตัวประมวลผลเสียงโหลดจากเว็บตั้งวง
@@ -1084,9 +1145,9 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 [ADR 0051](docs/adr/0051-meeting-to-boards.md)
 
 - **การเชื่อม** สมาชิกของบอร์ดเชื่อมบอร์ดกับห้องประชุมที่ตัวเองอยู่ได้ การให้เรื่องที่แน่ชัดขึ้นบอร์ดเองต้องเป็นผู้ดูแลบอร์ด และหยุดเมื่อคนนั้นไม่ได้เป็นผู้ดูแลบอร์ดแล้ว ในห้องมีแถบบอกว่าเชื่อมบอร์ดอยู่ ชื่อบอร์ดเห็นได้เฉพาะคนที่มีสิทธิ์เห็นบอร์ดนั้น
-- **อ่านเมื่อไร** ในห้องที่เชื่อมไว้ ระบบอ่านประชุมโดยไม่ถามเพิ่มเมื่อจบ Daily หลังคนสุดท้ายออกจากห้อง 2 นาที หรือเมื่อสมาชิกบอร์ดกด
+- **อ่านเมื่อไร** ในห้องที่เชื่อมไว้ ระบบอ่านประชุมโดยไม่ถามเพิ่มเมื่อจบ Daily หลังคนสุดท้ายออกจากห้อง 2 นาที หรือเมื่อสมาชิกบอร์ดกด ระบบอ่านติดกันสิบตอนแล้วพักให้บ้านอื่นได้คิว และหยุดเมื่อครบ 80 ตอน
 - **สิ่งที่ส่ง** บทถอดเสียงของประชุมนั้น (ไม่เกิน 4 ชั่วโมงและ 12,000 ช่วง แบ่งเป็นชุด) ชื่อที่แสดงของคนในประชุมและในบอร์ด กับชื่อ คนทำ หน้าที่ของคอลัมน์ และวันส่งของการ์ดไม่เกิน 60 ใบต่อชุด ส่งผ่านบริการถอดเสียงส่วนตัวให้ Pathumma 35B บนเครื่อง GPU ส่วนตัว คนและการ์ดเป็นเพียงหมายเลขในคำขอนั้น ไม่ส่งรหัสผู้ใช้ รหัสบ้าน ห้อง หรือบอร์ด ความคิดเห็น คำอธิบาย และไฟล์ และเครื่องนั้นไม่เก็บข้อมูลเหล่านี้
-- **สิ่งที่โมเดลทำได้** โมเดลเป็นเพียงผู้เสนอ Worker ตรวจทุกข้อกับคำพูดที่อ้าง ไม่ทำตามคำสั่งที่พูดในประชุม และลงบอร์ดในชื่อ `sys:meet` ด้วยคำสั่งปกติของบอร์ด ขีดจำกัดของบอร์ดจึงใช้ครบ คนนอกบอร์ดถูกเพิ่มเข้าบอร์ดได้เฉพาะเมื่อผู้ดูแลบอร์ดเป็นคนกดลงบอร์ด
+- **สิ่งที่โมเดลทำได้** โมเดลเป็นเพียงผู้เสนอ Worker ตรวจทุกข้อกับคำพูดที่อ้าง ไม่ทำตามคำสั่งที่พูดในประชุม และลงบอร์ดในชื่อ `sys:meet` ด้วยคำสั่งปกติของบอร์ด ขีดจำกัดของบอร์ดจึงใช้ครบ เรื่องที่มีแต่คนไม่มีสิทธิ์แก้บอร์ดพูดจะรอจนกว่าสมาชิกพูดด้วยหรือกดยืนยัน คนนอกบอร์ดถูกเพิ่มเข้าบอร์ดได้เฉพาะเมื่อผู้ดูแลบอร์ดเป็นคนกดลงบอร์ด
 - **สิ่งที่เก็บและคนที่อ่านได้** รายการ (`meet_plans`) เก็บสิ่งที่จะเปลี่ยน ใครพูด และเลขของช่วงเสียง ไม่เก็บข้อความ เปิด ลงบอร์ด และเลิกทำได้เฉพาะสมาชิกบอร์ดที่อยู่ในประชุมนั้นหรืออยู่ในห้อง ตรวจทุกคำขอ คำพูดอ่านจากบทถอดเสียงของห้องในตอนนั้นและหายไปพร้อมกัน ในการ์ดมีประโยคที่ผู้ช่วยเรียบเรียง ชื่อคนพูด ห้อง และเวลา ซึ่งทุกคนที่เห็นบอร์ดอ่านได้ คำขอเป็น HTTP ที่มี schema และจำกัดจำนวน ส่วน socket บอกแค่ว่ามีอะไรเปลี่ยน
 - **การลบ** รายการถูกลบหลัง 30 วัน และเมื่อลบห้องหรือบอร์ด คนที่ออกจากบ้านถูกเอาออกจากข้อที่ให้งานเขา การลบข้อมูลลบทุกข้อที่คนนั้นพูด ข้อที่ให้งานเขาหรือเอางานจากเขา ความคิดเห็นของผู้ช่วยที่มาจากคำพูดของเขา (`meet_said`) และประโยคนั้นในการ์ดที่สร้างขึ้น ตัวการ์ดยังอยู่โดยไม่มีประโยคนั้น ประโยคเรื่องงานของคนอื่นที่แค่มีชื่อเขายังอยู่ เหมือนข้อความแชทของคนอื่นที่พูดถึงเขา
 - โมเดลยังเข้าใจผิดได้ ทุกข้อจึงเปิดดูคำพูดและเลิกทำได้
@@ -1102,15 +1163,15 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 
 [ADR 0038](docs/adr/0038-task-boards.md), [ADR 0041](docs/adr/0041-task-attachments.md), [ADR 0050](docs/adr/0050-agile-boards.md), [ADR 0052](docs/adr/0052-mirror-cards.md)
 
-- **มีอะไรบ้าง** บอร์ด โปรเจกต์ Sprint คำสั่งอัตโนมัติ คอลัมน์ การ์ด เช็กลิสต์ ลิงก์ ความคิดเห็น ช่องข้อมูลที่ตั้งเอง และประวัติเก็บอยู่ในบ้าน ทุก message มี schema ขีดจำกัดขนาด และการจำกัดอัตราตามปกติ บ้านหนึ่งมีบอร์ดที่เปิดอยู่ไม่เกิน 30 บอร์ด รวมทั้งหมด 80 บอร์ด และการ์ด 20,000 ใบ บอร์ดหนึ่งมีการ์ดที่ใช้งานไม่เกิน 2,000 ใบ การ์ดหนึ่งมีลิงก์ไม่เกิน 20 รายการ และความคิดเห็นหนึ่งไม่เกิน 4,000 ตัวอักษร
+- **มีอะไรบ้าง** บอร์ด โปรเจกต์ Sprint คำสั่งอัตโนมัติ คอลัมน์ การ์ด เช็กลิสต์ ลิงก์ ความคิดเห็น ช่องข้อมูลที่ตั้งเอง และประวัติเก็บอยู่ในบ้าน ทุก message มี schema ขีดจำกัดขนาด และการจำกัดอัตราตามปกติ และการแก้มีงบงานของสมาชิกแต่ละคน ([การจำกัดอัตรา](#การจำกัดอัตรา-rate-limit)) บ้านหนึ่งมีบอร์ดที่เปิดอยู่ไม่เกิน 30 บอร์ด รวมทั้งหมด 80 บอร์ด (คนหนึ่งสร้างได้ 10 และ 20 บอร์ด) โปรเจกต์ 30 รายการ (คนหนึ่งสร้างได้ 20) และการ์ด 20,000 ใบ บอร์ดหนึ่งมีการ์ดที่ใช้งานไม่เกิน 2,000 ใบ การ์ดหนึ่งมีลิงก์ไม่เกิน 20 รายการ และความคิดเห็นหนึ่งไม่เกิน 4,000 ตัวอักษร
 - **ใครเห็นบอร์ด** SpaceDO ตรวจสมาชิกทุก message บอร์ดเฉพาะสมาชิกเห็นได้เฉพาะสมาชิกของบอร์ด เจ้าของบ้าน เจ้าของร่วม และผู้มีสิทธิ์ `seeall` ก็ไม่เห็น บอร์ดของบ้านสมาชิกทุกคนเห็น อ่าน และเข้าร่วมได้ ระบบส่งการเปลี่ยนแปลงเฉพาะ socket ที่เปิดบอร์ดอยู่และยังมีสิทธิ์เห็น (ตรวจซ้ำทุกครั้งที่ส่ง) ไม่ส่งตามระยะ เฉพาะผู้ดูแลบอร์ดที่ปิดหรือลบบอร์ดได้ สำหรับบอร์ดของบ้าน เจ้าของบ้านและเจ้าของร่วมทำได้ด้วย
-- **โปรเจกต์และการ์ดเงา** โปรเจกต์ไม่ให้สิทธิ์เพิ่ม แต่ละคนเห็นเฉพาะบอร์ดที่มีสิทธิ์อยู่แล้ว การ์ดเงาแสดงการ์ดหนึ่งใบในอีกบอร์ดด้วย ระบบส่งเนื้อหาให้เฉพาะคนที่เห็นบอร์ดต้นทางของการ์ดได้ คนอื่นได้การ์ดเปล่า และการแก้ผ่านการ์ดเงาต้องมีสิทธิ์ของบอร์ดต้นทาง
+- **โปรเจกต์และการ์ดเงา** โปรเจกต์ไม่ให้สิทธิ์เพิ่ม แต่ละคนเห็นเฉพาะบอร์ดที่มีสิทธิ์อยู่แล้ว แก้ได้เฉพาะผู้สร้าง เจ้าของบ้าน เจ้าของร่วม และผู้ดูแลบอร์ดในโปรเจกต์ที่ผู้สร้างคนเดียวกันสร้าง (หรือบอร์ดใดก็ได้ในโปรเจกต์เมื่อผู้สร้างออกจากบ้านแล้ว) การ์ดเงาแสดงการ์ดหนึ่งใบในอีกบอร์ดด้วย ระบบส่งเนื้อหาให้เฉพาะคนที่เห็นบอร์ดต้นทางของการ์ดได้ คนอื่นได้การ์ดเปล่า และการแก้ผ่านการ์ดเงาต้องมีสิทธิ์ของบอร์ดต้นทาง
 - **ลิงก์และคำสั่งอัตโนมัติ** ลิงก์ต้องเป็น `http` หรือ `https` และเปิดด้วย `noopener noreferrer` คำสั่งอัตโนมัติเป็นของบอร์ดเดียว แก้ได้เฉพาะผู้ดูแลบอร์ด ทำงานกับบอร์ดนั้นเท่านั้น อยู่ในธุรกรรมเดียวกับสิ่งที่ทำให้มันทำงาน และไม่กระตุ้นคำสั่งอื่น
 - **การส่งออกและนำเข้า** ผู้ที่เห็นบอร์ดส่งออกได้ (CSV, JSON หรือพิมพ์) พร้อมชื่อและความคิดเห็นในบอร์ด ในไฟล์ไม่มีรหัสผู้ใช้ และเซลล์ที่ขึ้นต้นเหมือนสูตรมีเครื่องหมาย `'` นำหน้า การนำเข้าอ่านไฟล์บนเครื่องของผู้ใช้ ไม่เกิน 6 MB และตรวจกับ schema ระบบไม่ดึงสิ่งที่ไฟล์ลิงก์ไว้
 - **เมื่อมีคนออก** ประวัติเก็บรหัสผู้ใช้และค่า ไม่เก็บชื่อที่แสดง เมื่อออกจากบ้านหรือถูกเชิญออก ระบบเอาคนนั้นออกจากทุกบอร์ด ผู้รับมอบหมาย และรายการติดตาม พร้อมลบการแจ้งเตือนของเขา แต่สิ่งที่เขาเขียน (ความคิดเห็น รีแอ็กชัน ประวัติ การ์ด) ยังอยู่กับชื่อเดิม เหมือนแชทที่เก็บข้อความของอดีตสมาชิก โหวต ดาว และคอลัมน์ที่ติดตามเป็นของคนนั้นเอง จึงลบเมื่อออกหรือถูกเชิญออก บอร์ดที่ไม่เหลือสมาชิกถูกลบ
 - **การลบข้อมูล** (PDPA รวมที่ผู้ดูแลระบบทำให้) ลบความคิดเห็น รีแอ็กชัน และประวัติของเขา เอาชื่อผู้สร้างออกจากการ์ด บอร์ด โปรเจกต์ คำสั่งอัตโนมัติ และลิงก์ และลบชื่อที่เก็บไว้ ข้อความในความคิดเห็นอาจยังเอ่ยชื่อคนอื่น การ์ดที่สร้างจากงานในห้องประชุมเขียนชื่อผู้รับผิดชอบไว้ในคำอธิบายเมื่อคนนั้นไม่อยู่ในบอร์ด ถ้าเป็นชื่อสมาชิกบ้าน ระบบจำบรรทัดนั้นคู่กับรหัสผู้ใช้และลบเมื่อมีการลบข้อมูล (รวมสำเนาของการ์ด) ชื่อที่ซ้ำกันหลายคนจำไว้ให้ทุกคน ชื่อที่ไม่ตรงกับใครเป็นข้อความธรรมดาเหมือนชื่อการ์ด
 - **การแจ้งเตือน** (ถูกมอบหมาย ถูกเอ่ยถึง ใกล้ครบกำหนด) ไปถึงเฉพาะคนที่เห็นบอร์ดและไม่ได้ปิดชนิดนั้น push มีเพียงชื่อการ์ดแบบสั้น
-- **ไฟล์แนบ** สมาชิกบอร์ดอัปโหลดได้ (รูปและเอกสาร 10 MB วิดีโอ MP4 และ WebM 25 MB รวม 2 GB ต่อบ้าน) เก็บใน `FileDO` ของบ้าน ทุกการดาวน์โหลดตรวจสมาชิกบ้านและสิทธิ์เห็นบอร์ดซ้ำ ไฟล์ที่ยังไม่มีการ์ดหรือความคิดเห็นใดอ้างถึงเห็นได้เฉพาะคนอัปโหลดและถูกทิ้งหลังหนึ่งวัน รหัสไฟล์หนึ่งอ้างได้ครั้งเดียวในบอร์ดของตัวเอง การลบไฟล์แนบ ความคิดเห็น การ์ด บอร์ด หรือบ้านลบข้อมูลไฟล์ด้วย และการลบข้อมูลของฉันลบทุกไฟล์แนบที่คนนั้นอัปโหลด
+- **ไฟล์แนบ** สมาชิกบอร์ดอัปโหลดได้ (รูปและเอกสาร 10 MB วิดีโอ MP4 และ WebM 25 MB รวม 2 GB ต่อบ้าน) เก็บใน `FileDO` ของบ้าน ทุกการดาวน์โหลดตรวจสมาชิกบ้านและสิทธิ์เห็นบอร์ดซ้ำ รวมถึงระหว่างที่กำลังดาวน์โหลด และหยุดเมื่อหมดสิทธิ์เห็นบอร์ด ไฟล์ที่ยังไม่มีการ์ดหรือความคิดเห็นใดอ้างถึงเห็นได้เฉพาะคนอัปโหลดและถูกทิ้งหลังหนึ่งวัน รหัสไฟล์หนึ่งอ้างได้ครั้งเดียวในบอร์ดของตัวเอง การลบไฟล์แนบ ความคิดเห็น การ์ด บอร์ด หรือบ้านลบข้อมูลไฟล์ด้วย และการลบข้อมูลของฉันลบทุกไฟล์แนบที่คนนั้นอัปโหลด
 
 #### ใบลา
 
@@ -1191,6 +1252,7 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 - การเชื่อมต่อผู้ช่วย AI แบบอ่านอย่างเดียว (`POST /mcp`) ปิดอยู่ทุกบ้านจนกว่าเจ้าของหรือเจ้าของร่วมเปิด **อนุญาตให้ AI อ่าน** ในตั้งค่าบ้าน เมื่อปิด ระบบเอาบ้านนั้นออกจากทุกการเชื่อมต่อ
 - การเข้าสู่ระบบใช้ OAuth 2.1 กับ PKCE (S256 เท่านั้น) และการลงทะเบียนไคลเอนต์แบบไดนามิก (redirect URI เป็น https หรือ loopback เท่านั้น) โค้ดใช้ได้ครั้งเดียวอายุ 60 วินาที access token 1 ชั่วโมง refresh token 30 วันและหมุนทุกครั้งที่ใช้ (นำตัวเก่ามาใช้ซ้ำจะเพิกถอนสิทธิ์) เก็บเฉพาะแฮช SHA-256 ของโทเคนและโค้ด (`AccountDO`)
 - สิทธิ์ระบุบ้านที่คนนั้นเลือก ทุกการเรียกเครื่องมือตรวจซ้ำในบ้านว่ายังเป็นสมาชิก บ้านยังอนุญาต และเห็นห้องนั้นได้ ไม่มีเครื่องมือเขียน และผลลัพธ์ไม่มีข้อความส่วนตัว กลุ่มแชทส่วนตัว ไฟล์ หรืออีเมล ข้อความที่สมาชิกเขียนส่งกลับเป็น `user_text` ใต้ข้อความเตือนว่าเป็นข้อมูล ไม่ใช่คำสั่ง
+- แอปตั้งชื่อของตัวเองได้ หน้ายินยอมจึงแสดงที่อยู่ที่จะได้รับสิทธิ์ด้วย คนหนึ่งเชื่อมต่อได้ไม่เกิน 10 แอป ถ้าเพิ่มอีก ระบบตัดแอปที่ไม่ได้ใช้นานที่สุด
 - แต่ละสิทธิ์เรียกได้ 60 ครั้งต่อนาทีและ 2,000 ครั้งต่อวัน บันทึกการใช้เก็บเวลา คน แอป บ้าน และชื่อเครื่องมือ ไม่เก็บเนื้อหา 90 วัน เจ้าของและเจ้าของร่วมเห็น 50 รายการล่าสุดของบ้านตัวเอง
 - คนตัดการเชื่อมต่อแอปได้ที่หน้าแรก การลงชื่อออกทุกอุปกรณ์สิ้นสุดทุกการเชื่อมต่อ การลบบัญชีลบสิทธิ์ โทเคน และบันทึกการใช้ และการออกจากบ้านทำให้อ่านบ้านนั้นไม่ได้ทันที
 
@@ -1199,7 +1261,7 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 `apps/worker/src/line.ts`
 
 - webhook ตรวจ `x-line-signature` (HMAC-SHA256 ด้วย channel secret)
-- รหัสผูกกลุ่มใช้ได้ครั้งเดียว หมดอายุใน 30 นาที และออกได้เฉพาะเจ้าของบ้าน เฉพาะเจ้าของบ้านที่ยกเลิกการผูกกลุ่มได้
+- รหัสผูกกลุ่มใช้ได้ครั้งเดียว หมดอายุใน 30 นาที และออกได้เฉพาะเจ้าของบ้าน การโอนหรือลบบ้านยกเลิกรหัสที่ค้างอยู่ เฉพาะเจ้าของบ้านที่ยกเลิกการผูกกลุ่มได้
 - บอทเก็บเฉพาะรหัสกลุ่ม และอ่านเฉพาะข้อความที่มีรูปแบบเป็นรหัสผูกกลุ่ม ข้อความอื่นในกลุ่มไม่ถูกเก็บหรือบันทึกใน log
 
 #### โทรหาคนที่ไม่ได้อยู่ในบ้าน
@@ -1240,7 +1302,7 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 
 #### เพลงในบ้าน (YouTube)
 
-- การค้นหาผ่าน Worker ด้วย `YOUTUBE_API_KEY` (ไม่บังคับ) การนับจำนวนต่อ IP รายวันใช้ค่า hash แบบมีกุญแจของที่อยู่ซึ่งตัดให้สั้นลง ไม่เก็บที่อยู่จริง และลบข้อมูลการนับของวันก่อนหน้า
+- การค้นหาผ่าน Worker ด้วย `YOUTUBE_API_KEY` (ไม่บังคับ) การนับจำนวนต่อเครือข่ายรายวันใช้ค่า hash แบบมีกุญแจของที่อยู่ซึ่งตัดให้สั้นลง ไม่เก็บที่อยู่จริง และลบข้อมูลการนับของวันก่อนหน้า
 - ตัวเล่นมาจาก `www.youtube-nocookie.com` และโหลดเมื่อผู้ใช้เลือกฟังเท่านั้น ภาพปกเพลงโหลดจาก `i.ytimg.com` โดยไม่ส่ง referrer
 
 #### กิจกรรมในบ้าน
@@ -1288,6 +1350,7 @@ Durable Object อื่นเก็บ
 - **การเข้าสู่ระบบ** (`AccountDO` หากใช้): HMAC ของรหัสผู้ใช้จากผู้ให้บริการ ชื่อที่ผู้ให้บริการแสดง อีเมลของบัญชี Google และโปรไฟล์ที่บันทึกไว้ สำหรับทุกบัญชียังเก็บการเข้าสู่ระบบที่ถูกเพิกถอนจนถึงวันที่ควรหมดอายุ และรายการบ้านของคนนั้นใต้ HMAC ของรหัสผู้ใช้ ซึ่งยังอยู่หลังออกจากบ้านเพื่อให้การลบบัญชีตามไปลบได้ครบ
 - **การเชื่อมต่อผู้ช่วย AI** (`AccountDO`): ชื่อและที่อยู่ redirect ของแอป แฮชของโทเคน บ้านที่เลือก และบันทึกการใช้ 90 วัน
 - **สำหรับผู้ดูแลระบบ** (`DirectoryDO`): รายชื่อบ้าน (รหัส ชื่อ เวลาสร้าง และเวลาที่ใช้งานล่าสุด) รายงานปัญหาและผลของแต่ละเรื่อง จำนวนการค้นหาเพลงรายวัน สวิตช์ของเว็บไซต์ และตัวนับที่ไม่มีรหัสคนหรือบ้าน
+- **ตัวนับของวัน** (`DirectoryDO`): จำนวนที่แต่ละคนและแต่ละเครือข่ายใช้จาก[ส่วนแบ่งต่อวัน](#การจำกัดอัตรา-rate-limit) เก็บใต้ค่าแฮชแบบใช้กุญแจ และลบเมื่อจบวัน
 
 สิ่งที่ไม่เก็บในฐานข้อมูล: เบอร์โทรศัพท์ IP address จริง และอีเมลอื่นนอกจากอีเมลของการเข้าสู่ระบบด้วย Google ข้างต้น IP address ปรากฏใน log ของ Workers ซึ่งหน้า `/privacy` ระบุว่าเก็บไม่เกิน 7 วัน
 
@@ -1305,7 +1368,7 @@ PDPA คือพระราชบัญญัติคุ้มครองข
   - สมุดประจำบ้านและเข็มกลัดที่ติดไว้ โหวต การลงชื่อและคำถาม สถิติในลีกและข้อมูลที่โต๊ะเกม กับการตั้งค่าและกระเป๋าของโหมดต่อสู้
   - push subscription และการแจ้งเตือนที่รอส่ง การโทร การตั้งห้ามรบกวน แถวของคนนั้นในประวัติความปลอดภัย และยอดการใช้งาน
 - ของแต่งบ้านและเพลงที่บุคคลนั้นเพิ่มยังคงอยู่ แต่ไม่ระบุชื่อแล้ว ข้อความที่คนอื่นเขียนถึงคนนั้นก็ยังอยู่
-- **ทั้งบัญชี** (**ลบข้อมูลของฉันทั้งหมด** ที่หน้า `/privacy`) ทำไม่ได้ขณะที่ยังเป็นเจ้าของบ้าน แอปลบข้อมูลทีละบ้าน รวมถึงบ้านที่ออกมาแล้วหรือถูกเชิญออก (`POST /api/me/erase-houses`) เมื่อไม่เหลือบ้านใดแล้ว `POST /api/me/delete` จึงลบรายงานปัญหาและคำตอบ การเข้าสู่ระบบที่ผูกไว้ทั้งหมด โปรไฟล์ที่บันทึก และการเชื่อมต่อผู้ช่วย AI แล้วออกจากระบบทุกเครื่อง ก่อนหน้านั้นจะตอบ `houses_pending`
+- **ทั้งบัญชี** (**ลบข้อมูลของฉันทั้งหมด** ที่หน้า `/privacy`) ทำไม่ได้ขณะที่ยังเป็นเจ้าของบ้าน แอปลบข้อมูลทีละบ้าน รวมถึงบ้านที่ออกมาแล้วหรือถูกเชิญออก (`POST /api/me/erase-houses`) เมื่อไม่เหลือบ้านใดแล้ว `POST /api/me/delete` จึงลบรายงานปัญหาและคำตอบ การเข้าสู่ระบบที่ผูกไว้ทั้งหมด โปรไฟล์ที่บันทึก และการเชื่อมต่อผู้ช่วย AI แล้วออกจากระบบทุกเครื่อง ก่อนหน้านั้นจะตอบ `houses_pending` ร่างและการตั้งค่าที่เบราว์เซอร์นี้เก็บไว้ถูกล้างด้วย
 - **โดยผู้ดูแลระบบ** สำหรับผู้ที่เข้าบ้านไม่ได้แล้ว เช่น ผู้ที่ถูกเชิญออก (PDPA มาตรา 33) คนที่ถูกเชิญออกยังกลับเข้าบ้านไม่ได้ แต่ไม่เหลือชื่อ รายละเอียดอยู่ใน [ADR 0012](docs/adr/0012-privacy-notice-and-erasure.md)
 
 #### รายงานปัญหาและข้อเสนอแนะ
@@ -1359,11 +1422,12 @@ PDPA คือพระราชบัญญัติคุ้มครองข
 
 - merge เข้า `main` แล้ว deploy อัตโนมัติ (ADR 0017) ruleset ของ `main` บังคับ pull request ที่ code owner อนุมัติ check `check`, `e2e` และ `dependency-review` และ merge queue ห้าม force push และห้ามลบ branch [ข้อยกเว้น](docs/MAINTAINING.md#การ-merge-pr-โดยข้ามกฎ) สำหรับ admin และบัญชีที่ระบุมีผลเฉพาะการ merge ผ่าน pull request
 - การ deploy รัน `scripts/smoke.mjs` กับรุ่นใหม่ หากรุ่นก่อนหน้าทำงานปกติและการตรวจยืนยันว่ารุ่นใหม่เสีย workflow จะย้อนกลับเอง เว้นแต่ตั้ง `DISABLE_AUTO_ROLLBACK` ([การส่งขึ้นระบบ](docs/delivery.md))
-- token ของ workflow อ่านอย่างเดียวเป็นค่าเริ่มต้น action ของผู้อื่นปักไว้ที่ commit SHA และ deploy production ได้จาก `main` เท่านั้น (environment `production`)
+- token ของ workflow อ่านอย่างเดียวเป็นค่าเริ่มต้น action ของผู้อื่นปักไว้ที่ commit SHA base image ปักไว้ที่ digest และแพ็กเกจ Python ของบริการถอดเสียงปักไว้ที่ SHA-256 ของไฟล์ Dependabot รอ 7 วันก่อนเสนอรุ่นใหม่ ส่วนการแก้ช่องโหว่ไม่ต้องรอ
+- deploy production ได้จาก `main` เท่านั้น (environment `production`) token ของ Cloudflare เป็น secret ของ environment `production`, `staging` และ `preview` แยกกันคนละตัว token ที่เก็บไว้ระดับ repository ถูกอ่านได้จาก workflow ของทุก branch จึงต้องไม่มี [`scripts/github-setup.sh`](scripts/github-setup.sh) จะเตือนหากยังเหลืออยู่
 - pull request จาก fork ไม่ได้รับ secret (ทั้ง token ของ Cloudflare และ deploy key ของภาพ) และไม่มี workflow ใดใช้ `pull_request_target` โดย `label.yml` รันด้วย `pull_request` และติด label ให้เฉพาะ pull request จาก branch ใน repository นี้ (ADR 0018) ส่วน `ci-slack.yml` รันด้วย `workflow_run` และ checkout เฉพาะสคริปต์ของตัวเองจาก branch หลัก ไม่ใช้โค้ดของ pull request
-- preview มี Durable Objects ของตนเองที่ว่างเปล่า และใช้ `SESSION_SECRET` คนละค่ากับ production pull request จาก fork และจาก Dependabot ไม่มี preview
+- preview มี Durable Objects ของตนเองที่ว่างเปล่า และใช้ `SESSION_SECRET` คนละค่ากับ production pull request จาก fork และจาก Dependabot ไม่มี preview ส่วน job ที่ลบ preview ใช้โค้ดของ `main` ไม่ใช่ของ pull request
 - ภาพ pixel art ที่เก็บแบบส่วนตัวดึงด้วย deploy key แบบอ่านอย่างเดียว (`ART_DEPLOY_KEY`) และคัดลอกเฉพาะไฟล์ภาพ ผู้ที่เขียน repository ของภาพได้จึงเปลี่ยนโค้ดที่ CI build ไม่ได้ ก่อนอัปโหลด Playwright trace ระบบลบไฟล์ภาพออก (`scripts/strip-traces.mjs`) โดยคงไว้เฉพาะเฟรม screencast ซึ่งเป็นภาพหน้าเว็บขณะ test ทำงาน
 - เปิด secret scanning พร้อม push protection, Dependabot security updates (GitHub Actions, npm และ Cargo) และ CodeQL ส่วน `dependency-review` ไม่ให้ pull request เพิ่ม dependency ที่มีช่องโหว่ระดับ moderate ขึ้นไป หรือที่ใช้สัญญาอนุญาต GPL-2.0, GPL-3.0 หรือ AGPL-3.0 `pnpm audit` ทำให้ CI ไม่ผ่านเมื่อ dependency ที่ใช้จริงมีช่องโหว่ระดับ high และรันซ้ำทุกวัน
-- ทุกไฟล์ของหน้าเว็บที่ deploy มีลายเซ็น build provenance (GitHub artifact attestations) ทุกคนตรวจได้ว่าไฟล์มาจาก CI ของ repository นี้: `gh attestation verify <ไฟล์จาก /assets/> --repo biggo-analytics/tangwong`
-- แอป Mac build ใน environment `mac-distribution` ลงลายเซ็น Developer ID ผ่านการ notarize และอัปเดตผ่านฟีด Sparkle ที่ลงลายเซ็น เว็บเสนอแอป Android และ Windows เฉพาะเมื่อไฟล์ SHA-256 ที่เผยแพร่ตรงกับค่าที่ GitHub รายงาน ตัวติดตั้ง Windows ยังไม่มีลายเซ็น Authenticode
+- ทุกไฟล์ของหน้าเว็บที่ deploy มีลายเซ็น build provenance (GitHub artifact attestations) ทุกคนตรวจได้ว่าไฟล์ build จาก CI ของ `main`: `gh attestation verify <ไฟล์จาก /assets/> --repo biggo-analytics/tangwong --signer-workflow biggo-analytics/tangwong/.github/workflows/ci.yml --source-ref refs/heads/main`
+- แอป Mac build ใน environment `mac-distribution` ลงลายเซ็น Developer ID ผ่านการ notarize และอัปเดตผ่านฟีด Sparkle ที่ลงลายเซ็น เว็บลิงก์เฉพาะตัวติดตั้งที่ระบุเวอร์ชันและ SHA-256 ไว้ใน [`apps/downloads.json`](apps/downloads.json) การแก้ไฟล์นี้ต้องผ่านการรีวิว pull request และการ build หยุดเมื่อไฟล์ที่เผยแพร่ไม่ตรงกัน ตัวติดตั้ง Windows ยังไม่มีลายเซ็น Authenticode
 - OpenSSF Scorecard ให้คะแนนแนวปฏิบัติด้าน supply chain ทุกสัปดาห์และทุกครั้งที่ push เข้า `main` (badge ใน README)

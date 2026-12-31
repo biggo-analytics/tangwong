@@ -76,7 +76,8 @@ themselves when no person is left at the table. “เล่นกับคน�
 
 In every game, a person who sits at the table can press **เริ่มใหม่** (start over) at the top and confirm it. Everybody who
 is seated has to agree within 30 seconds. Bots agree by themselves. Then the board and the numbers of wins go back to 0, and
-all keep their seats. In a game with chips, the chips put in for that round go back to everyone.
+all keep their seats. In a game with chips, the chips put in for that round go back to everyone. In Pok Deng this works until
+the cards are dealt. After that, play the round to its end first.
 
 ## The eight games
 
@@ -105,7 +106,8 @@ sides take turns to start. Press a piece to see where it can go, then press the 
   **เสนอเสมอ** (offer a draw) or **ยอมแพ้**, and open **ประวัติ** (history) to see every move. The colours of the pieces are
   in the rules of the table.
 - **หมากรุกไทย** (makruk): the button **เริ่มนับ** (start the count) appears when the board count may begin. The piece count
-  starts by itself. The top of the board shows how far the count is, and who counts.
+  starts by itself. The top of the board shows how far the count is, and who counts. When each side has made 150 moves in
+  which nobody takes and no pawn moves, the board is a draw.
 
 ### Dummy
 
@@ -139,7 +141,7 @@ Everybody gets a card with a place and a role, except the spy, who does not know
 until you are sure.
 
 - Press **กล่าวหา** (accuse) and choose a person. The others have 30 seconds to vote, and more than half must agree. The
-  timer of the round stands still meanwhile.
+  timer of the round stands still meanwhile. Each person can accuse 5 times in a round.
 - A spy who is caught has 45 seconds to name the place. The right place still wins the round.
 - The spy may also press **เปิดเผยตัวและเดาสถานที่** (show yourself and guess the place) before that.
 - Press a place in the list to cross it out. Only you see it.

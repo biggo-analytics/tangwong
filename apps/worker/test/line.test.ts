@@ -114,6 +114,41 @@ it('links a LINE group with a one-time code, announces new games and reminds bef
   expect(calls.filter((c) => c.path === '/v2/bot/message/push')).toHaveLength(2);
 });
 
+it('forgets a link code when the house is handed over or deleted', async () => {
+  const old = await signup('เจ้าของเดิม');
+  const next = await signup('เจ้าของใหม่');
+  const house = await newHouse(old.cookie, 'บ้านส่งต่อ');
+  await inviteAndJoin(old.cookie, next.cookie, house.id);
+  const calls = lineApi();
+  const linkCode = async (cookie: string) =>
+    (await json<{ code: string }>(api(`/api/houses/${house.id}/line/link`, { body: {}, cookie }))).code;
+  // typed in a group of the person who made it
+  const type = async (code: string) => {
+    calls.length = 0;
+    const text = { type: 'text', text: `ตั้งวง ${code}` };
+    await hook([{ type: 'message', replyToken: 'rt', source: { type: 'group', groupId: 'Cother' }, message: text }]);
+    const reply = await waitFor(() => calls.find((c) => c.path === '/v2/bot/message/reply'));
+    return reply.body.messages[0]!.text;
+  };
+  const linked = () =>
+    runInDurableObject(env.SPACE.get(env.SPACE.idFromName(house.id)), (_o: SpaceDO, state) =>
+      state.storage.sql.exec("SELECT v FROM kv WHERE k = 'line'").toArray(),
+    );
+  const before = await linkCode(old.cookie);
+  expect((await api(`/api/houses/${house.id}/transfer`, { cookie: old.cookie, body: { to: next.uid } })).status).toBe(
+    200,
+  );
+  expect(await type(before)).toContain('หมดอายุ');
+  expect(await linked()).toEqual([]);
+
+  const last = await linkCode(next.cookie);
+  expect((await api(`/api/houses/${house.id}/delete`, { cookie: next.cookie, body: { name: 'บ้านส่งต่อ' } })).status).toBe(
+    200,
+  );
+  expect(await type(last)).toContain('หมดอายุ');
+  expect(await linked()).toEqual([]);
+});
+
 it('limits link attempts using a pseudonymous key per group', async () => {
   const limit = vi.fn(async () => ({ success: false }));
   const bindings = { ...env, LIMITER: { limit } };

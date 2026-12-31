@@ -167,6 +167,45 @@ it('accepts only Trello HEAD and routes a signed, size-limited board event witho
   expect(revoked).not.toHaveBeenCalled();
 });
 
+it('charges the address of a provider only for what is not signed, so forged webhooks never hold up a real one', async () => {
+  const { send, stub, mac, limit, env } = await setup();
+  // somebody else's repository or board used up what the shared address of the provider may send
+  limit.mockResolvedValue({ success: false });
+  const data = JSON.stringify({ model: { id: board }, action: { id: 'd'.repeat(24) } });
+  const signature = btoa(String.fromCharCode(...(await mac('SHA-1', data + origin + hook))));
+  expect((await send(hook, 'POST', data)).status).toBe(429);
+  expect((await send(hook, 'POST', data, { 'x-trello-webhook': signature })).status).toBe(204);
+  expect(stub.teamEvent).toHaveBeenCalledTimes(1);
+
+  const secret = crypto.randomUUID();
+  const github = vi.fn(async () => {});
+  const app2 = {
+    ...env,
+    TEAM_GITHUB_WEBHOOK_SECRET: secret,
+    DIRECTORY: { idFromName: (id: string) => id, get: () => ({ teamBoundHouses: async () => [house] }) },
+    SPACE: { idFromName: (id: string) => id, get: () => ({ teamGithubHook: github }) },
+  } as unknown as Env;
+  const body = JSON.stringify({ repository: { full_name: 'a/b' }, installation: { id: 7 }, ref: 'refs/heads/main' });
+  const key = await crypto.subtle.importKey('raw', utf8.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, [
+    'sign',
+  ]);
+  const digest = new Uint8Array(await crypto.subtle.sign('HMAC', key, utf8.encode(body)));
+  const deliver = async (signed: Uint8Array) => {
+    const hex = Array.from(signed, (x) => x.toString(16).padStart(2, '0')).join('');
+    const headers = {
+      'Content-Type': 'application/json',
+      'x-github-event': 'push',
+      'x-hub-signature-256': `sha256=${hex}`,
+    };
+    const request = new Request(`${origin}/api/team/hooks/github-app`, { method: 'POST', body, headers });
+    return (await app.fetch(request, app2)).status;
+  };
+  expect(await deliver(new Uint8Array(32))).toBe(429);
+  expect(github).not.toHaveBeenCalled();
+  expect(await deliver(digest)).toBe(204);
+  expect(github).toHaveBeenCalledTimes(1);
+});
+
 it('stages only the Slack permalink from an authorized form, respects disabled rooms and ignores browser credentials', async () => {
   const { send, stub, mac, revoked } = await setup();
   const payload = {

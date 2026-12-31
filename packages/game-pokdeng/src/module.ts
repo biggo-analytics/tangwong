@@ -49,6 +49,7 @@ export const pokdeng = /* @__PURE__ */ defineGame<PokState, PokAction, PokView, 
     next: s.next,
   }),
   buyIn: (r) => r.buyIn,
+  mustFinish: (s) => s.phase === 'deciding' || s.phase === 'dealer',
   bot: { step: botStep, beforeStart: botBets },
   finished(prev, next, table) {
     if (next.phase !== 'settled' || (prev.phase === 'settled' && prev.round === next.round)) return null;

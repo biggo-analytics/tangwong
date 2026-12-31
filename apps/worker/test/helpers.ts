@@ -5,6 +5,12 @@ export const ORIGIN = 'https://tangwong.test';
 export const LOOK: Look = { skin: 1, hair: 2, style: 'bob', shirt: 3, pattern: 'stripe' };
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** For tests in which the day must not change: just before midnight they wait for the next day. In UTC, or `zone` ahead. */
+export async function sameDay(zone = 0) {
+  const left = 86_400_000 - ((Date.now() + zone) % 86_400_000);
+  if (left < 10_000) await sleep(left + 100);
+}
+
 export async function waitFor<T>(fn: () => T | undefined | Promise<T | undefined>, timeout = 3000): Promise<T> {
   const t0 = Date.now();
   for (;;) {
@@ -161,6 +167,7 @@ const schemaBefore = {
   meetPlans: 55,
   taskMirrors: 56,
   areas: 57,
+  meetingNames: 60,
 } as const;
 
 /** The fixture restores the earlier tables first. Rewind the marker so the real migrations run on them. */

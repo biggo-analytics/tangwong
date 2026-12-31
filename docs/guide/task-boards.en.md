@@ -166,7 +166,8 @@ The quick edit also opens with a right click, or with the pencil on the card.
 A project keeps boards together under a name, a colour and two dates, and shows how much of their work is finished. Make
 one with **สร้างโปรเจกต์** and add boards with **บอร์ดในโปรเจกต์นี้** or in the settings of a board. A project opens
 nothing: each person sees it with only the boards that they may see. Whoever made it can change it, and so can the
-admins of its boards and the owner and co-owners of the house. Deleting a project leaves its boards.
+owner and co-owners of the house and the admins of a board in it that the same person made. When that person has left the
+house, the admins of every board in it can. Deleting a project leaves its boards.
 
 ### One card on several boards
 
@@ -342,9 +343,9 @@ meeting on it, and shows the open cards of whoever is speaking during a daily.
 
 | What                           | Limit                                                                                                  |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| Open boards                    | 30 in a house, 10 made by one person. Open and closed together: 80                                     |
+| Open boards                    | 30 in a house, 10 made by one person. Open and closed together: 80, 20 made by one person              |
 | Cards                          | 2,000 on a board, 20,000 in a house with the archive                                                   |
-| Projects                       | 30 in a house                                                                                          |
+| Projects                       | 30 in a house, 20 made by one person                                                                   |
 | On one board                   | 50 columns, 50 labels, 50 fields (50 choices each), 40 rules, 100 sprints                              |
 | On one card                    | 20 checklists of 100 items, 500 comments, 20 files, 20 links, 20 mirrors, 0 to 100 points (halves too) |
 | Text                           | Card name 200 characters, description and comment 4,000, aim of a sprint 300                           |
@@ -352,6 +353,8 @@ meeting on it, and shows the open cards of whoever is speaking during a daily.
 | Files on all boards of a house | 2 GB. The owner and the co-owners get a notification when nine tenths are used                         |
 | Search                         | The first 50 cards that match                                                                          |
 | A file to import               | 80 MB on your device; what is sent from it, 6 MB                                                       |
+| Copying a column or a board    | 50,000 checklist items at a time                                                                       |
+| Changes to thousands of cards  | One always works. The next one may have to wait some seconds                                           |
 
 ## When something does not work
 
@@ -360,6 +363,7 @@ meeting on it, and shows the open cards of whoever is speaking during a daily.
 | You can read a board but change nothing              | Press **เข้าร่วมบอร์ด**. If the board is closed, a board admin opens it again                                          |
 | “คุณไม่มีสิทธิ์ทำรายการนี้” (you may not do this)            | Ask a board admin. The people button shows who they are                                                             |
 | “ครบจำนวนที่กำหนดแล้ว” (the limit is reached)           | See the table above. Close or delete what you no longer use                                                         |
+| “ส่งถี่เกินไป รอสักครู่” (too fast, wait a moment)          | Wait some seconds and do it again. This follows a change to thousands of cards                                      |
 | A card is a lock without a name                      | It is a mirror of a card on a board you are not on. Ask to be added there                                           |
 | Cards seem to be missing                             | Look for a filter (**ล้างตัวกรอง** clears it), for **ใน Sprint** on the bar, for a folded column, then in the archive |
 | A card goes back to its old column                   | The server refused the move, or the connection was lost for a moment. Read the message and try again                |

@@ -136,6 +136,8 @@ export interface GameModule<S, A extends { t: string }, V, R extends RulesShape>
   position?(state: S): string;
   /** Chips a player brings to a seat (chips games only). */
   buyIn?(rules: R): number;
+  /** Chips games: cards are out with stakes on them, so the table cannot start over before the round is settled. */
+  mustFinish?(state: S): boolean;
   bot?: {
     /** Optional cheap scheduling check. Must equal step(state, ctx) !== null for every ctx. */
     due?(state: S): boolean;

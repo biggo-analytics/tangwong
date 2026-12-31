@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0036-mcp-read-only.md)
 
-- Status: Accepted · 2026-12-25
+- Status: Accepted · 2026-12-25 · Changed 2026-12-31
 
 ## Context
 
@@ -56,3 +56,9 @@ Threats this design must answer:
 - A hand-written handler means we maintain protocol changes ourselves. Tests cover the flow so that a spec change shows up in CI.
 - Moving the endpoint to the root (`/mcp`, `/.well-known/…`) needs `run_worker_first` entries in `wrangler.jsonc`; no binding or migration changes.
 - Tools may only be added when they read. A write tool, DM access or file access is a different risk and needs its own ADR.
+
+## Changed 2026-12-31
+
+- The consent page also shows the address that receives the access, because a client chooses its own name (`apps/web/src/ui/AiAccess.tsx`).
+- A person has at most 10 connected apps. One more ends the one that was used least recently (`apps/worker/src/mcp-store.ts`).
+- Registering a client also has a share of the day for each network ([ADR 0054](0054-shares-and-budgets.en.md)).

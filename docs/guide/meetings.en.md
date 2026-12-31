@@ -242,7 +242,8 @@ Think about who reads the board: its people will see what was said about the wor
 ### After each meeting
 
 The assistant reads 45 seconds after a standup ends, 2 minutes after the room is empty, or when you press
-**อัปเดตบอร์ดจากประชุมนี้**. The strip says how far it is. The person who linked the room and the admins of the board
+**อัปเดตบอร์ดจากประชุมนี้**. A long meeting is read in parts, with a break of half a minute after ten of them. The strip
+says how far it is. The person who linked the room and the admins of the board
 get a notice, if they were in the meeting.
 
 Press **ตรวจ … รายการ** to open **งานจากประชุม**. The lines stand under the person they belong to, yours first.
@@ -254,8 +255,8 @@ Press **ตรวจ … รายการ** to open **งานจากปร
 - **ลงบอร์ด … รายการ** does what is switched on. **ไม่ลงบอร์ด** puts a line aside.
 - **เลิกทำ** takes back one line and **เลิกทำทั้งหมด** all of them. What somebody changed on a card since then stays.
 
-These always wait for a person: putting a card away, giving work to somebody who is not on the board, and everything
-said by somebody who is not on the board. Adding a person to the board needs a board admin.
+These always wait for a person: putting a card away, giving work to somebody who is not on the board, and everything that
+only people outside the board said. If a member of the board says so too, it counts as said by the member. Adding a person to the board needs a board admin.
 
 On the board, changes carry the name **ผู้ช่วยประชุม** and a comment with the room, the time, the speaker and what was
 meant. The words, the display names and the titles of that board's cards go to the assistant service of the site, which
@@ -293,6 +294,7 @@ The owner of the house makes the roles that hold these permissions. See [For the
 | A chat message                  | 500 characters                                        |
 | A field of a written update     | 300 characters, kept for 14 days                      |
 | Rounds kept in a room           | 10                                                    |
+| Turns of one person in a round  | 10                                                    |
 | Transcript                      | 90 days                                               |
 | Summary of a general meeting    | 4 hours, from the last 90 days                        |
 | One list of changes for a board | 80 lines from up to 4 hours of talk, kept for 30 days |

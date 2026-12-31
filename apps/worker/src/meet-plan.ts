@@ -104,6 +104,11 @@ const WINDOW_MS = 4 * 3_600_000;
 /** Half an hour of silence separates two meetings. */
 const SILENCE_MS = 1_800_000;
 const MAX_CLIPS = 12_000;
+/** The most requests one plan may cost: four hours in which somebody else speaks every four seconds. */
+const MAX_PARTS = 80;
+/** The whole site shares the assistant: after so many parts a plan rests, for longer than a waiting house asks again. */
+const PARTS_A_TURN = 10;
+const REST_MS = 30_000;
 /** How long a plan stays on the strip of its room. */
 const STRIP_MS = 14 * 86_400_000;
 
@@ -343,7 +348,7 @@ export class MeetPlans {
   }
 
   private async read(id: number) {
-    for (;;) {
+    for (let parts = 1; ; parts++) {
       const p = this.row(id);
       const b = p && this.h.boards().board(p.board);
       if (p?.state !== 'run') return;
@@ -363,6 +368,10 @@ export class MeetPlans {
         .toArray();
       const cut = clips.length > MAX_CLIPS;
       const batch = batchOf(passagesOf(clips.slice(0, MAX_CLIPS)), p.pos);
+      if (batch && p.pos >= MAX_PARTS) {
+        this.sql.exec('UPDATE meet_plans SET partial = 1 WHERE id = ?', id);
+        return this.finish(this.row(id)!);
+      }
       if (!batch) return this.finish(p);
       const items = parse<Found[]>(p.items, []);
       const all = this.cards(p.board);
@@ -417,6 +426,12 @@ export class MeetPlans {
         id,
       );
       if (!batch.more) return this.finish(this.row(id)!);
+      if (parts >= PARTS_A_TURN) {
+        // the plans of this house's other rooms rest with it
+        this.sql.exec("UPDATE meet_plans SET state = 'wait' WHERE id = ?", id);
+        this.sql.exec("UPDATE meet_plans SET next = MAX(next, ?) WHERE state = 'wait'", this.h.now() + REST_MS);
+        return;
+      }
     }
   }
 

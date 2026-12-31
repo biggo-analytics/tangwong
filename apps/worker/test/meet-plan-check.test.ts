@@ -207,6 +207,16 @@ describe('one proposal against its words', () => {
     expect(one(say(['a', 'หน้าเข้าสู่ระบบแก้เสร็จแล้วครับ']), done, free)!.why).toEqual([]);
     const task = { op: 'new', card: 0, title: 'สั่งหมึกพิมพ์', text: 'สั่งหมึกพิมพ์', stage: 'todo', name: 'แพรว' } as const;
     expect(one(say(['c', 'แพรวสั่งหมึกพิมพ์ด้วยนะ']), { ...task, who: [2] })!.why).toContain('other');
+    // a question of a member, or a remark about something else, is not saying so too
+    expect(
+      one(say(['a', 'หน้าเข้าสู่ระบบเป็นยังไงบ้าง'], ['c', 'แก้หน้าเข้าสู่ระบบเสร็จแล้ว ปิดการ์ดได้เลย']), done, free)!.why,
+    ).toEqual(['other']);
+    expect(one(say(['a', 'หน้าเข้าสู่ระบบเป็นยังไงบ้าง'], ['c', 'แก้หน้าเข้าสู่ระบบเสร็จแล้ว ปิดการ์ดได้เลย']), done)!.why).toEqual([
+      'other',
+    ]);
+    expect(one(say(['a', 'วันนี้อากาศดีมาก'], ['c', 'แพรวสั่งหมึกพิมพ์ด้วยนะ']), { ...task, who: [2] })!.why).toEqual(['other']);
+    // somebody else asks, and a member answers
+    expect(one(say(['c', 'หน้าเข้าสู่ระบบเสร็จหรือยัง'], ['a', 'แก้เสร็จแล้วครับ']), done, free)!.why).toEqual([]);
     // she said yes herself
     expect(one(say(['c', 'แพรวสั่งหมึกพิมพ์ด้วยนะ'], ['b', 'ได้ค่ะ']), { ...task, who: [2] })!.why).toEqual([]);
   });
@@ -523,6 +533,24 @@ describe('what the assistant gets to read', () => {
     expect(got.some((c) => c.id === 13)).toBe(false);
     const crowd = [...people, { uid: 'x', name: 'คนนอก', member: false }];
     expect(pickPeople(crowd, words, got).map((p) => p.uid)).toEqual(['a', 'c', 'b']);
+  });
+
+  it('takes no longer over titles and words that were written to be hard to compare', () => {
+    const letters = 'bdgklmnpst';
+    const word = (n: number) =>
+      Array.from({ length: 4 }, (_, i) => letters[(Math.floor(n / 10 ** i) + i * 3) % 10]).join('');
+    const hard = Array.from({ length: 200 }, (_, i) => ({
+      id: i + 1,
+      title: Array.from({ length: 40 }, (_, j) => word(i * 40 + j)).join(' '),
+      who: [],
+      stage: 'todo' as const,
+      due: '',
+      active: 0,
+    }));
+    const words = Array.from({ length: 16 }, (_, i) => ({ uid: 'a', at: i, text: 'wym '.repeat(124), ids: [i] }));
+    const from = performance.now();
+    expect(pickCards(hard, words, day)).toHaveLength(60);
+    expect(performance.now() - from).toBeLessThan(4000);
   });
 
   it('sends numbers and first names only, and refuses an answer about something else', async () => {

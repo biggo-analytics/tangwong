@@ -16,15 +16,15 @@ This document contains no secret values and no Cloudflare account details. Do no
 
 ## Roles
 
-| Role        | GitHub permission                            | Responsibilities                                                                                                       |
-| ----------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Contributor | none (works in a fork)                       | Opens issues and PRs.                                                                                                  |
-| Team        | write                                        | Works on branches of this repository and gets automatic previews (workflows on a branch can use the Cloudflare token). |
-| Maintainer  | write, and listed in `CODEOWNERS`            | Reviews, approves and merges PRs; triages issues.                                                                      |
-| Admin       | admin, with access to the Cloudflare account | Configures the repository and secrets, rolls back, merges past the rules when necessary.                               |
+| Role        | GitHub permission                            | Responsibilities                                                                                                                   |
+| ----------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Contributor | none (works in a fork)                       | Opens issues and PRs.                                                                                                              |
+| Team        | write                                        | Works on branches of this repository and gets automatic previews (workflows on a branch can use the Cloudflare token of previews). |
+| Maintainer  | write, and listed in `CODEOWNERS`            | Reviews, approves and merges PRs; triages issues.                                                                                  |
+| Admin       | admin, with access to the Cloudflare account | Configures the repository and secrets, rolls back, merges past the rules when necessary.                                           |
 
 Give write access only to people you trust as much as you trust them to deploy to production: anyone who can push a
-branch can write a workflow that uses the CI secrets.
+branch can write a workflow that uses the secrets of the repository and of the `preview` environment.
 
 ## First-time setup
 
@@ -42,22 +42,23 @@ you run the script. Otherwise PRs in the merge queue wait for checks that never 
 The script applies the settings in this table. To change one, edit the script and run it again rather than changing it
 in the web UI, so that the change has a history in git.
 
-| Topic                    | Setting                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ruleset `main`           | PR required · 1 approval, which must come from a code owner · a new push dismisses earlier approvals · all review threads resolved · checks `check`, `e2e` and `dependency-review` must pass · merges go through the merge queue (builds up to 5 entries, merges 1 PR at a time, waits up to 60 minutes for checks) · squash only · linear history · no force push and no deletion |
-| Bypass                   | PRs only (`pull_request`). Repository admins (`RepositoryRole` 5) and, only on `github.com/biggo-analytics/tangwong`, `chaiyaphum` (`User` 2750978). Nobody can push directly to `main`.                                                                                                                                                                                           |
-| Merging                  | Squash only. The PR title becomes the commit title and the individual commit messages become its body · branches are deleted after merge · auto-merge and the Update branch button are on.                                                                                                                                                                                         |
-| Actions                  | Workflow tokens are read-only unless a workflow asks for more · workflows cannot approve PRs.                                                                                                                                                                                                                                                                                      |
-| Environment `production` | Deploys only from `main`.                                                                                                                                                                                                                                                                                                                                                          |
-| Environment `preview`    | For PR previews.                                                                                                                                                                                                                                                                                                                                                                   |
-| Labels                   | Creates `needs triage` and `new game` (the others are GitHub's defaults) · PRs are labelled automatically from [`.github/labeler.yml`](../.github/labeler.yml).                                                                                                                                                                                                                    |
-| Security                 | Private vulnerability reporting · Dependabot alerts and security updates · secret scanning and push protection · CodeQL (default setup).                                                                                                                                                                                                                                           |
-| Repository page          | Description, website and topics · Discussions on · Wiki off (documentation lives in `docs/`).                                                                                                                                                                                                                                                                                      |
-| Releases                 | Immutable: once published, the tag and attached files cannot change.                                                                                                                                                                                                                                                                                                               |
+| Topic                                                       | Setting                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ruleset `main`                                              | PR required · 1 approval, which must come from a code owner · a new push dismisses earlier approvals · all review threads resolved · checks `check`, `e2e` and `dependency-review` must pass · merges go through the merge queue (builds up to 5 entries, merges 1 PR at a time, waits up to 60 minutes for checks) · squash only · linear history · no force push and no deletion |
+| Bypass                                                      | PRs only (`pull_request`). Repository admins (`RepositoryRole` 5) and, only on `github.com/biggo-analytics/tangwong`, `chaiyaphum` (`User` 2750978). Nobody can push directly to `main`.                                                                                                                                                                                           |
+| Merging                                                     | Squash only. The PR title becomes the commit title and the individual commit messages become its body · branches are deleted after merge · auto-merge and the Update branch button are on.                                                                                                                                                                                         |
+| Actions                                                     | Workflow tokens are read-only unless a workflow asks for more · workflows cannot approve PRs.                                                                                                                                                                                                                                                                                      |
+| Environments `production`, `staging` and `mac-distribution` | Only runs of `main` get their secrets. Reviewers and other rules that somebody added by hand stay.                                                                                                                                                                                                                                                                                 |
+| Environment `preview`                                       | For PR previews.                                                                                                                                                                                                                                                                                                                                                                   |
+| Labels                                                      | Creates `needs triage` and `new game` (the others are GitHub's defaults) · PRs are labelled automatically from [`.github/labeler.yml`](../.github/labeler.yml).                                                                                                                                                                                                                    |
+| Security                                                    | Private vulnerability reporting · Dependabot alerts and security updates · secret scanning and push protection · CodeQL (default setup).                                                                                                                                                                                                                                           |
+| Repository page                                             | Description, website and topics · Discussions on · Wiki off (documentation lives in `docs/`).                                                                                                                                                                                                                                                                                      |
+| Releases                                                    | Immutable: once published, the tag and attached files cannot change.                                                                                                                                                                                                                                                                                                               |
 
-The script does not create the environments `staging`, for an [optional staging Worker](delivery.md) (Thai), and
-`mac-distribution`, for [releasing the Mac app](../apps/apple/README.md) (Thai). Create them by hand when you need them,
-and limit both to `main`.
+`staging` is for an [optional staging Worker](delivery.md) (Thai) and `mac-distribution` for
+[releasing the Mac app](../apps/apple/README.md) (Thai). The script creates both, empty and limited to `main`. Add their
+secrets, and a reviewer for `mac-distribution`, when you need them. When one of these environments also accepts another
+branch or tag, the script names it.
 
 Rerunning setup keeps the account exception only on the original repository. If the name matches but the repository
 ID differs, setup stops before writing. Run `bash scripts/github-setup.test.sh` offline with `jq` to test this.
@@ -76,15 +77,16 @@ image files.
 
 ### 2. CI secrets
 
-| Secret                      | Stored as                                | Used for                                                                    | If it is missing                                                                  |
-| --------------------------- | ---------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`      | repository Actions secret                | deploying production, creating and deleting previews                        | CI still runs every check but skips deploy and preview, with a warning in the run |
-| `CLOUDFLARE_ACCOUNT_ID`     | repository Actions secret                | telling wrangler which Cloudflare account to use                            | as above                                                                          |
-| `ART_DEPLOY_KEY`            | Actions secret **and** Dependabot secret | read-only deploy key of `biggo-analytics/tangwong-art`, to fetch the images | jobs requiring real images fail (see "Art pipeline")                              |
-| `TANGWONG_CI_SLACK_WEBHOOK` | repository Actions secret                | messages about deploys and failures in Slack (see "Slack CI alerts")        | no messages, and a warning in the alert run                                       |
+| Secret                      | Stored as                                                                        | Used for                                                                    | If it is missing                                                                  |
+| --------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`      | secret of the environments `production` and `preview`, a different token in each | deploying production, creating and deleting previews                        | CI still runs every check but skips deploy and preview, with a warning in the run |
+| `CLOUDFLARE_ACCOUNT_ID`     | secret of the environments `production` and `preview`                            | telling wrangler which Cloudflare account to use                            | as above                                                                          |
+| `ART_DEPLOY_KEY`            | Actions secret **and** Dependabot secret                                         | read-only deploy key of `biggo-analytics/tangwong-art`, to fetch the images | jobs requiring real images fail (see "Art pipeline")                              |
+| `TANGWONG_CI_SLACK_WEBHOOK` | repository Actions secret                                                        | messages about deploys and failures in Slack (see "Slack CI alerts")        | no messages, and a warning in the alert run                                       |
 
-At the end, `scripts/github-setup.sh` reports whether each of the first three is set (names only, never values). The
-secrets of staging and of the Mac release live in their own environments. Every name is in the
+At the end, `scripts/github-setup.sh` reports whether each of the first three is set (names only, never values), and warns
+when a Cloudflare token is still stored at the repository level, where a workflow on any branch can read it. The secrets of
+staging and of the Mac release live in their own environments. Every name is in the
 [configuration reference](configuration.en.md#github-actions).
 
 **Cloudflare token**
@@ -92,15 +94,26 @@ secrets of staging and of the Mac release live in their own environments. Every 
 1. Cloudflare dashboard → My Profile → API Tokens → Create Token → use the **Edit Cloudflare Workers** template.
 2. Account Resources: the account that holds the `tangwong` Worker · Zone Resources: Specific zone →
    `biggo-analytics.dev` (for the custom domain).
-3. Store it as a repository secret. The command prompts for the value without showing it.
+3. Store it as a secret of the `production` environment, which only runs of `main` can read. The command prompts for the
+   value without showing it.
 
    ```bash
-   gh secret set CLOUDFLARE_API_TOKEN --repo biggo-analytics/tangwong     # paste the token
-   gh secret set CLOUDFLARE_ACCOUNT_ID --repo biggo-analytics/tangwong    # the Account ID from `npx wrangler whoami`
+   gh secret set CLOUDFLARE_API_TOKEN --env production --repo biggo-analytics/tangwong     # paste the token
+   gh secret set CLOUDFLARE_ACCOUNT_ID --env production --repo biggo-analytics/tangwong    # the Account ID from `npx wrangler whoami`
    ```
 
-- This token can change every Worker in the account, because Cloudflare cannot limit it to one Worker. If the account
-  holds other important Workers, consider a separate account.
+4. Create a second token for previews and store it the same way with `--env preview`. Never use the token of production
+   there.
+5. If the repository still has secrets of these names, delete them and revoke the old token in Cloudflare.
+
+   ```bash
+   gh secret delete CLOUDFLARE_API_TOKEN --repo biggo-analytics/tangwong
+   gh secret delete CLOUDFLARE_ACCOUNT_ID --repo biggo-analytics/tangwong
+   ```
+
+- A token can change every Worker in its account, because Cloudflare cannot limit it to one Worker. A preview token of the
+  account that holds production can therefore change production. A separate account for previews is the only full
+  separation. It needs its own preview base config (see [Preview secret](#3-preview-secret)).
 - If a deploy fails at the custom domain step with a permission error, add the Zone → DNS → Edit permission for the
   same zone.
 
@@ -319,11 +332,10 @@ push to main ─► check + kernels + 16 shards ─► e2e ─► optional stagi
 
 The `deploy` job works in this order:
 
-1. It looks up the installers that the home page offers. The Mac button appears when the GitHub release marked **Latest**
-   is `mac-v<version>` and holds all three files. For Android and Windows,
-   [`scripts/app-releases.sh`](../scripts/app-releases.sh) takes the newest complete `android-v<version>` and
-   `windows-v<version>` release. If the published checksum file does not match the checksum GitHub calculated, the job
-   stops. An app without a complete release gets no button (see [Releases of the apps](#releases-of-the-apps)).
+1. It looks up the installers that the home page offers. [`apps/downloads.json`](../apps/downloads.json) names one version
+   and one SHA-256 for each app, and [`scripts/app-downloads.mjs`](../scripts/app-downloads.mjs) asks GitHub for the
+   checksum of the published file. If the two differ, the job stops. An app whose release is not published gets no button
+   (see [Releases of the apps](#releases-of-the-apps)).
 2. `pnpm run build:release` rebuilds Wasm and the web client and checks the [size budgets](#size-budgets).
 3. CI gives new entries of the [public update history](updates.en.md) today's date in Bangkok and keeps the dates that
    production already shows. Then it attests `apps/web/dist`.
@@ -446,7 +458,7 @@ gh release create v2026.12.10 --target main --generate-notes --latest=false     
 ```
 
 **Keep `--latest=false`.** The release marked Latest must stay the newest Mac release. Installed Mac apps look for updates
-there, the download button for Mac comes from it, and the next Mac release stops when Latest is something else.
+there, and the next Mac release stops when Latest is something else.
 
 - Release notes are grouped by PR label ([`.github/release.yml`](../.github/release.yml)): เกมใหม่ (`new game`),
   ฟีเจอร์ (`enhancement`), แก้ปัญหา (`bug`), เอกสาร (`documentation`), Dependencies (`dependencies`) and อื่น ๆ
@@ -462,13 +474,17 @@ there, the download button for Mac comes from it, and the next Mac release stops
 
 The native apps have their own version numbers and releases. The steps are in the guide of each app (in Thai).
 
-| App                                  | How to release                                                                                                                                                                                                                              | Tag and files                                                                                  |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| [Mac](../apps/apple/README.md)       | Actions → **Release Mac app** on `main`: first with `publish` off to test the file, then with it on. It signs with the secrets of the `mac-distribution` environment, and after publishing it starts CI on `main`, which deploys production | `mac-v<version>`, marked Latest: `TangWong.dmg`, `TangWong.dmg.sha256`, `mac-appcast.xml`      |
-| [Android](../apps/android/README.md) | By hand, on the machine of the person who holds the signing key                                                                                                                                                                             | `android-v<version>`, with `--latest=false`: `TangWong.apk`, `TangWong.apk.sha256`             |
-| [Windows](../apps/windows/README.md) | By hand, with the two files that the Windows workflow built on `main`                                                                                                                                                                       | `windows-v<version>`, with `--latest=false`: `TangWong-Setup.exe`, `TangWong-Setup.exe.sha256` |
+| App                                  | How to release                                                                                                                                                                                                                                                                      | Tag and files                                                                                  |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [Mac](../apps/apple/README.md)       | Actions → **Release Mac app** on `main`: first with `publish` off to test the file, then with it on. It signs with the secrets of the `mac-distribution` environment, and after publishing it writes the version and checksum for `apps/downloads.json` into the summary of the run | `mac-v<version>`, marked Latest: `TangWong.dmg`, `TangWong.dmg.sha256`, `mac-appcast.xml`      |
+| [Android](../apps/android/README.md) | By hand, on the machine of the person who holds the signing key                                                                                                                                                                                                                     | `android-v<version>`, with `--latest=false`: `TangWong.apk`, `TangWong.apk.sha256`             |
+| [Windows](../apps/windows/README.md) | By hand, with the two files that the Windows workflow built on `main`                                                                                                                                                                                                               | `windows-v<version>`, with `--latest=false`: `TangWong-Setup.exe`, `TangWong-Setup.exe.sha256` |
 
-The home page offers a new Android or Windows version after the next deploy of `main`. There is no download for iPhone yet.
+The home page links to the versions in [`apps/downloads.json`](../apps/downloads.json). After a release, open a PR that sets
+the version and the SHA-256 of the new file there. The page offers it once that PR is merged and deployed. If the published
+file does not match the checksum, the `deploy` job stops before it changes anything. Release only what was built from `main`:
+the artifacts of other branches and of PRs have names that end in `-not-for-release`. Mac apps that are already installed
+update through Sparkle without waiting for the PR. There is no download for iPhone yet.
 
 ## Checking that production files came from CI
 
@@ -477,18 +493,20 @@ check a file that production serves:
 
 ```bash
 curl -sO https://tangwong.biggo-analytics.dev/assets/<file>.js      # find the file name in the page source of the home page
-gh attestation verify <file>.js --repo biggo-analytics/tangwong    # shows the workflow and commit that built this file
+gh attestation verify <file>.js --repo biggo-analytics/tangwong \
+  --signer-workflow biggo-analytics/tangwong/.github/workflows/ci.yml --source-ref refs/heads/main
 ```
 
-A file that fails the check did not come from this repository's CI, for example because someone deployed from their own
-machine. All attestations are listed under Actions → Attestations.
+The last two options matter: they ask for the CI workflow of `main`, so a file signed by a run of another branch or by
+another workflow fails the check. A file that fails did not come from the CI of `main`, for example because someone deployed
+from their own machine. All attestations are listed under Actions → Attestations.
 
 ## Previews
 
 - The `Preview` workflow creates a Cloudflare Worker Preview named `pr-<number>` on every push to a PR from a branch of
   this repository, runs the smoke test and posts the link in a PR comment.
 - Each preview has its own Durable Objects, starts empty and never touches production data. Closing the PR deletes the
-  preview and its data.
+  preview and its data. The job that deletes runs the code of `main`, not the code of the PR.
 - A preview has no private speech Worker, so automatic transcription of meetings is off there.
 - PRs from forks and Dependabot PRs get no preview, because they receive no secrets.
 - Cloudflare limits the number of previews per Worker (see the Cloudflare Worker Previews documentation). To delete a
@@ -519,14 +537,17 @@ machine. All attestations are listed under Actions → Attestations.
 The configuration is in [`.github/dependabot.yml`](../.github/dependabot.yml). It checks monthly (time zone
 Asia/Bangkok) and groups the PRs:
 
-| Group              | Covers                                                                            |
-| ------------------ | --------------------------------------------------------------------------------- |
-| `github-actions`   | All GitHub Actions in one PR.                                                     |
-| `vitest`           | `vitest` and `@vitest/*`, every update including majors (they must always match). |
-| `tooling`          | Development dependencies, minor and patch releases.                               |
-| `runtime`          | Production dependencies, minor and patch releases.                                |
-| no group (`cargo`) | The Rust crates of the Wasm kernels in `apps/worker/rust`, one PR for each.       |
+| Group              | Covers                                                                                        |
+| ------------------ | --------------------------------------------------------------------------------------------- |
+| `github-actions`   | All GitHub Actions in one PR.                                                                 |
+| `vitest`           | `vitest` and `@vitest/*`, every update including majors (they must always match).             |
+| `tooling`          | Development dependencies, minor and patch releases.                                           |
+| `runtime`          | Production dependencies, minor and patch releases.                                            |
+| no group (`cargo`) | The Rust crates of the Wasm kernels in `apps/worker/rust`, one PR for each.                   |
+| `images`           | The base images of `apps/speech/Dockerfile` and `.devcontainer/Dockerfile`, pinned by digest. |
 
+- A new version waits seven days before Dependabot proposes it, because a release that somebody tampered with is usually
+  found within days. Security updates do not wait.
 - Other major versions arrive as separate PRs and may need code changes · at most 5 npm PRs and 3 cargo PRs are open at a
   time.
 - Security updates arrive as separate PRs as soon as an advisory is published.

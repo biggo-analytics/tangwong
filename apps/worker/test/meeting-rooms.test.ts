@@ -339,6 +339,57 @@ it('a meeting room keeps its chat and board under its own zone id; the built-in 
   expect(rows.board).toEqual([{ room: a }]);
 });
 
+it('one meeting room has one name: what was kept under a second spelling is gone, and the room keeps its own', async () => {
+  const { house, praew, a } = await setup();
+  await runInDurableObject(stub(house), (o: SpaceDO, state) => {
+    const { sql } = state.storage;
+    const names = ['meet', a, 'rm10', 'rm20', 'rm01', 'rm007'];
+    for (const room of names) {
+      for (const k of ['meet', 'meetpass', 'feed'])
+        sql.exec('INSERT INTO kv(k, v) VALUES (?, ?)', `${k}:${room}`, '{}');
+      sql.exec("INSERT INTO meet_chat(uid, name, text, at, room) VALUES ('u', 'x', 'ลับ', 1, ?)", room);
+      sql.exec("INSERT INTO meet_strokes(data, room) VALUES ('{}', ?)", room);
+      sql.exec(
+        "INSERT INTO meeting_speech(room, uid, name, text, at, clip) VALUES (?, 'u', 'x', 'ลับ', 1, ?)",
+        room,
+        room,
+      );
+      sql.exec("INSERT INTO meet_links(room, board, mode, by, at) VALUES (?, 1, 'ask', 'u', 1)", room);
+      sql.exec(
+        "INSERT INTO meet_plans(room, board, mode, state, first, last, since, until, at) VALUES (?, 1, 'ask', 'empty', 1, 1, 1, 1, 1)",
+        room,
+      );
+      sql.exec("INSERT INTO gh_feed_pref(uid, zone, level) VALUES ('u', ?, 'all')", room);
+    }
+    setSchemaBefore(sql, 'meetingNames');
+    (o as unknown as { migrate(): void }).migrate();
+    const left = (q: string) =>
+      sql
+        .exec<{ room: string }>(q)
+        .toArray()
+        .map((r) => r.room);
+    const real = names.slice(0, 4).sort();
+    for (const k of ['meet', 'meetpass', 'feed'])
+      expect(left(`SELECT substr(k, ${k.length + 2}) AS room FROM kv WHERE k GLOB '${k}:*' ORDER BY room`)).toEqual(
+        real,
+      );
+    for (const t of ['meet_chat', 'meet_strokes', 'meeting_speech', 'meet_links', 'meet_plans'])
+      expect(left(`SELECT room FROM ${t} ORDER BY room`), t).toEqual(real);
+    expect(left('SELECT zone AS room FROM gh_feed_pref ORDER BY zone')).toEqual(real);
+    for (const t of ['meet_chat', 'meet_strokes', 'meeting_speech', 'meet_links', 'meet_plans', 'gh_feed_pref'])
+      sql.exec(`DELETE FROM ${t}`);
+    sql.exec("DELETE FROM kv WHERE k GLOB 'meet:*' OR k GLOB 'meetpass:*' OR k GLOB 'feed:*'");
+  });
+  // and nobody makes a new one
+  praew.c.send({ t: 'mt.update', room: `rm0${a.slice(2)}`, yesterday: 'x', today: 'x', blockers: '' });
+  praew.c.send({ t: 'mt.update', room: a, yesterday: 'x', today: 'x', blockers: '' });
+  await sleep(100);
+  await runInDurableObject(stub(house), (_o, state) => {
+    const kept = state.storage.sql.exec<{ k: string }>("SELECT k FROM kv WHERE k GLOB 'meet:*'").toArray();
+    expect(kept).toEqual([{ k: `meet:${a}` }]);
+  });
+});
+
 it("a house from before meeting rooms opens fine: its meeting chat and board stay the built-in room's, and no room is a meeting room", async () => {
   const a = await signup('เจ้าของเก่า');
   const house = await newHouse(a.cookie, 'บ้านเก่า');

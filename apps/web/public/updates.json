@@ -1,5 +1,184 @@
 [
   {
+    "id": "sign-out-closes-screens",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ออกจากระบบแล้ว หน้าที่เปิดค้างไว้ปิดด้วย",
+      "เมื่อออกจากระบบ หน้าบ้านและโต๊ะเกมที่เปิดด้วยการเข้าสู่ระบบครั้งนั้นจะปิดทันทีทุกแท็บ ถ้าเลือกลงชื่อออกทุกอุปกรณ์ หน้าที่เปิดค้างในทุกเครื่องจะปิดด้วย"
+    ],
+    "en": [
+      "Signing out also closes the pages left open",
+      "House and game table pages opened with that sign-in close at once, in every tab. If you sign out everywhere, the pages left open on your other devices close too."
+    ]
+  },
+  {
+    "id": "invite-links-end-after-removal",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เชิญใครออกแล้ว ลิงก์ชวนเก่าใช้ไม่ได้อีก",
+      "เมื่อเชิญสมาชิกออกจากบ้าน ลิงก์ชวนที่สร้างไว้ก่อนหน้านั้นจะใช้ไม่ได้ทุกลิงก์ และหน้าโต๊ะเกมของเขาปิดด้วย ถ้ายังมีเพื่อนที่รอเข้าบ้าน ให้สร้างลิงก์ใหม่จากเมนูสมาชิก"
+    ],
+    "en": [
+      "Old invite links stop working after a removal",
+      "When somebody is removed from a house, every invite link made before that stops working and their game tables close as well. If a friend is still waiting to come in, make a new link in the members menu."
+    ]
+  },
+  {
+    "id": "locked-rooms-kept-by-house",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ห้องที่ล็อกไว้แน่นอนขึ้น",
+      "บ้านเป็นผู้ดูแลการล็อกห้องกระซิบและห้องประชุมเอง คนข้างนอกจึงเข้าไม่ได้จนกว่าจะมีคนในห้องเปิดให้ แม้จะเปิดตั้งวงจากหน้าเก่าที่ค้างไว้"
+    ],
+    "en": [
+      "A locked room stays locked",
+      "The house itself now keeps the lock of whispering and meeting rooms. Nobody outside gets in until somebody inside lets them, even from a page left open since before an update."
+    ]
+  },
+  {
+    "id": "long-searches-work",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ค้นหาด้วยประโยคยาวได้แล้ว",
+      "ช่องค้นหาในแชท ไฟล์ ลิงก์ และบอร์ดงานรับคำค้นภาษาไทยที่ยาวกว่า 16 ตัวอักษรได้ จากเดิมที่ขึ้นข้อผิดพลาดหรือหาไม่เจอ และค้นหาไฟล์กับลิงก์ได้เร็วขึ้นในบ้านที่มีประวัติเยอะ"
+    ],
+    "en": [
+      "Long searches work",
+      "Search in chat, files, links and task boards accepts Thai phrases longer than 16 letters, which failed or found nothing before. Finding files and links is also faster in houses with a long history."
+    ]
+  },
+  {
+    "id": "big-boards-open-faster",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "บอร์ดงานใหญ่เปิดเร็วขึ้น และบ้านไม่สะดุด",
+      "บอร์ดที่มีการ์ดเป็นพันใบเปิดและเก็บเข้าคลังได้เร็วขึ้น งานใหญ่ เช่น ย้ายทั้งคอลัมน์หลายรอบติดกัน จะรอคิวของคนนั้นเองโดยไม่ทำให้คนอื่นในบ้านช้า คนหนึ่งสร้างบอร์ดได้ 20 บอร์ดรวมที่ปิดแล้ว"
+    ],
+    "en": [
+      "Large boards open faster and never hold up the house",
+      "Boards with thousands of cards open and archive faster. Large changes one after another, such as moving whole columns, wait their turn without slowing anybody else down. One person can have 20 boards, closed ones included."
+    ]
+  },
+  {
+    "id": "project-rights",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "โปรเจกต์แก้ได้เฉพาะคนที่เกี่ยวข้อง",
+      "คนที่เปลี่ยนชื่อ ปิด หรือลบโปรเจกต์ของบอร์ดงานได้คือผู้สร้าง เจ้าของบ้าน เจ้าของร่วม และแอดมินของบอร์ดที่ผู้สร้างคนเดียวกันใส่ไว้ คนอื่นยังดูและใช้บอร์ดได้เหมือนเดิม"
+    ],
+    "en": [
+      "A project is changed only by its own people",
+      "A project of task boards can be renamed, closed or deleted by its maker, the owner and co-owners of the house, and the admins of boards that the same person made in it. Everybody else sees and uses the boards as before."
+    ]
+  },
+  {
+    "id": "meeting-words-from-guests",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ประชุมลงบอร์ดระวังขึ้นเมื่อคนนอกบอร์ดพูด",
+      "ถ้าเรื่องไหนมีแต่คนที่แก้บอร์ดไม่ได้เป็นคนพูด ผู้ช่วยประชุมจะรอให้สมาชิกของบอร์ดกดยืนยันก่อนลงบอร์ดเสมอ และประชุมที่ยาวมากจะอ่านเป็นช่วงเพื่อให้บ้านอื่นได้ใช้ด้วย"
+    ],
+    "en": [
+      "Meetings are more careful with words from outside the board",
+      "If only people who cannot edit the board spoke about something, the meeting assistant always waits for a member of the board to confirm it. Very long meetings are read in stretches so that other houses get their turn."
+    ]
+  },
+  {
+    "id": "chips-always-come-back",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ชิปกลับกระเป๋าครบเมื่อลุกจากโต๊ะ",
+      "ถ้าธนาคารของบ้านตอบช้าในจังหวะที่คุณลุกจากโต๊ะหรือปิดวง โต๊ะจะลองคืนชิปให้เองจนสำเร็จ และไม่คืนซ้ำ"
+    ],
+    "en": [
+      "Chips always come back when you leave a table",
+      "If the house bank is slow to answer while you stand up or a table closes, the table keeps trying to return your chips until it works, and never returns them twice."
+    ]
+  },
+  {
+    "id": "rounds-reach-an-end",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ทุกเกมจบได้จริง",
+      "ป๊อกเด้งที่แจกไพ่แล้วต้องเล่นให้จบตา จึงกดเริ่มใหม่กลางตาไม่ได้ หมากรุกไทยที่เดินฝ่ายละ 150 ตาโดยไม่มีการกินหรือเดินเบี้ยถือว่าเสมอ และเกมสายลับชี้ตัวได้คนละไม่เกิน 5 ครั้งต่อรอบ"
+    ],
+    "en": [
+      "Every game reaches an end",
+      "Pok Deng is played to the end of the round once the cards are dealt, so it cannot be restarted halfway. Makruk is a draw after 150 moves each without a capture or a pawn move, and in Spy each player can accuse five times a round."
+    ]
+  },
+  {
+    "id": "music-searches-for-people",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เหลือโควตาค้นหาเพลงไว้ให้คนเสมอ",
+      "การเพิ่มเพลงคล้ายกันอัตโนมัติและการเปิดเพลย์ลิสต์ใช้โควตา YouTube ของวันได้เพียงบางส่วน ช่องค้นหาเพลงจึงยังใช้ได้แม้มีหลายบ้านเปิดเพลงทั้งวัน"
+    ],
+    "en": [
+      "Music searches are kept for people",
+      "Similar songs added automatically and playlists now use only a part of the YouTube allowance for the day, so the search box keeps working even when many houses play music all day."
+    ]
+  },
+  {
+    "id": "ai-app-address-shown",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เห็นชัดว่าให้สิทธิ์แอป AI ตัวไหน",
+      "หน้าขออนุญาตเชื่อมต่อแอป AI แสดงที่อยู่ที่จะได้รับสิทธิ์ เพราะแอปตั้งชื่อตัวเองได้ ตรวจที่อยู่ก่อนกดอนุญาต คนหนึ่งเชื่อมต่อได้ 10 แอป ถ้าเกิน แอปที่ไม่ได้ใช้นานที่สุดจะถูกตัดออก"
+    ],
+    "en": [
+      "See which AI app you give access to",
+      "The page that connects an AI app shows the address that will receive the access, because an app chooses its own name. Check it before you allow. You can connect 10 apps; beyond that, the one unused for the longest time is disconnected."
+    ]
+  },
+  {
+    "id": "app-sign-in-asks-first",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เข้าสู่ระบบในแอปมีหน้ายืนยันก่อน",
+      "เมื่อเข้าสู่ระบบจากแอป Android, iPhone, Mac หรือ Windows จะมีหน้าของตั้งวงบอกว่ากำลังเข้าสู่ระบบด้วยบัญชีอะไร กดไปต่อถ้าคุณเป็นคนเริ่มเอง ถ้าไม่ใช่ให้ปิดหน้านั้น"
+    ],
+    "en": [
+      "Signing in from the apps asks first",
+      "When you sign in from the Android, iPhone, Mac or Windows app, a TangWong page says which account is about to be used. Continue if you started it, and close the page if you did not."
+    ]
+  },
+  {
+    "id": "erase-clears-this-device",
+    "day": null,
+    "kind": "fixed",
+    "th": ["ลบข้อมูลของฉันล้างเครื่องนี้ด้วย", "เมื่อลบข้อมูลส่วนบุคคล สิ่งที่เบราว์เซอร์นี้จำไว้ เช่น ฉบับร่างและการตั้งค่าของบ้าน จะถูกล้างไปพร้อมกัน"],
+    "en": [
+      "Erasing your data clears this device too",
+      "When you erase your personal data, what this browser remembers, such as drafts and settings of houses, is cleared at the same time."
+    ]
+  },
+  {
+    "id": "leave-export-cells",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ไฟล์ส่งออกใบลาไม่แตกช่อง",
+      "ชื่อคน ทีม หรือประเภทการลาที่มีเครื่องหมาย ; หรือแท็บจะอยู่ในช่องเดียวเสมอ เมื่อเปิดไฟล์ CSV ด้วยโปรแกรมตารางที่แบ่งช่องด้วยเครื่องหมายเหล่านี้"
+    ],
+    "en": [
+      "The leave export keeps each name in its cell",
+      "A person, team or leave type with a semicolon or a tab in its name stays in one cell, also in spreadsheets that split a CSV file at them."
+    ]
+  },
+  {
     "id": "end-countdown-for-the-house",
     "day": null,
     "kind": "fixed",

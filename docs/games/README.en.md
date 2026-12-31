@@ -81,7 +81,7 @@ flowchart LR
   - It limits the message rate, sets alarms for timers and bots, and sends each person their own view.
   - For chip games, it moves the buy-in into escrow, refunds chips when a player stands up, and records round results in the league.
   - It keeps round history for replay, reports the table and the people who watch it to the house, takes new rules from the house owner or a member with the `tables` permission, and closes the table.
-  - It starts the game over (**เริ่มใหม่**) when every seated person agrees, and handles a person who has gone for more than 5 minutes at a table without a time limit.
+  - It starts the game over (**เริ่มใหม่**) when every seated person agrees and the game does not ask for the round to be finished first (`mustFinish`), and handles a person who has gone for more than 5 minutes at a table without a time limit.
 - **The house** (SpaceDO and the web app) looks after the table list, table names and permissions. It finds the game from the prefix of the table id (`pok-1` is Pok Deng, through `gameOfTable`).
 
 ## How one message travels

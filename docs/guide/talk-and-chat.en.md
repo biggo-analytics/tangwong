@@ -298,7 +298,7 @@ Open the card **เพลงในบ้าน** (music in the house) at the bot
 3. The buttons for play, pause and next count for the whole house. **เสียงของฉัน** (my volume) counts for your device only.
 
 The music gets quieter while people talk. Searching by name, adding a whole playlist and going on with similar songs work if
-the operator set up the YouTube search. Each person has 20 searches a day.
+the operator set up the YouTube search. Each person has 20 searches and 60 playlists a day.
 
 ## Plan a time to meet
 
@@ -308,6 +308,9 @@ can plan 60 days ahead, and 30 can wait at a time.
 
 **แชร์นัดลง LINE** lets you send a plan to friends yourself. If the operator set up the LINE bot, the owner of the house can
 press **ผูกกลุ่ม LINE** (link a LINE group). The bot then posts new plans in the group and reminds it 30 minutes before.
+
+A person who makes many plans in a row does not ring everybody each time: the house announces 5 of them in 10 minutes and
+lists the others quietly. The LINE group gets at most 40 messages a day, 20 of them about new plans.
 
 ## Notifications
 
@@ -337,6 +340,8 @@ set up on the server.
 - The bell of each chat room has **ทุกข้อความ** (every message), **เฉพาะเมื่อถูกแท็ก (รวม @ทุกคน)** (only when I am mentioned) and
   **ปิดเสียง** (silent), for a while or for good. This follows you to every device.
 - One room rings a device at most once in 3 minutes.
+- When one person causes many notices of task boards, leave or loans in a row, your device rings for the first 20 and then
+  every 20 seconds. The bell lists all of them.
 
 ## Status, focus and do not disturb
 

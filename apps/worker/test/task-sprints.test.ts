@@ -1,8 +1,13 @@
 import { dayOf, plusDays } from '@tangwong/protocol/task-logic';
-import { expect, it } from 'vitest';
+import { beforeEach, expect, it } from 'vitest';
+import { sameDay } from './helpers';
 import { card, code, crew, kit, settle, sql } from './task-helpers';
 
-const today = dayOf(Date.now());
+let today = '';
+beforeEach(async () => {
+  await sameDay(7 * 3_600_000);
+  today = dayOf(Date.now());
+}, 15_000);
 
 it('puts cards into the sprint when work begins, takes them out in the backlog, and starts with chosen cards', async () => {
   const { cs } = await crew(1);
@@ -53,6 +58,42 @@ it('puts cards into the sprint when work begins, takes them out in the backlog, 
   expect((await a.next('tk.card', (m) => m.card.pts === 5)).card.sprint).toBe(second.id);
   a.send({ t: 'tk.card.edit', id: idea.id, sprint: 999_999 });
   expect(await code(a)).toBe('tk_bad_target');
+});
+
+it('keeps a sprint to a year, so that every page can draw its days', async () => {
+  const { cs, house } = await crew(1);
+  const [a] = cs;
+  const { id, snap } = await kit(a, 'ยาวเกิน', { kit: 'agile' });
+  const one = snap.sprints![0]!.id;
+  const [first, all] = ['0000-01-01', '9999-12-31'];
+  a.send({ t: 'tk.sprint.edit', id: one, start: first, end: all });
+  expect(await code(a)).toBe('tk_bad_target');
+  a.send({ t: 'tk.sprint.edit', id: one, end: all });
+  expect(await code(a)).toBe('tk_bad_target');
+  a.send({ t: 'tk.sprint.add', board: id, start: first, end: all });
+  expect(await code(a)).toBe('tk_bad_target');
+  a.send({ t: 'tk.sprint.edit', id: one, start: today, end: plusDays(today, 365) });
+  expect((await a.next('tk.sprint', (m) => m.sprint.id === one)).sprint.end).toBe(plusDays(today, 365));
+  // only an end: it begins after the last one, which leaves it no room before that day
+  a.send({ t: 'tk.sprint.add', board: id, end: all });
+  expect((await a.next('tk.sprint', (m) => m.sprint.id !== one)).sprint).toMatchObject({
+    start: plusDays(today, 366),
+    end: '',
+  });
+
+  // one stored before there was a limit keeps its name editable, and runs for a year at most
+  await sql(house, 'UPDATE tk_sprints SET start = ?, fin = ? WHERE id = ?', plusDays(today, 3), all, one);
+  a.send({ t: 'tk.sprint.edit', id: one, name: 'รอบเก่า' });
+  expect((await a.next('tk.sprint', (m) => m.sprint.name === 'รอบเก่า')).sprint.end).toBe(all);
+  a.send({ t: 'tk.sprint.start', id: one });
+  expect((await a.next('tk.sprint', (m) => m.sprint.state === 'on')).sprint).toMatchObject({
+    start: today,
+    end: plusDays(today, 365),
+  });
+  // after the last day of the calendar the next one has no days yet
+  await sql(house, 'UPDATE tk_sprints SET start = ?, fin = ? WHERE id = ?', all, all, one);
+  a.send({ t: 'tk.sprint.add', board: id, name: 'หลังสุด' });
+  expect((await a.next('tk.sprint', (m) => m.sprint.name === 'หลังสุด')).sprint).toMatchObject({ start: '', end: '' });
 });
 
 it('finishes a sprint: its numbers stay, the rest goes to the next one or the backlog, and the done ones to the archive', async () => {

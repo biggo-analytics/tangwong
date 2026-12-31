@@ -28,7 +28,7 @@ jobs:
       run:
         working-directory: apps/android
     env:
-      PREVIEW_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && github.event.number || '' }}
+      PREVIEW_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && github.event.number || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -70,17 +70,18 @@ jobs:
       - name: Android lint
         if: ${{ !cancelled() }}
         run: gradle --no-daemon --console=plain -PpreviewPr="$PREVIEW_PR" :app:lintDebug
+      # Only what main built carries the plain name, so nobody signs a file of a pull request (apps/android/README.md).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         with:
-          name: android-unsigned
+          name: android-unsigned${{ github.ref != 'refs/heads/main' && '-not-for-release' || '' }}
           path: apps/android/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         with:
-          name: android-bundle-unsigned
+          name: android-bundle-unsigned${{ github.ref != 'refs/heads/main' && '-not-for-release' || '' }}
           path: apps/android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 2

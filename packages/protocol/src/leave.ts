@@ -161,11 +161,14 @@ export function lvParseHolidays(text: string): { rows: LvHolRow[]; more: boolean
   }
   return { rows, more: lines.length > LV_HOL_IMPORT_MAX };
 }
-/** One CSV cell: quoted, and a leading `= + - @` made harmless so a spreadsheet never runs a name as a formula. */
+/**
+ * One CSV cell: quoted, and a leading `= + - @` (full-width ones too) made harmless so a spreadsheet never runs a name as a
+ * formula. Some spreadsheets start a new cell at `;` or a tab, so a text with one of those is quoted as well.
+ */
 export function lvCsvCell(value: string | number): string {
   let t = String(value);
-  if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = `'${t}`;
-  return /[",\n\r]/.test(t) ? `"${t.replaceAll('"', '""')}"` : t;
+  if (/^[=+\-@\t\r\uff1d\uff0b\uff0d\uff20]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = `'${t}`;
+  return /[",;\t\n\r]/.test(t) ? `"${t.replaceAll('"', '""')}"` : t;
 }
 
 /** Monday to Friday (1970-01-01 was a Thursday). */

@@ -93,6 +93,76 @@ it('lets out a board only to who may open it', async () => {
   expect((await api(`/api/houses/${house}/tasks/boards/${id}/export?format=csv`)).status).toBe(401);
 });
 
+it('has names for people in the words of a rule too, as nobody else needs their ids', async () => {
+  const { cs, people, house } = await crew(2);
+  const [a] = cs;
+  const bee = people[1]!.uid;
+  const { id } = await kit(a, 'กฎ', { members: [bee] });
+  const acts = [{ do: 'comment', text: `<@${bee}> ช่วยดูด้วย` }];
+  a.send({ t: 'tk.rule.add', board: id, name: 'ทัก', trig: { on: 'done' }, acts });
+  await a.next('tk.rule', (m) => m.rule.name === 'ทัก');
+  const text = await (await file(house, id, 'json', people[0].cookie)).text();
+  expect(text).not.toContain(bee);
+  expect(text).toContain('@แพรว ช่วยดูด้วย');
+});
+
+it('stops a download when its reader leaves the board, and leaves out a card that went to another one', async () => {
+  const { cs, people, house } = await crew(2);
+  const [a] = cs;
+  const bee = people[1]!;
+  const open = { members: [bee.uid], kit: undefined, initialLists: ['ก'] };
+  const { id, lists } = await kit(a, 'ลับ', open);
+  const elsewhere = await kit(a, 'ที่อื่น', open);
+  // parts too big to be ready before anybody reads them
+  await sql(
+    house,
+    `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
+     INSERT INTO tk_cards(board, list, title, pos, created, active, descr)
+     SELECT ?, ?, 'c' || i, printf('a%05d', i) || 'V', 1, 1, printf('%.*c', 4000, 'd') FROM n`,
+    id,
+    lists[0]!,
+  );
+  const reading = async (cookie: string) => {
+    const res = await file(house, id, 'json', cookie);
+    expect(res.status).toBe(200);
+    const reader = res.body!.getReader();
+    await reader.read();
+    const text = new TextDecoder();
+    return async () => {
+      let rest = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return rest;
+        rest += text.decode(value, { stream: true });
+      }
+    };
+  };
+  const [theirs, mine] = [await reading(bee.cookie), await reading(people[0].cookie)];
+  a.send({ t: 'tk.board.member', board: id, uid: bee.uid, role: 'none' });
+  const last = (
+    await sql<{ id: number }>(house, "SELECT id FROM tk_cards WHERE title IN ('c999', 'c1000') ORDER BY id")
+  ).map((r) => r.id) as [number, number];
+  a.send({ t: 'tk.card.edit', id: last[0], desc: 'เขียนหลังจากนั้น' });
+  a.send({ t: 'tk.card.move', id: last[1], list: elsewhere.lists[0]! });
+  await settle(a);
+  await expect(theirs()).rejects.toThrow();
+  const rest = await mine();
+  expect(rest).toContain('เขียนหลังจากนั้น');
+  expect(rest).toContain('"c998"');
+  expect(rest).not.toContain('"c1000"');
+});
+
+it('makes so many files a minute for one person', async () => {
+  const { cs, people, house } = await crew(1);
+  const { id } = await kit(cs[0], 'หลายไฟล์');
+  const statuses: number[] = [];
+  // (a new minute may begin on the way, and then thirty more are fine)
+  for (let i = 0; i < 70 && statuses.at(-1) !== 429; i++)
+    statuses.push((await file(house, id, 'csv', people[0].cookie)).status);
+  expect(statuses.at(-1)).toBe(429);
+  expect(statuses.length).toBeGreaterThan(10);
+});
+
 it('makes a whole board of a file, and the same file of the board', async () => {
   const { cs, people, house } = await crew(2);
   const [a, b] = cs;

@@ -1,4 +1,4 @@
-import type { TableChat } from '@tangwong/protocol';
+import { CLOSE_DISPLACED, CLOSE_SIGNED_OUT, type TableChat } from '@tangwong/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameConnection } from '../src/lib/table';
 import { FakeWebSocket } from './fake-ws';
@@ -111,6 +111,22 @@ describe('GameConnection', () => {
       expect(t.online.value).toBe(false);
       vi.advanceTimersByTime(60_000);
       expect(FakeWebSocket.instances).toHaveLength(1);
+    }
+  });
+
+  it('does not knock again once removed from the house or signed out, but does when only its place was needed', () => {
+    for (const [code, sockets] of [
+      [4003, 1],
+      [CLOSE_SIGNED_OUT, 1],
+      [CLOSE_DISPLACED, 2],
+    ] as const) {
+      FakeWebSocket.instances = [];
+      const { t, ws } = open();
+      ws.close(code);
+      expect(t.online.value).toBe(false);
+      vi.advanceTimersByTime(20_000);
+      expect(FakeWebSocket.instances, `after ${code}`).toHaveLength(sockets);
+      t.close();
     }
   });
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -150,6 +150,19 @@ test('detect tracked secrets without rejecting example keys and test variables',
   assert.equal(finding('config.json', `{"SESSION_SECRET":"${'x'.repeat(42)}"}`), 'secret value');
   assert.equal(finding('.dev.vars.example', 'SESSION_SECRET=replace-with-32-random-bytes'), undefined);
   assert.equal(finding('config.ts', 'const ADMIN_TOKEN = process.env.ADMIN_TOKEN'), undefined);
+  // Every secret that a workflow or the Worker is given is known by name.
+  const workflows = new URL('../.github/workflows/', import.meta.url);
+  const used = readdirSync(workflows).flatMap((file) =>
+    [...readFileSync(new URL(file, workflows), 'utf8').matchAll(/\bsecrets\.([A-Z_]+)/g)].map(([, name]) => name),
+  );
+  const vars = readFileSync(new URL('../apps/worker/.dev.vars.example', import.meta.url), 'utf8');
+  used.push(...[...vars.matchAll(/^(?:# )?([A-Z_]+)=/gm)].map(([, name]) => name));
+  // These two are files with a private key, which is found by its first line.
+  const files = new Set(['ART_DEPLOY_KEY', 'NOTARY_KEY']);
+  const secret = [...new Set(used)].filter((name) => /SECRET|TOKEN|PASSWORD|CERTIFICATE|_KEY$/.test(name));
+  assert.ok(secret.length > 15, `only ${secret.length} names found`);
+  for (const name of secret)
+    if (!files.has(name)) assert.equal(finding('config.env', `${name}=${'x'.repeat(42)}`), 'secret value', name);
 });
 
 test('only a confirmed release with faulty content produces actionable web evidence', async (t) => {

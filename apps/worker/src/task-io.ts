@@ -35,11 +35,11 @@ import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import * as v from 'valibot';
 import { member, space } from './access';
-import { type App, fail } from './http';
+import { type App, fail, limit } from './http';
 import { spread } from './task-pos';
 import { seesProject } from './task-projects';
 import { addRule, rulesOf } from './task-rules';
-import { ensureSprint, sprintsOf } from './task-sprints';
+import { ensureSprint, sprintFits, sprintsOf } from './task-sprints';
 import { type BoardRow, type ListRow, parse, type TaskBoards } from './tasks';
 
 /*
@@ -177,7 +177,11 @@ function boardPart(t: TaskBoards, b: BoardRow) {
 }
 type Part = ReturnType<typeof boardPart>;
 
-function cardsPart(t: TaskBoards, ids: number[], p: Part): FileCard[] {
+/** A mention is an id in the text: in a file it is the name. */
+const named = (p: Part, text: string) =>
+  text.replace(/<@([A-Za-z0-9_]{1,64})>/g, (_, uid: string) => `@${p.name(uid)}`);
+
+function cardsPart(t: TaskBoards, board: number, ids: number[], p: Part): FileCard[] {
   const scope = ids.map((_, n) => `?${n + 1}`).join(',');
   const rows = <T extends { card: number }>(query: string) => {
     const by = new Map<number, T[]>();
@@ -202,9 +206,10 @@ function cardsPart(t: TaskBoards, ids: number[], p: Part): FileCard[] {
   const said = rows<{ card: number; uid: string; text: string; at: number }>(
     'SELECT card, uid, text, at FROM tk_comments WHERE card IN () ORDER BY id',
   );
-  // a mention is an id in the text: in a file it is the name
-  const plain = (text: string) => text.replace(/<@([A-Za-z0-9_]{1,64})>/g, (_, uid: string) => `@${p.name(uid)}`);
-  return t.faces(ids).map((c) => {
+  const plain = (text: string) => named(p, text);
+  // a card may have gone to another board since the file was begun
+  const here = t.faces(ids).filter((c) => c.board === board);
+  return here.map((c) => {
     const text = desc(c.id)[0]?.text ?? '';
     const vals = Object.entries(c.vals).flatMap(([f, x]): [number, TkFieldValue][] => {
       const n = p.at.field.get(Number(f));
@@ -350,13 +355,16 @@ export function* boardFile(t: TaskBoards, b: BoardRow, format: BoardFormat): Gen
       sprints: p.sprints.map(({ id: _, board: __, past: ___, ...s }) => s),
       rules: rulesOf(t, b.id).flatMap((r) => {
         const as = changed(r, p.to);
-        return as ? [{ name: r.name, ...as, ...(r.off ? { off: true } : {}) }] : [];
+        if (!as) return [];
+        // people are names in a file, in the words of a rule too
+        const acts = as.acts.map((a) => (a.do === 'comment' ? { ...a, text: named(p, a.text).slice(0, 500) } : a));
+        return [{ name: r.name, ...as, acts, ...(r.off ? { off: true } : {}) }];
       }),
     };
     yield `${JSON.stringify(board).slice(0, -1)},"cards":[`;
   }
   for (let i = 0; i < ids.length; i += PART) {
-    const cards = cardsPart(t, ids.slice(i, i + PART), p);
+    const cards = cardsPart(t, b.id, ids.slice(i, i + PART), p);
     yield format === 'csv'
       ? cards.map((c) => csvRow(c, p)).join('')
       : `${i ? ',' : ''}\n${cards.map((c) => JSON.stringify(c)).join(',\n')}`;
@@ -373,6 +381,9 @@ export function exportBoard(t: TaskBoards, uid: string, board: number, format: B
   const body = new ReadableStream({
     type: 'bytes',
     pull(to) {
+      // a slow download may outlast the right to see the board
+      const now = t.board(board);
+      if (!now || !t.sees(now, uid)) return to.error(new Error('tk_not_found'));
       const next = parts.next();
       if (!next.done) return to.enqueue(text.encode(next.value));
       to.close();
@@ -609,7 +620,7 @@ function fill(t: TaskBoards, uid: string, d: BoardImport): number {
     const state = s.state === 'on' && running ? 'plan' : s.state;
     running ||= state === 'on';
     const start = s.start ?? '';
-    const end = s.end && s.end >= start ? s.end : '';
+    const end = s.end && s.end >= start && sprintFits(start, s.end) ? s.end : '';
     const ended = Math.min(s.ended ?? now, now);
     return insert(
       'INSERT INTO tk_sprints(board, name, goal, start, fin, state, began, ended, stat, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -743,6 +754,7 @@ export async function exportRoute(c: Context<App>) {
   const board = Number(c.req.param('board'));
   const format = v.safeParse(v.picklist(['json', 'csv']), c.req.query('format'));
   if (!format.success) throw fail(400, 'bad_format');
+  await limit(c, 'task-export');
   const file = Number.isSafeInteger(board) ? await space(c, id).taskExport(s.uid, board, format.output) : null;
   if (!file) throw fail(404, 'tk_not_found');
   const name = encodeURIComponent(file.name).replace(/['()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16)}`);

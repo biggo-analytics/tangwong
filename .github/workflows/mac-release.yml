@@ -92,22 +92,15 @@ jobs:
             --title "TangWong for Mac $VERSION" \
             --notes 'macOS 14+ · Apple Silicon & Intel · เปิด TangWong.dmg แล้วลากแอปไปที่ Applications' \
             TangWong.dmg TangWong.dmg.sha256 mac-appcast.xml
-
-  refresh-download:
-    needs: distribution
-    if: inputs.publish
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - name: Rebuild the website through the normal production checks
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
-        run: |
-          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName,assets --jq '
-            select([.assets[].name] | contains(["TangWong.dmg","TangWong.dmg.sha256","mac-appcast.xml"])) |
-            .tagName')
-          test "$latest" = "mac-v$VERSION" || { echo "::error::Check Latest and all three Mac assets before running CI"; exit 1; }
-          gh workflow run ci.yml --ref main --repo "$GITHUB_REPOSITORY"
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          test "$latest" = "mac-v$VERSION" || { echo "::error::Installed apps look for updates in Latest, which is $latest"; exit 1; }
+          # The home page links to what a reviewed pull request says, so the last step belongs to a person.
+          {
+            echo "### mac-v$VERSION is published"
+            echo
+            echo 'To offer it on the home page, open a pull request that sets `mac` in `apps/downloads.json` to:'
+            echo
+            echo '```json'
+            echo "{ \"version\": \"$VERSION\", \"sha256\": \"$(cut -c1-64 TangWong.dmg.sha256)\" }"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

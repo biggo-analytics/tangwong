@@ -1,8 +1,10 @@
+import { SIGN_IN_NAMES } from '@tangwong/protocol';
 import type { Context } from 'hono';
+import { html } from 'hono/html';
 import * as v from 'valibot';
 import { accounts } from './access';
 import { b64url, fromB64url, sign } from './auth';
-import { type App, body, fail, limit } from './http';
+import { type App, body, fail, limit, limitNetwork } from './http';
 import { begin, enabled, flowCookie, PROVIDERS, type Provider, safeNext } from './oauth';
 
 /**
@@ -78,7 +80,8 @@ async function consume<T extends RequestTicket | Login>(c: Ctx, proof: string, c
 
 export async function startApple(c: Ctx) {
   const origin = appOrigin(c);
-  await limit(c, 'apple-start');
+  // Everyone's sign-ins wait in one small table: accounts of one's own must not buy more of it.
+  await limitNetwork(c, 'apple-start');
   const { provider, challenge, next } = await body(c, startSchema);
   if (!enabled(c.env, provider)) throw fail(404, 'no_provider');
   const ticket = await issue(c, 'start', {
@@ -88,6 +91,43 @@ export async function startApple(c: Ctx) {
   });
   return c.json({ path: `/api/apple/authorize?ticket=${ticket}` });
 }
+
+// No script and nothing from outside: the provider's name comes from our own list, and the template escapes the address.
+const PAGE_CSP =
+  "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+/**
+ * The page between the app and the provider. Any app on the device can open this address and claim the app's return
+ * scheme, and a provider that already knows the person answers without asking them. So a person has to see who is
+ * asking and press the link before their identity goes to an app (RFC 8252, section 8.6).
+ */
+const askPage = (name: string, url: string) => html`<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#4A4FE0">
+<title>เข้าสู่ระบบแอปตั้งวง</title>
+<style>
+:root{--bg:#F3F2EE;--card:#fff;--ink:#252A47;--ink2:#646A85;--accent:#4A4FE0;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#12131C;--card:#1C1E2C;--ink:#ECEDF6;--ink2:#A2A6BE;--accent:#8F93FF;--on:#12131C}}
+body{margin:0;min-height:100vh;box-sizing:border-box;display:grid;place-items:center;background:var(--bg);color:var(--ink);font-family:"Anuphan","Noto Sans Thai",system-ui,sans-serif;padding:16px}
+main{max-width:360px;text-align:center;background:var(--card);border-radius:20px;padding:28px 24px;box-shadow:0 10px 30px rgba(0,0,0,.12)}
+h1{font-size:22px;margin:0 0 8px}
+p{color:var(--ink2);margin:0 0 18px;line-height:1.5}
+a{display:inline-block;font-weight:600;padding:12px 20px;border-radius:12px;background:var(--accent);color:var(--on);text-decoration:none}
+p.no{font-size:14px;margin:18px 0 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>เข้าสู่ระบบแอปตั้งวง</h1>
+  <p>แอปตั้งวงในเครื่องนี้ขอเข้าสู่ระบบด้วยบัญชี ${name} ของคุณ</p>
+  <a href="${url}">ไปต่อกับ ${name}</a>
+  <p class="no">ถ้าคุณไม่ได้กดเข้าสู่ระบบในแอปตั้งวง ให้ปิดหน้านี้</p>
+</main>
+</body>
+</html>`;
 
 export async function authorizeApple(c: Ctx) {
   const origin = appOrigin(c);
@@ -108,7 +148,9 @@ export async function authorizeApple(c: Ctx) {
     binding,
   );
   c.header('Set-Cookie', flowCookie(cookie, true));
-  return c.redirect(url, 302);
+  c.header('Content-Security-Policy', PAGE_CSP);
+  c.header('X-Frame-Options', 'DENY');
+  return c.html(askPage(SIGN_IN_NAMES[provider], url));
 }
 
 const RETURN = 'dev.biggo-analytics.tangwong://auth';

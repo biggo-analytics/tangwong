@@ -55,6 +55,7 @@ import { pollCardHidden } from '../lib/poll-map';
 import { loadReportNews } from '../lib/report-news';
 import { Mesh } from '../lib/rtc';
 import { readSideFold, saveSideFold } from '../lib/side-fold';
+import { finishSignOut } from '../lib/sign-out';
 import { staleBusy } from '../lib/stale-build';
 import { chatRoom, forgetHouse, knownHouses, me, mode, navigate, rememberHouse, setMode, toast } from '../lib/store';
 import { callClock, callTag, closeTabNotice, type HeardCall, type HeardChat, showTabNotice } from '../lib/tab-notice';
@@ -1595,6 +1596,13 @@ function HouseShell({ view }: { view: HouseView }) {
     navigate('/');
   }, [house.status.value]);
 
+  // the account signed out of every device (or of this login in another tab) while we were inside
+  useEffect(() => {
+    if (house.status.value !== 'signedout') return;
+    finishSignOut();
+    toast('บัญชีนี้ออกจากระบบแล้ว', 4000);
+  }, [house.status.value]);
+
   // errors the house reports over the socket, in Thai
   useEffect(() => {
     const code = house.lastError.value;
@@ -1883,6 +1891,10 @@ function HouseShell({ view }: { view: HouseView }) {
       document.body.dataset.sfxCount = String(Number(document.body.dataset.sfxCount ?? 0) + 1);
     };
     house.onRoomDenied = (room) => worldRef.current?.pushOut(room);
+    house.onZoneDenied = () => {
+      worldRef.current?.pushOutOfWhisper();
+      toast('ห้องกระซิบล็อกอยู่ กด E เพื่อเคาะประตู');
+    };
     house.onMeetDenied = (zone) => {
       boardOpen.value = false;
       pendingMode.current = null;
@@ -1899,6 +1911,7 @@ function HouseShell({ view }: { view: HouseView }) {
       house.onKnock = undefined;
       house.onRoomKnock = undefined;
       house.onRoomDenied = undefined;
+      house.onZoneDenied = undefined;
       house.onMeetDenied = undefined;
       house.onOwnError = undefined;
     };

@@ -4,6 +4,7 @@ import {
   applyMakruk,
   createMakruk,
   MAKRUK_BOARD_LIMIT,
+  MAKRUK_IDLE_PLIES,
   type MakrukAction,
   type MakrukCount,
   type MakrukState,
@@ -113,6 +114,14 @@ describe('the board and the match', () => {
     expect(s.phase).toBe('gameover');
     expect(s.reason).toBe('repeat');
     expect(s.moves).toHaveLength(8);
+  });
+  it('a board on which nobody takes a piece or moves a pawn any more is a draw', () => {
+    const quiet = (n: number) => ({ ...started(), keys: Array.from({ length: n }, (_, i) => `position ${i}`) });
+    const almost = play(quiet(MAKRUK_IDLE_PLIES - 1), ['a', 'b1', 'd2']);
+    expect([almost.phase, almost.keys.length]).toEqual(['play', MAKRUK_IDLE_PLIES]);
+    expect(play(almost, ['b', 'b8', 'd7'])).toMatchObject({ phase: 'gameover', reason: 'idle', winner: null });
+    // a pawn move starts the count again
+    expect(play(almost, ['b', 'a6', 'a5'])).toMatchObject({ phase: 'play', keys: [expect.any(String)] });
   });
   it('a capture or pawn move starts the repetition count again', () => {
     const s = play(

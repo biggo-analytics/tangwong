@@ -66,7 +66,7 @@ If you do not hear each other, read
 3. Press **คัดลอกลิงก์** (copy the link) or **ส่งทาง LINE** (send with LINE). Some devices also have **แชร์** (share).
 
 Every member can make an invitation link. Anybody who has the link can enter the house, so send it only to people that you
-want in.
+want in. When somebody is removed from the house, all links made before stop working. Make a new one then.
 
 ## The parts of the screen
 
@@ -195,7 +195,8 @@ back to your houses as the same person.
 
 One account can have a house open in one tab and on one device at a time. If you open it again, the app offers
 **ใช้แท็บนี้แทน** (use this tab instead) or **ใช้เครื่องนี้แทน** (use this device instead), and takes the other one out of the
-house. If you lose a device, press **ลงชื่อออกทุกอุปกรณ์** (sign out all devices) in **บัญชีของฉัน**.
+house. If you lose a device, press **ลงชื่อออกทุกอุปกรณ์** (sign out all devices) in **บัญชีของฉัน**. A house that is open on
+that device closes at once.
 
 ## Settings for the screen
 

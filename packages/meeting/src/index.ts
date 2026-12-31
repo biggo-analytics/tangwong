@@ -29,6 +29,8 @@ export const KEEP_UPDATE_DAYS = 14;
 /** The view carries each person's latest update from this many days. */
 export const VIEW_UPDATE_DAYS = 3;
 export const KEEP_HISTORY = 10;
+/** Times one person can be in the queue of one stand-up. */
+export const MAX_TURNS = 10;
 /** Strokes kept on the meeting whiteboard. */
 export const MAX_WB_STROKES = 1500;
 /** The meeting chat (แชทกลาง of the room): longest message. Every message is kept; history is read a page at a time. */
@@ -446,6 +448,8 @@ export function meetApply(
       if (!ctx.inRoom) return needRoom();
       if (st.order.some((t, i) => i >= st.at && t.uid === a.by.uid && t.secs === null))
         return reject('already_queued', 'คุณอยู่ในคิวแล้ว');
+      if (st.order.filter((t) => t.uid === a.by.uid).length >= MAX_TURNS)
+        return reject('queue_full', 'คุณพูดในรอบนี้ครบแล้ว');
       const order = [...st.order, { uid: a.by.uid, name: a.by.name, secs: null, skipped: false }];
       return ok({ ...s, standup: { ...st, order } });
     }

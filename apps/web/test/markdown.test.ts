@@ -115,8 +115,43 @@ describe('safety: nothing becomes HTML', () => {
     // if it is a link at all, the address is a clean URL (the quote is escaped by the URL parser)
     if (withQuote) expect(withQuote.href).not.toContain('"');
   });
+  it('shows where a link goes when its words name another site', () => {
+    const shown = (src: string) => {
+      const a = parseInline(src).find((n) => n.t === 'a') as Extract<Inline, { t: 'a' }>;
+      return (a.c[0] as { v: string }).v;
+    };
+    const evil = 'https://evil.example/login';
+    for (const words of [
+      'https://accounts.google.com/login',
+      'accounts.google.com',
+      'เข้าที่ www.scb.co.th',
+      'เข้าเว็บkasikornbank.com',
+      'https://accounts.google.com@evil.example/x',
+      'https://evil.example หรือ https://bank.co.th',
+    ])
+      expect([words, shown(`[${words}](${evil})`)]).toEqual([words, evil]);
+    // plain words, files, mail addresses and the same site stay as they were written
+    for (const words of [
+      'คู่มือ',
+      'รายงาน.pdf',
+      'README.md',
+      'v1.2.3',
+      'me@example.com',
+      'evil.example',
+      'www.evil.example',
+    ])
+      expect([words, shown(`[${words}](${evil})`)]).toEqual([words, words]);
+    expect(shown('[google.com](https://docs.google.com/a)')).toBe('google.com');
+    expect(shown('[https://docs.google.com/a](https://google.com/)')).toBe('https://docs.google.com/a');
+    // a name in front of the host is read as the site: not a link at all
+    expect(safeUrl('https://accounts.google.com@evil.example/x')).toBeNull();
+    expect(parseInline('https://accounts.google.com@evil.example/x')).toEqual([
+      { t: 'text', v: 'https://accounts.google.com@evil.example/x' },
+    ]);
+  });
   it('is not slow on hostile input', () => {
     const t0 = Date.now();
+    parseMarkdown(`[${'a.'.repeat(5000)}](https://b.c)\n[${'www.'.repeat(3000)}](https://b.c)`);
     parseMarkdown(`${'*a '.repeat(3000)}\n${'[x]('.repeat(2000)}\n${'`'.repeat(5000)}\n${'_a'.repeat(3000)}`);
     expect(Date.now() - t0).toBeLessThan(2000);
   });

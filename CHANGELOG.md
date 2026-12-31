@@ -14,6 +14,7 @@ The repository was re-created on 2026-12-10 with rewritten history; pull request
 
 ### Changed
 
+- Open and archive large task boards faster. In the local runtime the first view of a board with 2,000 cards takes 40 ms instead of 167, and a house with 20,000 dated cards plans its next reminder in 0.3 ms instead of 53.
 - The README, the documents and this changelog were brought in line with the code of today.
 - The tests about dates pass at any time of the day, over midnight and in the new year ([#282](https://github.com/biggo-analytics/tangwong/pull/282)).
 
@@ -26,10 +27,25 @@ The repository was re-created on 2026-12-10 with rewritten history; pull request
 - The window for the areas of a house keeps its back button and heading at the left. On a slow line a picture shows its ground first and its pieces as they arrive ([#281](https://github.com/biggo-analytics/tangwong/pull/281)).
 - The nine-browser test of large calls no longer fails now and then: its pretend voice service answers before it does anything else ([#280](https://github.com/biggo-analytics/tangwong/pull/280)).
 - Slack hears about an outage while the warning about stored files is on. The two were one hourly job, and only its first failure is announced ([#285](https://github.com/biggo-analytics/tangwong/pull/285)).
+- Searches in chat, files, links and task boards accept phrases longer than 16 Thai letters.
+- Erasing one's data also clears the drafts and house settings that the browser kept.
+- A name with a semicolon or a tab stays in one cell of the leave export, also in spreadsheets that split a CSV file at them.
 
 ### Removed
 
 - 75 farmer sheets that the site served although no page loaded them. They were LimeZu files as bought, which may not be handed out ([asset licences](docs/ASSET_LICENSES.md), Thai).
+
+### Security
+
+The result of a [review of the whole repository](docs/security-review.md#review-of-2026-12-31). What the site guarantees is in [SECURITY.md](SECURITY.md).
+
+- Signing out, on one device or everywhere, closes the house and table pages opened with that sign-in. Removing a member also closes their tables and ends every invite link made before.
+- What the whole site shares has a share per person and per network for each day: new houses, uploads, reports, playlists and registrations of AI apps. Music that houses fetch by themselves leaves searches for people. A member's work inside a house has a budget, so one member cannot hold up the others ([ADR 0054](docs/adr/0054-shares-and-budgets.en.md)).
+- The house itself keeps the lock of whispering and meeting rooms. Projects of task boards are changed by the people they belong to. What somebody without write access says in a meeting waits for a member of the board.
+- Chips are paid out again after a failed call to the bank, once and only once. A dealt round of Pok Deng is played to its end, a makruk game without captures or pawn moves is drawn after 150 moves each, and a spy player accuses at most five times a round.
+- Sign-in with a provider starts from the site itself, the native apps ask before the provider's page opens, and the page that connects an AI app shows the address that receives the access.
+- Scripts of Google Tag Manager are allowed from the path of the GA4 tag only.
+- Base images are pinned by digest and Python packages by hash. The home page links to the installers in `apps/downloads.json`, whose checksums a build verifies. Cloudflare tokens belong in the `production`, `staging` and `preview` environments, and `scripts/github-setup.sh` reports one left at the repository level.
 
 ## 2026-12-30
 

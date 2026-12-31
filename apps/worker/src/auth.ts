@@ -137,6 +137,16 @@ export async function readSession(
   }
 }
 
+/** Marks the login a socket was opened with: when it was issued, and part of its random id. */
+export const loginMark = (grant: Grant) => `${grant.issued.toString(36)}.${grant.sid.slice(0, 12)}`;
+
+/**
+ * Does this sign-out end that login? One login goes by its mark; every device goes by the moment of signing out, so a login
+ * made right after it stays (as with the cookies themselves). A socket from before logins were marked counts as old.
+ */
+export const endsLogin = (out: string | number, login: string | undefined) =>
+  typeof out === 'string' ? login === out : !login || Number.parseInt(login, 36) <= out;
+
 export function sessionCookie(token: string, secure: boolean, grant?: Grant | null): string {
   const ttl = grant ? Math.max(0, Math.floor((grant.expires - Date.now()) / 1000)) : SESSION_TTL_S;
   return `${SESSION_COOKIE}=${token}; Path=/; Max-Age=${ttl}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
@@ -146,17 +156,31 @@ export function clearCookie(secure: boolean): string {
   return `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
 }
 
-/** Invite token for one house: `<expiry seconds>.<signature>`. */
-export async function issueInvite(secret: string, house: string, days: number, now = Date.now()): Promise<string> {
+/** What an invite signs. The first batch of links has no number, so links made before batches existed still work. */
+const inviteText = (house: string, exp: string, batch: number) =>
+  `invite|${house}|${exp}${batch > 1 ? `|${batch}` : ''}`;
+
+/**
+ * Invite token for one house: `<expiry seconds>.<signature>`, or `<expiry seconds>.<batch>.<signature>` from the second batch
+ * on. The house starts a new batch when it kicks somebody, which ends every link made before.
+ */
+export async function issueInvite(
+  secret: string,
+  house: string,
+  days: number,
+  batch = 1,
+  now = Date.now(),
+): Promise<string> {
   const exp = Math.floor(now / 1000) + Math.round(Math.min(INVITE_TTL_DAYS_MAX, Math.max(1, days)) * 86_400);
-  return `${exp}.${await sign(secret, `invite|${house}|${exp}`)}`;
+  return `${exp}.${batch > 1 ? `${batch}.` : ''}${await sign(secret, inviteText(house, String(exp), batch))}`;
 }
 
-export async function checkInvite(secret: string, house: string, token: string, now = Date.now()): Promise<boolean> {
-  const m = /^(\d{9,11})\.([A-Za-z0-9_-]{43})$/.exec(token);
-  if (!m) return false;
-  if (Number(m[1]) * 1000 <= now) return false;
-  return verify(secret, `invite|${house}|${m[1]}`, m[2]!);
+/** The batch of a genuine invite that has not expired, or 0. Only the house knows whether that batch still counts. */
+export async function checkInvite(secret: string, house: string, token: string, now = Date.now()): Promise<number> {
+  const m = /^(\d{9,11})\.(?:([1-9]\d{0,8})\.)?([A-Za-z0-9_-]{43})$/.exec(token);
+  if (!m || Number(m[1]) * 1000 <= now) return 0;
+  const batch = Number(m[2] ?? 1);
+  return (await verify(secret, inviteText(house, m[1]!, batch), m[3]!)) ? batch : 0;
 }
 
 /** The calendar day in Thailand (UTC+7), used for daily salary and the nightly summary. */

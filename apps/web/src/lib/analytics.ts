@@ -50,7 +50,11 @@ export const FEATURE_EVENTS: Record<string, string> = {
 };
 
 let tag: { id: string; gtag: Gtag; user: string | undefined; stop: () => void } | null = null;
+/** The Measurement ID gtag.js was asked for: a page loads it once, whatever happens to the account. */
+let loaded = '';
 const sent = new Map<string, number>();
+/** gtag.js looks for this name itself, before it sends a hit or writes a cookie. */
+const off = (id: string) => `ga-disable-${id}`;
 
 /** The address and title GA sees for a screen: the kind of page only. */
 export function pageOf(r: Route) {
@@ -104,6 +108,8 @@ export function startAnalytics(config: AnalyticsConfig | undefined, later: (run:
     window.dataLayer!.push(arguments);
   };
   window.gtag = gtag;
+  // on again for the account made after an erasure in the same tab
+  Reflect.deleteProperty(window, off(config.id));
   gtag('js', new Date());
   gtag('set', { ...pageOf(route.peek()), page_referrer: referrer() });
   gtag('config', config.id, {
@@ -120,6 +126,8 @@ export function startAnalytics(config: AnalyticsConfig | undefined, later: (run:
     gtag('event', 'page_view', page);
   });
   tag = { id: config.id, gtag, user: config.user, stop };
+  if (loaded === config.id) return;
+  loaded = config.id;
   later(() => load(config.id));
 }
 
@@ -144,8 +152,18 @@ export function trackMessage(t: string) {
   if (feature) trackEvent('feature_use', { feature });
 }
 
-/** Remove Google Analytics' cookies from this site, after the person erased their data. */
+/**
+ * After the person erased their data: no more hits (the page goes on to the start screen, which would have been one
+ * more under the old id), and Google Analytics' cookies leave this site.
+ */
 export function forgetAnalytics() {
+  if (tag) {
+    tag.stop();
+    tag.gtag('set', { user_id: null });
+    Reflect.set(window, off(tag.id), true);
+    tag = null;
+    sent.clear();
+  }
   for (const part of document.cookie.split(';')) {
     const name = part.split('=')[0]!.trim();
     if (name === '_ga' || name.startsWith('_ga_'))
@@ -157,7 +175,9 @@ export function forgetAnalytics() {
 /** For tests: forget the running tag. */
 export function resetAnalytics() {
   tag?.stop();
+  if (loaded) Reflect.deleteProperty(window, off(loaded));
   tag = null;
+  loaded = '';
   sent.clear();
   delete window.gtag;
   delete window.dataLayer;

@@ -154,15 +154,23 @@ async function trelloReturn(c: Context<App>) {
   return c.json(result);
 }
 
+/**
+ * A provider sends every customer's webhooks from the same few addresses. So the signature is checked first and only a
+ * delivery that fails it is charged to the address: what somebody else's repository sends never shuts out a real one.
+ */
+async function refuse(c: Context<App>, bucket: 'team-hook' | 'slack-shortcut'): Promise<never> {
+  await limit(c, bucket);
+  throw fail(403, 'not_allowed');
+}
+
 /** One webhook for the whole GitHub App: every room bound to this installation and repository re-reads. */
 async function appHook(c: Context<App>) {
-  await limit(c, 'team-hook');
   const secret = c.env.TEAM_GITHUB_WEBHOOK_SECRET;
   if (!secret || secret.length < 16) throw fail(404, 'not_found');
   const body = await c.req.text();
   // GitHub pings and sends installation events too: acknowledge nothing we cannot verify, ignore the rest.
   const event = await verifyGithubDelivery(secret, c.req.raw.headers, body);
-  if (!event) throw fail(403, 'not_allowed');
+  if (!event) return refuse(c, 'team-hook');
   const houses = await directory(c.env).teamBoundHouses(event.installation, event.repo);
   await Promise.all(
     houses.map((h) =>
@@ -200,9 +208,8 @@ export function teamRoutes(app: Hono<App>) {
     return c.json(await space(c, id).teamOverview(s.uid));
   });
   app.post(TEAM_SHORTCUT, async (c) => {
-    await limit(c, 'slack-shortcut');
     const item = await verifySlackShortcut(c.env.TEAM_INTEGRATIONS, c.req.raw.headers, await c.req.text());
-    if (!item) throw fail(403, 'not_allowed');
+    if (!item) return refuse(c, 'slack-shortcut');
     const ok = await space(c, item.house).teamShortcut(item.zone, item.id, item.url);
     return c.body(null, ok ? 200 : 403);
   });
@@ -219,9 +226,8 @@ export function teamRoutes(app: Hono<App>) {
   // Hono maps HEAD to GET. Trello checks callback reachability without a signed payload.
   app.get(hook, (c) => c.body(null, c.req.method === 'HEAD' && c.req.param('provider') === 'trello' ? 200 : 404));
   app.post(hook, async (c) => {
-    await limit(c, 'team-hook');
     const event = await verifyTeamHook(c.env.TEAM_INTEGRATIONS, c.req.url, c.req.raw.headers, await c.req.text());
-    if (!event) throw fail(403, 'not_allowed');
+    if (!event) return refuse(c, 'team-hook');
     await space(c, event.house).teamEvent(event.zone, event.provider, event.id, event.feed);
     return c.body(null, 204);
   });

@@ -10,6 +10,8 @@ export const MCP = {
   clientIdleMs: 30 * 86_400_000,
   auditKeepMs: 90 * 86_400_000,
   maxClients: 5000,
+  /** Apps one person keeps connected. Each holds one of the places above, which everybody shares. */
+  maxGrants: 10,
   maxHouses: 20,
 } as const;
 
@@ -49,6 +51,9 @@ export function mcpPurge(sql: SqlStorage, now: number) {
   sql.exec('DELETE FROM mcp_audit WHERE at < ?', now - MCP.auditKeepMs);
   // Sessions last a year, so a cutoff older than that can no longer match any session.
   sql.exec('DELETE FROM mcp_cutoff WHERE at < ?', now - 366 * 86_400_000);
+  // A connection whose last token ran out can never be used again, and would hold its app's place for ever. (One made
+  // this very moment has no token yet.)
+  sql.exec('DELETE FROM mcp_grants WHERE at < ? AND id NOT IN (SELECT grant_id FROM mcp_tokens)', now - MCP.accessMs);
   // An app that never asked anyone for consent goes after an hour; one that did, after 30 idle days.
   sql.exec(
     'DELETE FROM mcp_clients WHERE ((used = 0 AND at < ?) OR (used > 0 AND used < ?)) AND id NOT IN (SELECT client FROM mcp_grants)',
@@ -181,6 +186,16 @@ export async function mcpExchange(
     row.houses,
     now,
   );
+  // One app too many: the connection this person has used least recently makes room for the new one.
+  for (const g of sql
+    .exec<{ id: string }>(
+      'SELECT id FROM mcp_grants WHERE uid = ? AND id <> ? ORDER BY MAX(last, at) DESC LIMIT -1 OFFSET ?',
+      row.uid,
+      id,
+      MCP.maxGrants - 1,
+    )
+    .toArray())
+    mcpRevoke(sql, g.id);
   return issue(sql, id, now);
 }
 

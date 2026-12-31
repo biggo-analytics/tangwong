@@ -11,6 +11,7 @@ import {
   GUESS_SECONDS,
   LOCATION_COUNT,
   LOCATIONS,
+  MAX_ACCUSATIONS,
   parseSpyRules,
   restoreSpy,
   SEATS,
@@ -395,6 +396,23 @@ describe('an accusation', () => {
     const again = applySpy(back, { t: 'accuse', id: idOf(s, c), target: b }, ctx());
     expect(again.ok && again.state.vote).toMatchObject({ kind: 'accuse', target: b });
     expect(applySpy(back, { t: 'ballot', id: idOf(s, c), yes: true }, ctx())).toMatchObject({ code: 'no_vote' });
+  });
+
+  it('is open to each person a few times a round, so that nobody can stop the clock for good', () => {
+    const s = started(3, 15);
+    const [a, b] = nonSpy(s) as [number, number];
+    const by = (seat: number): SpyAction => ({ t: 'accuse', id: idOf(s, seat), target: seat === a ? b : a });
+    let cur = s;
+    for (let i = 0; i < MAX_ACCUSATIONS; i++) cur = run(cur, [by(a), { t: 'ballot', id: idOf(s, s.spy!), yes: false }]);
+    expect(applySpy(cur, by(a), ctx())).toMatchObject({ code: 'accused_enough' });
+    // the others still have theirs, and so has everybody in the next round
+    expect(applySpy(cur, by(b), ctx())).toMatchObject({ ok: true });
+    const over = run(cur, [{ t: 'guess', id: idOf(s, s.spy!), location: s.location! }]);
+    const next = run(over, [{ t: 'start', id: 'p0' }], ctx(15));
+    expect(applySpy(next, by(a), ctx())).toMatchObject({ ok: true });
+    // a round that was saved before accusations were counted goes on
+    const { accused: _, ...older } = s;
+    expect(applySpy(older, by(a), ctx())).toMatchObject({ ok: true });
   });
 
   it('is shown to everyone with the ballots', () => {

@@ -148,6 +148,26 @@ it('pans the camera while decorating and stops movement on focus loss', () => {
   expect(world.zone.value.id).toBe('yard');
 });
 
+it('stands at the door of the whisper room when the house keeps me out, and tells it where I am', () => {
+  const { world, house, frame } = phone();
+  const sent = vi.spyOn(house, 'send');
+  const moved = vi.spyOn(house, 'sendMove');
+  // a refusal that comes after I walked on changes nothing
+  expect(world.goToZone('yard')).toBe(true);
+  frame();
+  world.pushOutOfWhisper();
+  expect(world.zone.value.id).toBe('yard');
+  expect(world.goToZone('whisper')).toBe(true);
+  frame();
+  expect(world.zone.value.id).toBe('whisper');
+  const inside = { x: world.self.x, y: world.self.y };
+  world.pushOutOfWhisper();
+  expect(world.zone.value.id).toBe('wdoor');
+  expect(sent.mock.lastCall?.[0]).toMatchObject({ t: 'state', zone: 'wdoor' });
+  expect(moved.mock.lastCall?.[0]).toMatchObject({ x: world.self.x, y: world.self.y });
+  expect({ x: world.self.x, y: world.self.y }).not.toEqual(inside);
+});
+
 it('avoids repainting the hidden map on input and wakes immediately on dismissal', () => {
   const { world, paint, frame } = phone();
   world.setCovered(true);

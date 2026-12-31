@@ -26,6 +26,8 @@ export function expireSpeech(sql: SqlStorage, now: number) {
 }
 
 export type SpeechBudget = { since: number; clips: number; bytes: number };
+/** What a character of text costs in that budget: 4,000 of them are the 80 seconds of sound a minute may hold. */
+export const TEXT_AS_BYTES = 640;
 
 /** Charge even rejected clips, including text-only requests and retries while busy. */
 export function chargeSpeech(budget: SpeechBudget, now: number, size: number): boolean {

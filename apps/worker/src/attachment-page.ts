@@ -1,5 +1,6 @@
 import type { SpaceClientMsg } from '@tangwong/protocol';
 import { DEEP_PAGE, ITEM_PAGE, itemPage } from './projections-rust';
+import { contains } from './sql-text';
 
 type Request = Pick<Extract<SpaceClientMsg, { t: 'items' }>, 'kind' | 'q' | 'sort' | 'offset'>;
 type Filter = { sql: string; args: (string | number)[] };
@@ -20,29 +21,31 @@ const LINKS = 'l.url, l.domain, l.label, l.ltype, l.ch AS lch, l.a AS la, l.b AS
 // Keep the same permission predicates and bind order for all three pagination strategies.
 function sources(rooms: Filter, dm: Filter | null, m: Request): Source[] {
   const parts: Source[] = [];
-  const q = m.q ? `%${m.q.replace(/[\\%_]/g, '\\$&')}%` : null;
   if (m.kind !== 'link' && rooms.args.length) {
     const media = m.kind === 'media' ? ` AND ${MEDIA}` : m.kind === 'file' ? ` AND NOT ${MEDIA}` : '';
-    const like = q ? " AND json_extract(c.file, '$.name') LIKE ? ESCAPE '\\'" : '';
+    const named = m.q ? contains("json_extract(c.file, '$.name')", m.q) : null;
     parts.push({
       src: 0,
-      sql: `FROM chat c WHERE c.file IS NOT NULL AND c.scope = 'all' AND c.ch IN (${rooms.sql})${media}${like}`,
-      args: q ? [...rooms.args, q] : rooms.args,
+      sql: `FROM chat c WHERE c.file IS NOT NULL AND c.scope = 'all' AND c.ch IN (${rooms.sql})${media}${named ? ` AND ${named.where}` : ''}`,
+      args: named ? [...rooms.args, named.arg] : rooms.args,
     });
   }
   if (m.kind === 'link' || m.kind === 'all') {
-    const like = q ? " AND (l.url LIKE ? ESCAPE '\\' OR l.label LIKE ? ESCAPE '\\')" : '';
+    const url = m.q ? contains('l.url', m.q) : null;
+    const label = m.q ? contains('l.label', m.q) : null;
+    const named = url && label ? ` AND (${url.where} OR ${label.where})` : '';
+    const words = url && label ? [url.arg, label.arg] : [];
     if (rooms.args.length)
       parts.push({
         src: 1,
-        sql: `FROM links l JOIN chat c ON c.id = l.id WHERE l.kind = 'c' AND c.scope = 'all' AND l.ch IN (${rooms.sql})${like}`,
-        args: q ? [...rooms.args, q, q] : rooms.args,
+        sql: `FROM links l JOIN chat c ON c.id = l.id WHERE l.kind = 'c' AND c.scope = 'all' AND l.ch IN (${rooms.sql})${named}`,
+        args: [...rooms.args, ...words],
       });
     if (dm)
       parts.push({
         src: 2,
-        sql: `FROM links l JOIN dm d ON d.id = l.id WHERE l.kind = 'd' AND ${dm.sql}${like}`,
-        args: q ? [...dm.args, q, q] : dm.args,
+        sql: `FROM links l JOIN dm d ON d.id = l.id WHERE l.kind = 'd' AND ${dm.sql}${named}`,
+        args: [...dm.args, ...words],
       });
   }
   return parts;
@@ -100,7 +103,7 @@ function readPage(sql: SqlStorage, parts: Source[], m: Request, oversized: boole
 /** Pass only room IDs and a DM predicate already authorized by SpaceDO.scopeFor and dmWhere. */
 export function attachmentPage(sql: SqlStorage, roomIds: number[], dm: Filter | null, m: Request) {
   const ids = [...new Set(roomIds)];
-  // Leave space for the two LIKE parameters and LIMIT/OFFSET even in an individual query.
+  // Leave space for the two search parameters and LIMIT/OFFSET even in an individual query.
   const oversized = ids.length + 4 > MAX_BINDINGS;
   const rooms: Filter = oversized
     ? { sql: 'SELECT value FROM json_each(?)', args: [JSON.stringify(ids)] }

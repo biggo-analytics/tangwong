@@ -109,6 +109,7 @@ const MESSAGES: Record<string, string> = {
   music_unavailable: 'เพลงนี้เล่นนอก YouTube ไม่ได้ หรือหาวิดีโอไม่เจอ',
   music_lookup_failed: 'ติดต่อ YouTube ไม่ได้ ลองอีกครั้ง',
   music_search_failed: 'ค้นหาไม่สำเร็จ ลองใหม่หรือวางลิงก์ YouTube',
+  daily_limit: 'วันนี้ใช้ครบจำนวนแล้ว ลองใหม่พรุ่งนี้',
   music_quota: 'วันนี้ค้นหาเพลงครบโควตาแล้ว ใช้ลิงก์ YouTube แทนได้',
   push_off: 'เว็บนี้ยังไม่ได้เปิดระบบแจ้งเตือน',
   push_service: 'ตั้งวงยังส่งแจ้งเตือนผ่านเบราว์เซอร์นี้ไม่ได้ ลอง Chrome, Edge, Firefox หรือ Safari',

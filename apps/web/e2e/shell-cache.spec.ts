@@ -79,7 +79,8 @@ test.describe('first visit without a service worker', () => {
     await expect(page.locator('main.pricing')).toBeVisible();
     // the page's script, two early tries, the try that found it and the page again
     expect(asked).toBe(5);
-    expect(await page.evaluate(() => sessionStorage.getItem('tw-startup-retry'))).toBeNull();
+    // (cleared once the page has loaded, which can be a moment after the app shows)
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('tw-startup-retry'))).toBeNull();
   });
 
   /** Let the waits between the tries pass at once, until the page gives up. */

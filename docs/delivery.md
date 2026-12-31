@@ -8,7 +8,7 @@
 
 - งาน **Rust, Wasm and real-time parity** (`kernels`) ใช้ [Rust และ target ที่กำหนดไว้](../apps/worker/rust/rust-toolchain.toml) สร้าง Wasm รัน `pnpm run wasm:test` เทียบผลใน workerd วัดเวลาใน Node และตรวจการส่งตำแหน่งทั้งแบบรวมชุดและแบบเดิม งานนี้ไม่ต้องใช้ภาพ
 - `pnpm run build:release` สร้าง Wasm ใหม่ทั้งใน preview, staging และ production โดย Wrangler รวมโมดูลไว้กับ Worker ในรุ่นเดียวกัน หากรันคำสั่งเตรียม staging ด้านล่างเอง ให้ติดตั้ง rustup และ dependency ของโครงการก่อน
-- ก่อน build ทั้ง preview และ production ค้นหาตัวติดตั้ง Android และ Windows ที่เผยแพร่แล้วและเทียบ checksum ด้วย [`scripts/app-releases.sh`](../scripts/app-releases.sh) ถ้า checksum ไม่ตรง งานจะหยุดก่อนเปลี่ยนอะไร เฉพาะ production ค้นหาไฟล์สำหรับ Mac ด้วย แอปที่ยังไม่มี release ครบจะไม่มีปุ่มดาวน์โหลดบนหน้าแรก
+- ก่อน build ทั้ง preview และ production อ่านรุ่นของตัวติดตั้ง Mac, Android และ Windows จาก [`apps/downloads.json`](../apps/downloads.json) แล้วเทียบ checksum กับไฟล์ที่เผยแพร่ด้วย [`scripts/app-downloads.mjs`](../scripts/app-downloads.mjs) ถ้า checksum ไม่ตรง งานจะหยุดก่อนเปลี่ยนอะไร แอปที่ยังไม่ได้เผยแพร่รุ่นนั้นจะไม่มีปุ่มดาวน์โหลดบนหน้าแรก
 - เฉพาะ production เท่านั้นที่ deploy [บริการถอดเสียงส่วนตัว](adr/0030-meeting-speech.md) แล้วตรวจด้วยเสียงสังเคราะห์ก่อน deploy แอป หากขั้นนี้ล้มเหลว แอปจะยังเป็นรุ่นเดิม ให้ตรวจบริการแยกจากแอป
 - หลัง smoke ผ่าน CI เทียบ[ข่าวอัปเดตที่เผยแพร่](updates.md) กับไฟล์ของรุ่นนั้น โดยตรวจได้ถึงหกครั้งในเวลาประมาณหนึ่งนาที หากยังไม่ตรง งานจะเป็นสีแดงแต่ไม่ย้อนรุ่น เพราะแอปรุ่นใหม่ผ่าน smoke แล้ว
 
@@ -46,7 +46,7 @@ CI สร้าง `apps/worker/.wrangler/staging.json` จาก `wrangler.json
 
 ## เมื่อ production deploy ล้มเหลว
 
-ดู **CI → deploy → Summary** และเช็ก `/api/health` กับ Cloudflare Deployments ก่อนสั่ง deploy ซ้ำ หากไม่มี token งานจะแจ้งเตือนและข้ามการ deploy ให้ตรวจ GitHub secrets ตาม [คู่มือผู้ดูแล](MAINTAINING.md)
+ดู **CI → deploy → Summary** และเช็ก `/api/health` กับ Cloudflare Deployments ก่อนสั่ง deploy ซ้ำ หากไม่มี token งานจะแจ้งเตือนและข้ามการ deploy ให้ตรวจ secret ของ environment `production` ตาม[คู่มือผู้ดูแล](MAINTAINING.md#2-secret-ของ-ci)
 
 - **เทสต์ไม่ผ่านก่อนถึงขั้น deploy** production ยังเป็นรุ่นเดิม หากเป็นเทสต์ที่ผลไม่คงที่ (flaky) และงานนี้เป็นงานล่าสุดของ `main` ให้รันซ้ำเฉพาะ job ที่ไม่ผ่าน (`gh run rerun <run-id> --failed`) แล้วแก้เทสต์ใน PR แยก หากมีงานที่ใหม่กว่า ให้ปล่อยงานนี้ไว้ ดู[ขั้นตอน](MAINTAINING.md#เมื่อ-e2e-หรือ-smoke-test-ไม่ผ่าน)
 - **อย่ารันงานเก่าของ `main` ซ้ำเมื่อมีงานที่ใหม่กว่า** งานนั้น build จาก commit ของตัวเอง และไม่มีการตรวจใดกันไม่ให้แทนที่รุ่นที่ใหม่กว่า หากต้องการ deploy ซ้ำ ให้ใช้ **CI → Run workflow** บน `main`

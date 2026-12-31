@@ -30,7 +30,7 @@ jobs:
     if: >-
       github.event.action != 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.actor != 'dependabot[bot]'
+      github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -48,10 +48,10 @@ jobs:
         with:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
       - uses: ./.github/actions/setup
-      - name: Resolve public Android and Windows installers and verify their checksums
+      - name: Link to the installers of apps/downloads.json and verify their checksums
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/app-releases.sh
+        run: node scripts/app-downloads.mjs
       - run: pnpm run build:release
       - name: Separate upcoming updates from published days
         if: env.HAS_CLOUDFLARE_TOKEN == 'true'
@@ -105,7 +105,7 @@ jobs:
           # end with a warning rather than a failed check if it still does not answer.
           api() { local out; for i in 1 2 3; do if out="$(gh api "$@")"; then printf '%s\n' "$out"; return 0; fi; sleep $((i * 10)); done; return 1; }
           if ! ids="$(api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
-            --jq ".[] | select(.body | startswith(\"$MARKER\")) | .id")"; then
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARKER\"))) | .id")"; then
             echo "::warning::GitHub's API did not answer, so the preview link was not posted: $URL"
             exit 0
           fi
@@ -121,15 +121,19 @@ jobs:
     if: >-
       github.event.action == 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.actor != 'dependabot[bot]'
+      github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The Cloudflare token of previews is a secret of this environment, not of the repository.
+    environment: preview
     env:
       HAS_CLOUDFLARE_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
     steps:
+      # Deleting needs nothing from the pull request, so its code does not run beside the token.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ github.event.repository.default_branch }}
         if: env.HAS_CLOUDFLARE_TOKEN == 'true'
       - uses: ./.github/actions/setup
         if: env.HAS_CLOUDFLARE_TOKEN == 'true'
@@ -150,7 +154,7 @@ jobs:
           # As above: retry GitHub's API, and only warn if it still does not answer (the preview is deleted either way).
           api() { local out; for i in 1 2 3; do if out="$(gh api "$@")"; then printf '%s\n' "$out"; return 0; fi; sleep $((i * 10)); done; return 1; }
           if ! ids="$(api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
-            --jq ".[] | select(.body | startswith(\"$MARKER\")) | .id")"; then
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$MARKER\"))) | .id")"; then
             echo "::warning::GitHub's API did not answer, so the preview comment was not updated."
             exit 0
           fi

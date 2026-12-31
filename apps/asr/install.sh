@@ -22,11 +22,13 @@ create_env() {
     install -d -m 0750 -o root -g "$user" "$directory"
     install -d -m 0750 -o "$user" -g "$user" "$directory/.venv"
     install -m 0644 "$lock" "$directory/"
+    echo 'uv==0.14.0 --hash=sha256:db600d1278ae358b79cad74f956e1e147a9d234303dbf67c2749bb9f0446bb66' > "$directory/uv.txt"
+    chmod 0644 "$directory/uv.txt"
     (
         cd "$directory"
         runuser -u "$user" -- python3 -m venv .venv
-        runuser -u "$user" -- .venv/bin/pip install --disable-pip-version-check --no-cache-dir uv==0.14.0
-        runuser -u "$user" -- .venv/bin/uv --no-cache pip install --python .venv/bin/python -r "$lock"
+        runuser -u "$user" -- .venv/bin/pip install --disable-pip-version-check --no-cache-dir --require-hashes -r uv.txt
+        runuser -u "$user" -- .venv/bin/uv --no-cache pip install --require-hashes --python .venv/bin/python -r "$lock"
         runuser -u "$user" -- .venv/bin/uv --no-cache pip check --python .venv/bin/python
     )
     chown -R "root:$user" "$directory/.venv"

@@ -25,7 +25,8 @@ $image.Dispose()
 dotnet build TangWong.csproj --configuration Release
 if ($LASTEXITCODE) { throw 'Build failed' }
 $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-if (!(Test-Path $compiler)) { choco install innosetup --yes --no-progress }
+# The hosted runner has it. Without, take the same version rather than whatever is newest that day.
+if (!(Test-Path $compiler)) { choco install innosetup --version 6.7.1 --yes --no-progress }
 & $compiler Setup.iss
 if ($LASTEXITCODE) { throw 'Setup build failed' }
 $setup = Resolve-Path release\TangWong-Setup.exe

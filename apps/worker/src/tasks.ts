@@ -43,6 +43,7 @@ import {
 } from '@tangwong/protocol';
 import { dueAt, reminderMinutes, TK_KIT_INFO } from '@tangwong/protocol/task-logic';
 import { BANGKOK } from './bangkok';
+import { contains } from './sql-text';
 import { activity, dropWatches, linkMsg, listWatch, star, vote, watchedLists } from './task-extra';
 import { buildKit } from './task-kits';
 import { addMirror, mirrorFaces, mirrorsOf, placeMirror, putMirror, veiled } from './task-mirror';
@@ -105,6 +106,7 @@ export interface TaskHost {
   isHouseAdmin(uid: string): boolean;
   peers(): TaskPeer[];
   setOpen(ws: WebSocket, open: { tkb: number[]; tkc?: number }): void;
+  /** Send a message, and charge its length to whoever's message is being handled (`spend`). */
   send(ws: WebSocket, msg: SpaceServerMsg): void;
   /** A push to people who are not in the house right now. Titles are short. */
   push(uids: string[], actor: string, key: string, body: string): void;
@@ -129,6 +131,16 @@ const LOG_PER_BOARD = 1000;
 const LOG_CUT = 16;
 const NOTICE_KEEP = 200;
 const SENT_KEEP_MS = 60 * DAY_MS;
+/** The work of one member, in cards changed: this many at once, and then as many a second (`workLeft`). */
+const WORK_BURST = 6000;
+const WORK_PER_SECOND = 400;
+/** The longest anybody waits after something very large, in work they still owe. */
+const WORK_OWED = 12_000;
+/** Checklist lines one copy of a column or a board may bring along: with these it still takes well under a second. */
+const COPY_ITEMS = 50_000;
+/** With more dates and rules than this to go through, an edit leaves them to the alarm, which comes at the latest this soon. */
+const LOOK_NOW = 5000;
+const LOOK_LATER_MS = 30_000;
 /** What a rule did at a due date is remembered longer: it must not run again on a card left overdue. */
 const SENT_RULE_KEEP_MS = 400 * DAY_MS;
 const MENTION = /<@([A-Za-z0-9_]{1,64})>/g;
@@ -195,6 +207,11 @@ export type CardRow = {
   /** The card this one only shows (ADR 0052): then it has a place of its own and no content. */
   mirror: number | null;
 };
+
+/** What a card's face is made from: whether there is a description, and not the text (a full board has megabytes of it). */
+export type FaceRow = Omit<CardRow, 'descr'> & { described: number };
+const FACE_COLUMNS = `id, board, list, title, descr != '' AS described, pos, start, due, due_time, rem, rep, done, cover, tpl, arch,
+  att, by, created, active, pts, sprint, done_at, mirror`;
 
 /** Which parts of a card a copy takes (`tk.card.copy` with). */
 type CopyWith = NonNullable<Extract<Msg, { t: 'tk.card.copy' }>['with']>;
@@ -619,6 +636,8 @@ export class TaskBoards {
     const lists = new Map<string, TkBoardSummary[]>();
     if (!roles.size) return lists;
     const boards = this.sql.exec<Counts>(`${COUNTED} ORDER BY b.id`).toArray();
+    // counting reads every open card of the house
+    this.spend((boards.reduce((n, b) => n + b.cards, 0) + boards.length * roles.size) / 80);
     for (const [uid, mine] of roles) {
       const visible: TkBoardSummary[] = [];
       for (const board of boards) {
@@ -701,8 +720,9 @@ export class TaskBoards {
        UNION ALL SELECT 'links', card, COUNT(*) FROM tk_links WHERE card IN (${scope}) GROUP BY card`,
     );
     const rows = this.sql
-      .exec<CardRow>(`SELECT * FROM tk_cards WHERE id IN (${scope}) ORDER BY list, pos`, ...args)
+      .exec<FaceRow>(`SELECT ${FACE_COLUMNS} FROM tk_cards WHERE id IN (${scope}) ORDER BY list, pos`, ...args)
       .toArray();
+    this.spend(rows.length / 5);
     const mirrors = rows.filter((r) => r.mirror);
     const shown = mirrors.length ? mirrorFaces(this, mirrors) : undefined;
     return rows
@@ -732,7 +752,7 @@ export class TaskBoards {
           ...(r.rem ? { rem: r.rem } : {}),
           ...(r.rep ? { rep: r.rep } : {}),
           done: !!r.done,
-          hasDesc: r.descr !== '',
+          hasDesc: !!r.described,
           ck: [todo.filter((i) => i.done).length, todo.length],
           com: counts.com ?? 0,
           ...(next ? { next: { t: next.text, due: next.due } } : {}),
@@ -800,9 +820,9 @@ export class TaskBoards {
     };
   }
 
-  snapshot(b: BoardRow, uid: string): SpaceServerMsg {
+  snapshot(b: BoardRow, uid: string, faces = this.boardFaces(b.id)): SpaceServerMsg {
     const may = new Map<number, boolean>();
-    const cards = this.boardFaces(b.id).map((c) => this.asSeen(c, uid, may));
+    const cards = faces.map((c) => this.asSeen(c, uid, may));
     const sprints = sprintsOf(this, b.id);
     const rules = rulesOf(this, b.id);
     const listWatch = watchedLists(this, b.id, uid);
@@ -1034,6 +1054,35 @@ export class TaskBoards {
     }
   }
 
+  // ── the work of one member ───────────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * What the messages of one member cost the house, in cards changed (about a twelfth of a millisecond each, of the one
+   * thread everybody shares). Twenty messages a second is fine for a page, and far too much when each of them moves two
+   * thousand cards or has them all read again, so the work has a budget as well. It is charged after the work: one large
+   * change always fits, and the next one waits.
+   */
+  private readonly work = new Map<string, { at: number; left: number }>();
+  /** Whose message is being handled: what is read, copied and sent because of it is their work. */
+  private acting = '';
+
+  private workLeft(uid: string): number {
+    const w = this.work.get(uid);
+    if (!w) return WORK_BURST;
+    const left = Math.min(WORK_BURST, w.left + ((this.h.now() - w.at) / 1000) * WORK_PER_SECOND);
+    if (left >= WORK_BURST) this.work.delete(uid);
+    return left;
+  }
+
+  private charge(uid: string, n: number) {
+    if (n > 0) this.work.set(uid, { at: this.h.now(), left: Math.max(-WORK_OWED, this.workLeft(uid) - n) });
+  }
+
+  /** Charge whoever's message is being handled, if any: the alarm works for nobody in particular. */
+  spend(n: number) {
+    if (this.acting) this.charge(this.acting, n);
+  }
+
   /**
    * One change to a board: the change itself, the rules it sets off (all in one transaction), then the notices and the
    * messages. `actor` is who did it. Whoever calls this has checked that they may.
@@ -1051,6 +1100,7 @@ export class TaskBoards {
       this.pendingNotices.length = had;
       throw e;
     }
+    this.charge(actor, o.cards.size + o.gone.size + o.spent);
     this.publish(o);
     // whoever set the rules off has to know that they did not get to every card
     if (o.left.size) this.tellMine(actor, { v: 1, t: 'tk.rule.left', board, cards: o.left.size });
@@ -1069,7 +1119,8 @@ export class TaskBoards {
     }
     for (const id of o.gone) cards.delete(id);
     this.tellCards(cards, o.gone);
-    for (const id of o.cards) if (!o.gone.has(id)) this.tellDetail(id);
+    const shown = new Set(this.h.peers().map((p) => p.tkc));
+    for (const id of o.cards) if (shown.has(id) && !o.gone.has(id)) this.tellDetail(id);
     for (const id of o.sprints) sendSprint(this, id);
     if (o.lists) this.refreshLists();
     if (o.wake) this.h.wake();
@@ -1327,9 +1378,28 @@ export class TaskBoards {
     for (const o of ran) this.publish(o);
   }
 
-  /** Ordinary edits reschedule the alarm without sending any notices. */
+  /**
+   * Ordinary edits reschedule the alarm without sending any notices. Where that means going through very many dates and
+   * rules, the alarm comes soon instead, and does it once for every edit until then.
+   */
   refreshWake() {
-    this.checkDeadlines(false);
+    const dates =
+      this.count("SELECT COUNT(*) AS n FROM tk_cards WHERE due != ''") +
+      this.count("SELECT COUNT(*) AS n FROM tk_items WHERE due != '' AND done = 0 AND who != ''");
+    const rules = this.count(
+      `SELECT COUNT(*) AS n FROM tk_rules WHERE off = 0 AND next IS NULL AND instr(trig, '"on":"due"') > 0`,
+    );
+    const looks = dates * (1 + rules);
+    if (looks <= LOOK_NOW) {
+      this.spend(looks / 80);
+      return this.checkDeadlines(false);
+    }
+    this.sql.exec(
+      `INSERT INTO kv(k, v) VALUES ('tk:wake', ?1)
+       ON CONFLICT(k) DO UPDATE SET v = excluded.v WHERE CAST(v AS INTEGER) > ?2`,
+      String(this.h.now() + LOOK_LATER_MS),
+      this.h.now() + LOOK_LATER_MS,
+    );
   }
 
   /** Stream each deadline once. A due scan also computes the next wake from the very same rows. */
@@ -1446,19 +1516,30 @@ export class TaskBoards {
     // left by a change that failed half way: it was rolled back, so nobody hears of it
     this.pendingNotices.length = 0;
     if (!this.h.isMember(uid)) return this.err(ws, 'tk_not_allowed');
+    // (closing something only makes less work)
+    if (this.workLeft(uid) <= 0 && m.t !== 'tk.close' && m.t !== 'tk.card.close') return this.err(ws, 'rate_limited');
+    this.acting = uid;
+    try {
+      this.answer(ws, uid, m);
+    } finally {
+      this.acting = '';
+    }
+  }
+
+  private answer(ws: WebSocket, uid: string, m: Msg) {
     switch (m.t) {
       case 'tk.boards':
         return this.h.send(ws, this.boardsMsg(uid));
       case 'tk.notices':
         return this.h.send(ws, this.noticesOf(uid));
       case 'tk.notice.read':
-        this.sql.exec(
-          m.ids?.length
-            ? `UPDATE tk_notice SET read = 1 WHERE uid = ? AND id IN (${m.ids.map(() => '?').join(',')})`
-            : 'UPDATE tk_notice SET read = 1 WHERE uid = ?',
-          uid,
-          ...(m.ids ?? []),
-        );
+        if (m.ids?.length)
+          this.sql.exec(
+            'UPDATE tk_notice SET read = 1 WHERE uid = ? AND id IN (SELECT value FROM json_each(?))',
+            uid,
+            JSON.stringify(m.ids),
+          );
+        else this.sql.exec('UPDATE tk_notice SET read = 1 WHERE uid = ?', uid);
         return this.h.send(ws, this.noticesOf(uid));
       case 'tk.notify':
         this.setPref(uid, m.kind, m.on);
@@ -1563,6 +1644,7 @@ export class TaskBoards {
     const open = 'SELECT COUNT(*) AS n FROM tk_boards WHERE closed IS NULL';
     return this.count(open) >= TK_MAX_BOARDS ||
       this.count(`${open} AND by = ?`, uid) >= TK_MAX_BOARDS_PER_PERSON ||
+      this.count('SELECT COUNT(*) AS n FROM tk_boards WHERE by = ?', uid) >= 2 * TK_MAX_BOARDS_PER_PERSON ||
       this.count('SELECT COUNT(*) AS n FROM tk_boards') >= TK_MAX_BOARDS_ALL
       ? 'tk_limit'
       : null;
@@ -1573,9 +1655,11 @@ export class TaskBoards {
     const b = this.board(board);
     if (!b) return;
     const made = new Map<string, SpaceServerMsg>();
+    let faces: TkCard[] | undefined;
     for (const p of this.h.peers()) {
       if (!p.tkb.includes(board) || !this.sees(b, p.uid)) continue;
-      const msg = made.get(p.uid) ?? this.snapshot(b, p.uid);
+      faces ??= this.boardFaces(board);
+      const msg = made.get(p.uid) ?? this.snapshot(b, p.uid, faces);
       made.set(p.uid, msg);
       this.h.send(p.ws, msg);
     }
@@ -1673,7 +1757,11 @@ export class TaskBoards {
         if (!b || !this.sees(b, uid)) return this.err(ws, 'tk_not_found');
         if (!this.mayEnd(b, uid)) return this.err(ws, 'tk_not_allowed');
         if (!!b.closed === m.on) return;
-        if (!m.on && this.count('SELECT COUNT(*) AS n FROM tk_boards WHERE closed IS NULL') >= TK_MAX_BOARDS)
+        const open = 'SELECT COUNT(*) AS n FROM tk_boards WHERE closed IS NULL';
+        if (
+          !m.on &&
+          (this.count(open) >= TK_MAX_BOARDS || this.count(`${open} AND by = ?`, b.by) >= TK_MAX_BOARDS_PER_PERSON)
+        )
           return this.err(ws, 'tk_limit');
         this.h.tx(() => {
           this.sql.exec('UPDATE tk_boards SET closed = ? WHERE id = ?', m.on ? this.h.now() : null, b.id);
@@ -1706,10 +1794,15 @@ export class TaskBoards {
         const full = this.noBoardRoom(uid);
         if (full) return this.err(ws, full);
         if (m.project !== undefined && !seesProject(this, uid, m.project)) return this.err(ws, 'tk_bad_target');
-        const wanted = m.cards
-          ? this.count('SELECT COUNT(*) AS n FROM tk_cards WHERE board = ? AND arch IS NULL', from.id)
-          : 0;
-        if (this.count('SELECT COUNT(*) AS n FROM tk_cards') + wanted > TK_MAX_CARDS_HOUSE)
+        const which = m.cards ? '' : 'AND tpl = 1';
+        const wanted = this.count(
+          `SELECT COUNT(*) AS n FROM tk_cards WHERE board = ? AND arch IS NULL ${which}`,
+          from.id,
+        );
+        if (
+          this.count('SELECT COUNT(*) AS n FROM tk_cards') + wanted > TK_MAX_CARDS_HOUSE ||
+          this.itemsIn('board', from.id, which) > COPY_ITEMS
+        )
           return this.err(ws, 'tk_limit');
         const id = this.h.tx(() => this.copyBoard(from, uid, m.name, !!m.cards, m.project));
         this.refreshLists();
@@ -1903,6 +1996,7 @@ export class TaskBoards {
 
   /** A card, everything under it and its mirrors (the attachment hook is told which ids go). */
   deleteCardRows(id: number) {
+    this.spend(1);
     const card = this.cardRow(id);
     if (card) this.releaseAttachments(parse<string[]>(card.att, []));
     for (const r of this.sql.exec<{ att: string }>('SELECT att FROM tk_comments WHERE card = ?', id).toArray())
@@ -2031,6 +2125,15 @@ export class TaskBoards {
       .one().id;
   }
 
+  /** Checklist lines on the cards of a column or a board that are not archived (or only on `which` of them). */
+  private itemsIn(where: 'list' | 'board', id: number, which = ''): number {
+    return this.count(
+      `SELECT COUNT(*) AS n FROM tk_items
+       WHERE card IN (SELECT id FROM tk_cards WHERE ${where} = ? AND arch IS NULL ${which})`,
+      id,
+    );
+  }
+
   /** A copy of a card's content (labels, checklists as not done, field values), without people, dates or comments. */
   copyCardInto(
     c: CardRow,
@@ -2047,6 +2150,7 @@ export class TaskBoards {
       with?: CopyWith;
     },
   ): number {
+    this.spend(1);
     // the copy of a mirror shows the same card
     if (c.mirror) return putMirror(this, c.mirror, to);
     const now = this.h.now();
@@ -2120,10 +2224,13 @@ export class TaskBoards {
           k.pos,
         )
         .one().id;
-      for (const i of this.sql
-        .exec<{ text: string; pos: string }>('SELECT text, pos FROM tk_items WHERE chk = ? ORDER BY pos', k.id)
-        .toArray())
-        this.sql.exec('INSERT INTO tk_items(chk, card, text, pos) VALUES (?, ?, ?, ?)', nk, id, i.text, i.pos);
+      const { rowsWritten } = this.sql.exec(
+        'INSERT INTO tk_items(chk, card, text, pos) SELECT ?, ?, text, pos FROM tk_items WHERE chk = ? ORDER BY pos',
+        nk,
+        id,
+        k.id,
+      );
+      this.spend(rowsWritten / 100);
     }
     for (const v of this.sql
       .exec<{ field: number; val: string }>('SELECT field, val FROM tk_values WHERE card = ?', c.id)
@@ -2269,7 +2376,8 @@ export class TaskBoards {
         const mine = src.filter((c) => !c.tpl).length;
         if (
           live + mine > TK_MAX_CARDS_ACTIVE ||
-          this.count('SELECT COUNT(*) AS n FROM tk_cards') + src.length > TK_MAX_CARDS_HOUSE
+          this.count('SELECT COUNT(*) AS n FROM tk_cards') + src.length > TK_MAX_CARDS_HOUSE ||
+          this.itemsIn('list', row.id) > COPY_ITEMS
         )
           return this.err(ws, 'tk_limit');
         const pos = this.place('tk_lists', 'board', b.id, m.after === undefined ? row.id : m.after);
@@ -2367,16 +2475,23 @@ export class TaskBoards {
    * (a rule sorts after every card that comes in). A card with no date goes last.
    */
   sortList(list: number, by: 'title' | 'due', uid: string, dir: 1 | -1 = 1): number[] {
-    const key = (row: CardRow) => {
-      const c = row.mirror ? this.cardRow(row.mirror) : row;
-      const from = row.mirror ? this.board(c?.board ?? 0) : undefined;
+    type Row = Pick<CardRow, 'id' | 'mirror' | 'title' | 'due' | 'due_time'>;
+    const key = (row: Row) => {
+      const shown = row.mirror ? this.cardRow(row.mirror) : undefined;
+      const from = shown && this.board(shown.board);
       // where a card may not be seen its mirror goes last: its place among the others would say what is on it
-      if (!c || (row.mirror && !(from && this.sees(from, uid)))) return null;
+      if (row.mirror && !(from && this.sees(from, uid))) return null;
+      const c = shown ?? row;
       return by === 'title' ? c.title : dueAt(c.due, c.due_time);
     };
-    const sorted = this.sql
-      .exec<CardRow>('SELECT * FROM tk_cards WHERE list = ? AND arch IS NULL ORDER BY pos, id', list)
-      .toArray()
+    const rows = this.sql
+      .exec<Row>(
+        'SELECT id, mirror, title, due, due_time FROM tk_cards WHERE list = ? AND arch IS NULL ORDER BY pos, id',
+        list,
+      )
+      .toArray();
+    this.spend(rows.length / 10);
+    const sorted = rows
       .map((c, i) => ({ c, i, key: key(c) }))
       .sort((x, y) => {
         const a = x.key;
@@ -2875,6 +2990,8 @@ export class TaskBoards {
     const had = parse<string[]>(c.att, []);
     const added = m.att?.filter((a) => !had.includes(a)) ?? [];
     if (!added.every((a) => this.mayAttach(a, uid, b.id, null))) return this.err(ws, 'tk_bad_target');
+    // a template takes up none of the board's places until it is a card
+    if (m.tpl === false && c.tpl && c.arch === null && !this.cardRoom(ws, b.id)) return;
     const col = <T>(sql: string) =>
       this.sql
         .exec<{ x: SqlStorageValue }>(sql, c.id)
@@ -3171,6 +3288,7 @@ export class TaskBoards {
           if (longest > POS_REBALANCE) this.respread('tk_items', 'chk', k.id);
           this.touch(r.c.id);
         });
+        this.spend(Math.min(lines.length, room) / 10);
         // what fitted is kept, and the person hears that the rest did not
         if (lines.length > room) this.err(ws, 'tk_limit');
         return this.sendCard(r.c.id);
@@ -3317,6 +3435,11 @@ export class TaskBoards {
     const args: (string | number)[] = [];
     const where: string[] = ['c.mirror IS NULL'];
     const marks = (xs: readonly unknown[]) => xs.map(() => '?').join(',');
+    // one parameter for a whole list: a query may have a hundred of them, and all the filters together have more
+    const among = (col: string, xs: readonly unknown[]) => {
+      args.push(JSON.stringify(xs));
+      return `${col} IN (SELECT value FROM json_each(?))`;
+    };
     const today = new Date(this.h.now() + BANGKOK).toISOString().slice(0, 10);
     // the boards I can see, decided in one query: members, or a house board
     if (!this.h.isMember(uid)) return this.h.send(ws, { v: 1, t: 'tk.found', q: m.q ?? '', hits: [] });
@@ -3324,44 +3447,40 @@ export class TaskBoards {
       "c.board IN (SELECT id FROM tk_boards WHERE closed IS NULL AND (vis = 'house' OR id IN (SELECT board FROM tk_members WHERE uid = ?)))",
     );
     args.push(uid);
-    const part = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    const named = (col: string, xs: readonly unknown[]) => xs.map(() => `${col} LIKE ? ESCAPE '\\'`).join(' OR ');
+    const named = (col: string, xs: readonly string[]) =>
+      xs
+        .map((x) => {
+          const { where, arg } = contains(col, x);
+          args.push(arg);
+          return where;
+        })
+        .join(' OR ');
     if (m.q) {
-      const like = part(m.q);
       where.push(
-        `(c.title LIKE ? ESCAPE '\\' OR c.descr LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM tk_card_labels cl JOIN tk_labels l ON l.id = cl.label WHERE cl.card = c.id AND l.name LIKE ? ESCAPE '\\'))`,
+        `(${named('c.title', [m.q])} OR ${named('c.descr', [m.q])} OR EXISTS (SELECT 1 FROM tk_card_labels cl JOIN tk_labels l ON l.id = cl.label WHERE cl.card = c.id AND ${named('l.name', [m.q])}))`,
       );
-      args.push(like, like, like);
     }
+    // it goes through every card of the house, and with words through everything written on them too
+    const { cards, bytes } = this.sql
+      .exec<{ cards: number; bytes: number }>(
+        `SELECT COUNT(*) AS cards, ${m.q ? 'COALESCE(SUM(octet_length(descr)), 0)' : '0'} AS bytes FROM tk_cards`,
+      )
+      .one();
+    this.spend(cards / 80 + bytes / 50_000);
     type Keys = NonNullable<Extract<Msg, { t: 'tk.search' }>['f']>['not'];
     const keyed = (k: NonNullable<Keys>, not: boolean) => {
       const wrap = (pred: string) => where.push(not ? `NOT (${pred})` : pred);
-      if (k.who?.length) {
-        wrap(`EXISTS (SELECT 1 FROM tk_card_members x WHERE x.card = c.id AND x.uid IN (${marks(k.who)}))`);
-        args.push(...k.who);
-      }
-      if (k.label?.length) {
-        wrap(`EXISTS (SELECT 1 FROM tk_card_labels x WHERE x.card = c.id AND x.label IN (${marks(k.label)}))`);
-        args.push(...k.label);
-      }
-      if (k.board?.length) {
-        wrap(`c.board IN (${marks(k.board)})`);
-        args.push(...k.board);
-      }
-      if (k.list?.length) {
-        wrap(`c.list IN (${marks(k.list)})`);
-        args.push(...k.list);
-      }
-      if (k.listName?.length) {
-        wrap(`c.list IN (SELECT id FROM tk_lists WHERE ${named('name', k.listName)})`);
-        args.push(...k.listName.map(part));
-      }
-      if (k.labelName?.length) {
+      if (k.who?.length)
+        wrap(`EXISTS (SELECT 1 FROM tk_card_members x WHERE x.card = c.id AND ${among('x.uid', k.who)})`);
+      if (k.label?.length)
+        wrap(`EXISTS (SELECT 1 FROM tk_card_labels x WHERE x.card = c.id AND ${among('x.label', k.label)})`);
+      if (k.board?.length) wrap(among('c.board', k.board));
+      if (k.list?.length) wrap(among('c.list', k.list));
+      if (k.listName?.length) wrap(`c.list IN (SELECT id FROM tk_lists WHERE ${named('name', k.listName)})`);
+      if (k.labelName?.length)
         wrap(
           `EXISTS (SELECT 1 FROM tk_card_labels x JOIN tk_labels l ON l.id = x.label WHERE x.card = c.id AND (${named('l.name', k.labelName)}))`,
         );
-        args.push(...k.labelName.map(part));
-      }
       // each `has` and `is` value is its own condition: a card must have all of them (or, negated, none of them)
       for (const h of k.has ?? [])
         wrap(

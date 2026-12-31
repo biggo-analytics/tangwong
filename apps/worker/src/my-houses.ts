@@ -58,6 +58,24 @@ export async function indexedHouses(env: Env, uid: string, cursor?: string, size
   return shard.homePage(owner, cursor === undefined ? Number.MAX_SAFE_INTEGER : Number(cursor), size);
 }
 
+/** Pages of the index a sign-out goes through, newest houses first. */
+const SIGN_OUT_PAGES = 10;
+
+/**
+ * An ended login keeps nothing open: tell this person's houses to close the screens `out` ends (see endsLogin). The login is
+ * refused everywhere already, so a house that cannot be reached now only loses the socket at its next reconnect.
+ */
+export async function closeScreens(env: Env, uid: string, out: string | number) {
+  let cursor: string | undefined;
+  for (let page = 0; page < SIGN_OUT_PAGES; page++) {
+    const { ids, next } = await indexedHouses(env, uid, cursor);
+    const told = await Promise.allSettled(ids.map((id) => env.SPACE.get(env.SPACE.idFromName(id)).signOut(uid, out)));
+    if (told.some((r) => r.status === 'rejected')) console.error(JSON.stringify({ msg: 'sign-out not told' }));
+    if (next === null) return;
+    cursor = next;
+  }
+}
+
 export async function forgetHouses(env: Env, uid: string, ids: string[]) {
   const { owner, shard } = await index(env, uid);
   await shard.removeHomes(owner, ids);

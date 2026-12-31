@@ -29,6 +29,8 @@ export const SEATS = 8;
 export const MIN_PLAYERS = 3;
 /** Seconds an accusation stays open for votes (the round timer is paused meanwhile). */
 export const ACCUSE_SECONDS = 30;
+/** Accusations one person can make in a round. */
+export const MAX_ACCUSATIONS = 5;
 /** Seconds a caught spy has to guess the place before the group wins (nothing is revealed until then). */
 export const GUESS_SECONDS = 45;
 /** Seconds the final vote at the end of the timer stays open. */
@@ -100,6 +102,8 @@ export interface SpyState {
   /** The seat of the spy once an accusation caught them and the last guess is open (the round stays in `play`). */
   caught: number | null;
   result: SpyResult | null;
+  /** How often each seat has accused somebody this round (older states have none). */
+  accused?: number[];
 }
 
 export type SpyAction =
@@ -201,6 +205,7 @@ function deal(s: SpyState, ctx: GameCtx): SpyState {
     roles: dealRoles(players, spy, ctx.rng),
     vote: null,
     tried: [],
+    accused: blanks(0),
     caught: null,
     result: null,
   };
@@ -355,6 +360,9 @@ export function applySpy(s: SpyState, a: SpyAction, ctx: GameCtx): Result<SpySta
       if (!Number.isInteger(a.target) || !s.seats[a.target]) return reject('bad_target', 'ไม่มีคนนั่งที่นั่งนี้');
       if (a.target === me) return reject('self', 'กล่าวหาตัวเองไม่ได้');
       if (s.caught !== null) return reject('caught', 'จับสายลับได้แล้ว รอสายลับเดาสถานที่');
+      // every accusation stops the clock: without a limit one person could keep a round from ever ending
+      const accused = s.accused ?? blanks(0);
+      if (accused[me]! >= MAX_ACCUSATIONS) return reject('accused_enough', `กล่าวหาได้คนละ ${MAX_ACCUSATIONS} ครั้งต่อรอบ`);
       const ballots = blanks<number | null>(null);
       ballots[me] = 1;
       const opened: SpyState = {
@@ -363,6 +371,7 @@ export function applySpy(s: SpyState, a: SpyAction, ctx: GameCtx): Result<SpySta
         left: Math.max(0, (s.deadline ?? ctx.now) - ctx.now),
         deadline: ctx.now + ACCUSE_SECONDS * 1000,
         vote: { kind: 'accuse', by: me, target: a.target, ballots },
+        accused: accused.map((n, i) => (i === me ? n + 1 : n)),
       };
       return accept(settleAccusation(opened, ctx.now, false));
     }

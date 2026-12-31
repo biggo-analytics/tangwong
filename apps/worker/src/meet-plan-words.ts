@@ -11,14 +11,20 @@ const segments = new Intl.Segmenter('th', { granularity: 'word' });
  * one text alone is worked out once: without this, a board of 600 cards kept the house busy for half a second at a time.
  */
 const remembered: Map<string, unknown>[] = [];
-function once<T>(max: number, work: (s: string) => T): (s: string) => T {
+function once<T>(max: number, work: (s: string) => T, chars = Number.POSITIVE_INFINITY): (s: string) => T {
   const had = new Map<string, T>();
+  let held = 0;
   remembered.push(had);
   return (s) => {
     if (had.has(s)) return had.get(s)!;
-    if (had.size >= max) had.clear();
+    if (!had.size) held = 0;
+    if (had.size >= max || held + s.length > chars) {
+      had.clear();
+      held = 0;
+    }
     const made = work(s);
     had.set(s, made);
+    held += s.length;
     return made;
   };
 }
@@ -28,6 +34,10 @@ export const doneReading = () => {
 };
 const FEW = 32;
 const MANY = 2000;
+/** A longer word than this many consonants is only found as it is, never by one wrong letter. */
+const SOUND_MAX = 16;
+/** The index below takes some hundred bytes for each character, so it is kept for this much text at a time. */
+const INDEX_CHARS = 16_000;
 
 /** Without tone marks, silent letters, spaces and signs, in lower case. */
 export const plain = (s: string) =>
@@ -104,21 +114,52 @@ const plainOf = once(FEW, plain);
 const plainWords = once(FEW, (text) => Array.from(segments.segment(text), (s) => plain(s.segment)));
 const sounds = once(FEW, (text) => Array.from(segments.segment(text), (s) => sound(s.segment)));
 
+/** A word with one letter left out, every way. */
+const without = (w: string) => Array.from({ length: w.length }, (_, i) => w.slice(0, i) + w.slice(i + 1));
+/**
+ * Every run of up to five words by its sound, worked out once for a text. Looking each word of each card up in it, instead
+ * of walking the text again, is what keeps a board of 600 cards from holding the house up.
+ */
+const runs = once(
+  FEW,
+  (text) => {
+    const list = sounds(text);
+    const all = new Set<string>();
+    for (let i = 0; i < list.length; i++) {
+      let run = '';
+      for (let j = i; j < list.length && j < i + 5; j++) {
+        run = squeeze(run + list[j]!);
+        all.add(run);
+      }
+    }
+    // most have one run, so a list only for those with more
+    const near = new Map<string, string | string[]>();
+    for (const run of all)
+      if (run.length >= 3 && run.length <= SOUND_MAX)
+        for (const w of new Set([run, ...without(run)])) {
+          const had = near.get(w);
+          if (had === undefined) near.set(w, run);
+          else if (typeof had === 'string') near.set(w, [had, run]);
+          else had.push(run);
+        }
+    return { all, near };
+  },
+  INDEX_CHARS,
+);
+
 /** Thai speech for a Latin word: spelt out, or by its consonants somewhere in the text. */
 function spoken(term: string, text: string): boolean {
   const t = term.toLowerCase();
   if (t.length <= 5 && plainOf(text).includes([...t].map((c) => LETTERS[c] ?? c).join(''))) return true;
   const want = sound(t);
   if (want.length < 2) return false;
-  const list = sounds(text);
-  for (let i = 0; i < list.length; i++) {
-    let run = '';
-    for (let j = i; j < list.length && j < i + 5 && run.length <= want.length; j++) {
-      run = squeeze(run + list[j]!);
-      if (run === want || (want.length >= 4 && distance(run, want, 1) <= 1)) return true;
-    }
-  }
-  return false;
+  const { all, near } = runs(text);
+  if (all.has(want)) return true;
+  if (want.length < 4 || want.length > SOUND_MAX) return false;
+  return [want, ...without(want)].some((w) => {
+    const had = near.get(w);
+    return had !== undefined && (typeof had === 'string' ? [had] : had).some((run) => distance(run, want, 1) <= 1);
+  });
 }
 
 /** Words that say nothing about which work is meant. */

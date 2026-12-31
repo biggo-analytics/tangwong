@@ -18,4 +18,4 @@
 
 ## ปรับ 2026-12-31
 
-- ตั้งแต่ 2026-12-19 หน้า `/updates` และ `/pricing` มีที่อยู่และชื่อของตัวเองในรายงานด้วย (`pageOf` ใน `apps/web/src/lib/analytics.ts`) event และโฮสต์ของ GA ใน CSP ยังเป็นไปตามที่ตัดสินใจไว้
+- ตั้งแต่ 2026-12-19 หน้า `/updates` และ `/pricing` มีที่อยู่และชื่อของตัวเองในรายงานด้วย (`pageOf` ใน `apps/web/src/lib/analytics.ts`) event และโฮสต์ของ GA ใน CSP ยังเป็นไปตามที่ตัดสินใจไว้ ยกเว้น `script-src` ซึ่งแคบลงเหลือ `https://www.googletagmanager.com/gtag/` เพราะโฮสต์เดียวกันส่ง container ที่ใครก็สร้างได้ด้วย (`apps/web/public/_headers`)

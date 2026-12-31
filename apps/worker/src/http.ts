@@ -8,6 +8,7 @@ import * as v from 'valibot';
 import { type Grant, readSession, SESSION_COOKIE, type Session, sign } from './auth';
 import { directory } from './house-wipe';
 import { monitoring } from './metrics';
+import type { Share } from './shares';
 
 export type App = { Bindings: Env; Variables: { receivedAt: number; session: Session | null; grant: Grant | null } };
 
@@ -56,6 +57,7 @@ function configured(env: Env, url: string): boolean {
     env.E2E_OLD_MAP ||
     env.E2E_FAKE_PUSH ||
     env.E2E_FAKE_YOUTUBE ||
+    env.E2E_FAKE_TEAM ||
     secret.startsWith('e2e-only-') ||
     secret.startsWith('test-secret-')
   ) {
@@ -244,10 +246,48 @@ export function me(c: Context<App>): Session {
   return s;
 }
 
-/** Per-user (or per-IP) limit on write endpoints. Fail closed when a required binding is missing. */
-export async function limit(c: Context<App>, bucket: string) {
+/**
+ * The network an address counts as. An IPv4 address is one. An IPv6 address counts as its /64, the least a home or a
+ * server is given: whoever holds one can use any of its 2^64 addresses, so a limit per address would limit nobody.
+ */
+export function network(address: string): string {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+  if (mapped) return mapped[1]!;
+  if (!address.includes(':')) return address;
+  const [head = '', tail] = address.toLowerCase().split('::');
+  const groups = (part: string | undefined) => (part ? part.split(':') : []);
+  const [left, right] = [groups(head), groups(tail)];
+  const gap = tail === undefined ? 0 : Math.max(0, 8 - left.length - right.length);
+  const first = [...left, ...Array<string>(gap).fill('0'), ...right].slice(0, 4);
+  return `${first.map((g) => g.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
+
+async function consume(c: Context<App>, bucket: string, who: string) {
   if (!c.env.LIMITER) throw fail(500, 'server_misconfigured');
-  const who = c.get('session')?.uid ?? c.req.header('CF-Connecting-IP') ?? 'anon';
   const { success } = await c.env.LIMITER.limit({ key: `${bucket}:${who}` });
   if (!success) throw fail(429, 'rate_limited');
+}
+const networkOf = (c: Context<App>) => network(c.req.header('CF-Connecting-IP') ?? 'anon');
+
+/** Per-user (or per-network) limit on write endpoints. Fail closed when a required binding is missing. */
+export const limit = (c: Context<App>, bucket: string) => consume(c, bucket, c.get('session')?.uid ?? networkOf(c));
+
+/** The same limit for everyone behind one network, signed in or not, where one place serves the whole site. */
+export const limitNetwork = (c: Context<App>, bucket: string) => consume(c, bucket, networkOf(c));
+
+/**
+ * What stands in for the caller's network where a day's use is counted: a keyed hash, cut short. The address itself is
+ * never kept. Empty on a local server, where every browser and test comes from the same address.
+ */
+export async function networkKey(c: Context<App>): Promise<string> {
+  const address = c.req.header('CF-Connecting-IP');
+  if (!address || address === '127.0.0.1' || address === '::1') return '';
+  return (await sign(c.env.SESSION_SECRET, `network:${network(address)}`)).slice(0, 16);
+}
+
+/** Count `n` in today's shares of this person and their network (see shares.ts). False when it does not fit. */
+export async function takeShare(c: Context<App>, share: Share, n = 1): Promise<boolean> {
+  const uid = c.get('session')?.uid;
+  const person = uid ? (await sign(c.env.SESSION_SECRET, `share:${uid}`)).slice(0, 16) : undefined;
+  return directory(c.env).takeShare(share, { person, network: await networkKey(c) }, n);
 }

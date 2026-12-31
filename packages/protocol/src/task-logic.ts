@@ -24,6 +24,12 @@ export function dueAt(day: string, time = ''): number | null {
   return Number.isFinite(ms) ? ms - BANGKOK_MS : null;
 }
 
+/** {@link plusDays} for a day somebody typed, or '' where the years of four digits end. */
+export const laterDay = (day: string, n: number): string => {
+  const next = plusDays(day, n);
+  return dueAt(next) === null ? '' : next;
+};
+
 /** Minutes before the due time, by what the card stores (cards keep the words they were saved with). */
 const REMINDERS: Record<string, number | null> = {
   ไม่เตือน: null,
@@ -57,7 +63,8 @@ const REPEATS: Record<string, Step | null> = {
 export const TK_REPEATS: readonly string[] = Object.keys(REPEATS);
 /**
  * The next due day of a repeating card finished on `today`: at least one step on, and never in the past. `dom` is the
- * day of the month it was given at the start: after a shorter month the 31st is the 31st again.
+ * day of the month it was given at the start: after a shorter month the 31st is the 31st again. Null when there is no
+ * such day left.
  */
 export function nextRepeat(day: string, rep: string | undefined, today: string, dom = 0): string | null {
   const step = rep && Object.hasOwn(REPEATS, rep) ? REPEATS[rep] : null;
@@ -82,9 +89,10 @@ export function nextRepeat(day: string, rep: string | undefined, today: string, 
   }
   const size = { day: 1, work: 1, week: 7, week2: 14 }[step];
   const behind = Math.max(0, daysBetween(day, today));
-  let next = plusDays(day, Math.max(1, Math.ceil(behind / size)) * size);
-  if (step === 'work') while (weekend(next)) next = plusDays(next, 1);
-  return next;
+  let next = laterDay(day, Math.max(1, Math.ceil(behind / size)) * size);
+  // a weekend is two days long: counted, so that this ends for every day a member can type
+  if (step === 'work') for (let i = 0; i < 2 && next && weekend(next); i++) next = laterDay(next, 1);
+  return next || null;
 }
 
 /** What a column is for: what its owner said, or a guess from its name (boards made before columns had one). */

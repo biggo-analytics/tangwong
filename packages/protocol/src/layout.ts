@@ -178,7 +178,7 @@ export const roomVoiceChips = (r: Pick<Room, 'voice' | 'autoMute'> | undefined):
 ];
 
 export const roomZone = (id: number) => `rm${id}`;
-export const isRoomZone = (zone: string) => /^rm\d+$/.test(zone);
+export const isRoomZone = (zone: string) => /^rm[1-9]\d{0,14}$/.test(zone);
 /** The meeting zones: the built-in meeting room ("meet") and every built room marked as a meeting room. */
 export const meetRoomZones = (layout: Pick<Layout, 'rooms'>): string[] =>
   layout.rooms.filter((r) => r.meet).map((r) => roomZone(r.id));

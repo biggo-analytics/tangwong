@@ -156,7 +156,10 @@ it('erases houses in order before deleting the account, ending push and clearing
   expect(personGain('friend')).toBe(0);
   localStorage.setItem('tw-media-protection', JSON.stringify('high'));
   localStorage.setItem('tw-media-notices', 'true');
+  localStorage.setItem('tk-views', JSON.stringify({ 1: 'dash' }));
+  sessionStorage.setItem('tw-take', 'private-invite');
   localStorage.setItem('unrelated', 'keep');
+  sessionStorage.setItem('unrelated', 'keep');
   await mount();
   await confirm();
   expect(vi.mocked(api.eraseNextHouse).mock.calls).toEqual([[user.uid], [user.uid]]);
@@ -167,6 +170,8 @@ it('erases houses in order before deleting the account, ending push and clearing
   expect(me.value).toBeNull();
   expect(knownHouses.value).toEqual([]);
   expect(Object.keys(localStorage)).toEqual(['unrelated']);
+  expect(Object.keys(sessionStorage)).toEqual(['unrelated']);
+  sessionStorage.removeItem('unrelated');
   expect(personGain('friend')).toBe(1);
   expect(toasts.value.at(-1)?.text).toContain('ลบข้อมูลของคุณแล้ว');
   expect(route.value.name).toBe('home');

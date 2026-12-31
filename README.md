@@ -213,7 +213,7 @@ anywhere in the house, and the people at one table hear each other wherever they
   name, a table level or your own chip limits, seats, turn time, house rules, and whether bots may join. A change made
   during a round starts with the next round, and closing a table returns every seated player's chips.
 - **Invite** several people in the house to a table at once, **watch** a table without sitting, and **start over** when
-  everybody at the table agrees.
+  everybody at the table agrees (in Pok Deng, not while a dealt round is being played).
 - **Chip bank and league.** A daily allowance, transfers between friends, a league table, tonight's summary, badges and
   titles. A **chip loan** (ยืมชิป) moves chips only after the borrower accepts ([ADR 0020](docs/adr/0020-chip-loans.md)).
 
@@ -226,7 +226,8 @@ Guide: [For house owners](docs/guide/house-owner.en.md)
   devices. Each provider is asked only for a user id and a display name. Google is also asked for the email address,
   which only the account owner sees ([ADR 0021](docs/adr/0021-more-sign-in-providers.md)). An account is in a house from one
   device at a time, and moving to another device takes one press.
-- **Invite links** are signed with HMAC and valid for 1 to 30 days.
+- **Invite links** are signed with HMAC and valid for 1 to 30 days. Removing a member ends every link made before, and closes
+  the house and the game tables that person had open.
 - **Roles** ([ADR 0023](docs/adr/0023-house-roles-and-permissions.md)). The owner makes roles, each a name, a colour and
   any of 13 permissions in three groups, and gives them to members. A member may hold several roles and gets all of their
   permissions. Every house starts with ผู้ช่วยดูแล (everything except giving roles and the three about leave) and ช่างตกแต่ง
@@ -688,7 +689,7 @@ rollback are in [`docs/MAINTAINING.en.md`](docs/MAINTAINING.en.md).
 This is a summary. The full model and the reporting process are in [`SECURITY.md`](SECURITY.md).
 
 - **Identity.** The `tw_session` cookie is an HMAC-SHA256 signed payload. It is `HttpOnly`, `SameSite=Lax`, and
-  `Secure` on HTTPS. There are no passwords.
+  `Secure` on HTTPS. There are no passwords. Signing out also closes the house and table pages opened with that sign-in.
 - **Authorisation.** Every house request checks membership in the SpaceDO. Identity reaches Durable Objects only
   through `x-tw-*` headers that the Worker sets after removing any that the client sent. Tables never trust a player
   id inside a message.
@@ -700,7 +701,9 @@ This is a summary. The full model and the reporting process are in [`SECURITY.md
 - **Input.** Every message is validated with a versioned Valibot schema and size-limited (4 KiB for tables, 16 KiB for the
   house, up to 256 KiB for authorized SFU negotiation). Control characters are rejected.
 - **Rate limits.** 20 house messages per second, 80 for pen strokes and 240 for WebRTC signalling, 20 table messages per
-  second, movement at most 10 Hz, and 30 API writes per minute per user and bucket.
+  second, movement at most 10 Hz, and 30 API writes per minute per user and bucket. What the whole site shares has a share per
+  person and per network for each day, and a member's work inside a house has a budget
+  ([ADR 0054](docs/adr/0054-shares-and-budgets.en.md)).
 - **Headers.** A strict Content Security Policy with no inline scripts. The outside sources are listed in
   [`apps/web/public/_headers`](apps/web/public/_headers): Cloudflare Web Analytics, the YouTube player and thumbnails for
   house music, Google Fonts, Google Analytics (used only when the operator sets it up) and the weights of the on-device
@@ -716,8 +719,9 @@ This is a summary. The full model and the reporting process are in [`SECURITY.md
 - **AI assistants** get read-only tools over OAuth 2.1 with PKCE. The house must allow them, the member picks the houses, and
   every call is checked again inside the house.
 - **Supply chain.** `main` accepts changes only through pull requests, which normally need a code owner's approval and green
-  checks. Pull requests from forks get no secrets. Third-party actions are pinned to commits. Production files carry
-  a signed build provenance attestation (`gh attestation verify <file> --repo biggo-analytics/tangwong`).
+  checks. Pull requests from forks get no secrets. Third-party actions are pinned to commits, base images and Python packages
+  to hashes, and the installers on the home page to checksums. Production files carry a signed build provenance attestation
+  ([how to check one](docs/MAINTAINING.en.md#checking-that-production-files-came-from-ci)).
 
 What is stored, and for how long, is listed on the in-app privacy page (`/privacy`).
 
@@ -745,27 +749,28 @@ in any message. The code is in [`packages/game-sdk/src/cards.ts`](packages/game-
 
 These values come from the code on 2026-12-31. The source is named so you can check the current value.
 
-| Limit                                            | Value                                                                                                                                                 | Source                                                                   |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Open connections to one house                    | 50                                                                                                                                                    | `MAX_PEERS` in `apps/worker/src/space-do.ts`                             |
-| Movement relay radius                            | 640 px                                                                                                                                                | `INTEREST` in `apps/worker/rust/src/spatial.rs`                          |
-| Near-chat radius                                 | 160 px                                                                                                                                                | `NEAR_CHAT_RADIUS` in `packages/protocol/src/near.ts`                    |
-| Voice circle                                     | 24 to 240 px per person (default 112)                                                                                                                 | `ring` in the `state` message, `packages/protocol/src/index.ts`          |
-| Voice and video links per person                 | Mesh prioritizes 8 peers. Optional SFU from 9 participants, up to 49 incoming microphones, 8 cameras and 4 screens                                    | `MAX_MEDIA_LINKS` in `apps/web/src/world/engine.ts`, `sfu.ts`            |
-| Talk group, private chat group                   | 8 people each                                                                                                                                         | `MAX_GROUP`, `MAX_GROUP_MEMBERS` in `packages/protocol/src/index.ts`     |
-| Land, rooms, corridors, walls                    | 8,192 tiles, 40, 80, 200                                                                                                                              | `packages/protocol/src/layout.ts`                                        |
-| Decor pieces                                     | 300 in the house, 400 in an area; one area per house, up to 64×48 tiles                                                                               | `MAX_DECOR`, `packages/protocol/src/area.ts`                             |
-| Meeting room                                     | 8 chairs; agenda and action items 40 each; whiteboard 1,500 strokes; written updates kept 14 days; last 10 standup summaries; transcripts for 90 days | `packages/meeting/src/index.ts`, `MEETING_SPEECH_TTL_MS`                 |
-| Shared files                                     | 10 MB per file; 9.5 GB per house (shown as 10 GB). Files are kept until deleted, and a full house refuses new uploads with `quota_full`               | `MAX_FILE_BYTES`, `HOUSE_FILE_QUOTA` in `packages/protocol/src/index.ts` |
-| Files on task cards                              | 10 MB per file, 25 MB for a video; 2 GB per house                                                                                                     | `TK_VIDEO_BYTES`, `TK_HOUSE_QUOTA` in `packages/protocol/src/tasks.ts`   |
-| Files of all houses together                     | 4 GB. New uploads stop there (`site_full`), and the hourly monitor warns from 2.8 GB on                                                               | `SITE_FILE_STOP`, `SITE_FILE_WARN` in `packages/protocol/src/tasks.ts`   |
-| Task boards                                      | 30 open boards per house (80 with the closed ones), 30 projects, 2,000 active cards per board, 20,000 cards per house, 40 rules per board             | `packages/protocol/src/tasks.ts`                                         |
-| Chat history                                     | Kept in full until the writer erases their data or the house is deleted                                                                               | `space-do.ts`                                                            |
-| Chat rooms, roles                                | 20 rooms, 100 private groups, 20 roles                                                                                                                | `packages/protocol/src/index.ts`, `roles.ts`                             |
-| Notes, house whiteboard strokes, upcoming events | 60, 800, 30                                                                                                                                           | `space-do.ts`                                                            |
-| Starting chips, daily allowance                  | 1,000, then 200 per member per Bangkok day                                                                                                            | `START_CHIPS`, `DAILY_CHIPS` in `packages/protocol/src/index.ts`         |
-| Chip loans                                       | 1 to 5,000 chips, due in 1 to 14 days; 3 open loans per pair and 10 per person                                                                        | `packages/protocol/src/loan.ts`                                          |
-| Music queue and search                           | 100 songs; 20 searches per person and 40 per IP address per day, within a site-wide daily cap                                                         | `packages/protocol/src/music.ts`, `apps/worker/src/directory-do.ts`      |
+| Limit                                            | Value                                                                                                                                                                                                          | Source                                                                   |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Open connections to one house                    | 50                                                                                                                                                                                                             | `MAX_PEERS` in `apps/worker/src/space-do.ts`                             |
+| Movement relay radius                            | 640 px                                                                                                                                                                                                         | `INTEREST` in `apps/worker/rust/src/spatial.rs`                          |
+| Near-chat radius                                 | 160 px                                                                                                                                                                                                         | `NEAR_CHAT_RADIUS` in `packages/protocol/src/near.ts`                    |
+| Voice circle                                     | 24 to 240 px per person (default 112)                                                                                                                                                                          | `ring` in the `state` message, `packages/protocol/src/index.ts`          |
+| Voice and video links per person                 | Mesh prioritizes 8 peers. Optional SFU from 9 participants, up to 49 incoming microphones, 8 cameras and 4 screens                                                                                             | `MAX_MEDIA_LINKS` in `apps/web/src/world/engine.ts`, `sfu.ts`            |
+| Talk group, private chat group                   | 8 people each                                                                                                                                                                                                  | `MAX_GROUP`, `MAX_GROUP_MEMBERS` in `packages/protocol/src/index.ts`     |
+| Land, rooms, corridors, walls                    | 8,192 tiles, 40, 80, 200                                                                                                                                                                                       | `packages/protocol/src/layout.ts`                                        |
+| Decor pieces                                     | 300 in the house, 400 in an area; one area per house, up to 64×48 tiles                                                                                                                                        | `MAX_DECOR`, `packages/protocol/src/area.ts`                             |
+| Meeting room                                     | 8 chairs; agenda and action items 40 each; whiteboard 1,500 strokes; written updates kept 14 days; last 10 standup summaries; transcripts for 90 days                                                          | `packages/meeting/src/index.ts`, `MEETING_SPEECH_TTL_MS`                 |
+| Shared files                                     | 10 MB per file; 9.5 GB per house (shown as 10 GB). Files are kept until deleted, and a full house refuses new uploads with `quota_full`                                                                        | `MAX_FILE_BYTES`, `HOUSE_FILE_QUOTA` in `packages/protocol/src/index.ts` |
+| Files on task cards                              | 10 MB per file, 25 MB for a video; 2 GB per house                                                                                                                                                              | `TK_VIDEO_BYTES`, `TK_HOUSE_QUOTA` in `packages/protocol/src/tasks.ts`   |
+| Files of all houses together                     | 4 GB. New uploads stop there (`site_full`), and the hourly monitor warns from 2.8 GB on                                                                                                                        | `SITE_FILE_STOP`, `SITE_FILE_WARN` in `packages/protocol/src/tasks.ts`   |
+| Task boards                                      | 30 open boards per house (80 with the closed ones), of which one person makes at most 10 (20); 30 projects, at most 20 by one person; 2,000 active cards per board, 20,000 cards per house, 40 rules per board | `packages/protocol/src/tasks.ts`                                         |
+| Chat history                                     | Kept in full until the writer erases their data or the house is deleted                                                                                                                                        | `space-do.ts`                                                            |
+| Chat rooms, roles                                | 20 rooms, 100 private groups, 20 roles                                                                                                                                                                         | `packages/protocol/src/index.ts`, `roles.ts`                             |
+| Notes, house whiteboard strokes, upcoming events | 60, 800, 30                                                                                                                                                                                                    | `space-do.ts`                                                            |
+| Starting chips, daily allowance                  | 1,000, then 200 per member per Bangkok day                                                                                                                                                                     | `START_CHIPS`, `DAILY_CHIPS` in `packages/protocol/src/index.ts`         |
+| Chip loans                                       | 1 to 5,000 chips, due in 1 to 14 days; 3 open loans per pair and 10 per person                                                                                                                                 | `packages/protocol/src/loan.ts`                                          |
+| Music queue and search                           | 100 songs; 20 searches per person and 40 per network per day, within a site-wide daily cap that keeps a part for people                                                                                        | `packages/protocol/src/music.ts`, `apps/worker/src/directory-do.ts`      |
+| What the whole site shares, per day              | 25 new houses, 500 MB of uploads and 60 playlists per person; 200, 1 GB and 240 per network                                                                                                                    | `apps/worker/src/shares.ts`, `directory-do.ts`                           |
 
 ---
 

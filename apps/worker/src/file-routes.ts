@@ -5,7 +5,7 @@ import * as v from 'valibot';
 import { files, member, space } from './access';
 import { randomId } from './auth';
 import { directory, syncFileUsage } from './house-wipe';
-import { type App, fail, isUpload, limit } from './http';
+import { type App, fail, isUpload, limit, takeShare } from './http';
 
 export const fileRoutes = new Hono<App>();
 
@@ -45,6 +45,7 @@ fileRoutes.post('/', async (c) => {
   const data = await c.req.arrayBuffer();
   const store = files(c, id);
   // chat files and task attachments of every house share one stop (ADR 0041)
+  if (!(await takeShare(c, 'upload', data.byteLength))) throw fail(429, 'daily_limit');
   const hold = `c${randomId(20, '0123456789abcdefghijklmnopqrstuvwxyz')}`;
   if (!(await directory(c.env).reserveFileSpace(hold, id, data.byteLength))) {
     // a house that is full itself says so: deleting its own files is what helps there

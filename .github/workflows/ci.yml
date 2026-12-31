@@ -99,7 +99,8 @@ jobs:
         working-directory: apps/asr
         run: |
           python3 -m venv "$RUNNER_TEMP/asr"
-          "$RUNNER_TEMP/asr/bin/pip" install --quiet --disable-pip-version-check -r gateway-requirements.txt
+          "$RUNNER_TEMP/asr/bin/pip" install --quiet --disable-pip-version-check --only-binary=:all: --require-hashes \
+            -r gateway-requirements.txt
           "$RUNNER_TEMP/asr/bin/python" -B -m unittest -v
       # Types are generated with the secrets named in .dev.vars, so the check uses the example file's names.
       - name: Worker types match wrangler.jsonc (run `pnpm --filter @tangwong/worker types` after changing it)
@@ -355,20 +356,10 @@ jobs:
         with:
           ssh-key: ${{ secrets.ART_DEPLOY_KEY }}
       - uses: ./.github/actions/setup
-      - name: Offer a Mac download only when the latest release contains all distribution assets
+      - name: Link to the installers of apps/downloads.json and verify their checksums
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          version=$(gh release view --json tagName,assets --jq '
-            select([.assets[].name] | contains(["TangWong.dmg","TangWong.dmg.sha256","mac-appcast.xml"])) |
-            .tagName' 2>/dev/null || true)
-          if [[ "$version" =~ ^mac-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-            echo "VITE_MAC_VERSION=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
-          fi
-      - name: Resolve public Android and Windows installers and verify their checksums
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/app-releases.sh
+        run: node scripts/app-downloads.mjs
       - run: pnpm run build:release
       - name: Date new public updates and preserve earlier release dates
         if: env.HAS_CLOUDFLARE_TOKEN == 'true'

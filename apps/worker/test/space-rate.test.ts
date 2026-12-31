@@ -32,6 +32,21 @@ it('isolates member bursts, refills at 20/s and erases a forgotten account', () 
   expect(limiter.accept('a', 1050)).toBe(true);
 });
 
+it('takes a page’s worth of lookups at once and then a few a second, and notices to one person now and then', () => {
+  const lookups = MemberLimiter.lookups();
+  const nudges = MemberLimiter.nudges();
+  const taken = (limiter: MemberLimiter, key: string, at: number, tries = 100) =>
+    Array.from({ length: tries }, () => limiter.accept(key, at)).filter(Boolean).length;
+  expect(taken(lookups, 'a', 1000)).toBe(30);
+  expect(taken(lookups, 'b', 1000)).toBe(30);
+  expect(taken(lookups, 'a', 2000)).toBe(3);
+  expect(taken(nudges, 'a>b', 1000)).toBe(20);
+  expect(taken(nudges, 'a>b', 20_000)).toBe(0);
+  expect(taken(nudges, 'a>b', 21_000)).toBe(1);
+  // another pair of people has its own
+  expect(taken(nudges, 'a>c', 21_000)).toBe(20);
+});
+
 it('shares a member budget between tabs, JSON and binary messages before fanout', async () => {
   const owner = await signup('นัท');
   const { id } = await newHouse(owner.cookie);

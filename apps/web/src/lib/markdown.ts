@@ -20,14 +20,37 @@ export type Block =
   | { t: 'ul' | 'ol'; items: Inline[][] }
   | { t: 'pre'; v: string };
 
-/** Only http and https links are links. */
+/**
+ * Only http and https links are links, and never one with a name in front of its host: "https://bank.example@other.example"
+ * reads as the first and opens the second.
+ */
 export function safeUrl(url: string): string | null {
   try {
     const u = new URL(url);
-    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : null;
+    return (u.protocol === 'http:' || u.protocol === 'https:') && !u.username && !u.password ? u.href : null;
   } catch {
     return null;
   }
+}
+
+/** The name of a site inside other words: after http(s):// or www., or alone with one of the endings people know. */
+const SITE =
+  /(?:https?:\/\/|www\.)([\p{L}\p{M}\p{N}.-]+)|(?<![a-z0-9@.-])((?:[a-z0-9-]+\.)+(?:com|net|org|info|biz|dev|app|gov|edu|co|io|me|th))(?![a-z0-9-])/giu;
+const bare = (host: string) => host.replace(/^www\./, '').replace(/\.$/, '');
+
+/** What a link with its own words shows: those words, or its address when they name a site it does not open. */
+export function linkWords(words: string, href: string): string {
+  const host = bare(new URL(href).hostname);
+  for (const m of words.matchAll(SITE)) {
+    let said: string;
+    try {
+      said = bare(new URL(`https://${m[1] ?? m[2]}`).hostname);
+    } catch {
+      continue;
+    }
+    if (said !== host && !said.endsWith(`.${host}`) && !host.endsWith(`.${said}`)) return href;
+  }
+  return words;
 }
 
 const INLINE =
@@ -59,7 +82,7 @@ export function parseInline(src: string, depth = 0): Inline[] {
       out.push({ t: 'i', c: depth < 3 ? parseInline(inner, depth + 1) : [{ t: 'text', v: inner }] });
     } else if (m[6] !== undefined) {
       const href = safeUrl(m[7]!);
-      if (href) out.push({ t: 'a', href, c: [{ t: 'text', v: m[6] }] });
+      if (href) out.push({ t: 'a', href, c: [{ t: 'text', v: linkWords(m[6], href) }] });
       else out.push({ t: 'text', v: m[0] });
     } else if (m[8] !== undefined) {
       const url = m[8].replace(/[).,!?]+$/, '');

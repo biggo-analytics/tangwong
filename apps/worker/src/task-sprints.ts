@@ -1,5 +1,5 @@
-import { TK_MAX_SPRINTS, type TkSprint } from '@tangwong/protocol';
-import { dayOf, daysBetween, plusDays, sprintStat } from '@tangwong/protocol/task-logic';
+import { TK_MAX_SPRINTS, TK_SPRINT_DAYS, type TkSprint } from '@tangwong/protocol';
+import { dayOf, daysBetween, laterDay, plusDays, sprintStat } from '@tangwong/protocol/task-logic';
 import { archiveCard, moveCard } from './task-ops';
 import { type CardRow, parse, type SprintRow, type TaskBoards, type TaskMsg } from './tasks';
 
@@ -47,6 +47,10 @@ export function sendSprint(t: TaskBoards, id: number) {
   if (r) t.tell(r.board, { v: 1, t: 'tk.sprint', sprint: face(t, r) });
 }
 
+/** Whether a sprint can have these days (either may be ''): in order, and few enough to draw one by one. */
+export const sprintFits = (start: string, end: string) =>
+  !start || !end || (end >= start && daysBetween(start, end) < TK_SPRINT_DAYS);
+
 /** A planned sprint after the last one, two weeks long unless the dates say otherwise. */
 export function addSprint(
   t: TaskBoards,
@@ -69,8 +73,10 @@ export function addSprint(
       .map((r) => r.fin)
       .sort()
       .at(-1) ?? '';
-  const start = over.start ?? (last >= today ? plusDays(last, 1) : today);
-  const end = over.end ?? (start ? plusDays(start, SPRINT_DAYS) : '');
+  const start = over.start ?? (last >= today ? laterDay(last, 1) : today);
+  const asked = over.end ?? (start ? laterDay(start, SPRINT_DAYS) : '');
+  // an end without a start is checked here: the start is only known now
+  const end = sprintFits(start, asked) ? asked : '';
   return t.sql
     .exec<{ id: number }>(
       'INSERT INTO tk_sprints(board, name, goal, start, fin, at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
@@ -107,7 +113,7 @@ export function sprintMsg(
   if (m.t === 'tk.sprint.add') {
     const b = t.need(ws, uid, m.board);
     if (!b) return;
-    if (m.start && m.end && m.end < m.start) return t.err(ws, 'tk_bad_target');
+    if (!sprintFits(m.start ?? '', m.end ?? '')) return t.err(ws, 'tk_bad_target');
     if (t.count('SELECT COUNT(*) AS n FROM tk_sprints WHERE board = ?', b.id) >= TK_MAX_SPRINTS)
       return t.err(ws, 'tk_limit');
     const id = t.h.tx(() => {
@@ -129,7 +135,7 @@ export function sprintMsg(
       const start = m.start ?? row.start;
       const end = m.end ?? row.fin;
       const moved = start !== row.start || end !== row.fin;
-      if ((start && end && end < start) || (moved && row.state === 'done')) return t.err(ws, 'tk_bad_target');
+      if (moved && (row.state === 'done' || !sprintFits(start, end))) return t.err(ws, 'tk_bad_target');
       t.sql.exec(
         'UPDATE tk_sprints SET name = ?, goal = ?, start = ?, fin = ? WHERE id = ?',
         m.name ?? row.name,
@@ -143,7 +149,7 @@ export function sprintMsg(
     case 'tk.sprint.start': {
       if (row.state !== 'plan' || running(t, b.id)) return t.err(ws, 'tk_bad_target');
       const today = dayOf(t.h.now());
-      const length = row.start && row.fin ? daysBetween(row.start, row.fin) : SPRINT_DAYS;
+      const length = row.start && row.fin ? Math.min(daysBetween(row.start, row.fin), TK_SPRINT_DAYS - 1) : SPRINT_DAYS;
       // started before its planned day, or without one: it runs from today, as long as it was going to
       const start = row.start && row.start <= today ? row.start : today;
       const end = start === row.start && row.fin >= today ? row.fin : plusDays(today, length);

@@ -1,11 +1,11 @@
 import { env, runInDurableObject, SELF } from 'cloudflare:test';
-import { TK_ACTIVITY_PAGE, TK_MAX_LINKS, TK_MAX_PROJECTS } from '@tangwong/protocol';
+import { TK_ACTIVITY_PAGE, TK_MAX_LINKS, TK_MAX_PROJECTS, TK_MAX_PROJECTS_PER_PERSON } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
 import { migrateHouse } from '../src/space-schema';
 import { taskMoreSchema } from '../src/task-schema';
 import { api, ORIGIN, setSchemaBefore } from './helpers';
-import { card, code, crew, kit, scan, settle, sql, wake } from './task-helpers';
+import { type Client, card, code, crew, kit, scan, settle, sql, wake } from './task-helpers';
 
 it('shows a project to those who see one of its boards, with progress from the boards each of them sees', async () => {
   const { cs, people, house } = await crew(3);
@@ -32,7 +32,7 @@ it('shows a project to those who see one of its boards, with progress from the b
   // a member of a board in it may put a board of their own there, not change it; a stranger may do neither
   await kit(b, 'ของแพรว', { project: id });
   b.send({ t: 'tk.project.edit', id, name: 'ชื่อใหม่' });
-  await b.next('tk.boards', (m) => m.projects?.[0]?.name === 'ชื่อใหม่');
+  expect(await code(b)).toBe('tk_not_allowed');
   c.send({ t: 'tk.project.edit', id, name: 'แอบแก้' });
   expect(await code(c)).toBe('tk_not_found');
   c.send({ t: 'tk.board.add', name: 'แอบเข้า', project: id });
@@ -69,6 +69,60 @@ it('shows a project to those who see one of its boards, with progress from the b
   );
   a.send({ t: 'tk.project.add', name: 'เกิน' });
   expect(await code(a)).toBe('tk_limit');
+});
+
+it('is changed by who made it, whom they made an admin, and who runs the house, not by who puts a board in it', async () => {
+  const { cs, people, house } = await crew(3);
+  const [owner, maker, other] = cs;
+  const third = people[2]!.uid;
+  maker.send({ t: 'tk.project.add', name: 'โครงการของแพรว', ref: 'p' });
+  const { id } = await maker.next('tk.project.created', (m) => m.ref === 'p');
+  const { id: board } = await kit(maker, 'บอร์ดของแพรว', { vis: 'house', project: id });
+  await kit(other, 'บอร์ดของบอย', { project: id });
+  const mine = async (c: Client) => {
+    c.msgs.length = 0;
+    c.send({ t: 'tk.boards' });
+    return (await c.next('tk.boards')).projects?.[0]?.mine;
+  };
+  const rename = async (c: Client, name: string) => {
+    c.send({ t: 'tk.project.edit', id, name });
+    await c.next('tk.boards', (m) => m.projects?.[0]?.name === name);
+  };
+  expect(await mine(other)).toBe(false);
+  for (const m of [
+    { t: 'tk.project.edit', id, name: 'ของบอย' },
+    { t: 'tk.project.edit', id, closed: true },
+    { t: 'tk.project.del', id },
+  ]) {
+    other.send(m);
+    expect(await code(other)).toBe('tk_not_allowed');
+  }
+  expect(await mine(owner)).toBe(true);
+  await rename(owner, 'เจ้าบ้านแก้');
+  maker.send({ t: 'tk.board.member', board, uid: third, role: 'admin' });
+  await other.next('tk.boards', (m) => m.projects?.[0]?.mine === true);
+  await rename(other, 'คนที่แพรวตั้งแก้');
+  maker.send({ t: 'tk.board.member', board, uid: third, role: 'member' });
+  await other.next('tk.boards', (m) => m.projects?.[0]?.mine === false);
+  // with its maker gone, whoever runs a board in it looks after it
+  await api(`/api/houses/${house}/members/${people[1]!.uid}/kick`, { body: {}, cookie: people[0].cookie });
+  expect(await mine(other)).toBe(true);
+  await rename(other, 'บอยดูแลต่อ');
+});
+
+it('leaves room for the projects of the others', async () => {
+  const { cs, people, house } = await crew(2);
+  const [owner, member] = cs;
+  await sql(
+    house,
+    `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ${TK_MAX_PROJECTS_PER_PERSON})
+     INSERT INTO tk_projects(name, by, at) SELECT 'x', ?, 1 FROM n`,
+    people[1]!.uid,
+  );
+  member.send({ t: 'tk.project.add', name: 'เกิน' });
+  expect(await code(member)).toBe('tk_limit');
+  owner.send({ t: 'tk.project.add', name: 'ของบ้าน', ref: 'o' });
+  await owner.next('tk.project.created', (m) => m.ref === 'o');
 });
 
 it('closes a board for everyone: off other lists, nothing changes on it, nothing is due, and it opens again', async () => {

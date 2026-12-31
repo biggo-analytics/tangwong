@@ -2,7 +2,7 @@ import type { Context, Hono, Next } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import * as v from 'valibot';
 import { accounts, HOUSE_ID, houseId, member, space } from './access';
-import { type App, body, fail, limit, me } from './http';
+import { type App, body, fail, limit, me, takeShare } from './http';
 import { indexedHouses } from './my-houses';
 
 /**
@@ -169,6 +169,7 @@ export function mcpRoutes(app: Hono<App>) {
       raw,
     );
     if (!r.success) return oauthError(c, 'invalid_redirect_uri');
+    if (!(await takeShare(c, 'apps'))) throw fail(429, 'daily_limit');
     const name = r.output.client_name || 'AI assistant';
     const id = await accounts(c).mcpRegister(name, r.output.redirect_uris);
     if (!id) throw fail(503, 'temporarily_unavailable');
@@ -187,6 +188,7 @@ export function mcpRoutes(app: Hono<App>) {
 
   // ---------- authorization: hand over to the consent page inside the app ----------
   app.get('/oauth/authorize', async (c) => {
+    await limit(c, 'mcp-page');
     const q = c.req.query();
     const client = q.client_id ? await accounts(c).mcpClient(q.client_id) : null;
     if (!client || !q.redirect_uri || !client.redirects.includes(q.redirect_uri))

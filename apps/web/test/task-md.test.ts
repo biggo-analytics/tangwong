@@ -23,6 +23,14 @@ describe('task Markdown', () => {
     ]);
     expect(inlines('[x](https://a.b/c)')[0]).toMatchObject({ k: 'a', href: 'https://a.b/c' });
     expect(inlines('[x](javascript:alert(1))').some((p) => p.k === 'a')).toBe(false);
+    // words that name another site than the one it opens do not hide the address
+    expect(inlines('[**คู่มือ**](https://a.b/c)')[0]).toMatchObject({ c: [{ k: 'b' }] });
+    expect(inlines('[bank.co.th](https://a.b/c)')[0]).toEqual({
+      k: 'a',
+      href: 'https://a.b/c',
+      c: [{ k: 'text', t: 'https://a.b/c' }],
+    });
+    expect(inlines('[x](https://bank.co.th@a.b/c)').some((p) => p.k === 'a')).toBe(false);
     expect(inlines('![รูป](tkfile:tabcdefgh12)')[0]).toEqual({ k: 'img', id: 'tabcdefgh12', alt: 'รูป' });
     expect(inlines('![x](https://evil/x.png)')[0]).toEqual({ k: 'text', t: '![x](https://evil/x.png)' });
     expect(pictureIds('a ![](tkfile:tabcdefgh12) b ![](tkfile:tzzzzzzzz99)')).toEqual(['tabcdefgh12', 'tzzzzzzzz99']);

@@ -44,14 +44,24 @@ step "Actions: workflows get a read-only token unless they ask for more, and can
 gh api -X PUT "repos/$REPO/actions/permissions/workflow" --silent \
   -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false
 
-step "Environments: production accepts deploys from main only; preview is for pull request previews"
-gh api -X PUT "repos/$REPO/environments/production" --silent --input - <<'JSON'
+step "Environments: production, staging and mac-distribution give their secrets to main only; preview is for pull request previews"
+# Leaves the reviewers and other rules alone that somebody added to an environment by hand.
+main_only() {
+  local env="repos/$REPO/environments/$1" branches
+  if [[ "$(gh api "$env" --jq '.deployment_branch_policy.custom_branch_policies' 2>/dev/null)" != true ]]; then
+    gh api -X PUT "$env" --silent --input - <<'JSON'
 { "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true } }
 JSON
-if ! gh api "repos/$REPO/environments/production/deployment-branch-policies" \
-  --jq '.branch_policies[] | select(.type == "branch") | .name' | grep -qx main; then
-  gh api -X POST "repos/$REPO/environments/production/deployment-branch-policies" --silent -f name=main -f type=branch
-fi
+  fi
+  branches="$(gh api "$env/deployment-branch-policies" --jq '.branch_policies[] | "\(.type) \(.name)"')"
+  if ! grep -qx "branch main" <<<"$branches"; then
+    gh api -X POST "$env/deployment-branch-policies" --silent -f name=main -f type=branch
+  fi
+  grep -vx "branch main" <<<"$branches" | sed "/^\$/d; s/^/  ✗ $1 also accepts: /" || true
+}
+main_only production
+main_only staging
+main_only mac-distribution
 gh api -X PUT "repos/$REPO/environments/preview" --silent --input - <<<'{}'
 
 step "Ruleset \"main\": pull request with an approved review, green checks, merge queue; no force push or deletion"
@@ -135,19 +145,29 @@ step "Releases: once published, a release and its tag cannot be changed (docs/MA
 gh api -X PUT "repos/$REPO/immutable-releases" --silent
 
 step "Done. Secrets the workflows need (not touched by this script):"
-have="$(gh secret list --repo "$REPO" --json name --jq '.[].name')"
-for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID ART_DEPLOY_KEY; do
-  if grep -qx "$name" <<<"$have"; then
-    echo "  ✓ $name is set"
-  else
-    echo "  ✗ $name is missing: gh secret set $name --repo $REPO"
-  fi
-done
+# <where, as options of `gh secret`> <name>...
+check_secrets() {
+  local where="$1" label have name
+  label="${1#--}"
+  # shellcheck disable=SC2086 # the options are separate words
+  have="$(gh secret list $where --repo "$REPO" --json name --jq '.[].name')"
+  for name in "${@:2}"; do
+    if grep -qx "$name" <<<"$have"; then
+      echo "  ✓ $name is set (${label:-repository})"
+    else
+      echo "  ✗ $name is missing (${label:-repository}): gh secret set $name $where --repo $REPO"
+    fi
+  done
+}
+# Only main reads what is stored in production. The token of the previews runs beside the code of pull requests, so it
+# must be another one, best of a Cloudflare account that has nothing else in it.
+check_secrets "--env production" CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+check_secrets "--env preview" CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+check_secrets "" ART_DEPLOY_KEY
 # Dependabot pull requests read Dependabot secrets, not Actions secrets, and cannot build without the art.
-have="$(gh secret list --app dependabot --repo "$REPO" --json name --jq '.[].name')"
-if grep -qx ART_DEPLOY_KEY <<<"$have"; then
-  echo "  ✓ ART_DEPLOY_KEY is set for Dependabot"
-else
-  echo "  ✗ ART_DEPLOY_KEY is missing for Dependabot: gh secret set ART_DEPLOY_KEY --app dependabot --repo $REPO"
+check_secrets "--app dependabot" ART_DEPLOY_KEY
+if gh secret list --repo "$REPO" --json name --jq '.[].name' | grep -qx CLOUDFLARE_API_TOKEN; then
+  echo "  ✗ CLOUDFLARE_API_TOKEN is a secret of the repository too, so a workflow on any branch can read it. Once both"
+  echo "    environments have their own: gh secret delete CLOUDFLARE_API_TOKEN --repo $REPO, then revoke that token at Cloudflare."
 fi
 echo "  ART_DEPLOY_KEY is the private half of a read-only deploy key of biggo-analytics/tangwong-art (docs/MAINTAINING.md)."

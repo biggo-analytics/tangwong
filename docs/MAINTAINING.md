@@ -13,14 +13,14 @@
 
 ## บทบาท
 
-| บทบาท       | สิทธิ์บน GitHub                  | หน้าที่                                                                                              |
-| ----------- | ----------------------------- | ------------------------------------------------------------------------------------------------- |
-| Contributor | ไม่มี (ใช้ fork)                 | เปิด issue และ PR                                                                                  |
-| ทีม          | write                         | ทำงานบน branch ใน repository นี้ ได้ preview อัตโนมัติ (workflow ของ branch ใช้ token ของ Cloudflare ได้) |
-| Maintainer  | write และมีชื่อใน `CODEOWNERS`   | รีวิว อนุมัติ และ merge PR, triage issue                                                               |
-| Admin       | admin และมีสิทธิ์ในบัญชี Cloudflare | ตั้งค่า repository และ secret, rollback, merge ข้ามกฎเมื่อจำเป็น                                         |
+| บทบาท       | สิทธิ์บน GitHub                  | หน้าที่                                                                                                            |
+| ----------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Contributor | ไม่มี (ใช้ fork)                 | เปิด issue และ PR                                                                                                |
+| ทีม          | write                         | ทำงานบน branch ใน repository นี้ ได้ preview อัตโนมัติ (workflow ของ branch ใช้ token ของ Cloudflare สำหรับ preview ได้) |
+| Maintainer  | write และมีชื่อใน `CODEOWNERS`   | รีวิว อนุมัติ และ merge PR, triage issue                                                                             |
+| Admin       | admin และมีสิทธิ์ในบัญชี Cloudflare | ตั้งค่า repository และ secret, rollback, merge ข้ามกฎเมื่อจำเป็น                                                       |
 
-ให้สิทธิ์ write เฉพาะผู้ที่ไว้วางใจได้ในระดับเดียวกับการ deploy production เพราะผู้ที่ push branch ได้สามารถเขียน workflow ที่ใช้ secret ของ CI ได้
+ให้สิทธิ์ write เฉพาะผู้ที่ไว้วางใจได้ในระดับเดียวกับการ deploy production เพราะผู้ที่ push branch ได้สามารถเขียน workflow ที่ใช้ secret ของ repository และของ environment `preview` ได้
 
 ## ตั้งค่าครั้งแรก
 
@@ -36,20 +36,20 @@ scripts/github-setup.sh        # ต้อง login gh เป็น admin ขอ
 
 สคริปต์ตั้งค่าตามตารางนี้ หากต้องการเปลี่ยน ให้แก้สคริปต์แล้วรันใหม่ ไม่แก้ในหน้าเว็บ เพื่อให้มีประวัติใน git
 
-| เรื่อง                     | ค่า                                                                                                                                                                                                                                                                                                             |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ruleset `main`           | ต้องผ่าน PR · อนุมัติ 1 รายการและต้องมาจาก code owner · push ใหม่ยกเลิกการอนุมัติเดิม · ต้อง resolve ความเห็นครบ · check `check`, `e2e` และ `dependency-review` ต้องผ่าน · merge ผ่าน merge queue (สร้างพร้อมกันได้ 5 รายการ merge ทีละ 1 PR รอ check ไม่เกิน 60 นาที) · squash เท่านั้น · ประวัติเป็นเส้นตรง · ห้าม force push และห้ามลบ branch |
-| การข้ามกฎ (bypass)        | เฉพาะใน PR (`pull_request`) สำหรับ admin (`RepositoryRole` 5) และเพิ่ม `chaiyaphum` (`User` 2750978) เฉพาะที่ `github.com/biggo-analytics/tangwong` ทุกคนยังต้องผ่าน PR ห้าม push ตรงเข้า `main`                                                                                                                          |
-| Merge                    | squash อย่างเดียว ชื่อ PR เป็นชื่อ commit และข้อความของ commit ย่อยเป็นเนื้อความ · ลบ branch หลัง merge · เปิด auto-merge และปุ่ม Update branch                                                                                                                                                                                |
-| Actions                  | token ของ workflow อ่านอย่างเดียวหากไม่ขอเพิ่ม · workflow อนุมัติ PR ไม่ได้                                                                                                                                                                                                                                               |
-| Environment `production` | deploy ได้จาก `main` เท่านั้น                                                                                                                                                                                                                                                                                      |
-| Environment `preview`    | สำหรับ preview ของ PR                                                                                                                                                                                                                                                                                           |
-| Labels                   | สร้าง `needs triage` และ `new game` (label อื่นเป็นค่าเริ่มต้นของ GitHub) · PR ได้ label อัตโนมัติจาก [`.github/labeler.yml`](../.github/labeler.yml)                                                                                                                                                                      |
-| Security                 | รับรายงานช่องโหว่แบบส่วนตัว · Dependabot alerts และ security updates · secret scanning และ push protection · CodeQL (default setup)                                                                                                                                                                                 |
-| หน้า repository           | description, website และ topics · เปิด Discussions · ปิด Wiki (เอกสารอยู่ใน `docs/`)                                                                                                                                                                                                                               |
-| Releases                 | immutable: เมื่อเผยแพร่แล้วแก้ tag และไฟล์แนบไม่ได้                                                                                                                                                                                                                                                                    |
+| เรื่อง                                                       | ค่า                                                                                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ruleset `main`                                             | ต้องผ่าน PR · อนุมัติ 1 รายการและต้องมาจาก code owner · push ใหม่ยกเลิกการอนุมัติเดิม · ต้อง resolve ความเห็นครบ · check `check`, `e2e` และ `dependency-review` ต้องผ่าน · merge ผ่าน merge queue (สร้างพร้อมกันได้ 5 รายการ merge ทีละ 1 PR รอ check ไม่เกิน 60 นาที) · squash เท่านั้น · ประวัติเป็นเส้นตรง · ห้าม force push และห้ามลบ branch |
+| การข้ามกฎ (bypass)                                          | เฉพาะใน PR (`pull_request`) สำหรับ admin (`RepositoryRole` 5) และเพิ่ม `chaiyaphum` (`User` 2750978) เฉพาะที่ `github.com/biggo-analytics/tangwong` ทุกคนยังต้องผ่าน PR ห้าม push ตรงเข้า `main`                                                                                                                          |
+| Merge                                                      | squash อย่างเดียว ชื่อ PR เป็นชื่อ commit และข้อความของ commit ย่อยเป็นเนื้อความ · ลบ branch หลัง merge · เปิด auto-merge และปุ่ม Update branch                                                                                                                                                                                |
+| Actions                                                    | token ของ workflow อ่านอย่างเดียวหากไม่ขอเพิ่ม · workflow อนุมัติ PR ไม่ได้                                                                                                                                                                                                                                               |
+| Environment `production`, `staging` และ `mac-distribution` | secret อ่านได้เฉพาะงานของ `main` · ผู้อนุมัติและกฎที่เพิ่มเองด้วยมือยังอยู่                                                                                                                                                                                                                                                    |
+| Environment `preview`                                      | สำหรับ preview ของ PR                                                                                                                                                                                                                                                                                           |
+| Labels                                                     | สร้าง `needs triage` และ `new game` (label อื่นเป็นค่าเริ่มต้นของ GitHub) · PR ได้ label อัตโนมัติจาก [`.github/labeler.yml`](../.github/labeler.yml)                                                                                                                                                                      |
+| Security                                                   | รับรายงานช่องโหว่แบบส่วนตัว · Dependabot alerts และ security updates · secret scanning และ push protection · CodeQL (default setup)                                                                                                                                                                                 |
+| หน้า repository                                             | description, website และ topics · เปิด Discussions · ปิด Wiki (เอกสารอยู่ใน `docs/`)                                                                                                                                                                                                                               |
+| Releases                                                   | immutable: เมื่อเผยแพร่แล้วแก้ tag และไฟล์แนบไม่ได้                                                                                                                                                                                                                                                                    |
 
-สคริปต์ไม่ได้สร้าง environment `staging` สำหรับ [Worker ทดสอบที่เลือกเปิดได้](delivery.md) และ `mac-distribution` สำหรับ[การออกรุ่นแอป Mac](../apps/apple/README.md) ให้สร้างเองเมื่อต้องใช้ และจำกัดทั้งสองให้ใช้ได้จาก `main` เท่านั้น
+`staging` มีไว้สำหรับ [Worker ทดสอบที่เลือกเปิดได้](delivery.md) และ `mac-distribution` สำหรับ[การออกรุ่นแอป Mac](../apps/apple/README.md) สคริปต์สร้างทั้งสองไว้แบบว่างและจำกัดให้ใช้ได้จาก `main` เมื่อต้องใช้ให้เพิ่ม secret เอง และเพิ่มผู้อนุมัติให้ `mac-distribution` หาก environment ใดยังรับ branch หรือ tag อื่น สคริปต์จะแสดงชื่อให้เห็น
 
 เมื่อรันสคริปต์ซ้ำ สิทธิ์เฉพาะบัญชีนี้จะคงอยู่เฉพาะใน repository ต้นทาง หากชื่อตรงแต่ ID ของ repository ไม่ตรง สคริปต์จะหยุดก่อนเปลี่ยนค่า ทดสอบแบบออฟไลน์ด้วย `bash scripts/github-setup.test.sh` (ต้องมี `jq`)
 
@@ -65,27 +65,35 @@ gh api --hostname github.com "repos/$repo/rulesets/${id:?}" --jq '{current_user_
 
 ### 2. Secret ของ CI
 
-| Secret                      | ที่เก็บ                                     | ใช้ทำอะไร                                                               | หากไม่มี                                                      |
-| --------------------------- | ---------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`      | Actions secret ของ repository            | deploy production และสร้าง/ลบ preview                                   | CI ยังรันทุก check แต่ข้ามขั้น deploy และ preview พร้อมคำเตือนใน run |
-| `CLOUDFLARE_ACCOUNT_ID`     | Actions secret ของ repository            | ระบุบัญชี Cloudflare ให้ wrangler                                          | เช่นเดียวกับข้างบน                                              |
-| `ART_DEPLOY_KEY`            | Actions secret **และ** Dependabot secret | deploy key แบบอ่านอย่างเดียวของ `biggo-analytics/tangwong-art` สำหรับดึงภาพ | งานที่ต้องใช้ภาพจริงจะไม่ผ่าน (ดู "Pipeline ของภาพ")                |
-| `TANGWONG_CI_SLACK_WEBHOOK` | Actions secret ของ repository            | ส่งผล deploy และความล้มเหลวไป Slack (ดู "Slack CI alerts")                | ไม่มีข้อความ และงานแจ้งเตือนแสดงคำเตือน                           |
+| Secret                      | ที่เก็บ                                                         | ใช้ทำอะไร                                                               | หากไม่มี                                                      |
+| --------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`      | secret ของ environment `production` และ `preview` คนละ token | deploy production และสร้าง/ลบ preview                                   | CI ยังรันทุก check แต่ข้ามขั้น deploy และ preview พร้อมคำเตือนใน run |
+| `CLOUDFLARE_ACCOUNT_ID`     | secret ของ environment `production` และ `preview`            | ระบุบัญชี Cloudflare ให้ wrangler                                          | เช่นเดียวกับข้างบน                                              |
+| `ART_DEPLOY_KEY`            | Actions secret **และ** Dependabot secret                     | deploy key แบบอ่านอย่างเดียวของ `biggo-analytics/tangwong-art` สำหรับดึงภาพ | งานที่ต้องใช้ภาพจริงจะไม่ผ่าน (ดู "Pipeline ของภาพ")                |
+| `TANGWONG_CI_SLACK_WEBHOOK` | Actions secret ของ repository                                | ส่งผล deploy และความล้มเหลวไป Slack (ดู "Slack CI alerts")                | ไม่มีข้อความ และงานแจ้งเตือนแสดงคำเตือน                           |
 
-ตอนท้าย `scripts/github-setup.sh` แสดงว่าสามตัวแรกตั้งไว้แล้วหรือยัง (แสดงเฉพาะชื่อ ไม่แสดงค่า) secret ของ staging และของการออกรุ่น Mac อยู่ใน environment ของตัวเอง ชื่อทั้งหมดอยู่ใน[เอกสารการตั้งค่า](configuration.md#github-actions)
+ตอนท้าย `scripts/github-setup.sh` แสดงว่าสามตัวแรกตั้งไว้แล้วหรือยัง (แสดงเฉพาะชื่อ ไม่แสดงค่า) และเตือนเมื่อ token ของ Cloudflare ยังอยู่ระดับ repository ซึ่ง workflow ของทุก branch อ่านได้ secret ของ staging และของการออกรุ่น Mac อยู่ใน environment ของตัวเอง ชื่อทั้งหมดอยู่ใน[เอกสารการตั้งค่า](configuration.md#github-actions)
 
 **Cloudflare token**
 
 1. Cloudflare dashboard → My Profile → API Tokens → Create Token → ใช้ template **Edit Cloudflare Workers**
 2. Account Resources: เลือกบัญชีที่มี Worker `tangwong` · Zone Resources: Specific zone → `biggo-analytics.dev` (ใช้กับ custom domain)
-3. ตั้งเป็น secret ของ repository คำสั่งจะถามค่าโดยไม่แสดงบนจอ
+3. ตั้งเป็น secret ของ environment `production` ซึ่งอ่านได้เฉพาะงานของ `main` คำสั่งจะถามค่าโดยไม่แสดงบนจอ
 
    ```bash
-   gh secret set CLOUDFLARE_API_TOKEN --repo biggo-analytics/tangwong     # วาง token
-   gh secret set CLOUDFLARE_ACCOUNT_ID --repo biggo-analytics/tangwong    # Account ID จาก `npx wrangler whoami`
+   gh secret set CLOUDFLARE_API_TOKEN --env production --repo biggo-analytics/tangwong     # วาง token
+   gh secret set CLOUDFLARE_ACCOUNT_ID --env production --repo biggo-analytics/tangwong    # Account ID จาก `npx wrangler whoami`
    ```
 
-- token นี้แก้ไข Worker ทุกตัวในบัญชีได้ เพราะ Cloudflare จำกัดสิทธิ์ราย Worker ไม่ได้ หากบัญชีมี Worker สำคัญตัวอื่น ควรพิจารณาแยกบัญชี
+4. สร้าง token อีกตัวสำหรับ preview แล้วตั้งแบบเดียวกันด้วย `--env preview` ห้ามใช้ token ของ production
+5. หาก repository ยังมี secret ชื่อเหล่านี้ ให้ลบออก แล้วยกเลิก token เดิมใน Cloudflare
+
+   ```bash
+   gh secret delete CLOUDFLARE_API_TOKEN --repo biggo-analytics/tangwong
+   gh secret delete CLOUDFLARE_ACCOUNT_ID --repo biggo-analytics/tangwong
+   ```
+
+- token แก้ไข Worker ทุกตัวในบัญชีของมันได้ เพราะ Cloudflare จำกัดสิทธิ์ราย Worker ไม่ได้ token ของ preview ที่มาจากบัญชีเดียวกับ production จึงแก้ production ได้ การแยกให้ขาดมีทางเดียวคือใช้บัญชี Cloudflare อีกบัญชีสำหรับ preview และตั้ง preview base config ในบัญชีนั้นด้วย (ดู [Secret ของ preview](#3-secret-ของ-preview))
 - หาก deploy ไม่ผ่านที่ขั้น custom domain ด้วยข้อผิดพลาดเรื่องสิทธิ์ ให้เพิ่มสิทธิ์ Zone → DNS → Edit ของ zone เดียวกัน
 
 **`ART_DEPLOY_KEY`** (สร้างใหม่หรือเปลี่ยนคีย์)
@@ -263,7 +271,7 @@ push เข้า main ─► check + kernels + 16 shard ─► e2e ─► stagi
 
 job `deploy` ทำงานตามลำดับนี้
 
-1. ค้นหาตัวติดตั้งที่หน้าแรกจะแสดง ปุ่ม Mac แสดงเมื่อ GitHub release ที่เป็น **Latest** คือ `mac-v<รุ่น>` และมีไฟล์ครบทั้งสาม ส่วน Android และ Windows ใช้ [`scripts/app-releases.sh`](../scripts/app-releases.sh) เลือก release `android-v<รุ่น>` และ `windows-v<รุ่น>` ล่าสุดที่ไฟล์ครบ หากไฟล์ checksum ที่เผยแพร่ไม่ตรงกับค่าที่ GitHub คำนวณ job จะหยุด แอปที่ไม่มี release ครบจะไม่มีปุ่ม (ดู[การออกรุ่นของแอป](#การออกรุ่นของแอป))
+1. ค้นหาตัวติดตั้งที่หน้าแรกจะแสดง [`apps/downloads.json`](../apps/downloads.json) ระบุรุ่นและ SHA-256 ของแต่ละแอปไว้อย่างละหนึ่งค่า แล้ว [`scripts/app-downloads.mjs`](../scripts/app-downloads.mjs) ถาม checksum ของไฟล์ที่เผยแพร่จาก GitHub หากไม่ตรงกัน job จะหยุด แอปที่ยังไม่ได้เผยแพร่ release นั้นจะไม่มีปุ่ม (ดู[การออกรุ่นของแอป](#การออกรุ่นของแอป))
 2. `pnpm run build:release` สร้าง Wasm และหน้าเว็บใหม่ แล้วตรวจ[งบขนาดไฟล์](#งบขนาดไฟล์)
 3. CI ใส่วันที่ตามเวลาไทยให้รายการใหม่ใน[ข่าวอัปเดต](updates.md) และคงวันที่ที่ production แสดงอยู่แล้ว จากนั้นรับรองที่มาของไฟล์ใน `apps/web/dist`
 4. deploy [Worker ถอดเสียงส่วนตัว](configuration.md#worker-ถอดเสียงส่วนตัว)ด้วย tag ของ commit เดียวกัน แล้วส่งเสียงสังเคราะห์ไปทดสอบ โดยลองได้ถึง 10 ครั้งระหว่างที่รุ่นใหม่กระจาย ขั้นนี้ทดสอบเฉพาะ Paxa ไม่ได้ทดสอบ GPU ที่เลือกเปิดได้ หากไม่ผ่านจะไม่ deploy แอป
@@ -354,7 +362,7 @@ pnpm smoke https://tangwong.biggo-analytics-tech.workers.dev \
 gh release create v2026.12.10 --target main --generate-notes --latest=false      # tag ตามวันที่ · หากมีหลาย release ในวันเดียวกันใช้ v2026.12.10.2
 ```
 
-**ต้องมี `--latest=false`** release ที่เป็น Latest ต้องเป็นแอป Mac รุ่นล่าสุดเสมอ เพราะแอป Mac ที่ติดตั้งแล้วค้นหาอัปเดตจากที่นั่น ปุ่มดาวน์โหลดสำหรับ Mac อ่านจากที่นั่น และการออกรุ่น Mac ครั้งถัดไปจะหยุดหาก Latest เป็นอย่างอื่น
+**ต้องมี `--latest=false`** release ที่เป็น Latest ต้องเป็นแอป Mac รุ่นล่าสุดเสมอ เพราะแอป Mac ที่ติดตั้งแล้วค้นหาอัปเดตจากที่นั่น และการออกรุ่น Mac ครั้งถัดไปจะหยุดหาก Latest เป็นอย่างอื่น
 
 - release notes แบ่งหมวดตาม label ของ PR ([`.github/release.yml`](../.github/release.yml)): เกมใหม่ (`new game`), ฟีเจอร์ (`enhancement`), แก้ปัญหา (`bug`), เอกสาร (`documentation`), Dependencies (`dependencies`) และอื่น ๆ PR หนึ่งรายการอยู่ในหมวดแรกที่ตรงกับ label ของมัน PR ที่ไม่มี label อยู่ในหมวด "อื่น ๆ"
 - หากชื่อ branch ไม่ตรงรูปแบบ หรือ PR มาจาก fork (workflow `label` ติด label ให้ PR จาก fork ไม่ได้ เพราะได้ token อ่านอย่างเดียว) ให้ติด label เองก่อน merge และติด `new game` เองสำหรับเกมใหม่
@@ -364,13 +372,13 @@ gh release create v2026.12.10 --target main --generate-notes --latest=false     
 
 แอปแต่ละตัวมีเลขรุ่นและ release ของตัวเอง ขั้นตอนอยู่ในคู่มือของแอปนั้น
 
-| แอป                                  | วิธีออกรุ่น                                                                                                                                                                                                | tag และไฟล์                                                                             |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| [Mac](../apps/apple/README.md)       | Actions → **Release Mac app** บน `main` รันครั้งแรกโดยปิด `publish` เพื่อทดสอบไฟล์ แล้วรันอีกครั้งโดยเปิด งานนี้ลงนามด้วย secret ของ environment `mac-distribution` หลังเผยแพร่จะสั่ง CI บน `main` ซึ่ง deploy ขึ้น production | `mac-v<รุ่น>` เป็น Latest: `TangWong.dmg`, `TangWong.dmg.sha256`, `mac-appcast.xml`       |
-| [Android](../apps/android/README.md) | ทำเองบนเครื่องของผู้ที่ถือกุญแจลงนาม                                                                                                                                                                           | `android-v<รุ่น>` ใช้ `--latest=false`: `TangWong.apk`, `TangWong.apk.sha256`             |
-| [Windows](../apps/windows/README.md) | ทำเอง โดยใช้สองไฟล์ที่ workflow ของ Windows สร้างบน `main`                                                                                                                                                  | `windows-v<รุ่น>` ใช้ `--latest=false`: `TangWong-Setup.exe`, `TangWong-Setup.exe.sha256` |
+| แอป                                  | วิธีออกรุ่น                                                                                                                                                                                                                        | tag และไฟล์                                                                             |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| [Mac](../apps/apple/README.md)       | Actions → **Release Mac app** บน `main` รันครั้งแรกโดยปิด `publish` เพื่อทดสอบไฟล์ แล้วรันอีกครั้งโดยเปิด งานนี้ลงนามด้วย secret ของ environment `mac-distribution` หลังเผยแพร่จะเขียนเลขรุ่นและ checksum สำหรับ `apps/downloads.json` ไว้ในสรุปของงาน | `mac-v<รุ่น>` เป็น Latest: `TangWong.dmg`, `TangWong.dmg.sha256`, `mac-appcast.xml`       |
+| [Android](../apps/android/README.md) | ทำเองบนเครื่องของผู้ที่ถือกุญแจลงนาม                                                                                                                                                                                                   | `android-v<รุ่น>` ใช้ `--latest=false`: `TangWong.apk`, `TangWong.apk.sha256`             |
+| [Windows](../apps/windows/README.md) | ทำเอง โดยใช้สองไฟล์ที่ workflow ของ Windows สร้างบน `main`                                                                                                                                                                          | `windows-v<รุ่น>` ใช้ `--latest=false`: `TangWong-Setup.exe`, `TangWong-Setup.exe.sha256` |
 
-หน้าแรกแสดงรุ่นใหม่ของ Android หรือ Windows หลัง deploy `main` ครั้งถัดไป ส่วน iPhone ยังไม่มีไฟล์ให้ดาวน์โหลด
+หน้าแรกลิงก์ไปยังรุ่นที่ระบุใน [`apps/downloads.json`](../apps/downloads.json) เมื่อเผยแพร่รุ่นใหม่แล้ว ให้เปิด PR ใส่เลขรุ่นและ SHA-256 ของไฟล์ใหม่ในไฟล์นั้น หน้าแรกจะแสดงรุ่นใหม่เมื่อ PR นี้ merge และ deploy แล้ว หากไฟล์ที่เผยแพร่ไม่ตรงกับ checksum job `deploy` จะหยุดก่อนเปลี่ยนอะไร ให้เผยแพร่เฉพาะไฟล์ที่สร้างจาก `main` ชื่อ artifact ของ branch อื่นและของ PR ลงท้ายด้วย `-not-for-release` แอป Mac ที่ติดตั้งแล้วอัปเดตผ่าน Sparkle ได้โดยไม่ต้องรอ PR ส่วน iPhone ยังไม่มีไฟล์ให้ดาวน์โหลด
 
 ## ตรวจว่าไฟล์บน production มาจาก CI
 
@@ -378,15 +386,16 @@ job `deploy` ลงลายเซ็น build provenance (GitHub artifact attes
 
 ```bash
 curl -sO https://tangwong.biggo-analytics.dev/assets/<ไฟล์>.js      # ดูชื่อไฟล์จาก view-source ของหน้าแรก
-gh attestation verify <ไฟล์>.js --repo biggo-analytics/tangwong    # แสดง workflow และ commit ที่ build ไฟล์นี้
+gh attestation verify <ไฟล์>.js --repo biggo-analytics/tangwong \
+  --signer-workflow biggo-analytics/tangwong/.github/workflows/ci.yml --source-ref refs/heads/main
 ```
 
-ไฟล์ที่ตรวจไม่ผ่านไม่ได้มาจาก CI ของ repository นี้ เช่น มีผู้ deploy จากเครื่องของตนเอง ดูรายการทั้งหมดได้ที่ Actions → Attestations
+สองตัวเลือกท้ายจำเป็น เพราะระบุว่าต้องเป็น workflow CI ของ `main` ไฟล์ที่ลงลายเซ็นโดยงานของ branch อื่นหรือ workflow อื่นจึงไม่ผ่าน ไฟล์ที่ตรวจไม่ผ่านไม่ได้มาจาก CI ของ `main` เช่น มีผู้ deploy จากเครื่องของตนเอง ดูรายการทั้งหมดได้ที่ Actions → Attestations
 
 ## Preview
 
 - workflow `Preview` สร้าง Cloudflare Worker Preview ชื่อ `pr-<หมายเลข>` ทุกครั้งที่ push เข้า PR จาก branch ใน repository นี้ แล้วรัน smoke test และแสดงลิงก์ในความเห็นของ PR
-- preview แต่ละรายการมี Durable Objects ของตนเอง เริ่มต้นว่าง และไม่แตะข้อมูล production เมื่อปิด PR จะลบทั้ง preview และข้อมูล
+- preview แต่ละรายการมี Durable Objects ของตนเอง เริ่มต้นว่าง และไม่แตะข้อมูล production เมื่อปิด PR จะลบทั้ง preview และข้อมูล โดย job ที่ลบใช้โค้ดของ `main` ไม่ใช้โค้ดของ PR
 - preview ไม่มี Worker ถอดเสียงส่วนตัว จึงไม่ถอดเสียงประชุมอัตโนมัติ
 - ไม่มี preview สำหรับ PR จาก fork และ PR ของ Dependabot เพราะไม่ได้รับ secret
 - Cloudflare จำกัดจำนวน preview ต่อ Worker (ดูเอกสารของ Cloudflare Worker Previews) หากต้องการลบ preview เอง: `cd apps/worker && npx wrangler preview delete --name pr-<หมายเลข> --skip-confirmation`
@@ -407,14 +416,16 @@ gh attestation verify <ไฟล์>.js --repo biggo-analytics/tangwong    # แ
 
 ค่าอยู่ใน [`.github/dependabot.yml`](../.github/dependabot.yml) ตรวจทุกเดือน (เขตเวลา Asia/Bangkok) และรวม PR เป็นกลุ่ม
 
-| กลุ่ม                | ครอบคลุม                                                                |
-| ------------------ | ---------------------------------------------------------------------- |
-| `github-actions`   | GitHub Actions ทั้งหมดใน PR เดียว                                         |
-| `vitest`           | `vitest` และ `@vitest/*` ทุกการอัปเดต รวม major (ต้องเป็นเวอร์ชันเดียวกันเสมอ) |
-| `tooling`          | dev dependency รุ่น minor และ patch                                      |
-| `runtime`          | production dependency รุ่น minor และ patch                               |
-| ไม่รวมกลุ่ม (`cargo`) | crate ของ Rust สำหรับ Wasm ใน `apps/worker/rust` ตัวละหนึ่ง PR             |
+| กลุ่ม                | ครอบคลุม                                                                                 |
+| ------------------ | --------------------------------------------------------------------------------------- |
+| `github-actions`   | GitHub Actions ทั้งหมดใน PR เดียว                                                          |
+| `vitest`           | `vitest` และ `@vitest/*` ทุกการอัปเดต รวม major (ต้องเป็นเวอร์ชันเดียวกันเสมอ)                  |
+| `tooling`          | dev dependency รุ่น minor และ patch                                                       |
+| `runtime`          | production dependency รุ่น minor และ patch                                                |
+| ไม่รวมกลุ่ม (`cargo`) | crate ของ Rust สำหรับ Wasm ใน `apps/worker/rust` ตัวละหนึ่ง PR                              |
+| `images`           | base image ของ `apps/speech/Dockerfile` และ `.devcontainer/Dockerfile` ซึ่งปักไว้ด้วย digest |
 
+- Dependabot รอเจ็ดวันก่อนเสนอเวอร์ชันใหม่ เพราะรุ่นที่ถูกแทรกโค้ดมักถูกพบภายในไม่กี่วัน ส่วน security update ไม่ต้องรอ
 - major version อื่นมาเป็น PR เดี่ยว และอาจต้องแก้โค้ดตาม · PR ของ npm เปิดค้างได้ไม่เกิน 5 รายการ และของ cargo ไม่เกิน 3 รายการ
 - security update มาเป็น PR แยกทันทีที่มี advisory
 - Dependabot ติด label ให้ PR ของตนเอง (`dependencies` และ label ของ ecosystem) workflow `label` จึงข้าม PR เหล่านี้

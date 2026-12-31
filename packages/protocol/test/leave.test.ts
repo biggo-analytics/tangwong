@@ -178,6 +178,10 @@ describe('holiday files and periods', () => {
     expect(lvCsvCell('say "hi"')).toBe('"say ""hi"""');
     expect(lvCsvCell('=SUM(A1)')).toBe("'=SUM(A1)");
     expect(lvCsvCell('+66 81')).toBe("'+66 81");
+    expect(lvCsvCell('＝SUM(A1)')).toBe("'＝SUM(A1)");
+    // a spreadsheet that splits at these would find a formula behind them
+    expect(lvCsvCell('ต้น;=A1')).toBe('"ต้น;=A1"');
+    expect(lvCsvCell('ต้น\t=A1')).toBe('"ต้น\t=A1"');
     expect(lvCsvCell(-2)).toBe('-2');
     expect(lvCsvCell('ต้น')).toBe('ต้น');
   });

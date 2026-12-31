@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Offline contract test for the ruleset sent by github-setup.sh. Requires bash and jq.
+# Offline contract test for the ruleset, environments and advice of github-setup.sh. Requires bash and jq.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp="$(mktemp -d)"
@@ -14,16 +14,28 @@ gh() {
       echo "$3" > "$tmp/method"
       cat > "$tmp/ruleset"
       ;;
+    "api repos/$REPO/environments/production --jq "*) echo "$production_policy" ;;
+    "api repos/$REPO/environments/production/deployment-branch-policies --jq "*) printf '%b' "$production_branches" ;;
+    "api -X "*"/environments/"*) echo "$*" >> "$tmp/environments" ;;
     "api -X "*) touch "$tmp/write" ;;
+    "secret list --env production --repo "*) printf '%b' "$production_secrets" ;;
+    "secret list --env preview --repo "*) printf '%b' "$preview_secrets" ;;
+    "secret list --repo "*) printf '%b' "$repository_secrets" ;;
   esac
 }
+production_policy=''
+production_branches=''
+production_secrets=''
+preview_secrets=''
+repository_secrets=''
 
 render() {
-  rm -f "$tmp/method" "$tmp/ruleset"
-  (source scripts/github-setup.sh "$@") > /dev/null
+  rm -f "$tmp/method" "$tmp/ruleset" "$tmp/environments"
+  (source scripts/github-setup.sh "$@") > "$tmp/output"
 }
 
 export GH_HOST=github.com
+REPO_NAME=biggo-analytics/tangwong
 repo_id=1490779842
 existing=''
 render
@@ -60,4 +72,32 @@ if render 2> "$tmp/error"; then exit 1; fi
 grep -q 'Could not verify the TangWong repository ID' "$tmp/error"
 test ! -e "$tmp/write"
 test ! -e "$tmp/ruleset"
-echo "GitHub setup ruleset checks passed"
+
+# The environments that hold secrets of releases take main only. What is set already is not written again.
+repo_id=1490779842
+render
+for name in production staging mac-distribution; do
+  grep -q "^api -X PUT repos/$REPO_NAME/environments/$name --silent" "$tmp/environments"
+  grep -q "^api -X POST repos/$REPO_NAME/environments/$name/deployment-branch-policies --silent -f name=main -f type=branch$" \
+    "$tmp/environments"
+done
+production_policy=true
+production_branches='branch main\nbranch release/*\ntag v*\n'
+render
+if grep -q environments/production "$tmp/environments"; then exit 1; fi
+grep -qF '✗ production also accepts: branch release/*' "$tmp/output"
+grep -qF '✗ production also accepts: tag v*' "$tmp/output"
+
+# Cloudflare tokens belong to the environments. One of the repository is within reach of every branch.
+repository_secrets='ART_DEPLOY_KEY\nCLOUDFLARE_ACCOUNT_ID\nCLOUDFLARE_API_TOKEN\n'
+render
+grep -qF '✗ CLOUDFLARE_API_TOKEN is missing (env production): gh secret set CLOUDFLARE_API_TOKEN --env production' "$tmp/output"
+grep -qF '✗ CLOUDFLARE_API_TOKEN is a secret of the repository too' "$tmp/output"
+repository_secrets='ART_DEPLOY_KEY\n'
+production_secrets='CLOUDFLARE_ACCOUNT_ID\nCLOUDFLARE_API_TOKEN\n'
+preview_secrets="$production_secrets"
+render
+grep -qF '✓ CLOUDFLARE_API_TOKEN is set (env production)' "$tmp/output"
+grep -qF '✓ CLOUDFLARE_API_TOKEN is set (env preview)' "$tmp/output"
+if grep -q 'a secret of the repository too' "$tmp/output"; then exit 1; fi
+echo "GitHub setup checks passed"

@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import type { MonitorChange } from '@tangwong/protocol';
+import { type MonitorChange, SITE_FILE_STOP, SITE_FILE_WARN } from '@tangwong/protocol';
 import { INTRO_HOUSES } from '@tangwong/protocol/plans';
 import {
   fileRecountAt,
@@ -22,6 +22,7 @@ import {
   WINDOW,
 } from './metrics';
 import { applyChange, history, operations, prepareActions } from './monitor-operations';
+import { prepareShares, pruneShares, type Share, type Sharer, takeShare } from './shares';
 
 /**
  * The YouTube Data API key's daily quota (Google's default is 10,000 units, reset at midnight Pacific time) is
@@ -36,6 +37,12 @@ export const MUSIC_SEARCHES_PER_IP = 40;
 /** Reading a playlist: up to 2 pages of songs and 2 of lengths for the 100 the queue takes, a few units, counted so a script cannot use the day up on them. */
 export const MUSIC_PLAYLIST_UNITS = 5;
 export const MUSIC_PLAYLISTS_PER_UID = 60;
+/**
+ * What the houses' own searches ("add similar songs") and playlists may take of the site's day, so that a script with many
+ * accounts and houses always leaves something for a person who searches.
+ */
+export const MUSIC_AUTO_UNITS_PER_DAY = 6_000;
+export const MUSIC_PLAYLIST_UNITS_PER_DAY = 2_000;
 
 export const FEATURES = ['newHouses', 'musicSearch', 'reports'] as const;
 export type Feature = (typeof FEATURES)[number];
@@ -70,11 +77,12 @@ export class DirectoryDO extends DurableObject<Env> {
     prepareMetrics(this.sql);
     prepareActions(this.sql);
     prepareFileLedger(this.sql);
+    prepareShares(this.sql);
     this.sql.exec(
       'CREATE TABLE IF NOT EXISTS houses(id TEXT PRIMARY KEY, name TEXT NOT NULL, created INTEGER NOT NULL, active INTEGER NOT NULL)',
     );
-    // today's YouTube use: k is 'units', 'uid:<uid>' or 'ip:<keyed hash of the address>' (rows of earlier days are
-    // dropped on write)
+    // today's YouTube use: k is 'units', a part of them ('auto', 'playlists'), or the share of a person, a house or a
+    // keyed hash of the address ('uid:', 'pl:', 'house:', 'ip:'); rows of earlier days are dropped on write
     this.sql.exec(
       'CREATE TABLE IF NOT EXISTS music_quota(day TEXT NOT NULL, k TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(day, k))',
     );
@@ -109,6 +117,12 @@ export class DirectoryDO extends DurableObject<Env> {
       'CREATE TABLE IF NOT EXISTS report_reply_images(report_id TEXT NOT NULL, n INTEGER NOT NULL, bytes BLOB NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(report_id, n))',
     );
     this.sql.exec('CREATE INDEX IF NOT EXISTS reply_images_age ON report_reply_images(created)');
+  }
+
+  /** Count `n` in today's shares of a person and of their network, or say no (false) when it does not fit. */
+  async takeShare(share: Share, who: Sharer, n = 1, now = Date.now()): Promise<boolean> {
+    await this.scheduleCleanup(now + DAY);
+    return takeShare(this.sql, share, who, n, now);
   }
 
   /** Only new, enrolled houses participate. Retain a bounded count, never a customer list. */
@@ -161,15 +175,19 @@ export class DirectoryDO extends DurableObject<Env> {
   }
 
   // ---------- stored files of the whole site (ADR 0041) ----------
-  /** Hold room for an upload, or say no: every house's files and the uploads on their way stay within the stop. */
-  async reserveFileSpace(hold: string, house: string, size: number): Promise<boolean> {
+  /**
+   * Hold room for an upload, or say no: every house's files and the uploads on their way stay within the stop. A house
+   * that copies its own files (`copy`) sends nothing, so no share of the day holds it back: it stops earlier instead,
+   * at the first warning, and leaves the rest of the room to people.
+   */
+  async reserveFileSpace(hold: string, house: string, size: number, copy = false): Promise<boolean> {
     const now = Date.now();
     // the first upload ever starts the count of what houses already hold
     if (fileRecountAt(this.sql) === null) {
       setFileRecount(this.sql, '', now);
       await this.scheduleCleanup(now);
     }
-    return reserveFile(this.sql, hold, house, size, now);
+    return reserveFile(this.sql, hold, house, size, now, copy ? SITE_FILE_WARN[0] : SITE_FILE_STOP);
   }
 
   async setFileUsage(house: string, bytes: number, hold?: string): Promise<void> {
@@ -275,6 +293,7 @@ export class DirectoryDO extends DurableObject<Env> {
     this.sql.exec('DELETE FROM report_reply_images WHERE created <= ?', now - RETENTION);
     this.sql.exec('DELETE FROM report_erasure WHERE expires <= ?', now);
     await this.recountFiles(now);
+    const shares = pruneShares(this.sql, now) ? now + DAY : Number.POSITIVE_INFINITY;
     // (a picture is never older than its report, so the report's time covers it too: SQLite takes five terms here)
     const next = this.sql
       .exec<{ at: number | null }>(
@@ -286,7 +305,7 @@ export class DirectoryDO extends DurableObject<Env> {
       )
       .one().at;
     const recount = fileRecountAt(this.sql);
-    const at = Math.min(next ?? Number.POSITIVE_INFINITY, recount ?? Number.POSITIVE_INFINITY);
+    const at = Math.min(next ?? Number.POSITIVE_INFINITY, recount ?? Number.POSITIVE_INFINITY, shares);
     if (Number.isFinite(at)) await this.ctx.storage.setAlarm(at);
   }
 
@@ -537,78 +556,57 @@ export class DirectoryDO extends DurableObject<Env> {
     };
   }
 
+  /** Count `units` of the site's day and these shares (what is counted, how much, the most a day), all of them or none. */
+  private takeMusic(now: number, units: number, shares: [k: string, n: number, max: number][]): boolean {
+    const day = new Date(now).toISOString().slice(0, 10);
+    const all: typeof shares = [['units', units, MUSIC_UNITS_PER_DAY], ...shares];
+    const used = (k: string) =>
+      this.sql.exec<{ n: number }>('SELECT n FROM music_quota WHERE day = ? AND k = ?', day, k).toArray()[0]?.n ?? 0;
+    if (all.some(([k, n, max]) => used(k) + n > max)) return false;
+    this.sql.exec('DELETE FROM music_quota WHERE day <> ?', day);
+    for (const [k, n] of all)
+      this.sql.exec(
+        'INSERT INTO music_quota(day, k, n) VALUES (?, ?, ?) ON CONFLICT(day, k) DO UPDATE SET n = n + excluded.n',
+        day,
+        k,
+        n,
+      );
+    return true;
+  }
+
   /**
    * Count one YouTube search for this person and address, or say no (false) when the site, the person or the address
    * used up today's share. A search that is refused is not counted.
    */
   async musicSearch(uid: string, ip: string, now = Date.now()): Promise<boolean> {
-    const day = new Date(now).toISOString().slice(0, 10);
-    const used = (k: string) =>
-      this.sql.exec<{ n: number }>('SELECT n FROM music_quota WHERE day = ? AND k = ?', day, k).toArray()[0]?.n ?? 0;
-    if (used('units') + MUSIC_SEARCH_UNITS > MUSIC_UNITS_PER_DAY) return false;
-    if (used(`uid:${uid}`) >= MUSIC_SEARCHES_PER_UID) return false;
-    if (ip && used(`ip:${ip}`) >= MUSIC_SEARCHES_PER_IP) return false;
-    this.sql.exec('DELETE FROM music_quota WHERE day <> ?', day);
-    const add = (k: string, n: number) =>
-      this.sql.exec(
-        'INSERT INTO music_quota(day, k, n) VALUES (?, ?, ?) ON CONFLICT(day, k) DO UPDATE SET n = n + excluded.n',
-        day,
-        k,
-        n,
-      );
-    add('units', MUSIC_SEARCH_UNITS);
-    add(`uid:${uid}`, 1);
-    if (ip) add(`ip:${ip}`, 1);
-    return true;
+    return this.takeMusic(now, MUSIC_SEARCH_UNITS, [
+      [`uid:${uid}`, 1, MUSIC_SEARCHES_PER_UID],
+      ...(ip ? [[`ip:${ip}`, 1, MUSIC_SEARCHES_PER_IP] satisfies [string, number, number]] : []),
+    ]);
   }
 
   /**
    * Count one search the house makes by itself (queue ran out with "add similar songs" on): it needs room in the site's
-   * day, in the house's share and in the share of the person whose action ran the queue out, and counts in all three
-   * (the units once). False when any is used up; a refusal is not counted.
+   * day and in the part of it for such searches, in the house's share and in the share of the person whose action ran the
+   * queue out, and counts in all of them (the units once). False when any is used up; a refusal is not counted.
    */
   async musicAutoSearch(house: string, uid: string, now = Date.now()): Promise<boolean> {
-    const day = new Date(now).toISOString().slice(0, 10);
-    const used = (k: string) =>
-      this.sql.exec<{ n: number }>('SELECT n FROM music_quota WHERE day = ? AND k = ?', day, k).toArray()[0]?.n ?? 0;
-    if (used('units') + MUSIC_SEARCH_UNITS > MUSIC_UNITS_PER_DAY) return false;
-    if (used(`house:${house}`) >= MUSIC_SEARCHES_PER_UID) return false;
-    if (used(`uid:${uid}`) >= MUSIC_SEARCHES_PER_UID) return false;
-    this.sql.exec('DELETE FROM music_quota WHERE day <> ?', day);
-    const add = (k: string, n: number) =>
-      this.sql.exec(
-        'INSERT INTO music_quota(day, k, n) VALUES (?, ?, ?) ON CONFLICT(day, k) DO UPDATE SET n = n + excluded.n',
-        day,
-        k,
-        n,
-      );
-    add('units', MUSIC_SEARCH_UNITS);
-    add(`house:${house}`, 1);
-    add(`uid:${uid}`, 1);
-    return true;
+    return this.takeMusic(now, MUSIC_SEARCH_UNITS, [
+      ['auto', MUSIC_SEARCH_UNITS, MUSIC_AUTO_UNITS_PER_DAY],
+      [`house:${house}`, 1, MUSIC_SEARCHES_PER_UID],
+      [`uid:${uid}`, 1, MUSIC_SEARCHES_PER_UID],
+    ]);
   }
 
   /**
-   * Count the reading of one playlist for this person (their `pl:` share, apart from searches) and the site's units, or
-   * say no (false) when either is used up. A refusal is not counted.
+   * Count the reading of one playlist for this person (their `pl:` share, apart from searches), the part of the site's day
+   * for playlists and the site's units, or say no (false) when any is used up. A refusal is not counted.
    */
   async musicPlaylist(uid: string, now = Date.now()): Promise<boolean> {
-    const day = new Date(now).toISOString().slice(0, 10);
-    const used = (k: string) =>
-      this.sql.exec<{ n: number }>('SELECT n FROM music_quota WHERE day = ? AND k = ?', day, k).toArray()[0]?.n ?? 0;
-    if (used('units') + MUSIC_PLAYLIST_UNITS > MUSIC_UNITS_PER_DAY) return false;
-    if (used(`pl:${uid}`) >= MUSIC_PLAYLISTS_PER_UID) return false;
-    this.sql.exec('DELETE FROM music_quota WHERE day <> ?', day);
-    const add = (k: string, n: number) =>
-      this.sql.exec(
-        'INSERT INTO music_quota(day, k, n) VALUES (?, ?, ?) ON CONFLICT(day, k) DO UPDATE SET n = n + excluded.n',
-        day,
-        k,
-        n,
-      );
-    add('units', MUSIC_PLAYLIST_UNITS);
-    add(`pl:${uid}`, 1);
-    return true;
+    return this.takeMusic(now, MUSIC_PLAYLIST_UNITS, [
+      ['playlists', MUSIC_PLAYLIST_UNITS, MUSIC_PLAYLIST_UNITS_PER_DAY],
+      [`pl:${uid}`, 1, MUSIC_PLAYLISTS_PER_UID],
+    ]);
   }
 
   async touch(h: DirectoryEntry): Promise<void> {

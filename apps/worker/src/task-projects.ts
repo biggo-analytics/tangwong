@@ -1,10 +1,14 @@
-import { TK_MAX_PROJECTS, type TkBoardSummary, type TkProject } from '@tangwong/protocol';
+import { TK_MAX_PROJECTS, TK_MAX_PROJECTS_PER_PERSON, type TkBoardSummary, type TkProject } from '@tangwong/protocol';
 import type { TaskBoards, TaskMsg } from './tasks';
 
 /*
  * Projects of the task boards (ADR 0050): boards kept together under a name, with dates. A project has no members of
  * its own: a person sees it when they see one of its boards, or made it, so its name tells nobody about a board they
  * may not see. Its progress is counted on the page from the boards that person sees.
+ *
+ * Whoever made it, the owner and the co-owners of the house may change, close and delete it, and so may the admins of a
+ * board in it that its maker made too (of any board in it, once the maker has left the house). A board that somebody puts
+ * into it themselves gives them no say over the project.
  */
 
 type ProjectRow = {
@@ -26,13 +30,20 @@ export function projectsFor(t: TaskBoards, lists: Map<string, TkBoardSummary[]>)
   const out = new Map<string, TkProject[]>();
   const rows = t.sql.exec<ProjectRow>('SELECT * FROM tk_projects ORDER BY id').toArray();
   if (!rows.length) return out;
+  const maker = new Map(
+    t.sql
+      .exec<{ id: number; by: string }>('SELECT id, by FROM tk_boards WHERE project IS NOT NULL')
+      .toArray()
+      .map((b) => [b.id, b.by]),
+  );
+  const left = new Set(rows.filter((p) => !t.h.isMember(p.by)));
   for (const [uid, boards] of lists) {
     let admin: boolean | undefined;
     const seen: TkProject[] = [];
     for (const p of rows) {
       const inside = boards.filter((b) => b.project === p.id);
       if (!inside.length && p.by !== uid) continue;
-      let mine = p.by === uid || inside.some((b) => b.role === 'admin');
+      let mine = p.by === uid || inside.some((b) => b.role === 'admin' && (left.has(p) || maker.get(b.id) === p.by));
       if (!mine) {
         admin ??= t.h.isHouseAdmin(uid);
         mine = admin;
@@ -55,8 +66,8 @@ export function projectsFor(t: TaskBoards, lists: Map<string, TkBoardSummary[]>)
 
 const boardsIn = (t: TaskBoards, project: number, uid: string) =>
   t.sql
-    .exec<{ role: string | null }>(
-      `SELECT m.role FROM tk_boards b LEFT JOIN tk_members m ON m.board = b.id AND m.uid = ?
+    .exec<{ role: string | null; by: string }>(
+      `SELECT m.role, b.by FROM tk_boards b LEFT JOIN tk_members m ON m.board = b.id AND m.uid = ?
        WHERE b.project = ? AND (m.role IS NOT NULL OR (b.vis = 'house' AND b.closed IS NULL))`,
       uid,
       project,
@@ -89,7 +100,9 @@ export function projectMsg(
     if (m.start && m.due && m.due < m.start) return t.err(ws, 'tk_bad_target');
     const full = () => t.count('SELECT COUNT(*) AS n FROM tk_projects') >= TK_MAX_PROJECTS;
     if (full()) dropLostProjects(t);
-    if (full()) return t.err(ws, 'tk_limit');
+    // one member cannot fill the house with projects that nobody else sees
+    const theirs = t.count('SELECT COUNT(*) AS n FROM tk_projects WHERE by = ?', uid);
+    if (full() || theirs >= TK_MAX_PROJECTS_PER_PERSON) return t.err(ws, 'tk_limit');
     const { id } = t.sql
       .exec<{ id: number }>(
         'INSERT INTO tk_projects(name, descr, color, start, due, by, at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',
@@ -108,8 +121,9 @@ export function projectMsg(
   const p = rowOf(t, m.id);
   const inside = p ? boardsIn(t, p.id, uid) : [];
   if (!p || (p.by !== uid && !inside.length)) return t.err(ws, 'tk_not_found');
-  if (p.by !== uid && !inside.some((b) => b.role === 'admin') && !t.h.isHouseAdmin(uid))
-    return t.err(ws, 'tk_not_allowed');
+  const left = !t.h.isMember(p.by);
+  const leads = inside.some((b) => b.role === 'admin' && (left || b.by === p.by));
+  if (p.by !== uid && !leads && !t.h.isHouseAdmin(uid)) return t.err(ws, 'tk_not_allowed');
   if (m.t === 'tk.project.del')
     t.h.tx(() => {
       t.sql.exec('UPDATE tk_boards SET project = NULL WHERE project = ?', p.id);

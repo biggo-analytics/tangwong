@@ -131,6 +131,34 @@ it('uses the idle callback when the browser has one', () => {
   expect(scripts()).toHaveLength(1);
 });
 
+it('stops at once when the person erases their data, and starts anew for the next account of the tab', () => {
+  const user = 'hashed-user-id-000000';
+  startAnalytics({ id: 'G-TEST1234', user }, (run) => run());
+  navigate('/privacy');
+  forgetAnalytics();
+  const before = calls().length;
+  expect(calls().at(-1)).toEqual(['set', { user_id: null }]);
+  expect(Reflect.get(window, 'ga-disable-G-TEST1234')).toBe(true);
+  // the start screen after it, and whatever the page still does
+  navigate('/');
+  trackEvent('sign_out');
+  trackMessage('chat');
+  expect(calls()).toHaveLength(before);
+  forgetAnalytics();
+  expect(calls()).toHaveLength(before);
+
+  startAnalytics({ id: 'G-TEST1234', user: 'hashed-user-id-111111' }, (run) => run());
+  expect(Reflect.has(window, 'ga-disable-G-TEST1234')).toBe(false);
+  expect(
+    calls()
+      .filter((c) => c[0] === 'config')
+      .at(-1)?.[2],
+  ).toMatchObject({ user_id: 'hashed-user-id-111111' });
+  navigate('/privacy');
+  expect(events().at(-1)?.[2]).toMatchObject({ page_title: 'นโยบายความเป็นส่วนตัว' });
+  expect(scripts()).toHaveLength(1);
+});
+
 it('removes only its own cookies when the person erases their data', () => {
   const cookie = (value: string) => {
     // biome-ignore lint/suspicious/noDocumentCookie: the cookies gtag.js writes, set the same way

@@ -57,7 +57,9 @@ The house, `SpaceDO`:
 | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `space-do.ts`                                                                                             | `SpaceDO`: a house. By far the largest file. Each part starts with a line `// ---------- name ----------`                                                                  |
 | `space-schema.ts`                                                                                         | The tables of a house: `MIGRATIONS` (append-only) and `migrateHouse()`                                                                                                     |
-| `space-rate.ts`                                                                                           | Message limits per socket and per member                                                                                                                                   |
+| `space-rate.ts`                                                                                           | Message limits per socket and per member, and the budgets of a member for searches and for notices to others                                                               |
+| `whisper.ts`                                                                                              | Who may enter a locked whispering or meeting room                                                                                                                          |
+| `sql-text.ts`                                                                                             | Text search in SQLite that takes phrases of any length                                                                                                                     |
 | `wire.ts`, `spatial.ts`                                                                                   | Frame validation and conversion; proximity, room geometry and movement recipients                                                                                          |
 | `areas.ts`                                                                                                | Areas beside a house: their list and their furniture                                                                                                                       |
 | `leave.ts`, `leave-schema.ts`                                                                             | Leave requests                                                                                                                                                             |
@@ -73,16 +75,16 @@ The house, `SpaceDO`:
 
 The other Durable Objects and the Wasm module:
 
-| File in `src/`                      | What it holds                                                                                                                  |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `table-do.ts`, `dummy-do.ts`        | `TableDO`: the host of a game table for every game; `DummyDO`: the old namespace of Dummy tables                               |
-| `bank-do.ts`                        | `BankDO`: chips, the ledger, the league and loans                                                                              |
-| `file-do.ts`                        | `FileDO`: shared files and attachments of task boards                                                                          |
-| `account-do.ts`                     | `AccountDO`: linked sign-ins, saved profiles, codes, connected AI apps, signed-out sessions and the index of a person's houses |
-| `directory-do.ts`, `file-ledger.ts` | `DirectoryDO`: the list of houses, quotas and counters of the whole site; its count of stored file bytes                       |
-| `house-wipe.ts`, `wipe.ts`, `kv.ts` | The Durable Object of a table, the directory and erasing a house; erasing a Durable Object's storage; small values             |
-| `wasm.ts`                           | Loads the Wasm module and exposes its scratch buffer                                                                           |
-| `*-rust.ts`, `hos.ts`, `bangkok.ts` | Adapters that pack numbers for the Wasm module: games and bots, layout, presence, votes, reports, bookings, calendar days      |
+| File in `src/`                                   | What it holds                                                                                                                                                                             |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `table-do.ts`, `dummy-do.ts`                     | `TableDO`: the host of a game table for every game; `DummyDO`: the old namespace of Dummy tables                                                                                          |
+| `bank-do.ts`                                     | `BankDO`: chips, the ledger, the league and loans                                                                                                                                         |
+| `file-do.ts`                                     | `FileDO`: shared files and attachments of task boards                                                                                                                                     |
+| `account-do.ts`                                  | `AccountDO`: linked sign-ins, saved profiles, codes, connected AI apps, signed-out sessions and the index of a person's houses                                                            |
+| `directory-do.ts`, `file-ledger.ts`, `shares.ts` | `DirectoryDO`: the list of houses, quotas and counters of the whole site; its count of stored file bytes; what a person and a network may use per day of the things the whole site shares |
+| `house-wipe.ts`, `wipe.ts`, `kv.ts`              | The Durable Object of a table, the directory and erasing a house; erasing a Durable Object's storage; small values                                                                        |
+| `wasm.ts`                                        | Loads the Wasm module and exposes its scratch buffer                                                                                                                                      |
+| `*-rust.ts`, `hos.ts`, `bangkok.ts`              | Adapters that pack numbers for the Wasm module: games and bots, layout, presence, votes, reports, bookings, calendar days                                                                 |
 
 ## Where each feature lives
 
@@ -233,7 +235,7 @@ These routes are in `mcp.ts`. The tools only read: `list_houses`, `house_overvie
 | PATCH     | `/api/houses/:id/festival`              | Owner or co-owner                                   | Choose the festival decorations: off, by the calendar, or one festival                          |
 | POST      | `/api/houses/:id/festival`              | Member                                              | Add an item to the festival scene                                                               |
 | POST      | `/api/houses/:id/join`                  | Session with a valid invite (none needed to rejoin) | Join a house                                                                                    |
-| POST      | `/api/houses/:id/invite`                | Member                                              | Make an invite link (1 to 30 days, 7 by default)                                                |
+| POST      | `/api/houses/:id/invite`                | Member                                              | Make an invite link (1 to 30 days, 7 by default; ends when a member is removed)                 |
 | POST      | `/api/houses/:id/leave`                 | Member, not the owner                               | Leave the house                                                                                 |
 | POST      | `/api/houses/:id/forget-me`             | Member, not the owner                               | Leave and erase one's own data in the house                                                     |
 | POST      | `/api/houses/:id/members/:uid/kick`     | Member (the house checks permission `kick`)         | Remove a member                                                                                 |
@@ -379,7 +381,7 @@ An unregistered `/api/*` path answers `404 {"error":"not_found"}`.
 | `BANK`      | `BankDO`      | House                                                                    | Chips (double-entry ledger), league and loans                                                                                                                                                                                |
 | `FILES`     | `FileDO`      | House                                                                    | Shared files and attachments of task boards, in 1 MB rows of SQLite                                                                                                                                                          |
 | `ACCOUNTS`  | `AccountDO`   | One object (`accounts`), and small ones named `sessions:*` and `homes:*` | Linked sign-ins, saved profiles, LINE link codes and connected AI apps; signed-out sessions; the index of a person's houses                                                                                                  |
-| `DIRECTORY` | `DirectoryDO` | One object (`directory`)                                                 | The list of houses, feature switches, reports from users, monitor counters, the music search quota and the count of stored file bytes                                                                                        |
+| `DIRECTORY` | `DirectoryDO` | One object (`directory`)                                                 | The list of houses, feature switches, reports from users, monitor counters, the music search quota, the shares of the day and the count of stored file bytes                                                                 |
 
 The house and its tables, bank and files are named by the house id. `sessions:*` and `homes:*` spread these two lists
 over up to 4,096 objects each, so that checking a session does not go through the one identity object.
