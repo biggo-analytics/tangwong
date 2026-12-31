@@ -69,8 +69,13 @@ export function CalendarForm(p: {
   const [no, setNo] = useState('');
   const [busy, setBusy] = useState(false);
   const title = useRef<HTMLInputElement>(null);
+  const people = useRef<HTMLElement>(null);
   const online = house.status.value === 'open';
   useEffect(loadAgenda, []);
+  // whoever came for a free time finds the people and the times in sight, not under the edge of the window
+  useEffect(() => {
+    if (p.find) people.current?.scrollIntoView?.({ block: 'start' });
+  }, []);
   useEffect(() => {
     if (!online || mine) return;
     void tryTo(house, { op: 'me' }).then((got) => typeof got !== 'string' && got.is === 'me' && setMine(got));
@@ -210,7 +215,7 @@ export function CalendarForm(p: {
           </div>
         </section>
         {meet && !one && (
-          <section class="nsgrp">
+          <section class="nsgrp" ref={people}>
             <h6>คนในนัด</h6>
             <div class="nscard">
               <Switch

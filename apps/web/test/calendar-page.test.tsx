@@ -460,6 +460,15 @@ describe('making and moving', () => {
     expect(title()).toBe('กุมภาพันธ์ 2570');
   });
 
+  it('starts today at the hour the house opens when it is earlier than that', async () => {
+    vi.setSystemTime(Date.UTC(2027, 0, 3, 21, 11));
+    await draw();
+    await click('นัดใหม่');
+    await form();
+    expect(find('.cal-form button[aria-label="วันที่"]').textContent).toBe('4 ม.ค. 2570');
+    expect(find('.cal-form button[aria-label="เวลาเริ่ม"]').textContent).toBe('09:00');
+  });
+
   it('makes an important date, which takes whole days', async () => {
     await draw();
     await click('นัดใหม่');

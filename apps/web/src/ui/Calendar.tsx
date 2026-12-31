@@ -121,8 +121,9 @@ export function Calendar(
 
   // ── making and changing ──
   const add = (at: Spot = { day }) => {
-    const next = Math.ceil((minute + 1) / 30) * 30;
-    const t1 = at.t1 ?? (at.day === now ? Math.min(next, 1380) : cfg.open);
+    // today from the next half hour on, but not before the house opens
+    const next = at.day === now ? Math.min(Math.ceil((minute + 1) / 30) * 30, 1380) : 0;
+    const t1 = at.t1 ?? Math.max(next, cfg.open);
     setSmall(null);
     setBig({ k: 'form', scope: 'all', draft: { kind: 'meet', title: '', day: at.day, t1, mins: at.mins ?? 60 } });
   };

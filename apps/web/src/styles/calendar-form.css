@@ -2,8 +2,11 @@
 .cal-form {
   gap: 12px;
 }
-.cal-form :is(h6, .nsgrp) {
+.cal-form .nsgrp {
   margin-block: 0;
+}
+.cal-form .nsgrp h6 {
+  margin-block: 2px 6px;
 }
 .cal-kinds {
   display: flex;
