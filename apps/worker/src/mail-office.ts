@@ -386,7 +386,7 @@ export class MailOffice {
       return true;
     }
     this.sql.exec('UPDATE mail_out SET busy = 1, due = ? WHERE seq = ?', now + LEASE, row.seq);
-    const failed = await this.deliver(domain, box.address, draft, box.ref);
+    const failed = await this.deliver(domain, box.address, draft, box.ref, now);
     if (!failed) {
       this.done(row.seq);
       return true;
@@ -422,8 +422,7 @@ export class MailOffice {
     this.sql.exec("UPDATE mail_out SET due = NULL, busy = 0, mail = '' WHERE seq = ?", seq);
   }
 
-  private async deliver(domain: string, address: string, draft: MailDraft, ref?: string) {
-    const now = Date.now();
+  private async deliver(domain: string, address: string, draft: MailDraft, ref?: string, now = Date.now()) {
     const mail = await renderMail(this.env, domain, draft, ref);
     let failed: Awaited<ReturnType<typeof sendMail>> = null;
     if (this.env.E2E_FAKE_MAIL === '1') {
