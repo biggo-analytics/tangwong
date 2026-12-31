@@ -16,6 +16,7 @@ import { SettingGroup, SettingRow } from './SettingGroup';
 import '../styles/mail-settings.css';
 
 const LOOK: Record<MailTopic, [icon: string, tone: 'accent' | 'lav' | 'leaf' | 'sun', name: string, hint: string]> = {
+  leave: ['calendar', 'accent', 'Leave', 'Requests that wait for you, answers to yours, and work left with you'],
   house: ['key', 'leaf', 'Houses and rights', 'When you become an owner, are removed, or a house is deleted'],
   report: ['help', 'sun', 'Your reports', 'When the team answers or closes a report of yours'],
 };

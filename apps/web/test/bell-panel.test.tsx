@@ -196,3 +196,15 @@ it('reads one task notice on a click and marks the rest when all are read', () =
   expect(read).not.toHaveBeenCalled();
   expect(onGo).toHaveBeenCalledWith({ k: 'task', board: 4, card: 9 });
 });
+
+it('opens the request a leave notice is about', () => {
+  const onLeave = vi.fn();
+  house.lvNotices.value = {
+    items: [{ id: 1, kind: 'wait', req: 7, actor: 'มด', text: 'มด ขอลาพักร้อน', at: Date.now(), read: false }],
+    unread: 1,
+  };
+  act(() => render(<BellPanel house={house} onGo={onGo} onLeave={onLeave} onClose={onClose} />, host));
+  act(() => (items()[0] as HTMLElement).click());
+  expect(onLeave).toHaveBeenCalledWith(7);
+  expect(onClose).toHaveBeenCalled();
+});

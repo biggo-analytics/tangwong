@@ -509,6 +509,7 @@ size for the same files. These are the limits of 2027-01-01. The test is the sou
 | From a meeting to a board: lines in the meeting panel     | 5                 |
 | From a meeting to a board: window to check the plan       | 10                |
 | Sending items to a board, with the pick lists it shares   | 8                 |
+| Uploading a file to a card or a leave request             | 1                 |
 | Meeting summary                                           | 5                 |
 | Transcript export                                         | 2                 |
 | Leave requests                                            | 24                |
