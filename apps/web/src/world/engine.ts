@@ -947,6 +947,11 @@ export class World {
   /** The land brush (ADR 0049): how many tiles wide, and whether it erases. */
   readonly brushSize = signal<1 | 2 | 3>(1);
   readonly landErase = signal(false);
+  /** The ที่ดิน tool's box mode: a drag fills the whole rectangle (painted on release, outlined while dragging). */
+  readonly landBox = signal(false);
+  /** What was painted before the box being dragged, and the box itself (tiles, inclusive corners), null between drags. */
+  private boxBase: Set<string> | null = null;
+  private boxRect: TileRect | null = null;
   /** Tiles painted (add) or marked for erasing (del) and not yet confirmed, as "x,y". */
   private paint = { add: new Set<string>(), del: new Set<string>() };
   /** How many tiles the current stroke set holds (the panel shows it). */
@@ -3338,6 +3343,14 @@ export class World {
   /** The ที่ดิน tool: paint (false) or erase (true). Switching drops what was drawn and not yet confirmed. */
   setLandErase(on: boolean) {
     this.landErase.value = on;
+    this.landBox.value = false;
+    this.setBrushSize(this.brushSize.value);
+  }
+
+  /** The ที่ดิน tool's three modes: the brush, a box (drag a rectangle) and the eraser (a brush that takes land away). */
+  setLandMode(m: 'brush' | 'box' | 'erase') {
+    this.landErase.value = m === 'erase';
+    this.landBox.value = m === 'box';
     this.setBrushSize(this.brushSize.value);
   }
 
@@ -3350,6 +3363,8 @@ export class World {
   }
 
   private clearPaint() {
+    this.boxBase = null;
+    this.boxRect = null;
     this.paint.add.clear();
     this.paint.del.clear();
     this.paintCount.value = 0;
@@ -3370,6 +3385,22 @@ export class World {
           if (own.has(k)) this.paint.del.add(k);
         } else if (!own.has(k)) this.paint.add.add(k);
       }
+    this.paintCount.value = this.paint.add.size + this.paint.del.size;
+  }
+
+  /** The box from the tile where the drag began to this one: every free tile in it joins what was painted before. */
+  private stampBox(a: { x: number; y: number }, b: { x: number; y: number }) {
+    const x0 = Math.min(a.x, b.x);
+    const y0 = Math.min(a.y, b.y);
+    this.boxRect = { x: x0, y: y0, w: Math.abs(a.x - b.x) + 1, h: Math.abs(a.y - b.y) + 1 };
+    const own = new Set<string>();
+    for (const p of this.layout.land)
+      for (let y = p.y; y < p.y + p.h; y++) for (let x = p.x; x < p.x + p.w; x++) own.add(`${x},${y}`);
+    const next = new Set(this.boxBase ?? []);
+    const r = this.boxRect;
+    for (let y = r.y; y < r.y + r.h; y++)
+      for (let x = r.x; x < r.x + r.w; x++) if (!own.has(`${x},${y}`)) next.add(`${x},${y}`);
+    this.paint.add = next;
     this.paintCount.value = this.paint.add.size + this.paint.del.size;
   }
 
@@ -3472,6 +3503,7 @@ export class World {
     this.buildTool.value = t;
     this.clearPaint();
     this.landErase.value = false;
+    this.landBox.value = false;
     this.planPick.value = null;
     this.wallErase.value = false;
     this.editSel.value = null;
@@ -3653,7 +3685,10 @@ export class World {
     } catch {}
     if (tool === 'land') {
       // the brush: a new stroke starts from what was painted before (confirm sends it all at once)
-      this.stamp(tile);
+      if (this.landBox.value) {
+        this.boxBase = new Set(this.paint.add);
+        this.stampBox(tile, tile);
+      } else this.stamp(tile);
       this.setGhost(this.makeGhost('land', this.ghostRect0, false));
     } else if (tool === 'room' || tool === 'corridor')
       this.setGhost(this.makeGhost(tool, this.dragRect(tool, tile, tile), false));
@@ -3740,7 +3775,8 @@ export class World {
     if (!w) return;
     if (tool === 'land') {
       const at = this.tileAt(w.x, w.y);
-      this.stampLine(g.lastTile ?? g.tile, at);
+      if (this.landBox.value && this.boxBase) this.stampBox(g.tile, at);
+      else this.stampLine(g.lastTile ?? g.tile, at);
       g.lastTile = at;
       this.setGhost(this.makeGhost('land', this.ghostRect0, false));
     } else if (tool === 'room' || tool === 'corridor')
@@ -3810,6 +3846,8 @@ export class World {
     }
     if (tool === 'land') {
       // the stroke ends; more strokes can follow before the one confirm
+      this.boxBase = null;
+      this.boxRect = null;
       this.setGhost(this.makeGhost('land', this.ghostRect0, true));
       return;
     }
@@ -4008,6 +4046,15 @@ export class World {
       for (const k of keys) {
         const [tx, ty] = k.split(',').map(Number) as [number, number];
         g.fillRect(tx * TILE, ty * TILE, TILE, TILE);
+      }
+      const box = this.boxRect;
+      if (box) {
+        // the box being dragged: its outline (before release it is still only a preview)
+        g.lineWidth = 2 / this.S;
+        g.strokeStyle = `rgba(${col},1)`;
+        g.setLineDash([6 / this.S, 4 / this.S]);
+        g.strokeRect(box.x * TILE, box.y * TILE, box.w * TILE, box.h * TILE);
+        g.setLineDash([]);
       }
       if (!gh.ok && gh.reason) this.drawReason(g, gh.rect, LAYOUT_REASON_TH[gh.reason] ?? 'ทำไม่ได้ตรงนี้');
     } else if (gh && !planned) {

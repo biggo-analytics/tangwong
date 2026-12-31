@@ -117,6 +117,25 @@ test('room builder: land on the left and top, a room, a corridor with a door, fu
   await panel.getByRole('button', { name: 'ยกเลิก' }).click();
   await expect(cv).toHaveAttribute('data-ghost', '');
 
+  // box mode: one drag fills the whole rectangle (live while dragging, kept on release); a second box adds to it
+  await panel.getByRole('button', { name: 'ลากเป็นกรอบ', exact: true }).click();
+  await expect(panel.getByRole('button', { name: 'ลากเป็นกรอบ', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const b0 = await tilePt(cv, 14, -3);
+  const b1 = await tilePt(cv, 16, -1);
+  await a.mouse.move(b0.x, b0.y);
+  await a.mouse.down();
+  await a.mouse.move(b1.x, b1.y, { steps: 6 });
+  await expect(cv).toHaveAttribute('data-ghost', 'land:14,-3,3,3:ok:0'); // still dragging
+  await a.mouse.up();
+  await expect(cv).toHaveAttribute('data-ghost', 'land:14,-3,3,3:ok:1');
+  await expect(panel.getByRole('status')).toContainText('ทา 9 ช่อง');
+  await dragTiles(a, cv, [14, -4], [15, -4]); // a second box above, kept together with the first
+  await expect(panel.getByRole('status')).toContainText('ทา 11 ช่อง');
+  await panel.getByRole('button', { name: 'ยืนยัน', exact: true }).click();
+  await expect(cv).toHaveAttribute('data-ghost', '');
+  await expect(cv).toHaveAttribute('data-land', /^[2-9]/);
+  await expect(cvB).toHaveAttribute('data-land', /^[2-9]/);
+
   // ห้อง: a room over the house is red (no land), on the new plot it is green
   await panel.getByRole('button', { name: 'สร้างห้อง', exact: true }).click();
   await dragTiles(a, cv, [-3, 10], [6, 17]);
