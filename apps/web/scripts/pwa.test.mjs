@@ -330,8 +330,8 @@ test('the first page, player client, owner tools, house festivals, optional team
   assert.ok(githubTools <= 8 * 1024, `GitHub chat settings JS + CSS gzip: ${githubTools} bytes`);
   assert.ok(onceOnly <= 12 * 1024, `tour + away card JS + CSS gzip: ${onceOnly} bytes`);
   // 720 KiB: cars, fight mode, farm poses and usable things outgrew 640 KiB (2026-12-29)
-  // 724 KiB: main was already 78 B under 720 KiB, and the land box mode adds 730 B (2026-12-31)
-  assert.ok(total <= 724 * 1024, `player JS + CSS gzip: ${total} bytes`);
+  // 728 KiB: 724 KiB was full again after the leave flow and stumps fixes, and the measured house clock adds 49 B over it (2027-01-01)
+  assert.ok(total <= 728 * 1024, `player JS + CSS gzip: ${total} bytes`);
   assert.ok(workspace > 0 && workspace <= 48 * 1024, `team workspace JS + CSS gzip: ${workspace} bytes`);
   assert.ok(optional > 0 && optional <= 18 * 1024, `on-demand management tools gzip: ${optional} bytes`);
   assert.ok(ownerTools > 0 && ownerTools <= 5 * 1024, `on-demand owner tools gzip: ${ownerTools} bytes`);
