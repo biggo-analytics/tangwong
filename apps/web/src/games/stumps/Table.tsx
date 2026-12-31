@@ -64,6 +64,10 @@ const BOTS: [BotStyle, string][] = [
 /** What a burrow is drawn with when only its stage is known (others never learn the real count). */
 /** The banner row above the scene, in screen pixels. */
 const BANNER_H = 40;
+/** How long a tap the table has not answered stays on screen. */
+const TAP_WAIT_MS = 3000;
+/** How far my faded card stands off while the last round's cards are still out, so it never hides under its twin. */
+const GHOST_NUDGE = 10;
 const STAGE_SAMPLE = [0, 2, 8, 20, 30];
 const STAGE_LABELS = ['ว่าง', '1–4 ชิ้น', '5–15 ชิ้น', '16–25 ชิ้น', '26+ ชิ้น'];
 const sum = (c: StumpsCounts | undefined | null) => (c ? c.reduce((a, b) => a + b, 0) : 0);
@@ -143,10 +147,31 @@ export function StumpsTable(props: GameTableProps) {
     if (over && you !== null) (view?.winners.includes(you) ? sfx.win : sfx.lose)();
   }, [over]);
 
+  // my tap shows at once; the table's answer takes over when it says the same, or after a while if it never does
+  const [tapped, setTapped] = useState<{
+    round: number;
+    turn: number;
+    choice: NonNullable<StumpsView['choice']>;
+  } | null>(null);
+  const mine =
+    tapped && playing && tapped.round === view.round && tapped.turn === view.turn
+      ? tapped.choice
+      : (view?.choice ?? null);
+  const answered = JSON.stringify(view?.choice ?? null);
+  useEffect(() => {
+    if (tapped && JSON.stringify(tapped.choice) === answered) setTapped(null);
+  }, [answered]);
+  useEffect(() => {
+    if (!tapped) return;
+    const t = setTimeout(() => setTapped(null), TAP_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [tapped]);
   const choose = (k: 'stump' | 'steal' | 'store', i?: number) => {
-    if (canPick) send(i === undefined ? { t: 'pick', k } : { t: 'pick', k, n: i });
+    if (!canPick || !view) return;
+    const choice = (i === undefined ? { k } : { k, n: i }) as NonNullable<StumpsView['choice']>;
+    setTapped({ round: view.round, turn: view.turn, choice });
+    send({ t: 'pick', ...choice });
   };
-  const mine = view?.choice ?? null;
   const picked = (k: string, i?: number) =>
     !!mine && mine.k === k && (i === undefined || ('n' in mine && mine.n === i));
 
@@ -401,7 +426,7 @@ export function StumpsTable(props: GameTableProps) {
 
   // my own pick, to me alone, the moment I tap: a half transparent card beside what I picked (others see only that I have picked)
   let ghost: ComponentChildren = null;
-  if (canPick && mine && you !== null && !reveal) {
+  if (canPick && mine && you !== null) {
     const mineOnly: (typeof mine | null)[] = [];
     mineOnly[you] = mine;
     const sp = cardSpots(mineOnly, layout, slotOf, scale)[0];
@@ -410,7 +435,7 @@ export function StumpsTable(props: GameTableProps) {
       ghost = (
         <Card
           key={`g${mine.k}${'n' in mine ? mine.n : ''}`}
-          spot={sp}
+          spot={reveal ? { ...sp, x: sp.x + GHOST_NUDGE, y: sp.y - GHOST_NUDGE } : sp}
           pid={s ? seatPortrait(s) : 'jam'}
           name="คุณ"
           reduced
@@ -590,10 +615,10 @@ export function StumpsTable(props: GameTableProps) {
             {seatBox}
             {stash}
             {targets}
-            {ghost}
             {pills}
             {histBox}
             {overlay}
+            {ghost}
           </div>
         </div>
       </div>
