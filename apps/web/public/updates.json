@@ -1,5 +1,18 @@
 [
   {
+    "id": "build-fold-reason",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "พับการ์ดแล้วยังเห็นว่าทำไมวางไม่ได้",
+      "ในแผงสร้างห้อง แม้พับการ์ดเครื่องมือไว้ ข้อความสีแดงบอกเหตุผลที่วางไม่ได้และกล่องยืนยันลบยังแสดงอยู่"
+    ],
+    "en": [
+      "A folded card still says why it won't fit",
+      "In the room builder, a folded tool card still shows the red reason something cannot be placed, and the delete confirmation."
+    ]
+  },
+  {
     "id": "build-swatches-fold",
     "day": null,
     "kind": "improved",
