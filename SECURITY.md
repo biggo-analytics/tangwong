@@ -489,7 +489,9 @@ are optional: they stay off until an operator sets the secret or service that th
 - **A single appointment as a file** (`GET /api/houses/:id/cal/:item`) needs the session of a member who can see it. Text in
   these files is escaped by the kernel (RFC 5545), so a title cannot add a line of its own.
 - **Limits.** 1,000 items in a house that are not over, 300 of one person, 200 guests, 200 single changes of one item, and 62
-  days and 1,500 entries in one look. Looking and searching share a budget with [other wide searches](#rate-limits).
+  days and 1,500 entries in one look. Looks, searches for a time and changes that take a room share a budget with
+  [other wide searches](#rate-limits). What one member puts into the bells of others has a budget too: 2,000 notices at
+  once, refilled by 20 per second.
 - **How it goes away.** What has been over for two years is deleted when somebody adds an item. Leaving or removal deletes the
   person's answers, notices, address and settings. What they made stays with the house, except for items that nobody else can
   see. Erasing a person deletes those too, with every notice about them.
@@ -1282,7 +1284,7 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 - **การหาเวลาว่าง** ใครในบ้านก็ถามได้ว่าสมาชิกไม่เกิน 50 คนว่างเมื่อไร คำตอบบอกว่าใครไม่ว่างช่วงไหน บอกชื่อนัดเฉพาะเมื่อคนถามเห็นนัดนั้นได้ และบอกว่า “ลา” เฉพาะเมื่อปฏิทินของบ้านแสดงการลา
 - **ลิงก์สำหรับโปรแกรมอื่น** (`GET /api/cal/:id/:file`) Google Calendar, Apple และ Outlook เข้าสู่ระบบไม่ได้ ใครรู้ลิงก์จึงอ่านได้ ลิงก์สร้างเมื่อเจ้าตัวขอเท่านั้น และมีเลขสุ่ม 192 บิต ในนั้นมีนัด งาน และวันลาของเจ้าของลิงก์ กับวันสำคัญและวันหยุดของบ้าน ไม่มีวันลาของคนอื่นและไม่มีรายละเอียดของนัด เมื่อเปลี่ยนหรือปิดลิงก์ หรือออกจากบ้าน ลิงก์เดิมใช้ไม่ได้ทันที จำนวนคำขอจำกัดต่อเครือข่ายและต่อบ้าน ลิงก์นี้อาจปรากฏใน log คำขอของ Worker เหมือนที่อยู่อื่น ซึ่งอ่านได้เฉพาะผู้ดูแลระบบ
 - **นัดเดียวเป็นไฟล์** (`GET /api/houses/:id/cal/:item`) ต้องใช้ session ของสมาชิกที่เห็นนัดนั้นได้ ข้อความในไฟล์ถูกแปลงอักขระพิเศษใน Rust ตาม RFC 5545 ชื่อนัดจึงแทรกบรรทัดของตัวเองไม่ได้
-- **ขีดจำกัด** บ้านละ 1,000 รายการที่ยังไม่จบ คนละ 300 รายการ แขก 200 คน การแก้เฉพาะครั้ง 200 ครั้งต่อรายการ และดูได้ครั้งละ 62 วันหรือ 1,500 รายการ การดูและการหาเวลาว่างใช้โควตาร่วมกับ[การค้นหาอื่น](#การจำกัดอัตรา-rate-limit)
+- **ขีดจำกัด** บ้านละ 1,000 รายการที่ยังไม่จบ คนละ 300 รายการ แขก 200 คน การแก้เฉพาะครั้ง 200 ครั้งต่อรายการ และดูได้ครั้งละ 62 วันหรือ 1,500 รายการ การดู การหาเวลาว่าง และการแก้ที่ใช้ห้องประชุม ใช้โควตาร่วมกับ[การค้นหาอื่น](#การจำกัดอัตรา-rate-limit) การแจ้งเตือนที่คนหนึ่งใส่ในกระดิ่งของคนอื่นมีโควตาเช่นกัน คือ 2,000 รายการในคราวเดียว คืนวินาทีละ 20 รายการ
 - **การลบ** รายการที่จบไปเกินสองปีถูกลบเมื่อมีคนเพิ่มรายการใหม่ การออกจากบ้านหรือถูกเชิญออกลบคำตอบ การแจ้งเตือน ลิงก์ และค่าตั้งของคนนั้น สิ่งที่คนนั้นสร้างยังอยู่กับบ้าน ยกเว้นรายการที่ไม่มีคนอื่นเห็น การลบข้อมูลลบรายการเหล่านั้นด้วย พร้อมทุกการแจ้งเตือนที่พูดถึงมัน
 
 #### งานและเหตุขัดข้อง

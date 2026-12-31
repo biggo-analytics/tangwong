@@ -282,7 +282,7 @@ export interface CalDays {
 /**
  * `gone`: it is not there, or not for me. `denied`: mine to see, not to change. `full` and `mine`: too much in the house,
  * or of my own. `far`: too long ago or too far ahead. `room`: taken, with the day and by what. `never`: the rule gives no
- * day at all. `moves`: too many single times were changed. `busy`: too many questions at once, so ask again in a moment.
+ * day at all. `moves`: too many single times were changed. `busy`: too much at once, so try again in a moment.
  */
 export type CalNo = 'gone' | 'denied' | 'full' | 'mine' | 'far' | 'room' | 'never' | 'moves' | 'busy' | 'bad';
 

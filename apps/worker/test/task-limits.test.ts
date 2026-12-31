@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { waitFor } from './helpers';
 import { type Client, card, code, crew, kit, scan, settle, sleep, sql, wake } from './task-helpers';
 
-/* How much of the house's one thread the boards of one member may take (workLeft in tasks.ts, timedRules in
+/* How much of the house's one thread the boards of one member may take (WorkBudget in space-rate.ts, timedRules in
  * task-rules.ts), and that everything within reason still works. */
 
 /** `n` cards at the end of a column, straight into the store: this many messages would take a minute. */

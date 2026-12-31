@@ -43,6 +43,7 @@ import {
 } from '@tangwong/protocol';
 import { dueAt, reminderMinutes, TK_KIT_INFO } from '@tangwong/protocol/task-logic';
 import { BANGKOK } from './bangkok';
+import { WorkBudget } from './space-rate';
 import { contains } from './sql-text';
 import { activity, dropWatches, linkMsg, listWatch, star, vote, watchedLists } from './task-extra';
 import { buildKit } from './task-kits';
@@ -131,11 +132,9 @@ const LOG_PER_BOARD = 1000;
 const LOG_CUT = 16;
 const NOTICE_KEEP = 200;
 const SENT_KEEP_MS = 60 * DAY_MS;
-/** The work of one member, in cards changed: this many at once, and then as many a second (`workLeft`). */
+/** The work of one member, in cards changed: this many at once, and then as many a second. */
 const WORK_BURST = 6000;
 const WORK_PER_SECOND = 400;
-/** The longest anybody waits after something very large, in work they still owe. */
-const WORK_OWED = 12_000;
 /** Checklist lines one copy of a column or a board may bring along: with these it still takes well under a second. */
 const COPY_ITEMS = 50_000;
 /** With more dates and rules than this to go through, an edit leaves them to the alarm, which comes at the latest this soon. */
@@ -1059,28 +1058,15 @@ export class TaskBoards {
   /**
    * What the messages of one member cost the house, in cards changed (about a twelfth of a millisecond each, of the one
    * thread everybody shares). Twenty messages a second is fine for a page, and far too much when each of them moves two
-   * thousand cards or has them all read again, so the work has a budget as well. It is charged after the work: one large
-   * change always fits, and the next one waits.
+   * thousand cards or has them all read again, so the work has a budget as well.
    */
-  private readonly work = new Map<string, { at: number; left: number }>();
+  private readonly work = new WorkBudget(WORK_BURST, WORK_PER_SECOND);
   /** Whose message is being handled: what is read, copied and sent because of it is their work. */
   private acting = '';
 
-  private workLeft(uid: string): number {
-    const w = this.work.get(uid);
-    if (!w) return WORK_BURST;
-    const left = Math.min(WORK_BURST, w.left + ((this.h.now() - w.at) / 1000) * WORK_PER_SECOND);
-    if (left >= WORK_BURST) this.work.delete(uid);
-    return left;
-  }
-
-  private charge(uid: string, n: number) {
-    if (n > 0) this.work.set(uid, { at: this.h.now(), left: Math.max(-WORK_OWED, this.workLeft(uid) - n) });
-  }
-
   /** Charge whoever's message is being handled, if any: the alarm works for nobody in particular. */
   spend(n: number) {
-    if (this.acting) this.charge(this.acting, n);
+    if (this.acting) this.work.charge(this.acting, n, this.h.now());
   }
 
   /**
@@ -1100,7 +1086,7 @@ export class TaskBoards {
       this.pendingNotices.length = had;
       throw e;
     }
-    this.charge(actor, o.cards.size + o.gone.size + o.spent);
+    this.work.charge(actor, o.cards.size + o.gone.size + o.spent, this.h.now());
     this.publish(o);
     // whoever set the rules off has to know that they did not get to every card
     if (o.left.size) this.tellMine(actor, { v: 1, t: 'tk.rule.left', board, cards: o.left.size });
@@ -1517,7 +1503,8 @@ export class TaskBoards {
     this.pendingNotices.length = 0;
     if (!this.h.isMember(uid)) return this.err(ws, 'tk_not_allowed');
     // (closing something only makes less work)
-    if (this.workLeft(uid) <= 0 && m.t !== 'tk.close' && m.t !== 'tk.card.close') return this.err(ws, 'rate_limited');
+    if (this.work.left(uid, this.h.now()) <= 0 && m.t !== 'tk.close' && m.t !== 'tk.card.close')
+      return this.err(ws, 'rate_limited');
     this.acting = uid;
     try {
       this.answer(ws, uid, m);

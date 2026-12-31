@@ -8,6 +8,7 @@ import {
   GAME_LABELS,
 } from '@tangwong/protocol';
 import { beforeEach, expect, it } from 'vitest';
+import type { WorkBudget } from '../src/space-rate';
 import { at, cal, calHouse, make, open, rows, want } from './calendar-kit';
 import { grant, sameDay } from './helpers';
 import { ask, inside, later, lv, monday, setup, state, today, told } from './leave-kit';
@@ -287,6 +288,8 @@ it('keeps to its limits', async () => {
   const whole = await make(s.cm, { kind: 'day', title: 'วันเกิดบ้าน', day, days: 1, mins: 30, remind: 60 });
   const saved = await open(s.cm, whole);
   expect([saved.t1, saved.mins, saved.days, saved.remind]).toEqual([undefined, undefined, undefined, 0]);
+  const rule = { unit: 'week', every: 1 } as const;
+  const weekly = await make(s.cm, { ...draft, rule });
 
   /** Many of them at once, by somebody. */
   const fill = (uid: string, n: number, last: string) =>
@@ -302,6 +305,10 @@ it('keeps to its limits', async () => {
     });
   await fill(s.mod.uid, CAL_MINE_MAX, day);
   expect(await cal(s.cm, { op: 'new', ...draft })).toEqual(NO('mine'));
+  // a change from one time on makes two out of one
+  const next = { ...draft, day: later(day, 7), rule };
+  const cut = { op: 'edit', id: weekly, scope: 'next', own: next.day } as const;
+  expect(await cal(s.cm, { ...cut, ...next })).toEqual(NO('mine'));
   const other = await make(s.ct, draft);
   await fill(s.owner.uid, CAL_ITEMS_MAX, day);
   expect(await cal(s.ct, { op: 'new', ...draft })).toEqual(NO('full'));
@@ -314,6 +321,16 @@ it('keeps to its limits', async () => {
   expect(left).toEqual([]);
   expect(await open(s.ct, other)).toMatchObject({ title: 'นัด' });
 
+  // nobody rings the bells of the others without end, and the others do not have to wait for them
+  await inside(s.id, (_sql, o) => {
+    const { bells } = (o as unknown as { calendar(): { bells: WorkBudget } }).calendar();
+    bells.charge(s.mod.uid, 9999, Date.now());
+  });
+  expect(await cal(s.cm, { op: 'edit', id: plain, scope: 'all', ...draft, all: true })).toEqual(NO('busy'));
+  expect(await cal(s.cm, { op: 'del', id: plain, scope: 'all' })).toEqual(NO('busy'));
+  expect(await open(s.cm, plain)).not.toHaveProperty('all');
+  await make(s.ct, draft);
+
   // a page never holds more than it can show
   await fill(s.owner.uid, CAL_ROWS_MAX + 1, later(day, 3));
   const { view } = await want(s.ct, 'view', { op: 'view', from: day, to: later(day, 6) });
@@ -325,5 +342,6 @@ it('keeps to its limits', async () => {
   });
   expect(await cal(s.cm, { op: 'view', from, to: from })).toEqual(NO('busy'));
   expect(await cal(s.cm, { op: 'free', uids: [s.mod.uid], mins: 60, from, to: from })).toEqual(NO('busy'));
+  expect(await cal(s.ct, { op: 'new', ...draft, zone: 'meet' })).toEqual(NO('busy'));
   await want(s.cm, 'item', { op: 'open', id: plain });
 });

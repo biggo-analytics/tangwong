@@ -51,6 +51,7 @@ import { taskEntries } from './calendar-tasks';
 import { type CalFacts, calMail, calText, morning } from './calendar-words';
 import type { HouseDraft } from './house-mail';
 import { type WorkDays, workDays } from './leave-rust';
+import { WorkBudget } from './space-rate';
 
 /*
  * The calendar of a house (ADR 0057): its appointments and important dates in SpaceDO's SQLite, and one view of
@@ -168,6 +169,9 @@ const DAYS_AHEAD = 400;
 const FEED_BACK = 31;
 const FEED_AHEAD = 366;
 const SLOTS = 12;
+/** What one member may put into the bells of others: this much at once, and then so much a second. */
+const BELLS_BURST = 2000;
+const BELLS_PER_SECOND = 20;
 const NO_MOVES: Moves = new Map();
 const NOBODY: People = { invited: [], answers: new Map() };
 
@@ -190,6 +194,9 @@ const sameTime = (a: CalTime, b: CalTime) =>
   a.day === b.day && a.t1 === b.t1 && (a.days ?? 1) === (b.days ?? 1) && (a.mins ?? 0) === (b.mins ?? 0);
 
 export class HouseCalendar {
+  /** One change to an appointment of the whole house rings the bell of every member, so bells are counted, not messages. */
+  private readonly bells = new WorkBudget(BELLS_BURST, BELLS_PER_SECOND);
+
   constructor(private readonly h: CalendarHost) {}
 
   private get sql() {
@@ -743,24 +750,28 @@ export class HouseCalendar {
   private add(uid: string, a: CalDraft): CalAnswer {
     const d = this.tidy(uid, a);
     if ('is' in d) return d;
-    const today = this.today();
-    this.sql.exec('DELETE FROM cal_items WHERE last < ?', dateOf(dayNr(today) - KEEP_DAYS));
+    this.sql.exec('DELETE FROM cal_items WHERE last < ?', dateOf(dayNr(this.today()) - KEEP_DAYS));
     this.sweep();
-    const { all, mine } = this.sql
-      .exec<{ all: number; mine: number }>(
-        'SELECT COUNT(*) AS "all", COUNT(CASE WHEN uid = ? THEN 1 END) AS mine FROM cal_items WHERE last >= ?',
-        uid,
-        today,
-      )
-      .one();
-    if (all >= CAL_ITEMS_MAX) return no('full');
-    if (mine >= CAL_MINE_MAX) return no('mine');
+    const full = this.full(uid);
+    if (full) return full;
     const taken = d.zone && this.taken(uid, d.zone, this.roomTimes(d), 0);
     if (taken) return taken;
     const id = this.h.tx(() => this.insert(uid, d));
     this.tell(this.guestsOf(id), 'new', id, uid);
     this.h.moved();
     return { is: 'done', id, day: d.day };
+  }
+
+  /** Why no other item of this person fits, if so. What is over does not count. */
+  private full(uid: string): No | null {
+    const { all, mine } = this.sql
+      .exec<{ all: number; mine: number }>(
+        'SELECT COUNT(*) AS "all", COUNT(CASE WHEN uid = ? THEN 1 END) AS mine FROM cal_items WHERE last >= ?',
+        uid,
+        this.today(),
+      )
+      .one();
+    return all >= CAL_ITEMS_MAX ? no('full') : mine >= CAL_MINE_MAX ? no('mine') : null;
   }
 
   private guestsOf(id: number): string[] {
@@ -901,6 +912,8 @@ export class HouseCalendar {
     if (next?.count !== undefined && next.count < 1) return no('gone');
     const d = this.tidy(r.uid, { ...a, kind: r.kind, ...(next && { rule: next }) });
     if ('is' in d) return d;
+    const full = this.full(r.uid);
+    if (full) return full;
     const taken = d.zone && this.taken(uid, d.zone, this.roomTimes(d), r.id);
     if (taken) return taken;
     const changed = !sameTime({ ...this.timeOf(r), day: d.day }, this.asTime(d)) || d.day !== own;
@@ -1174,6 +1187,7 @@ export class HouseCalendar {
   /** The bell alone. Answers who heard of it: not the one who did it, and nobody who has left. */
   private ring(uids: string[], kind: CalNoticeKind, item: number, own: string, actor: string, text: string): string[] {
     const to = [...new Set(uids)].filter((uid) => uid !== actor && this.h.member(uid));
+    if (actor) this.bells.charge(actor, to.length, this.h.now());
     for (const uid of to) {
       // the newest reminder of an item takes the place of the one before
       if (kind === 'soon')
@@ -1225,8 +1239,12 @@ export class HouseCalendar {
       this.sql.exec('UPDATE cal_notice SET read = 1 WHERE uid = ?', uid);
       return this.sendNotices(uid);
     }
-    const wide = a.op === 'view' || a.op === 'free';
-    if (wide && !this.h.mayLook(uid)) return this.h.send(ws, { v: 1, t: 'cal', req: m.req, ...no('busy') });
+    const saves = a.op === 'new' || a.op === 'edit';
+    // when people have time, and who has a room, is looked for in the whole calendar like the days of a month
+    const wide = a.op === 'view' || a.op === 'free' || (saves && !!a.zone);
+    const rings = saves || a.op === 'del' || a.op === 'answer';
+    if ((wide && !this.h.mayLook(uid)) || (rings && this.bells.left(uid, this.h.now()) <= 0))
+      return this.h.send(ws, { v: 1, t: 'cal', req: m.req, ...no('busy') });
     // an open item too: it is asked for before the days are, and a change between the two must not be missed
     if (a.op === 'view' || a.op === 'open') this.h.subscribe(ws);
     this.h.send(ws, { v: 1, t: 'cal', req: m.req, ...this.run(uid, a) });
