@@ -1,4 +1,4 @@
-import { env, runInDurableObject } from 'cloudflare:test';
+import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { CLAIM_AFTER_MS, type StumpsState, type StumpsView } from '@tangwong/games';
 import type { TableServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
@@ -121,4 +121,31 @@ it('stumps: only a verified five-minute absence can restart the clock on an unti
   expect((await a.next('error')).code).toBe('cannot_claim');
   a.ws.close();
   ws[1]!.ws.close();
+});
+
+it('stumps: the bots all choose on one alarm, and picks made meanwhile do not push that alarm back', async () => {
+  const { ws, stub } = await seatedTable();
+  const a = ws[0]!;
+  for (const seat of [3, 4, 5]) a.send({ t: 'addBot', seat, style: 'easy' });
+  await viewWhere(a, (v) => !!v.seats[5]);
+  a.send({ t: 'start' });
+  await viewWhere(a, (v) => v.phase === 'choose');
+  const alarm = () => runInDurableObject(stub(), (_o, state) => state.storage.getAlarm());
+  const due = await alarm();
+  expect(due).not.toBeNull();
+  await new Promise((done) => setTimeout(done, 100));
+  a.send({ t: 'pick', k: 'stump', n: 0 });
+  await viewWhere(a, (v) => v.choice !== null);
+  // the alarm may already have fired by itself; if it is still waiting, it waits for the same moment
+  if (!lastView(a)!.chosen[3]) {
+    expect(await alarm()).toBe(due);
+    await runDurableObjectAlarm(stub());
+  }
+  const view = await viewWhere(a, (v) => v.chosen[3] === true);
+  expect(view.chosen.slice(3)).toEqual([true, true, true]);
+  expect(view.turn).toBe(1);
+  // one update carried all three bots
+  const updates = a.msgs.flatMap((m) => (m.t === 'state' && m.view.phase === 'choose' ? [m.view] : []));
+  expect(updates.map((v) => v.chosen.slice(3).filter(Boolean).length).filter((n) => n > 0 && n < 3)).toEqual([]);
+  for (const c of ws) c.ws.close();
 });
