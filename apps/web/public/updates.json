@@ -10,6 +10,19 @@
     ]
   },
   {
+    "id": "stumps-less-waiting",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ตอไม้กลางป่าเดินเกมไวขึ้น",
+      "บอทเลือกพร้อมกันทีเดียว ไม่ต้องรอทีละตัว การกดของเพื่อนไม่ทำให้บอทช้าลงอีก และเครื่องช้าลื่นขึ้นเพราะฉากวาดใหม่เฉพาะตอนที่ภาพเปลี่ยน"
+    ],
+    "en": [
+      "Stumps moves faster",
+      "The bots choose together instead of one after another, other people's picks no longer delay them, and slower devices redraw the scene only when it changes."
+    ]
+  },
+  {
     "id": "leave-flow",
     "day": null,
     "kind": "new",

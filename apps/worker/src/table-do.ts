@@ -102,6 +102,8 @@ export class TableDO extends DurableObject<Env> {
   private lastSummary = '';
   private lastBoard = '';
   private lastSentAt = 0;
+  /** When the bots are to move, while one has a move to make (memory only: after hibernation a new delay starts). */
+  private botAt: number | null = null;
   private boardTimer = false;
   /** Goes up whenever the table is emptied: a buy-in the bank answers after that goes back to its owner. */
   private emptied = 0;
@@ -807,7 +809,10 @@ export class TableDO extends DurableObject<Env> {
     this.checkReset();
     const ctx = this.gameCtx();
     const bot = this.game.bot?.step(this.s, ctx);
-    if (bot && this.act(bot, null)) return;
+    if (bot) {
+      this.botAt = null;
+      if (this.botTurn(bot, ctx)) return;
+    }
     const deadline = this.status().deadline;
     if (deadline !== null && ctx.now >= deadline) {
       // A rejected timeout cannot be retried at the same expired deadline.
@@ -826,6 +831,25 @@ export class TableDO extends DurableObject<Env> {
 
   private gameCtx(): GameCtx {
     return { rng: cryptoRng(), now: Date.now() };
+  }
+
+  /** One bot's move, or, where everyone chooses at once, the moves of every bot still to choose in this round. */
+  private botTurn(first: unknown, ctx: GameCtx): boolean {
+    const g = this.game!;
+    if (!g.together) return this.act(first, null);
+    const r: Result<State> = g.apply(this.s, first as never, ctx);
+    if (!r.ok) return this.act(first, null);
+    const round = g.together(this.s);
+    let next = r.state;
+    while (g.together(next) === round) {
+      const action = g.bot?.step(next, ctx);
+      if (!action) break;
+      const more: Result<State> = g.apply(next, action as never, ctx);
+      if (!more.ok) break;
+      next = more.state;
+    }
+    this.commit(next);
+    return true;
   }
 
   private act(action: unknown, ws: WebSocket | null): boolean {
@@ -956,7 +980,9 @@ export class TableDO extends DurableObject<Env> {
     // A search bot only needs to solve its position when the alarm actually fires.
     const bot = this.game.bot;
     const due = bot?.due ? bot.due(this.s) : bot?.step(this.s, { rng: seededRng(0), now });
-    let at: number | null = due ? now + BOT_DELAY_MS : null;
+    // where everyone chooses at once, the bots' alarm already set stands: a person's pick must not push it back
+    this.botAt = due ? ((this.game.together ? this.botAt : null) ?? now + BOT_DELAY_MS) : null;
+    let at: number | null = this.botAt;
     const deadline = this.status().deadline;
     if (deadline !== null) at = at === null ? deadline : Math.min(at, deadline);
     const ask = this.resetReq()?.until;
