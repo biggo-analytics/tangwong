@@ -27,7 +27,8 @@ const fact = (f: LeaveFacts, name: string) =>
   leaveMail('wait', '', f, said)!.facts!.find(([label]) => label === name)?.[1];
 
 it('says how long and when, with the year in a mail', () => {
-  expect(leaveWhat(facts)).toBe('ลาพักร้อน 4 ม.ค.–6 ม.ค. · 3 วัน');
+  expect(leaveWhat(facts)).toBe('ลาพักร้อน 4–6 ม.ค. · 3 วัน');
+  expect(leaveWhat({ ...facts, from: '2026-12-30' })).toBe('ลาพักร้อน 30 ธ.ค.–6 ม.ค. · 3 วัน');
   expect(leaveWhat({ ...facts, to: facts.from, mins: 240 })).toBe('ลาพักร้อน 4 ม.ค. · 0.5 วัน');
   expect(leaveWhat({ ...facts, to: facts.from, mins: 90 })).toBe('ลาพักร้อน 4 ม.ค. · 1.5 ชม.');
   const one = { ...facts, to: facts.from };
@@ -88,8 +89,8 @@ it('puts what waits into one mail, ten lines at most', () => {
   expect(waitingText(3)).toBe('มีคำขอลา 3 รายการรอคุณตอบ');
   const few = waitingMail([facts, { ...facts, id: 8, name: 'ต้น' }]);
   expect(few.facts).toEqual([
-    ['มด', 'ลาพักร้อน 4 ม.ค.–6 ม.ค. · 3 วัน'],
-    ['ต้น', 'ลาพักร้อน 4 ม.ค.–6 ม.ค. · 3 วัน'],
+    ['มด', 'ลาพักร้อน 4–6 ม.ค. · 3 วัน'],
+    ['ต้น', 'ลาพักร้อน 4–6 ม.ค. · 3 วัน'],
   ]);
   expect(few.notes).toBeUndefined();
   const many = waitingMail(Array.from({ length: 12 }, () => facts));

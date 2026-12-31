@@ -359,15 +359,21 @@ export function LeaveAsk(props: {
                   ...(files.length ? { files: files.map((f) => f.id) } : {}),
                   ...(who ? { for: who } : {}),
                 },
-            alone
-              ? 'ลงวันลาแล้ว'
-              : auto
-                ? `แจ้งลาแล้ว${who || hears ? ` แจ้ง${who ? 'หัวหน้า' : ` ${hears} `}ให้แล้ว` : ''}`
-                : `ส่งคำขอแล้ว รอ ${who || !route[0] ? 'ผู้อนุมัติ' : stepText(route[0], members)} อนุมัติ`,
+            who
+              ? `${auto ? 'แจ้งลา' : 'ส่งคำขอ'}แทน ${asker} แล้ว`
+              : alone
+                ? 'ลงวันลาแล้ว'
+                : auto
+                  ? `แจ้งลาแล้ว${hears ? ` แจ้ง ${hears} ให้แล้ว` : ''}`
+                  : `ส่งคำขอแล้ว รอ ${route[0] ? stepText(route[0], members) : 'ผู้อนุมัติ'} อนุมัติ`,
             () => {
               setWhy('');
               setFiles([]);
-              props.onDone();
+              if (!who) return props.onDone();
+              // it is not among my own requests: the form is ready for the next person
+              setWho('');
+              setCover('');
+              setPicked(undefined);
             },
           )
         }

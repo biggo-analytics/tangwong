@@ -23,7 +23,9 @@ export interface LeaveFacts {
 const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const day = (d: string) => `${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
 const year = (d: string) => Number(d.slice(0, 4)) + 543;
-export const range = (a: string, b: string) => (a === b ? day(a) : `${day(a)}–${day(b)}`);
+/** "29–30 ธ.ค.", or "30 ธ.ค.–2 ม.ค." from one month into another. */
+export const range = (a: string, b: string) =>
+  a === b ? day(a) : `${a.slice(0, 7) === b.slice(0, 7) ? Number(a.slice(8)) : day(a)}–${day(b)}`;
 export const length = (mins: number) =>
   mins % (LV_DAY_MINS / 2) === 0 ? `${mins / LV_DAY_MINS} วัน` : `${Math.round((mins / 60) * 10) / 10} ชม.`;
 export const leaveWhat = (f: LeaveFacts) => `${f.type} ${range(f.from, f.to)} · ${length(f.mins)}`;

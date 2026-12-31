@@ -149,7 +149,7 @@ describe('the leave window', () => {
     expect(house.openLeave.value).toBeNull();
     expect(last()).toEqual({ op: 'open', id: 5 });
     got(detail(ask()));
-    expect(all('.lvtop p b')).toEqual(['18 ม.ค.–19 ม.ค. 2570']);
+    expect(all('.lvtop p b')).toEqual(['18–19 ม.ค. 2570']);
     expect(all('.lvfacts dd')).toEqual(['กลับบ้าน', 'พ. 20 ม.ค.', 'ได้ค่าจ้าง', '2 วัน หลังลาครั้งนี้']);
     expect(all('.lvline b')).toEqual(['ยื่นคำขอ', 'รอ ตุ่น (หัวหน้าทีม)', 'ตุ่น (เจ้าของบ้าน)']);
     const before = sent.length;

@@ -142,7 +142,11 @@ export function Card(props: {
       )}
       {r.undo && <p class="lvwhy">ขอยกเลิกวันลานี้{r.undo.note ? `: ${r.undo.note}` : ''}</p>}
       {r.note && <p class="lvwhy">เหตุผลที่ไม่อนุมัติ: {r.note}</p>}
-      {r.by && (r.status === 'ok' || r.status === 'no') && <p class="lvstep">โดย {r.by}</p>}
+      {r.by && (r.status === 'ok' || r.status === 'no') && (
+        <p class="lvstep">
+          {r.status === 'no' && 'ไม่'}อนุมัติโดย {r.by}
+        </p>
+      )}
       {(!!r.files || r.needDoc) && (
         <p class={r.needDoc ? 'lvstep lvneed' : 'lvstep'}>
           <Icon name="clip" /> {r.needDoc ? 'ยังไม่ได้แนบเอกสาร' : `เอกสาร ${r.files} ไฟล์`}

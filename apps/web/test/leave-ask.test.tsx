@@ -3,6 +3,7 @@ import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HouseSession } from '../src/lib/house';
+import { toasts } from '../src/lib/store';
 import { LeaveAsk } from '../src/ui/LeaveAsk';
 
 // What the form says before anything is sent (ADR 0056). The rules themselves are tested in the protocol and the Worker.
@@ -183,5 +184,13 @@ describe('asking for leave', () => {
     why('ฝากยื่น');
     press(button());
     expect(sent.at(-1)).toMatchObject({ op: 'new', for: 'ton', type: 1 });
+    // it is not among my own requests, so the form stays, ready for the next person
+    act(() => {
+      house.lv.value = state();
+    });
+    expect(toasts.value.at(-1)?.text).toBe('ส่งคำขอแทน ต้นไม้ แล้ว');
+    expect(onDone).not.toHaveBeenCalled();
+    expect(byLabel('ผู้ลา').textContent).toBe('ตัวฉันเอง');
+    expect((byLabel('เหตุผล') as HTMLInputElement).value).toBe('');
   });
 });
