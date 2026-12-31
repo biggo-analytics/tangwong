@@ -274,8 +274,8 @@ are optional: they stay off until an operator sets the secret or service that th
 - Switching the camera or screen share off stops the track. Switching the microphone off mutes it (the track is disabled
   and silence is sent) while you stay in the house; the microphone is released when you leave the house.
 - **Media reminders** run locally using activity times, active tracks and the current audience. **ปิดทั้งหมด** (all off)
-  on the protection bar and an automatic shutdown release the microphone; the button for the microphone alone only mutes
-  it. Only the protection level and the notification choice persist in the browser. Device notifications require opt-in
+  on the protection bar or in its settings and an automatic shutdown release the microphone; the button for the microphone
+  alone only mutes it. Only the protection level and the notification choice persist in the browser. Device notifications require opt-in
   and browser permission. They can show device status on a locked screen and omit names and meeting content. Suspended
   tabs can delay reminders and shutdown.
 - Per-person playback levels are stored only in this browser, under `tw-pvol-<listener uid>:<friend uid>`. Restoring 50%
@@ -1115,7 +1115,7 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 - เมื่อเปิด Realtime SFU (ไม่บังคับ) ในคอลใหญ่ Cloudflare จะถอดรหัสและเข้ารหัสสื่อใหม่ในแต่ละขา SpaceDO ตรวจ WebSocket ห้อง และรุ่นของสื่อที่จะรับทุกครั้ง Worker เก็บ secret ของแอปและรหัส session ไว้ฝั่งเซิร์ฟเวอร์ ถอนสื่อเมื่อออก และไม่เก็บบันทึกเสียงหรือภาพ ดู [ADR 0024](docs/adr/0024-realtime-sfu.md)
 - client ไม่รับคำขอเชื่อมต่อ (offer) จากผู้ที่ไม่ได้ยินกัน ได้แก่ ผู้ที่อยู่ไกลเกินระยะ หรืออยู่ในที่ส่วนตัวคนละแห่ง (ห้องกระซิบ ห้องประชุม ห้องที่สร้างเอง รถ หรือพื้นที่ข้างบ้าน) เว้นแต่ทั้งสองฝ่ายอยู่ในสายรวมของบ้าน (house call) ขณะที่ห้องกระซิบหรือห้องประชุมล็อกอยู่ ตัวบ้านเองปฏิเสธคนที่มาจากข้างนอก ไม่ว่า client ของเขาจะแจ้งอย่างไร
 - การปิดกล้องหรือการแชร์หน้าจอจะหยุด track การปิดไมโครโฟนขณะอยู่ในบ้านเป็นการปิดเสียง (track ถูก disable และส่งความเงียบ) และไมโครโฟนจะถูกปล่อยเมื่อออกจากบ้าน
-- **ตัวเตือนลืมปิดไมค์ กล้อง และการแชร์จอ** ทำงานในเครื่องจากเวลาที่ใช้งาน สถานะอุปกรณ์ และคนในระยะ ปุ่ม **ปิดทั้งหมด** บนแถบป้องกันและการปิดอัตโนมัติจะปล่อยไมค์ ส่วนปุ่มของไมค์อย่างเดียวเป็นเพียงการปิดเสียง เบราว์เซอร์จำเฉพาะระดับการป้องกันและตัวเลือกแจ้งเตือน เมื่อเปิดแจ้งเตือนบนเครื่องและให้สิทธิ์เบราว์เซอร์แล้ว หน้าจอล็อกอาจแสดงสถานะอุปกรณ์โดยไม่มีชื่อหรือเนื้อหาการประชุม หากเบราว์เซอร์พักแท็บ การเตือนและการปิดอาจล่าช้า
+- **ตัวเตือนลืมปิดไมค์ กล้อง และการแชร์จอ** ทำงานในเครื่องจากเวลาที่ใช้งาน สถานะอุปกรณ์ และคนในระยะ ปุ่ม **ปิดทั้งหมด** บนแถบป้องกันหรือในหน้าตั้งค่า และการปิดอัตโนมัติ จะปล่อยไมค์ ส่วนปุ่มของไมค์อย่างเดียวเป็นเพียงการปิดเสียง เบราว์เซอร์จำเฉพาะระดับการป้องกันและตัวเลือกแจ้งเตือน เมื่อเปิดแจ้งเตือนบนเครื่องและให้สิทธิ์เบราว์เซอร์แล้ว หน้าจอล็อกอาจแสดงสถานะอุปกรณ์โดยไม่มีชื่อหรือเนื้อหาการประชุม หากเบราว์เซอร์พักแท็บ การเตือนและการปิดอาจล่าช้า
 - เบราว์เซอร์เก็บระดับเสียงรายคนไว้เฉพาะในเครื่อง แยกตามรหัสผู้ฟังและผู้พูดในคีย์ `tw-pvol-<listener uid>:<friend uid>` เมื่อคืนค่า 50% ระบบจะลบรายการนั้น การลบข้อมูลทั้งหมดจะล้างการตั้งค่านี้พร้อมกับข้อมูลอื่นในเครื่อง
 - ตั้งวงไม่เก็บไฟล์บันทึกเสียงหรือวิดีโอ ผู้ที่คุยด้วยอาจเห็น IP ของคุณเมื่อเครื่องเชื่อมต่อกันโดยตรง
 

@@ -223,6 +223,9 @@
 .guard-details p {
   margin-top: 4px;
 }
+.guard-details p + .btn {
+  margin-top: 10px;
+}
 .guard-exit p {
   margin: 0;
 }

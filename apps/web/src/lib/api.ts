@@ -30,6 +30,7 @@ import type { SubscriptionRequest, SubscriptionView } from '@tangwong/protocol/p
 import { is } from 'valibot';
 import { startAnalytics } from './analytics';
 import { type KnownHouse, validHouse } from './house-summary';
+import { isAndroidApp, isWindowsApp } from './standalone';
 
 export class ApiError extends Error {
   constructor(
@@ -443,8 +444,16 @@ export const api = {
   upload: uploadFile,
   files: (id: string) => req<{ files: SharedFile[]; used: number; quota?: number }>('GET', `${h(id)}/files`),
   deleteFile: (id: string, fid: string) => req('POST', `${h(id)}/files/${fid}/delete`),
-  // Use a fresh URL so older, week-long immutable caches cannot bypass the new permission check.
-  fileUrl: (id: string, fid: string, download = false) => `${h(id)}/files/${fid}?v=2${download ? '&dl=1' : ''}`,
+  /**
+   * `v=2` is a fresh URL, so older, week-long immutable caches cannot bypass the new permission check. The Android and
+   * Windows apps that people have installed (0.1.2 and 0.1.0) save a file only from an address without a query, so there
+   * a download goes without one. Those apps are younger than that change: their caches hold nothing older.
+   */
+  fileUrl: (id: string, fid: string, download = false) => {
+    const url = `${h(id)}/files/${fid}`;
+    if (!download) return `${url}?v=2`;
+    return isAndroidApp() || isWindowsApp() ? url : `${url}?v=2&dl=1`;
+  },
   addTable: (id: string, game: string, name: string, rules: object) =>
     req<{ table: TableSummary }>('POST', `${h(id)}/tables`, { game, name, rules }).then((r) => r.table),
   /** Rules changed during a round come back `pending`: they start when the round ends. */

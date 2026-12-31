@@ -29,7 +29,7 @@ These are the differences that you notice:
 | Notifications with the house closed          | Yes, after you turn them on              | No                                                      | No                               | Yes, after you turn them on |
 | Somebody calls while you use another program | Sound, and a notification if they are on | Sound, a notification, and the icon in the Dock bounces | Sound only                       | A notification              |
 | Share your screen                            | If the browser can                       | If the button **แชร์จอ** is there                        | If the button **แชร์จอ** is there | No                          |
-| Save files from the chat and the board       | Yes                                      | Yes, up to 10 MB each                                   | No                               | No                          |
+| Save files from the chat and the board       | Yes                                      | Yes                                                     | Yes                              | Yes, and you type the name  |
 | Open files on task cards, export a board     | Yes                                      | No                                                      | No                               | No                          |
 | Save the transcript of a meeting as a file   | Yes                                      | No                                                      | Yes                              | No                          |
 | Take a screenshot in it                      | Yes                                      | Yes                                                     | Yes                              | No, the app blocks it       |
@@ -255,6 +255,7 @@ times a minute and 2,000 times a day. A text over 2,000 characters is cut.
 | The switch says that an iPhone must add TangWong to the home screen | Open TangWong from the icon on the home screen, not in Safari                                                           |
 | The box for your device says **เว็บแอป** (web app) and has no file   | There is no file for it at the moment. Add the web page as the box tells you                                            |
 | A picture or a file on a task card does not open in an app          | Open the house in a browser                                                                                             |
+| The Android app calls every file that you save “TangWong-file”      | Type a name with its ending, such as `.pdf` or `.jpg`, before you save, so that the phone knows how to open it          |
 | “ลิงก์ใช้ไม่ได้ ขอให้แอปเริ่มเชื่อมต่อใหม่” when you connect an assistant       | Start the connection again from the assistant                                                                           |
 | “ยังไม่มีบ้านที่อนุญาตให้ AI อ่าน” (no house allows AI reading yet)          | Ask the owner or a co-owner to turn it on                                                                               |
 

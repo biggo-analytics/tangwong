@@ -2045,11 +2045,14 @@ export class SpaceDO extends DurableObject<Env> {
     this.broadcast({ v: 1, t: 'house', house: next });
   }
 
-  /** Turning the scene off leaves the house's choices and completed souvenirs intact. */
+  /**
+   * Turning the scene off leaves the house's choices and completed souvenirs intact. It is kept too for a house that
+   * never chose: the New Year countdown shows there until somebody switches it off.
+   */
   async setFestival(by: string, mode: FestivalMode) {
     const house = this.house();
     if (!house || !this.canChangeAppearance(house, this.memberRow(by))) return { ok: false };
-    if ((house.festival?.mode ?? 'off') !== mode) this.saveFestival(house, { ...house.festival, mode });
+    if (house.festival?.mode !== mode) this.saveFestival(house, { ...house.festival, mode });
     return { ok: true };
   }
 

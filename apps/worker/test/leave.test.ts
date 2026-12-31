@@ -1,5 +1,5 @@
 import { env, runInDurableObject } from 'cloudflare:test';
-import type { LvState, SpaceServerMsg } from '@tangwong/protocol';
+import { type LvState, lvPeriod, type SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { migrateHouse } from '../src/space-schema';
 import { api, type Client, connect, grant, inviteAndJoin, newHouse, signup, sleep } from './helpers';
@@ -208,6 +208,27 @@ it('takes a request through its approval step, tells the right people and keeps 
   // a decision is final
   lv(s.cb, { op: 'decide', id, ok: false });
   expect(await err(s.cb)).toBe('lv_gone');
+
+  // the approver reads the same sum as the person's own form: the year start of the house, the days added to this
+  // person and the days carried over all count
+  const { cfg } = await state(s.co);
+  const rules = { op: 'cfg', on: true, steps: cfg.steps, room: cfg.room };
+  const period = lvPeriod(monday(7), '10-01');
+  lv(s.co, { ...rules, types: cfg.types, yearStart: '10-01', carry: 1 });
+  lv(s.co, { op: 'adj', uid: s.mod.uid, period, items: [{ type: vac.id, days: 2 }], reason: 'อายุงาน' });
+  await state(s.co);
+  lv(s.cm, { op: 'new', type: vac.id, from: monday(7), to: monday(7), part: 'full', reason: 'พัก' });
+  const form = await state(s.cm);
+  const spent = form.used[period]![vac.id]!;
+  expect(spent.wait).toBe(480);
+  expect(form.extra?.[period]?.[vac.id]).toBe(3 * 480);
+  expect((await state(s.cb)).inbox[0]!.left).toBe((vac.days + 3) * 480 - spent.used - spent.wait);
+  // a type that has been removed has no days to count from, so nothing is said about them
+  lv(s.co, { ...rules, types: cfg.types.filter((t) => t.id !== vac.id) });
+  await state(s.co);
+  const orphan = (await state(s.cb)).inbox[0]!;
+  expect(orphan).toMatchObject({ type: vac.id, status: 'wait', mins: 480 });
+  expect(orphan.left).toBeUndefined();
 });
 
 it('refuses with a reason, lets the person cancel a waiting request, and checks the rules', async () => {
