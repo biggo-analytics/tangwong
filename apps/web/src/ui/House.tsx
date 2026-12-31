@@ -125,6 +125,7 @@ import { VolumeMixer } from './VolumeMixer';
 // the voice settings panel and its look load when it is first opened
 const VoicePop = lazyOf(() => import('./Voice').then((m) => m.VoicePop), null);
 const Tour = lazyOf(() => import('./Tour').then((m) => m.Tour), null);
+const FridgeMenu = lazyOf(() => import('./FridgeMenu').then((m) => m.FridgeMenu), null);
 const AwayCard = lazyOf(() => import('./AwayCard').then((m) => m.AwayCard), null);
 const Subscription = lazyOf(() => import('./Subscription').then((m) => m.Subscription));
 
@@ -3227,6 +3228,7 @@ function HouseShell({ view }: { view: HouseView }) {
             </div>
           </>
         )}
+        {world?.fridgeMenu.value && <FridgeMenu world={world} />}
         {modal.value === 'areas' && (
           <AreaPanel
             house={house}

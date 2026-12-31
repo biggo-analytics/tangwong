@@ -60,6 +60,57 @@ test('a cup of coffee: E at the machine picks one up, E again drinks it, and the
   await expect(a.locator('.life-feature')).toHaveCount(0);
   await expect(cv).toHaveAttribute('data-holds', 'coffee');
   await expect(b.locator('#wc')).toHaveAttribute('data-holds', 'coffee');
+  await expect(cv).not.toHaveAttribute('data-pose', 'grab');
+  await a.keyboard.press('KeyE');
+  await expect(cv).toHaveAttribute('data-pose', 'sip');
+  await expect(b.locator('#wc')).toHaveAttribute('data-poses', /sip/);
+  await expect(cv).toHaveAttribute('data-holds', '');
+  await expect(b.locator('#wc')).toHaveAttribute('data-holds', '');
+  expect(errors).toEqual([]);
+});
+
+test('the fridge lists what is in it: pick a bottle of beer with the keys, E again drinks it with the sip', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านตู้เย็น');
+  const cv = a.locator('#wc');
+  await houseTool(a, 'แต่งบ้าน');
+  await a.getByLabel('ค้นหาของแต่งบ้าน').fill('ตู้เย็นสีเทา');
+  await a.locator('.decor-tile').first().click();
+  await placeDecorOnce(a, { top: 0.5 });
+  await a.getByRole('button', { name: 'เสร็จ' }).click();
+  await settledView(cv);
+  const m = /:(-?\d+),(-?\d+)/.exec((await cv.getAttribute('data-decor-screen')) ?? '')!;
+  for (let i = 0; i < 8 && (await cv.getAttribute('data-near-use')) !== 'หยิบของกินจากตู้เย็น'; i++) {
+    await a.mouse.click(Number(m[1]), Number(m[2]) + 96 + i * 6);
+    await a.waitForTimeout(1500);
+    await settledView(cv);
+  }
+  await expect(cv).toHaveAttribute('data-near-use', 'หยิบของกินจากตู้เย็น');
+  // E opens the menu of what is in the fridge: Esc closes it with nothing taken, then E, the arrows and Enter take the beer
+  const menu = a.getByRole('dialog', { name: 'ตู้เย็น' });
+  await a.keyboard.press('KeyE');
+  await expect(menu).toBeVisible();
+  await a.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(cv).toHaveAttribute('data-holds', '');
+  await a.keyboard.press('KeyE');
+  await expect(menu).toBeVisible();
+  await a.keyboard.press('ArrowRight');
+  await expect(menu.getByRole('option', { name: 'ข้าวโพด' })).toHaveAttribute('aria-selected', 'true');
+  await a.keyboard.press('ArrowLeft');
+  await expect(menu.getByRole('option', { name: 'เบียร์' })).toHaveAttribute('aria-selected', 'true');
+  await a.keyboard.press('Enter');
+  await expect(menu).toBeHidden();
+  // walking off at once cuts the reach short, but the bottle is already in the hand
+  await a.keyboard.down('ArrowRight');
+  await a.waitForTimeout(400);
+  await a.keyboard.up('ArrowRight');
+  await expect(cv).toHaveAttribute('data-holds', 'beer');
+  await expect(b.locator('#wc')).toHaveAttribute('data-holds', 'beer');
+  // the sip works from anywhere with the bottle in hand (after the cut-short reach has run out)
+  await a.waitForTimeout(1500);
   await a.keyboard.press('KeyE');
   await expect(cv).toHaveAttribute('data-pose', 'sip');
   await expect(b.locator('#wc')).toHaveAttribute('data-poses', /sip/);

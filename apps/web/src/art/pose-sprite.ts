@@ -6,7 +6,7 @@
 // Every sprite comes with the offset to draw it at from the person's (x, y): standing sprites hang from y - 31, seated
 // ones from y - 29 (the same baseline as the sit sprites of art.js).
 import * as A from './art.js';
-import { facesLeft, facesUp, handAt, TOOLS, toolSheet } from './farm-pose';
+import { facesLeft, facesUp, handAt, layerPlace, layerSheet, TOOLS, toolSheet } from './farm-pose';
 import { drawHeldCentered, heldReady } from './held';
 import mask from './phone-mask.json';
 import {
@@ -16,7 +16,6 @@ import {
   CARRY_SPLIT,
   DIR_INDEX,
   type Dir,
-  type FarmTool,
   type Overlay,
   type Phase,
   POSE_DEFS,
@@ -30,9 +29,9 @@ import {
 
 /** The turn of a tool that has none set: held a little more upright than drawn, so its head stays near the body. */
 const REST_ROT = -25;
-/** The point of each tool icon that sits in the hand (the end of the handle; the can's own handle), and the tip of the can's spout. */
-const PIVOT: Record<FarmTool, [number, number]> = { axe: [1, 15], shovel: [1, 15], can: [2, 2], rod: [1, 15] };
-const CAN_TIP: [number, number] = [14, 14];
+/** The end of the handle of the rod icon, the point that sits in the fist. */
+const GRIP = 1;
+const GRIP_Y = 15;
 
 export interface PoseSprite {
   c: HTMLCanvasElement;
@@ -128,6 +127,31 @@ export function standingSprite(pid: string, frame: PoseFrame): PoseSprite | null
       return { c, ox: -9, oy: -31 };
     });
   }
+  const layer = frame.farm?.layer;
+  if (layer) {
+    // watering, digging, chopping: the person's own idle cell with the tool layer's frame over it. The tool is the size the pack drew
+    // it and is held in the hand in every frame; whatever of it would reach below the feet (the blade in the ground, the drops on it)
+    // is cut off at the foot line, so nothing is drawn under the ground. The cell sits at (16, 8) of the canvas, like the icon poses.
+    const sheet = layerSheet();
+    if (!sheet) return null;
+    return cached(pid, `l${frame.row}.${frame.col}.${layer.row}.${layer.idx}`, () => {
+      const { c, g } = make(48, 48);
+      const at = layerPlace(layer.row, layer.idx);
+      const tool = () => {
+        g.save();
+        g.beginPath();
+        g.rect(0, 0, 48, 8 + 32);
+        g.clip();
+        // the tool layer's frames are 48 x 48 and sit one pixel higher than this canvas's cell (7 against 8)
+        g.drawImage(sheet, layer.idx * 48, layer.row * 48, 48, 48, at.dx, 1 + at.dy, 48, 48);
+        g.restore();
+      };
+      if (at.behind) tool();
+      cell(g, full, frame.row, frame.col, 16, 8);
+      if (!at.behind) tool();
+      return { c, ox: -24, oy: -39 };
+    });
+  }
   const tool = frame.farm?.tool;
   if (tool) {
     // the person's own cell with the tool in the hand: the icon's handle (bottom left corner) in the fist, turned over facing left.
@@ -139,7 +163,6 @@ export function standingSprite(pid: string, frame: PoseFrame): PoseSprite | null
       const { c, g } = make(48, 48);
       const [hx, hy] = handAt(frame.row, frame.col);
       const i = TOOLS.indexOf(tool);
-      const [pvx, pvy] = PIVOT[tool] as [number, number];
       const left = facesLeft(frame.row, frame.col);
       const drawTool = () => {
         // the grip of the icon (the end of a handle, the can's handle) sits in the fist and the icon turns about it; turned over facing left
@@ -147,24 +170,8 @@ export function standingSprite(pid: string, frame: PoseFrame): PoseSprite | null
         g.translate(16 + hx + (left ? 1 : 0), 8 + hy);
         if (left) g.scale(-1, 1);
         g.rotate((rot * Math.PI) / 180);
-        g.drawImage(icons, i * 16, 0, 16, 16, -pvx, -pvy, 16, 16);
+        g.drawImage(icons, i * 16, 0, 16, 16, -GRIP, -GRIP_Y, 16, 16);
         g.restore();
-        // the can pours: drops fall from the tip of its spout while it is tipped down
-        if (tool === 'can' && rot >= 20) {
-          const r = (rot * Math.PI) / 180;
-          const [tx, ty] = [CAN_TIP[0] - pvx, CAN_TIP[1] - pvy];
-          const dx = tx * Math.cos(r) - ty * Math.sin(r);
-          const dy = tx * Math.sin(r) + ty * Math.cos(r);
-          const tipX = 16 + hx + (left ? 1 - dx : dx);
-          const tipY = 8 + hy + dy;
-          g.fillStyle = '#6DBBC9';
-          for (const [ox, oy] of [
-            [0, 1],
-            [1, 4],
-            [-1, 7],
-          ] as const)
-            g.fillRect(Math.round(tipX) + ox, Math.round(tipY) + oy, 1, 2);
-        }
       };
       // facing away, the tool is behind the body
       if (facesUp(frame.row, frame.col)) {

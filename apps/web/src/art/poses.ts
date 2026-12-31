@@ -19,6 +19,11 @@ export interface FarmRow {
   tool?: FarmTool;
   /** Degrees the tool is turned about the end of its handle, per frame of the strip (clockwise; 0 = as the icon is drawn). */
   swing?: number[];
+  /**
+   * The tool comes from the Modern Farm tool layer instead (art/farm-pose.ts LAYER): the person's own idle frames (`row`, six per
+   * direction) with a hand-sized tool frame drawn over them, `per` frames per direction in the layer's `row`.
+   */
+  layer?: { row: number; per: number };
 }
 /**
  * A pose done in the person's own layers (skin, eyes, outfit, hair, accessory of the Interiors sheet, so the look never changes),
@@ -50,6 +55,8 @@ export interface PoseDef {
   tool?: FarmTool;
   /** The loop's swing of the tool, see FarmRow. */
   swing?: number[];
+  /** The loop's tool frames from the tool layer, see FarmRow. */
+  layer?: { row: number; per: number };
   /** The held food or drink is drawn at the mouth (the eating and drinking pose). */
   sip?: true;
   /** Played by E on something, never picked from the menu. */
@@ -148,51 +155,49 @@ export const POSE_DEFS: Record<Pose, PoseDef> = {
     auto: true,
   },
   sleep: { key: 'sleep', th: 'นอน', row: 3, dirs: 1, per: 6, ms: 420, intro: [], loop: range(0, 5), outro: [] },
-  // the farming poses, in the person's own layers: 9 pick up (bend down), 13 hit, 1 idle; a tool icon is drawn in the hand
+  // the farming poses, in the person's own layers: 9 pick up (bend down), 13 hit, 1 idle. Watering, digging and chopping play the
+  // Modern Farm tool layer (hand-sized tools, held in the hand in every frame, art/farm-pose.ts LAYER) over the idle frames
   water: {
     key: 'water',
     th: 'รดน้ำต้นไม้',
-    row: 9,
+    row: 1,
     dirs: 4,
-    per: 12,
+    per: 14,
     ms: 130,
     intro: [],
-    loop: range(0, 11),
+    loop: range(0, 13),
     outro: [],
     farm: {},
     tool: 'can',
-    // tip the can down, pour, and bring it back
-    swing: [-10, 0, 15, 30, 40, 40, 40, 40, 40, 30, 15, 0],
+    layer: { row: 2, per: 14 },
   },
   dig: {
     key: 'dig',
     th: 'ขุดดิน',
-    row: 13,
+    row: 1,
     dirs: 4,
-    per: 6,
+    per: 9,
     ms: 150,
     intro: [],
-    loop: range(0, 5),
+    loop: range(0, 8),
     outro: [],
     farm: {},
     tool: 'shovel',
-    // push the blade down, lever it up
-    swing: [20, 70, 110, 120, 60, 10],
+    layer: { row: 0, per: 9 },
   },
   chop: {
     key: 'chop',
     th: 'ฟันไม้',
-    row: 13,
+    row: 1,
     dirs: 4,
-    per: 6,
+    per: 10,
     ms: 120,
     intro: [],
-    loop: range(0, 5),
+    loop: range(0, 9),
     outro: [],
     farm: {},
     tool: 'axe',
-    // two frames raised over the shoulder, one fast swing down, and a rest at the end of it
-    swing: [-5, -20, 75, 85, 85, 40],
+    layer: { row: 1, per: 10 },
   },
   harvest: {
     key: 'harvest',
@@ -232,24 +237,39 @@ export interface PoseFrame {
   col: number;
   overlay?: Overlay;
   /** A farming pose's frame: set for every frame of one, with the tool in the hand when it has one. */
-  farm?: { tool?: FarmTool; rot?: number };
+  farm?: { tool?: FarmTool; rot?: number; layer?: { row: number; idx: number } };
   /** The eating and drinking pose: the food or drink held (the phone of the phone row is covered and this is drawn in its place). */
   hold?: string;
 }
 
+/** Frames per direction of the idle row of the sheet. */
+const IDLE_PER = 6;
+
 /** The strip (row, frames per direction, tool) a stage of a pose plays from. */
 function stageRow(def: PoseDef, stage: 'intro' | 'loop' | 'outro'): FarmRow {
   const o = stage === 'loop' ? undefined : def.farm?.[stage];
-  return o ?? { row: def.row, per: def.per, tool: def.tool, swing: def.swing };
+  return o ?? { row: def.row, per: def.per, tool: def.tool, swing: def.swing, layer: def.layer };
 }
 function frameOf(def: PoseDef, dir: Dir, stage: 'intro' | 'loop' | 'outro', i: number): PoseFrame {
   const r = stageRow(def, stage);
-  const col = def.dirs === 1 ? i : DIR_INDEX[dir] * r.per + i;
+  // a tool-layer pose shows the person's idle frames (six a direction, in turn) under the layer's frame `i` of the direction
+  const d = DIR_INDEX[dir];
+  const col = r.layer ? d * IDLE_PER + (i % IDLE_PER) : def.dirs === 1 ? i : d * r.per + i;
   return {
     row: r.row,
     col,
     ...(def.overlay ? { overlay: def.overlay } : {}),
-    ...(def.farm ? { farm: r.tool ? { tool: r.tool, ...(r.swing ? { rot: r.swing[i] } : {}) } : {} } : {}),
+    ...(def.farm
+      ? {
+          farm: r.tool
+            ? {
+                tool: r.tool,
+                ...(r.swing ? { rot: r.swing[i] } : {}),
+                ...(r.layer ? { layer: { row: r.layer.row, idx: d * r.layer.per + i } } : {}),
+              }
+            : {},
+        }
+      : {}),
   };
 }
 

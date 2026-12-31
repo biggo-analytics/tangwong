@@ -107,6 +107,7 @@ import {
 } from '../art/decor';
 import { drawSeatedRod } from '../art/farm-pose';
 import { drawStallTop, itemImage } from '../art/fight-items';
+import { FRIDGE } from '../art/fridge';
 import { gameHit, gameNear, gameSeats, type PieceSeat } from '../art/game-set';
 import { fightSprite } from '../art/pose-sprite';
 import { BOX, carryMode, POSE_DEFS, type Pose } from '../art/poses';
@@ -5369,22 +5370,42 @@ export class World {
     };
   }
 
-  /** The fridge and the coffee machine: face it, reach out at chest height and pull back, then hold what was taken (no window). */
-  private grab(p: PlacedDecor, d: DecorItem) {
+  /** The fridge menu is open (the fridge piece it was opened at is `fridgeAt`). */
+  readonly fridgeMenu = signal(false);
+  private fridgeAt: { p: PlacedDecor; d: DecorItem } | null = null;
+
+  /** Close the fridge menu without taking anything. */
+  closeFridge() {
+    this.fridgeMenu.value = false;
+    this.fridgeAt = null;
+  }
+
+  /** Take `id` from the fridge the menu is open at: the same reach and pose as the coffee machine, then it is in the hand. */
+  takeFromFridge(id: string) {
+    const at = this.fridgeAt;
+    this.closeFridge();
+    if (at && FRIDGE.some((f) => f.id === id)) this.grab(at.p, at.d, id);
+  }
+
+  /** The coffee machine gives a cup at once; the fridge opens its menu (takeFromFridge). Either way: face it, reach out at chest height and pull back, then hold what was taken. */
+  private grab(p: PlacedDecor, d: DecorItem, taken?: string) {
+    if (!taken && applianceOf(d.id) === 'fridge') {
+      this.fridgeAt = { p, d };
+      this.fridgeMenu.value = true;
+      return;
+    }
     const pic = decorPic(d, p.turn);
     this.warpTo(p.x + pic.w / 2, p.y + 6);
     this.self.dir = 'up';
-    const coffee = applianceOf(d.id) === 'coffee';
-    const snacks = ['corn', 'carrot', 'tomato', 'apple', 'banana', 'orange', 'strawberry'];
-    const id = coffee ? 'coffee' : snacks[Math.floor(Math.random() * snacks.length)]!;
+    const id = taken ?? 'coffee';
     this.pose.value = '';
     this.setPose('grab');
+    // what was picked is in the hand from the moment of picking, even if the player walks off and cuts the reach short
+    this.hold(id);
     this.later = {
       at: performance.now() + POSE_DEFS.grab.ms * 6,
       run: () => {
-        if (this.pose.value !== 'grab') return;
-        this.pose.value = '';
-        this.hold(id);
+        if (this.pose.value === 'grab') this.pose.value = '';
       },
     };
   }
