@@ -172,7 +172,7 @@ preview ไม่ต้องตั้ง TURN การเข้าสู่ร
 
 - `.gitignore` กันไฟล์ภาพทุกนามสกุล และขั้น "No images are committed" ของ `check` และของ shard เบราว์เซอร์ทุกชุดไม่ผ่านหากพบภาพที่ git ติดตามซึ่งไม่อยู่ใน `.github/allowed-images.txt`
 - ขั้น "Remove the art from the traces" ใน e2e ลบภาพออกจาก Playwright trace ก่อนอัปโหลด artifact (`scripts/strip-traces.mjs`) หากไม่สำเร็จจะไม่อัปโหลด
-- ภาพของหน้า pilot (`public/_pilot`) ถูกลบออกจาก build (`apps/web/vite.config.ts`) และอยู่ใน `apps/web/public/.assetsignore` ส่วน `scripts/pwa.test.mjs` และ smoke test ตรวจซ้ำ
+- ภาพของหน้า pilot (`public/_pilot`) และชีตชาวไร่ที่เครื่องเก่ายังอาจมี (`public/chars/farm`) ถูกลบออกจาก build (`apps/web/vite.config.ts`) และอยู่ใน `apps/web/public/.assetsignore` ส่วน `scripts/pwa.test.mjs` และ smoke test ตรวจซ้ำ
 
 ผลที่ตามมา
 

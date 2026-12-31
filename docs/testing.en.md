@@ -188,7 +188,8 @@ mkdir -p apps/web/dist && pnpm --filter @tangwong/worker exec vitest run test/au
   nor in the service worker's list.
 - Opening a house link asks for the files of the house early, each of them once.
 - The packed catalogues of characters and furniture restore every original value.
-- The build has no source maps and no `_pilot` folder, and `.assetsignore` lists `_pilot` ([`art.en.md`](art.en.md)).
+- The build has no source maps and neither of the folders `_pilot` and `chars/farm`, and `.assetsignore` lists both
+  ([`art.en.md`](art.en.md)).
 
 To rerun it after a build: `node --test apps/web/scripts/pwa.test.mjs`.
 
@@ -415,8 +416,10 @@ What it checks:
    still get the SPA fallback or a 404 at some locations, so such files are asked again until `--wait` runs out (at
    most 60 seconds); with `--wait 0` each file is asked once.
 4. `/privacy` (SPA fallback), `/manifest.webmanifest`, `/sw.js`, `/api/me` without a cookie gives `me: null`,
-   `/api/auth/providers`, `/api/about`, and an unknown API path answers 404.
-5. `/_pilot/premade-01.png` is not served as an image.
+   `/api/auth/providers`, `/api/about`, `/api/health/files` gives a level as a whole number (any level), and an unknown
+   API path answers 404. An address that answers 5xx is asked again until the time of point 3 runs out: a Durable Object
+   restarts with every new build, and a request that arrives just then fails once.
+5. `/_pilot/premade-01.png` is not served as an image. With `--dist`, neither is `/chars/farm/body/Body_2.png`.
 6. With `--edge`, the public address answers `/api/health`, or Cloudflare answers with a bot challenge
    (`cf-mitigated: challenge`).
 

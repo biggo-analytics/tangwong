@@ -187,23 +187,28 @@ async function routes() {
     ['/api/health/files', (r, b) => r.status === 200 && Number.isInteger(json(b)?.level), 'space for stored files'],
     ['/api/does-not-exist', (r) => r.status === 404, 'unknown API path is 404'],
     // LimeZu sheets as bought may not be handed out; the build drops them (apps/web/vite.config.ts).
-    [
-      '/_pilot/premade-01.png',
+    ...[
+      ['/_pilot/premade-01.png', 'pilot images not served'],
+      // Only after a deploy: releases before 2026-12-31 served them, and a rollback may bring one of those back.
+      ...(values.dist ? [['/chars/farm/body/Body_2.png', 'farmer sheets not served']] : []),
+    ].map(([path, name]) => [
+      path,
       (r, b) =>
         (r.status === 404 && !contentType(r).startsWith('image/')) ||
         (r.status === 200 && contentType(r) === 'text/html' && b.includes('<div id="root">') && b.search(ASSET) >= 0),
-      'pilot images not served',
-    ],
+      name,
+    ]),
   ];
-  await checkResources(checks);
+  await checkResources(checks, undefined, Math.min(waitMs, 60_000));
 }
 
 const contentType = (res) => (res.headers.get('content-type') ?? '').split(';', 1)[0].trim().toLowerCase();
 
 /**
- * Keep the number of in-flight requests bounded as more games are added. Report every failure. Files under /assets/
- * that answer 200 (the SPA fallback) or 404 are asked again in rounds until `settleMs` runs out: a new build reaches
- * some locations later than others.
+ * Keep the number of in-flight requests bounded as more games are added. Report every failure. Two answers are asked
+ * for again in rounds until `settleMs` runs out: 200 (the SPA fallback) or 404 for a file under /assets/, since a new
+ * build reaches some locations later than others, and a 5xx of any other address, since a Durable Object restarts when
+ * a new build arrives and fails the request that finds it doing so.
  */
 async function checkResources(checks, entryAssets, settleMs = 0) {
   const until = Date.now() + settleMs;
@@ -212,7 +217,7 @@ async function checkResources(checks, entryAssets, settleMs = 0) {
     try {
       const { res, body } = await get(path);
       if (ok(res, body)) return { entry, ok: true };
-      const settling = path.startsWith('/assets/') && [200, 404].includes(res.status);
+      const settling = path.startsWith('/assets/') ? [200, 404].includes(res.status) : res.status >= 500;
       return { entry, settling, detail: `HTTP ${res.status} ${contentType(res)}`, status: res.status };
     } catch (e) {
       return { entry, detail: String(e?.message ?? e) };
@@ -233,7 +238,7 @@ async function checkResources(checks, entryAssets, settleMs = 0) {
       else fail(name, r.detail, entryAssets?.has(path) && [200, 404].includes(r.status));
     }
     if (final) return;
-    console.log(`… ${again.length} file(s) not served yet, asking again`);
+    console.log(`… ${again.length} address(es) not ready yet, asking again`);
     await sleep(5000);
     pending = again.map((r) => r.entry);
   }
