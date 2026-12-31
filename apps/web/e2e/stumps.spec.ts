@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { closePeople, onboard, person } from './helpers';
+import { closePeople, onboard, person, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
@@ -59,5 +59,42 @@ test('one person plays a few rounds against two bots', async ({ browser }) => {
   }
   // the private stash line is mine alone and the baskets of everyone are listed
   await expect(table.getByRole('img', { name: /^ตะกร้าของ/ })).toHaveCount(3);
+  expect(errors).toEqual([]);
+});
+
+test('my faded card shows for the next round while the last one is still being revealed', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านกดแล้วเห็น');
+  const open = async (p: typeof a, start: string | RegExp) => {
+    await p.getByRole('button', { name: 'ตั้งวง', exact: true }).click();
+    await p.getByRole('dialog', { name: 'เกม' }).getByRole('button', { name: start }).click();
+    await p.getByRole('dialog', { name: 'วิธีเล่นตอไม้กลางป่า' }).getByRole('button', { name: 'เข้าใจแล้ว' }).click();
+    const table = p.getByRole('region', { name: 'ตอไม้กลางป่า' });
+    await table.getByRole('button', { name: 'นั่งเล่น' }).click();
+    return table;
+  };
+  const mine = await open(a, /^เล่นตอไม้กลางป่า/);
+  const theirs = await open(b, /ตอไม้กลางป่า/);
+  await mine
+    .getByRole('button', { name: /^เติมบอท/ })
+    .first()
+    .click();
+  await mine.getByRole('button', { name: 'เริ่มเล่น' }).click();
+  for (const table of [mine, theirs])
+    await table
+      .getByRole('button', { name: /^ตอ \d/ })
+      .first()
+      .click();
+  // round 1 opens; the friend has not picked for round 2, so it stays open
+  await expect(mine.locator('[data-card]:not(.ghost)').first()).toBeVisible();
+  await mine
+    .getByRole('button', { name: /^ตอ \d/ })
+    .last()
+    .click();
+  await expect(mine.locator('.stp-card.ghost')).toBeVisible({ timeout: 1500 });
+  await expect(mine.locator('[data-card]:not(.ghost)').first()).toBeVisible();
+  // it is mine alone
+  await expect(theirs.locator('.stp-card.ghost')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
