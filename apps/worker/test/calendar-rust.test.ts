@@ -67,6 +67,7 @@ it('searches fewer days rather than leave somebody out', () => {
     calFree({ ...search, busy: rows }).map((slot) => slot.from / DAY_MINS);
   expect(at(nights(10)).map(Math.floor)).toEqual([0, 1, 2, 3, 4]);
   expect(at(nights(1200)).map(Math.floor)).toEqual([0, 1, 2, 3]);
+  expect(at(nights(6000))).toEqual([]);
   // the one who is asked is busy, so nobody would be there
   expect(calFree({ ...search, busy: [[0, 0, 5 * DAY_MINS]] })).toEqual([]);
   // a search that makes no sense finds nothing

@@ -100,6 +100,8 @@ export function calFree(s: Search): { from: number; away: number }[] {
     const end = (days.at(-1)! + 1) * DAY_MINS;
     busy = busy.filter(([, from]) => from < end);
   }
+  // one day with that much in it has no time to offer
+  if (busy.length > BUSY_MAX) return [];
   put(busy.flat());
   const step = 30;
   const found = wasm.cal_free(busy.length, s.people, s.mins, s.open, s.close, weekBits(days), s.now, step, s.limit);
