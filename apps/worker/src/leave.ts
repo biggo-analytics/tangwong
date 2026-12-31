@@ -422,14 +422,22 @@ export class LeaveForms {
     return { lists: out, need, kinds };
   }
 
-  /** Where a request goes: to nobody when the type needs no approval, and to the owner when no step has anyone left. */
-  private destination(uid: string, type: LvType) {
-    const stands = { status: 'ok' as LvStatus, lists: [] as string[][], need: [] as boolean[], kinds: [] as string[] };
-    if (type.mode === 'auto') return stands;
-    const to = this.resolve(uid);
-    if (to.lists.length) return { status: 'wait' as LvStatus, ...to };
+  /** The owner in the place of a step that nobody is left in; nobody at all when it is their own request. */
+  private owners(uid: string): { lists: string[][]; need: boolean[]; kinds: LvStep['kind'][] } {
     const owner = this.h.ownerUid();
-    return uid === owner ? stands : { status: 'wait' as LvStatus, lists: [[owner]], need: [false], kinds: ['owner'] };
+    return uid === owner ? { lists: [], need: [], kinds: [] } : { lists: [[owner]], need: [false], kinds: ['owner'] };
+  }
+  /** Who hears of leave that needs nobody's word, and reads it: the heads of the person's team, else the owner. */
+  private hears(uid: string) {
+    const heads = this.leads(uid);
+    return heads.length ? { lists: [heads], need: [true], kinds: ['lead' as const] } : this.owners(uid);
+  }
+  /** Where a request goes. Without a step that has anyone in it, it is the owner's to answer. */
+  private destination(uid: string, type: LvType) {
+    if (type.mode === 'auto') return { status: 'ok' as LvStatus, ...this.hears(uid) };
+    const steps = this.resolve(uid);
+    const to = steps.lists.length ? steps : this.owners(uid);
+    return { status: (to.lists.length ? 'wait' : 'ok') as LvStatus, ...to };
   }
 
   private mayApprove(uid: string): boolean {
@@ -575,14 +583,41 @@ export class LeaveForms {
     return this.types().find((t) => t.id === id);
   }
 
+  /** What whoever looks after the work may see: who is away and when, not what kind of leave it is (type 0). */
+  private covered(r: ReqRow, uid: string): LvReq | null {
+    if (r.cover !== uid || r.status === 'wait' || r.status === 'no') return null;
+    return {
+      id: r.id,
+      uid: r.uid,
+      name: this.nameOf(r.uid),
+      type: 0,
+      from: r.from_d,
+      to: r.to_d,
+      part: r.part,
+      ...(r.t1 ? { t1: r.t1 } : {}),
+      ...(r.t2 ? { t2: r.t2 } : {}),
+      mins: r.mins,
+      status: r.status,
+      step: 0,
+      steps: 0,
+      at: r.at,
+      mine: false,
+      can: false,
+      cover: this.nameOf(uid),
+    };
+  }
+
   /** Everything about one request that this person may see. */
   private detail(r: ReqRow, uid: string): LvDetail | null {
+    const returns = r.part === 'full' || r.part === 'pm' ? leaveReturn(r.to_d, this.days()) : r.to_d;
     const req = this.view(r, uid);
-    if (!req) return null;
+    if (!req) {
+      const covered = this.covered(r, uid);
+      return covered && { req: covered, log: [], way: [], files: [], ...(returns ? { returns } : {}) };
+    }
     const full = req.reason !== undefined;
     const kinds = parse<LvStep['kind'][]>(r.kinds, []);
     const need = parse<boolean[]>(r.need, []);
-    const returns = r.part === 'full' || r.part === 'pm' ? leaveReturn(r.to_d, this.days()) : r.to_d;
     const answers = full && r.uid !== uid;
     return {
       req,
@@ -681,6 +716,11 @@ export class LeaveForms {
     const out = lists.map((uids, i) => ({ kind: kinds[i] as LvStep['kind'], uids }));
     return out.length ? out : [{ kind: 'owner', uids: [this.h.ownerUid()] }];
   }
+  /** Who hears of leave that nobody had to approve. A request from before they were kept with it asks again. */
+  private heard(r: ReqRow): string[] {
+    const kept = this.approversOf(r).flat();
+    return kept.length ? kept : this.hears(r.uid).lists.flat();
+  }
 
   /**
    * Every request that somebody has to answer or change: at most LV_WAIT_MAX a member, so the list is bounded by the
@@ -762,6 +802,7 @@ export class LeaveForms {
     return {
       cfg: this.cfg(),
       route: this.route(uid),
+      hears: this.hears(uid).lists.flat(),
       year,
       today,
       used: { [year]: this.used(uid, year), [year + 1]: this.used(uid, year + 1) },
@@ -1478,9 +1519,9 @@ export class LeaveForms {
       return who;
     }
     if (r.auto) {
-      const leads = this.leads(r.uid);
-      this.notify(leads, 'auto', id, actor);
-      for (const u of leads) who.add(u);
+      const people = this.heard(r);
+      this.notify(people, 'auto', id, actor);
+      for (const u of people) who.add(u);
     }
     if (r.cover) this.notify([r.cover], 'auto', id, actor, { more: 'cover' });
     return who;
@@ -1611,7 +1652,7 @@ export class LeaveForms {
       this.notify(tell, 'wait', id, uid, { more: 'undo', note });
     } else {
       // whoever has it on their table, or had agreed to it
-      tell = r.status === 'wait' ? (r.back ? [] : (lists[step] ?? [])) : r.auto ? this.leads(uid) : this.agreed(r);
+      tell = r.status === 'wait' ? (r.back ? [] : (lists[step] ?? [])) : r.auto ? this.heard(r) : this.agreed(r);
       this.notify(tell, 'cancelled', id, uid, { note });
       if (r.status === 'ok' && r.cover) this.notify([r.cover], 'cancelled', id, uid, { more: 'cover' });
     }
@@ -1774,7 +1815,7 @@ export class LeaveForms {
       this.write(id, 'file', uid);
     });
     const waits = stateOf(r) === 'wait' || stateOf(r) === 'undo';
-    const people = waits ? (lists[step] ?? []) : r.auto ? this.leads(uid) : this.agreed(r);
+    const people = waits ? (lists[step] ?? []) : r.auto ? this.heard(r) : this.agreed(r);
     // sent back: whoever sent it back hears of it when it comes again
     if (!r.back) this.notify(people, waits ? 'wait' : 'auto', id, uid, { more: 'file' });
     return new Set([uid, ...people]);

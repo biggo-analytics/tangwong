@@ -445,6 +445,7 @@ export interface LvReq {
   id: number;
   uid: string;
   name: string;
+  /** 0 for whoever only looks after the work meanwhile: they learn when, and not what kind of leave it is. */
   type: number;
   from: string;
   to: string;
@@ -614,6 +615,8 @@ export interface LvState {
   cfg: LvCfg;
   /** Who a request from this person goes to, step by step (empty steps left out; the owner when none is left). */
   route?: LvRoute[];
+  /** Who hears of leave that needs nobody's word, and may read it: the heads of the team, else the owner. */
+  hears?: string[];
   /** The year the balances are for (Bangkok), and today. */
   year: number;
   today: string;
