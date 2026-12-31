@@ -21,7 +21,9 @@ export function Side(
   useEffect(() => setMonth(p.day), [p.day]);
   const { off, mine } = look.value;
   const count = (id: string) => p.rows.filter((e: CalEntry) => layerOf(e) === id).length;
-  const asks = p.rows.filter((e) => e.my === 'ask' && e.day >= p.now);
+  // something that repeats is one question, at the first time it comes
+  const waits = p.rows.filter((e) => e.my === 'ask' && e.day >= p.now);
+  const asks = waits.filter((e, i) => waits.findIndex((x) => x.k === e.k && x.id === e.id) === i);
   return (
     <div class="cal-side">
       <section class="cal-mini" aria-label="เลือกวัน">

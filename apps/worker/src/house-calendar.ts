@@ -440,7 +440,8 @@ export class HouseCalendar {
   private planEntries(uid: string, from: string, to: string): CalEntry[] {
     return this.h.plans(msOf(from, 0), msOf(to, DAY_MINS) - 1).map((e): CalEntry => {
       const start = thaiMinutes(e.at);
-      const my = e.waiting?.includes(uid) ? 'maybe' : (e.rsvp[uid] ?? 'ask');
+      // a plan is open to all and asks nobody, so there is no answer to wait for
+      const my = e.waiting?.includes(uid) ? 'maybe' : e.rsvp[uid];
       const who = Object.keys(e.rsvp).filter((guest) => e.rsvp[guest] !== 'no');
       return {
         k: 'event',
@@ -451,7 +452,7 @@ export class HouseCalendar {
         mins: PLAN_MINS,
         uid: e.uid,
         who: who.slice(0, WHO_MAX),
-        my,
+        ...(my && { my }),
         ...((my === 'yes' || my === 'maybe') && { mine: true }),
       };
     });
@@ -1385,12 +1386,15 @@ export class HouseCalendar {
     this.setKv('cal:morning', uids.length ? String(this.nextMorning()) : null);
     if (now - at > 3 * HOUR) return;
     const today = this.today();
+    const { leave } = this.cfg();
     for (const { uid } of uids) {
       if (!this.h.member(uid)) continue;
-      const rows = this.entries(uid, today, today, 'none', true).filter(
-        (e) => e.mine || e.k === 'day' || (e.k === 'meet' && e.my === 'ask'),
+      const all = this.entries(uid, today, today, leave, true);
+      const list = morning(
+        all.filter((e) => e.mine || e.k === 'day' || (e.k === 'meet' && e.my === 'ask')),
+        today,
+        all.filter((e) => e.k === 'leave' && !e.mine).map((e) => this.nameOf(e.uid!)),
       );
-      const list = morning(rows, today);
       if (!list) continue;
       this.h.push([uid], '', 'cal', list.text, true);
       const { button: label, ...draft } = list.mail;

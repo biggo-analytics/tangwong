@@ -90,33 +90,44 @@ export function calMail(kind: CalNoticeKind, f: CalFacts, actor: string): CalMai
 /** Most lines in the morning. The rest is a number. */
 const LINES = 8;
 
-/** The day of one person in a line for the lock screen, and as a mail. Null when there is nothing. */
-export function morning(rows: readonly CalEntry[], today: string): { text: string; mail: CalMail } | null {
+/**
+ * The day of one person in a line for the lock screen, and as a mail. Null when there is nothing. `away`: the names of
+ * the others who are on leave. A lock screen only gets how many they are.
+ */
+export function morning(
+  rows: readonly CalEntry[],
+  today: string,
+  away: readonly string[] = [],
+): { text: string; mail: CalMail } | null {
   const timed = rows.filter((e) => e.t1 !== undefined && e.k !== 'card' && e.k !== 'check' && e.day === today);
   const tasks = rows.filter((e) => (e.k === 'card' || e.k === 'check') && !e.done);
-  const whole = rows.filter((e) => !timed.includes(e) && e.k !== 'card' && e.k !== 'check');
+  // what began by the clock yesterday is over by now
+  const whole = rows.filter((e) => e.t1 === undefined && e.k !== 'card' && e.k !== 'check');
   const count = timed.length + tasks.length + whole.length;
-  if (!count) return null;
+  const names = [...new Set(away)];
+  if (!count && !names.length) return null;
+  const gone = names.length ? [`ลา ${names.length} คน`] : [];
   const parts = [
     ...whole.map((e) => e.title),
     ...timed.map((e) => `${calClock(e.t1!)} ${e.title}`),
     ...(tasks.length ? [`ครบกำหนด ${tasks.length} งาน`] : []),
   ];
   const shown = parts.slice(0, 4);
+  const rest = parts.length - shown.length;
   const facts: [string, string][] = [
     ...whole.map((e): [string, string] => ['ทั้งวัน', e.title]),
     ...timed.map((e): [string, string] => [`${calClock(e.t1!)} น.`, e.place ? `${e.title} · ${e.place}` : e.title]),
     ...tasks.map((e): [string, string] => ['ครบกำหนด', e.board ? `${e.title} · ${e.board}` : e.title]),
   ];
-  const title = `วันนี้มี ${count} เรื่อง`;
+  const title = count ? `วันนี้มี ${count} เรื่อง` : 'วันนี้ไม่มีนัด';
   return {
-    text: `วันนี้: ${shown.join(' · ')}${parts.length > shown.length ? ` และอีก ${parts.length - shown.length} เรื่อง` : ''}`,
+    text: `วันนี้: ${[...shown, ...(rest ? [`อีก ${rest} เรื่อง`] : []), ...gone].join(' · ')}`,
     mail: {
       about: 'calendar',
       subject: `${title} · ${calWhen({ day: today })}`,
       title,
       lines: [calWhen({ day: today })],
-      facts: facts.slice(0, LINES),
+      facts: [...facts.slice(0, LINES), ...(names.length ? [['ลา', names.join(', ')] as const] : [])],
       ...(facts.length > LINES && { notes: [`และอีก ${facts.length - LINES} เรื่อง`] }),
       button: 'เปิดปฏิทิน',
     },
