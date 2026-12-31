@@ -19,18 +19,21 @@ Almost everything comes from `@tangwong/protocol` (`src/index.ts`), which holds 
 other modules. The page downloads what it imports, so parts that only some screens need have an entry point of their
 own. `src/index.ts` must not re-export those, or every page loads them.
 
-| Import                           | Holds                                                                                                                  |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `@tangwong/protocol`             | everything that is not named below                                                                                     |
-| `@tangwong/protocol/task-logic`  | rules of the task boards that both sides run: due dates, reminders, repeats, column stages, sprint numbers             |
-| `@tangwong/protocol/meet-plan`   | from a meeting to a task board: plans, their lines and `MeetPlanSchema`                                                |
-| `@tangwong/protocol/team`        | team rooms: tasks, tools, GitHub, Trello and Slack data, automation, time and budget, the overview of several projects |
-| `@tangwong/protocol/area-ground` | the ground of an area beside a house, as a layout                                                                      |
-| `@tangwong/protocol/area-starts` | what stands in a new area, for each way to start one                                                                   |
-| `@tangwong/protocol/festival`    | the festivals and their calendar                                                                                       |
-| `@tangwong/protocol/plans`       | the catalogue of plans and what each one allows                                                                        |
-| `@tangwong/protocol/layout-wasm` | the adapter that runs the room rules in Rust, for the Worker and the room builder in the browser                       |
-| `@tangwong/protocol/pack-sizes`  | the sizes of outdoor pieces. Only the Worker imports it                                                                |
+| Import                              | Holds                                                                                                                  |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `@tangwong/protocol`                | everything that is not named below                                                                                     |
+| `@tangwong/protocol/task-logic`     | rules of the task boards that both sides run: due dates, reminders, repeats, column stages, sprint numbers             |
+| `@tangwong/protocol/meet-plan`      | from a meeting to a task board: plans, their lines and `MeetPlanSchema`                                                |
+| `@tangwong/protocol/team`           | team rooms: tasks, tools, GitHub, Trello and Slack data, automation, time and budget, the overview of several projects |
+| `@tangwong/protocol/area-ground`    | the ground of an area beside a house, as a layout                                                                      |
+| `@tangwong/protocol/area-starts`    | what stands in a new area, for each way to start one                                                                   |
+| `@tangwong/protocol/calendar-words` | the words for days, times and repeating, for the page, the notices and the mails of the calendar                       |
+| `@tangwong/protocol/holidays`       | the public holidays of each year                                                                                       |
+| `@tangwong/protocol/mail`           | notices by e-mail: the topics, the address and the choices of a person                                                 |
+| `@tangwong/protocol/festival`       | the festivals and their calendar                                                                                       |
+| `@tangwong/protocol/plans`          | the catalogue of plans and what each one allows                                                                        |
+| `@tangwong/protocol/layout-wasm`    | the adapter that runs the room rules in Rust, for the Worker and the room builder in the browser                       |
+| `@tangwong/protocol/pack-sizes`     | the sizes of outdoor pieces. Only the Worker imports it                                                                |
 
 ### Messages and frames
 
@@ -88,13 +91,14 @@ them until a role is changed.
 
 ### Work
 
-| Module                                  | Contents                                                                                                                                                                                                  |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/tasks.ts`                          | Task boards ([ADR 0038](../../docs/adr/0038-task-boards.en.md), [ADR 0050](../../docs/adr/0050-agile-boards.en.md)): the `tk.*` messages, their limits and shapes                                         |
-| `src/leave.ts`, `src/holidays.ts`       | Leave requests ([ADR 0043](../../docs/adr/0043-leave-requests.en.md), [ADR 0056](../../docs/adr/0056-leave-flow.en.md)): the `lv` message, days off, the leave year, and the public holidays of each year |
-| `src/gh-chat.ts`                        | GitHub in chat rooms ([ADR 0040](../../docs/adr/0040-github-chat-rooms.en.md)): the `gh` message and the card                                                                                             |
-| `src/team.ts` and `src/team-*.ts`       | Team rooms, behind the entry point `team`. `team-feed.ts` turns a checked GitHub webhook into a card                                                                                                      |
-| `src/task-logic.ts`, `src/meet-plan.ts` | Behind their own entry points                                                                                                                                                                             |
+| Module                                  | Contents                                                                                                                                                                                                                                                   |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/tasks.ts`                          | Task boards ([ADR 0038](../../docs/adr/0038-task-boards.en.md), [ADR 0050](../../docs/adr/0050-agile-boards.en.md)): the `tk.*` messages, their limits and shapes                                                                                          |
+| `src/leave.ts`, `src/holidays.ts`       | Leave requests ([ADR 0043](../../docs/adr/0043-leave-requests.en.md), [ADR 0056](../../docs/adr/0056-leave-flow.en.md)): the `lv` message, days off, the leave year, and the public holidays of each year                                                  |
+| `src/calendar.ts`                       | The calendar of the house ([ADR 0057](../../docs/adr/0057-house-calendar.en.md)): the `cal` message with its actions and answers, and its limits. Its screens import it as `@tangwong/protocol/calendar`. Its words are behind an entry point of their own |
+| `src/gh-chat.ts`                        | GitHub in chat rooms ([ADR 0040](../../docs/adr/0040-github-chat-rooms.en.md)): the `gh` message and the card                                                                                                                                              |
+| `src/team.ts` and `src/team-*.ts`       | Team rooms, behind the entry point `team`. `team-feed.ts` turns a checked GitHub webhook into a card                                                                                                                                                       |
+| `src/task-logic.ts`, `src/meet-plan.ts` | Behind their own entry points                                                                                                                                                                                                                              |
 
 The daily work of a person (the `work` message) and the meeting room (`mt.*`) take their rules from
 [`@tangwong/meeting`](../meeting/README.md).

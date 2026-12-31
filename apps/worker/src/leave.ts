@@ -1,4 +1,5 @@
 import {
+  type CalLeave,
   LV_BACK_DAYS,
   LV_CSV_COLS,
   LV_DAY_MINS,
@@ -116,6 +117,8 @@ export interface LeaveHost {
   wake(): void;
   /** The weekdays the house works or its holidays changed. The calendar counts by them too (ADR 0057). */
   days(): void;
+  /** What the calendar shows the whole house of approved leave. */
+  shown(): CalLeave;
   /** Bytes of documents have to leave FileDO. */
   filesGone(): void;
   /** A chat room that may hold cards (it exists, and is not a private group). With `uid`, that person may also read it. */
@@ -843,6 +846,7 @@ export class LeaveForms {
     const waits = this.inbox(uid);
     const forms = perms.has('forms');
     const approve = this.mayApprove(uid);
+    const shown = this.h.shown();
     return {
       cfg: this.cfg(),
       route: this.route(uid),
@@ -860,6 +864,7 @@ export class LeaveForms {
       ...(waits.undo.length ? { undos: views(waits.undo) } : {}),
       ...(forms ? { groups: this.groups() } : {}),
       ...(approve ? { sub: this.subOf(uid), stands: this.standsFor(uid) } : {}),
+      ...(shown !== 'none' && { shown }),
       can: { forms, all: perms.has('leave.all'), approve },
     };
   }

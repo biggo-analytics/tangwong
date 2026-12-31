@@ -655,6 +655,8 @@ export interface LvState {
   /** Who approves in this person's place, and whose place they take today (names). */
   sub?: { uid: string; from: string; to: string } | null;
   stands?: string[];
+  /** What the calendar shows the whole house of approved leave: who is away, or the type too. Left out: nothing. */
+  shown?: 'away' | 'type';
 }
 export type LvNoticeKind = 'wait' | 'ok' | 'no' | 'cancelled' | 'auto';
 /**

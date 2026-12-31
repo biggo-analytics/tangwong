@@ -2,7 +2,7 @@
 
 [English](0039-browser-wasm.en.md)
 
-- สถานะ: ยอมรับ · 2026-12-25 · ขยายโดย [ADR 0042](0042-dummy-hints.md)
+- สถานะ: ยอมรับ · 2026-12-25 · ขยายโดย [ADR 0042](0042-dummy-hints.md) และ [ADR 0057](0057-house-calendar.md)
 
 ## บริบท
 

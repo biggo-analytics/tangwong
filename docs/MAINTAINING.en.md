@@ -352,7 +352,7 @@ What to know about it:
   It checks the page, matching assets, security headers and read-only API routes. The smoke test creates no data in
   production. It checks the Worker at `https://tangwong.biggo-analytics-tech.workers.dev`, because Bot Fight Mode on the zone challenges
   GitHub's runners (HTTP 403), and `tangwong.biggo-analytics.dev` only has to answer (`--edge`). Keep `workers_dev`
-  on in `wrangler.jsonc`.
+  on in `wrangler.jsonc`: the calendar links for other programs use that address too (`FEED_ORIGIN`).
 - **Runs on `main` go one after another.** A run in progress is never cancelled, so a deploy never stops half way. GitHub
   keeps only one more run waiting: when another PR is merged, its run replaces the waiting one, which then shows as
   cancelled. Nothing is lost, because the newest run contains every earlier commit and deploys them together. The

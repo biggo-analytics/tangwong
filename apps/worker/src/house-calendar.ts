@@ -215,6 +215,10 @@ export class HouseCalendar {
     const saved = JSON.parse(this.kv('cal:cfg') ?? '{}') as Partial<CalCfg>;
     return { leave: CAL_LEAVE[1], open: 540, close: 1080, view: CAL_VIEWS[0], ...saved };
   }
+  /** For the leave form, which says so before anything is sent. */
+  leaveShown(): CalLeave {
+    return this.cfg().leave;
+  }
   private work(): WorkDays {
     const { week, holidays } = this.h.days();
     return workDays(

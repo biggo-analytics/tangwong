@@ -327,6 +327,9 @@ host page ends the session.
 
 ## Plan a time to meet
 
+This is an open call to the whole house to play or to talk: whoever has time says so. To invite people by name, to repeat it in
+other ways or to find a time that suits everybody, use the [calendar of the house](calendar.en.md), which shows these plans too.
+
 Open **นัด → นัดวง** (plan a round), choose what you want to play or talk about, the day and the time, and press **สร้างนัด**
 (create). Friends answer **มา** (coming), **อาจจะ** (maybe) or **ไม่มา** (not coming). The next one shows in the side panel. You
 can plan 60 days ahead, and 30 can wait at a time.
@@ -363,7 +366,7 @@ set up on the server.
 | **สายและการเรียก** (calls)            | Calls and call-overs · invitations to a game                                                |
 | **ข้อความถึงฉัน** (messages to me)      | Private messages · replies and mentions                                                     |
 | **ห้องแชทและบอร์ด** (rooms and boards) | Messages in rooms · comments on your notes · task boards                                    |
-| **นัดและกิจกรรม** (plans)              | Plans to meet · the daily standup · chip loans                                              |
+| **นัดและกิจกรรม** (plans)              | Appointments and plans to meet · the daily standup · chip loans                             |
 | **ความเป็นส่วนตัว** (privacy)           | **แสดงข้อความในแจ้งเตือน** (show the text). When it is off, you only see that something is new |
 | **ในกระดิ่ง** (in the bell)            | Messages of rooms in the bell · **แจ้งเมื่อมีคนเข้าบ้าน** (tell me when somebody comes in)        |
 
@@ -371,13 +374,14 @@ set up on the server.
 - The bell of each chat room has **ทุกข้อความ** (every message), **เฉพาะเมื่อถูกแท็ก (รวม @ทุกคน)** (only when I am mentioned) and
   **ปิดเสียง** (silent), for a while or for good. This follows you to every device.
 - One room rings a device at most once in 3 minutes.
-- When one person causes many notices of task boards, leave or loans in a row, your device rings for the first 20 and then
+- When one person causes many notices of task boards, leave, appointments or loans in a row, your device rings for the first 20 and then
   every 20 seconds. The bell lists all of them.
 
 ### Get them by e-mail
 
 What you should not miss can also go to your e-mail address: a [leave request](house-owner.en.md#leave-requests) waits for
-you or was answered, you became the owner of a house, you were removed, or the team answered a report of yours.
+you or was answered, somebody invited you to an [appointment](calendar.en.md#notices) or changed its time, you became the owner
+of a house, you were removed, or the team answered a report of yours.
 
 1. Open **บัญชีของฉัน** (my account) on the home page, or press the bell and then **ตั้งค่าแจ้งเตือน** (notification settings).
 2. Under **แจ้งเตือนทางอีเมล** (notices by e-mail), enter your address and press **ส่งรหัส** (send the code). The address of a

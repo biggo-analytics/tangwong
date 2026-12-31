@@ -1330,6 +1330,7 @@ export class SpaceDO extends DurableObject<Env> {
       mail: (uids, draft, action) => this.mailAbout(uids, draft, action),
       wake: () => this.scheduleAlarm(),
       days: () => this.calendar().daysChanged(),
+      shown: () => this.calendar().leaveShown(),
       filesGone: () => this.ctx.waitUntil(Promise.resolve().then(() => this.drainTaskFiles())),
       roomOk: (ch, uid) => {
         const room = this.channel(ch);

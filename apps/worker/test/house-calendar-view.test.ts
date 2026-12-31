@@ -10,7 +10,7 @@ import {
 import { beforeEach, expect, it } from 'vitest';
 import { at, cal, calHouse, make, open, rows, want } from './calendar-kit';
 import { grant, sameDay } from './helpers';
-import { ask, inside, later, lv, monday, setup, today, told } from './leave-kit';
+import { ask, inside, later, lv, monday, setup, state, today, told } from './leave-kit';
 
 /* The calendar as the one place for what has a date (ADR 0057): what lives elsewhere in the house, free times and limits. */
 
@@ -146,11 +146,15 @@ it('shows who is on leave, and which kind only when the house says so', async ()
   expect(found.busy).toEqual([{ uid: s.mod.uid, day, t1: 0, mins: 2880, leave: true }]);
   expect(found.slots[0]).toEqual({ day, t1: 540, away: [s.mod.uid] });
 
+  // the form for leave says beforehand what the whole house will read
+  expect((await state(s.cm)).shown).toBe('away');
   const cfg = { op: 'cfg', open: 540, close: 1080, view: 'month' } as const;
   await want(s.co, 'me', { ...cfg, leave: 'type' });
+  expect((await state(s.cm)).shown).toBe('type');
   expect((await see(s.cp)).map((e) => e.title)).toEqual(['มด ลาป่วย', 'มด ลาป่วย ครึ่งบ่าย', 'มด ลากิจ']);
   // a house that keeps leave out of the calendar shows it to those who read it in the leave form
   await want(s.co, 'me', { ...cfg, leave: 'none' });
+  expect((await state(s.cm)).shown).toBeUndefined();
   expect(await see(s.cp)).toEqual([]);
   expect((await want(s.cp, 'free', search)).busy).toEqual([{ uid: s.mod.uid, day, t1: 0, mins: 2880 }]);
   expect((await see(s.cb)).map((e) => e.title)).toContain('มด ลา');

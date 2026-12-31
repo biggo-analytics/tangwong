@@ -36,6 +36,8 @@ Every setting (secrets, bindings and variables) is described in [`configuration.
 2. Edit `apps/worker/wrangler.jsonc`.
    - `routes` points at `tangwong.biggo-analytics.dev`, this project's domain. Remove `routes`, or change it to your own
      domain (see "Your own domain").
+   - `FEED_ORIGIN` in `vars` is this project's `workers.dev` address. Change it to yours,
+     `https://<name>.<subdomain>.workers.dev`, or remove it. Links to the calendar for other programs start with it.
    - To use another Worker name, change `name`.
    - Without Containers, remove `services`. The app then runs without transcription, like the previews, and you can skip
      the speech Worker in the next step.

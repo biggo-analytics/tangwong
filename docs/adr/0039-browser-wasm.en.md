@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0039-browser-wasm.md)
 
-- Status: Accepted · 2026-12-25 · Extended by [ADR 0042](0042-dummy-hints.en.md)
+- Status: Accepted · 2026-12-25 · Extended by [ADR 0042](0042-dummy-hints.en.md) and [ADR 0057](0057-house-calendar.en.md)
 
 ## Context
 

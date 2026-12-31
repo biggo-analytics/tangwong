@@ -139,7 +139,7 @@
 ### งาน
 
 คู่มือ: [บอร์ดงาน](docs/guide/task-boards.md) · [การประชุม](docs/guide/meetings.md) ·
-[สำหรับเจ้าของบ้าน](docs/guide/house-owner.md)
+[ปฏิทิน](docs/guide/calendar.md) · [สำหรับเจ้าของบ้าน](docs/guide/house-owner.md)
 
 - **บอร์ดงานแบบ Trello** ([ADR 0050](docs/adr/0050-agile-boards.md)) บอร์ดใหม่เริ่มจาก Agile Sprint (Backlog, Sprint นี้, กำลังทำ,
   รอตรวจ, เสร็จแล้ว) หรือเลือกแบบอื่นอีก 7 แบบ การ์ดใส่รายละเอียด วันที่ แต้ม คนรับผิดชอบ ป้าย เช็กลิสต์ ฟิลด์ ลิงก์ ไฟล์ และความคิดเห็นได้
@@ -156,6 +156,9 @@
     ผู้ช่วยสรุปแยกตามผู้พูด คนตรวจและแก้ก่อน แล้วจึงส่งไป Slack
   - **จากประชุมถึงบอร์ด** ([ADR 0051](docs/adr/0051-meeting-to-boards.md)) เชื่อมห้องประชุมกับบอร์ดงาน แล้วผู้ช่วยสร้างการ์ดให้คนที่รับงาน
     ย้ายงานที่เสร็จ และจดปัญหากับคนช่วย เรื่องที่ไม่ชัดจะรอให้คนตรวจ และย้อนได้ทุกการเปลี่ยนแปลง
+- **ปฏิทิน** ([ADR 0057](docs/adr/0057-house-calendar.md)) ตารางเดียวกันของทั้งบ้าน ดูเป็นเดือน สัปดาห์ วัน หรือรายการ
+  รวมนัดหมาย วันสำคัญ ห้องประชุม งานครบกำหนด สปรินต์ วันลา และวันหยุด ชวนเป็นรายคนหรือทั้งบ้าน หาเวลาที่ทุกคนว่างตรงกัน
+  ตั้งให้ซ้ำโดยเลี่ยงวันหยุด และอ่านจาก Google Calendar, Apple หรือ Outlook ได้
 - **งานรายวัน** วางแผนตอนเช้า บันทึกผลตอนเย็น แจ้งอุปสรรค และขอความช่วยเหลือ
 - **การลา** ([ADR 0043](docs/adr/0043-leave-requests.md), [ADR 0056](docs/adr/0056-leave-flow.md)) ขอลาเต็มวัน ครึ่งวัน หรือเป็นชั่วโมง
   แนบเอกสารเช่นใบรับรองแพทย์ได้ เห็นทุกขั้นว่ารอใคร ส่งกลับให้แก้ได้ และมีการเตือนคนที่ยังไม่ตอบ บ้านตั้งประเภทการลา วันทำงาน และวันหยุดเอง
@@ -329,22 +332,22 @@ flowchart LR
   W -- static assets + _headers --> UI
 ```
 
-| ส่วนประกอบ                                                         | หน้าที่                                                                                                                                                                                                                        |
-| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Worker** (`apps/worker/src/index.ts`)                           | REST API, คุกกี้ session, ลิงก์ชวน, ตรวจ origin และ content type, จำกัดอัตราการเรียก, การเข้าสู่ระบบ, เซิร์ฟเวอร์ MCP แบบอ่านอย่างเดียว, endpoint ของผู้ดูแลระบบ และส่งต่อ WebSocket ไปยัง Durable Objects พร้อม header ระบุตัวตนที่ Worker เท่านั้นตั้งได้   |
-| **SpaceDO** (`space-do.ts`)                                       | บ้านหนึ่งหลัง: สมาชิกและบทบาท, presence, การส่งต่อการเดิน, แชท, signalling ของ WebRTC, บอร์ด, โหวต, นัดวง, เพลง, ห้อง ของแต่งบ้าน และพื้นที่, ห้องประชุมและบทถอดเสียง, บอร์ดงาน, การลา, โครงการทีม, วาดทายคำ, การเตือนและการแจ้งเตือน และสรุปสถานะโต๊ะ |
-| **TableDO** (`table-do.ts`)                                       | table host ของทุกเกม: โหลดโมดูลเกมตาม id ของโต๊ะ ตรวจข้อความด้วย schema ของโมดูล รันบอทและเวลาต่อตาด้วย alarm ถือชิปไว้ใน escrow และส่งให้ผู้เล่นแต่ละคนเฉพาะมุมมองของตน                                                                       |
-| **DummyDO** (`dummy-do.ts`)                                       | table host ตัวเดียวกัน วงดัมมี่อยู่ใน namespace เดิมที่สร้างไว้ (ADR 0015)                                                                                                                                                               |
-| **BankDO** (`bank-do.ts`)                                         | ledger ชิปของบ้าน: บันทึกแบบ double-entry พร้อม idempotency key, escrow ของโต๊ะ, ชิปรายวัน, การโอน, การยืม และสถิติลีก                                                                                                                  |
-| **FileDO** (`file-do.ts`)                                         | ไฟล์ที่แชร์ในบ้านหนึ่งหลังและไฟล์บนการ์ดงาน เก็บเป็นชิ้นละ 1 MB ใน SQLite และมีโควตาแยกกัน (ไม่ใช้ R2 bucket)                                                                                                                                 |
-| **AccountDO** (`account-do.ts`)                                   | ตัวตนจากการเข้าสู่ระบบ (เก็บเป็น HMAC), โปรไฟล์ที่ผูกไว้, รายชื่อบ้านของแต่ละคน, สิทธิ์ที่ให้ผู้ช่วย AI รหัสผูกกลุ่ม LINE แบบใช้ครั้งเดียว และอีเมลรับแจ้งเตือนพร้อมคิวส่ง                                                                                         |
-| **DirectoryDO** (`directory-do.ts`)                               | รายชื่อบ้านสำหรับเครื่องมือผู้ดูแลระบบ, เรื่องที่ผู้ใช้แจ้งพร้อมคำตอบ, ตัวเลขของหน้าติดตามระบบ และโควตาการค้นหา YouTube รายวัน                                                                                                                      |
-| **`tangwong-speech`** ([`apps/speech`](apps/speech/README.th.md)) | Worker ส่วนตัวที่มีคอนเทนเนอร์หนึ่งตัวสำหรับแปลงเสียงพูดเป็นข้อความไทย ใช้เครื่อง GPU (`apps/asr`) สำหรับบทถอดเสียง สรุป และแผนงานจากประชุมได้                                                                                                    |
-| **Web client** (`apps/web`)                                       | Preact UI, แผนที่และออฟฟิศ 3D, WebSocket client, สื่อ, WebRTC mesh และ SFU และโครงของ PWA                                                                                                                                        |
-| **แอปของแต่ละระบบ** (`apps/apple`, `windows`, `android`)           | เปลือกบาง ๆ รอบเว็บแอป: สายเรียกเข้า การแจ้งเตือน ลิงก์ และการอัปเดต                                                                                                                                                                 |
-| **แพ็กเกจเกม** (`packages/game-*`, `packages/games`)               | โมดูลเกมแบบ pure และ deterministic, บอท, ทะเบียนเกม และวาดทายคำ                                                                                                                                                               |
-| **`@tangwong/meeting`**                                           | ตรรกะของห้องประชุม: ตัวช่วยดำเนิน standup, อัปเดต, วาระ, งานที่ต้องทำ, การยกมือ และสรุป (pure)                                                                                                                                         |
-| **`@tangwong/protocol`**                                          | schema ข้อความแบบ Valibot ที่มีเวอร์ชัน, เฟรมไบนารี และกติกาที่รันทั้งสองฝั่ง: ผังบ้าน พื้นที่ งาน การลา บทบาท เพลง และการยืม                                                                                                                     |
+| ส่วนประกอบ                                                         | หน้าที่                                                                                                                                                                                                                              |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Worker** (`apps/worker/src/index.ts`)                           | REST API, คุกกี้ session, ลิงก์ชวน, ตรวจ origin และ content type, จำกัดอัตราการเรียก, การเข้าสู่ระบบ, เซิร์ฟเวอร์ MCP แบบอ่านอย่างเดียว, endpoint ของผู้ดูแลระบบ และส่งต่อ WebSocket ไปยัง Durable Objects พร้อม header ระบุตัวตนที่ Worker เท่านั้นตั้งได้         |
+| **SpaceDO** (`space-do.ts`)                                       | บ้านหนึ่งหลัง: สมาชิกและบทบาท, presence, การส่งต่อการเดิน, แชท, signalling ของ WebRTC, บอร์ด, โหวต, นัดวง, เพลง, ห้อง ของแต่งบ้าน และพื้นที่, ห้องประชุมและบทถอดเสียง, บอร์ดงาน, การลา, ปฏิทิน, โครงการทีม, วาดทายคำ, การเตือนและการแจ้งเตือน และสรุปสถานะโต๊ะ |
+| **TableDO** (`table-do.ts`)                                       | table host ของทุกเกม: โหลดโมดูลเกมตาม id ของโต๊ะ ตรวจข้อความด้วย schema ของโมดูล รันบอทและเวลาต่อตาด้วย alarm ถือชิปไว้ใน escrow และส่งให้ผู้เล่นแต่ละคนเฉพาะมุมมองของตน                                                                             |
+| **DummyDO** (`dummy-do.ts`)                                       | table host ตัวเดียวกัน วงดัมมี่อยู่ใน namespace เดิมที่สร้างไว้ (ADR 0015)                                                                                                                                                                     |
+| **BankDO** (`bank-do.ts`)                                         | ledger ชิปของบ้าน: บันทึกแบบ double-entry พร้อม idempotency key, escrow ของโต๊ะ, ชิปรายวัน, การโอน, การยืม และสถิติลีก                                                                                                                        |
+| **FileDO** (`file-do.ts`)                                         | ไฟล์ที่แชร์ในบ้านหนึ่งหลังและไฟล์บนการ์ดงาน เก็บเป็นชิ้นละ 1 MB ใน SQLite และมีโควตาแยกกัน (ไม่ใช้ R2 bucket)                                                                                                                                       |
+| **AccountDO** (`account-do.ts`)                                   | ตัวตนจากการเข้าสู่ระบบ (เก็บเป็น HMAC), โปรไฟล์ที่ผูกไว้, รายชื่อบ้านของแต่ละคน, สิทธิ์ที่ให้ผู้ช่วย AI รหัสผูกกลุ่ม LINE แบบใช้ครั้งเดียว และอีเมลรับแจ้งเตือนพร้อมคิวส่ง                                                                                               |
+| **DirectoryDO** (`directory-do.ts`)                               | รายชื่อบ้านสำหรับเครื่องมือผู้ดูแลระบบ, เรื่องที่ผู้ใช้แจ้งพร้อมคำตอบ, ตัวเลขของหน้าติดตามระบบ และโควตาการค้นหา YouTube รายวัน                                                                                                                            |
+| **`tangwong-speech`** ([`apps/speech`](apps/speech/README.th.md)) | Worker ส่วนตัวที่มีคอนเทนเนอร์หนึ่งตัวสำหรับแปลงเสียงพูดเป็นข้อความไทย ใช้เครื่อง GPU (`apps/asr`) สำหรับบทถอดเสียง สรุป และแผนงานจากประชุมได้                                                                                                          |
+| **Web client** (`apps/web`)                                       | Preact UI, แผนที่และออฟฟิศ 3D, WebSocket client, สื่อ, WebRTC mesh และ SFU และโครงของ PWA                                                                                                                                              |
+| **แอปของแต่ละระบบ** (`apps/apple`, `windows`, `android`)           | เปลือกบาง ๆ รอบเว็บแอป: สายเรียกเข้า การแจ้งเตือน ลิงก์ และการอัปเดต                                                                                                                                                                       |
+| **แพ็กเกจเกม** (`packages/game-*`, `packages/games`)               | โมดูลเกมแบบ pure และ deterministic, บอท, ทะเบียนเกม และวาดทายคำ                                                                                                                                                                     |
+| **`@tangwong/meeting`**                                           | ตรรกะของห้องประชุม: ตัวช่วยดำเนิน standup, อัปเดต, วาระ, งานที่ต้องทำ, การยกมือ และสรุป (pure)                                                                                                                                               |
+| **`@tangwong/protocol`**                                          | schema ข้อความแบบ Valibot ที่มีเวอร์ชัน, เฟรมไบนารี และกติกาที่รันทั้งสองฝั่ง: ผังบ้าน พื้นที่ งาน การลา ปฏิทิน บทบาท เพลง และการยืม                                                                                                                      |
 
 หลักการออกแบบ
 
@@ -359,7 +362,7 @@ flowchart LR
 แผนภาพลำดับการทำงานอยู่ใน [`docs/design/architecture.md`](docs/design/architecture.md) README ของแต่ละแพ็กเกจอธิบายแต่ละส่วน
 ได้แก่ [`apps/web`](apps/web/README.md), [`apps/worker`](apps/worker/README.md) และ
 [`packages/protocol`](packages/protocol/README.md) เหตุผลของการตัดสินใจสำคัญอยู่ใน
-[บันทึกการตัดสินใจ 53 ฉบับ](docs/adr/README.md)
+[บันทึกการตัดสินใจ 57 ฉบับ](docs/adr/README.md)
 
 ---
 
@@ -372,7 +375,7 @@ apps/
                           pack lists); the licensed images are copied here by `pnpm art`
     src/world/            Canvas engine: movement, collision, camera, rooms and doors, seats, cars, hearing, 3D office
     src/lib/              API client, store, house and table connections, media, WebRTC mesh and SFU, push, speech
-    src/ui/               Screens: home, house, chat, call, meeting room, board, tasks, leave, team, members, privacy
+    src/ui/               Screens: home, house, chat, call, meeting room, board, tasks, calendar, leave, team, members
     src/games/            One screen per game, plus a shared kit for tables and boards
     src/modules/          Small self-contained panels made with `pnpm module`
     public/               Manifest, service worker, _headers (CSP and security headers), offline page, updates.json
@@ -383,7 +386,8 @@ apps/
   worker/                 Cloudflare Worker
     rust/src/             Rust computations compiled to WebAssembly for the Worker and browser
     src/index.ts          Hono routes and security middleware (http.ts, access.ts, auth.ts, oauth.ts)
-    src/space-do.ts       House Durable Object (task-*.ts, team-*.ts, leave.ts, areas.ts, meet-plan*.ts are parts of it)
+    src/space-do.ts       House Durable Object (task-*.ts, team-*.ts, leave.ts, house-calendar.ts, areas.ts and
+                          meet-plan*.ts are parts of it)
     src/table-do.ts       Table host Durable Object (every game); dummy-do.ts is the legacy namespace of Dummy
     src/bank-do.ts        Chip ledger Durable Object
     src/file-do.ts        Shared files Durable Object
@@ -584,10 +588,10 @@ pnpm e2e                                                      # หรือ pnp
 | ชุดทดสอบ        | ตำแหน่ง                                        | ครอบคลุม                                                                                                                                                                                                                                         |
 | -------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | กติกาเกม        | `packages/game-*/test`, `packages/games/test` | ทุกโมดูลเกมผ่านชุดตรวจสัญญา `@tangwong/game-sdk/testing` (บอทเล่นจนจบรอบ มุมมองไม่มีความลับ state บันทึกและโหลดกลับได้ ชิปไม่หายหรือเกิน การเปลี่ยนกติการอให้จบตา และ seed เดียวกันได้เกมเดียวกัน) รวมถึงกติกา บอท การคิดแต้ม การตรวจการแจกไพ่ และ property test ด้วย fast-check |
-| Protocol       | `packages/protocol/test`                      | schema ของข้อความ ขีดจำกัดขนาด เฟรมไบนารี ผังบ้าน ห้องสำเร็จรูป รุ่นของแผนที่ งาน การลา บทบาท และพื้นที่                                                                                                                                                         |
+| Protocol       | `packages/protocol/test`                      | schema ของข้อความ ขีดจำกัดขนาด เฟรมไบนารี ผังบ้าน ห้องสำเร็จรูป รุ่นของแผนที่ งาน การลา ปฏิทิน บทบาท และพื้นที่                                                                                                                                                    |
 | ห้องประชุม       | `packages/meeting/test`                       | ลำดับและเวลาของ standup อัปเดตแบบเขียน วาระและงานที่ต้องทำ การยกมือ เวลา Daily สรุป และการลบข้อมูล                                                                                                                                                        |
 | Rust / Wasm    | `apps/worker/rust/src`, `apps/worker/test`    | ทดสอบ Rust โดยตรง ตรวจ Clippy เทียบผลกับ TypeScript ใน workerd จับเวลาใน Node และจำลองโหลดในบ้านแยก                                                                                                                                                 |
-| Worker         | `apps/worker/test` รันใน `workerd`             | session การตรวจ CSRF และ origin บ้าน ลิงก์ชวนและบทบาท บ้านแบบ real time แชท โต๊ะและบอท ledger ชิปและการยืม ไฟล์ ห้องประชุมและบทถอดเสียง บอร์ดงาน การลา โครงการทีม การสร้างห้อง เพลง การเข้าสู่ระบบกับผู้ให้บริการจำลอง MCP, LINE, Web Push และ API ของผู้ดูแลระบบ         |
+| Worker         | `apps/worker/test` รันใน `workerd`             | session การตรวจ CSRF และ origin บ้าน ลิงก์ชวนและบทบาท บ้านแบบ real time แชท โต๊ะและบอท ledger ชิปและการยืม ไฟล์ ห้องประชุมและบทถอดเสียง บอร์ดงาน การลา ปฏิทิน โครงการทีม การสร้างห้อง เพลง การเข้าสู่ระบบกับผู้ให้บริการจำลอง MCP, LINE, Web Push และ API ของผู้ดูแลระบบ    |
 | Web unit       | `apps/web/test` ใช้ happy-dom                  | API client การเชื่อมต่อบ้านและโต๊ะกับ WebSocket จำลอง สื่อ ผังโลกและเครื่องมือ คอมโพเนนต์ และตัวช่วยด้านภาพ                                                                                                                                                     |
 | PWA            | `apps/web/scripts/pwa.test.mjs`               | manifest ไอคอน ไม่มี inline script การลงทะเบียน service worker รายการ precache header ของ CSP งบขนาดไฟล์ และไม่มีภาพ pilot ใน build                                                                                                                   |
 | End-to-end     | `apps/web/e2e` บน Chrome และ WebKit           | ผู้ใช้สองคนบนเบราว์เซอร์จริง: บ้านและลิงก์ชวน แชท เสียงที่เชื่อมต่อ WebRTC จริง การแชร์หน้าจอ ทุกเกม ห้องประชุม บอร์ดงาน การสร้างและแต่งบ้าน พื้นที่ เพลง การแจ้งเตือน ความเป็นส่วนตัว และหน้าจอมือถือ                                                                               |
@@ -779,6 +783,7 @@ client ได้รับเฉพาะไพ่ในมือของตน�
 - [x] แชทแบบ Slack บอร์ดที่มีโน้ต โหวต ไวท์บอร์ด ไฟล์ เพลงในบ้าน นัดวง และการแจ้งเตือน
 - [x] ห้องประชุมพร้อม Daily standup บทถอดเสียงไทย สรุปสำหรับ Slack และการ์ดที่สร้างจากการประชุม
 - [x] บอร์ดงานที่มี Sprint โปรเจกต์ คำสั่ง ปฏิทิน ไทม์ไลน์ การ์ดเงา และการนำเข้าจาก Trello
+- [x] ปฏิทินเดียวของทั้งบ้าน รวมนัดหมาย วันหยุด วันลา และงานครบกำหนด
 - [x] การลา พื้นที่ทีมพร้อม 28 เครื่องมือ การเชื่อมต่อกับ GitHub, Trello, Slack และ LINE และการให้ AI อ่านแบบอ่านอย่างเดียว
 - [x] เกมบนโต๊ะแปดเกมพร้อมบอท วาดทายคำ ชิป ลีก และการยืมชิป
 - [x] session แบบผู้เยี่ยมชม การเข้าสู่ระบบหกแบบ บทบาทที่มีสิทธิ์ 13 อย่าง เจ้าของร่วม นโยบายความเป็นส่วนตัว และการลบข้อมูล

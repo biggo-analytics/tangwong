@@ -259,7 +259,7 @@ describe('HouseSession', () => {
     ws.receive(welcome);
     const asks = () =>
       ws.sent.flatMap((m) => {
-        const msg = typeof m === 'string' ? JSON.parse(m) : {};
+        const msg = typeof m === 'string' && m !== 'ping' ? JSON.parse(m) : {};
         return msg.t === 'cal' ? [msg] : [];
       });
     // what the bell has to say is asked for when the house opens

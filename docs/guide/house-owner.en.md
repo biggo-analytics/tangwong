@@ -114,21 +114,21 @@ A new house starts with two roles, and you can change or delete both:
 The editor puts the rights in three groups: **ทั่วไป** (general) can be undone, **ดูแล** (look after) touches what
 others made, and **ต้องไว้ใจ** (needs trust) is about people and privacy.
 
-| Group       | Right                                              | What it allows                                                                                                |
-| ----------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| **ทั่วไป**    | **แต่งบ้าน** (decorate)                              | Place, move and delete things in the house                                                                    |
-| **ทั่วไป**    | **สร้างและปรับห้อง** (build and change rooms)         | Make, resize and delete rooms, and give rooms to people                                                       |
-| **ทั่วไป**    | **จัดวงเกม** (game tables)                          | Add and close tables, and set their rules                                                                     |
-| **ดูแล**     | **ดูแลโต๊ะทำงาน** (look after desks)                 | Give the desk of a member to somebody else, or take it back                                                   |
-| **ดูแล**     | **ดูแลแชท** (look after chat)                       | Change or delete chat rooms, delete messages and unpin messages of others                                     |
-| **ดูแล**     | **สร้างห้องแชทส่วนตัว** (private chat rooms)           | Make a chat room and choose who is in it. People who may see every private chat room see it too               |
-| **ดูแล**     | **ดูแลบอร์ด โน้ต ไฟล์** (board, notes, files)          | Delete what others posted there                                                                               |
-| **ดูแล**     | **จัดการฟอร์ม** (manage forms)                       | Set the leave types, the approvers, the teams and the room for the cards. It does not show anybody's requests |
-| **ดูแล**     | **อนุมัติการลา** (approve leave)                      | Can be chosen as an approver of leave                                                                         |
-| **ดูแล**     | **ดูการลาทั้งหมด** (see all leave)                    | See who is on leave on which day in the whole house, without the reasons                                      |
-| **ต้องไว้ใจ** | **เห็นห้องแชทลับทุกห้อง** (see every private chat room) | Read private chat rooms without being in them. Private messages and private groups stay closed                |
-| **ต้องไว้ใจ** | **เชิญคนออก** (remove people)                       | Remove a member, whose account then cannot come back                                                          |
-| **ต้องไว้ใจ** | **ติดบทบาทให้คนอื่น** (give roles)                     | Give and take off roles, but only roles with no more rights than one's own                                    |
+| Group       | Right                                              | What it allows                                                                                                                                                                          |
+| ----------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **ทั่วไป**    | **แต่งบ้าน** (decorate)                              | Place, move and delete things in the house                                                                                                                                              |
+| **ทั่วไป**    | **สร้างและปรับห้อง** (build and change rooms)         | Make, resize and delete rooms, and give rooms to people                                                                                                                                 |
+| **ทั่วไป**    | **จัดวงเกม** (game tables)                          | Add and close tables, and set their rules                                                                                                                                               |
+| **ดูแล**     | **ดูแลโต๊ะทำงาน** (look after desks)                 | Give the desk of a member to somebody else, or take it back                                                                                                                             |
+| **ดูแล**     | **ดูแลแชท** (look after chat)                       | Change or delete chat rooms, delete messages and unpin messages of others                                                                                                               |
+| **ดูแล**     | **สร้างห้องแชทส่วนตัว** (private chat rooms)           | Make a chat room and choose who is in it. People who may see every private chat room see it too                                                                                         |
+| **ดูแล**     | **ดูแลบอร์ด โน้ต ไฟล์** (board, notes, files)          | Delete what others posted there. Change and delete the appointments in the [calendar](calendar.en.md) that they can see                                                                 |
+| **ดูแล**     | **จัดการฟอร์ม** (manage forms)                       | Set the leave types, the approvers, the teams, the room for the cards and the [calendar of the house](calendar.en.md#settings-for-the-whole-house). It does not show anybody's requests |
+| **ดูแล**     | **อนุมัติการลา** (approve leave)                      | Can be chosen as an approver of leave                                                                                                                                                   |
+| **ดูแล**     | **ดูการลาทั้งหมด** (see all leave)                    | See who is on leave on which day in the whole house, without the reasons                                                                                                                |
+| **ต้องไว้ใจ** | **เห็นห้องแชทลับทุกห้อง** (see every private chat room) | Read private chat rooms without being in them. Private messages and private groups stay closed                                                                                          |
+| **ต้องไว้ใจ** | **เชิญคนออก** (remove people)                       | Remove a member, whose account then cannot come back                                                                                                                                    |
+| **ต้องไว้ใจ** | **ติดบทบาทให้คนอื่น** (give roles)                     | Give and take off roles, but only roles with no more rights than one's own                                                                                                              |
 
 Only the owner can do these: make and change roles, appoint co-owners, rename the house, link a LINE group, add GitHub
 repositories, add an area beside the house, read the security history, choose a plan, hand the house over and delete it.
@@ -305,16 +305,17 @@ person. With **ดูการลาทั้งหมด** there is also a page
 
 ### Who sees what
 
-| Person                                      | Dates, type and state | Reason and documents                                                   | Days used and left       |
-| ------------------------------------------- | --------------------- | ---------------------------------------------------------------------- | ------------------------ |
-| The person who asks                         | Their own             | Their own                                                              | Their own                |
-| An approver in the chain                    | Those requests        | Those requests                                                         | For the types they asked |
-| The heads told about leave without approval | Those requests        | Those requests                                                         | For the types they asked |
-| Whoever looks after the work                | The dates only        | No                                                                     | No                       |
-| A person with **ดูการลาทั้งหมด**               | The whole house       | No                                                                     | The whole house          |
-| A person with only **จัดการฟอร์ม**            | No                    | No                                                                     | Only the adjustments     |
-| Readers of the chat room with the cards     | The cards             | No                                                                     | No                       |
-| The owner                                   | The whole house       | Only when they are an approver, or told because the person has no head | The whole house          |
+| Person                                                                     | Dates, type and state                                   | Reason and documents                                                   | Days used and left       |
+| -------------------------------------------------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------ |
+| The person who asks                                                        | Their own                                               | Their own                                                              | Their own                |
+| An approver in the chain                                                   | Those requests                                          | Those requests                                                         | For the types they asked |
+| The heads told about leave without approval                                | Those requests                                          | Those requests                                                         | For the types they asked |
+| Whoever looks after the work                                               | The dates only                                          | No                                                                     | No                       |
+| A person with **ดูการลาทั้งหมด**                                              | The whole house                                         | No                                                                     | The whole house          |
+| A person with only **จัดการฟอร์ม**                                           | No                                                      | No                                                                     | Only the adjustments     |
+| Every member, in the [calendar of the house](calendar.en.md#who-sees-what) | The name, the days and the word ลา, once it is approved | No                                                                     | No                       |
+| Readers of the chat room with the cards                                    | The cards                                               | No                                                                     | No                       |
+| The owner                                                                  | The whole house                                         | Only when they are an approver, or told because the person has no head | The whole house          |
 
 When a person leaves the house or is removed, their requests with the documents, adjustments, cards and place in a team are
 deleted. Requests that waited for them go to the next approver or to the owner.
