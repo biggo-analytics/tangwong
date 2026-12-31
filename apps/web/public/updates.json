@@ -1,5 +1,15 @@
 [
   {
+    "id": "stumps-pick-at-once",
+    "day": null,
+    "kind": "improved",
+    "th": ["ตอไม้กลางป่า กดแล้วเห็นทันที", "เลือกรอบถัดไประหว่างที่ไพ่รอบก่อนยังเปิดอยู่ จะเห็นการ์ดจางของคุณขึ้นทันทีที่กด"],
+    "en": [
+      "Stumps shows your pick at once",
+      "Pick for the next round while the last cards are still out and your faded card appears the moment you tap."
+    ]
+  },
+  {
     "id": "stumps-less-waiting",
     "day": null,
     "kind": "improved",

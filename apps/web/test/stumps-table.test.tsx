@@ -91,3 +91,29 @@ it('offers the clock when any opponent has been away long enough and sends only 
   button!.click();
   expect(JSON.parse(String(ws.sent.at(-1)))).toEqual({ v: 1, t: 'claimWin' });
 });
+
+it('shows my faded card the moment I tap, while the last round is still being revealed', async () => {
+  const table = await openTable();
+  table.turn();
+  await table.show();
+  expect(root.querySelectorAll('[data-card]')).toHaveLength(3);
+  const ghost = () => root.querySelector<HTMLElement>('.stp-card.ghost');
+  expect(ghost()).toBeNull();
+  const stump = Array.from(root.querySelectorAll('button')).find((b) =>
+    b.getAttribute('aria-label')?.startsWith('ตอ 2'),
+  )!;
+  await act(() => stump.click());
+  // no answer from the table yet
+  expect(ghost()).not.toBeNull();
+  expect(stump.getAttribute('aria-pressed')).toBe('true');
+  expect(JSON.parse(String(table.ws.sent.at(-1)))).toEqual({ v: 1, t: 'pick', k: 'stump', n: 1 });
+  // drawn above the revealed cards
+  const cards = Array.from(root.querySelectorAll('[data-card]'));
+  expect(cards.at(-1)).toBe(ghost());
+  // a tap the table never takes is not left on screen
+  await act(() => {
+    vi.advanceTimersByTime(3000);
+  });
+  expect(ghost()).toBeNull();
+  expect(stump.getAttribute('aria-pressed')).toBe('false');
+});
