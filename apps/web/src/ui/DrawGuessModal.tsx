@@ -1,8 +1,10 @@
+import { DG_CATEGORY_LIST, DG_LEVEL_NAMES, DG_LEVELS } from '@tangwong/games';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { secondsLeft } from '../games/kit/hooks';
 import { WatcherFaces } from '../games/kit/Watchers';
 import { useCountdown } from '../lib/countdown';
+import { DG_PICK_DEFAULT, loadPick, pickSummary, savePick, togglePick } from '../lib/dg-pick';
 import { BRUSH_SIZES, PALETTE, type Pen, penAfterClear, pickColor } from '../lib/draw-pen';
 import type { HouseSession } from '../lib/house';
 import { me } from '../lib/store';
@@ -24,7 +26,14 @@ export function DrawGuessModal({ house, onClose }: { house: HouseSession; onClos
   const [pen, setPen] = useState<Pen>({ color: 0, width: BRUSH_SIZES[1], erase: false });
   const [guess, setGuess] = useState('');
   const [laps, setLaps] = useState(1);
-  useDialog(dialog, true, onClose);
+  const [pick, setPick] = useState(DG_PICK_DEFAULT);
+  const [picking, setPicking] = useState(false);
+  useDialog(dialog, true, () => (picking ? setPicking(false) : onClose()));
+  useEffect(() => setPick(loadPick()), []);
+  const choose = (next: typeof pick) => {
+    setPick(next);
+    savePick(next);
+  };
   const drawing = game?.phase === 'draw';
   const amDrawer = drawing && game?.drawer?.uid === self.uid;
   const inGame = !!game?.players.some((p) => p.uid === self.uid && p.here);
@@ -157,7 +166,14 @@ export function DrawGuessModal({ house, onClose }: { house: HouseSession; onClos
                         </button>
                       ))}
                     </fieldset>
-                    <button type="button" class="dgm-btn primary" onClick={() => house.send({ t: 'dg.start', laps })}>
+                    <button type="button" class="dgm-btn" onClick={() => setPicking(true)}>
+                      หมวดคำ: {pickSummary(pick)}
+                    </button>
+                    <button
+                      type="button"
+                      class="dgm-btn primary"
+                      onClick={() => house.send({ t: 'dg.start', laps, cats: pick.cats, level: pick.level })}
+                    >
                       เริ่มเกม
                     </button>
                   </div>
@@ -298,6 +314,64 @@ export function DrawGuessModal({ house, onClose }: { house: HouseSession; onClos
             </p>
           </div>
         </div>
+        {picking && (
+          <div class="dgm-sheet" role="dialog" aria-label="เลือกหมวดคำ">
+            <header class="dgm-bar">
+              <h2>เลือกหมวดคำ</h2>
+              <span class="p-gap" />
+              <button type="button" class="dgm-btn primary" onClick={() => setPicking(false)}>
+                เสร็จ
+              </button>
+            </header>
+            <div class="dgm-sheet-body">
+              <fieldset class="dgm-levels" aria-label="ความยาก">
+                {DG_LEVELS.map((l) => (
+                  <button
+                    type="button"
+                    key={l}
+                    class="dgm-btn"
+                    aria-pressed={pick.level === l}
+                    onClick={() => choose({ ...pick, level: l })}
+                  >
+                    {DG_LEVEL_NAMES[l]}
+                  </button>
+                ))}
+              </fieldset>
+              <div class="dgm-cat-tools">
+                <span class="muted">
+                  {pick.cats.length === 0 ? 'ยังไม่ได้เลือก ใช้ทุกหมวด' : `เลือกแล้ว ${pick.cats.length} หมวด`}
+                </span>
+                <button
+                  type="button"
+                  class="dgm-btn"
+                  onClick={() => choose({ ...pick, cats: DG_CATEGORY_LIST.map((c) => c.id) })}
+                >
+                  เลือกทั้งหมด
+                </button>
+                <button type="button" class="dgm-btn" onClick={() => choose({ ...pick, cats: [] })}>
+                  ล้างที่เลือก
+                </button>
+              </div>
+              <ul class="dgm-cats">
+                {DG_CATEGORY_LIST.map((c) => (
+                  <li key={c.id}>
+                    <label class="dgm-cat">
+                      <span>{c.th}</span>
+                      <input
+                        type="checkbox"
+                        class="tg"
+                        role="switch"
+                        aria-checked={pick.cats.includes(c.id)}
+                        checked={pick.cats.includes(c.id)}
+                        onChange={() => choose(togglePick(pick, c.id))}
+                      />
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

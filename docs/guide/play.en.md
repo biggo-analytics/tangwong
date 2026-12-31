@@ -190,7 +190,9 @@ fruit 1 point, and a golden cone 2 points.
 Draw and guess needs no table, and 2 to 12 people can play.
 
 1. Open **วง → วาดทายคำ** (games, draw and guess). The game opens full screen and you are in the circle already: there is no join button to press.
-2. Choose whether everybody draws 1, 2 or 3 times, then press **เริ่มเกม**. The person who starts draws first.
+2. Choose whether everybody draws 1, 2 or 3 times. Press **หมวดคำ** (word categories) to pick the categories you want (there are
+   20, such as animals, food and sweets, jobs, places in Thailand) and how hard the words are: ง่าย (easy), ปานกลาง (medium), ยาก
+   (hard) or ผสม (mixed). With no category chosen every category is used. Then press **เริ่มเกม**. The person who starts draws first.
 3. The person who draws sees “คำของคุณ” (your word) and has 80 seconds. Choose from 24 colours and four line sizes, and switch
    between **ปากกา** (pen) and **ยางลบ** (eraser). **ลบทั้งหมด** (clear all) wipes the picture and puts the pen back in your hand.
    **เปลี่ยนคำ** (change the word) works once a turn, as long as nobody has guessed it.

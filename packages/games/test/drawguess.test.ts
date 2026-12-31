@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   DG_DRAW_MS,
   DG_REVEAL_MS,
-  DG_WORDS,
   type DrawGuessState,
+  dgAllWords,
   dgDeadline,
   dgGuess,
   dgInitial,
@@ -44,7 +44,7 @@ describe('draw & guess', () => {
     expect(s.phase).toBe('draw');
     expect(s.drawer).toBe('u1');
     expect(s.order).toEqual(['u1', 'u2', 'u0']);
-    expect(DG_WORDS).toContain(s.word);
+    expect(dgAllWords()).toContain(s.word);
     expect(dgView(s, 'u1').word).toBe(s.word);
     const other = dgView(s, 'u0');
     expect(other.word).toBeNull();

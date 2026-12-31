@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { dgPool } from '@tangwong/games';
 import { closePeople, gamesTab, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
@@ -93,5 +94,28 @@ test('on a phone the picture fills the width and stays in view above the guess b
   expect(field.y + field.height).toBeLessThanOrEqual(400 + 1);
   await expect(cv).toBeInViewport({ ratio: 0.99 });
   await expect(input).toBeInViewport({ ratio: 0.99 });
+  expect(errors).toEqual([]);
+});
+
+test('the host chooses the word categories and the level before the round, and the word comes from them', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านหมวดคำ');
+  const ga = await openGame(a);
+  await openGame(b);
+  await expect(ga.getByRole('button', { name: 'หมวดคำ: ทุกหมวด · ผสม' })).toBeVisible();
+  await ga.getByRole('button', { name: /^หมวดคำ:/ }).click();
+  const sheet = a.getByRole('dialog', { name: 'เลือกหมวดคำ' });
+  await expect(sheet.getByRole('switch')).toHaveCount(20);
+  await sheet.getByRole('switch', { name: 'ร่างกาย' }).check();
+  await sheet.getByRole('button', { name: 'ง่าย', exact: true }).click();
+  await expect(sheet.getByRole('button', { name: 'ง่าย', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await sheet.getByRole('button', { name: 'เสร็จ' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(ga.getByRole('button', { name: 'หมวดคำ: ร่างกาย · ง่าย' })).toBeVisible();
+  await ga.getByRole('button', { name: 'เริ่มเกม' }).click();
+  const word = ((await ga.locator('.dgword').textContent()) ?? '').trim();
+  expect(dgPool(['body'], 'easy')).toContain(word);
   expect(errors).toEqual([]);
 });

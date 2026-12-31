@@ -1262,7 +1262,14 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('dg.leave') }),
   /** This tab has the draw & guess board open (true) or closed (false), so others see who is watching. */
   v.object({ v: V, t: v.literal('dg.look'), on: v.boolean() }),
-  v.object({ v: V, t: v.literal('dg.start'), laps: intIn(1, 3) }),
+  v.object({
+    v: V,
+    t: v.literal('dg.start'),
+    laps: intIn(1, 3),
+    // what the words are drawn from: category ids (the house knows which exist and ignores the rest; none means all) and how hard
+    cats: v.optional(v.pipe(v.array(v.pipe(v.string(), v.regex(/^[a-z]{2,16}$/))), v.maxLength(20))),
+    level: v.optional(v.picklist(['easy', 'medium', 'hard', 'mix'])),
+  }),
   v.object({ v: V, t: v.literal('dg.stroke'), stroke: StrokeSchema }),
   v.object({ v: V, t: v.literal('dg.clear') }),
   v.object({ v: V, t: v.literal('dg.guess'), text: shortText(40) }),
