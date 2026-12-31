@@ -426,6 +426,7 @@ gh attestation verify <ไฟล์>.js --repo biggo-analytics/tangwong \
 | `images`           | base image ของ `apps/speech/Dockerfile` และ `.devcontainer/Dockerfile` ซึ่งปักไว้ด้วย digest |
 
 - Dependabot รอเจ็ดวันก่อนเสนอเวอร์ชันใหม่ เพราะรุ่นที่ถูกแทรกโค้ดมักถูกพบภายในไม่กี่วัน ส่วน security update ไม่ต้องรอ
+- Node ใน base image อยู่รุ่นเดียวกับที่ CI ใช้ (`node-version` ใน `.github/actions/setup/action.yml`) Dependabot จึงเสนอเฉพาะ build ใหม่ของ tag เดิม และเสนอโดยไม่รอเจ็ดวัน เมื่อจะเปลี่ยนรุ่นของ Node ให้แก้ CI และ image ใน PR เดียวกัน
 - major version อื่นมาเป็น PR เดี่ยว และอาจต้องแก้โค้ดตาม · PR ของ npm เปิดค้างได้ไม่เกิน 5 รายการ และของ cargo ไม่เกิน 3 รายการ
 - security update มาเป็น PR แยกทันทีที่มี advisory
 - Dependabot ติด label ให้ PR ของตนเอง (`dependencies` และ label ของ ecosystem) workflow `label` จึงข้าม PR เหล่านี้

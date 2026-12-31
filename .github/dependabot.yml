@@ -53,6 +53,14 @@ updates:
     schedule:
       interval: monthly
       timezone: Asia/Bangkok
+    # Node in the images stays on the version that CI runs (.github/actions/setup). A maintainer moves them together;
+    # Dependabot only proposes newer builds of the same tags.
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+      # Its tags are <version of the image>-<version of Node>, so a newer Node counts as a minor update.
+      - dependency-name: devcontainers/javascript-node
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       images:
         patterns: ["*"]
