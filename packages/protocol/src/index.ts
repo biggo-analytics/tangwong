@@ -368,8 +368,9 @@ export const RtcSignalSchema = v.variant('kind', [
 export type RtcSignal = v.InferOutput<typeof RtcSignalSchema>;
 
 /** Whiteboard coordinates are normalised to 0..1000 so every screen size draws the same picture. */
+/** `c` is a place in the palette of the drawing screens (apps/web lib/draw-pen.ts): 24 colours, the first eight as they always were. */
 export const StrokeSchema = v.object({
-  c: intIn(0, 7),
+  c: intIn(0, 23),
   w: intIn(1, 24),
   e: v.boolean(),
   p: v.pipe(v.array(intIn(0, 1000)), v.minLength(2), v.maxLength(400)),

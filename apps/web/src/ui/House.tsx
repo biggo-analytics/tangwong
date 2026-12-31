@@ -130,6 +130,7 @@ const VoicePop = lazyOf(() => import('./Voice').then((m) => m.VoicePop), null);
 const HostVisit = lazyOf(() => import('./Visit').then((m) => m.Visit));
 const Tour = lazyOf(() => import('./Tour').then((m) => m.Tour), null);
 const FridgeMenu = lazyOf(() => import('./FridgeMenu').then((m) => m.FridgeMenu), null);
+const DrawGuessModal = lazyOf(() => import('./DrawGuessModal').then((m) => m.DrawGuessModal), null);
 const AwayCard = lazyOf(() => import('./AwayCard').then((m) => m.AwayCard), null);
 const Subscription = lazyOf(() => import('./Subscription').then((m) => m.Subscription));
 
@@ -2763,11 +2764,9 @@ function HouseShell({ view }: { view: HouseView }) {
     ? activityTab.value === 'seasons'
       ? null
       : 'activities'
-    : modal.value === 'drawguess'
-      ? 'board'
-      : modal.value !== null && modal.value in SECTIONS
-        ? (modal.value as Section)
-        : null;
+    : modal.value !== null && modal.value in SECTIONS
+      ? (modal.value as Section)
+      : null;
   const group = GROUPS.find((g) => section && (g.tabs as readonly Section[]).includes(section));
   const openSection = (id: Section) => {
     if (id === 'activities') return openActivity('catalog');
@@ -4318,13 +4317,13 @@ function HouseShell({ view }: { view: HouseView }) {
         />
         <TableContext.Provider value={{ house, voice: tableVoice }}>
           <BoardModal
-            open={modal.value === 'board' || modal.value === 'drawguess'}
-            initial={modal.value === 'drawguess' ? 'dg' : 'notes'}
+            open={modal.value === 'board'}
             house={house}
             members={members.value}
             onClose={() => (modal.value = null)}
           />
         </TableContext.Provider>
+        {modal.value === 'drawguess' && <DrawGuessModal house={house} onClose={() => (modal.value = null)} />}
         {modal.value === 'leave' && (
           <LeaveForms house={house} members={members.value} onClose={() => (modal.value = null)} />
         )}
