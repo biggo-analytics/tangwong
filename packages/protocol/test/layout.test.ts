@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseMessage, SpaceClientSchema } from '../src/index';
 import {
   boxOnLand,
   checkCorridor,
@@ -589,5 +590,15 @@ describe('the tall south face and the automatic doors', () => {
     expect(closed.holes.size).toBe(0);
     expect(closed.autoDoors).toEqual(d.autoDoors);
     expect(d.holes.size).toBe(6);
+  });
+});
+
+describe('deleted rooms', () => {
+  const parse = (o: object) => parseMessage(SpaceClientSchema, JSON.stringify({ v: 1, ...o }), 4000);
+
+  it('asks which ones can still come back, and brings one back by its id', () => {
+    expect(parse({ t: 'room.gone' })).toMatchObject({ ok: true, msg: { t: 'room.gone' } });
+    expect(parse({ t: 'room.undo', id: 3 }).ok).toBe(true);
+    for (const id of [undefined, 0, 1.5, '3']) expect(parse({ t: 'room.undo', id }).ok).toBe(false);
   });
 });

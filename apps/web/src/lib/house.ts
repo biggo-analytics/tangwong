@@ -40,6 +40,7 @@ import {
   type GhMeet,
   type GhState,
   type GoneArea,
+  type GoneRoom,
   HIST_PAGE,
   type HouseBadge,
   type HouseEvent,
@@ -365,6 +366,8 @@ export class HouseSession {
   readonly decor = computed(() => (this.area.value ? this.areaDecor : this.homeDecor).value);
   /** Land, rooms and corridors built on top of the first house. */
   readonly layout = signal<Layout>(EMPTY_LAYOUT);
+  /** Deleted rooms that can still be brought back, as last asked for (`room.gone`, by the build panel). */
+  readonly roomsGone = signal<GoneRoom[]>([]);
   /** The first house's map version: from the house's own answer first (HouseView.map), then from the welcome. */
   readonly map = signal<MapVersion>('v1');
   /** Something the room builder did, for the build panel (its toasts and the undo of a delete). */
@@ -1764,6 +1767,9 @@ export class HouseSession {
       case 'layout':
         this.layout.value = m.layout;
         this.onLayout?.(m);
+        return;
+      case 'rooms.gone':
+        this.roomsGone.value = m.rooms;
         return;
       case 'desks':
         this.desks.value = m.desks;

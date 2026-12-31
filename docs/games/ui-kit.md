@@ -22,7 +22,7 @@ export const xoScreen = defineClientGame({
   id: 'xo', // ตรงกับ id ของโมดูลฝั่งกติกา
   // จุดบนแผนที่และตำแหน่งที่ตัวละครนั่ง หรือ null เมื่อเกมไม่มีจุดของตนเอง
   spot: { act: 'checkers', x: 342, y: 304, dir: 'up' },
-  emptyText: 'ลานโอเอ็กซ์ใต้ถุน · สองคน เติมบอทได้', // ข้อความตอนเลือกเกมหรือเลือกวง เมื่อยังไม่มีใครนั่ง
+  emptyText: 'ลานโอเอ็กซ์ · สองคน เติมบอทได้', // ข้อความตอนเลือกเกมหรือเลือกวง เมื่อยังไม่มีใครนั่ง
   Table: lazyTable(() => import('./Table').then((m) => m.XoTable)), // หน้าจอโต๊ะ (props: GameTableProps)
   rules: { Form: XoForm, lines: xoLines, summary: xoSummary }, // error เป็นช่องที่ไม่บังคับ
 });

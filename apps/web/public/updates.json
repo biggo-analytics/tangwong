@@ -1,5 +1,28 @@
 [
   {
+    "id": "restore-deleted-room",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "กู้คืนห้องที่ลบได้ครบ 24 ชั่วโมง",
+      "เปิด สร้างห้อง แล้วเลือกเครื่องมือ ลบ ห้องที่ลบไปแล้วแสดงอยู่ในรายการพร้อมเวลาที่เหลือ กด กู้คืน แล้วห้องกลับมาที่เดิมพร้อมของข้างใน"
+    ],
+    "en": [
+      "Bring a deleted room back for 24 hours",
+      "Open the room builder and choose the delete tool. It lists the rooms that were deleted and the time that is left. Press restore, and the room returns to its place with everything inside."
+    ]
+  },
+  {
+    "id": "house-board-name",
+    "day": null,
+    "kind": "improved",
+    "th": ["บอร์ดใต้ถุนเปลี่ยนชื่อเป็นบอร์ดของบ้าน", "โน้ต ไวท์บอร์ด วาดทายคำ และไฟล์อยู่ที่เดิม ชื่อใหม่ตรงกับทุกบ้าน รวมถึงบ้านใหม่ที่ไม่มีใต้ถุน"],
+    "en": [
+      "The board is now called the house board",
+      "Notes, the whiteboard, draw and guess and the files are where they were. The new name fits every house, also a new one without the space under it."
+    ]
+  },
+  {
     "id": "build-fold-reason",
     "day": null,
     "kind": "improved",

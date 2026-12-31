@@ -217,6 +217,8 @@ test('room builder: land on the left and top, a room, a corridor with a door, fu
   await expect(panel.getByRole('button', { name: /ตัวเลือก ลบ$/ })).toHaveCount(0);
   await panel.getByRole('button', { name: 'ยืนยัน', exact: true }).click();
   await expect(panel.getByRole('alertdialog')).toContainText('กู้คืนได้ภายใน 24 ชม.');
+  // the card is the last one of the panel, and the panel scrolls: the question comes into sight by itself
+  await expect(panel.getByRole('button', { name: 'ยืนยันลบ' })).toBeInViewport({ ratio: 1 });
   await expect(cv).toHaveAttribute('data-rooms', '1'); // nothing happened yet
   await panel.getByRole('button', { name: 'ยืนยันลบ' }).click();
   await expect(cv).toHaveAttribute('data-rooms', '0');
@@ -233,6 +235,27 @@ test('room builder: land on the left and top, a room, a corridor with a door, fu
   await expect(cv).toHaveAttribute('data-decor', '1');
   await expect(cvB).toHaveAttribute('data-decor', '1');
   await expect(cv).toHaveAttribute('data-doors', `e1:${plot.x + 7},${doorRow},1,2`);
+
+  // the bar with "เลิกลบ" goes with the panel, but the ลบ tool still has the room, for the rest of its day
+  await a.mouse.click(inRoom.x, inRoom.y);
+  await panel.getByRole('button', { name: 'ยืนยัน', exact: true }).click();
+  await panel.getByRole('button', { name: 'ยืนยันลบ' }).click();
+  await expect(cv).toHaveAttribute('data-rooms', '0');
+  await panel.getByRole('button', { name: 'เสร็จ' }).click();
+  await houseTool(a, 'สร้างห้อง');
+  await expect(panel.getByRole('button', { name: 'เลิกลบ' })).toHaveCount(0);
+  const delTool = panel.getByRole('button', { name: 'ลบ', exact: true }).first();
+  await expect(delTool).toContainText('กู้คืนได้ 1 ห้อง');
+  await delTool.click();
+  const gone = panel.getByRole('region', { name: 'ห้องที่ลบไปแล้ว' });
+  await expect(gone).toContainText('ของข้างใน 1 ชิ้น · เหลือ 24 ชม.');
+  await expect(gone.getByRole('button', { name: 'กู้คืน ห้องทดลอง' })).toBeInViewport({ ratio: 1 });
+  await gone.getByRole('button', { name: 'กู้คืน ห้องทดลอง' }).click();
+  await expect(cv).toHaveAttribute('data-rooms', '1');
+  await expect(cvB).toHaveAttribute('data-rooms', '1');
+  await expect(cvB).toHaveAttribute('data-decor', '1');
+  await expect(cv).toHaveAttribute('data-doors', `e1:${plot.x + 7},${doorRow},1,2`);
+  await expect(gone).toHaveCount(0);
 
   expect(errors).toEqual([]);
 });

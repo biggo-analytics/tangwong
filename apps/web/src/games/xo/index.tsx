@@ -6,7 +6,7 @@ export const xoScreen = defineClientGame({
   id: 'xo',
   // the map zone keeps its old id `checkers` (ลานโอเอ็กซ์ on the map)
   spot: { act: 'checkers', x: 342, y: 304, dir: 'up' },
-  emptyText: 'ลานโอเอ็กซ์ใต้ถุน · สองคน เติมบอทได้',
+  emptyText: 'ลานโอเอ็กซ์ · สองคน เติมบอทได้',
   Table: lazyTable(() => import('./Table').then((m) => m.XoTable)),
   rules: { Form: XoForm, lines: xoLines, summary: xoSummary },
 });

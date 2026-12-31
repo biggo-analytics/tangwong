@@ -112,7 +112,7 @@ function GalleryCard({ card, actions }: { card: Card; actions: GalleryProps }) {
               {table.next && ' · กติกาใหม่ตาหน้า'}
             </>
           ) : board ? (
-            'บอร์ดใต้ถุน · ตาละ 1 นาที'
+            'บอร์ดของบ้าน · ตาละ 1 นาที'
           ) : actions.canCreate ? (
             info?.pills[1]
           ) : (

@@ -75,6 +75,11 @@ export interface Room extends TileRect {
   voice?: RoomVoice;
   autoMute?: boolean;
 }
+/** A deleted room that can still be brought back with `room.undo`: until when (server time), and how many pieces come with it. */
+export interface GoneRoom extends Room {
+  until: number;
+  pieces: number;
+}
 export interface Corridor extends TileRect {
   id: number;
   floor: number;

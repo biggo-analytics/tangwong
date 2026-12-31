@@ -46,7 +46,7 @@ test('five nav buttons open full screens with a switch between their sections, o
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: /เมนูบ้าน/ }).click();
   await openSection(page, 'งาน', 'บอร์ด');
-  await expect(page.getByRole('dialog', { name: 'บอร์ดใต้ถุน' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'บอร์ดของบ้าน' })).toBeVisible();
   const trigger = bar.locator('.p-pop > button');
   await expect(trigger).toContainText('บอร์ด');
   // Escape closes the popover first and leaves the panel open

@@ -371,6 +371,35 @@ it('staff who own a room offer it like anyone (transfer); "give" is only for roo
   expect(roomOf(l, room).ownerName).toBe('แพรว');
 });
 
+it('a deleted room comes back to its owner, or free when they have taken another one meanwhile', async () => {
+  const { room, owner, ton, praew } = await setup();
+  owned(ton, room, 'claim');
+  owned(ton, room, 'plate', { text: 'ห้องอ่านหนังสือ' });
+  owned(ton, room, 'lock');
+  await praew.c.next('layout', (m) => m.did === 'own' && roomOf(m, room).locked === true);
+  owner.c.send({ t: 'room.del', id: room });
+  await praew.c.next('layout', (m) => m.did === 'room.del');
+  owner.c.send({ t: 'room.gone' });
+  expect((await owner.c.next('rooms.gone')).rooms).toMatchObject([
+    { id: room, owner: ton.uid, ownerName: 'ต้น', plate: 'ห้องอ่านหนังสือ' },
+  ]);
+  owner.c.send({ t: 'room.undo', id: room });
+  const back = await praew.c.next('layout', (m) => m.did === 'room.undo');
+  expect(roomOf(back, room)).toMatchObject({ owner: ton.uid, plate: 'ห้องอ่านหนังสือ', locked: true });
+
+  owner.c.send({ t: 'room.del', id: room });
+  await praew.c.next('layout', (m) => m.did === 'room.del');
+  owner.c.send({ t: 'room.prefab', prefab: 'private-rest', x: 75, y: 2 });
+  const second = (await owner.c.next('layout', (m) => m.did === 'prefab' && m.room !== room)).room!;
+  owned(ton, second, 'claim');
+  await praew.c.next('layout', (m) => m.did === 'own' && roomOf(m, second)?.owner === ton.uid);
+  owner.c.send({ t: 'room.undo', id: room });
+  const free = await praew.c.next('layout', (m) => m.did === 'room.undo');
+  expect(roomOf(free, second).owner).toBe(ton.uid);
+  expect(plateText(roomOf(free, room))).toBe('ว่าง · ให้จอง');
+  expect(roomOf(free, room).locked).toBeUndefined();
+});
+
 it('a pass given before reconnecting is handed back on connecting', async () => {
   const { room, ton, praew, house } = await setup();
   owned(ton, room, 'claim');

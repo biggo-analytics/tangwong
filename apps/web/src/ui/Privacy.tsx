@@ -14,7 +14,7 @@ import { OutsideHead } from './OutsideHead';
 import rowsUrl from './privacy-rows.json?url';
 
 /** Date of the latest change to this notice. Update it whenever the text below changes. */
-const UPDATED = '2026-12-31';
+const UPDATED = '2027-01-01';
 const SOURCE = 'https://github.com/biggo-analytics/tangwong';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -306,7 +306,8 @@ export function Privacy() {
         <h2>คุกกี้และสถิติ</h2>
         <ul>
           <li>
-            <code>tw_session</code> จำรหัสผู้ใช้ ชื่อที่แสดง และหน้าตาตัวละคร 1 ปี เพื่อให้ระบบจำคุณได้
+            <code>tw_session</code> ทำให้ระบบจำคุณได้ ในคุกกี้มีรหัสผู้ใช้ ชื่อที่แสดง หน้าตาตัวละคร ผู้ให้บริการที่ใช้เข้าสู่ระบบ (ถ้ามี)
+            และรหัสสุ่มของการเข้าสู่ระบบครั้งนั้น เก็บ 1 ปี
           </li>
           <li>
             <code>tw_oauth</code> ใช้ระหว่างเข้าสู่ระบบ เก็บ 10 นาที
