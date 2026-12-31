@@ -1,5 +1,28 @@
 [
   {
+    "id": "stumps-pick-at-once",
+    "day": null,
+    "kind": "improved",
+    "th": ["ตอไม้กลางป่า กดแล้วเห็นทันที", "เลือกรอบถัดไประหว่างที่ไพ่รอบก่อนยังเปิดอยู่ จะเห็นการ์ดจางของคุณขึ้นทันทีที่กด"],
+    "en": [
+      "Stumps shows your pick at once",
+      "Pick for the next round while the last cards are still out and your faded card appears the moment you tap."
+    ]
+  },
+  {
+    "id": "stumps-less-waiting",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ตอไม้กลางป่าเดินเกมไวขึ้น",
+      "บอทเลือกพร้อมกันทีเดียว ไม่ต้องรอทีละตัว การกดของเพื่อนไม่ทำให้บอทช้าลงอีก และเครื่องช้าลื่นขึ้นเพราะฉากวาดใหม่เฉพาะตอนที่ภาพเปลี่ยน"
+    ],
+    "en": [
+      "Stumps moves faster",
+      "The bots choose together instead of one after another, other people's picks no longer delay them, and slower devices redraw the scene only when it changes."
+    ]
+  },
+  {
     "id": "house-calendar",
     "day": null,
     "kind": "new",
@@ -49,19 +72,6 @@
     "en": [
       "No standup reminder on the holidays of the house",
       "It used to ring on holidays too, and a page left open over a weekend did not remind on Monday. A house that works on a holiday can delete that day under กฎวันลา."
-    ]
-  },
-  {
-    "id": "stumps-less-waiting",
-    "day": null,
-    "kind": "improved",
-    "th": [
-      "ตอไม้กลางป่าเดินเกมไวขึ้น",
-      "บอทเลือกพร้อมกันทีเดียว ไม่ต้องรอทีละตัว การกดของเพื่อนไม่ทำให้บอทช้าลงอีก และเครื่องช้าลื่นขึ้นเพราะฉากวาดใหม่เฉพาะตอนที่ภาพเปลี่ยน"
-    ],
-    "en": [
-      "Stumps moves faster",
-      "The bots choose together instead of one after another, other people's picks no longer delay them, and slower devices redraw the scene only when it changes."
     ]
   },
   {
