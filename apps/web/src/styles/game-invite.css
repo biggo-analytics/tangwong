@@ -1,36 +1,7 @@
 /* game invitations and "start over": call-style dialogs (approved mockup: mock-out/game-invite) */
-.gi-wrap {
-  --gi-edge: #282641;
-  --gi-ok: #17653a;
-  --gi-bad: #c42b2b;
-  z-index: 70;
-}
-:root[data-mode="night"] .gi-wrap {
-  --gi-edge: #101124;
-  --gi-ok: #6fe0a0;
-  --gi-bad: #ff6b6f;
-}
-.gi-card {
-  width: min(360px, 100%);
-  max-height: 100%;
-  overflow: auto;
-  background: var(--card);
-  color: var(--ink);
-  border: 2px solid var(--gi-edge);
-  border-radius: 20px;
-  box-shadow:
-    0 5px var(--gi-edge),
-    0 12px 32px rgba(0, 0, 0, 0.4);
-  padding: 18px;
-  text-align: center;
-}
 .gi-card h4 {
   margin: 6px 0 2px;
   font-size: 17px;
-}
-.gi-card p {
-  margin: 0 0 14px;
-  color: var(--ink-2);
 }
 .gi-card p.gi-lead {
   margin-bottom: 6px;

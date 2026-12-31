@@ -566,6 +566,11 @@ const MIGRATIONS: (string | ((sql: SqlStorage) => void))[] = [
      .map((t) => `DELETE FROM ${t} WHERE room GLOB 'rm0*';`)
      .join(' ')}
    DELETE FROM gh_feed_pref WHERE zone GLOB 'rm0*';`,
+  // One independent RSVP and queue per occurrence. Legacy events keep their shape.
+  (sql) => {
+    const present = sql.exec("SELECT 1 FROM pragma_table_info('events') WHERE name = 'details'").toArray();
+    if (!present.length) sql.exec("ALTER TABLE events ADD COLUMN details TEXT NOT NULL DEFAULT '{}'");
+  },
 ];
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NULL);

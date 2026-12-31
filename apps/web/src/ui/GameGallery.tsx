@@ -1,11 +1,15 @@
-import type { TableSummary } from '@tangwong/protocol';
+import type { Member, TableSummary } from '@tangwong/protocol';
 import { useRef, useState } from 'preact/hooks';
 import { installed } from '../games';
+import type { HouseSession } from '../lib/house';
+import { lazyOf } from '../lib/lazy';
 import { Icon, Modal } from './common';
 import { GameCover } from './GameCover';
 import { GAME_ENTRIES, GAME_INFO } from './Games';
 import { tableLine } from './Tables';
 import '../styles/game-gallery.css';
+
+const GameClub = lazyOf(() => import('./GameClub').then((m) => m.GameClub));
 
 const taglines: Record<string, string> = {
   pokdeng: 'เปิดไพ่สองใบ ลุ้นป๊อกแปดป๊อกเก้า',
@@ -28,6 +32,8 @@ interface Spot {
 }
 
 interface GalleryProps {
+  house: HouseSession;
+  members: Member[];
   spots: Spot[];
   party: TableSummary[];
   canCreate: boolean;
@@ -134,12 +140,13 @@ function GalleryCard({ card, actions }: { card: Card; actions: GalleryProps }) {
             <button
               type="button"
               class={`btn sm ${table || board ? 'primary' : 'gallery-open'}`}
+              disabled={table?.locked}
               title={detail || undefined}
               aria-label={table ? `${watching ? 'เข้าชม' : 'เข้า'}${title}` : board ? 'เล่นวาดทายคำ' : `เปิดวง${name}`}
               onClick={() => (table ? actions.onEnter(table) : board ? actions.onBoard() : actions.onPlay(game))}
             >
               <Icon name={table || board ? 'play' : 'plus'} />
-              {table ? (watching ? 'เข้าชม' : 'เข้าวง') : board ? 'เล่นเลย' : 'เปิดวง'}
+              {table?.locked ? 'จำกัดสิทธิ์' : table ? (watching ? 'เข้าชม' : 'เข้าวง') : board ? 'เล่นเลย' : 'เปิดวง'}
             </button>
           ) : (
             <button type="button" class="btn sm" aria-expanded={showRules} onClick={() => setShowRules(!showRules)}>
@@ -158,6 +165,7 @@ const filters = ['ทั้งหมด', 'มีคนเล่น', 'วงว
 export function GameGallery(props: GalleryProps) {
   const [filter, setFilter] = useState<(typeof filters)[number]>('ทั้งหมด');
   const body = useRef<HTMLDivElement>(null);
+  const [club, setClub] = useState(false);
   const cards = cardsFor(props);
   const active = cards.filter((card) => card.names.length > 0);
   const empty = cards.filter((card) => card.table && !card.names.length);
@@ -167,63 +175,72 @@ export function GameGallery(props: GalleryProps) {
       panel
       open
       icon="cards"
-      title="วงเกม"
+      title={club ? 'เกมข้ามวัน' : 'วงเกม'}
       sub={`${GAME_ENTRIES.length} เกม · มีคนเล่น ${active.length} วง`}
       onClose={props.onClose}
     >
       <div class="game-gallery">
-        <div class="gallery-tools">
-          <fieldset aria-label="กรองวงเกม" class="gallery-filters">
-            {filters.map((f) => (
-              <button
-                type="button"
-                key={f}
-                aria-pressed={filter === f}
-                onClick={() => {
-                  setFilter(f);
-                  body.current?.scrollTo(0, 0);
-                }}
-              >
-                {f}
+        {club ? (
+          <GameClub house={props.house} members={props.members} back={() => setClub(false)} />
+        ) : (
+          <>
+            <div class="gallery-tools">
+              <button class="btn sm" type="button" onClick={() => setClub(true)}>
+                เล่นข้ามวัน · ทัวร์นาเมนต์
               </button>
-            ))}
-          </fieldset>
-          {props.canCreate && (
-            <button type="button" class="btn sm primary" onClick={props.onNew}>
-              <Icon name="plus" />
-              ตั้งวงใหม่
-            </button>
-          )}
-        </div>
-        <div class="gallery-scroll" ref={body}>
-          {visible.length ? (
-            <div class="gallery-grid">
-              {visible.map((card) => (
-                <GalleryCard key={card.table?.table ?? card.game} card={card} actions={props} />
-              ))}
+              <fieldset aria-label="กรองวงเกม" class="gallery-filters">
+                {filters.map((f) => (
+                  <button
+                    type="button"
+                    key={f}
+                    aria-pressed={filter === f}
+                    onClick={() => {
+                      setFilter(f);
+                      body.current?.scrollTo(0, 0);
+                    }}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </fieldset>
+              {props.canCreate && (
+                <button type="button" class="btn sm primary" onClick={props.onNew}>
+                  <Icon name="plus" />
+                  ตั้งวงใหม่
+                </button>
+              )}
             </div>
-          ) : (
-            <div class="gallery-empty" role="status">
-              <Icon name="cards" />
-              {filter === 'มีคนเล่น' ? 'ยังไม่มีใครนั่งเล่นในวง' : 'ตอนนี้ไม่มีวงว่าง'}
-              <button type="button" class="btn sm" onClick={() => setFilter('ทั้งหมด')}>
-                ดูทุกเกม
-              </button>
-            </div>
-          )}
-          {filter === 'ทั้งหมด' &&
-            props.spots
-              .filter((spot) => spot.shared)
-              .map((spot) => (
-                <div class="gallery-spot" key={spot.id} data-room={spot.id}>
-                  <Icon name="pin" />
-                  {spot.room}
-                  <button type="button" class="btn sm" onClick={() => props.onSpot(spot.act)}>
-                    เข้าวง
+            <div class="gallery-scroll" ref={body}>
+              {visible.length ? (
+                <div class="gallery-grid">
+                  {visible.map((card) => (
+                    <GalleryCard key={card.table?.table ?? card.game} card={card} actions={props} />
+                  ))}
+                </div>
+              ) : (
+                <div class="gallery-empty" role="status">
+                  <Icon name="cards" />
+                  {filter === 'มีคนเล่น' ? 'ยังไม่มีใครนั่งเล่นในวง' : 'ตอนนี้ไม่มีวงว่าง'}
+                  <button type="button" class="btn sm" onClick={() => setFilter('ทั้งหมด')}>
+                    ดูทุกเกม
                   </button>
                 </div>
-              ))}
-        </div>
+              )}
+              {filter === 'ทั้งหมด' &&
+                props.spots
+                  .filter((spot) => spot.shared)
+                  .map((spot) => (
+                    <div class="gallery-spot" key={spot.id} data-room={spot.id}>
+                      <Icon name="pin" />
+                      {spot.room}
+                      <button type="button" class="btn sm" onClick={() => props.onSpot(spot.act)}>
+                        เข้าวง
+                      </button>
+                    </div>
+                  ))}
+            </div>
+          </>
+        )}
       </div>
     </Modal>
   );

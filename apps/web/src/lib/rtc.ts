@@ -144,6 +144,10 @@ export class Mesh {
   /** Follows the friends' master volume: every voice is moved when the person drags the slider. */
   private stopMaster: (() => void) | null = null;
   private muted = false;
+  private muteTalkers = false;
+  private silent(sid: number) {
+    return this.muted && (this.muteTalkers || !this.talkers.has(sid));
+  }
   private talkers = new Set<number>();
   /** Replaced with TURN-capable servers from the API when the house has them. */
   iceServers: RTCIceServer[] = DEFAULT_ICE;
@@ -212,11 +216,11 @@ export class Mesh {
     }
     const now = Date.now();
     for (const sid of this.expected.keys()) {
-      if (!voices.has(sid) || (this.muted && !this.talkers.has(sid))) this.expected.delete(sid);
+      if (!voices.has(sid) || this.silent(sid)) this.expected.delete(sid);
     }
     let missing = 0;
     for (const sid of voices) {
-      if (this.muted && !this.talkers.has(sid)) continue;
+      if (this.silent(sid)) continue;
       const entry = this.expected.get(sid);
       if (!entry) this.expected.set(sid, { since: now });
       else if (entry.missingSince !== undefined) missing++;
@@ -453,7 +457,8 @@ export class Mesh {
   }
 
   /** Deafen: mute every incoming voice, except the people I am in a talk with (see {@link setTalkers}). */
-  setDeafened(on: boolean) {
+  setDeafened(on: boolean, includeTalkers = false) {
+    this.muteTalkers = includeTalkers;
     this.muted = on;
     this.applyMute();
   }
@@ -470,9 +475,9 @@ export class Mesh {
   }
 
   private applyMute() {
-    if (this.muted) for (const sid of this.expected.keys()) if (!this.talkers.has(sid)) this.expected.delete(sid);
+    if (this.muted) for (const sid of this.expected.keys()) if (this.silent(sid)) this.expected.delete(sid);
     for (const l of this.allLinks()) {
-      l.audio.muted = this.muted && !this.talkers.has(l.sid);
+      l.audio.muted = this.silent(l.sid);
       if (l.boost) this.applyVolume(l, friendsVolume.peek());
     }
   }
@@ -731,7 +736,7 @@ export class Mesh {
       if (audio.srcObject && (this.links.get(sid) ?? this.forwarded.get(sid))?.audio === audio)
         this.playAudio(audio, sid, 'pause-err');
     });
-    audio.muted = this.muted && !this.talkers.has(sid);
+    audio.muted = this.silent(sid);
     audio.volume = Math.min(1, friendsVolume.peek() * this.personal(sid));
     this.host.append(audio);
     return audio;

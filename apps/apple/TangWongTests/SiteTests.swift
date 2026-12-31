@@ -43,6 +43,7 @@ final class SiteTests: XCTestCase {
     func testPastedLinksKeepOnlyHouseDestinations() {
         let house = "https://" + host + "/h/abcde12345"
         for suffix in ["", "/", "?invite=1900000000." + token, "?task=12.345",
+                       "?meet=meet", "?meet=rm12", "?table=dum-2", "?event=4", "?visit=046fc325-0734-4eb4-a020-b31050b14b2f",
                        "?m=c0-123", "?m=duser_1-user_2-45"] {
             XCTAssertEqual(site.houseLink("  " + house + suffix + "\n")?.absoluteString, house + suffix)
         }
@@ -50,6 +51,7 @@ final class SiteTests: XCTestCase {
                      "http://" + host + "/h/abcde12345", "https://" + host + "/privacy",
                      house + "#fragment", house + "?login=linked", house + "?invite=bad",
                      house + "?task=1.1&task=2.2", house + "?m=c1-2&invite=1." + token,
+                     house + "?meet=rm00", house + "?table=dum-2&login=1", house + "?event=0", house + "?visit=invalid",
                      house + "?task=01.5%0A", house + "/../admin"] {
             XCTAssertNil(site.houseLink(link), link)
         }

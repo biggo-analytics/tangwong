@@ -49,6 +49,7 @@ import { clientError } from './client-errors';
 import { eraseHouseData, eraseMembership, eraseNextHouse } from './erase-houses';
 import { FcmSubscriptionSchema, fcmOn } from './fcm';
 import { fileRoutes } from './file-routes';
+import { ClubActionSchema, TableAccessSchema } from './game-club';
 import { directory, mailOffice, tableStub } from './house-wipe';
 import {
   type App,
@@ -664,9 +665,13 @@ app.post('/api/houses/:id/delete', async (c) => {
   return c.json({ ok: true });
 });
 
-/** STUN, plus short-lived TURN credentials when the account has a TURN key. Members only. */
+/** STUN, plus short-lived TURN credentials when the account has a TURN key. Members and admitted guests only. */
 app.get('/api/houses/:id/ice', async (c) => {
-  await member(c);
+  const visit = c.req.query('visit');
+  if (visit) {
+    if (!/^[a-f0-9-]{36}$/.test(visit) || !(await space(c, houseId(c)).visitGrant(me(c).uid, visit)))
+      throw fail(403, 'not_allowed');
+  } else await member(c);
   await limit(c, 'ice');
   return c.json({ iceServers: await iceServers(c.env) });
 });
@@ -705,6 +710,32 @@ app.post('/api/houses/:id/meet-plan', async (c) => {
   const result = await space(c, id).meetPlan(s.uid, request);
   if (typeof result === 'string') throw fail(/^not_/.test(result) ? 403 : 409, result);
   return c.json(result);
+});
+
+app.get('/api/houses/:id/visit', async (c) => {
+  if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') throw fail(400, 'expected_websocket');
+  const s = me(c),
+    id = houseId(c),
+    code = c.req.query('visit') ?? '';
+  await limit(c, 'house-ws');
+  const target: Record<string, string> = {};
+  if (code === 'new') {
+    const meet = c.req.query('meet'),
+      table = c.req.query('table');
+    if (meet && /^[a-z0-9-]{1,40}$/.test(meet)) target['x-tw-meet'] = meet;
+    else if (table && isTable(table)) target['x-tw-table'] = table;
+    else throw fail(400, 'no_room');
+  } else if (!/^[a-f0-9-]{36}$/.test(code)) throw fail(403, 'not_allowed');
+  return space(c, id).fetch(
+    forward(c, {
+      'x-tw-session': JSON.stringify(c.get('grant')),
+      'x-tw-visit': code,
+      'x-tw-uid': s.uid,
+      'x-tw-name': encodeURIComponent(s.name),
+      ...target,
+      ...loginOf(c),
+    }),
+  );
 });
 
 app.get('/api/houses/:id/ws', async (c) => {
@@ -802,9 +833,12 @@ app.get('/api/houses/:id/music/search', async (c) => {
 });
 
 /** A table id from the path that the house actually runs. */
-async function tableName(c: Context<App>, id: string): Promise<string> {
+async function tableName(c: Context<App>, id: string, uid: string): Promise<string> {
   const table = c.req.param('table') ?? '';
-  if (!isTable(table) || !(await space(c, id).hasTable(table))) throw fail(404, 'no_table');
+  if (!isTable(table)) throw fail(404, 'no_table');
+  const admission = await space(c, id).tableAdmission(table, uid);
+  if (admission === 'no_table') throw fail(404, 'no_table');
+  if (admission !== 'ok') throw fail(403, 'not_allowed');
   return table;
 }
 
@@ -827,6 +861,21 @@ const RulesPatchSchema = v.pipe(
   v.check((r) => Object.keys(r).length <= 40, 'bad_rules'),
 );
 
+app.get('/api/houses/:id/game-club', async (c) => {
+  const { s, id } = await member(c);
+  await limit(c, 'house');
+  const result = await space(c, id).gameClub(s.uid);
+  if (!result.ok) throw tableFail(result.code);
+  return c.json(result.view);
+});
+app.post('/api/houses/:id/game-club', async (c) => {
+  const { s, id } = await member(c);
+  await limit(c, 'house');
+  const result = await space(c, id).gameClub(s.uid, await body(c, ClubActionSchema));
+  if (!result.ok) throw tableFail(result.code);
+  return c.json(result.view);
+});
+
 app.post('/api/houses/:id/tables', async (c) => {
   const { s, id } = await member(c, { permission: 'tables' });
   await limit(c, 'tables');
@@ -836,9 +885,10 @@ app.post('/api/houses/:id/tables', async (c) => {
       game: v.picklist(GAMES.map((g) => g.id)),
       name: v.optional(TableNameSchema),
       rules: v.optional(RulesPatchSchema),
+      access: v.optional(TableAccessSchema),
     }),
   );
-  const r = await space(c, id).addTable(s.uid, b.game, b.name, b.rules);
+  const r = await space(c, id).addTable(s.uid, b.game, b.name, b.rules, b.access);
   if (!r.ok) throw tableFail(r.code);
   return c.json({ table: r.table }, 201);
 });
@@ -848,7 +898,14 @@ app.post('/api/houses/:id/tables/:table', async (c) => {
   await limit(c, 'tables');
   const table = c.req.param('table');
   if (!isTable(table)) throw fail(404, 'no_table');
-  const b = await body(c, v.object({ name: v.optional(TableNameSchema), rules: v.optional(RulesPatchSchema) }));
+  const b = await body(
+    c,
+    v.object({
+      name: v.optional(TableNameSchema),
+      rules: v.optional(RulesPatchSchema),
+      access: v.optional(TableAccessSchema),
+    }),
+  );
   const r = await space(c, id).editTable(s.uid, table, b);
   if (!r.ok) throw tableFail(r.code);
   return c.json({ table: r.table, pending: r.pending });
@@ -865,8 +922,28 @@ app.post('/api/houses/:id/tables/:table/delete', async (c) => {
 });
 
 app.get('/api/houses/:id/tables/:table/ws', async (c) => {
+  const visit = c.req.query('visit');
+  if (visit) {
+    if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') throw fail(400, 'expected_websocket');
+    const s = me(c),
+      id = houseId(c);
+    await limit(c, 'table-ws');
+    const table = c.req.param('table');
+    if (!/^[a-f0-9-]{36}$/.test(visit) || !isTable(table) || !(await space(c, id).visitGrant(s.uid, visit, table)))
+      throw fail(403, 'not_allowed');
+    return tableStub(c.env, id, table).fetch(
+      forward(c, {
+        'x-tw-uid': s.uid,
+        'x-tw-name': encodeURIComponent(s.name),
+        'x-tw-space': id,
+        'x-tw-table': table,
+        'x-tw-visit': visit,
+        ...loginOf(c),
+      }),
+    );
+  }
   const { s, id } = await socketMember(c, 'table-ws');
-  const table = await tableName(c, id);
+  const table = await tableName(c, id, s.uid);
   return tableStub(c.env, id, table).fetch(
     forward(c, {
       'x-tw-uid': s.uid,
@@ -880,14 +957,17 @@ app.get('/api/houses/:id/tables/:table/ws', async (c) => {
 });
 
 app.get('/api/houses/:id/tables/:table/rounds', async (c) => {
-  const { id } = await member(c);
-  const table = await tableName(c, id);
+  const { s, id } = await member(c);
+  const table = await tableName(c, id, s.uid);
   // only games that keep a round history (Pok Deng) have replays
   if (!gameOfTable(table)?.finished) throw fail(404, 'no_history');
   const n = Number(c.req.query('limit') ?? 20);
-  return c.json({
-    rounds: await tableStub(c.env, id, table).rounds(Number.isInteger(n) && n > 0 ? Math.min(n, 50) : 20),
-  });
+  const rounds = await tableStub(c.env, id, table).authorizedRounds(
+    s.uid,
+    Number.isInteger(n) && n > 0 ? Math.min(n, 50) : 20,
+  );
+  if (!rounds) throw fail(403, 'not_allowed');
+  return c.json({ rounds });
 });
 
 app.route('/api/houses/:id', bankRoutes);

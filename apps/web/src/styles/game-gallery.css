@@ -25,6 +25,7 @@
   justify-content: space-between;
 }
 .gallery-tools {
+  flex-wrap: wrap;
   flex: none;
   padding: 12px var(--inset);
 }
@@ -233,7 +234,10 @@
     padding-block: 9px;
   }
   .gallery-filters {
-    flex: 1;
+    /* Let both actions share the first row. Never squeeze the filter labels between them. */
+    order: 1;
+    flex: 1 0 100%;
+    box-sizing: border-box;
   }
   .gallery-filters button {
     flex: 1;

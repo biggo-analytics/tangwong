@@ -213,9 +213,13 @@ self.addEventListener('notificationclick', (event) => {
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
       const open = wins.find((w) => {
         const u = new URL(w.url);
-        return u.origin === url.origin && u.pathname === url.pathname;
+        return u.origin === url.origin && u.pathname === url.pathname && !u.searchParams.has('visit');
       });
-      return open ? open.focus() : self.clients.openWindow(url.href);
+      if (!open) return self.clients.openWindow(url.href);
+      const house = /^\/h\/([a-z0-9]{10})\/?$/.exec(url.pathname);
+      const id = Number(url.searchParams.get('event'));
+      if (house && Number.isSafeInteger(id) && id > 0) open.postMessage({ type: 'tw:event', house: house[1], id });
+      return open.focus();
     }),
   );
 });

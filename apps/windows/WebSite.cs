@@ -16,7 +16,7 @@ namespace TangWong {
         internal static bool Page(string url) => House(url) || (Owned(url) &&
             Regex.IsMatch(url.Substring(Origin.Length), @"\A/(?:privacy/?|updates/?|pricing/?)?(?:[?#].*)?\z"));
         internal static bool Link(string url) => House(url) && url.Length <= 256 && Regex.IsMatch(
-            url.Substring(Origin.Length), @"\A/h/[a-z0-9]{10}/?(?:\?(?:invite=\d{9,11}\.[A-Za-z0-9_-]{43}|task=\d{1,12}\.\d{1,12}|m=(?:c\d{1,9}|d[A-Za-z0-9_]{1,64}-[A-Za-z0-9_]{1,64})-\d{1,12}))?\z");
+            url.Substring(Origin.Length), @"\A/h/[a-z0-9]{10}/?(?:\?(?:invite=\d{9,11}\.[A-Za-z0-9_-]{43}|task=\d{1,12}\.\d{1,12}|meet=(?:meet|rm[1-9][0-9]{0,14})|table=[a-z]{2,8}-[1-9][0-9]{0,3}|event=[1-9][0-9]{0,15}|visit=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|m=(?:c\d{1,9}|d[A-Za-z0-9_]{1,64}-[A-Za-z0-9_]{1,64})-\d{1,12}))?\z");
         internal static bool Attachment(string url) => Owned(url) &&
             Regex.IsMatch(url.Substring(Origin.Length), @"\A/api/houses/[a-z0-9]{10}/files/f[A-Za-z0-9]{15}\z");
         internal static bool External(string raw) => Uri.TryCreate(raw, UriKind.Absolute, out var uri) &&

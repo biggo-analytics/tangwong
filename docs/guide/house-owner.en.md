@@ -347,6 +347,8 @@ To link a LINE group:
 3. Type `ตั้งวง`, a space and the 6-character code from the window in the group. The code works once, for 30 minutes.
 4. Press **เช็กสถานะ** (check). **เลิกผูก** ends the link.
 
+After linking, Daily starters and the owner for other meetings can [review a summary and share it with the group](meetings.en.md#share-with-the-linked-line-group). Tell the team and check who is in the LINE group before confirming. Everyone in the group can read the message.
+
 To add a GitHub repository, press **เพิ่ม repo** in **ตั้งค่าบ้าน → GitHub**, allow it in the GitHub tab that opens,
 come back, tick the repositories and press **เพิ่มที่เลือก** (add the chosen ones). If one is missing, press
 **ติดตั้งแอปให้ repo** (install the app for the repository), then **โหลดรายการใหม่** (load the list again). The badge

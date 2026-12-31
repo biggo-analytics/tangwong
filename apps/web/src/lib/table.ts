@@ -53,6 +53,7 @@ export class GameConnection<V, Out extends { t: string }> {
   onClosed?: () => void;
   /** The table server understands table frames (its welcome says so); an older one gets JSON. */
   private bin = false;
+  private visiting = false;
   private readonly link = new LiveSocket({
     initialMs: 600,
     maxMs: 10_000,
@@ -68,7 +69,14 @@ export class GameConnection<V, Out extends { t: string }> {
       this.online.value = false;
     },
     // removed from the house, or signed out: the table would refuse, and the house's own connection says why
-    retry: (code) => code !== 4003 && code !== CLOSE_SIGNED_OUT,
+    retry: (code) => {
+      if (this.visiting) {
+        this.onError?.('การเชื่อมต่อโต๊ะของแขกสิ้นสุดแล้ว');
+        this.onClosed?.();
+        return false;
+      }
+      return code !== 4003 && code !== CLOSE_SIGNED_OUT;
+    },
   });
 
   constructor(
@@ -78,7 +86,10 @@ export class GameConnection<V, Out extends { t: string }> {
 
   connect() {
     trackEvent('game_open', { game: this.table.replace(/-\d+$/, '') });
-    this.link.connect(`/api/houses/${this.house}/tables/${this.table}/ws?bin=1`);
+    const code = new URLSearchParams(location.search).get('visit');
+    this.visiting = !!code;
+    const suffix = code ? `&visit=${encodeURIComponent(code)}` : '';
+    this.link.connect(`/api/houses/${this.house}/tables/${this.table}/ws?bin=1${suffix}`);
   }
 
   close() {

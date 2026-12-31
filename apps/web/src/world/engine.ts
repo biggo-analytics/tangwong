@@ -712,6 +712,9 @@ export class World {
   }
 
   level: Level | null = null;
+  /** One viewer-scoped snapshot feeds the canvas labels and the 3D office signs. */
+  projectLights?: ReadonlyMap<string, { text: string; colour: string }>;
+  drawProject?: (g: CanvasRenderingContext2D, zone: string, x: number, y: number, d: number) => number;
   private activityHits: { tab: string; uid?: string; x: number; y: number; w: number; h: number }[] = [];
   private visiblePeer(zone: string) {
     return areaOfZone(zone) === this.c.house.area.value && (isLevel(zone) ? zone : null) === this.level;
@@ -7206,6 +7209,12 @@ export class World {
         }
         g.fillStyle = '#3A3F5C';
         g.fillText(txt, sx + 8 * d + (ic ? ic + 4 * d : 0), sy - h / 2 + 0.5);
+        const zone = label === meetLabel ? 'meet' : mz;
+        if (zone && this.drawProject && !this.buildMode && !this.decorMode) {
+          const x = sx + w + 3 * d;
+          const width = this.drawProject(g, zone, x, sy - h, d);
+          if (width) this.activityHits.push({ tab: `team:${zone}`, x, y: sy - h, w: width, h });
+        }
       }
 
       this.gates?.signs(g, d);

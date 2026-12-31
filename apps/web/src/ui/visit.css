@@ -1,0 +1,57 @@
+.visit-room {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  min-width: 0;
+}
+.visit-room p {
+  margin: 0;
+  font-size: 14px;
+}
+.visit-tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.visit-tools input {
+  flex: 1 1 150px;
+  min-width: 0;
+  padding: 9px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.visit-person {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.visit-person b {
+  margin-right: auto;
+}
+.visit-person video {
+  width: 100%;
+  max-height: 38vh;
+  background: #182133;
+  object-fit: contain;
+}
+.visit-log {
+  max-height: 22vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.visit-float {
+  position: fixed;
+  top: max(66px, env(safe-area-inset-top));
+  right: 12px;
+  z-index: 10000;
+}
+.visit-game {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  background: var(--card);
+  isolation: isolate;
+}

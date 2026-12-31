@@ -228,7 +228,10 @@ are optional: they stay off until an operator sets the secret or service that th
   even where Google Analytics is off. The page never calls them there. The Paxa folder holds the model for speech
   recognition on the device and is read only when a person chooses that.
 - Styles and fonts may come from Google Fonts, and inline styles are allowed. Images may also come from `i.ytimg.com`
-  (song covers), `www.googletagmanager.com` and `*.google-analytics.com`, frames only from `www.youtube-nocookie.com`.
+  (song covers), `www.googletagmanager.com` and `*.google-analytics.com`, frames only from `www.youtube-nocookie.com`,
+  `docs.google.com` and `miro.com/app/live-embed/`. Room document previews are opt-in. The viewer URL is built from a
+  validated file ID and optional numeric sheet ID. A sandbox allows scripts and the provider's own origin, with no
+  referrer, popups, forms, camera, microphone or top navigation.
   Everything else stays with TangWong (`worker-src 'self'`, `base-uri 'self'`, `form-action 'self'`) or is closed
   (`frame-ancestors 'none'`, `object-src 'none'`).
 - Also `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
@@ -813,6 +816,11 @@ keeps:
 
 Other Durable Objects keep:
 
+- **Game access** (`SpaceDO`, `TableDO`). Table managers control live game allowlists and exclusions.
+  The server checks sockets, invitations and replays. The name of a restricted table remains visible in the house.
+  Personal blocks stop direct game invitations. Only invited members see correspondence games.
+  Invitations expire after 7 days. Completed brackets expire after 30 days or sooner at the 64-event cap.
+  Leaving removes the member's access entries, blocks and correspondence games.
 - **Chips** (`BankDO`, `TableDO`): the ledger, loans, round results (latest 200 per table) and daily summaries (60 days).
 - **Files** (`FileDO`): until a member deletes them or the house is deleted. A file in a private chat is also deleted with
   its message, or when either person erases their data.
@@ -1133,7 +1141,7 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 
 - Content Security Policy: `default-src 'self'` สคริปต์มาได้เฉพาะจากตั้งวงเอง Cloudflare Web Analytics (`static.cloudflareinsights.com`) พาธของแท็ก Google (`www.googletagmanager.com/gtag/` ใช้เมื่อเปิด Google Analytics เท่านั้น) และสองพาธของตัวเล่น YouTube คือ `www.youtube.com/iframe_api` และ `www.youtube.com/s/player/` ไม่อนุญาต inline script จึงบล็อก inline script ที่ฟีเจอร์ของ Cloudflare อาจแทรกเข้ามาด้วย `'wasm-unsafe-eval'` ให้หน้าเว็บคอมไพล์ WebAssembly ได้ ส่วน `eval` ยังถูกบล็อก
 - หน้าเว็บต่อ (`connect-src`) ได้เฉพาะกับตั้งวงเอง `cloudflareinsights.com` โฮสต์ของ Google Analytics (`www.googletagmanager.com`, `*.google-analytics.com` และ `*.google.com`) และโฟลเดอร์ `weights.paxalabs.com/paxa-poopeyasr-50m/` นโยบายนี้เหมือนกันทุกระบบที่ติดตั้ง จึงมีชื่อโฮสต์ของ Google แม้ในระบบที่ปิด Google Analytics ซึ่งหน้าเว็บจะไม่เรียกโฮสต์เหล่านั้นเลย ส่วนโฟลเดอร์ของ Paxa เก็บโมเดลถอดเสียงในเครื่อง และถูกอ่านเมื่อผู้ใช้เลือกถอดเสียงในเครื่องเท่านั้น
-- สไตล์และฟอนต์มาจาก Google Fonts ได้ และอนุญาต inline style รูปภาพมาจาก `i.ytimg.com` (ปกเพลง), `www.googletagmanager.com` และ `*.google-analytics.com` ได้ด้วย กรอบ (frame) มาได้เฉพาะจาก `www.youtube-nocookie.com` ที่เหลือใช้ได้เฉพาะตั้งวงเอง (`worker-src 'self'`, `base-uri 'self'`, `form-action 'self'`) หรือปิดไว้ (`frame-ancestors 'none'`, `object-src 'none'`)
+- สไตล์และฟอนต์มาจาก Google Fonts ได้ และอนุญาต inline style รูปภาพมาจาก `i.ytimg.com` (ปกเพลง), `www.googletagmanager.com` และ `*.google-analytics.com` ได้ด้วย กรอบ (frame) มาได้เฉพาะจาก `www.youtube-nocookie.com`, `docs.google.com` และ `miro.com/app/live-embed/` การดูเอกสารในห้องต้องกดเปิดเอง ระบบประกอบ URL ใหม่จากรหัสไฟล์และเลขชีตที่ตรวจรูปแบบแล้ว เปิดใน sandbox ที่อนุญาตให้ใช้สคริปต์และ origin ของผู้ให้บริการ ไม่ส่ง referrer ไม่ให้เปิดป๊อปอัป ส่งแบบฟอร์ม ใช้กล้อง ไมค์ หรือเปลี่ยนหน้าหลัก ที่เหลือใช้ได้เฉพาะตั้งวงเอง (`worker-src 'self'`, `base-uri 'self'`, `form-action 'self'`) หรือปิดไว้ (`frame-ancestors 'none'`, `object-src 'none'`)
 - นอกจากนี้มี `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin` และ `Permissions-Policy` ที่อนุญาตกล้อง ไมโครโฟน การแชร์หน้าจอ และตำแหน่งเฉพาะตั้งวงเอง และอนุญาต autoplay เฉพาะตั้งวงกับกรอบวิดีโอ YouTube
 - response ของ API ส่ง `Cache-Control: no-store` เว้นแต่ route นั้นกำหนดการ cache เอง
 
@@ -1495,3 +1503,16 @@ PDPA คือพระราชบัญญัติคุ้มครองข
 - ทุกไฟล์ของหน้าเว็บที่ deploy มีลายเซ็น build provenance (GitHub artifact attestations) ทุกคนตรวจได้ว่าไฟล์ build จาก CI ของ `main`: `gh attestation verify <ไฟล์จาก /assets/> --repo biggo-analytics/tangwong --signer-workflow biggo-analytics/tangwong/.github/workflows/ci.yml --source-ref refs/heads/main`
 - แอป Mac build ใน environment `mac-distribution` ลงลายเซ็น Developer ID ผ่านการ notarize และอัปเดตผ่านฟีด Sparkle ที่ลงลายเซ็น เว็บลิงก์เฉพาะตัวติดตั้งที่ระบุเวอร์ชันและ SHA-256 ไว้ใน [`apps/downloads.json`](apps/downloads.json) การแก้ไฟล์นี้ต้องผ่านการรีวิว pull request และการ build หยุดเมื่อไฟล์ที่เผยแพร่ไม่ตรงกัน ตัวติดตั้ง Windows ยังไม่มีลายเซ็น Authenticode
 - OpenSSF Scorecard ให้คะแนนแนวปฏิบัติด้าน supply chain ทุกสัปดาห์และทุกครั้งที่ push เข้า `main` (badge ใน README)
+
+### Temporary guest sessions and local recording
+
+A signed-in nickname is enough to request entry. Only members can host. Guest WebSockets use a separate tag,
+per-session handles and an allowlist of messages. Admission never creates membership. Keep the guest URL
+private and verify names separately. Guests cannot read house history or use the main meeting's transcription,
+files, or table chat. The host can revoke an admission and the link stops working when the host disconnects
+or after one hour. Revocation of a visitor's login is checked periodically because nonmembers have no house index.
+At chip tables the server allows visitors to spectate only. The normal game state and gameplay retention still apply.
+
+Clip recording requires a user gesture and browser permission. Previews stay local until the user sends a staged file.
+Playback requests a permitted attachment on demand and uses a temporary media URL for supported video or audio only.
+The regular chat attachment size limit, authorization, retention and deletion rules apply.

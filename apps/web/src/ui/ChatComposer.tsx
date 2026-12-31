@@ -2,12 +2,15 @@ import { MAX_MSG_CHARS, type Member, SCHED_MAX_AHEAD_MS } from '@tangwong/protoc
 import { type ComponentChildren, Fragment } from 'preact';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
+import { lazyOf } from '../lib/lazy';
 import { MAX_DRAFT_BYTES, stageFiles } from '../lib/pending';
 import { fromLocalInput, schedPresets, schedWhen, toLocalInput } from '../lib/sched';
 import { toast } from '../lib/store';
 import { Ico } from './ChatActions';
 import { Icon } from './common';
 import { sendStaged } from './Files';
+
+const RecordClip = lazyOf(() => import('./RecordClip').then((m) => m.RecordClip));
 
 export interface ComposerApi {
   stage: (files: FileList | File[] | null | undefined) => void;
@@ -95,6 +98,15 @@ export function Composer(props: {
   const drafts = props.house.drafts;
   const [text, setText] = useState(() => drafts.get(props.draftKey)?.text ?? '');
   const [files, setFiles] = useState<File[]>(() => drafts.get(props.draftKey)?.files ?? []);
+  const [record, setRecord] = useState(false);
+  // Hold the room's devices from the first permission prompt through local playback.
+  useLayoutEffect(() => {
+    if (!record || !props.attach) return;
+    const release = props.house.holdForClip?.();
+    if (release) return release;
+    setRecord(false);
+    toast('ปิดไมค์ กล้อง และการแชร์หน้าจอในห้องก่อนอัดคลิป');
+  }, [record, props.house, props.attach]);
   const [sending, setSending] = useState(false);
   const picked = useRef(new Map<string, string>());
   const [mention, setMention] = useState<{ from: number; q: string; idx: number } | null>(null);
@@ -104,14 +116,18 @@ export function Composer(props: {
     drafts.save(props.draftKey, { text: t });
   };
   const keepFiles = (f: File[]) => {
-    if (drafts.save(props.draftKey, { files: f })) setFiles(f);
-    else toast(`ไฟล์รอส่งทุกห้องรวมกันต้องไม่เกิน ${humanSize(MAX_DRAFT_BYTES)}`);
+    if (drafts.save(props.draftKey, { files: f })) {
+      setFiles(f);
+      return true;
+    }
+    toast(`ไฟล์รอส่งทุกห้องรวมกันต้องไม่เกิน ${humanSize(MAX_DRAFT_BYTES)}`);
+    return false;
   };
   const stage = (list: FileList | File[] | null | undefined) => {
-    if (!props.attach) return;
+    if (!props.attach) return false;
     const r = stageFiles(files, list);
     for (const n of r.notes) toast(n);
-    keepFiles(r.files);
+    return keepFiles(r.files) && r.files.length > files.length;
   };
   if (props.apiRef) props.apiRef.current = { stage };
 
@@ -331,6 +347,9 @@ export function Composer(props: {
   }, [active, mention?.q]);
   return (
     <div class="composer">
+      {props.attach && record && (
+        <RecordClip key={props.draftKey} close={() => setRecord(false)} attach={(file) => stage([file])} />
+      )}
       <div class="composer-tools">
         {files.length > 0 && (
           <div class="cchips">
@@ -397,6 +416,17 @@ export function Composer(props: {
               {t.icon.length === 1 ? <b>{t.icon}</b> : <Ico n={t.icon} />}
             </button>
           ))}
+          {props.attach && (
+            <button
+              type="button"
+              class="btn sm"
+              title="อัดคลิปสั้นเพื่ออธิบายงาน"
+              disabled={sending || props.blocked}
+              onClick={() => setRecord(true)}
+            >
+              อัดคลิป
+            </button>
+          )}
           {props.extra}
         </div>
       </div>

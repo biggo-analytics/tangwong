@@ -38,6 +38,7 @@ function worker(tabs: string[] = [], opening?: Promise<void>) {
   const closedTags: string[] = [];
   const focused: string[] = [];
   const opened: string[] = [];
+  const posted: object[] = [];
   const self = {
     location: new URL(ORIGIN),
     skipWaiting: vi.fn(),
@@ -57,6 +58,7 @@ function worker(tabs: string[] = [], opening?: Promise<void>) {
         tabs.map((url) => ({
           url,
           visibilityState: url.endsWith('#seen') ? 'visible' : 'hidden',
+          postMessage: (data: object) => posted.push(data),
           focus: async () => focused.push(url),
         })),
       get: async (id: string) => {
@@ -92,6 +94,7 @@ function worker(tabs: string[] = [], opening?: Promise<void>) {
     shown,
     focused,
     opened,
+    posted,
     closedTags,
     message: (client: string, data: object) => fire('message', { source: { id: client }, data }),
     tap: (data: unknown) => fire('notificationclick', { notification: { data, close: vi.fn() } }),
@@ -326,6 +329,20 @@ describe('service worker: Web Push', () => {
     expect(w.opened).toHaveLength(5);
     await w.click('/h/abcdefghij?m=x');
     expect(w.opened.at(-1)).toBe(`${ORIGIN}/h/abcdefghij?m=x`);
+  });
+
+  it('routes reminders to the occurrence in an open member tab and leaves guest calls alone', async () => {
+    const house = '/h/abcdefghij';
+    const guest = `${ORIGIN}${house}?visit=guest`;
+    const member = ORIGIN + house;
+    const w = worker([guest, member]);
+    await w.click(`${house}?event=12`);
+    expect(w.focused).toEqual([member]);
+    expect(w.posted).toEqual([{ type: 'tw:event', house: 'abcdefghij', id: 12 }]);
+    const standalone = worker([guest]);
+    await standalone.click(`${house}?event=12`);
+    expect(standalone.opened).toEqual([`${member}?event=12`]);
+    expect(standalone.posted).toEqual([]);
   });
 
   it('a tap brings forward the tab that has the house open, or opens it', async () => {

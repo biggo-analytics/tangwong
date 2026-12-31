@@ -33,10 +33,11 @@ class SiteTest {
     }
 
     @Test fun safeHouseLinks() {
-        for (suffix in listOf("", "/", "?m=c1-3", "?task=3.14", "?invite=1900000000.$token")) {
+        for (suffix in listOf("", "/", "?m=c1-3", "?task=3.14",
+                "?meet=meet", "?meet=rm12", "?table=dum-2", "?event=4", "?visit=046fc325-0734-4eb4-a020-b31050b14b2f", "?invite=1900000000.$token")) {
             assertEquals(house + suffix, site.link(" " + house + suffix + "\n"))
         }
-        for (bad in listOf("?m=c1-3&next=/", "#fragment", "?invite=invalid", "?task=3.2%0A", "?login=1"))
+        for (bad in listOf("?meet=rm00", "?table=dum-2&login=1", "?event=0", "?visit=invalid", "?m=c1-3&next=/", "#fragment", "?invite=invalid", "?task=3.2%0A", "?login=1"))
             assertNull(site.link(house + bad))
     }
 

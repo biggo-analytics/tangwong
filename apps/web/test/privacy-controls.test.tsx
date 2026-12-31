@@ -17,7 +17,10 @@ const advance = (ms = 0) =>
     await vi.advanceTimersByTimeAsync(ms);
   });
 const mount = async () => {
-  await act(() => render(<Privacy />, host));
+  await act(async () => {
+    render(<Privacy />, host);
+    await vi.dynamicImportSettled();
+  });
   await advance();
 };
 const click = (selector = '.erase-all button') =>

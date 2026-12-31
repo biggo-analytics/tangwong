@@ -383,3 +383,12 @@
   border: 0;
   min-width: 0;
 }
+
+.team-hub .th-document {
+  display: block;
+  width: 100%;
+  height: clamp(260px, 55dvh, 720px);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}

@@ -962,6 +962,11 @@ describe('Mesh: what each link carries', () => {
     // a link made while deafened starts muted unless it is a talk partner
     mesh.update(new Set([2, 3, 4]), new Set([2, 3, 4]));
     expect(audios()[2]!.muted).toBe(true);
+    mesh.setDeafened(true, true);
+    mesh.setTalkers(new Set([2, 3]));
+    expect([...audios()].map((a) => a.muted)).toEqual([true, true, true]);
+    mesh.setDeafened(true);
+    expect([...audios()].map((a) => a.muted)).toEqual([false, false, true]);
     mesh.setTalkers(new Set([3]));
     mesh.setDeafened(false);
     expect([...audios()].map((a) => a.muted)).toEqual([false, false, false]);

@@ -261,6 +261,7 @@ describe('Web Push: what gets pushed', () => {
     expect(p.body).toMatch(/^⏰ อีก (19|20) นาที วงดัมมี่ /);
     expect(p.body).not.toContain('ล้างจาน'); // the note stays in the house
     expect(p.tag).toBe(`${house.id}:ev:${event.id}`);
+    expect(p.url).toBe(`/h/${house.id}?event=${event.id}`);
     expect(Number(forSub(calls, sb)[0]!.headers.ttl)).toBeGreaterThan(19 * 60);
     expect(forSub(calls, sa)).toHaveLength(1);
     // never twice

@@ -1,17 +1,16 @@
-import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
-import { forgetAnalytics } from '../lib/analytics';
-import { ApiError, api, errorText } from '../lib/api';
+import { api } from '../lib/api';
 import { clientErrors } from '../lib/client-errors';
 import { t } from '../lib/i18n';
-import { syncLegacyHouses } from '../lib/my-houses';
-import { endPush, pushHouses } from '../lib/push';
-import { finishSignOut } from '../lib/sign-out';
-import { knownHouses, me, navigate, toast } from '../lib/store';
-import { ConfirmButton, Icon } from './common';
+import { lazyScreen } from '../lib/lazy-screen';
+import { me, navigate } from '../lib/store';
+import { Icon } from './common';
 import { ThemeSelect } from './DisplayOptions';
 import { OutsideHead } from './OutsideHead';
 import rowsUrl from './privacy-rows.json?url';
+
+// Keep the public notice available offline. Only signed-in readers can request erasure.
+const EraseAll = lazyScreen('การลบข้อมูล', async () => (await import('./EraseAll')).EraseAll, undefined, 'panel');
 
 /** Date of the latest change to this notice. Update it whenever the text below changes. */
 const UPDATED = '2027-01-01';
@@ -51,99 +50,6 @@ export function PrivacyLink({ children = t('นโยบายความเป
     >
       {children}
     </a>
-  );
-}
-
-// Erasure can outlive the page if the user leaves and reopens it during a slow request.
-const erasing = signal(false);
-
-/** Only examine the full index after explicit confirmation, before the first irreversible request. */
-function EraseAll({ uid }: { uid: string }) {
-  const [owner, setOwner] = useState('');
-  const owned =
-    owner ||
-    knownHouses.value
-      .filter((h) => h.role === 'owner')
-      .map((h) => h.name)
-      .join(', ');
-  const run = async () => {
-    // A sign-out in another tab can interrupt a slow series of requests. Never continue as a different user.
-    const active = () => me.peek()?.uid === uid;
-    if (erasing.peek() || !active()) return;
-    erasing.value = true;
-    try {
-      await syncLegacyHouses(uid);
-      let cursor: string | undefined;
-      do {
-        if (!active()) return;
-        const page = await api.myHouses(cursor);
-        if (!active()) return;
-        if (page.uid !== uid) throw new ApiError(409, 'account_changed');
-        const own = page.houses.find((h) => h.role === 'owner');
-        if (own) {
-          setOwner(own.name);
-          return;
-        }
-        cursor = page.next ?? undefined;
-      } while (cursor);
-      // The Worker also checks every operation, including erased or hidden memberships.
-      while (await api.eraseNextHouse(uid)) {
-        if (!active()) return;
-      }
-      if (!active()) return;
-      await api.deleteAccount(uid);
-      if (!active()) return;
-      // the houses dropped this browser's notifications with the rest; end the subscription itself too
-      if (pushHouses().length) {
-        await endPush();
-        if (!active()) return;
-      }
-      forgetAnalytics();
-      try {
-        // everything the site keeps in the browser: `tw-…`, and `tk-…` of the task boards
-        for (const store of [localStorage, sessionStorage])
-          for (const k of Object.keys(store)) if (/^t[wk]-/.test(k)) store.removeItem(k);
-      } catch {
-        // storage disabled: nothing was kept there
-      }
-      finishSignOut(true);
-      toast('ลบข้อมูลของคุณแล้ว');
-      navigate('/');
-    } catch (e) {
-      if (active()) toast(errorText(e));
-    } finally {
-      erasing.value = false;
-    }
-  };
-  return (
-    <section class="px home-card erase-all" aria-labelledby="erase-all">
-      <h2 id="erase-all">ลบข้อมูลของฉันทั้งหมด</h2>
-      <p>คุณจะออกจากทุกบ้านที่ผูกกับบัญชีนี้ ข้อมูลที่ลบแล้วกู้คืนไม่ได้</p>
-      <ul>
-        <li>ลบแชทของคุณ รวมถึงแชทห้องประชุม โต๊ะเกม ข้อความส่วนตัว โน้ตบนบอร์ดและโต๊ะ นัดที่ตั้งและการตอบนัด</li>
-        <li>ลบบทถอดเสียงของคุณ อัปเดตและรายการที่คุณเขียนในห้องประชุม ไฟล์ที่แชร์ รวมถึงรูปและไฟล์ที่ส่งหรือรับในข้อความส่วนตัว</li>
-        <li>ลบสมุดประจำบ้าน เข็มกลัด รายชื่อของคุณในตารางลีก การแจ้งเตือน และค่าเสียงแจ้งเตือนของแต่ละห้องแชทและแชทส่วนตัว</li>
-        <li>
-          ลบชื่อ หน้าตาที่บันทึกไว้ รายงานปัญหา คำตอบ และรูปที่ทีมงานแนบ ยกเลิกการผูกบัญชีทั้งหมด ล้างการตั้งค่าเครื่องนี้ และเพิกถอนสิทธิ์ทุกเครื่อง
-        </li>
-      </ul>
-      <p class="fine">
-        ก่อนลบบัญชี ระบบจะตรวจว่าคุณเป็นเจ้าของบ้านใดบ้าง แล้วลบข้อมูลทีละบ้าน รวมถึงบ้านที่คุณเคยออกหรือถูกเชิญออก หากหยุดกลางทาง
-        กดยืนยันอีกครั้งเพื่อทำต่อ
-      </p>
-      <p class="fine">ถ้าไม่เห็นบ้านเก่า ให้เปิดลิงก์เดิมหรือติดต่อผู้ให้บริการก่อนลบ เพื่อตรวจข้อมูลที่ยังไม่ผูกกับบัญชี</p>
-      {owned.length > 0 ? (
-        <p class="warn">คุณยังเป็นเจ้าของบ้าน {owned} โปรดเข้าไปที่ สมาชิก แล้วโอนบ้านให้สมาชิกคนอื่นหรือลบบ้านก่อน</p>
-      ) : (
-        <ConfirmButton
-          class="btn danger"
-          disabled={erasing.value}
-          label={erasing.value ? 'กำลังลบ…' : 'ลบข้อมูลของฉันทั้งหมด'}
-          confirm="กดอีกครั้งเพื่อลบ (ย้อนกลับไม่ได้)"
-          onConfirm={() => void run()}
-        />
-      )}
-    </section>
   );
 }
 
@@ -364,8 +270,8 @@ export function Privacy() {
           <li>
             <b>ผู้ให้บริการที่เราใช้</b>: Cloudflare (เซิร์ฟเวอร์ ฐานข้อมูล เครื่องช่วยเชื่อมต่อและเครื่องส่งต่อสัญญาณเสียงและวิดีโอ สถิติการเข้าชม
             และการส่งอีเมลแจ้งเตือน), Google Fonts (เบราว์เซอร์ของคุณโหลดฟอนต์จาก Google), LINE, Google, Facebook (Meta),
-            Discord, Microsoft หรือ GitHub (เฉพาะเมื่อคุณเลือกเข้าสู่ระบบด้วยบัญชีนั้น) LINE (ข้อความแจ้งเตือนนัดในกลุ่มที่ผูกไว้) และ Google
-            Analytics (สถิติการใช้งาน ถ้าเว็บนี้เปิดใช้ เบราว์เซอร์ของคุณโหลดสคริปต์และส่งสถิติไปที่ Google โดยตรง)
+            Discord, Microsoft หรือ GitHub (เฉพาะเมื่อคุณเลือกเข้าสู่ระบบด้วยบัญชีนั้น) LINE (ข้อความแจ้งเตือนนัดและสรุปที่ยืนยันส่งในกลุ่มที่ผูกไว้)
+            และ Google Analytics (สถิติการใช้งาน ถ้าเว็บนี้เปิดใช้ เบราว์เซอร์ของคุณโหลดสคริปต์และส่งสถิติไปที่ Google โดยตรง)
           </li>
           <li>
             <b>บริการแจ้งเตือนของเบราว์เซอร์</b> เฉพาะเมื่อคุณเปิดแจ้งเตือน: Google (Chrome, Edge บน Android, Opera และ Samsung
@@ -395,15 +301,23 @@ export function Privacy() {
             การปิดกฎอัตโนมัติหรือ Slack จะยกเลิกสิทธิ์ส่งอัตโนมัติ การลบข้อมูลในตั้งวงไม่ลบสำเนาที่บริการภายนอก
           </li>
           <li>
+            <b>เอกสารในห้องโครงการ</b> เมื่อกดเปิดในห้อง เบราว์เซอร์จะติดต่อ Google หรือ Miro เพื่อแสดงเอกสาร ผู้ให้บริการนั้นอาจเห็น IP
+            และบัญชีที่คุณเข้าสู่ระบบอยู่ สิทธิ์เปิดเอกสารขึ้นกับผู้ให้บริการ
+          </li>
+          <li>
             <b>สรุปประชุมด้วย AI</b> เมื่อผู้ที่อยู่ในห้องเลือกให้ AI ช่วยร่าง ระบบจะอ่านบทถอดเสียงในรอบหรือช่วงเวลาที่เลือกได้สูงสุด 12,000 ช่วง
             ตัดคำรับสั้น ๆ และข้อความซ้ำติดกันออก แล้วส่งทุกช่วงที่มีเนื้อหาให้ Pathumma บนเครื่อง GPU ที่ตั้งวงเชื่อมไว้ ระบบอาจปรับคำเฉพาะก่อนสรุป
-            ผู้ขอร่างตรวจคำพูดต้นฉบับ เวลา และคำที่ปรับได้ในหน้าตรวจร่าง ข้อมูลอ้างอิงส่วนนี้จะไม่ถูกแนบเมื่อคัดลอกหรือส่งสรุปไป Slack
+            ผู้ขอร่างตรวจคำพูดต้นฉบับ เวลา และคำที่ปรับได้ในหน้าตรวจร่าง ข้อมูลอ้างอิงส่วนนี้จะไม่ถูกแนบเมื่อคัดลอกหรือส่งสรุปไป Slack หรือ LINE
             ร่างอาจคลาดเคลื่อน ควรตรวจสอบก่อนแชร์
           </li>
           <li>
             <b>ห้องประชุมที่เชื่อมบอร์ดงาน</b> หลังประชุม ระบบส่งบทถอดเสียงของประชุมนั้น ชื่อที่แสดงของคนในประชุมและในบอร์ด
             กับชื่อการ์ดของบอร์ดให้ Pathumma บนเครื่องเดียวกันโดยอัตโนมัติ แล้วนำผลไปอัปเดตการ์ดหรือให้คนตรวจก่อนตามที่ห้องตั้งไว้
             แถบในห้องประชุมบอกว่าห้องเชื่อมบอร์ดอยู่ สมาชิกบอร์ดเลิกเชื่อมได้ทุกเมื่อ
+          </li>
+          <li>
+            <b>LINE</b> เมื่อบ้านผูกกลุ่ม LINE แล้ว ผู้เริ่ม Daily หรือเจ้าของบ้านสำหรับการประชุมอื่น สามารถตรวจ แก้ไข และยืนยันส่งหัวข้อ วันเวลา
+            และข้อความสรุปไปยังสมาชิกทุกคนในกลุ่ม ซึ่งอาจมีคนนอกบ้าน ระบบไม่แนบเสียงหรือบทถอดเสียงทั้งฉบับ การลบข้อมูลในตั้งวงไม่ลบสำเนาใน LINE
           </li>
           <li>
             <b>Slack</b> ในห้องที่เชื่อม Slack ผู้เริ่ม Daily ตรวจ แก้ไข และยืนยันส่งสรุปของทั้งห้องได้หลังจบรอบ

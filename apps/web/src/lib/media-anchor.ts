@@ -9,7 +9,12 @@
 export function silentWav(seconds = 10): Blob {
   const rate = 8000;
   const n = rate * seconds;
-  const buf = new ArrayBuffer(44 + n);
+  return monoWav([new Uint8Array(n).fill(128).buffer], n, rate, 1);
+}
+
+/** A PCM WAV with one channel. Blob parts avoid copying a full recording into a second buffer. */
+export function monoWav(parts: ArrayBuffer[], n: number, rate: number, width: 1 | 2) {
+  const buf = new ArrayBuffer(44);
   const v = new DataView(buf);
   const text = (at: number, s: string) => {
     for (let i = 0; i < s.length; i++) v.setUint8(at + i, s.charCodeAt(i));
@@ -22,13 +27,12 @@ export function silentWav(seconds = 10): Blob {
   v.setUint16(20, 1, true); // PCM
   v.setUint16(22, 1, true); // mono
   v.setUint32(24, rate, true);
-  v.setUint32(28, rate, true); // bytes per second
-  v.setUint16(32, 1, true); // block align
-  v.setUint16(34, 8, true); // bits per sample
+  v.setUint32(28, rate * width, true); // bytes per second
+  v.setUint16(32, width, true); // block align
+  v.setUint16(34, 8 * width, true); // bits per sample
   text(36, 'data');
   v.setUint32(40, n, true);
-  new Uint8Array(buf, 44).fill(128); // 8-bit PCM is unsigned: 128 is silence
-  return new Blob([buf], { type: 'audio/wav' });
+  return new Blob([buf, ...parts], { type: 'audio/wav' });
 }
 
 export class MediaAnchor {

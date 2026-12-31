@@ -9,6 +9,8 @@ export type TeamProps = {
   house: HouseSession;
   members: Member[];
   zone: string;
+  initial?: 'dashboard' | 'work';
+  task?: string;
   enter?: (zone: string) => void;
   talk?: (sid: number) => void;
 };

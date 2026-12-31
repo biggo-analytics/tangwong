@@ -72,6 +72,22 @@ export class LocalMedia {
   private connection = (navigator as Navigator & { connection?: NetworkHint }).connection;
   private reduced = this.reduceVideo();
   private audience = false;
+  private suspended = 0;
+
+  /** Independent holds for the guest room and private recorder. Releasing the last one never reopens a device. */
+  holdBroadcast() {
+    this.suspended++;
+    this.stopBroadcast();
+    return () => {
+      this.suspended--;
+    };
+  }
+
+  holdForClip() {
+    if (this.suspended || this.mic.peek() || this.cam.peek() || this.share.peek()) return;
+    return this.holdBroadcast();
+  }
+
   private micLease = 0;
   private camLease = 0;
   private shareLease = 0;
@@ -194,6 +210,7 @@ export class LocalMedia {
 
   /** Mic on or off. Off only mutes; `fresh` forces a new capture (another device or new settings). */
   async setMic(on: boolean, fresh = false) {
+    if (on && this.suspended) return;
     if (on && this.audience) return toast('ผู้ชมส่งคำถามได้ที่แท็บเวที');
     this.wantMic = on;
     if (on) trackEvent('media_on', { kind: 'mic' });
@@ -403,6 +420,7 @@ export class LocalMedia {
   }
 
   async setCam(on: boolean) {
+    if (on && this.suspended) return;
     if (on && this.audience) return toast('ผู้ชมส่งคำถามได้ที่แท็บเวที');
     const lease = ++this.camLease;
     if (on) trackEvent('media_on', { kind: 'camera' });
@@ -443,6 +461,7 @@ export class LocalMedia {
   }
 
   async setShare(on: boolean) {
+    if (on && this.suspended) return;
     if (on && this.audience) return toast('ผู้ชมส่งคำถามได้ที่แท็บเวที');
     const lease = ++this.shareLease;
     if (!on) {

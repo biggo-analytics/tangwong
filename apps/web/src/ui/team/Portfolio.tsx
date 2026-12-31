@@ -45,6 +45,7 @@ export function usePortfolio<K extends keyof Reports>(house: HouseSession, view:
       try {
         const response = await fetch(`/api/houses/${house.id}/${path}`, {
           cache: 'no-store',
+          headers: { 'X-TW-Viewer': house.uid },
           redirect: 'error',
           mode: 'same-origin',
           signal: controller.signal,

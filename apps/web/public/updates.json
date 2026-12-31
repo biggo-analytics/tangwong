@@ -39,6 +39,136 @@
     ]
   },
   {
+    "id": "office-live-work",
+    "day": null,
+    "kind": "new",
+    "th": ["ดูสถานะงานจากของในบ้าน", "ป้ายโครงการในออฟฟิศแสดงงานที่ยังเปิดและงานเกินกำหนดตามสิทธิ์ของคุณ"],
+    "en": ["See project status in the office", "Project signs show open and overdue work for projects you can access."]
+  },
+  {
+    "id": "meeting-send-line",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ตรวจงานจากประชุมภาษาไทยก่อนส่งเข้า LINE",
+      "ตรวจและแก้ร่างข้อความจากการประชุมหรือ Daily ก่อนยืนยันส่งไปยังกลุ่ม LINE ที่ผูกกับบ้าน"
+    ],
+    "en": [
+      "Review meeting tasks before sending to LINE",
+      "Review and edit the draft from a Thai meeting or Daily before confirming delivery to the linked LINE group."
+    ]
+  },
+  {
+    "id": "schedule-line-destination",
+    "day": null,
+    "kind": "fixed",
+    "th": ["กดลิงก์นัดใน LINE แล้วเจอนัดนั้นเลย", "ลิงก์พาไปยังรายละเอียดนัดที่แชร์หลังเข้าบ้าน แม้จะต้องเข้าสู่ระบบก่อน"],
+    "en": [
+      "Open the exact event shared in LINE",
+      "Shared links take members to the event details, even after signing in or joining the house."
+    ]
+  },
+  {
+    "id": "schedule-series-waitlist",
+    "day": null,
+    "kind": "new",
+    "th": ["นัดซ้ำทุกสัปดาห์และเข้าคิวสำรอง", "สร้างนัดหลายสัปดาห์ในครั้งเดียว ถ้าที่เต็มให้เข้าคิวสำรอง เมื่อมีที่ว่างระบบจะเลื่อนคิวให้ตามลำดับ"],
+    "en": [
+      "Weekly events and waiting lists",
+      "Schedule several weeks at once. Join the waiting list for a full event and move up in order when a seat opens."
+    ]
+  },
+  {
+    "id": "visit-destinations",
+    "day": null,
+    "kind": "new",
+    "th": ["ส่งลิงก์ห้องประชุมหรือโต๊ะเกมให้เพื่อน", "คัดลอกลิงก์ไปยังห้องหรือโต๊ะที่ต้องการ คนเปิดลิงก์ยังต้องมีสิทธิ์เข้าใช้"],
+    "en": ["Share a meeting room or game table", "Copy a link to a room or table. The usual access checks still apply."]
+  },
+  {
+    "id": "visit-lobby",
+    "day": null,
+    "kind": "new",
+    "th": ["รับแขกชั่วคราวผ่านห้องรอ", "เปิดวงแขกแยกจากบ้าน อนุมัติทีละคนเพื่อคุยหรือเล่นเกมโดยไม่ต้องเพิ่มสมาชิก ปิดวงแล้วลิงก์จะหมดอายุ"],
+    "en": [
+      "Admit temporary guests from a lobby",
+      "Host a separate guest session and admit visitors individually for a conversation or game. Closing it expires the link."
+    ]
+  },
+  {
+    "id": "start-goal",
+    "day": null,
+    "kind": "new",
+    "th": ["เลือกว่าจะทำอะไรตอนเข้าบ้าน", "เริ่มที่แชท ห้องประชุม งานของฉัน หรือเกม หรือเลือกสำรวจบ้านตามปกติ"],
+    "en": ["Choose where to start", "Start with chat, meetings, your work or games, or explore the house as usual."]
+  },
+  {
+    "id": "work-inbox-sources",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "รวมงานของฉันไว้ในที่เดียว",
+      "ดูงานที่ยังเปิดในบ้านนี้จากบอร์ด โครงการ งานรายวัน และการประชุม เรียงตามกำหนดส่งแล้วกดกลับไปที่งานได้"
+    ],
+    "en": [
+      "Find your work in one place",
+      "See your open board, project, daily and meeting tasks in this house. Check due dates and jump to the source."
+    ]
+  },
+  {
+    "id": "project-room-documents",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เปิดเอกสารในห้องโครงการ",
+      "เลือกเปิดตัวอย่าง Google Docs, Sheets, Slides หรือ Miro จากลิงก์โครงการเมื่อพร้อม เจ้าของเอกสารยังเป็นผู้กำหนดสิทธิ์"
+    ],
+    "en": [
+      "Preview documents in a project room",
+      "Choose when to load a Google Docs, Sheets, Slides or Miro preview. The provider still checks document permissions."
+    ]
+  },
+  {
+    "id": "game-table-access",
+    "day": null,
+    "kind": "new",
+    "th": ["เลือกเพื่อนร่วมโต๊ะและบล็อกผู้เล่น", "ตั้งโต๊ะส่วนตัวและเลือกคนที่จะเล่นด้วย หรือบล็อกผู้เล่นที่ไม่ต้องการร่วมโต๊ะ"],
+    "en": [
+      "Choose who can join a game table",
+      "Set up a private table and select players, or block someone you do not want to play with."
+    ]
+  },
+  {
+    "id": "game-club-cup",
+    "day": null,
+    "kind": "new",
+    "th": ["จัดทัวร์นาเมนต์ในบ้าน", "ชวนเพื่อน 4 หรือ 8 คนแข่งโอเอ็กซ์หรือหมากฮอสไทย แล้วติดตามผลและคู่แข่งในรอบถัดไป"],
+    "en": [
+      "Host a tournament",
+      "Organize a four- or eight-player tournament in tic-tac-toe or Thai checkers and follow the bracket."
+    ]
+  },
+  {
+    "id": "game-club-turns",
+    "day": null,
+    "kind": "new",
+    "th": ["เล่นเกมผลัดตาข้ามวัน", "ตั้งเวลาเดินแต่ละตาในโอเอ็กซ์หรือหมากฮอสไทย แล้วกลับมาเล่นต่อโดยไม่ต้องออนไลน์พร้อมกัน"],
+    "en": [
+      "Take turns across days",
+      "Set a turn deadline in tic-tac-toe or Thai checkers and return to the game when it is your turn."
+    ]
+  },
+  {
+    "id": "chat-record-clip",
+    "day": null,
+    "kind": "new",
+    "th": ["อัดคลิปสั้นอธิบายงานในแชท", "อัดหน้าจอ กล้อง หรือเสียงได้สูงสุด 60 วินาที ดูตัวอย่างก่อนแนบและกดส่ง"],
+    "en": [
+      "Record a short explanation in chat",
+      "Record up to 60 seconds of screen, camera or audio. Preview the clip before attaching and sending it."
+    ]
+  },
+  {
     "id": "notices-by-email",
     "day": null,
     "kind": "new",
