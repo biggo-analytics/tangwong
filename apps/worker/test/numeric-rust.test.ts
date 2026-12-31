@@ -67,13 +67,14 @@ it('compares totals and quotas without truncating amounts to 32 bits', () => {
   expect(wasm.speech_exceeds(1, 1, 1919999, 1, 32000)).toBe(1);
 });
 
-it('does not reuse a complete image signature after a short read', () => {
+it('does not reuse a complete signature of a picture or a PDF after a short read', () => {
   const samples = [
     [137, 80, 78, 71, 13, 10, 26, 10],
     [255, 216, 255],
     [71, 73, 70, 56, 55, 97],
     [82, 73, 70, 70, 0, 0, 0, 0, 87, 69, 66, 80],
     [0, 0, 0, 12, 102, 116, 121, 112, 97, 118, 105, 102],
+    [37, 80, 68, 70, 45],
   ];
   for (const [i, s] of samples.entries()) {
     bytes().set(s);

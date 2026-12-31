@@ -532,6 +532,22 @@ from their own machine. All attestations are listed under Actions → Attestatio
     vulnerability affects real users (GitHub is a CNA and issues CVE numbers at no cost).
 - Handle code of conduct reports as described in [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md).
 
+## Public holidays of the next year
+
+A house that uses leave gets the public holidays of the year from
+[`packages/protocol/src/holidays.ts`](../packages/protocol/src/holidays.ts). The list has to grow once a year:
+
+1. Open the [holidays of financial institutions](https://www.bot.or.th/th/financial-institutions-holiday.html) of the Bank of
+   Thailand. The next year is usually announced in the second half of the year.
+2. Add the year to `TH_HOLIDAYS`, one line for each day, in the order of the dates: `day` in the Gregorian calendar, `name` as the
+   bank writes it, and a `short` name for a calendar cell. Leave out holidays of a single region or a single bank.
+3. Ship it as a `feat/` pull request with a public note.
+
+A house gets the list once, when somebody opens its leave pages and it has no holiday in that year yet. Houses that have entered
+their own keep them. When the government adds a holiday during the year, change the list too. Houses that have the old list do not
+get the new day by themselves: the page **วันหยุดบริษัท** (company holidays) then shows a button that adds what is missing, so say
+so in the public note.
+
 ## Dependabot
 
 The configuration is in [`.github/dependabot.yml`](../.github/dependabot.yml). It checks monthly (time zone

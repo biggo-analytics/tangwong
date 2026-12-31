@@ -88,13 +88,13 @@ them until a role is changed.
 
 ### Work
 
-| Module                                  | Contents                                                                                                                                                          |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/tasks.ts`                          | Task boards ([ADR 0038](../../docs/adr/0038-task-boards.en.md), [ADR 0050](../../docs/adr/0050-agile-boards.en.md)): the `tk.*` messages, their limits and shapes |
-| `src/leave.ts`                          | Leave requests ([ADR 0043](../../docs/adr/0043-leave-requests.en.md)): the `lv` message, days off and the leave year                                              |
-| `src/gh-chat.ts`                        | GitHub in chat rooms ([ADR 0040](../../docs/adr/0040-github-chat-rooms.en.md)): the `gh` message and the card                                                     |
-| `src/team.ts` and `src/team-*.ts`       | Team rooms, behind the entry point `team`. `team-feed.ts` turns a checked GitHub webhook into a card                                                              |
-| `src/task-logic.ts`, `src/meet-plan.ts` | Behind their own entry points                                                                                                                                     |
+| Module                                  | Contents                                                                                                                                                                                                  |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/tasks.ts`                          | Task boards ([ADR 0038](../../docs/adr/0038-task-boards.en.md), [ADR 0050](../../docs/adr/0050-agile-boards.en.md)): the `tk.*` messages, their limits and shapes                                         |
+| `src/leave.ts`, `src/holidays.ts`       | Leave requests ([ADR 0043](../../docs/adr/0043-leave-requests.en.md), [ADR 0056](../../docs/adr/0056-leave-flow.en.md)): the `lv` message, days off, the leave year, and the public holidays of each year |
+| `src/gh-chat.ts`                        | GitHub in chat rooms ([ADR 0040](../../docs/adr/0040-github-chat-rooms.en.md)): the `gh` message and the card                                                                                             |
+| `src/team.ts` and `src/team-*.ts`       | Team rooms, behind the entry point `team`. `team-feed.ts` turns a checked GitHub webhook into a card                                                                                                      |
+| `src/task-logic.ts`, `src/meet-plan.ts` | Behind their own entry points                                                                                                                                                                             |
 
 The daily work of a person (the `work` message) and the meeting room (`mt.*`) take their rules from
 [`@tangwong/meeting`](../meeting/README.md).

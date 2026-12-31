@@ -1,4 +1,10 @@
-import { MAIL_DEFAULT, type MailSettings as Settings } from '@tangwong/protocol/mail';
+import {
+  MAIL_DEFAULT,
+  MAIL_TOPIC_TEXT,
+  MAIL_TOPICS,
+  type MailTopic,
+  type MailSettings as Settings,
+} from '@tangwong/protocol/mail';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -49,6 +55,8 @@ const submit = async () => {
 };
 const switches = () =>
   [...host.querySelectorAll<HTMLInputElement>('input.tg')].map((s) => [s.getAttribute('aria-label'), s.checked]);
+/** A switch for each topic, on for all but these. */
+const topics = (...off: MailTopic[]) => MAIL_TOPICS.map((t) => [MAIL_TOPIC_TEXT[t][0], !off.includes(t)]);
 
 beforeEach(() => {
   document.body.append(host);
@@ -110,10 +118,7 @@ it('asks for an address, then for the code that was sent there, and says what we
   expect(toasts.value.map((t) => t.text)).toEqual(['ยืนยันอีเมลแล้ว']);
   expect(host.querySelector('form')).toBeNull();
   expect(host.textContent).toContain('ยืนยันแล้ว เห็นได้แค่คุณ');
-  expect(switches()).toEqual([
-    ['บ้านและสิทธิ์', true],
-    ['เรื่องที่แจ้งทีมงาน', true],
-  ]);
+  expect(switches()).toEqual(topics());
 });
 
 it('counts down until another code may be asked for', async () => {
@@ -154,11 +159,7 @@ it('switches topics and this house, tries the address and removes it after a sec
     await flush();
   };
   await flip('เรื่องที่แจ้งทีมงาน');
-  expect(switches()).toEqual([
-    ['บ้านและสิทธิ์', true],
-    ['เรื่องที่แจ้งทีมงาน', false],
-    ['รับอีเมลจากบ้านนี้', true],
-  ]);
+  expect(switches()).toEqual([...topics('report'), ['รับอีเมลจากบ้านนี้', true]]);
   await flip('รับอีเมลจากบ้านนี้');
   expect(switches().at(-1)).toEqual(['รับอีเมลจากบ้านนี้', false]);
   await press('ลองส่ง');

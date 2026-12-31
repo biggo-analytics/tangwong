@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_ROLES,
   LV_DAY_MINS,
+  LV_FILE_ID,
   leaveView,
+  lvClash,
   lvCsvCell,
   lvEarliest,
   lvFiling,
@@ -12,9 +14,11 @@ import {
   lvParseHolidays,
   lvPeriod,
   lvPeriodRange,
+  lvReturn,
   PERMS,
   SpaceClientSchema,
 } from '../src';
+import { TH_HOLIDAYS, thHolidayShort } from '../src/holidays';
 
 const full = (from: string, to: string) => lvMinutes({ from, to, part: 'full' });
 
@@ -110,10 +114,14 @@ describe('lvFiling', () => {
     expect(lvFiling(3, '2026-12-30', '2026-12-28')).toBe('late');
     expect(lvFiling(3, '2026-12-31', '2026-12-28')).toBe('ok');
     expect(lvEarliest(3, '2026-12-28')).toBe('2026-12-31');
-    expect(lvFiling(0, '2026-11-20', '2026-12-28')).toBe('late');
+    expect(lvFiling(0, '2026-11-20', '2026-12-28')).toBe('past');
+    // too far back is said first, also for a type that has to be filed ahead
+    expect(lvFiling(3, '2026-11-20', '2026-12-28')).toBe('past');
+    expect(lvFiling(0, '2026-12-27', '2026-12-28', 0)).toBe('past');
+    expect(lvFiling(0, '2026-11-20', '2026-12-28', 60)).toBe('ok');
     expect(lvFiling(0, '2026-12-01', '2026-12-28')).toBe('ok');
     expect(lvFiling(0, '2028-01-04', '2026-12-28')).toBe('far');
-    expect(lvFiling(0, 'nope', '2026-12-28')).toBe('late');
+    expect(lvFiling(0, 'nope', '2026-12-28')).toBe('past');
   });
 });
 
@@ -198,5 +206,103 @@ describe('holiday files and periods', () => {
     expect(ok({ op: 'csv', period: 2027, cols: ['name'], peek: true })).toBe(true);
     expect(ok({ op: 'cfg', on: true, types: [], steps: [], room: null, yearStart: '10-01', carry: 5 })).toBe(true);
     expect(ok({ op: 'cfg', on: true, types: [], steps: [], room: null, yearStart: '05-01' })).toBe(false);
+  });
+});
+
+describe('the rules of a house', () => {
+  it('counts the weekdays it works, or every day of the calendar', () => {
+    const week = { from: '2027-01-04', to: '2027-01-10', part: 'full' as const };
+    expect(lvMinutes(week, undefined, { week: [1, 2, 3, 4, 5, 6] })).toBe(6 * LV_DAY_MINS);
+    expect(lvMinutes(week, undefined, { week: [] })).toBe(0);
+    // as the law counts maternity leave
+    expect(lvMinutes(week, new Set(['2027-01-04']), { every: true })).toBe(7 * LV_DAY_MINS);
+  });
+  it('knows the first day back at work', () => {
+    expect(lvReturn('2027-01-06')).toBe('2027-01-07');
+    // over a weekend, and over a holiday on the Monday
+    expect(lvReturn('2027-01-08')).toBe('2027-01-11');
+    expect(lvReturn('2027-01-08', new Set(['2027-01-11']))).toBe('2027-01-12');
+    expect(lvReturn('2027-01-08', undefined, [6])).toBe('2027-01-09');
+    // a house that never works, and no date at all
+    expect(lvReturn('2027-01-08', undefined, [])).toBeUndefined();
+    expect(lvReturn('soon')).toBeUndefined();
+  });
+  it('sees two requests over the same hours', () => {
+    const day = (from: string, to = from, part: 'full' | 'am' | 'pm' = 'full') => ({ from, to, part });
+    const hours = (t1: string, t2: string) => ({
+      from: '2027-01-05',
+      to: '2027-01-05',
+      part: 'hours' as const,
+      t1,
+      t2,
+    });
+    expect(lvClash(day('2027-01-04'), day('2027-01-05'))).toBe(false);
+    expect(lvClash(day('2027-01-04', '2027-01-06'), day('2027-01-05'))).toBe(true);
+    // a morning ends at noon and an afternoon begins at one
+    expect(lvClash(day('2027-01-04', '2027-01-05', 'am'), day('2027-01-05', '2027-01-07', 'pm'))).toBe(false);
+    expect(lvClash(day('2027-01-04', '2027-01-05', 'pm'), day('2027-01-05', '2027-01-05', 'pm'))).toBe(true);
+    expect(lvClash(day('2027-01-05', '2027-01-05', 'am'), hours('12:00', '14:00'))).toBe(false);
+    expect(lvClash(day('2027-01-05', '2027-01-05', 'pm'), hours('12:00', '13:30'))).toBe(true);
+    expect(lvClash(hours('09:00', '10:00'), hours('10:00', '11:00'))).toBe(false);
+    expect(lvClash(hours('09:00', '10:30'), hours('10:00', '11:00'))).toBe(true);
+    // both take whole days in between
+    expect(lvClash(day('2027-01-04', '2027-01-08', 'am'), day('2027-01-04', '2027-01-08', 'pm'))).toBe(true);
+  });
+  it('takes the actions of a request on its way, and the settings that came with them', () => {
+    const ok = (action: unknown) => v.safeParse(SpaceClientSchema, { v: 1, t: 'lv', action }).success;
+    const file = `v${'a1'.repeat(10)}`;
+    expect(file).toMatch(LV_FILE_ID);
+    const ask = { type: 1, from: '2027-01-04', to: '2027-01-05', part: 'full', reason: 'กลับบ้าน' };
+    expect(ok({ op: 'new', ...ask, cover: 'b', files: [file], for: 'c' })).toBe(true);
+    expect(ok({ op: 'new', ...ask, files: ['t123'] })).toBe(false);
+    expect(ok({ op: 'edit', id: 3, ...ask, cover: 'b' })).toBe(true);
+    expect(ok({ op: 'edit', ...ask })).toBe(false);
+    expect(ok({ op: 'back', id: 3, note: 'ขอวันอื่น' })).toBe(true);
+    expect(ok({ op: 'back', id: 3, note: '  ' })).toBe(false); // sent back without a word helps nobody
+    expect(ok({ op: 'bulk', ids: [1, 2] })).toBe(true);
+    expect(ok({ op: 'bulk', ids: [] })).toBe(false);
+    expect(ok({ op: 'cancel', id: 3, note: 'งานเข้า' })).toBe(true);
+    for (const op of ['open', 'keep', 'nudge']) expect(ok({ op, id: 3 })).toBe(true);
+    expect(ok({ op: 'undo', id: 3, ok: true })).toBe(true);
+    expect(ok({ op: 'file', id: 3, files: [file] })).toBe(true);
+    expect(ok({ op: 'file.del', file })).toBe(true);
+    expect(ok({ op: 'sub', uid: 'a', from: '2027-01-04', to: '2027-01-08' })).toBe(true);
+    expect(ok({ op: 'sub', uid: null })).toBe(true);
+    expect(ok({ op: 'people' })).toBe(true);
+    const type = { name: 'ลาคลอด', days: 120, mode: 'approve', advance: 0, hourly: false };
+    const cfg = { op: 'cfg', on: true, steps: [], room: null };
+    expect(
+      ok({
+        ...cfg,
+        types: [{ ...type, pay: 'part', doc: 1, run: 120, back: 30, every: true }],
+        week: [1, 6],
+        remind: 1,
+      }),
+    ).toBe(true);
+    expect(ok({ ...cfg, types: [{ ...type, pay: 'double' }] })).toBe(false);
+    expect(ok({ ...cfg, types: [], week: [] })).toBe(false);
+    expect(ok({ ...cfg, types: [], week: [7] })).toBe(false);
+  });
+});
+
+describe('the public holidays', () => {
+  it('are real days of their year, in order, each with a name that fits', () => {
+    for (const [year, list] of Object.entries(TH_HOLIDAYS)) {
+      const days = list.map((h) => h.day);
+      expect(days).toEqual([...new Set(days)].sort());
+      for (const h of list) {
+        expect(h.day.startsWith(`${year}-`)).toBe(true);
+        expect(lvParseDay(h.day)).toBe(h.day);
+        expect(h.name.length).toBeLessThanOrEqual(160);
+        expect(h.short.length).toBeLessThanOrEqual(30);
+      }
+    }
+    // the days that the Bank of Thailand has announced for 2570
+    expect(TH_HOLIDAYS[2027]).toHaveLength(18);
+  });
+  it('have a short name for a calendar, and any other day keeps its own', () => {
+    const [first] = TH_HOLIDAYS[2027]!;
+    expect(thHolidayShort(first!.day, first!.name)).toBe(first!.short);
+    expect(thHolidayShort('2027-03-09', 'วันก่อตั้งบริษัท')).toBe('วันก่อตั้งบริษัท');
   });
 });

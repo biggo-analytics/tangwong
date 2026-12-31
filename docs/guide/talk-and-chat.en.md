@@ -376,8 +376,8 @@ set up on the server.
 
 ### Get them by e-mail
 
-What you should not miss can also go to your e-mail address: you became the owner of a house, you were removed, or the team
-answered a report of yours.
+What you should not miss can also go to your e-mail address: a [leave request](house-owner.en.md#leave-requests) waits for
+you or was answered, you became the owner of a house, you were removed, or the team answered a report of yours.
 
 1. Open **บัญชีของฉัน** (my account) on the home page, or press the bell and then **ตั้งค่าแจ้งเตือน** (notification settings).
 2. Under **แจ้งเตือนทางอีเมล** (notices by e-mail), enter your address and press **ส่งรหัส** (send the code). The address of a

@@ -209,6 +209,7 @@ pub extern "C" fn image_matches(kind: u32, len: u32) -> u32 {
                     i != 12 && i + 4 <= end && (&h[i..i + 4] == b"avif" || &h[i..i + 4] == b"avis")
                 })
             }
+            5 => h.starts_with(b"%PDF-"),
             _ => false,
         };
         u32::from(good)

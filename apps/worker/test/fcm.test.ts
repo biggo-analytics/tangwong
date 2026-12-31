@@ -90,6 +90,10 @@ describe('FCM: sending', () => {
     expect(JSON.stringify(a)).not.toContain('u1');
     expect(a.url).toBe('/h/abcdefghij?ch=3');
     expect((await fcmData(env, { ...payload, url: '/h/abcdefghij?ch=3', private: true })).url).toBe('/h/abcdefghij');
+    // the released apps know no other query, so any other link opens the house
+    expect((await fcmData(env, { ...payload, url: '/h/abcdefghij?note=12' })).url).toBe('/h/abcdefghij?note=12');
+    for (const query of ['leave=12', 'leave=inbox', 'plan=4'])
+      expect((await fcmData(env, { ...payload, url: `/h/abcdefghij?${query}` })).url).toBe('/h/abcdefghij');
   });
 
   it('answers 410 only for UNREGISTERED, and never 404 or 410 for other errors', async () => {

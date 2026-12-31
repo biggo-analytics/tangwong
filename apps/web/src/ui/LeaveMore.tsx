@@ -3,6 +3,7 @@ import {
   LV_CSV_COLS,
   LV_DAY_MINS,
   LV_HOLIDAYS_MAX,
+  LV_WEEK,
   type LvAway,
   type LvCsvCol,
   type LvState,
@@ -12,13 +13,29 @@ import {
   lvPeriodRange,
   type Member,
 } from '@tangwong/protocol';
+import { TH_HOLIDAYS, TH_HOLIDAYS_SOURCE, thHolidayShort } from '@tangwong/protocol/holidays';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { toast } from '../lib/store';
 import { Icon } from './common';
-import { Avatar, Card2, DatePick, day, days, MONTHS, Pick, Row, range, Stepper, Switch, useAct } from './LeaveKit';
+import {
+  Avatar,
+  Card2,
+  DatePick,
+  day,
+  days,
+  MONTHS,
+  Pick,
+  Row,
+  range,
+  Stepper,
+  Switch,
+  useAct,
+  WEEK,
+} from './LeaveKit';
 
-// Leave requests, phase 2 (ADR 0043): the year start, holidays, adjusting a person's days, the CSV and "who is away".
+// Leave requests, phase 2 (ADR 0043): the days a house works, the year start, holidays, adjusting a person's days, the
+// CSV and "who is away".
 
 const be = (iso: string) => `${day(iso)} ${Number(iso.slice(0, 4)) + 543}`;
 const yearStart = (st: LvState): LvYearStart => st.cfg.yearStart ?? '01-01';
@@ -44,7 +61,7 @@ function Back(props: { to: string; onBack: () => void }) {
 }
 
 /** The cfg a page saves: what it does not change is sent as it is. */
-const cfgOf = (st: LvState, patch: { yearStart?: LvYearStart; carry?: number | null }) => ({
+const cfgOf = (st: LvState, patch: { yearStart?: LvYearStart; carry?: number | null; week?: number[] }) => ({
   op: 'cfg' as const,
   on: st.cfg.on,
   types: st.cfg.types,
@@ -116,6 +133,41 @@ export function YearPage({ house, st, onBack }: { house: HouseSession; st: LvSta
   );
 }
 
+/** The weekdays the house works: the others are no days of leave. */
+export function WeekPage({ house, st, onBack }: { house: HouseSession; st: LvState; onBack: () => void }) {
+  const [week, setWeek] = useState<number[]>(st.cfg.week ?? [...LV_WEEK]);
+  const { busy, act } = useAct(house);
+  return (
+    <>
+      <Back to="กฎวันลา" onBack={onBack} />
+      <h6>วันทำงานของบ้าน</h6>
+      <div class="lvweek">
+        {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+          <button
+            type="button"
+            key={d}
+            aria-pressed={week.includes(d)}
+            aria-label={`วัน${['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'][d]}`}
+            onClick={() => setWeek(week.includes(d) ? week.filter((x) => x !== d) : [...week, d])}
+          >
+            {WEEK[d]}
+          </button>
+        ))}
+      </div>
+      <p class="lvnote">วันที่ไม่ได้เลือกคือวันหยุดประจำสัปดาห์ ไม่นับเป็นวันลา และระบบไม่ส่งเตือนในวันนั้น วันทำงานวันละ 8 ชั่วโมง</p>
+      <p class="lvnote">คำขอที่ส่งไปแล้วไม่ถูกนับใหม่</p>
+      <button
+        type="button"
+        class="btn primary lvsend"
+        disabled={busy || !week.length}
+        onClick={() => act(cfgOf(st, { week: [...week].sort() }), 'บันทึกวันทำงานแล้ว', onBack)}
+      >
+        {busy ? 'กำลังบันทึก…' : 'บันทึก'}
+      </button>
+    </>
+  );
+}
+
 export function HolPage(props: { house: HouseSession; st: LvState; onBack: () => void; onImport: () => void }) {
   const { house, st } = props;
   const list = st.holidays ?? [];
@@ -123,6 +175,12 @@ export function HolPage(props: { house: HouseSession; st: LvState; onBack: () =>
   const [dayIso, setDayIso] = useState(st.today);
   const [name, setName] = useState('');
   const { busy, act } = useAct(house);
+  // the public holidays of a year that the house does not have yet
+  const have = new Set(list.map((h) => h.day));
+  const missing = Object.entries(TH_HOLIDAYS)
+    .filter(([year]) => year >= st.today.slice(0, 4))
+    .map(([year, all]) => ({ year: Number(year) + 543, days: all.filter((h) => !have.has(h.day)) }))
+    .filter((y) => y.days.length > 0);
   return (
     <>
       <Back to="กฎวันลา" onBack={props.onBack} />
@@ -134,29 +192,62 @@ export function HolPage(props: { house: HouseSession; st: LvState; onBack: () =>
             ยังไม่มีวันหยุด
           </p>
         )}
-        {list.map((h) => (
-          <div key={h.day} class="lvrow lvhol">
-            <span class="lvd">
-              {Number(h.day.slice(8))}
-              <small>{MONTHS[Number(h.day.slice(5, 7)) - 1]}</small>
-            </span>
-            <span class="lvl">
-              <b>{h.name}</b>
-              <small>ปี {Number(h.day.slice(0, 4)) + 543}</small>
-            </span>
-            <button
-              type="button"
-              class="btn lvsmall"
-              aria-label={`ลบ ${h.name}`}
-              disabled={busy}
-              onClick={() => act({ op: 'hol.del', day: h.day }, `ลบ ${h.name} แล้ว`)}
-            >
-              <Icon name="trash" />
-            </button>
-          </div>
-        ))}
+        {list.map((h) => {
+          const short = thHolidayShort(h.day, h.name);
+          return (
+            <div key={h.day} class="lvrow lvhol">
+              <span class="lvd">
+                {Number(h.day.slice(8))}
+                <small>{MONTHS[Number(h.day.slice(5, 7)) - 1]}</small>
+              </span>
+              <span class="lvl">
+                <b>{short}</b>
+                <small>
+                  {WEEK[new Date(h.day).getUTCDay()]}. ปี {Number(h.day.slice(0, 4)) + 543}
+                  {short === h.name ? '' : ` · ${h.name}`}
+                </small>
+              </span>
+              <button
+                type="button"
+                class="btn lvsmall"
+                aria-label={`ลบ ${short}`}
+                disabled={busy}
+                onClick={() => act({ op: 'hol.del', day: h.day }, `ลบ ${short} แล้ว`)}
+              >
+                <Icon name="trash" />
+              </button>
+            </div>
+          );
+        })}
       </div>
       {list.length >= LV_HOLIDAYS_MAX && <p class="lvbad">เพิ่มได้ไม่เกิน {LV_HOLIDAYS_MAX} วัน</p>}
+      {missing.map((y) => (
+        <button
+          type="button"
+          key={y.year}
+          class="btn lvsend"
+          disabled={busy}
+          onClick={() =>
+            act(
+              { op: 'hol', days: y.days.map((h) => ({ day: h.day, name: h.name })), mode: 'skip' },
+              `เติมวันหยุดปี ${y.year} แล้ว ${y.days.length} วัน`,
+            )
+          }
+        >
+          <Icon name="calendar" /> เติมวันหยุดปี {y.year} ตามประกาศ {y.days.length} วัน
+        </button>
+      ))}
+      <p class="lvnote">
+        วันหยุดปี{' '}
+        {Object.keys(TH_HOLIDAYS)
+          .map((y) => Number(y) + 543)
+          .join(', ')}{' '}
+        มาจาก{' '}
+        <a href={TH_HOLIDAYS_SOURCE} target="_blank" rel="noopener noreferrer">
+          ประกาศของธนาคารแห่งประเทศไทย
+        </a>{' '}
+        ถ้าบ้านทำงานวันไหน ลบวันนั้นออกได้
+      </p>
       {adding ? (
         <>
           <Card2>
@@ -464,6 +555,8 @@ const COL_TEXT: Record<LvCsvCol, string> = {
   days: 'จำนวนวัน',
   status: 'สถานะ',
   by: 'ผู้อนุมัติ',
+  no: 'เลขที่',
+  pay: 'ค่าจ้าง',
 };
 
 export function CsvPage(props: {
@@ -623,7 +716,55 @@ export function CsvPage(props: {
         <Icon name="down" /> {busy ? 'กำลังสร้างไฟล์…' : 'ดาวน์โหลด CSV'}
       </button>
       {!cols.length && <p class="lvbad">เลือกอย่างน้อยหนึ่งคอลัมน์</p>}
-      <p class="lvnote">ไฟล์เป็น UTF-8 เปิดใน Excel ได้ ส่งออกได้เฉพาะผู้ที่มีสิทธิ์ ดูว่าใครลา</p>
+      <p class="lvnote">ไฟล์เป็น UTF-8 เปิดใน Excel ได้ ส่งออกได้เฉพาะคนที่มีสิทธิ์ “ดูการลาทั้งหมด”</p>
+    </>
+  );
+}
+
+/** What everybody has left of each type this year. */
+function Left(props: { house: HouseSession; st: LvState; members: Member[]; onOpen: (uid: string) => void }) {
+  const { house, st, members } = props;
+  useEffect(() => {
+    house.send({ t: 'lv', action: { op: 'people' } });
+  }, [house, st]);
+  const rows = house.lvPeople.value;
+  if (!rows) return <p class="lvempty">กำลังโหลด</p>;
+  return (
+    <>
+      <h6>วันลาที่เหลือปี {periodText(st.year, yearStart(st))}</h6>
+      <div class="nscard">
+        {rows
+          .filter((p) => p.bal)
+          .map((p) => {
+            const name = members.find((m) => m.uid === p.uid)?.name ?? 'อดีตสมาชิก';
+            return (
+              <button type="button" key={p.uid} class="lvopt" onClick={() => props.onOpen(p.uid)}>
+                <Avatar name={name} />
+                <span class="lvl">
+                  <b>
+                    {name}
+                    {p.team && <span class="lvtag">{p.team}</span>}
+                  </b>
+                  <span class="lvdays">
+                    {st.cfg.types.map((t) => {
+                      const b = p.bal?.[t.id];
+                      if (!b?.total) return null;
+                      const rest = b.total - b.used - b.wait;
+                      return (
+                        <i key={t.id} class={rest <= 0 ? 't1' : ''}>
+                          {t.name.replace('ลา', '')} {days(rest)}/{days(b.total)}
+                          {b.wait ? ` · รอ ${days(b.wait)}` : ''}
+                        </i>
+                      );
+                    })}
+                  </span>
+                </span>
+                <Icon name="chev" />
+              </button>
+            );
+          })}
+      </div>
+      <p class="lvnote">ตัวเลขคือวันที่เหลือจากสิทธิ์ทั้งปี หักวันที่ลาแล้วและวันที่รออนุมัติ กดชื่อเพื่อดูประวัติทั้งปี</p>
     </>
   );
 }
@@ -634,6 +775,7 @@ export function Away({ house, st, members }: { house: HouseSession; st: LvState;
   const [month, setMonth] = useState(st.today.slice(0, 7));
   const [person, setPerson] = useState<string | null>(null);
   const [csv, setCsv] = useState(false);
+  const [left, setLeft] = useState(false);
   const away = house.lvAway.value;
   const per = lvPeriodRange(lvPeriod(`${month}-01`, ys), ys);
   const from = person ? per.from : `${month}-01`;
@@ -665,7 +807,7 @@ export function Away({ house, st, members }: { house: HouseSession; st: LvState;
     for (const i of p?.items ?? []) byMonth.set(i.from.slice(0, 7), [...(byMonth.get(i.from.slice(0, 7)) ?? []), i]);
     return (
       <>
-        <p class="lvnote">{st.can.all ? 'คุณเห็นทุกคนในบ้าน (สิทธิ์ ดูว่าใครลา)' : 'คุณเห็นเฉพาะคนที่คุณอนุมัติ'}</p>
+        <p class="lvnote">{st.can.all ? 'คุณเห็นทุกคนในบ้าน (สิทธิ์ “ดูการลาทั้งหมด”)' : 'คุณเห็นเฉพาะคนที่คุณอนุมัติ'}</p>
         <Back to="ใครลาบ้าง" onBack={() => setPerson(null)} />
         <h6>
           {p?.name ?? members.find((m) => m.uid === person)?.name ?? 'อดีตสมาชิก'} · ปี{' '}
@@ -710,9 +852,26 @@ export function Away({ house, st, members }: { house: HouseSession; st: LvState;
     );
   }
   const total = rows.reduce((n, r) => n + r.items.reduce((s, i) => s + i.mins, 0), 0);
+  const views = st.can.all && (
+    <div class="lvseg">
+      {[false, true].map((v) => (
+        <button type="button" key={String(v)} aria-pressed={left === v} onClick={() => setLeft(v)}>
+          {v ? 'วันลาที่เหลือ' : 'ลาเดือนไหน'}
+        </button>
+      ))}
+    </div>
+  );
+  if (left)
+    return (
+      <>
+        {views}
+        <Left house={house} st={st} members={members} onOpen={setPerson} />
+      </>
+    );
   return (
     <>
-      <p class="lvnote">{st.can.all ? 'คุณเห็นทุกคนในบ้าน (สิทธิ์ ดูว่าใครลา)' : 'คุณเห็นเฉพาะคนที่คุณอนุมัติ'}</p>
+      <p class="lvnote">{st.can.all ? 'คุณเห็นทุกคนในบ้าน (สิทธิ์ “ดูการลาทั้งหมด”)' : 'คุณเห็นเฉพาะคนที่คุณอนุมัติ'}</p>
+      {views}
       <div class="lvmon">
         <button type="button" aria-label="เดือนก่อน" onClick={() => step(-1)}>
           ‹

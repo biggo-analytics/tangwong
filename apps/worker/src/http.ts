@@ -19,7 +19,7 @@ export const fail = (status: 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503, code
 export const TEAM_SHORTCUT = '/api/team/slack/shortcut';
 const teamHook = (path: string) => path.startsWith('/api/team/hooks/') || path === TEAM_SHORTCUT;
 export const LINE_HOOK = '/api/line/webhook';
-const UPLOAD_PATH = /^\/api\/houses\/[a-z0-9]{10}\/files$/;
+const UPLOAD_PATH = /^\/api\/houses\/[a-z0-9]{10}\/(?:leave-)?files$/;
 const TASK_UPLOAD_PATH = /^\/api\/houses\/[a-z0-9]{10}\/task-files$/;
 const SPEECH_PATH = /^\/api\/houses\/[a-z0-9]{10}\/meeting-speech$/;
 const REVIEW_PATH = /^\/api\/houses\/[a-z0-9]{10}\/standup-review$/;
