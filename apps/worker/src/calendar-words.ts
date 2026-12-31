@@ -1,15 +1,5 @@
-import {
-  type CalEntry,
-  type CalNoticeKind,
-  type CalRule,
-  type CalTime,
-  calClock,
-  calDay,
-  calPlus,
-  calRuleText,
-  calWeekday,
-  calWhen,
-} from '@tangwong/protocol';
+import type { CalEntry, CalNoticeKind, CalRule, CalTime } from '@tangwong/protocol';
+import { calClock, calDay, calPlus, calRuleText, calWeekday, calWhen } from '@tangwong/protocol/calendar-words';
 import type { HouseDraft } from './house-mail';
 
 /*

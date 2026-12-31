@@ -1,5 +1,6 @@
 import type { CalCfg, CalEntry } from '@tangwong/protocol';
-import { CAL_MINS_MAX, calClock, calHours, calPlus } from '@tangwong/protocol/calendar';
+import { CAL_MINS_MAX } from '@tangwong/protocol/calendar';
+import { calClock, calHours, calPlus } from '@tangwong/protocol/calendar-words';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from '../common';
 import { dayNumber, foldWeek, longDay, packWeek, WEEKDAYS_SHORT, weekday, weekOf } from '../tasks/views/dates';

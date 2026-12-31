@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
-import { CAL_OFFS, CAL_UNITS, type CalRule, calWeekday } from '@tangwong/protocol/calendar';
+import { CAL_OFFS, CAL_UNITS, type CalRule } from '@tangwong/protocol/calendar';
+import { calWeekday } from '@tangwong/protocol/calendar-words';
 import { compileBrowserWasm } from '../../lib/browser-wasm';
 import type { AgendaKernels } from '../../lib/generated/agenda';
 import agendaUrl from '../../lib/generated/agenda.wasm?url';

@@ -27,8 +27,13 @@ export function Side(
       <section class="cal-mini" aria-label="เลือกวัน">
         <header>
           <b>{monthTitle(month)}</b>
-          <button type="button" class="icon-btn" aria-label="เดือนก่อน" onClick={() => setMonth(firstOfMonth(month, -1))}>
-            <Icon name="back" />
+          <button
+            type="button"
+            class="icon-btn flip"
+            aria-label="เดือนก่อน"
+            onClick={() => setMonth(firstOfMonth(month, -1))}
+          >
+            <Icon name="chev" />
           </button>
           <button type="button" class="icon-btn" aria-label="เดือนถัดไป" onClick={() => setMonth(firstOfMonth(month, 1))}>
             <Icon name="chev" />

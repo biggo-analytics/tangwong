@@ -1,5 +1,5 @@
 import type { CalEntry } from '@tangwong/protocol';
-import { calClock, calDay, calHours } from '@tangwong/protocol/calendar';
+import { calClock, calDay, calHours } from '@tangwong/protocol/calendar-words';
 import { Icon } from '../common';
 import { daysText, endOf, iconOf, isDue, kindName, labelOf, layerOf } from './look';
 import { type Anchor, anchorOf } from './Pop';
@@ -21,13 +21,14 @@ export function Sign({ e }: { e: CalEntry }) {
 
 /** An entry as a row of a list, with its time in front, or its date where the list is not one of a day. */
 export function Row({ e, day, onOpen, dated }: { e: CalEntry; day: string; onOpen: OnEntry; dated?: boolean }) {
+  const due = isDue(e);
   const time = dated
     ? calDay(e.day)
     : e.t1 === undefined
-      ? endOf(e) === e.day && 'ทั้งวัน'
-      : `${isDue(e) ? 'ก่อน ' : ''}${calClock(e.t1)}`;
+      ? endOf(e) === e.day && (due ? 'สิ้นวัน' : 'ทั้งวัน')
+      : `${due ? 'ก่อน ' : ''}${calClock(e.t1)}`;
   const sub = [
-    e.t1 !== undefined && !isDue(e) && calHours(e.t1, e.mins ?? 0),
+    e.t1 !== undefined && !due && calHours(e.t1, e.mins ?? 0),
     e.day !== endOf(e) && daysText(e.day, endOf(e)),
     ...(dated
       ? []

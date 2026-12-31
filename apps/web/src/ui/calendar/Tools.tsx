@@ -1,5 +1,6 @@
 import type { CalAnswer, CalCfg, CalLeave, CalViewName } from '@tangwong/protocol';
-import { CAL_VIEWS, calClock } from '@tangwong/protocol/calendar';
+import { CAL_VIEWS } from '@tangwong/protocol/calendar';
+import { calClock } from '@tangwong/protocol/calendar-words';
 import { useEffect, useState } from 'preact/hooks';
 import type { HouseSession } from '../../lib/house';
 import { toast } from '../../lib/store';

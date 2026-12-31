@@ -61,8 +61,8 @@
 .cal .pxi {
   flex: none;
 }
-.cal .btn.pri {
-  color: var(--accent-ink);
+.cal .flip .pxi {
+  transform: rotate(180deg);
 }
 
 /* ---- the row over the days ---- */
@@ -230,7 +230,7 @@
   filter: brightness(1.14);
 }
 /* how it stands with me: not answered, perhaps, not coming; finished; somebody else's */
-.cal .my-ask:is(.cal-bar, .cal-box) {
+.cal .my-ask:is(.cal-bar, .cal-bar.whole, .cal-box) {
   background: var(--card);
   outline: 1.5px dashed var(--c);
   outline-offset: -1.5px;
@@ -760,15 +760,16 @@
 .cal-minig {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  text-align: center;
+  justify-items: center;
 }
 .cal-minig i {
   color: var(--ink-2);
   font: 600 11px / 24px var(--f-body);
 }
 .cal-minig button {
+  width: 100%;
+  max-width: 34px;
   aspect-ratio: 1;
-  max-height: 34px;
   border-radius: 50%;
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
@@ -1121,8 +1122,27 @@
   border-radius: 0;
   margin-inline: -10px;
 }
+/* a day stands over its entries here, so they have all of the width */
 .cal.narrow .cal-list {
-  padding-bottom: 76px;
+  padding: 0 10px 76px;
+}
+.cal.narrow .cal-list section {
+  display: block;
+  padding: 6px 0 8px;
+}
+.cal.narrow .cal-list section > p {
+  padding: 4px 6px;
+}
+.cal.narrow .cal-ld {
+  flex-direction: row;
+  gap: 7px;
+  min-height: 40px;
+}
+.cal.narrow .cal-ld small {
+  font-size: 13px;
+}
+.cal.narrow .cal-row {
+  grid-template-columns: 48px 4px minmax(0, 1fr) auto;
 }
 .cal.narrow .cal-view.month {
   overflow-y: auto;

@@ -1,15 +1,6 @@
 import type { CalAnswer, CalDraft, CalItem, CalScope, Member } from '@tangwong/protocol';
-import {
-  CAL_GUESTS_MAX,
-  CAL_NOTE_MAX,
-  CAL_PLACE_MAX,
-  CAL_REMIND,
-  CAL_TITLE_MAX,
-  calClock,
-  calPlus,
-  calRemindText,
-  calWeekday,
-} from '@tangwong/protocol/calendar';
+import { CAL_GUESTS_MAX, CAL_NOTE_MAX, CAL_PLACE_MAX, CAL_REMIND, CAL_TITLE_MAX } from '@tangwong/protocol/calendar';
+import { calClock, calPlus, calRemindText, calWeekday } from '@tangwong/protocol/calendar-words';
 import { daysBetween } from '@tangwong/protocol/task-logic';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';

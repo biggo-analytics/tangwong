@@ -1,5 +1,6 @@
 import type { CalAnswer, CalCfg, Member } from '@tangwong/protocol';
-import { CAL_FREE_PEOPLE, calClock, calDay, calHours, calPlus, calWeekday } from '@tangwong/protocol/calendar';
+import { CAL_FREE_PEOPLE } from '@tangwong/protocol/calendar';
+import { calClock, calDay, calHours, calPlus, calWeekday } from '@tangwong/protocol/calendar-words';
 import { useEffect, useState } from 'preact/hooks';
 import type { HouseSession } from '../../lib/house';
 import { later, WEEKDAYS_SHORT, weekday } from '../tasks/views/dates';

@@ -1,7 +1,8 @@
 import { MEET_ZONE } from '@tangwong/meeting';
 import type { CalCfg, CalDraft, CalEntry, CalItem, CalScope, CalViewName, Member } from '@tangwong/protocol';
 import { roomZone } from '@tangwong/protocol';
-import { CAL_VIEWS, calDay, calHours } from '@tangwong/protocol/calendar';
+import { CAL_VIEWS } from '@tangwong/protocol/calendar';
+import { calDay, calHours } from '@tangwong/protocol/calendar-words';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { lazyScreen } from '../lib/lazy-screen';
@@ -250,12 +251,12 @@ export function Calendar(
             </button>
             <button
               type="button"
-              class="icon-btn"
+              class="icon-btn flip"
               aria-label="ก่อนหน้า"
               title="ก่อนหน้า (K)"
               onClick={() => show(step(kind, day, -1))}
             >
-              <Icon name="back" />
+              <Icon name="chev" />
             </button>
             <button
               type="button"

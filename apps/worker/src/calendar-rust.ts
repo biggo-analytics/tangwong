@@ -1,4 +1,5 @@
-import { CAL_OFFS, CAL_UNITS, type CalRule, calWeekday, lvDayNumber } from '@tangwong/protocol';
+import { CAL_OFFS, CAL_UNITS, type CalRule, lvDayNumber } from '@tangwong/protocol';
+import { calWeekday } from '@tangwong/protocol/calendar-words';
 import type { WorkDays } from './leave-rust';
 import { type Field, textKernel } from './text-wasm';
 import { scratchView, wasm } from './wasm';

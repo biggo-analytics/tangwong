@@ -1,5 +1,5 @@
 import type { CalOff, CalRule, CalUnit } from '@tangwong/protocol';
-import { CAL_WEEKDAYS, calDay, calPlus, calRuleText, calWeekday } from '@tangwong/protocol/calendar';
+import { CAL_WEEKDAYS, calDay, calPlus, calRuleText, calWeekday } from '@tangwong/protocol/calendar-words';
 import { useState } from 'preact/hooks';
 import { DatePick, Pick, Row, Stepper, WEEK } from '../LeaveKit';
 import { later, WEEKDAYS_SHORT, weekday } from '../tasks/views/dates';

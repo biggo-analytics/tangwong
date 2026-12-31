@@ -1,5 +1,5 @@
 import type { CalEntry } from '@tangwong/protocol';
-import { calClock, calDay, calPlus } from '@tangwong/protocol/calendar';
+import { calClock, calDay, calPlus } from '@tangwong/protocol/calendar-words';
 import { daysBetween } from '@tangwong/protocol/task-logic';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../common';

@@ -1,16 +1,6 @@
 import { signal } from '@preact/signals';
-import {
-  CAL_VIEWS,
-  type CalEntry,
-  type CalKind,
-  type CalViewName,
-  calClock,
-  calDay,
-  calHours,
-  calPlus,
-  calWhen,
-  calYear,
-} from '@tangwong/protocol/calendar';
+import { CAL_VIEWS, type CalEntry, type CalKind, type CalViewName } from '@tangwong/protocol/calendar';
+import { calClock, calDay, calHours, calPlus, calWhen, calYear } from '@tangwong/protocol/calendar-words';
 import { storeGet, storeSet } from '../../lib/util';
 import { firstOfMonth, longDay, monthGrid, monthTitle, weekOf } from '../tasks/views/dates';
 

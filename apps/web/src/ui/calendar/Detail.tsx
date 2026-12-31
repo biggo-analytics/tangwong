@@ -1,5 +1,5 @@
 import type { CalEntry, CalItem, CalReply, CalScope, Member } from '@tangwong/protocol';
-import { calRemindText, calRuleText, calWhen } from '@tangwong/protocol/calendar';
+import { calRemindText, calRuleText, calWhen } from '@tangwong/protocol/calendar-words';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { linkify } from '../../lib/chat-links';

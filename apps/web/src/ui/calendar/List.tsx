@@ -1,5 +1,5 @@
 import type { CalEntry } from '@tangwong/protocol';
-import { CAL_MONTHS } from '@tangwong/protocol/calendar';
+import { CAL_MONTHS } from '@tangwong/protocol/calendar-words';
 import { dayNumber, later, longDay, WEEKDAYS_SHORT, weekday } from '../tasks/views/dates';
 import { type OnEntry, Row } from './Bits';
 import { endOf, keyOf } from './look';

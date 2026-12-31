@@ -187,8 +187,8 @@ export function DatePick(props: {
           aria-label={`เลือก${props.label}`}
         >
           <div class="lvcalh">
-            <button type="button" class="lvx" aria-label="เดือนก่อน" onClick={() => move(-1)}>
-              <Icon name="back" />
+            <button type="button" class="lvx flip" aria-label="เดือนก่อน" onClick={() => move(-1)}>
+              <Icon name="chev" />
             </button>
             <b>
               {MONTHS[mo]} {yr + 543}

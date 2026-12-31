@@ -1,5 +1,5 @@
 import type { CalAction, CalAnswer, CalDraft, CalEntry, CalItem, CalNo, CalScope, CalView } from '@tangwong/protocol';
-import { calDay, calPlus, calWeekday } from '@tangwong/protocol/calendar';
+import { calDay, calPlus, calWeekday } from '@tangwong/protocol/calendar-words';
 import { daysBetween } from '@tangwong/protocol/task-logic';
 import { useEffect, useReducer, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../../lib/house';
