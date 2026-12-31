@@ -107,6 +107,9 @@ test('the first page, player client, owner tools, house festivals, optional team
   // A separate gzip cap for each explicit workflow, including its styles. The map's
   // project labels and shared work reader are loaded by the world and still count towards total.
   const lazyLimits = {
+    // the calendar (ADR 0057): its page with four views, and its forms with the search for a time
+    Calendar: 20,
+    CalendarForm: 9,
     NewLook: 2,
     EraseAll: 2,
     Visit: 5,
@@ -119,9 +122,6 @@ test('the first page, player client, owner tools, house festivals, optional team
     ProjectLinks: 2,
     Schedule: 4,
     DestinationLinks: 1,
-    // the calendar (ADR 0057): its page with four views, and its forms with the search for a time
-    Calendar: 20,
-    CalendarForm: 9,
   };
   const lazySizes = new Map();
   const startup = read('startup.js').toString();
