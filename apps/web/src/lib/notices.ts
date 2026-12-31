@@ -10,7 +10,7 @@ export type NoticeKind =
 /** Where a click on the notice goes. */
 export type NoticeTarget =
   | { k: 'conv'; ch?: number; dm?: string; id?: number }
-  | { k: 'events' }
+  | { k: 'events'; id?: number }
   | { k: 'note'; id: number }
   /** A task notice (kept by the server, never saved on this device). */
   | { k: 'task'; board: number; card: number };
@@ -63,7 +63,8 @@ export const noticesKey = (house: string, uid: string) => `tw-notices-${uid}-${h
 const validTarget = (t: unknown): t is NoticeTarget => {
   if (!t || typeof t !== 'object') return false;
   const o = t as Record<string, unknown>;
-  if (o.k === 'events') return true;
+  if (o.k === 'events')
+    return o.id === undefined || (typeof o.id === 'number' && Number.isSafeInteger(o.id) && o.id > 0);
   if (o.k === 'note') return Number.isInteger(o.id);
   if (o.k === 'task') return Number.isInteger(o.board) && Number.isInteger(o.card);
   return (

@@ -90,6 +90,8 @@ it('sends a page view per screen and at most one event per name and detail a min
   trackMessage('chat');
   trackMessage('move');
   trackMessage('mt.start');
+  trackMessage('event.add');
+  trackMessage('event.rsvp');
   trackEvent('media_on', { kind: 'mic' });
   trackEvent('media_on', { kind: 'camera' });
   trackEvent('media_on', { kind: 'mic' });
@@ -98,6 +100,8 @@ it('sends a page view per screen and at most one event per name and detail a min
   expect(events().slice(3)).toEqual([
     ['event', 'feature_use', { feature: 'chat' }],
     ['event', 'feature_use', { feature: 'meeting' }],
+    ['event', 'feature_use', { feature: 'event' }],
+    ['event', 'feature_use', { feature: 'rsvp' }],
     ['event', 'media_on', { kind: 'mic' }],
     ['event', 'media_on', { kind: 'camera' }],
     ['event', 'feature_use', { feature: 'chat' }],

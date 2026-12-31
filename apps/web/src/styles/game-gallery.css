@@ -25,6 +25,7 @@
   justify-content: space-between;
 }
 .gallery-tools {
+  flex-wrap: wrap;
   flex: none;
   padding: 12px var(--inset);
 }

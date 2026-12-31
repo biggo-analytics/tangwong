@@ -41,6 +41,7 @@ async function setup() {
     team: vi.fn(async (): Promise<object> => ({ view: { name: 'ทีม' } })),
     teamExecutive: vi.fn(async () => []),
     teamOverview: vi.fn(async () => []),
+    myWork: vi.fn(async () => ({ cards: [], projects: [], truncated: false })),
     teamEvent: vi.fn(async () => {}),
     teamShortcut: vi.fn(async () => true),
     availability: vi.fn(async (_uid: string, _zone: string, _revision: number, _slots?: number[]) => true),
@@ -136,6 +137,25 @@ it('requires a valid session and current house membership, then forwards only ve
   expect(stub.team).not.toHaveBeenCalled();
   stub.team.mockResolvedValueOnce({ status: 409, error: 'changed' });
   expect((await post(room, request)).status).toBe(409);
+});
+
+it('never loads private assignments or changes a room under a different tab’s login', async () => {
+  const { send, post, stub } = await setup();
+  const inbox = `/api/houses/${house}/my-work`;
+  const stale = { 'X-TW-Viewer': 'old-user' };
+  for (const path of [inbox, overview, executive, room]) {
+    const result = await send(path, 'GET', undefined, stale);
+    expect(result.status).toBe(409);
+    expect(await result.json()).toMatchObject({ error: 'account_changed' });
+  }
+  expect((await post(room, { revision: 1 }, stale)).status).toBe(409);
+  for (const operation of [stub.team, stub.teamOverview, stub.teamExecutive, stub.myWork])
+    expect(operation).not.toHaveBeenCalled();
+  const result = await send(inbox, 'GET', undefined, { 'X-TW-Viewer': uid });
+  expect(result.status).toBe(200);
+  expect(result.headers.get('Cache-Control')).toContain('no-store');
+  expect(stub.myWork).toHaveBeenCalledWith(uid);
+  expect((await send(inbox, 'GET', undefined, { Cookie: '' })).status).toBe(401);
 });
 
 it('blocks bad zones, malformed and oversized writes, cross-origin requests and throttled users before RPC', async () => {

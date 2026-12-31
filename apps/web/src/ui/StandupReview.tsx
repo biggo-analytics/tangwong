@@ -1,5 +1,5 @@
 import { readReport, reportHtml, type Summary } from '@tangwong/meeting';
-import { STANDUP_REVIEW_MAX, type StandupPreview } from '@tangwong/protocol';
+import { LINE_REPORT_MAX, STANDUP_REVIEW_MAX, type StandupPreview } from '@tangwong/protocol';
 import { createPortal, memo } from 'preact/compat';
 import { useEffect, useState } from 'preact/hooks';
 import { ApiError, api } from '../lib/api';
@@ -8,7 +8,7 @@ import { toast } from '../lib/store';
 import { ConfirmButton, Modal } from './common';
 import '../styles/standup-review.css';
 
-type Props = { house: HouseSession; close: () => void } & (
+type Props = { line?: boolean; house: HouseSession; close: () => void } & (
   | { sum: Summary; interval?: never }
   | { interval: { startedAt: number; endedAt: number }; sum?: never }
 );
@@ -23,7 +23,9 @@ export function MeetingReview({ house }: { house: HouseSession }) {
   const [until, setUntil] = useState('');
   const [interval, select] = useState<Props['interval']>();
   const [error, setError] = useState(false);
-  const open = () => {
+  const [line, setLine] = useState(false);
+  const open = (useLine: boolean) => {
+    setLine(useLine);
     const now = house.serverNow();
     const startedAt = bangkok(from);
     const endedAt = until ? bangkok(until) : now;
@@ -54,11 +56,16 @@ export function MeetingReview({ house }: { house: HouseSession }) {
           <input type="datetime-local" value={until} onInput={(e) => setUntil(e.currentTarget.value)} />
         </label>
         {error && <small role="alert">ตรวจเวลาเริ่มและสิ้นสุดอีกครั้ง</small>}
-        <button type="button" class="btn sm" disabled={house.status.value !== 'open'} onClick={open}>
+        <button type="button" class="btn sm" disabled={house.status.value !== 'open'} onClick={() => open(false)}>
           เปิดร่างสรุปประชุม
         </button>
+        {house.role?.value === 'owner' && house.viewOf(house.meetAt.value)?.lineReview && (
+          <button type="button" class="btn sm" disabled={house.status.value !== 'open'} onClick={() => open(true)}>
+            ตรวจสรุปก่อนส่งกลุ่ม LINE
+          </button>
+        )}
       </div>
-      {interval && <StandupReview house={house} interval={interval} close={() => select(undefined)} />}
+      {interval && <StandupReview line={line} house={house} interval={interval} close={() => select(undefined)} />}
     </>
   );
 }
@@ -82,7 +89,7 @@ const DraftEvidence = memo(function DraftEvidence({
         ตรวจคำพูดต้นฉบับ · {evidence.length} ข้อ
         {edited && <small>แก้ไขข้อความแล้ว · อ้างอิงร่างเดิมจาก AI เท่านั้น</small>}
       </summary>
-      <small>เวลาไทย · เฉพาะผู้ขอร่าง ไม่แนบเมื่อคัดลอกหรือส่งไป Slack</small>
+      <small>เวลาไทย · เฉพาะผู้ขอร่าง ไม่แนบเมื่อคัดลอกหรือส่งสรุป</small>
       <div class="su-sources">
         {evidence.map(({ name, label, text, sources, asked }, i) => (
           <details key={i}>
@@ -164,7 +171,8 @@ async function copyReport(header: string, text: string) {
   }
 }
 
-function ReviewDialog({ house, sum, interval, close }: Props) {
+function ReviewDialog({ house, sum, interval, close, line }: Props) {
+  const provider = line ? 'LINE' : 'Slack';
   const [ai, setAi] = useState(false);
   const [draft, setDraft] = useState<StandupPreview | null>(null);
   const [text, setText] = useState('');
@@ -173,12 +181,13 @@ function ReviewDialog({ house, sum, interval, close }: Props) {
   const [confirm, setConfirm] = useState(false);
   const [stale, setStale] = useState(false);
   const connected = house.status.value === 'open';
-  const round = { room: house.meetAt.value, sid: house.sid.value };
+  const round = { room: house.meetAt.value, sid: house.sid.value, ...(line && { provider: 'line' as const }) };
   const canSend = !!sum || draft?.canSend === true;
   const body = text.trim();
   const coverage = draft?.coverage;
   const missing = coverage ? coverage.eligible - coverage.processed : 0;
-  const tooLong = body.length > STANDUP_REVIEW_MAX;
+  const maxLength = line ? LINE_REPORT_MAX - (draft?.header.length ?? 0) - 2 : STANDUP_REVIEW_MAX;
+  const tooLong = body.length > maxLength;
 
   async function load(askAI: boolean) {
     if (!connected || busy) return;
@@ -231,9 +240,9 @@ function ReviewDialog({ house, sum, interval, close }: Props) {
       );
       if (interval) {
         if (!result.sent) throw new Error('unconfirmed');
-        toast('ส่งสรุปประชุมไป Slack แล้ว');
+        toast(`ส่งสรุปประชุมไป ${provider} แล้ว`);
       }
-      // The HTTP acknowledgement only claims the round. The meeting card shows the actual Slack receipt.
+      // The HTTP acknowledgement only claims the round. The meeting card shows the actual provider receipt.
       close();
     } catch (e) {
       setConfirm(false);
@@ -241,7 +250,7 @@ function ReviewDialog({ house, sum, interval, close }: Props) {
       setError(
         e instanceof ApiError && e.code === 'standup_changed'
           ? 'ข้อมูลรอบนี้เปลี่ยนแล้ว คัดลอกส่วนที่แก้ก่อนโหลดร่างใหม่'
-          : 'ยืนยันการส่งไม่ได้ ตรวจใน Slack ก่อนส่งซ้ำ',
+          : `ยืนยันการส่งไม่ได้ ตรวจใน ${provider} ก่อนส่งซ้ำ`,
       );
     } finally {
       setBusy(null);
@@ -252,7 +261,7 @@ function ReviewDialog({ house, sum, interval, close }: Props) {
     <Modal
       open
       icon="pen"
-      title={sum ? 'ตรวจสรุปก่อนส่ง Slack' : 'ตรวจสรุปประชุม'}
+      title={sum || line ? `ตรวจสรุปก่อนส่ง ${provider}` : 'ตรวจสรุปประชุม'}
       size="md"
       onClose={() => {
         if (busy !== 'sending') close();
@@ -262,7 +271,11 @@ function ReviewDialog({ house, sum, interval, close }: Props) {
         {draft && (
           <>
             {confirm ? (
-              <ReportView header={draft.header} text={body} />
+              line ? (
+                <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{`${draft.header}\n\n${body}`}</pre>
+              ) : (
+                <ReportView header={draft.header} text={body} />
+              )
             ) : (
               <>
                 <b>{draft.header}</b>
@@ -313,7 +326,7 @@ function ReviewDialog({ house, sum, interval, close }: Props) {
                   )}
                 </div>
                 <label>
-                  {canSend ? 'ข้อความที่จะส่งไป Slack' : 'ร่างสรุปส่วนตัว'}
+                  {canSend ? `ข้อความที่จะส่งไป ${provider}` : 'ร่างสรุปส่วนตัว'}
                   <textarea
                     value={text}
                     rows={10}
@@ -325,17 +338,19 @@ function ReviewDialog({ house, sum, interval, close }: Props) {
                 {draft.ai === 'ready' && draft.evidence?.length && !busy ? (
                   <DraftEvidence evidence={draft.evidence} edited={text !== draft.text} />
                 ) : null}
-                {tooLong && (
-                  <small role="alert">ย่อข้อความให้เหลือไม่เกิน {STANDUP_REVIEW_MAX.toLocaleString('en')} ตัวอักษร</small>
-                )}
+                {tooLong && <small role="alert">ย่อข้อความให้เหลือไม่เกิน {maxLength.toLocaleString('en')} ตัวอักษร</small>}
               </>
             )}
             <small>
               {confirm
-                ? `ทุกคนในช่อง Slack รวมถึงคนนอกบ้านจะเห็นข้อความนี้${sum ? ' ส่งได้ครั้งเดียว' : ''}`
+                ? line
+                  ? `ทุกคนในกลุ่ม LINE ที่ผูกกับบ้าน ${house.house.value?.name ?? ''} รวมถึงคนนอกบ้านจะเห็นข้อความนี้ ส่งได้ครั้งเดียว`
+                  : `ทุกคนในช่อง Slack รวมถึงคนนอกบ้านจะเห็นข้อความนี้${sum ? ' ส่งได้ครั้งเดียว' : ''}`
                 : canSend
                   ? 'ปิดหน้าต่างแล้วร่างที่แก้จะหาย'
-                  : 'คัดลอกไว้ก่อนปิด เฉพาะเจ้าของบ้านส่งได้ในห้องที่เชื่อม Slack ส่วน Daily ผู้เริ่มส่งจากการ์ดรอบนั้น'}
+                  : line
+                    ? 'ช่วงนี้ไม่มีข้อมูลใหม่ให้ส่ง หรือมี Daily อยู่ในช่วงที่เลือก ให้ผู้เริ่มส่งจากการ์ด Daily'
+                    : 'คัดลอกไว้ก่อนปิด เฉพาะเจ้าของบ้านส่งได้ในห้องที่เชื่อม Slack ส่วน Daily ผู้เริ่มส่งจากการ์ดรอบนั้น'}
             </small>
           </>
         )}
@@ -353,7 +368,7 @@ function ReviewDialog({ house, sum, interval, close }: Props) {
                 กลับไปแก้ไข
               </button>
               <button type="button" class="btn primary" disabled={!connected || !!busy} onClick={send}>
-                ยืนยันส่งไป Slack
+                ยืนยันส่งไป {provider}
               </button>
             </>
           ) : (
@@ -386,7 +401,7 @@ function ReviewDialog({ house, sum, interval, close }: Props) {
                   disabled={!draft || !connected || !body || tooLong || !!busy || stale}
                   onClick={() => setConfirm(true)}
                 >
-                  ส่งไป Slack
+                  ส่งไป {provider}
                 </button>
               )}
             </>

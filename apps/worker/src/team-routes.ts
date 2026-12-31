@@ -180,9 +180,18 @@ async function appHook(c: Context<App>) {
   return c.body(null, 204);
 }
 
+/** A second tab can replace the login cookie while the first still has a house socket.
+ * The optional viewer is only a consistency check. Never use it for authorization. */
+async function currentViewer(c: Context<App>) {
+  const actor = await member(c);
+  const expected = c.req.header('X-TW-Viewer');
+  if (expected !== undefined && expected !== actor.s.uid) throw fail(409, 'account_changed');
+  return actor;
+}
+
 async function serve(c: Context<App>) {
   const zone = zoneOf(c.req.param('zone'));
-  const { id, s } = await member(c);
+  const { id, s } = await currentViewer(c);
   const write = c.req.method === 'POST';
   await limit(c, write ? 'team-write' : 'team-read');
   const input = write ? v.safeParse(TeamRequestSchema, await c.req.json().catch(() => null)) : undefined;
@@ -198,12 +207,18 @@ async function serve(c: Context<App>) {
 
 export function teamRoutes(app: Hono<App>) {
   app.get('/api/houses/:id/team-executive', async (c) => {
-    const { id, s } = await member(c);
+    const { id, s } = await currentViewer(c);
     await limit(c, 'team-executive');
     return c.json(await space(c, id).teamExecutive(s.uid));
   });
+  app.get('/api/houses/:id/my-work', async (c) => {
+    const { id, s } = await currentViewer(c);
+    await limit(c, 'my-work');
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await space(c, id).myWork(s.uid));
+  });
   app.get('/api/houses/:id/team-overview', async (c) => {
-    const { id, s } = await member(c);
+    const { id, s } = await currentViewer(c);
     await limit(c, 'team-overview');
     return c.json(await space(c, id).teamOverview(s.uid));
   });

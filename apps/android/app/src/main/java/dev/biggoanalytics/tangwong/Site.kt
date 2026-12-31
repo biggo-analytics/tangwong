@@ -9,7 +9,7 @@ class Site(host: String) {
     val home = "$origin/"
     private val housePath = Regex("/h/[a-z0-9]{10}/?")
     private val pages = Regex("/(?:privacy/?|pricing/?|updates/?)?")
-    private val deepLink = Regex("invite=[0-9]{9,11}\\.[A-Za-z0-9_-]{43}|task=[0-9]{1,12}\\.[0-9]{1,12}|m=(?:c[0-9]{1,9}|d[A-Za-z0-9_]{1,64}-[A-Za-z0-9_]{1,64})-[0-9]{1,12}")
+    private val deepLink = Regex("invite=[0-9]{9,11}\\.[A-Za-z0-9_-]{43}|task=[0-9]{1,12}\\.[0-9]{1,12}|meet=(?:meet|rm[1-9][0-9]{0,14})|table=[a-z]{2,8}-[1-9][0-9]{0,3}|event=[1-9][0-9]{0,15}|visit=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|m=(?:c[0-9]{1,9}|d[A-Za-z0-9_]{1,64}-[A-Za-z0-9_]{1,64})-[0-9]{1,12}")
     private val start = Regex("/api/auth/(line|google|facebook|discord|microsoft|github)/start")
 
     private fun owned(raw: String?): URI? {

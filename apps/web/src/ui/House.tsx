@@ -40,6 +40,7 @@ import { parseMsgParam } from '../lib/chat-links';
 import { type ChatSoundKind, chatSound } from '../lib/chat-sound';
 import { covered } from '../lib/covered';
 import { dndNote, dndOn } from '../lib/dnd';
+import { entryPlan } from '../lib/entry-plan';
 import { freshMembers } from '../lib/fresh-members';
 import { HouseSession, takeOverNext } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
@@ -85,6 +86,7 @@ import { FightButton, FightSlots, ShopWindow } from './Fight';
 import { FxBadge } from './FxBadge';
 import { GameInviteLayer } from './GameInvite';
 import { GamesModal } from './Games';
+import { hosting } from './GuestInvite';
 import { BreakModal, HelpModal } from './HouseHelp';
 import { HouseTitle, ManageMenu } from './HouseTools';
 import { JournalModal, useHouseDay } from './Journal';
@@ -96,6 +98,7 @@ import { MediaProtection } from './MediaProtection';
 import { MeetBoardPanel, MeetCard, MeetingHud, MeetingRoom, type MeetMode, type MeetTab } from './Meeting';
 import { MeetingCapture } from './MeetingCapture';
 import { InviteModal, MembersModal, mayManageMember, roleName } from './Members';
+import { NextEvent } from './NextEvent';
 import { OfficeStatus } from './OfficeActivities';
 import { PersonVolume } from './PersonVolume';
 import { autoPip, closePip, PIP_SUPPORTED, pipOpen, togglePip } from './PipPopup';
@@ -112,9 +115,9 @@ import {
   RoomCards,
   SharedRoomCard,
 } from './Rooms';
-import { NextEvent, ScheduleModal } from './Schedule';
 import { lastVisit, SocialNotices } from './SocialNotices';
 import { SpotPicker } from './SpotPicker';
+import { takeGoal } from './StartGoal';
 import { StatusPop } from './StatusPop';
 import { TablePicker, TableRulesModal, TablesModal } from './Tables';
 import { Joystick } from './Touch';
@@ -123,7 +126,9 @@ import { VolumeMixer } from './VolumeMixer';
 
 // shown once per person (the tour) or once per visit (the away card): fetched, with their CSS, only when about to show
 // the voice settings panel and its look load when it is first opened
+const ScheduleModal = lazyOf(() => import('./Schedule').then((m) => m.ScheduleModal));
 const VoicePop = lazyOf(() => import('./Voice').then((m) => m.VoicePop), null);
+const HostVisit = lazyOf(() => import('./Visit').then((m) => m.Visit));
 const Tour = lazyOf(() => import('./Tour').then((m) => m.Tour), null);
 const FridgeMenu = lazyOf(() => import('./FridgeMenu').then((m) => m.FridgeMenu), null);
 const AwayCard = lazyOf(() => import('./AwayCard').then((m) => m.AwayCard), null);
@@ -276,7 +281,11 @@ export function HouseApp({ id, invite }: { id: string; invite: string | null }) 
       if (!current()) return;
       if (joined) toast(`ยินดีต้อนรับเข้าบ้าน ${h.name}`);
       rememberHouse({ id: h.id, name: h.name, role: h.role, at: Date.now() });
-      if (invite) navigate(`/h/${id}`, true); // keep the invite token out of history and screenshots
+      if (invite) {
+        const url = new URL(location.href);
+        url.searchParams.delete('invite');
+        navigate(`/h/${id}${url.search}`, true);
+      }
       setView(h);
     })();
     return () => {
@@ -387,8 +396,10 @@ const HOUSE_ERRORS: Record<string, string> = {
   empty_note: 'เขียนข้อความหรือแนบรูปก่อนแปะโน้ต',
   empty_comment: 'เขียนความคิดเห็นหรือแนบรูปก่อนส่ง',
   note_pins_full: 'ปักหมุดครบแล้ว ถอนหมุดเดิมก่อนปักเพิ่ม',
-  bad_time: 'เวลานัดต้องอยู่ภายใน 60 วันข้างหน้า',
+  bad_time: 'นัดทุกครั้งต้องอยู่ภายใน 60 วันข้างหน้า',
+  bad_destination: 'ไม่พบห้องหรือโต๊ะที่เลือกในบ้านนี้',
   too_many_events: 'นัดเต็มแล้ว ลบนัดเก่าก่อน',
+  no_event: 'ไม่พบนัดนี้ อาจถูกยกเลิกหรือผ่านไปแล้ว',
   dg_need_players: 'วาดทายคำต้องมีอย่างน้อย 2 คนในวง',
   dg_not_player: 'กดเข้าวงก่อน',
   dg_full: 'วงวาดทายคำเต็มแล้ว',
@@ -529,6 +540,37 @@ function HouseShell({ view }: { view: HouseView }) {
   /** The rules sheet of the table we sit at. */
   const rulesOpen = useSignal(false);
   const modal = useSignal<ModalName>(null);
+  useEffect(
+    () => () => {
+      if (hosting.peek()?.id === view.id) hosting.value = null;
+    },
+    [view.id],
+  );
+  const guestFolded = useSignal(false);
+  const inGuestRoom = hosting.value?.id === view.id && !guestFolded.value;
+  useLayoutEffect(() => {
+    media.suspendBroadcast(inGuestRoom);
+    if (inGuestRoom) modal.value = null;
+  }, [inGuestRoom, media]);
+  const scheduleLink = useSignal('');
+  useEffect(() => {
+    // A reminder tapped while this house is open should not reload a call or discard an editor.
+    const worker = navigator.serviceWorker;
+    const reminder = ({ data }: MessageEvent) => {
+      if (data?.type !== 'tw:event' || data.house !== view.id || !Number.isSafeInteger(data.id) || data.id < 1) return;
+      if (modal.peek() && modal.peek() !== 'sched') {
+        house.notify('แจ้งเตือนนัดวง', 'event', { target: { k: 'events', id: data.id } });
+        return;
+      }
+      scheduleLink.value = `event=${data.id}`;
+      modal.value = 'sched';
+    };
+    worker?.addEventListener('message', reminder);
+    return () => worker?.removeEventListener('message', reminder);
+  }, [house]);
+  useEffect(() => {
+    if (modal.peek() !== 'sched') scheduleLink.value = '';
+  }, [modal.value]);
   // the leave form (ADR 0043): in the “อื่น ๆ” menu and as /ลา once the house uses it (or for who may set it up)
   const leaveBadge = house.lvBadge.value;
   const leaveOn = leaveBadge.on || house.can('forms');
@@ -547,6 +589,7 @@ function HouseShell({ view }: { view: HouseView }) {
       return;
     }
     if (t.k === 'events') {
+      scheduleLink.value = t.id ? `event=${t.id}` : '';
       modal.value = 'sched';
       return;
     }
@@ -680,6 +723,25 @@ function HouseShell({ view }: { view: HouseView }) {
   // a link to a chat message (?m=...) opens the chat there
   useEffect(() => {
     const params = new URLSearchParams(location.search);
+    const goal = entryPlan(takeGoal(), params);
+    if (goal === 'invalid') {
+      history.replaceState(null, '', location.pathname);
+      toast('ลิงก์มีหลายปลายทาง โปรดขอลิงก์ใหม่จากผู้ชวน');
+      return;
+    }
+    if (goal === 'work') openActivity('dashboard');
+    else if (goal === 'chat') {
+      chatOpen.value = true;
+      house.chatOpen = true;
+    } else if (goal === 'games') modal.value = 'gallery';
+    else if (goal === 'meet') modal.value = 'meet';
+    // A link offers a choice. Never join a table or open a device just by visiting a URL.
+    if (!params.has('visit') && (goal === 'event' || goal === 'meetingLink' || goal === 'tableLink')) {
+      scheduleLink.value = params.toString();
+      modal.value = 'sched';
+      history.replaceState(null, '', location.pathname);
+      return;
+    }
     // a push about a room (?ch=) opens that room's chat
     const room = /^\d{1,9}$/.test(params.get('ch') ?? '') ? Number(params.get('ch')) : null;
     if (room !== null) {
@@ -996,6 +1058,25 @@ function HouseShell({ view }: { view: HouseView }) {
       meetMode.value = 'room';
     }
   }, [world, display]);
+  const showProjects =
+    (display === 'map' || display === 'office') &&
+    !house.area.value &&
+    (house.map.value === 'v1' || house.layout.value.rooms.some((r) => r.meet));
+  useEffect(() => {
+    if (!world || !showProjects) return;
+    let active = true;
+    let stop: (() => void) | undefined;
+    void import('../world/project-lamps').then(
+      ({ projectLamps }) => {
+        if (active) stop = projectLamps(house, world);
+      },
+      () => {}, // Losing the optional indicators must leave the map usable offline.
+    );
+    return () => {
+      active = false;
+      stop?.();
+    };
+  }, [house, world, showProjects]);
   // a panel or dialog takes the screen: the song list closes (it floats above everything), the music plays on
   const covering = modal.value !== null || !!activityTab.value;
   useEffect(() => {
@@ -1793,6 +1874,7 @@ function HouseShell({ view }: { view: HouseView }) {
     const piece = house.homeDecor.value.find((d) => d.id === id);
     const t = house.tables.value.find((x) => x.table === piece?.table);
     if (!w || !piece || !t) return;
+    if (t.locked) return toast('คุณไม่มีสิทธิ์เข้าวงนี้');
     if (house.status.value !== 'open') return toast('กำลังเชื่อมต่อบ้าน รอสักครู่');
     const seat = walk ? w.sitAtSet(id, want) : { seat: want };
     if (!seat) return toast('ที่นั่งเต็มแล้ว ลอง "ดูเกม" ก่อนนะ');
@@ -1807,6 +1889,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const enterInvited = (id: string) => {
     const t = house.tables.value.find((x) => x.table === id);
     if (!t) return toast('ไม่พบโต๊ะนี้แล้ว');
+    if (t.locked) return toast('คุณไม่มีสิทธิ์เข้าวงนี้');
     sideOpen.value = false;
     setCard.value = null;
     tableSat.current = false;
@@ -1819,6 +1902,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const watchSet = (id: number) => {
     const piece = house.homeDecor.value.find((d) => d.id === id);
     if (!piece?.table) return;
+    if (house.tables.value.some((t) => t.table === piece.table && t.locked)) return toast('คุณไม่มีสิทธิ์เข้าวงนี้');
     sideOpen.value = false;
     setCard.value = null;
     tableSat.current = false;
@@ -1831,6 +1915,7 @@ function HouseShell({ view }: { view: HouseView }) {
    * head tells the house what they play); only `walk` (they stand at the spot and press E) also sits them at the piece.
    */
   const enter = (t: TableSummary, walk = false) => {
+    if (t.locked) return toast('คุณไม่มีสิทธิ์เข้าวงนี้');
     sideOpen.value = false;
     pick.value = null;
     const set = homeList.find((d) => d.table === t.table);
@@ -2065,10 +2150,10 @@ function HouseShell({ view }: { view: HouseView }) {
   // so the map is never slowed down while anything of it shows.)
   const meetingOpen = inMeeting && meetMode.value === 'online';
   // Joining online temporarily lets meeting voices through Focus. Explicit speaker mute is independent.
-  const muted = deaf.value || (focus.value && !meetingOpen);
+  const muted = inGuestRoom || deaf.value || (focus.value && !meetingOpen);
   useLayoutEffect(() => {
-    mesh.setDeafened(muted);
-  }, [mesh, muted]);
+    mesh.setDeafened(muted, inGuestRoom);
+  }, [mesh, muted, inGuestRoom]);
   const hearOthers = () => {
     deaf.value = false;
     if (focus.peek() && !meetingOpen) setFocus(false);
@@ -2878,7 +2963,7 @@ function HouseShell({ view }: { view: HouseView }) {
               {navButtons('')}
             </nav>
             <div class="side-scroll" ref={sideRef}>
-              <NextEvent house={house} onOpen={() => (modal.value = 'sched')} />
+              <NextEvent house={house} onOpen={(id) => goNotice({ k: 'events', id })} />
               <div class="side-h">
                 <h2>ห้อง</h2>
                 <ManageMenu
@@ -3147,6 +3232,9 @@ function HouseShell({ view }: { view: HouseView }) {
                 world={world}
                 blocked={
                   !!modal.value ||
+                  !!activityTab.value ||
+                  !!hosting.value ||
+                  chatOpen.value ||
                   !!pop.value ||
                   profileOpen.value ||
                   sideOpen.value ||
@@ -4066,6 +4154,7 @@ function HouseShell({ view }: { view: HouseView }) {
         />
       )}
       <TableRulesModal
+        members={members.value}
         open={rulesOpen.value && !!table.value}
         onClose={() => (rulesOpen.value = false)}
         houseId={view.id}
@@ -4075,6 +4164,8 @@ function HouseShell({ view }: { view: HouseView }) {
       <PanelContext.Provider value={panel}>
         {modal.value === 'gallery' && (
           <GameGallery
+            house={house}
+            members={members.value}
             spots={spots}
             party={partyTables}
             canCreate={house.can('tables')}
@@ -4119,6 +4210,10 @@ function HouseShell({ view }: { view: HouseView }) {
             <Activities
               tab={activityTab.value}
               openTab={openActivity}
+              openCard={(board, card) => {
+                activityTab.value = '';
+                goNotice({ k: 'task', board, card });
+              }}
               close={() => {
                 activityTab.value = '';
               }}
@@ -4140,12 +4235,22 @@ function HouseShell({ view }: { view: HouseView }) {
             />
           )
         )}
-        <ScheduleModal
-          open={modal.value === 'sched'}
-          house={house}
-          members={members.value}
-          onClose={() => (modal.value = null)}
-        />
+        {modal.value === 'sched' && (
+          <ScheduleModal
+            house={house}
+            members={members.value}
+            link={scheduleLink.value}
+            ready={!!world && house.status.value === 'open'}
+            onJoin={(target) => {
+              if ('meet' in target) enterMeeting('room', target.meet);
+              else enterInvited(target.table);
+            }}
+            onClose={() => {
+              scheduleLink.value = '';
+              modal.value = null;
+            }}
+          />
+        )}
         {buildOpen && world && (
           <BuildPanel
             world={world}
@@ -4184,6 +4289,7 @@ function HouseShell({ view }: { view: HouseView }) {
           />
         </Modal>
         <TablesModal
+          members={members.value}
           open={modal.value === 'tables'}
           houseId={view.id}
           tables={tablesLive}
@@ -4270,6 +4376,14 @@ function HouseShell({ view }: { view: HouseView }) {
         <Modal panel open={modal.value === 'meet'} onClose={() => (modal.value = null)} title="ประชุม">
           {modal.value === 'meet' && (
             <div class="meet-list">
+              {!firstMeet && house.status.value === 'open' && (
+                <p>
+                  บ้านนี้ยังไม่มีห้องประชุม{' '}
+                  <button type="button" class="btn sm" onClick={() => openSection('sched')}>
+                    นัดเวลากับเพื่อน
+                  </button>
+                </p>
+              )}
               {(home.meet ? [MEET_ZONE] : [])
                 .concat(layoutNow.rooms.filter((r) => r.meet).map((r) => roomZone(r.id)))
                 .map((zid) => renderRoom(zid, true))}
@@ -4302,6 +4416,19 @@ function HouseShell({ view }: { view: HouseView }) {
       />
       {!simple && <MusicPanel music={music} houseId={view.id} />}
       <MusicHost music={music} />
+      {hosting.value?.id === view.id && (
+        <HostVisit
+          id={view.id}
+          target={hosting.value.target}
+          onFold={(folded) => {
+            guestFolded.value = folded;
+          }}
+          onEnd={() => {
+            guestFolded.value = false;
+            hosting.value = null;
+          }}
+        />
+      )}
     </div>
   );
 }

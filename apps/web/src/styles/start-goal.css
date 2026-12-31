@@ -1,0 +1,30 @@
+.start-goal {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 10px 0 16px;
+}
+.start-goal b {
+  margin-right: 6px;
+  font-size: 14px;
+}
+.start-goal .btn[aria-pressed="true"] {
+  color: #fff;
+  background: #156950;
+  border-color: #104e3e;
+  box-shadow: 0 2px #104e3e;
+}
+@media (max-width: 650px) {
+  .start-goal b {
+    flex-basis: 100%;
+  }
+  .start-goal .btn {
+    min-height: 36px;
+    padding: 6px 10px;
+    flex: 1 0 auto;
+  }
+}

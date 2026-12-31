@@ -107,6 +107,18 @@ export interface TeamPerson {
   github?: string;
   trello?: string;
 }
+export type AssignedCard = {
+  board: number;
+  card: number;
+  /** Zero for an assignment to the card itself. Otherwise an assigned checklist item. */
+  item: number;
+  name: string;
+  title: string;
+  due: string;
+};
+export type AssignedProject = Pick<TeamTask, 'id' | 'title' | 'due' | 'status'> & { zone: string; name: string };
+export type WorkInbox = { cards: AssignedCard[]; projects: AssignedProject[]; truncated: boolean };
+
 export type TeamOverview = {
   zone: string;
   name: string;

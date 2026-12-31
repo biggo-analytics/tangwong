@@ -1,13 +1,15 @@
-import { botsAllowed, defaultTableName, type RulesShape, TABLE_RULE_DEFAULTS, tableIdsOf } from '@tangwong/games';
-import type { TableSummary } from '@tangwong/protocol';
+import { botsAllowed, defaultTableName, type RulesShape, tableIdsOf } from '@tangwong/games';
+import type { Member, TableSummary } from '@tangwong/protocol';
 import { useEffect, useState } from 'preact/hooks';
 import { INSTALLED, type InstalledGame, installed } from '../games';
 import { api, errorText } from '../lib/api';
+import { lazyOf } from '../lib/lazy';
 import { toast } from '../lib/store';
 import { changeText } from '../lib/tables';
-import { ConfirmButton, Icon, Modal, Toggle } from './common';
+import { ConfirmButton, Icon, Modal } from './common';
 
-/** Owners and moderators run the tables; members play at them. */
+/** Only people with permission to run tables need the rule and access editor. */
+const TableEditor = lazyOf(() => import('./TableEditor').then((m) => m.TableEditor));
 
 function statusText(t: TableSummary): string {
   if (t.live) return `กำลังเล่นตาที่ ${t.round}`;
@@ -18,7 +20,8 @@ function statusText(t: TableSummary): string {
 
 /** The short rules line under a table's name. */
 export const tableLine = (t: TableSummary): string => {
-  const line = installed(t.game)?.screen.rules.summary(t.rules) ?? '';
+  const line =
+    (t.locked ? 'จำกัดสิทธิ์ · ' : t.private ? 'ส่วนตัว · ' : '') + (installed(t.game)?.screen.rules.summary(t.rules) ?? '');
   return botsAllowed(t.rules) ? line : `${line} · ปิดเติมบอท`;
 };
 
@@ -47,7 +50,7 @@ function TableCard({ t, onEnter }: { t: TableSummary; onEnter: () => void }) {
         <span class="seats">
           {t.players.length}/{t.seats}
         </span>
-        <button type="button" class="btn sm primary" onClick={onEnter} aria-label={`เข้า${t.name}`}>
+        <button type="button" disabled={t.locked} class="btn sm primary" onClick={onEnter} aria-label={`เข้า${t.name}`}>
           เข้าวง
         </button>
       </div>
@@ -81,110 +84,6 @@ export function TablePicker(props: {
   );
 }
 
-// ---------- editor ----------
-/**
- * Create a table (`table` null) or change one. Everything has a sensible default, so opening a table is
- * one tap; the stake level is the main choice and the rest folds away.
- */
-export function TableEditor(props: {
-  houseId: string;
-  game: InstalledGame;
-  table: TableSummary | null;
-  suggestName: string;
-  onDone: () => void;
-  onCancel: () => void;
-}) {
-  const t = props.table;
-  const { module, screen } = props.game;
-  // the game's rules and the host's (bots …) are edited and saved together; reports from before carry no `bots`
-  const defaults = { ...(module.rules.defaults as RulesShape), ...TABLE_RULE_DEFAULTS };
-  const start = t ? { ...(t.next ?? t.rules), bots: botsAllowed(t.rules) } : defaults;
-  const [name, setName] = useState(t?.name ?? props.suggestName);
-  const [rules, setRules] = useState<RulesShape>(start);
-  const [version, setVersion] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const err = screen.rules.error?.(rules) ?? null;
-  const rulesChanged = JSON.stringify(rules) !== JSON.stringify(start);
-  const nameChanged = !t || name.trim() !== t.name;
-  const set = (patch: Partial<RulesShape>) => setRules((r) => ({ ...r, ...patch }) as RulesShape);
-  const Form = screen.rules.Form;
-
-  const save = async (e: Event) => {
-    e.preventDefault();
-    if (err || !name.trim()) return;
-    setBusy(true);
-    try {
-      if (!t) {
-        await api.addTable(props.houseId, module.id, name.trim(), rules);
-        toast(`เปิด${name.trim()}แล้ว ทุกคนในบ้านเห็นวงนี้แล้ว`);
-      } else {
-        const r = await api.editTable(props.houseId, t.table, {
-          ...(nameChanged ? { name: name.trim() } : {}),
-          ...(rulesChanged ? { rules } : {}),
-        });
-        toast(r.pending ? 'บันทึกแล้ว เริ่มใช้กติกาใหม่ตาหน้า' : 'บันทึกกติกาวงแล้ว');
-      }
-      props.onDone();
-    } catch (e2) {
-      toast(errorText(e2));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <form class="rform" onSubmit={save}>
-      <label class="field">
-        <span>ชื่อวง</span>
-        <input
-          value={name}
-          maxLength={30}
-          autoComplete="off"
-          placeholder="เช่น วงเสื่อหน้าพัดลม"
-          onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)}
-        />
-      </label>
-      <Form key={version} r={rules} set={set} />
-      <div class="rtoggles">
-        <Toggle label="ให้เติมบอทได้" checked={botsAllowed(rules)} onChange={(on) => set({ bots: on })} />
-      </div>
-      {!botsAllowed(rules) && (
-        <p class="rnote">
-          <Icon name="shield" /> เล่นกับคนเท่านั้น ไม่มีใครเติมบอทได้ · บอทเดิมเล่นต่อจนกว่าคนในวงให้ลุก
-        </p>
-      )}
-      {t?.live && (
-        <p class="rnote">
-          <Icon name="cards" /> กำลังเล่นอยู่ บันทึกตอนนี้จะเริ่มใช้ตาหน้า
-        </p>
-      )}
-      <footer class="rfoot">
-        <button
-          type="button"
-          class="btn sm"
-          disabled={JSON.stringify(rules) === JSON.stringify(defaults)}
-          onClick={() => {
-            setRules(defaults);
-            setVersion((n) => n + 1);
-          }}
-        >
-          ค่าเริ่มต้น
-        </button>
-        <span class="grow" />
-        <button type="button" class="btn" onClick={props.onCancel}>
-          ยกเลิก
-        </button>
-        <button
-          type="submit"
-          class="btn primary"
-          disabled={busy || !!err || !name.trim() || (!!t && !rulesChanged && !nameChanged)}
-        >
-          {t ? 'บันทึก' : 'เปิดวง'}
-        </button>
-      </footer>
-    </form>
-  );
-}
-
 /** Every rule of a table, read-only, for members (and a quick look before playing). */
 export function RulesSheet({ t }: { t: TableSummary }) {
   const game = installed(t.game)?.screen.rules.lines ?? (() => []);
@@ -214,6 +113,7 @@ export function RulesSheet({ t }: { t: TableSummary }) {
 
 /** The rules button inside a table: people with the tables permission edit, everyone else reads. */
 export function TableRulesModal(props: {
+  members: Member[];
   open: boolean;
   onClose: () => void;
   houseId: string;
@@ -236,6 +136,7 @@ export function TableRulesModal(props: {
     >
       {staff ? (
         <TableEditor
+          members={props.members}
           houseId={props.houseId}
           key={t.table}
           game={game}
@@ -252,7 +153,13 @@ export function TableRulesModal(props: {
 }
 
 /** จัดวงในบ้าน: the owner's (and moderators') list of tables with add, edit and close. */
-export function TablesModal(props: { open: boolean; onClose: () => void; houseId: string; tables: TableSummary[] }) {
+export function TablesModal(props: {
+  members: Member[];
+  open: boolean;
+  onClose: () => void;
+  houseId: string;
+  tables: TableSummary[];
+}) {
   const [editing, setEditing] = useState<{ game: string; table: string | null } | null>(null);
   useEffect(() => {
     if (!props.open) setEditing(null);
@@ -280,6 +187,7 @@ export function TablesModal(props: { open: boolean; onClose: () => void; houseId
     >
       {editing && editGame ? (
         <TableEditor
+          members={props.members}
           key={editing.table ?? `new-${editing.game}`}
           houseId={props.houseId}
           game={editGame}

@@ -33,6 +33,11 @@ export function instantiateWorld(module: WebAssembly.Module) {
     'world_proximity',
     'world_radial',
     'world_radial_options',
+    'world_document_path',
+    'world_entry',
+    'world_clip_remaining',
+    'world_work',
+    'world_work_status',
   ] as const satisfies readonly (keyof WorldKernels)[];
   if (required.some((key) => typeof wasm[key] !== 'function')) throw new Error('Incomplete world module');
   const base = wasm.buffer_ptr();
@@ -67,4 +72,29 @@ export function worldWasm() {
       });
   }
   return world;
+}
+
+/** Canonical URL paths from the browser are ASCII. Do not pass query strings, fragments or origins.
+ * Undefined means the module is not ready, null is a definitive rejection. */
+export function documentPath(path: string, miro: boolean): [string, string] | null | undefined {
+  if (path.length > 256) return null;
+  const runtime = worldWasm();
+  if (!runtime) return;
+  const data = runtime.bytes().subarray(0, path.length);
+  try {
+    for (let i = 0; i < path.length; i++) {
+      const value = path.charCodeAt(i);
+      if (value > 127) return null;
+      data[i] = value;
+    }
+    const result = runtime.wasm.world_document_path(path.length, Number(miro));
+    if (!result) return null;
+    const start = (result >>> 8) & 255;
+    return [
+      ['', 'document', 'spreadsheets', 'presentation', 'miro'][result >>> 16]!,
+      path.slice(start, start + (result & 255)),
+    ];
+  } finally {
+    data.fill(0);
+  }
 }

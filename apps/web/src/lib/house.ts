@@ -37,6 +37,7 @@ import {
   type FightView,
   fightFromView,
   freshBag,
+  GAME_LABELS,
   type GhMeet,
   type GhState,
   type GoneArea,
@@ -518,6 +519,7 @@ export class HouseSession {
   onMusicSkip?: () => void;
   readonly events = signal<HouseEvent[]>([]);
   readonly tables = signal<TableSummary[]>([]);
+  readonly clubRevision = signal(0);
   /** Set with status 'busy' or 'displaced': the other side is a tab of this same device. */
   otherTab = false;
   readonly notices = signal<Notice[]>([]);
@@ -2036,6 +2038,10 @@ export class HouseSession {
       case 'talk':
         this.onTalk?.(m.from, m.op);
         return;
+      case 'club.changed':
+        this.clubRevision.value++;
+        if (m.notice) this.notify(m.notice, 'invite');
+        return;
       case 'game.invite':
         this.onGameInvite?.(m.from, m.table, m.op);
         return;
@@ -2159,15 +2165,18 @@ export class HouseSession {
         );
         return;
       case 'event': {
-        const known = this.events.value.some((e) => e.id === m.event.id);
+        const known = this.events.value.find((e) => e.id === m.event.id);
+        const target = { k: 'events' as const, id: m.event.id };
+        if (known?.waiting?.includes(this.uid) && m.event.rsvp[this.uid] === 'yes')
+          this.notify(`ได้ที่นั่งแล้ว · ${GAME_LABELS[m.event.game]}`, 'event', { target });
         this.events.value = [...this.events.value.filter((e) => e.id !== m.event.id), m.event].sort(
           (a, b) => a.at - b.at,
         );
-        if (!known && m.event.uid !== this.uid)
+        if (!known && m.event.uid !== this.uid && (m.event.series?.week ?? 1) === 1)
           this.notify(`${m.event.name} นัดวงใหม่`, 'event', {
             who: m.event.name,
             uid: m.event.uid,
-            target: { k: 'events' },
+            target,
           });
         return;
       }
@@ -2396,9 +2405,11 @@ export class HouseSession {
         this.events.value = this.events.value
           .filter((e) => e.uid !== gone)
           .map((e) => {
-            if (!(gone in e.rsvp)) return e;
-            const { [gone]: _, ...rsvp } = e.rsvp;
-            return { ...e, rsvp };
+            if (!(gone in e.rsvp) && !e.waiting?.includes(gone)) return e;
+            const { rsvp: replies, waiting, ...rest } = e;
+            const { [gone]: _, ...rsvp } = replies;
+            const queue = waiting?.filter((uid) => uid !== gone);
+            return { ...rest, rsvp, ...(queue?.length && { waiting: queue }) };
           });
         return;
       }

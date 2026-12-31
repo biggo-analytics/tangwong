@@ -1,3 +1,7 @@
+import type { TableAccess } from './game-club';
+
+export * from './game-club';
+
 import type { FightView, HouseFight } from './fight';
 import { FIGHT_ITEM_IDS, type FightBag } from './fight-items';
 import { GhActionSchema, type GhChatCard, type GhMeet, type GhState } from './gh-chat';
@@ -214,8 +218,12 @@ const longText = (max: number) => v.pipe(v.string(), v.trim(), v.maxLength(max),
 
 /** Private HTTP review. No client-supplied identity, destination or time label. */
 export const STANDUP_REVIEW_MAX = 60_000;
+/** Includes the header and blank line. A reviewed message must never be truncated. */
+export const LINE_REPORT_MAX = 4900;
 const meetingRef = {
   room: v.pipe(v.string(), v.regex(/^(meet|rm[1-9]\d{0,14})$/)),
+  /** Choose a provider only. Only the house knows the linked group's address. */
+  provider: v.optional(v.literal('line')),
   sid: intIn(1, 65535),
   startedAt: intIn(1, Number.MAX_SAFE_INTEGER),
   ai: v.optional(v.boolean()),
@@ -294,6 +302,11 @@ export const GAME_LABELS: Record<GameKind, string> = {
 };
 export const RSVPS = ['yes', 'maybe', 'no'] as const;
 export type Rsvp = (typeof RSVPS)[number];
+const eventTarget = v.union([
+  v.strictObject({ meet: MeetRoomId }),
+  v.strictObject({ table: v.pipe(v.string(), v.regex(/^[a-z]{2,8}-\d{1,4}$/)) }),
+]);
+export type EventTargetRef = v.InferOutput<typeof eventTarget>;
 /**
  * A member is the owner or a member; what a member may do comes from the roles they hold (roles.ts). Houses from before
  * roles had a third value, 'mod': it is never sent any more, and the old role endpoint still takes it (see LEGACY_ROLES).
@@ -315,6 +328,7 @@ export const DAILY_CHIPS = 200;
 export const TableNameSchema = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(30), v.regex(/^[^\p{Cc}]*$/u));
 /** One table the house runs. */
 export interface TableConf {
+  access?: TableAccess;
   table: string;
   /** A game id from the registry (pokdeng, dummy, xo …). */
   game: string;
@@ -1161,11 +1175,14 @@ export const SpaceClientSchema = v.variant('t', [
     v: V,
     t: v.literal('event.add'),
     game: v.picklist(GAMES),
+    target: v.optional(eventTarget),
+    weeks: v.optional(intIn(1, 8)),
+    capacity: v.optional(intIn(1, 50)),
     at: intIn(0, 8_640_000_000_000),
     note: v.pipe(v.string(), v.trim(), v.maxLength(120), v.regex(/^[^\p{Cc}]*$/u)),
   }),
   v.object({ v: V, t: v.literal('event.rsvp'), id: intIn(1, Number.MAX_SAFE_INTEGER), rsvp: v.picklist(RSVPS) }),
-  v.object({ v: V, t: v.literal('event.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  v.object({ v: V, t: v.literal('event.del'), id: intIn(1, Number.MAX_SAFE_INTEGER), future: v.optional(v.boolean()) }),
   v.object({ v: V, t: v.literal('wb.stroke'), stroke: StrokeSchema }),
   v.object({ v: V, t: v.literal('wb.clear') }),
   // เพลงในบ้าน (shared YouTube queue). Anyone in the house may use all of it; see ./music.ts.
@@ -1696,6 +1713,10 @@ export interface HouseEvent {
   at: number;
   note: string;
   rsvp: Record<string, Rsvp>;
+  target?: EventTargetRef;
+  capacity?: number;
+  waiting?: string[];
+  series?: { id: number; week: number; weeks: number };
 }
 /**
  * What a table tells its house: who sits there and the rules in force (and any waiting for the round to end).
@@ -1736,7 +1757,13 @@ export interface TableReport {
   board?: string;
 }
 /** A table as the house lists it: the report plus the name the owner gave it. */
-export type TableSummary = TableReport & { name: string };
+export type TableSummary = TableReport & {
+  name: string;
+  private?: true;
+  locked?: true;
+  /** The lists themselves are only sent to people with the tables permission. */
+  access?: TableAccess;
+};
 export interface Member {
   uid: string;
   name: string;
@@ -2103,6 +2130,7 @@ export type SpaceServerMsg =
   | ({ v: 1; t: 'music'; skip?: number } & MusicView)
   /** People (uids) who listen to the house music now. */
   | { v: 1; t: 'music.who'; uids: string[] }
+  | { v: 1; t: 'club.changed'; notice?: string }
   | { v: 1; t: 'tables'; tables: TableSummary[] }
   | { v: 1; t: 'file.del'; ids: string[] }
   | { v: 1; t: 'dg'; game: DrawGuessView }
@@ -2308,3 +2336,29 @@ export interface MeetLink {
   /** Empty when the card (or its list) is in the board's archive. */
   listName: string;
 }
+
+/** Visitors never receive a house snapshot. Handles identify sockets only within a live visit. */
+export type VisitTarget = EventTargetRef;
+export interface Visitor {
+  cam: boolean;
+  share: boolean;
+  sid: number;
+  name: string;
+  host: boolean;
+  waiting: boolean;
+}
+export type VisitMessage =
+  | {
+      t: 'visit';
+      code: string;
+      now?: number;
+      until: number;
+      target: VisitTarget;
+      sid: number;
+      host: boolean;
+      waiting: boolean;
+      people: Visitor[];
+    }
+  | { t: 'text'; from: number; name: string; text: string }
+  | { t: 'rtc'; from: number; data: RtcSignal }
+  | { t: 'error'; text: string };

@@ -10,8 +10,16 @@ mod analytics;
 mod audience;
 #[cfg(feature = "audio")]
 mod audio;
+#[cfg(any(feature = "worker", feature = "world"))]
+mod collaboration;
+#[cfg(feature = "world")]
+mod document;
+#[cfg(feature = "worker")]
+mod events;
 #[cfg(feature = "worker")]
 mod furniture;
+#[cfg(feature = "worker")]
+mod game_club;
 #[cfg(feature = "worker")]
 mod games;
 // The standalone browser target shares the bounded search without exporting any Worker decisions.
@@ -48,6 +56,8 @@ mod task_order;
 mod team;
 #[cfg(feature = "worker")]
 mod wire;
+#[cfg(feature = "world")]
+mod work_inbox;
 #[cfg(feature = "world")]
 mod world;
 

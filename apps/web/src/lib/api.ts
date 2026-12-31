@@ -2,6 +2,8 @@ import type {
   AnalyticsConfig,
   AuditEntry,
   BankView,
+  ClubAction,
+  ClubView,
   HouseInfo,
   HouseTheme,
   HouseView,
@@ -20,6 +22,7 @@ import type {
   SignInProvider,
   StandupPreview,
   StandupReviewRequest,
+  TableAccess,
   TableSummary,
   TkFile,
 } from '@tangwong/protocol';
@@ -94,6 +97,11 @@ const MESSAGES: Record<string, string> = {
   timeout: 'การเชื่อมต่อหมดเวลา ตรวจสอบผลของรายการก่อนลองใหม่',
   invalid_response: 'ได้รับข้อมูลไม่ครบ ตรวจสอบผลของรายการก่อนลองใหม่',
   no_table: 'ไม่พบวงนี้ อาจถูกปิดไปแล้ว',
+  club_size: 'เลือกเพื่อน 1 คนสำหรับเกมคู่ หรือ 3 หรือ 7 คนสำหรับการแข่งขัน',
+  club_changed: 'เกมเปลี่ยนไปแล้ว ตรวจสอบตาเล่นล่าสุดอีกครั้ง',
+  club_move: 'เดินแบบนี้ไม่ได้ เลือกช่องที่เล่นได้',
+  club_unavailable: 'บางคนในรายชื่อนี้เล่นด้วยกันไม่ได้ เลือกกลุ่มใหม่อีกครั้ง',
+  club_full: 'รายการเต็มแล้ว รอให้เกมจบหรือยกเลิกคำชวนที่ค้างอยู่',
   too_many_tables: 'วงประเภทนี้ครบแล้ว (ป๊อกเด้งได้ 4 วง ดัมมี่ได้ 2 วง)',
   last_table: 'บ้านต้องมีอย่างน้อย 1 วง',
   in_round: 'วงนี้กำลังเล่นอยู่ รอจบตานี้ก่อน',
@@ -454,10 +462,11 @@ export const api = {
     if (!download) return `${url}?v=2`;
     return isAndroidApp() || isWindowsApp() ? url : `${url}?v=2&dl=1`;
   },
-  addTable: (id: string, game: string, name: string, rules: object) =>
-    req<{ table: TableSummary }>('POST', `${h(id)}/tables`, { game, name, rules }).then((r) => r.table),
+  gameClub: (id: string, action?: ClubAction) => req<ClubView>(action ? 'POST' : 'GET', `${h(id)}/game-club`, action),
+  addTable: (id: string, game: string, name: string, rules: object, access?: TableAccess) =>
+    req<{ table: TableSummary }>('POST', `${h(id)}/tables`, { game, name, rules, access }).then((r) => r.table),
   /** Rules changed during a round come back `pending`: they start when the round ends. */
-  editTable: (id: string, table: string, change: { name?: string; rules?: object }) =>
+  editTable: (id: string, table: string, change: { name?: string; rules?: object; access?: TableAccess }) =>
     req<{ table: TableSummary; pending: boolean }>('POST', `${h(id)}/tables/${table}`, change),
   removeTable: (id: string, table: string) => req('POST', `${h(id)}/tables/${table}/delete`),
   rounds: (id: string, table: string) =>

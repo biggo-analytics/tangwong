@@ -61,6 +61,9 @@ import {
   CLOSE_BUSY,
   CLOSE_DISPLACED,
   CLOSE_SIGNED_OUT,
+  type ClubAction,
+  type ClubEvent,
+  type ClubView,
   CO_OWNER_ROLE_ID,
   type Corridor,
   callKey,
@@ -270,7 +273,6 @@ import {
   type RoleInput,
   type Room,
   type RoomNotify,
-  type Rsvp,
   recordJournal,
   ridersOf,
   roleOfMention,
@@ -300,6 +302,7 @@ import {
   starterPlan,
   TAB_ID_RE,
   TALK_GAP_MS,
+  type TableAccess,
   type TableConf,
   type TableReport,
   type TableSummary,
@@ -313,6 +316,7 @@ import {
   TILE,
   type TileRect,
   TK_HOUSE_QUOTA,
+  tableAdmits,
   tableSize,
   takeHit,
   tickSocial,
@@ -329,6 +333,7 @@ import {
 } from '@tangwong/protocol';
 import type { MeetPlan, MeetPlanError, MeetPlanInfo, MeetPlanRequest } from '@tangwong/protocol/meet-plan';
 import { addArea, areaDecor, areaDecorMessage, dropArea, goneAreas, listAreas, renameArea, restoreArea } from './areas';
+import { clubAct, clubView, expireClub, nextClubWake } from './game-club';
 import '@tangwong/protocol/pack-sizes';
 import { activeFestival, type FestivalMode, type FestivalState } from '@tangwong/protocol/festival';
 import type { PlanDecision, SubscriptionRequest } from '@tangwong/protocol/plans';
@@ -350,6 +355,7 @@ import { officeFrames, voteIndex } from './activity-rust';
 import { attachmentPage } from './attachment-page';
 import { endsLogin, sign } from './auth';
 import { BANGKOK, nextDaily } from './bangkok';
+import { eventDates, linePayload, nextLineCount } from './events-rust';
 import { fcmOn, sendFcm } from './fcm';
 import { furnitureLinks, restoreSpots } from './furniture-rust';
 import {
@@ -361,6 +367,7 @@ import {
   recordChange,
   recordVisit,
 } from './house-audit';
+import { EVENT_COLUMNS, type EventRow, insertSeries, leaveEvents, readEvent, reply } from './house-events';
 import { directory, syncFileUsage, tableStub, wipeHouseParts } from './house-wipe';
 import { setKv } from './kv';
 import { nextLaterDue } from './later';
@@ -399,6 +406,7 @@ import {
   transcribeClip,
 } from './meeting-speech';
 import { type Counters, HISTORY_DAYS, monitoring, thaiDay } from './metrics';
+import { workInbox } from './my-work';
 import { workerBooking } from './office-rust';
 import { emptyMeetings, inTheOpen, nextStale, presenceCounts, staleTabs } from './presence-rust';
 import { ITEM_PAGE, pollIndex } from './projections-rust';
@@ -516,6 +524,7 @@ import {
   USAGE_FLUSH_MS,
   type UsageSpan,
 } from './usage';
+import { Visits } from './visits';
 import { wasm } from './wasm';
 import { mayWhisper, WHISPER, type WhisperList, whisperList } from './whisper';
 import { wipeStorage } from './wipe';
@@ -963,12 +972,17 @@ interface FixReport {
 
 export class SpaceDO extends DurableObject<Env> {
   private sql: SqlStorage;
+  private readonly visits: Visits;
   private readonly hasUntaggedSockets: boolean;
   private readonly dailySlack?: ReturnType<typeof slackRoute>;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    this.visits = new Visits(ctx, (table, uid, code) => {
+      const house = this.house();
+      if (house) this.ctx.waitUntil(tableStub(this.env, house.id, table).endVisit(uid, code));
+    });
     const route = slackRoute(env.SLACK_STANDUP);
     if (route && ctx.id.equals(env.SPACE.idFromName(route.house))) this.dailySlack = route;
     this.migrate();
@@ -978,7 +992,8 @@ export class SpaceDO extends DurableObject<Env> {
     });
     // A socket the house has closed stays listed, and may go on sending, until the other end answers the close. A client
     // that never does (somebody kicked, with a program of their own) must not count as inside once the house has slept.
-    for (const ws of ctx.getWebSockets()) if (ws.readyState !== WebSocket.OPEN) this.gone.add(ws);
+    for (const ws of ctx.getWebSockets())
+      if (ws.readyState !== WebSocket.OPEN || this.visits.sockets.has(ws)) this.gone.add(ws);
     // A house waking up with pre-tag sockets needs the attachment lookup until its next wake.
     this.hasUntaggedSockets = ctx.getWebSockets().some((ws) => ctx.getTags(ws).length === 0);
     if (monitoring(env) && ctx.getWebSockets().some((ws) => !this.gone.has(ws))) this.notePresence(true);
@@ -1783,7 +1798,9 @@ export class SpaceDO extends DurableObject<Env> {
     } else this.sql.exec('DELETE FROM members WHERE uid = ?', target);
     if (this.isCoOwner(victim)) this.broadcast({ v: 1, t: 'mroles', uid: target, roles: [] });
     this.revokeTeamAccess(target, false);
+    for (const event of leaveEvents(this.sql, target)) this.broadcast({ v: 1, t: 'event', event });
     this.clearJournal(target);
+    this.removeGamePlayer(target);
     this.eraseActivities(target);
     this.tasks().leave(target, victim.name);
     this.plans().gone(target);
@@ -1791,6 +1808,7 @@ export class SpaceDO extends DurableObject<Env> {
     if (this.ctx.storage.transactionSync(() => releaseWork(this.sql, target)))
       this.broadcast({ v: 1, t: 'work.changed' });
     // someone who left (or was removed) is no longer notified by this house
+    this.visits.forget(target);
     this.forgetPush(target, false);
     this.setKv(`dnd:${target}`, null);
     this.setKv(`fight:${target}`, null);
@@ -1810,6 +1828,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** This account signed out of every device, or of one login (see endsLogin): the screens it has open here close now. */
   async signOut(uid: string, out: string | number): Promise<void> {
+    this.visits.forget(uid, out);
     for (const ws of this.sockets(uid))
       if (endsLogin(out, (ws.deserializeAttachment() as Peer).login)) this.drop(ws, CLOSE_SIGNED_OUT, 'signed out');
     await this.atTables((table) => table.signOut(uid, out));
@@ -1842,6 +1861,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   /** Chat, notes, events and replies to other events written by `uid`. */
   private eraseContent(uid: string) {
+    this.removeGamePlayer(uid, true);
     this.memberLimiter.forget(uid);
     this.lookups.forget(uid);
     // counted on their sockets and not written yet: never written
@@ -1855,6 +1875,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.leave().gone(uid);
     this.revokeTeamAccess(uid, true);
     this.dropDeskNotes('uid = ?', uid);
+    let changed: HouseEvent[] = [];
     this.ctx.storage.transactionSync(() => {
       eraseHouseHistory(this.sql, uid);
       eraseUsage(this.sql, uid);
@@ -1922,15 +1943,11 @@ export class SpaceDO extends DurableObject<Env> {
       this.sql.exec("UPDATE decor SET by = '' WHERE by = ?", uid);
       this.sql.exec("UPDATE area_decor SET by = '' WHERE by = ?", uid);
       this.sql.exec('DELETE FROM events WHERE uid = ?', uid);
-      const replied = this.sql
-        .exec<{ id: number; rsvp: string }>('SELECT id, rsvp FROM events WHERE rsvp LIKE ?', `%"${uid}"%`)
-        .toArray();
-      for (const e of replied) {
-        const rsvp = JSON.parse(e.rsvp) as Record<string, string>;
-        delete rsvp[uid];
-        this.sql.exec('UPDATE events SET rsvp = ? WHERE id = ?', JSON.stringify(rsvp), e.id);
-      }
+      changed = leaveEvents(this.sql, uid, true);
     });
+    for (const event of changed) {
+      if (event.at >= Date.now() - 6 * 3_600_000) this.broadcast({ v: 1, t: 'event', event });
+    }
     // A room is still restorable during its undo window. Purge it silently before it can come back.
     const hidden = this.sql
       .exec<{ id: number }>('SELECT id FROM rooms WHERE meet = 1 AND deleted_at IS NOT NULL')
@@ -3149,7 +3166,8 @@ export class SpaceDO extends DurableObject<Env> {
               .toArray()
               .map((r) => r.uid)
           : [],
-      tables: area === 'social' && 'table' in m.action ? this.tableList() : [],
+      tables:
+        area === 'social' && 'table' in m.action ? this.tablesFor(me.uid).filter((t) => !t.locked && !t.private) : [],
       meetingZones: area === 'office' ? this.meetZones().filter((z) => z !== MEET_ZONE || this.mapVer() === 'v1') : [],
       schedule: (at, note) =>
         at >= now && note.length <= 120 && !this.addEvent(me, { t: 'event.add', v: 1, at, note, game: 'hangout' }, now),
@@ -3202,29 +3220,40 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private addEvent(me: Peer, m: Extract<SpaceClientMsg, { t: 'event.add' }>, now: number): string | null {
-    if (m.at < now - EVENT_LATE_MS || m.at > now + EVENT_HORIZON_MS) return 'bad_time';
+    const weeks = m.weeks ?? 1;
+    const dates = eventDates(m.at, weeks, now - EVENT_LATE_MS, now + EVENT_HORIZON_MS);
+    if (!dates) return 'bad_time';
+    if (m.target) {
+      if ('meet' in m.target) {
+        const { meet } = m.target;
+        if (m.game !== 'meeting' || !this.isMeetZone(meet) || (meet === MEET_ZONE && this.mapVer() !== 'v1'))
+          return 'bad_destination';
+      } else {
+        const { table } = m.target;
+        const conf = this.tableConfs().find((t) => t.table === table);
+        if (
+          !conf ||
+          conf.access?.private ||
+          !tableAdmits(conf.access, me.uid) ||
+          (conf.game === 'dummy' || conf.game === 'pokdeng' ? conf.game : 'board') !== m.game
+        )
+          return 'bad_destination';
+      }
+    }
     const upcoming = this.sql
       .exec<{ n: number }>('SELECT COUNT(*) AS n FROM events WHERE at >= ?', now - EVENT_LATE_MS)
       .one().n;
-    if (upcoming >= MAX_EVENTS) return 'too_many_events';
-    const row = this.sql
-      .exec<{ id: number }>(
-        'INSERT INTO events(uid, name, game, at, note, rsvp) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
-        me.uid,
-        me.name,
-        m.game,
-        m.at,
-        m.note,
-        JSON.stringify({ [me.uid]: 'yes' }),
-      )
-      .one();
+    if (upcoming + weeks > MAX_EVENTS) return 'too_many_events';
+    const ids = this.ctx.storage.transactionSync(() => insertSeries(this.sql, me, m, dates));
+    const first = ids[0]!;
     this.sql.exec('DELETE FROM events WHERE at < ?', now - 7 * 86_400_000);
     // Starting within the reminder window: the announcement below is the reminder (and a push says it now).
     const soon = m.at - now <= REMIND_BEFORE_MS;
-    if (soon) this.sql.exec('UPDATE events SET reminded = 1 WHERE id = ?', row.id);
-    const event = this.event(row.id);
+    if (soon) this.sql.exec('UPDATE events SET reminded = 1 WHERE id = ?', first);
+    const event = this.event(first)!;
     if (m.at >= now) this.markDay(me.uid, 'active', now);
-    if (event) this.broadcast({ v: 1, t: 'event', event });
+    // Each date has its own RSVP and reminder. Only announce the series once.
+    for (const id of ids) this.broadcast({ v: 1, t: 'event', event: id === first ? event : this.event(id)! });
     // one that is over already, or one of many in a row, is put down without calling anybody
     const news = (this.eventNews.get(me.uid) ?? []).filter((t) => t > now - EVENT_NEWS_MS);
     if (m.at < now - 120_000 || news.length >= EVENT_NEWS) {
@@ -3243,7 +3272,7 @@ export class SpaceDO extends DurableObject<Env> {
       );
     }
     this.notifyLine(
-      `📅 ${me.name} นัดวง${GAME_LABELS[m.game]} ${whenText(m.at)}${m.note ? `\n${m.note}` : ''}\nตอบว่ามาไม่มาในบ้าน: ${this.houseUrl()}`,
+      `📅 ${me.name} นัดวง${GAME_LABELS[m.game]} ${whenText(m.at)}${m.note ? `\n${m.note}` : ''}\n${weeks > 1 ? `ทุกสัปดาห์ รวม ${weeks} ครั้ง\n` : ''}ตอบรับนัด: ${this.houseUrl()}?event=${first}`,
       LINE_NEWS_PER_DAY,
     );
     this.scheduleAlarm();
@@ -3449,6 +3478,8 @@ export class SpaceDO extends DurableObject<Env> {
       if (row && !row.banned) this.broadcast({ v: 1, t: 'mroles', uid, roles: this.heldRoles(row, known) });
     }
     this.tellVisibility(before);
+    // Managers receive the access editor's lists. A connected member may have just gained or lost that role.
+    if (this.tableConfs().some((c) => c.access)) this.broadcastTables();
   }
 
   /** Owner: make a role. */
@@ -3571,6 +3602,139 @@ export class SpaceDO extends DurableObject<Env> {
     return { ok: true as const };
   }
 
+  private blockedPlayers(uid: string): string[] {
+    return JSON.parse(this.kv(`game-block:${uid}`) ?? '[]');
+  }
+
+  private clubEvents(): ClubEvent[] {
+    return JSON.parse(this.kv('game-club') ?? '[]');
+  }
+
+  private saveClub(events: ClubEvent[], before: ClubEvent[], actor: string) {
+    this.setKv('game-club', events.length ? JSON.stringify(events) : null);
+    const wake = nextClubWake(events);
+    this.setKv('game-wake', wake === null ? null : String(wake));
+    for (const event of [...events, ...before.filter((e) => !events.some((n) => n.id === e.id))]) {
+      const prev = before.find((e) => e.id === event.id);
+      const removed = !events.includes(event);
+      if (!removed && JSON.stringify(prev) === JSON.stringify(event)) continue;
+      for (const uid of event.invited) {
+        if (uid === actor) continue;
+        const match = event.rounds.at(-1)?.find((m) => m.players.includes(uid));
+        const prior = prev?.rounds.at(-1)?.find((m) => m.players.includes(uid));
+        const changed = prev?.rounds.length !== event.rounds.length || prior?.revision !== match?.revision;
+        const myTurn =
+          changed && match && !match.winner && match.state.turn !== null && match.players[match.state.turn] === uid;
+        const text = removed
+          ? ''
+          : !prev
+            ? 'มีคนชวนเล่นเกมข้ามวัน'
+            : event.champion
+              ? 'แข่งจบแล้ว ดูผลได้เลย'
+              : myTurn
+                ? 'ถึงตาคุณเล่นแล้ว'
+                : '';
+        const notice = text ? `${text} · วงเกม → เล่นข้ามวัน` : '';
+        for (const ws of this.sockets(uid)) this.send(ws, { v: 1, t: 'club.changed', ...(notice ? { notice } : {}) });
+        if (notice && this.pushWanted()) this.nudge([uid], actor, this.pushPayload(`club:${event.id}`, notice));
+      }
+    }
+    this.scheduleAlarm();
+  }
+
+  private removeGamePlayer(uid: string, erase = false) {
+    const before = this.clubEvents();
+    const after = before.filter((e) => !e.invited.includes(uid));
+    if (after.length !== before.length) this.saveClub(after, before, uid);
+    this.setKv(`game-block:${uid}`, null);
+    // Leaving and rejoining must not undo another member's block. Erasure removes references too.
+    if (erase) {
+      for (const row of this.sql
+        .exec<{ k: string; v: string }>("SELECT k,v FROM kv WHERE k GLOB 'game-block:*'")
+        .toArray()) {
+        const blocked = JSON.parse(row.v) as string[];
+        if (!blocked.includes(uid)) continue;
+        this.setKv(row.k, blocked.length > 1 ? JSON.stringify(blocked.filter((u) => u !== uid)) : null);
+        for (const ws of this.sockets(row.k.slice('game-block:'.length))) this.send(ws, { v: 1, t: 'club.changed' });
+      }
+    }
+    const tables = this.tableConfs();
+    if (tables.some((c) => c.access?.allow.includes(uid) || (erase && c.access?.deny.includes(uid)))) {
+      for (const c of tables)
+        if (c.access) {
+          c.access.allow = c.access.allow.filter((u) => u !== uid);
+          if (erase) c.access.deny = c.access.deny.filter((u) => u !== uid);
+          if (!c.access.private && !c.access.deny.length) delete c.access;
+        }
+      this.saveTableConfs(tables);
+      this.broadcastTables();
+    }
+  }
+
+  /** Retract ringing invitations on both devices when a block, table edit or removal takes effect. */
+  private cancelGameInvites(cancel: (table: string, from: string, to: string) => boolean) {
+    const now = Date.now();
+    for (const [key, invite] of this.invites) {
+      if (!invite.open || now - invite.at > INVITE_TTL_MS) continue;
+      const { from, to, table } = invite;
+      const sender = this.socketFor(from);
+      const target = this.socketFor(to);
+      if (!sender || !target || !cancel(table, this.routeOf(sender).uid, this.routeOf(target).uid)) continue;
+      this.invites.delete(key);
+      this.send(target, { v: 1, t: 'game.invite', from, table, op: 'end' });
+      this.send(sender, { v: 1, t: 'game.invite', from: to, table, op: 'no' });
+    }
+  }
+
+  async gameClub(
+    uid: string,
+    action?: ClubAction,
+  ): Promise<{ ok: true; view: ClubView } | { ok: false; code: string }> {
+    if (!this.activeMember(uid).ok) return { ok: false, code: 'not_allowed' };
+    const now = Date.now();
+    const before = this.clubEvents();
+    const wake = this.kv('game-wake');
+    if (wake && Number(wake) <= now) {
+      // A late move may fail. Its timeout still has to be saved, announced, and rescheduled.
+      const previous = structuredClone(before);
+      expireClub(before, now);
+      this.saveClub(before, previous, '');
+    }
+    const member = (u: string) => {
+      const row = this.memberRow(u);
+      return !!row && !row.banned;
+    };
+    let events = structuredClone(before);
+    let blocked = this.blockedPlayers(uid);
+    if (action?.t === 'block') {
+      if (action.uid === uid || (!member(action.uid) && (action.on || !blocked.includes(action.uid))))
+        return { ok: false, code: 'no_member' };
+      blocked = blocked.filter((u) => u !== action.uid);
+      if (action.on) {
+        if (blocked.length >= 100) return { ok: false, code: 'club_full' };
+        blocked.push(action.uid);
+        this.cancelGameInvites((_, a, b) => (a === uid && b === action.uid) || (b === uid && a === action.uid));
+        events = events.filter((e) => e.rounds.length || !e.invited.includes(uid) || !e.invited.includes(action.uid));
+      }
+      this.setKv(`game-block:${uid}`, blocked.length ? JSON.stringify(blocked) : null);
+    } else if (action) {
+      const error = clubAct(
+        events,
+        uid,
+        action,
+        now,
+        (u, others) => member(u) && !this.blockedPlayers(u).some((x) => others.includes(x)),
+      );
+      if (error) return { ok: false, code: error };
+    }
+    const changed = JSON.stringify(events) !== JSON.stringify(before);
+    if (changed) this.saveClub(events, before, uid);
+    // The HTTP response updates one tab. Refresh the same user's other tabs without ringing them.
+    if (changed || action?.t === 'block')
+      for (const ws of this.sockets(uid)) this.send(ws, { v: 1, t: 'club.changed' });
+    return { ok: true, view: clubView(events, blocked, uid) };
+  }
+
   // ---------- card tables ----------
   /** The tables this house runs. Houses from before table settings run one Pok Deng and one Dummy table. */
   private tableConfs(): TableConf[] {
@@ -3582,11 +3746,18 @@ export class SpaceDO extends DurableObject<Env> {
   private saveTableConfs(list: TableConf[]) {
     const key = (c: TableConf) => `${GAMES.findIndex((g) => g.id === c.game)}:${c.table}`;
     this.setKv('tables', JSON.stringify([...list].sort((a, b) => (key(a) < key(b) ? -1 : 1))));
+    this.cancelGameInvites((table, a, b) => {
+      const conf = list.find((c) => c.table === table);
+      return !conf || !tableAdmits(conf.access, a) || !tableAdmits(conf.access, b);
+    });
   }
 
-  /** Whether the house runs this table (the Worker checks before connecting anyone to it). */
-  async hasTable(table: string): Promise<boolean> {
-    return this.tableConfs().some((c) => c.table === table);
+  /** Fail closed while a removed player's seat and table permissions are still being released. */
+  async tableAdmission(table: string, uid: string) {
+    const conf = this.tableConfs().find((c) => c.table === table);
+    if (!conf) return 'no_table';
+    const row = this.memberRow(uid);
+    return row && !row.banned && tableAdmits(conf.access, uid) ? 'ok' : 'not_allowed';
   }
 
   /** Updated in place, for the reason `setKv` gives. */
@@ -3642,7 +3813,25 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   private broadcastTables() {
-    this.broadcast({ v: 1, t: 'tables', tables: this.tableList() });
+    const tables = this.tableList();
+    const confs = this.tableConfs();
+    if (!confs.some((c) => c.access)) return this.broadcast({ v: 1, t: 'tables', tables });
+    for (const { ws, p } of this.peers())
+      this.send(ws, { v: 1, t: 'tables', tables: this.tablesFor(p.uid, tables, confs) });
+  }
+
+  private tablesFor(uid: string, tables = this.tableList(), confs = this.tableConfs()): TableSummary[] {
+    if (!confs.some((c) => c.access)) return tables;
+    const manage = this.can(uid, 'tables');
+    return tables.map((t) => {
+      const access = confs.find((c) => c.table === t.table)?.access;
+      if (!access) return t;
+      const summary = { ...t, ...(manage ? { access } : {}), ...(access.private ? { private: true as const } : {}) };
+      if (tableAdmits(access, uid)) return summary;
+      delete summary.board;
+      delete summary.watchers;
+      return { ...summary, players: [], locked: true };
+    });
   }
 
   private tableList(): TableSummary[] {
@@ -3751,7 +3940,7 @@ export class SpaceDO extends DurableObject<Env> {
   private pokes = new Map<string, number>();
   private pokeAnswered = new Set<string>();
   /** `from>to` session ids -> when the last game invitation was sent (in memory, like pokes). */
-  private invites = new Map<string, { at: number; table: string; open: boolean }>();
+  private invites = new Map<string, { at: number; table: string; open: boolean; from: number; to: number }>();
   private layoutRate = new Map<string, { at: number; n: number }>();
   private layoutAllowed(uid: string, now: number): boolean {
     const r = this.layoutRate.get(uid);
@@ -5610,8 +5799,17 @@ export class SpaceDO extends DurableObject<Env> {
     c: TableConf,
     rules: Record<string, unknown>,
     fresh: boolean,
+    access?: TableAccess,
   ): Promise<{ ok: true; pending: boolean } | { ok: false; code: string }> {
-    const r = await tableStub(this.env, house, c.table).configure(house, c.table, rules, fresh);
+    if (
+      access &&
+      [...access.allow, ...access.deny.filter((u) => !c.access?.deny.includes(u))].some((u) => {
+        const row = this.memberRow(u);
+        return !row || row.banned;
+      })
+    )
+      return { ok: false, code: 'no_member' };
+    const r = await tableStub(this.env, house, c.table).configure(house, c.table, rules, fresh, access);
     if (!r.ok) return r;
     this.saveReport(c.table, r.report);
     return { ok: true, pending: r.pending };
@@ -5626,6 +5824,7 @@ export class SpaceDO extends DurableObject<Env> {
     game: string,
     name: string | undefined,
     rules: Record<string, unknown> | undefined,
+    access?: TableAccess,
   ): Promise<{ ok: true; table: TableSummary } | { ok: false; code: string }> {
     return this.ctx.blockConcurrencyWhile(async () => {
       const house = this.house();
@@ -5637,11 +5836,13 @@ export class SpaceDO extends DurableObject<Env> {
       const id = tableIdsOf(g).find((t) => !list.some((c) => c.table === t));
       if (!id) return { ok: false, code: 'too_many_tables' };
       const conf: TableConf = { table: id, game, name: name ?? defaultTableName(id) };
-      const r = await this.configureTable(house.id, conf, rules ?? {}, true);
+      const initial = access?.private || access?.deny.length ? access : undefined;
+      const r = await this.configureTable(house.id, conf, rules ?? {}, true, initial);
+      if (initial) conf.access = initial;
       if (!r.ok) return r;
       this.saveTableConfs([...list, conf]);
       this.broadcastTables();
-      return { ok: true, table: this.tableList().find((t) => t.table === id)! };
+      return { ok: true, table: this.tablesFor(by).find((t) => t.table === id)! };
     });
   }
 
@@ -5649,25 +5850,32 @@ export class SpaceDO extends DurableObject<Env> {
   editTable(
     by: string,
     table: string,
-    patch: { name?: string | undefined; rules?: Record<string, unknown> | undefined },
+    patch: { name?: string | undefined; rules?: Record<string, unknown> | undefined; access?: TableAccess | undefined },
   ): Promise<{ ok: true; table: TableSummary; pending: boolean } | { ok: false; code: string }> {
     return this.ctx.blockConcurrencyWhile(async () => {
       const house = this.house();
       if (!house) return { ok: false, code: 'no_house' };
       if (!this.can(by, 'tables')) return { ok: false, code: 'not_allowed' };
-      const list = this.tableConfs();
+      const list = [...this.tableConfs()];
       const conf = list.find((c) => c.table === table);
       if (!conf) return { ok: false, code: 'no_table' };
       let pending = false;
-      if (patch.rules) {
-        const r = await this.configureTable(house.id, conf, patch.rules, false);
+      if (patch.rules || patch.access) {
+        const r = await this.configureTable(house.id, conf, patch.rules ?? {}, false, patch.access);
         if (!r.ok) return r;
         pending = r.pending;
+      }
+      if (patch.access) {
+        const updated = { ...conf };
+        if (patch.access.private || patch.access.deny.length) updated.access = patch.access;
+        else delete updated.access;
+        list[list.indexOf(conf)] = updated;
+        this.saveTableConfs(list);
       }
       if (patch.name !== undefined && patch.name !== conf.name)
         this.saveTableConfs(list.map((c) => (c.table === table ? { ...c, name: patch.name! } : c)));
       this.broadcastTables();
-      return { ok: true, table: this.tableList().find((t) => t.table === table)!, pending };
+      return { ok: true, table: this.tablesFor(by).find((t) => t.table === table)!, pending };
     });
   }
 
@@ -6096,6 +6304,8 @@ export class SpaceDO extends DurableObject<Env> {
     const house = this.house();
     if (!house) return null;
     this.setKv('line', group);
+    this.setKv('line:revision', group ? crypto.randomUUID() : null);
+    for (const zone of this.meetZones()) this.publishMeet(zone, this.meet(zone));
     this.scheduleAlarm();
     return house.name;
   }
@@ -6108,13 +6318,16 @@ export class SpaceDO extends DurableObject<Env> {
 
   private notifyLine(text: string, max = LINE_PER_DAY) {
     const group = this.kv('line');
-    if (!group || !lineBotEnabled(this.env)) return;
-    const today = dayKey(Date.now());
-    const [day, n] = (this.kv('line:sent') ?? '').split('|');
-    const sent = day === today ? Number(n) : 0;
-    if (sent >= max) return;
-    this.setKv('line:sent', `${today}|${sent + 1}`);
+    if (!group || !lineBotEnabled(this.env) || !this.takeLineQuota(max)) return;
     this.ctx.waitUntil(linePush(this.env, group, text));
+  }
+
+  private takeLineQuota(max: number) {
+    const today = dayKey(Date.now());
+    const next = nextLineCount(today, this.kv('line:sent') ?? '', max);
+    if (!next) return false;
+    this.setKv('line:sent', `${today}|${next}`);
+    return true;
   }
 
   private sendReminders(now: number) {
@@ -6146,7 +6359,9 @@ export class SpaceDO extends DurableObject<Env> {
         .filter(([, r]) => r === 'yes')
         .map(([uid]) => names.get(uid))
         .filter(Boolean);
-      this.notifyLine(`${head}${ev.note ? `\n${ev.note}` : ''}\nมาแน่: ${coming.join(', ') || '-'}\n${this.houseUrl()}`);
+      this.notifyLine(
+        `${head}${ev.note ? `\n${ev.note}` : ''}\nมาแน่: ${coming.join(', ') || '-'}\n${this.houseUrl()}?event=${id}`,
+      );
     }
   }
 
@@ -6158,8 +6373,12 @@ export class SpaceDO extends DurableObject<Env> {
   private scheduleAlarm() {
     const now = Date.now();
     const times: number[] = [];
+    const visitEnd = this.visits.deadline();
+    if (visitEnd !== null) times.push(visitEnd);
     const ghExpiry = this.kv('gh:expiry');
     if (ghExpiry) times.push(Math.max(now + 1, Number(ghExpiry)));
+    const clubWake = this.kv('game-wake');
+    if (clubWake) times.push(Math.max(now + 1, Number(clubWake)));
     const socialWake = this.kv('activities:next');
     if (socialWake) times.push(Math.max(now + 1, Number(socialWake)));
     const speechAt = speechDeadline(this.sql);
@@ -6782,7 +7001,9 @@ export class SpaceDO extends DurableObject<Env> {
       .map((r) => r.uid)
       .filter((uid) => uid !== except && ev.rsvp[uid] !== 'no');
     const ttl = Math.max(60, Math.round((ev.at - Date.now()) / 1000));
-    this.queuePush(uids, ev.uid, this.pushPayload(`ev:${ev.id}`, body), ttl, evenHere);
+    const payload = this.pushPayload(`ev:${ev.id}`, body);
+    if (payload.url !== '/') payload.url += `?event=${ev.id}`;
+    this.queuePush(uids, ev.uid, payload, ttl, evenHere);
   }
 
   /** The daily standup time has come: tell the members who are away (people in the house get a notice on screen). */
@@ -6875,6 +7096,14 @@ export class SpaceDO extends DurableObject<Env> {
 
   override async alarm(): Promise<void> {
     const now = Date.now();
+    await this.visits.checkLogins(now, this.env);
+    const clubWake = this.kv('game-wake');
+    if (clubWake && Number(clubWake) <= now) {
+      const before = this.clubEvents();
+      const events = structuredClone(before);
+      expireClub(events, now);
+      this.saveClub(events, before, '');
+    }
     expireSpeech(this.sql, now);
     expireAudit(this.sql, now);
     this.sql.exec('DELETE FROM calls WHERE at <= ?', now - CALL_KEEP_MS);
@@ -7227,6 +7456,11 @@ export class SpaceDO extends DurableObject<Env> {
   async teamExecutive(uid: string) {
     const house = this.house();
     return house ? executiveOverview(this.sql, uid, house.owner, this.mapVer() === 'v1', Date.now()) : [];
+  }
+
+  async myWork(uid: string) {
+    const house = this.house();
+    return house ? workInbox(this.sql, uid, house.owner, this.mapVer() === 'v1', Date.now()) : null;
   }
 
   async teamOverview(uid: string) {
@@ -7862,6 +8096,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   private roomView(zone: string, state: MeetState, now: number) {
     const view = meetView(state, now, workerMeeting);
+    if (lineBotEnabled(this.env) && this.kv('line')) view.lineReview = true;
     if (this.dailySlack?.room === zone) {
       view.slackDaily = true;
       view.slackReview = true;
@@ -7877,7 +8112,10 @@ export class SpaceDO extends DurableObject<Env> {
   /** Build a private preview on demand. Never put the draft or speech into the house-wide meeting view. */
   private reviewSource(uid: string, request: StandupReviewRequest) {
     const { room, sid, startedAt } = request;
-    const route = this.dailySlack?.room === room ? this.dailySlack : undefined;
+    const line = request.provider === 'line';
+    const group = line && lineBotEnabled(this.env) ? this.kv('line') : null;
+    if (line && !group) return;
+    const route = !line && this.dailySlack?.room === room ? this.dailySlack : undefined;
     if (!this.isMeetZone(room) || !this.peers().some(({ p }) => p.sid === sid && p.uid === uid && p.zone === room))
       return;
     const state = this.meet(room);
@@ -7885,7 +8123,8 @@ export class SpaceDO extends DurableObject<Env> {
     const round =
       'id' in request ? state.history.find((h) => h.id === request.id && h.startedAt === startedAt) : undefined;
     if ('id' in request) {
-      if (!route || !round || round.by.uid !== uid || !round.slackReview || round.slack) return;
+      if (!round || round.by.uid !== uid) return;
+      if (line ? !round.lineReview || round.line : !route || !round.slackReview || round.slack) return;
     } else if (
       startedAt < now - SPEECH_TTL ||
       request.endedAt > now + 5000 ||
@@ -7922,7 +8161,7 @@ export class SpaceDO extends DurableObject<Env> {
     const draft = render();
     // A general time range cannot bypass the Daily starter or replay their send.
     const canSend =
-      !!route &&
+      !!(route || group) &&
       !round &&
       !!draft.text &&
       uid === this.house()?.owner &&
@@ -7934,6 +8173,7 @@ export class SpaceDO extends DurableObject<Env> {
       route?.house,
       room,
       route?.channel,
+      ...(group ? ['line', this.house()?.id, group, this.kv('line:revision')] : []),
       uid,
       sid,
       round?.id,
@@ -7954,6 +8194,7 @@ export class SpaceDO extends DurableObject<Env> {
       partial,
       source,
       route,
+      group,
       canSend,
       evidence: [room, ids, todos.map((t) => t.id)],
     };
@@ -7989,8 +8230,8 @@ export class SpaceDO extends DurableObject<Env> {
     // before releasing a private draft or claiming a send, including a newly arrived clip.
     const current = this.reviewSource(uid, request);
     if (!current || current.source !== preview.source) return 'standup_changed';
-    const { state, round, draft, route } = current;
-    const key = 'meeting-slack-claims';
+    const { state, round, draft, route, group } = current;
+    const key = group ? 'meeting-line-claims' : 'meeting-slack-claims';
     const claims: string[] = claim ? JSON.parse(this.kv(key) ?? '[]') : [];
     const canSend = !!claim && !claims.includes(claim);
     if (loading)
@@ -8006,29 +8247,38 @@ export class SpaceDO extends DurableObject<Env> {
         ...(!round && { canSend }),
       };
     const report = `${draft.header}\n\n${request.text}`;
+    if (group && linePayload(report, true) === null) return 'not_allowed';
     if (request.action === 'meeting-send') {
-      if (!route || !current.canSend) return 'not_allowed';
+      if ((!route && !group) || !current.canSend) return 'not_allowed';
       if (!canSend) return 'standup_changed';
+      if (group && !this.takeLineQuota(LINE_PER_DAY)) return 'not_allowed';
       // Persist only opaque fingerprints. Do not retry after an unconfirmed delivery.
       this.setKv(key, JSON.stringify([claim, ...claims.slice(0, 127)]));
-      return { ok: true, sent: await postStandup(route, report) };
+      return { ok: true, sent: group ? await linePush(this.env, group, report) : await postStandup(route!, report) };
     }
     if (!round) return 'not_allowed';
-    delete round.slackReview;
-    round.slack = 'sending';
+    if (group) {
+      if (!this.takeLineQuota(LINE_PER_DAY)) return 'not_allowed';
+      delete round.lineReview;
+      round.line = 'sending';
+    } else {
+      delete round.slackReview;
+      round.slack = 'sending';
+    }
     this.setKv(this.meetKey('meet', request.room), JSON.stringify(state));
     this.publishMeet(request.room, state);
-    this.ctx.waitUntil(this.deliverDaily(request.room, round.id, report));
+    this.ctx.waitUntil(this.deliverDaily(request.room, round.id, report, group));
     return { ok: true };
   }
 
-  private async deliverDaily(zone: string, id: number, report: string) {
-    const sent = await postStandup(this.dailySlack!, report);
-    // The room may have been erased or changed while Slack replied. Never write the old state back.
+  private async deliverDaily(zone: string, id: number, report: string, group: string | null) {
+    const provider = group ? 'line' : 'slack';
+    const sent = group ? await linePush(this.env, group, report) : await postStandup(this.dailySlack!, report);
+    // The room may have been erased or changed while the provider replied. Never write the old state back.
     const current = this.meet(zone);
-    const round = current.history.find((h) => h.id === id && h.slack === 'sending');
+    const round = current.history.find((h) => h.id === id && h[provider] === 'sending');
     if (!round) return;
-    round.slack = sent ? 'sent' : 'failed';
+    round[provider] = sent ? 'sent' : 'failed';
     this.setKv(this.meetKey('meet', zone), JSON.stringify(current));
     // Soft-deleted rooms retain the receipt for undo, but their data must stay hidden.
     if (this.isMeetZone(zone)) this.publishMeet(zone, current);
@@ -8047,9 +8297,9 @@ export class SpaceDO extends DurableObject<Env> {
     if (r.state !== s) {
       // Only a real transition out of a running standup, including the last next/skip.
       // Starting a new round over an abandoned one must not publish the stale round.
-      const round =
-        publish && this.dailySlack?.room === zone && s.standup && !r.state.standup ? r.state.history[0] : undefined;
-      if (round) round.slackReview = true;
+      const round = publish && s.standup && !r.state.standup ? r.state.history[0] : undefined;
+      if (round && this.dailySlack?.room === zone) round.slackReview = true;
+      if (round && lineBotEnabled(this.env) && this.kv('line')) round.lineReview = true;
       this.setKv(this.meetKey('meet', zone), JSON.stringify(r.state));
       if (!publish) return null;
       this.publishMeet(zone, r.state);
@@ -8958,11 +9208,48 @@ export class SpaceDO extends DurableObject<Env> {
     return sid;
   }
 
+  async visitGrant(uid: string, code: string, table?: string): Promise<number> {
+    if (!this.house() || this.memberRow(uid)?.banned) return 0;
+    if (table && !this.tableConfs().some((c) => c.table === table && !c.access?.private && tableAdmits(c.access, uid)))
+      return 0;
+    return this.visits.grant(uid, code, table);
+  }
+
   override async fetch(req: Request): Promise<Response> {
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
     const house = this.house();
     const uid = req.headers.get('x-tw-uid') ?? '';
     const row = this.memberRow(uid);
+    const visit = req.headers.get('x-tw-visit');
+    if (visit) {
+      if (!house || !uid || row?.banned) return new Response('not allowed', { status: 403 });
+      let target: HouseEvent['target'];
+      if (visit === 'new') {
+        if (!row) return new Response('not a member', { status: 403 });
+        const meet = req.headers.get('x-tw-meet');
+        const table = req.headers.get('x-tw-table');
+        if (
+          meet &&
+          this.isMeetZone(meet) &&
+          (meet !== MEET_ZONE || this.mapVer() === 'v1') &&
+          (!this.meetLock(meet) || this.sockets(uid).some((ws) => (ws.deserializeAttachment() as Peer).zone === meet))
+        )
+          target = { meet };
+        else if (
+          table &&
+          this.tableConfs().some((c) => c.table === table && !c.access?.private && tableAdmits(c.access, uid))
+        )
+          target = { table };
+        if (!target) return new Response('destination unavailable', { status: 403 });
+      }
+      const result = this.visits.openSocket(uid, req, visit, target);
+      // Exclude on accept and after hibernation from every house broadcast and member lookup.
+      if (result.status === 101) {
+        for (const ws of this.ctx.getWebSockets('visitor')) this.gone.add(ws);
+        this.scheduleAlarm();
+      }
+      return result;
+    }
     if (!house || !row || row.banned) return new Response('not a member', { status: 403 });
     // The same person on the same tab again: the older socket is a ghost (it died silently, or the page reconnected
     // before the server noticed), so it goes first and everyone gets its `leave`. Other tabs of the person stay.
@@ -9135,7 +9422,7 @@ export class SpaceDO extends DurableObject<Env> {
       notes: this.notes(),
       events: this.events(),
       strokes: this.strokes(),
-      tables: this.tableList(),
+      tables: this.tablesFor(uid),
       dg: dgView(this.dg(), uid),
       dgStrokes: this.dgStrokes(),
       meet: this.roomView(MEET_ZONE, this.meet(), Date.now()),
@@ -10897,25 +11184,20 @@ export class SpaceDO extends DurableObject<Env> {
     const now = Date.now();
     // what is still to come is taken first: events that are over never push a plan off the list
     return this.sql
-      .exec<Omit<HouseEvent, 'rsvp'> & { rsvp: string }>(
-        'SELECT id, uid, name, game, at, note, rsvp FROM events WHERE at >= ? ORDER BY at < ?, at LIMIT ?',
+      .exec<EventRow>(
+        `SELECT ${EVENT_COLUMNS} FROM events WHERE at >= ? ORDER BY at < ?, at LIMIT ?`,
         now - 6 * 3_600_000,
         now,
         MAX_EVENTS,
       )
       .toArray()
       .sort((a, b) => a.at - b.at)
-      .map((r) => ({ ...r, rsvp: JSON.parse(r.rsvp) as Record<string, Rsvp> }));
+      .map(readEvent);
   }
 
   private event(id: number): HouseEvent | null {
-    const r = this.sql
-      .exec<Omit<HouseEvent, 'rsvp'> & { rsvp: string }>(
-        'SELECT id, uid, name, game, at, note, rsvp FROM events WHERE id = ?',
-        id,
-      )
-      .toArray()[0];
-    return r ? { ...r, rsvp: JSON.parse(r.rsvp) as Record<string, Rsvp> } : null;
+    const r = this.sql.exec<EventRow>(`SELECT ${EVENT_COLUMNS} FROM events WHERE id = ?`, id).toArray()[0];
+    return r ? readEvent(r) : null;
   }
 
   // ---------- เพลงในบ้าน ----------
@@ -11239,6 +11521,7 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    if (this.visits.sockets.has(ws)) return this.visits.message(ws, message);
     if (this.gone.has(ws)) return;
     const me = ws.deserializeAttachment() as Peer;
     const now = Date.now();
@@ -12030,10 +12313,17 @@ export class SpaceDO extends DurableObject<Env> {
         const now = Date.now();
         if (m.op === 'ask') {
           if (this.dndRefuses(ws, target, now)) return;
-          if (!this.tableList().some((t) => t.table === m.table))
-            return this.send(ws, { v: 1, t: 'error', code: 'no_table' });
-          // between two people, not two connections: another tab or a reload does not start a new wait
+          const conf = this.tableConfs().find((c) => c.table === m.table);
           const { uid } = target.deserializeAttachment() as Peer;
+          if (!conf) return this.send(ws, { v: 1, t: 'error', code: 'no_table' });
+          if (
+            !tableAdmits(conf.access, me.uid) ||
+            !tableAdmits(conf.access, uid) ||
+            this.blockedPlayers(uid).includes(me.uid) ||
+            this.blockedPlayers(me.uid).includes(uid)
+          )
+            return this.send(ws, { v: 1, t: 'error', code: 'no_target' });
+          // between two people, not two connections: another tab or a reload does not start a new wait
           const pair = `invite:${me.uid}>${uid}`;
           if (this.tooSoon(pair, INVITE_GAP_MS, now)) {
             const wait = (this.asked.get(pair) ?? now) + INVITE_GAP_MS - now;
@@ -12041,7 +12331,7 @@ export class SpaceDO extends DurableObject<Env> {
           }
           if (this.invites.size > 500)
             for (const [k, i] of this.invites) if (now - i.at > INVITE_TTL_MS) this.invites.delete(k);
-          this.invites.set(`${me.sid}>${m.to}`, { at: now, table: m.table, open: true });
+          this.invites.set(`${me.sid}>${m.to}`, { at: now, table: m.table, open: true, from: me.sid, to: m.to });
           this.pushCall([uid], me, 'game');
         } else {
           // an answer only goes to someone who asked me lately (once), and a withdrawal only to someone I asked
@@ -12143,13 +12433,11 @@ export class SpaceDO extends DurableObject<Env> {
       case 'event.rsvp': {
         const event = this.event(m.id);
         if (!event) return this.send(ws, { v: 1, t: 'error', code: 'no_event' });
-        const changed = event.rsvp[me.uid] !== m.rsvp;
-        event.rsvp[me.uid] = m.rsvp;
-        this.sql.exec('UPDATE events SET rsvp = ? WHERE id = ?', JSON.stringify(event.rsvp), m.id);
+        const changed = reply(this.sql, event, me.uid, m.rsvp);
         if (changed && me.uid !== event.uid && event.at >= now) {
           this.markDay(me.uid, 'active', now);
           const host = this.memberRow(event.uid);
-          if (m.rsvp === 'yes' && host && !host.banned) this.markDay(event.uid, 'host', now);
+          if (event.rsvp[me.uid] === 'yes' && host && !host.banned) this.markDay(event.uid, 'host', now);
         }
         return this.broadcast({ v: 1, t: 'event', event });
       }
@@ -12157,9 +12445,20 @@ export class SpaceDO extends DurableObject<Env> {
         const event = this.event(m.id);
         if (!event || (event.uid !== me.uid && !this.can(me.uid, 'board')))
           return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
-        this.sql.exec('DELETE FROM events WHERE id = ?', m.id);
+        const ids =
+          m.future && event.series
+            ? this.sql
+                .exec<{ id: number }>(
+                  "DELETE FROM events WHERE uid = ? AND at >= ? AND json_extract(details, '$.series.id') = ? RETURNING id",
+                  event.uid,
+                  event.at,
+                  event.series.id,
+                )
+                .toArray()
+            : this.sql.exec<{ id: number }>('DELETE FROM events WHERE id = ? RETURNING id', m.id).toArray();
         this.scheduleAlarm();
-        return this.broadcast({ v: 1, t: 'event.del', id: m.id });
+        for (const { id } of ids) this.broadcast({ v: 1, t: 'event.del', id });
+        return;
       }
       case 'wb.stroke': {
         const row = this.sql
@@ -12177,10 +12476,12 @@ export class SpaceDO extends DurableObject<Env> {
   }
 
   override async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    if (this.visits.sockets.has(ws)) return this.visits.leave(ws);
     this.drop(ws, code);
   }
 
   override async webSocketError(ws: WebSocket): Promise<void> {
+    if (this.visits.sockets.has(ws)) return this.visits.leave(ws);
     this.drop(ws, 1011);
   }
 

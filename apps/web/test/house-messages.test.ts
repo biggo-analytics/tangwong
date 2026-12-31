@@ -865,8 +865,31 @@ describe('HouseSession: music, schedule and tables', () => {
       [2, 100],
     ]);
     expect(h.notices.value.map((n) => n.text)).toEqual(['แพรว นัดวงใหม่']);
+    expect(h.notices.value[0]?.target).toEqual({ k: 'events', id: 1 });
     ws.receive({ v: 1, t: 'event.del', id: 1 });
     expect(h.events.value.map((e) => e.id)).toEqual([2]);
+  });
+
+  it('opens the promoted occurrence from the bell and removes erased members from cached queues', () => {
+    const { h, ws } = open();
+    const event: HouseEvent = {
+      id: 28,
+      uid: 'host',
+      name: 'แพรว',
+      game: 'meeting',
+      at: Date.now() + 60000,
+      note: '',
+      capacity: 1,
+      rsvp: { host: 'yes' },
+      waiting: ['gone', 'me'],
+      series: { id: 27, week: 2, weeks: 2 },
+    };
+    ws.receive({ v: 1, t: 'event', event });
+    ws.receive({ v: 1, t: 'purge', uid: 'gone' });
+    expect(h.events.value[0]?.waiting).toEqual(['me']);
+    ws.receive({ v: 1, t: 'event', event: { ...event, rsvp: { me: 'yes' }, waiting: [] } });
+    expect(h.notices.value).toHaveLength(1);
+    expect(loadNotices(h.id, 'me')[0]?.target).toEqual({ k: 'events', id: 28 });
   });
 
   it('takes the list of tables as it is sent', () => {

@@ -101,10 +101,39 @@ test('the first page, player client, owner tools, house festivals, optional team
   let meetSend = 0;
   let office = 0;
   let areas = 0;
+  // A separate gzip cap for each explicit workflow, including its styles. The map's
+  // project labels and shared work reader are loaded by the world and still count towards total.
+  const lazyLimits = {
+    NewLook: 2,
+    EraseAll: 2,
+    Visit: 5,
+    RecordClip: 3,
+    GameGallery: 4,
+    GameClub: 5,
+    TableEditor: 2,
+    MyWork: 3,
+    ProjectLinks: 2,
+    Schedule: 4,
+    DestinationLinks: 1,
+  };
+  const lazySizes = new Map();
+  const startup = read('startup.js').toString();
   const meetPlan = { Strip: 0, Dialog: 0 };
   for (const name of fs.readdirSync(path.join(dist, 'assets'))) {
     if (!/\.(js|css)$/.test(name)) continue;
     const bytes = gzipSync(read(`assets/${name}`)).length;
+    const screen = /^([a-zA-Z]+)-[\w-]+\.(?:js|css)$/.exec(name)?.[1];
+    if (Object.hasOwn(lazyLimits, screen)) {
+      assert.ok(!html.includes(name) && !sw.includes(name) && !startup.includes(name), `${name} must load on demand`);
+      lazySizes.set(screen, (lazySizes.get(screen) ?? 0) + bytes);
+      if (screen === 'NewLook' || screen === 'EraseAll')
+        assert.doesNotMatch(
+          read(`assets/${name}`).toString(),
+          /(?:from|import)\s*"\.\/House-/,
+          'keep the house out of onboarding',
+        );
+      continue;
+    }
     // The operator monitor (/admin, ADR 0027) is a lazy chunk that only /admin loads and the service worker never
     // precaches, so players never download it. It has its own budget instead of eating into theirs.
     if (/^Monitor-[\w-]+\.(?:js|css)$/.test(name)) {
@@ -240,6 +269,10 @@ test('the first page, player client, owner tools, house festivals, optional team
     }
     total += bytes;
     if (html.includes(`/assets/${name}`)) entry += bytes;
+  }
+  for (const [screen, limit] of Object.entries(lazyLimits)) {
+    const bytes = lazySizes.get(screen);
+    assert.ok(bytes > 0 && bytes <= limit * 1024, `${screen} on-demand JS + CSS gzip: ${bytes} bytes`);
   }
   assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
   assert.ok(packLists <= 120 * 1024, `pack lists JS gzip: ${packLists} bytes`);
@@ -454,7 +487,10 @@ test('service worker is versioned, caches the shell and never caches the API', (
   );
   assert.doesNotMatch(headers, /doubleclick|googlesyndication|googleadservices/);
   // the player is embedded from the cookieless host only (lib/music.ts `host`)
-  assert.match(headers, /frame-src https:\/\/www\.youtube-nocookie\.com;/);
+  assert.match(
+    headers,
+    /frame-src https:\/\/www\.youtube-nocookie\.com https:\/\/docs\.google\.com https:\/\/miro\.com\/app\/live-embed\/;/,
+  );
   assert.match(headers, /autoplay=\(self "https:\/\/www\.youtube-nocookie\.com"\)/);
   assert.doesNotMatch(
     headers,

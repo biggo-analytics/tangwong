@@ -196,6 +196,53 @@ it('shows filtered tools to a member and clears the entire private view on a liv
   expect(host.querySelector('[role="alert"]')).toBeNull();
 });
 
+it('ignores a stale room reply while the permission recheck is pending', async () => {
+  let first!: (r: Response) => void;
+  let second!: (r: Response) => void;
+  http
+    .mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          first = resolve;
+        }),
+    )
+    .mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          second = resolve;
+        }),
+    );
+  await draw();
+  expect(http.mock.calls[0]![1].headers).toMatchObject({ 'X-TW-Viewer': uid });
+  house.teamChanges.value = { zone: 'meet', revision: state.revision + 1 };
+  first(await reply(state));
+  await settle();
+  expect(http).toHaveBeenCalledTimes(2);
+  expect(host.textContent).not.toContain(state.name);
+  second(await reply({ error: 'ไม่มีสิทธิ์' }, 403));
+  await settle();
+  expect(host.textContent).not.toContain(state.name);
+  expect(host.textContent).toContain('ไม่มีสิทธิ์');
+  await click('โหลดใหม่');
+  expect(host.textContent).toContain(state.name);
+  act(() => {
+    house.status.value = 'signedout';
+  });
+  const previous = http.mock.calls.length;
+  document.dispatchEvent(new Event('visibilitychange'));
+  house.teamChanges.value = { zone: 'meet' };
+  await settle();
+  expect(http).toHaveBeenCalledTimes(previous);
+  expect(host.textContent).not.toContain(state.name);
+});
+
+it('does not redirect a stale project shortcut to an unrelated meeting room', async () => {
+  act(() => render(<TeamHub house={house} members={members} zone="rm123" initial="work" task="removed" />, host));
+  await settle();
+  expect(host.textContent).toContain('ไม่พบห้องโครงการนี้แล้ว');
+  expect(http).not.toHaveBeenCalled();
+});
+
 it('keeps failed actions explicit, reloads once on conflict and drafts the evening report from reportedAt only', async () => {
   state.tasks = [task({ updated: Date.now(), result: 'ข้อมูลเมื่อวาน' })];
   await draw();
@@ -447,6 +494,7 @@ it('navigates with the mobile tool picker and refuses untrusted links in a priva
   ];
   await draw();
   change('.th-mobile', 'room');
+  await act(() => vi.dynamicImportSettled());
   const links = host.querySelectorAll('a');
   expect(links).toHaveLength(1);
   expect(links[0]!.rel).toContain('noreferrer');

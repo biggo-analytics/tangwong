@@ -35,7 +35,7 @@ const groups = [
     tint: 'sky',
     items: [
       ['team', 'พื้นที่ทีม', 'meet', 'ห้องประชุมและงานของทีม'],
-      ['dashboard', 'งานของฉัน', 'check', 'งานที่มอบหมายและนัดประชุม'],
+      ['dashboard', 'งานของฉัน', 'check', 'รวมงานบอร์ด โครงการ งานรายวัน และนัดประชุม'],
       ['cowork', 'ทำงานด้วยกัน', 'timer', 'จับเวลาทำงานและพักด้วยกัน'],
       ['help', 'ขอความช่วยเหลือ', 'help', 'ติดป้ายเหนือหัวให้เพื่อนช่วย'],
       ['booking', 'จองห้อง', 'calendar', 'จองห้องประชุมตามเวลา'],
@@ -67,6 +67,7 @@ type Props = {
   tab: string;
   close: () => void;
   openTab: (tab: string) => void;
+  openCard?: (board: number, card: number) => void;
   enterTable: (table: string) => void;
   talk: (sid: number) => void;
   enter: (zone: string) => void;
@@ -145,12 +146,16 @@ export function Activities(props: Props) {
     if (showGrid) root.current?.querySelector<HTMLElement>(`[data-act="${left.current}"]`)?.focus();
     else back.current?.focus();
   }, [showGrid]);
-  if (tab === 'team')
+  // The project lamp opens its dashboard. Inbox links also identify one task in the room.
+  const project = /^team:(meet|rm[1-9]\d*)(?::([^:]+))?$/.exec(tab);
+  if (tab === 'team' || project)
     return (
       <TeamDialog
         house={house}
         members={props.members}
-        zone={zone}
+        zone={project?.[1] ?? zone}
+        initial={project ? (project[2] ? 'work' : 'dashboard') : undefined}
+        task={project?.[2]}
         close={close}
         talk={(sid) => {
           close();

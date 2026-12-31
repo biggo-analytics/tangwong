@@ -36,7 +36,7 @@ struct Site {
         owns(url) && route(url).matches(#"/h/[a-z0-9]{10}/?"#)
     }
 
-    /// A pasted link may open a house, an invitation, a message or a task. The server checks membership.
+    /// Allow a single destination on a pasted house link. The server checks membership or guest approval.
     func houseLink(_ text: String) -> URL? {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard value.utf8.count <= 256, let url = URL(string: value), isHouse(url),
@@ -45,6 +45,10 @@ struct Site {
         guard let query = parts.percentEncodedQuery else { return url }
         if query.matches(#"invite=[0-9]{9,11}\.[A-Za-z0-9_-]{43}"#) ||
             query.matches(#"task=[0-9]{1,12}\.[0-9]{1,12}"#) ||
+            query.matches(#"meet=(?:meet|rm[1-9][0-9]{0,14})"#) ||
+            query.matches(#"table=[a-z]{2,8}-[1-9][0-9]{0,3}"#) ||
+            query.matches(#"event=[1-9][0-9]{0,15}"#) ||
+            query.matches(#"visit=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"#) ||
             query.matches(#"m=(?:c[0-9]{1,9}|d[A-Za-z0-9_]{1,64}-[A-Za-z0-9_]{1,64})-[0-9]{1,12}"#) {
             return url
         }

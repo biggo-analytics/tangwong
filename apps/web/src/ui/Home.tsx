@@ -19,6 +19,7 @@ import { ProfileForm } from './Profile';
 import { ProfileMenu } from './ProfileMenu';
 import { PublicLinks } from './PublicLinks';
 import { AccountCard } from './SignIn';
+import { StartGoal } from './StartGoal';
 import '../styles/landing.css';
 
 const ConnectedApps = lazyScreen(
@@ -86,6 +87,7 @@ export function Home() {
                 onSignOut={() => void logout()}
               />
             </div>
+            <StartGoal />
             <MyHouses key={user.uid} uid={user.uid} />
           </>
         )}

@@ -230,7 +230,7 @@ export function LineGroupLink({ house, staff }: { house: string; staff: boolean 
       <h3>แจ้งเตือนเข้ากลุ่ม LINE</h3>
       {info.linked ? (
         <p>
-          ผูกกลุ่มแล้ว บอทจะแจ้งนัดใหม่และเตือนก่อนเริ่ม 30 นาที{' '}
+          ผูกกลุ่มแล้ว บอทจะแจ้งนัดใหม่และเตือนก่อนเริ่ม 30 นาที ผู้เริ่ม Daily หรือเจ้าของบ้านสำหรับประชุมอื่นเลือกตรวจและส่งสรุปเข้ากลุ่มได้{' '}
           {staff && (
             <ConfirmButton
               class="btn sm ghost"
@@ -261,7 +261,7 @@ export function LineGroupLink({ house, staff }: { house: string; staff: boolean 
           </ol>
         ) : (
           <p>
-            ให้บอทโพสต์นัดและเตือนเพื่อนในกลุ่ม LINE อัตโนมัติ{' '}
+            ให้บอทโพสต์นัดและเตือนเพื่อนในกลุ่ม LINE อัตโนมัติ และเปิดให้ผู้มีสิทธิ์ตรวจและยืนยันส่งสรุปเข้ากลุ่ม{' '}
             <button
               type="button"
               class="btn sm primary"

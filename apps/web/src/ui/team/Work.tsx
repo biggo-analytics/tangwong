@@ -328,9 +328,10 @@ function Morning(props: Panel) {
   );
 }
 
-export function Work(props: Panel & { mode: 'morning' | 'evening' | 'help' | 'work' }) {
+export function Work(props: Panel & { mode: 'morning' | 'evening' | 'help' | 'work'; task?: string }) {
   const { view, uid, mode, today } = props;
   const [mine, setMine] = useState(mode !== 'help');
+  const [target, focus] = useState(mode === 'work' ? props.task : undefined);
   const [board, setBoard] = useState(false);
   const [query, search] = useState('');
   const [filter, choose] = useState('');
@@ -352,6 +353,15 @@ export function Work(props: Panel & { mode: 'morning' | 'evening' | 'help' | 'wo
           .includes(query.trim().toLowerCase())),
   );
   if (mode === 'morning') return <Morning {...props} />;
+  if (target)
+    return (
+      <div class="th-stack">
+        <button class="th-btn" type="button" onClick={() => focus(undefined)}>
+          ดูงานอื่นในโครงการ
+        </button>
+        <Cards {...props} items={tasks.filter((t) => t.id === target)} />
+      </div>
+    );
   return (
     <div class="th-stack">
       {mode === 'work' && <Intake {...props} />}

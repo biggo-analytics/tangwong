@@ -1,0 +1,29 @@
+.clip-modal {
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+  padding: 16px;
+}
+.clip-modal p {
+  margin: 0;
+}
+.clip-modal video,
+.clip-modal audio {
+  background: #131621;
+  border-radius: 12px;
+  width: 100%;
+  max-height: 50dvh;
+}
+.clip-modal div {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.clip-modal select {
+  max-width: 100%;
+  padding: 7px;
+  border-radius: 8px;
+  background: var(--card-2);
+  color: var(--ink);
+}

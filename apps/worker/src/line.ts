@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import { fromB64url, sign } from './auth';
+import { linePayload } from './events-rust';
 import { providerStatus } from './upstream';
 
 /**
@@ -44,8 +45,11 @@ async function call(env: Env, path: string, payload: unknown, retryKey?: string)
   return ok;
 }
 
-export const linePush = (env: Env, to: string, text: string) =>
-  call(env, 'push', { to, messages: [{ type: 'text', text: text.slice(0, 4900) }] }, crypto.randomUUID());
+export function linePush(env: Env, to: string, text: string) {
+  const body = linePayload(text, false);
+  if (body === null) return Promise.resolve(false);
+  return call(env, 'push', { to, messages: [{ type: 'text', text: body }] }, crypto.randomUUID());
+}
 
 export const lineReply = (env: Env, replyToken: string, text: string) =>
   call(env, 'reply', { replyToken, messages: [{ type: 'text', text }] });

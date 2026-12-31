@@ -21,6 +21,32 @@ A new house has one Pok Deng table and one dummy table. If the game you want has
 **จัดวงเกม** (manage game tables) presses **เปิดวง** (open a table). The short rules of every game are in **วิธีเล่น →
 เกม** (how to play, games) at the bottom of the side panel.
 
+### Private tables and player blocks
+
+Members with the tables permission can expand **สิทธิ์เข้าวง** when creating a table or editing its rules between rounds.
+Enable **วงส่วนตัว** to pick who may play and watch, or leave the table open and block individual members. Saving removes
+excluded players and returns their chips. The table name stays visible. Opening a private table to new people starts a
+fresh board, keeps the remaining seats and chips, and hides older chat and round replays.
+
+Any member can open **เล่น → วงเกม → เล่นข้ามวัน · ทัวร์นาเมนต์ → บล็อกผู้เล่น** to stop direct game invitations between two
+people. This cancels ringing invitations and pending correspondence games involving both people. Games already under
+way can finish. If a blocked player leaves the house and returns, the block still applies. Leaving a house removes
+private table grants, so a returning member needs to be added again.
+
+### Correspondence games and tournaments
+
+1. Choose **เล่น → วงเกม → เล่นข้ามวัน · ทัวร์นาเมนต์ → ชวนเล่น** and select XO or Thai checkers and 24 or 72 hours per turn.
+2. Invite one friend for a duel, or three or seven for a knockout tournament. The host plays first and players are paired
+   in selection order. Only invited members see the event.
+3. Ask each player to open **เกมของฉัน** and choose **ตอบรับ** within seven days. Everyone must accept. A decline cancels
+   the invitation for the group.
+4. Make a move, leave and return to **เกมของฉัน** on your next turn. The house sends a notice and supports device alerts.
+   Timeouts and resignations give the win to the opponent. A draw starts a fresh board with the other side opening.
+   Once all matches finish, the winners advance automatically.
+
+No chips are used. The house keeps up to 64 events and results last up to 30 days. Leaving the house removes games that
+include that member.
+
 ### Other ways in
 
 - **ตั้งวง** (start a game) in the control bar. A card says **ร่วมเล่น** (join) when somebody plays, or **เปิดวงเล่น** (open
