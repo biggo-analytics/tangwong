@@ -188,13 +188,15 @@ it('more claimed desks than free spots: the rest are released and their pieces s
   });
 });
 
-it('a game running at a set table blocks the apply and nothing changes', async () => {
+// Use the actual method contract so a refusal can never silently become a successful test stub.
+type SetCloser = { closeSetsInRooms: SpaceDO['closeSetsInRooms'] };
+it.each(['set_playing', 'set_restricted'] as const)('%s blocks the apply and nothing changes', async (reason) => {
   const { stub } = await fixture();
   await runInDurableObject(stub, async (o: SpaceDO, state) => {
     const sql = state.storage.sql;
-    (o as unknown as { closeSetsInRooms: () => Promise<boolean> }).closeSetsInRooms = async () => false;
+    (o as unknown as SetCloser).closeSetsInRooms = async () => reason;
     const before = JSON.stringify(sql.exec('SELECT id, deleted_at FROM rooms ORDER BY id').toArray());
-    expect(await o.replanHouse('compact-c', true)).toEqual({ ok: false, reason: 'set_playing' });
+    expect(await o.replanHouse('compact-c', true)).toEqual({ ok: false, reason });
     expect(JSON.stringify(sql.exec('SELECT id, deleted_at FROM rooms ORDER BY id').toArray())).toBe(before);
     expect(sql.exec("SELECT 1 FROM kv WHERE k = 'replan_last'").toArray()).toHaveLength(0);
   });
@@ -226,10 +228,10 @@ it('the one-off runs for its own house only, waits while a game runs, and runs o
   await runInDurableObject(mine.stub, async (o: SpaceDO, state) => {
     const sql = state.storage.sql;
     const flag = () => sql.exec("SELECT 1 FROM kv WHERE k = 'replan:compact-c'").toArray().length;
-    const auto = o as unknown as Auto & { closeSetsInRooms: () => Promise<boolean> };
+    const auto = o as unknown as Auto & SetCloser;
     const real = auto.closeSetsInRooms;
     const old = JSON.stringify(roomsLive(sql));
-    auto.closeSetsInRooms = async () => false;
+    auto.closeSetsInRooms = async () => 'set_playing' as const;
     await auto.autoReplan(mine.house.id);
     expect(flag()).toBe(0);
     expect(JSON.stringify(roomsLive(sql))).toBe(old);

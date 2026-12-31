@@ -30,13 +30,8 @@ const Visit = lazyScreen('ห้องรอ', async () => {
   return (await import('./Visit')).Visit;
 });
 const HouseApp = lazyScreen('บ้าน', async () => {
-  // Production can place browser-wasm in the House chunk. Either dynamic import can
-  // evaluate tree sprites immediately, even when a cached module outruns the catalogue.
+  // The shared House chunk reads tree sprites on evaluation. Fetch the catalogue first.
   await loadFurniture();
-  void import('../lib/browser-wasm').then(
-    (m) => m.worldWasm(),
-    () => {},
-  );
   return (await import('./House')).HouseApp;
 });
 
