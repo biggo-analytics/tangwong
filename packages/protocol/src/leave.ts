@@ -1,6 +1,8 @@
 /*
- * Leave requests (ADR 0043). One new client message `lv` with an `action` (like `gh`), and server messages that carry
- * only what the receiver may see. Everything here is additive; old clients ignore a `t` they do not know.
+ * Leave requests (ADR 0043, and ADR 0056 for the way a request goes). One client message `lv` with an `action` (like
+ * `gh`), and server messages that carry only what the receiver may see. Everything here is additive; old clients ignore
+ * a `t` they do not know. The Worker computes with the Rust kernel `leave.rs`; the functions here are its reference and
+ * give the form its preview.
  */
 import * as v from 'valibot';
 import type { Perm } from './roles';
@@ -13,8 +15,26 @@ export const LV_REASON_MAX = 300;
 export const LV_NOTE_MAX = 300;
 export const LV_NAME_MAX = 30;
 export const LV_RANGE_MAX_DAYS = 366;
-/** How many days back a request may start (sick leave is often filed afterwards). */
+/** How many days back a request may start (sick leave is often filed afterwards), unless its type says otherwise. */
 export const LV_BACK_DAYS = 30;
+/** The weekdays a house works, unless it says otherwise: Monday to Friday (0 is Sunday). */
+export const LV_WEEK: readonly number[] = [1, 2, 3, 4, 5];
+/** Whether pay goes on, in part or not at all. For people to read; nothing is computed from it. */
+export const LV_PAYS = ['full', 'part', 'none'] as const;
+export type LvPay = (typeof LV_PAYS)[number];
+/** Documents of a request: how many, how large each, and which kinds. */
+export const LV_FILES_MAX = 5;
+export const LV_FILE_BYTES = 10 * 1024 * 1024;
+export const LV_FILE_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+export const LV_FILE_ID = /^v[a-z0-9]{20}$/;
+/** All documents of a house together. */
+export const LV_FILES_QUOTA = 500_000_000;
+/** Requests approved at once. */
+export const LV_BULK_MAX = 30;
+/** Working days until an approver hears of a waiting request again, unless the house says otherwise (0: never). */
+export const LV_REMIND = 1;
+/** How often at most: after this many mornings nobody is helped by another one. */
+export const LV_REMIND_TIMES = 5;
 /** Working minutes in one day: 8 hours. */
 export const LV_DAY_MINS = 480;
 /** Teams (a team is a group of people with heads who approve their leave), and people in one. */
@@ -25,7 +45,7 @@ export const LV_WAIT_MAX = 30;
 /** Phase 2: holidays kept, rows of one holiday import, a name's length, the most days carried over. */
 export const LV_HOLIDAYS_MAX = 400;
 export const LV_HOL_IMPORT_MAX = 200;
-export const LV_HOL_NAME_MAX = 60;
+export const LV_HOL_NAME_MAX = 160;
 export const LV_CARRY_MAX = 60;
 /** Notices kept per person. */
 export const LV_NOTICES_KEPT = 100;
@@ -43,7 +63,8 @@ export type LvStepKind = (typeof LV_STEP_KINDS)[number];
 export const LV_YEAR_STARTS = ['01-01', '10-01'] as const;
 /** When the year of days begins: 1 January (the calendar year) or 1 October (the fiscal year). */
 export type LvYearStart = (typeof LV_YEAR_STARTS)[number];
-export const LV_CSV_COLS = ['name', 'team', 'type', 'from', 'to', 'days', 'status', 'by'] as const;
+/** New columns go at the end: an open page of an older version reads the preview by position. */
+export const LV_CSV_COLS = ['name', 'team', 'type', 'from', 'to', 'days', 'status', 'by', 'no', 'pay'] as const;
 export type LvCsvCol = (typeof LV_CSV_COLS)[number];
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -72,14 +93,19 @@ export function lvPeriodRange(period: number, start: LvYearStart): { from: strin
 }
 
 /**
- * Whether a request starting on `from` may be filed on `today`: 'ok', 'late' (before the days a type needs in advance,
- * or too far back) or 'far' (past the end of next year). The Worker's check, and the form's, so they always agree.
+ * Whether a request starting on `from` may be filed on `today`: 'ok', 'late' (before the days a type needs in advance),
+ * 'past' (further back than the type allows) or 'far' (past the end of next year).
  */
-export function lvFiling(advance: number, from: string, today: string): 'ok' | 'late' | 'far' {
+export function lvFiling(
+  advance: number,
+  from: string,
+  today: string,
+  back: number = LV_BACK_DAYS,
+): 'ok' | 'late' | 'past' | 'far' {
   const start = lvDayNumber(from);
   const now = lvDayNumber(today);
-  if (start === undefined || now === undefined) return 'late';
-  if (start < now - LV_BACK_DAYS || (advance && start < now + advance)) return 'late';
+  if (start === undefined || now === undefined || start < now - back) return 'past';
+  if (advance && start < now + advance) return 'late';
   return Number(from.slice(0, 4)) > Number(today.slice(0, 4)) + 1 ? 'far' : 'ok';
 }
 /** The earliest start for a type that needs `advance` days: `today` plus that, as `YYYY-MM-DD`. */
@@ -171,11 +197,8 @@ export function lvCsvCell(value: string | number): string {
   return /[",;\t\n\r]/.test(t) ? `"${t.replaceAll('"', '""')}"` : t;
 }
 
-/** Monday to Friday (1970-01-01 was a Thursday). */
-const isWorkday = (day: number) => {
-  const w = (((day + 4) % 7) + 7) % 7;
-  return w !== 0 && w !== 6;
-};
+/** 0 is Sunday (1970-01-01 was a Thursday). */
+const weekday = (day: number) => (((day + 4) % 7) + 7) % 7;
 const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
 
 export interface LvSpan {
@@ -185,17 +208,24 @@ export interface LvSpan {
   t1?: string | undefined;
   t2?: string | undefined;
 }
+/** Which days count: the weekdays the house works, or `every` day of the calendar, as the law counts maternity leave. */
+export interface LvCount {
+  week?: readonly number[] | undefined;
+  every?: boolean | undefined;
+}
 /**
- * Working minutes a request takes: Monday to Friday only, 480 a day, and not the house's holidays (`holidays`, as
+ * Working minutes a request takes: the days the house works, 480 each, and not its holidays (`holidays`, as
  * `YYYY-MM-DD`; a holiday is no working day, so it neither counts nor takes a half day off). A half day is 240. By
  * hours it is one day (`from` = `to`) and the lunch hour 12:00 to 13:00 does not count. Returns undefined for a span
  * that makes no sense, and 0 for one that holds no working day.
  */
-export function lvMinutes(s: LvSpan, holidays?: ReadonlySet<string>): number | undefined {
+export function lvMinutes(s: LvSpan, holidays?: ReadonlySet<string>, count: LvCount = {}): number | undefined {
   const a = lvDayNumber(s.from);
   const b = lvDayNumber(s.to);
   if (a === undefined || b === undefined || b < a || b - a >= LV_RANGE_MAX_DAYS) return undefined;
-  const work = (d: number) => isWorkday(d) && !holidays?.has(new Date(d * 86_400_000).toISOString().slice(0, 10));
+  const week = count.week ?? LV_WEEK;
+  const work = (d: number) =>
+    !!count.every || (week.includes(weekday(d)) && !holidays?.has(new Date(d * 86_400_000).toISOString().slice(0, 10)));
   if (s.part === 'hours') {
     if (a !== b || !s.t1 || !s.t2 || !TIME.test(s.t1) || !TIME.test(s.t2)) return undefined;
     const [m1, m2] = [minutes(s.t1), minutes(s.t2)];
@@ -211,6 +241,22 @@ export function lvMinutes(s: LvSpan, holidays?: ReadonlySet<string>): number | u
   return Math.max(0, total);
 }
 
+/** Whether two requests share any time. A morning ends at 12:00 and an afternoon begins at 13:00. */
+export function lvClash(a: LvSpan, b: LvSpan): boolean {
+  const nr = (date: string) => lvDayNumber(date) ?? 0;
+  const on = (s: LvSpan, day: number): [number, number] =>
+    s.part === 'hours'
+      ? [minutes(s.t1 ?? '00:00'), minutes(s.t2 ?? '24:00')]
+      : [s.part === 'pm' && day === nr(s.from) ? 13 * 60 : 0, s.part === 'am' && day === nr(s.to) ? 12 * 60 : 24 * 60];
+  const first = Math.max(nr(a.from), nr(b.from));
+  const last = Math.min(nr(a.to), nr(b.to));
+  if (first > last) return false;
+  // in between both take the whole day
+  return (
+    first + 1 < last || [first, last].some((day) => on(a, day)[0] < on(b, day)[1] && on(b, day)[0] < on(a, day)[1])
+  );
+}
+
 const id = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(Number.MAX_SAFE_INTEGER));
 const text = (max: number) => v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max), v.regex(/^[^\p{Cc}]*$/u));
 const note = v.pipe(v.string(), v.trim(), v.maxLength(LV_NOTE_MAX), v.regex(/^(?:[^\p{Cc}]|[\n\r\t])*$/u));
@@ -220,6 +266,8 @@ const date = v.pipe(
 );
 const time = v.pipe(v.string(), v.regex(TIME));
 const uid = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
+const upTo = (max: number) => v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(max));
+const files = v.pipe(v.array(v.pipe(v.string(), v.regex(LV_FILE_ID))), v.maxLength(LV_FILES_MAX));
 
 export const LvTypeSchema = v.strictObject({
   /** Left out for a new type. */
@@ -232,6 +280,16 @@ export const LvTypeSchema = v.strictObject({
   advance: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(60)),
   /** May be taken by the hour. */
   hourly: v.boolean(),
+  // Added later (ADR 0056). A page from before sends none of them, and the house then keeps what it has.
+  pay: v.optional(v.picklist(LV_PAYS)),
+  /** A document is asked for from this many days on, such as a medical certificate; 0 means never. */
+  doc: v.optional(upTo(366)),
+  /** The most days in one request; 0 means no limit but the days a year. */
+  run: v.optional(upTo(366)),
+  /** How many days back a request may start; left out: LV_BACK_DAYS. */
+  back: v.optional(upTo(366)),
+  /** Weekends and holidays count too. */
+  every: v.optional(v.boolean()),
 });
 export type LvType = v.InferOutput<typeof LvTypeSchema> & { id: number };
 
@@ -257,6 +315,11 @@ export const LvActionSchema = v.variant('op', [
     /** Phase 2: when the year of days begins, and how many days left over carry to the next year (null: none). */
     yearStart: v.optional(v.picklist(LV_YEAR_STARTS)),
     carry: v.optional(v.nullable(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(LV_CARRY_MAX)))),
+    /** The weekdays the house works (0 is Sunday). */
+    week: v.optional(v.pipe(v.array(upTo(6)), v.minLength(1), v.maxLength(7))),
+    /** Working days until a waiting request is brought up again, and until the owner is asked as well (0: never). */
+    remind: v.optional(upTo(30)),
+    rise: v.optional(upTo(30)),
   }),
   /** `forms`: add holidays (a day not in the working days), or when a day is there, `update` its name or `skip` it. */
   v.strictObject({
@@ -320,9 +383,59 @@ export const LvActionSchema = v.variant('op', [
     t1: v.optional(time),
     t2: v.optional(time),
     reason: text(LV_REASON_MAX),
+    /** Who looks after the work meanwhile. */
+    cover: v.optional(uid),
+    /** Documents uploaded before (`leave-files`). */
+    files: v.optional(files),
+    /** File it for this member. For people with `forms` and for those who approve that member's requests. */
+    for: v.optional(uid),
   }),
-  v.strictObject({ op: v.literal('cancel'), id }),
+  /** Change a request that was sent back, or that nobody has agreed to yet. It starts again at the first step. */
+  v.strictObject({
+    op: v.literal('edit'),
+    id,
+    type: id,
+    from: date,
+    to: date,
+    part: v.picklist(LV_PARTS),
+    t1: v.optional(time),
+    t2: v.optional(time),
+    reason: text(LV_REASON_MAX),
+    cover: v.optional(uid),
+  }),
+  /**
+   * Take a request back: at once while it waits, and before an approved leave begins. Once the leave has begun this
+   * asks the last approver, with the note.
+   */
+  v.strictObject({ op: v.literal('cancel'), id, note: v.optional(note) }),
   v.strictObject({ op: v.literal('decide'), id, ok: v.boolean(), note: v.optional(note) }),
+  /** One request with everything about it, answered with `lv.req`. */
+  v.strictObject({ op: v.literal('open'), id }),
+  /** An approver sends it back to be changed, saying what. */
+  v.strictObject({ op: v.literal('back'), id, note: v.pipe(note, v.minLength(1)) }),
+  /** Approve several at once, each only if this person may. */
+  v.strictObject({
+    op: v.literal('bulk'),
+    ids: v.pipe(v.array(id), v.minLength(1), v.maxLength(LV_BULK_MAX)),
+  }),
+  /** Answer the wish to cancel a leave that has begun: `ok` cancels it. */
+  v.strictObject({ op: v.literal('undo'), id, ok: v.boolean(), note: v.optional(note) }),
+  /** The person no longer wants to cancel. */
+  v.strictObject({ op: v.literal('keep'), id }),
+  /** Remind the people it waits for, once a day. */
+  v.strictObject({ op: v.literal('nudge'), id }),
+  /** Documents that come later. */
+  v.strictObject({ op: v.literal('file'), id, files }),
+  v.strictObject({ op: v.literal('file.del'), file: v.pipe(v.string(), v.regex(LV_FILE_ID)) }),
+  /** Who approves in my place from one day to another; null ends it. */
+  v.strictObject({
+    op: v.literal('sub'),
+    uid: v.nullable(uid),
+    from: v.optional(date),
+    to: v.optional(date),
+  }),
+  /** The members this person may file for, and with `leave.all` the days each has left. Answered with `lv.people`. */
+  v.strictObject({ op: v.literal('people') }),
   v.strictObject({ op: v.literal('read') }),
 ]);
 export type LvAction = v.InferOutput<typeof LvActionSchema>;
@@ -356,6 +469,94 @@ export interface LvReq {
   can: boolean;
   /** For an approver: the requester's working minutes left of this type after the request is counted. */
   left?: number;
+  // Added later (ADR 0056); a request from before has none of them.
+  /** The number on the document: the Buddhist year it was filed in, and its place in that year. */
+  no?: string;
+  /** Sent back to be changed. The status stays `wait` for pages that do not know this. */
+  back?: LvAsk;
+  /** The leave has begun and the person asks to cancel it. The status stays `ok` until somebody answers. */
+  undo?: LvAsk;
+  /** The people it waits for now (member ids). */
+  waits?: string[];
+  /** What the last approver wrote with the approval. `note` is for a refusal only: older pages call it that. */
+  said?: string;
+  /** Who looks after the work meanwhile, and who filed it when that was somebody else (names). */
+  cover?: string;
+  filer?: string;
+  /** How many documents it has (`full` view), and whether the type asks for one that is not there yet. */
+  files?: number;
+  needDoc?: true;
+}
+/** Something asked of the other side: who asked (a name), when, and in what words. */
+export interface LvAsk {
+  by: string;
+  at: number;
+  note?: string;
+}
+
+/** What happened to a request, in order. */
+export type LvAct =
+  | 'new'
+  | 'auto'
+  | 'edit'
+  | 'ok'
+  | 'no'
+  | 'back'
+  | 'cancel'
+  | 'undo'
+  | 'undone'
+  | 'kept'
+  | 'keep'
+  | 'remind'
+  | 'nudge'
+  | 'rise'
+  | 'file'
+  | 'unfile';
+export interface LvLog {
+  at: number;
+  act: LvAct;
+  /** A name; empty for the house itself. */
+  by: string;
+  /** The approval step it happened at, from 0. */
+  step?: number;
+  /** Only for the person who asked and the approvers. */
+  note?: string;
+}
+export interface LvFile {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+  at: number;
+}
+/** Somebody else who is away in the same days: never why. */
+export interface LvMate {
+  uid: string;
+  name: string;
+  from: string;
+  to: string;
+  part: LvPart;
+  /** Not approved yet. */
+  wait?: true;
+}
+/** One request with everything about it that this person may see. */
+export interface LvDetail {
+  req: LvReq;
+  log: LvLog[];
+  /** The way it goes: the kind of each step and its people. */
+  way: LvRoute[];
+  files: LvFile[];
+  /** For an approver. */
+  mates?: LvMate[];
+  /** The first day of work after it. */
+  returns?: string;
+}
+/** A member on the overview: `file` when the asker may file for them, `bal` only with `leave.all`. */
+export interface LvPerson {
+  uid: string;
+  team?: string;
+  file?: true;
+  bal?: Record<number, { total: number; used: number; wait: number }>;
 }
 
 export interface LvGroup {
@@ -375,6 +576,10 @@ export interface LvCfg {
   /** Phase 2 (older servers leave them out: `01-01`, no carry). */
   yearStart?: LvYearStart;
   carry?: number | null;
+  /** ADR 0056 (older servers leave them out: Monday to Friday, no reminder, nobody asked above). */
+  week?: number[];
+  remind?: number;
+  rise?: number;
 }
 export interface LvHoliday {
   day: string;
@@ -428,8 +633,19 @@ export interface LvState {
   usedAll?: Record<string, Record<number, { used: number; wait: number }>>;
   /** `approve`: this person is, or may be, an approver (the owner, or holds "อนุมัติการลา"; a team head must hold it). */
   can: { forms: boolean; all: boolean; approve: boolean };
+  /** Leave that has begun and whose cancelling waits for this person. A list of its own: older pages would approve it. */
+  undos?: LvReq[];
+  /** Who approves in this person's place, and whose place they take today (names). */
+  sub?: { uid: string; from: string; to: string } | null;
+  stands?: string[];
 }
 export type LvNoticeKind = 'wait' | 'ok' | 'no' | 'cancelled' | 'auto';
+/**
+ * What a notice is about more exactly (ADR 0056). `kind` keeps to the first five, because older pages have a picture for
+ * those only. `text` always says it in words.
+ */
+export type LvNoticeMore =
+  'back' | 'edit' | 'undo' | 'undone' | 'kept' | 'remind' | 'nudge' | 'rise' | 'cover' | 'filed' | 'file';
 export interface LvNotice {
   id: number;
   kind: LvNoticeKind;
@@ -439,6 +655,7 @@ export interface LvNotice {
   text: string;
   at: number;
   read: boolean;
+  more?: LvNoticeMore;
 }
 /** What a leave card in a chat room says; the reason is never in it. */
 export interface LvCard {

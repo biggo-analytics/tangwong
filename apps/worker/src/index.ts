@@ -67,6 +67,7 @@ import {
   takeShare,
 } from './http';
 import { iceServers } from './ice';
+import { leaveFileRoutes } from './leave-file-routes';
 import { allowLineLink, lineBotEnabled, lineLink, lineReply, verifyLineSignature } from './line';
 import { mailRoutes, tellAccount } from './mail-routes';
 import { mcpRoutes } from './mcp';
@@ -892,6 +893,7 @@ app.get('/api/houses/:id/tables/:table/rounds', async (c) => {
 app.route('/api/houses/:id', bankRoutes);
 app.route('/api/houses/:id/files', fileRoutes);
 app.route('/api/houses/:id/task-files', taskFileRoutes);
+app.route('/api/houses/:id/leave-files', leaveFileRoutes);
 app.get('/api/houses/:id/tasks/boards/:board/export', exportRoute);
 
 // ---------- LINE group reminders ----------

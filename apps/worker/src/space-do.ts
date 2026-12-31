@@ -174,6 +174,7 @@ import {
   type LoanNotice,
   type Look,
   LookSchema,
+  type LvFile,
   type LvStatus,
   loanText,
   MAX_CHANNELS,
@@ -388,6 +389,7 @@ import {
   toggleDoor,
 } from './layout-rust';
 import { LeaveForms, type LeaveMsg } from './leave';
+import type { NewLeaveFile } from './leave-files';
 import { lineBotEnabled, linePush, whenText } from './line';
 import { MeetPlans } from './meet-plan';
 import { meetingMembers, workerMeeting } from './meeting-rust';
@@ -1171,6 +1173,11 @@ export class SpaceDO extends DurableObject<Env> {
       now: () => Date.now(),
       today: () => new Date(Date.now() + BANGKOK).toISOString().slice(0, 10),
       member,
+      members: () =>
+        this.sql
+          .exec<{ uid: string }>('SELECT uid FROM members WHERE banned = 0 ORDER BY joined, uid')
+          .toArray()
+          .map((r) => r.uid),
       ownerUid: () => this.sql.exec<{ uid: string }>("SELECT uid FROM members WHERE role = 'owner' LIMIT 1").one().uid,
       perms: (uid) => this.permsOfUid(uid),
       rolePerms: (id) => this.roleDefs().find((r) => r.id === id)?.perms,
@@ -1188,6 +1195,12 @@ export class SpaceDO extends DurableObject<Env> {
       },
       send: (ws, msg) => this.send(ws, msg),
       push: (uids, actor, key, body) => this.nudge(uids, actor, this.pushPayload(key, body)),
+      mail: (uids, draft, { label, query }) => {
+        const house = this.house();
+        if (house) this.mail().send(uids, { ...draft, action: { label, path: `/h/${house.id}?${query}` } });
+      },
+      wake: () => this.scheduleAlarm(),
+      filesGone: () => this.ctx.waitUntil(Promise.resolve().then(() => this.drainTaskFiles())),
       roomOk: (ch, uid) => {
         const room = this.channel(ch);
         return !!room && !room.group && (uid === undefined || this.canRead(room, uid));
@@ -1230,6 +1243,28 @@ export class SpaceDO extends DurableObject<Env> {
       },
     });
     return this.leaveForms;
+  }
+
+  // ---------- documents of leave requests (ADR 0056), RPC from the Worker ----------
+  async leaveFileReserve(uid: string, file: NewLeaveFile): Promise<'no_member' | 'lv_full' | 'lv_files' | null> {
+    const row = this.memberRow(uid);
+    if (!row || row.banned) return 'no_member';
+    const stuck = this.leave().files.reserve(uid, file);
+    if (!stuck) this.scheduleAlarm();
+    return stuck;
+  }
+
+  async leaveFileCancel(id: string): Promise<void> {
+    this.leave().files.drop([id]);
+  }
+
+  /** Whether an upload is still wanted once its bytes arrived: the person may have left meanwhile. */
+  async leaveFileKept(id: string): Promise<boolean> {
+    return this.leave().files.row(id) !== undefined;
+  }
+
+  async leaveFileFor(uid: string, id: string): Promise<LvFile | null> {
+    return this.leave().fileFor(uid, id);
   }
 
   // ---------- task attachments (ADR 0041), RPC from the Worker ----------
@@ -6296,6 +6331,8 @@ export class SpaceDO extends DurableObject<Env> {
     if (planAt !== null) times.push(Math.max(now + 1, planAt));
     const mailAt = this.mail().deadline();
     if (mailAt !== null) times.push(Math.max(now + 1000, mailAt));
+    const leaveAt = this.leave().deadline();
+    if (leaveAt !== null) times.push(Math.max(now + 1000, leaveAt));
     const dg = dgDeadline(this.dg());
     if (dg !== null) times.push(dg);
     const call = this.sql.exec<{ at: number | null }>('SELECT MIN(at) AS at FROM calls').one().at;
@@ -6352,16 +6389,24 @@ export class SpaceDO extends DurableObject<Env> {
     const room = /^(?:r|g):(\d{1,9})$/.exec(key);
     const note = /^n:(\d{1,12})$/.exec(key);
     const plan = /^tk:plan:(\d{1,12})$/.exec(key);
+    const leave = /^lv:(\d{1,12}|inbox)$/.exec(key);
+    const query = room
+      ? `?ch=${room[1]}`
+      : note
+        ? `?note=${note[1]}`
+        : plan
+          ? `?plan=${plan[1]}`
+          : leave
+            ? `?leave=${leave[1]}`
+            : '';
     return {
       v: 1,
       title: house?.name ?? 'ตั้งวง',
       body,
       tag: `${house?.id ?? ''}:${key}`,
-      // a room message opens the app on that room's chat (?ch=), anything else on the house
-      // a comment on a note opens the board at that note (?note=), what a meeting brought opens that plan (?plan=)
-      url: house
-        ? `/h/${house.id}${room ? `?ch=${room[1]}` : note ? `?note=${note[1]}` : plan ? `?plan=${plan[1]}` : ''}`
-        : '/',
+      // a room message opens the app on that room's chat (?ch=), a comment on a note the board at that note (?note=), what
+      // a meeting brought that plan (?plan=), a leave request that request (?leave=), and anything else the house
+      url: house ? `/h/${house.id}${query}` : '/',
     };
   }
 
@@ -7018,6 +7063,7 @@ export class SpaceDO extends DurableObject<Env> {
       this.setKv('tk:wake', String(now + 600_000));
     }
     this.plans().tick(now);
+    this.leave().tick();
     await this.mail().flush();
     this.tasks().sweepFiles();
     await this.drainTaskFiles();

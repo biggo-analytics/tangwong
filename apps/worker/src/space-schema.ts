@@ -18,7 +18,7 @@ import {
 } from '@tangwong/protocol';
 import { AREA_SCHEMA, areaUndoSchema } from './areas';
 import { HOUSE_MAIL_SCHEMA } from './house-mail';
-import { LEAVE_SCHEMA } from './leave-schema';
+import { LEAVE_SCHEMA, leaveColumns } from './leave-schema';
 import { MEET_PLAN_SCHEMA } from './meet-plan-schema';
 import {
   TASK_FILE_SCHEMA,
@@ -605,6 +605,7 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT NOT NUL
 export function migrateHouse(storage: DurableObjectStorage) {
   const sql = storage.sql;
   sql.exec(SCHEMA);
+  leaveColumns(sql);
   const row = sql.exec<{ v: string }>("SELECT v FROM kv WHERE k = 'schema'").toArray()[0];
   const from = row ? Number(row.v) : 0;
   if (from >= MIGRATIONS.length) return;

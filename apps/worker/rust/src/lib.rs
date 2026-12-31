@@ -11,6 +11,8 @@ mod audience;
 #[cfg(feature = "audio")]
 mod audio;
 #[cfg(feature = "worker")]
+mod dates;
+#[cfg(feature = "worker")]
 mod furniture;
 #[cfg(feature = "worker")]
 mod games;
@@ -22,6 +24,8 @@ mod hint;
 mod hos;
 #[cfg(any(feature = "worker", feature = "world"))]
 mod layout;
+#[cfg(feature = "worker")]
+mod leave;
 #[cfg(feature = "worker")]
 mod mail;
 #[cfg(feature = "worker")]

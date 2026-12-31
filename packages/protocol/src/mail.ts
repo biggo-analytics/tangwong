@@ -6,18 +6,20 @@
 import * as v from 'valibot';
 
 /** What a mail can be about. A person switches each of them; news about the account itself always goes out. */
-export const MAIL_TOPICS = ['house', 'report'] as const;
+export const MAIL_TOPICS = ['leave', 'house', 'report'] as const;
 export type MailTopic = (typeof MAIL_TOPICS)[number];
 export const isMailTopic = (x: string): x is MailTopic => (MAIL_TOPICS as readonly string[]).includes(x);
 
 /** What somebody gets who gave an address and chose nothing: whatever asks them to act or tells them a result. */
 export const MAIL_DEFAULT: Record<MailTopic, boolean> = {
+  leave: true,
   house: true,
   report: true,
 };
 
 /** Each topic in Thai: its name and what it covers, for the settings and for the page behind "หยุดส่ง". */
 export const MAIL_TOPIC_TEXT: Record<MailTopic, readonly [name: string, hint: string]> = {
+  leave: ['ลางาน', 'คำขอที่รอคุณตอบ ผลของคำขอ และงานที่มีคนฝากไว้ช่วงลา'],
   house: ['บ้านและสิทธิ์', 'เมื่อได้เป็นเจ้าของบ้าน ถูกนำออก หรือบ้านถูกลบ'],
   report: ['เรื่องที่แจ้งทีมงาน', 'เมื่อทีมงานตอบหรือปิดเรื่องที่คุณแจ้ง'],
 };

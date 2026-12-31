@@ -8,18 +8,19 @@ import { wipeStorage } from './wipe';
 export const CHUNK = 1_000_000;
 const BASE62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
-const IMAGE_KINDS = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'];
+const SIGNED_KINDS = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'application/pdf'];
 
-/** Pass only the bounded signature prefix, never the rest of the file. */
-export function checkedType(type: string, data: ArrayBuffer): string {
-  if (!INLINE_IMAGE_TYPES.includes(type)) return type;
+/** Whether a file begins the way its type does. Only the bounded signature prefix is passed on, never the rest. */
+export function beginsLike(type: string, data: ArrayBuffer): boolean {
   const head = new Uint8Array(data, 0, Math.min(64, data.byteLength));
   const buf = bytes();
   buf.set(head);
-  const valid = wasm.image_matches(IMAGE_KINDS.indexOf(type), head.length);
+  const valid = wasm.image_matches(SIGNED_KINDS.indexOf(type), head.length);
   buf.fill(0, 0, head.length);
-  return valid ? type : 'application/octet-stream';
+  return !!valid;
 }
+export const checkedType = (type: string, data: ArrayBuffer): string =>
+  INLINE_IMAGE_TYPES.includes(type) && !beginsLike(type, data) ? 'application/octet-stream' : type;
 
 type Plain<T> = { [K in keyof T]: T[K] };
 export type RemoveResult = { ok: true } | { ok: false; code: 'no_file' | 'not_allowed' };

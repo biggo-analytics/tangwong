@@ -105,6 +105,8 @@ export const fcmToken = (endpoint: string) => endpoint.slice(4);
  * The data an Android device receives: what the notification shows, never message content. Google carries it, so it
  * holds no sender or conversation id either: the tag is an opaque keyed hash (still one per conversation, so a newer
  * notification replaces the older), and the path keeps its room number only for a notification that may show text.
+ * Any query besides `ch` and `note` is left out as well: the released apps know those two, and take a path with
+ * another one for a stranger's and open their first page instead of the house.
  */
 export async function fcmData(env: Env, payload: PushPayload): Promise<Record<string, string>> {
   const open = !payload.private && payload.tag.endsWith(':test');
@@ -117,7 +119,7 @@ export async function fcmData(env: Env, payload: PushPayload): Promise<Record<st
     ...(payload.done && { done: '1' }),
     body: open ? payload.body : FCM_BODY,
     tag,
-    url: payload.private ? payload.url.split('?', 1)[0]! : payload.url,
+    url: payload.private || !/\?(?:ch|note)=\d+$/.test(payload.url) ? payload.url.split('?', 1)[0]! : payload.url,
   };
 }
 
