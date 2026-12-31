@@ -1,5 +1,15 @@
 [
   {
+    "id": "newyear-clock-true-time",
+    "day": null,
+    "kind": "fixed",
+    "th": ["นับถอยหลังปีใหม่ตรงกับเวลาจริง", "นาฬิกาบนแผนที่เทียบเวลากับเซิร์ฟเวอร์เป็นระยะและเมื่อกลับมาที่หน้าจอ"],
+    "en": [
+      "The New Year countdown keeps true time",
+      "The clock on the map checks itself against the server, also when you come back to the screen."
+    ]
+  },
+  {
     "id": "draw-guess-screen",
     "day": null,
     "kind": "improved",

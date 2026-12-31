@@ -221,9 +221,13 @@ describe('in the house', () => {
     id: 'h1',
     house: state,
     life: signal({ weather: 'clear', festival: 'off', party: { at: 0 } }),
-    serverNow: () => Date.now(),
+    serverNow: () => Date.now() + offset,
+    syncClock: () => measure(),
     send,
   } as unknown as HouseSession;
+  /** How far the house's clock is from this screen's, and what measuring it does. */
+  let offset = 0;
+  const measure = vi.fn(async () => true);
   const quietly = { quiet: false, focus: false, covered: false, simple: false, away: false };
 
   function show(at: number, props: Partial<typeof quietly> = {}) {
@@ -255,6 +259,8 @@ describe('in the house', () => {
     setNewYearView('open');
     send.mockClear();
     tone.mockClear();
+    offset = 0;
+    measure.mockReset().mockResolvedValue(true);
   });
   afterEach(() => {
     act(() => render(null, host));
@@ -310,6 +316,33 @@ describe('in the house', () => {
         setNewYearView('open');
       });
     }
+  });
+
+  it('measures the clock when it appears, when the page comes back and every few minutes', async () => {
+    const digits = () => [...host.querySelectorAll('.ny-flip')].map((f) => f.querySelector('b')!.textContent);
+    const later = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    // the first measurement finds that the clock was 8 seconds behind
+    measure.mockImplementation(async () => {
+      offset = 8_000;
+      return true;
+    });
+    show(MIDNIGHT - 100_000);
+    await later(0);
+    expect(digits()).toEqual(['01', '32']);
+    expect(measure).toHaveBeenCalledTimes(1);
+    const timers = vi.getTimerCount();
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(measure).toHaveBeenCalledTimes(2);
+    // coming back does not start a second chain of ticks
+    expect(vi.getTimerCount()).toBeLessThanOrEqual(timers);
+    measure.mockResolvedValue(false);
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    await later(15_000);
+    expect(measure).toHaveBeenCalledTimes(4);
+    measure.mockResolvedValue(true);
+    await later(15_000);
+    await later(5 * 60_000);
+    expect(measure).toHaveBeenCalledTimes(6);
   });
 
   it('folds into a small button, which this device remembers', () => {
