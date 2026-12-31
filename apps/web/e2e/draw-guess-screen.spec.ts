@@ -1,0 +1,97 @@
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import { closePeople, gamesTab, twoInHouse } from './helpers';
+
+test.afterEach(closePeople);
+
+async function openGame(p: Page) {
+  const gallery = await gamesTab(p);
+  await gallery.locator('article[data-game="drawguess"]').getByRole('button', { name: 'เล่นวาดทายคำ' }).click();
+  const game = p.getByRole('dialog', { name: 'วาดทายคำ', exact: true });
+  await expect(game).toBeVisible();
+  return game;
+}
+
+const inked = (cv: Locator) =>
+  cv.evaluate((el: HTMLCanvasElement) => {
+    const d = el.getContext('2d')!.getImageData(0, 0, el.width, el.height).data;
+    let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i]! > 0) n++;
+    return n;
+  });
+
+async function scribble(p: Page, cv: Locator, y: number) {
+  const box = (await cv.boundingBox())!;
+  await p.mouse.move(box.x + 30, box.y + y);
+  await p.mouse.down();
+  for (let i = 1; i <= 10; i++) await p.mouse.move(box.x + 30 + i * 16, box.y + y + i * 3);
+  await p.mouse.up();
+}
+
+test('after the eraser or "ลบทั้งหมด" the pen draws again at once; the palette and sizes are there', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านวาดปากกา');
+  const ga = await openGame(a);
+  await openGame(b);
+  await ga.getByRole('button', { name: 'เริ่มเกม' }).click();
+  await expect(ga.locator('.dgword')).toBeVisible();
+  // a palette of 24 and four sizes, all real buttons
+  await expect(ga.getByRole('button', { name: /^สีที่ \d+$/ })).toHaveCount(24);
+  await expect(ga.getByRole('button', { name: /^เส้นขนาด \d$/ })).toHaveCount(4);
+  const mine = ga.locator('canvas');
+  const theirs = b.getByRole('dialog', { name: 'วาดทายคำ', exact: true }).locator('canvas');
+  await ga.getByRole('button', { name: 'สีที่ 20', exact: true }).click();
+  await scribble(a, mine, 40);
+  await expect.poll(() => inked(theirs)).toBeGreaterThan(0);
+
+  // the eraser on, then "ลบทั้งหมด": the pen is back in the hand, so the next line shows
+  await ga.getByRole('button', { name: 'ยางลบ' }).click();
+  await expect(ga.getByRole('button', { name: 'ยางลบ' })).toHaveAttribute('aria-pressed', 'true');
+  await ga.getByRole('button', { name: 'ลบทั้งหมด' }).click();
+  await expect(ga.getByRole('button', { name: 'ปากกา' })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => inked(theirs)).toBe(0);
+  await scribble(a, mine, 60);
+  await expect.poll(() => inked(mine)).toBeGreaterThan(0);
+  await expect.poll(() => inked(theirs)).toBeGreaterThan(0);
+
+  // using the eraser, then choosing a colour: drawing works without pressing anything twice
+  await ga.getByRole('button', { name: 'ยางลบ' }).click();
+  await scribble(a, mine, 60);
+  await expect.poll(() => inked(theirs)).toBe(0);
+  await ga.getByRole('button', { name: 'สีที่ 2', exact: true }).click();
+  await scribble(a, mine, 90);
+  await expect.poll(() => inked(theirs)).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+test('on a phone the picture fills the width and stays in view above the guess box with the keyboard up', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านวาดมือถือ');
+  const ga = await openGame(a);
+  const gb = await openGame(b);
+  await b.setViewportSize({ width: 390, height: 780 });
+  await ga.getByRole('button', { name: 'เริ่มเกม' }).click();
+  await expect(gb.locator('.dg-top')).toContainText('กำลังวาด');
+  const cv = gb.locator('canvas');
+  const pic = (await cv.boundingBox())!;
+  // as wide as the screen, at 16:9
+  expect(pic.width).toBeGreaterThan(380);
+  expect(Math.abs(pic.width / pic.height - 16 / 9)).toBeLessThan(0.02);
+  // the on-screen keyboard takes most of the height (the app follows the visible area with --app-height)
+  await b.evaluate(() => {
+    document.documentElement.style.setProperty('--app-height', '400px');
+  });
+  const input = gb.getByLabel('คำที่ทาย');
+  await input.focus();
+  const after = (await cv.boundingBox())!;
+  const field = (await input.boundingBox())!;
+  expect(after.y).toBeGreaterThanOrEqual(0);
+  expect(after.y + after.height).toBeLessThanOrEqual(field.y);
+  expect(field.y + field.height).toBeLessThanOrEqual(400 + 1);
+  await expect(cv).toBeInViewport({ ratio: 0.99 });
+  await expect(input).toBeInViewport({ ratio: 0.99 });
+  expect(errors).toEqual([]);
+});
