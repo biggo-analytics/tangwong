@@ -1,5 +1,31 @@
 [
   {
+    "id": "fridge-menu-typing",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "พิมพ์แชทได้ครบทุกตัวแม้เปิดตู้เย็นค้างไว้",
+      "เมนูตู้เย็นไม่รับปุ่มแทนช่องแชทอีกแล้ว ตัวอักษรจึงไม่หายและไม่หยิบของออกมาเอง เดินออกจากตู้เย็นแล้วเมนูปิดเอง และเมาส์ที่วางนิ่งไม่เปลี่ยนของที่เลือกไว้"
+    ],
+    "en": [
+      "Chat keeps every letter while the fridge is open",
+      "The fridge menu no longer takes keys meant for the chat, so no letter goes missing and nothing is taken by itself. Walking away from the fridge closes its menu, and a resting mouse no longer changes what is chosen."
+    ]
+  },
+  {
+    "id": "build-delete-question",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ลบห้องแล้วเห็นคำถามยืนยันเสมอ",
+      "การ์ดลบในแผงสร้างห้องไม่พับแล้ว ก่อนหน้านี้ถ้าพับการ์ดไว้ คำถามก่อนลบจะถูกซ่อน กดยืนยันแล้วเหมือนไม่มีอะไรเกิดขึ้น"
+    ],
+    "en": [
+      "Deleting a room always shows its question",
+      "The delete card of the room builder no longer folds. Before, a folded card hid the question that comes before a deletion, so confirming seemed to do nothing."
+    ]
+  },
+  {
     "id": "build-swatches-fold",
     "day": null,
     "kind": "improved",

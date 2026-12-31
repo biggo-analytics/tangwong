@@ -358,3 +358,66 @@ describe('a house with an area beside it', () => {
     expect(toasts.value.map((t) => t.text)).toContain('ข้ามไปไม่ได้ตอนนี้ ลองอีกครั้ง');
   });
 });
+
+describe('the menu of a placed fridge', () => {
+  const FRIDGE_AT = { id: 5, item: 'fridge-grey', x: 0, y: 0 };
+  /** Stand in front of a fridge and open its menu with E. */
+  async function atFridge() {
+    const p = phone();
+    expect(p.world.goToZone('yard')).toBe(true);
+    await import('../src/world/usable');
+    await vi.advanceTimersByTimeAsync(0);
+    const { x, y } = p.world.self;
+    const fridge = { ...FRIDGE_AT, x: x - 7, y: y - 8 };
+    p.world.setDecor([fridge]);
+    const run = (ms: number) => vi.advanceTimersByTime(ms);
+    run(200);
+    expect(p.world.nearUse.value?.id).toBe(5);
+    expect(p.world.useNearby()).toBe(true);
+    run(200);
+    expect(p.world.fridgeMenu.value).toBe(true);
+    return { ...p, fridge, run };
+  }
+
+  it('stays open beside the fridge, standing or sitting, and closes out of reach', async () => {
+    const { world, run } = await atFridge();
+    world.self.sit = true;
+    run(200);
+    expect(world.fridgeMenu.value).toBe(true);
+    world.setStick(0, 0.8);
+    run(120);
+    expect(world.self.moving).toBe(true);
+    expect(world.fridgeMenu.value).toBe(true);
+    run(1000);
+    expect(world.fridgeMenu.value).toBe(false);
+    // the row somebody clicks at that very moment takes nothing and moves nobody
+    const at = { x: world.self.x, y: world.self.y };
+    world.setStick(0, 0);
+    run(50);
+    world.takeFromFridge('beer');
+    expect(world.holding.value).toBe('');
+    expect(world.self.y).toBeGreaterThanOrEqual(at.y);
+  });
+
+  it('closes when the fridge goes, and when I start to decorate or build', async () => {
+    const { world, fridge, run } = await atFridge();
+    const reopen = () => {
+      world.setDecor([fridge]);
+      expect(world.useNearby()).toBe(true);
+      run(200);
+      expect(world.fridgeMenu.value).toBe(true);
+    };
+    world.setDecor([]);
+    run(200);
+    expect(world.fridgeMenu.value).toBe(false);
+    reopen();
+    world.setDecorMode(true);
+    run(200);
+    expect(world.fridgeMenu.value).toBe(false);
+    world.setDecorMode(false);
+    reopen();
+    world.takeFromFridge('corn');
+    expect(world.fridgeMenu.value).toBe(false);
+    expect(world.holding.value).toBe('corn');
+  });
+});

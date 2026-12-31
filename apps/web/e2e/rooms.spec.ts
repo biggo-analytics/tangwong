@@ -206,12 +206,15 @@ test('room builder: land on the left and top, a room, a corridor with a door, fu
   await expect.poll(async () => await cvB.getAttribute('data-hearing')).toBe('');
   await expect(cvB).toHaveAttribute('data-private', '0');
 
-  // delete: asks first, takes the furniture along, leaves the corridor; "เลิกลบ" brings everything back
+  // delete: asks first, takes the furniture along, leaves the corridor; "เลิกลบ" brings everything back. The card that asks is
+  // open even in a browser that folded it while it still could be folded
+  await a.evaluate(() => localStorage.setItem('tw-build-shut-del', '1'));
   await houseTool(a, 'สร้างห้อง');
   await panel.getByRole('button', { name: 'ลบ', exact: true }).first().click();
   const inRoom = await tilePt(cv, plot.x + 3, plot.y + 7);
   await a.mouse.click(inRoom.x, inRoom.y);
   await expect(panel.getByRole('status').first()).toContainText('เลือกไว้แล้ว');
+  await expect(panel.getByRole('button', { name: /ตัวเลือก ลบ$/ })).toHaveCount(0);
   await panel.getByRole('button', { name: 'ยืนยัน', exact: true }).click();
   await expect(panel.getByRole('alertdialog')).toContainText('กู้คืนได้ภายใน 24 ชม.');
   await expect(cv).toHaveAttribute('data-rooms', '1'); // nothing happened yet

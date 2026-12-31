@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { FRIDGE, fridgeMove } from '../art/fridge';
 import { HELD } from '../art/held';
+import { keyElsewhere } from '../lib/key-target';
 import type { World } from '../world/engine';
 import './fridge-menu.css';
 
@@ -9,7 +10,8 @@ const SHEET = new URL('../art/pack/held.png', import.meta.url).href;
 /**
  * What to take from a placed fridge: a small card at the bottom of the map with a row for each thing in it (the pack's own icon at
  * twice its size, so the pixels stay sharp). Arrows move, E or Enter takes it, Esc closes; a click takes a row too. While it is open it
- * takes those keys before the house does, so the character does not walk off and E does not open anything else.
+ * takes those keys before the house does, so the character does not walk off and E does not open anything else. Keys for the chat or for
+ * a window on top are not its own. The engine closes it when the person leaves the fridge.
  */
 export function FridgeMenu({ world }: { world: World }) {
   const [at, setAt] = useState(0);
@@ -19,6 +21,9 @@ export function FridgeMenu({ world }: { world: World }) {
   useLayoutEffect(() => {
     root.current?.focus();
     const onKey = (e: KeyboardEvent) => {
+      if (keyElsewhere(e)) return;
+      // Enter on the close button (reached with Tab) presses it, and is not the house's key for the chat as well
+      if (e.key === 'Enter' && (e.target as Element).closest?.('.fridge-x')) return e.stopPropagation();
       const k = e.code === 'KeyE' ? 'Enter' : e.key;
       if (k === 'Escape') world.closeFridge();
       else if (k === 'Enter') {
@@ -63,7 +68,9 @@ export function FridgeMenu({ world }: { world: World }) {
               role="option"
               aria-selected={i === at}
               class="fridge-row"
-              onMouseEnter={() => setAt(i)}
+              // a move, not an enter: opening under a mouse that rests must not choose the row beneath it
+              onMouseMove={() => setAt(i)}
+              onFocus={() => setAt(i)}
               onClick={() => world.takeFromFridge(f.id)}
             >
               <span class="fridge-tile">
