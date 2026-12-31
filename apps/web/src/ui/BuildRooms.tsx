@@ -20,6 +20,7 @@ import {
   roomFloor,
   UNDO_MS,
 } from '@tangwong/protocol';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { toast } from '../lib/store';
@@ -144,6 +145,40 @@ function ToolIcon({ tool }: { tool: BuildTool }) {
     </span>
   );
 }
+
+/** The ที่ดิน tool's modes: a stroke icon each, so the picker stays the same size in light and dark (colour from currentColor). */
+const LAND_MODES: { id: 'brush' | 'box' | 'erase'; label: string; icon: ComponentChildren }[] = [
+  {
+    id: 'brush',
+    label: 'ทาที่ดิน',
+    icon: (
+      <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M13.5 3.5l3 3-7 7-3-3z" />
+        <path d="M6.5 10.5c-2 0-3 1.5-3 3.5 0 1 0 2-1 2.5 2.5.5 5.5 0 5.5-3" />
+      </g>
+    ),
+  },
+  {
+    id: 'box',
+    label: 'ลากเป็นกรอบ',
+    icon: (
+      <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.5 3.5h13v13h-13z" stroke-dasharray="3 2" />
+        <path d="M8 12l4-4M9 8h3v3" />
+      </g>
+    ),
+  },
+  {
+    id: 'erase',
+    label: 'ลบที่ดิน',
+    icon: (
+      <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M11.5 3.5l5 5-7 7H5.5l-2-2z" />
+        <path d="M7 7l5 5M9.5 15.5h7" />
+      </g>
+    ),
+  },
+];
 
 const TOOLS: { id: BuildTool; label: string; sub: string; hint: string; touch: string }[] = [
   {
@@ -296,6 +331,7 @@ export function BuildPanel({
   const g = ghost;
   const erase = world.wallErase.value;
   const landErase = world.landErase.value;
+  const landMode = landErase ? 'erase' : world.landBox.value ? 'box' : 'brush';
   const brush = world.brushSize.value;
   const painted = world.paintCount.value;
   const inner = g?.tool === 'room' ? roomFloor(g.rect) : null;
@@ -345,30 +381,42 @@ export function BuildPanel({
       case 'land':
         return (
           <>
-            <div class="build-modes">
-              <button type="button" class="btn xs" aria-pressed={!landErase} onClick={() => world.setLandErase(false)}>
-                ทาที่ดิน
-              </button>
-              <button type="button" class="btn xs" aria-pressed={landErase} onClick={() => world.setLandErase(true)}>
-                ลบที่ดิน
-              </button>
-            </div>
-            <div class="build-modes" title="ขนาดแปรง">
-              <span>แปรง</span>
-              {([1, 2, 3] as const).map((n) => (
+            <div class="build-modes build-land-modes">
+              {LAND_MODES.map((m) => (
                 <button
-                  key={n}
+                  key={m.id}
                   type="button"
-                  class="btn xs"
-                  aria-label={`แปรง ${n} ช่อง`}
-                  aria-pressed={brush === n}
-                  data-brush={n}
-                  onClick={() => world.setBrushSize(n)}
+                  class="build-mode-ico"
+                  aria-label={m.label}
+                  title={m.label}
+                  aria-pressed={landMode === m.id}
+                  data-mode={m.id}
+                  onClick={() => world.setLandMode(m.id)}
                 >
-                  {n} ช่อง
+                  <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+                    {m.icon}
+                  </svg>
                 </button>
               ))}
             </div>
+            {landMode !== 'box' && (
+              <div class="build-modes" title="ขนาดแปรง">
+                <span>แปรง</span>
+                {([1, 2, 3] as const).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    class="btn xs"
+                    aria-label={`แปรง ${n} ช่อง`}
+                    aria-pressed={brush === n}
+                    data-brush={n}
+                    onClick={() => world.setBrushSize(n)}
+                  >
+                    {n} ช่อง
+                  </button>
+                ))}
+              </div>
+            )}
             {g && g.tool === 'land' && (
               <div class="build-status" role="status" data-ok={g.ok ? '1' : '0'}>
                 <b>
@@ -381,7 +429,9 @@ export function BuildPanel({
             <small>
               {landErase
                 ? 'ลากทับที่ดินที่จะเอาออก (ช่องที่มีห้องหรือของอยู่ลบไม่ได้) แล้วกดยืนยันครั้งเดียว'
-                : `ลากระบายต่อจากขอบที่ดินเดิม ที่ดินใหม่ใช้ไป ${area} / ${MAX_LAND_TILES} ช่อง แล้วกดยืนยันครั้งเดียว`}
+                : landMode === 'box'
+                  ? `ลากเป็นกรอบสี่เหลี่ยม ปล่อยเมาส์แล้วช่องว่างในกรอบทั้งหมดจะถูกทา ต่อจากขอบที่ดินเดิม ใช้ไป ${area} / ${MAX_LAND_TILES} ช่อง แล้วกดยืนยันครั้งเดียว`
+                  : `ลากระบายต่อจากขอบที่ดินเดิม ที่ดินใหม่ใช้ไป ${area} / ${MAX_LAND_TILES} ช่อง แล้วกดยืนยันครั้งเดียว`}
             </small>
           </>
         );

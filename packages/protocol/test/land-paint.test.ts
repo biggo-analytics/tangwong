@@ -28,6 +28,18 @@ describe('cellsToRects', () => {
 
 describe('checkLandPaint', () => {
   const base = layout({ map: 'v3', land: [plot(1, 0, 0, 8, 8)] });
+  it('takes a dragged box as the same tiles a brush would: the biggest box is MAX_PAINT_CELLS tiles', () => {
+    const ok = checkLandPaint(base, block(8, 0, MAX_PAINT_CELLS / 64, 64), [], []);
+    expect(ok.ok).toBe(true);
+    expect(checkLandPaint(base, block(8, 0, MAX_PAINT_CELLS / 64 + 1, 64), [], [])).toEqual({
+      ok: false,
+      reason: 'too_big',
+    });
+  });
+  it('lets a box lie partly on land that is already there: only the free tiles are new', () => {
+    const r = checkLandPaint(base, block(4, 0, 8, 8), [], []);
+    expect(r).toEqual({ ok: true, insert: [{ x: 0, y: 0, w: 12, h: 8 }], remove: [1] });
+  });
   it('paints tiles that continue the land and joins a plot it continues exactly', () => {
     const r = checkLandPaint(base, block(8, 0, 2, 8), [], []);
     expect(r).toEqual({ ok: true, insert: [{ x: 0, y: 0, w: 10, h: 8 }], remove: [1] });
