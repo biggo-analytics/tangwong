@@ -156,6 +156,12 @@ const SimpleView = lazyScreen(
   () => import('./SimpleView').then((m) => m.SimpleView),
   () => chooseDisplay('map'),
 );
+const HouseCalendar = lazyScreen(
+  'ปฏิทิน',
+  () => import('./Calendar').then((m) => m.Calendar),
+  (p) => p.onClose(),
+  'panel',
+);
 const OfficeView = lazyScreen(
   'ออฟฟิศ 3D',
   () => import('./OfficeView').then((m) => m.OfficeView),
@@ -200,6 +206,7 @@ type ModalName =
   | 'games'
   | 'gallery'
   | 'drawguess'
+  | 'cal'
   | 'sched'
   | 'league'
   | 'board'
@@ -220,7 +227,7 @@ type ModalName =
 /** The five nav buttons. A group's sections share one full-screen panel with a switch in its bar. */
 const GROUPS = [
   { title: 'เล่น', icon: 'cards', tabs: ['gallery', 'league', 'activities'] },
-  { title: 'นัด', icon: 'calendar', tabs: ['meet', 'sched'] },
+  { title: 'นัด', icon: 'calendar', tabs: ['cal', 'meet', 'sched'] },
   { title: 'งาน', icon: 'check', tabs: ['tasks', 'board'] },
   { title: 'สมาชิก', icon: 'friends', tabs: ['members'] },
 ] as const;
@@ -228,8 +235,9 @@ const SECTIONS = {
   gallery: ['วงเกม', 'cards'],
   league: ['ลีก', 'trophy'],
   activities: ['กิจกรรม', 'star'],
-  sched: ['นัดวง', 'calendar'],
+  cal: ['ปฏิทิน', 'calendar'],
   meet: ['ประชุม', 'meet'],
+  sched: ['นัดวง', 'cards'],
   tasks: ['งาน', 'check'],
   board: ['บอร์ด', 'note'],
   members: ['สมาชิก', 'friends'],
@@ -560,7 +568,19 @@ function HouseShell({ view }: { view: HouseView }) {
     // A reminder tapped while this house is open should not reload a call or discard an editor.
     const worker = navigator.serviceWorker;
     const reminder = ({ data }: MessageEvent) => {
-      if (data?.type !== 'tw:event' || data.house !== view.id || !Number.isSafeInteger(data.id) || data.id < 1) return;
+      const cal = data?.type === 'tw:cal';
+      if (
+        !(cal || data?.type === 'tw:event') ||
+        data.house !== view.id ||
+        !Number.isSafeInteger(data.id) ||
+        data.id < 1
+      )
+        return;
+      if (cal) {
+        // the bell has it too, so nothing that is open has to give way
+        if (!modal.peek() || modal.peek() === 'cal') goNotice({ k: 'cal', id: data.id });
+        return;
+      }
       if (modal.peek() && modal.peek() !== 'sched') {
         house.notify('แจ้งเตือนนัดวง', 'event', { target: { k: 'events', id: data.id } });
         return;
@@ -603,6 +623,11 @@ function HouseShell({ view }: { view: HouseView }) {
     if (t.k === 'task') {
       house.tasks.goTo(t.board, t.card);
       modal.value = 'tasks';
+      return;
+    }
+    if (t.k === 'cal') {
+      house.openCal.value = t;
+      modal.value = 'cal';
       return;
     }
     if (t.k === 'note') {
@@ -782,6 +807,12 @@ function HouseShell({ view }: { view: HouseView }) {
     if (/^(?:\d{1,12}|inbox)$/.test(leave)) {
       takeParam('leave');
       openLeave(leave === 'inbox' ? leave : Number(leave));
+    }
+    // an appointment (?cal=), or today in the calendar
+    const cal = params.get('cal') ?? '';
+    if (/^(?:\d{1,12}|today)$/.test(cal)) {
+      takeParam('cal');
+      goNotice({ k: 'cal', id: Number(cal) || 0 });
     }
     const ref = parseMsgParam(params.get('m'), self.uid);
     if (!ref) return;
@@ -2799,8 +2830,6 @@ function HouseShell({ view }: { view: HouseView }) {
       : null;
   const navButtons = (cls: string) =>
     GROUPS.map((g) => {
-      // a house with no meeting room has no ประชุม tab, so นัด opens on นัดวง
-      const first = g.tabs.find((id) => id !== 'meet' || firstMeet) as Section;
       const on = group === g;
       const notes =
         g.title === 'เล่น'
@@ -2821,7 +2850,7 @@ function HouseShell({ view }: { view: HouseView }) {
           }}
           onClick={() => {
             panelSwitched.current = false;
-            openSection(first);
+            openSection(g.tabs[0]);
           }}
         >
           <Icon name={g.icon} />
@@ -4237,6 +4266,20 @@ function HouseShell({ view }: { view: HouseView }) {
               }}
             />
           )
+        )}
+        {modal.value === 'cal' && (
+          <HouseCalendar
+            house={house}
+            members={members.value}
+            go={goNotice}
+            openTab={openActivity}
+            openLeave={openLeave}
+            enter={(zone) => {
+              modal.value = null;
+              enterMeeting('room', zone);
+            }}
+            onClose={() => (modal.value = null)}
+          />
         )}
         {modal.value === 'sched' && (
           <ScheduleModal

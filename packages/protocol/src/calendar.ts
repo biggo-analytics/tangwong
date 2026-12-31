@@ -273,6 +273,11 @@ export interface CalMe {
   /** I may change how the house shows its calendar. */
   manage: boolean;
 }
+/** What a form needs to know of the days ahead: when the house works, and when it is closed. */
+export interface CalDays {
+  week: number[];
+  holidays: { day: string; name: string }[];
+}
 
 /**
  * `gone`: it is not there, or not for me. `denied`: mine to see, not to change. `full` and `mine`: too much in the house,
@@ -287,7 +292,7 @@ export type CalAnswer =
   /** Saved: its number, and the day it (first) falls on. */
   | { is: 'done'; id: number; day?: string }
   | { is: 'free'; slots: CalSlot[]; busy: CalBusy[]; days: string[] }
-  | { is: 'me'; me: CalMe; cfg: CalCfg }
+  | { is: 'me'; me: CalMe; cfg: CalCfg; days: CalDays }
   | { is: 'no'; no: CalNo; day?: string; what?: string };
 
 /** `new`: invited. `edit`: its time or place changed. `gone`: called off. The rest are answers, for whoever made it. */

@@ -163,6 +163,8 @@ const MORNING_MINS = 450;
 const KEEP_DAYS = 731;
 /** The time that a room is checked for: bookings reach half a year, appointments go on. */
 const ROOM_DAYS = 366;
+/** The holidays that a form is told: those of the coming year and a bit. */
+const DAYS_AHEAD = 400;
 const FEED_BACK = 31;
 const FEED_AHEAD = 366;
 const SLOTS = 12;
@@ -1267,7 +1269,20 @@ export class HouseCalendar {
       ...(secret && { feed: this.h.feed(secret) }),
       manage: this.h.perms(uid).has('forms'),
     };
-    return { is: 'me', me, cfg: this.cfg() };
+    const today = dayNr(this.today());
+    const [from, to] = [dateOf(today - SHIFT), dateOf(today + DAYS_AHEAD)];
+    const { week, holidays } = this.h.days();
+    return {
+      is: 'me',
+      me,
+      cfg: this.cfg(),
+      days: {
+        week,
+        holidays: holidays
+          .filter((h) => h.day >= from && h.day <= to)
+          .map((h) => ({ day: h.day, name: thHolidayShort(h.day, h.name) })),
+      },
+    };
   }
 
   private setMe(uid: string, a: Extract<CalAction, { op: 'me' }>): CalAnswer {

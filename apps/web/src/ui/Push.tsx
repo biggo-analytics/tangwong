@@ -49,7 +49,7 @@ const groups: readonly (readonly [title: string, rows: readonly Choice[]])[] = [
   [
     'นัดและกิจกรรม',
     [
-      [PUSH_MUTE.events, 'calendar', 'leaf', 'นัดวง', 'เมื่อมีคนชวนและก่อนเริ่มนัด'],
+      [PUSH_MUTE.events, 'calendar', 'leaf', 'นัดหมายและนัดวง', 'เมื่อมีคนชวน นัดเปลี่ยน และก่อนถึงเวลา'],
       [PUSH_MUTE.daily, 'clock', 'leaf', 'Daily standup', 'ถึงเวลาเริ่มรอบของทีม'],
       [PUSH_MUTE.loans, 'coin', 'sun', 'ยืมชิป', 'มีคนขอยืมหรือคืนชิป'],
     ],

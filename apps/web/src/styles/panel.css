@@ -82,7 +82,7 @@
 .modal-wrap.full > .modal > :is(.tabs, .member-tools, .journal-members) {
   flex: none;
 }
-/* Sections keep a readable width; the task boards and the game gallery use it all. */
+/* Sections keep a readable width; the task boards, the calendar and the game gallery use it all. */
 .modal-wrap.full .modal-md > :not(.p-bar) {
   width: min(760px, 100%);
   margin-inline: auto;
@@ -90,7 +90,7 @@
 .modal-wrap.full .modal > .p-bar + * {
   margin-top: 12px;
 }
-.modal-wrap.full .modal > :is(.tk, .game-gallery) {
+.modal-wrap.full .modal > :is(.tk, .cal, .game-gallery) {
   flex: 1;
   min-height: 0;
   margin-top: 0;

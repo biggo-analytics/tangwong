@@ -67,6 +67,12 @@ export function Pick(props: {
   useOutsideClose(open, () => setOpen(false), box);
   useEscape(open, box, () => setOpen(false));
   const flip = useUp(open, box);
+  // a long list opens at what is picked
+  useEffect(() => {
+    const on = open ? box.current?.querySelector<HTMLElement>('[role="option"].on') : null;
+    const list = on?.closest<HTMLElement>('.lvpop');
+    if (on && list) list.scrollTop = on.offsetTop - list.clientHeight / 2;
+  }, [open]);
   const shown = props.items.filter((i) => i.text.includes(q));
   return (
     <div class="lvpick" ref={box}>
@@ -74,6 +80,7 @@ export function Pick(props: {
         type="button"
         class="lvdd"
         aria-label={props.label}
+        aria-description={props.value}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => {
@@ -161,6 +168,7 @@ export function DatePick(props: {
         type="button"
         class="lvdd"
         aria-label={props.label}
+        aria-description={props.value ? dayText(props.value) : props.empty}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {

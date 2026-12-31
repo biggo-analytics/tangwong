@@ -12,6 +12,7 @@ const inWeek = (i: number) => Date.UTC(2027, 0, 4 + i);
 export const MONTHS = names(12, { month: 'long' }, (i) => Date.UTC(2027, i));
 export const WEEKDAYS = names(7, { weekday: 'long' }, inWeek).map((x) => x.replace('วัน', ''));
 export const WEEKDAYS_SHORT = names(7, { weekday: 'short' }, inWeek);
+export const WEEKDAYS_NARROW = names(7, { weekday: 'narrow' }, inWeek);
 
 /** 0 = Monday … 6 = Sunday. */
 export const weekday = (day: string) => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
