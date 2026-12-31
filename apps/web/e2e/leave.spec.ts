@@ -1,14 +1,19 @@
 import { expect, type Page, test } from '@playwright/test';
+import { TH_HOLIDAYS } from '@tangwong/protocol/holidays';
 import { closePeople, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
 
-/** A weekday far enough ahead for the advance rule, as yyyy-mm-dd. */
-function monday(weeks = 2) {
-  const d = new Date();
-  d.setUTCDate(d.getUTCDate() + weeks * 7);
-  while (d.getUTCDay() !== 1) d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
+/** `n` days after a date, as yyyy-mm-dd. */
+const later = (iso: string, n: number) =>
+  new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** A Monday far enough ahead for the advance rule; the house works on it and on the day after it. */
+function monday() {
+  const off = new Set(Object.values(TH_HOLIDAYS).flatMap((days) => days.map((h) => h.day)));
+  let day = later(new Date().toISOString().slice(0, 10), 14);
+  while (new Date(day).getUTCDay() !== 1 || off.has(day) || off.has(later(day, 1))) day = later(day, 1);
+  return day;
 }
 
 const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
@@ -29,16 +34,21 @@ async function openLeave(p: Page) {
   await expect(p.locator('.lv')).toBeVisible();
 }
 
+/** The owner opens the window and lets everybody ask for leave. */
+async function turnOn(p: Page) {
+  await openLeave(p);
+  await p.getByRole('tab', { name: 'กฎวันลา' }).click();
+  await p.getByRole('checkbox', { name: 'เปิดใช้ฟอร์มลาในบ้านนี้' }).check();
+  await p.getByRole('button', { name: 'บันทึกกฎวันลา' }).click();
+  await expect(p.locator('.toast', { hasText: 'บันทึกกฎวันลาแล้ว' })).toBeVisible();
+}
+
 test('the owner turns the leave form on, a member asks, the owner approves and the member sees it', async ({
   browser,
 }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านลา');
-  await openLeave(a);
-  await a.getByRole('tab', { name: 'กฎวันลา' }).click();
-  await a.getByRole('checkbox', { name: 'เปิดใช้ฟอร์มลาในบ้านนี้' }).check();
-  await a.getByRole('button', { name: 'บันทึกกฎวันลา' }).click();
-  await expect(a.locator('.toast', { hasText: 'บันทึกกฎวันลาแล้ว' })).toBeVisible();
+  await turnOn(a);
   await a.getByRole('tab', { name: 'ขอลา' }).click();
   await expect(a.getByText('วันลาที่เหลือปี')).toBeVisible();
   await a.keyboard.press('Escape');
@@ -48,7 +58,7 @@ test('the owner turns the leave form on, a member asks, the owner approves and t
   const day = monday();
   await pickDay(b, 'วันเริ่ม', day);
   await expect(b.getByRole('button', { name: 'วันสุดท้าย' })).toContainText(String(Number(day.slice(8))));
-  // with no reason the button is shut and the box says why
+  // with no reason the button is shut and the form says why
   await expect(b.getByRole('button', { name: 'ส่งคำขอ' })).toBeDisabled();
   await expect(b.getByRole('status').filter({ hasText: 'ยังไม่ได้กรอกเหตุผล' })).toBeVisible();
   await b.getByLabel('เหตุผล').fill('ไปงานแต่ง');
@@ -57,14 +67,64 @@ test('the owner turns the leave form on, a member asks, the owner approves and t
   await expect(b.locator('.toast', { hasText: 'ส่งคำขอแล้ว รอ' })).toBeVisible();
   await expect(b.locator('.lvcard', { hasText: 'รออนุมัติ' })).toBeVisible();
 
-  // nobody leads a team, so the owner decides; the reason is there for them
-  await a.getByRole('button', { name: 'อื่น ๆ' }).first().click();
-  await a.getByRole('button', { name: /ฟอร์มและคำขอ/ }).click();
-  await a.getByRole('tab', { name: /รออนุมัติ/ }).click();
+  // nobody leads a team, so the owner decides. The window opens on what waits, and the reason is there for them
+  await openLeave(a);
+  await expect(a.getByRole('tab', { name: 'รออนุมัติ 1' })).toHaveAttribute('aria-selected', 'true');
   await expect(a.locator('.lvcard', { hasText: 'ไปงานแต่ง' })).toBeVisible();
   await a.getByRole('button', { name: 'อนุมัติ', exact: true }).click();
   await expect(a.locator('.toast', { hasText: 'อนุมัติคำขอของ' })).toBeVisible();
   await expect(b.locator('.lvcard.ok')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a request goes back for a change, is sent again, approved with a word and taken back', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านใบลา');
+  await turnOn(a);
+
+  // two days, with a document
+  await openLeave(b);
+  const day = monday();
+  await pickDay(b, 'วันเริ่ม', day);
+  await pickDay(b, 'วันสุดท้าย', later(day, 1));
+  await b.getByLabel('เหตุผล').fill('กลับบ้าน');
+  const paper = { name: 'ticket.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') };
+  await b.getByLabel('ไฟล์เอกสาร').setInputFiles(paper);
+  await expect(b.getByRole('link', { name: /ticket\.pdf/ })).toBeVisible();
+  await b.getByRole('button', { name: 'ส่งคำขอ' }).click();
+  await b.locator('.lvopen').click();
+  await expect(b.getByText('รอ ต้น (เจ้าของบ้าน)')).toBeVisible();
+
+  // a notice brings the owner to what waits. It goes back with a word, never without one
+  await a.goto(`${new URL(a.url()).pathname}?leave=inbox`);
+  await a.locator('.lvopen').click();
+  await expect(a.getByRole('link', { name: /ticket\.pdf/ })).toBeVisible();
+  await a.getByRole('button', { name: 'ส่งกลับให้แก้ไข' }).click();
+  await expect(a.locator('.toast', { hasText: 'เขียนก่อนว่าต้องแก้อะไร' })).toBeVisible();
+  await a.getByLabel('ข้อความถึง แพรว').fill('วันที่สองมีประชุม');
+  await a.getByRole('button', { name: 'ส่งกลับให้แก้ไข' }).click();
+  await expect(a.getByText('รอ แพรว แก้ไขแล้วส่งใหม่')).toBeVisible();
+
+  // the member makes it one day and sends it again; the document stays on it
+  await expect(b.getByRole('status').filter({ hasText: 'วันที่สองมีประชุม' })).toBeVisible();
+  await b.getByRole('button', { name: 'แก้ไขแล้วส่งใหม่' }).click();
+  await pickDay(b, 'วันสุดท้าย', day);
+  await expect(b.getByText(/นับเป็น 1 วัน/)).toBeVisible();
+  await b.getByRole('button', { name: 'บันทึกและส่งใหม่' }).click();
+  await expect(b.getByRole('button', { name: 'เตือนผู้อนุมัติ' })).toBeVisible();
+  await expect(b.getByRole('link', { name: /ticket\.pdf/ })).toBeVisible();
+
+  // the page the owner left open has it again
+  await a.getByLabel('ข้อความถึง แพรว').fill('เดินทางปลอดภัย');
+  await a.getByRole('button', { name: 'อนุมัติ', exact: true }).click();
+  await expect(a.locator('.lvtop .lvpill')).toHaveText('อนุมัติแล้ว');
+  await expect(b.locator('.lvtop .lvpill')).toHaveText('อนุมัติแล้ว');
+  await expect(b.getByText('เดินทางปลอดภัย')).toBeVisible();
+
+  // leave that has not begun is the member's to take back
+  await b.getByRole('button', { name: 'ยกเลิกวันลา' }).click();
+  await b.getByRole('button', { name: 'กดอีกครั้งเพื่อยืนยัน' }).click();
+  await expect(b.locator('.lvtop .lvpill')).toHaveText('ยกเลิกแล้ว');
   expect(errors).toEqual([]);
 });
 
@@ -74,20 +134,22 @@ test('the owner imports holidays from a CSV, sets the year start and opens who i
   await openLeave(a);
   await a.getByRole('tab', { name: 'กฎวันลา' }).click();
   await a.getByRole('button', { name: /วันหยุดบริษัท/ }).click();
-  await expect(a.getByText('ยังไม่มีวันหยุด')).toBeVisible();
+  // the public holidays of a year that has been announced are there from the start
+  const year = new Date(Date.now() + 7 * 3_600_000).getUTCFullYear();
+  await expect(a.locator('.lvhol')).toHaveCount(TH_HOLIDAYS[year]?.length ?? 0);
   await a.getByRole('button', { name: /นำเข้าจาก CSV/ }).click();
   await expect(a.locator('.lvcode')).toContainText('2027-01-01,วันขึ้นปีใหม่');
   // a heading row, a Gregorian row, a Buddhist row, one nobody can read and a day twice
-  const csv = 'วันที่,ชื่อ\n2027-01-01,วันขึ้นปีใหม่\n13/04/2570,วันสงกรานต์\nเมษา,ผิด\n2027-01-01,ซ้ำ\n';
+  const csv = `วันที่,ชื่อ\n${year + 1}-08-08,วันตั้งบริษัท\n09/08/${year + 544},วันเที่ยวบริษัท\nเมษา,ผิด\n${year + 1}-08-08,ซ้ำ\n`;
   await a.locator('input[type=file]').setInputFiles({ name: 'h.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await expect(a.getByRole('status').filter({ hasText: 'จะเพิ่ม 2 วัน' })).toBeVisible();
   // the preview shows the file's own text, and the same day twice counts as a repeat
-  await expect(a.getByRole('cell', { name: '13/04/2570', exact: true })).toBeVisible();
+  await expect(a.getByRole('cell', { name: `09/08/${year + 544}`, exact: true })).toBeVisible();
   await expect(a.getByRole('status').filter({ hasText: 'ซ้ำ 1 · อ่านไม่ได้ 1' })).toBeVisible();
   await expect(a.getByRole('cell', { name: 'ซ้ำ ข้าม' })).toBeVisible();
   await a.getByRole('button', { name: 'นำเข้า 2 วัน' }).click();
   await expect(a.locator('.toast', { hasText: 'นำเข้าวันหยุดแล้ว 2 วัน' })).toBeVisible();
-  await expect(a.getByText('วันสงกรานต์')).toBeVisible();
+  await expect(a.getByText('วันเที่ยวบริษัท')).toBeVisible();
   await a.getByRole('button', { name: 'กฎวันลา' }).click();
 
   // the year start and the carry over

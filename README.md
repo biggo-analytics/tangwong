@@ -179,8 +179,10 @@ Guides: [Task boards](docs/guide/task-boards.en.md) · [Meetings](docs/guide/mee
     and the assistant makes cards for whoever took the work, moves what is done, and notes problems and helpers. Unclear
     points wait for a person, and every change can be taken back.
 - **Daily work** (งานรายวัน): plans in the morning, results in the evening, blockers and requests for help.
-- **Leave** ([ADR 0043](docs/adr/0043-leave-requests.en.md)): request a day, half a day or some hours, with approval steps,
-  holidays, balances, a CSV and a page of who is away.
+- **Leave** ([ADR 0043](docs/adr/0043-leave-requests.en.md), [ADR 0056](docs/adr/0056-leave-flow.en.md)): request a day, half a
+  day or some hours, with documents such as a medical certificate. A request goes through its approval steps in the open, can be
+  sent back and changed, and reminds whoever it waits for. The house sets its types of leave, working days and holidays, and
+  sees who is away, what everybody has left, and a CSV.
 - **Team workspace** ([guide](docs/team-hub.en.md)): room roles and 28 tools that a room admin switches on one by one, and
   connections to [GitHub, Trello, Slack and LINE](docs/team-integrations.en.md). GitHub can also post one card for each pull
   request, failed check or deploy into the chat rooms you choose.

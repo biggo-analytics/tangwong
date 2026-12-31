@@ -12,6 +12,8 @@ mod audience;
 mod audio;
 #[cfg(any(feature = "worker", feature = "world"))]
 mod collaboration;
+#[cfg(feature = "worker")]
+mod dates;
 #[cfg(feature = "world")]
 mod document;
 #[cfg(feature = "worker")]
@@ -30,6 +32,8 @@ mod hint;
 mod hos;
 #[cfg(any(feature = "worker", feature = "world"))]
 mod layout;
+#[cfg(feature = "worker")]
+mod leave;
 #[cfg(feature = "worker")]
 mod mail;
 #[cfg(feature = "worker")]

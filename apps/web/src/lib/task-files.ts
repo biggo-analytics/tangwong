@@ -52,13 +52,15 @@ export async function prepareTaskImage(file: File): Promise<Blob> {
   }
 }
 
+/** The name an upload keeps: a picture saved as JPEG is no .png or .webp any more. */
+export const nameFor = (file: File, body: Blob) =>
+  (body !== file && body.type === 'image/jpeg' ? file.name.replace(/\.(png|webp)$/i, '.jpg') : file.name) || 'file';
+
 /** Upload one file for a board. Throws `ApiError`; `errorText` words it. */
 export async function addTaskFile(house: string, board: number, file: File): Promise<TkFile> {
   const body = await prepareTaskImage(file);
   const video = TK_VIDEO_TYPES.includes(body.type);
   if (body.size > (video ? TK_VIDEO_BYTES : MAX_FILE_BYTES))
     throw new ApiError(413, video ? 'video_too_large' : 'file_too_large');
-  // a picture saved as JPEG must not keep a .png or .webp name
-  const name = body !== file && body.type === 'image/jpeg' ? file.name.replace(/\.(png|webp)$/i, '.jpg') : file.name;
-  return api.uploadTaskFile(house, board, body, name || 'file');
+  return api.uploadTaskFile(house, board, body, nameFor(file, body));
 }

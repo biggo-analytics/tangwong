@@ -154,15 +154,15 @@ are optional: they stay off until an operator sets the secret or service that th
 
 - A WebSocket upgrade requires `Origin` to match the site or a configured origin exactly. Writes check any supplied
   origin and reject cross-site requests that omit it. Signed webhooks and CLI requests may omit it.
-- Writes under `/api/` must be `application/json`. The exceptions are shared files, task attachments and speech clips
-  (`application/octet-stream`), a picture for a problem report (`image/jpeg`), closing a report with pictures
+- Writes under `/api/` must be `application/json`. The exceptions are shared files, task attachments, documents of leave
+  requests and speech clips (`application/octet-stream`), a picture for a problem report (`image/jpeg`), closing a report with pictures
   (`multipart/form-data`) and the signed Slack shortcut (`application/x-www-form-urlencoded`).
 - Request bodies have a size limit. An upload without a session, or over its limit, is refused before it is read.
 
 | Request                                                             | Largest body                    |
 | ------------------------------------------------------------------- | ------------------------------- |
 | Everything that is not named below                                  | 8 KB                            |
-| A shared file                                                       | 10 MB                           |
+| A shared file, a document of a leave request                        | 10 MB                           |
 | A task attachment                                                   | 25 MB                           |
 | A board import                                                      | 6 MB                            |
 | A speech clip, an AI review or a request about a meeting plan       | 320,000 bytes                   |
@@ -432,25 +432,38 @@ are optional: they stay off until an operator sets the secret or service that th
 
 #### Leave requests
 
-[ADR 0043](docs/adr/0043-leave-requests.en.md)
+[ADR 0043](docs/adr/0043-leave-requests.en.md) and [ADR 0056](docs/adr/0056-leave-flow.en.md)
 
-- **What is kept.** Request type, dates, part of the day, reason, status, who decided and a refusal note live in the
-  house, with teams (a head who holds the approve permission and a list of people). Filing is limited to 500 requests a
-  person a year and 30 waiting, for dates at most 30 days back and no later than next year.
+- **What is kept.** Number, type, dates, part of the day, reason, documents, status and a log of every act (who, when and
+  what they wrote) live in the house. So do the teams (heads who hold the approve permission and a list of people), who
+  looks after the work meanwhile and who stands in for an approver. Filing is limited to 500 requests a person a year and
+  30 waiting, for dates no later than next year and no further back than the type allows (30 days unless it says otherwise).
 - **Three permissions.** `forms` sets it up and sees no request. `leave.approve` may be named as an approver. `leave.all`
-  sees who is away, dates and status only.
-- **Who reads what.** A request's reason and refusal note go only to the requester and the people on its approver list,
-  re-checked on every read and decision. An approver who lost the permission, left, or stopped being the owner is passed
-  over at once. One function (`leaveView`) decides what each person sees. The room card names the person, type, dates and
-  status, never the reason.
+  sees who is away and the days that everybody has left: type, dates and status only.
+- **Who reads what.** The reason, the documents and what approvers wrote go only to the requester and the people on the
+  approver list, re-checked on every read, decision and download. An approver who lost the permission, left, or stopped
+  being the owner is passed over at once and no longer opens old requests either. One function (`leaveView`) decides what
+  each person sees. The room card names the person, type, dates and status, never the reason.
+- **Leave that needs no approval** has readers too, because somebody has to be able to check a medical certificate: the heads
+  of the person's team, or the owner when there is no other head. The form names them before the request is sent.
+- **People beside it.** An approver sees who else is away on the same days, names and dates only. Whoever looks after the
+  work sees the dates and not the type. Notices, push and mail carry neither the reason nor the documents.
+- **Acting for others.** A stand-in must hold `leave.approve` or own the house, answers for at most 366 days and never their
+  own request. Filing for somebody needs `forms` or a place among that person's approvers. The person is told, and the log
+  names who did it. The house decides every move from the state it keeps, so an old page cannot approve a request twice or
+  bring a cancelled one back.
+- **Documents.** JPG, PNG, WebP or PDF, 10 MB each, 5 for a request and 500 MB for a house. The first bytes have to match the
+  type. They lie in the house's `FileDO`, apart from the shared files, and are served with a sandboxing CSP. An upload that no
+  request uses is open to its uploader only, at most 10 at a time, and is dropped after a day.
 - **Holidays and adjustments.** Company holidays (dates and names) hold no personal data. An adjustment adds or takes off
   days for one person, with a required reason and who made it. Only that person and holders of `forms` can read it.
 - **Who is away and CSV.** Both use `leaveView` again: dates, type and status, never a reason. The CSV is only for
   `leave.all`, is built in the Worker, sent as text and never as a link, and a cell that starts like a formula gets an
   apostrophe in front.
-- **How it goes away.** Leaving, removal or forgetting deletes the person's requests, notices, cards, team place and
-  adjustments, and drops them from waiting approver lists (the owner takes over an empty list). The name of the adjuster
-  in an adjustment about someone else is cleared when the adjuster is erased.
+- **How it goes away.** Leaving, removal or forgetting deletes the person's requests with their log and documents, notices,
+  cards, team place, stand-ins and adjustments, and drops them from waiting approver lists (the owner takes over an empty
+  list). What they did to requests of others stays without their name and words. The name of the adjuster in an adjustment
+  about someone else is cleared when the adjuster is erased.
 
 #### Work and incidents
 
@@ -842,8 +855,8 @@ for data requests is set with the secret `PRIVACY_CONTACT`.
     settings, reminders and messages to be posted later;
   - their notes, comments and hearts, notes stuck on desks, events and replies, and every file they uploaded;
   - their meeting chat and updates, their transcript lines and the task changes proposed from them;
-  - their comments, reactions, history and attachments on task boards, their leave requests, the work items they ever owned
-    and their access and records in team workspaces;
+  - their comments, reactions, history and attachments on task boards, their leave requests and the documents in them, the
+    work items they ever owned and their access and records in team workspaces;
   - the house journal and displayed badge, votes, sign-ups and questions, league statistics and data at game tables, and
     the settings and bag of fight mode;
   - push subscriptions and pending notifications, calls, do-not-disturb, their rows in the security history, and usage
@@ -1081,13 +1094,13 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 #### CSRF และ WebSocket ข้ามเว็บไซต์
 
 - การเปิด WebSocket ต้องมี `Origin` ที่ตรงกับเว็บหรือรายการที่อนุญาต คำขอเขียนตรวจ `Origin` เมื่อมี และปฏิเสธคำขอข้ามไซต์ที่ไม่มีค่านี้ webhook ที่ลงนามและ CLI ไม่จำเป็นต้องส่งค่านี้
-- คำขอเขียนใต้ `/api/` ต้องเป็น `application/json` ข้อยกเว้นคือไฟล์ที่แชร์ ไฟล์แนบของบอร์ดงาน และช่วงเสียงที่ส่งถอด (`application/octet-stream`) รูปของรายงานปัญหา (`image/jpeg`) การปิดรายงานพร้อมรูป (`multipart/form-data`) และ Slack shortcut ที่ลงนาม (`application/x-www-form-urlencoded`)
+- คำขอเขียนใต้ `/api/` ต้องเป็น `application/json` ข้อยกเว้นคือไฟล์ที่แชร์ ไฟล์แนบของบอร์ดงาน เอกสารของใบลา และช่วงเสียงที่ส่งถอด (`application/octet-stream`) รูปของรายงานปัญหา (`image/jpeg`) การปิดรายงานพร้อมรูป (`multipart/form-data`) และ Slack shortcut ที่ลงนาม (`application/x-www-form-urlencoded`)
 - body ของคำขอมีขนาดจำกัด การอัปโหลดที่ไม่มี session หรือเกินขนาดถูกปฏิเสธก่อนอ่านเนื้อหา
 
 | คำขอ                                                        | body ใหญ่สุด                  |
 | ----------------------------------------------------------- | --------------------------- |
 | ทุกอย่างที่ไม่ได้ระบุด้านล่าง                                        | 8 KB                        |
-| ไฟล์ที่แชร์                                                     | 10 MB                       |
+| ไฟล์ที่แชร์ และเอกสารของใบลา                                    | 10 MB                       |
 | ไฟล์แนบของบอร์ดงาน                                            | 25 MB                       |
 | การนำเข้าบอร์ด                                                | 6 MB                        |
 | ช่วงเสียงที่ส่งถอด การให้ AI ช่วยร่าง หรือคำขอเรื่องแผนจากประชุม        | 320,000 ไบต์                 |
@@ -1215,14 +1228,18 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 
 #### ใบลา
 
-[ADR 0043](docs/adr/0043-leave-requests.md)
+[ADR 0043](docs/adr/0043-leave-requests.md) และ [ADR 0056](docs/adr/0056-leave-flow.md)
 
-- **สิ่งที่เก็บ** ประเภทการลา วันที่ ช่วงของวัน เหตุผล สถานะ ผู้ตัดสิน และเหตุผลที่ไม่อนุมัติเก็บไว้ในบ้าน พร้อมทีม (หัวหน้าที่มีสิทธิ์อนุมัติและรายชื่อคน) ยื่นได้ไม่เกิน 500 ใบต่อคนต่อปีและรอตัดสินไม่เกิน 30 ใบ ย้อนหลังไม่เกิน 30 วันและไม่เกินปีหน้า
-- **สามสิทธิ์** `forms` ตั้งค่าฟอร์มและไม่เห็นคำขอ `leave.approve` ถูกตั้งเป็นผู้อนุมัติได้ `leave.all` เห็นว่าใครลา เฉพาะวันและสถานะ
-- **ใครอ่านอะไรได้** เหตุผลการลาและเหตุผลที่ไม่อนุมัติไปถึงเฉพาะผู้ขอกับคนในรายชื่อผู้อนุมัติของใบนั้น ตรวจซ้ำทุกครั้งที่อ่านและตัดสิน ผู้อนุมัติที่เสียสิทธิ์ ออกจากบ้าน หรือไม่ได้เป็นเจ้าของแล้วถูกข้ามทันที ฟังก์ชันเดียว (`leaveView`) ตัดสินว่าใครเห็นอะไร การ์ดในห้องแสดงชื่อคน ประเภท วันที่ และสถานะ ไม่มีเหตุผล
+- **สิ่งที่เก็บ** เลขที่ ประเภท วันที่ ช่วงของวัน เหตุผล เอกสาร สถานะ และบันทึกทุกการกระทำ (ใคร เมื่อไร เขียนว่าอะไร) เก็บไว้ในบ้าน พร้อมทีม (หัวหน้าที่มีสิทธิ์อนุมัติและรายชื่อคน) คนที่รับฝากงาน และคนที่ตอบแทนผู้อนุมัติ ยื่นได้ไม่เกิน 500 ใบต่อคนต่อปีและรอตัดสินไม่เกิน 30 ใบ วันลาไม่เกินปีหน้า และย้อนหลังได้ตามที่ประเภทนั้นกำหนด (30 วันถ้าไม่ได้ตั้ง)
+- **สามสิทธิ์** `forms` ตั้งค่าฟอร์มและไม่เห็นคำขอ `leave.approve` ถูกตั้งเป็นผู้อนุมัติได้ `leave.all` เห็นว่าใครลาและวันลาที่เหลือของทุกคน เฉพาะประเภท วัน และสถานะ
+- **ใครอ่านอะไรได้** เหตุผล เอกสาร และข้อความของผู้อนุมัติไปถึงเฉพาะผู้ขอกับคนในรายชื่อผู้อนุมัติของใบนั้น ตรวจซ้ำทุกครั้งที่อ่าน ตัดสิน และดาวน์โหลด ผู้อนุมัติที่เสียสิทธิ์ ออกจากบ้าน หรือไม่ได้เป็นเจ้าของแล้วถูกข้ามทันที และเปิดใบเก่าไม่ได้อีก ฟังก์ชันเดียว (`leaveView`) ตัดสินว่าใครเห็นอะไร การ์ดในห้องแสดงชื่อคน ประเภท วันที่ และสถานะ ไม่มีเหตุผล
+- **การลาที่ไม่ต้องอนุมัติ** มีคนอ่านด้วย เพราะต้องมีคนตรวจใบรับรองแพทย์ได้ คือหัวหน้าทีมของคนนั้น หรือเจ้าของบ้านเมื่อไม่มีหัวหน้าคนอื่น ฟอร์มบอกชื่อคนเหล่านี้ก่อนส่ง
+- **คนรอบข้าง** ผู้อนุมัติเห็นว่าใครไม่อยู่ในวันเดียวกัน เฉพาะชื่อและวันที่ คนที่รับฝากงานเห็นวันที่ ไม่เห็นประเภท การแจ้งเตือน push และอีเมลไม่มีเหตุผลและเอกสาร
+- **การทำแทนคนอื่น** คนที่ตอบแทนต้องมี `leave.approve` หรือเป็นเจ้าของบ้าน ตอบแทนได้ไม่เกิน 366 วัน และตอบคำขอของตัวเองไม่ได้ การยื่นแทนต้องมี `forms` หรืออยู่ในรายชื่อผู้อนุมัติของคนนั้น เจ้าตัวได้รับแจ้ง และบันทึกบอกชื่อคนทำ บ้านตัดสินทุกการเปลี่ยนแปลงจากสถานะที่บ้านเก็บ หน้าเว็บเก่าจึงอนุมัติซ้ำหรือดึงใบที่ยกเลิกแล้วกลับมาไม่ได้
+- **เอกสาร** JPG, PNG, WebP หรือ PDF ไฟล์ละไม่เกิน 10 MB ใบละ 5 ไฟล์ และบ้านละ 500 MB ไบต์แรกต้องตรงกับชนิดไฟล์ เก็บใน `FileDO` ของบ้าน แยกจากไฟล์ที่แชร์ และส่งพร้อม CSP แบบ sandbox ไฟล์ที่ยังไม่มีคำขอใดใช้เปิดได้เฉพาะคนอัปโหลด มีได้ครั้งละไม่เกิน 10 ไฟล์ และถูกทิ้งหลังหนึ่งวัน
 - **วันหยุดและการปรับวันลา** วันหยุดบริษัท (วันที่และชื่อ) ไม่ใช่ข้อมูลส่วนตัว การปรับวันลาคือการเพิ่มหรือลดวันของคนหนึ่ง พร้อมเหตุผลที่ต้องกรอกและผู้ปรับ อ่านได้เฉพาะคนนั้นกับผู้มี `forms`
 - **ใครลาบ้างและ CSV** ใช้ `leaveView` เช่นกัน มีแค่วัน ประเภท และสถานะ ไม่มีเหตุผล CSV เฉพาะผู้มี `leave.all` สร้างใน Worker ส่งเป็นข้อความ ไม่ใช่ลิงก์ และเซลล์ที่ขึ้นต้นเหมือนสูตรมีเครื่องหมาย `'` นำหน้า
-- **การลบ** การออกจากบ้าน ถูกเชิญออก หรือลบข้อมูลจะลบคำขอ การแจ้งเตือน การ์ด ที่ในทีม และการปรับวันลาของคนนั้น และเอาชื่อออกจากรายชื่อผู้อนุมัติของใบที่ยังรอ (เจ้าของบ้านรับช่วงเมื่อไม่เหลือผู้อนุมัติ) ชื่อผู้ปรับในการปรับของคนอื่นถูกล้างเมื่อผู้ปรับถูกลบข้อมูล
+- **การลบ** การออกจากบ้าน ถูกเชิญออก หรือลบข้อมูลจะลบคำขอพร้อมบันทึกและเอกสาร การแจ้งเตือน การ์ด ที่ในทีม การตอบแทน และการปรับวันลาของคนนั้น และเอาชื่อออกจากรายชื่อผู้อนุมัติของใบที่ยังรอ (เจ้าของบ้านรับช่วงเมื่อไม่เหลือผู้อนุมัติ) สิ่งที่คนนั้นทำกับใบของคนอื่นยังอยู่โดยไม่มีชื่อและข้อความ ชื่อผู้ปรับในการปรับของคนอื่นถูกล้างเมื่อผู้ปรับถูกลบข้อมูล
 
 #### งานและเหตุขัดข้อง
 
@@ -1419,7 +1436,7 @@ PDPA คือพระราชบัญญัติคุ้มครองข
   - แชท ข้อความส่วนตัว (ทั้งสองฝ่าย) พร้อมไฟล์ในนั้น reaction รายการที่บันทึกไว้ ตำแหน่งที่อ่านถึง ตัวเลือกการแจ้งเตือน การเตือนข้อความ และข้อความที่ตั้งเวลาส่ง
   - โน้ต ความคิดเห็นและหัวใจ โน้ตแปะโต๊ะ นัดและการตอบนัด และทุกไฟล์ที่คนนั้นอัปโหลด
   - แชทและอัปเดตในห้องประชุม บทถอดเสียงของคนนั้น กับรายการแก้บอร์ดงานที่มาจากบทถอดเสียงนั้น
-  - ความคิดเห็น รีแอ็กชัน ประวัติ และไฟล์แนบในบอร์ดงาน ใบลา งานที่เคยเป็นเจ้าของ และสิทธิ์กับรายการในพื้นที่ทีม
+  - ความคิดเห็น รีแอ็กชัน ประวัติ และไฟล์แนบในบอร์ดงาน ใบลาพร้อมเอกสาร งานที่เคยเป็นเจ้าของ และสิทธิ์กับรายการในพื้นที่ทีม
   - สมุดประจำบ้านและเข็มกลัดที่ติดไว้ โหวต การลงชื่อและคำถาม สถิติในลีกและข้อมูลที่โต๊ะเกม กับการตั้งค่าและกระเป๋าของโหมดต่อสู้
   - push subscription และการแจ้งเตือนที่รอส่ง การโทร การตั้งห้ามรบกวน แถวของคนนั้นในประวัติความปลอดภัย และยอดการใช้งาน
 - ของแต่งบ้านและเพลงที่บุคคลนั้นเพิ่มยังคงอยู่ แต่ไม่ระบุชื่อแล้ว ข้อความที่คนอื่นเขียนถึงคนนั้นก็ยังอยู่

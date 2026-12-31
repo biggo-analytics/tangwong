@@ -1,7 +1,7 @@
 import { env, runDurableObjectAlarm, runInDurableObject, SELF } from 'cloudflare:test';
 import { SITE_FILE_STOP, SITE_FILE_WARN, type SpaceServerMsg, TK_HOUSE_QUOTA, type TkFile } from '@tangwong/protocol';
 import { describe, expect, it } from 'vitest';
-import { byteRange } from '../src/task-file-routes';
+import { byteRange } from '../src/stored-file';
 import { api, connect, inviteAndJoin, json, newHouse, ORIGIN, signup, waitFor } from './helpers';
 
 type M = SpaceServerMsg;
