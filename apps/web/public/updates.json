@@ -4,12 +4,12 @@
     "day": null,
     "kind": "new",
     "th": [
-      "รับแจ้งเตือนทางอีเมลได้แล้ว",
-      "เปิด บัญชีของฉัน แล้วใส่อีเมลและยืนยันรหัส เลือกได้ว่าจะรับเรื่องไหน เช่น ได้เป็นเจ้าของบ้าน หรือทีมงานตอบเรื่องที่แจ้ง คนอื่นไม่เห็นอีเมลของคุณ และหยุดรับได้จากในอีเมลทุกฉบับ"
+      "ระบบแจ้งเตือนทางอีเมลพร้อมแล้ว รอเปิดใช้",
+      "เมื่อเว็บเริ่มส่งอีเมล จะมีหัวข้อ แจ้งเตือนทางอีเมล ในบัญชีของฉัน คุณเลือกเองว่าจะรับเรื่องไหน และคนอื่นไม่เห็นอีเมลของคุณ ส่วนหน้าต่าง นัดวง เสนอเวลานับจากตอนที่เปิดหน้าต่างแล้ว"
     ],
     "en": [
-      "Get notices by e-mail",
-      "Open My account, enter your address and confirm the code. Choose what you want to hear about, such as becoming the owner of a house or an answer to a report. Nobody else sees your address, and every mail has a link to stop it."
+      "Notices by e-mail are ready to be switched on",
+      "Once this site sends mail, My account shows Notices by e-mail. You choose what to hear about, and nobody else sees your address. The window of plans to meet now proposes a time counted from the moment it opens."
     ]
   },
   {
