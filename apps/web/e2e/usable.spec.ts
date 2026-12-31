@@ -1,7 +1,26 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { closePeople, houseTool, placeDecorOnce, settledView, twoInHouse } from './helpers';
 
 test.afterEach(closePeople);
+
+/** Place a fridge and walk up to it. E there opens its menu, which is returned. */
+async function toFridge(a: Page) {
+  const cv = a.locator('#wc');
+  await houseTool(a, 'แต่งบ้าน');
+  await a.getByLabel('ค้นหาของแต่งบ้าน').fill('ตู้เย็นสีเทา');
+  await a.locator('.decor-tile').first().click();
+  await placeDecorOnce(a, { top: 0.5 });
+  await a.getByRole('button', { name: 'เสร็จ' }).click();
+  await settledView(cv);
+  const m = /:(-?\d+),(-?\d+)/.exec((await cv.getAttribute('data-decor-screen')) ?? '')!;
+  for (let i = 0; i < 8 && (await cv.getAttribute('data-near-use')) !== 'หยิบของกินจากตู้เย็น'; i++) {
+    await a.mouse.click(Number(m[1]), Number(m[2]) + 96 + i * 6);
+    await a.waitForTimeout(1500);
+    await settledView(cv);
+  }
+  await expect(cv).toHaveAttribute('data-near-use', 'หยิบของกินจากตู้เย็น');
+  return a.getByRole('dialog', { name: 'ตู้เย็น' });
+}
 
 test('E uses the nearest usable piece: walk up to a lamp, press E, the house lamp turns on for both', async ({
   browser,
@@ -75,21 +94,8 @@ test('the fridge lists what is in it: pick a bottle of beer with the keys, E aga
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านตู้เย็น');
   const cv = a.locator('#wc');
-  await houseTool(a, 'แต่งบ้าน');
-  await a.getByLabel('ค้นหาของแต่งบ้าน').fill('ตู้เย็นสีเทา');
-  await a.locator('.decor-tile').first().click();
-  await placeDecorOnce(a, { top: 0.5 });
-  await a.getByRole('button', { name: 'เสร็จ' }).click();
-  await settledView(cv);
-  const m = /:(-?\d+),(-?\d+)/.exec((await cv.getAttribute('data-decor-screen')) ?? '')!;
-  for (let i = 0; i < 8 && (await cv.getAttribute('data-near-use')) !== 'หยิบของกินจากตู้เย็น'; i++) {
-    await a.mouse.click(Number(m[1]), Number(m[2]) + 96 + i * 6);
-    await a.waitForTimeout(1500);
-    await settledView(cv);
-  }
-  await expect(cv).toHaveAttribute('data-near-use', 'หยิบของกินจากตู้เย็น');
+  const menu = await toFridge(a);
   // E opens the menu of what is in the fridge: Esc closes it with nothing taken, then E, the arrows and Enter take the beer
-  const menu = a.getByRole('dialog', { name: 'ตู้เย็น' });
   await a.keyboard.press('KeyE');
   await expect(menu).toBeVisible();
   await a.keyboard.press('Escape');
@@ -116,6 +122,34 @@ test('the fridge lists what is in it: pick a bottle of beer with the keys, E aga
   await expect(b.locator('#wc')).toHaveAttribute('data-poses', /sip/);
   await expect(cv).toHaveAttribute('data-holds', '');
   await expect(b.locator('#wc')).toHaveAttribute('data-holds', '');
+  expect(errors).toEqual([]);
+});
+
+test('the fridge menu leaves the keys to the chat, and closes when I walk off', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a } = await twoInHouse(browser, errors, 'บ้านตู้เย็นกับแชท');
+  const cv = a.locator('#wc');
+  const menu = await toFridge(a);
+  await a.keyboard.press('KeyE');
+  await expect(menu).toBeVisible();
+  // a message with an e in it: every letter arrives, and nothing is taken out of the fridge
+  await a.getByRole('button', { name: /^แชท/ }).click();
+  const input = a.locator('.chat').getByLabel('ข้อความ');
+  await input.click();
+  await a.keyboard.type('hello there');
+  await expect(input).toHaveValue('hello there');
+  await expect(menu).toBeVisible();
+  await expect(cv).toHaveAttribute('data-holds', '');
+  // out of the field the keys are the menu's again
+  await input.blur();
+  await a.keyboard.press('ArrowRight');
+  await expect(menu.getByRole('option', { name: 'ข้าวโพด' })).toHaveAttribute('aria-selected', 'true');
+  // out of reach of the fridge its menu is gone, so the next E cannot pull me back to it
+  await a.keyboard.down('KeyS');
+  await expect(menu).toBeHidden();
+  await a.keyboard.up('KeyS');
+  await expect(cv).not.toHaveAttribute('data-near-use', 'หยิบของกินจากตู้เย็น');
+  await expect(cv).toHaveAttribute('data-holds', '');
   expect(errors).toEqual([]);
 });
 

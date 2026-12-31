@@ -114,6 +114,7 @@ import { BOX, carryMode, POSE_DEFS, type Pose } from '../art/poses';
 import { spySeats } from '../art/spy-set';
 import { dndOn } from '../lib/dnd';
 import type { Ent, HouseSession } from '../lib/house';
+import { keyElsewhere } from '../lib/key-target';
 import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { markStale } from '../lib/stale-build';
@@ -2299,14 +2300,8 @@ export class World {
       ShiftLeft: 'shift',
       ShiftRight: 'shift',
     };
-    const typing = (e: Event) => {
-      const t = e.target as HTMLElement | null;
-      return (
-        !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
-      );
-    };
     const down = (e: KeyboardEvent) => {
-      if (typing(e) || document.querySelector('.modal-wrap:not([hidden])')) return;
+      if (keyElsewhere(e)) return;
       // + and - zoom the map (with or without Shift, and on the number pad)
       if (this.display !== 'simple' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.code === 'Equal' || e.code === 'NumpadAdd') return this.zoom(ZOOM_STEP);
@@ -5298,8 +5293,14 @@ export class World {
   private updateNearUse(me: { x: number; y: number; sit: boolean }, now: number) {
     if (now - this.nearUseAt < 120) return;
     this.nearUseAt = now;
+    const away = this.level || this.decorating || this.buildMode;
+    // out of reach of the fridge its menu closes: an E pressed later must not pull me back there
+    if (this.fridgeAt) {
+      const q = this.index().byId.get(this.fridgeAt.p.id);
+      if (away || !q || !this.usable?.nearestUse([q], me)) this.closeFridge();
+    }
     const hit =
-      this.level || this.decorating || this.buildMode || me.sit || this.c.blocked?.()
+      away || me.sit || this.c.blocked?.()
         ? null
         : (this.usable?.nearestUse(this.index().pieces, me, (p) => this.plotLabel(p)) ?? null);
     this.hook('nearUse', hit ? hit.label : '');
