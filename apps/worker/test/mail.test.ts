@@ -420,9 +420,9 @@ describe('the queue', () => {
     });
     expect(await rows('SELECT COUNT(*) AS n FROM mail_fake')).toEqual([{ n: NOTICES_PER_DAY }]);
     // the numbers of people go with the day, the site's own two stay for a while
-    await inside((mail) => mail.alarm(Date.now() + DAY));
+    await inside((mail) => mail.alarm(at + DAY));
     expect(await rows('SELECT DISTINCT k FROM mail_count')).toEqual([{ k: 'sent' }]);
-    await inside((mail) => mail.alarm(Date.now() + 40 * DAY));
+    await inside((mail) => mail.alarm(at + 40 * DAY));
     expect(await rows('SELECT k FROM mail_count')).toEqual([]);
   });
 });

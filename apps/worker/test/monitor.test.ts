@@ -1,4 +1,10 @@
-import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
+import {
+  createExecutionContext,
+  env,
+  runDurableObjectAlarm,
+  runInDurableObject,
+  waitOnExecutionContext,
+} from 'cloudflare:test';
 import type { MonitorHistory, MonitorOverview, SpaceServerMsg } from '@tangwong/protocol';
 import { sign } from 'hono/jwt';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -65,7 +71,8 @@ async function fixture(operators?: string) {
       { iss, aud: [aud], exp: Date.now() / 1000 + 50, sub: 'operator', type: 'app', ...extra },
       secret,
     );
-    return app.request(
+    const ctx = createExecutionContext();
+    const res = await app.request(
       ORIGIN + route + query,
       {
         method,
@@ -78,7 +85,10 @@ async function fixture(operators?: string) {
         },
       },
       bindings,
+      ctx,
     );
+    await waitOnExecutionContext(ctx);
+    return res;
   };
   return { request, fetch, iss };
 }

@@ -68,7 +68,7 @@ export class HouseMail {
     if (this.busy) return;
     this.busy = true;
     try {
-      for (;;) {
+      for (let runs = 0; ; runs++) {
         const now = this.host.now();
         const house = this.host.house();
         const rows = this.host.sql
@@ -78,7 +78,11 @@ export class HouseMail {
             BATCH,
           )
           .toArray();
-        if (!house || !rows.length) return this.host.wake();
+        if (!house || !rows.length) {
+          // nothing waits any more, so the time that was set for it goes; most alarms find nothing here at all
+          if (runs) this.host.wake();
+          return;
+        }
         try {
           await this.host.post(
             house.id,
