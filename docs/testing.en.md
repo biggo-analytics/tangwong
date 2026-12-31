@@ -316,8 +316,9 @@ E2E_MAP=v2 pnpm e2e '(mobile|responsive)\.spec\.ts$'
    - The trace is of the **second** try. CI records nothing during the first one, because recording every frame of the map
      slows WebKit down. When a test passes on the second try and the rest of the shard passes too, there is no artifact.
    - Before the upload, [`scripts/strip-traces.mjs`](../scripts/strip-traces.mjs) removes the image files from the
-     traces, because LimeZu art may not be redistributed (see [`art.en.md`](art.en.md)). The screencast frames stay, so
-     the screenshots over time are still there, but images are missing from the DOM snapshots.
+     traces, and the pictures that a test saved beside them, because LimeZu art may not be redistributed (see
+     [`art.en.md`](art.en.md)). The screencast frames stay, so the screenshots over time are still there, but images are
+     missing from the DOM snapshots.
    - If removing the images fails, CI uploads no artifact at all. In that case, run the same test locally.
 5. The nine-browser and ten-person voice tests record no trace. The nine-browser one prints the step it stopped at
    (`sfu-local step …`), the last commands of each browser and the counters of its pretend service.
@@ -482,6 +483,7 @@ Extra runs reuse that build with separate Worker ports and storage. Browser jobs
 `node scripts/e2e-shards.mjs <index>` runs one standard shard (1–16). The [scheduler](../scripts/e2e-shards.mjs)
 assigns each file once per browser using [past durations](../scripts/e2e-durations.json) and reserves time for the extra
 checks. It uses the browser median for new and renamed files. Shards 1–6 run Chrome only. Shards 7–16 install and run WebKit. On hosted runners with the Azure mirror list, APT tries the Ubuntu archive first and keeps the original mirrors as fallbacks.
+WebKit's page process can crash while a page that has just redrawn a picture closes. The WebKit shards therefore save no core dumps: writing one kept the disk busy for half a minute, and the tests after it ran out of time.
 Local `pnpm e2e` still builds and runs both browsers by default.
 
 Running all 16 shards at once requires 16 available runners in addition to the other CI jobs. Each shard repeats setup

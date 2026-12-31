@@ -199,6 +199,12 @@ jobs:
       - name: Install WebKit and its system dependencies
         if: matrix.shard >= 7
         run: pnpm --filter @tangwong/web exec playwright install --with-deps webkit
+      # WebKit's page process can crash while a page that has just redrawn a picture closes. The test is over by then, but
+      # Ubuntu would save the whole process, which keeps the disk busy for half a minute: the next tests run out of time
+      # and the browser does not quit.
+      - name: Save no core dumps
+        if: matrix.shard >= 7
+        run: sudo sysctl -w kernel.core_pattern='|/bin/false'
       - name: Ensure Chrome can render Thai text
         if: matrix.shard < 7
         run: |

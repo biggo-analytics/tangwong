@@ -7,14 +7,14 @@
  * This repository is public, so anyone can download its artifacts, and a trace keeps every file the page loaded: the
  * LimeZu art too, which may not be redistributed (docs/ASSET_LICENSES.md). For every .zip under <dir> this deletes
  * each image except the screencast frames (screencast/page@….jpeg, pictures of the page as the test saw it) and keeps
- * the rest: actions, console, network list, sources. Then it checks that no other image is left, in a trace or as a
- * loose file.
+ * the rest: actions, console, network list, sources. A picture that a test saved beside its trace goes too. Then it
+ * checks that no other image is left, in a trace or as a loose file.
  *
  * Exit code 0 = no image is left, the folder may be uploaded. Anything else = do not upload it.
  * Needs the zip and unzip commands (both are on GitHub's Ubuntu runners). Used by .github/workflows/ci.yml.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 const IMAGE = /\.(png|jpe?g|gif|webp|avif|bmp|tiff?)$/i;
@@ -40,7 +40,10 @@ let removed = 0;
 const left = [];
 for (const file of files) {
   if (!file.toLowerCase().endsWith('.zip')) {
-    if (IMAGE.test(file)) left.push(file);
+    if (!IMAGE.test(file)) continue;
+    rmSync(file, { force: true });
+    removed++;
+    if (existsSync(file)) left.push(file);
     continue;
   }
   const images = list(file).filter(isLeak);
@@ -53,7 +56,7 @@ for (const file of files) {
 }
 
 const traces = files.filter((f) => f.toLowerCase().endsWith('.zip')).length;
-console.log(`Removed ${removed} image(s) from ${traces} trace(s)`);
+console.log(`Removed ${removed} image(s) from ${traces} trace(s) and the folders around them`);
 if (left.length > 0) {
   console.log(`${left.length} image(s) are still there:\n${left.slice(0, 20).join('\n')}`);
   process.exit(1);
