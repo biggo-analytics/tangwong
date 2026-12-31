@@ -2,18 +2,27 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { type LvState, lvPeriod, type SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { migrateHouse } from '../src/space-schema';
-import { api, type Client, connect, grant, inviteAndJoin, newHouse, signup, sleep } from './helpers';
+import { api, type Client, connect, grant, inviteAndJoin, newHouse, signup, sleep, waitFor } from './helpers';
 
 const open = (id: string, cookie: string) => connect<SpaceServerMsg>(`/api/houses/${id}/ws`, cookie);
 const stub = (id: string) => env.SPACE.get(env.SPACE.idFromName(id));
 const lv = (c: Client<SpaceServerMsg>, action: Record<string, unknown>) => c.send({ t: 'lv', action } as never);
-/** My state now. Changes also push the state to a socket that asked for it, so the newest one is the answer. */
-const state = async (c: Client<SpaceServerMsg>): Promise<LvState> => {
-  lv(c, { op: 'state' });
-  await sleep(60);
+/** Take the states that have arrived out of the messages, and give the newest. */
+const states = (c: Client<SpaceServerMsg>): LvState | undefined => {
   const all = c.msgs.filter((m): m is Extract<SpaceServerMsg, { t: 'lv.state' }> => m.t === 'lv.state');
   c.msgs.splice(0, c.msgs.length, ...c.msgs.filter((m) => m.t !== 'lv.state'));
-  return all.at(-1)!.state;
+  return all.at(-1)?.state;
+};
+/**
+ * My state now. Changes also push the state to a socket that asked for it, so the newest one is the answer. On a busy
+ * machine the first can take longer than any fixed wait; those that follow it come at once.
+ */
+const state = async (c: Client<SpaceServerMsg>): Promise<LvState> => {
+  states(c);
+  lv(c, { op: 'state' });
+  const first = await waitFor(() => states(c));
+  await sleep(60);
+  return states(c) ?? first;
 };
 const err = async (c: Client<SpaceServerMsg>) => (await c.next('error')).code;
 

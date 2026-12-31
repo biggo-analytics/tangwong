@@ -183,6 +183,8 @@ async function routes() {
     ['/api/me', (r, b) => r.status === 200 && json(b)?.me === null, 'no session without a cookie'],
     ['/api/auth/providers', (r, b) => r.status === 200 && json(b) !== undefined, 'sign-in providers'],
     ['/api/about', (r, b) => r.status === 200 && typeof json(b)?.app === 'string', 'about'],
+    // Any level passes: how full the store is, is not an outage (monitor.yml warns about that by itself).
+    ['/api/health/files', (r, b) => r.status === 200 && Number.isInteger(json(b)?.level), 'space for stored files'],
     ['/api/does-not-exist', (r) => r.status === 404, 'unknown API path is 404'],
     // LimeZu sheets as bought may not be handed out; the build drops them (apps/web/vite.config.ts).
     [

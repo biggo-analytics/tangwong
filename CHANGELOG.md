@@ -26,6 +26,7 @@ The repository was re-created on 2026-12-10 with rewritten history; pull request
 - Somebody who approves leave sees the right number of days left: a year from 1 October, days added to one person and days carried over now count.
 - The window for the areas of a house keeps its back button and heading at the left. On a slow line a picture shows its ground first and its pieces as they arrive ([#281](https://github.com/biggo-analytics/tangwong/pull/281)).
 - The nine-browser test of large calls no longer fails now and then: its pretend voice service answers before it does anything else ([#280](https://github.com/biggo-analytics/tangwong/pull/280)).
+- Slack hears about an outage while the warning about stored files is on. The two were one hourly job, and only its first failure is announced.
 - Searches in chat, files, links and task boards accept phrases longer than 16 Thai letters.
 - Erasing one's data also clears the drafts and house settings that the browser kept.
 - A name with a semicolon or a tab stays in one cell of the leave export, also in spreadsheets that split a CSV file at them.
