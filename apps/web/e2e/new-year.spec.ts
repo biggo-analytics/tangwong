@@ -13,6 +13,10 @@ const HOUR = 3_600_000;
  */
 async function setClock(page: Page, when: number) {
   await expect(page.getByText('เชื่อมต่อแล้ว')).toBeAttached();
+  // the countdown measures its clock against the server's, so that one moves along
+  const ahead = when - Date.now();
+  await page.unroute('**/api/time');
+  await page.route('**/api/time', (route) => route.fulfill({ json: { now: Date.now() + ahead } }));
   await page.evaluate((ms) => {
     const w = window as unknown as { RealDate?: DateConstructor };
     w.RealDate ??= Date;
