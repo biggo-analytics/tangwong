@@ -362,7 +362,14 @@ function pokStep(s: PokState, { rng }: GameCtx): PokAction | null {
 }
 
 /** A projection may precompute facts for one synchronous broadcast. Only view results leave the host. */
-export type ServerGame = AnyGameModule & { prepareViews?: (state: unknown) => (viewer: string | null) => unknown };
+export type ServerGame = AnyGameModule & {
+  prepareViews?: (state: unknown) => (viewer: string | null) => unknown;
+  /**
+   * For a game where everyone chooses at once: names the round in play. All the bots still to choose in it move on
+   * one alarm, and people's picks do not push that alarm back.
+   */
+  together?: (state: unknown) => string;
+};
 
 export function rustGame(g: AnyGameModule): ServerGame {
   switch (g.id) {
@@ -397,6 +404,10 @@ export function rustGame(g: AnyGameModule): ServerGame {
         ...g,
         apply: (s, a, ctx) => applyStumps(s, a, ctx, resolveStumps),
         bot: { due: (s) => stumpsTurn(s) !== undefined, step: stumpsStep },
+        together: (state) => {
+          const s = state as StumpsState;
+          return `${s.round}:${s.turn}:${s.phase}`;
+        },
       };
     case 'pokdeng':
       return {

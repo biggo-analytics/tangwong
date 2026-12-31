@@ -152,6 +152,8 @@ export function StumpsTable(props: GameTableProps) {
 
   // the scene: grass, stumps with their piles, burrows, people
   const cv = useRef<HTMLCanvasElement>(null);
+  /** what the scene was last drawn from: most updates are somebody picking, which changes nothing in it */
+  const drawn = useRef<unknown[]>([]);
   const wrap = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(2);
   useEffect(() => {
@@ -167,32 +169,44 @@ export function StumpsTable(props: GameTableProps) {
   useEffect(() => {
     const c = cv.current;
     if (!c || !view) return;
-    const g = c.getContext('2d')!;
-    g.imageSmoothingEnabled = false;
-    drawGround(g, SCENE_W, layout.h);
-    view.stumps.forEach((st, i) => {
-      const at = layout.stumps[i];
-      if (!at) return;
-      const { top } = drawStump(g, at[0], at[1], 11 + i * 7);
-      const was =
-        reveal?.lag && view.last ? beforeStump(st, view.last.stumps[i]?.took ?? null, view.last.added[i]) : st;
-      drawPile(g, top, was, 5 + i);
-    });
-    order.forEach((seat, k) => {
+    const piles = view.stumps.map((st, i) =>
+      reveal?.lag && view.last ? beforeStump(st, view.last.stumps[i]?.took ?? null, view.last.added[i]) : st,
+    );
+    const seats = order.flatMap((seat, k) => {
       const sl = layout.slots[k];
-      if (!sl) return;
+      if (!sl) return [];
       const isMe = seat === you;
       const count = isMe && view.mine ? sum(view.mine) : (STAGE_SAMPLE[view.stages[seat] ?? 0] ?? 0);
-      drawBurrow(g, sl.bx, sl.by, count, 3 + k * 5, isMe);
       const s = view.seats[seat];
       if (s) ensureSeatPerson(props.house, s, isMe);
       const pid = s ? seatPortrait(s) : 'jam';
       // only a layered look has a sitting frame; the chibi's sitting frame is a dark blob, so it stands.
       // ไอ้ด่าง (the easy bot) is a dog with no body palette: it shows its face, like at the card tables
-      if (pid === 'dang') g.drawImage(porSrc(pid), sl.x, sl.y + 10);
-      else
-        g.drawImage(sprite(pid, lzReady(pid) ? sl.dir : 'down', 0, lzReady(pid)), sl.x, sl.y + (lzReady(pid) ? 0 : 4));
+      const img = pid === 'dang' ? porSrc(pid) : sprite(pid, lzReady(pid) ? sl.dir : 'down', 0, lzReady(pid));
+      const y = pid === 'dang' ? sl.y + 10 : sl.y + (lzReady(pid) ? 0 : 4);
+      return [{ sl, k, isMe, count, img, y }];
     });
+    const from = [
+      c,
+      layout,
+      JSON.stringify([piles, seats.map((x) => [x.k, x.isMe, x.count, x.y])]),
+      ...seats.flatMap((x) => [x.img, (x.img as Partial<HTMLImageElement>).complete]),
+    ];
+    if (from.length === drawn.current.length && from.every((x, i) => x === drawn.current[i])) return;
+    drawn.current = from;
+    const g = c.getContext('2d')!;
+    g.imageSmoothingEnabled = false;
+    drawGround(g, SCENE_W, layout.h);
+    piles.forEach((pile, i) => {
+      const at = layout.stumps[i];
+      if (!at) return;
+      const { top } = drawStump(g, at[0], at[1], 11 + i * 7);
+      drawPile(g, top, pile, 5 + i);
+    });
+    for (const { sl, k, isMe, count, img, y } of seats) {
+      drawBurrow(g, sl.bx, sl.by, count, 3 + k * 5, isMe);
+      g.drawImage(img, sl.x, y);
+    }
   }, [view, scale, reveal]);
 
   // tokens and flights of the round that just opened
