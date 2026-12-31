@@ -125,7 +125,7 @@ rm art_deploy_key art_deploy_key.pub
 1. Create a dedicated Slack Incoming Webhook for **#tangwong-ci-cd**. In the GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret**. Save its URL as `TANGWONG_CI_SLACK_WEBHOOK`. Keep it separate from standup credentials. Never paste the URL into code, commands, logs or chat. If exposed, revoke it and replace the secret.
 2. Once the workflow is on `main`, open **Actions → Slack CI alerts → Run workflow**, select `main` and run it. Confirm the marked test message in **#tangwong-ci-cd**. This sends a message only. **CI → Run workflow** on `main` can deploy production.
 
-Automatic alerts cover every finished CI run on `main` (deployed, skipped, failed, rolled back or cancelled), failed CI for same-repository PRs and the merge queue, failed Apple runs on `main`, and [production monitoring](#hourly-checks-of-production) (failures, recoveries and a failed dependency audit). Repeated scheduled failures, successful PRs and cancelled PR runs stay quiet. A message holds the start of the commit SHA, the names of the failed jobs and a link to the run. It never contains logs, branch names or PR text.
+Automatic alerts cover every finished CI run on `main` (deployed, skipped, failed, rolled back or cancelled), failed CI for same-repository PRs and the merge queue, failed Apple runs on `main`, and [production monitoring](#hourly-checks-of-production) (failures, recoveries, stored files that near their limit and a failed dependency audit). Repeated scheduled failures, successful PRs and cancelled PR runs stay quiet. A message holds the start of the commit SHA, the names of the failed jobs and a link to the run. It never contains logs, branch names or PR text.
 
 The messages are in Thai. These are the ones about `main`:
 
@@ -427,8 +427,11 @@ Actions → Production monitoring → Run workflow on `main`. It only reads, use
 
 - A failure sends one message to [Slack](#slack-ci-alerts), and one more when the check passes again. The hourly failures
   in between stay quiet.
-- The space check is part of the same job as the smoke test. **While the space warning is on, the job is red every hour, so
-  a real outage sends no new message to Slack.** Make space soon, and watch the site in another way until then.
+- The space check is a job of its own, `file-space`, and Slack compares each job with its own last result. A real outage is
+  announced even while the space warning has been on for days. The message about space is “พื้นที่เก็บไฟล์ของทั้งเว็บใกล้เต็ม”.
+  When `/api/health/files` does not answer, this job decides nothing and the smoke test fails.
+- **GitHub does not really run this every hour.** From 15 to 30 December 2026 the scheduled run started 3 to 6 times a day, so
+  nobody may hear of an outage for several hours. If you need to know sooner, add an uptime check from another service.
 - GitHub also sends its own notification about a failed scheduled run to the person who last edited the schedule, if their
   account has Actions notifications turned on.
 
