@@ -5400,12 +5400,12 @@ export class World {
     const id = taken ?? 'coffee';
     this.pose.value = '';
     this.setPose('grab');
+    // what was picked is in the hand from the moment of picking, even if the player walks off and cuts the reach short
+    this.hold(id);
     this.later = {
       at: performance.now() + POSE_DEFS.grab.ms * 6,
       run: () => {
-        if (this.pose.value !== 'grab') return;
-        this.pose.value = '';
-        this.hold(id);
+        if (this.pose.value === 'grab') this.pose.value = '';
       },
     };
   }

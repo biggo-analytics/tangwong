@@ -102,9 +102,14 @@ test('the fridge lists what is in it: pick a bottle of beer with the keys, E aga
   await expect(menu.getByRole('option', { name: 'เบียร์' })).toHaveAttribute('aria-selected', 'true');
   await a.keyboard.press('Enter');
   await expect(menu).toBeHidden();
-  await expect(cv).toHaveAttribute('data-pose', 'grab');
+  // walking off at once cuts the reach short, but the bottle is already in the hand
+  await a.keyboard.down('ArrowRight');
+  await a.waitForTimeout(400);
+  await a.keyboard.up('ArrowRight');
   await expect(cv).toHaveAttribute('data-holds', 'beer');
   await expect(b.locator('#wc')).toHaveAttribute('data-holds', 'beer');
+  // the sip works from anywhere with the bottle in hand (after the cut-short reach has run out)
+  await a.waitForTimeout(1500);
   await a.keyboard.press('KeyE');
   await expect(cv).toHaveAttribute('data-pose', 'sip');
   await expect(b.locator('#wc')).toHaveAttribute('data-poses', /sip/);
