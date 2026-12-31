@@ -68,6 +68,41 @@ test('a cup of coffee: E at the machine picks one up, E again drinks it, and the
   expect(errors).toEqual([]);
 });
 
+test('a bottle of beer from the fridge: E takes it (the last thing in the fridge), E again drinks it with the sip', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านตู้เย็น');
+  const cv = a.locator('#wc');
+  await houseTool(a, 'แต่งบ้าน');
+  await a.getByLabel('ค้นหาของแต่งบ้าน').fill('ตู้เย็นสีเทา');
+  await a.locator('.decor-tile').first().click();
+  await placeDecorOnce(a, { top: 0.5 });
+  await a.getByRole('button', { name: 'เสร็จ' }).click();
+  await settledView(cv);
+  const m = /:(-?\d+),(-?\d+)/.exec((await cv.getAttribute('data-decor-screen')) ?? '')!;
+  for (let i = 0; i < 8 && (await cv.getAttribute('data-near-use')) !== 'หยิบของกินจากตู้เย็น'; i++) {
+    await a.mouse.click(Number(m[1]), Number(m[2]) + 96 + i * 6);
+    await a.waitForTimeout(1500);
+    await settledView(cv);
+  }
+  await expect(cv).toHaveAttribute('data-near-use', 'หยิบของกินจากตู้เย็น');
+  // the fridge picks its thing with Math.random; 0.99 is the last one, a bottle of beer
+  await a.evaluate(() => {
+    Math.random = () => 0.99;
+  });
+  await a.keyboard.press('KeyE');
+  await expect(cv).toHaveAttribute('data-pose', 'grab');
+  await expect(cv).toHaveAttribute('data-holds', 'beer');
+  await expect(b.locator('#wc')).toHaveAttribute('data-holds', 'beer');
+  await a.keyboard.press('KeyE');
+  await expect(cv).toHaveAttribute('data-pose', 'sip');
+  await expect(b.locator('#wc')).toHaveAttribute('data-poses', /sip/);
+  await expect(cv).toHaveAttribute('data-holds', '');
+  await expect(b.locator('#wc')).toHaveAttribute('data-holds', '');
+  expect(errors).toEqual([]);
+});
+
 test('E at a tree chops firewood with the farm pose, and the friend sees the pose', async ({ browser }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านฟันไม้');

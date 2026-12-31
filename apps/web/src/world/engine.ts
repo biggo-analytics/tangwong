@@ -5375,7 +5375,8 @@ export class World {
     this.warpTo(p.x + pic.w / 2, p.y + 6);
     this.self.dir = 'up';
     const coffee = applianceOf(d.id) === 'coffee';
-    const snacks = ['corn', 'carrot', 'tomato', 'apple', 'banana', 'orange', 'strawberry'];
+    // a bottle of beer is two of the nine things in the fridge; it is drunk with the same sip as a snack or a cup
+    const snacks = ['corn', 'carrot', 'tomato', 'apple', 'banana', 'orange', 'strawberry', 'beer', 'beer'];
     const id = coffee ? 'coffee' : snacks[Math.floor(Math.random() * snacks.length)]!;
     this.pose.value = '';
     this.setPose('grab');

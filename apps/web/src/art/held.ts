@@ -20,6 +20,7 @@ export const HELD = [
   'croissant',
   'grapes',
   'lemon',
+  'beer',
 ] as const;
 export type Held = (typeof HELD)[number];
 

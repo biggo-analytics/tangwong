@@ -12,6 +12,16 @@
       "The land tool has three modes, chosen with icon buttons: brush, box and eraser. In box mode you drag a rectangle, see its outline while dragging, and on release every free tile in it is painted. The same limits as the brush apply."
     ]  },
   {
+    "id": "fridge-beer",
+    "day": null,
+    "kind": "new",
+    "th": ["ตู้เย็นมีเบียร์แล้ว", "กด E ที่ตู้เย็นอาจได้เบียร์หนึ่งขวดมาถือ กด E อีกครั้งเพื่อดื่ม เพื่อนในบ้านเห็นขวดในมือและตอนดื่มเหมือนของกินอย่างอื่น"],
+    "en": [
+      "There is beer in the fridge",
+      "Press E at a fridge and you may take a bottle of beer. Press E again to drink it. Friends in the house see the bottle in your hand and the sip, like any other snack."
+    ]
+  },
+  {
     "id": "held-tools-hand-sized",
     "day": null,
     "kind": "improved",
