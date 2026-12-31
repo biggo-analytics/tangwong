@@ -561,6 +561,16 @@ export function BuildPanel({
     }
   };
   const meta = (t: (typeof TOOLS)[number]) => (touchScreen() ? t.touch : t.hint);
+  // a folded card hides the choices, never why the house will not take what is being drawn
+  const keptWhenShut = (t: BuildTool) => {
+    if (!g || g.ok) return null;
+    if (t !== 'land') return status;
+    return (
+      <div class="build-status" role="status" data-ok="0">
+        <span>{reasonText(g.reason)}</span>
+      </div>
+    );
+  };
 
   return (
     <>
@@ -579,6 +589,7 @@ export function BuildPanel({
             const body = on ? options(t.id) : null;
             const folds = !!body && t.id !== 'del';
             const open = !!body && !(folds && shut.has(t.id));
+            const shown = open ? body : body ? keptWhenShut(t.id) : null;
             return (
               <section class="build-row" key={t.id} data-on={on ? '1' : '0'}>
                 <div class="build-head">
@@ -607,7 +618,7 @@ export function BuildPanel({
                     </button>
                   )}
                 </div>
-                {open && <div class="build-body">{body}</div>}
+                {shown && <div class="build-body">{shown}</div>}
               </section>
             );
           })}
