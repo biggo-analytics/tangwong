@@ -90,6 +90,9 @@ export default defineConfig({
   ],
   webServer: {
     command: `${prebuilt ? '' : 'pnpm build && '}pnpm --filter @tangwong/worker exec wrangler dev ${workerEntry} --infer-origin-from-routes=false --port ${PORT} --ip 127.0.0.1 --persist-to ../../.wrangler/${storage} --var SESSION_SECRET:e2e-only-secret-not-for-production-0123456789 --var E2E_FAKE_YOUTUBE:1 --var E2E_FAKE_PUSH:1 --var E2E_OLD_MAP:1 --var E2E_FAKE_TEAM:1 --var MAIL_DOMAIN:tangwong.test --var E2E_FAKE_MAIL:1 --var TEAM_GITHUB_APP_ID:1 --var TEAM_GITHUB_PRIVATE_KEY:${GITHUB_APP_KEY} --var TEAM_GITHUB_CLIENT_SECRET:fake --var TEAM_TRELLO_KEY:fake --var TEAM_TOKEN_KEY:${TEAM_TOKEN_KEY} --var VAPID_PRIVATE_KEY:${VAPID}`,
+    // Wrangler keeps the traces of a local Worker for its own viewer. Nobody reads them here, and when that collector
+    // hung on a runner, the Worker's answers waited with it.
+    env: { X_LOCAL_OBSERVABILITY: 'false' },
     url: `http://127.0.0.1:${PORT}/api/health`,
     reuseExistingServer: false,
     timeout: 120_000,
