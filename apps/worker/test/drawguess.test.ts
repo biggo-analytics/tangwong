@@ -125,3 +125,30 @@ it('tells the tabs with the board open who else watches, never those who play, a
   cc.ws.close(1000);
   await ca.next('dg.watch', (m) => m.watchers.length === 1);
 });
+
+it('starts a game with the categories and level the host chose, and tells everyone what they were', async () => {
+  const { dgPool } = await import('@tangwong/games');
+  const a = await signup('แพรว');
+  const b = await signup('บอย');
+  const house = await newHouse(a.cookie);
+  await inviteAndJoin(a.cookie, b.cookie, house.id);
+  const ca = await connect<M>(`/api/houses/${house.id}/ws`, a.cookie);
+  const cb = await connect<M>(`/api/houses/${house.id}/ws`, b.cookie);
+  await ca.next('welcome');
+  await cb.next('welcome');
+  ca.send({ t: 'dg.join' });
+  cb.send({ t: 'dg.join' });
+  await cb.next('dg', (m) => m.game.players.length === 2);
+  ca.send({ t: 'dg.start', laps: 1, cats: ['body', 'nonsense'], level: 'easy' });
+  const mine = (await ca.next('dg', (m) => m.game.phase === 'draw')).game;
+  expect(mine.cats).toEqual(['body']);
+  expect(mine.level).toBe('easy');
+  expect(dgPool(['body'], 'easy')).toContain(mine.word);
+  const theirs = (await cb.next('dg', (m) => m.game.phase === 'draw')).game;
+  expect(theirs.cats).toEqual(['body']);
+  expect(theirs.word).toBeNull();
+  // a level that does not exist is refused by the schema
+  ca.send({ t: 'dg.stop' });
+  ca.send({ t: 'dg.start', laps: 1, level: 'impossible' } as never);
+  expect((await ca.next('error')).code).toBeTruthy();
+});

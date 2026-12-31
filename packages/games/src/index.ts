@@ -12,6 +12,7 @@ export * from '@tangwong/game-sdk';
 export * from '@tangwong/game-spy';
 export * from '@tangwong/game-stumps';
 export * from '@tangwong/game-xo';
+export * from './drawguess/categories';
 export * from './drawguess/game';
-export { DG_WORDS } from './drawguess/words';
+export { dgAllWords, dgPool } from './drawguess/pool';
 export * from './registry';

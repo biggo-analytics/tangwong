@@ -1,6 +1,7 @@
 import type { Rng } from '@tangwong/game-sdk';
 import { type Reject, reject } from '@tangwong/game-sdk';
-import { DG_WORDS } from './words';
+import type { DgLevel } from './categories';
+import { dgKnownCats, dgPool } from './pool';
 
 /**
  * Draw & guess (วาดทายคำ): one player draws a secret word, the others type guesses.
@@ -40,6 +41,9 @@ export interface DrawGuessState {
   used: number[];
   skipped: boolean;
   last: { word: string; drawer: string; guessed: number } | null;
+  /** The categories the host chose for this game (ids), and how hard the words are. Missing in a game saved before the choice existed: every category, mixed. */
+  cats?: string[];
+  level?: DgLevel;
 }
 
 export interface DrawGuessView {
@@ -57,6 +61,9 @@ export interface DrawGuessView {
   word: string | null;
   players: { uid: string; name: string; score: number; here: boolean; guessed: boolean }[];
   last: { word: string; drawer: string; guessed: number } | null;
+  /** What the words of this game were chosen from (a game saved before the choice existed shows none). */
+  cats?: string[];
+  level?: DgLevel;
 }
 
 export type DgResult = { ok: true; state: DrawGuessState } | Reject;
@@ -114,7 +121,20 @@ export function dgLeave(s: DrawGuessState, uid: string, now: number): DrawGuessS
   return next;
 }
 
-export function dgStart(s: DrawGuessState, uid: string, laps: number, now: number, rng: Rng): DgResult {
+/** What the host chose before the round: categories (ids; none or none known means all) and the level of the words. */
+export interface DgStartOptions {
+  cats?: readonly string[];
+  level?: DgLevel;
+}
+
+export function dgStart(
+  s: DrawGuessState,
+  uid: string,
+  laps: number,
+  now: number,
+  rng: Rng,
+  opts: DgStartOptions = {},
+): DgResult {
   if (playing(s)) return reject('running', 'กำลังเล่นอยู่');
   if (!s.players.some((p) => p.uid === uid && p.here)) return reject('not_player', 'เข้าวงก่อนเริ่มเกม');
   const present = here(s);
@@ -130,6 +150,8 @@ export function dgStart(s: DrawGuessState, uid: string, laps: number, now: numbe
     host: uid,
     order,
     turn: -1,
+    cats: dgKnownCats(opts.cats),
+    level: opts.level ?? 'mix',
   };
   return { ok: true, state: advance(base, now, rng) };
 }
@@ -139,7 +161,7 @@ function advance(s: DrawGuessState, now: number, rng: Rng): DrawGuessState {
   let turn = s.turn + 1;
   while (turn < s.order.length && !s.players.some((p) => p.uid === s.order[turn] && p.here)) turn += 1;
   if (turn >= s.order.length) return finish({ ...s, turn });
-  const { word, used } = pickWord(s.used, rng);
+  const { word, used } = pickWord(s, rng);
   return {
     ...s,
     phase: 'draw',
@@ -156,11 +178,14 @@ function advance(s: DrawGuessState, now: number, rng: Rng): DrawGuessState {
   };
 }
 
-function pickWord(used: number[], rng: Rng): { word: string; used: number[] } {
-  const pool = used.length >= DG_WORDS.length ? [] : used;
-  const free = DG_WORDS.map((_, i) => i).filter((i) => !pool.includes(i));
+function pickWord(s: DrawGuessState, rng: Rng): { word: string; used: number[] } {
+  const words = dgPool(s.cats, s.level);
+  // a word is not drawn again until all of them have been (the indexes of a game saved before the choice may lie outside the pool)
+  const seen = s.used.filter((i) => i < words.length);
+  const pool = seen.length >= words.length ? [] : seen;
+  const free = words.map((_, i) => i).filter((i) => !pool.includes(i));
   const i = free[rng.int(free.length)]!;
-  return { word: DG_WORDS[i]!, used: [...pool, i] };
+  return { word: words[i]!, used: [...pool, i] };
 }
 
 function reveal(s: DrawGuessState, now: number): DrawGuessState {
@@ -219,7 +244,7 @@ export function dgSkip(s: DrawGuessState, uid: string, now: number, rng: Rng): D
   if (s.phase !== 'draw' || s.drawer !== uid) return reject('not_drawer', 'เฉพาะคนวาด');
   if (s.skipped) return reject('skipped', 'เปลี่ยนคำได้ครั้งเดียวต่อตา');
   if (s.guessed.length > 0) return reject('guessed', 'มีคนทายถูกแล้ว เปลี่ยนคำไม่ได้');
-  const { word, used } = pickWord(s.used, rng);
+  const { word, used } = pickWord(s, rng);
   return {
     ok: true,
     state: {
@@ -279,5 +304,7 @@ export function dgView(s: DrawGuessState, uid: string | null): DrawGuessView {
       guessed: s.guessed.includes(p.uid),
     })),
     last: s.last,
+    cats: s.cats,
+    level: s.level,
   };
 }

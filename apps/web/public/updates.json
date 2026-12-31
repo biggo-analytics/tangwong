@@ -1,5 +1,18 @@
 [
   {
+    "id": "draw-guess-categories",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "วาดทายคำเลือกหมวดคำได้ 20 หมวด",
+      "คนเริ่มเกมเลือกหมวดที่อยากเล่น เช่น สัตว์ อาหาร อาชีพ สถานที่ในไทย และเลือกความยาก ง่าย ปานกลาง ยาก หรือผสม คำใหม่รวมกว่า 2,000 คำ ไม่เลือกหมวดก็ใช้ทุกหมวดเหมือนเดิม"
+    ],
+    "en": [
+      "Draw and guess has 20 word categories",
+      "Whoever starts the game picks the categories, such as animals, food, jobs or places in Thailand, and how hard the words are: easy, medium, hard or mixed. There are over 2,000 new words. With no category chosen every category is used, as before."
+    ]
+  },
+  {
     "id": "newyear-clock-true-time",
     "day": null,
     "kind": "fixed",

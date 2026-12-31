@@ -7519,7 +7519,7 @@ export class SpaceDO extends DurableObject<Env> {
         return this.dgWatchSync(m.on ? ws : undefined);
       }
       case 'dg.start': {
-        const r = dgStart(s, me.uid, m.laps, now, cryptoRng());
+        const r = dgStart(s, me.uid, m.laps, now, cryptoRng(), { cats: m.cats, level: m.level });
         if (!r.ok) return fail(r.code);
         this.dgCommit(s, r.state);
         return this.gameDay(
