@@ -316,8 +316,9 @@ E2E_MAP=v2 pnpm e2e '(mobile|responsive)\.spec\.ts$'
    - The trace is of the **second** try. CI records nothing during the first one, because recording every frame of the map
      slows WebKit down. When a test passes on the second try and the rest of the shard passes too, there is no artifact.
    - Before the upload, [`scripts/strip-traces.mjs`](../scripts/strip-traces.mjs) removes the image files from the
-     traces, because LimeZu art may not be redistributed (see [`art.en.md`](art.en.md)). The screencast frames stay, so
-     the screenshots over time are still there, but images are missing from the DOM snapshots.
+     traces, and the pictures that a test saved beside them, because LimeZu art may not be redistributed (see
+     [`art.en.md`](art.en.md)). The screencast frames stay, so the screenshots over time are still there, but images are
+     missing from the DOM snapshots.
    - If removing the images fails, CI uploads no artifact at all. In that case, run the same test locally.
 5. The nine-browser and ten-person voice tests record no trace. The nine-browser one prints the step it stopped at
    (`sfu-local step …`), the last commands of each browser and the counters of its pretend service.
