@@ -4,11 +4,7 @@
   overflow-wrap: anywhere;
   padding: 16px;
 }
-.clip-modal p {
-  margin: 0;
-}
-.clip-modal video,
-.clip-modal audio {
+.clip-modal :is(audio, video) {
   background: #131621;
   border-radius: 12px;
   width: 100%;
@@ -18,7 +14,6 @@
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
-  justify-content: flex-end;
 }
 .clip-modal select {
   max-width: 100%;

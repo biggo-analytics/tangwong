@@ -197,6 +197,7 @@ A picture of this text in **อื่น ๆ → แจ้ง/เสนอ** (re
 ### Record a short explanation
 
 Switch off the room microphone, camera and screen share before recording. They remain off during preview.
+Browsers with Web Audio but no MediaRecorder can use **เริ่มอัดเสียง** to capture a local WAV voice clip.
 In chats with attachments, choose **อัดคลิป**, select your screen, camera or voice, check microphone settings,
 and ask anyone in the recording for permission. Screen capture excludes system audio. Recording stops after
 60 seconds or earlier as the file size approaches the upload limit. Preview and discard or attach locally,

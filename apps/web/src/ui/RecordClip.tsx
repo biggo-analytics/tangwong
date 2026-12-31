@@ -2,9 +2,11 @@ import { MAX_FILE_BYTES, type SharedFile } from '@tangwong/protocol';
 import { createPortal } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { worldWasm } from '../lib/browser-wasm';
+import { lazyOf } from '../lib/lazy';
 import { Modal } from './common';
 import './clip.css';
 
+const VoiceClip = lazyOf(() => import('./VoiceClip').then((m) => m.VoiceClip));
 type Source = 'screen' | 'camera' | 'voice';
 const LIMIT = 60;
 const video = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 12, max: 15 } };
@@ -20,13 +22,13 @@ export function clipRemaining(used: number, chunk: number, elapsed: number) {
   return Math.ceil(Math.min(estimate, LIMIT * 1000 - ms) / 1000);
 }
 
-function preview(file: Blob, name: string) {
-  return { url: URL.createObjectURL(file), file, name };
+function preview(file: Blob) {
+  return { url: URL.createObjectURL(file), file, name: `clip-${Date.now()}.${file.type.split('/')[1]}` };
 }
 
 function Playback({ src, audio, name }: { src: string; audio: boolean; name: string }) {
   const [failed, setFailed] = useState(false);
-  if (failed) return <p role="alert">อุปกรณ์นี้เล่นคลิปชนิดนี้ไม่ได้ ลองเปิดด้วยแอปอื่น</p>;
+  if (failed) return <p role="alert">เล่นคลิปไม่ได้</p>;
   return audio ? (
     // biome-ignore lint/a11y/useMediaCaption: voice notes do not include a separate caption track
     <audio controls src={src} aria-label={name} onError={() => setFailed(true)} />
@@ -66,7 +68,7 @@ export function ClipPlayer({ file, url, close }: { file: SharedFile; url: string
       <div class="clip-modal">
         <strong>{file.name}</strong>
         {error ? (
-          <p role="alert">โหลดคลิปไม่ได้ ลองตรวจสิทธิ์และเปิดอีกครั้ง</p>
+          <p role="alert">โหลดคลิปไม่ได้ ตรวจสิทธิ์แล้วลองใหม่</p>
         ) : src ? (
           <Playback name={file.name} src={src} audio={file.type.startsWith('audio/')} />
         ) : (
@@ -187,7 +189,7 @@ export function RecordClip({ attach, close }: { attach: (file: File) => boolean;
         if (!cancelled) {
           cancel();
           setMode('idle');
-          setError('การอัดหยุดลง ลองอัดใหม่หรือเปลี่ยนแหล่งที่มา');
+          setError('อัดไม่สำเร็จ ลองใหม่อีกครั้ง');
         }
       };
       rec.onstop = () => {
@@ -195,8 +197,8 @@ export function RecordClip({ attach, close }: { attach: (file: File) => boolean;
         release();
         session.current = null;
         setMode('idle');
-        if (!size || size > MAX_FILE_BYTES) return setError('คลิปว่างหรือใหญ่เกินกำหนด ลองอัดใหม่ให้สั้นลง');
-        setClip(preview(new Blob(parts, { type: mimeType }), `clip-${Date.now()}.${mimeType.split('/')[1]}`));
+        if (!size || size > MAX_FILE_BYTES) return setError('คลิปว่างหรือใหญ่เกินไป');
+        setClip(preview(new Blob(parts, { type: mimeType })));
       };
       rec.start(500);
       setMode('recording');
@@ -208,18 +210,16 @@ export function RecordClip({ attach, close }: { attach: (file: File) => boolean;
       if (cancelled) return;
       cancel();
       setMode('idle');
-      setError('เริ่มอัดไม่ได้ ตรวจสิทธิ์กล้อง ไมค์ หรือการแชร์หน้าจอ แล้วลองใหม่');
+      setError('เริ่มอัดไม่ได้ ตรวจสิทธิ์แล้วลองใหม่');
     }
   }
   return createPortal(
     <Modal open title="อัดคลิปอธิบายงาน" size="sm" onClose={close}>
       <div class="clip-modal">
-        {!supported ? (
-          <p role="alert">เบราว์เซอร์นี้อัดคลิปไม่ได้ ลองแนบไฟล์จากเครื่องแทน</p>
-        ) : clip ? (
+        {clip ? (
           <>
             <Playback src={clip.url} name="ตัวอย่างคลิป" audio={clip.file.type.startsWith('audio/')} />
-            <p>คลิปยังอยู่ในเครื่อง ตรวจเนื้อหาก่อนแนบ แล้วกดส่งในแชท</p>
+            <p>คลิปยังอยู่ในเครื่อง ตรวจดูก่อนแนบและส่ง</p>
             <div>
               <button type="button" class="btn" onClick={() => setClip(null)}>
                 ทิ้งแล้วอัดใหม่
@@ -235,9 +235,11 @@ export function RecordClip({ attach, close }: { attach: (file: File) => boolean;
               </button>
             </div>
           </>
+        ) : !supported ? (
+          <VoiceClip ready={(blob) => setClip(preview(blob))} />
         ) : mode === 'idle' ? (
           <>
-            <p>อัดได้สูงสุด 60 วินาที ระบบจะหยุดก่อนหากไฟล์ใกล้เต็ม เลี่ยงข้อมูลส่วนตัวและขออนุญาตผู้ที่อยู่ในคลิปก่อน</p>
+            <p>อัดได้สูงสุด 60 วินาที หยุดเมื่อไฟล์ใกล้เต็ม ขออนุญาตผู้ร่วมคลิปก่อนอัด</p>
             <label>
               สิ่งที่ต้องการอัด{' '}
               <select value={source} onChange={(e) => choose(e.currentTarget.value as Source)}>
@@ -253,13 +255,13 @@ export function RecordClip({ attach, close }: { attach: (file: File) => boolean;
               </label>
             )}
             {error && <p role="alert">{error}</p>}
-            <button type="button" class="btn primary" onClick={() => void start()}>
+            <button type="button" class="btn primary" onClick={start}>
               เริ่มอัด
             </button>
           </>
         ) : mode === 'recording' ? (
           <>
-            <strong role="status">กำลังอัด · เหลือ {seconds} วินาทีโดยประมาณ</strong>
+            <strong role="status">กำลังอัด · เหลือ {seconds} วินาที</strong>
             <button type="button" class="btn stop" onClick={() => session.current?.finish()}>
               หยุดอัด
             </button>

@@ -33,7 +33,7 @@ test('temporary guest waits, is admitted to the separate meeting, then loses acc
   expect(errors).toEqual([]);
 });
 
-test('record, preview and stage locally, then send and play in the other browser', async ({ browser }) => {
+test('record, preview and stage locally, then send and play in the other browser', async ({ browser, browserName }) => {
   const errors: string[] = [];
   const { a, b } = await twoInHouse(browser, errors, 'บ้านคลิป', undefined, 'v1');
   for (const p of [a, b]) await p.getByRole('button', { name: 'แชท', exact: true }).click();
@@ -42,8 +42,14 @@ test('record, preview and stage locally, then send and play in the other browser
     if (r.method() === 'POST' && r.url().includes('/files?')) before.push(r.url());
   });
   await a.getByRole('button', { name: 'อัดคลิป', exact: true }).click();
-  await a.getByLabel('สิ่งที่ต้องการอัด').selectOption('camera');
-  await a.getByRole('button', { name: 'เริ่มอัด' }).click();
+  const audio = await a.evaluate(() => typeof MediaRecorder === 'undefined');
+  if (audio) {
+    expect(browserName).toBe('webkit');
+    await a.getByRole('button', { name: 'เริ่มอัดเสียง' }).click();
+  } else {
+    await a.getByLabel('สิ่งที่ต้องการอัด').selectOption('camera');
+    await a.getByRole('button', { name: 'เริ่มอัด' }).click();
+  }
   await expect(a.getByText(/กำลังอัด · เหลือ 5/)).toBeVisible();
   await a.getByRole('button', { name: 'หยุดอัด' }).click();
   await expect(a.getByLabel('ตัวอย่างคลิป')).toBeVisible();
@@ -52,9 +58,10 @@ test('record, preview and stage locally, then send and play in the other browser
   expect(before).toHaveLength(0);
   await a.locator('.chat').getByRole('button', { name: 'ส่ง', exact: true }).click();
   await b.locator('.chat').getByRole('button', { name: 'เล่นคลิป' }).click();
-  const player = b.locator('.clip-modal video');
+  const player = b.locator(audio ? '.clip-modal audio' : '.clip-modal video');
   await expect(player).toBeVisible();
-  await expect.poll(() => player.evaluate((v) => (v as HTMLVideoElement).videoWidth)).toBeGreaterThan(0);
+  if (audio) await expect.poll(() => player.evaluate((v) => (v as HTMLAudioElement).duration)).toBeGreaterThan(0);
+  else await expect.poll(() => player.evaluate((v) => (v as HTMLVideoElement).videoWidth)).toBeGreaterThan(0);
   expect(before).toHaveLength(1);
   expect(errors).toEqual([]);
 });

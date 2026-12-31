@@ -70,7 +70,7 @@ export function FileCard({
           <span>{bytes(file.size)}</span>
         </span>
       </a>
-      {/^(video|audio)\/(mp4|webm)$/.test(file.type) &&
+      {(file.type === 'audio/wav' || /^(video|audio)\/(mp4|webm)$/.test(file.type)) &&
         (play ? (
           <ClipPlayer key={file.id} url={api.fileUrl(house, file.id, true)} file={file} close={() => setPlay(false)} />
         ) : (

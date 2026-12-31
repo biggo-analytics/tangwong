@@ -108,6 +108,7 @@ test('the first page, player client, owner tools, house festivals, optional team
     EraseAll: 2,
     Visit: 5,
     RecordClip: 3,
+    VoiceClip: 2,
     GameGallery: 4,
     GameClub: 5,
     TableEditor: 2,
