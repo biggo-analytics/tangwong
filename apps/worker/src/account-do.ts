@@ -1,6 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
 import { DEFAULT_LOOK, type Look } from '@tangwong/protocol';
+import type { MailChoice } from '@tangwong/protocol/mail';
 import { type Grant, randomId, SESSION_TTL_S } from './auth';
+import type { MailDraft } from './mail';
+import { MailOffice } from './mail-office';
 import * as mcp from './mcp-store';
 import { HISTORY_DAYS, thaiDay } from './metrics';
 
@@ -8,13 +11,19 @@ import { HISTORY_DAYS, thaiDay } from './metrics';
  * The accounts namespace holds separate session revocation and house index shards, plus the global directory (one instance, `idFromName('accounts')`): linked sign-in identities → TangWong uid,
  * the latest profile of linked accounts (so a new device gets the same name and look), and short-lived
  * codes that connect a LINE group to a house. Identity keys are HMACs, never raw provider ids.
+ * One more instance, `idFromName('mail')`, is the mail office (ADR 0055).
  */
 export class AccountDO extends DurableObject<Env> {
   private sql: SqlStorage;
+  private office: MailOffice | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    if (ctx.id.equals(env.ACCOUNTS.idFromName('mail'))) {
+      this.office = new MailOffice(ctx, env);
+      return;
+    }
     if (!ctx.id.equals(env.ACCOUNTS.idFromName('accounts'))) {
       this.sql.exec(`CREATE TABLE IF NOT EXISTS revoked(owner TEXT, sid TEXT, cutoff INTEGER NOT NULL, expires INTEGER NOT NULL,
         PRIMARY KEY(owner, sid));
@@ -84,6 +93,7 @@ export class AccountDO extends DurableObject<Env> {
   }
 
   override async alarm(): Promise<void> {
+    if (this.office) return this.office.alarm();
     if (this.ctx.id.equals(this.env.ACCOUNTS.idFromName('accounts'))) {
       this.sql.exec('DELETE FROM apple_login WHERE expires <= ?', Date.now());
       const { next } = this.sql.exec<{ next: number | null }>('SELECT MIN(expires) AS next FROM apple_login').one();
@@ -359,6 +369,51 @@ export class AccountDO extends DurableObject<Env> {
       sql.exec('INSERT OR IGNORE INTO erased_homes VALUES (?)', owner);
       return true;
     });
+  }
+
+  // ---------- the mail office (ADR 0055), on its own instance ----------
+  private get mail(): MailOffice {
+    if (!this.office) throw new Error('not_the_mail_office');
+    return this.office;
+  }
+  async mailSettings(uid: string) {
+    return this.mail.settings(uid);
+  }
+  async mailAsk(uid: string, address: string) {
+    return this.mail.ask(uid, address);
+  }
+  async mailConfirm(uid: string, code: string) {
+    return this.mail.confirm(uid, code);
+  }
+  async mailChoose(uid: string, choice: MailChoice) {
+    return this.mail.choose(uid, choice);
+  }
+  async mailTest(uid: string) {
+    return this.mail.test(uid);
+  }
+  async mailStop(ref: string, topic: string) {
+    return this.mail.stop(ref, topic);
+  }
+  async mailForget(uid: string) {
+    this.mail.forget(uid);
+  }
+  async mailFarewell(uid: string) {
+    await this.mail.farewell(uid);
+  }
+  async mailPost(house: string | null, notices: { uid: string; draft: MailDraft }[]) {
+    await this.mail.post(house, notices);
+  }
+  async mailReport(sender: string, draft: MailDraft) {
+    await this.mail.answer(sender, draft);
+  }
+  async mailDrop(house: string, uid: string | null = null) {
+    this.mail.drop(house, uid);
+  }
+  async mailState() {
+    return this.mail.state();
+  }
+  async mailFake(address: string) {
+    return this.mail.fake(address);
   }
 
   // ---------- LINE group link codes ----------

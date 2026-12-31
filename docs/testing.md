@@ -183,7 +183,7 @@ pnpm --filter @tangwong/web exec playwright install --with-deps chrome webkit
 | `webkit` | WebKit ของ Playwright (engine ของ Safari) ที่ความละเอียด 1x เทสบนโทรศัพท์จะเปลี่ยนเป็นโปรไฟล์ iPhone |
 
 - เมื่อรันในเครื่อง Playwright จะ build web client แล้วเปิด `wrangler dev` ที่ `127.0.0.1` port 8788 (เปลี่ยนด้วย `E2E_PORT`) เก็บข้อมูลไว้ที่ `.wrangler/e2e` หรือ `.wrangler/e2e-<port>` เมื่อใช้ port อื่น
-- ตัวแปรทดสอบใส่คำตอบตายตัวแทน YouTube (`E2E_FAKE_YOUTUBE`) บริการ push (`E2E_FAKE_PUSH`) และ GitHub กับ Trello (`E2E_FAKE_TEAM`) และเปิดให้สร้างบ้านแผนที่แรก (`E2E_OLD_MAP`) กุญแจของ Web Push และ GitHub App สร้างใหม่ทุกครั้งที่รัน ([`configuration.md`](configuration.md))
+- ตัวแปรทดสอบใส่คำตอบตายตัวแทน YouTube (`E2E_FAKE_YOUTUBE`) บริการ push (`E2E_FAKE_PUSH`) GitHub กับ Trello (`E2E_FAKE_TEAM`) และการส่งอีเมล (`E2E_FAKE_MAIL` อ่านอีเมลที่จะส่งได้ที่ `/api/e2e/mail?to=<อีเมล>`) และเปิดให้สร้างบ้านแผนที่แรก (`E2E_OLD_MAP`) กุญแจของ Web Push และ GitHub App สร้างใหม่ทุกครั้งที่รัน ([`configuration.md`](configuration.md))
 - Playwright ไม่ใช้เซิร์ฟเวอร์ที่เปิดอยู่แล้ว port จึงต้องว่าง
 - ทั้งสอง project ใช้หน้าต่างขนาด 1360×820 และภาษาไทย Chrome ไม่ส่งเสียงออก `PW_CHANNEL` ใช้เลือก Chrome ตัวอื่นที่ติดตั้งไว้ เช่น `PW_CHANNEL=chrome-beta`
 - เทสรันทีละเทส (worker เดียว) เวลาจำกัดเทสละ 90 วินาที และ `expect` รอได้ 10 วินาที

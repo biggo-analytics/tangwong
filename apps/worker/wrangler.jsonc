@@ -11,6 +11,9 @@
   },
   // Private speech inference. Previews and local development do not enable recording.
   "services": [{ "binding": "SPEECH", "service": "tangwong-speech" }],
+  // Notices by e-mail (ADR 0055), from this one address only. Nothing is sent until MAIL_DOMAIN is set, which is done
+  // after the domain has been set up in Cloudflare Email Service. Previews have no binding, so they never send.
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@tangwong.biggo-analytics.dev"] }],
   "durable_objects": {
     "bindings": [
       { "name": "SPACE", "class_name": "SpaceDO" },

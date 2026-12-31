@@ -226,6 +226,8 @@ Guide: [For house owners](docs/guide/house-owner.en.md)
   devices. Each provider is asked only for a user id and a display name. Google is also asked for the email address,
   which only the account owner sees ([ADR 0021](docs/adr/0021-more-sign-in-providers.md)). An account is in a house from one
   device at a time, and moving to another device takes one press.
+- **Notices by e-mail**, when the site has turned them on: give an address, confirm the code, and choose what to hear about.
+  Every mail can be stopped from the mail itself ([ADR 0055](docs/adr/0055-notices-by-email.en.md)).
 - **Invite links** are signed with HMAC and valid for 1 to 30 days. Removing a member ends every link made before, and closes
   the house and the game tables that person had open.
 - **Roles** ([ADR 0023](docs/adr/0023-house-roles-and-permissions.md)). The owner makes roles, each a name, a colour and
@@ -273,20 +275,21 @@ overlap. The interface supports the keyboard, focus management and ARIA labels (
 A house, its chat, boards, files, meetings, voice for small groups and all games need nothing but the Worker and
 `SESSION_SECRET`. The rest is switched on by a secret or a service, and a missing one only hides its own feature.
 
-| Feature                                                  | Needs                                                                | Setting                                                            |
-| -------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Voice and video on strict networks                       | Cloudflare Realtime TURN                                             | `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`                                |
-| Calls and meetings from nine people                      | Cloudflare Realtime SFU                                              | `SFU_APP_ID`, `SFU_APP_SECRET`                                     |
-| Sign-in with an account                                  | An OAuth app at each provider                                        | `GOOGLE_*`, `LINE_LOGIN_*`, `FACEBOOK_*` and others                |
-| Notifications in browsers and on iPhone                  | A Web Push key (`pnpm vapid`)                                        | `VAPID_PRIVATE_KEY`                                                |
-| Notifications in the Android app                         | Firebase Cloud Messaging                                             | `FCM_SERVICE_ACCOUNT`                                              |
-| Events in a LINE group                                   | A LINE Messaging API channel                                         | `LINE_BOT_*`                                                       |
-| Music search by words                                    | YouTube Data API v3                                                  | `YOUTUBE_API_KEY`                                                  |
-| Meeting transcripts                                      | The Worker `tangwong-speech` on Cloudflare Containers (Workers Paid) | service binding `SPEECH`, [`docs/DEPLOY.en.md`](docs/DEPLOY.en.md) |
-| Better Thai transcripts, AI summaries, meetings to cards | A GPU host with the services of [`apps/asr`](apps/asr/README.md)     | secrets of `tangwong-speech`                                       |
-| Standup summary in Slack                                 | A Slack webhook for one channel                                      | `SLACK_STANDUP`                                                    |
-| GitHub and Trello in the house                           | A GitHub App, a Trello key                                           | `TEAM_*`, [guide](docs/team-integrations.en.md)                    |
-| Monitor for operators                                    | Cloudflare Access                                                    | `MONITOR_*`                                                        |
+| Feature                                                  | Needs                                                                | Setting                                                                                            |
+| -------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Voice and video on strict networks                       | Cloudflare Realtime TURN                                             | `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`                                                                |
+| Calls and meetings from nine people                      | Cloudflare Realtime SFU                                              | `SFU_APP_ID`, `SFU_APP_SECRET`                                                                     |
+| Sign-in with an account                                  | An OAuth app at each provider                                        | `GOOGLE_*`, `LINE_LOGIN_*`, `FACEBOOK_*` and others                                                |
+| Notifications in browsers and on iPhone                  | A Web Push key (`pnpm vapid`)                                        | `VAPID_PRIVATE_KEY`                                                                                |
+| Notifications in the Android app                         | Firebase Cloud Messaging                                             | `FCM_SERVICE_ACCOUNT`                                                                              |
+| Notices by e-mail                                        | Cloudflare Email Service and a domain of its own (Workers Paid)      | `MAIL_DOMAIN`, [`docs/DEPLOY.en.md`](docs/DEPLOY.en.md#notices-by-e-mail-cloudflare-email-service) |
+| Events in a LINE group                                   | A LINE Messaging API channel                                         | `LINE_BOT_*`                                                                                       |
+| Music search by words                                    | YouTube Data API v3                                                  | `YOUTUBE_API_KEY`                                                                                  |
+| Meeting transcripts                                      | The Worker `tangwong-speech` on Cloudflare Containers (Workers Paid) | service binding `SPEECH`, [`docs/DEPLOY.en.md`](docs/DEPLOY.en.md)                                 |
+| Better Thai transcripts, AI summaries, meetings to cards | A GPU host with the services of [`apps/asr`](apps/asr/README.md)     | secrets of `tangwong-speech`                                                                       |
+| Standup summary in Slack                                 | A Slack webhook for one channel                                      | `SLACK_STANDUP`                                                                                    |
+| GitHub and Trello in the house                           | A GitHub App, a Trello key                                           | `TEAM_*`, [guide](docs/team-integrations.en.md)                                                    |
+| Monitor for operators                                    | Cloudflare Access                                                    | `MONITOR_*`                                                                                        |
 
 ---
 
@@ -357,7 +360,7 @@ flowchart LR
 | **DummyDO** (`dummy-do.ts`)                                    | The same table host. Dummy tables stay in the namespace they were created in (ADR 0015)                                                                                                                                                                              |
 | **BankDO** (`bank-do.ts`)                                      | The house chip ledger: double-entry postings with idempotency keys, escrow for tables, the daily allowance, transfers, loans and league statistics                                                                                                                   |
 | **FileDO** (`file-do.ts`)                                      | Files shared in one house and files on its task cards, stored in 1 MB chunks in SQLite with a quota for each (no R2 bucket)                                                                                                                                          |
-| **AccountDO** (`account-do.ts`)                                | Sign-in identities (stored as HMACs), linked profiles, the list of a person's houses, the grants of AI assistants, and one-time LINE group link codes                                                                                                                |
+| **AccountDO** (`account-do.ts`)                                | Sign-in identities (stored as HMACs), linked profiles, the list of a person's houses, the grants of AI assistants, one-time LINE group link codes, and the addresses for notices by e-mail with their queue                                                          |
 | **DirectoryDO** (`directory-do.ts`)                            | The list of houses for the operator tools, user reports with their answers, counts for the monitor, and the daily YouTube search quota                                                                                                                               |
 | **`tangwong-speech`** ([`apps/speech`](apps/speech/README.md)) | A private Worker with one container that turns speech clips into Thai text. It can use a GPU host (`apps/asr`) for transcripts, summaries and meeting plans                                                                                                          |
 | **Web client** (`apps/web`)                                    | Preact UI, the map and the 3D office, WebSocket clients, media, WebRTC mesh and SFU, PWA shell                                                                                                                                                                       |
@@ -572,6 +575,8 @@ locally or from `wrangler secret put` in production. Secrets are optional unless
 | `YOUTUBE_API_KEY`                                                         | secret               | Search by words in the house music panel                                                          |
 | `VAPID_PRIVATE_KEY`                                                       | secret               | Web Push notifications (set with `pnpm vapid`)                                                    |
 | `FCM_SERVICE_ACCOUNT`                                                     | secret               | Notifications of the Android app                                                                  |
+| `MAIL_DOMAIN`                                                             | secret               | Domain that notices by e-mail come from, once it can send                                         |
+| `MAIL_PER_DAY`                                                            | secret               | Most mails a day for the whole site (300)                                                         |
 | `SLACK_STANDUP`                                                           | secret               | The Slack channel that gets the summary of one meeting room                                       |
 | `TEAM_INTEGRATIONS`, `TEAM_GITHUB_*`, `TEAM_TRELLO_KEY`, `TEAM_TOKEN_KEY` | secret               | GitHub and Trello for team rooms and chat rooms                                                   |
 | `ADMIN_TOKEN`                                                             | secret               | Enables `/api/admin` and `pnpm admin` (at least 32 characters)                                    |

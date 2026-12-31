@@ -224,14 +224,14 @@ The design is in [ADR 0011](adr/0011-optional-sign-in-and-line-bot.md) and
 
 The Worker asks only for what it needs ([`apps/worker/src/oauth.ts`](../apps/worker/src/oauth.ts)).
 
-| Provider  | Scope requested                          | What it gives                                                              |
-| --------- | ---------------------------------------- | -------------------------------------------------------------------------- |
-| LINE      | `openid profile`                         | User id and display name                                                   |
-| Google    | `openid profile email`                   | User id, display name and email address, which only the account owner sees |
-| Facebook  | `public_profile`                         | User id and display name                                                   |
-| Discord   | `identify`                               | User id and display name                                                   |
-| Microsoft | `openid profile`                         | User id and display name                                                   |
-| GitHub    | No scope (public information, read-only) | User id and display name, or the username when no display name is set      |
+| Provider  | Scope requested                          | What it gives                                                                                         |
+| --------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| LINE      | `openid profile`                         | User id and display name                                                                              |
+| Google    | `openid profile email`                   | User id, display name and email address, which only the account owner sees and can choose for notices |
+| Facebook  | `public_profile`                         | User id and display name                                                                              |
+| Discord   | `identify`                               | User id and display name                                                                              |
+| Microsoft | `openid profile`                         | User id and display name                                                                              |
+| GitHub    | No scope (public information, read-only) | User id and display name, or the username when no display name is set                                 |
 
 Facebook, Discord and GitHub return an access token instead of an ID token. The Worker uses it once to read the user id
 and name, then drops it. It is never stored.
@@ -411,6 +411,48 @@ Cloud Messaging. Without the secret, the app hides its notification switch and W
 
 Google sees a title such as the name of the house, a general sentence, a hashed tag and a path in the site. It never gets a
 person's name or the text of a message ([ADR 0019](adr/0019-web-push.md)).
+
+### Notices by e-mail (Cloudflare Email Service)
+
+Without this, TangWong sends no mail and the page says nothing about it. The design is in
+[ADR 0055](adr/0055-notices-by-email.en.md).
+
+You need a site whose domain is in the same Cloudflare account and uses Cloudflare DNS, and the Workers Paid plan, which can
+write to any address. The free plan writes only to addresses that were verified in the Cloudflare account. Check the current
+[prices](https://developers.cloudflare.com/email-service/platform/pricing/) and
+[limits](https://developers.cloudflare.com/email-service/platform/limits/) before you turn it on.
+
+1. In `wrangler.jsonc`, set `allowed_sender_addresses` of the `EMAIL` binding to `noreply@<host>` and deploy. The value in the
+   repository belongs to this project's own site.
+2. Set the domain up for sending: in the Cloudflare dashboard, Compute → Email Service → Email Sending → Onboard Domain, and
+   choose `<host>`. Or run:
+
+   ```bash
+   npx wrangler email sending enable <host>
+   ```
+
+   This adds the DNS records for sending: MX and SPF at `cf-bounce.<host>`, and DKIM at `cf-bounce._domainkey.<host>`. Where
+   there is no DMARC record yet, it adds one at `_dmarc.<host>`. Mail providers judge every domain by itself, so use a
+   subdomain as `<host>`, not the domain that your organization's own mail uses.
+
+3. Set the secret to the domain name (`<host>`, without `https://`). It turns mail on at once, without a deploy.
+
+   ```bash
+   npx wrangler secret put MAIL_DOMAIN
+   ```
+
+4. Sign in, open "บัญชีของฉัน" (My account), enter an address of your own, confirm the code and choose "ลองส่ง" (Send a test).
+   If the mail is in the spam folder, look at the SPF, DKIM and DMARC results in its headers.
+5. Use the mail program's own "unsubscribe" once and check that the topic is off. That button makes the mail provider's server
+   call `/api/mail/off`. If the zone has Bot Fight Mode or a WAF rule that stops such requests, make an exception for this path.
+
+- A new account starts with a low number of mails a day that grows with use. TangWong sends at most 300 a day; change it with
+  the secret `MAIL_PER_DAY`.
+- The [admin monitor](operations.md) (in Thai) shows how many were sent today, how many wait or failed, and the last error code
+  of the service. It never shows an address.
+- `npx wrangler secret delete MAIL_DOMAIN` turns mail off. Notices that wait are not sent. Confirmed addresses stay, and their
+  owners can still remove them.
+- Previews and staging have no such binding and send no mail.
 
 ### More features with a guide of their own
 

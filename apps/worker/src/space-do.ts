@@ -361,7 +361,8 @@ import {
   recordChange,
   recordVisit,
 } from './house-audit';
-import { directory, syncFileUsage, tableStub, wipeHouseParts } from './house-wipe';
+import { HouseMail } from './house-mail';
+import { directory, mailOffice, syncFileUsage, tableStub, wipeHouseParts } from './house-wipe';
 import { setKv } from './kv';
 import { nextLaterDue } from './later';
 import {
@@ -1136,6 +1137,22 @@ export class SpaceDO extends DurableObject<Env> {
     return this.plans().handle(uid, request);
   }
 
+  private houseMail?: HouseMail;
+
+  /** Notices by e-mail (ADR 0055). The house names people by uid; the mail office knows who takes mail, and where. */
+  private mail(): HouseMail {
+    this.houseMail ??= new HouseMail({
+      sql: this.sql,
+      env: this.env,
+      now: () => Date.now(),
+      house: () => this.house(),
+      post: (house, notices) => mailOffice(this.env).mailPost(house, notices),
+      later: (work) => this.ctx.waitUntil(work),
+      wake: () => this.scheduleAlarm(),
+    });
+    return this.houseMail;
+  }
+
   private leaveForms?: LeaveForms;
 
   /** The leave requests (ADR 0043): created on first use, talks to this house only through this small host. */
@@ -1792,6 +1809,15 @@ export class SpaceDO extends DurableObject<Env> {
       this.broadcast({ v: 1, t: 'work.changed' });
     // someone who left (or was removed) is no longer notified by this house
     this.forgetPush(target, false);
+    this.mail().forget(target);
+    if (ban)
+      this.mail().send([target], {
+        id: `kick:${Date.now()}`,
+        about: 'house',
+        subject: `คุณถูกนำออกจากบ้าน “${this.house()?.name ?? ''}”`,
+        title: 'คุณไม่ได้อยู่ในบ้านนี้แล้ว',
+        lines: ['ผู้ดูแลนำคุณออกจากบ้าน จึงเปิดบ้านนี้ไม่ได้อีก บัญชีและบ้านอื่นของคุณใช้ได้ตามเดิม'],
+      });
     this.setKv(`dnd:${target}`, null);
     this.setKv(`fight:${target}`, null);
     this.forgetFightBag(target);
@@ -1853,6 +1879,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.tasks().erase(uid);
     this.plans().forget(uid);
     this.leave().gone(uid);
+    this.mail().forget(uid);
     this.revokeTeamAccess(uid, true);
     this.dropDeskNotes('uid = ?', uid);
     this.ctx.storage.transactionSync(() => {
@@ -2002,6 +2029,24 @@ export class SpaceDO extends DurableObject<Env> {
     }
     this.broadcast({ v: 1, t: 'house', house: updated });
     this.tellVisibility(before);
+    const at = Date.now();
+    this.mail().send([target], {
+      id: `owner:${at}`,
+      about: 'house',
+      subject: `คุณเป็นเจ้าของบ้าน “${house.name}” แล้ว`,
+      title: 'คุณเป็นเจ้าของบ้านนี้แล้ว',
+      lines: [`${actor.name} โอนบ้านให้คุณ จัดการสมาชิก สิทธิ์ และการตั้งค่าของบ้านได้ทั้งหมด`],
+      action: { label: 'เปิดบ้าน', path: `/h/${house.id}` },
+    });
+    this.mail().send([by], {
+      id: `gave:${at}`,
+      about: 'house',
+      subject: `โอนบ้าน “${house.name}” แล้ว`,
+      title: 'บ้านนี้มีเจ้าของคนใหม่แล้ว',
+      lines: [`${next.name} เป็นเจ้าของแทนคุณ คุณยังเป็นสมาชิกของบ้านอยู่`],
+      notes: ['ถ้าคุณไม่ได้โอนเอง ให้เปิด “บัญชีของฉัน” แล้วกด “ลงชื่อออกทุกอุปกรณ์”'],
+      action: { label: 'เปิดบ้าน', path: `/h/${house.id}` },
+    });
     return { ok: true };
   }
 
@@ -2107,6 +2152,9 @@ export class SpaceDO extends DurableObject<Env> {
   private async eraseHouse(reason: 'owner' | 'admin') {
     const house = this.house();
     if (!house) return;
+    const people = this.mail().on
+      ? this.sql.exec<{ uid: string }>('SELECT uid FROM members WHERE banned = 0').toArray()
+      : [];
     await wipeHouseParts(this.env, house.id);
     for (const { ws, p } of this.peers()) {
       this.gone.add(ws);
@@ -2117,6 +2165,25 @@ export class SpaceDO extends DurableObject<Env> {
     await wipeStorage(this.ctx, () => this.migrate());
     await directory(this.env).remove(house.id);
     console.log(JSON.stringify({ msg: 'house erased', house: house.id, reason }));
+    if (people.length)
+      await mailOffice(this.env)
+        .mailPost(
+          null,
+          people.map(({ uid }) => ({
+            uid,
+            draft: {
+              id: `${house.id}:gone`,
+              about: 'house',
+              place: house.name,
+              subject: `บ้าน “${house.name}” ถูกลบแล้ว`,
+              title: 'บ้านนี้ถูกลบแล้ว',
+              lines: [
+                `${reason === 'owner' ? 'เจ้าของบ้าน' : 'ผู้ดูแลเว็บ'}ลบบ้านนี้ ข้อความ ไฟล์ งาน และข้อมูลอื่นในบ้านถูกลบไปด้วย กู้คืนไม่ได้`,
+              ],
+            },
+          })),
+        )
+        .catch(() => undefined);
   }
 
   /** Internal migration only. Keep bans in the erasure index, never in the visible list. */
@@ -3537,6 +3604,17 @@ export class SpaceDO extends DurableObject<Env> {
     if (actor?.role !== 'owner' || actor.banned || this.house()?.owner !== by) return { ok: false, code: 'owner_only' };
     const victim = this.memberRow(target);
     if (!victim || victim.banned || victim.role === 'owner') return { ok: false, code: 'no_member' };
+    const house = this.house()!;
+    if (on && !this.isCoOwner(victim))
+      this.mail().send([target], {
+        id: `coowner:${Date.now()}`,
+        thread: 'coowner',
+        about: 'house',
+        subject: `คุณเป็นเจ้าของร่วมของบ้าน “${house.name}” แล้ว`,
+        title: 'คุณเป็นเจ้าของร่วมของบ้านนี้แล้ว',
+        lines: [`${actor.name} ให้คุณช่วยดูแลบ้าน จัดการสมาชิก ห้อง และการตั้งค่าได้เกือบเท่าเจ้าของ`],
+        action: { label: 'เปิดบ้าน', path: `/h/${house.id}` },
+      });
     return this.updateHeldRole(by, victim, CO_OWNER_ROLE_ID, on);
   }
 
@@ -6186,6 +6264,8 @@ export class SpaceDO extends DurableObject<Env> {
     for (const at of [this.kv('tk:wake'), this.kv('tk:look')]) if (at) times.push(Math.max(now + 1, Number(at)));
     const planAt = this.plans().deadline();
     if (planAt !== null) times.push(Math.max(now + 1, planAt));
+    const mailAt = this.mail().deadline();
+    if (mailAt !== null) times.push(Math.max(now + 1000, mailAt));
     const dg = dgDeadline(this.dg());
     if (dg !== null) times.push(dg);
     const call = this.sql.exec<{ at: number | null }>('SELECT MIN(at) AS at FROM calls').one().at;
@@ -6908,6 +6988,7 @@ export class SpaceDO extends DurableObject<Env> {
       this.setKv('tk:wake', String(now + 600_000));
     }
     this.plans().tick(now);
+    await this.mail().flush();
     this.tasks().sweepFiles();
     await this.drainTaskFiles();
     await this.drainPurge();

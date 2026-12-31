@@ -156,6 +156,17 @@ it('counts all reports, returns only aggregates and never grants a mutation', as
     ws.ws.close();
   }
 });
+it('shows how much mail went out today, in numbers only', async () => {
+  const { cookie } = await signup('ผู้รับอีเมล');
+  const { request } = await fixture();
+  const mail = async () => (await json<MonitorOverview>(request())).mail;
+  const before = (await mail())!;
+  expect(before).toMatchObject({ on: true, most: 300, waiting: 0, paused: null });
+  expect((await api('/api/me/email', { cookie, body: { address: 'monitor@example.test' } })).status).toBe(200);
+  const after = (await mail())!;
+  expect(after.sent).toBe(before.sent + 1);
+  expect(JSON.stringify(after)).not.toContain('example.test');
+});
 it('paginates past unreadable houses and bounds the lookup', async () => {
   for (let i = 10; i <= 30; i++) await dir().touch({ id: `abcdefgh${i}`, name: 'old', created: 1, active: 1 });
   const { request } = await fixture();

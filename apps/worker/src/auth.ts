@@ -38,6 +38,9 @@ export async function sign(secret: string, data: string): Promise<string> {
   return b64url(new Uint8Array(await crypto.subtle.sign('HMAC', await hmacKey(secret), enc.encode(data))));
 }
 
+/** Who sent a problem report, as the directory knows them: a keyed code, never the account. */
+export const reportSender = (secret: string, uid: string) => sign(secret, `support:${uid}`);
+
 export async function verify(secret: string, data: string, sig: string): Promise<boolean> {
   try {
     return await crypto.subtle.verify('HMAC', await hmacKey(secret), fromB64url(sig), enc.encode(data));

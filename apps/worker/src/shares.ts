@@ -1,8 +1,8 @@
 /*
  * Today's shares of what the whole site has in common: room for files, new houses, the report box, playlists read with
- * the site's YouTube key and places for connected apps. A guest account is free, so a limit per person stops nobody who
- * makes another one: the network they come from has a share of its own. DirectoryDO counts per UTC day. It is given
- * keyed hashes, never an account id or an address, and drops them when the day is over.
+ * the site's YouTube key, places for connected apps and codes sent by e-mail. A guest account is free, so a limit per
+ * person stops nobody who makes another one: the network they come from has a share of its own. DirectoryDO counts per
+ * UTC day. It is given keyed hashes, never an account id or an address, and drops them when the day is over.
  */
 
 export const SHARES = {
@@ -15,6 +15,8 @@ export const SHARES = {
   playlists: { network: 240 },
   /** An assistant's own servers register for all of its users, so this one is generous. */
   apps: { network: 300 },
+  /** Codes to confirm an address. What one person and one address may have is in mail-office.ts. */
+  mail: { network: 40 },
 } as const satisfies Record<string, { person?: number; network: number }>;
 export type Share = keyof typeof SHARES;
 

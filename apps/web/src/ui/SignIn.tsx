@@ -128,8 +128,8 @@ export function useAccount() {
 
 export const PRIVACY_NOTE = () =>
   t(
-    'เราใช้ชื่อที่แสดงและรหัสผู้ใช้ อีเมลจาก Google แสดงให้คุณเห็นที่นี่เท่านั้น เราไม่ขอรายชื่อเพื่อนหรือโพสต์แทนคุณ',
-    'We request your display name and user ID. Google also provides your email, visible only to you here. We never request your contacts or post on your behalf.',
+    'เราใช้ชื่อที่แสดงและรหัสผู้ใช้ อีเมลจาก Google มีแค่คุณที่เห็น เราไม่ขอรายชื่อเพื่อนหรือโพสต์แทนคุณ',
+    'We request your display name and user ID. Google also provides your email, which only you can see. We never request your contacts or post on your behalf.',
   );
 
 export const linkedOn = (at: number) =>

@@ -17,13 +17,10 @@ import {
 } from '../lib/push';
 import { toast } from '../lib/store';
 import { Icon } from './common';
-import { SettingGroup } from './SettingGroup';
+import { SettingGroup, SettingRow, type Tone } from './SettingGroup';
 
-export { SettingGroup };
+export { SettingGroup, SettingRow };
 
-type Tone = 'accent' | 'lav' | 'leaf' | 'sun' | 'plain';
-/** The bell list's tile colours. */
-const TONE = { accent: 'sky', lav: 'lav', leaf: 'mint', sun: 'peach', plain: 'plain' } as const;
 type Choice = readonly [bit: number, icon: string, tone: Tone, label: string, hint: string];
 /** The choices in groups: same bits as ever, only the look changed. */
 const groups: readonly (readonly [title: string, rows: readonly Choice[]])[] = [
@@ -62,37 +59,6 @@ const groups: readonly (readonly [title: string, rows: readonly Choice[]])[] = [
     [[PUSH_MUTE.preview, 'eye', 'plain', 'แสดงข้อความในแจ้งเตือน', 'ปิดแล้วจะแสดงแค่ “มีการแจ้งเตือนใหม่” (ชื่อคนโทรก็ซ่อนด้วย)']],
   ],
 ];
-
-/** One row of a settings card: icon, bold label, a one-line hint and the switch. */
-export function SettingRow(props: {
-  icon: string;
-  tone?: Tone;
-  label: string;
-  hint: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <label class="nsrow">
-      <span class={`bp-ic t-${TONE[props.tone ?? 'plain']}`}>
-        <Icon name={props.icon} />
-      </span>
-      <span class="bp-t">
-        <b>{props.label}</b>
-        <small>{props.hint}</small>
-      </span>
-      <input
-        type="checkbox"
-        class="tg"
-        aria-label={props.label}
-        disabled={props.disabled}
-        checked={props.checked}
-        onChange={(e) => props.onChange((e.target as HTMLInputElement).checked)}
-      />
-    </label>
-  );
-}
 
 const say = (e: unknown) => toast(e instanceof PushError ? e.message : errorText(e), 4000);
 

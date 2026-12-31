@@ -217,9 +217,10 @@ If Google Chrome is already installed, you can install WebKit only:
 
 - Locally, Playwright builds the web client, then starts `wrangler dev` on `127.0.0.1` port 8788
   (change it with `E2E_PORT`). It keeps its data in `.wrangler/e2e`, or in `.wrangler/e2e-<port>` on another port.
-- Test variables put fixed answers in place of YouTube (`E2E_FAKE_YOUTUBE`), the push service (`E2E_FAKE_PUSH`) and
-  GitHub and Trello (`E2E_FAKE_TEAM`), and allow houses with the first map (`E2E_OLD_MAP`). The keys for Web Push and the
-  GitHub App are made for each run ([`configuration.en.md`](configuration.en.md)).
+- Test variables put fixed answers in place of YouTube (`E2E_FAKE_YOUTUBE`), the push service (`E2E_FAKE_PUSH`), GitHub and
+  Trello (`E2E_FAKE_TEAM`) and the sending of mail (`E2E_FAKE_MAIL`: `/api/e2e/mail?to=<address>` shows what would have been
+  sent), and allow houses with the first map (`E2E_OLD_MAP`). The keys for Web Push and the GitHub App are made for each run
+  ([`configuration.en.md`](configuration.en.md)).
 - Playwright never reuses a server that is already running, so the port must be free.
 - Both projects use a window of 1360×820 and the Thai locale. Chrome plays no sound. `PW_CHANNEL` picks another installed
   Chrome, for example `PW_CHANNEL=chrome-beta`.
