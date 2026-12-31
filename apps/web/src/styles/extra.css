@@ -4776,7 +4776,34 @@ form.danger .btn {
   background: var(--accent-soft);
   border-color: var(--accent);
 }
+.build-head {
+  display: flex;
+  align-items: center;
+}
+.build-fold {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-right: 6px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.build-fold .ico {
+  display: inline-flex;
+  transform: rotate(90deg);
+}
+.build-fold[aria-expanded="true"] .ico {
+  transform: rotate(-90deg);
+}
 .build-tool {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;

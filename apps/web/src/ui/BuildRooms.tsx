@@ -325,6 +325,15 @@ export function BuildPanel({
   useEffect(() => setSure(false), [pick?.id, pick?.kind]);
   // changing the style of the room being drawn only matters at confirm time; changing the land size moves the ghost
   const choose = (t: BuildTool) => world.setBuildTool(t);
+  const [shut, setShut] = useState<ReadonlySet<BuildTool>>(
+    () => new Set(TOOLS.filter((t) => remembered(shutKey(t.id))).map((t) => t.id)),
+  );
+  const fold = (t: BuildTool) => {
+    const next = new Set(shut);
+    if (!next.delete(t)) next.add(t);
+    setShut(next);
+    remember(shutKey(t), next.has(t));
+  };
 
   const layout = house.layout.value;
   const area = layout.land.reduce((n, p) => n + p.w * p.h, 0);
@@ -565,22 +574,38 @@ export function BuildPanel({
         <div class="build-list">
           {TOOLS.map((t) => {
             const on = tool === t.id;
+            // the chosen tool's card folds to its header; it is remembered tool by tool
+            const body = on ? options(t.id) : null;
+            const open = !!body && !shut.has(t.id);
             return (
               <section class="build-row" key={t.id} data-on={on ? '1' : '0'}>
-                <button
-                  type="button"
-                  class="build-tool"
-                  aria-label={t.label}
-                  aria-pressed={on}
-                  onClick={() => choose(t.id)}
-                >
-                  <ToolIcon tool={t.id} />
-                  <span>
-                    <b>{t.label}</b>
-                    <small>{on ? meta(t) : t.sub}</small>
-                  </span>
-                </button>
-                {on && options(t.id) && <div class="build-body">{options(t.id)}</div>}
+                <div class="build-head">
+                  <button
+                    type="button"
+                    class="build-tool"
+                    aria-label={t.label}
+                    aria-pressed={on}
+                    onClick={() => (body ? fold(t.id) : choose(t.id))}
+                  >
+                    <ToolIcon tool={t.id} />
+                    <span>
+                      <b>{t.label}</b>
+                      <small>{on && (open || !body) ? meta(t) : t.sub}</small>
+                    </span>
+                  </button>
+                  {body && (
+                    <button
+                      type="button"
+                      class="build-fold"
+                      aria-label={`${open ? 'พับ' : 'กาง'}ตัวเลือก ${t.label}`}
+                      aria-expanded={open}
+                      onClick={() => fold(t.id)}
+                    >
+                      <Icon name="chev" />
+                    </button>
+                  )}
+                </div>
+                {open && <div class="build-body">{body}</div>}
               </section>
             );
           })}
@@ -885,12 +910,21 @@ const previewStyle = (kind: 'floor' | 'wall', i: number) => {
 /** A collapsed grid shows its first two rows of the narrow panel; a grid not much longer than that is left whole. */
 const SWATCHES_SHORT = 6;
 const SWATCHES_FOLD_OVER = 9;
-const foldKey = (section: string) => `tw-build-open-${section}`;
-function wasOpen(section: string | undefined): boolean {
+const openKey = (section: string) => `tw-build-open-${section}`;
+/** A tool card that was folded down to its header. */
+const shutKey = (tool: BuildTool) => `tw-build-shut-${tool}`;
+function remembered(key: string): boolean {
   try {
-    return !!section && localStorage.getItem(foldKey(section)) === '1';
+    return localStorage.getItem(key) === '1';
   } catch {
     return false;
+  }
+}
+function remember(key: string, on: boolean) {
+  try {
+    localStorage.setItem(key, on ? '1' : '0');
+  } catch {
+    // no storage: it stays as chosen until the panel closes
   }
 }
 
@@ -911,14 +945,10 @@ export function Swatches({
 }) {
   const items = kind === 'floor' ? ROOMS_CATALOG.floors : ROOMS_CATALOG.walls;
   const folds = !!section && items.length > SWATCHES_FOLD_OVER;
-  const [open, setOpen] = useState(() => wasOpen(section));
+  const [open, setOpen] = useState(() => !!section && remembered(openKey(section)));
   const toggle = () => {
     setOpen(!open);
-    try {
-      localStorage.setItem(foldKey(section!), open ? '0' : '1');
-    } catch {
-      // no storage: it stays as chosen until the panel closes
-    }
+    remember(openKey(section!), !open);
   };
   return (
     <div class="build-sw">

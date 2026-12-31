@@ -4,12 +4,12 @@
     "day": null,
     "kind": "improved",
     "th": [
-      "ตารางพื้นและผนังในแผงสร้างห้องพับได้",
-      "เปิดมาเห็นสองแถวแรกกับแบบที่เลือกอยู่ กด \"ดูทั้งหมด\" เพื่อดูครบ และกด \"ย่อ\" เพื่อพับ เครื่องจำไว้ให้ว่าแต่ละส่วนเปิดหรือพับ"
+      "แผงสร้างห้องพับได้",
+      "กดหัวการ์ดเครื่องมือที่เลือกอยู่ หรือปุ่มลูกศร เพื่อพับเหลือแค่หัวการ์ด ตารางพื้นและผนังเปิดมาเห็นสองแถว กด \"ดูทั้งหมด\" เพื่อดูครบ เครื่องจำไว้ให้ว่าแต่ละส่วนเปิดหรือพับ"
     ],
     "en": [
-      "Floor and wall grids in the room builder fold",
-      "You first see two rows and the one in use. \"ดูทั้งหมด\" shows them all and \"ย่อ\" folds them again. This device remembers each section."
+      "The room builder panel folds",
+      "Press the chosen tool's header or its arrow to fold the card down to the header. Floor and wall grids first show two rows, and \"ดูทั้งหมด\" shows them all. This device remembers each part."
     ]
   },
   {

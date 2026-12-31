@@ -41,3 +41,41 @@ test('long floor and wall grids in the room builder fold, and each remembers whe
   await expect(more).toHaveCount(1);
   expect(errors).toEqual([]);
 });
+
+test('the chosen tool card folds to its header, tool by tool, and stays folded', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a } = await twoInHouse(browser, errors, 'บ้านพับการ์ด');
+  await houseTool(a, 'สร้างห้อง');
+  const panel = a.locator('aside.build');
+  const room = panel.getByRole('button', { name: 'สร้างห้อง', exact: true });
+  const path = panel.getByRole('button', { name: 'ทางเดิน', exact: true });
+  const floors = panel.getByRole('button', { name: /^พื้น / });
+  await room.click();
+  await expect(floors.first()).toBeVisible();
+
+  // the header folds it and unfolds it, and the tool stays chosen
+  await room.click();
+  await expect(floors).toHaveCount(0);
+  await expect(room).toHaveAttribute('aria-pressed', 'true');
+  await room.click();
+  await expect(floors.first()).toBeVisible();
+  // so does the chevron
+  await panel.getByRole('button', { name: 'พับตัวเลือก สร้างห้อง' }).click();
+  await expect(floors).toHaveCount(0);
+
+  // another tool has its own state
+  await path.click();
+  await expect(floors.first()).toBeVisible();
+  await room.click();
+  await expect(floors).toHaveCount(0);
+
+  await panel.getByRole('button', { name: 'เสร็จ' }).click();
+  await a.reload();
+  await expect(a.getByText('เชื่อมต่อแล้ว')).toBeVisible();
+  await houseTool(a, 'สร้างห้อง');
+  await room.click();
+  await expect(floors).toHaveCount(0);
+  await panel.getByRole('button', { name: 'กางตัวเลือก สร้างห้อง' }).click();
+  await expect(floors.first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
