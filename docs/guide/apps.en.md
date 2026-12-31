@@ -130,11 +130,11 @@ account. If you did not just press a sign-in button in the app, close the page. 
 A link that you tap in another program opens in the browser, not in the app. To open it in the app, copy it and press
 the link button. The three buttons at the top are the same in all apps:
 
-| Button                                           | Mac | Windows      | What it does                                                          |
-| ------------------------------------------------ | --- | ------------ | --------------------------------------------------------------------- |
-| **หน้าหลัก** (home)                                | ⇧⌘H | Ctrl+Shift+H | Goes to your home page                                                |
-| **เปิดลิงก์** (open a link), on a Mac **เปิดลิงก์บ้าน** | ⌘L  | Ctrl+L       | Opens a link to a house, an invitation, a chat message or a task card |
-| **โหลดใหม่** (reload)                             | ⌘R  | Ctrl+R or F5 | Loads the page again                                                  |
+| Button                                           | Mac | Windows      | What it does                                                                                       |
+| ------------------------------------------------ | --- | ------------ | -------------------------------------------------------------------------------------------------- |
+| **หน้าหลัก** (home)                                | ⇧⌘H | Ctrl+Shift+H | Goes to your home page                                                                             |
+| **เปิดลิงก์** (open a link), on a Mac **เปิดลิงก์บ้าน** | ⌘L  | Ctrl+L       | Opens a house, invitation, meeting room, game table, event, guest lobby, chat message or task card |
+| **โหลดใหม่** (reload)                             | ⌘R  | Ctrl+R or F5 | Loads the page again                                                                               |
 
 - In a house, the buttons ask first, for example “ออกจากบ้านนี้ไหม” (leave this house?), because your talk and your
   shared screen stop. The back button of Android asks too.

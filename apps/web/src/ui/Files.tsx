@@ -2,12 +2,14 @@ import { HOUSE_FILE_QUOTA_LABEL, MAX_FILE_BYTES, type SharedFile } from '@tangwo
 import { useEffect, useState } from 'preact/hooks';
 import { api, errorText } from '../lib/api';
 import type { HouseSession } from '../lib/house';
+import { lazyOf } from '../lib/lazy';
 import { uploadStaged } from '../lib/pending';
 import { me, toast } from '../lib/store';
 import { bytes, clock, day } from '../lib/util';
 import { IMAGE_TYPES, isPlainClick, openViewer, type ViewImage } from '../lib/viewer';
 import { ConfirmButton, Icon } from './common';
 
+const ClipPlayer = lazyOf(() => import('./RecordClip').then((m) => m.ClipPlayer));
 const KINDS: [RegExp, string, string][] = [
   [/^image\//, 'IMG', '#2F9D57'],
   [/pdf$/, 'PDF', '#E5484D'],
@@ -36,36 +38,47 @@ export function FileCard({
   gallery?: ViewImage[];
 }) {
   const img = IMAGE_TYPES.has(file.type);
+  const [play, setPlay] = useState(false);
   const [, label, color] = kind(file.type);
   return (
-    <a
-      class={`fmsg${img ? ' img' : ''}${row ? ' row' : ''}`}
-      href={api.fileUrl(house, file.id, !img)}
-      target={img ? '_blank' : undefined}
-      rel="noopener"
-      download={img ? undefined : file.name}
-      onClick={
-        img
-          ? (e) => {
-              if (!isPlainClick(e)) return;
-              e.preventDefault();
-              openViewer(gallery ?? [], file.id, { house, file, who: file.by, at: file.at }, e.currentTarget);
-            }
-          : undefined
-      }
-    >
-      {img ? (
-        <img src={api.fileUrl(house, file.id)} alt={file.name} loading="lazy" decoding="async" />
-      ) : (
-        <span class="ficon" style={{ '--fc': color }} aria-hidden="true">
-          {label}
+    <>
+      <a
+        class={`fmsg${img ? ' img' : ''}${row ? ' row' : ''}`}
+        href={api.fileUrl(house, file.id, !img)}
+        target={img ? '_blank' : undefined}
+        rel="noopener"
+        download={img ? undefined : file.name}
+        onClick={
+          img
+            ? (e) => {
+                if (!isPlainClick(e)) return;
+                e.preventDefault();
+                openViewer(gallery ?? [], file.id, { house, file, who: file.by, at: file.at }, e.currentTarget);
+              }
+            : undefined
+        }
+      >
+        {img ? (
+          <img src={api.fileUrl(house, file.id)} alt={file.name} loading="lazy" decoding="async" />
+        ) : (
+          <span class="ficon" style={{ '--fc': color }} aria-hidden="true">
+            {label}
+          </span>
+        )}
+        <span class="fmeta">
+          <b>{file.name}</b>
+          <span>{bytes(file.size)}</span>
         </span>
-      )}
-      <span class="fmeta">
-        <b>{file.name}</b>
-        <span>{bytes(file.size)}</span>
-      </span>
-    </a>
+      </a>
+      {(file.type === 'audio/wav' || /^(video|audio)\/(mp4|webm)$/.test(file.type)) &&
+        (play ? (
+          <ClipPlayer key={file.id} url={api.fileUrl(house, file.id, true)} file={file} close={() => setPlay(false)} />
+        ) : (
+          <button type="button" class="btn sm" onClick={() => setPlay(true)}>
+            เล่นคลิป
+          </button>
+        ))}
+    </>
   );
 }
 

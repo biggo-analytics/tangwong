@@ -91,6 +91,8 @@ export function peopleInRoom(house: HouseSession, zone: string = MEET_ZONE): Pee
 /** The meeting room in the side panel: who is inside, the standup, and the way in. */
 export type MeetMode = 'online' | 'room';
 
+const DestinationLinks = lazyOf(() => import('./DestinationLinks').then((m) => m.DestinationLinks), null);
+
 export function MeetCard({
   house,
   zone = MEET_ZONE,
@@ -239,6 +241,7 @@ export function MeetCard({
           )}
         </div>
       )}
+      {join && <DestinationLinks house={house} target={{ meet: zone }} />}
       {menu && (
         <div class="prow-menu" role="menu">
           {here ? (
@@ -1369,13 +1372,18 @@ function StandupPanel(props: {
   const [setup, setSetup] = useState(false);
   const [history, setHistory] = useState(false);
   const [reviewId, setReviewId] = useState<number | null>(null);
+  const [line, setLine] = useState(false);
   // A new Daily can start while the previous round is being edited. Keep the dialog outside the cards.
-  const reviewing =
-    meet.slackReview &&
-    meet.history.find((h) => h.id === reviewId && h.slackReview && !h.slack && h.by.uid === self.uid);
+  const reviewing = meet.history.find(
+    (h) =>
+      h.id === reviewId &&
+      h.by.uid === self.uid &&
+      (line ? meet.lineReview && h.lineReview && !h.line : meet.slackReview && h.slackReview && !h.slack),
+  );
   const reviewDialog = reviewing && (
     <StandupReview
-      key={`review-${house.meetAt.value}-${reviewing.id}-${reviewing.startedAt}`}
+      key={`review-${house.meetAt.value}-${reviewing.id}-${reviewing.startedAt}-${line}`}
+      line={line}
       house={house}
       sum={reviewing}
       close={() => setReviewId(null)}
@@ -1404,14 +1412,30 @@ function StandupPanel(props: {
 
   if (!st) {
     const last = meet.history[0] ?? null;
-    const reviewFirst = meet.slackReview && (last?.slackReview || last?.slack);
+    const reviewFirst =
+      (meet.slackReview && (last?.slackReview || last?.slack)) || (meet.lineReview && (last?.lineReview || last?.line));
     const card = (sum: Summary, compact = false) => (
       <SummaryCard
         key={sum.id}
         house={house}
         sum={sum}
         compact={compact}
-        onReview={meet.slackReview ? () => setReviewId(sum.id) : undefined}
+        onReview={
+          meet.slackReview
+            ? () => {
+                setLine(false);
+                setReviewId(sum.id);
+              }
+            : undefined
+        }
+        onLine={
+          meet.lineReview
+            ? () => {
+                setLine(true);
+                setReviewId(sum.id);
+              }
+            : undefined
+        }
       />
     );
     return (
@@ -1521,6 +1545,7 @@ function StandupPanel(props: {
             <i style={{ transform: `scaleX(${pct / 100})` }} />
           </div>
           {words ? <UpdateBody u={words} /> : !meet.slackReview && <p class="muted">ยังไม่มีอัปเดต เล่าได้เลย</p>}
+          {meet.lineReview && <small>หลังจบรอบ {st.by.name} สามารถตรวจสรุปก่อนส่งไปกลุ่ม LINE ของบ้าน</small>}
           {meet.slackReview && <small>หลังจบรอบ {st.by.name} จะตรวจสรุปก่อนส่งไป Slack</small>}
           <div class="su-acts">
             <button type="button" class="btn primary" onClick={() => house.send({ t: 'mt.next' })}>
@@ -1702,6 +1727,7 @@ function UpdateForm({
   }
   return (
     <>
+      {meet.lineReview && <small>ผู้เริ่ม Daily สามารถตรวจและยืนยันส่งสรุปไปกลุ่ม LINE ที่ผูกกับบ้าน สมาชิกกลุ่มอาจอยู่นอกบ้าน</small>}
       {meet.slackReview ? (
         <small>ผู้เริ่ม Daily เลือกให้ AI ช่วยร่างจากบทถอดเสียงได้ ต้องตรวจและยืนยันก่อนส่งไป Slack คนในช่องอาจไม่ได้อยู่ในบ้าน</small>
       ) : (
@@ -1828,11 +1854,13 @@ function SummaryCard({
   sum,
   compact,
   onReview,
+  onLine,
 }: {
   house: HouseSession;
   sum: Summary;
   compact: boolean;
   onReview?: () => void;
+  onLine?: () => void;
 }) {
   return (
     <article class={`su-sum${compact ? ' compact' : ''}`}>
@@ -1846,6 +1874,26 @@ function SummaryCard({
       <small>
         จับเวลา {sum.turns.filter((t) => t.secs !== null && !t.skipped).length} จาก {sum.turns.length} คิว
       </small>
+      {sum.lineReview && !sum.line && onLine && sum.by.uid === house.uid && (
+        <button
+          type="button"
+          class="btn primary sm"
+          aria-haspopup="dialog"
+          disabled={house.status.value !== 'open'}
+          onClick={onLine}
+        >
+          ตรวจสรุปก่อนส่ง LINE
+        </button>
+      )}
+      {sum.line && (
+        <small role="status">
+          {sum.line === 'sent'
+            ? 'ส่งสรุปไป LINE แล้ว'
+            : sum.line === 'sending'
+              ? 'กำลังส่งสรุปไป LINE'
+              : 'ยืนยันการส่งไม่ได้ ตรวจใน LINE ก่อนส่งเอง'}
+        </small>
+      )}
       {sum.slackReview &&
         !sum.slack &&
         onReview &&

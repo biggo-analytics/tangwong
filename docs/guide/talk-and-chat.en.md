@@ -194,6 +194,15 @@ A picture of this text in **อื่น ๆ → แจ้ง/เสนอ** (re
 
 ## Chat
 
+### Record a short explanation
+
+Switch off the room microphone, camera and screen share before recording. They remain off during preview.
+Browsers with Web Audio but no MediaRecorder can use **เริ่มอัดเสียง** to capture a local WAV voice clip.
+In chats with attachments, choose **อัดคลิป**, select your screen, camera or voice, check microphone settings,
+and ask anyone in the recording for permission. Screen capture excludes system audio. Recording stops after
+60 seconds or earlier as the file size approaches the upload limit. Preview and discard or attach locally,
+then verify the chat and press Send to upload. Recipients can play or download the file with normal chat access.
+
 Press **แชท** (chat) or the **Enter** key. Rooms and people are on the left, messages on the right. Drag the left edge to
 change the width, press **ขยายเต็มหน้า** (full page) to read on the whole screen, and press **Aa** to change the size of the
 text.
@@ -300,13 +309,35 @@ Open the card **เพลงในบ้าน** (music in the house) at the bot
 The music gets quieter while people talk. Searching by name, adding a whole playlist and going on with similar songs work if
 the operator set up the YouTube search. Each person has 20 searches and 60 playlists a day.
 
+## Room and table links
+
+In **นัด → ประชุม**, or in **ชวนเพื่อน** at a game table, copy the member link. A member follows it and confirms before
+entering. Locked rooms still require a knock. For visitors from outside the house, choose **เปิดห้องรอแขก** and
+approve each person individually.
+
+### Temporary guest sessions
+
+Share the guest link and keep the host page open. Check display names with your guests before approving them.
+Anyone with the link can request entry. Up to eight people including the host can join for one hour.
+Guest audio, video, screen sharing and temporary chat stay in a breakout separate from the main meeting.
+Other participants need to join through the same link. There is no guest transcript or stored guest chat history.
+House audio pauses while hosting. For games, both sides can enter the selected public table. Guests can only
+spectate at chip tables. Remove individual guests or end the session for everyone. Closing or refreshing the
+host page ends the session.
+
 ## Plan a time to meet
 
 Open **นัด → นัดวง** (plan a round), choose what you want to play or talk about, the day and the time, and press **สร้างนัด**
 (create). Friends answer **มา** (coming), **อาจจะ** (maybe) or **ไม่มา** (not coming). The next one shows in the side panel. You
 can plan 60 days ahead, and 30 can wait at a time.
 
-**แชร์นัดลง LINE** lets you send a plan to friends yourself. If the operator set up the LINE bot, the owner of the house can
+Choose a meeting room or game table to add a join button. Set **นัดซ้ำ** for 2 to 8 weekly occurrences. All dates
+must fit within the 60 days. Each has independent responses. The organizer or a board moderator can cancel one
+occurrence or that and every later one. Set **จำนวนคนรวมผู้จัด** to 1–50 including the organizer, or leave it blank.
+When the list fills, press **เข้าคิว** to wait. The next person moves up automatically when a place opens. Press
+**ไม่มา** to leave the queue. The list tracks attendance only. Room bookings and table access are separate.
+
+**แชร์นัดลง LINE** lets you send house members a link to the selected occurrence. If the operator set up the LINE bot, the owner of the house can
 press **ผูกกลุ่ม LINE** (link a LINE group). The bot then posts new plans in the group and reminds it 30 minutes before.
 
 A person who makes many plans in a row does not ring everybody each time: the house announces 5 of them in 10 minutes and

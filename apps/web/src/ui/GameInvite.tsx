@@ -9,11 +9,14 @@ import { dndNote, dndOn } from '../lib/dnd';
 import { invitePicker, resetReq } from '../lib/game-invite';
 import type { HouseSession } from '../lib/house';
 import { t } from '../lib/i18n';
+import { lazyOf } from '../lib/lazy';
 import { me, toast } from '../lib/store';
 import { STATUS_TEXT } from '../world/engine';
 import { ensurePerson } from '../world/people';
 import '../styles/game-invite.css';
 import { Icon, Portrait } from './common';
+
+const DestinationLinks = lazyOf(() => import('./DestinationLinks').then((m) => m.DestinationLinks), null);
 
 /**
  * The sound of a game invitation: the sound chosen in the mixer's "ชวนเล่นเกม" row, on that row's level, ringing again
@@ -383,6 +386,7 @@ export function GameInviteLayer(p: {
       {table && !o && (
         <Dlg label={t('ชวนเพื่อนมาเล่น', 'Invite a friend')} onClose={closePicker}>
           <h4>{t(`ชวนใครมาเล่น${tableLabel(table, target)}?`, `Invite someone to ${tableLabel(table, target)}`)}</h4>
+          <DestinationLinks house={house} target={{ table }} />
           <p>{t('เลือกได้หลายคน คนที่อยู่ในบ้านตอนนี้', 'Pick several people who are in the house now')}</p>
           {people.length === 0 && (
             <p class="gi-empty">{t('ตอนนี้ไม่มีใครอยู่ในบ้านนอกจากคุณ', 'Nobody else is here right now')}</p>

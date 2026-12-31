@@ -29,6 +29,7 @@ type Props = {
   zone: string;
   enter: (zone: string) => void;
   openTab?: (tab: string) => void;
+  openCard?: (board: number, card: number) => void;
 };
 type Action = Extract<OfficeAction, { kind: 'start' }>;
 type Room = { zone: string; name: string };
@@ -407,7 +408,11 @@ function Dashboard(props: Props) {
           เปิดพื้นที่ทีม
         </button>
       )}
-      <DailyWork house={house} members={props.members} />
+      <DailyWork
+        house={house}
+        members={props.members}
+        inbox={{ meetings: tasks, openTab: props.openTab, openCard: props.openCard }}
+      />
       <h3>งานที่ได้รับมอบหมาย · {tasks.length}</h3>
       {!tasks.length && <p>ไม่มีงานค้างที่มอบหมายให้คุณ</p>}
       {tasks.map(({ zone, name, item }) => (
@@ -416,6 +421,7 @@ function Dashboard(props: Props) {
             <input
               type="checkbox"
               checked={false}
+              id={`assigned-${zone}-${item.id}`}
               onChange={() => house.send({ t: 'mt.done', room: zone, id: item.id, done: true })}
             />
             {item.text}

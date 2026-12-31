@@ -25,9 +25,11 @@ import {
   type ResetEnd,
   type ResetRequest,
   type RoundRecord,
+  type TableAccess,
   type TableChat,
   type TableReport,
   type TableServerMsg,
+  tableAdmits,
 } from '@tangwong/protocol';
 import * as v from 'valibot';
 import { endsLogin, UID_RE } from './auth';
@@ -38,6 +40,7 @@ import { wipeStorage } from './wipe';
 import { decodeTable } from './wire';
 
 interface Conn {
+  visit?: { code: string; until: number };
   pid: string;
   name: string;
   win: number;
@@ -180,11 +183,46 @@ export class TableDO extends DurableObject<Env> {
     return v.parse(TableRulesSchema, saved ? JSON.parse(saved) : {});
   }
 
+  private access(): TableAccess | undefined {
+    const saved = this.kv('access');
+    return saved ? (JSON.parse(saved) as TableAccess) : undefined;
+  }
+
+  /** Keep newly admitted members from reading the previous group's chat and replays. */
+  private setAccess(next: TableAccess) {
+    const before = this.access();
+    if (JSON.stringify(before) === JSON.stringify(next)) return false;
+    const expanded = !!before?.private && (!next.private || next.allow.some((uid) => !tableAdmits(before, uid)));
+    if (expanded) {
+      // ID boundaries also cover messages and replays written in the same millisecond as an edit.
+      const last = this.sql
+        .exec<{ chat: number; replay: number }>(
+          'SELECT COALESCE((SELECT MAX(id) FROM chat), 0) AS chat, COALESCE((SELECT MAX(round) FROM rounds), 0) AS replay',
+        )
+        .one();
+      setKv(this.sql, 'access-chat', String(last.chat));
+      setKv(this.sql, 'access-round', String(last.replay));
+    }
+    setKv(this.sql, 'access', next.private || next.deny.length ? JSON.stringify(next) : null);
+    return expanded;
+  }
+
   // ---------- RPC from the house ----------
 
   /** A person erased their data in this house (leave and erase, or the operator's erasure): their table chat goes. */
   async forget(uid: string): Promise<void> {
     this.sql.exec('DELETE FROM chat WHERE uid = ?', uid);
+    this.removeAccess(uid, true);
+  }
+
+  private removeAccess(uid: string, erase = false) {
+    const access = this.access();
+    if (access)
+      this.setAccess({
+        ...access,
+        allow: access.allow.filter((x) => x !== uid),
+        deny: erase ? access.deny.filter((x) => x !== uid) : access.deny,
+      });
   }
 
   /**
@@ -192,6 +230,7 @@ export class TableDO extends DurableObject<Env> {
    * its chips return to the bank. In a round the seat plays on as someone away, and is given back before the next one.
    */
   async letGo(uid: string): Promise<void> {
+    this.removeAccess(uid);
     this.hangUp(4003, 'left', (c) => c.pid === uid);
     if (this.game && !this.status().live) {
       const chips = this.seats().find((x) => x?.id === uid)?.chips;
@@ -218,6 +257,14 @@ export class TableDO extends DurableObject<Env> {
       }
     }
     return going.length > 0;
+  }
+
+  async endVisit(uid: string, code: string) {
+    if (this.hangUp(4003, 'visit ended', (c) => c.pid === uid && c.visit?.code === code)) {
+      if (!this.chips && this.game && !this.status().live && !this.online().has(uid))
+        await this.getUp((x) => x.id === uid);
+      this.report();
+    }
   }
 
   /** Everyone who has the table open, once per socket. */
@@ -260,12 +307,14 @@ export class TableDO extends DurableObject<Env> {
     table: string,
     patch: Record<string, unknown>,
     fresh = false,
+    access?: TableAccess,
   ): Promise<{ ok: true; pending: boolean; report: TableReport } | Fail> {
     if (fresh) await this.reset();
     this.setMeta(space, table);
     const g = this.game;
     if (!g) return { ok: false, code: 'no_table' };
     const st = this.status();
+    if (access && st.live) return { ok: false, code: 'in_round' };
     const split = splitRules(patch);
     const host = v.safeParse(TableRulesSchema, { ...this.tableRules(), ...split.table });
     if (!host.success) return { ok: false, code: 'bad_rules' };
@@ -277,8 +326,25 @@ export class TableDO extends DurableObject<Env> {
     // changes the host's rules never shows "new rules next round"
     const r = g.apply(this.s, { t: 'rules', rules: parsed.output }, this.gameCtx());
     if (!r.ok) return { ok: false, code: r.code };
+    const expanded = access && this.setAccess(access);
+    if (access) {
+      this.hangUp(4003, 'private', (c, ws) => {
+        if (tableAdmits(access, c.pid) && !(access.private && c.visit)) return false;
+        this.send(ws, { v: 1, t: 'closed' });
+        return true;
+      });
+    }
     setKv(this.sql, 'table-rules', JSON.stringify(host.output));
-    this.commit(r.state);
+    // A settled board may still contain the previous group's hand or moves in the live snapshot.
+    // Keep the seats and stacks, but start fresh before the expanded audience can join.
+    if (expanded && st.round > 0) {
+      this.s = r.state;
+      this.restart(null);
+    } else this.commit(r.state);
+    if (access) {
+      await this.getUp((x) => !x.bot && !tableAdmits(access, x.id));
+      await this.botsLeaveIfAlone();
+    }
     return { ok: true, pending: this.status().next !== null, report: this.summary() };
   }
 
@@ -308,11 +374,16 @@ export class TableDO extends DurableObject<Env> {
     return this.seats().every((x) => !x || x.bot || (away[x.id] ?? Number.POSITIVE_INFINITY) <= long);
   }
 
+  async authorizedRounds(uid: string, limit: number) {
+    return tableAdmits(this.access(), uid) ? this.rounds(limit) : null;
+  }
+
   /** Recent finished rounds for replays (games that keep history). */
   async rounds(limit = 20): Promise<RoundRecord[]> {
     return this.sql
       .exec<{ round: number; at: number; data: string }>(
-        'SELECT round, at, data FROM rounds ORDER BY round DESC LIMIT ?',
+        'SELECT round, at, data FROM rounds WHERE round > ? ORDER BY round DESC LIMIT ?',
+        Number(this.kv('access-round') ?? 0),
         Math.min(100, limit),
       )
       .toArray()
@@ -340,6 +411,7 @@ export class TableDO extends DurableObject<Env> {
     // Identity is set by the Worker after it verified the session cookie and house membership.
     const pid = req.headers.get('x-tw-uid') ?? '';
     if (!UID_RE.test(pid)) return new Response('unauthenticated', { status: 401 });
+    if (!tableAdmits(this.access(), pid)) return new Response('private table', { status: 403 });
     const people = this.people();
     if (people.length >= MAX_CONNECTIONS) {
       const extra = givesWay(
@@ -359,8 +431,13 @@ export class TableDO extends DurableObject<Env> {
     await this.botsLeaveIfAlone();
     // and pay-outs a restart cut short
     await this.settleUp();
+    if (!tableAdmits(this.access(), pid)) return new Response('private table', { status: 403 });
+    const code = req.headers.get('x-tw-visit');
+    const visit = code ? { code, until: await this.house.visitGrant(pid, code, this.table) } : undefined;
+    if (visit && (visit.until <= Date.now() || this.access()?.private || !tableAdmits(this.access(), pid)))
+      return new Response('no pass', { status: 403 });
     const pair = new WebSocketPair();
-    this.ctx.acceptWebSocket(pair[1]);
+    this.ctx.acceptWebSocket(pair[1], visit ? ['visitor'] : []);
     const login = req.headers.get('x-tw-login');
     pair[1].serializeAttachment({
       pid,
@@ -368,12 +445,14 @@ export class TableDO extends DurableObject<Env> {
       win: Date.now(),
       count: 0,
       ...(login ? { login } : {}),
+      ...(visit ? { visit } : {}),
     } satisfies Conn);
+    if (visit) this.schedule();
     // bytes only for a client that asked (`?bin=1`): an older client never sends them, and would not read them
     const bin = req.headers.get('x-tw-bin') === '1';
     this.send(pair[1], { v: 1, t: 'welcome', you: pid, ...(bin ? { bin: true as const } : {}) });
     this.send(pair[1], { v: 1, t: 'state', view: this.game.view(this.s, pid) });
-    this.send(pair[1], { v: 1, t: 'chats', msgs: this.chatHistory() });
+    this.send(pair[1], { v: 1, t: 'chats', msgs: visit ? [] : this.chatHistory() });
     const open = this.resetReq();
     if (open) this.send(pair[1], { v: 1, t: 'resetreq', req: open });
     this.report();
@@ -384,6 +463,7 @@ export class TableDO extends DurableObject<Env> {
     if (this.closing.has(ws)) return;
     const conn = ws.deserializeAttachment() as Conn;
     const now = Date.now();
+    if (conn.visit && now >= conn.visit.until) return this.endVisit(conn.pid, conn.visit.code);
     if (now - conn.win > 1000) Object.assign(conn, { win: now, count: 0 });
     conn.count += 1;
     ws.serializeAttachment(conn);
@@ -400,6 +480,8 @@ export class TableDO extends DurableObject<Env> {
     }
     if (!parsed.ok) return this.fail(ws, 'bad_message', parsed.error);
     const { v: _envelope, ...m } = parsed.msg;
+    if (conn.visit && (this.chips || m.t === 'chat' || m.t === 'say'))
+      return this.fail(ws, 'not_allowed', this.chips ? 'แขกรับชมโต๊ะชิปได้เท่านั้น' : 'ใช้แชทเฉพาะวงแขก');
     const seats = this.seats();
     const me = this.seatOf(conn.pid);
     const seat = typeof m.seat === 'number' ? m.seat : -1;
@@ -486,7 +568,7 @@ export class TableDO extends DurableObject<Env> {
    * Chips games keep each seat's escrow as it is, so the stakes of a round that was cut short before the deal stay with
    * their owners (after the deal it has to be played out, see `mustFinish`). Nothing is recorded as a finished round.
    */
-  private restart(by: string) {
+  private restart(by: string | null) {
     const offset = Number(this.kv('round-offset') ?? 0) + this.status().round;
     setKv(this.sql, 'round-offset', String(offset));
     const next = restartState(this.game!, this.s, this.gameCtx()) as State;
@@ -494,7 +576,7 @@ export class TableDO extends DurableObject<Env> {
     // the fresh state is also "before" for `finished`, so cutting a round short never settles or records anything
     this.s = next;
     this.commit(next);
-    this.broadcast({ v: 1, t: 'restarted', name: by });
+    if (by !== null) this.broadcast({ v: 1, t: 'restarted', name: by });
   }
 
   /** The open "start over" request (kept in `kv`, so it survives the object sleeping between messages). */
@@ -563,7 +645,8 @@ export class TableDO extends DurableObject<Env> {
   private chatHistory(): TableChat[] {
     return this.sql
       .exec<TableChat & Record<string, SqlStorageValue>>(
-        'SELECT id, at, uid, name, text FROM chat ORDER BY id DESC LIMIT ?',
+        'SELECT id, at, uid, name, text FROM chat WHERE id > ? ORDER BY id DESC LIMIT ?',
+        Number(this.kv('access-chat') ?? 0),
         KEEP_CHAT,
       )
       .toArray()
@@ -699,7 +782,23 @@ export class TableDO extends DurableObject<Env> {
   }
 
   /** Bots act and turn timers expire here. */
+  private guestDeadline(): number | null {
+    let next: number | null = null;
+    for (const ws of this.ctx.getWebSockets('visitor')) {
+      if (this.closing.has(ws)) continue;
+      const until = (ws.deserializeAttachment() as Conn).visit?.until;
+      if (until !== undefined) next = next === null ? until : Math.min(next, until);
+    }
+    return next;
+  }
+
   override async alarm(): Promise<void> {
+    // The normal teardown is a push from SpaceDO. Keep the hard expiry here even if that RPC is lost.
+    for (const ws of this.ctx.getWebSockets('visitor')) {
+      if (this.closing.has(ws)) continue;
+      const { pid, visit } = ws.deserializeAttachment() as Conn;
+      if (visit && visit.until <= Date.now()) await this.endVisit(pid, visit.code);
+    }
     if (this.owed.length) {
       await this.settleUp();
       this.schedule();
@@ -718,7 +817,11 @@ export class TableDO extends DurableObject<Env> {
     // A restored board can have a bot to move but no legal action. Once step
     // returns null, only the deadline can advance this unchanged state.
     // A rejected action has already scheduled its retry in act().
-    if (!bot && deadline !== null) await this.ctx.storage.setAlarm(deadline);
+    if (!bot) {
+      const expiry = this.guestDeadline();
+      if (deadline !== null || expiry !== null)
+        await this.ctx.storage.setAlarm(Math.min(deadline ?? Infinity, expiry ?? Infinity));
+    }
   }
 
   private gameCtx(): GameCtx {
@@ -859,6 +962,8 @@ export class TableDO extends DurableObject<Env> {
     const ask = this.resetReq()?.until;
     if (ask !== undefined) at = at === null ? ask : Math.min(at, ask);
     if (retry !== null) at = at === null ? retry : Math.min(at, retry);
+    const expiry = this.guestDeadline();
+    if (expiry !== null) at = at === null ? expiry : Math.min(at, expiry);
     if (at === null) void this.ctx.storage.deleteAlarm();
     else void this.ctx.storage.setAlarm(at);
   }
@@ -904,6 +1009,9 @@ export class TableDO extends DurableObject<Env> {
   private broadcast(msg: TableServerMsg) {
     const text = JSON.stringify(msg);
     for (const ws of this.ctx.getWebSockets()) {
+      if (this.closing.has(ws)) continue;
+      if ((msg.t === 'chat' || msg.t === 'chats' || msg.t === 'say') && (ws.deserializeAttachment() as Conn).visit)
+        continue;
       try {
         ws.send(text);
       } catch {

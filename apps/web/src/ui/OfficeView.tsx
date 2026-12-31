@@ -89,6 +89,7 @@ export function OfficeView(props: OfficeProps) {
     let lastGates: readonly Door[] | undefined;
     let lastMap = '';
     let lastState = '';
+    let lastLights: World['projectLights'];
     let lastPaint = 0;
     let built = false;
     /** The people, doors and marks of the last picture: while they stay, turning the camera builds nothing. */
@@ -144,7 +145,10 @@ export function OfficeView(props: OfficeProps) {
         if (tag instanceof HTMLButtonElement) {
           tag.type = 'button';
           tag.onclick = () => {
-            if (key.startsWith('rgate')) world.goToArea(Number(key.slice(5)));
+            if (key.startsWith('rproject:')) {
+              const zone = key.slice('rproject:'.length);
+              if (!house.area.peek() && world.projectLights?.has(zone)) world.c.onActivity?.(`team:${zone}`);
+            } else if (key.startsWith('rgate')) world.goToArea(Number(key.slice(5)));
             else if (key.startsWith('r')) actions.current.onRoom(key.slice(1));
             else {
               const r = tag!.getBoundingClientRect();
@@ -226,7 +230,9 @@ export function OfficeView(props: OfficeProps) {
       ]);
       // the first frames are timed, so they are drawn even when nothing moves
       const timed = rate.timing;
-      if (!rebuild && state === lastState && !timed) return;
+      const lights = area ? undefined : world.projectLights;
+      if (!rebuild && state === lastState && !timed && lights === lastLights) return;
+      lastLights = lights;
       lastState = state;
       lastPaint = now;
       const width = Math.round(w * ratio),
@@ -315,6 +321,21 @@ export function OfficeView(props: OfficeProps) {
             : house.viewOf(pin.id)?.locked || layout.rooms.some((r) => roomZone(r.id) === pin.id && r.locked);
         show(`r${pin.id}`, `${locked ? '🔒 ' : ''}${pin.name}`, pos.x, pos.y, 'office-room');
       }
+      // Keep people and room buttons ahead of optional indicators when the view is crowded.
+      if (lights)
+        for (const pin of roomPins) {
+          const light = lights.get(pin.id);
+          if (!light || !drawn.has(`r${pin.id}`)) continue;
+          const pos = frame.project(pin.x, pin.y, 22);
+          if (!pos) continue;
+          const key = `rproject:${pin.id}`;
+          show(key, light.text, pos.x, pos.y + (pos.y < 115 ? 29 : -29), 'office-project');
+          const tag = tags.get(key);
+          if (tag && tag.getAttribute('aria-label') !== `ภาพรวมทีม ${pin.name} · ${light.text}`) {
+            tag.style.setProperty('--lamp', light.colour);
+            tag.setAttribute('aria-label', `ภาพรวมทีม ${pin.name} · ${light.text}`);
+          }
+        }
       for (const [key, tag] of tags)
         if (!drawn.has(key)) {
           tag.remove();

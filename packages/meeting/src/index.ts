@@ -124,6 +124,9 @@ export interface Summary {
   slackReview?: true;
   /** Optional receipt for this round. No credentials, Slack message text or URL in the meeting. */
   slack?: 'sending' | 'sent' | 'failed';
+  /** A linked house group is an independent, opt-in delivery. No group id or text in the meeting. */
+  lineReview?: true;
+  line?: 'sending' | 'sent' | 'failed';
   id: number;
   day: string;
   by: MeetPerson;
@@ -166,6 +169,7 @@ export interface MeetState {
 
 /** What every member of the house sees. Nothing in a meeting is secret from the house. */
 export interface MeetView {
+  lineReview?: true;
   /** This room is connected to Slack. Only newer servers offer a private approval step. */
   slackDaily?: boolean;
   slackReview?: true;

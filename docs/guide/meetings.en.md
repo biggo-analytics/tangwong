@@ -213,6 +213,17 @@ in front, such as ✅ ทำแล้ว and ⚠️ งานค้างหร�
 summarized, the top says who has something open and who asks for help. A long summary continues in a thread. To put the
 text somewhere else, press **คัดลอกสรุป** in the same window: names stay bold and points stay lists.
 
+### Share with the linked LINE group
+
+If the house linked its LINE group before a Daily ended, the starter can open **ตรวจสรุปก่อนส่ง LINE** on the
+round card while in the room. For other meetings, the owner in the room selects a time range outside Daily and
+presses **ตรวจสรุปก่อนส่งกลุ่ม LINE** in the meeting tools.
+
+Edit the draft, press **ส่งไป LINE**, check the full preview and the linked group, then press **ยืนยันส่งไป LINE**.
+The message including the header has a 4,900 character limit. Anyone in the LINE group may read it, including people
+outside the house. Check the group before sending manually if delivery is uncertain. There is no automatic retry.
+Summaries share the daily notification quota. Slack and LINE each need their own confirmation.
+
 ### Any other meeting
 
 Open **เครื่องมือประชุม → ตามให้ทัน → สรุปประชุมตามช่วงเวลา**, choose a start and an end, and press

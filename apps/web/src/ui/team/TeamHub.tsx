@@ -22,12 +22,13 @@ import { HelpMeeting } from './PeopleNow';
 import { Portfolio } from './Portfolio';
 import { ConnectedWork, Provider } from './Providers';
 import { features, requiresWork, Settings } from './Settings';
-import { ProjectLinks, Share } from './Share';
+import { Share } from './Share';
 import { SlackInbox } from './SlackInbox';
 import { External, type Panel, type Screen } from './shared';
 import { Dashboard, Work } from './Work';
 import './team.css';
 
+const ProjectLinks = lazyOf(() => import('./ProjectLinks').then((m) => m.ProjectLinks));
 const Automation = lazyOf(() => import('./Automation').then((m) => m.Automation));
 const Resources = lazyOf(() => import('./Resources').then((m) => m.Resources));
 const Executive = lazyOf(() => import('./Executive').then((m) => m.Executive));
@@ -81,6 +82,7 @@ function useRoom({ house, zone }: Props) {
   const destinations = useRef<TeamView['destinations']>(undefined);
   const run = useCallback(
     async function request(action?: TeamAction, retainError = false): Promise<boolean> {
+      if (!['open', 'connecting', 'retrying'].includes(house.status.peek())) return false;
       if (inFlight.current) {
         if (!action) pending.current = true;
         return false;
@@ -106,17 +108,21 @@ function useRoom({ house, zone }: Props) {
           mode: 'same-origin',
           redirect: 'error',
           cache: 'no-store',
-          headers: action ? { 'Content-Type': 'application/json' } : undefined,
+          headers: { 'X-TW-Viewer': house.uid, ...(action ? { 'Content-Type': 'application/json' } : {}) },
           signal: controller.signal,
           body: action ? JSON.stringify({ revision: revision.current, action, destination }) : undefined,
         });
         const data = (await response.json()) as TeamView & { error?: string };
         if (controller !== inFlight.current) return false;
         if (!response.ok || data.error) {
-          if (!action || [401, 403, 404].includes(response.status)) {
+          if (!action || data.error === 'account_changed' || [401, 403, 404].includes(response.status)) {
             set(undefined);
             show(undefined);
             note('');
+          }
+          if (data.error === 'account_changed') {
+            fail('บัญชีเปลี่ยนแล้ว โหลดหน้าใหม่');
+            return false;
           }
           if (action && (action.kind === 'provider' || response.status === 409)) pending.current = true;
           fail(
@@ -137,6 +143,9 @@ function useRoom({ house, zone }: Props) {
           !Number.isInteger(data.revision)
         )
           throw new Error();
+        // A later change (including removal) can race an older GET. Do not show a stale
+        // snapshot or reopen a document while the scheduled recheck is outstanding.
+        if (!action && (pending.current || notified.current > data.revision)) return false;
         revision.current = data.revision;
         destinations.current = data.destinations;
         set(data);
@@ -195,7 +204,7 @@ function useRoom({ house, zone }: Props) {
     // A reconnect can skip a change, including removal from the project.
     const status = house.status.subscribe((s) => {
       if (s === 'open') void run();
-      if (s === 'kicked' || s === 'deleted' || s === 'closed') {
+      else if (s !== 'connecting' && s !== 'retrying') {
         inFlight.current?.abort();
         inFlight.current = null;
         pending.current = false;
@@ -308,7 +317,7 @@ function ScreenBody(props: Panel & Props & { screen: Screen }) {
 function RoomTeam(props: Props) {
   const { house, zone, rooms, switchTo } = props;
   const { view, busy, error, notice, receipt, refresh, send } = useRoom(props);
-  const [selected, open] = useState<Screen>();
+  const [selected, open] = useState<Screen | undefined>(props.initial);
   useVisibleTick(60_000);
   const today = dayKey(house.serverNow());
   const visible = (f: TeamFeature) =>
@@ -456,6 +465,8 @@ function RoomTeam(props: Props) {
 
 export function TeamHub({
   house,
+  initial,
+  task,
   zone,
   members = [],
   enter,
@@ -463,6 +474,8 @@ export function TeamHub({
 }: {
   house: TeamProps['house'];
   zone?: string;
+  initial?: TeamProps['initial'];
+  task?: string;
   members?: Member[];
   enter?: TeamProps['enter'];
   talk?: TeamProps['talk'];
@@ -474,7 +487,8 @@ export function TeamHub({
       .map((r) => ({ zone: roomZone(r.id), name: r.name || `ห้องประชุม ${r.id}` })),
   ];
   const [selected, switchTo] = useState(zone);
-  const current = rooms.find((r) => r.zone === selected) ?? rooms[0];
+  const current = rooms.find((r) => r.zone === selected) ?? (initial ? undefined : rooms[0]);
+  if (!current && initial) return <section class="team-hub">ไม่พบห้องโครงการนี้แล้ว</section>;
   if (!current) return <section class="team-hub">เพิ่มห้องประชุมในบ้านก่อนเปิดพื้นที่ทีม</section>;
   return (
     <RoomTeam
@@ -484,6 +498,8 @@ export function TeamHub({
       talk={talk}
       members={members}
       zone={current.zone}
+      initial={current.zone === zone ? initial : undefined}
+      task={current.zone === zone ? task : undefined}
       rooms={rooms}
       switchTo={switchTo}
     />

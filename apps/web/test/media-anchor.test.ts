@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MediaAnchor, silentWav } from '../src/lib/media-anchor';
+import { MediaAnchor, monoWav, silentWav } from '../src/lib/media-anchor';
 
 describe('silentWav', () => {
   it('is a 10 second 8 kHz mono WAV of pure silence', async () => {
@@ -33,4 +33,15 @@ describe('MediaAnchor', () => {
     a.stop();
     expect(revoke).toHaveBeenCalledTimes(1);
   });
+});
+
+it('preserves mono 16-bit clip samples and duration in the WAV header', async () => {
+  const blob = monoWav([new Uint8Array([1, 2]).buffer, new Uint8Array([3, 4]).buffer], 4, 16000, 2);
+  const wave = new DataView(await blob.arrayBuffer());
+  expect(wave.getUint32(24, true)).toBe(16000);
+  expect(wave.getUint32(28, true)).toBe(32000);
+  expect(wave.getUint16(32, true)).toBe(2);
+  expect(wave.getUint16(34, true)).toBe(16);
+  expect(wave.getUint32(40, true)).toBe(4);
+  expect([...new Uint8Array(wave.buffer, 44)]).toEqual([1, 2, 3, 4]);
 });

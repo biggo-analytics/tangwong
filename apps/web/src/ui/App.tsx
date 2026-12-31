@@ -2,7 +2,9 @@ import { useEffect, useState } from 'preact/hooks';
 import { loadFurniture } from '../art/furniture';
 import { api } from '../lib/api';
 import { language, t } from '../lib/i18n';
+import { lazyOf } from '../lib/lazy';
 import { lazyScreen } from '../lib/lazy-screen';
+import { needsNewLook } from '../lib/new-look';
 import { watchSignOut } from '../lib/sign-out';
 import { watchPreloadErrors } from '../lib/stale-build';
 import { me, route, toasts, watchTheme } from '../lib/store';
@@ -11,16 +13,24 @@ import { DisplayOptions } from './DisplayOptions';
 import { Home } from './Home';
 import { ImageViewer } from './ImageViewer';
 import { Landing } from './Landing';
-import { NewLook } from './NewLook';
 import { Privacy, PrivacyLink } from './Privacy';
 import { useLoginResult } from './SignIn';
 import { StaleBar } from './StaleBar';
+
+// Classic-avatar migration is a one-time prompt. Never fetch it for new profiles or guests.
+const NewLook = lazyOf(() => import('./NewLook').then((m) => m.NewLook), null);
 
 // Keep the canvas, WebRTC and game screens off the sign-in and home routes.
 const ConnectPage = lazyScreen('หน้าขอสิทธิ์', async () => (await import('./AiAccess')).ConnectPage);
 const Pricing = lazyScreen('หน้าแพ็กเกจและราคา', async () => (await import('./Pricing')).Pricing);
 const Updates = lazyScreen('หน้ามีอะไรใหม่', async () => (await import('./Updates')).Updates);
+const Visit = lazyScreen('ห้องรอ', async () => {
+  // The shared house and game modules read the furniture catalogue at import time.
+  await loadFurniture();
+  return (await import('./Visit')).Visit;
+});
 const HouseApp = lazyScreen('บ้าน', async () => {
+  // The shared House chunk reads tree sprites on evaluation. Fetch the catalogue first.
   await loadFurniture();
   return (await import('./House')).HouseApp;
 });
@@ -80,14 +90,18 @@ export function App() {
     );
   else if (!me.value) page = <Landing invited={r.name === 'house'} />;
   else if (r.name === 'connect') page = <ConnectPage key={me.value.uid} />;
-  else if (r.name === 'house') page = <HouseApp key={r.id} id={r.id} invite={r.invite} />;
-  else page = <Home />;
+  else if (r.name === 'house') {
+    const code = new URLSearchParams(location.search).get('visit');
+    page = code ? <Visit key={code} id={r.id} code={code} /> : <HouseApp key={r.id} id={r.id} invite={r.invite} />;
+  } else page = <Home />;
 
   return (
     <>
       {page}
       <ImageViewer />
-      {me.value && <NewLook key={me.value.uid} />}
+      {me.value &&
+        needsNewLook(me.value.look) &&
+        !(r.name === 'house' && new URLSearchParams(location.search).has('visit')) && <NewLook key={me.value.uid} />}
       <StaleBar />
       <div id="toasts" role="status" aria-live="polite">
         {toasts.value.map((t) => (

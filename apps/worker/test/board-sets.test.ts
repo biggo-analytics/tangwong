@@ -220,6 +220,37 @@ describe('board-game sets', () => {
     await g.next('tables', (m) => m.tables.some((t) => t.table === 'xo-1'));
   });
 
+  it('preserves private and blocked sets through refused piece, batch and room deletions', async () => {
+    const { id, owner, guest, o } = await setup();
+    const { room, set } = await roomWithSet(o);
+    const other = await place(o, 'board-hos', 63 * 16, 7 * 16);
+    const table = `/api/houses/${id}/tables/${set.table}`;
+    const edit = async (access: { private: boolean; allow: string[]; deny: string[] }) =>
+      expect((await api(table, { body: { access }, cookie: owner.cookie })).status).toBe(200);
+    await edit({ private: true, allow: [owner.uid], deny: [] });
+    const active = await play(id, owner.cookie, other.table!);
+    o.send({ t: 'room.del', id: room.id });
+    expect((await o.next('error')).code).toBe('set_restricted');
+    await expect(connect(`${table}/ws`, guest.cookie)).rejects.toThrow('403');
+    o.send({ t: 'decor.del', id: set.id });
+    expect((await o.next('error')).code).toBe('set_restricted');
+    await edit({ private: false, allow: [], deny: [guest.uid] });
+    o.send({ t: 'decor.delMany', ids: [set.id] });
+    expect((await o.next('error')).code).toBe('set_restricted');
+    expect((await o.next('decor.result')).skipped).toEqual([set.id]);
+    expect(await sql(id, 'SELECT id FROM rooms WHERE id = ? AND deleted_at IS NULL', room.id)).toHaveLength(1);
+    expect(await sql(id, 'SELECT id FROM decor WHERE id = ? AND gone_with IS NULL', set.id)).toHaveLength(1);
+    await expect(connect(`${table}/ws`, guest.cookie)).rejects.toThrow('403');
+    await edit({ private: false, allow: [], deny: [] });
+    o.send({ t: 'decor.del', id: set.id });
+    await o.next('decor.gone', (m) => m.id === set.id);
+    o.send({ t: 'decor.undo' });
+    await o.next('decor.batch', (m) => m.decor.some((d) => d.id === set.id));
+    const admitted = await connect(`${table}/ws`, guest.cookie);
+    admitted.ws.close();
+    active.ws.close();
+  });
+
   it('a room with a running game is not deleted: the set, its table and the room stay', async () => {
     const { id, owner, o } = await setup();
     const { room, set } = await roomWithSet(o);

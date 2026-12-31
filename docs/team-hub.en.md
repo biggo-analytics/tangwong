@@ -42,6 +42,12 @@ A house with a plan can only use the tools and the number of rooms in that plan.
 - **Evening.** In **สรุปเย็น**, review open work, today's completions and missing reports. Drafts come from entered data. Edit or copy them. An authorized admin can confirm sending to Slack. LINE prepares a draft from blockers. The workspace never publishes on a timer.
 - **Review.** Admins can pin HTTPS links in **ห้องโครงการ**. Expand **ภาพรวมทีม → ภาพรวมข้ามโครงการ** to see accessible projects with both work and dashboard enabled. Use counts to locate bottlenecks. Consider task complexity and help given before evaluating individuals.
 
+## Find your work and open room documents
+
+- Open **กิจกรรม → ออฟฟิศ → งานของฉัน** to see open assignments by due day in Bangkok. Search for a title or a project, or narrow the list by source, overdue items, work due today or blockers. Select a row to open its card, project task, daily report or meeting action. An action already sent to a board appears through that board. Daily work and meeting details stay below the list. Up to 250 board assignments (including checklists) and 250 project tasks appear, earliest deadlines first. Choose **โหลดงานใหม่** to check recent changes.
+- On the 2D map and in the 3D office, a project indicator next to the meeting room name shows blocked work first, then overdue work, otherwise the number of open tasks. Select it to open **ภาพรวมทีม**. Only projects you can access with both work and dashboard enabled have indicators. They show team totals.
+- An admin can pin a Google Docs, Sheets, Slides or Miro link in **ห้องโครงการ**. Choose **เปิดในห้อง** to load the viewer from the provider. Closing the preview leaves the shared link pinned. Viewing rights still depend on the provider. If a file requires sign-in or blocks embedding, use **เปิดที่ต้นทาง**. Everyone on the team can see the original URL, so avoid sensitive share tokens.
+
 ## Find common time with Google Calendar
 
 The operator of the site enables the Calendar API for the Google project configured by `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, registers `https://<host>/api/auth/google/callback` and configures consent for `https://www.googleapis.com/auth/calendar.freebusy`. Then an admin enables **หาเวลาว่าง** for the room.

@@ -1,0 +1,127 @@
+.club-content {
+  width: min(680px, 100%);
+  margin-inline: auto;
+  display: grid;
+  gap: 14px;
+}
+.club-box {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: clamp(12px, 3vw, 22px);
+}
+.club-box h3,
+.club-box p {
+  margin: 0;
+}
+.club-row,
+.club-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.club-row .field {
+  flex: 1;
+  min-width: 124px;
+}
+.club-round {
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--card-2);
+}
+.club-round b,
+.club-winner {
+  color: var(--accent);
+}
+.club-picker {
+  max-height: 230px;
+  overflow: auto;
+}
+.club-play {
+  text-align: center;
+}
+.club-board {
+  display: grid;
+  width: min(100%, 368px);
+  grid-template-columns: repeat(8, 1fr);
+  margin: 14px auto;
+  border: 3px solid #563623;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.club-board.xo {
+  width: min(100%, 246px);
+  grid-template-columns: repeat(3, 1fr);
+}
+.club-board button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  min-width: 0;
+  aspect-ratio: 1;
+  border: 1px solid #8e633b;
+  border-radius: 0;
+  font-size: clamp(18px, 4vw, 30px);
+  font-weight: 800;
+  color: #30201b;
+  background: #ffe7b5;
+}
+.club-board button:disabled {
+  opacity: 1;
+}
+.club-board.hos .dark {
+  background: #886047;
+}
+.club-board button.target {
+  box-shadow: inset 0 0 0 3px #277955;
+}
+.club-board button.picked,
+.club-board button:focus-visible {
+  box-shadow: inset 0 0 0 4px #1472ed;
+}
+.club-board.hos button.target:empty::before {
+  content: "";
+  width: 36%;
+  aspect-ratio: 1;
+  background: #a9ffb9;
+  border-radius: 50%;
+}
+.club-board span {
+  display: grid;
+  place-items: center;
+  width: 72%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #4d2819;
+  font-size: clamp(10px, 3vw, 20px);
+  background: #fff3cf;
+  box-shadow: 0 2px #361b14;
+}
+.club-board .red {
+  color: white;
+  background: #a1202d;
+}
+
+.club-box > .sw {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  cursor: pointer;
+}
+.club-last {
+  width: 100%;
+  font-size: 14px;
+}
+.club-board button.win {
+  background: #a9ffb9;
+}
+.club-board.hos button span {
+  line-height: 1;
+}

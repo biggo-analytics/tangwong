@@ -57,6 +57,14 @@ it('pushes text cut to 4900 characters with a retry key, and replies with a repl
   });
 });
 
+it('never cuts a surrogate pair at the LINE payload boundary', async () => {
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}'));
+  const prefix = 'ก'.repeat(4899);
+  await linePush(env, 'C123', `${prefix}📅เพิ่มนัด`);
+  const body = JSON.parse(String(fetch.mock.calls[0]![1]?.body));
+  expect(body.messages[0].text).toBe(prefix);
+});
+
 it('reports a failed LINE call as false and logs the status, not the token or the text', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('no', { status: 429 }));

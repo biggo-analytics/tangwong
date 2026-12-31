@@ -3,6 +3,7 @@ import { dayKey, thaiDay, type WorkChange, type WorkEvent, type WorkItem, type W
 import { roomZone, type WorkAction } from '@tangwong/protocol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
+import { lazyOf } from '../lib/lazy';
 import type { LocalMedia } from '../lib/media';
 import { toast } from '../lib/store';
 import {
@@ -16,10 +17,18 @@ import {
   workQuery,
 } from '../lib/work-summary';
 import { ConfirmButton } from './common';
+import type { InboxLinks } from './team/MyWork';
 import { VoiceDraft } from './VoiceDraft';
 
+const MyWork = lazyOf(() => import('./team/MyWork').then((m) => m.MyWork));
+
 type Common = { house: HouseSession; members: WorkPerson[]; media?: LocalMedia };
-export type DailyWorkProps = Common & { zone?: string; draft?: { title: string; blocker: string }; requests?: boolean };
+export type DailyWorkProps = Common & {
+  zone?: string;
+  draft?: { title: string; blocker: string };
+  requests?: boolean;
+  inbox?: InboxLinks;
+};
 export type LinkProps = { house: HouseSession; id: string };
 const offline = 'ยังยืนยันผลไม่ได้ เช็กการเชื่อมต่อแล้วโหลดใหม่';
 const ask = (house: HouseSession, action: WorkAction) => house.ask<'work'>({ t: 'work', action });
@@ -300,6 +309,9 @@ function Edit({
         void save(action, close);
       }}
     >
+      {house.viewOf(item.zone)?.lineReview && (
+        <small>ผู้เริ่ม Daily อาจรวมงานนี้และข้อมูลส่งต่อในสรุปที่ตรวจแล้วส่งไปยังกลุ่ม LINE ของบ้าน</small>
+      )}
       {house.viewOf(item.zone)?.slackDaily && (
         <small>ผู้เริ่ม Daily อาจรวมงานนี้ ปัญหา คำขอให้ช่วย และข้อมูลส่งต่อในสรุปที่ตรวจแล้วส่งไป Slack</small>
       )}
@@ -422,7 +434,13 @@ function History({ house, item }: { house: HouseSession; item: WorkItem }) {
   );
 }
 
-function Card({ item: i, today, room, ...common }: Common & { item: WorkItem; today: string; room: string }) {
+function Card({
+  item: i,
+  today,
+  room,
+  inbox,
+  ...common
+}: Common & { item: WorkItem; today: string; room: string; inbox?: InboxLinks }) {
   const { house } = common;
   const [mode, edit] = useState<Mode>();
   const [history, toggle] = useState(false);
@@ -446,7 +464,12 @@ function Card({ item: i, today, room, ...common }: Common & { item: WorkItem; to
   );
   const showEdit = mode && owner && !done;
   return (
-    <article class="dw-card" data-status={i.status}>
+    <article
+      class="dw-card"
+      data-status={i.status}
+      id={inbox ? `daily-${i.id}` : undefined}
+      tabIndex={inbox ? -1 : undefined}
+    >
       <div class="dw-line">
         <span class="dw-badge">{statusName[i.status]}</span>
         {i.incident && <b>เหตุขัดข้อง</b>}
@@ -672,7 +695,7 @@ export function DailyWork(props: DailyWorkProps) {
   const pending = list.filter((i) => i.status !== 'done');
   const waiting = pending.filter((i) => i.help && !i.helper).length;
   const rooms = house.layout.value.rooms;
-  return (
+  const ledger = (
     <section class="dw" aria-label="ติดตามงานรายวัน">
       <div class="dw-line">
         <b>
@@ -767,5 +790,22 @@ export function DailyWork(props: DailyWorkProps) {
         </button>
       )}
     </section>
+  );
+  if (!props.inbox) return ledger;
+  return (
+    <>
+      <MyWork
+        {...props.inbox}
+        house={house}
+        today={today}
+        daily={(items ?? []).filter((i) => !i.closedAt && i.status !== 'done' && ownWork(i, house.uid))}
+        openDaily={(id) => {
+          setFilter(0);
+          more(items?.length ?? 10);
+          requestAnimationFrame(() => document.getElementById(`daily-${id}`)?.focus());
+        }}
+      />
+      {ledger}
+    </>
   );
 }

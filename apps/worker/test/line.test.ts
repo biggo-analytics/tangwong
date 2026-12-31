@@ -83,11 +83,11 @@ it('links a LINE group with a one-time code, announces new games and reminds bef
   await ws.next('welcome');
   const at = Date.now() + 3 * 3_600_000;
   ws.send({ t: 'event.add', game: 'dummy', at, note: 'ใครแพ้ล้างจาน' });
-  await ws.next('event');
+  const { event } = await ws.next('event');
   const push = await waitFor(() => calls.find((c) => c.path === '/v2/bot/message/push'));
   expect(push.body.to).toBe('Cgroup123');
   expect(push.body.messages[0]!.text).toContain('นัดวงดัมมี่');
-  expect(push.body.messages[0]!.text).toContain(`${ORIGIN}/h/${house.id}`);
+  expect(push.body.messages[0]!.text).toContain(`${ORIGIN}/h/${house.id}?event=${event.id}`);
 
   // 30 minutes before the start, the alarm reminds the group with who is coming
   const stub = env.SPACE.get(env.SPACE.idFromName(house.id));
@@ -98,6 +98,7 @@ it('links a LINE group with a one-time code, announces new games and reminds bef
   const reminder = await waitFor(() => calls.filter((c) => c.path === '/v2/bot/message/push')[1]);
   expect(reminder.body.messages[0]!.text).toMatch(/^⏰ อีก \d+ นาที วงดัมมี่/);
   expect(reminder.body.messages[0]!.text).toContain('เจ้าของ');
+  expect(reminder.body.messages[0]!.text).toContain(`${ORIGIN}/h/${house.id}?event=${event.id}`);
   // never twice
   await runDurableObjectAlarm(stub);
   expect(calls.filter((c) => c.path === '/v2/bot/message/push')).toHaveLength(2);

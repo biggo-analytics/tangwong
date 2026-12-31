@@ -138,7 +138,7 @@ export function awayRows(i: AwayInput): AwayRow[] {
       mine: false,
       title: soon.length > 1 ? `นัดวงใน 2 วันนี้ ${soon.length} นัด` : `นัดวง ${i.when(ev.at)}`,
       sub: `"${short(ev.note || 'นัดวง')}" · ไป ${Object.values(ev.rsvp).filter((r) => r === 'yes').length} คน`,
-      target: { k: 'events' },
+      target: { k: 'events', id: ev.id },
     });
   const fresh = i.notes.filter((n) => n.uid !== i.uid && n.at > i.since);
   const pinned = i.snap ? i.notes.filter((n) => n.pinned && !i.snap?.pinned.includes(n.id)) : [];

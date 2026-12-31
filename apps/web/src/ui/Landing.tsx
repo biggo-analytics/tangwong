@@ -9,6 +9,7 @@ import { PrivacyLink } from './Privacy';
 import { ProfileForm } from './Profile';
 import { PublicLinks } from './PublicLinks';
 import { SignInButtons, useSignInAvailable } from './SignIn';
+import { StartGoal } from './StartGoal';
 import '../styles/landing.css';
 
 function SpeechFeature() {
@@ -249,6 +250,8 @@ function CookieNote() {
 /** Following an invitation goes straight to the profile, even on a first visit. */
 export function Landing({ invited }: { invited: boolean }) {
   if (!invited) return <Welcome />;
+  const params = new URLSearchParams(location.search);
+  const visitor = params.has('visit');
   return (
     <main class="outside lobby onboard">
       <OutsideHead>
@@ -256,11 +259,20 @@ export function Landing({ invited }: { invited: boolean }) {
       </OutsideHead>
       <div class="onboard-body">
         <div class="onboard-intro">
-          <h1>{t('มีคนชวนคุณเข้าบ้าน', 'You are invited')}</h1>
+          <h1>
+            {visitor ? t('รับเชิญเป็นแขกชั่วคราว', 'Temporary guest invitation') : t('มีคนชวนคุณเข้าบ้าน', 'You are invited')}
+          </h1>
           <p>
-            {t('ตั้งชื่อก่อนแล้วเข้าได้เลย', 'Enter a name to join the house.')} {appDescription()}
+            {visitor
+              ? t(
+                  'ตั้งชื่อแล้วรอเจ้าภาพอนุมัติ คุณจะเข้าร่วมเฉพาะวงนี้ ไม่มีสิทธิ์สมาชิกบ้าน',
+                  'Choose your name and wait for host approval. Access is for this session only.',
+                )
+              : t('ตั้งชื่อก่อนแล้วเข้าได้เลย', 'Enter a name to join the house.')}{' '}
+            {!visitor && appDescription()}
           </p>
         </div>
+        {params.has('invite') && !visitor && <StartGoal />}
         <ProfileForm title={t('คุณชื่ออะไร', 'What is your name?')} />
         <div class="onboard-or">
           <SignInButtons next={location.pathname + location.search} />

@@ -168,6 +168,7 @@ const schemaBefore = {
   taskMirrors: 56,
   areas: 57,
   meetingNames: 60,
+  eventDetails: 61,
 } as const;
 
 /** The fixture restores the earlier tables first. Rewind the marker so the real migrations run on them. */

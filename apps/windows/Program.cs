@@ -265,6 +265,9 @@ namespace TangWong {
             }
             var house = WebSite.Home + "h/abcde12345";
             if (!web.IsMuted || WebSite.Page("https://other.invalid/") || WebSite.Link(house + "?login=1") ||
+                !WebSite.Link(house + "?meet=rm1") || !WebSite.Link(house + "?table=dum-2") ||
+                !WebSite.Link(house + "?event=4") || WebSite.Link(house + "?event=0") ||
+                !WebSite.Link(house + "?visit=046fc325-0734-4eb4-a020-b31050b14b2f") || WebSite.Link(house + "?visit=invalid") ||
                 !WebSite.Link(house + "?task=1.12") || WebSite.Page(WebSite.Home + "api/me") ||
                 WebSite.Code(WebSite.Callback + "?code=invalid") != null || WebSite.Destination("//other.invalid") ||
                 CallNotice.Parse("{\"kind\":\"call\",\"who\":\"ต้น\",\"at\":1700000000000}")?.Title != "ต้น · โทรหาคุณ" ||

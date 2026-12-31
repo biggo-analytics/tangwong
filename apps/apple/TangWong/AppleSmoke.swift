@@ -64,6 +64,9 @@ enum AppleSmoke {
         let house = site.home.absoluteString + "h/abcde12345"
         let invite = house + "?invite=1900000000." + String(repeating: "a", count: 43)
         check(site.houseLink(" \(invite)\n")?.absoluteString == invite &&
+              site.houseLink(house + "?meet=rm1") != nil && site.houseLink(house + "?table=dum-2") != nil &&
+              site.houseLink(house + "?event=4") != nil && site.houseLink(house + "?event=0") == nil &&
+              site.houseLink(house + "?visit=046fc325-0734-4eb4-a020-b31050b14b2f") != nil &&
               site.houseLink(house + "?task=2.14") != nil && site.houseLink(house + "?m=c0-23") != nil &&
               site.houseLink(house + "?login=linked") == nil && site.houseLink(invite + "&next=/") == nil &&
               site.houseLink("https://other.invalid/h/abcde12345") == nil, "house link validation")

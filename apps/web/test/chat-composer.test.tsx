@@ -191,3 +191,19 @@ it('sends a staged picture of a private chat to that person only', async () => {
   await submit();
   expect(upload).toHaveBeenCalledExactlyOnceWith('one', expect.any(File), { dm: 'bob' });
 });
+
+it('locks live broadcast while the recorder is open and releases it when switching conversations', () => {
+  const house = new HouseSession('one', 'alice');
+  const release = vi.fn();
+  const hold = vi.fn().mockReturnValueOnce(undefined).mockReturnValueOnce(release);
+  house.holdForClip = hold;
+  mount(house);
+  const clip = () => act(() => host.querySelector<HTMLButtonElement>('button[title^="อัดคลิป"]')!.click());
+  clip();
+  expect(hold).toHaveBeenCalledOnce();
+  expect(release).not.toHaveBeenCalled();
+  clip();
+  expect(hold).toHaveBeenCalledTimes(2);
+  mount(house, 'dm:bob');
+  expect(release).toHaveBeenCalledOnce();
+});
