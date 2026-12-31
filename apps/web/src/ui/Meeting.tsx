@@ -68,7 +68,7 @@ function CopyMinutes({ house, meet, compact }: { house: HouseSession; meet: Meet
 /** "Daily จ–ศ 09:30 น. · อีก 12 นาที", or null when the house has not set a daily time. */
 export function dailyLine(meet: MeetView | null, now = Date.now()): string | null {
   if (!meet) return null;
-  const at = nextDaily(meet.settings, now);
+  const at = nextDaily(meet.settings, now, meet.off);
   if (at === null) return null;
   return `Daily ${daysText(meet.settings.days)} ${meet.settings.daily} น. · ${at <= now ? 'ถึงเวลาแล้ว' : until(at)}`;
 }

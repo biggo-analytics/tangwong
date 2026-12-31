@@ -398,7 +398,7 @@ function Dashboard(props: Props) {
   const daily = all.flatMap((r) => {
     const meet = house.viewOf(r.zone);
     const update = meet?.updates.find((u) => u.uid === house.uid);
-    const at = meet && nextDaily(meet.settings, now);
+    const at = meet && nextDaily(meet.settings, now, meet.off);
     return at || update?.today || update?.blockers ? [{ ...r, at, update }] : [];
   });
   return (

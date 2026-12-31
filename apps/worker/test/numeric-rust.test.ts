@@ -93,5 +93,10 @@ it('matches shared standup scheduling through midnight, the grace minute and wee
             const now = start + minute * 60_000 + offset;
             const settings = { daily, days, turnSecs: 60 };
             expect(nextDaily(settings, now)).toBe(referenceDaily(settings, now));
+            for (const off of [
+              ['1970-01-01', '2027-01-01'],
+              ['1970-01-02', '1970-01-04', '2027-01-03', '2027-01-10'],
+            ])
+              expect(nextDaily(settings, now, off)).toBe(referenceDaily(settings, now, off));
           }
 });

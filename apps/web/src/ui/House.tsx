@@ -1732,36 +1732,29 @@ function HouseShell({ view }: { view: HouseView }) {
 
   // the daily standup time (of the built-in meeting room or any built one): remind everyone who has the house open
   // (a v2 house has no built-in room: its reminders are the built meeting rooms' only)
-  const builtIn = home.meet;
-  const meetSettings = JSON.stringify([
-    (builtIn && house.meet.value?.settings) || null,
-    ...Object.values(house.meets.value).map((v) => v.settings),
-  ]);
+  const standups = [home.meet ? house.meet.value : null, ...Object.values(house.meets.value)].flatMap((m) =>
+    m?.settings.daily ? [{ settings: m.settings, off: m.off }] : [],
+  );
   useEffect(() => {
-    const all = [
-      (builtIn && house.meet.value?.settings) || null,
-      ...Object.values(house.meets.value).map((v) => v.settings),
-    ].filter((x): x is NonNullable<typeof x> => !!x);
-    if (!all.length) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const arm = () => {
       // the next one strictly ahead, whichever room has it
-      const ats = all.map((st) => nextDaily(st, Date.now() + 61_000)).filter((t): t is number => t !== null);
-      const at = ats.length ? Math.min(...ats) : null;
-      if (at === null || at - Date.now() > 86_400_000) return;
-      timer = setTimeout(
-        () => {
+      const now = Date.now();
+      const wait = Math.min(...standups.map((s) => nextDaily(s.settings, now + 61_000, s.off) ?? Infinity)) - now;
+      if (wait === Infinity) return;
+      // a page that is left open over a weekend looks again in time
+      if (wait > 86_400_000) timer = setTimeout(arm, 43_200_000);
+      else
+        timer = setTimeout(() => {
           house.notify('ถึงเวลา Daily standup แล้ว เข้าห้องประชุมได้เลย', 'event');
           if (!dndOn()) toast('ถึงเวลา Daily standup แล้ว · กด "เข้าห้อง" ที่การ์ดห้องประชุม', 5000);
           if (!dndOn()) A.SFX.knock();
           arm();
-        },
-        Math.max(0, at - Date.now()),
-      );
+        }, wait);
     };
     arm();
     return () => clearTimeout(timer);
-  }, [meetSettings]);
+  }, [JSON.stringify(standups)]);
 
   // the member list is old for anyone who changed their name or look since it was read: keep it current from the map
   // and my own profile, so a screen that draws a person from it does not put their old look back

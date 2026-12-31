@@ -130,7 +130,9 @@ person has left.
 
 In **สแตนด์อัป**, press **ตั้งเวลา** (needs **สร้างและปรับห้อง**). Choose the time, the days and the seconds for each
 person, then **บันทึก**. When the time comes, people in the house see a notice, and members who are away get a push
-notification if they allow **Daily standup** on that device. **ยกเลิกเวลา Daily** takes the time away.
+notification if they allow **Daily standup** on that device. On the
+[holidays of the house](house-owner.en.md#working-days-the-year-holidays-and-adjustments) nobody is reminded.
+**ยกเลิกเวลา Daily** takes the time away.
 
 ### Run a round
 

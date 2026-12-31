@@ -283,21 +283,32 @@ describe('Web Push: what gets pushed', () => {
     expect(forSub(calls, sa)).toHaveLength(0);
   });
 
-  it('tells members who are away when the daily standup time comes, once', async () => {
+  it('tells members who are away when the daily standup time comes, once, and never on a holiday', async () => {
     const { a, b, house } = await houseOfTwo();
     const calls = fakePushService();
     const sb = await subscriberKeys();
     await subscribe(house.id, b.cookie, sb);
     const wa = await owner(house.id, a.cookie);
-    // the daily standup is at the current minute (Bangkok time), every day
-    const hhmm = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(11, 16);
-    wa.send({ t: 'mt.config', daily: hhmm, days: [0, 1, 2, 3, 4, 5, 6], turnSecs: 90 });
-    await wa.next('mt');
-    await runDurableObjectAlarm(stub(house.id));
+    const wake = async () => {
+      await runInDurableObject(stub(house.id), (_o: SpaceDO, state) => state.storage.setAlarm(Date.now() + 60_000));
+      await runDurableObjectAlarm(stub(house.id));
+    };
+    // the daily standup is at the current minute (Bangkok time), every day, and today is a holiday of the house
+    const local = new Date(Date.now() + 7 * 3_600_000).toISOString();
+    const today = local.slice(0, 10);
+    wa.send({ t: 'lv', action: { op: 'hol', days: [{ day: today, name: 'วันหยุดของบ้าน' }], mode: 'skip' } });
+    wa.send({ t: 'mt.config', daily: local.slice(11, 16), days: [0, 1, 2, 3, 4, 5, 6], turnSecs: 90 });
+    expect((await wa.next('mt')).meet.off).toContain(today);
+    await wake();
+    await sleep(100);
+    expect(forSub(calls, sb)).toHaveLength(0);
+    // it works today after all: whoever has the house open hears of it, and those who are away are called
+    wa.send({ t: 'lv', action: { op: 'hol.del', day: today } });
+    expect((await wa.next('mt')).meet.off ?? []).not.toContain(today);
+    await wake();
     const p = await readPush(await waitFor(() => forSub(calls, sb)[0]), sb);
     expect(p).toMatchObject({ body: 'ถึงเวลา Daily standup แล้ว เข้าห้องประชุมได้เลย', tag: `${house.id}:daily` });
-    await runInDurableObject(stub(house.id), (_o: SpaceDO, state) => state.storage.setAlarm(Date.now() + 60_000));
-    await runDurableObjectAlarm(stub(house.id));
+    await wake();
     await sleep(100);
     expect(forSub(calls, sb)).toHaveLength(1);
   });

@@ -185,6 +185,11 @@ export interface MeetView {
   history: Summary[];
   /** Set while the room is locked (left out when it is open, and by older servers). */
   locked?: MeetLock;
+  /**
+   * The house's holidays that are near (YYYY-MM-DD), for {@link nextDaily}: they have no daily standup. Left out when
+   * there are none, while no time is set, and by older servers.
+   */
+  off?: string[];
 }
 
 /** Who acts, and what the house knows about them right now. */
@@ -272,18 +277,19 @@ export function validDaily(daily: string): boolean {
   return daily === '' || HHMM.test(daily);
 }
 
-/** The next daily standup at or after `now` (minus a grace minute), or null when none is set. */
-export function nextDaily(settings: MeetSettings, now: number): number | null {
+/** The next daily standup at or after `now` (minus a grace minute), or null when none is set. There is none on `off`. */
+export function nextDaily(settings: MeetSettings, now: number, off: readonly string[] = []): number | null {
   const m = HHMM.exec(settings.daily);
   if (!m || settings.days.length === 0) return null;
   const mins = Number(m[1]) * 60 + Number(m[2]);
   const local = now + BANGKOK_MS;
   const midnight = Math.floor(local / DAY_MS) * DAY_MS;
-  for (let d = 0; d < 8; d++) {
+  // each holiday can take the place of one standup, and the next one is a week later at most
+  for (let d = 0; d < 8 + 7 * off.length; d++) {
     const start = midnight + d * DAY_MS;
     const weekday = new Date(start).getUTCDay();
     const at = start + mins * 60_000 - BANGKOK_MS;
-    if (settings.days.includes(weekday) && at >= now - 60_000) return at;
+    if (settings.days.includes(weekday) && at >= now - 60_000 && !off.includes(dayKey(at))) return at;
   }
   return null;
 }

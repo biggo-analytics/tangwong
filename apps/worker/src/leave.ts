@@ -324,6 +324,15 @@ export class LeaveForms {
     if (added) this.h.days();
   }
 
+  /** The holidays between two days, for what only has to leave them out. */
+  holidaysIn(from: string, to: string): string[] {
+    this.fillHolidays();
+    return this.sql
+      .exec<{ day: string }>('SELECT day FROM lv_holidays WHERE day BETWEEN ? AND ? ORDER BY day', from, to)
+      .toArray()
+      .map((r) => r.day);
+  }
+
   /** The weekdays the house works, and its holidays with those of a new year (for the calendar, ADR 0057). */
   workDays(): { week: number[]; holidays: LvHoliday[] } {
     this.fillHolidays();

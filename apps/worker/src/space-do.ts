@@ -959,6 +959,8 @@ const LAYOUT_OPS_PER_MIN = 20;
 export const ACTIVE_STEP_MS = 6 * 3_600_000;
 /** Reminder before a scheduled game: in the LINE group and by Web Push. */
 const REMIND_BEFORE_MS = 30 * 60_000;
+/** How far ahead holidays are read for the next daily standup: past any run of them. */
+const STANDUP_LOOK_MS = 60 * 86_400_000;
 /** Counted pushes older than this are dropped, and so are batch rows untouched for a day. */
 const PUSH_OUT_STALE_MS = 10 * 60_000;
 const PUSH_BATCH_KEEP_MS = 86_400_000;
@@ -1329,7 +1331,14 @@ export class SpaceDO extends DurableObject<Env> {
       push: (uids, actor, key, body) => this.nudge(uids, actor, this.pushPayload(key, body)),
       mail: (uids, draft, action) => this.mailAbout(uids, draft, action),
       wake: () => this.scheduleAlarm(),
-      days: () => this.calendar().daysChanged(),
+      days: () => {
+        this.calendar().daysChanged();
+        // and an open house counts the time to the next standup by itself
+        for (const z of this.meetZones()) {
+          const state = this.meet(z);
+          if (state.settings.daily) this.publishMeet(z, state);
+        }
+      },
       shown: () => this.calendar().leaveShown(),
       filesGone: () => this.ctx.waitUntil(Promise.resolve().then(() => this.drainTaskFiles())),
       roomOk: (ch, uid) => {
@@ -6699,10 +6708,7 @@ export class SpaceDO extends DurableObject<Env> {
     }
     if (pushing) {
       // the next daily standup strictly ahead (nextDaily allows a minute of grace)
-      for (const z of this.meetZones()) {
-        const daily = nextDaily(this.meet(z).settings, now + 61_000);
-        if (daily !== null) times.push(daily);
-      }
+      times.push(...this.standups(now + 61_000));
       const wake = batchWake(
         this.sql.exec<BatchRow>('SELECT last, pending, total FROM push_batch WHERE pending > 0').toArray(),
       );
@@ -7299,13 +7305,26 @@ export class SpaceDO extends DurableObject<Env> {
     this.queuePush(uids, ev.uid, payload, ttl, evenHere);
   }
 
+  /** The next daily standup of every meeting room that has one. The house's holidays are left out, as in its calendar. */
+  private standups(from: number): number[] {
+    const set = this.meetZones()
+      .map((z) => this.meet(z).settings)
+      .filter((s) => s.daily);
+    if (!set.length) return [];
+    const off = this.standupsOff(from);
+    return set.map((s) => nextDaily(s, from, off)).filter((t): t is number => t !== null);
+  }
+
+  /** The house's holidays from a moment on, as far ahead as somebody looks for the next standup. */
+  private standupsOff(from: number): string[] {
+    return this.leave().holidaysIn(dayKey(from), dayKey(from + STANDUP_LOOK_MS));
+  }
+
   /** The daily standup time has come: tell the members who are away (people in the house get a notice on screen). */
   private pushDaily(now: number) {
     if (!this.pushWanted()) return;
     // the time of any meeting room's daily standup (one push for each time, however many rooms share it)
-    const times = this.meetZones()
-      .map((z) => nextDaily(this.meet(z).settings, now - 4 * 60_000))
-      .filter((t): t is number => t !== null && t <= now + 1000);
+    const times = this.standups(now - 4 * 60_000).filter((t) => t <= now + 1000);
     const at = times.length ? Math.max(...times) : null;
     if (at === null || this.kv('push_daily') === String(at)) return;
     this.setKv('push_daily', String(at));
@@ -8396,6 +8415,10 @@ export class SpaceDO extends DurableObject<Env> {
     if (this.dailySlack?.room === zone) {
       view.slackDaily = true;
       view.slackReview = true;
+    }
+    if (state.settings.daily) {
+      const off = this.standupsOff(now);
+      if (off.length) view.off = off;
     }
     return view;
   }

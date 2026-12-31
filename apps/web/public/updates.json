@@ -1,5 +1,18 @@
 [
   {
+    "id": "standup-holidays",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "วันหยุดของบ้านไม่มีการเตือน Daily standup แล้ว",
+      "เดิมยังเตือนแม้เป็นวันหยุดที่ปฏิทินไม่มีสแตนด์อัป และหน้าที่เปิดค้างไว้ข้ามเสาร์อาทิตย์จะไม่เตือนในวันจันทร์ บ้านที่ทำงานในวันหยุดลบวันนั้นออกได้ในกฎวันลา"
+    ],
+    "en": [
+      "No standup reminder on the holidays of the house",
+      "It still rang on holidays, when the calendar has no standup, and a page left open over a weekend did not remind on Monday. A house that works on a holiday can delete that day under กฎวันลา."
+    ]
+  },
+  {
     "id": "house-calendar",
     "day": null,
     "kind": "new",

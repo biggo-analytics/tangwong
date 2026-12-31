@@ -38,6 +38,7 @@ The repository was re-created on 2026-12-10 with rewritten history; pull request
 - On a phone, what the tool **ลบ** says and asks scrolls into sight. The question and its button **ยืนยันลบ** used to open below the edge of the panel.
 - A private room that comes back after its owner has taken another one is vacant, so nobody holds two. The names on the desks of a restored room show again for people who came in while it was gone.
 - The privacy notice names everything that the sign-in cookie holds, and says that only the owner unlinks a LINE group.
+- The reminder of the daily standup stays quiet on the holidays of the house, on which the calendar has no standup either. A page that was left open over a weekend reminds again on Monday.
 - The window with the notes, the whiteboard, draw & guess and the files is called **บอร์ดของบ้าน** (the house board) in every house. It was named after the space under the house, which houses made since 29 December do not have.
 
 ## 2026-12-31
