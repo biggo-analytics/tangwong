@@ -1,0 +1,108 @@
+/* The fridge menu: a card at the bottom of the map, rows of the pack's own icons at 2x. Colours follow the day/night tokens. */
+.fridge-menu {
+  position: fixed;
+  left: 50%;
+  bottom: calc(88px + var(--safe-bottom));
+  transform: translateX(-50%);
+  z-index: 40;
+  width: min(468px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  outline: none;
+}
+.fridge-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.fridge-head b {
+  font-size: 15px;
+}
+.fridge-head span {
+  flex: 1;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.fridge-x {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  color: var(--ink);
+  cursor: pointer;
+}
+.fridge-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.fridge-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 10px 6px 6px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fridge-row[aria-selected="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.fridge-row:focus-visible,
+.fridge-x:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.fridge-tile {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+.fridge-ic {
+  width: 20px;
+  height: 20px;
+  background-size: 160px 60px;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+.fridge-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 10px 0 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.fridge-keys kbd {
+  font: inherit;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--card-2);
+}
+@media (max-width: 420px) {
+  .fridge-list {
+    grid-template-columns: 1fr;
+  }
+}

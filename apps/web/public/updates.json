@@ -10,7 +10,21 @@
     "en": [
       "Land: drag a whole box at once",
       "The land tool has three modes, chosen with icon buttons: brush, box and eraser. In box mode you drag a rectangle, see its outline while dragging, and on release every free tile in it is painted. The same limits as the brush apply."
-    ]  },
+    ]
+  },
+  {
+    "id": "fridge-menu",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เลือกของจากตู้เย็นได้เอง",
+      "กด E ที่ตู้เย็นแล้วเลือกจากรายการว่าจะหยิบอะไร มีเบียร์กับผักผลไม้ ใช้ลูกศรเลือก กด E หรือ Enter หยิบ กด Esc ปิด"
+    ],
+    "en": [
+      "Choose what to take from the fridge",
+      "Press E at a fridge and pick from the list: beer, vegetables and fruit. Arrows choose, E or Enter takes it, Esc closes."
+    ]
+  },
   {
     "id": "fridge-beer",
     "day": null,

@@ -68,7 +68,7 @@ test('a cup of coffee: E at the machine picks one up, E again drinks it, and the
   expect(errors).toEqual([]);
 });
 
-test('a bottle of beer from the fridge: E takes it (the last thing in the fridge), E again drinks it with the sip', async ({
+test('the fridge lists what is in it: pick a bottle of beer with the keys, E again drinks it with the sip', async ({
   browser,
 }) => {
   const errors: string[] = [];
@@ -87,11 +87,21 @@ test('a bottle of beer from the fridge: E takes it (the last thing in the fridge
     await settledView(cv);
   }
   await expect(cv).toHaveAttribute('data-near-use', 'หยิบของกินจากตู้เย็น');
-  // the fridge picks its thing with Math.random; 0.99 is the last one, a bottle of beer
-  await a.evaluate(() => {
-    Math.random = () => 0.99;
-  });
+  // E opens the menu of what is in the fridge: Esc closes it with nothing taken, then E, the arrows and Enter take the beer
+  const menu = a.getByRole('dialog', { name: 'ตู้เย็น' });
   await a.keyboard.press('KeyE');
+  await expect(menu).toBeVisible();
+  await a.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(cv).toHaveAttribute('data-holds', '');
+  await a.keyboard.press('KeyE');
+  await expect(menu).toBeVisible();
+  await a.keyboard.press('ArrowRight');
+  await expect(menu.getByRole('option', { name: 'ข้าวโพด' })).toHaveAttribute('aria-selected', 'true');
+  await a.keyboard.press('ArrowLeft');
+  await expect(menu.getByRole('option', { name: 'เบียร์' })).toHaveAttribute('aria-selected', 'true');
+  await a.keyboard.press('Enter');
+  await expect(menu).toBeHidden();
   await expect(cv).toHaveAttribute('data-pose', 'grab');
   await expect(cv).toHaveAttribute('data-holds', 'beer');
   await expect(b.locator('#wc')).toHaveAttribute('data-holds', 'beer');
