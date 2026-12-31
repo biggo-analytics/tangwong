@@ -60,6 +60,7 @@ test('a cup of coffee: E at the machine picks one up, E again drinks it, and the
   await expect(a.locator('.life-feature')).toHaveCount(0);
   await expect(cv).toHaveAttribute('data-holds', 'coffee');
   await expect(b.locator('#wc')).toHaveAttribute('data-holds', 'coffee');
+  await expect(cv).not.toHaveAttribute('data-pose', 'grab');
   await a.keyboard.press('KeyE');
   await expect(cv).toHaveAttribute('data-pose', 'sip');
   await expect(b.locator('#wc')).toHaveAttribute('data-poses', /sip/);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { FRIDGE, fridgeMove } from '../art/fridge';
 import { HELD } from '../art/held';
 import type { World } from '../world/engine';
@@ -16,7 +16,7 @@ export function FridgeMenu({ world }: { world: World }) {
   const root = useRef<HTMLDivElement>(null);
   const cur = useRef(0);
   cur.current = at;
-  useEffect(() => {
+  useLayoutEffect(() => {
     root.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       const k = e.code === 'KeyE' ? 'Enter' : e.key;
