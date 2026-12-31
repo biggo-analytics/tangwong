@@ -57,7 +57,7 @@ import { CAR_DIR_COUNT, CAR_SEATS_MAX, type CarState } from './car';
 import type { RoomNotify } from './chat-notify';
 import type { FestivalState } from './festival';
 import { HOUSE_BADGES, type HouseBadge, type HouseJournal } from './journal';
-import { type Layout, MAX_PAINT_CELLS, PLATE_MAX, ROOM_NAME_MAX, STYLE_MAX } from './layout';
+import { type GoneRoom, type Layout, MAX_PAINT_CELLS, PLATE_MAX, ROOM_NAME_MAX, STYLE_MAX } from './layout';
 import type { LoanNotice } from './loan';
 import type { Look, SignInProvider } from './look';
 import type { MapVersion } from './map';
@@ -893,6 +893,8 @@ export const SpaceClientSchema = v.variant('t', [
   v.object({ v: V, t: v.literal('land.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   v.object({ v: V, t: v.literal('room.del'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
   v.object({ v: V, t: v.literal('room.undo'), id: intIn(1, Number.MAX_SAFE_INTEGER) }),
+  /** Which deleted rooms can still be brought back? The answer, `rooms.gone`, goes to whoever asked and may build. */
+  v.object({ v: V, t: v.literal('room.gone') }),
   /**
    * Who owns a private room. claim: take a vacant one myself; give: staff hands it to `to` (a uid); release: owner
    * or staff lets it go (decor stays); lock/unlock/plate: the owner only; transfer: the owner offers it to `to`,
@@ -2098,6 +2100,8 @@ export type SpaceServerMsg =
         | 'own';
       room?: number;
     }
+  /** The answer to `room.gone`: newest first. */
+  | { v: 1; t: 'rooms.gone'; rooms: GoneRoom[] }
   /** Desks that have an owner or someone sitting: the whole list again whenever it changes. */
   | { v: 1; t: 'desks'; desks: Desk[] }
   /** A note was stuck on a desk (a private one goes only to its writer's tabs). */

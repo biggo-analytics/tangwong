@@ -115,6 +115,20 @@ it('only an office chair with a desk in front of it is a desk: armchairs and lon
   expect((await ton.c.next('desks')).desks).toHaveLength(1);
 });
 
+it('a restored room has the names on its desks again, also for whoever came in while it was gone', async () => {
+  const { chairs, house, owner, ton, praew } = await setup();
+  own(ton, chairs[0]!, 'claim');
+  await praew.c.next('desks');
+  const [office] = await sql<{ id: number }>(house, 'SELECT id FROM rooms ORDER BY id LIMIT 1');
+  owner.c.send({ t: 'room.del', id: office!.id });
+  await praew.c.next('layout', (m) => m.did === 'room.del');
+  const late = await connect<M>(`/api/houses/${house.id}/ws`, praew.cookie);
+  open.push(late);
+  expect((await late.next('welcome')).desks ?? []).toEqual([]);
+  owner.c.send({ t: 'room.undo', id: office!.id });
+  expect((await late.next('desks')).desks).toEqual([{ chair: chairs[0], owner: ton.uid, ownerName: 'ต้น' }]);
+});
+
 it('a chair in a private room is not a desk anyone can claim', async () => {
   const { privChair, ton } = await setup();
   own(ton, privChair, 'claim');

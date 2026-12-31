@@ -23,14 +23,22 @@ import {
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
+import { lazyOf } from '../lib/lazy';
+import { markStale } from '../lib/stale-build';
 import { toast } from '../lib/store';
 import type { BuildTool, World } from '../world/engine';
 import { floorStyle, loadRooms, ROOMS_CATALOG, ROOMS_CREDIT, wallStyle } from '../world/layout';
 import { prefabArt, prefabArtReady } from '../world/prefab-art';
 import { Icon } from './common';
 
-/** How long the "เลิกลบ" bar stays on screen (the house keeps the room for much longer). */
+/** How long the "เลิกลบ" bar stays on screen. The card of the ลบ tool offers the room for as long as the house keeps it. */
 const UNDO_BAR_MS = 30_000;
+/** The list in that card, fetched when the house has a deleted room, with the words for one that cannot come back. */
+const goneRooms = () => import('./GoneRooms');
+const GoneRooms = lazyOf(() => goneRooms().then((m) => m.GoneRooms), null);
+/** What is asked before a room goes, wherever that is. */
+const askDelete = (name: string) =>
+  `ลบห้อง “${name}” พร้อมของข้างในไหม? ทางเดินยังอยู่ กู้คืนได้ภายใน ${UNDO_MS / 3_600_000} ชม. ที่เครื่องมือ “ลบ”`;
 
 /** Small pixel icons (16 × 16) with the auto outline (#343246), drawn into a canvas shown at 28 px. */
 const ICON_OUTLINE = '#343246';
@@ -282,6 +290,17 @@ export function BuildPanel({
   const [eWall, setEWall] = useState(0);
   const [undo, setUndo] = useState<{ id: number; name: string } | null>(null);
   const undoTimer = useRef(0);
+  const deleted = (room: { id: number; name: string }) => {
+    setUndo(room);
+    clearTimeout(undoTimer.current);
+    undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_BAR_MS);
+  };
+  // a deleted room was asked back: the next "no" of the house is about that
+  const asked = useRef(false);
+  const bring = (id: number) => {
+    asked.current = true;
+    house.send({ t: 'room.undo', id });
+  };
   // a whole plan: sent (waiting for the house) and placed (the bar offers to take it back)
   const planSent = useRef<{ id: string; dx: number; dy: number } | null>(null);
   const [planUndo, setPlanUndo] = useState<{ id: string; dx: number; dy: number } | null>(null);
@@ -293,10 +312,17 @@ export function BuildPanel({
     house.onLayoutError = (reason) => {
       planSent.current = null;
       world.layoutRefused();
-      toast(`สร้างไม่ได้: ${reasonText(reason)}`);
+      if (!asked.current) return toast(`สร้างไม่ได้: ${reasonText(reason)}`);
+      asked.current = false;
+      goneRooms().then((m) => toast(`กู้คืนไม่ได้: ${m.whyNotBack(reason)}`), markStale);
+      house.send({ t: 'room.gone' });
     };
     house.onLayout = (m) => {
-      if (m.did === 'room.undo') toast('กู้ห้องคืนแล้ว');
+      if (m.did === 'room.undo') {
+        toast('กู้ห้องคืนแล้ว');
+        asked.current = false;
+        setUndo((u) => (u?.id === m.room ? null : u));
+      }
       if (m.did === 'prefab' && planSent.current) {
         const { id, dx, dy } = planSent.current;
         planSent.current = null;
@@ -323,6 +349,10 @@ export function BuildPanel({
   const editChanged =
     !!pickedRoom && (eName.trim() !== pickedRoom.name || eFloor !== pickedRoom.floor || eWall !== pickedRoom.wall);
   useEffect(() => setSure(false), [pick?.id, pick?.kind]);
+  // a phone shows a few lines of the panel: what the ลบ card says or asks comes into sight by itself
+  useEffect(() => {
+    document.querySelector('.build-status')?.scrollIntoView({ block: 'nearest' });
+  }, [pick, sure]);
   // changing the style of the room being drawn only matters at confirm time; changing the land size moves the ghost
   const choose = (t: BuildTool) => world.setBuildTool(t);
   const [shut, setShut] = useState<ReadonlySet<BuildTool>>(
@@ -336,6 +366,13 @@ export function BuildPanel({
   };
 
   const layout = house.layout.value;
+  // what can still be brought back: asked for when the panel opens, and again when a room goes or comes, whoever did it
+  const online = house.status.value === 'open';
+  const roomIds = layout.rooms.map((r) => r.id).join();
+  useEffect(() => {
+    if (online) house.send({ t: 'room.gone' });
+  }, [house, online, roomIds]);
+  const gone = house.roomsGone.value.length;
   const area = layout.land.reduce((n, p) => n + p.w * p.h, 0);
   const g = ghost;
   const erase = world.wallErase.value;
@@ -346,12 +383,9 @@ export function BuildPanel({
   const inner = g?.tool === 'room' ? roomFloor(g.rect) : null;
 
   const remove = () => {
-    const gone = world.confirmDelete();
+    const what = world.confirmDelete();
     setSure(false);
-    if (gone?.kind !== 'room') return;
-    setUndo({ id: gone.id, name: gone.name });
-    clearTimeout(undoTimer.current);
-    undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_BAR_MS);
+    if (what?.kind === 'room') deleted(what);
   };
 
   const gPlan = g?.tool === 'plan' ? planById(g.plan ?? '', house.map.value) : undefined;
@@ -534,27 +568,31 @@ export function BuildPanel({
           <small>แตะห้องที่จะปรับ</small>
         );
       case 'del':
-        if (!pick) return null;
-        return sure ? (
-          <div class="build-status" role="alertdialog" aria-label="ยืนยันการลบ" data-ok="0">
-            {pick.kind === 'room' ? (
-              <b>
-                ลบห้อง “{pick.name}” พร้อมของข้างในไหม? ทางเดินยังอยู่ กู้คืนได้ภายใน {UNDO_MS / 3_600_000} ชม.
-              </b>
-            ) : pick.kind === 'land' ? (
-              <b>ลบ{pick.name} ? ลบแล้วเอากลับมาไม่ได้ ต้องเพิ่มที่ดินใหม่</b>
-            ) : (
-              <b>ลบทางเดินนี้ ?</b>
-            )}
-            <button type="button" class="btn sm stop" onClick={remove}>
-              ยืนยันลบ
-            </button>
-          </div>
-        ) : (
-          <div class="build-status" role="status" data-ok="0">
-            <b>{pick.kind === 'room' ? `ห้อง: ${pick.name}` : pick.kind === 'land' ? pick.name : 'ทางเดิน'}</b>
-            <span>{pick.reason ? reasonText(pick.reason) : 'เลือกไว้แล้ว กดยืนยันเพื่อลบ'}</span>
-          </div>
+        if (!pick && !gone) return null;
+        return (
+          <>
+            {pick &&
+              (sure ? (
+                <div class="build-status" role="alertdialog" aria-label="ยืนยันการลบ" data-ok="0">
+                  {pick.kind === 'room' ? (
+                    <b>{askDelete(pick.name)}</b>
+                  ) : pick.kind === 'land' ? (
+                    <b>ลบ{pick.name} ? ลบแล้วเอากลับมาไม่ได้ ต้องเพิ่มที่ดินใหม่</b>
+                  ) : (
+                    <b>ลบทางเดินนี้ ?</b>
+                  )}
+                  <button type="button" class="btn sm stop" onClick={remove}>
+                    ยืนยันลบ
+                  </button>
+                </div>
+              ) : (
+                <div class="build-status" role="status" data-ok="0">
+                  <b>{pick.kind === 'room' ? `ห้อง: ${pick.name}` : pick.kind === 'land' ? pick.name : 'ทางเดิน'}</b>
+                  <span>{pick.reason ? reasonText(pick.reason) : 'เลือกไว้แล้ว กดยืนยันเพื่อลบ'}</span>
+                </div>
+              ))}
+            {gone > 0 && <GoneRooms house={house} onBack={bring} />}
+          </>
         );
       default:
         return null;
@@ -603,7 +641,10 @@ export function BuildPanel({
                     <ToolIcon tool={t.id} />
                     <span>
                       <b>{t.label}</b>
-                      <small>{on && (open || !body) ? meta(t) : t.sub}</small>
+                      <small>
+                        {on && (open || !body) ? meta(t) : t.sub}
+                        {t.id === 'del' && !on && gone > 0 && ` · กู้คืนได้ ${gone} ห้อง`}
+                      </small>
                     </span>
                   </button>
                   {folds && (
@@ -630,7 +671,7 @@ export function BuildPanel({
               type="button"
               class="btn xs"
               onClick={() => {
-                house.send({ t: 'room.undo', id: undo.id });
+                bring(undo.id);
                 setUndo(null);
               }}
             >
@@ -689,17 +730,7 @@ export function BuildPanel({
         </div>
         <small class="decor-credit">{ROOMS_CREDIT}</small>
       </aside>
-      <RoomMenu
-        world={world}
-        house={house}
-        myUid={myUid}
-        members={members}
-        onDeleted={(gone) => {
-          setUndo(gone);
-          clearTimeout(undoTimer.current);
-          undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_BAR_MS);
-        }}
-      />
+      <RoomMenu world={world} house={house} myUid={myUid} members={members} onDeleted={deleted} />
     </>
   );
 }
@@ -883,9 +914,7 @@ function RoomMenu(props: {
       )}
       {step === 'del' && (
         <div class="rm-form">
-          <b>
-            ลบห้อง “{name}” พร้อมของข้างในไหม? ทางเดินยังอยู่ กู้คืนได้ภายใน {UNDO_MS / 3_600_000} ชม.
-          </b>
+          <b>{askDelete(name)}</b>
           <div class="rm-acts">
             <button type="button" class="btn xs" onClick={() => setStep('')}>
               ยกเลิก

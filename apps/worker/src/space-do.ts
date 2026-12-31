@@ -58,6 +58,7 @@ import {
   type CarState,
   type Channel,
   type ChatMsg,
+  type Check,
   CLOSE_BUSY,
   CLOSE_DISPLACED,
   CLOSE_SIGNED_OUT,
@@ -135,6 +136,7 @@ import {
   type GhMeet,
   type GhRoomFeed,
   type GhState,
+  type GoneRoom,
   HELPER_ROLE_ID,
   HIST_PAGE,
   HOUSE_RECT,
@@ -188,6 +190,7 @@ import {
   MAX_PINS,
   MAX_REACTIONS,
   MAX_ROLES,
+  MAX_ROOMS,
   MAX_SAVED,
   MAX_SPACE_MESSAGE_BYTES,
   MAX_TABLE_WATCHERS,
@@ -932,7 +935,7 @@ const toRoom = (r: RoomOwnRow): Room => ({
   ...(r.auto_mute ? { autoMute: true } : {}),
 });
 const isLayoutMsg = (m: SpaceClientMsg): m is LayoutMsg =>
-  /^(land|room|corridor|door|wall)\./.test(m.t) && !/^room\.(own|knock|answer|voice)$/.test(m.t);
+  /^(land|room|corridor|door|wall)\./.test(m.t) && !/^room\.(own|knock|answer|voice|gone)$/.test(m.t);
 
 /** Layout changes one person may make per minute (kept in memory, per uid). */
 const LAYOUT_OPS_PER_MIN = 20;
@@ -3966,6 +3969,22 @@ export class SpaceDO extends DurableObject<Env> {
     for (const d of orphanDoors(layout)) this.sql.exec('DELETE FROM doors WHERE id = ?', d.id);
   }
 
+  /** The deleted rooms that `room.undo` can still bring back, the last one first. */
+  private roomsGone(now: number): GoneRoom[] {
+    return this.sql
+      .exec<RoomOwnRow & { deleted_at: number; pieces: number }>(
+        `SELECT r.id, r.name, r.x, r.y, r.w, r.h, r.floor, r.wall, r.priv, r.meet, r.owner, r.locked, r.plate, r.voice, r.auto_mute,
+           r.deleted_at, m.name AS owner_name, COALESCE(p.n, 0) AS pieces
+         FROM rooms r LEFT JOIN members m ON m.uid = r.owner
+         LEFT JOIN (SELECT gone_with, COUNT(*) AS n FROM decor WHERE gone_with > 0 GROUP BY gone_with) p ON p.gone_with = r.id
+         WHERE r.deleted_at >= ? ORDER BY r.deleted_at DESC, r.id DESC LIMIT ?`,
+        now - UNDO_MS,
+        MAX_ROOMS,
+      )
+      .toArray()
+      .map((r) => ({ ...toRoom(r), pieces: r.pieces, until: r.deleted_at + UNDO_MS }));
+  }
+
   /** Forget rooms deleted for good (older than the undo window): their furniture and walls go with them. */
   private forgetOldRooms(now: number) {
     const old = this.sql
@@ -5601,16 +5620,22 @@ export class SpaceDO extends DurableObject<Env> {
           .toArray()[0];
         if (!row || row.deleted_at === null) return this.layoutError(ws, 'missing');
         if (now - row.deleted_at > UNDO_MS) return this.layoutError(ws, 'expired');
-        const c = checkRoom(layout, row, this.anchors());
-        if (!c.ok) return this.layoutError(ws, c.reason);
-        // a set in the room had its table closed with the room: open one again (the same id if it is still free);
-        // a set that finds no table (all taken meanwhile) stays out for good, like in decor.undo
         const gone = this.sql
           .exec<{ id: number; item: string; tbl: string | null }>(
             'SELECT id, item, tbl FROM decor WHERE gone_with = ?',
             row.id,
           )
           .toArray();
+        // a day may have passed: its place must still be free, and the house must have room for its furniture
+        const fits = (at: Layout): Check => {
+          const here = this.anchors();
+          const c = checkRoom(at, row, here);
+          return c.ok && here.length + gone.length > MAX_DECOR ? { ok: false, reason: 'decor_limit' } : c;
+        };
+        const c = fits(layout);
+        if (!c.ok) return this.layoutError(ws, c.reason);
+        // a set in the room had its table closed with the room: open one again (the same id if it is still free);
+        // a set that finds no table (all taken meanwhile) stays out for good, like in decor.undo
         const reopened = new Map<number, string>();
         const sets = gone.filter((d) => boardSetGame(d.item));
         if (sets.length)
@@ -5625,7 +5650,7 @@ export class SpaceDO extends DurableObject<Env> {
         const now2 = this.sql
           .exec<{ deleted_at: number | null }>('SELECT deleted_at FROM rooms WHERE id = ?', row.id)
           .toArray()[0];
-        const again = now2 && now2.deleted_at !== null ? checkRoom(this.layout(), row, this.anchors()) : undefined;
+        const again = now2 && now2.deleted_at !== null ? fits(this.layout()) : undefined;
         if (!again?.ok) {
           for (const d of reopened) await this.ctx.blockConcurrencyWhile(() => this.closeSetTable(d[1]));
           return this.layoutError(ws, again && !again.ok ? again.reason : 'missing');
@@ -5633,12 +5658,17 @@ export class SpaceDO extends DurableObject<Env> {
         for (const d of sets)
           if (!reopened.has(d.id)) this.sql.exec('DELETE FROM decor WHERE id = ?', d.id);
           else this.sql.exec('UPDATE decor SET tbl = ? WHERE id = ?', reopened.get(d.id)!, d.id);
+        // one private room a person: when its owner has taken another meanwhile, this one comes back free
+        const { owner } = this.sql.exec<{ owner: string | null }>('SELECT owner FROM rooms WHERE id = ?', row.id).one();
+        if (owner && this.roomOwnedBy(owner)) this.setOwner(row.id, null);
         this.sql.exec('UPDATE rooms SET deleted_at = NULL WHERE id = ?', row.id);
         this.sql.exec('UPDATE walls SET gone_with = NULL WHERE gone_with = ?', row.id);
         this.sql.exec('UPDATE doors SET gone_with = NULL WHERE gone_with = ?', row.id);
         this.sql.exec('UPDATE decor SET gone_with = NULL WHERE gone_with = ?', row.id);
         done('room.undo', row.id);
         if (back.length) this.broadcast({ v: 1, t: 'decor.batch', decor: this.decorByIds(back), gone: [] });
+        // whoever came in while the room was gone has never heard whose desks these are
+        this.broadcastDesks();
         return;
       }
       case 'corridor.add': {
@@ -11616,6 +11646,13 @@ export class SpaceDO extends DurableObject<Env> {
       return this.deskNoteMessage(ws, me, m);
     if (isMusicMsg(m)) return this.musicMessage(ws, me, m, now);
     if (m.t === 'room.own') return this.ownMessage(ws, me, m, now);
+    if (m.t === 'room.gone')
+      return this.send(
+        ws,
+        this.can(me.uid, 'build')
+          ? { v: 1, t: 'rooms.gone', rooms: this.roomsGone(now) }
+          : { v: 1, t: 'error', code: 'not_allowed' },
+      );
     if (m.t === 'room.voice') return this.roomVoiceMessage(ws, me, m);
     if (m.t === 'room.knock') return this.knockMessage(ws, me, m.id, now);
     if (m.t === 'room.answer') return this.answerKnock(ws, me, m, now);

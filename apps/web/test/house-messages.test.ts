@@ -542,6 +542,16 @@ describe('HouseSession: furniture and desks', () => {
     expect(results).toEqual([[1]]);
   });
 
+  it('keeps the deleted rooms that can still be brought back, as the house last listed them', () => {
+    const { h, ws } = open();
+    const r = { id: 4, name: 'ห้องทำงาน', x: 60, y: 1, w: 8, h: 8, floor: 0, wall: 0, pieces: 2, until: 5 };
+    expect(h.roomsGone.value).toEqual([]);
+    ws.receive({ v: 1, t: 'rooms.gone', rooms: [r] });
+    expect(h.roomsGone.value).toEqual([r]);
+    ws.receive({ v: 1, t: 'rooms.gone', rooms: [] });
+    expect(h.roomsGone.value).toEqual([]);
+  });
+
   it('tracks co-ownership at join, on grant and on revocation without becoming the primary owner', () => {
     const { h, ws } = open({
       house: { id: 'abcdefghij', name: 'บ้าน', owner: 'other', created: 0 },

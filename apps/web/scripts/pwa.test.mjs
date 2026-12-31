@@ -119,6 +119,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   };
   const lazySizes = new Map();
   const startup = read('startup.js').toString();
+  let goneRooms = 0;
   const meetPlan = { Strip: 0, Dialog: 0 };
   for (const name of fs.readdirSync(path.join(dist, 'assets'))) {
     if (!/\.(js|css)$/.test(name)) continue;
@@ -219,6 +220,13 @@ test('the first page, player client, owner tools, house festivals, optional team
       areas += bytes;
       continue;
     }
+    // The list of deleted rooms in the room builder: fetched when the house has one that can still come back. Never in the
+    // shell or precached.
+    if (/^GoneRooms-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      goneRooms += bytes;
+      continue;
+    }
     // ADR 0044: meeting summaries and transcript export load only when their respective panels open.
     if (/^(?:StandupReview|TranscriptDownload)-[\w-]+\.(?:js|css)$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
@@ -289,6 +297,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   assert.ok(meetSend > 0 && meetSend <= 8 * 1024, `send to board + shared pick lists gzip: ${meetSend} bytes`);
   assert.ok(office > 0 && office <= 52 * 1024, `3D office JS + CSS gzip: ${office} bytes`);
   assert.ok(areas > 0 && areas <= 14 * 1024, `areas beside the house, JS + CSS gzip: ${areas} bytes`);
+  assert.ok(goneRooms > 0 && goneRooms <= 2 * 1024, `deleted rooms JS + CSS gzip: ${goneRooms} bytes`);
   for (const [part, max] of Object.entries({ Strip: 5, Dialog: 10 }))
     assert.ok(
       meetPlan[part] > 0 && meetPlan[part] <= max * 1024,

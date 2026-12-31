@@ -94,7 +94,7 @@ test('game cards reflow without horizontal scrolling and launch draw & guess on 
   await expect(gallery.getByRole('button', { name: 'ปิด', exact: true })).toBeInViewport();
   await gallery.locator('article[data-game="drawguess"]').getByRole('button', { name: 'เล่นวาดทายคำ' }).click();
   await expect(gallery).toBeHidden();
-  const board = page.getByRole('dialog', { name: 'บอร์ดใต้ถุน' });
+  const board = page.getByRole('dialog', { name: 'บอร์ดของบ้าน' });
   await expect(board.getByRole('tab', { name: 'วาดทายคำ' })).toHaveAttribute('aria-selected', 'true');
   await board.getByRole('button', { name: 'เข้าวง' }).click();
   await expect(board.getByRole('button', { name: 'ออกจากวง' })).toBeVisible();

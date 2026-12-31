@@ -110,7 +110,7 @@ test('the house works on a phone: drawer menu, joystick, dock and chat', async (
   const side = p.getByRole('complementary', { name: 'คนและวงในบ้าน' });
   await expect(side.getByRole('heading', { name: 'ห้อง', exact: true })).toBeInViewport();
   await openSection(p, 'งาน', 'บอร์ด');
-  await expect(p.getByRole('dialog', { name: 'บอร์ดใต้ถุน' })).toBeVisible();
+  await expect(p.getByRole('dialog', { name: 'บอร์ดของบ้าน' })).toBeVisible();
   await p.keyboard.press('Escape');
   await expect(side.getByText('วงในบ้าน')).not.toBeInViewport();
 
