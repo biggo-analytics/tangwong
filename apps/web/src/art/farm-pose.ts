@@ -6,6 +6,21 @@
 import hands from './hand-points.json';
 import type { FarmTool } from './poses';
 
+/**
+ * The hand-sized tools of the Modern Farm tool layer (tangwong-art tools/pack_held_tools.py): 48 x 48 frames, `per` frames for each of the
+ * four directions in a row of pack/held-tools.png (row 0 digs, 1 chops, 2 waters), drawn over the person's own cell, which sits one pixel lower
+ * in the person's canvas than in the layer's frame.
+ */
+/**
+ * Where a tool frame is drawn against the person's cell: down by 4 px, because the layer was made for a shorter body than the Interiors
+ * sheet's and the hands sit lower here. The watering can (row 2, 14 frames a direction: right, up, left, down) is held lower still: at the
+ * hip in side views (10 px), to the right of the body facing the camera (6 px over, 9 down) and behind the body, 14 down, facing away.
+ */
+export function layerPlace(row: number, idx: number): { dx: number; dy: number; behind: boolean } {
+  const dir = row === 2 ? Math.floor(idx / 14) : -1;
+  return { dx: dir === 3 ? 6 : 0, dy: dir < 0 ? 4 : dir === 1 ? 14 : dir === 3 ? 9 : 10, behind: dir === 1 };
+}
+
 /** The icons in the order of the cells of pack/tools.png (tangwong-art tools/pack_hands.py). */
 export const TOOLS: readonly FarmTool[] = ['axe', 'shovel', 'can', 'rod'];
 
@@ -71,4 +86,14 @@ export function drawSeatedRod(g: CanvasRenderingContext2D, x: number, y: number,
   g.rotate(((-15 + bob) * Math.PI) / 180);
   g.drawImage(icons, TOOLS.indexOf('rod') * 16, 0, 16, 16, -1, -15, 16, 16);
   g.restore();
+}
+
+let layerImg: HTMLImageElement | null = null;
+/** The tool layer's sheet, started loading on the first ask; null until it has loaded. */
+export function layerSheet(): HTMLImageElement | null {
+  if (!layerImg) {
+    layerImg = new Image();
+    layerImg.src = new URL('./pack/held-tools.png', import.meta.url).href;
+  }
+  return layerImg.complete && layerImg.naturalWidth ? layerImg : null;
 }

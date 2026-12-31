@@ -3,13 +3,36 @@
     "id": "build-fold-reason",
     "day": null,
     "kind": "improved",
-    "th": [
-      "พับการ์ดแล้วยังเห็นว่าทำไมวางไม่ได้",
-      "ในแผงสร้างห้อง แม้พับการ์ดเครื่องมือไว้ ข้อความสีแดงบอกเหตุผลที่วางไม่ได้และกล่องยืนยันลบยังแสดงอยู่"
-    ],
+    "th": ["พับการ์ดแล้วยังเห็นว่าทำไมวางไม่ได้", "ในแผงสร้างห้อง แม้พับการ์ดเครื่องมือไว้ ข้อความสีแดงบอกเหตุผลที่วางไม่ได้ยังแสดงอยู่"],
     "en": [
       "A folded card still says why it won't fit",
-      "In the room builder, a folded tool card still shows the red reason something cannot be placed, and the delete confirmation."
+      "In the room builder, a folded tool card still shows the red reason something cannot be placed."
+    ]
+  },
+  {
+    "id": "fridge-menu-typing",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "พิมพ์แชทได้ครบทุกตัวแม้เปิดตู้เย็นค้างไว้",
+      "เมนูตู้เย็นไม่รับปุ่มแทนช่องแชทอีกแล้ว ตัวอักษรจึงไม่หายและไม่หยิบของออกมาเอง เดินออกจากตู้เย็นแล้วเมนูปิดเอง และเมาส์ที่วางนิ่งไม่เปลี่ยนของที่เลือกไว้"
+    ],
+    "en": [
+      "Chat keeps every letter while the fridge is open",
+      "The fridge menu no longer takes keys meant for the chat, so no letter goes missing and nothing is taken by itself. Walking away from the fridge closes its menu, and a resting mouse no longer changes what is chosen."
+    ]
+  },
+  {
+    "id": "build-delete-question",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ลบห้องแล้วเห็นคำถามยืนยันเสมอ",
+      "การ์ดลบในแผงสร้างห้องไม่พับแล้ว ก่อนหน้านี้ถ้าพับการ์ดไว้ คำถามก่อนลบจะถูกซ่อน กดยืนยันแล้วเหมือนไม่มีอะไรเกิดขึ้น"
+    ],
+    "en": [
+      "Deleting a room always shows its question",
+      "The delete card of the room builder no longer folds. Before, a folded card hid the question that comes before a deletion, so confirming seemed to do nothing."
     ]
   },
   {
@@ -36,6 +59,42 @@
     "en": [
       "Land: drag a whole box at once",
       "The land tool has three modes, chosen with icon buttons: brush, box and eraser. In box mode you drag a rectangle, see its outline while dragging, and on release every free tile in it is painted. The same limits as the brush apply."
+    ]
+  },
+  {
+    "id": "fridge-menu",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เลือกของจากตู้เย็นได้เอง",
+      "กด E ที่ตู้เย็นแล้วเลือกจากรายการว่าจะหยิบอะไร มีเบียร์กับผักผลไม้ ใช้ลูกศรเลือก กด E หรือ Enter หยิบ กด Esc ปิด"
+    ],
+    "en": [
+      "Choose what to take from the fridge",
+      "Press E at a fridge and pick from the list: beer, vegetables and fruit. Arrows choose, E or Enter takes it, Esc closes."
+    ]
+  },
+  {
+    "id": "fridge-beer",
+    "day": null,
+    "kind": "new",
+    "th": ["ตู้เย็นมีเบียร์แล้ว", "กด E ที่ตู้เย็นอาจได้เบียร์หนึ่งขวดมาถือ กด E อีกครั้งเพื่อดื่ม เพื่อนในบ้านเห็นขวดในมือและตอนดื่มเหมือนของกินอย่างอื่น"],
+    "en": [
+      "There is beer in the fridge",
+      "Press E at a fridge and you may take a bottle of beer. Press E again to drink it. Friends in the house see the bottle in your hand and the sip, like any other snack."
+    ]
+  },
+  {
+    "id": "held-tools-hand-sized",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เครื่องมือทำสวนถือในมือพอดีตัว",
+      "บัวรดน้ำ จอบ และขวานเล็กลงให้พอดีมือ ถืออยู่ในมือทุกเฟรม ไม่จมใต้พื้นอีกแล้ว ท่าขุดดินเป็นการกดจอบลงดินและงัดขึ้นพร้อมดินกระเด็น ไม่ใช่การเหวี่ยงเหมือนไม้แบด"
+    ],
+    "en": [
+      "Garden tools fit in the hand",
+      "The watering can, shovel and axe are smaller and held in the hand in every frame, and nothing sinks below the ground any more. Digging now pushes the shovel into the soil and levers it up with flying dirt, instead of swinging it like a badminton racket."
     ]
   },
   {

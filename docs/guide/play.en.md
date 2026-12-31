@@ -311,7 +311,7 @@ People in a car hear only each other. Nobody can sit in a car that stands in [an
   using a phone, reading, carrying a box, sleeping, watering or fishing. You hold it until you walk.
 - **Throw things**: press **ปาของ** (throw) in the control bar and choose a thing. It flies to the person nearest to you. To
   choose the person, press them first. This takes no power.
-- **Snacks**: press **E** at a fridge to take one vegetable or fruit at random, or at a coffee machine to make coffee.
+- **Snacks**: press **E** at a fridge and choose from the list what to take: a vegetable, a fruit or a bottle of beer (arrows choose, **E** or **Enter** takes it, **Esc** or walking away closes the list), or at a coffee machine to make coffee.
   Friends see it in your hand. Press **E** again to eat or drink it.
 - **Vegetables from the garden**: open **กิจกรรม → บ้าน → ของใช้ → ตู้เย็น** (activities, home, things, fridge) and press
   **หยิบกิน** (eat one).

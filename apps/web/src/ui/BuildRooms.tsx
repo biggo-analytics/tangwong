@@ -561,9 +561,8 @@ export function BuildPanel({
     }
   };
   const meta = (t: (typeof TOOLS)[number]) => (touchScreen() ? t.touch : t.hint);
-  // a folded card hides the choices, never why the house will not take what is being drawn, nor a delete to confirm
+  // a folded card hides the choices, never why the house will not take what is being drawn
   const keptWhenShut = (t: BuildTool) => {
-    if (t === 'del') return pick ? options(t) : null;
     if (!g || g.ok) return null;
     if (t !== 'land') return status;
     return (
@@ -585,9 +584,11 @@ export function BuildPanel({
         <div class="build-list">
           {TOOLS.map((t) => {
             const on = tool === t.id;
-            // the chosen tool's card folds to its header; it is remembered tool by tool
+            // the chosen tool's card folds to its header; it is remembered tool by tool. The delete card stays open: it names
+            // what goes and asks before it goes
             const body = on ? options(t.id) : null;
-            const open = !!body && !shut.has(t.id);
+            const folds = !!body && t.id !== 'del';
+            const open = !!body && !(folds && shut.has(t.id));
             const shown = open ? body : body ? keptWhenShut(t.id) : null;
             return (
               <section class="build-row" key={t.id} data-on={on ? '1' : '0'}>
@@ -597,7 +598,7 @@ export function BuildPanel({
                     class="build-tool"
                     aria-label={t.label}
                     aria-pressed={on}
-                    onClick={() => (body ? fold(t.id) : choose(t.id))}
+                    onClick={() => (folds ? fold(t.id) : choose(t.id))}
                   >
                     <ToolIcon tool={t.id} />
                     <span>
@@ -605,7 +606,7 @@ export function BuildPanel({
                       <small>{on && (open || !body) ? meta(t) : t.sub}</small>
                     </span>
                   </button>
-                  {body && (
+                  {folds && (
                     <button
                       type="button"
                       class="build-fold"

@@ -107,12 +107,14 @@ import {
 } from '../art/decor';
 import { drawSeatedRod } from '../art/farm-pose';
 import { drawStallTop, itemImage } from '../art/fight-items';
+import { FRIDGE } from '../art/fridge';
 import { gameHit, gameNear, gameSeats, type PieceSeat } from '../art/game-set';
 import { fightSprite } from '../art/pose-sprite';
 import { BOX, carryMode, POSE_DEFS, type Pose } from '../art/poses';
 import { spySeats } from '../art/spy-set';
 import { dndOn } from '../lib/dnd';
 import type { Ent, HouseSession } from '../lib/house';
+import { keyElsewhere } from '../lib/key-target';
 import type { LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { markStale } from '../lib/stale-build';
@@ -2298,14 +2300,8 @@ export class World {
       ShiftLeft: 'shift',
       ShiftRight: 'shift',
     };
-    const typing = (e: Event) => {
-      const t = e.target as HTMLElement | null;
-      return (
-        !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
-      );
-    };
     const down = (e: KeyboardEvent) => {
-      if (typing(e) || document.querySelector('.modal-wrap:not([hidden])')) return;
+      if (keyElsewhere(e)) return;
       // + and - zoom the map (with or without Shift, and on the number pad)
       if (this.display !== 'simple' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.code === 'Equal' || e.code === 'NumpadAdd') return this.zoom(ZOOM_STEP);
@@ -5297,8 +5293,14 @@ export class World {
   private updateNearUse(me: { x: number; y: number; sit: boolean }, now: number) {
     if (now - this.nearUseAt < 120) return;
     this.nearUseAt = now;
+    const away = this.level || this.decorating || this.buildMode;
+    // out of reach of the fridge its menu closes: an E pressed later must not pull me back there
+    if (this.fridgeAt) {
+      const q = this.index().byId.get(this.fridgeAt.p.id);
+      if (away || !q || !this.usable?.nearestUse([q], me)) this.closeFridge();
+    }
     const hit =
-      this.level || this.decorating || this.buildMode || me.sit || this.c.blocked?.()
+      away || me.sit || this.c.blocked?.()
         ? null
         : (this.usable?.nearestUse(this.index().pieces, me, (p) => this.plotLabel(p)) ?? null);
     this.hook('nearUse', hit ? hit.label : '');
@@ -5369,22 +5371,42 @@ export class World {
     };
   }
 
-  /** The fridge and the coffee machine: face it, reach out at chest height and pull back, then hold what was taken (no window). */
-  private grab(p: PlacedDecor, d: DecorItem) {
+  /** The fridge menu is open (the fridge piece it was opened at is `fridgeAt`). */
+  readonly fridgeMenu = signal(false);
+  private fridgeAt: { p: PlacedDecor; d: DecorItem } | null = null;
+
+  /** Close the fridge menu without taking anything. */
+  closeFridge() {
+    this.fridgeMenu.value = false;
+    this.fridgeAt = null;
+  }
+
+  /** Take `id` from the fridge the menu is open at: the same reach and pose as the coffee machine, then it is in the hand. */
+  takeFromFridge(id: string) {
+    const at = this.fridgeAt;
+    this.closeFridge();
+    if (at && FRIDGE.some((f) => f.id === id)) this.grab(at.p, at.d, id);
+  }
+
+  /** The coffee machine gives a cup at once; the fridge opens its menu (takeFromFridge). Either way: face it, reach out at chest height and pull back, then hold what was taken. */
+  private grab(p: PlacedDecor, d: DecorItem, taken?: string) {
+    if (!taken && applianceOf(d.id) === 'fridge') {
+      this.fridgeAt = { p, d };
+      this.fridgeMenu.value = true;
+      return;
+    }
     const pic = decorPic(d, p.turn);
     this.warpTo(p.x + pic.w / 2, p.y + 6);
     this.self.dir = 'up';
-    const coffee = applianceOf(d.id) === 'coffee';
-    const snacks = ['corn', 'carrot', 'tomato', 'apple', 'banana', 'orange', 'strawberry'];
-    const id = coffee ? 'coffee' : snacks[Math.floor(Math.random() * snacks.length)]!;
+    const id = taken ?? 'coffee';
     this.pose.value = '';
     this.setPose('grab');
+    // what was picked is in the hand from the moment of picking, even if the player walks off and cuts the reach short
+    this.hold(id);
     this.later = {
       at: performance.now() + POSE_DEFS.grab.ms * 6,
       run: () => {
-        if (this.pose.value !== 'grab') return;
-        this.pose.value = '';
-        this.hold(id);
+        if (this.pose.value === 'grab') this.pose.value = '';
       },
     };
   }
