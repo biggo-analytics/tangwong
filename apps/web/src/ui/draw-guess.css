@@ -315,3 +315,15 @@
   color: var(--ink);
   cursor: pointer;
 }
+.dgm-lightning {
+  margin-bottom: 10px;
+}
+.dgm-lightning small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+#dgLog li.close {
+  color: var(--ink-2);
+  font-style: italic;
+}

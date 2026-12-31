@@ -107,7 +107,7 @@ test('the host chooses the word categories and the level before the round, and t
   await expect(ga.getByRole('button', { name: 'หมวดคำ: ทุกหมวด · ผสม' })).toBeVisible();
   await ga.getByRole('button', { name: /^หมวดคำ:/ }).click();
   const sheet = a.getByRole('dialog', { name: 'เลือกหมวดคำ' });
-  await expect(sheet.getByRole('switch')).toHaveCount(20);
+  await expect(sheet.getByRole('switch')).toHaveCount(21); // 20 categories and the lightning round
   await sheet.getByRole('switch', { name: 'ร่างกาย' }).check();
   await sheet.getByRole('button', { name: 'ง่าย', exact: true }).click();
   await expect(sheet.getByRole('button', { name: 'ง่าย', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -117,5 +117,45 @@ test('the host chooses the word categories and the level before the round, and t
   await ga.getByRole('button', { name: 'เริ่มเกม' }).click();
   const word = ((await ga.locator('.dgword').textContent()) ?? '').trim();
   expect(dgPool(['body'], 'easy')).toContain(word);
+  expect(errors).toEqual([]);
+});
+
+test('a lightning round runs on 40 seconds, and a guess one letter off is told to the guesser alone', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  const { a, b } = await twoInHouse(browser, errors, 'บ้านสายฟ้า');
+  const ga = await openGame(a);
+  const gb = await openGame(b);
+  await ga.getByRole('button', { name: /^หมวดคำ:/ }).click();
+  const sheet = a.getByRole('dialog', { name: 'เลือกหมวดคำ' });
+  await sheet.getByRole('switch', { name: /^รอบสายฟ้า/ }).check();
+  await sheet.getByRole('button', { name: 'เสร็จ' }).click();
+  await expect(ga.getByRole('button', { name: /สายฟ้า$/ })).toBeVisible();
+  await ga.getByRole('button', { name: 'เริ่มเกม' }).click();
+  const word = ((await ga.locator('.dgword').textContent()) ?? '').trim();
+  await expect(gb.locator('.dgtime')).toBeVisible();
+  const secs = Number(await gb.locator('.dgtime').textContent());
+  expect(secs).toBeLessThanOrEqual(40);
+  expect(secs).toBeGreaterThan(30);
+  await expect(gb.locator('.dgscore')).toContainText('รอบสายฟ้า');
+
+  // one letter short: only the guesser is told, the drawer's log stays empty
+  const near = [...new Intl.Segmenter('th', { granularity: 'grapheme' }).segment(word)]
+    .map((g) => g.segment)
+    .slice(0, -1);
+  await gb.getByLabel('คำที่ทาย').fill(near.join(''));
+  await gb.getByRole('button', { name: 'ทาย', exact: true }).click();
+  await expect(gb.locator('#dgLog')).toContainText('ใกล้แล้ว');
+  await gb.getByLabel('คำที่ทาย').fill('ผิดแน่นอนเลย');
+  await gb.getByRole('button', { name: 'ทาย', exact: true }).click();
+  await expect(ga.locator('#dgLog')).toContainText('ผิดแน่นอนเลย');
+  await expect(ga.locator('#dgLog')).not.toContainText('ใกล้แล้ว');
+  await expect(ga.locator('#dgLog')).not.toContainText(near.join(''));
+
+  // the first right guess cuts the time left to 20 seconds
+  await gb.getByLabel('คำที่ทาย').fill(word);
+  await gb.getByRole('button', { name: 'ทาย', exact: true }).click();
+  await expect(ga.locator('#dgLog')).toContainText('ทายถูก!');
   expect(errors).toEqual([]);
 });

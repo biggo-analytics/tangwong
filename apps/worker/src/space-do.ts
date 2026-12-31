@@ -7519,7 +7519,11 @@ export class SpaceDO extends DurableObject<Env> {
         return this.dgWatchSync(m.on ? ws : undefined);
       }
       case 'dg.start': {
-        const r = dgStart(s, me.uid, m.laps, now, cryptoRng(), { cats: m.cats, level: m.level });
+        const r = dgStart(s, me.uid, m.laps, now, cryptoRng(), {
+          cats: m.cats,
+          level: m.level,
+          lightning: m.lightning,
+        });
         if (!r.ok) return fail(r.code);
         this.dgCommit(s, r.state);
         return this.gameDay(
@@ -7550,6 +7554,8 @@ export class SpaceDO extends DurableObject<Env> {
       case 'dg.guess': {
         const r = dgGuess(s, me.uid, m.text, now);
         if (!r.ok) return fail(r.code);
+        // A guess one letter off is for the guesser alone: nobody else sees it, so it cannot be copied.
+        if (r.close) return this.send(ws, { v: 1, t: 'dg.close', text: m.text });
         // A correct guess is announced without the word.
         this.broadcast({
           v: 1,

@@ -9,6 +9,9 @@ import { dgKnownCats, dgPool } from './pool';
  * runs the timer with an alarm and relays strokes. Scores are points only, never chips.
  */
 export const DG_DRAW_MS = 80_000;
+/** A lightning round (รอบสายฟ้า): half the time to draw, and once somebody has guessed it, at most this much of it is left. */
+export const DG_LIGHTNING_MS = 40_000;
+export const DG_LIGHTNING_LEFT_MS = 20_000;
 export const DG_REVEAL_MS = 6_000;
 export const DG_MAX_PLAYERS = 12;
 export const DG_MIN_PLAYERS = 2;
@@ -44,6 +47,8 @@ export interface DrawGuessState {
   /** The categories the host chose for this game (ids), and how hard the words are. Missing in a game saved before the choice existed: every category, mixed. */
   cats?: string[];
   level?: DgLevel;
+  /** A lightning round: see DG_LIGHTNING_MS. */
+  lightning?: boolean;
 }
 
 export interface DrawGuessView {
@@ -64,6 +69,7 @@ export interface DrawGuessView {
   /** What the words of this game were chosen from (a game saved before the choice existed shows none). */
   cats?: string[];
   level?: DgLevel;
+  lightning?: boolean;
 }
 
 export type DgResult = { ok: true; state: DrawGuessState } | Reject;
@@ -91,6 +97,9 @@ const segmenter =
 export const graphemes = (s: string): string[] =>
   segmenter ? Array.from(segmenter.segment(s), (g) => g.segment) : Array.from(s);
 export const normalizeGuess = (s: string): string => s.normalize('NFC').replace(/\s+/g, '').toLowerCase();
+
+/** How long a turn's drawing lasts in this game. */
+const drawMs = (s: DrawGuessState) => (s.lightning ? DG_LIGHTNING_MS : DG_DRAW_MS);
 
 const here = (s: DrawGuessState) => s.players.filter((p) => p.here);
 const playing = (s: DrawGuessState) => s.phase === 'draw' || s.phase === 'reveal';
@@ -125,6 +134,7 @@ export function dgLeave(s: DrawGuessState, uid: string, now: number): DrawGuessS
 export interface DgStartOptions {
   cats?: readonly string[];
   level?: DgLevel;
+  lightning?: boolean;
 }
 
 export function dgStart(
@@ -152,6 +162,7 @@ export function dgStart(
     turn: -1,
     cats: dgKnownCats(opts.cats),
     level: opts.level ?? 'mix',
+    lightning: opts.lightning === true,
   };
   return { ok: true, state: advance(base, now, rng) };
 }
@@ -171,8 +182,8 @@ function advance(s: DrawGuessState, now: number, rng: Rng): DrawGuessState {
     used,
     hint: '',
     startedAt: now,
-    endsAt: now + DG_DRAW_MS,
-    hintAt: now + DG_DRAW_MS / 2,
+    endsAt: now + drawMs(s),
+    hintAt: now + drawMs(s) / 2,
     guessed: [],
     skipped: false,
   };
@@ -218,16 +229,35 @@ function everyoneGuessed(s: DrawGuessState): boolean {
   return guessers.length > 0 && guessers.every((p) => s.guessed.includes(p.uid));
 }
 
-export type GuessOutcome = { ok: true; state: DrawGuessState; correct: boolean } | Reject;
+/** `close` is true for a wrong guess that is one letter away from the word: only the guesser is told. */
+export type GuessOutcome = { ok: true; state: DrawGuessState; correct: boolean; close?: boolean } | Reject;
+
+/** Letters in `a` and `b` (grapheme clusters) when one letter is added, left out or changed; false when they differ in more or none. */
+export function oneLetterOff(a: string, b: string): boolean {
+  const x = graphemes(a);
+  const y = graphemes(b);
+  if (Math.abs(x.length - y.length) > 1) return false;
+  let i = 0;
+  while (i < x.length && i < y.length && x[i] === y[i]) i++;
+  if (i === x.length && i === y.length) return false;
+  const rest = (l: string[], from: number) => l.slice(from).join('');
+  if (x.length === y.length) return rest(x, i + 1) === rest(y, i + 1);
+  return x.length > y.length ? rest(x, i + 1) === rest(y, i) : rest(x, i) === rest(y, i + 1);
+}
 
 export function dgGuess(s: DrawGuessState, uid: string, text: string, now: number): GuessOutcome {
   if (s.phase !== 'draw') return reject('not_drawing', 'ยังไม่มีคนวาด');
   if (!s.players.some((p) => p.uid === uid && p.here)) return reject('not_player', 'เข้าวงก่อนถึงจะทายได้');
   if (uid === s.drawer) return reject('drawer', 'คนวาดทายเองไม่ได้');
   if (s.guessed.includes(uid)) return reject('already', 'ทายถูกไปแล้ว');
-  if (normalizeGuess(text) !== normalizeGuess(s.word)) return { ok: true, state: s, correct: false };
-  const left = Math.min(DG_DRAW_MS, Math.max(0, s.endsAt - now));
-  const gain = 10 + Math.ceil((10 * left) / DG_DRAW_MS);
+  const guess = normalizeGuess(text);
+  const word = normalizeGuess(s.word);
+  if (guess !== word)
+    // a word of two letters is not "close" to half the alphabet, so only longer words count
+    return { ok: true, state: s, correct: false, close: graphemes(word).length >= 3 && oneLetterOff(guess, word) };
+  const total = drawMs(s);
+  const left = Math.min(total, Math.max(0, s.endsAt - now));
+  const gain = 10 + Math.ceil((10 * left) / total);
   let next: DrawGuessState = {
     ...s,
     guessed: [...s.guessed, uid],
@@ -236,6 +266,9 @@ export function dgGuess(s: DrawGuessState, uid: string, text: string, now: numbe
     ),
   };
   if (everyoneGuessed(next)) next = reveal(next, now);
+  // lightning: the first right guess leaves the others at most DG_LIGHTNING_LEFT_MS
+  else if (s.lightning && s.guessed.length === 0)
+    next = { ...next, endsAt: Math.min(next.endsAt, now + DG_LIGHTNING_LEFT_MS) };
   return { ok: true, state: next, correct: true };
 }
 
@@ -254,8 +287,8 @@ export function dgSkip(s: DrawGuessState, uid: string, now: number, rng: Rng): D
       hint: '',
       skipped: true,
       startedAt: now,
-      endsAt: now + DG_DRAW_MS,
-      hintAt: now + DG_DRAW_MS / 2,
+      endsAt: now + drawMs(s),
+      hintAt: now + drawMs(s) / 2,
     },
   };
 }
@@ -306,5 +339,6 @@ export function dgView(s: DrawGuessState, uid: string | null): DrawGuessView {
     last: s.last,
     cats: s.cats,
     level: s.level,
+    lightning: s.lightning,
   };
 }

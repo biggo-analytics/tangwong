@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   DG_CATEGORY_LIST,
+  DG_DRAW_MS,
   DG_LEVELS,
+  DG_LIGHTNING_LEFT_MS,
+  DG_LIGHTNING_MS,
   type DrawGuessState,
+  dgGuess,
   dgInitial,
   dgJoin,
   dgPool,
   dgSkip,
   dgStart,
+  dgView,
+  oneLetterOff,
   seededRng,
 } from '../src';
 import { DG_CATEGORIES } from '../src/drawguess/words';
@@ -94,5 +100,67 @@ describe('choosing the words of a game', () => {
     delete (old as { level?: string }).level;
     const next = ok(dgSkip(old, old.drawer!, 9, seededRng(6))).state;
     expect(dgPool()).toContain(next.word);
+  });
+});
+
+describe('a guess one letter off', () => {
+  it('knows one letter added, left out or changed, and nothing else', () => {
+    expect(oneLetterOff('กระต่าย', 'กระต่าย')).toBe(false);
+    expect(oneLetterOff('กระต่าย', 'กระต่า')).toBe(true);
+    expect(oneLetterOff('กระต่า', 'กระต่าย')).toBe(true);
+    expect(oneLetterOff('กระต่าม', 'กระต่าย')).toBe(true);
+    expect(oneLetterOff('กระต่ามม', 'กระต่าย')).toBe(false);
+    expect(oneLetterOff('แมว', 'แมงมุม')).toBe(false);
+    expect(oneLetterOff('', 'ก')).toBe(true);
+  });
+
+  it('is told to the guesser only for a longer word, and is not a right or a repeated guess', () => {
+    let s = dgInitial();
+    for (const u of ['a', 'b']) s = ok(dgJoin(s, u, u)).state;
+    s = ok(dgStart(s, 'a', 1, 0, seededRng(2), { cats: ['animals'], level: 'easy' })).state;
+    s = { ...s, word: 'กระต่าย' };
+    const near = ok(dgGuess(s, 'b', 'กระต่า', 100));
+    expect(near).toMatchObject({ correct: false, close: true });
+    expect(near.state).toBe(s);
+    expect(ok(dgGuess(s, 'b', 'ช้าง', 100))).toMatchObject({ correct: false, close: false });
+    // two letters is too short for "close"
+    expect(ok(dgGuess({ ...s, word: 'ปู' }, 'b', 'ปา', 100)).close).toBe(false);
+    expect(ok(dgGuess(s, 'b', 'กระต่าย', 100))).toMatchObject({ correct: true });
+  });
+});
+
+describe('a lightning round', () => {
+  const start = (lightning: boolean) => {
+    let s = dgInitial();
+    for (const u of ['a', 'b', 'c']) s = ok(dgJoin(s, u, u)).state;
+    return ok(dgStart(s, 'a', 1, 0, seededRng(4), { lightning })).state;
+  };
+
+  it('gives 40 seconds to draw, and 80 otherwise', () => {
+    expect(start(true).endsAt).toBe(DG_LIGHTNING_MS);
+    expect(start(true).hintAt).toBe(DG_LIGHTNING_MS / 2);
+    expect(start(false).endsAt).toBe(DG_DRAW_MS);
+    expect(dgView(start(true), 'b').lightning).toBe(true);
+  });
+
+  it('drops the time left to 20 seconds once somebody has guessed it, and not when more than that is not left', () => {
+    const s = start(true);
+    const first = ok(dgGuess(s, 'b', s.word, 5_000));
+    expect(first.state.endsAt).toBe(5_000 + DG_LIGHTNING_LEFT_MS);
+    // a second right guess does not move it again
+    const second = ok(dgGuess(first.state, 'c', s.word, 8_000));
+    expect(second.state.phase).toBe('reveal');
+    // late in the round (less than 20 s left) the end stays where it was
+    const late = ok(dgGuess(s, 'b', s.word, 30_000));
+    expect(late.state.endsAt).toBe(DG_LIGHTNING_MS);
+    // a normal round is left alone
+    const n = start(false);
+    expect(ok(dgGuess(n, 'b', n.word, 5_000)).state.endsAt).toBe(DG_DRAW_MS);
+  });
+
+  it('swapping the word keeps the round lightning', () => {
+    const s = start(true);
+    const swapped = ok(dgSkip(s, 'a', 3_000, seededRng(8))).state;
+    expect(swapped.endsAt).toBe(3_000 + DG_LIGHTNING_MS);
   });
 });

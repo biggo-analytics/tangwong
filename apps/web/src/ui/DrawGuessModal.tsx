@@ -172,7 +172,15 @@ export function DrawGuessModal({ house, onClose }: { house: HouseSession; onClos
                     <button
                       type="button"
                       class="dgm-btn primary"
-                      onClick={() => house.send({ t: 'dg.start', laps, cats: pick.cats, level: pick.level })}
+                      onClick={() =>
+                        house.send({
+                          t: 'dg.start',
+                          laps,
+                          cats: pick.cats,
+                          level: pick.level,
+                          lightning: pick.lightning,
+                        })
+                      }
                     >
                       เริ่มเกม
                     </button>
@@ -255,7 +263,11 @@ export function DrawGuessModal({ house, onClose }: { house: HouseSession; onClos
           </div>
           <div class="dgm-side">
             <div class="dgscore">
-              <b>{game && game.rounds > 0 && game.phase !== 'idle' ? `ตาที่ ${game.round}/${game.rounds}` : 'คนในวง'}</b>
+              <b>
+                {game && game.rounds > 0 && game.phase !== 'idle'
+                  ? `ตาที่ ${game.round}/${game.rounds}${game.lightning ? ' · รอบสายฟ้า' : ''}`
+                  : 'คนในวง'}
+              </b>
               {ranked.length === 0 && <span class="muted">ยังไม่มีใครเข้าวง</span>}
               {ranked.map((p) => (
                 <span key={p.uid} class={p.here ? '' : 'muted'}>
@@ -273,9 +285,9 @@ export function DrawGuessModal({ house, onClose }: { house: HouseSession; onClos
             </div>
             <ol id="dgLog" ref={logRef} aria-live="polite">
               {log.map((l) => (
-                <li key={l.id} class={l.ok ? 'ok' : ''}>
+                <li key={l.id} class={l.ok ? 'ok' : l.close ? 'close' : ''}>
                   <b>{l.uid === self.uid ? 'คุณ' : l.name}</b>
-                  {l.ok ? 'ทายถูก!' : l.text}
+                  {l.ok ? 'ทายถูก!' : l.close ? `${l.text} · ใกล้แล้ว` : l.text}
                 </li>
               ))}
             </ol>
@@ -324,6 +336,20 @@ export function DrawGuessModal({ house, onClose }: { house: HouseSession; onClos
               </button>
             </header>
             <div class="dgm-sheet-body">
+              <label class="dgm-cat dgm-lightning">
+                <span>
+                  รอบสายฟ้า
+                  <small>วาด 40 วินาที พอมีคนทายถูก เหลือเวลาไม่เกิน 20 วินาที</small>
+                </span>
+                <input
+                  type="checkbox"
+                  class="tg"
+                  role="switch"
+                  aria-checked={pick.lightning}
+                  checked={pick.lightning}
+                  onChange={(e) => choose({ ...pick, lightning: (e.target as HTMLInputElement).checked })}
+                />
+              </label>
               <fieldset class="dgm-levels" aria-label="ความยาก">
                 {DG_LEVELS.map((l) => (
                   <button

@@ -1,5 +1,18 @@
 [
   {
+    "id": "draw-guess-close-lightning",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "วาดทายคำ: ทายใกล้แล้ว และรอบสายฟ้า",
+      "ทายผิดไปตัวอักษรเดียวจะเห็นคำว่า ใกล้แล้ว เฉพาะคนทาย ไม่โชว์ให้คนอื่นลอก และเปิดรอบสายฟ้าได้ วาด 40 วินาที พอมีคนทายถูก เหลือไม่เกิน 20 วินาที"
+    ],
+    "en": [
+      "Draw and guess: close guesses and a lightning round",
+      "A guess one letter off shows close to the guesser alone, so nobody can copy it. You can also switch on a lightning round: 40 seconds to draw, and no more than 20 seconds left once somebody has guessed it."
+    ]
+  },
+  {
     "id": "draw-guess-categories",
     "day": null,
     "kind": "new",
