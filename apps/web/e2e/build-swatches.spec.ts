@@ -57,6 +57,12 @@ test('the chosen tool card folds to its header, tool by tool, and stays folded',
   await room.click();
   await expect(floors).toHaveCount(0);
   await expect(room).toHaveAttribute('aria-pressed', 'true');
+  // folded, a room drawn where it cannot go still says why
+  const map = (await a.locator('#wc').boundingBox())!;
+  await a.mouse.click(map.x + map.width / 2, map.y + map.height / 2);
+  await expect(panel.getByRole('status')).toHaveAttribute('data-ok', '0');
+  await expect(floors).toHaveCount(0);
+  await panel.getByRole('button', { name: 'ยกเลิก' }).click();
   await room.click();
   await expect(floors.first()).toBeVisible();
   // so does the chevron
