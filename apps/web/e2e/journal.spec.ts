@@ -75,7 +75,7 @@ test('a phone can reach the journal through the roster and read every badge with
   await p.getByPlaceholder(/เขียนโน้ตแปะบอร์ด/).fill('ยินดีต้อนรับทุกคน');
   await p.getByRole('button', { name: 'แปะโน้ต', exact: true }).click();
   await expect(p.getByText('ยินดีต้อนรับทุกคน')).toBeVisible();
-  await p.getByRole('dialog', { name: 'บอร์ดใต้ถุน' }).getByRole('button', { name: 'ปิด', exact: true }).click();
+  await p.getByRole('dialog', { name: 'บอร์ดของบ้าน' }).getByRole('button', { name: 'ปิด', exact: true }).click();
   await p.getByRole('button', { name: /^สถานะ:/ }).click();
   await p.getByRole('button', { name: 'สมุดประจำบ้าน', exact: true }).click();
   await expect(book.getByRole('button', { name: 'ติดเข็มกลัด ก้าวเข้าวง' })).toBeVisible();

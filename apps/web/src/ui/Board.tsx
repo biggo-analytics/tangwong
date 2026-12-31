@@ -418,7 +418,14 @@ export function BoardModal({
     if (open) setTab(initial);
   }, [open, initial]);
   return (
-    <Modal panel open={open} onClose={onClose} icon="note" title="บอร์ดใต้ถุน" sub="แปะโน้ต วาดรูป ทายคำ หรือแชร์ไฟล์กับคนในบ้าน">
+    <Modal
+      panel
+      open={open}
+      onClose={onClose}
+      icon="note"
+      title="บอร์ดของบ้าน"
+      sub="แปะโน้ต วาดรูป ทายคำ หรือแชร์ไฟล์กับคนในบ้าน"
+    >
       <div class="tabs btabs" role="tablist">
         {TABS.map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>

@@ -22,7 +22,7 @@ export const xoScreen = defineClientGame({
   id: 'xo', // the same id as the rules module
   // the spot on the map and where the character sits, or null when the game has no spot of its own
   spot: { act: 'checkers', x: 342, y: 304, dir: 'up' },
-  emptyText: 'ลานโอเอ็กซ์ใต้ถุน · สองคน เติมบอทได้', // shown when people choose a game or a table and nobody is seated
+  emptyText: 'ลานโอเอ็กซ์ · สองคน เติมบอทได้', // shown when people choose a game or a table and nobody is seated
   Table: lazyTable(() => import('./Table').then((m) => m.XoTable)), // the table screen (props: GameTableProps)
   rules: { Form: XoForm, lines: xoLines, summary: xoSummary }, // error is optional
 });

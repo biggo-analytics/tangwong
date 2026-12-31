@@ -169,7 +169,7 @@ The quickest way to a new room:
 | **ทางเดิน** (corridor)       | Drag a straight line, 2 tiles wide                                                      |
 | **ประตู** (door)             | Tap a wall to open a gap of 2 tiles, tap it again to close it                           |
 | **กำแพง** (wall)            | Divides a room, 2 to 24 tiles long. It blocks the way but not the sound                 |
-| **ลบ** (delete)             | Removes a room or a corridor                                                            |
+| **ลบ** (delete)             | Removes a room or a corridor, and brings a deleted room back for 24 hours               |
 
 While you build, the walking keys move the camera and you stay where you are. On a touch screen, one finger draws and two
 fingers move the map. Right-click or hold a room for a short menu with **ปรับห้อง**, **ย้ายห้อง**, **ยกห้องให้…** and **ลบห้อง**.
@@ -179,8 +179,13 @@ kitchens and space rooms. What a meeting room does is in the guide to [meetings]
 
 ### Undo
 
-- After you delete a room there is a button **เลิกลบ** (undo delete), and after you place a whole plan a button **เลิกวาง**
-  (undo placing). Each stays for 30 seconds. After that no other screen brings the room back.
+- A deleted room can come back for 24 hours. The button **เลิกลบ** (undo delete) stays for 30 seconds. After that, choose
+  the tool **ลบ** and press **กู้คืน** (restore) under **ห้องที่ลบไปแล้ว** (deleted rooms). The room returns to its place
+  with everything inside.
+- When a room cannot come back yet, the list says why: another room stands there now, for example, or its land was removed.
+- A private room goes back to its owner. If they have another room by then, it comes back vacant. Bookings of a deleted
+  meeting room do not come back.
+- After you place a whole plan there is a button **เลิกวาง** (undo placing) for 30 seconds.
 - Land that you removed cannot be undone, but you can paint it again.
 - A room in which a game is running cannot be deleted.
 
