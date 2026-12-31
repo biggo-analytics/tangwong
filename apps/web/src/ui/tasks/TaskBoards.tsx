@@ -146,7 +146,7 @@ function Body({ open, onClose }: { open: boolean; onClose: () => void }) {
         if (!g) return;
         t.goto.value = null;
         ui.board.value = String(g.board);
-        ui.open.value = String(g.card);
+        ui.open.value = g.card ? String(g.card) : null;
         ui.gq.value = '';
       }),
     [t],

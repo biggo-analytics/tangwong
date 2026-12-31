@@ -86,6 +86,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   let androidPush = 0;
   let leaveForms = 0;
   let uploads = 0;
+  let carry = 0;
   // the lists of the pack pieces are src/art/pack/<group>.json, so their chunks are named after the groups
   const packListName = new RegExp(
     `^(?:${fs
@@ -106,6 +107,9 @@ test('the first page, player client, owner tools, house festivals, optional team
   // A separate gzip cap for each explicit workflow, including its styles. The map's
   // project labels and shared work reader are loaded by the world and still count towards total.
   const lazyLimits = {
+    // the calendar (ADR 0057): its page with four views, and its forms with the search for a time
+    Calendar: 20,
+    CalendarForm: 9,
     NewLook: 2,
     EraseAll: 2,
     Visit: 5,
@@ -250,6 +254,13 @@ test('the first page, player client, owner tools, house festivals, optional team
       uploads += bytes;
       continue;
     }
+    // Days as text and weeks as rows of bars, and carrying something with a mouse or a finger: shared by the views of a board
+    // and the calendar (ADR 0057). It comes with one of the two, never in the shell.
+    if (/^drag-[\w-]+\.js$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      carry += bytes;
+      continue;
+    }
     // The "My account" window opens from the name on the home page as a lazy chunk, never in the shell or precached.
     if (/^AccountPanel-[\w-]+\.(?:js|css)$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
@@ -311,6 +322,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   // the whole way of a request, its documents, stand-ins and the house's rules (ADR 0056): 23 kB at the time of writing
   assert.ok(leaveForms > 0 && leaveForms <= 24 * 1024, `leave forms JS + CSS gzip: ${leaveForms} bytes`);
   assert.ok(uploads <= 1024, `files for a card or a leave request, JS gzip: ${uploads} bytes`);
+  assert.ok(carry > 0 && carry <= 3 * 1024, `days and carrying, JS gzip: ${carry} bytes`);
   assert.ok(accountPanel > 0 && accountPanel <= 4 * 1024, `account window JS + CSS gzip: ${accountPanel} bytes`);
   assert.ok(mailSettings > 0 && mailSettings <= 4 * 1024, `e-mail settings JS + CSS gzip: ${mailSettings} bytes`);
   assert.ok(meetSend > 0 && meetSend <= 8 * 1024, `send to board + shared pick lists gzip: ${meetSend} bytes`);
@@ -330,9 +342,10 @@ test('the first page, player client, owner tools, house festivals, optional team
   assert.ok(androidPush > 0 && androidPush <= 2 * 1024, `Android notification chunk gzip: ${androidPush} bytes`);
   assert.ok(githubTools <= 8 * 1024, `GitHub chat settings JS + CSS gzip: ${githubTools} bytes`);
   assert.ok(onceOnly <= 12 * 1024, `tour + away card JS + CSS gzip: ${onceOnly} bytes`);
+  // the calendar (ADR 0057) has 1.4 kB in here: its notices, its links and its way in (2027-01-01)
   // 720 KiB: cars, fight mode, farm poses and usable things outgrew 640 KiB (2026-12-29)
-  // 724 KiB: main was already 78 B under 720 KiB, and the land box mode adds 730 B (2026-12-31)
-  assert.ok(total <= 724 * 1024, `player JS + CSS gzip: ${total} bytes`);
+  // 728 KiB: 724 KiB was full again after the leave flow and stumps fixes, and the measured house clock adds 49 B over it (2027-01-01)
+  assert.ok(total <= 728 * 1024, `player JS + CSS gzip: ${total} bytes`);
   assert.ok(workspace > 0 && workspace <= 48 * 1024, `team workspace JS + CSS gzip: ${workspace} bytes`);
   assert.ok(optional > 0 && optional <= 18 * 1024, `on-demand management tools gzip: ${optional} bytes`);
   assert.ok(ownerTools > 0 && ownerTools <= 5 * 1024, `on-demand owner tools gzip: ${ownerTools} bytes`);
@@ -626,6 +639,7 @@ test('browser Rust assets stay lazy, bounded and separate from the Worker and fr
     ['world', /^(buffer_ptr$|layout_|world_)/, 48],
     ['audio', /^audio_/, 40],
     ['hint', /^(buffer_ptr|dummy_hint)$/, 48],
+    ['agenda', /^(buffer_ptr|agenda_columns|cal_dates)$/, 28],
   ]) {
     const files = assets.filter((f) => f.startsWith(`${name}-`) && f.endsWith('.wasm'));
     assert.equal(files.length, 1);
@@ -639,7 +653,8 @@ test('browser Rust assets stay lazy, bounded and separate from the Worker and fr
     const methods = WebAssembly.Module.exports(mod)
       .filter((x) => x.kind === 'function')
       .map((x) => x.name);
-    assert.ok(methods.includes({ world: 'world_grid', audio: 'audio_resample', hint: 'dummy_hint' }[name]));
+    const needed = { world: 'world_grid', audio: 'audio_resample', hint: 'dummy_hint', agenda: 'cal_dates' }[name];
+    assert.ok(methods.includes(needed));
     for (const method of methods) assert.match(method, allowed);
   }
   const worklet = assets.find((f) => /^speech-mic-[\w-]+\.js$/.test(f));

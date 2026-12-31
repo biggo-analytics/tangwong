@@ -371,8 +371,9 @@ import {
   recordChange,
   recordVisit,
 } from './house-audit';
+import { HouseCalendar } from './house-calendar';
 import { EVENT_COLUMNS, type EventRow, insertSeries, leaveEvents, readEvent, reply } from './house-events';
-import { HouseMail } from './house-mail';
+import { type HouseDraft, HouseMail } from './house-mail';
 import { directory, mailOffice, syncFileUsage, tableStub, wipeHouseParts } from './house-wipe';
 import { setKv } from './kv';
 import { nextLaterDue } from './later';
@@ -555,6 +556,8 @@ const STAY_REFILL = 250;
 interface Peer extends PeerInfo, SocketCounters {
   /** This socket asked for the leave view and hears about changes (ADR 0043). */
   lv?: boolean;
+  /** This socket shows the calendar and has not heard of a change since (ADR 0057). */
+  cal?: boolean;
   /** Task boards this socket has open, and the card whose detail it shows (ADR 0038). */
   tkb?: number[];
   tkc?: number;
@@ -875,6 +878,16 @@ const BOARD_READS: ReadonlySet<string> = new Set<TaskMsg['t']>([
   'tk.notice.read',
 ]);
 const isLeaveMsg = (m: SpaceClientMsg): m is LeaveMsg => m.t === 'lv';
+/** The same for leave: what only looks something up cannot change what the calendar shows. */
+const LEAVE_READS: ReadonlySet<string> = new Set<LeaveMsg['action']['op']>([
+  'state',
+  'badge',
+  'open',
+  'people',
+  'away',
+  'csv',
+  'read',
+]);
 const isMusicMsg = (m: SpaceClientMsg): m is MusicMsg => m.t.startsWith('music.');
 type LayoutMsg = Extract<
   SpaceClientMsg,
@@ -946,6 +959,8 @@ const LAYOUT_OPS_PER_MIN = 20;
 export const ACTIVE_STEP_MS = 6 * 3_600_000;
 /** Reminder before a scheduled game: in the LINE group and by Web Push. */
 const REMIND_BEFORE_MS = 30 * 60_000;
+/** How far ahead holidays are read for the next daily standup: past any run of them. */
+const STANDUP_LOOK_MS = 60 * 86_400_000;
 /** Counted pushes older than this are dropped, and so are batch rows untouched for a day. */
 const PUSH_OUT_STALE_MS = 10 * 60_000;
 const PUSH_BATCH_KEEP_MS = 86_400_000;
@@ -1176,26 +1191,127 @@ export class SpaceDO extends DurableObject<Env> {
     return this.houseMail;
   }
 
+  /** Active members by uid, for the features that talk to this house through a small host. */
+  private readonly people = {
+    member: (uid: string) => {
+      const row = this.memberRow(uid);
+      return row && !row.banned ? { name: row.name } : undefined;
+    },
+    members: () =>
+      this.sql
+        .exec<{ uid: string }>('SELECT uid FROM members WHERE banned = 0 ORDER BY joined, uid')
+        .toArray()
+        .map((r) => r.uid),
+  };
+
+  /** A mail whose button opens this house at `query`. */
+  private mailAbout(
+    uids: Iterable<string>,
+    draft: Omit<HouseDraft, 'action'>,
+    { label, query }: { label: string; query: string },
+  ) {
+    const house = this.house();
+    if (house) this.mail().send(uids, { ...draft, action: { label, path: `/h/${house.id}?${query}` } });
+  }
+
+  private houseCalendar?: HouseCalendar;
+
+  /** The calendar (ADR 0057): created on first use, reads the rest of this house only through this small host. */
+  private calendar(): HouseCalendar {
+    this.houseCalendar ??= new HouseCalendar({
+      sql: this.sql,
+      tx: (fn) => this.ctx.storage.transactionSync(fn),
+      now: () => Date.now(),
+      ...this.people,
+      perms: (uid) => this.permsOfUid(uid),
+      mayLook: (uid) => this.lookups.accept(uid, Date.now()),
+      peers: () => this.peers().map(({ ws, p }) => ({ ws, uid: p.uid })),
+      subscribe: (ws) => {
+        const p = ws.deserializeAttachment() as Peer;
+        if (p.cal) return;
+        p.cal = true;
+        ws.serializeAttachment(p);
+      },
+      moved: () => this.calendarMoved(),
+      send: (ws, msg) => this.send(ws, msg),
+      push: (uids, actor, key, body, here) => {
+        const payload = this.pushPayload(key, body);
+        if (here) this.queuePush(uids, actor, payload, PUSH_TTL_DAILY_S, true);
+        else this.nudge(uids, actor, payload);
+      },
+      mail: (uids, draft, action) => this.mailAbout(uids, draft, action),
+      wake: () => this.scheduleAlarm(),
+      rooms: () =>
+        this.meetRooms().map(({ zone, name }) => {
+          const { daily, days } = this.meet(zone).settings;
+          return { zone, name, daily, days };
+        }),
+      bookings: () => {
+        const zones = new Set(this.meetRooms().map((room) => room.zone));
+        return this.activityState('office').bookings.filter((b) => zones.has(b.zone));
+      },
+      plans: (from, to) =>
+        this.sql
+          .exec<EventRow>(
+            `SELECT ${EVENT_COLUMNS} FROM events WHERE at >= ? AND at < ? ORDER BY at, id LIMIT ?`,
+            from,
+            to,
+            MAX_EVENTS,
+          )
+          .toArray()
+          .map(readEvent),
+      days: () => this.leave().workDays(),
+      leave: (from, to, viewer) => this.leave().approved(from, to, viewer),
+      feed: (secret) => `${this.env.FEED_ORIGIN ?? ''}/api/cal/${this.house()?.id ?? ''}/${secret}.ics`,
+    });
+    return this.houseCalendar;
+  }
+
+  /** The meeting rooms that people can walk into. The built-in one is only on the first map. */
+  private meetRooms(): { zone: string; name: string }[] {
+    const rooms = this.sql
+      .exec<{ id: number; name: string }>(
+        'SELECT id, name FROM rooms WHERE meet = 1 AND deleted_at IS NULL ORDER BY id',
+      )
+      .toArray()
+      .map(({ id, name }) => ({ zone: roomZone(id), name }));
+    return this.mapVer() === 'v1' ? [{ zone: MEET_ZONE, name: 'ห้องประชุม' }, ...rooms] : rooms;
+  }
+
+  /** Something that the calendar shows changed. Whoever shows it hears that once, and asks again. */
+  private calendarMoved() {
+    for (const { ws, p } of this.peers()) {
+      if (!p.cal) continue;
+      delete p.cal;
+      ws.serializeAttachment(p);
+      this.send(ws, { v: 1, t: 'cal.moved' });
+    }
+  }
+
+  /** The file for other calendar programs, for whoever knows a member's secret address (RPC from the Worker). */
+  async calendarFeed(secret: string, site: string): Promise<string | null> {
+    const house = this.house();
+    // links lead to the address that people are signed in at, whichever one the program reads
+    return house ? this.calendar().feed(secret, this.kv('origin') ?? site, house) : null;
+  }
+
+  /** One appointment as a file (RPC from the Worker). */
+  async calendarFile(uid: string, id: number, own: string | undefined, site: string): Promise<string | null> {
+    const house = this.house();
+    return house && this.people.member(uid) ? this.calendar().file(uid, id, own, site, house) : null;
+  }
+
   private leaveForms?: LeaveForms;
 
   /** The leave requests (ADR 0043): created on first use, talks to this house only through this small host. */
   private leave(): LeaveForms {
     if (this.leaveForms) return this.leaveForms;
-    const member = (uid: string) => {
-      const row = this.memberRow(uid);
-      return row && !row.banned ? { name: row.name } : undefined;
-    };
     this.leaveForms = new LeaveForms({
       sql: this.sql,
       tx: (fn) => this.ctx.storage.transactionSync(fn),
       now: () => Date.now(),
       today: () => new Date(Date.now() + BANGKOK).toISOString().slice(0, 10),
-      member,
-      members: () =>
-        this.sql
-          .exec<{ uid: string }>('SELECT uid FROM members WHERE banned = 0 ORDER BY joined, uid')
-          .toArray()
-          .map((r) => r.uid),
+      ...this.people,
       ownerUid: () => this.sql.exec<{ uid: string }>("SELECT uid FROM members WHERE role = 'owner' LIMIT 1").one().uid,
       perms: (uid) => this.permsOfUid(uid),
       rolePerms: (id) => this.roleDefs().find((r) => r.id === id)?.perms,
@@ -1213,11 +1329,17 @@ export class SpaceDO extends DurableObject<Env> {
       },
       send: (ws, msg) => this.send(ws, msg),
       push: (uids, actor, key, body) => this.nudge(uids, actor, this.pushPayload(key, body)),
-      mail: (uids, draft, { label, query }) => {
-        const house = this.house();
-        if (house) this.mail().send(uids, { ...draft, action: { label, path: `/h/${house.id}?${query}` } });
-      },
+      mail: (uids, draft, action) => this.mailAbout(uids, draft, action),
       wake: () => this.scheduleAlarm(),
+      days: () => {
+        this.calendar().daysChanged();
+        // and an open house counts the time to the next standup by itself
+        for (const z of this.meetZones()) {
+          const state = this.meet(z);
+          if (state.settings.daily) this.publishMeet(z, state);
+        }
+      },
+      shown: () => this.calendar().leaveShown(),
       filesGone: () => this.ctx.waitUntil(Promise.resolve().then(() => this.drainTaskFiles())),
       roomOk: (ch, uid) => {
         const room = this.channel(ch);
@@ -1863,6 +1985,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.tasks().leave(target, victim.name);
     this.plans().gone(target);
     this.leave().gone(target);
+    this.calendar().gone(target);
     if (this.ctx.storage.transactionSync(() => releaseWork(this.sql, target)))
       this.broadcast({ v: 1, t: 'work.changed' });
     // someone who left (or was removed) is no longer notified by this house
@@ -1940,6 +2063,7 @@ export class SpaceDO extends DurableObject<Env> {
     this.tasks().erase(uid);
     this.plans().forget(uid);
     this.leave().gone(uid);
+    this.calendar().gone(uid, true);
     this.mail().forget(uid);
     this.revokeTeamAccess(uid, true);
     this.dropDeskNotes('uid = ?', uid);
@@ -3297,7 +3421,10 @@ export class SpaceDO extends DurableObject<Env> {
     if (typeof next === 'string') return this.send(ws, { v: 1, t: 'activity.error', message: next });
     if (new TextEncoder().encode(JSON.stringify(next)).length > 512 * 1024)
       return this.send(ws, { v: 1, t: 'activity.error', message: 'พื้นที่กิจกรรมเต็ม ลบรายการเก่าก่อน' });
+    if (m.action.kind === 'book' && this.calendar().roomTaken(m.action.zone, m.action.start, m.action.end))
+      return this.send(ws, { v: 1, t: 'activity.error', message: 'มีนัดในปฏิทินใช้ห้องนี้อยู่ เลือกเวลาอื่น' });
     this.saveActivity(area, next, now);
+    if (area === 'office') this.calendarMoved();
     if (
       m.t === 'social' &&
       (m.action.kind === 'choice.new' || m.action.kind === 'signup.new' || m.action.kind === 'ask.new')
@@ -6566,8 +6693,8 @@ export class SpaceDO extends DurableObject<Env> {
     if (planAt !== null) times.push(Math.max(now + 1, planAt));
     const mailAt = this.mail().deadline();
     if (mailAt !== null) times.push(Math.max(now + 1000, mailAt));
-    const leaveAt = this.leave().deadline();
-    if (leaveAt !== null) times.push(Math.max(now + 1000, leaveAt));
+    for (const at of [this.leave().deadline(), this.calendar().deadline()])
+      if (at !== null) times.push(Math.max(now + 1000, at));
     const dg = dgDeadline(this.dg());
     if (dg !== null) times.push(dg);
     const call = this.sql.exec<{ at: number | null }>('SELECT MIN(at) AS at FROM calls').one().at;
@@ -6581,10 +6708,7 @@ export class SpaceDO extends DurableObject<Env> {
     }
     if (pushing) {
       // the next daily standup strictly ahead (nextDaily allows a minute of grace)
-      for (const z of this.meetZones()) {
-        const daily = nextDaily(this.meet(z).settings, now + 61_000);
-        if (daily !== null) times.push(daily);
-      }
+      times.push(...this.standups(now + 61_000));
       const wake = batchWake(
         this.sql.exec<BatchRow>('SELECT last, pending, total FROM push_batch WHERE pending > 0').toArray(),
       );
@@ -6625,6 +6749,7 @@ export class SpaceDO extends DurableObject<Env> {
     const note = /^n:(\d{1,12})$/.exec(key);
     const plan = /^tk:plan:(\d{1,12})$/.exec(key);
     const leave = /^lv:(\d{1,12}|inbox)$/.exec(key);
+    const calendar = /^cal(?::(\d{1,12}))?$/.exec(key);
     const query = room
       ? `?ch=${room[1]}`
       : note
@@ -6633,14 +6758,17 @@ export class SpaceDO extends DurableObject<Env> {
           ? `?plan=${plan[1]}`
           : leave
             ? `?leave=${leave[1]}`
-            : '';
+            : calendar
+              ? `?cal=${calendar[1] ?? 'today'}`
+              : '';
     return {
       v: 1,
       title: house?.name ?? 'ตั้งวง',
       body,
       tag: `${house?.id ?? ''}:${key}`,
       // a room message opens the app on that room's chat (?ch=), a comment on a note the board at that note (?note=), what
-      // a meeting brought that plan (?plan=), a leave request that request (?leave=), and anything else the house
+      // a meeting brought that plan (?plan=), a leave request that request (?leave=), an appointment the calendar at it
+      // (?cal=), and anything else the house
       url: house ? `/h/${house.id}${query}` : '/',
     };
   }
@@ -7177,13 +7305,26 @@ export class SpaceDO extends DurableObject<Env> {
     this.queuePush(uids, ev.uid, payload, ttl, evenHere);
   }
 
+  /** The next daily standup of every meeting room that has one. The house's holidays are left out, as in its calendar. */
+  private standups(from: number): number[] {
+    const set = this.meetZones()
+      .map((z) => this.meet(z).settings)
+      .filter((s) => s.daily);
+    if (!set.length) return [];
+    const off = this.standupsOff(from);
+    return set.map((s) => nextDaily(s, from, off)).filter((t): t is number => t !== null);
+  }
+
+  /** The house's holidays from a moment on, as far ahead as somebody looks for the next standup. */
+  private standupsOff(from: number): string[] {
+    return this.leave().holidaysIn(dayKey(from), dayKey(from + STANDUP_LOOK_MS));
+  }
+
   /** The daily standup time has come: tell the members who are away (people in the house get a notice on screen). */
   private pushDaily(now: number) {
     if (!this.pushWanted()) return;
     // the time of any meeting room's daily standup (one push for each time, however many rooms share it)
-    const times = this.meetZones()
-      .map((z) => nextDaily(this.meet(z).settings, now - 4 * 60_000))
-      .filter((t): t is number => t !== null && t <= now + 1000);
+    const times = this.standups(now - 4 * 60_000).filter((t) => t <= now + 1000);
     const at = times.length ? Math.max(...times) : null;
     if (at === null || this.kv('push_daily') === String(at)) return;
     this.setKv('push_daily', String(at));
@@ -7309,6 +7450,7 @@ export class SpaceDO extends DurableObject<Env> {
     }
     this.plans().tick(now);
     this.leave().tick();
+    this.calendar().tick();
     await this.mail().flush();
     this.tasks().sweepFiles();
     await this.drainTaskFiles();
@@ -8274,6 +8416,10 @@ export class SpaceDO extends DurableObject<Env> {
       view.slackDaily = true;
       view.slackReview = true;
     }
+    if (state.settings.daily) {
+      const off = this.standupsOff(now);
+      if (off.length) view.off = off;
+    }
     return view;
   }
 
@@ -8477,7 +8623,10 @@ export class SpaceDO extends DurableObject<Env> {
       if (!publish) return null;
       this.publishMeet(zone, r.state);
       // a new daily standup time moves the push alarm
-      if (action.t === 'config') this.scheduleAlarm();
+      if (action.t === 'config') {
+        this.scheduleAlarm();
+        this.calendarMoved();
+      }
       // a round that ran to its end: what was said becomes changes on the linked board (ADR 0051)
       if (s.standup && !r.state.standup) this.plans().roundEnded(zone);
     }
@@ -11755,10 +11904,18 @@ export class SpaceDO extends DurableObject<Env> {
     if (m.t === 'work') return this.workMessage(ws, me, m, now);
     if (isTaskMsg(m)) {
       this.tasks().handle(ws, me.uid, m);
-      if (!BOARD_READS.has(m.t)) this.boardsChanged(now);
+      if (!BOARD_READS.has(m.t)) {
+        this.boardsChanged(now);
+        this.calendarMoved();
+      }
       return this.meetLinksStale(m.t);
     }
-    if (isLeaveMsg(m)) return this.leave().handle(ws, me.uid, m);
+    if (isLeaveMsg(m)) {
+      this.leave().handle(ws, me.uid, m);
+      if (!LEAVE_READS.has(m.action.op)) this.calendarMoved();
+      return;
+    }
+    if (m.t === 'cal') return this.calendar().handle(ws, me.uid, m);
     if (m.t === 'area.add' || m.t === 'area.edit' || m.t === 'area.del' || m.t === 'area.restore')
       return this.areaChange(ws, me, m, now);
     if (m.t === 'area.go') return this.areaGo(ws, me, m.id, now);
@@ -12887,6 +13044,7 @@ export class SpaceDO extends DurableObject<Env> {
       text ??= JSON.stringify(msg);
       this.sendRaw(ws, text);
     }
+    if (msg.t === 'event' || msg.t === 'event.del') this.calendarMoved();
   }
 }
 

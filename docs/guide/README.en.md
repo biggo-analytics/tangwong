@@ -74,13 +74,13 @@ want in. When somebody is removed from the house, all links made before stop wor
 
 The bar at the far left has five buttons.
 
-| Button              | What it opens                                                                                                                    |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| **ห้อง** (rooms)     | Opens or folds the side panel with the rooms and the people                                                                      |
-| **เล่น** (play)      | **วงเกม** (game tables), **ลีก** (league) and **กิจกรรม** (activities). The number on the button says how many tables have players |
-| **นัด** (plan)       | **ประชุม** (meetings, if the house has a meeting room) and **นัดวง** (plan a time)                                                 |
-| **งาน** (work)      | **งาน** (tasks) holds the task boards of the team. **บอร์ด** (board) is the place for notes, drawings and files                   |
-| **สมาชิก** (members) | Everybody in the house. The owner and co-owners also find **ตั้งค่าบ้าน** (house settings) here                                      |
+| Button              | What it opens                                                                                                                          |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **ห้อง** (rooms)     | Opens or folds the side panel with the rooms and the people                                                                            |
+| **เล่น** (play)      | **วงเกม** (game tables), **ลีก** (league) and **กิจกรรม** (activities). The number on the button says how many tables have players       |
+| **นัด** (plan)       | **ปฏิทิน** (the calendar of the house), **ประชุม** (meetings, if the house has a meeting room) and **นัดวง** (plan a time to play or talk) |
+| **งาน** (work)      | **งาน** (tasks) holds the task boards of the team. **บอร์ด** (board) is the place for notes, drawings and files                         |
+| **สมาชิก** (members) | Everybody in the house. The owner and co-owners also find **ตั้งค่าบ้าน** (house settings) here                                            |
 
 The button at the top is **กลับหน้าแรก** (back to the home page). It asks before you leave the house. Your own face at the
 bottom opens the [house journal](play.en.md#the-house-journal).
@@ -145,32 +145,34 @@ The bar at the bottom has these buttons, from left to right.
 
 ## Shortcuts
 
-| Keys                                      | What they do                                                                     |
-| ----------------------------------------- | -------------------------------------------------------------------------------- |
-| **WASD** or the arrow keys                | Walk. Hold **Shift** to run                                                      |
-| **E**                                     | Use the thing in front of you                                                    |
-| **Enter**                                 | Open the chat                                                                    |
-| Hold **Space**                            | Speak, when [push to talk](talk-and-chat.en.md#set-the-sound) is on              |
-| **+** and **−**                           | Zoom the map                                                                     |
-| **Esc**                                   | Close the open menu or window                                                    |
-| **F** **1** **2** **3** **Q** **G** **B** | [Fight mode](play.en.md#fight-mode)                                              |
-| **E** **R** **F** **Delete**              | Pick up, turn, flip and delete things while you [decorate](house.en.md#decorate) |
-| **?** on a task board                     | The list of [shortcuts for task boards](task-boards.en.md#keyboard)              |
+| Keys                                            | What they do                                                                        |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------- |
+| **WASD** or the arrow keys                      | Walk. Hold **Shift** to run                                                         |
+| **E**                                           | Use the thing in front of you                                                       |
+| **Enter**                                       | Open the chat                                                                       |
+| Hold **Space**                                  | Speak, when [push to talk](talk-and-chat.en.md#set-the-sound) is on                 |
+| **+** and **−**                                 | Zoom the map                                                                        |
+| **Esc**                                         | Close the open menu or window                                                       |
+| **F** **1** **2** **3** **Q** **G** **B**       | [Fight mode](play.en.md#fight-mode)                                                 |
+| **E** **R** **F** **Delete**                    | Pick up, turn, flip and delete things while you [decorate](house.en.md#decorate)    |
+| **?** on a task board                           | The list of [shortcuts for task boards](task-boards.en.md#keyboard)                 |
+| **T** **J** **K** **M** **W** **D** **A** **C** | Move, change the view and add an appointment in the [calendar](calendar.en.md#keys) |
 
 The shortcuts go by the position of the key, so they also work while the keyboard is set to Thai.
 
 ## All guides
 
-| Guide                                  | Read it to find out                                                                                                                             |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Getting started (this page)            | How to begin, which button is where, and where to get help                                                                                      |
-| [The house and its rooms](house.en.md) | How to move, how the three views differ, how to claim and lock a room, build rooms, decorate, change the theme and add an area beside the house |
-| [Talk and chat](talk-and-chat.en.md)   | Who hears you, how to share a screen, why you do not hear each other, and how to chat, vote, listen to music and set notifications              |
-| [Meetings](meetings.en.md)             | How to hold a meeting and a daily standup, where the transcript and the summary are, and how they reach Slack and the task cards                |
-| [Task boards](task-boards.en.md)       | How to use boards, cards, sprints and the calendar, how to let rules do the work, and how to bring a board over from Trello                     |
-| [Play together](play.en.md)            | Which games there are, where chips come from, and how activities, fight mode, cars, poses and the house journal work                            |
-| [For house owners](house-owner.en.md)  | Who may do what, and how to name co-owners, handle leave requests, choose a plan, and hand over or delete the house                             |
-| [Get the app](apps.en.md)              | How to use it on a Mac, iPhone, Android and Windows, which devices get notifications, and how to give an AI access to a house                   |
+| Guide                                       | Read it to find out                                                                                                                             |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Getting started (this page)                 | How to begin, which button is where, and where to get help                                                                                      |
+| [The house and its rooms](house.en.md)      | How to move, how the three views differ, how to claim and lock a room, build rooms, decorate, change the theme and add an area beside the house |
+| [Talk and chat](talk-and-chat.en.md)        | Who hears you, how to share a screen, why you do not hear each other, and how to chat, vote, listen to music and set notifications              |
+| [Meetings](meetings.en.md)                  | How to hold a meeting and a daily standup, where the transcript and the summary are, and how they reach Slack and the task cards                |
+| [The calendar of the house](calendar.en.md) | How to see the schedule of the whole house, make and answer appointments, find a time that suits everybody, and see it all in Google Calendar   |
+| [Task boards](task-boards.en.md)            | How to use boards, cards, sprints and the calendar, how to let rules do the work, and how to bring a board over from Trello                     |
+| [Play together](play.en.md)                 | Which games there are, where chips come from, and how activities, fight mode, cars, poses and the house journal work                            |
+| [For house owners](house-owner.en.md)       | Who may do what, and how to name co-owners, handle leave requests, choose a plan, and hand over or delete the house                             |
+| [Get the app](apps.en.md)                   | How to use it on a Mac, iPhone, Android and Windows, which devices get notifications, and how to give an AI access to a house                   |
 
 ### Pages about one subject
 

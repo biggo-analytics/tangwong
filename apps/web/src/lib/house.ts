@@ -6,6 +6,7 @@ import {
   AREA_ID_BASE,
   type Area,
   areaOfZone,
+  type CalNotice,
   type CarState,
   type Channel,
   type ChatMsg,
@@ -537,7 +538,11 @@ export class HouseSession {
     return this.notices.value.filter((n) => n.target?.k !== 'conv' || !n.target.ch || allowed.has(n.target.ch));
   });
   readonly unseen = computed(
-    () => unreadCount(this.visibleNotices.value) + this.tasks.notices.value.unread + this.lvNotices.value.unread,
+    () =>
+      unreadCount(this.visibleNotices.value) +
+      this.tasks.notices.value.unread +
+      this.lvNotices.value.unread +
+      this.calNotices.value.unread,
   );
   /** Rooms left on their default put their messages in the bell too (a choice in the bell's settings). */
   readonly roomNotices = signal(readRoomNotices());
@@ -597,6 +602,10 @@ export class HouseSession {
   readonly lvReq = signal<LvDetail | null>(null);
   readonly lvPeople = signal<LvPerson[] | null>(null);
   readonly openLeave = signal<number | 'inbox' | 'form' | null>(null);
+  /** The calendar (ADR 0057): what the bell says about it, how often it changed since I looked, and what it opens at. */
+  readonly calNotices = signal<{ items: CalNotice[]; unread: number }>({ items: [], unread: 0 });
+  readonly calMoved = signal(0);
+  readonly openCal = signal<{ id: number; own?: string } | null>(null);
   /** The first rows of the CSV the export page would make (see `lv.csvpeek`). */
   readonly lvPeek = signal<{ period: number; type?: number; uid?: string; rows: string[][] } | null>(null);
   /** The chat rooms each meeting room shows GitHub cards from (ADR 0040). */
@@ -1107,7 +1116,7 @@ export class HouseSession {
   readonly workChanges = new Set<(id?: string) => void>();
   private askId = 0;
   /** Ask the server something that has a numbered answer. */
-  ask<T extends 'items' | 'search' | 'work'>(
+  ask<T extends 'items' | 'search' | 'work' | 'cal'>(
     msg: Omit<Extract<OutMsg, { t: T }>, 'req'>,
   ): Promise<Extract<SpaceServerMsg, { t: T }> | null> {
     return new Promise((resolve) => {
@@ -1555,6 +1564,7 @@ export class HouseSession {
         this.tasks.reset();
         this.tasks.loadNotices();
         this.send({ t: 'lv', action: { op: 'badge' } });
+        this.send({ t: 'cal', req: 0, action: { op: 'notices' } });
         this.joined = true;
         this.binPen = m.bin === true;
         dndUntil.value = m.dnd ?? 0;
@@ -1851,9 +1861,16 @@ export class HouseSession {
       case 'work.changed':
         for (const listener of this.workChanges) listener(m.id);
         return;
+      case 'cal.moved':
+        this.calMoved.value++;
+        return;
+      case 'cal.notices':
+        this.calNotices.value = m;
+        return;
       case 'work':
       case 'items':
       case 'search':
+      case 'cal':
         this.asks.get(m.req)?.(m);
         this.asks.delete(m.req);
         return;

@@ -63,7 +63,7 @@ are optional: they stay off until an operator sets the secret or service that th
   [transcription and dictation](#meeting-transcription-and-dictation), [AI review](#ai-review-of-a-meeting),
   [meeting to task board](#from-a-meeting-to-a-task-board), [summaries to Slack](#meeting-summaries-to-slack),
   [calls](#calls-to-someone-away)
-- **Work**: [task boards](#task-boards), [leave requests](#leave-requests),
+- **Work**: [task boards](#task-boards), [leave requests](#leave-requests), [calendar](#calendar),
   [work and incidents](#work-and-incidents), [team workspaces](#team-workspaces), [house plans](#house-plans)
 - **Outside services**: [data of a team workspace](#external-data-and-connections-of-a-team-workspace),
   [GitHub cards](#github-cards-in-chat-rooms-and-meeting-rooms), [AI connections](#ai-connections-mcp),
@@ -188,11 +188,11 @@ are optional: they stay off until an operator sets the secret or service that th
 - A full house or table still takes somebody who is not inside yet: the quietest extra connection of whoever holds the
   most gives way.
 - Work that costs more than its message has a limit of its own, so that one member cannot keep a house busy
-  ([ADR 0054](docs/adr/0054-shares-and-budgets.en.md)): searches through the whole history (30 in a row, then 3 per
-  second), changes on task boards (6,000 cards at once, refilled by 400 per second; one large change always fits and the
+  ([ADR 0054](docs/adr/0054-shares-and-budgets.en.md)): searches through the whole history and looks at the calendar (30 in a
+  row, then 3 per second), changes on task boards (6,000 cards at once, refilled by 400 per second; one large change always fits and the
   next one waits) and buy-ins at game tables (40 per minute).
-- Notices that one member causes on the devices of others through boards, leave requests and loans: 20 in a row, then one
-  every 20 seconds, while the app lists all of them. A person's new events are announced 5 times in 10 minutes. A house
+- Notices that one member causes on the devices of others through boards, leave requests, the calendar and loans: 20 in a
+  row, then one every 20 seconds, while the app lists all of them. A person's new events are announced 5 times in 10 minutes. A house
   sends its LINE group at most 40 messages a day, 20 of them about new events.
 - Write endpoints: 30 requests per minute per user and per endpoint group, using the Workers Rate Limiting binding
   `LIMITER`. Without a session the network counts instead: an IPv4 address, or the /64 of an IPv6 address. House and table
@@ -460,10 +460,41 @@ are optional: they stay off until an operator sets the secret or service that th
 - **Who is away and CSV.** Both use `leaveView` again: dates, type and status, never a reason. The CSV is only for
   `leave.all`, is built in the Worker, sent as text and never as a link, and a cell that starts like a formula gets an
   apostrophe in front.
+- **What the whole house sees.** The [calendar](#calendar) shows approved leave to every member: the name, the days and the word
+  ลา. Holders of `forms` can let it name the type as well, or show nothing. The form says which before a request is sent.
 - **How it goes away.** Leaving, removal or forgetting deletes the person's requests with their log and documents, notices,
   cards, team place, stand-ins and adjustments, and drops them from waiting approver lists (the owner takes over an empty
   list). What they did to requests of others stays without their name and words. The name of the adjuster in an adjustment
   about someone else is cleared when the adjuster is erased.
+
+#### Calendar
+
+`apps/worker/src/house-calendar.ts`, `calendar-tasks.ts`, `calendar-routes.ts` ([ADR 0057](docs/adr/0057-house-calendar.en.md))
+
+- **What is kept.** Appointments and important dates (title, days, time, place, room, notes, what repeats, reminder), who made
+  them, who is invited and what each answered, the last 100 notices of each person, who takes the list of the day, and one
+  secret address for each person who asked for it. Everything else in the view is read where it lives.
+- **Who sees what.** The house decides for each person on every look and sends nothing that this person may not see. An item is
+  open to the house or closed to its maker and guests. Of a closed one others see nothing, or, when it takes a meeting room,
+  only that the room is taken. Tasks and sprints follow the rule for reading the board, projects that of the project.
+- **Who changes what.** The maker, and holders of `board` for items they can see. An answer counts for the member whose socket
+  sent it. The server checks the item, the rights, the room and the limits again for every change.
+- **Free times.** Anybody in the house can ask when up to 50 members have time. The answer says who is busy and when. It names the
+  appointment only if the one who asks may see it, and says "on leave" only where the calendar shows leave.
+- **The address for other programs** (`GET /api/cal/:id/:file`). Google Calendar, Apple and Outlook cannot sign in, so whoever
+  knows the address can read it. It is made only on request and holds 192 random bits. It shows the appointments, tasks and
+  leave of its owner, and the important dates and holidays of the house; never the leave of others or the notes of an item. A new
+  one or closing it ends the old one at once, and so does leaving the house. Requests are limited per network and house. Like
+  any address it can appear in the Worker's request logs, which only the operator can read.
+- **A single appointment as a file** (`GET /api/houses/:id/cal/:item`) needs the session of a member who can see it. Text in
+  these files is escaped by the kernel (RFC 5545), so a title cannot add a line of its own.
+- **Limits.** 1,000 items in a house that are not over, 300 of one person, 200 guests, 200 single changes of one item, and 62
+  days and 1,500 entries in one look. Looks, searches for a time and changes that take a room share a budget with
+  [other wide searches](#rate-limits). What one member puts into the bells of others has a budget too: 2,000 notices at
+  once, refilled by 20 per second.
+- **How it goes away.** What has been over for two years is deleted when somebody adds an item. Leaving or removal deletes the
+  person's answers, notices, address and settings. What they made stays with the house, except for items that nobody else can
+  see. Erasing a person deletes those too, with every notice about them.
 
 #### Work and incidents
 
@@ -797,8 +828,8 @@ keeps:
   private ones only to their writer. Deleted with the desk, when the desk is released, or by the writer.
 - **Meeting rooms**: stand-up updates, summaries, agenda, tasks, meeting chat, the meeting whiteboard, 90 days of
   transcript, 30 days of proposed task changes, and at most 200 GitHub cards per room with each person's own notice level.
-- **Work**: [task boards](#task-boards), [leave requests](#leave-requests), [work and incidents](#work-and-incidents) and
-  [team workspaces](#team-workspaces), each with its own rules above.
+- **Work**: [task boards](#task-boards), [leave requests](#leave-requests), the [calendar](#calendar),
+  [work and incidents](#work-and-incidents) and [team workspaces](#team-workspaces), each with its own rules above.
 - **Events and replies**. Events more than 7 days past are deleted when somebody adds a new one.
 - **The house itself**: layout and decor, and the areas beside the house with theirs. A piece keeps the member id of
   whoever placed it until they erase their data. A deleted area can be brought back for 7 days. Also the whiteboard (latest
@@ -856,7 +887,8 @@ for data requests is set with the secret `PRIVACY_CONTACT`.
   - their notes, comments and hearts, notes stuck on desks, events and replies, and every file they uploaded;
   - their meeting chat and updates, their transcript lines and the task changes proposed from them;
   - their comments, reactions, history and attachments on task boards, their leave requests and the documents in them, the
-    work items they ever owned and their access and records in team workspaces;
+    appointments and important dates they made with their answers to others, the work items they ever owned and their access
+    and records in team workspaces;
   - the house journal and displayed badge, votes, sign-ups and questions, league statistics and data at game tables, and
     the settings and bag of fight mode;
   - push subscriptions and pending notifications, calls, do-not-disturb, their rows in the security history, and usage
@@ -1055,7 +1087,7 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 - **คำขอ**: [CSRF](#csrf-และ-websocket-ข้ามเว็บไซต์), [ข้อมูลที่รับเข้ามา](#ข้อมูลที่รับเข้ามา-input), [การจำกัดอัตรา](#การจำกัดอัตรา-rate-limit), [header ด้านความปลอดภัย](#header-ด้านความปลอดภัย), [WebAssembly](#webassembly-ใน-worker)
 - **เกม**: [ความยุติธรรมของเกม](#ความยุติธรรมของเกม), [ชิป](#ชิป)
 - **การคุยและการประชุม**: [เสียงและวิดีโอ](#เสียงและวิดีโอ), [การถอดเสียงและการพูดเพื่อร่างข้อความ](#การถอดเสียงประชุมและการพูดเพื่อร่างข้อความ), [AI ช่วยร่างสรุป](#ai-ช่วยร่างสรุปประชุม), [จากประชุมถึงบอร์ดงาน](#จากประชุมถึงบอร์ดงาน), [การส่งสรุปไป Slack](#การส่งสรุปประชุมไป-slack), [การโทร](#โทรหาคนที่ไม่ได้อยู่ในบ้าน)
-- **งาน**: [บอร์ดงาน](#บอร์ดงาน), [ใบลา](#ใบลา), [งานและเหตุขัดข้อง](#งานและเหตุขัดข้อง), [พื้นที่ทีม](#พื้นที่ทีม), [แพ็กเกจบ้าน](#แพ็กเกจบ้าน)
+- **งาน**: [บอร์ดงาน](#บอร์ดงาน), [ใบลา](#ใบลา), [ปฏิทิน](#ปฏิทิน), [งานและเหตุขัดข้อง](#งานและเหตุขัดข้อง), [พื้นที่ทีม](#พื้นที่ทีม), [แพ็กเกจบ้าน](#แพ็กเกจบ้าน)
 - **บริการภายนอก**: [ข้อมูลของพื้นที่ทีม](#ข้อมูลภายนอกและการเชื่อมต่อของพื้นที่ทีม), [การ์ด GitHub](#การ์ด-github-ในห้องแชทและห้องประชุม), [ผู้ช่วย AI](#การเชื่อมต่อผู้ช่วย-ai-mcp), [บอท LINE](#บอทกลุ่ม-line-ไม่บังคับ), [YouTube](#เพลงในบ้าน-youtube), [Google Calendar](#การเพิ่มนัดลง-google-calendar-ไม่บังคับ), [Google Analytics](#การวัดการใช้งานด้วย-google-analytics)
 - **ไฟล์ การแจ้งเตือน และการเล่น**: [ไฟล์ที่แชร์](#ไฟล์ที่แชร์), [Web Push](#การแจ้งเตือน-web-push-ไม่บังคับ), [แจ้งเตือนในแอป Android](#การแจ้งเตือนในแอป-android-fcm), [ห้ามรบกวน](#ห้ามรบกวน), [กิจกรรม](#กิจกรรมในบ้าน), [โหมดต่อสู้](#โหมดต่อสู้)
 - **ข้อมูลส่วนบุคคล**: [ข้อมูลที่จัดเก็บ](#ข้อมูลที่จัดเก็บ), [การลบข้อมูลส่วนบุคคล](#การลบข้อมูลส่วนบุคคล-pdpa), [รายงานปัญหา](#รายงานปัญหาและข้อเสนอแนะ), [รายงานข้อผิดพลาดอัตโนมัติ](#รายงานข้อผิดพลาดอัตโนมัติ)
@@ -1118,8 +1150,8 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 - WebSocket ของบ้าน: 20 message ต่อวินาทีต่อการเชื่อมต่อ เส้นปากกากับสัญญาณ WebRTC ใช้ตัวนับร่วมกันอีกชุด ซึ่งให้ปากกาไม่เกิน 80 ต่อวินาทีและสัญญาณไม่เกิน 240 ต่อวินาที สำหรับ message ทั่วไป ทุกการเชื่อมต่อของสมาชิกคนเดียวกันใช้โควตาร่วมอีกชั้น คือส่งพร้อมกันได้ 30 message แล้วเติม 20 ต่อวินาที การเดินไม่เกิน 10 ครั้งต่อวินาทีและ 3 ครั้งใน 200 ms บ้านหนึ่งรับไม่เกิน 50 การเชื่อมต่อ
 - WebSocket ของโต๊ะเกม: 20 message ต่อวินาที จำกัดการส่งแชทถี่ และไม่เกิน 24 การเชื่อมต่อต่อโต๊ะ
 - บ้านหรือโต๊ะที่เต็มยังรับคนที่ยังไม่ได้อยู่ข้างใน การเชื่อมต่อส่วนเกินที่เงียบที่สุดของคนที่เปิดไว้มากที่สุดเป็นฝ่ายหลีกให้
-- งานที่หนักกว่า message ของมันมีขีดจำกัดของตัวเอง เพื่อไม่ให้สมาชิกคนเดียวทำให้บ้านทั้งหลังช้า ([ADR 0054](docs/adr/0054-shares-and-budgets.md)) ได้แก่ การค้นหาในประวัติทั้งหมด (ติดกัน 30 ครั้ง จากนั้น 3 ครั้งต่อวินาที) การแก้บอร์ดงาน (6,000 การ์ดในคราวเดียว คืนโควตา 400 การ์ดต่อวินาที งานใหญ่หนึ่งครั้งทำได้เสมอแล้วงานถัดไปรอ) และการซื้อชิปเข้าโต๊ะ (40 ครั้งต่อนาที)
-- การแจ้งเตือนที่สมาชิกคนหนึ่งทำให้ดังบนเครื่องของคนอื่น ผ่านบอร์ดงาน ใบลา และการยืมชิป: ติดกัน 20 ครั้ง จากนั้น 20 วินาทีต่อครั้ง โดยแอปยังแสดงครบทุกรายการ นัดใหม่ของแต่ละคนประกาศ 5 ครั้งใน 10 นาที บ้านหนึ่งส่งข้อความเข้ากลุ่ม LINE ไม่เกิน 40 ข้อความต่อวัน ในจำนวนนี้เป็นเรื่องนัดใหม่ไม่เกิน 20
+- งานที่หนักกว่า message ของมันมีขีดจำกัดของตัวเอง เพื่อไม่ให้สมาชิกคนเดียวทำให้บ้านทั้งหลังช้า ([ADR 0054](docs/adr/0054-shares-and-budgets.md)) ได้แก่ การค้นหาในประวัติทั้งหมดและการดูปฏิทิน (ติดกัน 30 ครั้ง จากนั้น 3 ครั้งต่อวินาที) การแก้บอร์ดงาน (6,000 การ์ดในคราวเดียว คืนโควตา 400 การ์ดต่อวินาที งานใหญ่หนึ่งครั้งทำได้เสมอแล้วงานถัดไปรอ) และการซื้อชิปเข้าโต๊ะ (40 ครั้งต่อนาที)
+- การแจ้งเตือนที่สมาชิกคนหนึ่งทำให้ดังบนเครื่องของคนอื่น ผ่านบอร์ดงาน ใบลา ปฏิทิน และการยืมชิป: ติดกัน 20 ครั้ง จากนั้น 20 วินาทีต่อครั้ง โดยแอปยังแสดงครบทุกรายการ นัดใหม่ของแต่ละคนประกาศ 5 ครั้งใน 10 นาที บ้านหนึ่งส่งข้อความเข้ากลุ่ม LINE ไม่เกิน 40 ข้อความต่อวัน ในจำนวนนี้เป็นเรื่องนัดใหม่ไม่เกิน 20
 - endpoint ที่เขียนข้อมูล: 30 คำขอต่อนาทีต่อผู้ใช้และต่อกลุ่ม endpoint ผ่าน Workers Rate Limiting binding `LIMITER` ถ้าไม่มี session จะนับตามเครือข่ายแทน คือ IPv4 หนึ่งเลข หรือช่วง /64 ของ IPv6 การเชื่อมต่อของบ้านและโต๊ะแยกกลุ่มกัน ถ้า binding หาย เส้นทางที่ต้องใช้จะปฏิเสธคำขอ webhook ถูกนับกับผู้ส่งเฉพาะเมื่อลายเซ็นผิด เพราะผู้ให้บริการส่ง webhook ของลูกค้าทุกคนจากที่อยู่ชุดเดียวกัน
 - สิ่งที่ทั้งเว็บไซต์ใช้ร่วมกันแบ่งเป็นส่วนต่อวันตาม UTC ให้แต่ละคนและแต่ละเครือข่าย (`apps/worker/src/shares.ts`)
 
@@ -1239,7 +1271,21 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 - **เอกสาร** JPG, PNG, WebP หรือ PDF ไฟล์ละไม่เกิน 10 MB ใบละ 5 ไฟล์ และบ้านละ 500 MB ไบต์แรกต้องตรงกับชนิดไฟล์ เก็บใน `FileDO` ของบ้าน แยกจากไฟล์ที่แชร์ และส่งพร้อม CSP แบบ sandbox ไฟล์ที่ยังไม่มีคำขอใดใช้เปิดได้เฉพาะคนอัปโหลด มีได้ครั้งละไม่เกิน 10 ไฟล์ และถูกทิ้งหลังหนึ่งวัน
 - **วันหยุดและการปรับวันลา** วันหยุดบริษัท (วันที่และชื่อ) ไม่ใช่ข้อมูลส่วนตัว การปรับวันลาคือการเพิ่มหรือลดวันของคนหนึ่ง พร้อมเหตุผลที่ต้องกรอกและผู้ปรับ อ่านได้เฉพาะคนนั้นกับผู้มี `forms`
 - **ใครลาบ้างและ CSV** ใช้ `leaveView` เช่นกัน มีแค่วัน ประเภท และสถานะ ไม่มีเหตุผล CSV เฉพาะผู้มี `leave.all` สร้างใน Worker ส่งเป็นข้อความ ไม่ใช่ลิงก์ และเซลล์ที่ขึ้นต้นเหมือนสูตรมีเครื่องหมาย `'` นำหน้า
+- **สิ่งที่ทั้งบ้านเห็น** [ปฏิทิน](#ปฏิทิน)แสดงการลาที่อนุมัติแล้วให้สมาชิกทุกคนเห็นชื่อ วันที่ และคำว่า “ลา” ผู้มี `forms` เลือกให้บอกประเภทด้วยหรือไม่แสดงเลยได้ ฟอร์มบอกเรื่องนี้ก่อนส่งคำขอ
 - **การลบ** การออกจากบ้าน ถูกเชิญออก หรือลบข้อมูลจะลบคำขอพร้อมบันทึกและเอกสาร การแจ้งเตือน การ์ด ที่ในทีม การตอบแทน และการปรับวันลาของคนนั้น และเอาชื่อออกจากรายชื่อผู้อนุมัติของใบที่ยังรอ (เจ้าของบ้านรับช่วงเมื่อไม่เหลือผู้อนุมัติ) สิ่งที่คนนั้นทำกับใบของคนอื่นยังอยู่โดยไม่มีชื่อและข้อความ ชื่อผู้ปรับในการปรับของคนอื่นถูกล้างเมื่อผู้ปรับถูกลบข้อมูล
+
+#### ปฏิทิน
+
+`apps/worker/src/house-calendar.ts`, `calendar-tasks.ts`, `calendar-routes.ts` ([ADR 0057](docs/adr/0057-house-calendar.md))
+
+- **สิ่งที่เก็บ** นัดหมายและวันสำคัญ (ชื่อ วัน เวลา สถานที่ ห้อง รายละเอียด การซ้ำ และเวลาเตือน) คนสร้าง คนที่ถูกชวนและคำตอบของแต่ละคน การแจ้งเตือน 100 รายการล่าสุดของแต่ละคน ใครรับสรุปของวัน และลิงก์ลับคนละหนึ่งลิงก์สำหรับคนที่ขอสร้าง อย่างอื่นในปฏิทินอ่านจากที่ที่ข้อมูลนั้นอยู่
+- **ใครเห็นอะไร** บ้านตัดสินให้แต่ละคนทุกครั้งที่ดู และไม่ส่งสิ่งที่คนนั้นไม่มีสิทธิ์เห็น รายการหนึ่งเปิดให้ทั้งบ้าน หรือเห็นเฉพาะคนสร้างกับคนที่ถูกชวน คนอื่นไม่เห็นรายการแบบหลัง ถ้านัดนั้นใช้ห้องประชุมจะเห็นแค่ว่ามีคนใช้ห้อง งานและสปรินต์ใช้สิทธิ์อ่านของบอร์ด โครงการใช้สิทธิ์ของโครงการ
+- **ใครแก้อะไรได้** คนสร้าง และผู้มี `board` สำหรับรายการที่ตัวเองเห็น คำตอบนัดเป็นของสมาชิกที่ส่งมาทาง socket นั้นเสมอ และทุกครั้งที่แก้ เซิร์ฟเวอร์ตรวจรายการ สิทธิ์ ห้อง และขีดจำกัดใหม่
+- **การหาเวลาว่าง** ใครในบ้านก็ถามได้ว่าสมาชิกไม่เกิน 50 คนว่างเมื่อไร คำตอบบอกว่าใครไม่ว่างช่วงไหน บอกชื่อนัดเฉพาะเมื่อคนถามเห็นนัดนั้นได้ และบอกว่า “ลา” เฉพาะเมื่อปฏิทินของบ้านแสดงการลา
+- **ลิงก์สำหรับโปรแกรมอื่น** (`GET /api/cal/:id/:file`) Google Calendar, Apple และ Outlook เข้าสู่ระบบไม่ได้ ใครรู้ลิงก์จึงอ่านได้ ลิงก์สร้างเมื่อเจ้าตัวขอเท่านั้น และมีเลขสุ่ม 192 บิต ในนั้นมีนัด งาน และวันลาของเจ้าของลิงก์ กับวันสำคัญและวันหยุดของบ้าน ไม่มีวันลาของคนอื่นและไม่มีรายละเอียดของนัด เมื่อเปลี่ยนหรือปิดลิงก์ หรือออกจากบ้าน ลิงก์เดิมใช้ไม่ได้ทันที จำนวนคำขอจำกัดต่อเครือข่ายและต่อบ้าน ลิงก์นี้อาจปรากฏใน log คำขอของ Worker เหมือนที่อยู่อื่น ซึ่งอ่านได้เฉพาะผู้ดูแลระบบ
+- **นัดเดียวเป็นไฟล์** (`GET /api/houses/:id/cal/:item`) ต้องใช้ session ของสมาชิกที่เห็นนัดนั้นได้ ข้อความในไฟล์ถูกแปลงอักขระพิเศษใน Rust ตาม RFC 5545 ชื่อนัดจึงแทรกบรรทัดของตัวเองไม่ได้
+- **ขีดจำกัด** บ้านละ 1,000 รายการที่ยังไม่จบ คนละ 300 รายการ แขก 200 คน การแก้เฉพาะครั้ง 200 ครั้งต่อรายการ และดูได้ครั้งละ 62 วันหรือ 1,500 รายการ การดู การหาเวลาว่าง และการแก้ที่ใช้ห้องประชุม ใช้โควตาร่วมกับ[การค้นหาอื่น](#การจำกัดอัตรา-rate-limit) การแจ้งเตือนที่คนหนึ่งใส่ในกระดิ่งของคนอื่นมีโควตาเช่นกัน คือ 2,000 รายการในคราวเดียว คืนวินาทีละ 20 รายการ
+- **การลบ** รายการที่จบไปเกินสองปีถูกลบเมื่อมีคนเพิ่มรายการใหม่ การออกจากบ้านหรือถูกเชิญออกลบคำตอบ การแจ้งเตือน ลิงก์ และค่าตั้งของคนนั้น สิ่งที่คนนั้นสร้างยังอยู่กับบ้าน ยกเว้นรายการที่ไม่มีคนอื่นเห็น การลบข้อมูลลบรายการเหล่านั้นด้วย พร้อมทุกการแจ้งเตือนที่พูดถึงมัน
 
 #### งานและเหตุขัดข้อง
 
@@ -1406,7 +1452,7 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 - **รูปของโน้ตและความคิดเห็น** เป็นไฟล์ปกติของบ้านที่อัปโหลดด้วย `quiet=1` ระบบตรวจว่าเป็นรูปของผู้เขียนเองที่ทั้งบ้านเห็นได้ก่อนโพสต์ และลบพร้อมโน้ตหรือความคิดเห็น เว้นแต่ข้อความแชท โหวต หรือโน้ตอื่นยังใช้อยู่
 - **โน้ตแปะโต๊ะ**: ไม่เกิน 200 ตัวอักษร เก็บชื่อผู้เขียนและเวลา โน้ตสาธารณะให้ทั้งบ้านเห็น โน้ตส่วนตัวส่งให้เฉพาะผู้เขียน ลบเมื่อโต๊ะถูกลบหรือปล่อย หรือผู้เขียนลบเอง
 - **ห้องประชุม**: อัปเดต stand-up สรุป วาระ งาน แชท ไวท์บอร์ดของห้องประชุม บทถอดเสียงย้อนหลัง 90 วัน รายการแก้บอร์ดงานที่เสนอย้อนหลัง 30 วัน และการ์ด GitHub ไม่เกิน 200 ใบต่อห้องพร้อมระดับการแจ้งเตือนของแต่ละคน
-- **งาน**: [บอร์ดงาน](#บอร์ดงาน), [ใบลา](#ใบลา), [งานและเหตุขัดข้อง](#งานและเหตุขัดข้อง) และ[พื้นที่ทีม](#พื้นที่ทีม) ซึ่งมีกติกาของตัวเองตามหัวข้อด้านบน
+- **งาน**: [บอร์ดงาน](#บอร์ดงาน), [ใบลา](#ใบลา), [ปฏิทิน](#ปฏิทิน), [งานและเหตุขัดข้อง](#งานและเหตุขัดข้อง) และ[พื้นที่ทีม](#พื้นที่ทีม) ซึ่งมีกติกาของตัวเองตามหัวข้อด้านบน
 - **นัดและการตอบนัด** นัดที่ผ่านไปเกิน 7 วันถูกลบเมื่อมีคนเพิ่มนัดใหม่
 - **ตัวบ้าน**: ผังบ้านและของแต่งบ้าน รวมถึงพื้นที่ข้างบ้านพร้อมของในนั้น ของแต่ละชิ้นเก็บรหัสของคนที่วางจนกว่าคนนั้นจะลบข้อมูล พื้นที่ที่ถูกลบเรียกคืนได้ภายใน 7 วัน นอกจากนี้มีไวท์บอร์ด (800 เส้นล่าสุด ไม่มีชื่อผู้วาด) และคิวเพลงพร้อมชื่อผู้เพิ่ม
 - **สมุดประจำบ้าน** SpaceDO เก็บจำนวนวันและวันล่าสุดตามเวลาไทยที่สมาชิกแต่ละคนร่วมกิจกรรม ฝากโน้ต เพิ่มเพลง เล่นกับเพื่อน และได้รับคำขอบคุณ รวมถึงวันล่าสุดที่ส่งคำขอบคุณ วันที่ได้เข็มกลัด และเข็มกลัดที่เลือกติดได้หนึ่งอัน ใช้วันที่เข้าบ้านเดิมคำนวณวันครบรอบ เพื่อนเห็นเฉพาะเข็มกลัดที่เลือกติด สมุดไม่บันทึกเนื้อหา เวลาออนไลน์ หรือคู่ผู้ส่งและผู้รับคำขอบคุณ ลบสมุดและเข็มกลัดเมื่อออกจากบ้าน ถูกเชิญออก หรือลบบ้าน จำนวนวันที่เพื่อนเคยได้รับคำขอบคุณยังอยู่กับผู้รับ
@@ -1436,7 +1482,7 @@ PDPA คือพระราชบัญญัติคุ้มครองข
   - แชท ข้อความส่วนตัว (ทั้งสองฝ่าย) พร้อมไฟล์ในนั้น reaction รายการที่บันทึกไว้ ตำแหน่งที่อ่านถึง ตัวเลือกการแจ้งเตือน การเตือนข้อความ และข้อความที่ตั้งเวลาส่ง
   - โน้ต ความคิดเห็นและหัวใจ โน้ตแปะโต๊ะ นัดและการตอบนัด และทุกไฟล์ที่คนนั้นอัปโหลด
   - แชทและอัปเดตในห้องประชุม บทถอดเสียงของคนนั้น กับรายการแก้บอร์ดงานที่มาจากบทถอดเสียงนั้น
-  - ความคิดเห็น รีแอ็กชัน ประวัติ และไฟล์แนบในบอร์ดงาน ใบลาพร้อมเอกสาร งานที่เคยเป็นเจ้าของ และสิทธิ์กับรายการในพื้นที่ทีม
+  - ความคิดเห็น รีแอ็กชัน ประวัติ และไฟล์แนบในบอร์ดงาน ใบลาพร้อมเอกสาร นัดหมายและวันสำคัญที่คนนั้นสร้างกับคำตอบนัดของคนนั้น งานที่เคยเป็นเจ้าของ และสิทธิ์กับรายการในพื้นที่ทีม
   - สมุดประจำบ้านและเข็มกลัดที่ติดไว้ โหวต การลงชื่อและคำถาม สถิติในลีกและข้อมูลที่โต๊ะเกม กับการตั้งค่าและกระเป๋าของโหมดต่อสู้
   - push subscription และการแจ้งเตือนที่รอส่ง การโทร การตั้งห้ามรบกวน แถวของคนนั้นในประวัติความปลอดภัย และยอดการใช้งาน
 - ของแต่งบ้านและเพลงที่บุคคลนั้นเพิ่มยังคงอยู่ แต่ไม่ระบุชื่อแล้ว ข้อความที่คนอื่นเขียนถึงคนนั้นก็ยังอยู่

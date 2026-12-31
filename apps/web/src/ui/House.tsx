@@ -157,6 +157,12 @@ const SimpleView = lazyScreen(
   () => import('./SimpleView').then((m) => m.SimpleView),
   () => chooseDisplay('map'),
 );
+const HouseCalendar = lazyScreen(
+  'ปฏิทิน',
+  () => import('./Calendar').then((m) => m.Calendar),
+  (p) => p.onClose(),
+  'panel',
+);
 const OfficeView = lazyScreen(
   'ออฟฟิศ 3D',
   () => import('./OfficeView').then((m) => m.OfficeView),
@@ -201,6 +207,7 @@ type ModalName =
   | 'games'
   | 'gallery'
   | 'drawguess'
+  | 'cal'
   | 'sched'
   | 'league'
   | 'board'
@@ -221,7 +228,7 @@ type ModalName =
 /** The five nav buttons. A group's sections share one full-screen panel with a switch in its bar. */
 const GROUPS = [
   { title: 'เล่น', icon: 'cards', tabs: ['gallery', 'league', 'activities'] },
-  { title: 'นัด', icon: 'calendar', tabs: ['meet', 'sched'] },
+  { title: 'นัด', icon: 'calendar', tabs: ['cal', 'meet', 'sched'] },
   { title: 'งาน', icon: 'check', tabs: ['tasks', 'board'] },
   { title: 'สมาชิก', icon: 'friends', tabs: ['members'] },
 ] as const;
@@ -229,8 +236,9 @@ const SECTIONS = {
   gallery: ['วงเกม', 'cards'],
   league: ['ลีก', 'trophy'],
   activities: ['กิจกรรม', 'star'],
-  sched: ['นัดวง', 'calendar'],
+  cal: ['ปฏิทิน', 'calendar'],
   meet: ['ประชุม', 'meet'],
+  sched: ['นัดวง', 'cards'],
   tasks: ['งาน', 'check'],
   board: ['บอร์ด', 'note'],
   members: ['สมาชิก', 'friends'],
@@ -561,7 +569,19 @@ function HouseShell({ view }: { view: HouseView }) {
     // A reminder tapped while this house is open should not reload a call or discard an editor.
     const worker = navigator.serviceWorker;
     const reminder = ({ data }: MessageEvent) => {
-      if (data?.type !== 'tw:event' || data.house !== view.id || !Number.isSafeInteger(data.id) || data.id < 1) return;
+      const cal = data?.type === 'tw:cal';
+      if (
+        !(cal || data?.type === 'tw:event') ||
+        data.house !== view.id ||
+        !Number.isSafeInteger(data.id) ||
+        data.id < (cal ? 0 : 1)
+      )
+        return;
+      if (cal) {
+        // the bell has it too, so nothing that is open has to give way
+        if (!modal.peek() || modal.peek() === 'cal') goNotice({ k: 'cal', id: data.id });
+        return;
+      }
       if (modal.peek() && modal.peek() !== 'sched') {
         house.notify('แจ้งเตือนนัดวง', 'event', { target: { k: 'events', id: data.id } });
         return;
@@ -604,6 +624,11 @@ function HouseShell({ view }: { view: HouseView }) {
     if (t.k === 'task') {
       house.tasks.goTo(t.board, t.card);
       modal.value = 'tasks';
+      return;
+    }
+    if (t.k === 'cal') {
+      house.openCal.value = t;
+      modal.value = 'cal';
       return;
     }
     if (t.k === 'note') {
@@ -783,6 +808,12 @@ function HouseShell({ view }: { view: HouseView }) {
     if (/^(?:\d{1,12}|inbox)$/.test(leave)) {
       takeParam('leave');
       openLeave(leave === 'inbox' ? leave : Number(leave));
+    }
+    // an appointment (?cal=), or today in the calendar
+    const cal = params.get('cal') ?? '';
+    if (/^(?:\d{1,12}|today)$/.test(cal)) {
+      takeParam('cal');
+      goNotice({ k: 'cal', id: Number(cal) || 0 });
     }
     const ref = parseMsgParam(params.get('m'), self.uid);
     if (!ref) return;
@@ -1702,36 +1733,29 @@ function HouseShell({ view }: { view: HouseView }) {
 
   // the daily standup time (of the built-in meeting room or any built one): remind everyone who has the house open
   // (a v2 house has no built-in room: its reminders are the built meeting rooms' only)
-  const builtIn = home.meet;
-  const meetSettings = JSON.stringify([
-    (builtIn && house.meet.value?.settings) || null,
-    ...Object.values(house.meets.value).map((v) => v.settings),
-  ]);
+  const standups = [home.meet ? house.meet.value : null, ...Object.values(house.meets.value)].flatMap((m) =>
+    m?.settings.daily ? [{ settings: m.settings, off: m.off }] : [],
+  );
   useEffect(() => {
-    const all = [
-      (builtIn && house.meet.value?.settings) || null,
-      ...Object.values(house.meets.value).map((v) => v.settings),
-    ].filter((x): x is NonNullable<typeof x> => !!x);
-    if (!all.length) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const arm = () => {
       // the next one strictly ahead, whichever room has it
-      const ats = all.map((st) => nextDaily(st, Date.now() + 61_000)).filter((t): t is number => t !== null);
-      const at = ats.length ? Math.min(...ats) : null;
-      if (at === null || at - Date.now() > 86_400_000) return;
-      timer = setTimeout(
-        () => {
+      const now = Date.now();
+      const wait = Math.min(...standups.map((s) => nextDaily(s.settings, now + 61_000, s.off) ?? Infinity)) - now;
+      if (wait === Infinity) return;
+      // a page that is left open over a weekend looks again in time
+      if (wait > 86_400_000) timer = setTimeout(arm, 43_200_000);
+      else
+        timer = setTimeout(() => {
           house.notify('ถึงเวลา Daily standup แล้ว เข้าห้องประชุมได้เลย', 'event');
           if (!dndOn()) toast('ถึงเวลา Daily standup แล้ว · กด "เข้าห้อง" ที่การ์ดห้องประชุม', 5000);
           if (!dndOn()) A.SFX.knock();
           arm();
-        },
-        Math.max(0, at - Date.now()),
-      );
+        }, wait);
     };
     arm();
     return () => clearTimeout(timer);
-  }, [meetSettings]);
+  }, [JSON.stringify(standups)]);
 
   // the member list is old for anyone who changed their name or look since it was read: keep it current from the map
   // and my own profile, so a screen that draws a person from it does not put their old look back
@@ -2798,8 +2822,6 @@ function HouseShell({ view }: { view: HouseView }) {
       : null;
   const navButtons = (cls: string) =>
     GROUPS.map((g) => {
-      // a house with no meeting room has no ประชุม tab, so นัด opens on นัดวง
-      const first = g.tabs.find((id) => id !== 'meet' || firstMeet) as Section;
       const on = group === g;
       const notes =
         g.title === 'เล่น'
@@ -2820,7 +2842,7 @@ function HouseShell({ view }: { view: HouseView }) {
           }}
           onClick={() => {
             panelSwitched.current = false;
-            openSection(first);
+            openSection(g.tabs[0]);
           }}
         >
           <Icon name={g.icon} />
@@ -4236,6 +4258,20 @@ function HouseShell({ view }: { view: HouseView }) {
               }}
             />
           )
+        )}
+        {modal.value === 'cal' && (
+          <HouseCalendar
+            house={house}
+            members={members.value}
+            go={goNotice}
+            openTab={openActivity}
+            openLeave={openLeave}
+            enter={(zone) => {
+              modal.value = null;
+              enterMeeting('room', zone);
+            }}
+            onClose={() => (modal.value = null)}
+          />
         )}
         {modal.value === 'sched' && (
           <ScheduleModal

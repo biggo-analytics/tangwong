@@ -18,11 +18,18 @@ The repository was re-created on 2026-12-10 with rewritten history; pull request
 - A type of leave can say whether it is paid, from how many days on a document is asked for, the longest leave at once, how far back it may start, and whether weekends count. Common types can be added from a list.
 - The house chooses the weekdays it works. The 18 public holidays of 2027 (B.E. 2570) that the Bank of Thailand announced are filled in for houses that have none for that year.
 - News about leave can come by e-mail, under the topic **ลางาน**, without the reason. People with **ดูการลาทั้งหมด** see how many days everybody has left.
+- One calendar for the whole house, at **นัด → ปฏิทิน** ([ADR 0057](docs/adr/0057-house-calendar.en.md), [guide](docs/guide/calendar.en.md)). It shows appointments, important dates, meeting rooms, plans to meet, due tasks, sprints, approved leave and holidays by month, week, day or as a list. Everybody sees what they may see where it comes from.
+- Every member can make appointments and important dates, for people by name or the whole house, with a place or a meeting room, notes and a reminder. They can repeat, and leave out or move the times that fall on a holiday. One time, that and the following, or all of them can be moved, changed or deleted. Guests answer yes, maybe or no, and hear of changes in the bell, by push and by e-mail.
+- **หาเวลาที่ว่างตรงกัน** finds the times in which everybody, and the room, is free.
+- Google Calendar, Apple and Outlook can show a person's part of the calendar from a secret address, and a list of the day can come at 07:30 on working days.
 
 ### Changed
 
 - Leave that needs no approval, such as sick leave, can be read with its reason and documents by the heads of the team, or by the owner when there is no other head. Nobody could check it before. The form names them before the request is sent.
 - An approver whose right was taken away no longer opens requests that were decided before.
+- The calendar shows the whole house who is on leave: the name, the days and the word ลา, never the reason. People with **จัดการฟอร์ม** can let it show the type too, or nothing. The leave form says what the house will see.
+- A meeting room that has an appointment cannot be booked for the same time.
+- The menu **นัด** opens the calendar first, then the meetings and the plans to meet.
 - The window of plans to meet (**นัดวง**) loads when it opens, and proposes a time three hours from that moment. It used to propose a time from when the house was opened.
 
 ### Fixed
@@ -31,7 +38,9 @@ The repository was re-created on 2026-12-10 with rewritten history; pull request
 - On a phone, what the tool **ลบ** says and asks scrolls into sight. The question and its button **ยืนยันลบ** used to open below the edge of the panel.
 - A private room that comes back after its owner has taken another one is vacant, so nobody holds two. The names on the desks of a restored room show again for people who came in while it was gone.
 - The privacy notice names everything that the sign-in cookie holds, and says that only the owner unlinks a LINE group.
+- The reminder of the daily standup stays quiet on the holidays of the house, on which the calendar has no standup either. A page that was left open over a weekend reminds again on Monday.
 - The window with the notes, the whiteboard, draw & guess and the files is called **บอร์ดของบ้าน** (the house board) in every house. It was named after the space under the house, which houses made since 29 December do not have.
+- Opening the clip recorder in the chat, or a clip to play, no longer makes the messages behind the window jump. The button **เล่นคลิป** stays in its message.
 
 ## 2026-12-31
 

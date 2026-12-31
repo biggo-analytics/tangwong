@@ -1,0 +1,255 @@
+/* The forms of the calendar: an appointment, the search for a time, and its settings; the rows come from the leave windows */
+.cal-form {
+  gap: 12px;
+}
+.cal-form .nsgrp {
+  margin-block: 0;
+}
+.cal-form .nsgrp h6 {
+  margin-block: 2px 6px;
+}
+.cal-kinds {
+  display: flex;
+  margin: 0;
+  padding: 3px;
+  border: 0;
+}
+.cal-kinds button {
+  flex: 1;
+}
+.cal-kinds [aria-pressed="true"] {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+.cal-title,
+.cal-text,
+.cal-feed input {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+}
+.cal-title {
+  font: 600 17px / 1.4 var(--f-display);
+}
+.cal-title::placeholder {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+.cal-text {
+  resize: vertical;
+}
+:is(.cal-title, .cal-text, .cal-feed input):focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent-soft);
+}
+.cal-form .lvv {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+.cal-to {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.cal-wdays {
+  gap: 4px;
+  margin: 0;
+  border: 0;
+}
+.cal-wdays button {
+  flex: 1;
+  max-width: 44px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink-2);
+  font-weight: 600;
+  cursor: pointer;
+}
+.cal-wdays [aria-pressed="true"] {
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+  color: var(--accent-ink);
+}
+.cal-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 9px 14px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.cal-next span {
+  padding: 1px 8px;
+  border-radius: 7px;
+  background: var(--card-2);
+  font-variant-numeric: tabular-nums;
+}
+.cal-next .moved {
+  background: var(--hud-focus-bg);
+  color: var(--hud-focus-ink);
+}
+.cal-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 14px;
+}
+.cal-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 8px 0 12px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+.cal-chips .pxi {
+  width: 11px;
+  height: 11px;
+}
+.cal-save {
+  position: sticky;
+  z-index: 25;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0 calc(-1 * var(--inset)) -16px;
+  padding: 10px var(--inset) 14px;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+}
+.cal-find {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 14px;
+  font-size: 13.5px;
+}
+.cal-find p {
+  margin: 0;
+}
+.cal-findh {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.cal-findh small {
+  color: var(--hud-off-ink);
+}
+.cal-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cal-lines > div:not(.cal-scale) {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.cal-lines span {
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cal-lines .clash span {
+  color: var(--hud-off-ink);
+  font-weight: 600;
+}
+.cal-lines i {
+  position: relative;
+  height: 20px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  overflow: hidden;
+}
+.cal-lines :is(i > b, i > em) {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.cal-lines i > em {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ink) 34%, transparent);
+}
+.cal-lines i > .leave {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--ink) 34%, transparent) 0 4px,
+    color-mix(in srgb, var(--ink) 14%, transparent) 4px 8px
+  );
+}
+.cal-lines i > b {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  box-shadow:
+    inset 2px 0 var(--accent),
+    inset -2px 0 var(--accent);
+}
+.cal-scale {
+  display: flex;
+  justify-content: space-between;
+  padding-left: 92px;
+  color: var(--ink-2);
+}
+.cal-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+}
+.cal-slots button {
+  display: flex;
+  flex-direction: column;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.cal-slots button:hover,
+.cal-slots [aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.cal-slots [aria-pressed="true"] {
+  background: var(--accent-soft);
+}
+.cal-slots small {
+  color: var(--ink-2);
+}
+.cal-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 14px 14px;
+}
+.cal-feed input {
+  font:
+    12.5px / 1.4 ui-monospace,
+    monospace;
+}
+.cal-feed > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cal-feed p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.cal-feed a {
+  text-decoration: none;
+}

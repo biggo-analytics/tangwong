@@ -496,7 +496,7 @@ size for the same files. These are the limits of 2027-01-01. The test is the sou
 | Part of the web client                                    | Limit (KiB, gzip) |
 | --------------------------------------------------------- | ----------------- |
 | First page                                                | 180               |
-| Everything a player may download, without the parts below | 724               |
+| Everything a player may download, without the parts below | 726               |
 | Lists of the furniture packs                              | 120               |
 | 3D office                                                 | 52                |
 | Team workspace                                            | 48                |
@@ -512,6 +512,9 @@ size for the same files. These are the limits of 2027-01-01. The test is the sou
 | Uploading a file to a card or a leave request             | 1                 |
 | Meeting summary                                           | 5                 |
 | Transcript export                                         | 2                 |
+| Calendar: page                                            | 20                |
+| Calendar: forms                                           | 9                 |
+| Moving things by hand, for board views and the calendar   | 3                 |
 | Leave requests                                            | 24                |
 | House festivals                                           | 22                |
 | New Year countdown                                        | 14                |
@@ -530,16 +533,16 @@ size for the same files. These are the limits of 2027-01-01. The test is the sou
 
 Some files have a limit of their own:
 
-| File                        | Limit                                                             |
-| --------------------------- | ----------------------------------------------------------------- |
-| Table of furniture          | 40 KiB, gzip                                                      |
-| Table of the privacy page   | 12 KiB, gzip                                                      |
-| Catalogue of reactions      | 6 KiB, gzip                                                       |
-| Sheet of the spy game       | 16 KiB                                                            |
-| Wasm modules of the browser | 48 KiB for the world, 40 KiB for audio, 48 KiB for the dummy hint |
-| Microphone processor        | Under 4,096 bytes                                                 |
+| File                        | Limit                                                                                      |
+| --------------------------- | ------------------------------------------------------------------------------------------ |
+| Table of furniture          | 40 KiB, gzip                                                                               |
+| Table of the privacy page   | 12 KiB, gzip                                                                               |
+| Catalogue of reactions      | 6 KiB, gzip                                                                                |
+| Sheet of the spy game       | 16 KiB                                                                                     |
+| Wasm modules of the browser | 48 KiB for the world, 40 KiB for audio, 48 KiB for the dummy hint, 28 KiB for the calendar |
+| Microphone processor        | Under 4,096 bytes                                                                          |
 
-- The team workspace itself also counts towards the 724 KiB. Only its four management parts have the extra 18 KiB.
+- The team workspace itself also counts towards the 728 KiB. Only its four management parts have the extra 18 KiB.
 - Every part except the first page and the player's total must stay out of the first HTML and of the list that the service
   worker loads in advance.
 - When a limit has to go up, change it in the same pull request and write the reason and the day beside the number

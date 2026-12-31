@@ -2,7 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { encodeEmote, type SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import type { SpaceDO } from '../src/space-do';
-import { acceptFrame, MemberLimiter, SIGNAL_PER_SECOND } from '../src/space-rate';
+import { acceptFrame, MemberLimiter, SIGNAL_PER_SECOND, WorkBudget } from '../src/space-rate';
 import { connect, newHouse, signup } from './helpers';
 
 it('keeps ordinary and signalling frame budgets independent at the one-second boundary', () => {
@@ -45,6 +45,23 @@ it('takes a page’s worth of lookups at once and then a few a second, and notic
   expect(taken(nudges, 'a>b', 21_000)).toBe(1);
   // another pair of people has its own
   expect(taken(nudges, 'a>c', 21_000)).toBe(20);
+});
+
+it('counts work once it is done: something large always fits, and what is owed has an end', () => {
+  const work = new WorkBudget(100, 10);
+  expect(work.left('a', 1000)).toBe(100);
+  work.charge('a', 150, 1000);
+  expect(work.left('a', 1000)).toBe(-50);
+  // another member has their own
+  expect(work.left('b', 1000)).toBe(100);
+  expect(work.left('a', 5000)).toBe(-10);
+  expect(work.left('a', 7000)).toBe(10);
+  work.charge('a', 0, 7000);
+  work.charge('a', 9999, 7000);
+  expect(work.left('a', 7000)).toBe(-200);
+  // half a minute later everything is there again, and never more than that
+  expect(work.left('a', 37_000)).toBe(100);
+  expect(work.left('a', 38_000)).toBe(100);
 });
 
 it('shares a member budget between tabs, JSON and binary messages before fanout', async () => {

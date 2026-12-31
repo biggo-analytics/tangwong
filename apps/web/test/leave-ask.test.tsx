@@ -148,6 +148,15 @@ describe('asking for leave', () => {
     expect(text('.lvsum')).toContain('3 ชม.');
   });
 
+  it('says what the whole house will read in the calendar', () => {
+    show(state());
+    expect(text('.lvto small')).not.toContain('ปฏิทิน');
+    show(state({ shown: 'away' }));
+    expect(text('.lvto small')).toContain('ในปฏิทินให้ทุกคนในบ้านเห็นชื่อและวันที่');
+    show(state({ shown: 'type' }));
+    expect(text('.lvto small')).toContain('ในปฏิทินให้ทุกคนในบ้านเห็นชื่อ ประเภท และวันที่');
+  });
+
   it('counts every day of the calendar for a type that says so', () => {
     show(state());
     choose('ประเภทการลา', 'ลาคลอด');

@@ -2,6 +2,7 @@ import type { TableAccess } from './game-club';
 
 export * from './game-club';
 
+import { CalActionSchema, type CalServerMsg } from './calendar';
 import type { FightView, HouseFight } from './fight';
 import { FIGHT_ITEM_IDS, type FightBag } from './fight-items';
 import { GhActionSchema, type GhChatCard, type GhMeet, type GhState } from './gh-chat';
@@ -16,6 +17,7 @@ import {
 } from './leave';
 import { SocialActionSchema, type SocialView } from './social';
 
+export * from './calendar';
 export * from './leave';
 export * from './social';
 export * from './tasks';
@@ -607,6 +609,8 @@ export const SpaceClientSchema = v.variant('t', [
   /** GitHub in the chat rooms (ADR 0040). */
   v.object({ v: V, t: v.literal('gh'), action: GhActionSchema }),
   v.object({ v: V, t: v.literal('lv'), action: LvActionSchema }),
+  /** The calendar (ADR 0057). Answered under `req`. */
+  v.object({ v: V, t: v.literal('cal'), req: intIn(0, 1_000_000_000), action: CalActionSchema }),
   /** The list of all open rooms, with how many joined and whether I did. */
   v.object({ v: V, t: v.literal('ch.browse') }),
   /** Join or leave an open room. */
@@ -1835,6 +1839,7 @@ export interface HouseInfo {
 
 export type SpaceServerMsg =
   | TaskServerMsg
+  | CalServerMsg
   | { v: 1; t: 'work'; req: number; items?: WorkItem[]; events?: WorkEvent[]; error?: string }
   | { v: 1; t: 'team.changed'; zone: string; revision?: number }
   | { v: 1; t: 'work.changed'; id?: string }

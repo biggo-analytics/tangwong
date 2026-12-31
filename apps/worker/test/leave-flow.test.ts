@@ -2,9 +2,7 @@ import { env, runInDurableObject, SELF } from 'cloudflare:test';
 import { LV_FILE_ID, type LvFile, type LvLog } from '@tangwong/protocol';
 import { TH_HOLIDAYS } from '@tangwong/protocol/holidays';
 import { beforeEach, expect, it } from 'vitest';
-import type { AccountDO } from '../src/account-do';
-import type { MailOffice } from '../src/mail-office';
-import { api, grant, json, newHouse, ORIGIN, sameDay, signup, waitFor } from './helpers';
+import { api, grant, newHouse, ORIGIN, sameDay, signup, waitFor } from './helpers';
 import {
   ask,
   detail,
@@ -22,6 +20,7 @@ import {
   today,
   told,
 } from './leave-kit';
+import { address, mails, office } from './mail-kit';
 
 // the day turns at midnight in Bangkok here
 beforeEach(() => sameDay(7 * 3_600_000), 15_000);
@@ -29,32 +28,6 @@ beforeEach(() => sameDay(7 * 3_600_000), 15_000);
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 const type = (s: LeaveHouse, name: string) => s.types.find((t) => t.name === name)!;
 const acts = (log: LvLog[]) => log.map((l) => [l.act, l.by, ...(l.step === undefined ? [] : [l.step])]);
-
-// ── the mail office, from the inside ──
-const office = <T>(fn: (sql: SqlStorage, mail: MailOffice) => T | Promise<T>): Promise<T> =>
-  runInDurableObject(env.ACCOUNTS.get(env.ACCOUNTS.idFromName('mail')), (o: AccountDO, st) =>
-    fn(st.storage.sql, (o as unknown as { mail: MailOffice }).mail),
-  );
-/** An address for somebody, without the round of codes. */
-const address = (uid: string, to: string) =>
-  office((sql) => {
-    sql.exec(
-      "INSERT OR REPLACE INTO mail_box(uid, ref, reporter, address, at, topics, quiet) VALUES (?, ?, ?, ?, 0, '{}', '[]')",
-      uid,
-      uid.padEnd(20, '0').slice(0, 20),
-      `reporter-${uid}`,
-      to,
-    );
-  });
-/** Everything that waits in the office goes out, and these are the subjects of what this address got. */
-const mails = async (to: string) => {
-  await office(async (sql, mail) => {
-    sql.exec('UPDATE mail_out SET due = 0 WHERE due IS NOT NULL');
-    await mail.alarm();
-  });
-  const got = await json<{ mails: { subject: string; text: string }[] }>(api(`/api/e2e/mail?to=${to}`));
-  return got.mails;
-};
 
 it('goes back to be changed, starts again at the first step and keeps its history', async () => {
   const s = await setup();

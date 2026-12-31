@@ -36,6 +36,58 @@
     ]
   },
   {
+    "id": "house-calendar",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "บ้านมีปฏิทินเดียวที่ทุกคนเห็นตรงกัน",
+      "เปิดที่เมนู นัด แล้วเห็นนัดหมาย การจองห้อง นัดวง งานครบกำหนด วันลา และวันหยุดในที่เดียว แตะเวลาที่ว่างเพื่อสร้างนัด เชิญคน จองห้อง ตั้งให้ซ้ำ หรือหาเวลาที่ทุกคนว่างตรงกัน คนที่ถูกเชิญตอบได้ว่ามาหรือไม่มา"
+    ],
+    "en": [
+      "One calendar that the whole house sees",
+      "Open นัด in the menu to see appointments, booked rooms, plans to play, due cards, leave and holidays in one place. Press a free time to make an appointment, invite people, book a room, let it repeat, or find a time when everybody is free."
+    ]
+  },
+  {
+    "id": "calendar-elsewhere",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ดูนัดของบ้านใน Google Calendar, Apple และ Outlook",
+      "ในปฏิทินเลือก เชื่อมกับปฏิทินอื่น และตั้งค่า แล้วสร้างลิงก์ของคุณ เพิ่มครั้งเดียว นัดและงานของคุณจะตามไปเอง ที่เดียวกันนี้เปิดสรุปของวันทุกเช้า 07:30 น. ได้ด้วย"
+    ],
+    "en": [
+      "Your house in Google Calendar, Apple and Outlook",
+      "In the calendar choose เชื่อมกับปฏิทินอื่น และตั้งค่า and make your own link. Add it once, and your appointments and tasks follow by themselves. The same page has a short list of the day, sent at 07:30 every working morning."
+    ]
+  },
+  {
+    "id": "calendar-leave",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ทุกคนในบ้านเห็นว่าใครลาวันไหน",
+      "ปฏิทินบอกชื่อและคำว่าลา ไม่บอกประเภทหรือเหตุผล เดิมมีแค่ผู้อนุมัติกับคนที่มีสิทธิ์ที่เห็น คนที่จัดการฟอร์มของบ้านเลือกไม่ให้แสดงได้ที่ เชื่อมกับปฏิทินอื่น และตั้งค่า"
+    ],
+    "en": [
+      "Everybody in the house sees who is on leave",
+      "The calendar shows the name and the word ลา, never the type or the reason. Only approvers and people with the right could see it before. Whoever manages the forms of the house can turn this off in the settings of the calendar."
+    ]
+  },
+  {
+    "id": "standup-holidays",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "วันหยุดของบ้านไม่มีการเตือน Daily standup แล้ว",
+      "เดิมเตือนแม้เป็นวันหยุดที่ไม่มีใครมาประชุม และหน้าที่เปิดค้างไว้ข้ามเสาร์อาทิตย์จะไม่เตือนในวันจันทร์ บ้านที่ทำงานในวันหยุดลบวันนั้นออกได้ในกฎวันลา"
+    ],
+    "en": [
+      "No standup reminder on the holidays of the house",
+      "It used to ring on holidays too, and a page left open over a weekend did not remind on Monday. A house that works on a holiday can delete that day under กฎวันลา."
+    ]
+  },
+  {
     "id": "leave-flow",
     "day": null,
     "kind": "new",

@@ -108,13 +108,17 @@ person has left.
 
 ## Book a room or give a talk
 
-Both are in **กิจกรรม**, under **ออฟฟิศ** (office).
+**จองห้อง** and **เวทีสัมมนา** are in **กิจกรรม**, under **ออฟฟิศ** (office).
 
 - **จองห้อง** books a room for 15 minutes to 4 hours, up to 180 days ahead, in Thai time. Two bookings of a room cannot
   overlap. Others press **ลงชื่อเข้าร่วม** to join. The booker, or a holder of **สร้างและปรับห้อง**, can cancel it. A
-  booking shows on the card of the room. It does not lock the door. **เพิ่มลง Google Calendar** (add to Google Calendar)
+  booking shows on the card of the room and in the [calendar of the house](calendar.en.md). It does not lock the door. A
+  room that has an appointment in the calendar cannot be booked for that time. **เพิ่มลง Google Calendar** (add to Google Calendar)
   under a booking copies it to your own calendar, either through a form that you save yourself or with your Google
   account. It is copied once: when the booking is cancelled, delete the copy yourself.
+- **An appointment in the calendar** is better when you want to invite people by name, meet every week, or change the time
+  later. It can have a meeting room too. See
+  [the calendar of the house](calendar.en.md#make-an-appointment-or-an-important-date).
 - **เวทีสัมมนา** turns the room into a stage with one speaker. Write a title in the tab **เวที** and press **เปิดเวที**.
   The audience sees the speaker, and their own microphones, cameras and screens stay off. They ask in the tab **เวที**,
   and the speaker answers there. Holders of **สร้างและปรับห้อง** can open a stage at any time, for up to 3 hours.
@@ -126,7 +130,9 @@ Both are in **กิจกรรม**, under **ออฟฟิศ** (office).
 
 In **สแตนด์อัป**, press **ตั้งเวลา** (needs **สร้างและปรับห้อง**). Choose the time, the days and the seconds for each
 person, then **บันทึก**. When the time comes, people in the house see a notice, and members who are away get a push
-notification if they allow **Daily standup** on that device. **ยกเลิกเวลา Daily** takes the time away.
+notification if they allow **Daily standup** on that device. On the
+[holidays of the house](house-owner.en.md#working-days-the-year-holidays-and-adjustments) nobody is reminded.
+**ยกเลิกเวลา Daily** takes the time away.
 
 ### Run a round
 

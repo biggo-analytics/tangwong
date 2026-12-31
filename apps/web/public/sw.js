@@ -217,8 +217,12 @@ self.addEventListener('notificationclick', (event) => {
       });
       if (!open) return self.clients.openWindow(url.href);
       const house = /^\/h\/([a-z0-9]{10})\/?$/.exec(url.pathname);
-      const id = Number(url.searchParams.get('event'));
-      if (house && Number.isSafeInteger(id) && id > 0) open.postMessage({ type: 'tw:event', house: house[1], id });
+      for (const kind of ['event', 'cal']) {
+        const value = url.searchParams.get(kind);
+        // 0 is the calendar itself, for a notice that is about no single appointment
+        const id = kind === 'cal' && value === 'today' ? 0 : Number(value) || -1;
+        if (house && Number.isSafeInteger(id) && id >= 0) open.postMessage({ type: `tw:${kind}`, house: house[1], id });
+      }
       return open.focus();
     }),
   );

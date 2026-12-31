@@ -1,4 +1,5 @@
 import {
+  type CalLeave,
   LV_BACK_DAYS,
   LV_CSV_COLS,
   LV_DAY_MINS,
@@ -114,6 +115,10 @@ export interface LeaveHost {
   mail(uids: string[], draft: Omit<HouseDraft, 'action'>, action: { label: string; query: string }): void;
   /** The next reminder or a waiting upload may have moved: look at the alarm again. */
   wake(): void;
+  /** The weekdays the house works or its holidays changed. The calendar counts by them too (ADR 0057). */
+  days(): void;
+  /** What the calendar shows the whole house of approved leave. */
+  shown(): CalLeave;
   /** Bytes of documents have to leave FileDO. */
   filesGone(): void;
   /** A chat room that may hold cards (it exists, and is not a private group). With `uid`, that person may also read it. */
@@ -304,6 +309,7 @@ export class LeaveForms {
    */
   private fillHolidays() {
     const year = Number(this.h.today().slice(0, 4));
+    let added = false;
     for (const y of [year, year + 1]) {
       const list = TH_HOLIDAYS[y];
       if (!list || this.kv(`lv:hol:${y}`)) continue;
@@ -312,8 +318,40 @@ export class LeaveForms {
         const have = this.holidays();
         if (have.some((h) => h.day.startsWith(`${y}-`)) || have.length + list.length > LV_HOLIDAYS_MAX) return;
         for (const h of list) this.sql.exec('INSERT INTO lv_holidays(day, name) VALUES (?, ?)', h.day, h.name);
+        added = true;
       });
     }
+    if (added) this.h.days();
+  }
+
+  /** The holidays between two days, for what only has to leave them out. */
+  holidaysIn(from: string, to: string): string[] {
+    this.fillHolidays();
+    return this.sql
+      .exec<{ day: string }>('SELECT day FROM lv_holidays WHERE day BETWEEN ? AND ? ORDER BY day', from, to)
+      .toArray()
+      .map((r) => r.day);
+  }
+
+  /** The weekdays the house works, and its holidays with those of a new year (for the calendar, ADR 0057). */
+  workDays(): { week: number[]; holidays: LvHoliday[] } {
+    this.fillHolidays();
+    return { week: this.week(), holidays: this.holidays() };
+  }
+  /** Approved leave in a range of days, without its reason. With a viewer only what that person may see of it. */
+  approved(from: string, to: string, viewer?: string) {
+    const names = new Map(this.types().map((t) => [t.id, t.name]));
+    return this.allOk(from, to)
+      .filter((r) => viewer === undefined || this.sees(r, viewer) !== 'none')
+      .map((r) => ({
+        uid: r.uid,
+        type: names.get(r.type) ?? 'ลา',
+        from: r.from_d,
+        to: r.to_d,
+        part: r.part,
+        t1: r.t1,
+        t2: r.t2,
+      }));
   }
   private adjDays(uid: string, type: number, period: number): number {
     const r = this.sql
@@ -817,6 +855,7 @@ export class LeaveForms {
     const waits = this.inbox(uid);
     const forms = perms.has('forms');
     const approve = this.mayApprove(uid);
+    const shown = this.h.shown();
     return {
       cfg: this.cfg(),
       route: this.route(uid),
@@ -834,6 +873,7 @@ export class LeaveForms {
       ...(waits.undo.length ? { undos: views(waits.undo) } : {}),
       ...(forms ? { groups: this.groups() } : {}),
       ...(approve ? { sub: this.subOf(uid), stands: this.standsFor(uid) } : {}),
+      ...(shown !== 'none' && { shown }),
       can: { forms, all: perms.has('leave.all'), approve },
     };
   }
@@ -1157,6 +1197,7 @@ export class LeaveForms {
       if ((a.week ?? a.remind ?? a.rise) !== undefined) this.planAll();
     });
     this.h.wake();
+    this.h.days();
     this.refreshAll();
   }
 
@@ -1178,6 +1219,7 @@ export class LeaveForms {
       this.planAll();
     });
     this.h.wake();
+    this.h.days();
     this.refreshAll();
   }
 
@@ -1188,6 +1230,7 @@ export class LeaveForms {
       this.planAll();
     });
     this.h.wake();
+    this.h.days();
     this.refreshAll();
   }
 
@@ -1234,9 +1277,8 @@ export class LeaveForms {
     return this.h.perms(uid).has('leave.all') || this.h.perms(uid).has('leave.approve') || uid === this.h.ownerUid();
   }
 
-  /** Approved requests starting in `[from, to]` that this person may see, as dates and type only. */
-  private visibleOk(uid: string, from: string, to: string, extra = '', ...args: (string | number)[]): ReqRow[] {
-    const perms = this.h.perms(uid);
+  /** Approved requests that touch the days from `from` to `to`. */
+  private allOk(from: string, to: string, extra = '', ...args: (string | number)[]): ReqRow[] {
     return this.sql
       .exec<ReqRow>(
         `SELECT * FROM lv_reqs WHERE status = 'ok' AND from_d <= ? AND to_d >= ? ${extra} ORDER BY from_d, id LIMIT 5000`,
@@ -1244,8 +1286,12 @@ export class LeaveForms {
         from,
         ...args,
       )
-      .toArray()
-      .filter((r) => this.sees(r, uid, perms) !== 'none');
+      .toArray();
+  }
+  /** Those of them that this person may see, as dates and type only. */
+  private visibleOk(uid: string, from: string, to: string, extra = '', ...args: (string | number)[]): ReqRow[] {
+    const perms = this.h.perms(uid);
+    return this.allOk(from, to, extra, ...args).filter((r) => this.sees(r, uid, perms) !== 'none');
   }
 
   private away(ws: WebSocket, uid: string, a: Extract<LvAction, { op: 'away' }>) {

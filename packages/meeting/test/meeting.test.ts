@@ -363,6 +363,17 @@ describe('settings and the daily time', () => {
     expect(nextDaily({ ...settings, daily: '' }, T0)).toBeNull();
     expect(nextDaily({ ...settings, days: [] }, T0)).toBeNull();
   });
+
+  it('has no daily standup on a holiday of the house', () => {
+    const settings = { daily: '09:30', days: [1, 2, 3, 4, 5], turnSecs: 90 };
+    // Monday and Tuesday off → Wednesday; one that is not a standup day changes nothing
+    expect(nextDaily(settings, T0, ['2026-11-23', '2026-11-24', '2026-11-29'])).toBe(Date.UTC(2026, 10, 25, 2, 30));
+    // half past midnight in Bangkok is the day before in UTC
+    expect(nextDaily({ ...settings, daily: '00:30' }, T0, ['2026-11-24'])).toBe(Date.UTC(2026, 10, 24, 17, 30));
+    // once a week, and three of them in a row are holidays
+    const monday = { ...settings, days: [1] };
+    expect(nextDaily(monday, T0, ['2026-11-23', '2026-11-30', '2026-12-07'])).toBe(Date.UTC(2026, 11, 14, 2, 30));
+  });
 });
 
 describe('erasure and loading', () => {

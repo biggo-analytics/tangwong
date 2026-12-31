@@ -12,8 +12,9 @@ export type NoticeTarget =
   | { k: 'conv'; ch?: number; dm?: string; id?: number }
   | { k: 'events'; id?: number }
   | { k: 'note'; id: number }
-  /** A task notice (kept by the server, never saved on this device). */
-  | { k: 'task'; board: number; card: number };
+  /** A task or an appointment (notices of the server, never saved on this device). */
+  | { k: 'task'; board: number; card: number }
+  | { k: 'cal'; id: number; own?: string };
 
 export interface Notice {
   id: number;

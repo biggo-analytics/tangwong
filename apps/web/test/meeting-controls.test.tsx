@@ -10,7 +10,7 @@ import { LocalMedia } from '../src/lib/media';
 import { Mesh } from '../src/lib/rtc';
 import { me, toasts } from '../src/lib/store';
 import { clock } from '../src/lib/util';
-import { MeetCard, MeetingHud, MeetingRoom, type MeetTab } from '../src/ui/Meeting';
+import { dailyLine, MeetCard, MeetingHud, MeetingRoom, type MeetTab } from '../src/ui/Meeting';
 
 const host = document.createElement('div');
 const alice = { uid: 'alice', name: 'อลิส', look: DEFAULT_LOOK };
@@ -425,6 +425,14 @@ it('checks scheduling permissions and submits the selected daily time and speaki
   act(() => host.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
   click('เริ่ม Daily standup (1 คน)');
   expect(house.send).toHaveBeenLastCalledWith({ t: 'mt.start', secs: 90, shuffle: false });
+});
+
+it('leaves the holidays of the house out of the time to the next standup', () => {
+  // New Year's Day, a Friday, at nine in Bangkok
+  vi.setSystemTime(Date.UTC(2027, 0, 1, 2));
+  const meet = { ...house.meet.value!, settings: { daily: '09:30', days: [1, 2, 3, 4, 5], turnSecs: 90 } };
+  expect(dailyLine(meet)).toBe('Daily จ–ศ 09:30 น. · อีก 30 นาที');
+  expect(dailyLine({ ...meet, off: ['2027-01-01'] })).toBe('Daily จ–ศ 09:30 น. · อีก 3 วัน');
 });
 
 it('catches up on resume, chimes once per turn and releases the visible timer', () => {

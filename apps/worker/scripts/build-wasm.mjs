@@ -59,4 +59,5 @@ if (!process.argv.includes('--worker')) {
   build('world', 'world', 'WorldKernels');
   build('audio', 'audio', 'AudioKernels');
   build('hint', 'hint', 'HintKernels');
+  build('agenda', 'agenda', 'AgendaKernels');
 }

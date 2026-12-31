@@ -1,4 +1,4 @@
-import { type MeetSettings, validDaily } from '@tangwong/meeting';
+import { dayKey, type MeetSettings, validDaily } from '@tangwong/meeting';
 import type { Offer } from '@tangwong/protocol/plans';
 import { wasm } from './wasm';
 
@@ -20,11 +20,16 @@ export function periodEnd(from: number, cycle: Offer['cycle']) {
 
 // Preserve the shared HH:MM validation, including on restored settings.
 // Sunday occupies the low bit. Ignore invalid weekdays instead of wrapping them.
-export function nextDaily({ daily, days }: MeetSettings, now: number): number | null {
+// A day in `off` has no standup: look again from after its time.
+export function nextDaily({ daily, days }: MeetSettings, now: number, off: readonly string[] = []): number | null {
   if (!daily || !validDaily(daily)) return null;
   let mask = 0;
   for (const day of days) if (Number.isInteger(day) && day >= 0 && day < 7) mask |= 1 << day;
   const minute = Number(daily.slice(0, 2)) * 60 + Number(daily.slice(3));
-  const at = wasm.next_daily(now, minute, mask);
-  return Number.isFinite(at) ? at : null;
+  for (let from = now; ; ) {
+    const at = wasm.next_daily(from, minute, mask);
+    if (!Number.isFinite(at)) return null;
+    if (!off.includes(dayKey(at))) return at;
+    from = at + 60_001;
+  }
 }

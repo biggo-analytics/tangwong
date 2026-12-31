@@ -2,7 +2,7 @@
 
 [ภาษาไทย](0043-leave-requests.md)
 
-- Status: Accepted · 2026-12-28 · Changed 2026-12-31 and 2027-01-01 · Extended by ADR 0056
+- Status: Accepted · 2026-12-28 · Changed 2026-12-31 and 2027-01-01 · Extended by ADR 0056 · Changed by ADR 0057
 
 ## Context
 
@@ -218,3 +218,7 @@ It changes three rules of this ADR:
 
 The code also re-checks the permission of an approver when they read a decided request. This ADR asked for that ("every read and
 every decision"), but the code did it only while a request waited.
+
+[ADR 0057](0057-house-calendar.en.md) changes who sees that somebody is away: the calendar of the house shows every member the name,
+the days and the word ลา. Holders of `forms` can let it name the type too, or show nothing. The reason, the documents and the days
+that are left stay with the people who could see them before.

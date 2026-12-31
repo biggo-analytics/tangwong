@@ -2,6 +2,8 @@ import * as v from 'valibot';
 import type { ActivityContext } from './activity';
 
 const MINUTE = 60_000;
+/** A meeting room of a house: the built-in one, or a built room. */
+export const OFFICE_ZONE = /^(meet|rm\d{1,16})$/;
 const id = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(Number.MAX_SAFE_INTEGER));
 const short = (max: number) => v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max), v.regex(/^[^\p{Cc}]*$/u));
 export const OfficeActionSchema = v.variant('kind', [
@@ -17,7 +19,7 @@ export const OfficeActionSchema = v.variant('kind', [
   v.strictObject({ kind: v.literal('clear') }),
   v.strictObject({
     kind: v.literal('book'),
-    zone: v.pipe(v.string(), v.regex(/^(meet|rm\d{1,16})$/)),
+    zone: v.pipe(v.string(), v.regex(OFFICE_ZONE)),
     title: short(80),
     start: id,
     end: id,

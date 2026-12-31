@@ -158,7 +158,7 @@ Guide: [Talk and chat](docs/guide/talk-and-chat.en.md)
 ### Work
 
 Guides: [Task boards](docs/guide/task-boards.en.md) · [Meetings](docs/guide/meetings.en.md) ·
-[For house owners](docs/guide/house-owner.en.md)
+[Calendar](docs/guide/calendar.en.md) · [For house owners](docs/guide/house-owner.en.md)
 
 - **Task boards in the style of Trello** ([ADR 0050](docs/adr/0050-agile-boards.en.md)). A new board starts as an agile
   sprint (backlog, this sprint, doing, review, done) or as one of seven other kinds. A card has a description, dates, points,
@@ -178,6 +178,10 @@ Guides: [Task boards](docs/guide/task-boards.en.md) · [Meetings](docs/guide/mee
   - **From the meeting to the board** ([ADR 0051](docs/adr/0051-meeting-to-boards.en.md)). Link a meeting room to a task board
     and the assistant makes cards for whoever took the work, moves what is done, and notes problems and helpers. Unclear
     points wait for a person, and every change can be taken back.
+- **Calendar** ([ADR 0057](docs/adr/0057-house-calendar.en.md)): one schedule for the whole house, by month, week, day or as a
+  list, with appointments, important dates, meeting rooms, due tasks, sprints, leave and holidays. Invite people or the whole
+  house, find a time when everybody is free, let it repeat around the holidays, and read it in Google Calendar, Apple or
+  Outlook.
 - **Daily work** (งานรายวัน): plans in the morning, results in the evening, blockers and requests for help.
 - **Leave** ([ADR 0043](docs/adr/0043-leave-requests.en.md), [ADR 0056](docs/adr/0056-leave-flow.en.md)): request a day, half a
   day or some hours, with documents such as a medical certificate. A request goes through its approval steps in the open, can be
@@ -312,7 +316,7 @@ Versions are the ones pinned in the `package.json` files on 2026-12-31.
 | Authentication             | HMAC-SHA256 signed cookies (Web Crypto), signed invite tokens, optional OpenID Connect and OAuth 2.0      | No passwords and no user database                                               |
 | Voice, video and screen    | WebRTC mesh, signalling through the house Durable Object, Cloudflare STUN, optional TURN and Realtime SFU | No media server for small groups                                                |
 | Speech                     | Paxa PoopeyASR in the browser or in a Cloudflare Container; Pruksa and Pathumma on an optional GPU host   | Thai transcripts, summaries by speaker and cards from a meeting                 |
-| Front end                  | Vite 8.4, Preact 11.3 and @preact/signals 2.12                                                            | Small bundle (CI budget: 180 KiB for the first page, 724 KiB for a house, gzip) |
+| Front end                  | Vite 8.4, Preact 11.3 and @preact/signals 2.12                                                            | Small bundle (CI budget: 180 KiB for the first page, 728 KiB for a house, gzip) |
 | World rendering            | Canvas 2D for the map and WebGL for the 3D office, with licensed LimeZu sprites and art drawn in code     | Pixel-exact drawing; the licensed images stay outside the repository            |
 | Sound                      | Web Audio, synthesised in code; RNNoise for strong noise suppression                                      | No audio files                                                                  |
 | PWA                        | Web App Manifest and a service worker                                                                     | Installable, fast start, offline page                                           |
@@ -354,22 +358,22 @@ flowchart LR
   W -- static assets + _headers --> UI
 ```
 
-| Component                                                      | Responsibility                                                                                                                                                                                                                                                       |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Worker** (`apps/worker/src/index.ts`)                        | REST API, session cookies, invite links, origin and content-type checks, rate limiting, sign-in, the read-only MCP server, operator endpoints, and forwarding WebSockets to Durable Objects with identity headers that only the Worker can set                       |
-| **SpaceDO** (`space-do.ts`)                                    | One house: members and roles, presence, movement relay, chat, WebRTC signalling, board, votes, schedule, music, rooms, decor and areas, meeting rooms and transcripts, task boards, leave, team projects, draw & guess, reminders and notifications, table summaries |
-| **TableDO** (`table-do.ts`)                                    | The table host for every game: loads the game module named by the table id, validates messages with the module's schema, runs bots and turn timers on alarms, keeps chips in escrow, and sends each player only their own view                                       |
-| **DummyDO** (`dummy-do.ts`)                                    | The same table host. Dummy tables stay in the namespace they were created in (ADR 0015)                                                                                                                                                                              |
-| **BankDO** (`bank-do.ts`)                                      | The house chip ledger: double-entry postings with idempotency keys, escrow for tables, the daily allowance, transfers, loans and league statistics                                                                                                                   |
-| **FileDO** (`file-do.ts`)                                      | Files shared in one house and files on its task cards, stored in 1 MB chunks in SQLite with a quota for each (no R2 bucket)                                                                                                                                          |
-| **AccountDO** (`account-do.ts`)                                | Sign-in identities (stored as HMACs), linked profiles, the list of a person's houses, the grants of AI assistants, one-time LINE group link codes, and the addresses for notices by e-mail with their queue                                                          |
-| **DirectoryDO** (`directory-do.ts`)                            | The list of houses for the operator tools, user reports with their answers, counts for the monitor, and the daily YouTube search quota                                                                                                                               |
-| **`tangwong-speech`** ([`apps/speech`](apps/speech/README.md)) | A private Worker with one container that turns speech clips into Thai text. It can use a GPU host (`apps/asr`) for transcripts, summaries and meeting plans                                                                                                          |
-| **Web client** (`apps/web`)                                    | Preact UI, the map and the 3D office, WebSocket clients, media, WebRTC mesh and SFU, PWA shell                                                                                                                                                                       |
-| **Native apps** (`apps/apple`, `windows`, `android`)           | Thin shells around the web app: calls, notifications, links and updates                                                                                                                                                                                              |
-| **Game packages** (`packages/game-*`, `packages/games`)        | Pure, deterministic game modules, bots, the registry and draw & guess                                                                                                                                                                                                |
-| **`@tangwong/meeting`**                                        | The meeting room logic: standup runner, updates, agenda, action items, raised hands, summaries (pure)                                                                                                                                                                |
-| **`@tangwong/protocol`**                                       | Versioned Valibot message schemas, binary frames, and the rules that both sides run: house layout, areas, tasks, leave, roles, music, loans                                                                                                                          |
+| Component                                                      | Responsibility                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Worker** (`apps/worker/src/index.ts`)                        | REST API, session cookies, invite links, origin and content-type checks, rate limiting, sign-in, the read-only MCP server, operator endpoints, and forwarding WebSockets to Durable Objects with identity headers that only the Worker can set                                 |
+| **SpaceDO** (`space-do.ts`)                                    | One house: members and roles, presence, movement relay, chat, WebRTC signalling, board, votes, schedule, music, rooms, decor and areas, meeting rooms and transcripts, task boards, leave, calendar, team projects, draw & guess, reminders and notifications, table summaries |
+| **TableDO** (`table-do.ts`)                                    | The table host for every game: loads the game module named by the table id, validates messages with the module's schema, runs bots and turn timers on alarms, keeps chips in escrow, and sends each player only their own view                                                 |
+| **DummyDO** (`dummy-do.ts`)                                    | The same table host. Dummy tables stay in the namespace they were created in (ADR 0015)                                                                                                                                                                                        |
+| **BankDO** (`bank-do.ts`)                                      | The house chip ledger: double-entry postings with idempotency keys, escrow for tables, the daily allowance, transfers, loans and league statistics                                                                                                                             |
+| **FileDO** (`file-do.ts`)                                      | Files shared in one house and files on its task cards, stored in 1 MB chunks in SQLite with a quota for each (no R2 bucket)                                                                                                                                                    |
+| **AccountDO** (`account-do.ts`)                                | Sign-in identities (stored as HMACs), linked profiles, the list of a person's houses, the grants of AI assistants, one-time LINE group link codes, and the addresses for notices by e-mail with their queue                                                                    |
+| **DirectoryDO** (`directory-do.ts`)                            | The list of houses for the operator tools, user reports with their answers, counts for the monitor, and the daily YouTube search quota                                                                                                                                         |
+| **`tangwong-speech`** ([`apps/speech`](apps/speech/README.md)) | A private Worker with one container that turns speech clips into Thai text. It can use a GPU host (`apps/asr`) for transcripts, summaries and meeting plans                                                                                                                    |
+| **Web client** (`apps/web`)                                    | Preact UI, the map and the 3D office, WebSocket clients, media, WebRTC mesh and SFU, PWA shell                                                                                                                                                                                 |
+| **Native apps** (`apps/apple`, `windows`, `android`)           | Thin shells around the web app: calls, notifications, links and updates                                                                                                                                                                                                        |
+| **Game packages** (`packages/game-*`, `packages/games`)        | Pure, deterministic game modules, bots, the registry and draw & guess                                                                                                                                                                                                          |
+| **`@tangwong/meeting`**                                        | The meeting room logic: standup runner, updates, agenda, action items, raised hands, summaries (pure)                                                                                                                                                                          |
+| **`@tangwong/protocol`**                                       | Versioned Valibot message schemas, binary frames, and the rules that both sides run: house layout, areas, tasks, leave, calendar, roles, music, loans                                                                                                                          |
 
 Design principles:
 
@@ -387,7 +391,7 @@ Design principles:
 Sequence diagrams are in [`docs/design/architecture.en.md`](docs/design/architecture.en.md). The package READMEs describe
 each part: [`apps/web`](apps/web/README.md), [`apps/worker`](apps/worker/README.md) and
 [`packages/protocol`](packages/protocol/README.md). The reasons behind the big choices are in the
-[53 decision records](docs/adr/README.md).
+[57 decision records](docs/adr/README.md).
 
 ---
 
@@ -400,7 +404,7 @@ apps/
                           pack lists); the licensed images are copied here by `pnpm art`
     src/world/            Canvas engine: movement, collision, camera, rooms and doors, seats, cars, hearing, 3D office
     src/lib/              API client, store, house and table connections, media, WebRTC mesh and SFU, push, speech
-    src/ui/               Screens: home, house, chat, call, meeting room, board, tasks, leave, team, members, privacy
+    src/ui/               Screens: home, house, chat, call, meeting room, board, tasks, calendar, leave, team, members
     src/games/            One screen per game, plus a shared kit for tables and boards
     src/modules/          Small self-contained panels made with `pnpm module`
     public/               Manifest, service worker, _headers (CSP and security headers), offline page, updates.json
@@ -411,7 +415,8 @@ apps/
   worker/                 Cloudflare Worker
     rust/src/             Rust computations compiled to WebAssembly for the Worker and browser
     src/index.ts          Hono routes and security middleware (http.ts, access.ts, auth.ts, oauth.ts)
-    src/space-do.ts       House Durable Object (task-*.ts, team-*.ts, leave.ts, areas.ts, meet-plan*.ts are parts of it)
+    src/space-do.ts       House Durable Object (task-*.ts, team-*.ts, leave.ts, house-calendar.ts, areas.ts and
+                          meet-plan*.ts are parts of it)
     src/table-do.ts       Table host Durable Object (every game); dummy-do.ts is the legacy namespace of Dummy
     src/bank-do.ts        Chip ledger Durable Object
     src/file-do.ts        Shared files Durable Object
@@ -614,13 +619,13 @@ pnpm e2e                                                      # or: pnpm e2e --p
 | Suite       | Where                                         | What it covers                                                                                                                                                                                                                                                                                                                 |
 | ----------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Game rules  | `packages/game-*/test`, `packages/games/test` | Every game module passes the conformance kit `@tangwong/game-sdk/testing` (bots play whole rounds, no secrets in views, state survives save and load, chips are conserved, rule changes wait for the round to end, same seed gives the same game). Rules, bots, scoring, deal verification, and property tests with fast-check |
-| Protocol    | `packages/protocol/test`                      | Message schemas, size limits, binary frames, the house layout, ready-made rooms and map versions, tasks, leave, roles and areas                                                                                                                                                                                                |
+| Protocol    | `packages/protocol/test`                      | Message schemas, size limits, binary frames, the house layout, ready-made rooms and map versions, tasks, leave, the calendar, roles and areas                                                                                                                                                                                  |
 | Meeting     | `packages/meeting/test`                       | Standup order and timing, written updates, agenda and action items, raised hands, daily time, summaries, erasure                                                                                                                                                                                                               |
 | Rust / Wasm | `apps/worker/rust/src`, `apps/worker/test`    | Native tests and Clippy, parity against TypeScript in workerd, timings in Node and isolated load tests                                                                                                                                                                                                                         |
-| Worker      | `apps/worker/test`, inside `workerd`          | Sessions, CSRF and origin checks, houses, invites and roles, the real-time house, chat, tables and bots, the chip ledger and loans, files, meeting rooms and transcripts, task boards, leave, team projects, room building, music, sign-in with a mocked provider, MCP, LINE, Web Push and the operator API                    |
+| Worker      | `apps/worker/test`, inside `workerd`          | Sessions, CSRF and origin checks, houses, invites and roles, the real-time house, chat, tables and bots, the chip ledger and loans, files, meeting rooms and transcripts, task boards, leave, the calendar, team projects, room building, music, sign-in with a mocked provider, MCP, LINE, Web Push and the operator API      |
 | Web unit    | `apps/web/test`, happy-dom                    | API client, house and table connections against a fake WebSocket, media, world layout and tools, components, art helpers                                                                                                                                                                                                       |
 | PWA         | `apps/web/scripts/pwa.test.mjs`               | Manifest, icons, no inline scripts, service-worker registration, precache list, CSP headers, size budgets, no pilot images in the build                                                                                                                                                                                        |
-| End-to-end  | `apps/web/e2e`, Chrome and WebKit             | Two independent users in real browsers: houses and invites, chat, voice with a connected WebRTC peer, screen sharing, every game, meeting rooms, task boards, building and decorating, areas, music, push, privacy and phone layouts                                                                                           |
+| End-to-end  | `apps/web/e2e`, Chrome and WebKit             | Two independent users in real browsers: houses and invites, chat, voice with a connected WebRTC peer, screen sharing, every game, meeting rooms, task boards, the calendar, building and decorating, areas, music, push, privacy and phone layouts                                                                             |
 | Native apps | `apps/apple`, `apps/windows`, `apps/android`  | Built and tested on GitHub's macOS, Windows and Linux machines                                                                                                                                                                                                                                                                 |
 
 There are 187 end-to-end files, 195 Worker test files and 238 web unit test files.
@@ -631,7 +636,7 @@ coverage cannot be collected inside `workerd` (96% of lines). `apps/web` uses V8
 the lines in `src/lib`). Playwright checks the user journey. Native Rust tests run separately in GitHub Actions.
 
 **Size is a budget too.** The build test fails when the first page needs more than 180 KiB of JS and CSS (gzip), or a
-house more than 724 KiB, and most windows have a limit of their own.
+house more than 728 KiB, and most windows have a limit of their own.
 
 The end-to-end suite uses fake media devices in both browsers, so it needs no camera or microphone. WebKit here is
 Playwright's build, not Safari itself, so a check on a real iPhone is still worthwhile. CI balances 16 shards by
@@ -816,6 +821,7 @@ Done:
 - [x] Chat in the style of Slack, a board with notes, votes, whiteboard, files, house music, schedule, notifications
 - [x] Meeting rooms with the daily standup, Thai transcripts, summaries for Slack, and cards made from a meeting
 - [x] Task boards with sprints, projects, rules, calendar, timeline, mirror cards and import from Trello
+- [x] One calendar for the house, with appointments, holidays, leave and due tasks
 - [x] Leave requests, team workspaces with 28 tools, connections to GitHub, Trello, Slack and LINE, read-only AI access
 - [x] Eight table games with bots, draw & guess, chips, league, loans
 - [x] Guest sessions, six sign-in providers, roles with 13 permissions, co-owners, privacy notice and erasure

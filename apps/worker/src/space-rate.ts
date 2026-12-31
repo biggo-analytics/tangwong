@@ -70,6 +70,33 @@ export class MemberLimiter {
 }
 
 /**
+ * Work of a member that is counted once it is done (ADR 0054): one large change always fits, and the next one waits until
+ * something is left again. In memory like the limiters above, so a house that wakes starts with all of it.
+ */
+export class WorkBudget {
+  private readonly spent = new Map<string, { at: number; left: number }>();
+
+  /** So much at once, and then so much a second. Nobody ever owes more than `owed`. */
+  constructor(
+    private readonly burst: number,
+    private readonly perSecond: number,
+    private readonly owed = 2 * burst,
+  ) {}
+
+  left(uid: string, now: number): number {
+    const was = this.spent.get(uid);
+    if (!was) return this.burst;
+    const left = Math.min(this.burst, was.left + ((now - was.at) / 1000) * this.perSecond);
+    if (left >= this.burst) this.spent.delete(uid);
+    return left;
+  }
+
+  charge(uid: string, work: number, now: number) {
+    if (work > 0) this.spent.set(uid, { at: now, left: Math.max(-this.owed, this.left(uid, now) - work) });
+  }
+}
+
+/**
  * A full house or table still has a place for somebody who is not in it yet, while someone inside holds more than one: the
  * quietest connection of whoever holds the most gives way. So one person's connections never shut the others out, and
  * nobody loses their only one.

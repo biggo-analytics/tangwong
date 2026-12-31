@@ -27,6 +27,7 @@ export function pushCategory(key: string): number {
     case 'n':
       return PUSH_MUTE.notes;
     case 'ev':
+    case 'cal':
       return PUSH_MUTE.events;
     case 'daily':
       return PUSH_MUTE.daily;
