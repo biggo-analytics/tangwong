@@ -56,7 +56,7 @@ How the parts connect is described in [`architecture.en.md`](architecture.en.md)
 The Worker calls Rust functions synchronously through Wasm. TypeScript handles permissions, WebSockets and
 Durable Object storage. See [ADR 0034](../adr/0034-rust-wasm.en.md), [ADR 0039](../adr/0039-browser-wasm.en.md) for the browser and the [testing guide](../testing.en.md).
 
-`pnpm-workspace.yaml` forces `ws` 8.23.0 or later (an override) because miniflare pins an older version with a known vulnerability. Only development tools use `ws`; the deployed Worker does not.
+`pnpm-workspace.yaml` forces `ws` 8.23.4 or later (an override) because miniflare pins an older version with a known vulnerability. Only development tools use `ws`; the deployed Worker does not.
 
 ## Worker build and checks
 

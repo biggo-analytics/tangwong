@@ -186,7 +186,8 @@ Safeguards that keep the images from becoming public:
   shard fails on any tracked image that is not listed in `.github/allowed-images.txt`.
 - The "Remove the art from the traces" step of e2e removes the images from Playwright traces before the artifact is
   uploaded (`scripts/strip-traces.mjs`). If that fails, nothing is uploaded.
-- The images of the pilot pages (`public/_pilot`) are removed from the build (`apps/web/vite.config.ts`) and listed in
+- The images of the pilot pages (`public/_pilot`), and the farmer sheets that an older checkout may still have
+  (`public/chars/farm`), are removed from the build (`apps/web/vite.config.ts`) and listed in
   `apps/web/public/.assetsignore`. `scripts/pwa.test.mjs` and the smoke test check this again.
 
 Consequences:

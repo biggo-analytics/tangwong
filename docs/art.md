@@ -112,7 +112,7 @@ TANGWONG_ART_REPO=git@github.com:biggo-analytics/tangwong-art.git pnpm art
 
 - คัดลอกเฉพาะไฟล์ภาพ (`.png`, `.webp`, `.jpg`, `.jpeg`, `.gif`, `.ico`) ที่อยู่ภายใน repository นี้ ไฟล์อื่นใน `tangwong-art` เช่น สคริปต์หรือ `package.json` จะถูกข้าม ผู้ที่มีสิทธิ์เขียน `tangwong-art` จึงแก้โค้ดที่ CI build และ deploy ไม่ได้
 - ไม่เขียนทับไฟล์ที่ git ของ repository นี้ติดตามอยู่ (tracked) ถ้าเนื้อหาต่างกัน
-- ไม่ลบไฟล์ภาพเก่าที่ไม่มีใน `tangwong-art` แล้ว
+- ไม่ลบไฟล์ภาพเก่าที่ไม่มีใน `tangwong-art` แล้ว ให้ลบเอง เครื่องที่ตั้งก่อนวันที่ 2026-12-31 ยังมีโฟลเดอร์ `apps/web/public/chars/farm/` ซึ่งเป็นชีตชาวไร่ที่เกมไม่เคยโหลด ลบได้ทั้งโฟลเดอร์
 - ถ้าไม่มีสิทธิ์อ่าน `tangwong-art` คำสั่งจะหยุดพร้อมข้อความ `art: fetch failed. You need read access to biggo-analytics/tangwong-art` และ exit code 1 คำสั่ง `--check` ก็ต้องใช้สิทธิ์นี้เช่นกัน เพราะต้องอ่านรายชื่อไฟล์จาก `tangwong-art` มีเพียง `--placeholders` ที่ไม่ต้องใช้สิทธิ์
 - `--check` ยังไม่ผ่านเมื่อ [`art.manifest`](../art.manifest) ไม่ได้ระบุภาพของ `tangwong-art` ครบทุกไฟล์พร้อมขนาดที่ตรงกัน
 
@@ -131,15 +131,15 @@ pull request จาก fork ไม่ได้รับ secret job `check` แ�
 
 ## มาตรการป้องกันไม่ให้ภาพเผยแพร่ออกไป
 
-ภาพต้องไม่หลุดออกจาก repository ส่วนตัวผ่าน commit หรือ artifact ของ CI และเว็บต้องไม่เสิร์ฟชีตของหน้าออกแบบ ซึ่งบางไฟล์เป็นไฟล์ตามที่ซื้อมา จึงมีมาตรการสี่ชั้นและการตรวจหลัง deploy อีกหนึ่งชั้น
+ภาพต้องไม่หลุดออกจาก repository ส่วนตัวผ่าน commit หรือ artifact ของ CI และเว็บต้องไม่เสิร์ฟชีตตามที่ซื้อมาซึ่งเกมไม่ได้ใช้ ได้แก่ชีตของหน้าออกแบบและชีตชาวไร่ จึงมีมาตรการสี่ชั้นและการตรวจหลัง deploy อีกหนึ่งชั้น
 
-| #   | มาตรการ                                                                                                                                                                                                                                      | ป้องกันอะไร                             | ไฟล์                                                                                                                                   |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `.gitignore` ละเว้นไฟล์ภาพทุกชนิด (`png`, `webp`, `jpg`, `jpeg`, `gif`, `ico`, `avif`, `bmp`) ทุกโฟลเดอร์และทุกรูปแบบตัวพิมพ์                                                                                                                           | การ commit ภาพโดยไม่ตั้งใจ               | [`.gitignore`](../.gitignore)                                                                                                         |
-| 2   | ขั้น "No images are committed" ใน job `check` และใน `e2e shard` ทุกตัวล้มเมื่อพบไฟล์ภาพที่ git ติดตาม (รวม `tif` และ `tiff`) ยกเว้นไฟล์ที่ระบุใน allowlist ขั้นนี้รันก่อนดึงภาพ                                                                                     | การเพิ่มภาพด้วย `git add -f`             | [`.github/actions/preflight`](../.github/actions/preflight/action.yml), [`.github/allowed-images.txt`](../.github/allowed-images.txt) |
-| 3   | [`scripts/strip-traces.mjs`](../scripts/strip-traces.mjs) ลบภาพออกจาก trace ของ Playwright ก่อน CI อัปโหลดเป็น artifact ถ้าลบไม่สำเร็จหรือยังเหลือภาพ CI จะลบ `test-results` และไม่อัปโหลดไฟล์ใด                                                         | การแจกภาพผ่าน artifact ที่ใครก็ดาวน์โหลดได้ | [`scripts/strip-traces.mjs`](../scripts/strip-traces.mjs), [`ci.yml`](../.github/workflows/ci.yml)                                    |
-| 4   | `vite build` ลบโฟลเดอร์ `_pilot/` ออกจากผลลัพธ์ และ [`apps/web/public/.assetsignore`](../apps/web/public/.assetsignore) สั่ง Wrangler ไม่ให้อัปโหลด `_pilot` อีกชั้นหนึ่ง [`apps/web/scripts/pwa.test.mjs`](../apps/web/scripts/pwa.test.mjs) ตรวจทั้งสองข้อ | การเสิร์ฟชีตของหน้าออกแบบบนเว็บ            | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts)                                                                               |
-| 5   | [`scripts/smoke.mjs`](../scripts/smoke.mjs) ตรวจหลังทุก deploy และทุก preview ว่า `/_pilot/premade-01.png` ไม่ถูกเสิร์ฟเป็นภาพ                                                                                                                        | การตรวจซ้ำบนเว็บจริง                     | [`scripts/smoke.mjs`](../scripts/smoke.mjs)                                                                                           |
+| #   | มาตรการ                                                                                                                                                                                                                                                          | ป้องกันอะไร                             | ไฟล์                                                                                                                                   |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `.gitignore` ละเว้นไฟล์ภาพทุกชนิด (`png`, `webp`, `jpg`, `jpeg`, `gif`, `ico`, `avif`, `bmp`) ทุกโฟลเดอร์และทุกรูปแบบตัวพิมพ์                                                                                                                                               | การ commit ภาพโดยไม่ตั้งใจ               | [`.gitignore`](../.gitignore)                                                                                                         |
+| 2   | ขั้น "No images are committed" ใน job `check` และใน `e2e shard` ทุกตัวล้มเมื่อพบไฟล์ภาพที่ git ติดตาม (รวม `tif` และ `tiff`) ยกเว้นไฟล์ที่ระบุใน allowlist ขั้นนี้รันก่อนดึงภาพ                                                                                                         | การเพิ่มภาพด้วย `git add -f`             | [`.github/actions/preflight`](../.github/actions/preflight/action.yml), [`.github/allowed-images.txt`](../.github/allowed-images.txt) |
+| 3   | [`scripts/strip-traces.mjs`](../scripts/strip-traces.mjs) ลบภาพออกจาก trace ของ Playwright ก่อน CI อัปโหลดเป็น artifact ถ้าลบไม่สำเร็จหรือยังเหลือภาพ CI จะลบ `test-results` และไม่อัปโหลดไฟล์ใด                                                                             | การแจกภาพผ่าน artifact ที่ใครก็ดาวน์โหลดได้ | [`scripts/strip-traces.mjs`](../scripts/strip-traces.mjs), [`ci.yml`](../.github/workflows/ci.yml)                                    |
+| 4   | `vite build` ลบโฟลเดอร์ `_pilot/` และ `chars/farm/` ออกจากผลลัพธ์ และ [`apps/web/public/.assetsignore`](../apps/web/public/.assetsignore) สั่ง Wrangler ไม่ให้อัปโหลดทั้งสองโฟลเดอร์อีกชั้นหนึ่ง [`apps/web/scripts/pwa.test.mjs`](../apps/web/scripts/pwa.test.mjs) ตรวจทั้งสองข้อ | การเสิร์ฟชีตที่เกมไม่ได้ใช้บนเว็บ              | [`apps/web/vite.config.ts`](../apps/web/vite.config.ts)                                                                               |
+| 5   | [`scripts/smoke.mjs`](../scripts/smoke.mjs) ตรวจหลังทุก deploy และทุก preview ว่า `/_pilot/premade-01.png` และ `/chars/farm/body/Body_2.png` ไม่ถูกเสิร์ฟเป็นภาพ                                                                                                          | การตรวจซ้ำบนเว็บจริง                     | [`scripts/smoke.mjs`](../scripts/smoke.mjs)                                                                                           |
 
 รายละเอียดเพิ่มเติมของมาตรการที่ 3: trace ของ Playwright เก็บทุกไฟล์ที่หน้าเว็บโหลด รวมถึงภาพของ LimeZu สคริปต์จะลบไฟล์ภาพทุกไฟล์ในไฟล์ `.zip` ของ trace ยกเว้นเฟรม screencast (`screencast/...`) ซึ่งเป็นภาพหน้าจอขณะทดสอบ ข้อมูลอื่นยังอยู่ครบ ได้แก่ action, console, รายการ network และ source
 
@@ -179,17 +179,16 @@ pull request จาก fork ไม่ได้รับ secret job `check` แ�
 | `OFFICE_DIR`           | "Modern Office"                                 | `decor.mjs`, `house.mjs`                                             |
 | `LIMEZU_EXTERIORS_DIR` | "Modern Exteriors"                              | `rooms.mjs`, `grass.mjs`                                             |
 | `LIMEZU_EXT_DIR`       | "Modern Exteriors" เช่นกัน สำหรับชิ้นส่วนตัวละครเพิ่มเติม | `chars.mjs`                                                          |
-| `LIMEZU_FARM_DIR`      | "Modern Farm"                                   | `grass.mjs`, `farm.mjs`                                              |
+| `LIMEZU_FARM_DIR`      | "Modern Farm"                                   | `grass.mjs`                                                          |
 
-| สคริปต์            | ผลลัพธ์                                                                      |
-| ---------------- | -------------------------------------------------------------------------- |
-| `decor.mjs`      | `public/decor/limezu-16.png` และ `src/art/decor.json`                      |
-| `rooms.mjs`      | `public/rooms/limezu-rooms-16.png` และ `src/art/rooms.json`                |
-| `grass.mjs`      | สนามหญ้า `public/rooms/limezu-grass-16.png`                                 |
-| `chars.mjs`      | `public/chars/` และ `src/art/chars.json`                                   |
-| `house.mjs`      | ชิ้นส่วนของบ้านใน `src/art/house/`                                             |
-| `thai-props.mjs` | ข้อเสนอของใช้ไทยใน `src/art/house/proposal/`                                 |
-| `farm.mjs`       | ชีตชาวไร่ใน `public/chars/farm/` และ `src/art/farm.json` เกมไม่ได้โหลดไฟล์เหล่านี้ |
+| สคริปต์            | ผลลัพธ์                                                       |
+| ---------------- | ----------------------------------------------------------- |
+| `decor.mjs`      | `public/decor/limezu-16.png` และ `src/art/decor.json`       |
+| `rooms.mjs`      | `public/rooms/limezu-rooms-16.png` และ `src/art/rooms.json` |
+| `grass.mjs`      | สนามหญ้า `public/rooms/limezu-grass-16.png`                  |
+| `chars.mjs`      | `public/chars/` และ `src/art/chars.json`                    |
+| `house.mjs`      | ชิ้นส่วนของบ้านใน `src/art/house/`                              |
+| `thai-props.mjs` | ข้อเสนอของใช้ไทยใน `src/art/house/proposal/`                  |
 
 ตัวอย่าง (รันใน `apps/web`):
 

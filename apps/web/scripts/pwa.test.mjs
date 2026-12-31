@@ -514,10 +514,12 @@ test("opening a house link asks for the house's files side by side, but only whe
   nothing({ path: '/h/abcdefghij', entry: '/assets/index-newer.js', ran: true });
 });
 
-test('the build holds no pilot images (LimeZu sheets as bought), and the deploy would skip them anyway', () => {
-  assert.equal(fs.existsSync(path.join(dist, '_pilot')), false, 'dist/_pilot must not exist (vite.config.ts)');
+test('the build holds no LimeZu sheets as bought, and the deploy would skip them anyway', () => {
   const ignore = read('.assetsignore').toString().split(/\r?\n/);
-  assert.ok(ignore.includes('_pilot'), '.assetsignore must list _pilot');
+  for (const dir of ['_pilot', 'chars/farm']) {
+    assert.equal(fs.existsSync(path.join(dist, dir)), false, `dist/${dir} must not exist (vite.config.ts)`);
+    assert.ok(ignore.includes(dir), `.assetsignore must list ${dir}`);
+  }
 });
 
 test('public updates load on demand and use fresh same-origin data outside the PWA shell', () => {

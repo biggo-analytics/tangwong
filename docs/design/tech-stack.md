@@ -55,7 +55,7 @@ Worker หลักใช้ `hono` และ `valibot` เว็บใช้ `p
 
 Worker เรียกฟังก์ชัน Rust ที่คอมไพล์เป็น Wasm แบบ synchronous โดย TypeScript ยังคงตรวจสิทธิ์ จัดการ WebSocket และบันทึกข้อมูลใน Durable Objects ดู [ADR 0034](../adr/0034-rust-wasm.md), [ADR 0039](../adr/0039-browser-wasm.md) สำหรับเบราว์เซอร์ และ [วิธีทดสอบ](../testing.md)
 
-`pnpm-workspace.yaml` บังคับใช้ `ws` เวอร์ชัน 8.23.0 ขึ้นไป (override) เพราะ miniflare ล็อกเวอร์ชันเก่าที่มีช่องโหว่ `ws` ใช้เฉพาะในเครื่องมือพัฒนา ไม่อยู่ใน Worker ที่ deploy
+`pnpm-workspace.yaml` บังคับใช้ `ws` เวอร์ชัน 8.23.4 ขึ้นไป (override) เพราะ miniflare ล็อกเวอร์ชันเก่าที่มีช่องโหว่ `ws` ใช้เฉพาะในเครื่องมือพัฒนา ไม่อยู่ใน Worker ที่ deploy
 
 ## การสร้างและตรวจ Worker
 
