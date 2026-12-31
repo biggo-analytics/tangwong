@@ -7,7 +7,7 @@ import { toasts } from '../src/lib/store';
 import { Calendar } from '../src/ui/Calendar';
 import '../src/ui/CalendarForm';
 import { agenda } from '../src/ui/calendar/agenda';
-import { endOf, look } from '../src/ui/calendar/look';
+import { endOf, look, rangeOf } from '../src/ui/calendar/look';
 
 // The page of the calendar (ADR 0057): what it asks the house for, and what it sends back. It is Monday, 4 January 2027,
 // ten past nine in the morning.
@@ -248,6 +248,18 @@ describe('what the calendar shows', () => {
     await key('KeyM', box);
     expect(title()).toBe('4 ม.ค. – 14 ก.พ. 2570');
     box.remove();
+  });
+
+  it('asks for the month where a held key stops, not for all on the way', async () => {
+    // all of it in one moment, however slow the machine is
+    vi.spyOn(performance, 'now').mockReturnValue(5000);
+    await draw();
+    for (let n = 0; n < 24; n++) await key('KeyJ');
+    expect(title()).toBe('มกราคม 2572');
+    const [from, to] = rangeOf('month', '2029-01-04');
+    await vi.waitFor(() => expect(last()).toEqual({ op: 'view', from, to }), 3000);
+    // the first ten at once, and where it stopped
+    expect(asked).toHaveLength(11);
   });
 
   it('shows a week as a list where the calculations cannot be loaded', async () => {

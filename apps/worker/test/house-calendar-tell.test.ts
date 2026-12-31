@@ -257,7 +257,7 @@ it('keeps what somebody made when they leave, and takes it away when they are er
       ),
     );
   expect(await left(s.mod.uid)).toEqual([]);
-  const items = () => inside(s.id, (sql) => sql.exec<{ id: number }>('SELECT id FROM cal_items').toArray());
+  const items = () => inside(s.id, (sql) => sql.exec<{ id: number }>('SELECT id FROM cal_items ORDER BY id').toArray());
   expect((await items()).map((r) => r.id)).toEqual([own, theirs, made]);
   expect(alone).not.toBe(made);
 

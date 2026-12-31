@@ -10,6 +10,8 @@ const kept = new Map<string, CalView>();
 const KEPT_MAX = 12;
 /** Several changes in a row are one question. */
 const AFTER_CHANGE = 250;
+/** So many times a second the days are asked for at once. A key that is held down goes faster: then where it stops is enough. */
+const AT_ONCE = 10;
 const TRY_AGAIN = 3000;
 const count = (n: number) => n + 1;
 
@@ -19,6 +21,8 @@ export function useView(house: HouseSession, from: string, to: string) {
   const online = house.status.value === 'open';
   const moved = house.calMoved.value;
   const seen = useRef(moved);
+  /** When the last of these questions came up, the newest first. */
+  const steps = useRef<number[]>([]);
   const [tries, again] = useReducer(count, 0);
   const [, draw] = useReducer(count, 0);
   const [failed, setFailed] = useState('');
@@ -38,7 +42,10 @@ export function useView(house: HouseSession, from: string, to: string) {
       } else if (answer?.is === 'no' && answer.no === 'busy') timer = setTimeout(load, TRY_AGAIN);
       else setFailed(key);
     };
-    let timer = setTimeout(load, seen.current === moved ? 0 : AFTER_CHANGE);
+    const now = performance.now();
+    const hurry = now - (steps.current[AT_ONCE - 1] ?? -1000) < 1000;
+    steps.current = [now, ...steps.current].slice(0, AT_ONCE);
+    let timer = setTimeout(load, hurry || seen.current !== moved ? AFTER_CHANGE : 0);
     seen.current = moved;
     return () => {
       live = false;

@@ -1,5 +1,5 @@
 import type { CalAction, CalAnswer, CalDraft, CalEntry, CalNotice, CalNoticeKind } from '@tangwong/protocol';
-import { api, connect, inviteAndJoin, newHouse, signup, waitFor } from './helpers';
+import { api, connect, inviteAndJoin, newHouse, signup, sleep, waitFor } from './helpers';
 import { inside, type Peer } from './leave-kit';
 
 /* A house with a calendar, for its tests (ADR 0057). */
@@ -8,13 +8,28 @@ type Person = Awaited<ReturnType<typeof signup>>;
 type Notices = Extract<Peer['msgs'][number], { t: 'cal.notices' }>;
 
 let req = 0;
-/** Ask the calendar something, and give what it answers. */
-export async function cal(c: Peer, action: CalAction): Promise<CalAnswer> {
+/** One try: nothing when the house takes no more from this page for now, which is after 20 messages in a second. */
+async function once(c: Peer, action: CalAction): Promise<CalAnswer | undefined> {
   const n = ++req;
   c.send({ t: 'cal', req: n, action });
-  const { v: _v, t: _t, req: _req, ...answer } = await c.next('cal', (m) => m.req === n);
+  const got = await waitFor(() => {
+    const i = c.msgs.findIndex((m) => (m.t === 'cal' ? m.req === n : m.t === 'error' && m.code === 'rate_limited'));
+    return c.msgs.splice(i, i < 0 ? 0 : 1)[0];
+  });
+  if (got.t !== 'cal') return undefined;
+  const { v: _v, t: _t, req: _req, ...answer } = got;
   return answer;
 }
+/** Until it was taken. A test is faster than any person, so it has to wait now and then. */
+async function paced(go: () => Promise<CalAnswer | undefined>): Promise<CalAnswer> {
+  for (;;) {
+    const answer = await go();
+    if (answer) return answer;
+    await sleep(200);
+  }
+}
+/** Ask the calendar something, and give what it answers. */
+export const cal = (c: Peer, action: CalAction): Promise<CalAnswer> => paced(() => once(c, action));
 /** The same for an answer of one kind. Any other fails the test, with what it was. */
 export async function want<K extends CalAnswer['is']>(c: Peer, is: K, action: CalAction) {
   const answer = await cal(c, action);
@@ -45,9 +60,11 @@ export async function told(c: Peer, kind: CalNoticeKind): Promise<CalNotice> {
 }
 /** The bell of this person as it is now, the newest first. */
 export async function bell(c: Peer): Promise<Notices> {
-  c.send({ t: 'cal', req: ++req, action: { op: 'notices' } });
-  // whatever the house had to say before this answer has arrived with it
-  await cal(c, { op: 'me' });
+  await paced(() => {
+    c.send({ t: 'cal', req: ++req, action: { op: 'notices' } });
+    // whatever the house had to say before this answer has arrived with it
+    return once(c, { op: 'me' });
+  });
   return c.msgs.filter((m): m is Notices => m.t === 'cal.notices').at(-1)!;
 }
 

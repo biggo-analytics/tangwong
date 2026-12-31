@@ -1390,12 +1390,13 @@ export class HouseCalendar {
 
   tick() {
     const now = this.h.now();
-    const work = this.work();
+    // every alarm of the house comes by here, and most of them have nothing for the calendar
+    const work = this.lazyWork();
     for (const r of this.sql.exec<Row>('SELECT * FROM cal_items WHERE next <= ?', now).toArray()) {
       // first of all: whatever goes wrong with one item must not wake the house for it again and again
       this.sql.exec('UPDATE cal_items SET next = NULL WHERE id = ?', r.id);
-      const due = this.upcoming(r, r.next! - 1, work);
-      this.plan(r.id, now, work);
+      const due = this.upcoming(r, r.next! - 1, work());
+      this.plan(r.id, now, work());
       if (!due || due.at > now || now - due.at > LATE) continue;
       const p = this.peopleOf([r.id]).get(r.id) ?? NOBODY;
       const left = Math.round((startOf(due.time) - now) / MINUTE);
