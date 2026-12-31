@@ -483,6 +483,7 @@ Extra runs reuse that build with separate Worker ports and storage. Browser jobs
 `node scripts/e2e-shards.mjs <index>` runs one standard shard (1–16). The [scheduler](../scripts/e2e-shards.mjs)
 assigns each file once per browser using [past durations](../scripts/e2e-durations.json) and reserves time for the extra
 checks. It uses the browser median for new and renamed files. Shards 1–6 run Chrome only. Shards 7–16 install and run WebKit. On hosted runners with the Azure mirror list, APT tries the Ubuntu archive first and keeps the original mirrors as fallbacks.
+WebKit's page process can crash while a page that has just redrawn a picture closes. The WebKit shards therefore save no core dumps: writing one kept the disk busy for half a minute, and the tests after it ran out of time.
 Local `pnpm e2e` still builds and runs both browsers by default.
 
 Running all 16 shards at once requires 16 available runners in addition to the other CI jobs. Each shard repeats setup
