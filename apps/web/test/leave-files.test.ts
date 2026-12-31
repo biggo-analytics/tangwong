@@ -19,7 +19,8 @@ describe('documents of a leave request on the client', () => {
     expect(url).toBe(
       `/api/houses/${encodeURIComponent('บ้าน/1')}/leave-files?${new URLSearchParams({ name: kept.name, type: kept.type })}`,
     );
-    expect([init?.method, (init?.body as Blob).size]).toEqual(['POST', 4]);
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toMatchObject({ size: 4 });
   });
 
   it('refuses another kind of file, and one that is too large, before anything is sent', async () => {
