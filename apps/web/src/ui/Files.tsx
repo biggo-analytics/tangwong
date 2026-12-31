@@ -9,7 +9,8 @@ import { bytes, clock, day } from '../lib/util';
 import { IMAGE_TYPES, isPlainClick, openViewer, type ViewImage } from '../lib/viewer';
 import { ConfirmButton, Icon } from './common';
 
-const ClipPlayer = lazyOf(() => import('./RecordClip').then((m) => m.ClipPlayer));
+// a window over the page: while it loads, nothing may move in the list behind it
+const ClipPlayer = lazyOf(() => import('./RecordClip').then((m) => m.ClipPlayer), null);
 const KINDS: [RegExp, string, string][] = [
   [/^image\//, 'IMG', '#2F9D57'],
   [/pdf$/, 'PDF', '#E5484D'],
@@ -70,14 +71,14 @@ export function FileCard({
           <span>{bytes(file.size)}</span>
         </span>
       </a>
-      {(file.type === 'audio/wav' || /^(video|audio)\/(mp4|webm)$/.test(file.type)) &&
-        (play ? (
-          <ClipPlayer key={file.id} url={api.fileUrl(house, file.id, true)} file={file} close={() => setPlay(false)} />
-        ) : (
-          <button type="button" class="btn sm" onClick={() => setPlay(true)}>
-            เล่นคลิป
-          </button>
-        ))}
+      {(file.type === 'audio/wav' || /^(video|audio)\/(mp4|webm)$/.test(file.type)) && (
+        <button type="button" class="btn sm" onClick={() => setPlay(true)}>
+          เล่นคลิป
+        </button>
+      )}
+      {play && (
+        <ClipPlayer key={file.id} url={api.fileUrl(house, file.id, true)} file={file} close={() => setPlay(false)} />
+      )}
     </>
   );
 }

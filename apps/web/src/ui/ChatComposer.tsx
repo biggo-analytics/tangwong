@@ -10,7 +10,8 @@ import { Ico } from './ChatActions';
 import { Icon } from './common';
 import { sendStaged } from './Files';
 
-const RecordClip = lazyOf(() => import('./RecordClip').then((m) => m.RecordClip));
+// a window over the page: while it loads, nothing may move in the composer or the messages above it
+const RecordClip = lazyOf(() => import('./RecordClip').then((m) => m.RecordClip), null);
 
 export interface ComposerApi {
   stage: (files: FileList | File[] | null | undefined) => void;

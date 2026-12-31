@@ -40,6 +40,7 @@ The repository was re-created on 2026-12-10 with rewritten history; pull request
 - The privacy notice names everything that the sign-in cookie holds, and says that only the owner unlinks a LINE group.
 - The reminder of the daily standup stays quiet on the holidays of the house, on which the calendar has no standup either. A page that was left open over a weekend reminds again on Monday.
 - The window with the notes, the whiteboard, draw & guess and the files is called **บอร์ดของบ้าน** (the house board) in every house. It was named after the space under the house, which houses made since 29 December do not have.
+- Opening the clip recorder in the chat, or a clip to play, no longer makes the messages behind the window jump. The button **เล่นคลิป** stays in its message.
 
 ## 2026-12-31
 
