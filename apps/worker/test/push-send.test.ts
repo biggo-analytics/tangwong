@@ -324,6 +324,8 @@ describe('Web Push: per-browser settings', () => {
     expect(['c:u1', 'i:u1'].map(pushCategory)).toEqual([PUSH_MUTE.calls, PUSH_MUTE.invites]);
     // a card, and what a meeting put on a board
     expect(['tk:7', 'tk:plan:3'].map(pushCategory)).toEqual([PUSH_MUTE.tasks, PUSH_MUTE.tasks]);
+    // an appointment, and the list of the day
+    expect(['cal:7', 'cal'].map(pushCategory)).toEqual([PUSH_MUTE.events, PUSH_MUTE.events]);
     expect(['d:u1', 'm:1:u1', 't:9', 'ev:4', 'daily', 'loan:3', 'test'].map(pushCategory)).toEqual([
       PUSH_MUTE.direct,
       PUSH_MUTE.activity,

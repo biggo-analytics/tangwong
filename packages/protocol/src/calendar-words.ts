@@ -62,7 +62,7 @@ export function calRuleText(rule: CalRule, first: string): string {
         : days.length === 7
           ? 'ทุกวัน'
           : `${names.slice(0, -1).join(' ')}${names.length > 1 ? 'และ' : ''}${names.at(-1)}`;
-    text = `ทุก${n}สัปดาห์ ${list}`;
+    text = days.length === 7 && !n ? list : `ทุก${n}สัปดาห์ ${list}`;
   } else if (rule.unit === 'month') text = `ทุก${n}เดือน วันที่ ${date}${date > 28 ? ' (หรือวันสุดท้ายของเดือน)' : ''}`;
   else if (rule.unit === 'nth') text = `ทุก${n}เดือน วัน${weekday}${nth === 5 ? 'สุดท้ายของเดือน' : `ที่ ${nth} ของเดือน`}`;
   else text = `ทุก${n}ปี วันที่ ${calDay(first)}`;
