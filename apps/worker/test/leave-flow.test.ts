@@ -274,6 +274,22 @@ it('keeps documents with the reason: for the person and the approvers alone, and
   // the settings holder and the rest of the house do not read a sick note
   expect((await get(s.owner.cookie)).status).toBe(404);
   expect((await get(s.peer.cookie)).status).toBe(404);
+  // the head who may no longer approve does not read it either, although the leave was told to them long ago
+  const role = async (on: boolean) =>
+    expect(
+      (
+        await api(`/api/houses/${s.id}/members/${s.boss.uid}/roles`, {
+          body: { role: s.bossRole, on },
+          cookie: s.owner.cookie,
+        })
+      ).status,
+    ).toBe(200);
+  await role(false);
+  expect((await get(s.boss.cookie)).status).toBe(404);
+  lv(s.cb, { op: 'open', id });
+  expect(await err(s.cb)).toBe('lv_gone');
+  await role(true);
+  expect((await get(s.boss.cookie)).status).toBe(200);
   // the same document cannot serve twice, and what is decided keeps its papers
   lv(s.cm, { op: 'file', id, files: [file.id] });
   expect(await err(s.cm)).toBe('lv_files');
@@ -457,6 +473,12 @@ it('lets somebody stand in for an approver, approves several at once and is remi
     ['ok', 'อดีตสมาชิก', 0],
   ]);
   expect(JSON.stringify(log)).not.toContain('โชคดี');
+  expect(
+    await inside(s.id, (sql) => sql.exec('SELECT id FROM lv_reqs WHERE instr(approvers, ?) > 0', s.boss.uid).toArray()),
+  ).toEqual([]);
+  // nobody who said yes is left: the owner hears that the leave does not take place
+  lv(s.cm, { op: 'cancel', id: last });
+  expect((await told(s.co, 'cancelled')).text).toContain('มด');
 });
 
 it('files for somebody else, shows who is left to ask, and holds to the rules of each type', async () => {

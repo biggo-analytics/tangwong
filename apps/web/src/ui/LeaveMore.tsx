@@ -716,7 +716,7 @@ export function CsvPage(props: {
         <Icon name="down" /> {busy ? 'กำลังสร้างไฟล์…' : 'ดาวน์โหลด CSV'}
       </button>
       {!cols.length && <p class="lvbad">เลือกอย่างน้อยหนึ่งคอลัมน์</p>}
-      <p class="lvnote">ไฟล์เป็น UTF-8 เปิดใน Excel ได้ ส่งออกได้เฉพาะผู้ที่มีสิทธิ์ ดูว่าใครลา</p>
+      <p class="lvnote">ไฟล์เป็น UTF-8 เปิดใน Excel ได้ ส่งออกได้เฉพาะคนที่มีสิทธิ์ “ดูการลาทั้งหมด”</p>
     </>
   );
 }
@@ -807,7 +807,7 @@ export function Away({ house, st, members }: { house: HouseSession; st: LvState;
     for (const i of p?.items ?? []) byMonth.set(i.from.slice(0, 7), [...(byMonth.get(i.from.slice(0, 7)) ?? []), i]);
     return (
       <>
-        <p class="lvnote">{st.can.all ? 'คุณเห็นทุกคนในบ้าน (สิทธิ์ ดูว่าใครลา)' : 'คุณเห็นเฉพาะคนที่คุณอนุมัติ'}</p>
+        <p class="lvnote">{st.can.all ? 'คุณเห็นทุกคนในบ้าน (สิทธิ์ “ดูการลาทั้งหมด”)' : 'คุณเห็นเฉพาะคนที่คุณอนุมัติ'}</p>
         <Back to="ใครลาบ้าง" onBack={() => setPerson(null)} />
         <h6>
           {p?.name ?? members.find((m) => m.uid === person)?.name ?? 'อดีตสมาชิก'} · ปี{' '}
@@ -870,7 +870,7 @@ export function Away({ house, st, members }: { house: HouseSession; st: LvState;
     );
   return (
     <>
-      <p class="lvnote">{st.can.all ? 'คุณเห็นทุกคนในบ้าน (สิทธิ์ ดูว่าใครลา)' : 'คุณเห็นเฉพาะคนที่คุณอนุมัติ'}</p>
+      <p class="lvnote">{st.can.all ? 'คุณเห็นทุกคนในบ้าน (สิทธิ์ “ดูการลาทั้งหมด”)' : 'คุณเห็นเฉพาะคนที่คุณอนุมัติ'}</p>
       {views}
       <div class="lvmon">
         <button type="button" aria-label="เดือนก่อน" onClick={() => step(-1)}>

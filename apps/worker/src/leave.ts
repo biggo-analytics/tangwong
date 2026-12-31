@@ -529,9 +529,25 @@ export class LeaveForms {
     return { approvers: JSON.stringify(lists), need: JSON.stringify(need), kinds: JSON.stringify(kinds) };
   }
 
+  /**
+   * How much of a request this person sees. While somebody has to answer, that goes by the approvers as they stand now;
+   * afterwards by everyone who was one, for as long as they may approve. So a role taken away cuts off at once, also
+   * from old reasons and documents, and the owner's step is read by whoever owns the house now.
+   */
+  private sees(r: ReqRow, uid: string, perms = this.h.perms(uid)): ReturnType<typeof leaveView> {
+    const state = stateOf(r);
+    if (state === 'wait' || state === 'undo')
+      return leaveView({ uid: r.uid, approvers: this.live(r).lists }, { uid, perms });
+    const owner = uid === this.h.ownerUid();
+    const was =
+      this.approversOf(r).some((l) => l.includes(uid)) || (owner && parse<boolean[]>(r.need, []).includes(false));
+    const may = was && (owner || perms.has('leave.approve'));
+    return leaveView({ uid: r.uid, approvers: may ? [[uid]] : [] }, { uid, perms });
+  }
+
   private view(r: ReqRow, uid: string): LvReq | null {
     const { lists: approvers, step } = this.live(r);
-    const how = leaveView({ uid: r.uid, approvers }, { uid, perms: this.h.perms(uid) });
+    const how = this.sees(r, uid);
     if (how === 'none') return null;
     const full = how === 'full';
     const state = stateOf(r);
@@ -718,7 +734,9 @@ export class LeaveForms {
   }
   /** Who hears of leave that nobody had to approve. A request from before they were kept with it asks again. */
   private heard(r: ReqRow): string[] {
-    const kept = this.approversOf(r).flat();
+    const kept = this.approversOf(r)
+      .flat()
+      .filter((u) => this.mayApprove(u));
     return kept.length ? kept : this.hears(r.uid).lists.flat();
   }
 
@@ -1227,7 +1245,7 @@ export class LeaveForms {
         ...args,
       )
       .toArray()
-      .filter((r) => leaveView({ uid: r.uid, approvers: this.approversOf(r) }, { uid, perms }) !== 'none');
+      .filter((r) => this.sees(r, uid, perms) !== 'none');
   }
 
   private away(ws: WebSocket, uid: string, a: Extract<LvAction, { op: 'away' }>) {
@@ -1302,7 +1320,7 @@ export class LeaveForms {
       .toArray()
       .filter((r) => (a.type === undefined || r.type === a.type) && (a.uid === undefined || r.uid === a.uid))
       // the same rule as the page: what this person may see, and the reason is never a column
-      .filter((r) => leaveView({ uid: r.uid, approvers: this.approversOf(r) }, { uid, perms }) !== 'none');
+      .filter((r) => this.sees(r, uid, perms) !== 'none');
     const cells = (r: ReqRow): Record<LvCsvCol, string | number> => ({
       name: this.nameOf(r.uid),
       team: this.teamOf(r.uid)?.name ?? '',
@@ -1659,15 +1677,14 @@ export class LeaveForms {
     for (const u of tell) who.add(u);
     return who;
   }
-  /** Who said yes to it. */
+  /** Who said yes to it and may still approve. When none of them can, whoever hears of this person's leave now. */
   private agreed(r: ReqRow): string[] {
-    const yes = this.history(r).some((l) => l.act === 'ok')
-      ? this.sql
-          .exec<{ who: string }>("SELECT DISTINCT who FROM lv_log WHERE req = ? AND act = 'ok'", r.id)
-          .toArray()
-          .map((l) => l.who)
-      : [];
-    return yes.length ? yes : r.by ? [r.by] : [];
+    const log = this.sql
+      .exec<{ who: string }>("SELECT DISTINCT who FROM lv_log WHERE req = ? AND act = 'ok'", r.id)
+      .toArray();
+    // a request from before the log was kept knows the last one only
+    const yes = (log.length ? log.map((l) => l.who) : [r.by]).filter((u) => this.mayApprove(u));
+    return yes.length ? yes : this.hears(r.uid).lists.flat();
   }
 
   /** The answer to a wish to cancel leave that has begun. */
@@ -2030,6 +2047,12 @@ export class LeaveForms {
         for (const u of left[step] ?? []) touched.add(u);
         this.notify(left[step] ?? [], 'wait', r.id, '', r.undo ? { more: 'undo' } : {});
       }
+      // what is decided keeps its steps, and the place of this person in them without saying who it was
+      this.sql.exec(
+        'UPDATE lv_reqs SET approvers = replace(approvers, ?1, ?2) WHERE instr(approvers, ?1) > 0',
+        JSON.stringify(uid),
+        JSON.stringify(ERASED),
+      );
     });
     for (const c of cards) this.h.cardGone(c.ch, c.chat);
     touched.delete(uid);
