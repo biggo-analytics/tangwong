@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import * as v from 'valibot';
 import { accounts, bank, files, space } from './access';
-import { forgetAtTables, syncFileUsage } from './house-wipe';
+import { forgetAtTables, mailOffice, syncFileUsage } from './house-wipe';
 import { type App, body, fail, limit, me } from './http';
 import { forgetHouses, indexedHouses, rememberHouses } from './my-houses';
 
@@ -11,6 +11,7 @@ export async function eraseHouseData(c: Context<App>, id: string, uid: string) {
   await Promise.all([
     space(c, id).filesRemoved(removed.ids, removed.private),
     accounts(c).mcpLeave(uid, id, true),
+    mailOffice(c.env).mailDrop(id, uid),
     bank(c, id).forget(uid),
     forgetAtTables(c.env, id, uid),
     // the house already dropped this person's task attachments: finish removing their bytes before answering

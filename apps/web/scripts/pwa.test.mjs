@@ -98,6 +98,8 @@ test('the first page, player client, owner tools, house festivals, optional team
   let meetingReview = 0;
   let transcriptDownload = 0;
   let accountPanel = 0;
+  let mailSettings = 0;
+  let plansToMeet = 0;
   let meetSend = 0;
   let office = 0;
   let areas = 0;
@@ -216,6 +218,18 @@ test('the first page, player client, owner tools, house festivals, optional team
       accountPanel += bytes;
       continue;
     }
+    // Notices by e-mail (ADR 0055): a group in that window and in the settings of the bell, fetched when one of them opens.
+    if (/^MailSettings-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      mailSettings += bytes;
+      continue;
+    }
+    // The window of plans to meet (นัดวง), with its link to a LINE group: fetched when it opens.
+    if (/^Schedule-[\w-]+\.(?:js|css)$/.test(name)) {
+      assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
+      plansToMeet += bytes;
+      continue;
+    }
     // Sending meeting action items to a board: the dialog, and the pick lists and month grid it shares with the leave
     // window. They load when the meeting's task tab needs them, never in the shell.
     if (/^(?:MeetSend|LeaveKit)-[\w-]+\.(?:js|css)$/.test(name)) {
@@ -260,6 +274,8 @@ test('the first page, player client, owner tools, house festivals, optional team
   assert.ok(usable > 0 && usable <= 4 * 1024, `usable things JS gzip: ${usable} bytes`);
   assert.ok(leaveForms <= 24 * 1024, `leave forms JS + CSS gzip: ${leaveForms} bytes`);
   assert.ok(accountPanel > 0 && accountPanel <= 4 * 1024, `account window JS + CSS gzip: ${accountPanel} bytes`);
+  assert.ok(mailSettings > 0 && mailSettings <= 4 * 1024, `e-mail settings JS + CSS gzip: ${mailSettings} bytes`);
+  assert.ok(plansToMeet > 0 && plansToMeet <= 4 * 1024, `plans to meet JS + CSS gzip: ${plansToMeet} bytes`);
   assert.ok(meetSend > 0 && meetSend <= 8 * 1024, `send to board + shared pick lists gzip: ${meetSend} bytes`);
   assert.ok(office > 0 && office <= 52 * 1024, `3D office JS + CSS gzip: ${office} bytes`);
   assert.ok(areas > 0 && areas <= 14 * 1024, `areas beside the house, JS + CSS gzip: ${areas} bytes`);

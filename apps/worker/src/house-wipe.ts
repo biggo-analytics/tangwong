@@ -15,6 +15,8 @@ export function tableStub(env: Env, house: string, table: string) {
 }
 
 export const directory = (env: Env) => env.DIRECTORY.get(env.DIRECTORY.idFromName('directory'));
+/** The one place that knows where somebody gets mail (ADR 0055). */
+export const mailOffice = (env: Env) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName('mail'), { locationHint: 'apac' });
 
 /** Tell the site-wide counter what a house holds now. A missed call is put right by the daily recount. */
 export async function syncFileUsage(env: Env, house: string, hold?: string): Promise<void> {
@@ -36,6 +38,7 @@ export async function wipeHouseParts(env: Env, id: string): Promise<void> {
   await Promise.all([
     ...ALL_TABLES.map((t) => tableStub(env, id, t).wipe()),
     env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts')).mcpLeave(null, id, true),
+    mailOffice(env).mailDrop(id),
     env.BANK.get(env.BANK.idFromName(id)).wipe(),
     env.FILES.get(env.FILES.idFromName(id)).wipe(),
     directory(env).teamBindings(id, []),

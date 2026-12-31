@@ -7,7 +7,7 @@ import { language } from '../src/lib/i18n';
 import { installed, installPrompt, knownHouses, me, navigate, route, setMode, toasts } from '../src/lib/store';
 import { App } from '../src/ui/App';
 import { Home } from '../src/ui/Home';
-import { LineGroupLink } from '../src/ui/SignIn';
+import { LineGroupLink } from '../src/ui/Schedule';
 
 const host = document.createElement('div');
 const profile = { uid: 'one', name: 'Pat', look: DEFAULT_LOOK };

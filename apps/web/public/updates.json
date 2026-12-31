@@ -1,5 +1,18 @@
 [
   {
+    "id": "notices-by-email",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "ระบบแจ้งเตือนทางอีเมลพร้อมแล้ว รอเปิดใช้",
+      "เมื่อเว็บเริ่มส่งอีเมล จะมีหัวข้อ แจ้งเตือนทางอีเมล ในบัญชีของฉัน คุณเลือกเองว่าจะรับเรื่องไหน และคนอื่นไม่เห็นอีเมลของคุณ ส่วนหน้าต่าง นัดวง เสนอเวลานับจากตอนที่เปิดหน้าต่างแล้ว"
+    ],
+    "en": [
+      "Notices by e-mail are ready to be switched on",
+      "Once this site sends mail, My account shows Notices by e-mail. You choose what to hear about, and nobody else sees your address. The window of plans to meet now proposes a time counted from the moment it opens."
+    ]
+  },
+  {
     "id": "restore-deleted-room",
     "day": null,
     "kind": "fixed",

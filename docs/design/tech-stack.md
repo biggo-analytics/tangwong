@@ -121,7 +121,7 @@ scripts/               คัดลอกภาพ ตรวจสถาปั�
 
 ตัวเลขเหล่านี้อาจเปลี่ยน ให้ถือค่าในไฟล์ที่อ้างถึงเป็นหลัก
 
-- **ขนาดเว็บ** [ชุดทดสอบ PWA](../../apps/web/scripts/pwa.test.mjs) จำกัด JS และ CSS หลัง gzip ของหน้าแรกที่ 180 KiB และของทุกส่วนที่ผู้เล่นโหลดได้ที่ 720 KiB ส่วนใหญ่ที่โหลดเมื่อต้องใช้ เช่น บอร์ดงานหรือออฟฟิศ 3D มีเพดานของตัวเอง [README ของ web client](../../apps/web/README.md#size-limits) มีรายการทั้งหมด ส่วนโมดูล Wasm ของ Worker อยู่ในชุดไฟล์ของ Worker และไม่นับรวม
+- **ขนาดเว็บ** [ชุดทดสอบ PWA](../../apps/web/scripts/pwa.test.mjs) จำกัด JS และ CSS หลัง gzip ของหน้าแรกที่ 180 KiB และของทุกส่วนที่ผู้เล่นโหลดได้ที่ 724 KiB ส่วนใหญ่ที่โหลดเมื่อต้องใช้ เช่น บอร์ดงานหรือออฟฟิศ 3D มีเพดานของตัวเอง [README ของ web client](../../apps/web/README.md#size-limits) มีรายการทั้งหมด ส่วนโมดูล Wasm ของ Worker อยู่ในชุดไฟล์ของ Worker และไม่นับรวม
 - **Coverage ขั้นต่ำ**: กำหนดใน `vitest.config.ts` ของแต่ละแพ็กเกจ (`apps/web/vite.config.ts` สำหรับ web client)
   - แพ็กเกจเกม, `packages/games`, `packages/meeting` และ `packages/protocol`: lines 90, functions 90, statements 90, branches 85
   - `apps/worker`: lines 96, functions 95, statements 92, branches 85

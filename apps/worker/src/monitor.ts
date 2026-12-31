@@ -12,7 +12,7 @@ import * as v from 'valibot';
 import { accounts, files, HOUSE_ID, space } from './access';
 import { cloudUsage } from './cloud';
 import { FEATURES, MUSIC_UNITS_PER_DAY } from './directory-do';
-import { directory } from './house-wipe';
+import { directory, mailOffice } from './house-wipe';
 import { type App, body, fail, limit, me } from './http';
 import { monitoring } from './metrics';
 import { mergePeople, PEOPLE_HOUSES } from './people';
@@ -186,10 +186,13 @@ export function monitor(app: Hono<App>) {
     const after = c.req.query('after') ?? '';
     const id = c.req.query('id') ?? '';
     if ((after && !HOUSE_ID.test(after)) || (id && !HOUSE_ID.test(id)) || (after && id)) throw fail(400, 'bad_filter');
-    const [{ ids, ...summary }, linkedAccounts] = await Promise.all([
+    const [{ ids, ...summary }, linkedAccounts, mail] = await Promise.all([
       directory(c.env).monitor(after, id),
       accounts(c)
         .linkedAccountCount()
+        .catch(() => null),
+      mailOffice(c.env)
+        .mailState()
         .catch(() => null),
     ]);
     const results = await Promise.allSettled(
@@ -215,6 +218,7 @@ export function monitor(app: Hono<App>) {
       musicLimit: MUSIC_UNITS_PER_DAY,
       houses,
       unavailable,
+      mail,
     } satisfies MonitorOverview);
   });
 }

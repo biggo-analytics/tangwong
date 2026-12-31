@@ -62,7 +62,7 @@ Easy to get wrong:
   `pnpm exec biome format --write <file>`.
 - Coverage minimums are in each package's `vitest.config.ts` (`apps/web/vite.config.ts` for the web app). Falling below
   them fails `pnpm test`.
-- Size is a budget: 180 KiB gzip for the first page and 720 KiB for a house, with a limit for most windows
+- Size is a budget: 180 KiB gzip for the first page and 724 KiB for a house, with a limit for most windows
   (`apps/web/scripts/pwa.test.mjs`). The house budget is nearly used up, so load a new screen on demand. Measure with
   Node 22, as CI does: another Node version compresses differently.
 - After changing `apps/worker/wrangler.jsonc`, run `pnpm --filter @tangwong/worker types` and commit

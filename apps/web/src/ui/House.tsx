@@ -96,6 +96,7 @@ import { MediaProtection } from './MediaProtection';
 import { MeetBoardPanel, MeetCard, MeetingHud, MeetingRoom, type MeetMode, type MeetTab } from './Meeting';
 import { MeetingCapture } from './MeetingCapture';
 import { InviteModal, MembersModal, mayManageMember, roleName } from './Members';
+import { NextEvent } from './NextEvent';
 import { OfficeStatus } from './OfficeActivities';
 import { PersonVolume } from './PersonVolume';
 import { autoPip, closePip, PIP_SUPPORTED, pipOpen, togglePip } from './PipPopup';
@@ -112,7 +113,6 @@ import {
   RoomCards,
   SharedRoomCard,
 } from './Rooms';
-import { NextEvent, ScheduleModal } from './Schedule';
 import { lastVisit, SocialNotices } from './SocialNotices';
 import { SpotPicker } from './SpotPicker';
 import { StatusPop } from './StatusPop';
@@ -135,6 +135,7 @@ const TaskBoards = lazyOf(() => import('./tasks/TaskBoards').then((m) => m.TaskB
 const MeetPlanNotice = lazyOf(() => import('./MeetPlan').then((m) => m.MeetPlanNotice), null);
 const MeetPlanDialog = lazyOf(() => import('./MeetPlanDialog').then((m) => m.MeetPlanDialog), null);
 const LeaveForms = lazyOf(() => import('./LeaveForms').then((m) => m.LeaveForms));
+const ScheduleModal = lazyOf(() => import('./Schedule').then((m) => m.ScheduleModal));
 const FestivalPanel = lazyOf(() => import('./FestivalPanel').then((m) => m.FestivalPanel));
 const AreaPanel = lazyOf(() => import('./AreaPanel').then((m) => m.AreaPanel), null);
 // the countdown over the map: fetched only from 29 December to 2 January
@@ -4140,12 +4141,9 @@ function HouseShell({ view }: { view: HouseView }) {
             />
           )
         )}
-        <ScheduleModal
-          open={modal.value === 'sched'}
-          house={house}
-          members={members.value}
-          onClose={() => (modal.value = null)}
-        />
+        {modal.value === 'sched' && (
+          <ScheduleModal house={house} members={members.value} onClose={() => (modal.value = null)} />
+        )}
         {buildOpen && world && (
           <BuildPanel
             world={world}

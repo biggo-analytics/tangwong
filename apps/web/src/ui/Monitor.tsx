@@ -14,6 +14,7 @@ import {
   environment,
   findings,
   type Level,
+  mailHealth,
   num,
   overall,
   percent,
@@ -22,6 +23,7 @@ import {
   scaleTop,
   stackDays,
   verdicts,
+  worst,
 } from '../lib/monitor-status';
 import { watchTheme } from '../lib/store';
 import { Analytics, Growth, ranges } from './MonitorAnalytics';
@@ -224,6 +226,7 @@ function System({
   const { data, health } = snapshot;
   const share = data.musicLimit ? data.musicUnits / data.musicLimit : 0;
   const music: Level = share >= 0.95 ? 'bad' : share >= 0.8 ? 'warn' : 'ok';
+  const mail = mailHealth(data.mail);
   const pending = data.queue.reduce((n, r) => n + r.count, 0);
   const row = (label: ComponentChildren, value: ComponentChildren, key?: string) => (
     <div class="mon-metric" key={key ?? String(label)}>
@@ -243,25 +246,39 @@ function System({
           {row('API (/api/health)', health === null ? 'ตรวจไม่สำเร็จ' : 'ตอบสนอง')}
           {row('รุ่นที่ให้บริการ', health ? <code title={health}>{health.slice(0, 12)}</code> : 'ไม่มีป้ายรุ่น')}
           {row('ขีดจำกัดต่อบ้าน', `${num(data.capacity)} การเชื่อมต่อ`)}
+          {row('อีเมลแจ้งเตือน', mail.text)}
         </div>
         <div class="mon-card">
           <h3>ข้อมูลและบัญชี</h3>
           {row('บ้านในทะเบียน', `${num(data.total)} หลัง`)}
           {row('บัญชีที่ผูกช่องทางเข้าสู่ระบบ', data.linkedAccounts === null ? 'อ่านไม่ได้' : num(data.linkedAccounts))}
+          {data.mail?.on && row('บัญชีที่รับอีเมลแจ้งเตือน', num(data.mail.people))}
           {row('ฐานทะเบียนบ้าน', bytes(data.directoryBytes))}
         </div>
         <div class="mon-card">
           <div class="mon-group-head">
-            <h3>โควตาค้นเพลงวันนี้</h3>
-            <Badge level={music}>{percent(share)}</Badge>
+            <h3>โควตาวันนี้</h3>
+            <Badge level={worst([music, mail.level])}>{percent(Math.max(share, mail.share))}</Badge>
           </div>
           <Bar
-            label="ใช้ไปแล้ว"
+            label="ค้นเพลง"
             value={data.musicUnits}
             max={data.musicLimit}
             level={music}
             text={`${num(data.musicUnits)} / ${num(data.musicLimit)} หน่วย`}
           />
+          {data.mail?.on && (
+            <>
+              <Bar
+                label="อีเมลแจ้งเตือน"
+                value={data.mail.sent}
+                max={data.mail.most}
+                level={mail.level}
+                text={`${num(data.mail.sent)} / ${num(data.mail.most)} ฉบับ`}
+              />
+              {row('อีเมลที่รอส่ง · ส่งไม่สำเร็จวันนี้', `${num(data.mail.waiting)} · ${num(data.mail.failed)}`)}
+            </>
+          )}
           <p class="mon-note">เริ่มนับใหม่ทุกวันเวลา 07:00 น. ตามเวลาไทย เก็บเฉพาะยอดวันนี้</p>
         </div>
         <div class="mon-card">

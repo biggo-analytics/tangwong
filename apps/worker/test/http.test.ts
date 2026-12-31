@@ -65,6 +65,7 @@ describe('environment guards', () => {
       { E2E_FAKE_YOUTUBE: '1' },
       { E2E_FAKE_PUSH: '1' },
       { E2E_FAKE_TEAM: '1' },
+      { E2E_FAKE_MAIL: '1' },
       { E2E_OLD_MAP: '1' },
     ]) {
       const res = await app.request(check, {}, bindings(env));

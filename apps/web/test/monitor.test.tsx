@@ -45,6 +45,7 @@ const overview = (operator = false): MonitorOverview => ({
   ],
   unavailable: ['missing001'],
   next: 'missing001',
+  mail: { on: true, sent: 42, failed: 2, most: 300, waiting: 7, people: 9, paused: null, trouble: null },
   operations: {
     incidents: [
       { at: until - W, state: 'open', failures: { n: 3, total: 96 }, slow: { ms: 900, baseline: 300 } },
@@ -277,6 +278,14 @@ afterEach(() => {
   host.remove();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+it('shows how the mail service does beside the other daily limit', async () => {
+  await mount();
+  const system = host.querySelector('#system')!.textContent!;
+  expect(system).toContain('42 / 300 ฉบับ');
+  expect(system).toContain('7 · 2');
+  expect(system).toContain('บัญชีที่รับอีเมลแจ้งเตือน');
 });
 
 it('opens with a verdict, the findings that explain it and every section', async () => {

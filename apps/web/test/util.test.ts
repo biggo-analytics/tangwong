@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, api, errorText } from '../src/lib/api';
-import { fmt, randomKey, signed, storeGet, storeSet, until } from '../src/lib/util';
+import { fmt, randomKey, signed, storeGet, storeSet, takeParam, until } from '../src/lib/util';
 
 describe('formatting', () => {
   it('formats chips and countdowns', () => {
@@ -22,6 +22,16 @@ describe('formatting', () => {
     expect(storeGet('k', null)).toEqual({ a: 1 });
     localStorage.setItem('bad', '{oops');
     expect(storeGet('bad', 7)).toBe(7);
+  });
+});
+
+describe('a page that a link opens', () => {
+  it('takes one word out of the address and leaves the rest', () => {
+    history.replaceState(null, '', '/?account=1&m=5#top');
+    expect(takeParam('account')).toBe(true);
+    expect(location.pathname + location.search + location.hash).toBe('/?m=5#top');
+    expect(takeParam('account')).toBe(false);
+    history.replaceState(null, '', '/');
   });
 });
 

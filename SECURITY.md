@@ -95,8 +95,8 @@ are optional: they stay off until an operator sets the secret or service that th
   replace the session.
 - `SESSION_SECRET` is a Worker secret of at least 32 characters. If it is missing, shorter or still the example text,
   every `/api/*` request is refused with `server_misconfigured`. The same happens on an address that is not local when the
-  secret is one of the test values, or when one of the test switches `E2E_OLD_MAP`, `E2E_FAKE_PUSH`, `E2E_FAKE_YOUTUBE`
-  and `E2E_FAKE_TEAM` is set.
+  secret is one of the test values, or when one of the test switches `E2E_OLD_MAP`, `E2E_FAKE_PUSH`, `E2E_FAKE_YOUTUBE`,
+  `E2E_FAKE_TEAM` and `E2E_FAKE_MAIL` is set.
 - Invite links carry a signed token that is bound to one house and expires after 1 to 30 days (7 by default). Every
   member can make one. Removing somebody from a house ends every link that was made before, because a new guest account
   costs nothing.
@@ -208,6 +208,7 @@ are optional: they stay off until an operator sets the secret or service that th
 | Music searches             | 20            | 40          |
 | Playlists                  | 60            | 240         |
 | Registrations of an AI app |               | 300         |
+| Codes by e-mail            | 5             | 40          |
 
 - Music from YouTube also has a cap for the whole site. What houses look up by themselves and playlists may use only parts
   of it, so some is always left for people who search.
@@ -574,7 +575,8 @@ are optional: they stay off until an operator sets the secret or service that th
   `identify` for Discord, and none for GitHub (read-only public profile). No provider is asked for friends, contacts
   or the right to post.
 - The provider's user id is stored only as an HMAC. The provider's display name and, for Google, the email address are
-  stored so that the account owner can tell linked sign-ins apart. They are shown only to the owner.
+  stored so that the account owner can tell linked sign-ins apart. They are shown only to the owner. The Google address is
+  also offered for [notices by e-mail](#optional-notices-by-e-mail), and is used for them only after the owner confirms it.
 - After sign-in, the app redirects only to a relative path on the same site.
 
 #### AI connections (MCP)
@@ -666,6 +668,32 @@ are optional: they stay off until an operator sets the secret or service that th
   old one stops working. Deleting a token that fails keeps notifications off until it succeeds.
 - In the app the page reaches the token only through a WebView message listener limited to this site's own main frame. A
   tapped notification can open only a house page with at most one `ch` or `note` number (`Site.notice`).
+
+#### Optional notices by e-mail
+
+`apps/worker/src/mail-office.ts`, `mail.ts`, `mail-routes.ts`, `house-mail.ts` ([ADR 0055](docs/adr/0055-notices-by-email.en.md))
+
+- **Off by default.** Nothing is sent, queued or shown until the operator sets `MAIL_DOMAIN`. There is no key: the Worker
+  sends through a binding that accepts one sender, `noreply@` at the site's own domain. Previews have no binding.
+- **An address counts after a code.** Six digits go to the address, work for 15 minutes and for 5 tries, and are stored as an
+  HMAC bound to the account and the address. Somebody could enter an address that is not theirs, so codes are limited: 5 a
+  day for one account and for one address, 40 a day for one network, and one a minute.
+- **Who knows an address.** Only the `mail` instance of `AccountDO`, and Cloudflare as the sender. A house or the report box
+  hands over a notice for a user id and is never told whether that person takes mail. The address is shown to its owner only
+  and appears in no log line, no operator page and no error message.
+- **What a mail holds.** What happened, who did it and one button to a page of the site. Never a private message, the reason
+  of a leave request, a file or a sign-in link. Following the button needs the same sign-in and rights as always.
+- **Typed text stays text.** Names of people and houses are escaped, control and direction marks are dropped, and anything
+  that looks like an address is broken up, so that a mail program does not turn it into a link in a mail from us.
+- **Stopping without signing in.** The link in a mail carries a random name of the mailbox, one topic and an HMAC. It can turn
+  that topic off and do nothing else, and it shows no address. Opening it changes nothing; its button does, and so does the
+  one-click unsubscribe of the mail program (RFC 8058). A new address gets a new name, which ends the old links.
+- **News about the account has no switch**, because it may be about somebody else: a sign-in linked or undone, signed out
+  everywhere, a changed address (sent to the old one) and a deleted account.
+- **Limits.** 300 mails a day for the whole site (`MAIL_PER_DAY`) and 40 to one person. An address that bounces gets nothing
+  more until it is confirmed again.
+- **How long.** The words of a mail are deleted once it was sent or given up, after a day at most, and with the house or the
+  account they belong to. An id without content stays 3 days, so that nothing is sent twice.
 
 #### Do not disturb
 
@@ -781,13 +809,15 @@ Other Durable Objects keep:
   it.
 - **AI connections** (`AccountDO`): the name and redirect addresses of the app, hashes of tokens, the houses picked and the
   audit log of 90 days.
+- **Notices by e-mail** (`AccountDO`, if used): the confirmed address, the topics and houses that are switched off, a waiting
+  code as an HMAC, notices until they are sent, and counters of the day.
 - **For operators** (`DirectoryDO`): a directory of houses (id, name, created and last active time), problem reports and
   their outcomes, daily counts of music searches, the switches of the site and counters without a person or a house.
 - **Counts of the day** (`DirectoryDO`): how much of the [daily shares](#rate-limits) a person and a network used, under
   keyed hashes. They are deleted when the day is over.
 
 Not stored in the database: phone numbers, raw IP addresses, and email addresses other than the Google sign-in email
-above. IP addresses appear in the Workers logs, which the privacy page states are kept for at most 7 days.
+and the address for notices above. IP addresses appear in the Workers logs, which the privacy page states are kept for at most 7 days.
 
 **Houses are not deleted for being idle.** Automatic deletion was switched off on 2026-11-28
 ([ADR 0013](docs/adr/0013-operator-tools-and-idle-houses.md)). A house is deleted only when its owner deletes it (by typing
@@ -814,8 +844,9 @@ for data requests is set with the secret `PRIVACY_CONTACT`.
 - **The whole account** (**ลบข้อมูลของฉันทั้งหมด**, erase all my data, on the `/privacy` page). It is refused while the
   person owns a house. The app erases house after house, also those the person left or was removed from
   (`POST /api/me/erase-houses`). Only when none remains does `POST /api/me/delete` delete the problem reports and their
-  answers, every linked sign-in, the saved profile and the AI connections, and sign the person out everywhere. Until then
-  it answers `houses_pending`. This browser's drafts and settings are cleared too.
+  answers, every linked sign-in, the saved profile, the address for notices and the AI connections, and sign the person out
+  everywhere. The address gets one last mail that says so. Until then it answers `houses_pending`. This browser's drafts and
+  settings are cleared too.
 - **By an operator**, for people who can no longer reach a house, for example after removal (PDPA section 33). A removed
   person stays removed, without their name. Details are in [ADR 0012](docs/adr/0012-privacy-notice-and-erasure.md).
 
@@ -1016,7 +1047,7 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 - คุกกี้ session ชื่อ `tw_session` ลงลายเซ็นด้วย HMAC-SHA256 และตั้งค่า `HttpOnly`, `SameSite=Lax`, `Path=/` และ `Secure` เมื่อใช้ HTTPS หมดอายุ 365 วันหลังออกคุกกี้ การแก้โปรไฟล์ไม่ต่ออายุ ในคุกกี้มีรหัสผู้ใช้แบบสุ่ม ชื่อที่แสดง หน้าตาตัวละคร ผู้ให้บริการที่ใช้เข้าสู่ระบบ (ถ้ามี) และรหัสสุ่มของการเข้าสู่ระบบครั้งนั้น ระบบไม่มีรหัสผ่านที่อาจรั่วไหล
 - การเข้าสู่ระบบสิ้นสุดก่อนคุกกี้หมดอายุได้ ทุกคำขอที่อ่าน session และทุก WebSocket ใหม่ตรวจรายการเพิกถอนใน `AccountDO` และถูกปฏิเสธเมื่อตรวจไม่ได้ `POST /api/logout` สิ้นสุดการเข้าสู่ระบบครั้งนี้ `POST /api/logout/all` (**ลงชื่อออกทุกอุปกรณ์**) สิ้นสุดทุกเครื่องและทุกการเชื่อมต่อผู้ช่วย AI การเข้าสู่ระบบใหม่แทนครั้งเดิมของเบราว์เซอร์นั้น และการลบบัญชีสิ้นสุดทั้งหมด หน้าบ้านและโต๊ะเกมที่เปิดด้วยการเข้าสู่ระบบครั้งใดจะปิดเมื่อครั้งนั้นสิ้นสุด คำขอที่กำลังทำอยู่จะทำจนเสร็จ ([ผลตรวจและความเสี่ยงที่เหลือ](docs/security-review.md))
 - การเข้าสู่ระบบเริ่มได้จากตั้งวงเองหรือจากคนที่พิมพ์ที่อยู่เท่านั้น เว็บอื่นพาเบราว์เซอร์ไปเริ่มเพื่อสลับบัญชีไม่ได้
-- `SESSION_SECRET` เป็น Worker secret ยาวอย่างน้อย 32 ตัวอักษร หากไม่ได้ตั้ง สั้นกว่านั้น หรือยังเป็นข้อความตัวอย่าง ทุกคำขอ `/api/*` จะถูกปฏิเสธด้วย `server_misconfigured` เช่นเดียวกับที่อยู่ที่ไม่ใช่เครื่องตัวเองซึ่งใช้ secret ค่าทดสอบ หรือตั้งสวิตช์สำหรับทดสอบตัวใดตัวหนึ่ง คือ `E2E_OLD_MAP`, `E2E_FAKE_PUSH`, `E2E_FAKE_YOUTUBE` และ `E2E_FAKE_TEAM`
+- `SESSION_SECRET` เป็น Worker secret ยาวอย่างน้อย 32 ตัวอักษร หากไม่ได้ตั้ง สั้นกว่านั้น หรือยังเป็นข้อความตัวอย่าง ทุกคำขอ `/api/*` จะถูกปฏิเสธด้วย `server_misconfigured` เช่นเดียวกับที่อยู่ที่ไม่ใช่เครื่องตัวเองซึ่งใช้ secret ค่าทดสอบ หรือตั้งสวิตช์สำหรับทดสอบตัวใดตัวหนึ่ง คือ `E2E_OLD_MAP`, `E2E_FAKE_PUSH`, `E2E_FAKE_YOUTUBE`, `E2E_FAKE_TEAM` และ `E2E_FAKE_MAIL`
 - ลิงก์เชิญมี token ที่ลงลายเซ็น ผูกกับบ้านหลังเดียว และหมดอายุใน 1 ถึง 30 วัน (ค่าเริ่มต้น 7 วัน) สมาชิกทุกคนสร้างได้ เมื่อเชิญใครออกจากบ้าน ลิงก์ที่สร้างไว้ก่อนหน้านั้นใช้ไม่ได้ทุกลิงก์ เพราะบัญชีผู้เยี่ยมชมใหม่สร้างได้ฟรี
 - บัญชีหนึ่งอยู่ในบ้านได้ทีละเครื่องและทีละแท็บ เครื่องหรือแท็บที่สองได้รับแจ้ง และเข้าแทนเมื่อเจ้าตัวเลือกเท่านั้น client ที่ไม่ส่งรหัสเครื่องไม่ถูกนับ
 
@@ -1079,6 +1110,7 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 | การค้นหาเพลง       | 20 ครั้ง            | 40 ครั้ง    |
 | เพลย์ลิสต์           | 60 ครั้ง            | 240 ครั้ง   |
 | การลงทะเบียนแอป AI |                   | 300 ครั้ง   |
+| รหัสทางอีเมล        | 5 ครั้ง             | 40 ครั้ง    |
 
 - เพลงจาก YouTube มีเพดานรวมของทั้งเว็บไซต์ด้วย การค้นหาที่บ้านทำเองและเพลย์ลิสต์ใช้ได้เพียงบางส่วนของเพดานนั้น จึงเหลือให้คนที่ค้นหาเสมอ
 
@@ -1242,7 +1274,7 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 - Facebook, Discord และ GitHub ใช้ OAuth 2.0 ธรรมดา access token ใช้เรียก API ของผู้ให้บริการครั้งเดียวเพื่ออ่านรหัสผู้ใช้และชื่อที่แสดง แล้วทิ้ง ไม่เก็บไว้ คำขอไปยัง Facebook แนบ `appsecret_proof`
 - ใช้ PKCE (S256) กับผู้ให้บริการที่ระบุในเอกสารว่ารองรับ ได้แก่ LINE, Google, Microsoft และ GitHub
 - ขอสิทธิ์ (scope) `openid profile` สำหรับ LINE และ Microsoft, `openid profile email` สำหรับ Google, `public_profile` สำหรับ Facebook, `identify` สำหรับ Discord และไม่ขอ scope สำหรับ GitHub (อ่านโปรไฟล์สาธารณะอย่างเดียว) ไม่ขอรายชื่อเพื่อน รายชื่อผู้ติดต่อ หรือสิทธิ์โพสต์จากผู้ให้บริการรายใด
-- รหัสผู้ใช้ของผู้ให้บริการเก็บในรูป HMAC เท่านั้น ชื่อที่ผู้ให้บริการแสดง และอีเมลในกรณีของ Google เก็บไว้เพื่อให้เจ้าของบัญชีแยกแยะบัญชีที่ผูกไว้ได้ และแสดงให้เจ้าของบัญชีเห็นเท่านั้น
+- รหัสผู้ใช้ของผู้ให้บริการเก็บในรูป HMAC เท่านั้น ชื่อที่ผู้ให้บริการแสดง และอีเมลในกรณีของ Google เก็บไว้เพื่อให้เจ้าของบัญชีแยกแยะบัญชีที่ผูกไว้ได้ และแสดงให้เจ้าของบัญชีเห็นเท่านั้น อีเมลของ Google ยังเสนอให้ใช้รับ[แจ้งเตือนทางอีเมล](#แจ้งเตือนทางอีเมล-ไม่บังคับ) และใช้จริงหลังเจ้าของยืนยันเท่านั้น
 - หลังเข้าสู่ระบบ แอปจะพากลับไปยังพาธภายในเว็บไซต์เดียวกันเท่านั้น
 
 #### การเชื่อมต่อผู้ช่วย AI (MCP)
@@ -1294,6 +1326,20 @@ release บน GitHub ไม่ใช่เวอร์ชันที่ดู�
 - ข้อความเป็น data อย่างเดียว มีชื่อบ้าน ประโยคทั่วไป (ไม่มีตัวอย่างข้อความ ผู้ส่ง หรือรหัส session) แท็กที่เป็นค่าแฮชแบบมีกุญแจ และเส้นทางของบ้าน (มีเลขห้อง โน้ต หรือรายการจากประชุม เว้นแต่ผู้ใช้ซ่อนตัวอย่าง) Google เห็นสิ่งเหล่านี้และโทเคน
 - ระบบลบเครื่องเมื่อ FCM ตอบ UNREGISTERED เท่านั้น เมื่อออกจากระบบหรือลบข้อมูล แอปจะลบโทเคนของตัวเอง โทเคนเดิมจึงใช้ไม่ได้ ถ้าลบโทเคนไม่สำเร็จ จะปิดการแจ้งเตือนไว้จนกว่าจะลบได้
 - ในแอป หน้าเว็บเข้าถึงโทเคนผ่าน WebView message listener ที่จำกัดเฉพาะเฟรมหลักของเว็บนี้เท่านั้น การแตะแจ้งเตือนเปิดได้เฉพาะหน้าบ้านที่มีเลข `ch` หรือ `note` อย่างมากหนึ่งตัว (`Site.notice`)
+
+#### แจ้งเตือนทางอีเมล (ไม่บังคับ)
+
+`apps/worker/src/mail-office.ts`, `mail.ts`, `mail-routes.ts`, `house-mail.ts` ([ADR 0055](docs/adr/0055-notices-by-email.md))
+
+- **ปิดอยู่ตั้งแต่ต้น** ไม่มีอะไรถูกส่ง เข้าคิว หรือแสดง จนกว่าผู้ดูแลระบบจะตั้ง `MAIL_DOMAIN` ไม่มีกุญแจให้เก็บ Worker ส่งผ่าน binding ที่ยอมรับผู้ส่งชื่อเดียว คือ `noreply@` ของโดเมนเว็บ preview ไม่มี binding นี้
+- **อีเมลใช้ได้หลังยืนยันรหัส** รหัส 6 หลักส่งไปที่อีเมลนั้น ใช้ได้ 15 นาทีและลองได้ 5 ครั้ง เก็บเป็น HMAC ที่ผูกกับบัญชีและอีเมล คนอาจใส่อีเมลของคนอื่น จึงจำกัดรหัสวันละ 5 ครั้งต่อบัญชีและต่ออีเมล วันละ 40 ครั้งต่อเครือข่าย และนาทีละครั้ง
+- **ใครรู้อีเมล** เฉพาะ instance `mail` ของ `AccountDO` และ Cloudflare ซึ่งเป็นผู้ส่ง บ้านและกล่องแจ้งปัญหาส่งข่าวถึงรหัสผู้ใช้ และไม่มีทางรู้ว่าคนนั้นรับอีเมลหรือไม่ อีเมลแสดงให้เจ้าของเห็นเท่านั้น ไม่อยู่ใน log หน้าของผู้ดูแล หรือข้อความผิดพลาด
+- **สิ่งที่อยู่ในอีเมล** บอกว่าเกิดอะไร ใครทำ และมีปุ่มเดียวไปหน้าของเว็บ ไม่มีข้อความส่วนตัว เหตุผลการลา ไฟล์ หรือลิงก์เข้าสู่ระบบ หน้าที่ปุ่มพาไปยังต้องเข้าสู่ระบบและมีสิทธิ์ตามปกติ
+- **ข้อความที่คนพิมพ์เป็นข้อความเสมอ** ชื่อคนและชื่อบ้านถูกแปลงอักขระพิเศษ ตัดอักขระควบคุมและเครื่องหมายกลับทิศทาง และแยกสิ่งที่ดูเหมือนที่อยู่เว็บออกจากกัน โปรแกรมอีเมลจึงไม่เปลี่ยนเป็นลิงก์ในอีเมลของเรา
+- **หยุดรับโดยไม่ต้องเข้าสู่ระบบ** ลิงก์ในอีเมลมีชื่อสุ่มของกล่องอีเมล หนึ่งเรื่อง และ HMAC ใช้ปิดเรื่องนั้นได้อย่างเดียวและไม่แสดงอีเมล การเปิดลิงก์เฉย ๆ ไม่เปลี่ยนอะไร ต้องกดปุ่ม หรือใช้ปุ่มยกเลิกรับของโปรแกรมอีเมล (RFC 8058) เมื่อเปลี่ยนอีเมล ชื่อสุ่มเปลี่ยนและลิงก์เดิมใช้ไม่ได้
+- **ข่าวของตัวบัญชีไม่มีสวิตช์** เพราะอาจเป็นฝีมือคนอื่น ได้แก่ ผูกหรือยกเลิกผูกบัญชี ลงชื่อออกทุกอุปกรณ์ เปลี่ยนอีเมล (ส่งไปที่อีเมลเดิม) และลบบัญชี
+- **ขีดจำกัด** วันละ 300 ฉบับทั้งเว็บ (`MAIL_PER_DAY`) และ 40 ฉบับต่อคน อีเมลที่ตีกลับจะไม่ได้รับอะไรอีกจนกว่าจะยืนยันใหม่
+- **เก็บนานเท่าไร** ข้อความของอีเมลถูกลบเมื่อส่งแล้วหรือเลิกส่ง ไม่เกินหนึ่งวัน และลบพร้อมบ้านหรือบัญชีที่เป็นเจ้าของ เหลือรหัสที่ไม่มีเนื้อหาไว้ 3 วันเพื่อไม่ให้ส่งซ้ำ
 
 #### ห้ามรบกวน
 
@@ -1349,10 +1395,11 @@ Durable Object อื่นเก็บ
 - **ไฟล์** (`FileDO`): จนกว่าสมาชิกจะลบ หรือบ้านถูกลบ ไฟล์ในข้อความส่วนตัวถูกลบพร้อมข้อความ หรือเมื่อคนใดคนหนึ่งลบข้อมูลของตน
 - **การเข้าสู่ระบบ** (`AccountDO` หากใช้): HMAC ของรหัสผู้ใช้จากผู้ให้บริการ ชื่อที่ผู้ให้บริการแสดง อีเมลของบัญชี Google และโปรไฟล์ที่บันทึกไว้ สำหรับทุกบัญชียังเก็บการเข้าสู่ระบบที่ถูกเพิกถอนจนถึงวันที่ควรหมดอายุ และรายการบ้านของคนนั้นใต้ HMAC ของรหัสผู้ใช้ ซึ่งยังอยู่หลังออกจากบ้านเพื่อให้การลบบัญชีตามไปลบได้ครบ
 - **การเชื่อมต่อผู้ช่วย AI** (`AccountDO`): ชื่อและที่อยู่ redirect ของแอป แฮชของโทเคน บ้านที่เลือก และบันทึกการใช้ 90 วัน
+- **แจ้งเตือนทางอีเมล** (`AccountDO` หากใช้): อีเมลที่ยืนยันแล้ว เรื่องและบ้านที่ปิดไว้ รหัสที่รอยืนยันในรูป HMAC ข่าวจนกว่าจะส่ง และตัวนับของวัน
 - **สำหรับผู้ดูแลระบบ** (`DirectoryDO`): รายชื่อบ้าน (รหัส ชื่อ เวลาสร้าง และเวลาที่ใช้งานล่าสุด) รายงานปัญหาและผลของแต่ละเรื่อง จำนวนการค้นหาเพลงรายวัน สวิตช์ของเว็บไซต์ และตัวนับที่ไม่มีรหัสคนหรือบ้าน
 - **ตัวนับของวัน** (`DirectoryDO`): จำนวนที่แต่ละคนและแต่ละเครือข่ายใช้จาก[ส่วนแบ่งต่อวัน](#การจำกัดอัตรา-rate-limit) เก็บใต้ค่าแฮชแบบใช้กุญแจ และลบเมื่อจบวัน
 
-สิ่งที่ไม่เก็บในฐานข้อมูล: เบอร์โทรศัพท์ IP address จริง และอีเมลอื่นนอกจากอีเมลของการเข้าสู่ระบบด้วย Google ข้างต้น IP address ปรากฏใน log ของ Workers ซึ่งหน้า `/privacy` ระบุว่าเก็บไม่เกิน 7 วัน
+สิ่งที่ไม่เก็บในฐานข้อมูล: เบอร์โทรศัพท์ IP address จริง และอีเมลอื่นนอกจากอีเมลของการเข้าสู่ระบบด้วย Google กับอีเมลรับแจ้งเตือนข้างต้น IP address ปรากฏใน log ของ Workers ซึ่งหน้า `/privacy` ระบุว่าเก็บไม่เกิน 7 วัน
 
 **บ้านที่ไม่มีผู้ใช้งานจะไม่ถูกลบอัตโนมัติ** การลบอัตโนมัติถูกปิดเมื่อ 2026-11-28 ([ADR 0013](docs/adr/0013-operator-tools-and-idle-houses.md)) บ้านจะถูกลบเมื่อเจ้าของลบเอง (โดยพิมพ์ชื่อบ้านยืนยัน) หรือเมื่อผู้ดูแลระบบลบตามคำขอเท่านั้น
 
@@ -1368,7 +1415,7 @@ PDPA คือพระราชบัญญัติคุ้มครองข
   - สมุดประจำบ้านและเข็มกลัดที่ติดไว้ โหวต การลงชื่อและคำถาม สถิติในลีกและข้อมูลที่โต๊ะเกม กับการตั้งค่าและกระเป๋าของโหมดต่อสู้
   - push subscription และการแจ้งเตือนที่รอส่ง การโทร การตั้งห้ามรบกวน แถวของคนนั้นในประวัติความปลอดภัย และยอดการใช้งาน
 - ของแต่งบ้านและเพลงที่บุคคลนั้นเพิ่มยังคงอยู่ แต่ไม่ระบุชื่อแล้ว ข้อความที่คนอื่นเขียนถึงคนนั้นก็ยังอยู่
-- **ทั้งบัญชี** (**ลบข้อมูลของฉันทั้งหมด** ที่หน้า `/privacy`) ทำไม่ได้ขณะที่ยังเป็นเจ้าของบ้าน แอปลบข้อมูลทีละบ้าน รวมถึงบ้านที่ออกมาแล้วหรือถูกเชิญออก (`POST /api/me/erase-houses`) เมื่อไม่เหลือบ้านใดแล้ว `POST /api/me/delete` จึงลบรายงานปัญหาและคำตอบ การเข้าสู่ระบบที่ผูกไว้ทั้งหมด โปรไฟล์ที่บันทึก และการเชื่อมต่อผู้ช่วย AI แล้วออกจากระบบทุกเครื่อง ก่อนหน้านั้นจะตอบ `houses_pending` ร่างและการตั้งค่าที่เบราว์เซอร์นี้เก็บไว้ถูกล้างด้วย
+- **ทั้งบัญชี** (**ลบข้อมูลของฉันทั้งหมด** ที่หน้า `/privacy`) ทำไม่ได้ขณะที่ยังเป็นเจ้าของบ้าน แอปลบข้อมูลทีละบ้าน รวมถึงบ้านที่ออกมาแล้วหรือถูกเชิญออก (`POST /api/me/erase-houses`) เมื่อไม่เหลือบ้านใดแล้ว `POST /api/me/delete` จึงลบรายงานปัญหาและคำตอบ การเข้าสู่ระบบที่ผูกไว้ทั้งหมด โปรไฟล์ที่บันทึก อีเมลรับแจ้งเตือน และการเชื่อมต่อผู้ช่วย AI แล้วออกจากระบบทุกเครื่อง โดยส่งอีเมลฉบับสุดท้ายไปบอกหนึ่งฉบับ ก่อนหน้านั้นจะตอบ `houses_pending` ร่างและการตั้งค่าที่เบราว์เซอร์นี้เก็บไว้ถูกล้างด้วย
 - **โดยผู้ดูแลระบบ** สำหรับผู้ที่เข้าบ้านไม่ได้แล้ว เช่น ผู้ที่ถูกเชิญออก (PDPA มาตรา 33) คนที่ถูกเชิญออกยังกลับเข้าบ้านไม่ได้ แต่ไม่เหลือชื่อ รายละเอียดอยู่ใน [ADR 0012](docs/adr/0012-privacy-notice-and-erasure.md)
 
 #### รายงานปัญหาและข้อเสนอแนะ

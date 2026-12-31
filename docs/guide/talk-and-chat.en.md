@@ -343,6 +343,24 @@ set up on the server.
 - When one person causes many notices of task boards, leave or loans in a row, your device rings for the first 20 and then
   every 20 seconds. The bell lists all of them.
 
+### Get them by e-mail
+
+What you should not miss can also go to your e-mail address: you became the owner of a house, you were removed, or the team
+answered a report of yours.
+
+1. Open **บัญชีของฉัน** (my account) on the home page, or press the bell and then **ตั้งค่าแจ้งเตือน** (notification settings).
+2. Under **แจ้งเตือนทางอีเมล** (notices by e-mail), enter your address and press **ส่งรหัส** (send the code). The address of a
+   linked Google account is already there.
+3. Type the 6 digits from the mail and press **ยืนยัน** (confirm).
+4. Choose what you want to hear about, and press **ลองส่ง** (send a test) to see that it arrives.
+
+- You set this once for all houses. To get nothing from one house, open the bell there and turn off **รับอีเมลจากบ้านนี้** (mail
+  from this house).
+- Nobody else sees your address or knows that you take mail.
+- News about the safety of your account always comes, for example a new linked sign-in, or signing out everywhere.
+- The link at the end of every mail stops that kind of mail, also when you are not signed in.
+- If this part is missing, the site has no mail set up.
+
 ## Status, focus and do not disturb
 
 Press your face in the control bar to set your status. The label **กำลังทำอะไรอยู่** (what I am doing) takes 24 characters and

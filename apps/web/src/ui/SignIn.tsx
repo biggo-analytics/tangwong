@@ -128,8 +128,8 @@ export function useAccount() {
 
 export const PRIVACY_NOTE = () =>
   t(
-    'เราใช้ชื่อที่แสดงและรหัสผู้ใช้ อีเมลจาก Google แสดงให้คุณเห็นที่นี่เท่านั้น เราไม่ขอรายชื่อเพื่อนหรือโพสต์แทนคุณ',
-    'We request your display name and user ID. Google also provides your email, visible only to you here. We never request your contacts or post on your behalf.',
+    'เราใช้ชื่อที่แสดงและรหัสผู้ใช้ อีเมลจาก Google มีแค่คุณที่เห็น เราไม่ขอรายชื่อเพื่อนหรือโพสต์แทนคุณ',
+    'We request your display name and user ID. Google also provides your email, which only you can see. We never request your contacts or post on your behalf.',
   );
 
 export const linkedOn = (at: number) =>
@@ -209,76 +209,5 @@ export function AccountCard() {
       <SignInButtons next="/" label={links?.length ? t('ผูกเพิ่มกับ', 'Also link with') : t('ผูกกับ', 'Link with')} />
       <p class="fine">{PRIVACY_NOTE()}</p>
     </div>
-  );
-}
-
-/** Schedule modal section: link the house to a LINE group for new-game posts and 30-minute reminders. */
-export function LineGroupLink({ house, staff }: { house: string; staff: boolean }) {
-  const [info, setInfo] = useState<{ enabled: boolean; linked: boolean } | null>(null);
-  const [code, setCode] = useState<string | null>(null);
-  const load = () =>
-    api
-      .line(house)
-      .then(setInfo)
-      .catch(() => setInfo(null));
-  useEffect(() => {
-    void load();
-  }, [house]);
-  if (!info?.enabled) return null;
-  return (
-    <section class="linegroup">
-      <h3>แจ้งเตือนเข้ากลุ่ม LINE</h3>
-      {info.linked ? (
-        <p>
-          ผูกกลุ่มแล้ว บอทจะแจ้งนัดใหม่และเตือนก่อนเริ่ม 30 นาที{' '}
-          {staff && (
-            <ConfirmButton
-              class="btn sm ghost"
-              label="เลิกผูก"
-              confirm="เลิกผูกเลย?"
-              onConfirm={() =>
-                void api
-                  .lineUnlink(house)
-                  .then(load)
-                  .catch((e) => toast(errorText(e)))
-              }
-            />
-          )}
-        </p>
-      ) : staff ? (
-        code ? (
-          <ol>
-            <li>เพิ่มบัญชี LINE ทางการของตั้งวง (บอท) เข้ากลุ่มเพื่อน</li>
-            <li>
-              พิมพ์ในกลุ่ม: <b class="code">ตั้งวง {code}</b>
-            </li>
-            <li>รหัสใช้ได้ครั้งเดียว ภายใน 30 นาที</li>
-            <li>
-              <button type="button" class="btn sm" onClick={() => void load()}>
-                เช็กสถานะ
-              </button>
-            </li>
-          </ol>
-        ) : (
-          <p>
-            ให้บอทโพสต์นัดและเตือนเพื่อนในกลุ่ม LINE อัตโนมัติ{' '}
-            <button
-              type="button"
-              class="btn sm primary"
-              onClick={() =>
-                void api
-                  .lineLink(house)
-                  .then((r) => setCode(r.code))
-                  .catch((e) => toast(errorText(e)))
-              }
-            >
-              ผูกกลุ่ม LINE
-            </button>
-          </p>
-        )
-      ) : (
-        <p class="muted">ให้เจ้าของบ้านหรือผู้ช่วยดูแลผูกกลุ่ม LINE เพื่อรับแจ้งเตือนนัด</p>
-      )}
-    </section>
   );
 }

@@ -1,8 +1,9 @@
 import type { Context } from 'hono';
 import * as v from 'valibot';
 import { REPLY_IMAGES, REPORT_IMAGE_BYTES } from './directory-do';
-import { directory } from './house-wipe';
+import { directory, mailOffice } from './house-wipe';
 import { type App, body, fail } from './http';
+import { mailDomain } from './mail';
 
 /** How an operator closes a report: the result and a short note the reporter can read (shown as text only). */
 export const REPLY_MAX = 300;
@@ -60,9 +61,26 @@ async function closingOf(
 export async function closeReport(c: Context<App>) {
   const id = c.req.param('report') ?? '';
   const { status, reply, images } = await closingOf(c);
-  const result = REPORT_ID.test(id) ? await directory(c.env).closeReport(id, status, reply, images) : false;
+  if (!REPORT_ID.test(id)) throw fail(404, 'no_report');
+  const from = mailDomain(c.env) ? await directory(c.env).reportSender(id) : null;
+  const result = await directory(c.env).closeReport(id, status, reply, images);
   if (result === 'full') throw fail(429, 'report_limit');
   if (!result) throw fail(404, 'no_report');
+  if (from)
+    c.executionCtx.waitUntil(
+      mailOffice(c.env)
+        .mailReport(from, {
+          id: `report:${id}`,
+          about: 'report',
+          subject: status === 'fixed' ? 'เรื่องที่คุณแจ้งแก้แล้ว' : 'ทีมงานตอบเรื่องที่คุณแจ้งแล้ว',
+          title: status === 'fixed' ? 'เรื่องที่คุณแจ้งแก้แล้ว' : 'เรื่องที่คุณแจ้งปิดแล้ว',
+          lines: reply ? [reply] : ['ขอบคุณที่ช่วยแจ้งเข้ามา'],
+          facts: [['เลขรับเรื่อง', id]],
+          ...(images.length && { notes: ['ทีมงานแนบรูปไว้ด้วย ดูได้ในหน้าแจ้งปัญหา'] }),
+          action: { label: `เปิด${c.env.APP_NAME}`, path: '/' },
+        })
+        .catch(() => undefined),
+    );
   console.log(JSON.stringify({ msg: 'report_closed', id, status, images: images.length }));
   return c.json({ ok: true });
 }

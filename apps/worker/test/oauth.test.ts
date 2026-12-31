@@ -1,7 +1,7 @@
 import { SELF } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { safeNext } from '../src/oauth';
-import { api, json, LOOK, newHouse, ORIGIN, signup } from './helpers';
+import { api, json, LOOK, newHouse, ORIGIN, signup, waitFor } from './helpers';
 
 const b64 = (o: unknown) =>
   btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o))))
@@ -43,6 +43,22 @@ const sessionOf = (res: Response) =>
     .getSetCookie()
     .find((c) => c.startsWith('tw_session='))
     ?.split(';')[0];
+
+/** Link a Google account to whoever has this cookie, or sign in with it when there is none. */
+async function google(sub: string, name: string, cookie: string) {
+  const st = await start('google', cookie, '/');
+  vi.restoreAllMocks();
+  provide({
+    iss: 'https://accounts.google.com',
+    aud: 'google-test-client',
+    sub,
+    exp: Date.now() / 1000 + 600,
+    nonce: st.nonce,
+    name,
+    email: `${sub}@example.com`,
+  });
+  return callback('google', st.flow, { code: 'c', state: st.state }, cookie);
+}
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -195,23 +211,9 @@ describe('sign in with Google or LINE', () => {
   it('lists the sign-ins linked to an account and unlinks one at a time', async () => {
     const guest = await signup('สองบัญชี');
     // link two Google accounts to the same person
-    const link = async (sub: string, name: string, cookie: string) => {
-      const st = await start('google', cookie, '/');
-      vi.restoreAllMocks();
-      provide({
-        iss: 'https://accounts.google.com',
-        aud: 'google-test-client',
-        sub,
-        exp: Date.now() / 1000 + 600,
-        nonce: st.nonce,
-        name,
-        email: `${sub}@example.com`,
-      });
-      return callback('google', st.flow, { code: 'c', state: st.state }, cookie);
-    };
-    const r1 = await link('g-first', 'บัญชีแรก', guest.cookie);
+    const r1 = await google('g-first', 'บัญชีแรก', guest.cookie);
     const c1 = sessionOf(r1)!;
-    const r2 = await link('g-second', 'บัญชีสอง', c1);
+    const r2 = await google('g-second', 'บัญชีสอง', c1);
     expect(r2.headers.get('Location')).toBe('/?login=linked');
     const c2 = sessionOf(r2)!;
     const { links } = await json<{
@@ -231,7 +233,7 @@ describe('sign in with Google or LINE', () => {
     const u1 = await json<{ left: number }>(api(`/api/me/links/${links[0]!.id}/delete`, { body: {}, cookie: c2 }));
     expect(u1.left).toBe(1);
     // that Google account now makes a new person instead of signing in as this one
-    const again = await link('g-first', 'บัญชีแรก', '');
+    const again = await google('g-first', 'บัญชีแรก', '');
     expect(again.headers.get('Location')).toBe('/?login=new');
 
     // unlink the last: the account stays on this device, without a provider
@@ -240,6 +242,28 @@ describe('sign in with Google or LINE', () => {
     const me = await json<{ me: { uid: string; provider?: string } }>(api('/api/me', { cookie: sessionOf(u2)! }));
     expect(me.me.uid).toBe(guest.uid);
     expect(me.me.provider).toBeUndefined();
+  });
+
+  it('offers the address of a linked sign-in for mail, and mails about every link that is made or undone', async () => {
+    type Mail = { mails: { subject: string; text: string }[] };
+    const guest = await signup('มีอีเมล');
+    const c1 = sessionOf(await google('g-mail', 'บัญชีแรก', guest.cookie))!;
+    const address = 'g-mail@example.com';
+    // the address is only a proposal: nothing went there, and nothing does before it is confirmed
+    expect(await json(api('/api/me/email', { cookie: c1 }))).toMatchObject({ address: null, suggest: address });
+    const mails = async () => (await json<Mail>(api(`/api/e2e/mail?to=${address}`))).mails;
+    expect(await mails()).toEqual([]);
+
+    expect((await api('/api/me/email', { cookie: c1, body: { address } })).status).toBe(200);
+    const code = /\d{6}/.exec((await mails())[0]!.subject)![0];
+    expect((await api('/api/me/email/confirm', { cookie: c1, body: { code } })).status).toBe(200);
+    const about = (words: string) => waitFor(async () => (await mails()).find((m) => m.subject.includes(words)), 8000);
+
+    const c2 = sessionOf(await google('g-other', 'บัญชีสอง', c1))!;
+    expect((await about('ผูกบัญชี Google แล้ว')).text).toContain('ลงชื่อออกทุกอุปกรณ์');
+    const { links } = await json<{ links: { id: string }[] }>(api('/api/me/links', { cookie: c2 }));
+    expect((await api(`/api/me/links/${links[1]!.id}/delete`, { body: {}, cookie: c2 })).status).toBe(200);
+    expect((await about('ยกเลิกผูกบัญชีแล้ว')).text).toContain('อีก 1 บัญชี');
   });
 
   it('starts only from this site or the address bar, never because another site sent the browser here', async () => {
