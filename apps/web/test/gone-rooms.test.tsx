@@ -1,11 +1,14 @@
-import { checkRoom, EMPTY_LAYOUT, type GoneRoom, type Layout, MAX_DECOR } from '@tangwong/protocol';
+import { EMPTY_LAYOUT, type GoneRoom, type Layout, MAX_DECOR } from '@tangwong/protocol';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HouseSession } from '../src/lib/house';
-import { GoneRooms, type GoneRow, goneRows, timeLeft, whyNotBack } from '../src/ui/GoneRooms';
+import { GoneRooms, goneRows, timeLeft, whyNotBack } from '../src/ui/GoneRooms';
 
 /* The deleted rooms that the ลบ tool offers for a day (rooms.spec.ts drives the whole panel in a browser). */
+
+// the reference rules: the compiled ones give the same answers (browser-wasm.test.ts)
+vi.mock('../src/lib/browser-wasm', () => ({ worldWasm: () => undefined }));
 
 const HOUR = 3_600_000;
 const NOW = 1_800_000_000_000;
@@ -26,7 +29,7 @@ const land: Layout = { ...EMPTY_LAYOUT, land: [{ id: 1, x: 59, y: 0, w: 40, h: 1
 const piece = (id: number, x: number, y: number) => ({ id, item: 'lamp-1', x: x * 16, y: y * 16, by: 'me', at: 1 });
 
 let house: HouseSession;
-const rows = () => goneRows(house, checkRoom).map((r) => [r.id, r.why]);
+const rows = () => goneRows(house).map((r) => [r.id, r.why]);
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   house = new HouseSession('abcdefghij', 'me');
@@ -89,8 +92,10 @@ it('tells the time that is left in hours, and in minutes near the end', () => {
 describe('the list', () => {
   const root = document.createElement('div');
   const onBack = vi.fn();
-  const show = (list: GoneRow[], busy = 0) =>
-    act(() => render(<GoneRooms rows={list} now={() => Date.now()} busy={busy} onBack={onBack} />, root));
+  const show = (rooms: GoneRoom[]) => {
+    house.roomsGone.value = rooms;
+    act(() => render(<GoneRooms house={house} onBack={onBack} />, root));
+  };
   const button = (name: string) =>
     [...root.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name);
   beforeEach(() => {
@@ -108,10 +113,11 @@ describe('the list', () => {
   });
 
   it('names each room by its door plate, name or number, and brings the pressed one back', () => {
+    house.layout.value = { ...land, rooms: [room(9, 82)] };
     show([
       room(1, 60, { priv: true, owner: 'u1', ownerName: 'แพรว', pieces: 12 }),
       room(2, 70, { priv: true }),
-      room(3, 80, { name: '', why: 'ที่เดิมมีห้องอื่นแล้ว' } as Partial<GoneRow>),
+      room(3, 80, { name: '' }),
     ]);
     const text = [...root.querySelectorAll('li > span')].map((e) => e.textContent);
     expect(text).toEqual([
@@ -124,11 +130,17 @@ describe('the list', () => {
     expect(onBack.mock.calls).toEqual([[2]]);
   });
 
-  it('takes one request at a time', () => {
-    show([room(1, 60), room(2, 70)], 1);
+  it('takes one request at a time, until the house has answered', () => {
+    const both = [room(1, 60), room(2, 70)];
+    show(both);
+    act(() => button('กู้คืน ห้องที่ 1')!.click());
     expect(button('กู้คืน ห้องที่ 1')!.textContent).toBe('กำลังกู้คืน…');
     expect(button('กู้คืน ห้องที่ 2')!.textContent).toBe('กู้คืน');
     expect([...root.querySelectorAll('button')].every((b) => b.disabled)).toBe(true);
+    // it said no: the same rooms, listed anew
+    show([...both]);
+    expect(button('กู้คืน ห้องที่ 1')!.textContent).toBe('กู้คืน');
+    expect([...root.querySelectorAll('button')].some((b) => b.disabled)).toBe(false);
   });
 
   it('shows four rooms and the rest on request', () => {
@@ -140,12 +152,14 @@ describe('the list', () => {
     expect(root.querySelectorAll('li')).toHaveLength(4);
   });
 
-  it('keeps counting down while it stays open', () => {
-    show([room(1, 60, { until: NOW + 61 * 60_000 })]);
+  it('counts down while it stays open, and lets a room go when its day is over', () => {
+    show([room(1, 60, { until: NOW + 61 * 60_000 }), room(2, 70, { until: NOW + 60_000 })]);
     expect(root.textContent).toContain('กู้คืนได้อีก 61 นาที');
+    expect(root.querySelectorAll('li')).toHaveLength(2);
     act(() => {
       vi.advanceTimersByTime(60_000);
     });
     expect(root.textContent).toContain('กู้คืนได้อีก 60 นาที');
+    expect(root.querySelectorAll('li')).toHaveLength(1);
   });
 });

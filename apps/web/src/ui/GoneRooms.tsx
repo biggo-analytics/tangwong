@@ -10,6 +10,7 @@ import {
 import { useEffect, useState } from 'preact/hooks';
 import type { HouseSession } from '../lib/house';
 import { builderRules } from '../world/builder-rules';
+import '../styles/gone-rooms.css';
 
 /** Where the words about building something new would mislead somebody who wants a deleted room back. */
 const WHY: Partial<Record<LayoutReason, string>> = {
@@ -61,15 +62,19 @@ export function timeLeft(ms: number): string {
 const SHORT = 4;
 
 /** The rooms deleted in the last day, in the card of the ลบ tool, each with a button that brings it back whole. */
-export function GoneRooms(props: { rows: GoneRow[]; now: () => number; busy: number; onBack: (id: number) => void }) {
-  const { rows, now, busy, onBack } = props;
+export function GoneRooms({ house, onBack }: { house: HouseSession; onBack: (id: number) => void }) {
   const [all, setAll] = useState(false);
+  // the one on its way back: whatever the house answers, a new list follows
+  const [busy, setBusy] = useState(0);
+  const list = house.roomsGone.value;
+  useEffect(() => setBusy(0), [list]);
   // the time that is left goes on while the card stays open
   const [, tick] = useState(0);
   useEffect(() => {
     const t = window.setInterval(() => tick((n) => n + 1), 60_000);
     return () => clearInterval(t);
   }, []);
+  const rows = goneRows(house);
   if (!rows.length) return null;
   return (
     <section class="build-gone" aria-label="ห้องที่ลบไปแล้ว">
@@ -82,7 +87,7 @@ export function GoneRooms(props: { rows: GoneRow[]; now: () => number; busy: num
               <span>
                 <b>{name}</b>
                 <small>
-                  {r.pieces > 0 && `ของข้างใน ${r.pieces} ชิ้น · `}กู้คืนได้อีก {timeLeft(r.until - now())}
+                  {r.pieces > 0 && `ของข้างใน ${r.pieces} ชิ้น · `}กู้คืนได้อีก {timeLeft(r.until - house.serverNow())}
                 </small>
                 {r.why && <small class="no">ตอนนี้ยังไม่ได้ {r.why}</small>}
               </span>
@@ -91,7 +96,10 @@ export function GoneRooms(props: { rows: GoneRow[]; now: () => number; busy: num
                 class="btn xs"
                 disabled={!!r.why || busy !== 0}
                 aria-label={`กู้คืน ${name}`}
-                onClick={() => onBack(r.id)}
+                onClick={() => {
+                  setBusy(r.id);
+                  onBack(r.id);
+                }}
               >
                 {busy === r.id ? 'กำลังกู้คืน…' : 'กู้คืน'}
               </button>

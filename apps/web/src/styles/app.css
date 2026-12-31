@@ -2076,48 +2076,6 @@ kbd {
     transform: translate(-50%, -62%) scale(1);
   }
 }
-.showoff {
-  position: absolute;
-  inset: 0;
-  z-index: 9;
-  display: grid;
-  place-items: center;
-  background: rgba(14, 12, 24, 0.62);
-  -webkit-backdrop-filter: blur(3px);
-  backdrop-filter: blur(3px);
-  padding: 16px;
-}
-.so-in {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  text-align: center;
-  --cw: 100px;
-  --ch: 140px;
-}
-.so-in .so-k {
-  font-size: 13px;
-  color: #fff;
-  background: rgba(255, 255, 255, 0.16);
-  padding: 3px 12px;
-  border-radius: 999px;
-}
-.so-hand {
-  display: flex;
-  gap: 10px;
-  min-height: 136px;
-  align-items: center;
-}
-.so-in h3 {
-  font: 600 clamp(30px, 5vw, 48px) / 1.1 var(--f-display);
-  color: #ffe08a;
-  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
-}
-.so-in .so-sub {
-  color: #f2f0ea;
-  font-size: 14px;
-}
 .t-side {
   grid-column: 2;
   grid-row: 2 / 4;
