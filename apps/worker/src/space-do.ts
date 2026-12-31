@@ -524,7 +524,7 @@ import {
   USAGE_FLUSH_MS,
   type UsageSpan,
 } from './usage';
-import { Visits } from './visits';
+import { Visits, visitTableAllowed } from './visits';
 import { wasm } from './wasm';
 import { mayWhisper, WHISPER, type WhisperList, whisperList } from './whisper';
 import { wipeStorage } from './wipe';
@@ -716,6 +716,9 @@ const GROUP_ASK_MS = 20_000;
 /** Threads that may ring one person in one batch window. More of them count as mentions of their writer in the room. */
 const THREAD_PUSHES = 5;
 const EVENT_HORIZON_MS = 60 * 86_400_000;
+
+type SetCloseError = 'set_playing' | 'set_restricted';
+type OpenSet = { item: string; tbl: string };
 
 /** What the house shows for a table nobody has opened yet: the game's own empty table. */
 function emptyReport(c: TableConf): TableReport | null {
@@ -2175,7 +2178,8 @@ export class SpaceDO extends DurableObject<Env> {
     const dry = run(false);
     if (!apply || !dry.ok) return dry;
     // the tables of board-game sets in the rooms close with them; a game running at one stops everything
-    if (!(await this.closeSetsInRooms(this.layout().rooms))) return { ok: false, reason: 'set_playing' };
+    const reason = await this.closeSetsInRooms(this.layout().rooms);
+    if (reason) return { ok: false, reason };
     const done = run(true);
     if (!done.ok) return done;
     this.broadcast({ v: 1, t: 'layout', layout: this.bumpLayout(), by: 0, did: 'prefab' });
@@ -3746,6 +3750,7 @@ export class SpaceDO extends DurableObject<Env> {
   private saveTableConfs(list: TableConf[]) {
     const key = (c: TableConf) => `${GAMES.findIndex((g) => g.id === c.game)}:${c.table}`;
     this.setKv('tables', JSON.stringify([...list].sort((a, b) => (key(a) < key(b) ? -1 : 1))));
+    this.visits.recheckTables(list);
     this.cancelGameInvites((table, a, b) => {
       const conf = list.find((c) => c.table === table);
       return !conf || !tableAdmits(conf.access, a) || !tableAdmits(conf.access, b);
@@ -5450,7 +5455,8 @@ export class SpaceDO extends DurableObject<Env> {
           if (mine.some((r) => this.neighbourDoorOwned(layout, r, me.uid, going)))
             return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
         }
-        if (!(await this.closeSetsInRooms(mine))) return this.send(ws, { v: 1, t: 'error', code: 'set_playing' });
+        const code = await this.closeSetsInRooms(mine);
+        if (code) return this.send(ws, { v: 1, t: 'error', code });
         layout = this.layout();
         const hidden: number[] = [];
         this.ctx.storage.transactionSync(() => {
@@ -5569,7 +5575,8 @@ export class SpaceDO extends DurableObject<Env> {
         const room = layout.rooms.find((q) => q.id === m.id);
         if (!room) return this.layoutError(ws, 'missing');
         // the tables of the board-game sets in the room close with it; undoing the room opens them again
-        if (!(await this.closeSetsInRooms([room]))) return this.send(ws, { v: 1, t: 'error', code: 'set_playing' });
+        const code = await this.closeSetsInRooms([room]);
+        if (code) return this.send(ws, { v: 1, t: 'error', code });
         layout = this.layout();
         if (!layout.rooms.some((q) => q.id === room.id)) return this.layoutError(ws, 'missing');
         // what stands on a wall line it shares with a neighbour belongs to the neighbour's wall too: it stays
@@ -5944,34 +5951,25 @@ export class SpaceDO extends DurableObject<Env> {
 
   /**
    * Close the tables of the board-game sets standing in these rooms, before the rooms are hidden (a hidden set must not
-   * keep a table in the list). false when a game is running at one of them: the tables closed on the way are opened
-   * again and nothing else changes. Loops until a pass finds nothing left to close, so a set placed while a table was
+   * keep a table in the list). On refusal the tables closed on the way are opened again.
+   * Loops until a pass finds nothing left to close, so a set placed while a table was
    * closing is covered too, and the caller can hide the room in the same tick.
    */
-  private async closeSetsInRooms(rooms: TileRect[]): Promise<boolean> {
-    const closed: { item: string; tbl: string }[] = [];
+  private async closeSetsInRooms(rooms: TileRect[]): Promise<SetCloseError | null> {
+    const closed: OpenSet[] = [];
     for (let pass = 0; pass < 5; pass++) {
       // Always refresh after the asynchronous close. Furniture may have moved.
       const ids = [...new Set(this.decorGroups(rooms).flatMap((group) => group.map((d) => d.id)))];
       const open = this.openSetTablesOf(ids);
-      if (!open.length) return true;
-      const ok = await this.ctx.blockConcurrencyWhile(async () => {
-        for (const o of open) {
-          if ((await this.closeSetTable(o.tbl)) === 'in_round') {
-            for (const c of closed) await this.openSetTable(c.item, c.tbl);
-            return false;
-          }
-          closed.push(o);
-        }
-        return true;
-      });
-      if (!ok) return false;
+      if (!open.length) return null;
+      const code = await this.closeSetBatch(open, closed);
+      if (code) return code;
     }
-    return true;
+    return null;
   }
 
   /** The tables (still open) of the board-game sets among these pieces. */
-  private openSetTablesOf(ids: number[]): { item: string; tbl: string }[] {
+  private openSetTablesOf(ids: number[]): OpenSet[] {
     const list = this.tableConfs();
     return ids.flatMap((id) => {
       const r = this.sql
@@ -5981,16 +5979,28 @@ export class SpaceDO extends DurableObject<Env> {
     });
   }
 
-  /** Close the tables of the board-game sets among these pieces; false (and nothing closed here) when a game is running at one. */
-  private async closeSetsOf(ids: number[]): Promise<boolean> {
-    const tables = ids.flatMap((id) => {
-      const t = this.sql.exec<{ tbl: string | null }>('SELECT tbl FROM decor WHERE id = ?', id).toArray()[0]?.tbl;
-      return t ? [t] : [];
-    });
-    if (!tables.length) return true;
+  private async closeSetsOf(ids: number[]): Promise<SetCloseError | null> {
+    const open = this.openSetTablesOf(ids);
+    return open.length ? this.closeSetBatch(open, []) : null;
+  }
+
+  /** Undo and rollback open fresh, public tables. Check the entire group before closing any table.
+   * A manager must explicitly clear its restrictions first. No copies of grants survive an erasure. */
+  private closeSetBatch(open: OpenSet[], closed: OpenSet[]): Promise<SetCloseError | null> {
     return this.ctx.blockConcurrencyWhile(async () => {
-      for (const t of tables) if ((await this.closeSetTable(t)) === 'in_round') return false;
-      return true;
+      const restricted = this.tableConfs().some((c) => c.access && open.some((o) => o.tbl === c.table));
+      let error: SetCloseError | null = restricted ? 'set_restricted' : null;
+      if (!error) {
+        for (const o of open) {
+          if ((await this.closeSetTable(o.tbl)) === 'in_round') {
+            error = 'set_playing';
+            break;
+          }
+          closed.push(o);
+        }
+      }
+      if (error) for (const c of closed) await this.openSetTable(c.item, c.tbl);
+      return error;
     });
   }
 
@@ -9210,8 +9220,7 @@ export class SpaceDO extends DurableObject<Env> {
 
   async visitGrant(uid: string, code: string, table?: string): Promise<number> {
     if (!this.house() || this.memberRow(uid)?.banned) return 0;
-    if (table && !this.tableConfs().some((c) => c.table === table && !c.access?.private && tableAdmits(c.access, uid)))
-      return 0;
+    if (table && !visitTableAllowed(this.tableConfs(), table, uid)) return 0;
     return this.visits.grant(uid, code, table);
   }
 
@@ -9235,14 +9244,10 @@ export class SpaceDO extends DurableObject<Env> {
           (!this.meetLock(meet) || this.sockets(uid).some((ws) => (ws.deserializeAttachment() as Peer).zone === meet))
         )
           target = { meet };
-        else if (
-          table &&
-          this.tableConfs().some((c) => c.table === table && !c.access?.private && tableAdmits(c.access, uid))
-        )
-          target = { table };
+        else if (table) target = { table };
         if (!target) return new Response('destination unavailable', { status: 403 });
       }
-      const result = this.visits.openSocket(uid, req, visit, target);
+      const result = this.visits.openSocket(uid, req, visit, this.tableConfs(), target);
       // Exclude on accept and after hibernation from every house broadcast and member lookup.
       if (result.status === 101) {
         for (const ws of this.ctx.getWebSockets('visitor')) this.gone.add(ws);
@@ -11901,7 +11906,8 @@ export class SpaceDO extends DurableObject<Env> {
             : [];
         const ids = [m.id, ...goes.map((r) => r.id)];
         // a board-game set closes its table with it, and stays while a game is running there
-        if (!(await this.closeSetsOf(ids))) return this.send(ws, { v: 1, t: 'error', code: 'set_playing' });
+        const code = await this.closeSetsOf(ids);
+        if (code) return this.send(ws, { v: 1, t: 'error', code });
         this.forgetOldRooms(now);
         this.softDeleteDecor(ids, me.uid, now);
         this.broadcast({ v: 1, t: 'decor.gone', id: m.id });
@@ -11912,7 +11918,7 @@ export class SpaceDO extends DurableObject<Env> {
         let resolve: ReturnType<SpaceDO['deletionSnapshot']> | undefined;
         const ids = new Set<number>();
         const skipped: number[] = [];
-        let playing = false;
+        let blocked: SetCloseError | null = null;
         for (const id of new Set(m.ids)) {
           resolve ??= this.deletionSnapshot(me.uid);
           const plan = resolve(id);
@@ -11922,15 +11928,16 @@ export class SpaceDO extends DurableObject<Env> {
           }
           if (plan.hasTable) {
             resolve = undefined;
-            if (!(await this.closeSetsOf(plan.ids))) {
-              playing = true;
+            const code = await this.closeSetsOf(plan.ids);
+            if (code) {
+              blocked ??= code;
               skipped.push(id);
               continue;
             }
           }
           for (const g of plan.ids) ids.add(g);
         }
-        if (playing) this.send(ws, { v: 1, t: 'error', code: 'set_playing' });
+        if (blocked) this.send(ws, { v: 1, t: 'error', code: blocked });
         this.forgetOldRooms(now);
         const done = [...ids];
         if (done.length) {

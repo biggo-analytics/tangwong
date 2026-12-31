@@ -747,6 +747,7 @@ export class HouseSession {
   readonly ents = new Map<number, Ent>();
   chatOpen = false;
 
+  holdForClip?: () => (() => void) | undefined;
   onWelcome?: () => void;
   onSfu?: (m: SfuMessage) => void;
   onRtc?: (from: number, data: RtcSignal) => void;

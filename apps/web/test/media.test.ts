@@ -562,12 +562,12 @@ it('keeps house devices off in a guest call, including pending grants and shortc
   const media = new LocalMedia();
   await media.setMic(true);
   const pending = Promise.all([media.setCam(true), media.setShare(true)]);
-  media.suspendBroadcast(true);
+  const resume = media.holdBroadcast();
   await pending;
   await Promise.all([media.setMic(true), media.setCam(true), media.setShare(true)]);
   expect(d.opened).toHaveLength(3);
   expect(d.opened.every((t) => t.readyState === 'ended')).toBe(true);
-  media.suspendBroadcast(false);
+  resume();
   expect([media.mic.value, media.cam.value, media.share.value]).toEqual([false, false, false]);
   await media.setMic(true);
   expect(media.mic.value).toBe(true);
@@ -587,6 +587,27 @@ it('stops live and pending media while in the seminar audience and never auto-re
   expect(d.opened).toHaveLength(3);
   media.setAudience(false);
   expect([media.mic.value, media.cam.value, media.share.value]).toEqual([false, false, false]);
+  await media.setMic(true);
+  expect(media.mic.value).toBe(true);
+  media.stopAll();
+});
+
+it('refuses to record over a live call and keeps shortcuts off during a private clip and preview', async () => {
+  const d = devices();
+  const media = new LocalMedia();
+  await media.setMic(true);
+  expect(media.holdForClip()).toBeUndefined();
+  expect(media.mic.value).toBe(true);
+  await media.setMic(false);
+  const release = media.holdForClip()!;
+  expect(d.opened[0]!.readyState).toBe('ended');
+  await Promise.all([media.setMic(true), media.setCam(true), media.setShare(true)]);
+  expect(d.opened).toHaveLength(1);
+  const leaveGuests = media.holdBroadcast();
+  release();
+  await media.setMic(true);
+  expect(media.mic.value).toBe(false);
+  leaveGuests();
   await media.setMic(true);
   expect(media.mic.value).toBe(true);
   media.stopAll();

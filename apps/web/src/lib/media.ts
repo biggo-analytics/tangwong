@@ -72,12 +72,20 @@ export class LocalMedia {
   private connection = (navigator as Navigator & { connection?: NetworkHint }).connection;
   private reduced = this.reduceVideo();
   private audience = false;
-  private suspended = false;
+  private suspended = 0;
 
-  /** Suspend this room while another room owns the devices. Resuming needs a new user action. */
-  suspendBroadcast(on: boolean) {
-    this.suspended = on;
-    if (on) this.stopBroadcast();
+  /** Independent holds for the guest room and private recorder. Releasing the last one never reopens a device. */
+  holdBroadcast() {
+    this.suspended++;
+    this.stopBroadcast();
+    return () => {
+      this.suspended--;
+    };
+  }
+
+  holdForClip() {
+    if (this.suspended || this.mic.peek() || this.cam.peek() || this.share.peek()) return;
+    return this.holdBroadcast();
   }
 
   private micLease = 0;

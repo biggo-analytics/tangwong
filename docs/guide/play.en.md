@@ -28,6 +28,9 @@ Enable **วงส่วนตัว** to pick who may play and watch, or leave 
 excluded players and returns their chips. The table name stays visible. Opening a private table to new people starts a
 fresh board, keeps the remaining seats and chips, and hides older chat and round replays.
 
+Before deleting a board game set or its room, a table manager must clear any private access or block list for that
+table. Closing a table, making it private or excluding the guest host ends its temporary guest session.
+
 Any member can open **เล่น → วงเกม → เล่นข้ามวัน · ทัวร์นาเมนต์ → บล็อกผู้เล่น** to stop direct game invitations between two
 people. This cancels ringing invitations and pending correspondence games involving both people. Games already under
 way can finish. If a blocked player leaves the house and returns, the block still applies. Leaving a house removes

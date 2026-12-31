@@ -375,6 +375,7 @@ const HOUSE_ERRORS: Record<string, string> = {
   badge_locked: 'ยังไม่ได้รับเข็มกลัดนี้',
   thanks_target: 'ส่งคำขอบคุณได้เฉพาะเพื่อนในบ้านนี้',
   thanks_today: 'วันนี้ขอบคุณแล้ว ส่งอีกครั้งได้หลังเที่ยงคืนเวลาไทย',
+  set_restricted: 'ให้ผู้จัดการโต๊ะเปิดวงและล้างรายชื่อบล็อกก่อนลบโต๊ะหรือห้องนี้',
   set_playing: 'รอให้จบเกมก่อนลบโต๊ะนี้',
   set_no_table: 'วงเกมนี้เต็มแล้ว ลบโต๊ะเดิมก่อนเพิ่มโต๊ะใหม่',
   desk_full: 'โต๊ะเต็มแล้ว เอาของออกก่อน',
@@ -461,6 +462,7 @@ function HouseShell({ view }: { view: HouseView }) {
   const rt = useMemo(() => {
     const house = new HouseSession(view.id, self.uid, view.map);
     const media = new LocalMedia();
+    house.holdForClip = () => media.holdForClip();
     const mesh = new Mesh(house, media);
     // the house music goes quieter for me while my mic is on and someone (me included) is talking
     const talking = computed(() => media.mic.value && (media.loud.value || mesh.speaking.value.size > 0));
@@ -549,8 +551,9 @@ function HouseShell({ view }: { view: HouseView }) {
   const guestFolded = useSignal(false);
   const inGuestRoom = hosting.value?.id === view.id && !guestFolded.value;
   useLayoutEffect(() => {
-    media.suspendBroadcast(inGuestRoom);
-    if (inGuestRoom) modal.value = null;
+    if (!inGuestRoom) return;
+    modal.value = null;
+    return media.holdBroadcast();
   }, [inGuestRoom, media]);
   const scheduleLink = useSignal('');
   useEffect(() => {
@@ -1693,7 +1696,7 @@ function HouseShell({ view }: { view: HouseView }) {
     const text = HOUSE_ERRORS[code] ?? world?.gates?.errors[code];
     if (text) toast(text);
     // a delete the house turned down: the "ลบแล้ว เลิกทำ" bar must not stay
-    if (code === 'set_playing') clearDecorUndo();
+    if (code === 'set_playing' || code === 'set_restricted') clearDecorUndo();
   }, [house.lastError.value]);
 
   // the daily standup time (of the built-in meeting room or any built one): remind everyone who has the house open

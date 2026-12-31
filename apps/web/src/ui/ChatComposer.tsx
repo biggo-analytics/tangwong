@@ -99,6 +99,14 @@ export function Composer(props: {
   const [text, setText] = useState(() => drafts.get(props.draftKey)?.text ?? '');
   const [files, setFiles] = useState<File[]>(() => drafts.get(props.draftKey)?.files ?? []);
   const [record, setRecord] = useState(false);
+  // Hold the room's devices from the first permission prompt through local playback.
+  useLayoutEffect(() => {
+    if (!record || !props.attach) return;
+    const release = props.house.holdForClip?.();
+    if (release) return release;
+    setRecord(false);
+    toast('ปิดไมค์ กล้อง และการแชร์หน้าจอในห้องก่อนอัดคลิป');
+  }, [record, props.house, props.attach]);
   const [sending, setSending] = useState(false);
   const picked = useRef(new Map<string, string>());
   const [mention, setMention] = useState<{ from: number; q: string; idx: number } | null>(null);

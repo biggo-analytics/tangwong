@@ -25,6 +25,7 @@ export function TableEditor(props: {
   const defaults = { ...(module.rules.defaults as RulesShape), ...TABLE_RULE_DEFAULTS };
   const start = t ? { ...(t.next ?? t.rules), bots: botsAllowed(t.rules) } : defaults;
   const [name, setName] = useState(t?.name ?? props.suggestName);
+  const title = name.trim();
   const self = me.value?.uid ?? '';
   const initialAccess: TableAccess = t?.access ?? { private: false, allow: [], deny: [] };
   // A fresh table summary can arrive while the editor is open. Never treat an older
@@ -35,6 +36,7 @@ export function TableEditor(props: {
   const setAccess = (value: TableAccess) => setDraft({ base: draft?.base ?? base, value });
   const accessChanged = base !== JSON.stringify(access);
   const stale = accessChanged && draft?.base !== base;
+  const selected = access.private ? access.allow : access.deny;
   const participants: Pick<Member, 'uid' | 'name'>[] = props.members.filter(
     (m) => m.uid !== self || (access.private && !access.allow.includes(self)) || access.deny.includes(self),
   );
@@ -57,21 +59,21 @@ export function TableEditor(props: {
   const [busy, setBusy] = useState(false);
   const err = screen.rules.error?.(rules) ?? null;
   const rulesChanged = JSON.stringify(rules) !== JSON.stringify(start);
-  const nameChanged = !t || name.trim() !== t.name;
+  const nameChanged = !t || title !== t.name;
   const set = (patch: Partial<RulesShape>) => setRules((r) => ({ ...r, ...patch }) as RulesShape);
   const Form = screen.rules.Form;
 
   const save = async (e: Event) => {
     e.preventDefault();
-    if (err || stale || !name.trim()) return;
+    if (err || stale || !title) return;
     setBusy(true);
     try {
       if (!t) {
-        await api.addTable(props.houseId, module.id, name.trim(), rules, accessChanged ? access : undefined);
-        toast(`เปิด${name.trim()}แล้ว`);
+        await api.addTable(props.houseId, module.id, title, rules, accessChanged ? access : undefined);
+        toast(`เปิด${title}แล้ว`);
       } else {
         const r = await api.editTable(props.houseId, t.table, {
-          ...(nameChanged ? { name: name.trim() } : {}),
+          ...(nameChanged ? { name: title } : {}),
           ...(rulesChanged ? { rules } : {}),
           ...(accessChanged ? { access } : {}),
         });
@@ -92,7 +94,6 @@ export function TableEditor(props: {
           value={name}
           maxLength={30}
           autoComplete="off"
-          placeholder="เช่น วงเสื่อหน้าพัดลม"
           onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)}
         />
       </label>
@@ -107,38 +108,32 @@ export function TableEditor(props: {
               setAccess({
                 ...access,
                 private: on,
-                allow: on ? [...new Set([...access.allow, self])] : [],
+                allow: on ? [self] : [],
                 deny: access.deny.filter((u) => u !== self),
               })
             }
           />
         </div>
         <p class="fine">
-          {t?.live
-            ? 'เปลี่ยนสิทธิ์เมื่อจบตานี้'
-            : access.private
-              ? access.allow.includes(self)
-                ? 'เลือกคนที่เล่นและดูได้ คุณเข้าได้ด้วย'
-                : 'คุณเป็นผู้จัดวง แต่ยังไม่ได้รับสิทธิ์เข้าวงนี้'
-              : 'เลือกคนที่ไม่ให้เล่นหรือดูวงนี้'}
+          {t?.live ? 'เปลี่ยนสิทธิ์เมื่อจบตานี้' : access.private ? 'เฉพาะคนที่เลือกเท่านั้นที่เล่นหรือดูได้' : 'คนที่บล็อกจะเล่นหรือดูไม่ได้'}
         </p>
         <div class="rtoggles" style={{ maxHeight: '170px', overflow: 'auto' }}>
           {participants.map((m) => (
             <Toggle
               key={m.uid}
               label={access.private ? m.name : `บล็อก ${m.name}`}
-              checked={(access.private ? access.allow : access.deny).includes(m.uid)}
+              checked={selected.includes(m.uid)}
               disabled={!!t?.live}
               onChange={(on) => toggle(m.uid, on)}
             />
           ))}
         </div>
-        <p class="fine">ทุกคนเห็นชื่อวง คนที่หมดสิทธิ์จะออกจากวงและได้ชิปคืน</p>
-        {initialAccess.private && <p class="fine">เพิ่มคนหรือเปิดวงสาธารณะจะเริ่มกระดานใหม่ ซ่อนแชทและผลตาเดิม</p>}
+        <p class="fine">ทุกคนเห็นชื่อวง ผู้หมดสิทธิ์จะออกจากวงและได้ชิปคืน</p>
+        {initialAccess.private && <p class="fine">เพิ่มคนหรือเปิดวงจะเริ่มกระดานใหม่ ซ่อนแชทและผลเดิม</p>}
       </details>
       {stale && (
         <p class="rnote" role="alert">
-          สิทธิ์เข้าวงเปลี่ยน กรุณาตรวจอีกครั้ง
+          สิทธิ์เข้าวงเปลี่ยนแล้ว
           <button type="button" class="btn sm" onClick={() => setDraft(null)}>
             ใช้สิทธิ์ล่าสุด
           </button>
@@ -177,7 +172,7 @@ export function TableEditor(props: {
         <button
           type="submit"
           class="btn primary"
-          disabled={busy || stale || !!err || !name.trim() || (!!t && !rulesChanged && !nameChanged && !accessChanged)}
+          disabled={busy || stale || !!err || !title || (!!t && !rulesChanged && !nameChanged && !accessChanged)}
         >
           {t ? 'บันทึก' : 'เปิดวง'}
         </button>

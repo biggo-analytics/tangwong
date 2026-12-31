@@ -1,7 +1,7 @@
 import { env, runInDurableObject } from 'cloudflare:test';
 import type { SpaceServerMsg, VisitMessage } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
-import { api, connect, newHouse, signup, waitFor } from './helpers';
+import { api, clearLegacy, connect, inviteAndJoin, newHouse, signup, waitFor } from './helpers';
 
 async function lobby(target = 'meet=meet') {
   const owner = await signup('เจ้าบ้าน');
@@ -113,4 +113,48 @@ it('revokes a signed-out nonmember on the periodic login check without putting t
   await waitFor(() => visitor.ws.readyState !== WebSocket.OPEN);
   expect(host.ws.readyState).toBe(WebSocket.OPEN);
   host.ws.close();
+});
+
+it('expires an approved lobby before its table id can be reused', async () => {
+  const { id, path, owner, guest, host, visitor, code, admit } = await lobby('table=xo-1');
+  await admit();
+  await clearLegacy({ id });
+  const table = `${path}/tables/xo-1`;
+  expect((await api(`${table}/delete`, { cookie: owner.cookie, body: {} })).status).toBe(200);
+  await waitFor(() => host.ws.readyState !== WebSocket.OPEN && visitor.ws.readyState !== WebSocket.OPEN);
+  const fresh = await api(`${path}/tables`, { cookie: owner.cookie, body: { game: 'xo' } });
+  expect(fresh.status).toBe(201);
+  expect(await fresh.json()).toMatchObject({ table: { table: 'xo-1' } });
+  await expect(connect(`${table}/ws?visit=${code}`, guest.cookie)).rejects.toThrow('403');
+  await expect(connect(`${path}/visit?visit=${code}`, guest.cookie)).rejects.toThrow('403');
+});
+
+it('revokes only the barred guest, requires new approval after unblocking, and ends visits if the host is barred', async () => {
+  const { id, path, owner, guest, host, visitor, code, admit } = await lobby('table=xo-1');
+  await inviteAndJoin(owner.cookie, guest.cookie, id);
+  await admit();
+  const table = `${path}/tables/xo-1`;
+  const ws = `${table}/ws?visit=${code}`;
+  const enter = () => connect<VisitMessage>(`${path}/visit?visit=${code}`, guest.cookie);
+  const edit = async (deny: string[]) => {
+    const response = await api(table, { cookie: owner.cookie, body: { access: { private: false, allow: [], deny } } });
+    expect(response.status).toBe(200);
+  };
+  await edit([guest.uid]);
+  await waitFor(() => visitor.ws.readyState !== WebSocket.OPEN);
+  expect(host.ws.readyState).toBe(WebSocket.OPEN);
+  await expect(enter()).rejects.toThrow('403');
+  await edit([]);
+  await expect(connect(ws, guest.cookie)).rejects.toThrow('403');
+  const again = await enter();
+  const waiting = await again.next('visit');
+  expect(waiting.waiting).toBe(true);
+  host.send({ t: 'admit', to: waiting.sid });
+  await again.next('visit', (m) => !m.waiting);
+  const player = await connect(ws, guest.cookie);
+  await player.next('welcome');
+  await edit([owner.uid]);
+  await waitFor(() => [host, again, player].every(({ ws }) => ws.readyState !== WebSocket.OPEN));
+  await expect(enter()).rejects.toThrow('403');
+  await expect(connect(ws, guest.cookie)).rejects.toThrow('403');
 });

@@ -2,6 +2,8 @@ import {
   MAX_SPACE_MESSAGE_BYTES,
   parseMessage,
   RtcSignalSchema,
+  type TableConf,
+  tableAdmits,
   type VisitMessage,
   type VisitTarget,
 } from '@tangwong/protocol';
@@ -57,6 +59,10 @@ function tell(ws: WebSocket, msg: VisitMessage) {
   } catch {
     /* already disconnected */
   }
+}
+
+export function visitTableAllowed(tables: readonly TableConf[], table: string, uid: string) {
+  return tables.some((c) => c.table === table && !c.access?.private && tableAdmits(c.access, uid));
 }
 
 /** Hibernatable, isolated visitor sessions. A link exists only as long as its host socket.
@@ -121,6 +127,14 @@ export class Visits {
       if (p.uid === uid && (out === undefined || endsLogin(out, p.login))) this.leave(ws);
     }
   }
+  /** A table ID can be recycled. End its lobby on removal or loss of host access.
+   * A guest losing access leaves individually and needs a new approval if unblocked. */
+  recheckTables(tables: readonly TableConf[]) {
+    for (const ws of this.open()) {
+      const { target, uid } = read(ws);
+      if ('table' in target && !visitTableAllowed(tables, target.table, uid)) this.leave(ws);
+    }
+  }
   private announce(code: string) {
     const party = this.party(code);
     const mask = audience(party);
@@ -149,7 +163,7 @@ export class Visits {
       });
     }
   }
-  openSocket(uid: string, req: Request, code: string, target?: VisitTarget) {
+  openSocket(uid: string, req: Request, code: string, tables: readonly TableConf[], target?: VisitTarget) {
     const now = Date.now();
     this.expire(now);
     const all = this.open();
@@ -163,6 +177,9 @@ export class Visits {
     const party = this.party(code);
     const owner = party.find((s) => s.p.host)?.p;
     if (!host && !owner) return new Response('expired', { status: 403 });
+    const destination = target ?? owner!.target;
+    if ('table' in destination && !visitTableAllowed(tables, destination.table, uid))
+      return new Response('destination unavailable', { status: 403 });
     if (party.length >= 16 || party.some((s) => s.p.uid === uid)) return new Response('busy', { status: 409 });
     const grant = JSON.parse(req.headers.get('x-tw-session') ?? 'null') as Grant | null;
     if (!grant || grant.expires <= now) return new Response('not signed in', { status: 403 });
@@ -187,7 +204,7 @@ export class Visits {
       code,
       cam: false,
       share: false,
-      target: target ?? owner!.target,
+      target: destination,
       until: owner?.until ?? now + 3600000,
       win: now,
       frames: 0,
