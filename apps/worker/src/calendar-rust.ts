@@ -126,11 +126,14 @@ export interface IcsEntry {
   free?: boolean;
 }
 
+/** What stands behind the @ in the name of an entry. The same for every address of the site, or entries would double. */
+const NAMESPACE = 'tangwong';
+
 /** The file that other calendar programs read (RFC 5545). */
-export function calIcs(name: string, host: string, entries: readonly IcsEntry[]): string {
+export function calIcs(name: string, entries: readonly IcsEntry[]): string {
   const fields: Field[] = [
     ['n', name],
-    ['h', host],
+    ['h', NAMESPACE],
   ];
   for (const e of entries) {
     const length = e.t1 === undefined ? (e.days ?? 1) : Math.max(1, e.mins ?? 0);

@@ -34,7 +34,13 @@
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }],
   // SESSION_SECRET is a secret: `wrangler secret put SESSION_SECRET` (prod) or .dev.vars (local).
   // Houses are never erased for being idle (HOUSE_IDLE_DAYS is gone): only the owner or the operator erase one.
-  "vars": { "APP_NAME": "ตั้งวง", "ALLOWED_ORIGINS": "" },
+  // FEED_ORIGIN: other calendar programs read a member's calendar there (ADR 0057). It is the workers.dev address, because
+  // Bot Fight Mode of the zone may answer their servers with a challenge. Unset = the address that people use themselves.
+  "vars": {
+    "APP_NAME": "ตั้งวง",
+    "ALLOWED_ORIGINS": "",
+    "FEED_ORIGIN": "https://tangwong.biggo-analytics-tech.workers.dev"
+  },
   "observability": { "enabled": true, "issues": { "enabled": true } },
   "upload_source_maps": true,
   // Which version is serving: /api/health reports its id and tag (CI deploys with --tag <git sha>).

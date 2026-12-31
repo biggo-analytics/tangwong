@@ -103,8 +103,8 @@ export interface CalendarHost {
   days(): { week: number[]; holidays: LvHoliday[] };
   /** Approved leave in a range of days; with a viewer only what the rules of leave show to that person. */
   leave(from: string, to: string, viewer?: string): AwaySpan[];
-  /** The address of this house for other calendar programs. */
-  feedPath(secret: string): string;
+  /** The address of somebody's calendar for other programs, or its path below that of the site. */
+  feed(secret: string): string;
 }
 
 type Row = {
@@ -1047,7 +1047,7 @@ export class HouseCalendar {
       for (const t of this.times(r, first, a.to, moves.get(r.id) ?? NO_MOVES, () => work)) {
         if (a.zone && t.zone === a.zone) rooms.push(spanOf(t));
         // whoever has not answered yet is counted as busy, as it was them who were asked first
-        for (const who of [r.uid, ...(r.everyone ? this.h.members() : p.invited)])
+        for (const who of new Set([r.uid, ...(r.everyone ? this.h.members() : p.invited)]))
           if (this.answer(p, who, t.own) !== 'no') put(who, spanOf(t), seen ? { title: t.title } : {});
       }
     }
@@ -1264,7 +1264,7 @@ export class HouseCalendar {
       .toArray()[0]?.secret;
     const me: CalMe = {
       morning: this.sql.exec('SELECT 1 FROM cal_mornings WHERE uid = ?', uid).toArray().length > 0,
-      ...(secret && { feed: this.h.feedPath(secret) }),
+      ...(secret && { feed: this.h.feed(secret) }),
       manage: this.h.perms(uid).has('forms'),
     };
     return { is: 'me', me, cfg: this.cfg() };
@@ -1429,7 +1429,6 @@ export class HouseCalendar {
     );
     return calIcs(
       house.name,
-      new URL(site).hostname,
       rows.slice(0, CAL_ROWS_MAX).map((e) => this.ics(e, site, house.id, rooms)),
     );
   }
@@ -1455,7 +1454,6 @@ export class HouseCalendar {
     const rooms = this.rooms();
     return calIcs(
       r.title,
-      new URL(site).hostname,
       times.map(
         (t): IcsEntry => ({
           id: `${house.id}.${r.kind}-${r.id}${r.rule ? `-${t.own}` : ''}`,

@@ -1260,7 +1260,7 @@ export class SpaceDO extends DurableObject<Env> {
           .map(readEvent),
       days: () => this.leave().workDays(),
       leave: (from, to, viewer) => this.leave().approved(from, to, viewer),
-      feedPath: (secret) => `/api/cal/${this.house()?.id ?? ''}/${secret}.ics`,
+      feed: (secret) => `${this.env.FEED_ORIGIN ?? ''}/api/cal/${this.house()?.id ?? ''}/${secret}.ics`,
     });
     return this.houseCalendar;
   }
@@ -1289,7 +1289,8 @@ export class SpaceDO extends DurableObject<Env> {
   /** The file for other calendar programs, for whoever knows a member's secret address (RPC from the Worker). */
   async calendarFeed(secret: string, site: string): Promise<string | null> {
     const house = this.house();
-    return house ? this.calendar().feed(secret, site, house) : null;
+    // links lead to the address that people are signed in at, whichever one the program reads
+    return house ? this.calendar().feed(secret, this.kv('origin') ?? site, house) : null;
   }
 
   /** One appointment as a file (RPC from the Worker). */
