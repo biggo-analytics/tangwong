@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   DECOR_BY_ID,
   DECOR_CATS,
-  DECOR_CREDIT,
   type DecorCat,
   type DecorItem,
   type DecorUse,
@@ -292,7 +291,6 @@ export function DecorPanel({
           </div>
         </>
       )}
-      <small class="decor-credit">{DECOR_CREDIT}</small>
     </aside>
   );
 }

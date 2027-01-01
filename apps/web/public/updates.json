@@ -1,5 +1,18 @@
 [
   {
+    "id": "one-game-art-credit",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เครดิตภาพในเกมรวมไว้ที่เดียว",
+      "หน้าต่างโปรไฟล์แสดงบรรทัด ภาพในเกม: LimeZu (limezu.itch.io) และไม่มีเครดิตในแผงแต่งบ้านกับแผงสร้างห้องแล้ว"
+    ],
+    "en": [
+      "The game art credit is now in one place",
+      "The profile window shows Game art by LimeZu (limezu.itch.io), and the decorating and room building panels no longer show a credit."
+    ]
+  },
+  {
     "id": "color-cue",
     "day": null,
     "kind": "new",
