@@ -333,7 +333,8 @@ it('binds the provider return to the signed-in admin and verifies the app webhoo
   expect(done.status).toBe(200);
   // the tab closes itself: its own policy allows exactly the script on the page, by hash
   const page = await done.text();
-  const script = /<script>(.*?)<\/script>/.exec(page)![1]!;
+  const open = page.indexOf('<script>') + '<script>'.length;
+  const script = page.slice(open, page.indexOf('</script>', open));
   expect(script).toBe('window.close()');
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(script));
   const csp = done.headers.get('Content-Security-Policy')!;
