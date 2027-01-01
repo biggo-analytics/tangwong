@@ -4222,6 +4222,12 @@ function HouseShell({ view }: { view: HouseView }) {
             canCreate={house.can('tables')}
             drawers={drawers}
             onClose={() => (modal.value = null)}
+            onCloseTable={(t) =>
+              void api
+                .removeTable(view.id, t.table)
+                .then(() => toast(`ปิด${t.name}แล้ว`))
+                .catch((e) => toast(errorText(e)))
+            }
             onNew={() => {
               sideOpen.value = false;
               freshTable.current = true;

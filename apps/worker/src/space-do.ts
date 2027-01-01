@@ -1009,6 +1009,7 @@ export class SpaceDO extends DurableObject<Env> {
     const route = slackRoute(env.SLACK_STANDUP);
     if (route && ctx.id.equals(env.SPACE.idFromName(route.house))) this.dailySlack = route;
     this.migrate();
+    this.widenPokReports();
     void ctx.blockConcurrencyWhile(async () => {
       await this.autoReplan();
       await this.autoFix();
@@ -4038,6 +4039,21 @@ export class SpaceDO extends DurableObject<Env> {
         }, wait),
       ),
     );
+  }
+
+  /**
+   * Once per house: Pok Deng starts with ten seats now. A table widens itself when it wakes (game-pokdeng
+   * restoreTable); this does the same to what the house last heard from it, so the list does not say six until then.
+   */
+  private widenPokReports() {
+    if (this.kv('pok-ten-seats')) return;
+    for (const row of this.sql.exec<{ tbl: string; data: string }>('SELECT tbl, data FROM tables').toArray()) {
+      const r = JSON.parse(row.data) as TableReport;
+      if (r.game !== 'pokdeng' || r.seats !== 6 || r.rules?.maxSeats !== 6) continue;
+      const data = JSON.stringify({ ...r, seats: 10, rules: { ...r.rules, maxSeats: 10 } });
+      this.sql.exec('UPDATE tables SET data = ? WHERE tbl = ?', data, row.tbl);
+    }
+    this.setKv('pok-ten-seats', '1');
   }
 
   /** Table DOs report who is seated and their rules so the house can list its tables. */

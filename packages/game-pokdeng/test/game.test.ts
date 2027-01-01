@@ -433,3 +433,27 @@ describe('house rules set by the owner', () => {
     expect(restoreTable(old as PokState).next).toBeNull();
   });
 });
+
+describe('a table saved when six seats were the start', () => {
+  const six = () => {
+    const s = createTable(parseRules({ maxSeats: 6 }));
+    delete s.tenSeats;
+    return s;
+  };
+  it('opens to ten, once, and keeps everybody where they sat', () => {
+    const old = six();
+    old.seats[5] = { id: 'x' } as never;
+    const now = restoreTable(old);
+    expect(now.rules.maxSeats).toBe(10);
+    expect(now.seats).toHaveLength(10);
+    expect(now.seats[5]).toEqual({ id: 'x' });
+    const back = restoreTable({ ...now, rules: parseRules({ maxSeats: 6 }), seats: now.seats.slice(0, 6) });
+    expect(back.rules.maxSeats).toBe(6);
+    expect(back.seats).toHaveLength(6);
+  });
+  it('leaves another number of seats alone', () => {
+    const four = createTable(parseRules({ maxSeats: 4 }));
+    delete four.tenSeats;
+    expect(restoreTable(four).seats).toHaveLength(4);
+  });
+});

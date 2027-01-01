@@ -184,6 +184,26 @@
   position: relative;
   z-index: 1;
 }
+.gallery-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 10px;
+  padding-inline: 8px;
+}
+.gallery-close.armed {
+  background: var(--card);
+  color: var(--ink);
+}
+/* the cover stretches its art svg; the button's icon stays in the button */
+.gallery-close svg {
+  position: static;
+  width: 16px;
+  height: 16px;
+}
 /* Stretch the join target to the cover, keeping the creation button explicit. */
 .gallery-actions .btn.primary::after {
   content: "";

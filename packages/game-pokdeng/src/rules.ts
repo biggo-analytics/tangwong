@@ -35,7 +35,7 @@ export const HouseRulesSchema = v.object({
   minBet: v.optional(int(1, 10_000), 10),
   maxBet: v.optional(int(1, 100_000), 500),
   buyIn: v.optional(int(10, 1_000_000), 1000),
-  maxSeats: v.optional(int(2, 10), 6),
+  maxSeats: v.optional(int(2, 10), 10),
 });
 
 export type HouseRules = v.InferOutput<typeof HouseRulesSchema>;

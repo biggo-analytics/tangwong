@@ -23,7 +23,7 @@ test('the games dialog shows live table details without replacing rooms or reope
   await expect(gamesBtn).toHaveAttribute('aria-expanded', 'true');
   const pok = gallery.locator('[data-room="pok"] article.wong, article.wong[data-room="pok"]');
   await expect(pok).toContainText('วงป๊อกเด้ง');
-  await expect(pok.locator('.seats')).toContainText('0/6');
+  await expect(pok.locator('.seats')).toContainText('0/10');
   const create = gallery.getByRole('button', { name: 'ตั้งวงใหม่' });
   await expect(create).toBeVisible();
   // nobody sits yet: no count on the button
@@ -44,7 +44,7 @@ test('the games dialog shows live table details without replacing rooms or reope
   await expect(gamesBtn).toHaveAccessibleName('เล่น 1 วงมีคนเล่น');
   await expect(gamesBtn.locator('.nbadge')).toHaveText('1');
   await expect(pok).toContainText('แพรว');
-  await expect(pok.locator('.seats')).toContainText('1/6');
+  await expect(pok.locator('.seats')).toContainText('1/10');
   await gallery.getByRole('button', { name: 'มีคนเล่น', exact: true }).click();
   await expect(gallery.locator('.gallery-card')).toHaveCount(1);
   await expect(pok.locator('.gallery-live')).toBeVisible();
