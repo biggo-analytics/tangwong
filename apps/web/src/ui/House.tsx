@@ -4225,7 +4225,7 @@ function HouseShell({ view }: { view: HouseView }) {
           tables={tablesLive}
           drawers={drawers}
           onPlay={openGame}
-          onBoard={() => (modal.value = 'board')}
+          onBoard={() => (modal.value = 'drawguess')}
         />
         {activityTab.value === 'seasons' ? (
           <FestivalPanel house={house} quiet={quiet} close={() => (activityTab.value = '')} />

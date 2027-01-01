@@ -1,5 +1,18 @@
 [
   {
+    "id": "draw-guess-words-fit",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "วาดทายคำ: เปิดจากหน้าต่างตั้งวงได้ และคำเข้าหมวดขึ้น",
+      "กดวาดทายคำในหน้าต่างตั้งวงแล้วเข้าเกมเลย ไม่ไปเปิดบอร์ดของบ้าน และเปลี่ยนคำ 17 คำที่ไม่เข้าหมวด หรือปกติไม่มีใครพูด"
+    ],
+    "en": [
+      "Draw and guess opens from the ตั้งวง window, and the words fit their categories",
+      "Draw and guess in the ตั้งวง window now opens the game, not the house board. 17 words that did not fit their category, or that nobody really says, were replaced."
+    ]
+  },
+  {
     "id": "draw-guess-close-lightning",
     "day": null,
     "kind": "new",

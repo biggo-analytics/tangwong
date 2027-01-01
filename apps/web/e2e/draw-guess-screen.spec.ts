@@ -159,3 +159,16 @@ test('a lightning round runs on 40 seconds, and a guess one letter off is told t
   await expect(ga.locator('#dgLog')).toContainText('ทายถูก!');
   expect(errors).toEqual([]);
 });
+
+test('วาดทายคำ in the ตั้งวง window opens the game, not the house board', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a } = await twoInHouse(browser, errors, 'บ้านวาดจากตั้งวง');
+  await a.getByRole('button', { name: 'ตั้งวง', exact: true }).click();
+  await a
+    .getByRole('dialog', { name: 'เกม' })
+    .getByRole('button', { name: /^เล่นวาดทายคำ/ })
+    .click();
+  const game = a.getByRole('dialog', { name: 'วาดทายคำ', exact: true });
+  await expect(game.getByRole('button', { name: 'ออกจากวง' })).toBeVisible();
+  await expect(a.getByRole('dialog', { name: 'บอร์ดของบ้าน' })).toHaveCount(0);
+});
