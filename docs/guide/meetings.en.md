@@ -19,6 +19,10 @@ Some parts need something from the operator of the site:
 
 ## Go into a room
 
+- **Open from:** **นัด → ประชุม** (plan, meet), or walk into a meeting room
+- **What it does:** Join **ประชุมออนไลน์** (online) or **นั่งในห้อง** (sit in the room)
+- **Who can use it:** Everyone · a locked room needs somebody to let you in · every plan
+
 Open **นัด → ประชุม** in the main menu of the house. Every meeting room has a card with the people inside, the next
 daily time and the next booking. You can go in two ways, and change between them at any time:
 
@@ -44,6 +48,12 @@ own chat, whiteboard, agenda, standup and lock. See [The house](house.en.md).
 
 ## The stage
 
+- **Open from:** Inside a meeting room
+- **What it does:** Watch video and shared screens and draw on the room whiteboard
+- **Who can use it:** People in the room · every plan
+
+<!-- -->
+
 - **วิดีโอ** shows the cameras. Press a picture to make it large and **กลับไปดูทุกคน** to go back. A shared screen takes
   the stage by itself. When several people share, choose one with **จอของ …** (the screen of …).
 - **ไวท์บอร์ด** is the whiteboard of this room. Only people in the room see it and draw on it, and it stays for the next
@@ -58,6 +68,10 @@ Microphones, cameras and shared screens work as in the rest of the house. See [T
 
 ## Chat, hands, agenda and action items
 
+- **Open from:** The tabs **แชท**, **วาระ** (agenda) and **งาน** (actions) on the meeting panel
+- **What it does:** Chat, raise a hand, keep agenda and action items and send them to a board
+- **Who can use it:** People in the room · every plan
+
 The panel has the tabs **สแตนด์อัป** (standup), **แชท** (chat), **วาระ** (agenda), **งาน** (action items) and **เวที**
 (stage for a talk). The room way adds **จอ** in a narrow window, for the shared screen and the cameras.
 
@@ -71,7 +85,7 @@ The panel has the tabs **สแตนด์อัป** (standup), **แชท** 
   down. Leaving the room takes it down as well.
 - **Agenda.** Write a point and press **เพิ่ม**. Anybody ticks it.
 - **Action items.** Write what was agreed, who does it (**ใครทำ**) and the day. **เพิ่ม** adds it. The list is grouped
-  by day, and open items with your name are also in **กิจกรรม → ออฟฟิศ → งานของฉัน**.
+  by day, and open items with your name are also in **เล่น → กิจกรรม → ออฟฟิศ → งานของฉัน**.
 
 **Put action items on a task board.** The arrow beside an item, or **ส่งทั้งหมดของวันนี้** for all items of that day,
 opens **ส่งไปบอร์ด**. Choose a board that you are a member of and a column, switch off what should stay, and press
@@ -89,6 +103,10 @@ stands in the description. Afterwards the item says where its card is. Deleting 
 | Cards made from the meeting                               | Whoever sees that board                                  |
 
 ## Lock the door
+
+- **Open from:** The key button in the meeting room
+- **What it does:** Lock, unlock and let people knock
+- **Who can use it:** People inside · unlocking from outside needs **สร้างและปรับห้อง** · every plan
 
 The padlock closes the room. Anybody inside can lock it, and anybody inside can open it again. Whoever holds
 **สร้างและปรับห้อง** (build and adjust rooms) can open it from outside with **ปลดล็อก** in the **⋯** menu of the card,
@@ -108,6 +126,11 @@ person has left.
 
 ## Book a room or give a talk
 
+- **Open from:** **เล่น → กิจกรรม → ออฟฟิศ → จองห้อง** (book a room) or **เวทีสัมมนา** (seminar stage)
+- **What it does:** Book time in a room, or turn it into a stage for one speaker
+- **Who can use it:** Every member books · the booker or **สร้างและปรับห้อง** cancels · every plan
+- **Limits:** 15 minutes to 4 hours, 180 days ahead
+
 **จองห้อง** and **เวทีสัมมนา** are in **กิจกรรม**, under **ออฟฟิศ** (office).
 
 - **จองห้อง** books a room for 15 minutes to 4 hours, up to 180 days ahead, in Thai time. Two bookings of a room cannot
@@ -126,7 +149,15 @@ person has left.
 
 ## The daily standup
 
+- **Open from:** The tab **สแตนด์อัป** (standup) in the meeting room
+- **What it does:** A timed round of updates, one person at a time
+- **Who can use it:** People in the room · every plan
+
 ### Set the time
+
+- **Open from:** **สแตนด์อัป** → **ตั้งเวลา** (set time)
+- **What it does:** Set the time, days and time per person, with reminders
+- **Who can use it:** The right **สร้างและปรับห้อง** · every plan
 
 In **สแตนด์อัป**, press **ตั้งเวลา** (needs **สร้างและปรับห้อง**). Choose the time, the days and the seconds for each
 person, then **บันทึก**. When the time comes, people in the house see a notice, and members who are away get a push
@@ -135,6 +166,10 @@ notification if they allow **Daily standup** on that device. On the
 **ยกเลิกเวลา Daily** takes the time away.
 
 ### Run a round
+
+- **Open from:** **สแตนด์อัป** → **เริ่ม Daily standup**
+- **What it does:** Order the queue, time, skip and finish
+- **Who can use it:** People in the room · every plan
 
 1. Everybody comes into the room. Only people in the room can start a round and move it on.
 2. Choose **เวลาต่อคน** (60 or 90 seconds, 2 or 3 minutes) and whether the order is mixed (**สุ่มลำดับ**, on at first).
@@ -151,6 +186,11 @@ the next person. **⋯** holds “ข้าม…ไปก่อน” and **จ
 
 ### Write instead of talking
 
+- **Open from:** **เขียนอัปเดตของฉัน** (write my update)
+- **What it does:** Write your update from anywhere in the house and follow work
+- **Who can use it:** Every member · every plan
+- **Limits:** One update a day per room
+
 **เขียนอัปเดตของฉัน** works from anywhere in the house, also before the round. There are three fields: what you did (it
 starts with your last plan), what you do today and what blocks you. **บันทึกอัปเดต** shares it with the whole house.
 There is one update for each person, day and room, and saving again replaces it. During your turn it stands under the
@@ -161,11 +201,21 @@ handovers. [From morning standup to handover](../design/office-brief.en.md) expl
 
 ### After the round
 
+- **Open from:** The round card in **สแตนด์อัป**
+- **What it does:** See times, copy the summary and look back
+- **Who can use it:** People of the house · every plan
+- **Limits:** The last 10 rounds
+
 A card shows the times, who spoke for how long and what is stuck. **คัดลอกสรุป** copies it. The room keeps the last ten
 rounds under **ดูย้อนหลัง**. The button **คัดลอกบันทึกประชุม** at the top of the online way copies the agenda, the
 action items and today's round together, and the part of the transcript that is loaded on your screen.
 
 ## The transcript
+
+- **Open from:** The top line of the meeting room and its panel
+- **What it does:** Read, download and choose transcription on your device
+- **Who can use it:** People in the room · on-device transcription on every plan · cloud minutes come with Team (300 a month), Business (1,200), Lite with the Voice add-on (300), or the earlier full rights
+- **Limits:** Kept 90 days; the site must offer transcription
 
 Where the site offers it, an open microphone in a meeting room is written down as text, without a question first. The
 line at the top of the meeting says so. Nothing is recorded as sound.
@@ -200,7 +250,17 @@ when somebody else spoke into it. Check a decision with the people before you ac
 
 ## Check the summary and send it
 
+- **Open from:** The round card, or **เครื่องมือประชุม** (meeting tools)
+- **What it does:** Check a draft summary before sending it to Slack or LINE
+- **Who can use it:** As in the parts below · every plan
+- **Limits:** The destination must be set up first
+
 ### After a standup
+
+- **Open from:** The round card → **ตรวจสรุปก่อนส่ง Slack**
+- **What it does:** Check the draft, let AI help and send
+- **Who can use it:** Whoever started the round · every plan
+- **Limits:** The system operator must connect the room to Slack
 
 In the room that is connected to Slack, nothing is sent by itself. The person who pressed **เริ่ม Daily standup** checks
 the summary first. Others see whose turn it is to check.
@@ -221,6 +281,11 @@ text somewhere else, press **คัดลอกสรุป** in the same window
 
 ### Share with the linked LINE group
 
+- **Open from:** The round card → **ตรวจสรุปก่อนส่ง LINE**, or **ตรวจสรุปก่อนส่งกลุ่ม LINE**
+- **What it does:** Send the summary to the house LINE group
+- **Who can use it:** The standup starter, or the owner while in the room · every plan
+- **Limits:** A linked LINE group; up to 4,900 characters
+
 If the house linked its LINE group before a Daily ended, the starter can open **ตรวจสรุปก่อนส่ง LINE** on the
 round card while in the room. For other meetings, the owner in the room selects a time range outside Daily and
 presses **ตรวจสรุปก่อนส่งกลุ่ม LINE** in the meeting tools.
@@ -232,6 +297,11 @@ Summaries share the daily notification quota. Slack and LINE each need their own
 
 ### Any other meeting
 
+- **Open from:** **เครื่องมือประชุม → ตามให้ทัน → สรุปประชุมตามช่วงเวลา** (meeting tools, catch up, summary of a period)
+- **What it does:** Summarise a chosen period
+- **Who can use it:** Everyone in the room may copy · only the owner in the room may send · every plan
+- **Limits:** 4 hours at a time, 90 days back
+
 Open **เครื่องมือประชุม → ตามให้ทัน → สรุปประชุมตามช่วงเวลา**, choose a start and an end, and press
 **เปิดร่างสรุปประชุม**. The time may cover up to 4 hours of the last 90 days. Anybody in the room can copy the result.
 Only the owner of the house can send it to Slack, from the connected room.
@@ -242,10 +312,19 @@ them, the summary kept 73 of 90 facts. Expect less from a real room. The details
 
 ## From a meeting to the cards of a board
 
+- **Open from:** The tabs **งาน** or **สแตนด์อัป** in the meeting room
+- **What it does:** An assistant reads the meeting and proposes or applies card changes
+- **Who can use it:** People in the room who are board members · every plan
+- **Limits:** Needs a transcript
+
 The assistant can read a meeting and change the cards of a [task board](task-boards.en.md): new work, finished work,
 progress, problems, new dates and new people.
 
 ### Link the room once
+
+- **Open from:** **เชื่อมบอร์ด** (link a board) on the tab **งาน** or **สแตนด์อัป**
+- **What it does:** Choose the board and how changes land
+- **Who can use it:** Board members in the room · only board admins choose automatic · every plan
 
 1. Be in the room and be a member of the board. At the top of the tab **งาน** or **สแตนด์อัป**, press **เชื่อมบอร์ด**.
 2. Choose the board and what happens after a meeting:
@@ -257,6 +336,11 @@ The cog on the same strip changes the mode or ends the link (**เลิกเ�
 Think about who reads the board: its people will see what was said about the work, also if they were not in the meeting.
 
 ### After each meeting
+
+- **Open from:** **อัปเดตบอร์ดจากประชุมนี้** (update the board from this meeting), or wait, then **ตรวจ … รายการ** (check the items)
+- **What it does:** Review and choose what lands
+- **Who can use it:** Board members · every plan
+- **Limits:** 80 items a batch
 
 The assistant reads 45 seconds after a standup ends, 2 minutes after the room is empty, or when you press
 **อัปเดตบอร์ดจากประชุมนี้**. A long meeting is read in parts, with a break of half a minute after ten of them. The strip

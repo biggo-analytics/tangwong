@@ -1,5 +1,6 @@
 import { GAME_CATALOG, type GameInfo, gameInfoOfTable } from '@tangwong/games';
 import { chessScreen } from './chess';
+import { colorCueScreen } from './colorcue';
 import { dummyScreen } from './dummy';
 import { hosScreen } from './hos';
 import type { ClientGame } from './kit';
@@ -22,6 +23,7 @@ export const SCREENS: readonly ClientGame[] = [
   makrukScreen,
   spyScreen,
   stumpsScreen,
+  colorCueScreen,
 ];
 
 export interface InstalledGame {

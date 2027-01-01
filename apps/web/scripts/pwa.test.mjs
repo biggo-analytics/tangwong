@@ -123,6 +123,8 @@ test('the first page, player client, owner tools, house festivals, optional team
     Schedule: 4,
     DestinationLinks: 1,
     DrawGuessModal: 6,
+    // the public news page with its daily summary (docs/updates.md): nobody in a house downloads it
+    Updates: 8,
   };
   const lazySizes = new Map();
   const startup = read('startup.js').toString();
@@ -310,7 +312,8 @@ test('the first page, player client, owner tools, house festivals, optional team
     const bytes = lazySizes.get(screen);
     assert.ok(bytes > 0 && bytes <= limit * 1024, `${screen} on-demand JS + CSS gzip: ${bytes} bytes`);
   }
-  assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
+  // 181 KiB: the gallery card and drawn cover of สีไหนเอ่ย put the first page 69 B over 180 KiB (2027-01-01)
+  assert.ok(entry > 0 && entry <= 181 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
   assert.ok(packLists <= 120 * 1024, `pack lists JS gzip: ${packLists} bytes`);
   // 5 KiB: the review shows the message as Slack will lay it out, and copies it with that layout (2026-12-30)
   assert.ok(meetingReview > 0 && meetingReview <= 5 * 1024, `meeting review JS + CSS gzip: ${meetingReview} bytes`);
@@ -345,7 +348,9 @@ test('the first page, player client, owner tools, house festivals, optional team
   // the calendar (ADR 0057) has 1.4 kB in here: its notices, its links and its way in (2027-01-01)
   // 720 KiB: cars, fight mode, farm poses and usable things outgrew 640 KiB (2026-12-29)
   // 728 KiB: 724 KiB was full again after the leave flow and stumps fixes, and the measured house clock adds 49 B over it (2027-01-01)
-  assert.ok(total <= 728 * 1024, `player JS + CSS gzip: ${total} bytes`);
+  // 737 KiB: the สีไหนเอ่ย table, loaded on demand, adds about 9 KiB (2027-01-01)
+  // 740 KiB: the warning when furniture closes a way, loaded with decorating, adds about 3 KiB (2027-01-01)
+  assert.ok(total <= 740 * 1024, `player JS + CSS gzip: ${total} bytes`);
   assert.ok(workspace > 0 && workspace <= 48 * 1024, `team workspace JS + CSS gzip: ${workspace} bytes`);
   assert.ok(optional > 0 && optional <= 18 * 1024, `on-demand management tools gzip: ${optional} bytes`);
   assert.ok(ownerTools > 0 && ownerTools <= 5 * 1024, `on-demand owner tools gzip: ${ownerTools} bytes`);
@@ -611,11 +616,20 @@ test('public updates load on demand and use fresh same-origin data outside the P
   const sw = read('sw.js').toString();
   const chunks = fs.readdirSync(path.join(dist, 'assets')).filter((f) => /^Updates-[\w-]+\.(?:js|css)$/.test(f));
   assert.ok(chunks.some((f) => f.endsWith('.js')));
-  for (const name of [...chunks, '/updates.json']) {
+  for (const name of [...chunks, '/updates.json', '/updates/']) {
     assert.ok(!html.includes(name) && !sw.includes(name), `no eager load for ${name}`);
   }
   assert.match(read('_headers').toString(), /\/updates\.json\s+Cache-Control: no-store/);
-  assert.deepEqual(JSON.parse(read('updates.json').toString()), JSON.parse(read('../public/updates.json').toString()));
+  const all = JSON.parse(read('updates.json').toString());
+  assert.deepEqual(all, JSON.parse(read('../public/updates.json').toString()));
+  // the page reads the same entries in files of a few days each (scripts/updates-pages.mjs)
+  const files = fs.readdirSync(path.join(dist, 'updates')).filter((f) => f !== 'latest.json');
+  const inFiles = files.flatMap((f) => JSON.parse(read(`updates/${f}`).toString()));
+  const ids = (notes) => notes.map((note) => note.id).sort();
+  assert.deepEqual(ids(inFiles), ids(all));
+  const { days, notes } = JSON.parse(read('updates/latest.json').toString());
+  assert.equal(new Set(days.map((day) => day.at(-1))).size, files.length);
+  assert.ok(notes.length >= 40 && days.length === new Set(all.map((note) => note.day)).size);
 });
 
 test('the full reaction catalog ships as a versioned, size-limited asset on demand', () => {

@@ -126,6 +126,28 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-istanbul@5.1.2)(@vitest/coverage-v8@5.1.2)(happy-dom@21.0.4)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2))
 
+  packages/game-colorcue:
+    dependencies:
+      '@tangwong/game-sdk':
+        specifier: workspace:*
+        version: link:../game-sdk
+      valibot:
+        specifier: 1.6.0
+        version: 1.6.0(typescript@7.1.2)
+    devDependencies:
+      '@vitest/coverage-v8':
+        specifier: 5.1.2
+        version: 5.1.2(vitest@5.1.2)
+      fast-check:
+        specifier: 5.0.1
+        version: 5.0.1
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-istanbul@5.1.2)(@vitest/coverage-v8@5.1.2)(happy-dom@21.0.4)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2))
+
   packages/game-dummy:
     dependencies:
       '@tangwong/game-sdk':
@@ -304,6 +326,9 @@ importers:
       '@tangwong/game-chess':
         specifier: workspace:*
         version: link:../game-chess
+      '@tangwong/game-colorcue':
+        specifier: workspace:*
+        version: link:../game-colorcue
       '@tangwong/game-dummy':
         specifier: workspace:*
         version: link:../game-dummy

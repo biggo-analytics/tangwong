@@ -32,7 +32,6 @@ import * as A from './art.js';
 import {
   DECOR_BY_ID,
   DECOR_CATS,
-  DECOR_CREDIT,
   type DecorCat,
   decorHasTurns,
   decorSize,
@@ -344,7 +343,6 @@ function panel(hint: string, extra?: HTMLElement, height = RH * S): HTMLElement 
     mk('b', '', d.th, t);
     mk('small', '', d.en, t);
   }
-  mk('small', 'decor-credit', DECOR_CREDIT, a);
   return a;
 }
 
@@ -3209,4 +3207,3 @@ sec5();
 sec6();
 sec7();
 document.title = 'Decor tools pilot';
-void DECOR_CREDIT;

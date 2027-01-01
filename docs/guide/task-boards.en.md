@@ -10,6 +10,10 @@ The app is in Thai, so this guide gives each label as you see it, with a short e
 
 ## Open the boards
 
+- **Open from:** **งาน → งาน** (work, tasks) in the main menu
+- **What it does:** See boards, your cards and checklist items, and search cards
+- **Who can use it:** Everyone, only boards they may see · every plan
+
 Press **งาน** (tasks) in the main menu of the house. The panel has two tabs: **งาน** holds the task boards of this
 guide, and **บอร์ด** holds the sticky notes of the house, which are described in [Talk and chat](talk-and-chat.en.md).
 
@@ -23,6 +27,11 @@ The first page, **บอร์ดงาน**, shows:
 - **สร้างบอร์ดใหม่** (new board), **สร้างโปรเจกต์** (new project) and **นำเข้า** (import).
 
 ## Make the first board
+
+- **Open from:** **งาน → งาน** → **สร้างบอร์ดใหม่** (new board)
+- **What it does:** Start from Agile Sprint, Kanban, another template or an import
+- **Who can use it:** Every member; the creator administers it · every plan
+- **Limits:** 30 open boards per house, 10 per person
 
 A house without boards shows **เริ่มบอร์ดแรกของบ้าน** (start the first board). **สร้างบอร์ด Agile Sprint** makes one in
 one press: it is called “งานของทีม” and the whole house sees it. **เลือกแบบอื่น** opens the window with every kind, and
@@ -54,6 +63,10 @@ Before you press **สร้าง** (create), decide who sees the board:
 
 ## Who sees a board and who may do what
 
+- **Open from:** The people button and **⋯ → ตั้งค่าบอร์ด** (board settings) on a board
+- **What it does:** Decide who is on the board and who sees it
+- **Who can use it:** Board admins · house roles do not open boards · every plan
+
 A board has its own people. The roles of the house do not open it: a board for its members only is closed to everybody
 else, the owner of the house included.
 
@@ -76,6 +89,11 @@ Only members of the house can be on a board.
 
 ## Columns and what they are for
 
+- **Open from:** **+ เพิ่มคอลัมน์** (add column) and the **⋯** menu of a column
+- **What it does:** Add, move, colour, limit and archive columns
+- **Who can use it:** Board members · every plan
+- **Limits:** The limit only warns
+
 **+ เพิ่มคอลัมน์** at the right end adds a column. Drag a column by its head to move it. Its **⋯** menu renames, folds,
 colours, sorts, copies and moves it, watches it, moves all of its cards, or puts it in the archive. After you archive a
 column the message offers **เลิกทำ** (undo).
@@ -91,7 +109,17 @@ Two entries of that menu change how the board behaves:
 
 ## Cards
 
+- **Open from:** Press a card on a board
+- **What it does:** Holds the details of a piece of work
+- **Who can use it:** Board members edit; others view as allowed · every plan
+- **Limits:** 2,000 cards per board
+
 ### Add cards
+
+- **Open from:** **+ เพิ่มการ์ด** (add card) under a column
+- **What it does:** Add one, several lines, or a mirror from a link
+- **Who can use it:** Board members · every plan
+- **Limits:** 50 cards at once
 
 Press **+ เพิ่มการ์ด** under a column, type a name and press Enter. The box stays open for the next one.
 
@@ -103,6 +131,11 @@ Press **+ เพิ่มการ์ด** under a column, type a name and press
   with **⋯ → ทำเป็นเทมเพลต** in its window.
 
 ### Inside a card
+
+- **Open from:** Open a card
+- **What it does:** Assignees, labels, dates, checklists, files and comments
+- **Who can use it:** Board members · every plan
+- **Limits:** 2 GB of board files per house
 
 Press a card to open it. Whatever you choose or tick is saved at once.
 
@@ -133,6 +166,10 @@ come off the card.
 
 ### Carry cards
 
+- **Open from:** Drag with the mouse, or hold and drag with a finger
+- **What it does:** Move cards between columns and positions
+- **Who can use it:** Board members · every plan
+
 With a mouse, just drag. With a finger, hold the card for a moment and then drag; a quick swipe still scrolls. At the
 edge the board scrolls along. Esc drops the card where it was. When somebody else has the board open, they see the move
 at once.
@@ -140,6 +177,10 @@ at once.
 On a phone the board shows one column at a time, with a bar of column names to jump between them.
 
 ## Keyboard
+
+- **Open from:** Press **?** on a board for the list
+- **What it does:** Work with cards from the keyboard
+- **Who can use it:** Anyone with a keyboard · every plan
 
 Point at a card with the mouse, or choose one with the arrow keys, and press a key. The keys work by their place, so a
 Thai keyboard layout works too. Press **?** to see this list in the app.
@@ -161,7 +202,16 @@ The quick edit also opens with a right click, or with the pencil on the card.
 
 ## Several boards
 
+- **Open from:** The front page **บอร์ดงาน** (boards)
+- **What it does:** Group boards into projects, mirror cards, copy and template
+- **Who can use it:** By each board’s rights · every plan
+
 ### Projects
+
+- **Open from:** **สร้างโปรเจกต์** (new project) on the boards front page
+- **What it does:** Group boards and see progress
+- **Who can use it:** Members create; the creator, owner, co-owners and matching board admins edit · every plan
+- **Limits:** Grants no extra board access
 
 A project keeps boards together under a name, a colour and two dates, and shows how much of their work is finished. Make
 one with **สร้างโปรเจกต์** and add boards with **บอร์ดในโปรเจกต์นี้** or in the settings of a board. A project opens
@@ -170,6 +220,10 @@ owner and co-owners of the house and the admins of a board in it that the same p
 house, the admins of every board in it can. Deleting a project leaves its boards.
 
 ### One card on several boards
+
+- **Open from:** Card **⋯ → ทำการ์ดเงาในอีกที่** (mirror elsewhere)
+- **What it does:** Show one card on several boards
+- **Who can use it:** Members of the source board edit · every plan
 
 When two teams wait for the same work, do not copy the card. Choose **⋯ → ทำการ์ดเงาในอีกที่** (show it in another
 place), then the board, the column and the position. This makes a mirror card:
@@ -185,6 +239,11 @@ A card can be shown in 20 more places. The design is in [ADR 0052](../adr/0052-m
 
 ### Copy, template and close a board
 
+- **Open from:** **⋯ → ตั้งค่าบอร์ด**
+- **What it does:** **ทำสำเนา** (copy), **ใช้เป็นเทมเพลต** (use as template), **ปิดบอร์ด** (close) or **ลบถาวร** (delete for good)
+- **Who can use it:** Board admins · every plan
+- **Limits:** Only closed boards can be deleted
+
 Under **⋯ → ตั้งค่าบอร์ด** (settings), **ทำสำเนา** copies the board as **โครงอย่างเดียว** (the frame only) or
 **พร้อมการ์ด** (with its cards, but without people, dates, comments and files). The switch **ใช้เป็นเทมเพลต** offers it
 when somebody makes a new board. **ปิดบอร์ด** closes a board: it leaves the list, nobody can change it, and its rules
@@ -192,6 +251,11 @@ and reminders stop. Nothing is lost, and **เปิดอีกครั้ง*
 closed board and cannot be undone.
 
 ## Sprints
+
+- **Open from:** The switch **ทำงานเป็น Sprint** (work in sprints) in board settings and **วางแผน Sprint** (plan sprint)
+- **What it does:** Plan a round, follow points and finish
+- **Who can use it:** Board members; admins switch it on · every plan
+- **Limits:** One active sprint at a time
 
 A sprint is a short round of work with an aim and an end date. The Agile Sprint board has one ready. Any other board
 gets sprints with the switch **ทำงานเป็น Sprint** in its settings. One sprint runs at a time on a board, and the next
@@ -213,6 +277,10 @@ done” is the average of the last three finished sprints.
 
 ## Other ways to look at the work
 
+- **Open from:** The view buttons at the top of a board
+- **What it does:** Board, table, calendar, timeline or summary
+- **Who can use it:** Anyone who sees the board · every plan
+
 Change the view at the top of the board. Your choice is kept for each board on this device, and the filter applies to
 every view.
 
@@ -231,6 +299,11 @@ In the calendar and the timeline, the arrow keys move the chosen card by a day, 
 its end.
 
 ## Find work
+
+- **Open from:** **งานของฉัน** (my work), **ตัวกรอง** (filter) and the search box
+- **What it does:** Filter and search cards
+- **Who can use it:** Anyone who sees the board · every plan
+- **Limits:** Closed boards are not searched
 
 **งานของฉัน** (Q) shows only your cards on this board. **ตัวกรอง** (F) narrows the board by words, people, labels, due
 day, status and how recently a card moved.
@@ -254,6 +327,11 @@ Put quotes around a name with spaces: `list:"Sprint นี้"`. Thai words work
 
 ## Rules and buttons that do the repeated work
 
+- **Open from:** **⋯ → คำสั่งอัตโนมัติ** (automation)
+- **What it does:** Rules and buttons that act on cards
+- **Who can use it:** Board admins create; members press the buttons · every plan
+- **Limits:** Up to 8 actions per rule
+
 Open **⋯ → คำสั่งอัตโนมัติ** (rules). Board admins press **สร้างคำสั่ง**, or add one of the suggestions under
 **แนะนำสำหรับบอร์ดนี้**. Everybody on the board can read the rules and press the buttons.
 
@@ -271,6 +349,12 @@ each other. When so many cards change at once that the rules cannot reach all of
 
 ## Reminders, repeats and notices
 
+- **Open from:** The date panel of a card, and **ติดตามการ์ดนี้** (watch this card)
+- **What it does:** Reminders before due, repeating cards and watching
+- **Who can use it:** Members set them; assignees and watchers are told · every plan
+
+<!-- -->
+
 - **Reminder.** In the dates of a card, **เตือน** offers no reminder, at the due time, or 10 minutes to 1 week before.
   One day before is the default. It goes to the people on the card and to those who watch it. A due day without a time
   ends at midnight in Bangkok.
@@ -287,6 +371,11 @@ each other. When so many cards change at once that the rules cannot reach all of
 
 ## Undo and the archive
 
+- **Open from:** Press **Z**, or **เลิกทำ** (undo) in the message
+- **What it does:** Undo and bring things back from the archive
+- **Who can use it:** Board members · every plan
+- **Limits:** 50 steps
+
 **Z** takes back what you just did to a card, up to 50 steps on the board that is open: moving, archiving, taking out a
 mirror, the name, the description, finished, people, labels, dates, points, sprint and cover. Many messages also have an
 **เลิกทำ** button. What a rule did because of your change stays, with one exception: a card whose tick had sent it to
@@ -296,6 +385,11 @@ Archived cards and columns are under **⋯ → คลัง**. **นำกลั
 did what, newest first; the board keeps its last 1,000 entries and each card its last 100.
 
 ## Bring a board in and take it out
+
+- **Open from:** **⋯ → นำเข้า ส่งออก และพิมพ์** (import, export and print)
+- **What it does:** Export CSV, JSON or PDF and import from Trello
+- **Who can use it:** Anyone who sees the board exports · anyone who can create boards imports · every plan
+- **Limits:** Import files up to 80 MB
 
 Everybody who sees a board can export it under **⋯ → นำเข้า ส่งออก และพิมพ์**:
 

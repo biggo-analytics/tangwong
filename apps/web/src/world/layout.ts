@@ -20,7 +20,6 @@ export interface RoomsCatalog {
   walls: { id: string; name: string; x: number; y: number; flat: string; cap: string; outline: string }[];
 }
 export const ROOMS_CATALOG = catalog as RoomsCatalog;
-export const ROOMS_CREDIT = 'ชุดพื้นและผนัง: LimeZu · limezu.itch.io';
 /** Style ids go up to 31; the catalog maps them onto what it has. */
 export const floorStyle = (id: number) => ROOMS_CATALOG.floors[id % ROOMS_CATALOG.floors.length]!;
 export const wallStyle = (id: number) => ROOMS_CATALOG.walls[id % ROOMS_CATALOG.walls.length]!;

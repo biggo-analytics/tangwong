@@ -24,6 +24,7 @@ describe('game registry', () => {
       ['makruk', 'mkr'],
       ['spy', 'spy'],
       ['stumps', 'stp'],
+      ['colorcue', 'cue'],
     ]);
     expect(registryProblems()).toEqual([]);
     expect(registryProblems([pokdeng, { ...xo, prefix: 'pok' }, { ...xo, id: 'pokdeng', prefix: 'zz' }])).toEqual([
