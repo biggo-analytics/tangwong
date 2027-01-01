@@ -1,5 +1,18 @@
 [
   {
+    "id": "builder-door-spot",
+    "day": null,
+    "kind": "fixed",
+    "th": [
+      "ประตูของห้องใหม่และเครื่องมือประตูอยู่ถูกที่แล้ว",
+      "ห้องพร้อมใช้มาพร้อมประตูบานเดียว หันเข้าหาทางเดินที่ใกล้ที่สุดหรืออยู่ผนังด้านล่าง และเครื่องมือประตูวางประตูตรงจุดที่ชี้ รวมถึงผนังสูงด้านล่างห้อง"
+    ],
+    "en": [
+      "Doors now go where you expect",
+      "A ready-made room comes with one door, facing the nearest corridor or on its bottom wall, and the door tool places doors where you point, including on the tall wall under a room."
+    ]
+  },
+  {
     "id": "camera-switch-in-call",
     "day": null,
     "kind": "improved",

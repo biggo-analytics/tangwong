@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   checkPlan,
   checkPrefab,
+  defaultPrefabDoors,
   derive,
   EMPTY_LAYOUT,
   type Layout,
@@ -252,7 +253,7 @@ describe('prefab templates', () => {
     expect(at('pantry', 60, 2, { ...land, rooms })).toMatchObject({ ok: false });
   });
 
-  it('refuses a template whose door would not fit (door already open by a corridor)', () => {
+  it('takes the corridor doorway as the door when one is already open there', () => {
     const p = prefabById('bath')!;
     const r = prefabRect(p, 60, 2);
     const door = prefabDoors(p, 60, 2)[0]!;
@@ -261,7 +262,8 @@ describe('prefab templates', () => {
       ...land,
       corridors: [{ id: 1, x: door.x, y: r.y + r.h, w: 2, h: 4, floor: 0 }],
     };
-    expect(at('bath', 60, 2, layout)).toEqual({ ok: false, reason: 'door_exists' });
+    expect(at('bath', 60, 2, layout)).toEqual({ ok: true });
+    expect(defaultPrefabDoors(layout, p, 60, 2)).toEqual([]);
   });
 });
 
