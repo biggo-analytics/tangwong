@@ -9,6 +9,7 @@ import { me } from '../lib/store';
 import { STATUS_TEXT } from '../world/engine';
 import { whoHearsMe } from '../world/hearing';
 import { ensurePerson } from '../world/people';
+import { CameraSwitch } from './CameraSwitch';
 import { Icon, Portrait, Video } from './common';
 import { useFullscreen } from './fullscreen';
 import { LeaveConfirm } from './LeaveConfirm';
@@ -280,6 +281,7 @@ function Controls({ media, waiting }: { media: LocalMedia; waiting: boolean }) {
         <Icon name={cam ? 'cam' : 'camOff'} />
         {cam ? 'ปิดกล้อง' : 'เปิดกล้อง'}
       </button>
+      <CameraSwitch media={media} class="campick-btn" label />
       {CAN_SHARE_SCREEN && (
         <button
           type="button"

@@ -7,6 +7,7 @@ import type { Mesh } from '../lib/rtc';
 import { me, toast } from '../lib/store';
 import { useVisibleTick } from '../lib/visible-tick';
 import { ensurePerson } from '../world/people';
+import { CameraSwitch } from './CameraSwitch';
 import { Icon, Portrait, Video } from './common';
 import { useFullscreen } from './fullscreen';
 import { ShareView } from './ShareLazy';
@@ -177,6 +178,7 @@ export function CallOverlay(props: {
           <Icon name={media.cam.value ? 'cam' : 'camOff'} />
           <small>กล้อง</small>
         </button>
+        <CameraSwitch media={media} class="cb" label />
         {CAN_SHARE_SCREEN && (
           <button
             type="button"
@@ -431,6 +433,7 @@ export function CamStage({
         <span>{title}</span>
         {solo && <small class="solo-note">เปิดอยู่</small>}
         {(fs.full || big) && <ShareMic media={media} />}
+        {mine && <CameraSwitch media={media} class="icon-btn" down />}
         {fs.full ? (
           <button type="button" class="btn xs pipsize" onClick={fs.exit}>
             ออกจากเต็มจอ

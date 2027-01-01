@@ -112,6 +112,9 @@ Press **กล้อง** (camera) to turn it on and **ปิดกล้อง*
   the map.
 - Make it full screen to see everybody at once.
 - **ซ่อนกล่องกล้อง** (hide the camera box) hides the picture on your screen only. Your own camera stays on.
+- If the device has more than one camera, a button to change it shows while your camera is on, in the bar of a call or a
+  meeting and at the top of the camera box. On a phone or tablet it is **สลับกล้อง** (switch camera), between front and back.
+  On a computer it is **เลือกกล้อง** (choose camera), a list. The call goes on while you change.
 
 ## Share your screen
 
@@ -270,6 +273,9 @@ then verify the chat and press Send to upload. Recipients can play or download t
 Press **แชท** (chat) or the **Enter** key. Rooms and people are on the left, messages on the right. Drag the left edge to
 change the width, press **ขยายเต็มหน้า** (full page) to read on the whole screen, and press **Aa** to change the size of the
 text.
+
+When you open another screen, such as the house call, the meeting room, a game table, a window of the house or a menu of
+the control bar such as **อื่น ๆ** (more), the chat panel closes by itself. Press **แชท** again when you want it.
 
 ### Chat rooms and who can read them
 

@@ -37,6 +37,7 @@ import { EMOJI } from '../world/engine';
 import { ensurePerson } from '../world/people';
 import { type Pen, PenTools, useSketch } from './Board';
 import { CallRoute, CallVoice, Video } from './Call';
+import { CameraSwitch } from './CameraSwitch';
 import { ConfirmButton, Icon, Portrait, useOutsideClose } from './common';
 import { DailyWork } from './DailyWork';
 import { BoardDiagram, copyText, MeetingTools, Transcript, transcriptText } from './MeetingTools';
@@ -570,6 +571,7 @@ export function MeetingRoom(props: {
           <Icon name={media.cam.value ? 'cam' : 'camOff'} />
           <small>กล้อง</small>
         </button>
+        <CameraSwitch media={media} class="cb" label />
         {CAN_SHARE_SCREEN && (
           <button
             type="button"

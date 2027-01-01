@@ -1,5 +1,28 @@
 [
   {
+    "id": "camera-switch-in-call",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "เปลี่ยนกล้องระหว่างคอลได้",
+      "เมื่อเปิดกล้องและเครื่องมีกล้องมากกว่าหนึ่งตัว บนโทรศัพท์กด สลับกล้อง เพื่อเปลี่ยนระหว่างกล้องหน้ากับกล้องหลัง บนคอมพิวเตอร์กด เลือกกล้อง แล้วเลือกจากรายชื่อ โดยไม่ต้องวางสาย"
+    ],
+    "en": [
+      "Change camera during a call",
+      "While your camera is on and the device has more than one, press สลับกล้อง (switch camera) on a phone to turn between the front and back cameras, or เลือกกล้อง (choose camera) on a computer to pick from a list. The call goes on."
+    ]
+  },
+  {
+    "id": "chat-closes-on-other-screen",
+    "day": null,
+    "kind": "fixed",
+    "th": ["แชทไม่ค้างทับหน้าอื่นแล้ว", "เมื่อเปิดคอลทั้งบ้าน ห้องประชุม โต๊ะเกม หน้าต่างอื่นของบ้าน หรือเมนูบนแถบด้านล่าง แผงแชทจะปิดให้เอง"],
+    "en": [
+      "Chat no longer stays on top of other screens",
+      "The chat panel now closes by itself when you open the house call, a meeting room, a game table, another window of the house or a menu of the bottom bar."
+    ]
+  },
+  {
     "id": "github-feed-rows",
     "day": null,
     "kind": "improved",

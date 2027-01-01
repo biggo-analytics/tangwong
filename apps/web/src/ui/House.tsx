@@ -444,6 +444,13 @@ function TalkRow(p: { talking: () => boolean; row: (talking: boolean) => Compone
   return <>{p.row(p.talking())}</>;
 }
 
+/** Put the chat away at the moment `screen` opens (and each time it changes to another one). */
+function useCloseAsOpens(screen: unknown, close: () => void) {
+  useEffect(() => {
+    if (screen) close();
+  }, [screen]);
+}
+
 function GameScreen(p: {
   table: string;
   houseId: string;
@@ -703,6 +710,11 @@ function HouseShell({ view }: { view: HouseView }) {
   const members = useSignal<Member[]>(view.members);
   const chips = useSignal<number | null>(null);
   const chatOpen = useSignal(false);
+  /** Going to another screen puts the chat panel away, so it never stays on top of it. */
+  const closeChat = () => {
+    chatOpen.value = false;
+    house.chatOpen = false;
+  };
   // "ระหว่างที่คุณไม่อยู่": once per visit, after the welcome data is in, when I was away for over 3 hours and something happened
   const awayDone = useRef(false);
   const awayReady = house.status.value === 'open';
@@ -2223,6 +2235,19 @@ function HouseShell({ view }: { view: HouseView }) {
     },
     [],
   );
+  // Each screen closes the chat as it opens, and only then: chat opened afterwards (a message from a card) stays.
+  // The break reminder opens by itself, so it leaves the chat alone.
+  const page = modal.value === 'break' ? null : modal.value;
+  useCloseAsOpens(page, closeChat);
+  // the menus of the bottom bar too; the bell hangs from the top bar and leaves the chat as it is
+  useCloseAsOpens(pop.value === 'bell' ? null : pop.value, closeChat);
+  useCloseAsOpens(activityTab.value, closeChat);
+  useCloseAsOpens(callOpen.value, closeChat);
+  useCloseAsOpens(meetingOpen, closeChat);
+  useCloseAsOpens(table.value, closeChat);
+  useCloseAsOpens(profileOpen.value, closeChat);
+  useCloseAsOpens(decorOpen, closeChat);
+  useCloseAsOpens(buildOpen, closeChat);
   /** What the pop-out mini window shows: my mic, who is here, the house name. */
   const pipProps = () => ({
     privacy,
@@ -2291,6 +2316,7 @@ function HouseShell({ view }: { view: HouseView }) {
     if (!w) return;
     if (house.status.value !== 'open') return toast('กำลังเชื่อมต่อบ้าน รอสักครู่');
     if (modal.peek() === 'meet') modal.value = null;
+    closeChat();
     if (homeFirst(() => enterMeeting(mode, zoneId))) return;
     w.visitLevel(null);
     const inside = w.zone.value.id === zoneId;
