@@ -11,6 +11,8 @@ import { compactCatalogs } from './scripts/catalogs.mjs';
 import { makeIcons } from './scripts/icons.mjs';
 import { spyAtlas } from './scripts/spy-atlas.ts';
 // @ts-expect-error plain ESM helper without types
+import { writePages } from './scripts/updates-pages.mjs';
+// @ts-expect-error plain ESM helper without types
 import { makeWelcomeArt } from './scripts/welcome-art.mjs';
 
 function drawArt(dir: string) {
@@ -74,6 +76,17 @@ function noSheetsInBuild(): Plugin {
     },
     closeBundle() {
       for (const dir of ['_pilot', 'chars/farm']) fs.rmSync(path.join(outDir, dir), { recursive: true, force: true });
+    },
+  };
+}
+
+/** The news in files of a few days each (docs/updates.md). A release writes them again once its entries have a date. */
+function newsPages(): Plugin {
+  return {
+    name: 'tangwong-news-pages',
+    apply: 'build',
+    writeBundle({ dir }) {
+      if (dir) writePages(dir, JSON.parse(fs.readFileSync(path.join(dir, 'updates.json'), 'utf8')));
     },
   };
 }
@@ -309,6 +322,7 @@ export default defineConfig({
     speechNotices(),
     compactCatalogs(),
     noSheetsInBuild(),
+    newsPages(),
     pwa(),
     spyAtlas(),
     devIcons(),

@@ -215,8 +215,9 @@ covers the pages outside a house, except the privacy policy. Inside a house, nea
 - **แจ้งปัญหาหรือเสนอไอเดีย** (report a problem or suggest an idea) is at **อื่น ๆ → แจ้ง/เสนอ**, and on the home page. Choose a
   category, write up to 600 characters, and add up to 3 pictures. The tab **เรื่องที่ฉันแจ้ง** (my reports) shows the state and
   the answer of the team. A report is kept for 30 days at most. Do not send passwords, invitation links or private data.
-- **มีอะไรใหม่** (what is new) at **อื่น ๆ → มีอะไรใหม่**, or <https://tangwong.biggo-analytics.dev/updates>, tells what was added
-  each day and how to use it. You can filter it by kind and month, and search it.
+- **มีอะไรใหม่** (what is new) at **อื่น ๆ → มีอะไรใหม่**, or <https://tangwong.biggo-analytics.dev/updates>, sums up what was
+  added, improved and fixed each day. Press a headline to read how to use it, or **อ่านครบ** (read all) for the whole day.
+  The tab **ทุกเรื่อง** (every update) shows everything in full. You can filter both by kind and month, and search them.
 - The bar **มีเวอร์ชันใหม่** (a new version is out) appears when there is a newer version than the one you have open. Press
   **โหลดใหม่** (reload) when it suits you.
 - **ความเป็นส่วนตัว** (privacy) in **อื่น ๆ** says what the app stores, for how long, and how to delete it.

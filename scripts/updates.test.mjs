@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
+import { pages, writePages } from '../apps/web/scripts/updates-pages.mjs';
 import { checkChange, materialize, published, released, testedBase, validate } from './updates.mjs';
 
 test('validate against the tested merge parent and require the exact PR head', () => {
@@ -35,12 +38,15 @@ const midnight = Date.parse('2026-01-02T17:00:00Z');
 
 test('every public entry is unique, short, bilingual and contains only display fields', () => {
   validate(archive);
+  validate([{ ...fresh, top: true }]);
   assert.throws(() => validate([fresh, fresh]));
   for (const patch of [
     { id: 'x y' },
     { day: '2026-02-30' },
     { kind: 'internal' },
     { email: 'private' },
+    { top: false },
+    { top: 'yes' },
     { th: ['Title', 'Body'] },
     { en: ['<script>', 'ok'] },
     { th: ['สวัสดี', 'ก'.repeat(301)] },
@@ -132,4 +138,77 @@ test('waits for the release while an edge still serves the one before, and fails
     /differ from the release/,
   );
   assert.ok(waits.reduce((a, b) => a + b, 0) >= 60_000);
+});
+
+/** Entries of some days, the first day being the oldest. The source has the newest entries on top. */
+const history = (...counts) =>
+  counts
+    .flatMap((count, d) =>
+      Array.from({ length: count }, (_, i) => ({
+        ...prior,
+        id: `n-${d}-${i}`,
+        kind: ['new', 'improved', 'fixed'][i % 3],
+        day: new Date(Date.UTC(2026, 0, 1 + d)).toISOString().slice(0, 10),
+      })),
+    )
+    .reverse();
+
+const ids = (notes) => notes.map((n) => n.id).join(' ');
+
+test('the page files hold every entry once, whole days only, and say how much each day brought', () => {
+  const notes = history(3, 50, 1, 20, 18, 7, 90, 12);
+  const { latest, files } = pages(notes);
+  const inOrder = files.toReversed().flat();
+  assert.equal(ids(inOrder), ids(notes));
+  assert.deepEqual(
+    latest.days.map(([day]) => day),
+    [...new Set(notes.map((n) => n.day))].sort().reverse(),
+  );
+  for (const [day, added, improved, fixed, file] of latest.days) {
+    const mine = files[file - 1].filter((n) => n.day === day);
+    assert.deepEqual(
+      ['new', 'improved', 'fixed'].map((kind) => mine.filter((n) => n.kind === kind).length),
+      [added, improved, fixed],
+    );
+    assert.equal(mine.length, notes.filter((n) => n.day === day).length, 'A day is never split');
+  }
+  // the newest days are in the first answer already: here 12 entries, and the 90 before them
+  assert.equal(ids(latest.notes), ids(inOrder.slice(0, 102)));
+  assert.ok(
+    files.slice(0, -1).every((list) => list.length >= 40),
+    'Only the newest file may be small',
+  );
+});
+
+test('a later release never changes a page file that is full, however the days go', () => {
+  const counts = [3, 50, 1, 20, 18, 7, 90, 12, 45, 5];
+  for (let day = 1; day < counts.length; day++) {
+    const before = pages(history(...counts.slice(0, day))).files;
+    const after = pages(history(...counts.slice(0, day + 1))).files;
+    for (const [i, list] of before.entries()) if (list.length >= 40) assert.equal(ids(after[i]), ids(list));
+  }
+  // one release signs at most 1,024 files, and this page has to stay a small part of them
+  assert.ok(pages(history(...Array(365).fill(1))).files.length <= 10);
+});
+
+test('entries without a day come first, in a preview as on a laptop', () => {
+  const notes = [...history(2, 3), { ...fresh, id: 'waits' }];
+  const { latest, files } = pages(notes);
+  assert.deepEqual(latest.days[0], [null, 1, 0, 0, 1]);
+  assert.equal(files[0][0].id, 'waits');
+  assert.equal(latest.notes[0].id, 'waits');
+});
+
+test('writing the page files again removes those of an earlier split', () => {
+  const dist = mkdtempSync(path.join(tmpdir(), 'tangwong-news-'));
+  try {
+    mkdirSync(path.join(dist, 'updates'));
+    writeFileSync(path.join(dist, 'updates', '9.json'), '[]');
+    assert.equal(writePages(dist, history(45, 45, 2)), 3);
+    assert.deepEqual(readdirSync(path.join(dist, 'updates')).sort(), ['1.json', '2.json', '3.json', 'latest.json']);
+    assert.equal(writePages(dist, history(2)), 1);
+    assert.deepEqual(readdirSync(path.join(dist, 'updates')).sort(), ['1.json', 'latest.json']);
+  } finally {
+    rmSync(dist, { recursive: true });
+  }
 });
