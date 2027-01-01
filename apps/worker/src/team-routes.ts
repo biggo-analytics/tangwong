@@ -115,7 +115,8 @@ async function githubHomeStart(c: Context<App>) {
 
 /**
  * Only the e2e server (E2E_FAKE_TEAM): the news GitHub would send for a repository of the house, run through the real
- * parser, so a chat room has cards to draw. `part` 1 is a merged PR and a deploy, 2 is a failed run.
+ * parser, so a chat room has cards to draw. `part` 1 is a merged PR and a deploy, 2 is a failed run, and `sample` is
+ * the batch of the button in a chat room's settings, new on every press.
  */
 async function githubFakeNews(c: Context<App>) {
   if (!c.env.E2E_FAKE_TEAM) throw fail(404, 'no_route');
@@ -124,7 +125,7 @@ async function githubFakeNews(c: Context<App>) {
   const input = v.safeParse(
     v.object({
       repo: v.pipe(v.string(), v.regex(/^[A-Za-z0-9._-]{1,100}\/[A-Za-z0-9._-]{1,100}$/)),
-      part: v.picklist([1, 2]),
+      part: v.picklist([1, 2, 'sample']),
     }),
     await c.req.json().catch(() => null),
   );
@@ -133,52 +134,54 @@ async function githubFakeNews(c: Context<App>) {
   const repository = { full_name: repo, default_branch: 'main' };
   const sha = 'a1b2c3d'.padEnd(40, '0');
   const events: [string, unknown][] =
-    part === 1
-      ? [
-          [
-            'pull_request',
-            {
-              repository,
-              action: 'closed',
-              pull_request: {
-                number: 312,
-                title:
-                  'Merge the add-repository buttons into one way and fix the help text of the GitHub settings page',
-                merged: true,
-                user: { login: 'nonwat' },
-                base: { ref: 'main' },
-                changed_files: 6,
-                additions: 84,
-                deletions: 51,
+    part === 'sample'
+      ? sampleNews(repository)
+      : part === 1
+        ? [
+            [
+              'pull_request',
+              {
+                repository,
+                action: 'closed',
+                pull_request: {
+                  number: 312,
+                  title:
+                    'Merge the add-repository buttons into one way and fix the help text of the GitHub settings page',
+                  merged: true,
+                  user: { login: 'nonwat' },
+                  base: { ref: 'main' },
+                  changed_files: 6,
+                  additions: 84,
+                  deletions: 51,
+                },
               },
-            },
-          ],
-          [
-            'deployment_status',
-            {
-              repository,
-              deployment_status: { state: 'success' },
-              deployment: { id: 77, sha, ref: 'main', environment: 'production' },
-            },
-          ],
-        ]
-      : [
-          [
-            'workflow_run',
-            {
-              repository,
-              action: 'completed',
-              workflow_run: {
-                name: 'e2e (webkit)',
-                status: 'completed',
-                conclusion: 'failure',
-                head_sha: sha,
-                head_branch: 'feat/room-search',
-                pull_requests: [{ number: 315 }],
+            ],
+            [
+              'deployment_status',
+              {
+                repository,
+                deployment_status: { state: 'success' },
+                deployment: { id: 77, sha, ref: 'main', environment: 'production' },
               },
-            },
-          ],
-        ];
+            ],
+          ]
+        : [
+            [
+              'workflow_run',
+              {
+                repository,
+                action: 'completed',
+                workflow_run: {
+                  name: 'e2e (webkit)',
+                  status: 'completed',
+                  conclusion: 'failure',
+                  head_sha: sha,
+                  head_branch: 'feat/room-search',
+                  pull_requests: [{ number: 315 }],
+                },
+              },
+            ],
+          ];
   const stamp = Date.now();
   for (const [i, [event, payload]] of events.entries()) {
     const hit = parseGithubEvent(event, payload);
@@ -186,6 +189,66 @@ async function githubFakeNews(c: Context<App>) {
     if (hit) await space(c, id).teamGithubHook('1', repo.toLowerCase(), `fake-${part}-${stamp}-${i}`, hit);
   }
   return c.json({ ok: true });
+}
+
+/** A push of three commits, a newly opened PR, a deploy and a failed run. Fresh numbers, so each is a new card. */
+function sampleNews(repository: { full_name: string; default_branch: string }): [string, unknown][] {
+  const hex = () => crypto.randomUUID().replaceAll('-', '').padEnd(40, '0').slice(0, 40);
+  const [pushed, run] = [hex(), hex()];
+  const number = 100 + (Date.now() % 900_000);
+  const commits = ['add room search', 'show the room name in results', 'fix the search box on phones'];
+  return [
+    [
+      'push',
+      {
+        repository,
+        ref: 'refs/heads/main',
+        after: pushed,
+        sender: { login: 'mint' },
+        head_commit: { message: commits[2] },
+        commits: commits.map((message) => ({ message })),
+      },
+    ],
+    [
+      'pull_request',
+      {
+        repository,
+        action: 'opened',
+        pull_request: {
+          number,
+          title: 'Search rooms by name',
+          user: { login: 'nonwat' },
+          base: { ref: 'main' },
+          changed_files: 4,
+          additions: 120,
+          deletions: 18,
+        },
+      },
+    ],
+    [
+      'deployment_status',
+      {
+        repository,
+        deployment_status: { state: 'success' },
+        deployment: { id: Date.now(), sha: pushed, ref: 'main', environment: 'production' },
+      },
+    ],
+    [
+      'workflow_run',
+      {
+        repository,
+        action: 'completed',
+        workflow_run: {
+          name: 'e2e (webkit)',
+          status: 'completed',
+          conclusion: 'failure',
+          head_sha: run,
+          head_branch: 'feat/room-search',
+          pull_requests: [{ number }],
+        },
+      },
+    ],
+  ];
 }
 
 const back = 'ปิดแท็บนี้แล้วกลับไปที่พื้นที่ทีม';

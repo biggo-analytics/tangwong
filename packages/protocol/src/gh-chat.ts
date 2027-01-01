@@ -56,6 +56,8 @@ export interface GhState {
   pulled?: true;
   /** Owner only: where to allow more repositories on GitHub (the App's install page). */
   install?: string;
+  /** Owner only, on a test server (E2E_FAKE_TEAM): made-up news can be posted from a chat room's settings. */
+  sample?: true;
   /** For the room asked about: what it listens to, my level, and whether I may change it. */
   room?: { ch: number; feeds: GhRoomFeed[]; level: (typeof FEED_LEVELS)[number]; manage: boolean };
 }

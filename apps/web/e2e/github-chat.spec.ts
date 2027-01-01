@@ -103,6 +103,44 @@ test('the owner links GitHub once and a chat room takes the repository with its 
   expect(errors).toEqual([]);
 });
 
+test('on the test server a chat room can post made-up news from its settings', async ({ browser }) => {
+  const errors: string[] = [];
+  const { a } = await twoInHouse(browser, errors, 'บ้านข่าวตัวอย่าง', undefined, 'v1');
+  await a.getByRole('button', { name: 'สมาชิก' }).click();
+  await a.getByRole('tab', { name: 'ตั้งค่าบ้าน' }).click();
+  const group = a.locator('section.nsgrp').filter({ has: a.getByRole('heading', { name: 'GitHub' }) });
+  const tab = a.context().waitForEvent('page');
+  await group.getByRole('button', { name: 'ดึงรายชื่อมาเลือก' }).click();
+  const provider = await tab;
+  if (!provider.isClosed()) await provider.waitForEvent('close');
+  await group.getByRole('checkbox', { name: REPO }).check();
+  await group.getByRole('button', { name: 'เพิ่ม 1 repo เข้าบ้าน' }).click();
+  await expect(group).toContainText('เชื่อมแล้ว');
+  await a.keyboard.press('Escape');
+  await openChat(a);
+  const chat = a.locator('.chat');
+  await chat.getByRole('button', { name: 'สร้างห้องแชท' }).click();
+  await chat.getByLabel('ชื่อห้อง').fill('dev');
+  await chat.getByRole('button', { name: 'สร้างห้อง', exact: true }).click();
+  await chat.getByRole('button', { name: /dev/ }).first().click();
+  await chat.getByRole('button', { name: 'ตั้งค่าห้องนี้' }).click();
+  const feeds = chat.getByRole('region', { name: 'ข้อความจาก GitHub' });
+  const sample = feeds.getByRole('button', { name: 'ส่งอัปเดตตัวอย่าง' });
+  // nothing to post until the room hears from a repository
+  await expect(sample).toHaveCount(0);
+  await feeds.getByRole('button', { name: 'เพิ่ม repo' }).click();
+  await feeds.getByRole('option', { name: REPO }).click();
+  await sample.click();
+  await expect(a.getByText('ส่งแล้ว กดยกเลิกเพื่อกลับไปดูในห้องแชท')).toBeVisible();
+  await chat.getByRole('button', { name: 'ยกเลิก' }).click();
+  // a PR, a deploy and a failed run: push is off until the room switches it on
+  const rows = chat.locator('li.ghgroup .ghr');
+  await expect(rows).toHaveCount(3);
+  await expect(chat.locator('li.ghgroup')).toContainText('Search rooms by name');
+  await expect(chat.locator('li.ghgroup')).toContainText('CI ล้ม');
+  expect(errors).toEqual([]);
+});
+
 async function openChat(p: Page) {
   await p.getByRole('button', { name: /^แชท(?!ห้องประชุม)/ }).click();
   await expect(p.locator('.chat').getByLabel('ข้อความ')).toBeVisible();

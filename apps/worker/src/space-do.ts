@@ -8120,6 +8120,7 @@ export class SpaceDO extends DurableObject<Env> {
       canConnect: !!house && house.owner === uid && connectable(this.env).includes('github'),
     };
     if (house?.owner === uid) {
+      if (this.env.E2E_FAKE_TEAM) state.sample = true;
       const staged = this.kv(`gh:stage:${uid}`);
       const parsed = staged ? (JSON.parse(staged) as { at: number; choices: [string, string][] }) : null;
       if (parsed && parsed.at + 10 * 60_000 > Date.now()) {

@@ -185,6 +185,31 @@ function Feed(props: { house: HouseSession; ch: number; feed: GhRoomFeed; manage
   );
 }
 
+/** Only on a test server (`GhState.sample`): posts made-up news, so the cards can be seen without GitHub. */
+function SampleNews({ house, repo }: { house: HouseSession; repo: string }) {
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    setBusy(true);
+    try {
+      await api.githubSample(house.id, repo);
+      toast('ส่งแล้ว กดยกเลิกเพื่อกลับไปดูในห้องแชท');
+    } catch (e) {
+      toast(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="ghsample">
+      <button type="button" class="btn" disabled={busy} onClick={() => void send()}>
+        <Icon name="send" />
+        ส่งอัปเดตตัวอย่าง
+      </button>
+      <small>มีเฉพาะเครื่องทดลอง ข่าวขึ้นตามสวิตช์ของ {short(repo)} ถ้าอยากเห็น push ให้เปิดสวิตช์ push ก่อน</small>
+    </div>
+  );
+}
+
 /** In a chat room's settings: the repositories this room hears from, each with its own switches. */
 export function GithubRoomFeeds({ house, room }: { house: HouseSession; room: Channel }) {
   useEffect(() => {
@@ -210,6 +235,7 @@ export function GithubRoomFeeds({ house, room }: { house: HouseSession; room: Ch
           onPick={(repo) => house.send({ t: 'gh', action: { op: 'add', ch: room.id, repo } })}
         />
       )}
+      {gh.sample && !!rm.feeds.length && <SampleNews house={house} repo={rm.feeds[0]!.repo} />}
       {!!rm.feeds.length && (
         <div class="ghlevel">
           <span>แจ้งเตือนฉัน</span>

@@ -2,7 +2,7 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import type { FeedHit, SpaceServerMsg } from '@tangwong/protocol';
 import { expect, it } from 'vitest';
 import { migrateHouse } from '../src/space-schema';
-import { type Client, connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
+import { api, type Client, connect, inviteAndJoin, newHouse, signup, sleep } from './helpers';
 
 const open = (id: string, cookie: string) => connect<SpaceServerMsg>(`/api/houses/${id}/ws`, cookie);
 const stub = (id: string) => env.SPACE.get(env.SPACE.idFromName(id));
@@ -315,4 +315,18 @@ it('tells the owner alone whether the list was fetched and where to allow more r
   const other = (await cb.next('gh.state')).state;
   expect(other.install).toBeUndefined();
   expect(other.pulled).toBeUndefined();
+});
+
+it('has no made-up news without E2E_FAKE_TEAM: the route is not there and the state does not offer it', async () => {
+  const a = await signup('เจ้าของ6');
+  const { id } = await newHouse(a.cookie);
+  const res = await api(`/api/houses/${id}/github/fake-news`, {
+    cookie: a.cookie,
+    body: { repo: 'acme/web', part: 'sample' },
+  });
+  expect(res.status).toBe(404);
+  const ca = await open(id, a.cookie);
+  await ca.next('welcome');
+  gh(ca, { op: 'state' });
+  expect((await ca.next('gh.state')).state.sample).toBeUndefined();
 });
