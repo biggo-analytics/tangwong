@@ -264,6 +264,16 @@ You need the right **แต่งบ้าน** (decorate). Open **จัดก�
    **ย้าย** (move), **ทำสำเนา** (copy) and **ลบ** (delete), or drag it to move it.
 4. Press **เสร็จ** (done).
 
+A piece may block the way, but you are warned. After you place, move, turn, stretch or copy one, if a door or a seat can no
+longer be reached, the map hatches the floor that is cut off in red, draws the lost way as a dashed line and crosses out that
+door or seat. There are two choices:
+
+- **ย้ายไปที่ว่างใกล้สุด** (move to the nearest free spot) moves the piece to the closest spot that closes nothing more. If there
+  is none nearby, you are asked to move it yourself.
+- **ปล่อยไว้** (leave it) keeps it where it is.
+
+Only what that drop closed is reported. A place that could not be reached before is not reported again.
+
 | Key                  | What it does                                                                                                      |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | **R** or right click | Turns the piece in your hand, if it has several sides                                                             |

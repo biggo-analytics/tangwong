@@ -123,7 +123,7 @@ scripts/               art, architecture check, new module, release notes, smoke
 
 These numbers can change. The files named below are the source of truth.
 
-- **Web app size**. The [PWA tests](../../apps/web/scripts/pwa.test.mjs) cap the first page at 181 KiB of JS and CSS after gzip, and everything a player can load at 737 KiB. Each large part that loads on demand, such as the task boards or the 3D office, has a limit of its own. The [web client README](../../apps/web/README.md#size-limits) lists them all. The Wasm module of the Worker ships in the Worker bundle and does not count.
+- **Web app size**. The [PWA tests](../../apps/web/scripts/pwa.test.mjs) cap the first page at 181 KiB of JS and CSS after gzip, and everything a player can load at 740 KiB. Each large part that loads on demand, such as the task boards or the 3D office, has a limit of its own. The [web client README](../../apps/web/README.md#size-limits) lists them all. The Wasm module of the Worker ships in the Worker bundle and does not count.
 - **Minimum coverage**: set in each package's `vitest.config.ts` (`apps/web/vite.config.ts` for the web client).
   - Game packages, `packages/games`, `packages/meeting` and `packages/protocol`: lines 90, functions 90, statements 90, branches 85.
   - `apps/worker`: lines 96, functions 95, statements 92, branches 85.

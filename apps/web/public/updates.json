@@ -1,5 +1,18 @@
 [
   {
+    "id": "walkway-warning",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "วางของแล้วปิดทางเดิน ระบบจะเตือน",
+      "หลังวางหรือย้ายของตอนแต่งบ้าน ถ้ามีประตูหรือที่นั่งที่เดินไปไม่ถึง แผนที่จะแสดงจุดนั้น แล้วเลือกได้ว่า ย้ายไปที่ว่างใกล้สุด หรือ ปล่อยไว้"
+    ],
+    "en": [
+      "A warning when furniture blocks the way",
+      "After you place or move a piece while decorating, if a door or a seat can no longer be reached, the map marks it. Choose ย้ายไปที่ว่างใกล้สุด (move to the nearest free spot) or ปล่อยไว้ (leave it)."
+    ]
+  },
+  {
     "id": "one-game-art-credit",
     "day": null,
     "kind": "improved",

@@ -203,7 +203,7 @@ limit was raised before.
 | Part                                                                   | Chunks in `dist/assets`                                           | Limit                                     |
 | ---------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------- |
 | First page                                                             | what `index.html` names                                           | 181 KiB                                   |
-| Everything a player can load, without the rows below                   | all chunks that no row below names, and `TeamHub`                 | 737 KiB                                   |
+| Everything a player can load, without the rows below                   | all chunks that no row below names, and `TeamHub`                 | 740 KiB                                   |
 | Team rooms                                                             | `TeamHub`, `Resources`, `Executive`, `Intelligence`, `Automation` | 48 KiB, of which 18 KiB for the last four |
 | Lists of outdoor pieces                                                | one per file in `src/art/pack/`                                   | 120 KiB                                   |
 | 3D office                                                              | `OfficeView`                                                      | 52 KiB                                    |
