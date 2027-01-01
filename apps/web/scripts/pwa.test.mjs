@@ -123,6 +123,8 @@ test('the first page, player client, owner tools, house festivals, optional team
     Schedule: 4,
     DestinationLinks: 1,
     DrawGuessModal: 6,
+    // the public news page with its daily summary (docs/updates.md): nobody in a house downloads it
+    Updates: 8,
   };
   const lazySizes = new Map();
   const startup = read('startup.js').toString();
@@ -611,11 +613,20 @@ test('public updates load on demand and use fresh same-origin data outside the P
   const sw = read('sw.js').toString();
   const chunks = fs.readdirSync(path.join(dist, 'assets')).filter((f) => /^Updates-[\w-]+\.(?:js|css)$/.test(f));
   assert.ok(chunks.some((f) => f.endsWith('.js')));
-  for (const name of [...chunks, '/updates.json']) {
+  for (const name of [...chunks, '/updates.json', '/updates/']) {
     assert.ok(!html.includes(name) && !sw.includes(name), `no eager load for ${name}`);
   }
   assert.match(read('_headers').toString(), /\/updates\.json\s+Cache-Control: no-store/);
-  assert.deepEqual(JSON.parse(read('updates.json').toString()), JSON.parse(read('../public/updates.json').toString()));
+  const all = JSON.parse(read('updates.json').toString());
+  assert.deepEqual(all, JSON.parse(read('../public/updates.json').toString()));
+  // the page reads the same entries in files of a few days each (scripts/updates-pages.mjs)
+  const files = fs.readdirSync(path.join(dist, 'updates')).filter((f) => f !== 'latest.json');
+  const inFiles = files.flatMap((f) => JSON.parse(read(`updates/${f}`).toString()));
+  const ids = (notes) => notes.map((note) => note.id).sort();
+  assert.deepEqual(ids(inFiles), ids(all));
+  const { days, notes } = JSON.parse(read('updates/latest.json').toString());
+  assert.equal(new Set(days.map((day) => day.at(-1))).size, files.length);
+  assert.ok(notes.length >= 40 && days.length === new Set(all.map((note) => note.day)).size);
 });
 
 test('the full reaction catalog ships as a versioned, size-limited asset on demand', () => {

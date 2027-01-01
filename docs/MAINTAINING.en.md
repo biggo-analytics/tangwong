@@ -343,8 +343,9 @@ The `deploy` job works in this order:
    it synthetic audio, trying up to 10 times while the new version spreads. This tests Paxa only, not the optional GPU. If
    it fails, the app is not deployed.
 5. It runs `wrangler deploy --tag <commit> --message <commit title>` for the app, then the smoke test.
-6. After smoke passes, it compares `/updates.json` on production with this release. It looks up to six times over about a
-   minute, because a release needs time to spread. If they still differ, the job turns red and the new version stays live.
+6. After smoke passes, it compares `/updates.json` and `/updates/latest.json` on production with this release. It looks up
+   to six times over about a minute, because a release needs time to spread. If they still differ, the job turns red and
+   the new version stays live.
 
 What to know about it:
 
