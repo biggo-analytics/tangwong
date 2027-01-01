@@ -184,6 +184,8 @@ export function reserveSource(sql: SqlStorage, zone: string, provider: Reader, r
   );
   return token;
 }
+/** What was read from a provider is shown for a day, unless it is read again. */
+export const SOURCE_MS = 86_400_000;
 export function resolveSource(
   sql: SqlStorage,
   zone: string,
@@ -197,7 +199,7 @@ export function resolveSource(
   return !!sql.exec(
     `UPDATE team_sources SET stale=0,body=?,expiry=?,next=NULL WHERE zone=? AND provider=? AND token=?`,
     body,
-    now + 86_400_000,
+    now + SOURCE_MS,
     zone,
     provider,
     token,

@@ -1,14 +1,14 @@
 import { signal } from '@preact/signals';
 import { daysBetween, plusDays } from '@tangwong/protocol/task-logic';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useView } from '../../calendar/days';
 import { Icon } from '../../common';
-import { type Board, type Card, colName, fmt, mayEditCard, tk } from '../data';
+import { type Board, type Card, colName, fmt, home, mayEditCard, memberIds, tk } from '../data';
 import { Avs } from '../parts';
 import {
   dayNumber,
   firstOfMonth,
   foldWeek,
-  isWeekend,
   longDay,
   monthGrid,
   monthTitle,
@@ -47,6 +47,7 @@ import {
   useStay,
   type ViewProps,
 } from './kit';
+import { type DayOff, isFree, offDays } from './off';
 
 /** A day of the month (or week) on screen; '' = today. It stays while I look at another view. */
 const at = signal('');
@@ -115,6 +116,18 @@ const daySub = (b: Board, { item: k, span }: Dated, day: string) =>
     .filter(Boolean)
     .join(' · ');
 
+/** What is off on a day: the holiday, and who of the board is on leave. */
+function Off({ off }: { off: DayOff | undefined }) {
+  return off ? (
+    <p class="tkv-off">
+      {off.name && <b>{off.name}</b>}
+      {off.away.map((x) => (
+        <span key={x}>{x}</span>
+      ))}
+    </p>
+  ) : null;
+}
+
 type Grab = (e: PointerEvent, k: Card, day?: string) => void;
 /** What is on one day. */
 function DayCards(p: { b: Board; day: string; dated: Dated[]; onGrab?: Grab | undefined }) {
@@ -137,7 +150,14 @@ function DayCards(p: { b: Board; day: string; dated: Dated[]; onGrab?: Grab | un
 }
 
 /** A day in the list on a phone. The form for a new card opens from the + beside its name, so a week stays calm. */
-function DayList(p: { b: Board; day: string; dated: Dated[]; mark: string | undefined; onGrab?: Grab | undefined }) {
+function DayList(p: {
+  b: Board;
+  day: string;
+  dated: Dated[];
+  mark: string | undefined;
+  off: DayOff | undefined;
+  onGrab?: Grab | undefined;
+}) {
   const [add, setAdd] = useState(false);
   const { day } = p;
   const now = today();
@@ -158,6 +178,7 @@ function DayList(p: { b: Board; day: string; dated: Dated[]; mark: string | unde
           </button>
         )}
       </h4>
+      <Off off={p.off} />
       {add && <AddCard b={p.b} day={day} focus />}
       <DayCards b={p.b} day={day} dated={p.dated} onGrab={p.onGrab} />
     </section>
@@ -169,6 +190,7 @@ function DayWindow(p: {
   b: Board;
   day: string;
   dated: Dated[];
+  off: DayOff | undefined;
   add: boolean;
   wrap: HTMLElement | null;
   onClose: (back: boolean) => void;
@@ -213,6 +235,7 @@ function DayWindow(p: {
         </button>
       </div>
       <div class="tkv-popb">
+        <Off off={p.off} />
         <DayCards b={p.b} day={p.day} dated={p.dated} />
       </div>
       {mayEdit(p.b) && <AddCard b={p.b} day={p.day} focus={p.add} />}
@@ -332,6 +355,9 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
     });
   const loose = cards.filter((k) => !k.done && !spanOf(datesOf(k)));
   useHeld(cards);
+  const days = weeks.flat();
+  const { view } = useView(home(), days[0] as string, days.at(-1) as string);
+  const off = offDays(view?.rows ?? [], days, memberIds(b));
 
   const wrap = useRef<HTMLDivElement>(null);
   const [grid, size] = useSize<HTMLDivElement>(narrow);
@@ -453,7 +479,8 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
       'tkv-day',
       d === now && 'today',
       !inMonth(d) && 'out',
-      isWeekend(d) && 'end',
+      isFree(d, view?.week) && 'end',
+      off.get(d)?.name && 'hol',
       inSprint(d) && 'run',
       aimed(d) && 'aim',
     ]
@@ -461,7 +488,10 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
       .join(' ');
   const dayLabel = (d: string) => {
     const n = onDay(dated, d).length;
-    return [longDay(d, now), d === now && 'วันนี้', marks.get(d), n ? `${n} การ์ด` : 'ไม่มีการ์ด'].filter(Boolean).join(', ');
+    const { name, away = [] } = off.get(d) ?? {};
+    return [longDay(d, now), d === now && 'วันนี้', name, marks.get(d), n ? `${n} การ์ด` : 'ไม่มีการ์ด', ...away]
+      .filter(Boolean)
+      .join(', ');
   };
 
   const bar = (
@@ -551,7 +581,7 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
           ))}
         </div>
         {(month ? [cur] : (weeks[0] as string[])).map((d) => (
-          <DayList key={d} b={b} day={d} dated={dated} mark={marks.get(d)} onGrab={grab} />
+          <DayList key={d} b={b} day={d} dated={dated} mark={marks.get(d)} off={off.get(d)} onGrab={grab} />
         ))}
         <Tray b={b} cards={loose} over={aim === 'tray'} day={cur} onGrab={grab} />
       </div>
@@ -604,7 +634,14 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
                         {dayNumber(d)}
                         {(dayNumber(d) === 1 || (month && d === weeks[0]?.[0])) && ` ${fmt(d).split(' ')[1]}`}
                       </span>
+                      {off.get(d)?.name && <small class="hol">{off.get(d)?.name}</small>}
                       {marks.has(d) && <small>{marks.get(d)}</small>}
+                      {!!off.get(d)?.away.length && (
+                        <i class="tkv-away" title={off.get(d)?.away.join(', ')}>
+                          <Icon name="coffee" />
+                          {off.get(d)?.away.length}
+                        </i>
+                      )}
                     </span>
                   </button>
                 ))}
@@ -650,6 +687,7 @@ export function Calendar({ b, cards, narrow }: ViewProps) {
           day={pop.day}
           add={pop.add}
           dated={dated}
+          off={off.get(pop.day)}
           wrap={wrap.current}
           onClose={(back) => {
             setPop(null);

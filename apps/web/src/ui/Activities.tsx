@@ -6,7 +6,7 @@ import { FLOOR_NAMES } from '../world/levels';
 import { socialNews } from './activity-news';
 import { Icon, Modal } from './common';
 import { OfficeActivities } from './OfficeActivities';
-import { TeamDialog } from './team/OpenTeam';
+import { TeamDialog, type TeamProps } from './team/OpenTeam';
 import '../styles/activities.css';
 
 const LifeActivities = lazyOf(() => import('./LifeActivities').then((m) => m.LifeActivities));
@@ -146,15 +146,15 @@ export function Activities(props: Props) {
     if (showGrid) root.current?.querySelector<HTMLElement>(`[data-act="${left.current}"]`)?.focus();
     else back.current?.focus();
   }, [showGrid]);
-  // The project lamp opens its dashboard. Inbox links also identify one task in the room.
-  const project = /^team:(meet|rm[1-9]\d*)(?::([^:]+))?$/.exec(tab);
+  // The project lamp opens its dashboard, the calendar one of its tools. Inbox links also identify one task in the room.
+  const project = /^team:(meet|rm[1-9]\d*)(?::([^:]+)|\/(calendar|content|leave|trello))?$/.exec(tab);
   if (tab === 'team' || project)
     return (
       <TeamDialog
         house={house}
         members={props.members}
         zone={project?.[1] ?? zone}
-        initial={project ? (project[2] ? 'work' : 'dashboard') : undefined}
+        initial={project ? ((project[3] as TeamProps['initial']) ?? (project[2] ? 'work' : 'dashboard')) : undefined}
         task={project?.[2]}
         close={close}
         talk={(sid) => {

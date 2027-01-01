@@ -630,6 +630,7 @@ interface Plate {
   y: number;
   wall: boolean;
   text: string;
+  owner: string | undefined;
   state: PlateState;
   mine: boolean;
 }
@@ -719,6 +720,8 @@ export class World {
   /** One viewer-scoped snapshot feeds the canvas labels and the 3D office signs. */
   projectLights?: ReadonlyMap<string, { text: string; colour: string }>;
   drawProject?: (g: CanvasRenderingContext2D, zone: string, x: number, y: number, d: number) => number;
+  /** The sign of a holiday or of people on leave, beside the name of a meeting room (ui/OffDays.tsx). Its width. */
+  drawOff?: ((g: CanvasRenderingContext2D, x: number, y: number, d: number) => number) | undefined;
   private activityHits: { tab: string; uid?: string; x: number; y: number; w: number; h: number }[] = [];
   private visiblePeer(zone: string) {
     return areaOfZone(zone) === this.c.house.area.value && (isLevel(zone) ? zone : null) === this.level;
@@ -1415,6 +1418,7 @@ export class World {
       house.office?.value,
       house.social?.value,
       house.groups.value,
+      house.off.value,
       house.meet.value,
       house.meets.value,
       house.cars.value,
@@ -3072,6 +3076,7 @@ export class World {
           y,
           wall: onWall,
           text: plateText(r),
+          owner: r.owner,
           state: !r.owner ? 'vacant' : r.locked ? 'locked' : 'open',
           mine: r.owner === uid,
         };
@@ -7303,10 +7308,16 @@ export class World {
         g.fillStyle = '#3A3F5C';
         g.fillText(txt, sx + 8 * d + (ic ? ic + 4 * d : 0), sy - h / 2 + 0.5);
         const zone = label === meetLabel ? 'meet' : mz;
-        if (zone && this.drawProject && !this.buildMode && !this.decorMode) {
-          const x = sx + w + 3 * d;
-          const width = this.drawProject(g, zone, x, sy - h, d);
-          if (width) this.activityHits.push({ tab: `team:${zone}`, x, y: sy - h, w: width, h });
+        if (zone && !this.buildMode && !this.decorMode) {
+          let x = sx + w + 3 * d;
+          const y = sy - h;
+          const width = this.drawProject?.(g, zone, x, y, d);
+          if (width) {
+            this.activityHits.push({ tab: `team:${zone}`, x, y, w: width, h });
+            x += width + 3 * d;
+          }
+          const off = this.drawOff?.(g, x, y, d);
+          if (off) this.activityHits.push({ tab: 'cal', x, y, w: off, h });
         }
       }
 
@@ -7335,7 +7346,8 @@ export class World {
       this.plateBoxes = [];
       for (const p of this.plates) {
         const ic = 14 * d;
-        const tw = g.measureText(p.text).width;
+        const text = house.named(p.text, p.owner);
+        const tw = g.measureText(text).width;
         const w = 9 * d + ic + 6 * d + tw + 11 * d;
         const h = 24 * d;
         const sx = Math.round(p.x * S - ox - (p.wall ? 0 : w / 2));
@@ -7380,7 +7392,7 @@ export class World {
         for (const path of plateIcon(vacant ? 'key' : p.state === 'locked' ? 'lock' : 'unlock')) g.stroke(path);
         g.restore();
         g.fillStyle = vacant ? '#1d6b3e' : '#252a47';
-        g.fillText(p.text, sx + 9 * d + ic + 6 * d, sy + h / 2 + 0.5);
+        g.fillText(text, sx + 9 * d + ic + 6 * d, sy + h / 2 + 0.5);
       }
 
       // test hook: where each plate is on screen (client px, its middle): room:x,y
@@ -7470,7 +7482,7 @@ export class World {
           if (!pic) continue;
           const p = pic.p;
           const table = deskTable(p, this.decor);
-          const name = (gift ? '🎁 ' : '') + (k.ownerName || 'โต๊ะประจำ');
+          const name = (gift ? '🎁 ' : '') + house.named(k.ownerName || 'โต๊ะประจำ', k.owner);
           const w = g.measureText(name).width + 10 * d;
           const h = 12 * d;
           // the middle of the table's front edge (the chair's middle when the chair has no table)
@@ -7729,6 +7741,8 @@ export class World {
             ink: '#372312',
           });
         if (p.label) badges.push({ text: p.label, bg: '#FBEFC9', ink: '#4A3A1C', edge: '#D9B35A' });
+        const leave = house.off.value.who.get(p.uid);
+        if (leave) badges.push({ text: leave, bg: '#8a6d00', ink: '#fff' });
         if (marks) {
           const hand = marks.hands.get(p.uid);
           if (p.uid === marks.speaker) badges.push({ text: 'ตาพูด', bg: GOLD, ink: '#2A2210' });

@@ -197,7 +197,10 @@ function stage(host: TeamHost, row: Row, data: ProviderData, revision: number) {
   return { scope, text: lines.join('\n'), runs: runs.filter((r) => r.channel), revision: project.revision + 1 };
 }
 
-/** Only the existing scheduled refresh path can trigger a rule. A manual read only sets the baseline. */
+/**
+ * Only a refresh that the house makes by itself can trigger a rule: after a webhook or a write from the room, and when the
+ * calendar reads a Trello board again (ADR 0058), or what it saw first would be lost. A manual read only sets the baseline.
+ */
 export async function applySource(host: TeamHost, row: Row, data: ProviderData, revision: number) {
   const batch = host.transaction(() => stage(host, row, data, revision));
   if (!batch) return;

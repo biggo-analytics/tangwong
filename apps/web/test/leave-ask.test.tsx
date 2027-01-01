@@ -2,7 +2,7 @@ import type { LvAction, LvState, Member } from '@tangwong/protocol';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HouseSession } from '../src/lib/house';
+import { HouseSession, type LeaveSpot } from '../src/lib/house';
 import { toasts } from '../src/lib/store';
 import { LeaveAsk } from '../src/ui/LeaveAsk';
 
@@ -46,8 +46,8 @@ const state = (over: Partial<LvState> = {}): LvState =>
 let house: HouseSession;
 let sent: LvAction[];
 const onDone = vi.fn();
-const show = (st: LvState) =>
-  act(() => render(<LeaveAsk house={house} st={st} members={members} onDone={onDone} />, host));
+const show = (st: LvState, spot?: LeaveSpot) =>
+  act(() => render(<LeaveAsk house={house} st={st} members={members} spot={spot} onDone={onDone} />, host));
 const byLabel = (label: string) => host.querySelector<HTMLElement>(`[aria-label="${label}"]`)!;
 const press = (el: HTMLElement) => act(() => el.click());
 const choose = (label: string, option: string) => {
@@ -148,13 +148,42 @@ describe('asking for leave', () => {
     expect(text('.lvsum')).toContain('3 ชม.');
   });
 
-  it('says what the whole house will read in the calendar', () => {
+  it('is filled in with the day, or the time of it, that was picked in the calendar', () => {
+    const day = '2027-01-12';
+    const fields = (spot: LeaveSpot, st = state()) => {
+      act(() => render(null, host));
+      show(st, spot);
+      expect((byLabel('วันเริ่ม') ?? byLabel('วันที่')).textContent).toContain('12 ม.ค. 2570');
+      return ['ประเภทการลา', 'ช่วงเวลา', 'ตั้งแต่เวลา', 'ถึงเวลา'].map((label) => byLabel(label)?.textContent ?? '');
+    };
+    expect(fields({ day })).toEqual(['ลาพักร้อน', 'เต็มวัน', '', '']);
+    // the first type that may be taken by the hour
+    const hours = ['ลาป่วย (ลาได้เลย)', 'ระบุเวลา (ลาเป็นชั่วโมง)'];
+    expect(fields({ day, t1: 600, mins: 120 })).toEqual([...hours, '10:00 น.', '12:00 น.']);
+    expect(text('.lvsum')).toContain('2 ชม.');
+    // a day is eight hours without lunch: 10:00–15:00 is four of them, which is half a day
+    expect(fields({ day, t1: 600, mins: 300 })).toEqual([...hours, '10:00 น.', '15:00 น.']);
+    expect(text('.lvsum')).toContain('นับเป็น 0.5 วัน');
+    expect(host.textContent).toContain('1 วัน = 8 ชม. ไม่นับพักเที่ยง 12–13 น.');
+    // a quarter past goes to the half hour around it, and what the lists do not have to the nearest they do
+    expect(fields({ day, t1: 615, mins: 60 }).slice(2)).toEqual(['10:00 น.', '11:30 น.']);
+    expect(fields({ day, t1: 300, mins: 60 }).slice(2)).toEqual(['08:00 น.', '08:30 น.']);
+    expect(fields({ day, t1: 1380, mins: 60 }).slice(2)).toEqual(['17:30 น.', '18:00 น.']);
+    // a house where nothing can be taken by the hour: the day alone, and a word on who can change that
+    const whole = state();
+    whole.cfg.types = whole.cfg.types.map((t) => ({ ...t, hourly: false }));
+    expect(fields({ day, t1: 600, mins: 120 }, whole)).toEqual(['ลาพักร้อน', 'เต็มวัน', '', '']);
+    press(byLabel('ช่วงเวลา'));
+    expect(host.textContent).toContain('ลาพักร้อนลาเป็นชั่วโมงไม่ได้ ผู้ดูแลเปิดได้ที่แท็บ กฎวันลา');
+  });
+
+  it('says what the whole house will read in the calendar and beside the name', () => {
     show(state());
     expect(text('.lvto small')).not.toContain('ปฏิทิน');
     show(state({ shown: 'away' }));
-    expect(text('.lvto small')).toContain('ในปฏิทินให้ทุกคนในบ้านเห็นชื่อและวันที่');
+    expect(text('.lvto small')).toContain('ทุกคนในบ้านเห็นชื่อและวันเวลาในปฏิทินกับที่ชื่อคุณ');
     show(state({ shown: 'type' }));
-    expect(text('.lvto small')).toContain('ในปฏิทินให้ทุกคนในบ้านเห็นชื่อ ประเภท และวันที่');
+    expect(text('.lvto small')).toContain('ทุกคนในบ้านเห็นชื่อ ประเภท และวันเวลาในปฏิทินกับที่ชื่อคุณ');
   });
 
   it('counts every day of the calendar for a type that says so', () => {

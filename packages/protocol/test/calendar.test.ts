@@ -1,8 +1,10 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import {
+  CAL_ALSO,
   CAL_FREE_PEOPLE,
   CAL_GUESTS_MAX,
+  CAL_KINDS,
   CAL_NOTE_MAX,
   CAL_TITLE_MAX,
   type CalAction,
@@ -32,6 +34,15 @@ describe('the messages of the calendar', () => {
     expect(v.safeParse(SpaceClientSchema, { ...msg, req: undefined }).success).toBe(false);
     expect(ok({ ...msg.action, more: 1 })).toBe(false);
     expect(ok({ op: 'party' })).toBe(false);
+  });
+
+  it('let a page name what it can show, also what came after the house', () => {
+    const view = (also: unknown) => ok({ op: 'view', from: '2027-01-01', to: '2027-01-31', also });
+    for (const good of [undefined, [], [...CAL_ALSO], ['trello', 'something-new']]) expect(view(good)).toBe(true);
+    for (const bad of ['trello', [1], ['x'.repeat(17)], Array.from({ length: 33 }, () => 'x')])
+      expect(view(bad), JSON.stringify(bad).slice(0, 80)).toBe(false);
+    // each of them is a kind of its own, or leave that waits
+    for (const kind of CAL_ALSO) expect([...CAL_KINDS, 'ask']).toContain(kind);
   });
 
   it('take a real day only', () => {

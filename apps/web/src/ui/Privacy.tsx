@@ -13,7 +13,7 @@ import rowsUrl from './privacy-rows.json?url';
 const EraseAll = lazyScreen('การลบข้อมูล', async () => (await import('./EraseAll')).EraseAll, undefined, 'panel');
 
 /** Date of the latest change to this notice. Update it whenever the text below changes. */
-const UPDATED = '2027-01-01';
+const UPDATED = '2027-01-02';
 const SOURCE = 'https://github.com/biggo-analytics/tangwong';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

@@ -68,6 +68,8 @@ house open are under **ไม่ได้ออนไลน์** (not online).
 - Press a room to walk there. Press a friend to talk, to call them over or to set how loud they are for you.
 - Press **ห้อง** in the main menu to fold the side panel or open it again. This device remembers it.
 - On a phone, press ☰ to open the same panel.
+- On a holiday, or when somebody is on leave, a line above the rooms says so, with signs at the meeting rooms and beside the
+  people on leave. See [Who is on leave today, and holidays](calendar.en.md#who-is-on-leave-today-and-holidays).
 
 Each room decides how people inside hear each other. Press **⋯** on the card of the room and choose **เสียงในห้อง** (sound
 in the room).

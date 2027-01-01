@@ -15,7 +15,7 @@ import {
 } from '@tangwong/protocol';
 import { thHolidayShort } from '@tangwong/protocol/holidays';
 import { useEffect, useState } from 'preact/hooks';
-import type { HouseSession } from '../lib/house';
+import type { HouseSession, LeaveSpot } from '../lib/house';
 import { Card2, DatePick, day, days, length, Pick, Row, SLOTS, useAct } from './LeaveKit';
 import { dayName, memberName, PAY_TEXT, Papers, stepText, thaiDay, typeName, when } from './LeaveParts';
 
@@ -29,6 +29,10 @@ const PARTS: [LvPart, string, string][] = [
   ['am', 'วันสุดท้ายครึ่งเช้า', 'ครึ่งวันเช้า'],
   ['hours', 'ระบุเวลา (ลาเป็นชั่วโมง)', 'ระบุเวลา (ลาเป็นชั่วโมง)'],
 ];
+
+/** A half hour of the day as one that the lists of times have; `least` leaves room for a start before an end. */
+const slotOf = (half: number, least: 0 | 1) =>
+  SLOTS[Math.min(SLOTS.length - 2 + least, Math.max(least, half - 16))] ?? SLOTS[0]!;
 
 /** The days left of each type: used and waiting ones fill the bar. */
 function Balance({ st, year }: { st: LvState; year: number }) {
@@ -63,16 +67,25 @@ export function LeaveAsk(props: {
   members: Member[];
   /** The request that is changed; left out for a new one. */
   old?: LvReq;
+  /** What a new one is filled in with. */
+  spot?: LeaveSpot | undefined;
   onDone: () => void;
 }) {
-  const { house, st, members, old } = props;
+  const { house, st, members, old, spot } = props;
   const types = st.cfg.types;
-  const [type, setType] = useState(old?.type ?? types[0]?.id ?? 0);
+  const at = spot?.t1;
+  // a time needs a type that can be taken by the hour
+  const usual = types.find((x) => at !== undefined && x.hourly) ?? types[0];
+  const [type, setType] = useState(old?.type ?? usual?.id ?? 0);
   /** The days as they were picked; until then the first day this type can start on. */
-  const [picked, setPicked] = useState<[from: string, to: string] | undefined>(old && [old.from, old.to]);
-  const [part, setPart] = useState<LvPart>(old?.part ?? 'full');
-  const [t1, setT1] = useState(old?.t1 ?? '13:00');
-  const [t2, setT2] = useState(old?.t2 ?? '16:00');
+  const [picked, setPicked] = useState<[from: string, to: string] | undefined>(
+    old ? [old.from, old.to] : spot && [spot.day, spot.day],
+  );
+  const [part, setPart] = useState<LvPart>(old?.part ?? (at !== undefined && usual?.hourly ? 'hours' : 'full'));
+  const [t1, setT1] = useState(old?.t1 ?? (at === undefined ? '13:00' : slotOf(Math.floor(at / 30), 0)));
+  const [t2, setT2] = useState(
+    old?.t2 ?? (at === undefined ? '16:00' : slotOf(Math.ceil((at + (spot?.mins ?? 60)) / 30), 1)),
+  );
   const [why, setWhy] = useState(old?.reason ?? '');
   const [cover, setCover] = useState(old?.cover ?? '');
   const [who, setWho] = useState('');
@@ -212,6 +225,7 @@ export function LeaveAsk(props: {
               on: p[0] === part,
             }))}
             onPick={(id) => setPart(id as LvPart)}
+            foot={t.hourly ? undefined : `${t.name}ลาเป็นชั่วโมงไม่ได้ ผู้ดูแลเปิดได้ที่แท็บ กฎวันลา`}
           />
         </Row>
         {hours && (
@@ -328,7 +342,7 @@ export function LeaveAsk(props: {
           เหตุผลและเอกสารเห็นเฉพาะ{asker}
           {alone || (auto && !who && !hears) ? '' : auto ? 'กับคนที่ได้รับแจ้ง' : 'กับผู้อนุมัติ'} ส่วนชื่อ ประเภท และวันลา คนที่มีสิทธิ์
           “ดูการลาทั้งหมด” เห็นด้วย
-          {st.shown && ` วันลาที่ผ่านแล้วขึ้นในปฏิทินให้ทุกคนในบ้านเห็นชื่อ${st.shown === 'type' ? ' ประเภท และ' : 'และ'}วันที่`}
+          {st.shown && ` เมื่อลาได้แล้ว ทุกคนในบ้านเห็นชื่อ${st.shown === 'type' ? ' ประเภท และ' : 'และ'}วันเวลาในปฏิทินกับที่ชื่อคุณ`}
         </small>
       </div>
       {stuck.length > 0 && (

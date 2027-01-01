@@ -19,6 +19,13 @@ const EVER = 0x7fff_ffff;
 export const dayNr = (date: string): number => lvDayNumber(date) ?? 0;
 export const dateOf = (nr: number): string => new Date(nr * 86_400_000).toISOString().slice(0, 10);
 
+const THAI = 7 * 3_600_000;
+const MINUTE = 60_000;
+/** Minutes since 1970 in Thai time, as the kernels count them. */
+export const thaiMinutes = (at: number): number => Math.floor((at + THAI) / MINUTE);
+/** The moment of a minute of a day in Thai time. */
+export const msOf = (day: string, mins: number): number => (dayNr(day) * DAY_MINS + mins) * MINUTE - THAI;
+
 function put(numbers: Iterable<number>): number {
   const view = scratchView();
   let at = 0;
@@ -110,6 +117,42 @@ export function calFree(s: Search): { from: number; away: number }[] {
     from: view.getInt32(i * 8, true),
     away: view.getInt32(i * 8 + 4, true),
   }));
+}
+
+/** Where the calendar shows something that begins, and may end, at a moment. */
+export type Moment = { day: string; days?: number; t1?: number; mins?: number };
+/** More than any room of a house keeps. What is over it is left out. */
+const MOMENTS_MAX = 4096;
+
+/**
+ * Things kept as moments (milliseconds) that touch the days from `from` to `to`, in the order in which they begin, and at
+ * most `limit` of them. Whatever lasts a day or longer is whole days; without an end it takes no time.
+ */
+export function calMoments<T>(
+  rows: readonly T[],
+  momentOf: (row: T) => readonly [start: number, end?: number],
+  from: string,
+  to: string,
+  limit = MOMENTS_MAX,
+): { row: T; at: Moment }[] {
+  const all = rows.slice(0, MOMENTS_MAX);
+  const input = scratchView();
+  all.forEach((row, i) => {
+    const [start, end = Number.NaN] = momentOf(row);
+    input.setFloat64(i * 16, start, true);
+    input.setFloat64(i * 16 + 8, end, true);
+  });
+  const count = wasm.cal_moments(all.length, dayNr(from), dayNr(to), limit);
+  // the list that it made there may have needed more memory, and then the view from before the call sees nothing
+  const view = scratchView();
+  return Array.from({ length: Math.max(0, count) }, (_, i) => {
+    const n = (at: number) => view.getInt32(i * 16 + at, true);
+    const [day, first, length] = [dateOf(n(4)), n(8), n(12)];
+    return {
+      row: all[n(0)]!,
+      at: first < 0 ? { day, ...(length > 1 && { days: length }) } : { day, t1: first, mins: length },
+    };
+  });
 }
 
 export interface IcsEntry {
