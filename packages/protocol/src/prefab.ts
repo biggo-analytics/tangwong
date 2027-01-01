@@ -1094,15 +1094,27 @@ export function defaultPrefabDoors(
     );
   const sides: Side[] = ['s', 'n', 'w', 'e'];
   const facing = sides.filter((s) => gap(s) < Infinity).sort((a, b) => gap(a) - gap(b));
-  const front = [doorOn(p, 's'), doorOn(p, 'n')].filter((d) => !!d);
-  const tries = [...facing.map((s) => doorOn(p, s)).filter((d) => !!d), ...front, ...p.doors];
+  const on = (list: readonly Side[]) => list.map((s) => doorOn(p, s)).filter((d) => !!d);
+  const tries = [...on(facing), ...on(['s', 'n']), ...p.doors, ...on(['w', 'e'])];
   const probe = rules.doorwayProbe(next, x, y);
   const fits = (d: TileRect) => {
     const r = toggleDoor(next, d.x, d.y, () => probe);
     return r.ok && same(r.rect, d);
   };
+  // a door never cuts into, or opens onto, a room that is somebody's: the next wall is tried
+  const theirs = layout.rooms.filter((q) => q.owner);
+  const intoOwned = (d: TileRect) => {
+    const out = {
+      ...d,
+      x: d.x === rect.x && d.w === 1 ? d.x - 1 : d.x === right - 1 && d.w === 1 ? d.x + 1 : d.x,
+      y: d.w === 1 ? d.y : d.y === rect.y ? d.y - 1 : d.y + 1,
+      h: d.w === 1 ? d.h : 1,
+    };
+    return theirs.some((q) => overlaps(d, q) || overlaps(out, q));
+  };
   const all = tries.map((d) => shift(d, x, y));
-  return [all.find(fits) ?? all[0]!];
+  // (no other wall left: the house refuses the placement for anybody who may not open that room)
+  return [all.find((d) => fits(d) && !intoOwned(d)) ?? all.find(fits) ?? all[0]!];
 }
 
 /** The template's pieces for these doors (map tiles): a picture or window where the back wall has its door is left out. */

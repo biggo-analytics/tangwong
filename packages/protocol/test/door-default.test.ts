@@ -48,6 +48,26 @@ describe('the door a ready-made room comes with', () => {
   });
 });
 
+describe("the door beside a room that is somebody's", () => {
+  const theirs = (owner?: string): Layout => ({
+    ...empty,
+    map: 'v3',
+    rooms: [{ id: 1, name: '', x: 74, y: 4, w: 8, h: 7, floor: 0, wall: 0, ...(owner ? { owner } : {}) }],
+  });
+
+  it('is on another wall when the usual one would cut into it', () => {
+    const study = prefabById('farm-office')!;
+    // stacked under the room: the back wall is shared with it
+    expect(defaultPrefabDoors(theirs(), study, 70, 10)).toEqual([{ x: 77, y: 10, w: 2, h: 2 }]);
+    expect(defaultPrefabDoors(theirs('u1'), study, 70, 10)).toEqual([{ x: 86, y: 16, w: 1, h: 2 }]);
+  });
+
+  it('stays, for the house to judge, when no other wall has a way in', () => {
+    const meeting = prefabById('farm-meeting')!;
+    expect(defaultPrefabDoors(theirs('u1'), meeting, 81, 1)).toEqual([{ x: 81, y: 6, w: 1, h: 2 }]);
+  });
+});
+
 describe('where the door tool points', () => {
   const house: Layout = { ...empty, rooms: [{ id: 1, name: '', x: 70, y: 10, w: 10, h: 8, floor: 0, wall: 0 }] };
   const open = (px: number, py: number) => {

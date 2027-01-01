@@ -5079,6 +5079,12 @@ export class SpaceDO extends DurableObject<Env> {
     });
   }
 
+  /** Would one of these new doors cut into a room that belongs to somebody else, whom this person may not overrule? */
+  private doorsIntoOwned(layout: Layout, doors: readonly TileRect[], uid: string): boolean {
+    if (this.overridesRooms(uid)) return false;
+    return layout.rooms.some((q) => q.owner && q.owner !== uid && doors.some((d) => overlaps(d, q)));
+  }
+
   /** The owner of the owned room whose footprint holds this furniture foot (map px), if any. */
   private ownerAt(x: number, y: number): string | undefined {
     return this.ownedRooms().find((r) => containsFoot(r, x, y))?.owner;
@@ -5607,6 +5613,7 @@ export class SpaceDO extends DurableObject<Env> {
         const p = prefabById(m.prefab)!;
         const rect = prefabRect(p, m.x, m.y);
         const doors = defaultPrefabDoors(withoutOrphanDoors(layout), p, m.x, m.y);
+        if (this.doorsIntoOwned(layout, doors, me.uid)) return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
         const placed: number[] = [];
         let roomId = 0;
         // the room, its walls and doors and every piece of furniture, or nothing
@@ -5676,6 +5683,9 @@ export class SpaceDO extends DurableObject<Env> {
         const plan = base && this.mapVer() === 'v3' ? shiftPlan(base, m.dx, m.dy) : base;
         const c = checkPlan(layout, this.anchors(), m, MAX_DECOR);
         if (!c.ok || !plan) return this.layoutError(ws, c.ok ? 'bad_prefab' : c.reason);
+        const planDoors = plan.rooms.flatMap((pr) => planRoom(pr)!.doors);
+        if (this.doorsIntoOwned(layout, planDoors, me.uid))
+          return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
         // all in one transaction, or nothing
         let first = 0;
         let placed: number[] = [];
