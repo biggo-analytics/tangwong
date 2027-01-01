@@ -612,3 +612,60 @@ it('refuses to record over a live call and keeps shortcuts off during a private 
   expect(media.mic.value).toBe(true);
   media.stopAll();
 });
+
+describe('LocalMedia: switching the camera in a call', () => {
+  /** A camera whose track says which way it looks and which device it is. */
+  const settings = (t: FakeTrack, s: MediaTrackSettings) => Object.assign(t, { getSettings: () => s });
+
+  it('flips a phone between front and back and keeps the call on', async () => {
+    const d = devices();
+    const m = new LocalMedia();
+    await m.setCam(true);
+    const front = settings(d.opened[0]!, { deviceId: 'front', facingMode: 'user' });
+    const sent: unknown[] = [];
+    m.onTracks = () => sent.push(m.camTrack);
+    await m.flipCam();
+    const back = d.opened[1]!;
+    expect(front.readyState).toBe('ended');
+    expect(d.asked[1]?.video).toMatchObject({ facingMode: { exact: 'environment' } });
+    expect(m.camTrack).toBe(back);
+    expect(sent).toEqual([back]);
+    expect(m.cam.value).toBe(true);
+    // a browser that does not say which way a track looks: the next flip still turns back
+    await m.flipCam();
+    expect(d.asked[2]?.video).toMatchObject({ facingMode: { exact: 'user' } });
+    m.stopAll();
+  });
+
+  it('brings the previous camera back when the other one will not open', async () => {
+    const d = devices();
+    const m = new LocalMedia();
+    await m.setCam(true);
+    settings(d.opened[0]!, { deviceId: 'one' });
+    d.getUserMedia.mockRejectedValueOnce(denied('NotReadableError'));
+    await m.chooseCam('two');
+    expect(d.asked.at(-1)?.video).toMatchObject({ deviceId: { exact: 'one' } });
+    expect(m.cam.value).toBe(true);
+    expect(m.camTrack?.readyState).toBe('live');
+    expect(m.camDevice.value).toBe('');
+    expect(texts()).toContain('สลับกล้องไม่สำเร็จ');
+
+    // neither opens: the camera goes off
+    d.getUserMedia.mockRejectedValueOnce(denied('NotReadableError')).mockRejectedValueOnce(denied('NotReadableError'));
+    await m.chooseCam('two');
+    expect(m.cam.value).toBe(false);
+    expect(m.camTrack).toBeNull();
+    m.stopAll();
+  });
+
+  it("uses the device's own camera when the remembered one is gone", async () => {
+    const d = devices();
+    localStorage.setItem('tw-cam', JSON.stringify('gone'));
+    const m = new LocalMedia();
+    d.getUserMedia.mockRejectedValueOnce(denied('OverconstrainedError'));
+    await m.setCam(true);
+    expect(m.cam.value).toBe(true);
+    expect(d.asked.at(-1)?.video).not.toHaveProperty('deviceId');
+    m.stopAll();
+  });
+});
