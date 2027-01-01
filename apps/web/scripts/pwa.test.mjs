@@ -350,7 +350,8 @@ test('the first page, player client, owner tools, house festivals, optional team
   // 728 KiB: 724 KiB was full again after the leave flow and stumps fixes, and the measured house clock adds 49 B over it (2027-01-01)
   // 737 KiB: the สีไหนเอ่ย table, loaded on demand, adds about 9 KiB (2027-01-01)
   // 740 KiB: the warning when furniture closes a way, loaded with decorating, adds about 3 KiB (2027-01-01)
-  assert.ok(total <= 740 * 1024, `player JS + CSS gzip: ${total} bytes`);
+  // 742 KiB: the builder's owned-room rule and door aim add about 1.4 KiB to the player client (2027-01-01)
+  assert.ok(total <= 742 * 1024, `player JS + CSS gzip: ${total} bytes`);
   assert.ok(workspace > 0 && workspace <= 48 * 1024, `team workspace JS + CSS gzip: ${workspace} bytes`);
   assert.ok(optional > 0 && optional <= 18 * 1024, `on-demand management tools gzip: ${optional} bytes`);
   assert.ok(ownerTools > 0 && ownerTools <= 5 * 1024, `on-demand owner tools gzip: ${ownerTools} bytes`);
