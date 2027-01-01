@@ -1,5 +1,7 @@
 /** Only the e2e server uses this (E2E_FAKE_TEAM): fixed provider answers, no network. */
 const repo = 'sample-org/sample-repo';
+/** The install page the e2e server names, as a real GitHub App's would be. */
+export const FAKE_INSTALL = 'https://github.com/apps/tangwong-test/installations/new';
 
 export async function fakeTeamProvider(url: string, _init: RequestInit = {}) {
   const { pathname } = new URL(url);

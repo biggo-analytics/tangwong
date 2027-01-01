@@ -5,7 +5,7 @@
 import type { TeamConnect, TeamConnector, TeamView } from '@tangwong/protocol/team';
 import * as v from 'valibot';
 import { b64url, fromB64url } from './auth';
-import { fakeTeamProvider } from './team-connect-fake';
+import { FAKE_INSTALL, fakeTeamProvider } from './team-connect-fake';
 import { AccessLost, appJwt, installationToken } from './team-github';
 import { configured, type TeamRoute } from './team-integrations';
 import { record, type TeamHost, teamAccess } from './team-service';
@@ -186,6 +186,12 @@ const repositories = v.object({
   ),
 });
 const app = v.object({ client_id: v.string(), slug: v.pipe(v.string(), v.regex(/^[a-z0-9-]+$/)) });
+
+/** The page where the App is installed or given more repositories. The e2e server has no App and names a fixed page. */
+export async function githubInstallUrl(env: Env) {
+  if (env.E2E_FAKE_TEAM) return FAKE_INSTALL;
+  return `https://github.com/apps/${(await githubApp(env)).slug}/installations/new`;
+}
 
 export async function githubApp(env: Env) {
   const jwt = await appJwt(env.TEAM_GITHUB_APP_ID!, env.TEAM_GITHUB_PRIVATE_KEY!);

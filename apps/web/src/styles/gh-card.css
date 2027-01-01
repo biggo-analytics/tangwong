@@ -72,3 +72,193 @@
 .mchat-list li.gcard .gacts a {
   color: var(--accent);
 }
+
+/* News from one repository, in rows of two lines (chat room). */
+.chat li.ghgroup,
+.chat ol.msgs > li.ghgroup {
+  display: block;
+  list-style: none;
+  margin: 8px 12px;
+  padding: 0;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--card);
+  overflow: hidden;
+  color: var(--ink);
+}
+.ghgh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 4px 12px;
+  background: var(--card-2);
+  border-bottom: 1px solid var(--line);
+}
+.ghgh b {
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ghgh span {
+  margin-left: auto;
+  flex: none;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.ghsvg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: block;
+}
+.ghgh .ghsvg {
+  width: 17px;
+  height: 17px;
+  color: var(--ink-2);
+}
+.ghrow + .ghrow {
+  border-top: 1px solid var(--line);
+}
+.ghr {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ghr:hover {
+  background: var(--card-2);
+}
+.ghk {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--card-2);
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--ink-2);
+}
+.ghk i {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 9px;
+  border: 2px solid var(--card);
+  background: var(--ink-2);
+}
+.ghrow.ok .ghk i {
+  background: var(--leaf);
+}
+.ghrow.bad .ghk i {
+  background: var(--chili);
+}
+.ghrow.run .ghk i {
+  background: var(--accent);
+}
+.ght {
+  flex: 1;
+  min-width: 0;
+}
+.ght b,
+.ght small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ght b {
+  font-weight: 600;
+}
+.ght small {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.ght em {
+  font-style: normal;
+  font-weight: 600;
+}
+.ghrow.ok em {
+  color: var(--leaf);
+}
+.ghrow.bad em {
+  color: var(--chili);
+}
+.ghrow.run em {
+  color: var(--accent);
+}
+.ghr time {
+  align-self: flex-start;
+  margin-top: 3px;
+  flex: none;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.ghr[aria-expanded="true"] .ght b,
+.ghr[aria-expanded="true"] .ght small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.chat li.ghgroup .ghmore,
+.ghmore {
+  padding: 2px 12px 16px 55px;
+  font-size: 13px;
+}
+.ghmore p,
+.ghmore ul {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+.ghmore ul {
+  padding-left: 18px;
+}
+.ghbtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ghbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 7px 15px;
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+/* the chat styles its own list items and the divs, bold and time inside them: the block is not one of those */
+.chat li.ghgroup div {
+  font-size: 14px;
+}
+.chat li.ghgroup b {
+  font-size: inherit;
+  margin-right: 0;
+}
+.chat li.ghgroup time {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.chat ol.msgs > li.ghgroup:hover {
+  background: var(--card);
+}
