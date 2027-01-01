@@ -61,7 +61,7 @@ when nothing imports it.
 | Chat                            | `Chat.tsx`, `Chat*.tsx`, `FeedCard.tsx`, `GithubRooms.tsx`, `Votes.tsx`, `SchedBar.tsx`, `Remind.tsx`, `RoomNotify.tsx`, `ImageViewer.tsx`, `SketchPad.tsx`, `Files.tsx`                                                                                                                                  |
 | Voice, video and screen sharing | `Voice.tsx`, `Call.tsx`, `CallerCard.tsx`, `ShareView.tsx`, `PipPopup.tsx`, `Seminar.tsx`, `MediaProtection.tsx`, `PersonVolume.tsx`, `VolumeMixer.tsx`, `SoundPicker.tsx`                                                                                                                                |
 | Meeting room, daily work, leave | `Meeting.tsx`, `Meeting*.tsx`, `Meet*.tsx`, `Standup*.tsx`, `TranscriptDownload.tsx`, `DailyWork.tsx`, `DailyWorkPanel.tsx`, `VoiceDraft.tsx`, `LeaveForms.tsx`, `LeaveMore.tsx`                                                                                                                          |
-| Calendar                        | `Calendar.tsx` (the page), `CalendarForm.tsx` (making and changing an item, finding a time, settings), `calendar/` (its views and parts)                                                                                                                                                                  |
+| Calendar                        | `Calendar.tsx` (the page), `CalendarForm.tsx` (making and changing an item, finding a time, settings), `calendar/` (its views and parts), `OffDays.tsx` (the signs of holidays and leave at rooms and people)                                                                                             |
 | Task boards and team rooms      | `tasks/` (the open card, `views/` and `tools/` are chunks of their own), `team/`                                                                                                                                                                                                                          |
 | Decorating and building         | `Decorate.tsx`, `DecorCatalog.tsx`, `DecorBars.tsx`, `BuildRooms.tsx`, `ThemePicker.tsx`, `Areas.tsx`, `AreaPanel.tsx`                                                                                                                                                                                    |
 | Things on the map               | `MapCard.tsx`, `Rooms.tsx`, `Desks.tsx`, `DeskNote.tsx`, `CarHud.tsx`, `Fight.tsx`, `PoseMenu.tsx`, `Touch.tsx`, `LifeScene.tsx`, `FestivalLayer.tsx`, `NewYear.tsx`                                                                                                                                      |
@@ -200,43 +200,44 @@ windows.
 `scripts/pwa.test.mjs` measures the built JS and CSS after gzip and fails above these limits. Its comments say why a
 limit was raised before.
 
-| Part                                                                   | Chunks in `dist/assets`                                           | Limit                                     |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------- |
-| First page                                                             | what `index.html` names                                           | 182 KiB                                   |
-| Everything a player can load, without the rows below                   | all chunks that no row below names, and `TeamHub`                 | 742 KiB                                   |
-| Team rooms                                                             | `TeamHub`, `Resources`, `Executive`, `Intelligence`, `Automation` | 48 KiB, of which 18 KiB for the last four |
-| Lists of outdoor pieces                                                | one per file in `src/art/pack/`                                   | 120 KiB                                   |
-| 3D office                                                              | `OfficeView`                                                      | 52 KiB                                    |
-| Task boards: the board                                                 | `TaskBoards`                                                      | 36 KiB                                    |
-| Task boards: the open card                                             | `TaskCard`                                                        | 24 KiB                                    |
-| Task boards: calendar, timeline and the other views                    | `TaskViews`                                                       | 30 KiB                                    |
-| Task boards: settings and tools                                        | `TaskTools`                                                       | 30 KiB                                    |
-| Task boards: the picture behind a board                                | `board-view`                                                      | 5 KiB                                     |
-| Admin monitor                                                          | `Monitor`                                                         | 32 KiB                                    |
-| Leave requests                                                         | `LeaveForms`                                                      | 24 KiB                                    |
-| Calendar: the page                                                     | `Calendar`                                                        | 20 KiB                                    |
-| Calendar: its forms                                                    | `CalendarForm`                                                    | 9 KiB                                     |
-| Moving things by hand, shared by the views of a board and the calendar | `drag`                                                            | 3 KiB                                     |
-| Festivals                                                              | `FestivalPanel`, `FestivalLayer`, `festival-state`                | 22 KiB                                    |
-| Prices and plans                                                       | `Pricing`, `Subscription`, `plan-copy`                            | 16 KiB                                    |
-| Areas beside a house                                                   | `AreaPanel`, `area-door`                                          | 14 KiB                                    |
-| New Year countdown                                                     | `NewYear`                                                         | 14 KiB                                    |
-| Welcome tour and away card                                             | `Tour`, `AwayCard`                                                | 12 KiB                                    |
-| From a meeting to a board: the window                                  | `MeetPlanDialog`                                                  | 10 KiB                                    |
-| From a meeting to a board: the lines in the panel                      | `MeetPlan`                                                        | 5 KiB                                     |
-| Sending a task to a board, and the parts it shares with leave requests | `MeetSend`, `LeaveKit`                                            | 8 KiB                                     |
-| Uploading a file to a card or a leave request                          | `task-files`                                                      | 1 KiB                                     |
-| GitHub in chat rooms                                                   | `GithubRooms`                                                     | 8 KiB                                     |
-| Report for Slack                                                       | `StandupReview`                                                   | 5 KiB                                     |
-| Roles and co-owners                                                    | `RolesPanel`, `CoOwner`                                           | 5 KiB                                     |
-| My account                                                             | `AccountPanel`                                                    | 4 KiB                                     |
-| Notices by e-mail, in the account window and the bell                  | `MailSettings`                                                    | 4 KiB                                     |
-| What’s new                                                             | `Updates`                                                         | 8 KiB                                     |
-| Plans to meet (นัดวง)                                                   | `Schedule`                                                        | 4 KiB                                     |
-| Things to use with the key E                                           | `usable`                                                          | 4 KiB                                     |
-| Transcript export                                                      | `TranscriptDownload`                                              | 2 KiB                                     |
-| Deleted rooms in the room builder                                      | `GoneRooms`                                                       | 2 KiB                                     |
-| Push in the Android app                                                | `android-push`                                                    | 2 KiB                                     |
+| Part                                                                                       | Chunks in `dist/assets`                                           | Limit                                     |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- | ----------------------------------------- |
+| First page                                                                                 | what `index.html` names                                           | 182 KiB                                   |
+| Everything a player can load, without the rows below                                       | all chunks that no row below names, and `TeamHub`                 | 743 KiB                                   |
+| Team rooms                                                                                 | `TeamHub`, `Resources`, `Executive`, `Intelligence`, `Automation` | 48 KiB, of which 18 KiB for the last four |
+| Lists of outdoor pieces                                                                    | one per file in `src/art/pack/`                                   | 120 KiB                                   |
+| 3D office                                                                                  | `OfficeView`                                                      | 52 KiB                                    |
+| Task boards: the board                                                                     | `TaskBoards`                                                      | 36 KiB                                    |
+| Task boards: the open card                                                                 | `TaskCard`                                                        | 24 KiB                                    |
+| Task boards: calendar, timeline and the other views                                        | `TaskViews`                                                       | 30 KiB                                    |
+| Task boards: settings and tools                                                            | `TaskTools`                                                       | 30 KiB                                    |
+| Task boards: the picture behind a board                                                    | `board-view`                                                      | 5 KiB                                     |
+| Admin monitor                                                                              | `Monitor`                                                         | 32 KiB                                    |
+| Leave requests                                                                             | `LeaveForms`                                                      | 24 KiB                                    |
+| Calendar: the page                                                                         | `Calendar`                                                        | 20 KiB                                    |
+| Calendar: its forms                                                                        | `CalendarForm`                                                    | 9 KiB                                     |
+| Signs of holidays and leave                                                                | `OffDays`                                                         | 2 KiB                                     |
+| Moving things by hand and asking for days, shared by the views of a board and the calendar | `drag`                                                            | 3 KiB                                     |
+| Festivals                                                                                  | `FestivalPanel`, `FestivalLayer`, `festival-state`                | 22 KiB                                    |
+| Prices and plans                                                                           | `Pricing`, `Subscription`, `plan-copy`                            | 16 KiB                                    |
+| Areas beside a house                                                                       | `AreaPanel`, `area-door`                                          | 14 KiB                                    |
+| New Year countdown                                                                         | `NewYear`                                                         | 14 KiB                                    |
+| Welcome tour and away card                                                                 | `Tour`, `AwayCard`                                                | 12 KiB                                    |
+| From a meeting to a board: the window                                                      | `MeetPlanDialog`                                                  | 10 KiB                                    |
+| From a meeting to a board: the lines in the panel                                          | `MeetPlan`                                                        | 5 KiB                                     |
+| Sending a task to a board, and the parts it shares with leave requests                     | `MeetSend`, `LeaveKit`                                            | 8 KiB                                     |
+| Uploading a file to a card or a leave request                                              | `task-files`                                                      | 1 KiB                                     |
+| GitHub in chat rooms                                                                       | `GithubRooms`                                                     | 8 KiB                                     |
+| Report for Slack                                                                           | `StandupReview`                                                   | 5 KiB                                     |
+| Roles and co-owners                                                                        | `RolesPanel`, `CoOwner`                                           | 5 KiB                                     |
+| My account                                                                                 | `AccountPanel`                                                    | 4 KiB                                     |
+| Notices by e-mail, in the account window and the bell                                      | `MailSettings`                                                    | 4 KiB                                     |
+| What’s new                                                                                 | `Updates`                                                         | 8 KiB                                     |
+| Plans to meet (นัดวง)                                                                       | `Schedule`                                                        | 4 KiB                                     |
+| Things to use with the key E                                                               | `usable`                                                          | 4 KiB                                     |
+| Transcript export                                                                          | `TranscriptDownload`                                              | 2 KiB                                     |
+| Deleted rooms in the room builder                                                          | `GoneRooms`                                                       | 2 KiB                                     |
+| Push in the Android app                                                                    | `android-push`                                                    | 2 KiB                                     |
 
 The same file limits data: 40 KiB for the furniture table, 12 KiB for the table of the privacy notice and 6 KiB for the
 emoji list, all after gzip, 16 KiB for the picture of the Spy props, and 48, 40, 48 and 28 KiB for the Wasm modules

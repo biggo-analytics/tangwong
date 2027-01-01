@@ -153,9 +153,12 @@ function awayByHand(rows: Away[], first: number, days: number, week: number[], h
       const away = new Uint8Array(1441);
       for (const { who: one, span: s } of rows) {
         if (one !== who || day < s.from || day > s.to) continue;
+        // a first day that begins after lunch, a last one that ends before it, and whole days between them
         const [from, to] =
           'part' in s
-            ? { full: [0, 1440], am: [0, 720], pm: [780, 1440], hours: [mins(s.t1), mins(s.t2)] }[s.part]
+            ? s.part === 'hours'
+              ? [mins(s.t1), mins(s.t2)]
+              : [s.part === 'pm' && day === s.from ? 780 : 0, s.part === 'am' && day === s.to ? 720 : 1440]
             : [day === s.from ? s.start : 0, day === s.to ? s.end : 1440];
         away.fill(1, from, Math.max(from!, to!));
       }

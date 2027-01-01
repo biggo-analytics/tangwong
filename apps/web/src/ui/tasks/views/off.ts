@@ -1,5 +1,4 @@
 import type { CalView } from '@tangwong/protocol';
-import { calHours } from '@tangwong/protocol/calendar-words';
 import { plusDays } from '@tangwong/protocol/task-logic';
 import { isWeekend, weekday } from './dates';
 
@@ -10,6 +9,9 @@ export interface DayOff {
   /** Who is on leave, and for which hours. */
   away: string[];
 }
+
+/** "09:30", and "24:00" for the end of a day. */
+const clock = (mins: number) => [Math.floor(mins / 60), mins % 60].map((n) => String(n).padStart(2, '0')).join(':');
 
 /** The holidays of these days, and the leave of these people. Leave that nobody has agreed to yet is not in it. */
 export function offDays(rows: CalView['rows'], days: readonly string[], people: readonly string[]) {
@@ -22,7 +24,8 @@ export function offDays(rows: CalView['rows'], days: readonly string[], people: 
       if (d < e.day || d > last) continue;
       const one = off.get(d) ?? { away: [] };
       off.set(d, one);
-      if (leave) one.away.push(e.t1 === undefined ? e.title : `${e.title} ${calHours(e.t1, e.mins ?? 0)}`);
+      if (leave)
+        one.away.push(e.t1 === undefined ? e.title : `${e.title} ${clock(e.t1)}–${clock(e.t1 + (e.mins ?? 0))} น.`);
       else one.name = e.title;
     }
   }

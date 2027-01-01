@@ -161,9 +161,9 @@ describe('asking for leave', () => {
     const hours = ['ลาป่วย (ลาได้เลย)', 'ระบุเวลา (ลาเป็นชั่วโมง)'];
     expect(fields({ day, t1: 600, mins: 120 })).toEqual([...hours, '10:00 น.', '12:00 น.']);
     expect(text('.lvsum')).toContain('2 ชม.');
-    // a day is eight hours without lunch: 10:00–15:00 is four of them
+    // a day is eight hours without lunch: 10:00–15:00 is four of them, which is half a day
     expect(fields({ day, t1: 600, mins: 300 })).toEqual([...hours, '10:00 น.', '15:00 น.']);
-    expect(text('.lvsum')).toContain('4 ชม.');
+    expect(text('.lvsum')).toContain('นับเป็น 0.5 วัน');
     expect(host.textContent).toContain('1 วัน = 8 ชม. ไม่นับพักเที่ยง 12–13 น.');
     // a quarter past goes to the half hour around it, and what the lists do not have to the nearest they do
     expect(fields({ day, t1: 615, mins: 60 }).slice(2)).toEqual(['10:00 น.', '11:30 น.']);

@@ -258,8 +258,9 @@ test('the first page, player client, owner tools, house festivals, optional team
       uploads += bytes;
       continue;
     }
-    // Days as text and weeks as rows of bars, and carrying something with a mouse or a finger: shared by the views of a board
-    // and the calendar (ADR 0057). It comes with one of the two, never in the shell.
+    // Days as text and weeks as rows of bars, asking the house for the days on show, and carrying something with a mouse or a
+    // finger: shared by the views of a board and the calendar (ADR 0057, 0058). It comes with one of the two, never in the
+    // shell.
     if (/^drag-[\w-]+\.js$/.test(name)) {
       assert.ok(!html.includes(name) && !sw.includes(name), `${name} must stay out of the shell`);
       carry += bytes;

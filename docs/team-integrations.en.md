@@ -99,7 +99,7 @@ The list offers repositories that have the app and that you can push to (about 1
 | **เชื่อมแล้ว**    | Connected. The app names the person who did it and the time       |
 | **การเชื่อมหลุด** | GitHub or Trello no longer lets TangWong read this. Connect again |
 
-- GitHub data refreshes by itself if the webhook of the app is set up. A Trello board that a room admin connected has no webhook, so press **ดึงข้อมูลจาก Trello** for new data.
+- GitHub data refreshes by itself if the webhook of the app is set up. A Trello board that a room admin connected has no webhook. TangWong reads it again when somebody opens the [calendar of the house](guide/calendar.en.md#work-from-trello) and the data is older than 5 minutes; press **ดึงข้อมูลจาก Trello** for new data at once.
 - **ตัดการเชื่อม GitHub** or **ตัดการเชื่อม Trello**, then **ยืนยันตัดการเชื่อมและลบข้อมูลที่นำเข้า**, ends the connection and deletes the imported data. It does not take back the permission at GitHub or Trello. Do that in your account there.
 - A connection belongs to the person who made it. It ends when that person leaves the house or is no longer an admin of the room. The team space then shows a notice until somebody connects again or an admin presses **รับทราบ** (understood).
 

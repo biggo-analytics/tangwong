@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals';
 import { daysBetween, plusDays } from '@tangwong/protocol/task-logic';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { useView } from '../../calendar/data';
+import { useView } from '../../calendar/days';
 import { Icon } from '../../common';
 import { type Board, type Card, colName, fmt, home, mayEditCard, memberIds, tk } from '../data';
 import { Avs } from '../parts';

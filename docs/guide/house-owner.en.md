@@ -248,7 +248,7 @@ These types are there at first:
 
 | Type                         | Days a year | Approval                         | Ask ahead | By the hour | Document       |
 | ---------------------------- | ----------- | -------------------------------- | --------- | ----------- | -------------- |
-| **ลาพักร้อน** (annual leave)   | 6           | **ต้องอนุมัติ** (needs approval)     | 3 days    | No          | No             |
+| **ลาพักร้อน** (annual leave)   | 6           | **ต้องอนุมัติ** (needs approval)     | 3 days    | Yes         | No             |
 | **ลาป่วย** (sick leave)       | 30          | **ลาได้เลย** (no approval needed) | No        | Yes         | From 3 days on |
 | **ลากิจ** (personal business) | 3           | **ต้องอนุมัติ**                      | 1 day     | Yes         | No             |
 
@@ -267,6 +267,9 @@ The details of a type:
 | **นับทุกวันรวมวันหยุด** (count every day) | Weekends and holidays count too, for example for maternity leave                          |
 
 The numbers are starting values to change, not legal advice. The ready-made types say which of them come from the law.
+
+**ลาพักร้อน** could not be taken by the hour before. Houses that used the form already have had this switched on once. If you
+do not want it, switch off **ลาเป็นชั่วโมงได้** for this type and save. It stays off.
 
 ### Choose who approves
 
@@ -316,14 +319,16 @@ These pages open from the tab **กฎวันลา**.
 
 ### Ask for leave
 
-- **Open from:** **ลางาน** → tab **ขอลา** (ask for leave), opened from **อื่น ๆ → ฟอร์มและคำขอ**
+- **Open from:** **ลางาน** → tab **ขอลา** (ask for leave), opened from **อื่น ๆ → ฟอร์มและคำขอ**, or a day in the
+  [calendar](calendar.en.md#ask-for-leave-from-the-calendar)
 - **What it does:** Submit a request, attach documents and hand over work
 - **Who can use it:** Every member · managers of forms and approvers may submit for others · every plan
 - **Limits:** Reason up to 300 characters; 5 files of 10 MB
 
 1. Open the tab **ขอลา** (ask). The days that are left stand at the top.
-2. Choose the type, the first and the last day, and the part of the day: whole days, only the afternoon of the first
-   day, only the morning of the last day, or hours between 08:00 and 18:00. Holidays are marked in the calendar.
+2. Choose the type, the first and the last day, and the part of the day: whole days, only the afternoon of the first day,
+   only the morning of the last day, or a time between 08:00 and 18:00, such as 10:00–12:00. Holidays are marked where you
+   pick the days.
 3. Write the reason. It is required, with up to 300 characters.
 4. If you like, choose who looks after your work in **ฝากงานไว้กับ**. That person learns on which days you are away, not the
    type or the reason.
@@ -386,17 +391,17 @@ person. With **ดูการลาทั้งหมด** there is also a page
 - **What it does:** Who can see which leave data
 - **Who can use it:** **ดูการลาทั้งหมด** sees everybody’s dates, not reasons · every plan
 
-| Person                                                                     | Dates, type and state                                   | Reason and documents                                                   | Days used and left       |
-| -------------------------------------------------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------ |
-| The person who asks                                                        | Their own                                               | Their own                                                              | Their own                |
-| An approver in the chain                                                   | Those requests                                          | Those requests                                                         | For the types they asked |
-| The heads told about leave without approval                                | Those requests                                          | Those requests                                                         | For the types they asked |
-| Whoever looks after the work                                               | The dates only                                          | No                                                                     | No                       |
-| A person with **ดูการลาทั้งหมด**                                              | The whole house                                         | No                                                                     | The whole house          |
-| A person with only **จัดการฟอร์ม**                                           | No                                                      | No                                                                     | Only the adjustments     |
-| Every member, in the [calendar of the house](calendar.en.md#who-sees-what) | The name, the days and the word ลา, once it is approved | No                                                                     | No                       |
-| Readers of the chat room with the cards                                    | The cards                                               | No                                                                     | No                       |
-| The owner                                                                  | The whole house                                         | Only when they are an approver, or told because the person has no head | The whole house          |
+| Person                                                                                                                                                        | Dates, type and state                                             | Reason and documents                                                   | Days used and left       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------ |
+| The person who asks                                                                                                                                           | Their own                                                         | Their own                                                              | Their own                |
+| An approver in the chain                                                                                                                                      | Those requests                                                    | Those requests                                                         | For the types they asked |
+| The heads told about leave without approval                                                                                                                   | Those requests                                                    | Those requests                                                         | For the types they asked |
+| Whoever looks after the work                                                                                                                                  | The dates only                                                    | No                                                                     | No                       |
+| A person with **ดูการลาทั้งหมด**                                                                                                                                 | The whole house                                                   | No                                                                     | The whole house          |
+| A person with only **จัดการฟอร์ม**                                                                                                                              | No                                                                | No                                                                     | Only the adjustments     |
+| Every member, in the [calendar of the house](calendar.en.md#who-sees-what) and on the [signs in the house](calendar.en.md#who-is-on-leave-today-and-holidays) | The name, the days, the time and the word ลา, once it is approved | No                                                                     | No                       |
+| Readers of the chat room with the cards                                                                                                                       | The cards                                                         | No                                                                     | No                       |
+| The owner                                                                                                                                                     | The whole house                                                   | Only when they are an approver, or told because the person has no head | The whole house          |
 
 When a person leaves the house or is removed, their requests with the documents, adjustments, cards and place in a team are
 deleted. Requests that waited for them go to the next approver or to the owner.
