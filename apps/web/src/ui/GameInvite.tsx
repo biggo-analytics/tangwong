@@ -96,7 +96,10 @@ export function ResetConfirm(p: { table: string; onClose: () => void }) {
         )}
         {chips && (
           <small>
-            {t('เกมที่ใช้ชิป: ชิปที่ลงในตานี้คืนให้ทุกคน', 'Chip games: the chips put in this round go back to everyone.')}
+            {t(
+              'เกมที่ใช้ชิป: ชิปที่แต่ละคนถืออยู่ไม่เปลี่ยน ผลของตาที่จบแล้วไม่ย้อน และแจกไพ่แล้วต้องเล่นให้จบตาก่อน',
+              'Chip games: everyone keeps the chips they hold now. Finished rounds are not undone, and once the cards are dealt the round has to be finished first.',
+            )}
           </small>
         )}
       </p>

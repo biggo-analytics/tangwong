@@ -36,6 +36,24 @@ describe('ป๊อกเด้ง as a module', () => {
     expect(phases.filter((phase) => pokdeng.mustFinish!({ ...s, phase }))).toEqual(['deciding', 'dealer']);
   });
 
+  it('keeps a person alone with bots out of the league', () => {
+    const seat = (id: string, bot: 'easy' | null) => ({ id, name: id, bot, chips: 100 });
+    const round = (second: 'easy' | null) => {
+      const s = pokdeng.setup(pokdeng.rules.defaults);
+      Object.assign(s, { phase: 'settled', round: 1, commit: 'c'.repeat(64) });
+      s.seats[0] = seat('a', null) as PokState['seats'][number];
+      s.seats[1] = seat('b', second) as PokState['seats'][number];
+      s.results = [
+        { seat: 1, id: 'b', label: '', delta: 10 },
+        { seat: 0, id: 'a', label: '', delta: -10 },
+      ];
+      return pokdeng.finished!({ ...s, phase: 'dealer' }, s, 'pok-1')!;
+    };
+    expect(round('easy').results).toEqual([]);
+    expect(round('easy').record).toMatchObject({ results: [{ id: 'b' }, { id: 'a' }] });
+    expect(round(null).results.map((r) => r.id)).toEqual(['b', 'a']);
+  });
+
   it('describes itself for the host', () => {
     expect(pokdeng).toMatchObject({ id: 'pokdeng', prefix: 'pok', economy: 'chips', maxTables: 4, starter: true });
     expect(pokdeng.buyIn!(pokdeng.rules.defaults)).toBe(1000);
