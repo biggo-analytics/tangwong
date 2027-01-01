@@ -199,7 +199,7 @@ Guide: [Play](docs/guide/play.en.md)
 
 Every table game is its own package built on `@tangwong/game-sdk` and hosted by one shared table Durable Object
 ([ADR 0015](docs/adr/0015-game-modules.md), [`docs/games`](docs/games/README.en.md)). You can join a table from
-anywhere in the house, and the people at one table hear each other wherever they stand. Bots fill empty seats in every game.
+anywhere in the house, and the people at one table hear each other wherever they stand. Bots fill empty seats in every game but สีไหนเอ่ย, which needs people.
 
 | Game                       | Players | Tables | Plays for    | Notes                                                                           |
 | -------------------------- | ------- | ------ | ------------ | ------------------------------------------------------------------------------- |
@@ -211,6 +211,7 @@ anywhere in the house, and the people at one table hear each other wherever they
 | Thai chess (หมากรุกไทย)     | 2       | 8      | points       | With the counting rules ([`makruk.md`](docs/design/games/makruk.md))            |
 | Find the spy (หาสายลับ)     | 3–8     | 4      | points       | A party game: one spy, one secret place                                         |
 | Forest stumps (ตอไม้กลางป่า) | 3–6     | 4      | points       | Everybody chooses in secret at once: take, raid a friend or hide your loot      |
+| Colour clue (สีไหนเอ่ย)      | 3–8     | 4      | points       | One person clues a secret colour, the others pin it on a board of 576           |
 
 - **Pok Deng.** Bots play at three levels. Cards are shuffled with a cryptographic random number generator and committed with
   SHA-256 before a player cuts the deck (see [Fair dealing](#fair-dealing)). Players can squeeze their cards open, and the
@@ -316,7 +317,7 @@ Versions are the ones pinned in the `package.json` files on 2026-12-31.
 | Authentication             | HMAC-SHA256 signed cookies (Web Crypto), signed invite tokens, optional OpenID Connect and OAuth 2.0      | No passwords and no user database                                               |
 | Voice, video and screen    | WebRTC mesh, signalling through the house Durable Object, Cloudflare STUN, optional TURN and Realtime SFU | No media server for small groups                                                |
 | Speech                     | Paxa PoopeyASR in the browser or in a Cloudflare Container; Pruksa and Pathumma on an optional GPU host   | Thai transcripts, summaries by speaker and cards from a meeting                 |
-| Front end                  | Vite 8.4, Preact 11.3 and @preact/signals 2.12                                                            | Small bundle (CI budget: 180 KiB for the first page, 728 KiB for a house, gzip) |
+| Front end                  | Vite 8.4, Preact 11.3 and @preact/signals 2.12                                                            | Small bundle (CI budget: 181 KiB for the first page, 737 KiB for a house, gzip) |
 | World rendering            | Canvas 2D for the map and WebGL for the 3D office, with licensed LimeZu sprites and art drawn in code     | Pixel-exact drawing; the licensed images stay outside the repository            |
 | Sound                      | Web Audio, synthesised in code; RNNoise for strong noise suppression                                      | No audio files                                                                  |
 | PWA                        | Web App Manifest and a service worker                                                                     | Installable, fast start, offline page                                           |
@@ -635,8 +636,8 @@ Vitest config. The packages use V8 coverage (90% of lines, functions and stateme
 coverage cannot be collected inside `workerd` (96% of lines). `apps/web` uses V8 for logic, component and canvas tests (96% of
 the lines in `src/lib`). Playwright checks the user journey. Native Rust tests run separately in GitHub Actions.
 
-**Size is a budget too.** The build test fails when the first page needs more than 180 KiB of JS and CSS (gzip), or a
-house more than 728 KiB, and most windows have a limit of their own.
+**Size is a budget too.** The build test fails when the first page needs more than 181 KiB of JS and CSS (gzip), or a
+house more than 737 KiB, and most windows have a limit of their own.
 
 The end-to-end suite uses fake media devices in both browsers, so it needs no camera or microphone. WebKit here is
 Playwright's build, not Safari itself, so a check on a real iPhone is still worthwhile. CI balances 16 shards by

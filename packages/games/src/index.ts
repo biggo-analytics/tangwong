@@ -4,6 +4,7 @@
  * re-exports them, lists them in the registry, and holds draw & guess (a house game, not a table game).
  */
 export * from '@tangwong/game-chess';
+export * from '@tangwong/game-colorcue';
 export * from '@tangwong/game-dummy';
 export * from '@tangwong/game-hos';
 export * from '@tangwong/game-makruk';

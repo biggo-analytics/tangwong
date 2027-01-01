@@ -312,7 +312,8 @@ test('the first page, player client, owner tools, house festivals, optional team
     const bytes = lazySizes.get(screen);
     assert.ok(bytes > 0 && bytes <= limit * 1024, `${screen} on-demand JS + CSS gzip: ${bytes} bytes`);
   }
-  assert.ok(entry > 0 && entry <= 180 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
+  // 181 KiB: the gallery card and drawn cover of สีไหนเอ่ย put the first page 69 B over 180 KiB (2027-01-01)
+  assert.ok(entry > 0 && entry <= 181 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
   assert.ok(packLists <= 120 * 1024, `pack lists JS gzip: ${packLists} bytes`);
   // 5 KiB: the review shows the message as Slack will lay it out, and copies it with that layout (2026-12-30)
   assert.ok(meetingReview > 0 && meetingReview <= 5 * 1024, `meeting review JS + CSS gzip: ${meetingReview} bytes`);
@@ -347,7 +348,8 @@ test('the first page, player client, owner tools, house festivals, optional team
   // the calendar (ADR 0057) has 1.4 kB in here: its notices, its links and its way in (2027-01-01)
   // 720 KiB: cars, fight mode, farm poses and usable things outgrew 640 KiB (2026-12-29)
   // 728 KiB: 724 KiB was full again after the leave flow and stumps fixes, and the measured house clock adds 49 B over it (2027-01-01)
-  assert.ok(total <= 728 * 1024, `player JS + CSS gzip: ${total} bytes`);
+  // 737 KiB: the สีไหนเอ่ย table, loaded on demand, adds about 9 KiB (2027-01-01)
+  assert.ok(total <= 737 * 1024, `player JS + CSS gzip: ${total} bytes`);
   assert.ok(workspace > 0 && workspace <= 48 * 1024, `team workspace JS + CSS gzip: ${workspace} bytes`);
   assert.ok(optional > 0 && optional <= 18 * 1024, `on-demand management tools gzip: ${optional} bytes`);
   assert.ok(ownerTools > 0 && ownerTools <= 5 * 1024, `on-demand owner tools gzip: ${ownerTools} bytes`);

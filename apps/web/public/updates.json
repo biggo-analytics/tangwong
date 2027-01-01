@@ -1,5 +1,18 @@
 [
   {
+    "id": "color-cue",
+    "day": null,
+    "kind": "new",
+    "th": [
+      "เกมใหม่ สีไหนเอ่ย ทายสีจากคำใบ้",
+      "คนหนึ่งรู้สีลับบนตาราง 576 สี แล้วใบ้เป็นคำโดยพิมพ์หรือพูด คนอื่นวางหมุดคนละ 2 ตัวให้ใกล้ที่สุด เล่น 3 ถึง 8 คน เปิดได้จากหน้าต่างตั้งวง"
+    ],
+    "en": [
+      "A new game, สีไหนเอ่ย: guess the colour from a clue",
+      "One person knows a secret colour on a board of 576 and gives a clue, typed or said aloud. The others place two pins each as close as they can. For 3 to 8 people, from the ตั้งวง window."
+    ]
+  },
+  {
     "id": "github-add-repo-one-way",
     "day": null,
     "kind": "improved",
