@@ -198,8 +198,8 @@ coming. The assistant must be able to use an MCP server (Model Context Protocol)
 
 ### Connect it
 
-1. The owner of the house or a co-owner opens **สมาชิก → ตั้งค่าบ้าน** (members, house settings), finds **อนุญาตให้ AI
-   อ่าน** (let AI read), and presses **เปิดให้ AI อ่าน** (turn on). It is off at first.
+1. The owner of the house or a co-owner opens **สมาชิก → ตั้งค่าบ้าน** (members, house settings), finds **ผู้ช่วย AI**
+   (AI assistants), and turns on the switch **ให้ AI อ่านข้อมูลบ้านนี้** (let AI read this house). It is off at first.
 2. In your assistant, add an MCP server with the address `https://tangwong.biggo-analytics.dev/mcp`. Each assistant has
    its own place for this.
 3. The assistant opens the page **เชื่อมต่อผู้ช่วย AI** (connect an AI assistant) in your browser. If you are not signed

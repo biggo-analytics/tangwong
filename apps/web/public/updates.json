@@ -1,5 +1,18 @@
 [
   {
+    "id": "house-settings-rows",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "หน้าตั้งค่าบ้านจัดใหม่เป็นแถว หาของง่ายขึ้น",
+      "เรื่องเดียวกันอยู่กล่องเดียวกัน เปิดปิดด้วยสวิตช์ กดแถวเพื่อเปลี่ยนธีมหรือดูประวัติ การลบบ้านอยู่ท้ายสุดและต้องเปิดแถวก่อน"
+    ],
+    "en": [
+      "House settings are now tidy rows that are easier to scan",
+      "Each subject has its own card, with switches for on and off. Press a row to change the theme or see the history. Deleting the house is last and has to be opened first."
+    ]
+  },
+  {
     "id": "color-cue",
     "day": null,
     "kind": "new",

@@ -17,6 +17,7 @@ import { forgetHouse, me, navigate, toast } from '../lib/store';
 import { ensurePerson } from '../world/people';
 import { ConfirmButton, Icon, Modal, Portrait, useOutsideClose } from './common';
 import { FightSettings } from './Fight';
+import { ExpandRow, GoRow, SettingsGroup } from './HouseRows';
 import { useHouseDay, WornBadge } from './Journal';
 import type { RolesDraft } from './RolesPanel';
 import { ThemePicker } from './ThemePicker';
@@ -108,25 +109,13 @@ export function InviteModal({
 const OWNER_COLOR = '#e5a93b';
 const AiReadSwitch = lazyScreen(
   'การเข้าถึงของ AI',
-  async () => (await import('./AiAccess')).AiReadSwitch,
+  async () => (await import('./AiReadSwitch')).AiReadSwitch,
   undefined,
   'panel',
 );
 const RolesTab = lazyScreen('บทบาท', () => import('./RolesPanel').then((m) => m.RolesTab), undefined, 'panel');
 const CoOwner = lazyScreen('สิทธิ์เจ้าของร่วม', () => import('./CoOwner').then((m) => m.CoOwner), undefined, 'panel');
 const SecurityLog = lazyScreen('ประวัติความปลอดภัย', () => import('./SecurityLog').then((m) => m.SecurityLog));
-
-function SecurityHistory(props: { houseId: string; members: Member[]; roles: RoleDef[] }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button type="button" class="btn" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Icon name="shield" /> ประวัติความปลอดภัย
-      </button>
-      {open && <SecurityLog {...props} />}
-    </>
-  );
-}
 
 type Tab = 'members' | 'roles' | 'settings';
 
@@ -560,32 +549,64 @@ export function MembersModal(props: {
       {shown === 'settings' && (
         <div class="rl-settings">
           <ThemePicker current={theme} houseId={props.houseId} online={connected} />
-          <FightSettings rules={info?.fight} houseId={props.houseId} online={connected} />
+          {owner && (
+            <div class="hs-gh">
+              <GithubHouse house={house} houseId={props.houseId} />
+            </div>
+          )}
           <AiReadSwitch on={!!info?.aiRead} houseId={props.houseId} online={connected} />
+          <FightSettings rules={info?.fight} houseId={props.houseId} online={connected} />
           {owner && (
             <>
-              <GithubHouse house={house} houseId={props.houseId} />
-              <p class="fine">
-                โอนบ้านที่แท็บสมาชิก กด “จัดการ” (••• บนมือถือ) แล้วเลือก “ให้เป็นเจ้าของ” คุณจะเป็นผู้ช่วยดูแลและออกจากบ้านได้
-              </p>
-              <SecurityHistory key={props.houseId} houseId={props.houseId} members={props.members} roles={defs} />
-              <form class="danger" onSubmit={removeHouse}>
-                <h3>ลบบ้านนี้ถาวร</h3>
-                <p>ทุกคนจะออกจากบ้านทันที สมาชิก แชท ข้อความส่วนตัว บอร์ด นัด โต๊ะ ชิป และไฟล์ทั้งหมดจะถูกลบ กู้คืนไม่ได้</p>
-                <label>
-                  <span>
-                    พิมพ์ชื่อบ้าน <b>{props.houseName}</b> เพื่อยืนยัน
-                  </span>
-                  <input
-                    value={confirmName}
-                    autoComplete="off"
-                    onInput={(e) => setConfirmName((e.target as HTMLInputElement).value)}
-                  />
-                </label>
-                <button class="btn stop" type="submit" disabled={busy || confirmName.trim() !== props.houseName}>
-                  ลบบ้านถาวร
-                </button>
-              </form>
+              <SettingsGroup title="เจ้าของบ้าน">
+                <GoRow
+                  icon="invite"
+                  name="โอนบ้านให้คนอื่น"
+                  note="ไปเลือกคนที่แท็บสมาชิก กดจัดการ แล้วเลือกให้เป็นเจ้าของ"
+                  onClick={() => setTab('members')}
+                />
+                <ExpandRow
+                  key={props.houseId}
+                  icon="shield"
+                  label={
+                    <>
+                      <b>ประวัติความปลอดภัย</b>
+                      <small>ใครเปลี่ยนบทบาทหรือสมาชิก ใน 30 วัน</small>
+                    </>
+                  }
+                >
+                  <SecurityLog houseId={props.houseId} members={props.members} roles={defs} />
+                </ExpandRow>
+              </SettingsGroup>
+              <SettingsGroup title="ลบบ้าน">
+                <ExpandRow
+                  icon="trash"
+                  danger
+                  label={
+                    <>
+                      <b>ลบบ้านถาวร</b>
+                      <small>ลบทุกอย่างในบ้าน กู้คืนไม่ได้</small>
+                    </>
+                  }
+                >
+                  <form class="hs-del" onSubmit={removeHouse}>
+                    <p>ทุกคนจะออกจากบ้านทันที สมาชิก แชท ข้อความส่วนตัว บอร์ด นัด โต๊ะ ชิป และไฟล์ทั้งหมดจะถูกลบ</p>
+                    <label>
+                      <span>
+                        พิมพ์ชื่อบ้าน <b>{props.houseName}</b> เพื่อยืนยัน
+                      </span>
+                      <input
+                        value={confirmName}
+                        autoComplete="off"
+                        onInput={(e) => setConfirmName((e.target as HTMLInputElement).value)}
+                      />
+                    </label>
+                    <button class="btn stop" type="submit" disabled={busy || confirmName.trim() !== props.houseName}>
+                      ลบบ้านถาวร
+                    </button>
+                  </form>
+                </ExpandRow>
+              </SettingsGroup>
             </>
           )}
         </div>

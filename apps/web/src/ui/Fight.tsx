@@ -20,6 +20,7 @@ import { toast } from '../lib/store';
 import '../styles/fight.css';
 import type { World } from '../world/engine';
 import { Icon } from './common';
+import { SettingsGroup, SwitchRow } from './HouseRows';
 
 /** What the switch says under its name: where I can fight, or why it is paused. */
 export function fightNote(house: HouseFight | undefined, dnd: boolean): string {
@@ -91,7 +92,7 @@ export function FightButton({ world }: { world: World | null }) {
   );
 }
 
-/** "ต่อสู้" in the house settings, for the owner and co-owners. */
+/** "การต่อสู้" in the house settings, for the owner and co-owners. */
 export function FightSettings(p: { rules: HouseFight | undefined; houseId: string; online: boolean }) {
   const [busy, setBusy] = useState(false);
   const set = async (change: { on?: boolean; meet?: boolean; work?: boolean }) => {
@@ -111,6 +112,7 @@ export function FightSettings(p: { rules: HouseFight | undefined; houseId: strin
   const rows = [
     {
       key: 'on',
+      icon: 'hand',
       name: t('ให้ตีกันเล่นในบ้านนี้', 'Allow play fighting in this house'),
       note: on
         ? t('แต่ละคนยังต้องเปิดโหมดต่อสู้ของตัวเอง', 'Each person still switches their own fight mode on')
@@ -121,6 +123,7 @@ export function FightSettings(p: { rules: HouseFight | undefined; houseId: strin
     },
     {
       key: 'meet',
+      icon: 'chat',
       name: t('ห้องประชุม', 'Meeting rooms'),
       note: room(!!p.rules?.meet),
       checked: !!p.rules?.meet,
@@ -129,6 +132,7 @@ export function FightSettings(p: { rules: HouseFight | undefined; houseId: strin
     },
     {
       key: 'work',
+      icon: 'screen',
       name: t('ห้องทำงาน', 'Work rooms'),
       note: room(!!p.rules?.work),
       checked: !!p.rules?.work,
@@ -138,26 +142,19 @@ export function FightSettings(p: { rules: HouseFight | undefined; houseId: strin
   ];
   return (
     <div class="fight-set">
-      <h3>{t('ต่อสู้', 'Fighting')}</h3>
-      <div class="fight-rows">
+      <SettingsGroup title={t('การต่อสู้', 'Fighting')}>
         {rows.map((r) => (
-          <button
+          <SwitchRow
             key={r.key}
-            type="button"
-            role="switch"
-            aria-checked={r.checked}
-            aria-label={r.name}
+            icon={r.icon}
+            name={r.name}
+            note={r.note}
+            checked={r.checked}
             disabled={busy || !p.online || r.locked}
             onClick={() => void set(r.change)}
-          >
-            <span>
-              {r.name}
-              <small>{r.note}</small>
-            </span>
-            <i aria-hidden="true" />
-          </button>
+          />
         ))}
-      </div>
+      </SettingsGroup>
     </div>
   );
 }
