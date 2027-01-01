@@ -92,7 +92,7 @@ themselves when no person is left at the table. “เล่นกับคน�
 ### When time runs out, or you close the game
 
 - The seat whose turn it is shows a countdown. When it ends, the system makes one move for that player. The table of
-  [the eight games](#the-eight-games) lists what it does.
+  [the nine games](#the-nine-games) lists what it does.
 - During a round, the button at the top is **กลับเข้าบ้าน** (back to the house). The seat stays yours, and you can come back
   to the same table.
 - After a round, the same button becomes **ลุกจากวง** (leave the table).
@@ -108,18 +108,19 @@ is seated has to agree within 30 seconds. Bots agree by themselves. Then the boa
 all keep their seats. In a game with chips, the chips put in for that round go back to everyone. In Pok Deng this works until
 the cards are dealt. After that, play the round to its end first.
 
-## The eight games
+## The nine games
 
-| Game                    | Players                           | Time at first      | When it runs out                       | It ends when                                       | Tables in a house |
-| ----------------------- | --------------------------------- | ------------------ | -------------------------------------- | -------------------------------------------------- | ----------------- |
-| ป๊อกเด้ง (Pok Deng)       | 2 to 9 with the dealer (set to 6) | 12 seconds a turn  | No third card                          | You stop; it goes round by round                   | 4                 |
-| ดัมมี่ (dummy)             | 2 to 4                            | 45 seconds a turn  | Draws and discards for you             | Somebody has 500 points                            | 2                 |
-| โอเอ็กซ์ (XO)             | 2                                 | 15 seconds a turn  | Takes the first free square            | One side has won 2 boards                          | 8                 |
-| หมากฮอส (Thai checkers) | 2                                 | 45 seconds a turn  | Plays the first possible move          | One side has won 2 boards                          | 8                 |
-| หมากรุกสากล (chess)      | 2                                 | 60 seconds a turn  | Plays the first possible move          | One side has won 2 boards                          | 8                 |
-| หมากรุกไทย (makruk)      | 2                                 | 60 seconds a turn  | Plays the first possible move          | One side has won 2 boards                          | 8                 |
-| หาสายลับ (find the spy)  | 3 to 8                            | 8 minutes a round  | Everybody votes a last time on the spy | The spy is caught, or names the place              | 4                 |
-| ตอไม้กลางป่า (stumps)     | 3 to 6                            | 15 seconds a round | Chooses at random for you              | The fruit bag is empty, and one more round is over | 4                 |
+| Game                    | Players                           | Time at first                   | When it runs out                                  | It ends when                                               | Tables in a house |
+| ----------------------- | --------------------------------- | ------------------------------- | ------------------------------------------------- | ---------------------------------------------------------- | ----------------- |
+| ป๊อกเด้ง (Pok Deng)       | 2 to 9 with the dealer (set to 6) | 12 seconds a turn               | No third card                                     | You stop; it goes round by round                           | 4                 |
+| ดัมมี่ (dummy)             | 2 to 4                            | 45 seconds a turn               | Draws and discards for you                        | Somebody has 500 points                                    | 2                 |
+| โอเอ็กซ์ (XO)             | 2                                 | 15 seconds a turn               | Takes the first free square                       | One side has won 2 boards                                  | 8                 |
+| หมากฮอส (Thai checkers) | 2                                 | 45 seconds a turn               | Plays the first possible move                     | One side has won 2 boards                                  | 8                 |
+| หมากรุกสากล (chess)      | 2                                 | 60 seconds a turn               | Plays the first possible move                     | One side has won 2 boards                                  | 8                 |
+| หมากรุกไทย (makruk)      | 2                                 | 60 seconds a turn               | Plays the first possible move                     | One side has won 2 boards                                  | 8                 |
+| หาสายลับ (find the spy)  | 3 to 8                            | 8 minutes a round               | Everybody votes a last time on the spy            | The spy is caught, or names the place                      | 4                 |
+| ตอไม้กลางป่า (stumps)     | 3 to 6                            | 15 seconds a round              | Chooses at random for you                         | The fruit bag is empty, and one more round is over         | 4                 |
+| สีไหนเอ่ย (colour clue)   | 3 to 8                            | 60 seconds to clue, 45 to guess | Pins the cell you marked, or skips the clue giver | Somebody has the goal and everyone has given as many clues | 4                 |
 
 Only Pok Deng uses chips. The other games count points or boards won. The numbers in this table are the values at first, and
 [each table can have its own](#open-tables-and-set-the-rules).
@@ -184,6 +185,23 @@ There is one tree stump fewer than there are players. Everybody chooses in secre
 stump, steal the basket of a friend, or put your own basket in the burrow. When two people choose the same stump, nobody gets
 it. Nobody can steal from a burrow, but you rest for one round. A set of three kinds of fruit is worth 5 points, a single
 fruit 1 point, and a golden cone 2 points.
+
+### สีไหนเอ่ย (colour clue)
+
+The clue giver picks one of four secret colours on a board of 32 by 18 (rows ก to ส, columns 1 to 32) and gives a clue of
+one word. Everybody else places one pin. The clue giver may add up to two words, or nothing. Then everybody places a second
+pin, and the secret is shown. A pin cannot be moved, and a square holds one pin: the first to place it has it.
+
+- **Guessers** get 3 points on the square, 2 inside the 3x3 frame round it and 1 inside the 5x5 frame, for both pins.
+- **The clue giver** gets 1 point for every pin inside the 5x5 frame.
+- **How clues are given** is chosen when the table is set up. Typed: colour names and grid positions are refused, and the
+  first clue is at most 20 characters. Spoken: say it to the people at the table, then press **ใบ้แล้ว** (clue given); the
+  guessers' time starts then. A clue giver who does not press it within 2 minutes is skipped.
+- **The end:** once somebody has the goal (15, 20, 30 or your own from 5 to 100; 20 at first), play goes on until everyone
+  has given as many clues. Then the highest score wins, and a tie is shared.
+
+The first person who sits chooses the way and the goal. The button **กติกาและการแสดงผล** (rules and display) at the top
+hides the others' pins while you guess, or the row and column names, on your screen only. This game has no bots.
 
 ## Draw and guess
 

@@ -1,3 +1,4 @@
+import { cellColor } from '@tangwong/games';
 import { memo } from 'preact/compat';
 
 /** Small, decorative 106 × 40 pixel scenes. A table can appear more than once on a page, so there are no SVG ids. */
@@ -446,9 +447,31 @@ function pieces(game: string) {
           {nut(46, 11, [...gold, '#b85d39', '#823c3c'])}
         </>
       );
+    case 'colorcue':
+      return swatches();
     default:
       return drawing();
   }
+}
+
+/** A small piece of the colour board with two pins on it. */
+function swatches() {
+  return (
+    <>
+      <path fill={ink} d="M22 7h62v27H22z" />
+      {[3, 6, 9, 12, 15].map((r, y) =>
+        Array.from({ length: 12 }, (_, x) => (
+          <path
+            key={`${x}:${r}`}
+            fill={cellColor({ c: Math.round((x * 30) / 11), r })}
+            d={`M${23 + x * 5} ${8 + y * 5}h5v5h-5z`}
+          />
+        )),
+      )}
+      <path fill={ink} d="M47 16h6v6h-6zM66 25h7v7h-7z" />
+      <path fill={cream} d="M48 17h4v4h-4zM67 26h5v5h-5z" />
+    </>
+  );
 }
 
 // sky, horizon, near scenery and foreground
@@ -462,6 +485,7 @@ const skies: Record<string, Sky> = {
   makruk: ['#f790ad', '#ffdb95', '#dc707c', '#b8586d'],
   spy: ['#4b448d', '#9175eb', '#403778', '#282b55'],
   stumps: ['#77dbf2', '#cdffcf', '#59c793', '#268e77'],
+  colorcue: ['#8fa2ff', '#d5dcff', '#7c7fe0', '#55509e'],
   drawguess: ['#82c6ff', '#bdefff', '#699fe4', '#396ec5'],
 };
 

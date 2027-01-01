@@ -1,4 +1,5 @@
 import { chess, chessInfo } from '@tangwong/game-chess';
+import { colorCue, colorCueInfo } from '@tangwong/game-colorcue';
 import { dummy, dummyInfo } from '@tangwong/game-dummy';
 import { hos, hosInfo } from '@tangwong/game-hos';
 import { makruk, makrukInfo } from '@tangwong/game-makruk';
@@ -14,7 +15,7 @@ import { xo, xoInfo } from '@tangwong/game-xo';
  * (docs/games/creating-a-game.md). Never remove or rename a game whose tables exist in production
  * without a migration: its id and prefix name stored tables.
  */
-export const GAMES: readonly AnyGameModule[] = [pokdeng, dummy, xo, hos, chess, makruk, spy, stumps];
+export const GAMES: readonly AnyGameModule[] = [pokdeng, dummy, xo, hos, chess, makruk, spy, stumps, colorCue];
 
 // The web only needs table metadata. Keeping the callbacks out of this list lets the client build omit the
 // game engines and bots. Each module uses the same metadata, and registry.test.ts verifies order and content.
@@ -30,6 +31,7 @@ export const GAME_CATALOG: readonly GameInfo[] = [
   makrukInfo,
   spyInfo,
   stumpsInfo,
+  colorCueInfo,
 ];
 
 /** Ids and prefixes must be unique; checked once when the registry loads. */

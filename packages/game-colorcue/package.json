@@ -1,0 +1,25 @@
+{
+  "name": "@tangwong/game-colorcue",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "สีไหนเอ่ย (colorcue): a 3–8 player guess-the-colour-from-a-clue game.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --coverage",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@tangwong/game-sdk": "workspace:*",
+    "valibot": "1.6.0"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "5.1.2",
+    "fast-check": "5.0.1",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}
