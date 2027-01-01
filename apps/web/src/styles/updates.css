@@ -212,7 +212,11 @@
   background: var(--accent-fill);
 }
 .updates .news-leaf i {
-  padding: 3px 0 4px;
+  /* a number, or the clock of what is not out yet */
+  display: grid;
+  place-content: center;
+  height: 37px;
+  padding-bottom: 1px;
   font: 700 25px / 1.2 var(--f-display);
 }
 .updates h2 {
@@ -438,7 +442,7 @@
     font-size: 12px;
   }
   .updates .news-leaf i {
-    padding: 1px 0 2px;
+    height: 27px;
     font-size: 20px;
   }
   .updates .news-latest {
