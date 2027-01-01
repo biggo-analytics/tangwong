@@ -42,9 +42,17 @@ export function ColorBoard(p: {
     if (!el) return;
     const measure = () => setWidth(el.clientWidth);
     measure();
-    const ro = new ResizeObserver(measure);
+    // WebKit reports a resize that changes the observed box in the same frame, so measure in the next one
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+    };
   }, []);
   const height = width ? boardHeight(p.kind, width) : 0;
   useEffect(() => {

@@ -65,9 +65,17 @@ export function ColorCueTable(props: GameTableProps) {
     if (!el) return;
     const measure = () => setWide(el.clientWidth >= WIDE);
     measure();
-    const ro = new ResizeObserver(measure);
+    // WebKit reports a resize that changes the observed box in the same frame, so measure in the next one
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+    };
   }, []);
 
   // ---------- who is who ----------

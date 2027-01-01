@@ -24,10 +24,10 @@ test('the illustrated game gallery filters by players, restores keyboard focus a
   await launcher.press('Enter');
   const gallery = page.getByRole('dialog', { name: 'วงเกม', exact: true });
   const cards = gallery.locator('article.gallery-card');
-  await expect(cards).toHaveCount(9);
-  await expect(cards.filter({ has: page.locator('.gallery-cover svg') })).toHaveCount(9);
-  await expect(cards.filter({ has: page.locator('.gallery-tagline', { hasText: /\S/ }) })).toHaveCount(9);
-  await expect(cards.filter({ has: page.getByRole('button') })).toHaveCount(9);
+  await expect(cards).toHaveCount(10);
+  await expect(cards.filter({ has: page.locator('.gallery-cover svg') })).toHaveCount(10);
+  await expect(cards.filter({ has: page.locator('.gallery-tagline', { hasText: /\S/ }) })).toHaveCount(10);
+  await expect(cards.filter({ has: page.getByRole('button') })).toHaveCount(10);
   await expect(cards.first().getByRole('heading')).toHaveText('วงป๊อกเด้ง');
   await expect(cards.nth(1).getByRole('heading')).toHaveText('วงดัมมี่');
 
@@ -39,7 +39,7 @@ test('the illustrated game gallery filters by players, restores keyboard focus a
   await expect(gallery.locator('article.wong[data-game="dummy"]')).toBeVisible();
   await expect(gallery.locator('article.gallery-card:not(.wong)')).toHaveCount(0);
   await gallery.getByRole('button', { name: 'ทั้งหมด', exact: true }).click();
-  await expect(cards).toHaveCount(9);
+  await expect(cards).toHaveCount(10);
   await page.keyboard.press('Escape');
   await expect(gallery).toBeHidden();
   await expect(launcher).toBeFocused();
@@ -58,7 +58,7 @@ test('game cards reflow without horizontal scrolling and launch draw & guess on 
   const errors: string[] = [];
   const page = await newOwner(context, errors);
   const gallery = await gamesTab(page);
-  await expect(gallery.locator('article.gallery-card')).toHaveCount(9);
+  await expect(gallery.locator('article.gallery-card')).toHaveCount(10);
   for (const [width, height, columns] of [
     [1280, 800, 4],
     [900, 800, 3],
