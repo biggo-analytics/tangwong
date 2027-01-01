@@ -27,6 +27,7 @@ import * as A from '../art/art.js';
 import { useCoversMusic } from '../lib/cover';
 import type { HouseSession } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
+import { HELP } from '../lib/manual';
 import { CAN_SHARE_SCREEN, type LocalMedia } from '../lib/media';
 import type { Mesh } from '../lib/rtc';
 import { moveInOrder, orderInRoom, toggleInOrder } from '../lib/standup-order';
@@ -37,7 +38,7 @@ import { EMOJI } from '../world/engine';
 import { ensurePerson } from '../world/people';
 import { type Pen, PenTools, useSketch } from './Board';
 import { CallRoute, CallVoice, Video } from './Call';
-import { ConfirmButton, Icon, Portrait, useOutsideClose } from './common';
+import { ConfirmButton, HelpButton, Icon, Portrait, useOutsideClose } from './common';
 import { DailyWork } from './DailyWork';
 import { BoardDiagram, copyText, MeetingTools, Transcript, transcriptText } from './MeetingTools';
 import { TaskItems } from './MeetTasks';
@@ -439,6 +440,7 @@ export function MeetingRoom(props: {
           <LockButton locked={!!meet?.locked} onLock={props.onLock} />
           <CopyMinutes house={house} meet={meet} compact />
           <ModeSwitch mode="online" onMode={props.onMode} />
+          <HelpButton at={HELP.meeting} />
         </div>
       </header>
 
@@ -1027,6 +1029,7 @@ export function MeetingHud(props: {
           </span>
         </div>
         <ModeSwitch mode="room" onMode={props.onMode} />
+        <HelpButton at={HELP.meeting} />
         <button
           type="button"
           class="icon-btn hud-fold"

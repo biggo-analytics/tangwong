@@ -8,6 +8,8 @@ import { defineConfig, normalizePath, type Plugin } from 'vite';
 // @ts-expect-error plain ESM helper without types
 import { compactCatalogs } from './scripts/catalogs.mjs';
 // @ts-expect-error plain ESM helper without types
+import { guideData } from './scripts/guide.mjs';
+// @ts-expect-error plain ESM helper without types
 import { makeIcons } from './scripts/icons.mjs';
 import { spyAtlas } from './scripts/spy-atlas.ts';
 // @ts-expect-error plain ESM helper without types
@@ -318,6 +320,7 @@ export default defineConfig({
         if (/\.[jt]sx$/.test(id)) return `import { h as twH, Fragment as twFragment } from "preact";\n${code}`;
       },
     },
+    guideData(),
     privacyRows(),
     speechNotices(),
     compactCatalogs(),

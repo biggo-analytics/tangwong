@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { anchors } from '../apps/web/scripts/guide.mjs';
 import { byDay, writePages } from '../apps/web/scripts/updates-pages.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -31,7 +32,8 @@ export function validate(notes) {
   assert.ok(Array.isArray(notes) && notes.length, 'Expected a public list of updates');
   const ids = new Set();
   for (const n of notes) {
-    const { top = true, ...rest } = n;
+    const { top = true, guide, ...rest } = n;
+    assert.ok(guide === undefined || /^[a-z0-9-]+#[a-z0-9-]+$/.test(guide), `Write guide as file#heading for ${n.id}`);
     assert.deepEqual(Object.keys(rest).sort(), ['day', 'en', 'id', 'kind', 'th'], 'Only public fields are allowed');
     assert.equal(top, true, `Leave top out unless it is true for ${n.id}`);
     assert.ok(
@@ -75,6 +77,19 @@ export function checkChange(notes, base, branch) {
       added.some((n) => n.day === null),
       'Feature and fix PRs must add a public note to apps/web/public/updates.json (see docs/updates.md)',
     );
+}
+
+/**
+ * A new or improved entry names the card of the manual that explains it (`guide`). Entries from before the manual are
+ * listed in updates-no-guide.json, which does not grow.
+ */
+export function checkGuides(notes, cards, before) {
+  const old = new Set(before);
+  for (const n of notes) {
+    if (n.guide !== undefined) assert.ok(cards.has(n.guide), `No card ${n.guide} in docs/guide (${n.id})`);
+    else if (n.kind !== 'fixed')
+      assert.ok(old.has(n.id), `Name the manual card of ${n.id} in "guide" (see docs/updates.md)`);
+  }
 }
 
 /** Preserve the first public day across a second deploy, a retry and unrelated changes. Never reuse network copy. */
@@ -170,6 +185,8 @@ async function main(command) {
     }
     if (ref) assert.ok(base, 'Missing PR base commit');
     checkChange(notes, baseNotes(base), ref);
+    const before = JSON.parse(readFileSync(new URL('scripts/updates-no-guide.json', root), 'utf8'));
+    checkGuides(notes, anchors(), before);
     return;
   }
   if (command === 'verify') {

@@ -35,8 +35,9 @@ import '../styles/chat-sched.css';
 import { FilesLinks, SearchPane, SearchResults, useSearch } from './ChatFind';
 import { ActivityPane, ThreadsPane } from './ChatOverview';
 import '../styles/chat-edit.css';
+import { HELP } from '../lib/manual';
 import { followLatestOnResize, Md, ThreadPanel, ThreadSum } from './ChatThread';
-import { Icon, Modal, Portrait } from './common';
+import { HelpButton, Icon, Modal, Portrait } from './common';
 import { DayLine, useCurrentDay, useDayTick } from './DayLine';
 import { DeskWork, deskBody } from './DeskNote';
 import { FileCard, FilesPane } from './Files';
@@ -951,6 +952,7 @@ export function ChatPanel({
     <div class="chat-list">
       <header>
         <h3>แชท</h3>
+        <HelpButton at={HELP.chat} />
         <button type="button" class="icon-btn" aria-label="ปิดแชท" onClick={onClose}>
           <Icon name="close" />
         </button>
@@ -1754,6 +1756,7 @@ export function ChatPanel({
                 <Icon name={full ? 'minimize' : 'maximize'} />
               </button>
             )}
+            {narrow && <HelpButton at={HELP.chat} />}
             {closeBtn}
           </header>
           <div class="ctabs" role="tablist">

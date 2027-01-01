@@ -3758,7 +3758,7 @@ form.danger .btn {
   justify-content: space-between;
 }
 .decor h2 {
-  margin: 0;
+  margin: 0 auto 0 0;
   font-size: 16px;
 }
 /* the bar over a selected piece: placed from the map's coordinates, centred above it */
@@ -8313,7 +8313,7 @@ body.pen-page .dock {
 }
 @media (max-height: 779px) {
   .world > .pop.more-menu {
-    --rowh: 40px;
+    --rowh: 39px;
     --ic: 26px;
     --icg: 15px;
     --fs: 14px;
@@ -8321,9 +8321,14 @@ body.pen-page .dock {
     --hh: 18px;
   }
 }
+@media (max-height: 719px) {
+  .world > .pop.more-menu {
+    --rowh: 35px;
+  }
+}
 @media (max-height: 699px) {
   .world > .pop.more-menu {
-    --rowh: 36px;
+    --rowh: 32px;
     --ic: 24px;
     --icg: 14px;
     --hs: none;

@@ -46,6 +46,7 @@ import { HouseSession, takeOverNext } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
 import { lazyScreen } from '../lib/lazy-screen';
 import { loadLoans, loanText, myLoans, offersFor, owedLine } from '../lib/loans';
+import { HELP, manualAt, openManual } from '../lib/manual';
 import { CAN_SHARE_SCREEN, LocalMedia } from '../lib/media';
 import { MediaPrivacy } from '../lib/media-privacy';
 import { bindSfx } from '../lib/mixer';
@@ -131,6 +132,7 @@ const HostVisit = lazyOf(() => import('./Visit').then((m) => m.Visit));
 const Tour = lazyOf(() => import('./Tour').then((m) => m.Tour), null);
 const FridgeMenu = lazyOf(() => import('./FridgeMenu').then((m) => m.FridgeMenu), null);
 const DrawGuessModal = lazyOf(() => import('./DrawGuessModal').then((m) => m.DrawGuessModal), null);
+const Manual = lazyOf(() => import('./Manual').then((m) => m.Manual), null);
 const AwayCard = lazyOf(() => import('./AwayCard').then((m) => m.AwayCard), null);
 const Subscription = lazyOf(() => import('./Subscription').then((m) => m.Subscription));
 
@@ -669,6 +671,8 @@ function HouseShell({ view }: { view: HouseView }) {
     );
     activityTab.value = 'booking';
   }, []);
+
+  useEffect(() => () => openManual(null), []);
 
   /** Your name and look, edited from the status menu without leaving the house. */
   const profileOpen = useSignal(false);
@@ -3830,6 +3834,15 @@ function HouseShell({ view }: { view: HouseView }) {
               </>
             ) : (
               <>
+                <MoreRow
+                  icon="help"
+                  title="คู่มือ"
+                  hint="ทุกอย่างใช้ยังไง"
+                  onClick={() => {
+                    pop.value = null;
+                    openManual();
+                  }}
+                />
                 <div class="pop-extra">{extraActions()}</div>
                 <h4 class="mm-h">คนในบ้าน</h4>
                 <MoreRow
@@ -4411,7 +4424,13 @@ function HouseShell({ view }: { view: HouseView }) {
           onClose={() => (modal.value = null)}
           onChanged={refreshMembers}
         />
-        <Modal panel open={modal.value === 'meet'} onClose={() => (modal.value = null)} title="ประชุม">
+        <Modal
+          panel
+          open={modal.value === 'meet'}
+          onClose={() => (modal.value = null)}
+          title="ประชุม"
+          help={HELP.meeting}
+        >
           {modal.value === 'meet' && (
             <div class="meet-list">
               {!firstMeet && house.status.value === 'open' && (
@@ -4445,6 +4464,7 @@ function HouseShell({ view }: { view: HouseView }) {
         <Subscription house={view.id} close={() => (modal.value = null)} />
       )}
       {modal.value === 'help' && <HelpModal onClose={() => (modal.value = null)} />}
+      {manualAt.value !== null && <Manual at={manualAt.value} onClose={() => openManual(null)} />}
       {modal.value === 'volume' && <VolumeMixer music={music} onClose={() => (modal.value = null)} />}
       <MediaProtection
         privacy={privacy}

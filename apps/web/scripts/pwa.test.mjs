@@ -101,6 +101,7 @@ test('the first page, player client, owner tools, house festivals, optional team
   let transcriptDownload = 0;
   let accountPanel = 0;
   let mailSettings = 0;
+  const manual = { window: 0, th: 0, en: 0 };
   let meetSend = 0;
   let office = 0;
   let areas = 0;
@@ -143,6 +144,17 @@ test('the first page, player client, owner tools, house festivals, optional team
           /(?:from|import)\s*"\.\/House-/,
           'keep the house out of onboarding',
         );
+      continue;
+    }
+    // The manual in the app: its window, and the text of docs/guide in one chunk for each language. Fetched when somebody
+    // opens it, never in the shell or precached.
+    const book = /^(?:Manual|_virtual_guide-(th|en))-[\w-]+\.(?:js|css)$/.exec(name);
+    if (book) {
+      assert.ok(
+        !html.includes(name) && !sw.includes(name) && !startup.includes(name),
+        `${name} must stay out of the shell`,
+      );
+      manual[book[1] ?? 'window'] += bytes;
       continue;
     }
     // The operator monitor (/admin, ADR 0027) is a lazy chunk that only /admin loads and the service worker never
@@ -312,6 +324,10 @@ test('the first page, player client, owner tools, house festivals, optional team
     const bytes = lazySizes.get(screen);
     assert.ok(bytes > 0 && bytes <= limit * 1024, `${screen} on-demand JS + CSS gzip: ${bytes} bytes`);
   }
+  assert.ok(manual.window > 0 && manual.window <= 5 * 1024, `manual window JS + CSS gzip: ${manual.window} bytes`);
+  // the text grows with the guides: one language for each reader
+  for (const lang of ['th', 'en'])
+    assert.ok(manual[lang] > 0 && manual[lang] <= 32 * 1024, `manual text (${lang}) gzip: ${manual[lang]} bytes`);
   // 181 KiB: the gallery card and drawn cover of สีไหนเอ่ย put the first page 69 B over 180 KiB (2027-01-01)
   assert.ok(entry > 0 && entry <= 181 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
   assert.ok(packLists <= 120 * 1024, `pack lists JS gzip: ${packLists} bytes`);
@@ -622,7 +638,7 @@ test('public updates load on demand and use fresh same-origin data outside the P
   const all = JSON.parse(read('updates.json').toString());
   assert.deepEqual(all, JSON.parse(read('../public/updates.json').toString()));
   // the page reads the same entries in files of a few days each (scripts/updates-pages.mjs)
-  const files = fs.readdirSync(path.join(dist, 'updates')).filter((f) => f !== 'latest.json');
+  const files = fs.readdirSync(path.join(dist, 'updates')).filter((f) => f !== 'latest.json' && f !== 'guide.json');
   const inFiles = files.flatMap((f) => JSON.parse(read(`updates/${f}`).toString()));
   const ids = (notes) => notes.map((note) => note.id).sort();
   assert.deepEqual(ids(inFiles), ids(all));

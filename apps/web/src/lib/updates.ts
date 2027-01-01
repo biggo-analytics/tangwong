@@ -11,7 +11,16 @@ const copy = v.tuple([v.string(), v.string()]);
 const date = v.nullable(v.pipe(v.string(), v.isoDate()));
 const count = v.pipe(v.number(), v.integer(), v.minValue(0));
 const entries = v.array(
-  v.object({ id: v.string(), day: date, kind: v.picklist(KINDS), top: v.optional(v.boolean()), th: copy, en: copy }),
+  v.object({
+    id: v.string(),
+    day: date,
+    kind: v.picklist(KINDS),
+    top: v.optional(v.boolean()),
+    /** The card of the manual that explains it. */
+    guide: v.optional(v.string()),
+    th: copy,
+    en: copy,
+  }),
 );
 const opening = v.object({ days: v.array(v.tuple([date, count, count, count, count])), notes: entries });
 export type Note = v.InferOutput<typeof entries>[number];
@@ -83,6 +92,26 @@ export async function openNews(page: AbortSignal): Promise<Day[]> {
     if (page.aborted) throw error;
     // Only the whole list is there on the dev server, and for a moment while a release spreads.
     return wholeNews(page);
+  }
+}
+
+const named = v.array(
+  v.object({ id: v.string(), day: date, kind: v.picklist(KINDS), guide: v.string(), th: v.string(), en: v.string() }),
+);
+export type GuideNote = v.InferOutput<typeof named>[number];
+
+/** The entries that name a card of the manual, newest first. */
+export async function guideNews(page: AbortSignal): Promise<GuideNote[]> {
+  try {
+    return v.parse(named, await read('/updates/guide.json', page));
+  } catch (error) {
+    if (page.aborted) throw error;
+    // The dev server has only the whole list.
+    return (await wholeNews(page))
+      .flatMap((day) => day.notes ?? [])
+      .flatMap(({ id, day, kind, guide, th, en }) =>
+        guide && kind !== 'fixed' ? [{ id, day, kind, guide, th: th[0], en: en[0] }] : [],
+      );
   }
 }
 

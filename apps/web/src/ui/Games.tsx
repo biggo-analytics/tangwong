@@ -1,5 +1,6 @@
 import type { TableSummary } from '@tangwong/protocol';
 import { INSTALLED } from '../games';
+import { HELP } from '../lib/manual';
 import { Modal } from './common';
 import { GameCover } from './GameCover';
 
@@ -53,7 +54,7 @@ export const GAME_INFO: Record<string, { desc: string; pills: string[]; how: str
   drawguess: {
     desc: 'คนหนึ่งวาด ที่เหลือทาย ยิ่งทายถูกเร็ว ยิ่งได้แต้มมาก',
     pills: ['2 คนขึ้นไป', 'ตาละ 1 นาที', 'ใช้บอร์ดของบ้าน'],
-    how: 'เปิดที่บอร์ดของบ้าน แท็บวาดทายคำ',
+    how: 'เปิดที่ เล่น → วงเกม หรือปุ่มตั้งวง',
   },
 };
 
@@ -82,7 +83,14 @@ export function GamesModal(props: {
   onBoard: () => void;
 }) {
   return (
-    <Modal open={props.open} onClose={props.onClose} icon="cards" title="เกม" sub="เลือกเกมแล้วชวนเพื่อนในบ้าน">
+    <Modal
+      open={props.open}
+      onClose={props.onClose}
+      icon="cards"
+      title="เกม"
+      sub="เลือกเกมแล้วชวนเพื่อนในบ้าน"
+      help={HELP.games}
+    >
       <div class="gm-grid">
         {GAME_ENTRIES.map((e) => {
           const info = GAME_INFO[e.id];

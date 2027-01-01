@@ -3,6 +3,7 @@ import { useRef, useState } from 'preact/hooks';
 import { installed } from '../games';
 import type { HouseSession } from '../lib/house';
 import { lazyOf } from '../lib/lazy';
+import { HELP } from '../lib/manual';
 import { Icon, Modal } from './common';
 import { GameCover } from './GameCover';
 import { GAME_ENTRIES, GAME_INFO } from './Games';
@@ -177,6 +178,7 @@ export function GameGallery(props: GalleryProps) {
       open
       icon="cards"
       title={club ? 'เกมข้ามวัน' : 'วงเกม'}
+      help={HELP.games}
       sub={`${GAME_ENTRIES.length} เกม · มีคนเล่น ${active.length} วง`}
       onClose={props.onClose}
     >

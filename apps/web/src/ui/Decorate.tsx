@@ -20,11 +20,12 @@ import {
 } from '../art/decor';
 import { pushRecentDecor, recentDecor } from '../lib/decor-recent';
 import type { HouseSession } from '../lib/house';
+import { HELP } from '../lib/manual';
 import { toast } from '../lib/store';
 import { useVisibleTick } from '../lib/visible-tick';
 import { deleteDecor } from '../world/decor-tools';
 import type { World } from '../world/engine';
-import { Icon } from './common';
+import { HelpButton, Icon } from './common';
 import { DupDelButtons } from './DecorBars';
 import { CatHome, CatNav, type CatPick, countByCat, type DecorSort, FilterPop } from './DecorCatalog';
 
@@ -159,6 +160,7 @@ export function DecorPanel({
     <aside class="decor cat" aria-label={area ? `แต่ง${area}` : 'แต่งบ้าน'}>
       <header>
         <h2>{area ? `แต่ง${area}` : 'แต่งบ้าน'}</h2>
+        <HelpButton at={HELP.decorate} />
         <button type="button" class="btn sm primary" onClick={close}>
           เสร็จ
         </button>

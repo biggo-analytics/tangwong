@@ -161,6 +161,7 @@ The bar at the bottom has these buttons, from left to right.
   window).
 - **เพิ่มเติม** (more options) has **เทศกาลของบ้าน** (house festivals) and **ดูทัวร์แนะนำอีกครั้ง** (see the tour again). The
   owner also sees **แพ็กเกจและการใช้งาน** (plan and usage).
+- The first row is **คู่มือ** (manual).
 - The last row has **มีอะไรใหม่** (what is new), **ความเป็นส่วนตัว** (privacy) and **แจ้ง/เสนอ** (report or suggest). People who
   are not the owner also see **แพ็กเกจและราคา** (plans and prices) and a button to leave the house.
 
@@ -245,6 +246,19 @@ that device closes at once.
 The button **ตั้งค่า** (settings) on the home page has three choices: the language, the colours (**ตามระบบ** follows the system,
 **กลางวัน** is light, **กลางคืน** is dark), and the view that a house opens with. The browser keeps them for this device. English
 covers the pages outside a house, except the privacy policy. Inside a house, nearly everything is in Thai.
+
+## The manual in the app
+
+- **Open from:** **อื่น ๆ → คู่มือ** (more, manual), or the **?** button at the top of a window
+- **What it does:** Says where to open each thing, what it does and who can use it, with a search over every category
+- **Who can use it:** Everyone · every plan
+- **Limits:** A short version; the full steps are in these guides
+
+The **?** button is at the top of **สมาชิก** (members) and **ตั้งค่าบ้าน** (house settings), the meeting room, chat,
+**แต่งบ้าน** (decorate) and **วงเกม** (game tables). The manual opens at the card for that window, and closing it brings
+you back. The card of something added or improved has the label **ใหม่** (new) or **ปรับปรุง** (improved) for 14 days,
+and the category **มีอะไรใหม่** (what is new) leads to the card of each update. The manual is in Thai or English, as the
+language of the app is set.
 
 ## Get help, report a problem and see what is new
 

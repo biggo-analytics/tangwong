@@ -1,5 +1,16 @@
 [
   {
+    "id": "in-app-manual",
+    "day": null,
+    "kind": "new",
+    "guide": "start#the-manual-in-the-app",
+    "th": ["เปิดคู่มือได้ในแอป", "กด อื่น ๆ แล้วเลือก คู่มือ หรือกด ? บนหัวหน้าต่าง ค้นหาได้ว่าแต่ละเรื่องเข้าจากตรงไหน ทำอะไรได้ และใครใช้ได้"],
+    "en": [
+      "Read the manual inside the app",
+      "Open อื่น ๆ (more), then คู่มือ (manual), or press ? at the top of a window. Search where to open each thing, what it does and who can use it."
+    ]
+  },
+  {
     "id": "color-cue",
     "day": null,
     "kind": "new",

@@ -4,8 +4,9 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { anchors } from '../apps/web/scripts/guide.mjs';
 import { pages, writePages } from '../apps/web/scripts/updates-pages.mjs';
-import { checkChange, materialize, published, released, testedBase, validate } from './updates.mjs';
+import { checkChange, checkGuides, materialize, published, released, testedBase, validate } from './updates.mjs';
 
 test('validate against the tested merge parent and require the exact PR head', () => {
   const current = 'a'.repeat(40);
@@ -205,10 +206,36 @@ test('writing the page files again removes those of an earlier split', () => {
     mkdirSync(path.join(dist, 'updates'));
     writeFileSync(path.join(dist, 'updates', '9.json'), '[]');
     assert.equal(writePages(dist, history(45, 45, 2)), 3);
-    assert.deepEqual(readdirSync(path.join(dist, 'updates')).sort(), ['1.json', '2.json', '3.json', 'latest.json']);
+    assert.deepEqual(readdirSync(path.join(dist, 'updates')).sort(), [
+      '1.json',
+      '2.json',
+      '3.json',
+      'guide.json',
+      'latest.json',
+    ]);
     assert.equal(writePages(dist, history(2)), 1);
-    assert.deepEqual(readdirSync(path.join(dist, 'updates')).sort(), ['1.json', 'latest.json']);
+    assert.deepEqual(readdirSync(path.join(dist, 'updates')).sort(), ['1.json', 'guide.json', 'latest.json']);
   } finally {
     rmSync(dist, { recursive: true });
   }
+});
+
+test('a new or improved entry names a manual card that exists, and older entries stay valid', () => {
+  const note = { id: 'later', day: null, kind: 'new', th: ['ก', 'ข'], en: ['a', 'b'] };
+  const cards = new Set(['play#start-a-game']);
+  validate([{ ...note, guide: 'play#start-a-game' }]);
+  assert.throws(() => validate([{ ...note, guide: 'play' }]), /file#heading/);
+  checkGuides([{ ...note, guide: 'play#start-a-game' }], cards, []);
+  checkGuides([note, { ...note, id: 'f', kind: 'fixed' }], cards, ['later']);
+  assert.throws(() => checkGuides([note], cards, []), /Name the manual card of later/);
+  assert.throws(() => checkGuides([{ ...note, kind: 'improved' }], cards, []), /Name the manual card/);
+  assert.throws(
+    () => checkGuides([{ ...note, kind: 'fixed', guide: 'play#gone' }], cards, ['later']),
+    /No card play#gone/,
+  );
+});
+
+test('the published list passes the check against the guides', () => {
+  const read = (path) => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'));
+  checkGuides(read('apps/web/public/updates.json'), anchors(), read('scripts/updates-no-guide.json'));
 });
