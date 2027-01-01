@@ -352,7 +352,7 @@ After linking, Daily starters and the owner for other meetings can [review a sum
 
 To add a GitHub repository, press **เพิ่ม repo** in **ตั้งค่าบ้าน → GitHub**, allow it in the GitHub tab that opens,
 come back, tick the repositories and press **เพิ่มที่เลือก** (add the chosen ones). If one is missing, press
-**ติดตั้งแอปให้ repo** (install the app for the repository), then **โหลดรายการใหม่** (load the list again). The badge
+**เลือก repo ที่ให้บ้านอ่าน** (choose the repositories the house may read), then **โหลดรายการใหม่** (load the list again). The badge
 **ขาดการเชื่อม** means that GitHub no longer gives access. A new owner has to add the repositories again.
 
 ## Files and space

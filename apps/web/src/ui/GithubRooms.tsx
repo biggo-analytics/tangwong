@@ -269,6 +269,7 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
   );
   return (
     <SettingGroup title="GitHub">
+      <p class="ghhelp">บ้านอ่านได้อย่างเดียว ใช้ดูข่าว deploy, CI และ PR ในหน้า GitHub ติ๊ก repo ที่อยากเห็นข่าว ถ้ามีติ๊กไว้แล้วให้ติ๊กเพิ่ม</p>
       {gh.repos.map((r) =>
         row(
           <>
@@ -334,6 +335,11 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
           </button>
         </div>
       )}
+      {gh.canConnect && (asked || !!offered.length) && (
+        <p class="ghhelp">
+          ไม่เห็น repo ที่ต้องการ? ในหน้า GitHub ต้องติ๊ก repo นั้นให้บ้านอ่าน (กด เลือก repo ที่ให้บ้านอ่าน) และบัญชีของคุณต้องมีสิทธิ์เขียน repo นั้น
+        </p>
+      )}
       {gh.canConnect && (
         <div class="ghadd">
           <button type="button" class="btn sm" disabled={busy} onClick={() => void start()}>
@@ -347,7 +353,7 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
               </button>
               {install && (
                 <a href={install} target="_blank" rel="noopener noreferrer">
-                  ติดตั้งแอปให้ repo
+                  เลือก repo ที่ให้บ้านอ่าน
                 </a>
               )}
             </>

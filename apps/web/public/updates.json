@@ -1,5 +1,18 @@
 [
   {
+    "id": "github-house-help",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ตั้งค่า GitHub ของบ้านเข้าใจง่ายขึ้น",
+      "หมวด GitHub ในตั้งค่าบ้านบอกแล้วว่าบ้านอ่านอะไร และต้องทำอะไรเมื่อไม่เห็น repo ที่ต้องการ ลิงก์เปลี่ยนชื่อเป็น เลือก repo ที่ให้บ้านอ่าน และแท็บที่ GitHub พากลับมาจะปิดเองเมื่อเชื่อมสำเร็จ"
+    ],
+    "en": [
+      "GitHub house settings are easier to follow",
+      "The GitHub group in house settings now says what the house reads and what to do when a repository is missing. The link is now called เลือก repo ที่ให้บ้านอ่าน (choose the repositories the house may read), and the tab GitHub returns to closes itself once connected."
+    ]
+  },
+  {
     "id": "draw-guess-words-fit",
     "day": null,
     "kind": "fixed",

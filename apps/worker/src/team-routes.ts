@@ -111,32 +111,53 @@ async function githubHomeStart(c: Context<App>) {
 }
 
 const back = 'ปิดแท็บนี้แล้วกลับไปที่พื้นที่ทีม';
+
+// The page a successful sign-in ends on closes its own tab. The response carries its own policy, which allows
+// this one script by hash: the hash below is of exactly this text.
+const CLOSE_SCRIPT = 'window.close()';
+const CLOSE_HASH = "'sha256-jqxtvDkBbRAl9Hpqv68WdNOieepg8tJSYu1xIy7zT34='";
+
+/** The tab GitHub comes back to. Only fixed text goes in it. `done` closes it; a failure stays to be read. */
+function githubPage(c: Context<App>, text: string, status: 200 | 400 | 403 | 503 = 200, done = false) {
+  c.header(
+    'Content-Security-Policy',
+    `default-src 'none'; ${done ? `script-src ${CLOSE_HASH}; ` : ''}base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+  );
+  return c.html(
+    `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>GitHub</title></head><body><p>${text}</p><p><a href="/">กลับไปที่ตั้งวง</a></p>${done ? `<script>${CLOSE_SCRIPT}</script>` : ''}</body></html>`,
+    status,
+  );
+}
 async function githubCallback(c: Context<App>) {
   await limit(c, 'auth-callback');
   const code = c.req.query('code');
   const state = await readState(c, 'github', c.req.query('state'));
   // After installing the app GitHub comes back here without our state. Its installation_id is never read.
   if (!state)
-    return c.text(`ยังไม่ได้เชื่อม GitHub ${back} แล้วกด "เชื่อม GitHub" อีกครั้ง`, c.req.query('installation_id') ? 200 : 403);
-  if (!code || code.length > 2048) return c.text(`ยกเลิกการเชื่อม GitHub แล้ว ${back}`, 400);
+    return githubPage(
+      c,
+      `ยังไม่ได้เชื่อม GitHub ${back} แล้วกด "เชื่อม GitHub" อีกครั้ง`,
+      c.req.query('installation_id') ? 200 : 403,
+    );
+  if (!code || code.length > 2048) return githubPage(c, `ยกเลิกการเชื่อม GitHub แล้ว ${back}`, 400);
   const house = c.env.SPACE.get(c.env.SPACE.idFromName(state.h));
   // the house's own link (ADR 0040): only its owner, and the pick is made in the house settings
   const home = state.z === 'home';
   if (!(home ? await house.ghHomeMay(state.u) : await house.teamMayConnect(state.u, state.z, 'github')))
-    return c.text(`ไม่มีสิทธิ์เชื่อมห้องนี้ ${back}`, 403);
+    return githubPage(c, `ไม่มีสิทธิ์เชื่อมห้องนี้ ${back}`, 403);
   let choices: Awaited<ReturnType<typeof githubRepositories>>;
   try {
     choices = await githubRepositories(c.env, code, githubCallbackUrl(c));
   } catch {
-    return c.text(`ติดต่อ GitHub ไม่สำเร็จ ${back} แล้วลองใหม่`, 503);
+    return githubPage(c, `ติดต่อ GitHub ไม่สำเร็จ ${back} แล้วลองใหม่`, 503);
   }
-  if (!choices.length) return c.text(`ไม่พบคลังโค้ดที่ติดตั้งแอปและให้คุณ push ได้ ติดตั้งแอปในคลังที่คุณมีสิทธิ์ก่อน แล้ว${back}`);
+  if (!choices.length) return githubPage(c, `ไม่พบคลังโค้ดที่ติดตั้งแอปและให้คุณ push ได้ ติดตั้งแอปในคลังที่คุณมีสิทธิ์ก่อน แล้ว${back}`);
   if (home) {
-    if (!(await house.ghHomeStage(state.u, choices))) return c.text(`ไม่มีสิทธิ์เชื่อมบ้านนี้ ${back}`, 403);
-    return c.text('ยืนยันกับ GitHub แล้ว ปิดแท็บนี้และเลือกคลังโค้ดในตั้งค่าบ้าน');
+    if (!(await house.ghHomeStage(state.u, choices))) return githubPage(c, `ไม่มีสิทธิ์เชื่อมบ้านนี้ ${back}`, 403);
+    return githubPage(c, 'เชื่อม GitHub แล้ว กลับไปที่แท็บบ้านเพื่อเลือก repo ได้เลย', 200, true);
   }
-  if (!(await house.teamStageGithub(state.u, state.z, choices))) return c.text(`ไม่มีสิทธิ์เชื่อมห้องนี้ ${back}`, 403);
-  return c.text(`ยืนยันกับ GitHub แล้ว ${back} แล้วกด "เลือก repository"`);
+  if (!(await house.teamStageGithub(state.u, state.z, choices))) return githubPage(c, `ไม่มีสิทธิ์เชื่อมห้องนี้ ${back}`, 403);
+  return githubPage(c, 'เชื่อม GitHub แล้ว กลับไปที่แท็บบ้านแล้วกด "เลือก repository" ได้เลย', 200, true);
 }
 
 const TrelloReturn = v.strictObject({

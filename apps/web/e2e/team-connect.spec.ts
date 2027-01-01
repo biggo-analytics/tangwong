@@ -23,10 +23,15 @@ test('a room admin connects GitHub and Trello, then disconnects', async ({ brows
     const tab = a.context().waitForEvent('page');
     await card.getByRole('link', { name: `เปิด ${name} เพื่ออนุญาต` }).click();
     const provider = await tab;
-    await expect(provider.locator('body')).toContainText(`ยืนยันกับ ${name} แล้ว`);
-    // The token must not stay in the address bar.
-    expect(provider.url()).not.toContain('token=');
-    await provider.close();
+    if (name === 'GitHub') {
+      // the page GitHub comes back to closes its own tab
+      if (!provider.isClosed()) await provider.waitForEvent('close');
+    } else {
+      await expect(provider.locator('body')).toContainText(`ยืนยันกับ ${name} แล้ว`);
+      // The token must not stay in the address bar.
+      expect(provider.url()).not.toContain('token=');
+      await provider.close();
+    }
     await card.getByRole('button', { name: choose }).click();
     await card.getByLabel(`เลือก ${name}`).selectOption({ label });
     await card.getByRole('button', { name: 'ใช้รายการนี้' }).click();
