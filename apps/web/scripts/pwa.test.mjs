@@ -312,8 +312,8 @@ test('the first page, player client, owner tools, house festivals, optional team
     const bytes = lazySizes.get(screen);
     assert.ok(bytes > 0 && bytes <= limit * 1024, `${screen} on-demand JS + CSS gzip: ${bytes} bytes`);
   }
-  // 181 KiB: the gallery card and drawn cover of สีไหนเอ่ย put the first page 69 B over 180 KiB (2027-01-01)
-  assert.ok(entry > 0 && entry <= 181 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
+  // 182 KiB: the builder's owned-room rule and door aim in the first page's map engine, 181.4 KiB on Node 24 (2027-01-01)
+  assert.ok(entry > 0 && entry <= 182 * 1024, `entry JS + CSS gzip: ${entry} bytes`);
   assert.ok(packLists <= 120 * 1024, `pack lists JS gzip: ${packLists} bytes`);
   // 5 KiB: the review shows the message as Slack will lay it out, and copies it with that layout (2026-12-30)
   assert.ok(meetingReview > 0 && meetingReview <= 5 * 1024, `meeting review JS + CSS gzip: ${meetingReview} bytes`);
