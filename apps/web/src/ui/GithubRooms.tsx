@@ -225,11 +225,14 @@ export function GithubRoomFeeds({ house, room }: { house: HouseSession; room: Ch
   );
 }
 
+// where GitHub picks the repositories of the app, per house, for when the settings are closed and opened again
+const installAt = new Map<string, string>();
+
 /** In the house settings (owner): the repositories the house may use, and adding more from GitHub. */
 export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: string }) {
   const [busy, setBusy] = useState(false);
   const [asked, setAsked] = useState(false);
-  const [install, setInstall] = useState('');
+  const [install, setInstall] = useState(() => installAt.get(houseId) ?? '');
   const [ticked, setTicked] = useState<string[]>([]);
   const [sure, setSure] = useState('');
   useEffect(() => {
@@ -252,6 +255,7 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
     try {
       const r = await api.githubStart(houseId);
       setInstall(r.install ?? '');
+      installAt.set(houseId, r.install ?? '');
       setAsked(true);
       if (tab) tab.location.href = r.url;
     } catch (e) {
@@ -309,36 +313,51 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
           r.repo,
         ),
       )}
-      {gh.canConnect && !!offered.length && (
-        <div class="ghoffer">
-          <p>repo เลือกคลังโค้ดที่ต้องการเพิ่มจาก GitHub</p>
-          {offered.map((repo) => (
-            <label key={repo}>
-              <input
-                type="checkbox"
-                checked={ticked.includes(repo)}
-                onChange={() => setTicked(ticked.includes(repo) ? ticked.filter((x) => x !== repo) : [...ticked, repo])}
-              />
-              {repo}
-            </label>
-          ))}
-          <button
-            type="button"
-            class="btn sm primary"
-            disabled={!ticked.length}
-            onClick={() => {
-              house.send({ t: 'gh', action: { op: 'pick', repos: ticked } });
-              setTicked([]);
-            }}
-          >
-            เพิ่มที่เลือก
-          </button>
-        </div>
-      )}
       {gh.canConnect && (asked || !!offered.length) && (
-        <p class="ghhelp">
-          ไม่เห็น repo ที่ต้องการ? ในหน้า GitHub ต้องติ๊ก repo นั้นให้บ้านอ่าน (กด เลือก repo ที่ให้บ้านอ่าน) และบัญชีของคุณต้องมีสิทธิ์เขียน repo นั้น
-        </p>
+        <>
+          <div class="ghoffer">
+            {offered.length ? (
+              <>
+                <p>repo เลือกคลังโค้ดที่ต้องการเพิ่มจาก GitHub</p>
+                {offered.map((repo) => (
+                  <label key={repo}>
+                    <input
+                      type="checkbox"
+                      checked={ticked.includes(repo)}
+                      onChange={() =>
+                        setTicked(ticked.includes(repo) ? ticked.filter((x) => x !== repo) : [...ticked, repo])
+                      }
+                    />
+                    {repo}
+                  </label>
+                ))}
+                <button
+                  type="button"
+                  class="btn sm primary"
+                  disabled={!ticked.length}
+                  onClick={() => {
+                    house.send({ t: 'gh', action: { op: 'pick', repos: ticked } });
+                    setTicked([]);
+                  }}
+                >
+                  เพิ่มที่เลือก
+                </button>
+              </>
+            ) : (
+              <p>ยังไม่มี repo ใหม่ให้เลือก เลือก repo เพิ่มในหน้า GitHub ก่อน</p>
+            )}
+            {install && (
+              <a class="btn sm" href={install} target="_blank" rel="noopener noreferrer">
+                เลือก repo เพิ่มในหน้า GitHub
+              </a>
+            )}
+          </div>
+          {install && (
+            <p class="ghhelp">
+              ไม่เห็น repo ที่ต้องการ? กด เลือก repo เพิ่มในหน้า GitHub แล้วติ๊ก repo นั้น บัญชีของคุณต้องมีสิทธิ์เขียน repo นั้นด้วย
+            </p>
+          )}
+        </>
       )}
       {gh.canConnect && (
         <div class="ghadd">
@@ -347,16 +366,9 @@ export function GithubHouse({ house, houseId }: { house: HouseSession; houseId: 
             เพิ่ม repo
           </button>
           {asked && (
-            <>
-              <button type="button" class="btn sm" onClick={reload}>
-                โหลดรายการใหม่
-              </button>
-              {install && (
-                <a href={install} target="_blank" rel="noopener noreferrer">
-                  เลือก repo ที่ให้บ้านอ่าน
-                </a>
-              )}
-            </>
+            <button type="button" class="btn sm" onClick={reload}>
+              โหลดรายการใหม่
+            </button>
           )}
         </div>
       )}

@@ -11,6 +11,8 @@ import { verifyGithubDelivery, verifySlackShortcut, verifyTeamHook } from './tea
 
 const path = '/api/houses/:id/team/:zone';
 const hook = '/api/team/hooks/:provider/:house/:zone';
+// the e2e server has no GitHub App: its answer still names an install page, as a real one does
+const FAKE_INSTALL = 'https://github.com/apps/tangwong-test/installations/new';
 
 const zoneOf = (zone = '') => {
   if (!/^(meet|rm[1-9]\d{0,15})$/.test(zone) || (zone !== 'meet' && !Number.isSafeInteger(Number(zone.slice(2)))))
@@ -85,7 +87,8 @@ async function connect(c: Context<App>) {
         })}`;
     return c.json({ url });
   }
-  if (c.env.E2E_FAKE_TEAM) return c.json({ url: `${githubCallbackPath}?code=fake&state=${state}` });
+  if (c.env.E2E_FAKE_TEAM)
+    return c.json({ url: `${githubCallbackPath}?code=fake&state=${state}`, install: FAKE_INSTALL });
   const { client_id, slug } = await githubApp(c.env);
   return c.json({
     url: `https://github.com/login/oauth/authorize?${new URLSearchParams({ client_id, state, redirect_uri: githubCallbackUrl(c) })}`,
@@ -102,7 +105,8 @@ async function githubHomeStart(c: Context<App>) {
   if (!connectable(c.env).includes('github')) throw fail(404, 'ระบบนี้ยังไม่เปิดให้เชื่อมเอง');
   if (!(await space(c, id).ghHomeMay(s.uid))) throw fail(403, 'not_allowed');
   const state = await makeState(c, 'github', id, 'home', s.uid);
-  if (c.env.E2E_FAKE_TEAM) return c.json({ url: `${githubCallbackPath}?code=fake&state=${state}` });
+  if (c.env.E2E_FAKE_TEAM)
+    return c.json({ url: `${githubCallbackPath}?code=fake&state=${state}`, install: FAKE_INSTALL });
   const { client_id, slug } = await githubApp(c.env);
   return c.json({
     url: `https://github.com/login/oauth/authorize?${new URLSearchParams({ client_id, state, redirect_uri: githubCallbackUrl(c) })}`,

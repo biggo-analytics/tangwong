@@ -161,6 +161,7 @@
   gap: 8px;
   padding: 10px 12px;
 }
+.ghoffer .btn:where(:not(.primary, :hover)),
 .ghadd .btn:where(:not(.primary, :hover)) {
   background: var(--card);
 }
