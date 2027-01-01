@@ -1,5 +1,5 @@
 import type { TableSummary } from '@tangwong/protocol';
-import { INSTALLED } from '../games';
+import { INSTALLED, installed } from '../games';
 import { Modal } from './common';
 import { GameCover } from './GameCover';
 
@@ -78,24 +78,36 @@ export function GamesModal(props: {
   tables: TableSummary[];
   /** People in the draw & guess circle right now. */
   drawers: string[];
+  /** Opened by ตั้งวงใหม่: every card opens another table (draw & guess still opens the board). */
+  fresh?: boolean;
   onPlay: (game: string) => void;
   onBoard: () => void;
 }) {
   return (
-    <Modal open={props.open} onClose={props.onClose} icon="cards" title="เกม" sub="เลือกเกมแล้วชวนเพื่อนในบ้าน">
+    <Modal
+      open={props.open}
+      onClose={props.onClose}
+      icon="cards"
+      title={props.fresh ? 'ตั้งวงใหม่' : 'เกม'}
+      sub={props.fresh ? 'เลือกเกม ระบบเปิดวงใหม่แล้วพาเข้าไปเลย' : 'เลือกเกมแล้วชวนเพื่อนในบ้าน'}
+    >
       <div class="gm-grid">
         {GAME_ENTRIES.map((e) => {
           const info = GAME_INFO[e.id];
           const tables = props.tables.filter((t) => t.game === e.id);
           const players = e.id === 'drawguess' ? props.drawers : tables.flatMap((t) => t.players.map((p) => p.name));
           const seats = tables.reduce((n, t) => n + t.seats, 0);
+          const fresh = props.fresh && e.id !== 'drawguess';
+          const full = fresh && tables.length >= (installed(e.id)?.module.maxTables ?? 0);
           const live = tables.some((t) => t.live) || (e.id === 'drawguess' && players.length > 0);
           return (
             <button
               type="button"
               key={e.id}
               class="gm-card"
-              aria-label={`เล่น${e.name}${players.length ? ` กับ ${players.join(', ')}` : ''}`}
+              aria-label={
+                fresh ? `ตั้งวง${e.name}ใหม่` : `เล่น${e.name}${players.length ? ` กับ ${players.join(', ')}` : ''}`
+              }
               onClick={() => {
                 props.onClose();
                 if (e.id === 'drawguess') props.onBoard();
@@ -119,7 +131,9 @@ export function GamesModal(props: {
                 </span>
                 {seats > 0 && <em>{`${players.length}/${seats} ที่`}</em>}
               </span>
-              <span class="gm-go">{players.length ? 'ร่วมเล่น' : 'เปิดวงเล่น'}</span>
+              <span class="gm-go">
+                {full ? 'วงเต็มแล้ว' : fresh ? 'ตั้งวงใหม่' : players.length ? 'ร่วมเล่น' : 'เปิดวงเล่น'}
+              </span>
             </button>
           );
         })}

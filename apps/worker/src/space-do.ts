@@ -726,8 +726,7 @@ const GROUP_ASK_MS = 20_000;
 const THREAD_PUSHES = 5;
 const EVENT_HORIZON_MS = 60 * 86_400_000;
 
-type SetCloseError = 'set_playing' | 'set_restricted';
-type OpenSet = { item: string; tbl: string };
+type SetTable = { table: string; created: boolean };
 
 /** What the house shows for a table nobody has opened yet: the game's own empty table. */
 function emptyReport(c: TableConf): TableReport | null {
@@ -1038,7 +1037,6 @@ export class SpaceDO extends DurableObject<Env> {
     try {
       const r = await this.replanHouse(REPLAN_PLAN, true, REPLAN_KEY);
       if (r.ok) console.log(`replan ${REPLAN_PLAN} done`, JSON.stringify(r.report));
-      else if (r.reason === 'set_playing') console.log(`replan ${REPLAN_PLAN} waits: a game is running`);
       else {
         this.setKv(REPLAN_KEY, `skipped:${r.reason}`);
         console.log(`replan ${REPLAN_PLAN} skipped: ${r.reason}`);
@@ -2406,9 +2404,6 @@ export class SpaceDO extends DurableObject<Env> {
     };
     const dry = run(false);
     if (!apply || !dry.ok) return dry;
-    // the tables of board-game sets in the rooms close with them; a game running at one stops everything
-    const reason = await this.closeSetsInRooms(this.layout().rooms);
-    if (reason) return { ok: false, reason };
     const done = run(true);
     if (!done.ok) return done;
     this.broadcast({ v: 1, t: 'layout', layout: this.bumpLayout(), by: 0, did: 'prefab' });
@@ -2441,7 +2436,7 @@ export class SpaceDO extends DurableObject<Env> {
     const live = this.decor();
     const byRoom = groupDecor(layout.rooms, live);
     const inRooms = new Set(byRoom.flatMap((group) => group.map((d) => d.id)));
-    report.tables = this.openSetTablesOf([...inRooms]).length;
+    report.tables = this.setTablesOf([...inRooms]).length;
     // what stands outside the rooms but where the plan's rooms and corridors will be: it goes too (a desk moves like the others)
     const footprint = [...plan.corridors, ...plan.rooms.map((r) => planRoom(r)!.rect)];
     const inFootprint = new Set(groupDecor(footprint, live).flatMap((group) => group.map((d) => d.id)));
@@ -5532,7 +5527,7 @@ export class SpaceDO extends DurableObject<Env> {
         return this.send(ws, { v: 1, t: 'error', code: 'not_allowed' });
     }
     if (!this.layoutAllowed(me.uid, now)) return this.send(ws, { v: 1, t: 'error', code: 'rate_limited' });
-    let layout = this.layout();
+    const layout = this.layout();
     // an owned room is run by its owner (and the house's staff): nobody else changes its shape
     const target = this.roomOfOp(layout, m);
     if (target?.owner && target.owner !== me.uid && !this.overridesRooms(me.uid))
@@ -5708,15 +5703,11 @@ export class SpaceDO extends DurableObject<Env> {
         if (!mine.length) return this.layoutError(ws, 'missing');
         if (mine.some((r) => r.owner && r.owner !== me.uid) && !this.overridesRooms(me.uid))
           return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
-        // the tables of the board-game sets in these rooms close with them (nothing is changed while a game runs there)
         {
           const going = mine.map((r) => r.id);
           if (mine.some((r) => this.neighbourDoorOwned(layout, r, me.uid, going)))
             return this.send(ws, { v: 1, t: 'error', code: 'room_owned' });
         }
-        const code = await this.closeSetsInRooms(mine);
-        if (code) return this.send(ws, { v: 1, t: 'error', code });
-        layout = this.layout();
         const hidden: number[] = [];
         this.ctx.storage.transactionSync(() => {
           const going = mine.map((r) => r.id);
@@ -5850,13 +5841,7 @@ export class SpaceDO extends DurableObject<Env> {
           done('room.del', room.id);
           if (hidden.length) this.broadcast({ v: 1, t: 'decor.batch', decor: [], gone: hidden });
         };
-        const open = this.openSetTablesOf(hidden);
-        if (!open.length) return hide();
-        // Finish inside the same input gate as the table RPCs. A door, owner or set cannot
-        // change between the permission check and hiding the room after the final await.
-        const code = await this.closeSetBatch(open, [], hide);
-        if (code) return this.send(ws, { v: 1, t: 'error', code });
-        return;
+        return hide();
       }
       case 'room.undo': {
         const row = this.sql
@@ -5878,9 +5863,9 @@ export class SpaceDO extends DurableObject<Env> {
         };
         const c = fits(layout);
         if (!c.ok) return this.layoutError(ws, c.reason);
-        // a set in the room had its table closed with the room: open one again (the same id if it is still free);
-        // a set that finds no table (all taken meanwhile) stays out for good, like in decor.undo
-        const reopened = new Map<number, string>();
+        // a set in the room takes its table again, or another one when a set placed meanwhile stands at it; a set that
+        // finds no table (all taken) stays out for good, like in decor.undo
+        const reopened = new Map<number, SetTable>();
         const sets = gone.filter((d) => boardSetGame(d.item));
         if (sets.length)
           await this.ctx.blockConcurrencyWhile(async () => {
@@ -5896,12 +5881,15 @@ export class SpaceDO extends DurableObject<Env> {
           .toArray()[0];
         const again = now2 && now2.deleted_at !== null ? fits(this.layout()) : undefined;
         if (!again?.ok) {
-          for (const d of reopened) await this.ctx.blockConcurrencyWhile(() => this.closeSetTable(d[1]));
+          for (const t of reopened.values()) await this.ctx.blockConcurrencyWhile(() => this.dropSetTable(t));
           return this.layoutError(ws, again && !again.ok ? again.reason : 'missing');
         }
         for (const d of sets)
           if (!reopened.has(d.id)) this.sql.exec('DELETE FROM decor WHERE id = ?', d.id);
-          else this.sql.exec('UPDATE decor SET tbl = ? WHERE id = ?', reopened.get(d.id)!, d.id);
+          else {
+            this.sql.exec('UPDATE decor SET tbl = ? WHERE id = ?', reopened.get(d.id)!.table, d.id);
+            this.claimedTables.delete(reopened.get(d.id)!.table);
+          }
         // one private room a person: when its owner has taken another meanwhile, this one comes back free
         const { owner } = this.sql.exec<{ owner: string | null }>('SELECT owner FROM rooms WHERE id = ?', row.id).one();
         if (owner && this.roomOwnedBy(owner)) this.setOwner(row.id, null);
@@ -6187,96 +6175,63 @@ export class SpaceDO extends DurableObject<Env> {
       ?.id;
   }
 
+  /** Tables handed to a set that is still being placed, so that two sets never take the same one. */
+  private readonly claimedTables = new Set<string>();
+
   /**
-   * Open the table of a board-game set (item `board-xo` …): the first free id of its game, or `prefer` (the id an undone
-   * set had) when that is free. Not for staff only: the caller has already checked the right to place furniture. Call
-   * inside `blockConcurrencyWhile`, so two sets placed at once never get the same table.
+   * Give a board-game set (item `board-xo` …) its table: one of its game that no piece stands at (`prefer`, the id the
+   * set had before, comes first), else a new one. Not for staff only: the caller has already checked the right to place
+   * furniture. Call inside `blockConcurrencyWhile`, and drop the claim once the piece's row holds the table.
    */
-  private async openSetTable(item: string, prefer?: string | null): Promise<string | undefined> {
+  private async openSetTable(item: string, prefer?: string | null): Promise<SetTable | undefined> {
     const house = this.house();
     const game = boardSetGame(item);
     const g = game ? gameById(game) : null;
     if (!house || !g) return undefined;
     const list = this.tableConfs();
     const ids = tableIdsOf(g);
-    const free = (t: string) => !list.some((c) => c.table === t);
-    const id = prefer && ids.includes(prefer) && free(prefer) ? prefer : ids.find(free);
+    const taken = new Set(this.claimedTables);
+    for (const r of this.sql
+      .exec<{ tbl: string }>('SELECT tbl FROM decor WHERE tbl IS NOT NULL AND gone_with IS NULL')
+      .toArray())
+      taken.add(r.tbl);
+    const open = (t: string) => list.some((c) => c.table === t);
+    const claim = (table: string, created: boolean) => {
+      this.claimedTables.add(table);
+      return { table, created };
+    };
+    const waiting = ids.filter((t) => open(t) && !taken.has(t));
+    const first = prefer && waiting.includes(prefer) ? prefer : waiting[0];
+    if (first) return claim(first, false);
+    const id = prefer && ids.includes(prefer) && !open(prefer) ? prefer : ids.find((t) => !open(t));
     if (!id) return undefined;
     const conf: TableConf = { table: id, game: g.id, name: defaultTableName(id) };
     const r = await this.configureTable(house.id, conf, {}, true);
     if (!r.ok) return undefined;
     this.saveTableConfs([...list, conf]);
     this.broadcastTables();
-    return id;
+    return claim(id, true);
   }
 
-  /** Close the table of a set that is being deleted: 'in_round' when a game is running (nothing is changed then). */
-  private async closeSetTable(table: string): Promise<'ok' | 'in_round'> {
+  /** Take back a table that was opened for a set which could not be placed after all. */
+  private async dropSetTable({ table, created }: SetTable): Promise<void> {
+    this.claimedTables.delete(table);
     const house = this.house();
     const list = this.tableConfs();
-    if (!house || !list.some((c) => c.table === table)) return 'ok';
+    if (!created || !house || !list.some((c) => c.table === table)) return;
     const r = await tableStub(this.env, house.id, table).close();
-    if (!r.ok) return r.code === 'in_round' ? 'in_round' : 'ok';
+    if (!r.ok) return;
     this.saveTableConfs(list.filter((c) => c.table !== table));
     this.sql.exec('DELETE FROM tables WHERE tbl = ?', table);
     this.broadcastTables();
-    return 'ok';
   }
 
-  /**
-   * Close the tables of the board-game sets standing in these rooms, before the rooms are hidden (a hidden set must not
-   * keep a table in the list). On refusal the tables closed on the way are opened again.
-   * Loops until a pass finds nothing left to close, so a set placed while a table was
-   * closing is covered too, and the caller can hide the room in the same tick.
-   */
-  private async closeSetsInRooms(rooms: TileRect[]): Promise<SetCloseError | null> {
-    const closed: OpenSet[] = [];
-    for (let pass = 0; pass < 5; pass++) {
-      // Always refresh after the asynchronous close. Furniture may have moved.
-      const ids = [...new Set(this.decorGroups(rooms).flatMap((group) => group.map((d) => d.id)))];
-      const open = this.openSetTablesOf(ids);
-      if (!open.length) return null;
-      const code = await this.closeSetBatch(open, closed);
-      if (code) return code;
-    }
-    return null;
-  }
-
-  /** The tables (still open) of the board-game sets among these pieces. */
-  private openSetTablesOf(ids: number[]): OpenSet[] {
+  /** The pieces among these that have a table standing at them. A table stays open when its piece goes. */
+  private setTablesOf(ids: number[]): string[] {
     const list = this.tableConfs();
     return ids.flatMap((id) => {
-      const r = this.sql
-        .exec<{ item: string; tbl: string | null }>('SELECT item, tbl FROM decor WHERE id = ?', id)
-        .toArray()[0];
-      return r?.tbl && list.some((c) => c.table === r.tbl) ? [{ item: r.item, tbl: r.tbl }] : [];
-    });
-  }
-
-  private async closeSetsOf(ids: number[]): Promise<SetCloseError | null> {
-    const open = this.openSetTablesOf(ids);
-    return open.length ? this.closeSetBatch(open, []) : null;
-  }
-
-  /** Undo and rollback open fresh, public tables. Check the entire group before closing any table.
-   * A manager must explicitly clear its restrictions first. No copies of grants survive an erasure. */
-  private closeSetBatch(open: OpenSet[], closed: OpenSet[], onClosed?: () => void): Promise<SetCloseError | null> {
-    return this.ctx.blockConcurrencyWhile(async () => {
-      const restricted = this.tableConfs().some((c) => c.access && open.some((o) => o.tbl === c.table));
-      let error: SetCloseError | null = restricted ? 'set_restricted' : null;
-      if (!error) {
-        for (const o of open) {
-          if ((await this.closeSetTable(o.tbl)) === 'in_round') {
-            error = 'set_playing';
-            break;
-          }
-          closed.push(o);
-        }
-      }
-      if (error) {
-        for (const c of closed) await this.openSetTable(c.item, c.tbl);
-      } else onClosed?.();
-      return error;
+      const r = this.sql.exec<{ tbl: string | null }>('SELECT tbl FROM decor WHERE id = ?', id).toArray()[0];
+      return r?.tbl && list.some((c) => c.table === r.tbl) ? [r.tbl] : [];
     });
   }
 
@@ -12122,13 +12077,13 @@ export class SpaceDO extends DurableObject<Env> {
           this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM decor WHERE gone_with IS NULL').one().n;
         if (count() >= MAX_DECOR) return this.send(ws, { v: 1, t: 'error', code: 'too_many_decor' });
         // a board-game set comes with a table of its own, opened here (one piece, one table)
-        let tbl: string | null = null;
+        let set: SetTable | undefined;
         if (boardSetGame(m.item)) {
-          tbl = (await this.ctx.blockConcurrencyWhile(() => this.openSetTable(m.item))) ?? null;
-          if (!tbl) return this.send(ws, { v: 1, t: 'error', code: 'set_no_table' });
+          set = await this.ctx.blockConcurrencyWhile(() => this.openSetTable(m.item));
+          if (!set) return this.send(ws, { v: 1, t: 'error', code: 'set_no_table' });
           // another piece may have taken the last place while the table was opening
           if (count() >= MAX_DECOR) {
-            await this.ctx.blockConcurrencyWhile(() => this.closeSetTable(tbl!));
+            await this.ctx.blockConcurrencyWhile(() => this.dropSetTable(set!));
             return this.send(ws, { v: 1, t: 'error', code: 'too_many_decor' });
           }
         }
@@ -12142,12 +12097,13 @@ export class SpaceDO extends DurableObject<Env> {
             m.flip ? 1 : 0,
             m.w ?? null,
             m.h ?? null,
-            tbl,
+            set?.table ?? null,
             layerNum(m.layer ?? 'auto'),
             me.uid,
             now,
           )
           .one();
+        if (set) this.claimedTables.delete(set.table);
         return this.broadcast({ v: 1, t: 'decor', decor: toDecor(row) });
       }
       case 'decor.move': {
@@ -12238,9 +12194,6 @@ export class SpaceDO extends DurableObject<Env> {
               )
             : [];
         const ids = [m.id, ...goes.map((r) => r.id)];
-        // a board-game set closes its table with it, and stays while a game is running there
-        const code = await this.closeSetsOf(ids);
-        if (code) return this.send(ws, { v: 1, t: 'error', code });
         this.forgetOldRooms(now);
         this.softDeleteDecor(ids, me.uid, now);
         this.broadcast({ v: 1, t: 'decor.gone', id: m.id });
@@ -12251,7 +12204,6 @@ export class SpaceDO extends DurableObject<Env> {
         let resolve: ReturnType<SpaceDO['deletionSnapshot']> | undefined;
         const ids = new Set<number>();
         const skipped: number[] = [];
-        let blocked: SetCloseError | null = null;
         for (const id of new Set(m.ids)) {
           resolve ??= this.deletionSnapshot(me.uid);
           const plan = resolve(id);
@@ -12259,18 +12211,8 @@ export class SpaceDO extends DurableObject<Env> {
             skipped.push(id);
             continue;
           }
-          if (plan.hasTable) {
-            resolve = undefined;
-            const code = await this.closeSetsOf(plan.ids);
-            if (code) {
-              blocked ??= code;
-              skipped.push(id);
-              continue;
-            }
-          }
           for (const g of plan.ids) ids.add(g);
         }
-        if (blocked) this.send(ws, { v: 1, t: 'error', code: blocked });
         this.forgetOldRooms(now);
         const done = [...ids];
         if (done.length) {
@@ -12300,8 +12242,8 @@ export class SpaceDO extends DurableObject<Env> {
         const skipHint = new Set(m.skip ?? []);
         const back: number[] = [];
         const skipped: number[] = [];
-        // a board-game set had its table closed when it was deleted: open one again (the same id if it is still free)
-        const reopened = new Map<number, string>();
+        // a board-game set takes its table again, or another one when a set placed meanwhile stands at it
+        const reopened = new Map<number, SetTable>();
         const sets = rows.filter((r) => boardSetGame(r.item) && !skipHint.has(r.id));
         if (sets.length)
           await this.ctx.blockConcurrencyWhile(async () => {
@@ -12318,7 +12260,7 @@ export class SpaceDO extends DurableObject<Env> {
           live,
           rows.filter((r) => r.desk == null && eligible(r) && gate(r) === 'ok'),
         );
-        const unused: string[] = [];
+        const unused: SetTable[] = [];
         for (const r of rows) {
           let ok = r.desk == null ? ordinary.has(r.id) : live.length < MAX_DECOR && eligible(r);
           if (ok && r.desk != null) {
@@ -12342,7 +12284,10 @@ export class SpaceDO extends DurableObject<Env> {
             continue;
           }
           const replacement = reopened.get(r.id);
-          if (replacement !== undefined) this.sql.exec('UPDATE decor SET tbl = ? WHERE id = ?', replacement, r.id);
+          if (replacement !== undefined) {
+            this.sql.exec('UPDATE decor SET tbl = ? WHERE id = ?', replacement.table, r.id);
+            this.claimedTables.delete(replacement.table);
+          }
           // deskTable chooses the first match by id, even for a newly restored table.
           const index = live.findIndex((p) => p.id > r.id);
           live.splice(index < 0 ? live.length : index, 0, toDecor(r));
@@ -12357,7 +12302,7 @@ export class SpaceDO extends DurableObject<Env> {
         });
         if (unused.length)
           await this.ctx.blockConcurrencyWhile(async () => {
-            for (const t of unused) await this.closeSetTable(t);
+            for (const t of unused) await this.dropSetTable(t);
           });
         // what did not fit stays out for good: a second undo must not bring back the same leftovers one by one
         inParts(skipped, (part, q) => {

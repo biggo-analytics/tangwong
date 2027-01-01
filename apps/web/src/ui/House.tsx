@@ -20,7 +20,7 @@ import { type ComponentChildren, Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import * as A from '../art/art.js';
 import { DECOR_BY_ID } from '../art/decor';
-import { gamesAtSpot, installed, installedAtSpot, installedForTable, spotActOf } from '../games';
+import { gamesAtSpot, installed, installedAtSpot, installedForTable } from '../games';
 import type { TableVoice } from '../games/kit';
 import { TableContext } from '../games/kit/Watchers';
 import { ApiError, api, errorText } from '../lib/api';
@@ -384,8 +384,6 @@ const HOUSE_ERRORS: Record<string, string> = {
   badge_locked: 'ยังไม่ได้รับเข็มกลัดนี้',
   thanks_target: 'ส่งคำขอบคุณได้เฉพาะเพื่อนในบ้านนี้',
   thanks_today: 'วันนี้ขอบคุณแล้ว ส่งอีกครั้งได้หลังเที่ยงคืนเวลาไทย',
-  set_restricted: 'ให้ผู้จัดการโต๊ะเปิดวงและล้างรายชื่อบล็อกก่อนลบโต๊ะหรือห้องนี้',
-  set_playing: 'รอให้จบเกมก่อนลบโต๊ะนี้',
   set_no_table: 'วงเกมนี้เต็มแล้ว ลบโต๊ะเดิมก่อนเพิ่มโต๊ะใหม่',
   desk_full: 'โต๊ะเต็มแล้ว เอาของออกก่อน',
   off_desk: 'วางนอกโต๊ะไม่ได้',
@@ -494,6 +492,8 @@ function HouseShell({ view }: { view: HouseView }) {
   /** I am talking to someone right now (the same test as the green ring on my own map tile). */
   const meTalking = useComputed(() => mesh.remote.value.size > 0 && media.mic.value && media.loud.value);
   /** The desk card (a tapped office chair) and where it was tapped. */
+  /** The games window was opened by ตั้งวงใหม่: a card opens another table instead of joining one. */
+  const freshTable = useRef(false);
   const deskCard = useSignal<{ chair: number; x: number; y: number } | null>(null);
   /** The card of a tapped room name plate, and where it was tapped. */
   const plateCard = useSignal<{ room: number; x: number; y: number } | null>(null);
@@ -1727,8 +1727,6 @@ function HouseShell({ view }: { view: HouseView }) {
     house.lastError.value = null;
     const text = HOUSE_ERRORS[code] ?? world?.gates?.errors[code];
     if (text) toast(text);
-    // a delete the house turned down: the "ลบแล้ว เลิกทำ" bar must not stay
-    if (code === 'set_playing' || code === 'set_restricted') clearDecorUndo();
   }, [house.lastError.value]);
 
   // the daily standup time (of the built-in meeting room or any built one): remind everyone who has the house open
@@ -1993,6 +1991,26 @@ function HouseShell({ view }: { view: HouseView }) {
       return;
     }
     toast(`ขอให้เจ้าของบ้านหรือผู้ช่วยดูแลเปิดวง${label}ก่อน`);
+  };
+
+  /** ตั้งวงใหม่: open another table of this game and go straight to it. A full game shows the list instead. */
+  const newTable = (game: string) => {
+    if (house.status.value !== 'open') return toast('กำลังเชื่อมต่อบ้าน รอสักครู่');
+    const g = installed(game);
+    if (!g) return;
+    const { name, maxTables } = g.module;
+    if (house.tables.value.filter((t) => t.game === game).length >= maxTables) {
+      toast(`วง${name}เต็มแล้ว (${maxTables} วง) เลือกเข้าวงจากรายการ`);
+      modal.value = 'gallery';
+      return;
+    }
+    api
+      .addTable(view.id, game, undefined, g.module.rules.defaults as object)
+      .then((t) => {
+        toast(`เปิด${t.name}ให้ทุกคนในบ้านแล้ว`);
+        enter(t);
+      })
+      .catch((e) => toast(errorText(e)));
   };
 
   // room ownership: the knock sound, being sent back from a locked room, and the house's refusals
@@ -2753,11 +2771,6 @@ function HouseShell({ view }: { view: HouseView }) {
         ? 'หยุดแชร์'
         : prompt?.[1];
   const tablesLive = house.tables.value;
-  /**
-   * Tables of games with no place on the map (หาสายลับ): the gallery lists them on their own. The table of a placed set
-   * (the spy sofa set) is listed only while a round is running, so the others can join or watch from the list.
-   */
-  const partyTables = tablesLive.filter((t) => !spotActOf(t.game) && (!setTableIds.has(t.table) || t.live));
   /** The game of a room (spot) with the tables it lists: the first house's game spots, and the lawn that offers several games. */
   const gameAt = (zid: string) => {
     const area = home.gameAreas.find((z) => z.id === zid);
@@ -2774,6 +2787,12 @@ function HouseShell({ view }: { view: HouseView }) {
     if (!game || !act) return [];
     return [{ id, room: roomName(here.length > 1 ? id : roomOf(id)), tables, act, shared: here.length > 1 }];
   });
+  /**
+   * Tables no room of the map lists (หาสายลับ, or a game whose spot this house does not have): the gallery lists them on
+   * their own. The table of a placed set is listed only while a round is running, so the others can join or watch.
+   */
+  const inRooms = new Set(spots.flatMap((s) => s.tables.map((t) => t.table)));
+  const partyTables = tablesLive.filter((t) => !inRooms.has(t.table) && (!setTableIds.has(t.table) || t.live));
   const drawers = (house.dg.value?.players ?? []).filter((p) => p.here).map((p) => p.name);
   const playing =
     [...spots.flatMap((s) => s.tables), ...partyTables].filter((t) => t.players.length > 0).length +
@@ -4114,7 +4133,15 @@ function HouseShell({ view }: { view: HouseView }) {
                 house.chatOpen = true;
               }}
             />
-            <button type="button" class="dk accent" aria-label="ตั้งวง" onClick={() => (modal.value = 'games')}>
+            <button
+              type="button"
+              class="dk accent"
+              aria-label="ตั้งวง"
+              onClick={() => {
+                freshTable.current = false;
+                modal.value = 'games';
+              }}
+            >
               <Icon name="cards" />
               <small>ตั้งวง</small>
             </button>
@@ -4197,6 +4224,7 @@ function HouseShell({ view }: { view: HouseView }) {
             onClose={() => (modal.value = null)}
             onNew={() => {
               sideOpen.value = false;
+              freshTable.current = true;
               modal.value = 'games';
             }}
             onEnter={(t) => {
@@ -4224,7 +4252,8 @@ function HouseShell({ view }: { view: HouseView }) {
           onClose={() => (modal.value = null)}
           tables={tablesLive}
           drawers={drawers}
-          onPlay={openGame}
+          fresh={freshTable.current}
+          onPlay={freshTable.current ? newTable : openGame}
           onBoard={() => (modal.value = 'drawguess')}
         />
         {activityTab.value === 'seasons' ? (

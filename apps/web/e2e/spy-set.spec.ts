@@ -287,8 +287,8 @@ test('spy sofa set: place, sit by double click, start a round, tag, card, specta
     await expect(bar).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
   await bar.getByRole('button', { name: 'ลบ', exact: true }).click();
-  await expect(a.getByText('รอให้จบเกมก่อนลบโต๊ะนี้')).toBeVisible();
-  await expect(cv).toHaveAttribute('data-decor', '1');
+  // the piece goes; the table and its round stay
+  await expect(cv).toHaveAttribute('data-decor', '0');
   await a.getByRole('button', { name: 'เสร็จ' }).click();
   expect(errors.filter((e) => !/404|Failed to load resource/.test(e))).toEqual([]);
 });
@@ -305,7 +305,7 @@ test('spy sofa set: delete an idle set and undo; the fifth set gives the friendl
   await a.keyboard.press('Escape');
   await expect(gallery).toBeHidden();
 
-  // delete (idle) closes its table; undo brings the piece back with a table
+  // delete leaves the table open; undo brings the piece back to it
   await houseTool(a, 'แต่งบ้าน');
   await panTo(a, cv, (floor.x + 2) * 16 + 47, (floor.y + 8) * 16 - 41);
   const at = await screenOf(cv);

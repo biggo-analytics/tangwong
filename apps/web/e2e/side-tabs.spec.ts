@@ -47,10 +47,10 @@ test('the games dialog shows live table details without replacing rooms or reope
   await expect(gallery.locator('.gallery-card')).toHaveCount(1);
   await expect(pok.locator('.gallery-live')).toBeVisible();
 
-  // the new-table button opens the same window as the dock's ตั้งวง
+  // the new-table button opens the games window in the mode where a card opens another table
   await create.click();
   await expect(gallery).toBeHidden();
-  await expect(a.getByRole('dialog', { name: 'เกม', exact: true })).toBeVisible();
+  await expect(a.getByRole('dialog', { name: 'ตั้งวงใหม่', exact: true })).toBeVisible();
   await a.keyboard.press('Escape');
 
   // A saved preference from the former tab layout cannot reopen a dialog on reload.

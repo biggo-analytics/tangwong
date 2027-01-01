@@ -23,7 +23,8 @@ The app is in Thai, so this guide gives each label as you see it, with a short e
 4. Press the start button, such as **เริ่มเล่น** (start playing) or **เริ่มเกม** (start the game).
 
 A new house has one Pok Deng table and one dummy table. If the game you want has no table, somebody with the right
-**จัดวงเกม** (manage game tables) presses **เปิดวง** (open a table). The short rules of every game are in **วิธีเล่น →
+**จัดวงเกม** (manage game tables) presses **เปิดวง** (open a table). No furniture is needed. For one more table, press
+**ตั้งวงใหม่** (new table) in **วงเกม** and choose the game: the table opens and you are taken to it. The short rules of every game are in **วิธีเล่น →
 เกม** (how to play, games) at the bottom of the side panel.
 
 ### Private tables and player blocks
@@ -37,8 +38,8 @@ Enable **วงส่วนตัว** to pick who may play and watch, or leave 
 excluded players and returns their chips. The table name stays visible. Opening a private table to new people starts a
 fresh board, keeps the remaining seats and chips, and hides older chat and round replays.
 
-Before deleting a board game set or its room, a table manager must clear any private access or block list for that
-table. Closing a table, making it private or excluding the guest host ends its temporary guest session.
+Deleting a board game set or its room does not close its table: the name, the rules, the access list and the chips
+stay. Closing a table, making it private or excluding the guest host ends its temporary guest session.
 
 Any member can open **เล่น → วงเกม → เล่นข้ามวัน · ทัวร์นาเมนต์ → บล็อกผู้เล่น** to stop direct game invitations between two
 people. This cancels ringing invitations and pending correspondence games involving both people. Games already under
@@ -320,8 +321,8 @@ side panel, then **จัดวง** (tables).
 - **ปิดวง** (close the table) works between rounds. People who sit there get their chips back. A house keeps at least one
   table.
 
-People with the right **แต่งบ้าน** (decorate) can place a set from the category **เกมกระดาน** (board games). Each set has its
-own table, and to close that table you delete the set. Other members can press the gear at the top of a table to read
+People with the right **แต่งบ้าน** (decorate) can place a set from the category **เกมกระดาน** (board games). A placed set takes a table of its game that has no set, and a new table is opened only when every table has one.
+Deleting the set leaves the table open. To close it, delete the set and then press **ปิดวง** (close) in the table list. Other members can press the gear at the top of a table to read
 **กติกาวง** (the rules), but not to change them.
 
 ## Chips and the league

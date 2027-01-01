@@ -63,28 +63,22 @@ describe('the หาสายลับ sofa set (board-set binding)', () => {
     expect(await sql(id, "SELECT id FROM decor WHERE item = 'spy-set'")).toHaveLength(4);
   });
 
-  it('deleting an idle one closes its table and undo opens it again; a running round refuses the delete', async () => {
-    const { id, owner, o, g } = await setup();
+  it('deleting one leaves its table open, even with a round running, and undo takes it again', async () => {
+    const { id, owner, o } = await setup();
     const set = await place(o, 'spy-set', 200, 200);
+    const t = await playSpy(id, owner.cookie, 'spy-1');
     o.send({ t: 'decor.del', id: set.id });
     await o.next('decor.gone', (m) => m.id === set.id);
-    await g.next('tables', (m) => !m.tables.some((t) => t.table === 'spy-1'));
-    await expect(connect(`/api/houses/${id}/tables/spy-1/ws`, owner.cookie)).rejects.toThrow('404');
+    const still = await connect<TableServerMsg<unknown>>(`/api/houses/${id}/tables/spy-1/ws`, owner.cookie);
+    await still.next('welcome');
     o.send({ t: 'decor.undo' });
     const back = await o.next('decor.batch', (m) => m.decor.some((d) => d.id === set.id));
     expect(back.decor.find((d) => d.id === set.id)?.table).toBe('spy-1');
-    await g.next('tables', (m) => m.tables.some((t) => t.table === 'spy-1'));
-    // three seated and a round running: the piece and its table cannot be removed
-    const t = await playSpy(id, owner.cookie, 'spy-1');
-    o.send({ t: 'decor.del', id: set.id });
-    expect((await o.next('error')).code).toBe('set_playing');
-    o.send({ t: 'decor.delMany', ids: [set.id] });
-    expect((await o.next('decor.result', (m) => m.skipped.length > 0)).skipped).toEqual([set.id]);
-    expect(await sql(id, 'SELECT id FROM decor WHERE id = ? AND gone_with IS NULL', set.id)).toHaveLength(1);
+    still.ws.close();
     t.ws.close();
   });
 
-  it('deleting the room closes the table of its spy set; undoing the room opens it again', async () => {
+  it('deleting the room leaves the table of its spy set open; undoing the room takes it again', async () => {
     const { o, g } = await setup();
     o.send({ t: 'land.add', x: 59, y: 0, w: 16, h: 16 });
     await o.next('layout', (m) => m.did === 'land');
@@ -94,10 +88,8 @@ describe('the หาสายลับ sofa set (board-set binding)', () => {
     await g.next('tables', (m) => m.tables.some((t) => t.table === 'spy-1'));
     o.send({ t: 'room.del', id: room.id });
     await o.next('layout', (m) => m.did === 'room.del');
-    await g.next('tables', (m) => !m.tables.some((t) => t.table === 'spy-1'));
     o.send({ t: 'room.undo', id: room.id });
     const back = await o.next('decor.batch', (m) => m.decor.some((d) => d.id === set.id));
     expect(back.decor.find((d) => d.id === set.id)?.table).toBe('spy-1');
-    await g.next('tables', (m) => m.tables.some((t) => t.table === 'spy-1'));
   });
 });

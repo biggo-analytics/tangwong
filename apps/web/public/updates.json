@@ -1,5 +1,18 @@
 [
   {
+    "id": "open-tables-ten-seats",
+    "day": null,
+    "kind": "improved",
+    "th": [
+      "ตั้งวงใหม่ได้เลยไม่ต้องวางโต๊ะ และป๊อกเด้งนั่งได้ 10 คน",
+      "กด ตั้งวงใหม่ แล้วเลือกเกม ระบบเปิดวงใหม่ให้ทันที โต๊ะที่วางทีหลังจะผูกกับวงที่ยังไม่มีโต๊ะก่อน และลบโต๊ะแล้ววงยังอยู่ วงป๊อกเด้งตั้งที่นั่งได้ถึง 10"
+    ],
+    "en": [
+      "New tables without furniture, and ten seats for Pok Deng",
+      "Press ตั้งวงใหม่ and choose a game to open another table at once. A set placed later takes a table that has none, and deleting a set leaves its table open. A Pok Deng table can now have up to 10 seats."
+    ]
+  },
+  {
     "id": "one-game-art-credit",
     "day": null,
     "kind": "improved",
