@@ -231,10 +231,11 @@ describe('what somebody takes mail about', () => {
     await inside((mail) => mail.post('abcdefghij', [{ uid: who.uid, draft: draft() }]));
     await sendAll();
     const mail = (await mailsTo(who.address))[0]!;
-    const link = /^<(https:\/\/tangwong\.test\/api\/mail\/off\?k=[^>]+)>$/.exec(mail.headers['List-Unsubscribe']!)![1]!;
-    expect(mail.headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
+    const link = /https:\/\/tangwong\.test\/api\/mail\/off\?k=\S+/.exec(mail.text)![0];
     expect(mail.html).toContain(link.replaceAll('&', '&amp;'));
-    expect(mail.text).toContain(link);
+    const button = link.replace('https://tangwong.test', env.FEED_ORIGIN);
+    expect(mail.headers['List-Unsubscribe']).toBe(`<${button}>`);
+    expect(mail.headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
 
     const page = await SELF.fetch(link);
     expect(page.status).toBe(200);
@@ -251,7 +252,7 @@ describe('what somebody takes mail about', () => {
     expect((await SELF.fetch(changed)).status).toBe(404);
     expect((await SELF.fetch(`${ORIGIN}/api/mail/off`)).status).toBe(404);
     expect((await settings(who.cookie)).topics).toEqual(MAIL_DEFAULT);
-    expect((await click(link)).status).toBe(200);
+    expect((await click(button)).status).toBe(200);
     expect((await settings(who.cookie)).topics).toEqual({ ...MAIL_DEFAULT, house: false });
     const parts = '--x\r\nContent-Disposition: form-data; name="List-Unsubscribe"\r\n\r\nOne-Click\r\n--x--\r\n';
     expect((await click(link, 'multipart/form-data; boundary=x', parts)).status).toBe(200);
@@ -681,5 +682,15 @@ describe('news from a house and from the site', () => {
     expect(mail.html).not.toContain('/api/mail/off');
     expect(mail.text).toContain('123456');
     expect(mail.text).toContain('ชื่อ: ค่า');
+  });
+
+  it('gives the button of the mail program the address that no bot rule guards, where there is one', async () => {
+    const button = async (FEED_ORIGIN?: string) =>
+      (await renderMail({ ...env, FEED_ORIGIN } as Env, 'tangwong.test', draft(), 'a'.repeat(20))).headers[
+        'List-Unsubscribe'
+      ];
+    expect(await button('https://feed.test')).toMatch(/^<https:\/\/feed\.test\/api\/mail\/off\?k=a{20}\./);
+    for (const none of ['', undefined])
+      expect(await button(none)).toMatch(/^<https:\/\/tangwong\.test\/api\/mail\/off\?k=a{20}\./);
   });
 });

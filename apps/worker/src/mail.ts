@@ -45,8 +45,8 @@ export interface Rendered {
 
 const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 /**
- * The domain that sends, and that every link in a mail goes to. Null when this site sends no mail: then nothing about
- * mail is shown, and nothing is queued.
+ * The domain that sends, and that every link people open from a mail goes to. Null when this site sends no mail: then
+ * nothing about mail is shown, and nothing is queued.
  */
 export function mailDomain(env: Env): string | null {
   const domain = env.MAIL_DOMAIN?.trim().toLowerCase() ?? '';
@@ -69,7 +69,7 @@ export async function renderMail(env: Env, domain: string, draft: MailDraft, ref
   const site = `https://${domain}`;
   const app = env.APP_NAME;
   const topic = draft.about === 'account' ? null : draft.about;
-  const off = ref && topic ? `${site}${MAIL_OFF}?k=${await offKey(env, ref, topic)}` : null;
+  const key = ref && topic ? await offKey(env, ref, topic) : null;
   const why =
     draft.why ??
     (topic
@@ -88,10 +88,11 @@ export async function renderMail(env: Env, domain: string, draft: MailDraft, ref
   if (draft.action) fields.push(['a', draft.action.label], ['u', `${site}${draft.action.path}`]);
   for (const note of draft.notes ?? []) fields.push(['n', note]);
   if (ref) fields.push(['s', `${site}/?account=1`], ['S', 'ตั้งค่าอีเมล']);
-  if (off) fields.push(['x', off], ['X', 'หยุดส่งเรื่องนี้']);
+  if (key) fields.push(['x', `${site}${MAIL_OFF}?k=${key}`], ['X', 'หยุดส่งเรื่องนี้']);
   const headers: Record<string, string> = { 'Auto-Submitted': 'auto-generated', 'Content-Language': 'th' };
-  if (off) {
-    headers['List-Unsubscribe'] = `<${off}>`;
+  if (key) {
+    // The mail provider's server calls this one, so it goes where no bot rule of the zone stops a server (FEED_ORIGIN).
+    headers['List-Unsubscribe'] = `<${env.FEED_ORIGIN || site}${MAIL_OFF}?k=${key}>`;
     headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click';
   }
   return {

@@ -389,6 +389,7 @@ of a house, you were removed, or the team answered a report of yours.
 3. Type the 6 digits from the mail and press **ยืนยัน** (confirm).
 4. Choose what you want to hear about, and press **ลองส่ง** (send a test) to see that it arrives.
 
+- No code? Look in the spam folder and mark the mail as not spam, so that the next ones reach your inbox.
 - You set this once for all houses. To get nothing from one house, open the bell there and turn off **รับอีเมลจากบ้านนี้** (mail
   from this house).
 - Nobody else sees your address or knows that you take mail.

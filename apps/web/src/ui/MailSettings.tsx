@@ -115,8 +115,8 @@ export function MailSettings({ house }: { house?: string }) {
             <b>{t('ใส่รหัสจากอีเมล', 'Enter the code from the mail')}</b>
             <small>
               {t(
-                `ส่งไปที่ ${st.pending!.address} แล้ว ใช้ได้ 15 นาที`,
-                `Sent to ${st.pending!.address}. It works for 15 minutes.`,
+                `ส่งไปที่ ${st.pending!.address} แล้ว ใช้ได้ 15 นาที ถ้าไม่เห็น ลองดูในกล่องสแปม`,
+                `Sent to ${st.pending!.address}. It works for 15 minutes. Not there? Look in the spam folder.`,
               )}
             </small>
             <input
