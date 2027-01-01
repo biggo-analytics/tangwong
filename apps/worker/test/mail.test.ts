@@ -233,8 +233,9 @@ describe('what somebody takes mail about', () => {
     const mail = (await mailsTo(who.address))[0]!;
     const link = /https:\/\/tangwong\.test\/api\/mail\/off\?k=\S+/.exec(mail.text)![0];
     expect(mail.html).toContain(link.replaceAll('&', '&amp;'));
-    const button = link.replace('https://tangwong.test', env.FEED_ORIGIN);
-    expect(mail.headers['List-Unsubscribe']).toBe(`<${button}>`);
+    // The button of a mail program has the same link on the address without a bot rule. The calls below stay on the test
+    // host: with the test switches on, the Worker answers 500 on any other.
+    expect(mail.headers['List-Unsubscribe']).toBe(`<${link.replace('https://tangwong.test', env.FEED_ORIGIN)}>`);
     expect(mail.headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
 
     const page = await SELF.fetch(link);
@@ -252,7 +253,7 @@ describe('what somebody takes mail about', () => {
     expect((await SELF.fetch(changed)).status).toBe(404);
     expect((await SELF.fetch(`${ORIGIN}/api/mail/off`)).status).toBe(404);
     expect((await settings(who.cookie)).topics).toEqual(MAIL_DEFAULT);
-    expect((await click(button)).status).toBe(200);
+    expect((await click(link)).status).toBe(200);
     expect((await settings(who.cookie)).topics).toEqual({ ...MAIL_DEFAULT, house: false });
     const parts = '--x\r\nContent-Disposition: form-data; name="List-Unsubscribe"\r\n\r\nOne-Click\r\n--x--\r\n';
     expect((await click(link, 'multipart/form-data; boundary=x', parts)).status).toBe(200);
